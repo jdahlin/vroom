@@ -954,6 +954,7 @@ bool wasm_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     wasm::short_values_find(&lowering);
     wasm::locals_assign(&lowering);
     wasm::frame_lay_out(&lowering);
+    codegen_frame_size_note(e, s, lowering.frame_bytes);
     wasm::control_flow_analyse(&lowering);
     wasm::body_lower(&lowering);
     /* (a label whose address is taken and that no goto * reaches: any) */

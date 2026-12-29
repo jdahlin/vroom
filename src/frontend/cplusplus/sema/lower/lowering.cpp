@@ -563,6 +563,20 @@ bool Lowering::finish_body(Location at, vir::Function &built,
     named.unprotected =
         lowered && asked_of(*lowered).asks(SymbolRequest::NoStackProtector);
     debug.finish(named);
+    if (back_end.warns_of_frames()) {
+        /* (one the lowering made up is of no declaration: an initializer) */
+        DiagnosticText name;
+        Location defined = at;
+        if (lowered) {
+            context.format(name, "{}", Declaration(*lowered));
+            /* (at is its first declaration) */
+            if (auto body = lowered->body())
+                defined = body->where();
+        } else
+            context.format(name, "a function made for the declaration");
+        back_end.frame_site(*building, context.engine_location(defined),
+                            name.text());
+    }
     back_end.function_body(*building, built, named);
     /* (no other body is this symbol's) */
     building = none_value;
@@ -1830,44 +1844,83 @@ void Lowering::write_volatile(Type type, Expression initializer, Value at,
     b.write_volatile(at, layout.alignment, layout.size);
 }
 
+/* the value of the constant `v`, which is no object of the constant evaluation
+   (kept_constant), stored in the object at `at` */
+void Lowering::store_constant(Variable v, Value at, FunctionBuilder &b)
+{
+    Type type = v.type();
+    if (is_half(wide_kind(type))) {
+        store_wide_constant(at, ConstantValue::of(v.constant_value()), type, b);
+        return;
+    }
+    if (points_to_member_function(type)) {
+        store_member_function(
+            type, member_function_words(type, v.constant_value()), at, b);
+        return;
+    }
+    Scalar scalar = *scalar_of(type);
+    Value stored;
+    if (scalar == Scalar::Ptr)
+        stored = address_value(v.constant_value(), v.where(), b);
+    else
+        stored =
+            constant_value(scalar, held_value(type, v.constant_value()), b);
+    b.store({.address = at,
+             .scalar = scalar,
+             .align = scalar_bytes(scalar),
+             .is_volatile = type.is_volatile()},
+            stored);
+}
+
+/* whether a constant of `type` is held in an object of its own (one of two
+   words is, whatever holds it) */
+bool Lowering::is_object_constant(Type type)
+{
+    return !scalar_of(type) ||
+           is_held_in_object(type.atomic_value().representation());
+}
+
+/* ... and that object is one the constant evaluation kept */
+bool Lowering::is_kept_constant(Type type)
+{
+    return is_object_constant(type) && !is_half(wide_kind(type)) &&
+           !points_to_member_function(type);
+}
+
+/* [basic.def.odr]/4: a lambda or a local class that reads the constant `v` of
+   the function around it does not capture it: an object of its value */
+Value Lowering::uncaptured_constant(Variable v, FunctionBuilder &b)
+{
+    ObjectLayout layout = *context.layout(v.type());
+    if (is_kept_constant(v.type()))
+        return b.symbol_address(
+            constant_object(static_cast<uint32_t>(v.constant_value()),
+                            layout.alignment, v.where())
+                .reference());
+    Value object = b.slot(layout.size, layout.alignment);
+    store_constant(v, object, b);
+    return object;
+}
+
 /* a constexpr variable of a block, whose value is found */
 void Lowering::constant_local(Variable v, FunctionBuilder &b)
 {
     Type type = v.type();
-    auto scalar = scalar_of(type);
-    /* (one of two words is kept as an object, whatever holds it) */
-    if (!scalar || is_held_in_object(type.atomic_value().representation())) {
-        Value object = variable_object(v, b);
-        if (is_half(wide_kind(type))) {
-            store_wide_constant(object, ConstantValue::of(v.constant_value()),
-                                type, b);
-            return;
-        }
-        if (points_to_member_function(type)) {
-            store_member_function(
-                type, member_function_words(type, v.constant_value()), object,
-                b);
-            return;
-        }
-        copy_constant(static_cast<uint32_t>(v.constant_value()), object,
-                      v.where(), b, context.layout(type)->size);
-        if (!trivially_destructible(type))
-            live.append({.of = type, .at = object, .is_result = is_elided(v)});
+    if (!is_object_constant(type)) {
+        Value slot = local_slot(v, *scalar_of(type), b);
+        debug.variable(v, slot, false, b);
+        store_constant(v, slot, b);
         return;
     }
-    Value slot = local_slot(v, *scalar, b);
-    debug.variable(v, slot, false, b);
-    Value stored;
-    if (*scalar == Scalar::Ptr)
-        stored = address_value(v.constant_value(), v.where(), b);
-    else
-        stored =
-            constant_value(*scalar, held_value(type, v.constant_value()), b);
-    b.store({.address = slot,
-             .scalar = *scalar,
-             .align = scalar_bytes(*scalar),
-             .is_volatile = type.is_volatile()},
-            stored);
+    Value object = variable_object(v, b);
+    if (!is_kept_constant(type)) {
+        store_constant(v, object, b);
+        return;
+    }
+    copy_constant(static_cast<uint32_t>(v.constant_value()), object, v.where(),
+                  b, context.layout(type)->size);
+    if (!trivially_destructible(type))
+        live.append({.of = type, .at = object, .is_result = is_elided(v)});
 }
 
 /* [class.default.ctor]/4: "the implicitly-defined default constructor
@@ -5005,6 +5058,8 @@ Value Lowering::variable_address(Variable v, Location at, FunctionBuilder &b)
         failed = true;
         return b.integer(vir::Type::Ptr, 0);
     }
+    if (v.constant_state() == ConstantState::Constant)
+        return uncaptured_constant(v, b);
     refuse(at, "abi:calls",
            "reading a parameter of a function whose parameters are not all "
            "scalars");

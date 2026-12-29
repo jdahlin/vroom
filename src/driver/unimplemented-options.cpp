@@ -97,6 +97,28 @@ static constexpr auto options = std::to_array<UnimplementedOption>({
      .off = "-fno-common",
      .instead = "tentative definitions are not common symbols",
      .applies = Applies::C},
+    {.spelling = "-fsanitize-coverage",
+     .off = "-fno-sanitize-coverage=",
+     .instead = no_coverage},
+    /* C's alone, as the attribute randomize_layout is */
+    {.spelling = "-frandomize-layout-seed",
+     .off = "",
+     .instead = "structures keep the order they are written in",
+     .applies = Applies::C},
+    {.spelling = "-frandomize-layout-seed-file",
+     .off = "",
+     .instead = "structures keep the order they are written in",
+     .applies = Applies::C},
+    /* (C++ parses the attributes, and many a project of it asks for the
+       analysis everywhere with -Werror) */
+    {.spelling = "-Wthread-safety",
+     .off = "-Wno-thread-safety",
+     .instead = "no locks are checked",
+     .applies = Applies::C},
+    {.spelling = "-Wthread-safety-analysis",
+     .off = "-Wno-thread-safety-analysis",
+     .instead = "no locks are checked",
+     .applies = Applies::C},
     {.spelling = "-gsplit-dwarf",
      .off = "-gno-split-dwarf",
      .instead = "the debug information stays in the object"},
@@ -152,6 +174,7 @@ static constexpr auto sanitizers = std::to_array<std::string_view>({
     "unsigned-integer-overflow",
     "vla-bound",
     "vptr",
+    "alloc-token",
 });
 static_assert(sanitizers.size() <= 64);
 
@@ -228,7 +251,7 @@ void unimplemented_options_report(const Job *job, pp::Context *p)
         if (options[i].applies == Applies::Arm64)
             applies = !job->target_x64;
         else if (options[i].applies == Applies::C)
-            applies = !job->cxx; /* C++ has no tentative definitions */
+            applies = !job->cxx;
         if (job->unimplemented_options[i] && applies)
             report(p, job->unimplemented_options[i], options[i].instead);
     }

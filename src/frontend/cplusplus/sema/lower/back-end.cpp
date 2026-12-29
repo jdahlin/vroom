@@ -392,6 +392,17 @@ void BackEnd::file_assembly(CheckedSpan<const char> text)
     cc::ast_builder_file_asm(&unit, assembly_text(text));
 }
 
+bool BackEnd::warns_of_frames() const
+{
+    return cc::ast_builder_warns_of_frames(&unit);
+}
+
+void BackEnd::frame_site(Symbol function, uint32_t location,
+                         std::string_view name)
+{
+    cc::ast_builder_frame_site(&unit, function.reference(), location, name);
+}
+
 void BackEnd::function_body(Symbol function, const vir::Function &body,
                             const codegen::gen::NamedBlocks &named)
 {

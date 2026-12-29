@@ -82,7 +82,9 @@ branch it is the register allocator that refuses the function.
 
 `-O0` to `-O3` all go through VIR; [OPTIMIZATION.md](OPTIMIZATION.md) lists what runs at
 each.  C inlines in its walker, C++ on VIR.  There is no link-time or profile-guided
-optimization of compiled programs, and `-fsanitize=` is accepted and ignored.
+optimization of compiled programs, and no sanitizer but
+array bounds with a trap.  An option of clang's that would change the result and is not
+implemented is a warning (`driver/unimplemented-options.cpp`), an error under `-Werror`.
 
 ## Test results
 

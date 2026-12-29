@@ -118,7 +118,6 @@ bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::Select:
     case vir::Op::Shl:
     case vir::Op::Lshr:
-    case vir::Op::Ashr:
     case vir::Op::Rotl:
     case vir::Op::Bitcast:
     case vir::Op::S2f:
@@ -137,6 +136,8 @@ bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::Neg:
     case vir::Op::Not:
         return true;
+    case vir::Op::Ashr: /* (psraq is AVX-512's: the vectorizer does without) */
+        return i->type != vir::Type::I64x2;
     case vir::Op::Sdiv:
     case vir::Op::Udiv:
     case vir::Op::Srem:
@@ -154,7 +155,8 @@ bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::F2u:
         return i->type == vir::Type::I32;
     case vir::Op::Vicmp:
-        return (i->type == vir::Type::I32x4 || i->type == vir::Type::I16x8) &&
+        return (i->type == vir::Type::I32x4 || i->type == vir::Type::I16x8 ||
+                i->type == vir::Type::I64x2) &&
                (i->flags & 15) < 10;
     case vir::Op::Mul:
         return !vec || i->type == vir::Type::I32x4 ||
@@ -452,6 +454,15 @@ static bool reads_sse_operand(const vir::Function *f, uint32_t v,
     return next.b == v || (next.a == v && x64_vir_vector_commutes(mnemonic));
 }
 
+/* an fma's operand in memory is a whole vector (lane 0), or one element of the fma's own width */
+static bool fused_lane_fits(uint32_t flags, uint32_t lane)
+{
+    uint32_t own = 4;
+    if ((flags & vir::VirInsnFlagDotLanes) == vir::VirInsnFlagDotQwords)
+        own = 8;
+    return !lane || lane == own;
+}
+
 /* Whether the vector v can be a memory operand of the instruction after it, its one reader: as
  * its second source, or either when they trade places; any of a fused multiply-add's three; the
  * last of the other operations of three.  lane: 0 for the whole vector in memory, else the bytes
@@ -472,7 +483,8 @@ bool x64_vir_next_reads_memory(X64VirContext *context, uint32_t b, uint32_t v,
         return false;
     if (next.op == vir::Op::X86Dot) {
         if (next.flags & vir::VirInsnFlagDotFma)
-            return lane != 8 && (next.a == v || next.b == v || next.c == v);
+            return fused_lane_fits(next.flags, lane) &&
+                   (next.a == v || next.b == v || next.c == v);
         /* (vpdpbusd reads its own width; the others of 256 bits are the zmm
            instruction, which would read 64) */
         return (size == 64 || (size == 32 && !next.flags)) && !lane &&

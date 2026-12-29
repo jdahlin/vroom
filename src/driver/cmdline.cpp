@@ -10,6 +10,7 @@ module;
 
 #include <algorithm>
 #include <ctype.h>
+#include <errno.h>
 #include <host/posix.h>
 #include <array>
 #include <stddef.h>
@@ -2181,6 +2182,19 @@ bool handle_warning_option(Job *job, const char *a, int argc)
           strstr(a, "-pedantic") == a + (a[1] == '-')))
         return false;
 
+    if (const std::string_view frame = "-Wframe-larger-than=";
+        std::string_view(a).starts_with(frame)) {
+        const char *number = a + frame.size();
+        char *end = nullptr;
+        errno = 0;
+        job->frame_size_limit = strtoull(number, &end, 10);
+        if (*number < '0' || *number > '9' || *end || errno) {
+            dprintf(job->errfd, "vcc: error: invalid argument '%s' to '%s'\n",
+                    number, frame.data());
+            job->status = 2;
+        }
+        job->frame_size_limited = 1;
+    }
     if (!job->warning_arguments)
         job->warning_arguments =
             static_cast<const char **>(calloc(static_cast<size_t>(argc) * 2 + 1,
@@ -2519,8 +2533,11 @@ VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
         }
 
         /* 2. Warning flags (-W*, -w, -pedantic*). */
-        if (handle_warning_option(job, a, argc))
+        if (handle_warning_option(job, a, argc)) {
+            if (job->status)
+                return 1;
             continue;
+        }
 
         /* 3. Prefix / =VALUE / JoinedOrSeparate options from the same table. */
         int first = i;

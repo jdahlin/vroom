@@ -48,47 +48,64 @@ static bool x64_vector_or_memory(as::XOp *o, int bytes)
     return x64_is_plain_vector(o, bytes);
 }
 
-/* FMA: vf[n]m{add,sub}{132,213,231}{ps,pd,ss,sd}, whose name says the opcode: 66 0f38 9x, ax or bx
-   by the order of the operands; x is 8, two more for a subtraction, four for a negated product, one
-   for a scalar */
-static int x64_fused(as::Context *a, const char *mn, as::XOp *o, int nops)
+/* an FMA instruction by its name, vf[n]m{add,sub}{132,213,231}{ps,pd,ss,sd}: 66 0f38 and an opcode
+   of 9x, ax or bx by the order of the operands; x is 8, two more for a subtraction, four for a
+   negated product, one for a scalar */
+struct X64Fused {
+    uint8_t opcode;
+    bool is_scalar, is_double;
+};
+
+static bool x64_fused_name(const char *mn, X64Fused *out)
 {
     static constexpr auto orders =
         std::to_array<uint8_t>({1, 3, 2, 2, 1, 3, 2, 3, 1});
     if (strncmp(mn, "vf", 2) != 0)
-        return as::X64Next;
+        return false;
     const char *rest = mn + 2;
-    auto opcode = std::to_array<uint8_t>({0x0f, 0x38, 0x98});
+    uint8_t opcode = 0x98;
 
     if (*rest == 'n')
-        rest++, opcode[2] += 4;
+        rest++, opcode += 4;
     if (!strncmp(rest, "msub", 4))
-        opcode[2] += 2;
+        opcode += 2;
     else if (strncmp(rest, "madd", 4) != 0)
-        return as::X64Next;
+        return false;
     rest += 4;
     if (strlen(rest) != 5 || (rest[3] != 'p' && rest[3] != 's') ||
         (rest[4] != 's' && rest[4] != 'd'))
-        return as::X64Next;
+        return false;
     size_t order = 0;
     while (order < orders.size() && (rest[0] != '0' + orders[order] ||
                                      rest[1] != '0' + orders[order + 1] ||
                                      rest[2] != '0' + orders[order + 2]))
         order += 3;
     if (order == orders.size())
+        return false;
+    *out = {.opcode = static_cast<uint8_t>(opcode + 16 * (order / 3) +
+                                           (rest[3] == 's')),
+            .is_scalar = rest[3] == 's',
+            .is_double = rest[4] == 'd'};
+    return true;
+}
+
+/* ... in VEX */
+static int x64_fused(as::Context *a, const char *mn, as::XOp *o, int nops)
+{
+    X64Fused fused = {};
+
+    if (!x64_fused_name(mn, &fused))
         return as::X64Next;
-    opcode[2] = static_cast<uint8_t>(opcode[2] + 16 * (order / 3));
-    const bool is_scalar = rest[3] == 's';
-    if (is_scalar)
-        opcode[2]++;
+    const auto opcode = std::to_array<uint8_t>({0x0f, 0x38, fused.opcode});
     int width = 16;
-    if (nops == 3 && !is_scalar && o[2].kind == as::XkReg && o[2].size == 32)
+    if (nops == 3 && !fused.is_scalar && o[2].kind == as::XkReg &&
+        o[2].size == 32)
         width = 32;
     if (nops != 3 || !x64_vector_or_memory(&o[0], width) ||
         !x64_is_plain_vector(&o[1], width) ||
         !x64_is_plain_vector(&o[2], width))
         return as::x64_operands_refused(a);
-    return as::x64_emit_form(a, as::XForm{.w = rest[4] == 'd',
+    return as::x64_emit_form(a, as::XForm{.w = fused.is_double,
                                           .opsz16 = 1,
                                           .op = opcode.data(),
                                           .nop = 3,
@@ -1063,32 +1080,16 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
              .w = 0,
              .imm = 0,
              .d = 0},
-            {.n = "vfmadd132ps",
-             .pp = 1,
-             .map = 2,
-             .op = 0x98,
-             .form = 0,
-             .w = 0,
-             .imm = 0,
-             .d = 0},
-            {.n = "vfmadd213ps",
-             .pp = 1,
-             .map = 2,
-             .op = 0xa8,
-             .form = 0,
-             .w = 0,
-             .imm = 0,
-             .d = 0},
-            {.n = "vfmadd231ps",
-             .pp = 1,
-             .map = 2,
-             .op = 0xb8,
-             .form = 0,
-             .w = 0,
-             .imm = 0,
-             .d = 0},
             {.n = "vsqrtps",
              .pp = 0,
+             .map = 1,
+             .op = 0x51,
+             .form = 1,
+             .w = 0,
+             .imm = 0,
+             .d = 0},
+            {.n = "vsqrtpd",
+             .pp = 1,
              .map = 1,
              .op = 0x51,
              .form = 1,
@@ -2441,27 +2442,6 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .prefix = 0,
      .w = 0,
      .tuple = 64},
-    {.name = "vfmadd132ps",
-     .form = as::Binary,
-     .map = 2,
-     .opcode = 0x98,
-     .prefix = 1,
-     .w = 0,
-     .tuple = 64},
-    {.name = "vfmadd213ps",
-     .form = as::Binary,
-     .map = 2,
-     .opcode = 0xa8,
-     .prefix = 1,
-     .w = 0,
-     .tuple = 64},
-    {.name = "vfmadd231ps",
-     .form = as::Binary,
-     .map = 2,
-     .opcode = 0xb8,
-     .prefix = 1,
-     .w = 0,
-     .tuple = 64},
     {.name = "vsqrtps",
      .form = as::Load,
      .map = 1,
@@ -2564,6 +2544,14 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .form = as::Binary,
      .map = 2,
      .opcode = 0x36,
+     .prefix = 1,
+     .w = 1,
+     .tuple = 64,
+     .least = 32},
+    {.name = "vpermq",
+     .form = as::UnaryImmediate,
+     .map = 3,
+     .opcode = 0x00,
      .prefix = 1,
      .w = 1,
      .tuple = 64,
@@ -4695,31 +4683,56 @@ static int x64_evex_word_move(as::Context *a, const char *mn, as::XOp *o, int n)
                                           .vex = 1});
 }
 
+/* the instruction `in` of these operands; X64Next when they are not its form's */
+static int x64_evex_row(as::Context *a, const struct X64Evex &in, as::XOp *o,
+                        int n)
+{
+    auto bytes = std::to_array<uint8_t>({0x0f, 0x38, in.opcode});
+    auto f = as::XForm{.w = in.w,
+                       .opsz16 = in.prefix == 1,
+                       .op = bytes.data(),
+                       .nop = 3,
+                       .tuple = in.tuple,
+                       .vex = 1};
+
+    if (in.map == 3)
+        bytes[1] = 0x3a;
+    if (in.map == 1)
+        bytes[1] = in.opcode, f.nop = 2;
+    if (in.prefix == 2)
+        f.rep = 0xf3;
+    if (in.prefix == 3)
+        f.rep = 0xf2;
+    if (!x64_evex_operands(a, &in, o, n, &f))
+        return as::X64Next;
+    return as::x64_emit(a, &f);
+}
+
 /* the EVEX table's instruction mn for these operands */
 static int x64_evex_table(as::Context *a, const char *mn, as::XOp *o, int n)
 {
+    X64Fused fused = {};
+
+    if (x64_fused_name(mn, &fused) && !fused.is_scalar) {
+        const int emitted = x64_evex_row(a,
+                                         X64Evex{.name = mn,
+                                                 .form = as::Binary,
+                                                 .map = 2,
+                                                 .opcode = fused.opcode,
+                                                 .prefix = 1,
+                                                 .w = fused.is_double,
+                                                 .tuple = 64},
+                                         o, n);
+        if (emitted != as::X64Next)
+            return emitted;
+    }
     for (const struct X64Evex &in : x64_evex_instructions) {
         if (strcmp(mn, in.name))
             continue;
-        auto bytes = std::to_array<uint8_t>({0x0f, 0x38, in.opcode});
-        auto f = as::XForm{.w = in.w,
-                           .opsz16 = in.prefix == 1,
-                           .op = bytes.data(),
-                           .nop = 3,
-                           .tuple = in.tuple,
-                           .vex = 1};
-
-        if (in.map == 3)
-            bytes[1] = 0x3a;
-        if (in.map == 1)
-            bytes[1] = in.opcode, f.nop = 2;
-        if (in.prefix == 2)
-            f.rep = 0xf3;
-        if (in.prefix == 3)
-            f.rep = 0xf2;
         /* one mnemonic, several forms: take the one the operands have */
-        if (x64_evex_operands(a, &in, o, n, &f))
-            return as::x64_emit(a, &f);
+        const int emitted = x64_evex_row(a, in, o, n);
+        if (emitted != as::X64Next)
+            return emitted;
     }
     return as::error_report(a, "unsupported operands for '%s'", mn);
 }

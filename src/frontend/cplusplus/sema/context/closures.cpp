@@ -342,29 +342,75 @@ ExpressionIndex Context::next_expression() const
     return storage.expressions.next();
 }
 
+/* [basic.def.odr]/2: the names among the potential results of `e`, whose value
+   is read */
+void Context::mark_value_read(Expression e, uint32_t first)
+{
+    switch (e.kind()) {
+    case ExpressionKind::Name: {
+        /* /4: a variable that "has no mutable subobjects" */
+        if (auto variable = e.named().as_variable();
+            variable && has_mutable(variable->type()))
+            return;
+        /* (the names in the order they were made) */
+        ConstantName *end = constant_names.data() + constant_names.size();
+        ConstantName *found =
+            std::lower_bound(constant_names.data() + first, end, e,
+                             [](const ConstantName &a, Expression b) {
+                                 return a.name.index().precedes(b.index());
+                             });
+        if (found != end && found->name == e)
+            found->value_read = true;
+        return;
+    }
+    case ExpressionKind::Member:
+        mark_value_read(e.object(), first);
+        return;
+    /* /2.2: a subscripting operation with an array operand, which is *(a + i)
+       of the array's first element */
+    case ExpressionKind::Indirection: {
+        if (!e.is_array_element() ||
+            e.operand().kind() != ExpressionKind::Binary)
+            return;
+        Expression sum = e.operand();
+        for (Expression side : {sum.left(), sum.right()})
+            if (side.kind() == ExpressionKind::Conversion &&
+                side.conversion() == ConversionKind::ArrayToPointer)
+                mark_value_read(side.operand(), first);
+        return;
+    }
+    case ExpressionKind::Conditional: {
+        bool condition = true;
+        for (Expression operand : e.operands()) {
+            if (!condition)
+                mark_value_read(operand, first);
+            condition = false;
+        }
+        return;
+    }
+    /* (x.*m; p->*m has a pointer's value for its left operand) */
+    case ExpressionKind::MemberPointerAccess:
+        mark_value_read(e.left(), first);
+        return;
+    case ExpressionKind::Comma:
+        mark_value_read(e.right(), first);
+        return;
+    default:
+        return;
+    }
+}
+
 void Context::find_value_reads(ExpressionIndex from, uint32_t first)
 {
-    ConstantName *names = constant_names.data();
-    ConstantName *end = names + constant_names.size();
     for (ExpressionIndex at = from; at.precedes(storage.expressions.next());
          at = storage.expressions.following(at)) {
         Expression read(storage, at);
         /* [basic.def.odr]/4: "an expression of non-volatile-qualified
            non-class type" (of a class type it stands for a trivial copy
            constructor's call, whose parameter binds to the object) */
-        if (read.kind() != ExpressionKind::LvalueToRvalue ||
-            read.type().as_class())
-            continue;
-        read = read.operand();
-        while (read.kind() == ExpressionKind::Member)
-            read = read.object();
-        /* (the names in the order they were made) */
-        ConstantName *found = std::lower_bound(
-            names + first, end, read, [](const ConstantName &a, Expression b) {
-                return a.name.index().precedes(b.index());
-            });
-        if (found != end && found->name == read)
-            found->value_read = true;
+        if (read.kind() == ExpressionKind::LvalueToRvalue &&
+            !read.type().as_class())
+            mark_value_read(read.operand(), first);
     }
 }
 

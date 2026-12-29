@@ -608,6 +608,8 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .ms_anon = job->ms_anonymous_structs || ms_extensions,
         .ms_extensions = ms_extensions,
         .strict_flex_arrays = job->strict_flex_arrays,
+        .frame_size_limited = job->frame_size_limited,
+        .frame_size_limit = job->frame_size_limit,
         .trap_array_bounds =
             job->sanitize_array_bounds && job->sanitize_trap_array_bounds,
         .short_wchar = job->short_wchar || job->target_windows,

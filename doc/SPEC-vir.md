@@ -490,7 +490,7 @@ other than to equal values, must clear its UB flags (R2).
 | 107 | `hint` | void | i:imm word | - | - | R W | arm64: a hint or barrier instruction, its encoding (`__builtin_arm_nop` ... `__builtin_arm_dsb`) |
 | 106 | `fpcontrol` | i64 | - | - | - | R | the floating-point control register as it is now (arm64 FPCR): `__builtin_flt_rounds` |
 | 105 | `debugtrap` | void | i:imm | - | - | R W | a breakpoint execution may resume after: `__builtin_debugtrap` (0xf000), `__builtin_arm_trap(imm)`; arm64 `brk #imm`, x86-64 `int3` |
-| 95 | `x86dot` | `i64x4` `i64x8` | v:T | v:T | v | P | x86-64: `vpdpbusd`, `a` plus the byte products of `b` and `c`; flags select the fused multiply-add and masked blend forms |
+| 95 | `x86dot` | `i64x4` `i64x8` | v:T | v:T | v | P | x86-64: `vpdpbusd`, `a` plus the byte products of `b` and `c`; flags select the masked blend forms and the fused multiply-add `a + b * c`, of floats or doubles, with the product or `a` negated |
 | 96 | `prefetch` | void | v:ptr | # which | - | U | x86-64: prefetch the line at `a`; writes nothing, so loads forward past it |
 | 97 | `x86gather` | `i64x4` `i64x8` | v | v:ptr | - | R,U | x86-64: the lanes at `b + a[i] * scale`. Flags: the scale's log2 in the low two bits, 4 lanes of 8 bytes, 8 the instruction of floats |
 | 120 | `x86gathermask` | `i64x4` | v | v:ptr | v:T mask | R,U | x86-64: `x86gather` of the lanes whose sign bit in `c` is set, the others zero |
@@ -583,8 +583,9 @@ An operand the instruction does not have is any value.
 on `f32x4` and `f64x2`, each lane as 7.4. No flag (`nsw`, `nuw`) is allowed to
 mean anything on a vector: lanes wrap.
 `mul` takes `i16x8` and `i32x4`.
-`shl`, `lshr` and `ashr` take an `i32x4`, every lane shifted by the one constant
-`b` (T2: a vector's count is a constant).
+`shl`, `lshr` and `ashr` take an `i32x4` or an `i64x2`, every lane shifted by the one
+constant `b` (T2: a vector's count is a constant).  x86-64 has no `ashr` of `i64x2`, and
+`vicmp` of `i64x2` with SSE4.2 alone.
 7.5.3 There is no mask type. A mask is the integer vector of the same lane
 width (`i32x4` for `f32x4` and `i32x4`, `i64x2` for the other two) whose
 lanes are 0 or -1; `vbitsel` is defined for every bit pattern. Below, V is
@@ -939,7 +940,7 @@ fflag     = "nofp" | "fenv" | "nullinvalid" | "noreturn" | "local" | "exposure"
 slotdecl  = "slot" SLOT "size" INT "align" INT [ "hint" INT ] { "param" | "exposed" | "pinned" | "early" | "buffer" | "array" } NL .
 block     = BLOCK [ "(" bp { "," bp } ")" ] { bflag } ":" NL { instr NL } term NL .
 bp        = VALUE ":" TYPE .
-bflag     = "loop" | "addr" | "cold" | "lpad" | "short" .
+bflag     = "loop" | "addr" | "cold" | "lpad" | "short" | "widerest" .
 instr     = [ VALUE ":" TYPE "=" ] OP [ "." suffix ] [ operands ] { iflag } .
             (* a constant op (`iconst`, `fconst`, `symaddr`, `slotaddr`, `labeladdr`) written as an
                instruction, `v7:i32 = iconst 5`, names a constant of the constant region as written:
@@ -955,6 +956,8 @@ iflag     = "nsw" | "nuw" | "exact" | "nz" | "volatile" | "align" INT | "tag" IN
 
 `short` on a loop's header is a hint, no semantics: the loop runs few rounds, what a loop of several
 rounds at a time (`vectorize`, `unroll-counted`) leaves over, so unrolling it gains nothing.
+`widerest` is one too: what a loop on `i64x4` or `i64x8` leaves over, which `vectorize-rest` does on
+registers half as wide.
 
 A `call` or `invoke` marked `allocation` is a new-expression's (with a result, which is not null) or a
 delete-expression's (without one). Unlike a call the program writes itself, the pair may be left out
