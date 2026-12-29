@@ -29,7 +29,7 @@ void Declaration::add_symbol_attributes(Context &context,
                                         const SymbolAttributes &added) const
 {
     if (added == SymbolAttributes() && !added.no_debug.asked &&
-        !added.advice.any())
+        !added.locks.count && !added.advice.any())
         return;
     const SymbolAttributes before = symbol_attributes();
     SymbolAttributes merged = before;

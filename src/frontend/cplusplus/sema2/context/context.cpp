@@ -3027,7 +3027,7 @@ DataMember Context::declare_data_member(Location at, Name name, Type type,
 /* [class.bit]/1: its value has no more bits than its type */
 void Context::make_bit_field(DataMember member, uint32_t declared)
 {
-    uint64_t width = std::min<uint32_t>(declared, UINT8_MAX);
+    uint64_t width = std::min<uint32_t>(declared, 0xffffff);
     if (!member.type().is_dependent())
         if (auto natural = layout(member.type()))
             width = std::min(width, natural->size * 8);
@@ -3036,7 +3036,7 @@ void Context::make_bit_field(DataMember member, uint32_t declared)
     storage
         .variables[storage.declarations[member.index()]
                        .detail.variable_record()]
-        .bit_width = static_cast<uint8_t>(width);
+        .bit_width = static_cast<uint32_t>(width) & 0xffffff;
 }
 
 bool Context::lays_out_bit_fields() const
@@ -3562,6 +3562,39 @@ void Context::set_conditions(Function function, EnableIfIndex first)
     Storage::FunctionRecord &record = get_record(function);
     record.parameters.conditions = first;
     record.definition_parameters.conditions = first;
+}
+
+LockAttributes Context::keep_lock_attribute(const LockAttribute &made)
+{
+    lock_attributes.append(made);
+    return {.first = lock_attributes.size() - 1, .count = 1};
+}
+
+CheckedSpan<const LockAttribute>
+Context::lock_attributes_of(Declaration d) const
+{
+    LockAttributes of = d.symbol_attributes().locks;
+    if (!of.count)
+        return {};
+    return {&lock_attributes[of.first], of.count};
+}
+
+CheckedSpan<const LockAttribute::Named>
+Context::locks_named(const LockAttribute &a) const
+{
+    if (!a.count)
+        return {};
+    return {&named_locks[a.first], a.count};
+}
+
+void Context::set_locks_named(Declaration of, uint32_t i, LockAttribute a,
+                              const ScratchFrame<LockAttribute::Named> &found)
+{
+    a.first = named_locks.size();
+    a.count = found.size();
+    for (LockAttribute::Named named : found)
+        named_locks.append(named);
+    lock_attributes[of.symbol_attributes().locks.first + i] = a;
 }
 
 void Context::set_diagnoses(Function function, EnableIfIndex first)

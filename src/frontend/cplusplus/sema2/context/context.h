@@ -43,6 +43,43 @@ enum class BuiltinTemplate : uint8_t {
 };
 inline constexpr size_t builtin_template_count = 4;
 
+/* [impl.clang] an attribute clang's thread safety analysis reads
+   (rules/statement/thread-safety.cpp) */
+struct LockAttribute {
+    enum class Role : uint8_t {
+        Capability,       /* of a class: its objects are locks */
+        ScopedCapability, /* ... hold locks as long as they live */
+        Acquire,          /* of a function: what it does to locks */
+        Release,
+        TryAcquire,
+        Requires, /* ... has them held */
+        Excludes, /* ... has them not held */
+        Assert,
+        GuardedBy, /* of a variable: the lock to hold to use it */
+        PointeeGuardedBy,
+        Unchecked, /* of a function: not analysed */
+    };
+    /* an expression that names a lock; `pack`: ... after it */
+    struct Named {
+        ExpressionIndex lock;
+        bool pack = false;
+    };
+    Role role = Role::Capability;
+    bool shared = false;
+    /* release_generic_capability: held either way */
+    bool generic = false;
+    /* its locks are looked up (Context::locks_named) */
+    bool looked_up = false;
+    /* it names no lock: *this is meant */
+    bool names_none = false;
+    /* try_acquire_capability(false): the result that says it is held */
+    bool succeeds_on_false = false;
+    /* capability("mutex") */
+    Optional<Name> kind;
+    SyntaxElement arguments;
+    uint32_t first = 0, count = 0;
+};
+
 /* analysis's state: the translation unit's source and diagnostics (its
    bases, diagnostics.h), the model it builds, and where analysis is */
 /* [dcl.enum]/5, /7, /8: what an enumeration is at its closing brace:
@@ -1573,6 +1610,8 @@ class Context : public Diagnostics
     /* [ext:clang_diagnose_if]: a condition written in a class, analysed once
        it is complete, in its declarator's function parameter scope, `object`
        the type of `*this` there */
+    OwnedArray<LockAttribute> lock_attributes;
+    OwnedArray<LockAttribute::Named> named_locks;
     struct DeferredDiagnosis {
         EnableIfIndex condition;
         SyntaxElement arguments;
@@ -2827,6 +2866,19 @@ class Context : public Diagnostics
     void default_member_initializer(DataMember member, Expression initializer);
     /* ... one written, analysed once the outermost class is complete */
     void await_member_initializer(DataMember member);
+    /* [impl.clang] -Wthread-safety: the attributes it reads, and the locks
+       those looked up name */
+    bool checks_thread_safety() const
+    {
+        return reads_lock_attributes() && enables("thread-safety-analysis");
+    }
+    LockAttributes keep_lock_attribute(const LockAttribute &made);
+    CheckedSpan<const LockAttribute> lock_attributes_of(Declaration d) const;
+    CheckedSpan<const LockAttribute::Named>
+    locks_named(const LockAttribute &a) const;
+    /* the i-th of `of`'s is `a`, which names `found` */
+    void set_locks_named(Declaration of, uint32_t i, LockAttribute a,
+                         const ScratchFrame<LockAttribute::Named> &found);
     /* [expr.const]/13: an immediate invocation without a value in a default
        member initializer, or the name of an immediate function there:
        ill-formed where the initializer is used outside an immediate

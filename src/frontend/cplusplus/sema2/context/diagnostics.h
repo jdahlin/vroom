@@ -48,10 +48,11 @@ struct ModelInteger {
 struct GroupedInteger {
     common::Int128 value;
 };
-/* [ext:gnu_int128]: a value of up to 128 bits, without digit groups */
-struct WideInteger {
-    common::UInt128 value;
-    bool is_signed;
+/* a value of the integral or enumeration type `type`, without digit
+   groups */
+struct ShownInteger {
+    ConstantValue value;
+    FundamentalType type;
 };
 struct FloatingValue {
     double value;
@@ -117,7 +118,10 @@ class Diagnostics : public SourceReader
     {
     }
     /* the integer of `type` as a message's argument */
-    WideInteger shown_integer(ConstantValue value, FundamentalType type) const;
+    static ShownInteger shown_integer(ConstantValue value, FundamentalType type)
+    {
+        return {.value = value, .type = type};
+    }
     /* a constant of the arithmetic type `type`, spelled as a message shows
        it */
     void append_value(DiagnosticText &out, ConstantValue value,
@@ -538,12 +542,9 @@ class Diagnostics : public SourceReader
     {
         out.append_integer(value.value, '\'');
     }
-    void append_argument(DiagnosticText &out, WideInteger value) const
+    void append_argument(DiagnosticText &out, ShownInteger given) const
     {
-        if (value.is_signed)
-            out.append_integer(static_cast<common::Int128>(value.value), '\0');
-        else
-            out.append_magnitude(value.value, false, '\0');
+        append_value(out, given.value, given.type);
     }
     void append_argument(DiagnosticText &out, FloatingValue value) const
     {

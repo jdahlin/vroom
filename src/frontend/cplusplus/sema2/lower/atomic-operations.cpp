@@ -390,7 +390,7 @@ Value Lowering::atomic_fetch_wide(const AtomicOperation &operation,
             atomic_combined_floating(operation, kind, old, operand, made, b);
     };
     const char *function = sixteen_fetch(operation.kind);
-    uint32_t bytes = wide_bytes(kind);
+    auto bytes = static_cast<uint32_t>(context.layout(value)->size);
     Value from = b.slot(bytes, bytes);
     Value desired;
     if (is_int128(kind) && *function && access.align >= 16) {

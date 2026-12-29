@@ -128,6 +128,9 @@ struct ImplementationDefinedBehavior {
     bool seh_try = false;
     /* [ext:clang_blocks] -fblocks, on by default on Darwin as in clang */
     bool blocks = false;
+    /* [impl.clang] a -Wthread-safety option: the attributes it reads are
+       parsed, not passed over */
+    bool thread_safety = false;
     /* [ext:clang_matrix_type] -fenable-matrix */
     bool enable_matrix = false;
     /* [ext:microsoft_declspec] -fdeclspec: __declspec a keyword without
@@ -581,7 +584,6 @@ struct LexerOptions {
 /* [ext:clang_bit_int]: a _BitInt(N) of sema2's is a value past Count that
    holds its width and signedness, so that what asks a type's width is
    answered like any other's (the old front end has BitPreciseInt) */
-constexpr unsigned widest_bit_int = 128;
 constexpr FundamentalType bit_int_type(unsigned width, bool is_unsigned)
 {
     return static_cast<FundamentalType>(

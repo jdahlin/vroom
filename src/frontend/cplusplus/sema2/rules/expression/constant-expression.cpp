@@ -320,7 +320,7 @@ void ConstantExpressionRules::note(const EvaluationResult &result,
         note_at(result,
                 "cannot refer to element {} of array of {} element{} in "
                 "a constant expression",
-                WideInteger{.value = result.value.bits(), .is_signed = true},
+                context.shown_integer(result.value, FundamentalType::Int128),
                 ModelInteger{.value = result.high, .is_signed = false}, plural);
         return;
     }
@@ -435,7 +435,8 @@ void ConstantExpressionRules::note_fault(const EvaluationResult &result,
         note_at(result,
                 "value {} is outside the range of representable values "
                 "of type '{}'",
-                result.exact, operation.type());
+                context.shown_integer(result.exact, result.exact_type),
+                operation.type());
         return;
     case OperationFault::ShiftCountNegative:
         note_at(result, "negative shift count {}",

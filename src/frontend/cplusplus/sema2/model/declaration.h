@@ -268,7 +268,27 @@ struct UseAdvice {
 
 /* [ext:gnu_attributes], [ext:gnu_asm_labels]: what a function's or
    variable's declarations ask of its symbol beyond the standard */
+/* [impl.clang] the thread safety attributes of a declaration, a run of the
+   context's (LockAttribute); those of the last declaration that has any */
+struct LockAttributes {
+    uint32_t first = 0;
+    uint32_t count = 0;
+    void merge(LockAttributes later)
+    {
+        if (count && first + count == later.first)
+            count += later.count;
+        else if (later.count)
+            *this = later;
+    }
+    /* (they ask nothing of a symbol: no difference between two) */
+    friend bool operator==(const LockAttributes &, const LockAttributes &)
+    {
+        return true;
+    }
+};
+
 struct SymbolAttributes {
+    LockAttributes locks;
     /* __asm__("name"): the symbol's name in place of the mangled one */
     Optional<Name> asm_label;
     /* section("name"): the section it is placed in */
@@ -458,6 +478,7 @@ struct SymbolAttributes {
         unchecked_bounds = unchecked_bounds || other.unchecked_bounds;
         no_debug.asked = no_debug.asked || other.no_debug.asked;
         advice.merge(other.advice);
+        locks.merge(other.locks);
         requests |= other.requests;
         if (other.tls_model != ThreadModel::Unsaid)
             tls_model = other.tls_model;

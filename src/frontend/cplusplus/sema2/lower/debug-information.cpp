@@ -440,7 +440,7 @@ DebugInformation::Member DebugInformation::data_member(DataMember member,
     if (!(name == Name(0)))
         made.name = context.spelling(name, &made.length);
     if (member.bit_width())
-        made.bit_width = member.bit_width();
+        made.bit_width = static_cast<int32_t>(member.bit_width());
     return made;
 }
 

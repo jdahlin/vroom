@@ -936,6 +936,11 @@ Location Statement::where() const
     return home->statements[slot].where;
 }
 
+Location Statement::block_end() const
+{
+    return home->statements[slot].payload.block.end;
+}
+
 Optional<Expression> Statement::operand() const
 {
     return handle<Expression>(
@@ -1012,7 +1017,7 @@ Optional<Type> Statement::caught_type() const
 {
     const auto &h = home->statements[slot].of(StatementKind::Handler).handling;
     if (h.type.form == TypeForm::Fundamental &&
-        h.type.which == FundamentalType::None)
+        h.type.which() == FundamentalType::None)
         return none_value;
     return Type::bound(*home, h.type);
 }
@@ -1212,7 +1217,9 @@ Optional<Statement> Statement::else_statement() const
 
 uint32_t Statement::statement_count() const
 {
-    return home->statements[slot].of(StatementKind::Compound).statements.count;
+    return home->statements[slot]
+        .of(StatementKind::Compound)
+        .block.statements.count;
 }
 
 uint32_t Statement::variable_count() const
@@ -1243,7 +1250,7 @@ Variable Statement::variable(uint32_t i) const
 Statement Statement::statement(uint32_t i) const
 {
     Run<StatementIndex> statements =
-        home->statements[slot].of(StatementKind::Compound).statements;
+        home->statements[slot].of(StatementKind::Compound).block.statements;
     check_element(i < statements.count);
     return {*home, home->statement_lists[statements.first.after(i)]};
 }
@@ -3878,7 +3885,7 @@ bool DataMember::is_mutable() const
     return record().mutable_;
 }
 
-uint8_t DataMember::bit_width() const
+uint32_t DataMember::bit_width() const
 {
     return record().bit_width;
 }
@@ -4134,7 +4141,7 @@ Optional<Template> Type::placeholder_concept() const
 bool Type::is_placeholder() const
 {
     if (stored_.form == TypeForm::Fundamental)
-        return stored_.which == FundamentalType::None;
+        return stored_.which() == FundamentalType::None;
     auto record = stored_.compound_record();
     if (!record || !constrained_kind(home->compound_types[*record].kind))
         return false;

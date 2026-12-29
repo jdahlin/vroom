@@ -105,10 +105,17 @@ struct DeclarationNode : StatementNode {
 
 /* [stmt.block]: a compound statement of these statements */
 struct CompoundNode : StatementNode {
-    CompoundNode(Location at, const ScratchFrame<Statement> &statements)
-        : StatementNode(at, StatementKind::Compound, {.operand = none_value})
+    /* (`end`: its closing brace) */
+    CompoundNode(Location at, const ScratchFrame<Statement> &statements,
+                 Location end)
+        : StatementNode(at, StatementKind::Compound,
+                        {.block = {.statements = {}, .end = end}})
     {
-        record.payload.statements = made_in().listed(statements.span());
+        record.payload.block.statements = made_in().listed(statements.span());
+    }
+    CompoundNode(Location at, const ScratchFrame<Statement> &statements)
+        : CompoundNode(at, statements, at)
+    {
     }
 };
 

@@ -15,6 +15,7 @@
  * user's.
  */
 #include "template-declaration.h"
+#include "../statement/thread-safety.h"
 #include "../declaration/operator-function.h"
 #include "../class/virtual-functions.h"
 #include "../basic/linkage.h"
@@ -1616,6 +1617,7 @@ Checked TemplateRules::substituted_body(Substitution &substitution,
         !checked)
         return checked.failure();
     used.define(context, *made, named, parameter_scope);
+    ThreadSafetyRules(context).body(used);
     return PlaceholderRules(context).finish_return_deduction(used);
 }
 

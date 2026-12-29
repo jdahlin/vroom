@@ -1,0 +1,52 @@
+_Z4bitsIDU1000_E4Sumsb weak comdat
+_Z4bitsIDU129_E4Sumsb weak comdat
+_Z4bitsIDU192_E4Sumsb weak comdat
+_Z4bitsIDU255_E4Sumsb weak comdat
+_Z4bitsIDU256_E4Sumsb weak comdat
+_Z6foldedIDB129_EyT_ weak comdat
+_Z6foldedIDB200_EyT_ weak comdat
+_Z6foldedIDU1000_EyT_ weak comdat
+_Z6foldedIDU1024_EyT_ weak comdat
+_Z6foldedIDU129_EyT_ weak comdat
+_Z6foldedIDU192_EyT_ weak comdat
+_Z6foldedIDU255_EyT_ weak comdat
+_Z6foldedIDU256_EyT_ weak comdat
+_Z6numberIDB129_ET_yb weak comdat
+_Z6numberIDB200_ET_yb weak comdat
+_Z6numberIDU1000_ET_yb weak comdat
+_Z6numberIDU1024_ET_yb weak comdat
+_Z6numberIDU129_ET_yb weak comdat
+_Z6numberIDU192_ET_yb weak comdat
+_Z6numberIDU255_ET_yb weak comdat
+_Z6numberIDU256_ET_yb weak comdat
+_Z7computeIDB129_E4Sumsb weak comdat
+_Z7computeIDB200_E4Sumsb weak comdat
+_Z7computeIDU1024_E4Sumsb weak comdat
+_Z7computeIDU192_E4Sumsb weak comdat
+_Z7computeIDU256_E4Sumsb weak comdat
+_ZL12compare_bitsIDU1000_Evv local
+_ZL12compare_bitsIDU129_Evv local
+_ZL12compare_bitsIDU192_Evv local
+_ZL12compare_bitsIDU255_Evv local
+_ZL12compare_bitsIDU256_Evv local
+_ZL12compare_sumsIDB129_Evv local
+_ZL12compare_sumsIDB200_Evv local
+_ZL12compare_sumsIDU1024_Evv local
+_ZL12compare_sumsIDU192_Evv local
+_ZL12compare_sumsIDU256_Evv local
+_ZL5checkb local
+_ZL5large local
+_ZL6chosenDU256_ local
+_ZL6floatsIdEvv local
+_ZL6floatsIeEvv local
+_ZL6floatsIfEvv local
+_ZL6floatsIgEvv local
+_ZL6global local
+_ZL6hidden local
+_ZL6holder local
+_ZL6passediDB200_DU256_dDB129_ local
+_ZL6summediz local
+_ZL8failures local
+_ZTIDB200_ weak comdat
+_ZTSDB200_ weak comdat
+main global

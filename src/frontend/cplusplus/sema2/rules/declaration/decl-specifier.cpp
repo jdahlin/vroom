@@ -854,10 +854,6 @@ Analysed<Type> DeclarationRules::bit_int_of_width(Expression value,
             at, "ext:clang_bit_int",
             "{} _BitInt of bit sizes greater than {} not supported", signedness,
             context.bit_int_maximum());
-    /* (x86-64 takes wider ones, whose words the lowering does not carry) */
-    if (bits > widest_bit_int)
-        return context.not_yet(at, "ext:clang_bit_int",
-                               "a _BitInt wider than 128 bits");
     return Type::fundamental(
         bit_int_type(static_cast<unsigned>(bits), is_unsigned));
 }

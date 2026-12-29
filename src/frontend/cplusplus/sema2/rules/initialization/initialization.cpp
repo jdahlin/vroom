@@ -1327,10 +1327,8 @@ void InitializationRules::warn_literal_conversion(Type destination,
     }
     double before =
         common::softfloat_to_double(context.binary128_of(**known, from));
-    common::Int128 made = context.integer_of(value.value, to);
-    auto after = static_cast<double>(made);
-    if (!context.is_signed(to))
-        after = static_cast<double>(static_cast<common::UInt128>(made));
+    double after = common::softfloat_to_double(context.binary128_of(
+        context.converted_value(value.value, to, from).value, from));
     if (before == after)
         return;
     const char *pattern =

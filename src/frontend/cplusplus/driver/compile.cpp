@@ -102,6 +102,7 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
     if (co->target == pp::PpWin64) {
         /* Windows x64 is LLP64; MinGW uses x87 long double, unlike MSVC. */
         b.x86_64 = true;
+        b.bit_precise_maximum_width = 8388608;
         b.long_width = 32;
         b.wchar_t_width = 16;
         b.wchar_t_is_signed = false;
@@ -893,6 +894,10 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             settings.parse("-pedantic-errors");
         else
             settings.parse(a);
+        if (!strncmp(a, "-Wthread-safety", 15) ||
+            !strncmp(a, "-Werror=thread-safety", 21) ||
+            !strcmp(a, "-Weverything"))
+            behavior.thread_safety = true;
     }
     /* the outputs of one phase: each takes the translation unit as far as
        its phase, and parser-tokens stops before the parse */

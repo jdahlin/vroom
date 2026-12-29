@@ -325,6 +325,16 @@ Location SourceReader::location(SyntaxElement written) const
     return Location(written.first_token());
 }
 
+Location SourceReader::last_token(SyntaxElement written) const
+{
+    if (written.is_token())
+        return Location(written.token());
+    TokenIndex last = written.end_token();
+    if (written.first_token() < last)
+        last--;
+    return Location(last);
+}
+
 LayoutPragmas SourceReader::layout_pragmas(SyntaxElement written) const
 {
     if (written.is_token())
@@ -876,6 +886,36 @@ uint64_t SourceReader::integer_literal_value(SyntaxElement literal)
     return tokens.files.value_of(tokens[literal.token()]).value;
 }
 
+/* [lex.icon]/1, /2 */
+BigInteger SourceReader::integer_literal_number(SyntaxElement literal) const
+{
+    OwnedBuffer text;
+    (void)spelling(literal, text.get());
+    std::string_view digits(text.data(), text.size());
+    unsigned base = 10;
+    if (digits.starts_with("0x") || digits.starts_with("0X"))
+        base = 16;
+    else if (digits.starts_with("0b") || digits.starts_with("0B"))
+        base = 2;
+    else if (digits.starts_with("0"))
+        base = 8;
+    if (base == 16 || base == 2)
+        digits.remove_prefix(2);
+    BigInteger radix = BigInteger::of(base, false);
+    BigInteger number;
+    for (char c : digits) {
+        if (c == '\'')
+            continue;
+        auto digit = static_cast<unsigned>(
+            common::hex_digit_value(static_cast<unsigned char>(c)));
+        /* (the suffix) */
+        if (digit >= base || (base == 10 && !(c >= '0' && c <= '9')))
+            break;
+        number = number.times(radix).plus(BigInteger::of(digit, false));
+    }
+    return number;
+}
+
 FundamentalType SourceReader::string_literal_type(SyntaxElement literal) const
 {
     return tokens[literal.token()].type();
@@ -1018,7 +1058,11 @@ SourceReader::fundamental_layout(FundamentalType type) const
 {
     const ImplementationDefinedBehavior &target = tokens.files.behavior;
     /* [ext:clang_bit_int]: the next power of two of bytes; wider than 64
-       bits, 16 bytes, aligned as clang aligns them on the target */
+       bits, 16 bytes, aligned as clang aligns them on the target; than 128,
+       whole words */
+    if (is_big_integer(type))
+        return ObjectLayout{.size = (bit_int_width(type) + 63) / 64 * 8,
+                            .alignment = 8};
     if (is_bit_int(type)) {
         uint32_t size = std::bit_ceil((bit_int_width(type) + 7) / 8);
         uint32_t alignment = size;

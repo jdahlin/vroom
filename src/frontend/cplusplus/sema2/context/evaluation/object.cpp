@@ -167,21 +167,62 @@ static common::UInt128 bit_field_bits(const uint8_t *bytes, DataMember member)
     return bits & low_wide_bits(member.bit_width());
 }
 
-void set_bit_field_bits(uint8_t *bytes, DataMember member, common::UInt128 bits)
+BigInteger big_field_bits(const uint8_t *bytes, DataMember member,
+                          bool is_signed)
 {
-    common::UInt128 ones = low_wide_bits(member.bit_width());
-    for (uint32_t i = 0; i < bit_field_bytes(member); i++) {
+    return BigInteger::of_bytes(bytes, bit_field_bytes(member) * 8, false)
+        .shifted_right(member.bit_shift())
+        .wrapped(member.bit_width(), is_signed);
+}
+
+uint8_t bit_field_mask(DataMember member, uint32_t i)
+{
+    uint32_t end = uint32_t{member.bit_shift()} + member.bit_width();
+    uint32_t mask = 0xff;
+    if (member.bit_shift() > i * 8)
+        mask <<= std::min(member.bit_shift() - i * 8, 8U);
+    if (end < i * 8 + 8)
+        mask &= 0xffU >> (i * 8 + 8 - std::max(end, i * 8));
+    return static_cast<uint8_t>(mask);
+}
+
+static bool is_whole(const uint8_t *mask, DataMember member)
+{
+    for (uint32_t i = 0; i < bit_field_bytes(member); i++)
+        if (uint8_t own = bit_field_mask(member, i); (mask[i] & own) != own)
+            return false;
+    return true;
+}
+
+void set_bit_field(const Context &context, uint8_t *bytes, DataMember member,
+                   ConstantValue value)
+{
+    FundamentalType which = member.type().representation();
+    uint32_t count = bit_field_bytes(member);
+    OwnedArray<uint8_t> big;
+    common::UInt128 bits = value.low;
+    if (is_big_integer(which)) {
+        for (uint32_t i = 0; i < count; i++)
+            big.append(0);
+        context.big_integer_of(value, which)
+            .shifted_left(member.bit_shift())
+            .write(big.data(), count);
+    } else if (has_two_words(which)) {
+        bits = value.bits();
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        uint8_t own = bit_field_mask(member, i);
+        if (!own)
+            continue;
         int32_t place = static_cast<int32_t>(i * 8) - member.bit_shift();
-        common::UInt128 mask = 0;
-        common::UInt128 part = 0;
-        if (place >= 0) {
-            mask = ones >> place;
-            part = bits >> place;
-        } else if (place > -8) {
-            mask = ones << -place;
-            part = bits << -place;
-        }
-        bytes[i] = static_cast<uint8_t>((bytes[i] & ~mask) | (part & mask));
+        uint8_t given = 0;
+        if (is_big_integer(which))
+            given = big[i];
+        else if (place >= 0)
+            given = static_cast<uint8_t>(bits >> place);
+        else
+            given = static_cast<uint8_t>(bits << -place);
+        bytes[i] = static_cast<uint8_t>((bytes[i] & ~own) | (given & own));
     }
 }
 
@@ -213,10 +254,10 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
     common::UInt128 wide = 0;
     bool defined = true;
     if (bit_field) {
-        wide = bit_field_bits(from.bytes + offset, *bit_field);
+        if (bit_field->bit_width() <= 128)
+            wide = bit_field_bits(from.bytes + offset, *bit_field);
         raw = static_cast<uint64_t>(wide);
-        common::UInt128 all = low_wide_bits(bit_field->bit_width());
-        defined = (bit_field_bits(from.mask + offset, *bit_field) & all) == all;
+        defined = is_whole(from.mask + offset, *bit_field);
         wanted = 0;
     } else {
         raw = raw_bytes(from.bytes + offset, kept);
@@ -232,6 +273,20 @@ Evaluated Evaluator::load_bytes(Expression at, const ConstantView &from,
     if (holds_address(context, type))
         return value(memory.address_held(raw));
     FundamentalType which = type.representation();
+    if (is_big_integer(which) && bit_field)
+        return valued(context.kept_big_integer(
+            big_field_bits(from.bytes + offset, *bit_field,
+                           context.is_signed(which)),
+            which));
+    if (is_big_integer(which)) {
+        for (uint32_t i = kept; i < size; i++)
+            if (from.mask[offset + i] != 0xff)
+                return uninitialized(at, place);
+        return valued(context.kept_big_integer(
+            BigInteger::of_bytes(from.bytes + offset, context.width(which),
+                                 context.is_signed(which)),
+            which));
+    }
     if (which == FundamentalType::LongDouble ||
         which == FundamentalType::Float128)
         return valued(context.read_floating(from.bytes + offset, which));
@@ -397,9 +452,9 @@ Evaluated Evaluator::load_scalar(Expression glvalue, ConstantAddress from,
             return stated(glvalue, "read of volatile object is not allowed in "
                                    "a constant expression");
         Evaluated known = variable_value(glvalue, variable);
-        if (!known ||
-            (is_scalar_value(variable.type()) &&
-             !has_two_words(variable.type().atomic_value().representation())))
+        if (!known || (is_scalar_value(variable.type()) &&
+                       !is_held_in_object(
+                           variable.type().atomic_value().representation())))
             return known;
         if (reads_mutable(context, variable.type(), from.offset(), type))
             return mutable_read(glvalue);
@@ -522,11 +577,14 @@ bool Evaluator::store(Expression at, ConstantAddress to, Type type,
     uint8_t *bytes = place->bytes + to.offset();
     uint8_t *mask = place->mask + to.offset();
     if (bit_field) {
-        common::UInt128 bits = stored.low;
-        if (size > 8)
-            bits = stored.bits();
-        set_bit_field_bits(bytes, *bit_field, bits);
-        set_bit_field_bits(mask, *bit_field, ~common::UInt128{0});
+        set_bit_field(context, bytes, *bit_field, stored);
+        for (uint32_t i = 0; i < written; i++)
+            mask[i] |= bit_field_mask(*bit_field, i);
+        return true;
+    }
+    if (FundamentalType which = type.representation(); is_big_integer(which)) {
+        context.big_integer_of(stored, which).write(bytes, size);
+        memset(mask, 0xff, size);
         return true;
     }
     if (FundamentalType which = type.representation();
@@ -1786,8 +1844,7 @@ static bool holds_value(const Context &context, const ConstantView &from,
                                      found.count);
     const uint8_t *mask = from.mask + found.offset;
     if (found.member)
-        return bit_field_bits(mask, *found.member) ==
-               low_wide_bits(found.member->bit_width());
+        return is_whole(mask, *found.member);
     bool whole = true;
     for (uint32_t i = 0; i < size; i++)
         whole = whole && mask[i] == 0xff;

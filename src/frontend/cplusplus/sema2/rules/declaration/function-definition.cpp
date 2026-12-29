@@ -11,6 +11,7 @@
  *         = delete ;
  */
 #include "../basic/function-name.h"
+#include "../statement/thread-safety.h"
 #include "coroutine-definition.h"
 #include "../basic/allocation-functions.h"
 #include "../class/constructor-initializer.h"
@@ -1092,6 +1093,7 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
             !checked)
             return checked.failure();
         f.define(context, *body, parameters, parameter_scope);
+        ThreadSafetyRules(context).body(f);
         if (returns && f.constexpr_kind() != ConstexprKind::None &&
             !f.specialization())
             if (Checked checked =

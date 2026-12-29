@@ -571,10 +571,12 @@ namespace
 {
 
 /* a case label's values, sorted: a signed one with its sign bit flipped,
-   compared as unsigned */
+   compared as unsigned; one of more than 128 bits as how many of the labels'
+   are less */
 struct CaseValues {
     common::UInt128 key, last;
     uint32_t order;
+    ConstantValue value;
 };
 
 /* (of one value, in clang's order: by value, then as written) */
@@ -598,7 +600,21 @@ Checked StatementRules::distinct_values(const ScratchFrame<Statement> &labels,
     if (is_signed)
         flip = common::UInt128{1} << 127;
     FundamentalType which = type.representation();
+    auto less = [&](ConstantValue x, ConstantValue y) {
+        return context.binary_value(BinaryOperator::Less, x, which, y, which)
+            .value.low;
+    };
     auto key = [&](ConstantValue value) {
+        common::UInt128 rank = 0;
+        if (is_big_integer(which)) {
+            for (Statement label : labels) {
+                if (auto other = label.case_value())
+                    rank += less(*other, value);
+                if (auto other = label.case_last())
+                    rank += less(*other, value);
+            }
+            return rank;
+        }
         return static_cast<common::UInt128>(context.integer_of(value, which)) ^
                flip;
     };
@@ -610,26 +626,29 @@ Checked StatementRules::distinct_values(const ScratchFrame<Statement> &labels,
             continue;
         auto last = labels[i].case_last();
         if (last)
-            ranges.append({.key = key(*value), .last = key(*last), .order = i});
+            ranges.append({.key = key(*value),
+                           .last = key(*last),
+                           .order = i,
+                           .value = *last});
         else
-            singles.append(
-                {.key = key(*value), .last = key(*value), .order = i});
+            singles.append({.key = key(*value),
+                            .last = key(*value),
+                            .order = i,
+                            .value = *value});
     }
     std::sort(singles.begin(), singles.end(), by_value);
     std::sort(ranges.begin(), ranges.end(), by_value);
     Optional<Failed> failed;
-    auto duplicate = [&](uint32_t at, uint32_t previous,
-                         common::UInt128 shared) {
-        /* (the value as the switch's type keeps it) */
-        ConstantValue value = ConstantValue::of_bits(shared ^ flip);
-        failed = context.ill_formed(labels[at].where(), "stmt.switch",
-                                    "duplicate case value '{}'",
-                                    context.shown_integer(value, which));
-        context.note(labels[previous].where(), "previous case defined here");
+    auto duplicate = [&](uint32_t at, const CaseValues &previous) {
+        failed = context.ill_formed(
+            labels[at].where(), "stmt.switch", "duplicate case value '{}'",
+            context.shown_integer(previous.value, which));
+        context.note(labels[previous.order].where(),
+                     "previous case defined here");
     };
     for (uint32_t i = 1; i < singles.size(); i++)
         if (singles[i].key == singles[i - 1].key)
-            duplicate(singles[i].order, singles[i - 1].order, singles[i].key);
+            duplicate(singles[i].order, singles[i - 1]);
     Optional<CaseValues> before;
     uint32_t first = 0;
     for (const CaseValues &range : ranges) {
@@ -647,15 +666,10 @@ Checked StatementRules::distinct_values(const ScratchFrame<Statement> &labels,
         Optional<CaseValues> held;
         if (end > first)
             held = singles[end - 1];
-        common::UInt128 shared = 0;
-        if (held)
-            shared = held->key;
-        if (before && range.key <= before->last) {
+        if (before && range.key <= before->last)
             held = *before;
-            shared = before->last;
-        }
         if (held)
-            duplicate(range.order, held->order, shared);
+            duplicate(range.order, *held);
         before = range;
     }
     if (failed)

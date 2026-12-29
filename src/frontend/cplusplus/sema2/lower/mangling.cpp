@@ -1255,6 +1255,14 @@ void Mangler::expr_primary(Type of, ConstantValue held)
     writer.write(itanium::Terminal::LExprPrimary);
     type(of);
     FundamentalType representation = of.representation();
+    if (is_big_integer(representation)) {
+        BigInteger number = context.big_integer_of(held, representation);
+        OwnedBuffer digits;
+        number.magnitude().append_decimal(digits);
+        writer.value_number(number.is_negative(), digits.data(), digits.size());
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    }
     if (has_two_words(representation)) {
         common::Int128 number = context.integer_of(held, representation);
         bool negative = context.is_signed(representation) && number < 0;

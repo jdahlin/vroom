@@ -19,6 +19,7 @@
 #include "../model/expression.h"
 #include "common/constant-arithmetic.h"
 #include "../model/constant-value.h"
+#include "big-integer.h"
 #include "common/int128.h"
 #include "../model/name.h"
 #include "../model/type.h"
@@ -56,8 +57,9 @@ struct ObjectLayout {
 struct OperationValue {
     ConstantValue value;
     OperationFault fault{};
-    /* an Overflow's mathematical value */
-    common::Int128 exact = 0;
+    /* an Overflow's mathematical value, and a type that holds it */
+    ConstantValue exact{};
+    FundamentalType exact_type = FundamentalType::Int128;
 };
 
 /* constant-arithmetic.h's name of an operator (one that is no comparison) */
@@ -107,6 +109,11 @@ class SourceReader
     /* [cfenv.syn], [impl.clang]: the rounding mode the pragmas leave at
        `at`; none seen: the default */
     SourceFiles::FloatingRoundingMode rounding_at(Location at) const;
+    /* [impl.clang]: a -Wthread-safety option */
+    bool reads_lock_attributes() const
+    {
+        return tokens.files.behavior.thread_safety;
+    }
     /* [ext:clang_blocks]: -fblocks */
     bool blocks_enabled() const
     {
@@ -165,6 +172,8 @@ class SourceReader
     }
     Location location(SyntaxElement written) const;
     Location location(SyntaxRef written) const;
+    /* the last token of `written` */
+    Location last_token(SyntaxElement written) const;
     /* [cpp.pragma]: those `written` begins under */
     LayoutPragmas layout_pragmas(SyntaxElement written) const;
     LayoutPragmas layout_pragmas(Location at) const;
@@ -323,6 +332,8 @@ class SourceReader
     Type integer_literal_type(SyntaxElement literal);
     bool integer_literal_known(SyntaxElement literal);
     uint64_t integer_literal_value(SyntaxElement literal);
+    /* ... of any size, from its digits */
+    BigInteger integer_literal_number(SyntaxElement literal) const;
     /* [lex.string]: a string-literal's character type (none when the
        lexer refused it) and its code units, its pieces concatenated; the
        i-th of those units */
@@ -385,8 +396,16 @@ class SourceReader
        number */
     bool same_number(ConstantValue a, FundamentalType from, ConstantValue b,
                      FundamentalType to) const;
-    /* an integral or enumeration type's value as the number it is */
+    /* an integral or enumeration type's value as the number it is, or
+       (is_big_integer) the nearest one 128 bits hold */
     common::Int128 integer_of(ConstantValue value, FundamentalType type) const;
+    /* ... whatever its size, and the value of `type` congruent to one */
+    BigInteger big_integer_of(ConstantValue value, FundamentalType type) const;
+    ConstantValue kept_big_integer(const BigInteger &number,
+                                   FundamentalType type) const;
+    /* an Overflow of `exact`, which is kept as `value` */
+    OperationValue overflowed(ConstantValue value,
+                              const BigInteger &exact) const;
     /* [basic.fundamental]/1-/3: the target's width in bits of an integral
        type, and whether it is signed ([impl.defined]: char's signedness,
        wchar_t's and long's widths) */
@@ -487,6 +506,13 @@ class SourceReader
     OwnedArray<Name> preferred;
     bool preferred_found = false;
     Optional<DiagnosticConsumer &> severities;
+    /* (what the values asked for are is not changed by keeping them) */
+    mutable BigIntegers big_integers;
+    OperationValue big_binary(BinaryOperator op, ConstantValue left,
+                              FundamentalType left_type, ConstantValue right,
+                              FundamentalType right_type) const;
+    OperationValue big_truncated(common::UInt128 value,
+                                 FundamentalType to) const;
 };
 
 } // namespace cplusplus::sema2

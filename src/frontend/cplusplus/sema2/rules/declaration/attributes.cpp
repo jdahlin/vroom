@@ -14,6 +14,7 @@
  */
 #include "../template/unexpanded-packs.h"
 #include "attributes.h"
+#include "../statement/thread-safety.h"
 
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -1487,6 +1488,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             return checked;
     }
     auto found = attribute_rule(context, a);
+    if (effects && subject != AttributeSubject::Parameter)
+        ThreadSafetyRules(context).declared(a, token, *effects);
     DiagnosticText named;
     named.append(token.identifier.data());
     if (!found) {

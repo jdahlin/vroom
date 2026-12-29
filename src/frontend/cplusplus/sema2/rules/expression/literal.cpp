@@ -380,16 +380,16 @@ Analysed<Expression> ExpressionRules::integral_literal(SyntaxElement token,
     FundamentalType which = type.fundamental_type();
     if (which == FundamentalType::BitPreciseInt ||
         which == FundamentalType::UnsignedBitPreciseInt) {
-        if (!context.integer_literal_known(token))
-            return context.not_yet(token, "ext:clang_bit_int",
-                                   "a __wb literal wider than 64 bits");
+        BigInteger number = context.integer_literal_number(token);
         bool is_unsigned = which == FundamentalType::UnsignedBitPreciseInt;
-        auto width = static_cast<unsigned>(
-            std::bit_width(context.integer_literal_value(token)));
+        auto width = static_cast<unsigned>(number.bits());
         if (!is_unsigned)
             width++;
         width = std::max(width, 2U - static_cast<unsigned>(is_unsigned));
-        type = Type::fundamental(bit_int_type(width, is_unsigned));
+        which = bit_int_type(width, is_unsigned);
+        return new (context) LiteralExpression(
+            token, Type::fundamental(which),
+            context.kept_big_integer(number, which), category);
     }
     if (!type.is_integral())
         return context.not_yet(token, "lex.literal", "this literal");

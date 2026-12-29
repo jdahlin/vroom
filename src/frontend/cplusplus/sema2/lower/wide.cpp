@@ -8,6 +8,7 @@
  * functions.
  */
 #include "lowering.h"
+#include "big-integers.h"
 #include "complex.h"
 #include "vectors.h"
 
@@ -70,7 +71,7 @@ Optional<uint32_t> Lowering::padded_width(Type type) const
     if (!is_bit_int(which))
         return none_value;
     uint32_t bits = bit_int_width(which);
-    if (bits == 8 || bits == 16 || bits == 32 || bits == 64 || bits == 128)
+    if (bits % 64 == 0 || bits == 8 || bits == 16 || bits == 32)
         return none_value;
     return bits;
 }
@@ -91,6 +92,10 @@ Value Lowering::extended(Type type, Value value, FunctionBuilder &b)
 /* ... of a wide one's object, whose high word holds the width's top */
 void Lowering::extend_object(Type type, Value at, FunctionBuilder &b)
 {
+    if (is_big(wide_kind(type))) {
+        BigIntegerLowering(*this, b).extend(type, at);
+        return;
+    }
     bool is_signed = context.is_signed(type.representation());
     Value above = b.integer(vir::Type::I64, 128 - *padded_width(type));
     Value high = wide_word(at, 1, false, b);
@@ -261,6 +266,15 @@ Value Lowering::wide_to_scalar(Value from, WideKind kind, Scalar to,
     return b.compare(Compare::Ne, any, b.integer(vir::Type::I64, 0), false);
 }
 
+Value Lowering::wide_to_scalar(Value from, Type type, Scalar to,
+                               FunctionBuilder &b)
+{
+    WideKind kind = wide_kind(type);
+    if (is_big(kind))
+        return BigIntegerLowering(*this, b).to_scalar(from, type, to);
+    return wide_to_scalar(from, kind, to, b);
+}
+
 /* ... an object's value as an object of `to` */
 void Lowering::wide_convert(Value out, WideKind to, Value x, WideKind from,
                             FunctionBuilder &b)
@@ -306,7 +320,7 @@ void Lowering::wide_binary(Expression e, Value out, FunctionBuilder &b)
         Value count;
         Type type = e.right().type();
         if (is_wide(type))
-            count = wide_to_scalar(wide_address(e.right(), b), wide_kind(type),
+            count = wide_to_scalar(wide_address(e.right(), b), type,
                                    Scalar::I32, b);
         else
             count = b.convert(expression(e.right(), b), *scalar_of(type),
@@ -388,6 +402,8 @@ Value Lowering::wide_compare(Compare c, Value x, Value y, Type operands,
                              FunctionBuilder &b)
 {
     WideKind kind = wide_kind(operands);
+    if (is_big(kind))
+        return BigIntegerLowering(*this, b).compare(c, x, y, operands);
     if (is_half(kind))
         return half_compare(c, x, y, kind, b);
     if (is_extended(kind))
@@ -435,6 +451,11 @@ Value Lowering::assign_wide(Expression e, FunctionBuilder &b)
     Value left = accessed_address(object, b);
     auto copy = [&](Value to, Value from, bool to_volatile,
                     bool from_volatile) {
+        if (is_big(kind)) {
+            BigIntegerLowering(*this, b).copy(object.type(), to, from,
+                                              to_volatile, from_volatile);
+            return;
+        }
         uint32_t size = wide_bytes(kind);
         if (!to_volatile && !from_volatile) {
             b.copy(to, size, from, size, size);
@@ -498,8 +519,9 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
         half_from_float(at, kind, *assignment->right_float, Scalar::F32, b);
         return true;
     }
+    ObjectLayout layout = *context.layout(e.type());
     if (held) {
-        b.copy(at, wide_bytes(kind), *held, wide_bytes(kind), wide_bytes(kind));
+        b.copy(at, layout.alignment, *held, layout.alignment, layout.size);
         return true;
     }
     switch (e.kind()) {
@@ -513,10 +535,10 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
         store_wide_constant(at, e.constant(), e.type(), b);
         return true;
     case ExpressionKind::VectorOperation:
-        if (kind == WideKind::X87)
-            return VectorLowering(*this, b).x87_scalar(e, at);
-        if (e.type().is_int128())
+        if (e.type().is_int128() || is_extended(kind))
             return VectorLowering(*this, b).words_scalar(e, at);
+        if (is_bit_int(e.type().representation()))
+            return BigIntegerLowering(*this, b).elementwise(e, at);
         return kind == WideKind::Half &&
                VectorLowering(*this, b).half_scalar(e, at);
     case ExpressionKind::Conversion: {
@@ -530,8 +552,8 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
             return true;
         /* [ext:gnu_vector_size]: a vector's bytes as an integer of its size */
         case ConversionKind::VectorBits:
-            b.copy(at, wide_bytes(kind), expression(operand, b),
-                   context.layout(from)->alignment, wide_bytes(kind));
+            b.copy(at, layout.alignment, expression(operand, b),
+                   context.layout(from)->alignment, layout.size);
             return true;
         case ConversionKind::IntegralPromotion:
         case ConversionKind::Integral:
@@ -546,6 +568,8 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
                                 b);
                 return true;
             }
+            if (is_big(kind) || is_big(wide_kind(from)))
+                return BigIntegerLowering(*this, b).initialize(e, at);
             if (WideKind given = wide_kind(from); given != WideKind::None) {
                 wide_convert(at, kind, wide_address(operand, b), given, b);
                 return true;
@@ -597,7 +621,7 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
                     return true;
                 }
                 copy_constant(static_cast<uint32_t>(variable->constant_value()),
-                              at, e.where(), b, wide_bytes(kind));
+                              at, e.where(), b, layout.size);
                 return true;
             }
         if (!is_volatile)
@@ -607,12 +631,18 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
             store_half_bits(at, half_bits(from, true, b), false, b);
             return true;
         }
+        if (is_big(kind)) {
+            BigIntegerLowering(*this, b).copy(e.type(), at, from, false, true);
+            return true;
+        }
         Value low = wide_word(from, 0, true, b);
         Value high = wide_word(from, 1, true, b);
         store_wide(at, low, high, false, b);
         return true;
     }
     case ExpressionKind::Binary:
+        if (is_big(kind))
+            return BigIntegerLowering(*this, b).initialize(e, at);
         wide_binary(e, at, b);
         return true;
     case ExpressionKind::Unary: {
@@ -625,6 +655,8 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
                    "lowering __imag__ of a value of this type");
             return true;
         }
+        if (is_big(kind))
+            return BigIntegerLowering(*this, b).initialize(e, at);
         if (is_half(kind)) {
             if (e.unary_operator() == UnaryOperator::Minus)
                 half_negate(e, at, b);
@@ -673,8 +705,8 @@ bool Lowering::wide_value(Expression e, Value at, FunctionBuilder &b)
     /* [expr.post.incr]/1: the value before */
     case ExpressionKind::PostIncrement:
         (void)assign(e.operand(), b);
-        b.copy(at, wide_bytes(kind), *last_old_left, wide_bytes(kind),
-               wide_bytes(kind));
+        b.copy(at, layout.alignment, *last_old_left, layout.alignment,
+               layout.size);
         return true;
     default:
         return false;

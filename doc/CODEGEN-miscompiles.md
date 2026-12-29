@@ -69,6 +69,29 @@ Template:
 
 ## Entries
 
+### 2026-12-29 C++: saturating arithmetic of a narrow `_BitInt` saturates at its register's limits
+- **Symptom**: `__builtin_elementwise_add_sat` of two `_BitInt(7)` 60 is -8, not 63.  Every level and target, run time and constant
+  evaluation.
+- **Reduced**: `_BitInt(7) f(_BitInt(7) a, _BitInt(7) b) { return __builtin_elementwise_add_sat(a, b); }`; found by comparing every
+  elementwise builtin at every kind of width with clang when the wide types were added.
+- **Root cause**: the bounds were those of the scalar that carries the value (8 bits), and the sum was then cut to 7.
+- **Why nothing caught it**: the builtins' tests use `int` and vectors, whose width is their scalar's.
+- **Fix and test**: the type's own width bounds it; `test/cxx/run/bit-int-elementwise.cpp` fails without it.
+- **Class**: a value's width taken from its container.
+- **Structure**: `VectorLowering::saturated` is given the expression, not a scalar: the width is asked of the type.
+
+### 2026-12-29 C++: a constant reduction of `__int128` lanes loses the high half
+- **Symptom**: `__builtin_reduce_mul(W{-6, 7})`, `W` two lanes of `__int128`, was 0xffffffffffffffd6.  Constant evaluation, so every
+  level; the lowered one was right.
+- **Reduced**: that expression; found by the run test of vectors of `long double`, which converts them.
+- **Root cause**: the evaluator folded a reduction's lanes with `elementwise`, whose operands are one word.  The elementwise builtins
+  asked first whether the type has two; the reductions, added beside them, did not.
+- **Why nothing caught it**: no test reduces lanes wider than 64 bits.
+- **Fix and test**: `elementwise_wide` has the reductions; `test/cxx/run/vector-long-double.cpp` fails without it.
+- **Class**: a two-word value read as one word.
+- **Structure**: evaluation's operations take a `ConstantValue`, not its low word (`evaluated.value`), so that dropping the high half
+  has to be written.
+
 ### 2026-12-28 C on wasm: a union of one scalar is passed by its address
 - **Symptom**: a function that takes or returns such a union, or a structure of one, disagreed with clang's objects and
   with vcc's own C++, in variadic calls too.  wasm32 and wasm64, every level.

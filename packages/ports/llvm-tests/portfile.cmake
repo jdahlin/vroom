@@ -1,5 +1,6 @@
 # The whole of LLVM built by v++ (the vcc build in $VCC_BUILD, default build/linux/src of the checkout), with
-# assertions, and its tests run.  Two builds:
+# assertions, and its tests run.  No directory above the build may have a name that begins with a dot: modularize
+# passes over such paths, and its test fails.  Two builds:
 # - llvm/ with every project and target; `check-all` is their unit and regression tests
 # - runtimes/, the libraries a compiled program links: in LLVM's own build the new clang compiles these, which
 #   would test nothing of v++, so they are a build of their own with v++, tested by the first build's lit and FileCheck
@@ -10,6 +11,9 @@ vcpkg_from_github(
     REF "llvmorg-${VERSION}"
     SHA512 c9c8f83860cfea722dc79e9c03f4a9c5cf2f24fb5f89f5ddf5c238898bbba4f1234cf1910d684e160884b87fa254b094a87ef068ed176a90c6a87a5a65909689
     HEAD_REF main
+    PATCHES
+        # clang-tidy keeps the custom checks of the file before, whose options are freed (doc/UPSTREAM-BUGS.md)
+        custom-checks-of-freed-options.patch
 )
 # With a system name CMake takes this for a cross build, and LLVM then builds TableGen with the machine's compiler
 unset(VCPKG_CMAKE_SYSTEM_NAME)

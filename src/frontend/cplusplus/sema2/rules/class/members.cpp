@@ -459,7 +459,8 @@ void MemberRules::data_member_declarator(
     } else if (member_declared && asked.asks(SymbolRequest::Unavailable)) {
         member_declared->add_symbol_attributes(context, asked);
     } else if (member_declared) {
-        member_declared->add_advice(context, asked.advice);
+        member_declared->add_symbol_attributes(
+            context, {.locks = asked.locks, .advice = asked.advice});
     }
     if (member_declared && overlapping)
         member_declared->mark_overlapping(context);
@@ -781,10 +782,6 @@ Checked BitFieldRules::check_bit_field(Location at, Name name, Type type,
                                   "the size of its type ({} bits)",
                                   name, *width, common::Int128{bits});
     }
-    /* (a value's bits are counted in a byte: of a _BitInt alone more) */
-    if (std::min(asked, bits) > UINT8_MAX)
-        return context.not_yet(at, "class.bit",
-                               "a bit-field of more than 255 bits of value");
     return done;
 }
 

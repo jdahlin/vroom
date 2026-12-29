@@ -325,7 +325,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 failed.add(checked.failure());
         if (failed)
             return failed.failed();
-        Statement compound = new (context) CompoundNode(at, made);
+        Statement compound =
+            new (context) CompoundNode(at, made, pattern.block_end());
         /* [stmt.goto], [stmt.dcl]/3 */
         if (of_function)
             if (Checked checked = StatementRules(context).check_jumps(true);

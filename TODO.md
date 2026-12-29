@@ -1458,7 +1458,8 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] **Options accepted and ignored** [P] (`driver/cmdline.cpp`): those of clang's that change the result
   (`-fsanitize=*`, `-flto`, `-ftrapv`, `-coverage`, `-fopenmp`, ...) are warned about
   (`driver/unimplemented-options.cpp`); `-mcmodel=large`, `-mretpoline`, `-fsanitize-coverage=`,
-  `-fsplit-stack`, `-falign-functions=` and unknown `-f` and `-W` are still silent.  Every option is implemented, ignored with a written reason, or an
+  `-fsplit-stack` and `-falign-functions=` are still silent (an unknown `-f` is an error and an unknown `-W` a
+  warning, as clang's: `driver/clang-options.h`).  Every option is implemented, ignored with a written reason, or an
   error.  *Validate:* T11, with a table made from clang's option list.
 - [ ] **Vectors of `long double`** [P]: clang keeps the lanes 10 bytes apart (LLVM's `<2 x x86_fp80>`), GCC 16; v++ refuses a
   lane, and a class that holds one as a parameter or a result.  libc++'s `experimental/simd` tests need them.
@@ -1469,7 +1470,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] **`-Xclang -verify`** works in both languages (`frontend/pp/verify.cpp`), with `-verify=PREFIX,...` and
   `-verify-ignore-unexpected[=LEVELS]`; its own reports are clang's words.  Of libc++'s 613 `.verify.cpp` tests 237
   passed at first: the rest want clang's wording of a message, or a warning vcc does not have (`nodiscard`,
-  `deprecated`, `-Wthread-safety`).  LibreOffice's three CompilerTests (`o3tl/qa/compile-*.cxx`,
+  `deprecated`).  LibreOffice's three CompilerTests (`o3tl/qa/compile-*.cxx`,
   `sal/qa/rtl/strings/compile-oustring.cxx`) are still left out of `packages/ports/libreoffice`.
   *Validate:* libc++'s tests in `packages/ports/llvm-tests`, and that port with them in.
 - [ ] **Missing**: `-save-temps`, and the queries that need no input: `-dumpmachine`, `-dumpversion`,
@@ -1708,6 +1709,13 @@ quadratic.  Keep the `Unparsed` nodes' indices as they are made and scan
 only those.  Validated: a generated TU (one unparsed declaration, 10 000
 template functions calling an undeclared name) parses in linear time;
 its instructions (`perf stat`) no worse on a file without one.
+
+## Frames: objects whose address leaves the function share no storage (2026-12-29)
+- [ ] **Lifetimes in VIR.**  `vir/slot-colouring.cpp` lets two slots share storage when no access of one is between accesses of the
+  other; a slot whose address a call was given counts as alive everywhere.  clang marks where each object's scope begins and ends
+  (`llvm.lifetime`), so two inlined copies of a function with a local array share one place: `once` in
+  `test/asm-shape/x64-inline-recursive-frame.cpp` has a frame of 3224 bytes, clang's 1624.  *Validate:* that function's frame, and
+  the largest frames of LLVM's `SemaChecking.cpp` against clang's.
 
 ## vir::emit's checks (2026-12-11, CodeRabbit on #1274, code of #1267)
 

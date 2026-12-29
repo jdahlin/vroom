@@ -242,19 +242,18 @@ void Diagnostics::append_argument(DiagnosticText &out,
 static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
                             Specialization s, Optional<bool> pack_typed);
 
-WideInteger Diagnostics::shown_integer(ConstantValue value,
-                                       FundamentalType type) const
-{
-    return {.value = static_cast<common::UInt128>(integer_of(value, type)),
-            .is_signed = is_signed(type)};
-}
-
 void Diagnostics::append_value(DiagnosticText &out, ConstantValue value,
                                FundamentalType type) const
 {
     if (Type::fundamental(type).is_floating_point()) {
         out.append_floating(
             common::softfloat_to_double(binary128_of(value, type)), 6);
+        return;
+    }
+    if (is_big_integer(type)) {
+        OwnedBuffer digits;
+        big_integer_of(value, type).append_decimal(digits);
+        out.append(digits.data(), digits.size());
         return;
     }
     if (!has_two_words(type)) {

@@ -134,7 +134,8 @@ struct EvaluationResult {
        OperationValue: every evaluation's rules hold two of these results,
        on the stack of each level of an instantiation) */
     OperationFault fault{};
-    common::Int128 exact = 0;
+    ConstantValue exact{};
+    FundamentalType exact_type = FundamentalType::Int128;
     /* an EnumerationRange's values */
     uint64_t low = 0, high = 0;
     /* the types a memory function's violation is about */
@@ -631,7 +632,8 @@ class Evaluator
     Evaluated vector_scalar(Expression e);
     Optional<uint64_t> elementwise(VectorOperator op, Type element, uint64_t x,
                                    uint64_t y, uint64_t z) const;
-    Evaluated elementwise_wide(Expression at, ConstantValue x, ConstantValue y);
+    Evaluated elementwise_wide(Expression at, Type type, ConstantValue left,
+                               ConstantValue right);
     Evaluated elementwise(Expression at, Type element, uint64_t x, uint64_t y,
                           uint64_t z);
     Evaluated assign_vector(Expression e);
@@ -695,6 +697,8 @@ class Evaluator
     arithmetic_builtin(Expression call, BuiltinId id,
                        CheckedSpan<const common::UInt128> operands,
                        CheckedSpan<const common::UInt128> floats) const;
+    /* ... of a _BitInt wider than 128 bits */
+    Evaluated big_arithmetic(Expression call, BuiltinId id);
     Evaluated signed_magnitude(Expression call, BuiltinId id);
     /* a call of `f` for the object `object`, with the arguments of
        `call` when it has them; `bound`: the parameters made already */

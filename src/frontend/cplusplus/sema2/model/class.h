@@ -604,7 +604,7 @@ class DataMember : public Declaration
        [abi:class-types]: its bits begin `bit_shift()` bits into the unit
        of its type at offset() (little-endian: from the least significant
        bit) */
-    uint8_t bit_width() const;
+    uint32_t bit_width() const;
     /* ... with "the extra bits" of one wider than its type, which are
        padding bits ([class.bit]/1) */
     uint32_t declared_bit_width() const;

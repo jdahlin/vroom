@@ -1,0 +1,15 @@
+_Z6openedRK6Closed weak comdat
+_Z7by_nameRK6Closed global
+_ZN4UsesI3HasEC2Ev weak comdat
+_ZN6Closed6sharedEv weak comdat
+_ZN6ClosedC2Ev weak comdat
+_ZN7Counter4copyEv weak comdat
+_ZN7CounterC2Ev weak comdat
+_ZNK4UsesI3HasE3getEv weak comdat
+_ZNK7Counter6itselfEv weak comdat
+_ZZ6openedRK6ClosedENKUlvE_clEv weak comdat
+_ZZ7by_nameRK6ClosedENK3$_0clIS_EEDaRKT_ local
+_ZZN7Counter4copyEvENUlvE_clEv weak comdat
+_ZZNK7Counter6itselfEvENKUlvE_clEv weak comdat
+_ZZZ6openedRK6ClosedENKUlvE_clEvENKUlvE_clEv weak comdat
+main global

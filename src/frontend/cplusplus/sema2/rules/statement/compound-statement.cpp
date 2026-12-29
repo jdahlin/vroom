@@ -139,8 +139,8 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
             return analysed.failure();
         statements.append(*analysed);
     }
-    Statement compound =
-        new (context) CompoundNode(context.location(written), statements);
+    Statement compound = new (context) CompoundNode(
+        context.location(written), statements, context.last_token(written));
     if (Checked checked = fallthrough_precedes_label(compound, false); !checked)
         return checked.failure();
     /* (the function's body, directly in its parameters' scope) */

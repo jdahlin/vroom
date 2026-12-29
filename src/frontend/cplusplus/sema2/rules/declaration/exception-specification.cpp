@@ -264,7 +264,7 @@ ExpressionRules::exception_specification(Location at, Expression argument,
        one, unless its value fits) */
     ConstantValue v = **value;
     if (type.representation() != FundamentalType::Bool && v.bits() > 1) {
-        WideInteger shown = context.shown_integer(v, type.representation());
+        ShownInteger shown = context.shown_integer(v, type.representation());
         return context.ill_formed(at, "except.spec",
                                   "{} evaluates to {}, which cannot be "
                                   "narrowed to type '{}'",

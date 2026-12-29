@@ -728,8 +728,11 @@ struct Storage {
         union Payload {
             /* Return, Expression: the operand, if any */
             Optional<ExpressionIndex> operand;
-            /* Compound: its statements */
-            Run<StatementIndex> statements;
+            /* Compound: its statements, and where it ends */
+            struct Block {
+                Run<StatementIndex> statements;
+                Location end;
+            } block;
             /* Declaration: its variables, and the class or enumeration it
                declares */
             struct Declared {
@@ -1372,7 +1375,8 @@ struct Storage {
         ConstantState constant = ConstantState::Unknown;
         /* of a bit-field ([class.bit]): its width (0: not one), and where
            its bits begin in the unit of its type at `value` */
-        uint8_t bit_width = 0, bit_shift = 0;
+        uint32_t bit_width : 24 = 0;
+        uint32_t bit_shift : 8 = 0;
         /* [temp.static]/1: of a class template: defined outside it, and
            initialized there */
         bool defined_outside = false;
@@ -1598,13 +1602,13 @@ struct Storage {
        value it stands for (wide-constants.h) */
     uint64_t kept(StoredType type, ConstantValue value)
     {
-        if (has_two_words(type.which))
+        if (has_two_words(type.which()))
             return wide_constants.intern(value);
         return value.low;
     }
     ConstantValue constant_of(StoredType type, uint64_t record) const
     {
-        if (has_two_words(type.which))
+        if (has_two_words(type.which()))
             return wide_constants[record];
         return ConstantValue::of(record);
     }

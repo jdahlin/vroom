@@ -335,61 +335,82 @@ Evaluated Evaluator::elementwise(Expression at, Type element, uint64_t x,
                                              ConstantValue::of(y), which),
                         ConstantValue::of(y));
     }
-    if (!element.is_integral() || is_wide(element))
+    if (!element.is_integral() || is_held_in_object(element.representation()))
         return unsupported(at, "this elementwise builtin");
     if (auto made = elementwise(op, element, x, y, z))
         return value(*made);
     return violated(Violation::None, at);
 }
 
-/* [ext:clang_builtin_functions]: __builtin_elementwise_add_sat, _sub_sat, _min
-   or _max of two __int128 */
-Evaluated Evaluator::elementwise_wide(Expression at, ConstantValue x,
-                                      ConstantValue y)
+/* [ext:clang_builtin_functions]: __builtin_elementwise_add_sat, _sub_sat, _min,
+   _max or _abs of integers of more than 64 bits */
+Evaluated Evaluator::elementwise_wide(Expression at, Type type,
+                                      ConstantValue left, ConstantValue right)
 {
     VectorOperator op = at.vector_operator();
-    FundamentalType which = at.type().representation();
+    FundamentalType which = type.representation();
     unsigned width = context.width(which);
     bool is_signed = context.is_signed(which);
-    if (op == VectorOperator::Minimum || op == VectorOperator::Maximum) {
-        BinaryOperator chooses = BinaryOperator::Less;
-        if (op == VectorOperator::Maximum)
-            chooses = BinaryOperator::Greater;
-        if (context.binary_value(chooses, x, which, y, which).value.low)
-            return valued(x);
-        return valued(y);
+    BigInteger x = context.big_integer_of(left, which);
+    if (op == VectorOperator::Absolute) {
+        if (x.is_negative())
+            x = x.negated();
+        if (!x.fits(width, is_signed))
+            return violated(Violation::None, at);
+        return valued(context.kept_big_integer(x, which));
     }
-    if ((op != VectorOperator::AddSaturated &&
-         op != VectorOperator::SubtractSaturated) ||
-        width != 128)
+    BigInteger y = context.big_integer_of(right, which);
+    BigInteger made;
+    BinaryOperator reduces = BinaryOperator::Add;
+    switch (op) {
+    case VectorOperator::Minimum:
+    case VectorOperator::ReduceMinimum:
+        if (x.compare(y) < 0)
+            return valued(left);
+        return valued(right);
+    case VectorOperator::Maximum:
+    case VectorOperator::ReduceMaximum:
+        if (x.compare(y) < 0)
+            return valued(right);
+        return valued(left);
+    case VectorOperator::ReduceMultiply:
+        reduces = BinaryOperator::Multiply;
+        [[fallthrough]];
+    case VectorOperator::ReduceAdd:
+        return operated(
+            at, context.binary_value(reduces, left, which, right, which),
+            right);
+    case VectorOperator::ReduceAnd:
+    case VectorOperator::ReduceOr:
+    case VectorOperator::ReduceXor:
+        reduces = BinaryOperator::BitAnd;
+        if (op == VectorOperator::ReduceOr)
+            reduces = BinaryOperator::BitOr;
+        else if (op == VectorOperator::ReduceXor)
+            reduces = BinaryOperator::BitXor;
+        return valued(context.kept_big_integer(x.combined(reduces, y), which));
+    default:
+        break;
+    }
+    if (op == VectorOperator::AddSaturated)
+        made = x.plus(y);
+    else if (op == VectorOperator::SubtractSaturated)
+        made = x.minus(y);
+    else
         return unsupported(at, "this elementwise builtin");
-    bool adds = op == VectorOperator::AddSaturated;
-    common::UInt128 a = x.bits(), b = y.bits();
-    common::UInt128 made = a - b;
-    if (adds)
-        made = a + b;
-    common::UInt128 lowest = 0, highest = ~lowest;
-    bool passes_end = a < b;
-    bool upwards = false;
-    if (is_signed) {
-        lowest = common::UInt128{1} << 127;
-        highest = ~lowest;
-        /* (it passes the end the second operand moves towards) */
-        bool negative = static_cast<common::Int128>(b) < 0;
-        upwards = negative != adds;
-        common::UInt128 changed = (a ^ b) & (a ^ made);
-        if (adds)
-            changed = (a ^ made) & (b ^ made);
-        passes_end = static_cast<common::Int128>(changed) < 0;
-    } else if (adds) {
-        passes_end = made < a;
-        upwards = true;
+    if (!made.fits(width, is_signed)) {
+        /* (the end it passes: all ones but a sign, or their complement) */
+        bool below = made.is_negative();
+        uint64_t ones = width;
+        if (is_signed)
+            ones--;
+        made = BigInteger::power_of_two(ones).minus(BigInteger::of(1, false));
+        if (below && is_signed)
+            made = made.complement();
+        else if (below)
+            made = BigInteger();
     }
-    if (passes_end && upwards)
-        made = highest;
-    else if (passes_end)
-        made = lowest;
-    return valued(ConstantValue::of_bits(made));
+    return valued(context.kept_big_integer(made, which));
 }
 
 /* [ext:gnu_vector_size]: a reduction, or an elementwise builtin of scalars */
@@ -411,16 +432,20 @@ Evaluated Evaluator::vector_scalar(Expression e)
                 Evaluated next = lane(e, made.address(), *vector, i);
                 if (!next)
                     return next;
-                folded = elementwise(e, vector->element(), folded.value,
-                                     next.value, 0);
+                Type of = vector->element();
+                if (of.is_integral() && is_held_in_object(of.representation()))
+                    folded = elementwise_wide(e, of, held(folded, of),
+                                              held(next, of));
+                else
+                    folded = elementwise(e, of, folded.value, next.value, 0);
             }
             return folded;
         }
         wide[count] = held(made, operand.type());
         given[count++] = made.value;
     }
-    if (count == 2 && e.type().is_integral() && is_wide(e.type()))
-        return elementwise_wide(e, wide[0], wide[1]);
+    if (e.type().is_integral() && is_held_in_object(e.type().representation()))
+        return elementwise_wide(e, e.type(), wide[0], wide[1]);
     /* (__builtin_elementwise_clzg's value of zero) */
     if (count == 2 && !given[0] &&
         (e.vector_operator() == VectorOperator::LeadingZeros ||

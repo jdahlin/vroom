@@ -19,6 +19,7 @@
  * closure type is the pattern of each instantiation's own.
  */
 #include "../basic/function-name.h"
+#include "../statement/thread-safety.h"
 #include "../../context/written-signature.h"
 #include "../template/unexpanded-packs.h"
 #include "../class/class-completion.h"
@@ -96,6 +97,7 @@ Checked LambdaRules::body(syntax::CompoundStatement written, LambdaBody &lambda,
     if (Checked checked = special.parameters_destroyed(call); !checked)
         return checked.failure();
     call.define(context, *analysed, parameters, parameter_scope);
+    ThreadSafetyRules(context).body(call);
     if (lambda.constexpr_ && has_result &&
         call.constexpr_kind() == ConstexprKind::Constexpr)
         (void)ConstantExpressionRules(context).definition(call, *analysed);
