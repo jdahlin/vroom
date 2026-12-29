@@ -1,6 +1,6 @@
 # Link-time optimization
 
-Status (2026-12-29): L1 to L6 are done on ELF targets, for C, C++ and Rust: `v++ -flto` and `vlink` compile units at link time, and small functions are inlined across files, C's into C++ and the other way too, and what nothing reaches is dropped.  For other object formats `-flto` still warns that nothing is optimized at link time.
+Status (2026-12-30): L1 to L6 are done on ELF targets, for C, C++ and Rust: `v++ -flto` and `vlink` compile units at link time, and small functions are inlined across files, C's into C++ and the other way too, and what nothing reaches is dropped.  For other object formats `-flto` still warns that nothing is optimized at link time.
 
 **Goal** (the owner, 2026-12-29): as good as gcc, clang and MSVC, measured against each one's own link-time
 optimization, in the speed of the program and in the time of the build.  CPython is the first program.
@@ -64,7 +64,7 @@ everything again after each change; native code beside the VIR (gcc's fat object
 | L4 | Summaries and functions taken across files, for C++ | a run test and a shape test across two files; Stockfish measured | done: `driver-link-time`, and the table below |
 | L5 | C's functions inlined on VIR | PLAN-vir-inline's I4 | done: SQLite's text is 16% smaller and its compile 8% cheaper, and C takes part in L2 to L4 |
 | L6 | Functions and variables that nothing reaches are dropped | a link test; zlib and Stockfish measured | done: `driver-link-time`; zlib's text is a third smaller |
-| L6b | What else only the whole program shows: functions nothing outside sees, dead parameters, one implementation of a virtual function | measured each | open |
+| L6b | What else only the whole program shows: functions nothing outside sees, dead parameters, one implementation of a virtual function | measured each | measured, and not built: under 1.5% each ("What L6b would give" below) |
 | L7 | A cache of generated units, and `vbuild` | a build after one changed file is within clang's ThinLTO's time | open |
 | L8 | Windows x64: COFF objects and the PE linker, `/GL` and `/LTCG` | the MSVC table | open |
 
@@ -96,8 +96,8 @@ runs on a loaded machine (3% apart is noise); `processor` is compiling and linki
 
 | | `.text` | objects | G instructions | G cycles | processor, G instructions |
 |---|---|---|---|---|---|
-| v++ | 489 KB | 79.7 MB | 6.752 | 3.0 | 70 |
-| v++ `-flto` | 472 KB | 2.5 MB | 6.733 | 3.0 | 71 |
+| v++ | 488 KB | 79.7 MB | 6.432 | 2.9 | 70 |
+| v++ `-flto` | 471 KB | 2.5 MB | 6.414 | 2.8 | 71 |
 | clang 23 | 420 KB | 79.6 MB | 5.466 | 2.6 | 132 |
 | clang `-flto=thin` | 426 KB | 1.7 MB | 5.436 | 2.7 | 143 |
 | clang `-flto=full` | 422 KB | 1.7 MB | 5.430 | 2.5 | 141 |
@@ -105,7 +105,8 @@ runs on a loaded machine (3% apart is noise); `processor` is compiling and linki
 | gcc `-flto` | 516 KB | 4.7 MB | 5.308 | 2.8 | 153 |
 
 Link-time optimization gives no compiler more than 1% of this program's instructions: its hot code is one file and headers.  What is
-left between v++ and clang (23% of the instructions, 17% of `.text`) is there without it.  `.text` is 4%
+left between v++ and clang (18% of the instructions, 16% of `.text`) is there without it.  (v++ on 2026-12-30: its SSE
+instructions now read aligned operands from memory, 5% fewer instructions and about the same cycles.)  `.text` is 4%
 smaller than without it (515 KB before L6 dropped what nothing calls), the same as with sections and `--gc-sections`.  The objects are 1.5 times clang's.
 
 L5: a C unit's functions are walked to VIR before any code is made, up to `canon` (`codegen_functions_save`), and kept as a C++
@@ -119,6 +120,19 @@ L6: at link time each function and variable of a unit gets a section of its own 
 `ld/section-gc.cpp` runs without `--gc-sections` too, with everything as a root but those sections: native objects,
 assembly and sections named in the source stay whole.  A symbol with the source's `used` stays (`CcAttributeFlagUsed`, a retained
 section), as do a shared object's exports.  Dropped functions are still compiled: code generation comes before the collection.
+
+#### What L6b would give 2026-12-30
+
+- **Functions nothing outside sees.**  Built and measured, then left out: the linker marked a unit's definitions that no
+  other object names and the output does not export, and the unit was compiled with those `static` (one call: inlined;
+  a variable nothing writes: its value).  SQLite's file linked with a program: `.text` 64 bytes smaller (of 1 MB) and the
+  same instructions run; zlib: the same; Stockfish: 1.2 KB larger and the same instructions.  L4 has taken the small
+  ones and L6 has dropped the uncalled ones already, and what one other file calls is not such a function: each unit is
+  compiled by itself.  gcc, which has the whole program as one, makes `static` of those too.
+- **Dead and constant parameters.**  From gcc's `-flto` with and without `-fno-ipa-sra -fno-ipa-cp`, not built: Stockfish
+  runs 1.2% fewer instructions with them for 2.7% more `.text`, SQLite 0.3% fewer for 1.1% more, zlib the same for 2% more.
+- **One implementation of a virtual function.**  gcc's `-fno-devirtualize -fno-devirtualize-speculatively` changes
+  nothing in Stockfish; zlib and SQLite have no virtual functions.  A program of many classes has not been measured (V8 or Skia, through its port).
 
 #### zlib 2026-12-29
 
