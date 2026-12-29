@@ -1,6 +1,11 @@
 # Code generation: fewer, more general mechanisms, and large C++ programs
 
-Status (2026-12-29): CA0 to CA7 have run; what is left is the clean-up in [Order](#order), and the decision on CA8.
+Status (2026-12-29): CA0 to CA7 have run, and CA9 but for its last step.  The owner stopped the work here.  Left:
+
+- V8 as a whole is not built with the inliner's histories (CA8): that `d8` is back near 47.5 MB of `.text`, from 75.5, is
+  known of its worst file only.  Build it, compare the size, run `mjsunit` and the scripts of CA0.
+- The 14 later rows of `simplify` (CA9, step 5) have not been gone through.
+- The decision on CA8: profiles or link-time optimization first.
 
 Two goals that turn out to need the same work:
 
