@@ -42,8 +42,8 @@ registers; D3 changes that and measures run time and compile time.
 - **D4a, C++ variables** (done): the C entries for C++ too: parameters,
   `this`, locals and globals at `-O0`; classes with members, base classes
   (`DW_TAG_inheritance`) and references.
-- **D4f, from sema2** (done, 2026-12-25): sema2's lowering tells the same
-  symbol table of C++ (`sema2/lower/debug-information.cpp`): line rows, lexical
+- **D4f, from sema** (done, 2026-12-25): sema's lowering tells the same
+  symbol table of C++ (`sema/lower/debug-information.cpp`): line rows, lexical
   blocks, parameters, `this`, locals, globals, classes, enumerations,
   closures (members named by what they capture), `nodebug`.  Every variable
   is in memory at `-O0`, with or without `-g` (the decision above).

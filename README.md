@@ -400,7 +400,7 @@ notes) is in English.
 
 - [STATUS.md](doc/STATUS.md): what is implemented, and what is not
 - [PLAN-release.md](doc/PLAN-release.md): what vcc 1.0 is and its release gates
-- [PLAN-sema2-migration.md](doc/PLAN-sema2-migration.md): the rewrite of the C++ analysis
+- [PLAN-sema-migration.md](doc/PLAN-sema-migration.md): the rewrite of the C++ analysis
 - [SPEC-vir.md](doc/SPEC-vir.md), [OPTIMIZATION.md](doc/OPTIMIZATION.md): the SSA IR and the optimizer
 - [doc/README.md](doc/README.md): every document
 - [TODO.md](TODO.md): what is left before a production compiler, each item with its validation

@@ -1,4 +1,4 @@
-/* The ways out of a scope to one place destroy its objects on one path (sema2/lower/statements.cpp,
+/* The ways out of a scope to one place destroy its objects on one path (sema/lower/statements.cpp,
  * leave_by_gotos), not each on its own.
  *
  * Why: V8 returns early under handle scopes and locks; runtime-object had 1.37 times clang's

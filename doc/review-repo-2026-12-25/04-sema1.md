@@ -1,13 +1,13 @@
 # sema1 (old C++ semantic analysis) — review notes
 
 Tree at 1a884b98a4. Paths are relative to the worktree. "sema1" is what
-`doc/PLAN-sema2-migration.md` calls it: `src/frontend/cplusplus/sema/` plus its
+`doc/PLAN-sema-migration.md` calls it: `src/frontend/cplusplus/sema/` plus its
 lowering (`emit/`, `vir-build/`), its ABI code (`abi/`) and `sema.h`.
 
 ## Coverage
 
 Read in full:
-- `build/review/BRIEF.md`; `doc/PLAN-sema2-migration.md` lines 1-260 and 695-732; `doc/STATUS.md` 1-80
+- `build/review/BRIEF.md`; `doc/PLAN-sema-migration.md` lines 1-260 and 695-732; `doc/STATUS.md` 1-80
 - `src/driver/job.cpp` 141-161 (`uses_sema2`)
 - `src/frontend/cplusplus/driver/compile.cpp` 360-830, 985-1024, 1040-1351 (of 1,352)
 - `src/include/frontend/cplusplus/sema/ambient.h` (88)
@@ -24,7 +24,7 @@ Sampled (outline by `rg`, some bodies):
 
 Not read: the bodies of the 146,054 lines of `sema/` (137 files) apart from the samples above; `emit/`
 (9,541), `vir-build/` (18,446), `abi/` (10,457), `dump/` (3,779) beyond greps; `semantic-views.inc`,
-`syntax-views.inc`; `parse.h`, `cplusplus.h`, `syntax.h` beyond greps; `doc/PLAN-sema2.md`. Nothing
+`syntax-views.inc`; `parse.h`, `cplusplus.h`, `syntax.h` beyond greps; `doc/PLAN-sema.md`. Nothing
 was built or run; record sizes are counted from the fields, not measured.
 
 ## State of the module (one paragraph)
@@ -124,7 +124,7 @@ Does NOT die, though it sits in or beside sema1:
 ### [high] [CONFIRMED] The whole back half of the C++ front end exists twice, and both are production
 `src/driver/job.cpp:146`. sema1 + `emit/` + `vir-build/` + `abi/` + `sema.h` is about 198,000 lines;
 sema2 is 178,573. Every rule fixed after the fork has to be found in the other (the plan names PRs
-1587 and 1594 as not yet carried over, `doc/PLAN-sema2-migration.md` end). The migration itself is
+1587 and 1594 as not yet carried over, `doc/PLAN-sema-migration.md` end). The migration itself is
 KNOWN; the finding is that the default switched (2026-12-24) with six "Switching" rows open, so the
 tree now has two live compilers for one language instead of one live and one experimental. Smallest
 fix: order the remaining rows by what retires sema1 from production, not by test counts: `-g`
@@ -136,7 +136,7 @@ sema1.
 `emit/vtable-layout.cpp` + `include/frontend/cplusplus/vtable-layout.h` against
 `sema2/lower/vtable-layout.{h,cpp}` (546); `dump/analysis.cpp` + `declarator-claims.h` against
 `sema2/context/claims.cpp`. Only the letter tables (`include/frontend/itanium/`) are shared. The
-manglers already disagree in listed ways ("Wrong symbols", PLAN-sema2-migration.md). The mangler and
+manglers already disagree in listed ways ("Wrong symbols", PLAN-sema-migration.md). The mangler and
 the vtable layout need nothing of an analysis but a read-only view of types and entities; they could
 have been one library over an interface both analyses implement. Too late to merge; the fix is to
 stop changing `abi/` except for bugs and record each such change in the plan as sema2 work.
@@ -255,7 +255,7 @@ names compared as strings are the standard's or clang's own special names (`init
 
 31 functions are over 500 lines. The plan's own measure: 934 functions (96,899 lines) form one call
 cycle and 507 of 537 used members of `SemanticAnalysis` are used by more than one package. KNOWN
-(PLAN-sema2-migration.md, "The inventory"); all of it dies with sema1.
+(PLAN-sema-migration.md, "The inventory"); all of it dies with sema1.
 
 ## OWNERSHIP
 
@@ -310,7 +310,7 @@ the `SemanticAnalysis` design and go with it (`EntityIndex` is KNOWN: the plan's
 ## PERF
 
 ### [medium] [CONFIRMED] Instructions: sema2 is not yet faster than what it replaces
-KNOWN, `doc/PLAN-sema2-migration.md` "Switching": Skia's files 1,209 G instructions in sema2 against
+KNOWN, `doc/PLAN-sema-migration.md` "Switching": Skia's files 1,209 G instructions in sema2 against
 1,103 G in sema1. Listed because it bounds how long sema1 stays the faster path for `vbuild`.
 
 ### [low] [CONFIRMED] Handle accessors load a thread-local per call

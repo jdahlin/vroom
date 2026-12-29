@@ -6,7 +6,7 @@
  *
  * clang-tidy's query-based custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy) over
  * every file of the front end: an element's index() as a condition, and a child read by its
- * position or a node's raw elements in sema2's rules/.
+ * position or a node's raw elements in sema's rules/.
  * And, without clang-tidy too, every reinterpret_cast and const_cast says why it is safe: a
  * comment starting with the cast's name ("reinterpret_cast: ...") on its line or the four above.
  * --casts runs only that.

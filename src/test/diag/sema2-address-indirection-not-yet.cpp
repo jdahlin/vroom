@@ -1,7 +1,0 @@
-/* diag-vxx-flags: -std=c++20  */
-/* sema2 T13: & and * refused until a later step */
-int x;
-int h(int);
-long h(long);
-int (*hp)(int) = h;            /* [over.over]: an overload set's address */
-int a[3];

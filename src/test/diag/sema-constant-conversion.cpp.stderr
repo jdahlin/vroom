@@ -1,0 +1,40 @@
+sema-constant-conversion.cpp:5:86: warning: implicit conversion from 'int' to 'const unsigned char' changes value from 300 to 44 [-Wconstant-conversion]
+    5 | struct X { static const unsigned short m = 0 - 1; static constexpr unsigned char n = 300; static const unsigned char o = 301; };
+      |                                                                                      ^
+sema-constant-conversion.cpp:5:122: warning: implicit conversion from 'int' to 'const unsigned char' changes value from 301 to 45 [-Wconstant-conversion]
+    5 | struct X { static const unsigned short m = 0 - 1; static constexpr unsigned char n = 300; static const unsigned char o = 301; };
+      |                                                                                                                          ^
+sema-constant-conversion.cpp:6:54: warning: implicit conversion from 'int' to 'unsigned char' changes value from 303 to 47 [-Wconstant-conversion]
+    6 | constexpr unsigned char gc = 302; unsigned char gv = 303; const unsigned char gk = 304;
+      |                                                      ^
+sema-constant-conversion.cpp:6:84: warning: implicit conversion from 'int' to 'const unsigned char' changes value from 304 to 48 [-Wconstant-conversion]
+    6 | constexpr unsigned char gc = 302; unsigned char gv = 303; const unsigned char gk = 304;
+      |                                                                                    ^
+sema-constant-conversion.cpp:10:17: warning: implicit conversion from 'unsigned int' to 'unsigned short' changes value from 4294967295 to 65535 [-Wconstant-conversion]
+   10 |     f(-1); f(0u - 1u); f(-65536); f(-65537); f(65536); g(-129); g(255u); g(200 + 55); g(-1); g(-200);
+      |                 ^
+sema-constant-conversion.cpp:10:26: warning: implicit conversion from 'int' to 'unsigned short' changes value from -65536 to 0 [-Wconstant-conversion]
+   10 |     f(-1); f(0u - 1u); f(-65536); f(-65537); f(65536); g(-129); g(255u); g(200 + 55); g(-1); g(-200);
+      |                          ^
+sema-constant-conversion.cpp:10:37: warning: implicit conversion from 'int' to 'unsigned short' changes value from -65537 to 65535 [-Wconstant-conversion]
+   10 |     f(-1); f(0u - 1u); f(-65536); f(-65537); f(65536); g(-129); g(255u); g(200 + 55); g(-1); g(-200);
+      |                                     ^
+sema-constant-conversion.cpp:10:48: warning: implicit conversion from 'int' to 'unsigned short' changes value from 65536 to 0 [-Wconstant-conversion]
+   10 |     f(-1); f(0u - 1u); f(-65536); f(-65537); f(65536); g(-129); g(255u); g(200 + 55); g(-1); g(-200);
+      |                                                ^
+sema-constant-conversion.cpp:10:58: warning: implicit conversion from 'int' to 'signed char' changes value from -129 to 127 [-Wconstant-conversion]
+   10 |     f(-1); f(0u - 1u); f(-65536); f(-65537); f(65536); g(-129); g(255u); g(200 + 55); g(-1); g(-200);
+      |                                                          ^
+sema-constant-conversion.cpp:10:80: warning: implicit conversion from 'int' to 'signed char' changes value from 255 to -1 [-Wconstant-conversion]
+   10 |     f(-1); f(0u - 1u); f(-65536); f(-65537); f(65536); g(-129); g(255u); g(200 + 55); g(-1); g(-200);
+      |                                                                                ^
+sema-constant-conversion.cpp:10:96: warning: implicit conversion from 'int' to 'signed char' changes value from -200 to 56 [-Wconstant-conversion]
+   10 |     f(-1); f(0u - 1u); f(-65536); f(-65537); f(65536); g(-129); g(255u); g(200 + 55); g(-1); g(-200);
+      |                                                                                                ^
+sema-constant-conversion.cpp:11:34: warning: implicit conversion from 'int' to 'const unsigned char' changes value from 306 to 50 [-Wconstant-conversion]
+   11 |     constexpr unsigned char lc = 306; static constexpr unsigned char ls = 307;
+      |                                  ^
+sema-constant-conversion.cpp:11:75: warning: implicit conversion from 'int' to 'const unsigned char' changes value from 307 to 51 [-Wconstant-conversion]
+   11 |     constexpr unsigned char lc = 306; static constexpr unsigned char ls = 307;
+      |                                                                           ^
+13 warnings generated.

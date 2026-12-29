@@ -27,7 +27,7 @@ Sampled:
   of 591)
 - statement/iteration-statement.cpp (function list, 570-660 of 867)
 - overload/built-in-candidates.cpp (50-75 only)
-- doc/PLAN-sema2.md, doc/PLAN-sema2-migration.md (the sections on
+- doc/PLAN-sema.md, doc/PLAN-sema-migration.md (the sections on
   invariants, "One authority per semantic question", "Structure left from
   the review of #1504", Open questions, Switching)
 - `rg` over all five directories for: thread_local/static state, includes
@@ -73,7 +73,7 @@ god classes with caller-set mode flags, selection in
 use-marking side effects, and the style guide's "temporary lists are
 `ScratchFrame`, never `OwnedArray`" is broken 77 times because the scratch
 stack's LIFO discipline forces copies.  Several of the larger items are
-already written down in `doc/PLAN-sema2.md` (marked KNOWN below).
+already written down in `doc/PLAN-sema.md` (marked KNOWN below).
 
 ## DUPLICATION
 
@@ -88,7 +88,7 @@ list argument: `ConversionSequenceRules::list_object`
 (overload/list-conversion-sequence.cpp:104-141) ranks by running
 `list_initialize` under a `Diagnostics::Trap`, discards the result, and the
 chosen function's parameter is list-initialized again.
-Harm: violates invariant 2 of doc/PLAN-sema2.md ("each conversion classified
+Harm: violates invariant 2 of doc/PLAN-sema.md ("each conversion classified
 once and its result kept"); two code paths can disagree on which function
 converts (ranking uses the ranking's flags, application uses the
 initialization's `direct`/`reference_temporary` flags, mutated by hand at
@@ -99,7 +99,7 @@ directly for `Form::UserDefined` (one function building the node from a
 chosen conversion, shared with `user_converted`); for lists keep the trial's
 `Expression` in the sequence when the trap did not spring.
 
-### [medium] [CONFIRMED] Reference binding has two full deciders and a third partial one — KNOWN (first two): doc/PLAN-sema2.md "One authority per semantic question", row Conversions
+### [medium] [CONFIRMED] Reference binding has two full deciders and a third partial one — KNOWN (first two): doc/PLAN-sema.md "One authority per semantic question", row Conversions
 overload/implicit-conversion-sequence.cpp:262-351
 (`ConversionSequenceRules::reference`) and
 initialization/initialization.cpp:1529-1645 (`bind_reference`) both compute
@@ -131,7 +131,7 @@ Smallest fix: `copy_initialize` of a non-class type asks
 `StandardConversion`.  (cast-expression.cpp's seven sites are SUSPECTED
 only: the file was not read.)
 
-### [medium] [CONFIRMED] The post-selection call sequence is written four times — KNOWN: doc/PLAN-sema2.md "Structure left from the review of #1504", Calls
+### [medium] [CONFIRMED] The post-selection call sequence is written four times — KNOWN: doc/PLAN-sema.md "Structure left from the review of #1504", Calls
 `Attempt` + best viable + access + parameter frame + `pass_arguments` +
 consteval/immediate + `await_definition` in `resolved_call`
 (expression/function-call.cpp:1583), `member_function_call` (:1646),
@@ -315,7 +315,7 @@ Harm: a hard limit clang does not have; 256 bytes copied by value inside
 `Optional<ExplicitArguments>` parameters.
 Smallest fix: a `ScratchFrame<uint32_t>` of ends.
 
-### [low] [CONFIRMED] Ambient mode read ad hoc — KNOWN: doc/PLAN-sema2.md Open questions; TODO.md "Review of 2026-12-24"
+### [low] [CONFIRMED] Ambient mode read ad hoc — KNOWN: doc/PLAN-sema.md Open questions; TODO.md "Review of 2026-12-24"
 `context.within.unevaluated` is read 53 times in these directories, and
 compared with a sibling flag to mean a third thing
 (`within.unevaluated == within.requirement_unevaluated`,
@@ -468,7 +468,7 @@ with an uninstantiated specification.
 `best_choice` (overload/best-choice.h) is a linear tournament (2n
 comparisons), not n²; `viable_by_count` is called two to three times per
 candidate; ambiguity notes are O(n).  The N³ ADL issue is recorded as fixed
-in doc/PLAN-sema2.md "Overload sets".
+in doc/PLAN-sema.md "Overload sets".
 
 ### Recursion and frames
 Expression analysis recurses per operand through `unconverted_operand`

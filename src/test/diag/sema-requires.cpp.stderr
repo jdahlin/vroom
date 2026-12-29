@@ -1,0 +1,12 @@
+sema-requires.cpp:9:1: error: constraints not satisfied for class template 'Box' [with T = int] [temp.names]
+    5 | template <class T> concept has_type = requires { typename T::type; };
+      |                                                  - because 'typename T::type' would be invalid: type 'int' cannot be used prior to '::' because it has no members
+    6 | template <class T>
+    7 |     requires has_type<T>
+      |              - because 'int' does not satisfy 'has_type'
+    8 | struct Box {};
+    9 | Box<int> b;
+      | ^
+sema-requires.cpp:7:14: note: because 'int' does not satisfy 'has_type'
+sema-requires.cpp:5:50: note: because 'typename T::type' would be invalid: type 'int' cannot be used prior to '::' because it has no members
+1 error generated.

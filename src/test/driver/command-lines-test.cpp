@@ -758,7 +758,7 @@ static void diagnostics_page()
     CHECK(contains("page.html", "<p>No diagnostics.</p>\n"));
 }
 
-/* a unit with a precompiled header goes to the analysis it has without one: sema2 from C++20, whose
+/* a unit with a precompiled header goes to the analysis it has without one: sema from C++20, whose
    messages end in the rule */
 static void precompiled_header()
 {

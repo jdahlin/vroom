@@ -36,8 +36,8 @@ class-layout, microsoft-layout, class.cpp, function.cpp, template.cpp, overrider
 encodable, exception-specification, claims, arithmetic; most of `storage/model.cpp` and
 `model-inline.h`; most of `model/`; `rules/` (other reviewers; grepped only for callers).
 
-Docs: `doc/PLAN-sema2.md` (Why, Layers, How the code reads, Types, Records, Context, Scoped
-state, Lowering, Measurements), `doc/PLAN-sema2-migration.md` (Decisions repeated, Switching),
+Docs: `doc/PLAN-sema.md` (Why, Layers, How the code reads, Types, Records, Context, Scoped
+state, Lowering, Measurements), `doc/PLAN-sema-migration.md` (Decisions repeated, Switching),
 `doc/STYLE-sema.md` (headings only).
 
 ## State of the module
@@ -80,10 +80,10 @@ library"), not as a list.
 `lower/virtual-tables.cpp` against `emit/vtables.cpp`; `lower/visibility.cpp` against
 `emit/symbol-visibility.cpp`; `lower/linkage.cpp` against `emit/symbol-linkage.cpp`;
 `lower/static-storage.cpp` (729) against `emit/static-storage.cpp` (636);
-`lower/type-information.cpp` against `emit/typeinfo.cpp`. KNOWN: `doc/PLAN-sema2.md` "Lowering",
-`doc/PLAN-sema2-migration.md` "Switching". The only shared layer is
+`lower/type-information.cpp` against `emit/typeinfo.cpp`. KNOWN: `doc/PLAN-sema.md` "Lowering",
+`doc/PLAN-sema-migration.md` "Switching". The only shared layer is
 `src/include/frontend/itanium/` and `codegen/gen.h`. Nothing to do but delete at the switch;
-`doc/PLAN-sema2-migration.md` already lists PRs 1587 and 1594 as fixes to carry over.
+`doc/PLAN-sema-migration.md` already lists PRs 1587 and 1594 as fixes to carry over.
 
 ### [low] [CONFIRMED] Five hand-written open-addressing tables
 `storage/type-interner.h:40` (intern/place/grow), `storage/name-index.h:22` (`RegionNames`),
@@ -146,7 +146,7 @@ Largest classes and functions (body lines):
 state members, 17 `friend class` lines (`:1862-1877`, `:1948`). It holds the storage, the model's
 constructors, the analysis position, the access-check queue, guides, alias guides, lambdas,
 coroutines, VLA bounds, immediate invocations, module state, builtin tables, symbol numbering
-for the lowering, and refused names. `doc/PLAN-sema2.md` "Context" says the parts "stay one
+for the lowering, and refused names. `doc/PLAN-sema.md` "Context" says the parts "stay one
 class until a rule needs them apart"; that point has passed. Harm: every rule can read and write
 every piece of state (rules assign `context.X =` directly 71 times, 29 of them `used_by`), so
 which state a rule depends on cannot be seen from its signature; the header is included by
@@ -178,7 +178,7 @@ It is asked from 17 places (`lower/lowering.cpp:112, 2080, 2096, 2160`, `manglin
 of it (`DeclarationRecord::internal`, `without_linkage`, `Context::linkage_computed`,
 `rules/basic/linkage.cpp`). Harm: a language decision with two owners (STYLE-sema "Give each
 decision an owner"), a heap allocation per question, and repeated work. Not in the table of
-`doc/PLAN-sema2-migration.md` "Decisions repeated outside the rules". Smallest fix: compute once
+`doc/PLAN-sema-migration.md` "Decisions repeated outside the rules". Smallest fix: compute once
 per declaration, on first ask, into two bits of `DeclarationRecord` (known, local).
 
 ### [medium] [CONFIRMED] `VariableRecord` is the record of five declaration kinds, with fields reused under other meanings
@@ -206,7 +206,7 @@ Smallest fix: a union of the five with accessors that check `kind`, as `Expressi
 C type the CPUs' lowerings read one thing, whether its result is a 32-bit integer". Objects get
 fabricated array-of-const-unsigned types the same way (`:164-169`). `lower/back-end.h:19`
 includes `frontend/c/cc.h` into every lowering file, though the README says back-end.cpp is "the
-only file that names the C front end's symbol table". KNOWN in direction (`doc/PLAN-sema2.md`
+only file that names the C front end's symbol table". KNOWN in direction (`doc/PLAN-sema.md`
 "Lowering": "When the back end has a symbol table of its own, that file alone changes"). The
 smallest step before that: a flag on the symbol (`AstSymbolFlagReturnsInt32`) instead of a type.
 
@@ -217,7 +217,7 @@ About 200 inline functions and templates (`iteration_parts` `:214`, `assembly_wo
 walking children, because the generated views do not tell them apart. Included by 19 files.
 Harm: the grammar knowledge is in two places (the generator's grammar and these readers), and
 the readers read children by kind and order, the hazard the plan says does not come across
-("positional child access", `doc/PLAN-sema2.md` "The rule"). KNOWN in intent: the file's own
+("positional child access", `doc/PLAN-sema.md` "The rule"). KNOWN in intent: the file's own
 header says "each moves into the views as they grow". Smallest fix: no new reader is added here;
 each is replaced when `gen-syntax-views.py` gains the alternative.
 
@@ -241,7 +241,7 @@ template-heavy code these are a large share, so `-fcxx-sema2-statistics` and
 on `Storage` would keep the list from drifting.
 
 ### [low] [CONFIRMED] Doc drift
-`doc/PLAN-sema2.md` "Types" says `CompoundTypeRecord` is 12 bytes; `storage/invariants.cpp:88`
+`doc/PLAN-sema.md` "Types" says `CompoundTypeRecord` is 12 bytes; `storage/invariants.cpp:88`
 asserts 16. "Records of several kinds" says `ExpressionRecord` is 28 bytes with a 12-byte
 largest payload; `invariants.cpp:80` allows 36. "Scoped state" says "A rule never assigns the
 state and restores it by hand"; see OWNERSHIP. `AGENTS.md` does not mention `sema2/` at all and
@@ -270,7 +270,7 @@ the extent: whether the driver runs C++ jobs in a forked child (then nothing lea
 thread of the server. Smallest fix that keeps `longjmp`: the job registers its `Analysis` (one
 pointer) with the job's cleanup, run after the jump; or front-end arrays allocate from the job
 region (`port/job-regions.h`) that the server already resets. Not found in `TODO.md`,
-`doc/PLAN-robustness.md` or `doc/PLAN-sema2*.md` (TODO.md:621 records the same shape for the
+`doc/PLAN-robustness.md` or `doc/PLAN-sema*.md` (TODO.md:621 records the same shape for the
 preprocessor only).
 
 ### [medium] [CONFIRMED] Per-function lowering state is reset by hand in two places and pushed/popped by hand
@@ -419,7 +419,7 @@ fix: cache the complete-object `VtableLayout` and the `VttLayout` per class in `
 `lower/objects.cpp:176-228` (`passed_as`): for a class above the by-size cases it makes an
 `OwnedArray<Field>` and flattens the class recursively (`fields_of`, `:30`), on every call
 argument, parameter and result. The answer depends on (type, result, vector register width)
-only. Against the stated goal of no temporary per call (`doc/PLAN-sema2.md` "Measurements").
+only. Against the stated goal of no temporary per call (`doc/PLAN-sema.md` "Measurements").
 Smallest fix: cache the `Passed` pair per class (same per-class table as above); use a
 `ScratchFrame` for the fields.
 
@@ -495,7 +495,7 @@ statements, scopes, declarations, template arguments and specialization records 
 substitution that fails (SFINAE, a non-viable candidate, a deduction attempt, a probe such as
 `rules/template/non-type-arguments.cpp:395` "probe") stay in the tables to the end of the unit,
 and through lowering. Compound types are interned, so they cost once; expressions are not. How
-much this is on a real TU is not measured anywhere I found (`doc/PLAN-sema2.md` "Tokens, and
+much this is on a real TU is not measured anywhere I found (`doc/PLAN-sema.md` "Tokens, and
 what a cache of substitutions would give" is the nearest). What would settle it: count
 expression records reachable from a declaration against records made, on one libc++ TU.
 Smallest fix where it is cheap: a mark/truncate of `expressions`, `expression_lists` and

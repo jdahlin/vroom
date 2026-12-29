@@ -1,7 +1,0 @@
-sema2-completion-required.cpp:8:20: error: explicit specialization of 'A<int>' after instantiation [temp.expl.spec]
-    8 | template <> struct A<int> { int x; };
-      |                    ^
-sema2-completion-required.cpp:12:20: error: explicit specialization of 'B<int>' after instantiation [temp.expl.spec]
-   12 | template <> struct B<int> { int y; };
-      |                    ^
-2 errors generated.
