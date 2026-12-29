@@ -128,10 +128,52 @@ int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
                 return as::x64_sse(a, 0, selected_4, wide, reg, rm);
             }
         }
-        if (nops == 2 && !strcmp(mn, "movntdq") && o[0].kind == as::XkReg &&
-            o[0].cls == as::XrXmm &&
-            (o[1].kind == as::XkMem || o[1].kind == as::XkExpr))
-            return as::x64_sse(a, 0x66, 0xe7, 0, o[0].reg, &o[1]);
+        if (nops == 2 && o[0].kind == as::XkReg && o[0].cls == as::XrXmm &&
+            (o[1].kind == as::XkMem || o[1].kind == as::XkExpr)) {
+            struct Move {
+                const char *n;
+                uint8_t pfx, op;
+            };
+            static constexpr auto past_cache = std::to_array<Move>({
+                {.n = "movntdq", .pfx = 0x66, .op = 0xe7},
+                {.n = "movntps", .pfx = 0, .op = 0x2b},
+                {.n = "movntpd", .pfx = 0x66, .op = 0x2b},
+                {.n = "movntss", .pfx = 0xf3, .op = 0x2b},
+                {.n = "movntsd", .pfx = 0xf2, .op = 0x2b},
+            });
+            for (auto entry : past_cache)
+                if (!strcmp(mn, entry.n))
+                    return as::x64_sse(a, entry.pfx, entry.op, 0, o[0].reg,
+                                       &o[1]);
+        }
+        /* SSE4a: extrq and insertq, of a field that a register gives or two
+           immediates, the count of its bits and the first */
+        const bool extracts = !strcmp(mn, "extrq");
+        if (extracts || !strcmp(mn, "insertq")) {
+            const auto in_xmm = [&](int i) {
+                return i < nops && o[i].kind == as::XkReg &&
+                       o[i].cls == as::XrXmm;
+            };
+            int pfx = 0xf2;
+            if (extracts)
+                pfx = 0x66;
+            if (nops == 2 && in_xmm(0) && in_xmm(1))
+                return as::x64_sse(a, pfx, 0x79, 0, o[1].reg, &o[0]);
+            const int last = extracts ? 2 : 3;
+            if (nops != last + 1 || o[0].kind != as::XkImm ||
+                o[1].kind != as::XkImm || !in_xmm(2) || !in_xmm(last))
+                return as::x64_operands_refused(a);
+            std::array<uint8_t, 2> ops = {0x0f, 0x78};
+            as::XForm f = F(.opsz16 = extracts, .rep = extracts ? 0 : pfx,
+                            .op = ops.data(), .nop = 2,
+                            .reg = extracts ? 0 : o[last].reg, .rm = &o[2],
+                            .isz = 2);
+            int64_t first = 0, count = 0;
+            as::x64_imm(a, &o[0], &f, &first);
+            as::x64_imm(a, &o[1], &f, &count);
+            f.imm = (count & 0xff) | (first & 0xff) << 8;
+            return as::x64_emit(a, &f);
+        }
         /* moves: load (reg dest) / store forms */
         {
             static const struct {
