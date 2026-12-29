@@ -20,6 +20,12 @@ and need rechecking against VIR.
 - [ ] **`-ffile-prefix-map` and `-fdebug-prefix-map`**: `v++` ignores both in silence; `v++2` has the macro half and warns
   that debug information keeps the paths.  Validated by the `.file` lines of `-g -S`.
 
+## Without GCC and clang
+
+- [ ] **T-own-toolchain [P] What a program needs of GCC or clang on x86-64 Linux** (doc/PLAN-own-toolchain.md).
+  `vtest own-toolchain` lists it by name, from the `xfail kind=NAME` lines in `src/test/own-toolchain`.
+  *Validate:* the suite without such a line.
+
 ## Left by Qt (2026-12-27)
 
 Qt Base 6.12.1, static, compiles with vcc (1215 files at `-O0`, `-O2` and

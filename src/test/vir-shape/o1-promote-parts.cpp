@@ -2,7 +2,7 @@
 // values, so that its slot is promoted.  (Two floats: o1-promote-halves.cpp.)
 // Why: two 4-byte stores do not forward to an 8-byte load.
 // ROW: promote
-// PASSES: -promote-again,-promote-sunk
+// PASSES: -promote-simplified,-promote-again,-promote-sunk
 // LEVEL: -O1
 // TARGETS: x64
 // STAGE: promote

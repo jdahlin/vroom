@@ -123,4 +123,27 @@ bool integer_fold(const vir::Insn &in, int64_t k, int64_t k2, int64_t *r)
     return true;
 }
 
+bool constant_fold(const vir::Function *f, const vir::Insn &in, int64_t k,
+                   int64_t k2, int64_t *r)
+{
+    if (in.op == vir::Op::Icmp) {
+        *r = compare_constants(in.flags & 15, f->insns[in.a].type, k, k2);
+        return true;
+    }
+    if (in.op == vir::Op::Trunc) {
+        *r = static_cast<int32_t>(k);
+        return true;
+    }
+    if (in.op == vir::Op::Ext) {
+        const uint32_t shift = 64 - (8U << vir::insn_width_log2(in.flags));
+        const uint64_t high = static_cast<uint64_t>(k) << shift;
+
+        *r = static_cast<int64_t>(high >> shift);
+        if (in.flags & vir::VirInsnFlagMs)
+            *r = static_cast<int64_t>(high) >> shift;
+        return true;
+    }
+    return integer_fold(in, k, k2, r);
+}
+
 } // namespace vir

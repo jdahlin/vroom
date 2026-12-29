@@ -75,6 +75,7 @@ struct VirbuildWalkTarget {
     static constexpr auto op_root4 = &virbuild_root4;
     static constexpr auto op_set_jump = &virbuild_set_jump;
     static constexpr auto op_slot = &virbuild_slot;
+    static constexpr auto op_slot_holds = &virbuild_slot_holds;
     static constexpr auto op_spget = &virbuild_spget;
     static constexpr auto op_spset = &virbuild_spset;
     static constexpr auto op_store = &virbuild_store;

@@ -16,4 +16,7 @@ cxx-thread-safety-templates.cpp:49:34: warning: acquiring mutex 'm' that is alre
       |                    |
       |                    mutex acquired here
 cxx-thread-safety-templates.cpp:49:20: note: mutex acquired here
-5 warnings generated.
+cxx-thread-safety-templates.cpp:55:85: warning: reading variable 'v' requires holding mutex 'h.mu' [-Wthread-safety-analysis]
+   55 |     friend int sum(Held &h) { int s = 0; for (auto &x : h.all) s += x; return s + h.v; }
+      |                                                                                     ^
+6 warnings generated.

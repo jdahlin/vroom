@@ -93,7 +93,7 @@ build/linux/src/vtest code-size --bless       # count clang's code again (the on
 A file fails when it has more instructions than its limit times clang's; lower the limit in the change that makes
 the code smaller.  The other kinds are printed and not judged.  It is not in CI: the files are in
 `work/testsuites/v8-units`, made from the V8 port's build tree (`packages/`): take a file's command from
-`ninja -t commands obj/v8_base_without_compiler/NAME.o` and run it with `-E -o NAME.ii` for `-c -o NAME.o`.  Keep the
+`ninja -t commands obj/v8_base_without_compiler/NAME.o` (`v8_compiler/` for `block-instrumentation-phase`) and run it with `-E -o NAME.ii` for `-c -o NAME.o`.  Keep the
 line markers (no `-P`): they say which code is a system header's.
 
 ## Selecting and running cases
@@ -236,6 +236,7 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 | C programs | `vcc` (ours), `gcc`, `gcc-dg`, `gcc-execute`, `tcc`, `inline`, `alias`, `bitint`, `atomic`, `volatile`, `stress` |
 | C++ | `cxx-run`, `sema2`, `sema2-growth`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-modules`, `cxx-modules-refused`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-target` |
 | ABI and exceptions | `abi`, `cxx-abi`, `eh`, `eh-lsda`, `bflayout`, `ldconst` |
+| Run-time library and headers | `own-toolchain` |
 | VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `vir-run-check`, `vir-mutate`, `vir-slots`, `vir-random`, `asm-shape`, `asm-random`, `opt-debug` |
 | x86-64 | `x86-intrinsics`, `x86-intrinsics-cxx`, `x86features`, `x86target`, `x86-leaf-frame`, `vir-x86`, `interrupt`, `host-dispatch` |
 | Assembler and linker | `vas-obj`, `vas-obj-wasm`, `vlink-dyn`, `vlink-opts`, `vlink-bad`, `vlink-pe-bad`, `vlink-wasm`, `vlink-msvc-cmdline`, `pic` |
@@ -326,6 +327,7 @@ build/linux/src/vtest cxx-debug-lines   # C++ -g line tables: the marked lines o
 build/linux/src/vtest cxx-modules [-O 0123] [-k PAT]   # programs of C++20 module units (src/test/cxx/modules, a directory each: the .cppm files in name order, then the .cpp ones), built and run natively
 build/linux/src/vtest cxx-modules-refused [--bless]   # what importing refuses (src/test/cxx/modules-refused): main.cpp's diagnostics
 build/linux/src/vtest cxx-mangle-unit [-k PAT] # the mangler's unit tests (src/test/cxx/mangle, a file per ABI section): every `// MANGLE: SYMBOL` in v++ -c's object (<2 s)
+build/linux/src/vtest own-toolchain [-O L]   # a system without GCC and clang: programs compiled, linked and run with libc, libc++ and our own headers and libvcc.a alone; ends with what is not ours yet (x86-64 Linux; needs libc++.a; <1 s)
 build/linux/src/vtest cxx-mangle   # clang's Itanium mangling tests, the passing files, against clang's symbols (src/test/cxx/mangle-clang; needs fetch-testsuites.sh llvm)
 vtest --check syntax-audit [--casts]  # each reinterpret_cast/const_cast of the front end has a "name: why" comment (--casts: only that, as in CI); clang-tidy custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a condition, a view stored in a field, a child read by position (n[0]) in the mangler (~2 s; the net behind them is -DVCC_CHECK_SYNTAX_VIEWS in cxx-run)
 vtest --check spec-refs [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.h's productions; rules quoted per clause (<1 s)

@@ -60,6 +60,7 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 - [PLAN-vir-eh.md](PLAN-vir-eh.md): Exceptions in VIR and the back ends
 - [PLAN-x86-vir.md](PLAN-x86-vir.md): X86 intrinsics through VIR: what is left
 - [CODEGEN-miscompiles.md](CODEGEN-miscompiles.md): Miscompiles: what went wrong, and what structure would have prevented it
+- [PLAN-own-toolchain.md](PLAN-own-toolchain.md): No GCC and no clang on the machine: headers, startup, helpers, unwinder (steps OT0-OT8)
 - [PLAN-debuginfo.md](PLAN-debuginfo.md): Debug information: functions, types, variables
 
 ## Windows

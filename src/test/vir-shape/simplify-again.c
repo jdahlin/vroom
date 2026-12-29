@@ -1,6 +1,7 @@
 // simplify-again: the second promotion (trivial-again.c) leaves a test nobody
 // reads and the extension of a constant; simplifying again removes the one and
 // folds the other.
+// PASSES: -promote-simplified
 // ROW: simplify-again
 // AFTER: simplify-again
 // CHECK-NOT: bar: icmp.ne

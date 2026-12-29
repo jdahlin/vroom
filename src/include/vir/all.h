@@ -18,6 +18,7 @@
 #include "vir/layout.h"
 #include "vir/loops.h"
 #include "vir/register-allocation.h"
+#include "vir/stack-protector.h"
 #include "vir/synthetic-target.h"
 #include "vir/target-traits.h"
 #include "vir/vector-elements.h"
