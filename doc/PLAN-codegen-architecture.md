@@ -233,6 +233,13 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   The three together: ten files 1.36 to 1.32 times clang's instructions, `mark-compact` 1.51 to 1.38.
   Three limits went up and are to come down again: `scavenger` (1.46 to 1.51) and `runtime-object` (1.38 to 1.43),
   which inline less than before and as much as clang, and tramp3d's instructions run (1.25 to 1.31), likewise.
+- **Done**: three of the allocator's rules.  A value made for a block parameter goes to the register that parameter's own
+  hint names (1,000 moves in ten files).  A value live around a loop crosses a call only when one is in it, not when
+  one lies between in the order of the blocks.  A value's stores become one where a block that dominates them runs
+  no more often than they do together (`block-frequency.cpp`), which replaces the rule by loop depth.
+  Spills are 42,900 to 41,300 accesses only: the most are of values that a call too many made live across it, not
+  of a bad choice of register.  In `elements` 255 calls were of one accessor that returns `this`: what clang inlines and
+  we do not comes before the splitting of ranges.
 
 ### CA4: one promotion of slots
 

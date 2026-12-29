@@ -22,6 +22,7 @@
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "vir-internal.h"
+#include "vir/block-frequency.h"
 #include "vir/register-allocation.h"
 #include "common/span.h"
 
@@ -633,12 +634,12 @@ static bool alloc_definition_dominates(vir::Allocator *a, uint32_t v,
 }
 
 /* v (whose live range ends at e) lives across a call: after one, by the live sets; a value
- * live round a loop (not in the live sets past its back edge) or any value in linear mode
- * by the order of instructions (a call before e) */
+ * live round a loop when a call is in it (alloc_liveness_sweep); in linear mode by the order of
+ * instructions (a call before e) */
 static uint8_t xcall(const vir::Allocator *a, uint32_t v, uint32_t lastcall,
                      bool callloop, uint32_t e)
 {
-    if (!a->linear && ax.rhead[v] == VIR_ALLOC_NO_WEB)
+    if (!a->linear)
         return (ax.vfl[v] & vir::VirAllocFlagLiveAfterCall
                     ? vir::VirAllocFlagCrossesCall
                     : 0) |
@@ -1132,6 +1133,14 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
 
                 common::keep_max(ax.lend[v], e);
                 ax.vfl[v] |= in ? nsi : ns;
+                /* live around the loop, so across every call in it (lastcall is the first one from
+                   here on).  One defined in the loop was there before this: both kinds of flag */
+                if (lastcall && lastcall <= e)
+                    ax.vfl[v] |= vir::VirAllocFlagLiveAfterCall |
+                                 vir::VirAllocFlagLiveAfterLoopCall |
+                                 (in ? vir::VirAllocFlagCrossesCall |
+                                           vir::VirAllocFlagCrossesLoop
+                                     : 0);
                 if (ax.nrng < (1u << 27)) {
                     ax.rlo[ax.nrng] = f->blocks[ax.tbeg[b]].first;
                     ax.rhi[ax.nrng] = e;
@@ -1506,6 +1515,32 @@ static uint64_t alloc_registers_fixed_around(const vir::Allocator *a,
     return o;
 }
 
+/* the register that hint h asks for: named, that of the value it names, or, for a block parameter that has none yet,
+   what that one's hint asks for (a value that both ways to a call's argument make is made in its
+   register).  Not of a parameter that lives across a call: it goes elsewhere */
+static uint32_t alloc_hint_register(const vir::Allocator *a, uint32_t h)
+{
+    constexpr uint32_t steps = 4;
+    const vir::Function *f = a->function;
+
+    for (uint32_t k = 0; k < steps && h; k++) {
+        if (h & VIR_ALLOC_HINT_REGISTER)
+            return h & 0xff;
+        if (h >= f->insn_count)
+            break;
+        if (vir::alloc_value_is_in_register(a, h))
+            return ax.reg[h];
+        if (f->insns[h].op != vir::Op::Bparam)
+            break;
+        if (ax.treg[h] != vir::VirRegisterNone)
+            return ax.treg[h];
+        if (ax.vfl[h] & vir::VirAllocFlagCrossesCall)
+            break;
+        h = ax.hint[h];
+    }
+    return vir::VirRegisterNone;
+}
+
 /* a free register of class c not in avoid, by v's hint and call preference; -1 if none */
 static int alloc_register_choose(vir::Allocator *a, uint32_t v, uint32_t c,
                                  uint64_t avoid)
@@ -1528,19 +1563,8 @@ static int alloc_register_choose(vir::Allocator *a, uint32_t v, uint32_t c,
     if (uint64_t o = alloc_registers_fixed_around(a, v, c); m & ~o)
         m &= ~o;
     if (h) {
-        uint32_t r = vir::VirRegisterNone;
+        const uint32_t r = alloc_hint_register(a, h);
 
-        if (h & VIR_ALLOC_HINT_REGISTER)
-            r = h & 0xff;
-        else if (h < a->function->insn_count) {
-            if (vir::alloc_value_is_in_register(a, h)) {
-                r = ax.reg[h];
-            } else if (a->function->insns[h].op == vir::Op::Bparam) {
-                r = ax.treg[h];
-            } else {
-                r = vir::VirRegisterNone;
-            }
-        }
         if (r < 128 && VIR_REGISTER_CLASS(r) == c &&
             (m >> VIR_REGISTER_NUMBER(r) & 1) &&
             !vir::alloc_hint_prefers_callee_saved(a, v, c, m, r))
@@ -3972,45 +3996,28 @@ static void alloc_spill_slots_share(vir::Allocator *a)
 namespace
 {
 
-uint32_t alloc_loop_depth(const Allocator *a, uint32_t b)
-{
-    uint32_t l = a->loops->inner[b];
-
-    if (l == VIR_BLOCK_NONE)
-        return 0;
-    return a->loops->loops[l].depth;
-}
-
-/* where the stores of a value that are deeper in loops than its definition go */
+/* where the stores of a value become one */
 struct StorePlace {
+    uint64_t runs = 0;               /* of the stores, together */
+    uint32_t stores = 0;             /* how many there are */
     uint32_t defined = 0;            /* the block of its definition */
-    uint32_t block = VIR_BLOCK_NONE; /* dominates every such store */
+    uint32_t block = VIR_BLOCK_NONE; /* dominates them all */
     uint32_t next = 0; /* the next value stored at the end of that block */
     bool own = false;  /* the block has a store already */
 };
 
-/* a store of the value at loop depth `depth`, in block b or on an edge from it */
+/* a store of the value that runs `runs` times, in block b or on an edge from it */
 void alloc_store_note(const Allocator *a, StorePlace *place, uint32_t b,
-                      uint32_t depth)
+                      uint64_t runs)
 {
     const Function *f = a->function;
 
-    if (depth <= alloc_loop_depth(a, place->defined))
-        return;
+    place->runs += runs;
+    place->stores++;
     if (place->block == VIR_BLOCK_NONE)
         place->block = b;
     while (!block_dominates(f, place->block, b))
         place->block = f->blocks[place->block].immediate_dominator;
-}
-
-/* block b is in no loop that the definition's block is not in */
-bool alloc_loops_hold(const Allocator *a, uint32_t b, uint32_t defined)
-{
-    uint32_t l = a->loops->inner[defined];
-
-    while (l != VIR_BLOCK_NONE && l != a->loops->inner[b])
-        l = a->loops->loops[l].parent;
-    return l == a->loops->inner[b];
 }
 
 /* the register that holds v at the end of block b */
@@ -4030,18 +4037,62 @@ bool alloc_move_is_store(const Allocator *a, const EdgeMove *move)
            (move->dst & ~VIR_LOCATION_SLOT) == ax.slot[move->value];
 }
 
-/* value v is stored in place->block, in front of the loops its stores are in: not at its
-   definition, which a round may pass that needs no store */
-void alloc_store_place(const Allocator *a, StorePlace *place, uint32_t v)
+/* block b has an edit that stores v */
+bool alloc_block_stores(const Allocator *a, uint32_t b, uint32_t v)
+{
+    const uint32_t nb = a->function->block_count;
+
+    for (uint32_t e = ax.boff[nb + 1 + b]; e < ax.boff[nb + 2 + b]; e++)
+        if (ax.edit[e].kind == VirEditStore && ax.edit[e].value == v)
+            return true;
+    return false;
+}
+
+/* v can be stored at the end of block b, which its definition dominates */
+bool alloc_store_fits(const Allocator *a, uint32_t b, uint32_t v)
 {
     const Function *f = a->function;
+    const Op last = f->insns[block_terminator(f, b)].op;
 
-    while (!alloc_loops_hold(a, place->block, place->defined))
-        place->block = f->blocks[place->block].immediate_dominator;
-    const Op last = f->insns[block_terminator(f, place->block)].op;
-    if (place->block == place->defined ||
-        (last != Op::Br && last != Op::Brif) ||
-        alloc_end_register(a, place->block, v) == VirRegisterNone) {
+    return (last == Op::Br || last == Op::Brif) &&
+           (alloc_end_register(a, b, v) != VirRegisterNone ||
+            alloc_block_stores(a, b, v));
+}
+
+/* the block where one store of v does for all: of those that dominate them the one that runs least, the nearest of
+   equals, or v's definition.  None when the stores run less than that, or in front of the save point, where there is
+   no frame yet */
+void alloc_store_place(const Allocator *a, const uint64_t *frequency,
+                       StorePlace *place, uint32_t v)
+{
+    constexpr uint32_t steps = 256; /* up the dominator tree */
+    const Function *f = a->function;
+    const bool framed =
+        a->save_point != VIR_BLOCK_NONE && !ax.inp[place->block];
+    uint32_t best = VIR_BLOCK_NONE;
+    uint32_t b = place->block;
+
+    for (uint32_t k = 0; k < steps && b != place->defined; k++) {
+        if (framed && ax.inp[b])
+            break;
+        if ((best == VIR_BLOCK_NONE || frequency[b] < frequency[best]) &&
+            alloc_store_fits(a, b, v))
+            best = b;
+        b = f->blocks[b].immediate_dominator;
+    }
+    b = place->defined;
+    if (!(framed && ax.inp[b]) &&
+        (best == VIR_BLOCK_NONE || frequency[b] < frequency[best]))
+        best = b;
+    /* (the shares of a branch's ways are rounded: together a little less than the branch) */
+    const uint64_t runs = place->runs + place->runs / 256;
+    if (best == VIR_BLOCK_NONE || frequency[best] > runs ||
+        (frequency[best] >= place->runs && place->stores == 1)) {
+        place->block = VIR_BLOCK_NONE;
+        return;
+    }
+    place->block = best;
+    if (best == place->defined) {
         ax.sdef[v] = 1;
         place->block = VIR_BLOCK_NONE;
     }
@@ -4056,18 +4107,19 @@ bool alloc_store_is_covered(const Allocator *a, const StorePlace &place,
 }
 
 /*
- * The stores of a value (evictions' and edges') deeper in loops than its definition are one
- * instead, in front of those loops: a value is never written again, so its slot stays current.
- * The place is the nearest block that all of them lie behind and that is in no loop but the
- * definition's; the definition itself when there is none in between.
+ * The stores of a value (evictions' and edges') are one instead, where that runs no more often than they do together:
+ * a value is never written again, so its slot stays current.  So stores in a loop go in front of it, and those on
+ * the ways to several calls in front of the branch.
  */
 bool alloc_stores_hoist(Allocator *a)
 {
     const Function *f = a->function;
     const uint32_t nb = f->block_count;
 
-    if (!a->loops->count)
+    if (!a->spill_count)
         return true;
+    const common::AutoFree frequencies =
+        static_cast<uint64_t *>(malloc(nb * sizeof(uint64_t)));
     const common::AutoFree places = static_cast<StorePlace *>(
         malloc(static_cast<size_t>(f->insn_count) * sizeof(StorePlace)));
     const common::AutoFree first =
@@ -4075,8 +4127,12 @@ bool alloc_stores_hoist(Allocator *a)
     StorePlace *place = places;
     uint32_t *stored = first; /* per block: the values stored at its end */
 
-    if (!place || !stored)
+    uint64_t *frequency = frequencies;
+
+    if (!place || !stored || !frequency)
         return false;
+    if (!block_frequencies(a->function, frequency))
+        return alloc_failure_set(a, "bad control-flow graph");
     for (uint32_t b = 0; b < nb; b++) {
         const Block *k = &f->blocks[b];
 
@@ -4086,25 +4142,22 @@ bool alloc_stores_hoist(Allocator *a)
     for (uint32_t b = 0; b < nb; b++)
         for (uint32_t e = ax.boff[nb + 1 + b]; e < ax.boff[nb + 2 + b]; e++)
             if (ax.edit[e].kind == VirEditStore)
-                alloc_store_note(a, &place[ax.edit[e].value], b,
-                                 alloc_loop_depth(a, b));
+                alloc_store_note(a, &place[ax.edit[e].value], b, frequency[b]);
     for (uint32_t g = 0; g < a->edge_count; g++) {
         const AllocEdge *edge = &ax.edge[g];
-        /* an edge out of a loop runs once per entry */
-        const uint32_t depth = std::min(alloc_loop_depth(a, edge->from),
-                                        alloc_loop_depth(a, edge->to));
+        const uint64_t runs =
+            std::min(frequency[edge->from], frequency[edge->to]);
 
         for (uint32_t m = edge->first; m < edge->first + edge->count; m++)
             if (alloc_move_is_store(a, &ax.move[m]))
-                alloc_store_note(a, &place[ax.move[m].value], edge->from,
-                                 depth);
+                alloc_store_note(a, &place[ax.move[m].value], edge->from, runs);
     }
     for (uint32_t b = 0; b < nb; b++) {
         const Block *k = &f->blocks[b];
 
         for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
             if (place[v].block != VIR_BLOCK_NONE && !ax.sdef[v])
-                alloc_store_place(a, &place[v], v);
+                alloc_store_place(a, frequency, &place[v], v);
             else
                 place[v].block = VIR_BLOCK_NONE;
         }
