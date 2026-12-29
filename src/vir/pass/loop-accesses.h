@@ -269,9 +269,7 @@ inline void hoist_values_home(LoopAccesses *hoist, vir::Function *f,
     vir::Context *x = vir::context_get();
 
     hoist->f = f;
-    /* (without a loop nothing is asked about its accesses) */
-    if (hoist->has_loops())
-        hoist->pointers = alias::pointers_describe(f, ctx);
+    hoist->pointers = alias::pointers_describe(f, ctx);
     hoist->home = f->scratch;
     hoist->in_loop = x->bs[6];
     hoist->queue = x->bs[7];

@@ -601,9 +601,12 @@ bool cfg_build(vir::Function *f)
         f->blocks[b].predecessor_count = 0;
         p += cnt[b];
     }
+    f->has_loops = false;
     for (uint32_t b = 0; b < n; b++)
         for (uint32_t i = off[b]; i < off[b + 1]; i++) {
             vir::Block *t = &f->blocks[succ[i]];
+
+            f->has_loops = f->has_loops || succ[i] <= b;
 
             f->extra[t->predecessor_first + t->predecessor_count++] = b;
         }

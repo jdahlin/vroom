@@ -665,6 +665,8 @@ struct Function {
         scratch; /* per value: scratch for the running pass, undefined between passes */
     uint32_t
         valid; /* VIR_VALID_*: the analyses whose results in blk[] are current (vir_analyses_invalidate) */
+    bool
+        has_loops; /* an edge goes to its own block or an earlier one; valid after vir_cfg_build */
 
     /* the block_count elements at blocks */
     auto blocks_range() const

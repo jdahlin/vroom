@@ -92,7 +92,7 @@ The targets are proposals, set from the table above; CA0's measurements may move
 | CA2 | Cold code | calls of `__libcpp_verbose_abort` at most 1.5 times clang's (10.8) | done: 1.04 over ten files |
 | CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | open |
 | CA4 | One promotion of slots | the preparing passes are deleted | open |
-| CA5 | One loop analysis | no pass finds a counter by itself | open |
+| CA5 | One loop analysis | no pass finds a counter by itself | started |
 | CA6 | One pass for lanes | four of the five passes are deleted | open |
 | CA7 | Target costs behind one interface | no `f->target` in `src/vir/pass/` | open |
 | CA8 | Profiles and link-time optimization | decided on, after CA3 | open |
@@ -280,6 +280,17 @@ width, trip count), cached under a bit of `f->valid` and dropped by edits like t
 The passes move to it one by one, `count-down` and `widen-counters` first, the vectorizer last.
 With it, slot escape is cached the same way (VP-D4), and the constant helpers become the
 shared one.
+
+Status (2026-12-29): started.  `vir::cfg_build` says whether a function has a loop, and the 31 passes on loops
+(`VirPassLoops`) are not run on one that has none; the verifier runs them and holds them to changing nothing.
+The objects are the same.  Compiling costs 0.1% to 0.2% less (SQLite `-O2` 23.10 to 23.07 G instructions, V8's
+`elements` 41.80 to 41.71 G), so what a pass costs is not in looking for loops: in SQLite's `-O2`
+the pipeline is two thirds of the time, `canon` 18% and lowering 14%.
+
+Tried and dropped: not reducing, before the inliner asks, a function that no other one names.  `elements`
+compiled 2.5% cheaper, but five `asm-shape` and `vir-shape` tests failed.  Such a function goes through the rows from `canon` to
+`if-conversion` twice, and the second time finds what the first left.  Each of the five shows a row that stands
+too early; when those are found, the second run can go.
 
 ### CA6: one pass for lanes
 

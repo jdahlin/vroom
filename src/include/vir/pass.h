@@ -215,7 +215,9 @@ enum {
     VirPassTargetFacts =
         1, /* reads vir_target_facts_get (there is no such table yet) */
     VirPassLate =
-        2 /* makes what holds only where it stands (a carry behind its sum): no pass that rewrites sums may follow */
+        2, /* makes what holds only where it stands (a carry behind its sum): no pass that rewrites sums may follow */
+    VirPassLoops =
+        4 /* its work is on loops: not run on a function that has none (vir::pass_run) */
 };
 
 struct PassInfo {
