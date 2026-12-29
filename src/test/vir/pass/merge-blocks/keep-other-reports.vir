@@ -1,8 +1,8 @@
 ; FORMAT: diff
--; PASSES: canon,merge-traps
+-; PASSES: canon,merge-blocks
 -; CHANGES: no
 -; EQUIV: @f 0 5 ; @f 5 5
--; other arguments, and blocks that are equal but return
+-; other arguments, and returns of other values
 vir 1
 target x86_64-linux
 extern @report
@@ -39,5 +39,5 @@ b4:
 b5:
   ret v0
 b6:
-  ret v0
+  ret v1
 }

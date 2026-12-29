@@ -1,4 +1,4 @@
-; PASSES: canon,merge-traps
+; PASSES: canon,merge-blocks
 ; CHANGES: no
 ; the block an invoke returns to has no other way in
 vir 1

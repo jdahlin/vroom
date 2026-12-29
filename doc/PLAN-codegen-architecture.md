@@ -154,7 +154,7 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   Worth less than expected: calls 1.56 to 1.55 and branches 1.31 to 1.28 times clang's, instructions the same at 1.61.
   `scanner` is larger (1.67 to 1.90): its hot loop now keeps its values in registers that a call loses, and the
   moves around calls stand in the unlikely blocks (frame accesses 4.61 to 3.1).
-- **Done**: equal cold tails are merged (`merge-traps`): blocks that trap and do the same.  Instructions 1.84 to 1.68
+- **Done**: equal cold tails are merged (`merge-traps`, now `merge-blocks`): blocks that trap and do the same.  Instructions 1.84 to 1.68
   times clang's, calls 2.32 to 1.65, reports 8.06 to 2.62.  With debug information too: the report is of the first
   copy's line.
 - **Done**: what the program promises is used.  A reference parameter is not null and aligned for its type
@@ -206,6 +206,11 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
 - **Done**: `integer-addresses`.  `i2p (x + c)` is `ptradd (i2p x exposed), c`, so that every pass and lowering
   that folds addresses sees V8's tagged pointers.  Ten files 1.51 to 1.49 times clang's instructions, `js-objects`
   1.42 to 1.36.
+- **Done**: `merge-traps` is `merge-blocks`.  Blocks that return the same, or jump to one place with the same
+  values, are one too: `return false` in the many places of an inlined function was a move and a jump for each.  The
+  last copy stands for the others, so that jumps go forward.  Ten files 1.49 to 1.45 times clang's instructions,
+  jumps 1.97 to 1.70, `elements` 1.54 to 1.44.  Constants to a register are still 10,000 to 2,100 there: the
+  `switch` whose cases choose different numbers needs a table in memory, which a VIR pass cannot make yet.
 
 ### CA4: one promotion of slots
 

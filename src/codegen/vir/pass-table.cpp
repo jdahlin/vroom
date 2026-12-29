@@ -1149,10 +1149,10 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("dead-values", 11)},
     /* the reports of a library's checks, one of each.  Behind all else: in front of the inliner's
        measurements each callee would seem cheaper, and more of them would be copied */
-    {.name = "merge-traps",
+    {.name = "merge-blocks",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("merge-traps", 11)}, /* vir/pass/merge-traps.cpp */
+     .vir = vir::pass_find("merge-blocks", 12)}, /* vir/pass/merge-blocks.cpp */
     /* last, for the allocator and the layout: no block is made behind it */
     {.name = "cold-blocks",
      .run = nullptr,

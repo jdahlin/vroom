@@ -1,6 +1,6 @@
 /*
  * An instruction as what it does and its operands, apart: for the passes that find two pieces of code to be
- * the same (merge-traps, default-cases).
+ * the same (merge-blocks, default-cases).
  */
 #pragma once
 #include <algorithm>
@@ -39,7 +39,8 @@ struct InsnShape {
                 direct.b = 0;
             else if (p == &insn.c)
                 direct.c = 0;
-            else if (insn.op != vir::Op::Call)
+            else if (insn.op != vir::Op::Call && insn.op != vir::Op::Br &&
+                     insn.op != vir::Op::Ret)
                 return false;
         }
         /* (a call has a list and a signature of its own: how many operands it has is in `count`) */
@@ -48,6 +49,9 @@ struct InsnShape {
             signature = &f->extra[insn.b];
             direct.b = direct.c = 0;
         }
+        /* (so have a jump's arguments and a return's values) */
+        if (insn.op == vir::Op::Br || insn.op == vir::Op::Ret)
+            direct.c = 0;
         insn = direct;
         return true;
     }
