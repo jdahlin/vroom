@@ -130,6 +130,12 @@ struct Compile {
     bool has_main = false;
     bool failed = false; /* by the front end's own word */
 
+    /* the comments of the source say what is right: what differs from them
+       is an error, and the source's own errors are none */
+    bool compares_expected() const
+    {
+        return !job.diagnostics.expected.prefixes.empty();
+    }
     bool is_assembler() const
     {
         return std::holds_alternative<AssemblerOptions>(job.source.language);
@@ -445,6 +451,12 @@ static void unit_run(Compile &compile)
         preprocess(compile); /* (-S of a .S is its text) */
 }
 
+/* (also after an error that ended the unit) */
+static void expected_compare(Compile &compile)
+{
+    pp::diagnostics_finish(compile.unit);
+}
+
 static void source_assemble(Compile &compile)
 {
     assemble(compile, compile.source);
@@ -553,7 +565,7 @@ static void rule_append(const Compile &compile, common::Buffer &text)
 /* the messages of every layer */
 static void messages_collect(Compile &compile)
 {
-    if (compile.unit)
+    if (compile.unit && !compile.compares_expected())
         records_collect(*pp::diagnostics(compile.unit),
                         compile.result.diagnostics);
     compile.messages.give(compile.result.diagnostics);
@@ -613,6 +625,8 @@ static Status status_of(const Compile &compile, Ended ended)
 {
     if (ended == Ended::ByBug)
         return Status::InternalError;
+    if (compile.compares_expected() && compile.setup.unexpected >= 0)
+        return compile.setup.unexpected ? Status::Failed : Status::Ok;
     if (compile.failed || (compile.unit && pp::error_count(compile.unit)))
         return Status::Failed;
     /* (a limit, or no memory: no wrong program) */
@@ -707,6 +721,8 @@ static Status stages_run(Compile &compile, const StopFlag *stop,
             return Status::Cancelled;
         }
         ended = guarded(unit_run, compile, shared_is_whole);
+        if (compile.compares_expected() && ended != Ended::ByBug)
+            ended = guarded(expected_compare, compile, shared_is_whole);
     }
     const Status status = unit_finish(compile, ended, stop);
     if (compile.unit)

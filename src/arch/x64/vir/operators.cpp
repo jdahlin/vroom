@@ -4,13 +4,12 @@
  * own; the shared passes never see a target's opcodes).  On a canonical function, after the
  * first simplify row, which folded the constants they read:
  *
- *   - y ^ ((x ^ y) & (a > b)), words, {a, b} = {x, y}: pmaxsw or pminsw (the front end's
- *     elementwise max and min, _mm_max_epi16);
  *   - a < b ? a : b and b < a ? a : b of float lanes, a strict compare whose mask chooses
  *     between the values it compares: minps a, b and maxps a, b, whose second operand is the
  *     result where the two are equal or unordered, as the choice's (Skia's min and max);
  *   - x < y ? x : y and the like of integer lanes, signed or unsigned, whatever the compare is
- *     made of: pmin or pmax of them (all but unsigned bytes and signed words need SSE4.1);
+ *     made of, chosen in one operator or as y ^ ((x ^ y) & (x < y)) (the C front end's
+ *     elementwise max and min): pmin or pmax of them (all but unsigned bytes and signed words need SSE4.1);
  *   - x + (y - z) as (x + y) - z, integer lanes: the sum takes y from memory and the
  *     difference z, with no register for y - z (Stockfish's accumulator updates fit the 16
  *     vector registers); z's load moves behind the sum when it is right before it;
@@ -19,7 +18,7 @@
  *   - a shift by a constant count in a vector: by an immediate; by 0: what it shifts;
  *   - movq (64 bits to a vector's low lane, the high one unspecified) of a vector's low lane:
  *     that vector (an operator on 8-byte vectors reading another's result);
- *   - the low 64 bits of (x, y, x, x), two floats joined (vir/pass/pair-loads.cpp): of
+ *   - the low 64 bits of (x, y, x, x), two floats joined (vir/pass/slot-promotion.cpp): of
  *     unpcklps x, y;
  *   - the lanes chosen by a mask register that is a compare of a vector of all-ones and
  *     all-zero lanes with zero (_mm512_test_epi32_mask of a compare's result, then a masked
@@ -29,8 +28,12 @@
  *     lanes): one pack of both and a vpermq, not four and a vinsertf128;
  *   - an f64 copied to both halves where only the low one is read: itself (movq);
  *   - a broadcast of a constant: a constant vector; of a float's bits: of the float;
+ *   - x ^ x, and zeros shifted: zeros; the high half of x and then zeros, or zeros and then the low
+ *     half (shufps with a vector of zeros): x shifted by 8 bytes (_mm_srli_si128);
  *   - x + 2^31, 64 bits (half of a fixed-point number): x - -2^31, whose constant is an immediate;
- *     x - 2^31 the same way.
+ *     x - 2^31 the same way;
+ *   - and, or, xor of a float's bits, for a float (copysign, a sign flipped by a bit): in the
+ *     vector registers.
  *
  * What the rewrites leave unused goes through vir::dead_values_remove.
  */
@@ -112,48 +115,22 @@ const vir::Insn *x86_operator(const Operators &operators, uint32_t v,
     return in;
 }
 
+/* v's instruction when it is the bitwise `op` of vectors, VIR's or the x86 operator named */
+const vir::Insn *lanes_bitwise(const vir::Function *f, uint32_t v, vir::Op op,
+                               const char *named)
+{
+    const vir::Insn &in = f->insns[v];
+
+    if ((in.op == op && vir::type_is_vector(in.type)) ||
+        (in.op == vir::Op::X86 && x64_x86_operator_is(in.c, named)))
+        return &in;
+    return nullptr;
+}
+
 void use_moved(Operators &operators, uint32_t from, uint32_t to)
 {
     operators.uses[from]--;
     operators.uses[to]++;
-}
-
-bool minmax_combine(Operators &operators, uint32_t q)
-{
-    vir::Function *f = operators.f;
-    vir::Insn in = f->insns[q];
-
-    if (!x64_x86_operator_is(in.c, "pxor"))
-        return false;
-    uint32_t y = in.a;
-    const vir::Insn *chosen = x86_operator(operators, in.b, "pand");
-
-    if (!chosen)
-        return false;
-    const vir::Insn *differ = x86_operator(operators, chosen->a, "pxor");
-    const vir::Insn *greater = x86_operator(operators, chosen->b, "pcmpgtw");
-
-    if (!differ || !greater)
-        return false;
-    uint32_t x = differ->a, other = differ->b;
-
-    if (x == y)
-        x = other;
-    else if (other != y)
-        return false;
-    const char *mnemonic = nullptr;
-
-    if (greater->a == x && greater->b == y)
-        mnemonic = "pmaxsw";
-    else if (greater->a == y && greater->b == x)
-        mnemonic = "pminsw";
-    else
-        return false;
-    use_moved(operators, in.a, x), use_moved(operators, in.b, y);
-    f->insns[q].a = x;
-    f->insns[q].b = y;
-    f->insns[q].c = x64_x86_operator_code(mnemonic);
-    return true;
 }
 
 /* the value whose bits v is */
@@ -283,15 +260,16 @@ bool splat_known(const vir::Function *f, uint32_t v, uint64_t *k)
 /* v is `pxor kept, k` with k in every 64 bits: kept, else 0 */
 uint32_t flipped_by(const vir::Function *f, uint32_t v, uint64_t k)
 {
-    const vir::Insn &in = f->insns[lanes_of(f, v)];
+    const vir::Insn *in =
+        lanes_bitwise(f, lanes_of(f, v), vir::Op::Xor, "pxor");
     uint64_t known = 0;
 
-    if (in.op != vir::Op::X86 || !x64_x86_operator_is(in.c, "pxor"))
+    if (!in)
         return 0;
-    if (splat_known(f, in.b, &known) && known == k)
-        return in.a;
-    if (splat_known(f, in.a, &known) && known == k)
-        return in.b;
+    if (splat_known(f, in->b, &known) && known == k)
+        return in->a;
+    if (splat_known(f, in->a, &known) && known == k)
+        return in->b;
     return 0;
 }
 
@@ -373,14 +351,34 @@ bool lane_order(const vir::Function *f, uint32_t mask, LaneOrder *order)
 }
 
 /* integer lanes chosen by which of the two is the greater: pmin or pmax.  An unsigned compare is
-   one with the signs turned over or with the maximum (the front end's, by what the CPU has) */
+   one with the signs turned over or with the maximum (the front end's, by what the CPU has).
+   The choice is one or its pieces, y ^ ((x ^ y) & mask) */
 bool lane_minmax_combine(Operators &operators, uint32_t q)
 {
     vir::Function *f = operators.f;
     const vir::Insn in = f->insns[q];
     LaneOrder order;
+    uint32_t mask = in.a, chosen = in.b, other = in.c;
 
-    if (in.op != vir::Op::Vbitsel || !lane_order(f, in.a, &order))
+    if (lanes_bitwise(f, q, vir::Op::Xor, "pxor")) {
+        const vir::Insn *masked = lanes_bitwise(f, in.b, vir::Op::And, "pand");
+        if (!masked)
+            return false;
+        const vir::Insn *differ =
+            lanes_bitwise(f, masked->a, vir::Op::Xor, "pxor");
+        if (!differ)
+            return false;
+        mask = masked->b;
+        other = in.a;
+        chosen = differ->a;
+        if (chosen == other)
+            chosen = differ->b;
+        else if (differ->b != other)
+            return false;
+    } else if (in.op != vir::Op::Vbitsel) {
+        return false;
+    }
+    if (!lane_order(f, mask, &order))
         return false;
     const char *mnemonic = nullptr;
     for (const uint64_t flip : {uint64_t{0}, LANE_SIGNS[order.log2]}) {
@@ -388,11 +386,11 @@ bool lane_minmax_combine(Operators &operators, uint32_t q)
 
         if (mnemonic || (order.is_unsigned && flip))
             continue;
-        if (same_lanes(f, order.a, in.b, flip) &&
-            same_lanes(f, order.b, in.c, flip))
+        if (same_lanes(f, order.a, chosen, flip) &&
+            same_lanes(f, order.b, other, flip))
             mnemonic = LANE_MAX[size_t{is_unsigned}][order.log2];
-        else if (same_lanes(f, order.a, in.c, flip) &&
-                 same_lanes(f, order.b, in.b, flip))
+        else if (same_lanes(f, order.a, other, flip) &&
+                 same_lanes(f, order.b, chosen, flip))
             mnemonic = LANE_MIN[size_t{is_unsigned}][order.log2];
         /* (SSE2 has those of unsigned bytes and signed words) */
         if (mnemonic && !operators.sse41 &&
@@ -401,11 +399,16 @@ bool lane_minmax_combine(Operators &operators, uint32_t q)
     }
     if (!mnemonic)
         return false;
-    operators.uses[in.a]--;
+    if (in.op == vir::Op::Vbitsel) {
+        operators.uses[in.a]--;
+    } else {
+        use_moved(operators, in.a, chosen);
+        use_moved(operators, in.b, other);
+    }
     f->insns[q] = {.op = vir::Op::X86,
                    .type = in.type,
-                   .a = in.b,
-                   .b = in.c,
+                   .a = chosen,
+                   .b = other,
                    .c = x64_x86_operator_code(mnemonic)};
     return true;
 }
@@ -465,6 +468,23 @@ bool add_reassociate(Operators &operators, uint32_t q)
     return false;
 }
 
+/* v is a splat of a constant integer, of any width: what each 8 bytes of it hold */
+bool splat_bits(const vir::Function *f, uint32_t v, uint64_t *bits)
+{
+    const vir::Insn &splat = f->insns[bits_of(f, v)];
+    int64_t k = 0;
+
+    if (splat.op != vir::Op::Vsplat || !integer_constant(f, splat.a, &k))
+        return false;
+    *bits = static_cast<uint64_t>(k);
+    for (uint32_t width = 8 * vir::type_lane_size(splat.type); width < 64;
+         width *= 2) {
+        *bits &= (uint64_t{1} << width) - 1;
+        *bits |= *bits << width;
+    }
+    return true;
+}
+
 /* v's lanes are shifted down by a constant, zeros above: no bit out of `mask`, which every 8
    bytes of a vector hold, is set */
 bool within_mask(const vir::Function *f, uint32_t v, uint64_t mask)
@@ -493,7 +513,7 @@ bool all_ones_and(Operators &operators, uint32_t q)
 {
     const vir::Function *f = operators.f;
     const vir::Insn &in = f->insns[q];
-    int64_t k = 0;
+    uint64_t bits = 0;
 
     if (in.op == vir::Op::X86 && !x64_x86_operator_is(in.c, "pand"))
         return false;
@@ -502,11 +522,8 @@ bool all_ones_and(Operators &operators, uint32_t q)
 
         if (side)
             mask = in.a, kept = in.b;
-        const vir::Insn &ones = f->insns[mask];
-
-        if (ones.op == vir::Op::Vsplat && integer_constant(f, ones.a, &k) &&
-            f->insns[kept].type == in.type &&
-            (k == -1 || within_mask(f, kept, static_cast<uint64_t>(k)))) {
+        if (f->insns[kept].type == in.type && splat_bits(f, mask, &bits) &&
+            (bits == UINT64_MAX || within_mask(f, kept, bits))) {
             return replace(operators, q, kept);
         }
     }
@@ -775,12 +792,10 @@ uint32_t lanes_set(const vir::Function *f, uint32_t v, vir::Type type)
             kept = in.a;
         for (const auto &[mask, other] :
              {std::array{in.a, in.b}, std::array{in.b, in.a}}) {
-            const vir::Insn &bits = f->insns[mask];
-            int64_t k = 0;
-            if (bits.op == vir::Op::Vsplat && integer_constant(f, bits.a, &k) &&
-                vir::type_size(f->insns[bits.a].type) == 8) {
+            uint64_t bits = 0;
+            if (splat_bits(f, mask, &bits)) {
                 kept = other;
-                bits_kept &= static_cast<uint64_t>(k);
+                bits_kept &= bits;
                 break;
             }
         }
@@ -834,6 +849,33 @@ bool is_zero_vector(const vir::Function *f, uint32_t v)
     return in.op == vir::Op::Vsplat &&
            (lane.op == vir::Op::Iconst || lane.op == vir::Op::Fconst) &&
            !lane.b && !lane.c;
+}
+
+/* one half of x and one of zeros (shufps $78): x shifted by 8 bytes */
+bool half_shift(Operators &operators, uint32_t q)
+{
+    vir::Function *f = operators.f;
+    vir::Insn &in = f->insns[q];
+    constexpr uint32_t swapped =
+        0x4e; /* the high half of a, the low one of b */
+    uint32_t code = 0;
+
+    if (!(in.c & X64X86Immediate) || (in.c >> 16 & 0xff) != swapped ||
+        vir::type_size(in.type) != 16 ||
+        !x64_x86_operator_is(in.c & (X64X86Immediate - 1), "shufps"))
+        return false;
+    uint32_t kept = in.a;
+    const char *shift = "psrldq";
+    if (is_zero_vector(f, in.a)) {
+        kept = in.b;
+        shift = "pslldq";
+    } else if (!is_zero_vector(f, in.b)) {
+        return false;
+    }
+    x64_operator_by_count(shift, 8, &code);
+    in.a = in.b = kept;
+    in.c = code;
+    return true;
 }
 
 /* every bit of vector v is set: a constant, or zeros compared for being equal */
@@ -1119,12 +1161,31 @@ static uint32_t low_lanes_last(vir::Function *f)
     return pairs;
 }
 
-/* a broadcast's result when what it copies is a constant: 8 bytes of it */
+/* in is zeros whatever it reads: x ^ x, or that shifted */
+static bool zeros_made(const vir::Function *f, const vir::Insn &in)
+{
+    const vir::Insn *made = &in;
+    while ((made->op == vir::Op::X86 && (made->c & X64X86Shift)) ||
+           (made->op == vir::Op::Bitcast && made != &in))
+        made = &f->insns[made->a];
+    if (made->op == vir::Op::Vsplat)
+        return made != &in && !f->insns[made->a].b && !f->insns[made->a].c &&
+               (f->insns[made->a].op == vir::Op::Iconst ||
+                f->insns[made->a].op == vir::Op::Fconst);
+    return made->op == vir::Op::X86 && made->a == made->b &&
+           x64_x86_operator_is(made->c, "pxor");
+}
+
+/* a broadcast's result when what it copies is a constant, or zeros: 8 bytes of it */
 static bool broadcast_known(const vir::Function *f, const vir::Insn &in,
                             uint64_t *lanes)
 {
     const vir::Insn &from = f->insns[in.a];
 
+    if (vir::type_size(in.type) == 16 && zeros_made(f, in)) {
+        *lanes = 0;
+        return true;
+    }
     if (in.op != vir::Op::X86 ||
         (from.op != vir::Op::Iconst && from.op != vir::Op::Fconst) ||
         vir::type_size(from.type) > 8)
@@ -1241,6 +1302,128 @@ static uint32_t halves_subtract(vir::Function *f)
     return made;
 }
 
+/* v, an integer read once, joins bits (and, or, xor) of which some are a float's */
+static bool joins_float_bits(const vir::Function *f, const uint32_t *uses,
+                             uint32_t v, uint32_t depth)
+{
+    const vir::Insn &in = f->insns[v];
+
+    if ((in.op != vir::Op::And && in.op != vir::Op::Or &&
+         in.op != vir::Op::Xor) ||
+        vir::type_is_vector(in.type) || uses[v] != 1 || !depth)
+        return false;
+    for (const uint32_t o : {in.a, in.b})
+        if ((f->insns[o].op == vir::Op::Bitcast && o >= f->constant_count) ||
+            joins_float_bits(f, uses, o, depth - 1))
+            return true;
+    return false;
+}
+
+constexpr uint32_t FLOAT_BITS_DEPTH = 3; /* (copysign's is two) */
+
+/* the bits v in the low lane of a vector, for the reader q */
+static uint32_t float_bits_make(vir::Function *f, vir::Editor &ed,
+                                const uint32_t *uses, uint32_t v,
+                                uint32_t depth, uint32_t q)
+{
+    const vir::Insn in = f->insns[v];
+    vir::Type lanes = vir::Type::F64x2, scalar = vir::Type::F64;
+
+    if (in.type == vir::Type::I32) {
+        lanes = vir::Type::F32x4;
+        scalar = vir::Type::F32;
+    }
+    if (joins_float_bits(f, uses, v, depth)) {
+        const uint32_t a = float_bits_make(f, ed, uses, in.a, depth - 1, q),
+                       b = float_bits_make(f, ed, uses, in.b, depth - 1, q);
+        const char *name = "pxor";
+
+        if (in.op == vir::Op::And)
+            name = "pand";
+        else if (in.op == vir::Op::Or)
+            name = "por";
+        return ed.insert({.op = vir::Op::X86,
+                          .type = lanes,
+                          .a = a,
+                          .b = b,
+                          .c = x64_x86_operator_code(name)},
+                         q);
+    }
+    if (in.op == vir::Op::Iconst) {
+        vir::Type integers = vir::Type::I64x2;
+
+        if (in.type == vir::Type::I32)
+            integers = vir::Type::I32x4;
+        const uint32_t splat =
+            ed.insert({.op = vir::Op::Vsplat, .type = integers, .a = v}, q);
+        return ed.insert({.op = vir::Op::Bitcast, .type = lanes, .a = splat},
+                         q);
+    }
+    uint32_t from = in.a;
+    if (in.op != vir::Op::Bitcast)
+        from = ed.insert({.op = vir::Op::Bitcast, .type = scalar, .a = v}, q);
+    return ed.insert({.op = vir::Op::X86,
+                      .type = lanes,
+                      .a = from,
+                      .b = from,
+                      .c = x64_x86_operator_code("movq")},
+                     q);
+}
+
+/* a float made of bits joined with a float's (copysign, a sign flipped by a bit) is joined in the
+   vector registers it goes from and to: a move between the two kinds of register is 3 cycles or
+   more, each way.  How many */
+static uint32_t float_bits_join(vir::Function *f, uint32_t *uses)
+{
+    uint32_t made = 0;
+    const uint32_t block_count = f->block_count;
+    vir::Editor ed(f);
+
+    for (uint32_t v = 0; v < f->insn_count; v++)
+        uses[v] = 0;
+    for (uint32_t b = 0; b < block_count; b++)
+        for (uint32_t v = f->blocks[b].first;
+             v < f->blocks[b].first + f->blocks[b].insn_count; v++) {
+            vir::OperandIterator it =
+                vir::operand_iterator(f, &f->insns[v], false);
+            for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
+                uses[*o]++;
+        }
+    const auto is_joined = [&](const vir::Insn &in) {
+        return in.op == vir::Op::Bitcast &&
+               (in.type == vir::Type::F64 || in.type == vir::Type::F32) &&
+               joins_float_bits(f, uses, in.a, FLOAT_BITS_DEPTH);
+    };
+    for (uint32_t b = 0; b < block_count; b++) {
+        const vir::Block old = f->blocks[b];
+        bool here = false;
+
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++)
+            here = here || is_joined(f->insns[q]);
+        if (!here)
+            continue;
+        ed.block_restart(b);
+        for (uint32_t q = old.first; q < old.first + old.insn_count; q++) {
+            const vir::Insn in = f->insns[q];
+            if (!is_joined(in)) {
+                ed.copy(q);
+                continue;
+            }
+            const uint32_t lanes =
+                float_bits_make(f, ed, uses, in.a, FLOAT_BITS_DEPTH, q);
+            ed.replace(q, ed.insert({.op = vir::Op::Vextract,
+                                     .type = in.type,
+                                     .a = lanes,
+                                     .b = 0},
+                                    q));
+            made++;
+        }
+    }
+    if (made && ed.finish())
+        vir::dead_values_remove(f);
+    return made;
+}
+
 /* a constant offset from a symbol that the code reaches without the GOT: symbol+offset(%rip) is
    one address.  Through the GOT each offset would load the symbol's address again.  (16 MB: how
    far from a symbol the small code model may reach, clang's limit too) */
@@ -1331,10 +1514,9 @@ static bool operators_combine(vir::Function *f, bool sse41, uint64_t *changes)
             if (all_ones_and(operators, q))
                 changed++;
         } else if (f->insns[q].op == vir::Op::X86 &&
-                   (minmax_combine(operators, q) ||
-                    add_reassociate(operators, q) ||
+                   (add_reassociate(operators, q) ||
                     all_ones_and(operators, q) || zeros_joined(operators, q) ||
-                    shift_immediate(operators, q) ||
+                    shift_immediate(operators, q) || half_shift(operators, q) ||
                     shift_by_zero(operators, q) ||
                     low_lane_reenter(operators, q) ||
                     lanes_again(operators, q) || float_broadcast(operators, q)))
@@ -1409,12 +1591,13 @@ VPRIV bool x64_vir_operators_combine(cc::Unit *c, vir::Function *f, bool sse41,
                                      uint64_t *changes)
 {
     const uint32_t constants = constants_broadcast(f);
+    const uint32_t floats = float_bits_join(f, f->scratch);
     const bool combined = operators_combine(f, sse41, changes);
     const uint32_t lanes = low_lanes_last(f);
     const uint32_t halves = halves_subtract(f);
     const uint32_t symbols = symbols_offset(c, f);
 
-    *changes += constants + lanes + halves + symbols;
-    return combined || constants || lanes || halves || symbols;
+    *changes += constants + floats + lanes + halves + symbols;
+    return combined || constants || floats || lanes || halves || symbols;
 }
 } // namespace codegen

@@ -33,6 +33,7 @@ enum class LanguageFeature : uint8_t {
     UserDefinedLiterals,
     Cplusplus11Keywords,
     LessColonColonIsLess,
+    DestructorsWithImplicitExceptionSpecification,
     UniversalCharacterNamesForBasicCharactersInLiterals,
     AggregatesWithDefaultMemberInitializers,
     DigitSeparators,
@@ -102,6 +103,8 @@ enum class LanguageFeature : uint8_t {
     WarningDirective,
     ElifdefDirectives,
     RightAngleBrackets,
+    ImplicitlyDeletedCopies,
+    ConstexprSpecifier,
     VariadicTemplates,
     AliasTemplates,
     ExternTemplates,
@@ -119,6 +122,12 @@ enum class LanguageFeature : uint8_t {
     InitCapturePacks,
     ConstexprPlacementNew,
     ConstantCastFromVoidPointer,
+    StaticCallOperator,
+    PackIndexing,
+    ReturnedTemporaryIllFormed,
+    VariadicFriends,
+    PlaceholderVariables,
+    StructuredBindingPacks,
     Count
 };
 
@@ -137,6 +146,7 @@ inline constexpr auto language_features = std::to_array<LanguageFeatureDescripti
     {.feature = LanguageFeature::UserDefinedLiterals, .name = "user_defined_literals", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "[diff.cpp03.lex]/2: User-defined literal string support"},
     {.feature = LanguageFeature::Cplusplus11Keywords, .name = "cplusplus_11_keywords", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "[diff.cpp03.lex]/3: New keywords"},
     {.feature = LanguageFeature::LessColonColonIsLess, .name = "less_colon_colon_is_less", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "[lex.pptoken]/3.2: <:: not followed by : or > is < ::, new in C++11"},
+    {.feature = LanguageFeature::DestructorsWithImplicitExceptionSpecification, .name = "destructors_with_implicit_exception_specification", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "[diff.cpp03.class]/2: User-declared destructors have an implicit exception specification"},
     {.feature = LanguageFeature::UniversalCharacterNamesForBasicCharactersInLiterals, .name = "universal_character_names_for_basic_characters_in_literals", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "[lex.charset]/2: allowed inside literals; C++03 forbade them everywhere"},
     /* C++14 */
     {.feature = LanguageFeature::AggregatesWithDefaultMemberInitializers, .name = "aggregates_with_default_member_initializers", .since = StandardEdition::Cplusplus14, .until = StandardEdition::Never, .reference = "[diff.cpp11.dcl.dcl]/2: classes with default member initializers can be aggregates"},
@@ -224,6 +234,8 @@ inline constexpr auto language_features = std::to_array<LanguageFeatureDescripti
     {.feature = LanguageFeature::ElifdefDirectives, .name = "elifdef_directives", .since = StandardEdition::Cplusplus23, .until = StandardEdition::Never, .reference = "P2334R1: #elifdef and #elifndef ([cpp.cond])"},
     /* templates (P7 of doc/PLAN-cxx-parse.md) */
     {.feature = LanguageFeature::RightAngleBrackets, .name = "right_angle_brackets", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "[diff.cpp03.temp]/1: >> ends two template-argument-lists (N1757)"},
+    {.feature = LanguageFeature::ImplicitlyDeletedCopies, .name = "implicitly_deleted_copies", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "[class.copy.ctor]/6: a move member deletes the implicit copy members (N3053)"},
+    {.feature = LanguageFeature::ConstexprSpecifier, .name = "constexpr_specifier", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "N2235: constexpr functions and constructors, implicit ones too"},
     {.feature = LanguageFeature::VariadicTemplates, .name = "variadic_templates", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "N2242: parameter packs and pack expansions"},
     {.feature = LanguageFeature::AliasTemplates, .name = "alias_templates", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "N2258: alias templates"},
     {.feature = LanguageFeature::ExternTemplates, .name = "extern_templates", .since = StandardEdition::Cplusplus11, .until = StandardEdition::Never, .reference = "N1987: extern template"},
@@ -241,6 +253,12 @@ inline constexpr auto language_features = std::to_array<LanguageFeatureDescripti
     {.feature = LanguageFeature::InitCapturePacks, .name = "init_capture_packs", .since = StandardEdition::Cplusplus20, .until = StandardEdition::Never, .reference = "P0780R2: an init-capture pack, ...identifier initializer"},
     {.feature = LanguageFeature::ConstexprPlacementNew, .name = "constexpr_placement_new", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P2747R2: a placement new-expression in a constant expression"},
     {.feature = LanguageFeature::ConstantCastFromVoidPointer, .name = "constant_cast_from_void_pointer", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P2738R1: a cast from cv void* to a pointer to object is allowed in a constant expression"},
+    {.feature = LanguageFeature::StaticCallOperator, .name = "static_call_operator", .since = StandardEdition::Cplusplus23, .until = StandardEdition::Never, .reference = "P1169R4, P2589R1: a static operator() or operator[], a static lambda"},
+    {.feature = LanguageFeature::PackIndexing, .name = "pack_indexing", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P2662R3: pack-index-expression and pack-index-specifier"},
+    {.feature = LanguageFeature::ReturnedTemporaryIllFormed, .name = "returned_temporary_ill_formed", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P2748R5: a returned reference bound to a temporary expression is ill-formed"},
+    {.feature = LanguageFeature::VariadicFriends, .name = "variadic_friends", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P2893R3: a friend-type-specifier-list, pack expansions among them"},
+    {.feature = LanguageFeature::PlaceholderVariables, .name = "placeholder_variables", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P2169R4: a name-independent declaration, of '_' again"},
+    {.feature = LanguageFeature::StructuredBindingPacks, .name = "structured_binding_packs", .since = StandardEdition::Cplusplus26, .until = StandardEdition::Never, .reference = "P1061R10: a structured binding pack"},
 });
 // clang-format on
 

@@ -26,6 +26,8 @@ struct CxxToken {
     /* where the outermost macro that made the token was invoked, 0: none
        (loc is then the token's own place; for a macro's body token, the same) */
     uint32_t expansion;
+    /* ... and where the invocation ends */
+    uint32_t expansion_end;
 };
 
 /* [lex.pptoken]/1: the module-keyword or import-keyword phase 4 made of an

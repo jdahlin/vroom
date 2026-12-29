@@ -936,6 +936,11 @@ Location Statement::where() const
     return home->statements[slot].where;
 }
 
+Location Statement::block_end() const
+{
+    return home->statements[slot].payload.block.end;
+}
+
 Optional<Expression> Statement::operand() const
 {
     return handle<Expression>(
@@ -963,17 +968,17 @@ loop_of(const Storage::StatementRecord &s)
 Optional<Statement> Statement::init_statement() const
 {
     const Storage::StatementRecord &s = home->statements[slot];
+    if (s.kind == StatementKind::If)
+        return handle<Statement>(*home, s.of(StatementKind::If).selection.init);
     if (s.condition_declared)
         return none_value;
-    if (s.kind != StatementKind::If)
-        return handle<Statement>(*home, loop_of(s).init);
-    return handle<Statement>(*home, s.of(StatementKind::If).selection.init);
+    return handle<Statement>(*home, loop_of(s).init);
 }
 
 Optional<Statement> Statement::condition_declaration() const
 {
     const Storage::StatementRecord &s = home->statements[slot];
-    if (!s.condition_declared)
+    if (s.kind == StatementKind::If || !s.condition_declared)
         return none_value;
     return handle<Statement>(*home, loop_of(s).init);
 }
@@ -1012,7 +1017,7 @@ Optional<Type> Statement::caught_type() const
 {
     const auto &h = home->statements[slot].of(StatementKind::Handler).handling;
     if (h.type.form == TypeForm::Fundamental &&
-        h.type.which == FundamentalType::None)
+        h.type.which() == FundamentalType::None)
         return none_value;
     return Type::bound(*home, h.type);
 }
@@ -1186,6 +1191,14 @@ Statement Statement::then_statement() const
     return {*home, home->statements[slot].of(StatementKind::If).selection.then};
 }
 
+Likelihood Statement::likelihood() const
+{
+    const Storage::StatementRecord &s = home->statements[slot];
+    if (s.kind != StatementKind::If)
+        return Likelihood::Unknown;
+    return s.likelihood;
+}
+
 bool Statement::is_musttail() const
 {
     return home->statements[slot].tail;
@@ -1212,7 +1225,9 @@ Optional<Statement> Statement::else_statement() const
 
 uint32_t Statement::statement_count() const
 {
-    return home->statements[slot].of(StatementKind::Compound).statements.count;
+    return home->statements[slot]
+        .of(StatementKind::Compound)
+        .block.statements.count;
 }
 
 uint32_t Statement::variable_count() const
@@ -1243,7 +1258,7 @@ Variable Statement::variable(uint32_t i) const
 Statement Statement::statement(uint32_t i) const
 {
     Run<StatementIndex> statements =
-        home->statements[slot].of(StatementKind::Compound).statements;
+        home->statements[slot].of(StatementKind::Compound).block.statements;
     check_element(i < statements.count);
     return {*home, home->statement_lists[statements.first.after(i)]};
 }
@@ -1412,11 +1427,20 @@ Parameter ParameterList::Iterator::operator*() const
                         .alias_alignment = stored.alias_alignment,
                         .written_by_alias = stored.written_by_alias,
                         .adjustment = stored.adjustment,
-                        .explicit_object = stored.explicit_object};
+                        .explicit_object = stored.explicit_object,
+                        .lifetimebound = stored.lifetimebound,
+                        .alignment = stored.alignment,
+                        .null_argument = stored.null_argument};
     if (stored.default_argument)
         parameter.default_argument =
             Expression(*home, *stored.default_argument);
     return parameter;
+}
+
+Type ParameterList::allowed_exception(uint32_t i) const
+{
+    Run<StoredType> run = list.allowed_exceptions;
+    return Type::bound(*home, home->listed_types[run.first.after(i)]);
 }
 
 ExceptionState ParameterList::exception_state() const
@@ -1556,6 +1580,8 @@ SymbolAttributes Declaration::symbol_attributes() const
         asked = home->classes[detail.class_record()].attributes;
     else if (kind() == DeclarationKind::Enumeration)
         asked = home->enumerations[detail.enumeration_record()].attributes;
+    else if (kind() == DeclarationKind::Enumerator)
+        asked = home->enumerators[detail.enumerator_record()].attributes;
     else if (kind() == DeclarationKind::Namespace)
         asked = home->namespaces[detail.namespace_record()].attributes;
     else if (kind() == DeclarationKind::Template)
@@ -1582,6 +1608,43 @@ Optional<Name> Declaration::unavailable_message() const
     return message;
 }
 
+UseAdvice Declaration::use_advice() const
+{
+    UseAdvice advice;
+    Optional<Declaration> from = *this;
+    while (from) {
+        UseAdvice nearer = advice;
+        advice = from->symbol_attributes().advice;
+        advice.merge(nearer);
+        /* ([impl.clang]: an explicit specialization of a class or variable
+           template has its own alone) */
+        Optional<Specialization> made;
+        if (auto c = from->as_class()) {
+            if (c->explicitly() == Explicitly::Specialized)
+                return advice;
+            made = c->specialization();
+        } else if (auto f = from->as_function()) {
+            made = f->specialization();
+        } else if (auto v = from->as_variable()) {
+            if (v->explicitly() == Explicitly::Specialized)
+                return advice;
+            made = v->specialization();
+        }
+        Optional<Declaration> pattern;
+        if (made) {
+            /* (a template declared and not defined has its own) */
+            nearer = advice;
+            advice = Declaration(made->of()).symbol_attributes().advice;
+            advice.merge(nearer);
+            pattern = made->of().pattern();
+        }
+        if (!pattern)
+            pattern = from->instantiated_from();
+        from = pattern;
+    }
+    return advice;
+}
+
 Optional<Name> Declaration::abi_tag() const
 {
     if (auto own = symbol_attributes().abi_tag)
@@ -1602,11 +1665,6 @@ Optional<Name> Declaration::abi_tag() const
 bool Function::is_noreturn() const
 {
     return record().noreturn_;
-}
-
-bool Function::is_nonnull() const
-{
-    return record().nonnull_;
 }
 
 Optional<Expression> Function::explicit_condition() const
@@ -1634,6 +1692,19 @@ Optional<Expression> Function::trailing_requires_clause() const
 bool Function::is_inline_out_of_class() const
 {
     return record().inline_out_of_class;
+}
+
+bool Function::is_declared_inline() const
+{
+    Function declared = *this;
+    for (;;) {
+        Optional<Declaration> from = declared.instantiated_from();
+        if (auto made = declared.specialization(); made && !from)
+            from = made->of().pattern();
+        if (!from || !from->as_function())
+            return declared.is_inline();
+        declared = *from->as_function();
+    }
 }
 
 bool Function::is_declared_outside() const
@@ -1802,6 +1873,11 @@ Optional<Specialization> Variable::parameter_object() const
     return none_value;
 }
 
+bool Variable::is_referenced() const
+{
+    return record().referenced;
+}
+
 bool Variable::keeps_temporaries() const
 {
     return record().keeps_temporaries;
@@ -1810,6 +1886,11 @@ bool Variable::keeps_temporaries() const
 bool Variable::is_initializer_refused() const
 {
     return record().initializer_refused;
+}
+
+bool Variable::is_directly_initialized() const
+{
+    return record().directly_initialized;
 }
 
 ConstantState Variable::constant_state() const
@@ -2303,7 +2384,7 @@ Type Expression::trait_argument(uint32_t i) const
 {
     const auto &v = home->expressions[slot].of(ExpressionKind::TypeTrait);
     Run<StoredType> run = home->type_traits[v.type_trait.record].arguments;
-    return Type::bound(*home, home->trait_arguments[run.first.after(i)]);
+    return Type::bound(*home, home->listed_types[run.first.after(i)]);
 }
 
 Optional<Expression> Expression::trait_operand() const
@@ -2623,6 +2704,11 @@ uint16_t Template::depth_without_parameters() const
 uint32_t Specialization::written_argument_count() const
 {
     return argument_count() - home->specializations[slot].default_arguments;
+}
+
+Optional<uint16_t> Specialization::left_out() const
+{
+    return home->specializations[slot].left_out;
 }
 
 Type Specialization::argument_type(uint32_t i) const
@@ -3117,9 +3203,27 @@ bool Class::has_failed_member() const
     return record().member_failed;
 }
 
+bool Class::has_conversion_function() const
+{
+    for (Declaration member : members())
+        if (member.name().is_conversion())
+            return true;
+    return false;
+}
+
 bool Class::has_lost_members() const
 {
     return record().lost_members;
+}
+
+bool Class::may_lack_members() const
+{
+    if (has_lost_members())
+        return true;
+    for (BaseClass base : bases())
+        if (base.base.may_lack_members())
+            return true;
+    return false;
 }
 
 ClassKey Class::key() const
@@ -3808,7 +3912,7 @@ bool DataMember::is_mutable() const
     return record().mutable_;
 }
 
-uint8_t DataMember::bit_width() const
+uint32_t DataMember::bit_width() const
 {
     return record().bit_width;
 }
@@ -4064,7 +4168,7 @@ Optional<Template> Type::placeholder_concept() const
 bool Type::is_placeholder() const
 {
     if (stored_.form == TypeForm::Fundamental)
-        return stored_.which == FundamentalType::None;
+        return stored_.which() == FundamentalType::None;
     auto record = stored_.compound_record();
     if (!record || !constrained_kind(home->compound_types[*record].kind))
         return false;

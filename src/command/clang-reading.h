@@ -29,6 +29,7 @@ struct InputLanguage {
     Language language = Language::BySuffix;
     bool is_header = false;
     bool is_preprocessed = false;
+    bool is_objective = false; /* Objective-C++ */
 };
 consteval InputLanguage source_in(Language language)
 {
@@ -42,6 +43,13 @@ consteval InputLanguage preprocessed_in(Language language)
 {
     return {.language = language, .is_preprocessed = true};
 }
+
+inline constexpr InputLanguage objective_cxx = {.language = Language::Cxx,
+                                                .is_objective = true};
+inline constexpr InputLanguage objective_cxx_header = {
+    .language = Language::Cxx, .is_header = true, .is_objective = true};
+inline constexpr InputLanguage objective_cxx_preprocessed = {
+    .language = Language::Cxx, .is_preprocessed = true, .is_objective = true};
 
 struct Reading : CommandReading {
     /* the command as a whole */
@@ -144,6 +152,7 @@ struct Reading : CommandReading {
     List<vroom::PathPrefix> shown_prefixes;
     List<std::string_view> builtins_disabled;
     List<vroom::WarningChoice> warnings;
+    List<std::string_view> expected_prefixes; /* -verify */
     List<std::string_view> cpu_features;
 
     /* words that a message may have to name */

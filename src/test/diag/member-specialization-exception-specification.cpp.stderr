@@ -1,4 +1,4 @@
-member-specialization-exception-specification.cpp:7:26: error: 'A::f' is missing exception specification 'noexcept' [except.spec]
+member-specialization-exception-specification.cpp:7:26: error: 'A<char>::f' is missing exception specification 'noexcept' [except.spec]
     4 |     int f() const noexcept(sizeof(T) == 1);
       |         - previous declaration is here
   ...

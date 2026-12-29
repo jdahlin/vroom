@@ -69,6 +69,10 @@ enum class StatementKind : uint8_t {
     RangeFor,
 };
 
+/* [dcl.attr.likelihood]: whether an if's condition is expected to hold, as
+   the attribute of one of its substatements says */
+enum class Likelihood : uint8_t { Unknown, Likely, Unlikely };
+
 class StatementNode;
 
 class Statement : public Handle<StatementIndex>
@@ -84,6 +88,8 @@ class Statement : public Handle<StatementIndex>
     StatementKind kind() const;
     /* where it was written */
     Location where() const;
+    /* a compound statement's closing brace (where(), of one not written) */
+    Location block_end() const;
     /* [stmt.return]/2: a return statement's operand, if it has one; an
        expression statement's expression; a computed goto's */
     Optional<Expression> operand() const;
@@ -94,6 +100,7 @@ class Statement : public Handle<StatementIndex>
     /* (also a For's or a Switch's init-statement) */
     Optional<Statement> init_statement() const;
     Expression condition() const;
+    Likelihood likelihood() const;
     /* a StaticAssert's condition and its declaration's syntax node */
     Expression assertion() const;
     uint32_t assertion_written() const;

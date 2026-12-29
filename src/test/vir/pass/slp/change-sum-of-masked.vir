@@ -1,0 +1,63 @@
+; PASSES: canon,slp
+; CHANGES: yes
+; EQUIV: @f 3
+; what is added is computed alike from neighbours in memory
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:i32 = load.4 v0
+  v2:i32 = and v1, 4095
+  v3:ptr = ptradd v0, 4
+  v4:i32 = load.4 v3
+  v5:i32 = and v4, 4095
+  v6:i32 = add v2, v5
+  v7:ptr = ptradd v0, 8
+  v8:i32 = load.4 v7
+  v9:i32 = and v8, 4095
+  v10:i32 = add v6, v9
+  v11:ptr = ptradd v0, 12
+  v12:i32 = load.4 v11
+  v13:i32 = and v12, 4095
+  v14:i32 = add v10, v13
+  v15:ptr = ptradd v0, 16
+  v16:i32 = load.4 v15
+  v17:i32 = and v16, 4095
+  v18:i32 = add v14, v17
+  v19:ptr = ptradd v0, 20
+  v20:i32 = load.4 v19
+  v21:i32 = and v20, 4095
+  v22:i32 = add v18, v21
+  v23:ptr = ptradd v0, 24
+  v24:i32 = load.4 v23
+  v25:i32 = and v24, 4095
+  v26:i32 = add v22, v25
+  v27:ptr = ptradd v0, 28
+  v28:i32 = load.4 v27
+  v29:i32 = and v28, 4095
+  v30:i32 = add v26, v29
+  v99:i64 = ext.4s v30
+  ret v99
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i32x4 = load.4 v0
+  v2:i32x4 = vsplat 4095
+  v3:i32x4 = and v1, v2
+  v4:ptr = ptradd v0, 16
+  v5:i32x4 = load.4 v4
+  v6:i32x4 = and v5, v2
+  v7:i32x4 = add v3, v6
+  v8:i32 = vreduce v7
+  v9:i64 = ext.4s v8
+  ret v9
+}
+; pass slp @f: changed, 7 instructions

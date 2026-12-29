@@ -238,8 +238,11 @@ static cplusplus::FrontEndOptions front_end_options(const CompileJob &job,
         .dollar_in_identifiers = family.dollar_in_identifiers,
         .char8_type = cxx.char8_type,
         .aligned_new = cxx.aligned_new,
+        .sized_deallocation = cxx.sized_deallocation,
+        /* (clang, whose diagnostics a source expects, analyses them all) */
         .uninstantiated_templates_checked =
-            cxx.uninstantiated_templates_checked,
+            cxx.uninstantiated_templates_checked ||
+            !job.diagnostics.expected.prefixes.empty(),
         .operator_names = cxx.operator_names,
         .matrix_types = cxx.matrix_types,
         .address_field_padding = cxx.address_field_padding,
@@ -259,6 +262,25 @@ static cplusplus::FrontEndOptions front_end_options(const CompileJob &job,
 }
 
 /* ---- the preprocessor ---- */
+
+static void expected_set(const ExpectedDiagnostics &expected,
+                         const LayerOutputs &outputs, Storage &storage,
+                         PreprocessorSetup &setup)
+{
+    pp::Opts &options = setup.options;
+    common::Owned<common::vector<const char *>> prefixes;
+    for (const std::string_view prefix : expected.prefixes)
+        prefixes.push_back(storage.text_copy(prefix).data());
+    options.verify_prefixes =
+        storage.array_copy<const char *>(prefixes).begin();
+    options.verify_prefix_count = static_cast<int>(prefixes.size());
+    options.verify_ignored = (expected.errors_ignored ? 1U : 0) |
+                             (expected.warnings_ignored ? 2U : 0) |
+                             (expected.remarks_ignored ? 4U : 0) |
+                             (expected.notes_ignored ? 8U : 0);
+    options.verify_problems = &setup.unexpected;
+    options.verify_messages = outputs.messages;
+}
 
 static void language_set(const CompileJob &job, const CompileTarget &target,
                          PreprocessorSetup &setup)
@@ -340,6 +362,7 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
     options.dump_defines = asked.macro_listing == MacroListing::Beside;
     options.comments = asked.keep_comments;
     options.show_includes = asked.includes_listed;
+    options.show_skipped_includes = asked.skipped_includes_listed;
     options.markers = line_markers(job);
     options.deps = 1; /* a result has all that was read */
     options.absent = &setup.absent;
@@ -356,6 +379,8 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
     search_path_make(job, storage, setup);
     options.warnings = job.diagnostics.warnings;
     options.warnings_off = job.diagnostics.warnings_off;
+    if (!job.diagnostics.expected.prefixes.empty())
+        expected_set(job.diagnostics.expected, outputs, storage, setup);
     if (const auto *cxx = std::get_if<CxxOptions>(&job.source.language))
         setup.front_end = front_end_options(job, *cxx);
     language_set(job, target, setup);
@@ -386,6 +411,7 @@ CplusplusCompileOptions cxx_options(const CompileJob &job,
     options.directory = setup.options.cwd;
     options.edition = setup.options.cxx;
     options.gnu = cxx->gnu_extensions;
+    options.objective_cxx = cxx->objective;
     options.predefines = setup.macros.p;
     options.predefines_length = setup.macros_size;
     options.search = &setup.options;

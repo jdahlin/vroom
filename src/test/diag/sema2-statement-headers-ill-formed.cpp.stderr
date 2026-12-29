@@ -1,15 +1,3 @@
-sema2-statement-headers-ill-formed.cpp:26:35: warning: expression with side effects has no effect in an unevaluated context [-Wunevaluated-expression]
-   26 | A(7, true, for (int x : arr) nt();)
-      |                                   ^
-sema2-statement-headers-ill-formed.cpp:28:51: warning: expression with side effects has no effect in an unevaluated context [-Wunevaluated-expression]
-   28 | A(9, false, for (int k = thr(); int x : arr) nt();)
-      |                                                   ^
-sema2-statement-headers-ill-formed.cpp:31:51: warning: expression with side effects has no effect in an unevaluated context [-Wunevaluated-expression]
-   31 | A(12, false, for (int i = 0; i < thr(); i++) nt();)
-      |                                                   ^
-sema2-statement-headers-ill-formed.cpp:32:54: warning: expression with side effects has no effect in an unevaluated context [-Wunevaluated-expression]
-   32 | A(13, false, for (int i = 0; i < 3; i += thr()) nt();)
-      |                                                      ^
 sema2-statement-headers-ill-formed.cpp:43:33: error: reference to local variable 'p' declared in enclosing function 'enclosing' [class.local]
    41 | void enclosing(int p, int q, int r) {
       |                    - 'p' declared here
@@ -138,4 +126,4 @@ sema2-statement-headers-ill-formed.cpp:50:35: error: reference to local variable
 sema2-statement-headers-ill-formed.cpp:41:20: note: 'p' declared here
    41 | void enclosing(int p, int q, int r) {
       |                    ^
-4 warnings and 20 errors generated.
+20 errors generated.

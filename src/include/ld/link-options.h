@@ -68,6 +68,9 @@ struct ElfLinkOptions {
     /* files of names, and names, of symbols that a shared library can answer */
     common::VspanRange<const std::string_view> dynamic_lists;
     common::VspanRange<const std::string_view> dynamic_symbols;
+    /* archives, by their files' names, whose symbols are not exported; "ALL".
+       Each text may be a list with commas */
+    common::VspanRange<const std::string_view> excluded_archives;
     std::string_view linker_script;
     OrphanSections orphan_sections = OrphanSections::Place;
     /* what starts the program; empty: the request's */
@@ -88,6 +91,8 @@ struct ElfLinkOptions {
         false; /* DT_RPATH, which LD_LIBRARY_PATH yields to */
     bool relocated_read_only = true; /* tables, once the program has started */
     bool bound_at_start = false;     /* functions too, not at their first use */
+    bool never_unloaded = false;     /* dlclose leaves a shared library */
+    bool relocations_kept = false;   /* the inputs', for tools that rewrite */
     bool text_relocations = false;
     bool executable_stack = false;
     /* the values are in place too, for who does not relocate */

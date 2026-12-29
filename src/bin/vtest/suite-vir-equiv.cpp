@@ -157,12 +157,14 @@ int run_equiv(EquivContext *d, const Host &h, const Options &o)
         "vcc",       "gcc-torture", "tcc-tests2", "c90",
         "vir-shape", "vectorize",   "cxx/run"};
     const std::array<const char *, 2> suffixes = {".c", ".cpp"};
+    int source_count = 0;
     for (const char *s : suites) {
         char *directory = text_format("%s/src/test/%s", h.source_root, s);
         common::vector<char *> files;
         files_below(directory, suffixes.data(), 2, &files);
         for (int i = 0; i < std::ssize(files); i++)
             collector.test(text_format("%s/%s", s, files[i]));
+        source_count += static_cast<int>(std::ssize(files));
         free(directory);
     }
     int status = collector_run(d->name, collector, judge_equiv, d, o, false);
@@ -172,6 +174,12 @@ int run_equiv(EquivContext *d, const Host &h, const Options &o)
     if (whole && !d->results.count) {
         printf("FAIL %s: v++ rejected every source, nothing was compared\n",
                d->name);
+        status = 1;
+    }
+    /* (some sources are errors, or for another target; were most of them, little is compared) */
+    if (whole && d->rejected > source_count / 10) {
+        printf("FAIL %s: v++ rejected %d of %d sources\n", d->name, d->rejected,
+               source_count);
         status = 1;
     }
     for (uint32_t i = 0; i < d->results.count; i++) {

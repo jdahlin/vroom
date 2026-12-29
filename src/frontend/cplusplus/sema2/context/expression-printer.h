@@ -36,6 +36,7 @@ class ExpressionPrinter
 
   private:
     void literal(Expression e);
+    void named(Expression e);
     void string_literal(Expression e);
     void floating(double d, bool written);
     Context &context;
@@ -44,5 +45,7 @@ class ExpressionPrinter
 
 /* the expression without the implicit conversions around it */
 Expression written_expression(Expression e);
+/* where the expression begins */
+Location beginning(Expression e);
 
 } // namespace cplusplus::sema2

@@ -48,6 +48,7 @@ DiagnosticSeverity SourceReader::severity(const DiagnosticNature &d,
 {
     if (!severities)
         return DiagnosticSeverity::Warning;
+    tokens.files.prefix_diagnostics_read(tokens.location(at.token));
     return severities->severity_at_token(d, at.token.index());
 }
 
@@ -91,6 +92,114 @@ bool SourceReader::in_system_macro(Location at) const
     return tokens.spelled_in_system_header(at.token);
 }
 
+bool SourceReader::from_macro(Location at) const
+{
+    return static_cast<bool>(tokens.expansion(at.token));
+}
+
+bool SourceReader::in_macro_body(Location at) const
+{
+    return tokens.in_macro_body(at.token);
+}
+
+Name SourceReader::indexed_pack_name(Location index)
+{
+    TokenIndex at = index.token;
+    while (at.index() > 2 && !tokens.spells(at, "["))
+        at = at - 1;
+    return name(SyntaxElement::from_token(at - 2));
+}
+
+bool SourceReader::reads_as_declaration(Location name) const
+{
+    Location start = qualified_start(name);
+    if (start == name || !start.token.index())
+        return false;
+    TokenIndex before = start.token - 1;
+    if (!tokens.spells(before, ";") && !tokens.spells(before, "{") &&
+        !tokens.spells(before, "}"))
+        return false;
+    TokenIndex at = name.token + 1;
+    bool enclosed = tokens.spells(at, "(");
+    if (enclosed)
+        at++;
+    bool pointer = tokens.spells(at, "*") || tokens.spells(at, "&");
+    if (pointer)
+        at++;
+    if (!enclosed && !pointer)
+        return false;
+    /* (a declarator-id may be qualified) */
+    if (tokens.spells(at, "::"))
+        at++;
+    while (SyntaxElement::from_token(at).is_identifier() &&
+           tokens.spells(at + 1, "::"))
+        at = at + 2;
+    if (!SyntaxElement::from_token(at).is_identifier())
+        return false;
+    at++;
+    if (enclosed && tokens.spells(at, "["))
+        at = list_end(Location(at)).token;
+    if (enclosed && !tokens.spells(at, ")"))
+        return false;
+    if (enclosed)
+        at++;
+    return tokens.spells(at, ";") || tokens.spells(at, ",") ||
+           tokens.spells(at, "=") || tokens.spells(at, "(") ||
+           tokens.spells(at, "[") || tokens.spells(at, "{");
+}
+
+Location SourceReader::qualified_start(Location name) const
+{
+    Location start = name;
+    while (start.token.index() && tokens.spells(start.token - 1, "::")) {
+        TokenIndex i = start.token - 1;
+        start.token = i;
+        if (!i.index())
+            break;
+        i = i - 1;
+        if (tokens.spells(i, ">")) {
+            uint32_t open = 0;
+            for (; i.index() && !tokens.spells(i, ";"); i = i - 1) {
+                if (tokens.spells(i, ">"))
+                    open++;
+                else if (tokens.spells(i, ">>"))
+                    open += 2;
+                else if (tokens.spells(i, "<"))
+                    open--;
+                if (!open)
+                    break;
+            }
+            i = i - 1;
+        }
+        if (!tokens.identifier(i))
+            break;
+        start.token = i;
+    }
+    return start;
+}
+
+Location SourceReader::list_end(Location inside) const
+{
+    Location end = inside;
+    uint32_t open = 0;
+    for (TokenIndex i = inside.token; !tokens.spells(i, ";"); i = i + 1) {
+        end.token = i;
+        if (tokens.spells(i, "(") || tokens.spells(i, "{"))
+            open++;
+        else if (tokens.spells(i, ")") || tokens.spells(i, "}")) {
+            if (!open)
+                return end;
+            open--;
+        }
+    }
+    return end;
+}
+
+SourceLocation SourceReader::invocation_end(Location at) const
+{
+    return tokens.invocation_end(at.token);
+}
+
 SourceFiles::FloatingRoundingMode SourceReader::rounding_at(Location at) const
 {
     if (!tokens.files.floating_point_pragma_seen)
@@ -101,6 +210,18 @@ SourceFiles::FloatingRoundingMode SourceReader::rounding_at(Location at) const
 SourcePosition SourceReader::position(Location at) const
 {
     return tokens.position(at.token);
+}
+
+SourcePosition SourceReader::named_position(Location at) const
+{
+    tokens.files.prefix_path_read(tokens.location(at.token));
+    return position(at);
+}
+
+SourcePosition SourceReader::named_position(SourceLocation at) const
+{
+    tokens.files.prefix_path_read(at);
+    return position(at);
 }
 
 SourcePosition SourceReader::position(SourceLocation at) const
@@ -215,6 +336,16 @@ Location SourceReader::location(SyntaxElement written) const
     if (written.is_token())
         return Location(written.token());
     return Location(written.first_token());
+}
+
+Location SourceReader::last_token(SyntaxElement written) const
+{
+    if (written.is_token())
+        return Location(written.token());
+    TokenIndex last = written.end_token();
+    if (written.first_token() < last)
+        last--;
+    return Location(last);
 }
 
 LayoutPragmas SourceReader::layout_pragmas(SyntaxElement written) const
@@ -512,6 +643,229 @@ void SourceReader::tokens_spelled(SyntaxRef written, common::Buffer *out) const
         tokens.spelling(at, out);
 }
 
+static bool is_word_character(char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (c >= '0' && c <= '9') || c == '_';
+}
+
+/* one of a declaration's specifiers that is no part of its type's name, as
+   clang names the type in an error */
+static bool is_plain_specifier(TokenStream &tokens, TokenIndex t)
+{
+    static constexpr std::array words{"static",    "inline",       "extern",
+                                      "constinit", "thread_local", "struct",
+                                      "class",     "union"};
+    for (const char *word : words)
+        if (tokens.spells(t, word))
+            return true;
+    return false;
+}
+
+/* one more token of a type, spaced as clang prints a type; false when the
+   type is not named by what is written */
+static bool append_type_token(TokenStream &tokens, TokenIndex t,
+                              DiagnosticText &out)
+{
+    if (tokens.spells(t, "auto") || tokens.spells(t, "decltype") ||
+        tokens.spells(t, "typename") || tokens.spells(t, "[") ||
+        tokens.spells(t, "operator"))
+        return false;
+    if (out.empty() && is_plain_specifier(tokens, t))
+        return true;
+    /* ([dcl.constexpr]/7: a constexpr object is const) */
+    if (tokens.spells(t, "constexpr") || tokens.spells(t, "const")) {
+        if (out.empty())
+            out.append("const");
+        return !strcmp(out.text(), "const");
+    }
+    OwnedBuffer spelling;
+    size_t length = tokens.spelling(t, spelling.get());
+    std::string_view text(spelling->p, length);
+    if (text.empty())
+        return false;
+    char last = out.last();
+    bool after_name = is_word_character(last) || last == '>';
+    if (last == ',' ||
+        (is_word_character(last) && is_word_character(text.front())) ||
+        (after_name &&
+         (text == "*" || text == "&" || text == "&&" || text == "(")))
+        out.append(" ");
+    out.append(text.data(), text.size());
+    return true;
+}
+
+bool SourceReader::written_type_before(Location id, DiagnosticText &out)
+{
+    TokenIndex first = id.token;
+    uint32_t open = 0;
+    while (first.index()) {
+        TokenIndex before = first - 1;
+        /* (a template-parameter's ends at the < or , before it) */
+        bool opens = tokens.spells(before, "(") || tokens.spells(before, "<");
+        if (tokens.spells(before, ">>"))
+            open += 2;
+        else if (tokens.spells(before, ")") || tokens.spells(before, ">"))
+            open++;
+        else if (open)
+            open -= static_cast<uint32_t>(opens);
+        else if (opens || tokens.spells(before, ",") ||
+                 tokens.spells(before, ";") || tokens.spells(before, "{") ||
+                 tokens.spells(before, "}") || tokens.spells(before, ":") ||
+                 tokens.spells(before, "]"))
+            break;
+        first = before;
+    }
+    for (TokenIndex t = first; t < id.token; t++)
+        if (!append_type_token(tokens, t, out))
+            return false;
+    char last = out.last();
+    return first < id.token && (is_word_character(last) || last == '>');
+}
+
+bool SourceReader::written_type_from(Location first, DiagnosticText &out,
+                                     bool braced)
+{
+    TokenIndex t = first.token;
+    /* (a named cast begins with its keyword) */
+    if (tokens.spells(t, "static_cast"))
+        return false;
+    /* (::new) */
+    if (tokens.spells(t, "::") && tokens.spells(t + 1, "new"))
+        t++;
+    bool allocated = tokens.spells(t, "new");
+    if (allocated)
+        t++;
+    /* (a new-placement) */
+    if (allocated && tokens.spells(t, "("))
+        t = list_end(Location(t + 1)).token + 1;
+    int angles = 0;
+    for (;; t++) {
+        if (!angles &&
+            (tokens.spells(t, "(") || tokens.spells(t, "{") ||
+             (allocated && (tokens.spells(t, ";") || tokens.spells(t, ",") ||
+                            tokens.spells(t, ")") || tokens.spells(t, "}")))))
+            return !out.empty() && !(braced && tokens.spells(t, "("));
+        if (tokens.spells(t, "<"))
+            angles++;
+        else if (tokens.spells(t, ">"))
+            angles--;
+        else if (tokens.spells(t, ">>"))
+            angles -= 2;
+        else if (tokens.spells(t, ";") || tokens.spells(t, "}"))
+            return false;
+        /* (no T(...) after all; the end of the file is spelled as nothing) */
+        if (angles < 0 || !append_type_token(tokens, t, out))
+            return false;
+    }
+}
+
+bool SourceReader::written_arguments(Location name, DiagnosticText &out) const
+{
+    TokenIndex t = name.token + 1;
+    if (!tokens.spells(t, "<"))
+        return false;
+    int angles = 0;
+    for (;; t++) {
+        if (tokens.spells(t, "<"))
+            angles++;
+        else if (tokens.spells(t, ">"))
+            angles--;
+        else if (tokens.spells(t, ">>"))
+            angles -= 2;
+        else if (tokens.spells(t, ";") || tokens.spells(t, "{") ||
+                 tokens.spells(t, "("))
+            return false;
+        /* (`>>` that ends an enclosing list too is no list's own end) */
+        if (angles < 0 || !append_type_token(tokens, t, out))
+            return false;
+        if (!angles)
+            return true;
+    }
+}
+
+/* (spaced as clang prints an expression: around a binary operator, after a
+   comma) */
+Location SourceReader::written_requirement(Location first,
+                                           DiagnosticText &out) const
+{
+    TokenIndex t = first.token;
+    bool compound = tokens.spells(t, "{");
+    if (compound)
+        t++;
+    uint32_t open = 0;
+    uint32_t angles = 0;
+    bool operand = false;
+    for (; open || !tokens.spells(t, ";"); t++) {
+        OwnedBuffer spelling;
+        size_t length = tokens.spelling(t, spelling.get());
+        std::string_view text(spelling->p, length);
+        if (text.empty() || (compound && !open && text == "}"))
+            break;
+        if (text == "(" || text == "[" || text == "{")
+            open++;
+        if (text == ")" || text == "]" || text == "}")
+            open--;
+        bool closes = angles && (text == ">" || text == ">>");
+        bool opens = text == "<" && operand && opens_arguments(t);
+        if (closes)
+            angles -= static_cast<uint32_t>(text.size());
+        angles += static_cast<uint32_t>(opens);
+        bool word = is_word_character(text.front());
+        bool begins = word || text.front() == '"' || text.front() == '\'';
+        bool ends =
+            begins || text == ")" || text == "]" || text == "}" || closes;
+        bool joins = ends || text == "(" || text == "[" || text == "{" ||
+                     text == "," || text == "." || text == "->" ||
+                     text == "::" || text == "++" || text == "--" || opens;
+        if (!joins && operand) {
+            out.append(" ");
+            out.append(text.data(), text.size());
+            if (!angles)
+                out.append(" ");
+            operand = false;
+            continue;
+        }
+        if (word && !out.empty() && is_word_character(out.last()))
+            out.append(" ");
+        out.append(text.data(), text.size());
+        if (text == ",")
+            out.append(" ");
+        if (text != "++" && text != "--")
+            operand = ends;
+    }
+    if (compound)
+        t++;
+    return Location(t);
+}
+
+/* [temp.names]/3: the < at `t`, after a name, begins a
+   template-argument-list: a > ends it in the same expression */
+bool SourceReader::opens_arguments(TokenIndex t) const
+{
+    if (!tokens.identifier(t - 1))
+        return false;
+    uint32_t angles = 0;
+    uint32_t open = 0;
+    for (; open || !tokens.spells(t, ";"); t++) {
+        if (tokens.spells(t, "(") || tokens.spells(t, "{"))
+            open++;
+        else if (!open && (tokens.spells(t, ")") || tokens.spells(t, "}")))
+            return false;
+        else if (tokens.spells(t, ")") || tokens.spells(t, "}"))
+            open--;
+        else if (!open && tokens.spells(t, "<"))
+            angles++;
+        else if (!open && tokens.spells(t, ">"))
+            angles--;
+        else if (!open && tokens.spells(t, ">>"))
+            angles -= std::min(angles, 2U);
+        if (!angles)
+            return true;
+    }
+    return false;
+}
+
 bool SourceReader::spells(SyntaxElement identifier, const char *text)
 {
     return tokens.spells(identifier.token(), text);
@@ -546,6 +900,36 @@ bool SourceReader::integer_literal_known(SyntaxElement literal)
 uint64_t SourceReader::integer_literal_value(SyntaxElement literal)
 {
     return tokens.files.value_of(tokens[literal.token()]).value;
+}
+
+/* [lex.icon]/1, /2 */
+BigInteger SourceReader::integer_literal_number(SyntaxElement literal) const
+{
+    OwnedBuffer text;
+    (void)spelling(literal, text.get());
+    std::string_view digits(text.data(), text.size());
+    unsigned base = 10;
+    if (digits.starts_with("0x") || digits.starts_with("0X"))
+        base = 16;
+    else if (digits.starts_with("0b") || digits.starts_with("0B"))
+        base = 2;
+    else if (digits.starts_with("0"))
+        base = 8;
+    if (base == 16 || base == 2)
+        digits.remove_prefix(2);
+    BigInteger radix = BigInteger::of(base, false);
+    BigInteger number;
+    for (char c : digits) {
+        if (c == '\'')
+            continue;
+        auto digit = static_cast<unsigned>(
+            common::hex_digit_value(static_cast<unsigned char>(c)));
+        /* (the suffix) */
+        if (digit >= base || (base == 10 && !(c >= '0' && c <= '9')))
+            break;
+        number = number.times(radix).plus(BigInteger::of(digit, false));
+    }
+    return number;
 }
 
 FundamentalType SourceReader::string_literal_type(SyntaxElement literal) const
@@ -690,7 +1074,11 @@ SourceReader::fundamental_layout(FundamentalType type) const
 {
     const ImplementationDefinedBehavior &target = tokens.files.behavior;
     /* [ext:clang_bit_int]: the next power of two of bytes; wider than 64
-       bits, 16 bytes, aligned as clang aligns them on the target */
+       bits, 16 bytes, aligned as clang aligns them on the target; than 128,
+       whole words */
+    if (is_big_integer(type))
+        return ObjectLayout{.size = (bit_int_width(type) + 63) / 64 * 8,
+                            .alignment = 8};
     if (is_bit_int(type)) {
         uint32_t size = std::bit_ceil((bit_int_width(type) + 7) / 8);
         uint32_t alignment = size;

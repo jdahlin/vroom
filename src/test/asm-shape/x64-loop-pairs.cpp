@@ -3,6 +3,9 @@
  * Why: the bounds of points are Skia's most used loop.  One by one they took two registers and
  * two instructions for each step, and a jump for each number that may be a NaN.
  *
+ * The lanes are chosen with and, andn and or, in the unit of floats: with exclusive ors each round
+ * waited for three operations behind the smaller one, and for the way to the integers' unit.
+ *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
  * FLAGS: -std=c++20 -fno-math-errno
@@ -10,6 +13,8 @@
  * MATCH: bounds: maxps
  * MATCH: bounds: mulps
  * MATCH: bounds: cmpps \$4
+ * MATCH: bounds: andnps
+ * NO-MATCH: bounds: \tpand\t
  * NO-MATCH: bounds: minss|maxss|mulss|unpcklps|shufpd|pshufd \$0
  * NO-MATCH: bounds: cmpps \$4[^:]*cmpps \$4[^:]*cmpps \$4
  */

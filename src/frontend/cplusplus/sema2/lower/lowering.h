@@ -45,6 +45,8 @@ enum class WideKind : uint8_t {
     /* [ext:clang_bit_int]: a _BitInt of 65 to 128 bits */
     SignedBits,
     UnsignedBits,
+    /* ... of more, as many words as its type has (big-integers.h) */
+    Big,
 };
 inline bool is_int128(WideKind kind)
 {
@@ -54,6 +56,10 @@ inline bool is_int128(WideKind kind)
 inline bool is_signed_wide(WideKind kind)
 {
     return kind == WideKind::Signed128 || kind == WideKind::SignedBits;
+}
+inline bool is_big(WideKind kind)
+{
+    return kind == WideKind::Big;
 }
 /* ... a floating-point one (extended-floating.cpp) */
 inline bool is_extended(WideKind kind)
@@ -79,6 +85,7 @@ enum class DeletingFlag : uint8_t {
 
 inline uint32_t wide_bytes(WideKind kind)
 {
+    VCHECK(!is_big(kind));
     if (is_half(kind))
         return 2;
     return 16;
@@ -118,7 +125,9 @@ class Lowering
           conditions(context, EvaluationPurpose::Language),
           visibilities(context, back_end.default_visibility(),
                        back_end.hides_inlines()),
-          debug(context, back_end)
+          debug(context, back_end),
+          types_alias_apart(back_end.strict_aliasing() &&
+                            !context.has_may_alias())
     {
     }
     uint64_t constant_visits() const
@@ -155,6 +164,10 @@ class Lowering
                                 codegen::gen::FunctionBuilder &b) const;
     /* where a pointer is, at `address` */
     codegen::gen::Place pointer_place(codegen::gen::Value address) const;
+    /* [basic.lval]/11: the alias tag of an access of an object of a scalar
+       type, or of the one `glvalue` designates (aliasing.cpp) */
+    codegen::gen::AliasTag alias_tag(Type type) const;
+    codegen::gen::AliasTag alias_tag(Expression glvalue) const;
     /* [abi:member-pointers] (member-pointers.cpp) */
     struct MemberFunctionWords {
         /* ptr: a function's address, or this value */
@@ -209,6 +222,7 @@ class Lowering
     /* [ext:gnu_vector_size] (vectors.cpp) */
     friend class VectorLowering;
     friend class TwoWordBuiltin;
+    friend class BigIntegerLowering;
     friend class ComplexLowering;
     friend class X86Builtins;
     friend class WasmBuiltins;
@@ -230,7 +244,14 @@ class Lowering
         /* [abi:non-trivial-parameters]: the address of an object the caller
            makes and destroys, a pointer to the signature */
         bool by_address = false;
+        /* a floating-point scalar of a variadic function's on arm64 Windows:
+           in a general register */
+        bool as_integer = false;
     };
+    /* arm64 Windows: p, passed to a variadic function (Microsoft, "ARM64 ABI
+       conventions", addendum: variadic functions) */
+    Passed passed_as_variadic(Passed p) const;
+    static codegen::gen::Scalar piece_scalar(const Passed &p);
     codegen::gen::Value rounding_mode(codegen::gen::FunctionBuilder &b);
     codegen::gen::Value thread_pointer(Expression e,
                                        codegen::gen::FunctionBuilder &b);
@@ -266,7 +287,8 @@ class Lowering
     codegen::gen::PassingRules passing_rules() const
     {
         codegen::gen::PassingRules rules = {.target = back_end.target(),
-                                            .microsoft = back_end.windows(),
+                                            .microsoft =
+                                                back_end.microsoft_convention(),
                                             .vector_bytes = vectors.bytes};
         if (context.is_wasm()) {
             rules.binary128_align =
@@ -333,9 +355,12 @@ class Lowering
         Described described = Described::Whole;
         bool has_result = false;
         /* Microsoft's ABI: the address for a class a member function
-           returns is a parameter after the object's (result_group), and is
-           returned */
-        bool result_after_object = false;
+           returns, and on arm64 for one no register holds by the rules of
+           C++ (returned_in_memory), is a parameter, after the object's, and
+           is returned */
+        bool result_is_parameter = false;
+        /* its group */
+        uint32_t result_group = 0;
         /* the group of the shape's hidden parameter */
         uint32_t hidden_group = 0;
         Passed result;
@@ -347,7 +372,7 @@ class Lowering
 
         void add(const Passed &passed, bool unnamed);
     };
-    static constexpr uint32_t object_group = 0, result_group = 1;
+    static constexpr uint32_t object_group = 0;
     static uint32_t piece_count(const Passed &p);
     void abi_signature(const CallShape &shape, AbiSignature &out) const;
     /* Apple's arm64 ABI ("C++ ABI: Constructors and destructors ... return
@@ -474,6 +499,8 @@ class Lowering
     Optional<Declaration> definition_named(Scope region,
                                            std::string_view symbol);
     void function(Function f, Optional<Symbol> as = none_value);
+    void naked_function(Function f, Statement body);
+    void key_function_tables(Class c, Function f);
     /* [class.base.init]/13: the bases, then the members, of the object of
        class `c` at `at`, initialized by `constructor`'s mem-initializers
        or as default-initialization does; `complete`: its virtual bases
@@ -538,6 +565,9 @@ class Lowering
                           codegen::gen::Value at, WideKind to,
                           codegen::gen::FunctionBuilder &b);
     codegen::gen::Value wide_to_scalar(codegen::gen::Value from, WideKind kind,
+                                       codegen::gen::Scalar to,
+                                       codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value wide_to_scalar(codegen::gen::Value from, Type type,
                                        codegen::gen::Scalar to,
                                        codegen::gen::FunctionBuilder &b);
     void wide_convert(codegen::gen::Value out, WideKind to,
@@ -751,6 +781,8 @@ class Lowering
     codegen::gen::Value initial_value(Type type, Expression initializer,
                                       codegen::gen::FunctionBuilder &b);
     Optional<int64_t> constant(Expression e);
+    /* ... which calls of constexpr functions may give */
+    Optional<int64_t> initializer_constant(Expression e);
     /* `e` is a constant pointer to a function */
     bool designates_function(Expression e);
     Optional<int64_t> modelled_value(Expression e,
@@ -824,7 +856,17 @@ class Lowering
         /* [impl.clang]: a builtin's, which calls libatomic's functions of
            the object's size; a written access calls the generic ones */
         bool sized = false;
+        codegen::gen::MemoryOrder order =
+            codegen::gen::MemoryOrder::SequentiallyConsistent;
     };
+    /* an atomic builtin's load or store with the memory order that its
+       argument `written`, of value `order`, names */
+    void atomic_load_ordered(AtomicAccess object, codegen::gen::Value to,
+                             Expression written, codegen::gen::Value order,
+                             codegen::gen::FunctionBuilder &b);
+    void atomic_store_ordered(AtomicAccess object, codegen::gen::Value from,
+                              Expression written, codegen::gen::Value order,
+                              codegen::gen::FunctionBuilder &b);
 
   private:
     Optional<codegen::gen::Value>
@@ -894,8 +936,22 @@ class Lowering
     codegen::gen::Value
     packed_bit_field_value(DataMember field, codegen::gen::Value at,
                            bool is_volatile, codegen::gen::FunctionBuilder &b);
-    /* a bit-field of an __int128: its value in the object at `out`, and
-       the object at `from` stored in it */
+    /* `width` bits, 64 at most, from bit `shift` below 8 of an address */
+    struct BitSpan {
+        uint32_t shift = 0;
+        uint32_t width = 0;
+        bool is_signed = false;
+    };
+    codegen::gen::Value bits_value(codegen::gen::Value at, BitSpan bits,
+                                   bool is_volatile,
+                                   codegen::gen::FunctionBuilder &b);
+    void store_bits(codegen::gen::Value at, BitSpan bits,
+                    codegen::gen::Value value, bool is_volatile,
+                    codegen::gen::FunctionBuilder &b);
+    /* a bit-field of an integer of several words: its value in the object
+       at `out`, and the object at `from` stored in it */
+    bool wide_constant_read(Expression e, codegen::gen::Value at,
+                            codegen::gen::FunctionBuilder &b);
     void load_wide_bit_field(DataMember field, codegen::gen::Value at,
                              bool is_volatile, codegen::gen::Value out,
                              codegen::gen::FunctionBuilder &b);
@@ -1013,6 +1069,7 @@ class Lowering
        its class has no virtual bases */
     Symbol constructor_symbol(Function f, bool complete);
     bool complete_variant_elsewhere(Function f);
+    bool inlined_from_elsewhere(Function f) const;
     void refuse_condition_alone(Function f, const OwnedBuffer &name);
     /* a function with an enable_if condition has a symbol */
     bool conditions_used = false;
@@ -1021,6 +1078,7 @@ class Lowering
     /* [ext:gnu_attributes]: what is asked of a function's or variable's
        symbol, by its template too; done to the symbol made for it */
     SymbolAttributes asked_of(Declaration entity) const;
+    bool asks_inlining(Function f) const;
     std::string_view spelled(Optional<Name> name) const;
     void code_attributes(const SymbolAttributes &asked, Symbol made);
     void symbol_attributes(Declaration entity, Symbol made);
@@ -1145,6 +1203,8 @@ class Lowering
     Evaluator conditions;
     SymbolVisibilities visibilities;
     DebugInformation debug;
+    /* objects of different types are apart: alias_tag */
+    const bool types_alias_apart;
     void give_visibility(Symbol made, SymbolVisibility v);
     void entity_visibility(Symbol made, Declaration entity,
                            const SymbolAttributes &asked);
@@ -1202,8 +1262,6 @@ class Lowering
                                              codegen::gen::FunctionBuilder &b);
     /* the value the last compound assignment lowered read (E++'s) */
     Optional<codegen::gen::Value> last_old_left;
-    /* the function being lowered may use popcnt */
-    bool popcount_instruction = false;
     BackEnd::VectorRegisters vectors;
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */
@@ -1239,12 +1297,12 @@ class Lowering
     Symbol implicit_member(Class c, bool destructor, bool complete);
     /* the complete object constructors of classes with virtual bases used
        and not lowered yet, by constructor */
-    struct CompleteConstructor {
+    struct CompleteStructor {
         Function function;
         Symbol symbol;
         bool emitted = false;
     };
-    OwnedArray<CompleteConstructor> complete_constructors;
+    OwnedArray<CompleteStructor> complete_structors;
     void implicit_member_body(const ImplicitMember &member);
     /* [stmt.jump]/2, [stmt.dcl]/2: the objects of automatic storage
        duration with a destructor to call, in the order made; a block
@@ -1462,14 +1520,48 @@ class Lowering
     };
     Table<LabelIndex, LoweredLabel> labels;
     uint32_t function_serial = 0;
-    /* [stmt.goto]: the jumps to labels not placed yet, each at the block
-       `at` with the live objects up to `mark` still to destroy */
+    /* [stmt.jump]: the jumps out of scopes not ended yet, in the order of
+       their marks, each at the block `at` with the live objects up to `mark`
+       still to destroy.  Those with one target destroy what they have in
+       common once */
     struct PendingGoto {
-        Label to;
+        /* [stmt.goto]: a label not placed yet ... */
+        Optional<Label> to;
+        /* ... or [stmt.break], [stmt.cont]: `out`, from where the live
+           objects are `stop`; neither: [stmt.return], the function's end */
+        Optional<codegen::gen::Label> out;
+        uint32_t stop = 0;
+        /* a return of the variable that is the result object */
+        bool returns_elided = false;
         codegen::gen::Label at;
         uint32_t mark = 0;
+
+        bool returns() const
+        {
+            return !to && !out;
+        }
+        bool has_target_of(const PendingGoto &other) const
+        {
+            if (to || other.to)
+                return to && other.to && *to == *other.to;
+            if (out || other.out)
+                return out && other.out && out->id == other.out->id;
+            return returns_elided == other.returns_elided;
+        }
     };
     OwnedArray<PendingGoto> pending_gotos;
+    void leave_through_scopes(PendingGoto jump,
+                              codegen::gen::FunctionBuilder &b);
+    bool has_to_destroy(uint32_t mark, bool result_made) const;
+    bool return_is_shared(bool result_made) const;
+    bool returns_pending() const;
+    void finish_returns(codegen::gen::FunctionBuilder &b);
+    void store_returned(codegen::gen::Value v, codegen::gen::Scalar scalar,
+                        codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value return_slot(uint64_t size, uint32_t align,
+                                    codegen::gen::FunctionBuilder &b);
+    /* the result of the returns that share their way out */
+    Optional<codegen::gen::Value> returned_in;
     LoweredLabel &lowered_label(Label label);
     Symbol label_symbol(Label label, Location at);
     uint32_t label_number(Label label);
@@ -1483,12 +1575,18 @@ class Lowering
     /* a condition, a full-expression, branched on: to `yes` or to `no` */
     void branch_condition(Expression condition, bool only_tested,
                           codegen::gen::Label yes, codegen::gen::Label no,
-                          codegen::gen::FunctionBuilder &b);
+                          codegen::gen::FunctionBuilder &b,
+                          Optional<bool> expected = none_value);
     void branch_operands(Expression condition, bool only_tested,
                          codegen::gen::Label yes, codegen::gen::Label no,
+                         Optional<bool> expected,
                          codegen::gen::FunctionBuilder &b);
+    /* [impl.clang]: what a condition that is __builtin_expect(e, k), or
+       written around one, is expected to be */
+    Optional<bool> expected_value(Expression e);
     void unreached_variables(Statement s, codegen::gen::FunctionBuilder &b);
     void case_label(Statement s, codegen::gen::FunctionBuilder &b);
+    void assume(Expression condition, codegen::gen::FunctionBuilder &b);
     void loop(Statement s, codegen::gen::FunctionBuilder &b);
     void switch_statement(Statement s, codegen::gen::FunctionBuilder &b);
     void jump_out(bool is_break, codegen::gen::FunctionBuilder &b);
@@ -1507,6 +1605,7 @@ class Lowering
                             codegen::gen::FunctionBuilder &b);
     /* before a return: the live objects, then a destructor's subobjects */
     void leave(codegen::gen::FunctionBuilder &b, bool result_made = false);
+    void leave_subobjects(codegen::gen::FunctionBuilder &b);
     void call_structor(Symbol structor, bool destructor, codegen::gen::Value at,
                        codegen::gen::FunctionBuilder &b, bool may_throw = true,
                        Optional<BaseSubobject> base = none_value,
@@ -1834,6 +1933,11 @@ class Lowering
     /* [except.spec]/5: an exception leaving the function calls
        std::terminate */
     bool function_terminates = false;
+    /* [diff.cpp14.except]/1, before C++17: ... one that is of none of these
+       types calls std::unexpected */
+    bool function_filters = false;
+    OwnedArray<uint32_t> allowed_exceptions;
+    Optional<codegen::gen::Label> filter_pad;
     /* the parameters' entries of `live`: not destroyed before that call
        ([impl.clang]; [except.terminate]/2 leaves it to the implementation) */
     uint32_t parameters_live = 0;
@@ -1854,6 +1958,11 @@ class Lowering
     Optional<BackEnd::ExceptionSymbols> exception_symbols;
     /* a function's state above and the objects', made empty for the next */
     void begin_unwinding(bool terminates);
+    [[nodiscard]] bool filters_exceptions(Function f) const;
+    void allow_exceptions(Function f);
+    void receive_exception(codegen::gen::Label pad,
+                           const OwnedArray<uint32_t> &types, bool cleanup,
+                           bool caught, codegen::gen::FunctionBuilder &b);
     /* -finstrument-functions: the hooks around the body begun, of symbol
        `self` */
     void instrument(Symbol self, codegen::gen::FunctionBuilder &b);

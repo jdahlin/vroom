@@ -257,41 +257,6 @@ void Mangler::function_scope(Function function)
     writer.write(itanium::Terminal::EEnd);
 }
 
-/* whether two types are written alike: the same type, or template
-   parameters of one index ([abi:mangle.template-param]: <template-param>
-   has no depth, and the parameters of a generic lambda in a template's
-   instantiation follow none of the template's), through pointers,
-   references and arrays */
-static bool written_alike(Type a, Type b)
-{
-    if (a == b)
-        return true;
-    if (!(a.qualifiers() == b.qualifiers()) || !a.is_dependent() ||
-        !b.is_dependent())
-        return false;
-    if (auto x = a.as_reference()) {
-        auto y = b.as_reference();
-        return y && x->is_lvalue() == y->is_lvalue() &&
-               written_alike(x->referred(), y->referred());
-    }
-    if (auto x = a.as_pointer()) {
-        auto y = b.as_pointer();
-        return y && written_alike(x->pointee(), y->pointee());
-    }
-    if (auto x = a.as_array()) {
-        auto y = b.as_array();
-        return y && x->has_bound() && y->has_bound() &&
-               x->bound() == y->bound() &&
-               written_alike(x->element(), y->element());
-    }
-    /* (an array's cv-qualifiers are its elements') */
-    if (b.as_array())
-        return false;
-    auto p = a.unqualified().as_template_parameter();
-    auto q = b.unqualified().as_template_parameter();
-    return p && q && p->index == q->index;
-}
-
 Optional<Closure> Mangler::local_closure(Declaration entity)
 {
     Optional<Declaration> at = entity;
@@ -345,49 +310,30 @@ void Mangler::closure_scope(Closure closure)
     }
 }
 
-static bool same_signature(Closure a, Closure b)
+/* [abi:closure-types]: whether two closures have one <lambda-sig>: that of a
+   generic lambda is compared as it is written, whose template parameters are
+   its own */
+bool Mangler::same_signature(Closure a, Closure b) const
 {
+    bool generic = a.call_operator()->as_template().has_value();
+    if (generic != b.call_operator()->as_template().has_value())
+        return false;
+    if (generic) {
+        OwnedBuffer first;
+        OwnedBuffer second;
+        Mangler(context, first.get()).lambda_signature(a);
+        Mangler(context, second.get()).lambda_signature(b);
+        return std::string_view(first.data(), first.size()) ==
+               std::string_view(second.data(), second.size());
+    }
     ParameterList x = a.call_function()->parameters();
     ParameterList y = b.call_function()->parameters();
     if (x.size() != y.size() || x.variadic() != y.variadic())
         return false;
-    bool alike = true;
     for (auto [p, q] : std::views::zip(x, y))
-        alike =
-            alike && written_alike(p.type.unqualified(), q.type.unqualified());
-    return alike;
-}
-
-/* [abi:closure-types]: whether two closures' <lambda-sig>s begin with the
-   same <template-param-decl>s and requires-clause */
-bool Mangler::same_template_head(Closure a, Closure b) const
-{
-    auto x = a.call_operator()->as_template();
-    auto y = b.call_operator()->as_template();
-    if (!x || !y)
-        return !x && !y;
-    Template first = x->constraints_written();
-    Template second = y->constraints_written();
-    if (!same_constraint(first.requires_clause(), second.requires_clause()))
-        return false;
-    uint32_t i = 0;
-    uint32_t j = 0;
-    while (true) {
-        while (i < first.parameter_count() && first.parameter(i).invented)
-            i++;
-        while (j < second.parameter_count() && second.parameter(j).invented)
-            j++;
-        if (i == first.parameter_count() || j == second.parameter_count())
-            return i == first.parameter_count() &&
-                   j == second.parameter_count();
-        TemplateParameter p = first.parameter(i++);
-        TemplateParameter q = second.parameter(j++);
-        if (p.kind != q.kind || p.pack != q.pack ||
-            !same_constraint(constraint_of(p), constraint_of(q)))
+        if (p.type.unqualified() != q.type.unqualified())
             return false;
-        if (p.kind == TemplateParameterKind::NonType && p.type != q.type)
-            return false;
-    }
+    return true;
 }
 
 /* whether `closure`, of a class's member declaration, is in a
@@ -399,6 +345,31 @@ static bool in_requires_expression(Closure closure)
         return false;
     Scope region = Declaration(closure.type()).scope();
     return region.outside_template_parameters().is_block();
+}
+
+/* [abi:closure-types]: <lambda-sig>, after [impl.clang] a generic lambda's
+   template parameters and requires-clause */
+void Mangler::lambda_signature(Closure closure)
+{
+    if (auto generic = closure.call_operator()->as_template())
+        for (uint32_t i = 0; i < generic->parameter_count(); i++) {
+            TemplateParameter parameter = generic->parameter(i);
+            if (parameter.invented)
+                continue;
+            /* (an instantiation's parameters keep their pattern's
+               type-constraints and requires-clause) */
+            parameter.type_constraint =
+                generic->constraints_written().parameter(i).type_constraint;
+            template_param_decl(parameter);
+        }
+    /* [impl.clang]: its requires-clause after them */
+    if (auto generic = closure.call_operator()->as_template())
+        if (auto clause = generic->constraints_written().requires_clause()) {
+            Restore<bool> levels(in_constraint, true);
+            writer.write(itanium::Terminal::QRequiresClause);
+            expression(*clause);
+        }
+    bare_function_type(*closure.call_function());
 }
 
 /*
@@ -440,25 +411,7 @@ void Mangler::closure_type_name(Closure closure)
         candidates.append({.declaration = entity->index()});
     }
     writer.write(itanium::Terminal::UlClosureType);
-    if (auto generic = closure.call_operator()->as_template())
-        for (uint32_t i = 0; i < generic->parameter_count(); i++) {
-            TemplateParameter parameter = generic->parameter(i);
-            if (parameter.invented)
-                continue;
-            /* (an instantiation's parameters keep their pattern's
-               type-constraints and requires-clause) */
-            parameter.type_constraint =
-                generic->constraints_written().parameter(i).type_constraint;
-            template_param_decl(parameter);
-        }
-    /* [impl.clang]: its requires-clause after them */
-    if (auto generic = closure.call_operator()->as_template())
-        if (auto clause = generic->constraints_written().requires_clause()) {
-            Restore<bool> levels(in_constraint, true);
-            writer.write(itanium::Terminal::QRequiresClause);
-            expression(*clause);
-        }
-    bare_function_type(*closure.call_function());
+    lambda_signature(closure);
     writer.write(itanium::Terminal::EEnd);
     /* [impl.clang]: one of a requires-expression has no number, nor do the
        others count it */
@@ -469,8 +422,7 @@ void Mangler::closure_type_name(Closure closure)
     for (auto other = before; other; other = other->previous())
         if (!in_requires_expression(*other) &&
             other->default_argument_of() == closure.default_argument_of() &&
-            other->call_operator() && same_signature(*other, closure) &&
-            same_template_head(*other, closure))
+            other->call_operator() && same_signature(*other, closure))
             earlier++;
     if (earlier)
         writer.number(earlier - 1);
@@ -1255,6 +1207,14 @@ void Mangler::expr_primary(Type of, ConstantValue held)
     writer.write(itanium::Terminal::LExprPrimary);
     type(of);
     FundamentalType representation = of.representation();
+    if (is_big_integer(representation)) {
+        BigInteger number = context.big_integer_of(held, representation);
+        OwnedBuffer digits;
+        number.magnitude().append_decimal(digits);
+        writer.value_number(number.is_negative(), digits.data(), digits.size());
+        writer.write(itanium::Terminal::EEnd);
+        return;
+    }
     if (has_two_words(representation)) {
         common::Int128 number = context.integer_of(held, representation);
         bool negative = context.is_signed(representation) && number < 0;

@@ -1,8 +1,15 @@
-# What takes longer than a pull request can wait for, at three in the morning in Stockholm:
+# What takes longer than a pull request can wait for, around one in the morning in Stockholm:
 #   build        vcc once per architecture: every job below runs these files, and the release holds them
 #   installed    the release's archive unpacked on a Debian without clang or vcc's source
+#   tests        the whole test list, and every program at every level and code model, on x86-64 and arm64 Linux
+#   macos        the same programs, and every suite, on arm64 macOS
+#   wasm         the same programs on wasm32 and wasm64
+#   msvc         every C++ program at every level on x86-64 Windows; `windows` is vcc built there by cl
+#   musl         Alpine as vcc's host, x86-64 and arm64
+#   host-builds  the ASan, TSan and GCC builds of vcc, on x86-64 and arm64
 #   asm-random   random programs, below
-#   packages     real projects through vcpkg (packages/tests.cmake), built by v++ and tested, a job each
+#   packages     real projects through vcpkg (packages/tests.cmake), built by v++ and tested, a job each per CPU
+# Those are all the targets v++ makes programs for (doc/STATUS.md, Targets) but MinGW, whose workflow is switched off.
 #   release      when all of it passed, on main: the archives replace those of the one prerelease `nightly`
 #
 # Random programs with new seeds every night (doc/PLAN-invariants.md IV4): vtest's asm-random suite, inline asm
@@ -16,8 +23,10 @@
 name: nightly
 on:
   schedule:
-    # (seven past: GitHub delays, and sometimes drops, what is due on the hour)
-    - cron: '7 3 * * *'
+    # Meant to start around 01:00.  GitHub starts it late: by 5.5 to 7.5 hours on each of 13 days in December 2026
+    # (due 03:07, started 10:25), so it is due that much earlier.  When it starts in the evening, the delay is gone:
+    # move this.  (Seven past: what is due on the hour is delayed most, and sometimes dropped.)
+    - cron: '7 18 * * *'
       timezone: Europe/Stockholm
   workflow_dispatch:
     inputs:
@@ -29,6 +38,11 @@ on:
         description: programs per level
         type: string
         default: '20000'
+      only:
+        description: which jobs (a release needs all)
+        type: choice
+        options: [all, tests, random, packages]
+        default: all
 permissions:
   contents: read
 concurrency:
@@ -133,13 +147,171 @@ jobs:
           for f in hello.c hello.cpp; do
             /opt/moved/bin/v++ -O2 -c $f -o hello.o
             g++ hello.o -o hello && ./hello
-            # (v++ does not link on arm64 Linux yet)
-            if [ "$(uname -m)" = x86_64 ]; then /opt/moved/bin/v++ -O2 $f -o hello && ./hello; fi
+            /opt/moved/bin/v++ -O2 $f -o hello && ./hello
           done
+
+  # src/ci-tests.cmake holds the commands.  Locally: cd src && cmake --workflow --preset nightly
+  tests:
+    name: tests ${{ matrix.arch }}
+    needs: [image, build]
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'tests' }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-24.04 }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ needs.image.outputs.tag }}-${{ matrix.arch }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+      # (gdb traces the programs of `vtest debug-values`; TSan turns address randomization off)
+      options: --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/ci/setup-debian.sh
+      # before configuring: the tests that read them are dropped without them
+      - run: sh src/scripts/fetch-testsuites.sh llvm gcc spec
+      # (built here and not taken from `build`, which configured without the suites; its objects are not the release's)
+      - run: cd src && cmake --preset vcc && cmake --build --preset vcc
+      - name: every program at every level and code model, and every suite
+        run: build/linux/src/vtest --tests --preset nightly
+      - name: the generic tests
+        if: ${{ !cancelled() }}
+        run: build/linux/src/vtest --tests --preset generic
+      - name: the whole test list
+        if: ${{ !cancelled() }}
+        run: build/linux/src/vtest --tests --preset vcc -LE '^wasm$'
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: tests-logs-${{ matrix.arch }}
+          path: |
+            build/linux/ci-logs/
+            build/linux/src/vtest-tests-out/
+            build/vtest-all/*.txt
+          if-no-files-found: ignore
+
+  macos:
+    name: tests macos-arm64
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'tests' }}
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/ci/setup-macos.sh
+      - run: cd src && cmake --workflow --preset nightly
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: tests-logs-macos-arm64
+          path: |
+            build/ci-logs/
+            build/*/src/vtest-tests-out/
+            build/vtest-all/*.txt
+          if-no-files-found: ignore
+
+  wasm:
+    name: tests wasm
+    needs: [image, build]
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'tests' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ needs.image.outputs.tag }}-amd64-wasm
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/ci/setup-debian.sh wasm
+      - uses: actions/download-artifact@v8
+        with:
+          name: vcc-build-amd64
+          path: build/linux/src
+      - run: chmod +x build/linux/src/* && build/linux/src/vtest --tests --preset nightly-wasm
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: tests-logs-wasm
+          path: build/linux/src/vtest-tests-out/
+          if-no-files-found: ignore
+
+  msvc:
+    needs: image
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'tests' }}
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/msvc.yml
+    with:
+      image: ${{ needs.image.outputs.tag }}
+      full: true
+  windows:
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'tests' }}
+    uses: ./.github/workflows/windows.yml
+  windows-arm64:
+    needs: [msvc, windows]
+    uses: ./.github/workflows/windows-arm64.yml
+  musl:
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'tests' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    uses: ./.github/workflows/musl.yml
+    with:
+      arch: ${{ matrix.arch }}
+
+  host-builds:
+    name: ${{ matrix.preset }} ${{ matrix.arch }}
+    needs: image
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'tests' }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        preset: [asan, tsan, gcc]
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ needs.image.outputs.tag }}-${{ matrix.arch }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+      # (gdb traces the programs of `vtest debug-values`; TSan turns address randomization off)
+      options: --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/ci/setup-debian.sh
+      - run: cd src && cmake --workflow --preset ${{ matrix.preset }}
+        env:
+          CI_FULL: '1'
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: tests-logs-${{ matrix.preset }}-${{ matrix.arch }}
+          path: |
+            build/linux/ci-logs/
+            build/linux/src*/vtest-tests-out/
+          if-no-files-found: ignore
 
   asm-random:
     name: asm-random ${{ matrix.arch }}
     needs: [image, build]
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'random' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -206,17 +378,20 @@ jobs:
           if-no-files-found: ignore
 
   # One job per large project, so that a failure names it and stops no other; `libraries` is everything else in
-  # packages/tests.cmake, also what is added there later.  Not here: chromium, 4.3 hours on six processors, which
-  # is more than a job's six hours on these runners' four.  By hand: vtest --tests --preset packages -R NAME
+  # packages/tests.cmake, also what is added there later.  Boost's tests, by the libraries' first letters, are four
+  # jobs: together they took more than a job's six hours.  Not here: chromium, 4.3 hours on six processors, which
+  # is too much for these runners' four.  By hand: vtest --tests --preset packages -R NAME
   packages:
     name: ${{ matrix.project }} ${{ matrix.arch }}
     needs: [image, build]
-    runs-on: ubuntu-24.04
+    if: ${{ !inputs.only || inputs.only == 'all' || inputs.only == 'packages' }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64] # (arm64 when v++ links there: driver/link-linux.cpp)
-        project: [v8, skia, webkit-jsc, webkit-wpe, postgresql, openttd, ffmpeg, stockfish, nlohmann-json-tests, libraries]
+        arch: [amd64, arm64]
+        project: [v8, skia, webkit-jsc, webkit-wpe, postgresql, openttd, ffmpeg, stockfish, nlohmann-json-tests, libreoffice,
+          boost-tests a-c, boost-tests d-g, boost-tests h-n, boost-tests o-z, libraries]
     permissions:
       contents: read
       packages: read
@@ -230,16 +405,18 @@ jobs:
     timeout-minutes: 350
     env:
       PROJECT: ${{ matrix.project }}
-      LARGE: ^packages[.](v8|skia|webkit-jsc|webkit-wpe|postgresql|openttd|ffmpeg|stockfish|nlohmann-json-tests|chromium)[.]
+      LARGE: ^packages[.](v8|skia|webkit-jsc|webkit-wpe|postgresql|openttd|ffmpeg|stockfish|nlohmann-json-tests|libreoffice|boost-tests|chromium)[.]
     steps:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-debian.sh
       - name: what the ports take from the system
         run: |
           apt-get update -q
-          apt-get install -y -q --no-install-recommends autoconf autoconf-archive automake bison flex gettext \
-            libegl-dev libgl-dev libgles2-mesa-dev libltdl-dev libtool libx11-dev nasm perl pkg-config python3-venv \
-            tzdata unzip zip
+          # (fonts-dejavu-core: Skia's tests draw text and need a font)
+          apt-get install -y -q --no-install-recommends autoconf autoconf-archive automake bison flex \
+            fonts-dejavu-core gettext gperf \
+            libegl-dev libgl-dev libgles2-mesa-dev libltdl-dev libtool libx11-dev libxml2-utils nasm perl pkg-config python3-venv \
+            tzdata unzip xsltproc zip
       - uses: actions/download-artifact@v8
         with:
           name: vcc-build-${{ matrix.arch }}
@@ -263,8 +440,11 @@ jobs:
           if [ "$PROJECT" = libraries ]; then
             select=(-E "$LARGE")
           else
-            select=(-R "^packages[.]${PROJECT}[.]")
+            select=(-R "^packages[.]${PROJECT%% *}[.]")
           fi
+          case $PROJECT in
+          'boost-tests '*) export VCC_BOOST_LIBS="^libs/[${PROJECT#* }]" ;; # (packages/ports/boost-tests)
+          esac
           runuser -u builder -- env HOME=/home/builder VCPKG_MAX_CONCURRENCY="$(nproc)" \
             build/linux/src/vtest --tests --preset packages "${select[@]}"
       - if: always()
@@ -279,12 +459,13 @@ jobs:
             build/linux/src/vtest-tests-out/
             build/linux/vcpkg/buildtrees/*/*.log
             build/linux/vcpkg/buildtrees/postgresql/*-rel/src/test/regress/regression.diffs
+            build/linux/vcpkg/buildtrees/postgresql/*-rel/src/test/regress/log/
           if-no-files-found: ignore
 
   # One prerelease, `nightly`, whose tag, notes and archives move: the releases page keeps one entry for it and
   # "Latest" stays with a real version.  Older nights are the runs' artifacts, 90 days.
   release:
-    needs: [build, installed, asm-random, packages]
+    needs: [build, installed, tests, macos, wasm, msvc, windows, musl, host-builds, asm-random, packages]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
@@ -303,7 +484,7 @@ jobs:
           cat > notes.md <<EOF
           Built from $GITHUB_SHA, after [this run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) passed. Replaced every night that passes.
 
-          Needs glibc 2.41 or newer (Debian 13), and the system's libc and GCC C++ library headers. Unpack anywhere and run \`bin/v++\`. On arm64 Linux it compiles (\`-c\`) but does not link yet.
+          Needs glibc 2.41 or newer (Debian 13), and the system's libc and GCC C++ library headers. Unpack anywhere and run \`bin/v++\`. On arm64 Linux it links programs, not shared libraries yet.
           EOF
           title="Nightly $(date -u +%F) (${GITHUB_SHA%"${GITHUB_SHA#??????????}"})"
           if gh release view nightly > /dev/null 2>&1; then

@@ -4,6 +4,7 @@
 // becomes ne, var - 1 ne -1 becomes var ne 0, which var > 0 decides.  An
 // unsigned fact does not decide a signed question.
 // ROW: simplify
+// FLAGS: -fno-inline
 // STAGE: simplify
 // CHECK-NOT: _Z3fooi: icmp\.(ult|ne)
 // CHECK-NOT: _Z3fooi: sub

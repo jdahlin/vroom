@@ -282,9 +282,9 @@ Checked Substitution::bind_declared_parameters(Declaration named)
         if (!valid)
             return valid.failure();
         if (!*valid)
-            return context.ill_formed(point, "temp.deduct",
-                                      "a parameter's type invalid with the "
-                                      "template's arguments");
+            return invalid_type(context, point, "temp.deduct",
+                                "a parameter's type invalid with the "
+                                "template's arguments");
         bool pack = written->type().as_pack_expansion().has_value();
         if (pack)
             rename_pack(parameter);
@@ -297,8 +297,10 @@ Checked Substitution::bind_declared_parameters(Declaration named)
                  .defined = true});
             if (pack)
                 pack_element(made);
-            else
+            else {
                 rename(parameter, made);
+                context.instantiated_from(made, parameter);
+            }
         }
     }
     return done;
@@ -385,6 +387,12 @@ Substitution::pack_element(const UnexpandedPacks &named, Expression written)
     bool known = expanding->state == Expansion::State::Made;
     PackElement chosen{.index = *index};
     if (index->is_value_dependent()) {
+        /* (the member template's arguments give the index: kept as written
+           until then) */
+        if (known && partial) {
+            mixed = true;
+            return Failed{Failure::Diagnosed};
+        }
         if (known)
             return context.not_yet(point, "ext:clang_pack_indexing",
                                    "a pack index that depends on a parameter "
@@ -403,10 +411,15 @@ Substitution::pack_element(const UnexpandedPacks &named, Expression written)
     if (!known)
         return chosen;
     uint64_t at = (**constant).low;
-    if (at >= expanding->count)
-        return context.ill_formed(point, "ext:clang_pack_indexing",
-                                  "invalid pack index: not less than the size "
-                                  "of the pack");
+    if (at >= expanding->count) {
+        past_pack =
+            Invalidity{.cause = Invalidity::Cause::PackIndex,
+                       .name = context.indexed_pack_name(written.where()),
+                       .count = expanding->count,
+                       .index = at};
+        context.invalidity = *past_pack;
+        return invalid_type(context, point, "ext:clang_pack_indexing", "");
+    }
     chosen.element = static_cast<uint32_t>(at);
     if (element_expands(named, *chosen.element))
         return context.not_yet(point, "ext:clang_pack_indexing",

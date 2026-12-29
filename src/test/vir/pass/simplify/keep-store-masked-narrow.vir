@@ -22,7 +22,7 @@ b0:
   v6:i64 = and v1, 240
   v7:ptr = ptradd v2, 16
   store.1 v7, v6
-  v8:i64 = and v1, 4294967295
+  v8:i64 = and v1, 2147483647
   v9:ptr = ptradd v2, 24
   store.8 v9, v8 align 8
   ret v1

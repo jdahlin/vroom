@@ -36,6 +36,7 @@ void Lowering::begin_unwinding(bool terminates)
     try_handlers.resize(0);
     try_regions.resize(0);
     pending_gotos.resize(0);
+    returned_in = none_value;
     function_serial++;
     deallocations.resize(0);
     deallocation_arguments.resize(0);
@@ -44,7 +45,10 @@ void Lowering::begin_unwinding(bool terminates)
     resume_block = none_value;
     terminate_block = none_value;
     terminate_pad = none_value;
+    filter_pad = none_value;
     function_terminates = terminates;
+    function_filters = false;
+    allowed_exceptions.resize(0);
     parameters_live = 0;
     stack_object = false;
     cleaning_up = false;
@@ -52,6 +56,31 @@ void Lowering::begin_unwinding(bool terminates)
     subobjects_from = 0;
     subobjects_destroyed = false;
     caught_object = none_value;
+}
+
+/* whether an exception `f` does not allow calls std::unexpected
+   ([impl.clang]: with Microsoft's ABI and on WebAssembly throw ( ) is
+   noexcept, and one with types allows every exception) */
+bool Lowering::filters_exceptions(Function f) const
+{
+    return back_end.exceptions() && !context.microsoft_layout() &&
+           !vir::target_is_wasm(back_end.target()) &&
+           f.definition_parameters().dynamic_exceptions();
+}
+
+void Lowering::allow_exceptions(Function f)
+{
+    if (!filters_exceptions(f))
+        return;
+    function_filters = true;
+    ParameterList written = f.definition_parameters();
+    for (uint32_t i = 0; i < written.allowed_exception_count(); i++) {
+        Type type = written.allowed_exception(i);
+        if (auto reference = type.as_reference())
+            type = reference->referred();
+        type = context.adjusted_parameter(type).unqualified();
+        allowed_exceptions.append(caught_as(type).reference());
+    }
 }
 
 /* ([impl.clang]: of every function with a declaration, implicit ones too) */
@@ -154,7 +183,7 @@ Optional<BlockLabel> Lowering::unwind_pad(FunctionBuilder &b)
     uint32_t node = 0;
     if (!cleaning_up)
         node = unwind_node(unwinding_depth.value_or(live.size()), b);
-    if (!node && !cleaning_up && !function_terminates)
+    if (!node && !cleaning_up && !function_terminates && !function_filters)
         return none_value;
     if (!exception_symbols)
         exception_symbols = back_end.exception_symbols();
@@ -164,6 +193,11 @@ Optional<BlockLabel> Lowering::unwind_pad(FunctionBuilder &b)
         Restore<bool> on_stack(b.on_stack, true);
         exception_slot = b.slot(8, 8);
         selector_slot = b.slot(4, 4);
+    }
+    if (!node && !cleaning_up && function_filters) {
+        if (!filter_pad)
+            filter_pad = b.label();
+        return filter_pad;
     }
     if (!node) {
         if (!terminate_pad)
@@ -208,13 +242,26 @@ void Lowering::landing_pad(uint32_t node, FunctionBuilder &b)
     }
     if (caught || function_terminates)
         types.append(0);
-    cleanup = cleanup || types.empty();
+    receive_exception(*unwind_nodes[node - 1].pad, types, cleanup, caught, b);
+    b.branch(unwind_nodes[node - 1].block);
+}
+
+/* the landing pad placed, whose clauses are `types` and, unless one of them
+   catches everything, the exceptions the function allows */
+void Lowering::receive_exception(BlockLabel pad,
+                                 const OwnedArray<uint32_t> &types,
+                                 bool cleanup, bool caught, FunctionBuilder &b)
+{
+    std::optional<codegen::gen::ExceptionFilter> filter;
+    if (function_filters && !caught)
+        filter = {.types = allowed_exceptions.data(),
+                  .count = allowed_exceptions.size()};
+    cleanup = cleanup || (types.empty() && !filter);
     Value selector{};
-    Value exception = b.landing_pad(*unwind_nodes[node - 1].pad, types.data(),
-                                    types.size(), cleanup, selector);
+    Value exception = b.landing_pad(pad, types.data(), types.size(), cleanup,
+                                    selector, filter);
     b.store(pointer_place(*exception_slot), exception);
     b.store(selector_at(*selector_slot), selector);
-    b.branch(unwind_nodes[node - 1].block);
 }
 
 void Lowering::go_on_unwinding(uint32_t outer, FunctionBuilder &b)
@@ -289,8 +336,31 @@ void Lowering::finish_unwinding(Location at, FunctionBuilder &b)
                     *resume_block);
         terminate_block = terminates;
     }
+    if (filter_pad) {
+        receive_exception(*filter_pad, {}, false, false, b);
+        if (!resume_block)
+            resume_block = b.label();
+        b.branch(*resume_block);
+    }
     if (resume_block) {
         b.place(*resume_block);
+        /* ([abi:exceptions] the selector of an exception a filter does not
+           allow is negative) */
+        if (function_filters) {
+            BlockLabel unexpected = b.label();
+            BlockLabel allowed = b.label();
+            Value none = b.integer(vir::Type::I32, 0);
+            b.branch_if(b.compare(codegen::gen::Compare::Lt,
+                                  b.load(selector_at(*selector_slot)), none,
+                                  true),
+                        unexpected, allowed);
+            b.place(unexpected);
+            Value exception = b.load(pointer_place(*exception_slot));
+            runtime_call("__cxa_call_unexpected", {&exception, 1}, none_value,
+                         false, b);
+            b.trap();
+            b.place(allowed);
+        }
         b.resume(b.load(pointer_place(*exception_slot)),
                  b.load(selector_at(*selector_slot)));
     }

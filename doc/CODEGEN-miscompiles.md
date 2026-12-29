@@ -50,7 +50,7 @@ Template:
 | The virtual table is laid out of all the class's members, the implicitly declared among them | 2026-12-24 (implicit assignment) | open; refused meanwhile |
 | What stands between two blocks is part of the block order that branches are lowered from: nothing is emitted between blocks that the order does not have | 2026-12-24 (return instead of a throw) | open |
 | The shape of the frame is decided once, from the final records and the final slots; giving out a slot after that is an internal error | 2026-12-24 (saves in the caller's frame) | open |
-| A lowering says which of its records reads an operand last; nothing after the allocator concludes it from the VIR instruction | 2026-12-24 (switch on a spilled value) | open |
+| A lowering says which of its records reads an operand last; nothing after the allocator concludes it from the VIR instruction | 2026-12-24 (switch on a spilled value), 2026-12-29 (tested pointer) | open |
 | A function's epilogue is one list of records, which every way out of it and both writers emit | 2026-12-25 (d8-d15) | open |
 | Unwind rows are made from the frame's state at each instruction, not as steps from the row before | 2026-12-24 (exception behind an early epilogue) | absolute offsets on x86-64; open |
 | A jump's argument list has its own length | 2026-12-24 (value of one side) | open |
@@ -66,8 +66,95 @@ Template:
 | That an instruction reads the value is asked once, in front of every rule for how it may read it | 2026-12-27 (load in front of an fma) | open: each rule asks |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
+| The layout of an instruction's data is said by the instruction, not by the type of an operand that a rewrite may replace | 2026-12-29 (switch over a pointer) | one function answers for a switch; the width in the switch itself is open |
 
 ## Entries
+
+### 2026-12-29 x86-64: a pointer that is tested and then read through is never loaded
+- **Symptom**: `if (p && p->x)` in a loop over a static array crashes, `-O1` to `-O3`: `cmpq $0, items(%rip)`, then
+  `cmpw $0, 4(%rax)` with an `%rax` that nothing wrote.  PostgreSQL's `test_tidstore` ended with signal 11.
+- **Reduced**: `for (int i = 0; i < items.count; i++) { check(&items.all[i]); use(i); }`, where `check` tests its pointer
+  and then `p->position`.
+- **Root cause**: `vir_value_dies_at_reader` says that a load's register dies at its one reader, so that the load may go
+  into that instruction.  It knew that a `trunc`, a `bitcast` and the pointer casts can be no instruction, whose own
+  readers then read the load's register.  The first turn of a rotated loop reads `ptradd p, 0`, which is no instruction
+  either; so is an extension of a value whose upper half is clear.
+- **Why nothing caught it**: the suites' loops over globals do not test the address; the crash is in a test module of
+  PostgreSQL, whose port runs at night.
+- **Fix and test**: `may_be_no_instruction` in `arch/x64/vir/folds.cpp` names every operation that can lower to
+  nothing, with its constant; `asm-shape/x64-tested-pointer-stays-loaded.c`, which fails without it.
+- **Class**: A.
+- **Structure**: the lowering says which of its records reads an operand last (the row for 2026-12-24).
+
+### 2026-12-29 C++: saturating arithmetic of a narrow `_BitInt` saturates at its register's limits
+- **Symptom**: `__builtin_elementwise_add_sat` of two `_BitInt(7)` 60 is -8, not 63.  Every level and target, run time and constant
+  evaluation.
+- **Reduced**: `_BitInt(7) f(_BitInt(7) a, _BitInt(7) b) { return __builtin_elementwise_add_sat(a, b); }`; found by comparing every
+  elementwise builtin at every kind of width with clang when the wide types were added.
+- **Root cause**: the bounds were those of the scalar that carries the value (8 bits), and the sum was then cut to 7.
+- **Why nothing caught it**: the builtins' tests use `int` and vectors, whose width is their scalar's.
+- **Fix and test**: the type's own width bounds it; `test/cxx/run/bit-int-elementwise.cpp` fails without it.
+- **Class**: a value's width taken from its container.
+- **Structure**: `VectorLowering::saturated` is given the expression, not a scalar: the width is asked of the type.
+
+### 2026-12-29 C++: a constant reduction of `__int128` lanes loses the high half
+- **Symptom**: `__builtin_reduce_mul(W{-6, 7})`, `W` two lanes of `__int128`, was 0xffffffffffffffd6.  Constant evaluation, so every
+  level; the lowered one was right.
+- **Reduced**: that expression; found by the run test of vectors of `long double`, which converts them.
+- **Root cause**: the evaluator folded a reduction's lanes with `elementwise`, whose operands are one word.  The elementwise builtins
+  asked first whether the type has two; the reductions, added beside them, did not.
+- **Why nothing caught it**: no test reduces lanes wider than 64 bits.
+- **Fix and test**: `elementwise_wide` has the reductions; `test/cxx/run/vector-long-double.cpp` fails without it.
+- **Class**: a two-word value read as one word.
+- **Structure**: evaluation's operations take a `ConstantValue`, not its low word (`evaluated.value`), so that dropping the high half
+  has to be written.
+
+### 2026-12-29 C++: `this` converted to a pointer to a virtual base in a base's initializer
+- **Symptom**: a crash, or a wrong pointer, in the constructor.  Every level, every target with the Itanium ABI.
+- **Reduced**: `struct C : virtual A, B { C() : B(this) {} };` with `B(A *)`; found by running GCC's `g++.dg` run tests.
+- **Root cause**: the virtual base is found through the virtual table, and the constructor stored its pointers behind all the bases.
+  That nothing reads them before was assumed; [class.cdtor]/3 allows this conversion.
+- **Why nothing caught it**: the tests of virtual bases pass `this` in bodies and member initializers.
+- **Fix and test**: the pointers are stored in front of such an initializer too, as clang does;
+  `cxx/run/this-to-virtual-base-in-base-initializer.cpp` crashes without it.
+- **Class**: an order of construction taken for granted.
+- **Structure**: a conversion that reads the virtual table while its pointer is not stored is an internal error.
+
+### 2026-12-29 C++: `typeid((x, *p))` of a null `p` crashes
+- **Symptom**: a null pointer is read in place of a thrown `std::bad_typeid`; behind a comma or in a conditional.  Every level.
+- **Reduced**: `cxx/run/typeid-null-pointer-behind-comma.cpp`; found by `g++.dg/rtti/typeid10.C`.
+- **Root cause**: the lowering asked whether the operand is an indirection, not whether it designates what one does.
+- **Why nothing caught it**: the tests of a null pointer write `typeid(*p)`.
+- **Fix and test**: `designates_pointee` looks through both operators, as clang; the test crashes without it.
+- **Class**: a question asked of the outermost node only.
+- **Structure**: none known.
+
+### 2026-12-29 C++: the temporary of a discarded immediate invocation is not destroyed
+- **Symptom**: `A{};` with a `consteval` constructor does not run `~A`.  Every level and target.
+- **Reduced**: `cxx/run/consteval-temporary-destroyed.cpp`; found by `g++.dg/cpp2a/consteval27.C`.
+- **Root cause**: a constant's evaluation has no effect, so `discarded` dropped it; the destruction of its object has one.
+- **Why nothing caught it**: the tests of immediate invocations use the value.
+- **Fix and test**: a constant of a class with a destructor that does something makes its temporary; the test fails without it.
+- **Class**: an object taken for its value.
+- **Structure**: none known.
+
+### 2026-12-29 C++: `i[p]` evaluates `p` first
+- **Symptom**: the side effects of `index()[pointer()]` in the wrong order, in constant expressions too.  Every level and target.
+- **Reduced**: `cxx/run/subscript-integer-first-order.cpp`; found by `g++.dg/cpp1z/eval-order3.C`.
+- **Root cause**: the analysis keeps a sum's pointer as the left operand; the order they were written in was not kept.
+- **Why nothing caught it**: the tests of [expr.sub]'s order have the pointer first.
+- **Fix and test**: such a sum is marked `right_first`, which the lowering and the evaluator follow; the test fails without it.
+- **Class**: a normal form that loses what the source said.
+- **Structure**: a node keeps its operands in source order, and says which is the pointer.
+
+### 2026-12-29 C++98: a destructor that throws calls `std::terminate`
+- **Symptom**: the program ends where a handler should run.  `-std=c++98`, every level and target.
+- **Reduced**: `cxx/run/destructor-throws-before-cxx11.cpp`; found by `g++.dg/eh/dtor3.C`.
+- **Root cause**: [except.spec]/8's implicit exception specification was given in every edition; C++11 brought it.
+- **Why nothing caught it**: the C++98 tests are of what is refused, not of what runs.
+- **Fix and test**: a row of `language-features.h` ([diff.cpp03.class]/2); the test ends in `abort` without it.
+- **Class**: a rule of a later edition applied to an earlier one.
+- **Structure**: none known.
 
 ### 2026-12-28 C on wasm: a union of one scalar is passed by its address
 - **Symptom**: a function that takes or returns such a union, or a structure of one, disagreed with clang's objects and
@@ -2698,3 +2785,98 @@ Template:
 - **Fix and test**: `call_lower` gives such a call `memcpy`'s result and drops it.  The test traps without it.
 - **Class**: a builtin lowered to a library function of another type.
 - **Structure**: the type of each library function the lowering may call, beside its name, for every target.
+
+### 2026-12-28 `naked` functions have a frame
+- **Symptom**: `__attribute__((naked))` was taken without a word and ignored in C, on x86-64 and arm64: the body's assembly ran
+  behind a prologue, so its own return went to a saved register, and an argument on the stack was read from the wrong place.
+- **Reduced**: `test/vcc/naked.c`, `test/cxx/run/naked-function.cpp`; found by libunwind's `unw_resume.pass.cpp`.
+- **Root cause**: the attribute was in the list of those known and in no code.
+- **Why nothing caught it**: the kernel's arm64 code writes such functions in assembly files, and no suite has one.
+- **Fix and test**: the function is lowered to its assembly alone, with no frame, saved register or parameter; a body of
+  anything else is an error, as clang's.  Both tests stop or fail at every level without it.
+- **Class**: an attribute that is accepted and does nothing.
+- **Structure**: the attributes taken and ignored are one list, each with the reason why that changes no result.
+
+### 2026-12-28 `-fno-sized-deallocation` and `-fno-aligned-allocation` change nothing
+- **Symptom**: a program compiled with them still called `operator delete(void *, size_t)` and the aligned functions; and with
+  `-fsized-deallocation` in C++11 it did not.
+- **Reduced**: `test/cxx/run/allocation-options.cpp`, `allocation-options-none.cpp`; found by libc++'s `libcpp_deallocate.sh.cpp`.
+- **Root cause**: the driver passes an option it does not know in silence.
+- **Why nothing caught it**: every suite compiles with the edition's own rule.
+- **Fix and test**: both are options of the front end, with the feature-test macros they define or take back.  The tests return 1
+  or do not compile without it.
+- **Class**: an option that is accepted and does nothing.
+- **Structure**: an unknown option is an error, as clang's (TODO.md, "Unknown `-f` options are accepted").
+
+### 2026-12-28 A structured binding copies an object of a class not yet instantiated bytewise
+- **Symptom**: the clang built by v++ corrupted its heap on nearly every input.  `auto [Tokens, N] = std::move(v.back())` of a
+  `std::pair<SmallVector, size_t>` copied the pair's bytes, so the binding pointed into the element that was then removed.
+  Every level.
+- **Reduced**: `test/cxx/run/sema2-copy-completes-class.cpp`; found by building compiler-rt with that clang.
+- **Root cause**: a conversion between one class and itself completes no class ([temp.inst]/2: a glvalue does not need it), and
+  `class_copy` then asked a class without members whether it is plain.
+- **Why nothing caught it**: anything that names the class's object first completes it, as `std::vector`'s own use mostly does.
+- **Fix and test**: `class_copy` completes the class before it asks.  The test returns 2 without it.
+- **Class**: a question about a class's members asked of an incomplete class, where "none" is an answer.
+- **Structure**: `is_plain` and its like answer for a complete class only, and fail on another.
+
+### 2026-12-28 A default member initializer in a nested class is not run
+- **Symptom**: the clang built by v++ failed an assertion in `DIExpressionCursor` on inputs with debug information: its two
+  iterators, null by their initializers, were never set.  Every level and target.
+- **Reduced**: `test/cxx/run/sema2-nested-default-member-initializer.cpp`; found by building compiler-rt with that clang.
+- **Root cause**: `A() = default` cleared the class's "default constructor is not trivial", which the initializer written before it
+  had set.  Analysing the initializer set it again, but in a nested class that is after the classes with an `A` in them are
+  complete, and they had copied the wrong answer.
+- **Why nothing caught it**: outside a nested class, or with the constructor written first, the answer is right.
+- **Fix and test**: `= default` and `= delete` keep what the initializers said.  The test does not compile without it.
+- **Class**: a fact recorded as one flag that several declarations write, so that it depends on their order.
+- **Structure**: a class's triviality is computed once, from its members, when the class is complete.
+
+### 2026-12-29 A pure function's call is deleted though it makes the result object
+- **Symptom**: the clang built by v++ failed assertions in APFloat (`same semantics`), and 667 of LLVM's own tests failed: the
+  object a function declared `pure` returns was never made.  `-O1` and up, every target.
+- **Reduced**: `test/cxx/run/pure-function-objects-in-memory.cpp`; found by `check-llvm`.
+- **Root cause**: "nothing reads the result of a pure call" was asked of the call's value in VIR.  A class returned in memory is
+  no value but what the call writes, and an argument passed in memory may be written by the function that owns it.
+- **Why nothing caught it**: the change that deletes such calls was tested with functions that return a scalar.
+- **Fix and test**: a call with a result or an argument in memory has neither flag in VIR, and a C++ function with a parameter
+  that is the caller's object gets neither from the front end.  The test returns 1 at `-O1` to `-O3` without it;
+  `test/asm-shape/pure-calls-in-memory.cpp` has the calls.
+- **Class**: an attribute of the source language taken for a stronger promise of the intermediate one.
+- **Structure**: VIR's verifier refuses a pure or const call whose result is in memory (A5, with this fix).
+
+### 2026-12-29 Before C++17, `throw()` calls std::terminate and not std::unexpected
+- **Symptom**: with `-std=c++98` to `c++14` an exception out of a function declared `throw()` never reached the handler
+  `std::set_unexpected` had set.  A definition with `throw(T)` was refused.  Every level.
+- **Reduced**: `test/cxx/run/dynamic-exception-specification.cpp`; found by libc++'s suite in C++03.
+- **Root cause**: `throw()` was read as C++17's, where it is `noexcept`.
+- **Why nothing caught it**: the default handler of both ends the program, and no suite sets another.
+- **Fix and test**: both have a filter in their landing pads, and `__cxa_call_unexpected` behind it.  The test does not compile
+  without it.
+- **Class**: a rule of a later edition applied to an earlier one.
+- **Structure**: a construct whose meaning an edition changed is a row of `language-features.h`, and the rule asks for
+  it (`DynamicExceptionSpecifications`, `calls_unexpected`).
+
+### 2026-12-29 The low half of a 64-bit counter becomes a counter
+- **Symptom**: none seen in a program: `(int)i * stride` with a 64-bit `i` kept growing where `i` passes 2^31.  -O1 and up.
+- **Reduced**: `test/vir/pass/strided-indexes/keep-never-low-half-of-counter.vir`; found by `virtest --loops`, whose shape
+  `strided-index-wide` counted a rewrite where none was expected.
+- **Root cause**: `strided-indexes` looked through `ext.4s` without asking whether it extends 32 bits or cuts 64.  The C++
+  front end writes a `trunc` in front, which stopped it.
+- **Why nothing caught it**: the shape's two numbers were the wrong way round, and its loops run too few rounds to wrap.
+- **Fix and test**: `find_product` asks for an `i32`.  The test changes without it.
+- **Class**: an extension whose operand is wider than what it extends.
+- **Structure**: one reader of "this value is the extension of that one", which has the operand's type in its answer.
+
+### 2026-12-29 A switch over a pointer's bits goes to the wrong cases
+- **Symptom**: `d8` never came back from its access check: ten of `mjsunit`'s tests.  x86-64, `-O1` and up; on arm64 the
+  allocation check refused the function, at `-O0` too.
+- **Reduced**: `test/cxx/run/switch-of-a-pointer.cpp`, `test/asm-shape/{a64,x64}-switch-of-a-pointer.cpp`; found by V8's `mjsunit`.
+- **Root cause**: a switch's cases are two words or four, by the type of its selector, and `== I64` was asked in six places.
+  The lowerings look through `p2i`, so the selector is a `ptr`: the bounds were read as an `i32`'s and the control-flow
+  graph had no edges to the cases.  arm64 always did so, x86-64 since its readers read the pointer too (CA3).
+- **Why nothing caught it**: no test switched on a pointer's bits, and `mjsunit` had not been run since that change.
+- **Fix and test**: `switch_is_wide` is the one answer, for `ptr` as well.  The tests fail without it.
+- **Class**: data whose layout depends on the type of an operand, which a rewrite of that operand changes.
+- **Structure**: the width of the cases belongs to the switch, not to its selector.
+

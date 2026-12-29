@@ -1449,10 +1449,16 @@ static CodegenValue walk_lvalue_load_t(CodegenContext *e,
         if (vol && walk_value_is_computed(c, t))
             return walk_volatile_value_load_t<Target>(e, l, t);
         /* the object itself: its address (arrays and functions decay; records, x87 long double) */
+        const auto align_log2 = static_cast<uint8_t>(
+            std::countr_zero(std::max<uint32_t>(l->align, 1)));
         if (l->kind == CodegenLvalueSymbol)
             return VCC_LITERAL(CodegenValue, .kind = CodegenValueAddress,
+                               .align_log2 = align_log2,
                                .reference = l->reference, .integer = l->offset);
-        return walk_value_from_register_t<Target>(Target::op_laddr(e, l));
+        CodegenValue object =
+            walk_value_from_register_t<Target>(Target::op_laddr(e, l));
+        object.align_log2 = align_log2;
+        return object;
     }
     if (codegen_type_is_float(c, t)) {
         r = Target::op_ftreg(e);
@@ -2976,7 +2982,7 @@ CodegenValue walk_lvalue_store_memory_t(CodegenContext *e, CodegenLvalue *l,
         return walk_value_from_register_t<Target>(snapshot);
     }
     if (codegen_type_is_vector(e->compile_context, t))
-        e->copied_vector = t;
+        codegen_copied_vector_set(e, t, v.align_log2, l->align);
     WalkVolatileCopy target(e, false, is_volatile);
     Target::op_copy(e, rd, rs, codegen_type_size(e->compile_context, t));
     e->copied_vector = 0;
@@ -3574,7 +3580,7 @@ static void walk_argument_slot_store_t(CodegenContext *e, WalkArgument *a,
 
         /* (a vector argument is one value: promotable) */
         if (codegen_type_is_vector(c, t))
-            e->copied_vector = t;
+            codegen_copied_vector_set(e, t, v.align_log2, l.align);
         if (a->size)
             Target::op_copy(e, rd, rs, a->size);
         e->copied_vector = 0;
@@ -3758,7 +3764,7 @@ static bool walk_memory_call_inline_t(CodegenContext *e, uint32_t n, int kind,
 
                     if (codegen_type_is_vector(c, pointee) &&
                         codegen_type_size(c, pointee) == len)
-                        e->copied_vector = pointee;
+                        codegen_copied_vector_set(e, pointee, 0, 1);
                 }
                 Target::op_copy(e, rd, rs, len);
                 e->copied_vector = 0;
@@ -4049,20 +4055,22 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
         em_abi(e, ft);
         Target::op_classify(e, at, &args[i],
                             (f->flags & cc::AstTypeFlagVariadic) && i >= f->n);
+        if (f->flags & cc::AstTypeFlagVariadic)
+            virbuild_variadic_argument(e, &args[i]);
         CodegenValue v = walk_value_emit_t<Target>(e, an);
         WalkVolatileCopy source(e, walk_volatile_object(c, an), false);
         walk_argument_slot_store_t<Target>(e, &args[i], at, v);
     }
     /* Windows: _setjmp(buffer) is told its caller's frame too, which longjmp unwinds to, as
        cl and clang do (MinGW's header passes it itself: two arguments) */
-    if (CODEGEN_IS_WIN64(c) && direct_sym && !musttail && na == 1 &&
+    if (CODEGEN_IS_WINDOWS(c) && direct_sym && !musttail && na == 1 &&
         !c->syms[direct_sym].body &&
         c->syms[direct_sym].sc != cc::AstStorageStatic &&
         codegen_name_is_underscore_setjmp(c->syms[direct_sym].name)) {
         cc::AstQualifiedType buffer = N(c->lists[x->b])->ty;
         Target::op_classify(e, buffer, &args[na], false);
         walk_argument_slot_store_t<Target>(e, &args[na], buffer,
-                                           Target::op_frame(e, false, 0));
+                                           virbuild_jump_frame(e));
         na++;
     }
     if (rec_) {
@@ -6392,7 +6400,7 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
         Target::op_store(e, r, &at, 8);
         Target::op_tfree(e, r);
         if (walk_type_is_in_memory_t<Target>(e, rt) &&
-            (!CODEGEN_IS_WIN64(c) || c->o->microsoft_abi)) {
+            (!CODEGEN_IS_WINDOWS(c) || c->o->microsoft_abi)) {
             e->call_destination = at.offset;
             CodegenValue done = walk_value_emit_t<Target>(e, x->b);
 

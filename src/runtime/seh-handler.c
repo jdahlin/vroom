@@ -1,5 +1,6 @@
 /*
  * __vccxx_handler: the language handler of a vcc function with landing pads on x86_64-pc-windows-msvc
+ * and aarch64-pc-windows-msvc
  * (doc/PLAN-msvc.md, "Exceptions").  The function's .xdata names it (.seh_handler, UNW_FLAG_UHANDLER |
  * EHANDLER) and holds, as handler data, the RVA of the function's call-site table, the format of an
  * Itanium LSDA: 0xff, 0xff (or 0x9b and the type table's offset), 0x01, length, then per call site
@@ -19,7 +20,7 @@
  * The object is in the frame that threw it and is never moved, so the landing pad that ends in a handler
  * runs on top of all the frames that were unwound (__vccxx_enter_pad): with its function's registers but
  * the stack below them.  The function sets its stack back when the handler has ended
- * (__vccxx_end_catch).  As the pad, rax is the Caught record and edx the type's index.
+ * (__vccxx_end_catch).  As the pad, rax (arm64: x0) is the Caught record and edx (w1) the type's index.
  *
  * What a handler has caught is in the state of Microsoft's library too (_CreateFrameInfo and
  * __current_exception), where `throw;`, std::current_exception() and the handlers of its own compiler
@@ -28,7 +29,8 @@
 #include "runtime-internal.h"
 
 /* EXCEPTION_RECORD, RUNTIME_FUNCTION and DISPATCHER_CONTEXT, Windows' field names in lower case:
-   https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64 */
+   https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64
+   https://learn.microsoft.com/en-us/cpp/build/arm64-exception-handling */
 typedef struct Record {
     vccrt_u32 code, flags;
     struct Record *inner;
@@ -37,7 +39,11 @@ typedef struct Record {
     vccrt_u64 information[15];
 } Record;
 typedef struct {
-    vccrt_u32 begin_address, end_address, unwind_data;
+    vccrt_u32 begin_address;
+#ifndef __aarch64__
+    vccrt_u32 end_address;
+#endif
+    vccrt_u32 unwind_data;
 } RuntimeFunction;
 typedef struct {
     vccrt_u64 control_pc, image_base;
@@ -47,7 +53,23 @@ typedef struct {
     void *language_handler;
     const vccrt_u32 *handler_data;
     void *history_table;
+#ifdef __aarch64__
+    vccrt_u32 scope_index;
+    unsigned char control_pc_is_unwound;
+    /* x19 to x29 and d8 to d15 of the frame */
+    const vccrt_u64 *nonvolatile_registers;
+#endif
 } Dispatcher;
+
+/* what a landing pad of the frame is entered with (seh-pad.S, seh-pad-arm64.S) */
+static const vccrt_u64 *pad_registers(const Dispatcher *dispatch)
+{
+#ifdef __aarch64__
+    return dispatch->nonvolatile_registers;
+#else
+    return dispatch->context_record;
+#endif
+}
 
 enum { UNWINDING = 2, EXIT_UNWIND = 4, TARGET_UNWIND = 0x20 };
 enum { CONTINUE_SEARCH = 1 };
@@ -70,7 +92,11 @@ enum {
     UNWIND_COUNT
 };
 /* the stack pointer in longjmp's _JUMP_BUFFER, which its record's first word points to */
-enum { JUMP_RSP = 2 };
+#ifdef __aarch64__
+enum { JUMP_SP = 14 };
+#else
+enum { JUMP_SP = 2 };
+#endif
 
 typedef struct {
     vccrt_u32 attributes, destructor, forward, catchable_types;
@@ -114,8 +140,8 @@ typedef struct Caught {
 /* the handlers of this module that are active */
 static _Thread_local Caught *innermost;
 
-extern void __vccxx_run_pad(vccrt_u64 pad, const vccrt_u64 *context);
-extern void __vccxx_enter_pad(vccrt_u64 pad, const vccrt_u64 *context,
+extern void __vccxx_run_pad(vccrt_u64 pad, const vccrt_u64 *registers);
+extern void __vccxx_enter_pad(vccrt_u64 pad, const vccrt_u64 *registers,
                               Caught *caught, vccrt_u64 selector);
 extern void RtlUnwindEx(void *frame, void *target, Record *record, void *value,
                         void *context, void *history);
@@ -377,7 +403,7 @@ static void jumped(const Record *record, const void *frame)
 {
     const vccrt_u64 *buffer = (const vccrt_u64 *)record->information[0];
     while (innermost && innermost->frame == frame &&
-           (vccrt_u64)innermost < buffer[JUMP_RSP])
+           (vccrt_u64)innermost < buffer[JUMP_SP])
         end_catch(innermost, 0);
 }
 
@@ -392,7 +418,7 @@ static void clean_up(const Record *record, const Dispatcher *dispatch)
         return;
     /* std::uncaught_exceptions(), until the cleanup ends */
     ++*__processing_throw();
-    __vccxx_run_pad(site.pad, dispatch->context_record);
+    __vccxx_run_pad(site.pad, pad_registers(dispatch));
     --*__processing_throw();
 }
 
@@ -432,7 +458,7 @@ int __vccxx_handler(Record *record, void *frame, void *context,
                site_find(dispatch, &site)) {
         /* (until the handler begins) */
         ++*__processing_throw();
-        __vccxx_enter_pad(site.pad, dispatch->context_record,
+        __vccxx_enter_pad(site.pad, pad_registers(dispatch),
                           (Caught *)record->information[CAUGHT],
                           record->information[SELECTOR]);
     }

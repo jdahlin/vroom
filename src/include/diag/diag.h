@@ -14,6 +14,7 @@
 #include <stdint.h>
 
 #include "common/attributes.h"
+#include "common/message.h"
 #include "common/region.h"
 #include "common/span.h"
 #include "diag/warning-choice.h"
@@ -47,6 +48,15 @@ struct Options {
     int argc{};
     common::VspanRange<const WarningChoice> warnings; /* in order */
     bool warnings_off{};                              /* -w */
+    /* -verify: nothing is printed; the diagnostics are compared with the
+       comments' directives of these prefixes (0: not verifying) */
+    const char *const *verify_prefixes{};
+    int verify_prefix_count{};
+    unsigned verify_ignored{}; /* -verify-ignore-unexpected: 1 << 0 errors,
+                                  1 warnings, 2 remarks, 3 notes */
+    int *verify_problems{};    /* ... how many differences there are */
+    const common::MessageSink
+        *verify_messages{}; /* what takes them; null: errfd */
     int fatal_continue{}; /* -E text: a fatal error (file not found) does not end the TU, as clang */
 };
 

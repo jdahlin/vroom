@@ -94,6 +94,9 @@ const char *Lowering::no_tail_call(Expression e, bool non_throwing_callee,
 {
     if (back_end.exceptions() && !non_throwing_callee && function_terminates)
         return "a musttail call that needs a terminate pad";
+    if (function_filters && !non_throwing_callee)
+        return "a musttail call in a function with a dynamic exception "
+               "specification";
     if (variadic)
         return "a musttail call to a variadic function";
     const bool passes_memory = vir::target_is_wasm(back_end.target());

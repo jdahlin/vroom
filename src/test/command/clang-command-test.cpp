@@ -322,6 +322,29 @@ void optimizations()
           "-fstack-protector-strong");
 }
 
+void expected_diagnostics()
+{
+    const command::ParsedCommand parsed =
+        parse({"-c", "a.cc", "-Xclang", "-verify=one,two,one", "-Xclang",
+               "-verify-ignore-unexpected=note,warning"});
+    const vroom::ExpectedDiagnostics &expected =
+        parsed.invocation()->diagnostics.expected;
+    check(expected.prefixes.size() == 2 && expected.prefixes[1] == "two" &&
+              expected.notes_ignored && expected.warnings_ignored &&
+              !expected.errors_ignored && !expected.remarks_ignored,
+          "-verify's prefixes, each once, and what is let be");
+    const command::ParsedCommand alone = parse({"-c", "a.cc", "-verify"});
+    check(alone.invocation()->diagnostics.expected.prefixes.size() == 1 &&
+              alone.invocation()->diagnostics.expected.prefixes[0] ==
+                  "expected",
+          "-verify's own prefix");
+    refuses({"-c", "a.cc", "-verify=1a"},
+            "invalid value '1a' in '-verify=': a prefix begins with a letter "
+            "and has letters, digits, '-' and '_'");
+    refuses({"-c", "a.cc", "-verify-ignore-unexpected=x"},
+            "invalid value 'x' in '-verify-ignore-unexpected=x'");
+}
+
 void not_implemented()
 {
     constexpr std::string_view lto =
@@ -346,9 +369,6 @@ void not_implemented()
         check(parse(quiet).status == vroom::Status::Ok &&
                   parse(quiet).diagnostics.all().empty(),
               "no warning when it was taken back, or none is wanted");
-    says({"-c", "a.cc", "-Xclang", "-verify"}, vroom::Severity::Warning,
-         "-verify is not implemented yet: no message is compared with those "
-         "expected");
     refuses({"-c", "a.c", "-finput-charset=latin1"},
             "invalid value 'latin1' in '-finput-charset=latin1'");
     refuses({"-c", "a.c", "-fexcess-precision=none"},
@@ -447,7 +467,9 @@ void linker_options()
                "-Wl,-Bsymbolic-functions", "-Wl,--no-relax", "-Wl,-Map,m",
                "-Wl,--threads=4", "-Wl,-S", "-Wl,-O1", "-Wl,--hash-style=both",
                "-Wl,--no-eh-frame-hdr", "-static-libstdc++", "-nostdlib++",
-               "-fuse-ld=lld", "-Wl,--orphan-handling=warn"});
+               "-fuse-ld=lld", "-Wl,--orphan-handling=warn",
+               "-Wl,--emit-relocs", "-Wl,-z,nodelete", "-Wl,--exclude-libs,ALL",
+               "-Wl,--exclude-libs=a.a:b.a"});
     check(parsed.invocation() != nullptr, "ld's options through clang");
     if (!parsed.invocation())
         return;
@@ -458,7 +480,10 @@ void linker_options()
               elf->build_id == "sha1" &&
               elf->symbolic == vroom::SymbolicBinding::Functions &&
               elf->hash == vroom::SymbolHash::Both && !elf->eh_frame_header &&
-              elf->orphan_sections == vroom::OrphanSections::Warn,
+              elf->orphan_sections == vroom::OrphanSections::Warn &&
+              elf->relocations_kept && elf->never_unloaded &&
+              elf->excluded_archives.size() == 2 &&
+              elf->excluded_archives[1] == "a.a:b.a",
           "what only ELF has");
     check(link.required_symbols.size() == 1 &&
               link.required_symbols[0] == "main" && !link.relaxes &&
@@ -590,6 +615,16 @@ void language_options()
               cxx.family.flexible_array_strictness == 3 &&
               cxx.handlers_ignored,
           "the options of C and C++");
+    check(!cxx.sized_deallocation &&
+              cxx_of(parse({"-c", "a.cc", "-fsized-deallocation"}))
+                      .sized_deallocation == true &&
+              cxx_of(parse({"-c", "a.cc", "-faligned-allocation"}))
+                      .aligned_new == true,
+          "the options of new and delete");
+    check(cxx_of(parse({"-c", "a.mm"})).objective &&
+              cxx_of(parse({"-c", "-x", "objective-c++", "a"})).objective &&
+              !cxx_of(parse({"-c", "a.cc"})).objective,
+          "Objective-C++ by its suffix and by -x");
     refuses({"-fstrict-flex-arrays=4", "-c", "a.c"},
             "invalid value '4' in '-fstrict-flex-arrays=4'");
     const command::ParsedCommand ansi = parse({"-c", "a.c", "-ansi"});
@@ -1050,6 +1085,7 @@ int main()
     math();
     machine();
     optimizations();
+    expected_diagnostics();
     not_implemented();
     output_names();
     emulations();

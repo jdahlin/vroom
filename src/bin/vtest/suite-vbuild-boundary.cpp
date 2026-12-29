@@ -61,7 +61,8 @@
  *               --shared-time-limit=1 or a command of the build ends a compile, or the server, or stops it, and the build is still the compiles alone
  *   differs     differs-*.cpp with differs.h, one of which has __TIME__: --verify-shared fails the build
  *   case-NAME   cases/NAME.txt, a build in one file (case_units): all.h, a.h, b.h, c.h and the units, in which
- *               something is looked for before, or after, what another file or the unit has of it
+ *               something is looked for before, or after, what another file or the unit has of it; own.h, if there
+ *               is one, is the commands' own -include file ("shared-own": the unit shares that and not all.h)
  * A build is run at -j 1, and at -j 6 with --verify-shared, which leaves the output of the compile alone in place:
  * the first run is the one that compares what a child wrote.
  */
@@ -121,6 +122,9 @@ struct Build {
     bool changed = false; /* the build rewrites changed-generated.h */
     bool appearing = false; /* ... and there is none before */
     bool linked = false;    /* ... but a symbolic link to where it is made */
+    char *own = nullptr;    /* the command's own -include file, before it */
+    char *own_pch =
+        nullptr;            /* ... and that file precompiled, as CMake has it */
     bool quoted = false;    /* -MQ beside -MT */
     bool discarded = false; /* -MF /dev/null */
     bool restored =
@@ -197,6 +201,14 @@ void flags_of(const Build &build, const Unit &unit,
         /* (a file beside the unit is found by the search path too) */
         flags->push_back(text_dup("-I"));
         flags->push_back(text_dup(build.headers));
+        if (build.own_pch) {
+            flags->push_back(text_dup("-include-pch"));
+            flags->push_back(text_dup(build.own_pch));
+        }
+        if (build.own) {
+            flags->push_back(text_dup("-include"));
+            flags->push_back(text_dup(build.own));
+        }
         return;
     }
     flags->push_back(text_dup("-include"));
@@ -530,7 +542,8 @@ char *build_and_compare(Build &build, int jobs)
                 continue;
             compiles++;
             const char *last = strrchr(line, '\t');
-            shared += last && !strcmp(last, "\tshared");
+            shared += last && (!strcmp(last, "\tshared") ||
+                               !strcmp(last, "\tshared-own"));
         }
         free(rows);
         /* (one that failed has no row) */
@@ -639,9 +652,25 @@ void fixture_units(Build *build, const char *name)
     }
 }
 
+/* own.h precompiled by `source`, a file with nothing in it (CMake's
+   cmake_pch.hxx.cxx) */
+bool own_precompiled(Build *build, const char *source)
+{
+    char *output = text_format("%s/own.pch", build->directory);
+    common::vector<char *> argv;
+    argv.push_back(text_dup("v++"));
+    flags_of(*build, Unit{}, &argv);
+    for (const char *word : {"-x", "c++-header", "-c", source, "-o",
+                             static_cast<const char *>(output)})
+        argv.push_back(text_dup(word));
+    driver::Environment e = {.outfd = 1, .errfd = 2, .direct_output = true};
+    build->own_pch = output;
+    return driver::job_run(static_cast<int>(argv.size()), argv.data(), &e) == 0;
+}
+
 /* the build of cases/NAME.txt: what the case is, then its files, each behind
-   a line `//--- FILE`; all.h is the -include file; false when it cannot be
-   written */
+   a line `//--- FILE`; all.h is the -include file, own.h the commands' own,
+   precompiled when there is an own.cxx; false when it cannot be written */
 bool case_units(Build *build, const char *name)
 {
     constexpr const char *marker = "//--- ";
@@ -654,6 +683,7 @@ bool case_units(Build *build, const char *name)
     build->headers = build->directory;
     char *at = strstr(text, marker);
     bool written = at;
+    char *precompiles = nullptr;
     while (at && written) {
         char *file = at + strlen(marker);
         char *body = strchr(file, '\n');
@@ -670,6 +700,10 @@ bool case_units(Build *build, const char *name)
             fclose(f);
         if (at)
             *at = *marker;
+        if (!strcmp(file, "own.h"))
+            build->own = text_dup(to);
+        if (!strcmp(file, "own.cxx"))
+            precompiles = text_dup(to);
         if (!strstr(file, ".cpp")) {
             free(to);
             continue;
@@ -686,6 +720,9 @@ bool case_units(Build *build, const char *name)
         build->units.push_back(unit);
     }
     free(text);
+    if (written && precompiles)
+        written = own_precompiled(build, precompiles);
+    free(precompiles);
     return written;
 }
 

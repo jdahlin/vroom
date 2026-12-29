@@ -96,6 +96,12 @@ namespace codegen
 /* Windows x64 (MinGW-w64, PLAN-win64.md): the OS branches (COFF, SEH unwind directives, the
  * Microsoft calling convention, LLP64) */
 #define CODEGEN_IS_WIN64(c) ((c)->o->target == pp::PpWin64)
+/* Windows, either CPU: what is the OS's and not the CPU's (COFF, LLP64, the
+ * CRT's tables); the calling convention and frames of the two differ */
+#define CODEGEN_IS_WINDOWS(c) pp::target_is_windows((c)->o->target)
+/* Windows on arm64 (doc/PLAN-win-arm64.md): AAPCS64 with variadic arguments
+ * in the general registers and on the stack, x18 the TEB's */
+#define CODEGEN_IS_WINARM64(c) ((c)->o->target == pp::PpWinArm64)
 /* WebAssembly, either width (doc/PLAN-wasm.md): arch/wasm/vir/ lowers VIR to
  * the assembler's text; where the walker asks "not x86-64" it gets arm64's
  * answers unless this is asked first */
@@ -104,7 +110,7 @@ namespace codegen
 #define CODEGEN_HAS_GNU_DIRECTIVES(c) (CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c))
 /* -g's DWARF version: -gdwarf-N, else clang's default (MinGW 4, else 5); below 5 the main file is .file 1 */
 #define CODEGEN_DWARF_VERSION(c)                                               \
-    ((c)->o->dbg_version ? (c)->o->dbg_version : CODEGEN_IS_WIN64(c) ? 4 : 5)
+    ((c)->o->dbg_version ? (c)->o->dbg_version : CODEGEN_IS_WINDOWS(c) ? 4 : 5)
 
 /*
  * Whether the symbol's definition is in this TU's object: a defined or
@@ -114,10 +120,25 @@ namespace codegen
  * visibility, its address through the GOT under -fPIE and -fPIC.
  */
 /* a symbol offset the relocation itself can carry: ELF RELA 32 bits here, a
- * Mach-O ARM64_RELOC_ADDEND 24 bits signed (clang adds the rest in code) */
+ * Mach-O ARM64_RELOC_ADDEND 24 bits signed, arm64 COFF the 21 bits of adrp's
+ * own field (clang adds the rest in code) */
+constexpr int64_t codegen_symbol_offset_bits(bool darwin, bool windows_arm64)
+{
+    if (darwin)
+        return 24;
+    if (windows_arm64)
+        return 21;
+    return 32;
+}
 #define CODEGEN_SYMBOL_OFFSET_FITS(c, off)                                     \
-    (CODEGEN_IS_DARWIN(c) ? (off) >= -(1 << 23) && (off) < (1 << 23)           \
-                          : (off) >= INT32_MIN && (off) <= INT32_MAX)
+    ((static_cast<int64_t>(off) >>                                             \
+      (codegen_symbol_offset_bits(CODEGEN_IS_DARWIN(c),                        \
+                                  CODEGEN_IS_WINARM64(c)) -                    \
+       1)) == 0 ||                                                             \
+     (static_cast<int64_t>(off) >>                                             \
+      (codegen_symbol_offset_bits(CODEGEN_IS_DARWIN(c),                        \
+                                  CODEGEN_IS_WINARM64(c)) -                    \
+       1)) == -1)
 #define T(c, t) AST_TYPE_OF(c, t)
 #define KIND(c, t) AST_TYPE_KIND_OF(c, t)
 
@@ -407,6 +428,8 @@ struct CodegenUnit {
         inline_parameter_reads; /* parameter references outside a direct (void)param discard */
     uint8_t *
         once; /* VIR lowering on: per function, bit 0 when its one reference is a direct call (codegen_function_once_flags), bit 1 when it calls setjmp (prepass); else NULL */
+    /* per symbol: a static variable whose loads are its initial value (codegen_unwritten_statics); or NULL */
+    uint8_t *unwritten_statics;
     /* VIR lowering on (with once): the direct call graph the prepass records, per
 	   function its size with the callees it inlines and its recursion group, computed
 	   on first use (codegen_inline_size, codegen_recursion_group) */
@@ -504,6 +527,8 @@ struct CodegenValue {
     uint8_t kind; /* V_* */
     uint8_t register_number,
         register_high; /* CODEGEN_VALUE_REGISTER: r; CODEGEN_VALUE_REGISTER_PAIR: r (low), r2 (high) */
+    uint8_t
+        align_log2; /* of a value in memory: what its address is aligned to (0: not known) */
     uint32_t reference; /* CODEGEN_VALUE_ADDRESS */
     I128
         integer; /* CODEGEN_VALUE_CONSTANT value / CODEGEN_VALUE_ADDRESS addend */
@@ -641,6 +666,8 @@ struct CodegenContext {
     bool access_is_pointer; /* ... and whether it is of a pointer type */
     cc::AstQualifiedType
         copied_vector; /* the 16-byte vector type a copy moves, or 0 */
+    uint32_t copied_from_align,
+        copied_to_align; /* ... and what its two addresses are aligned to */
     uint32_t
         current_location; /* innermost statement being generated (diagnostics) */
     uint32_t reuse_from,
@@ -695,6 +722,9 @@ struct CodegenContext {
     uint32_t result_registers;
     bool
         discarded_scalar; /* lowering exposed an already-emitted unused scalar result */
+    /* arm64: from x29 to the arguments on the stack: past the frame record,
+       and Windows' 64 bytes of a variadic function's register words */
+    int32_t incoming_arguments_offset;
     int64_t variadic_register_save_slot; /* variadic register save area */
     int named_general_register_count,
         named_stack_bytes; /* variadic: named GPR args, named stack bytes */
@@ -758,8 +788,9 @@ struct CodegenContext {
     bool
         msabi; /* X86: the next WALK_LOWER(classify/call/params/va_*) uses the Microsoft x64 convention
 				   (the walker sets it from cc_func_abi right before each; PLAN-win64.md WIN2) */
-    struct EmSwitchValuesData
-        *switch_values; /* accepted tables of this real function */
+    common::vector<uint32_t>
+        function_data; /* function-data.cpp: the constant words behind the function */
+    uint32_t function_data_symbol;
 
     /* the record_count elements at records */
     auto records_range() const
@@ -1009,6 +1040,15 @@ struct CodegenLvalue {
     uint64_t record_size;
 };
 
+/* the next copy moves a vector of type t from an address aligned to 1 << from_log2 to one aligned to `to` */
+inline void codegen_copied_vector_set(CodegenContext *e, cc::AstQualifiedType t,
+                                      uint32_t from_log2, uint32_t to)
+{
+    e->copied_vector = t;
+    e->copied_from_align = 1U << from_log2;
+    e->copied_to_align = std::max(to, 1U);
+}
+
 /* a member or an element `bytes` into the object at l: aligned as far as that offset keeps l's alignment */
 static inline void codegen_lvalue_advance(CodegenLvalue *l, uint64_t bytes)
 {
@@ -1038,22 +1078,10 @@ struct CodegenEhNode {
 
 /* ---------------- across files ---------------- */
 
-/* opt/switch-values.c: bounded integer-result tables, no AST mutation. */
-struct EmSwitchValuesRecipe {
-    I128 lo;
-    uint64_t values[256], fallback;
-    cc::AstQualifiedType ty;
-    uint32_t destination;
-    uint16_t slots;
-    uint8_t selector_bits, element_bytes;
-    bool is_return;
-};
-VPRIV bool em_switch_values_plan(cc::Unit *c, uint32_t n,
-                                 EmSwitchValuesRecipe *r);
-VPRIV bool em_switch_values_queue(CodegenContext *e, uint32_t n,
-                                  const EmSwitchValuesRecipe *r);
-VPRIV void em_switch_values_reset(CodegenContext *e);
-VPRIV void em_switch_values_emit(CodegenContext *e);
+/* function-data.cpp: the constant words of the function's `data` instructions, one object behind it */
+VPRIV void function_data_queue(CodegenContext *e, uint32_t symbol,
+                               const uint32_t *words, uint32_t count);
+VPRIV void function_data_emit(CodegenContext *e);
 /* tu.c */
 VPRIV void *codegen_memory_reserve(size_t n);
 /* unit-emit.cpp: a definition emitted whether or not anything refers to it */
@@ -1366,6 +1394,10 @@ static inline uint32_t codegen_label_count(const cc::Unit *c)
     return c->nlabel;
 }
 VPRIV const Attrs *codegen_symbol_attributes(const cc::Unit *c, uint32_t s);
+static inline bool codegen_function_is_naked(const cc::Unit *c, uint32_t s)
+{
+    return (codegen_symbol_attributes(c, s)->flags & CcAttributeFlagNaked) != 0;
+}
 /* the scope symbol's handlers: (type symbol or 0, label) pairs; NULL when s is not a catch scope */
 static inline const uint32_t *codegen_catch_scope(cc::Unit *c, uint32_t s,
                                                   uint32_t *count)
@@ -1711,6 +1743,9 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
                                         uint32_t align);
 VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
                                             uint32_t s, bool fini);
+/* the .pushsection of function s's jump tables */
+VPRIV void codegen_jump_table_section_append(cc::Unit *c, common::Buffer *b,
+                                             uint32_t s);
 /* arch/a64/codegen/darwin.cpp */
 VPRIV void a64_darwin_start_table_append(cc::Unit *c, common::Buffer *b,
                                          const CodegenUnit &unit);
@@ -1787,6 +1822,8 @@ VPRIV bool codegen_target_supports_bitint(cc::Unit *c);
 VPRIV void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c,
                                         uint32_t s);
 VPRIV uint8_t *codegen_function_once_flags(cc::Unit *c);
+/* unwritten-statics.cpp */
+VPRIV uint8_t *codegen_unwritten_statics(cc::Unit *c);
 #ifndef WALK_INLINE_ONCE_MAX
 #define WALK_INLINE_ONCE_MAX                                                   \
     4000 /* under VIR: a static function with one call */

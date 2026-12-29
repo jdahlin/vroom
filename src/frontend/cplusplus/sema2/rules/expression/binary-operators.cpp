@@ -362,8 +362,14 @@ Analysed<Expression> ExpressionRules::pointer_operation(Location at,
         Expression promoted = conversions.promote_enumeration(integer);
         Expression offset =
             conversions.integral(promoted, context.difference_type());
-        return new (context) BinaryExpression(at, op, pointer, offset,
-                                              pointer.type().unqualified());
+        Expression sum = new (context) BinaryExpression(
+            at, op, pointer, offset, pointer.type().unqualified());
+        /* [expr.sub]/1: "The expression E1 is sequenced before the
+           expression E2", E2 the pointer too ([impl.clang]: of a sum
+           likewise) */
+        if (!x.as_pointer())
+            context.mark_right_first(sum);
+        return sum;
     }
     return pointer_comparison(at, op, left, right);
 }

@@ -26,6 +26,30 @@ static void predeclare_size_t(Context &context, SyntaxElement written)
                                    Type::fundamental(context.size_type()));
 }
 
+/* [ext:clang_objective_c]: ... and of Objective-C's typedef-names, pointers
+   to the classes its runtime defines */
+static void predeclare_objective_c(Context &context, SyntaxElement written)
+{
+    if (!context.has_objective_c())
+        return;
+    struct Predeclared {
+        const char *type;
+        const char *to;
+    };
+    static constexpr auto types = std::to_array<Predeclared>({
+        {.type = "id", .to = "objc_object"},
+        {.type = "Class", .to = "objc_class"},
+        {.type = "SEL", .to = "objc_selector"},
+    });
+    const Location at = context.location(written);
+    for (const Predeclared &p : types) {
+        const Class to =
+            context.declare_class(at, context.name_of(p.to), ClassKey::Struct);
+        context.declare_type_alias(at, context.name_of(p.type),
+                                   context.pointer_to(Type::of_class(to)));
+    }
+}
+
 /* [basic.link]/1: one declaration of the translation unit's sequence; the
    syntax before the next one is not read again (Context::keeps_syntax) */
 static void sequence_declaration(Context &context,
@@ -45,7 +69,9 @@ void analyse_leading_declarations(Context &context,
 {
     if (parsed.empty())
         return;
-    predeclare_size_t(context, SyntaxElement(SyntaxRef(parsed[0])));
+    const SyntaxElement first{SyntaxRef(parsed[0])};
+    predeclare_size_t(context, first);
+    predeclare_objective_c(context, first);
     DeclarationRules declarations(context);
     for (NodeIndex node : parsed)
         sequence_declaration(context, declarations, syntax::Declaration(node));
@@ -54,8 +80,10 @@ void analyse_leading_declarations(Context &context,
 void analyse_translation_unit(Context &context, syntax::TranslationUnit written,
                               uint32_t leading)
 {
-    if (!leading)
+    if (!leading) {
         predeclare_size_t(context, written);
+        predeclare_objective_c(context, written);
+    }
     DeclarationRules declarations(context);
     /* [module.global.frag]/1: its declarations are attached to the global
        module; the module-declaration it needs is after it (clang's words) */

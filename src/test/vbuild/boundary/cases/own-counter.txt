@@ -1,0 +1,16 @@
+the commands' own -include file counts: only it can be shared
+//--- own.h
+#pragma once
+enum { first = __COUNTER__ };
+//--- all.h
+#include "a.h"
+//--- a.h
+#pragma once
+inline int one() { return 1; }
+//--- u1.cpp
+// shared-own
+#include "a.h"
+int f() { return one() + __COUNTER__; }
+//--- u2.cpp
+// shared-own
+int g() { return __COUNTER__ + first; }

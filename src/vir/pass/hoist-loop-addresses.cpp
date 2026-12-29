@@ -41,22 +41,6 @@ struct Work {
     uint32_t count;
 };
 
-/* the block that holds value v (the blocks are in the order of their values) */
-uint32_t block_of(const vir::Function *f, uint32_t v)
-{
-    uint32_t lo = 0, hi = f->block_count;
-
-    while (hi - lo > 1) {
-        uint32_t m = lo + (hi - lo) / 2;
-
-        if (f->blocks[m].first <= v)
-            lo = m;
-        else
-            hi = m;
-    }
-    return lo;
-}
-
 /* the instructions that make an address from invariant parts */
 bool address_kind(const vir::Insn &in)
 {
@@ -76,11 +60,7 @@ bool address_kind(const vir::Insn &in)
 /* value v does not change in the loop: a constant, or made outside it, or moved already */
 bool invariant(const LoopFinder &finder, const Work *work, uint32_t v)
 {
-    const vir::Function *f = finder.f;
-
-    if (v < f->constant_count)
-        return true;
-    if (finder.in_loop[block_of(f, v)] != finder.stamp)
+    if (finder.is_outside(v))
         return true;
     for (uint32_t i = 0; i < work->count; i++)
         if (work->moves[i].insn == v)
@@ -233,7 +213,7 @@ bool apply(vir::Function *f, vir::PassContext *ctx, const Work *work,
         rebuild[b] = 0;
     for (uint32_t i = 0; i < work->count; i++) {
         rebuild[work->moves[i].pre] = 1;
-        rebuild[block_of(f, work->moves[i].insn)] = 1;
+        rebuild[vir::block_holding(f, work->moves[i].insn)] = 1;
     }
     /* (the arithmetic now runs where the loop's zero-trip path did not: no promise of no
        overflow, SPEC R2) */

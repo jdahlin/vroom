@@ -1,0 +1,47 @@
+; PASSES: canon,byte-order
+; CHANGES: no
+; the lowest byte is lost: it is no byte swap; nor is a shift by 7
+vir 1
+target x86_64-linux
+sig %f = (int, int) -> int
+func @f %f{
+b0:
+  v0:i64 = param 0.0
+  v20:ptr = param 1.0
+  v1:i32 = trunc v0
+  v2:i32 = and v1, 16711680:i32
+  v3:i32 = lshr v2, 8:i32
+  v4:i32 = lshr v1, 24:i32
+  v5:i32 = or v3, v4
+  v6:i32 = shl v1, 8:i32
+  v7:i32 = and v6, 16711680:i32
+  v8:i32 = or v5, v7
+  store.4 v20, v8 align 4
+  v9:i32 = shl v1, 23:i32
+  v10:i32 = or v8, v9
+  v11:i64 = ext.4u v10
+  ret v11
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = and v2, 16711680
+  v4:i32 = lshr v3, 8
+  v5:i32 = lshr v2, 24
+  v6:i32 = or v4, v5
+  v7:i32 = shl v2, 8
+  v8:i32 = and v7, 16711680
+  v9:i32 = or v6, v8
+  store.4 v1, v9 align 4
+  v10:i32 = shl v2, 23
+  v11:i32 = or v9, v10
+  v12:i64 = ext.4u v11
+  ret v12
+}

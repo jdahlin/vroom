@@ -103,6 +103,8 @@ struct CxxOptions {
     bool rtti = true;
     std::optional<bool> char8_type;
     std::optional<bool> aligned_new;
+    std::optional<bool> sized_deallocation; /* empty: the standard's */
+    bool objective = false; /* Objective-C++: its macros, types and blocks */
     bool operator_names = true; /* `and`, `or`, `not` are operators */
     bool matrix_types = false;
     /* a template's errors are found though nothing instantiates it */
@@ -240,7 +242,8 @@ struct PreprocessorOptions {
     common::VspanRange<const PathPrefix> shown_prefixes; /* the last wins */
     PrecompiledHeader precompiled;
     MacroListing macro_listing = MacroListing::None;
-    bool includes_listed = false; /* each header read, by its depth */
+    bool includes_listed = false;         /* each header read, by its depth */
+    bool skipped_includes_listed = false; /* ... and each its guard skips */
     bool predefined_macros = true;
     bool threads = false;       /* the headers may be asked for _REENTRANT's */
     bool keep_comments = false; /* in preprocessed output */
@@ -463,6 +466,18 @@ ProcessorChoices choices_unsupported(const CodegenSettings &settings,
 using diag::WarningChoice;
 using diag::WarningState;
 
+/* A source whose comments say which diagnostics it has (clang's -verify): in
+   place of its diagnostics, the result has how they differ from those */
+struct ExpectedDiagnostics {
+    /* "expected" of expected-error; empty: nothing is compared */
+    common::VspanRange<const std::string_view> prefixes;
+    /* those that no comment names are let be */
+    bool errors_ignored = false;
+    bool warnings_ignored = false;
+    bool remarks_ignored = false;
+    bool notes_ignored = false;
+};
+
 /* Which diagnostics are made.  How they look is the front end's */
 struct DiagnosticOptions {
     common::VspanRange<const WarningChoice> warnings; /* in order: last wins */
@@ -472,6 +487,7 @@ struct DiagnosticOptions {
     uint32_t error_limit = 20; /* 0: none */
     bool spelling_corrected = true; /* "did you mean" */
     uint32_t spelling_limit = 50;   /* so many times; 0: always */
+    ExpectedDiagnostics expected;
 };
 
 /* The files one compile writes; an empty path is a file not asked for.  They

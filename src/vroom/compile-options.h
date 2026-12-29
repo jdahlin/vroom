@@ -56,6 +56,8 @@ struct PreprocessorSetup {
     List<const char *> directories, frameworks, embed_directories;
     cplusplus::FrontEndOptions front_end; /* a C++ source's */
     common::vector<const char *> absent;  /* each from malloc */
+    /* the differences from ExpectedDiagnostics; -1: not compared (yet) */
+    int unexpected = -1;
 };
 
 void preprocessor_setup(const CompileJob &job, const CompileTarget &target,

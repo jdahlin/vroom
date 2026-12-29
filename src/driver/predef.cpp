@@ -152,7 +152,7 @@ VPRIV void predef_build(driver::Job *job)
         job->pp_options.ndd_order =
             static_cast<int>(driver::predef_order_darwin.size());
         base = driver::predef_darwin;
-    } else if (job->target_win64) {
+    } else if (job->target_windows) {
         job->pp_options.dd_order = driver::predef_order_win64.data();
         job->pp_options.ndd_order =
             static_cast<int>(driver::predef_order_win64.size());
@@ -178,6 +178,10 @@ VPRIV void predef_build(driver::Job *job)
         common::buffer_append(&job->predefines,
                               driver::predef_msvc_delta.data(),
                               driver::predef_msvc_delta.size());
+    if (job->target_msvc && !job->target_x64 && !job->undefine_predefined)
+        common::buffer_append(&job->predefines,
+                              driver::predef_msvc_arm64_delta.data(),
+                              driver::predef_msvc_arm64_delta.size());
     if (job->target_msvc && !job->cxx && !job->undefine_predefined)
         common::buffer_string_append(&job->predefines, predef_msvc_c_keywords);
     if (job->cxx && !job->undefine_predefined) {
@@ -192,7 +196,7 @@ VPRIV void predef_build(driver::Job *job)
             t = pp::PpDarwin;
         } else if (job->target_msvc) {
             t = driver::MsvcPredefTarget;
-        } else if (job->target_win64) {
+        } else if (job->target_windows) {
             t = pp::PpWin64;
         } else if (job->target_x64) {
             t = pp::PpLinuxX8664;
@@ -251,7 +255,7 @@ VPRIV void predef_build(driver::Job *job)
         if (job->strict_standard)
             common::buffer_string_append(
                 &job->predefines,
-                job->target_win64
+                job->target_windows
                     ? "#define __STRICT_ANSI__ 1\n#undef WIN32\n#undef "
                       "WIN64\n#undef WINNT\n"
                     : "#define __STRICT_ANSI__ 1\n#undef linux\n#undef unix\n");
@@ -261,7 +265,7 @@ VPRIV void predef_build(driver::Job *job)
             long_long = 2;
         if (job->standard == 23)
             driver::predef_c23_append(&job->predefines, long_long,
-                                      job->target_win64);
+                                      job->target_windows);
     } else if (!job->undefine_predefined && !job->asm_mode) {
         common::buffer_string_append(
             &job->predefines,
@@ -273,15 +277,57 @@ VPRIV void predef_build(driver::Job *job)
         common::buffer_string_append(&job->predefines,
                                      "#define __EXCEPTIONS 1\n");
     if (job->cxx && !job->undefine_predefined) {
-        bool aligned_new = true;
+        /* (the last of an option's spellings decides; none: the edition's
+           rows) */
+        const char *aligned_new = "";
+        const char *sized_deallocation = "";
         const auto arguments =
             common::vspan(job->cxx_arguments, job->cxx_argument_count);
-        for (const char *a : arguments)
-            if (!strcmp(a, "-faligned-new") || !strcmp(a, "-fno-aligned-new"))
-                aligned_new = a[2] == 'a';
-        if (!aligned_new)
-            common::buffer_string_append(&job->predefines,
-                                         "#undef __cpp_aligned_new\n");
+        for (const char *a : arguments) {
+            if (!strcmp(a, "-faligned-new") ||
+                !strcmp(a, "-faligned-allocation"))
+                aligned_new = "#undef __cpp_aligned_new\n"
+                              "#define __cpp_aligned_new 201606L\n";
+            else if (!strcmp(a, "-fno-aligned-new") ||
+                     !strcmp(a, "-fno-aligned-allocation"))
+                aligned_new = "#undef __cpp_aligned_new\n";
+            else if (!strcmp(a, "-fsized-deallocation"))
+                sized_deallocation =
+                    "#undef __cpp_sized_deallocation\n"
+                    "#define __cpp_sized_deallocation 201309L\n";
+            else if (!strcmp(a, "-fno-sized-deallocation"))
+                sized_deallocation = "#undef __cpp_sized_deallocation\n";
+        }
+        /* (clang's -Wno-deprecated takes back what <ext/hash_map> and the like
+           ask before they warn) */
+        const char *deprecated = "";
+        for (const char *a : common::vspan(job->warning_arguments,
+                                           job->warning_argument_count)) {
+            if (!strcmp(a, "-Wno-deprecated"))
+                deprecated = "#undef __DEPRECATED\n";
+            else if (!strcmp(a, "-Wdeprecated"))
+                deprecated = "";
+        }
+        common::buffer_string_append(&job->predefines, deprecated);
+        common::buffer_string_append(&job->predefines, aligned_new);
+        common::buffer_string_append(&job->predefines, sized_deallocation);
+        if (job->objective_cxx)
+            common::buffer_string_append(
+                &job->predefines,
+                "#define __OBJC__ 1\n"
+                "#define OBJC_NEW_PROPERTIES 1\n"
+                "#define IBAction void)__attribute__((ibaction)\n"
+                "#define IBInspectable\n"
+                "#define IBOutlet __attribute__((iboutlet))\n"
+                "#define IBOutletCollection(ClassName) "
+                "__attribute__((iboutletcollection(ClassName)))\n"
+                "#define IB_DESIGNABLE\n"
+                "#define __autoreleasing "
+                "__attribute__((objc_ownership(autoreleasing)))\n"
+                "#define __strong __attribute__((objc_ownership(strong)))\n"
+                "#define __unsafe_unretained "
+                "__attribute__((objc_ownership(none)))\n"
+                "#define __weak __attribute__((objc_ownership(weak)))\n");
     }
     job->pp_options.ms_pragma = job->cxx && job->target_msvc;
     /* (after C++'s rows: a wasm OS changes some of them) */
@@ -293,8 +339,10 @@ VPRIV void predef_build(driver::Job *job)
         job->pp_options.target = pp::PpWasm64;
     } else if (job->darwin) {
         job->pp_options.target = pp::PpDarwin;
-    } else if (job->target_win64) {
-        job->pp_options.target = pp::PpWin64;
+    } else if (job->target_windows) {
+        job->pp_options.target = pp::PpWinArm64;
+        if (job->target_x64)
+            job->pp_options.target = pp::PpWin64;
     } else if (job->target_x64) {
         job->pp_options.target = pp::PpLinuxX8664;
     } else {
@@ -312,7 +360,7 @@ VPRIV void predef_build(driver::Job *job)
         common::buffer_string_append(&job->predefines,
                                      "#define __OPTIMIZE_SIZE__ 1\n");
     if ((job->pie || job->pic) && !job->undefine_predefined &&
-        !job->target_win64) { /* Windows: always __PIC__ 2 (the table) */
+        !job->target_windows) { /* Windows: always __PIC__ 2 (the table) */
         std::array<char, 160> b;
         int l = 0;
         if (job->pie) {
@@ -365,7 +413,7 @@ VPRIV void predef_build(driver::Job *job)
             &job->predefines, job->darwin, job->target_linux,
             job->unsigned_char,
             job->target_x64 || job->target_wasm
-                ? job->math_flags & ~(job->target_win64 ? 32 | 8 : 32)
+                ? job->math_flags & ~(job->target_windows ? 32 | 8 : 32)
                 : job->math_flags); /* no __ARM_FP_FAST on x86, no _REENTRANT on Windows */
     if (job->darwin && job->macos_minimum_version &&
         !job->undefine_predefined) {
@@ -387,7 +435,7 @@ VPRIV void predef_build(driver::Job *job)
                  vv, vv);
         common::buffer_string_append(&job->predefines, b.data());
     }
-    if (((job->target_x64 && !job->target_win64) || job->target_wasm) &&
+    if (((job->target_x64 && !job->target_windows) || job->target_wasm) &&
         job->short_wchar &&
         !job->undefine_predefined) /* (Windows' wchar_t is 2 bytes already) */
         common::buffer_string_append(
@@ -448,7 +496,7 @@ VPRIV void predef_build(driver::Job *job)
         if (job->general_regs_only || job->no_mmx)
             common::buffer_string_append(&job->predefines, "#undef __MMX__\n");
     }
-    if (job->cfi && !job->undefine_predefined && !job->target_win64)
+    if (job->cfi && !job->undefine_predefined && !job->target_windows)
         common::buffer_string_append(
             &job->predefines,
             "#define __GCC_HAVE_DWARF2_CFI_ASM 1\n"); /* Windows: SEH, not CFI */

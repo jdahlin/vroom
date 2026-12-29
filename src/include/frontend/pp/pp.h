@@ -116,6 +116,7 @@ struct Opts : diag::Options {
     int ndd_order{};
     int comments{}; /* -C: comments in the -E text (not in directives or macro arguments) */
     int show_includes{}; /* -H: each file entered, dots for its depth, to errfd */
+    int show_skipped_includes{}; /* ... and the files a guard or #pragma once skips */
     int deps{}; /* -M/-MD: files skipped by guard or #pragma once are dependencies too */
     int markers{}; /* -E without -P: GNU line markers (# N "file" flags), 2 with -undef */
     unsigned predef_cmdl{},
@@ -147,7 +148,15 @@ static inline lex::IdentifierCharacters identifier_characters(const pp::Opts *o)
             .universal_names = !o->no_universal_names};
 }
 
-enum { PpLinuxAarch64, PpDarwin, PpLinuxX8664, PpWin64, PpWasm32, PpWasm64 };
+enum {
+    PpLinuxAarch64,
+    PpDarwin,
+    PpLinuxX8664,
+    PpWin64,
+    PpWasm32,
+    PpWasm64,
+    PpWinArm64
+};
 /* WebAssembly, either width (wasm32 is ILP32, wasm64 LP64; doc/PLAN-wasm.md) */
 constexpr bool target_is_wasm(int target)
 {
@@ -156,6 +165,18 @@ constexpr bool target_is_wasm(int target)
 /* the x86-64 CPU, any OS: x86-64 Linux, or Windows x64 through MinGW-w64
    (PP_WIN64: x86_64-w64-mingw32, LLP64; PLAN-win64.md) */
 #define PP_IS_X86_64(t) ((t) == pp::PpLinuxX8664 || (t) == pp::PpWin64)
+/* the arm64 CPU, any OS */
+constexpr bool target_is_arm64(int target)
+{
+    return target == PpLinuxAarch64 || target == PpDarwin ||
+           target == PpWinArm64;
+}
+/* Windows, either CPU: LLP64, COFF, 16-bit wchar_t (PP_WIN_ARM64:
+   aarch64-pc-windows-msvc alone; doc/PLAN-win-arm64.md) */
+constexpr bool target_is_windows(int target)
+{
+    return target == PpWin64 || target == PpWinArm64;
+}
 
 /* set by the front end (a constructor): __has_builtin is 1 for a name it implements */
 extern int (*builtin_known)(const char *name);
@@ -189,16 +210,22 @@ void prefix_track(Context *p);
 struct PrefixWithin {
     uint64_t in_effect = 0; /* equal numbers: the same */
     uint32_t tokens = 0;    /* made so far */
-    bool c_linkage = false; /* apart: it is nothing to many files */
+    /* apart, as they are nothing to many files: */
+    bool c_linkage = false;
+    uint64_t visibility = 0;  /* #pragma GCC visibility */
+    uint64_t diagnostics = 0; /* the preprocessor's: #pragma diagnostic */
     /* the preprocessor's: where the file was found, from which its
        #include_next goes on */
     int32_t search_directory = 0;
 };
+/* which of them the declarations of a file go by */
+struct PrefixDeclares {
+    bool linkage, visibility;
+};
 struct PrefixAround {
     PrefixWithin (*within)(void *context);
-    /* the tokens made since `tokens` declare something that has a language
-       linkage */
-    bool (*has_linkage)(void *context, uint32_t tokens);
+    /* ... of the tokens made since `tokens` */
+    PrefixDeclares (*declares)(void *context, uint32_t tokens);
     void *context;
 };
 /* from prefix_track on */
@@ -215,6 +242,14 @@ bool pragmas_in_effect(const Context *p);
 /* a typedef at `loc` is in a namespace or another scope: when its #ifndef's
    macro is the one another file declares it by, the name is not that one's */
 void prefix_declared_in_scope(const Context *p, uint32_t loc);
+/* the name of the file `loc` is in is made part of the unit (__FILE__).  A
+   file read before the unit has the path the unit reaches it by only until
+   then: prefix_path_misread, null when it is so of each */
+void prefix_path_read(const Context *p, uint32_t loc);
+const char *prefix_path_misread(const Context *p);
+/* a diagnostic at `loc`, in a system header, goes by the #pragma diagnostic
+   around the file: it hides the others whatever they say */
+void prefix_diagnostics_read(const Context *p, uint32_t loc);
 /* the first use of a hidden macro, "" if none */
 const char *prefix_hidden_macro(Context *p);
 /* a macro that a shown file read otherwise than a unit reading the shown
@@ -283,6 +318,9 @@ void header_cache_statistics_format(char *buf, size_t n);
 int error_count(const pp::Context *p);
 /* where this unit's diagnostics go (diag/diag.h) */
 diag::Engine *diagnostics(pp::Context *p);
+/* the unit's end: the count of its diagnostics (diag::summary_print) or,
+   with -verify, how they differ from what its comments expect */
+void diagnostics_finish(pp::Context *p);
 const diag::Engine *diagnostics(const pp::Context *p);
 
 /* bytes that no pp_close() gives back: the process's, and of the lexer this
@@ -291,6 +329,8 @@ size_t memory_kept();
 
 /* is loc in a system header */
 int location_is_in_system_header(const pp::Context *p, uint32_t loc);
+/* whether both are in one file, included once */
+bool locations_share_file(const pp::Context *p, uint32_t a, uint32_t b);
 /* is loc in the main file (not a header, not <built-in>) */
 int location_is_in_main_file(const pp::Context *p, uint32_t loc);
 /* where the file loc is in was included, 0 if it was not */

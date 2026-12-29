@@ -6,6 +6,8 @@
 #pragma once
 #include <bit>
 
+#include "vir/edit.h"
+#include "vir/target-traits.h"
 #include "vir/vir.h"
 
 namespace vir
@@ -57,10 +59,11 @@ inline uint32_t pinnable_operands(const vir::Insn &in)
    and 2^31 where it is added or subtracted.  arm64: compares, additions and subtractions
    take 12 bits, or 12 shifted by 12; a multiplier is made by movz, so one of more than 16 bits
    costs two; the bitwise ones' immediates are repeated runs of ones, not looked at here) */
-inline bool constant_is_pinned(bool x64, const vir::Insn &user,
+inline bool constant_is_pinned(const vir::Function *f, const vir::Insn &user,
                                const vir::Insn &c)
 {
     if (c.op == vir::Op::Iconst) {
+        const bool is_wide = vir::target_traits(f).wide_immediates;
         uint64_t u = 0;
 
         if (c.type == vir::Type::I32) {
@@ -76,10 +79,10 @@ inline bool constant_is_pinned(bool x64, const vir::Insn &user,
         if (c.type == vir::Type::Ptr)
             return false;
         /* (2^31 added is -2^31 subtracted: x86-operators) */
-        if (x64 && u == uint64_t{1} << 31 &&
+        if (is_wide && u == uint64_t{1} << 31 &&
             (user.op == vir::Op::Add || user.op == vir::Op::Sub))
             return false;
-        if (x64)
+        if (is_wide)
             return u != static_cast<uint64_t>(static_cast<int32_t>(u));
         if (user.op == vir::Op::Mul)
             return u & ~0xffffull && !std::has_single_bit(u);
@@ -90,6 +93,18 @@ inline bool constant_is_pinned(bool x64, const vir::Insn &user,
     if (c.op == vir::Op::Fconst)
         return c.b || c.c;
     return c.op == vir::Op::Symaddr;
+}
+
+/* the value of the Fconst k, made in a register before instruction at */
+inline uint32_t float_constant_make(vir::Editor &ed, vir::Insn k, uint32_t at)
+{
+    vir::Type bits = vir::Type::I64;
+    if (k.type == vir::Type::F32)
+        bits = vir::Type::I32;
+    const uint32_t made = ed.insert(
+        vir::Insn{.op = vir::Op::Iconst, .type = bits, .b = k.b, .c = k.c}, at);
+    return ed.insert(
+        vir::Insn{.op = vir::Op::Bitcast, .type = k.type, .a = made}, at);
 }
 
 } // namespace vir

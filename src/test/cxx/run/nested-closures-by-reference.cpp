@@ -1,5 +1,5 @@
 // What nested lambdas capture by reference, a vector class whose lanes are read through branches
-// (vir/pass-table's promote-freed): corners that all three calls read, written once.
+// (slot-promotion.cpp): corners that all three calls read, written once.
 struct Two {
     float a, b;
     float operator[](int i) const { return i < 1 ? a : b; }

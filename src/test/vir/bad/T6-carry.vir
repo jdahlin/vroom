@@ -1,0 +1,14 @@
+; a carry that is not right behind its sum
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = add v0, v0
+  v2:i64 = xor v0, v0
+  v3:i32 = carry v1
+  ret v0
+}
+; ---
+@f b0.3: T6: carry: not right behind the add, sub, addc or subb it reads

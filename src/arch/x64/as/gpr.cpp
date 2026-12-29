@@ -436,6 +436,25 @@ static int x64_mov_extend(as::Context *a, int from, int to, bool sx, as::XOp *o)
                  .reg = o[1].reg, .rm = &o[0], .rex8 = as::rex8(&o[0])));
     }
 }
+/* test of an immediate and a register or memory */
+static int x64_test_immediate(as::Context *a, int z, const as::XOp *s,
+                              as::XOp *d)
+{
+    int64_t c = 0;
+    as::XForm f =
+        F(.w = z == 8, .opsz16 = z == 2, .rex8 = as::rex8(d), .immsgn = 1);
+
+    as::x64_imm(a, s, &f, &c);
+    f.imm = c, f.isz = z == 8 ? 4 : z;
+    f.nop = 1;
+    if (d->kind == as::XkReg && d->reg == 0 && !d->hi8) {
+        f.op = z == 1 ? common::text_bytes("\xa8") : common::text_bytes("\xa9");
+        return as::x64_emit(a, &f);
+    }
+    f.op = z == 1 ? common::text_bytes("\xf6") : common::text_bytes("\xf7");
+    f.reg = 0, f.rm = d;
+    return as::x64_emit(a, &f);
+}
 
 static int x64_test_register(as::Context *a, int z, as::XOp *s, as::XOp *d)
 {
@@ -678,24 +697,8 @@ VPRIV int x64_i_int(as::Context *a, char *mn, as::XOp *o, int nops)
                     return x64_operands_refused(a);
                 if (s->kind == as::XkMem)
                     s = &o[1], d = &o[0];
-                if (s->kind == as::XkImm) {
-                    int64_t c = 0;
-                    as::XForm f = F(.w = z == 8, .opsz16 = z == 2,
-                                    .rex8 = as::rex8(d), .immsgn = 1);
-
-                    as::x64_imm(a, s, &f, &c);
-                    f.imm = c, f.isz = z == 8 ? 4 : z;
-                    if (d->kind == as::XkReg && d->reg == 0 && !d->hi8) {
-                        f.op = z == 1 ? common::text_bytes("\xa8")
-                                      : common::text_bytes("\xa9"),
-                        f.nop = 1;
-                        return as::x64_emit(a, &f);
-                    }
-                    f.op = z == 1 ? common::text_bytes("\xf6")
-                                  : common::text_bytes("\xf7"),
-                    f.nop = 1, f.reg = 0, f.rm = d;
-                    return as::x64_emit(a, &f);
-                }
+                if (s->kind == as::XkImm)
+                    return x64_test_immediate(a, z, s, d);
                 return x64_test_register(a, z, s, d);
             }
             {
@@ -1021,6 +1024,8 @@ int x64_op(as::Context *a, as::X64Op op, int size, as::XOp *o)
         return 0;
     if (op <= as::X64oCmp)
         return as::x64_alu(a, op, size, o, 2);
+    if (op == as::X64oTest && o[0].kind == as::XkImm)
+        return x64_test_immediate(a, size, &o[0], &o[1]);
     if (op == as::X64oTest)
         return x64_test_register(a, size, &o[0], &o[1]);
     if (op == as::X64oMov)

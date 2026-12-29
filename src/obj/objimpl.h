@@ -83,6 +83,16 @@ struct CoffSehFrame {
         count_of_ops; /* its codes: operations, not UNWIND_INFO's 16-bit slots */
     int32_t frame_code; /* the SET_FPREG code (index in the frame), -1 none */
     uint8_t handles_unwind, handles_except, in_epilogue;
+    uint32_t first_epilogue; /* arm64 */
+};
+/* arm64: the unwind code of one instruction, and an epilogue: its codes, in
+   the order of its instructions (unwind-arm64.cpp) */
+struct CoffSehArm64Code {
+    uint8_t bytes[4];
+    uint8_t length;
+};
+struct CoffSehArm64Epilogue {
+    uint32_t label, first, count;
 };
 struct CoffFileName {
     const char *name;
@@ -92,11 +102,20 @@ struct CoffState {
     obj::Vector<obj::CoffFileName> files;
     obj::Vector<obj::CoffSehFrame> frames;
     obj::Vector<obj::CoffSehCode> codes;
+    obj::Vector<obj::CoffSehArm64Code> arm64_codes;
+    obj::Vector<obj::CoffSehArm64Epilogue> arm64_epilogues;
     int32_t current; /* the open frame, -1 none */
     uint32_t late_sections[8],
         late_count; /* written after the sections coff_finish creates (coff_section_late) */
     char message[320]; /* a message with a name in it (coff_seh_*) */
 };
+/* platform/win/unwind-arm64.cpp: f's .xdata record into frag, the function
+   ending at the label `end`; null or a message */
+VPRIV const char *coff_arm64_unwind_info_write(obj::ElfObj *o,
+                                               obj::CoffSehFrame *f,
+                                               uint32_t frag, uint32_t end);
+/* arch/a64/obj/fixup.cpp: a relocation relative to its place */
+VPRIV int a64_pcrel(uint32_t t);
 /* platform/win/coff.cpp */
 VPRIV obj::CoffState *coff_state(obj::ElfObj *o);
 VPRIV uint32_t coff_fragment_latest(obj::ElfObj *o, uint32_t sec);

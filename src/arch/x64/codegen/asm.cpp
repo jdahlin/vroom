@@ -1,4 +1,5 @@
 /* vcc code generator, x86-64: inline asm in AT&T syntax (for -S) */
+#include <bit>
 #include <array>
 #include "common/literal.h"
 #include "x64-internal.h"
@@ -211,7 +212,14 @@ VPRIV void x64_callee_save_use(CodegenContext *e, int r)
         return; /* (print.c saves what the body writes) */
     if (r == Rbx || (r == Rbp && context->stack_pointer_frame) ||
         (r >= R12 && r <= R15)) {
-        if (!context->callee_save_slots[r])
+        const uint32_t bit = uint32_t{1} << r;
+
+        if (context->pushed_registers & bit)
+            return;
+        if (static_cast<uint32_t>(std::popcount(context->pushed_registers)) <
+            context->push_room)
+            context->pushed_registers |= bit;
+        else if (!context->callee_save_slots[r])
             context->callee_save_slots[r] = walk_slot_permanent(e, 8, 8);
     }
 }

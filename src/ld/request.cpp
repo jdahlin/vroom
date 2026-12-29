@@ -31,6 +31,7 @@ static void elf_options_apply(ld::Options &to, const ElfLinkOptions &elf)
     ld::texts_keep(elf.version_scripts, to.version_scripts);
     ld::texts_keep(elf.dynamic_lists, to.dynamic_lists);
     ld::texts_keep(elf.dynamic_symbols, to.dynamic_symbols);
+    ld::texts_keep(elf.excluded_archives, to.excluded_archives);
     to.script = ld::text_keep(elf.linker_script);
     to.orphan_handling = static_cast<int>(elf.orphan_sections);
     to.no_dynlinker = !elf.interpreted;
@@ -44,6 +45,8 @@ static void elf_options_apply(ld::Options &to, const ElfLinkOptions &elf)
     to.old_dtags = elf.run_path_is_old;
     to.no_relro = !elf.relocated_read_only;
     to.znow = elf.bound_at_start;
+    to.znodelete = elf.never_unloaded;
+    to.emit_relocations = elf.relocations_kept;
     to.notext = elf.text_relocations;
     to.no_apply_dynamic_relocations = !elf.dynamic_relocations_applied;
     to.pic_veneers = elf.position_independent_veneers;

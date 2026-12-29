@@ -1,0 +1,19 @@
+cxx-objective-c-interface.cpp:25:1: error: duplicate interface definition for class 'A' [ext.clang]
+   25 | @interface A
+      | ^
+cxx-objective-c-interface.cpp:5:12: note: previous definition is here
+    5 | @interface A;
+      |            ^
+cxx-objective-c-interface.cpp:28:12: error: Objective-C declarations may only appear in global scope [ext.clang]
+   28 | @interface C
+      |            ^
+cxx-objective-c-interface.cpp:32:12: error: redefinition of 'S' as different kind of symbol [ext.clang]
+   31 | struct S {};
+      |        - previous definition is here
+   32 | @interface S
+      |            ^
+cxx-objective-c-interface.cpp:31:8: note: previous definition is here
+cxx-objective-c-interface.cpp:34:4: error: cannot initialize a variable of type 'B *' with an lvalue of type 'A *' [dcl.init]
+   34 | B *b = a;
+      |    ^
+4 errors generated.

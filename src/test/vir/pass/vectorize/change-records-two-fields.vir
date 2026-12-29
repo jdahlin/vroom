@@ -1,0 +1,133 @@
+; PASSES: canon,vectorize
+; CHANGES: yes
+; EQUIV: @f 3 4 9
+; both fields of a record read and written: two vectors and shuffles, one check of the ranges for both
+vir 1
+target x86_64-linux
+sig %s = (int, int, int) -> none
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  br b1(0)
+b1(v10:i64):
+  v92:i32 = icmp.sge v10, v2
+  brif v92, b3, b2
+b2:
+  v11:i64 = mul v10, 8
+  v12:ptr = ptradd v0, v11
+  v13:ptr = ptradd v1, v11
+  v14:f32 = load.4 v12
+  v15:ptr = ptradd v12, 4
+  v16:f32 = load.4 v15
+  v17:f32 = fmul v14, v16
+  v18:f32 = fadd v14, v16
+  store.4 v13, v17
+  v19:ptr = ptradd v13, 4
+  store.4 v19, v18
+  v91:i64 = add v10, 1
+  br b1(v91)
+b3:
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int, int) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  br b1
+b1:
+  v3:i32 = icmp.slt 0, v2
+  v4:i32 = icmp.sge v2, 8
+  v5:i32 = and v4, v3
+  brif v5, b3, b2
+b2:
+  br b9(0)
+b3:
+  v6:i64 = and v2, -8
+  v7:i64 = shl v6, 2
+  v8:i64 = lshr v7, 2
+  v9:i64 = sub v8, 1
+  v10:i64 = mul v9, 8
+  v11:i64 = add v10, 4
+  v12:i64 = add v11, 4
+  v13:ptr = ptradd v1, v12
+  v14:i64 = lshr v7, 2
+  v15:i64 = sub v14, 1
+  v16:i64 = mul v15, 8
+  v17:i64 = add v16, 4
+  v18:i64 = add v17, 4
+  v19:ptr = ptradd v0, v18
+  v20:i32 = icmp.ult v1, v19
+  v21:i32 = icmp.ult v0, v13
+  v22:i32 = and v20, v21
+  brif v22, b4, b5
+b4:
+  br b9(0)
+b5:
+  br b6(v6, 0, v0, v1)
+b6(v23:i64, v24:i64, v25:ptr, v26:ptr):
+  v27:f32x4 = load.4 v25
+  v28:ptr = ptradd v25, 16
+  v29:f32x4 = load.4 v28
+  v30:f32x4 = vshuffle v27, v29, 0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19, 24, 25, 26, 27
+  v31:f32x4 = vshuffle v27, v29, 4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31
+  v32:f32x4 = fmul v30, v31
+  v33:f32x4 = fadd v30, v31
+  v34:f32x4 = vshuffle v32, v33, 0, 1, 2, 3, 16, 17, 18, 19, 4, 5, 6, 7, 20, 21, 22, 23
+  v35:f32x4 = vshuffle v32, v33, 8, 9, 10, 11, 24, 25, 26, 27, 12, 13, 14, 15, 28, 29, 30, 31
+  store.4 v26, v34
+  v36:ptr = ptradd v26, 16
+  store.4 v36, v35
+  v37:ptr = ptradd v25, 32
+  v38:ptr = ptradd v26, 32
+  v39:f32x4 = load.4 v37
+  v40:ptr = ptradd v37, 16
+  v41:f32x4 = load.4 v40
+  v42:f32x4 = vshuffle v39, v41, 0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19, 24, 25, 26, 27
+  v43:f32x4 = vshuffle v39, v41, 4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31
+  v44:f32x4 = fmul v42, v43
+  v45:f32x4 = fadd v42, v43
+  v46:f32x4 = vshuffle v44, v45, 0, 1, 2, 3, 16, 17, 18, 19, 4, 5, 6, 7, 20, 21, 22, 23
+  v47:f32x4 = vshuffle v44, v45, 8, 9, 10, 11, 24, 25, 26, 27, 12, 13, 14, 15, 28, 29, 30, 31
+  store.4 v38, v46
+  v48:ptr = ptradd v38, 16
+  store.4 v48, v47
+  v49:ptr = ptradd v25, 64
+  v50:ptr = ptradd v26, 64
+  v51:i64 = add v23, -8
+  v52:i32 = icmp.ne v51, 0
+  brif v52, b7, b8
+b7:
+  br b6(v51, v24, v49, v50)
+b8:
+  br b9(v6)
+b9(v53:i64):
+  br b10(v53)
+b10(v54:i64) short:
+  v55:i32 = icmp.sge v54, v2
+  brif v55, b12, b11
+b11:
+  v56:i64 = mul v54, 8
+  v57:ptr = ptradd v0, v56
+  v58:ptr = ptradd v1, v56
+  v59:f32 = load.4 v57
+  v60:ptr = ptradd v57, 4
+  v61:f32 = load.4 v60
+  v62:f32 = fmul v59, v61
+  v63:f32 = fadd v59, v61
+  store.4 v58, v62
+  v64:ptr = ptradd v58, 4
+  store.4 v64, v63
+  v65:i64 = add v54, 1
+  br b10(v65)
+b12:
+  ret
+}
+; pass vectorize @f: changed, 94 instructions

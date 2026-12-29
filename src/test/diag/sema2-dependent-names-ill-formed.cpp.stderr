@@ -62,25 +62,25 @@ sema2-dependent-names-ill-formed.cpp:12:51: error: no member named 'nothing' in 
    12 | template <class T> int not_a_member() { return T::nothing; }
       |                                                   ^
    13 | int a = not_a_member<S>();
-      |         - in instantiation of function template specialization 'not_a_member' requested here
-sema2-dependent-names-ill-formed.cpp:13:9: note: in instantiation of function template specialization 'not_a_member' requested here
+      |         - in instantiation of function template specialization 'not_a_member<S>' requested here
+sema2-dependent-names-ill-formed.cpp:13:9: note: in instantiation of function template specialization 'not_a_member<S>' requested here
 sema2-dependent-names-ill-formed.cpp:14:58: error: 'm' following the 'template' keyword does not refer to a template [temp.names]
    14 | template <class T> void not_a_template(T t) { t.template m<int>(); }
       |                                                          ^
    15 | void b() { not_a_template(S{}); }
-      |            - in instantiation of function template specialization 'not_a_template' requested here
-sema2-dependent-names-ill-formed.cpp:15:12: note: in instantiation of function template specialization 'not_a_template' requested here
+      |            - in instantiation of function template specialization 'not_a_template<S>' requested here
+sema2-dependent-names-ill-formed.cpp:15:12: note: in instantiation of function template specialization 'not_a_template<S>' requested here
 sema2-dependent-names-ill-formed.cpp:41:43: error: call to function 'l2' that is neither visible in the template definition nor found by argument-dependent lookup [temp.dep.candidate]
    41 | template <class T> int late(T t) { return l2(t); }
       |                                           ^
   ...
    44 | int r = late(Late::Arg());
-      |         - in instantiation of function template specialization 'late' requested here
-sema2-dependent-names-ill-formed.cpp:44:9: note: in instantiation of function template specialization 'late' requested here
+      |         - in instantiation of function template specialization 'late<Late::Arg>' requested here
+sema2-dependent-names-ill-formed.cpp:44:9: note: in instantiation of function template specialization 'late<Late::Arg>' requested here
 sema2-dependent-names-ill-formed.cpp:47:64: error: constructor initializer 'int' does not name a class [class.base.init]
    47 | template <class T> struct Init : T::Base { Init() : T::Base(), T::Q(2) {} };
       |                                                                ^
    48 | Init<Bases> init;
-      |             - in instantiation of member function 'Init::Init' requested here
-sema2-dependent-names-ill-formed.cpp:48:13: note: in instantiation of member function 'Init::Init' requested here
+      |             - in instantiation of member function 'Init<Bases>::Init' requested here
+sema2-dependent-names-ill-formed.cpp:48:13: note: in instantiation of member function 'Init<Bases>::Init' requested here
 18 errors generated.

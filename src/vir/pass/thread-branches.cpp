@@ -13,7 +13,9 @@
  *
  * A way into m knows c when it is a side of a brif on c, or lies behind a block that is a side of
  * one and has no other way in.  c is the same value, or its comparison with 0, either way round; a c
- * that is a parameter of m is what the way passes, which may be a constant.
+ * that is a parameter of m is what the way passes, and one that m computes from a parameter in a few steps
+ * (condition-chain.h) is known where the way passes a constant.
+ * A block that does nothing but test is jumped past first, which needs no copy (jump-past-tests.cpp).
  * When every way in agrees, m only loses its test.  Else those that know c to be true get a copy of
  * m that goes on to its true side (those that know it false, when none does), and the rest keep m: a
  * later round looks at it again.  No more instructions run than before, but the function grows by a
@@ -24,10 +26,14 @@
  * block, whose ways in lie behind one side each) such a value is a parameter.  With some way in not decided, the
  * side that the copy goes to is where they meet.
  *
+ * A way that is one side of a choice between two values is none (way_is_choice): the choice is if-conversion's.
+ *
  * m is not the header of a loop: a way into the loop past the header makes two entries of it.
  */
 #include "../vir-internal.h"
 #include "block-copy.h"
+#include "condition-chain.h"
+#include "jump-past-tests.h"
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
@@ -121,24 +127,41 @@ Known side_known(const vir::Function *f, uint32_t from, uint32_t to,
     return Known::False;
 }
 
-/* what the way from p into m knows of c */
+/* what m's branch does with the constant that the way from p passes for the parameter it tests */
+Known way_passes(const vir::Function *f, uint32_t p, uint32_t m)
+{
+    const vir::Block &k = f->blocks[m];
+    const vir::Insn &from = f->insns[vir::block_terminator(f, p)];
+    const uint32_t v = f->insns[vir::block_terminator(f, m)].a;
+    const Chain chain = chain_find(f, v, k);
+    int64_t constant = 0;
+    bool taken = false;
+
+    if (!chain.parameter || from.op != vir::Op::Br ||
+        !vir::alias::signed_constant(
+            f, f->extra[from.c + chain.parameter - k.first], &constant) ||
+        !chain_branches(f, chain, f->insns[v].type, constant, &taken))
+        return Known::No;
+    if (taken)
+        return Known::True;
+    return Known::False;
+}
+
+/* what the way from p into m knows of c, m's condition */
 Known way_known(const vir::Function *f, uint32_t p, uint32_t m, Condition c)
 {
     const vir::Block &k = f->blocks[m];
 
+    if (const Known passed = way_passes(f, p, m); passed != Known::No)
+        return passed;
+
     if (c.value >= k.first && c.value < k.first + k.parameter_count) {
         const vir::Insn &from = f->insns[vir::block_terminator(f, p)];
-        int64_t constant = 0;
 
         if (from.op != vir::Op::Br)
             return Known::No;
-        const uint32_t passed = f->extra[from.c + c.value - k.first];
-        if (vir::alias::integer_constant(f, passed, &constant)) {
-            if ((constant != 0) != c.inverted)
-                return Known::True;
-            return Known::False;
-        }
-        const Condition further = condition_of(f, passed);
+        const Condition further =
+            condition_of(f, f->extra[from.c + c.value - k.first]);
         c.value = further.value;
         c.inverted = c.inverted != further.inverted;
     }
@@ -150,6 +173,26 @@ Known way_known(const vir::Function *f, uint32_t p, uint32_t m, Condition c)
             known =
                 side_known(f, f->extra[f->blocks[b].predecessor_first], b, c);
     return known;
+}
+
+/* p only passes m a value, and the branch in front of p goes to m on its other side too: that is a choice between two
+   values, which if-conversion makes a select, a minimum or a maximum of (x < lo ? lo : x), and no way of its own */
+bool way_is_choice(const vir::Function *f, uint32_t p, uint32_t m)
+{
+    const vir::Block &k = f->blocks[p];
+
+    if (k.predecessor_count != 1 || k.insn_count != 1)
+        return false;
+    const vir::Insn &from =
+        f->insns[vir::block_terminator(f, f->extra[k.predecessor_first])];
+    if (from.op != vir::Op::Brif)
+        return false;
+    uint32_t other = from.b;
+    if (other == p)
+        other = from.c;
+    const vir::Insn &out = f->insns[vir::block_terminator(f, other)];
+    return other == m || (f->blocks[other].insn_count == 1 &&
+                          out.op == vir::Op::Br && out.a == m);
 }
 
 /* the ways in that take the copy can: copy_make gives a br or a brif its new target, and nothing
@@ -282,6 +325,14 @@ bool thread_find(vir::Function *f, uint32_t m, Thread *way)
             return false;
         way->known[i] = way_known(f, p, m, c);
         way->count[static_cast<size_t>(way->known[i])]++;
+    }
+    for (uint32_t i = 0; i < way->ways && way->of(Known::No); i++) {
+        if (way->known[i] == Known::No ||
+            !way_is_choice(f, f->extra[k.predecessor_first + i], m))
+            continue;
+        way->count[static_cast<size_t>(way->known[i])]--;
+        way->count[static_cast<size_t>(Known::No)]++;
+        way->known[i] = Known::No;
     }
     if (way->of(Known::No) == way->ways)
         return false;
@@ -561,8 +612,11 @@ bool round_run(vir::Function *f, vir::PassContext *ctx, Round *round)
 
 bool thread_branches_run(vir::Function *f, vir::PassContext *ctx)
 {
-    bool changed = false, passes_alone = false;
+    bool passes_alone = false;
 
+    if (!vir::cfg_build(f) || !vir::dominators_build(f))
+        return false;
+    bool changed = jumps_past_tests(f, ctx);
     for (uint32_t round = 0; round < THREAD_ROUNDS_MAX; round++) {
         Round work;
 

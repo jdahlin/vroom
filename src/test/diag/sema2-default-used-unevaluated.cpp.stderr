@@ -2,20 +2,20 @@ sema2-default-used-unevaluated.cpp:4:43: error: static assertion failed due to r
     4 | template <int N> int no() { static_assert(N < 0); return 0; }
       |                                           ^
     5 | struct S { int x = no<0>(); };
-      |                    - in instantiation of function template specialization 'no' requested here
-sema2-default-used-unevaluated.cpp:5:20: note: in instantiation of function template specialization 'no' requested here
+      |                    - in instantiation of function template specialization 'no<0>' requested here
+sema2-default-used-unevaluated.cpp:5:20: note: in instantiation of function template specialization 'no<0>' requested here
 sema2-default-used-unevaluated.cpp:4:43: error: static assertion failed due to requirement '1 < 0' [dcl.pre]
     4 | template <int N> int no() { static_assert(N < 0); return 0; }
       |                                           ^
   ...
     7 | int f(int = no<1>());
-      |             - in instantiation of function template specialization 'no' requested here
-sema2-default-used-unevaluated.cpp:7:13: note: in instantiation of function template specialization 'no' requested here
+      |             - in instantiation of function template specialization 'no<1>' requested here
+sema2-default-used-unevaluated.cpp:7:13: note: in instantiation of function template specialization 'no<1>' requested here
 sema2-default-used-unevaluated.cpp:4:43: error: static assertion failed due to requirement '2 < 0' [dcl.pre]
     4 | template <int N> int no() { static_assert(N < 0); return 0; }
       |                                           ^
   ...
     9 | struct K { K(int = no<2>()); };
-      |                    - in instantiation of function template specialization 'no' requested here
-sema2-default-used-unevaluated.cpp:9:20: note: in instantiation of function template specialization 'no' requested here
+      |                    - in instantiation of function template specialization 'no<2>' requested here
+sema2-default-used-unevaluated.cpp:9:20: note: in instantiation of function template specialization 'no<2>' requested here
 3 errors generated.

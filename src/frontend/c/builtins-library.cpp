@@ -1,5 +1,6 @@
 /* vcc front end: builtins that are a library call in disguise (strncmp, narrowed and fast math, fabs/copysign); see builtin-table.c for where a builtin's other facts live */
 #include <array>
+#include <string_view>
 #include "cc-internal.h"
 #include "frontend/c/ast-builder.h"
 
@@ -73,35 +74,39 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
                                           size_t len, cc::AstQualifiedType ft,
                                           const cc::IdList *args, uint32_t loc)
 {
-    bool copy = (len == 8 && !memcmp(name, "copysign", 8)) ||
-                (len == 9 && (!memcmp(name, "copysignf", 9) ||
-                              !memcmp(name, "copysignl", 9)));
-    bool abs =
-        (len == 4 && !memcmp(name, "fabs", 4)) ||
-        (len == 5 && (!memcmp(name, "fabsf", 5) || !memcmp(name, "fabsl", 5)));
+    const std::string_view function(name, len);
+    const bool copy = function.starts_with("copysign");
+    const bool abs = function.starts_with("fabs");
     if (!copy && !abs)
         return 0;
-    bool single = name[len - 1] == 'f', extended = name[len - 1] == 'l';
+    /* (the letter of its type in a signature) */
+    std::string_view width = function;
+    width.remove_prefix(copy ? 8 : 4);
+    char letter = 0;
     int selected = 0;
-    if (extended) {
-        selected = cc::AstTypeLongDouble;
-    } else if (single) {
-        selected = cc::AstTypeFloat;
-    } else {
+    if (width.empty()) {
+        letter = 'd';
         selected = cc::AstTypeDouble;
+    } else if (width == "f") {
+        letter = 'f';
+        selected = cc::AstTypeFloat;
+    } else if (width == "l") {
+        letter = 'D';
+        selected = cc::AstTypeLongDouble;
+    } else if (width == "f128" && CC_X86_64(c)) {
+        letter = 'q';
+        selected = cc::AstTypeFloat128;
+    } else {
+        return 0;
     }
-    cc::AstQualifiedType t = cc::type_basic(selected);
+    const bool single = letter == 'f', quad = letter == 'q';
+    const cc::AstQualifiedType t = cc::type_basic(selected);
+    const std::array<char, 4> signature{letter, letter, copy ? letter : '\0'};
     if ((AST_TYPE(c, ft)->flags &
          (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) ||
         args->size() != (copy ? 2 : 1) ||
         !cc::type_is_compatible(
-            c, ft,
-            cc::builtin_signature_function_type(c, copy ? (extended ? "DDD"
-                                                           : single ? "fff"
-                                                                    : "ddd")
-                                                        : (extended ? "DD"
-                                                           : single ? "ff"
-                                                                    : "dd"))))
+            c, ft, cc::builtin_signature_function_type(c, signature.data())))
         return 0;
     cc::Value a{}, b{};
     if (!cc::builtin_has_effects(c, (*args)[0], true) &&
@@ -129,9 +134,10 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
         }
         return (*args)[0];
     }
-    if (extended)
+    if (letter == 'D')
         return 0;
-    if (!CC_X86_64(c) && c->o->target != pp::PpLinuxAarch64)
+    if (!CC_X86_64(c) && c->o->target != pp::PpLinuxAarch64 &&
+        c->o->target != pp::PpWinArm64)
         return 0;
     if (CC_X86_64(c)
             ? !x86_feature_has(cc::x86_features_get(c, c->fn),
@@ -144,11 +150,14 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
     int selected_2 = 0;
     if (single) {
         selected_2 = cc::AstTypeUnsignedInt;
+    } else if (quad) {
+        selected_2 = cc::AstTypeUint128;
     } else {
         selected_2 = cc::AstTypeUnsignedLongLong;
     }
     cc::AstQualifiedType bits = cc::type_basic(selected_2);
-    I128 sign = static_cast<I128>(1) << (single ? 31 : 63);
+    const unsigned sign_bit = single ? 31 : quad ? 127 : 63;
+    const U128 sign = static_cast<U128>(1) << sign_bit;
     std::array<uint32_t, 2> tmp;
     std::array<uint32_t, 2> raw;
     std::array<uint32_t, 2> pre;
@@ -169,11 +178,11 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
     }
     uint32_t value = cc::node_binary_new(
         c, lex::LexTokenAmpersand, bits, cc::node_rvalue(c, raw[0]),
-        cc::node_integer_new(c, sign - 1, bits, loc), loc);
+        cc::node_integer_new(c, static_cast<I128>(sign - 1), bits, loc), loc);
     if (copy) {
         uint32_t source = cc::node_binary_new(
             c, lex::LexTokenAmpersand, bits, cc::node_rvalue(c, raw[1]),
-            cc::node_integer_new(c, sign, bits, loc), loc);
+            cc::node_integer_new(c, static_cast<I128>(sign), bits, loc), loc);
         value =
             cc::node_binary_new(c, lex::LexTokenPipe, bits, value, source, loc);
     }
@@ -200,7 +209,8 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
                                             uint32_t loc)
 {
     if (!c->o->fast_math ||
-        (!CC_X86_64(c) && c->o->target != pp::PpLinuxAarch64))
+        (!CC_X86_64(c) && c->o->target != pp::PpLinuxAarch64 &&
+         c->o->target != pp::PpWinArm64))
         return 0;
     bool power = len == 3 && !memcmp(name, "pow", 3);
     bool root = (len == 4 && !memcmp(name, "sqrt", 4)) ||

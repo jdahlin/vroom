@@ -266,7 +266,10 @@ void ArgumentDependentLookup::for_operands(
     if (!context.early_definitions && !context.watch())
         return;
     operand_count = operands.size();
+    /* (what is asked of them decides no answer: an unknown one may match) */
+    context.aside(true);
     operand_types = told_operands(context, operands.span());
+    context.aside(false);
     if (context.watch())
         with =
             context.searched_with(searched_operands(context, operands.span()));
@@ -438,27 +441,48 @@ static bool may_be_viable(Context &context, Declaration d,
     return in_order || reversed;
 }
 
+/* `d` would be in the answer: the watched unit may not have it, nor what
+   looked it up, and a call may have no use for it (none: true, it is stale) */
+static bool found_since(Context &context, uint32_t number, Declaration d)
+{
+    if (!context.watch())
+        return true;
+    if (uint32_t with = context.early_lookups[number].with) {
+        const Context::SearchedWith &given = context.searches_with[with - 1];
+        /* (one that waits is looked up again when its operands are known) */
+        context.aside(true);
+        const bool may = given.waits || context.may_match(d, given);
+        context.aside(false);
+        if (!may)
+            return false;
+    }
+    (*context.watch()).finds_since(number, d.watched());
+    return false;
+}
+
 /* the class of `searched`, which had no definition then, has one now that
    gives the lookup something: a friend of its own or of a base class, or a
    function of a base class's namespace */
 static bool gives_since(Context &context, Class c, Scope around,
-                        const Context::EarlyLookup &searched)
+                        const Context::EarlyLookup &searched, uint32_t number)
 {
     if (!c.is_defined())
         return false;
     auto friends = c.first_friend();
     while (auto hidden = context.next_hidden_friend(searched.name, friends))
-        if (may_be_viable(context, *hidden, searched))
+        if (may_be_viable(context, *hidden, searched) &&
+            found_since(context, number, *hidden))
             return true;
     Scope region = Declaration(c).scope();
     while (region.kind() != ScopeKind::Namespace)
         region = *region.enclosing();
     if (region.index() != around.index())
         for (Declaration d : context.declared_in(region, searched.name))
-            if (may_be_viable(context, d, searched))
+            if (may_be_viable(context, d, searched) &&
+                found_since(context, number, d))
                 return true;
     for (BaseClass of : c.bases())
-        if (gives_since(context, of.base, around, searched))
+        if (gives_since(context, of.base, around, searched, number))
             return true;
     return false;
 }
@@ -476,17 +500,15 @@ bool ArgumentDependentLookup::early_ones_stale(Context &context)
             while (around.kind() != ScopeKind::Namespace)
                 around = *around.enclosing();
             is_stale = gives_since(context, *region.owner()->as_class(), around,
-                                   searched);
+                                   searched, number);
             region = around;
         }
         for (Declaration d : context.declared_in(region, searched.name))
             is_stale = is_stale || (!d.index().precedes(*context.early_end) &&
-                                    may_be_viable(context, d, searched));
-        if (is_stale && !context.watch())
-            return true;
-        /* (the unit may not have what looked it up) */
+                                    may_be_viable(context, d, searched) &&
+                                    found_since(context, number, d));
         if (is_stale)
-            (*context.watch()).finds_since(number);
+            return true;
         number++;
     }
     return false;
@@ -507,7 +529,8 @@ void ArgumentDependentLookup::record_undefined(Scope of_class)
     context.early_lookups.append({.region = of_class.index(),
                                   .name = name,
                                   .operand_count = operand_count,
-                                  .operands = operand_types});
+                                  .operands = operand_types,
+                                  .with = with});
     if (context.watch())
         (*context.watch()).looks_up(context.early_lookups.size() - 1);
 }
@@ -559,7 +582,8 @@ Optional<Declaration> ArgumentDependentLookup::next()
                                                     .name = name,
                                                     .operand_count =
                                                         operand_count,
-                                                    .operands = operand_types};
+                                                    .operands = operand_types,
+                                                    .with = with};
             if (context.early_definitions &&
                 (context.early_lookups.empty() ||
                  context.early_lookups.back() != searching))

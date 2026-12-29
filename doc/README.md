@@ -50,6 +50,7 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 
 - [SPEC-vir.md](SPEC-vir.md): VIR 1.0 specification
 - [OPTIMIZATION.md](OPTIMIZATION.md): Optimization levels
+- [PLAN-codegen-architecture.md](PLAN-codegen-architecture.md): Code generation: fewer, more general mechanisms, and large C++ programs (steps CA0-CA8)
 - [PLAN-vir-passes.md](PLAN-vir-passes.md): VIR's optimizer: rules for a pass, and compile time
 - [PLAN-vir-inline.md](PLAN-vir-inline.md): Inlining on VIR
 - [PLAN-vir-incremental-canon.md](PLAN-vir-incremental-canon.md): Incremental canon on VIR
@@ -65,6 +66,7 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 - [PLAN-wasm.md](PLAN-wasm.md): WebAssembly as a target: wasm32 and wasm64, C and C++ (steps W0-W12)
 - [PLAN-win64.md](PLAN-win64.md): Windows x64 as a target: MinGW-w64 (`x86_64-w64-mingw32`)
 - [PLAN-msvc.md](PLAN-msvc.md): Windows x64 MSVC target and self-hosting
+- [PLAN-win-arm64.md](PLAN-win-arm64.md): Windows on arm64 (`aarch64-pc-windows-msvc`): the ABI, exceptions, what is left
 - [PLAN-msvc-host.md](PLAN-msvc-host.md): Building vcc with MSVC (host port)
 - [SPEC-wasm-linker.md](SPEC-wasm-linker.md): what the WebAssembly linker does, from public sources and wasm-ld's observed behaviour
 - [SPEC-msvc-mangling.md](SPEC-msvc-mangling.md): Microsoft x64 C++ mangling: implemented rules

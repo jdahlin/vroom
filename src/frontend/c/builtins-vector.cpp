@@ -493,6 +493,40 @@ CC_PRIVATE uint32_t builtin_elementwise_abs_build(cc::Context *c,
 static uint32_t scalar_elementwise(cc::Context *c, int what, uint32_t a,
                                    uint32_t b, uint32_t loc);
 
+/* the lane-wise operation SSE2 has one instruction for, its mnemonic by the
+   lanes' size and sign ("": none), on two vectors of vt; 0: none */
+struct X86LaneOperation {
+    const char *signed_bytes, *unsigned_bytes, *signed_words, *unsigned_words;
+};
+static uint32_t vector_x86_operator(cc::Context *c, const X86LaneOperation &of,
+                                    uint32_t a, uint32_t b,
+                                    cc::AstQualifiedType vt, uint32_t loc)
+{
+    /* (32 bytes: one AVX2 instruction or one a half, as the function's
+       features say; 64 bytes stay vector operations) */
+    const uint64_t size = cc::type_size(c, vt);
+    const cc::AstQualifiedType element = AST_TYPE(c, vt)->base;
+    const uint64_t lane = cc::type_size(c, element);
+    if (!CC_X86_64(c) || (size != 16 && size != 32) || lane > 2)
+        return 0;
+    const char *name = of.unsigned_bytes;
+    if (lane == 2)
+        name = of.unsigned_words;
+    if (cc::type_is_signed(c, element)) {
+        name = of.signed_bytes;
+        if (lane == 2)
+            name = of.signed_words;
+    }
+    if (!*name)
+        return 0;
+    cc::IdList args;
+    cc::id_list_init(c, &args);
+    cc::id_list_append(&args, a);
+    cc::id_list_append(&args, b);
+    const cc::Builtin instruction = {.name = name};
+    return cc::builtin_x86_instruction_build(c, &instruction, &args, vt, loc);
+}
+
 /* __builtin_elementwise_min and _max of two vectors of one integer type:
  * each lane the smaller (larger) of the two, as the vector operations
  * b ^ ((a ^ b) & (a < b)) with the comparison's -1 / 0 lanes as the mask;
@@ -537,6 +571,16 @@ CC_PRIVATE uint32_t vector_minmax(cc::Context *c, bool max, uint32_t a,
                          selected);
         return cc::node_error_new(c, loc);
     }
+    X86LaneOperation x86 = {.signed_bytes = "",
+                            .unsigned_bytes = " pminub",
+                            .signed_words = " pminsw",
+                            .unsigned_words = ""};
+    if (max) {
+        x86.unsigned_bytes = " pmaxub";
+        x86.signed_words = " pmaxsw";
+    }
+    if (const uint32_t made = cc::vector_x86_operator(c, x86, a, b, vt, loc))
+        return made;
     uint32_t pre[2], saved[2], values[2] = {a, b};
     for (int i = 0; i < 2; i++) {
         uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, vt, loc);
@@ -934,6 +978,17 @@ CC_PRIVATE uint32_t vector_saturate(cc::Context *c, bool sub, uint32_t a,
     if (const uint32_t made = cc::vector_wasm_operator(
             c, wasm, operands.data(), operands.size(), vt, loc))
         return made;
+    X86LaneOperation x86 = {.signed_bytes = " paddsb",
+                            .unsigned_bytes = " paddusb",
+                            .signed_words = " paddsw",
+                            .unsigned_words = " paddusw"};
+    if (sub)
+        x86 = {.signed_bytes = " psubsb",
+               .unsigned_bytes = " psubusb",
+               .signed_words = " psubsw",
+               .unsigned_words = " psubusw"};
+    if (const uint32_t made = cc::vector_x86_operator(c, x86, a, b, vt, loc))
+        return made;
     uint32_t pre = 0;
     uint32_t x = cc::vector_hold(c, a, vt, &pre, loc);
     uint32_t y = cc::vector_hold(c, b, vt, &pre, loc);
@@ -1132,12 +1187,12 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
             } else {
                 from = i + n;
             }
-            /* index 0..15: the zero vector (first operand), 16..31: the data */
-            if (from >= 0 && from < 16) {
-                idx[static_cast<size_t>(i)] = 16 + static_cast<int>(from);
-            } else {
-                idx[static_cast<size_t>(i)] = 0;
-            }
+            /* index 0..15: the zero vector (first operand), 16..31: the data.  Any zero byte will do:
+               this one makes the result 16 bytes in a row of the two, which has instructions */
+            auto byte = static_cast<int>(from & 15);
+            if (from >= 0 && from < 16)
+                byte += 16;
+            idx[static_cast<size_t>(i)] = byte;
         }
         uint32_t pre = 0;
         uint32_t v =

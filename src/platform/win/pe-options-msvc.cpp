@@ -149,10 +149,14 @@ static void pe_msvc_runtime_add()
 
     port::process_executable(self.data(), self.size());
     char *last = port::path_last_separator(self.data());
-    if (!last || static_cast<size_t>(last - self.data()) + sizeof "/vccrt.lib" >
-                     self.size())
+    if (!last ||
+        static_cast<size_t>(last - self.data()) + sizeof "/vccrt-arm64.lib" >
+            self.size())
         return;
-    memcpy(last + 1, "vccrt.lib", sizeof "vccrt.lib");
+    if (pe_arm64())
+        memcpy(last + 1, "vccrt-arm64.lib", sizeof "vccrt-arm64.lib");
+    else
+        memcpy(last + 1, "vccrt.lib", sizeof "vccrt.lib");
     if (pe_file_exists(self.data()))
         pe_input_add(pe_strdup(self.data()), false, false, true);
     /* the POSIX spellings the CRT's headers declare (strdup, read, ...) are oldnames.lib's, which cl names in
@@ -264,7 +268,11 @@ static bool pe_msvc_option(int, char **argv, int *i)
             }
         }
     } else if ((v = pe_msvc_value(a, "machine"))) {
-        if (strcasecmp(v, "x64") && strcasecmp(v, "amd64"))
+        if (!strcasecmp(v, "arm64"))
+            pe_machine = ImageFileMachineArm64;
+        else if (!strcasecmp(v, "x64") || !strcasecmp(v, "amd64"))
+            pe_machine = ImageFileMachineAmd64;
+        else
             pe_error("/machine:%s is not supported by vlink", v);
     } else if ((v = pe_msvc_value(a, "base"))) {
         if (!pe_parse_u64(v, &cfg.image_base))

@@ -1,4 +1,4 @@
-cxx-explicit-specialization-after-instantiation.cpp:5:19: error: explicit specialization of 'A' after instantiation [temp.expl.spec]
+cxx-explicit-specialization-after-instantiation.cpp:5:19: error: explicit specialization of 'A<char>' after instantiation [temp.expl.spec]
     5 | template<> struct A<char>;
       |                   ^
 1 error generated.

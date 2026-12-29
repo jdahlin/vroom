@@ -73,8 +73,9 @@ template <class V> void fields_visit(V &visitor, const CxxOptions &options)
 {
     const auto &[family, standard, gnu, exceptions, handlers_ignored,
                  asynchronous_exceptions, rtti, char8_type, aligned_new,
-                 operator_names, matrix_types, uninstantiated, padding,
-                 template_depth, constexpr_depth, constexpr_steps] = options;
+                 sized_deallocation, objective, operator_names, matrix_types,
+                 uninstantiated, padding, template_depth, constexpr_depth,
+                 constexpr_steps] = options;
     visitor(Effect::Everything, family);
     visitor(Effect::Everything, standard);
     visitor(Effect::Everything, gnu);
@@ -84,6 +85,8 @@ template <class V> void fields_visit(V &visitor, const CxxOptions &options)
     visitor(Effect::Everything, rtti);
     visitor(Effect::Everything, char8_type);
     visitor(Effect::Everything, aligned_new);
+    visitor(Effect::Everything, sized_deallocation);
+    visitor(Effect::Everything, objective);
     visitor(Effect::Everything, operator_names);
     visitor(Effect::Everything, matrix_types);
     visitor(Effect::Everything, uninstantiated);
@@ -173,8 +176,8 @@ template <class V>
 void fields_visit(V &visitor, const PreprocessorOptions &options)
 {
     const auto &[actions, directories, embed_directories, shown_prefixes,
-                 precompiled, macro_listing, includes_listed, predefined,
-                 threads, comments, markers] = options;
+                 precompiled, macro_listing, includes_listed, skipped_listed,
+                 predefined, threads, comments, markers] = options;
     visitor(Effect::Everything, actions);
     visitor(Effect::Everything, directories);
     visitor(Effect::Everything, embed_directories);
@@ -182,6 +185,7 @@ void fields_visit(V &visitor, const PreprocessorOptions &options)
     visitor(Effect::Everything, precompiled);
     visitor(Effect::AfterHeaders, macro_listing);
     visitor(Effect::AfterHeaders, includes_listed);
+    visitor(Effect::AfterHeaders, skipped_listed);
     visitor(Effect::Everything, predefined);
     visitor(Effect::Everything, threads);
     visitor(Effect::AfterHeaders, comments);
@@ -315,16 +319,28 @@ template <class V> void fields_visit(V &visitor, const WarningChoice &choice)
 
 /* (a cached result has its diagnostics, so what chooses them counts) */
 template <class V>
+void fields_visit(V &visitor, const ExpectedDiagnostics &expected)
+{
+    const auto &[prefixes, errors, warnings, remarks, notes] = expected;
+    visitor(Effect::Everything, prefixes);
+    visitor(Effect::Everything, errors);
+    visitor(Effect::Everything, warnings);
+    visitor(Effect::Everything, remarks);
+    visitor(Effect::Everything, notes);
+}
+
+template <class V>
 void fields_visit(V &visitor, const DiagnosticOptions &options)
 {
     const auto &[warnings, warnings_off, pedantic_errors, error_limit,
-                 spelling_corrected, spelling_limit] = options;
+                 spelling_corrected, spelling_limit, expected] = options;
     visitor(Effect::Everything, warnings);
     visitor(Effect::Everything, warnings_off);
     visitor(Effect::Everything, pedantic_errors);
     visitor(Effect::Everything, error_limit);
     visitor(Effect::Everything, spelling_corrected);
     visitor(Effect::Everything, spelling_limit);
+    visitor(Effect::Everything, expected);
 }
 
 /* (all Everything: no build has them, so nothing is lost) */

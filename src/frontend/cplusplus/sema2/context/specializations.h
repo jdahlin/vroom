@@ -34,6 +34,10 @@ class Specializations
        written */
     Type written(Template of, CheckedSpan<const TemplateArgument> arguments,
                  uint16_t defaulted = 0);
+    /* the class template's specialization or dependent template-id `named` is
+       named by a template-id that leaves its last `count` arguments to their
+       defaults (Specialization::left_out: the first one's counts) */
+    void left_out(Type named, uint16_t count);
     /* [temp.class], [temp.class.spec]: the class template or partial
        specialization whose definition is the class `pattern` */
     Optional<Template> template_of(Class pattern);

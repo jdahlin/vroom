@@ -147,7 +147,6 @@ class BackEnd final : public codegen::gen::LaneTables
     {
     }
     vir::Target target() const;
-    bool has_popcount(Symbol function);
     /* the widest vector register the function uses, and the widest with
        integer instructions, in bytes (x86-64: 0 without SSE2) */
     struct VectorRegisters {
@@ -202,6 +201,8 @@ class BackEnd final : public codegen::gen::LaneTables
                     const OwnedArray<InstructionOperand> &operands,
                     Symbol function);
     bool windows() const;
+    /* Windows x64's calling convention (arm64's is AAPCS64) */
+    bool microsoft_convention() const;
     /* [basic.stc.thread]: the run-time support of thread_local variables is
        the Itanium ABI's, not Windows' */
     bool thread_runtime() const;
@@ -329,6 +330,8 @@ class BackEnd final : public codegen::gen::LaneTables
     /* a call of `function` is replaced by its body at every level, or at
        none */
     void always_inline(Symbol function);
+    /* a call of `function` is inlined up to the size an `inline` function's is */
+    void inline_written(Symbol function);
     /* [ext:gnu_attributes]: the function's calls and definition keep
        `convention`'s registers */
     void preserve(Symbol function, CallingConvention convention);
@@ -344,6 +347,8 @@ class BackEnd final : public codegen::gen::LaneTables
        though the code does not refer to it */
     void named(Symbol object);
     bool is_unoptimized() const;
+    /* -fstrict-aliasing */
+    bool strict_aliasing() const;
     /* [intro.progress]/1 is made use of: not with -fno-finite-loops */
     bool finite_loops() const;
     /* -fvisibility=, -fvisibility-inlines-hidden */

@@ -343,6 +343,8 @@ static void finish(Reading &reading, std::string_view triple,
         storage.array_copy<std::string_view>(reading.builtins_disabled);
     invocation.diagnostics.warnings =
         storage.array_copy<vroom::WarningChoice>(reading.warnings);
+    invocation.diagnostics.expected.prefixes =
+        storage.array_copy<std::string_view>(reading.expected_prefixes);
 
     if (invocation.inputs.empty())
         reading.report(Severity::Error, "err_drv_no_input_files",

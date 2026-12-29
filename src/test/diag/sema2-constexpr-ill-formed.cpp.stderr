@@ -30,8 +30,8 @@ sema2-constexpr-ill-formed.cpp:20:20: error: constexpr variable 'twice' must be 
       |                    ^       - function parameter 't' with unknown value cannot be used in a constant expression
   ...
    23 | int six = doubled(3);
-      |           - in instantiation of function template specialization 'doubled' requested here
+      |           - in instantiation of function template specialization 'doubled<int>' requested here
 sema2-constexpr-ill-formed.cpp:20:28: note: function parameter 't' with unknown value cannot be used in a constant expression
 sema2-constexpr-ill-formed.cpp:18:34: note: declared here
-sema2-constexpr-ill-formed.cpp:23:11: note: in instantiation of function template specialization 'doubled' requested here
+sema2-constexpr-ill-formed.cpp:23:11: note: in instantiation of function template specialization 'doubled<int>' requested here
 7 errors generated.

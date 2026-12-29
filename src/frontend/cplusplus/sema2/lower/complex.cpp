@@ -209,7 +209,7 @@ void ComplexLowering::runtime(Expression e, const Part &p, const Pair &x,
         return;
     }
     codegen::gen::Signature shape;
-    if (lowering.back_end.windows())
+    if (lowering.back_end.microsoft_convention())
         shape.microsoft();
     shape.result(result.passing);
     OwnedArray<Value> words;

@@ -105,10 +105,17 @@ struct DeclarationNode : StatementNode {
 
 /* [stmt.block]: a compound statement of these statements */
 struct CompoundNode : StatementNode {
-    CompoundNode(Location at, const ScratchFrame<Statement> &statements)
-        : StatementNode(at, StatementKind::Compound, {.operand = none_value})
+    /* (`end`: its closing brace) */
+    CompoundNode(Location at, const ScratchFrame<Statement> &statements,
+                 Location end)
+        : StatementNode(at, StatementKind::Compound,
+                        {.block = {.statements = {}, .end = end}})
     {
-        record.payload.statements = made_in().listed(statements.span());
+        record.payload.block.statements = made_in().listed(statements.span());
+    }
+    CompoundNode(Location at, const ScratchFrame<Statement> &statements)
+        : CompoundNode(at, statements, at)
+    {
     }
 };
 
@@ -229,7 +236,8 @@ struct HandlerNode : StatementNode {
 struct IfNode : StatementNode {
     IfNode(Location at, Optional<Statement> init, Expression condition,
            Statement then, Optional<Statement> otherwise,
-           bool is_constexpr = false)
+           bool is_constexpr = false,
+           Likelihood likelihood = Likelihood::Unknown)
         : StatementNode(at, StatementKind::If,
                         {.selection = {.init = index_of(init),
                                        .condition = condition.index(),
@@ -237,6 +245,7 @@ struct IfNode : StatementNode {
                                        .otherwise = index_of(otherwise)}})
     {
         record.constant = is_constexpr;
+        record.likelihood = likelihood;
     }
 };
 

@@ -44,13 +44,13 @@ sema2-returned-variable-ill-formed.cpp:17:33: error: variable has incomplete typ
       |                                 ^
    18 | template <class b> b h() { throw 1; }
    19 | void t(){ f<a1>(); }
-      |           - in instantiation of function template specialization 'f' requested here
-sema2-returned-variable-ill-formed.cpp:19:11: note: in instantiation of function template specialization 'f' requested here
+      |           - in instantiation of function template specialization 'f<a1>' requested here
+sema2-returned-variable-ill-formed.cpp:19:11: note: in instantiation of function template specialization 'f<a1>' requested here
 sema2-returned-variable-ill-formed.cpp:18:22: error: incomplete result type 'a1' in function definition [dcl.fct.def.general]
    18 | template <class b> b h() { throw 1; }
       |                      ^
    19 | void t(){ f<a1>(); }
    20 | void u(){ h<a1>(); }
-      |           - in instantiation of function template specialization 'h' requested here
-sema2-returned-variable-ill-formed.cpp:20:11: note: in instantiation of function template specialization 'h' requested here
+      |           - in instantiation of function template specialization 'h<a1>' requested here
+sema2-returned-variable-ill-formed.cpp:20:11: note: in instantiation of function template specialization 'h<a1>' requested here
 12 errors generated.

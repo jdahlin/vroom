@@ -118,7 +118,8 @@ enum {
 enum {
     A64TlsLocalExec = 1,
     A64TlsInitialExec,
-    A64TlsDescriptor
+    A64TlsDescriptor,
+    A64TlsWindows /* _tls_index and the thread block's array */
 }; /* A64_OP_TLV.cond on ELF */
 /* A64_OP_BL/A64_OP_BLR.cond: sh is the mask of the x0-x7 the call's arguments are in (VIR's lowering;
  * otherwise a call reads x0-x8) */
@@ -151,7 +152,11 @@ inline constexpr auto A64_RAW_HAS_REGISTER_MASKS = 2;
 
 /* A64_OP_NOP.cond: where VIR's lowering wants the prologue (shrink-wrapping: the records in front
  * of it run without the frame; a64_function_finish checks that they can, else it goes to the top) */
-enum { A64NopPrologue = 0xc0 };
+enum {
+    A64NopPrologue = 0xc0,
+    /* Windows: a whole epilogue (frame-windows.cpp) */
+    A64NopWindowsEpilogue = 0xc4
+};
 /* A64_OP_TAIL.sh: 1 on a return or sibling call (cond 2-4) in front of A64_NOP_PROLOGUE: no epilogue */
 
 struct A64Record {

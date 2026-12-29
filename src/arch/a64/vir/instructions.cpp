@@ -708,25 +708,29 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
     case vir::Op::Memset:
         a64_vir_memory_block_lower(context, in);
         return;
-    case vir::Op::Aload: /* ldar: sequentially consistent with stlr */
+    case vir::Op::
+        Aload: /* ldar: sequentially consistent with stlr; relaxed: ldr */
         a64_record_emit_word(
-            e, 0x08dffc00u |
-                   static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags))
-                       << 30 |
-                   static_cast<unsigned>(
-                       a64_vir_operand_general_register(context, 0, RX16))
-                       << 5 |
-                   static_cast<unsigned>(rd));
+            e,
+            (in->flags & vir::VirInsnFlagRelaxed ? 0x39400000u : 0x08dffc00u) |
+                static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags))
+                    << 30 |
+                static_cast<unsigned>(
+                    a64_vir_operand_general_register(context, 0, RX16))
+                    << 5 |
+                static_cast<unsigned>(rd));
         return;
     case vir::Op::Astore: {
         int p = a64_vir_operand_general_register(context, 0, RX16),
             v = a64_vir_operand_general_register(context, 1, RX17);
 
+        /* (stlr is a release store as well; relaxed: str) */
         a64_record_emit_word(
-            e, 0x089ffc00u |
-                   static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags))
-                       << 30 |
-                   static_cast<unsigned>(p) << 5 | static_cast<unsigned>(v));
+            e,
+            (in->flags & vir::VirInsnFlagRelaxed ? 0x39000000u : 0x089ffc00u) |
+                static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags))
+                    << 30 |
+                static_cast<unsigned>(p) << 5 | static_cast<unsigned>(v));
         return;
     }
     case vir::Op::
@@ -754,7 +758,25 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
 
         a64_record_emit_immediate(e, A64OpAddi, 1, RX16, n, 15);
         a64_record_emit_immediate(e, A64OpAndi, 1, RX16, RX16, -16);
-        a64_record_emit_three_registers(e, A64OpSub, 1, Sp, Sp, RX16);
+        if (f->target == vir::Target::A64Windows) {
+            /* (a page at a time, each touched: the guard page) */
+            constexpr std::string_view text = "\tlsr\tx17, x16, #12\n"
+                                              "\tcbz\tx17, 2f\n"
+                                              "1:\tsub\tsp, sp, #1, lsl #12\n"
+                                              "\tldr\txzr, [sp]\n"
+                                              "\tsub\tx17, x17, #1\n"
+                                              "\tcbnz\tx17, 1b\n"
+                                              "2:\tand\tx16, x16, #0xfff\n"
+                                              "\tsub\tsp, sp, x16\n"
+                                              "\tldr\txzr, [sp]";
+            const size_t start = e->raw.n;
+            common::buffer_append(&e->raw, text.data(), text.size());
+            A64Record *probe = a64_record_emit(e, A64OpRaw);
+            probe->offset = static_cast<int32_t>(start);
+            probe->reference = static_cast<uint32_t>(text.size());
+        } else {
+            a64_record_emit_three_registers(e, A64OpSub, 1, Sp, Sp, RX16);
+        }
         if (e->is_reachable) {
             k = a64_record_emit(e, A64OpAddi);
             k->size = 1, k->rd = static_cast<uint8_t>(rd), k->rn = Sp,
@@ -765,6 +787,11 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
     case vir::Op::Frameaddr:
     case vir::Op::
         Retaddr: { /* x29, then the frame records' chain a levels up (the direct emitter's) */
+        if (in->a == vir::frame_level_entry) {
+            a64_record_emit_immediate(e, A64OpAddi, 1, rd, RFp,
+                                      e->incoming_arguments_offset);
+            return;
+        }
         a64_record_emit_move(e, 1, rd, RFp);
         if (in->a <= 4) {
             for (uint32_t k = 0; k < in->a; k++)
@@ -821,11 +848,12 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
     }
     case vir::Op::Tlsaddr: { /* local-exec, initial-exec, TLSDESC (A64_TLS_*) */
         /* (3: Darwin's TLV thunk, A64_OP_TLV's condition 0) */
-        static std::array<const uint8_t, 4> models = {
-            A64TlsLocalExec, A64TlsInitialExec, A64TlsDescriptor, 0};
+        static std::array<const uint8_t, 5> models = {
+            A64TlsLocalExec, A64TlsInitialExec, A64TlsDescriptor, 0,
+            A64TlsWindows};
         A64Record *t = a64_record_emit(e, A64OpTlv);
 
-        if (in->b >= 2)
+        if (in->b == 2 || in->b == 3)
             e->has_calls =
                 true; /* (the TLSDESC call or the thunk's writes lr) */
         t->reference = in->a;
@@ -857,7 +885,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             t = RX16;
         }
 
-        if (!CODEGEN_IS_DARWIN(e->compile_context)) {
+        if (f->target == vir::Target::A64Linux) {
             if (l.kind == CodegenLvalueSymbol) {
                 a64_reference_address_emit(e, RX17, l.reference, l.offset);
                 l = VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueRegister,
@@ -873,15 +901,18 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             a64::vir_va_list_initialise(e, lb, l.offset, t);
             return;
         }
-        a64_vir_arguments_assign(true, &f->extra[f->signature],
-                                 common::vspan(&none, 0), &stk);
+        uint32_t ngr = 0;
+        a64_vir_arguments_assign(f->target, &f->extra[f->signature],
+                                 common::vspan(&none, 0), &stk, &ngr);
         if (l.kind == CodegenLvalueSymbol) {
             a64_reference_address_emit(e, RX17, l.reference, l.offset);
             l = VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueRegister,
                             .register_number = RX17);
         }
-        a64_record_emit_immediate(e, A64OpAddi, 1, t, RFp,
-                                  16 + ((stk + 7) & ~7));
+        int32_t first = e->incoming_arguments_offset + ((stk + 7) & ~7);
+        if (f->target == vir::Target::A64Windows && ngr < 8)
+            first = 16 + 8 * static_cast<int32_t>(ngr);
+        a64_record_emit_immediate(e, A64OpAddi, 1, t, RFp, first);
         int base = 0;
         if (l.kind == CodegenLvalueFrame) {
             base = A64RegisterFrame;
@@ -1017,6 +1048,12 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
     }
     case vir::Op::
         Landingpad: /* (its label is the block's: entered with x0 the exception, x1 the selector) */
+        if (f->target == vir::Target::A64Windows) {
+            /* (sp is the runtime's: the outgoing arguments go below it) */
+            A64Record *k = a64_record_emit(e, A64OpSubi);
+            k->size = 1, k->rd = Sp, k->rn = Sp;
+            k->immediate = 0, k->condition = 0xee;
+        }
         return;
     case vir::Op::Proj:
         if (f->insns[in->a].op == vir::Op::Call ||

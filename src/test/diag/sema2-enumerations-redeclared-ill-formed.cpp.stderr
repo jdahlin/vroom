@@ -52,6 +52,6 @@ sema2-enumerations-redeclared-ill-formed.cpp:20:10: error: enumeration redeclare
       |          ^
   ...
    23 | int fine = local<int>(), wrong = local<short>();
-      |                                  - in instantiation of function template specialization 'local' requested here
-sema2-enumerations-redeclared-ill-formed.cpp:23:34: note: in instantiation of function template specialization 'local' requested here
+      |                                  - in instantiation of function template specialization 'local<short>' requested here
+sema2-enumerations-redeclared-ill-formed.cpp:23:34: note: in instantiation of function template specialization 'local<short>' requested here
 9 errors generated.

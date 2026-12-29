@@ -388,6 +388,9 @@ DiagnosticMessage &DiagnosticConsumer::issue_as(DiagnosticId id,
                                                 SourceLocation location,
                                                 DiagnosticSeverity severity)
 {
+    /* (shown in a system header too: system_header_suppressed) */
+    if (id == DiagnosticId::PpHashWarning && files)
+        files->prefix_diagnostics_read(location + location_base);
     /* clang: after a fatal error no diagnostic is issued */
     if (suppressed || severity == DiagnosticSeverity::Ignored || fatal_count) {
         discarded = DiagnosticMessage{};

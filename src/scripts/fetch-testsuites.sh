@@ -268,7 +268,7 @@ fi
 # name | url | pinned commit | sparse paths (empty: whole repo)
 SUITES='
 llvm|https://github.com/llvm/llvm-project.git|bb04dac04a0f9e9b99ffc2e28b4806d4f98e7966|clang/test/C clang/test/Sema clang/test/Preprocessor clang/test/Lexer clang/test/CXX clang/test/Parser clang/test/SemaCXX clang/test/SemaTemplate clang/test/CodeGenCXX clang/test/CodeGen libcxx/test/std libcxx/test/support libcxx/LICENSE.TXT clang/lib/Lex clang/include/clang/Lex clang/utils/ABITest clang/LICENSE.TXT
-gcc|https://github.com/gcc-mirror/gcc.git|917da9c6e019407c9d469455ad4c50c062470d6c|gcc/testsuite/gcc.c-torture gcc/testsuite/gcc.dg gcc/testsuite/c-c++-common gcc/testsuite/gcc.target/aarch64 gcc/testsuite/lib COPYING3
+gcc|https://github.com/gcc-mirror/gcc.git|917da9c6e019407c9d469455ad4c50c062470d6c|gcc/testsuite/gcc.c-torture gcc/testsuite/gcc.dg gcc/testsuite/g++.dg gcc/testsuite/c-c++-common gcc/testsuite/gcc.target/aarch64 gcc/testsuite/lib COPYING3
 simdjson|https://github.com/simdjson/simdjson.git|75070390e5a8823046e8b1496a65772d5f49f13a|singleheader jsonexamples LICENSE
 streamvbyte|https://github.com/fast-pack/streamvbyte.git|6ac9df7ec17d5f9a4ab0ef1c14d7c59d6a118195|
 simdcomp|https://github.com/fast-pack/simdcomp.git|d5301778fe5045ca8099252de5a6ed8016a287df|

@@ -89,8 +89,12 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
        double, as clang's target info has them */
     b.plain_char_is_signed = !co->unsigned_char;
     b.exceptions = !co->no_exceptions;
+    /* (-verify compares with clang, which analyses every template) */
+    b.check_uninstantiated_templates =
+        o->search && o->search->verify_prefix_count;
     b.builtin_memcpy = cc::builtin_is_enabled(co, "memcpy", 6);
     b.builtin_alloca = o->gnu && cc::builtin_is_enabled(co, "alloca", 6);
+    b.objective_c = o->objective_cxx != 0;
     if (co->target == pp::PpDarwin) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 52;
@@ -121,9 +125,11 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
             b.pointer_width = 32;
         }
     }
-    if (co->target == pp::PpWin64) {
-        /* Windows x64 is LLP64; MinGW uses x87 long double, unlike MSVC. */
-        b.x86_64 = true;
+    if (pp::target_is_windows(co->target)) {
+        /* Windows is LLP64; MinGW uses x87 long double, unlike MSVC. */
+        b.x86_64 = co->target == pp::PpWin64;
+        if (b.x86_64)
+            b.bit_precise_maximum_width = 8388608;
         b.long_width = 32;
         b.wchar_t_width = 16;
         b.wchar_t_is_signed = false;
@@ -452,7 +458,8 @@ struct PrefixReached {
                     common::hash_combine(common::hash_combine(other, asked),
                                          tokens.files.pragmas_hash()),
                 .tokens = made,
-                .c_linkage = scope == LinkageC};
+                .c_linkage = scope == LinkageC,
+                .visibility = tokens.files.visibility_hash()};
     }
     /* [dcl.link]/1: functions and variables have a language linkage.  A file
        has none for certain when it is typedefs, and classes and enumerations
@@ -471,9 +478,8 @@ struct PrefixReached {
                !tokens.spells(at, "mutable") && !tokens.spells(at, "do") &&
                !tokens.spells(at, "else");
     }
-    static bool has_linkage(void *context, uint32_t from)
+    static bool has_linkage(const PrefixReached &reached, uint32_t from)
     {
-        const auto &reached = *static_cast<PrefixReached *>(context);
         TokenStream &tokens = reached.tokens;
         const auto made = static_cast<uint32_t>(tokens.made());
         while (from < made) {
@@ -516,6 +522,34 @@ struct PrefixReached {
             from++;
         }
         return false;
+    }
+    /* a typedef has no visibility; a class or enumeration does, also one a
+       typedef is the first to name */
+    static bool has_visibility(const PrefixReached &reached, uint32_t from)
+    {
+        TokenStream &tokens = reached.tokens;
+        const auto made = static_cast<uint32_t>(tokens.made());
+        bool begins = true;
+        for (; from < made; from++) {
+            const TokenIndex at(from);
+            if (begins && !tokens.spells(at, "typedef") &&
+                !tokens.spells(at, "__extension__"))
+                return true;
+            if (tokens.spells(at, "struct") || tokens.spells(at, "class") ||
+                tokens.spells(at, "union") || tokens.spells(at, "enum") ||
+                tokens[at].op_or_punc == PreprocessingOpOrPunc::LeftBrace)
+                return true;
+            begins =
+                tokens[at].op_or_punc == PreprocessingOpOrPunc::Semicolon ||
+                (begins && tokens.spells(at, "__extension__"));
+        }
+        return false;
+    }
+    static pp::PrefixDeclares declares(void *context, uint32_t from)
+    {
+        const auto &reached = *static_cast<PrefixReached *>(context);
+        return {.linkage = has_linkage(reached, from),
+                .visibility = has_visibility(reached, from)};
     }
     uint32_t brace(uint32_t at)
     {
@@ -585,7 +619,7 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
     if (o->prefix_watch) {
         pp::prefix_track(p);
         pp::prefix_around_set(p, {.within = PrefixReached::within,
-                                  .has_linkage = PrefixReached::has_linkage,
+                                  .declares = PrefixReached::declares,
                                   .context = &reached});
         analysis.watched_by(*o->prefix_watch);
     }
@@ -767,6 +801,9 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
         else
             lowered = unit;
     }
+    if (o->prefix_watch)
+        if (const char *path = pp::prefix_path_misread(p))
+            reached.tell(cplusplus::PrefixFact::ReachedByOtherPath, path, 0);
     if (analysis.errors() && older_than_cplusplus20(o->edition))
         diag::closing_note_set(
             pp::diagnostics(p),
@@ -883,6 +920,9 @@ bool language_word_read(const char *word, FrontEndOptions &options)
                            options.dollar_in_identifiers) ||
                toggle_read(text, "char8_t", options.char8_type) ||
                toggle_read(text, "aligned-new", options.aligned_new) ||
+               toggle_read(text, "aligned-allocation", options.aligned_new) ||
+               toggle_read(text, "sized-deallocation",
+                           options.sized_deallocation) ||
                toggle_read(text, "check-uninstantiated-templates",
                            options.uninstantiated_templates_checked);
     }
@@ -979,6 +1019,8 @@ static void language_apply(const FrontEndOptions &options,
         behavior.char8_t_keyword = *options.char8_type;
     if (options.aligned_new)
         behavior.aligned_new = *options.aligned_new;
+    if (options.sized_deallocation)
+        behavior.sized_deallocation = *options.sized_deallocation;
     if (options.uninstantiated_templates_checked)
         behavior.check_uninstantiated_templates =
             *options.uninstantiated_templates_checked;
@@ -1015,8 +1057,15 @@ static bool options_apply(const CplusplusCompileOptions *o,
     r.phase4_diagnostics_only = options.only_lexical_diagnostics;
     r.debug_fallbacks = options.parser_fallbacks;
     r.speculation_limit = options.speculation_limit.value_or(0);
-    for (const diag::WarningChoice &choice : options.warnings)
+    for (const diag::WarningChoice &choice : options.warnings) {
         settings.add(choice);
+        /* (turned on by any of them: which analysis is made, not what is said) */
+        const bool is_on = choice.state == diag::WarningState::On ||
+                           choice.state == diag::WarningState::Error;
+        if (is_on && (choice.group.starts_with("thread-safety") ||
+                      choice.group == "everything"))
+            behavior.thread_safety = true;
+    }
     settings.no_warnings = options.warnings_off;
     if (options.pedantic_errors)
         settings.pedantic = settings.pedantic_errors = true;
@@ -1087,7 +1136,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
 {
     if (co->target != pp::PpLinuxAarch64 && co->target != pp::PpDarwin &&
         co->target != pp::PpLinuxX8664 && co->target != pp::PpWin64 &&
-        co->target != pp::PpWasm32 && co->target != pp::PpWasm64) {
+        co->target != pp::PpWasm32 && co->target != pp::PpWasm64 &&
+        co->target != pp::PpWinArm64) {
         error_say(o, "C++ is not compiled for this target yet");
         return 1;
     }

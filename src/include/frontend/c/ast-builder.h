@@ -116,7 +116,7 @@ cc::AstQualifiedType ast_builder_type_debug_enum(
 uint32_t ast_builder_debug_enumerator(cc::Unit *unit, const char *name,
                                       size_t length, int64_t value);
 /* the namespaces a symbol is in, outermost first, "a::b"; an unnamed one is
-   "?" */
+   "?", an inline one has a "+" before its name */
 void ast_builder_symbol_debug_scope(cc::Unit *unit, uint32_t s,
                                     const char *scope, size_t length);
 /* a class's direct virtual bases: count pairs of (the base's struct, the
@@ -125,6 +125,18 @@ void ast_builder_type_record_debug_virtual_bases(cc::Unit *unit,
                                                  cc::AstQualifiedType record,
                                                  const uint32_t *pairs,
                                                  uint32_t count);
+/* a type char32_t or the like, distinct from `underlying`, for -g alone */
+cc::AstQualifiedType
+ast_builder_type_debug_character(cc::Unit *unit, const char *name,
+                                 size_t length,
+                                 cc::AstQualifiedType underlying);
+/* a string for an AstDebugChild */
+uint32_t ast_builder_debug_string(cc::Unit *unit, const char *text,
+                                  size_t length);
+void ast_builder_type_record_debug_children(cc::Unit *unit,
+                                            cc::AstQualifiedType record,
+                                            const cc::AstDebugChild *children,
+                                            uint32_t count);
 /* a class's name with its template arguments, and its namespaces */
 void ast_builder_type_record_debug_name(cc::Unit *unit,
                                         cc::AstQualifiedType record,
@@ -261,6 +273,8 @@ void ast_builder_symbol_priority(cc::Unit *unit, uint32_t s, uint32_t priority);
    function is called with the variable's address when its scope ends */
 void ast_builder_symbol_cleanup(cc::Unit *unit, uint32_t s, uint32_t function);
 void ast_builder_symbol_flags_add(cc::Unit *unit, uint32_t s, uint32_t flags);
+/* GNU C's __attribute__((pure)) on a function, or __attribute__((const)) */
+void ast_builder_symbol_purity(cc::Unit *unit, uint32_t s, bool is_const);
 /* clang's preserve_most or preserve_all on a function */
 void ast_builder_symbol_preserve(cc::Unit *unit, uint32_t s,
                                  AstPreserve preserve);
@@ -294,9 +308,6 @@ struct AstBuilderCatch {
 };
 /* whether the translation unit has exceptions (landing pads are made) */
 bool ast_builder_exceptions_enabled(cc::Unit *unit);
-/* whether function s may use a population count instruction: false for
-   x86-64 without POPCNT */
-bool ast_builder_has_popcount(cc::Unit *unit, uint32_t s);
 /* the bytes of function s's widest vector register (x86-64: AVX, AVX-512) */
 uint32_t ast_builder_vector_bytes(cc::Unit *unit, uint32_t s);
 uint32_t ast_builder_integer_vector_bytes(cc::Unit *unit, uint32_t s);

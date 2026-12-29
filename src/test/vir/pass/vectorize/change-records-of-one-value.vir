@@ -1,0 +1,92 @@
+; PASSES: canon,vectorize
+; CHANGES: yes
+; EQUIV: @f 3 4 9
+; each round stores one value in both fields of a record: whole vectors, no lane taken out
+vir 1
+target x86_64-linux
+sig %s = (int, int, int) -> none
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v2
+  br b1(0)
+b1(v10:i64):
+  v92:i32 = icmp.sge v10, v2
+  brif v92, b3, b2
+b2:
+  v11:i64 = mul v10, 4
+  v12:i64 = mul v10, 8
+  v13:ptr = ptradd v0, v11
+  v14:ptr = ptradd v1, v12
+  store.4 v14, v3
+  v15:ptr = ptradd v14, 4
+  store.4 v15, v3
+  v91:i64 = add v10, 1
+  br b1(v91)
+b3:
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int, int) -> none
+
+func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  v2:i64 = param 2.0
+  v3:i32 = trunc v2
+  br b1
+b1:
+  v4:i32 = icmp.slt 0, v2
+  v5:i32 = icmp.sge v2, 8
+  v6:i32 = and v5, v4
+  brif v6, b3, b2
+b2:
+  br b7(0)
+b3:
+  v7:i64 = and v2, -8
+  v8:i32x4 = vsplat v3
+  br b4(v7, 0, v1)
+b4(v9:i64, v10:i64, v11:ptr):
+  v12:i32x4 = vshuffle v8, v8, 0, 1, 2, 3, 16, 17, 18, 19, 4, 5, 6, 7, 20, 21, 22, 23
+  v13:i32x4 = vshuffle v8, v8, 8, 9, 10, 11, 24, 25, 26, 27, 12, 13, 14, 15, 28, 29, 30, 31
+  store.4 v11, v12
+  v14:ptr = ptradd v11, 16
+  store.4 v14, v13
+  v15:ptr = ptradd v11, 32
+  v16:i32x4 = vshuffle v8, v8, 0, 1, 2, 3, 16, 17, 18, 19, 4, 5, 6, 7, 20, 21, 22, 23
+  v17:i32x4 = vshuffle v8, v8, 8, 9, 10, 11, 24, 25, 26, 27, 12, 13, 14, 15, 28, 29, 30, 31
+  store.4 v15, v16
+  v18:ptr = ptradd v15, 16
+  store.4 v18, v17
+  v19:ptr = ptradd v11, 64
+  v20:i64 = add v9, -8
+  v21:i32 = icmp.ne v20, 0
+  brif v21, b5, b6
+b5:
+  br b4(v20, v10, v19)
+b6:
+  br b7(v7)
+b7(v22:i64):
+  br b8(v22)
+b8(v23:i64) short:
+  v24:i32 = icmp.sge v23, v2
+  brif v24, b10, b9
+b9:
+  v25:i64 = mul v23, 4
+  v26:i64 = mul v23, 8
+  v27:ptr = ptradd v0, v25
+  v28:ptr = ptradd v1, v26
+  store.4 v28, v3
+  v29:ptr = ptradd v28, 4
+  store.4 v29, v3
+  v30:i64 = add v23, 1
+  br b8(v30)
+b10:
+  ret
+}
+; pass vectorize @f: changed, 44 instructions

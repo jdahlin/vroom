@@ -3,6 +3,7 @@
 #include "../walk/proto.h"
 #include "builder.h"
 #include "pass-table.h"
+#include "simplify.h"
 #include "common/span.h"
 #include <algorithm>
 namespace codegen
@@ -136,6 +137,64 @@ static bool virbuild_pass_is_of_target(const CodegenContext *e,
            virbuild_has_wasm_simd(e);
 }
 
+/* each `data` is an address in the object behind the function (function-data.cpp), equal ones the same.  Behind
+   the passes and no row of theirs: a dump of the function would not have what is in the tables */
+static void virbuild_data_place(CodegenContext *e)
+{
+    vir::Function *f = &e->vir_builder->f;
+    const uint32_t symbol = e->walk_state->function_symbol;
+    common::vector<uint32_t> words;
+    bool any = false;
+
+    for (uint32_t v = f->constant_count; v < f->insn_count && !any; v++)
+        any = f->insns[v].op == vir::Op::Data;
+    if (!any) {
+        e->function_data.clear();
+        return;
+    }
+    const uint32_t count = f->block_count;
+    vir::Editor ed(f);
+    for (uint32_t b = 0; b < count; b++) {
+        const vir::Block block = f->blocks[b];
+        bool has = false;
+
+        for (uint32_t v = block.first; v < block.first + block.insn_count; v++)
+            has = has || f->insns[v].op == vir::Op::Data;
+        if (!has)
+            continue;
+        ed.block_restart(b);
+        for (uint32_t v = block.first; v < block.first + block.insn_count;
+             v++) {
+            if (f->insns[v].op != vir::Op::Data) {
+                ed.copy(v);
+                continue;
+            }
+            const uint32_t *own = &f->extra[f->insns[v].a];
+            uint32_t at = 0; /* (aligned as a 64-bit element is) */
+            while (at < words.size() &&
+                   (at + own[0] > words.size() ||
+                    !std::equal(own + 1, own + 1 + own[0], &words[at])))
+                at += 2;
+            if (at >= words.size()) {
+                at = words.size();
+                for (uint32_t i = 0; i < own[0]; i++)
+                    words.push_back(own[1 + i]);
+                if (words.size() % 2)
+                    words.push_back(0);
+            }
+            ed.replace(v, ed.insert({.op = vir::Op::Symaddr,
+                                     .type = vir::Type::Ptr,
+                                     .a = CODEGEN_REFERENCE_MAKE(
+                                         CodegenReferenceTable, symbol),
+                                     .b = at * 4},
+                                    v));
+        }
+    }
+    function_data_queue(e, symbol, words.data(), words.size());
+    if (!ed.finish())
+        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+}
+
 /* the rows of the table (pass-table.c) from first_row up to end_row in order; with -fvir-passes given, through the instrumented
    step (timing, leaving out, checking); false: the function cannot go through VIR (V->why) */
 VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
@@ -145,10 +204,15 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
     uint32_t n = 0;
     const VirbuildPass *t = virbuild_pass_list(&n);
     const bool measures = e->measures_inline_cost;
+    /* (all is also what is done to a function before it is inlined, for vtest vir-equiv) */
+    const bool dumps = !measures || (e->reduces_functions && w->dump_after_all);
     n = std::min(n, end_row);
     if (e->unit->options->fp_environment ||
         e->compile_context->floating_environment)
         e->vir_builder->f.flags |= vir::VirFunctionFlagFenv;
+    /* (here and not in a pass: a pass does not change what a call is) */
+    if (e->unit->options->opt >= 1)
+        virbuild_calls_note_purity(e);
     bool last =
         false; /* what the last row without VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED returned */
 
@@ -176,6 +240,8 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
             continue;
         if ((p->flags & VirbuildPassFlagIfPreviousChanged) && !last)
             continue;
+        if ((p->flags & VirbuildPassFlagOwnForm) && e->reduces_functions)
+            continue;
         /* (a function with a target's instructions is not inlined) */
         if ((p->flags & VirbuildPassFlagsTarget) &&
             (e->reduces_functions || !virbuild_pass_is_of_target(e, p))) {
@@ -202,7 +268,7 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
             (p->flags & VirbuildPassFlagTargetAsked))
             last =
                 changed || ((p->flags & VirbuildPassFlagWithPrevious) && last);
-        if (measures) /* (the function comes again, to be compiled) */
+        if (!dumps) /* (the function comes again, to be compiled) */
             continue;
         if (w->dump_after == i + 1 ||
             (w->dump_after_all && i + 1 >= w->dump_after &&
@@ -212,8 +278,10 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
                 break; /* (-fvir-dump-only: the later passes are not wanted) */
         }
     }
-    if (w->dump_after_all && !measures)
+    if (w->dump_after_all && dumps)
         codegen::virbuild_dump_slots_unnumber(e);
+    if (!measures)
+        virbuild_data_place(e);
     return true;
 }
 } // namespace codegen

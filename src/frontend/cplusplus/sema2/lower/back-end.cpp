@@ -33,6 +33,8 @@ vir::Target BackEnd::target() const
         return vir::Target::X8664linux;
     case pp::PpDarwin:
         return vir::Target::A64Darwin;
+    case pp::PpWinArm64:
+        return vir::Target::A64Windows;
     case pp::PpWasm32:
         return vir::Target::Wasm32;
     case pp::PpWasm64:
@@ -103,13 +105,18 @@ BackEnd::ExceptionSymbols BackEnd::exception_symbols()
 
 bool BackEnd::windows() const
 {
+    return pp::target_is_windows(cc::ast_builder_options(&unit)->target);
+}
+
+bool BackEnd::microsoft_convention() const
+{
     return cc::ast_builder_options(&unit)->target == pp::PpWin64;
 }
 
 bool BackEnd::thread_runtime() const
 {
     int target = cc::ast_builder_options(&unit)->target;
-    return target != pp::PpWin64;
+    return !pp::target_is_windows(target);
 }
 
 bool BackEnd::hides_thread_objects() const
@@ -172,11 +179,6 @@ void BackEnd::returns_int32(Symbol function)
         &unit, function.reference(),
         cc::ast_builder_type_function(
             &unit, cc::ast_builder_type_basic(cc::AstTypeInt)));
-}
-
-bool BackEnd::has_popcount(Symbol function)
-{
-    return cc::ast_builder_has_popcount(&unit, function.reference());
 }
 
 BackEnd::VectorRegisters BackEnd::vector_registers(Symbol function)
@@ -393,8 +395,10 @@ void BackEnd::file_assembly(CheckedSpan<const char> text)
 void BackEnd::function_body(Symbol function, const vir::Function &body,
                             const codegen::gen::NamedBlocks &named)
 {
-    codegen::codegen_prebuilt_functions(&unit, target())
-        ->add(function.reference(), &body, named);
+    codegen::gen::PrebuiltFunctions *functions =
+        codegen::codegen_prebuilt_functions(&unit, target());
+    functions->reduce_note();
+    functions->add(function.reference(), &body, named);
 }
 
 /* the C AST's type of an object held in `scalar`: an integer type of its
@@ -608,6 +612,12 @@ void BackEnd::always_inline(Symbol function)
     codegen::codegen_prebuilt_functions(&unit, target())->always_inline_note();
 }
 
+void BackEnd::inline_written(Symbol function)
+{
+    codegen::codegen_prebuilt_functions(&unit, target())
+        ->inline_written_note(function.reference());
+}
+
 void BackEnd::preserve(Symbol function, CallingConvention convention)
 {
     if (convention == CallingConvention::Standard)
@@ -626,7 +636,7 @@ void BackEnd::in_group(Symbol member, const char *name, size_t length)
 bool BackEnd::elf() const
 {
     int target = cc::ast_builder_options(&unit)->target;
-    return target != pp::PpDarwin && target != pp::PpWin64;
+    return target != pp::PpDarwin && !pp::target_is_windows(target);
 }
 
 void BackEnd::named(Symbol object)
@@ -662,6 +672,11 @@ bool BackEnd::is_unoptimized() const
     return !cc::ast_builder_options(&unit)->opt;
 }
 
+bool BackEnd::strict_aliasing() const
+{
+    return cc::ast_builder_options(&unit)->optimize.strict_aliasing;
+}
+
 bool BackEnd::finite_loops() const
 {
     return cc::ast_builder_options(&unit)->finite_loops != 0;
@@ -687,11 +702,15 @@ void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
     for (const Row &row : rows)
         if (asked.asks(row.request))
             flags |= row.flag;
+    if (asked.naked)
+        flags |= CcAttributeFlagNaked;
     if (flags)
         cc::ast_builder_symbol_attribute_flags_add(&unit, symbol.reference(),
                                                    flags);
-    /* ([impl.clang]: optnone is not inlined either) */
-    if (asked.asks(SymbolRequest::Noinline) ||
+    if (asked.pure || asked.const_)
+        cc::ast_builder_symbol_purity(&unit, symbol.reference(), asked.const_);
+    /* ([impl.clang]: optnone and naked are not inlined either) */
+    if (asked.asks(SymbolRequest::Noinline) || asked.naked ||
         asked.asks(SymbolRequest::Optnone))
         cc::ast_builder_symbol_flags_add(&unit, symbol.reference(),
                                          cc::AstSymbolFlagNoinline);

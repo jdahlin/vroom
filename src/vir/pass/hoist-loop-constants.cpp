@@ -50,8 +50,8 @@ struct Work {
 
 /* the loop's reads of a constant worth a register, into W (the loop's pins first); false: some
    are left out, for want of registers */
-bool hoist_loop_collect(const LoopFinder &finder, bool x64, uint32_t pre,
-                        uint32_t count, Work *work)
+bool hoist_loop_collect(const LoopFinder &finder, uint32_t pre, uint32_t count,
+                        Work *work)
 {
     const vir::Function *f = finder.f;
     uint32_t first_pin = work->pin_count, first_read = work->read_count;
@@ -69,7 +69,7 @@ bool hoist_loop_collect(const LoopFinder &finder, bool x64, uint32_t pre,
                 uint32_t v = (&in.a)[s], j = first_pin;
 
                 if (!(m >> s & 1) || v >= f->constant_count ||
-                    !vir::constant_is_pinned(x64, in, f->insns[v]))
+                    !vir::constant_is_pinned(f, in, f->insns[v]))
                     continue;
                 while (j < work->pin_count && work->pins[j].constant != v)
                     j++;
@@ -140,18 +140,7 @@ uint32_t hoist_pin_make(vir::Editor &ed, const vir::Function *f, uint32_t c,
                                    .a = c,
                                    .b = constant(k.type, 0)},
                          at);
-    if (k.type == vir::Type::F32)
-        return ed.insert(vir::Insn{.op = vir::Op::Bitcast,
-                                   .type = vir::Type::F32,
-                                   .a = constant(vir::Type::I32, k.b)},
-                         at);
-    return ed.insert(
-        vir::Insn{.op = vir::Op::Bitcast,
-                  .type = vir::Type::F64,
-                  .a = constant(vir::Type::I64, static_cast<uint64_t>(k.b) |
-                                                    static_cast<uint64_t>(k.c)
-                                                        << 32)},
-        at);
+    return vir::float_constant_make(ed, k, at);
 }
 
 /* the blocks that change rebuilt, the preheaders in front of their loops (a lower number) */
@@ -221,7 +210,6 @@ bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx)
     LoopFinder finder = {
         .f = f, .in_loop = x->bs[6], .queue = x->bs[7], .stamp = 0};
     uint32_t nb = f->block_count;
-    bool x64 = f->target == vir::Target::X8664linux;
 
     uint32_t *covered = x->bs[10]; /* the block is in a loop that was taken */
 
@@ -235,7 +223,7 @@ bool hoist_loop_constants_run(vir::Function *f, vir::PassContext *ctx)
             !(count = finder.find(h, &pre)) || !loop_is_plain(f, finder, count))
             continue;
         const uint32_t pins = work.pin_count, reads = work.read_count;
-        const bool all = hoist_loop_collect(finder, x64, pre, count, &work);
+        const bool all = hoist_loop_collect(finder, pre, count, &work);
         if ((!all || general_pins(f, work, pins) > NEST_PINS) &&
             !loop_is_innermost(finder, h, count)) {
             work.pin_count = pins;

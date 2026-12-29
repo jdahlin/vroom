@@ -1,7 +1,6 @@
 /*
- * A value of 8 bytes as its two halves and back, a vector of 16 as two of 8: what pair-loads makes
- * of the pieces a slot's bytes were stored in, and slot-halves of an access of 8 bytes to two
- * floats.  Two floats are joined in a vector register, two integers shifted and or'ed.
+ * A value of 8 bytes as its two halves and back, a vector of 16 as two of 8: what promote makes
+ * of a slot's bytes that are written in one width and read in another.  Two floats are joined in a vector register, two integers shifted and or'ed.
  */
 #pragma once
 #include "vir/edit.h"

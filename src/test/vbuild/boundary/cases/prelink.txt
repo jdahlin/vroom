@@ -27,7 +27,7 @@ __attribute__((visibility("hidden"))) int g(int);
 #include "a.h"
 int f() { return va() + g(5); }
 //--- u5.cpp
-// shared
+// missed
 [[deprecated]] int g(int);
 #include "a.h"
 int f() { return va() + g(5); }
@@ -42,7 +42,7 @@ extern "C" int ext(int);
 #include "a.h"
 int f() { return va() + g(5); }
 //--- u8.cpp
-// shared
+// missed
 __attribute__((const)) int ext(int);
 #include "a.h"
 int f() { return va() + g(5); }

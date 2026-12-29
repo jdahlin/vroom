@@ -136,6 +136,9 @@ vcc_test_properties(lex-tokens-release-colour PROPERTIES LABELS fast PASS_REGULA
   "0;34mstatic.*0;34mreturn.*0;33m// not a pointer")
 vcc_add_test(NAME driver-command-lines COMMAND ${OUT}/command-lines-test ${OUT}/command-lines)
 vcc_test_properties(driver-command-lines PROPERTIES LABELS "x86;fast")
+# ... an arm64 Windows program and DLL, assembled and linked in process, and their images read
+vcc_add_test(NAME driver-windows-arm64-image COMMAND ${OUT}/windows-arm64-image-test ${OUT}/windows-arm64-image)
+vcc_test_properties(driver-windows-arm64-image PROPERTIES LABELS "x86;fast")
 # ... WebAssembly's link step (driver/link-wasm.cpp): the line vlink gets, and node running what it made
 find_program(VCC_NODE node HINTS "${SRC}/../work/node/bin")
 foreach(width 32 64)
@@ -376,6 +379,39 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   vcc_test(vlink-shared-run "x86;fast" ${OUT}/vlink-shared-program)
   vcc_test_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
     "lib ctor\ntls=7\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
+  # .symver: two versions of a name, the default one what another object of the library calls; -z nodelete
+  vcc_test(vlink-versions-library "x86;fast" ${OUT}/v++ -O1 -fPIC -shared ${shared_dir}/versions-definitions.c
+    ${shared_dir}/versions-caller.c -o ${OUT}/libvlink-versions.so -Wl,-z,defs -Wl,-z,nodelete
+    -Wl,--version-script=${shared_dir}/versions.version)
+  vcc_test_properties(vlink-versions-library PROPERTIES FIXTURES_SETUP vlink-versions)
+  vcc_test(vlink-versions-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/versions-app.c -o ${OUT}/vlink-versions-program)
+  vcc_test_properties(vlink-versions-program PROPERTIES FIXTURES_SETUP vlink-versions)
+  vcc_test(vlink-versions-run "x86;fast" ${OUT}/vlink-versions-program ${OUT}/libvlink-versions.so)
+  vcc_test_properties(vlink-versions-run PROPERTIES FIXTURES_REQUIRED vlink-versions)
+  # ... name@V1 hidden by V1's local names, as lld
+  vcc_test(vlink-versions-local-library "x86;fast" ${OUT}/v++ -O1 -fPIC -shared ${shared_dir}/versions-definitions.c
+    ${shared_dir}/versions-caller.c -o ${OUT}/libvlink-versions-local.so -Wl,-z,defs
+    -Wl,--version-script=${shared_dir}/versions-local.version)
+  vcc_test_properties(vlink-versions-local-library PROPERTIES FIXTURES_SETUP vlink-versions)
+  vcc_test(vlink-versions-local-run "x86;fast" ${OUT}/vlink-versions-program ${OUT}/libvlink-versions-local.so local)
+  vcc_test_properties(vlink-versions-local-run PROPERTIES FIXTURES_REQUIRED vlink-versions)
+  # -r of two copies of an inline function with debug information of both
+  vcc_test(vlink-relocatable-objects "x86;fast" ${OUT}/v++ -g -O0 -c ${shared_dir}/relocatable.cpp
+    -o ${OUT}/vlink-relocatable-main.o)
+  vcc_test_properties(vlink-relocatable-objects PROPERTIES FIXTURES_SETUP vlink-relocatable-objects)
+  vcc_test(vlink-relocatable-other "x86;fast" ${OUT}/v++ -g -O0 -DOTHER -c ${shared_dir}/relocatable.cpp
+    -o ${OUT}/vlink-relocatable-other.o)
+  vcc_test_properties(vlink-relocatable-other PROPERTIES FIXTURES_SETUP vlink-relocatable-objects)
+  vcc_test(vlink-relocatable-link "x86;fast" ${OUT}/vlink -r ${OUT}/vlink-relocatable-main.o
+    ${OUT}/vlink-relocatable-other.o -o ${OUT}/vlink-relocatable-joined.o)
+  vcc_test_properties(vlink-relocatable-link PROPERTIES FIXTURES_REQUIRED vlink-relocatable-objects
+    FIXTURES_SETUP vlink-relocatable-joined)
+  vcc_test(vlink-relocatable-program "x86;fast" ${OUT}/v++ -g ${OUT}/vlink-relocatable-joined.o
+    -o ${OUT}/vlink-relocatable-program)
+  vcc_test_properties(vlink-relocatable-program PROPERTIES FIXTURES_REQUIRED vlink-relocatable-joined
+    FIXTURES_SETUP vlink-relocatable-program)
+  vcc_test(vlink-relocatable-run "x86;fast" ${OUT}/vlink-relocatable-program)
+  vcc_test_properties(vlink-relocatable-run PROPERTIES FIXTURES_REQUIRED vlink-relocatable-program)
   # what the last of -Bsymbolic, -Bsymbolic-functions and -Bno-symbolic binds within the library
   set(symbolic_flags_functions -Wl,-Bsymbolic,-Bsymbolic-functions)
   set(symbolic_result_functions 1112)
@@ -726,6 +762,9 @@ if(vtest_dep)
   vtest_suite(speed "vtest;speed" speed -O all -d ${OUT}/vtest-out/speed)
   # opt-in: the suite needs work/testsuites and perf, so ordinary presets leave it out
   vcc_test_properties(speed PROPERTIES DISABLED TRUE)
+  # how much code files of V8 become against clang (needs work/testsuites/v8-units): opt-in as well
+  vtest_suite(code-size "vtest" code-size -d ${OUT}/vtest-out/code-size)
+  vcc_test_properties(code-size PROPERTIES DISABLED TRUE)
 endif()
 # virprove (off unless VCC_ALIVE2): wrong and right changes as in a dump, each file with the verdict it must get
 if(VCC_ALIVE2)

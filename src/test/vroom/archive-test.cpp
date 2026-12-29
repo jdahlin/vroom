@@ -64,7 +64,7 @@ struct Recorded {
 /* XXH3-64 of what llvm-ar 23 writes: llvm-ar qcsD --format=... in DIRECTORY.
    To record again: --make, compared with cmp */
 constexpr auto recorded = std::to_array<Recorded>({
-    {.format = ArchiveFormat::Gnu, .directory = "vlink-opts", .members = {"a.o", "x.o", "cases.txt"}, .digest = 0x6acb3389428459ba},
+    {.format = ArchiveFormat::Gnu, .directory = "vlink-opts", .members = {"a.o", "x.o", "../vroom/archive/text.txt"}, .digest = 0x891cb39f0ecf04b3},
     {.format = ArchiveFormat::Gnu, .directory = "vlink-pe-bad", .members = {"x.o", "imp.bin"}, .digest = 0x795c242042af3282},
     {.format = ArchiveFormat::Gnu, .directory = "vlink-wasm", .members = {"mismatch-other32.o", "a32.o"}, .digest = 0xb0fc9ddfd3386096},
     {.format = ArchiveFormat::Darwin, .directory = "vroom/archive", .members = {"mach.o", "mach-without-symbols.o"}, .digest = 0x5223c03d4500d27c},

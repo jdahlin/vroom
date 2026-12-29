@@ -86,6 +86,8 @@ void finish(Reading &reading, const vroom::Target &target)
         storage.array_copy<std::string_view>(reading.dynamic_lists);
     reading.elf.dynamic_symbols =
         storage.array_copy<std::string_view>(reading.dynamic_symbols);
+    reading.elf.excluded_archives =
+        storage.array_copy<std::string_view>(reading.excluded_archives);
     if (reading.architecture && *reading.architecture != target.architecture &&
         reading.invocation.action == vroom::Action::Link)
         reading.report(Severity::Error, "err_ld_emulation_not_target",

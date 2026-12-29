@@ -15,6 +15,7 @@
  * zero extension to i64 rewritten as ext.4u) is left out: no lowering rule profits from it yet.
  */
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/pass.h"
 
 namespace vir
@@ -28,18 +29,6 @@ bool redundant_extensions_integer(vir::Type t)
     return t == vir::Type::I32 || t == vir::Type::I64;
 }
 
-/* the value of iconst v, or false */
-bool redundant_extensions_constant(const vir::Function *f, uint32_t v,
-                                   uint64_t *k)
-{
-    const vir::Insn *c = &f->insns[v];
-
-    if (v >= f->constant_count || c->op != vir::Op::Iconst)
-        return false;
-    *k = c->b | static_cast<uint64_t>(c->c) << 32;
-    return true;
-}
-
 /* whether y may be removed: an ext of the same integer type, or an and with a constant */
 bool redundant_extensions_candidate(const vir::Function *f, const vir::Insn *y)
 {
@@ -50,8 +39,8 @@ bool redundant_extensions_candidate(const vir::Function *f, const vir::Insn *y)
     if (y->op == vir::Op::Ext)
         return f->insns[y->a].type == y->type;
     if (y->op == vir::Op::And)
-        return redundant_extensions_constant(f, y->a, &k) ||
-               redundant_extensions_constant(f, y->b, &k);
+        return vir::alias::integer_constant(f, y->a, &k) ||
+               vir::alias::integer_constant(f, y->b, &k);
     return false;
 }
 
@@ -77,8 +66,8 @@ uint32_t redundant_extensions_rule(const vir::Function *f, const vir::Insn *y,
     uint64_t k = 0;
     uint32_t a = y->a;
 
-    if (!redundant_extensions_constant(f, y->b, &k)) {
-        if (!redundant_extensions_constant(f, y->a, &k))
+    if (!vir::alias::integer_constant(f, y->b, &k)) {
+        if (!vir::alias::integer_constant(f, y->a, &k))
             return 0;
         a = y->b;
     }

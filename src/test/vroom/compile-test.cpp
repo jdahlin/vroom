@@ -345,6 +345,7 @@ constexpr auto targets = std::to_array<Compared>({
     {.options = "--target=x86_64-linux-musl -fmath-errno"},
     {.options = "--target=aarch64-linux-gnu"},
     {.options = "--target=aarch64-linux-musl -fmath-errno"},
+    {.options = "--target=aarch64-pc-windows-msvc -fno-wrapv"},
     {.options = "--target=arm64-apple-darwin -fno-stack-protector"},
     {.options = "--target=x86_64-pc-windows-msvc -fno-wrapv "
                 "-fno-omit-frame-pointer"},
@@ -409,6 +410,9 @@ void same_bytes()
           "clang -O2 -g -gdwarf-4 @unit.c -c -o made.o",
           "clang++ -std=c++17 @unit.cpp -E -dM",
           "clang++ -std=c++26 @unit.cpp -E -dM",
+          "clang++ -std=c++14 -faligned-allocation @unit.cpp -E -dM",
+          "clang++ -fno-sized-deallocation -Wno-deprecated @unit.cpp -E -dM",
+          "clang++ -x objective-c++ @unit.cpp -E -dM",
           "clang++ -std=gnu++23 -fno-exceptions -fno-rtti @unit.cpp -E -dM",
           "clang++ -O2 -fno-exceptions -fno-rtti @unit.cpp -c -o made.o",
           "clang++ -O2 -fvisibility-inlines-hidden @unit.cpp -c -o made.o",
@@ -541,6 +545,35 @@ void messages_of_every_layer()
               words[0].severity == vroom::Severity::Error &&
               words[0].message == "out of memory",
           "a layer that gives up is heard");
+}
+
+/* clang's -verify: the source says what is to be said of it */
+void expected_messages()
+{
+    vroom::Session session(no_machine());
+    constexpr const char *command =
+        "clang -std=c++20 -x c++ -Xclang -verify -c given -o -";
+    const vroom::CompileResult right = given_compile(
+        session, command, "given",
+        "int f() { return x; } // expected-error {{undeclared identifier}}\n");
+    check(right.status == vroom::Status::Ok &&
+              right.diagnostics.all().empty() && right.output.empty(),
+          "the errors that a source expects are none, and nothing is made");
+    const vroom::CompileResult wrong = given_compile(
+        session, command, "given",
+        "int f() { return x; } // expected-error {{something else}}\n");
+    const auto errors = wrong.diagnostics.all();
+    check(wrong.status == vroom::Status::Failed && errors.size() == 2 &&
+              errors[0].message.contains("expected but not seen") &&
+              errors[0].notes.size() == 1 &&
+              errors[1].message.contains("seen but not expected") &&
+              errors[1].notes.size() == 1,
+          "what is missing and what is too much are an error each");
+    const vroom::CompileResult fatal = given_compile(
+        session, "clang -x c -Xclang -verify -c given -o -", "given",
+        "#include \"absent.h\" // expected-error {{file not found}}\n");
+    check(fatal.status == vroom::Status::Ok,
+          "an error that ends the unit is compared too");
 }
 
 void groups_and_promotion()
@@ -883,6 +916,7 @@ int main(int count, char **arguments)
     same_bytes();
     messages_are_records();
     messages_of_every_layer();
+    expected_messages();
     groups_and_promotion();
     given_sources();
     precompiled_headers();

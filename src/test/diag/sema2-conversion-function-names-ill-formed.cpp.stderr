@@ -41,14 +41,14 @@ sema2-conversion-function-names-ill-formed.cpp:30:44: error: reference to overlo
       |                                            ^
    31 | auto one = address<char>();
    32 | auto two = address<int>();
-      |            - in instantiation of function template specialization 'address' requested here
+      |            - in instantiation of function template specialization 'address<int>' requested here
 sema2-conversion-function-names-ill-formed.cpp:24:24: note: possible target for call
    24 |     template <class U> operator U();
       |                        ^
 sema2-conversion-function-names-ill-formed.cpp:23:5: note: possible target for call
    23 |     operator int();
       |     ^
-sema2-conversion-function-names-ill-formed.cpp:32:12: note: in instantiation of function template specialization 'address' requested here
+sema2-conversion-function-names-ill-formed.cpp:32:12: note: in instantiation of function template specialization 'address<int>' requested here
 sema2-conversion-function-names-ill-formed.cpp:37:5: error: a member function's type invalid with the template's arguments [temp.inst]
    37 |     *
       |     ^

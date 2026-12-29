@@ -13,7 +13,7 @@
 namespace codegen
 {
 
-inline constexpr auto A64_VIR_OPERAND_MAX = 512;
+inline constexpr auto A64_VIR_OPERAND_MAX = vir::OPERANDS_MAX;
 
 struct A64VirArgument {
     uint8_t reg;
@@ -281,19 +281,19 @@ VPRIV uint32_t vir_parameter_word(const vir::Function *f, const vir::Insn *in);
 /* a variadic function (AAPCS64, not Apple's): the unnamed x and q registers into their
    save areas, first thing in the body; the va_list fields va_start writes */
 VPRIV void vir_variadic_save_areas_store(A64VirContext *context);
+VPRIV void vir_variadic_words_store(A64VirContext *context);
 VPRIV void vir_va_list_initialise(CodegenContext *e, int base, int64_t offset,
                                   int t);
 } // namespace a64
 VPRIV
-uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
+uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
                                   common::VspanRange<A64VirArgument> out,
                                   int32_t *stk,
                                   uint32_t *named_general = nullptr,
                                   uint32_t *named_float = nullptr);
 VPRIV bool a64_vir_insn_is_big_memory(const vir::Function *f,
                                       const vir::Insn *in);
-VPRIV void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin,
-                                      bool fcs);
+VPRIV void a64_vir_registers_describe(vir::TargetRegisters *r, bool fcs);
 VPRIV int a64_vir_operand_general_register(A64VirContext *context, uint32_t k,
                                            int t);
 VPRIV int a64_vir_operand_float_register(A64VirContext *a64_vir_context,

@@ -27,6 +27,6 @@ sema2-block-literals.cpp:35:32: error: invalid operands to binary expression ('A
       |                                ^
   ...
    39 | A w = t(A{});
-      |       - in instantiation of function template specialization 't' requested here
-sema2-block-literals.cpp:39:7: note: in instantiation of function template specialization 't' requested here
+      |       - in instantiation of function template specialization 't<A>' requested here
+sema2-block-literals.cpp:39:7: note: in instantiation of function template specialization 't<A>' requested here
 9 errors generated.

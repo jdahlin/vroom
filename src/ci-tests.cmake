@@ -39,6 +39,26 @@ foreach(level 0 2)
   endforeach()
 endforeach()
 
+# What a pull request does not wait for (nightly.yml, on every host: x86-64 and arm64 Linux, arm64 macOS): every suite
+# that runs its programs, at every level, as the fixed-address, position-independent executable and library code it can
+# make.  A suite that fails does not stop the others: the log names every one that did.
+set(PROGRAM_SUITES "vcc gcc tcc inline alias bitint atomic abi cxx-abi eh cxx-run")
+set(RUN_PROGRAM_SUITES [=[bad=; for S in $SUITES; do "$BUILD/vtest" "$S" -j "$J" $OPTIONS || bad="$bad $S"; done; [ -z "$bad" ] || { echo "failed:$bad"; exit 1; }]=])
+foreach(level 0 1 2 3)
+  foreach(code static pie pic)
+    set(options "-O ${level}")
+    if(NOT code STREQUAL "static")
+      string(APPEND options " --${code}")
+    endif()
+    ci_test(nightly programs-${code}-O${level} "" "SUITES='${PROGRAM_SUITES}' OPTIONS='${options}'; ${RUN_PROGRAM_SUITES}")
+  endforeach()
+  foreach(cpu wasm32 wasm64)
+    ci_test(nightly-wasm programs-${cpu}-O${level} "" "${WASM_TOOLS} SUITES='${PROGRAM_SUITES}' OPTIONS='-O ${level} --target ${cpu}'; ${RUN_PROGRAM_SUITES}")
+  endforeach()
+endforeach()
+# ... and every suite the host can run, at its own level (vbuild-boundary needs the target vbuild)
+ci_test(nightly every-suite "" [=[(cd src && cmake --build --preset vcc --target vbuild -j "$J") && "$BUILD/vtest" -j "$J"]=])
+
 ci_test(arm64 runtime-exceptions "" [=[python3 src/scripts/test-vcc-ctests.py RuntimeExceptions]=])
 ci_test(arm64 builtin-consistency "" [=["$BUILD/vtest" builtin-consistency]=])
 ci_test(arm64 builtin-bodies "" [=["$BUILD/vtest" builtins -k body/]=])
@@ -205,7 +225,7 @@ ci_test(apple-clang vtest-vcc "" [=["$BUILD/vtest" vcc -j "$J"]=])
 # x86_64-pc-windows-msvc, the Linux half (.github/workflows/msvc.yml): the headers of the Windows
 # runner are in build/msvc-win (the workflow unpacks its artifact); the archives the Windows job takes go to build/msvc-out
 # (one test: the steps depend on each other's files)
-ci_test(msvc archives "" [=[rm -rf build/msvc-out && mkdir -p build/msvc-out && sh src/scripts/msvc-libcxx-headers.sh build/msvc-libcxx && sh src/scripts/msvc-header-links.sh build/msvc-win && python3 src/scripts/msvc-self.py --out build/msvc-out -j "$J" && "$BUILD/vtest" --msvc-run emit build/msvc-out/runtests.tgz -n "${MSVC_RUN_N:-150}" && cp "$BUILD/vtest" build/msvc-out/vtest && tar -czf build/msvc-out/support.tgz build/msvc-libcxx build/msvc-clang-include && ls build/msvc-out/vccself-objs.tgz build/msvc-out/vccut.tgz build/msvc-out/runtests.tgz build/msvc-out/vtest]=])
+ci_test(msvc archives "" [=[rm -rf build/msvc-out && mkdir -p build/msvc-out && sh src/scripts/msvc-libcxx-headers.sh build/msvc-libcxx && sh src/scripts/msvc-header-links.sh build/msvc-win && python3 src/scripts/msvc-self.py --out build/msvc-out -j "$J" && "$BUILD/vtest" --msvc-run emit build/msvc-out/runtests.tgz -n "${MSVC_RUN_N:-150}" && "$BUILD/vtest" --msvc-run emit-arm64 build/msvc-out/runtests-arm64.tgz -n "${MSVC_RUN_N:-150}" && cp "$BUILD/vccrt-arm64.lib" build/msvc-out/ && cp "$BUILD/vtest" build/msvc-out/vtest && tar -czf build/msvc-out/support.tgz build/msvc-libcxx build/msvc-clang-include && ls build/msvc-out/vccself-objs.tgz build/msvc-out/vccut.tgz build/msvc-out/runtests.tgz build/msvc-out/runtests-arm64.tgz build/msvc-out/vtest]=])
 # vtest's loader is glibc's, so the C suites cannot run on a musl host (they ran under qemu-system with
 # vcc-ctests.py, which is now macOS's alone): the musl job builds every tool with
 # clang 23 and runs what needs no loader: the thread pool, VIR's builder self-test, and vcc compiling and

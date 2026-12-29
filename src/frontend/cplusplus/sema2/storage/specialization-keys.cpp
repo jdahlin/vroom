@@ -23,16 +23,16 @@ uint32_t SpecializationKeys::argument_hash(uint32_t seed,
 {
     uint32_t reference = 0;
     static_assert(sizeof argument.type.reference == sizeof reference);
-    /* (both members of the union are one index: either reads its bits) */
+    /* (the members of the union are one number: each reads its bits) */
     memcpy(&reference, &argument.type.reference, sizeof reference);
-    seed = mixed(
-        seed,
-        common::pair_key(static_cast<uint32_t>(argument.kind) |
-                             static_cast<uint32_t>(argument.type.form) << 8 |
-                             static_cast<uint32_t>(argument.type.which) << 16 |
-                             uint32_t{argument.type.cv.const_} << 30 |
-                             uint32_t{argument.type.cv.volatile_} << 31,
-                         reference));
+    seed = mixed(seed,
+                 common::pair_key(
+                     static_cast<uint32_t>(argument.kind) |
+                         static_cast<uint32_t>(argument.type.form) << 8 |
+                         static_cast<uint32_t>(argument.type.which_low) << 16 |
+                         uint32_t{argument.type.cv.const_} << 30 |
+                         uint32_t{argument.type.cv.volatile_} << 31,
+                     reference));
     seed = mixed(seed, argument.low);
     seed = mixed(seed, argument.high);
     if (argument.dependent)

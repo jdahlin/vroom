@@ -277,6 +277,29 @@ constexpr auto shapes = std::to_array<Shape>({
      .rewritten = {12},
      .pass = "loop-bases",
      .slot = FILLED},
+    /* a stride of either sign; a counter that goes up or down, by one or two; terms and a constant */
+    {.name = "strided-index",
+     .body = "v7:i32 = and $c, 7;v8:i32 = sub v7, 3;v9:i32 = and $d, 1023;"
+             "br b1(0, $1, 0);b1(v20:i32, v10:i32, v11:i64):;"
+             "v12:i32 = icmp.slt v20, $0;brif v12, b2, b3;b2:;"
+             "v14:i32 = mul v10, v8 nsw;v15:i32 = $2 nsw;"
+             "v16:i32 = add v15, $3 nsw;v17:i64 = ext.4s v16;"
+             "v18:i64 = mul v11, 3;v19:i64 = xor v18, v17;"
+             "v13:i32 = $4 nsw;v21:i32 = add v20, 1;br b1(v21, v13, v19);"
+             "b3:;ret v11",
+     .pools = {"1|3", "0|5|-1", "add v14, v9|sub v14, v9|add v9, v14", "0|1|-2",
+               "add v10, 1|add v10, -2|sub v10, 1"},
+     .rewritten = {162},
+     .pass = "strided-indexes"},
+    {.name = "strided-index-wide",
+     .body = "v8:i64 = $1;br b1(0, 0, 0);b1(v20:i64, v10:$T, v11:i64):;"
+             "v12:i32 = icmp.slt v20, $0;brif v12, b2, b3;b2:;"
+             "v14:i64 = $2;v17:i64 = mul v14, v8;v19:i64 = xor v11, v17;"
+             "v13:$T = add v10, 1 nsw;v21:i64 = add v20, 1;"
+             "br b1(v21, v13, v19);b3:;ret v11",
+     .pools = {"1|3", "add $a, $b|not $a", "ext.4s v10"},
+     .rewritten = {0, 4},
+     .pass = "strided-indexes"},
     {.name = "induction-offset",
      .body = "v8:i32 = and $c, 3;br b1($0, 0);b1(v10:i32, v11:i64):;"
              "v12:i32 = icmp.$1 v10, $2;"
@@ -326,6 +349,18 @@ constexpr auto shapes = std::to_array<Shape>({
      .pools = {"add|sub", "1|-1|8"},
      .rewritten = {6, 6},
      .pass = "increment-sink"},
+    /* the products that wrap around too, whose loops stay */
+    {.name = "scaled-test",
+     .body = "br b1($0, 0, 0);b1(v10:$T, v11:$T, v20:i32):;v12:$T = $1;"
+             "v13:i32 = icmp.$2 v12, $3;brif v13, b2, b3;b2:;"
+             "v14:$T = add v11, v10;v22:i32 = icmp.slt v20, 4;"
+             "brif v22, b4, b5;b4:;v21:i32 = add v20, 1;"
+             "v15:$T = add v10, $4;br b1(v15, v14, v21);b5:;$r v14;"
+             "b3:;$r v11",
+     .pools = {"0|1|5", "shl v10, 2|mul v10, 3|mul v10, 1000000000",
+               "slt|sle|ult|ule", "1|8|13|1000000001|2147483646", "1|3"},
+     .rewritten = {360, 271},
+     .pass = "scaled-tests"},
     {.name = "step-compare",
      .body = "v14:i32 = icmp.$0 $x, $1;v15:$T = $2;"
              "brif v14, b1, b2;b1:;$r v15;b2:;v16:$T = xor v15, 1;$r v16",
@@ -436,7 +471,7 @@ constexpr auto shapes = std::to_array<Shape>({
              "v19:i32 = add v11, v17;v13:i64 = add v10, 1 nsw;"
              "br b1(v13, v19);b3:;$r32 v11",
      .pools = {"4|8", "-16|-12|-8|-4|0|4"},
-     .rewritten = {4},
+     .rewritten = {6},
      .pass = "vectorize",
      .slot = FILLED},
     /* compared at run time: the pass does not see that the distance is a constant, which Z3 needs */

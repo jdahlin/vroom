@@ -1,6 +1,9 @@
 sema2-statement-expressions-ill-formed.cpp:4:9: error: statement expression not allowed at file scope [ext:gnu_statement_expressions]
     4 | int g = ({ 1; });
       |         ^
+sema2-statement-expressions-ill-formed.cpp:5:41: warning: expression result unused [-Wunused-value]
+    5 | void a(int x) { if (x) goto in; ({ in:; 3; }); }
+      |                                         ^
 sema2-statement-expressions-ill-formed.cpp:5:24: error: cannot jump from this goto statement to its label [stmt.dcl]
     5 | void a(int x) { if (x) goto in; ({ in:; 3; }); }
       |                        ^           - jump enters a statement expression
@@ -48,4 +51,4 @@ sema2-statement-expressions-ill-formed.cpp:17:25: note: subexpression not valid 
 sema2-statement-expressions-ill-formed.cpp:18:17: error: cannot initialize a variable of type 'int' with an rvalue of type 'void' [dcl.init]
    18 | void vv() { int x = ({ ; }); }
       |                 ^
-1 warning and 12 errors generated.
+2 warnings and 12 errors generated.

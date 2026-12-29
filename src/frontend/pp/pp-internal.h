@@ -367,6 +367,11 @@ struct LineMark {                 /* #line / GNU line markers */
     pp::LineMarkSystem system;
 };
 
+/* -verify: a conditional group nothing was read of, by offsets in its file */
+struct SkippedGroup {
+    uint32_t file, from, to;
+};
+
 struct MacroDefineRecord;
 /* -Wunused-macros: a macro of the main file that nothing has used yet */
 struct UnusedMacro {
@@ -407,11 +412,17 @@ struct PrefixFile {
     /* prefix_within where the record was read, and the `sys` of that */
     pp::PrefixWithin within;
     uint8_t within_system;
-    /* it goes by the language linkage around it; it has a pop_macro of what
+    /* what of it it goes by; it has a pop_macro of what
        it did not push; it has an #include_next */
-    uint8_t has_linkage, pops, asks_next;
-    uint8_t shown_c_linkage; /* the unit's around it */
-    uint32_t pushed;         /* how many macros were pushed before it */
+    pp::PrefixDeclares declares;
+    uint8_t pops, asks_next;
+    uint8_t only_macros;       /* it made no token */
+    uint8_t reads_diagnostics; /* a system header (prefix_diagnostics_read) */
+    pp::PrefixWithin shown_within; /* the unit's around it */
+    uint8_t names_path;            /* something of it says what its path is */
+    const char *shown_path;        /* shown: as the unit spells it there */
+    uint8_t other_path;            /* ... and it is or was not `path` */
+    uint32_t pushed;               /* how many macros were pushed before it */
 };
 /* a record read a macro: what it was then (null: not defined), and how many
    #include lines the record had run by then */
@@ -464,6 +475,9 @@ struct PrefixMacroBefore {
 template <typename T>
 using PermanentVector = common::vector<T, common::RegionAllocator>;
 struct PrefixState {
+    uint32_t tokens_seen; /* by prefix_declares */
+    /* a file whose path was named, and is another to the unit; or null */
+    const char *path_misread;
     pp::PermanentVector<pp::PrefixFile> files;
     pp::PermanentVector<pp::PrefixLink> links;
     uint32_t last_file; /* the one found last */
@@ -541,6 +555,11 @@ struct Context {
     pp::Ptok cxx_ahead;
     bool cxx_has_ahead;
     uint32_t cxx_expansion, cxx_ahead_expansion; /* of the last token read */
+    uint32_t cxx_expansion_end, cxx_ahead_expansion_end;
+    /* the last invocation of a function-like macro in a file: its name, and
+       its closing parenthesis, where the tokens it makes are */
+    uint32_t invocation_name = 0;
+    uint32_t invocation_end = 0;
     /* the file entries that spelled the last ones, most recent first, while
        file_count is cxx_spelling_file_count */
     std::array<uint32_t, 4> cxx_spelling_files;
@@ -597,6 +616,7 @@ struct Context {
     bool time_or_main_named;
     pp::LineMark *line_marks;
     uint32_t line_mark_count;
+    pp::PermanentVector<pp::SkippedGroup> verify_skipped; /* -verify */
     int in_directive; /* evaluating a directive's tokens (#if, #include, #line) */
     int collecting_arguments; /* in pp_macro_arguments_collect(): directives are inside macro arguments */
     uint32_t collecting_location,
@@ -959,6 +979,10 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
                       int32_t sdir);
 VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
                        int kind, uint32_t loc);
+/* verify.cpp: the lines after token `after` and before token `before` of the
+   file being read are skipped */
+VPRIV VCOLD void verify_skip(pp::Context *p, const pp::PpContext *c,
+                             uint32_t after, uint32_t before);
 /* directive.c */
 /* translation-unit.cpp: a text of the TU's own, lexed */
 VPRIV uint32_t lexing_dialect(const pp::Opts *o);

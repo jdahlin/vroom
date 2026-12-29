@@ -157,6 +157,20 @@ static bool inlined_alone(Function f)
     return f.symbol_attributes().gnu_inline && !f.has_internal_linkage();
 }
 
+/* [temp.explicit]/14: the definition of an explicit instantiation declaration's
+   function is another unit's, that of an inline one here for inlining alone
+   ([impl.clang]; an always_inline one is made here) */
+bool Lowering::inlined_from_elsewhere(Function f) const
+{
+    if (f.explicitly() != Explicitly::InstantiatedElsewhere || !f.body() ||
+        back_end.is_unoptimized() || context.is_imported(f))
+        return false;
+    SymbolAttributes asked = asked_of(f);
+    return !asked.always_inline && !asked.asks(SymbolRequest::Noinline) &&
+           (f.is_declared_inline() ||
+            f.constexpr_kind() != ConstexprKind::None);
+}
+
 /* ... and an implicit instantiation likewise ([abi:vague]) */
 bool Lowering::made_where_used(Function f)
 
@@ -216,9 +230,8 @@ void Lowering::translation_unit(const char *main_path)
         } else if (next_destructor < destructor_bodies.size()) {
             DestructorBody body = destructor_bodies[next_destructor++];
             destructor_body(body);
-        } else if (next_constructor < complete_constructors.size()) {
-            CompleteConstructor made =
-                complete_constructors[next_constructor++];
+        } else if (next_constructor < complete_structors.size()) {
+            CompleteStructor made = complete_structors[next_constructor++];
             if (made.emitted)
                 function(made.function, made.symbol);
         } else if (next_thunk < thunks.size()) {
@@ -451,7 +464,6 @@ void Lowering::implicit_member_body(const ImplicitMember &member)
 void Lowering::begin_function(Symbol symbol, bool terminates)
 {
     building = symbol;
-    popcount_instruction = back_end.has_popcount(symbol);
     vectors = back_end.vector_registers(symbol);
     parameters_as_written = false;
     /* (what the last one placed: the table is as long as the unit) */
@@ -482,8 +494,12 @@ FunctionBuilder Lowering::body_builder(vir::Function &built,
                                        codegen::gen::Signature &signature)
 {
     debug.begin(*building, !lowered || !asked_of(*lowered).no_debug.asked);
-    return {&built,    back_end.target(),  (*building).reference(),
-            signature, back_end.windows(), back_end.signed_wraps()};
+    return {&built,
+            back_end.target(),
+            (*building).reference(),
+            signature,
+            back_end.microsoft_convention(),
+            back_end.signed_wraps()};
 }
 
 void Lowering::place_local(Declaration v, Value at)
@@ -531,6 +547,8 @@ bool Lowering::finish_body(Location at, vir::Function &built,
         context.not_yet(at, "implimits", "a function past a VIR limit");
         return false;
     }
+    if (!back_end.is_unoptimized())
+        b.mark_cold_blocks();
     codegen::gen::NamedBlocks named;
     b.take_named_blocks(named);
     named.stack_object = stack_object;
@@ -785,12 +803,17 @@ void Lowering::function(Function f, Optional<Symbol> as)
     CoroutineLowering coroutine;
     if (f.is_coroutine() && !coroutine_body(f, coroutine))
         return;
-    begin_function(symbol, non_throwing(f));
+    begin_function(symbol, non_throwing(f) && !filters_exceptions(f));
+    allow_exceptions(f);
     if (f.is_coroutine())
         suspending = coroutine;
     lowered = f;
     parameters_as_written =
         !f.specialization() && f.instantiation() == Instantiation::NotBegun;
+    if (asked_of(f).naked && !structor) {
+        naked_function(f, *body);
+        return;
+    }
     AbiSignature abi;
     abi_signature(shape, abi);
     if (abi.described == Described::Nothing) {
@@ -813,12 +836,12 @@ void Lowering::function(Function f, Optional<Symbol> as)
     /* (SPEC-vir.md 9.3: the sret pointer read first, with the parameters) */
     result_in_memory =
         result.aggregate && result.passing.kind == Passing::Kind::Result;
-    if (result_in_memory && !abi.result_after_object)
+    if (result_in_memory && !abi.result_is_parameter)
         result_object = b.result_pointer();
     OwnedArray<Value> incoming;
     incoming_pieces(abi, incoming, b);
-    if (abi.result_after_object) {
-        result_object = incoming[result_group];
+    if (abi.result_is_parameter) {
+        result_object = incoming[abi.result_group];
         returned_object = result_object;
     }
     if (member)
@@ -854,17 +877,8 @@ void Lowering::function(Function f, Optional<Symbol> as)
        class" */
     if (f.name().is_destructor() && calls_virtual_functions(*of, *body))
         store_vtable_pointers(*of, *this_value, vtt_value, b);
-    /* [abi:vague-vtable]: the virtual table with its key function */
-    if (of && !as) {
-        auto key = key_function(*of);
-        if (key && *key == f)
-            define_tables(*of);
-        /* [abi:rtti-layout]: with this one come the type_infos of the
-           fundamental types */
-        if (key && *key == f && of->is_fundamental_type_info() &&
-            back_end.rtti())
-            fundamental_type_infos();
-    }
+    if (of && !as)
+        key_function_tables(*of, f);
     /* (an object returned in registers that has a destructor: the variable
        returned is made where they are loaded from, not copied) */
     if (result.aggregate && !result_object && !trivially_destructible(returns))
@@ -891,7 +905,9 @@ void Lowering::function(Function f, Optional<Symbol> as)
         /* [stmt.return]/2: "Flowing off the end of a ... non-coroutine
            function with a cv void return type is equivalent to a return
            with no operand." */
-        if (returns.is_void()) {
+        if (returns.is_void() && returns_pending()) {
+            leave_through_scopes({}, b);
+        } else if (returns.is_void()) {
             leave(b);
             return_nothing(b);
         } else if (f.is_main()) {
@@ -901,6 +917,10 @@ void Lowering::function(Function f, Optional<Symbol> as)
         } else
             b.trap();
     }
+    if (returns_pending())
+        finish_returns(b);
+    if (failed)
+        return;
     if (auto scalar = scalar_of(returns))
         if (!codegen::gen::scalar_is_float(*scalar) && *scalar != Scalar::Ptr &&
             scalar_bytes(*scalar) <= 4)
@@ -938,6 +958,38 @@ void Lowering::function(Function f, Optional<Symbol> as)
     for (const VtableComponent &entry : layout.components)
         if (entry.thunk.any() && entry.function && *entry.function == f)
             (void)thunk_symbol(entry);
+}
+
+/* [abi:vague-vtable]: the virtual table with its key function */
+void Lowering::key_function_tables(Class c, Function f)
+{
+    auto key = key_function(c);
+    if (!key || *key != f)
+        return;
+    define_tables(c);
+    /* [abi:rtti-layout]: with this one come the type_infos of the
+       fundamental types */
+    if (c.is_fundamental_type_info() && back_end.rtti())
+        fundamental_type_infos();
+}
+
+/* [ext:gnu_attributes] naked: the assembly finds the parameters where the
+   caller left them, and returns itself */
+void Lowering::naked_function(Function f, Statement body)
+{
+    codegen::gen::Signature nothing;
+    vir::Function built{};
+    FunctionBuilder b = body_builder(built, nothing);
+    debug.define(f, body.where());
+    body_block = body;
+    if (auto of = f.object_class())
+        key_function_tables(*of, f);
+    statement(body, b);
+    if (failed)
+        return;
+    if (!b.is_terminated())
+        b.trap();
+    (void)finish_body(f.where(), built, b);
 }
 
 /* [ext:clang_vla]: the bounds the definition's parameters wrote, evaluated
@@ -1013,6 +1065,16 @@ void Lowering::parameter_slots(Function f, const AbiSignature &abi,
         }
         Value piece = incoming[pieces];
         Scalar scalar = p.scalar;
+        /* [dcl.ref]/5: a reference is bound to an object, which is aligned as its type asks (or as the
+           typedef-name that the parameter was written with says) */
+        if (auto reference = parameter.type.as_reference()) {
+            uint32_t alignment = 1;
+            if (auto layout = context.layout(reference->referred()))
+                alignment = layout->alignment;
+            if (parameter.alias_alignment)
+                alignment = std::min(alignment, parameter.alias_alignment);
+            b.parameter_is_reference(piece, alignment);
+        }
         Value slot;
         if (parameter.name) {
             slot = local_slot(*(*variable).as_variable(), scalar, b);
@@ -1124,6 +1186,8 @@ Optional<int64_t> Lowering::modelled_value(Expression e,
 bool Lowering::in_one_word(Type type, const EvaluationResult &result) const
 {
     FundamentalType which = type.representation();
+    if (is_big_integer(which))
+        return false;
     if (!has_two_words(which))
         return true;
     /* (a long double that is a double, else one no word holds) */
@@ -1158,6 +1222,11 @@ int64_t Lowering::held_value(Type type, uint64_t value)
 Optional<int64_t> Lowering::constant(Expression e)
 {
     return modelled_value(e, folding.evaluate(e));
+}
+
+Optional<int64_t> Lowering::initializer_constant(Expression e)
+{
+    return modelled_value(e, initialization.evaluate(e));
 }
 
 bool Lowering::designates_function(Expression e)
@@ -1200,6 +1269,11 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
             statement(inner, b);
         if (live.size() > mark && !b.is_terminated())
             debug.place(context.closing_brace(s.where()), b);
+        /* [stmt.return]/2: flowing off the function's end is a return */
+        if (!scoped && !b.is_terminated() && returns_pending() &&
+            has_to_destroy(mark, false) && lowered &&
+            lowered->return_type().is_void())
+            leave_through_scopes({}, b);
         /* [stmt.dcl]/2: "Variables with automatic storage duration
            declared in the block are destroyed on exit from the block" */
         end_scope(mark, b);
@@ -1237,7 +1311,10 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         Label then = b.label();
         Label otherwise = b.label();
         Label joined = b.label();
-        branch_condition(s.condition(), true, then, otherwise, b);
+        Optional<bool> expected;
+        if (s.likelihood() != Likelihood::Unknown && !back_end.is_unoptimized())
+            expected = s.likelihood() == Likelihood::Likely;
+        branch_condition(s.condition(), true, then, otherwise, b, expected);
         if (failed)
             return;
         b.place(then);
@@ -1292,8 +1369,9 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         VBUG("a template's range-based for lowered");
     /* [dcl.attr.fallthrough]: a null statement */
     case StatementKind::Fallthrough:
-    /* (never evaluated: a hint) */
+        return;
     case StatementKind::Assume:
+        assume(*s.operand(), b);
         return;
     case StatementKind::Break:
         jump_out(true, b);
@@ -1347,12 +1425,23 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
        ([stmt.return]/3) */
     auto operand = s.operand();
     if (!operand) {
+        if (return_is_shared(false)) {
+            leave_through_scopes({}, b);
+            return;
+        }
         leave(b);
         return_nothing(b);
         return;
     }
     if (operand->type().is_void()) {
+        uint32_t mark = live.size();
         discarded(*operand, b);
+        if (!failed && return_is_shared(false)) {
+            end_scope(mark, b);
+            if (!b.is_terminated())
+                leave_through_scopes({}, b);
+            return;
+        }
         leave(b);
         if (!failed)
             return_nothing(b);
@@ -1367,6 +1456,10 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
            not destroyed here (the others are) */
         if (auto named = returned_variable(*operand);
             named && is_elided(*named)) {
+            if (return_is_shared(true)) {
+                leave_through_scopes({.returns_elided = true}, b);
+                return;
+            }
             leave(b, true);
             std::array<Value, 4> pieces{};
             if (p.kind == Passing::Kind::Registers && !failed)
@@ -1379,9 +1472,19 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
             refuse(s.where(), "class.copy.elision",
                    "a return in a statement expression beside a variable "
                    "made in the result object");
-        if (!result_object)
+        bool shared = return_is_shared(false);
+        if (!result_object && shared)
+            at = return_slot(p.size, p.align, b);
+        else if (!result_object)
             at = temporary(lowered->return_type(), b);
+        uint32_t mark = live.size();
         initialize_object(*operand, at, false, b);
+        if (shared && !failed) {
+            end_scope(mark, b);
+            if (!b.is_terminated())
+                leave_through_scopes({}, b);
+            return;
+        }
         std::array<Value, 4> pieces{};
         if (p.kind == Passing::Kind::Registers)
             b.load_pieces(p, at, p.align, pieces.data());
@@ -1393,10 +1496,85 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
     /* [dcl.init.ref]: a reference result is bound to the operand's
        glvalue: its address is returned */
     Scalar scalar = *scalar_of(lowered->return_type());
+    uint32_t mark = live.size();
     Value value = initial_value(lowered->return_type(), *operand, b);
+    if (!failed && !b.is_terminated() && return_is_shared(false)) {
+        store_returned(value, scalar, b);
+        end_scope(mark, b);
+        leave_through_scopes({}, b);
+        return;
+    }
     leave(b);
     if (!failed)
         b.return_scalar(value, scalar);
+}
+
+/* a return leaves by the way that the function's other returns take: there is
+   something to destroy on it.  (Not where the handlers of a function-try-block
+   are inside the function's own end.) */
+bool Lowering::return_is_shared(bool result_made) const
+{
+    return !suspending.active && lowered && body_block &&
+           body_block->kind() != StatementKind::Try &&
+           (has_to_destroy(0, result_made) ||
+            (lowered->name().is_destructor() && !subobjects_destroyed));
+}
+
+bool Lowering::returns_pending() const
+{
+    for (const PendingGoto &jump : pending_gotos)
+        if (jump.returns())
+            return true;
+    return false;
+}
+
+Value Lowering::return_slot(uint64_t size, uint32_t align, FunctionBuilder &b)
+{
+    if (!returned_in)
+        returned_in = b.slot(size, align);
+    return *returned_in;
+}
+
+void Lowering::store_returned(Value v, Scalar scalar, FunctionBuilder &b)
+{
+    const uint32_t size = scalar_bytes(scalar);
+
+    b.store({.address = return_slot(size, size, b),
+             .scalar = scalar,
+             .align = size},
+            v);
+}
+
+/* the end of the function for the returns that destroy objects: those, then
+   the result */
+void Lowering::finish_returns(FunctionBuilder &b)
+{
+    leave_by_gotos(0, b);
+    for (const PendingGoto &jump : pending_gotos)
+        b.place(jump.at);
+    pending_gotos.resize(0);
+    leave_subobjects(b);
+    if (failed)
+        return;
+    if (lowered->return_type().is_void()) {
+        return_nothing(b);
+        return;
+    }
+    if (returned.aggregate) {
+        const Passing &p = returned.passing;
+        std::array<Value, 4> pieces{};
+        if (p.kind == Passing::Kind::Registers)
+            b.load_pieces(p,
+                          result_object.value_or(returned_in.value_or(Value{})),
+                          p.align, pieces.data());
+        return_class(p, pieces.data(), b);
+        return;
+    }
+    const Scalar scalar = *scalar_of(lowered->return_type());
+    const uint32_t size = scalar_bytes(scalar);
+    b.return_scalar(
+        b.load({.address = *returned_in, .scalar = scalar, .align = size}),
+        scalar);
 }
 
 /* -ftrivial-auto-var-init=zero: an automatic variable whose value is not a
@@ -1617,7 +1795,7 @@ void Lowering::constant_local(Variable v, FunctionBuilder &b)
     Type type = v.type();
     auto scalar = scalar_of(type);
     /* (one of two words is kept as an object, whatever holds it) */
-    if (!scalar || has_two_words(type.atomic_value().representation())) {
+    if (!scalar || is_held_in_object(type.atomic_value().representation())) {
         Value object = variable_object(v, b);
         if (is_half(wide_kind(type))) {
             store_wide_constant(object, ConstantValue::of(v.constant_value()),
@@ -1710,6 +1888,12 @@ Value Lowering::destructor_object(Class c, Value at, bool complete,
 void Lowering::leave(FunctionBuilder &b, bool result_made)
 {
     destroy_live(0, live.size(), b, result_made);
+    leave_subobjects(b);
+}
+
+/* ... a destructor's, the object's parts, once its body is left */
+void Lowering::leave_subobjects(FunctionBuilder &b)
+{
     if (lowered && lowered->name().is_destructor() && !subobjects_destroyed)
         destroy_subobjects(*lowered->object_class(), *this_value, b);
 }
@@ -1794,6 +1978,18 @@ Lowering::BaseSubobject Lowering::base_subobject(Class c, Class base,
             .most_derived = none_value};
 }
 
+/* whether evaluating `e` may read `this` (a statement expression: it may) */
+static bool uses_this(Expression e)
+{
+    if (e.kind() == ExpressionKind::This ||
+        e.kind() == ExpressionKind::StatementExpression)
+        return true;
+    for (Expression operand : e.operands())
+        if (uses_this(operand))
+            return true;
+    return false;
+}
+
 void Lowering::initialize_base(Class of, Class base, Value at,
                                const BaseSubobject &subobject,
                                Optional<Function> constructor, bool direct,
@@ -1806,6 +2002,12 @@ void Lowering::initialize_base(Class of, Class base, Value at,
         initializer = constructor->member_initializer(base);
     if (!initializer)
         initializer = of.base_construction_in(base, constructor);
+    /* [class.cdtor]/3: `this` may be converted to a pointer to a base class
+       once the constructor has started; a virtual base is found through the
+       virtual table ([abi:vtable-components]), so its pointer is stored
+       already */
+    if (initializer && of.has_virtual_bases() && uses_this(*initializer))
+        store_vtable_pointers(of, *this_value, vtt_value, b);
     uint32_t mark = live.size();
     Restore<Optional<Expression>> from(constructing_from, initializer);
     if (initializer)
@@ -2109,7 +2311,13 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Construct:
     case ExpressionKind::ValueInitialize:
     case ExpressionKind::Aggregate:
+    case ExpressionKind::Constant:
     case ExpressionKind::StatementExpression: {
+        /* ([expr.const]/13: of an immediate invocation's object only the
+           destruction is left to do) */
+        if (e.kind() == ExpressionKind::Constant &&
+            (!e.is_prvalue() || trivially_destructible(e.type())))
+            return;
         if (e.kind() == ExpressionKind::StatementExpression &&
             !e.type().as_class()) {
             statement(e.body(), b);
@@ -2126,6 +2334,12 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     }
     /* (and [expr.comma]/1: the left operand, then the right) */
     case ExpressionKind::Binary:
+        if (e.right_first()) {
+            discarded(e.right(), b);
+            discarded(e.left(), b);
+            return;
+        }
+        [[fallthrough]];
     case ExpressionKind::Comma:
     case ExpressionKind::MemberPointerAccess:
     case ExpressionKind::VectorElement:
@@ -2217,7 +2431,6 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::ConstantProbe:
-    case ExpressionKind::Constant:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
     case ExpressionKind::OffsetOf:
@@ -2469,12 +2682,12 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         if (!into)
             destination = temporary(shape.returns, b);
         if (result.passing.kind == Passing::Kind::Result &&
-            !abi.result_after_object)
+            !abi.result_is_parameter)
             arguments.append(destination);
     }
     if (object_pointer)
         arguments.append(b.to_piece(*object_pointer, Scalar::Ptr));
-    if (abi.result_after_object)
+    if (abi.result_is_parameter)
         arguments.append(b.to_piece(destination, Scalar::Ptr));
     using Hidden = CallShape::Hidden;
     bool hidden_last = shape.hidden == Hidden::MostDerived && !shape.variadic;
@@ -2496,7 +2709,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     if (hidden_last)
         arguments.append(hidden_argument(shape.hidden, base, b));
     if (sets_jump)
-        arguments.append(b.to_piece(b.frame_address(0), Scalar::Ptr));
+        arguments.append(b.to_piece(b.jump_frame(), Scalar::Ptr));
     hand_over(mark);
     /* [except.spec]/6.1: the function called, or the pointer's type */
     bool may_throw = true;
@@ -2520,7 +2733,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
     }
     if (has_result && result.aggregate) {
         std::array<Value, 4> pieces{};
-        if (abi.result_after_object)
+        if (abi.result_is_parameter)
             (void)b.call(callee, abi.signature, arguments.data(),
                          arguments.size(), Scalar::Ptr, true);
         else
@@ -2579,8 +2792,12 @@ void Lowering::pass_argument(Expression argument, Type type, const Passed &p,
                              OwnedArray<Value> &arguments, FunctionBuilder &b)
 {
     if (!p.aggregate) {
-        arguments.append(
-            b.to_piece(initial_value(type, argument, b), p.scalar));
+        Value value = initial_value(type, argument, b);
+        if (p.as_integer && p.scalar == Scalar::F32)
+            value = b.bitcast(value, vir::Type::I32);
+        else if (p.as_integer)
+            value = b.bitcast(value, vir::Type::I64);
+        arguments.append(b.to_piece(value, piece_scalar(p)));
         return;
     }
     if (argument.kind() == ExpressionKind::Forwarded) {
@@ -2670,7 +2887,8 @@ void Lowering::give_visibility(Symbol made, SymbolVisibility v)
 void Lowering::entity_visibility(Symbol made, Declaration entity,
                                  const SymbolAttributes &asked)
 {
-    if (entity.is_defined()) {
+    auto f = entity.as_function();
+    if (entity.is_defined() && !(f && inlined_from_elsewhere(*f))) {
         give_visibility(made, visibilities.of_entity(entity, asked));
         return;
     }
@@ -2702,6 +2920,8 @@ void Lowering::variant_attributes(Symbol made, Optional<Function> f, Class c)
     /* ([ext:gnu_attributes]: each symbol of a weak one is) */
     if (f && asked_of(*f).weak)
         back_end.weak(made);
+    if (!f || asks_inlining(*f))
+        back_end.inline_written(made);
     if (visibilities.all_default() || has_local_symbol(c))
         return;
     if (f)
@@ -2732,6 +2952,25 @@ void Lowering::code_attributes(const SymbolAttributes &asked, Symbol made)
         const char *features = context.spelling(*asked.target, &length);
         back_end.target_features(made, features, length);
     }
+}
+
+/* whether a parameter of f is an object its caller makes and destroys */
+static bool has_parameter_of_caller(Function f)
+{
+    for (Parameter parameter : f.parameters())
+        if (auto c = parameter.type.as_class())
+            if (c->is_nontrivial_for_calls().value_or(true))
+                return true;
+    return false;
+}
+
+/* [dcl.inline]: a call of f is better inlined than made: f is written `inline`, or nobody wrote it (an implicitly
+   declared member) or wrote it as a function (a lambda-expression).  Clang's inlinehint */
+bool Lowering::asks_inlining(Function f) const
+{
+    auto of = f.object_class();
+    return asked_of(f).inline_written || f.is_implicit() ||
+           (of && of->is_closure());
 }
 
 void Lowering::symbol_attributes(Declaration entity, Symbol made)
@@ -2767,6 +3006,12 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
         back_end.imported(made);
     if (asked.used && entity.is_defined())
         back_end.keep(made);
+    /* ([abi:non-trivial-parameters]: such a parameter is the caller's object,
+       which the function may change) */
+    if (auto f = entity.as_function(); f && has_parameter_of_caller(*f)) {
+        asked.pure = false;
+        asked.const_ = false;
+    }
     back_end.requests(made, asked);
     auto variable = entity.as_variable();
     if (asked.asks(SymbolRequest::Retain) && variable &&
@@ -2783,6 +3028,8 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
                             spelled(asked.export_name));
     if (asked.always_inline)
         back_end.always_inline(made);
+    if (auto f = entity.as_function(); f && asks_inlining(*f))
+        back_end.inline_written(made);
     if (entity.is_defined() && (asked.before_main || asked.after_main))
         back_end.run_at(made, asked.before_main, asked.after_main,
                         asked.priority);
@@ -2874,7 +3121,8 @@ Symbol Lowering::function_symbol(Function f)
     back_end.preserve(made, f.parameters().declared().convention);
     /* ([impl.clang]: one gnu_inline and always_inline has a body for the
        calls here, its symbol another unit's) */
-    bool copied = inlined_alone(f) && f.body() && asked_of(f).always_inline;
+    bool copied = (inlined_alone(f) && f.body() && asked_of(f).always_inline) ||
+                  inlined_from_elsewhere(f);
     if (copied || (emitted && made_where_used(f)))
         inline_used.append(f);
     symbols[f.index()] = made;
@@ -2983,7 +3231,7 @@ Symbol Lowering::constructor_symbol(Function f, bool complete)
 /* the C1 symbol of `f`, made once: a call's and the definition's */
 Symbol Lowering::complete_constructor(Function f)
 {
-    for (const CompleteConstructor &made : complete_constructors)
+    for (const CompleteStructor &made : complete_structors)
         if (made.function == f)
             return made.symbol;
     OwnedBuffer name;
@@ -2993,11 +3241,13 @@ Symbol Lowering::complete_constructor(Function f)
     Symbol symbol = variant_symbol(f, unit_local(f, mangler), name, emitted);
     back_end.preserve(symbol, f.parameters().declared().convention);
     variant_attributes(symbol, f, *f.object_class());
-    /* (without virtual bases the definition makes C1 itself) */
-    complete_constructors.append(
+    /* (without virtual bases the definition makes C1 itself, but not
+       another unit's) */
+    complete_structors.append(
         {.function = f,
          .symbol = symbol,
-         .emitted = emitted && f.object_class()->has_virtual_bases()});
+         .emitted = (emitted && f.object_class()->has_virtual_bases()) ||
+                    inlined_from_elsewhere(f)});
     return symbol;
 }
 
@@ -3212,7 +3462,7 @@ Value Lowering::loaded(Expression e, FunctionBuilder &b)
         auto variable = object.named().as_variable();
         if (variable && variable->constant_state() == ConstantState::Constant &&
             variable->is_constexpr() && !variable->type().as_reference() &&
-            !has_two_words(e.type().atomic_value().representation())) {
+            !is_held_in_object(e.type().atomic_value().representation())) {
             if (*scalar == Scalar::Ptr)
                 return address_value(variable->constant_value(), e.where(), b);
             return constant_value(
@@ -3417,7 +3667,8 @@ Value Lowering::read(Expression glvalue, Scalar scalar, FunctionBuilder &b)
     Value read = b.load({.address = at,
                          .scalar = scalar,
                          .align = access_alignment(glvalue, scalar),
-                         .is_volatile = glvalue.type().is_volatile()});
+                         .is_volatile = glvalue.type().is_volatile(),
+                         .tag = alias_tag(glvalue)});
     if (padded_width(glvalue.type()))
         return extended(glvalue.type(), read, b);
     return read;
@@ -3700,11 +3951,15 @@ Value Lowering::pointer_binary(Expression e, Optional<Value> known_left,
     using codegen::gen::Binary;
     using codegen::gen::Compare;
     Value left = {};
+    Value right = {};
+    if (e.right_first())
+        right = expression(e.right(), b);
     if (known_left)
         left = *known_left;
     else
         left = expression(e.left(), b);
-    Value right = expression(e.right(), b);
+    if (!e.right_first())
+        right = expression(e.right(), b);
     BinaryOperator op = e.binary_operator();
     if (op != BinaryOperator::Add && op != BinaryOperator::Subtract) {
         Compare compare = Compare::Eq;
@@ -3754,7 +4009,7 @@ Value Lowering::pointer_binary(Expression e, Optional<Value> known_left,
 bool Lowering::continues_chain(Expression e)
 {
     Expression left = e.left();
-    if (left.kind() != ExpressionKind::Binary ||
+    if (left.kind() != ExpressionKind::Binary || e.right_first() ||
         e.binary_operator() == BinaryOperator::ThreeWay)
         return false;
     if (e.right().type().as_complex())
@@ -3815,8 +4070,7 @@ Value Lowering::binary(Expression e, Optional<Value> known_left,
     Value right = expression(e.right(), b);
     /* (a wide shift count: its low word) */
     if (!wide && count_is_wide)
-        right =
-            wide_to_scalar(right, wide_kind(e.right().type()), Scalar::I32, b);
+        right = wide_to_scalar(right, e.right().type(), Scalar::I32, b);
     struct Operation {
         bool compares;
         Binary binary;
@@ -3906,8 +4160,8 @@ Value Lowering::arithmetic_conversion(Expression e, FunctionBuilder &b)
     Optional<Scalar> from = scalar_of(e.operand().type());
     Optional<Scalar> to = scalar_of(e.type());
     if (is_wide(e.operand().type()) && to) {
-        return wide_to_scalar(expression(e.operand(), b),
-                              wide_kind(e.operand().type()), *to, b);
+        return wide_to_scalar(expression(e.operand(), b), e.operand().type(),
+                              *to, b);
     }
     /* a constant of a type with no scalar (__int128) converted to one
        that has: its value */
@@ -4097,7 +4351,8 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         if (variable->type().as_reference())
             return b.load({.address = at,
                            .scalar = Scalar::Ptr,
-                           .align = scalar_bytes(Scalar::Ptr)});
+                           .align = scalar_bytes(Scalar::Ptr),
+                           .tag = alias_tag(variable->type())});
         return at;
     }
     /* [lex.string]/13: an object of static storage duration */
@@ -4117,10 +4372,10 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
         /* [dcl.ref]: a reference member holds the address of the object
            it refers to */
         if (e.accessed_member().type().as_reference())
-            return b.load(
-                {.address = at,
-                 .scalar = Scalar::Ptr,
-                 .align = alignment_of(e, scalar_bytes(Scalar::Ptr))});
+            return b.load({.address = at,
+                           .scalar = Scalar::Ptr,
+                           .align = alignment_of(e, scalar_bytes(Scalar::Ptr)),
+                           .tag = alias_tag(e.accessed_member().type())});
         return at;
     }
     case ExpressionKind::VectorElement:
@@ -4369,7 +4624,8 @@ Value Lowering::assign(Expression e, FunctionBuilder &b)
         .address = accessed_address(object, b),
         .scalar = *scalar,
         .align = access_alignment(object, *scalar),
-        .is_volatile = object.type().is_volatile()};
+        .is_volatile = object.type().is_volatile(),
+        .tag = alias_tag(object)};
     Optional<Value> old_left;
     if (e.compound_operator())
         old_left = b.load(access);
@@ -4395,16 +4651,16 @@ static Scalar piece_of(uint32_t left)
     return Scalar::U8;
 }
 
-/* [ext:gnu_attributes]: a packed bit-field's value: the bytes that hold its
-   bits, which may be nine at any address and no others, joined */
-Value Lowering::packed_bit_field_value(DataMember field, Value at,
-                                       bool is_volatile, FunctionBuilder &b)
+/* bits as an integer of 64: the bytes that hold them, which may be nine at any
+   address and no others, joined */
+Value Lowering::bits_value(Value at, BitSpan bits, bool is_volatile,
+                           FunctionBuilder &b)
 {
     using codegen::gen::Binary;
     auto word = [&b](uint64_t value) {
         return b.integer(vir::Type::I64, static_cast<int64_t>(value));
     };
-    uint32_t bytes = (uint32_t{field.bit_shift()} + field.bit_width() + 7) / 8;
+    uint32_t bytes = (bits.shift + bits.width + 7) / 8;
     Value joined = word(0);
     for (uint32_t from = 0; from < bytes;) {
         Scalar scalar = piece_of(bytes - from);
@@ -4413,48 +4669,66 @@ Value Lowering::packed_bit_field_value(DataMember field, Value at,
                                         .align = 1,
                                         .is_volatile = is_volatile}),
                                 scalar, Scalar::U64);
-        if (from == 0 && field.bit_shift())
-            piece = b.binary(Binary::Shr, piece, word(field.bit_shift()), false,
-                             false);
+        if (from == 0 && bits.shift)
+            piece =
+                b.binary(Binary::Shr, piece, word(bits.shift), false, false);
         if (from)
-            piece = b.binary(Binary::Shl, piece,
-                             word(from * 8 - field.bit_shift()), false, false);
+            piece = b.binary(Binary::Shl, piece, word(from * 8 - bits.shift),
+                             false, false);
         joined = b.binary(Binary::Or, joined, piece, false, false);
         from += scalar_bytes(scalar);
     }
-    if (uint32_t above = 64 - field.bit_width()) {
+    if (uint32_t above = 64 - bits.width) {
         joined = b.binary(Binary::Shl, joined, word(above), false, false);
         joined =
-            b.binary(Binary::Shr, joined, word(above),
-                     context.is_signed(field.type().representation()), false);
+            b.binary(Binary::Shr, joined, word(above), bits.is_signed, false);
     }
+    return joined;
+}
+
+/* [ext:gnu_attributes]: a packed bit-field's value, and its assignment */
+Value Lowering::packed_bit_field_value(DataMember field, Value at,
+                                       bool is_volatile, FunctionBuilder &b)
+{
+    bool is_signed = context.is_signed(field.type().representation());
+    Value joined = bits_value(at,
+                              {.shift = field.bit_shift(),
+                               .width = field.bit_width(),
+                               .is_signed = is_signed},
+                              is_volatile, b);
     return b.convert(joined, Scalar::I64, *scalar_of(field.type()));
 }
 
 void Lowering::store_packed_bit_field(DataMember field, Value at, Value value,
                                       bool is_volatile, FunctionBuilder &b)
 {
+    store_bits(at, {.shift = field.bit_shift(), .width = field.bit_width()},
+               b.convert(value, *scalar_of(field.type()), Scalar::U64),
+               is_volatile, b);
+}
+
+void Lowering::store_bits(Value at, BitSpan bits, Value value, bool is_volatile,
+                          FunctionBuilder &b)
+{
     using codegen::gen::Binary;
-    auto word = [&b](uint64_t bits) {
-        return b.integer(vir::Type::I64, static_cast<int64_t>(bits));
+    auto word = [&b](uint64_t number) {
+        return b.integer(vir::Type::I64, static_cast<int64_t>(number));
     };
-    uint32_t bytes = (uint32_t{field.bit_shift()} + field.bit_width() + 7) / 8;
-    uint64_t ones = ~uint64_t{0} >> (64 - field.bit_width());
-    Value given = b.binary(
-        Binary::And, b.convert(value, *scalar_of(field.type()), Scalar::U64),
-        word(ones), false, false);
+    uint32_t bytes = (bits.shift + bits.width + 7) / 8;
+    uint64_t ones = ~uint64_t{0} >> (64 - bits.width);
+    Value given = b.binary(Binary::And, value, word(ones), false, false);
     for (uint32_t from = 0; from < bytes;) {
         Scalar scalar = piece_of(bytes - from);
         uint64_t whole = ~uint64_t{0} >> (64 - scalar_bytes(scalar) * 8);
         uint64_t held = ones;
         Value piece = given;
         if (from == 0) {
-            held <<= field.bit_shift();
-            if (field.bit_shift())
-                piece = b.binary(Binary::Shl, piece, word(field.bit_shift()),
-                                 false, false);
+            held <<= bits.shift;
+            if (bits.shift)
+                piece = b.binary(Binary::Shl, piece, word(bits.shift), false,
+                                 false);
         } else {
-            uint32_t below = from * 8 - field.bit_shift();
+            uint32_t below = from * 8 - bits.shift;
             held >>= below;
             piece = b.binary(Binary::Shr, piece, word(below), false, false);
         }
@@ -4474,130 +4748,46 @@ void Lowering::store_packed_bit_field(DataMember field, Value at, Value value,
     }
 }
 
-/* bits [from, from + 64) of the two words lo and hi; `from` may be
-   negative, down to -7 */
-static Value bits_from(Value lo, Value hi, int32_t from, FunctionBuilder &b)
-{
-    using codegen::gen::Binary;
-    auto shifted = [&b](Binary how, Value v, int32_t by) {
-        if (!by)
-            return v;
-        return b.binary(how, v, b.integer(vir::Type::I64, by), false, false);
-    };
-    if (from <= 0)
-        return shifted(Binary::Shl, lo, -from);
-    if (from >= 64)
-        return shifted(Binary::Shr, hi, from - 64);
-    return b.binary(Binary::Or, shifted(Binary::Shr, lo, from),
-                    shifted(Binary::Shl, hi, 64 - from), false, false);
-}
-
-/* [class.bit]: an __int128's bits are read and written in the pieces of the
-   bytes that hold them, up to seventeen of a packed one's */
+/* [class.bit]: the bits of an integer of several words are read and written
+   a word at a time, each in the pieces of the bytes that hold it */
 void Lowering::load_wide_bit_field(DataMember field, Value at, bool is_volatile,
                                    Value out, FunctionBuilder &b)
 {
     using codegen::gen::Binary;
-    auto word = [&b](int64_t value) {
-        return b.integer(vir::Type::I64, value);
-    };
-    uint32_t first = field.bit_shift() / 8;
-    uint32_t shift = field.bit_shift() % 8;
-    uint32_t width = field.bit_width();
-    uint32_t bytes = (shift + width + 7) / 8;
-    Value low = word(0);
-    Value high = word(0);
-    for (uint32_t from = 0; from < bytes;) {
-        Scalar scalar = piece_of(bytes - from);
-        Value piece = b.convert(b.load({.address = b.offset(at, first + from),
-                                        .scalar = scalar,
-                                        .align = 1,
-                                        .is_volatile = is_volatile}),
-                                scalar, Scalar::U64);
-        /* the field's bit that is the piece's lowest */
-        auto place = static_cast<int32_t>(from * 8 - shift);
-        if (place < 0) {
-            low = b.binary(
-                Binary::Or, low,
-                b.binary(Binary::Shr, piece, word(-place), false, false), false,
-                false);
-        } else if (place < 64) {
-            Value into = piece;
-            if (place)
-                into = b.binary(Binary::Shl, piece, word(place), false, false);
-            low = b.binary(Binary::Or, low, into, false, false);
-            if (place)
-                high = b.binary(Binary::Or, high,
-                                b.binary(Binary::Shr, piece, word(64 - place),
-                                         false, false),
-                                false, false);
-        } else {
-            Value into = piece;
-            if (place > 64)
-                into = b.binary(Binary::Shl, piece, word(place - 64), false,
-                                false);
-            high = b.binary(Binary::Or, high, into, false, false);
-        }
-        from += scalar_bytes(scalar);
-    }
     bool is_signed = context.is_signed(field.type().representation());
-    /* (extended from its last bit, in whichever word that is) */
-    auto extended = [&](Value v, uint32_t kept) {
-        uint32_t above = 64 - kept;
-        if (!above)
-            return v;
-        v = b.binary(Binary::Shl, v, word(above), false, false);
-        return b.binary(Binary::Shr, v, word(above), is_signed, false);
-    };
-    if (width <= 64) {
-        low = extended(low, width);
-        high = word(0);
-        if (is_signed)
-            high = b.binary(Binary::Shr, low, word(63), true, false);
-    } else {
-        high = extended(high, width - 64);
+    uint64_t words = context.layout(field.type())->size / 8;
+    Value above = b.integer(vir::Type::I64, 0);
+    for (uint32_t k = 0; k < words; k++) {
+        Value word = above;
+        if (uint32_t from = k * 64; from < field.bit_width()) {
+            uint32_t width = std::min(field.bit_width() - from, 64U);
+            uint32_t first = field.bit_shift() + from;
+            bool last = from + width == field.bit_width();
+            word = bits_value(b.offset(at, first / 8),
+                              {.shift = first % 8,
+                               .width = width,
+                               .is_signed = is_signed && last},
+                              is_volatile, b);
+            if (last && is_signed)
+                above = b.binary(Binary::Shr, word,
+                                 b.integer(vir::Type::I64, 63), true, false);
+        }
+        b.store({.address = b.offset(out, int64_t{k} * 8),
+                 .scalar = Scalar::U64,
+                 .align = 8},
+                word);
     }
-    store_wide(out, low, high, false, b);
 }
 
-void Lowering::store_wide_bit_field(DataMember field, Value at, Value from_,
+void Lowering::store_wide_bit_field(DataMember field, Value at, Value from,
                                     bool is_volatile, FunctionBuilder &b)
 {
-    using codegen::gen::Binary;
-    auto word = [&b](uint64_t bits) {
-        return b.integer(vir::Type::I64, static_cast<int64_t>(bits));
-    };
-    uint32_t first = field.bit_shift() / 8;
-    uint32_t shift = field.bit_shift() % 8;
-    uint32_t width = field.bit_width();
-    uint32_t bytes = (shift + width + 7) / 8;
-    Value low = wide_word(from_, 0, false, b);
-    Value high = wide_word(from_, 1, false, b);
-    common::UInt128 ones = ~common::UInt128{0} >> (128 - width);
-    for (uint32_t from = 0; from < bytes;) {
-        Scalar scalar = piece_of(bytes - from);
-        auto place = static_cast<int32_t>(from * 8 - shift);
-        uint64_t whole = ~uint64_t{0} >> (64 - scalar_bytes(scalar) * 8);
-        uint64_t held = 0;
-        if (place < 0)
-            held = static_cast<uint64_t>(ones << -place);
-        else
-            held = static_cast<uint64_t>(ones >> place);
-        held &= whole;
-        const codegen::gen::Place access = {.address =
-                                                b.offset(at, first + from),
-                                            .scalar = scalar,
-                                            .align = 1,
-                                            .is_volatile = is_volatile};
-        Value piece = bits_from(low, high, place, b);
-        if (held != whole) {
-            Value old = b.convert(b.load(access), scalar, Scalar::U64);
-            old = b.binary(Binary::And, old, word(whole & ~held), false, false);
-            piece = b.binary(Binary::And, piece, word(held), false, false);
-            piece = b.binary(Binary::Or, piece, old, false, false);
-        }
-        b.store(access, b.convert(piece, Scalar::U64, scalar));
-        from += scalar_bytes(scalar);
+    for (uint32_t k = 0; k * 64 < field.bit_width(); k++) {
+        uint32_t first = field.bit_shift() + k * 64;
+        store_bits(b.offset(at, first / 8),
+                   {.shift = first % 8,
+                    .width = std::min(field.bit_width() - k * 64, 64U)},
+                   wide_word(from, k, false, b), is_volatile, b);
     }
 }
 
@@ -4651,7 +4841,7 @@ codegen::gen::Place Lowering::bit_field_place(DataMember field, Value unit,
             .align = align,
             .is_volatile = is_volatile,
             .shift = static_cast<uint8_t>(at - range.start * 8),
-            .width = field.bit_width(),
+            .width = static_cast<uint8_t>(field.bit_width()),
             .unit = static_cast<uint8_t>(range.bytes)};
 }
 

@@ -128,6 +128,25 @@ void field_add(SlotFields &fields, vir::Type type, uint64_t from, uint64_t size)
         fields.floats |= uint64_t{1} << from;
 }
 
+bool is_constant_store(const vir::Function *f, const vir::Insn &in)
+{
+    return in.op == vir::Op::Store && in.b < f->constant_count;
+}
+
+/* whether the bytes are part of one field that has more */
+bool field_inside(const SlotFields &fields, uint64_t from, uint64_t size)
+{
+    const uint64_t end = from + size;
+    if (end >= FIELD_BYTES)
+        return false;
+    const uint64_t behind_first = bits_below(end) & ~bits_below(from + 1);
+    return !(fields.starts & behind_first) &&
+           (fields.insides & behind_first) == behind_first &&
+           ((fields.insides >> from & 1) || (fields.insides >> end & 1)) &&
+           !(fields.starts & fields.insides &
+             (uint64_t{1} << from | uint64_t{1} << end));
+}
+
 /* marks the slots whose address instruction i uses for more than an access or a copy */
 void uses_find(vir::Function *f, uint32_t i)
 {
@@ -176,8 +195,9 @@ void slot_accesses_find(vir::Function *f)
             known.shared = true;
             continue;
         }
-        field_add(slot_fields[range.slot], type,
-                  static_cast<uint64_t>(range.offset), range.size);
+        if (!is_constant_store(f, in))
+            field_add(slot_fields[range.slot], type,
+                      static_cast<uint64_t>(range.offset), range.size);
         if (!vir::type_is_vector(type) && type != vir::Type::F32 &&
             type != vir::Type::F64)
             continue;
@@ -186,6 +206,21 @@ void slot_accesses_find(vir::Function *f)
         known.type = type;
         known.lane_log2 = static_cast<uint8_t>(in.flags & 3);
         known.offset = range.offset;
+    }
+    /* a constant stored into part of a field is no field of its own: the byte an empty
+       std::optional writes where its value would be */
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        const vir::Insn &in = f->insns[i];
+        vir::alias::SlotRange range = {};
+        if (!is_constant_store(f, in) || in.flags & vir::VirInsnFlagVol ||
+            !vir::alias::slot_access(f, &in, &range) ||
+            range.slot >= f->slot_count ||
+            f->slot[range.slot].flags & vir::VirSlotFlagPinned)
+            continue;
+        const auto from = static_cast<uint64_t>(range.offset);
+        if (!field_inside(slot_fields[range.slot], from, range.size))
+            field_add(slot_fields[range.slot], f->insns[in.b].type, from,
+                      range.size);
     }
 }
 
@@ -463,7 +498,7 @@ bool copy_pieces(const vir::Function *f, const vir::Insn &in, Pieces *out)
             for (const Sources *side : {&to, &from})
                 for (uint32_t k = 0; k < side->count; k++)
                     fields_add(side->range[k], side->chosen, &fields);
-        /* (a point of two floats is one register: slot-halves gives it one width) */
+        /* (a point of two floats is one register: promote joins or parts it) */
         const bool point = bytes == 8 && fields.floats == 0x11;
         if (!point && fields_split(fields, bytes, out))
             return true;

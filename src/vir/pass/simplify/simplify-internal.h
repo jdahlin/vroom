@@ -15,6 +15,7 @@
 #include "../../vir-internal.h"
 #include "vir/alias.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 namespace vir::simplify
 {
@@ -52,7 +53,7 @@ struct BitwiseCodes {
 struct State {
     vir::Function *f;
     const vir::SimplifyHost *host; /* nullptr: no library or string rules */
-    bool x64;                      /* the target is x86-64 */
+    const vir::TargetTraits *traits;
     BitwiseCodes bitwise;
     bool full; /* the instruction array is full: nothing is committed */
     bool
@@ -71,6 +72,9 @@ struct State {
     uint32_t *
         inserted_before; /* per value: a ptradd the pass put in front of it, 0 none */
     uint32_t *use_counts; /* uses per value */
+    /* per value: a conversion without uses whose operand is not counted as
+       used by it (conversion_release) */
+    uint8_t *released;
     uint32_t *
         stack; /* shared by passes over loops, dominators and dead instructions */
     uint8_t *
@@ -175,6 +179,7 @@ void debug_values_forget(const State *state, uint32_t v);
 void debug_values_widen(const State *state, uint32_t v);
 void debug_values_narrow(const State *state, uint32_t v);
 void use_count_decrement(State *s, uint32_t v);
+void conversion_release(State *state, uint32_t v);
 bool value_integer_constant(const State *s_state, uint32_t v, int64_t *k);
 void constant_seed(State *state, uint32_t v);
 uint32_t constant_make(State *state, vir::Op op, vir::Type ty, uint32_t a,

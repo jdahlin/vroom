@@ -145,6 +145,7 @@ static std::string_view target_table(const CompileTarget &target)
     case pp::PpDarwin:
         return driver::predef_darwin;
     case pp::PpWin64:
+    case pp::PpWinArm64:
         return driver::predef_x86_64_win64;
     case pp::PpLinuxX8664:
         return driver::predef_x86_64_linux;
@@ -164,6 +165,7 @@ predefined_macros_order(const CompileTarget &target)
     case pp::PpDarwin:
         return driver::predef_order_darwin;
     case pp::PpWin64:
+    case pp::PpWinArm64:
         return driver::predef_order_win64;
     case pp::PpLinuxX8664:
         return driver::predef_order_x86_64;
@@ -248,6 +250,21 @@ static void c23_append(Lines &lines, const CompileTarget &target)
     }
 }
 
+/* Objective-C++'s own */
+static constexpr std::string_view objective_macros =
+    "#define __OBJC__ 1\n"
+    "#define OBJC_NEW_PROPERTIES 1\n"
+    "#define IBAction void)__attribute__((ibaction)\n"
+    "#define IBInspectable\n"
+    "#define IBOutlet __attribute__((iboutlet))\n"
+    "#define IBOutletCollection(ClassName) "
+    "__attribute__((iboutletcollection(ClassName)))\n"
+    "#define IB_DESIGNABLE\n"
+    "#define __autoreleasing __attribute__((objc_ownership(autoreleasing)))\n"
+    "#define __strong __attribute__((objc_ownership(strong)))\n"
+    "#define __unsafe_unretained __attribute__((objc_ownership(none)))\n"
+    "#define __weak __attribute__((objc_ownership(weak)))\n";
+
 static void c_append(Lines &lines, const COptions &c,
                      const CompileTarget &target)
 {
@@ -295,8 +312,13 @@ static void c_append(Lines &lines, const COptions &c,
 
 /* the C table, and what clang++ has otherwise for the target and standard */
 static void cxx_append(Lines &lines, const CxxOptions &cxx,
-                       const CompileTarget &target)
+                       const CompileTarget &target,
+                       common::VspanRange<const WarningChoice> warnings)
 {
+    bool is_deprecation_off = false;
+    for (const WarningChoice &choice : warnings)
+        if (choice.group == "deprecated")
+            is_deprecation_off = choice.state == WarningState::Off;
     const int table = target.is_microsoft() ? driver::MsvcPredefTarget
                                             : target.preprocessor_target;
     lines.redefine("__STDC_VERSION__", "201710L");
@@ -314,6 +336,17 @@ static void cxx_append(Lines &lines, const CxxOptions &cxx,
     }
     if (!*cxx.aligned_new)
         lines.undefine("__cpp_aligned_new");
+    else if (cxx.standard < CxxStandard::Cxx17)
+        lines.redefine("__cpp_aligned_new", "201606L");
+    if (cxx.sized_deallocation && *cxx.sized_deallocation)
+        lines.redefine("__cpp_sized_deallocation", "201309L");
+    else if (cxx.sized_deallocation)
+        lines.undefine("__cpp_sized_deallocation");
+    /* (what <ext/hash_map> and the like ask before they warn) */
+    if (is_deprecation_off)
+        lines.undefine("__DEPRECATED");
+    if (cxx.objective)
+        lines.add(objective_macros);
 }
 
 /* ---- the target ---- */
@@ -537,10 +570,12 @@ void predefined_macros_append(const CompileJob &job,
     lines.add(target_table(target));
     if (target.is_microsoft())
         lines.add(driver::predef_msvc_delta);
+    if (target.is_microsoft() && target.is_a64())
+        lines.add(driver::predef_msvc_arm64_delta);
     if (source.c)
         c_append(lines, *source.c, target);
     else if (source.cxx)
-        cxx_append(lines, *source.cxx, target);
+        cxx_append(lines, *source.cxx, target, job.diagnostics.warnings);
     else
         lines.add("#define __ASSEMBLER__ 1\n#undef __STDC_VERSION__\n"
                   "#define __STDC_VERSION__ 201710L\n");

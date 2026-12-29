@@ -1,0 +1,14 @@
+_Z12through_callIiEiR5State weak comdat
+_Z4callPFiR5StateES0_ global
+_Z4takeIPFiR5StateEEiT_S1_ weak comdat
+_Z6holderv global
+_ZN6Holder4sizeIiEEDaR5State weak comdat
+_ZN6Holder4sizeIsEEDaR5State weak comdat
+_ZZ4mainEN3$_2clI1VIcEEEDaR5State local
+_ZZ4mainEN3$_2clI1VIiEEEDaR5State local
+_ZZ4mainEN3$_2clI1VIxEEEDaR5State local
+_ZZ4mainENK3$_0clI1VIiEEEDa2idIT_E local
+_ZZ4mainENK3$_1clI1VIcEEEDa2idIT_E local
+_ZZ6holdervE3one local
+evaluated global
+main global

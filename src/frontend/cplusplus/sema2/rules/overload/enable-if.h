@@ -62,6 +62,10 @@ class EnableIfRules
     Analysed<EnableIf> parsed(SyntaxElement arguments, bool sees_parameters,
                               Optional<Scope> parameters, bool diagnosing,
                               Optional<Type> object = none_value);
+    bool is_null(Expression argument);
+    void alignment(Expression argument);
+    void null_arguments(Location at, Function f,
+                        const ScratchFrame<Expression> &arguments);
     Checked judged(Location at, Function f,
                    CheckedSpan<const Optional<Expression>> arguments,
                    Optional<Expression> object, bool called);
@@ -79,9 +83,5 @@ class EnableIfRules
 
     Context &context;
 };
-
-/* [ext:gnu_attributes] unavailable: a use of `used`, a function, variable
-   or data member, is ill-formed, but in another unavailable declaration */
-Checked available(Context &context, Location at, Declaration used);
 
 } // namespace cplusplus::sema2

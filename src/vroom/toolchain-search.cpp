@@ -93,12 +93,18 @@ void Search::compiler_headers(std::string_view resource_directory)
         return;
     /* (its <arm_neon.h> is written for our builtins, so it is before a
        clang's) */
-    if (found.target.architecture == Architecture::A64)
+    const bool is_a64 = found.target.architecture == Architecture::A64;
+    const bool is_windows_a64 =
+        is_a64 && found.target.system == System::Windows;
+    if (is_a64 && !is_windows_a64)
         own_headers(resource_directory, "/headers");
     /* a clang's, whole */
     if (own_headers(resource_directory, "/include"))
         return;
     own_headers(resource_directory, "/headers/freestanding");
+    /* (Windows' <float.h> and the like must be the freestanding ones) */
+    if (is_windows_a64)
+        own_headers(resource_directory, "/headers");
     if (found.target.architecture == Architecture::X64)
         own_headers(resource_directory, "/headers/x86");
 }

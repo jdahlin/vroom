@@ -44,7 +44,15 @@ enum class AttributeMeaning : uint8_t {
        an optimizer or a tool ([dcl.attr.grammar]/6 for an
        implementation's) */
     Hint,
+    /* [dcl.attr.nodiscard], warn_unused_result; pure and const (UseAdvice) */
+    Discard,
+    /* [dcl.attr.deprecated] */
+    Deprecated,
+    /* [dcl.attr.likelihood], of statements (selection-statement.cpp) */
+    Likely,
+    Unlikely,
     NamesLock,
+    MayAlias,
     /* clang's trivial_abi, of a class */
     TrivialAbi,
     /* clang's ptrauth_vtable_pointer, of a class */
@@ -79,8 +87,11 @@ enum class AttributeMeaning : uint8_t {
     Target,
     GnuInline,
     Nothrow,
+    Pure,
+    Const,
     Overloadable,
     AlwaysInline,
+    Naked,
     /* ... with no more to it than its bit (AttributeRule::request) */
     Request,
     TlsModel,
@@ -155,6 +166,15 @@ struct AttributeEffects {
     /* [ext:microsoft_calling_convention] __ptr32 of a ptr-operator, whose
        effects alone are asked for sizes_only */
     bool narrow = false;
+    /* a parameter's: the nonnull attribute; its outermost pointer is
+       _Nonnull ([ext:clang_nullability]) */
+    bool nonnull_pointer = false;
+    /* ... on a function: Function::mark_nonnull's */
+    uint64_t nonnull = 0;
+    uint64_t alignments = 0;
+    /* lifetimebound: a parameter's, or in a function's type its implicit
+       object parameter's */
+    bool lifetimebound = false;
     /* cleanup(f)'s f */
     SyntaxElement cleanup;
     /* msvc::constexpr's name, and the declaration's constexpr or consteval,
@@ -228,6 +248,8 @@ struct AttributeEffects {
         symbol.merge(other.symbol);
         if (other.object_size)
             object_size = other.object_size;
+        nonnull |= other.nonnull;
+        alignments |= other.alignments;
         for (uint32_t i = 0; i < other.diagnose_count; i++)
             add_diagnosis(other.diagnoses[std::min(i, most_diagnoses - 1)]);
         if_exists = if_exists || other.if_exists;
@@ -426,7 +448,9 @@ Checked same_import(Context &context, Declaration declared,
    [ext:gnu_attributes]: whether it has __attribute__((nonnull)) */
 struct FunctionAttributes {
     bool noreturn = false, vendor_noreturn = false;
-    bool nonnull = false;
+    /* ([ext:gnu_attributes]: Function::mark_nonnull's) */
+    uint64_t nonnull = 0;
+    uint64_t alignments = 0;
 };
 FunctionAttributes function_attributes(Context &context, SyntaxElement seq);
 

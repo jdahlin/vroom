@@ -41,7 +41,7 @@ sema2-coroutines.cpp:176:19: error: 'co_return' cannot be used in a varargs func
 sema2-coroutines.cpp:187:3: error: 'bad_nounhandled::T::promise_type' is required to declare the member 'unhandled_exception()' [dcl.fct.def.coroutine]
   187 | T f(int){ co_return;
       |   ^
-sema2-coroutines.cpp:200:3: error: no matching constructor for initialization of 'promise_type' [over.match.viable]
+sema2-coroutines.cpp:200:3: error: no matching constructor for initialization of 'bad_promisectorbad::T::promise_type' [over.match.viable]
   200 | T f(int){ co_return;
       |   ^
 sema2-coroutines.cpp:192:23: note: candidate constructor not viable: requires 2 arguments, but 0 were provided

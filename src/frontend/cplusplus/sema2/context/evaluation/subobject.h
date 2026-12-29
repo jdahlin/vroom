@@ -30,9 +30,6 @@ bool is_scalar_value(Type type);
    member is -1, no zero) */
 bool zero_initializes(Type type);
 
-/* [ext:gnu_int128]: __int128 or its unsigned type */
-bool is_wide(Type type);
-
 /* whether an object's bytes hold a value of `type` as a pointer's are held
    (ConstantMemory::held_address): a pointer, a reference, and a pointer to
    data member of fewer bytes than its value */
@@ -239,11 +236,16 @@ bool each_value(const Context &context, Type type, uint32_t offset,
 /* [class.bit]: the bytes a bit-field's bits are in, from its offset
    (object.cpp) */
 uint32_t bit_field_bytes(DataMember member);
+/* the value in them of one whose type has more than 128 bits */
+BigInteger big_field_bits(const uint8_t *bytes, DataMember member,
+                          bool is_signed);
 /* the bytes of `type` that are its own (a base class subobject's tail padding
    may be another's) */
 uint32_t own_size(const Context &context, Type type);
-/* ... and those bytes given `bits`, the other bits kept */
-void set_bit_field_bits(uint8_t *bytes, DataMember member,
-                        common::UInt128 bits);
+/* ... and those bytes given `value`, the other bits kept */
+void set_bit_field(const Context &context, uint8_t *bytes, DataMember member,
+                   ConstantValue value);
+/* the bits of the byte `i` of them that are its own */
+uint8_t bit_field_mask(DataMember member, uint32_t i);
 
 } // namespace cplusplus::sema2

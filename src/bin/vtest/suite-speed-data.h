@@ -8,10 +8,15 @@ namespace vtest_suite::speed_reference
 
 constexpr int LEVELS = 3; /* -O0, -O1, -O2 */
 
-/* what clang's build of a program does, by level: written by `vtest speed --bless` */
+/* what a compiler's build of a program does, by level */
+struct Side {
+    std::array<double, LEVELS> instructions = {}, cycles = {};
+};
+
+/* written by `vtest speed --bless` */
 struct Reference {
     const char *name = nullptr;
-    std::array<double, LEVELS> instructions = {}, cycles = {};
+    Side clang, gcc;
     const char *output =
         nullptr; /* the MD5 of its output, the same at every level */
 };

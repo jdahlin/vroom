@@ -1,0 +1,42 @@
+; PASSES: canon,promote
+; CHANGES: yes
+; EQUIV: @f 3
+; four floats: two pairs, then the vector
+vir 1
+target x86_64-linux
+sig %s = (f32, f32, int) -> none
+func @f %s {
+  slot $0 size 16 align 16
+b0:
+  v0:f32 = param 0.0
+  v1:f32 = param 1.0
+  v2:ptr = param 2.0
+  store.4 $0, v0
+  store.4 $0+4, v1
+  store.4 $0+8, v1
+  store.4 $0+12, v0
+  v3:f32x4 = load.4 $0
+  store.4 v2, v3
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (f32, f32, int) -> none
+
+func @f %s0 {
+  slot $0 size 16 align 16
+b0:
+  v0:f32 = param 0.0
+  v1:f32 = param 1.0
+  v2:ptr = param 2.0
+  v3:i32x4 = vsplat 0
+  v4:f32x4 = bitcast v3
+  v5:f32x4 = vinsert v4, v0, 0
+  v6:f32x4 = vinsert v5, v1, 1
+  v7:f32x4 = vinsert v6, v1, 2
+  v8:f32x4 = vinsert v7, v0, 3
+  store.4 v2, v8
+  ret
+}
+; pass promote @f: changed, 5 instructions

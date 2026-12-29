@@ -1,4 +1,4 @@
-cxx-default-argument-ill-formed-class.cpp:6:11: error: a member typedef's type invalid with the template's arguments [temp.inst]
+cxx-default-argument-ill-formed-class.cpp:6:11: error: type 'int[1]' cannot be used prior to '::' because it has no members [basic.lookup.qual]
     6 |     using type = typename T::type;
       |           ^
 1 error generated.

@@ -6,6 +6,7 @@
 #include "port/fd.h"
 #include "pp-internal.h"
 #include "frontend/builtin-fold.h"
+#include "frontend/warning-group-names.h"
 #include "ppdata.h"
 #include "ppdata-x86.h"
 #include "ppdata-win64.h"
@@ -267,8 +268,30 @@ static bool convention_not_had(const pp::Context *p, const char *name)
         return true;
     if (strncmp(name, "most", 4) && strncmp(name, "all", 3))
         return false;
-    return p->options->target == pp::PpWin64 ||
+    return pp::target_is_windows(p->options->target) ||
            pp::target_is_wasm(p->options->target);
+}
+
+/* [ext:clang_feature_checks] __has_warning: whether `operand`, the string
+   literals as spelled, is "-W" and one of clang's warning groups */
+static int warning_answer(pp::Context *p, const char *operand, uint32_t loc)
+{
+    std::array<char, 128> option{};
+    size_t n = 0;
+
+    if (*operand != '"') {
+        PP_ERROR(p, loc, "expected string literal in '__has_warning'");
+        return 0;
+    }
+    for (; *operand && n + 1 < option.size(); operand++)
+        if (*operand != '"' && *operand != ' ')
+            option[n++] = *operand;
+    if (option[0] != '-' || option[1] != 'W')
+        return 0;
+    for (const char *group : frontend::warning_group_names)
+        if (!strcmp(group, option.data() + 2))
+            return 1;
+    return 0;
 }
 
 static int feature_query_answer(pp::Context *p, int b, const char *name,
@@ -309,6 +332,8 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         return 0;
     if (b == pp::PpBuiltinBuildingModule)
         return 0; /* no modules */
+    if (b == pp::PpBuiltinHasWarning)
+        return pp::warning_answer(p, name, loc);
     if (b >= pp::PpBuiltinIsTargetArchitecture &&
         b <= pp::PpBuiltinIsTargetVariantEnvironment)
         return pp::target_query_answer(p->options, b, name);
@@ -347,6 +372,10 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         }
         lo = hi; /* not in the shared table either */
     }
+    /* (Windows on arm64: arm64 Linux's column, the nearest of those the table has) */
+    auto column = static_cast<size_t>(p->options->target);
+    if (p->options->target == pp::PpWinArm64)
+        column = pp::PpLinuxAarch64;
     /* the table holds the nonzero answers, sorted by (query, name) */
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;
@@ -355,8 +384,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         if (!c)
             c = strcmp(pp::has_table[mid].name, name);
         if (!c) {
-            return pp::has_table[mid]
-                .v[static_cast<size_t>(p->options->target)];
+            return pp::has_table[mid].v[column];
         }
         if (c < 0)
             lo = mid + 1;
@@ -374,7 +402,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         const int target = p->options->target;
         if ((!strncmp(name, "__builtin_ia32_", 15) && !PP_IS_X86_64(target)) ||
             (!strncmp(name, "__builtin_arm_", 14) &&
-             target != pp::PpLinuxAarch64 && target != pp::PpDarwin) ||
+             !pp::target_is_arm64(target)) ||
             (!strncmp(name, "__builtin_wasm_", 15) &&
              !pp::target_is_wasm(target)))
             return 0;
@@ -425,6 +453,8 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
                       p->files[fc->file_index].lex_file->size)
             loc = p->files[fc->file_index].location_base +
                   fc->lexed_tokens[fc->index ? fc->index - 1 : 0].off;
+        if (p->prefix) [[unlikely]]
+            pp::prefix_path_read(p, loc);
         s = pp::location_presumed_name(p, fc->file_index, loc, &l);
         pp::token_string_make(p, t, s, l);
         break;

@@ -106,7 +106,7 @@ build/linux/src/vtest --tests --preset packages
 
 ## Workflows: a whole CI job
 
-A workflow preset configures, builds and tests (its last step builds `tests-NAME`, which runs `vtest --tests --preset NAME`) in one command. The names match the CI jobs: `arm64`, `generic`, `x86`, `checks`, `passes`, `asan`, `tsan`, `musl`, `macos`, `msvc`, `windows`, `gcc`, `apple-clang`.
+A workflow preset configures, builds and tests (its last step builds `tests-NAME`, which runs `vtest --tests --preset NAME`) in one command. The names match the CI jobs: `arm64`, `generic`, `x86`, `checks`, `passes`, `asan`, `tsan`, `musl`, `macos`, `msvc`, `windows`, `gcc`, `apple-clang`, and for the nightly `nightly` and `nightly-wasm`.
 
 ```bash
 cmake --workflow --preset x86

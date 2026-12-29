@@ -4,16 +4,16 @@ sema2-recovery-specialization.cpp:18:28: error: expected '}' to close the braced
 sema2-recovery-specialization.cpp:19:17: error: expected '}' to close the braced-init-list ([dcl.init])
    19 | int unclosed { 0;
       |                 ^
-sema2-recovery-specialization.cpp:8:44: error: no member named 'x' in 'A' [basic.lookup.qual]
+sema2-recovery-specialization.cpp:8:44: error: no member named 'x' in 'A<int>' [basic.lookup.qual]
     8 | template <> template <class U> int A<int>::x<U &> = 4;
       |                                            ^
-sema2-recovery-specialization.cpp:9:44: error: no member named 'w' in 'A' [basic.lookup.qual]
+sema2-recovery-specialization.cpp:9:44: error: no member named 'w' in 'A<int>' [basic.lookup.qual]
     9 | template <> template <class U> int A<int>::w = 4;
       |                                            ^
 sema2-recovery-specialization.cpp:10:49: error: no member named 'u' in 'A' [basic.lookup.qual]
    10 | template <class T> template <class U> int A<T>::u = 4;
       |                                                 ^
-sema2-recovery-specialization.cpp:11:25: error: no member named 'r' in 'A' [basic.lookup.qual]
+sema2-recovery-specialization.cpp:11:25: error: no member named 'r' in 'A<int>' [basic.lookup.qual]
    11 | template <> int A<int>::r = 4;
       |                         ^
 sema2-recovery-specialization.cpp:12:27: error: no member named 'q' in 'B' [basic.lookup.qual]
@@ -28,7 +28,7 @@ sema2-recovery-specialization.cpp:18:38: error: use of undeclared identifier 'mi
 sema2-recovery-specialization.cpp:20:13: error: use of undeclared identifier 'missing1' [basic.lookup.unqual]
    20 | int after = missing1;
       |             ^
-sema2-recovery-specialization.cpp:23:10: error: a type-name that names nothing declared [basic.lookup.unqual]
+sema2-recovery-specialization.cpp:23:10: error: unknown type name 'unknown0' [basic.lookup.unqual]
    23 | enum E : unknown0 { e0 = missing2 };
       |          ^
 sema2-recovery-specialization.cpp:23:26: error: use of undeclared identifier 'missing2' [basic.lookup.unqual]

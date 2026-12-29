@@ -23,6 +23,7 @@
 #include "../declaration/declarations.h"
 #include "../template/template-arguments.h"
 #include "../template/templates.h"
+#include "available.h"
 
 namespace cplusplus::sema2
 {
@@ -802,6 +803,10 @@ QualifierNames::region_component(const Component &c, Declaration found,
     }
     if (!next)
         return not_a_region(context, c.id, found);
+    if (!declarator)
+        if (Checked usable = available(context, context.location(c.id), found);
+            !usable)
+            return usable;
     /* [temp.inst]/2: a class template's specialization, a member class of
        one, or a typedef-name of either, whose members are looked up */
     if (Optional<Declaration> owner = next->owner();
@@ -842,6 +847,10 @@ Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,
                     const char *what)
 {
     Name name = context.name(id);
+    /* ([stmt.ambig]/1: what could be a declaration is one) */
+    if (std::string_view(what) == "member" &&
+        context.reads_as_declaration(context.location(id)))
+        what = "type";
     Optional<Declaration> owner = region.owner();
     if (!owner)
         return context.ill_formed(id, "basic.lookup.qual",
@@ -851,6 +860,12 @@ Failed not_found_in(Context &context, SyntaxElement id, QualifiedRegion region,
         return context.ill_formed(id, "basic.lookup.qual",
                                   "no {} named '{}' in namespace '{}'", what,
                                   name, *owner);
+    /* (one its instantiation did not make, which was reported) */
+    if (auto c = owner->as_class(); c && c->has_lost_members())
+        return Failed{Failure::Diagnosed};
+    if (is_undefined_specialization(*owner))
+        return incomplete_variable_type(context, context.location(id),
+                                        Type::of_class(*owner->as_class()));
     /* [class.copy.assign]/2: the implicitly-declared one */
     if (region.kind() == QualifiedRegion::Kind::Class &&
         name == Name::operator_of(PreprocessingOpOrPunc::Equal))

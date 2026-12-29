@@ -162,6 +162,92 @@ static void layout_order_range(vir::LayoutState *state, uint32_t lo,
     }
 }
 
+/* whether block b ends in a branch between target and another block, and if the source says that
+   target is the unlikely one */
+static bool layout_branches_to(const vir::LayoutState &state, uint32_t b,
+                               uint32_t target, uint32_t *other, bool *unlikely)
+{
+    const vir::Block &k = state.function->blocks[b];
+    const vir::Insn &test = state.function->insns[k.first + k.insn_count - 1];
+
+    if (test.op != vir::Op::Brif)
+        return false;
+    const uint32_t taken = state.chase[test.b], fails = state.chase[test.c];
+    *unlikely = test.flags & (taken == target ? vir::VirInsnFlagUnlikely
+                                              : vir::VirInsnFlagLikely);
+    *other = taken == target ? fails : taken;
+    return (taken == target) != (fails == target);
+}
+
+/*
+ * The step of loop l in front of its header, where a branch of the body skips the rest of it:
+ *
+ *     head: test a; if so, step              step: i++; test i; if not, out
+ *     rest: test b; if so, out        =>     head: test a; if so, step
+ *     step: i++; test i; if so, head         rest: test b; if not, step
+ *
+ * A round that skips the rest took two jumps, over it and back to the top, and takes one; the
+ * others take one as before.  Only where the last block of the rest ends in a branch: one that
+ * runs on into the step would need a jump, 1 to 2 % of TSVC's ControlFlow.  As LLVM's block placement (it turns a loop so that its exit falls
+ * out of the bottom).
+ */
+static void layout_step_first(const vir::LayoutState &state,
+                              const vir::Loop &loop, uint32_t *position)
+{
+    const vir::Function *f = state.function;
+    const uint32_t head = loop.head, first = position[head],
+                   last = first + (loop.end - head);
+    uint32_t other = 0;
+    bool unlikely = false;
+
+    if (!head || state.rotation[head] != VIR_BLOCK_NONE)
+        return;
+    for (uint32_t p = first; p <= last; p++) {
+        const uint32_t b = state.order[p];
+        if (b < head || b > loop.end ||
+            (f->blocks[b].flags &
+             (vir::VirBlockFlagCold | vir::VirBlockFlagAddr)))
+            return;
+    }
+    uint32_t at = last;
+    while (at > first && state.chase[state.order[at]] != state.order[at])
+        at--;
+    const uint32_t step = state.order[at];
+    if (step == head ||
+        !vir::layout_branches_to(state, step, head, &other, &unlikely) ||
+        (other >= head && other <= loop.end))
+        return;
+    /* (a body that runs on into the step would need a jump to it) */
+    uint32_t before = at - 1;
+    while (before > first &&
+           state.chase[state.order[before]] != state.order[before])
+        before--;
+    const vir::Block &body = f->blocks[state.order[before]];
+    if (f->insns[body.first + body.insn_count - 1].op == vir::Op::Br)
+        return;
+    bool skips = false;
+    for (uint32_t p = first; p < at && !skips; p++) {
+        const uint32_t b = state.order[p];
+        skips = state.chase[b] == b &&
+                vir::layout_branches_to(state, b, step, &other, &unlikely) &&
+                !unlikely && other >= head && other <= loop.end;
+    }
+    if (!skips)
+        return;
+    /* (with the empty blocks on the way to it: one behind the header would count as a jump back) */
+    uint32_t moved = 0;
+    for (uint32_t p = first; p <= last; p++) {
+        const uint32_t b = state.order[p];
+        if (b != step && state.chase[b] == b)
+            continue;
+        memmove(&state.order[first + moved + 1], &state.order[first + moved],
+                static_cast<size_t>(p - first - moved) * sizeof *state.order);
+        state.order[first + moved++] = b;
+    }
+    for (uint32_t p = first; p <= last; p++)
+        position[state.order[p]] = p;
+}
+
 void layout_order(const vir::Function *f, const vir::Loops *lp,
                   const uint32_t *chase, bool rotate, uint32_t *order,
                   uint32_t *position, uint32_t *rotation)
@@ -186,6 +272,12 @@ void layout_order(const vir::Function *f, const vir::Loops *lp,
         }
     if (f->block_count)
         vir::layout_order_range(&state, 0, f->block_count - 1, &n);
+    for (uint32_t p = 0; p < n; p++)
+        position[order[p]] = p;
+    /* (an innermost loop: the next one starts behind it) */
+    for (uint32_t l = 0; rotate && l < lp->count; l++)
+        if (l + 1 == lp->count || lp->loops[l + 1].head > lp->loops[l].end)
+            vir::layout_step_first(state, lp->loops[l], position);
     /* the cold blocks behind the others, each in the order it has: a branch past one falls through */
     uint32_t *cold = position, colds = 0, hot = 0;
     for (uint32_t p = 0; p < n; p++) {

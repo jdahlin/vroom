@@ -87,8 +87,8 @@ VPRIV void archive_add(ld::Context *ctx, const char *path, const uint8_t *b,
             }
             strcpy(full, __src);
             strcat(full, name);
-            ctx->inputs.pending.push_back(
-                (VCC_LITERAL(ld::PendingMember, .path = full)));
+            ctx->inputs.pending.push_back((
+                VCC_LITERAL(ld::PendingMember, .path = full, .archive = path)));
         } else {
             if (!m.data_fits) {
                 ld::error_report(
@@ -100,7 +100,7 @@ VPRIV void archive_add(ld::Context *ctx, const char *path, const uint8_t *b,
                 ld::region_alloc(strlen(path) + strlen(name) + 3));
             sprintf(full, "%s(%s)", path, name);
             ctx->inputs.pending.push_back(
-                (VCC_LITERAL(ld::PendingMember, .path = full,
+                (VCC_LITERAL(ld::PendingMember, .path = full, .archive = path,
                              .file_bytes = m.data, .size = m.size)));
         }
     }

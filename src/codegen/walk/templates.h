@@ -358,5 +358,4 @@ void walk_vla_sizes_evaluate_t(CodegenContext *e, cc::AstQualifiedType t,
                                bool pure);
 } // namespace codegen
 #include "division-signed-power-of-two.h"
-#include "switch-values.h"
 #endif

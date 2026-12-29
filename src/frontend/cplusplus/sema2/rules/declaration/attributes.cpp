@@ -14,6 +14,7 @@
  */
 #include "../template/unexpanded-packs.h"
 #include "attributes.h"
+#include "../statement/thread-safety.h"
 
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
@@ -104,7 +105,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("carries_dependency", AttributeMeaning::Hint, standard,
          function | subject_bit(AttributeSubject::Parameter),
          "parameters, Objective-C methods, and functions", "dcl.attr.depend"),
-    rule("deprecated", AttributeMeaning::Hint, standard | vendor,
+    rule("deprecated", AttributeMeaning::Deprecated, standard | vendor,
          declared_entities | subject_bit(AttributeSubject::Namespace),
          "variables, functions, classes, enums, and namespaces",
          "dcl.attr.deprecated", true),
@@ -113,7 +114,7 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "enums, enumerators, labels, non-static data members, Objective-C "
          "methods, functions, and function pointers",
          "dcl.attr.unused", true),
-    rule("nodiscard", AttributeMeaning::Hint, standard,
+    rule("nodiscard", AttributeMeaning::Discard, standard,
          function | subject_bit(AttributeSubject::Class) |
              subject_bit(AttributeSubject::Enumeration),
          "Objective-C methods, enums, structs, unions, classes, functions, "
@@ -132,10 +133,10 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("fallthrough", AttributeMeaning::Fallthrough, standard | vendor,
          subject_bit(AttributeSubject::Statement), "empty statements",
          "dcl.attr.fallthrough"),
-    rule("likely", AttributeMeaning::Hint, standard,
+    rule("likely", AttributeMeaning::Likely, standard,
          subject_bit(AttributeSubject::Statement), "statements",
          "dcl.attr.likelihood"),
-    rule("unlikely", AttributeMeaning::Hint, standard,
+    rule("unlikely", AttributeMeaning::Unlikely, standard,
          subject_bit(AttributeSubject::Statement), "statements",
          "dcl.attr.likelihood"),
     rule("assume", AttributeMeaning::Assume, standard | vendor,
@@ -162,10 +163,15 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("alloc_align"),
     hint("malloc"),
     hint("malloc_span"),
-    hint("pure"),
-    hint("const"),
+    rule("pure", AttributeMeaning::Pure, vendor, anything, "",
+         "ext:gnu_attributes"),
+    rule("const", AttributeMeaning::Const, vendor, anything, "",
+         "ext:gnu_attributes"),
     hint("leaf"),
-    hint("warn_unused_result"),
+    rule("warn_unused_result", AttributeMeaning::Discard, vendor, anything, "",
+         "dcl.attr.grammar"),
+    rule("warn_unused", AttributeMeaning::Discard, vendor, anything, "",
+         "dcl.attr.grammar"),
     hint("format"),
     hint("format_arg"),
     hint("modular_format"),
@@ -180,7 +186,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("require_explicit_initialization"),
     hint("enforce_read_only_placement"),
     hint("reinitializes"),
-    hint("may_alias"),
+    rule("may_alias", AttributeMeaning::MayAlias, vendor, anything, "",
+         "ext:gnu_attributes"),
     hint("noescape"),
     hint("assume_aligned"),
     hint("align_value"),
@@ -226,6 +233,9 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("no_profile_instrument_function"),
     hint("speculative_load_hardening"),
     hint("no_speculative_load_hardening"),
+    hint("xray_always_instrument"),
+    hint("xray_never_instrument"),
+    hint("xray_log_args"),
     hint("cfi_canonical_jump_table"),
     hint("cfi_unchecked_callee"),
     hint("lto_visibility_public"),
@@ -422,6 +432,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
          "functions", "ext:gnu_attributes", true),
     rule("always_inline", AttributeMeaning::AlwaysInline, vendor, function,
          "functions", "ext:gnu_attributes", true),
+    rule("naked", AttributeMeaning::Naked, vendor, function, "functions",
+         "ext:gnu_attributes", true),
     rule("aligned", AttributeMeaning::Aligned, vendor, anything, "",
          "ext:gnu_attributes", true),
     rule("packed", AttributeMeaning::Packed, vendor, anything, "",
@@ -618,6 +630,28 @@ Checked annotation(Context &context, const syntax::SyntaxAttribute &a,
     if (failed)
         return failed.failed();
     return done;
+}
+
+/* [ext:gnu_attributes]: the parameters nonnull(1, 3) names, its arguments
+   integer constants (none: every pointer) */
+uint64_t nonnull_indices(Context &context, SyntaxElement arguments)
+{
+    if (!arguments)
+        return Function::every_pointer;
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    syntax::attribute_argument_items(arguments, &items);
+    uint64_t indices = 0;
+    for (SyntaxElement item : items) {
+        auto index = ExpressionRules(context).expression(item);
+        if (!index || index->is_value_dependent())
+            continue;
+        auto value = InitializationRules(context).constant_value(*index);
+        if (value && *value && (**value).low - 1 < 64)
+            indices |= uint64_t{1} << ((**value).low - 1);
+    }
+    if (items.empty())
+        return Function::every_pointer;
+    return indices;
 }
 
 /* [ext:gnu_attributes]: pass_object_size(TYPE), TYPE an integer
@@ -859,6 +893,42 @@ Checked thread_model(Context &context, const syntax::SyntaxAttribute &a,
     return done;
 }
 
+/* [dcl.attr.nodiscard]/1, and GNU's older name for it */
+void discard_advice(Context &context, const syntax::SyntaxAttribute &a,
+                    const SourceReader::AttributeToken &token,
+                    UseAdvice &advice)
+{
+    using enum UseAdvice::Discard;
+    if (token.names("warn_unused")) {
+        advice.object = true;
+        return;
+    }
+    advice.discard = WarnUnusedResult;
+    if (token.names("nodiscard"))
+        advice.discard = Nodiscard;
+    else if (token.scope == Namespace::Gnu && !a.gnu)
+        advice.discard = GnuWarnUnusedResult;
+    else if (token.scope == Namespace::Clang)
+        advice.discard = ClangWarnUnusedResult;
+    if (a.arguments)
+        advice.discard_message =
+            context.string_name(syntax::attribute_only_argument(a.arguments));
+}
+
+/* [dcl.attr.deprecated]/1: "deprecated" with or without "a string-literal";
+   ([ext:gnu_attributes] clang's second one is the replacement) */
+void deprecated_advice(Context &context, const syntax::SyntaxAttribute &a,
+                       UseAdvice &advice)
+{
+    advice.deprecated = true;
+    if (!a.arguments)
+        return;
+    ScratchFrame<SyntaxElement> items(context.scratch);
+    syntax::attribute_argument_items(a.arguments, &items);
+    if (!items.empty())
+        advice.deprecated_message = context.string_name(items[0]);
+}
+
 /* an attribute with an effect, taken by the declaration */
 Checked effect(Context &context, const syntax::SyntaxAttribute &a,
                const AttributeRule &r, AttributeEffects &effects)
@@ -945,6 +1015,9 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::AlwaysInline:
         effects.symbol.always_inline = true;
         return done;
+    case AttributeMeaning::Naked:
+        effects.symbol.naked = true;
+        return done;
     case AttributeMeaning::Overloadable:
         effects.symbol.overloadable = true;
         return done;
@@ -962,6 +1035,14 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
     }
     case AttributeMeaning::Nothrow:
         effects.symbol.nothrow = true;
+        return done;
+    case AttributeMeaning::Pure:
+        effects.symbol.pure = true;
+        effects.symbol.advice.purity = UseAdvice::Purity::Pure;
+        return done;
+    case AttributeMeaning::Const:
+        effects.symbol.const_ = true;
+        effects.symbol.advice.purity = UseAdvice::Purity::Const;
         return done;
     case AttributeMeaning::Constructor:
     case AttributeMeaning::Destructor:
@@ -1316,14 +1397,13 @@ Checked microsoft_attribute(Context &context, const syntax::SyntaxAttribute &a,
     if (token.names("allocator") || token.names("deprecated") ||
         token.names("dllexport") || token.names("dllimport") ||
         token.names("no_sanitize_address") || token.names("noalias") ||
-        token.names("noinline") || token.names("noreturn") ||
-        token.names("nothrow") || token.names("novtable") ||
-        token.names("restrict")) {
+        token.names("naked") || token.names("noinline") ||
+        token.names("noreturn") || token.names("nothrow") ||
+        token.names("novtable") || token.names("restrict")) {
         taken = false;
         return done;
     }
-    if (layout || token.names("naked") || token.names("cpu_dispatch") ||
-        token.names("cpu_specific")) {
+    if (layout || token.names("cpu_dispatch") || token.names("cpu_specific")) {
         DiagnosticText what;
         context.format(what, "__declspec({})", context.name(a.name));
         return context.not_yet(a.name, "ext:microsoft_declspec", what.text());
@@ -1363,7 +1443,10 @@ static bool is_of_declaration(AttributeMeaning meaning)
     case AttributeMeaning::Visibility:
     case AttributeMeaning::GnuInline:
     case AttributeMeaning::Nothrow:
+    case AttributeMeaning::Pure:
+    case AttributeMeaning::Const:
     case AttributeMeaning::AlwaysInline:
+    case AttributeMeaning::Naked:
     case AttributeMeaning::Aligned:
     case AttributeMeaning::Packed:
     case AttributeMeaning::InitPriority:
@@ -1416,6 +1499,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             return checked;
     }
     auto found = attribute_rule(context, a);
+    if (effects && subject != AttributeSubject::Parameter)
+        ThreadSafetyRules(context).declared(a, token, *effects);
     DiagnosticText named;
     named.append(token.identifier.data());
     if (!found) {
@@ -1438,13 +1523,15 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     /* (a ptr-operator's: a parameter's pass_object_size alone; those a
        lambda-expression's operator() takes) */
     bool taken =
-        effects && (!effects->sizes_only || passed ||
-                    r.meaning == AttributeMeaning::PassObjectSize ||
-                    r.meaning == AttributeMeaning::Cleanup ||
-                    r.meaning == AttributeMeaning::DiagnoseIf ||
-                    r.meaning == AttributeMeaning::AddressSpace ||
-                    (r.meaning == AttributeMeaning::Target &&
-                     (effects->passes_declared || effects->of_lambda)));
+        effects &&
+        (!effects->sizes_only || passed ||
+         r.meaning == AttributeMeaning::PassObjectSize ||
+         r.meaning == AttributeMeaning::Cleanup ||
+         r.meaning == AttributeMeaning::DiagnoseIf ||
+         r.meaning == AttributeMeaning::AddressSpace ||
+         (r.meaning == AttributeMeaning::Discard && effects->of_lambda) ||
+         (r.meaning == AttributeMeaning::Target &&
+          (effects->passes_declared || effects->of_lambda)));
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq that
        appertains to some entity or statement contains an attribute ...
        that is not allowed to apply to that entity or statement, the
@@ -1461,7 +1548,21 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     /* (fallthrough: a statement's, ill-formed on anything else by its
        subjects) */
     case AttributeMeaning::Hint:
+        if (effects && token.names("nonnull"))
+            effects->nonnull |= nonnull_indices(context, a.arguments);
+        if (effects && token.names("alloc_align") && a.arguments)
+            effects->alignments |= nonnull_indices(context, a.arguments);
+        if (effects && (token.names("maybe_unused") || token.names("unused")))
+            effects->symbol.advice.maybe_unused = true;
+        if (effects && token.names("lifetimebound"))
+            effects->lifetimebound = true;
+        return done;
+    case AttributeMeaning::Likely:
+    case AttributeMeaning::Unlikely:
     case AttributeMeaning::Fallthrough:
+        return done;
+    case AttributeMeaning::MayAlias:
+        context.may_alias.append(context.location(a.name));
         return done;
     case AttributeMeaning::PreferredName:
         if (effects)
@@ -1517,6 +1618,15 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::NoDebug:
         if (taken)
             effects->symbol.no_debug.asked = true;
+        return done;
+    case AttributeMeaning::Discard:
+        if (taken)
+            discard_advice(context, a, token, effects->symbol.advice);
+        return done;
+    case AttributeMeaning::Deprecated:
+        context.deprecated_place.deprecated = true;
+        if (taken)
+            deprecated_advice(context, a, effects->symbol.advice);
         return done;
     case AttributeMeaning::Annotate:
         return annotation(context, a, subject);
@@ -1593,8 +1703,11 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Target:
     case AttributeMeaning::GnuInline:
     case AttributeMeaning::Nothrow:
+    case AttributeMeaning::Pure:
+    case AttributeMeaning::Const:
     case AttributeMeaning::Overloadable:
     case AttributeMeaning::AlwaysInline:
+    case AttributeMeaning::Naked:
     case AttributeMeaning::Aligned:
     case AttributeMeaning::Packed:
     case AttributeMeaning::Mode:
@@ -1610,6 +1723,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             return effect(context, a, r, *effects);
         /* (it changes nothing where a function is not declared) */
         if (r.meaning == AttributeMeaning::AlwaysInline ||
+            r.meaning == AttributeMeaning::Pure ||
+            r.meaning == AttributeMeaning::Const ||
             r.request == SymbolRequest::Noinline)
             return done;
         break;
@@ -1656,7 +1771,9 @@ struct FindOfFunction {
             return;
         SourceReader::AttributeToken token = context.attribute_token(a);
         if (token.names("nonnull"))
-            found.nonnull = true;
+            found.nonnull |= nonnull_indices(context, a.arguments);
+        if (token.names("alloc_align") && a.arguments)
+            found.alignments |= nonnull_indices(context, a.arguments);
         if (!token.names("noreturn"))
             return;
         if (token.scope == Namespace::None)

@@ -54,7 +54,7 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
 
   # the installs: the libraries first (the programs of the next ports link them), then the
   # projects; nlohmann-json-tests, openttd, postgresql, skia, v8, webkit-jsc, webkit-wpe, chromium, boost-tests and libreoffice test inside their install (the port runs the project's
-  # tests / `openttd -h` / `make check-world` / `dm` / `d8 -e` / `jsc -e` / a page in a headless view;
+  # tests / `openttd -h` / `make check-world` / `dm` / `mjsunit` / `jsc -e` / a page in a headless view;
   # chromium loads one in headless_shell; libreoffice's `make unitcheck slowcheck`)
   set(libraries zlib liblzma libpng lzo sqlite3)
   foreach(port ${libraries} stockfish nlohmann-json-tests openttd postgresql skia v8 webkit-jsc webkit-wpe chromium boost-tests libreoffice)
@@ -72,6 +72,11 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
   vcc_test_properties(packages.libreoffice.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 36000)
   # (every Boost library's tests: 160 directories, hours on six processors)
   vcc_test_properties(packages.boost-tests.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 36000)
+  # the whole of LLVM 23 (clang, lld, lldb, mlir, flang, polly, bolt and the runtimes) and its tests; it runs lit in the
+  # install
+  package_install(llvm llvm-tests ${pkg_arch}-linux-vcc)
+  # (12,700 steps and the runtimes' 3,000, then every test)
+  vcc_test_properties(packages.llvm.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 86400)
   # the ffmpeg program is a feature (the default ones are the libraries)
   package_install(ffmpeg "ffmpeg[ffmpeg]" ${pkg_arch}-linux-vcc)
   # (hours on the nightly job's four processors: webkit-wpe is 2,900 files and its libraries)

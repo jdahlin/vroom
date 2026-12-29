@@ -122,6 +122,10 @@ static void relocation(Reading &reading, const Argument &argument)
 
 static void signed_overflow(Reading &reading, const Argument &argument)
 {
+    /* (they are one choice of three: wraps, traps, or neither) */
+    if (argument.on)
+        not_implemented<Unimplemented::TrappingOverflow>(reading,
+                                                         {.on = false});
     reading.codegen().signed_overflow = argument.on
                                             ? vroom::SignedOverflow::Wraps
                                             : vroom::SignedOverflow::Undefined;
@@ -410,6 +414,10 @@ static constexpr OptionTable features(
                     toggle<&R::cxx, &CxxOptions::asynchronous_exceptions>),
         Row::toggle("char8_t", toggle<&R::cxx, &CxxOptions::char8_type>),
         Row::toggle("aligned-new", toggle<&R::cxx, &CxxOptions::aligned_new>),
+        Row::toggle("aligned-allocation",
+                    toggle<&R::cxx, &CxxOptions::aligned_new>),
+        Row::toggle("sized-deallocation",
+                    toggle<&R::cxx, &CxxOptions::sized_deallocation>),
         Row::toggle("operator-names",
                     toggle<&R::cxx, &CxxOptions::operator_names>),
         Row::equals("input-charset", source_encoding),
@@ -467,6 +475,12 @@ static constexpr OptionTable features(
         Row::toggle("pch-debuginfo", nullptr),
         Row::toggle("pch-instantiate-templates", nullptr),
         Row::toggle("pch-timestamp", nullptr),
+        Row::toggle("cxx-modules", nullptr), /* (headers are read as text) */
+        Row::toggle(
+            "show-skipped-includes",
+            toggle<&R::preprocessor,
+                   &vroom::PreprocessorOptions::skipped_includes_listed>,
+            "With -H, show also the headers that their guards skip"),
         Row::equals("template-depth",
                     number<&R::cxx, &CxxOptions::template_depth>),
         Row::joined("template-depth-",

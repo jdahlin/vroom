@@ -1,4 +1,3 @@
-/*% xfail when=opt:1,2,3 stage=signal why=stores a short in a short *, undefined: clang aborts too */
 /* { dg-do run } */
 
 short *b;

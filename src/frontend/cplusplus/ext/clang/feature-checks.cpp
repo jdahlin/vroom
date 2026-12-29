@@ -402,7 +402,7 @@ static long long preprocessor_feature(const pp::Opts *o, const char *query,
     if (b.x86_64 && o->x86_features)
         b.x86_features = *o->x86_features;
     b.claims_musttail = o->target == pp::PpLinuxX8664;
-    b.claims_preserve_most = o->target != pp::PpWin64;
+    b.claims_preserve_most = !pp::target_is_windows(o->target);
 
     size_t length = strlen(operand);
     if (!strcmp(query, "__has_builtin"))

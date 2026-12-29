@@ -873,7 +873,7 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
     int fk = KIND(c, from), tk = KIND(c, to);
 
     /* (Windows x64's long double, x87's by reference: not yet) */
-    if (CODEGEN_IS_WIN64(c) &&
+    if (CODEGEN_IS_WINDOWS(c) &&
         (fk == cc::AstTypeLongDouble || tk == cc::AstTypeLongDouble))
         virbuild_fail(e, VIRBUILD_FAILURE(unsupported_floating_type));
     if (fs == ts && fs != SoftNone && fs != SoftQuad)

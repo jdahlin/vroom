@@ -4,6 +4,7 @@
 #include <bit>
 #include "common/hash.h"
 #include "simplify-internal.h"
+#include "vir/alias.h"
 
 namespace vir::simplify
 {
@@ -94,13 +95,17 @@ void operands_use_decrement(State *state, uint32_t q)
         vir::operand_iterator(state->f, &state->f->insns[q], false);
     for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
         use_count_decrement(state, *o);
+    if (const vir::Insn &in = state->f->insns[q]; in.op == vir::Op::Trunc)
+        conversion_release(state, in.a);
 }
 
 /* q is replaced by r: r takes q's uses */
 void value_forward(State *state, uint32_t q, uint32_t r)
 {
-    if (!state->is_constant(r))
-        state->use_counts[r] += state->use_counts[q];
+    if (!state->is_constant(r) && state->use_counts[q]) {
+        use_count_increment(state, r);
+        state->use_counts[r] += state->use_counts[q] - 1;
+    }
     operands_use_decrement(state, q);
     state->use_counts[q] = 0;
     state->forward[q] = r;
@@ -324,7 +329,7 @@ ValueEntry pure_key(const State *state, uint32_t q)
     const bool floating = vir::opcode_info(in.op).effects & vir::VirEffectF;
 
     if (in.op == vir::Op::Icmp || in.op == vir::Op::Fcmp ||
-        (!state->x64 && !floating))
+        (!state->traits->keeps_integers && !floating))
         generation = state->block;
     /* (SPEC-vir.md 7.3: a floating-point operation reads an environment that only a write, a
        call or a store through a pointer, may change, where the function says so) */
@@ -482,6 +487,19 @@ Step insn_number(State *state, uint32_t q)
 
     operands_resolve(state, q);
     if (state->constants_only) {
+        /* a select that a constant decides, or between one value and itself */
+        if (f->insns[q].op == vir::Op::Select) {
+            const uint32_t b = state->resolve(f->insns[q].b),
+                           c = state->resolve(f->insns[q].c);
+            int64_t chosen = 0;
+            const bool decided = value_integer_constant(
+                state, state->resolve(f->insns[q].a), &chosen);
+
+            if (decided || b == c) {
+                value_forward(state, q, !decided || chosen ? b : c);
+                return Step::Next;
+            }
+        }
         /* trunc to i32 of 32-bit extensions of an i32: that i32 (the walker's int read back
            through long, eval_A's (double)(... + 1)), its extensions left for dead_remove */
         if (f->insns[q].op == vir::Op::Trunc &&
@@ -749,7 +767,8 @@ Step insn_number(State *state, uint32_t q)
         return Step::Next;
     }
     t = value_table_lookup(state, &key);
-    if (op == vir::Op::Ext && !t->value && state->x64) {
+    if (op == vir::Op::Ext && !t->value &&
+        state->traits->narrow_results_are_wide) {
         if (ext_widen_known(state, q))
             key = pure_key(state, q);
         /* (also after a miss of the widening's own lookup: it set the slot value_add uses) */

@@ -84,9 +84,15 @@ VPRIV SlotAtOffset *slots_by_offset(const VirbuildContext *context)
     return index;
 }
 
-/* The VIR slots' frame objects: one per vir::slot_colour group, so slots
- * whose lifetimes never overlap share storage.  A slot the colouring keeps
- * alone (its address escapes, or the function is too large to analyse) is
+/* the VIR slots made so far (a -g local's slot_limit) */
+VPRIV uint32_t virbuild_slot_count(const CodegenContext *e)
+{
+    return e->vir_builder->slots.size();
+}
+
+/* The VIR slots' frame objects: one that vir::slots_pack lays out, where slots
+ * whose lifetimes never overlap share storage.  A slot it keeps
+ * alone (the function is too large to analyse) is
  * laid out as the walker laid it out: virbuild_slot makes a new slot each
  * time the walker hands out frame storage, and the new one owns that range
  * from then on, so two slots whose walker ranges (hint, size) overlap never
@@ -98,112 +104,90 @@ VPRIV SlotAtOffset *slots_by_offset(const VirbuildContext *context)
  * keeps every slot apart (a second return revives lifetimes the CFG does not
  * show).  allocate(e, size, align) is the target's frame allocator;
  * offsets[k] receives slot k's offset. */
-/* the VIR slots made so far (a -g local's slot_limit) */
-VPRIV uint32_t virbuild_slot_count(const CodegenContext *e)
-{
-    return e->vir_builder->slots.size();
-}
-
 void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
                           int64_t (*allocate)(CodegenContext *e, uint64_t size,
                                               uint32_t align))
 {
     const VirbuildContext *context = e->vir_builder;
-    uint32_t n = f->slot_count;
-    bool returns_twice = false;
-    uint64_t *size = nullptr;
-    int64_t *group_offset = nullptr;
-    uint32_t *group = nullptr;
-    uint8_t *apart = nullptr;
-    uint32_t *order = nullptr;
+    const uint32_t n = f->slot_count;
 
     if (!n)
         return;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         const vir::Insn *in = &f->insns[i];
 
-        if ((in->op == vir::Op::Call || in->op == vir::Op::Invoke) &&
-            in->a < f->insn_count &&
-            virbuild_call_returns_twice(e, &f->insns[in->a]))
-            returns_twice = true;
-    }
-    if (!returns_twice) {
-        size = static_cast<uint64_t *>(calloc(n, sizeof *size));
-        group_offset = static_cast<int64_t *>(calloc(n, sizeof *group_offset));
-        group = static_cast<uint32_t *>(
-            calloc(2 * static_cast<size_t>(n), sizeof *group));
-        apart = static_cast<uint8_t *>(calloc(4 * static_cast<size_t>(n), 1));
-        order = static_cast<uint32_t *>(calloc(n, sizeof *order));
-    }
-    if (size && group_offset && group && apart && order) {
-        uint32_t *align = group + n, groups = 0;
-        uint8_t *alone = apart + n, *placed = alone + n, *early = placed + n;
-
-        /* -O0's named locals stay where the source put them, with or without -g
-         * (the debugger's view, and -g must not change the code) */
-        for (const auto &slot : context->slots)
-            if (slot.is_pinned && slot.final_slot < n)
-                apart[slot.final_slot] = 1;
-        /* (a function the front end built has its pinned flags alone) */
-        for (uint32_t k = 0; k < n; k++)
-            if (f->slot[k].flags & vir::VirSlotFlagPinned)
-                apart[k] = 1;
-        groups = vir::slot_colour(f, apart, group, size, align, alone);
-        /* a retargeted copy's destination is written before the walker gave
-         * it its range, while an earlier owner of those bytes may still be
-         * live: not at its walker distance (its own object) */
-        for (uint32_t k = 0; k < n; k++)
-            if (f->slot[k].flags & vir::VirSlotFlagEarly)
-                early[k] = 1;
-        /* the slots kept alone that the walker placed: by walker offset, then
-         * each run of overlapping ranges as one object */
-        uint32_t m = 0;
-        for (uint32_t k = 0; k < n; k++)
-            if (alone[k] && !apart[k] && !early[k] &&
-                !(f->slot[k].flags & vir::VirSlotFlagParam) &&
-                f->slot[k].hint != INT64_MIN && f->slot[k].size &&
-                f->slot[k].size <= INT32_MAX)
-                order[m++] = k;
-        std::sort(order, order + m, [f](uint32_t x, uint32_t y) {
-            return f->slot[x].hint < f->slot[y].hint;
-        });
-        for (uint32_t i = 0; i < m;) {
-            int64_t start = f->slot[order[i]].hint,
-                    end = start + static_cast<int64_t>(f->slot[order[i]].size);
-            uint32_t a = f->slot[order[i]].align, j = i + 1;
-
-            for (; j < m && f->slot[order[j]].hint < end; j++) {
-                end = std::max(
-                    end, f->slot[order[j]].hint +
-                             static_cast<int64_t>(f->slot[order[j]].size));
-                a = std::max(a, f->slot[order[j]].align);
-            }
-            start &= -static_cast<int64_t>(a);
-            int64_t base = allocate(e, static_cast<uint64_t>(end - start), a);
-            for (; i < j; i++) {
-                offsets[order[i]] = base + (f->slot[order[i]].hint - start);
-                placed[group[order[i]]] = 1;
-            }
-        }
-        /* the most aligned first: no padding between them */
-        for (uint32_t want = 1u << 31; want; want >>= 1)
-            for (uint32_t g = 0; g < groups; g++)
-                if (align[g] == want && !placed[g])
-                    group_offset[g] =
-                        allocate(e, std::max<uint64_t>(size[g], 1), align[g]);
-        for (uint32_t k = 0; k < n; k++)
-            if (!placed[group[k]])
-                offsets[k] = group_offset[group[k]];
-    } else {
+        if ((in->op != vir::Op::Call && in->op != vir::Op::Invoke) ||
+            in->a >= f->insn_count ||
+            !virbuild_call_returns_twice(e, &f->insns[in->a]))
+            continue;
         for (uint32_t k = 0; k < n; k++)
             offsets[k] = allocate(e, std::max<uint64_t>(f->slot[k].size, 1),
                                   f->slot[k].align);
+        return;
     }
-    free(size);
-    free(group_offset);
-    free(group);
-    free(apart);
-    free(order);
+    common::Owned<common::vector<uint8_t>> apart, alone;
+    common::Owned<common::vector<uint64_t>> packed_offsets;
+    apart.resize(n);
+    alone.resize(n);
+    packed_offsets.resize(n);
+    /* -O0's named locals stay where the source put them, with or without -g
+     * (the debugger's view, and -g must not change the code) */
+    for (const auto &slot : context->slots)
+        if (slot.is_pinned && slot.final_slot < n)
+            apart[slot.final_slot] = 1;
+    /* (a function the front end built has its pinned flags alone) */
+    for (uint32_t k = 0; k < n; k++)
+        if (f->slot[k].flags & vir::VirSlotFlagPinned)
+            apart[k] = 1;
+    const vir::SlotsPacked packed =
+        vir::slots_pack(f, apart.data(), packed_offsets.data(), alone.data());
+    /* the slots kept alone that the walker placed: by walker offset, then
+     * each run of overlapping ranges as one object.  (A retargeted copy's
+     * destination is written before the walker gave it its range, while an
+     * earlier owner of those bytes may still be live: its own object) */
+    common::Owned<common::vector<uint32_t>> order;
+    for (uint32_t k = 0; k < n; k++)
+        if (alone[k] && !apart[k] &&
+            !(f->slot[k].flags &
+              (vir::VirSlotFlagEarly | vir::VirSlotFlagParam)) &&
+            f->slot[k].hint != INT64_MIN && f->slot[k].size &&
+            f->slot[k].size <= INT32_MAX)
+            order.push_back(k);
+    std::sort(order.begin(), order.end(), [f](uint32_t x, uint32_t y) {
+        return f->slot[x].hint < f->slot[y].hint;
+    });
+    for (uint32_t i = 0; i < order.size();) {
+        int64_t start = f->slot[order[i]].hint,
+                end = start + static_cast<int64_t>(f->slot[order[i]].size);
+        uint32_t a = f->slot[order[i]].align, j = i + 1;
+
+        for (; j < order.size() && f->slot[order[j]].hint < end; j++) {
+            end =
+                std::max(end, f->slot[order[j]].hint +
+                                  static_cast<int64_t>(f->slot[order[j]].size));
+            a = std::max(a, f->slot[order[j]].align);
+        }
+        start &= -static_cast<int64_t>(a);
+        int64_t base = allocate(e, static_cast<uint64_t>(end - start), a);
+        for (; i < j; i++) {
+            offsets[order[i]] = base + (f->slot[order[i]].hint - start);
+            apart[order[i]] = 2; /* (placed) */
+        }
+    }
+    /* the most aligned first: no padding between them */
+    for (uint32_t want = 1u << 31; want; want >>= 1) {
+        if (packed.size && packed.align == want) {
+            const int64_t base = allocate(e, packed.size, packed.align);
+            for (uint32_t k = 0; k < n; k++)
+                if (!alone[k])
+                    offsets[k] = base + static_cast<int64_t>(packed_offsets[k]);
+        }
+        for (uint32_t k = 0; k < n; k++)
+            if (alone[k] && apart[k] != 2 &&
+                std::max(f->slot[k].align, 1u) == want)
+                offsets[k] =
+                    allocate(e, std::max<uint64_t>(f->slot[k].size, 1), want);
+    }
 }
 
 /* a slot object, owning no range yet: its index */
@@ -1015,12 +999,17 @@ VPRIV void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
             type = wide;
             lane = 8;
         }
-        uint32_t fl = virbuild_memory_flags_make(
-            lane, static_cast<uint32_t>(lane), false);
+        /* (a lane's alignment at least, as every vector's access; more is a promise that an SSE
+           operation with the operand in memory relies on) */
+        const auto least = static_cast<uint32_t>(lane);
+        const uint32_t from = virbuild_memory_flags_make(
+                           lane, std::max(least, e->copied_from_align), false),
+                       to = virbuild_memory_flags_make(
+                           lane, std::max(least, e->copied_to_align), false);
 
         virbuild_insn_append(
-            e, vir::Op::Store, vir::Type::Void, fl, d,
-            virbuild_insn_append(e, vir::Op::Load, type, fl, s, 0, 0), 0);
+            e, vir::Op::Store, vir::Type::Void, to, d,
+            virbuild_insn_append(e, vir::Op::Load, type, from, s, 0, 0), 0);
     } else if (e->copied_vector && CODEGEN_IS_X64(e->compile_context) &&
                n > 64 && n <= 512 &&
                !codegen_type_is_bool_vector(e->compile_context,

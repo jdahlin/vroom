@@ -104,11 +104,12 @@ VPRIV void file_offsets_assign(ld::Context *ctx)
         os->offset = valign_up(off, os->address_alignment);
         off = os->offset + os->size;
     }
+    off = ld::emitted_relocations_place(ctx, off);
     ctx->layout.section_header_offset = valign_up(off, 8);
-    ctx->layout.file_size =
-        ctx->layout.section_header_offset +
-        static_cast<uint64_t>(ctx->layout.output_sections.size() + 1) *
-            sizeof(ld::ElfSectionHeader);
+    ctx->layout.file_size = ctx->layout.section_header_offset +
+                            (uint64_t{ctx->layout.output_sections.size()} +
+                             ctx->output.emitted.size() + 1) *
+                                sizeof(ld::ElfSectionHeader);
     for (uint32_t i = 0; i < ctx->layout.program_headers.size(); i++) {
         ld::ElfProgramHeader *p = &ctx->layout.program_headers[i];
         ld::SegmentSections *s = &ctx->layout.program_header_sections[i];

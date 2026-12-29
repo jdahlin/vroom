@@ -54,6 +54,10 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         out.append({.offset = base, .scalar = Scalar::F64, .vector = 16});
         return true;
     }
+    if (is_big(kind)) {
+        out.append({.offset = base, .memory = true});
+        return true;
+    }
     /* (two words) */
     if (kind != WideKind::None) {
         out.append(
@@ -67,13 +71,24 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
         return fields_of(part, base, out) &&
                fields_of(part, base + context.layout(part)->size, out);
     }
-    /* [abi:member-pointers]: {ptr, adj} */
+    /* [abi:member-pointers]: {ptr, adj}; Microsoft's is of one to three
+       words, by the inheritance of its class */
     if (points_to_member_function(type) && held_in_memory(type)) {
-        out.append({.offset = base, .scalar = Scalar::I64});
-        out.append({.offset = base + 8, .scalar = Scalar::I64});
+        auto layout = context.layout(type);
+        if (!layout)
+            return false;
+        for (uint64_t at = 0; at < layout->size; at += 8)
+            out.append({.offset = base + at, .scalar = Scalar::I64});
         return true;
     }
     /* [ext:gnu_vector_size]: a whole register ([abi:calls]) */
+    if (auto vector = type.as_vector();
+        vector && is_extended(wide_kind(vector->element()))) {
+        if (context.layout(type)->size == 16)
+            return fields_of(vector->element(), base, out);
+        out.append({.offset = base, .memory = true});
+        return true;
+    }
     if (auto vector = type.as_vector()) {
         auto layout = context.layout(type);
         const bool sysv = back_end.target() == vir::Target::X8664linux;
@@ -90,6 +105,14 @@ bool Lowering::fields_of(Type type, uint64_t base, OwnedArray<Field> &out) const
            i128, which are none of the AAPCS64's: not yet) */
         if (words && !sysv)
             return false;
+        /* ([impl.clang]: one of 1, 2 or 4 bytes is an integer's class, and no
+           base type of a homogeneous aggregate) */
+        if (layout &&
+            (layout->size == 1 || layout->size == 2 || layout->size == 4)) {
+            for (uint64_t byte = 0; byte < layout->size; byte++)
+                out.append({.offset = base + byte, .scalar = Scalar::U8});
+            return true;
+        }
         if (!layout || is_bool_vector(*vector) ||
             (!scalar_of(vector->element()) && !words &&
              !is_half(wide_kind(vector->element()))) ||
@@ -266,7 +289,8 @@ bool Lowering::passed_as(Type type, bool result, Passed &out) const
         return false;
     out.aggregate = true;
     PassingRules rules = passing_rules();
-    if (is_wide(type)) {
+    if (WideKind kind = wide_kind(type);
+        kind != WideKind::None && !is_big(kind)) {
         out.passing = wide_passing(wide_kind(type), result);
         return true;
     }
@@ -327,6 +351,26 @@ uint32_t Lowering::piece_count(const Passed &p)
     return 1;
 }
 
+Lowering::Passed Lowering::passed_as_variadic(Passed p) const
+{
+    if (p.aggregate) {
+        p.passing = passing_rules().variadic(p.passing);
+        return p;
+    }
+    p.as_integer = p.scalar == Scalar::F32 || p.scalar == Scalar::F64;
+    return p;
+}
+
+/* the scalar whose register a scalar is in */
+Scalar Lowering::piece_scalar(const Passed &p)
+{
+    if (!p.as_integer)
+        return p.scalar;
+    if (p.scalar == Scalar::F32)
+        return Scalar::U32;
+    return Scalar::U64;
+}
+
 void Lowering::AbiSignature::add(const Passed &passed, bool unnamed)
 {
     uint32_t first = 0;
@@ -340,7 +384,7 @@ void Lowering::AbiSignature::add(const Passed &passed, bool unnamed)
     else if (passed.aggregate)
         signature.parameter(passed.passing, unnamed);
     else
-        signature.parameter(passed.scalar, unnamed);
+        signature.parameter(piece_scalar(passed), unnamed);
 }
 
 bool Lowering::structor_returns_object(bool destructor) const
@@ -379,9 +423,21 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
         out.has_result = true;
         out.result = {.scalar = Scalar::Ptr};
     }
-    if (context.microsoft_layout() && shape.member &&
-        shape.returns.as_class()) {
-        out.result_after_object = true;
+    /* (Microsoft, "ARM64 ABI conventions", return values: "All other types
+       use this convention: the caller allocates a block of memory ... and
+       passes its address as an additional argument to the function in x0, or
+       x1 if $this is passed in x0 ... The callee returns the address ... in
+       x0") */
+    auto class_returned = shape.returns.as_class();
+    const bool windows_arm64 = back_end.target() == vir::Target::A64Windows;
+    const bool by_address =
+        class_returned && context.microsoft_layout() &&
+        (shape.member ||
+         (windows_arm64 &&
+          (class_returned->is_nontrivial_for_calls().value_or(false) ||
+           returned_in_memory(*class_returned))));
+    if (by_address) {
+        out.result_is_parameter = true;
         auto layout = context.layout(shape.returns);
         out.result.passing = PassingRules::in_memory(
             {.size = layout->size, .align = layout->alignment}, true);
@@ -395,8 +451,10 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
     const Passed pointer{.scalar = Scalar::Ptr};
     if (shape.member)
         out.add(pointer, false);
-    if (out.result_after_object)
+    if (out.result_is_parameter) {
+        out.result_group = out.groups.size();
         out.add(pointer, false);
+    }
     using Hidden = CallShape::Hidden;
     bool last = shape.hidden == Hidden::MostDerived && !shape.variadic;
     Passed hidden = pointer;
@@ -417,6 +475,8 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
         }
         if (taken.unnamed)
             p.passing = codegen::gen::PassingRules::unnamed(p.passing);
+        if (shape.variadic && windows_arm64)
+            p = passed_as_variadic(p);
         parameters.append(p);
     }
     /* (size_t) */
@@ -444,7 +504,14 @@ void Lowering::incoming_pieces(const AbiSignature &abi, OwnedArray<Value> &out,
     uint32_t at = 0;
     for (const AbiSignature::Group &group : abi.groups) {
         const Passed &p = group.passed;
-        if (!p.aggregate)
+        if (p.as_integer) {
+            const Scalar bits = piece_scalar(p);
+            vir::Type type = vir::Type::F64;
+            if (p.scalar == Scalar::F32)
+                type = vir::Type::F32;
+            out.append(
+                b.bitcast(b.from_piece(b.parameter(at, bits), bits), type));
+        } else if (!p.aggregate)
             out.append(b.parameter(at, p.scalar));
         else if (p.passing.kind != Passing::Kind::Registers)
             out.append(b.parameter(at, Scalar::Ptr));

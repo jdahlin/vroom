@@ -1,0 +1,175 @@
+sema2-unused-value.cpp:9:3: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+    9 |   f();
+      |   ^
+sema2-unused-value.cpp:11:5: warning: equality comparison result unused [-Wunused-comparison]
+   11 |   i == 1;
+      |     ^
+sema2-unused-value.cpp:8:3: warning: expression result unused [-Wunused-value]
+    8 |   i;
+      |   ^
+sema2-unused-value.cpp:10:3: warning: expression result unused [-Wunused-value]
+   10 |   1;
+      |   ^
+sema2-unused-value.cpp:9:3: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+    9 |   f();
+      |   ^
+sema2-unused-value.cpp:11:5: warning: equality comparison result unused [-Wunused-comparison]
+   11 |   i == 1;
+      |     ^
+sema2-unused-value.cpp:8:3: warning: expression result unused [-Wunused-value]
+    8 |   i;
+      |   ^
+sema2-unused-value.cpp:10:3: warning: expression result unused [-Wunused-value]
+   10 |   1;
+      |   ^
+sema2-unused-value.cpp:17:5: warning: ignoring return value of type 'NA' declared with 'nodiscard' attribute [-Wunused-value]
+   17 |   NA{1};
+      |     ^
+sema2-unused-value.cpp:18:5: warning: ignoring return value of type 'NA' declared with 'nodiscard' attribute [-Wunused-value]
+   18 |   NA{};
+      |     ^
+sema2-unused-value.cpp:22:11: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   22 |   (double)f();
+      |           ^
+sema2-unused-value.cpp:35:6: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   35 |   ID(f());
+      |      ^
+sema2-unused-value.cpp:36:3: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   36 |   F;
+      |   ^
+sema2-unused-value.cpp:40:3: warning: left operand of comma operator has no effect [-Wunused-value]
+   40 |   i, 0;
+      |   ^
+sema2-unused-value.cpp:46:8: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   46 |   (int)f();
+      |        ^
+sema2-unused-value.cpp:51:8: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   51 |   for (f(); i; 1);
+      |        ^
+sema2-unused-value.cpp:15:6: warning: expression result unused [-Wunused-value]
+   15 |   Agg{1};
+      |      ^
+sema2-unused-value.cpp:16:6: warning: expression result unused [-Wunused-value]
+   16 |   Agg{};
+      |      ^
+sema2-unused-value.cpp:19:3: warning: expression result unused [-Wunused-value]
+   19 |   int();
+      |   ^
+sema2-unused-value.cpp:20:7: warning: expression result unused [-Wunused-value]
+   20 |   int(1);
+      |       ^
+sema2-unused-value.cpp:21:7: warning: expression result unused [-Wunused-value]
+   21 |   int{1};
+      |       ^
+sema2-unused-value.cpp:28:3: warning: expression result unused [-Wunused-value]
+   28 |   U();
+      |   ^
+sema2-unused-value.cpp:32:3: warning: expression result unused [-Wunused-value]
+   32 |   *p++;
+      |   ^
+sema2-unused-value.cpp:33:4: warning: expression result unused [-Wunused-value]
+   33 |   p[1];
+      |    ^
+sema2-unused-value.cpp:34:6: warning: expression result unused [-Wunused-value]
+   34 |   ID(i);
+      |      ^
+sema2-unused-value.cpp:38:11: warning: expression result unused [-Wunused-value]
+   38 |   i ? 1 : 2;
+      |           ^
+sema2-unused-value.cpp:39:8: warning: expression result unused [-Wunused-value]
+   39 |   i ?: 2;
+      |        ^
+sema2-unused-value.cpp:42:3: warning: expression result unused [-Wunused-value]
+   42 |   static_cast<int &&>(i);
+      |   ^
+sema2-unused-value.cpp:43:3: warning: expression result unused [-Wunused-value]
+   43 |   static_cast<Agg &&>(a);
+      |   ^
+sema2-unused-value.cpp:44:8: warning: expression result unused [-Wunused-value]
+   44 |   (int)g();
+      |        ^
+sema2-unused-value.cpp:45:9: warning: expression result unused [-Wunused-value]
+   45 |   (long)g();
+      |         ^
+sema2-unused-value.cpp:47:10: warning: expression result unused [-Wunused-value]
+   47 |   if (i) i;
+      |          ^
+sema2-unused-value.cpp:48:17: warning: expression result unused [-Wunused-value]
+   48 |   if (i) ; else 1;
+      |                 ^
+sema2-unused-value.cpp:49:13: warning: expression result unused [-Wunused-value]
+   49 |   while (i) 1;
+      |             ^
+sema2-unused-value.cpp:50:8: warning: expression result unused [-Wunused-value]
+   50 |   for (i; i; i);
+      |        ^
+sema2-unused-value.cpp:50:14: warning: expression result unused [-Wunused-value]
+   50 |   for (i; i; i);
+      |              ^
+sema2-unused-value.cpp:51:16: warning: expression result unused [-Wunused-value]
+   51 |   for (f(); i; 1);
+      |                ^
+sema2-unused-value.cpp:52:24: warning: expression result unused [-Wunused-value]
+   52 |   switch (i) { case 1: 1; }
+      |                        ^
+sema2-unused-value.cpp:53:6: warning: expression result unused [-Wunused-value]
+   53 |   l: 1;
+      |      ^
+sema2-unused-value.cpp:55:3: warning: expression result unused [-Wunused-value]
+   55 |   1;
+      |   ^
+sema2-unused-value.cpp:58:27: warning: expression result unused [-Wunused-value]
+   58 | constexpr int kk(int x) { x; return 1; }
+      |                           ^
+sema2-unused-value.cpp:59:26: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   59 | auto ll = [](int x) { x; f(); };
+      |                          ^
+sema2-unused-value.cpp:59:23: warning: expression result unused [-Wunused-value]
+   59 | auto ll = [](int x) { x; f(); };
+      |                       ^
+sema2-unused-value.cpp:70:3: warning: ignoring return value of function declared with 'warn_unused_result' attribute [-Wunused-result]
+   70 |   k1();
+      |   ^
+sema2-unused-value.cpp:71:3: warning: ignoring return value of function declared with 'warn_unused_result' attribute [-Wunused-result]
+   71 |   h2();
+      |   ^
+sema2-unused-value.cpp:72:3: warning: ignoring return value of function declared with 'clang::warn_unused_result' attribute [-Wunused-result]
+   72 |   h3();
+      |   ^
+sema2-unused-value.cpp:73:3: warning: ignoring return value of function declared with 'gnu::warn_unused_result' attribute [-Wunused-result]
+   73 |   h4();
+      |   ^
+sema2-unused-value.cpp:74:3: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   74 |   h5();
+      |   ^
+sema2-unused-value.cpp:75:3: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   75 |   t1(1);
+      |   ^
+sema2-unused-value.cpp:76:3: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   76 |   s.m(1);
+      |   ^
+sema2-unused-value.cpp:77:3: warning: ignoring return value of function declared with 'warn_unused_result' attribute [-Wunused-result]
+   77 |   s.n(1);
+      |   ^
+sema2-unused-value.cpp:78:3: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   78 |   fr(s);
+      |   ^
+sema2-unused-value.cpp:79:5: warning: ignoring return value of function declared with pure attribute [-Wunused-value]
+   79 |   s.p();
+      |     ^
+sema2-unused-value.cpp:80:3: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   80 |   q.a();
+      |   ^
+sema2-unused-value.cpp:81:3: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   81 |   q.m(1);
+      |   ^
+sema2-unused-value.cpp:82:3: warning: ignoring return value of function declared with 'warn_unused_result' attribute [-Wunused-result]
+   82 |   q.b();
+      |   ^
+sema2-unused-value.cpp:83:3: warning: ignoring temporary created by a constructor declared with 'nodiscard' attribute [-Wunused-value]
+   83 |   Q<int>(1);
+      |   ^
+sema2-unused-value.cpp:84:3: warning: ignoring return value of type 'QQ<int>' declared with 'nodiscard' attribute [-Wunused-value]
+   84 |   mk(1);
+      |   ^
+58 warnings generated.

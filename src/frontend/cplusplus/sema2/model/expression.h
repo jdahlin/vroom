@@ -446,7 +446,8 @@ enum class DependentConstruct : uint8_t {
     Subobject,
     BracedSubobject,
     DecayCopy, /* P0849R8 (C++23): auto(x), of a dependent type */
-    BracedDecayCopy
+    BracedDecayCopy,
+    Cast /* [expr.type.conv]: T(args), not the initializer of an entity */
 };
 
 /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: what a
@@ -743,7 +744,8 @@ class Expression : public Handle<ExpressionIndex>
     /* Has lowering already tried and failed to fold this expression? */
     bool lowering_nonconstant() const;
     /* [over.match.oper]/2, [expr.ass]/1: a call written as an assignment
-       operator: its right operand is evaluated first */
+       operator, and [expr.sub]/1: a pointer (the left operand) added to an
+       integer written before it: its right operand is evaluated first */
     bool right_first() const;
     /* an Assignment written as a call of the assignment operator */
     bool is_assigning_call() const;

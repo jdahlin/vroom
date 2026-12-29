@@ -224,8 +224,8 @@ class TwoWordBuiltin
     TwoWordBuiltin(Lowering &lowering, Expression e, FunctionBuilder &b,
                    Optional<Value> into)
         : lowering(lowering), e(e), b(b), into(into), id(e.called().builtin()),
-          code(b, lowering.back_end.target(), lowering.popcount_instruction),
-          bits(b, code), types{e.type(), e.type(), e.type()}
+          code(b, lowering.back_end.target()), bits(b, code),
+          types{e.type(), e.type(), e.type()}
     {
     }
     Value value();

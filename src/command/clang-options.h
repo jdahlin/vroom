@@ -76,6 +76,10 @@ static constexpr std::array languages = {
     ValueName{"c++-user-header", header_in(Language::Cxx)},
     ValueName{"c++-system-header", header_in(Language::Cxx)},
     ValueName{"c++-cpp-output", preprocessed_in(Language::Cxx)},
+    ValueName{"objective-c++", objective_cxx},
+    ValueName{"objective-c++-header", objective_cxx_header},
+    ValueName{"objective-c++-cpp-output", objective_cxx_preprocessed},
+    ValueName{"objc++-cpp-output", objective_cxx_preprocessed},
     ValueName{"rust", source_in(Language::Rust)},
     ValueName{"assembler", preprocessed_in(Language::Assembler)},
     ValueName{"assembler-with-cpp", source_in(Language::Assembler)}};
@@ -307,6 +311,63 @@ static void warning(Reading &reading, const Argument &argument)
     reading.warnings.push_back({.group = group, .state = state});
 }
 
+static bool is_letter(char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+static bool is_expected_prefix(std::string_view prefix)
+{
+    if (prefix.empty() || !is_letter(prefix.front()))
+        return false;
+    for (const char c : prefix)
+        if (!is_letter(c) && (c < '0' || c > '9') && c != '-' && c != '_')
+            return false;
+    return true;
+}
+static void expected_prefixes(Reading &reading, const Argument &argument)
+{
+    std::string_view rest = argument.value;
+    if (rest.empty() && !argument.word.ends_with('='))
+        rest = "expected";
+    do {
+        const std::string_view prefix = text_cut(rest, ',');
+        if (!is_expected_prefix(prefix)) {
+            reading.report(
+                Severity::Error, "err_drv_invalid_value",
+                {"invalid value '", prefix,
+                 "' in '-verify=': a prefix begins with a letter and has "
+                 "letters, digits, '-' and '_'"});
+            return;
+        }
+        bool is_known = false;
+        for (const std::string_view one : reading.expected_prefixes)
+            is_known = is_known || one == prefix;
+        if (!is_known)
+            reading.expected_prefixes.push_back(prefix);
+    } while (!rest.empty());
+}
+
+static void unexpected_ignored(Reading &reading, const Argument &argument)
+{
+    vroom::ExpectedDiagnostics &expected = reading.diagnostics().expected;
+    std::string_view rest = argument.value;
+    if (rest.empty())
+        rest = "error,warning,remark,note";
+    while (!rest.empty()) {
+        const std::string_view level = text_cut(rest, ',');
+        if (level == "error")
+            expected.errors_ignored = true;
+        else if (level == "warning")
+            expected.warnings_ignored = true;
+        else if (level == "remark")
+            expected.remarks_ignored = true;
+        else if (level == "note")
+            expected.notes_ignored = true;
+        else
+            reading.value_refuse(argument);
+    }
+}
+
 template <vroom::WarningState State>
 static void pedantic(Reading &reading, const Argument & /*argument*/)
 {
@@ -374,6 +435,7 @@ static constexpr OptionTable options(
                   "Compile and assemble, do not link"),
         Row::flag("S", stop_after<Action::Assembly>, "Compile to assembly"),
         Row::flag("E", stop_after<Action::Preprocess>, "Preprocess only"),
+        Row::flag("preprocess", stop_after<Action::Preprocess>).two_dashes(),
         Row::joined_or_separate("o", text<&R::output>, "FILE", "Write to FILE"),
         Row::joined_or_separate("x", language, "LANGUAGE",
                                 "The language of the inputs behind it"),
@@ -484,6 +546,10 @@ static constexpr OptionTable options(
             "H",
             set<&R::preprocessor, &PreprocessorOptions::includes_listed, true>,
             "Show each header that is read"),
+        Row::flag(
+            "trace-includes",
+            set<&R::preprocessor, &PreprocessorOptions::includes_listed, true>)
+            .two_dashes(),
         Row::flag("CC", unsupported),
         Row::flag("traditional", unsupported),
         Row::flag("traditional-cpp", unsupported),
@@ -567,8 +633,6 @@ static constexpr OptionTable options(
         /* (gcc's knobs; clang takes the option and has none of them) */
         Row::equals_or_separate("param", gcc_parameter).two_dashes(),
         Row::flag("emit-llvm", not_implemented<Unimplemented::LlvmOutput>),
-        Row::equals_or_alone(
-            "verify", not_implemented<Unimplemented::ExpectedDiagnostics>),
 
         /* warnings */
         Row::joined_or_empty("W", warning, "[no-]GROUP",
@@ -579,6 +643,12 @@ static constexpr OptionTable options(
             "No warnings"),
         Row::flag("Qunused-arguments", set<&R::unused_quiet, true>,
                   "Do not warn of options without effect"),
+        Row::equals_or_alone("verify", expected_prefixes, "PREFIX,...",
+                             "Compare the diagnostics with the comments of the "
+                             "source that expect them"),
+        Row::equals_or_alone("verify-ignore-unexpected", unexpected_ignored,
+                             "error,warning,remark,note",
+                             "... and let be those that no comment expects"),
         Row::flag("pedantic", pedantic<vroom::WarningState::On>).either_dash(),
         Row::flag("pedantic-errors", pedantic<vroom::WarningState::Error>)
             .either_dash(),

@@ -233,6 +233,8 @@ void load_tables(Context *c)
 {
     size_t n = 0;
     for (const frontend::X86Instruction &row : frontend::x86_instructions) {
+        if (row.name[0] == ' ') /* (the front end's own) */
+            continue;
         Builtin &b = c->builtins.emplace_back();
         b.name = text_dup(row.name);
         b.signature = text_dup(row.signature);

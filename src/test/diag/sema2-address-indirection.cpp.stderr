@@ -1,0 +1,4 @@
+sema2-address-indirection.cpp:43:24: warning: expression result unused [-Wunused-value]
+   43 | void discard_array() { elements; } /* [expr.context]/2: an array is not read */
+      |                        ^
+1 warning generated.

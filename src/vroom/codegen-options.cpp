@@ -102,7 +102,8 @@ static constexpr auto optimization_defaults = std::to_array<
 });
 static_assert(optimization_defaults.size() == optimization_count);
 
-static OptimizationSet optimizations_resolve(const CodegenRequest &request)
+static OptimizationSet optimizations_resolve(const CodegenRequest &request,
+                                             const Target &target)
 {
     const OptimizationLevel level = request.settings.level;
     const OptimizationSet on = request.optimizations_on;
@@ -116,6 +117,9 @@ static OptimizationSet optimizations_resolve(const CodegenRequest &request)
         result.set(Optimization::Vectorize, false);
     if (level >= OptimizationLevel::Size)
         result.set(Optimization::UnrollLoops, false);
+    /* (Microsoft's compiler does not reason from types) */
+    if (target.abi == Abi::Microsoft)
+        result.set(Optimization::StrictAliasing, false);
     result.bits = (result.bits | on.bits) & ~off.bits;
     if (!on.has(Optimization::Inlining) && !off.has(Optimization::Inlining))
         result.set(Optimization::Inlining,
@@ -160,7 +164,7 @@ CodegenOptions codegen_options_resolve(const CodegenRequest &request,
         (target.system == System::Linux && target.c_library == CLibrary::Musl);
     const bool stack_protected = is_darwin && !request.settings.freestanding;
     return {.settings = settings_resolve(request),
-            .optimizations = optimizations_resolve(request),
+            .optimizations = optimizations_resolve(request, target),
             .relocation = relocation_resolve(request, target),
             .signed_overflow =
                 request.signed_overflow.value_or(overflow_default),

@@ -51,7 +51,7 @@ void DeclarationRules::named_namespace_definition(
     if (!defined->is_inline())
         effects.symbol.abi_tag = none_value;
     /* ([impl.clang]: of the namespace, whichever definition says it) */
-    if (!(effects.symbol == SymbolAttributes()))
+    if (!(effects.symbol == SymbolAttributes()) || effects.symbol.advice.any())
         defined->add_symbol_attributes(context, effects.symbol);
     if (effects.symbol.visibility != SymbolVisibility::Unsaid)
         context.attributed_namespace(written);

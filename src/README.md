@@ -116,13 +116,13 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   `print.cpp`, `parse.cpp` (arbitrary bytes fail as `file:line:col`, never crash), `interpret.cpp` (the interpreter, `include/vir/interpret.h`)
   and `verify.cpp` (every rule of SPEC section 12); `vir-internal.h` is internal.
   Passes on VIR: `include/vir/pass.h` (interface, registry, `vir_pass_run`'s check of
-  `keeps`), `pass-list.cpp` (the registry), `compact.cpp` (`vir_function_compact`), `alias.cpp` (which accesses touch which bytes and which slots escape, `include/vir/alias.h`), `known-bits.cpp` (known bits of
+  `keeps`), `pass-list.cpp` (the registry), `compact.cpp` (`vir_function_compact`), `include/vir/target-traits.h` (the facts and costs of a target that a pass asks for; it never asks which target it is), `alias.cpp` (which accesses touch which bytes and which slots escape, `include/vir/alias.h`), `known-bits.cpp` (known bits of
   integer values), `edit.cpp` (the editing layer, `include/vir/edit.h`: rebuilt blocks
   appended, a replacement map, then canon), one pass per file in `pass/`
   ([OPTIMIZATION.md](../doc/OPTIMIZATION.md), "The passes", says what each does and when it runs).  Shared
-  there: `accessed-bytes.h` (`merge-stores`, `pair-stores`, `wide-stores`), `halves.h` (`slot-halves`, `pair-loads`,
+  there: `accessed-bytes.h` (`merge-stores`, `pair-stores`, `wide-stores`), `halves.h` (`promote`,
   `lane-moves`), `block-order.cpp` and `trivial-parameters.cpp`
-  (`condition-merge`, if-conversion).  `simplify/` is the simplifier, which asks the compiler through
+  (`thread-branches`, `condition-merge`, if-conversion).  `simplify/` is the simplifier, which asks the compiler through
   `vir::SimplifyHost`.  `virtest --passes` runs them.
   Depends on nothing in `frontend/`, `codegen/` or `arch/`.
   `bin/virtest/` is the tool
@@ -186,7 +186,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   compile unit, for the symbol table's debug map).
 - `platform/win/`: Windows x64 (x86_64-w64-mingw32, doc/PLAN-win64.md).
   COFF objects (`coff.cpp`: the writer, as MC's WinCOFFObjectWriter;
-  `unwind.cpp`: `.xdata`/`.pdata` from the SEH frames, as Win64EH), in the
+  `unwind.cpp`, `unwind-arm64.cpp`: `.xdata`/`.pdata` from the SEH frames, as Win64EH and as arm64's), in the
   obj module; `obj_set_format(o, OBJ_COFF)` selects it (obj.h, "COFF"),
   which the code generator's `-c` (codegen/unit-emit.cpp) and the driver's
   `.s`/`.S` path do for the target.  The assembler's COFF directives

@@ -34,7 +34,7 @@ sema2-coroutine-template-definition.cpp:48:5: note: 'pinned' has been explicitly
 sema2-coroutine-template-definition.cpp:86:9: error: no member named 'return_value' in 'nothing' [stmt.return.coroutine]
    86 |         co_return 1;
       |         ^
-sema2-coroutine-template-definition.cpp:95:19: note: in instantiation of member function 'member::no_value' requested here
+sema2-coroutine-template-definition.cpp:95:19: note: in instantiation of member function 'member<int>::no_value' requested here
    95 |     member<int>().no_value();
       |                   ^
 9 errors generated.

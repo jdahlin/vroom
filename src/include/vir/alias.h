@@ -49,9 +49,32 @@ bool slot_address(const vir::Function *f, uint32_t v, uint32_t *slot,
 /* the bytes a load or a store moves (a vector's size, else the width flag) */
 uint32_t access_bytes(const vir::Function *f, const vir::Insn *in);
 /* an integer constant's value, an i32's with zeros above */
-bool integer_constant(const vir::Function *f, uint32_t v, int64_t *value);
+inline bool integer_constant(const vir::Function *f, uint32_t v,
+                             uint64_t *value)
+{
+    if (v >= f->insn_count || f->insns[v].op != vir::Op::Iconst)
+        return false;
+    *value = f->insns[v].b | static_cast<uint64_t>(f->insns[v].c) << 32;
+    return true;
+}
+inline bool integer_constant(const vir::Function *f, uint32_t v, int64_t *value)
+{
+    uint64_t bits = 0;
+
+    if (!integer_constant(f, v, &bits))
+        return false;
+    *value = static_cast<int64_t>(bits);
+    return true;
+}
 /* an integer constant's value as a signed number of its type */
-bool signed_constant(const vir::Function *f, uint32_t v, int64_t *value);
+inline bool signed_constant(const vir::Function *f, uint32_t v, int64_t *value)
+{
+    if (!integer_constant(f, v, value))
+        return false;
+    if (f->insns[v].type == vir::Type::I32)
+        *value = static_cast<int32_t>(*value);
+    return true;
+}
 /* v without the constants added to it, which go to *offset */
 uint32_t without_constants(const vir::Function *f, uint32_t v,
                            uint64_t *offset);
@@ -100,6 +123,11 @@ Pointers pointers_describe(const vir::Function *f,
                            const vir::PassContext *context = nullptr);
 /* no byte reached from address a is one reached from address b */
 bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b);
+/* in is an equality compare of a slot's address, which nothing but accesses and such compares has,
+   with a pointer that is based on something else: they differ.  (Where the slot is behind another
+   variable its address may be that one's end: which it is is unspecified, [expr.eq]/3, but every
+   compare must say the same.  So of a slot whose address is known elsewhere, none is decided.) */
+bool compares_frame_address(const Pointers &pointers, const vir::Insn &in);
 
 /* so many bytes at an address and an offset, 0: not known how many */
 struct Access {

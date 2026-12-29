@@ -895,7 +895,8 @@ uint64_t Translator::aligned(uint32_t v, uint64_t claim)
 /* round_trip() where it folds; 0: in is another instruction, or stays a pointer to anything exposed */
 uint32_t Translator::folded_round_trip(const vir::Insn &in) const
 {
-    if (in.op != vir::Op::I2p || !interface_.round_trips_fold())
+    if (in.op != vir::Op::I2p || (in.flags & vir::VirInsnFlagExposed) ||
+        !interface_.round_trips_fold())
         return 0;
     return round_trip(f_, in);
 }
@@ -1474,6 +1475,19 @@ Value &Translator::parameter(const vir::Insn &in)
         effect<IR::Assume>(compare(IR::ICmp::EQ, word, extended),
                            IR::Assume::AndNonPoison);
     }
+    if (value.getType().isPtrType() && (in.flags & vir::VirInsnFlagNonnull)) {
+        IR::Type &word = int_type(64);
+        Value &address =
+            make<ConversionOp>(word, value, ConversionOp::Ptr2Addr);
+        Value &low = binary(
+            BinOp::And, address,
+            integer(word,
+                    (uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags)) - 1));
+        effect<IR::Assume>(compare(IR::ICmp::EQ, low, integer(word, 0)),
+                           IR::Assume::AndNonPoison);
+        effect<IR::Assume>(compare(IR::ICmp::NE, address, integer(word, 0)),
+                           IR::Assume::AndNonPoison);
+    }
     return value;
 }
 
@@ -1868,6 +1882,10 @@ IR::Function Translator::run()
                 ret(in);
                 break;
             case vir::Op::Trap: {
+                if (in.flags & vir::VirInsnFlagUnreachable) {
+                    unreachable();
+                    break;
+                }
                 FnAttrs attributes;
                 attributes.set(FnAttrs::NoReturn);
                 attributes.set(FnAttrs::NoThrow);

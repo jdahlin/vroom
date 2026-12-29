@@ -408,7 +408,7 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
             return cc::attribute_x86_is_known(cc::attribute_c_wasm_names.data(),
                                               cc::attribute_c_wasm_names.size(),
                                               k.data(), static_cast<size_t>(l));
-        if (CC_WIN64(c))
+        if (CC_WINDOWS(c))
             return cc::attribute_x86_is_known(
                 cc::attribute_c_win64_names.data(),
                 cc::attribute_c_win64_names.size(), k.data(),
@@ -434,7 +434,7 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
         return cc::attribute_x86_is_known(cc::attribute_gnu_wasm_names.data(),
                                           cc::attribute_gnu_wasm_names.size(),
                                           s, n);
-    if (CC_WIN64(c))
+    if (CC_WINDOWS(c))
         return cc::attribute_x86_is_known(cc::attribute_gnu_win64_names.data(),
                                           cc::attribute_gnu_win64_names.size(),
                                           s, n);
@@ -855,9 +855,8 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 /* x86's segments (%gs, %fs, %ss) and pointer sizes: another access,
                    not one to drop; any other number is as no attribute */
-                if ((CC_X86_64(c) || CC_WIN64(c)) &&
-                    ((space >= 256 && space <= 258) ||
-                     (space >= 270 && space <= 272)))
+                if (CC_X86_64(c) && ((space >= 256 && space <= 258) ||
+                                     (space >= 270 && space <= 272)))
                     cc::report_error(c, loc,
                                      "address space %d is not supported yet",
                                      static_cast<int>(space));
@@ -1017,7 +1016,7 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             case cc::CcAttributeThiscall:
             case cc::CcAttributePascal:
                 /* x86-64: 32-bit conventions; Windows ignores all but pascal silently (clang) */
-                if (an == cc::CcAttributePascal || !CC_WIN64(c)) {
+                if (an == cc::CcAttributePascal || !CC_WINDOWS(c)) {
                     const port::Vident *nm = &port::intern_ents[tid];
                     diag::Span r = {.b = loc,
                                     .e = pp::token_end_find(c->p, loc)};
@@ -1060,7 +1059,7 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 break;
             case cc::CcAttributePreserveMost:
             case cc::CcAttributePreserveAll:
-                if (CC_WIN64(c)) {
+                if (CC_WINDOWS(c)) {
                     cc::report_error(
                         c, loc, "'%s' is not supported for this target",
                         cc::attribute_names[static_cast<size_t>(an)]);
@@ -1092,6 +1091,10 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 break;
             case cc::CcAttributeOptnone:
                 a->flags |= CcAttributeFlagOptnone;
+                break;
+            case cc::CcAttributeNaked: /* (clang inlines none either) */
+                a->flags |= CcAttributeFlagNaked;
+                a->noinline = 1;
                 break;
             case cc::CcAttributeOverloadable:
                 a->overloadable = 1;

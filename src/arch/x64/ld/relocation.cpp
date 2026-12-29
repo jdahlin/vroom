@@ -53,6 +53,16 @@ static int x64_ld_got_relaxation_kind(ld::Context *ctx, const ld::Object *o,
     }
 }
 
+/* an initial-exec access that keeps its GOT slot, the variable's offset from
+   the thread pointer: another module's variable, and in a shared object its own
+   too, whose TLS block the dynamic linker places (lld: only an executable's
+   becomes local-exec) */
+static bool x64_ld_initial_exec_is_kept(ld::Context *ctx, const ld::Object *o,
+                                        uint32_t symi)
+{
+    return ctx->dyn.shlib || ld::dyn_imported(ctx, o, symi);
+}
+
 static bool x64_ld_relocation_needs_got(ld::Context *ctx, const ld::Object *o,
                                         const ld::InputSection *is,
                                         const ld::ElfRela *rl)
@@ -63,10 +73,9 @@ static bool x64_ld_relocation_needs_got(ld::Context *ctx, const ld::Object *o,
     /* lld keeps .got (empty if need be) once a GD/LD sequence is relaxed */
     if (type == RX8664Tlsgd || type == RX8664Tlsld)
         return true;
-    /* initial-exec against another module's TLS: its offset is in the GOT */
     if (type == RX8664Gottpoff)
-        return ld::dyn_imported(ctx, o,
-                                static_cast<uint32_t>(rl->r_info >> 32));
+        return x64_ld_initial_exec_is_kept(
+            ctx, o, static_cast<uint32_t>(rl->r_info >> 32));
     if (type != RX8664Gotpcrel && type != RX8664Gotpcrelx &&
         type != RX8664RexGotpcrelx)
         return false;
@@ -148,10 +157,16 @@ VPRIV void x64_ld_relocation_scan(void *arg, size_t i)
         case RX8664Tlsld:
         case RX8664Size32:
         case RX8664Size64:
+            if (type == RX8664Gottpoff && symi < o->first_global_index &&
+                x64_ld_initial_exec_is_kept(ctx, o, symi)) {
+                std::atomic_store(&o->local_needs_got[symi], 1);
+                break;
+            }
             /* (an executable's general-dynamic access becomes initial-exec) */
-            if ((type == RX8664Gottpoff ||
-                 (type == RX8664Tlsgd && !ctx->options.shared)) &&
-                ld::dyn_imported(ctx, o, symi)) {
+            if ((type == RX8664Gottpoff &&
+                 x64_ld_initial_exec_is_kept(ctx, o, symi)) ||
+                (type == RX8664Tlsgd && !ctx->options.shared &&
+                 ld::dyn_imported(ctx, o, symi))) {
                 std::atomic_store(
                     &ctx->symbols
                          .globals[o->global_slots[symi - o->first_global_index]]
@@ -435,9 +450,17 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                 vbytes_store_u32(loc, static_cast<uint32_t>(v));
             break;
         case RX8664Gottpoff: {
-            if (ld::GlobalSymbol *im = ld::dyn_imported(ctx, o, symi)) {
+            if (x64_ld_initial_exec_is_kept(ctx, o, symi)) {
+                uint32_t index = 0;
+                if (symi < o->first_global_index)
+                    index = o->local_got_index[symi];
+                else
+                    index = ctx->symbols
+                                .globals[o->global_slots[symi -
+                                                         o->first_global_index]]
+                                .got_index;
                 uint64_t slot = ld::input_section_address(
-                    ctx, ctx->output.got_section, 8 * im->got_index);
+                    ctx, ctx->output.got_section, uint64_t{8} * index);
 
                 vbytes_store_u32(
                     loc, static_cast<uint32_t>(

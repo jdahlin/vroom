@@ -75,6 +75,8 @@ struct Job {
         macro_backtrace_limit, spell_checking_limit, show_diagnostic_id,
         diagnostic_format, warning_argument_count, diagnostic_style,
         diagnostic_unicode;
+    common::vector<char *> verify_prefixes;
+    int verify_problems = -1; /* -verify: what it found; -1: not run */
     const char
         *bad_value_option; /* an option with a value clang would reject */
     const char **warning_arguments;
@@ -102,9 +104,10 @@ struct Job {
         include_macros_text;
     /* no --target: the host's own userland (Darwin on a Mac, glibc aarch64 or x86-64 on Linux) */
     int darwin;
-    int target_x64; /* the x86-64 CPU: x86_64-linux-gnu, or Windows x64 (target_win64) */
-    int target_win64; /* x86_64-w64-mingw32 (PLAN-win64.md): LLP64, MinGW-w64 headers; target_x64 is set too */
-    int target_msvc;  /* Microsoft x64 ABI; target_win64 is set too */
+    int target_x64; /* the x86-64 CPU: x86_64-linux-gnu, or Windows x64 (with target_windows) */
+    int target_windows; /* Windows, LLP64: with target_x64 x86_64-w64-mingw32 (PLAN-win64.md) or the MSVC target,
+                           without it aarch64-pc-windows-msvc (PLAN-win-arm64.md) */
+    int target_msvc;    /* Microsoft's ABI; target_windows is set too */
     int ms_bitfields; /* -mms-bitfields / -mno-ms-bitfields; -1: the target's default (on for Windows) */
     const char *sysroot;       /* --sysroot=, -isysroot */
     const char *rust_option;   /* the last -C or -Z option */
@@ -127,6 +130,7 @@ struct Job {
     int no_builtin_includes; /* -nobuiltininc: Windows leaves out vcc's own headers (or DIR/include) */
     int verbose; /* -v: with no input, the version banner configure scripts read (cmdline.c) */
     int print_targets;
+    int print_triple; /* -dumpmachine, -print-target-triple */
     int version; /* --version: the same banner on stdout, whatever else is given */
     int print_resource_dir; /* -print-resource-dir */
     int linker_version; /* 1: -Wl,--version, 2: -Wl,--help: with no input, the
@@ -149,7 +153,8 @@ struct Job {
     int wasm_sjlj; /* -mllvm -wasm-enable-sjlj: setjmp/longjmp through wasm exceptions */
     int hosted, target_linux_gnu, no_standard_includes, asm_mode,
         undefine_predefined, raw_assembler,
-        language_given; /* raw_asm -1: by the suffix; xlang: -x given */
+        language_given;    /* raw_asm -1: by the suffix; xlang: -x given */
+    int objective_cxx = 0; /* -x objective-c++, or a .mm: its macros */
     const char *
         debug_compilation_dir; /* -fdebug-compilation-dir=DIR: the compilation directory -g records (NULL: the job's directory) */
     const char *
@@ -192,8 +197,9 @@ struct Job {
     pp::PathPrefix shown_prefix; /* prefix_map, cut at its = */
     double start_time;
     int comments, no_line_markers;
-    int dump_macros, show_includes, dump_defines, syntax_only,
-        preprocess_explicit, layout_checks, lint, ms_anonymous_structs,
+    int dump_macros, show_includes, show_skipped_includes, dump_defines,
+        syntax_only, preprocess_explicit, layout_checks, lint,
+        ms_anonymous_structs,
         ms_extensions, /* 0: the target's default, -1: none */
         short_wchar, strict_flex_arrays,
         /* array-bounds among -fsanitize= and among -fsanitize-trap= */

@@ -90,12 +90,6 @@ static void build_id(Reading &reading, const Argument &argument)
     reading.elf.build_id = how;
 }
 
-static void emit_relocations(Reading &reading, const Argument & /*argument*/)
-{
-    reading.command.status = vroom::unimplemented(
-        reading.command.diagnostics, "keeping relocations (--emit-relocs)");
-}
-
 static void threads(Reading &reading, const Argument &argument)
 {
     if (!number_parse(argument.value, reading.command.threads))
@@ -136,6 +130,7 @@ static constexpr std::array keywords = {
     Keyword{"norelro", &ElfLinkOptions::relocated_read_only, false},
     Keyword{"now", &ElfLinkOptions::bound_at_start, true},
     Keyword{"lazy", &ElfLinkOptions::bound_at_start, false},
+    Keyword{"nodelete", &ElfLinkOptions::never_unloaded, true},
     Keyword{"notext", &ElfLinkOptions::text_relocations, true},
     Keyword{"text", &ElfLinkOptions::text_relocations, false},
     Keyword{"execstack", &ElfLinkOptions::executable_stack, true},
@@ -255,6 +250,9 @@ static constexpr OptionTable options(
                                 append<&R::dynamic_lists>),
         Row::equals_or_separate("export-dynamic-symbol",
                                 append<&R::dynamic_symbols>),
+        Row::equals_or_separate("exclude-libs", append<&R::excluded_archives>,
+                                "NAMES",
+                                "Do not export these archives' symbols"),
         Row::flag("vroom-stubs", set<&R::elf, &ElfLinkOptions::stubs, true>,
                   "Define what is undefined as a stub, and list the stubs"),
         Row::flag("no-undefined",
@@ -290,8 +288,10 @@ static constexpr OptionTable options(
                                 text<&R::elf, &ElfLinkOptions::comment>),
         Row::toggle("relax", toggle<&R::link, &LinkOptions::relaxes>),
         Row::flag("i", set<&R::kind, LinkOutput::Relocatable>),
-        Row::flag("emit-relocs", emit_relocations),
-        Row::flag("q", emit_relocations),
+        Row::flag("emit-relocs",
+                  set<&R::elf, &ElfLinkOptions::relocations_kept, true>,
+                  "Keep the inputs' relocations"),
+        Row::flag("q", set<&R::elf, &ElfLinkOptions::relocations_kept, true>),
 
         /* the run itself */
         Row::equals_or_separate("sysroot",

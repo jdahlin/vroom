@@ -6,12 +6,17 @@
  *
  * `first[n + 1]` with a 64-bit n: the lowering makes `4(%rdi,%rsi,4)` of the second form (an
  * indexed address, then a constant, then the access: arch/x64/vir/folds.cpp) and a shift, an lea and
- * a plain access of the first.  The addition i is read once, by p, in the block of p and before it, and the base
- * is defined before i, so i itself becomes the indexed pointer and p its sum with the constant:
- * no instruction moves or is added.  Only for x86-64, whose displacements reach +-2 GiB.
+ * a plain access of the first.  Every reader of the addition i is the index of a ptradd in i's
+ * block, so i goes; each of them (an unrolled loop's second load and store, of one array or of two)
+ * gets an indexed address of its own in front of it, where the lowering folds it.  Only for x86-64,
+ * whose displacements reach +-2 GiB.
  */
+#include <algorithm>
+
 #include "../vir-internal.h"
+#include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 namespace vir
 {
@@ -31,63 +36,85 @@ bool offset_constant(const vir::Function *f, uint32_t v, int64_t *k)
     return *k == static_cast<int32_t>(*k);
 }
 
+/* p is ptradd b, i with i = x + k in front of it in the block that begins at first */
+bool has_offset_index(const vir::Function *f, uint32_t p, uint32_t first,
+                      int64_t *k)
+{
+    const vir::Insn &in = f->insns[p];
+    int64_t unused = 0;
+
+    if (in.op != vir::Op::Ptradd || in.b < std::max(first, f->constant_count) ||
+        in.b >= p || f->insns[in.a].op == vir::Op::Slotaddr)
+        return false;
+    const vir::Insn &sum = f->insns[in.b];
+    return sum.op == vir::Op::Add && sum.type == vir::Type::I64 &&
+           offset_constant(f, sum.b, k) && !offset_constant(f, sum.a, &unused);
+}
+
 } // namespace
 
 bool address_offsets_run(vir::Function *f, vir::PassContext *ctx)
 {
-    (void)ctx;
-    if (f->target != vir::Target::X8664linux)
+    if (!vir::target_traits(f).scaled_addresses)
         return false;
     uint32_t *uses = f->scratch;
-    bool changed = false;
+    uint32_t found = 0;
+    int64_t k = 0;
 
-    for (uint32_t v = 0; v < f->insn_count; v++)
-        uses[v] = 0;
-    for (uint32_t b = 0; b < f->block_count; b++)
-        for (uint32_t v = f->blocks[b].first;
-             v < f->blocks[b].first + f->blocks[b].insn_count; v++) {
-
-            vir::OperandIterator it =
-                vir::operand_iterator(f, &f->insns[v], false);
-            for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
-                uses[*o]++;
-        }
+    memset(uses, 0, f->insn_count * sizeof *uses);
+    for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
+        vir::OperandIterator it = vir::operand_iterator(f, &f->insns[v], false);
+        for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
+            uses[*o]++;
+    }
+    /* uses: those that are no such index */
     for (uint32_t b = 0; b < f->block_count; b++) {
-        uint32_t first = f->blocks[b].first,
-                 end = first + f->blocks[b].insn_count;
+        const vir::Block &block = f->blocks[b];
+        for (uint32_t p = block.first; p < block.first + block.insn_count; p++)
+            if (has_offset_index(f, p, block.first, &k)) {
+                uses[f->insns[p].b]--;
+                found++;
+            }
+    }
+    if (!found)
+        return false;
+    vir::Editor ed(f);
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block block = f->blocks[b];
+        bool changes = false;
 
-        for (uint32_t p = first; p < end; p++) {
-            vir::Insn &in = f->insns[p];
-            int64_t k = 0, unused = 0;
-
-            if (in.op != vir::Op::Ptradd || in.b < f->constant_count ||
-                in.b < first || in.b >= p)
+        for (uint32_t p = block.first; p < block.first + block.insn_count; p++)
+            changes = changes || (has_offset_index(f, p, block.first, &k) &&
+                                  !uses[f->insns[p].b]);
+        if (!changes)
+            continue;
+        ed.block_restart(b);
+        for (uint32_t p = block.first; p < block.first + block.insn_count;
+             p++) {
+            const vir::Insn in = f->insns[p];
+            if (!has_offset_index(f, p, block.first, &k) || uses[in.b]) {
+                ed.copy(p);
                 continue;
-            uint32_t i = in.b, base = in.a;
-            const vir::Insn sum = f->insns[i];
-
-            if (sum.op != vir::Op::Add || sum.type != vir::Type::I64 ||
-                uses[i] != 1 || !offset_constant(f, sum.b, &k) ||
-                offset_constant(f, sum.a, &unused) ||
-                (base >= first && base >= i) ||
-                f->insns[base].op == vir::Op::Slotaddr)
-                continue;
-            vir::debug_values_forget(f, i);
-            f->insns[i] = vir::Insn{.op = vir::Op::Ptradd,
-                                    .type = vir::Type::Ptr,
-                                    .flags = 0,
-                                    .a = base,
-                                    .b = sum.a,
-                                    .c = 0};
-            in.a = i;
-            in.b = sum.b;
-            changed = true;
+            }
+            const vir::Insn sum = f->insns[in.b];
+            const uint32_t indexed = ed.insert(vir::Insn{.op = vir::Op::Ptradd,
+                                                         .type = vir::Type::Ptr,
+                                                         .a = in.a,
+                                                         .b = sum.a},
+                                               p);
+            ed.replace(p, ed.insert(vir::Insn{.op = vir::Op::Ptradd,
+                                              .type = vir::Type::Ptr,
+                                              .a = indexed,
+                                              .b = sum.b},
+                                    p));
         }
     }
-    /* (the constants in order of first use) */
-    if (changed && !vir::canon(f))
+    if (!ed.changes)
         return false;
-    return changed;
+    ctx->changes += ed.changes;
+    if (ed.finish())
+        vir::dead_values_remove(f);
+    return true;
 }
 
 } // namespace vir

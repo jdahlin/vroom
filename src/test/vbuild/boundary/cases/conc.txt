@@ -24,7 +24,7 @@ struct F {};
 #include "a.h"
 int f() { return q() + q2() + q3(); }
 //--- u2.cpp
-// missed
+// shared
 #include "a.h"
 struct F {};
 int f() { return q() + full<F>; }
@@ -37,7 +37,7 @@ int hh(Z);
 #include "a.h"
 int f() { return q2() + q3(); }
 //--- u4.cpp
-// missed
+// shared
 #include "a.h"
 namespace n {
 int hh(Z);

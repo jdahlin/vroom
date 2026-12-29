@@ -11,6 +11,7 @@
  *         = delete ;
  */
 #include "../basic/function-name.h"
+#include "../statement/thread-safety.h"
 #include "coroutine-definition.h"
 #include "../basic/allocation-functions.h"
 #include "../class/constructor-initializer.h"
@@ -333,6 +334,27 @@ Checked FunctionDefinitionRules::parameters_complete(Function function)
     return done;
 }
 
+/* [ext:gnu_attributes] naked: the body is assembly alone, and register
+   variables without an initializer; clang's words */
+Checked FunctionDefinitionRules::assembly_alone(Statement body)
+{
+    for (Statement s : body.statements()) {
+        if (s.kind() == StatementKind::Assembly ||
+            (s.kind() == StatementKind::Expression && !s.operand()))
+            continue;
+        bool registers = s.kind() == StatementKind::Declaration;
+        if (registers)
+            for (Variable v : s.variables())
+                registers = registers && v.symbol_attributes().asm_label &&
+                            !v.initializer();
+        if (!registers)
+            return context.ill_formed(s.where(), "ext:gnu_attributes",
+                                      "non-ASM statement in naked function is "
+                                      "not supported");
+    }
+    return done;
+}
+
 /* [dcl.fct.def.general]/2: "The type of a parameter or the return type for a
    function definition shall not be a (possibly cv-qualified) class type that
    is incomplete ..."; clang's words */
@@ -469,7 +491,10 @@ Checked FunctionDefinitionRules::literal_signature(Context &context,
     Type returned = defined.return_type();
     if (!defined.is_constructor() && !defined.name().is_destructor() &&
         !defined.declared_return_type().has_placeholder() &&
-        !returned.is_dependent() && !is_literal(returned))
+        !returned.is_dependent() &&
+        (!is_literal(returned) ||
+         (returned.is_void() &&
+          !context.has(LanguageFeature::RelaxedConstexpr))))
         return context.ill_formed(defined.where(), "dcl.constexpr",
                                   "{} {}'s return type '{}' is not a literal "
                                   "type",
@@ -947,9 +972,6 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
                                "a member function's body");
     /* (the body is analysed all the same, for its own errors) */
     if (defined)
-        (void)rules.unexpected_exceptions(context.location(written),
-                                          parameters);
-    if (defined)
         (void)return_type_complete(context, *defined);
     if (defined)
         if (Checked checked = signature_not_abstract(context, *defined);
@@ -1052,6 +1074,9 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
        and its parameters' names */
     if (body && defined) {
         Function f(*defined);
+        if (f.symbol_attributes().naked)
+            if (Checked checked = assembly_alone(*body); !checked)
+                return checked.failure();
         if (Checked deduced =
                 PlaceholderRules(context).finish_return_deduction(f);
             !deduced)
@@ -1068,6 +1093,7 @@ Analysed<Statement> FunctionDefinitionRules::function_body_statement(
             !checked)
             return checked.failure();
         f.define(context, *body, parameters, parameter_scope);
+        ThreadSafetyRules(context).body(f);
         if (returns && f.constexpr_kind() != ConstexprKind::None &&
             !f.specialization())
             if (Checked checked =
@@ -1095,7 +1121,7 @@ Checked FunctionDefinitionRules::constexpr_result(Function f, bool complete,
 {
     if (f.constexpr_kind() == ConstexprKind::None || f.is_constructor() ||
         Declaration(f).name().is_destructor() || f.return_type().is_void() ||
-        f.return_type().is_dependent() ||
+        f.return_type().is_instantiation_dependent() ||
         f.declared_return_type().has_placeholder() || f.has_diagnosed_body())
         return done;
     auto coroutine = context.coroutine.failed;
@@ -1107,7 +1133,9 @@ Checked FunctionDefinitionRules::constexpr_result(Function f, bool complete,
         return done;
     if (diagnosed)
         f.mark_diagnosed_body(context);
-    if (context.has(LanguageFeature::ConstexprWithoutConstantResult))
+    /* (clang's: asked of the template alone, whose type may be dependent) */
+    if (context.has(LanguageFeature::ConstexprWithoutConstantResult) ||
+        f.instantiated_from())
         return done;
     const char *kind = "constexpr";
     if (f.constexpr_kind() == ConstexprKind::Consteval)

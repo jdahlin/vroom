@@ -46,6 +46,8 @@ static constexpr std::array suffixes = {
     ValueName{".hpp", header_in(Language::Cxx)},
     ValueName{".hxx", header_in(Language::Cxx)},
     ValueName{".H", header_in(Language::Cxx)},
+    ValueName{".mm", objective_cxx},
+    ValueName{".mii", objective_cxx_preprocessed},
     ValueName{".rs", source_in(Language::Rust)},
     ValueName{".s", preprocessed_in(Language::Assembler)},
     ValueName{".S", source_in(Language::Assembler)},
@@ -68,11 +70,11 @@ static InputLanguage language_of(const Reading &reading, std::string_view path)
 }
 
 /* the alternative alone: its options are known after the last word */
-static vroom::LanguageOptions language_options(Language language)
+static vroom::LanguageOptions language_options(const InputLanguage &language)
 {
-    switch (language) {
+    switch (language.language) {
     case Language::Cxx:
-        return vroom::CxxOptions{};
+        return vroom::CxxOptions{.objective = language.is_objective};
     case Language::Rust:
         return vroom::RustOptions{};
     case Language::Assembler:
@@ -92,7 +94,7 @@ void input_read(Reading &reading, std::string_view word)
             SourceInput{.path = word,
                         .is_header = language.is_header,
                         .is_preprocessed = language.is_preprocessed,
-                        .language = language_options(language.language)});
+                        .language = language_options(language)});
     else if (word == "-")
         reading.report(Severity::Error, "err_drv_unknown_stdin_type",
                        {"-E or -x required when input is from standard input"});
@@ -175,7 +177,9 @@ static void language_finish(Reading &reading, SourceInput &source)
             language = "C";
         }
     } else if (auto *cxx = std::get_if<vroom::CxxOptions>(&source.language)) {
+        const bool is_objective = cxx->objective;
         *cxx = reading.cxx;
+        cxx->objective = is_objective;
         cxx->family = reading.family;
         if (reading.cxx_standard.empty()) {
             wrong = reading.c_standard;

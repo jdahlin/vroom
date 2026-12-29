@@ -113,7 +113,7 @@ include(cmake/tools.cmake)
 include(cmake/virprove.cmake)
 include(cmake/runtime.cmake)
 
-set(vcc_all ${libvcc_dep} ${vccrt_msvc_dep} compile-commands ${vtest_dep} v++ v++2 vlink vasm virtest viralloc task-test process-test ${seh_handler_test_dep} pp-cxx-token-test lex-tokens-release-test command-lines-test sema2-model-test vroom-library-test vroom-scheduler-test vroom-toolchain-test vroom-compile-test vroom-link-test vroom-archive-test clang-command-test)
+set(vcc_all ${libvcc_dep} ${vccrt_msvc_dep} compile-commands ${vtest_dep} v++ v++2 vlink vasm virtest viralloc task-test process-test ${seh_handler_test_dep} pp-cxx-token-test lex-tokens-release-test command-lines-test windows-arm64-image-test sema2-model-test vroom-library-test vroom-scheduler-test vroom-toolchain-test vroom-compile-test vroom-link-test vroom-archive-test clang-command-test)
 if(NOT MSVC)
   list(APPEND vcc_all lextest)
 endif()

@@ -189,7 +189,8 @@ Checked OperatorFunctionRules::operator_function(Location id, Name name,
     bool later =
         name.operator_token() == PreprocessingOpOrPunc::LeftParenthesis ||
         name.operator_token() == PreprocessingOpOrPunc::LeftBracket;
-    if (member && static_ && later)
+    if (member && static_ && later &&
+        !context.has(LanguageFeature::StaticCallOperator))
         context.extension_warning(
             id, "c++23-extensions",
             "declaring overloaded '{}' as 'static' is a C++23 "

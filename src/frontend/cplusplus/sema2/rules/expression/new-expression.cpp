@@ -834,7 +834,7 @@ ExpressionRules::new_initializer(const NewParts &parts,
         return context.ill_formed(at, "dcl.init",
                                   "excess elements in scalar initializer");
     } else {
-        made = initialization.copy_initialize(parts.allocated, clauses[0]);
+        made = initialization.direct_initialize(parts.allocated, at, clauses);
     }
     if (!made)
         return made.failure();

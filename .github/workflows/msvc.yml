@@ -1,5 +1,5 @@
 # x86_64-pc-windows-msvc (doc/PLAN-msvc.md): vcc compiled by vcc for the MSVC target and run on a real Windows,
-# MSVC's own tools as the linker.  Three jobs:
+# MSVC's own tools as the linker.  The cross job also compiles the programs windows-arm64.yml runs.  The jobs:
 #   headers  windows-2025: the MSVC and Windows SDK headers of the runner's Visual Studio, as a one-day artifact
 #            (not redistributable: never committed, never kept)
 #   cross    Linux (the CI image): builds v++, cross-compiles vcc's sources and the unit tests with
@@ -18,6 +18,10 @@ on:
         description: the CI image's tag (ci-image.yml)
         type: string
         required: true
+      full:
+        description: every cxx/run program at every level, and a red job when one fails (nightly.yml)
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       image:
@@ -26,6 +30,10 @@ on:
         required: true
       probe:
         description: only print what the Windows image has (no build)
+        type: boolean
+        default: false
+      full:
+        description: every cxx/run program at every level, and a red job when one fails
         type: boolean
         default: false
 permissions:
@@ -89,6 +97,8 @@ jobs:
           path: build/msvc-in
       - run: mkdir -p build/msvc-win && tar -xzf build/msvc-in/msvc-win.tgz -C build/msvc-win
       - run: cd src && cmake --workflow --preset msvc
+        env:
+          MSVC_RUN_N: ${{ inputs.full && '1000000' || '150' }}
       - uses: actions/upload-artifact@v7
         with:
           name: msvc-cross
@@ -142,9 +152,13 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           $root = (Get-Location).Path
-          ./src/scripts/msvc-run-tests.ps1 -Compile -Work "$env:RUNNER_TEMP\run" -Archive "$root\msvc-out\runtests.tgz" `
-            -Self "$env:RUNNER_TEMP\vccself" -Root $root -Width ($env:NUMBER_OF_PROCESSORS * 2) | Tee-Object -FilePath $root\results.txt
-          exit $LASTEXITCODE
+          foreach ($level in ${{ inputs.full && '0, 1, 2, 3' || '1' }}) {
+            Set-Location $root
+            ./src/scripts/msvc-run-tests.ps1 -Compile -Work "$env:RUNNER_TEMP\run" -Archive "$root\msvc-out\runtests.tgz" `
+              -Self "$env:RUNNER_TEMP\vccself" -Root $root -Width ($env:NUMBER_OF_PROCESSORS * 2) -Level $level |
+              ForEach-Object { "$_ -O$level" } | Tee-Object -FilePath $root\results.txt -Append
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -155,7 +169,8 @@ jobs:
     # the verdict is vtest's (msvc-out/vtest, built by the cross job): Windows has no vtest
     needs: windows
     # the Windows target is not stable yet: a wrong verdict is reported (the job's log), it does not turn the PR red
-    continue-on-error: true
+    # (but the nightly, which stops nobody, is)
+    continue-on-error: ${{ !inputs.full }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

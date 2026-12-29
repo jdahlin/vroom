@@ -63,7 +63,26 @@ vir::Type scalar_type(Scalar s);
 /* an SSA value; id 0 is none */
 using Value = vir::TypedValue;
 
+/* the alias tag of an access (SPEC-vir.md 7.2): two of different tags but
+   Anything never touch the same bytes; the numbers mean nothing else */
+enum class AliasTag : uint8_t {
+    Anything,
+    Bool,
+    Short,
+    Int,
+    Long,
+    LongLong,
+    Float,
+    Double,
+    LongDouble,
+    Pointer,
+};
+
 /* a place in memory: an address and what is there */
+/* what an atomic access orders besides itself, as far as the code generators tell orders apart: an
+   acquire load is a sequentially consistent one to them */
+enum class MemoryOrder : uint8_t { SequentiallyConsistent, Release, Relaxed };
+
 struct Place {
     Value address;
     Scalar scalar = Scalar::I64;
@@ -72,6 +91,9 @@ struct Place {
     /* a bit-field: width bits from bit shift of the bytes at address,
        which are unit bytes (at most 8); width 0: none */
     uint8_t shift = 0, width = 0, unit = 0;
+    AliasTag tag = AliasTag::Anything;
+    MemoryOrder order =
+        MemoryOrder::SequentiallyConsistent; /* atomic_load, atomic_store */
 };
 
 struct Label {
@@ -234,6 +256,10 @@ struct PassingRules {
     /* SysV 3.2.3: an argument through the ellipsis that would travel in a
        register of over 16 bytes is in memory */
     static Passing unnamed(const Passing &named);
+    /* arm64 Windows: an argument of a variadic function, named or not, is
+       in general registers whatever its members, or by the address of a copy
+       when over 16 bytes */
+    Passing variadic(const Passing &named) const;
     Passing extended(Extended kind, bool result) const;
     bool vector(const VectorShape &of, bool result, Passing &out) const;
     /* an aggregate its size alone decides, so that a front end need not
@@ -395,6 +421,13 @@ struct Signed {
     bool is_signed = false;
 };
 
+/* the types' symbols of the exceptions a landing pad's filter lets pass
+   (SPEC-vir.md 8.8): one of another type gives a negative selector */
+struct ExceptionFilter {
+    const uint32_t *types;
+    uint32_t count;
+};
+
 class FunctionBuilder
 {
   public:
@@ -419,6 +452,8 @@ class FunctionBuilder
     /* the incoming piece of parameter group g, of a scalar s; every
        parameter is read before any other instruction (SPEC-vir.md 9.3) */
     Value parameter(uint32_t g, Scalar s);
+    /* the parameter is a reference: not null, and to an object of this alignment */
+    void parameter_is_reference(Value parameter, uint32_t alignment);
     /* a scalar from its signature piece (an integer in a whole register):
        a parameter's or a call result's */
     Value from_piece(Value v, Scalar s);
@@ -598,7 +633,9 @@ class FunctionBuilder
     /* the jump back to the head of a loop that may be taken to end (C11 6.8.5p6,
        [intro.progress]/1): one that does nothing goes */
     void branch_back(Label to);
-    void branch_if(Value condition, Label if_true, Label if_false);
+    /* `expected`: which way the source says it goes, if it does */
+    void branch_if(Value condition, Label if_true, Label if_false,
+                   std::optional<bool> expected = std::nullopt);
     /* a VIR switch on selector (an i32 or i64) by the arms, which are
        sorted and disjoint (SPEC-vir.md 6); the lowering picks a jump
        table, a bit set or a search */
@@ -620,6 +657,8 @@ class FunctionBuilder
     void return_void();
     /* control does not reach here (undefined behaviour, a noreturn call) */
     void trap();
+    /* the program does not come here */
+    void unreachable();
     /* __builtin_debugtrap: a breakpoint execution may resume from */
     void debugtrap(uint32_t immediate);
     /* an arm64 hint or barrier instruction, as its 32-bit word */
@@ -676,12 +715,9 @@ class FunctionBuilder
     /* ... or one with a clause per caught type's symbol (0: catch (...)),
        and the selector, which selects() compares */
     Value landing_pad(Label pad, const uint32_t *types, uint32_t count,
-                      bool cleanup, Value &selector);
+                      bool cleanup, Value &selector,
+                      std::optional<ExceptionFilter> filter = std::nullopt);
     Value selects(Value selector, uint32_t type);
-    /* ... one that cleans up, with the filter of the types allowed (an
-       exception specification's): the selector too */
-    Value filter_pad(Label pad, const uint32_t *types, uint32_t count,
-                     Value *selector);
     void resume(Value exception);
     /* the same with the pad's selector: a function that may be copied to an invoke */
     void resume(Value exception, Value selector);
@@ -702,8 +738,6 @@ class FunctionBuilder
 
     /* clz, ctz, popcnt or bswap of an i32 or i64, of its type */
     Value bits(vir::Op op, Value a, uint16_t flags = 0);
-    /* the one bits of an i32 or i64; without the instruction, their sum */
-    Value population(Value x, bool instruction);
     /* x o y in infinite precision, `stored` its low bits; whether `to`
        does not hold it */
     Value mixed_overflow(Binary o, Signed x, Signed y, Scalar to,
@@ -726,6 +760,8 @@ class FunctionBuilder
     void fence();
     /* __builtin_frame_address, __builtin_return_address */
     Value frame_address(uint32_t level);
+    /* the frame Windows' _setjmp is told (virbuild_jump_frame()) */
+    Value jump_frame();
     Value return_address(uint32_t level);
     /* an x87 instruction on the 16-byte objects at a (SPEC-vir.md 7.6.3):
        its result of type t, or none */
@@ -750,6 +786,8 @@ class FunctionBuilder
     /* the labels to blocks, then VIR's canonical form; false: a limit of VIR
        (SPEC-vir.md 18) or a label branched to but never placed */
     bool finish();
+    /* finished: the blocks seldom reached are marked, for the inliner */
+    void mark_cold_blocks();
 
   private:
     Value divide_by_power_of_two(vir::Op o, Value a, Value b);
@@ -828,7 +866,15 @@ class PrebuiltFunctions
     void add(uint32_t s, const vir::Function *f, const NamedBlocks &named);
     /* whether s has an array or class object (NamedBlocks) */
     bool stack_object(uint32_t s) const;
+    /* ... of a function s inlined */
+    void stack_object_note(uint32_t s)
+    {
+        stack_objects[s] |= 1;
+    }
     bool unprotected(uint32_t s) const;
+    /* s is written `inline`: larger ones are inlined than of others */
+    void inline_written_note(uint32_t s);
+    bool inline_written(uint32_t s) const;
     /* vir::inline_cost of s's function, made once when it was added (the
        function does not change); 0 for a symbol with none */
     uint32_t inline_cost(uint32_t s) const
@@ -848,7 +894,7 @@ class PrebuiltFunctions
     /* the functions are to be optimized before they are inlined, each after
        those it calls (virbuild_functions_reduce), so that a caller takes in
        what is left of them.  For a front end whose functions are many, small
-       and full of calls: Rust's */
+       and full of calls: C++'s and Rust's */
     void reduce_note()
     {
         are_reduced = true;
@@ -929,7 +975,7 @@ class PrebuiltFunctions
     bool are_reduced;   /* reduce_note */
     common::Owned<common::vector<uint8_t>>
         stack_objects; /* by symbol: 1 an object, 2
-                                     no_stack_protector */
+                                     no_stack_protector, 4 inline_written_note */
     common::Owned<common::vector<uint32_t>>
         by_symbol; /* symbol -> function + 1 */
     common::Owned<common::vector<uint32_t>>

@@ -116,7 +116,8 @@ void eightbytes(const Field *fields, uint32_t count, Passing &out)
 bool arm64(const PassingRules &rules)
 {
     return rules.target == vir::Target::A64Linux ||
-           rules.target == vir::Target::A64Darwin;
+           rules.target == vir::Target::A64Darwin ||
+           rules.target == vir::Target::A64Windows;
 }
 
 /* SysV 3.2.3, a vector that is not of 8 or 16 bytes (or a <1 x double>) by
@@ -323,6 +324,19 @@ Passing PassingRules::in_memory(const Extent &of, bool result)
     return out;
 }
 
+Passing PassingRules::variadic(const Passing &named) const
+{
+    if (target != vir::Target::A64Windows ||
+        named.kind != Passing::Kind::Registers || !named.pieces)
+        return named;
+    if (named.size > 16)
+        return in_memory({.size = named.size, .align = named.align}, false);
+    uint32_t align = 8;
+    if (named.align >= 16)
+        align = 16;
+    return general_registers(named.size, align);
+}
+
 Passing PassingRules::unnamed(const Passing &named)
 {
     if (named.kind == Passing::Kind::Registers &&
@@ -419,6 +433,13 @@ bool PassingRules::vector(const VectorShape &of, bool result,
     /* [impl.clang]: arm64 returns a <1 x i128> in x0 and x1 */
     if (arm64(*this) && result && of.size == 16 && of.lane == Lane::Int128) {
         out = general_registers(of.size, of.align);
+        return true;
+    }
+    /* [impl.clang]: an argument of up to 32 bits is one general register (Apple
+       packs it on the stack: not yet); a result is a lane to a register */
+    if (of.lane == Lane::Bit && arm64(*this) &&
+        target != vir::Target::A64Darwin && !result && of.size <= 4) {
+        out = one_register(vir::VirClassInt, of.size, of.align);
         return true;
     }
     if (of.lane == Lane::Bit && (arm64(*this) || of.size > 8))
@@ -542,7 +563,9 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
            one byte in a general register, as GCC does (one of size 0,
            [ext:gnu_zero_length_array]'s, nothing) */
         out.kind = Passing::Kind::Registers;
-        if (!result && target == vir::Target::A64Linux && of.size)
+        if (!result && of.size &&
+            (target == vir::Target::A64Linux ||
+             target == vir::Target::A64Windows))
             out = one_register(vir::VirClassInt, of.size, of.align);
         return true;
     }

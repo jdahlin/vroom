@@ -1,0 +1,37 @@
+the commands' own -include file precompiled, as CMake does it: the file it was made from is in each depfile
+//--- own.h
+#pragma once
+struct Base {
+    int value;
+};
+//--- own.cxx
+/* nothing */
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- a.h
+#pragma once
+struct A : Base {
+    int more;
+};
+//--- b.h
+#pragma once
+#include "a.h"
+inline int sum(A &a) { return a.value + a.more; }
+//--- one.cpp
+// shared
+#include "a.h"
+int one(A &a) { return a.more; }
+//--- two.cpp
+// shared
+#include "b.h"
+int two(A &a) { return sum(a); }
+//--- three.cpp
+// shared-own
+struct A : Base {
+    char other;
+};
+int three(A &a) { return a.other; }
+//--- none.cpp
+// shared
+int none(Base &b) { return b.value; }

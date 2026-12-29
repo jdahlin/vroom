@@ -129,6 +129,10 @@ sema2-names-that-are-no-values.cpp:96:5: error: no matching function for call to
    96 |     f(B{});
       |     ^
 sema2-names-that-are-no-values.cpp:102:15: error: static assertion failed [dcl.pre]
+  101 | template <typename T> concept Reads = T{}.value;
+      |                                           - because substituted constraint expression is ill-formed: 'value' is a private member of 'constraints::Hidden'
   102 | static_assert(Reads<Hidden>);
-      |               ^
+      |               ^ because 'constraints::Hidden' does not satisfy 'Reads'
+sema2-names-that-are-no-values.cpp:102:15: note: because 'constraints::Hidden' does not satisfy 'Reads'
+sema2-names-that-are-no-values.cpp:101:43: note: because substituted constraint expression is ill-formed: 'value' is a private member of 'constraints::Hidden'
 5 warnings and 23 errors generated.

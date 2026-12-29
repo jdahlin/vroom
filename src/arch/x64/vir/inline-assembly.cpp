@@ -186,7 +186,7 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
         ri->reference = static_cast<uint32_t>(rb->n - start);
         ri->shift = X64RawUser;
         context->compare_condition = UINT32_MAX, context->carry_value = 0,
-        context->fsetcc_value = 0;
+        context->carry_bit = 0, context->fsetcc_value = 0;
         return;
     }
     const AstAsmStatement *a = &c->asms[in->a];
@@ -396,7 +396,7 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
     ri->reference = static_cast<uint32_t>(rb->n - start);
     ri->shift = X64RawUser;
     context->compare_condition = UINT32_MAX, context->carry_value = 0,
-    context->fsetcc_value = 0;
+    context->carry_bit = 0, context->fsetcc_value = 0;
     if (go) {
         uint32_t fall = f->extra[in->c + 1];
 
