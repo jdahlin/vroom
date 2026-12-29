@@ -279,7 +279,6 @@ bool row_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool integer_addresses_run(vir::Function *f, vir::PassContext *ctx);
 bool address_offsets_run(vir::Function *f, vir::PassContext *ctx);
 bool address_sink_run(vir::Function *f, vir::PassContext *ctx);
-bool slot_halves_run(vir::Function *f, vir::PassContext *ctx);
 bool float_extremes_run(vir::Function *f, vir::PassContext *ctx);
 /* a store to a slot's bytes that no path reads (vir/pass/unread-stores.cpp) */
 bool unread_stores_run(vir::Function *f, vir::PassContext *ctx);
@@ -339,8 +338,8 @@ bool shared_constants_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_chains_run(vir::Function *f, vir::PassContext *ctx);
 /* a number put together from bytes loaded side by side is one load (byte-loads.cpp) */
 bool byte_loads_run(vir::Function *f, vir::PassContext *ctx);
-/* shifts and ors that reverse a value's bytes: bswap (byte-swap.cpp) */
-bool byte_swap_run(vir::Function *f, vir::PassContext *ctx);
+/* shifts and ors that reverse a value's bytes: bswap (byte-order.cpp) */
+bool byte_order_run(vir::Function *f, vir::PassContext *ctx);
 /* what every round stores in one place is stored behind the loop (sink-loop-stores.cpp) */
 bool sink_loop_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool loop_carried_loads_run(vir::Function *f, vir::PassContext *ctx);
@@ -384,9 +383,6 @@ bool vector_constants_run(vir::Function *f, vir::PassContext *ctx);
 bool vector_elements_run(vir::Function *f, vir::PassContext *ctx);
 /* a memcpy of one register of a slot is a load and a store (vir/pass/slot-copies.cpp) */
 bool slot_copies_run(vir::Function *f, vir::PassContext *ctx);
-/* a load of bytes stored in pieces, or inside something wider, is made of the values stored
-   (vir/pass/pair-loads.cpp) */
-bool pair_loads_run(vir::Function *f, vir::PassContext *ctx);
 /* a switch that no one table does is a search over tables and single cases (vir/pass/switch-tree.cpp) */
 bool switch_tree_run(vir::Function *f, vir::PassContext *ctx);
 /* a case that does what the default does for its value goes (vir/pass/default-cases.cpp) */

@@ -312,8 +312,8 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("memory-calls", 12)},
-    /* inlined bodies are chains of blocks until now, and what follows a slot's bytes (pair-loads,
-       overwritten-stores) follows them in one block */
+    /* inlined bodies are chains of blocks until now, and what follows a slot's bytes
+       (overwritten-stores) follows them in one block */
     {.name = "join-blocks-inlined",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
@@ -383,11 +383,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("overwritten-stores", 18)},
-    /* the copies whose addresses the simplifier found to be slots (a constructor's `this`) */
-    {.name = "slot-copies-again",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
-     .vir = vir::pass_find("slot-copies", 11)},
     /* a slot filled in pieces and read whole (vir/pass/merge-stores.cpp) */
     {.name = "merge-slot-stores",
      .run = nullptr,
@@ -395,7 +390,7 @@ static const VirbuildPass virbuild_passes[] = {
               VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("merge-slot-stores", 17)},
     /* ... and copied whole: the elements it was filled by were too many to copy one by one, the
-       vectors they are now are not (a pattern of sixteen 16-bit lanes stored in a loop) */
+       vectors they are now are not; also copies whose addresses the simplifier found to be slots (a pattern of sixteen 16-bit lanes stored in a loop) */
     {.name = "slot-copies-merged",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
@@ -413,20 +408,6 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagTargetWasmSimd |
               VirbuildPassFlagFromO1,
      .vir = vir::pass_find("lane-moves", 10)},
-    /* two floats stored and read back as one 8-byte value are joined in a register
-       (vir/pass/pair-loads.cpp) */
-    {.name = "pair-loads",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
-              VirbuildPassFlagOwnForm,
-     .vir = vir::pass_find("pair-loads", 10)},
-    /* ... and where the two are a loop or a branch apart, the slot gets one width, for
-       promote-again */
-    {.name = "slot-halves",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
-              VirbuildPassFlagOwnForm,
-     .vir = vir::pass_find("slot-halves", 11)}, /* vir/pass/slot-halves.cpp */
 
     /* simplifying can free a slot's address (an inlined call's pointer argument parked as an
        integer comes back as i2p(p2i $slot)), and aggregate-copy, vector-elements and
@@ -457,6 +438,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* a number put together from the bytes of another, or of one byte: from here on, where the
+       members of a struct that is read whole are values (vir/pass/byte-order.cpp) */
+    {.name = "byte-order",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("byte-order", 10)},
     /* `return x + f(y)`, whose addition is of values now (vir/pass/tail-recursion.cpp) */
     {.name = "tail-recursion-again",
      .run = nullptr,
@@ -1022,11 +1009,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("load-sink", 9)}, /* vir/pass/load-sink.cpp */
-    /* the bytes of a value in the opposite order: one bswap */
-    {.name = "byte-swap",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("byte-swap", 9)}, /* vir/pass/byte-swap.cpp */
     /* two shifts of a value and their or: one rotate (x86-64; arm64's lowering has none yet) */
     {.name = "rotate-form",
      .run = nullptr,

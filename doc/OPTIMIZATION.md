@@ -142,7 +142,7 @@ last unmarked one changed the function.
 | `default-cases` | `-O1` | a case of a `switch` that does what the default does for its number is the default's: a `memcpy` for each size and one for the others is one |
 | `memory-calls`, `memory-calls-again` | `-O1` | `memcpy` of up to 128 bytes, `memmove` and `memset` of up to 32 (zeros: 256) in place; the checked forms that `_FORTIFY_SOURCE` calls lose a check that cannot fail |
 | `slot-copies` | `-O1` | a copy into or out of a slot, of up to 64 bytes and sixteen fields, is loads and stores that promotion can take; a constant stored into part of a field (an empty `std::optional`'s byte) does not split it |
-| `promote`, `trivial-promoted`* | `-O1` | frame slots whose address does not escape become SSA values (`slot-promotion.cpp`); block parameters with one value go |
+| `promote`, `trivial-promoted`* | `-O1` | frame slots whose address does not escape become SSA values (`slot-promotion.cpp`), bytes that are written in one width and read in another among them: joined where they are written in parts, taken apart where they are written whole; block parameters with one value go |
 | `math-calls` | `-O0` | `sqrt`, `fmin`, `fmax`, `fabs` of the C library in place; `sqrt` keeps the call on a cold path for `errno` (`-fno-math-errno`: none; `-O0`: the call alone) |
 | `slot-forwarding` | `-O0` | a load of a slot is the value last stored there |
 | `dead-stores` | `-O0` | stores to slots nothing reads go; never a volatile store or a pinned slot |
@@ -163,11 +163,9 @@ last unmarked one changed the function.
 | `vector-constants` | `-O1` | x86-64, WebAssembly with simd128: a vector filled piece by piece from constants is loaded whole from read-only data |
 | `vector-elements`, `x86-vector-elements` | `-O2` | a vector built from the element stores that filled its slot; the 256- and 512-bit ones on x86-64 (`arch/x64/vir/vector-elements.cpp`; at `-O0` and `-O1` as `x86-vector-elements-below-o2`) |
 | `slot-address-loads` | `-O1` | a load through a choice of slot addresses, one of them perhaps a field outside the frame, is a choice of loaded values, so that the slots promote |
-| `slot-forwarding-joined`, `dead-stores-joined`*, `overwritten-stores-early`, `slot-copies-again` | `-O1` | the same passes again, on the joined blocks |
+| `slot-forwarding-joined`, `dead-stores-joined`*, `overwritten-stores-early` | `-O1` | the same passes again, on the joined blocks |
 | `merge-slot-stores`, `slot-copies-merged`* | `-O1` | a private slot filled in pieces and read whole is filled at once; then `slot-copies` on the vectors that fill it |
 | `lane-moves` | `-O1` | x86-64, WebAssembly with simd128: a vector put together of the lanes of one or two others is a shuffle, not stores and a load that waits for them; one of the same scalar in every lane is its splat |
-| `pair-loads` | `-O1` | a load of bytes stored in pieces, or inside a wider store, is made of the values stored |
-| `slot-halves` | `-O1` | 8 bytes that hold two floats get one width |
 | `inline-found` | `-O1` | a call whose callee the simplifier found (a virtual call of a new object, a function from a constant table) is inlined, and the pipeline starts again behind `canon`, at most 4 times |
 | `promote-again`, then `float-parameters`, `trivial-again`*, `simplify-again`*, `vector-constants-again` (x86-64), `dead-stores-again` | `-O1` | promotion again, now also of 16 bytes used as a vector and by its lanes; a block parameter that carries a float's bits carries the float |
 | `tail-recursion-again`, `trivial-recursion`* | `-O1` | `return x + f(y)` is a jump to the start with the sum so far in a parameter |
@@ -232,7 +230,7 @@ last unmarked one changed the function.
 | `carry-chains` | `-O1` | x86-64: a sum or difference of more than one word is `adc` or `sbb`, with the carry of the word before still in the flags (`-fno-carry-flags`: off) |
 | `shared-constants` | `-O1` | a floating-point constant that a block reads more than once without a call between is loaded once, at most six at a time |
 | `byte-loads` | `-O1` | a number put together from bytes loaded side by side is one load, with a `bswap` for the opposite order (not under `-mstrict-align` unless known to be aligned) |
-| `byte-swap` | `-O1` | shifts, masks and ors that reverse a value's bytes are one `bswap` |
+| `byte-order` | `-O1` | shifts, masks and ors that put a number together from another's bytes are that number, its `bswap`, or a product that repeats a byte |
 | `rotate-form` | `-O1` | x86-64: rotates |
 | `scaled-indexes` | `-O1` | x86-64: an index that several loads and stores scale by 2, 4 or 8 is scaled in each one's address, not in a register |
 | `wide-products` | `-O1` | x86-64: both halves of a 128-bit product from one `mul` |

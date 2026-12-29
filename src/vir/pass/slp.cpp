@@ -1886,6 +1886,14 @@ uint32_t Slp::gathered(vir::Editor *ed, const Group &g) const
     const uint32_t whole = vector_of(g.lanes, g.count);
     if (whole != NONE) {
         const uint32_t v = ed->resolve(whole);
+        uint32_t doubled = v;
+        while (ed->f->insns[doubled].op == vir::Op::Bitcast)
+            doubled = ed->resolve(ed->f->insns[doubled].a);
+        /* (one number of 8 bytes twice, of which the lower is read: a load leaves 0 above it) */
+        if (is_half(low.type, g.count) &&
+            ed->f->insns[doubled].op == vir::Op::Vsplat &&
+            ed->f->insns[doubled].type == vir::Type::F64x2)
+            return make.lower(ed->resolve(ed->f->insns[doubled].a), g.type);
         if (!low.b)
             return make.as(v, g.type);
         return make.lower(make.insn(vir::Op::Vextract, vir::Type::F64,

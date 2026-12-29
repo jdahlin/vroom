@@ -248,8 +248,8 @@ symbols, and everything else ("outside memory": heap, other frames, device
 memory). Uninitialized bytes are unspecified but fixed (R1): a value that
 was loaded is one value for all its readers.  Two loads of a byte of a slot that nothing
 has written may give different values, since a pass may choose a value for such a byte
-where it replaces a load (`promote` and
-`pair-loads` choose 0, and `pair-loads` for the upper half of a vector the lower half) and leave another load.
+where it replaces a load (`promote` chooses 0,
+and for the upper half of a vector the lower half) and leave another load.
 
 6.2 An access is a `load`, `store`, `memcpy`, `memset`, atomic operation,
 `va_start`, `va_arg`, or the accesses a call or asm performs. An access outside
@@ -599,7 +599,7 @@ any vector type, I(V) the integer and F(V) the float vector of V's lane width.
 | 88 | `vextract` | lane type | V | lane immediate | - | P | Extract lane `b` of `a` |
 | 108 | `x87` | V, i32, i64, f32, f64 | ptr | v | code | R W | An x87 instruction on the 16-byte objects at `a` (and `b`): 7.6.3 |
 | 111 | `vshuffle` | 16-byte V | V | V | list | P | x86-64, WebAssembly with simd128: `vshuffle a, b, n0, ..., n15`: byte i is byte `n` of `a` (0-15) or `b` (16-31), or zero (32); the choices in `extra` from `c`, 4 to a word.  Only what `vir/byte-shuffle.h` classifies can be lowered on x86-64; the `lane-moves` pass makes no other |
-| 112 | `vjoin` | `i64x4`, `i64x8` | V of half the size | V of half the size | - | P | x86-64: the vector whose low half is `a` and whose high half is `b`.  The `pair-loads` pass makes it |
+| 112 | `vjoin` | `i64x4`, `i64x8` | V of half the size | V of half the size | - | P | x86-64: the vector whose low half is `a` and whose high half is `b`.  `promote` makes it |
 | 113 | `vhalf` | 16-byte V, `i64x4` | the vector of twice the size | half immediate | - | P | x86-64: the low (`b` 0) or high (`b` 1) half of `a`, of any lanes |
 | 114 | `fmin` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64, WebAssembly with simd128: `a < b ? a : b`: `b` where the two are equal (0.0 and -0.0) or unordered.  The `float-extremes` pass makes it |
 | 115 | `fmax` | `f32`, `f64`, `f32x4`, `f64x2` | T | T | - | P F | x86-64, WebAssembly with simd128: `a > b ? a : b`, `b` likewise |

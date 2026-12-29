@@ -1,0 +1,37 @@
+; PASSES: byte-order
+; CHANGES: yes
+; EQUIV: @f 3
+; the four halves of a number, put together as they were
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = ext.2u v0
+  v3:i64 = lshr v0, 16
+  v4:i64 = ext.2u v3
+  v5:i64 = shl v4, 16
+  v6:i64 = or v2, v5
+  v7:i64 = lshr v0, 32
+  v8:i64 = ext.2u v7
+  v9:i64 = shl v8, 32
+  v10:i64 = or v6, v9
+  v11:i64 = lshr v0, 48
+  v12:i64 = shl v11, 48
+  v13:i64 = or v10, v12
+  ret v13
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  ret v0
+}
+; pass byte-order @f: changed, 1 instructions

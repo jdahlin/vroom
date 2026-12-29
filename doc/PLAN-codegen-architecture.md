@@ -91,7 +91,7 @@ The targets are proposals, set from the table above; CA0's measurements may move
 | CA1 | Conditions stay conditions | zero extensions that are only tested: under 100 (1,148) | nearly: 110 in ten files, from 2,956; one threading open |
 | CA2 | Cold code | calls of `__libcpp_verbose_abort` at most 1.5 times clang's (10.8) | done: 1.04 over ten files |
 | CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | open |
-| CA4 | One promotion of slots | the preparing passes are deleted | open |
+| CA4 | One promotion of slots | the preparing passes are deleted | done, but for the rows below |
 | CA5 | One loop analysis | no pass finds a counter by itself | done but for one point |
 | CA6 | One pass for lanes | four of the five passes are deleted | done |
 | CA7 | Target costs behind one interface | no `f->target` in `src/vir/pass/` | done |
@@ -265,13 +265,38 @@ cases of `vector-elements` and `vector-constants`.  `promote` has five rows toda
 after the simplifier.
 
 **Counted on 29 December**: after today's passes `elements`, `runtime-object` and `mark-compact` have 5 private slots
-left (of 1,126); the others' addresses go to calls.  So this step makes no program faster: it is for less code and
+left (of 1,126); the others' addresses go to calls.  So this step was expected to make no program faster: it is for less code and
 fewer rows, and comes after the steps that are for the output.
 - **Done**: five repeats go (`merge-slot-stores-freed`, `promote-freed`, `simplify-freed`, `slot-halves-unread`,
   `promote-unread`): no test, no benchmark and no V8 file changed.  Three rows of `promote` are left.
+- **Done**: `pair-loads` and `slot-halves` are promotion (875 lines out, 616 in, over all of `vir/`).  Accesses that
+  overlap are a group that is settled as a whole: one mixed integer, one value whose parts are read, or pieces that a
+  wide load joins and a wide store parts, a vector among them.  A vector that is written whole and of which more
+  than the lowest 4-byte integer is read stays in memory, as do vectors of 32 and 64 bytes filled by less than 16.
+  It is not that no program is faster: 14,337 functions of Skia that make the same calls as before went from 625,267
+  to 624,517 instructions, and `SkM44`'s `MapRect` lost 299.  V8's files are as they were to within 0.5 %.
+  Compiling `elements` takes 2.0 % fewer instructions, `mark-compact` 0.8 %, SQLite the same.
+  Three faults came out by it, none in promotion:
+  - `guard-loops` did not know its own guard when the first test computes (`0 + 8 <= n`), and made 32 of them.
+  - `byte-swap` is `byte-order`: a number put together from the bytes of another is that number, and a byte four times
+    is a product.  It runs where the members of a struct first are values.
+  - 8 bytes put together from constants are a constant, an element put where it is already is nothing
+    (`simplify`), and a mask of 4-byte lanes is known through a `bitcast`.
 
-The biggest step and the one most likely to miscompile: it goes in behind an option of
-`-fvir-passes`, both ways compared by `vir-equiv`, `vir-slots` and `vir-random`, before the old passes go.
+- **What stays, and why** (each row left out over 433 files of Skia and V8, 1,141,909 instructions):
+
+  | row | without it | what it is for |
+  |---|---:|---|
+  | `slot-copies-again` | 0 | deleted |
+  | `promote-sunk` | +12 | a global that `sink-loop-stores` keeps in a slot for the loop |
+  | `slot-copies-merged` | +36 | a pattern of sixteen lanes stored one by one, then copied |
+  | `merge-slot-stores` | +167 | constants and equal elements stored in pieces, of slots that stay as well |
+  | `slot-copies-simplified` | -1,329 | copies seen after inlining: `SkM44` 206 shorter, `SkMaskBlurFilter` 1,610 longer |
+  | `overwritten-stores-early` | +2,572 | a constructor's stores under a copy of the whole object; 123 files |
+
+  So the aim of two rows of `promote` is not reached: three are left, and three of `slot-copies`, which divides a
+  `memcpy` by the fields of its two ends in front of promotion, where LLVM's SROA does it inside.  Moving it inside
+  would save the rows and no output, and is not worth its risk now.
 
 ### CA5: one loop analysis
 

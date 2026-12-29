@@ -1,6 +1,6 @@
 /* Two floats of a local that are read as a whole and by half, beside a byte that only some paths store
-   and none reads (slot-halves behind unread-stores: in C, where functions are not optimized before
-   they are inlined, the byte is still there when slot-halves comes by first). */
+   and none reads (promote behind unread-stores: in C, where functions are not optimized before
+   they are inlined, the byte is still there when promote comes by first). */
 struct point {
     float x, y;
 };

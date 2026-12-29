@@ -1,5 +1,5 @@
 /* byte-order.h: which byte of which value each byte of an integer is, through ors and additions whose
-   bytes do not overlap, shifts by whole bytes and masks of whole bytes (byte-swap, byte-loads).
+   bytes do not overlap, shifts by whole bytes and masks of whole bytes (byte-order, byte-loads).
    Anything else is a value of its own, and so is what has several readers, which also bounds the
    search: each value has one way to it. */
 #ifndef VIR_PASS_BYTE_ORDER_H
@@ -41,15 +41,38 @@ struct ByteOrder {
                        ByteSources *out);
 };
 
+/* the bytes of v above the first so many are zero */
+inline uint32_t bytes_not_zero(const vir::Function *f, uint32_t v)
+{
+    uint32_t size = vir::type_size(f->insns[v].type);
+
+    /* (an extension of an extension, or of a masked value) */
+    while (v >= f->constant_count) {
+        const vir::Insn &in = f->insns[v];
+        const bool is_signed = in.flags & vir::VirInsnFlagMs;
+        uint64_t mask = 0;
+
+        if (in.op == vir::Op::Load && !is_signed)
+            return std::min(size, vir::alias::access_bytes(f, &in));
+        if (in.op == vir::Op::Ext && !is_signed)
+            size = std::min(size, 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags));
+        else if (in.op == vir::Op::And &&
+                 vir::alias::integer_constant(f, in.b, &mask) && mask == 0xff)
+            size = 1;
+        else if (in.op == vir::Op::And && mask == 0xffff)
+            size = std::min(size, 2u);
+        else
+            break;
+        v = in.a;
+    }
+    return size;
+}
+
 inline ByteSources ByteOrder::itself(uint32_t v) const
 {
-    const vir::Insn &in = f->insns[v];
-    uint32_t size = vir::type_size(in.type);
+    const uint32_t size = bytes_not_zero(f, v);
     ByteSources out;
 
-    if (v >= f->constant_count && in.op == vir::Op::Load &&
-        !(in.flags & vir::VirInsnFlagMs))
-        size = std::min(size, vir::alias::access_bytes(f, &in));
     for (uint32_t i = 0; i < 8; i++) {
         out.source[i] = v;
         out.from[i] = ZERO;

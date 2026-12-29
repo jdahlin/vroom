@@ -8,6 +8,7 @@
 #include "../vir-internal.h"
 #include "common/checked-arithmetic.h"
 #include "natural-loop.h"
+#include "integer-fold.h"
 #include "vir/alias.h"
 #include "vir/pass.h"
 
@@ -511,22 +512,16 @@ struct NumberTest {
     bool operator==(const NumberTest &) const = default;
 };
 
-/* `a <holds> b` as such a test; false when neither is a constant.  32-bit x extended and times S,
-   against k * S, is x against k (no such product leaves 64 bits): what induction-offsets makes of
-   a counter's test */
-inline bool number_test_of(const vir::Function *f, IntCondition holds,
-                           uint32_t a, uint32_t b, NumberTest *test)
+/* `a <holds> number` as such a test.  32-bit x extended and times S, against k * S, is x against k
+   (no such product leaves 64 bits): what induction-offsets makes of a counter's test */
+inline bool number_test_make(const vir::Function *f, IntCondition holds,
+                             uint32_t a, int64_t number, NumberTest *test)
 {
-    int64_t scale = 1, ignored = 0;
+    int64_t scale = 1;
 
-    if (alias::integer_constant(f, a, &ignored)) {
-        std::swap(a, b);
-        holds = int_condition_swapped(holds);
-    }
-    if (!alias::integer_constant(f, b, &test->constant))
-        return false;
-    if (f->insns[b].type == vir::Type::I32)
-        test->constant = static_cast<int32_t>(f->insns[b].b);
+    test->constant = number;
+    if (f->insns[a].type == vir::Type::I32)
+        test->constant = static_cast<int32_t>(number);
     test->value = a;
     test->holds = holds;
     switch (holds) {
@@ -563,6 +558,45 @@ inline bool number_test_of(const vir::Function *f, IntCondition holds,
     test->constant /= scale;
     test->value = extension.a;
     return true;
+}
+
+/* `a <holds> b` as such a test; false when neither is a constant */
+inline bool number_test_of(const vir::Function *f, IntCondition holds,
+                           uint32_t a, uint32_t b, NumberTest *test)
+{
+    int64_t number = 0;
+
+    if (alias::integer_constant(f, a, &number)) {
+        std::swap(a, b);
+        holds = int_condition_swapped(holds);
+    }
+    return alias::integer_constant(f, b, &number) &&
+           number_test_make(f, holds, a, number, test);
+}
+
+/* v, of the header or from in front, is a constant in the first round: `0 + 8` */
+inline bool loop_first_number(const LoopAccesses *hoist, uint32_t header,
+                              uint32_t before, uint32_t v, int64_t *number)
+{
+    const vir::Function *f = hoist->f;
+    const vir::Block &k = f->blocks[header];
+    const uint32_t arguments = f->insns[vir::block_terminator(f, before)].c;
+    const auto first = [&](uint32_t x) {
+        if (x >= k.first && x < k.first + k.parameter_count)
+            return f->extra[arguments + x - k.first];
+        return x;
+    };
+    int64_t a = 0, b = 0;
+
+    if (alias::integer_constant(f, first(v), number))
+        return true;
+    if (v < k.first + k.parameter_count || v >= k.first + k.insn_count)
+        return false;
+    const vir::Insn &in = f->insns[v];
+    const uint32_t operands = integer_operands(in);
+    return operands && alias::integer_constant(f, first(in.a), &a) &&
+           (operands == 1 || alias::integer_constant(f, first(in.b), &b)) &&
+           integer_fold(in, a, b, number);
 }
 
 /* v, which the header branches on, is not zero in the first round: a constant, or the block in
@@ -614,14 +648,15 @@ inline bool loop_first_round_runs(const LoopAccesses *hoist, uint32_t header,
     const vir::Block &k = f->blocks[header];
     std::array<uint32_t, 2> first = {test.a, test.b};
     std::array<int64_t, 2> number = {};
-    bool known = true;
+    std::array<bool, 2> known = {};
 
     for (uint32_t i = 0; i < 2; i++) {
         if (first[i] >= k.first && first[i] < k.first + k.parameter_count)
             first[i] = f->extra[entry.c + first[i] - k.first];
-        known = known && vir::alias::integer_constant(f, first[i], &number[i]);
+        known[i] =
+            loop_first_number(hoist, header, before, first[i], &number[i]);
     }
-    if (known)
+    if (known[0] && known[1])
         return vir::compare_constants(static_cast<uint32_t>(stay),
                                       f->insns[test.a].type, number[0],
                                       number[1]);
@@ -638,7 +673,15 @@ inline bool loop_first_round_runs(const LoopAccesses *hoist, uint32_t header,
     if (guard.b != before)
         holds = vir::int_condition_inverted(holds);
     NumberTest now, then;
-    if (number_test_of(f, stay, first[0], first[1], &now) &&
+    uint32_t constant = 1;
+    vir::IntCondition against = stay;
+    if (known[0]) {
+        constant = 0;
+        against = vir::int_condition_swapped(stay);
+    }
+    if (known[constant] &&
+        number_test_make(f, against, first[1 - constant], number[constant],
+                         &now) &&
         number_test_of(f, holds, asked.a, asked.b, &then) &&
         (hoist_home(hoist, now.value) != header) && now == then &&
         f->insns[now.value].type == f->insns[then.value].type)

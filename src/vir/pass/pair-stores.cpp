@@ -9,7 +9,7 @@
  *     store.8 v3, v2
  *
  * What a class of 16 bytes returned by an inlined function leaves when it is stored: it travels
- * as two f64 (vir/pass/pair-loads.cpp makes the lanes).  One store is shorter, and a load of the
+ * as two f64 (vir/pass/slot-promotion.cpp makes the lanes).  One store is shorter, and a load of the
  * 16 bytes later can be forwarded from it, which it cannot from two.
  *
  * On x86-64 the low lanes of two vectors, or two doubles, are joined too:
