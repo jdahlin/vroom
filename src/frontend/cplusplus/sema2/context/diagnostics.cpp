@@ -604,7 +604,8 @@ static void spell_list(const Diagnostics &d, DiagnosticText &out,
 static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
                             Specialization s, Optional<bool> pack_typed)
 {
-    if (out.size() > Diagnostics::name_bound && !d.debug_names) {
+    /* (in debug information too: each level of A<B<C, C>, B<C, C>> doubles the text) */
+    if (out.size() > Diagnostics::name_bound) {
         out.append("<...>");
         return;
     }

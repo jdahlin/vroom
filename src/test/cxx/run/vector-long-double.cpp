@@ -6,7 +6,9 @@ template <typename T, int N> using Vec
 using One = long double __attribute__((vector_size(16)));
 using Two = long double __attribute__((vector_size(32)));
 using Four = long double __attribute__((vector_size(64)));
-using Mask = __int128 __attribute__((vector_size(32)));
+/* (integers as wide as a long double, which has 64 bits on macOS) */
+using Mask = decltype(Two{} < Two{});
+static_assert(sizeof(Mask{}[0]) == sizeof(long double));
 
 struct Holder { int before; Two lanes; char after; };
 struct Single { One lane; };
@@ -89,11 +91,9 @@ int main()
         return 11;
     if (__builtin_reduce_add(W{40, 2}) != 42 || __builtin_reduce_mul(W{-6, 7}) != -42)
         return 12;
-#if __SIZEOF_LONG_DOUBLE__ == 16 /* (as wide as the lanes of `less`) */
     Two chosen = less ? known : b;
     if (chosen[0] != 5 || chosen[1] != 4)
         return 13;
-#endif
     static_assert(known[1] == 4.0L);
     static_assert(__builtin_reduce_mul(W{-6, 7}) == -42 && __builtin_reduce_add(W{-1, -1}) == -2 && __builtin_reduce_xor(W{(__int128)1 << 100, 1}) == ((__int128)1 << 100 | 1) && __builtin_reduce_min(W{-6, (__int128)1 << 90}) == -6);
     if (counted({{1, 2}}, 10, 100) != 112 || owned({{3, 4}}, {5}) != 8 || destroyed != 5)
