@@ -32,6 +32,8 @@ struct TargetTraits {
     bool chained_selects = false;
     /* (x > y) - (x < y) is shorter than a choice of 1, 0 and -1 */
     bool orders_by_difference = false;
+    /* a bit of an integer turns a float's sign for less than a choice of the float and its negative */
+    bool signs_by_bits = false;
     /* an integer may be made an address: it is no other thing than a pointer */
     bool pointers_are_integers = true;
     /* the sign of a NaN goes through a conversion of floats */
@@ -63,6 +65,7 @@ inline constexpr TargetTraits x64_traits = {.scaled_addresses = true,
                                             .joins_doubles = true,
                                             .chained_selects = true,
                                             .orders_by_difference = true,
+                                            .signs_by_bits = true,
                                             .split_copy_bytes = 16,
                                             .loop_values = {11, 12},
                                             .loop_values_over_calls = {5, 0},

@@ -477,8 +477,8 @@ bool Pass::sign_convert(uint32_t b)
     uint32_t cond = resolve(f->insns[t].a), masked = 0, bit = 0;
     bool when_clear = false;
 
-    if (f->target != vir::Target::X8664linux || rebuilt[t_arm] ||
-        rebuilt[f_arm] || !is_bit_test(f, cond, &masked, &bit, &when_clear))
+    if (!target_traits(f).signs_by_bits || rebuilt[t_arm] || rebuilt[f_arm] ||
+        !is_bit_test(f, cond, &masked, &bit, &when_clear))
         return false;
     masked = resolve(masked);
     for (const uint32_t arm : {t_arm, f_arm}) {
