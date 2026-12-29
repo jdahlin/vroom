@@ -1793,6 +1793,18 @@ Lowering::BaseSubobject Lowering::base_subobject(Class c, Class base,
             .most_derived = none_value};
 }
 
+/* whether evaluating `e` may read `this` (a statement expression: it may) */
+static bool uses_this(Expression e)
+{
+    if (e.kind() == ExpressionKind::This ||
+        e.kind() == ExpressionKind::StatementExpression)
+        return true;
+    for (Expression operand : e.operands())
+        if (uses_this(operand))
+            return true;
+    return false;
+}
+
 void Lowering::initialize_base(Class of, Class base, Value at,
                                const BaseSubobject &subobject,
                                Optional<Function> constructor, bool direct,
@@ -1805,6 +1817,12 @@ void Lowering::initialize_base(Class of, Class base, Value at,
         initializer = constructor->member_initializer(base);
     if (!initializer)
         initializer = of.base_construction_in(base, constructor);
+    /* [class.cdtor]/3: `this` may be converted to a pointer to a base class
+       once the constructor has started; a virtual base is found through the
+       virtual table ([abi:vtable-components]), so its pointer is stored
+       already */
+    if (initializer && of.has_virtual_bases() && uses_this(*initializer))
+        store_vtable_pointers(of, *this_value, vtt_value, b);
     uint32_t mark = live.size();
     Restore<Optional<Expression>> from(constructing_from, initializer);
     if (initializer)
@@ -2108,7 +2126,13 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::Construct:
     case ExpressionKind::ValueInitialize:
     case ExpressionKind::Aggregate:
+    case ExpressionKind::Constant:
     case ExpressionKind::StatementExpression: {
+        /* ([expr.const]/13: of an immediate invocation's object only the
+           destruction is left to do) */
+        if (e.kind() == ExpressionKind::Constant &&
+            (!e.is_prvalue() || trivially_destructible(e.type())))
+            return;
         if (e.kind() == ExpressionKind::StatementExpression &&
             !e.type().as_class()) {
             statement(e.body(), b);
@@ -2125,6 +2149,12 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     }
     /* (and [expr.comma]/1: the left operand, then the right) */
     case ExpressionKind::Binary:
+        if (e.right_first()) {
+            discarded(e.right(), b);
+            discarded(e.left(), b);
+            return;
+        }
+        [[fallthrough]];
     case ExpressionKind::Comma:
     case ExpressionKind::MemberPointerAccess:
     case ExpressionKind::VectorElement:
@@ -2216,7 +2246,6 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
     case ExpressionKind::TypeTrait:
     case ExpressionKind::Noexcept:
     case ExpressionKind::ConstantProbe:
-    case ExpressionKind::Constant:
     case ExpressionKind::Enumerator:
     case ExpressionKind::SizeOf:
     case ExpressionKind::OffsetOf:
@@ -3700,11 +3729,15 @@ Value Lowering::pointer_binary(Expression e, Optional<Value> known_left,
     using codegen::gen::Binary;
     using codegen::gen::Compare;
     Value left = {};
+    Value right = {};
+    if (e.right_first())
+        right = expression(e.right(), b);
     if (known_left)
         left = *known_left;
     else
         left = expression(e.left(), b);
-    Value right = expression(e.right(), b);
+    if (!e.right_first())
+        right = expression(e.right(), b);
     BinaryOperator op = e.binary_operator();
     if (op != BinaryOperator::Add && op != BinaryOperator::Subtract) {
         Compare compare = Compare::Eq;
@@ -3754,7 +3787,7 @@ Value Lowering::pointer_binary(Expression e, Optional<Value> known_left,
 bool Lowering::continues_chain(Expression e)
 {
     Expression left = e.left();
-    if (left.kind() != ExpressionKind::Binary ||
+    if (left.kind() != ExpressionKind::Binary || e.right_first() ||
         e.binary_operator() == BinaryOperator::ThreeWay)
         return false;
     if (e.right().type().as_complex())

@@ -266,6 +266,19 @@ void Lowering::type_info_visibility(Symbol made, Optional<Type> type,
         type_symbol_visibility(made, *type);
 }
 
+/* [expr.typeid]/2: "If the glvalue is obtained by applying the unary *
+   operator to a pointer"; [impl.clang]: as the right operand of a
+   comma or an operand of a conditional too */
+static bool designates_pointee(Expression object)
+{
+    if (object.kind() == ExpressionKind::Comma)
+        return designates_pointee(object.right());
+    if (object.kind() == ExpressionKind::Conditional)
+        return designates_pointee(object.if_true()) ||
+               designates_pointee(object.if_false());
+    return object.kind() == ExpressionKind::Indirection;
+}
+
 /* [expr.typeid]/2: the type_info object the virtual table of the object
    points to ([abi:vtable-components]: before its address point); of *p, a
    null p throws std::bad_typeid */
@@ -278,7 +291,7 @@ Value Lowering::type_information(Expression e, FunctionBuilder &b)
     /* (Microsoft's __RTtypeid throws for a null pointer) */
     Class c = *object->type().as_class();
     bool microsoft = context.microsoft_layout();
-    if (object->kind() == ExpressionKind::Indirection &&
+    if (designates_pointee(*object) &&
         (!microsoft || !c.has_leading_table_pointer())) {
         BlockLabel null = b.label();
         BlockLabel made = b.label();
