@@ -1199,8 +1199,7 @@ const Term *earlier_term(const State *state, uint32_t q)
 /* whether the target orders integer lanes of this size: SSE2 does those of 32 bits alone */
 bool compares_lanes(const State *state)
 {
-    return state->traits->compares_long_lanes ||
-           state->ity != vir::Type::I64 ||
+    return state->traits->compares_long_lanes || state->ity != vir::Type::I64 ||
            state->ctx->compares_long_lanes;
 }
 
@@ -2502,8 +2501,8 @@ uint32_t mask_make(State *s_state, uint32_t v)
             r = lanes_compare(s_state, s_state->vector_body_block, lanes,
                               in.flags & 15, a, b);
         else
-            r = insn_append(s_state, s_state->vector_body_block,
-                            vir::Op::Vfcmp, lanes, in.flags & 15, a, b, 0);
+            r = insn_append(s_state, s_state->vector_body_block, vir::Op::Vfcmp,
+                            lanes, in.flags & 15, a, b, 0);
     } else { /* (of two comparisons) */
         vir::Op op = in.op;
         uint32_t other = in.b;
@@ -5197,8 +5196,9 @@ void body_unroll(State *state)
                         reduction.accumulator_next = to[m];
                     break;
                 }
+        /* (what is carried may be a parameter itself: the lanes of a counter) */
         for (uint32_t k = 0; k < state->ncarry; k++)
-            for (uint32_t m = params; m < n; m++)
+            for (uint32_t m = 0; m < n; m++)
                 if (from[m] == first_lanes[k])
                     state->carry[k].lanes = to[m];
     }

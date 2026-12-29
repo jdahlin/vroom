@@ -70,6 +70,18 @@ Template:
 
 ## Entries
 
+### 2026-12-29 A vector loop that carries its counter starts each trip from the wrong round
+- **Symptom**: `d[i] = before; before = i;` stored 3 where 7 belongs, once every eight elements.  `-O2` and up, every target
+  whose loops hold two vectors a trip.
+- **Reduced**: `test/cxx/run/vectorized-previous-counter.cpp`; found by random loops compared with `-O0`.
+- **Root cause**: a carried value's lanes are renamed for each copy of the unrolled body, looked for among the copied
+  instructions only.  Since counters have lanes of their own (`series_make`), what is carried can be a parameter of the body, which
+  is among the names in front of those.  The next trip took the first round's lanes.
+- **Why nothing caught it**: the tests of carried values carry a load.
+- **Fix and test**: all of the round's names are searched.  The test fails without it.
+- **Class**: a list of renamed values searched in one part, by what could be in it when it was written.
+- **Structure**: one map from a value to its copy in a round, which every reader asks.
+
 ### 2026-12-29 x86-64: a pointer that is tested and then read through is never loaded
 - **Symptom**: `if (p && p->x)` in a loop over a static array crashes, `-O1` to `-O3`: `cmpq $0, items(%rip)`, then
   `cmpw $0, 4(%rax)` with an `%rax` that nothing wrote.  PostgreSQL's `test_tidstore` ended with signal 11.
