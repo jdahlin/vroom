@@ -1277,6 +1277,7 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
         {.n = "byte", .bit = vir::VirInsnFlagNarrowByte, .low = true},
         {.n = "half", .bit = vir::VirInsnFlagNarrowHalf, .low = true},
         {.n = "signed", .bit = vir::VirInsnFlagMs, .low = true},
+        {.n = "nonnull", .bit = vir::VirInsnFlagNonnull, .low = true},
         {.n = "volatile", .bit = vir::VirInsnFlagVol, .low = false},
         {.n = "noreturn", .bit = vir::VirInsnFlagCallNoreturn, .low = true},
         {.n = "pure", .bit = vir::VirInsnFlagCallPure, .low = true},
@@ -1310,6 +1311,7 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
             case vir::VirFormLoad:
             case vir::VirFormStore:
             case vir::VirFormAtom:
+            case vir::VirFormParam:
                 in->flags = static_cast<uint16_t>((in->flags & ~0xf0) | l << 4);
                 break;
             case vir::VirFormMemcpy:

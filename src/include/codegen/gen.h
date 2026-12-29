@@ -435,6 +435,8 @@ class FunctionBuilder
     /* the incoming piece of parameter group g, of a scalar s; every
        parameter is read before any other instruction (SPEC-vir.md 9.3) */
     Value parameter(uint32_t g, Scalar s);
+    /* the parameter is a reference: not null, and to an object of this alignment */
+    void parameter_is_reference(Value parameter, uint32_t alignment);
     /* a scalar from its signature piece (an integer in a whole register):
        a parameter's or a call result's */
     Value from_piece(Value v, Scalar s);

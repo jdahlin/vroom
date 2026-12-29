@@ -819,7 +819,55 @@ bool is_never_null(const State *state, uint32_t v)
     if (vir::op_is_call(in.op) && in.type != vir::Type::Void &&
         (in.flags & vir::VirInsnFlagCallAllocation))
         return true;
+    if (in.op == vir::Op::Param && (in.flags & vir::VirInsnFlagNonnull))
+        return true;
     return slot_address_inside(f, v);
+}
+
+/* how many of v's low bits are known to be 0: the alignment of an address, a scaled number */
+static uint32_t value_low_zero_bits(const State *state, uint32_t v,
+                                    uint32_t depth)
+{
+    const vir::Function *f = state->f;
+    const vir::Insn &in = f->insns[v];
+    int64_t k = 0;
+
+    if (value_integer_constant(state, v, &k))
+        return static_cast<uint32_t>(
+            std::countr_zero(static_cast<uint64_t>(k)));
+    if (!depth)
+        return 0;
+    switch (in.op) {
+    case vir::Op::Param:
+        return VIR_INSN_FLAG_ALIGN_LOG2(in.flags);
+    case vir::Op::I2p:
+    case vir::Op::P2i:
+        return value_low_zero_bits(state, state->resolve(in.a), depth - 1);
+    case vir::Op::Slotaddr: {
+        const auto offset =
+            static_cast<uint64_t>(in.b) | static_cast<uint64_t>(in.c) << 32;
+        if (in.a >= f->slot_count)
+            return 0;
+        return static_cast<uint32_t>(
+            std::countr_zero(offset | f->slot[in.a].align));
+    }
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::Ptradd:
+        return std::min(
+            value_low_zero_bits(state, state->resolve(in.a), depth - 1),
+            value_low_zero_bits(state, state->resolve(in.b), depth - 1));
+    case vir::Op::And:
+        return std::max(
+            value_low_zero_bits(state, state->resolve(in.a), depth - 1),
+            value_low_zero_bits(state, state->resolve(in.b), depth - 1));
+    case vir::Op::Shl:
+        if (value_integer_constant(state, in.b, &k) && k > 0 && k < 32)
+            return static_cast<uint32_t>(k);
+        return 0;
+    default:
+        return 0;
+    }
 }
 
 /* the values x of type ty (signed or unsigned, by the domain) for which
@@ -2516,6 +2564,13 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         }
         uint32_t z = value_zero_extended_bytes(state, in.a);
         auto mask = static_cast<uint64_t>(k);
+
+        /* (whether an aligned address is aligned) */
+        if (k > 0 && static_cast<uint32_t>(std::bit_width(mask)) <=
+                         value_low_zero_bits(state, state->resolve(in.a), 4)) {
+            *r = constant_integer(state, in.type, 0);
+            break;
+        }
 
         if (k > 0 && !(mask & (mask + 1)) && z < 8 &&
             mask >= (1ull << 8 * z) - 1)

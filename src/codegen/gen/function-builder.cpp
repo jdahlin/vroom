@@ -1927,6 +1927,18 @@ static vir::Type class_type(uint8_t piece_class)
     return vir::Type::I64;
 }
 
+void FunctionBuilder::parameter_is_reference(Value parameter,
+                                             uint32_t alignment)
+{
+    vir::Insn &in = f->insns[parameter.id];
+
+    if (in.op != vir::Op::Param || in.type != vir::Type::Ptr)
+        return;
+    const auto log2 =
+        std::min(static_cast<uint32_t>(std::countr_zero(alignment)), 15u);
+    in.flags |= static_cast<uint16_t>(vir::VirInsnFlagNonnull | log2 << 4);
+}
+
 Value FunctionBuilder::parameter_piece(uint32_t g, uint32_t p,
                                        uint8_t piece_class)
 {

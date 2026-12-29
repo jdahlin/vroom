@@ -1012,6 +1012,16 @@ void Lowering::parameter_slots(Function f, const AbiSignature &abi,
         }
         Value piece = incoming[pieces];
         Scalar scalar = p.scalar;
+        /* [dcl.ref]/5: a reference is bound to an object, which is aligned as its type asks (or as the
+           typedef-name that the parameter was written with says) */
+        if (auto reference = parameter.type.as_reference()) {
+            uint32_t alignment = 1;
+            if (auto layout = context.layout(reference->referred()))
+                alignment = layout->alignment;
+            if (parameter.alias_alignment)
+                alignment = std::min(alignment, parameter.alias_alignment);
+            b.parameter_is_reference(piece, alignment);
+        }
         Value slot;
         if (parameter.name) {
             slot = local_slot(*(*variable).as_variable(), scalar, b);

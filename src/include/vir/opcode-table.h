@@ -69,7 +69,7 @@ inline constexpr std::array opcode_rows{
                        vir::VirTypeMaskWide | vir::VirTypeMaskExternref,
                    Imm, Imm, None,
                    vir::VirInsnFlagNarrowByte | vir::VirInsnFlagNarrowHalf |
-                       vir::VirInsnFlagMs,
+                       vir::VirInsnFlagMs | vir::VirInsnFlagNonnull | 0xf0,
                    vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Proj, "proj", vir::VirFormStd,
                    vir::VirTypeMaskAny | vir::VirTypeMaskVec |

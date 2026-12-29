@@ -2314,6 +2314,14 @@ void Machine::enter_activation()
                 const vir::Insn &in = f_->insns[i];
                 const uint32_t passed = 8 * (in.flags & 3);
                 values_[i] = argument(&in);
+                /* (what a reference promises: an input that breaks it is made one that does not) */
+                if (!host_ && in.type == vir::Type::Ptr) {
+                    const uint64_t align =
+                        uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags);
+                    values_[i].lo &= ~(align - 1);
+                    if ((in.flags & vir::VirInsnFlagNonnull) && !values_[i].lo)
+                        values_[i].lo = align;
+                }
                 if (!passed)
                     continue;
                 if (in.flags & vir::VirInsnFlagMs)
