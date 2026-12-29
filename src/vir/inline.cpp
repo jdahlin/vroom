@@ -187,6 +187,14 @@ class CallResults
     uint32_t *links = nullptr;
 };
 
+/* a register's bits as a pointer or as an i64: the one side of a call reads a closure's reference or a string_view's
+   data as the pointer it stored, the other as a piece of the aggregate */
+bool same_bits(vir::Type x, vir::Type y)
+{
+    return x == y || (x == vir::Type::Ptr && y == vir::Type::I64) ||
+           (x == vir::Type::I64 && y == vir::Type::Ptr);
+}
+
 /* whether the call at s.insn matches s.callee: the same signature, and
    values of the types its parameters and returns have; sets the results */
 bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
@@ -208,7 +216,7 @@ bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
             const uint32_t *sig = &f->extra[call.b];
             bool memory = in.a == VIR_GROUP_RESULT ||
                           VIR_GROUP_KIND(sig[3 + 2 * in.a]) == vir::VirGroupMem;
-            if (!memory && f->insns[value].type != in.type)
+            if (!memory && !same_bits(f->insns[value].type, in.type))
                 return false;
         }
         if (in.op != vir::Op::Ret)
@@ -218,9 +226,10 @@ bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
             return false;
         for (uint32_t p = 0; p < n; p++) {
             vir::Type t = g->insns[g->extra[in.c + 1 + p]].type;
-            if (returns && returned[p] != t)
+            if (returns && !same_bits(returned[p], t))
                 return false;
-            returned[p] = t;
+            if (!returns)
+                returned[p] = t;
         }
         returns = true;
         returned_count = n;
@@ -232,12 +241,13 @@ bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
     if (call.type != vir::Type::Multi) {
         s.result_count = 1;
         s.result_types[0] = call.type;
-        return returned_count == 1 && returned[0] == call.type;
+        return returned_count == 1 && same_bits(returned[0], call.type);
     }
     for (uint32_t k = projections.first(i); k; k = projections.after(k)) {
         const vir::Insn &in = f->insns[k];
-        if (in.b >= returned_count || returned[in.b] != in.type)
+        if (in.b >= returned_count || !same_bits(returned[in.b], in.type))
             return false;
+        returned[in.b] = in.type;
     }
     s.result_count = returned_count;
     for (uint32_t p = 0; p < returned_count; p++)
@@ -439,6 +449,17 @@ struct Splicer {
                     at);
     }
 
+    /* value v, which is a `from`, as a `to` of the same bits */
+    uint32_t as_type(uint32_t v, vir::Type from, vir::Type to, uint32_t at)
+    {
+        if (from == to)
+            return v;
+        vir::Op op = vir::Op::P2i;
+        if (to == vir::Type::Ptr)
+            op = vir::Op::I2p;
+        return edit.insert({.op = op, .type = to, .a = v}, at);
+    }
+
     /* the callee's blocks in place of the call at s.insn; the continuation
        block, which takes the results, is left open */
     void splice(Site &s, uint16_t block_flags, uint32_t *ids);
@@ -461,8 +482,13 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
         outer = outer_pad_of(f, unwind);
     for (uint32_t k = g->constant_count; k < g->insn_count; k++) {
         const vir::Insn &in = g->insns[k];
-        if (in.op != vir::Op::Param || !group_in_memory(f, call, in.a))
+        if (in.op != vir::Op::Param)
             continue;
+        if (!group_in_memory(f, call, in.a)) {
+            const uint32_t v = s.values[k];
+            s.values[k] = as_type(v, f->insns[v].type, in.type, s.insn);
+            continue;
+        }
         uint32_t align = VIR_GROUP_ALIGN_LOG2(f->extra[call.b + 4 + 2 * in.a]);
         edit.insert({.op = vir::Op::Memcpy,
                      .type = vir::Type::Void,
@@ -506,8 +532,11 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                 continue;
             if (from.op == vir::Op::Ret) {
                 std::array<uint32_t, RESULT_PIECE_MAX> values = {};
-                for (uint32_t p = 0; p < s.result_count; p++)
-                    values[p] = s.values[g->extra[from.c + 1 + p]];
+                for (uint32_t p = 0; p < s.result_count; p++) {
+                    const uint32_t v = g->extra[from.c + 1 + p];
+                    values[p] = as_type(s.values[v], g->insns[v].type,
+                                        s.result_types[p], s.insn);
+                }
                 branch(after, values.data(), s.result_count, s.insn);
                 continue;
             }
