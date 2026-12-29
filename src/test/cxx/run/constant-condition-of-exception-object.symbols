@@ -1,0 +1,12 @@
+_ZN4text6assignEPKc weak comdat
+_ZN4textC2Ev weak comdat
+_ZN4textaSEPKc weak comdat
+_ZN5errorC2EPKc weak comdat
+_ZN5errorD0Ev weak comdat
+_ZN5errorD2Ev weak comdat
+_ZNK5error4whatEv weak comdat
+_ZTI5error weak comdat
+_ZTS5error weak comdat
+_ZTV5error weak comdat
+__clang_call_terminate weak comdat hidden
+main global

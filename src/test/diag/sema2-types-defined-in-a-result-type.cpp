@@ -1,4 +1,4 @@
-/* diag-vxx-flags: -std=c++20 -fsema2 */
+/* diag-vxx-flags: -std=c++20 */
 /* [dcl.fct]/13: "Types shall not be defined in return or parameter types", of
    each declarator, whatever specifiers its own parameters have; and what is
    known of a declaration's specifiers does not reach the type-ids in them */

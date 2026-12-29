@@ -127,9 +127,15 @@ class Variable : public Declaration
     /* [class.temporary]/7: a for-range-initializer's variable, for as long
        as which every temporary of its initializer lives */
     bool keeps_temporaries() const;
+    /* [impl.clang] -Wunused-variable: its name is used, in an unevaluated
+       operand too */
+    bool is_referenced() const;
     /* whether it was written with an initializer that is ill-formed, and
        reported: it has no initializer() */
     bool is_initializer_refused() const;
+    /* [dcl.init]/16: of a placeholder type an instantiation deduces, whether
+       its initializer is written T x(a) or T x{a} */
+    bool is_directly_initialized() const;
     uint64_t constant_value() const;
     /* [basic.stc] */
     StorageDuration storage_duration() const;

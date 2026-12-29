@@ -50,9 +50,9 @@ sema2-temporary-bound-to-member.cpp:88:5: error: reference member 'h' binds to a
       |     ^
    89 | };
    90 | template struct InTemplate<const L &>;
-      |          - in instantiation of member function 'InTemplate::InTemplate' requested here
+      |          - in instantiation of member function 'InTemplate<const L &>::InTemplate' requested here
 sema2-temporary-bound-to-member.cpp:87:7: note: initializing field 'h' with default member initializer
-sema2-temporary-bound-to-member.cpp:90:10: note: in instantiation of member function 'InTemplate::InTemplate' requested here
+sema2-temporary-bound-to-member.cpp:90:10: note: in instantiation of member function 'InTemplate<const L &>::InTemplate' requested here
 sema2-temporary-bound-to-member.cpp:95:19: error: reference subobject of member 'h' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
    94 |     H h[1];
       |       - member with reference subobject declared here

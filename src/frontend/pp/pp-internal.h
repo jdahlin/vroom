@@ -367,6 +367,11 @@ struct LineMark {                 /* #line / GNU line markers */
     pp::LineMarkSystem system;
 };
 
+/* -verify: a conditional group nothing was read of, by offsets in its file */
+struct SkippedGroup {
+    uint32_t file, from, to;
+};
+
 struct MacroDefineRecord;
 /* -Wunused-macros: a macro of the main file that nothing has used yet */
 struct UnusedMacro {
@@ -550,6 +555,11 @@ struct Context {
     pp::Ptok cxx_ahead;
     bool cxx_has_ahead;
     uint32_t cxx_expansion, cxx_ahead_expansion; /* of the last token read */
+    uint32_t cxx_expansion_end, cxx_ahead_expansion_end;
+    /* the last invocation of a function-like macro in a file: its name, and
+       its closing parenthesis, where the tokens it makes are */
+    uint32_t invocation_name = 0;
+    uint32_t invocation_end = 0;
     /* the file entries that spelled the last ones, most recent first, while
        file_count is cxx_spelling_file_count */
     std::array<uint32_t, 4> cxx_spelling_files;
@@ -606,6 +616,7 @@ struct Context {
     bool time_or_main_named;
     pp::LineMark *line_marks;
     uint32_t line_mark_count;
+    pp::PermanentVector<pp::SkippedGroup> verify_skipped; /* -verify */
     int in_directive; /* evaluating a directive's tokens (#if, #include, #line) */
     int collecting_arguments; /* in pp_macro_arguments_collect(): directives are inside macro arguments */
     uint32_t collecting_location,
@@ -968,6 +979,10 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
                       int32_t sdir);
 VPRIV void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
                        int kind, uint32_t loc);
+/* verify.cpp: the lines after token `after` and before token `before` of the
+   file being read are skipped */
+VPRIV VCOLD void verify_skip(pp::Context *p, const pp::PpContext *c,
+                             uint32_t after, uint32_t before);
 /* directive.c */
 /* translation-unit.cpp: a text of the TU's own, lexed */
 VPRIV void text_file_lex(pp::Context *p, lex::File *f, const char *name,

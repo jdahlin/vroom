@@ -7,6 +7,7 @@
 #include <bit>
 #include <limits>
 #include "builtin-code.h"
+#include "big-integers.h"
 #include "lowering.h"
 #include "wasm-builtins.h"
 #include "x86-builtins.h"
@@ -1211,6 +1212,8 @@ Value Lowering::builtin_call(Expression e, FunctionBuilder &b,
     /* (what is not known to be lock-free libatomic says) */
     if (id == BuiltinId::AlwaysLockFree || id == BuiltinId::IsLockFree)
         return lock_free_query(e, b);
+    if (BigIntegerLowering::is_builtin(*this, e))
+        return BigIntegerLowering(*this, b).builtin(e, into);
     if (computes_in_two_words(e))
         return two_word_builtin(e, b, into);
     if (id == BuiltinId::Powi)

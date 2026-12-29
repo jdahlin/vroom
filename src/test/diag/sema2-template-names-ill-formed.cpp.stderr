@@ -4,13 +4,13 @@ sema2-template-names-ill-formed.cpp:6:36: error: use of class template 'B' requi
 sema2-template-names-ill-formed.cpp:23:12: error: 'explicit' is invalid in friend declarations [class.friend]
    23 |     friend explicit A<int>::A();
       |            ^
-sema2-template-names-ill-formed.cpp:29:11: error: a type-name that names nothing declared [basic.lookup.unqual]
+sema2-template-names-ill-formed.cpp:29:11: error: unknown type name 'Unknown' [basic.lookup.unqual]
    29 | template <Unknown *P, int I> struct Unknowing { Missing *x; int y; };
       |           ^
-sema2-template-names-ill-formed.cpp:29:49: error: a type-name that names nothing declared [basic.lookup.unqual]
+sema2-template-names-ill-formed.cpp:29:49: error: unknown type name 'Missing' [basic.lookup.unqual]
    29 | template <Unknown *P, int I> struct Unknowing { Missing *x; int y; };
       |                                                 ^
-sema2-template-names-ill-formed.cpp:32:11: error: a type-name that names nothing declared [basic.lookup.unqual]
+sema2-template-names-ill-formed.cpp:32:11: error: unknown type name 'Absent' [basic.lookup.unqual]
    32 | constexpr Absent absent = 0;
       |           ^
 sema2-template-names-ill-formed.cpp:34:11: error: no viable constructor or deduction guide for deduction of template arguments of 'Defaulted' [over.match.viable]

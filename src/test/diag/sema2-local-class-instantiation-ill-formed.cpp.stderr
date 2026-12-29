@@ -29,9 +29,12 @@ sema2-local-class-instantiation-ill-formed.cpp:40:15: note: in instantiation of 
 sema2-local-class-instantiation-ill-formed.cpp:46:27: error: use of undeclared identifier 'undefined' [basic.lookup.unqual]
    46 |         void g() noexcept(undefined);
       |                           ^
-sema2-local-class-instantiation-ill-formed.cpp:50:43: error: base class has incomplete type [class.derived]
+sema2-local-class-instantiation-ill-formed.cpp:50:43: error: implicit instantiation of undefined template 'Itself<int>' [temp.inst]
    50 | template <typename> class Itself : public Itself<int> {};
-      |                                           ^
+      |                           -               ^
+      |                           |
+      |                           template is declared here
+sema2-local-class-instantiation-ill-formed.cpp:50:27: note: template is declared here
 sema2-local-class-instantiation-ill-formed.cpp:60:19: error: 'In' cannot be defined in a parameter type [dcl.type]
    60 |     void g(struct In {} x);
       |                   ^

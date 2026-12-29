@@ -110,8 +110,9 @@ ExpressionRules::noexcept_expression(NoexceptExpression written)
         called.kind() == ExpressionKind::MemberCall)
         ComparisonRules::needed(context, called.called(), operand->where());
     /* [impl.clang] -Wunevaluated-expression: an effect the unevaluated
-       operand does not have */
-    if (temporary_effects(*operand).side_effects)
+       operand does not have, written in no macro */
+    if (temporary_effects(*operand).side_effects &&
+        !context.from_macro(operand->where()))
         context.warning(operand->where(), "unevaluated-expression",
                         "expression with side effects has no effect in an "
                         "{} context",

@@ -54,6 +54,7 @@ struct ClangConvertvectorExpression;
 struct ClangFriendTypeDeclaration;
 struct ClangGenericAssociation;
 struct ClangGenericSelection;
+struct ClangObjectiveCInterface;
 struct ClangPackIndexExpression;
 struct ClangPackIndexSpecifier;
 struct ClangPtrauthQualifier;
@@ -1186,6 +1187,7 @@ template <> inline constexpr bool syntax_converts<TypeSpecifier, DeclSpecifier> 
 template <> inline constexpr bool syntax_converts<AliasDeclaration, Declaration> = true;
 template <> inline constexpr bool syntax_converts<AsmDeclaration, Declaration> = true;
 template <> inline constexpr bool syntax_converts<AttributeDeclaration, Declaration> = true;
+template <> inline constexpr bool syntax_converts<ClangObjectiveCInterface, Declaration> = true;
 template <> inline constexpr bool syntax_converts<DeductionGuide, Declaration> = true;
 template <> inline constexpr bool syntax_converts<EmptyDeclaration, Declaration> = true;
 template <> inline constexpr bool syntax_converts<ExplicitInstantiation, Declaration> = true;
@@ -1212,6 +1214,7 @@ template <> inline constexpr bool syntax_converts<NamespaceDefinition, Declarati
 template <> inline constexpr bool syntax_converts<AliasDeclaration, DeclarationSeq> = true;
 template <> inline constexpr bool syntax_converts<AsmDeclaration, DeclarationSeq> = true;
 template <> inline constexpr bool syntax_converts<AttributeDeclaration, DeclarationSeq> = true;
+template <> inline constexpr bool syntax_converts<ClangObjectiveCInterface, DeclarationSeq> = true;
 template <> inline constexpr bool syntax_converts<Declarations, DeclarationSeq> = true;
 template <> inline constexpr bool syntax_converts<DeductionGuide, DeclarationSeq> = true;
 template <> inline constexpr bool syntax_converts<EmptyDeclaration, DeclarationSeq> = true;
@@ -2350,6 +2353,7 @@ template <> inline constexpr bool syntax_converts<UnqualifiedId, MultiplicativeE
 template <> inline constexpr bool syntax_converts<AliasDeclaration, NamespaceBody> = true;
 template <> inline constexpr bool syntax_converts<AsmDeclaration, NamespaceBody> = true;
 template <> inline constexpr bool syntax_converts<AttributeDeclaration, NamespaceBody> = true;
+template <> inline constexpr bool syntax_converts<ClangObjectiveCInterface, NamespaceBody> = true;
 template <> inline constexpr bool syntax_converts<Declarations, NamespaceBody> = true;
 template <> inline constexpr bool syntax_converts<DeductionGuide, NamespaceBody> = true;
 template <> inline constexpr bool syntax_converts<EmptyDeclaration, NamespaceBody> = true;
@@ -2926,6 +2930,7 @@ struct SyntaxRefViews {
     ClangGenericAssociation clang_generic_association() const;
     ClangGenericAssociation clang_generic_association_list() const;
     ClangGenericSelection clang_generic_selection() const;
+    ClangObjectiveCInterface clang_objective_c_interface() const;
     ClangPackIndexExpression clang_pack_index_expression() const;
     ClangPackIndexSpecifier clang_pack_index_specifier() const;
     ClangPtrauthQualifier clang_ptrauth_qualifier() const;

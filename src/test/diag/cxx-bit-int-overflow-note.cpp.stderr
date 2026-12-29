@@ -1,0 +1,36 @@
+cxx-bit-int-overflow-note.cpp:5:24: error: constexpr variable 'a' must be initialized by a constant expression [dcl.constexpr]
+    5 | constexpr _BitInt(200) a = h + 1;
+      |                        ^     - value 803469022129495137770981046170581301261101496891396417650688 is outside the range of representable values of type '_BitInt(200)'
+cxx-bit-int-overflow-note.cpp:5:30: note: value 803469022129495137770981046170581301261101496891396417650688 is outside the range of representable values of type '_BitInt(200)'
+cxx-bit-int-overflow-note.cpp:6:24: error: constexpr variable 'b' must be initialized by a constant expression [dcl.constexpr]
+    6 | constexpr _BitInt(200) b = h * h;
+      |                        ^     - value 645562469521727147413979793000752968582426448207305878207663232197117646513934756695318997157431935655982010200351571969 is outside the range of representable values of type '_BitInt(200)'
+cxx-bit-int-overflow-note.cpp:6:30: note: value 645562469521727147413979793000752968582426448207305878207663232197117646513934756695318997157431935655982010200351571969 is outside the range of representable values of type '_BitInt(200)'
+cxx-bit-int-overflow-note.cpp:8:20: error: constexpr variable 'c' must be initialized by a constant expression [dcl.constexpr]
+    8 | constexpr __int128 c = m + 1;
+      |                    ^     - value 170141183460469231731687303715884105728 is outside the range of representable values of type '__int128'
+cxx-bit-int-overflow-note.cpp:8:26: note: value 170141183460469231731687303715884105728 is outside the range of representable values of type '__int128'
+cxx-bit-int-overflow-note.cpp:9:20: error: constexpr variable 'd' must be initialized by a constant expression [dcl.constexpr]
+    9 | constexpr __int128 d = m * m;
+      |                    ^     - value 28948022309329048855892746252171976962977213799489202546401021394546514198529 is outside the range of representable values of type '__int128'
+cxx-bit-int-overflow-note.cpp:9:26: note: value 28948022309329048855892746252171976962977213799489202546401021394546514198529 is outside the range of representable values of type '__int128'
+cxx-bit-int-overflow-note.cpp:10:20: error: constexpr variable 'e' must be initialized by a constant expression [dcl.constexpr]
+   10 | constexpr __int128 e = -(-m - 1);
+      |                    ^   - value 170141183460469231731687303715884105728 is outside the range of representable values of type '__int128'
+cxx-bit-int-overflow-note.cpp:10:24: note: value 170141183460469231731687303715884105728 is outside the range of representable values of type '__int128'
+cxx-bit-int-overflow-note.cpp:11:24: error: constexpr variable 'f' must be initialized by a constant expression [dcl.constexpr]
+   11 | constexpr _BitInt(100) f = -((_BitInt(100))1 << 98) * 3;
+      |                        ^                            - value -950737950171172051122527404032 is outside the range of representable values of type '_BitInt(100)'
+cxx-bit-int-overflow-note.cpp:11:53: note: value -950737950171172051122527404032 is outside the range of representable values of type '_BitInt(100)'
+cxx-bit-int-overflow-note.cpp:12:15: error: constexpr variable 'g' must be initialized by a constant expression [dcl.constexpr]
+   12 | constexpr int g = 2147483647 + 1;
+      |               ^              - value 2147483648 is outside the range of representable values of type 'int'
+cxx-bit-int-overflow-note.cpp:12:30: note: value 2147483648 is outside the range of representable values of type 'int'
+cxx-bit-int-overflow-note.cpp:13:16: error: constexpr variable 'k' must be initialized by a constant expression [dcl.constexpr]
+   13 | constexpr long k = -9223372036854775807L * 4;
+      |                ^                         - value -36893488147419103228 is outside the range of representable values of type 'long'
+cxx-bit-int-overflow-note.cpp:13:42: note: value -36893488147419103228 is outside the range of representable values of type 'long'
+cxx-bit-int-overflow-note.cpp:14:5: error: redefinition as a different kind of entity [basic.scope.declarative]
+   14 | int f(_BitInt(200) x) { switch (x) { case (_BitInt(200))1 << 190: return 1; case ((_BitInt(200))1 << 189) * 2: return 2; case -5: return 3; } return 0; }
+      |     ^
+9 errors generated.

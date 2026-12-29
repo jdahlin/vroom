@@ -48,10 +48,11 @@ struct ModelInteger {
 struct GroupedInteger {
     common::Int128 value;
 };
-/* [ext:gnu_int128]: a value of up to 128 bits, without digit groups */
-struct WideInteger {
-    common::UInt128 value;
-    bool is_signed;
+/* a value of the integral or enumeration type `type`, without digit
+   groups */
+struct ShownInteger {
+    ConstantValue value;
+    FundamentalType type;
 };
 struct FloatingValue {
     double value;
@@ -87,6 +88,16 @@ class TypeNaming
     ~TypeNaming() = default;
 };
 
+/* how many arguments of a specialization its name is printed with */
+class ShownArguments
+{
+  public:
+    virtual uint32_t count(Specialization s) const = 0;
+
+  protected:
+    ~ShownArguments() = default;
+};
+
 /* [lex.icon]/2 Table 8's suffix of a literal of `type`, as clang prints it
    ("": int's or a type without one) */
 const char *integer_suffix(FundamentalType type);
@@ -107,7 +118,10 @@ class Diagnostics : public SourceReader
     {
     }
     /* the integer of `type` as a message's argument */
-    WideInteger shown_integer(ConstantValue value, FundamentalType type) const;
+    static ShownInteger shown_integer(ConstantValue value, FundamentalType type)
+    {
+        return {.value = value, .type = type};
+    }
     /* a constant of the arithmetic type `type`, spelled as a message shows
        it */
     void append_value(DiagnosticText &out, ConstantValue value,
@@ -134,6 +148,15 @@ class Diagnostics : public SourceReader
     /* ... that is off unless the options name its group (clang's
        DefaultIgnore) */
     void optional_warning(Location at, const char *group, const char *message);
+    template <typename... Arguments>
+    void optional_warning(Location at, const char *group, const char *pattern,
+                          const Arguments &...arguments)
+        requires(sizeof...(Arguments) > 0)
+    {
+        DiagnosticText message;
+        format(message, pattern, arguments...);
+        optional_warning(at, group, message.text());
+    }
     /* ... whether the command line turned it on (a pragma's region is not
        asked: for a check that reads the whole unit) */
     bool enables(const char *group) const;
@@ -156,8 +179,8 @@ class Diagnostics : public SourceReader
                       const Arguments &...arguments)
         requires(sizeof...(Arguments) > 0)
     {
-        /* (a Trap's message is never read) */
-        if (errors_trapped())
+        /* (a Trap's message is read by a Trapped alone) */
+        if (errors_trapped() && !explained)
             return ill_formed(at, rule, pattern);
         DiagnosticText message;
         format(message, pattern, arguments...);
@@ -221,9 +244,13 @@ class Diagnostics : public SourceReader
     void append_type(DiagnosticText &out, Type type) const;
     /* ... its classes and enumerations named by it (none: as here) */
     Optional<const TypeNaming &> naming;
+    /* ... the defaults its last arguments are left out (none: with all) */
+    Optional<const ShownArguments &> shown;
     /* a template argument of class type is told with its values, "N<P{1, 2}>"
        (a message leaves them out, "N<P{...}>") */
     bool object_arguments_whole = false;
+    /* clang's -g: "A<B<int> >", an enumerator "(E)0", bounded by nothing */
+    bool debug_names = false;
     void append_name(DiagnosticText &out, Name name) const
     {
         size_t length = 0;
@@ -238,6 +265,14 @@ class Diagnostics : public SourceReader
     static constexpr size_t name_bound = 1 << 16;
     /* a specialization's template-argument-list, "<int, 3>" */
     void append_template_arguments(DiagnosticText &out, Specialization s) const;
+    /* a class's, if any: of an explicit specialization, as its declaration
+       has them ([impl.clang]) */
+    void append_class_arguments(DiagnosticText &out, Class c) const;
+    /* ... its argument `i`, no pack */
+    void append_template_argument(DiagnosticText &out, Specialization s,
+                                  uint32_t i) const;
+    /* a class with its arguments' types said too: "A<char, 1UL>" */
+    void append_typed_class(DiagnosticText &out, Class c) const;
     /* ... as the type of what `declarator` declares */
     void append_declaration(DiagnosticText &out, Type type,
                             const DiagnosticText &declarator) const;
@@ -399,6 +434,38 @@ class Diagnostics : public SourceReader
         uint32_t outer_refused;
     };
 
+    /* [impl.clang]: while one lives, what the first error a Trap opened next
+       traps would have said, for the note that explains the answer */
+    class Trapped
+    {
+      public:
+        explicit Trapped(Diagnostics &d) : d(d), outer(d.explained)
+        {
+            d.explained = *this;
+        }
+        ~Trapped()
+        {
+            d.explained = outer;
+        }
+        Trapped(const Trapped &) = delete;
+        Trapped &operator=(const Trapped &) = delete;
+        Optional<Location> at() const
+        {
+            return where;
+        }
+        const char *text() const
+        {
+            return message.text();
+        }
+
+      private:
+        friend class Diagnostics;
+        Diagnostics &d;
+        Optional<Trapped &> outer;
+        Optional<Location> where;
+        DiagnosticText message;
+    };
+
     /* [temp.deduct]/8: "invalid types and expressions ... in the immediate
        context" alone fail a deduction: while one lives, inside whatever
        Traps, errors are reported (a definition instantiated for a
@@ -409,9 +476,10 @@ class Diagnostics : public SourceReader
         explicit Reported(Diagnostics &d)
             : d(d), trapping(d.trapping), trapped(d.trapped_count),
               deleted(d.deleted_error), unchosen(d.unchosen_error),
-              depth(d.deleted_depth)
+              depth(d.deleted_depth), explained(d.explained)
         {
             d.trapping = 0;
+            d.explained = none_value;
         }
         /* (what the traps made inside have trapped is theirs: an enclosing
            one does not see it) */
@@ -422,6 +490,7 @@ class Diagnostics : public SourceReader
             d.deleted_error = deleted;
             d.unchosen_error = unchosen;
             d.deleted_depth = depth;
+            d.explained = explained;
         }
         Reported(const Reported &) = delete;
         Reported &operator=(const Reported &) = delete;
@@ -433,6 +502,7 @@ class Diagnostics : public SourceReader
         uint32_t deleted;
         uint32_t unchosen;
         uint32_t depth;
+        Optional<Trapped &> explained;
     };
 
   private:
@@ -461,10 +531,8 @@ class Diagnostics : public SourceReader
             out.append("~");
         append_name(out, name);
     }
-    void append_argument(DiagnosticText &out, Declaration d) const
-    {
-        append_qualified_name(out, d);
-    }
+    /* (clang names a specialization with its arguments) */
+    void append_argument(DiagnosticText &out, Declaration d) const;
     void append_argument(DiagnosticText &out, common::Int128 value) const
     {
         out.append_integer(value, '\0');
@@ -477,12 +545,9 @@ class Diagnostics : public SourceReader
     {
         out.append_integer(value.value, '\'');
     }
-    void append_argument(DiagnosticText &out, WideInteger value) const
+    void append_argument(DiagnosticText &out, ShownInteger given) const
     {
-        if (value.is_signed)
-            out.append_integer(static_cast<common::Int128>(value.value), '\0');
-        else
-            out.append_magnitude(value.value, false, '\0');
+        append_value(out, given.value, given.type);
     }
     void append_argument(DiagnosticText &out, FloatingValue value) const
     {
@@ -522,6 +587,9 @@ class Diagnostics : public SourceReader
     OwnedArray<FailureRecord> records;
     uint32_t refusal_origin = 0;
     uint32_t trapping = 0;
+    Optional<Trapped &> explained;
+    /* an error is trapped */
+    void trap(Location at, const char *message);
     /* the counts when the innermost Trap opened */
     uint32_t innermost_trapped = 0;
     uint32_t innermost_refused = 0;

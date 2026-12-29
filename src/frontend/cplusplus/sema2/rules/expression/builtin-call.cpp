@@ -565,7 +565,7 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         return no_matrix_builtin(context, place, name, arguments);
     if (!builtin)
         return Optional<Expression>(none_value);
-    if (arguments.size() < builtin->least || arguments.size() > builtin->most)
+    if (!builtin->takes(arguments.size()))
         return wrong_argument_count(*builtin, arguments.size(), written,
                                     closing);
     if (builtin->id == BuiltinId::MakeComplex ||
@@ -964,6 +964,21 @@ ExpressionRules::invoke(const CallPlace &place,
     for (uint32_t i = first; i < written.size(); i++)
         spelled.append(written[i]);
     return called_value(place, target, passed, spelled);
+}
+
+void declare_builtin(Context &context, Name name, Location at)
+{
+    auto builtin = spelled_builtin(context, name);
+    if (!builtin || builtin->custom_checked || *builtin->signature)
+        return;
+    ScratchFrame<Type> types(context.scratch);
+    for (uint32_t i = 0; i < builtin->least; i++)
+        types.append(builtin_type(context, builtin->parameters[i], at));
+    Function made = context.builtin_function(
+        *builtin, at, name, builtin_type(context, builtin->returns, at),
+        types.span());
+    if (made.is_hidden())
+        context.reveal(made);
 }
 
 bool is_builtin_function(const Context &context, Name name)

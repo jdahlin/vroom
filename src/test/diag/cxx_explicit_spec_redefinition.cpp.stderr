@@ -4,7 +4,7 @@ cxx_explicit_spec_redefinition.cpp:7:17: error: redefinition of 'f' [basic.def.o
 cxx_explicit_spec_redefinition.cpp:9:10: error: an explicit instantiation with a storage class, inline or consteval specifier [temp.explicit]
     9 | template inline void g<int>();
       |          ^
-cxx_explicit_spec_redefinition.cpp:12:20: error: redefinition of 'A' [basic.def.odr]
+cxx_explicit_spec_redefinition.cpp:12:20: error: redefinition of 'A<int>' [basic.def.odr]
    12 | template <> struct A<int> {};
       |                    ^
 3 errors generated.

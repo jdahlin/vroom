@@ -245,6 +245,7 @@ enum class SyntaxKind : uint16_t {
     ClangGenericSelection,
     ClangGenericAssociation,
     ClangBlockLiteral,
+    ClangObjectiveCInterface,
     Unparsed,
     Erroneous,
     Count
@@ -509,6 +510,7 @@ inline constexpr auto syntax_kind_descriptions = std::to_array<SyntaxKindDescrip
     {.kind = SyntaxKind::ClangGenericSelection, .nonterminal = "clang-generic-selection", .subclause = "ext.clang"},
     {.kind = SyntaxKind::ClangGenericAssociation, .nonterminal = "clang-generic-association", .subclause = "ext.clang"},
     {.kind = SyntaxKind::ClangBlockLiteral, .nonterminal = "clang-block-literal", .subclause = "ext.clang"},
+    {.kind = SyntaxKind::ClangObjectiveCInterface, .nonterminal = "clang-objective-c-interface", .subclause = "ext.clang"},
 
     /*
      * Scaffolding, not grammar: both are counted, and both are at zero on

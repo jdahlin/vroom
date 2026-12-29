@@ -91,9 +91,9 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
     if (!valid)
         return valid.failure();
     if (!*valid)
-        return context.ill_formed(at, "temp.deduct",
-                                  "a variable template-id invalid with the "
-                                  "template's arguments");
+        return invalid_type(context, at, "temp.deduct",
+                            "a variable template-id invalid with the "
+                            "template's arguments");
     /* [temp.dep.type]/1: a member template of the current instantiation is
        the specialization's */
     Specialization id = context.specialization(pattern.written_variable());
@@ -122,7 +122,8 @@ Analysed<Expression> Substitution::variable_template_id(Expression pattern)
             TemplateRules(context).concept_satisfied(of, made.span(), at);
         if (!satisfied)
             return satisfied.failure();
-        return context.satisfaction_value(at, *satisfied);
+        return TemplateRules(context).concept_value(at, *satisfied, of,
+                                                    made.span());
     }
     auto variable =
         TemplateRules(context).variable_specialization(of, made.span(), at);
@@ -144,9 +145,9 @@ Analysed<Expression> Substitution::type_trait(Expression pattern)
         if (!made)
             return made.failure();
         if (!*made)
-            return context.ill_formed(at, "temp.inst",
-                                      "a type invalid with the template's "
-                                      "arguments");
+            return invalid_type(context, at, "temp.inst",
+                                "a type invalid with the template's "
+                                "arguments");
     }
     if (auto written = pattern.trait_operand()) {
         Deeper unevaluated(context.within.unevaluated);
@@ -213,9 +214,9 @@ Analysed<Expression> Substitution::size_of(Expression pattern)
         operand = *measured_type;
     }
     if (!operand)
-        return context.ill_formed(at, "temp.inst",
-                                  "a type invalid with the template's "
-                                  "arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a type invalid with the template's "
+                            "arguments");
     return ExpressionRules(context).measure(
         at, at, pattern.measures_alignment(), *operand, measured, false,
         pattern.spelled_vendor_alignof(), alias.bytes);
@@ -322,6 +323,15 @@ Substitution::of_operands(Expression pattern,
         if (bound.kind() == ExpressionKind::Literal)
             return substituted[1];
     }
+    /* [over.over]/1: a static member function named through an object, which
+       the arguments chose now */
+    if (pattern.kind() == ExpressionKind::Comma &&
+        pattern.right().kind() == ExpressionKind::OverloadSet) {
+        auto chosen = OverloadedAddress(context).settled(substituted[1]);
+        if (!chosen)
+            return chosen.failure();
+        return new (context) CommaResult(at, substituted[0], *chosen);
+    }
     /* (a node of the current instantiation: its type and the member it
        names are the specialization's) */
     Optional<Declaration> named = pattern.declaration();
@@ -369,9 +379,9 @@ Substitution::of_operands(Expression pattern,
         return substituted_type.failure();
     Optional<Type> made_type = *substituted_type;
     if (!made_type)
-        return context.ill_formed(at, "temp.inst",
-                                  "a type invalid with the template's "
-                                  "arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a type invalid with the template's "
+                            "arguments");
     /* [expr.ref]/6: the member's type may be a reference now, and the
        object's class one with bases */
     if (pattern.kind() == ExpressionKind::Member)
@@ -477,9 +487,9 @@ Analysed<Expression> Substitution::type_identity(Expression pattern)
     if (!identified)
         return identified.failure();
     if (!*identified)
-        return context.ill_formed(at, "temp.inst",
-                                  "a type invalid with the template's "
-                                  "arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a type invalid with the template's "
+                            "arguments");
     if (pattern.identifies_guid())
         return ExpressionRules(context).guid_of(at, **identified, none_value);
     return ExpressionRules(context).typeid_value(at, **identified, none_value);
@@ -679,9 +689,9 @@ Analysed<Expression> Substitution::destroyed(Expression pattern)
     if (!named)
         return named.failure();
     if (!*named)
-        return context.ill_formed(at, "temp.inst",
-                                  "a type invalid with the template's "
-                                  "arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a type invalid with the template's "
+                            "arguments");
     return ExpressionRules(context).destructor_values(
         at, *made, **named, !pattern.destroys_virtually());
 }
@@ -856,9 +866,9 @@ Analysed<Expression> Substitution::variable_size(Expression pattern)
     if (!measured)
         return measured.failure();
     if (!*measured)
-        return context.ill_formed(at, "temp.inst",
-                                  "a type invalid with the template's "
-                                  "arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a type invalid with the template's "
+                            "arguments");
     return Expression(new (context)
                           VariableSizeNode(at, pattern.type(), **measured));
 }
@@ -874,9 +884,9 @@ Analysed<Expression> Substitution::bit_cast(Expression pattern)
     if (!to)
         return to.failure();
     if (!*to)
-        return context.ill_formed(at, "temp.inst",
-                                  "a type invalid with the template's "
-                                  "arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a type invalid with the template's "
+                            "arguments");
     if (*made == pattern.operand() && **to == pattern.type())
         return pattern;
     return ExpressionRules(context).bit_cast(at, **to, *made);
@@ -916,9 +926,9 @@ Analysed<Expression> Substitution::assigned_value(Expression pattern)
     if (!declared)
         return declared.failure();
     if (!*declared)
-        return context.ill_formed(at, "temp.inst",
-                                  "a type invalid with the template's "
-                                  "arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a type invalid with the template's "
+                            "arguments");
     return new (context) DeclaredValue(at, **declared, pattern.category());
 }
 
@@ -981,7 +991,12 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
             return of.failure();
         if (!*of || **of == pattern.type())
             break;
-        return InitializationRules(context).value_initialize(**of, at);
+        /* (a mem-initializer's W(), W the class being instantiated) */
+        InitializedEntity entity{.kind = InitializedEntity::Kind::Variable,
+                                 .written = {}};
+        if (subobject_type && *subobject_type == pattern.type())
+            entity.kind = InitializedEntity::Kind::Base;
+        return InitializationRules(context, entity).value_initialize(**of, at);
     }
     case ExpressionKind::Lambda:
         return LambdaRules(context).instantiated(
@@ -1047,13 +1062,22 @@ SubstitutedByKind Substitution::of_kind(Expression pattern)
     /* (a closure type's: of the type the instantiation's capture has) */
     case ExpressionKind::Member: {
         auto bound = renamed(pattern.accessed_member());
-        if (!bound)
+        /* (a capture of a lambda with an explicit object parameter: of the
+           type that gives it) */
+        bool of_parameter = pattern.object().kind() == ExpressionKind::Name &&
+                            pattern.object().type().is_dependent();
+        if (!bound && !of_parameter)
             break;
+        Declaration member = pattern.accessed_member();
+        if (bound)
+            member = *bound;
         auto object = expression(pattern.object());
         if (!object)
             return object.failure();
+        if (object->type().is_dependent())
+            return pattern;
         return ExpressionRules(context).data_member_access(
-            at, *object, *bound->as_data_member(), false);
+            at, *object, *member.as_data_member(), false);
     }
     /* (its type is the instantiation's enumeration, or its value's before
        that is complete) */

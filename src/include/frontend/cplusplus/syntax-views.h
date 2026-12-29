@@ -1196,6 +1196,27 @@ struct ClangGenericSelection : SyntaxExtra<ClangGenericSelection> {
     SyntaxElement identifier() const;
 };
 
+/* the clang-objective-c-interface node */
+struct ClangObjectiveCInterface : SyntaxExtra<ClangObjectiveCInterface> {
+    using SyntaxExtra<ClangObjectiveCInterface>::SyntaxExtra;
+    ClangObjectiveCInterface() = default;
+    /* a node of one of its kinds, as this view: the kind is checked */
+    ClangObjectiveCInterface(const SyntaxRef &r,
+        SyntaxPlace at = SyntaxPlace::current())
+        : SyntaxExtra<ClangObjectiveCInterface>(r)
+    {
+        narrow(!r || accepts(r.kind()), at);
+    }
+    ClangObjectiveCInterface(const SyntaxElement &e,
+        SyntaxPlace at = SyntaxPlace::current())
+        : SyntaxExtra<ClangObjectiveCInterface>(e)
+    {
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
+    }
+    static bool accepts(SyntaxKind k);
+    SyntaxElement identifier() const;
+};
+
 /* the clang-pack-index-expression node */
 struct ClangPackIndexExpression : SyntaxExtra<ClangPackIndexExpression> {
     using SyntaxExtra<ClangPackIndexExpression>::SyntaxExtra;
@@ -2112,7 +2133,7 @@ struct DeclSpecifierSeq : SyntaxExtra<DeclSpecifierSeq> {
     SyntaxElement identifier() const;
 };
 
-/* declaration: one of alias_declaration, asm_declaration, attribute_declaration, deduction_guide, empty_declaration, explicit_instantiation, explicit_specialization, export_declaration, function_definition, gnu_extension_declaration, linkage_specification, module_import_declaration, named_namespace_definition, namespace_alias_definition, nested_namespace_definition, opaque_enum_declaration, simple_declaration, static_assert_declaration, template_declaration, unnamed_namespace_definition, using_declaration, using_directive, using_enum_declaration */
+/* declaration: one of alias_declaration, asm_declaration, attribute_declaration, clang_objective_c_interface, deduction_guide, empty_declaration, explicit_instantiation, explicit_specialization, export_declaration, function_definition, gnu_extension_declaration, linkage_specification, module_import_declaration, named_namespace_definition, namespace_alias_definition, nested_namespace_definition, opaque_enum_declaration, simple_declaration, static_assert_declaration, template_declaration, unnamed_namespace_definition, using_declaration, using_directive, using_enum_declaration */
 struct Declaration : SyntaxExtra<Declaration> {
     using SyntaxExtra<Declaration>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -2143,7 +2164,7 @@ struct Declaration : SyntaxExtra<Declaration> {
     }
 };
 
-/* declaration-seq: one of alias_declaration, asm_declaration, attribute_declaration, declaration_seq, deduction_guide, empty_declaration, explicit_instantiation, explicit_specialization, export_declaration, function_definition, gnu_extension_declaration, linkage_specification, module_import_declaration, named_namespace_definition, namespace_alias_definition, nested_namespace_definition, opaque_enum_declaration, simple_declaration, static_assert_declaration, template_declaration, unnamed_namespace_definition, using_declaration, using_directive, using_enum_declaration */
+/* declaration-seq: one of alias_declaration, asm_declaration, attribute_declaration, clang_objective_c_interface, declaration_seq, deduction_guide, empty_declaration, explicit_instantiation, explicit_specialization, export_declaration, function_definition, gnu_extension_declaration, linkage_specification, module_import_declaration, named_namespace_definition, namespace_alias_definition, nested_namespace_definition, opaque_enum_declaration, simple_declaration, static_assert_declaration, template_declaration, unnamed_namespace_definition, using_declaration, using_directive, using_enum_declaration */
 struct DeclarationSeq : SyntaxExtra<DeclarationSeq> {
     using SyntaxExtra<DeclarationSeq>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -5481,7 +5502,7 @@ struct NamespaceAliasDefinition : SyntaxExtra<NamespaceAliasDefinition> {
     QualifiedNamespaceSpecifier qualified_namespace_specifier() const;
 };
 
-/* namespace-body: one of alias_declaration, asm_declaration, attribute_declaration, declaration_seq, deduction_guide, empty_declaration, explicit_instantiation, explicit_specialization, export_declaration, function_definition, gnu_extension_declaration, linkage_specification, module_import_declaration, named_namespace_definition, namespace_alias_definition, nested_namespace_definition, opaque_enum_declaration, simple_declaration, static_assert_declaration, template_declaration, unnamed_namespace_definition, using_declaration, using_directive, using_enum_declaration */
+/* namespace-body: one of alias_declaration, asm_declaration, attribute_declaration, clang_objective_c_interface, declaration_seq, deduction_guide, empty_declaration, explicit_instantiation, explicit_specialization, export_declaration, function_definition, gnu_extension_declaration, linkage_specification, module_import_declaration, named_namespace_definition, namespace_alias_definition, nested_namespace_definition, opaque_enum_declaration, simple_declaration, static_assert_declaration, template_declaration, unnamed_namespace_definition, using_declaration, using_directive, using_enum_declaration */
 struct NamespaceBody : SyntaxExtra<NamespaceBody> {
     using SyntaxExtra<NamespaceBody>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -8843,6 +8864,16 @@ inline SyntaxElement ClangGenericSelection::identifier() const
     return token_of_kind(TokenKind::Identifier);
 }
 
+inline bool ClangObjectiveCInterface::accepts(SyntaxKind k)
+{
+    return k == SyntaxKind::ClangObjectiveCInterface;
+}
+
+inline SyntaxElement ClangObjectiveCInterface::identifier() const
+{
+    return token_of_kind(TokenKind::Identifier);
+}
+
 inline bool ClangPackIndexExpression::accepts(SyntaxKind k)
 {
     return k == SyntaxKind::ClangPackIndexExpression;
@@ -9269,7 +9300,7 @@ inline SyntaxElement DeclSpecifierSeq::identifier() const
 
 inline bool Declaration::accepts(SyntaxKind k)
 {
-    static const std::array<uint64_t, 4> kinds = {0x208007cu, 0x40000000u, 0x30e00100275c0u, 0x20u};
+    static const std::array<uint64_t, 4> kinds = {0x208007cu, 0x40000000u, 0x30e00100275c0u, 0x400000020u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -9280,7 +9311,7 @@ template <class F> decltype(auto) Declaration::visit(F &&f) const
 
 inline bool DeclarationSeq::accepts(SyntaxKind k)
 {
-    static const std::array<uint64_t, 4> kinds = {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x20u};
+    static const std::array<uint64_t, 4> kinds = {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x400000020u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11091,7 +11122,7 @@ inline QualifiedNamespaceSpecifier NamespaceAliasDefinition::qualified_namespace
 
 inline bool NamespaceBody::accepts(SyntaxKind k)
 {
-    static const std::array<uint64_t, 4> kinds = {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x20u};
+    static const std::array<uint64_t, 4> kinds = {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x400000020u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14582,7 +14613,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::SimpleDeclaration:
         if constexpr (syntax_converts<SimpleDeclaration, S>)
-            return syntax_call<InitStatement, BlockDeclaration, DeclarationStatement, Declaration, DeclarationSeq, NamespaceBody, Statement, StatementSeq>(f, SimpleDeclaration(s.index()));
+            return syntax_call<InitStatement, BlockDeclaration, DeclarationStatement, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, SimpleDeclaration(s.index()));
         break;
     case SyntaxKind::EmptyDeclaration:
         if constexpr (syntax_converts<EmptyDeclaration, S>)
@@ -14590,11 +14621,11 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::StaticAssertDeclaration:
         if constexpr (syntax_converts<StaticAssertDeclaration, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, DeclarationSeq, NamespaceBody, Statement, StatementSeq>(f, StaticAssertDeclaration(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, StaticAssertDeclaration(s.index()));
         break;
     case SyntaxKind::AliasDeclaration:
         if constexpr (syntax_converts<AliasDeclaration, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, DeclarationSeq, NamespaceBody, Statement, StatementSeq>(f, AliasDeclaration(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, AliasDeclaration(s.index()));
         break;
     case SyntaxKind::AttributeDeclaration:
         if constexpr (syntax_converts<AttributeDeclaration, S>)
@@ -14650,7 +14681,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::OpaqueEnumDeclaration:
         if constexpr (syntax_converts<OpaqueEnumDeclaration, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, DeclarationSeq, NamespaceBody, Statement, StatementSeq>(f, OpaqueEnumDeclaration(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, OpaqueEnumDeclaration(s.index()));
         break;
     case SyntaxKind::EnumKey:
         if constexpr (syntax_converts<EnumKey, S>)
@@ -14674,7 +14705,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::UsingEnumDeclaration:
         if constexpr (syntax_converts<UsingEnumDeclaration, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, DeclarationSeq, NamespaceBody, Statement, StatementSeq>(f, UsingEnumDeclaration(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, UsingEnumDeclaration(s.index()));
         break;
     case SyntaxKind::NestedNameSpecifier:
         if constexpr (syntax_converts<NestedNameSpecifier, S>)
@@ -15126,7 +15157,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::NamespaceAliasDefinition:
         if constexpr (syntax_converts<NamespaceAliasDefinition, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, Declaration, DeclarationSeq, NamespaceBody, Statement, StatementSeq>(f, NamespaceAliasDefinition(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, NamespaceAliasDefinition(s.index()));
         break;
     case SyntaxKind::QualifiedNamespaceSpecifier:
         if constexpr (syntax_converts<QualifiedNamespaceSpecifier, S>)
@@ -15134,7 +15165,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::UsingDirective:
         if constexpr (syntax_converts<UsingDirective, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, Declaration, DeclarationSeq, NamespaceBody, Statement, StatementSeq>(f, UsingDirective(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, UsingDirective(s.index()));
         break;
     case SyntaxKind::LinkageSpecification:
         if constexpr (syntax_converts<LinkageSpecification, S>)
@@ -15142,7 +15173,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::UsingDeclaration:
         if constexpr (syntax_converts<UsingDeclaration, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, DeclarationSeq, NamespaceBody, Statement, StatementSeq>(f, UsingDeclaration(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, UsingDeclaration(s.index()));
         break;
     case SyntaxKind::UsingDeclaratorList:
         if constexpr (syntax_converts<UsingDeclarators, S>)
@@ -15154,7 +15185,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::AsmDeclaration:
         if constexpr (syntax_converts<AsmDeclaration, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, Declaration, DeclarationSeq, NamespaceBody, Statement, StatementSeq>(f, AsmDeclaration(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, AsmDeclaration(s.index()));
         break;
     case SyntaxKind::AttributeSpecifierSeq:
         if constexpr (syntax_converts<AttributeSpecifiers, S>)
@@ -15362,7 +15393,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::GnuExtensionDeclaration:
         if constexpr (syntax_converts<GnuExtensionDeclaration, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, DeclarationSeq, NamespaceBody, Statement, StatementSeq>(f, GnuExtensionDeclaration(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, GnuExtensionDeclaration(s.index()));
         break;
     case SyntaxKind::GnuExtensionExpression:
         if constexpr (syntax_converts<GnuExtensionExpression, S>)
@@ -15475,6 +15506,10 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
     case SyntaxKind::ClangBlockLiteral:
         if constexpr (syntax_converts<ClangBlockLiteral, S>)
             return syntax_call<PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, AssignmentExpression, TemplateArgumentList, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, ClangBlockLiteral(s.index()));
+        break;
+    case SyntaxKind::ClangObjectiveCInterface:
+        if constexpr (syntax_converts<ClangObjectiveCInterface, S>)
+            return syntax_call<Declaration, DeclarationSeq, NamespaceBody>(f, ClangObjectiveCInterface(s.index()));
         break;
     case SyntaxKind::Unparsed:
         if constexpr (syntax_converts<Unparsed, S>)
@@ -15679,6 +15714,11 @@ inline ClangGenericAssociation SyntaxRefViews::clang_generic_association_list() 
 inline ClangGenericSelection SyntaxRefViews::clang_generic_selection() const
 {
     return static_cast<const SyntaxRef &>(*this).as<ClangGenericSelection>();
+}
+
+inline ClangObjectiveCInterface SyntaxRefViews::clang_objective_c_interface() const
+{
+    return static_cast<const SyntaxRef &>(*this).as<ClangObjectiveCInterface>();
 }
 
 inline ClangPackIndexExpression SyntaxRefViews::clang_pack_index_expression() const

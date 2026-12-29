@@ -1,0 +1,15 @@
+; a pure call whose result is an object in memory
+vir 1
+target x86_64-linux
+sig %s = (int) -> none
+sig %c = (int) -> sret
+extern @ext
+func @f %s {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = iconst 1
+  call @ext %c (v0, v1) pure
+  ret
+}
+; ---
+@f b0.1: A5: call: a pure call writes its result in memory

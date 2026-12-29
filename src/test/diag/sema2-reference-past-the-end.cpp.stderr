@@ -1,0 +1,8 @@
+sema2-reference-past-the-end.cpp:9:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+    8 | constexpr bool variable() { int x = 1; const int &r = *(&x + 1); return true; }
+      |                                                       - read of dereferenced one-past-the-end pointer is not allowed in a constant expression
+    9 | static_assert(variable());
+      |               ^ in call to 'variable()'
+sema2-reference-past-the-end.cpp:8:55: note: read of dereferenced one-past-the-end pointer is not allowed in a constant expression
+sema2-reference-past-the-end.cpp:9:15: note: in call to 'variable()'
+1 error generated.

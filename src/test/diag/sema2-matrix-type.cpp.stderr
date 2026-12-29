@@ -1,6 +1,9 @@
-sema2-matrix-type.cpp:17:11: error: variable has incomplete type 'Show<float __attribute__((matrix_type(2, 3)))>' [basic.def]
+sema2-matrix-type.cpp:17:11: error: implicit instantiation of undefined template 'Show<float __attribute__((matrix_type(2, 3)))>' [temp.inst]
+   16 | template <class T> struct Show;
+      |                           - template is declared here
    17 | Show<Six> show;
       |           ^
+sema2-matrix-type.cpp:16:27: note: template is declared here
 sema2-matrix-type.cpp:19:33: error: zero matrix size [ext:clang_matrix_type]
    19 | using Zero = int __attribute__((matrix_type(0, 1)));
       |                                 ^

@@ -1,0 +1,19 @@
+sema2-later-edition-features-cxx20.cpp:4:23: warning: declaring overloaded 'operator()' as 'static' is a C++23 extension [-Wc++23-extensions]
+    4 | struct S { static int operator()(int i) { return i; } };
+      |                       ^
+sema2-later-edition-features-cxx20.cpp:5:26: warning: static lambdas are a C++23 extension [-Wc++23-extensions]
+    5 | int call = S()(1) + []() static { return 2; }();
+      |                          ^
+sema2-later-edition-features-cxx20.cpp:7:61: warning: pack indexing is a C++2c extension [-Wc++26-extensions]
+    7 | template <typename... Ts> int last(Ts... ts) { return ts...[sizeof...(ts) - 1]; }
+      |                                                             ^
+sema2-later-edition-features-cxx20.cpp:10:53: warning: variadic 'friend' declarations are a C++2c extension [-Wc++26-extensions]
+   10 | template <typename... Ts> struct Friends { friend Ts...; };
+      |                                                     ^
+sema2-later-edition-features-cxx20.cpp:14:44: warning: structured binding packs are a C++2c extension  [-Wc++26-extensions]
+   14 | template <typename T> int sum(T t) { auto [...all] = t; return (all + ...); }
+      |                                            ^
+sema2-later-edition-features-cxx20.cpp:19:15: warning: braces around scalar initializer [-Wbraced-scalar-init]
+   19 | Pair two = {.a{1}, .b = 2};
+      |               ^
+6 warnings generated.

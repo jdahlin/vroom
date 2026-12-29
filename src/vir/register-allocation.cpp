@@ -280,11 +280,11 @@ struct Allocator {
     bool linear, failed;
     uint32_t save_point;    /* the save point (15.12), VIR_BLOCK_NONE none */
     bool before_save_point; /* the block being assigned is in front of it */
-    uint32_t operands[512];
-    uint8_t register_bytes[512];
+    uint32_t operands[OPERANDS_MAX];
+    uint8_t register_bytes[OPERANDS_MAX];
     uint8_t operand_state
-        [512]; /* step 1: operand j is 0 fixed and not placed yet, 1 placed, 2 not fixed */
-    std::array<uint32_t, 512> operand_next_use;
+        [OPERANDS_MAX]; /* step 1: operand j is 0 fixed and not placed yet, 1 placed, 2 not fixed */
+    std::array<uint32_t, OPERANDS_MAX> operand_next_use;
 };
 
 #define ax (*a->arrays)
@@ -610,9 +610,10 @@ static uint32_t alloc_insn_operands(vir::Allocator *a, uint32_t i)
     while ((p = vir::operand_iterator_next(&it))) {
         if (a->function->insns[*p].type == vir::Type::Multi)
             continue;
-        if (n >= 512)
+        if (n >= OPERANDS_MAX)
             return vir::alloc_failure_set(
-                       a, "more than 512 operands at instruction %u", i),
+                       a, "more than %u operands at instruction %u",
+                       OPERANDS_MAX, i),
                    0;
         a->operands[n++] = *p;
     }
@@ -4618,7 +4619,6 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     uint32_t nb = f->block_count, ns = 0;
 
     vir::alloc_thread_arrays_init();
-    memset(a, 0, sizeof(*a));
     a->arrays = &vir::alloc_thread_arrays_instance;
     memset(out, 0, sizeof(*out));
     a->function = f;

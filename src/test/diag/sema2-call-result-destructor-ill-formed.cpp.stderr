@@ -55,9 +55,9 @@ sema2-call-result-destructor-ill-formed.cpp:26:33: error: attempt to use a delet
       |                                 ^
   ...
    30 |     instantiated(pointer);
-      |     - in instantiation of function template specialization 'instantiated' requested here
+      |     - in instantiation of function template specialization 'instantiated<X (*)()>' requested here
 sema2-call-result-destructor-ill-formed.cpp:6:5: note: '~X' has been explicitly marked deleted here
     6 |     ~X() = delete;
       |     ^
-sema2-call-result-destructor-ill-formed.cpp:30:5: note: in instantiation of function template specialization 'instantiated' requested here
+sema2-call-result-destructor-ill-formed.cpp:30:5: note: in instantiation of function template specialization 'instantiated<X (*)()>' requested here
 10 errors generated.

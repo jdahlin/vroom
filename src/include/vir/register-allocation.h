@@ -34,6 +34,9 @@ enum {
     VirRegisterScratch0 = 0xfe,
     VirRegisterScratch1 = 0xfd
 };
+/* the most value operands an instruction may have: a call of more arguments
+   is refused */
+inline constexpr uint32_t OPERANDS_MAX = 1024;
 #define VIR_REGISTER_CLASS(r)                                                  \
     ((r) >> 6 & 1) /* 0 integer, 1 float (not for VR_* specials) */
 #define VIR_REGISTER_NUMBER(r) ((r) & 63)

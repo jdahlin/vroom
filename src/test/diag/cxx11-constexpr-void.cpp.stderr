@@ -1,0 +1,26 @@
+cxx11-constexpr-void.cpp:3:16: error: constexpr function's return type 'void' is not a literal type [dcl.constexpr]
+    3 | constexpr void nothing() {}
+      |                ^
+cxx11-constexpr-void.cpp:10:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   10 | constexpr int never(int i) { return throw i, 0; }
+      |               ^                     - subexpression not valid in a constant expression
+cxx11-constexpr-void.cpp:10:37: note: subexpression not valid in a constant expression
+cxx11-constexpr-void.cpp:17:50: error: call to deleted constructor of 'Only' [dcl.fct.def.delete]
+   13 | struct Only { Only(); Only(const Only &) = delete; };
+      |                       - 'Only' has been explicitly marked deleted here
+  ...
+   17 | void make(void *p, const Only &o) { place(p, o); ::new (p) Only(o); }
+      |                                                  ^
+cxx11-constexpr-void.cpp:13:23: note: 'Only' has been explicitly marked deleted here
+cxx11-constexpr-void.cpp:16:54: error: call to deleted constructor of 'Only' [dcl.fct.def.delete]
+   13 | struct Only { Only(); Only(const Only &) = delete; };
+      |                       - 'Only' has been explicitly marked deleted here
+  ...
+   16 | template <class T> void place(void *p, const T &o) { ::new (p) T(o); }
+      |                                                      ^
+   17 | void make(void *p, const Only &o) { place(p, o); ::new (p) Only(o); }
+      |                                     - in instantiation of function template specialization 'place<Only>' requested here
+cxx11-constexpr-void.cpp:13:23: note: 'Only' has been explicitly marked deleted here
+cxx11-constexpr-void.cpp:17:37: note: in instantiation of function template specialization 'place<Only>' requested here
+4 errors generated.
+vcc: note: vcc's C++ analysis has the rules of C++20 and later only; an older -std= is analysed by C++20's

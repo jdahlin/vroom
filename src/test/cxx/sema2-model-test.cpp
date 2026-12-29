@@ -642,7 +642,7 @@ struct OneCompound {
     {
         auto record = zeroed<Storage::StatementRecord>();
         record.kind = StatementKind::Compound;
-        record.payload.statements = {};
+        record.payload.block.statements = {};
         compound = storage.statements.append(record);
     }
 };

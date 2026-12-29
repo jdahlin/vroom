@@ -1,8 +1,9 @@
-/* clang's warning groups (`diagtool tree`), the -W names vcc accepts.  Maintained here. */
+/* clang's warning groups (`diagtool tree`), the -W names vcc accepts (driver/warning-groups.cpp) and
+   __has_warning has (frontend/pp/builtin.cpp).  Maintained here. */
 #pragma once
 #include <array>
 
-namespace driver
+namespace frontend
 {
 
 /* clang's warning groups, sorted */
@@ -1204,4 +1205,4 @@ inline constexpr auto warning_group_names = std::to_array<const char *>({
     "zero-length-array",
 });
 
-} // namespace driver
+} // namespace frontend

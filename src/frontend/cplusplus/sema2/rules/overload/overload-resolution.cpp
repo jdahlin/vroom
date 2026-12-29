@@ -3,6 +3,7 @@
  * [over.match.viable] viable functions, [over.ics.scs] the conversion
  * sequences the subset has, [over.match.best] the best viable function.
  */
+#include "../basic/written-type.h"
 #include "overload-resolution.h"
 #include "../basic/main-function.h"
 #include "../class/access.h"
@@ -15,6 +16,7 @@
 #include "../expression/decltype-operand.h"
 #include "../template/templates.h"
 #include "../declaration/placeholder-deduction.h"
+#include "../basic/available.h"
 #include <ranges>
 
 namespace cplusplus::sema2
@@ -407,6 +409,8 @@ static const char *operator_symbol(Name name)
 {
     if (name == Name::operator_co_await())
         return "co_await";
+    if (name.operator_token() == PreprocessingOpOrPunc::LeftBracket)
+        return "[]";
     return preprocessing_op_or_punc_spelling(name.operator_token());
 }
 
@@ -425,8 +429,18 @@ Failed OverloadResolution::none_viable(const char *message,
     context.none_chosen();
     Optional<Failed> operator_failed;
     /* (clang: of an operator, its operands' types) */
-    if (operator_form && arguments.size() == 2 &&
-        is_assignment_operator(name.operator_token()))
+    if (operator_form &&
+        name.operator_token() == PreprocessingOpOrPunc::PlusPlus)
+        operator_failed = context.ill_formed(
+            at, "expr.pre.incr", "cannot increment value of type '{}'",
+            arguments[0].type());
+    else if (operator_form &&
+             name.operator_token() == PreprocessingOpOrPunc::MinusMinus)
+        operator_failed = context.ill_formed(
+            at, "expr.pre.incr", "cannot decrement value of type '{}'",
+            arguments[0].type());
+    else if (operator_form && arguments.size() == 2 &&
+             is_assignment_operator(name.operator_token()))
         operator_failed = context.ill_formed(
             at, "over.match.oper", "no viable overloaded '{}'",
             preprocessing_op_or_punc_spelling(name.operator_token()));
@@ -457,6 +471,23 @@ Failed OverloadResolution::none_viable(const char *message,
         operator_failed = context.ill_formed(
             at, "over.sub", "no viable overloaded operator[] for type '{}'",
             object->type());
+    else if (name.is_constructor() && !candidates.empty() &&
+             candidates[0].function.object_class() && context.initialized &&
+             context.initialized->cast_from &&
+             context.initialized->class_ ==
+                 *candidates[0].function.object_class())
+        operator_failed = context.ill_formed(
+            at, "expr.static.cast",
+            "no matching conversion for {} from '{}' to {}",
+            context.initialized->cast, *context.initialized->cast_from,
+            WrittenType(context, context.initialized->class_).text());
+    else if (name.is_constructor() && !candidates.empty() &&
+             candidates[0].function.object_class())
+        operator_failed = context.ill_formed(
+            at, "over.match.viable",
+            "no matching constructor for initialization of {}",
+            WrittenType(context, *candidates[0].function.object_class())
+                .text());
     else
         operator_failed =
             context.ill_formed(at, "over.match.viable", message, name);
@@ -601,14 +632,6 @@ Failed OverloadResolution::object_not_bound(Function f)
     return failed;
 }
 
-/* the operator of an operator-function-id, as clang writes it */
-static const char *operator_text(Name name)
-{
-    if (name.operator_token() == PreprocessingOpOrPunc::Count)
-        return "co_await";
-    return preprocessing_op_or_punc_spelling(name.operator_token());
-}
-
 /* [dcl.fct.def.delete]/2: "the program is ill-formed" when the best
    viable function is deleted ([over.match.best]/3 has chosen it); clang
    notes every candidate, the viable ones first */
@@ -634,16 +657,35 @@ Failed OverloadResolution::deleted_chosen(Function chosen,
         return failed;
     }
     if (chosen.is_constructor()) {
-        Failed failed = context.ill_formed(
-            at, "dcl.fct.def.delete", "call to deleted constructor of '{}'{}",
-            Declaration(*chosen.object_class()), context.deleted_text(chosen));
+        Class of = *chosen.object_class();
+        const auto &object_made = context.initialized;
+        Failed failed{Failure::Diagnosed};
+        if (object_made && object_made->cast_from && object_made->class_ == of)
+            failed = context.ill_formed(
+                at, "expr.static.cast",
+                "{} from '{}' to '{}' uses deleted function{}",
+                object_made->cast, *object_made->cast_from, Type::of_class(of),
+                context.deleted_text(chosen));
+        else
+            failed = context.ill_formed(
+                at, "dcl.fct.def.delete", "call to deleted constructor of {}{}",
+                WrittenType(context, of).text(), context.deleted_text(chosen));
         context.note(chosen.where(),
                      "'{}' has been explicitly marked deleted here", name);
         return failed;
     }
+    bool called_object =
+        object && name.is_operator() &&
+        name.operator_token() == PreprocessingOpOrPunc::LeftParenthesis;
+    /* (an operator that only a member function can be) */
+    bool of_object =
+        object && name.is_operator() &&
+        (name.operator_token() == PreprocessingOpOrPunc::LeftBracket ||
+         name.operator_token() == PreprocessingOpOrPunc::Arrow);
     /* (clang's words of a member function that is the only one named) */
     if (chosen.object_class() && candidates.size() == 1 &&
-        !chosen.specialization() && !operator_form) {
+        !chosen.specialization() && !operator_form && !called_object &&
+        !of_object) {
         Failed failed = context.ill_formed(
             at, "dcl.fct.def.delete", "attempt to use a deleted function{}",
             context.deleted_text(chosen));
@@ -656,17 +698,31 @@ Failed OverloadResolution::deleted_chosen(Function chosen,
     if (object)
         message = "call to deleted member function '{}'{}";
     Optional<Failed> stated;
-    if (operator_form)
+    if (operator_form || of_object)
         stated = context.ill_formed(
             at, "dcl.fct.def.delete",
             "overload resolution selected deleted operator '{}'{}",
-            operator_text(chosen.name()), context.deleted_text(chosen));
+            operator_symbol(chosen.name()), context.deleted_text(chosen));
+    else if (called_object)
+        stated = context.ill_formed(
+            at, "dcl.fct.def.delete",
+            "call to deleted function call operator in type '{}'{}",
+            object->type(), context.deleted_text(chosen));
     else
         stated = context.ill_formed(at, "dcl.fct.def.delete", message, name,
                                     context.deleted_text(chosen));
     Failed failed = *stated;
     context.note(chosen.where(),
                  "candidate function has been explicitly deleted");
+    /* (clang reports the use of the function too) */
+    if (called_object && !operator_form) {
+        context.ill_formed(at, "dcl.fct.def.delete",
+                           "attempt to use a deleted function{}",
+                           context.deleted_text(chosen));
+        context.note(chosen.where(),
+                     "'{}' has been explicitly marked deleted here", name);
+        return failed;
+    }
     for (uint32_t row = 0; row < attempt.size(); row++) {
         Candidate c = candidate_at(attempt, row);
         bool converts = !c.disabled && (attempt.sequences.empty() ||
@@ -835,6 +891,12 @@ Analysed<Optional<Function>> OverloadResolution::best_operator(Attempt &attempt)
     /* [impl.sema2]: what a defaulted member is was refused */
     if (chosen.is_refused())
         return context.refused_quietly();
+    /* ([impl.clang]: an operator template is warned of, then its
+       specialization) */
+    if (auto made = chosen.specialization(); operator_form && made)
+        if (auto pattern = made->of().pattern())
+            if (Checked usable = available(context, at, *pattern); !usable)
+                return usable.failure();
     if (Checked usable = available(context, at, chosen); !usable)
         return usable.failure();
     if (chosen.is_main())
@@ -967,13 +1029,13 @@ OverloadResolution::built_in_against(const Attempt &attempt, uint32_t row)
     return BuiltIn::Worse;
 }
 
-bool OverloadResolution::takes_listed(Type parameter) const
+bool OverloadResolution::takes(Type parameter, Optional<Class> c)
 {
-    if (!listed)
+    if (!c)
         return false;
     if (auto reference = parameter.as_reference())
         parameter = reference->referred();
-    return parameter.as_class() == listed;
+    return parameter.as_class() == c;
 }
 
 /* [over.best.ics]/4: "the second phase of [over.match.list] when the
@@ -988,7 +1050,9 @@ OverloadResolution::to_parameter(Expression argument, Type parameter,
 {
     Restore<bool> considered(ranking.user_defined,
                              converts_by_user &&
-                                 !(first && takes_listed(parameter)));
+                                 !(first && takes(parameter, listed)));
+    Restore<bool> with_explicit(ranking.explicit_too,
+                                first && takes(parameter, direct_copy));
     return ranking.implicit(argument, parameter);
 }
 
@@ -1114,7 +1178,7 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
        of the operands) */
     /* ([ext:gnu_attributes]: nor one that may be disabled) */
     if (viable_count == 1 && !attempt.ranked && !operator_form && !of_guides &&
-        (!object || candidates.size() == 1) &&
+        (!object || (candidates.size() == 1 && !any_refused)) &&
         !EnableIfRules::has_conditions(candidate_at(attempt, 0).function)) {
         Function only = candidate_at(attempt, 0).function;
         uint32_t before = explicit_object(only);
@@ -1148,7 +1212,7 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
                 designated =
                     designated || clause.kind() == ExpressionKind::Designated;
             if (!designated && !parameter.as_array() &&
-                !(first && takes_listed(declared)))
+                !(first && takes(declared, listed)))
                 continue;
             auto sequence = to_parameter(argument, declared, first);
             if (!sequence)
@@ -1156,6 +1220,14 @@ Analysed<Optional<Function>> OverloadResolution::choose(Attempt &attempt)
             if (sequence->form == ConversionSequence::Form::Bad)
                 return context.ill_formed(at, "over.match.viable", none_viable,
                                           name);
+        }
+        /* (a deleted one no argument converts to is not viable: initializing
+           the parameters would not say so) */
+        if (only.is_deleted()) {
+            if (Checked ranked = rank(attempt); !ranked)
+                return ranked.failure();
+            if (!has_sequences(attempt, 0))
+                return unexplained(this->none_viable(none_viable, attempt));
         }
         tell_used(candidate_at(attempt, 0));
         if (only.is_deleted())

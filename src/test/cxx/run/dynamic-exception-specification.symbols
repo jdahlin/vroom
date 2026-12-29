@@ -1,0 +1,36 @@
+_Z10allows_badi global
+_Z10allows_twoi global
+_Z11allows_basei global
+_Z11allows_nonei global
+_Z6allowsIJ4Base5OtherEEvi weak comdat
+_Z6allowsIJ5OtherEEvi weak comdat
+_ZL16unexpected_calls local
+_ZL17translate_wronglyv local
+_ZL5leavev local
+_ZL5raisei local
+_ZL6resultIPFviEEiT_i local
+_ZL6resultIZ4mainE3$_0EiT_i local
+_ZL6resultIZ4mainE3$_1EiT_i local
+_ZL7inlinedi local
+_ZL9destroyed local
+_ZL9translatev local
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN5GuardD2Ev weak comdat
+_ZN6HolderI4BaseE6memberEi weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD0Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZTI4Base weak comdat
+_ZTI5Other weak comdat
+_ZTI7Derived weak comdat
+_ZTS4Base weak comdat
+_ZTS5Other weak comdat
+_ZTS7Derived weak comdat
+_ZTV4Base weak comdat
+_ZTV7Derived weak comdat
+_ZZ4mainENK3$_0clEi local
+_ZZ4mainENK3$_1clEi local
+__clang_call_terminate weak comdat hidden
+main global

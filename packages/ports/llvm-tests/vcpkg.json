@@ -1,0 +1,14 @@
+{
+  "name": "llvm-tests",
+  "version": "23.1.7",
+  "description": "LLVM, clang, clang-tools-extra, lld, lldb, mlir, flang, polly, bolt and the runtimes (compiler-rt, libunwind, libc++abi, libc++, openmp), every target, built by v++; the port runs their own tests (check-all) inside the install",
+  "homepage": "https://llvm.org",
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "supports": "linux & (x64 | arm64)",
+  "dependencies": [
+    "libxml2",
+    { "name": "vcpkg-cmake", "host": true },
+    "zlib",
+    "zstd"
+  ]
+}

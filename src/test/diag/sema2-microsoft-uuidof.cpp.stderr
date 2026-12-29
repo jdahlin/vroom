@@ -45,6 +45,6 @@ sema2-microsoft-uuidof.cpp:30:12: error: cannot call operator __uuidof on a type
       |            ^
    31 | }
    32 | const auto &instantiated = of<None>();
-      |                            - in instantiation of function template specialization 'of' requested here
-sema2-microsoft-uuidof.cpp:32:28: note: in instantiation of function template specialization 'of' requested here
+      |                            - in instantiation of function template specialization 'of<None>' requested here
+sema2-microsoft-uuidof.cpp:32:28: note: in instantiation of function template specialization 'of<None>' requested here
 14 errors generated.

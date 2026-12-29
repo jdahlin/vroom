@@ -103,6 +103,10 @@ class ConversionSequenceRules
     bool function_pointer_convertible(Type from, Type to);
     /* [over.best.ics]/4: user-defined conversion sequences are considered */
     bool user_defined = true;
+    /* [over.match.copy]/1.2 before C++17: the explicit conversion functions
+       are candidates too, for the parameter of T's constructor that copies
+       in the direct-initialization of a T */
+    bool explicit_too = false;
 
   private:
     /* [over.ics.list]: `list`, a BracedList, to `to`, no reference

@@ -194,6 +194,12 @@ struct ParameterRecord {
     bool written_by_alias = false;
     ParameterAdjustment adjustment = ParameterAdjustment::None;
     bool explicit_object = false;
+    /* [impl.clang] lifetimebound: what the call returns refers to its
+       argument */
+    bool lifetimebound = false;
+    /* [ext:gnu_attributes] alloc_align: the argument is an alignment */
+    bool alignment = false;
+    NullArgument null_argument = NullArgument::Unsaid;
 };
 
 /* [class.derived]/2: a direct base class, in its class's run */
@@ -306,7 +312,7 @@ struct CaptureRecord {
     Optional<DeclarationIndex> entity;
     DeclarationIndex member;
     ExpressionIndex initializer;
-    bool by_copy = false, object = false, declared = false;
+    bool by_copy = false, object = false, declared = false, directly = false;
     bool pack = false, expansion = false;
     Optional<CaptureIndex> next, from;
 };
@@ -728,8 +734,11 @@ struct Storage {
         union Payload {
             /* Return, Expression: the operand, if any */
             Optional<ExpressionIndex> operand;
-            /* Compound: its statements */
-            Run<StatementIndex> statements;
+            /* Compound: its statements, and where it ends */
+            struct Block {
+                Run<StatementIndex> statements;
+                Location end;
+            } block;
             /* Declaration: its variables, and the class or enumeration it
                declares */
             struct Declared {
@@ -850,6 +859,9 @@ struct Storage {
         /* OPTIMIZATION: a template parameter scope, or in one: what is in
            none is not templated, and is asked without a walk outwards */
         bool in_template_parameters = false;
+        /* [temp.mem.func]/1: the template-heads of a member's definition
+           outside its class, whose names stand for the class template's */
+        bool renames_parameters = false;
         /* [temp.mem]: the template-heads around what it declares */
         uint16_t template_levels = 0;
         /* its members, a list through DeclarationRecord::next */
@@ -1152,6 +1164,7 @@ struct Storage {
         /* of a template's definition: its initializer */
         Optional<ExpressionIndex> initializer;
         Optional<DeclarationIndex> instantiated_from;
+        Optional<SymbolAttributesIndex> attributes;
     };
     struct TemplateRecord {
         DeclarationKind templated{};
@@ -1217,6 +1230,9 @@ struct Storage {
         /* ... how many of its last arguments are default ones, not written
            (a concept's or a variable template's) */
         uint16_t default_arguments = 0;
+        /* [impl.clang]: ... of a class template's, how many the first
+           template-id that names it leaves out (no part of its key) */
+        Optional<uint16_t> left_out;
         /* [temp.constr.constr]: whether the constraints of its template
            are satisfied by its arguments, once asked */
         Optional<Satisfaction> satisfied;
@@ -1305,7 +1321,6 @@ struct Storage {
         bool deleted : 1 = false;
         /* [dcl.attr.noreturn]/1: its first declaration says noreturn */
         bool noreturn_ : 1 = false;
-        bool nonnull_ : 1 = false;
         /* [class.conv.fct]/1: a conversion function to a placeholder type
            with an ill-formed trailing-return-type, which is what it returns
            ([impl.clang]) */
@@ -1366,7 +1381,8 @@ struct Storage {
         ConstantState constant = ConstantState::Unknown;
         /* of a bit-field ([class.bit]): its width (0: not one), and where
            its bits begin in the unit of its type at `value` */
-        uint8_t bit_width = 0, bit_shift = 0;
+        uint32_t bit_width : 24 = 0;
+        uint32_t bit_shift : 8 = 0;
         /* [temp.static]/1: of a class template: defined outside it, and
            initialized there */
         bool defined_outside = false;
@@ -1375,6 +1391,10 @@ struct Storage {
         bool completed_array = false;
         /* Variable::keeps_temporaries */
         bool keeps_temporaries = false;
+        /* Variable::is_directly_initialized */
+        bool directly_initialized = false;
+        /* Variable::is_referenced */
+        bool referenced = false;
         /* Variable::is_initializer_refused */
         bool initializer_refused = false;
         /* [temp.inst]/3: such a member's definition, instantiated */
@@ -1503,7 +1523,8 @@ struct Storage {
         Optional<ExpressionIndex> operand;
     };
     Table<TypeTraitIndex, TypeTraitRecord> type_traits;
-    List<StoredType> trait_arguments;
+    /* a TypeTrait's, and those of a dynamic-exception-specification */
+    List<StoredType> listed_types;
     Table<TemplateParameterIndex, TemplateParameter> template_parameters;
     List<TemplateArgument> template_arguments;
     /* [temp.deduct]/8: a partial specialization's or function template's
@@ -1588,13 +1609,13 @@ struct Storage {
        value it stands for (wide-constants.h) */
     uint64_t kept(StoredType type, ConstantValue value)
     {
-        if (has_two_words(type.which))
+        if (has_two_words(type.which()))
             return wide_constants.intern(value);
         return value.low;
     }
     ConstantValue constant_of(StoredType type, uint64_t record) const
     {
-        if (has_two_words(type.which))
+        if (has_two_words(type.which()))
             return wide_constants[record];
         return ConstantValue::of(record);
     }

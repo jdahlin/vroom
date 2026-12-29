@@ -1,4 +1,4 @@
-/* cxx-run-flags: -std=c++20 -fsema2 */
+/* cxx-run-flags: -std=c++20 */
 /* What is known of a declarator before it is read (DeclaratorPlace) reaches its
    exception specification, trailing return type and requires-clause, and none
    of the declarators nested in it. */

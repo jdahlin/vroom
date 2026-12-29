@@ -22,6 +22,11 @@ class Nullability
     }
     /* one more, `keyword`: two that differ conflict */
     Checked add(SyntaxElement keyword);
+    /* the one written is _Nonnull */
+    bool nonnull() const
+    {
+        return which == TypeTransformation::Nonnull;
+    }
     /* those written qualify `type` */
     Checked qualifies(Type type);
 

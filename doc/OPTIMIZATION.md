@@ -126,6 +126,11 @@ Most passes start here ("The passes" below).  Besides them:
   costs 5 and its arguments, and what the copy saves is taken off: the call, its
   arguments, and the loads and stores of the caller's variables whose addresses it
   passes.
+  A function that calls itself takes copies with 1024 bytes of objects together at
+  most, for its frame is there once a level (LLVM's
+  `recursive-inline-max-stacksize`).
+- **The frame** (`vir/slot-colouring.cpp`): variables that are never in use together share storage,
+  also those whose addresses escape: of two cases of a dispatcher, whatever each inlines, one runs.
 
 ### The passes
 

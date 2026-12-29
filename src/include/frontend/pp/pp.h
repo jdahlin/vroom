@@ -109,6 +109,7 @@ struct Opts : diag::Options {
     int ndd_order;
     int comments; /* -C: comments in the -E text (not in directives or macro arguments) */
     int show_includes; /* -H: each file entered, dots for its depth, to errfd */
+    int show_skipped_includes; /* ... and the files a guard or #pragma once skips */
     int deps; /* -M/-MD: files skipped by guard or #pragma once are dependencies too */
     int markers; /* -E without -P: GNU line markers (# N "file" flags), 2 with -undef */
     unsigned predef_cmdl, predef_incl; /* ... and its -imacros/-include part */
@@ -182,8 +183,8 @@ struct PrefixWithin {
     uint64_t in_effect = 0; /* equal numbers: the same */
     uint32_t tokens = 0;    /* made so far */
     /* apart, as they are nothing to many files: */
-    bool c_linkage = false; /* apart: it is nothing to many files */
-    uint64_t visibility = 0;      /* #pragma GCC visibility */
+    bool c_linkage = false;
+    uint64_t visibility = 0;  /* #pragma GCC visibility */
     uint64_t diagnostics = 0; /* the preprocessor's: #pragma diagnostic */
     /* the preprocessor's: where the file was found, from which its
        #include_next goes on */
@@ -289,10 +290,15 @@ void header_cache_statistics_format(char *buf, size_t n);
 int error_count(const pp::Context *p);
 /* where this unit's diagnostics go (diag/diag.h) */
 diag::Engine *diagnostics(pp::Context *p);
+/* the unit's end: the count of its diagnostics (diag::summary_print) or,
+   with -verify, how they differ from what its comments expect */
+void diagnostics_finish(pp::Context *p);
 const diag::Engine *diagnostics(const pp::Context *p);
 
 /* is loc in a system header */
 int location_is_in_system_header(const pp::Context *p, uint32_t loc);
+/* whether both are in one file, included once */
+bool locations_share_file(const pp::Context *p, uint32_t a, uint32_t b);
 /* is loc in the main file (not a header, not <built-in>) */
 int location_is_in_main_file(const pp::Context *p, uint32_t loc);
 /* where the file loc is in was included, 0 if it was not */

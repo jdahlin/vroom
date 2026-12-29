@@ -1,0 +1,15 @@
+_Z3sum4Wide global
+_Z4next7Counter global
+_Z4widel global
+_Z6chosenRK6NumberS1_ global
+_Z6largerRK6NumberS1_ global
+_Z7countedi global
+_Z7throughl global
+_Z8returnedRK6NumberS1_ global
+_ZL9destroyed local
+_ZN6NumberC2ERKS_ weak comdat
+_ZN6NumberC2EiPi weak comdat
+_ZN6NumberD2Ev weak comdat
+_ZN7CounterC2Ei weak comdat
+_ZN7CounterD2Ev weak comdat
+main global

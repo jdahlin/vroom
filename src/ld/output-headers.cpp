@@ -14,6 +14,9 @@ VPRIV void section_name_table_build(ld::Context *ctx)
     size_t cap = 1;
     for (auto output_section : ctx->layout.output_sections)
         cap += strlen(ctx->script.sections[output_section].name) + 1;
+    for (const auto &emitted : ctx->output.emitted)
+        cap += strlen(".rela") +
+               strlen(ctx->script.sections[emitted.output_section].name) + 1;
     ctx->output.shstrtab = static_cast<uint8_t *>(ld::region_alloc(cap));
     size_t n = 1;
     for (uint32_t i = 0; i < ctx->layout.output_sections.size(); i++) {
@@ -33,6 +36,14 @@ VPRIV void section_name_table_build(ld::Context *ctx)
         memcpy(ctx->output.shstrtab + n, os->name, l + 1);
         os->name_offset = static_cast<uint32_t>(n);
         n += l + 1;
+    }
+    for (auto &emitted : ctx->output.emitted) {
+        emitted.name_offset = static_cast<uint32_t>(n);
+        const char *name = ctx->script.sections[emitted.output_section].name;
+        size_t length = strlen(name) + 1;
+        memcpy(ctx->output.shstrtab + n, ".rela", 5);
+        memcpy(ctx->output.shstrtab + n + 5, name, length);
+        n += 5 + length;
     }
     ctx->inputs.sections[ctx->output.shstrtab_section].size = n;
 }
@@ -92,7 +103,8 @@ VPRIV void headers_write(ld::Context *ctx)
     }
     eh->e_phnum = static_cast<uint16_t>(ctx->layout.program_headers.size());
     eh->e_shentsize = sizeof(ld::ElfSectionHeader);
-    eh->e_shnum = static_cast<uint16_t>(ctx->layout.output_sections.size() + 1);
+    eh->e_shnum = static_cast<uint16_t>(ctx->layout.output_sections.size() +
+                                        ctx->output.emitted.size() + 1);
     eh->e_shstrndx =
         static_cast<uint16_t>(ctx->script
                                   .sections[ld::input_section_output_section(
@@ -120,6 +132,8 @@ VPRIV void headers_write(ld::Context *ctx)
         d->sh_addralign = os->address_alignment;
         d->sh_entsize = os->entry_size;
     }
+    ld::emitted_relocations_headers_write(
+        ctx, sh + ctx->layout.output_sections.size() + 1);
 }
 
 VPRIV void synthetic_sections_write(ld::Context *ctx)

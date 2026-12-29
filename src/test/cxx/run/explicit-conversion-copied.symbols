@@ -1,0 +1,6 @@
+_ZN3AnycvT_I4PairEEv weak comdat
+_ZN4PairC2Eii weak comdat
+_ZN6HolderC2E8Explicit weak comdat
+_ZN8Explicitcv4PairEv weak comdat
+_ZNK7ToPlaincv5PlainEv weak comdat
+main global

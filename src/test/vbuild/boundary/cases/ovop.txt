@@ -6,7 +6,7 @@ overloaded operators the unit has before the header
 #pragma once
 inline __attribute__((noinline)) int ua() {
     A a;
-    return (a + 1) + (a < 2) + (-a) + (a && a) + (a, a) + (&a != 0);
+    return (a + 1) + (a < 2) + (-a) + (a && a) + (one(), a) + (&a != 0);
 }
 //--- a.h
 #pragma once
@@ -16,6 +16,7 @@ struct A {
 struct B {};
 int operator+(A, int);
 bool operator<(A, int);
+A one();
 //--- u1.cpp
 // missed
 #include "a.h"

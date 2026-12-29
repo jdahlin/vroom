@@ -41,11 +41,17 @@ sema2-virtual-base-casts.cpp:67:33: error: cannot cast 'Private' to its private 
    67 |     static_cast<int Private::*>(base);
       |                                 ^
 sema2-virtual-base-casts.cpp:62:18: note: declared private here
+sema2-virtual-base-casts.cpp:65:21: warning: expression result unused [-Wunused-value]
+   65 |     (int Private::*)base;
+      |                     ^
+sema2-virtual-base-casts.cpp:66:18: warning: expression result unused [-Wunused-value]
+   66 |     (int Base::*)derived;
+      |                  ^
 sema2-virtual-base-casts.cpp:39:12: error: cannot cast 'V' to 'D' via virtual base 'V' [expr.static.cast]
    39 |     return static_cast<To>(from);
       |            ^
   ...
    43 |     return cast<D *>(v);
-      |            - in instantiation of function template specialization 'cast' requested here
-sema2-virtual-base-casts.cpp:43:12: note: in instantiation of function template specialization 'cast' requested here
-14 errors generated.
+      |            - in instantiation of function template specialization 'cast<D *, V>' requested here
+sema2-virtual-base-casts.cpp:43:12: note: in instantiation of function template specialization 'cast<D *, V>' requested here
+2 warnings and 14 errors generated.

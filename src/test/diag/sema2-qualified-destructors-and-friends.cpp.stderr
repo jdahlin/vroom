@@ -144,7 +144,7 @@ sema2-qualified-destructors-and-friends.cpp:136:22: error: a non-type template p
 sema2-qualified-destructors-and-friends.cpp:138:10: error: type 'n21::X<_Atomic(float)>' of non-type template parameter is not a structural type [temp.param]
   138 | template<X<_Atomic float>> struct C;
       |          ^
-sema2-qualified-destructors-and-friends.cpp:151:91: error: a type invalid with the template's arguments [temp.inst]
+sema2-qualified-destructors-and-friends.cpp:151:91: error: no type named 'T' in 'n23::N::S<int>' [temp.res]
   151 | template<class U> void f(typename N::S<U>::Inner *p) { typedef typename N::S<U>::Inner T; p->N::S<U>::Inner::~T(); }
       |                                                                                           ^
   152 | template void f<int>(N::S<int>::Inner *);
