@@ -228,6 +228,7 @@ bool Lexer::append_string_literal_piece(const char *spelling, size_t length,
 {
     SourceLocation at = piece.location;
     bool error = false;
+    bool is_encoding_reported = false; /* once for a piece, as clang */
     size_t i = 0;
     while (i < length && spelling[i] != '"')
         i++;
@@ -245,16 +246,17 @@ bool Lexer::append_string_literal_piece(const char *spelling, size_t length,
         size_t close = end - delimiter - 1; /* the ')' */
         for (size_t r = open + 1; r < close;) {
             uint32_t code_point = 0;
-            uint32_t n =
-                decode_utf8(bytes_of(spelling + r),
-                            static_cast<uint32_t>(close - r), &code_point);
+            uint32_t n = common::utf8_decode(bytes_of(spelling + r),
+                                             static_cast<uint32_t>(close - r),
+                                             &code_point);
             if (!n) {
-                if (prefix == EncodingPrefix::None)
-                    diagnostics.issue(DiagnosticId::WarnBadStringEncoding, at);
-                else {
-                    diagnostics.issue(DiagnosticId::ErrBadStringEncoding, at);
-                    error = true;
-                }
+                if (!is_encoding_reported)
+                    diagnostics.issue(prefix == EncodingPrefix::None
+                                          ? DiagnosticId::WarnBadStringEncoding
+                                          : DiagnosticId::ErrBadStringEncoding,
+                                      at);
+                is_encoding_reported = true;
+                error |= prefix != EncodingPrefix::None;
                 append_code_unit(static_cast<unsigned char>(spelling[r++]));
                 continue;
             }
@@ -275,12 +277,13 @@ bool Lexer::append_string_literal_piece(const char *spelling, size_t length,
             CChar c = evaluate_c_char(spelling, end, &i, at, prefix);
             error |= c.error;
             if (c.invalid_encoding) {
-                if (prefix == EncodingPrefix::None)
-                    diagnostics.issue(DiagnosticId::WarnBadStringEncoding, at);
-                else {
-                    diagnostics.issue(DiagnosticId::ErrBadStringEncoding, at);
-                    error = true;
-                }
+                if (!is_encoding_reported)
+                    diagnostics.issue(prefix == EncodingPrefix::None
+                                          ? DiagnosticId::WarnBadStringEncoding
+                                          : DiagnosticId::ErrBadStringEncoding,
+                                      at);
+                is_encoding_reported = true;
+                error |= prefix != EncodingPrefix::None;
                 append_code_unit(c.value);
             } else if (c.is_code_point)
                 append_encoded(c.value, prefix);

@@ -247,6 +247,8 @@ struct FileEntry {
     const char *
         comment_position; /* -C: its comments before here are printed or dropped (NULL: none yet) */
     uint32_t
+        comments_checked; /* -Winvalid-utf8: read up to here (comment-encoding.cpp) */
+    uint32_t
         prefix_file; /* its index + 1 among a hidden prefix's files, 0: none */
 };
 
@@ -320,6 +322,7 @@ enum {
     PpWarningKeywordMacro,
     PpWarningUndef,
     PpWarningUnusedMacros,
+    PpWarningInvalidUtf8,
     PpWarningCount
 };
 
@@ -686,6 +689,15 @@ struct Context {
     } while (0)
 
 VPRIV void warning_cache_fill(pp::Context *p);
+
+/* comment-encoding.cpp: -Winvalid-utf8 for the comments of c's file that were
+   not read yet and begin before `to`; the next time begins at `next` */
+VPRIV void comment_encoding_check(pp::Context *p, const pp::PpContext *c,
+                                  uint32_t to, uint32_t next);
+/* ... before the group that is skipped after the token `after`, up to the
+   directive at the token `before` */
+VPRIV void comment_encoding_skip(pp::Context *p, const pp::PpContext *c,
+                                 uint32_t after, uint32_t before);
 
 /* macro.cpp: called while there are unused_macros */
 VPRIV void unused_macro_used(pp::Context *p, uint32_t id);
