@@ -350,9 +350,12 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
         }
     /* e_shnum and st_shndx are 16 bits below SHN_LORESERVE; more needs
        extended numbering (sh_size of section 0, SHT_SYMTAB_SHNDX) */
-    if (ctx->layout.output_sections.size() + 1 >= ld::ShnLoreserve) {
-        ld::error_report(ctx, "too many output sections (%u)",
-                         ctx->layout.output_sections.size() + 1);
+    if (ctx->options.emit_relocations)
+        ld::emitted_relocations_collect(ctx);
+    uint32_t headers =
+        ctx->layout.output_sections.size() + ctx->output.emitted.size() + 1;
+    if (headers >= ld::ShnLoreserve) {
+        ld::error_report(ctx, "too many output sections (%u)", headers);
         return 1;
     }
 
@@ -484,6 +487,8 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     ld::eh_frame_header_write(ctx);
     ld::phase_time_report(ctx, "copy + relocate");
     ld::symbol_table_fill(ctx);
+    ld::parallel_for(ctx->output.emitted_jobs.size(),
+                     ld::emitted_relocations_write, ctx);
     ld::synthetic_sections_write(ctx);
     ld::headers_write(ctx);
     ld::phase_time_report(ctx, "symtab, headers");

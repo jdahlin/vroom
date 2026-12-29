@@ -7,6 +7,7 @@
  * table for O(1) lookup, avoiding long strcmp chains.
  */
 #include <array>
+#include <ctype.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string_view>
@@ -16,6 +17,7 @@
 #include "common/cmdlib.h"
 #include "frontend/cplusplus/compile.h"
 #include "frontend/rust/compile.h"
+#include "driver/clang-options.h"
 #include "driver/options-help.h"
 #include "driver-internal.h"
 #include "ld/usage.h"
@@ -300,11 +302,24 @@ bool handle_language_x(Job *job, const char *, const char *lang)
         job->status = 1;
         return false;
     }
+    /* Objective-C++ is C++ with blocks, its macros and types; what is written
+       with '@', but for an empty @interface, is an error of the C++ front
+       end's ([ext:clang_objective_c]) */
+    bool objective_cxx = !strcmp(lang, "objective-c++") ||
+                         !strcmp(lang, "objective-c++-cpp-output") ||
+                         !strcmp(lang, "objc++-cpp-output");
+    job->objective_cxx = static_cast<int>(objective_cxx);
+    if (!objective_cxx &&
+        (strstr(lang, "objective-c") || strstr(lang, "objc"))) {
+        dprintf(job->errfd, "vcc: error: Objective-C is not supported\n");
+        job->status = 1;
+        return false;
+    }
     job->asm_mode = !strcmp(lang, "assembler-with-cpp");
     job->pch_build = job->pch_emit || !strcmp(lang, "c-header") ||
                      !strcmp(lang, "c++-header");
     if (!strcmp(lang, "c++") || !strcmp(lang, "c++-header") ||
-        !strcmp(lang, "c++-cpp-output")) {
+        !strcmp(lang, "c++-cpp-output") || objective_cxx) {
         if (!job->cxx)
             job->cxx = -1;
     } else if (!job->cxx_given) {
@@ -806,6 +821,75 @@ bool handle_math_errno(Job *job, const char *, const char *)
     return true;
 }
 
+/* the first of a list's items */
+std::string_view until_comma(std::string_view list)
+{
+    return {list.data(), std::min(list.find(','), list.size())};
+}
+
+/* -verify[=PREFIX,PREFIX...], as clang's front end takes it */
+bool handle_verify(Job *job, const char *a, const char *list)
+{
+    pp::Opts &options = job->pp_options;
+    std::string_view rest = "expected";
+    if (a[strlen("-verify")] == '=')
+        rest = list;
+    while (true) {
+        const std::string_view prefix = until_comma(rest);
+        bool valid = !prefix.empty() &&
+                     isalpha(static_cast<unsigned char>(prefix.front()));
+        for (char c : prefix)
+            valid = valid && (isalnum(static_cast<unsigned char>(c)) ||
+                              c == '-' || c == '_');
+        if (!valid) {
+            dprintf(job->errfd,
+                    "error: invalid value '%.*s' in '-verify='\nnote: -verify "
+                    "prefixes must start with a letter and contain only "
+                    "alphanumeric characters, hyphens, and underscores\n",
+                    static_cast<int>(prefix.size()), prefix.data());
+            job->status = 1;
+            return false;
+        }
+        bool known = false;
+        for (const char *each : job->verify_prefixes)
+            known = known || prefix == each;
+        if (!known)
+            job->verify_prefixes.push_back(
+                strndup(prefix.data(), prefix.size()));
+        if (prefix.size() == rest.size())
+            break;
+        rest.remove_prefix(prefix.size() + 1);
+    }
+    options.verify_prefixes = job->verify_prefixes.data();
+    options.verify_prefix_count = static_cast<int>(job->verify_prefixes.size());
+    return true;
+}
+
+bool handle_verify_ignore(Job *job, const char *a, const char *list)
+{
+    constexpr auto levels =
+        std::to_array<std::string_view>({"error", "warning", "remark", "note"});
+    if (a[strlen("-verify-ignore-unexpected")] != '=') {
+        job->pp_options.verify_ignored = 15;
+        return true;
+    }
+    for (std::string_view rest = list;;) {
+        const std::string_view level = until_comma(rest);
+        bool known = false;
+        for (unsigned i = 0; i < levels.size(); i++) {
+            if (level != levels[i])
+                continue;
+            known = true;
+            job->pp_options.verify_ignored |= 1u << i;
+        }
+        if (!known)
+            job->bad_value_option = a;
+        if (level.size() == rest.size())
+            return true;
+        rest.remove_prefix(level.size() + 1);
+    }
+}
+
 bool handle_diag_format(Job *job, const char *, const char *f)
 {
     if (!strcmp(f, "json"))
@@ -1091,6 +1175,8 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     /* Compilation modes and output */
     opt_flag(OptionGroup::Modes, "-E", "Run only the preprocessor.",
              &Job::preprocess_explicit, 1),
+    opt_flag(OptionGroup::Modes, "--preprocess", nullptr,
+             &Job::preprocess_explicit, 1),
     opt_fn(OptionGroup::Modes, "-fsyntax-only", nullptr,
            "Check syntax and semantics without generating code.", ArgKind::Flag,
            handle_syntax_only),
@@ -1112,6 +1198,10 @@ constexpr auto option_defs = std::to_array<OptionDef>({
     opt_flag(OptionGroup::Modes, "-print-targets",
              "Print the processors code is generated for.", &Job::print_targets,
              1),
+    opt_flag(OptionGroup::Modes, "-dumpmachine", "Print the target triple.",
+             &Job::print_triple, 1),
+    opt_flag(OptionGroup::Modes, "-print-target-triple",
+             "Print the target triple.", &Job::print_triple, 1),
     opt_flag(OptionGroup::Modes, "-print-resource-dir",
              "Print the directory whose include/ has the compiler's headers.",
              &Job::print_resource_dir, 1),
@@ -1159,6 +1249,11 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              &Job::dump_defines, 1),
     opt_flag(OptionGroup::Preprocessor, "-H",
              "Show header includes and nesting depth.", &Job::show_includes, 1),
+    opt_flag(OptionGroup::Preprocessor, "--trace-includes", nullptr,
+             &Job::show_includes, 1),
+    opt_flag(OptionGroup::Preprocessor, "-fshow-skipped-includes",
+             "With -H, show the includes a guard or #pragma once skips too.",
+             &Job::show_skipped_includes, 1),
     opt_flag(OptionGroup::Preprocessor, "-C",
              "Preserve comments during preprocessing.", &Job::comments, 1),
     opt_flag(OptionGroup::Preprocessor, "-P",
@@ -1379,6 +1474,18 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              "Show diagnostic IDs.", &Job::show_diagnostic_id, 1),
     opt_flag(OptionGroup::Diagnostics, "-fno-diagnostics-show-id", nullptr,
              &Job::show_diagnostic_id, 0),
+    opt_fn(OptionGroup::Diagnostics, "-verify", nullptr,
+           "Compare the diagnostics with the expected-* comments.",
+           ArgKind::Flag, handle_verify),
+    opt_fn(OptionGroup::Diagnostics, "-verify=", "PREFIXES",
+           "... with the comments of these prefixes.", ArgKind::Equals,
+           handle_verify),
+    opt_fn(OptionGroup::Diagnostics, "-verify-ignore-unexpected", nullptr,
+           "With -verify: diagnostics no comment expects are ignored.",
+           ArgKind::Flag, handle_verify_ignore),
+    opt_fn(OptionGroup::Diagnostics, "-verify-ignore-unexpected=", "LEVELS",
+           "... of these levels (error, warning, remark, note).",
+           ArgKind::Equals, handle_verify_ignore),
     opt_fn(OptionGroup::Diagnostics, "-fdiagnostics-format=", "FMT",
            "Diagnostic output format (text, json, sarif).", ArgKind::Equals,
            handle_diag_format),
@@ -1725,6 +1832,9 @@ constexpr auto option_defs = std::to_array<OptionDef>({
              &Job::pch_content, 1, true),
     opt_flag(OptionGroup::Pch, "-fno-validate-pch", nullptr,
              &Job::pch_no_validate, 1, true),
+    /* (as -fmodules: a header is read as text) */
+    opt_ignore(OptionGroup::Cxx, "-fcxx-modules"),
+    opt_ignore(OptionGroup::Cxx, "-fno-cxx-modules"),
     opt_ignore(OptionGroup::Pch, "-fpch-codegen"),
     opt_ignore(OptionGroup::Pch, "-fpch-debuginfo"),
     opt_ignore(OptionGroup::Pch, "-fno-pch-codegen"),
@@ -1942,18 +2052,27 @@ const char *matching_suffix(const char *path,
 
 bool has_cxx_suffix(const char *path)
 {
-    static constexpr auto cxx_sfx =
-        std::to_array<const char *const>({".cpp", ".cp", ".cc", ".cxx", ".c++",
-                                          ".C", ".hpp", ".hh", ".hxx", ".ii"});
+    static constexpr auto cxx_sfx = std::to_array<const char *const>(
+        {".cpp", ".cp", ".cc", ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx",
+         ".ii", ".mm", ".mii"});
     return matching_suffix(path, cxx_sfx) != nullptr;
 }
 
 bool input_is_source(const char *a)
 {
     static constexpr auto sfx = std::to_array<const char *const>(
-        {".c", ".h", ".i", ".S", ".s", ".sx", ".dts", ".cp", ".cpp", ".cc",
-         ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx", ".ii", ".rs"});
+        {".c",  ".h",   ".i",  ".S",   ".s",   ".sx", ".dts",
+         ".cp", ".cpp", ".cc", ".cxx", ".c++", ".C",  ".hpp",
+         ".hh", ".hxx", ".ii", ".rs",  ".mm",  ".mii"});
     return matching_suffix(a, sfx) != nullptr;
+}
+
+/* the C++ front end's own developer options; -fcxx-exceptions and
+   -fcxx-modules are clang's, in the table */
+bool is_front_end_option(const char *a)
+{
+    return !strncmp(a, "-fcxx-", 6) && strcmp(a, "-fcxx-exceptions") != 0 &&
+           strcmp(a, "-fcxx-modules") != 0;
 }
 
 bool is_cxx_argument(const char *a)
@@ -1969,6 +2088,10 @@ bool is_cxx_argument(const char *a)
         "-fms-compatibility",
         "-faligned-new",
         "-fno-aligned-new",
+        "-faligned-allocation",
+        "-fno-aligned-allocation",
+        "-fsized-deallocation",
+        "-fno-sized-deallocation",
         "-fcheck-uninstantiated-templates",
         "-fno-check-uninstantiated-templates",
         "-fchar8_t",
@@ -1989,7 +2112,7 @@ bool is_cxx_argument(const char *a)
         if (!strcmp(a, entry))
             return true;
     return (a[0] == '-' && a[1] == 'W' && a[2] && a[3] != ',') ||
-           !strncmp(a, "-fcxx-", 6) || cplusplus::limit_name_length(a) ||
+           is_front_end_option(a) || cplusplus::limit_name_length(a) ||
            !strncmp(a, "-fsanitize-address-field-padding=", 33);
 }
 
@@ -2058,6 +2181,10 @@ bool parse_input_file(Job *job, const char *a)
         job->raw_assembler = 1;
     if (!job->language_given)
         job->rust = l > 3 && !strcmp(a + l - 3, ".rs");
+    if (!job->language_given)
+        job->objective_cxx =
+            static_cast<int>((l > 3 && !strcmp(a + l - 3, ".mm")) ||
+                             (l > 4 && !strcmp(a + l - 4, ".mii")));
     if (!job->language_given && has_cxx_suffix(a) && !(job->cxx > 0))
         job->cxx = -1;
     return true;
@@ -2296,7 +2423,7 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
                            sizeof(*job->cxx_arguments)));
             job->cxx_arguments[job->cxx_argument_count++] = a;
             /* the front end's own developer options: nothing here */
-            if (!strncmp(a, "-fcxx-", 6))
+            if (is_front_end_option(a))
                 continue;
             /* (the C++ front end reads it; a C file takes it and clang
                checks its value all the same) */
@@ -2366,6 +2493,12 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             return 1;
         }
 
+        if (a[0] == '-' && a[1] && !is_clang_option(a) && !is_cxx_argument(a)) {
+            dprintf(job->errfd, "clang: error: unknown argument: '%s'\n", a);
+            job->status = 1;
+            return 1;
+        }
+
         /* 6. Input file path or '-'. */
         if (parse_input_file(job, a) && job->input_words) {
             job->input_words->kinds[i] = InputWordKind::Input;
@@ -2412,6 +2545,11 @@ VPRIV int cmdline_check(driver::Job *job, int outfd)
         if (job->linker_version == 2)
             text = ld::help_text;
         dprintf(outfd, "%s", text);
+        job->status = 0;
+        return 1;
+    }
+    if (job->print_triple) {
+        dprintf(outfd, "%s\n", selected_triple(*job));
         job->status = 0;
         return 1;
     }

@@ -20,6 +20,7 @@
 #include "../expression/decltype-type.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../basic/available.h"
 
 namespace cplusplus::sema2
 {
@@ -30,11 +31,107 @@ static Substituted<Type> made(Type t)
     return Optional<Type>(t);
 }
 
-/* [temp.deduct]/8: none, the arguments make the type invalid (nothing
-   is reported) */
-static Substituted<Type> invalid()
+/* [temp.deduct]/8: none, the arguments make a part of the type invalid
+   (nothing is reported) */
+static Substituted<Type> invalid_part()
 {
     return Optional<Type>();
+}
+
+/* ... for no reason that is kept */
+Substituted<Type> Substitution::unexplained()
+{
+    return invalid({});
+}
+
+Substituted<Type> Substitution::invalid(const Invalidity &why)
+{
+    context.invalidity = why;
+    return Optional<Type>();
+}
+
+Failed invalid_type(Context &context, Location at, const char *subclause,
+                    const char *otherwise)
+{
+    Invalidity why = std::exchange(context.invalidity, {});
+    switch (why.cause) {
+    case Invalidity::Cause::Unknown:
+        break;
+    case Invalidity::Cause::NoMembers:
+        return context.ill_formed(at, "basic.lookup.qual",
+                                  "type '{}' cannot be used prior to '::' "
+                                  "because it has no members",
+                                  context.bound_type(why.type));
+    case Invalidity::Cause::NoTypeNamed:
+        if (auto c = context.bound_type(why.type).as_class();
+            c && is_undefined_specialization(*c))
+            return incomplete_variable_type(context, at, Type::of_class(*c));
+        return context.ill_formed(at, "temp.res", "no type named '{}' in '{}'",
+                                  why.name, context.bound_type(why.type));
+    case Invalidity::Cause::NoMemberNamed:
+        return context.ill_formed(at, "temp.res",
+                                  "no member named '{}' in '{}'", why.name,
+                                  context.bound_type(why.type));
+    case Invalidity::Cause::PackIndex:
+        return context.ill_formed(at, "ext:clang_pack_indexing",
+                                  "invalid index {} for pack '{}' of size {}",
+                                  why.index, why.name, why.count);
+    case Invalidity::Cause::BuiltinPackIndex:
+        return context.ill_formed(at, "ext:clang_builtin_templates",
+                                  "a parameter pack may not be accessed at an "
+                                  "out of bounds index");
+    case Invalidity::Cause::NegativeLength:
+        return context.ill_formed(at, "ext:clang_builtin_templates",
+                                  "integer sequences must have non-negative "
+                                  "sequence length");
+    case Invalidity::Cause::TooManyElements:
+        return context.ill_formed(
+            at, "dcl.array", "array is too large ({} elements)",
+            GroupedInteger{static_cast<common::Int128>(why.count)});
+    case Invalidity::Cause::NotStructural:
+        if (Checked allowed = TemplateRules(context).structural(
+                context.bound_type(why.type), at,
+                {.how = StructuralPlace::How::Substituted, .argument = at});
+            !allowed)
+            return allowed.failure();
+        break;
+    case Invalidity::Cause::UnderlyingIncomplete:
+        return context.ill_formed(at, "meta.trans.other",
+                                  "cannot determine underlying type of "
+                                  "incomplete enumeration type '{}'",
+                                  context.bound_type(why.type));
+    case Invalidity::Cause::NotAtomic:
+        return context.ill_formed(at, "ext:clang_atomic", why.atomic_fault,
+                                  context.bound_type(why.type));
+    case Invalidity::Cause::VoidParameter:
+        return context.ill_formed(at, "dcl.fct",
+                                  "argument may not have 'void' type");
+    case Invalidity::Cause::ReferenceToVoid:
+        return context.ill_formed(at, "dcl.ref",
+                                  "cannot form a reference to '{}'",
+                                  context.bound_type(why.type));
+    }
+    return context.ill_formed(at, subclause, "{}", otherwise);
+}
+
+bool is_undefined_specialization(Declaration d)
+{
+    auto c = d.as_class();
+    return c && c->specialization() && !c->is_pattern() && !c->is_defined();
+}
+
+Failed incomplete_variable_type(Context &context, Location at, Type type)
+{
+    auto c = type.as_class();
+    auto made = c ? c->specialization() : none_value;
+    if (!made)
+        return context.ill_formed(at, "basic.def",
+                                  "variable has incomplete type '{}'", type);
+    Failed failed = context.ill_formed(
+        at, "temp.inst", "implicit instantiation of undefined template '{}'",
+        type.unqualified());
+    context.note(made->of().where(), "template is declared here");
+    return failed;
 }
 
 /* [dcl.fct]/6: a function type with a cv-qualifier-seq or a ref-qualifier,
@@ -163,9 +260,11 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         auto item = type(array->element());
         if (!item)
             return item.failure();
-        if (!*item || (*item)->as_reference() || (*item)->is_void() ||
+        if (!*item)
+            return invalid_part();
+        if ((*item)->as_reference() || (*item)->is_void() ||
             (*item)->as_function_type() || abstract_class(**item))
-            return invalid();
+            return unexplained();
         if (array->has_dependent_bound()) {
             ExpressionIndex written = array->dependent_bound();
             Optional<Expression> substituted;
@@ -183,12 +282,12 @@ Substituted<Type> Substitution::type_anew(Type pattern)
                 if (!found)
                     return found.failure();
                 if (!*found)
-                    return invalid();
+                    return invalid_part();
                 VariableBound held = **found;
                 /* ([impl.clang]: "variable length arrays cannot be formed
                    during template argument deduction") */
                 if (held.run_time && context.is_trapping())
-                    return invalid();
+                    return unexplained();
                 if (held.run_time) {
                     if (in_signature)
                         return context.not_yet(
@@ -204,7 +303,7 @@ Substituted<Type> Substitution::type_anew(Type pattern)
             if (!bound)
                 return bound.failure();
             if (!*bound)
-                return invalid();
+                return invalid_part();
             if ((*bound)->is_value_dependent())
                 return made(context.dependent_array_of(**item, **bound));
             /* [dcl.array]/1: "a converted constant expression of type
@@ -214,13 +313,15 @@ Substituted<Type> Substitution::type_anew(Type pattern)
                 Type::fundamental(context.size_type()), **bound, "array size");
             if (!value && value.failure().why == Failure::Diagnosed &&
                 trap.sprung())
-                return invalid();
+                return unexplained();
             if (!value)
                 return value.failure();
             /* [dcl.array]/1: "its value shall be greater than zero" */
-            if (!*value || (**value == ConstantValue{} && !empty_arrays) ||
-                !context.array_fits(**item, (**value).bits()))
-                return invalid();
+            if (!*value || (**value == ConstantValue{} && !empty_arrays))
+                return unexplained();
+            if (!context.array_fits(**item, (**value).bits()))
+                return invalid({.cause = Invalidity::Cause::TooManyElements,
+                                .count = (**value).low});
             return made(context.array_of(**item, (**value).low));
         }
         if (array->is_variable()) {
@@ -244,7 +345,7 @@ Substituted<Type> Substitution::type_anew(Type pattern)
             return made(pattern);
         const TemplateArgument &argument = *found;
         if (argument.kind != TemplateArgumentKind::Type)
-            return invalid();
+            return unexplained();
         Type argument_type = context.bound_type(argument.type);
         /* [dcl.ref]/1: "Cv-qualified references are ill-formed except
            when the cv-qualifiers are introduced through the use of a
@@ -263,7 +364,7 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         if (!valid)
             return valid.failure();
         if (!*valid)
-            return invalid();
+            return invalid_part();
         Specialization id = context.specialization(*constraint);
         Type written = Specializations(context).written(
             id.of(), given.span(),
@@ -283,9 +384,10 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         auto pointee = type(pointer->pointee());
         if (!pointee)
             return pointee.failure();
-        if (!*pointee || (*pointee)->as_reference() ||
-            of_object_function(**pointee))
-            return invalid();
+        if (!*pointee)
+            return invalid_part();
+        if ((*pointee)->as_reference() || of_object_function(**pointee))
+            return unexplained();
         Type pointer_made = context.pointer_to(**pointee);
         if (unqualified.is_narrow_pointer() &&
             !pointer_made.is_narrow_pointer())
@@ -302,12 +404,14 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         if (!value)
             return value.failure();
         if (!*value)
-            return invalid();
+            return invalid_part();
         auto fault = atomic_value_fault(context, **value);
         if (!fault)
             return fault.failure();
         if (*fault)
-            return invalid();
+            return invalid({.cause = Invalidity::Cause::NotAtomic,
+                            .type = (**value).stored(),
+                            .atomic_fault = **fault});
         return made(context.atomic_of(**value).qualified(cv));
     }
     if (auto pointer = unqualified.as_member_pointer()) {
@@ -320,10 +424,11 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         /* [temp.deduct]/11: a "pointer to member of T" of a T that is no
            class type is invalid; [dcl.mptr]/3: nor to a member of
            reference type or cv void */
-        if (!*of || !*member ||
-            (!(*of)->as_class() && !(*of)->is_dependent()) ||
+        if (!*of || !*member)
+            return invalid_part();
+        if ((!(*of)->as_class() && !(*of)->is_dependent()) ||
             (*member)->as_reference() || (*member)->is_void())
-            return invalid();
+            return unexplained();
         return made(context.member_pointer_to((*of)->unqualified(), **member)
                         .qualified(cv));
     }
@@ -331,9 +436,13 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         auto referred = type(reference->referred());
         if (!referred)
             return referred.failure();
-        if (!*referred || (*referred)->is_void() ||
-            of_object_function(**referred))
-            return invalid();
+        if (*referred && (*referred)->is_void())
+            return invalid({.cause = Invalidity::Cause::ReferenceToVoid,
+                            .type = (*referred)->unqualified().stored()});
+        if (!*referred)
+            return invalid_part();
+        if (of_object_function(**referred))
+            return unexplained();
         /* [dcl.ref]/6: reference collapsing */
         return made(context.reference_to(**referred, reference->is_lvalue()));
     }
@@ -342,7 +451,7 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         if (!instance)
             return instance.failure();
         if (!*instance)
-            return invalid();
+            return invalid_part();
         /* (an array's are its elements', [basic.type.qualifier]/3; a
            reference's or function type's, ignored) */
         if ((*instance)->as_reference() || (*instance)->as_function_type())
@@ -354,7 +463,7 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         if (!named)
             return named.failure();
         if (!*named)
-            return invalid();
+            return invalid_part();
         /* (cv-qualifiers on a reference or function type named through a
            typedef-name are ignored: [dcl.ref]/1, [dcl.fct]/7) */
         if ((*named)->as_reference() || (*named)->as_function_type())
@@ -371,15 +480,21 @@ Substituted<Type> Substitution::type_anew(Type pattern)
         if (!operand)
             return operand.failure();
         if (!*operand)
-            return invalid();
+            return invalid_part();
         if (transformation->which == TypeTransformation::AliasNamed)
             return made(context.qualified(**operand, cv));
         Diagnostics::Trap trap(context);
         auto transformed = TypeTransformationRules(context).transformed(
             point, transformation->which, **operand);
         /* (a refusal is no substitution failure) */
-        if (!transformed && !transformed.unsupported() && trap.sprung())
-            return invalid();
+        bool refused = !transformed && !transformed.unsupported();
+        if (refused && trap.sprung() && (*operand)->is_enumeration() &&
+            transformation->which == TypeTransformation::UnderlyingType &&
+            !(*operand)->is_complete())
+            return invalid({.cause = Invalidity::Cause::UnderlyingIncomplete,
+                            .type = (*operand)->stored()});
+        if (refused && trap.sprung())
+            return unexplained();
         if (!transformed)
             return transformed.failure();
         if (transformed->as_reference() || transformed->as_function_type())
@@ -394,7 +509,7 @@ Substituted<Type> Substitution::type_anew(Type pattern)
             if (!found)
                 return made(pattern);
             if (found->kind != TemplateArgumentKind::Template)
-                return invalid();
+                return unexplained();
             return made(context.deduced_class(context.named_template(*found))
                             .qualified(cv));
         }
@@ -437,11 +552,15 @@ Substituted<Type> Substitution::pack_indexed_type(Type written, CvQualifiers cv)
     UnexpandedPacks named;
     unexpanded_packs(context, pattern, named);
     Diagnostics::Trap trap(context);
+    past_pack = none_value;
     auto chosen = pack_element(named, context.expression(written.pack_index()));
     /* ([temp.deduct]/8: an index past the pack's end makes the type
        invalid) */
-    if (!chosen && !chosen.unsupported() && trap.sprung())
-        return invalid();
+    if (!chosen && !chosen.unsupported() && past_pack)
+        return invalid(*past_pack);
+    if (!chosen && !chosen.unsupported() &&
+        (trap.sprung() || (partial && mixed)))
+        return unexplained();
     if (!chosen)
         return chosen.failure();
     Restore<Optional<uint32_t>> at(element, chosen->element);
@@ -449,7 +568,7 @@ Substituted<Type> Substitution::pack_indexed_type(Type written, CvQualifiers cv)
     if (!one)
         return one.failure();
     if (!*one)
-        return invalid();
+        return invalid_part();
     Type result = **one;
     if (!chosen->element)
         result = context.pack_indexed(result, chosen->index);
@@ -484,7 +603,7 @@ Substituted<Type> Substitution::decltype_type(Expression operand,
     if (!e)
         return e.failure();
     if (!*e)
-        return invalid();
+        return invalid_part();
     if ((*e)->is_type_dependent() || (*e)->is_value_dependent()) {
         if (operand.parentheses() != 0 && (*e)->parentheses() == 0)
             context.parenthesized(**e);
@@ -516,7 +635,7 @@ Substituted<Type> Substitution::written_name(Type written)
         if (!enclosing)
             return enclosing.failure();
         if (!*enclosing)
-            return invalid();
+            return invalid_part();
         qualifier = **enclosing;
     }
     Optional<SpecializationIndex> list_index;
@@ -526,7 +645,7 @@ Substituted<Type> Substitution::written_name(Type written)
         if (!valid)
             return valid.failure();
         if (!*valid)
-            return invalid();
+            return invalid_part();
         TemplateArgument list = Specializations(context).pack(given.span());
         list_index = context.elements(list).index();
     }
@@ -623,7 +742,7 @@ Substituted<Type> Substitution::member_type(Type written)
     if (!named)
         return named.failure();
     if (!*named)
-        return invalid();
+        return invalid_part();
     auto parts = (*named)->as_dependent_name();
     Optional<Declaration> named_in = member_alias;
     if (!named_in)
@@ -637,7 +756,8 @@ Substituted<Type> Substitution::member_type(Type written)
     }
     auto c = parts->qualifier.as_class();
     if (!c)
-        return invalid();
+        return invalid({.cause = Invalidity::Cause::NoMembers,
+                        .type = parts->qualifier.stored()});
     /* [temp.inst]/2: its members are needed */
     if (Checked complete = TemplateRules(context).complete(*c); !complete)
         return complete.failure();
@@ -650,8 +770,14 @@ Substituted<Type> Substitution::member_type(Type written)
        it */
     if (!first && c->is_pattern() && c->dependent_base_count())
         return made(**named);
+    if (!first && parts->arguments)
+        return invalid({.cause = Invalidity::Cause::NoMemberNamed,
+                        .type = parts->qualifier.stored(),
+                        .name = parts->name});
     if (!first)
-        return invalid();
+        return invalid({.cause = Invalidity::Cause::NoTypeNamed,
+                        .type = parts->qualifier.stored(),
+                        .name = parts->name});
     if (first->as_type_alias())
         if (Checked reached = reached_alias(first->symbol_attributes().alias());
             !reached)
@@ -678,10 +804,14 @@ Substituted<Type> Substitution::member_type(Type written)
         Checked checked = AccessRules(context).accessible_found(point, *found);
         /* (a refusal is no substitution failure) */
         if (!checked && !checked.unsupported() && trap.sprung())
-            return invalid();
+            return unexplained();
         if (!checked)
             return checked.failure();
     }
+    if (Checked usable =
+            available(context, alias_place.value_or(point), *first);
+        !usable)
+        return usable.failure();
     /* [dcl.type.elab]: "enum" names an enumeration, a class-key a class of
        its kind, neither a typedef-name */
     if (parts->keyword != ElaboratedKeyword::None && first->as_type_alias() &&
@@ -704,7 +834,7 @@ Substituted<Type> Substitution::member_type(Type written)
         break;
     case ElaboratedKeyword::Enum:
         if (!first->as_enumeration())
-            return invalid();
+            return unexplained();
         break;
     case ElaboratedKeyword::Class:
     case ElaboratedKeyword::Union: {
@@ -713,7 +843,7 @@ Substituted<Type> Substitution::member_type(Type written)
         auto member = first->as_class();
         if (!member || (member->key() == ClassKey::Union) !=
                            (parts->keyword == ElaboratedKeyword::Union))
-            return invalid();
+            return unexplained();
         break;
     }
     }
@@ -723,7 +853,7 @@ Substituted<Type> Substitution::member_type(Type written)
     if (!names_class && !of_base && parts->keyword == ElaboratedKeyword::None &&
         found->is_injected() && names_own_class(*found, *c)) {
         if (context.is_trapping())
-            return invalid();
+            return unexplained();
         const char *what = "type";
         const char *keyword = "typename";
         if (parts->arguments) {
@@ -741,7 +871,7 @@ Substituted<Type> Substitution::member_type(Type written)
         Optional<Template> of = injected_template(*first);
         if (!of || (of->templated() != DeclarationKind::Class &&
                     of->templated() != DeclarationKind::TypeAlias))
-            return invalid();
+            return unexplained();
         ScratchFrame<TemplateArgument> given(context.scratch);
         for (TemplateArgument argument :
              context.specialization(*parts->arguments).arguments())
@@ -750,7 +880,7 @@ Substituted<Type> Substitution::member_type(Type written)
         if (!valid)
             return valid.failure();
         if (!*valid)
-            return invalid();
+            return invalid_part();
         return template_type(*of, given);
     }
     if (auto member = first->as_class())
@@ -759,7 +889,7 @@ Substituted<Type> Substitution::member_type(Type written)
         return made(Type::of_enumeration(*enumeration));
     if (auto aliased = first->as_type_alias())
         return made(*aliased);
-    return invalid();
+    return unexplained();
 }
 
 /* [temp.deduct]/8: a constraint check `trap` holds the diagnostics of,
@@ -801,7 +931,7 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
             if (!valid)
                 return valid.failure();
             if (!*valid)
-                return invalid();
+                return invalid_part();
             auto parts = context.bound_type(found->type).as_dependent_name();
             Type listed = Specializations(context).written(of, given.span());
             return made(context.dependent_name_type(
@@ -809,7 +939,7 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
                 listed.as_dependent_specialization()));
         }
         if (found && found->kind != TemplateArgumentKind::Template)
-            return invalid();
+            return unexplained();
         if (found && of.constraint()) {
             ScratchFrame<TemplateArgument> own(context.scratch);
             auto valid = substituted_matched_prefix(written, own);
@@ -818,7 +948,7 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
             if (!valid)
                 return valid.failure();
             if (!*valid)
-                return invalid();
+                return invalid_part();
             Diagnostics::Trap trap(context);
             auto held = held_in_trap(
                 trap, TemplateRules(context).parameter_constraints_hold(of, own,
@@ -826,7 +956,7 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
             if (!held)
                 return held.failure();
             if (!*held)
-                return invalid();
+                return invalid_part();
         }
         if (found) {
             of = context.named_template(*found);
@@ -838,8 +968,13 @@ Substituted<Type> Substitution::specialization_type(SpecializationIndex written)
     if (!valid)
         return valid.failure();
     if (!*valid)
-        return invalid();
-    return template_type(of, given);
+        return invalid_part();
+    auto substituted = template_type(of, given);
+    auto left_out = context.specialization(written).left_out();
+    if (left_out && !named && substituted && *substituted &&
+        of.templated() == DeclarationKind::Class)
+        Specializations(context).left_out(**substituted, *left_out);
+    return substituted;
 }
 
 Optional<Specialization> Substitution::guided_class(Template of) const
@@ -865,12 +1000,13 @@ Substitution::template_type(Template of, ScratchFrame<TemplateArgument> &given)
         return made(Specializations(context).written(of, given.span()));
     if (auto builtin = context.builtin_template_of(of)) {
         Diagnostics::Trap trap(context);
+        context.invalidity = {};
         auto applied = TemplateRules(context).builtin_template_type(
             *builtin, of, given, point);
         if (!applied && applied.failure().why == Failure::Diagnosed &&
             trap.sprung()) {
             trap.answered();
-            return invalid();
+            return Optional<Type>();
         }
         if (!applied)
             return applied.failure();
@@ -890,7 +1026,7 @@ Substitution::template_type(Template of, ScratchFrame<TemplateArgument> &given)
             if (!held)
                 return held.failure();
             if (!*held)
-                return invalid();
+                return invalid_part();
         }
         AliasAlignment named;
         auto aliased = TemplateRules(context).aliased_type(
@@ -915,7 +1051,7 @@ Substitution::template_type(Template of, ScratchFrame<TemplateArgument> &given)
         if (!holds)
             return holds.failure();
         if (!*holds)
-            return invalid();
+            return invalid_part();
     }
     auto instance =
         TemplateRules(context).class_specialization(of, given.span(), point);
@@ -937,12 +1073,12 @@ Substituted<FunctionParameters> Substitution::parameters(Function pattern)
             ScratchFrame<Type> types(context.scratch);
             mixed = false;
             auto valid = expand_parameter(parameter.type, types);
-            if (!valid)
+            if (!valid && !mixed)
                 return valid.failure();
             /* (an expansion of a pack of the class and one of its member
                template: kept as written, both substituted with the
                template's arguments) */
-            if (!*valid && mixed) {
+            if (mixed && !(valid && *valid)) {
                 mixed = false;
                 parameter_types.append(parameter.type);
                 of_this = 1;
@@ -989,7 +1125,7 @@ Substituted<Type> Substitution::function_type(FunctionType pattern)
     if (!returns || !*returns)
         return returns;
     if ((*returns)->as_array() || (*returns)->as_function_type())
-        return invalid();
+        return unexplained();
     ScratchFrame<Type> parameters(context.scratch);
     Restore<bool> of_this(array_adjusted, false);
     for (Type parameter : pattern.parameter_types()) {
@@ -997,7 +1133,7 @@ Substituted<Type> Substitution::function_type(FunctionType pattern)
         if (!valid)
             return valid.failure();
         if (!*valid)
-            return invalid();
+            return invalid_part();
     }
     FunctionQualifiers qualifiers = pattern.qualifiers();
     Optional<Expression> condition;
@@ -1048,7 +1184,7 @@ Substituted<Type> Substitution::bit_int_type_of(Type pattern, CvQualifiers cv)
         DeclarationRules(context).bit_int_of_width(*width, is_unsigned, point);
     /* (a refusal is no substitution failure) */
     if (!type && !type.unsupported() && trap.sprung())
-        return invalid();
+        return unexplained();
     if (!type)
         return type.failure();
     return made(type->qualified(cv));
@@ -1060,7 +1196,7 @@ Substituted<Type> Substitution::vector_type(VectorType pattern, CvQualifiers cv)
     if (!lane)
         return lane.failure();
     if (!*lane)
-        return invalid();
+        return invalid_part();
     Type of = context.unqualified(**lane);
     bool extended = pattern.is_extended();
     Optional<Expression> size;
@@ -1075,7 +1211,7 @@ Substituted<Type> Substitution::vector_type(VectorType pattern, CvQualifiers cv)
         size = *written;
     }
     if (!of.is_dependent() && !is_lane_type(of, extended))
-        return invalid();
+        return unexplained();
     if (!size)
         return made(
             context.vector_of(of, pattern.lanes(), extended).qualified(cv));
@@ -1083,7 +1219,7 @@ Substituted<Type> Substitution::vector_type(VectorType pattern, CvQualifiers cv)
     auto lanes = vector_lanes(context, point, of, *size, extended);
     /* (a refusal is no substitution failure) */
     if (!lanes && !lanes.unsupported() && trap.sprung())
-        return invalid();
+        return unexplained();
     if (!lanes)
         return lanes.failure();
     return made(context.vector_of(of, *lanes, extended).qualified(cv));
@@ -1111,7 +1247,7 @@ Substituted<Type> Substitution::parameter_type(Type pattern)
     /* [temp.deduct]/11: "Attempting to create a function type in which a
        parameter has a type of void" */
     if ((*substituted)->is_void())
-        return invalid();
+        return unexplained();
     /* [dcl.fct]/5: an argument's array or function type, adjusted */
     array_adjusted = array_adjusted || (*substituted)->as_array();
     return made(context.adjusted_parameter(**substituted));

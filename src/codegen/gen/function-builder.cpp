@@ -1817,23 +1817,6 @@ void FunctionBuilder::personality(uint32_t symbol)
     f->personality = symbol;
 }
 
-Value FunctionBuilder::filter_pad(Label pad, const uint32_t *types,
-                                  uint32_t count, Value *selector)
-{
-    place(pad);
-    f->blocks[f->block_count - 1].flags |= vir::VirBlockFlagLpad;
-    /* cleanup, the words of the one clause, the filter and its types */
-    std::array<uint32_t, 3 + 64> clauses = {1, 1 + count,
-                                            vir::LANDINGPAD_FILTER | count};
-    for (uint32_t i = 0; i < count; i++)
-        clauses[3 + i] = types[i] + 1;
-    uint32_t list = vir::extra_add(f, clauses.data(), 3 + count);
-    Value made = emit<vir::Op::Landingpad>(0, vir::Extra{list});
-    Value exception = emit<vir::Op::Proj>(vir::Type::Ptr, 0, made, 0);
-    *selector = emit<vir::Op::Proj>(vir::Type::I32, 0, made, 1);
-    return exception;
-}
-
 Value FunctionBuilder::landing_pad(Label pad, bool catch_all)
 {
     place(pad);
@@ -1852,7 +1835,8 @@ Value FunctionBuilder::landing_pad(Label pad, bool catch_all)
 
 Value FunctionBuilder::landing_pad(Label pad, const uint32_t *types,
                                    uint32_t count, bool cleanup,
-                                   Value &selector)
+                                   Value &selector,
+                                   std::optional<ExceptionFilter> filter)
 {
     place(pad);
     f->blocks[f->block_count - 1].flags |= vir::VirBlockFlagLpad;
@@ -1860,13 +1844,25 @@ Value FunctionBuilder::landing_pad(Label pad, const uint32_t *types,
     if (cleanup)
         flags = 1;
     uint32_t list = vir::extra_add(f, &flags, 1);
-    vir::extra_add(f, &count, 1);
+    /* (the clauses are counted in words) */
+    uint32_t words = count;
+    if (filter)
+        words += 1 + filter->count;
+    vir::extra_add(f, &words, 1);
     for (uint32_t i = 0; i < count; i++) {
         /* a clause is the symbol's reference + 1 */
         uint32_t clause = 0;
         if (types[i])
             clause = types[i] + 1;
         vir::extra_add(f, &clause, 1);
+    }
+    if (filter) {
+        uint32_t clause = vir::LANDINGPAD_FILTER | filter->count;
+        vir::extra_add(f, &clause, 1);
+        for (uint32_t i = 0; i < filter->count; i++) {
+            clause = filter->types[i] + 1;
+            vir::extra_add(f, &clause, 1);
+        }
     }
     Value made = emit<vir::Op::Landingpad>(0, vir::Extra{list});
     selector = emit<vir::Op::Proj>(vir::Type::I32, 0, made, 1);

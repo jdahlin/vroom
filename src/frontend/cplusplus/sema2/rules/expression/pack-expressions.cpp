@@ -42,8 +42,9 @@ Analysed<Expression> ExpressionRules::pack_expansion(SyntaxElement ellipsis,
    checked where the pack's elements are known (pack-expansion.cpp) */
 Analysed<Expression> ExpressionRules::pack_index(SyntaxElement written)
 {
-    context.extension_warning(context.location(written), "c++26-extensions",
-                              "pack indexing is a C++2c extension");
+    if (!context.has(LanguageFeature::PackIndexing))
+        context.extension_warning(context.location(written), "c++26-extensions",
+                                  "pack indexing is a C++2c extension");
     auto index = expression(written);
     if (!index || index->is_value_dependent())
         return index;
@@ -203,6 +204,7 @@ Analysed<Expression> ExpressionRules::sizeof_pack(SyntaxElement written,
         }
         auto variable = named->as_variable();
         if (variable && variable->type().as_pack_expansion()) {
+            context.reference(*variable);
             Expression value =
                 new (context) VariableName(identifier, *variable);
             return new (context) PackCount(at, size, value, value.type());
@@ -211,9 +213,8 @@ Analysed<Expression> ExpressionRules::sizeof_pack(SyntaxElement written,
         auto member = named->as_data_member();
         if (auto lambda = context.active_lambda();
             member && member->type().as_pack_expansion() && lambda) {
-            Expression value = data_member_access(
-                at, LambdaRules::closure_object(context, at, *lambda), *member,
-                false);
+            Expression value =
+                LambdaRules(context).member_of_closure(at, *lambda, *member);
             return new (context) PackCount(at, size, value, value.type());
         }
         /* (a template template-parameter pack: by its place alone) */

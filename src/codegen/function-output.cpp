@@ -178,6 +178,48 @@ static void sym_section_comdat(cc::Unit *c, common::Buffer *b, uint32_t s,
     comdat_signature_append(c, b, s);
 }
 
+/* ELF: whether s's section is in a COMDAT group: a global symbol's own, or the one it is given */
+static bool symbol_is_grouped(cc::Unit *c, uint32_t s, const SymbolInfo &y)
+{
+    bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
+    return (global && (y.flags & cc::AstSymbolFlagComdat)) ||
+           codegen_symbol_attributes(c, s)->comdat;
+}
+
+VPRIV void codegen_jump_table_section_append(cc::Unit *c, common::Buffer *b,
+                                             uint32_t s)
+{
+    bool grouped = symbol_is_grouped(c, s, SymbolInfo::of(c, s, false));
+    if (CODEGEN_IS_WIN64(c)) {
+        common::vtext_string_append(b, "\t.pushsection\t.rdata,\"dr\"");
+        /* (dropped with the function: the table's words are relocations
+           against its section) */
+        const Attrs *a = codegen_symbol_attributes(c, s);
+        if (a->comdat) {
+            common::buffer_format_append(b, ",associative,\"%s\"",
+                                         c->strs[a->comdat - 1].s);
+        } else if (!a->section && (grouped || (c->o->sections & 1))) {
+            common::vtext_string_append(b, ",associative,");
+            codegen_symbol_name_append(c, b, s);
+        }
+        common::vtext_char_append(b, '\n');
+        return;
+    }
+    if (!grouped && !(c->o->sections & 1)) {
+        common::vtext_string_append(
+            b, "\t.pushsection\t.rodata,\"a\",@progbits\n");
+        return;
+    }
+    common::vtext_string_append(b, "\t.pushsection\t");
+    codegen_symbol_name_append(c, b, s, ".rodata.");
+    if (grouped) {
+        common::vtext_string_append(b, ",\"aG\",@progbits,");
+        comdat_signature_append(c, b, s);
+    } else {
+        common::vtext_string_append(b, ",\"a\",@progbits\n");
+    }
+}
+
 /* whether `name` is `base` or base.SUFFIX */
 static bool section_name_is_of(const char *name, const char *base)
 {
@@ -325,10 +367,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
             align = std::max(align, uint32_t{4});
     }
     size_t h = codegen_item_open(e, CodegenItemText);
-    /* (a local symbol's: the one it is given alone) */
-    bool grouped =
-        !CODEGEN_IS_DARWIN(c) &&
-        ((global && (y.flags & cc::AstSymbolFlagComdat)) || a->comdat);
+    bool grouped = !CODEGEN_IS_DARWIN(c) && symbol_is_grouped(c, s, y);
     /* [ext:gnu_attributes] retain: a section of its own that --gc-sections
        keeps, as clang */
     bool retained = !CODEGEN_IS_WIN64(c) && !CODEGEN_IS_DARWIN(c) &&

@@ -4,12 +4,12 @@ sema2-coroutine-recovery.cpp:40:18: error: no member named 'initial_suspend' in 
 sema2-coroutine-recovery.cpp:42:5: error: no member named 'yield_value' in 'no_initial' [expr.yield]
    42 |     co_yield 0;
       |     ^
-sema2-coroutine-recovery.cpp:50:16: error: no viable conversion from 'int' to 'made<plain>' [dcl.init]
+sema2-coroutine-recovery.cpp:50:16: error: no viable conversion from returned value of type 'int' to function return type 'made<plain>' [dcl.init]
    50 |         return 0;
       |                ^
-sema2-coroutine-recovery.cpp:51:5: error: no matching function for call [over.match.viable]
+sema2-coroutine-recovery.cpp:51:15: error: cannot initialize a parameter of type 'int' with an lvalue of type 'const char[1]' [dcl.init]
    51 |     co_return "";
-      |     ^
+      |               ^
 sema2-coroutine-recovery.cpp:50:9: error: return statement not allowed in coroutine; did you mean 'co_return'? [stmt.return.coroutine]
    50 |         return 0;
       |         ^
@@ -68,14 +68,14 @@ sema2-coroutine-recovery.cpp:102:7: error: return type of 'await_suspend' is req
   107 |     co_await suspends<bool &>{};
       |     - call to 'await_suspend' implicitly required by coroutine function here
 sema2-coroutine-recovery.cpp:107:5: note: call to 'await_suspend' implicitly required by coroutine function here
-sema2-coroutine-recovery.cpp:115:34: error: call to deleted constructor of 'uncopied' [dcl.fct.def.delete]
+sema2-coroutine-recovery.cpp:115:34: error: call to deleted constructor of 'uncopied<0>' [dcl.fct.def.delete]
   113 |     uncopied(const uncopied &) = delete;
       |     - 'uncopied' has been explicitly marked deleted here
   114 | };
   115 | template <class T, class U> task copies(T, U)
       |                                  ^
 sema2-coroutine-recovery.cpp:113:5: note: 'uncopied' has been explicitly marked deleted here
-sema2-coroutine-recovery.cpp:115:34: error: call to deleted constructor of 'uncopied' [dcl.fct.def.delete]
+sema2-coroutine-recovery.cpp:115:34: error: call to deleted constructor of 'uncopied<1>' [dcl.fct.def.delete]
   113 |     uncopied(const uncopied &) = delete;
       |     - 'uncopied' has been explicitly marked deleted here
   114 | };
@@ -89,7 +89,7 @@ sema2-coroutine-recovery.cpp:119:15: note: in instantiation of function template
 sema2-coroutine-recovery.cpp:128:9: error: call to function 'operator co_await' that is neither visible in the template definition nor found by argument-dependent lookup [temp.dep.candidate]
   128 |         co_await typename T::type{};
       |         ^
-sema2-coroutine-recovery.cpp:137:10: note: in instantiation of member function 'late::s::m' requested here
+sema2-coroutine-recovery.cpp:137:10: note: in instantiation of member function 'late::s<names_a>::m' requested here
   137 | template struct late::s<names_a>;
       |          ^
 sema2-coroutine-recovery.cpp:141:27: error: 'co_await' cannot be used outside a function [expr.await]
@@ -103,7 +103,7 @@ sema2-coroutine-recovery.cpp:149:23: error: static assertion failed due to requi
       |                       ^         - expression evaluates to '4 == 1'
   ...
   152 | template struct asserts<int>;
-      |          - in instantiation of member function 'asserts::f' requested here
+      |          - in instantiation of member function 'asserts<int>::f' requested here
 sema2-coroutine-recovery.cpp:149:33: note: expression evaluates to '4 == 1'
-sema2-coroutine-recovery.cpp:152:10: note: in instantiation of member function 'asserts::f' requested here
+sema2-coroutine-recovery.cpp:152:10: note: in instantiation of member function 'asserts<int>::f' requested here
 20 errors generated.

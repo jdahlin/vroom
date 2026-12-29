@@ -446,7 +446,8 @@ enum class DependentConstruct : uint8_t {
     Subobject,
     BracedSubobject,
     DecayCopy, /* P0849R8 (C++23): auto(x), of a dependent type */
-    BracedDecayCopy
+    BracedDecayCopy,
+    Cast /* [expr.type.conv]: T(args), not the initializer of an entity */
 };
 
 /* [ext:gnu_vector_size], [ext:clang_ext_vector_type]: what a

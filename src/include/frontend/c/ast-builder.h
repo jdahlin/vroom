@@ -116,7 +116,7 @@ cc::AstQualifiedType ast_builder_type_debug_enum(
 uint32_t ast_builder_debug_enumerator(cc::Unit *unit, const char *name,
                                       size_t length, int64_t value);
 /* the namespaces a symbol is in, outermost first, "a::b"; an unnamed one is
-   "?" */
+   "?", an inline one has a "+" before its name */
 void ast_builder_symbol_debug_scope(cc::Unit *unit, uint32_t s,
                                     const char *scope, size_t length);
 /* a class's direct virtual bases: count pairs of (the base's struct, the
@@ -125,6 +125,18 @@ void ast_builder_type_record_debug_virtual_bases(cc::Unit *unit,
                                                  cc::AstQualifiedType record,
                                                  const uint32_t *pairs,
                                                  uint32_t count);
+/* a type char32_t or the like, distinct from `underlying`, for -g alone */
+cc::AstQualifiedType
+ast_builder_type_debug_character(cc::Unit *unit, const char *name,
+                                 size_t length,
+                                 cc::AstQualifiedType underlying);
+/* a string for an AstDebugChild */
+uint32_t ast_builder_debug_string(cc::Unit *unit, const char *text,
+                                  size_t length);
+void ast_builder_type_record_debug_children(cc::Unit *unit,
+                                            cc::AstQualifiedType record,
+                                            const cc::AstDebugChild *children,
+                                            uint32_t count);
 /* a class's name with its template arguments, and its namespaces */
 void ast_builder_type_record_debug_name(cc::Unit *unit,
                                         cc::AstQualifiedType record,

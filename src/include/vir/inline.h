@@ -34,6 +34,8 @@ struct InlineHost {
        with musttail calls of its own (LLVM inlines both: the copy leaves no
        frame to tail call from) */
     bool (*always)(void *context, uint32_t symbol);
+    /* f's own */
+    uint32_t symbol;
     /* whether no call of symbol returns, by its body: every way through it
        ends in a trap or another such call, or throws */
     bool (*never_returns)(void *context, uint32_t symbol);
@@ -65,6 +67,11 @@ uint32_t inline_optimized_cost(const vir::Function *g,
 /* f's `unwind`s are `resume`s: f is compiled now, and copied nowhere any more.  The selector's
    load goes with it */
 void unwinds_resume(vir::Function *f);
+
+/* the places f's slots propose (SPEC-vir.md 6.8), without the gaps that slots no longer used left:
+   slots at one place stay at their distances, others stay apart.  A copy of f takes no more of its
+   caller's frame then than it uses, and those made at different calls overlie each other */
+void slot_places_pack(vir::Function *f);
 
 /* f canonical, canonical again afterwards; the number of calls replaced.
    A failure (vir::is_failed) leaves f unusable */

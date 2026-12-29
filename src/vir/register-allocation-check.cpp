@@ -323,7 +323,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
     uint32_t pos = o->block_offsets[b],
              e = o->block_offsets[f->block_count + 1 + b],
              eend = o->block_offsets[f->block_count + 2 + b];
-    std::array<uint32_t, 512> ops;
+    std::array<uint32_t, OPERANDS_MAX> ops;
     std::array<char, 40> t1;
     std::array<char, 40> t2;
     std::array<char, 16> t3;
@@ -354,7 +354,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
         vir::OperandIterator it{};
         uint32_t *p = nullptr, n = 0;
         bool swapped = false;
-        std::array<uint8_t, 512> rr;
+        std::array<uint8_t, OPERANDS_MAX> rr;
 
         vir::alloc_check_observe(c, b, i, vir::ObservePoint::BeforeEdits, st);
 
@@ -450,7 +450,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
             fx = vir::fix_none();
         }
         it = vir::operand_iterator(f, &in, false);
-        while ((p = vir::operand_iterator_next(&it)) && n < 512) {
+        while ((p = vir::operand_iterator_next(&it)) && n < OPERANDS_MAX) {
             if (f->insns[*p].type == vir::Type::Multi)
                 continue; /* a call's results are read by its projs, from registers */
             ops[n] = *p;

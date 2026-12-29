@@ -269,6 +269,134 @@ void user_directory_that_is_systems()
     CHECK(run({LINUX, "-fsyntax-only", "-Isecond", "-Ifirst", "-Isecond", "two.c"}) == 0);
 }
 
+/* clang's other spellings of -E and -H, and with -H the files a guard skips, as deep as one read there */
+void included_files()
+{
+    write_text("inner.h", "#ifndef INNER\n#define INNER\n#endif\n");
+    write_text("outer.h", "#pragma once\n#include \"inner.h\"\n#include \"inner.h\"\n");
+    write_text("tree.cc", "#include \"outer.h\"\n#include \"outer.h\"\n#include \"inner.h\"\n");
+    CHECK(run({LINUX, "--preprocess", "--trace-includes", "tree.cc"}) == 0);
+    CHECK(contains("out", "# 1 \"tree.cc\""));
+    CHECK(contains("messages", ". ./outer.h\n.. ./inner.h\n") ||
+          contains("messages", ". outer.h\n.. inner.h\n"));
+    CHECK(!contains("messages", "inner.h\n."));
+    CHECK(run({LINUX, "-E", "-H", "-fshow-skipped-includes", "tree.cc"}) == 0);
+    CHECK(contains("messages",
+                   ". ./outer.h\n.. ./inner.h\n.. ./inner.h\n. ./outer.h\n. ./inner.h\n") ||
+          contains("messages",
+                   ". outer.h\n.. inner.h\n.. inner.h\n. outer.h\n. inner.h\n"));
+}
+
+/* clang's options among the front end's own -fcxx- ones, and what vcc refuses so that a build system's
+   probe of it gets a true answer */
+void clang_front_end_options()
+{
+    CHECK(run({LINUX, "-x", "c++", "-c", "-fmodules", "-fcxx-modules", "-fcxx-exceptions", "a.c"}) == 0);
+    CHECK(run({LINUX, "-x", "c++", "-c", "-fcxx-not-an-option", "a.c"}) != 0);
+    CHECK(run({LINUX, "-x", "c++", "-c", "-Wno-deprecated", "-fno-sized-deallocation", "-fno-aligned-allocation", "a.c"}) == 0);
+    CHECK(!contains("messages", "warning"));
+    CHECK(run({LINUX, "-x", "objective-c", "-c", "a.c"}) != 0);
+    CHECK(contains("messages", "Objective-C is not supported"));
+}
+
+/* an option clang has not is an error, as a configure script's probe of one asks; one that vcc does
+   nothing for is taken, with its value where that is joined to it */
+void unknown_options()
+{
+    for (const char *option : {"-this_is_not_a_flag_any_compiler_has", "-fnot-an-option", "-print-nothing", "--nonsense"}) {
+        CHECK(run({LINUX, "-c", option, "a.c"}) == 1);
+        CHECK(contains("messages", "unknown argument"));
+    }
+    for (const char *option : {"-fno-plt", "-lm", "-Wl,--as-needed,-O1", "-ftemplate-backtrace-limit=0",
+          "-fmacro-backtrace-limit=3", "-falign-loops=8", "-Qunused-arguments", "-fcheck-new"})
+        CHECK(run({LINUX, "-c", option, "a.c"}) == 0);
+    CHECK(run({LINUX, "-c", "-Wnot-a-warning", "a.c"}) == 0);
+    CHECK(contains("messages", "warning: unknown warning option '-Wnot-a-warning'"));
+    CHECK(run({LINUX, "-c", "-Wno-unknown-warning-option", "-Wnot-a-warning", "a.c"}) == 0);
+    CHECK(!contains("messages", "unknown"));
+    CHECK(run({LINUX, "-c", "-Werror", "-Wnot-a-warning", "a.c"}) == 1);
+}
+
+/* Objective-C++ is C++ with clang's macros of it; what is written with '@' is an error */
+void objective_cxx()
+{
+    write_text("block.mm", "using Block = void (^)(void);\n#ifdef __OBJC__\nint in_block(Block b) { return !b; }\n#endif\n");
+    CHECK(run({LINUX, "-c", "-fblocks", "block.mm"}) == 0);
+    CHECK(contains("block.o", "in_block"));
+    remove_here("block.o");
+    CHECK(run({LINUX, "-x", "objective-c++", "-c", "a.c"}) == 0);
+    write_text("class.mm", "@interface A\n@end\nvoid f(id, A *, Class, SEL) {}\n");
+    CHECK(run({LINUX, "-c", "class.mm"}) == 0);
+    CHECK(contains("class.o", "_Z1fP11objc_objectP1AP10objc_classP13objc_selector"));
+    write_text("method.mm", "@interface A\n- (void)m;\n@end\n");
+    CHECK(run({LINUX, "-c", "method.mm"}) != 0);
+    /* (C++ has none of it) */
+    write_text("class.cpp", "@interface A\n@end\n");
+    CHECK(run({LINUX, "-c", "class.cpp"}) != 0);
+    write_text("id.cpp", "int id, Class, SEL;\n");
+    CHECK(run({LINUX, "-c", "id.cpp"}) == 0);
+}
+
+/* TEXT as verify.cpp, checked by -verify with OPTIONS: the exit status */
+int verify(const char *text, const char *option = "-Xclang", const char *value = "-verify")
+{
+    write_text("verify.cpp", text);
+    return run({LINUX, "-fsyntax-only", "-Xclang", "-verify", option, value, "verify.cpp"});
+}
+
+/* -verify: directives, their places, counts and patterns; every message is clang's (recorded from clang 23) */
+void verify_mode()
+{
+    /* what is expected and nothing else: success, whatever the errors */
+    CHECK(verify("#error abc // expected-error {{abc}}\n") == 0);
+    CHECK(verify("// expected-error@+1 {{abc}}\n#error abc\n// expected-error@-1 0+ {{abc}}\n") == 0);
+    CHECK(verify("// expected-no-diagnostics\nint x;\n") == 0);
+    CHECK(verify("#error abc // #here\n#error abc\n// expected-error@#here {{abc}} expected-error@2 {{a}}\n") == 0);
+    CHECK(verify("#error a(b)c\n// expected-error-re@* {{a(b){{[a-c]|x}}}}\n") == 0);
+    CHECK(verify("#error a{{b}}\n// expected-error@*:* {{{a{{b}}}}}\n") == 0);
+    CHECK(verify("/* expected-error@+2\\\n {{abc}} */\n#error abc\n") == 0);
+    CHECK(verify("#warning w // expected-warning 1-2 {{w}}\n") == 0);
+    /* a skipped group says nothing */
+    CHECK(verify("#if 0\n// expected-error {{a}}\n#elif 1\n// expected-no-diagnostics\n#else\n"
+                 "// expected-error {{a}}\n#endif\n") == 0);
+    write_text("verify.cpp", "#error abc // chk-error {{abc}} expected-error {{x}}\n");
+    CHECK(run({LINUX, "-fsyntax-only", "-Xclang", "-verify=chk", "verify.cpp"}) == 0);
+
+    CHECK(verify("int x;\n") == 1);
+    CHECK(contains("messages",
+                   "error: no expected directives found: consider use of 'expected-no-diagnostics'\n"
+                   "1 error generated.\n"));
+    CHECK(verify("#error abc // expected-error {{abd}}\n") == 1);
+    CHECK(contains("messages",
+                   "error: 'expected-error' diagnostics expected but not seen: \n  File verify.cpp Line 1: abd\n"
+                   "error: 'expected-error' diagnostics seen but not expected: \n  File verify.cpp Line 1: abc\n"
+                   "2 errors generated.\n"));
+    CHECK(verify("// expected-warning@+3 2 {{abc}}\n") == 1);
+    CHECK(contains("messages", "\n  File verify.cpp Line 1 (directive at verify.cpp:1): abc\n") ||
+          contains("messages", "\n  File verify.cpp Line 2 (directive at verify.cpp:1): abc\n"));
+    CHECK(verify("// expected-no-diagnostics\n// expected-error {{a}}\n") == 1);
+    CHECK(contains("messages",
+                   "Line 2: 'expected-error' directive cannot follow 'expected-no-diagnostics' directive\n"));
+    CHECK(verify("// expected-error@ {{z}} expected-error 3-2 {{z}} expected-error@#m {{q}} expected-error {{z\n") ==
+          1);
+    CHECK(contains("messages", "missing or invalid line number following '@' in expected string"));
+    CHECK(contains("messages", "invalid range following '-' in expected string"));
+    CHECK(contains("messages", "cannot find end ('}}') of expected string"));
+    CHECK(contains("messages", "use of undefined marker '#m'"));
+    CHECK(verify("// expected-error-re {{abc}}\n") == 1);
+    CHECK(contains("messages", "cannot find start of regex ('{{') in abc"));
+
+    /* an unexpected one is ignored, a missing one is not */
+    CHECK(verify("#warning w\n// expected-no-diagnostics\n", "-Xclang", "-verify-ignore-unexpected=warning") == 0);
+    CHECK(verify("#error w\n// expected-no-diagnostics\n", "-Xclang", "-verify-ignore-unexpected=warning,note") ==
+          1);
+    CHECK(verify("#error w\n// expected-error {{x}}\n", "-Xclang", "-verify-ignore-unexpected") == 1);
+    CHECK(verify("int x;", "-Xclang", "-verify=1x") != 0);
+    CHECK(contains("messages", "error: invalid value '1x' in '-verify='\nnote: -verify prefixes must start with a "
+                               "letter and contain only alphanumeric characters, hyphens, and underscores\n"));
+    CHECK(verify("int x;", "-Xclang", "-verify-ignore-unexpected=foo") != 0);
+}
+
 /* a failure on a thread that helps with the code is the job's: its message in the job's messages,
    no object, and this process goes on */
 void failure_on_helper()
@@ -359,6 +487,13 @@ void webassembly()
     CHECK(run({"-print-targets"}) == 0 && contains("out", "wasm32") &&
           contains("out", "wasm64"));
     CHECK(run({"-v"}) == 0 && contains("messages", "clang version "));
+    /* (compiler-rt's and libc++'s CMake ask which target an option means) */
+    for (const char *option : {"-print-target-triple", "-dumpmachine"}) {
+        CHECK(run({"--target=x86_64-unknown-linux-gnu", option}) == 0 &&
+              contains("out", "x86_64-unknown-linux-gnu\n"));
+        CHECK(run({"--target=aarch64-linux-gnu", option}) == 0 &&
+              contains("out", "aarch64"));
+    }
     std::array<char, 4096> path{}, option{};
 
     for (const char *part : {"w", "w/include", "w/include/c++", "w/include/c++/v1",
@@ -496,7 +631,7 @@ void unimplemented_options()
          "warning: -fsanitize=undefined is not implemented yet: nothing is checked"},
         {"-flto=thin", "-fno-lto", "warning: -flto=thin is not implemented yet"},
         {"-fopenmp", "-fno-openmp", "warning: -fopenmp is not implemented yet"},
-        {"-ftrapv", "-fno-trapv", "warning: -ftrapv is not implemented yet"},
+        {"-ftrapv", "-fwrapv", "warning: -ftrapv is not implemented yet"},
         {"-fprofile-use=x", "-fno-profile-use",
          "warning: -fprofile-use=x is not implemented yet"},
         {"-ftrivial-auto-var-init=pattern", "-ftrivial-auto-var-init=zero",
@@ -533,10 +668,13 @@ void unimplemented_options()
     /* C++ has no tentative definitions */
     CHECK(run({LINUX, "-c", "-Werror", "-fcommon", "a.c"}) != 0);
     CHECK(run({LINUX, "-x", "c++", "-c", "-Werror", "-fcommon", "a.c"}) == 0);
-    /* what vcc does not know, or what changes nothing one can see, is silent */
-    CHECK(run({LINUX, "-c", "-funroll-loops", "-fno-plt", "-fnot-an-option",
+    /* what changes nothing one can see is silent */
+    CHECK(run({LINUX, "-c", "-funroll-loops", "-fno-plt",
                "-fpatchable-function-entry=2", "a.c"}) == 0);
     CHECK(!contains("messages", "warning"));
+    /* what clang does not know is an error, as clang's */
+    CHECK(run({LINUX, "-c", "-fnot-an-option", "a.c"}) != 0);
+    CHECK(contains("messages", "unknown argument: '-fnot-an-option'"));
     CHECK(run({"--target=aarch64-linux-gnu", "-c",
                "-mbranch-protection=standard", "a.c"}) == 0);
     CHECK(contains("messages",
@@ -667,6 +805,11 @@ int main(int argc, char **argv)
     targets();
     missing_values();
     user_directory_that_is_systems();
+    included_files();
+    clang_front_end_options();
+    unknown_options();
+    objective_cxx();
+    verify_mode();
     failure_on_helper();
     failure_in_walk();
     header_made_later();

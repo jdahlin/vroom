@@ -8,7 +8,9 @@
  * ConstantAddress.  A type of two words ([basic.fundamental]: __int128,
  * long double, __float128) has its other half in `high`: the integer's
  * upper 64 bits, or of a floating-point one the binary128 bits
- * (common/softfloat.h).  `high` of any other type says nothing.
+ * (common/softfloat.h).  `high` of any other type says nothing.  A _BitInt
+ * wider than 128 bits has the number's index in the context's BigIntegers
+ * (context/big-integer.h) as its low word, which 0 alone has zero.
  */
 #pragma once
 
@@ -52,7 +54,20 @@ constexpr bool has_two_words(FundamentalType type)
            type == FundamentalType::UnsignedInt128 ||
            type == FundamentalType::LongDouble ||
            type == FundamentalType::Float128 ||
-           (is_bit_int(type) && bit_int_width(type) > 64);
+           (is_bit_int(type) && bit_int_width(type) > 64 &&
+            bit_int_width(type) <= 128);
+}
+
+/* [ext:clang_bit_int]: one whose constants are BigIntegers */
+constexpr bool is_big_integer(FundamentalType type)
+{
+    return is_bit_int(type) && bit_int_width(type) > 128;
+}
+
+/* a type whose value no word holds: an object of its own does */
+constexpr bool is_held_in_object(FundamentalType type)
+{
+    return has_two_words(type) || is_big_integer(type);
 }
 
 } // namespace cplusplus::sema2

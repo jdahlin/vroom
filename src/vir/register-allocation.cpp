@@ -76,7 +76,6 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
     vir::Allocator a_{}, *a = &a_;
     uint32_t nb = f->block_count, ns = 0;
 
-    memset(a, 0, sizeof(*a));
     a->arrays = vir::alloc_thread_arrays();
     memset(out, 0, sizeof(*out));
     a->function = f;

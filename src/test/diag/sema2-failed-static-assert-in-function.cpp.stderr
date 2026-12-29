@@ -2,17 +2,17 @@ sema2-failed-static-assert-in-function.cpp:4:64: error: static assertion failed 
     4 | template <class T> constexpr int in_template() { static_assert(sizeof(T) == 1); return 1; }
       |                                                                ^         - expression evaluates to '4 == 1'
     5 | static_assert(in_template<int>() == 1);
-      |               - in instantiation of function template specialization 'in_template' requested here
+      |               - in instantiation of function template specialization 'in_template<int>' requested here
 sema2-failed-static-assert-in-function.cpp:4:74: note: expression evaluates to '4 == 1'
-sema2-failed-static-assert-in-function.cpp:5:15: note: in instantiation of function template specialization 'in_template' requested here
+sema2-failed-static-assert-in-function.cpp:5:15: note: in instantiation of function template specialization 'in_template<int>' requested here
 sema2-failed-static-assert-in-function.cpp:4:64: error: static assertion failed due to requirement 'sizeof(long) == 1' [dcl.pre]
     4 | template <class T> constexpr int in_template() { static_assert(sizeof(T) == 1); return 1; }
       |                                                                ^         - expression evaluates to '8 == 1'
     5 | static_assert(in_template<int>() == 1);
     6 | constexpr int value = in_template<long>();
-      |                       - in instantiation of function template specialization 'in_template' requested here
+      |                       - in instantiation of function template specialization 'in_template<long>' requested here
 sema2-failed-static-assert-in-function.cpp:4:74: note: expression evaluates to '8 == 1'
-sema2-failed-static-assert-in-function.cpp:6:23: note: in instantiation of function template specialization 'in_template' requested here
+sema2-failed-static-assert-in-function.cpp:6:23: note: in instantiation of function template specialization 'in_template<long>' requested here
 sema2-failed-static-assert-in-function.cpp:7:72: error: 'T' does not refer to a value [expr.prim.id.unqual]
     7 | template <class T> constexpr bool ill_formed() { static_assert(missing(T, T) == 1); return true; }
       |                 -                                                      ^

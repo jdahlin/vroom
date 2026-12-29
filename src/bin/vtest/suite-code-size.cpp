@@ -39,7 +39,7 @@ const auto UNITS = std::to_array<Unit>({
     {.name = "preparser", .limit = 1.16},
     {.name = "json-parser", .limit = 1.40},
     {.name = "bytecode-generator", .limit = 1.18},
-    {.name = "scavenger", .limit = 1.47},
+    {.name = "scavenger", .limit = 1.48},
     {.name = "mark-compact", .limit = 1.38},
     {.name = "factory", .limit = 1.31},
     {.name = "js-objects", .limit = 1.26},

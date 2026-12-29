@@ -32,6 +32,8 @@ bool ImplementationDefinedBehavior::has(Extension e) const
         return microsoft_extensions;
     if (e == Extension::ClangBlocks)
         return blocks;
+    if (e == Extension::ClangObjectiveC)
+        return objective_c;
     return extension_vendors >> vendor & 1;
 }
 

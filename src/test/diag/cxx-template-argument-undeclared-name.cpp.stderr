@@ -1,4 +1,4 @@
-cxx-template-argument-undeclared-name.cpp:8:9: error: a type-name that names nothing declared [basic.lookup.unqual]
+cxx-template-argument-undeclared-name.cpp:8:9: error: use of undeclared identifier 'TypeInBase' [basic.lookup.unqual]
     8 |     Bar<TypeInBase> x;
       |         ^
 1 error generated.

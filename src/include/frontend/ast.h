@@ -64,7 +64,9 @@ enum {
         << 4, /* clang's nodebug (AstSymbolFlagNodebug) */
     CcAttributeFlagRetain = 1u
         << 5, /* ELF: in a section of its own, SHF_GNU_RETAIN */
-    CcAttributeFlagNoStackProtector = 1u << 6,
+    CcAttributeFlagNaked = 1u
+        << 6, /* its body is assembly alone: no prologue, no epilogue */
+    CcAttributeFlagNoStackProtector = 1u << 7,
 };
 
 /*

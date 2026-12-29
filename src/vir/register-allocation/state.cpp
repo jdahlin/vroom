@@ -147,9 +147,10 @@ VPRIV uint32_t alloc_insn_operands(vir::Allocator *a, uint32_t i)
     while ((p = vir::operand_iterator_next(&it))) {
         if (a->function->insns[*p].type == vir::Type::Multi)
             continue;
-        if (n >= 512)
+        if (n >= OPERANDS_MAX)
             return vir::alloc_failure_set(
-                       a, "more than 512 operands at instruction %u", i),
+                       a, "more than %u operands at instruction %u",
+                       OPERANDS_MAX, i),
                    0;
         a->operands[n++] = *p;
     }

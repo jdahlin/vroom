@@ -87,33 +87,33 @@ sema2-dependent-friends.cpp:55:45: error: redefinition of 'f2' [basic.def.odr]
       |                                             ^ previous definition is here
   ...
    60 | R<int>::M a; R<float>::M b;
-      |                          - in instantiation of template class 'R::M' requested here
+      |                          - in instantiation of template class 'R<float>::M' requested here
 sema2-dependent-friends.cpp:55:45: note: previous definition is here
-sema2-dependent-friends.cpp:60:26: note: in instantiation of template class 'R::M' requested here
+sema2-dependent-friends.cpp:60:26: note: in instantiation of template class 'R<float>::M' requested here
 sema2-dependent-friends.cpp:56:46: error: redefinition of 'f3' [basic.def.odr]
    56 |   struct C1 { template <class U> friend void f3() {} };
       |                                              ^ previous definition is here
   ...
    61 | R<int>::C1 a1; R<float>::C1 b1;
-      |                             - in instantiation of template class 'R::C1' requested here
+      |                             - in instantiation of template class 'R<float>::C1' requested here
 sema2-dependent-friends.cpp:56:46: note: previous definition is here
-sema2-dependent-friends.cpp:61:29: note: in instantiation of template class 'R::C1' requested here
+sema2-dependent-friends.cpp:61:29: note: in instantiation of template class 'R<float>::C1' requested here
 sema2-dependent-friends.cpp:57:27: error: redefinition of 'f4' [basic.def.odr]
    57 |   struct C2 { friend void f4() {} };
       |                           ^ previous definition is here
   ...
    62 | R<int>::C2 a2; R<float>::C2 b2;
-      |                             - in instantiation of template class 'R::C2' requested here
+      |                             - in instantiation of template class 'R<float>::C2' requested here
 sema2-dependent-friends.cpp:57:27: note: previous definition is here
-sema2-dependent-friends.cpp:62:29: note: in instantiation of template class 'R::C2' requested here
+sema2-dependent-friends.cpp:62:29: note: in instantiation of template class 'R<float>::C2' requested here
 sema2-dependent-friends.cpp:58:43: error: redefinition of 'f5' [basic.def.odr]
    58 |   template<class> struct C3 { friend void f5() {} };
       |                                           ^ previous definition is here
   ...
    63 | R<int>::C3<int> a3; R<float>::C3<int> b3;
-      |                                       - in instantiation of template class 'R::C3<int>' requested here
+      |                                       - in instantiation of template class 'R<float>::C3<int>' requested here
 sema2-dependent-friends.cpp:58:43: note: previous definition is here
-sema2-dependent-friends.cpp:63:39: note: in instantiation of template class 'R::C3<int>' requested here
+sema2-dependent-friends.cpp:63:39: note: in instantiation of template class 'R<float>::C3<int>' requested here
 sema2-dependent-friends.cpp:66:15: error: redefinition of 'foo' [basic.def.odr]
    65 |   friend void foo() requires true {}
       |               - previous definition is here

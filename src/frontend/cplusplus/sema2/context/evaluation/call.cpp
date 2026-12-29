@@ -275,9 +275,8 @@ bool Evaluator::bind_parameters(Expression call, Function f)
     if (passed.size() == 2 && parameters.size() == 2 && right_first(call)) {
         Parameter left = *parameter;
         ++parameter;
-        return bind_parameter(call, f, (*parameter).type,
-                              *std::next(passed.begin())) &&
-               bind_parameter(call, f, left.type, *passed.begin());
+        return bind_parameter(call, *parameter, *std::next(passed.begin())) &&
+               bind_parameter(call, left, *passed.begin());
     }
     bool bound = true;
     for (Expression argument : passed) {
@@ -288,7 +287,7 @@ bool Evaluator::bind_parameters(Expression call, Function f)
                 return false;
             continue;
         }
-        if (!bind_parameter(call, f, (*parameter).type, argument)) {
+        if (!bind_parameter(call, *parameter, argument)) {
             if (!overlooked())
                 return false;
             bound = false;
@@ -299,9 +298,10 @@ bool Evaluator::bind_parameters(Expression call, Function f)
 }
 
 /* [expr.call], [dcl.init] */
-bool Evaluator::bind_parameter(Expression call, Function f, Type type,
+bool Evaluator::bind_parameter(Expression call, const Parameter &parameter,
                                Expression argument)
 {
+    Type type = parameter.type;
     Evaluated made = make(argument.where(), type);
     /* [class.inhctor.init]/1: the parameter is the object forwarded */
     if (made && argument.kind() == ExpressionKind::Forwarded) {
@@ -311,10 +311,19 @@ bool Evaluator::bind_parameter(Expression call, Function f, Type type,
         memory[*memory.find(made.address().number())].alias = object.address();
         return true;
     }
-    if (!made || !initialize(made.address(), type, argument))
+    if (!made)
         return false;
+    if (type.as_reference()) {
+        /* ([impl.clang]: a parameter may refer to what is one past the end,
+           which a variable or a member may not) */
+        Evaluated bound = locate(argument, false);
+        if (!bound || !store(argument, made.address(), type, bound.constant()))
+            return false;
+    } else if (!initialize(made.address(), type, argument)) {
+        return false;
+    }
     /* (a call of a nonnull function) */
-    if (f.is_nonnull() && type.as_pointer()) {
+    if (parameter.null_argument >= NullArgument::Named && type.as_pointer()) {
         if (!memory.address_at(view(made.address())->bytes))
             return static_cast<bool>(
                 stated(call, "null passed to a callee that requires a "
@@ -363,9 +372,11 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
         /* [temp.point]/1, /7: a specialization a non-template function
            names before the template's definition ([impl.clang]: clang 23
            instantiates it at the end of the translation unit alone, and
-           has the call undefined here) */
+           has the call undefined here).  The destruction of a parameter is
+           where the function is called, in another function perhaps */
         if (frame.function && !frame.function->specialization() &&
             !frame.function->instantiated_from() &&
+            SourceReader::precedes(frame.function->where(), call.where()) &&
             SourceReader::precedes(call.where(), body->where()))
             return violated(Violation::UndefinedFunction, call, f);
     }
@@ -463,6 +474,7 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
                 return {};
             if (memory[i].destroyed) {
                 memory[i].destroyed = false;
+                memory[i].read_only = false;
                 if (!destroy(memory.address(i),
                              context.bound_type(memory[i].block.type), call))
                     return {};

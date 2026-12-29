@@ -394,7 +394,7 @@ char *judge_low_levels(Context *c)
         if (why)
             return why;
         common::vector<char *> flags;
-        flags.push_back(text_dup("-fvir"));
+        flags.push_back(text_dup("-fvir-verify"));
         flags.push_back(text_dup("-fvectorize"));
         if ((why = build(c, nullptr, level, "-S", true, source, nullptr, &flags,
                          &report, &more)))

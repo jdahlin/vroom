@@ -87,6 +87,14 @@ class DiagnosticText
        trailing zeros dropped, in scientific notation ("1.0E+10", "3.0E-5")
        when plain digits would need more than three zeros of padding */
     void append_floating(double value, unsigned precision);
+    /* a list's last element is empty after all: without the ", " before it */
+    void drop_separator()
+    {
+        while (buffer.n &&
+               (buffer.p[buffer.n - 1] == ' ' || buffer.p[buffer.n - 1] == ','))
+            buffer.n--;
+        buffer.p[buffer.n] = '\0';
+    }
     /* text was lost: the heap had no more */
     bool truncated() const
     {

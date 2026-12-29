@@ -1,0 +1,383 @@
+sema2-constraints-explained.cpp:14:15: error: static assertion failed [dcl.pre]
+   14 | static_assert(big<s>); static_assert(inc<s>); static_assert(der<s>); static_assert(der<p>); static_assert(der<q>); static_assert(der<r>); static_assert(der<w>);
+      |               ^ because 'notes::s' does not satisfy 'big'
+sema2-constraints-explained.cpp:14:15: note: because 'notes::s' does not satisfy 'big'
+sema2-constraints-explained.cpp:5:34: note: because 'sizeof(notes::s) > 4' (1 > 4) evaluated to false
+    5 | template <class T> concept big = sizeof(T) > 4;
+      |                                  ^
+sema2-constraints-explained.cpp:14:38: error: static assertion failed [dcl.pre]
+   14 | static_assert(big<s>); static_assert(inc<s>); static_assert(der<s>); static_assert(der<p>); static_assert(der<q>); static_assert(der<r>); static_assert(der<w>);
+      |                                      ^ because 'notes::s' does not satisfy 'inc'
+sema2-constraints-explained.cpp:14:38: note: because 'notes::s' does not satisfy 'inc'
+sema2-constraints-explained.cpp:7:50: note: because '++t' would be invalid: cannot increment value of type 'notes::s'
+    7 | template <class T> concept inc = requires(T t) { ++t; };
+      |                                                  ^
+sema2-constraints-explained.cpp:14:61: error: static assertion failed [dcl.pre]
+   14 | static_assert(big<s>); static_assert(inc<s>); static_assert(der<s>); static_assert(der<p>); static_assert(der<q>); static_assert(der<r>); static_assert(der<w>);
+      |                                                             ^ because 'notes::s' does not satisfy 'der'
+sema2-constraints-explained.cpp:14:61: note: because 'notes::s' does not satisfy 'der'
+sema2-constraints-explained.cpp:8:50: note: because '*t' would be invalid: indirection requires pointer operand ('notes::s' invalid)
+    8 | template <class T> concept der = requires(T t) { *t; typename T::x; { t.f() } -> same<int>; requires big<T>; };
+      |                                                  ^
+sema2-constraints-explained.cpp:14:84: error: static assertion failed [dcl.pre]
+   14 | static_assert(big<s>); static_assert(inc<s>); static_assert(der<s>); static_assert(der<p>); static_assert(der<q>); static_assert(der<r>); static_assert(der<w>);
+      |                                                                                    ^ because 'notes::p' does not satisfy 'der'
+sema2-constraints-explained.cpp:14:84: note: because 'notes::p' does not satisfy 'der'
+sema2-constraints-explained.cpp:8:54: note: because 'typename T::x' would be invalid: no type named 'x' in 'notes::p'
+    8 | template <class T> concept der = requires(T t) { *t; typename T::x; { t.f() } -> same<int>; requires big<T>; };
+      |                                                      ^
+sema2-constraints-explained.cpp:14:107: error: static assertion failed [dcl.pre]
+   14 | static_assert(big<s>); static_assert(inc<s>); static_assert(der<s>); static_assert(der<p>); static_assert(der<q>); static_assert(der<r>); static_assert(der<w>);
+      |                                                                                                           ^ because 'notes::q' does not satisfy 'der'
+sema2-constraints-explained.cpp:14:107: note: because 'notes::q' does not satisfy 'der'
+sema2-constraints-explained.cpp:8:73: note: because 't.f()' would be invalid: no member named 'f' in 'notes::q'
+    8 | template <class T> concept der = requires(T t) { *t; typename T::x; { t.f() } -> same<int>; requires big<T>; };
+      |                                                                         ^
+sema2-constraints-explained.cpp:14:130: error: static assertion failed [dcl.pre]
+   14 | static_assert(big<s>); static_assert(inc<s>); static_assert(der<s>); static_assert(der<p>); static_assert(der<q>); static_assert(der<r>); static_assert(der<w>);
+      |                                                                                                                                  ^ because 'notes::r' does not satisfy 'der'
+sema2-constraints-explained.cpp:14:130: note: because 'notes::r' does not satisfy 'der'
+sema2-constraints-explained.cpp:8:82: note: because 'same<long, int>' evaluated to false
+    8 | template <class T> concept der = requires(T t) { *t; typename T::x; { t.f() } -> same<int>; requires big<T>; };
+      |                                                                                  ^
+sema2-constraints-explained.cpp:4:44: note: because '__is_same(long, int)' evaluated to false
+    4 | template <class T, class U> concept same = __is_same(T, U);
+      |                                            ^
+sema2-constraints-explained.cpp:14:153: error: static assertion failed [dcl.pre]
+   14 | static_assert(big<s>); static_assert(inc<s>); static_assert(der<s>); static_assert(der<p>); static_assert(der<q>); static_assert(der<r>); static_assert(der<w>);
+      |                                                                                                                                                         ^ because 'notes::w' does not satisfy 'der'
+sema2-constraints-explained.cpp:14:153: note: because 'notes::w' does not satisfy 'der'
+sema2-constraints-explained.cpp:8:102: note: because 'notes::w' does not satisfy 'big'
+    8 | template <class T> concept der = requires(T t) { *t; typename T::x; { t.f() } -> same<int>; requires big<T>; };
+      |                                                                                                      ^
+sema2-constraints-explained.cpp:5:34: note: because 'sizeof(notes::w) > 4' (1 > 4) evaluated to false
+    5 | template <class T> concept big = sizeof(T) > 4;
+      |                                  ^
+sema2-constraints-explained.cpp:15:15: error: static assertion failed [dcl.pre]
+   15 | static_assert(eq<d>); static_assert(all<s>); static_assert(any<s>); static_assert(!big<long>); static_assert(sg<s>); static_assert(big<long> && inc<s>); static_assert(same<int, long>, "msg");
+      |               ^ because 'notes::d' does not satisfy 'eq'
+sema2-constraints-explained.cpp:15:15: note: because 'notes::d' does not satisfy 'eq'
+sema2-constraints-explained.cpp:9:56: note: because 'a == b' would be invalid: overload resolution selected deleted operator '=='
+    9 | template <class T> concept eq = requires(T a, T b) { a == b; };
+      |                                                        ^
+sema2-constraints-explained.cpp:15:37: error: static assertion failed [dcl.pre]
+   10 | template <class T> concept all = big<T> && inc<T>;
+      |                                  - because 'notes::s' does not satisfy 'big'
+  ...
+   15 | static_assert(eq<d>); static_assert(all<s>); static_assert(any<s>); static_assert(!big<long>); static_assert(sg<s>); static_assert(big<long> && inc<s>); static_assert(same<int, long>, "msg");
+      |                                     ^ because 'notes::s' does not satisfy 'all'
+sema2-constraints-explained.cpp:15:37: note: because 'notes::s' does not satisfy 'all'
+sema2-constraints-explained.cpp:10:34: note: because 'notes::s' does not satisfy 'big'
+sema2-constraints-explained.cpp:5:34: note: because 'sizeof(notes::s) > 4' (1 > 4) evaluated to false
+    5 | template <class T> concept big = sizeof(T) > 4;
+      |                                  ^
+sema2-constraints-explained.cpp:15:60: error: static assertion failed [dcl.pre]
+   11 | template <class T> concept any = big<T> || sg<T>;
+      |                                  -         - and 'sg<notes::s>' evaluated to false
+      |                                  |
+      |                                  because 'notes::s' does not satisfy 'big'
+  ...
+   15 | static_assert(eq<d>); static_assert(all<s>); static_assert(any<s>); static_assert(!big<long>); static_assert(sg<s>); static_assert(big<long> && inc<s>); static_assert(same<int, long>, "msg");
+      |                                                            ^ because 'notes::s' does not satisfy 'any'
+sema2-constraints-explained.cpp:15:60: note: because 'notes::s' does not satisfy 'any'
+sema2-constraints-explained.cpp:11:34: note: because 'notes::s' does not satisfy 'big'
+sema2-constraints-explained.cpp:5:34: note: because 'sizeof(notes::s) > 4' (1 > 4) evaluated to false
+    5 | template <class T> concept big = sizeof(T) > 4;
+      |                                  ^
+sema2-constraints-explained.cpp:11:44: note: and 'sg<notes::s>' evaluated to false
+sema2-constraints-explained.cpp:15:83: error: static assertion failed due to requirement '!big<long>' [dcl.pre]
+   15 | static_assert(eq<d>); static_assert(all<s>); static_assert(any<s>); static_assert(!big<long>); static_assert(sg<s>); static_assert(big<long> && inc<s>); static_assert(same<int, long>, "msg");
+      |                                                                                   ^
+sema2-constraints-explained.cpp:15:110: error: static assertion failed due to requirement 'sg<notes::s>' [dcl.pre]
+   15 | static_assert(eq<d>); static_assert(all<s>); static_assert(any<s>); static_assert(!big<long>); static_assert(sg<s>); static_assert(big<long> && inc<s>); static_assert(same<int, long>, "msg");
+      |                                                                                                              ^
+sema2-constraints-explained.cpp:15:132: error: static assertion failed [dcl.pre]
+   15 | static_assert(eq<d>); static_assert(all<s>); static_assert(any<s>); static_assert(!big<long>); static_assert(sg<s>); static_assert(big<long> && inc<s>); static_assert(same<int, long>, "msg");
+      |                                                                                                                                    ^            - because 'notes::s' does not satisfy 'inc'
+sema2-constraints-explained.cpp:15:145: note: because 'notes::s' does not satisfy 'inc'
+sema2-constraints-explained.cpp:7:50: note: because '++t' would be invalid: cannot increment value of type 'notes::s'
+    7 | template <class T> concept inc = requires(T t) { ++t; };
+      |                                                  ^
+sema2-constraints-explained.cpp:15:168: error: static assertion failed: msg [dcl.pre]
+   15 | static_assert(eq<d>); static_assert(all<s>); static_assert(any<s>); static_assert(!big<long>); static_assert(sg<s>); static_assert(big<long> && inc<s>); static_assert(same<int, long>, "msg");
+      |                                                                                                                                                                        ^ because 'same<int, long>' evaluated to false
+sema2-constraints-explained.cpp:15:168: note: because 'same<int, long>' evaluated to false
+sema2-constraints-explained.cpp:4:44: note: because '__is_same(int, long)' evaluated to false
+    4 | template <class T, class U> concept same = __is_same(T, U);
+      |                                            ^
+sema2-constraints-explained.cpp:16:58: error: no matching function for call to 'f' [over.match.viable]
+   16 | template <class T> requires all<T> void f(T); void g() { f(s()); }
+      |                                                          ^
+sema2-constraints-explained.cpp:37:15: error: static assertion failed [dcl.pre]
+   37 | static_assert(c1<s>);
+      |               ^ because 'words::s' does not satisfy 'c1'
+sema2-constraints-explained.cpp:37:15: note: because 'words::s' does not satisfy 'c1'
+sema2-constraints-explained.cpp:21:59: note: because 't.f()' may throw an exception
+   21 | template <class T> concept c1 = requires(T t) { { t.f() } noexcept; };
+      |                                                           ^
+sema2-constraints-explained.cpp:38:15: error: static assertion failed [dcl.pre]
+   38 | static_assert(c2<s>);
+      |               ^ because 'words::s' does not satisfy 'c2'
+sema2-constraints-explained.cpp:38:15: note: because 'words::s' does not satisfy 'c2'
+sema2-constraints-explained.cpp:22:62: note: because 'void' does not satisfy 'big'
+   22 | template <class T> concept c2 = requires(T t) { { t.f() } -> big; };
+      |                                                              ^
+sema2-constraints-explained.cpp:19:34: note: because substituted constraint expression is ill-formed: invalid application of 'sizeof' to an incomplete type 'void'
+   19 | template <class T> concept big = sizeof(T) > 4;
+      |                                  ^
+sema2-constraints-explained.cpp:39:15: error: static assertion failed [dcl.pre]
+   39 | static_assert(c3<s>);
+      |               ^ because 'words::s' does not satisfy 'c3'
+sema2-constraints-explained.cpp:39:15: note: because 'words::s' does not satisfy 'c3'
+sema2-constraints-explained.cpp:23:36: note: because substituted constraint expression is ill-formed: no member named 'value' in 'words::s'
+   23 | template <class T> concept c3 = T::value;
+      |                                    ^
+sema2-constraints-explained.cpp:40:15: error: static assertion failed [dcl.pre]
+   40 | static_assert(c5<s>);
+      |               ^ because 'words::s' does not satisfy 'c5'
+sema2-constraints-explained.cpp:40:15: note: because 'words::s' does not satisfy 'c5'
+sema2-constraints-explained.cpp:24:61: note: because 't' would be invalid: no type named 'x' in 'words::s'
+   24 | template <class T> concept c5 = requires(typename T::x t) { t; };
+      |                                                             ^
+sema2-constraints-explained.cpp:41:15: error: static assertion failed [dcl.pre]
+   41 | static_assert(c6<s>);
+      |               ^ because 'words::s' does not satisfy 'c6'
+sema2-constraints-explained.cpp:41:15: note: because 'words::s' does not satisfy 'c6'
+sema2-constraints-explained.cpp:25:58: note: because 'sizeof(words::s) > 7' (1 > 7) evaluated to false
+   25 | template <class T> concept c6 = requires(T t) { requires sizeof(T) > 7 && big<T>; };
+      |                                                          ^
+sema2-constraints-explained.cpp:42:15: error: static assertion failed [dcl.pre]
+   42 | static_assert(c7<s>);
+      |               ^ because 'words::s' does not satisfy 'c7'
+sema2-constraints-explained.cpp:42:15: note: because 'words::s' does not satisfy 'c7'
+sema2-constraints-explained.cpp:26:58: note: because 'sizeof(words::s) == 2' (1 == 2) evaluated to false
+   26 | template <class T> concept c7 = !big<T> && !big<int>  && sizeof(T) == 2;
+      |                                                          ^
+sema2-constraints-explained.cpp:43:15: error: static assertion failed [dcl.pre]
+   43 | static_assert(c8<s>);
+      |               ^ because 'words::s' does not satisfy 'c8'
+sema2-constraints-explained.cpp:43:15: note: because 'words::s' does not satisfy 'c8'
+sema2-constraints-explained.cpp:27:34: note: because 'words::s' does not satisfy 'big'
+   27 | template <class T> concept c8 = (big<T> && c1<T>) || (big<T>);
+      |                                  ^
+sema2-constraints-explained.cpp:19:34: note: because 'sizeof(words::s) > 4' (1 > 4) evaluated to false
+   19 | template <class T> concept big = sizeof(T) > 4;
+      |                                  ^
+sema2-constraints-explained.cpp:27:55: note: and 'words::s' does not satisfy 'big'
+   27 | template <class T> concept c8 = (big<T> && c1<T>) || (big<T>);
+      |                                                       ^
+sema2-constraints-explained.cpp:19:34: note: because 'sizeof(words::s) > 4' (1 > 4) evaluated to false
+   19 | template <class T> concept big = sizeof(T) > 4;
+      |                                  ^
+sema2-constraints-explained.cpp:44:15: error: static assertion failed [dcl.pre]
+   44 | static_assert(c10<s>);
+      |               ^ because 'words::s' does not satisfy 'c10'
+sema2-constraints-explained.cpp:44:15: note: because 'words::s' does not satisfy 'c10'
+sema2-constraints-explained.cpp:29:34: note: because 'tw<words::s, int>' evaluated to false
+   29 | template <class T> concept c10 = tw<T, int>;
+      |                                  ^
+sema2-constraints-explained.cpp:28:42: note: because 'sizeof(words::s) == sizeof(int) + 1' (1 == 5) evaluated to false
+   28 | template <class T, class U> concept tw = sizeof(T) == sizeof(U) + 1;
+      |                                          ^
+sema2-constraints-explained.cpp:45:15: error: static assertion failed [dcl.pre]
+   45 | static_assert(pk<long, s>);
+      |               ^ because 'pk<long, words::s>' evaluated to false
+sema2-constraints-explained.cpp:45:15: note: because 'pk<long, words::s>' evaluated to false
+sema2-constraints-explained.cpp:30:37: note: because 'words::s' does not satisfy 'big'
+   30 | template <class... T> concept pk = (big<T> && ...);
+      |                                     ^
+sema2-constraints-explained.cpp:19:34: note: because 'sizeof(words::s) > 4' (1 > 4) evaluated to false
+   19 | template <class T> concept big = sizeof(T) > 4;
+      |                                  ^
+sema2-constraints-explained.cpp:46:15: error: static assertion failed [dcl.pre]
+   46 | static_assert(c11<s, 3>);
+      |               ^ because 'c11<words::s, 3>' evaluated to false
+sema2-constraints-explained.cpp:46:15: note: because 'c11<words::s, 3>' evaluated to false
+sema2-constraints-explained.cpp:31:51: note: because 'words::s' does not satisfy 'big'
+   31 | template <class T, int N> concept c11 = N == 3 && big<T>;
+      |                                                   ^
+sema2-constraints-explained.cpp:19:34: note: because 'sizeof(words::s) > 4' (1 > 4) evaluated to false
+   19 | template <class T> concept big = sizeof(T) > 4;
+      |                                  ^
+sema2-constraints-explained.cpp:47:15: error: static assertion failed [dcl.pre]
+   47 | static_assert(c12<s>);
+      |               ^ because 'words::s' does not satisfy 'c12'
+sema2-constraints-explained.cpp:47:15: note: because 'words::s' does not satisfy 'c12'
+sema2-constraints-explained.cpp:32:50: note: because 't.f(1, 2)' would be invalid: too many arguments to function call, expected 0, have 2
+   32 | template <class T> concept c12 = requires(T t) { t.f(1, 2); t.g; };
+      |                                                  ^
+sema2-constraints-explained.cpp:48:15: error: static assertion failed [dcl.pre]
+   48 | static_assert(c13<s>);
+      |               ^ because 'words::s' does not satisfy 'c13'
+sema2-constraints-explained.cpp:48:15: note: because 'words::s' does not satisfy 'c13'
+sema2-constraints-explained.cpp:33:72: note: because 't.zz()' would be invalid: no member named 'zz' in 'words::s'
+   33 | template <class T> concept c13 = requires { requires requires(T t) { t.zz(); }; };
+      |                                                                        ^
+sema2-constraints-explained.cpp:49:15: error: static assertion failed [dcl.pre]
+   49 | static_assert(c14<no>);
+      |               ^ because 'words::no' does not satisfy 'c14'
+sema2-constraints-explained.cpp:49:15: note: because 'words::no' does not satisfy 'c14'
+sema2-constraints-explained.cpp:34:41: note: because substituted constraint expression is ill-formed: 'int' is not a class, namespace, or enumeration
+   34 | template <class T> concept c14 = (T::v::k && true);
+      |                                         ^
+sema2-constraints-explained.cpp:50:15: error: static assertion failed [dcl.pre]
+   50 | static_assert(c15<s>);
+      |               ^ because 'words::s' does not satisfy 'c15'
+sema2-constraints-explained.cpp:50:15: note: because 'words::s' does not satisfy 'c15'
+sema2-constraints-explained.cpp:35:57: note: because 'a + b' would be invalid: invalid operands to binary expression ('words::s' and 'words::s')
+   35 | template <class T> concept c15 = requires(T a, T b) { a + b; a[0]; };
+      |                                                         ^
+sema2-constraints-explained.cpp:51:15: error: static assertion failed [dcl.pre]
+   51 | static_assert(c17<s>);
+      |               ^ because 'words::s' does not satisfy 'c17'
+sema2-constraints-explained.cpp:51:15: note: because 'words::s' does not satisfy 'c17'
+sema2-constraints-explained.cpp:36:79: note: because 'v<words::s>' evaluated to false
+   36 | template <class T> constexpr bool v = false; template <class T> concept c17 = v<T>;
+      |                                                                               ^
+sema2-constraints-explained.cpp:52:15: error: static assertion failed due to requirement 'big<words::s> || c17<words::s>' [dcl.pre]
+   52 | static_assert(big<s> || c17<s>);
+      |               ^
+sema2-constraints-explained.cpp:53:15: error: static assertion failed [dcl.pre]
+   53 | static_assert(requires { requires big<s>; });
+      |               ^
+sema2-constraints-explained.cpp:54:58: error: constraints not satisfied for class template 'X' [with T = int] [temp.names]
+   54 | template <class T> requires (sizeof(T) > 8) struct X {}; X<int> x;
+      |                              -                           ^
+      |                              |
+      |                              because 'sizeof(int) > 8' (4 > 8) evaluated to false
+sema2-constraints-explained.cpp:54:30: note: because 'sizeof(int) > 8' (4 > 8) evaluated to false
+sema2-constraints-explained.cpp:55:31: error: constraints not satisfied for class template 'Y' [with T = char] [temp.names]
+   55 | template <big T> struct Y {}; Y<char> y;
+      |           -                   ^
+      |           |
+      |           because 'char' does not satisfy 'big'
+sema2-constraints-explained.cpp:55:11: note: because 'char' does not satisfy 'big'
+sema2-constraints-explained.cpp:19:34: note: because 'sizeof(char) > 4' (1 > 4) evaluated to false
+   19 | template <class T> concept big = sizeof(T) > 4;
+      |                                  ^
+sema2-constraints-explained.cpp:56:40: error: no matching function for call to 'f' [over.match.viable]
+   56 | template <big T> void f(T); void g() { f('c'); }
+      |                                        ^
+sema2-constraints-explained.cpp:57:10: error: deduced type 'char' does not satisfy 'big' [dcl.type.auto.deduct]
+   57 | big auto q = 'c';
+      |          ^ because 'char' does not satisfy 'big'
+sema2-constraints-explained.cpp:57:10: note: because 'char' does not satisfy 'big'
+sema2-constraints-explained.cpp:19:34: note: because 'sizeof(char) > 4' (1 > 4) evaluated to false
+   19 | template <class T> concept big = sizeof(T) > 4;
+      |                                  ^
+sema2-constraints-explained.cpp:61:31: error: cannot increment value of type 'operators::s' [expr.pre.incr]
+   61 | void f(s a, d b, const d c) { ++a; --a; a++; a--; b++; --b; ++b; b[1]; c[1]; b(1); a[1]; a(1); b->x; }
+      |                               ^
+sema2-constraints-explained.cpp:61:36: error: cannot decrement value of type 'operators::s' [expr.pre.incr]
+   61 | void f(s a, d b, const d c) { ++a; --a; a++; a--; b++; --b; ++b; b[1]; c[1]; b(1); a[1]; a(1); b->x; }
+      |                                    ^
+sema2-constraints-explained.cpp:61:42: error: cannot increment value of type 'operators::s' [expr.pre.incr]
+   61 | void f(s a, d b, const d c) { ++a; --a; a++; a--; b++; --b; ++b; b[1]; c[1]; b(1); a[1]; a(1); b->x; }
+      |                                          ^
+sema2-constraints-explained.cpp:61:47: error: cannot decrement value of type 'operators::s' [expr.pre.incr]
+   61 | void f(s a, d b, const d c) { ++a; --a; a++; a--; b++; --b; ++b; b[1]; c[1]; b(1); a[1]; a(1); b->x; }
+      |                                               ^
+sema2-constraints-explained.cpp:61:52: error: overload resolution selected deleted operator '++' [dcl.fct.def.delete]
+   60 | struct s {}; struct d { d operator++(int) = delete; d &operator--() = delete; int operator[](int) = delete; int operator[](int) const = delete; int operator()(int) = delete; int *operator->() = delete; };
+      |                           - candidate function has been explicitly deleted
+   61 | void f(s a, d b, const d c) { ++a; --a; a++; a--; b++; --b; ++b; b[1]; c[1]; b(1); a[1]; a(1); b->x; }
+      |                                                    ^
+sema2-constraints-explained.cpp:60:27: note: candidate function has been explicitly deleted
+sema2-constraints-explained.cpp:61:56: error: overload resolution selected deleted operator '--' [dcl.fct.def.delete]
+   60 | struct s {}; struct d { d operator++(int) = delete; d &operator--() = delete; int operator[](int) = delete; int operator[](int) const = delete; int operator()(int) = delete; int *operator->() = delete; };
+      |                                                        - candidate function has been explicitly deleted
+   61 | void f(s a, d b, const d c) { ++a; --a; a++; a--; b++; --b; ++b; b[1]; c[1]; b(1); a[1]; a(1); b->x; }
+      |                                                        ^
+sema2-constraints-explained.cpp:60:56: note: candidate function has been explicitly deleted
+sema2-constraints-explained.cpp:61:61: error: cannot increment value of type 'operators::d' [expr.pre.incr]
+   60 | struct s {}; struct d { d operator++(int) = delete; d &operator--() = delete; int operator[](int) = delete; int operator[](int) const = delete; int operator()(int) = delete; int *operator->() = delete; };
+      |                           - candidate function not viable: requires 1 argument, but 0 was provided
+   61 | void f(s a, d b, const d c) { ++a; --a; a++; a--; b++; --b; ++b; b[1]; c[1]; b(1); a[1]; a(1); b->x; }
+      |                                                             ^
+sema2-constraints-explained.cpp:60:27: note: candidate function not viable: requires 1 argument, but 0 was provided
+sema2-constraints-explained.cpp:61:67: error: overload resolution selected deleted operator '[]' [dcl.fct.def.delete]
+   60 | struct s {}; struct d { d operator++(int) = delete; d &operator--() = delete; int operator[](int) = delete; int operator[](int) const = delete; int operator()(int) = delete; int *operator->() = delete; };
+      |                                                                                   -                             - candidate function
+      |                                                                                   |
+      |                                                                                   candidate function has been explicitly deleted
+   61 | void f(s a, d b, const d c) { ++a; --a; a++; a--; b++; --b; ++b; b[1]; c[1]; b(1); a[1]; a(1); b->x; }
+      |                                                                   ^
+sema2-constraints-explained.cpp:60:83: note: candidate function has been explicitly deleted
+sema2-constraints-explained.cpp:60:113: note: candidate function
+sema2-constraints-explained.cpp:61:73: error: overload resolution selected deleted operator '[]' [dcl.fct.def.delete]
+   60 | struct s {}; struct d { d operator++(int) = delete; d &operator--() = delete; int operator[](int) = delete; int operator[](int) const = delete; int operator()(int) = delete; int *operator->() = delete; };
+      |                                                                                   -                             - candidate function has been explicitly deleted
+      |                                                                                   |
+      |                                                                                   candidate function not viable: 'this' argument has type 'const operators::d', but method is not marked const
+   61 | void f(s a, d b, const d c) { ++a; --a; a++; a--; b++; --b; ++b; b[1]; c[1]; b(1); a[1]; a(1); b->x; }
+      |                                                                         ^
+sema2-constraints-explained.cpp:60:113: note: candidate function has been explicitly deleted
+sema2-constraints-explained.cpp:60:83: note: candidate function not viable: 'this' argument has type 'const operators::d', but method is not marked const
+sema2-constraints-explained.cpp:61:78: error: call to deleted function call operator in type 'operators::d' [dcl.fct.def.delete]
+   60 | struct s {}; struct d { d operator++(int) = delete; d &operator--() = delete; int operator[](int) = delete; int operator[](int) const = delete; int operator()(int) = delete; int *operator->() = delete; };
+      |                                                                                                                                                     - candidate function has been explicitly deleted
+   61 | void f(s a, d b, const d c) { ++a; --a; a++; a--; b++; --b; ++b; b[1]; c[1]; b(1); a[1]; a(1); b->x; }
+      |                                                                              ^
+sema2-constraints-explained.cpp:60:149: note: candidate function has been explicitly deleted
+sema2-constraints-explained.cpp:61:78: error: attempt to use a deleted function [dcl.fct.def.delete]
+   60 | struct s {}; struct d { d operator++(int) = delete; d &operator--() = delete; int operator[](int) = delete; int operator[](int) const = delete; int operator()(int) = delete; int *operator->() = delete; };
+      |                                                                                                                                                     - 'operator()' has been explicitly marked deleted here
+   61 | void f(s a, d b, const d c) { ++a; --a; a++; a--; b++; --b; ++b; b[1]; c[1]; b(1); a[1]; a(1); b->x; }
+      |                                                                              ^
+sema2-constraints-explained.cpp:60:149: note: 'operator()' has been explicitly marked deleted here
+sema2-constraints-explained.cpp:61:85: error: type 'operators::s' does not provide a subscript operator [over.sub]
+   61 | void f(s a, d b, const d c) { ++a; --a; a++; a--; b++; --b; ++b; b[1]; c[1]; b(1); a[1]; a(1); b->x; }
+      |                                                                                     ^
+sema2-constraints-explained.cpp:61:90: error: type 'operators::s' does not provide a call operator [over.call.object]
+   61 | void f(s a, d b, const d c) { ++a; --a; a++; a--; b++; --b; ++b; b[1]; c[1]; b(1); a[1]; a(1); b->x; }
+      |                                                                                          ^
+sema2-constraints-explained.cpp:61:97: error: overload resolution selected deleted operator '->' [dcl.fct.def.delete]
+   60 | struct s {}; struct d { d operator++(int) = delete; d &operator--() = delete; int operator[](int) = delete; int operator[](int) const = delete; int operator()(int) = delete; int *operator->() = delete; };
+      |                                                                                                                                                                                    - candidate function has been explicitly deleted
+   61 | void f(s a, d b, const d c) { ++a; --a; a++; a--; b++; --b; ++b; b[1]; c[1]; b(1); a[1]; a(1); b->x; }
+      |                                                                                                 ^
+sema2-constraints-explained.cpp:60:180: note: candidate function has been explicitly deleted
+sema2-constraints-explained.cpp:73:15: error: static assertion failed [dcl.pre]
+   69 | template <class T> concept it = requires(T t) { { *t } -> same_as<reference<T>>; };
+      |                                                           - because 'same_as<int, reference<spelled::a>>' evaluated to false
+  ...
+   73 | static_assert(it<a>);
+      |               ^ because 'spelled::a' does not satisfy 'it'
+sema2-constraints-explained.cpp:73:15: note: because 'spelled::a' does not satisfy 'it'
+sema2-constraints-explained.cpp:69:59: note: because 'same_as<int, reference<spelled::a>>' evaluated to false
+sema2-constraints-explained.cpp:67:47: note: because 'is_same_v<int, spelled::a &>' evaluated to false
+   67 | template <class T, class U> concept same_as = is_same_v<T, U>;
+      |                                               ^
+sema2-constraints-explained.cpp:74:15: error: static assertion failed [dcl.pre]
+   70 | template <class T> concept sg = is_same_v<reference<T>, int>;
+      |                                 - because 'is_same_v<reference<spelled::a>, int>' evaluated to false
+  ...
+   74 | static_assert(sg<a>);
+      |               ^ because 'spelled::a' does not satisfy 'sg'
+sema2-constraints-explained.cpp:74:15: note: because 'spelled::a' does not satisfy 'sg'
+sema2-constraints-explained.cpp:70:33: note: because 'is_same_v<reference<spelled::a>, int>' evaluated to false
+sema2-constraints-explained.cpp:75:15: error: static assertion failed [dcl.pre]
+   71 | template <class T> concept none = requires(T t) { t; };
+      |                                                   - because 't' would be invalid: argument may not have 'void' type
+  ...
+   75 | static_assert(none<void>);
+      |               ^ because 'void' does not satisfy 'none'
+sema2-constraints-explained.cpp:75:15: note: because 'void' does not satisfy 'none'
+sema2-constraints-explained.cpp:71:51: note: because 't' would be invalid: argument may not have 'void' type
+sema2-constraints-explained.cpp:62:34: error: cannot increment value of type 'operators::s' [expr.pre.incr]
+   62 | template <class T> void g(T a) { ++a; --a; a++; a--; a[1]; } void h() { g(s()); }
+      |                                  ^
+sema2-constraints-explained.cpp:62:39: error: cannot decrement value of type 'operators::s' [expr.pre.incr]
+   62 | template <class T> void g(T a) { ++a; --a; a++; a--; a[1]; } void h() { g(s()); }
+      |                                       ^
+sema2-constraints-explained.cpp:62:45: error: cannot increment value of type 'operators::s' [expr.pre.incr]
+   62 | template <class T> void g(T a) { ++a; --a; a++; a--; a[1]; } void h() { g(s()); }
+      |                                             ^
+sema2-constraints-explained.cpp:62:50: error: cannot decrement value of type 'operators::s' [expr.pre.incr]
+   62 | template <class T> void g(T a) { ++a; --a; a++; a--; a[1]; } void h() { g(s()); }
+      |                                                  ^
+sema2-constraints-explained.cpp:62:54: error: type 'operators::s' does not provide a subscript operator [over.sub]
+   62 | template <class T> void g(T a) { ++a; --a; a++; a--; a[1]; } void h() { g(s()); }
+      |                                                      ^                  - in instantiation of function template specialization 'operators::g<operators::s>' requested here
+sema2-constraints-explained.cpp:62:73: note: in instantiation of function template specialization 'operators::g<operators::s>' requested here
+58 errors generated.

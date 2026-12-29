@@ -527,7 +527,8 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     e->is_reachable = true;
     e->top_symbol = s;
     e->asm_statement_count = 0;
-    e->is_variadic = (f->flags & vir::VirFunctionFlagVariadic) != 0;
+    const bool naked = codegen_function_is_naked(e->compile_context, s);
+    e->is_variadic = !naked && (f->flags & vir::VirFunctionFlagVariadic) != 0;
     e->result_registers = a64_vir_result_registers(f);
     /* -fstack-protector* (vir::needs_canary): the canary's slot first, above every local, the
        guard stored at the entry and checked at each return */

@@ -3,6 +3,6 @@ sema2-unrelated-deduced-operator.cpp:12:26: error: cannot initialize a variable 
       |                          ^
   ...
    15 | template struct Table<int>;
-      |          - in instantiation of member function 'Table::read' requested here
-sema2-unrelated-deduced-operator.cpp:15:10: note: in instantiation of member function 'Table::read' requested here
+      |          - in instantiation of member function 'Table<int>::read' requested here
+sema2-unrelated-deduced-operator.cpp:15:10: note: in instantiation of member function 'Table<int>::read' requested here
 1 error generated.

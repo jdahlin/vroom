@@ -172,7 +172,7 @@ inline constexpr auto VIRBUILD_JUMP_VARIABLE = 264;
 inline constexpr uint32_t VIRBUILD_LOCAL_VARIABLE_MAX =
     VIR_MAX_BPARAM - VIRBUILD_LOCAL_VARIABLE_FIRST - 256;
 /* ... in a function built again after a failure: few enough that no
-   instruction has more operands than the allocator takes (512) */
+   instruction has more operands than the allocator takes (vir::OPERANDS_MAX) */
 inline constexpr uint32_t VIRBUILD_LOCAL_VARIABLE_RETRY_MAX = 192;
 inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;
 /* vir::Block::pad while the walker builds; 0 again in the finished function */

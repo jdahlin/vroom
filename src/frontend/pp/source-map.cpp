@@ -92,6 +92,11 @@ int location_is_in_system_header(const pp::Context *p, uint32_t loc)
     return e->is_system;
 }
 
+bool locations_share_file(const pp::Context *p, uint32_t a, uint32_t b)
+{
+    return pp::location_file_entry(p, a) == pp::location_file_entry(p, b);
+}
+
 int location_is_in_main_file(const pp::Context *p, uint32_t loc)
 {
     const pp::FileEntry *e = pp::location_file_entry(p, loc);

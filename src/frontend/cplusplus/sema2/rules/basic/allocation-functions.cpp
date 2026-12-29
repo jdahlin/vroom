@@ -261,7 +261,8 @@ void AllocationRules::implicit_declarations(Location at)
             implicit_declaration(at, new_, {list.data(), 1});
             list[0] = pointer;
             implicit_declaration(at, delete_, {list.data(), 1});
-            implicit_declaration(at, delete_, {list.data(), 2});
+            if (context.sized_deallocation())
+                implicit_declaration(at, delete_, {list.data(), 2});
         }
         if (types.align) {
             list = {types.size, *types.align, *types.align};
@@ -269,7 +270,8 @@ void AllocationRules::implicit_declarations(Location at)
             list[0] = pointer;
             implicit_declaration(at, delete_, {list.data(), 2});
             list[1] = types.size;
-            implicit_declaration(at, delete_, {list.data(), 3});
+            if (context.sized_deallocation())
+                implicit_declaration(at, delete_, {list.data(), 3});
         }
     }
     context.allocation_declared = Context::AllocationDeclared::Plain;
@@ -322,8 +324,7 @@ Analysed<Function> AllocationRules::selected(Deallocated of, Location at)
     AllocationTypes types = allocation_types(context);
     auto chosen = usual_deallocation(
         found->functions, types,
-        {.sized = of.sized && !found->in_class &&
-                  context.has(LanguageFeature::SizedDeallocation),
+        {.sized = of.sized && !found->in_class && context.sized_deallocation(),
          .aligned = of.aligned,
          .destroying = of.destroying && found->in_class});
     if (!chosen) {
@@ -401,8 +402,7 @@ void AllocationRules::array_for_destructor(Class c, Location at)
     AllocationTypes types = allocation_types(context);
     auto chosen = usual_deallocation(
         found->functions, types,
-        {.sized = !found->in_class &&
-                  context.has(LanguageFeature::SizedDeallocation),
+        {.sized = !found->in_class && context.sized_deallocation(),
          .aligned = aligned});
     if (!chosen || chosen->is_deleted())
         return;

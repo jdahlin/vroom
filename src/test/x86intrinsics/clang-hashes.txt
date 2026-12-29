@@ -1903,6 +1903,7 @@ __builtin_ia32_wrssq	-	-mshstk
 __builtin_ia32_wrussd	-	-mshstk
 __builtin_ia32_wrussq	-	-mshstk
 __builtin_ia32_xabort	-	-mrtm
+__builtin_ia32_xbegin	-	-mrtm
 __builtin_ia32_xend	-	-mrtm
 __builtin_ia32_xgetbv	-	-mxsave
 __builtin_ia32_xresldtrk	-	-mtsxldtrk

@@ -88,6 +88,7 @@ VPRIV void inputs_load(ld::Context *ctx)
         auto *o =
             static_cast<ld::Object *>(ld::region_alloc(sizeof(ld::Object)));
         o->path = entry.path;
+        o->archive = entry.archive;
         o->file_bytes = entry.file_bytes;
         o->size = entry.size;
         o->index = ctx->inputs.objects.size();

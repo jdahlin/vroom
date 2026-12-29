@@ -558,7 +558,10 @@ void ClassLayout::place_bit_field(DataMember member, ObjectLayout natural)
                                  .packed = c.symbol_attributes().packed ||
                                            member.symbol_attributes().packed,
                                  .named = true});
+    /* (a _BitInt's of more than 128 bits begin in one of its words) */
     uint64_t unit = natural.size * 8;
+    if (is_big_integer(member.type().representation()))
+        unit = 64;
     if (member.is_packed_bit_field())
         unit = 8;
     uint64_t unit_start = start / unit * unit;

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "common/keep-extremum.h"
 #include <array>
+#include <bit>
 #include "cc-internal.h"
 #include "arch/wasm/features.h"
 #include "frontend/c/ast-builder.h"
@@ -572,6 +573,39 @@ void ast_builder_type_record_debug_virtual_bases(cc::Unit *unit,
 
     r->debug_virtual_bases = cc::ast_builder_list(unit, pairs, 2 * count);
     r->debug_virtual_base_count = count;
+}
+
+cc::AstQualifiedType
+ast_builder_type_debug_character(cc::Unit *unit, const char *name,
+                                 size_t length, cc::AstQualifiedType underlying)
+{
+    cc::AstQualifiedType t = ast_builder_type_debug_enum(
+        unit, name, length, "", 0, underlying, nullptr, 0, false);
+
+    unit->types.tags[AST_TYPE(unit, t)->aux].flags |=
+        cc::AstRecordFlagCharacter;
+    return t;
+}
+
+uint32_t ast_builder_debug_string(cc::Unit *unit, const char *text,
+                                  size_t length)
+{
+    return ast_builder_attribute_string(cc::context_of(unit), text, length);
+}
+
+void ast_builder_type_record_debug_children(cc::Unit *unit,
+                                            cc::AstQualifiedType record,
+                                            const cc::AstDebugChild *children,
+                                            uint32_t count)
+{
+    cc::Tag *r = &unit->types.tags[AST_TYPE(unit, record)->aux];
+
+    common::Owned<common::vector<uint32_t>> list;
+    for (const cc::AstDebugChild &child : common::vspan(children, count))
+        for (uint32_t word : std::bit_cast<cc::AstDebugChildWords>(child))
+            list.push_back(word);
+    r->debug_children = cc::ast_builder_list(unit, list.data(), list.size());
+    r->debug_child_count = count;
 }
 
 void ast_builder_symbol_debug_owner(cc::Unit *unit, uint32_t s,

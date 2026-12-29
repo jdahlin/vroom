@@ -18,6 +18,7 @@
  */
 #include "port/jump.h"
 #include "port/sync.h"
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "common/scoped-cleanup.h"
@@ -322,7 +323,8 @@ static bool virbuild_never_returns(void *context, uint32_t s)
     if (s >= codegen_symbol_count(c) || e->unit->options->opt < 1)
         return false;
     const vir::Function *g = c->prebuilt_functions->find(s);
-    if (!g || !vir::never_returns(g))
+    /* (a naked function's assembly returns; what is behind it does not) */
+    if (!g || !vir::never_returns(g) || codegen_function_is_naked(c, s))
         return false;
     const SymbolInfo y = SymbolInfo::of(c, s, false);
     return !(y.flags & (cc::AstSymbolFlagWeak | cc::AstSymbolFlagLinkonce)) &&
@@ -425,6 +427,7 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
         vir::InlineHost host = {.context = e,
                                 .callee = virbuild_inline_callee,
                                 .always = virbuild_inline_always,
+                                .symbol = s,
                                 .never_returns = virbuild_never_returns,
                                 .caller_max = INLINE_CALLER_MAX,
                                 .caller_always_max = INLINE_CALLER_ALWAYS_MAX,
@@ -516,6 +519,7 @@ static void virbuild_function_reduce(CodegenContext *e, uint32_t s)
         c->prebuilt_functions->optimized_cost_set(s, UINT32_MAX - 1);
         return;
     }
+    vir::slot_places_pack(&e->vir_builder->f);
     c->prebuilt_functions->reduced_set(s, &e->vir_builder->f, cost);
 }
 
@@ -659,9 +663,11 @@ static bool virbuild_function_lower(CodegenContext *e, uint32_t s,
         e->vir_try = false;
         return false;
     }
-    /* -fstack-protector*: the lowerings guard a function that needs it */
+    /* -fstack-protector*: the lowerings guard a function that needs it (a naked one's
+       assembly makes its own frame) */
     e->walk_state->stack_pointer_needed =
         e->walk_state->canary &&
+        !codegen_function_is_naked(e->compile_context, s) &&
         vir::needs_canary(&e->vir_builder->f, static_cast<vir::StackProtector>(
                                                   e->unit->options->sprot));
     bool ok = false;
@@ -913,9 +919,16 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
             static_cast<int>(id->len), id->s, why, separator, detail);
         return;
     }
-    codegen_error_report(
-        e, SymbolInfo::of(e->compile_context, s, false).location,
-        "cannot compile function '%.*s': %s%s%s", static_cast<int>(id->len),
-        id->s, why, separator, detail);
+    /* (a mangled name of thousands of characters would leave no room for the
+       reason) */
+    constexpr uint32_t shown = 200;
+    const char *rest = "";
+    if (id->len > shown)
+        rest = "...";
+    codegen_error_report(e,
+                         SymbolInfo::of(e->compile_context, s, false).location,
+                         "cannot compile function '%.*s%s': %s%s%s",
+                         static_cast<int>(std::min<uint32_t>(id->len, shown)),
+                         id->s, rest, why, separator, detail);
 }
 } // namespace codegen

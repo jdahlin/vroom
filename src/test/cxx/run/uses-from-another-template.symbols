@@ -1,0 +1,8 @@
+_Z6zippedv weak comdat
+_Z7invokedIRZ9destroyedvEUl4TextIiEE_S1_EiOT_OT0_ weak comdat
+_Z9destroyedv weak comdat
+_ZN4TextIiEC2EOS0_ weak comdat
+_ZN4TextIiEC2Ei weak comdat
+_ZN4TextIiED2Ev weak comdat
+_ZZ9destroyedvENKUl4TextIiEE_clES0_ weak comdat
+main global

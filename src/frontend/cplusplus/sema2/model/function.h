@@ -43,6 +43,11 @@ enum class ConstexprKind : uint8_t {
    pointer */
 enum class ParameterAdjustment : uint8_t { None, Array, Function };
 
+/* [ext:gnu_attributes], [ext:clang_nullability]: whether a null argument is
+   warned of: _Nonnull qualifies its type, or the nonnull attribute names it
+   or every pointer, which makes the call no constant expression too */
+enum class NullArgument : uint8_t { Unsaid, Qualified, Named, Every };
+
 struct Parameter {
     Type type;
     Location where;
@@ -69,6 +74,12 @@ struct Parameter {
     /* P0847R7 (C++23's [dcl.fct]/6): `this T self`, the first of a member
        function's */
     bool explicit_object = false;
+    /* [impl.clang] lifetimebound: what the call returns refers to its
+       argument */
+    bool lifetimebound = false;
+    /* [ext:gnu_attributes] alloc_align: the argument is an alignment */
+    bool alignment = false;
+    NullArgument null_argument = NullArgument::Unsaid;
 
     static uint8_t object_size_code(uint32_t type, bool dynamic)
     {
@@ -123,6 +134,8 @@ struct ExceptionSpecification {
 struct EnableIf {
     ExpressionIndex condition;
     Optional<Name> message;
+    /* diagnose_if's fourth argument: the warning's group ("nonnull") */
+    Optional<Name> group;
     /* the first one written with an equivalent condition: two functions that
        differ in theirs are overloads */
     EnableIfIndex same;
@@ -160,11 +173,18 @@ struct FunctionParameters {
     /* a noexcept-specifier was written ([except.spec]/8: a destructor
        without one has its subobjects') */
     bool noexcept_written = false;
-    /* a dynamic-exception-specification that names types, before C++17 */
+    /* a dynamic-exception-specification, before C++17: the function allows
+       the exceptions of these types alone (none: throw ( )) */
     bool dynamic_exceptions = false;
+    Run<StoredType> allowed_exceptions;
     /* [dcl.fct]/2: declared with a trailing-return-type, which follows the
        parameters in lexical order ([temp.deduct]/7) */
     bool trailing_return = false;
+    /* one of them has a Parameter::null_argument or is an alignment */
+    bool null_arguments = false;
+    /* ... is lifetimebound, and so is the implicit object parameter */
+    bool lifetimebound = false;
+    bool object_lifetimebound = false;
     /* its constant-expression, when it could not be evaluated there */
     Optional<ExceptionSpecificationIndex> exception;
     /* the first of its enable_if attributes */
@@ -191,12 +211,14 @@ struct FunctionParameters {
         non_throwing = other.non_throwing;
         noexcept_written = other.noexcept_written;
         dynamic_exceptions = other.dynamic_exceptions;
+        allowed_exceptions = other.allowed_exceptions;
         trailing_return = other.trailing_return;
         exception = other.exception;
         conditions = other.conditions;
         diagnoses = other.diagnoses;
         object_cv = other.object_cv;
         object_ref = other.object_ref;
+        object_lifetimebound = other.object_lifetimebound;
         convention = other.convention;
         scope = other.scope;
     }
@@ -289,6 +311,15 @@ class ParameterList
     {
         return list.trailing_return;
     }
+    [[nodiscard]] bool dynamic_exceptions() const
+    {
+        return list.dynamic_exceptions;
+    }
+    [[nodiscard]] uint32_t allowed_exception_count() const
+    {
+        return list.allowed_exceptions.count;
+    }
+    [[nodiscard]] Type allowed_exception(uint32_t i) const;
     [[nodiscard]] bool noexcept_written() const
     {
         return list.noexcept_written;
@@ -577,10 +608,14 @@ class Function : public Declaration
     /* [ext:gnu_attributes]: the position, from 1, of its first
        parameter with that attribute (0: none) */
     uint32_t first_sized_parameter() const;
-    /* [ext:gnu_attributes]: __attribute__((nonnull)): a null pointer
-       argument is not a constant expression */
-    void mark_nonnull(Context &context);
-    bool is_nonnull() const;
+    /* [ext:gnu_attributes]: __attribute__((nonnull(I, ...))): bit I - 1 of
+       `indices` is its I-th parameter, the implicit object the first */
+    static constexpr uint64_t every_pointer = ~uint64_t{0};
+    void mark_nonnull(Context &context, uint64_t indices);
+    /* ... its parameter `i` alone (Parameter::null_argument) */
+    void mark_null_argument(Context &context, uint32_t i, NullArgument how);
+    /* ... alloc_align: those are alignments */
+    void mark_alignment(Context &context, uint64_t indices);
     /* [class.static.mfct]: a static member */
     /* [temp.expl.spec]/14: an explicit specialization's own inline */
     void declare_inline(Context &context, bool inline_);

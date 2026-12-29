@@ -1,4 +1,4 @@
-sema2-requirement-in-error.cpp:5:23: error: a type-name that names nothing declared [basic.lookup.unqual]
+sema2-requirement-in-error.cpp:5:23: error: unknown type name 'unknown' [basic.lookup.unqual]
     5 | template <typename T> unknown variable;
       |                       ^
 sema2-requirement-in-error.cpp:9:19: error: static assertion failed [dcl.pre]
@@ -20,7 +20,8 @@ sema2-requirement-in-error.cpp:24:5: error: no matching function for call to 'co
       |     ^
 sema2-requirement-in-error.cpp:29:15: error: static assertion failed [dcl.pre]
    29 | static_assert(satisfied<int>);
-      |               ^
+      |               ^ because 'int' does not satisfy 'satisfied'
+sema2-requirement-in-error.cpp:29:15: note: because 'int' does not satisfy 'satisfied'
 sema2-requirement-in-error.cpp:40:33: error: use of undeclared identifier 'undeclared' [basic.lookup.unqual]
    40 | concept ill_formed = requires { undeclared; };
       |                                 ^

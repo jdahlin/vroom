@@ -6,6 +6,7 @@
 #include "../template/unexpanded-packs.h"
 #include "../basic/linkage.h"
 #include "cleanup-attribute.h"
+#include "../initialization/dangling.h"
 #include "placeholder-deduction.h"
 #include "variables.h"
 #include "../class/abstract-classes.h"
@@ -58,8 +59,7 @@ Failed VariableRules::incomplete_variable(SyntaxElement id, Type type)
                                       "initializer");
         incomplete = array->element();
     }
-    return context.ill_formed(id, "basic.def",
-                              "variable has incomplete type '{}'", incomplete);
+    return incomplete_variable_type(context, context.location(id), incomplete);
 }
 
 /* [ext:gnu_attributes] [impl.clang] auto deduced from a name declared
@@ -484,6 +484,8 @@ Analysed<Variable> VariableRules::variable_defined(
             !checked)
             return checked.failure();
         context.deduced_when_instantiated(*declared, *deduced.later);
+        if (InitializationRules::is_direct(initializer))
+            context.initialize_directly(*declared);
         context.initialize_variable(*declared, *deduced.initial);
         return declared;
     }
@@ -551,8 +553,10 @@ VariableRules::deduced_variable(SyntaxElement id, Type type,
     specifiers.first_id = id;
     DeducedVariable known{.type = deduced->completed, .initial = *initial};
     /* [temp.dep.expr]/3: the variable of a type-dependent initializer is
-       deduced by each instantiation, from the initializer as it is */
-    if (known.type.is_dependent())
+       deduced by each instantiation, from the initializer as it is
+       (*this, of the current instantiation, too) */
+    auto class_ = known.type.as_class();
+    if (known.type.is_dependent() || (class_ && class_->is_pattern()))
         known.later = type;
     return known;
 }
@@ -856,6 +860,11 @@ VariableRules::earlier_variable(const ObjectDeclaration &object)
                                   "redefinition as a different kind of "
                                   "entity");
     /* (a block's variable is declared once: [basic.def.odr]/1) */
+    if (object.block && !object.static_ && !object.extern_ &&
+        !object.specifiers.thread_ &&
+        NameLookup::placeholder_again(context, object.name,
+                                      context.location(id), *earlier))
+        return Optional<Variable>();
     if (object.block)
         return redefinition(context, id, earlier->where());
     /* [class.static.data]/3: a static data member is declared once in
@@ -953,6 +962,8 @@ VariableRules::first_declared(const ObjectDeclaration &object, Type type)
          .inline_ = object.inline_,
          .constinit_ = static_cast<bool>(specifiers.constinit_),
          .thread_ = specifiers.thread_storage()});
+    if (object.block && !object.extern_)
+        context.local_declared(made);
     if (shared) {
         /* (reported: the variable is declared all the same) */
         if (object.defines)
@@ -1043,6 +1054,8 @@ Checked VariableRules::initialized_variable(const ObjectDeclaration &object,
        deduction takes, = E and (E), copy-initialize it here) */
     Analysed<Expression> value = [&] {
         EnteredScope in_head(context, place.head.value_or(context.scope()));
+        Restore<bool> constant(context.within.constant_initializer,
+                               object.is_constexpr() || object.class_member);
         return initial_value(initialization, type, deduced, object.initializer);
     }();
     if (!value) {
@@ -1076,6 +1089,7 @@ Checked VariableRules::initialized_variable(const ObjectDeclaration &object,
     if (!variable.is_constexpr() && context.binary_count() != binaries)
         initialization.check_full_expression(*value);
     context.initialize_variable(variable, *value);
+    DanglingRules(context).initialized(variable, *value);
     return initialization.fold_static_member(variable, *value);
 }
 
@@ -1093,7 +1107,8 @@ Analysed<Variable> VariableRules::destroyed(SyntaxElement id, Variable defined,
                                   "type of thread-local variable has "
                                   "non-trivial destruction");
     omitted = omitted || defined.asks(SymbolRequest::NoDestroy);
-    if (auto c = element.as_class(); c && !omitted)
+    /* ([impl.clang]: nor is one of a class with an error in it destroyed) */
+    if (auto c = element.as_class(); c && !omitted && !c->has_lost_members())
         if (Checked checked = AccessRules(context).destructor_accessible(
                 id, *c, AccessRules::Destroyed::Variable);
             !checked && checked.failure().why != Failure::Diagnosed)
@@ -1168,7 +1183,8 @@ static Analysed<Expression> initial_value(InitializationRules &initialization,
     if (analysed && analysed->is_type_dependent())
         return *analysed;
     if (analysed)
-        return initialization.copy_initialize(type, *analysed);
+        return initialization.initialize_deduced(
+            type, *analysed, InitializationRules::is_direct(initializer));
     return initialization.initialize(type, initializer);
 }
 

@@ -148,11 +148,11 @@ struct Allocator {
     bool linear, failed;
     uint32_t save_point;    /* the save point (15.12), VIR_BLOCK_NONE none */
     bool before_save_point; /* the block being assigned is in front of it */
-    std::array<uint32_t, 512> operands;
-    std::array<uint8_t, 512> register_bytes;
+    std::array<uint32_t, OPERANDS_MAX> operands;
+    std::array<uint8_t, OPERANDS_MAX> register_bytes;
     /* step 1: operand j is 0 fixed and not placed yet, 1 placed, 2 not fixed */
-    std::array<uint8_t, 512> operand_state;
-    std::array<uint32_t, 512> operand_next_use;
+    std::array<uint8_t, OPERANDS_MAX> operand_state;
+    std::array<uint32_t, OPERANDS_MAX> operand_next_use;
 };
 
 #define ax (*a->arrays)

@@ -145,6 +145,24 @@ Analysed<Expression> UserConversionRules::result(Expression a, Function f)
     return new (context) MemberCall(a.where(), f, a, none);
 }
 
+/* [over.match.copy]/1.2, [over.match.conv]/1.1: whether what `f` yields rules
+   it out for `to` whatever its constraints say, which are then not asked
+   ([impl.clang]): a class only from a class, and of an explicit function no
+   other arithmetic type */
+static bool never_yields(Function f, Type to)
+{
+    Type yielded = f.return_type().without_reference();
+    if (yielded.is_dependent() || f.has_undeduced_return() ||
+        yielded.as_class())
+        return false;
+    Type target = to.without_reference();
+    if (target.as_class())
+        return true;
+    return f.is_explicit() && yielded.is_arithmetic() &&
+           target.is_arithmetic() &&
+           !(yielded.unqualified() == target.unqualified());
+}
+
 /* [over.match.conv]/1.1, [over.match.ref]/1.1, [over.match.copy]/1.2 */
 Checked UserConversionRules::functions(Expression a, Type to, Yields yields,
                                        OwnedArray<ViableConversion> &candidates)
@@ -172,15 +190,16 @@ Checked UserConversionRules::functions(Expression a, Type to, Yields yields,
         Optional<Function> f = d.as_function();
         if (auto t = d.as_template()) {
             /* (one never a candidate is not deduced) */
-            if (!direct && t->pattern() && t->pattern()->as_function() &&
-                t->pattern()->as_function()->is_explicit())
+            auto pattern = t->pattern()->as_function();
+            if (pattern && ((!direct && pattern->is_explicit()) ||
+                            never_yields(*pattern, to)))
                 continue;
             auto made = TemplateRules(context).conversion_candidate(*t, to);
             if (!made)
                 return made.failure();
             f = *made;
         }
-        if (!f || (f->is_explicit() && !direct))
+        if (!f || (f->is_explicit() && !direct) || never_yields(*f, to))
             continue;
         /* [over.match.viable]/3 */
         auto satisfied = TemplateRules(context).satisfies(*f, a.where());

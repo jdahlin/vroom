@@ -22,7 +22,7 @@ sema2-explicit-specialization-headers.cpp:21:28: error: no function template mat
 sema2-explicit-specialization-headers.cpp:22:1: error: extraneous template parameter list in template specialization [temp.expl.spec]
    22 | template <> enum A<short>::F : int { f0 };
       | ^
-sema2-explicit-specialization-headers.cpp:26:18: error: explicit specialization of 'A::E' after instantiation [temp.expl.spec]
+sema2-explicit-specialization-headers.cpp:26:18: error: explicit specialization of 'A<int>::E' after instantiation [temp.expl.spec]
    26 | template <> enum A<int>::E : int { e1 };
       |                  ^
 9 errors generated.

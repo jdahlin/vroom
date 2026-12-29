@@ -123,9 +123,10 @@ ExpressionRules::object_call(const CallPlace &place, Expression object,
     if (!found)
         return found.failure();
     /* (a closure type's operator() is a better match than its conversion to
-       a pointer to function, which takes the same arguments) */
+       a pointer to function, which takes the same arguments; but a mutable
+       lambda's is no candidate for a const object) */
     OwnedArray<Function> surrogates;
-    if (!object.type().as_class()->is_closure())
+    if (!object.type().as_class()->is_closure() || object.type().is_const())
         if (Checked known = UserConversionRules(context, false)
                                 .to_functions(object, surrogates);
             !known)
