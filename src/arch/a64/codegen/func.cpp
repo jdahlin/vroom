@@ -575,6 +575,14 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
         }
     }
 
+    /* (its assembly makes its own frame) */
+    if (codegen_function_is_naked(c, s)) {
+        leaf = true;
+        a64_frame_shape.is_stack_pointer_leaf = false;
+        e->callee_saved_used = 0;
+        e->saves_d8_d15 = false;
+    }
+
     A64_RECORD_PASS_BEGIN(e);
     a64_jump_tables_expand(e, s);
     A64_RECORD_PASS_END(e, A64RecordPassJumpTablesExpand);

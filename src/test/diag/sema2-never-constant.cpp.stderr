@@ -22,6 +22,9 @@ sema2-never-constant.cpp:13:15: error: constexpr function never produces a const
       |               ^                    - non-constexpr function 'nc' cannot be used in a constant expression
 sema2-never-constant.cpp:13:36: note: non-constexpr function 'nc' cannot be used in a constant expression
 sema2-never-constant.cpp:8:5: note: declared here
+sema2-never-constant.cpp:14:31: warning: expression result unused [-Wunused-value]
+   14 | constexpr int a4() { S s{}; s.k; nc(); return 0; }
+      |                               ^
 sema2-never-constant.cpp:14:15: error: constexpr function never produces a constant expression [dcl.constexpr]
    14 | constexpr int a4() { S s{}; s.k; nc(); return 0; }
       |               ^                  - non-constexpr function 'nc' cannot be used in a constant expression
@@ -117,6 +120,9 @@ sema2-never-constant.cpp:31:34: note: non-constexpr function 'nc' cannot be used
 sema2-never-constant.cpp:8:5: note: declared here
     8 | int nc();
       |     ^
+sema2-never-constant.cpp:32:27: warning: expression result unused [-Wunused-value]
+   32 | constexpr int c3(int n) { n; nc(); return 1; }
+      |                           ^
 sema2-never-constant.cpp:32:15: error: constexpr function never produces a constant expression [dcl.constexpr]
    32 | constexpr int c3(int n) { n; nc(); return 1; }
       |               ^              - non-constexpr function 'nc' cannot be used in a constant expression
@@ -176,6 +182,9 @@ sema2-never-constant.cpp:38:68: note: non-constexpr function 'nc' cannot be used
 sema2-never-constant.cpp:8:5: note: declared here
     8 | int nc();
       |     ^
+sema2-never-constant.cpp:39:40: warning: expression result unused [-Wunused-value]
+   39 | constexpr int c9(int n) { int *p = &n; *p; nc(); return 1; }
+      |                                        ^
 sema2-never-constant.cpp:39:15: error: constexpr function never produces a constant expression [dcl.constexpr]
    39 | constexpr int c9(int n) { int *p = &n; *p; nc(); return 1; }
       |               ^                            - non-constexpr function 'nc' cannot be used in a constant expression
@@ -385,4 +394,4 @@ sema2-never-constant.cpp:101:15: error: constexpr function never produces a cons
   101 | constexpr int v9(int n) { return static_cast<const int*>((const void*)0) ? 1 : n; }
       |               ^                  - cast from 'const void *' is not allowed in a constant expression in C++ standards before C++2c
 sema2-never-constant.cpp:101:34: note: cast from 'const void *' is not allowed in a constant expression in C++ standards before C++2c
-3 warnings and 59 errors generated.
+6 warnings and 59 errors generated.

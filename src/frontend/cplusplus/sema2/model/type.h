@@ -160,16 +160,30 @@ struct StoredType {
     TypeForm form = TypeForm::Fundamental;
     /* (in what was padding: a cv-qualified type costs no record) */
     CvQualifiers cv;
-    FundamentalType which = FundamentalType::None;
+    /* which()'s low half: all of it but for a _BitInt of more than 32000
+       bits, no enumeration's underlying type */
+    uint16_t which_low = 0;
     /* (the form says which is there) */
     union Reference {
+        /* which()'s high half, of a fundamental type */
+        uint32_t which_high;
         Optional<DeclarationIndex> class_;
         Optional<CompoundTypeIndex> compound;
-    } reference{.class_ = none_value};
+    } reference{.which_high = 0};
 
     static constexpr StoredType fundamental(FundamentalType which)
     {
-        return {.form = TypeForm::Fundamental, .which = which};
+        auto number = static_cast<uint32_t>(which);
+        return {.form = TypeForm::Fundamental,
+                .which_low = static_cast<uint16_t>(number),
+                .reference = {.which_high = number >> 16}};
+    }
+    constexpr FundamentalType which() const
+    {
+        uint32_t number = which_low;
+        if (form == TypeForm::Fundamental)
+            number |= reference.which_high << 16;
+        return static_cast<FundamentalType>(number);
     }
     static constexpr StoredType of_class(DeclarationIndex declared)
     {
@@ -179,7 +193,7 @@ struct StoredType {
                                                FundamentalType underlying)
     {
         return {.form = TypeForm::Enumeration,
-                .which = underlying,
+                .which_low = static_cast<uint16_t>(underlying),
                 .reference = {.class_ = declared}};
     }
     static constexpr StoredType compound(CompoundTypeIndex record)
@@ -211,7 +225,7 @@ struct StoredType {
     uint32_t hashed() const
     {
         uint32_t parts =
-            static_cast<uint32_t>(form) | static_cast<uint32_t>(which) << 8 |
+            static_cast<uint32_t>(form) | static_cast<uint32_t>(which()) << 8 |
             uint32_t{cv.const_} << 30 | uint32_t{cv.volatile_} << 31;
         if (auto record = compound_record())
             return common::hash_u64(
@@ -225,11 +239,11 @@ struct StoredType {
        refer to are, interning having made one record per compound type */
     friend constexpr bool operator==(StoredType a, StoredType b)
     {
-        if (a.form != b.form || a.which != b.which || !(a.cv == b.cv))
+        if (a.form != b.form || a.which_low != b.which_low || !(a.cv == b.cv))
             return false;
         switch (a.form) {
         case TypeForm::Fundamental:
-            return true;
+            return a.reference.which_high == b.reference.which_high;
         case TypeForm::Class:
         case TypeForm::Enumeration:
             return a.reference.class_ == b.reference.class_;
@@ -648,19 +662,19 @@ class Type
     constexpr bool is_int() const
     {
         return stored_.form == TypeForm::Fundamental &&
-               stored_.which == FundamentalType::Int;
+               stored_.which() == FundamentalType::Int;
     }
     /* [basic.fundamental]/13: cv void */
     /* [impl.clang]: WebAssembly's __externref_t */
     constexpr bool is_externref() const
     {
         return stored_.form == TypeForm::Fundamental &&
-               stored_.which == FundamentalType::Externref;
+               stored_.which() == FundamentalType::Externref;
     }
     constexpr bool is_void() const
     {
         return stored_.form == TypeForm::Fundamental &&
-               stored_.which == FundamentalType::Void;
+               stored_.which() == FundamentalType::Void;
     }
     /* [basic.fundamental]/11: an integral type: bool, the character
        types, and the signed and unsigned integer types, extended ones
@@ -693,7 +707,7 @@ class Type
     {
         if (stored_.form != TypeForm::Fundamental)
             return FundamentalType::None;
-        return stored_.which;
+        return stored_.which();
     }
     /* [basic.fundamental]/7, /9: a type whose values are a byte's: a narrow
        character type */
@@ -712,7 +726,7 @@ class Type
         if (stored_.form != TypeForm::Fundamental &&
             stored_.form != TypeForm::Enumeration)
             return FundamentalType::None;
-        return stored_.which;
+        return stored_.which();
     }
     /* the class, for a class type */
     Optional<Class> as_class() const;
@@ -818,7 +832,7 @@ class Type
     Type() = default;
     explicit constexpr Type(FundamentalType which)
     {
-        stored_.which = which;
+        stored_ = StoredType::fundamental(which);
     }
     /* the storage a class or compound type is in (none: a fundamental
        type, which needs none) */
@@ -1171,9 +1185,9 @@ constexpr bool Type::is_integral() const
 {
     if (stored_.form != TypeForm::Fundamental)
         return false;
-    if (is_bit_int(stored_.which))
+    if (is_bit_int(stored_.which()))
         return true;
-    switch (stored_.which) {
+    switch (stored_.which()) {
     /* [basic.fundamental]/11: "bool, char, wchar_t, char8_t, char16_t,
        char32_t, and the signed and unsigned integer types" */
     case FundamentalType::Bool:
@@ -1208,7 +1222,7 @@ constexpr bool Type::is_floating_point() const
 {
     if (stored_.form != TypeForm::Fundamental)
         return false;
-    switch (stored_.which) {
+    switch (stored_.which()) {
     /* [basic.fundamental]/12: "three standard floating-point types:
        float, double, and long double" */
     case FundamentalType::Float:

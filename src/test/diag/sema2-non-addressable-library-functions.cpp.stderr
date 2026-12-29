@@ -4,6 +4,9 @@ sema2-non-addressable-library-functions.cpp:16:22: error: taking address of non-
 sema2-non-addressable-library-functions.cpp:16:45: error: taking address of non-addressable standard library function [namespace.std]
    16 | void f() { take(std::move<B &>); take(&std::addressof<B>); B b; (std::move)(b); (*std::move<B &>)(b); (void)&std::move<B &>; }
       |                                             ^
+sema2-non-addressable-library-functions.cpp:16:71: warning: ignoring return value of function declared with const attribute [-Wunused-value]
+   16 | void f() { take(std::move<B &>); take(&std::addressof<B>); B b; (std::move)(b); (*std::move<B &>)(b); (void)&std::move<B &>; }
+      |                                                                       ^
 sema2-non-addressable-library-functions.cpp:16:88: error: taking address of non-addressable standard library function [namespace.std]
    16 | void f() { take(std::move<B &>); take(&std::addressof<B>); B b; (std::move)(b); (*std::move<B &>)(b); (void)&std::move<B &>; }
       |                                                                                        ^
@@ -31,4 +34,7 @@ sema2-non-addressable-library-functions.cpp:22:43: error: taking address of non-
 sema2-non-addressable-library-functions.cpp:22:85: error: taking address of non-addressable standard library function [namespace.std]
    22 | void h() { std::move<B &>; auto &r = std::move<B &>; auto l = [](auto f) {}; l(std::move<B &>); }
       |                                                                                     ^
-10 errors generated.
+sema2-non-addressable-library-functions.cpp:22:17: warning: expression result unused [-Wunused-value]
+   22 | void h() { std::move<B &>; auto &r = std::move<B &>; auto l = [](auto f) {}; l(std::move<B &>); }
+      |                 ^
+2 warnings and 10 errors generated.

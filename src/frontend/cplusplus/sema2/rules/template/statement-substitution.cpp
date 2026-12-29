@@ -15,6 +15,7 @@
 #include "../declaration/declarations.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
+#include "../initialization/dangling.h"
 #include "../overload/overloaded-address.h"
 #include "../statement/range-for.h"
 #include "../statement/statements.h"
@@ -44,7 +45,6 @@ static bool declares_nothing_after(StatementKind kind)
     case StatementKind::Switch:
     case StatementKind::Try:
     case StatementKind::Assembly:
-    case StatementKind::StaticAssert:
         return true;
     default:
         return false;
@@ -84,10 +84,13 @@ Analysed<Expression> Substitution::statement_expression(Expression pattern)
     ScratchFrame<Statement> made(context.scratch);
     Optional<Statement> last;
     Failures failed;
+    uint32_t left = pattern.body().statements().size();
     for (Statement s : pattern.body().statements()) {
         if (last)
             made.append(*last);
         last = none_value;
+        /* (the last one's value is not discarded) */
+        keeps_value = --left == 0;
         auto one = statement(s);
         if (!one) {
             failed.add(one.failure());
@@ -218,9 +221,9 @@ Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
     if (!written)
         return written.failure();
     if (!*written)
-        return context.ill_formed(at, "temp.inst",
-                                  "a type invalid with the template's "
-                                  "arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a type invalid with the template's "
+                            "arguments");
     /* [dcl.type.class.deduct]/1: initialized as the class deduced */
     if ((*written)->as_deduced_class()) {
         auto made = initializer(*pattern.initializer());
@@ -251,7 +254,8 @@ Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
                                "instantiated");
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
-    auto converted = initialization.copy_initialize(found->completed, *value);
+    auto converted = initialization.initialize_deduced(
+        found->completed, *value, pattern.is_directly_initialized());
     if (!converted)
         return converted.failure();
     return Deduced{.type = declared_const(pattern, found->completed),
@@ -261,14 +265,27 @@ Analysed<Substitution::Deduced> Substitution::deduced(Variable pattern)
 Analysed<Statement> Substitution::statement(Statement pattern)
 {
     Restore<bool> empty(empty_arrays, true);
+    const bool kept = std::exchange(keeps_value, false);
     Location at = pattern.where();
     switch (pattern.kind()) {
     case StatementKind::Compound: {
         /* [basic.scope.block]: its own block scope */
         BlockScope block(context);
+        uint32_t unused = context.unused_values.size();
+        uint32_t locals = context.local_variables.size();
+        uint32_t errors = context.errors();
         ScratchFrame<Statement> made(context.scratch);
         Failures failed;
+        /* (past a type that is invalid, what it was to declare is missing:
+           only the other types named are still checked) */
+        bool only_types = false;
         for (Statement s : pattern.statements()) {
+            bool of_types = s.kind() == StatementKind::StaticAssert &&
+                            !s.assertion_written();
+            if (only_types && !of_types)
+                continue;
+            if (!only_types)
+                told.truncate(0);
             only_initializers = false;
             auto one = statement(s);
             if (Checked checked =
@@ -278,16 +295,16 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 failed.add(checked.failure());
             if (!one) {
                 failed.add(one.failure());
-                /* (what a declaration's implied check found invalid is
-                   used below it: nothing more is reported) */
-                bool implied = s.kind() == StatementKind::StaticAssert &&
-                               !s.assertion_written() &&
-                               one.failure().why == Failure::Diagnosed;
+                if (of_types && !context.is_trapping() &&
+                    one.failure().why == Failure::Diagnosed) {
+                    only_types = true;
+                    continue;
+                }
                 bool declared = declares_nothing_after(s.kind()) ||
                                 (s.kind() == StatementKind::Declaration &&
                                  only_initializers &&
                                  one.failure().why == Failure::Diagnosed);
-                if (implied || !declared)
+                if (!declared)
                     break;
                 continue;
             }
@@ -297,6 +314,10 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         bool of_function = context.scope().enclosing()->kind() ==
                            ScopeKind::FunctionParameters;
         if (of_function)
+            StatementRules(context).unused_values(unused);
+        if (of_function)
+            StatementRules(context).unused_variables(locals, errors);
+        if (of_function)
             if (Checked checked =
                     ConstantExpressionRules(context).check_addressed(
                         context.enclosing_function());
@@ -304,7 +325,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                 failed.add(checked.failure());
         if (failed)
             return failed.failed();
-        Statement compound = new (context) CompoundNode(at, made);
+        Statement compound =
+            new (context) CompoundNode(at, made, pattern.block_end());
         /* [stmt.goto], [stmt.dcl]/3 */
         if (of_function)
             if (Checked checked = StatementRules(context).check_jumps(true);
@@ -331,6 +353,10 @@ Analysed<Statement> Substitution::statement(Statement pattern)
                void, as the return type made allows */
             if (deduces_return() || !*operand || (*operand)->type().is_void())
                 made = StatementRules(context).returned(at, *operand, false);
+            else if (Checked outlives = DanglingRules(context).returned(
+                         *context.enclosing_return_type(), **operand);
+                     !outlives)
+                return outlives.failure();
             if (!made || !pattern.is_musttail())
                 return made;
             return StatementRules(context).tail_return(*made);
@@ -340,6 +366,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         auto discarded = ExpressionRules(context).discarded(**operand);
         if (!discarded)
             return discarded.failure();
+        if (!kept)
+            StatementRules(context).unused_result(**operand);
         return new (context) ExpressionStatementNode(at, *discarded);
     }
     case StatementKind::Declaration:
@@ -416,6 +444,7 @@ Analysed<Statement> Substitution::statement(Statement pattern)
             auto discarded = ExpressionRules(context).discarded(**increment);
             if (!discarded)
                 return discarded.failure();
+            StatementRules(context).unused_result(**increment);
             increment = Optional<Expression>(*discarded);
         }
         auto body = substatement(pattern.body(), ScopeEntry::Free);
@@ -623,12 +652,15 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         if (condition && condition->is_value_dependent())
             return new (context)
                 StaticAssertNode(at, *condition, pattern.assertion_written());
-        Checked held = done;
-        if (condition)
-            held = StaticAssertRules(context).instantiated_assertion(
-                pattern.assertion_written(), *condition, at);
-        else
-            held = condition.failure();
+        /* (clang goes on past a condition that is false, not past an invalid
+           one, nor what a declaration's implied check found invalid, which is
+           used below it) */
+        if (!condition)
+            return condition.failure();
+        if (Checked valid = implied_types_valid(pattern, *condition); !valid)
+            return valid.failure();
+        Checked held = StaticAssertRules(context).instantiated_assertion(
+            pattern.assertion_written(), *condition, at);
         /* (one written that failed: as in StatementRules::statement()) */
         if (!held && (!pattern.assertion_written() || context.is_trapping() ||
                       held.failure().why != Failure::Diagnosed))
@@ -637,6 +669,47 @@ Analysed<Statement> Substitution::statement(Statement pattern)
     }
     }
     return context.not_yet(at, "temp.inst", "this statement instantiated");
+}
+
+/* [temp.res]/8 of the types a statement of the template names (ImpliedChecks),
+   which `held`, their check's value, says are not all valid: each that is not
+   is told of once in a block (one for no reason that is kept: the first) */
+Checked Substitution::implied_types_valid(Statement pattern, Expression held)
+{
+    Expression asserted = pattern.assertion();
+    if (pattern.assertion_written() || context.is_trapping() ||
+        asserted.kind() != ExpressionKind::Requires)
+        return done;
+    auto valid = InitializationRules(context).constant_value(held);
+    if (!valid)
+        return valid.failure();
+    if (*valid && !(**valid == ConstantValue{}))
+        return done;
+    Failures failures;
+    for (Expression requirement : asserted.operands()) {
+        if (requirement.requirement_kind() != RequirementKind::Type)
+            continue;
+        ScratchFrame<Type> types(context.scratch);
+        auto made =
+            expand_parameter(requirement.requirement_type(), types, false);
+        if (!made)
+            failures.add(made.failure());
+        if (!made || *made)
+            continue;
+        bool repeated = !told.empty() &&
+                        context.invalidity.cause == Invalidity::Cause::Unknown;
+        for (const Invalidity &before : told)
+            repeated = repeated || before.same_part(context.invalidity);
+        if (repeated)
+            continue;
+        told.append(context.invalidity);
+        failures.add(invalid_type(context, requirement.where(), "temp.names",
+                                  "constraints not satisfied for an alias "
+                                  "template named here"));
+    }
+    if (failures)
+        return failures.failed();
+    return done;
 }
 
 Analysed<Expression> Substitution::initializer(Expression pattern)
@@ -713,9 +786,9 @@ Analysed<Statement> Substitution::range_for(Statement pattern)
     if (!declared)
         return declared.failure();
     if (!*declared)
-        return context.ill_formed(at, "temp.inst",
-                                  "a type invalid with the template's "
-                                  "arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a type invalid with the template's "
+                            "arguments");
     NamedDeclaration again{.at = variable.where(),
                            .id = {},
                            .name = variable.name(),
@@ -743,15 +816,19 @@ Analysed<Statement> Substitution::range_for(Statement pattern)
             bound.append(*binding);
     }
     ScratchFrame<BoundName> names(context.scratch);
+    /* (one no argument changes: the template's definition says it is unused) */
+    bool awaited = pattern.range().is_type_dependent();
     for (Variable binding : bound)
         names.append({.name = binding.name(),
                       .where = binding.where(),
-                      .pack = names_pack(binding)});
+                      .pack = names_pack(binding),
+                      .maybe_unused = binding.is_referenced() || !awaited});
     if (names.empty()) {
         auto one_element = loop.element(again);
         if (!one_element)
             return one_element.failure();
         rename(variable, *one_element);
+        named_as(variable, *one_element);
     } else {
         if (Checked made = loop.bindings(variable.where(), **declared, names);
             !made)
@@ -794,14 +871,17 @@ Checked Substitution::bind(Statement pattern, Variable e)
     if (!initial)
         return initial.failure();
     ScratchFrame<BoundName> names(context.scratch);
+    bool awaited = (*e.initializer()).is_type_dependent();
     bool after = false;
     for (Variable variable : pattern.variables()) {
         if (after && !variable.binding())
             break;
         if (after)
-            names.append({.name = variable.name(),
-                          .where = variable.where(),
-                          .pack = names_pack(variable)});
+            names.append(
+                {.name = variable.name(),
+                 .where = variable.where(),
+                 .pack = names_pack(variable),
+                 .maybe_unused = variable.is_referenced() || !awaited});
         after = after || variable == e;
     }
     Scope block = context.scope();
@@ -867,6 +947,16 @@ Checked Substitution::initialized(Variable instance, Expression value)
     return done;
 }
 
+/* -Wunused-variable: a template's definition says what no argument changes,
+   and the attributes of its variable are the instance's */
+void Substitution::named_as(Variable pattern, Variable instance)
+{
+    if (pattern.is_referenced() || !pattern.type().is_dependent() ||
+        pattern.use_advice().maybe_unused ||
+        pattern.symbol_attributes().cleanup)
+        context.reference(instance);
+}
+
 Variable Substitution::declared_instance(Variable pattern, Type type)
 {
     Variable instance =
@@ -879,7 +969,9 @@ Variable Substitution::declared_instance(Variable pattern, Type type)
                                   .thread_ = pattern.thread_storage()});
     if (pattern.keeps_temporaries())
         context.keep_temporaries(instance);
+    context.local_declared(instance);
     rename(pattern, instance);
+    named_as(pattern, instance);
     record_local(pattern, instance);
     return instance;
 }
@@ -925,9 +1017,9 @@ Checked Substitution::block_function(Function pattern)
             context.set_default_argument(*made, of, *value);
         }
     if (!made)
-        return context.ill_formed(at, "temp.inst",
-                                  "a function's type invalid with the "
-                                  "template's arguments");
+        return invalid_type(context, at, "temp.inst",
+                            "a function's type invalid with the "
+                            "template's arguments");
     DeclarationRules declarations(context);
     auto function = FunctionRules(declarations)
                         .instantiated_block_function(pattern, **returns, *made);
@@ -996,18 +1088,17 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             return declared_substituted.failure();
         Optional<Type> declared = *declared_substituted;
         if (!declared)
-            return context.ill_formed(variable.where(), "temp.inst",
-                                      "a type invalid with the template's "
-                                      "arguments");
+            return invalid_type(context, variable.where(), "temp.inst",
+                                "a type invalid with the template's "
+                                "arguments");
         if (Checked made = TemplateRules(context).complete(*declared); !made)
             return made.failure();
         /* [basic.def]/5 */
         if (declared->is_void() ||
             (declared->as_class() && !declared->is_dependent() &&
              !declared->is_complete()))
-            return context.ill_formed(variable.where(), "basic.def",
-                                      "variable has incomplete type '{}'",
-                                      *declared);
+            return incomplete_variable_type(context, variable.where(),
+                                            *declared);
         Variable instance = declared_instance(variable, *declared);
         if (instance.type().is_variably_sized() &&
             !variable.type().is_variably_sized()) {
@@ -1044,7 +1135,8 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
             return checked.failure();
         InitializationRules initialization(
             context, {.kind = InitializedEntity::Kind::Variable,
-                      .place = variable.where()});
+                      .place = variable.where(),
+                      .declared = true});
         if (auto initializer = variable.initializer()) {
             auto value = expression(*initializer);
             if (value.diagnosed())

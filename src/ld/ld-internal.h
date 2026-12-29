@@ -95,6 +95,8 @@ struct Options {
     ld::Vector<const char *> dynamic_lists;   /* --dynamic-list, in order */
     /* --export-dynamic-symbol, in order: a glob each */
     ld::Vector<const char *> dynamic_symbols;
+    /* --exclude-libs: lists of archives, whose definitions are not exported */
+    ld::Vector<const char *> excluded_archives;
     /* --sysroot: where the absolute names of a script below it are */
     const char *sysroot;
     const char *soname;
@@ -111,7 +113,8 @@ struct Options {
         no_apply_dynamic_relocations, no_undefined;
     bool noinhibit_exec; /* --noinhibit-exec: an undefined symbol only warns */
     bool discard_locals, discard_all, strip_debug, pic_veneers, nmagic;
-    bool stubs; /* define unresolved symbols as -O0 stubs */
+    bool emit_relocations; /* --emit-relocs */
+    bool stubs;            /* define unresolved symbols as -O0 stubs */
     bool relax;
     uint64_t max_page_size;
     ld::Vector<ld::InputArgument> inputs;
@@ -120,7 +123,7 @@ struct Options {
     bool garbage_collect_sections,
         print_garbage_collected_sections; /* --gc-sections, --print-gc-sections */
     bool no_relro;                        /* -z norelro: no PT_GNU_RELRO */
-    bool pie, no_dynlinker, as_needed, export_dynamic, znow;
+    bool pie, no_dynlinker, as_needed, export_dynamic, znow, znodelete;
     const char *dynlinker;
     bool
         eh_frame_header; /* --eh-frame-hdr: .eh_frame_hdr and PT_GNU_EH_FRAME */
@@ -130,7 +133,8 @@ struct Options {
 
 /* ---- the inputs: objects, input sections, merge inputs and merge sets, all addressed by index ---- */
 struct Object {
-    const char *path; /* for diagnostics */
+    const char *path;    /* for diagnostics */
+    const char *archive; /* it is a member of, or null */
     const uint8_t *file_bytes;
     size_t size;
     const ld::ElfSectionHeader *section_headers;
@@ -140,6 +144,7 @@ struct Object {
        (an object of 0xff00 sections or more), or none */
     const uint32_t *extended_section_indices;
     uint32_t symbol_count, first_global_index;
+    bool versioned;           /* some global is a name@V or name@@V */
     const char *string_table; /* symbol string table */
     const char *section_name_table;
     uint32_t first_input_section; /* ISec id of section 0 */
@@ -276,6 +281,7 @@ struct MergeSection {
 /* an archive member or object waiting to be loaded (input-mapping.c) */
 struct PendingMember {
     const char *path;
+    const char *archive; /* it is a member of, or null */
     const uint8_t *file_bytes;
     size_t size;
 };
@@ -341,7 +347,8 @@ struct GlobalSymbol {
     std::atomic<uint8_t>
         needs_tlsgd; /* a general-dynamic TLS access names it (shared objects) */
     uint32_t tlsgd_index;   /* its pair of .got slots, the first's index */
-    uint16_t version;       /* VERSION index: 0 local, 1 global, 2.. named */
+    uint16_t version;       /* VERSION index: 0 local, 1 global, 2.. named; and
+                         SymbolVersionHidden: name@V, not the default */
     uint32_t dynamic_index; /* index in .dynsym, 0 if not exported */
     uint32_t dso1, dsym, pltidx;
     std::atomic<uint8_t> needplt, needcopy, canon;
@@ -477,6 +484,8 @@ struct PatternSubject {
     common::Buffer cxx_name;
     common::ItaniumDemangler *demangler;
 };
+
+inline constexpr uint16_t SymbolVersionHidden = 0x8000; /* VERSYM_HIDDEN */
 
 /* VERSION: named nodes get version indices 2.. in order (1 is the file) */
 struct VersionNode {
@@ -629,6 +638,18 @@ struct Relocatable {
 };
 
 /* the output image, the ids of the synthetic input sections and the .got */
+/* --emit-relocs: a .rela section of the output, and an input section's part of it (emitted-relocations.cpp) */
+struct EmittedRelocations {
+    uint32_t output_section;
+    uint32_t name_offset;
+    uint64_t count, offset;
+};
+struct EmittedJob {
+    uint32_t input_section;
+    uint32_t emitted; /* index into Output::emitted */
+    uint64_t first;   /* its first record there */
+};
+
 struct Output {
     uint8_t *image; /* the output file */
     /* image is the shared mapping of image_temporary (output_image_map), renamed to
@@ -640,6 +661,8 @@ struct Output {
     uint8_t *shstrtab;               /* .shstrtab's contents */
     uint64_t relative_count;         /* RELATIVE relocations */
     ld::Vector<uint32_t> write_jobs; /* input sections to write */
+    ld::Vector<ld::EmittedRelocations> emitted;
+    ld::Vector<ld::EmittedJob> emitted_jobs;
 
     /* synthetic input sections: LD_NONE until created (ld_context_init) */
     uint32_t rela_dyn_section, build_id_section, comment_section, got_section;
@@ -1029,6 +1052,13 @@ VPRIV uint32_t output_section_segment_flags(ld::OutputSection *os);
 VPRIV void segment_section_add(ld::Context *ctx, int ph, uint32_t oi);
 VPRIV int segment_create(ld::Context *ctx, uint32_t type, uint32_t flags);
 VPRIV void file_offsets_assign(ld::Context *ctx);
+/* emitted-relocations.cpp */
+VPRIV void emitted_relocations_collect(ld::Context *ctx);
+VPRIV uint64_t emitted_relocations_place(ld::Context *ctx, uint64_t offset);
+VPRIV void emitted_relocations_headers_write(ld::Context *ctx,
+                                             ld::ElfSectionHeader *d);
+VPRIV void section_symbols_write(ld::Context *ctx);
+VPRIV void emitted_relocations_write(void *arg, size_t j);
 /* symbol-table-locals.c */
 VPRIV void local_symbols_count(void *arg, size_t i);
 VPRIV uint16_t symbol_section_index_of_input_section(ld::Context *ctx,
@@ -1101,6 +1131,7 @@ VPRIV void version_definitions_write(ld::Context *ctx, uint8_t *vd,
                                      uint32_t soname_offset,
                                      const uint32_t *name_offsets);
 VPRIV void symbol_versions_assign(ld::Context *ctx);
+VPRIV const char *resolved_name(const ld::Context *ctx, const char *name);
 VPRIV bool input_section_is_live(ld::Context *ctx, uint32_t isec);
 VPRIV void dynamic_symbol_define(ld::Context *ctx);
 VPRIV void dynamic_sections_build(ld::Context *ctx);

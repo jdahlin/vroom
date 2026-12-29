@@ -447,7 +447,11 @@ OperandEffects Effects::operand_effects(Expression e)
         found.side_effects = true;
         return found;
     case ExpressionKind::Assignment:
-        found.side_effects = true;
+        /* (a class's is a call of its trivial operator=) */
+        if (e.type().as_class())
+            found.calls = true;
+        else
+            found.side_effects = true;
         found.add(operand_effects(e.assigned_object()));
         found.add(operand_effects(e.assigned_operand()));
         return found;

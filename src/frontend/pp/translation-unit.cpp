@@ -215,6 +215,7 @@ pp::Context *pp_open(const pp::Opts *o)
     p->unused_macros = decltype(p->unused_macros)(permanent);
     p->macro_definition_sites = decltype(p->macro_definition_sites)(permanent);
     p->once_files = decltype(p->once_files)(permanent);
+    p->verify_skipped = decltype(p->verify_skipped)(permanent);
     p->once_files.reserve(256);
     p->pushed_macros =
         static_cast<decltype(p->pushed_macros)>(common::region_alloc(
@@ -302,8 +303,7 @@ pp::Context *pp_open(const pp::Opts *o)
 
         p->diagnostics.fatal_jump = &jb;
         if (setjmp(jb)) {
-            diag::summary_print(
-                &p->diagnostics); /* ("1 error generated.", as clang) */
+            pp::diagnostics_finish(p); /* ("1 error generated.", as clang) */
             pp::pp_close(p);
             return nullptr;
         }

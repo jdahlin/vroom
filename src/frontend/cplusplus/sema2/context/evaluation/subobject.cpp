@@ -62,6 +62,11 @@ ConstantValue value_at(const Context &context, const ConstantView &view,
     if (which == FundamentalType::LongDouble ||
         which == FundamentalType::Float128)
         return context.read_floating(view.bytes + offset, which);
+    if (bit_field && is_big_integer(which))
+        return context.kept_big_integer(
+            big_field_bits(view.bytes + offset, *bit_field,
+                           context.is_signed(which)),
+            which);
     common::UInt128 raw = 0;
     uint64_t size = context.pointer_layout().size;
     if (!type.as_reference())
@@ -87,6 +92,11 @@ ConstantValue value_at(const Context &context, const ConstantView &view,
         else
             raw >>= above;
     }
+    if (is_big_integer(which))
+        return context.kept_big_integer(
+            BigInteger::of_bytes(view.bytes + offset, context.width(which),
+                                 context.is_signed(which)),
+            which);
     if (has_two_words(which))
         return ConstantValue::of_bits(raw);
     low = static_cast<uint64_t>(raw);
@@ -599,13 +609,6 @@ bool zero_initializes(Type type)
         }
     }
     return zero;
-}
-
-bool is_wide(Type type)
-{
-    FundamentalType which = type.representation();
-    return which == FundamentalType::Int128 ||
-           which == FundamentalType::UnsignedInt128;
 }
 
 } // namespace cplusplus::sema2

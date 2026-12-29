@@ -50,9 +50,9 @@ sema2-inaccessible-default-constructor-template.cpp:10:37: error: field of type 
    10 | template <class T> struct TM { T x; TM() {} };
       |                                     ^
    11 | TM<X> tm;
-      |       - in instantiation of member function 'TM::TM' requested here
+      |       - in instantiation of member function 'TM<X>::TM' requested here
 sema2-inaccessible-default-constructor-template.cpp:4:36: note: declared private here
     4 | class X { template <class U = int> X() {} };
       |                                    ^
-sema2-inaccessible-default-constructor-template.cpp:11:7: note: in instantiation of member function 'TM::TM' requested here
+sema2-inaccessible-default-constructor-template.cpp:11:7: note: in instantiation of member function 'TM<X>::TM' requested here
 8 errors generated.

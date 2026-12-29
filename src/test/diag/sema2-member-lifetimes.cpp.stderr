@@ -70,7 +70,7 @@ sema2-member-lifetimes.cpp:40:21: error: reference member 't' binds to a tempora
       |                     ^
    41 | };
    42 | Dependent<int> dependent;
-      |                - in instantiation of member function 'Dependent::Dependent' requested here
+      |                - in instantiation of member function 'Dependent<int>::Dependent' requested here
 sema2-member-lifetimes.cpp:39:14: note: reference member declared here
-sema2-member-lifetimes.cpp:42:16: note: in instantiation of member function 'Dependent::Dependent' requested here
+sema2-member-lifetimes.cpp:42:16: note: in instantiation of member function 'Dependent<int>::Dependent' requested here
 10 errors generated.

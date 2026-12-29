@@ -153,6 +153,11 @@ Analysed<Type> TypeTransformationRules::transformed(Location at,
     Type referred = operand;
     if (reference)
         referred = reference->referred();
+    /* [defns.referenceable]: "a function type that does not have
+       cv-qualifiers or a ref-qualifier": of another there is no pointer or
+       reference, and the type stays as it is */
+    auto function = operand.as_function_type();
+    bool referenceable = !function || !function->qualifiers().of_object();
     switch (which) {
     case TypeTransformation::RemoveCv:
         return without(operand, cv);
@@ -185,13 +190,15 @@ Analysed<Type> TypeTransformationRules::transformed(Location at,
        type then the member typedef type names the same type as
        remove_reference_t<T>*" */
     case TypeTransformation::AddPointer:
+        if (!referenceable)
+            return operand;
         return context.pointer_to(referred);
     case TypeTransformation::AddLvalueReference:
-        if (operand.is_void())
+        if (operand.is_void() || !referenceable)
             return operand;
         return context.reference_to(operand, true);
     case TypeTransformation::AddRvalueReference:
-        if (operand.is_void())
+        if (operand.is_void() || !referenceable)
             return operand;
         return context.reference_to(operand, false);
     /* [meta.trans.other] decay: "Let U be remove_reference_t<T>.  If
@@ -202,6 +209,8 @@ Analysed<Type> TypeTransformationRules::transformed(Location at,
     case TypeTransformation::Decay:
         if (auto array = referred.as_array())
             return context.pointer_to(array->element());
+        if (!referenceable)
+            return operand;
         if (referred.as_function_type())
             return context.pointer_to(referred);
         return without(referred,

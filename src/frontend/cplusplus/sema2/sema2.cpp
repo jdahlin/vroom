@@ -10,6 +10,7 @@
 #include "lower/lowering.h"
 #include "rules/class/special-members.h"
 #include "rules/basic/argument-dependent-lookup.h"
+#include "rules/basic/function-name.h"
 #include "rules/basic/translation-unit.h"
 #include "rules/expression/lambda-escape.h"
 #include "rules/template/templates.h"
@@ -19,12 +20,15 @@ namespace cplusplus::sema2
 
 struct Analysis::State {
     State(const Parser &parser, DiagnosticSink &sink, Options options)
-        : parser(parser), options(options), context(parser.tokens, sink)
+        : parser(parser), options(options), context(parser.tokens, sink),
+          names(context)
     {
+        context.shown = names;
     }
     const Parser &parser;
     Options options;
     Context context;
+    DefaultsLeftOut names;
     /* the translation unit's first declarations, analysed before the rest
        was parsed (leading_declarations) */
     uint32_t leading = 0;

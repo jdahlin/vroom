@@ -323,4 +323,177 @@ Evaluator::arithmetic_builtin(Expression call, BuiltinId id,
         static_cast<uint64_t>(*made), call.type().representation())};
 }
 
+/* ---- [ext:clang_bit_int]: of more than 128 bits ---- */
+
+static uint32_t set_bits(const BigInteger &x)
+{
+    uint32_t count = 0;
+    for (uint32_t limb : x.limbs())
+        count += static_cast<uint32_t>(std::popcount(limb));
+    return count;
+}
+
+static uint32_t trailing_zeros(const BigInteger &x, uint32_t width)
+{
+    uint32_t count = 0;
+    for (uint32_t limb : x.limbs()) {
+        if (limb)
+            return count + static_cast<uint32_t>(std::countr_zero(limb));
+        count += 32;
+    }
+    return width;
+}
+
+/* `width` bits of `x` in the opposite order, or its bytes */
+static BigInteger reversed(const BigInteger &x, uint32_t width, uint32_t unit)
+{
+    BigInteger made;
+    BigInteger mask =
+        BigInteger::power_of_two(unit).minus(BigInteger::of(1, false));
+    for (uint32_t at = 0; at < width; at += unit)
+        made = made.shifted_left(unit).combined(
+            BinaryOperator::BitOr,
+            x.shifted_right(at).combined(BinaryOperator::BitAnd, mask));
+    return made;
+}
+
+static BigInteger number(uint64_t value)
+{
+    return BigInteger::of(static_cast<common::Int128>(value), false);
+}
+
+/* the value of `x`, a number of `width` bits without a sign; false:
+   it has none (the zeros of zero), or no such builtin */
+static bool big_bit_value(BuiltinId id, const BigInteger &x, uint32_t width,
+                          BigInteger &made)
+{
+    BigInteger inverse = x.complement().wrapped(width, false);
+    uint32_t leading = width - static_cast<uint32_t>(x.bits());
+    uint32_t leading_ones = width - static_cast<uint32_t>(inverse.bits());
+    switch (id) {
+    case BuiltinId::Popcountg:
+    case BuiltinId::StdcCountOnes:
+        made = number(set_bits(x));
+        return true;
+    case BuiltinId::StdcCountZeros:
+        made = number(width - set_bits(x));
+        return true;
+    case BuiltinId::Clzg:
+        if (x.is_zero())
+            return false;
+        made = number(leading);
+        return true;
+    case BuiltinId::StdcLeadingZeros:
+        made = number(leading);
+        return true;
+    case BuiltinId::StdcLeadingOnes:
+        made = number(leading_ones);
+        return true;
+    case BuiltinId::Ctzg:
+        if (x.is_zero())
+            return false;
+        made = number(trailing_zeros(x, width));
+        return true;
+    case BuiltinId::StdcTrailingZeros:
+        made = number(trailing_zeros(x, width));
+        return true;
+    case BuiltinId::StdcTrailingOnes:
+        made = number(trailing_zeros(inverse, width));
+        return true;
+    /* ([stdbit.h.syn]: 0 where there is none, else counted from 1) */
+    case BuiltinId::StdcFirstLeadingZero:
+        made = number(0);
+        if (!inverse.is_zero())
+            made = number(leading_ones + 1);
+        return true;
+    case BuiltinId::StdcFirstLeadingOne:
+        made = number(0);
+        if (!x.is_zero())
+            made = number(leading + 1);
+        return true;
+    case BuiltinId::StdcFirstTrailingZero:
+        made = number(0);
+        if (!inverse.is_zero())
+            made = number(trailing_zeros(inverse, width) + 1);
+        return true;
+    case BuiltinId::StdcFirstTrailingOne:
+        made = number(0);
+        if (!x.is_zero())
+            made = number(trailing_zeros(x, width) + 1);
+        return true;
+    case BuiltinId::StdcBitWidth:
+        made = number(x.bits());
+        return true;
+    case BuiltinId::StdcHasSingleBit:
+        made = number(static_cast<uint64_t>(set_bits(x) == 1));
+        return true;
+    case BuiltinId::StdcBitFloor:
+        made = number(0);
+        if (!x.is_zero())
+            made = BigInteger::power_of_two(x.bits() - 1);
+        return true;
+    case BuiltinId::StdcBitCeil:
+        made = number(1);
+        if (x.bits() > 1)
+            made = BigInteger::power_of_two(x.minus(number(1)).bits());
+        return true;
+    case BuiltinId::Bswapg:
+        made = reversed(x, width, 8);
+        return true;
+    case BuiltinId::Bitreverseg:
+        made = reversed(x, width, 1);
+        return true;
+    default:
+        return false;
+    }
+}
+
+Evaluated Evaluator::big_arithmetic(Expression call, BuiltinId id)
+{
+    std::array<BigInteger, 2> operands;
+    uint32_t count = 0;
+    for (Expression argument : call.arguments()) {
+        Type type = argument.type();
+        if (count == operands.size() ||
+            (!type.is_integral() && !type.is_enumeration()))
+            return unsupported(call, "the constant evaluation of this builtin");
+        Evaluated operand = prvalue(argument);
+        if (!operand)
+            return operand;
+        operands[count++] =
+            context.big_integer_of(held(operand, type), type.representation());
+    }
+    uint32_t width =
+        context.width((*call.arguments().begin()).type().representation());
+    BigInteger x = operands[0].wrapped(width, false);
+    BigInteger made;
+    bool known = true;
+    switch (id) {
+    case BuiltinId::RotateLeft:
+    case BuiltinId::RotateRight:
+    case BuiltinId::StdcRotateLeft:
+    case BuiltinId::StdcRotateRight: {
+        /* (a negative count the other way: congruent to it) */
+        BigInteger by = operands[1].divided(number(width), true);
+        if (by.is_negative())
+            by = by.plus(number(width));
+        uint64_t left = by.word(0);
+        if (id == BuiltinId::RotateRight || id == BuiltinId::StdcRotateRight)
+            left = (width - left) % width;
+        made = x.shifted_left(left).combined(BinaryOperator::BitOr,
+                                             x.shifted_right(width - left));
+        break;
+    }
+    default:
+        known = big_bit_value(id, x, width, made);
+        break;
+    }
+    /* (__builtin_clzg's and __builtin_ctzg's value of zero) */
+    if (!known && count == 2 && x.is_zero())
+        made = operands[1].copy();
+    else if (!known)
+        return violated(Violation::None, call);
+    return valued(context.kept_big_integer(made, call.type().representation()));
+}
+
 } // namespace cplusplus::sema2

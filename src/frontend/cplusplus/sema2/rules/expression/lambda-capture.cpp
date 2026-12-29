@@ -42,6 +42,18 @@ Optional<Capture> LambdaRules::find(Closure closure,
 Expression LambdaRules::closure_object(Context &context, Location at,
                                        const LambdaBody &lambda)
 {
+    /* P0847R7: of an operator() with an explicit object parameter, what that
+       names, whose scope is around the body being analysed */
+    if (lambda.call->has_explicit_object()) {
+        Optional<Scope> parameters = context.scope();
+        while (parameters &&
+               !(parameters->kind() == ScopeKind::FunctionParameters &&
+                 parameters->function() == lambda.call))
+            parameters = parameters->enclosing();
+        if (parameters && parameters->begin() != parameters->end())
+            if (auto self = (*parameters->begin()).as_variable())
+                return new (context) VariableName(at, *self);
+    }
     Type object =
         context.qualified(Type::of_class(lambda.closure),
                           lambda.call->declared_parameters().object_cv);
@@ -53,8 +65,20 @@ Expression LambdaRules::closure_object(Context &context, Location at,
 Expression LambdaRules::member_of_closure(Location at, const LambdaBody &lambda,
                                           DataMember member)
 {
-    return ExpressionRules(context).data_member_access(
-        at, closure_object(context, at, lambda), member, false);
+    Expression object = closure_object(context, at, lambda);
+    if (!object.type().is_dependent())
+        return ExpressionRules(context).data_member_access(at, object, member,
+                                                           false);
+    /* (a template's explicit object parameter: whether a copy is const, each
+       instantiation decides, and nothing else of the member) */
+    Type type = context.dependent_type();
+    if (auto reference = member.type().as_reference())
+        type = reference->referred();
+    if (auto object_held = find(*lambda.closure.closure(), none_value);
+        object_held && object_held->member == member)
+        type = member.type();
+    return new (context) DataMemberAccess(at, object, member, type,
+                                          ValueCategory::Lvalue, false);
 }
 
 /* [expr.prim.lambda.capture]/10: "The type of such a data member is the
@@ -357,6 +381,8 @@ static Optional<Context::LambdaBody &> declarator_around(Context &context)
 Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
 {
     auto variable = entity.as_variable();
+    if (variable)
+        context.reference(*variable);
     /* (an array whose initializer was in error has no bound) */
     if (variable && variable->type().as_array() &&
         !variable->type().as_array()->is_variable() &&
@@ -379,6 +405,14 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
         variable->storage_duration() == StorageDuration::Automatic &&
         (!declarator->in_specifiers || context.parenthesized_decltype))
         innermost = declarator;
+    /* (P0847R7: the member of what an explicit object parameter is; a captured
+       reference's own type is what decltype without parentheses is of) */
+    if (variable && innermost && context.within.unevaluated > 0 &&
+        innermost->call && innermost->call->has_explicit_object() &&
+        (!variable->type().as_reference() || context.parenthesized_decltype))
+        if (auto earlier = find(*innermost->closure.closure(), entity);
+            earlier && earlier->kind.by_copy)
+            return member_of_closure(at, *innermost, earlier->member);
     if (variable && innermost && context.within.unevaluated > 0 &&
         const_copy(entity, *innermost))
         return new (context)
@@ -753,6 +787,8 @@ Checked LambdaRules::explicit_capture(const syntax::CaptureParts &parts,
         return ExpressionRules(context).undeclared(parts.identifier, name);
     Declaration entity = *found->first();
     auto variable = entity.as_variable();
+    if (variable)
+        context.reference(*variable);
     /* (an enclosing lambda-expression's init-capture) */
     auto member = entity.as_data_member();
     bool enclosing_capture = member && entity.scope().owner()->as_class() &&
@@ -811,13 +847,14 @@ Checked LambdaRules::explicit_capture(const syntax::CaptureParts &parts,
 }
 
 Analysed<LambdaRules::Captured> LambdaRules::initialized(Location at, Type type,
-                                                         Expression value)
+                                                         Expression value,
+                                                         bool directly)
 {
     if (Checked complete = TemplateRules(context).complete(type); !complete)
         return complete.failure();
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
-    auto initial = initialization.copy_initialize(type, value);
+    auto initial = initialization.initialize_deduced(type, value, directly);
     if (!initial)
         return initial.failure();
     return Captured{.type = type, .value = *initial};
@@ -831,7 +868,9 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
 {
     Name name = context.name(parts.identifier);
     Location at = context.location(parts.identifier);
-    if (lambda.closure.members().find(name))
+    /* (P2169R4: _ may be captured again) */
+    auto earlier = lambda.closure.members().find(name);
+    if (earlier && !NameLookup::placeholder_again(context, name, at, *earlier))
         return context.ill_formed(at, "expr.prim.lambda.capture",
                                   "'{}' can appear only once in a capture "
                                   "list",
@@ -864,8 +903,9 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
     if (!deduced)
         return deduced.failure();
     Captured held{.type = deduced->completed, .value = *initial};
+    bool directly = InitializationRules::is_direct(parts.initializer);
     if (!lambda.in_template) {
-        auto value = initialized(at, held.type, held.value);
+        auto value = initialized(at, held.type, held.value, directly);
         if (!value)
             return value.failure();
         held = *value;
@@ -873,6 +913,7 @@ Checked LambdaRules::init_capture(const syntax::CaptureParts &parts,
     auto added = add(at, name, held,
                      CaptureKind{.by_copy = !parts.reference,
                                  .declared = true,
+                                 .directly = directly,
                                  .pack = pack,
                                  .expansion = pack},
                      lambda);

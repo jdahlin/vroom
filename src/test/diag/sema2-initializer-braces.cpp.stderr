@@ -192,10 +192,10 @@ sema2-initializer-braces.cpp:106:14: error: use of undeclared identifier 'nope' 
 sema2-initializer-braces.cpp:111:37: error: use of undeclared identifier 'nope' [basic.lookup.unqual]
   111 | template <class T> void f4(T, int = nope);
       |                                     ^
-sema2-initializer-braces.cpp:113:12: error: a type-name that names nothing declared [basic.lookup.unqual]
+sema2-initializer-braces.cpp:113:12: error: unknown type name 'nope' [basic.lookup.unqual]
   113 | using g1 = nope;
       |            ^
-sema2-initializer-braces.cpp:114:1: error: a type-name that names nothing declared [basic.lookup.unqual]
+sema2-initializer-braces.cpp:114:1: error: unknown type name 'g1' [basic.lookup.unqual]
   114 | g1 k;
       | ^
 sema2-initializer-braces.cpp:117:12: error: C-style cast from vector '__attribute__((__vector_size__(8 * sizeof(float)))) float' to vector '__attribute__((__vector_size__(12 * sizeof(short)))) short' of different size [ext:gnu_vector_size]

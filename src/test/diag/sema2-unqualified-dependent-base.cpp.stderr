@@ -16,7 +16,7 @@ sema2-unqualified-dependent-base.cpp:17:9: error: explicit qualification require
 sema2-unqualified-dependent-base.cpp:9:39: note: member is declared here
     9 |     template <typename U> static void generic(U);
       |                                       ^
-sema2-unqualified-dependent-base.cpp:33:10: note: in instantiation of member function 'Derived::calls' requested here
+sema2-unqualified-dependent-base.cpp:33:10: note: in instantiation of member function 'Derived<Argument>::calls' requested here
    33 | template struct Derived<Argument>;
       |          ^
 3 errors generated.

@@ -37,24 +37,24 @@ sema2-address-space.cpp:28:6: error: comparison of distinct pointer types ('__at
 sema2-address-space.cpp:29:5: error: incompatible operand types ('__attribute__((address_space(1))) int *' and '__attribute__((address_space(2))) int *') [expr.cond]
    29 |   1 ? p1 : p2;
       |     ^
-sema2-address-space.cpp:31:9: error: vcc does not analyse a second address_space attribute yet [ext:clang_address_space]
+sema2-address-space.cpp:31:6: error: vcc does not analyse a second address_space attribute yet [ext:clang_address_space]
    31 | A(1) A(2) int two;
-      |         ^
-sema2-address-space.cpp:33:4: error: multiple address spaces specified for type [ext:clang_address_space]
-   33 | A(2) One again;
-      |    ^
-sema2-address-space.cpp:34:5: error: address space is negative [ext:clang_address_space]
-   34 | A(-1) int negative;
-      |     ^
-sema2-address-space.cpp:35:11: error: address space is larger than the maximum supported (8388580) [ext:clang_address_space]
-   35 | A(99999999) int large;
-      |           ^
-sema2-address-space.cpp:36:6: error: 'address_space' attribute requires an integer constant [ext:clang_address_space]
-   36 | A("x") int text;
       |      ^
-sema2-address-space.cpp:37:3: error: 'address_space' attribute takes one argument [ext:clang_address_space]
+sema2-address-space.cpp:33:1: error: multiple address spaces specified for type [ext:clang_address_space]
+   33 | A(2) One again;
+      | ^
+sema2-address-space.cpp:34:1: error: address space is negative [ext:clang_address_space]
+   34 | A(-1) int negative;
+      | ^
+sema2-address-space.cpp:35:1: error: address space is larger than the maximum supported (8388580) [ext:clang_address_space]
+   35 | A(99999999) int large;
+      | ^
+sema2-address-space.cpp:36:1: error: 'address_space' attribute requires an integer constant [ext:clang_address_space]
+   36 | A("x") int text;
+      | ^
+sema2-address-space.cpp:37:1: error: 'address_space' attribute takes one argument [ext:clang_address_space]
    37 | A() int empty;
-      |   ^
+      | ^
 sema2-address-space.cpp:43:3: error: binding reference of type 'int' to value of type '__attribute__((address_space(1))) int' changes address space [ext:clang_address_space]
    43 |   to_reference(number);
       |   ^

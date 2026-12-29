@@ -70,11 +70,13 @@ class SpecializationRules
     static bool in_namespace_of(Scope here, Declaration d);
     bool respecializes(Template earlier) const;
 
+    /* [impl.clang]: no_specializations refuses it */
+    Checked may_specialize(SyntaxElement at, Template of);
+
   private:
     Checked specialized_declaration(ExplicitSpecialization written,
                                     Optional<MemberFunctionBody> &body);
     bool dependent(Specialization made);
-    Checked may_specialize(SyntaxElement at, Template of);
     Checked
     explicit_class_specialization(SyntaxElement class_keyword,
                                   Optional<syntax::ClassSpecifier> written,

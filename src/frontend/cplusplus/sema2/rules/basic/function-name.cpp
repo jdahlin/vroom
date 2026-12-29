@@ -85,25 +85,77 @@ class PrettyNames final : public TypeNaming
     Context &context;
     bool keyed;
     void append_named(DiagnosticText &out, Declaration named) const;
-    uint32_t shown_arguments(Class c, Specialization s) const;
     bool preferred_name(DiagnosticText &out, Class c) const;
 };
 
+/* [impl.clang]: whether an argument written out is still left out when it is
+   the default of type `written`: one that has the template's parameters as
+   whole types, pointees, referred types or arguments of template-ids.  Of any
+   other (typename A<T>::type) it is printed, and nothing is instantiated for
+   it */
+static bool is_compared_default(const Context &context, Type written)
+{
+    if (!written.is_dependent() || written.as_template_parameter())
+        return true;
+    if (auto pointer = written.as_pointer())
+        return is_compared_default(context, pointer->pointee());
+    if (auto reference = written.as_reference())
+        return is_compared_default(context, reference->referred());
+    if (auto member = written.as_member_pointer())
+        return is_compared_default(context, member->member_type());
+    auto named = written.dependent_specialization();
+    if (!named)
+        return false;
+    for (uint32_t i = 0; i < named->argument_count(); i++) {
+        TemplateArgument argument = named->argument(i);
+        if (argument.kind == TemplateArgumentKind::Type) {
+            if (!is_compared_default(context, named->argument_type(i)))
+                return false;
+        } else if (argument.kind != TemplateArgumentKind::Value &&
+                   argument.kind != TemplateArgumentKind::Template) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool is_compared_default(const Context &context,
+                                const TemplateParameter &parameter)
+{
+    if (parameter.kind == TemplateParameterKind::Type)
+        return is_compared_default(context,
+                                   context.bound_type(parameter.default_type));
+    if (parameter.kind != TemplateParameterKind::NonType ||
+        !parameter.default_value)
+        return true;
+    Expression value = context.expression(*parameter.default_value);
+    return value.kind() == ExpressionKind::TemplateParameterValue ||
+           !value.is_value_dependent();
+}
+
 /* [temp.arg]/4 with [impl.clang]: the arguments of `s` printed: those
-   before the trailing ones that are the parameters' default
-   template-arguments for the arguments before them.  An explicit
+   before the trailing ones that the first template-id naming it left out, or
+   that are the parameters' default template-arguments for the arguments
+   before them.  An explicit
    specialization's are written: all of them */
-uint32_t PrettyNames::shown_arguments(Class c, Specialization s) const
+static uint32_t shown_arguments(Context &context, Specialization s)
 {
     uint32_t shown = s.argument_count();
     Template of = s.of();
-    if (c.explicitly() == Explicitly::Specialized ||
+    auto c = s.declaration().as_class();
+    if ((c && c->explicitly() == Explicitly::Specialized) ||
         shown != of.parameter_count())
         return shown;
     OwnedArray<TemplateArgument> arguments;
     for (uint32_t i = 0; i < shown; i++)
         arguments.append(s.argument(i));
+    auto left_out = s.left_out();
+    if (left_out)
+        shown -= *left_out;
     while (shown > 0) {
+        /* (one no template-id names, of a deduced class: compared) */
+        if (left_out && !is_compared_default(context, of.parameter(shown - 1)))
+            break;
         bool same = false;
         {
             /* (one invalid with these arguments is no default) */
@@ -120,6 +172,11 @@ uint32_t PrettyNames::shown_arguments(Class c, Specialization s) const
         shown--;
     }
     return shown;
+}
+
+uint32_t DefaultsLeftOut::count(Specialization s) const
+{
+    return shown_arguments(context, s);
 }
 
 /* clang: "&n::x", an array "n::a" that became a pointer to its first element,
@@ -247,7 +304,7 @@ void PrettyNames::append_class(DiagnosticText &out, Class c) const
         out.append("(unnamed struct)");
     if (auto s = c.specialization()) {
         out.append("<");
-        append_arguments(out, *s, shown_arguments(c, *s), none_value);
+        append_arguments(out, *s, shown_arguments(context, *s), none_value);
         out.append(">");
     }
 }

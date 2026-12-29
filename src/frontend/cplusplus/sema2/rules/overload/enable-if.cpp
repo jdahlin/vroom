@@ -2,12 +2,15 @@
  * enable-if.cpp: [ext:gnu_attributes] clang's enable_if, see enable-if.h.
  */
 #include "enable-if.h"
+#include "../expression/constant-expression.h"
 #include "../../context/evaluation/evaluator.h"
+#include "../../context/expression-printer.h"
 #include "../expression/expressions.h"
 #include "../initialization/initialization.h"
 #include "../expression/source-location.h"
 #include "../template/templates.h"
 #include "../template/unexpanded-packs.h"
+#include "../basic/available.h"
 
 namespace cplusplus::sema2
 {
@@ -67,6 +70,9 @@ Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments,
                                   "expected string literal as argument of "
                                   "'{}' attribute",
                                   attribute);
+    Optional<Name> group;
+    if (items.size() == 4)
+        group = context.string_name(items[3]);
     uint8_t severity = 0;
     if (diagnosing) {
         if (context.spells(items[2], "\"error\""))
@@ -96,6 +102,7 @@ Analysed<EnableIf> EnableIfRules::condition(SyntaxElement arguments,
     Expression e = **value;
     EnableIf made{.condition = e.index(),
                   .message = *message,
+                  .group = group,
                   .same = {},
                   .function = none_value,
                   .severity = severity,
@@ -392,10 +399,82 @@ EnableIfRules::unsatisfied(Location at, Function f,
     return first_unmet(f, {given.data(), given.size()});
 }
 
+/* [impl.clang]: whether the pointer `argument` is a constant that is null,
+   one read from a const variable of such an initializer too */
+bool EnableIfRules::is_null(Expression argument)
+{
+    for (;;) {
+        Diagnostics::Trap quiet(context);
+        auto value = InitializationRules(context).constant_value(argument);
+        quiet.answered();
+        if (value && *value)
+            return **value == ConstantValue{};
+        Expression read = written_expression(argument);
+        if (read.kind() != ExpressionKind::Name)
+            return false;
+        auto variable = read.named().as_variable();
+        if (!variable || !variable->type().as_pointer() ||
+            !variable->type().is_const() || variable->type().is_volatile())
+            return false;
+        auto initializer = variable->initializer();
+        if (!initializer || initializer->is_value_dependent())
+            return false;
+        argument = *initializer;
+    }
+}
+
+/* [ext:gnu_attributes]: an alloc_align parameter's constant argument */
+void EnableIfRules::alignment(Expression argument)
+{
+    if (argument.is_type_dependent() || argument.is_value_dependent())
+        return;
+    auto value = ConstantExpressionRules(context).evaluate(
+        argument, ConstantExpressionRules::Report::Nothing);
+    if (value && *value && !std::has_single_bit((**value).low))
+        context.warning(beginning(argument), "non-power-of-two-alignment",
+                        "requested alignment is not a power of 2");
+}
+
+/* [ext:gnu_attributes], [ext:clang_nullability]: a null argument of a
+   parameter that shall have none, of a call that is evaluated: warned of
+   at the argument, for an attribute that names none at the call's ) or the
+   object constructed ([impl.clang]) */
+void EnableIfRules::null_arguments(Location at, Function f,
+                                   const ScratchFrame<Expression> &arguments)
+{
+    if (!f.declared_parameters().null_arguments || context.is_trapping() ||
+        context.within.unevaluated)
+        return;
+    uint32_t i = 0;
+    for (Parameter parameter : f.parameters()) {
+        if (i == arguments.size())
+            return;
+        Expression argument = arguments[i++];
+        if (parameter.alignment)
+            alignment(argument);
+        if (parameter.null_argument == NullArgument::Unsaid ||
+            !argument.type().as_pointer() || argument.is_type_dependent() ||
+            argument.is_value_dependent())
+            continue;
+        bool null = is_null(argument);
+        Location place = beginning(argument);
+        if (parameter.null_argument == NullArgument::Every) {
+            place = at;
+            if (!f.is_constructor())
+                place = context.list_end(beginning(arguments[0]));
+        }
+        if (null)
+            context.warning(place, "nonnull",
+                            "null passed to a callee that requires a non-null "
+                            "argument");
+    }
+}
+
 Checked EnableIfRules::diagnose(Location at, Function f,
                                 const ScratchFrame<Expression> &arguments,
                                 Optional<Expression> object)
 {
+    null_arguments(at, f, arguments);
     if (!f.declared_parameters().diagnoses)
         return done;
     OwnedArray<Optional<Expression>> given;
@@ -454,7 +533,11 @@ Checked EnableIfRules::judged(Location at, Function f,
                          "from 'diagnose_if' attribute on '{}':", f.name());
             return failed;
         }
-        context.warning(at, "user-defined-warnings", "{}", *asked.message);
+        const char *group = "user-defined-warnings";
+        size_t length = 0;
+        if (asked.group)
+            group = context.spelling(*asked.group, &length);
+        context.warning(at, group, "{}", *asked.message);
     }
     return done;
 }
@@ -497,38 +580,6 @@ Checked EnableIfRules::addressable(Location at, Function f)
         f.name());
     context.note(f.where(), "'{}' declared here", f.name());
     return failed;
-}
-
-Checked available(Context &context, Location at, Declaration used)
-{
-    if (!used.asks(SymbolRequest::Unavailable) || context.within.unavailable)
-        return done;
-    if (auto in = context.enclosing_function();
-        in && in->asks(SymbolRequest::Unavailable))
-        return done;
-    for (Optional<Scope> s = context.scope(); s; s = s->enclosing())
-        if (auto owner = s->owner(); owner && owner->as_class() &&
-                                     owner->asks(SymbolRequest::Unavailable))
-            return done;
-    /* (whether it makes a substitution fail) */
-    if (context.is_trapping())
-        return context.not_yet(at, "ext:gnu_attributes",
-                               "an unavailable declaration in a substitution");
-    /* (clang names a constructor by its class) */
-    Name name = used.name();
-    if (auto f = used.as_function(); f && f->is_constructor())
-        name = Declaration(*f->object_class()).name();
-    Optional<Name> message = used.unavailable_message();
-    Optional<Failed> failed;
-    if (message)
-        failed = context.ill_formed(at, "ext:gnu_attributes",
-                                    "'{}' is unavailable: {}", name, *message);
-    else
-        failed = context.ill_formed(at, "ext:gnu_attributes",
-                                    "'{}' is unavailable", name);
-    context.note(used.where(),
-                 "'{}' has been explicitly marked unavailable here", name);
-    return *failed;
 }
 
 /* clang's compareEnableIfAttrs: one with conditions before one without;

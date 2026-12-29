@@ -39,6 +39,7 @@ struct CplusplusCompileOptions {
     /* --embed-dir */
     const char *const *embed_directories;
     int embed_directory_count;
+    int objective_cxx;      /* -x objective-c++, or a .mm */
     int preprocessed_input; /* the main file is a .i or .ii */
     /* the boundary (doc/PLAN-header-sharing.md, I1), or NULL.  The
        preprocessor p was opened without the main file (main_src "",

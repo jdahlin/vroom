@@ -1,0 +1,40 @@
+sema2-instantiation-causes.cpp:6:19: error: static assertion failed due to requirement 'is_int<char>': no int [dcl.pre]
+    6 |     static_assert(is_int<T>, "no int");
+      |                   ^
+  ...
+   11 | Asserts<char> asserts;
+      |               - in instantiation of template class 'Asserts<char>' requested here
+sema2-instantiation-causes.cpp:11:15: note: in instantiation of template class 'Asserts<char>' requested here
+sema2-instantiation-causes.cpp:6:19: error: static assertion failed due to requirement 'is_int<long>': no int [dcl.pre]
+    6 |     static_assert(is_int<T>, "no int");
+      |                   ^
+sema2-instantiation-causes.cpp:12:18: note: in instantiation of template class 'Asserts<long>' requested here
+   12 | struct Derived : Asserts<long> {
+      |                  ^
+sema2-instantiation-causes.cpp:13:14: error: only virtual member functions can be marked 'override' [class.virtual]
+   13 |     void f() override;
+      |              ^
+sema2-instantiation-causes.cpp:16:11: error: type 'int' cannot be used prior to '::' because it has no members [basic.lookup.qual]
+   16 |     using type = typename T::type;
+      |           ^
+  ...
+   19 | Named<int> of_int;
+      |            - in instantiation of template class 'Named<int>' requested here
+sema2-instantiation-causes.cpp:19:12: note: in instantiation of template class 'Named<int>' requested here
+sema2-instantiation-causes.cpp:16:11: error: no type named 'type' in 'Empty' [temp.res]
+   16 |     using type = typename T::type;
+      |           ^
+  ...
+   20 | Named<Empty> of_class;
+      |              - in instantiation of template class 'Named<Empty>' requested here
+sema2-instantiation-causes.cpp:20:14: note: in instantiation of template class 'Named<Empty>' requested here
+sema2-instantiation-causes.cpp:21:45: error: type 'int' cannot be used prior to '::' because it has no members [basic.lookup.qual]
+   21 | template <class T> constexpr bool of_type = is_int<typename T::type>;
+      |                                             ^
+   22 | template <class T> bool g() { return of_type<T>; }
+      |                                      - in instantiation of variable template specialization 'of_type' requested here
+   23 | bool in_function = g<int>();
+      |                    - in instantiation of function template specialization 'g<int>' requested here
+sema2-instantiation-causes.cpp:22:38: note: in instantiation of variable template specialization 'of_type' requested here
+sema2-instantiation-causes.cpp:23:20: note: in instantiation of function template specialization 'g<int>' requested here
+6 errors generated.

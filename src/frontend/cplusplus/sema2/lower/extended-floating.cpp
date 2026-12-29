@@ -11,6 +11,7 @@
 #include <array>
 
 #include "common/softfloat.h"
+#include "big-integers.h"
 #include "lowering.h"
 
 namespace cplusplus::sema2
@@ -32,6 +33,8 @@ WideKind Lowering::wide_kind(Type type) const
         return WideKind::Signed128;
     if (which == FundamentalType::UnsignedInt128)
         return WideKind::Unsigned128;
+    if (is_big_integer(which))
+        return WideKind::Big;
     if (is_bit_int(which) && bit_int_width(which) > 64) {
         if (context.is_signed(which))
             return WideKind::SignedBits;
@@ -62,6 +65,10 @@ WideKind Lowering::wide_kind(Type type) const
 void Lowering::store_wide_constant(Value at, ConstantValue value, Type type,
                                    FunctionBuilder &b)
 {
+    if (is_big(wide_kind(type))) {
+        BigIntegerLowering(*this, b).store_constant(at, value, type);
+        return;
+    }
     if (is_half(wide_kind(type))) {
         uint16_t bits = context.half_storage(value.low, type.representation());
         store_half_bits(at, b.integer(vir::Type::I32, bits), false, b);

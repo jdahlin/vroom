@@ -145,9 +145,12 @@ Evaluated Evaluator::assumed_aligned(Expression call)
         Optional<uint64_t> known = base_alignment(at);
         if (!known)
             return unsupported(call, "the alignment of this address");
-        if (*known < *alignment)
-            return stated(call, "alignment of the base pointee object is less "
-                                "than the asserted");
+        if (*known < *alignment) {
+            (void)violated(Violation::AlignmentLess, *arguments.begin());
+            failure.low = *known;
+            failure.high = *alignment;
+            return {};
+        }
     } else {
         offset = 0 - less;
     }

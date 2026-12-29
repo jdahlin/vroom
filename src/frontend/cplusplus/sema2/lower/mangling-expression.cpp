@@ -678,7 +678,7 @@ void Mangler::dependent(Expression e)
         }
         writer.write(itanium::Terminal::EEnd);
         return;
-    case DependentForm::Construct:
+    case DependentForm::Construct: {
         /* (auto(x) and auto{x}, clang's: of the type Da) */
         if (op == static_cast<uint8_t>(DependentConstruct::DecayCopy)) {
             writer.write(itanium::Terminal::CvCast);
@@ -693,7 +693,10 @@ void Mangler::dependent(Expression e)
             writer.write(itanium::Terminal::EEnd);
             return;
         }
-        if (op != 0) {
+        bool braced =
+            op == static_cast<uint8_t>(DependentConstruct::Braced) ||
+            op == static_cast<uint8_t>(DependentConstruct::BracedSubobject);
+        if (braced) {
             writer.write(itanium::Terminal::TlBracedCast);
             type(e.type());
         } else {
@@ -707,12 +710,13 @@ void Mangler::dependent(Expression e)
             }
             writer.write(itanium::Terminal::Underscore);
         }
-        if (op != 0)
+        if (braced)
             operands(e.operand(0));
         else
             operands(e);
         writer.write(itanium::Terminal::EEnd);
         return;
+    }
     /* "<expression> ::= sp <expression>  # expression...", a pack
        expansion */
     case DependentForm::Expansion:

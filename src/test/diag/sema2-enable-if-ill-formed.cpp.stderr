@@ -1,15 +1,15 @@
-sema2-enable-if-ill-formed.cpp:9:29: error: 'enable_if' attribute expression never produces a constant expression [ext:gnu_attributes]
+sema2-enable-if-ill-formed.cpp:9:19: error: 'enable_if' attribute expression never produces a constant expression [ext:gnu_attributes]
     9 | int never(int) IF(global, "");
-      |                             ^
-sema2-enable-if-ill-formed.cpp:10:27: error: 'enable_if' attribute requires exactly 2 arguments [ext:gnu_attributes]
+      |                   ^
+sema2-enable-if-ill-formed.cpp:10:23: error: 'enable_if' attribute requires exactly 2 arguments [ext:gnu_attributes]
    10 | int no_message(int n) IF(n);
-      |                           ^
-sema2-enable-if-ill-formed.cpp:11:31: error: expected string literal as argument of 'enable_if' attribute [ext:gnu_attributes]
+      |                       ^
+sema2-enable-if-ill-formed.cpp:11:30: error: expected string literal as argument of 'enable_if' attribute [ext:gnu_attributes]
    11 | int bad_message(int n) IF(n, 1);
-      |                               ^
-sema2-enable-if-ill-formed.cpp:12:25: warning: 'enable_if' attribute only applies to functions [-Wignored-attributes]
+      |                              ^
+sema2-enable-if-ill-formed.cpp:12:14: warning: 'enable_if' attribute only applies to functions [-Wignored-attributes]
    12 | int variable IF(true, "");
-      |                         ^
+      |              ^
 sema2-enable-if-ill-formed.cpp:34:5: error: no matching function for call to 'one' [over.match.viable]
    34 |     one(2);
       |     ^
@@ -22,7 +22,7 @@ sema2-enable-if-ill-formed.cpp:35:5: error: no matching function for call to 'on
 sema2-enable-if-ill-formed.cpp:8:5: note: candidate disabled: n is not one
     8 | int one(int n) IF(n == 1, "n is not one");
       |     ^
-sema2-enable-if-ill-formed.cpp:36:5: error: no matching constructor for initialization of 'S' [over.match.viable]
+sema2-enable-if-ill-formed.cpp:36:5: error: no matching conversion for functional-style cast from 'int' to 'S' [expr.static.cast]
    36 |     S(0);
       |     ^
 sema2-enable-if-ill-formed.cpp:15:14: note: candidate disabled: not positive

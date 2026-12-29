@@ -59,54 +59,10 @@ Analysed<Statement> StatementRules::discarded_value(Location at,
     auto discarded = expressions.discarded(*value);
     if (!discarded)
         return discarded.failure();
-    if (context.binary_count() != binaries) {
+    if (context.binary_count() != binaries)
         InitializationRules(context).check_full_expression(*value);
-        unused_result(*value);
-    }
+    unused_result(*value);
     return new (context) ExpressionStatementNode(at, *discarded);
-}
-
-/* [impl.clang] -Wunused-comparison: a comparison's result discarded,
-   reported with its statement (the other operators' results are
-   -Wunused-value's, reported with their block: unused_values) */
-void StatementRules::unused_result(Expression discarded)
-{
-    if (discarded.kind() != ExpressionKind::Binary)
-        return;
-    switch (discarded.binary_operator()) {
-    case BinaryOperator::Equal:
-    case BinaryOperator::NotEqual:
-        context.warning(discarded.where(), "unused-comparison",
-                        "equality comparison result unused");
-        return;
-    case BinaryOperator::Less:
-    case BinaryOperator::Greater:
-    case BinaryOperator::LessEqual:
-    case BinaryOperator::GreaterEqual:
-        context.warning(discarded.where(), "unused-comparison",
-                        "relational comparison result unused");
-        return;
-    default:
-        return;
-    }
-}
-
-/* [impl.clang] -Wunused-value: an expression statement whose operator's
-   result is discarded, at the end of its block as clang reports it */
-void StatementRules::unused_values(const ScratchFrame<Statement> &statements)
-{
-    for (Statement s : statements) {
-        if (s.kind() != StatementKind::Expression || !s.operand())
-            continue;
-        Expression e = *s.operand();
-        bool compares = e.kind() == ExpressionKind::Binary &&
-                        e.binary_operator() >= BinaryOperator::Less &&
-                        e.binary_operator() <= BinaryOperator::NotEqual;
-        if ((e.kind() == ExpressionKind::Binary && !compares) ||
-            e.kind() == ExpressionKind::Unary)
-            context.warning(e.where(), "unused-value",
-                            "expression result unused");
-    }
 }
 
 /* C::v, of a static data member or an enumerator */

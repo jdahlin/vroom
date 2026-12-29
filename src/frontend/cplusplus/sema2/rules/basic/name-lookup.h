@@ -78,6 +78,12 @@ class NameLookup
     static Analysed<LookupResult> resolved(Context &context,
                                            Analysed<LookupResult> found,
                                            Name name, Location at);
+    /* P2169R4: whether `d`, found by the name _, may be declared again, and
+       whether `name`, declared again at `at` after `earlier` (none: by the
+       same declaration), is such a name */
+    static bool is_name_independent(Declaration d);
+    static bool placeholder_again(Context &context, Name name, Location at,
+                                  Optional<Declaration> earlier);
 
     explicit NameLookup(Context &context, LookupFor which = LookupFor::Any)
         : context(context), which(which)

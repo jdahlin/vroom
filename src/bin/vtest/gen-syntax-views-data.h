@@ -113,7 +113,8 @@ inline constexpr std::array<TextPair, 4> extra_members = {{
     {.first = "member-declaration", .second = "gnu_extension_declaration"},
     {.first = "unary-expression", .second = "gnu_extension_expression"},
 }};
-inline constexpr std::array<TextPair, 20> known_children = {{
+inline constexpr std::array<TextPair, 21> known_children = {{
+    {.first = "lambda-declarator", .second = "dynamic-exception-specification"},
     {.first = "parameters-and-qualifiers", .second = "dynamic-exception-specification"},
     {.first = "template-declaration", .second = "member-declaration"},
     {.first = "explicit-specialization", .second = "member-declaration"},

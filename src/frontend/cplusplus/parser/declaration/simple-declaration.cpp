@@ -282,6 +282,9 @@ NodeIndex Parser::declaration_alternative()
     } else if (shared_declaration_alternative(&n)) {
     } else if (at(StandardKeyword::Asm)) {
         n = asm_declaration();
+    } else if (tokens.files.behavior.has(Extension::ClangObjectiveC) &&
+               spelled("@")) {
+        n = clang_objective_c_interface();
     } else if (at(StandardKeyword::Extern) &&
                peek(1).literal == LiteralKind::StringLiteral) {
         n = linkage_specification();

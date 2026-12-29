@@ -1,0 +1,19 @@
+N 3
+B true
+Ch 120 'x'
+c32 97 U'a'
+c16 97 u'a'
+wide 97 L'a'
+letter true
+s.word 8
+v2 {a = 0}
+type:N type = int
+type:c32 type = char32_t
+type:c16 type = char16_t
+type:wide type = wchar_t
+type:letter type = bool
+type:s type = lib::v1::text<char, lib::v1::traits<char> >
+type:nested type = lib::v1::text<lib::v1::text<char, lib::v1::traits<char> >, lib::v1::traits<lib::v1::text<char, lib::v1::traits<char> > > >
+type:v type = lib::v1::values<3, true, (char)120, (E)0, int, lib::v1::text<char, lib::v1::traits<char> > >
+type:v2 type = lib::v1::values<-1, false, (char)10, &object>
+type:h type = lib::v1::holds<lib::v1::traits>

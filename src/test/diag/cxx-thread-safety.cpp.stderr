@@ -1,0 +1,83 @@
+cxx-thread-safety.cpp:9:22: warning: mutex 'm' is still held at the end of function [-Wthread-safety-analysis]
+    9 | void a() { m.lock(); }
+      |              -       ^
+      |              |
+      |              mutex acquired here
+cxx-thread-safety.cpp:9:14: note: mutex acquired here
+cxx-thread-safety.cpp:10:14: warning: releasing mutex 'm' that was not held [-Wthread-safety-analysis]
+   10 | void b() { m.unlock(); }
+      |              ^
+cxx-thread-safety.cpp:11:24: warning: acquiring mutex 'm' that is already held [-Wthread-safety-analysis]
+   11 | void c() { m.lock(); m.lock(); m.unlock(); }
+      |              -         ^
+      |              |
+      |              mutex acquired here
+cxx-thread-safety.cpp:11:14: note: mutex acquired here
+cxx-thread-safety.cpp:12:35: warning: mutex 'm' is not held on every path through here [-Wthread-safety-analysis]
+   12 | void e(bool k) { if (k) m.lock(); }
+      |                           -       ^
+      |                           |
+      |                           mutex acquired here
+cxx-thread-safety.cpp:12:27: note: mutex acquired here
+cxx-thread-safety.cpp:13:35: warning: mutex 'm' is not held on every path through here [-Wthread-safety-analysis]
+   13 | void f(bool k) { if (k) m.lock(); d++; if (k) m.unlock(); }
+      |                           -       ^
+      |                           |
+      |                           mutex acquired here
+cxx-thread-safety.cpp:13:27: note: mutex acquired here
+cxx-thread-safety.cpp:13:35: warning: writing variable 'd' requires holding mutex 'm' exclusively [-Wthread-safety-analysis]
+   13 | void f(bool k) { if (k) m.lock(); d++; if (k) m.unlock(); }
+      |                                   ^
+cxx-thread-safety.cpp:13:49: warning: releasing mutex 'm' that was not held [-Wthread-safety-analysis]
+   13 | void f(bool k) { if (k) m.lock(); d++; if (k) m.unlock(); }
+      |                                                 ^
+cxx-thread-safety.cpp:14:19: warning: reading variable 'd' requires holding mutex 'm' [-Wthread-safety-analysis]
+   14 | void g() { while (d) { m.lock(); } }
+      |                   ^
+cxx-thread-safety.cpp:14:19: warning: expecting mutex 'm' to be held at start of each loop [-Wthread-safety-analysis]
+   14 | void g() { while (d) { m.lock(); } }
+      |                   ^      - mutex acquired here
+cxx-thread-safety.cpp:14:26: note: mutex acquired here
+cxx-thread-safety.cpp:15:51: warning: writing variable 'd' requires holding mutex 'm' exclusively [-Wthread-safety-analysis]
+   15 | void h() { if (m.try_lock()) { d++; m.unlock(); } d = 2; }
+      |                                                   ^
+cxx-thread-safety.cpp:17:40: warning: writing variable 'd' requires holding mutex 'm' exclusively [-Wthread-safety-analysis]
+   17 | void j() { m.lock_shared(); int q = d; d = 1; m.unlock_shared(); }
+      |                                        ^
+cxx-thread-safety.cpp:19:14: warning: calling function 'G' requires holding mutex 'm' exclusively [-Wthread-safety-analysis]
+   19 | void l() { G z(m, 1); }
+      |              ^
+cxx-thread-safety.cpp:20:31: warning: releasing mutex 'm' using exclusive access, expected shared access [-Wthread-safety-analysis]
+   20 | void o() { m.lock_shared(); m.unlock(); }
+      |              -                ^
+      |              |
+      |              mutex acquired here
+cxx-thread-safety.cpp:20:14: note: mutex acquired here
+cxx-thread-safety.cpp:21:18: warning: reading variable 'd' requires holding mutex 'm' [-Wthread-safety-analysis]
+   21 | int p() { return d; }
+      |                  ^
+cxx-thread-safety.cpp:22:26: warning: mutex 'x' is still held at the end of function [-Wthread-safety-analysis]
+   22 | void r(M &x) { x.lock(); }
+      |                  -       ^
+      |                  |
+      |                  mutex acquired here
+cxx-thread-safety.cpp:22:18: note: mutex acquired here
+cxx-thread-safety.cpp:23:68: warning: writing variable 'v' requires holding mutex 'mu' exclusively [-Wthread-safety-analysis]
+   23 | struct S { M mu; int v __attribute__((guarded_by(mu))); void s() { v = 1; } void t() { G z(mu); v = 1; } void u() __attribute__((requires_capability(mu))) { v++; } void w() { u(); } };
+      |                                                                    ^
+cxx-thread-safety.cpp:23:176: warning: calling function 'u' requires holding mutex 'mu' exclusively [-Wthread-safety-analysis]
+   23 | struct S { M mu; int v __attribute__((guarded_by(mu))); void s() { v = 1; } void t() { G z(mu); v = 1; } void u() __attribute__((requires_capability(mu))) { v++; } void w() { u(); } };
+      |                                                                                                                                                                                ^
+cxx-thread-safety.cpp:24:18: warning: writing variable 'v' requires holding mutex 's.mu' exclusively [-Wthread-safety-analysis]
+   24 | void x(S &s) { s.v = 2; s.mu.lock(); s.v = 2; s.mu.unlock(); s.u(); }
+      |                  ^
+cxx-thread-safety.cpp:24:64: warning: calling function 'u' requires holding mutex 's.mu' exclusively [-Wthread-safety-analysis]
+   24 | void x(S &s) { s.v = 2; s.mu.lock(); s.v = 2; s.mu.unlock(); s.u(); }
+      |                                                                ^
+cxx-thread-safety.cpp:25:65: warning: mutex 'm' is not held on every path through here [-Wthread-safety-analysis]
+   25 | int y(int q) { m.lock(); if (q) return 1; m.unlock(); return 0; }
+      |                  -                                              ^
+      |                  |
+      |                  mutex acquired here
+cxx-thread-safety.cpp:25:18: note: mutex acquired here
+20 warnings generated.

@@ -1760,6 +1760,7 @@ inline constexpr auto x86_stencil_names = std::to_array<X86StencilName>({
 {.name="__builtin_ia32_wrussd",.signature="vu*v"},
 {.name="__builtin_ia32_wrussq",.signature="vW*v"},
 {.name="__builtin_ia32_xabort",.signature="vc"},
+{.name="__builtin_ia32_xbegin",.signature="i"},
 {.name="__builtin_ia32_xend",.signature="v"},
 {.name="__builtin_ia32_xgetbv",.signature="Wu"},
 {.name="__builtin_ia32_xresldtrk",.signature="v"},
@@ -1988,5 +1989,4 @@ inline constexpr auto x86_stencil_names = std::to_array<X86StencilName>({
 /* __builtin_ia32_tilestored64_internal: vector of 1024 bytes */
 /* __builtin_ia32_tilezero_internal: vector of 1024 bytes */
 /* __builtin_ia32_writeeflags_u32: this builtin is only available on 32-bit targets */
-/* __builtin_ia32_xbegin: not straight to one ret */
 } // namespace frontend

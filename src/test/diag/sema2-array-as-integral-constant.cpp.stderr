@@ -1,4 +1,4 @@
-sema2-array-as-integral-constant.cpp:7:7: error: cannot initialize a variable of type 'int' with an lvalue of type 'int[2]' [dcl.init]
+sema2-array-as-integral-constant.cpp:7:7: error: value of type 'int[2]' is not implicitly convertible to 'int' [expr.const]
     7 | Sized<numbers> sized;
       |       ^
 sema2-array-as-integral-constant.cpp:8:24: error: integral constant expression must have integral or unscoped enumeration type, not 'int[2]' [expr.const]

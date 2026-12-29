@@ -82,6 +82,8 @@ struct RangeDeclaration {
     /* the type has a placeholder to deduce */
     bool placeholder = false;
     bool constexpr_ = false;
+    /* [dcl.attr.unused] */
+    bool maybe_unused = false;
 };
 
 /* a variable a statement declares with an initializer it has analysed
@@ -94,6 +96,8 @@ struct NamedDeclaration {
     Type type;
     bool placeholder = false;
     bool constexpr_ = false;
+    /* [dcl.attr.unused] */
+    bool maybe_unused = false;
 };
 
 /* a keyword that is a nullability or a calling convention: which, its
@@ -128,6 +132,9 @@ Checked merge_default_arguments(Context &context, Function function,
 /* ... whether or not every parameter after them has one */
 Checked add_default_arguments(Context &context, Function function,
                               FunctionParameters redeclared);
+/* [ext:gnu_attributes]: a parameter is nonnull by any declaration's */
+void merge_null_arguments(Context &context, Function function,
+                          FunctionParameters redeclared);
 /* `id`, at namespace scope, declares `earlier` again: attached to the same
    module ([basic.link]/10), and exported only if it was ([module.interface]/6).
    (The second is reported alone: it is that entity still.) */
@@ -150,6 +157,8 @@ struct BoundName {
     Location where;
     /* [ext:clang_structured_binding_packs]: `... name` */
     bool pack = false;
+    /* [dcl.attr.unused]: said of the declaration */
+    bool maybe_unused = false;
 };
 
 /* the class template `name` of namespace std (none: it has none) */
@@ -170,6 +179,7 @@ class DeclarationRules
     Checked simple_declaration(syntax::SimpleDeclaration written);
     /* [dcl.link]: a linkage-specification */
     void linkage_specification(LinkageSpecification written);
+    void objective_c_interface(ClangObjectiveCInterface written);
     /* [dcl.typedef]/2: an alias-declaration */
     Checked alias_declaration(syntax::AliasDeclaration written,
                               Optional<DeferredMembers &> deferred = {});
@@ -333,7 +343,7 @@ class DeclarationRules
     Checked parameter_not_redeclared(SyntaxElement id);
     Checked controlling_not_redeclared(SyntaxElement id);
     void dynamic_exceptions(SyntaxElement written, FunctionParameters &list);
-    Checked unexpected_exceptions(Location at, const FunctionParameters &list);
+    bool calls_unexpected(SyntaxElement written) const;
     [[nodiscard]] Checked explicit_specifier(ExplicitSpecifier written,
                                              DeclSpecifiers &specifiers);
     void declared_explicit(Function declared, const DeclSpecifiers &specifiers);
@@ -556,6 +566,7 @@ class DeclarationRules
     Checked structured_binding(syntax::SimpleDeclaration written);
     template <class Written>
     Analysed<Type> bound_names(Written written, Type type, bool constrained,
+                               bool maybe_unused,
                                ScratchFrame<BoundName> *names);
     void unnamed_namespace_definition(UnnamedNamespaceDefinition written);
     void nested_namespace(const ScratchFrame<syntax::NestedNamespace> &path,

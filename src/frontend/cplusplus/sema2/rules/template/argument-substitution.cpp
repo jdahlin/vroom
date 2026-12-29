@@ -15,6 +15,31 @@
 namespace cplusplus::sema2
 {
 
+Checked Substitution::arguments_valid(Type pattern)
+{
+    auto written = pattern.dependent_specialization();
+    if (!written || context.is_trapping())
+        return done;
+    for (uint32_t i = 0; i < written->argument_count(); i++) {
+        TemplateArgument one = written->argument(i);
+        if (one.kind != TemplateArgumentKind::Expression || one.expansion)
+            continue;
+        auto to = type(context.bound_type(one.type));
+        if (!to || !*to)
+            continue;
+        auto value = expression(context.expression(*one.dependent));
+        if (!value)
+            return value.failure();
+        if (value->is_value_dependent())
+            continue;
+        auto converted =
+            TemplateRules(context).non_type_argument(**to, *value, point);
+        if (!converted)
+            return converted.failure();
+    }
+    return done;
+}
+
 /* [temp.arg]: one template-argument substituted (none: invalid,
    [temp.deduct]/8) */
 Substituted<TemplateArgument>

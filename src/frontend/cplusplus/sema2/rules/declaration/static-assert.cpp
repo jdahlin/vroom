@@ -65,24 +65,18 @@ bool append_piece(Context &context, SyntaxElement piece,
 }
 
 /* [impl.clang] the error: "due to requirement" when the condition is no
-   literal, ": message" when there is one */
-Failed assertion_failed(Context &context, Location at, const char *shown,
-                        const char *message)
+   literal, ": message" when one is written, empty too */
+static Failed assertion_failed(Context &context, Location at,
+                               const DiagnosticText &shown,
+                               Optional<const char *> message)
 {
-    if (!*shown && *message)
-        return context.ill_formed(at, "dcl.pre", "static assertion failed: {}",
-                                  message);
-    if (!*shown)
-        return context.ill_formed(at, "dcl.pre", "static assertion failed");
-    if (*message)
-        return context.ill_formed(at, "dcl.pre",
-                                  "static assertion failed due to "
-                                  "requirement '{}': {}",
-                                  shown, message);
-    return context.ill_formed(at, "dcl.pre",
-                              "static assertion failed due to requirement "
-                              "'{}'",
-                              shown);
+    DiagnosticText text;
+    text.append("static assertion failed");
+    if (!shown.empty())
+        context.format(text, " due to requirement '{}'", shown.text());
+    if (message)
+        context.format(text, ": {}", *message);
+    return context.ill_formed(at, "dcl.pre", text.text());
 }
 
 /* [impl.clang] an operand whose value says more than it does: not a
@@ -281,6 +275,27 @@ bool StaticAssertRules::message_text(Context &context, SyntaxElement literal,
     return read;
 }
 
+/* [impl.clang]: the first condition of those && joins that is false, and is
+   no literal */
+static Optional<Expression> failed_condition(Context &context, Expression e)
+{
+    Expression written = written_expression(e);
+    if (written.kind() == ExpressionKind::Logical && written.is_logical_and()) {
+        if (auto left = failed_condition(context, written.left()))
+            return left;
+        return failed_condition(context, written.right());
+    }
+    if (written.kind() == ExpressionKind::Literal &&
+        TemplateRules(context).unmet_concept(written))
+        return written;
+    if (written.kind() == ExpressionKind::Literal)
+        return none_value;
+    auto value = InitializationRules(context).constant_value(e);
+    if (!value || !*value || !(**value == ConstantValue{}))
+        return none_value;
+    return written;
+}
+
 /* [impl.clang] "static assertion failed", "due to requirement 'E'" unless
    E is a literal, ": message"; and of a binary operator, a note of its
    operands' values */
@@ -290,13 +305,16 @@ Failed StaticAssertRules::static_assert_failed(StaticAssertDeclaration written,
     /* the string-literal's text: one token or several concatenated
        ([lex.string]/9), without its quotes */
     OwnedBuffer message;
+    Optional<const char *> told;
     if (SyntaxElement literal = syntax::static_assert_message(written)) {
         if (!message_text(context, literal, message.get()))
             return context.not_yet(literal, "lex.string",
                                    "a static_assert message with a prefix "
                                    "or an escape");
+        told = message.data();
     }
-    Expression shown = written_expression(condition);
+    Expression whole = written_expression(condition);
+    Expression shown = failed_condition(context, condition).value_or(whole);
     DiagnosticText requirement;
     if (shown.kind() != ExpressionKind::Literal)
         ExpressionPrinter(context, requirement).print_written(shown, 99);
@@ -305,8 +323,14 @@ Failed StaticAssertRules::static_assert_failed(StaticAssertDeclaration written,
     SyntaxElement reported = syntax::static_assert_condition(written);
     if (shown.kind() != ExpressionKind::Literal)
         reported = syntax::without_parentheses(reported);
-    Failed failed = assertion_failed(context, context.location(reported),
-                                     requirement.text(), message.data());
+    Location at = context.location(reported);
+    if (shown != whole && shown.kind() != ExpressionKind::Literal)
+        at = context.qualified_start(beginning(shown));
+    Failed failed = assertion_failed(context, at, requirement, told);
+    if (auto asked = TemplateRules(context).unmet_concept(shown);
+        asked && !context.is_trapping())
+        TemplateRules(context).explain_concept(
+            *asked, context.qualified_start(shown.where()), "because");
     if (shown.kind() != ExpressionKind::Binary)
         return failed;
     Expression left = unconverted(shown.left());
