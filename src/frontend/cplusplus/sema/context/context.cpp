@@ -78,6 +78,20 @@ void Context::braced(Expression e, uint32_t clauses)
     }
 }
 
+void Context::written_as_list(Expression made, Expression list)
+{
+    if (in_template())
+        written_lists.insert_or_assign(made.index(), list.index());
+}
+
+Optional<Expression> Context::written_list(Expression made) const
+{
+    auto known = written_lists.find(made.index());
+    if (known == written_lists.end())
+        return none_value;
+    return expression(known->second);
+}
+
 void Context::constructed(Expression made, WrittenCast written,
                           CheckedSpan<const Expression> arguments)
 {

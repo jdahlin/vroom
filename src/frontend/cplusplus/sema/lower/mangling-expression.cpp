@@ -140,6 +140,72 @@ void Mangler::floating(Type of, ConstantValue value)
 {
     writer.write(itanium::Terminal::LExprPrimary);
     type(of);
+    floating_digits(of, value);
+    writer.write(itanium::Terminal::EEnd);
+}
+
+/* "L <type> <real-part float> _ <imag-part float> E  # complex floating point
+   literal (C99)"; [impl.clang]: an integer's parts are numbers */
+void Mangler::imaginary_literal(Expression e)
+{
+    writer.write(itanium::Terminal::LExprPrimary);
+    type(e.type());
+    Expression part = e.argument(1);
+    if (part.literal_category() == LiteralCategory::Floating) {
+        floating_digits(part.type().unqualified(), e.argument(0).value());
+        writer.write(itanium::Terminal::Underscore);
+        floating_digits(part.type().unqualified(), part.value());
+    } else {
+        writer.number(0);
+        writer.write(itanium::Terminal::Underscore);
+        writer.number(part.value().low);
+    }
+    writer.write(itanium::Terminal::EEnd);
+}
+
+/* "tl <type> <braced-expression>* E" of T{...}, "cv <type> il
+   <braced-expression>* E" of T({...}) */
+void Mangler::written_as_list(Expression e, Expression list)
+{
+    if (!e.written_clauses()) {
+        written_cast(WrittenCast::Functional, e.type());
+        expression(list);
+        return;
+    }
+    writer.write(itanium::Terminal::TlBracedCast);
+    type(e.type());
+    listed(e, list);
+    writer.write(itanium::Terminal::EEnd);
+}
+
+/* ... the elements of `list`, and a constructor's default arguments */
+void Mangler::listed(Expression made, Expression list)
+{
+    if (written_by_list_alone(context, made, list)) {
+        operands(list);
+        return;
+    }
+    for (uint32_t i = 0; i < made.argument_count(); i++) {
+        Expression argument = made.argument(i);
+        if (i >= list.operand_count()) {
+            expression(argument);
+            continue;
+        }
+        Expression clause = list.operand(i);
+        /* (and those of the object a nested list makes) */
+        if (clause.kind() == ExpressionKind::BracedList &&
+            argument.kind() == ExpressionKind::Construct) {
+            writer.write(itanium::Terminal::IlBracedList);
+            listed(argument, clause);
+            writer.write(itanium::Terminal::EEnd);
+            continue;
+        }
+        expression(clause);
+    }
+}
+
+void Mangler::floating_digits(Type of, ConstantValue value)
+{
     FundamentalType which = of.fundamental_type();
     /* (the model keeps a float as the double of its value) */
     if (which == FundamentalType::Float) {
@@ -171,7 +237,6 @@ void Mangler::floating(Type of, ConstantValue value)
             break;
         }
     }
-    writer.write(itanium::Terminal::EEnd);
 }
 
 /* [abi:expressions]: "<expr-primary> ::= L <mangled-name> E", an external
@@ -300,6 +365,20 @@ void Mangler::function_parameter(Variable variable)
         for (Parameter parameter : around->parameters()) {
             if (parameter.name && *parameter.name == variable.name()) {
                 parameter_number(0, position, parameter.type);
+                return;
+            }
+            position++;
+        }
+    }
+    /* a parameter of the function type written, which its own return type
+       (level 0) or another of its parameters names */
+    if (prototypes == 1 && !variable.scope().function()) {
+        position = 0;
+        for (Declaration declared : variable.scope()) {
+            if (declared == variable) {
+                parameter_number(requirements.size() +
+                                     static_cast<uint32_t>(in_parameters),
+                                 position, variable.type());
                 return;
             }
             position++;
@@ -1241,6 +1320,10 @@ void Mangler::expression(Expression e)
        default arguments too, [impl.clang]) */
     case ExpressionKind::Construct:
     case ExpressionKind::Aggregate: {
+        if (is_imaginary_literal(e)) {
+            imaginary_literal(e);
+            return;
+        }
         if (e.type().as_complex()) {
             context.not_yet(e.where(), "abi:mangle.expr-primary",
                             "mangling a complex constant");
@@ -1249,6 +1332,10 @@ void Mangler::expression(Expression e)
         /* (an implicit conversion is not written) */
         if (e.is_implicit_construction()) {
             expression(e.argument(0));
+            return;
+        }
+        if (auto list = context.written_list(e)) {
+            written_as_list(e, *list);
             return;
         }
         uint32_t count = e.argument_count();

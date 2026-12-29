@@ -726,7 +726,8 @@ static bool is_primary(Expression e)
            e.kind() == ExpressionKind::Enumerator ||
            (e.kind() == ExpressionKind::SizeOf && !e.is_value_dependent() &&
             !e.counts_pack()) ||
-           (e.kind() == ExpressionKind::Name && e.named().as_variable() &&
+           (e.kind() == ExpressionKind::Name &&
+            (e.named().as_variable() || e.named().as_function()) &&
             e.named().scope().kind() != ScopeKind::Block);
 }
 

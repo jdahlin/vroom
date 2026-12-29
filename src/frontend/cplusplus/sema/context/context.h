@@ -271,6 +271,12 @@ class Context : public Diagnostics
     void parenthesized(Expression e);
     /* [expr.type.conv]: the object `e` was written T{...} of `clauses` */
     void braced(Expression e, uint32_t clauses);
+    /* ... in a template, `list` itself, which `made`, the object T{...} or
+       T({...}) or that of a new-expression, does not say: a symbol has it as
+       it is written ([abi:expressions]) */
+    void written_as_list(Expression made, Expression list);
+    Optional<Expression> written_list(Expression made) const;
+    unordered_map<ExpressionIndex, ExpressionIndex> written_lists;
     /* [expr.type.conv], [expr.cast]: `made` is what the cast `written` makes of
        `arguments` */
     void constructed(Expression made, WrittenCast written,
