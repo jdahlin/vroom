@@ -2171,6 +2171,19 @@ void InitializationRules::check_full_expression(Expression full)
     (void)warn_operations(full);
 }
 
+/* OPTIMIZATION: [expr.const]: nothing can know the value of a variable that is
+   not const (nor a reference, which may name one that is), so no evaluation is
+   begun for one, as most operands are.  (A std::nullptr_t is not read:
+   [conv.lval]/3.1) */
+static bool is_never_constant(Declaration named)
+{
+    auto variable = named.as_variable();
+    if (!variable)
+        return false;
+    Type type = variable->type();
+    return !type.is_const() && (type.is_integral() || type.as_pointer());
+}
+
 /* a post-order walk: each operation's operands' values once, so that the
    walk is linear in the expression (a variable's initializer is
    evaluate's, whose operations were checked with their own
@@ -2220,6 +2233,8 @@ Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
         return e.value();
     case ExpressionKind::LvalueToRvalue:
         if (e.operand().kind() == ExpressionKind::Name) {
+            if (is_never_constant(e.operand().named()))
+                return none_value;
             auto value =
                 constants.evaluate(e, ConstantExpressionRules::Report::Nothing);
             if (!value)

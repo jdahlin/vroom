@@ -635,6 +635,9 @@ class Declaration : public Handle<DeclarationIndex>
     /* [ext:gnu_attributes]: what is asked of a function's or variable's
        symbol */
     SymbolAttributes symbol_attributes() const;
+    /* ... where they are kept, for a question that reads a field or two of
+       them: good until an entity is given attributes (none: nothing asked) */
+    Optional<const SymbolAttributes &> kept_attributes() const;
     /* ... of it or of what it is instantiated from */
     bool asks(SymbolRequest request) const;
     /* unavailable("message") of it or of what it is instantiated from */

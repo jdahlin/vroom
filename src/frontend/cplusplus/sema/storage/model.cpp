@@ -1568,7 +1568,7 @@ RefQualifier Function::ref_qualifier() const
     return record().parameters.object_ref;
 }
 
-SymbolAttributes Declaration::symbol_attributes() const
+Optional<const SymbolAttributes &> Declaration::kept_attributes() const
 {
     const DeclarationDetail &detail = home->declarations[slot].detail;
     Optional<SymbolAttributesIndex> asked;
@@ -1589,16 +1589,25 @@ SymbolAttributes Declaration::symbol_attributes() const
     else if (kind() == DeclarationKind::Template)
         asked = home->templates[detail.template_record()].attributes;
     if (!asked)
-        return {};
+        return none_value;
     return home->symbol_attributes[*asked];
+}
+
+SymbolAttributes Declaration::symbol_attributes() const
+{
+    if (auto kept = kept_attributes())
+        return *kept;
+    return {};
 }
 
 bool Declaration::asks(SymbolRequest request) const
 {
-    bool asked = symbol_attributes().asks(request);
+    if (auto own = kept_attributes(); own && own->asks(request))
+        return true;
     if (auto from = instantiated_from())
-        asked = asked || from->symbol_attributes().asks(request);
-    return asked;
+        if (auto theirs = from->kept_attributes())
+            return theirs->asks(request);
+    return false;
 }
 
 Optional<Name> Declaration::unavailable_message() const
@@ -1610,13 +1619,20 @@ Optional<Name> Declaration::unavailable_message() const
     return message;
 }
 
+static UseAdvice own_advice(Declaration of)
+{
+    if (auto kept = of.kept_attributes())
+        return kept->advice;
+    return {};
+}
+
 UseAdvice Declaration::use_advice() const
 {
     UseAdvice advice;
     Optional<Declaration> from = *this;
     while (from) {
         UseAdvice nearer = advice;
-        advice = from->symbol_attributes().advice;
+        advice = own_advice(*from);
         advice.merge(nearer);
         /* ([impl.clang]: an explicit specialization of a class or variable
            template has its own alone) */
@@ -1636,7 +1652,7 @@ UseAdvice Declaration::use_advice() const
         if (made) {
             /* (a template declared and not defined has its own) */
             nearer = advice;
-            advice = Declaration(made->of()).symbol_attributes().advice;
+            advice = own_advice(made->of());
             advice.merge(nearer);
             pattern = made->of().pattern();
         }

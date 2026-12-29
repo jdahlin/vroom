@@ -257,6 +257,9 @@ class TokenStream
     void make_more(TokenIndex i);
     void make_more_c(TokenIndex i);
     void note_pragma_changes();
+    /* a pragma ran since note_pragma_changes (or this is the first token, for
+       what the command line set) */
+    bool pragma_ran = true;
     void read_c(pp::CxxToken &t);
     void add_c_spelling(const pp::CxxToken *pieces, size_t count);
     Optional<pp::Context &> c_source;

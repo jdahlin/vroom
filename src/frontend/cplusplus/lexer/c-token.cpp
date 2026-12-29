@@ -5,7 +5,9 @@
  */
 module;
 
+#include <array>
 #include <stddef.h>
+#include <stdint.h>
 
 module cplusplus;
 
@@ -16,22 +18,13 @@ extern "C++" {
 namespace cplusplus
 {
 
-/* [lex.operators]: the lexer gives a digraph its primary's kind */
-static PreprocessingOpOrPunc c_punctuator(const pp::CxxToken &c)
+/* [lex.operators]: the lexer gives a digraph its primary's kind; Count: the
+   kind is no operator's */
+static constexpr PreprocessingOpOrPunc punctuator_of_kind(size_t kind)
 {
     using P = PreprocessingOpOrPunc;
 
-    switch (c.punct) {
-    case pp::CxxPunct::Spaceship:
-        return P::Spaceship;
-    case pp::CxxPunct::PeriodStar:
-        return P::DotStar;
-    case pp::CxxPunct::ArrowStar:
-        return P::ArrowStar;
-    case pp::CxxPunct::None:
-        break;
-    }
-    switch (c.token.kind) {
+    switch (kind) {
     case lex::LexTokenLeftSquare:
         return P::LeftBracket;
     case lex::LexTokenRightSquare:
@@ -135,6 +128,32 @@ static PreprocessingOpOrPunc c_punctuator(const pp::CxxToken &c)
     }
 }
 
+static constexpr auto punctuators = [] {
+    std::array<PreprocessingOpOrPunc, lex::LexTokenKindCount> made{};
+    for (size_t kind = 0; kind < made.size(); kind++)
+        made[kind] = punctuator_of_kind(kind);
+    return made;
+}();
+
+static PreprocessingOpOrPunc c_punctuator(const pp::CxxToken &c)
+{
+    using P = PreprocessingOpOrPunc;
+
+    switch (c.punct) {
+    case pp::CxxPunct::Spaceship:
+        return P::Spaceship;
+    case pp::CxxPunct::PeriodStar:
+        return P::DotStar;
+    case pp::CxxPunct::ArrowStar:
+        return P::ArrowStar;
+    case pp::CxxPunct::None:
+        break;
+    }
+    if (c.token.kind < punctuators.size())
+        return punctuators[c.token.kind];
+    return P::Count;
+}
+
 static void c_token_fields(const pp::CxxToken &c, IdentifierTable &table,
                            PreprocessingToken &out)
 {
@@ -214,6 +233,58 @@ static void c_token_fields(const pp::CxxToken &c, IdentifierTable &table,
         out.ud_suffix_offset = t.len - c.suffix_length;
 }
 
+/* OPTIMIZATION: nine tokens of ten are an operator, a punctuator or a name met
+   before, whose conversion needs neither its spelling nor a
+   PreprocessingToken in between */
+bool Lexer::convert_plain(Token &out, const pp::CxxToken &c,
+                          IdentifierTable &table)
+{
+    const pp::Ptok &t = c.token;
+    if (t.flags & lex::LexTokenFlagSpliced)
+        return false;
+    Token made;
+    if (t.kind == lex::LexTokenIdentifier) {
+        if (!t.id ||
+            pp::cxx_directive_keyword(c) != pp::CxxDirectiveKeyword::None)
+            return false;
+        uint32_t number = table.intern_written(t.id, t.s, t.len);
+        if (number >= keyword_by_identifier.size())
+            return false;
+        /* (0 not asked yet, 1 no keyword) */
+        int known = keyword_by_identifier[number];
+        if (known < 1)
+            return false;
+        made.preprocessing_kind = PreprocessingTokenKind::Identifier;
+        if (known == 1) {
+            made.kind = TokenKind::Identifier;
+            made.identifier = number + 1;
+        } else {
+            int k = known - 2;
+            PreprocessingOpOrPunc op{};
+            if (k == true_keyword || k == false_keyword ||
+                k == nullptr_keyword || k == microsoft_nullptr_keyword ||
+                k == null_keyword ||
+                keyword_is_alternative_representation(k, &op))
+                return false;
+            made.kind = TokenKind::Keyword;
+            made.keyword = static_cast<int16_t>(k);
+        }
+    } else {
+        PreprocessingOpOrPunc op = c_punctuator(c);
+        if (op == PreprocessingOpOrPunc::Count)
+            return false;
+        made.preprocessing_kind = PreprocessingTokenKind::PreprocessingOpOrPunc;
+        made.kind = TokenKind::OperatorOrPunctuator;
+        made.op_or_punc = op;
+    }
+    made.at_start_of_line = (t.flags & lex::LexTokenFlagLineStart) != 0;
+    made.after_white_space = (t.flags & lex::LexTokenFlagSpaceBefore) != 0;
+    made.location = t.loc;
+    made.extent = t.len;
+    out = made;
+    return true;
+}
+
 Token Lexer::convert(const pp::CxxToken *pieces, size_t count,
                      IdentifierTable &table)
 {
@@ -225,6 +296,8 @@ Token Lexer::convert(const pp::CxxToken *pieces, size_t count,
 void Lexer::convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
                          IdentifierTable &table)
 {
+    if (count == 1 && convert_plain(out, *pieces, table))
+        return;
     /* [over.literal]/1 ([impl.clang]): a suffix the implementation reserves
        is a token of its own, after an error */
     for (size_t i = 0; i < count; i++)

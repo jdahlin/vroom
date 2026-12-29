@@ -176,12 +176,21 @@ void TokenStream::read_c(pp::CxxToken &t)
             if (exact)
                 offset = static_cast<uint32_t>(text - t.token.s);
             pp.pragma_text(text, length, t.token.loc + offset, exact);
+            pragma_ran = true;
         }
     }
 }
 
 void TokenStream::add_c_spelling(const pp::CxxToken *pieces, size_t count)
 {
+    /* OPTIMIZATION: nearly every token is one piece, spelled as written */
+    const pp::Ptok &only = pieces[0].token;
+    if (count == 1 && only.kind != lex::LexTokenEof &&
+        !(only.flags & lex::LexTokenFlagSpliced)) [[likely]] {
+        memcpy(c_spellings.extend(only.len), only.s, only.len);
+        c_token_end.append(c_spellings.size());
+        return;
+    }
     for (size_t k = 0; k < count; k++) {
         if (k)
             c_spellings.append(' ');
@@ -222,6 +231,7 @@ void TokenStream::piece_spelling(TokenIndex i, size_t k, common::Buffer *out)
 /* the pragmas that ran before the token to be appended */
 void TokenStream::note_pragma_changes()
 {
+    pragma_ran = false;
     pp.diagnostics.stamp_mapping_events(tokens.size());
     if (!(files.layout_pragma == layout_pragma_before)) {
         /* a layout pragma ran before this token */
@@ -261,7 +271,8 @@ void TokenStream::make_more_c(TokenIndex i)
         pp::temporary_hold(&*c_source, 0);
         read_c(*pieces.extend(1));
         pp::temporary_hold(&*c_source, 1); /* this step's spellings stay */
-        note_pragma_changes();
+        if (pragma_ran) [[unlikely]]
+            note_pragma_changes();
         uint8_t kind = pieces[0].token.kind;
         /* (what a diagnostic asks spelled_in_system_header of) */
         if (kind == lex::LexTokenLeftParen ||
@@ -607,6 +618,7 @@ void TokenStream::freeze(bool protect)
 void TokenStream::share_from(const TokenStream &base)
 {
     tokens.share_base(base.tokens);
+    pragma_ran = true;
     revertible_keywords.clone_from(base.revertible_keywords);
     layout_change_at.clone_from(base.layout_change_at);
     layout_change_to.clone_from(base.layout_change_to);
