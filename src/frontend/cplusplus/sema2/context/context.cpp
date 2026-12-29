@@ -1778,7 +1778,10 @@ Function Context::declare_function(Location at, Name name, Type returns,
         for (auto it = earlier.begin(); it != earlier.end(); ++it)
             if (auto f = (*it).as_function();
                 f && it.entry().is_using() &&
-                f->parameters() == parameter_list(parameters))
+                f->parameters() == parameter_list(parameters) &&
+                /* ([class.conv.fct]/1: conversion functions of other types
+                   have other names) */
+                (!name.is_conversion() || f->declared_return_type() == returns))
                 hide_using(it.entry().introduction());
     }
     return Function(storage,

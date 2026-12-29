@@ -217,6 +217,7 @@ InitializationRules::parenthesized_array(Type type, Location at,
                                "an initialized variable length array");
     if (values.size() == 1 && initializes_from_string(type, values[0]))
         return string_initialize(type, values[0]);
+    Restore<bool> directly(direct, false);
     ScratchFrame<Expression> elements(context.scratch);
     Failures failures;
     for (Expression given : values) {
@@ -260,6 +261,8 @@ InitializationRules::parenthesized_array(Type type, Location at,
 Analysed<Expression> InitializationRules::parenthesized_aggregate(
     Class c, Location at, const ScratchFrame<Expression> &values)
 {
+    /* (copy-initialized, whatever initializes the aggregate) */
+    Restore<bool> directly(direct, false);
     ScratchFrame<Declaration> elements(context.scratch);
     class_elements(c, &elements);
     /* [dcl.init.aggr]/19: "there shall not be more than one explicitly

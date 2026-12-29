@@ -197,8 +197,9 @@ void Lexer::check_extended_characters(const char *spelling, size_t n,
         size_t length = 0;
         bool utf8 = static_cast<unsigned char>(spelling[i]) >= 0x80;
         if (utf8)
-            length = decode_utf8(bytes_of(spelling + i),
-                                 static_cast<uint32_t>(n - i), &code_point);
+            length =
+                common::utf8_decode(bytes_of(spelling + i),
+                                    static_cast<uint32_t>(n - i), &code_point);
         else if (spelling[i] == '\\')
             length = universal_character_name(spelling, n, i, &code_point);
         auto where = static_cast<SourceLocation>(at + i);
@@ -307,8 +308,8 @@ uint32_t Lexer::scan_identifier(uint32_t at, bool *spelling_differs)
             continue;
         } else if (t.character >= 0x80) {
             uint32_t code_point = 0,
-                     n = decode_utf8(p + at + t.extent - 1, file.size - at,
-                                     &code_point);
+                     n = common::utf8_decode(p + at + t.extent - 1,
+                                             file.size - at, &code_point);
             if (!n || !accept_extended_identifier_character(code_point, first,
                                                             at, true))
                 return at;
