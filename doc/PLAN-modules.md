@@ -229,6 +229,11 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   bodies alone 20 %, and the analysis of the imported units 10 %: not to parse an unused body is worth
   more than the analysis's tables, which without the tokens and the tree save little.
 
+  The self-build after it (`v++ vlink vtest`, `-j 6`): 1,620-1,640 G instructions with what `vbuild` shares
+  (1,920 before), 5,361 G with `--no-share-headers`, each compile on its own as under Ninja (6,087 before;
+  1,885 before there were modules).  Not parsing unused bodies can take at most about a fifth of that
+  away, so only the analysis in the `.pcm` file would bring a build by Ninja near `vbuild`'s.
+
   Objects are byte for byte those with every body analysed (`-fcheck-uninstantiated-templates`)
   for `cxx-modules` and {fmt}'s module test, whose 37 tests pass at each level.
 
