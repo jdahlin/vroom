@@ -2860,6 +2860,7 @@ class Context : public Diagnostics
        since `from` */
     void find_dependent_names(ExpressionIndex from, uint32_t first);
     void find_value_reads(ExpressionIndex from, uint32_t first);
+    void mark_value_read(Expression e, uint32_t first);
     /* the index the next expression will have */
     ExpressionIndex next_expression() const;
     /* [expr.prim.lambda.closure]/1: the closure type of a
