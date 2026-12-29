@@ -955,6 +955,10 @@ void negated_branches_swap(State *state)
         use_count_increment(state, compare);
         f->insns[t].a = compare;
         std::swap(f->insns[t].b, f->insns[t].c);
+        constexpr uint16_t hints =
+            vir::VirInsnFlagLikely | vir::VirInsnFlagUnlikely;
+        if (f->insns[t].flags & hints) /* (never both) */
+            f->insns[t].flags ^= hints;
         vir::analyses_invalidate(f); /* (the preorder follows the targets') */
     }
 }

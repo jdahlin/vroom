@@ -388,8 +388,9 @@ Analysed<Statement> Substitution::statement(Statement pattern)
         if (pattern.is_consteval_if())
             return new (context)
                 ConstevalIfNode(at, *condition_made, **then, *otherwise);
-        return new (context) IfNode(at, *init, *condition_made, **then,
-                                    *otherwise, pattern.is_constexpr_if());
+        return new (context)
+            IfNode(at, *init, *condition_made, **then, *otherwise,
+                   pattern.is_constexpr_if(), pattern.likelihood());
     }
     case StatementKind::While:
     case StatementKind::Do:

@@ -616,7 +616,9 @@ class FunctionBuilder
     /* the jump back to the head of a loop that may be taken to end (C11 6.8.5p6,
        [intro.progress]/1): one that does nothing goes */
     void branch_back(Label to);
-    void branch_if(Value condition, Label if_true, Label if_false);
+    /* `expected`: which way the source says it goes, if it does */
+    void branch_if(Value condition, Label if_true, Label if_false,
+                   std::optional<bool> expected = std::nullopt);
     /* a VIR switch on selector (an i32 or i64) by the arms, which are
        sorted and disjoint (SPEC-vir.md 6); the lowering picks a jump
        table, a bit set or a search */
@@ -768,6 +770,8 @@ class FunctionBuilder
     /* the labels to blocks, then VIR's canonical form; false: a limit of VIR
        (SPEC-vir.md 18) or a label branched to but never placed */
     bool finish();
+    /* finished: the blocks seldom reached are marked, for the inliner */
+    void mark_cold_blocks();
 
   private:
     Value divide_by_power_of_two(vir::Op o, Value a, Value b);

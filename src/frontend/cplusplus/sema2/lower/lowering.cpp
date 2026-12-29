@@ -530,6 +530,8 @@ bool Lowering::finish_body(Location at, vir::Function &built,
         context.not_yet(at, "implimits", "a function past a VIR limit");
         return false;
     }
+    if (!back_end.is_unoptimized())
+        b.mark_cold_blocks();
     codegen::gen::NamedBlocks named;
     b.take_named_blocks(named);
     named.stack_object = stack_object;
@@ -1246,7 +1248,10 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         Label then = b.label();
         Label otherwise = b.label();
         Label joined = b.label();
-        branch_condition(s.condition(), true, then, otherwise, b);
+        Optional<bool> expected;
+        if (s.likelihood() != Likelihood::Unknown && !back_end.is_unoptimized())
+            expected = s.likelihood() == Likelihood::Likely;
+        branch_condition(s.condition(), true, then, otherwise, b, expected);
         if (failed)
             return;
         b.place(then);

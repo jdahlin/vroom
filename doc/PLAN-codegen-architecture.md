@@ -145,11 +145,15 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
 
 ### CA2: cold code
 
-- C's walker and sema2 set the branch flags from `__builtin_expect`,
-  `__builtin_expect_with_probability`, `[[likely]]` and `[[unlikely]]`.
-- Coldness is known early and kept: a block that ends in a call that does not return, a landing pad, the
-  unlikely side of a hint.  Computed before inlining, and again by `cold-blocks` for the layout.
-- The inliner takes little in a cold block, and the unrollers and vectorizers nothing.
+- **Done**: sema2 sets the branch flags from `__builtin_expect`, `[[likely]]` and `[[unlikely]]` of an `if`.  Not
+  taken: `__builtin_expect_with_probability`, the attributes on loops and `case` labels, and C's walker (legacy).
+- **Done**: `cold-blocks` runs when sema2 is done with a function, so coldness is known before inlining, a copy
+  keeps its marks, and again at the end for the layout.  A block is cold behind an unlikely branch too.
+- **Done**: in a cold block the inliner takes only what is about the size of its call
+  (`INLINE_COST_COLD_MAX`), and the vectorizer and the two loop unrollers with branches or two rounds nothing.
+  Worth less than expected: calls 1.56 to 1.55 and branches 1.31 to 1.28 times clang's, instructions the same at 1.61.
+  `scanner` is larger (1.67 to 1.90): its hot loop now keeps its values in registers that a call loses, and the
+  moves around calls stand in the unlikely blocks (frame accesses 4.61 to 3.1).
 - **Done**: equal cold tails are merged (`merge-traps`): blocks that trap and do the same.  Instructions 1.84 to 1.68
   times clang's, calls 2.32 to 1.65, reports 8.06 to 2.62.  With debug information too: the report is of the first
   copy's line.

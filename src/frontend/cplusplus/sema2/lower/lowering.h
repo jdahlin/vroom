@@ -1485,10 +1485,15 @@ class Lowering
     /* a condition, a full-expression, branched on: to `yes` or to `no` */
     void branch_condition(Expression condition, bool only_tested,
                           codegen::gen::Label yes, codegen::gen::Label no,
-                          codegen::gen::FunctionBuilder &b);
+                          codegen::gen::FunctionBuilder &b,
+                          Optional<bool> expected = none_value);
     void branch_operands(Expression condition, bool only_tested,
                          codegen::gen::Label yes, codegen::gen::Label no,
+                         Optional<bool> expected,
                          codegen::gen::FunctionBuilder &b);
+    /* [impl.clang]: what a condition that is __builtin_expect(e, k), or
+       written around one, is expected to be */
+    Optional<bool> expected_value(Expression e);
     void unreached_variables(Statement s, codegen::gen::FunctionBuilder &b);
     void case_label(Statement s, codegen::gen::FunctionBuilder &b);
     void assume(Expression condition, codegen::gen::FunctionBuilder &b);

@@ -261,32 +261,72 @@ static bool makes_no_temporary(Expression e)
    bool is stored and read back */
 void Lowering::branch_operands(Expression condition, bool only_tested,
                                codegen::gen::Label yes, codegen::gen::Label no,
-                               FunctionBuilder &b)
+                               Optional<bool> expected, FunctionBuilder &b)
 {
     if (condition.kind() == ExpressionKind::Logical && !decided(condition) &&
         !decided(condition.left()) && !decided(condition.right())) {
         codegen::gen::Label right = b.label();
+        /* (a && b that holds has both; one that does not says nothing of a) */
+        Optional<bool> left;
+        if (expected == condition.is_logical_and())
+            left = expected;
         if (condition.is_logical_and())
-            branch_operands(condition.left(), true, right, no, b);
+            branch_operands(condition.left(), true, right, no, left, b);
         else
-            branch_operands(condition.left(), true, yes, right, b);
+            branch_operands(condition.left(), true, yes, right, left, b);
         b.place(right);
-        branch_operands(condition.right(), only_tested, yes, no, b);
+        branch_operands(condition.right(), only_tested, yes, no, expected, b);
         return;
     }
-    b.branch_if(condition_value(condition, only_tested, b), yes, no);
+    Value tested = condition_value(condition, only_tested, b);
+    if (expected)
+        b.branch_if(tested, yes, no, *expected);
+    else
+        b.branch_if(tested, yes, no);
+}
+
+Optional<bool> Lowering::expected_value(Expression e)
+{
+    bool negated = false;
+    if (back_end.is_unoptimized())
+        return none_value;
+    /* (what stands around the call: !, and the conversions to bool and long) */
+    for (;;) {
+        if (e.kind() == ExpressionKind::Conversion) {
+            e = e.operand();
+        } else if (e.kind() == ExpressionKind::Unary &&
+                   e.unary_operator() == UnaryOperator::Not) {
+            e = e.operand();
+            negated = !negated;
+        } else {
+            break;
+        }
+    }
+    if (e.kind() != ExpressionKind::Call ||
+        e.called().builtin() != BuiltinId::Expect || e.argument_count() != 2)
+        return none_value;
+    auto value = constant(e.argument(1));
+    if (!value)
+        return none_value;
+    return (*value != 0) != negated;
 }
 
 void Lowering::branch_condition(Expression condition, bool only_tested,
                                 codegen::gen::Label yes, codegen::gen::Label no,
-                                FunctionBuilder &b)
+                                FunctionBuilder &b, Optional<bool> expected)
 {
+    if (!expected)
+        expected = expected_value(condition);
     if (condition.kind() == ExpressionKind::Logical &&
         makes_no_temporary(condition)) {
-        branch_operands(condition, only_tested, yes, no, b);
+        branch_operands(condition, only_tested, yes, no, expected, b);
         return;
     }
-    b.branch_if(condition_value(condition, only_tested, b), yes, no);
+    Value tested = condition_value(condition, only_tested, b);
+    if (expected)
+        b.branch_if(tested, yes, no, *expected);
+    else
+        b.branch_if(tested, yes, no);
 }
 
 /* [impl.clang]: the program does not come here with the condition false.  It

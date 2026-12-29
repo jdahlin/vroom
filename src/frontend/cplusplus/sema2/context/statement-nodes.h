@@ -229,7 +229,8 @@ struct HandlerNode : StatementNode {
 struct IfNode : StatementNode {
     IfNode(Location at, Optional<Statement> init, Expression condition,
            Statement then, Optional<Statement> otherwise,
-           bool is_constexpr = false)
+           bool is_constexpr = false,
+           Likelihood likelihood = Likelihood::Unknown)
         : StatementNode(at, StatementKind::If,
                         {.selection = {.init = index_of(init),
                                        .condition = condition.index(),
@@ -237,6 +238,7 @@ struct IfNode : StatementNode {
                                        .otherwise = index_of(otherwise)}})
     {
         record.constant = is_constexpr;
+        record.likelihood = likelihood;
     }
 };
 

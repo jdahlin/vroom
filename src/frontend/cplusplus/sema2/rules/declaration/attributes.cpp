@@ -132,10 +132,10 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("fallthrough", AttributeMeaning::Fallthrough, standard | vendor,
          subject_bit(AttributeSubject::Statement), "empty statements",
          "dcl.attr.fallthrough"),
-    rule("likely", AttributeMeaning::Hint, standard,
+    rule("likely", AttributeMeaning::Likely, standard,
          subject_bit(AttributeSubject::Statement), "statements",
          "dcl.attr.likelihood"),
-    rule("unlikely", AttributeMeaning::Hint, standard,
+    rule("unlikely", AttributeMeaning::Unlikely, standard,
          subject_bit(AttributeSubject::Statement), "statements",
          "dcl.attr.likelihood"),
     rule("assume", AttributeMeaning::Assume, standard | vendor,
@@ -1472,6 +1472,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     /* (fallthrough: a statement's, ill-formed on anything else by its
        subjects) */
     case AttributeMeaning::Hint:
+    case AttributeMeaning::Likely:
+    case AttributeMeaning::Unlikely:
     case AttributeMeaning::Fallthrough:
         return done;
     case AttributeMeaning::MayAlias:
