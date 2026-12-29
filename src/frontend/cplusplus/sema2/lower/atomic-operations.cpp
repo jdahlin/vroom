@@ -621,7 +621,9 @@ Value Lowering::atomic_result(Type value, Value from, uint32_t align,
 /* arm64 has loads and stores of each order */
 static bool is_arm64(vir::Target target)
 {
-    return target == vir::Target::A64Linux || target == vir::Target::A64Darwin;
+    return target == vir::Target::A64Linux ||
+           target == vir::Target::A64Darwin ||
+           target == vir::Target::A64Windows;
 }
 
 /* the values of the __ATOMIC_ macros */

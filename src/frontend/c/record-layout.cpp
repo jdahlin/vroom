@@ -135,7 +135,8 @@ static void layout_bitfield_place(cc::Context *c, cc::RecordLayout *l,
         l->unfilled = l->data_size - ns;
     }
     common::keep_max(l->size, l->data_size);
-    if (!l->ms_struct && c->o->target != pp::PpLinuxAarch64 && !f->name)
+    if (!l->ms_struct && c->o->target != pp::PpLinuxAarch64 &&
+        c->o->target != pp::PpWinArm64 && !f->name)
         falign = ufalign =
             8; /* Apple (no useZeroLengthBitfieldAlignment): unnamed bit-fields leave the record's alignment */
     cc::layout_update(l, falign, ufalign);

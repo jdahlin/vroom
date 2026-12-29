@@ -233,14 +233,14 @@ VPRIV void codegen_lsda_tables_append(common::Buffer *b, cc::Unit *c,
         if (!l->ttype_entries[i - 1])
             continue;
         /* (COFF: a self-relative offset needs the cell in the table's own section) */
-        if (!CODEGEN_IS_WIN64(c))
+        if (!CODEGEN_IS_WINDOWS(c))
             common::vtext_string_append(
                 b, "\t.pushsection\t.data.rel.ro,\"aw\",@progbits\n");
         common::buffer_format_append(
             b, "\t.p2align\t3\n.Lvccty%u_%u:\n\t.quad\t", id, i);
         codegen_symbol_name_append(c, b, l->ttype_entries[i - 1]);
         common::vtext_char_append(b, '\n');
-        if (!CODEGEN_IS_WIN64(c))
+        if (!CODEGEN_IS_WINDOWS(c))
             common::vtext_string_append(b, "\t.popsection\n");
     }
 }

@@ -87,6 +87,21 @@ happens to be intact.  `packages/ports/llvm-tests` has the fix as a patch.
 SemaCXX/warn-thread-safety-analysis.cpp; the harness retries without the
 `-W` options.  Not re-checked here.
 
+## 6. Windows on arm64: a variadic call does not split a structure between x7 and the stack
+
+Found 2026-12-29, clang 23.1.7, `--target=aarch64-pc-windows-msvc`:
+
+```c
+typedef struct { long long a, b; } P;
+int last(int n, ...);
+int call(P p) { return last(0, 1, 2, 3, 4, 5, 6, p); }
+```
+
+The caller leaves x7 unset and stores all of `p` on the stack.  Microsoft's "Overview of ARM64 ABI conventions" allocates a
+variadic function's arguments "to an imaginary stack, where the first 64 bytes of the stack are loaded into x0-x7", so `p.a`
+is in x7 and `p.b` at the stack's start.  clang's own `va_arg` reads it from there, and so gets a wrong value from clang's
+caller.  v++ follows Microsoft on both sides.
+
 # GCC
 
 ## G1. Enumeration defined through a namespace alias: segmentation fault

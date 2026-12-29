@@ -370,11 +370,11 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
     bool grouped = !CODEGEN_IS_DARWIN(c) && symbol_is_grouped(c, s, y);
     /* [ext:gnu_attributes] retain: a section of its own that --gc-sections
        keeps, as clang */
-    bool retained = !CODEGEN_IS_WIN64(c) && !CODEGEN_IS_DARWIN(c) &&
+    bool retained = !CODEGEN_IS_WINDOWS(c) && !CODEGEN_IS_DARWIN(c) &&
                     (a->flags & CcAttributeFlagRetain);
     size_t directive = b->n;
 
-    if (CODEGEN_IS_WIN64(c)) {
+    if (CODEGEN_IS_WINDOWS(c)) {
         sym_header_coff(e, b, s, fn, defsec);
     } else if (grouped && !a->section) {
         sym_section_comdat(c, b, s, defsec);
@@ -466,7 +466,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
         common::vtext_char_append(b, '\n');
     }
     if (h != SIZE_MAX && !(fn && CODEGEN_IS_X64(c) && c->o->pfe_m) &&
-        !CODEGEN_IS_WIN64(
+        !CODEGEN_IS_WINDOWS(
             c)) { /* (COFF: text for codegen_clock_seconds, WIN5) */
         CodegenSymbolHeader *sh = nullptr;
 
@@ -496,7 +496,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
            definition of another object replaces; vague linkage there is a
            COMDAT of external symbols (sym_header_coff) */
         if ((y.flags & cc::AstSymbolFlagWeak) &&
-            !(CODEGEN_IS_WIN64(c) && (y.flags & cc::AstSymbolFlagComdat))) {
+            !(CODEGEN_IS_WINDOWS(c) && (y.flags & cc::AstSymbolFlagComdat))) {
             selected_2 = "\t.weak\t";
         } else {
             selected_2 = "\t.globl\t";
@@ -507,7 +507,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
         int visibility = codegen_symbol_visibility(c, s);
 
         if (visibility != obj::StvDefault &&
-            !CODEGEN_IS_WIN64(c)) { /* (COFF has no symbol visibility) */
+            !CODEGEN_IS_WINDOWS(c)) { /* (COFF has no symbol visibility) */
             if (visibility == obj::StvHidden)
                 common::vtext_string_append(b, "\t.hidden\t");
             else
@@ -525,7 +525,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
     }
     common::vtext_unsigned_append(b, static_cast<uint64_t>(std::countr_zero(
                                          static_cast<unsigned>(selected_3))));
-    if (CODEGEN_IS_WIN64(c)) {
+    if (CODEGEN_IS_WINDOWS(c)) {
         common::vtext_char_append(b,
                                   '\n'); /* (COFF: the .def record, no .type) */
     } else {
@@ -631,7 +631,7 @@ VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
 
     if (CODEGEN_IS_DARWIN(c))
         return; /* (a64_darwin_start_table_append's, of the whole unit) */
-    if (CODEGEN_IS_WIN64(c) && c->o->microsoft_abi) {
+    if (CODEGEN_IS_WINDOWS(c) && c->o->microsoft_abi) {
         /* MSVC: the CRT walks the tables between __xc_a/__xc_z (.CRT$XCA..XCZ, the initializers; XCU
            is the user's) and __xt_a/__xt_z (.CRT$XTA..XTZ, the terminators), as clang writes them */
         /* a priority orders the sections by their suffix: constructors (initializer_section) before XCU
@@ -662,7 +662,7 @@ VPRIV void codegen_constructor_entry_append(cc::Unit *c, common::Buffer *b,
                 "\t.quad\t__vccrt_terminators\n");
         return;
     }
-    if (CODEGEN_IS_WIN64(c)) {
+    if (CODEGEN_IS_WINDOWS(c)) {
         /* MinGW: .ctors/.dtors, a priority as .ctors.NNNNN (65535 - priority), as clang */
         const char *selected = nullptr;
         if (fini) {

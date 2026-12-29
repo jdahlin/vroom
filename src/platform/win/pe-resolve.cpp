@@ -322,6 +322,7 @@ static bool pe_is_coff_object(const uint8_t *d, size_t n)
     /* machine 0 (IMAGE_FILE_MACHINE_UNKNOWN): objects of the CRT that hold only debug sections, taken as x64 as lld does */
     return n >= CoffFileHeaderSize &&
            (vbytes_load_u16(d) == ImageFileMachineAmd64 ||
+            vbytes_load_u16(d) == ImageFileMachineArm64 ||
             vbytes_load_u16(d) == 0);
 }
 
@@ -351,10 +352,9 @@ static void pe_buffer_add(const char *path, const char *parent,
     }
     if (n >= 2 &&
         (vbytes_load_u16(d) == ImageFileMachineI386 ||
-         vbytes_load_u16(d) == ImageFileMachineArm64 ||
          vbytes_load_u16(d) == 0x1c4 || vbytes_load_u16(d) == 0xa641)) {
-        pe_error("%s: machine type %#x conflicts with x64", pe_file_name(f),
-                 vbytes_load_u16(d));
+        pe_error("%s: machine type %#x conflicts with %s", pe_file_name(f),
+                 vbytes_load_u16(d), pe_machine_text());
         return;
     }
     if (!pe_is_coff_object(d, n)) {

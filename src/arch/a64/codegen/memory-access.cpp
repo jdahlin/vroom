@@ -93,6 +93,12 @@ VPRIV void a64_reference_address_emit(CodegenContext *e, int rd, uint32_t ref,
 
     codegen_reference_note(e, ref);
     if (codegen_symbol_needs_got(c, ref)) {
+        if (CODEGEN_IS_WINDOWS(c) && e->unit->refptr &&
+            sym_win64_indirect(c, ref) == Win64Refptr)
+            std::atomic_store_explicit(
+                &e->unit->refptr[codegen_symbol_canonical(
+                    c, CODEGEN_REFERENCE_INDEX(ref))],
+                1, std::memory_order_relaxed);
         a64_record_emit_symbol(e, A64OpLdgot, 1, 0, rd, 0, ref, 0);
         if (off)
             a64_record_emit_immediate(e, A64OpAddi, 1, rd, rd, off);

@@ -618,6 +618,11 @@ VPRIV uint32_t a64_record_word_count(const A64Record *i)
     if (i->opcode == A64OpRaw) {
         return 1u << 20;
     }
+    /* (six instructions, and at most three and the pairs' eleven) */
+    if (i->opcode == A64OpTlv && i->condition == A64TlsWindows)
+        return 6;
+    if (i->opcode == A64OpNop && i->condition == A64NopWindowsEpilogue)
+        return 32;
     return a64_encode_record(i, w.data(), &f, nullptr, 0);
 }
 

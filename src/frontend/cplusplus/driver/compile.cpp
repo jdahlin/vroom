@@ -100,10 +100,11 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
             b.pointer_width = 32;
         }
     }
-    if (co->target == pp::PpWin64) {
-        /* Windows x64 is LLP64; MinGW uses x87 long double, unlike MSVC. */
-        b.x86_64 = true;
-        b.bit_precise_maximum_width = 8388608;
+    if (pp::target_is_windows(co->target)) {
+        /* Windows is LLP64; MinGW uses x87 long double, unlike MSVC. */
+        b.x86_64 = co->target == pp::PpWin64;
+        if (b.x86_64)
+            b.bit_precise_maximum_width = 8388608;
         b.long_width = 32;
         b.wchar_t_width = 16;
         b.wchar_t_is_signed = false;
@@ -968,7 +969,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
 {
     if (co->target != pp::PpLinuxAarch64 && co->target != pp::PpDarwin &&
         co->target != pp::PpLinuxX8664 && co->target != pp::PpWin64 &&
-        co->target != pp::PpWasm32 && co->target != pp::PpWasm64) {
+        co->target != pp::PpWasm32 && co->target != pp::PpWasm64 &&
+        co->target != pp::PpWinArm64) {
         dprintf(o->errfd, "vcc: error: C++ is not compiled for this target "
                           "yet\n");
         return 1;

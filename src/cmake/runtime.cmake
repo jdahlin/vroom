@@ -27,35 +27,49 @@ if(TARGET vtest AND TARGET libvcc)
   add_dependencies(vtest libvcc) # (the images vtest links take libvcc.a)
 endif()
 
-# vccrt.lib for x86_64-pc-windows-msvc: the helpers generated code calls, compiled by v++, archived by lib.exe,
-# found by vlink beside itself.  Also on Linux (a host that builds the Windows target's programs for Wine),
-# where the archive is ar's
-set(vccrt_msvc_dep "")
-if((MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND NOT CMAKE_CROSSCOMPILING) # (it runs the v++ just built)
-  set(vccrt_objects "")
-  foreach(helper integer-divide.c integer-shift.c integer-float-convert.c integer-power.c small-float-convert.c
-      complex-arithmetic.c float-rounding.c float-encoding.c quad-arithmetic.c quad-compare.c quad-convert.c
-      real-math.c libc-missing.c bzero.c cxa-support.c cpu-model.c cpuid.S stack-probe.S seh-handler.c seh-pad.S)
-    set(object "${CMAKE_BINARY_DIR}/vccrt/${helper}.obj")
+# vccrt.lib for x86_64-pc-windows-msvc, vccrt-arm64.lib for aarch64-pc-windows-msvc: the helpers generated code calls,
+# compiled by v++, archived by lib.exe, found by vlink beside itself.  Also on Linux and macOS (hosts that build the
+# Windows targets' programs), where the archive is ar's
+function(vccrt_library name triple out_target)
+  set(objects "")
+  foreach(helper ${ARGN})
+    set(object "${CMAKE_BINARY_DIR}/${name}/${helper}.obj")
     add_custom_command(OUTPUT "${object}"
-      COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/vccrt"
-      COMMAND "${OUT}/v++${CMAKE_EXECUTABLE_SUFFIX}" --target=x86_64-pc-windows-msvc -O2 -ffreestanding -fno-builtin -c
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/${name}"
+      COMMAND "${OUT}/v++${CMAKE_EXECUTABLE_SUFFIX}" --target=${triple} -O2 -ffreestanding -fno-builtin -c
               "${SRC}/runtime/${helper}" -o "${object}"
       DEPENDS v++ "${SRC}/runtime/${helper}" "${SRC}/runtime/runtime-internal.h" VERBATIM)
-    list(APPEND vccrt_objects "${object}")
+    list(APPEND objects "${object}")
   endforeach()
   if(MSVC)
-    set(vccrt_archive "${CMAKE_AR}" /nologo "/OUT:${OUT}/vccrt.lib")
+    set(archive "${CMAKE_AR}" /nologo "/OUT:${OUT}/${name}.lib")
+  elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin") # (its ranlib leaves COFF members out: no index, which vlink makes itself)
+    set(archive "${CMAKE_AR}" rcS "${OUT}/${name}.lib")
   else()
-    set(vccrt_archive "${CMAKE_AR}" rcs "${OUT}/vccrt.lib")
+    set(archive "${CMAKE_AR}" rcs "${OUT}/${name}.lib")
   endif()
-  add_custom_command(OUTPUT "${OUT}/vccrt.lib"
-    COMMAND ${CMAKE_COMMAND} -E remove -f "${OUT}/vccrt.lib"
-    COMMAND ${vccrt_archive} ${vccrt_objects}
-    DEPENDS ${vccrt_objects} VERBATIM)
-  add_custom_target(vccrt-msvc DEPENDS "${OUT}/vccrt.lib")
-  set(vccrt_msvc_dep vccrt-msvc)
+  add_custom_command(OUTPUT "${OUT}/${name}.lib"
+    COMMAND ${CMAKE_COMMAND} -E remove -f "${OUT}/${name}.lib"
+    COMMAND ${archive} ${objects}
+    DEPENDS ${objects} VERBATIM)
+  add_custom_target(${name}-msvc DEPENDS "${OUT}/${name}.lib")
+  set(${out_target} ${name}-msvc PARENT_SCOPE)
+endfunction()
+
+set(vccrt_msvc_dep "")
+if(NOT CMAKE_CROSSCOMPILING) # (it runs the v++ just built)
+  set(helpers integer-divide.c integer-shift.c integer-float-convert.c integer-power.c small-float-convert.c
+    complex-arithmetic.c float-rounding.c float-encoding.c real-math.c libc-missing.c bzero.c cxa-support.c
+    cpu-model.c seh-handler.c)
+  if(MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    vccrt_library(vccrt x86_64-pc-windows-msvc x64_dep ${helpers} quad-arithmetic.c quad-compare.c quad-convert.c
+      cpuid.S stack-probe.S seh-pad.S)
+    list(APPEND vccrt_msvc_dep ${x64_dep})
+  endif()
+  # (arm64 has neither __float128 nor a call to a stack probe)
+  vccrt_library(vccrt-arm64 aarch64-pc-windows-msvc arm64_dep ${helpers} seh-pad-arm64.S)
+  list(APPEND vccrt_msvc_dep ${arm64_dep})
   if(TARGET vtest)
-    add_dependencies(vtest vccrt-msvc) # (the images vtest links take vccrt.lib)
+    add_dependencies(vtest ${vccrt_msvc_dep}) # (the images vtest links take them)
   endif()
 endif()

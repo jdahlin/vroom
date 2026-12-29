@@ -183,7 +183,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   compile unit, for the symbol table's debug map).
 - `platform/win/`: Windows x64 (x86_64-w64-mingw32, doc/PLAN-win64.md).
   COFF objects (`coff.cpp`: the writer, as MC's WinCOFFObjectWriter;
-  `unwind.cpp`: `.xdata`/`.pdata` from the SEH frames, as Win64EH), in the
+  `unwind.cpp`, `unwind-arm64.cpp`: `.xdata`/`.pdata` from the SEH frames, as Win64EH and as arm64's), in the
   obj module; `obj_set_format(o, OBJ_COFF)` selects it (obj.h, "COFF"),
   which the code generator's `-c` (codegen/unit-emit.cpp) and the driver's
   `.s`/`.S` path do for the target.  The assembler's COFF directives

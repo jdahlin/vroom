@@ -13,7 +13,7 @@
 namespace obj
 {
 
-static int is_pcrel(uint32_t t)
+VPRIV int a64_pcrel(uint32_t t)
 {
     switch (t) {
     case RAarch64Prel64:
@@ -231,7 +231,7 @@ VPRIV void elf_resolve(obj::ElfObj *o, Out *w, obj::ElfFix *x)
             obj::elf_patch(o, x, c);
             return;
         }
-        if (is_pcrel(type) && obj::insec(a) && obj::symsec(o, a) == s &&
+        if (a64_pcrel(type) && obj::insec(a) && obj::symsec(o, a) == s &&
             a->bind == obj::StbLocal && a->type != obj::SttGnuIfunc) {
             obj::elf_patch(o, x,
                            static_cast<int64_t>(obj::symoff(o, a)) + c -

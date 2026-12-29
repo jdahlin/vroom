@@ -439,6 +439,18 @@ by its effect, whoever found it and however sure it is.
     `gnu-complex-types` (`_Complex long double`), `pragma-pack-labels` (the default packing).
 
   *Validate:* each compiles with that command, or has a requirement line that leaves Windows out.
+- [ ] **T-win-arm64-thunks vlink: arm64 Windows branches beyond 128 MB** [P].  `b` and `bl` reach 128 MB; an image with more
+  code between them is refused (`pe-write.cpp`), where lld makes range thunks.
+  *Validate:* `windows-arm64-image-test.cpp` links a call over a 130 MB section, and its target is reached through a thunk.
+- [ ] **T-msvc-longjmp-inlined longjmp does not destroy objects inlined into the function it lands in** [P].  Both Windows
+  targets: `__vccxx_handler` runs the cleanups of the frames passed, not those of the target frame, so with `void deep() { D d;
+  longjmp(g, 5); }` inlined into the caller of `_setjmp`, `d` is not destroyed at `-O1` and up; clang's is.
+  *Validate:* a `run-msvc` program that counts the destructors, at `-O0` to `-O3`.
+- [ ] **T-expect-wrong `sema2-nullptr` expects the exit status 1, its count of wrong values** [P] (2026-12-29).
+  `int *p; p = none();` with `std::nullptr_t none()` calls `none` twice, on every target; clang calls it once and
+  exits 0.  `cxx/run/sema2-nullptr.expect` holds the wrong status, so the suite passes.  `sema2-bit-int.expect` is 1 too
+  (`return a * a;` of an `unsigned _BitInt(16)` is not cut to 16 bits); clang exits 0 at `-O0` and 1 at `-O2`.
+  *Validate:* both programs exit 0 and their `.expect` files are gone.
 - [ ] **R24-167 The rest of C++ for Windows.**  Names, calls, array cookies of `x86_64-pc-windows-msvc` , class layout, virtual tables, RTTI, the initialization of variables and exceptions are made; refused are
   a throw-expression that awaits, pointers to members of classes with virtual bases,
   some places of `[[msvc::no_unique_address]]` members, and names that hold the address of a subobject or a pointer to a virtual member; all C++ for MinGW is.  SPEC-msvc-mangling.md has the

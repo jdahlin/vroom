@@ -168,6 +168,9 @@ void archive_cursor_advance(common::ArchiveCursor *cursor,
     if (member->has_data)
         next +=
             member->stored_size + (cursor->bsd ? 0 : member->stored_size & 1);
+    /* (macOS' ar pads a member all the same; no header begins with '\n') */
+    if (cursor->bsd && next < cursor->size && cursor->bytes[next] == '\n')
+        next++;
     if (next > cursor->size) {
         cursor->offset = cursor->size + 1;
     } else {

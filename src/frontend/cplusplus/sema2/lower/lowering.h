@@ -242,7 +242,14 @@ class Lowering
         /* [abi:non-trivial-parameters]: the address of an object the caller
            makes and destroys, a pointer to the signature */
         bool by_address = false;
+        /* a floating-point scalar of a variadic function's on arm64 Windows:
+           in a general register */
+        bool as_integer = false;
     };
+    /* arm64 Windows: p, passed to a variadic function (Microsoft, "ARM64 ABI
+       conventions", addendum: variadic functions) */
+    Passed passed_as_variadic(Passed p) const;
+    static codegen::gen::Scalar piece_scalar(const Passed &p);
     codegen::gen::Value rounding_mode(codegen::gen::FunctionBuilder &b);
     codegen::gen::Value thread_pointer(Expression e,
                                        codegen::gen::FunctionBuilder &b);
@@ -278,7 +285,8 @@ class Lowering
     codegen::gen::PassingRules passing_rules() const
     {
         codegen::gen::PassingRules rules = {.target = back_end.target(),
-                                            .microsoft = back_end.windows(),
+                                            .microsoft =
+                                                back_end.microsoft_convention(),
                                             .vector_bytes = vectors.bytes};
         if (context.is_wasm()) {
             rules.binary128_align =
@@ -345,9 +353,12 @@ class Lowering
         Described described = Described::Whole;
         bool has_result = false;
         /* Microsoft's ABI: the address for a class a member function
-           returns is a parameter after the object's (result_group), and is
-           returned */
-        bool result_after_object = false;
+           returns, and on arm64 for one no register holds by the rules of
+           C++ (returned_in_memory), is a parameter, after the object's, and
+           is returned */
+        bool result_is_parameter = false;
+        /* its group */
+        uint32_t result_group = 0;
         /* the group of the shape's hidden parameter */
         uint32_t hidden_group = 0;
         Passed result;
@@ -359,7 +370,7 @@ class Lowering
 
         void add(const Passed &passed, bool unnamed);
     };
-    static constexpr uint32_t object_group = 0, result_group = 1;
+    static constexpr uint32_t object_group = 0;
     static uint32_t piece_count(const Passed &p);
     void abi_signature(const CallShape &shape, AbiSignature &out) const;
     /* Apple's arm64 ABI ("C++ ABI: Constructors and destructors ... return

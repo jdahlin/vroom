@@ -39,12 +39,14 @@ As of 2026-12-27. Checked by compiling for each target with `main`, and against 
 | **Linux arm64** | ✅ | ✅ | ✅ | ✅ | all suites, run natively; ASan, TSan and the optimizer's equivalence tests run on x86-64 only |
 | **macOS arm64** | ✅ | ✅ | ✅ | ✅ | C and C++ programs, run natively, and `v++` building itself |
 | **Windows x86-64**, MSVC ABI | ✅ | ✅ | ✅ | ❌ | v++ compiles its own sources; the result builds 157 C++ programs, and all pass |
+| **Windows arm64**, MSVC ABI | ✅ | ✅ | ✅ | ❌ | C++ programs compiled on Linux, linked by `link.exe` and run on Windows on arm64 |
 | **Windows x86-64**, MinGW | ✅ | ❌ | ❌ | ✅ | no |
 | **WebAssembly**, wasm32 and wasm64 | ✅ | ✅ | ✅ | ❌ | C and C++ programs, run under Node.js |
 
 Where `v++` does not link, compile with `-c` and use the platform's linker.
 
 - **MSVC ABI:** the Windows SDK's `<windows.h>` compiles. Microsoft's own `<vector>`, `<string>`, `<memory>` and `<type_traits>` do not yet; CI uses libc++'s headers.
+- **Windows arm64:** new. Compiled code runs under Wine as well, and calls clang's and is called by it. `vlink` links the programs; see [PLAN-win-arm64.md](doc/PLAN-win-arm64.md) for the ABI and what is left.
 - **Linux arm64:** `v++` links programs, but not shared libraries (`-shared`) yet.
 - **macOS:** `v++` links against the installed SDK with vroom's own linker: libraries, frameworks, static archives and `-rpath`. It makes programs, dynamic libraries (`-dynamiclib`) and bundles (`-bundle`), with `-g` for lldb and `dsymutil`. It builds itself, and the result builds identical objects. Not yet: `-r`, and `-dead_strip` removes nothing.
 - **WebAssembly:** for Emscripten, with `v++` in clang's place and `vlink`, which links WebAssembly, in `wasm-ld`'s. That way Emscripten's C and C++ libraries build, and small programs with iostreams, exceptions and threads run on both targets.
@@ -52,7 +54,7 @@ Where `v++` does not link, compile with `-c` and use the platform's linker.
   - Exceptions need `-fwasm-exceptions`; those through JavaScript are refused.
   - The 128-bit SIMD instructions (`-msimd128`) work as builtins, through `<wasm_simd128.h>` and as the operators of vector types, and loops are vectorized with them.
   - SQLite, zlib, liblzma, lzo and libpng build through vcpkg, and SQLite's `fuzzcheck` passes on both targets.
-- **Not supported:** macOS on Intel, Windows on arm64 and RISC-V.
+- **Not supported:** macOS on Intel and RISC-V.
 
 vroom itself builds on Linux (glibc and musl), macOS arm64 and Windows x86-64, with clang, GCC, Apple's clang or MSVC.
 
@@ -346,7 +348,7 @@ For sanitizer builds, use `cmake --build --preset vcc-asan` or `vcc-tsan`. The [
 
 ## Continuous integration
 
-Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target.  Every job is a required check on `main`, except the macOS ones and `msvc / judge`.
+Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target.  Every job is a required check on `main`, except the macOS ones, `msvc / judge` and the one for Windows on arm64 (`windows-arm64 / windows11-arm64`).
 
 | Workflow | Runner | What it checks |
 | --- | --- | --- |
@@ -356,6 +358,7 @@ Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusab
 | [musl](.github/workflows/musl.yml) | ubuntu-24.04 | a musl host |
 | [windows](.github/workflows/windows.yml) | windows-2025 | vcc built with MSVC, its tests |
 | [msvc](.github/workflows/msvc.yml) | windows-2025 + Linux | the `x86_64-pc-windows-msvc` target: v++ compiled by itself, run on Windows |
+| [windows-arm64](.github/workflows/windows-arm64.yml) | windows-11-arm | the `aarch64-pc-windows-msvc` target: C++ programs compiled on Linux, linked and run on Windows on arm64 |
 | [nightly](.github/workflows/nightly.yml) | ubuntu-24.04 | `vtest asm-random` with new seeds |
 
 Jobs run in the image built by [ci-image](.github/workflows/ci-image.yml) from [.github/ci/Dockerfile](.github/ci/Dockerfile). Latest runs: [actions](https://github.com/jdahlin/vroom/actions).
