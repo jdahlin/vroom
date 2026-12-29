@@ -123,6 +123,9 @@ class VariableRules
                                  ConstexprSpecifier constexpr_,
                                  SyntaxElement initializer);
     Checked initialized_in_its_class(Location at, Type type);
+    /* [basic.link]/6: the variable that a template's block-scope
+       declaration `pattern` declares in a specialization, of `type` there */
+    Analysed<Variable> instantiated_block_variable(Variable pattern, Type type);
     /* [dcl.stc]: a redeclaration of a variable */
     bool differ_in_bound(Type earlier, Type later);
     Analysed<Variable> variable_redeclaration(SyntaxElement id,

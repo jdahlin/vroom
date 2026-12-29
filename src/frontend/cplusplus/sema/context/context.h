@@ -1342,8 +1342,9 @@ class Context : public Diagnostics
     unordered_map<uint32_t, DefaultUses> uses_of_default;
     /* `value` is the default whose uses were recorded from the `first`th on */
     void uses_of(Expression value, uint32_t first);
-    /* [basic.scope.block]: the functions of a dependent type that blocks of
-       templates declare, which each specialization declares again */
+    /* [basic.scope.block]: the functions and variables of a dependent type
+       that blocks of templates declare, which each specialization declares
+       again */
     OwnedArray<DeclarationIndex> block_functions;
     /* ... one defaulted in its class, at `at`, that was declared before it;
        `implicit`: the operator== of a defaulted operator<=> there */

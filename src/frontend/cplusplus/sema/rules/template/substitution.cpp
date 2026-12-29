@@ -551,6 +551,17 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
             return Optional<Expression>(
                 constant_named(name_like(context, at, pattern, *variable)));
         }
+    /* (a function that a block of the pattern declares, whose type depended on
+       the arguments) */
+    if (auto bound = renamed(from); bound && pattern.is_type_dependent())
+        if (auto function = bound->as_function();
+            function && !function->object_class()) {
+            if (Checked defined = TemplateRules(context).use(*function, at);
+                !defined)
+                return defined.failure();
+            return Optional<Expression>(
+                Expression(new (context) FunctionName(at, *function)));
+        }
     /* ([temp.inst]: ... of a generic lambda's body, whose call operator is
        instantiated apart from the body around it) */
     if (auto local = from.as_variable())

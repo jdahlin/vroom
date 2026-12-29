@@ -1605,6 +1605,7 @@ class Substitution
     bool is_bound(Statement pattern, Variable e) const;
     Checked bind(Statement pattern, Variable e);
     Checked block_function(Function pattern);
+    Checked block_variable(Variable pattern);
 
   public:
     struct Deduced {

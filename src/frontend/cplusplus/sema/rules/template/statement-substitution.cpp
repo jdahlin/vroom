@@ -1035,6 +1035,28 @@ Checked Substitution::block_function(Function pattern)
     return done;
 }
 
+/* ... of the variable `pattern` */
+Checked Substitution::block_variable(Variable pattern)
+{
+    for (const Binding &made : bindings)
+        if (made.from == Declaration(pattern))
+            return done;
+    auto made = type(pattern.type());
+    if (!made)
+        return made.failure();
+    if (!*made)
+        return invalid_type(context, pattern.where(), "temp.inst",
+                            "a variable's type invalid with the template's "
+                            "arguments");
+    DeclarationRules declarations(context);
+    auto variable = VariableRules(declarations)
+                        .instantiated_block_variable(pattern, **made);
+    if (!variable)
+        return variable.failure();
+    rename(pattern, *variable);
+    return done;
+}
+
 Analysed<Statement> Substitution::declaration_statement(Statement pattern)
 {
     Scope block = context.scope();
@@ -1043,6 +1065,9 @@ Analysed<Statement> Substitution::declaration_statement(Statement pattern)
     auto declared_here = pattern.declared_type();
     if (declared_here && declared_here->as_function()) {
         if (Checked made = block_function(*declared_here->as_function()); !made)
+            return made.failure();
+    } else if (declared_here && declared_here->as_variable()) {
+        if (Checked made = block_variable(*declared_here->as_variable()); !made)
             return made.failure();
     } else if (auto declared = declared_here) {
         Type named = Type::placeholder();
