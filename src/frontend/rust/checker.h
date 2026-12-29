@@ -223,6 +223,7 @@ class Checker
     void check_constness(const List<Path *> &bounds);
     void check_constness(const Generics &of);
     void check_fields(Adt &a);
+    void check_simd(const Adt &a, const Environment &in);
     void check_signature(Function &f);
     void check_handler(const Function &f, const Environment &in);
     /* ---- what C has no equivalent of (foreign-types.cpp) ---- */

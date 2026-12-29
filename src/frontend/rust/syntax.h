@@ -1173,6 +1173,8 @@ struct Representation {
     uint32_t packed = 0; /* a field's alignment at most; 0: its own */
     bool is_transparent = false;
     bool is_simd = false; /* repr(simd): lanes, in one field, an array */
+    static constexpr uint32_t most_lanes = 32768;
+    uint32_t lanes = most_lanes; /* at most, of an instance */
 };
 
 /* a trait where #[derive(...)] names it */

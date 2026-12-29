@@ -198,7 +198,11 @@ void Mangler::type(Type *t)
         return;
     }
     case Type::Kind::Float:
-        if (t->bits == 32)
+        if (t->is_half())
+            /* (a type of the crate's, as rustc has it) */
+            for (const char c : std::string_view("C3f16"))
+                out.push_back(c);
+        else if (t->bits == 32)
             out.push_back('f');
         else
             out.push_back('d');

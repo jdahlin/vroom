@@ -171,6 +171,8 @@ static void read_newer(Unit &unit, const Sources &sources, Module *crate)
     if (sources.is_newer)
         return;
     for (const NewerSource &newer : newer_sources(crate == unit.alloc)) {
+        if (newer.needs_library && !sources.has_core)
+            continue;
         Module *into = nullptr;
         for (Module *m : unit.modules)
             if (m->parent == crate && unit.is_named(m->name, newer.module))
@@ -242,6 +244,28 @@ Module *crate_on_demand(Unit &unit, Name name)
     unit.late_crates.push_back(
         {.first = unit.sources[source].base, .last = last.base + last.length});
     return root;
+}
+
+void read_portable_simd(Unit &unit)
+{
+    if (unit.has_portable_simd || !unit.library_directory)
+        return;
+    unit.has_portable_simd = true;
+    const Sources sources{.directory = unit.library_directory};
+    const PortableSimd text = portable_simd_source();
+    const uint32_t source =
+        unit.add_source(file_of(unit, sources, "library/core/src/<simd>"),
+                        text.of_core.data(), text.of_core.size());
+    parse_crate(unit, source, unit.core);
+    if (unit.has_standard_files)
+        parse_crate(
+            unit,
+            unit.add_source(file_of(unit, sources, "library/std/src/<simd>"),
+                            text.of_standard.data(), text.of_standard.size()),
+            unit.standard);
+    const SourceText &last = unit.sources[unit.sources.size() - 1];
+    unit.late_crates.push_back(
+        {.first = unit.sources[source].base, .last = last.base + last.length});
 }
 
 /* the crate's macros as a program */
@@ -595,6 +619,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
         define_crate(unit, among, "std", standard);
     }
     unit.has_library = sources.has_core;
+    unit.has_standard_files = sources.has_standard;
     unit.has_newer_library = sources.is_newer;
     unit.unwinds =
         sources.is_newer && sources.has_standard && !options.panic_aborts;
@@ -698,7 +723,8 @@ int compile(const CompileOptions &options, pp::Context *p,
     end_macros(unit);
     /* (-MD: its modules' files; the root is the job's main file) */
     for (size_t i = unit.first_source; i && i < unit.sources.size(); i++)
-        if (i != unit.main_source)
+        if (i != unit.main_source &&
+            !unit.is_of_late_crate(unit.sources[i].base))
             pp::dependency_note(p, unit.sources[i].path, 0);
     if (!is_read) {
         unit.report_gates();

@@ -438,6 +438,8 @@ Value FunctionLowering::evaluate_number(const Expression *e)
         value = double{e->single};
     if (e->kind == Expression::Kind::Integer)
         value = static_cast<double>(e->value); /* 1f64 */
+    if (e->type->is_half())
+        return number(e->type, half_of(value));
     return b.floating(codegen::gen::scalar_type(scalar_of(*e->type)), value);
 }
 
@@ -918,7 +920,7 @@ Value FunctionLowering::evaluate_unary(Expression *e, Value into)
         return number(t, Bits{0} - e->left->value);
     Value v = evaluate(e->left);
     if (t->is(Type::Kind::Float))
-        return b.negate(v);
+        return negate_float(t, v);
     if (checks_overflow)
         panic_if(
             compare_numbers(Compare::Eq, t, v, number(t, integer_least(*t))),

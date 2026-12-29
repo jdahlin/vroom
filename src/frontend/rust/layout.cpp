@@ -1029,6 +1029,45 @@ void Program::refuse_size(Type &t)
         name.c_str());
 }
 
+/* what only an instance of a repr(simd) type shows: how many lanes, and of
+   what */
+void Program::check_lanes(Type &t, const Layout &made)
+{
+    if (wants_shapes || unit.errors || made.variants.empty() ||
+        made.variants[0].empty())
+        return;
+    const Type *array = TypeTable::known(made.variants[0][0].type);
+    if (!array->is(Type::Kind::Array) ||
+        !TypeTable::known(array->arguments[0])->is(Type::Kind::Constant))
+        return;
+    Type *element = TypeTable::known(array->element);
+    const Spelled name(types, &t);
+    const bool is_open = element->is(Type::Kind::Parameter) ||
+                         element->has_unknown || element->has_parameter ||
+                         element->is(Type::Kind::Opaque);
+    /* (what is one number or pointer inside is a lane, too) */
+    constexpr uint64_t largest = 16;
+    const uint64_t size = layout_of(element).size;
+    const bool is_lane = std::has_single_bit(size) && size <= largest &&
+                         !element->is(Type::Kind::Tuple) &&
+                         !element->is(Type::Kind::Array) &&
+                         ((!element->is(Type::Kind::Pointer) &&
+                           !element->is(Type::Kind::Reference)) ||
+                          !unsized_tail(element->element));
+    if (!array->length)
+        unit.error(working_at, nullptr, "the SIMD type `%s` has zero elements",
+                   name.c_str());
+    else if (array->length > t.adt->representation.lanes)
+        unit.error(working_at, nullptr,
+                   "the SIMD type `%s` has more elements than the limit %u",
+                   name.c_str(), t.adt->representation.lanes);
+    else if (!is_lane && !is_open)
+        unit.error(working_at, nullptr,
+                   "monomorphising SIMD type `%s` with a non-primitive-scalar "
+                   "(integer/float/pointer) element type `%s`",
+                   name.c_str(), Spelled(types, element).c_str());
+}
+
 const Layout &Program::layout_of(Type *t)
 {
     if (t->layout) {
@@ -1070,6 +1109,8 @@ const Layout &Program::layout_of(Type *t)
         made = coroutine_layout(t);
     else
         made = laid_out(t);
+    if (t->is(Type::Kind::Adt) && t->adt->representation.is_simd)
+        check_lanes(*t, *made);
     made->niche = niche_of(t, *made);
     layout_depth--;
     t->is_laying_out = false;

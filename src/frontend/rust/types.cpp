@@ -69,6 +69,7 @@ TypeTable::TypeTable(Unit &crate_unit, Program &crate_program)
     u32 = integer(32, false);
     isize = integer(64, true, true);
     usize = integer(64, false, true);
+    f16 = make({.kind = Type::Kind::Float, .bits = 16});
     f32 = make({.kind = Type::Kind::Float, .bits = 32});
     f64 = make({.kind = Type::Kind::Float, .bits = 64});
     for (const IntegerName &row : integer_names)
@@ -76,6 +77,7 @@ TypeTable::TypeTable(Unit &crate_unit, Program &crate_program)
     name_type("bool", boolean);
     name_type("char", character);
     name_type("str", str);
+    name_type("f16", f16);
     name_type("f32", f32);
     name_type("f64", f64);
 }
@@ -925,7 +927,9 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
                 write(out, row.name);
         return;
     case Type::Kind::Float:
-        if (t->bits == 32)
+        if (t->is_half())
+            write(out, "f16");
+        else if (t->bits == 32)
             write(out, "f32");
         else
             write(out, "f64");

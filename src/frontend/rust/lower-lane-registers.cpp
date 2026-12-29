@@ -79,28 +79,36 @@ bool FunctionLowering::select_in_registers(const SignatureTypes &signature,
            has.binary(out, Binary::Xor, word, count, part, y);
 }
 
-/* the lanes' numbers are a constant, which is known as the call is made */
-bool FunctionLowering::shuffle_in_registers(const SignatureTypes &signature,
-                                            const Value *arguments, Value into)
+/* the lanes' numbers, a constant that is known as the call is made; false: it
+   is not */
+bool FunctionLowering::shuffle_numbers(const SignatureTypes &signature,
+                                       OwnedArray<uint32_t> &out)
 {
-    const Lanes x = lanes_of(signature.parameters[0], {});
-    const Lanes to = lanes_of(signature.result, {});
     if (!call_made || call_made->items.count != 3 ||
-        call_made->items[2]->kind != Expression::Kind::Constant ||
-        to.count > X64LaneOperations::SHUFFLE_LANES_MAX)
+        call_made->items[2]->kind != Expression::Kind::Constant)
         return false;
     StaticData data;
     resize_to_zeros(data, program.layout_of(signature.parameters[2]).size);
     if (!crate.copy_constant(crate.symbol_named(*call_made->items[2]), data, 0))
         return false;
+    const uint64_t count = lanes_of(signature.parameters[2], {}).count;
+    for (uint64_t i = 0; i < count; i++)
+        out.push_back(static_cast<uint32_t>(number_of(
+            data.bytes.data() + i * sizeof(uint32_t), sizeof(uint32_t))));
+    return true;
+}
+
+bool FunctionLowering::shuffle_in_registers(const SignatureTypes &signature,
+                                            const OwnedArray<uint32_t> &numbers,
+                                            const Value *arguments, Value into)
+{
+    const Lanes x = lanes_of(signature.parameters[0], {});
+    const Lanes to = lanes_of(signature.result, {});
+    if (numbers.empty() || to.count > X64LaneOperations::SHUFFLE_LANES_MAX)
+        return false;
     std::array<int32_t, X64LaneOperations::SHUFFLE_LANES_MAX> from{};
-    for (uint64_t i = 0; i < to.count; i++) {
-        const Bits number = number_of(data.bytes.data() + i * sizeof(uint32_t),
-                                      sizeof(uint32_t));
-        if (number >= Bits{2} * x.count)
-            return false;
-        from[i] = static_cast<int32_t>(number);
-    }
+    for (uint64_t i = 0; i < to.count; i++)
+        from[i] = static_cast<int32_t>(numbers[i]);
     X64LaneOperations has = lane_registers();
     return has.shuffle(operand(program, signature.result, into),
                        static_cast<uint32_t>(x.size),
@@ -222,16 +230,25 @@ bool FunctionLowering::works_in_registers(const LaneIntrinsic &row,
 {
     if (row.does == OnLanes::Select)
         return select_in_registers(signature, arguments, into);
-    if (row.does == OnLanes::Shuffle)
-        return shuffle_in_registers(signature, arguments, into);
+    if (row.does == OnLanes::Shuffle) {
+        OwnedArray<uint32_t> numbers;
+        return shuffle_numbers(signature, numbers) &&
+               shuffle_in_registers(signature, numbers, arguments, into);
+    }
     const Lanes to = lanes_of(signature.result, {});
+    /* (a lane of 16 bytes is no register's) */
+    if (!to.count || to.element->is_wide() ||
+        (to.element->is_half() && row.does != OnLanes::Splat))
+        return false;
     X64LaneOperations has = lane_registers();
     const LaneOperand out = operand(program, signature.result, into);
     if (row.does == OnLanes::Splat)
         return is_arithmetic(*to.element) &&
                has.splat(out, scalar_of(*to.element), to.count, arguments[0]);
     const Lanes from = lanes_of(signature.parameters[0], {});
-    if (!from.count || from.count != to.count || !is_arithmetic(*from.element))
+    if (!from.count || from.count != to.count ||
+        !is_arithmetic(*from.element) || from.element->is_half() ||
+        from.element->is_wide())
         return false;
     const Scalar s = scalar_of(*from.element);
     const LaneOperand x =

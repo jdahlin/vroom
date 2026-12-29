@@ -144,6 +144,7 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "maxnumf64", .is = Intrinsic::Greater},
     {.name = "forget", .is = Intrinsic::Nothing},
     {.name = "fabs", .is = Intrinsic::Absolute},
+    {.name = "sqrtf16", .is = Intrinsic::SquareRoot},
     {.name = "sqrtf32", .is = Intrinsic::SquareRoot},
     {.name = "sqrtf64", .is = Intrinsic::SquareRoot},
     {.name = "discriminant_value", .is = Intrinsic::Discriminant},
@@ -182,23 +183,25 @@ static constexpr auto atomic_names = std::to_array<IntrinsicRow>({
     {.name = "singlethreadfence", .is = Intrinsic::Nothing},
 });
 
-/* what the C library has: sinf64 is its sin, sinf32 its sinf; empty: none */
+/* what the C library has: sinf64 is its sin, and sinf16's, sinf32 its sinf;
+   empty: none */
 static std::string_view library_function(std::string_view intrinsic,
                                          std::string_view &suffix)
 {
     suffix = "";
     if (intrinsic == "powif32")
         return "__powisf2";
-    if (intrinsic == "powif64")
+    if (intrinsic == "powif64" || intrinsic == "powif16")
         return "__powidf2";
     /* (it may round once or twice) */
     if (intrinsic == "fmuladdf32")
         return "fmaf";
-    if (intrinsic == "fmuladdf64")
+    if (intrinsic == "fmuladdf64" || intrinsic == "fmuladdf16")
         return "fma";
     if (intrinsic == "round_ties_even_f32")
         return "rintf";
-    if (intrinsic == "round_ties_even_f64")
+    if (intrinsic == "round_ties_even_f64" ||
+        intrinsic == "round_ties_even_f16")
         return "rint";
     constexpr size_t digits = 3;
     if (intrinsic.size() <= digits)
@@ -208,7 +211,7 @@ static std::string_view library_function(std::string_view intrinsic,
     intrinsic.remove_suffix(digits);
     if (of == "f32")
         suffix = "f";
-    else if (of != "f64")
+    else if (of != "f64" && of != "f16")
         return {};
     for (std::string_view name :
          {"trunc", "fabs", "copysign", "fma", "pow", "exp", "exp2", "log",
@@ -979,6 +982,16 @@ void Parser::attribute(Attributes &given)
                at(TokenKind::LeftParenthesis)) {
         /* (the greatest of several) */
         given.placement.align = std::max(given.placement.align, alignment());
+    } else if (unit.is_named(name, "rustc_simd_monomorphize_lane_limit")) {
+        expect(TokenKind::Equal);
+        uint64_t most = 0;
+        for (const char digit : Unit::string_of(current))
+            if (digit >= '0' && digit <= '9' &&
+                most <= Representation::most_lanes)
+                most = most * 10 + static_cast<uint64_t>(digit - '0');
+        expect(TokenKind::String);
+        given.representation.lanes = static_cast<uint32_t>(
+            std::min<uint64_t>(most, Representation::most_lanes));
     } else if (unit.is_named(name, "thread_local")) {
         given.placement.is_thread = true;
     } else if (unit.is_named(name, "used") && !scope->in_core) {
@@ -1099,6 +1112,9 @@ void Parser::attribute(Attributes &given)
             skip_tree();
         }
         scope->root()->features = unit.pool.list(features);
+        if (!scope->in_core &&
+            unit.has_feature(*scope->root(), "portable_simd"))
+            read_portable_simd(unit);
         expect(TokenKind::RightParenthesis);
     } else if (unit.is_named(name, "register_tool")) {
         OwnedArray<Name> tools;
@@ -1682,6 +1698,9 @@ bool Parser::configuration()
         /* (whether it has any) */
         if (unit.is_named(name, "target_has_atomic") ||
             unit.is_named(name, "target_has_atomic_load_store"))
+            return true;
+        if (unit.is_named(name, "target_has_reliable_f16") ||
+            unit.is_named(name, "target_has_reliable_f16_math"))
             return true;
         if (scope->in_core)
             return library_has(unit, *scope, name, {});

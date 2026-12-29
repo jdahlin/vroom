@@ -177,6 +177,7 @@ class CrateLowering final : public codegen::gen::LaneTables
     Passing passing_of(Type *t, bool is_result);
     bool is_vector(Type *t);
     bool is_wide_vector(Type *t);
+    bool has_half(Type *t);
     void require_narrow(Location at, const SignatureTypes &types);
     bool has_good_immediate(const Type &definition) const;
     void refuse_immediate(Location at);
@@ -650,6 +651,11 @@ class FunctionLowering
                              Value *overflows);
     Value divide(Operator op, Type *t, Value x, Value y);
     Value shift(Operator op, Type *t, Value x, Value y, Type *amount);
+    Value single_of_half(Value v);
+    Value half_of_float(Value v, Scalar s);
+    Value negate_float(const Type *t, Value v);
+    Value square_root(const Type *t, Value v);
+    Value call_c_with_halves(Type *definition, const Value *arguments);
     Value convert_number(Value v, Type *from, Type *to);
     Value float_to_integer(Value v, Type *from, Type *to);
     /* `as` between numbers */
@@ -740,8 +746,13 @@ class FunctionLowering
     codegen::gen::X64LaneOperations lane_registers();
     bool select_in_registers(const SignatureTypes &signature,
                              const Value *arguments, Value into);
+    bool shuffle_numbers(const SignatureTypes &signature,
+                         OwnedArray<uint32_t> &out);
     bool shuffle_in_registers(const SignatureTypes &signature,
+                              const OwnedArray<uint32_t> &numbers,
                               const Value *arguments, Value into);
+    bool numbers_fit(const LaneIntrinsic &row, const SignatureTypes &signature,
+                     const Value *arguments);
     Value bits_in_registers(const Lanes &mask, Type *made);
     void done_in_registers();
     bool works_in_registers(const LaneIntrinsic &row,

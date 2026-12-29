@@ -201,6 +201,10 @@ Value FunctionLowering::lane_binary(Binary op, Type *t, Value x, Value y)
         return integer_arithmetic(op, t, x, y, nullptr);
     if (op == Binary::Rem)
         return arithmetic(Operator::Remainder, t, x, y, t);
+    if (t->is_half())
+        return half_of_float(
+            b.binary(op, single_of_half(x), single_of_half(y), true, false),
+            Scalar::F32);
     return b.binary(op, x, y, true, false);
 }
 
@@ -234,6 +238,15 @@ Value FunctionLowering::lane_funnel(bool is_left, Type *t, const Value *of)
 Value FunctionLowering::lane_library(const char *name, Type *t, const Value *of,
                                      uint32_t count)
 {
+    if (t->is_half()) {
+        std::array<Value, 3> wider;
+        VCHECK(count <= wider.size());
+        for (uint32_t i = 0; i < count; i++)
+            wider[i] =
+                b.convert(single_of_half(of[i]), Scalar::F32, Scalar::F64);
+        return half_of_float(lane_library(name, types.f64, wider.data(), count),
+                             Scalar::F64);
+    }
     constexpr uint32_t single = 32;
     OwnedArray<char> symbol;
     for (const char *c = name; *c; c++)
@@ -288,7 +301,7 @@ Value FunctionLowering::lane_each(Intrinsic does, Type *t, const Value *of)
     case Intrinsic::Absolute:
         return absolute(t, of[0]);
     case Intrinsic::SquareRoot:
-        return b.square_root(of[0]);
+        return square_root(t, of[0]);
     default:
         return of[0];
     }
@@ -312,7 +325,7 @@ Value FunctionLowering::lane_result(const LaneIntrinsic &row, Type *t,
         return lane_binary(Binary::Xor, t, of[0], of[1]);
     case OnLanes::Negate:
         if (t->is(Type::Kind::Float))
-            return b.negate(of[0]);
+            return negate_float(t, of[0]);
         return lane_binary(Binary::Sub, t, number(t, 0), of[0]);
     case OnLanes::FunnelLeft:
     case OnLanes::FunnelRight:
@@ -465,7 +478,7 @@ Value FunctionLowering::lanes_intrinsic(Type *definition,
     const LaneIntrinsic &row = *definition->function->lanes;
     const SignatureTypes signature = program.signature_of(definition);
     Type *made_type = signature.result;
-    if (!lanes_fit(row, signature))
+    if (!lanes_fit(row, signature) || !numbers_fit(row, signature, arguments))
         return anything(made_type, into);
     const Lanes x = lanes_of(signature.parameters[0], arguments[0]);
     switch (row.does) {

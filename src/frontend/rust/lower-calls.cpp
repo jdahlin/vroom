@@ -189,6 +189,40 @@ bool FunctionLowering::copy_known(Type *t, const Value *arguments)
     return true;
 }
 
+Value FunctionLowering::square_root(const Type *t, Value v)
+{
+    if (!t->is_half())
+        return b.square_root(v);
+    return half_of_float(b.square_root(single_of_half(v)), Scalar::F32);
+}
+
+/* sinf16(x) and its like: C's sin, of f64 */
+Value FunctionLowering::call_c_with_halves(Type *definition,
+                                           const Value *arguments)
+{
+    const SignatureTypes types_of = program.signature_of(definition);
+    Signature signature;
+    signature.result(Scalar::F64);
+    OwnedArray<Value> given;
+    for (uint32_t i = 0; i < types_of.parameters.count; i++) {
+        Type *t = types_of.parameters[i];
+        Scalar s = scalar_of(*t);
+        Value v = arguments[i];
+        if (t->is_half()) {
+            v = b.convert(single_of_half(v), Scalar::F32, Scalar::F64);
+            s = Scalar::F64;
+        }
+        signature.parameter(s);
+        given.push_back(v);
+    }
+    if (crate.object.is_windows())
+        signature.microsoft();
+    return half_of_float(
+        b.call(b.symbol_address(crate.called_symbol(definition)), signature,
+               given.data(), given.size(), Scalar::F64, true),
+        Scalar::F64);
+}
+
 Value FunctionLowering::call_function(Type *definition, const Value *arguments,
                                       Value into)
 {
@@ -197,6 +231,10 @@ Value FunctionLowering::call_function(Type *definition, const Value *arguments,
     if (!definition->function->body && definition->function->link_name &&
         is_llvm_function(unit, *definition->function))
         return call_llvm(definition, arguments, into);
+    if (definition->function->is_c && definition->function->module->in_core &&
+        definition->arguments.empty() &&
+        TypeTable::known(program.signature_of(definition).result)->is_half())
+        return call_c_with_halves(definition, arguments);
     if (definition->function->parameters.count == 0 &&
         definition->function->module->in_core && is_measure(*definition))
         return measured(*definition);
@@ -685,7 +723,7 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
         const size_t first = scheduled.size();
         Value callee = evaluate(e->left);
         Type *t = used_type(e->left);
-        if (t->convention.is_c && unit.architecture() == "x86_64")
+        if (t->convention.is_c)
             crate.require_narrow(
                 e->at, {.parameters = t->arguments, .result = t->element});
         const uint32_t named = std::min(e->items.count, t->arguments.count);
@@ -852,6 +890,8 @@ Value FunctionLowering::absolute(Type *t, Value x)
         s = Scalar::U32;
         mask = INT32_MAX;
     }
+    if (t->is_half())
+        return combine(Binary::And, x, b.integer(x.type, INT16_MAX));
     const Value at = spill(t, x);
     const Value bits = load_scalar(s, at);
     store_scalar(s, at, combine(Binary::And, bits, b.integer(bits.type, mask)));
@@ -1157,7 +1197,8 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
             count_bits(definition->function->intrinsic, t, arguments[0]),
             types.u32, program.signature_of(definition).result);
     case Intrinsic::SquareRoot:
-        return b.square_root(arguments[0]);
+        return square_root(program.signature_of(definition).result,
+                           arguments[0]);
     case Intrinsic::FieldOffset:
         return b.integer(vir::Type::I64,
                          static_cast<int64_t>(program.offset_of_field(*t)));

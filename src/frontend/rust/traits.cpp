@@ -1464,7 +1464,8 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
         unknown.push_back(types.unknown());
     Environment in{
         .outer = i.generics,
-        .arguments = {.items = unknown.data(), .count = i.generics.count}};
+        .arguments = {.items = unknown.data(), .count = i.generics.count},
+        .module = i.module};
     depth++;
     size_t mark = types.mark(), projected = projections.size();
     const bool missed = names_missing;
@@ -1589,7 +1590,8 @@ bool Program::may_overlap(Impl &a, Impl &b)
         unknown.push_back(types.unknown());
     Environment in{
         .outer = a.generics,
-        .arguments = {.items = unknown.data(), .count = a.generics.count}};
+        .arguments = {.items = unknown.data(), .count = a.generics.count},
+        .module = a.module};
     in.self = self_of(a, in);
     in.trait = convert_trait(*a.trait_path, in.self, in, false);
     size_t mark = types.mark();
@@ -1655,7 +1657,8 @@ bool Program::is_same_header(Impl &a, Impl &b)
             of = &b;
         Environment in{
             .outer = of->generics,
-            .arguments = {.items = unknown.data(), .count = unknown.size()}};
+            .arguments = {.items = unknown.data(), .count = unknown.size()},
+            .module = of->module};
         in.self = self_of(*of, in);
         headers[k] = convert_trait(*of->trait_path, in.self, in, false);
     }
@@ -2217,6 +2220,13 @@ Match Program::satisfies_itself(const TraitRef &wanted, bool commits)
     Type *t = TypeTable::known(wanted.self());
     if (t->is_open() && trait.marker != Marker::Always)
         return Match::Several;
+    /* (`1.0` as an `impl Into<f32>` is an f32, whatever else can be one) */
+    if (prefers_single && wanted.trait == from_trait && t == types.f32) {
+        Type *from = TypeTable::known(wanted.arguments[1]);
+        if (from->is(Type::Kind::Unknown) &&
+            from->unknown == Type::Unknown::Float)
+            return match_if(types.unify(from, types.f32));
+    }
     const Bound *by = nullptr;
     Match bounded = match_bounds(wanted, commits, by);
     if (bounded != Match::None)

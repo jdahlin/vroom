@@ -370,6 +370,11 @@ struct Type {
         return kind == Kind::Integer || kind == Kind::Float ||
                (kind == Kind::Unknown && unknown != Unknown::Any);
     }
+    /* an f16, whose value is its bits: it is calculated as an f32 */
+    bool is_half() const
+    {
+        return kind == Kind::Float && bits == 16;
+    }
     /* what stands where a const parameter does, not a type */
     bool is_constant() const
     {
@@ -400,7 +405,7 @@ class TypeTable
     TypeTable(Unit &crate_unit, Program &crate_program);
 
     Type *boolean, *character, *str, *never, *unit_type;
-    Type *i32, *u8, *u32, *isize, *usize, *f32, *f64;
+    Type *i32, *u8, *u32, *isize, *usize, *f16, *f32, *f64;
 
     Type *integer(uint8_t bits, bool is_signed, bool is_size = false);
     /* bool, u8, f64, str, ...; null: not a type's name */
@@ -550,6 +555,10 @@ codegen::gen::Scalar scalar_of(const Type &t);
 bool is_integer(const Type &t);
 /* an integer or a float */
 bool is_arithmetic(const Type &t);
+
+/* the bits of the f16 nearest to a number, and what such bits are */
+uint16_t half_of(double value);
+double of_half(uint16_t half);
 
 } // namespace rust
 #endif

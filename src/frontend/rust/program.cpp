@@ -678,6 +678,9 @@ Type *Program::type_of_path(const Path &path, uint32_t segments,
             if (!t && r.next <= 1 && !path.is_global) {
                 next = 1;
                 t = types.named(path.segments[0].name);
+                if (t && t->is_half() && in.module)
+                    unit.require_feature(*in.module, path.segments[0].at, "f16",
+                                         "the type `f16` is unstable");
                 if (t)
                     refuse_arguments(path.segments[0]);
             }

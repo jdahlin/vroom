@@ -1,0 +1,3 @@
+simd-instances.rs:11:9: error: the SIMD type `Few<9>` has more elements than the limit 8
+   11 |     let _v = Few([1.0; 9]);
+      |         ^

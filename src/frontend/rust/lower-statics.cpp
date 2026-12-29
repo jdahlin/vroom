@@ -295,6 +295,8 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
         bits = std::bit_cast<uint64_t>(value);
         if (t->bits == 32)
             bits = std::bit_cast<uint32_t>(static_cast<float>(value));
+        if (t->is_half())
+            bits = half_of(value);
         write_bytes(out, at, bits, size);
         return true;
     }
@@ -326,6 +328,8 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
             bits = std::bit_cast<uint64_t>(e.floating);
             if (t->bits == 32)
                 bits = std::bit_cast<uint32_t>(e.single);
+            if (t->is_half())
+                bits = half_of(e.floating);
             write_bytes(out, at, bits, size);
             return true;
         }

@@ -257,6 +257,43 @@ pub fn __remainder(a: f64, b: f64) -> f64 {
     }
     f64::from_bits(left.to_bits() | sign)
 }
+/* an f16 is its bits, which these convert: there is no instruction for it on
+   every CPU */
+pub fn __half_to_single(half: u16) -> f32 {
+    let half = half as u32;
+    let sign = (half & 0x8000) << 16;
+    let digits = half & 0x3ff;
+    let exponent = half >> 10 & 31;
+    if exponent == 31 {
+        let quiet = if digits != 0 { 0x400000 } else { 0 };
+        return __transmute(sign | 0x7f800000 | quiet | digits << 13);
+    }
+    if exponent != 0 { return __transmute(sign | exponent + 112 << 23 | digits << 13); }
+    if digits == 0 { return __transmute(sign); }
+    let mut digits = digits;
+    let mut exponent = 113u32;
+    while digits & 0x400 == 0 { digits <<= 1; exponent -= 1; }
+    __transmute(sign | exponent << 23 | (digits & 0x3ff) << 13)
+}
+/* (to the nearest, the even one of two) */
+pub fn __half_of_double(value: f64) -> u16 {
+    let bits: u64 = __transmute(value);
+    let sign = (bits >> 48) as u32 & 0x8000;
+    let exponent = (bits >> 52) as u32 & 0x7ff;
+    let digits = bits & 0xfffffffffffff;
+    if exponent == 0x7ff && digits != 0 { return (sign | 0x7e00 | (digits >> 42) as u32) as u16; }
+    if exponent > 1038 { return (sign | 0x7c00) as u16; }
+    let mut shift = 42u32;
+    let mut made = 0u32;
+    if exponent > 1008 { made = exponent - 1009 << 10; } else { shift += 1009 - exponent; }
+    if shift > 54 { return sign as u16; }
+    let digits = digits | 0x10000000000000;
+    let rest = digits & (1 << shift) - 1;
+    let middle = 1u64 << shift - 1;
+    made += (digits >> shift) as u32;
+    if rest > middle || rest == middle && made & 1 != 0 { made += 1; }
+    (sign | made) as u16
+}
 /* c in UTF-8: how many bytes of it */
 pub fn __encode(c: char, to: &mut [u8; 4]) -> usize {
     let c = c as u32;
@@ -2176,6 +2213,7 @@ mod internal_macros;
 #[path = "num/shells/legacy_int_modules.rs"] mod legacy_int_modules;
 pub use legacy_int_modules::{i8, i16, i32, i64, isize, u8, u16, u32, u64, usize};
 pub use legacy_int_modules::{i128, u128};
+#[path = "num/f16.rs"] pub mod f16;
 #[path = "num/f32.rs"] pub mod f32;
 #[path = "num/f64.rs"] pub mod f64;
 #[macro_use]
@@ -2309,6 +2347,23 @@ static constexpr Parts newer_core_parts = {macros,
                                            newer_values,
                                            facade};
 
+PortableSimd portable_simd_source()
+{
+    return {.of_core = R"rust(
+#[path = "../../portable-simd/crates/core_simd/src/mod.rs"]
+mod core_simd;
+pub mod simd { pub use crate::core_simd::simd::*; }
+)rust",
+            .of_standard = R"rust(
+#[path = "../../portable-simd/crates/std_float/src/lib.rs"]
+mod std_float;
+pub mod simd {
+    pub use core::simd::*;
+    pub use crate::std_float::StdFloat;
+}
+)rust"};
+}
+
 std::string_view prelude_source(Pool &pool, bool has_core, bool is_newer)
 {
     const Parts *parts = &own_parts;
@@ -2387,6 +2442,29 @@ impl crate::convert::TryFrom<char> for u8 {
     }
 }
 )rust"},
+    {.module = "cmp",
+     .text = R"rust(
+/* (f16, which came with 1.78's nightly) */
+impl PartialEq for f16 { fn eq(&self, b: &f16) -> bool { *self == *b } }
+impl PartialOrd for f16 {
+    fn partial_cmp(&self, b: &f16) -> Option<Ordering> { (*self as f32).partial_cmp(&(*b as f32)) }
+    fn lt(&self, b: &f16) -> bool { *self < *b }
+    fn le(&self, b: &f16) -> bool { *self <= *b }
+    fn gt(&self, b: &f16) -> bool { *self > *b }
+    fn ge(&self, b: &f16) -> bool { *self >= *b }
+}
+macro_rules! half_operators {
+    ($($of:ident $does:ident $assigns:ident $sets:ident $op:tt)*) => { $(
+        impl crate::ops::$of for f16 { type Output = f16; fn $does(self, b: f16) -> f16 { self $op b } }
+        impl crate::ops::$assigns for f16 { fn $sets(&mut self, b: f16) { *self = *self $op b } }
+    )* }
+}
+half_operators! { Add add AddAssign add_assign + Sub sub SubAssign sub_assign -
+    Mul mul MulAssign mul_assign * Div div DivAssign div_assign / Rem rem RemAssign rem_assign % }
+impl crate::ops::Neg for f16 { type Output = f16; fn neg(self) -> f16 { -self } }
+impl Clone for f16 { fn clone(&self) -> f16 { *self } }
+)rust",
+     .needs_library = true},
 });
 static constexpr auto alloc_newer = std::to_array<NewerSource>({
     {.module = "vec",

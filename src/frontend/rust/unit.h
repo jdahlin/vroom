@@ -265,6 +265,8 @@ class Unit
     bool unwinds = false;
     /* where the library's files are; null: there are none */
     const char *library_directory = nullptr;
+    bool has_standard_files = false;        /* std's own, not the stand-in */
+    bool has_portable_simd = false;         /* core::simd has been read */
     Constant *allocator = nullptr;          /* #[global_allocator] */
     Function *panic_handler = nullptr;      /* #[panic_handler] */
     Function *allocation_handler = nullptr; /* #[alloc_error_handler] */
@@ -372,6 +374,8 @@ class Unit
     void say(const char *format, ...) VFORMAT(2, 3);
     bool may_deny(Lint lint) const;
     LintLevel level_of(Lint lint, Location at) const;
+    /* one of the library's that is read after others */
+    bool is_of_late_crate(uint32_t at) const;
     bool is_of_library(Location at) const;
     /* what is from here on the compiler wrote; 0: nothing */
     uint32_t own_source_end = 0;
@@ -579,6 +583,11 @@ bool is_open_to(const Module &from, const Adt &of, bool is_marked);
 /* has_core: the text for the directory of core's own sources, some of which
    it has as modules */
 std::string_view prelude_source(Pool &pool, bool has_core, bool is_newer);
+/* core::simd and std::simd, of the library's own files */
+struct PortableSimd {
+    std::string_view of_core, of_standard;
+};
+PortableSimd portable_simd_source();
 /* core::arch; of the library's own files, if they are there */
 /* the text that stands for a file of core_arch's; empty: it is read */
 std::string_view arch_module(std::string_view name);
@@ -589,6 +598,8 @@ struct NewerSource {
     std::string_view text;
     /* a method of the module's types that the text has instead */
     const char *replaced = nullptr;
+    /* the crate without a library has it already */
+    bool needs_library = false;
 };
 List<const NewerSource> newer_sources(bool of_alloc);
 using StandardSource = std::array<std::string_view, 4>;
@@ -625,6 +636,8 @@ bool parse_crate_attribute(Unit &unit, std::string_view written, Module *root);
 /* a crate of the library that a program names by `extern crate`; null: the
    library has none of the name */
 Module *crate_on_demand(Unit &unit, Name name);
+/* core::simd, whose modules are many: for a crate that asks for it */
+void read_portable_simd(Unit &unit);
 /* every module's names bound to items, impls to their traits */
 /* whether every module's names are known: an item may still be wrong */
 bool collect_items(Unit &unit);

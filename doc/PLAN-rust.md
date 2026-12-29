@@ -729,9 +729,15 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      BMI, SSE4a and TBM: the 954 unit tests that come with it pass at `-O0` and
      `-O2`, and with their constants evaluated too (made into one program by hand;
      TBM's 20 are only compiled, as no CPU or emulator here has it).
-     Left out so far: its AVX-512 and later files, `core::arch` of arm64,
-     `core::simd`, atomics of 16 bytes (but `cmpxchg16b`), `f16` and `f128`, and an
-     async function.
+     `core::simd` and `std::simd` are the library's own, on x86-64 and arm64; they are read
+     only for a crate with `#![feature(portable_simd)]` (they are 2 % of a small
+     program's compile).  All of the 16 000 tests that come with them pass at `-O0` and `-O2`
+     (by hand, with a small stand-in for the `proptest` crate).
+     `f16` is its 16 bits, calculated as an `f32`; its conversions are functions of
+     `prelude.cpp`, not yet F16C's or arm64's instructions.
+     Left out so far: an `f16` by value in an `extern "C"` function or `asm!`,
+     `core::arch`'s AVX-512 and later files, `core::arch` of arm64,
+     atomics of 16 bytes (but `cmpxchg16b`), `f128`, and an async function.
   3. `#[test]` and its harness (done: `--test`, `testing.cpp`).  Of rustc's
      options there are `--list`, `--exact`, `--skip`, `--ignored`,
      `--include-ignored`, `--show-output`, `--test-threads` (and

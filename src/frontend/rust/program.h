@@ -706,7 +706,10 @@ class Program
     bool wants_shapes = false;
     /* one refusal is enough for a body */
     bool has_refused_size = false;
+    /* the numbers that nothing decides are about to be taken as f64 */
+    bool prefers_single = false;
     void refuse_size(Type &t);
+    void check_lanes(Type &t, const Layout &made);
     /* a value of type t is written at `at` */
     void require_layout(Type *t, Location at)
     {

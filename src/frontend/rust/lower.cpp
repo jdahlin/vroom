@@ -34,6 +34,8 @@ Scalar scalar_of(const Type &t)
     case Type::Kind::Character:
         return Scalar::U32;
     case Type::Kind::Float:
+        if (t.is_half())
+            return Scalar::U16;
         if (t.bits == 32)
             return Scalar::F32;
         return Scalar::F64;
@@ -441,7 +443,8 @@ Symbol CrateLowering::function_symbol(Type *definition)
             at = instance->function->at;
         refuse_immediate(at);
     }
-    if (f.is_c && program.unit.architecture() == "x86_64")
+    /* (what C's library does for core's intrinsics is called as f64's) */
+    if (f.is_c && !f.module->in_core)
         require_narrow(f.at, program.lowered_signature(definition));
     OwnedArray<char> name;
     const bool is_tracked = program.is_tracked(definition);
@@ -585,13 +588,34 @@ void CrateLowering::refuse_immediate(Location at)
                        "the constant is not one that the instruction has");
 }
 
+/* whether an f16 is in a t, which C has in a floating-point register */
+bool CrateLowering::has_half(Type *t)
+{
+    if (t->is_half())
+        return true;
+    if (t->is(Type::Kind::Array))
+        return has_half(t->element);
+    bool has = false;
+    if (t->is(Type::Kind::Adt) || t->is(Type::Kind::Tuple))
+        for (const List<FieldLayout> &fields : program.layout_of(t).variants)
+            for (const FieldLayout &field : fields)
+                has = has || has_half(field.type);
+    return has;
+}
+
 /* no parameter or result of an extern "C" function is in a register of 32
-   bytes */
+   bytes, or an f16 */
 void CrateLowering::require_narrow(Location at, const SignatureTypes &types)
 {
     bool is_wide = is_wide_vector(types.result);
-    for (Type *t : types.parameters)
+    bool is_half = has_half(types.result);
+    for (Type *t : types.parameters) {
         is_wide = is_wide || is_wide_vector(t);
+        is_half = is_half || has_half(t);
+    }
+    if (is_half)
+        program.unit.unsupported(
+            at, "an `f16` by value in an `extern \"C\"` function");
     if (is_wide)
         program.unit.unsupported(
             at, "a `__m256i` by value in an `extern \"C\"` function");

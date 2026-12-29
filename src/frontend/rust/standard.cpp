@@ -282,6 +282,8 @@ pub mod rt;
 pub mod prelude;
 /* (what every module sees: the 2024 edition's) */
 mod __prelude { pub use crate::prelude::rust_2024::*; }
+#[path = "num/f16.rs"]
+pub mod f16;
 #[path = "num/f32.rs"]
 pub mod f32;
 #[path = "num/f64.rs"]

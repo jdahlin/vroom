@@ -359,6 +359,8 @@ bool Checker::check_value(Constant &c, const Environment &in)
         return false;
     }
     const Checking now(program, this);
+    /* (that another crate may have an impl one day is no part of a value) */
+    const Module *const was_in = std::exchange(program.coherent_in, nullptr);
     const uint32_t before = began = unit.failures();
     c.state = Constant::State::Checking;
     enter(in);
@@ -369,6 +371,7 @@ bool Checker::check_value(Constant &c, const Environment &in)
     result = nullptr;
     demand(c.value, program.constant_type(c));
     bool good = finish(before);
+    program.coherent_in = was_in;
     if (good)
         check_constant_borrows(*c.value, c.is_mutable);
     /* (once: what overflows is part of all that uses it) */
@@ -967,6 +970,39 @@ void Checker::check_generics(const Generics &of, const Module &in)
     }
 }
 
+/* a repr(simd) struct is an array of numbers or pointers */
+void Checker::check_simd(const Adt &a, const Environment &in)
+{
+    const List<FieldSyntax> &fields = a.variants[0].fields;
+    if (fields.empty()) {
+        unit.error(a.at, "E0075", "SIMD vector cannot be empty");
+        return;
+    }
+    const Type *array = TypeTable::known(program.convert(*fields[0].type, in));
+    if (!array->is(Type::Kind::Array)) {
+        unit.error(a.at, "E0076", "SIMD vector's only field must be an array");
+        return;
+    }
+    if (fields.count > 1) {
+        unit.error(a.at, "E0075", "SIMD vector cannot have multiple fields");
+        return;
+    }
+    const Type *length = TypeTable::known(array->arguments[0]);
+    if (length->is(Type::Kind::Constant) && !length->length)
+        unit.error(a.at, "E0075", "SIMD vector cannot be empty");
+    else if (length->is(Type::Kind::Constant) &&
+             length->length > Representation::most_lanes)
+        unit.error(a.at, "E0075",
+                   "SIMD vector cannot have more than %u elements",
+                   Representation::most_lanes);
+    else if (const Type &element = *TypeTable::known(array->element);
+             !element.is(Type::Kind::Parameter) && !element.is_number() &&
+             !element.is(Type::Kind::Pointer))
+        unit.error(a.at, "E0077",
+                   "SIMD vector element type should be a primitive scalar "
+                   "(integer/float/pointer) type");
+}
+
 /* the types of a struct's fields, whatever it is made of */
 void Checker::check_fields(Adt &a)
 {
@@ -974,6 +1010,8 @@ void Checker::check_fields(Adt &a)
     Environment in{.adt = &a, .module = a.module};
     program.open_generics(a.generics, in);
     in.self = types.adt(&a, in.arguments);
+    if (a.representation.is_simd)
+        check_simd(a, in);
     for (const Variant &v : a.variants)
         for (uint32_t i = 0; i < v.fields.count; i++) {
             const FieldSyntax &field = v.fields[i];
@@ -3201,6 +3239,9 @@ bool Checker::finish(uint32_t errors_before)
     settle_repeats();
     if (!open_instances.empty() || !program.projections.empty() ||
         !program.open_constants.empty()) {
+        program.prefers_single = true;
+        settle();
+        program.prefers_single = false;
         /* (a number that nothing decides may decide others) */
         for (Expression *e : expressions)
             types.resolve(e->type, true);

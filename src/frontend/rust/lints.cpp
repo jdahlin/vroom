@@ -430,6 +430,14 @@ void Unit::lint(Lint lint, Location at, const char *format, ...)
         {.lint = lint, .at = at, .message = pool.list(message.data(), length)});
 }
 
+bool Unit::is_of_late_crate(uint32_t at) const
+{
+    for (const Places &crate : late_crates)
+        if (crate.first <= at && at <= crate.last)
+            return true;
+    return false;
+}
+
 /* whether a macro of another crate wrote it */
 bool Unit::is_of_library(Location at) const
 {
@@ -439,9 +447,8 @@ bool Unit::is_of_library(Location at) const
             return true;
         at = by.call;
     }
-    for (const Places &crate : late_crates)
-        if (crate.first <= at.at && at.at <= crate.last)
-            return true;
+    if (is_of_late_crate(at.at))
+        return true;
     /* (what serves the macros of a crate, too) */
     return at.at < sources[main_source].base ||
            (own_source_end && at.at >= own_source_end);

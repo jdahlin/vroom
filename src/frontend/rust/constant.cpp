@@ -65,31 +65,100 @@ bool Program::known_number(Type *of, Name name, Type *&type, Bits &bits,
     }
     if (!of->is(Type::Kind::Float))
         return false;
-    bool is_single = of->bits == 32;
     struct FloatRow {
         const char *name;
-        double f64, f32;
+        double f64, f32, f16;
     };
     static constexpr auto rows = std::to_array<FloatRow>({
-        {.name = "MAX", .f64 = DBL_MAX, .f32 = double{FLT_MAX}},
-        {.name = "MIN", .f64 = -DBL_MAX, .f32 = -double{FLT_MAX}},
-        {.name = "MIN_POSITIVE", .f64 = DBL_MIN, .f32 = double{FLT_MIN}},
-        {.name = "EPSILON", .f64 = DBL_EPSILON, .f32 = double{FLT_EPSILON}},
-        {.name = "INFINITY", .f64 = HUGE_VAL, .f32 = HUGE_VAL},
-        {.name = "NEG_INFINITY", .f64 = -HUGE_VAL, .f32 = -HUGE_VAL},
+        {.name = "MAX",
+         .f64 = DBL_MAX,
+         .f32 = double{FLT_MAX},
+         .f16 = 0x1.ffcp15},
+        {.name = "MIN",
+         .f64 = -DBL_MAX,
+         .f32 = -double{FLT_MAX},
+         .f16 = -0x1.ffcp15},
+        {.name = "MIN_POSITIVE",
+         .f64 = DBL_MIN,
+         .f32 = double{FLT_MIN},
+         .f16 = 0x1p-14},
+        {.name = "EPSILON",
+         .f64 = DBL_EPSILON,
+         .f32 = double{FLT_EPSILON},
+         .f16 = 0x1p-10},
+        {.name = "INFINITY", .f64 = HUGE_VAL, .f32 = HUGE_VAL, .f16 = HUGE_VAL},
+        {.name = "NEG_INFINITY",
+         .f64 = -HUGE_VAL,
+         .f32 = -HUGE_VAL,
+         .f16 = -HUGE_VAL},
         {.name = "NAN",
          .f64 = std::numeric_limits<double>::quiet_NaN(),
-         .f32 = std::numeric_limits<float>::quiet_NaN()},
+         .f32 = std::numeric_limits<float>::quiet_NaN(),
+         .f16 = std::numeric_limits<double>::quiet_NaN()},
     });
     for (const FloatRow &row : rows) {
         if (!unit.is_named(name, row.name))
             continue;
         floating = row.f64;
-        if (is_single)
+        if (of->bits == 32)
             floating = row.f32;
+        if (of->is_half())
+            floating = row.f16;
         return true;
     }
     return false;
+}
+
+/* the f16 that is nearest, the even one of two */
+uint16_t half_of(double value)
+{
+    constexpr uint32_t fraction_bits = 52, bias = 1023, half_bias = 15,
+                       half_fraction_bits = 10, infinity = 0x7c00,
+                       quiet = 0x200, sign_shift = 48, sign_bit = 0x8000;
+    constexpr uint64_t one = uint64_t{1} << fraction_bits;
+    const auto bits = std::bit_cast<uint64_t>(value);
+    const auto sign = static_cast<uint32_t>(bits >> sign_shift & sign_bit);
+    const auto exponent = static_cast<uint32_t>(bits >> fraction_bits & 0x7ff);
+    const uint64_t fraction = bits & (one - 1);
+    uint32_t shift = fraction_bits - half_fraction_bits, made = 0;
+    if (exponent == 0x7ff && fraction)
+        return static_cast<uint16_t>(sign | infinity | quiet |
+                                     fraction >> shift);
+    if (exponent > bias + half_bias)
+        return static_cast<uint16_t>(sign | infinity);
+    if (exponent > bias - half_bias)
+        made = (exponent - (bias - half_bias) - 1) << half_fraction_bits;
+    else
+        shift += bias - half_bias + 1 - exponent;
+    if (shift > fraction_bits + 2)
+        return static_cast<uint16_t>(sign);
+    const uint64_t digits = one | fraction;
+    const uint64_t rest = digits & ((uint64_t{1} << shift) - 1);
+    const uint64_t middle = uint64_t{1} << (shift - 1);
+    made += static_cast<uint32_t>(digits >> shift);
+    if (rest > middle || (rest == middle && made & 1))
+        made++;
+    return static_cast<uint16_t>(sign | made);
+}
+
+/* (exact) */
+double of_half(uint16_t half)
+{
+    constexpr uint32_t fraction_bits = 10, most = 31, bias = 15;
+    const uint32_t exponent = half >> fraction_bits & most;
+    const uint32_t fraction = half & 0x3ff;
+    double made = std::numeric_limits<double>::quiet_NaN();
+    if (exponent == most && !fraction)
+        made = HUGE_VAL;
+    else if (!exponent)
+        made = std::ldexp(fraction, 1 - static_cast<int>(bias + fraction_bits));
+    else if (exponent < most)
+        made = std::ldexp(fraction | 0x400,
+                          static_cast<int>(exponent) -
+                              static_cast<int>(bias + fraction_bits));
+    if (half & 0x8000)
+        return -made;
+    return made;
 }
 
 /* the type e says it has: the checker's where e has been checked (an array's

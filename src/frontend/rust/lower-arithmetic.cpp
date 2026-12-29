@@ -94,13 +94,42 @@ Value FunctionLowering::compare_numbers(Compare how, Type *t, Value x, Value y)
 {
     if (t->is_wide())
         return wide_compare(how, t, x, y);
+    if (t->is_half())
+        return b.compare(how, single_of_half(x), single_of_half(y), true);
     return b.compare(how, x, y, t->is_signed);
+}
+
+Value FunctionLowering::single_of_half(Value v)
+{
+    return call_prelude("__half_to_single", &v);
+}
+
+/* v, an f32 or f64, as the nearest f16 */
+Value FunctionLowering::half_of_float(Value v, Scalar s)
+{
+    v = b.convert(v, s, Scalar::F64);
+    return call_prelude("__half_of_double", &v);
+}
+
+Value FunctionLowering::negate_float(const Type *t, Value v)
+{
+    if (!t->is_half())
+        return b.negate(v);
+    constexpr int64_t sign = 0x8000;
+    return combine(Binary::Xor, v, b.integer(v.type, sign));
 }
 
 /* between integers, floats, characters, bools, enums and pointers; not from a
    float to an integer */
 Value FunctionLowering::convert_number(Value v, Type *from, Type *to)
 {
+    if (from == to && from->is_half())
+        return v;
+    if (from->is_half())
+        return convert_number(single_of_half(v), types.f32, to);
+    /* (an integer that an f64 has not is no f16 either) */
+    if (to->is_half())
+        return half_of_float(convert_number(v, from, types.f64), Scalar::F64);
     if (from->is_wide() || to->is_wide())
         return wide_convert(v, from, to);
     /* (an enum of one variant is no scalar less) */
@@ -210,6 +239,11 @@ Value FunctionLowering::arithmetic(Operator op, Type *t, Value x, Value y,
 {
     if (operator_shifts(op))
         return shift(op, t, x, y, amount);
+    /* (an f32 has more than twice the digits: rounding twice is as once) */
+    if (t->is_half())
+        return half_of_float(arithmetic(op, types.f32, single_of_half(x),
+                                        single_of_half(y), types.f32),
+                             Scalar::F32);
     bool is_float = t->is(Type::Kind::Float);
     if (op == Operator::Divide || op == Operator::Remainder) {
         if (!is_float)
@@ -257,6 +291,8 @@ Value FunctionLowering::arithmetic(Operator op, Type *t, Value x, Value y,
    nearest value there is, and 0 for a NaN */
 Value FunctionLowering::float_to_integer(Value v, Type *from, Type *to)
 {
+    if (from->is_half())
+        return float_to_integer(single_of_half(v), types.f32, to);
     vir::Type floating = scalar_type(scalar_of(*from));
     double past = 1; /* the first power of two that is too large */
     uint32_t bits = to->bits;
