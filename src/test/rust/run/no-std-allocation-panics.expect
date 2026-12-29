@@ -1,0 +1,3 @@
+vtest-expect exit=0
+100
+memory allocation of 2000 bytes failed

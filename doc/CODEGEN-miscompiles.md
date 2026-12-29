@@ -3018,3 +3018,13 @@ Template:
   kind to the same place share the answer, as they share the drop in rustc.  Both tests fail without it.
 - **Class**: a fact of one point of a function taken for one of all of it.
 - **Structure**: drops placed on the graph of the function (`flow.h`), where that question has an answer, not while lowering.
+
+### 2026-12-29 Rust: `-C panic=abort` leaves a program's `#[global_allocator]` out in silence
+- **Symptom**: with `-C panic=abort` every allocation was `malloc`'s, and the program's own allocator was never called.
+- **Reduced**: `test/rust/run/allocator-without-unwinding.rs`; found by rustc's `no_std-alloc-error-handler-default.rs`.
+- **Root cause**: "std's own files are there" was asked by asking whether panics unwind (`Unit::unwinds`), which the option
+  makes false too.
+- **Why nothing caught it**: the one test of an allocator unwinds.
+- **Fix and test**: what is asked for is looked up, and is there or not (`of_allocator`).  The test fails without it.
+- **Class**: a flag that stands for another fact, true together until an option was added.
+- **Structure**: none; the flag's name says what it is.

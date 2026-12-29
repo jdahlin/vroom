@@ -137,6 +137,8 @@ struct Attributes {
     bool is_weak = false; /* #[linkage = "extern_weak"] */
     Placement placement;
     bool is_allocator = false; /* #[global_allocator] */
+    bool is_panic_handler = false;
+    bool is_allocation_handler = false; /* #[alloc_error_handler] */
     /* #[rustc_deprecated_safe_2024]: unsafe since then */
     bool was_safe = false;
     bool inherits_overflow = false;
@@ -630,6 +632,7 @@ class Parser
     Expression *assembly(Expression *call, Name macro, TokenKind end);
     void global_assembly(Path *name);
     void refuse_naked(const Function &f, const Attributes &given);
+    void handler(Function &f, const Attributes &given);
 
     /* ---- format_args! (parse-format.cpp) ---- */
     Expression *format_arguments(Location call, bool ends_line);

@@ -605,6 +605,42 @@ void Checker::check_defining_lifetimes(const Function &f)
                static_cast<int>(check.name.size()), check.name.data());
 }
 
+/* a #[panic_handler] is a fn(&PanicInfo) -> !, an #[alloc_error_handler] a
+   fn(Layout) -> ! */
+void Checker::check_handler(const Function &f, const Environment &in)
+{
+    if (&f == unit.panic_handler && !unit.root->has_no_standard &&
+        !unit.root->has_own_core) {
+        unit.error(f.at, "E0152", "found duplicate lang item `panic_impl`");
+        return;
+    }
+    if (f.generics.count) {
+        unit.error(f.at, nullptr, "should have no type parameters");
+        return;
+    }
+    bool is_right = f.parameters.count == 1 && f.result &&
+                    program.convert(*f.result, in)->is(Type::Kind::Never);
+    std::string_view what = "`#[panic_handler]`";
+    std::string_view name = "PanicInfo";
+    const Type *of = nullptr;
+    if (f.parameters.count == 1)
+        of = program.convert(*f.parameters[0].type, in);
+    if (&f == unit.allocation_handler) {
+        what = "`#[alloc_error_handler]`";
+        name = "Layout";
+    } else if (is_right) {
+        is_right = of->is(Type::Kind::Reference) && !of->is_mutable;
+        if (is_right)
+            of = of->element;
+    }
+    if (is_right)
+        is_right = of->is(Type::Kind::Adt) && of->adt->module->in_core &&
+                   unit.is_named(of->adt->name, name.data());
+    if (!is_right)
+        unit.error(f.at, "E0308", "%.*s function has wrong type",
+                   static_cast<int>(what.size()), what.data());
+}
+
 /* f's signature, as any type its parameters stand for has it */
 void Checker::check_signature(Function &f)
 {
@@ -626,6 +662,9 @@ void Checker::check_signature(Function &f)
         check_receiver(f, in);
     if (unit.failures() == errors)
         check_foreign_types(f, in);
+    if (unit.failures() == errors &&
+        (&f == unit.panic_handler || &f == unit.allocation_handler))
+        check_handler(f, in);
     program.is_for_any = false;
     program.scope = nullptr;
 }

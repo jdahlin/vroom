@@ -330,6 +330,8 @@ struct Module {
        The library is there all the same, and the crate's `#[lang]` traits are
        names for the library's */
     bool has_own_core = false;
+    /* #![no_std], of a crate's root */
+    bool has_no_standard = false;
     /* a crate uses only those of a lower order; the library's have 0 */
     uint32_t order = 0;
     uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */

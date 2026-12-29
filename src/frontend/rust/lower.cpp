@@ -277,7 +277,7 @@ static Type *of_allocator(Program &program, const Function &f)
     constexpr std::string_view start = "__rust_";
     const std::string_view name(unit.text_of(f.name),
                                 static_cast<size_t>(unit.length_of(f.name)));
-    if (!unit.allocator || !unit.unwinds || f.body || !f.module->in_core ||
+    if (!unit.allocator || f.body || !f.module->in_core ||
         !name.starts_with(start))
         return nullptr;
     const Definitions *own = unit.definitions(
@@ -287,6 +287,32 @@ static Type *of_allocator(Program &program, const Function &f)
         return nullptr;
     Type *of = program.constant_type(*unit.allocator);
     return program.types.definition(own->function, unit.pool.list(&of, 1));
+}
+
+/* ... what a panic and an allocation that fails call, of a program that has a
+   #[panic_handler] or an #[alloc_error_handler] */
+static Type *of_handlers(Program &program, const Function &f)
+{
+    Unit &unit = program.unit;
+    if (f.body || !f.module->in_core)
+        return nullptr;
+    if (unit.panic_handler && unit.is_named(f.name, "panic_impl"))
+        return program.types.definition(unit.panic_handler, {});
+    if (!unit.is_named(f.name, "__rust_alloc_error_handler"))
+        return nullptr;
+    std::string_view name = "__rust_alloc_error_panic";
+    OwnedArray<Type *> handler;
+    if (unit.allocation_handler) {
+        name = "__rust_alloc_error_of";
+        handler.push_back(
+            program.types.definition(unit.allocation_handler, {}));
+    } else if (!unit.panic_handler) {
+        return nullptr;
+    }
+    const Definitions *own = unit.definitions(unit.standard, unit.intern(name));
+    if (!own || !own->function)
+        return nullptr;
+    return program.types.definition(own->function, unit.pool.list(handler));
 }
 
 /* rather than once, with the crate that it is in */
@@ -371,6 +397,12 @@ Symbol CrateLowering::function_symbol(Type *definition)
     const Function &f = *definition->function;
     if (Type *own = of_allocator(program, f)) {
         definition->symbol = function_symbol(own);
+        return definition->symbol;
+    }
+    if (Type *own = of_handlers(program, f)) {
+        definition->symbol = function_symbol(own);
+        if (program.unit.is_named(f.name, "panic_impl"))
+            panic_symbols[1] = definition->symbol;
         return definition->symbol;
     }
     if (f.implementable && f.implementable->implementation) {

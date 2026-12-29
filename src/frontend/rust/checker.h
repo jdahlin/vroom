@@ -222,6 +222,7 @@ class Checker
     void check_constness(const Generics &of);
     void check_fields(Adt &a);
     void check_signature(Function &f);
+    void check_handler(const Function &f, const Environment &in);
     /* ---- what C has no equivalent of (foreign-types.cpp) ---- */
     void check_foreign_types(Function &f, const Environment &in);
     void check_foreign_pointers(const TypeSyntax *t, const Environment &in);

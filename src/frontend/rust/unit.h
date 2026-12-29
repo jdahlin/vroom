@@ -265,7 +265,9 @@ class Unit
     bool unwinds = false;
     /* where the library's files are; null: there are none */
     const char *library_directory = nullptr;
-    Constant *allocator = nullptr; /* #[global_allocator] */
+    Constant *allocator = nullptr;          /* #[global_allocator] */
+    Function *panic_handler = nullptr;      /* #[panic_handler] */
+    Function *allocation_handler = nullptr; /* #[alloc_error_handler] */
     Function *main = nullptr; /* #[rustc_main]; null: the one of the name */
     const common::MessageSink *messages = nullptr; /* CompileOptions' */
     int errfd = 2;
@@ -586,7 +588,7 @@ struct NewerSource {
     const char *replaced = nullptr;
 };
 List<const NewerSource> newer_sources(bool of_alloc);
-using StandardSource = std::array<std::string_view, 3>;
+using StandardSource = std::array<std::string_view, 4>;
 StandardSource standard_source(bool has_files, bool is_newer);
 std::string_view testing_source(); /* what runs the tests of --test */
 /* whether #[test] may be on it; it is said if not */

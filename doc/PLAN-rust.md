@@ -449,6 +449,11 @@ name, and it and a `#[naked]` one are only text, outside every function.  Not th
 part and about `.intel_syntax`.  Accepted, though it is wrong: an unsafe operation in a
 `label { }` whose `asm!` is in an `unsafe { }`.
 
+A `#[panic_handler]` and an `#[alloc_error_handler]` are what a panic and an allocation
+that fails call (`of_handlers` in `lower.cpp`), with 1.97's library.  `#![no_std]` does no
+more than allow them: std's names stay in scope, and that a program has no handler is
+not said.  Nor is a handler whose parameter's lifetimes are wrong refused.
+
 Refused with an error at the construct:
 `const { }` in a pattern, and in a
 closure a pattern or a struct's `..base` that takes a part of a captured place

@@ -244,7 +244,7 @@ static Intrinsic intrinsic_named(const Unit &unit, Name name)
 static constexpr auto hints = std::to_array<const char *>(
     {"inline", "cold", "allow", "warn", "deny", "forbid", "expect", "must_use",
      "doc", "rustfmt", "clippy", "deprecated", "non_exhaustive", "should_panic",
-     "ignore", "automatically_derived", "no_std", "feature",
+     "ignore", "automatically_derived", "feature",
      /* (a library that is not a part of C's is named by -l) */
      "link", "no_link",
      /* what only lints, documents, or the borrow checker look at */
@@ -492,6 +492,34 @@ void Parser::refuse_naked(const Function &f, const Attributes &given)
 {
     if (f.is_naked && (given.is_inline || given.is_tracked || given.is_test))
         refuse(f.at, "E0736", "attribute incompatible with `#[unsafe(naked)]`");
+}
+
+/* what a program without std has in its place (CrateLowering::called_symbol);
+   one that is left out by its #[cfg] is none */
+void Parser::handler(Function &f, const Attributes &given)
+{
+    if (given.is_left_out || scope->in_core)
+        return;
+    if (given.is_allocation_handler) {
+        if (unit.allocation_handler)
+            unit.error(f.at, nullptr,
+                       "cannot define multiple allocation error handlers");
+        unit.allocation_handler = &f;
+    }
+    if (!given.is_panic_handler)
+        return;
+    if (unit.panic_handler)
+        unit.error(f.at, "E0152", "found duplicate lang item `panic_impl`");
+    unit.panic_handler = &f;
+    const char *what = nullptr;
+    if (given.is_tracked)
+        what = "`#[panic_handler]` function is not allowed to have "
+               "`#[track_caller]`";
+    else if (given.features)
+        what = "`#[panic_handler]` function is not allowed to have "
+               "`#[target_feature]`";
+    if (what)
+        unit.error(f.at, nullptr, "%s", what);
 }
 
 /* #[linkage = "..."], behind its name: LLVM's kinds.  A definition that may be
@@ -960,6 +988,13 @@ void Parser::attribute(Attributes &given)
     } else if (unit.is_named(name, "global_allocator") &&
                unit.has_newer_library) {
         given.is_allocator = true;
+    } else if (unit.is_named(name, "panic_handler") && unit.has_newer_library) {
+        given.is_panic_handler = true;
+    } else if (unit.is_named(name, "alloc_error_handler") &&
+               unit.has_newer_library) {
+        given.is_allocation_handler = true;
+    } else if (unit.is_named(name, "no_std")) {
+        scope->root()->has_no_standard = true;
     } else if (unit.is_named(name, "rustc_main")) {
         given.is_main = true;
     } else if (unit.is_named(name, "no_core") && !scope->in_core) {
@@ -1241,8 +1276,13 @@ void Parser::attribute(Attributes &given)
         if (!in_core && unit.is_named(name, "doc") &&
             at(TokenKind::LeftParenthesis))
             check_doc(given);
+        /* (what unwinds here has its own) */
+        const bool is_personality =
+            unit.is_named(name, "lang") && at(TokenKind::Equal) &&
+            ahead(1).kind == TokenKind::String &&
+            Unit::string_of(ahead(1)) == "eh_personality";
         if (!is_hint(unit, name, in_core) && !given.unknown &&
-            !is_helper(given, name)) {
+            !is_personality && !is_helper(given, name)) {
             given.unknown = name;
             given.unknown_at = where;
             while (take(TokenKind::PathSeparator)) {
@@ -4500,6 +4540,7 @@ void Parser::known_item(const Attributes &given)
         f->never_panics = given.never_panics;
         f->is_naked = given.is_naked;
         refuse_naked(*f, given);
+        handler(*f, given);
         f->must_use = given.must_use;
         f->is_unchecked = given.is_unchecked;
         f->placement = given.placement;
