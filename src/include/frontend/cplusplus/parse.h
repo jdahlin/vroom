@@ -73,10 +73,11 @@ class TokenStream
        the end_of_file token */
     const Token &operator[](TokenIndex i)
     {
-        make_through(i);
-        if (i.index() < tokens.size())
-            return tokens[i];
-        return tokens.back();
+        /* OPTIMIZATION: the parser asks about ten times per token, nearly
+           always of one that is made: one comparison */
+        if (i.index() < tokens.size()) [[likely]]
+            return tokens.data()[i.index()];
+        return made_through(i);
     }
     /* whether i is at or after the end of the translation unit */
     bool at_end(TokenIndex i)
@@ -255,6 +256,8 @@ class TokenStream
             make_more(i);
     }
     void make_more(TokenIndex i);
+    /* token i, made if it was not; past the end, the last */
+    const Token &made_through(TokenIndex i);
     void make_more_c(TokenIndex i);
     void note_pragma_changes();
     /* a pragma ran since note_pragma_changes (or this is the first token, for

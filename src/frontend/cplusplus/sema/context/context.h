@@ -3034,6 +3034,11 @@ class Context : public Diagnostics
         return library_names_made;
     }
 
+    bool has_refused_names() const
+    {
+        return !refused_names.empty();
+    }
+
   private:
     struct RefusedName {
         ScopeIndex scope;

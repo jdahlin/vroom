@@ -270,6 +270,10 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
     bool renamed = false;
     for (Optional<Scope> region = context.scope(); region;
          region = region->enclosing()) {
+        /* (each of these asks something of a block that lacks the name) */
+        if (!context.friend_declarator && !outermost &&
+            !context.has_refused_names())
+            region = region->past_blocks_without(name);
         if (region->is_template_parameters()) {
             if (renamed)
                 continue;

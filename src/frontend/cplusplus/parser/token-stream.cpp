@@ -363,6 +363,14 @@ void TokenStream::make_more(TokenIndex i)
     make_more_c(i);
 }
 
+const Token &TokenStream::made_through(TokenIndex i)
+{
+    make_through(i);
+    if (i.index() < tokens.size())
+        return tokens[i];
+    return tokens.back();
+}
+
 CheckedSpan<const TokenStream::KeptPieces>
 TokenStream::kept_of(TokenIndex i) const
 {

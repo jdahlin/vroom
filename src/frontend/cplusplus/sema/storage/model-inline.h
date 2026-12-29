@@ -192,6 +192,20 @@ inline Optional<Scope> Scope::enclosing() const
     return handle<Scope>(*home, home->scopes[slot].enclosing);
 }
 
+inline Scope Scope::past_blocks_without(Name name) const
+{
+    const uint32_t bit = name.bit();
+    ScopeIndex at = slot;
+    for (;;) {
+        const Storage::ScopeRecord &here = home->scopes[at];
+        if ((here.kind != ScopeKind::Block &&
+             here.kind != ScopeKind::FunctionParameters) ||
+            (here.names_present & bit) || here.directives || !here.enclosing)
+            return {*home, at};
+        at = *here.enclosing;
+    }
+}
+
 inline Optional<Declaration> Scope::owner() const
 {
     return handle<Declaration>(*home, home->scopes[slot].owner);

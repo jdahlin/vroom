@@ -745,6 +745,12 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
         ScopedValue<bool> bases(ignoring_dependent_bases, true);
         ScopeIndex granting = befriended.after;
         for (ScopeIndex s = current_scope;; s = scopes[s].enclosing) {
+            /* OPTIMIZATION: most regions are blocks that declare something
+               else, or nothing */
+            const Scope &here = scopes[s];
+            if (here.kind == ScopeKind::Block && here.searched_with.empty() &&
+                !here.complete && !granting && !latest_named(here, name))
+                continue;
             /* [temp.local]/8: in the definition of a member of a class
                template outside the class, the template's parameters are found
                after the class's members and before the namespace's */
