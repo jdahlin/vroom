@@ -678,6 +678,29 @@ struct Writer {
         fprintf(out, "  br b%d", meet);
         arguments(of, count, values);
     }
+    /* what __builtin_assume leaves: a square is never 2 modulo 4, which no pass works out, and the way
+       where it is comes to an unreachable trap.  The interpreter stops there if a pass has it wrong */
+    void assumption(Values *values)
+    {
+        const int dead = block_make(), after = block_make(), v = next_value;
+        const Operand x =
+            value_named(values->value[I32][random.below(values->count[I32])]);
+        std::array<int, 2> ways = {after, dead};
+        const char *test = "ne";
+
+        if (chance(50)) {
+            test = "eq";
+            std::swap(ways[0], ways[1]);
+        }
+        next_value += 3;
+        fprintf(out,
+                "  v%d:i32 = mul %s, %s\n  v%d:i32 = and v%d, 3\n"
+                "  v%d:i32 = icmp.%s v%d, 2\n  brif v%d, b%d, b%d\n"
+                "b%d:\n  trap unreachable\nb%d:\n",
+                v, x.data(), x.data(), v + 1, v, v + 2, test, v + 1, v + 2,
+                ways[0], ways[1], dead, after);
+        values->add(I32, v + 1);
+    }
     void branch(int depth, Values *values)
     {
         const std::array<size_t, 3> of = {type_any(), type_any(), type_any()};
@@ -1567,7 +1590,10 @@ struct Writer {
                 else
                     neighbours_added(values);
             } else if (what < 86 && depth < 4) {
-                branch(depth, values);
+                if (chance(8))
+                    assumption(values);
+                else
+                    branch(depth, values);
             } else if (what < 89 && depth < 4) {
                 switch_of_values(depth, values);
             } else if (what < 94 && depth < 3) {

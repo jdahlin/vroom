@@ -435,6 +435,8 @@ class FunctionBuilder
     /* the incoming piece of parameter group g, of a scalar s; every
        parameter is read before any other instruction (SPEC-vir.md 9.3) */
     Value parameter(uint32_t g, Scalar s);
+    /* the parameter is a reference: not null, and to an object of this alignment */
+    void parameter_is_reference(Value parameter, uint32_t alignment);
     /* a scalar from its signature piece (an integer in a whole register):
        a parameter's or a call result's */
     Value from_piece(Value v, Scalar s);
@@ -614,7 +616,9 @@ class FunctionBuilder
     /* the jump back to the head of a loop that may be taken to end (C11 6.8.5p6,
        [intro.progress]/1): one that does nothing goes */
     void branch_back(Label to);
-    void branch_if(Value condition, Label if_true, Label if_false);
+    /* `expected`: which way the source says it goes, if it does */
+    void branch_if(Value condition, Label if_true, Label if_false,
+                   std::optional<bool> expected = std::nullopt);
     /* a VIR switch on selector (an i32 or i64) by the arms, which are
        sorted and disjoint (SPEC-vir.md 6); the lowering picks a jump
        table, a bit set or a search */
@@ -636,6 +640,8 @@ class FunctionBuilder
     void return_void();
     /* control does not reach here (undefined behaviour, a noreturn call) */
     void trap();
+    /* the program does not come here */
+    void unreachable();
     /* __builtin_debugtrap: a breakpoint execution may resume from */
     void debugtrap(uint32_t immediate);
     /* an arm64 hint or barrier instruction, as its 32-bit word */
@@ -764,6 +770,8 @@ class FunctionBuilder
     /* the labels to blocks, then VIR's canonical form; false: a limit of VIR
        (SPEC-vir.md 18) or a label branched to but never placed */
     bool finish();
+    /* finished: the blocks seldom reached are marked, for the inliner */
+    void mark_cold_blocks();
 
   private:
     Value divide_by_power_of_two(vir::Op o, Value a, Value b);

@@ -12,6 +12,10 @@
  * jumps are predicted from: in Skia's SkPathIter::next, a switch between such checks, four times as
  * many were mispredicted.  The allocator counts no use and no call in a cold block, either.
  *
+ * A branch that the source says is unlikely (__builtin_expect, V8's CHECK) makes the block it leads to cold
+ * too.  It runs first when a front end is done with a function, so that the inliner knows which calls
+ * are seldom made and a copy keeps its marks, and at the end of the pass table.
+ *
  * Nothing is marked in a function whose entry always traps: it has no other path to favour.
  */
 #include "../vir-internal.h"
@@ -42,6 +46,18 @@ bool leads_to_cold(vir::Function *f, uint32_t b, const uint32_t *offsets,
     return every;
 }
 
+/* the source says that the branch from block b to block to is seldom taken */
+bool is_unlikely(const vir::Function *f, uint32_t b, uint32_t to)
+{
+    const vir::Insn &out = f->insns[vir::block_terminator(f, b)];
+
+    if (out.op != vir::Op::Brif || out.b == out.c)
+        return false;
+    if (out.b == to)
+        return out.flags & vir::VirInsnFlagUnlikely;
+    return out.flags & vir::VirInsnFlagLikely;
+}
+
 /* every way into block b is cold; a jump back to it from what it dominates is no way in */
 bool reached_from_cold(const vir::Function *f, uint32_t b, const uint32_t *cold)
 {
@@ -50,7 +66,8 @@ bool reached_from_cold(const vir::Function *f, uint32_t b, const uint32_t *cold)
 
     for (uint32_t i = 0; i < k.predecessor_count && every; i++) {
         const uint32_t from = f->extra[k.predecessor_first + i];
-        every = cold[from] || vir::block_dominates(f, b, from);
+        every = cold[from] || is_unlikely(f, from, b) ||
+                vir::block_dominates(f, b, from);
     }
     return every;
 }

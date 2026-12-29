@@ -819,7 +819,55 @@ bool is_never_null(const State *state, uint32_t v)
     if (vir::op_is_call(in.op) && in.type != vir::Type::Void &&
         (in.flags & vir::VirInsnFlagCallAllocation))
         return true;
+    if (in.op == vir::Op::Param && (in.flags & vir::VirInsnFlagNonnull))
+        return true;
     return slot_address_inside(f, v);
+}
+
+/* how many of v's low bits are known to be 0: the alignment of an address, a scaled number */
+static uint32_t value_low_zero_bits(const State *state, uint32_t v,
+                                    uint32_t depth)
+{
+    const vir::Function *f = state->f;
+    const vir::Insn &in = f->insns[v];
+    int64_t k = 0;
+
+    if (value_integer_constant(state, v, &k))
+        return static_cast<uint32_t>(
+            std::countr_zero(static_cast<uint64_t>(k)));
+    if (!depth)
+        return 0;
+    switch (in.op) {
+    case vir::Op::Param:
+        return VIR_INSN_FLAG_ALIGN_LOG2(in.flags);
+    case vir::Op::I2p:
+    case vir::Op::P2i:
+        return value_low_zero_bits(state, state->resolve(in.a), depth - 1);
+    case vir::Op::Slotaddr: {
+        const auto offset =
+            static_cast<uint64_t>(in.b) | static_cast<uint64_t>(in.c) << 32;
+        if (in.a >= f->slot_count)
+            return 0;
+        return static_cast<uint32_t>(
+            std::countr_zero(offset | f->slot[in.a].align));
+    }
+    case vir::Op::Add:
+    case vir::Op::Sub:
+    case vir::Op::Ptradd:
+        return std::min(
+            value_low_zero_bits(state, state->resolve(in.a), depth - 1),
+            value_low_zero_bits(state, state->resolve(in.b), depth - 1));
+    case vir::Op::And:
+        return std::max(
+            value_low_zero_bits(state, state->resolve(in.a), depth - 1),
+            value_low_zero_bits(state, state->resolve(in.b), depth - 1));
+    case vir::Op::Shl:
+        if (value_integer_constant(state, in.b, &k) && k > 0 && k < 32)
+            return static_cast<uint32_t>(k);
+        return 0;
+    default:
+        return 0;
+    }
 }
 
 /* the values x of type ty (signed or unsigned, by the domain) for which
@@ -1383,6 +1431,42 @@ static bool outcomes_compare(State *state, uint32_t q, const vir::Insn &in,
     return true;
 }
 
+/* a value of few bits (a narrow unsigned load, a mask) compared with the constant k, when every number
+   of that many bits answers the same: an unsigned short is never below 0, a byte never 300 */
+static bool narrow_value_compare(State *state, const vir::Insn &in, uint32_t cc,
+                                 int64_t k, uint32_t *r)
+{
+    const vir::Function *f = state->f;
+    const uint32_t value = state->resolve(in.a);
+    const vir::Type type = f->insns[value].type;
+    unsigned bits = 0;
+
+    if (cc > 9 || in.flags & ~15u)
+        return false;
+    if (type == vir::Type::I32)
+        bits = static_cast<unsigned>(
+            std::bit_width(vir::value_possible_bits(f, value, 4)));
+    else if (type == vir::Type::I64)
+        bits = 64 - vir::value_leading_zero_bits(f, value, 4);
+    else
+        return false;
+    /* (from 0 to `most` signed and unsigned order are one, so an ordered compare that both ends answer
+       alike has that answer) */
+    if (bits >= 8 * vir::type_size(type))
+        return false;
+    const auto most = static_cast<int64_t>((UINT64_C(1) << bits) - 1);
+    const bool least_holds = compare_constants(cc, type, 0, k),
+               most_holds = compare_constants(cc, type, most, k);
+    if (least_holds != most_holds)
+        return false;
+    if (cc <= 1 &&
+        !compare_constants(static_cast<uint32_t>(vir::IntCondition::Ugt), type,
+                           k, most))
+        return false;
+    *r = constant_integer(state, vir::Type::I32, least_holds);
+    return true;
+}
+
 bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -1461,6 +1545,8 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
         return false;
     if (sign_extended_compare(state, q, in, cc, k))
         return true;
+    if (narrow_value_compare(state, in, cc, k, r))
+        return false;
     uint32_t x = state->resolve(in.a);
     const vir::Insn &xi = f->insns[x];
     vir::Type ty = xi.type;
@@ -2478,6 +2564,13 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         }
         uint32_t z = value_zero_extended_bytes(state, in.a);
         auto mask = static_cast<uint64_t>(k);
+
+        /* (whether an aligned address is aligned) */
+        if (k > 0 && static_cast<uint32_t>(std::bit_width(mask)) <=
+                         value_low_zero_bits(state, state->resolve(in.a), 4)) {
+            *r = constant_integer(state, in.type, 0);
+            break;
+        }
 
         if (k > 0 && !(mask & (mask + 1)) && z < 8 &&
             mask >= (1ull << 8 * z) - 1)

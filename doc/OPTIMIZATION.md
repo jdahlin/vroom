@@ -167,7 +167,7 @@ last unmarked one changed the function.
 | `null-checks` | `-O1` | a compare with null of a pointer that was read or written through before is known |
 | `narrow-parameters`, `simplify-narrowed`* | `-O1` | a loop's 64-bit value that needs only 32 |
 | `switch-values` | `-O1` | a switch that only chooses values is a range check and arithmetic |
-| `condition-merge`, `thread-branches`, `simplify-merged`* | `-O1` | `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`); a jump is threaded through up to 32 blocks that only hand values on; a branch that an earlier one on the same condition decides is not made again |
+| `condition-merge`, `thread-branches` | `-O1` | `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`); a jump is threaded through up to 32 blocks that only hand values on; a branch that an earlier one on the same condition decides is not made again |
 | `unread-stores`, `slot-halves-unread`, `promote-unread` | `-O1` | a store to a frame slot whose bytes no path from it reads goes, and the slot that has one width then is a value; slots of at most 64 bytes |
 | `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`), a clamp both of its choices, `a < b && c < d` of floats one value; `bit ? -x : x` of floats the bit xor'ed into the sign (x86-64); not a choice of where the next round of a loop loads from |
 | `unroll-converted`, `simplify-unrolled`*, `unroll-folded`*, `simplify-folded`* | `-O1` | unrolling of loops if-conversion made straight |
@@ -239,6 +239,8 @@ last unmarked one changed the function.
 | `falling-indexes` | `-O1` | x86-64: what is left of a number when a loop's counter is taken from it (`r[k - i]`) counts down by itself |
 | `common-values` | `-O1` | x86-64: an integer that a dominating instruction has made is that one's: what the loop rows above made more than once |
 | `dead-values` | `-O1` | what the rows above left without a reader goes |
+| `assumptions` | `-O1` | a branch to `__builtin_unreachable`, or what `__builtin_assume` and `[[assume]]` make of a false condition, goes once the simplifier has read it |
+| `merge-traps` | `-O1` | equal blocks that end in a trap are one: the reports of a library's checks after inlining |
 | `cold-blocks` | `-O1` | blocks from which every path traps and landing pads are marked `cold`; the layout puts them behind the others |
 
 After the table: register allocation (`vir/register-allocation.cpp`,

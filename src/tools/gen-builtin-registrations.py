@@ -409,7 +409,7 @@ SEMA2_FAMILIES = {
     'Parity': ('Parity',), 'FFS': ('Ffs',), 'Clrsb': ('Clrsb',),
     'BSwap': ('Bswap',), 'Bitreverse': ('Bitreverse',),
     'RotateLeft': ('RotateLeft',), 'RotateRight': ('RotateRight',),
-    'Trap': ('Trap',), 'Unreachable': ('Trap',), 'VerboseTrap': ('Trap',),
+    'Trap': ('Trap',), 'Unreachable': ('Unreachable',), 'VerboseTrap': ('Trap',),
     'Debugtrap': ('Debugtrap',), 'Assume': ('Assume',),
     'ClearCache': ('ClearCache',),
     'AssumeSeparateStorage': ('Discard',),

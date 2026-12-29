@@ -420,6 +420,11 @@ inline bool x64_indexed_load_is_folded(const Record *r)
     return r->opcode == X64OpLdx && r->registers[2] == X64IndexedLoadFolded;
 }
 
+/* an X64OpExt's unused second register field: its register is read once, by the record that reads it next */
+inline constexpr uint8_t X64ExtensionDiesAtReader = 0xfe;
+
+/* zero extension k, whose only reader tests it for zero: the test reads the narrow register itself (copies.cpp) */
+VPRIV bool x64_extension_test_fold_at(CodegenContext *e, uint32_t k);
 /* load k folded into its only reader, as X64OpAlum or X64OpCmpm (copies.cpp) */
 VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k);
 /* load k folded into the call or the tail call through what it loads */
