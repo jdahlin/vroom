@@ -460,6 +460,14 @@ not is functions inlined: two of the inliner's rules were missing, and need no p
 - **Done**: `-O3`'s limits, 250 for a call and 525 for one in a loop of a loop, where `-O2`'s were used at both.  V8 is built
   at `-O3`.
 
+- **What these two cost, and the ten files did not show**: a whole `d8` went from 47.5 to 75.5 MB of `.text`, 28 MB of it in
+  196 functions of Turboshaft.  Its reducers call each other with a constant for the kind of operation, so each copy was
+  judged small, and only direct recursion was stopped: wrappers of 56 instructions held 434 copies.  A call now knows
+  which functions' copies it is from (`Histories`, LLVM's inline history), which took the rule for direct recursion's place.
+  `block-instrumentation-phase` went from 30.0 to 1.2 MB, and is the eleventh file of `vtest code-size`.
+- **Measured on that `d8`**, before the histories, `v++` before both / after / clang, in millions of cycles: parsing 309 / 289 / 273,
+  JSON 901 / 900 / 804, garbage collection 1,921 / 1,904 / 1,819, runtime functions 1,115 / 1,092 / 1,092.  `mjsunit`: 9,416 of 9,416.
+
 **Counted** in nine of the ten files of `vtest code-size` at `-O2` (without `json-parser`, which
 needs `-msse3`), 523,497 instructions with 24,803 calls:
 

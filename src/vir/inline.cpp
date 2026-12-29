@@ -23,7 +23,9 @@
 
 #include <algorithm>
 #include "common/keep-extremum.h"
+#include "common/hash-table.h"
 #include "common/scoped-cleanup.h"
+#include "common/vector.h"
 #include "common/span.h"
 #include <array>
 #include <stdlib.h>
@@ -431,9 +433,60 @@ bool may_unwind(const vir::Insn &in)
            !(in.flags & (vir::VirInsnFlagCallPure | vir::VirInsnFlagCallConst));
 }
 
+/* which functions' copies a call is from, one inside the other: a call that is from a copy of g has none of g made for
+   it, or two functions that call each other would be copied in turn until the caller is full (LLVM's inline history).
+   A copied call is known by its signature's list, which it alone has and canon leaves where it is */
+class Histories
+{
+  public:
+    /* the calls copied for call `from` of symbol are from this */
+    uint32_t add(const vir::Insn &from, uint32_t symbol)
+    {
+        copies.push_back({.symbol = symbol, .outer = of(from)});
+        return copies.size();
+    }
+    void note(const vir::Insn &call, uint32_t history)
+    {
+        calls[call.b] = history;
+    }
+    bool has(const vir::Insn &call, uint32_t symbol) const
+    {
+        for (uint32_t at = of(call); at; at = copies[at - 1].outer)
+            if (copies[at - 1].symbol == symbol)
+                return true;
+        return false;
+    }
+
+    Histories() = default;
+    Histories(const Histories &) = delete;
+    Histories &operator=(const Histories &) = delete;
+    ~Histories()
+    {
+        copies.release();
+        calls.release();
+    }
+
+  private:
+    struct Copy {
+        uint32_t symbol = 0;
+        uint32_t outer = 0; /* the copy that it is in (+1), 0 none */
+    };
+    uint32_t of(const vir::Insn &call) const
+    {
+        const auto found = calls.find(call.b);
+        if (found == calls.end())
+            return 0;
+        return found->second;
+    }
+
+    common::vector<Copy> copies;
+    common::unordered_map<uint32_t, uint32_t> calls;
+};
+
 struct Splicer {
     vir::Function *f;
     vir::Editor &edit;
+    Histories &histories;
 
     uint32_t extra(const uint32_t *w, uint32_t n)
     {
@@ -476,6 +529,7 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
 {
     const vir::Function *g = s.callee;
     const vir::Insn call = f->insns[s.insn];
+    const uint32_t history = histories.add(call, f->insns[call.a].a);
     bool invoke = call.op == vir::Op::Invoke;
     uint32_t normal = 0, unwind = 0;
     if (invoke) {
@@ -620,6 +674,7 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                         static_cast<uint16_t>(~vir::VirInsnFlagCallMusttail);
                 in.b = extra(&g->extra[from.b],
                              signature_length(g->extra, from.b));
+                histories.note(in, history);
                 uint32_t n = g->extra[from.c];
                 in.c = extra(&g->extra[from.c], n + 1);
                 for (uint32_t p = 0; !vir::is_failed() && p < n; p++)
@@ -662,19 +717,6 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
 }
 
 /* the calls of f to replace, in block order */
-/* g calls the function it was asked for by symbol: expanding it again in
-   its own copy would unroll the recursion until the caller is full */
-bool calls_symbol(const vir::Function *g, uint32_t symbol)
-{
-    for (uint32_t i = g->constant_count; i < g->insn_count; i++) {
-        const vir::Insn &in = g->insns[i];
-        if (vir::op_is_call(in.op) && g->insns[in.a].op == vir::Op::Symaddr &&
-            g->insns[in.a].a == symbol)
-            return true;
-    }
-    return false;
-}
-
 /* g's instructions with those of the callees it would inline in turn (a copy of g in a caller
    brings them all, as LLVM's bottom-up sizes), `budget` calls deep and wide at most.
    Past `most` it is not counted on: the caller has no room for it */
@@ -757,7 +799,8 @@ constexpr uint64_t COLD_SITE_FACTOR = 50;
 constexpr uint64_t HOT_SITE_FACTOR = 60;
 
 uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
-                    ExpandedSizes &sizes, Site *sites, uint32_t max, bool first)
+                    ExpandedSizes &sizes, const Histories &histories,
+                    Site *sites, uint32_t max)
 {
     CallResults projections(f);
     /* (the instructions the function has once canon has dropped the dead
@@ -808,9 +851,7 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                 (size > SMALL_CALLER_FACTOR * host.caller_max ||
                  !is_small_leaf(g)))
                 continue;
-            /* (a recursive callee is copied into f once: the calls its copy
-               holds stay calls, as LLVM's inliner leaves them) */
-            if (!first && calls_symbol(g, f->insns[in.a].a))
+            if (histories.has(in, f->insns[in.a].a))
                 continue;
             Shape shape = shape_of(g);
             if (!shape.usable || (shape.resumes && in.op == vir::Op::Invoke) ||
@@ -1036,7 +1077,7 @@ bool has_site(const vir::Function *f, const vir::InlineHost &host)
 }
 
 uint32_t round_run(vir::Function *f, const vir::InlineHost &host,
-                   ExpandedSizes &sizes, bool first)
+                   ExpandedSizes &sizes, Histories &histories)
 {
     constexpr uint32_t SITE_MAX = 512;
     auto *sites = static_cast<Site *>(malloc(SITE_MAX * sizeof(Site)));
@@ -1044,7 +1085,7 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host,
         common::out_of_memory();
     called_variables_resolve(f);
     outer_pads_split(f, host);
-    uint32_t count = sites_find(f, host, sizes, sites, SITE_MAX, first);
+    uint32_t count = sites_find(f, host, sizes, histories, sites, SITE_MAX);
     if (!count) {
         free(sites);
         return 0;
@@ -1084,7 +1125,7 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host,
     f->flags &= ~static_cast<uint32_t>(vir::VirFunctionFlagExposure);
     {
         vir::Editor edit(f);
-        Splicer splicer = {.f = f, .edit = edit};
+        Splicer splicer = {.f = f, .edit = edit, .histories = histories};
         uint32_t next = 0;
         for (uint32_t b = 0; b < old_blocks && next < count; b++) {
             vir::Block block = f->blocks[b];
@@ -1496,12 +1537,13 @@ uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
 {
     uint32_t made = 0;
     ExpandedSizes sizes(host);
+    Histories histories;
     for (uint32_t r = 0; r < host.rounds && !vir::is_failed(); r++) {
         if (host.never_returns && calls_end(f, host) && !vir::canon(f)) {
             vir::context_get()->fail = true;
             break;
         }
-        uint32_t n = round_run(f, host, sizes, r == 0);
+        uint32_t n = round_run(f, host, sizes, histories);
         if (!n)
             break;
         made += n;

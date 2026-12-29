@@ -45,6 +45,8 @@ const auto UNITS = std::to_array<Unit>({
     {.name = "js-objects", .limit = 1.26},
     {.name = "elements", .limit = 1.22},
     {.name = "runtime-object", .limit = 1.19},
+    /* (reducers that call each other: what recursion does to inlining) */
+    {.name = "block-instrumentation-phase", .limit = 1.46},
 });
 
 constexpr const char *FLAGS =

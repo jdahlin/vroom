@@ -93,7 +93,7 @@ build/linux/src/vtest code-size --bless       # count clang's code again (the on
 A file fails when it has more instructions than its limit times clang's; lower the limit in the change that makes
 the code smaller.  The other kinds are printed and not judged.  It is not in CI: the files are in
 `work/testsuites/v8-units`, made from the V8 port's build tree (`packages/`): take a file's command from
-`ninja -t commands obj/v8_base_without_compiler/NAME.o` and run it with `-E -o NAME.ii` for `-c -o NAME.o`.  Keep the
+`ninja -t commands obj/v8_base_without_compiler/NAME.o` (`v8_compiler/` for `block-instrumentation-phase`) and run it with `-E -o NAME.ii` for `-c -o NAME.o`.  Keep the
 line markers (no `-P`): they say which code is a system header's.
 
 ## Selecting and running cases
