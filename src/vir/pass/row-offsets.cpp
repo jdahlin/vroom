@@ -18,6 +18,7 @@
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 namespace vir
 {
@@ -75,7 +76,7 @@ bool row_of(const vir::Function *f, const uint32_t *uses, uint32_t i, Row *row)
 
 bool row_offsets_run(vir::Function *f, vir::PassContext *ctx)
 {
-    if (f->target != vir::Target::X8664linux)
+    if (!vir::target_traits(f).scaled_addresses)
         return false;
     uint32_t *uses = f->scratch;
     const uint32_t blocks = f->block_count;

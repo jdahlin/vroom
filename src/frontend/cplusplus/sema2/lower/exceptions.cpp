@@ -47,6 +47,7 @@ void Lowering::begin_unwinding(bool terminates)
     try_handlers.resize(0);
     try_regions.resize(0);
     pending_gotos.resize(0);
+    returned_in = none_value;
     function_serial++;
     deallocations.resize(0);
     deallocation_arguments.resize(0);

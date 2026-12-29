@@ -1005,7 +1005,7 @@ bool wasm_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         codegen_constructor_entry_append(c, b, s, true);
     main_wrapper_append(c, b, s);
     e->unit->function_total++;
-    em_switch_values_emit(e);
+    function_data_emit(e);
     codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
     return true;
 }

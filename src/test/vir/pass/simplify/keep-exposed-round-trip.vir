@@ -1,0 +1,37 @@
+; FORMAT: diff
+-; i2p of a pointer's address is the pointer, but not `exposed`: what is added to it may lead to another object
+-; (SPEC-vir.md 6.7).
+-; PASSES: canon,simplify
+-; CHANGES: yes
+vir 1
+target x86_64-linux
+-sig %one = (int) -> int
++sig %s0 = (int) -> int
+
+-func @f %one {
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0
+  v1:i64 = p2i v0
+  v2:ptr = i2p v1 exposed
+  v3:ptr = ptradd v2, 8
+-  v4:i64 = load.8u v3 align 1
++  v4:i64 = load.8u v3
+  ret v4
+}
++
+-func @g %one {
++func @g %s0 {
+b0:
+  v0:ptr = param 0.0
+-  v1:i64 = p2i v0
+-  v2:ptr = i2p v1
+-  v3:ptr = ptradd v2, 8
++  v1:ptr = ptradd v0, 8
+-  v4:i64 = load.8u v3 align 1
++  v2:i64 = load.8u v1
+-  ret v4
++  ret v2
+}
++; pass simplify @f: unchanged
++; pass simplify @g: changed, 3 instructions

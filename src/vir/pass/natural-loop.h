@@ -5,10 +5,27 @@
  * header alone.  Needs the dominators (vir::dominators_build).
  */
 #pragma once
+#include "vir/alias.h"
 #include "vir/vir.h"
 
 namespace vir
 {
+
+/* what a round adds to header parameter p that is `next` in the round after: a constant but 0 */
+inline bool loop_step(const vir::Function *f, uint32_t p, uint32_t next,
+                      int64_t *step)
+{
+    const vir::Insn &in = f->insns[next];
+
+    if ((in.op != vir::Op::Add && in.op != vir::Op::Ptradd &&
+         in.op != vir::Op::Sub) ||
+        in.a != p || !vir::alias::signed_constant(f, in.b, step) || !*step ||
+        *step == INT64_MIN)
+        return false;
+    if (in.op == vir::Op::Sub)
+        *step = -*step;
+    return true;
+}
 
 struct LoopFinder {
     vir::Function *f = nullptr;
@@ -18,22 +35,14 @@ struct LoopFinder {
 
     bool dominates(uint32_t a, uint32_t b) const
     {
-        const vir::Block *x = &f->blocks[a], *y = &f->blocks[b];
-
-        return x->preorder <= y->preorder && y->preorder <= x->preorder_last;
+        return vir::block_dominates(f, a, b);
     }
 
-    /* some block is a loop's header */
-    bool has_loops() const
+    /* v does not change in the loop found last: a constant, or made outside it */
+    bool is_outside(uint32_t v) const
     {
-        for (uint32_t b = 0; b < f->block_count; b++) {
-            const vir::Block &k = f->blocks[b];
-
-            for (uint32_t i = 0; i < k.predecessor_count; i++)
-                if (dominates(b, f->extra[k.predecessor_first + i]))
-                    return true;
-        }
-        return false;
+        return v < f->constant_count ||
+               in_loop[vir::block_holding(f, v)] != stamp;
     }
 
     /* the loop of header h: its blocks into queue, in_loop marked with a new stamp, the block in

@@ -23,6 +23,8 @@
 #include <array>
 
 #include "../vir-internal.h"
+#include "natural-loop.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 
@@ -39,23 +41,6 @@ struct Loop {
     uint32_t pointer_count = 0;
     std::array<uint32_t, PTR_PARAMETERS> pointer = {}; /* parameter indices */
 };
-
-bool ptr_dominates(const vir::Function *f, uint32_t a, uint32_t b)
-{
-    const vir::Block *x = &f->blocks[a], *y = &f->blocks[b];
-
-    return x->preorder <= y->preorder && y->preorder <= x->preorder_last;
-}
-
-bool ptr_constant(const vir::Function *f, uint32_t v, uint64_t *k)
-{
-    const vir::Insn *c = &f->insns[v];
-
-    if (v >= f->constant_count || c->op != vir::Op::Iconst)
-        return false;
-    *k = c->b | static_cast<uint64_t>(c->c) << 32;
-    return true;
-}
 
 /* argument j of the br that ends block b */
 uint32_t ptr_argument(const vir::Function *f, uint32_t b, uint32_t j)
@@ -75,10 +60,10 @@ bool ptr_is_counter(const vir::Function *f, const Loop &loop, uint32_t j)
     if (f->insns[i].type != vir::Type::I32 &&
         f->insns[i].type != vir::Type::I64)
         return false;
-    if (!ptr_constant(f, init, &k) || k)
+    if (!vir::alias::integer_constant(f, init, &k) || k)
         return false;
-    if (a->op != vir::Op::Add || a->a != i || !ptr_constant(f, a->b, &k) ||
-        (k & 0xffffffffu) != 1)
+    if (a->op != vir::Op::Add || a->a != i ||
+        !vir::alias::integer_constant(f, a->b, &k) || (k & 0xffffffffu) != 1)
         return false;
     if (f->insns[i].type == vir::Type::I32)
         return a->flags & vir::VirInsnFlagNsw;
@@ -90,11 +75,9 @@ bool ptr_is_pointer(const vir::Function *f, const Loop &loop, uint32_t j)
 {
     uint32_t p = f->blocks[loop.header].first + j,
              next = ptr_argument(f, loop.latch, j);
-    const vir::Insn *a = &f->insns[next];
-    uint64_t k = 0;
+    int64_t step = 0;
 
-    return f->insns[p].type == vir::Type::Ptr && a->op == vir::Op::Ptradd &&
-           a->a == p && ptr_constant(f, a->b, &k);
+    return f->insns[p].type == vir::Type::Ptr && loop_step(f, p, next, &step);
 }
 
 bool ptr_find(const vir::Function *f, Loop *loop)
@@ -111,10 +94,11 @@ bool ptr_find(const vir::Function *f, Loop *loop)
 
         *loop = Loop{};
         loop->header = h;
-        if (ptr_dominates(f, h, p0) && !ptr_dominates(f, h, p1)) {
+        if (vir::block_dominates(f, h, p0) && !vir::block_dominates(f, h, p1)) {
             loop->latch = p0;
             loop->pre = p1;
-        } else if (ptr_dominates(f, h, p1) && !ptr_dominates(f, h, p0)) {
+        } else if (vir::block_dominates(f, h, p1) &&
+                   !vir::block_dominates(f, h, p0)) {
             loop->latch = p1;
             loop->pre = p0;
         } else {
@@ -168,7 +152,7 @@ uint32_t ptr_make(vir::Editor &ed, const vir::Function *f, const Loop &loop,
     uint64_t step = 0;
     uint32_t offset = wide;
 
-    ptr_constant(f, f->insns[next].b, &step);
+    vir::alias::integer_constant(f, f->insns[next].b, &step);
     if (step != 1) {
         uint32_t scale =
             ed.insert(vir::Insn{.op = vir::Op::Iconst,
@@ -209,7 +193,7 @@ bool ptr_apply(vir::Function *f, vir::PassContext *ctx, const Loop &loop)
         bool any = false, widened = false;
         uint32_t wide = i;
 
-        if (!ptr_dominates(f, h, b))
+        if (!vir::block_dominates(f, h, b))
             continue;
         for (uint32_t q = 0; q < loop.pointer_count; q++)
             any = any || ptr_reads(f, b, parameter[q]);

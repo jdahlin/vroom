@@ -23,6 +23,7 @@
 #include "simplify/simplify-internal.h"
 #include "vir/alias.h"
 #include "vir/edit.h"
+#include "vir/target-traits.h"
 #include "common/scoped-cleanup.h"
 #include "port/reserve.h"
 
@@ -114,7 +115,7 @@ void state_init(State *state, vir::Function *f, const vir::PassContext *ctx)
     *state = {};
     state->f = f;
     state->host = ctx->simplify_host;
-    state->x64 = f->target == vir::Target::X8664linux;
+    state->traits = &vir::target_traits(f);
     if (ctx->x86_operator_code) {
         thread_local BitwiseCodes codes; /* (looked up by name: once) */
         if (!codes.known)
@@ -210,7 +211,8 @@ bool uses_count(State *state)
             if (!has_memcmp && in->op == vir::Op::Call && state->host)
                 has_memcmp = state->host->named_memcmp(state->host->host,
                                                        &f->insns[in->a]);
-            if (in->op == vir::Op::I2p)
+            if (in->op == vir::Op::I2p &&
+                !(in->flags & vir::VirInsnFlagExposed))
                 pointer_copies[in->a]++;
             if (!q)
                 break;
@@ -307,7 +309,8 @@ void address_offsets_fold(State *state)
             uint32_t w = 1u << vir::insn_width_log2(in.flags);
             int64_t k = 0;
 
-            if ((in.op != vir::Op::Load && in.op != vir::Op::Store) ||
+            if ((in.op != vir::Op::Load && in.op != vir::Op::Store &&
+                 in.op != vir::Op::Aload && in.op != vir::Op::Astore) ||
                 q >= state->value_count || state->resolve(q) != q ||
                 (in.op == vir::Op::Load && !state->use_counts[q] &&
                  !(in.flags & vir::VirInsnFlagVol)))
@@ -695,8 +698,7 @@ bool constant_data_load_value(State *state, uint32_t q, uint32_t *value)
     const bool is_float =
         in.type == vir::Type::F32 || in.type == vir::Type::F64;
     if ((in.type != vir::Type::I32 && in.type != vir::Type::I64 &&
-         in.type != vir::Type::Ptr && !is_float) ||
-        !state->host || !state->host->constant_data)
+         in.type != vir::Type::Ptr && !is_float))
         return false;
     Address address = {};
     address_decompose(state, in.a, &address);
@@ -704,11 +706,24 @@ bool constant_data_load_value(State *state, uint32_t q, uint32_t *value)
         return false;
     const vir::Insn &base = state->f->insns[address.base];
     vir::ConstantData data = {};
-    if (base.op != vir::Op::Symaddr ||
-        !state->host->constant_data(
-            state->host->host, base.a,
-            address.off + static_cast<int64_t>(uint64_t{base.c} << 32 | base.b),
-            width, &data))
+    if (base.op == vir::Op::Data) {
+        const uint32_t *words = &state->f->extra[base.a];
+        if (address.off < 0 ||
+            static_cast<uint64_t>(address.off) + width > uint64_t{*words} * 4)
+            return false;
+        uint64_t bytes = 0;
+        for (uint32_t i = 0; i < width; i++)
+            bytes |= uint64_t{vir::data_byte(
+                         words, static_cast<uint64_t>(address.off) + i)}
+                     << (8 * i);
+        data.value = static_cast<int64_t>(bytes);
+    } else if (!state->host || !state->host->constant_data ||
+               base.op != vir::Op::Symaddr ||
+               !state->host->constant_data(
+                   state->host->host, base.a,
+                   address.off +
+                       static_cast<int64_t>(uint64_t{base.c} << 32 | base.b),
+                   width, &data))
         return false;
     if (data.is_address) {
         const auto addend = static_cast<uint64_t>(data.value);
@@ -737,41 +752,6 @@ bool constant_data_load_value(State *state, uint32_t q, uint32_t *value)
 
 namespace
 {
-
-constexpr uint64_t COPY_BYTES_MAX = 128; /* of a call that becomes a memcpy */
-
-/* a memcpy call whose length became a constant (an inlined class's constructor from an
-   initializer list) and whose result nothing reads is the copy: no call, and the address of a
-   local goes nowhere */
-void memcpy_call_fold(State *state, uint32_t q)
-{
-    vir::Function *f = state->f;
-    const vir::Insn call = f->insns[q];
-    int64_t length = 0;
-
-    if (q >= state->value_count || f->extra[call.c] != 3 ||
-        state->use_counts[q])
-        return;
-    const uint32_t to = state->resolve(f->extra[call.c + 1]),
-                   from = state->resolve(f->extra[call.c + 2]),
-                   bytes = state->resolve(f->extra[call.c + 3]);
-    if (!value_integer_constant(state, bytes, &length) || length < 0 ||
-        static_cast<uint64_t>(length) > COPY_BYTES_MAX ||
-        f->insns[bytes].type != vir::Type::I64 ||
-        f->insns[to].type != vir::Type::Ptr ||
-        f->insns[from].type != vir::Type::Ptr ||
-        state->host->library_function(state->host->host, &f->insns[call.a]) !=
-            vir::LibraryFunction::Memcpy)
-        return;
-    f->insns[q] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
-    if (length)
-        f->insns[q] = vir::Insn{.op = vir::Op::Memcpy,
-                                .type = vir::Type::Void,
-                                .flags = 0,
-                                .a = to,
-                                .b = from,
-                                .c = bytes};
-}
 
 /* strlen of a string literal is its length, and strcpy of a short one whose result nothing
    reads is a copy of its bytes: what an inlined argument makes known only here
@@ -963,6 +943,61 @@ void negated_branches_swap(State *state)
     }
 }
 
+/* the condition `v` asks only whether a field of a word is zero, (x >> k) & m: x & (m << k) says the same without
+   the shift, and a target tests x with it.  (For a mask that is an immediate everywhere) */
+void tested_field_unshift(State *state, uint32_t v)
+{
+    vir::Function *f = state->f;
+    const vir::Insn mask = f->insns[v];
+    int64_t bits = 0, count = 0;
+
+    if (mask.op != vir::Op::And || state->use_counts[v] != 1 ||
+        (mask.type != vir::Type::I32 && mask.type != vir::Type::I64) ||
+        !value_integer_constant(state, state->resolve(mask.b), &bits) ||
+        bits <= 0 || bits > INT32_MAX)
+        return;
+    /* (of the low half of a wide word too) */
+    uint32_t reader = v, shift = state->resolve(mask.a);
+    if (f->insns[shift].op == vir::Op::Trunc && state->use_counts[shift] == 1)
+        reader = shift, shift = state->resolve(f->insns[shift].a);
+    const vir::Insn field = f->insns[shift];
+    if ((field.op != vir::Op::Lshr && field.op != vir::Op::Ashr) ||
+        state->use_counts[shift] != 1 ||
+        (reader == v && field.type != mask.type) ||
+        !value_integer_constant(state, state->resolve(field.b), &count) ||
+        count <= 0 || count > 30 || bits > INT32_MAX >> count)
+        return;
+    const uint32_t moved = constant_integer(state, mask.type, bits << count);
+    if (!moved)
+        return;
+    const uint32_t word = state->resolve(field.a);
+    use_count_increment(state, word), use_count_increment(state, moved);
+    use_count_decrement(state, shift), use_count_decrement(state, mask.b);
+    f->insns[reader].a = word;
+    f->insns[v].b = moved;
+}
+
+void tested_fields_unshift(State *state)
+{
+    vir::Function *f = state->f;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        for (uint32_t q = state->first[b]; q; q = state->next[q]) {
+            const vir::Insn &in = f->insns[q];
+            int64_t k = 0;
+            if (state->forward[q] != q)
+                continue;
+            if (in.op == vir::Op::Select ||
+                (in.op == vir::Op::Icmp && (in.flags & 15) < 2 &&
+                 value_integer_constant(state, state->resolve(in.b), &k) && !k))
+                tested_field_unshift(state, state->resolve(in.a));
+        }
+        const uint32_t t = vir::block_terminator(f, b);
+        if (t && f->insns[t].op == vir::Op::Brif)
+            tested_field_unshift(state, state->resolve(f->insns[t].a));
+    }
+}
+
 /* a flag that a loop's round turns over, j != 1 passed for the j that is 0 or 1, is j ^ 1: a cycle
    a round for the three of a compare, its setcc and an extension (Misc/whetstone).  Behind the
    other rules, which make the compare of what was written (`if (j == 1) j = 0; else j = 1;`) */
@@ -1001,7 +1036,7 @@ void flags_flip(State *state)
     }
 }
 
-/* a branch on a value that a branch above it decided is one on a constant (condition-merge makes
+/* a branch on a value that a branch above it decided is one on a constant (thread-branches makes
    it a jump) */
 void repeated_branches_fold(State *state)
 {
@@ -1035,11 +1070,8 @@ void library_calls_fold(State *state, bool has_memcmp)
         return;
     for (uint32_t b = 0; b < f->block_count; b++)
         for (uint32_t q = state->first[b]; q; q = state->next[q])
-            if (f->insns[q].op == vir::Op::Call && state->forward[q] == q) {
-                memcpy_call_fold(state, q);
-                if (f->insns[q].op == vir::Op::Call)
-                    literal_string_call_fold(state, q);
-            }
+            if (f->insns[q].op == vir::Op::Call && state->forward[q] == q)
+                literal_string_call_fold(state, q);
     for (uint32_t b = 0; has_memcmp && b < f->block_count; b++) {
         for (uint32_t q = state->first[b]; q; q = state->next[q])
             if (f->insns[q].op == vir::Op::Icmp && state->forward[q] == q)
@@ -1168,6 +1200,37 @@ bool unread_invokes_fold(vir::Function *f)
     return any;
 }
 
+/* where switch `in` goes when its selector is a constant; NONE: it is not one, or a block whose address
+   is taken would lose an edge */
+uint32_t switch_constant_target(const vir::Function *f, const vir::Insn &in)
+{
+    const vir::Insn &selector = f->insns[in.a];
+
+    if (selector.op != vir::Op::Iconst)
+        return NONE;
+    uint64_t value = selector.b;
+    if (selector.type == vir::Type::I64)
+        value |= uint64_t{selector.c} << 32;
+    uint32_t target = in.b;
+    const uint32_t count = vir::switch_count(f, &in);
+    for (uint32_t k = 0; k < count; k++) {
+        const vir::SwitchCase c = vir::switch_case_get(f, &in, k);
+
+        if (value >= c.lo && value <= c.hi)
+            target = c.block;
+    }
+    if (target != in.b && (f->blocks[in.b].flags & vir::VirBlockFlagAddr))
+        return NONE;
+    for (uint32_t k = 0; k < count; k++) {
+        const uint32_t dropped = vir::switch_case_get(f, &in, k).block;
+
+        if (dropped != target &&
+            (f->blocks[dropped].flags & vir::VirBlockFlagAddr))
+            return NONE;
+    }
+    return target;
+}
+
 bool constant_branches_fold(vir::Function *f)
 {
     bool any = false;
@@ -1175,6 +1238,15 @@ bool constant_branches_fold(vir::Function *f)
     for (uint32_t b = 0; b < f->block_count; b++) {
         uint32_t t = vir::block_terminator(f, b);
 
+        if (t && f->insns[t].op == vir::Op::Switch) {
+            const uint32_t target = switch_constant_target(f, f->insns[t]);
+            if (target == NONE)
+                continue;
+            f->insns[t] = vir::Insn{
+                .op = vir::Op::Br, .type = vir::Type::Void, .a = target};
+            any = true;
+            continue;
+        }
         if (!t || f->insns[t].op != vir::Op::Brif ||
             f->insns[f->insns[t].a].op != vir::Op::Iconst)
             continue;
@@ -1281,6 +1353,7 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
         address_offsets_fold(&state);
         repeated_branches_fold(&state);
         negated_branches_swap(&state);
+        simplify::tested_fields_unshift(&state);
         flags_flip(&state);
         dead_remove(&state, false);
         library_calls_fold(&state, has_memcmp);

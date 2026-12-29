@@ -44,6 +44,7 @@
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 #include "accessed-bytes.h"
 
 namespace vir
@@ -140,7 +141,7 @@ bool Merger::pays(const Pending *run, uint32_t n, uint32_t size) const
     if (size <= 4)
         return true;
     if (size == 16)
-        return f->target == vir::Target::X8664linux &&
+        return vir::target_traits(f).joins_doubles &&
                (n >= 3 || !is_immediate(f->insns[run[0].value]) ||
                 !is_immediate(f->insns[run[1].value]));
     uint64_t whole = 0;

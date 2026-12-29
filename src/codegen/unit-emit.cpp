@@ -217,7 +217,7 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
 /* (after the stitch: the chunks point into e->out) */
 static void ecx_free(CodegenContext *e, port::JobRegion *r)
 {
-    em_switch_values_reset(e);
+    e->function_data.release();
     cc::Unit *c = e->compile_context;
 
     /* written before read (put, newlabel, the case collection, ...): handed back as is */

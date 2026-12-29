@@ -503,6 +503,9 @@ class Function : public Declaration
     /* a member function that is inline by a declaration after its class's
        definition alone ([dcl.inline]/5 allows it): not so at the class */
     bool is_inline_out_of_class() const;
+    /* ... of one instantiated: its template's, the function itself being
+       made in each unit that uses it */
+    bool is_declared_inline() const;
     bool is_declared_outside() const;
     /* [class.static.mfct]: a static member function, of no object */
     bool is_static_member() const;

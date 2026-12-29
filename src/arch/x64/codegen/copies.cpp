@@ -60,6 +60,7 @@ static unsigned x64_copy_fields(const Record *i)
     case X64OpBt:
     case X64OpCmpi:
     case X64OpTest:
+    case X64OpTesti:
     case X64OpBsf:
     case X64OpBsr:
     case X64OpPopcnt:

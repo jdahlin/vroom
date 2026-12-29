@@ -33,6 +33,7 @@
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 namespace vir::aggregate_copy
 {
@@ -877,13 +878,9 @@ namespace
 
 /* arm64 copies in 8-byte pairs at best, so 32 bytes split cost nothing; x86-64 copies 16 bytes
    at once (movups), so past 16 a split doubles the moves (suites: -O2 +486 instructions at 32) */
-constexpr int64_t SPLIT_BYTES_MAX = 32;
-
 int64_t split_bytes_max(const vir::Function *f)
 {
-    if (f->target == vir::Target::X8664linux)
-        return 16;
-    return SPLIT_BYTES_MAX;
+    return vir::target_traits(f).split_copy_bytes;
 }
 
 bool copies_remove(vir::Function *f, vir::PassContext *ctx);

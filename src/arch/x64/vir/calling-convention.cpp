@@ -571,6 +571,11 @@ void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         if (x64_vir_shuffle_in_place(f, *i))
             x->flags |= vir::VirConstraintFlagTied;
         break;
+    case vir::Op::Select:
+        /* (cmov writes over one of its two values, with the condition either way around) */
+        if (!vir::register_class(i->type))
+            x->flags |= vir::VirConstraintFlagOverChoice;
+        break;
     case vir::Op::Mul:
         /* (by a constant, lea and imul have a destination of their own; shl has none) */
         if (!(x->mem & 2) || std::has_single_bit(static_cast<uint64_t>(k)))

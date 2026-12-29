@@ -1,5 +1,5 @@
 /* byte-order.h: which byte of which value each byte of an integer is, through ors and additions whose
-   bytes do not overlap, shifts by whole bytes and masks of whole bytes (byte-swap, byte-loads).
+   bytes do not overlap, shifts by whole bytes and masks of whole bytes (byte-order, byte-loads).
    Anything else is a value of its own, and so is what has several readers, which also bounds the
    search: each value has one way to it. */
 #ifndef VIR_PASS_BYTE_ORDER_H
@@ -30,15 +30,6 @@ struct ByteOrder {
     const vir::Function *f;
     const uint8_t *uses;
 
-    bool constant(uint32_t v, uint64_t *k) const
-    {
-        const vir::Insn &in = f->insns[v];
-
-        if (v >= f->constant_count || in.op != vir::Op::Iconst)
-            return false;
-        *k = in.b | static_cast<uint64_t>(in.c) << 32;
-        return true;
-    }
     ByteSources itself(uint32_t v) const;
     ByteSources find(uint32_t v, uint32_t depth) const;
     ByteSources operand(uint32_t v, uint32_t depth) const;
@@ -50,15 +41,38 @@ struct ByteOrder {
                        ByteSources *out);
 };
 
+/* the bytes of v above the first so many are zero */
+inline uint32_t bytes_not_zero(const vir::Function *f, uint32_t v)
+{
+    uint32_t size = vir::type_size(f->insns[v].type);
+
+    /* (an extension of an extension, or of a masked value) */
+    while (v >= f->constant_count) {
+        const vir::Insn &in = f->insns[v];
+        const bool is_signed = in.flags & vir::VirInsnFlagMs;
+        uint64_t mask = 0;
+
+        if (in.op == vir::Op::Load && !is_signed)
+            return std::min(size, vir::alias::access_bytes(f, &in));
+        if (in.op == vir::Op::Ext && !is_signed)
+            size = std::min(size, 1u << vir::insn_width_log2(in.flags));
+        else if (in.op == vir::Op::And &&
+                 vir::alias::integer_constant(f, in.b, &mask) && mask == 0xff)
+            size = 1;
+        else if (in.op == vir::Op::And && mask == 0xffff)
+            size = std::min(size, 2u);
+        else
+            break;
+        v = in.a;
+    }
+    return size;
+}
+
 inline ByteSources ByteOrder::itself(uint32_t v) const
 {
-    const vir::Insn &in = f->insns[v];
-    uint32_t size = vir::type_size(in.type);
+    const uint32_t size = bytes_not_zero(f, v);
     ByteSources out;
 
-    if (v >= f->constant_count && in.op == vir::Op::Load &&
-        !(in.flags & vir::VirInsnFlagMs))
-        size = std::min(size, vir::alias::access_bytes(f, &in));
     for (uint32_t i = 0; i < 8; i++) {
         out.source[i] = v;
         out.from[i] = ZERO;
@@ -152,12 +166,13 @@ inline ByteSources ByteOrder::find(uint32_t v, uint32_t depth) const
     }
     case vir::Op::Shl:
     case vir::Op::Lshr:
-        if (constant(in.b, &k) &&
+        if (vir::alias::integer_constant(f, in.b, &k) &&
             shifted(operand(in.a, depth), k, in.op == vir::Op::Shl, size, &out))
             return out;
         break;
     case vir::Op::And:
-        if (constant(in.b, &k) && masked(operand(in.a, depth), k, size, &out))
+        if (vir::alias::integer_constant(f, in.b, &k) &&
+            masked(operand(in.a, depth), k, size, &out))
             return out;
         break;
     case vir::Op::Ext:

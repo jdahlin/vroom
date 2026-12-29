@@ -1,6 +1,6 @@
 /* Vectors and points put together of floats, and taken apart again: loads side by side in any order
  * (vir/pass/lane-moves.cpp), four values joined by halves, one lane inserted at a time, and
- * classes of two floats passed whole and changed by half (vir/pass/slot-halves.cpp). */
+ * classes of two floats passed whole and changed by half (vir/pass/slot-promotion.cpp). */
 typedef float V __attribute__((vector_size(16)));
 struct alignas(16) F4 { float v[4]; };
 struct P { float x, y; };

@@ -30,24 +30,6 @@ uint32_t access_bytes(const vir::Function *f, const vir::Insn *in)
     return 1u << vir::insn_width_log2(in->flags);
 }
 
-bool integer_constant(const vir::Function *f, uint32_t v, int64_t *value)
-{
-    if (v >= f->insn_count || f->insns[v].op != vir::Op::Iconst)
-        return false;
-    *value = static_cast<int64_t>(static_cast<uint64_t>(f->insns[v].b) |
-                                  static_cast<uint64_t>(f->insns[v].c) << 32);
-    return true;
-}
-
-bool signed_constant(const vir::Function *f, uint32_t v, int64_t *value)
-{
-    if (!integer_constant(f, v, value))
-        return false;
-    if (f->insns[v].type == vir::Type::I32)
-        *value = static_cast<int32_t>(*value);
-    return true;
-}
-
 uint32_t without_constants(const vir::Function *f, uint32_t v, uint64_t *offset)
 {
     int64_t k = 0;
@@ -175,6 +157,7 @@ static bool is_library_fill(const vir::Function *f,
     const vir::LibraryFunction called =
         vir::library_function_called(f, context, in);
     return called == vir::LibraryFunction::Memcpy ||
+           called == vir::LibraryFunction::Memmove ||
            called == vir::LibraryFunction::Memset;
 }
 
@@ -259,6 +242,9 @@ bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
     if (!a || !b || a == b)
         return false;
     if (a == pointers.result || b == pointers.result)
+        return true;
+    /* (nothing writes an instruction's constant words) */
+    if (f->insns[a].op == vir::Op::Data || f->insns[b].op == vir::Op::Data)
         return true;
     if (f->insns[a].op == vir::Op::Symaddr &&
         f->insns[b].op == vir::Op::Symaddr)

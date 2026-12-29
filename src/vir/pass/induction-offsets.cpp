@@ -51,8 +51,10 @@
 #include <string.h>
 
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 namespace vir
 {
@@ -88,23 +90,6 @@ struct Counter {
     uint32_t body;
 };
 
-bool ind_constant(const vir::Function *f, uint32_t v, uint64_t *k)
-{
-    const vir::Insn *c = &f->insns[v];
-
-    if (v >= f->constant_count || c->op != vir::Op::Iconst)
-        return false;
-    *k = c->b | static_cast<uint64_t>(c->c) << 32;
-    return true;
-}
-
-bool ind_dominates(const vir::Function *f, uint32_t a, uint32_t b)
-{
-    const vir::Block *x = &f->blocks[a], *y = &f->blocks[b];
-
-    return x->preorder <= y->preorder && y->preorder <= x->preorder_last;
-}
-
 /* the scale value v (a mul or shl of the counter's value x by a constant) makes; 0: none */
 uint64_t ind_scale_of(const vir::Function *f, uint32_t v, uint32_t x)
 {
@@ -114,14 +99,14 @@ uint64_t ind_scale_of(const vir::Function *f, uint32_t v, uint32_t x)
     if (in->type != vir::Type::I64)
         return 0;
     if (in->op == vir::Op::Mul) {
-        if (in->a == x && ind_constant(f, in->b, &k))
+        if (in->a == x && vir::alias::integer_constant(f, in->b, &k))
             return k;
-        if (in->b == x && ind_constant(f, in->a, &k))
+        if (in->b == x && vir::alias::integer_constant(f, in->a, &k))
             return k;
         return 0;
     }
-    if (in->op == vir::Op::Shl && in->a == x && ind_constant(f, in->b, &k) &&
-        k < 63)
+    if (in->op == vir::Op::Shl && in->a == x &&
+        vir::alias::integer_constant(f, in->b, &k) && k < 63)
         return uint64_t{1} << k;
     return 0;
 }
@@ -167,7 +152,8 @@ bool ind_bounded(vir::Function *f, Counter *counter)
     uint64_t n = 0;
 
     /* i itself, or its widening against a bound of 64 bits (C++'s `i < N` with a size_t N) */
-    if (cmp->op != vir::Op::Icmp || !ind_constant(f, cmp->b, &n))
+    if (cmp->op != vir::Op::Icmp ||
+        !vir::alias::integer_constant(f, cmp->b, &n))
         return false;
     vir::IntCondition code = vir::int_condition(cmp);
     bool sign =
@@ -209,7 +195,7 @@ bool ind_bounded(vir::Function *f, Counter *counter)
     if (sign)
         limit = uint64_t{1} << 31;
     if (inside == counter->header || b->predecessor_count != 1 ||
-        !ind_dominates(f, inside, counter->latch))
+        !vir::block_dominates(f, inside, counter->latch))
         return false;
     if (sign) {
         if (static_cast<int64_t>(most) + static_cast<int64_t>(counter->step) >=
@@ -235,9 +221,9 @@ void ind_wide_bound(vir::Function *f, Counter *counter)
 
     if (br.op != vir::Op::Brif || f->insns[br.a].op != vir::Op::Icmp ||
         f->insns[br.a].a != counter->value ||
-        !ind_constant(f, f->insns[br.a].b, &n) ||
-        !ind_constant(f, f->extra[f->insns[entry].c + counter->index],
-                      &first) ||
+        !vir::alias::integer_constant(f, f->insns[br.a].b, &n) ||
+        !vir::alias::integer_constant(
+            f, f->extra[f->insns[entry].c + counter->index], &first) ||
         n >= LARGEST || first >= LARGEST)
         return;
     /* (both are no negative numbers: signed and unsigned order are one) */
@@ -258,27 +244,11 @@ void ind_wide_bound(vir::Function *f, Counter *counter)
         return;
     }
     if (inside == counter->header || f->blocks[inside].predecessor_count != 1 ||
-        !ind_dominates(f, inside, counter->latch))
+        !vir::block_dominates(f, inside, counter->latch))
         return;
     counter->compare = br.a;
     counter->bound = n;
     counter->most = std::max(first, n + counter->step);
-}
-
-/* the block of value v (a canonical function's blocks hold consecutive ranges in block order) */
-uint32_t ind_block_of(const vir::Function *f, uint32_t v)
-{
-    uint32_t low = 0, high = f->block_count;
-
-    while (high - low > 1) {
-        const uint32_t middle = low + (high - low) / 2;
-
-        if (f->blocks[middle].first <= v)
-            low = middle;
-        else
-            high = middle;
-    }
-    return low;
 }
 
 /* i32: i is the same number in 64 bits, signed, on every round: its add is nsw, or it adds 1 behind
@@ -295,14 +265,15 @@ bool ind_never_overflows(vir::Function *f, Counter *counter)
         const vir::Insn &cmp = f->insns[br.a];
         const vir::IntCondition code = vir::int_condition(&cmp);
         uint64_t n = 0;
-        const bool constant = ind_constant(f, cmp.b, &n);
+        const bool constant = vir::alias::integer_constant(f, cmp.b, &n);
 
         if ((code == vir::IntCondition::Slt || code == vir::IntCondition::Sle ||
              code == vir::IntCondition::Sgt ||
              code == vir::IntCondition::Sge) &&
             (constant ||
              (cmp.b >= f->constant_count &&
-              !ind_dominates(f, counter->header, ind_block_of(f, cmp.b))))) {
+              !vir::block_dominates(f, counter->header,
+                                    vir::block_holding(f, cmp.b))))) {
             counter->compare = br.a;
             counter->bound = static_cast<uint64_t>(
                 static_cast<int64_t>(static_cast<int32_t>(n)));
@@ -317,7 +288,7 @@ bool ind_never_overflows(vir::Function *f, Counter *counter)
                   code == vir::IntCondition::Sge) &&
                  inside != counter->header &&
                  f->blocks[inside].predecessor_count == 1 &&
-                 ind_dominates(f, inside, counter->latch);
+                 vir::block_dominates(f, inside, counter->latch);
     }
     counter->sign = true;
     counter->signed_only = true;
@@ -356,7 +327,7 @@ bool ind_index_is_computed(const vir::Function *f, const Counter &counter)
         const vir::Block &k = f->blocks[b];
 
         if (k.preorder > header.preorder_last ||
-            !ind_dominates(f, counter.header, b))
+            !vir::block_dominates(f, counter.header, b))
             continue;
         for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
             const vir::Insn &in = f->insns[v];
@@ -450,7 +421,7 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
     for (uint32_t b = counter->header; b <= end; b++) {
         const vir::Block *k = &f->blocks[b];
 
-        if (!ind_dominates(f, counter->header, b))
+        if (!vir::block_dominates(f, counter->header, b))
             continue;
         for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
             const uint32_t *o = nullptr;
@@ -480,7 +451,8 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
                         }
                     }
                     other++;
-                    if (counter->body && !ind_dominates(f, counter->body, b))
+                    if (counter->body &&
+                        !vir::block_dominates(f, counter->body, b))
                         counter->body = 0;
                 }
                 if (counter->compare && *o == counter->compare)
@@ -504,7 +476,7 @@ bool ind_uses_classify(vir::Function *f, Counter *counter)
         for (uint32_t b = counter->header; b <= end; b++) {
             const vir::Block *k = &f->blocks[b];
 
-            if (!ind_dominates(f, counter->header, b))
+            if (!vir::block_dominates(f, counter->header, b))
                 continue;
             for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
                 const uint32_t *o = nullptr;
@@ -559,7 +531,7 @@ uint32_t ind_body(const vir::Function *f, const Counter *counter)
         return 0;
     for (const uint32_t b : {br.b, br.c})
         if (b != counter->header && f->blocks[b].predecessor_count == 1 &&
-            ind_dominates(f, b, counter->latch))
+            vir::block_dominates(f, b, counter->latch))
             return b;
     return 0;
 }
@@ -583,7 +555,8 @@ bool ind_counter(vir::Function *f, uint32_t h, uint32_t pre, uint32_t latch,
     counter->next = next;
     if ((f->insns[i].type != vir::Type::I32 &&
          f->insns[i].type != vir::Type::I64) ||
-        a->op != vir::Op::Add || a->a != i || !ind_constant(f, a->b, &c))
+        a->op != vir::Op::Add || a->a != i ||
+        !vir::alias::integer_constant(f, a->b, &c))
         return false;
     if (f->insns[i].type == vir::Type::I32)
         c &= 0xffffffffu;
@@ -602,16 +575,16 @@ bool ind_counter(vir::Function *f, uint32_t h, uint32_t pre, uint32_t latch,
     /* (a scale that an address has stays) */
     if (!counter->narrow)
         return ind_pays(*counter);
-    if (f->target == vir::Target::X8664linux && counter->sign &&
-        ind_scales_are_free(*counter) && ind_index_is_computed(f, *counter))
+    const bool is_scaled = vir::target_traits(f).scaled_addresses;
+    if (is_scaled && counter->sign && ind_scales_are_free(*counter) &&
+        ind_index_is_computed(f, *counter))
         return false;
     /* (with a constant bound as well: x86-64's addresses scale one counter by each size read) */
-    const bool shares =
-        f->target == vir::Target::X8664linux && counter->sign && counter->drop;
+    const bool shares = is_scaled && counter->sign && counter->drop;
     if ((!counter->signed_only && !shares) || ind_pays(*counter))
         return true;
     counter->widen_only = true;
-    if (f->target == vir::Target::X8664linux)
+    if (is_scaled)
         counter->body = ind_body(f, counter);
     return ind_uses_classify(f, counter) && counter->drop;
 }
@@ -685,7 +658,7 @@ bool ind_apply(vir::Function *f, vir::PassContext *ctx, const Counter *counter)
         for (uint32_t v = first; v < pre_t; v++)
             ed.copy(v);
         uint64_t kc = 0;
-        bool known = ind_constant(f, init, &kc);
+        bool known = vir::alias::integer_constant(f, init, &kc);
         uint32_t wide = init;
 
         uint16_t extension = 2;
@@ -815,10 +788,11 @@ bool ind_find(vir::Function *f, Counter *counter)
         uint32_t p0 = f->extra[hb->predecessor_first],
                  p1 = f->extra[hb->predecessor_first + 1], pre = 0, latch = 0;
 
-        if (ind_dominates(f, h, p0) && !ind_dominates(f, h, p1)) {
+        if (vir::block_dominates(f, h, p0) && !vir::block_dominates(f, h, p1)) {
             latch = p0;
             pre = p1;
-        } else if (ind_dominates(f, h, p1) && !ind_dominates(f, h, p0)) {
+        } else if (vir::block_dominates(f, h, p1) &&
+                   !vir::block_dominates(f, h, p0)) {
             latch = p1;
             pre = p0;
         } else {

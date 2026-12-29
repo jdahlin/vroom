@@ -1,0 +1,14 @@
+; as many zero bits as the value has
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i32 = load.4u v1 zeros 32
+  v3:i64 = ext.4u v2
+  ret v3
+}
+; ---
+@f b0.2: M3: load: 32 zero bits of i32

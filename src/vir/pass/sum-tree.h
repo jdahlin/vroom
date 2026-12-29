@@ -1,5 +1,5 @@
-/* sum-tree.h: an integer sum as the leaves of its additions, for the passes that add them up in
-   another way (factor-sums, load-sums) */
+/* sum-tree.h: an integer sum as the leaves of its additions, for factor-sums, which adds them
+   up in another way */
 #ifndef VIR_PASS_SUM_TREE_H
 #define VIR_PASS_SUM_TREE_H
 #include <array>

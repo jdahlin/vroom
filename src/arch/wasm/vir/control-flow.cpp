@@ -646,7 +646,7 @@ struct SwitchLowering {
 void switch_lower(Lowering *lowering, const vir::Insn *in)
 {
     const vir::Function *f = lowering->function;
-    const bool is_wide = f->insns[in->a].type == vir::Type::I64;
+    const bool is_wide = vir::switch_is_wide(f->insns[in->a].type);
     const char *type = "i32";
     if (is_wide)
         type = "i64";

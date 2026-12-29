@@ -152,17 +152,7 @@ uint32_t block_of(const vir::Function *f, uint32_t v)
 {
     if (v < f->constant_count)
         return NONE;
-    uint32_t lo = 0, hi = f->block_count;
-
-    while (lo < hi) { /* the last block that starts at or before v */
-        uint32_t m = lo + (hi - lo) / 2;
-
-        if (f->blocks[m].first <= v)
-            lo = m + 1;
-        else
-            hi = m;
-    }
-    return lo - 1;
+    return vir::block_holding(f, v);
 }
 
 bool copyable(const vir::Insn *in)
@@ -423,24 +413,10 @@ bool exit_uses(vir::Function *f, Loop *loop)
     return true;
 }
 
-bool integer_constant(const vir::Function *f, uint32_t v, int64_t *k)
-{
-    const vir::Insn *in = &f->insns[v];
-
-    if (in->op != vir::Op::Iconst)
-        return false;
-    if (in->type == vir::Type::I32)
-        *k = static_cast<int32_t>(in->b);
-    else
-        *k = static_cast<int64_t>(static_cast<uint64_t>(in->b) |
-                                  static_cast<uint64_t>(in->c) << 32);
-    return true;
-}
-
 /* v of constants alone, as arithmetic not folded yet: `1 * sizeof(int)`, extended */
 bool constant_of(const vir::Function *f, uint32_t v, int64_t *k, int depth = 4)
 {
-    if (integer_constant(f, v, k))
+    if (vir::alias::signed_constant(f, v, k))
         return true;
     const vir::Insn &in = f->insns[v];
     int64_t a = 0, b = 0;
@@ -448,7 +424,7 @@ bool constant_of(const vir::Function *f, uint32_t v, int64_t *k, int depth = 4)
         return false;
     if (in.op == vir::Op::Ext) {
         const bool is_word = vir::insn_width_log2(in.flags) == 2;
-        if (!is_word || !integer_constant(f, in.a, &a))
+        if (!is_word || !vir::alias::signed_constant(f, in.a, &a))
             return false;
         if (in.flags & vir::VirInsnFlagMs)
             *k = static_cast<int32_t>(a);
@@ -495,7 +471,7 @@ bool unroll_trips(const vir::Function *f, Loop *loop, bool continues_when_true)
     int64_t bound = 0;
 
     if (compare.op != vir::Op::Icmp || block_of(f, test) != loop->header ||
-        !integer_constant(f, compare.b, &bound))
+        !vir::alias::signed_constant(f, compare.b, &bound))
         return false;
     const vir::Block *h = &f->blocks[loop->header];
     uint32_t entry = vir::block_terminator(f, loop->entry),
@@ -522,8 +498,8 @@ bool unroll_trips(const vir::Function *f, Loop *loop, bool continues_when_true)
             add = f->insns[add.a];
         }
         if (add.op != vir::Op::Add || same_value(f, add.a) != p ||
-            !integer_constant(f, add.b, &loop->step) ||
-            !integer_constant(f, first, &loop->first))
+            !vir::alias::signed_constant(f, add.b, &loop->step) ||
+            !vir::alias::signed_constant(f, first, &loop->first))
             return false;
         vir::Type type = f->insns[p].type;
 
@@ -584,7 +560,7 @@ bool moving(const vir::Function *f, const Loop *loop, uint32_t v, Moving *out)
                               &out->offset);
     }
     int64_t k = 0;
-    if (integer_constant(f, v, &k)) {
+    if (vir::alias::signed_constant(f, v, &k)) {
         out->offset += static_cast<uint64_t>(k);
         return true;
     }

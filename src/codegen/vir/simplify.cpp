@@ -53,70 +53,44 @@ const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
     return m;
 }
 
-/* the C library function a call's callee names, NULL if it may be the
+/* the C library function a call's callee names, None if it may be the
  * program's own (static, an asm label, -fno-builtin, mostly also defined here) */
-static const char *virbuild_library_callee(CodegenContext *e,
-                                           const vir::Insn *fn)
+static vir::LibraryFunction virbuild_library_callee(const CodegenContext *e,
+                                                    const vir::Insn *fn)
 {
-    cc::Unit *c = e->compile_context;
+    const cc::Unit *c = e->compile_context;
 
     if (fn->op != vir::Op::Symaddr || fn->b || fn->c)
-        return nullptr;
-    uint32_t index = reference_index(fn->a);
+        return vir::LibraryFunction::None;
+    const uint32_t index = reference_index(fn->a);
 
     if (reference_kind(fn->a) == CodegenReferenceName) {
-        if (index >= 0x8000000u)
-            return nullptr;
-        const char *name = cc::builtin_name_get(index);
+        /* (behind those, the functions that the compiler calls by itself) */
+        const char *name = codegen::gen::runtime_name(fn->a);
+        if (!name)
+            name = cc::builtin_name_get(index);
 
         if (!strncmp(name, "__builtin_", 10))
             name += 10;
-        return name;
+        return vir::library_function_find(name, strlen(name));
     }
     if (reference_kind(fn->a) != CodegenReferenceSymbol)
-        return nullptr;
-    SymbolInfo y = SymbolInfo::of(c, index, false);
+        return vir::LibraryFunction::None;
+    const SymbolInfo y = SymbolInfo::of(c, index, false);
 
     if (const vir::MathFunction *m = codegen_math_function(e->unit, c, index))
-        return m->name;
+        return m->function;
     /* (C's builtins, which name the run-time library's: library-function.cpp) */
     if (codegen_identifier_is(y.name_id, "__builtin_powi"))
-        return "__powidf2";
+        return vir::LibraryFunction::Powi;
     if (codegen_identifier_is(y.name_id, "__builtin_powif"))
-        return "__powisf2";
+        return vir::LibraryFunction::Powif;
     /* (a definition in this unit is what runs after inlining, as clang) */
     if ((y.flags & cc::AstSymbolFlagDefined) || y.body ||
         !virbuild_symbol_is_library(e->unit, c, index))
-        return nullptr;
+        return vir::LibraryFunction::None;
     const port::Vident &spelled = port::intern_ents[y.name_id];
-    if (const vir::RoundingFunction *r =
-            vir::rounding_function_find(spelled.s, spelled.len))
-        return r->name;
-    if (codegen_identifier_is(y.name_id, "strlen"))
-        return "strlen";
-    if (codegen_identifier_is(y.name_id, "strcpy"))
-        return "strcpy";
-    if (codegen_identifier_is(y.name_id, "strcmp"))
-        return "strcmp";
-    if (codegen_identifier_is(y.name_id, "malloc"))
-        return "malloc";
-    if (codegen_identifier_is(y.name_id, "memcpy"))
-        return "memcpy";
-    if (codegen_identifier_is(y.name_id, "memset"))
-        return "memset";
-    if (codegen_identifier_is(y.name_id, "calloc"))
-        return "calloc";
-    if (codegen_identifier_is(y.name_id, "free"))
-        return "free";
-    if (codegen_identifier_is(y.name_id, "pow"))
-        return "pow";
-    if (codegen_identifier_is(y.name_id, "powf"))
-        return "powf";
-    if (codegen_identifier_is(y.name_id, "__powidf2"))
-        return "__powidf2";
-    if (codegen_identifier_is(y.name_id, "__powisf2"))
-        return "__powisf2";
-    return nullptr;
+    return vir::library_function_find(spelled.s, spelled.len);
 }
 
 /* ---- what the simplifier on VIR asks the compiler (vir::SimplifyHost) ---- */
@@ -167,43 +141,7 @@ static vir::LibraryFunction virbuild_host_library_function(const void *host,
 
     if (virbuild_memcmp_callee(e, fn))
         return vir::LibraryFunction::Memcmp;
-    const char *name = virbuild_library_callee(e, fn);
-
-    if (name && !strcmp(name, "strlen"))
-        return vir::LibraryFunction::Strlen;
-    if (name && !strcmp(name, "strcpy"))
-        return vir::LibraryFunction::Strcpy;
-    if (name && !strcmp(name, "strcmp"))
-        return vir::LibraryFunction::Strcmp;
-    if (name && !strcmp(name, "malloc"))
-        return vir::LibraryFunction::Malloc;
-    if (name && !strcmp(name, "memcpy"))
-        return vir::LibraryFunction::Memcpy;
-    if (name && !strcmp(name, "memset"))
-        return vir::LibraryFunction::Memset;
-    if (name && !strcmp(name, "calloc"))
-        return vir::LibraryFunction::Calloc;
-    if (name && !strcmp(name, "free"))
-        return vir::LibraryFunction::Free;
-    if (name && !strcmp(name, "pow"))
-        return vir::LibraryFunction::Pow;
-    if (name && !strcmp(name, "powf"))
-        return vir::LibraryFunction::Powf;
-    if (name && !strcmp(name, "__powidf2"))
-        return vir::LibraryFunction::Powi;
-    if (name && !strcmp(name, "__powisf2"))
-        return vir::LibraryFunction::Powif;
-    if (name) {
-        const vir::MathFunction *m =
-            vir::math_function_find(name, strlen(name));
-        if (m)
-            return m->function;
-        const vir::RoundingFunction *r =
-            vir::rounding_function_find(name, strlen(name));
-        if (r)
-            return r->function;
-    }
-    return vir::LibraryFunction::None;
+    return virbuild_library_callee(e, fn);
 }
 
 static bool virbuild_host_named_memcmp(const void *host, const vir::Insn *fn)
@@ -377,6 +315,8 @@ static uint32_t virbuild_host_library_symbol(const void *host,
         return fixed_reference(CodegenLibraryMemset);
     if (function == vir::LibraryFunction::Memcpy)
         return fixed_reference(CodegenLibraryMemcpy);
+    if (function == vir::LibraryFunction::Memmove)
+        return fixed_reference(CodegenLibraryMemmove);
     return vir::NO_LIBRARY_SYMBOL;
 }
 

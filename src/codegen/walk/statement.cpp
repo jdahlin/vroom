@@ -1095,8 +1095,6 @@ static void walk_switch_tree_emit_t(CodegenContext *e,
 template <class Target>
 static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
 {
-    if (walker_switch_values<Target>(e, n))
-        return;
     cc::Unit *c = e->compile_context;
     WalkState *state = e->walk_state;
     const cc::Node *x = ast_node(c, n);
@@ -2574,7 +2572,6 @@ static bool walk_function_is_main_t(cc::Unit *c, uint32_t s)
 template <class Target>
 static void walk_function_emit_t(CodegenContext *e, uint32_t s)
 {
-    em_switch_values_reset(e);
     cc::Unit *c = e->compile_context;
     const cc::Sym *y = &c->syms[s];
     const cc::Ctype *ft = ast_type(c, y->ty);

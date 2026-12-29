@@ -1,0 +1,39 @@
+; FORMAT: diff
+-; PASSES: canon,switch-values
+-; CHANGES: no
+-; EQUIV: @f 0 5 ; @f 40 5 ; @f 80 5 ; @f 120 5 ; @f 160 5 ; @f 41 5
+-; a table of 161 elements for five cases
+vir 1
+target x86_64-linux
+-sig %s = (int, int) -> int
++sig %s0 = (int, int) -> int
++
+-func @f %s {
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  switch v2, b6 [0: b1, 40: b2, 80: b3, 120: b4, 160: b5]
+b1:
+-  br b7(1000:i64)
++  br b7(1000)
+b2:
+-  br b7(77:i64)
++  br b7(77)
+b3:
+-  br b7(5:i64)
++  br b7(5)
+b4:
+-  br b7(123456:i64)
++  br b7(123456)
+b5:
+-  br b7(9:i64)
++  br b7(9)
+b6:
+-  br b7(9:i64)
++  br b7(9)
+b7(v3:i64):
+  v4:i64 = add v3, v1
+  ret v4
+}

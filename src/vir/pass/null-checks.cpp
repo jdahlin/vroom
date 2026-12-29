@@ -8,7 +8,7 @@
  *
  * What `delete p` after a read of *p is, a function that checks its argument inlined where the
  * caller used it, a cast to a base class, a smart pointer's destructor.  A check on the way is
- * known from its branch already (condition-merge, simplify); this is what the access itself says.
+ * known from its branch already (thread-branches, simplify); this is what the access itself says.
  *
  * The access traps when the pointer is null: nothing is mapped at the first and last pages.  So
  * it proves the check in every language, for an access up to NULL_PAGE bytes from the pointer

@@ -168,6 +168,7 @@ static void declaration_specifier(Context &context, SyntaxElement specifier,
         return;
     default:
         specifiers.inline_ = specifier;
+        specifiers.effects.symbol.inline_written = true;
         return;
     }
 }

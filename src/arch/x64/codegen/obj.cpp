@@ -67,6 +67,8 @@ bool x64_record_object_prepare(CodegenContext *e, const Record *i, Record *out)
     case X64OpCmp:
     case X64OpCmpi:
     case X64OpTest:
+    case X64OpTestr:
+    case X64OpTesti:
     case X64OpCmov:
     case X64OpSetcc:
     case X64OpJmp:
@@ -475,6 +477,15 @@ int x64_function_commit(CodegenCommitContext *context, const char *p, size_t n)
             op = as::X64oTest;
             dst = i->registers[1];
             x64_encode_register(&o[0], dst, sz);
+            break;
+        case X64OpTestr:
+        case X64OpTesti:
+            op = as::X64oTest;
+            dst = i->registers[1];
+            if (i->opcode == X64OpTesti)
+                x64_encode_immediate(&o[0], i->immediate);
+            else
+                x64_encode_register(&o[0], i->registers[2], sz);
             break;
         case X64OpCmov:
             x64_encode_register(&o[0], i->registers[2], sz);

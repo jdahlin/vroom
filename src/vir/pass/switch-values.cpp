@@ -1,6 +1,6 @@
 /*
  * switch-values: a switch that only chooses values computes them (LLVM's SimplifyCFG,
- * SwitchToLookupTable, without its tables in memory).
+ * SwitchToLookupTable).
  *
  *     switch v, D [3: A, 4: B, 5: C]            i = v - 3
  *     A: br J(0)   B: br J(-1)   C: br J(-1)    brif (i ule 2), T, D
@@ -14,6 +14,7 @@
  *   Linear   constants at equal distances: i * distance + the first
  *   Packed   constants close to each other: a field of one constant, shifted down
  *   Bit      two values of any kind: a bit of one constant chooses
+ *   Table    other constants: a load from a table in memory (`data`), of the smallest elements that have them
  *
  * A value between the cases that is none of them takes the default's arguments, when the default
  * leads to J too (else the switch stays, as it does when an argument has none of these forms).
@@ -43,6 +44,9 @@ constexpr uint32_t RUNS_MAX = 64;
 constexpr uint32_t ARGUMENTS_MAX = 8;
 /* arguments that are not the same for all cases: each is a few instructions for one jump */
 constexpr uint32_t COMPUTED_MAX = 3;
+/* a table's elements, and how many of ten are a case's at least (LLVM's numbers for the second) */
+constexpr uint64_t ELEMENTS_MAX = 256;
+constexpr uint64_t FILLED_OF_TEN = 4;
 constexpr uint16_t ConditionUlt = 6;
 constexpr uint16_t ConditionUle = 7;
 
@@ -58,16 +62,18 @@ struct Run {
     uint32_t list = 0;
 };
 
-enum class Form : uint8_t { Same, Prefix, Linear, Packed, Bit };
+enum class Form : uint8_t { Same, Prefix, Linear, Packed, Bit, Table };
 
 struct Argument {
     Form form = Form::Same;
     uint32_t value =
         0; /* Same; Prefix: below `base`; Bit: where the bit is set */
     uint32_t otherwise = 0; /* Prefix, Bit: the other */
-    uint64_t base = 0;  /* Prefix: the bound; Linear, Packed: what is added */
-    uint64_t bits = 0;  /* Linear: the distance; Packed, Bit: the constant */
-    uint32_t width = 0; /* Packed: a field's bits, a power of two */
+    uint64_t base = 0; /* Prefix: the bound; Linear, Packed: what is added */
+    uint64_t bits = 0; /* Linear: the distance; Packed, Bit: the constant */
+    uint32_t width =
+        0; /* Packed: a field's bits, a power of two; Table: log2 of an element's bytes */
+    bool is_signed = false; /* Table: the elements are sign-extended */
 };
 
 struct Plan {
@@ -75,6 +81,7 @@ struct Plan {
     Destination destination;
     std::array<Run, RUNS_MAX> runs = {};
     uint32_t run_count = 0;
+    uint64_t filled = 0; /* the values that are a case's */
     std::array<Argument, ARGUMENTS_MAX> arguments = {};
 };
 
@@ -148,6 +155,7 @@ bool runs_find(const vir::Function *f, const vir::Insn &in, Plan *plan)
     plan->low = vir::switch_case_get(f, &in, first).lo;
     plan->span = vir::switch_case_get(f, &in, end - 1).hi - plan->low;
     plan->run_count = 0;
+    plan->filled = 0;
     for (uint32_t k = first; k < end; k++) {
         const vir::SwitchCase c = vir::switch_case_get(f, &in, k);
         const uint32_t list = destination_of(f, c.block).list;
@@ -158,6 +166,7 @@ bool runs_find(const vir::Function *f, const vir::Insn &in, Plan *plan)
                 .list = list}};
         uint32_t from = 1;
 
+        plan->filled += c.hi - c.lo + 1;
         if (plan->run_count) {
             const Run &before = plan->runs[plan->run_count - 1];
 
@@ -211,7 +220,32 @@ uint64_t run_bits(const Run &run)
     return (~uint64_t{0} >> (63 - (run.last - run.first))) << run.first;
 }
 
-/* argument i as a sum or a field of a constant */
+/* argument i, constants from least to most, as elements of a table */
+bool table_form(const Plan &plan, int64_t least, int64_t most,
+                Argument *argument)
+{
+    if (plan.span >= ELEMENTS_MAX ||
+        plan.filled * 10 < (plan.span + 1) * FILLED_OF_TEN)
+        return false;
+    *argument = {.form = Form::Table, .width = 3};
+    for (uint32_t log2 = 0; log2 < 3; log2++) {
+        const uint32_t bits = 8u << log2;
+
+        if (least >= 0 && most >> bits == 0) {
+            argument->width = log2;
+            return true;
+        }
+        if (least >= -(int64_t{1} << (bits - 1)) && most < int64_t{1}
+                                                               << (bits - 1)) {
+            argument->width = log2;
+            argument->is_signed = true;
+            return true;
+        }
+    }
+    return true;
+}
+
+/* argument i as a sum, a field of a constant, or an element of a table */
 bool constants_form(const vir::Function *f, const Plan &plan, uint32_t i,
                     Argument *argument)
 {
@@ -240,7 +274,7 @@ bool constants_form(const vir::Function *f, const Plan &plan, uint32_t i,
         std::bit_ceil(static_cast<uint32_t>(std::bit_width(range)));
 
     if (plan.span >= 64 || (plan.span + 1) * width > 64)
-        return false;
+        return table_form(plan, least, most, argument);
     *argument = {.form = Form::Packed,
                  .base = static_cast<uint64_t>(least),
                  .width = width};
@@ -287,10 +321,11 @@ bool argument_form(const vir::Function *f, const Plan &plan, uint32_t i,
                      .base = bound};
         return true;
     }
-    if (constants_form(f, plan, i, argument))
+    const bool has_constants = constants_form(f, plan, i, argument);
+    if (has_constants && argument->form != Form::Table)
         return true;
     if (!two || !selects || plan.span >= 64)
-        return false;
+        return has_constants;
     *argument = {.form = Form::Bit, .value = value, .otherwise = other};
     for (uint32_t r = 0; r < plan.run_count; r++)
         if (f->extra[plan.runs[r].list + i] == value)
@@ -370,18 +405,58 @@ struct Writer {
                                 constant(of, ~uint64_t{0} >> (64 - width))),
                          of, type);
     }
-    uint32_t argument(const Argument &argument, uint64_t span,
-                      vir::Type type) const;
+    uint32_t element(const Plan &plan, uint32_t i, vir::Type type) const;
+    uint32_t argument(const Plan &plan, uint32_t i, vir::Type type) const;
 };
 
-uint32_t Writer::argument(const Argument &argument, uint64_t span,
-                          vir::Type type) const
+/* argument i's element of its table, as type */
+uint32_t Writer::element(const Plan &plan, uint32_t i, vir::Type type) const
 {
+    vir::Function *f = ed.f;
+    const Argument &argument = plan.arguments[i];
+    const uint32_t bytes = 1u << argument.width;
+    std::array<uint32_t, 1 + 2 * ELEMENTS_MAX> words = {};
+
+    words[0] = static_cast<uint32_t>(((plan.span + 1) * bytes + 3) / 4);
+    for (uint32_t r = 0; r < plan.run_count; r++) {
+        uint64_t value = 0;
+
+        constant_of(f, f->extra[plan.runs[r].list + i], &value);
+        for (uint64_t k = plan.runs[r].first; k <= plan.runs[r].last; k++)
+            for (uint32_t part = 0; part < bytes; part++)
+                vir::data_byte_set(words.data(), k * bytes + part,
+                                   static_cast<uint8_t>(value >> (8 * part)));
+    }
+    const uint32_t table =
+        ed.insert({.op = vir::Op::Data,
+                   .type = vir::Type::Ptr,
+                   .a = vir::extra_add(f, words.data(), 1 + words[0])},
+                  at);
+    uint32_t offset = converted(index, type_, vir::Type::I64);
+    if (argument.width)
+        offset = binary(vir::Op::Shl, vir::Type::I64, offset,
+                        constant(vir::Type::I64, argument.width));
+    vir::Insn load = {
+        .op = vir::Op::Load,
+        .type = type,
+        .flags = static_cast<uint16_t>(argument.width | argument.width << 4),
+        .a = binary(vir::Op::Ptradd, vir::Type::Ptr, table, offset)};
+    if (argument.is_signed && bytes < vir::type_size(type))
+        load.flags |= vir::VirInsnFlagMs;
+    return ed.insert(load, at);
+}
+
+uint32_t Writer::argument(const Plan &plan, uint32_t i, vir::Type type) const
+{
+    const Argument &argument = plan.arguments[i];
+    const uint64_t span = plan.span;
     uint32_t condition = 0;
 
     switch (argument.form) {
     case Form::Same:
         return argument.value;
+    case Form::Table:
+        return element(plan, i, type);
     case Form::Linear:
         return sum(type,
                    binary(vir::Op::Mul, type, converted(index, type_, type),
@@ -439,9 +514,8 @@ void switch_replace(vir::Editor &ed, uint32_t b, uint32_t t, const Plan &plan)
         ed.debug_values_none(vir::switch_case_get(f, &in, k).block, false);
     words[0] = plan.destination.count;
     for (uint32_t i = 0; i < plan.destination.count; i++)
-        words[i + 1] =
-            writer.argument(plan.arguments[i], plan.span,
-                            f->insns[f->extra[plan.runs[0].list + i]].type);
+        words[i + 1] = writer.argument(
+            plan, i, f->insns[f->extra[plan.runs[0].list + i]].type);
     if (plan.destination.join == vir::BLOCK_NONE) {
         vir::Insn ret = {.op = vir::Op::Ret, .type = vir::Type::Void};
 

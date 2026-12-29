@@ -5,6 +5,9 @@
  *   - a lane of a splat, or the lane just inserted, is the scalar; another lane than the one
  *     inserted is that lane of the vector inserted into, also where the lanes are halves of a
  *     wider scalar on the way (a point of two floats that travelled as an f64);
+ *   - a scalar inserted where the vector has it already is that vector (a splat put together lane
+ *     by lane);
+ *   - a lane put together from narrower constants is a constant (a point of two floats);
  *   - the bits of the bits of a value are the bits of the value, and those of a constant one.
  */
 #include <array>
@@ -61,6 +64,23 @@ bool becomes(State *state, uint32_t q, uint32_t v, uint32_t *r)
     use_count_increment(state, v);
     in = vir::Insn{.op = vir::Op::Bitcast, .type = in.type, .a = v};
     return true;
+}
+
+/* the scalar that is lane `lane` of v, a vector of lanes of `bytes`; 0: not known */
+uint32_t lane_scalar(const State *state, uint32_t v, uint32_t lane,
+                     uint32_t bytes)
+{
+    const vir::Function *f = state->f;
+
+    v = bits_of(state, v);
+    while (f->insns[v].op == vir::Op::Vinsert && lane_bytes(f, v) == bytes) {
+        if (f->insns[v].c == lane)
+            return state->resolve(f->insns[v].b);
+        v = bits_of(state, f->insns[v].a);
+    }
+    if (f->insns[v].op == vir::Op::Vsplat && lane_bytes(f, v) == bytes)
+        return state->resolve(f->insns[v].a);
+    return 0;
 }
 
 /* the vector whose lanes the insertions that end in q put back in their places, 0: none; only the
@@ -153,6 +173,26 @@ uint32_t constant_of_bits(State *state, vir::Type type, uint64_t bits)
         return constant_make(state, vir::Op::Fconst, type, 0, low,
                              static_cast<uint32_t>(bits >> 32));
     return constant_integer(state, type, static_cast<int64_t>(bits));
+}
+
+/* q takes 8 bytes out of a vector of narrower lanes, both of them constants: the constant */
+bool wide_lane_constant(State *state, uint32_t q, uint32_t *r)
+{
+    const vir::Function *f = state->f;
+    const vir::Insn in = f->insns[q];
+    const uint32_t v = whole_of(state, in.a);
+
+    if (vir::type_size(in.type) != 8 ||
+        vir::type_size(f->insns[v].type) != 16 || lane_bytes(f, v) != 4)
+        return false;
+    const std::array half = {lane_scalar(state, v, 2 * in.b, 4),
+                             lane_scalar(state, v, 2 * in.b + 1, 4)};
+    uint64_t low = 0, high = 0;
+    if (!half[0] || !half[1] || !constant_bits(state, half[0], &low) ||
+        !constant_bits(state, half[1], &high))
+        return false;
+    *r = constant_of_bits(state, in.type, high << 32 | (low & UINT32_MAX));
+    return true;
 }
 
 /* q takes a lane out of a vector: the scalar that was put there, or the lane of an earlier vector.
@@ -345,9 +385,15 @@ bool lanes_simplify(State *state, uint32_t q, uint32_t *r)
         f->insns[in.a].type == vir::Type::I16x8)
         return false;
     if (in.op == vir::Op::Vinsert) {
+        const uint32_t vector = state->resolve(in.a);
+        if (lane_scalar(state, vector, in.c, lane_bytes(f, q)) ==
+            state->resolve(in.b))
+            return becomes(state, q, vector, r);
         const uint32_t whole = rebuilt_vector(state, q, 0, 16);
         return whole && becomes(state, q, whole, r);
     }
+    if (wide_lane_constant(state, q, r))
+        return false;
     if (wide_lane_simplify(state, q))
         return true;
     return lane_follow(state, q, r);

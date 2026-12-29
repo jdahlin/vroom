@@ -26,6 +26,7 @@
 #include <bit>
 
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/pass.h"
 
 namespace vir
@@ -39,16 +40,6 @@ constexpr uint32_t EveryByte = 8;
 bool is_word(vir::Type t)
 {
     return t == vir::Type::I32 || t == vir::Type::I64;
-}
-
-bool word_constant(const vir::Function *f, uint32_t v, uint64_t *k)
-{
-    const vir::Insn &in = f->insns[v];
-
-    if (in.op != vir::Op::Iconst)
-        return false;
-    *k = in.b | static_cast<uint64_t>(in.c) << 32;
-    return true;
 }
 
 /* the least of 1, 2, 4 and 8 bytes that hold so many bits */
@@ -66,10 +57,10 @@ bool masked_operand(const vir::Function *f, const vir::Insn &in, uint32_t *v,
     if (in.op != vir::Op::And || !is_word(in.type))
         return false;
     *v = in.a;
-    if (word_constant(f, in.b, mask))
+    if (vir::alias::integer_constant(f, in.b, mask))
         return true;
     *v = in.b;
-    return word_constant(f, in.a, mask);
+    return vir::alias::integer_constant(f, in.a, mask);
 }
 
 struct Demand {
@@ -119,7 +110,8 @@ struct Demand {
             return true;
         case vir::Op::Shl: {
             uint32_t read = n;
-            if (n && word_constant(f, in.b, &k) && k < uint64_t{8} * n)
+            if (n && vir::alias::integer_constant(f, in.b, &k) &&
+                k < uint64_t{8} * n)
                 read = bytes_of(8 * n - static_cast<uint32_t>(k));
             raise(in.a, read);
             raise(in.b, EveryByte);
@@ -127,7 +119,7 @@ struct Demand {
         }
         case vir::Op::Lshr:
         case vir::Op::Ashr:
-            if (!word_constant(f, in.b, &k) || k >= 64)
+            if (!vir::alias::integer_constant(f, in.b, &k) || k >= 64)
                 return false;
             if (n)
                 raise(in.a, bytes_of(8 * n + static_cast<uint32_t>(k)));

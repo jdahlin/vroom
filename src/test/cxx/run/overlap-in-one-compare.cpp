@@ -1,4 +1,4 @@
-/* Two chained float compares made as one of two lanes (pair-compares) decide as the two do: with
+/* Two chained float compares made as one of two lanes (slp) decide as the two do: with
    NaN, infinity, both zeros and equal sides. */
 struct Rect {
     float l, t, r, b;

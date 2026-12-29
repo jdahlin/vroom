@@ -1,4 +1,4 @@
-// Sums of neighbours in memory (load-sums), each held against the same sum of volatile memory: every
+// Sums of neighbours in memory (slp), each held against the same sum of volatile memory: every
 // count from 1 to 20, at an odd multiple of 4 bytes too, with values that wrap.
 template <int Count, typename T>
 struct Sum {

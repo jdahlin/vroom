@@ -34,8 +34,10 @@
 #include <bit>
 #include <utility>
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 #include "port/reserve.h"
 #include "block-snapshot.h"
 
@@ -54,19 +56,6 @@ using vir::snapshot::terminator;
 
 constexpr uint32_t NONE = vir::BLOCK_NONE;
 constexpr uint32_t SELECTS_MAX = 8;
-
-bool integer_constant(const vir::Function *f, uint32_t v, int64_t *k)
-{
-    const vir::Insn *in = &f->insns[v];
-
-    if (in->op != vir::Op::Iconst)
-        return false;
-    *k = static_cast<int64_t>(static_cast<uint64_t>(in->b) |
-                              static_cast<uint64_t>(in->c) << 32);
-    if (in->type == vir::Type::I32)
-        *k = static_cast<int32_t>(in->b);
-    return true;
-}
 
 bool writes(const vir::Insn *in)
 {
@@ -118,8 +107,8 @@ struct Pass {
 
         return (in.op == vir::Op::Xor || in.op == vir::Op::Or) &&
                (in.type == vir::Type::I32 || in.type == vir::Type::I64) &&
-               resolve(in.a) == resolve(x) && integer_constant(f, in.b, &k) &&
-               k == 1;
+               resolve(in.a) == resolve(x) &&
+               vir::alias::signed_constant(f, in.b, &k) && k == 1;
     }
 
     /* a and b compute the same: the same pure expression, budget bounding the search */
@@ -266,7 +255,7 @@ struct Pass {
             return false;
         if (in->op == vir::Op::Icmp || in->op == vir::Op::Fcmp)
             return true;
-        if (integer_constant(f, v, &k))
+        if (vir::alias::signed_constant(f, v, &k))
             return k == 0 || k == 1;
         if (!depth--)
             return false;
@@ -357,7 +346,7 @@ struct Pass {
     }
 
     /* copy c of an arm's instruction now runs whichever way the branch goes: what would make it
-       undefined on the other way goes (nsw, nuw, exact; LLVM drops them when it speculates).
+       undefined on the other way goes (nsw, nuw, exact, a load's zero bits; LLVM drops them when it speculates).
        The pre-IR kept them. */
     void speculate(uint32_t c) const
     {
@@ -376,6 +365,9 @@ struct Pass {
         case vir::Op::Lshr:
         case vir::Op::Ashr:
             in->flags &= static_cast<uint16_t>(~vir::VirInsnFlagExact);
+            break;
+        case vir::Op::Load:
+            in->c = 0;
             break;
         default:
             break;
@@ -461,12 +453,12 @@ bool is_bit_test(const vir::Function *f, uint32_t cond, uint32_t *masked,
     *when_clear = false;
     *masked = cond;
     if (in->op == vir::Op::Icmp && in->flags < 2 &&
-        integer_constant(f, in->b, &k) && !k) {
+        alias::integer_constant(f, in->b, &k) && !k) {
         *when_clear = !in->flags;
         *masked = in->a;
         in = &f->insns[in->a];
     }
-    if (in->op != vir::Op::And || !integer_constant(f, in->b, &k))
+    if (in->op != vir::Op::And || !alias::integer_constant(f, in->b, &k))
         return false;
     auto mask = static_cast<uint64_t>(k);
     if (in->type == vir::Type::I32)
@@ -485,8 +477,8 @@ bool Pass::sign_convert(uint32_t b)
     uint32_t cond = resolve(f->insns[t].a), masked = 0, bit = 0;
     bool when_clear = false;
 
-    if (f->target != vir::Target::X8664linux || rebuilt[t_arm] ||
-        rebuilt[f_arm] || !is_bit_test(f, cond, &masked, &bit, &when_clear))
+    if (!target_traits(f).signs_by_bits || rebuilt[t_arm] || rebuilt[f_arm] ||
+        !is_bit_test(f, cond, &masked, &bit, &when_clear))
         return false;
     masked = resolve(masked);
     for (const uint32_t arm : {t_arm, f_arm}) {
@@ -655,7 +647,7 @@ bool Pass::convert(uint32_t b)
        in a search loop) stay a branch on arm64: as selects every round waits for the one
        before, and such a branch is mostly not taken (TSVC s314-s316, s3110).  x86-64 keeps the
        selects, which its vectorizer takes as ordered reductions. */
-    if (nsel && f->target != vir::Target::X8664linux) {
+    if (nsel && !vir::target_traits(f).chained_selects) {
         bool all = true;
 
         for (uint32_t k = 0; k < nsel; k++)
@@ -734,8 +726,9 @@ bool Pass::convert(uint32_t b)
         /* a choice of 1 and 0 is the condition compared with zero (the condition itself when
            it is 0 or 1), not a select */
         if (ty == vir::Type::I32 && f->insns[cond].type == vir::Type::I32 &&
-            integer_constant(f, tv[k], &yes) &&
-            integer_constant(f, fv[k], &no) && (yes | no) == 1 && !(yes & no)) {
+            vir::alias::signed_constant(f, tv[k], &yes) &&
+            vir::alias::signed_constant(f, fv[k], &no) && (yes | no) == 1 &&
+            !(yes & no)) {
             if (yes && cond_is_boolean) {
                 args[sel[k]] = cond;
                 continue;

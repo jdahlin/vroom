@@ -17,13 +17,21 @@ struct NamedFunction {
     vir::LibraryFunction function;
 };
 
-/* (for virtest: the compiler's host tells which symbols are the library's) */
+/* (the compiler's host tells which symbols are the library's; math_functions and rounding_functions
+   have the others) */
 inline constexpr auto named_functions = std::to_array<NamedFunction>({
+    {.name = "strlen", .function = vir::LibraryFunction::Strlen},
+    {.name = "strcpy", .function = vir::LibraryFunction::Strcpy},
+    {.name = "strcmp", .function = vir::LibraryFunction::Strcmp},
     {.name = "malloc", .function = vir::LibraryFunction::Malloc},
     {.name = "calloc", .function = vir::LibraryFunction::Calloc},
     {.name = "free", .function = vir::LibraryFunction::Free},
     {.name = "memset", .function = vir::LibraryFunction::Memset},
     {.name = "memcpy", .function = vir::LibraryFunction::Memcpy},
+    {.name = "memmove", .function = vir::LibraryFunction::Memmove},
+    {.name = "__memcpy_chk", .function = vir::LibraryFunction::MemcpyChecked},
+    {.name = "__memmove_chk", .function = vir::LibraryFunction::MemmoveChecked},
+    {.name = "__memset_chk", .function = vir::LibraryFunction::MemsetChecked},
     {.name = "pow", .function = vir::LibraryFunction::Pow},
     {.name = "powf", .function = vir::LibraryFunction::Powf},
     {.name = "__powidf2", .function = vir::LibraryFunction::Powi},
@@ -47,13 +55,11 @@ inline vir::LibraryFunction library_function_called(const vir::Function *f,
         return vir::LibraryFunction::None;
     if (ctx->unit) {
         const char *name = ctx->unit->symbols[callee.a].name;
-        for (const NamedFunction &known : named_functions)
-            if (!strcmp(name, known.name))
-                return known.function;
-    } else if (ctx->simplify_host) {
+        return vir::library_function_find(name, strlen(name));
+    }
+    if (ctx->simplify_host)
         return ctx->simplify_host->library_function(ctx->simplify_host->host,
                                                     &callee);
-    }
     return vir::LibraryFunction::None;
 }
 
@@ -78,7 +84,7 @@ inline bool is_allocation(vir::LibraryFunction function)
            function == vir::LibraryFunction::OperatorNew;
 }
 
-/* the symbol to call memset or memcpy by, NO_LIBRARY_SYMBOL: they may not be called here */
+/* the symbol to call memset, memcpy or memmove by, NO_LIBRARY_SYMBOL: they may not be called here */
 inline uint32_t library_symbol(const vir::PassContext *ctx,
                                vir::LibraryFunction function)
 {

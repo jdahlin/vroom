@@ -597,6 +597,10 @@ Symbol Lowering::complete_destructor(Class c)
     symbols_of(c).complete = made;
     if (emitted && virtual_bases)
         destructor_bodies.append({.of = c, .deleting = false, .symbol = made});
+    /* (one D1 is the body of D2, without virtual bases) */
+    if (declared && !virtual_bases && inlined_from_elsewhere(*declared))
+        complete_structors.append(
+            {.function = *declared, .symbol = made, .emitted = true});
     return made;
 }
 

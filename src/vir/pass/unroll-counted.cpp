@@ -26,6 +26,7 @@
 #include <array>
 
 #include "loop-rounds.h"
+#include "vir/alias.h"
 #include "vir/pass.h"
 
 namespace vir
@@ -55,9 +56,10 @@ bool counts(const vir::Function *f, const vir::Insn &in)
     case vir::Op::Bitcast:
         return false;
     case vir::Op::Ptradd:
-        return !round_constant(f, in.b, &k);
+        return !vir::alias::integer_constant(f, in.b, &k);
     case vir::Op::Mul:
-        return !round_constant(f, in.b, &k) || (k != 2 && k != 4 && k != 8);
+        return !vir::alias::integer_constant(f, in.b, &k) ||
+               (k != 2 && k != 4 && k != 8);
     default:
         return true;
     }
@@ -102,7 +104,7 @@ bool bound_fits(const vir::Function *f, const Counted &loop, vir::Type type)
     uint64_t n = 0;
 
     if (loop.condition == vir::IntCondition::Ne || type == vir::Type::Ptr ||
-        !round_constant(f, loop.bound, &n))
+        !vir::alias::integer_constant(f, loop.bound, &n))
         return true;
     const bool is_signed = loop.condition < vir::IntCondition::Ult;
     const common::Int128 bound = round_value(n, type, is_signed) -
@@ -124,7 +126,7 @@ bool counted_find(const vir::Function *f, uint32_t h, Counted *loop)
     uint64_t constant = 0;
     if (loop->counter >= loop->parameter_count || !loop->step[loop->counter] ||
         !is_outside(f, *loop, loop->bound) ||
-        !round_constant(f, loop->step[loop->counter], &constant))
+        !vir::alias::integer_constant(f, loop->step[loop->counter], &constant))
         return false;
     const vir::Type type = f->insns[compare.a].type;
     loop->by = static_cast<int64_t>(constant);
@@ -205,7 +207,8 @@ struct Entry {
         uint64_t n = 0;
 
         *fits = 0;
-        if (round_constant(ed.f, loop.bound, &n)) /* (bound_fits) */
+        if (vir::alias::integer_constant(ed.f, loop.bound,
+                                         &n)) /* (bound_fits) */
             return constant(type, static_cast<int64_t>(n - ahead_bits()));
         const uint32_t made = ed.insert({.op = vir::Op::Add,
                                          .type = type,

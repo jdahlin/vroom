@@ -576,12 +576,20 @@ Value FunctionBuilder::absolute(Value a)
 Value FunctionBuilder::atomic_load(const Place &p)
 {
     vir::Type t = scalar_type(p.scalar);
-    return emit<vir::Op::Aload>(t, memory_flags(p), p.address);
+    uint16_t flags = memory_flags(p);
+    if (p.order == MemoryOrder::Relaxed)
+        flags |= vir::VirInsnFlagRelaxed;
+    return emit<vir::Op::Aload>(t, flags, p.address);
 }
 
 void FunctionBuilder::atomic_store(const Place &p, Value v)
 {
-    emit<vir::Op::Astore>(memory_flags(p), p.address, v);
+    uint16_t flags = memory_flags(p);
+    if (p.order == MemoryOrder::Relaxed)
+        flags |= vir::VirInsnFlagRelaxed;
+    else if (p.order == MemoryOrder::Release)
+        flags |= vir::VirInsnFlagRelease;
+    emit<vir::Op::Astore>(flags, p.address, v);
 }
 
 Value FunctionBuilder::atomic_exchange(const Place &p, Value v)
@@ -921,11 +929,11 @@ Value FunctionBuilder::load(const Place &p)
         if (scalar_is_signed(p.scalar))
             flags |= vir::VirInsnFlagMs;
         Value wide = emit<vir::Op::Load>(vir::Type::I64, flags, p.address,
-                                         static_cast<uint32_t>(p.tag));
+                                         static_cast<uint32_t>(p.tag), 0);
         return emit<vir::Op::Trunc>(0, wide);
     }
     return emit<vir::Op::Load>(t, flags, p.address,
-                               static_cast<uint32_t>(p.tag));
+                               static_cast<uint32_t>(p.tag), 0);
 }
 
 /* a vector access's width field is its lane's size (SPEC-vir.md 7.5.1) */
@@ -942,7 +950,7 @@ static uint16_t vector_flags(vir::Type t, uint32_t align)
 
 Value FunctionBuilder::load_vector(Value address, vir::Type t, uint32_t align)
 {
-    return emit<vir::Op::Load>(t, vector_flags(t, align), address, 0);
+    return emit<vir::Op::Load>(t, vector_flags(t, align), address, 0, 0);
 }
 
 void FunctionBuilder::store_vector(Value address, Value v, uint32_t align)
@@ -2377,9 +2385,9 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
         by_symbol.push_back(0);
     while (stack_objects.size() <= s)
         stack_objects.push_back(0);
-    stack_objects[s] =
-        static_cast<uint8_t>(static_cast<unsigned>(named.stack_object) |
-                             static_cast<unsigned>(named.unprotected) << 1);
+    stack_objects[s] = static_cast<uint8_t>(
+        (stack_objects[s] & 4U) | static_cast<unsigned>(named.stack_object) |
+        static_cast<unsigned>(named.unprotected) << 1);
     vir::function_save(&unit, f, s);
     by_symbol[s] = unit.functions.size();
     returns_twice.push_back(0);
@@ -2426,6 +2434,18 @@ bool PrebuiltFunctions::stack_object(uint32_t s) const
 bool PrebuiltFunctions::unprotected(uint32_t s) const
 {
     return s < stack_objects.size() && (stack_objects[s] & 2);
+}
+
+void PrebuiltFunctions::inline_written_note(uint32_t s)
+{
+    while (stack_objects.size() <= s)
+        stack_objects.push_back(0);
+    stack_objects[s] |= 4;
+}
+
+bool PrebuiltFunctions::inline_written(uint32_t s) const
+{
+    return s < stack_objects.size() && (stack_objects[s] & 4);
 }
 
 bool PrebuiltFunctions::load(uint32_t s, vir::Function *f) const

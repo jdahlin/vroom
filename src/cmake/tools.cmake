@@ -144,7 +144,7 @@ vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main lex lib ${
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # sema2-model-test: sema2's storage checks that only a failing program reaches
 vcc_objects(sema2_model_test_main SOURCES test/cxx/sema2-model-test.cpp
-  test/cxx/sema2-model-test-main.cpp FLAGS -fno-rtti)
+  test/cxx/sema2-model-test-main.cpp)
 vcc_cxx_module_users(cplusplus sema2_model_test_main)
 vcc_tool(sema2-model-test HOST_LIBS OBJECTS sema2_model_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})

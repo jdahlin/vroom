@@ -1,6 +1,6 @@
 # V8's d8 shell through GN.  gclient fetches the source and its DEPS into the build tree (it is kept
 # between installs); GN's args name a toolchain directory whose clang and clang++ are v++ (the vcc
-# build in $VCC_BUILD, default build/linux/src of the checkout).  The install runs `d8 -e` on the result.
+# build in $VCC_BUILD, default build/linux/src of the checkout).  The install runs V8's `mjsunit` with the result.
 set(VCPKG_BUILD_TYPE release)
 vcpkg_find_acquire_program(GIT)
 vcpkg_find_acquire_program(PYTHON3)
@@ -86,10 +86,13 @@ vcpkg_install_gn(
     SOURCE_PATH "${SOURCE_PATH}"
     TARGETS d8
 )
+# V8's own tests of the language, the compilers and WebAssembly: about 9,400 (two minutes on six cores).  The runner's exit
+# status says whether one failed
 vcpkg_execute_required_process(
-    COMMAND "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel/d8" -e "print(6 * 7)"
-    WORKING_DIRECTORY "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel"
-    LOGNAME "run-${TARGET_TRIPLET}")
+    COMMAND "${PYTHON3}" -B "${SOURCE_PATH}/tools/run-tests.py" "--outdir=${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel"
+            -j "${VCPKG_CONCURRENCY}" --progress=dots --variants=default mjsunit
+    WORKING_DIRECTORY "${SOURCE_PATH}"
+    LOGNAME "mjsunit-${TARGET_TRIPLET}")
 file(INSTALL "${SOURCE_PATH}/LICENSE" DESTINATION "${CURRENT_PACKAGES_DIR}/share/v8" RENAME copyright)
 set(VCPKG_POLICY_EMPTY_INCLUDE_FOLDER enabled)
 set(VCPKG_POLICY_MISMATCHED_NUMBER_OF_BINARIES enabled)

@@ -120,8 +120,18 @@ void directives_read(const char *text, Directives *d)
                 if (!strcmp(k, "ROW"))
                     d->row = v;
                 else if (!strcmp(k, "TARGETS")) {
-                    d->a64 = strstr(v, "a64") != nullptr;
-                    d->x64 = strstr(v, "x64") != nullptr;
+                    d->a64 = d->x64 = false;
+                    common::vector<char *> targets;
+                    words_add(&targets, v, ' ');
+                    for (const char *target : targets) {
+                        if (!strcmp(target, "a64"))
+                            d->a64 = true;
+                        else if (!strcmp(target, "x64"))
+                            d->x64 = true;
+                        else
+                            d->error = text_format(
+                                "TARGETS: `%s` is not a64 or x64", target);
+                    }
                 } else if (!strcmp(k, "LEVEL"))
                     d->level = v;
                 else if (!strcmp(k, "STAGE") || !strcmp(k, "AFTER"))
@@ -161,6 +171,8 @@ void directives_read(const char *text, Directives *d)
                             d->error =
                                 text_format("pattern %s: %s", c.pattern, why);
                     }
+                } else {
+                    d->error = text_format("unknown directive `%s:`", k);
                 }
             }
         }

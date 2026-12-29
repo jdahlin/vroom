@@ -8,6 +8,7 @@
 #include "vir/edit.h"
 #include "vir/pass.h"
 #include "vir/alias.h"
+#include "vir/block-frequency.h"
 #include "vir/byte-shuffle.h"
 #include "vir/coroutine.h"
 #include "vir/diff-form.h"
@@ -18,6 +19,7 @@
 #include "vir/loops.h"
 #include "vir/register-allocation.h"
 #include "vir/synthetic-target.h"
+#include "vir/target-traits.h"
 #include "vir/vector-elements.h"
 #include "vir/word-division.h"
 

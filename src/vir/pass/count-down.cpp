@@ -267,9 +267,8 @@ bool counter_find(const CountDown &down, uint32_t h, uint32_t at, uint32_t pre,
     if (counter->next < f->constant_count)
         return false;
     const vir::Insn &next = f->insns[counter->next];
-    if (next.op != vir::Op::Add || next.a != p ||
-        !vir::alias::signed_constant(f, next.b, &counter->step) ||
-        !counter->step || counter->step == INT64_MIN ||
+    if (next.op != vir::Op::Add ||
+        !loop_step(f, p, counter->next, &counter->step) ||
         down.uses[counter->next] != 2 || !down.find_test(counter, count))
         return false;
     /* (stepped and tested in every round: the test's block is on the way to the way back) */

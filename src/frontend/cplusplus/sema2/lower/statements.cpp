@@ -51,8 +51,8 @@ void Lowering::destroy_live(uint32_t first, uint32_t last, FunctionBuilder &b,
 /* [stmt.jump]/2: "On exit from a scope (however accomplished), objects with
    automatic storage duration ... that have been constructed in that scope
    are destroyed in the reverse order of their construction."  The scope of
-   the objects made since `mark` ends: so does it for each goto out of it to
-   a label not reached yet, which destroys them on a path of its own */
+   the objects made since `mark` ends: so does it for the jumps out of it,
+   which destroy them on a path of their own, one for each target */
 void Lowering::end_scope(uint32_t mark, FunctionBuilder &b)
 {
     if (!b.is_terminated())
@@ -61,11 +61,11 @@ void Lowering::end_scope(uint32_t mark, FunctionBuilder &b)
     live.resize(mark);
 }
 
-/* ... the paths of those gotos */
+/* ... the paths of those jumps */
 void Lowering::leave_by_gotos(uint32_t mark, FunctionBuilder &b)
 {
     using codegen::gen::Label;
-    /* (each goto's mark is at most the live objects', so they are in the
+    /* (each jump's mark is at most the live objects', so they are in the
        order of their marks) */
     if (!pending_gotos.empty() &&
         pending_gotos[pending_gotos.size() - 1].mark > mark) {
@@ -73,15 +73,46 @@ void Lowering::leave_by_gotos(uint32_t mark, FunctionBuilder &b)
         bool reached = !b.is_terminated();
         if (reached)
             b.branch(rest);
-        for (PendingGoto &jump : std::views::reverse(pending_gotos)) {
+        uint32_t kept = pending_gotos.size();
+        for (uint32_t i = pending_gotos.size(); i-- > 0;) {
+            PendingGoto jump = pending_gotos[i];
             if (jump.mark <= mark)
                 break;
             b.place(jump.at);
-            destroy_live(mark, jump.mark, b);
+            /* what one that goes there has not made is destroyed first, then
+               they are one */
+            Optional<PendingGoto> joined;
+            for (uint32_t k = i; k-- > 0 && !joined;)
+                if (pending_gotos[k].mark > mark &&
+                    jump.has_target_of(pending_gotos[k]))
+                    joined = pending_gotos[k];
+                else if (pending_gotos[k].mark <= mark)
+                    break;
+            uint32_t down_to = std::max(mark, jump.stop);
+            if (joined)
+                down_to = joined->mark;
+            destroy_live(down_to, jump.mark, b, jump.returns_elided);
+            if (joined) {
+                b.branch(joined->at);
+                continue;
+            }
+            if (jump.out && down_to == jump.stop) {
+                b.branch(*jump.out);
+                continue;
+            }
             jump.at = b.label();
             jump.mark = mark;
             b.branch(jump.at);
+            pending_gotos[--kept] = jump;
         }
+        /* (the kept ones, from the end, move down over the others) */
+        uint32_t at = 0;
+        while (at < pending_gotos.size() && pending_gotos[at].mark <= mark &&
+               at < kept)
+            at++;
+        for (uint32_t i = kept; i < pending_gotos.size(); i++)
+            pending_gotos[at++] = pending_gotos[i];
+        pending_gotos.resize(at);
         if (reached)
             b.place(rest);
     }
@@ -163,7 +194,7 @@ void Lowering::place_label(Label label, FunctionBuilder &b)
     entry.placed = true;
     uint32_t kept = 0;
     for (PendingGoto jump : pending_gotos) {
-        if (!(jump.to == label)) {
+        if (!jump.to || !(*jump.to == label)) {
             pending_gotos[kept++] = jump;
             continue;
         }
@@ -193,9 +224,34 @@ void Lowering::goto_label(Label label, FunctionBuilder &b)
         b.branch(entry.at);
         return;
     }
-    PendingGoto jump{.to = label, .at = b.label(), .mark = live.size()};
+    leave_through_scopes({.to = label}, b);
+}
+
+/* a jump to what is out of scopes that end later: what they made is
+   destroyed there (leave_by_gotos) */
+void Lowering::leave_through_scopes(PendingGoto jump, FunctionBuilder &b)
+{
+    if (jump.out && !has_to_destroy(jump.stop, false)) {
+        b.branch(*jump.out);
+        return;
+    }
+    jump.at = b.label();
+    jump.mark = live.size();
     pending_gotos.append(jump);
     b.branch(jump.at);
+}
+
+/* the objects made since `mark` have code to run when they are destroyed */
+bool Lowering::has_to_destroy(uint32_t mark, bool result_made) const
+{
+    for (uint32_t i = mark; i < live.size(); i++) {
+        const LiveObject &object = live[i];
+        if (!object.unwinding_only && object.kind != LiveObject::Kind::Done &&
+            object.kind != LiveObject::Kind::Try &&
+            !(result_made && object.is_result))
+            return true;
+    }
+    return false;
 }
 
 /* [stmt.dcl]/3: the variables of a declaration no control reaches, which a
@@ -652,11 +708,11 @@ void Lowering::jump_out(bool is_break, FunctionBuilder &b)
             continue;
         if (is_break) {
             target.left = true;
-            destroy_live(target.break_mark, live.size(), b);
-            b.branch(target.break_to);
+            leave_through_scopes(
+                {.out = target.break_to, .stop = target.break_mark}, b);
         } else {
-            destroy_live(target.mark, live.size(), b);
-            b.branch(target.continue_to);
+            leave_through_scopes(
+                {.out = target.continue_to, .stop = target.mark}, b);
         }
         return;
     }

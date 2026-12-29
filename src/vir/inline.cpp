@@ -16,6 +16,7 @@
  */
 #include "vir-internal.h"
 #include "vir/alias.h"
+#include "vir/block-frequency.h"
 #include "vir/edit.h"
 #include "vir/inline.h"
 
@@ -83,7 +84,7 @@ Shape shape_of(const vir::Function *g)
         if (in.op == vir::Op::Call || in.op == vir::Op::Invoke ||
             in.op == vir::Op::Asm || in.op == vir::Op::Ret ||
             in.op == vir::Op::Br || in.op == vir::Op::Switch ||
-            in.op == vir::Op::Landingpad)
+            in.op == vir::Op::Landingpad || in.op == vir::Op::Data)
             continue;
         /* any other list of extra words is not copied */
         for (uint8_t kind : vir::opcode_info(in.op).operand_kinds)
@@ -556,6 +557,9 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
             case vir::Op::Vconst:
                 in.a = extra(&g->extra[from.a], vir::type_size(from.type) / 4);
                 break;
+            case vir::Op::Data:
+                in.a = extra(&g->extra[from.a], 1 + g->extra[from.a]);
+                break;
             case vir::Op::Landingpad:
                 if (invoke)
                     in.a = clauses_join(f, g, from.a, outer.clauses);
@@ -712,6 +716,11 @@ class ExpandedSizes
     std::array<Entry, entry_count> entries{};
 };
 
+/* a call that runs on fewer than every so manyth call of its function is cold, as LLVM's
+   cold-callsite-rel-freq of 2 percent.  V8's HeapVisitor::Visit is a switch over 200 kinds of object whose
+   arms each call a loop over its slots */
+constexpr uint64_t COLD_SITE_FACTOR = 50;
+
 uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                     ExpandedSizes &sizes, Site *sites, uint32_t max, bool first)
 {
@@ -727,6 +736,12 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
        accepted callee's */
     bool has_personality = f->flags & vir::VirFunctionFlagEh;
     uint32_t personality = f->personality;
+    common::AutoFree frequency =
+        static_cast<uint64_t *>(malloc(f->block_count * sizeof(uint64_t)));
+    if (!frequency)
+        common::out_of_memory();
+    if (!vir::block_frequencies(f, frequency))
+        return 0;
     for (uint32_t b = 0; b < f->block_count && count < max; b++)
         for (uint32_t i = f->blocks[b].first;
              i < f->blocks[b].first + f->blocks[b].insn_count && count < max;
@@ -740,7 +755,9 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
             const vir::CallSite asked = {
                 .f = f,
                 .insn = i,
-                .cold = (f->blocks[b].flags & vir::VirBlockFlagCold) != 0};
+                .cold = (f->blocks[b].flags & vir::VirBlockFlagCold) != 0 ||
+                        frequency[b] <
+                            vir::BLOCK_FREQUENCY_ENTRY / COLD_SITE_FACTOR};
             const vir::Function *g =
                 host.callee(host.context, f->insns[in.a].a, &asked);
             if (!g)
@@ -933,6 +950,54 @@ void outer_pads_split(vir::Function *f, const vir::InlineHost &host)
 }
 
 /* one round: the calls it inlined */
+/* a call of f may be inlined still: before the function is put in order for another round */
+/* the calls of functions that never return are noreturn ones: what is behind them goes, with the
+   blocks only they lead to.  An UNREACHABLE() in a function of its own, V8's
+   TypedElementsAccessor<...>::FromScalar for the types a kind of element cannot have.  How many */
+uint32_t calls_end(vir::Function *f, const vir::InlineHost &host)
+{
+    uint32_t made = 0;
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        vir::Block &block = f->blocks[b];
+        for (uint32_t i = block.first; i < block.first + block.insn_count;
+             i++) {
+            vir::Insn &in = f->insns[i];
+            if (in.op != vir::Op::Call ||
+                (in.flags & (vir::VirInsnFlagCallNoreturn |
+                             vir::VirInsnFlagCallMusttail)) ||
+                f->insns[in.a].op != vir::Op::Symaddr || f->insns[in.a].b ||
+                f->insns[in.a].c ||
+                !host.never_returns(host.context, f->insns[in.a].a))
+                continue;
+            in.flags |= vir::VirInsnFlagCallNoreturn;
+            for (uint32_t k = i + 1; k < block.first + block.insn_count; k++)
+                f->insns[k] = {.op = vir::Op::Nop, .type = vir::Type::Void};
+            block.insn_count = i + 2 - block.first;
+            f->insns[i + 1] = {.op = vir::Op::Trap, .type = vir::Type::Void};
+            made++;
+            break;
+        }
+    }
+    return made;
+}
+
+bool has_site(const vir::Function *f, const vir::InlineHost &host)
+{
+    for (const vir::Block &block : f->blocks_range())
+        for (uint32_t i = block.first; i < block.first + block.insn_count;
+             i++) {
+            const vir::Insn &in = f->insns[i];
+            if (!vir::op_is_call(in.op) ||
+                f->insns[in.a].op != vir::Op::Symaddr)
+                continue;
+            const vir::CallSite site = {.f = f, .insn = i};
+            if (host.callee(host.context, f->insns[in.a].a, &site))
+                return true;
+        }
+    return false;
+}
+
 uint32_t round_run(vir::Function *f, const vir::InlineHost &host,
                    ExpandedSizes &sizes, bool first)
 {
@@ -1048,6 +1113,10 @@ bool leaves_nothing(const vir::Function *g, uint32_t i)
         in.op == vir::Op::Nop || in.op == vir::Op::Trunc ||
         in.op == vir::Op::Ext)
         return true;
+    /* (the end of the block of a call that does not return) */
+    if (in.op == vir::Op::Trap)
+        return vir::op_is_call(g->insns[i - 1].op) &&
+               (g->insns[i - 1].flags & vir::VirInsnFlagCallNoreturn);
     uint32_t address = in.a;
     if (in.op == vir::Op::Ptradd)
         address = i;
@@ -1077,7 +1146,8 @@ bool is_displacement(const vir::Function *g, const vir::Insn &address)
            g->insns[index].b < g->constant_count;
 }
 
-/* an address and its index's scale (the access's own operand), the same bits as another type, a
+/* an address and its index's scale (the access's own operand), the same bits as another type (an address as a
+   number too), a
    vector's low lane as a float, the select of a minimum */
 bool is_free(const vir::Function *g, const vir::Insn &in)
 {
@@ -1092,7 +1162,8 @@ bool is_free(const vir::Function *g, const vir::Insn &in)
     if (in.op == vir::Op::Vextract)
         return !in.b &&
                (in.type == vir::Type::F32 || in.type == vir::Type::F64);
-    return in.op == vir::Op::Bitcast || in.op == vir::Op::Symaddr;
+    return in.op == vir::Op::Bitcast || in.op == vir::Op::Symaddr ||
+           in.op == vir::Op::P2i || in.op == vir::Op::I2p;
 }
 
 constexpr uint32_t CALL_COST = 5;
@@ -1221,15 +1292,34 @@ void unwinds_resume(vir::Function *f)
     }
 }
 
+bool never_returns(const vir::Function *g)
+{
+    for (uint32_t b = 0; b < g->block_count; b++) {
+        const vir::Op last = g->insns[vir::block_terminator(g, b)].op;
+        if (last == vir::Op::Ret || last == vir::Op::Ibr)
+            return false;
+    }
+    return g->block_count != 0;
+}
+
 uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
 {
     uint32_t made = 0;
     ExpandedSizes sizes(host);
     for (uint32_t r = 0; r < host.rounds && !vir::is_failed(); r++) {
+        if (host.never_returns && calls_end(f, host) && !vir::canon(f)) {
+            vir::context_get()->fail = true;
+            break;
+        }
         uint32_t n = round_run(f, host, sizes, r == 0);
         if (!n)
             break;
         made += n;
+        /* (block_frequencies reads the blocks in their order) */
+        if (!has_site(f, host))
+            break;
+        if (!vir::canon(f))
+            vir::context_get()->fail = true;
     }
     if (made && !vir::is_failed() && !vir::canon(f))
         vir::context_get()->fail = true;

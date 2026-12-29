@@ -276,30 +276,19 @@ bool demoted_with_zeros(vir::Function *f, uint32_t q)
     return true;
 }
 
-/* v is `byte` shifted left by `count` bits */
-bool shifted_byte(const vir::Function *f, uint32_t v, uint32_t byte,
-                  int64_t count)
-{
-    const vir::Insn &in = f->insns[v];
-    int64_t by = 0;
-    return in.op == vir::Op::Shl && in.a == byte &&
-           vir::alias::integer_constant(f, in.b, &by) && by == count;
-}
-
-/* ((b | b << 8) | b << 16) | b << 24, b a byte, in each i32 lane */
+/* b * 0x01010101, b a byte, in each i32 lane (what byte-order makes of a byte four times) */
 bool byte_everywhere(vir::Function *f, uint32_t q)
 {
     vir::Insn &in = f->insns[q];
     if (in.op != vir::Op::Vsplat || in.type != vir::Type::I32x4)
         return false;
-    uint32_t v = in.a;
-    std::array<uint32_t, 3> shifts{};
-    for (uint32_t k = 3; k--;) {
-        if (f->insns[v].op != vir::Op::Or)
-            return false;
-        shifts[k] = f->insns[v].b;
-        v = f->insns[v].a;
-    }
+    const vir::Insn &product = f->insns[in.a];
+    int64_t factor = 0;
+    if (product.op != vir::Op::Mul ||
+        !vir::alias::integer_constant(f, product.b, &factor) ||
+        factor != 0x01010101)
+        return false;
+    const uint32_t v = product.a;
     const vir::Insn &byte = f->insns[v];
     uint32_t whole = v;
     int64_t mask = 0;
@@ -311,9 +300,6 @@ bool byte_everywhere(vir::Function *f, uint32_t q)
                (byte.flags & vir::VirInsnFlagMs)) {
         return false;
     }
-    for (uint32_t k = 0; k < 3; k++)
-        if (!shifted_byte(f, shifts[k], v, 8 * (int64_t{k} + 1)))
-            return false;
     return become(f, q, "i8x16", "splat", whole, whole);
 }
 

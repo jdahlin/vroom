@@ -18,7 +18,7 @@
  *   - a shift by a constant count in a vector: by an immediate; by 0: what it shifts;
  *   - movq (64 bits to a vector's low lane, the high one unspecified) of a vector's low lane:
  *     that vector (an operator on 8-byte vectors reading another's result);
- *   - the low 64 bits of (x, y, x, x), two floats joined (vir/pass/pair-loads.cpp): of
+ *   - the low 64 bits of (x, y, x, x), two floats joined (vir/pass/slot-promotion.cpp): of
  *     unpcklps x, y;
  *   - the lanes chosen by a mask register that is a compare of a vector of all-ones and
  *     all-zero lanes with zero (_mm512_test_epi32_mask of a compare's result, then a masked
@@ -478,6 +478,23 @@ bool add_reassociate(Operators &operators, uint32_t q)
     return false;
 }
 
+/* v is a splat of a constant integer, of any width: what each 8 bytes of it hold */
+bool splat_bits(const vir::Function *f, uint32_t v, uint64_t *bits)
+{
+    const vir::Insn &splat = f->insns[bits_of(f, v)];
+    int64_t k = 0;
+
+    if (splat.op != vir::Op::Vsplat || !integer_constant(f, splat.a, &k))
+        return false;
+    *bits = static_cast<uint64_t>(k);
+    for (uint32_t width = 8 * vir::type_lane_size(splat.type); width < 64;
+         width *= 2) {
+        *bits &= (uint64_t{1} << width) - 1;
+        *bits |= *bits << width;
+    }
+    return true;
+}
+
 /* v's lanes are shifted down by a constant, zeros above: no bit out of `mask`, which every 8
    bytes of a vector hold, is set */
 bool within_mask(const vir::Function *f, uint32_t v, uint64_t mask)
@@ -506,7 +523,7 @@ bool all_ones_and(Operators &operators, uint32_t q)
 {
     const vir::Function *f = operators.f;
     const vir::Insn &in = f->insns[q];
-    int64_t k = 0;
+    uint64_t bits = 0;
 
     if (in.op == vir::Op::X86 && !x64_x86_operator_is(in.c, "pand"))
         return false;
@@ -515,11 +532,8 @@ bool all_ones_and(Operators &operators, uint32_t q)
 
         if (side)
             mask = in.a, kept = in.b;
-        const vir::Insn &ones = f->insns[mask];
-
-        if (ones.op == vir::Op::Vsplat && integer_constant(f, ones.a, &k) &&
-            f->insns[kept].type == in.type &&
-            (k == -1 || within_mask(f, kept, static_cast<uint64_t>(k)))) {
+        if (f->insns[kept].type == in.type && splat_bits(f, mask, &bits) &&
+            (bits == UINT64_MAX || within_mask(f, kept, bits))) {
             return replace(operators, q, kept);
         }
     }
@@ -788,12 +802,10 @@ uint32_t lanes_set(const vir::Function *f, uint32_t v, vir::Type type)
             kept = in.a;
         for (const auto &[mask, other] :
              {std::array{in.a, in.b}, std::array{in.b, in.a}}) {
-            const vir::Insn &bits = f->insns[mask];
-            int64_t k = 0;
-            if (bits.op == vir::Op::Vsplat && integer_constant(f, bits.a, &k) &&
-                vir::type_size(f->insns[bits.a].type) == 8) {
+            uint64_t bits = 0;
+            if (splat_bits(f, mask, &bits)) {
                 kept = other;
-                bits_kept &= static_cast<uint64_t>(k);
+                bits_kept &= bits;
                 break;
             }
         }

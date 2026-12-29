@@ -110,13 +110,15 @@ Checked TemplateRules::define(Function used)
         (used.constexpr_kind() == ConstexprKind::None ||
          of_class_with_packs(used)))
         return done;
-    /* [temp.explicit]/11: after an explicit instantiation declaration a
-       use instantiates nothing, the definition is another unit's; [impl.
-       clang]: a constexpr function's still is, for constant evaluation;
-       and one's whose return type is deduced from it */
+    /* [temp.explicit]/14: after an explicit instantiation declaration
+       the definition is another unit's, and a use instantiates nothing;
+       but "an explicit instantiation declaration of such an entity", an
+       inline function, "has no other normative effect"; [impl.clang]: nor
+       of a constexpr one, for constant evaluation, or one whose return
+       type is deduced from it */
     if (used.explicitly() == Explicitly::InstantiatedElsewhere &&
         used.constexpr_kind() == ConstexprKind::None &&
-        !used.has_undeduced_return() &&
+        !used.is_declared_inline() && !used.has_undeduced_return() &&
         !used.symbol_attributes().always_inline &&
         !(used.instantiated_from() &&
           used.instantiated_from()->symbol_attributes().always_inline))

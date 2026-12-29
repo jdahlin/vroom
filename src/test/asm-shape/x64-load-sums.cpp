@@ -1,4 +1,4 @@
-/* The integers side by side in memory that a sum adds up are the lanes of vectors (load-sums), and a
+/* The integers side by side in memory that a sum adds up are the lanes of vectors (slp), and a
  * vector of ints times one constant uses the constant as it is: it was copied and shifted for its
  * odd lanes each time, though all four are alike.
  *

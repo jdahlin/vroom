@@ -836,7 +836,17 @@ class Lowering
         /* [impl.clang]: a builtin's, which calls libatomic's functions of
            the object's size; a written access calls the generic ones */
         bool sized = false;
+        codegen::gen::MemoryOrder order =
+            codegen::gen::MemoryOrder::SequentiallyConsistent;
     };
+    /* an atomic builtin's load or store with the memory order that its
+       argument `written`, of value `order`, names */
+    void atomic_load_ordered(AtomicAccess object, codegen::gen::Value to,
+                             Expression written, codegen::gen::Value order,
+                             codegen::gen::FunctionBuilder &b);
+    void atomic_store_ordered(AtomicAccess object, codegen::gen::Value from,
+                              Expression written, codegen::gen::Value order,
+                              codegen::gen::FunctionBuilder &b);
 
   private:
     Optional<codegen::gen::Value>
@@ -1025,6 +1035,7 @@ class Lowering
        its class has no virtual bases */
     Symbol constructor_symbol(Function f, bool complete);
     bool complete_variant_elsewhere(Function f);
+    bool inlined_from_elsewhere(Function f) const;
     void refuse_condition_alone(Function f, const OwnedBuffer &name);
     /* a function with an enable_if condition has a symbol */
     bool conditions_used = false;
@@ -1033,6 +1044,7 @@ class Lowering
     /* [ext:gnu_attributes]: what is asked of a function's or variable's
        symbol, by its template too; done to the symbol made for it */
     SymbolAttributes asked_of(Declaration entity) const;
+    bool asks_inlining(Function f) const;
     std::string_view spelled(Optional<Name> name) const;
     void code_attributes(const SymbolAttributes &asked, Symbol made);
     void symbol_attributes(Declaration entity, Symbol made);
@@ -1250,12 +1262,12 @@ class Lowering
     Symbol implicit_member(Class c, bool destructor, bool complete);
     /* the complete object constructors of classes with virtual bases used
        and not lowered yet, by constructor */
-    struct CompleteConstructor {
+    struct CompleteStructor {
         Function function;
         Symbol symbol;
         bool emitted = false;
     };
-    OwnedArray<CompleteConstructor> complete_constructors;
+    OwnedArray<CompleteStructor> complete_structors;
     void implicit_member_body(const ImplicitMember &member);
     /* [stmt.jump]/2, [stmt.dcl]/2: the objects of automatic storage
        duration with a destructor to call, in the order made; a block
@@ -1473,14 +1485,48 @@ class Lowering
     };
     Table<LabelIndex, LoweredLabel> labels;
     uint32_t function_serial = 0;
-    /* [stmt.goto]: the jumps to labels not placed yet, each at the block
-       `at` with the live objects up to `mark` still to destroy */
+    /* [stmt.jump]: the jumps out of scopes not ended yet, in the order of
+       their marks, each at the block `at` with the live objects up to `mark`
+       still to destroy.  Those with one target destroy what they have in
+       common once */
     struct PendingGoto {
-        Label to;
+        /* [stmt.goto]: a label not placed yet ... */
+        Optional<Label> to;
+        /* ... or [stmt.break], [stmt.cont]: `out`, from where the live
+           objects are `stop`; neither: [stmt.return], the function's end */
+        Optional<codegen::gen::Label> out;
+        uint32_t stop = 0;
+        /* a return of the variable that is the result object */
+        bool returns_elided = false;
         codegen::gen::Label at;
         uint32_t mark = 0;
+
+        bool returns() const
+        {
+            return !to && !out;
+        }
+        bool has_target_of(const PendingGoto &other) const
+        {
+            if (to || other.to)
+                return to && other.to && *to == *other.to;
+            if (out || other.out)
+                return out && other.out && out->id == other.out->id;
+            return returns_elided == other.returns_elided;
+        }
     };
     OwnedArray<PendingGoto> pending_gotos;
+    void leave_through_scopes(PendingGoto jump,
+                              codegen::gen::FunctionBuilder &b);
+    bool has_to_destroy(uint32_t mark, bool result_made) const;
+    bool return_is_shared(bool result_made) const;
+    bool returns_pending() const;
+    void finish_returns(codegen::gen::FunctionBuilder &b);
+    void store_returned(codegen::gen::Value v, codegen::gen::Scalar scalar,
+                        codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value return_slot(uint64_t size, uint32_t align,
+                                    codegen::gen::FunctionBuilder &b);
+    /* the result of the returns that share their way out */
+    Optional<codegen::gen::Value> returned_in;
     LoweredLabel &lowered_label(Label label);
     Symbol label_symbol(Label label, Location at);
     uint32_t label_number(Label label);
@@ -1524,6 +1570,7 @@ class Lowering
                             codegen::gen::FunctionBuilder &b);
     /* before a return: the live objects, then a destructor's subobjects */
     void leave(codegen::gen::FunctionBuilder &b, bool result_made = false);
+    void leave_subobjects(codegen::gen::FunctionBuilder &b);
     void call_structor(Symbol structor, bool destructor, codegen::gen::Value at,
                        codegen::gen::FunctionBuilder &b, bool may_throw = true,
                        Optional<BaseSubobject> base = none_value,

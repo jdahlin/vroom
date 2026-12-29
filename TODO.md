@@ -697,9 +697,8 @@ by its effect, whoever found it and however sure it is.
 - [ ] **T-packages-openttd C++ defects found building openttd with v++.**  openttd builds and passes
   (`packages.openttd.x64-linux-vcc`, debug and release, and `packages.nlohmann-json-tests.x64-linux-vcc`).  Still wrong: a member
   template's requires-clause naming the class's own pack (`cons<const Es &...>()` in `tuple`) may mangle the bound types
-  (`DpS3_`), clang `DpRKT_` (constraint_rebind does not rebind packs).  A null glvalue's `typeid` does not throw
-  `std::bad_typeid` yet.
-  *Validate:* a cxx-run case per defect (the mangled name against clang's; `typeid` of a null glvalue throws).
+  (`DpS3_`), clang `DpRKT_` (constraint_rebind does not rebind packs).
+  *Validate:* a cxx-run case (the mangled name against clang's).
 - [ ] **T-packages-libstdcxx v++'s default C++ library, libstdc++, does not compile Stockfish (as of the review).**  Its headers are found as
   clang does (db61d8928b).  The stop at `bits/ostream_insert.h:98` ("the rules of [temp.dep.candidate] are not
   implemented yet") is fixed by 5c4f7abf33 (`src/test/cxx/run/enumeration-operator-declared-after-template.cpp`); the Stockfish

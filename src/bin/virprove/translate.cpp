@@ -895,7 +895,8 @@ uint64_t Translator::aligned(uint32_t v, uint64_t claim)
 /* round_trip() where it folds; 0: in is another instruction, or stays a pointer to anything exposed */
 uint32_t Translator::folded_round_trip(const vir::Insn &in) const
 {
-    if (in.op != vir::Op::I2p || !interface_.round_trips_fold())
+    if (in.op != vir::Op::I2p || (in.flags & vir::VirInsnFlagExposed) ||
+        !interface_.round_trips_fold())
         return 0;
     return round_trip(f_, in);
 }
@@ -1480,8 +1481,7 @@ Value &Translator::parameter(const vir::Insn &in)
             make<ConversionOp>(word, value, ConversionOp::Ptr2Addr);
         Value &low = binary(
             BinOp::And, address,
-            integer(word,
-                    (uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags)) - 1));
+            integer(word, (uint64_t{1} << vir::insn_align_log2(in.flags)) - 1));
         effect<IR::Assume>(compare(IR::ICmp::EQ, low, integer(word, 0)),
                            IR::Assume::AndNonPoison);
         effect<IR::Assume>(compare(IR::ICmp::NE, address, integer(word, 0)),

@@ -1702,6 +1702,11 @@ class Context : public Diagnostics
         if (made.kind() == ExpressionKind::Aggregate)
             storage.expressions[made.index()].parenthesized_aggregate = true;
     }
+    /* `sum`, just made, has its integer, written first, as right operand */
+    void mark_right_first(Expression sum)
+    {
+        storage.expressions[sum.index()].right_first = true;
+    }
     void mark_subscript(Expression subscript)
     {
         storage.expressions[subscript.index()].operator_syntax = true;

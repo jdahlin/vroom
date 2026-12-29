@@ -142,7 +142,9 @@ void Lowering::atomic_load_into(const AtomicAccess &object, Value to,
     if (object.lock_free) {
         Place raw = bits_at(object, to);
         raw.is_volatile = false;
-        b.store(raw, b.atomic_load(bits_at(object, object.address)));
+        Place at = bits_at(object, object.address);
+        at.order = object.order;
+        b.store(raw, b.atomic_load(at));
         return;
     }
     if (is_sixteen(object)) {
@@ -166,7 +168,9 @@ void Lowering::atomic_store_from(const AtomicAccess &object, Value from,
     if (object.lock_free) {
         Place raw = bits_at(object, from);
         raw.is_volatile = false;
-        b.atomic_store(bits_at(object, object.address), b.load(raw));
+        Place at = bits_at(object, object.address);
+        at.order = object.order;
+        b.atomic_store(at, b.load(raw));
         return;
     }
     if (is_sixteen(object)) {

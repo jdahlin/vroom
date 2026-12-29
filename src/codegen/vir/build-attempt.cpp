@@ -175,7 +175,7 @@ static void virbuild_function_name_get(CodegenContext *e, uint32_t s, char *o,
  * builder's, then the pass table, from `canon` on.  False: s has none, and is walked.
  */
 /* the largest callee inlined into a directly built function
-   (vir::inline_cost): any, an `inline` one (a template or in-class one too),
+   (vir::inline_cost): any, one written `inline` (virbuild_inline_hinted),
    a static one called once; the same for one measured once it is optimized
    (virbuild_inline_cost_measure), as clang's 225 and 325 of 5 an
    instruction, and the largest that is; and where a caller stops growing */
@@ -209,6 +209,16 @@ static bool virbuild_inline_declared(const SymbolInfo &y)
     return y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
 }
 
+/* s is written `inline`, for which more is inlined, as clang's inlinehint: not a member function defined in its
+   class, a constexpr one or a template's instance that are not.  V8's evacuator had the bodies of 30 descriptors
+   three times over */
+static bool virbuild_inline_hinted(const cc::Unit *c, uint32_t s,
+                                   const SymbolInfo &y)
+{
+    return (y.flags & cc::AstSymbolFlagInline) ||
+           c->prebuilt_functions->inline_written(s);
+}
+
 /* s's cost is above what is inlined as the front end built it, but may be
    less once it is optimized */
 static bool virbuild_inline_unsure(const CodegenUnit *unit, const cc::Unit *c,
@@ -217,10 +227,10 @@ static bool virbuild_inline_unsure(const CodegenUnit *unit, const cc::Unit *c,
     const uint32_t cost = c->prebuilt_functions->inline_cost(s);
     SymbolInfo y = SymbolInfo::of(c, s, false);
     uint32_t max = INLINE_COST_MAX;
-    if (virbuild_inline_declared(y))
-        max = INLINE_COST_DECLARED_MAX;
-    else if (y.flags & cc::AstSymbolFlagWeak)
+    if (!virbuild_inline_declared(y) && (y.flags & cc::AstSymbolFlagWeak))
         return false;
+    if (virbuild_inline_hinted(c, s, y))
+        max = INLINE_COST_DECLARED_MAX;
     return cost > max && cost <= INLINE_COST_MEASURED_MAX &&
            !(y.flags & cc::AstSymbolFlagAlwaysInline) &&
            !codegen_is_noinline(unit, y.flags);
@@ -253,12 +263,16 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
         return nullptr;
     if (y.attributes->alias)
         return nullptr;
+    /* an always_inline function is in all its callers, and what it calls is asked about there, where it is known how
+       often that is: as LLVM, which inlines all of those first.  V8's Visit has one for each kind of object */
+    if (!always && e->reduces_functions && virbuild_inline_always(e, caller))
+        return nullptr;
     if (target_is_x64(c) &&
         !x86_features_subset(cc::x86_features_get(c, s),
                              cc::x86_features_get(c, caller)))
         return nullptr;
     uint32_t max = INLINE_COST_MAX, optimized_max = INLINE_COST_OPTIMIZED_MAX;
-    if (declared) {
+    if (virbuild_inline_hinted(c, s, y)) {
         max = INLINE_COST_DECLARED_MAX;
         optimized_max = INLINE_COST_OPTIMIZED_DECLARED_MAX;
     }
@@ -300,6 +314,23 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
         !c->prebuilt_functions->unprotected(caller))
         e->walk_state->stack_pointer_needed = true;
     return g;
+}
+
+/* no call of s returns: this unit's own function, not one of several copies of which another
+   may be linked, has no way to a `ret` */
+static bool virbuild_never_returns(void *context, uint32_t s)
+{
+    const auto *e = static_cast<const CodegenContext *>(context);
+    cc::Unit *c = e->compile_context;
+
+    if (s >= codegen_symbol_count(c) || e->unit->options->opt < 1)
+        return false;
+    const vir::Function *g = c->prebuilt_functions->find(s);
+    if (!g || !vir::never_returns(g))
+        return false;
+    const SymbolInfo y = SymbolInfo::of(c, s, false);
+    return !(y.flags & (cc::AstSymbolFlagWeak | cc::AstSymbolFlagLinkonce)) &&
+           (y.flags & cc::AstSymbolFlagDefined) && !y.attributes->alias;
 }
 
 /* a variable's address taken, or the stack moved (alloca) */
@@ -419,6 +450,7 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
         vir::InlineHost host = {.context = e,
                                 .callee = virbuild_inline_callee,
                                 .always = virbuild_inline_always,
+                                .never_returns = virbuild_never_returns,
                                 .caller_max = INLINE_CALLER_MAX,
                                 .caller_always_max = INLINE_CALLER_ALWAYS_MAX,
                                 .rounds = INLINE_ROUNDS};

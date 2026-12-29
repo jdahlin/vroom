@@ -1,6 +1,6 @@
 /*
  * Blocks in reverse postorder (not a pass): what the pre-IR's virbuild_block_order_compute gave
- * after a pass that made or redirected blocks (unroll's early exits, condition-merge's threaded
+ * after a pass that made or redirected blocks (unroll's early exits, thread-branches'
  * jumps).  Depth first from the entry, an invoke's unwind block before its normal one; then the
  * blocks renumbered and canon again (which keeps the order: each block comes after its
  * immediate dominator).  A block it does not reach is left where canon puts it.

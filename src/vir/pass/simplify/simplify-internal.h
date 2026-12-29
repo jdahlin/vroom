@@ -15,6 +15,7 @@
 #include "../../vir-internal.h"
 #include "vir/alias.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 namespace vir::simplify
 {
@@ -52,7 +53,7 @@ struct BitwiseCodes {
 struct State {
     vir::Function *f;
     const vir::SimplifyHost *host; /* nullptr: no library or string rules */
-    bool x64;                      /* the target is x86-64 */
+    const vir::TargetTraits *traits;
     BitwiseCodes bitwise;
     bool full; /* the instruction array is full: nothing is committed */
     bool

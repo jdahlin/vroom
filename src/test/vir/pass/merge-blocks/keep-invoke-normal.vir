@@ -1,0 +1,53 @@
+; PASSES: canon,merge-blocks
+; CHANGES: no
+; the block an invoke returns to has no other way in
+vir 1
+target x86_64-linux
+extern @g
+extern @report
+extern @__gxx_personality_v0
+sig %s = (int) -> int
+sig %v = () -> none
+func @f %s personality @__gxx_personality_v0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = icmp.ult v0, 10
+  brif v1, b2, b1
+b1:
+  call @report %v ()
+  trap
+b2:
+  invoke @g %v () -> b3 unwind b4
+b3:
+  call @report %v ()
+  trap
+b4 lpad:
+  v2:multi = landingpad cleanup
+  ret v0
+}
+; ---
+vir 1
+target x86_64-linux
+extern @g
+extern @report
+extern @__gxx_personality_v0
+sig %s0 = (int) -> int
+sig %s1 = () -> none
+
+func @f %s0 personality @__gxx_personality_v0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = icmp.ult v0, 10
+  brif v1, b2, b1
+b1:
+  call @report %s1 ()
+  trap
+b2:
+  invoke @g %s1 () -> b3 unwind b4
+b3:
+  call @report %s1 ()
+  trap
+b4 lpad:
+  v2:multi = landingpad cleanup
+  ret v0
+}

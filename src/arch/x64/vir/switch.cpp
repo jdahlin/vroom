@@ -42,7 +42,7 @@ void x64_vir_switch_lower(X64VirContext *context, uint32_t block,
 {
     CodegenContext *e = context->context;
     vir::Function *f = context->function;
-    bool wide = f->insns[in->a].type == vir::Type::I64;
+    const bool wide = vir::switch_is_wide(f->insns[in->a].type);
     uint32_t size = wide ? 8 : 4, n = vir::switch_count(f, in);
     auto *labels = static_cast<uint32_t *>(
         malloc((static_cast<size_t>(n) + 1) * sizeof(uint32_t)));

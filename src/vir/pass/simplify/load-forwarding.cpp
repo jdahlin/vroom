@@ -26,6 +26,7 @@
  */
 #include <algorithm>
 #include "common/keep-extremum.h"
+#include "vir/alias.h"
 
 #include "simplify-internal.h"
 
