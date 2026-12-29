@@ -904,9 +904,9 @@ CC_PRIVATE VNOINLINE void attribute_list_parse_slow(cc::Context *c, Attrs *a);
 static inline void attribute_list_parse(cc::Context *c, Attrs *a);
 static inline bool attribute_is_empty(const Attrs *a);
 /* the data model: LP64, but ILP32 for wasm32 (long and pointers 4 bytes) and
-   LLP64 for Windows x64 (long 4 bytes, pointers 8: size_t is unsigned long long) */
+   LLP64 for Windows (long 4 bytes, pointers 8: size_t is unsigned long long) */
 #define CC_ILP32(c) ((c)->o->target == pp::PpWasm32)
-#define CC_LLP64(c) ((c)->o->target == pp::PpWin64)
+#define CC_LLP64(c) pp::target_is_windows((c)->o->target)
 #define CC_LONG32(c) (CC_ILP32(c) || CC_LLP64(c)) /* long is 4 bytes */
 #define CC_PTRSIZE(c) (CC_ILP32(c) ? 4u : 8u)
 /* WebAssembly, either width */
@@ -922,8 +922,8 @@ static inline bool attribute_is_empty(const Attrs *a);
                  : ((uns) ? cc::AstTypeUnsignedLong : cc::AstTypeLong))
 /* the x86-64 CPU (x86-64 Linux or Windows x64): builtins, target attributes, x87 long double */
 #define CC_X86_64(c) PP_IS_X86_64((c)->o->target)
-/* Windows x64 (MinGW-w64): the OS and its ABI defaults (ms_abi, MS bit-fields, va_list char *) */
-#define CC_WIN64(c) ((c)->o->target == pp::PpWin64)
+/* Windows, either CPU: the OS and its ABI defaults (ms_abi, MS bit-fields, va_list char *) */
+#define CC_WINDOWS(c) pp::target_is_windows((c)->o->target)
 CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from);
 /* flow.c: reach.c */
 struct ReachState {

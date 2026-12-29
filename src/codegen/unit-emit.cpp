@@ -557,7 +557,7 @@ static void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj)
 {
     obj::elf_set_machine(obj,
                          CODEGEN_IS_X64(c) ? obj::EmX8664 : obj::EmAarch64);
-    if (CODEGEN_IS_WIN64(c))
+    if (CODEGEN_IS_WINDOWS(c))
         obj::set_format(obj, obj::ObjCoff);
     else if (CODEGEN_IS_DARWIN(c))
         obj::set_format(obj, obj::ObjMachO);
@@ -792,7 +792,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
     unit.symbol_referenced =
         static_cast<std::atomic<uint8_t> *>(port::job_region_acquire(
             &er[1], codegen_symbol_count(c) + 64, "emit.extref"));
-    unit.refptr = CODEGEN_IS_WIN64(c)
+    unit.refptr = CODEGEN_IS_WINDOWS(c)
                       ? static_cast<decltype(unit.refptr)>(
                             calloc(codegen_symbol_count(c) + 64, 1))
                       : nullptr; /* (Windows only: the .refptr. stubs) */
@@ -877,6 +877,9 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         unit.object_text = true;
     /* unwind tables: .eh_frame is the assembler's, from the printer's .cfi_* */
     if (o->cfi && !CODEGEN_IS_X64(c))
+        unit.object_text = true;
+    /* arm64 Windows: .xdata too, from the printer's .seh_* */
+    if (CODEGEN_IS_WINARM64(c))
         unit.object_text = true;
     /* Lazy walks own only their function's automatic variables. Globals and
 	   static objects can be modified by other functions (including ones not
@@ -1092,7 +1095,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                         codegen_symbol_name_append(c, &tail, entry);
                         common::vtext_char_append(&tail, '\n');
                     }
-                    if (visibility != obj::StvDefault && !CODEGEN_IS_WIN64(c)) {
+                    if (visibility != obj::StvDefault &&
+                        !CODEGEN_IS_WINDOWS(c)) {
                         if (visibility == obj::StvHidden)
                             common::vtext_string_append(&tail, "\t.hidden\t");
                         else
@@ -1127,7 +1131,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                     codegen_symbol_name_append(c, &tail, s);
                     common::vtext_char_append(&tail, '\n');
                 }
-                if (!CODEGEN_IS_WIN64(c)) { /* (COFF: no .type) */
+                if (!CODEGEN_IS_WINDOWS(c)) { /* (COFF: no .type) */
                     common::vtext_string_append(&tail, "\t.type\t");
                     codegen_symbol_name_append(c, &tail, s);
                     const char *selected_3 = nullptr;
@@ -1143,7 +1147,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                 /* (as clang: the alias's own visibility) */
                 int visibility = codegen_symbol_visibility(c, s);
                 if (visibility != obj::StvDefault && !CODEGEN_IS_DARWIN(c) &&
-                    !CODEGEN_IS_WIN64(c)) {
+                    !CODEGEN_IS_WINDOWS(c)) {
                     if (visibility == obj::StvHidden)
                         common::vtext_string_append(&tail, "\t.hidden\t");
                     else
@@ -1186,7 +1190,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         free(unit.debug_frames);
         if (CODEGEN_IS_WASM(c))
             wasm_unit_tail_append(c, &tail);
-        else if (CODEGEN_IS_WIN64(c))
+        else if (CODEGEN_IS_WINDOWS(c))
             win64_tail(c, &tail, unit.refptr,
                        std::atomic_load_explicit(&unit.stack_guard_refptr,
                                                  std::memory_order_relaxed));

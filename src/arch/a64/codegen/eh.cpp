@@ -145,6 +145,8 @@ VPRIV void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
     if (darwin)
         common::vtext_string_append(
             b, "\t.section\t\"__TEXT,__gcc_except_tab\",\"a\",@progbits\n");
+    else if (CODEGEN_IS_WINDOWS(c))
+        common::vtext_string_append(b, "\t.pushsection\t.rdata,\"dr\"\n");
     else
         common::vtext_string_append(
             b, "\t.pushsection\t.gcc_except_table,\"a\",@progbits\n");

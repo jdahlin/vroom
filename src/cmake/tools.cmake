@@ -122,6 +122,10 @@ vcc_tool(lex-tokens-release-test HOST_LIBS OBJECTS lex_tokens_release_test_main 
 vcc_objects(command_lines_test_main SOURCES test/driver/command-lines-test.cpp)
 vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# windows-arm64-image-test: an arm64 Windows program linked by vlink, followed through its image
+vcc_objects(windows_arm64_image_test_main SOURCES test/driver/windows-arm64-image-test.cpp)
+vcc_tool(windows-arm64-image-test HOST_LIBS OBJECTS windows_arm64_image_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+  ${LD_LIB} ld_files LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # sema2-model-test: sema2's storage checks that only a failing program reaches
 vcc_objects(sema2_model_test_main SOURCES test/cxx/sema2-model-test.cpp FLAGS -fno-rtti)
 vcc_tool(sema2-model-test HOST_LIBS OBJECTS sema2_model_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}

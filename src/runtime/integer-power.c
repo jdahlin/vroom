@@ -11,20 +11,22 @@
  */
 #include "runtime-internal.h"
 
-#define INTEGER_POWER(NAME, T)                                          \
-	T NAME(T a, int b)                                              \
-	{                                                               \
-		unsigned n = b < 0 ? 0u - (unsigned)b : (unsigned)b;    \
-		T result = (n & 1) ? a : (T)1;                          \
-		while (n >>= 1) {                                       \
-			a *= a;                                         \
-			if (n & 1)                                      \
-				result *= a;                            \
-		}                                                       \
-		return b < 0 ? (T)1 / result : result;                  \
-	}
+#define INTEGER_POWER(NAME, T)                                                 \
+    T NAME(T a, int b)                                                         \
+    {                                                                          \
+        unsigned n = b < 0 ? 0u - (unsigned)b : (unsigned)b;                   \
+        T result = (n & 1) ? a : (T)1;                                         \
+        while (n >>= 1) {                                                      \
+            a *= a;                                                            \
+            if (n & 1)                                                         \
+                result *= a;                                                   \
+        }                                                                      \
+        return b < 0 ? (T)1 / result : result;                                 \
+    }
 
 INTEGER_POWER(__powisf2, float)
 INTEGER_POWER(__powidf2, double)
+#ifndef VCCRT_NO_WIDE_FLOAT
 INTEGER_POWER(__powixf2, long double)
 INTEGER_POWER(__powitf2, __float128)
+#endif

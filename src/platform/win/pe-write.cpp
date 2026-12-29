@@ -239,6 +239,174 @@ static void pe_add64(uint8_t *p, uint64_t v)
     vbytes_store_u64(p, vbytes_load_u64(p) + v);
 }
 
+/* ---- arm64 ("ARM64 Processors", PE format) ---- */
+
+/* bytes a relocation of type t writes */
+static uint32_t pe_arm64_width(uint16_t t)
+{
+    switch (t) {
+    case ImageRelArm64Absolute:
+        return 0;
+    case ImageRelArm64Section:
+        return 2;
+    case ImageRelArm64Addr64:
+        return 8;
+    default:
+        return 4;
+    }
+}
+
+/* v onto the 12-bit immediate of an add, or of a load or store of
+   1 << scale bytes */
+static void pe_arm64_add12(uint8_t *p, uint32_t v, uint32_t scale)
+{
+    uint32_t word = vbytes_load_u32(p);
+    v = (v >> scale) + ((word >> 10) & 0xfff);
+    word &= ~(uint32_t{0xfff} << 10);
+    vbytes_store_u32(p, word | (v & (uint32_t{0xfff} >> scale)) << 10);
+}
+
+/* the same of the load or store at p; false: v is not aligned for it */
+static bool pe_arm64_load12(uint8_t *p, uint32_t v)
+{
+    const uint32_t word = vbytes_load_u32(p);
+    uint32_t scale = word >> 30;
+    if ((word & 0x04800000) == 0x04800000) /* a q register */
+        scale += 4;
+    if (v & ((uint32_t{1} << scale) - 1))
+        return false;
+    pe_arm64_add12(p, v, scale);
+    return true;
+}
+
+/* adr (shift 0) and adrp (12); the field has the addend, in bytes */
+static bool pe_arm64_adr(uint8_t *p, uint64_t s, uint64_t place, unsigned shift)
+{
+    uint32_t word = vbytes_load_u32(p);
+    const uint32_t field = (word >> 29 & 3) | (word >> 3 & 0x1ffffc);
+    const int64_t addend = static_cast<int64_t>(field ^ 0x100000) - 0x100000;
+    const int64_t v = ((static_cast<int64_t>(s) + addend) >> shift) -
+                      static_cast<int64_t>(place >> shift);
+    if (v < -0x100000 || v > 0xfffff)
+        return false;
+    word &= 0x9f00001f;
+    word |= (static_cast<uint32_t>(v) & 3) << 29 |
+            (static_cast<uint32_t>(v) & 0x1ffffc) << 3;
+    vbytes_store_u32(p, word);
+    return true;
+}
+
+/* a branch's field of `bits` bits, in words, from bit `at` */
+static bool pe_arm64_branch(uint8_t *p, int64_t v, unsigned bits, unsigned at)
+{
+    const int64_t limit = int64_t{1} << (bits + 1);
+    if (v & 3 || v < -limit || v >= limit)
+        return false;
+    const uint32_t mask = (uint32_t{1} << bits) - 1;
+    vbytes_store_u32(p, vbytes_load_u32(p) |
+                            (static_cast<uint32_t>(v >> 2) & mask) << at);
+    return true;
+}
+
+static void pe_arm64_relocate(ld::PeChunk *c, uint16_t type, uint8_t *off,
+                              const ld::PeSymbol *sym, uint64_t s, uint64_t p,
+                              const ld::PeOutput *os)
+{
+    const auto distance = static_cast<int64_t>(s - p);
+    uint32_t in_section = 0;
+    if (os)
+        in_section = static_cast<uint32_t>(s - os->rva);
+    bool fits = true;
+    switch (type) {
+    case ImageRelArm64Secrel:
+    case ImageRelArm64SecrelLow12a:
+    case ImageRelArm64SecrelHigh12a:
+    case ImageRelArm64SecrelLow12l:
+        if (!os) {
+            pe_error("SECREL relocation cannot be applied to absolute symbols");
+            return;
+        }
+        if (type == ImageRelArm64Secrel)
+            pe_add32(off, in_section);
+        else if (type == ImageRelArm64SecrelLow12a)
+            pe_arm64_add12(off, in_section & 0xfff, 0);
+        else if (type == ImageRelArm64SecrelLow12l)
+            fits = pe_arm64_load12(off, in_section & 0xfff);
+        else if (in_section >> 24)
+            fits = false;
+        else
+            pe_arm64_add12(off, in_section >> 12, 0);
+        break;
+    case ImageRelArm64Absolute:
+        break;
+    case ImageRelArm64Addr32:
+        pe_add32(off, static_cast<uint32_t>(s + cfg.image_base));
+        break;
+    case ImageRelArm64Addr32nb:
+        pe_add32(off, static_cast<uint32_t>(s));
+        break;
+    case ImageRelArm64Addr64:
+        pe_add64(off, s + cfg.image_base);
+        break;
+    case ImageRelArm64Rel32:
+        pe_add32(off, static_cast<uint32_t>(s - p - 4));
+        break;
+    case ImageRelArm64Branch26:
+        fits = pe_arm64_branch(off, distance, 26, 0);
+        break;
+    case ImageRelArm64Branch19:
+        fits = pe_arm64_branch(off, distance, 19, 5);
+        break;
+    case ImageRelArm64Branch14:
+        fits = pe_arm64_branch(off, distance, 14, 5);
+        break;
+    case ImageRelArm64PagebaseRel21:
+        fits = pe_arm64_adr(off, s, p, 12);
+        break;
+    case ImageRelArm64Rel21:
+        fits = pe_arm64_adr(off, s, p, 0);
+        break;
+    case ImageRelArm64Pageoffset12a:
+        pe_arm64_add12(off, static_cast<uint32_t>(s) & 0xfff, 0);
+        break;
+    case ImageRelArm64Pageoffset12l:
+        fits = pe_arm64_load12(off, static_cast<uint32_t>(s) & 0xfff);
+        break;
+    case ImageRelArm64Section: {
+        uint32_t index = pe_outputs.size() + 1;
+        if (os)
+            index = os->index;
+        pe_add16(off, static_cast<uint16_t>(index));
+    } break;
+    default:
+        pe_error("unsupported relocation type 0x%x in %s", type,
+                 pe_file_name(c->file));
+        break;
+    }
+    if (!fits) /* (branches past 128 MB get no range thunk: TODO.md, T-win-arm64-thunks) */
+        pe_error("%s: relocation type 0x%x against %.*s in section %s is out "
+                 "of range or misaligned",
+                 pe_file_name(c->file), type, static_cast<int>(sym->name_len),
+                 sym->name, c->name);
+}
+
+/* X's thunk: a jump through __imp_X */
+static void pe_import_thunk_write(const ld::PeChunk *c, uint8_t *buf)
+{
+    const uint64_t slot = pe_symbol_rva(c->sym);
+    if (!pe_arm64()) {
+        buf[0] = 0xff;
+        buf[1] = 0x25;
+        vbytes_store_u32(buf + 2, static_cast<uint32_t>(slot - c->rva - 6));
+        return;
+    }
+    vbytes_store_u32(buf, 0x90000010);     /* adrp x16, __imp_X */
+    vbytes_store_u32(buf + 4, 0xf9400210); /* ldr x16, [x16, :lo12:__imp_X] */
+    vbytes_store_u32(buf + 8, 0xd61f0200); /* br x16 */
+    pe_arm64_adr(buf, slot, c->rva, 12);
+    pe_arm64_load12(buf + 4, static_cast<uint32_t>(slot) & 0xfff);
+}
+
 static void pe_section_chunk_write(ld::PeChunk *c, uint8_t *buf)
 {
     if (!c->has_data)
@@ -286,7 +454,9 @@ static void pe_section_chunk_write(ld::PeChunk *c, uint8_t *buf)
         }
         /* bytes the relocation writes must lie in the section */
         uint32_t width = 0;
-        if (type == ImageRelAmd64Addr64) {
+        if (pe_arm64()) {
+            width = pe_arm64_width(type);
+        } else if (type == ImageRelAmd64Addr64) {
             width = 8;
         } else if (type == ImageRelAmd64Section) {
             width = 2;
@@ -302,6 +472,10 @@ static void pe_section_chunk_write(ld::PeChunk *c, uint8_t *buf)
         }
         uint64_t s = pe_symbol_rva(sym);
         uint64_t p = static_cast<uint64_t>(c->rva) + va;
+        if (pe_arm64()) {
+            pe_arm64_relocate(c, type, off, sym, s, p, os);
+            continue;
+        }
         switch (type) {
         case ImageRelAmd64Absolute:
             break;
@@ -383,10 +557,7 @@ static void pe_chunk_write(ld::PeChunk *c, uint8_t *buf, uint8_t *image)
         memcpy(buf, c->str, c->size);
         break;
     case ld::PeChunkImportThunk:
-        buf[0] = 0xff;
-        buf[1] = 0x25;
-        vbytes_store_u32(
-            buf + 2, static_cast<uint32_t>(pe_symbol_rva(c->sym) - c->rva - 6));
+        pe_import_thunk_write(c, buf);
         break;
     case ld::PeChunkAbsolutePointer:
         vbytes_store_u64(buf, c->value);
@@ -502,7 +673,7 @@ static void pe_headers_write(uint8_t *img)
     uint8_t *p = img + stub;
     memcpy(p, "PE\0\0", 4);
     uint8_t *coff = p + 4;
-    vbytes_store_u16(coff, ImageFileMachineAmd64);
+    vbytes_store_u16(coff, pe_machine);
     vbytes_store_u16(coff + 2, static_cast<uint16_t>(pe_outputs.size()));
     uint16_t ch = ImageFileExecutableImage;
     if (cfg.large_address_aware)
@@ -669,6 +840,27 @@ static void pe_map_write()
     fclose(m);
 }
 
+/* .pdata by function start: rows of BeginAddress, EndAddress and UnwindData, or
+   (arm64) of the start and the unwind data, sorted as a typed copy of the
+   image's bytes */
+template <size_t Size> static void pe_pdata_sort(uint8_t *b, const uint8_t *e)
+{
+    const auto length = static_cast<size_t>(e - b);
+    if (length % Size) {
+        pe_error("unexpected .pdata size: %zu is not a multiple of %zu", length,
+                 Size);
+        return;
+    }
+    using Row = std::array<uint8_t, Size>;
+    const size_t n = length / Size;
+    auto *rows = static_cast<Row *>(pe_memory.allocate_zeroed(length));
+    memcpy(rows, b, length);
+    std::sort(rows, rows + n, [](const Row &x, const Row &y) {
+        return vbytes_load_u32(x.data()) < vbytes_load_u32(y.data());
+    });
+    memcpy(b, rows, length);
+}
+
 static bool pe_write_run()
 {
     pe_symbol_table();
@@ -696,21 +888,10 @@ static bool pe_write_run()
     if (pe_pdata_first && pe_pdata_first->os && !pe_pdata_first->os->removed) {
         uint8_t *b = pe_chunk_buffer(img, pe_pdata_first);
         uint8_t *e = pe_chunk_buffer(img, pe_pdata_last) + pe_pdata_last->size;
-        if ((e - b) % 12) {
-            pe_error("unexpected .pdata size: %ld is not a multiple of 12",
-                     static_cast<long>(e - b));
+        if (pe_arm64()) {
+            pe_pdata_sort<8>(b, e);
         } else {
-            /* RUNTIME_FUNCTION rows of BeginAddress, EndAddress, UnwindData: sorted as a typed
-               copy of the image's bytes */
-            using Row = std::array<uint8_t, 12>;
-            size_t n = static_cast<size_t>(e - b) / 12;
-            auto *rows =
-                static_cast<Row *>(pe_memory.allocate_zeroed(n * sizeof(Row)));
-            memcpy(rows, b, n * sizeof(Row));
-            std::sort(rows, rows + n, [](const Row &x, const Row &y) {
-                return vbytes_load_u32(x.data()) < vbytes_load_u32(y.data());
-            });
-            memcpy(b, rows, n * sizeof(Row));
+            pe_pdata_sort<12>(b, e);
         }
     }
     /* the TLS directory's alignment field */

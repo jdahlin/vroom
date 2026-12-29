@@ -4055,20 +4055,22 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
         em_abi(e, ft);
         Target::op_classify(e, at, &args[i],
                             (f->flags & cc::AstTypeFlagVariadic) && i >= f->n);
+        if (f->flags & cc::AstTypeFlagVariadic)
+            virbuild_variadic_argument(e, &args[i]);
         CodegenValue v = walk_value_emit_t<Target>(e, an);
         WalkVolatileCopy source(e, walk_volatile_object(c, an), false);
         walk_argument_slot_store_t<Target>(e, &args[i], at, v);
     }
     /* Windows: _setjmp(buffer) is told its caller's frame too, which longjmp unwinds to, as
        cl and clang do (MinGW's header passes it itself: two arguments) */
-    if (CODEGEN_IS_WIN64(c) && direct_sym && !musttail && na == 1 &&
+    if (CODEGEN_IS_WINDOWS(c) && direct_sym && !musttail && na == 1 &&
         !c->syms[direct_sym].body &&
         c->syms[direct_sym].sc != cc::AstStorageStatic &&
         codegen_name_is_underscore_setjmp(c->syms[direct_sym].name)) {
         cc::AstQualifiedType buffer = N(c->lists[x->b])->ty;
         Target::op_classify(e, buffer, &args[na], false);
         walk_argument_slot_store_t<Target>(e, &args[na], buffer,
-                                           Target::op_frame(e, false, 0));
+                                           virbuild_jump_frame(e));
         na++;
     }
     if (rec_) {
@@ -6398,7 +6400,7 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
         Target::op_store(e, r, &at, 8);
         Target::op_tfree(e, r);
         if (walk_type_is_in_memory_t<Target>(e, rt) &&
-            (!CODEGEN_IS_WIN64(c) || c->o->microsoft_abi)) {
+            (!CODEGEN_IS_WINDOWS(c) || c->o->microsoft_abi)) {
             e->call_destination = at.offset;
             CodegenValue done = walk_value_emit_t<Target>(e, x->b);
 

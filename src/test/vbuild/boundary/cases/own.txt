@@ -1,0 +1,58 @@
+an -include file of the commands, and more headers shared behind it
+//--- own.h
+#pragma once
+#define SIZE 4
+struct Base {
+    int value;
+};
+template <class T> int measure(T t) { return sizeof t; }
+inline int helped() { return measure(1); }
+//--- all.h
+#include "a.h"
+#include "b.h"
+//--- a.h
+#pragma once
+struct A : Base {
+    char bytes[SIZE];
+};
+inline int of(A &a) { return measure(a) + a.value; }
+//--- b.h
+#pragma once
+#include "a.h"
+#ifndef WIDTH
+#define WIDTH 2
+#endif
+inline int wide(A &a) { return of(a) * WIDTH; }
+//--- both.cpp
+// shared
+#include "a.h"
+#include "b.h"
+int both(A &a) { return wide(a) + helped(); }
+//--- none.cpp
+// shared
+int none(Base &b) { return b.value + SIZE + helped(); }
+//--- order.cpp
+// shared
+#include "b.h"
+int order(A &a) { return wide(a) + measure(2.0); }
+//--- undefined.cpp
+// shared-own
+#undef SIZE
+#define SIZE 8
+#include "a.h"
+int undefined(A &a) { return of(a); }
+//--- width.cpp
+// shared-own
+#define WIDTH 3
+#include "b.h"
+int width(A &a) { return wide(a); }
+//--- unreached.cpp
+// shared
+struct A;
+int unreached(A *a) { return a != nullptr; }
+int WIDTH = 1;
+//--- line.cpp
+// shared
+#include "a.h"
+int line() { return __LINE__ + __COUNTER__ + __INCLUDE_LEVEL__; }
+const char *name() { return __FILE__; }

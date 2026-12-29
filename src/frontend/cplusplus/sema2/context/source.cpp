@@ -48,6 +48,7 @@ DiagnosticSeverity SourceReader::severity(const DiagnosticNature &d,
 {
     if (!severities)
         return DiagnosticSeverity::Warning;
+    tokens.files.prefix_diagnostics_read(tokens.location(at.token));
     return severities->severity_at_token(d, at.token.index());
 }
 
@@ -209,6 +210,18 @@ SourceFiles::FloatingRoundingMode SourceReader::rounding_at(Location at) const
 SourcePosition SourceReader::position(Location at) const
 {
     return tokens.position(at.token);
+}
+
+SourcePosition SourceReader::named_position(Location at) const
+{
+    tokens.files.prefix_path_read(tokens.location(at.token));
+    return position(at);
+}
+
+SourcePosition SourceReader::named_position(SourceLocation at) const
+{
+    tokens.files.prefix_path_read(at);
+    return position(at);
 }
 
 SourcePosition SourceReader::position(SourceLocation at) const

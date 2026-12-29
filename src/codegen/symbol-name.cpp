@@ -298,9 +298,19 @@ VPRIV void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
         common::vtext_string_append(b, "__wasm_longjmp");
         return;
     }
+    /* (arm64 Windows, as clang: the two-argument one, which the frame's
+       address is given to) */
+    if (CODEGEN_IS_WINARM64(c) && y.kind == cc::AstSymbolFunction && !y.local &&
+        CODEGEN_IDENTIFIER_IS(y.name_id, "_setjmp") &&
+        !SymbolInfo::of(c, s, true).has_body) {
+        common::vtext_string_append(b, prefix);
+        common::vtext_string_append(b, "_setjmpex");
+        return;
+    }
     /* LLVM's x86 assembler requires quotes around non-ASCII names */
-    bool quoted = (CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c)) &&
-                  codegen_symbol_name_is_quoted(c, s);
+    bool quoted =
+        (CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c) || CODEGEN_IS_WINDOWS(c)) &&
+        codegen_symbol_name_is_quoted(c, s);
     if (quoted)
         common::vtext_char_append(b, '"');
     /* (prefix: .refptr. or __imp_, one symbol with the name, so inside the
