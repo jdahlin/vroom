@@ -149,8 +149,8 @@ The compilers that build vcc must all take named modules:
 |---|---|---|
 | clang 23 (Linux, Homebrew on macOS) | main compiler | works |
 | v++ itself | CI | works; it is its own scanner |
-| GCC 15 | not in CI | works: builds v++ and vtest, which pass the suites at -O0 to -O3 |
-| GCC 14 | CI (`debian13-gcc14`, which only builds) | does not: see "GCC 14" below |
+| GCC 15 | CI (`debian13-gcc15`: builds, then runs `vcc`, `diag` and `cxx-run`) | works |
+| GCC 14 | no | no: it miscompiles modules, `src/CMakeLists.txt` refuses it |
 | MSVC | cl on Windows | has them; to be tried in MO7 |
 | Apple's clang | was preset `vcc-apple-clang` | CMake does not support modules with it: removed (MD1) |
 
@@ -297,7 +297,7 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
 - MO7: done, but for MSVC, macOS and musl, which CI tries.  `vir` is a module (`vcc_cxx_module` in
   `cmake/functions.cmake`), imported by `virtest`, `viralloc`, `vtest`'s suites of vir, `codegen/gen.h` and so by
   `sema2/lower` and the Rust front end.  Its macros are constants and functions of namespace `vir`, but for the
-  opcode table's own `VIR_OPCODE_ROW`.  Built with clang 23 and GCC 14.  What was learnt:
+  opcode table's own `VIR_OPCODE_ROW`.  Built with clang 23 and GCC.  What was learnt:
   - An `#include` of the same header after the import is an error in clang and GCC; before it, fine.  GCC
     refuses also what the module's own includes define.  A header that others may follow
     therefore has `vir/module.h`: the import for clang and v++, the headers for GCC and MSVC.
@@ -320,10 +320,9 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
     partition `NAME:internal`, replaces `NAME-internal.h`, and `VPRIV` goes.
   - The partition includes vcc's headers that the files share in its purview, in `extern "C++"`: an importer sees their
     names.  Macros do not come along: a file includes what defines those it uses.
-  - The standard library's headers go in global module fragments only ([using.headers]/3; GCC 14 refuses `<atomic>`
+  - The standard library's headers go in global module fragments only ([using.headers]/3; GCC refuses `<atomic>`
     elsewhere): in each file those it uses, in the partition those that vcc's headers include.
   - Functions in shared headers are `inline`, not `static inline`, which a module may not expose.
-  - GCC 14 fails internally on glibc's `_FORTIFY_SOURCE` functions out of a module: off for these files.
   - Cost of `diag`'s 15 files, clang 23, one core: 15.3 G instructions with the precompiled header, 20.1 G as a module
     (29.8 G with the shared headers included by each file); after an edit of one file 0.5 G and 0.6 G.
   - A constant of a shared header is `inline constexpr`, one of a file `static constexpr`.
@@ -338,30 +337,23 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
     `port`'s Windows headers include what they use (`common` may not include it: it has `<windows.h>`).
 - `as` done: `as:internal`, and `as:x64` for what the x86-64 instruction families share (`x64as.h` before).
 - `pp` done: 27 files, `pp:internal`; what were its macros are functions and a range
-  (a partition exports none).  An inline function of a partition may read an `extern thread_local` only if that is `constinit`: GCC 14 crashes on it
-  otherwise.
+  (a partition exports none).
 - `cc`, the C front end, done: 69 files, `cc:internal`; about 2,400 uses of macros became functions.  The tables stay
   textual headers.  The precompiled header had hidden clang's warnings about its text; a partition does not.
 - `rust`, the Rust front end, done: 112 files, partitions `:internal` (syntax, macros, the parser), `:check` (types to
   lifetimes) and `:lower`; the headers stay text.  14 files, every eighth, one core: 3.56 s of CPU before, 1.79 s now.
-  GCC 14 also fails on a class that one partition declares, another defines and a table's `std::to_array` copies: define
-  it where it is declared.  Two pairs of different types had one name (`Form`, `LiteralForm`), which the import showed.
+  Two pairs of different types had one name (`Form`, `LiteralForm`), which the import showed.
 - `cplusplus`, the C++ front end, done: 386 files, sixteen partitions.  `:internal` is what the lexer and the parser
   share; each layer of `sema2/` is one (`:syntax`, `:model`, `:context`, `:rules_CLAUSE`, `:lower`, `:sema2`), a
   `.cppm` that includes the directory's headers.  Those headers include only their own partition's.
   - `:model` is `model/` and `storage/` together: the handles' inline functions are defined in `storage/`.
   - 45 files, every eighth, one core, clang 23: 29.0 s of CPU before (precompiled header), 10.7 s as a module (272 G
     and 91 G instructions).  The seventeen interface units take 5 s; an edit of a header of `model/` rebuilds all of `sema2/`.
-  - GCC 14 finds a using-declaration twice that two units have (an alias or a definition instead); it fails internally on a
-    call through a member pointer that is a template argument (through a variable instead), on a member initialized by
-    default whose type another unit has the constructor of (`{}`), and on a `static` function whose address an
-    inline function keeps (a static member instead).
-  - `cl` does not see such a using-declaration at all, takes a class that one unit declares and another defines for
+  - `cl` does not see a using-declaration of a partition, takes a class that one unit declares and another defines for
     incomplete, and reads a class's friends with it: `Handle` befriends none that holds a handle.
 - `codegen` done: 131 files of three architectures, seven partitions (`:internal`, `:walk`, `:builder`, `:x64`,
   `:a64_lowering`, `:x64_lowering`, `:wasm_lowering`).  About 1,900 uses of macros became functions and constants first.
-  `gen.h` reads `vir` in the partition, once.  GCC 14 takes a structure that one partition declares and another
-  defines for incomplete: `-fno-module-lazy` (GCC 15 has no such fault).
+  `gen.h` reads `vir` in the partition, once.
 - `driver` done: 23 files, `driver:internal`; the generated tables stay textual headers of the one file that reads each.
 - `ld` done: 63 files, `ld:internal`; `dso.h`, `dyn.h` and `dyn-api.h`, which only the internal header read, are in it.
   A template in a shared header does not destructure a `std::pair` (`cl` looks for `std::get` where it is instantiated).
@@ -371,15 +363,10 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   Six of the seven tests of `cxx-modules`, linked by `link.exe`, run under Wine.  All of v++ (958 objects, before
   `driver` was a module) compiles for it, links with `link.exe` and gives the same objects as v++ on Linux for 23 files
   of those tests.
-- GCC 14 (14.3) cannot build vcc's modules.  GCC 15.2 has none of these faults:
-  - A defaulted function of a class that one partition completes and another uses first is not generated (the link fails).
-  - A class that one partition names and another completes keeps alignment 1 for who imports both:
-    `Optional<uint64_t>` in `ConversionSequence` is at 42 in one file and at 48 in another.  Nothing is reported; with the
-    first fault worked round, v++ links and crashes on `<utility>`.
-  - It fails internally on that case reduced to three files of twenty lines, and refuses to read some of the partitions it wrote.
-  - GCC 15 too loses the object of a `std::source_location::current()` that an imported function has as its default
-    argument: the preprocessor's callers pass `__LINE__`.
-- Not of modules: GCC 14 and 15 leave two members out of `UnresolvedNameNode`'s designated initializer (main as well);
+- GCC 15 needs `-U_FORTIFY_SOURCE -fno-module-lazy` (`src/cmake/functions.cmake`): it fails internally without.
+- GCC 15 loses the object of a `std::source_location::current()` that an imported function has as its default argument:
+  the preprocessor's callers pass `__LINE__`.
+- Not of modules: GCC 15 leaves two members out of `UnresolvedNameNode`'s designated initializer (main as well);
   they are assigned in the constructor.
 - CMake 4.5 gives every target that scans for modules an `import std` target, which `cl` fails on: `src/CMakeLists.txt`
   empties `CMAKE_CXX_STDLIB_MODULES_JSON`.

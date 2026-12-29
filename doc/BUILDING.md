@@ -34,7 +34,7 @@ Each has its own build tree, and its tools go to their own directory.
 | `release` | the tools with ThinLTO, in `build/release/src/`: for a release and for benchmarks (below) |
 | `vcc-asan` | AddressSanitizer and UBSan |
 | `vcc-tsan` | ThreadSanitizer |
-| `vcc-gcc` | built with GCC |
+| `vcc-gcc` | built with GCC, 15 or later |
 
 ### Release build
 

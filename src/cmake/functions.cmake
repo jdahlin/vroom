@@ -17,10 +17,9 @@ function(vcc_objects name)
   add_dependencies(${name} builtin-registrations)
 endfunction()
 
-# GCC 14 fails internally on glibc's inline functions of _FORTIFY_SOURCE, a default of some distributions, when a
-# module gives them; and it takes a structure that one partition declares and another defines for incomplete, unless it
-# reads whole modules at once (GCC 15 does not).  It also warns of the [[nodiscard]] of a class template whose
-# specialization two partitions made.
+# GCC 15 fails internally on glibc's inline functions of _FORTIFY_SOURCE, a default of some distributions, when a
+# module gives them, and on some of its own modules unless it reads them whole ("Bad file data").  It also warns of the
+# [[nodiscard]] of a class template whose specialization two partitions made.
 function(vcc_cxx_module_flags group)
   if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(${group} PRIVATE -U_FORTIFY_SOURCE -fno-module-lazy -Wno-attributes)

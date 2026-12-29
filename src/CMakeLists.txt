@@ -45,6 +45,9 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR MSVC)
 else()
   message(FATAL_ERROR "vcc builds with clang, g++ or cl; got ${CMAKE_CXX_COMPILER_ID}")
 endif()
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 15)
+  message(FATAL_ERROR "vcc needs GCC 15 or later (an earlier one miscompiles C++ modules); got ${CMAKE_CXX_COMPILER_VERSION}")
+endif()
 
 # ---- options ----
 if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")

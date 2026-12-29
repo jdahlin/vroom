@@ -1091,7 +1091,7 @@ struct UnresolvedNameNode : ExpressionNode {
                                          .before = before}})
     {
         typed(made_in().dependent_type());
-        /* (again: GCC 14 and 15 leave these two of the initializer out) */
+        /* (again: GCC 15 leaves these two of the initializer out) */
         record.payload.unresolved.written = written;
         record.payload.unresolved.builtin = builtin;
         if (only)

@@ -171,6 +171,8 @@ ci_test(tsan task-test "" [=[   "$B/task-test"]=])
 ci_test(gcc task-test "" [=["$BUILD/task-test"]=])
 ci_test(gcc virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
 ci_test(gcc vtest-vcc "" [=["$BUILD/vtest" vcc -j "$J"]=])
+# (what GCC makes of the C++ front end)
+ci_test(gcc vtest-cxx "" [=["$BUILD/vtest" diag -j "$J" && for L in $(echo "$CXX_RUN_LEVELS" | sed 's/./& /g'); do "$BUILD/vtest" cxx-run -j "$J" -O "$L" || exit 1; done]=])
 ci_test(macos task-test "" [=["$BUILD/task-test"]=])
 # our own regression tests, natively on the Mac: vtest links with vlink (Mach-O, libSystem) and runs each image;
 # what does not apply to the target says `skip when=os:darwin` in its source

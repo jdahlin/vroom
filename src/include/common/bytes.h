@@ -87,8 +87,13 @@ inline const uint8_t *text_bytes(const char *text)
 /* the low n bytes of v, of any unsigned type (past its last: zeros) */
 template <class T> inline void bytes_store(uint8_t *p, T v, int n)
 {
-    for (int i = 0; i < n; i++, v = static_cast<T>(v >> 8))
+    for (int i = 0; i < n; i++) {
         p[i] = static_cast<uint8_t>(v);
+        if constexpr (sizeof(T) == 1)
+            v = 0; /* (cl warns of the shift) */
+        else
+            v = static_cast<T>(v >> 8);
+    }
 }
 
 /* v rounded up to a multiple of a, a power of two */
