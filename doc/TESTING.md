@@ -172,7 +172,7 @@ build/linux/src/vtest src/test/vcc/my-test.c --bless
 
 Rules:
 
-- **An xfail names a bug.**  It points at its `TODO.md` item; when the bug is
+- **An xfail names a bug.**  It points at its issue (`bug=#1825`; older ones at a `TODO.md` item); when the bug is
   fixed the case XPASSes, which is an error, so the fix removes the marker in
   the same commit.  What vcc leaves out on purpose, as clang does, says so with
   `why=TEXT` instead of a bug.  With `stage=` it covers a failure there alone;
@@ -393,9 +393,9 @@ so before a commit also run the per-process `cmp` and `run`.  The C
 suites run at `-O2`; a change to code generation also runs them at `-O0`,
 `-O1` and `-O3`, as CI does.  Every function goes through VIR: what VIR
 cannot compile is an error (there is no fallback).
-`TODO.md` lists what is left before vcc is a production compiler, each item
-with how it is validated.  The vcc suite and stress tests mark known bugs
-`xfail` with their TODO.md item; a fix that makes one pass turns it into an
+GitHub issues, and `TODO.md` for the older items, list what is left before vcc is a
+production compiler, each with how it is validated.  The vcc suite and stress tests mark known bugs
+`xfail` with their issue or item; a fix that makes one pass turns it into an
 XPASS error, so the same commit removes the marker.
 Parity is a token-stream comparison (kind and spelling) of `clang -E -P`
 against `v++`, both lexed by vcc's lexer.  A change to `frontend/pp/` or `frontend/lex/` is

@@ -170,7 +170,7 @@ Open pull requests, not in `main`:
 - **Faster compiles:** `vbuild --share-headers` analyses the headers that C++ files have in common once ([#1759](https://github.com/jdahlin/vroom/pull/1759))
 - **WebAssembly:** the wasm32 and wasm64 targets above ([#1732](https://github.com/jdahlin/vroom/pull/1732)); SQLite, Skia, FFmpeg and CPython run; loadable modules work; next is smaller, faster code ([doc/PLAN-wasm.md](doc/PLAN-wasm.md))
 
-[TODO.md](TODO.md) has the known defects, and [doc/PLAN-release.md](doc/PLAN-release.md) what 1.0 needs.
+The [issues](https://github.com/jdahlin/vroom/issues) and [TODO.md](TODO.md) have the known defects, and [doc/PLAN-release.md](doc/PLAN-release.md) what 1.0 needs.
 
 ## Compared with clang
 
