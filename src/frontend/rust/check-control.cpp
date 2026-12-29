@@ -213,6 +213,9 @@ void Checker::check_statement(Statement &s)
     if (s.otherwise) {
         bool before = ended;
         Type *other = check_block(s.otherwise, nullptr, false);
+        /* (`Err(1)?` gives whatever is asked for) */
+        if (TypeTable::known(other)->is(Type::Kind::Unknown))
+            static_cast<void>(types.unify(other, types.never));
         if (!TypeTable::known(other)->is(Type::Kind::Never))
             unit.error(s.otherwise->at, "E0308",
                        "`else` clause of `let...else` does not diverge");

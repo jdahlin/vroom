@@ -744,8 +744,9 @@ class Program
           *async_drop_trait = nullptr, *destruct_trait = nullptr,
           *index_trait = nullptr, *index_mutable_trait = nullptr,
           *future_trait = nullptr, *into_future_trait = nullptr,
-          *async_iterator_trait = nullptr, *coroutine_trait = nullptr,
-          *unpin_trait = nullptr, *sync_trait = nullptr;
+          *async_iterator_trait = nullptr, *fused_iterator_trait = nullptr,
+          *coroutine_trait = nullptr, *unpin_trait = nullptr,
+          *sync_trait = nullptr;
     /* AsyncFn, AsyncFnMut and AsyncFnOnce, by Use */
     std::array<Trait *, 3> async_calls{};
     /* the coroutine that a call which takes the async closure makes: it has

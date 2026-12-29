@@ -1121,6 +1121,13 @@ uint64_t Parser::place_here(Around around) const
 
 void Parser::check_places(const Attributes &given, uint64_t where)
 {
+    /* (nothing is said of the arguments and the number of those that a
+       macro's call has: they are on nothing) */
+    const bool is_on_call = where == place::MacroCalls;
+    if (given.unknown_feature_at.at && !is_on_call)
+        refuse(given.unknown_feature_at, nullptr,
+               unit.joined("the feature named `", given.unknown_feature,
+                           "` is not valid for this target"));
     if (!where || given.is_left_out || matching || failed)
         return;
     if (!given.docs.empty())
@@ -1142,7 +1149,7 @@ void Parser::check_places(const Attributes &given, uint64_t where)
                                       unit.is_named(use.argument, "compiler");
             is_second = is_second || (before.rule == &rule && !is_other);
         }
-        if (is_second && rule.repeats == Repeats::Error)
+        if (is_second && rule.repeats == Repeats::Error && !is_on_call)
             refuse(use.at, nullptr,
                    unit.joined("multiple `", rule.name, "` attributes"));
         else if (is_second && rule.repeats == Repeats::Warns)

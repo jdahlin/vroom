@@ -1028,6 +1028,12 @@ Expression *Parser::closure()
     e->has_binder = at(TokenKind::For);
     higher_ranked();
     e->binder = last_binder;
+    /* for<'a> async |x: &'a u8| */
+    Expression *coroutine = nullptr;
+    if (e->has_binder && at(TokenKind::Async)) {
+        coroutine = make(Expression::Kind::Closure, current.at);
+        coroutine->coroutine = coroutine_word();
+    }
     if (at(TokenKind::Use))
         gate(current.at, "ergonomic_clones",
              "ergonomic clones are experimental");
@@ -1060,6 +1066,8 @@ Expression *Parser::closure()
             expect(TokenKind::Or);
     }
     e->parameters = unit.pool.list(parameters);
+    MovedIn moved{.outer = moved_in, .made = {}};
+    moved_in = &moved;
     if (take(TokenKind::Arrow)) {
         may_be_never = true;
         e->annotation = type_in("closure return types", false);
@@ -1074,7 +1082,64 @@ Expression *Parser::closure()
         e->coroutine = Coroutine::Yielding;
     has_yield = had_yield;
     depth--;
-    return e;
+    moved_in = moved.outer;
+    if (coroutine)
+        calls_make(e, coroutine);
+    return behind_moved(e, moved);
+}
+
+/* move(value) in a closure: the variable that value goes to where the closure
+   is made */
+Expression *Parser::moved_expression()
+{
+    const Location at_word = current.at;
+    gate(at_word, "move_expr", "`move(expr)` syntax is experimental");
+    advance();
+    MovedIn *own = moved_in;
+    if (own)
+        moved_in = own->outer;
+    expect(TokenKind::LeftParenthesis);
+    Expression *value = expression();
+    expect(TokenKind::RightParenthesis);
+    moved_in = own;
+    if (!own) {
+        if (!matching && !failed)
+            unit.error(at_word, nullptr,
+                       "`move(expr)` is only supported in closures");
+        return value;
+    }
+    std::array<char, 24> name{};
+    snprintf(name.data(), name.size(), "move#%u", ++moved_numbered);
+    const Name kept = unit.intern(name.data());
+    Pattern *variable = binding_of(kept, at_word);
+    variable->is_moved_in = true;
+    own->made.push_back({.pattern = variable,
+                         .value = value,
+                         .has_semicolon = true,
+                         .at = at_word});
+    /* (a value, though it is behind an &: it is moved out of the closure) */
+    auto *block = unit.pool.make<Block>();
+    block->at = at_word;
+    block->scope = scope;
+    block->tail = path_to(kept, at_word);
+    Expression *made = make(Expression::Kind::Block, at_word);
+    made->block = block;
+    return made;
+}
+
+/* { let moved = value; closure } */
+Expression *Parser::behind_moved(Expression *closure, const MovedIn &moved)
+{
+    if (moved.made.empty() || matching)
+        return closure;
+    auto *block = unit.pool.make<Block>();
+    block->at = closure->at;
+    block->scope = scope;
+    block->statements = unit.pool.list(moved.made);
+    block->tail = closure;
+    Expression *made = make(Expression::Kind::Block, closure->at);
+    made->block = block;
+    return made;
 }
 
 /* what a macro's fragment matched, as one operand */
@@ -1180,9 +1245,12 @@ Expression *Parser::primary()
     case TokenKind::Break:
     case TokenKind::Continue:
         return jump();
+    case TokenKind::Move:
+        if (ahead(1).kind == TokenKind::LeftParenthesis && !matching)
+            return moved_expression();
+        return closure();
     case TokenKind::Or:
     case TokenKind::OrOr:
-    case TokenKind::Move:
     case TokenKind::Use:
         return closure();
     case TokenKind::Async:

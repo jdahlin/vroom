@@ -552,6 +552,9 @@ struct Local {
     const Module *block = nullptr;
     bool is_mutable = false;
     bool is_of_field = false; /* Pattern's */
+    /* what a `move(value)` in a closure stands for: that has it, not a
+       reference to it */
+    bool is_moved_in = false;
     /* nothing but its name is written: it could be a variant's */
     bool is_plain = false;
     bool is_late = false; /* given a value after its `let` */
@@ -608,7 +611,8 @@ struct Pattern {
         Dereferenced, /* box element, deref!(element) */
     };
     Kind kind = Kind::Wildcard;
-    bool is_mutable = false; /* mut x */
+    bool is_mutable = false;  /* mut x */
+    bool is_moved_in = false; /* Local's */
     bool by_reference = false;
     bool reference_mutable = false; /* ref mut x */
     bool has_rest = false;          /* a `..` among the fields */

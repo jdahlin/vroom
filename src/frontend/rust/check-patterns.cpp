@@ -339,6 +339,7 @@ void Checker::check_binding(Pattern *p, Type *type, Binding mode)
     p->local->at = p->at;
     p->local->expansion = site;
     p->local->is_mutable = p->is_mutable;
+    p->local->is_moved_in = p->is_moved_in;
     p->local->is_of_field = p->is_of_field;
     p->local->is_plain = !p->element && !p->by_reference;
     p->local->type = type;

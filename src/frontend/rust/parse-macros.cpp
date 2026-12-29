@@ -1448,6 +1448,16 @@ Expression *Parser::macro_expression(Path *name)
         made = wrong_expression(name->at);
         go_to(tokens.count - 1);
     }
+    /* (what else is in a file is said to be of no use) */
+    if (!failed && !at(TokenKind::End) && is_inclusion(*name) &&
+        !find_macro(unit, *name, textual)) {
+        unit.lint(Lint::IncompleteInclude, name->at,
+                  "include macro expected single expression in source");
+        for (FoundLint &found : unit.found_lints)
+            if (found.lint == Lint::IncompleteInclude && !found.shown.at)
+                found.shown = current.at;
+        go_to(tokens.count - 1);
+    }
     leave(outside);
     made->is_parenthesized = true;
     return made;

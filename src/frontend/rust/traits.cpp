@@ -1499,7 +1499,10 @@ bool Program::match_header(Impl &i, const TraitRef &wanted, Environment &in)
         in.trait = {.trait = i.trait, .arguments = i.trait_arguments};
     else
         in.trait = convert_trait(*i.trait_path, in.self, in, false);
-    if (i.generics.empty())
+    bool is_known = i.generics.empty();
+    for (const Type *t : in.trait.arguments)
+        is_known = is_known && !t->has_unknown;
+    if (is_known)
         i.trait_arguments = in.trait.arguments;
     for (uint32_t n = 1; n < wanted.arguments.count; n++)
         matches =
@@ -2201,6 +2204,8 @@ bool Program::is_resumed_by(const Type &t, const Trait &trait) const
         by = future_trait;
         break;
     case Coroutine::Gen:
+        if (&trait == fused_iterator_trait)
+            return true;
         by = iterator_trait;
         break;
     case Coroutine::AsyncGen:

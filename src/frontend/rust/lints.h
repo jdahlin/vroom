@@ -81,6 +81,7 @@ enum class Lint : uint8_t {
     UndroppedManually,
     UnusedMacros,
     UnusedMacroRules,
+    IncompleteInclude,
     UnsafeCode,
     Deprecated,
 };
@@ -118,6 +119,9 @@ struct FoundLint {
     Lint lint = Lint::Warnings;
     Location at;
     List<char> message;
+    /* what it is said of, if that is not where its level is looked up: in an
+       included file */
+    Location shown;
 };
 
 class Unit;

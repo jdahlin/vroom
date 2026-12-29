@@ -223,6 +223,7 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
         async_drop = lang_function("async_drop_in_place");
     into_future_trait = core_trait("IntoFuture");
     async_iterator_trait = lang_trait("async_iterator");
+    fused_iterator_trait = lang_trait("fused_iterator");
     coroutine_trait = lang_trait("coroutine");
     unpin_trait = lang_trait("unpin");
     sync_trait = lang_trait("sync");
@@ -824,7 +825,9 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
                     is_named = is_named || a->name == last.name;
             if (is_named && !self->has_unknown &&
                 satisfies(wanted, false) == Match::None) {
-                if (is_of_alias)
+                /* (what an impl is for is asked without its bounds, and may
+                   need that impl itself) */
+                if (is_of_alias || matching)
                     return types.unknown();
                 const Name name = wanted.trait->name;
                 unit.error(path.as_trait->last().at, "E0277",

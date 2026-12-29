@@ -1094,7 +1094,8 @@ void LifetimeCheck::expression(const Expression &e, const Declared *in)
         }
     if (e.annotation)
         type(*e.annotation, in);
-    else if (e.has_binder)
+    else if (e.has_binder &&
+             (e.left->kind != Expression::Kind::Closure || !e.left->annotation))
         missing_type(e.at);
     how = LeftOut::Any;
     if (e.path)

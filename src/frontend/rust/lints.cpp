@@ -210,6 +210,10 @@ static constexpr auto lints = std::to_array<LintRow>({
      .lint = Lint::UnusedMacroRules,
      .level = LintLevel::Allow,
      .group = "unused"},
+    {.name = "incomplete_include",
+     .lint = Lint::IncompleteInclude,
+     .level = LintLevel::Deny,
+     .group = nullptr},
     {.name = "improper_ctypes",
      .lint = Lint::ImproperForeign,
      .level = LintLevel::Warn,
@@ -541,10 +545,14 @@ void Unit::report_lints()
         const std::string_view *feature = lint_feature(row_of(found.lint).name);
         if (feature && !has_feature(*root, *feature))
             continue;
-        if ((is_right || !row_of(found.lint).is_late) &&
-            !is_of_library(found.at) &&
-            level_of(found.lint, found.at) >= LintLevel::Deny)
-            error(found.at, row_of(found.lint).code, "%s", found.message.items);
+        if ((!is_right && row_of(found.lint).is_late) ||
+            is_of_library(found.at) ||
+            level_of(found.lint, found.at) < LintLevel::Deny)
+            continue;
+        Location at = found.at;
+        if (found.shown.at)
+            at = found.shown;
+        error(at, row_of(found.lint).code, "%s", found.message.items);
     }
 }
 

@@ -553,6 +553,7 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
     uint32_t length = 0, first_pointer = count, last_shared = 0;
     bool has_mutable = false; /* it leads through a `&mut` */
     const Use asked = use;
+    const bool is_moved = c.expression->is_move || local->is_moved_in;
     const Type *t = TypeTable::known(local->type);
     for (; length < count; length++) {
         const bool is_dereference = steps[length].is_dereference;
@@ -565,8 +566,7 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
             break;
         /* (a reference to a packed type's field may not be) */
         if (!is_dereference && t->is(Type::Kind::Adt) &&
-            t->adt->representation.packed && !c.expression->is_move &&
-            use != Use::Move)
+            t->adt->representation.packed && !is_moved && use != Use::Move)
             break;
         if (is_dereference)
             first_pointer = std::min(first_pointer, length);
@@ -587,18 +587,18 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
     if (asked == Use::Move && first_pointer < count)
         of_whole = asked;
     if (takes_whole)
-        found.push_back({.local = local,
-                         .use = of_whole,
-                         .at = at,
-                         .is_unique = use == Use::Write &&
-                                      !c.expression->is_move && has_mutable});
+        found.push_back(
+            {.local = local,
+             .use = of_whole,
+             .at = at,
+             .is_unique = use == Use::Write && !is_moved && has_mutable});
     /* what it takes is not behind a pointer; of what is behind a shared
        reference it has that reference */
-    if (c.expression->is_move || use == Use::Move)
+    if (is_moved || use == Use::Move)
         length = std::min(length, first_pointer);
     else if (use == Use::Read && last_shared)
         length = last_shared;
-    if (c.expression->is_move || use == Use::Move)
+    if (is_moved || use == Use::Move)
         length = before_destructor(*local, steps, length);
     OwnedArray<PlaceStep> kept;
     for (uint32_t i = 0; i < length; i++)
@@ -1200,8 +1200,9 @@ void CaptureWalk::run()
                              .type = t,
                              .closure = capture.local->closure};
         }
-        capture.is_reference =
-            !c.expression->is_move && capture.use != Use::Move;
+        capture.is_reference = !c.expression->is_move &&
+                               !capture.local->is_moved_in &&
+                               capture.use != Use::Move;
         /* (the call that made it is over when it runs) */
         if (c.expression->has_parameters_of &&
             capture.local->closure == c.outer)

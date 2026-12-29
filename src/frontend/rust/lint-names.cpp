@@ -99,7 +99,6 @@ static constexpr auto known = std::to_array<std::string_view>({
     "improper_ctypes_definitions",
     "improper_gpu_kernel_arg",
     "incomplete_features",
-    "incomplete_include",
     "ineffective_unstable_trait_impl",
     "inline_no_sanitize",
     "integer_to_ptr_transmutes",

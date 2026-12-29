@@ -112,6 +112,9 @@ struct Attributes {
     List<DocUse> docs;
     List<AttributeUse> uses;
     List<ReprHint> hints;
+    /* what a target_feature names that the target does not have */
+    Location unknown_feature_at;
+    std::string_view unknown_feature;
     /* #[stable], #[unstable] */
     bool has_stability = false;
     bool is_deprecated = false;
@@ -842,6 +845,17 @@ class Parser
     void track_next(const Attributes &given, Location at);
     bool is_tracked_next = false; /* #[track_caller] is before it */
     bool is_coroutine_next = false, has_yield = false;
+    /* the `move(value)`s in a closure's body: values that are found before
+       the closure is made */
+    struct MovedIn {
+        MovedIn *outer = nullptr;
+        OwnedArray<Statement> made;
+    };
+    MovedIn *moved_in = nullptr;
+    uint32_t moved_numbered = 0;
+    void calls_make(Expression *around, Expression *e);
+    Expression *moved_expression();
+    Expression *behind_moved(Expression *closure, const MovedIn &moved);
     Coroutine coroutine_word();
     bool at_coroutine_block() const;
     bool at_word_token(uint32_t n, const char *word) const;

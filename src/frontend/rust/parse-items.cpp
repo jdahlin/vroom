@@ -502,10 +502,10 @@ void Parser::target_features(Attributes &given)
             names.remove_prefix(std::min(name.size() + 1, names.size()));
             const Features found = feature_named(name, is_arm);
             given.features |= found;
-            if (!found)
-                refuse(current.at, nullptr,
-                       unit.joined("the feature named `", name,
-                                   "` is not valid for this target"));
+            if (!found && !given.unknown_feature_at.at) {
+                given.unknown_feature_at = current.at;
+                given.unknown_feature = name;
+            }
         }
         expect(TokenKind::String);
         if (is_fragment)
@@ -1786,7 +1786,8 @@ void Parser::skip_item()
     bool needs_semicolon =
         at(TokenKind::Use) || at(TokenKind::Static) || at(TokenKind::Type) ||
         (at(TokenKind::Const) && after != TokenKind::Fn &&
-         after != TokenKind::Unsafe && after != TokenKind::Extern);
+         after != TokenKind::LeftBrace && after != TokenKind::Unsafe &&
+         after != TokenKind::Extern);
     uint32_t open = 0, fragments = 0;
     while (!at(TokenKind::End)) {
         bool closes = at(TokenKind::RightBrace);
