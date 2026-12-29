@@ -3028,3 +3028,16 @@ Template:
 - **Fix and test**: what is asked for is looked up, and is there or not (`of_allocator`).  The test fails without it.
 - **Class**: a flag that stands for another fact, true together until an option was added.
 - **Structure**: none; the flag's name says what it is.
+
+### 2026-12-29 arm64: a vector that a call in a `try` returns keeps only its first 4 bytes
+- **Symptom**: `V v = f();` where `f` returns a 16-byte vector and may throw, with a landing pad: lanes 1 to 3 were 0 (of
+  doubles, half of lane 0 as well).  arm64, every level, C++ and Rust.
+- **Reduced**: `test/cxx/run/vector-result-in-try.cpp`; found by `test/rust/run/portable-simd.rs` under qemu.
+- **Root cause**: the lowering of `Op::Invoke` moved a floating-point result out of v0 with `fmov`, of an f64 or else of an
+  f32: a vector was taken for an f32.  `Op::Call`'s result goes through the move of whole registers.
+- **Why nothing caught it**: no C++ test returned a vector from a call that has a landing pad, and the first result often
+  stays in v0, where nothing is moved.
+- **Fix and test**: the move is of the whole register for a vector.  The test's code has the 4-byte move without the fix at
+  every level (looked at in the object file: there is no C++ run time for arm64 here to run it with).
+- **Class**: a choice of two that a third type was added to.
+- **Structure**: one move of a call's result for `Call` and `Invoke`; both end in the same registers.

@@ -1039,11 +1039,13 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             vir::
                 VirRegisterNone) { /* the result from x0 or v0 (on the normal path only) */
             if (a64_vir_register_is_float(res)) {
+                uint32_t move = 0x1e204000; /* fmov s, s0 */
+                if (vir::type_is_vector(in->type))
+                    move = 0x4ea01c00; /* mov v.16b, v0.16b */
+                else if (d)
+                    move = 0x1e604000; /* fmov d, d0 */
                 if (vd != 0)
-                    a64_record_emit_word(
-                        e,
-                        (d ? 0x1e604000u : 0x1e204000u) |
-                            static_cast<unsigned>(vd)); /* fmov d/s vd, d/s0 */
+                    a64_record_emit_word(e, move | static_cast<uint32_t>(vd));
             } else if (rd != 0)
                 a64_record_emit_move(e, 1, rd, 0);
         }
