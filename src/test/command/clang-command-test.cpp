@@ -1007,6 +1007,14 @@ void answers()
 
 void more_questions()
 {
+    for (const command::ParsedCommand &given :
+         {parse({"-E", "-"}), parse({"-dM", "-", "-E"})})
+        check(given.status == vroom::Status::Ok &&
+                  std::holds_alternative<vroom::COptions>(
+                      source(given, 0)->language),
+              "-E reads its standard input as C");
+    refuses({"-c", "-"},
+            "-E or -x required when input is from standard input");
     const command::ParsedCommand version = parse({"--version"});
     check(version.status == vroom::Status::Ok && !version.invocation() &&
               asks(version, command::Question::Version),

@@ -95,10 +95,12 @@ void input_read(Reading &reading, std::string_view word)
                         .is_header = language.is_header,
                         .is_preprocessed = language.is_preprocessed,
                         .language = language_options(language)});
-    else if (word == "-")
-        reading.report(Severity::Error, "err_drv_unknown_stdin_type",
-                       {"-E or -x required when input is from standard input"});
-    else
+    else if (word == "-") {
+        /* (C, also for clang++; whether that will do sources_finish knows) */
+        reading.input_unnamed = true;
+        reading.invocation.inputs.push_back(
+            SourceInput{.path = word, .language = vroom::COptions{}});
+    } else
         gnu_linker::word_read(reading.linker, word);
 }
 
@@ -213,6 +215,9 @@ static void rust_finish(Reading &reading)
 void sources_finish(Reading &reading)
 {
     const Action action = reading.invocation.action;
+    if (reading.input_unnamed && action != Action::Preprocess)
+        reading.report(Severity::Error, "err_drv_unknown_stdin_type",
+                       {"-E or -x required when input is from standard input"});
     uint32_t sources = 0, precompiled = 0, linked = 0;
     for (vroom::Input &input : reading.invocation.inputs) {
         if (auto *source = std::get_if<SourceInput>(&input)) {

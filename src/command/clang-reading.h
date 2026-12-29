@@ -153,6 +153,7 @@ struct Reading : CommandReading {
     List<std::string_view> builtins_disabled;
     List<vroom::WarningChoice> warnings;
     List<std::string_view> expected_prefixes; /* -verify */
+    bool input_unnamed = false; /* "-", and no -x says of what language */
     List<std::string_view> cpu_features;
 
     /* words that a message may have to name */
