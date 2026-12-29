@@ -2212,6 +2212,10 @@ class Context : public Diagnostics
        slots.  What the language says of it then is ClassCompletion's
        (rules/class/class-completion.h) */
     void define_class(Class defined);
+    /* [class.copy.assign]/2: implicit assignment operators of `defined`,
+       declared since, are virtual: its slots and whether it is abstract are
+       found again */
+    void virtual_assignments_declared(Class defined);
     /* [class.access]/2, [class.access.base]/2: the default access is that
        of the class-key its definition has, not an earlier declaration */
     void defined_with_key(Class defined, ClassKey key);

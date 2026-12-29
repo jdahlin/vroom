@@ -3741,6 +3741,12 @@ bool Context::assign_slots(Class c)
     return awaited.has_value();
 }
 
+void Context::virtual_assignments_declared(Class defined)
+{
+    (void)assign_slots(defined);
+    get_record(defined).abstract = contains_pure_overrider(defined);
+}
+
 void Context::settle_vtable_slots(Class laid_out)
 {
     OwnedArray<DeclarationIndex> still;

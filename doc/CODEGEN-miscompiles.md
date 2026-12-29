@@ -47,7 +47,7 @@ Template:
 | A pass asks what a block holds of a record that editing does not empty | 2026-12-24 (store behind a load) | open |
 | The interpreter runs the target's operations, so that `vir-equiv` covers the target's own rows | 2026-12-24 (masks of a blend) | open |
 | Whether a class's default-initialization calls a constructor is one question with one answer, asked by every form that makes an object | 2026-12-24 (new without an initializer) | sema has it (`InitializationRules::default_initialize`); the old analysis not |
-| The virtual table is laid out of all the class's members, the implicitly declared among them | 2026-12-24 (implicit assignment) | open; refused meanwhile |
+| The virtual table is laid out of all the class's members, the implicitly declared among them | 2026-12-24 (implicit assignment), 2026-12-29 (implicit `operator==`) | done: `virtual_assignments_declared`, `assign_vtable_slots` |
 | What stands between two blocks is part of the block order that branches are lowered from: nothing is emitted between blocks that the order does not have | 2026-12-24 (return instead of a throw) | open |
 | The shape of the frame is decided once, from the final records and the final slots; giving out a slot after that is an internal error | 2026-12-24 (saves in the caller's frame) | open |
 | A lowering says which of its records reads an operand last; nothing after the allocator concludes it from the VIR instruction | 2026-12-24 (switch on a spilled value), 2026-12-29 (tested pointer) | open |
@@ -2118,7 +2118,8 @@ Template:
   table is laid out, and were never marked virtual.
 - **Why nothing caught it**: no test had such a class.  The old analysis refuses it.
 - **Fix and test**: refused until it is laid out (#1581),
-  `diag/sema-implicit-assignment-overrides.cpp`.
+  `diag/sema-implicit-assignment-overrides.cpp`.  Laid out since 2026-12-29:
+  `cxx/run/implicit-assignment-overrides.cpp`.
 - **Class**: A (that the class has another virtual function was recorded nowhere).
 - **Structure**: the table is laid out of all members, the implicit ones declared first.
 
@@ -2880,7 +2881,6 @@ Template:
 - **Class**: data whose layout depends on the type of an operand, which a rewrite of that operand changes.
 - **Structure**: the width of the cases belongs to the switch, not to its selector.
 
-
 ### 2026-12-29 An inline function written weak is inlined
 - **Symptom**: none seen in a program; read in the code.  `inline __attribute__((weak)) int f()` was copied into its
   callers, though another file may define `f` otherwise and the linker takes that one.
@@ -2902,3 +2902,18 @@ Template:
 - **Fix and test**: `CcAttributeFlagNoStackProtector`.  The tests fail without it.
 - **Class**: an attribute accepted without a word and not carried out.
 - **Structure**: an attribute's table row says who reads it, or that nobody does.
+
+### 2026-12-29 The implicit `operator==` of a virtual `<=>` has another place in the virtual table than clang's
+- **Symptom**: in a class with a virtual defaulted `<=>` whose implicit destructor overrides that of a base class other than
+  the primary one, `operator==` and the destructor had each other's places: `delete` through an object made by clang
+  or GCC would compare instead.  Every level; Itanium targets.
+- **Reduced**: `test/cxx/run/implicit-virtual-equality-last.cpp`; found comparing `CodeGenCXX/virtual-compare.cpp`'s
+  table with clang's.
+- **Root cause**: the implicit `operator==` is declared where the `<=>` is written, and the slots were given in the order of
+  the class's declarations.
+- **Why nothing caught it**: a program all of whose objects are v++'s agrees with itself, and the suites that compare
+  symbols do not compare what a table holds.
+- **Fix and test**: `assign_vtable_slots` gives it the last slot, behind the implicit destructor's.  The test calls
+  the deleted `operator==` without it.
+- **Class**: an order that the ABI fixes, taken from the order of the implementation.
+- **Structure**: clang's tests of virtual tables compared by the entries of the table, as `cxx-mangle` does symbols.
