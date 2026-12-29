@@ -2770,3 +2770,15 @@ Template:
 - **Class**: data whose layout depends on the type of an operand, which a rewrite of that operand changes.
 - **Structure**: the width of the cases belongs to the switch, not to its selector.
 
+
+### 2026-12-29 An inline function written weak is inlined
+- **Symptom**: none seen in a program; read in the code.  `inline __attribute__((weak)) int f()` was copied into its
+  callers, though another file may define `f` otherwise and the linker takes that one.
+- **Reduced**: `test/asm-shape/inline-explicit-instantiation.cpp`; found by asking why V8's getters are calls.
+- **Root cause**: "may another definition replace this one" was asked in three places by the flags `inline` and
+  `linkonce`, which say when a function is emitted.  So a weak `inline` was a copy of one definition, and an explicit
+  instantiation's member, which is one, was not (that half was only slow).
+- **Why nothing caught it**: no test had a weak function that is `inline`.
+- **Fix and test**: `SymbolInfo::replaceable`, by the COMDAT flag and the attribute as written.  The test fails without it.
+- **Class**: a property derived from flags that mean something else.
+- **Structure**: one predicate on the symbol, which the front end's facts decide.

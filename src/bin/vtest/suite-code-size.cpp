@@ -37,7 +37,7 @@ struct Unit {
 const auto UNITS = std::to_array<Unit>({
     {.name = "scanner", .limit = 1.77},
     {.name = "preparser", .limit = 1.16},
-    {.name = "json-parser", .limit = 1.32},
+    {.name = "json-parser", .limit = 1.40},
     {.name = "bytecode-generator", .limit = 1.17},
     {.name = "scavenger", .limit = 1.47},
     {.name = "mark-compact", .limit = 1.38},

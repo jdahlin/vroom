@@ -204,13 +204,6 @@ static bool virbuild_inline_always(void *context, uint32_t s)
     return (y.flags & cc::AstSymbolFlagAlwaysInline) != 0;
 }
 
-/* a function that may be replaced by one of its own copies at link time only,
-   as the walker's rule: `inline`, a template, a class's */
-static bool virbuild_inline_declared(const SymbolInfo &y)
-{
-    return y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
-}
-
 /* s is written `inline`, for which more is inlined, as clang's inlinehint: not a member function defined in its
    class, a constexpr one or a template's instance that are not.  V8's evacuator had the bodies of 30 descriptors
    three times over */
@@ -229,7 +222,7 @@ static bool virbuild_inline_unsure(const CodegenUnit *unit, const cc::Unit *c,
     const uint32_t cost = c->prebuilt_functions->inline_cost(s);
     SymbolInfo y = SymbolInfo::of(c, s, false);
     uint32_t max = INLINE_COST_MAX;
-    if (!virbuild_inline_declared(y) && (y.flags & cc::AstSymbolFlagWeak))
+    if (y.replaceable())
         return false;
     if (virbuild_inline_hinted(c, s, y))
         max = INLINE_COST_DECLARED_MAX;
@@ -251,17 +244,13 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
     if (!g)
         return nullptr;
     SymbolInfo y = SymbolInfo::of(c, s, false);
-    /* a weak definition may be replaced at link time, unless it is one of
-       the one definition's copies */
-    const bool declared = virbuild_inline_declared(y);
     /* (always_inline, noted by the front end: whatever its size and the
        level, a weak one too) */
     bool always = c->prebuilt_functions->has_always_inline() &&
                   (y.flags & cc::AstSymbolFlagAlwaysInline);
     if (!always && (e->unit->options->opt < 1 || e->vir_local_variable_max))
         return nullptr;
-    if (codegen_is_noinline(e->unit, y.flags) ||
-        (!always && !declared && (y.flags & cc::AstSymbolFlagWeak)))
+    if (codegen_is_noinline(e->unit, y.flags) || (!always && y.replaceable()))
         return nullptr;
     if (y.attributes->alias)
         return nullptr;

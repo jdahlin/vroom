@@ -563,8 +563,7 @@ void BackEnd::imported(Symbol symbol)
 
 void BackEnd::weak(Symbol symbol)
 {
-    cc::ast_builder_symbol_flags_add(&unit, symbol.reference(),
-                                     cc::AstSymbolFlagWeak);
+    cc::ast_builder_symbol_weak(&unit, symbol.reference());
 }
 
 void BackEnd::visibility(Symbol symbol, const char *name)

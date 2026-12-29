@@ -1288,6 +1288,14 @@ struct SymbolInfo {
     /* canonical: the symbol's first declaration (a redeclaration at block
        scope names it), else exactly s */
     static SymbolInfo of(const cc::Unit *c, uint32_t s, bool canonical = true);
+    /* the linker may take another definition, with another meaning: a weak one that is not a copy of
+       the one definition ([basic.def.odr]: an inline function's, a template instance's), or that is
+       written weak */
+    bool replaceable() const
+    {
+        return (flags & cc::AstSymbolFlagWeak) &&
+               (!(flags & cc::AstSymbolFlagComdat) || attributes->weak);
+    }
     /* a function's parameters (symbols) and the location its definition
        starts at (its declaration's: none), whether its body is a node or the
        front end built it apart from the AST */
