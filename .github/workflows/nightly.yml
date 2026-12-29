@@ -1,4 +1,4 @@
-# What takes longer than a pull request can wait for, at three in the morning in Stockholm:
+# What takes longer than a pull request can wait for, around one in the morning in Stockholm:
 #   build        vcc once per architecture: every job below runs these files, and the release holds them
 #   installed    the release's archive unpacked on a Debian without clang or vcc's source
 #   asm-random   random programs, below
@@ -16,8 +16,10 @@
 name: nightly
 on:
   schedule:
-    # (seven past: GitHub delays, and sometimes drops, what is due on the hour)
-    - cron: '7 3 * * *'
+    # Meant to start around 01:00.  GitHub starts it late: by 5.5 to 7.5 hours on each of 13 days in December 2026
+    # (due 03:07, started 10:25), so it is due that much earlier.  When it starts in the evening, the delay is gone:
+    # move this.  (Seven past: what is due on the hour is delayed most, and sometimes dropped.)
+    - cron: '7 18 * * *'
       timezone: Europe/Stockholm
   workflow_dispatch:
     inputs:
@@ -237,7 +239,9 @@ jobs:
       - name: what the ports take from the system
         run: |
           apt-get update -q
-          apt-get install -y -q --no-install-recommends autoconf autoconf-archive automake bison flex gettext \
+          # (fonts-dejavu-core: Skia's tests draw text and need a font)
+          apt-get install -y -q --no-install-recommends autoconf autoconf-archive automake bison flex \
+            fonts-dejavu-core gettext \
             libegl-dev libgl-dev libgles2-mesa-dev libltdl-dev libtool libx11-dev nasm perl pkg-config python3-venv \
             tzdata unzip zip
       - uses: actions/download-artifact@v8
@@ -279,6 +283,7 @@ jobs:
             build/linux/src/vtest-tests-out/
             build/linux/vcpkg/buildtrees/*/*.log
             build/linux/vcpkg/buildtrees/postgresql/*-rel/src/test/regress/regression.diffs
+            build/linux/vcpkg/buildtrees/postgresql/*-rel/src/test/regress/log/
           if-no-files-found: ignore
 
   # One prerelease, `nightly`, whose tag, notes and archives move: the releases page keeps one entry for it and

@@ -4406,6 +4406,43 @@ static int x64_mask_move(as::Context *a, char letter, as::XOp *o)
     return as::error_report(a, "invalid operand for instruction");
 }
 
+/* kshiftl and kshiftr: imm8, mask, mask, with the size in the opcode and W */
+static int x64_mask_shift(as::Context *a, const char *mn, as::XOp *o, int n)
+{
+    struct Shift {
+        const char *name;
+        uint8_t opcode, w;
+    };
+    static constexpr auto shifts = std::to_array<Shift>({
+        {.name = "kshiftrb", .opcode = 0x30, .w = 0},
+        {.name = "kshiftrw", .opcode = 0x30, .w = 1},
+        {.name = "kshiftrd", .opcode = 0x31, .w = 0},
+        {.name = "kshiftrq", .opcode = 0x31, .w = 1},
+        {.name = "kshiftlb", .opcode = 0x32, .w = 0},
+        {.name = "kshiftlw", .opcode = 0x32, .w = 1},
+        {.name = "kshiftld", .opcode = 0x33, .w = 0},
+        {.name = "kshiftlq", .opcode = 0x33, .w = 1},
+    });
+    for (const auto &shift : shifts) {
+        if (strcmp(mn, shift.name))
+            continue;
+        if (n != 3)
+            return as::error_report(a, "invalid operand count");
+        if (o[0].kind != as::XkImm || !x64_is_plain_mask(&o[1]) ||
+            !x64_is_plain_mask(&o[2]))
+            return as::error_report(a, "invalid operand for instruction");
+        const std::array<uint8_t, 3> opcode = {0x0f, 0x3a, shift.opcode};
+        int64_t count = 0;
+        as::XForm f =
+            F(.w = shift.w, .opsz16 = 1, .op = opcode.data(), .nop = 3,
+              .reg = o[2].reg, .rm = &o[1], .isz = 1, .vex = 1);
+        as::x64_imm(a, &o[0], &f, &count);
+        f.imm = count;
+        return as::x64_emit(a, &f);
+    }
+    return as::X64Next;
+}
+
 static int x64_mask_instruction(as::Context *a, const char *mn, as::XOp *o,
                                 int n)
 {
@@ -4435,6 +4472,8 @@ static int x64_mask_instruction(as::Context *a, const char *mn, as::XOp *o,
         return as::X64Next;
     if (n == 2 && length == 5 && !strncmp(mn, "kmov", 4))
         return x64_mask_move(a, mn[4], o);
+    if (int shifted = x64_mask_shift(a, mn, o, n); shifted != as::X64Next)
+        return shifted;
     std::array<uint8_t, 2> opcode = {0x0f, 0};
     as::XForm f = F(.op = opcode.data(), .nop = 2, .vex = 1);
     int operands = 0;
