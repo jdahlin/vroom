@@ -95,6 +95,26 @@ enum {
     ImageRelAmd64Pair = 15,
     ImageRelAmd64Sspan32 = 16,
 
+    /* arm64 relocations ("ARM64 Processors") */
+    ImageRelArm64Absolute = 0,
+    ImageRelArm64Addr32 = 1,
+    ImageRelArm64Addr32nb = 2,
+    ImageRelArm64Branch26 = 3,
+    ImageRelArm64PagebaseRel21 = 4,
+    ImageRelArm64Rel21 = 5,
+    ImageRelArm64Pageoffset12a = 6,
+    ImageRelArm64Pageoffset12l = 7,
+    ImageRelArm64Secrel = 8,
+    ImageRelArm64SecrelLow12a = 9,
+    ImageRelArm64SecrelHigh12a = 10,
+    ImageRelArm64SecrelLow12l = 11,
+    ImageRelArm64Token = 12,
+    ImageRelArm64Section = 13,
+    ImageRelArm64Addr64 = 14,
+    ImageRelArm64Branch19 = 15,
+    ImageRelArm64Branch14 = 16,
+    ImageRelArm64Rel32 = 17,
+
     /* base relocations */
     ImageRelBasedAbsolute = 0,
     ImageRelBasedHighlow = 3,

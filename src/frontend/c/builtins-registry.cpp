@@ -1949,11 +1949,9 @@ CC_PRIVATE bool builtin_stub_known(cc::Context *c, uint32_t id)
     const char *name = cc::identifier_string(id);
     auto length = static_cast<size_t>(cc::identifier_length(id));
     size_t skip = sizeof prefix - 1;
-    unsigned target =
-        CC_X86_64(c) ? 2u
-        : (c->o->target == pp::PpLinuxAarch64 || c->o->target == pp::PpDarwin)
-            ? 1u
-            : 0u;
+    unsigned target = CC_X86_64(c)                        ? 2u
+                      : pp::target_is_arm64(c->o->target) ? 1u
+                                                          : 0u;
     if (!target || length <= skip || memcmp(name, prefix, skip))
         return false;
     name += skip;

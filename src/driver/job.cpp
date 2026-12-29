@@ -118,7 +118,7 @@ static void job_assemble_buffer(driver::Job *job,
         obj::elf_set_machine(driver::object, obj::EmX8664);
     else
         obj::elf_set_machine(driver::object, obj::EmAarch64);
-    if (job->target_win64)
+    if (job->target_windows)
         obj::set_format(driver::object, obj::ObjCoff);
     else if (job->darwin)
         obj::set_format(driver::object, obj::ObjMachO);
@@ -193,7 +193,8 @@ static void job_pp_options_prepare(driver::Job *job,
     job->pp_options.show_includes = job->show_includes;
     job->pp_options.comments = job->comments;
     job->pp_options.dump_defines = job->dump_defines;
-    job->target_linux = !job->darwin && !job->target_x64 && !job->target_wasm;
+    job->target_linux = !job->darwin && !job->target_x64 &&
+                        !job->target_windows && !job->target_wasm;
     job->pp_options.fatal_continue = !job->emit_assembly && !job->object_mode &&
                                      !job->syntax_only && !job->layout_checks &&
                                      !job->token_hash;
@@ -248,7 +249,7 @@ static void job_pp_options_finish(driver::Job *job,
         job->pp_options.markers = 1;
     }
     job->pp_options.predef_cmdl = static_cast<unsigned>(job->predefines.n);
-    if (job->target_win64 &&
+    if (job->target_windows &&
         job->unicode) /* clang's driver: -municode is -DUNICODE, before the user's -D */
         common::buffer_string_append(&job->predefines, "#define UNICODE 1\n");
     size_t before_header = job->command_line_defines.n;
@@ -359,11 +360,11 @@ static void job_defaults(driver::Job *job)
     /* Linux defaults as clang's: PIE, asynchronous unwind tables (CFI); Windows has neither (its
 	   unwind tables are SEH's, PLAN-win64.md WIN3), macOS the tables (compact unwind) */
     {
-        int hl = !job->darwin && !job->target_win64 && !job->target_wasm;
+        int hl = !job->darwin && !job->target_windows && !job->target_wasm;
 
         /* Windows: SEH unless -fno-asynchronous-unwind-tables without -funwind-tables (clang) */
         job->no_seh =
-            job->target_win64 && job->cfi == 0 && job->unwind_tables != 1;
+            job->target_windows && job->cfi == 0 && job->unwind_tables != 1;
         if (job->pie < 0) {
             if (hl && !job->pic) {
                 job->pie = 2;
@@ -372,9 +373,9 @@ static void job_defaults(driver::Job *job)
             }
         }
         if (job->cfi < 0)
-            job->cfi = !job->target_win64 && !job->freestanding;
+            job->cfi = !job->target_windows && !job->freestanding;
         /* exceptions need unwind tables, whatever -f[no-]asynchronous-unwind-tables said (clang) */
-        if (!job->target_win64 && driver::exceptions(job))
+        if (!job->target_windows && driver::exceptions(job))
             job->cfi = 1;
     }
 }
@@ -573,9 +574,9 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .strict_flex_arrays = job->strict_flex_arrays,
         .trap_array_bounds =
             job->sanitize_array_bounds && job->sanitize_trap_array_bounds,
-        .short_wchar = job->short_wchar || job->target_win64,
+        .short_wchar = job->short_wchar || job->target_windows,
         .ms_bitfields =
-            job->ms_bitfields >= 0 ? job->ms_bitfields : job->target_win64,
+            job->ms_bitfields >= 0 ? job->ms_bitfields : job->target_windows,
         .std = job->standard,
         .implicit_int = job->standard == 89 || job->allow_implicit_int,
         .gnu89_inline = job->gnu89_inline,
@@ -624,24 +625,24 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .cfi = job->cfi > 0,
         /* (WebAssembly: its own exceptions, -fwasm-exceptions; no unwind tables) */
         .eh = driver::exceptions(job) && !job->ignore_exceptions &&
-              !job->target_win64 &&
+              !job->target_windows &&
               (job->target_wasm ? job->wasm_exceptions != 0 : job->cfi > 0),
         .ms_eh = driver::exceptions(job) && !job->ignore_exceptions &&
-                 job->target_win64,
+                 job->target_windows,
         .rtti = !job->no_rtti,
         .no_exceptions = job->no_exceptions,
         .ignore_exceptions = job->ignore_exceptions ||
                              (job->target_wasm && !job->wasm_exceptions),
         /* [ext:microsoft_seh] the exception handler is registered by the SEH tables: exceptions keep them */
         .no_seh =
-            job->no_seh && !(driver::exceptions(job) && job->target_win64),
+            job->no_seh && !(driver::exceptions(job) && job->target_windows),
         .dbg_name = job->main_file,
         .fail_walk = job->fail_walk,
         .tlsmodel = job->tls_model,
-        .pic = job->target_win64 ? 0
-               : job->pic        ? 2
-               : job->pie        ? 1
-                                 : 0,
+        .pic = job->target_windows ? 0
+               : job->pic          ? 2
+               : job->pie          ? 1
+                                   : 0,
         .default_visibility = driver::symbol_visibility(job),
         .inlines_hidden = job->inlines_hidden,
         .merge_constants = job->merge_constants,

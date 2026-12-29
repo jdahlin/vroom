@@ -171,6 +171,10 @@ VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job)
     /* -Os and -Oz: nor does it make loops longer */
     if (job->optimize_size && !job->optimization[DRIVER_OPT_unroll_loops])
         on[DRIVER_OPT_unroll_loops] = false;
+    /* Microsoft's compilers do not reason from types, so neither does clang
+       for their target unless told to */
+    if (job->target_msvc && !job->optimization[DRIVER_OPT_strict_aliasing])
+        on[DRIVER_OPT_strict_aliasing] = false;
     /* as clang: -finline and -fno-inline decide before -f[no-]inline-functions,
        whatever their order */
     if (!job->optimization[DRIVER_OPT_inlining])

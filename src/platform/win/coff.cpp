@@ -21,6 +21,7 @@
  * time stamp is 0.  Names longer than 8 are in the string table, tail-merged as StringTableBuilder does.
  */
 #include <array>
+#include <optional>
 #include "common/literal.h"
 #include "../../obj/objimpl.h"
 #include "platform/win/coff-format.h"
@@ -72,6 +73,8 @@ struct CoffOut {
     uint32_t addrsig = 0;      /* .llvm_addrsig section */
     uint32_t *creation =
         nullptr; /* sections in MC's creation order (coff_section_late's last) */
+    /* temporaries a relocation names themselves (arm64, coff_relocation) */
+    obj::Vector<uint32_t> named;
     uint8_t *is_comdat_key =
         nullptr; /* per ElfSym: a section's COMDAT symbol (in the table even when temporary) */
 };
@@ -88,6 +91,8 @@ VPRIV obj::CoffState *coff_state(obj::ElfObj *o)
         o->coff->files = decltype(o->coff->files)(arena);
         o->coff->frames = decltype(o->coff->frames)(arena);
         o->coff->codes = decltype(o->coff->codes)(arena);
+        o->coff->arm64_codes = decltype(o->coff->arm64_codes)(arena);
+        o->coff->arm64_epilogues = decltype(o->coff->arm64_epilogues)(arena);
         o->coff->current = -1;
     }
     return o->coff;
@@ -196,6 +201,118 @@ static int coff_in_table(const obj::ElfSym *y)
     return !coff_is_temporary(y) || y->coff_class == obj::CoffClassStatic;
 }
 
+/* ---- arm64 ---- */
+
+/* the relocation of fixup type t ("ARM64 Processors", PE format); a TLS
+   offset is one from the start of .tls, a section */
+static std::optional<uint16_t> coff_arm64_type(uint32_t t)
+{
+    switch (t) {
+    case RAarch64Jump26:
+    case RAarch64Call26:
+        return ImageRelArm64Branch26;
+    case RAarch64Condbr19:
+        return ImageRelArm64Branch19;
+    case RAarch64Tstbr14:
+        return ImageRelArm64Branch14;
+    case RAarch64AdrPrelPgHi21:
+    case RAarch64AdrPrelPgHi21Nc:
+        return ImageRelArm64PagebaseRel21;
+    case RAarch64AdrPrelLo21:
+        return ImageRelArm64Rel21;
+    case RAarch64AddAbsLo12Nc:
+        return ImageRelArm64Pageoffset12a;
+    case RAarch64Ldst8AbsLo12Nc:
+    case RAarch64Ldst16AbsLo12Nc:
+    case RAarch64Ldst32AbsLo12Nc:
+    case RAarch64Ldst64AbsLo12Nc:
+    case RAarch64Ldst128AbsLo12Nc:
+        return ImageRelArm64Pageoffset12l;
+    case RAarch64TlsleAddTprelHi12:
+        return ImageRelArm64SecrelHigh12a;
+    case RAarch64TlsleAddTprelLo12Nc:
+        return ImageRelArm64SecrelLow12a;
+    case RAarch64Abs32:
+        return ImageRelArm64Addr32;
+    case RAarch64Prel32:
+        return ImageRelArm64Rel32;
+    case RAarch64Abs64:
+        return ImageRelArm64Addr64;
+    case RVccCoffImgrel32:
+        return ImageRelArm64Addr32nb;
+    case RVccCoffSecrel32:
+        return ImageRelArm64Secrel;
+    case RVccCoffSection:
+        return ImageRelArm64Section;
+    default:
+        return {};
+    }
+}
+
+/* v into x's field: a resolved value, or (addend) what a relocation adds to
+   its symbol, which adrp has in bytes */
+static void coff_arm64_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v,
+                             bool addend)
+{
+    uint32_t word = 0;
+    switch (x->type) {
+    case RVccCoffWords18:
+        if (v & 3 || v < 0 || v >= int64_t{1} << 20) {
+            obj::elf_error(o, "a function of over 1 MB has no unwind "
+                              "information yet");
+            return;
+        }
+        word = vbytes_load_u32(x->p);
+        common::bytes_store(x->p, word | static_cast<uint32_t>(v >> 2), 4);
+        return;
+    case RVccCoffImgrel32:
+    case RVccCoffSecrel32:
+        common::bytes_store(x->p, static_cast<uint32_t>(v), 4);
+        return;
+    case RVccCoffSection:
+        common::bytes_store(x->p, static_cast<uint32_t>(v), 2);
+        return;
+    case RX86648:
+        x->type = RVccAbs8;
+        break;
+    case RAarch64TlsleAddTprelHi12:
+        word = vbytes_load_u32(x->p);
+        word |= (static_cast<uint32_t>(v >> 12) & 0xfff) << 10;
+        common::bytes_store(x->p, word, 4);
+        return;
+    case RAarch64TlsleAddTprelLo12Nc:
+        word = vbytes_load_u32(x->p);
+        word |= (static_cast<uint32_t>(v) & 0xfff) << 10;
+        common::bytes_store(x->p, word, 4);
+        return;
+    case RAarch64AdrPrelPgHi21:
+    case RAarch64AdrPrelPgHi21Nc:
+        if (!addend)
+            break;
+        if (v < -(int64_t{1} << 20) || v >= int64_t{1} << 20) {
+            obj::elf_error(o, "an offset of over 1 MB from a symbol");
+            return;
+        }
+        word = vbytes_load_u32(x->p);
+        word |= (static_cast<uint32_t>(v) & 3) << 29 |
+                (static_cast<uint32_t>(v >> 2) & 0x7ffff) << 5;
+        common::bytes_store(x->p, word, 4);
+        return;
+    default:
+        break;
+    }
+    obj::elf_patch(o, x, v);
+}
+
+static void coff_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v,
+                       bool addend = false)
+{
+    if (o->machine == obj::EmAarch64)
+        coff_arm64_patch(o, x, v, addend);
+    else
+        obj::x64_patch(o, x, v);
+}
+
 static void coff_relocation(obj::ElfObj *o, CoffOut *w, obj::ElfFix *x,
                             uint64_t p, uint16_t type, obj::ElfSym *a,
                             uint32_t aid, int64_t c)
@@ -212,12 +329,27 @@ static void coff_relocation(obj::ElfObj *o, CoffOut *w, obj::ElfFix *x,
             obj::elf_error(o, "undefined temporary symbol '%s'", a->name);
             return;
         }
-        c += static_cast<int64_t>(obj::symoff(o, a));
-        target = COFF_RELOC_SECTION | obj::symsec(o, a);
+        /* (arm64: an instruction holds an offset below 1 MB alone, a branch
+           none: past that the temporary is in the symbol table itself) */
+        const auto offset = static_cast<int64_t>(obj::symoff(o, a));
+        if (o->machine == obj::EmAarch64 &&
+            (offset + c >= int64_t{1} << 20 || obj::a64_pcrel(x->type)) &&
+            x->type < RVccCoffImgrel32) {
+            a->coff_class = obj::CoffClassStatic;
+            w->named.push_back(aid);
+        } else {
+            c += offset;
+            target = COFF_RELOC_SECTION | obj::symsec(o, a);
+        }
     }
-    if (type == ImageRelAmd64Rel32)
+    const bool arm64 = o->machine == obj::EmAarch64;
+    if (type == (arm64 ? ImageRelArm64Rel32 : ImageRelAmd64Rel32))
         c += 4; /* relative to the end of the field */
-    obj::x64_patch(o, x, c);
+    if (arm64 && c && obj::a64_pcrel(x->type) && x->type != RAarch64Prel32) {
+        obj::elf_error(o, "a branch to an offset from '%s'", a->name);
+        return;
+    }
+    coff_patch(o, x, c, true);
     w->relocations[w->relocation_count++] =
         VCC_LITERAL(CoffRelocation, (uint32_t)p, target, type);
     obj::elf_sec(o, sec)->nfix_reloc++;
@@ -280,23 +412,33 @@ static void coff_resolve(obj::ElfObj *o, CoffOut *w, obj::ElfFix *x)
         }
         if (obj::insec(a) && obj::symsec(o, a) == obj::symsec(o, b) &&
             obj::pcrel_resolves_locally(o, a)) {
-            obj::x64_patch(o, x,
-                           static_cast<int64_t>(obj::symoff(o, a)) -
-                               static_cast<int64_t>(obj::symoff(o, b)) + c);
+            coff_patch(o, x,
+                       static_cast<int64_t>(obj::symoff(o, a)) -
+                           static_cast<int64_t>(obj::symoff(o, b)) + c);
             return;
         }
         /* a - b as REL32 (MC: also for an 8-byte field); b is taken to be in the fixup's section */
-        if (t != RX866432 && t != RX866432s && t != RX866464 &&
-            t != RX8664Pc32) {
+        uint16_t relative = ImageRelAmd64Rel32;
+        bool represented =
+            t == RX866432 || t == RX866432s || t == RX866464 || t == RX8664Pc32;
+        if (o->machine == obj::EmAarch64) {
+            relative = ImageRelArm64Rel32;
+            represented = t == RAarch64Abs32 || t == RAarch64Prel32;
+        }
+        if (!represented) {
             obj::elf_error(o, "Cannot represent this expression");
             return;
         }
-        coff_relocation(o, w, x, p, ImageRelAmd64Rel32, a, aid,
+        coff_relocation(o, w, x, p, relative, a, aid,
                         static_cast<int64_t>(p) -
                             static_cast<int64_t>(obj::symoff(o, b)) + c);
         return;
     }
-    int pcrel = obj::x64_pcrel(t);
+    int pcrel = 0;
+    if (o->machine == obj::EmAarch64)
+        pcrel = obj::a64_pcrel(t);
+    else
+        pcrel = obj::x64_pcrel(t);
     if (!a) {
         int64_t selected = 0;
         if (pcrel) {
@@ -304,14 +446,21 @@ static void coff_resolve(obj::ElfObj *o, CoffOut *w, obj::ElfFix *x)
         } else {
             selected = c;
         }
-        obj::x64_patch(o, x, selected);
+        coff_patch(o, x, selected);
         return;
     }
     if (pcrel && !x->pad && obj::insec(a) && obj::symsec(o, a) == s &&
         obj::pcrel_resolves_locally(o, a)) {
-        obj::x64_patch(o, x,
-                       static_cast<int64_t>(obj::symoff(o, a)) + c -
-                           static_cast<int64_t>(p));
+        coff_patch(o, x,
+                   static_cast<int64_t>(obj::symoff(o, a)) + c -
+                       static_cast<int64_t>(p));
+        return;
+    }
+    if (o->machine == obj::EmAarch64) {
+        if (auto type = coff_arm64_type(t))
+            coff_relocation(o, w, x, p, *type, a, aid, c);
+        else
+            obj::elf_error(o, "unsupported relocation type %u", t);
         return;
     }
     uint16_t type = 0;
@@ -447,6 +596,8 @@ static void coff_symbols(obj::ElfObj *o, CoffOut *w)
             weak_defaults++;
         }
     }
+    for (uint32_t id : w->named)
+        w->entries[coff_entry_of(o, w, id)].has_definition = 1;
     /* their records */
     for (auto &entry : w->entries) {
         CoffEntry *e = &entry;
@@ -611,9 +762,10 @@ size_t coff_finish(obj::ElfObj *o)
         common::region_push(&o->arena, sizeof(CoffOut), 8));
     *w = CoffOut{};
     w->entries = decltype(w->entries)(common::RegionAllocator{&o->arena});
+    w->named = decltype(w->named)(common::RegionAllocator{&o->arena});
     o->fin = w;
-    if (o->machine != obj::EmX8664) {
-        obj::elf_error(o, "COFF objects are written for x86-64 only");
+    if (o->machine != obj::EmX8664 && o->machine != obj::EmAarch64) {
+        obj::elf_error(o, "COFF objects are written for x86-64 and arm64 only");
         return 0;
     }
     if (o->coff && !o->coff->frames.empty())
@@ -821,7 +973,10 @@ void coff_emit(obj::ElfObj *o, uint8_t *b)
         }
         crc_table[i] = c;
     }
-    common::bytes_store(b, 0x8664, 2);
+    uint16_t machine = ImageFileMachineAmd64;
+    if (o->machine == obj::EmAarch64)
+        machine = ImageFileMachineArm64;
+    common::bytes_store(b, machine, 2);
     common::bytes_store(b + 2, ns - 1, 2);
     common::bytes_store(b + 8, w->symbol_offset, 4);
     common::bytes_store(b + 12, w->symbol_count, 4);

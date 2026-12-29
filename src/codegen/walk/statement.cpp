@@ -2636,6 +2636,8 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
             pt = codegen_type_primitive(
                 cc::AstTypeDouble); /* K&R: received as the caller promoted it */
         Target::op_classify(e, pt, &pa[i], false);
+        if (ft->flags & cc::AstTypeFlagVariadic)
+            virbuild_variadic_argument(e, &pa[i]);
         CodegenLvalue home{};
         if (Target::op_local(e, p, &home)) {
             pa[i].slot = 0;

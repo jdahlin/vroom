@@ -250,6 +250,10 @@ struct PassingRules {
     /* SysV 3.2.3: an argument through the ellipsis that would travel in a
        register of over 16 bytes is in memory */
     static Passing unnamed(const Passing &named);
+    /* arm64 Windows: an argument of a variadic function, named or not, is
+       in general registers whatever its members, or by the address of a copy
+       when over 16 bytes */
+    Passing variadic(const Passing &named) const;
     Passing extended(Extended kind, bool result) const;
     bool vector(const VectorShape &of, bool result, Passing &out) const;
     /* an aggregate its size alone decides, so that a front end need not
@@ -746,6 +750,8 @@ class FunctionBuilder
     void fence();
     /* __builtin_frame_address, __builtin_return_address */
     Value frame_address(uint32_t level);
+    /* the frame Windows' _setjmp is told (virbuild_jump_frame()) */
+    Value jump_frame();
     Value return_address(uint32_t level);
     /* an x87 instruction on the 16-byte objects at a (SPEC-vir.md 7.6.3):
        its result of type t, or none */

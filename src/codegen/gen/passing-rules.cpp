@@ -116,7 +116,8 @@ void eightbytes(const Field *fields, uint32_t count, Passing &out)
 bool arm64(const PassingRules &rules)
 {
     return rules.target == vir::Target::A64Linux ||
-           rules.target == vir::Target::A64Darwin;
+           rules.target == vir::Target::A64Darwin ||
+           rules.target == vir::Target::A64Windows;
 }
 
 /* SysV 3.2.3, a vector that is not of 8 or 16 bytes (or a <1 x double>) by
@@ -321,6 +322,19 @@ Passing PassingRules::in_memory(const Extent &of, bool result)
     if (result)
         out.kind = Passing::Kind::Result;
     return out;
+}
+
+Passing PassingRules::variadic(const Passing &named) const
+{
+    if (target != vir::Target::A64Windows ||
+        named.kind != Passing::Kind::Registers || !named.pieces)
+        return named;
+    if (named.size > 16)
+        return in_memory({.size = named.size, .align = named.align}, false);
+    uint32_t align = 8;
+    if (named.align >= 16)
+        align = 16;
+    return general_registers(named.size, align);
 }
 
 Passing PassingRules::unnamed(const Passing &named)
@@ -542,7 +556,9 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
            one byte in a general register, as GCC does (one of size 0,
            [ext:gnu_zero_length_array]'s, nothing) */
         out.kind = Passing::Kind::Registers;
-        if (!result && target == vir::Target::A64Linux && of.size)
+        if (!result && of.size &&
+            (target == vir::Target::A64Linux ||
+             target == vir::Target::A64Windows))
             out = one_register(vir::VirClassInt, of.size, of.align);
         return true;
     }

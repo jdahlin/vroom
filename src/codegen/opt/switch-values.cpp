@@ -303,7 +303,7 @@ VPRIV void em_switch_values_emit(CodegenContext *e)
                 CODEGEN_REFERENCE_INDEX(ref));
         else
             common::vtext_string_append(
-                &e->out, CODEGEN_IS_WIN64(e->compile_context)
+                &e->out, CODEGEN_IS_WINDOWS(e->compile_context)
                              ? "\t.section\t.rdata,\"dr\"\n"
                              : "\t.section\t.rodata,\"a\",@progbits\n");
         common::buffer_format_append(&e->out, "\t.p2align\t%u\n", p2);

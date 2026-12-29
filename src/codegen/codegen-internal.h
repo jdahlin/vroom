@@ -96,6 +96,12 @@ namespace codegen
 /* Windows x64 (MinGW-w64, PLAN-win64.md): the OS branches (COFF, SEH unwind directives, the
  * Microsoft calling convention, LLP64) */
 #define CODEGEN_IS_WIN64(c) ((c)->o->target == pp::PpWin64)
+/* Windows, either CPU: what is the OS's and not the CPU's (COFF, LLP64, the
+ * CRT's tables); the calling convention and frames of the two differ */
+#define CODEGEN_IS_WINDOWS(c) pp::target_is_windows((c)->o->target)
+/* Windows on arm64 (doc/PLAN-win-arm64.md): AAPCS64 with variadic arguments
+ * in the general registers and on the stack, x18 the TEB's */
+#define CODEGEN_IS_WINARM64(c) ((c)->o->target == pp::PpWinArm64)
 /* WebAssembly, either width (doc/PLAN-wasm.md): arch/wasm/vir/ lowers VIR to
  * the assembler's text; where the walker asks "not x86-64" it gets arm64's
  * answers unless this is asked first */
@@ -104,7 +110,7 @@ namespace codegen
 #define CODEGEN_HAS_GNU_DIRECTIVES(c) (CODEGEN_IS_X64(c) || CODEGEN_IS_WASM(c))
 /* -g's DWARF version: -gdwarf-N, else clang's default (MinGW 4, else 5); below 5 the main file is .file 1 */
 #define CODEGEN_DWARF_VERSION(c)                                               \
-    ((c)->o->dbg_version ? (c)->o->dbg_version : CODEGEN_IS_WIN64(c) ? 4 : 5)
+    ((c)->o->dbg_version ? (c)->o->dbg_version : CODEGEN_IS_WINDOWS(c) ? 4 : 5)
 
 /*
  * Whether the symbol's definition is in this TU's object: a defined or
@@ -114,10 +120,25 @@ namespace codegen
  * visibility, its address through the GOT under -fPIE and -fPIC.
  */
 /* a symbol offset the relocation itself can carry: ELF RELA 32 bits here, a
- * Mach-O ARM64_RELOC_ADDEND 24 bits signed (clang adds the rest in code) */
+ * Mach-O ARM64_RELOC_ADDEND 24 bits signed, arm64 COFF the 21 bits of adrp's
+ * own field (clang adds the rest in code) */
+constexpr int64_t codegen_symbol_offset_bits(bool darwin, bool windows_arm64)
+{
+    if (darwin)
+        return 24;
+    if (windows_arm64)
+        return 21;
+    return 32;
+}
 #define CODEGEN_SYMBOL_OFFSET_FITS(c, off)                                     \
-    (CODEGEN_IS_DARWIN(c) ? (off) >= -(1 << 23) && (off) < (1 << 23)           \
-                          : (off) >= INT32_MIN && (off) <= INT32_MAX)
+    ((static_cast<int64_t>(off) >>                                             \
+      (codegen_symbol_offset_bits(CODEGEN_IS_DARWIN(c),                        \
+                                  CODEGEN_IS_WINARM64(c)) -                    \
+       1)) == 0 ||                                                             \
+     (static_cast<int64_t>(off) >>                                             \
+      (codegen_symbol_offset_bits(CODEGEN_IS_DARWIN(c),                        \
+                                  CODEGEN_IS_WINARM64(c)) -                    \
+       1)) == -1)
 #define T(c, t) AST_TYPE_OF(c, t)
 #define KIND(c, t) AST_TYPE_KIND_OF(c, t)
 
@@ -701,6 +722,9 @@ struct CodegenContext {
     uint32_t result_registers;
     bool
         discarded_scalar; /* lowering exposed an already-emitted unused scalar result */
+    /* arm64: from x29 to the arguments on the stack: past the frame record,
+       and Windows' 64 bytes of a variadic function's register words */
+    int32_t incoming_arguments_offset;
     int64_t variadic_register_save_slot; /* variadic register save area */
     int named_general_register_count,
         named_stack_bytes; /* variadic: named GPR args, named stack bytes */

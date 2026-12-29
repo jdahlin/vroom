@@ -139,7 +139,15 @@ static inline lex::IdentifierCharacters identifier_characters(const pp::Opts *o)
             .universal_names = !o->no_universal_names};
 }
 
-enum { PpLinuxAarch64, PpDarwin, PpLinuxX8664, PpWin64, PpWasm32, PpWasm64 };
+enum {
+    PpLinuxAarch64,
+    PpDarwin,
+    PpLinuxX8664,
+    PpWin64,
+    PpWasm32,
+    PpWasm64,
+    PpWinArm64
+};
 /* WebAssembly, either width (wasm32 is ILP32, wasm64 LP64; doc/PLAN-wasm.md) */
 constexpr bool target_is_wasm(int target)
 {
@@ -148,6 +156,18 @@ constexpr bool target_is_wasm(int target)
 /* the x86-64 CPU, any OS: x86-64 Linux, or Windows x64 through MinGW-w64
    (PP_WIN64: x86_64-w64-mingw32, LLP64; PLAN-win64.md) */
 #define PP_IS_X86_64(t) ((t) == pp::PpLinuxX8664 || (t) == pp::PpWin64)
+/* the arm64 CPU, any OS */
+constexpr bool target_is_arm64(int target)
+{
+    return target == PpLinuxAarch64 || target == PpDarwin ||
+           target == PpWinArm64;
+}
+/* Windows, either CPU: LLP64, COFF, 16-bit wchar_t (PP_WIN_ARM64:
+   aarch64-pc-windows-msvc alone; doc/PLAN-win-arm64.md) */
+constexpr bool target_is_windows(int target)
+{
+    return target == PpWin64 || target == PpWinArm64;
+}
 
 /* set by the front end (a constructor): __has_builtin is 1 for a name it implements */
 extern int (*builtin_known)(const char *name);

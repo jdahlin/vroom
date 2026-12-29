@@ -51,6 +51,8 @@ enum {
     RVccCoffSection = 0x10012, /* .secidx: IMAGE_REL_AMD64_SECTION, 2 bytes */
     RVccCoffSymidx =
         0x10013, /* .symidx: the symbol's index in the symbol table, 4 bytes */
+    RVccCoffWords18 =
+        0x10014, /* arm64 .xdata: a distance in words, a word's low 18 bits */
 };
 
 #endif

@@ -907,7 +907,8 @@ bool target_has_code(const char *triple)
             return !darwin;
     for (const char *name : arm64)
         if (target_architecture_is(triple, name))
-            return !windows;
+            /* (Windows on arm64: Microsoft's ABI alone) */
+            return !windows || strstr(system, "msvc");
     return false;
 }
 
@@ -931,15 +932,19 @@ bool handle_target(Job *job, const char *, const char *triple)
         !job->target_wasm && !job->darwin &&
         (strstr(triple, "x86_64") || target_architecture_is(triple, "amd64"));
     job->target_without_code = !driver::target_has_code(triple);
-    job->target_win64 = job->target_x64 &&
-                        (strstr(triple, "mingw32") ||
-                         strstr(triple, "windows") || strstr(triple, "win32"));
-    if (strstr(triple, "msvc") && !job->target_win64) {
+    bool arm64_msvc = (target_architecture_is(triple, "aarch64") ||
+                       target_architecture_is(triple, "arm64")) &&
+                      strstr(triple, "windows") && strstr(triple, "msvc");
+    job->target_windows =
+        arm64_msvc || (job->target_x64 &&
+                       (strstr(triple, "mingw32") ||
+                        strstr(triple, "windows") || strstr(triple, "win32")));
+    if (strstr(triple, "msvc") && !job->target_windows) {
         dprintf(job->errfd, "vcc: error: unsupported target '%s'\n", triple);
         job->status = 1;
         return false;
     }
-    job->target_msvc = job->target_win64 && strstr(triple, "msvc");
+    job->target_msvc = job->target_windows && strstr(triple, "msvc");
     /* the host's own triple, however its vendor is spelled, keeps the host's
        system headers, as clang does */
     job->hosted = 0;

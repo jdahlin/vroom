@@ -137,7 +137,7 @@ static uint32_t debug_address_bytes(const cc::Unit *c)
 /* a debug section's flags and type, of an assembly file's .section */
 static const char *debug_section_flags(const cc::Unit *c)
 {
-    if (CODEGEN_IS_WIN64(c))
+    if (CODEGEN_IS_WINDOWS(c))
         return "\"dr\"";
     if (CODEGEN_IS_WASM(c))
         return "\"\",@";
@@ -332,7 +332,7 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
                                              dwarf::DW_OP_form_tls_address);
                 break;
             }
-            if (!CODEGEN_IS_WIN64(w->c))
+            if (!CODEGEN_IS_WINDOWS(w->c))
                 common::vtext_string_append(b, "@DTPOFF");
             common::buffer_format_append(b, "\n\t.byte\t%u\n",
                                          dwarf::DW_OP_GNU_push_tls_address);
@@ -1747,7 +1747,7 @@ VPRIV void codegen_debug_compile_unit_append(
 			   offset, 4's (and 2's, 3's) after it; below 4 the line table's offset is data4 and the
 			   high pc an address */
     /* (x86: .word is 2 bytes there, so .short/.long/.quad; COFF: "dr" sections, section-relative offsets) */
-    bool x = CODEGEN_HAS_GNU_DIRECTIVES(c), w = CODEGEN_IS_WIN64(c);
+    bool x = CODEGEN_HAS_GNU_DIRECTIVES(c), w = CODEGEN_IS_WINDOWS(c);
     int v = CODEGEN_DWARF_VERSION(c);
     const char *half = x ? "short" : "hword", *word = x ? "long" : "word",
                *quad = x ? "quad" : "xword";
