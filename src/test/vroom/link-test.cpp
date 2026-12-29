@@ -334,11 +334,13 @@ void elf_cases()
     uint32_t compared = 0;
     for (std::string_view rest = text_of(cases); !rest.empty();) {
         std::string_view one = part_take(rest, '\n');
-        part_take(one, '|'); /* its name */
+        const std::string_view name = part_take(one, '|');
         const std::string_view kind = part_take(one, '|');
         /* (vobjcopy's, questions, and response files: a parser reads none) */
         if (kind.empty() || kind == "add" || kind == "ver" ||
             one.contains('@'))
+            continue;
+        if (name == "format-binary-no-machine") /* (a request names one) */
             continue;
         const bool is_image = kind == "img" || kind == "imgmsg";
         const Line line = {

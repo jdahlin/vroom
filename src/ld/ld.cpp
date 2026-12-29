@@ -70,6 +70,8 @@
 #include "option-parse.cpp"
 #include "request.cpp"
 #include "lazy-archive.cpp"
+#include "symbol-wrap.cpp"
+#include "binary-input.cpp"
 #include "input-load.cpp"
 #include "output-file-write.cpp"
 #include "script-address-assignment.cpp"

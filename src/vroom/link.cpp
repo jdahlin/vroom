@@ -292,6 +292,7 @@ static void request_make(const LinkJob &job,
                .dynamic_linker = job.dynamic_linker,
                .is_microsoft = job.target.abi == Abi::Microsoft,
                .is_64 = job.target.architecture != Architecture::Wasm32,
+               .is_arm = job.target.architecture == Architecture::A64,
                .threads = threads};
     List<LinkInput> inputs;
     for (uint32_t i = 0; i < job.inputs.size(); i++) {

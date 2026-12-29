@@ -83,6 +83,13 @@ static void lazy_object_reference(ld::Context *ctx, ld::LazySymbol *l,
         ld::lazy_member_extract(ctx, l->candidate);
 }
 
+/* a non-weak reference that no object has: --wrap's */
+VPRIV void lazy_name_reference(ld::Context *ctx, const char *name)
+{
+    ld::lazy_object_reference(
+        ctx, &ctx->inputs.lazy_symbols[ld::name_key(name)], false, false);
+}
+
 /* the definitions first, as lld: a member that a reference extracts may need them */
 VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p)
 {

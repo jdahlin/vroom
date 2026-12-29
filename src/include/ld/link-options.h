@@ -34,7 +34,9 @@ enum class LinkInputKind : uint8_t {
     AsNeededOn,
     AsNeededOff,
     PreferStatic,
-    PreferShared
+    PreferShared,
+    DataOn, /* the files are data of any kind, to embed (-b binary) */
+    DataOff
 };
 
 /* One word of a command's ordered link inputs.  A state is an input because
@@ -71,6 +73,8 @@ struct ElfLinkOptions {
     /* archives, by their files' names, whose symbols are not exported; "ALL".
        Each text may be a list with commas */
     common::VspanRange<const std::string_view> excluded_archives;
+    /* names whose references go to __wrap_NAME, and __real_NAME's to them */
+    common::VspanRange<const std::string_view> wrapped_symbols;
     std::string_view linker_script;
     OrphanSections orphan_sections = OrphanSections::Place;
     /* what starts the program; empty: the request's */
@@ -155,6 +159,7 @@ struct LinkRequest {
     std::string_view dynamic_linker; /* for options that name none */
     bool is_microsoft = false; /* Windows: link.exe's rules, not MinGW's */
     bool is_64 = true;         /* WebAssembly: memory64 */
+    bool is_arm = false;       /* ELF: the processor, which data has none of */
     uint32_t threads = 0;      /* an ELF link's; 0: the budget */
 };
 

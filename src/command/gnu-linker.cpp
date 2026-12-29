@@ -61,7 +61,7 @@ static vroom::LinkFormat format_make(Reading &reading,
     }
     if (!elf.soname.empty() || !elf.version_scripts.empty() ||
         !elf.linker_script.empty() || !elf.dynamic_linker.empty() ||
-        !elf.build_id.empty())
+        !reading.wrapped_symbols.empty() || !elf.build_id.empty())
         reading.report(Severity::Error, "err_drv_unsupported_opt_for_target",
                        {"unsupported linker option for this target: it is for "
                         "ELF files"});
@@ -88,6 +88,8 @@ void finish(Reading &reading, const vroom::Target &target)
         storage.array_copy<std::string_view>(reading.dynamic_symbols);
     reading.elf.excluded_archives =
         storage.array_copy<std::string_view>(reading.excluded_archives);
+    reading.elf.wrapped_symbols =
+        storage.array_copy<std::string_view>(reading.wrapped_symbols);
     if (reading.architecture && *reading.architecture != target.architecture &&
         reading.invocation.action == vroom::Action::Link)
         reading.report(Severity::Error, "err_ld_emulation_not_target",

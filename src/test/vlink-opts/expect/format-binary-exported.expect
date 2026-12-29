@@ -1,0 +1,8 @@
+status 0
+defined _binary_wrap_a_file_txt_end object global default 0
+defined _binary_wrap_a_file_txt_size object global default 0
+defined _binary_wrap_a_file_txt_start object global default 0
+defined _start function global default
+defined data object global default 4
+defined foo function global default
+defined own function global default

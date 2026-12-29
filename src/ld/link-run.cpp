@@ -130,6 +130,7 @@ static int passes_run(ld::Context *ctx)
                      ctx);
     ld::parallel_for(ctx->inputs.objects.size(), ld::duplicate_symbols_check,
                      ctx);
+    ld::wrapped_symbols_redirect(ctx);
     ld::phase_time_report(ctx, "resolve symbols");
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;

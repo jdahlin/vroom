@@ -142,6 +142,10 @@ static std::string_view state_option(vroom::LinkInputKind kind)
         return "-Bstatic";
     case vroom::LinkInputKind::PreferShared:
         return "-Bdynamic";
+    case vroom::LinkInputKind::DataOn:
+        return "--format=binary";
+    case vroom::LinkInputKind::DataOff:
+        return "--format=elf";
     }
     return {};
 }

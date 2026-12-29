@@ -132,6 +132,8 @@ std::string_view text_of(const vroom::PlannedLinkInput &planned,
         return "-Bdynamic";
     case vroom::LinkInputKind::WholeArchiveOn:
     case vroom::LinkInputKind::WholeArchiveOff:
+    case vroom::LinkInputKind::DataOn:
+    case vroom::LinkInputKind::DataOff:
         break;
     }
     return "?";

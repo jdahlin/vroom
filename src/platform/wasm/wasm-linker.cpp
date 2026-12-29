@@ -1173,6 +1173,8 @@ void request_inputs(Link *l, const LinkRequest &request,
             kind = InputKind::Dynamic;
             break;
         case LinkInputKind::GroupBegin: /* (as wasm-ld: they change nothing) */
+        case LinkInputKind::DataOn:     /* (ELF's alone) */
+        case LinkInputKind::DataOff:
         case LinkInputKind::GroupEnd:
         case LinkInputKind::AsNeededOn:
         case LinkInputKind::AsNeededOff:

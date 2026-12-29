@@ -96,6 +96,21 @@ static void threads(Reading &reading, const Argument &argument)
         reading.value_refuse(argument);
 }
 
+/* -b, --format: what the files behind it are */
+static constexpr std::array input_formats = {
+    ValueName{"binary", LinkInputKind::DataOn},
+    ValueName{"elf", LinkInputKind::DataOff},
+    ValueName{"default", LinkInputKind::DataOff}};
+
+static void input_format(Reading &reading, const Argument &argument)
+{
+    const LinkInputKind *kind = value_find(input_formats, argument.value);
+    if (kind)
+        reading.invocation.inputs.push_back(vroom::LinkInput{.kind = *kind});
+    else
+        reading.value_refuse(argument);
+}
+
 static constexpr std::array subsystems = {ValueName{"console", true},
                                           ValueName{"windows", false}};
 
@@ -192,6 +207,9 @@ static constexpr OptionTable options(
         Row::flag("dy", link_state<LinkInputKind::PreferShared>),
         Row::flag("Bstatic", link_state<LinkInputKind::PreferStatic>),
         Row::flag("Bdynamic", link_state<LinkInputKind::PreferShared>),
+        Row::equals_or_separate("format", input_format, "FORMAT",
+                                "What the files behind are: elf or binary"),
+        Row::equals_or_separate("b", input_format),
         Row::joined_or_separate("l", link_input<LinkInputKind::Library>),
 
         Row::joined_or_separate("L", append<&R::library_directories>),
@@ -250,6 +268,8 @@ static constexpr OptionTable options(
                                 append<&R::dynamic_lists>),
         Row::equals_or_separate("export-dynamic-symbol",
                                 append<&R::dynamic_symbols>),
+        Row::equals_or_separate("wrap", append<&R::wrapped_symbols>, "NAME",
+                                "Call __wrap_NAME for NAME"),
         Row::equals_or_separate("exclude-libs", append<&R::excluded_archives>,
                                 "NAMES",
                                 "Do not export these archives' symbols"),

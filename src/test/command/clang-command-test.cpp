@@ -513,6 +513,18 @@ void linker_options()
     check(elf && elf->hash == vroom::SymbolHash::Sysv && elf->stubs &&
               elf->orphan_sections == vroom::OrphanSections::Refuse,
           "values as their own words");
+    const command::ParsedCommand data =
+        parse({"-r", "-Wl,-b,binary", "a.txt", "-Wl,-b,elf", "a.o",
+               "-Wl,--wrap=f", "-Wl,--wrap,g"});
+    elf = data.invocation() ? std::get_if<vroom::ElfLinkOptions>(
+                                  &data.invocation()->link.format)
+                            : nullptr;
+    check(elf && elf->wrapped_symbols.size() == 2 &&
+              elf->wrapped_symbols[1] == "g",
+          "the names to wrap");
+    check(data.invocation() && data.invocation()->inputs.size() == 4,
+          "what the files are, by its place among them");
+    refuses({"a.o", "-Wl,-b,text"}, "invalid value 'text' in '-b'");
     says({"a.o", "-Wl,-z,foo"}, vroom::Severity::Warning, "ignoring -z foo");
     refuses({"a.o", "-Wl,-z,max-page-size=x"},
             "invalid value 'max-page-size=x' in '-z'");

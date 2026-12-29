@@ -18,7 +18,7 @@ static void usage_error_report(ld::Context *ctx, const char *a)
 
 /* -lNAME: libNAME.a in the -L directories in order (only static archives: no
  * dynamic linking yet, so as lld under -Bstatic); -l:FILE takes FILE as is */
-/* -L's and --version-script's arguments, in order */
+/* -L's, --version-script's and --wrap's arguments, in order */
 static void path_append(ld::Vector<const char *> &paths, const char *path)
 {
     paths.push_back(path);
@@ -70,7 +70,8 @@ VPRIV void input_add(ld::Context *ctx, const char *path, bool whole)
     ctx->options.inputs.push_back(
         VCC_LITERAL(ld::InputArgument, .path = path, .whole = whole,
                     .as_needed = ctx->options.as_needed,
-                    .static_only = ctx->options.static_libraries_only));
+                    .static_only = ctx->options.static_libraries_only,
+                    .binary = ctx->options.inputs_are_data));
 }
 
 VPRIV void run_path_add(ld::Context *ctx, const char *path)
@@ -247,6 +248,7 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             if (strcmp(v, "aarch64elf") && strcmp(v, "aarch64linux") &&
                 strcmp(v, "aarch64_elf64_le_vec") && strcmp(v, "elf_x86_64"))
                 ld::error_report(ctx, "unknown emulation: %s", v);
+            ctx->options.machine = strcmp(v, "elf_x86_64") ? 183 : 62;
             continue;
         }
         if (LD_ARGUMENT_IS("--version") || LD_ARGUMENT_IS("-v") ||
@@ -358,6 +360,21 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             (v = LD_ARGUMENT_VALUE("-l")) ||
             (!strncmp(a, "-l", 2) && a[2] && (v = a + 2))) {
             ld::library_add(ctx, v, whole);
+            continue;
+        }
+        if ((v = LD_ARGUMENT_VALUE("--format")) ||
+            (v = LD_ARGUMENT_VALUE("-b"))) {
+            ctx->options.inputs_are_data = !strcmp(v, "binary");
+            if (!ctx->options.inputs_are_data && strcmp(v, "elf") &&
+                strcmp(v, "default"))
+                ld::error_report(ctx,
+                                 "unknown --format value: %s (supported "
+                                 "formats: elf, default, binary)",
+                                 v);
+            continue;
+        }
+        if ((v = LD_ARGUMENT_VALUE("--wrap"))) {
+            path_append(ctx->options.wrapped, v);
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("--dynamic-list"))) {

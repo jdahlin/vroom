@@ -32,6 +32,7 @@ static void elf_options_apply(ld::Options &to, const ElfLinkOptions &elf)
     ld::texts_keep(elf.dynamic_lists, to.dynamic_lists);
     ld::texts_keep(elf.dynamic_symbols, to.dynamic_symbols);
     ld::texts_keep(elf.excluded_archives, to.excluded_archives);
+    ld::texts_keep(elf.wrapped_symbols, to.wrapped);
     to.script = ld::text_keep(elf.linker_script);
     to.orphan_handling = static_cast<int>(elf.orphan_sections);
     to.no_dynlinker = !elf.interpreted;
@@ -89,6 +90,12 @@ static void inputs_apply(ld::Context *ctx, const LinkRequest &request)
         case LinkInputKind::PreferShared:
             ctx->options.static_libraries_only = false;
             break;
+        case LinkInputKind::DataOn:
+            ctx->options.inputs_are_data = true;
+            break;
+        case LinkInputKind::DataOff:
+            ctx->options.inputs_are_data = false;
+            break;
         }
     }
 }
@@ -107,6 +114,7 @@ VPRIV void request_apply(ld::Context *ctx, const LinkRequest &request)
                                              ? request.dynamic_linker
                                              : elf->dynamic_linker);
     }
+    to.machine = request.is_arm ? 183 : 62;
     to.output_path = ld::text_keep(from.output);
     to.relocatable = from.kind == LinkOutput::Relocatable;
     to.shared = from.kind == LinkOutput::SharedLibrary;

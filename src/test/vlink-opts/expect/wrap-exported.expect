@@ -1,0 +1,6 @@
+status 0
+defined __wrap_foo function global default
+defined _start function global default
+defined data object global default 4
+defined foo function global default
+defined own function global default

@@ -34,7 +34,7 @@ struct Reading : CommandReading {
     std::optional<vroom::Architecture> architecture; /* -m */
     List<std::string_view> library_directories, run_directories;
     List<std::string_view> version_scripts, dynamic_lists, dynamic_symbols;
-    List<std::string_view> excluded_archives;
+    List<std::string_view> excluded_archives, wrapped_symbols;
     List<std::string_view> required_symbols;
 
     /* an option whose value is the next word, whoever gives that: ld sees one

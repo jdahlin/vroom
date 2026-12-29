@@ -45,6 +45,8 @@ static void pe_request_inputs(const LinkRequest &request)
             is_static = false;
             break;
         case LinkInputKind::GroupBegin: /* (every library is read until none */
+        case LinkInputKind::DataOn:     /* (ELF's alone) */
+        case LinkInputKind::DataOff:
         case LinkInputKind::GroupEnd:   /* adds, and an unused DLL is not */
         case LinkInputKind::AsNeededOn: /* named) */
         case LinkInputKind::AsNeededOff:

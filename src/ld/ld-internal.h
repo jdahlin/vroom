@@ -85,6 +85,7 @@ struct InputArgument {
     bool whole;
     bool as_needed;
     bool static_only; /* named under -static or -Bstatic */
+    bool binary;      /* named under -b binary: its content is data */
     const uint8_t *buf;
     size_t size;
 };
@@ -98,6 +99,10 @@ struct Options {
     ld::Vector<const char *> dynamic_symbols;
     /* --exclude-libs: lists of archives, whose definitions are not exported */
     ld::Vector<const char *> excluded_archives;
+    /* --wrap, in order */
+    ld::Vector<const char *> wrapped;
+    uint16_t machine;     /* -m's e_machine, or 0 */
+    bool inputs_are_data; /* -b binary, for the inputs behind it */
     /* --sysroot: where the absolute names of a script below it are */
     const char *sysroot;
     const char *soname;
@@ -743,7 +748,7 @@ struct Symbols {
     ld::Vector<uint32_t> order; /* ids in symbol table order */
     uint64_t script_order;
     ld::Vector<uint32_t>
-        script_inserted; /* slots first inserted by the script, in order */
+        script_inserted; /* slots first inserted by the script, in order (and by --wrap) */
     const char **stub_names;
     uint32_t stub_count;
     ld::Vector<uint32_t>
@@ -1105,6 +1110,12 @@ VPRIV void options_finish(ld::Context *ctx);
 /* lazy-archive.c */
 VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p);
 VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1);
+VPRIV void lazy_name_reference(ld::Context *ctx, const char *name);
+/* symbol-wrap.cpp */
+VPRIV void wrapped_symbols_extract(ld::Context *ctx);
+VPRIV void wrapped_symbols_redirect(ld::Context *ctx);
+/* binary-input.cpp */
+VPRIV void binary_inputs_wrap(ld::Context *ctx);
 /* input-load.c */
 VPRIV void lazy_dso_add(ld::Context *ctx, uint32_t d);
 VPRIV void inputs_load(ld::Context *ctx);
