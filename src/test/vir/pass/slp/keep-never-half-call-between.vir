@@ -1,5 +1,5 @@
 ; FORMAT: diff
--; PASSES: canon,float-pairs
+-; PASSES: canon,slp
 -; CHANGES: no
 -; a call between the stores may read the first one
 vir 1

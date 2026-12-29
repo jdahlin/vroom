@@ -1,5 +1,5 @@
 ; FORMAT: diff
--; PASSES: canon,float-pairs
+-; PASSES: canon,slp
 -; CHANGES: no
 -; a volatile load stays, and stays 4 bytes
 vir 1

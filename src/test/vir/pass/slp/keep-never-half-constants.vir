@@ -1,5 +1,5 @@
 ; FORMAT: diff
--; PASSES: canon,float-pairs
+-; PASSES: canon,slp
 -; CHANGES: no
 -; zeros and ones side by side: merge-stores joins four of them
 vir 1

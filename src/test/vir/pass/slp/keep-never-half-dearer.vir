@@ -1,5 +1,5 @@
 ; FORMAT: diff
--; PASSES: canon,float-pairs
+-; PASSES: canon,slp
 -; CHANGES: no
 -; a sum of parameters each: put together twice, for one addition
 vir 1

@@ -1,5 +1,5 @@
 ; FORMAT: diff
--; PASSES: canon,float-pairs
+-; PASSES: canon,slp
 -; CHANGES: no
 -; the operands come from the block before
 vir 1

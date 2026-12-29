@@ -93,7 +93,7 @@ The targets are proposals, set from the table above; CA0's measurements may move
 | CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | open |
 | CA4 | One promotion of slots | the preparing passes are deleted | open |
 | CA5 | One loop analysis | no pass finds a counter by itself | done but for one point |
-| CA6 | One pass for lanes | four of the five passes are deleted | open |
+| CA6 | One pass for lanes | four of the five passes are deleted | started: `float-pairs` is gone |
 | CA7 | Target costs behind one interface | no `f->target` in `src/vir/pass/` | open |
 | CA8 | Profiles and link-time optimization | decided on, after CA3 | open |
 
@@ -333,6 +333,12 @@ Measured (2026-12-29), functions changed at `-O2`:
 So none is only deleted.  `float-pairs` comes first, half a vector as a group of `slp`, since it is used most and
 `loop-pairs` starts from the same pairs; then `loop-pairs` and `pair-compares`, whose few loops are Skia's hot ones; `load-sums` last.
 Skia's numbers are taken before and after each.
+
+- `float-pairs` is a group of two lanes in `slp`, half a vector, with two more places to start from (what four stores
+  leave, a join to 8 bytes) and one more source (lanes of a vector that was there); 527 lines went and 200 came.  It
+  now takes a sum beside a difference, and loads in front of a store that may be to them.  Skia's 454 files: 660,220
+  instructions became 660,072 before four floats from apart were joined as two pairs (3 instructions, as the cost
+  says, where it was 10).  Compiling SQLite takes 0.2% fewer instructions.
 
 ### CA7: target costs behind one interface
 

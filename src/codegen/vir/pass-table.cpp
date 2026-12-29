@@ -673,31 +673,25 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("vector-scalars", 14)},
     /* a float compare and the select of its operands: one minss or maxss (x86-64); behind the
-       vectorizer and if-conversion, which know the select, and in front of float-pairs, as an x
+       vectorizer and if-conversion, which know the select, and in front of slp, as an x
        and a y are often the smaller and the larger of some */
     {.name = "float-extremes",
      .run = nullptr,
      .flags = VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("float-extremes", 14)},
+    /* two floats that a loop carries and computes alike are two lanes (vir/pass/loop-pairs.cpp);
+       slp then loads and stores them as one around it */
+    {.name = "loop-pairs",
+     .run = nullptr,
+     .flags = VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("loop-pairs", 10)},
     /* doubles, floats and integers that straight code computes alike are lanes (vir/pass/slp.cpp);
-       in front of the pairs of floats, which are half a vector */
+       pair-stores then stores two pairs of floats at once */
     {.name = "slp",
      .run = nullptr,
      .flags = VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("slp", 3),
      .option = &cc::Optimizations::slp_vectorize},
-    /* two floats that a loop carries and computes alike are two lanes (vir/pass/loop-pairs.cpp);
-       float-pairs then loads and stores them as one around it */
-    {.name = "loop-pairs",
-     .run = nullptr,
-     .flags = VirbuildPassFlagTargetX64,
-     .vir = vir::pass_find("loop-pairs", 10)},
-    /* two floats computed alike and stored side by side are two lanes (vir/pass/float-pairs.cpp);
-       pair-stores then stores two such pairs at once */
-    {.name = "float-pairs",
-     .run = nullptr,
-     .flags = VirbuildPassFlagTargetX64,
-     .vir = vir::pass_find("float-pairs", 11)},
     /* a number put together from bytes loaded side by side is one load (vir/pass/byte-loads.cpp) */
     {.name = "byte-loads",
      .run = nullptr,
@@ -1020,7 +1014,7 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("increment-sink", 14),
      .option =
          &cc::Optimizations::sink_increments}, /* vir/pass/increment-sink.cpp */
-    /* (the levels without float-pairs) */
+    /* (the levels without slp) */
     {.name = "float-extremes-below",
      .run = nullptr,
      .flags = VirbuildPassFlagEveryLevel | VirbuildPassFlagBelowO2 |

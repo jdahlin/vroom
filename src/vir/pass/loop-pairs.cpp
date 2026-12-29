@@ -11,7 +11,7 @@
  *     br b1(v4, v6)                             l = vextract v4, 0; t = vextract v4, 1
  *
  * The bounds of points, Skia's most used loop: smaller, larger and product of every x and y, with
- * a select that skips a NaN (fminf).  float-pairs starts from two stores and stays in a block; here
+ * a select that skips a NaN (fminf).  slp starts from two stores and stays in a block; here
  * the pair is assumed for two parameters of the header and holds when what the latch passes for
  * them is one computation of
  *   - two parameters that are such a pair,
