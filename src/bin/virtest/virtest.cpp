@@ -358,7 +358,7 @@ static int virtest_selftest()
         std::array<uint32_t, 5> chase = {0, 1, 2, 3, 4}, order = {},
                                 position = {}, rotation = {};
         vir::Loop loop = {
-            .head = 1, .end = 3, .parent = VIR_BLOCK_NONE, .depth = 1};
+            .head = 1, .end = 3, .parent = vir::BLOCK_NONE, .depth = 1};
         vir::Loops lp = {.loops = &loop, .count = 1};
         vir::layout_order(&skipping, &lp, chase.data(), true, order.data(),
                           position.data(), rotation.data());

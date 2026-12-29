@@ -147,7 +147,7 @@ void LoadSums::vectors_find(SumTree *tree, uint32_t lanes)
         }
         vectors[vector_count++] = loads[i].insn;
         for (uint32_t k = 0; k < lanes; k++)
-            tree->leaf[loads[i + k].leaf] = VIR_BLOCK_NONE;
+            tree->leaf[loads[i + k].leaf] = vir::BLOCK_NONE;
         i += lanes;
     }
 }
@@ -181,7 +181,7 @@ void LoadSums::rebuild(vir::Editor *ed, const SumTree &tree) const
         for (uint32_t i = 0; i < tree.leaf_count; i++) {
             const uint32_t v = tree.leaf[i];
 
-            if (v == VIR_BLOCK_NONE ||
+            if (v == vir::BLOCK_NONE ||
                 (f->insns[v].op == vir::Op::Bparam) != carried)
                 continue;
             total = ed->insert(vir::Insn{.op = vir::Op::Add,

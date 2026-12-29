@@ -200,7 +200,7 @@ static void layout_step_first(const vir::LayoutState &state,
     uint32_t other = 0;
     bool unlikely = false;
 
-    if (!head || state.rotation[head] != VIR_BLOCK_NONE)
+    if (!head || state.rotation[head] != vir::BLOCK_NONE)
         return;
     for (uint32_t p = first; p <= last; p++) {
         const uint32_t b = state.order[p];
