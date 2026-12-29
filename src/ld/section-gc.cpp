@@ -3,10 +3,28 @@
 #include "ld-internal.h"
 #include "common/span.h"
 
+#include <string_view>
+
 namespace ld
 {
 
-/* --gc-sections as lld's MarkLive: roots are the entry symbol, KEEP, SHF_GNU_RETAIN,
+/* a section the compiler named for one function or variable of a unit (-flto; Options::sections in frontend/c/cc.h) */
+static bool section_is_of_unit(const ld::Context *ctx,
+                               const ld::InputSection *is)
+{
+    if (!ctx->inputs.objects[is->object]->is_made)
+        return false;
+    for (std::string_view prefix :
+         {".text.", ".rodata.", ".data.", ".bss.", ".tdata.", ".tbss."})
+        if (std::string_view(is->name).starts_with(prefix))
+            return true;
+    return false;
+}
+
+/* Without --gc-sections only the functions and variables of -flto's units are collected, as clang's and gcc's links
+ * drop them, and all else is a root.
+ *
+ * --gc-sections as lld's MarkLive: roots are the entry symbol, KEEP, SHF_GNU_RETAIN,
  * init/fini/preinit arrays, notes outside groups,
  * .ctors/.dtors/.init/.fini/.jcr, and the exported definitions (-shared, --export-dynamic,
  * or named by a shared object or --dynamic-list);
@@ -83,6 +101,8 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
                     !strncmp(n, ".ctors", 6) || !strncmp(n, ".dtors", 6) ||
                     !strncmp(n, ".init", 5) || !strncmp(n, ".fini", 5) ||
                     !strncmp(n, ".jcr", 4) ||
+                    (!ctx->options.garbage_collect_sections &&
+                     !section_is_of_unit(ctx, is)) ||
                     (d != LD_NONE && ctx->script.input_descriptions[d].keep);
 
         if (root)

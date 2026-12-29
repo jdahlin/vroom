@@ -66,6 +66,8 @@ enum {
         << 5, /* ELF: in a section of its own, SHF_GNU_RETAIN */
     CcAttributeFlagNaked = 1u
         << 6, /* its body is assembly alone: no prologue, no epilogue */
+    /* the source says `used` (Attrs::used is also what a front end emits unread): a link of -flto's units keeps it */
+    CcAttributeFlagUsed = 1u << 7,
 };
 
 /*

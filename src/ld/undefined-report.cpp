@@ -152,7 +152,7 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
                 h->sh_info >= o->section_header_count ||
                 !(o->section_headers[h->sh_info].sh_flags & ld::ShfAlloc))
                 continue;
-            if (ctx->options.garbage_collect_sections &&
+            if ((ctx->options.garbage_collect_sections || o->is_made) &&
                 ctx->inputs.sections[o->first_input_section + h->sh_info]
                         .kind == ld::LdSectionKindNone)
                 continue;

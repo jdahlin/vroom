@@ -742,8 +742,10 @@ struct
     int wrapv; /* -fwrapv, -fno-strict-overflow: signed overflow wraps (VIR sets no nsw) */
     /* a loop whose condition is not constant may be taken to end (C11, C++; -f[no-]finite-loops) */
     int finite_loops;
-    int sections; /* 1 -ffunction-sections, 2 -fdata-sections (ELF) */
-    int debug;    /* -g: DWARF line tables (ELF, COFF) */
+    /* 1 -ffunction-sections, 2 -fdata-sections (ELF), 4 a `used` symbol's section is retained (-flto's units: the
+       link drops the sections that nothing reaches) */
+    int sections;
+    int debug;       /* -g: DWARF line tables (ELF, COFF) */
     int dbg_version; /* -gdwarf-N: 2..5; 0 the target's default (Windows 4, else 5) */
     int cfi; /* -fasynchronous-unwind-tables: .cfi_* (ELF), .eh_frame from the assembler */
     int eh; /* exceptions (C++ unless -fno-exceptions, C with -fexceptions; x86-64 ELF, cfi): cleanup

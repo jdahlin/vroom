@@ -96,6 +96,7 @@ VPRIV void inputs_load(ld::Context *ctx)
         o->file_bytes = entry.file_bytes;
         o->size = entry.size;
         o->ordinal = entry.ordinal;
+        o->is_made = entry.is_made;
         o->index = ctx->inputs.objects.size();
         ctx->inputs.objects.push_back(o);
     }

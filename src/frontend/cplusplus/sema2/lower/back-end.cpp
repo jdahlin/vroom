@@ -704,6 +704,8 @@ void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
             flags |= row.flag;
     if (asked.naked)
         flags |= CcAttributeFlagNaked;
+    if (asked.used)
+        flags |= CcAttributeFlagUsed;
     if (flags)
         cc::ast_builder_symbol_attribute_flags_add(&unit, symbol.reference(),
                                                    flags);

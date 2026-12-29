@@ -1040,6 +1040,7 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 break;
             case cc::CcAttributeUsed:
                 a->used = 1;
+                a->flags |= CcAttributeFlagUsed;
                 break;
             case cc::CcAttributeUnused:
                 a->unused = 1;

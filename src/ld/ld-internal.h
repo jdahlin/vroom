@@ -138,6 +138,7 @@ struct Object {
     const uint8_t *file_bytes;
     size_t size;
     uint64_t ordinal; /* PendingMember::ordinal */
+    bool is_made;     /* PendingMember::is_made */
     const ld::ElfSectionHeader *section_headers;
     uint32_t section_header_count;
     const ld::ElfSymbol *symbols;
@@ -296,6 +297,8 @@ struct PendingMember {
     uint64_t
         ordinal; /* the input's place, and the member's in it (pending_number) */
     bool is_needed; /* an archive's, in the link whatever refers to it */
+    bool
+        is_made; /* of a unit: what nothing reaches of it is dropped (section-gc.cpp) */
 };
 using PendingMemberVector = ld::Vector<ld::PendingMember>;
 

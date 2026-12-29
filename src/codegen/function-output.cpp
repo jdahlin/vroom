@@ -370,8 +370,10 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
     bool grouped = !CODEGEN_IS_DARWIN(c) && symbol_is_grouped(c, s, y);
     /* [ext:gnu_attributes] retain: a section of its own that --gc-sections
        keeps, as clang */
-    bool retained = !CODEGEN_IS_WINDOWS(c) && !CODEGEN_IS_DARWIN(c) &&
-                    (a->flags & CcAttributeFlagRetain);
+    bool retained =
+        !CODEGEN_IS_WINDOWS(c) && !CODEGEN_IS_DARWIN(c) &&
+        ((a->flags & CcAttributeFlagRetain) ||
+         ((a->flags & CcAttributeFlagUsed) && (c->o->sections & 4)));
     size_t directive = b->n;
 
     if (CODEGEN_IS_WINDOWS(c)) {

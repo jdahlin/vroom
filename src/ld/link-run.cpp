@@ -147,7 +147,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     ld::symbol_versions_assign(ctx);
     ld::phase_time_report(ctx, "script symbols, order");
 
-    if (ctx->options.garbage_collect_sections && !ctx->options.relocatable)
+    if (ctx->options.garbage_collect_sections || !ctx->made_units->empty())
         ld::sections_garbage_collect(ctx,
                                      ctx->options.entry  ? ctx->options.entry
                                      : ctx->script.entry ? ctx->script.entry

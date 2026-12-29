@@ -132,6 +132,7 @@ VPRIV void pending_number(ld::Context *ctx, uint32_t input, uint32_t from)
                 member.file_bytes = made.object;
                 member.size = made.size;
                 member.is_needed = made.is_needed;
+                member.is_made = true;
             }
     }
 }

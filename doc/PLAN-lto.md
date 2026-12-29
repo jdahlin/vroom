@@ -1,6 +1,6 @@
 # Link-time optimization
 
-Status (2026-12-29): L1 is done, and L2 to L4 for C++ and Rust on ELF targets: `v++ -flto` and `vlink` compile units at link time, and small functions are inlined across files.  For C and for other object formats `-flto` still warns that nothing is optimized at link time.
+Status (2026-12-29): L1 to L6 are done on ELF targets, for C, C++ and Rust: `v++ -flto` and `vlink` compile units at link time, and small functions are inlined across files, C's into C++ and the other way too, and what nothing reaches is dropped.  For other object formats `-flto` still warns that nothing is optimized at link time.
 
 **Goal** (the owner, 2026-12-29): as good as gcc, clang and MSVC, measured against each one's own link-time
 optimization, in the speed of the program and in the time of the build.  CPython is the first program.
@@ -41,15 +41,15 @@ everything again after each change; native code beside the VIR (gcc's fat object
 
 ### What is hard
 
-- **C is not inlined on VIR.**  The C walker inlines while it reads the syntax tree, which a function from another file
-  does not have.  C functions have to be saved as VIR and go through `vir/inline.cpp`
-  ([PLAN-vir-inline.md](PLAN-vir-inline.md), I3 and I4).  Without it CPython gains nothing: this is the largest step.
+- **C was not inlined on VIR.**  The C walker inlined while it read the syntax tree, which a function from another file
+  does not have.  L5 saves C's functions as VIR, and they go through `vir/inline.cpp` ([PLAN-vir-inline.md](PLAN-vir-inline.md)).
 - **References.**  A function names symbols, strings, tables, labels, signatures and `asm` by the unit's own numbers.
   They hold in a unit read whole (L2); in a function that another unit takes they are renumbered, and a `static` it
   refers to needs a name that is unique in the program (L4).
 - **Lowering asks the front end** (`cc::Unit`, `SymbolInfo`) for sections, visibility, target features and options.  What it asks
   has to be in the object, and functions with different options must not be inlined into each other where it matters.
-- **Alias tags** are numbers of one unit: across units they are renumbered by type, or dropped.
+- **Alias tags** mean the same in every unit and language (`gen::AliasTag`): C had numbers of its own until L5, and a store of
+  one language and a load of the other would have been taken for different objects.
 - **Definitions that differ** between copies of one inline function, symbol interposition with `-fPIC`, `asm` at file level that
   names a `static`, and `__attribute__((used))`.
 
@@ -59,11 +59,12 @@ everything again after each change; native code beside the VIR (gcc's fat object
 |---|---|---|---|
 | L0 | Measure what link-time optimization gives CPython with clang and gcc | the table is here | open; needs the native CPython port (TODO.md, "CPython 3.13 on x86-64 Linux") |
 | L1 | The binary form of VIR | every unit of `vtest vir` goes through it; damaged input is refused | done |
-| L2 | A compiled unit as bytes, and read back; code generated from it is the same as without | `vtest unit-reread`: the objects of the C++ run programs are the same bytes | done for C++ and Rust (`-fvir-reread`); C has no VIR before code generation: with L5 |
-| L3 | `v++ -flto` and `vlink`: the unit in an object file with a header that refuses another compiler's and damaged ones, the options it was compiled with, and source locations for `-g`; VIR objects, also in archives, compiled at link time, nothing taken across files; mixed with native objects | zlib and Stockfish build and pass; output the same for every `-j` | done for C++ and Rust, but zlib, which is C and so waits for L5: Stockfish through its port is the same bytes as without `-flto` |
+| L2 | A compiled unit as bytes, and read back; code generated from it is the same as without | `vtest unit-reread`: the objects of the C++ run programs are the same bytes | done for C++ and Rust (`-fvir-reread`); C's units go through bytes with `-flto` alone |
+| L3 | `v++ -flto` and `vlink`: the unit in an object file with a header that refuses another compiler's and damaged ones, the options it was compiled with, and source locations for `-g`; VIR objects, also in archives, compiled at link time, nothing taken across files; mixed with native objects | zlib and Stockfish build and pass; output the same for every `-j` | done: Stockfish through its port is the same bytes as without `-flto`; zlib through its port, with L5 |
 | L4 | Summaries and functions taken across files, for C++ | a run test and a shape test across two files; Stockfish measured | done: `driver-link-time`, and the table below |
-| L5 | C's functions inlined on VIR | PLAN-vir-inline's I4 | open |
-| L6 | What only the whole program shows: functions nothing outside sees, dead functions and parameters, one implementation of a virtual function | measured each | open |
+| L5 | C's functions inlined on VIR | PLAN-vir-inline's I4 | done: SQLite's text is 16% smaller and its compile 8% cheaper, and C takes part in L2 to L4 |
+| L6 | Functions and variables that nothing reaches are dropped | a link test; zlib and Stockfish measured | done: `driver-link-time`; zlib's text is a third smaller |
+| L6b | What else only the whole program shows: functions nothing outside sees, dead parameters, one implementation of a virtual function | measured each | open |
 | L7 | A cache of generated units, and `vbuild` | a build after one changed file is within clang's ThinLTO's time | open |
 | L8 | Windows x64: COFF objects and the PE linker, `/GL` and `/LTCG` | the MSVC table | open |
 
@@ -96,7 +97,7 @@ runs on a loaded machine (3% apart is noise); `processor` is compiling and linki
 | | `.text` | objects | G instructions | G cycles | processor, G instructions |
 |---|---|---|---|---|---|
 | v++ | 489 KB | 79.7 MB | 6.752 | 3.0 | 70 |
-| v++ `-flto` | 515 KB | 2.5 MB | 6.733 | 3.0 | 71 |
+| v++ `-flto` | 472 KB | 2.5 MB | 6.733 | 3.0 | 71 |
 | clang 23 | 420 KB | 79.6 MB | 5.466 | 2.6 | 132 |
 | clang `-flto=thin` | 426 KB | 1.7 MB | 5.436 | 2.7 | 143 |
 | clang `-flto=full` | 422 KB | 1.7 MB | 5.430 | 2.5 | 141 |
@@ -104,8 +105,40 @@ runs on a loaded machine (3% apart is noise); `processor` is compiling and linki
 | gcc `-flto` | 516 KB | 4.7 MB | 5.308 | 2.8 | 153 |
 
 Link-time optimization gives no compiler more than 1% of this program's instructions: its hot code is one file and headers.  What is
-left between v++ and clang (23% of the instructions, 17% of `.text`) is there without it.  `.text` grows by 25 KB:
-about 9 KB are functions that nothing calls any more (L6), the rest small functions inlined where the program
-seldom is.  The objects are 1.5 times clang's.
+left between v++ and clang (23% of the instructions, 17% of `.text`) is there without it.  `.text` is 4%
+smaller than without it (515 KB before L6 dropped what nothing calls), the same as with sections and `--gc-sections`.  The objects are 1.5 times clang's.
 
-L5 does not need L2 to L4 and can go beside them.
+L5: a C unit's functions are walked to VIR before any code is made, up to `canon` (`codegen_functions_save`), and kept as a C++
+unit's are; what follows is the same code.  `-flto` writes the unit when every function could be kept; at `-O0`, with
+`-fno-inline`, or where one cannot be, the object is a native one.  Of the syntax tree the object has what initial values
+and builtin calls need (`InitialNodes` in `codegen/link-unit.cpp`), with `-g` all of it.  The edition (`-std=`) does not make two units
+different.  Tests: `driver-link-time` (C and C++ taking from each other) and the C and C++ run suites with `-flto`
+(`vcc-link-time` and its like, in CI's `checks` job).
+
+L6: at link time each function and variable of a unit gets a section of its own (`Options::sections`), and
+`ld/section-gc.cpp` runs without `--gc-sections` too, with everything as a root but those sections: native objects,
+assembly and sections named in the source stay whole.  A symbol with the source's `used` stays (`CcAttributeFlagUsed`, a retained
+section), as do a shared object's exports.  Dropped functions are still compiled: code generation comes before the collection.
+
+#### zlib 2026-12-29
+
+x86-64, `-O3 -fPIC`, its library's 15 files and a program that deflates (level 6, 3 times), inflates (20 times) and checks
+(CRC-32 and Adler-32, 40 times) 3.3 MB; instructions and the least user cycles of 5 runs, in G (3% apart is noise).  zlib itself is built
+and linked through its vcpkg port with each compiler too.
+
+| | `.text` | objects | deflate | inflate | checks | compile and link, G instructions |
+|---|---|---|---|---|---|---|
+| v++ | 70 KB | 131 KB | 2.43, 1.25 | 1.99, 1.15 | 0.92, 0.22 | 1.5 |
+| v++ `-flto` | 46 KB | 874 KB | 2.42, 1.25 | 1.99, 1.13 | 0.92, 0.22 | 1.7 |
+| clang 23 | 69 KB | 138 KB | 1.61, 1.20 | 1.74, 1.13 | 0.93, 0.22 | 7.6 |
+| clang `-flto=thin` | 48 KB | 254 KB | 1.61, 1.21 | 1.74, 1.12 | 0.93, 0.22 | 8.0 |
+| gcc 15 | 78 KB | 149 KB | 1.75, 1.22 | 1.76, 1.17 | 0.95, 0.21 | 14.2 |
+| gcc `-flto` | 44 KB | 481 KB | 1.76, 1.22 | 1.75, 1.16 | 0.95, 0.21 | 10.2 |
+
+No compiler makes zlib faster at link time; all three drop what the program does not call (v++'s text was 74 KB before L6).
+What is left:
+
+- **Size of the objects**: 3.4 times clang's.  A small file's is 35 KB, most of it types, tags, attributes and constants of headers
+  that nothing kept names.
+
+Deflate takes 50% more instructions than clang's in 3% more cycles, with and without `-flto`.

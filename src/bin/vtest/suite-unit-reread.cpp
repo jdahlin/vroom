@@ -2,7 +2,7 @@
  * A unit as an object for link-time optimization holds it (doc/PLAN-lto.md, L2): each C++ program of
  * src/test/cxx/run compiled for x86-64 twice, from the unit the front end made and, with -fvir-reread, from the same
  * unit written as bytes and read back.  The two objects are the same bytes, with -g too.  So is the one that a link
- * makes of the program's object of -flto.  The programs with directives (options or conditions of their own) are left
+ * makes of the program's object of -flto, whose functions and variables have sections of their own.  The programs with directives (options or conditions of their own) are left
  * out.
  */
 #include "check.h"
@@ -25,7 +25,7 @@ struct Context {
 };
 
 char *compile(const Context *c, const char *flags, const char *way,
-              const char *source, const char *output)
+              bool has_sections, const char *source, const char *output)
 {
     common::vector<char *> a;
     a.push_back(text_dup("--target=x86_64-linux-gnu"));
@@ -46,6 +46,10 @@ char *compile(const Context *c, const char *flags, const char *way,
         a.push_back(text_dup(flags + 2));
     if (way)
         a.push_back(text_dup(way));
+    if (has_sections) {
+        a.push_back(text_dup("-ffunction-sections"));
+        a.push_back(text_dup("-fdata-sections"));
+    }
     a.push_back(text_dup("-c"));
     a.push_back(text_dup(source));
     a.push_back(text_dup("-o"));
@@ -94,6 +98,25 @@ char *compile_unit(const char *path)
     return nullptr;
 }
 
+/* a section with a symbol the source calls `used` is retained in a link's object alone: SHF_GNU_RETAIN, and the OS/ABI
+   that says the flag is GNU's, taken out */
+void retention_clear(char *bytes, size_t size)
+{
+    constexpr Elf64_Xword retained = 0x200000;
+    Elf64_Ehdr header;
+    if (size < sizeof header)
+        return;
+    memcpy(&header, bytes, sizeof header);
+    bytes[EI_OSABI] = ELFOSABI_NONE;
+    for (size_t i = 0; i < header.e_shnum; i++) {
+        Elf64_Shdr section;
+        char *at = bytes + header.e_shoff + i * sizeof section;
+        memcpy(&section, at, sizeof section);
+        section.sh_flags &= ~retained;
+        memcpy(at, &section, sizeof section);
+    }
+}
+
 char *judge(void *context, const Instance &instance)
 {
     const auto *c = static_cast<const Context *>(context);
@@ -104,18 +127,23 @@ char *judge(void *context, const Instance &instance)
     char *plain = text_format("%s/%s.%s%s.plain.o", c->work, name, flags, way);
     char *reread =
         text_format("%s/%s.%s%s.reread.o", c->work, name, flags, way);
-    char *why = compile(c, flags, nullptr, source, plain);
+    const bool is_linked = !strcmp(way, "-flto");
+    char *why = compile(c, flags, nullptr, is_linked, source, plain);
     if (!why)
-        why = compile(c, flags, way, source, reread);
-    if (!why && !strcmp(way, "-flto"))
+        why = compile(c, flags, way, false, source, reread);
+    if (!why && is_linked)
         why = compile_unit(reread);
     if (why)
         return why;
     size_t plain_size = 0, reread_size = 0;
-    const char *plain_bytes = file_text(plain, &plain_size);
-    const char *reread_bytes = file_text(reread, &reread_size);
+    char *plain_bytes = file_text(plain, &plain_size);
+    char *reread_bytes = file_text(reread, &reread_size);
     if (!plain_bytes || !reread_bytes || !plain_size)
         return text_dup("no object");
+    if (is_linked) {
+        retention_clear(plain_bytes, plain_size);
+        retention_clear(reread_bytes, reread_size);
+    }
     if (plain_size != reread_size ||
         memcmp(plain_bytes, reread_bytes, plain_size) != 0)
         return text_format("%s changes the object: %s and %s", way, plain,
