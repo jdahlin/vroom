@@ -227,18 +227,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagBelowO2 | VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("address-sink", 12)}, /* vir/pass/address-sink.cpp */
-    /* memory only written and freed goes, before the loop that did no more
-       (vir/pass/unused-allocations.cpp) */
-    {.name = "unused-allocations",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("unused-allocations", 18)},
-    /* a loop that ends, has no effect and computes nothing read after it goes
-       (vir/pass/delete-loops.cpp); before the loop passes, which would work on it */
-    {.name = "delete-loops",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("delete-loops", 12)}, /* vir/pass/delete-loops.cpp */
     /* a straight-line loop of a constant trip count unrolled in full, for the simplifier after
        it to fold the counter (vir/pass/unroll.cpp) */
     {.name = "unroll",
@@ -253,10 +241,6 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("unroll-branches",
                            15)}, /* vir/pass/unroll-branches.cpp */
-    {.name = "simplify-peeled",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
-     .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* a loop peeled in front, whose copy ran it to its end: the entry leaves it (vir/pass/unroll-branches.cpp) */
     {.name = "loop-entry-fold",
      .run = nullptr,
@@ -441,7 +425,7 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("fill-loops", 10)},
-    {.name = "delete-loops-again",
+    {.name = "delete-loops",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("delete-loops", 12)},
@@ -450,7 +434,7 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)},
-    {.name = "unused-allocations-again",
+    {.name = "unused-allocations",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("unused-allocations", 18)},
@@ -460,13 +444,6 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagTargetWasmSimd |
               VirbuildPassFlagFromO1,
      .vir = vir::pass_find("vector-constants", 16)},
-    /* a copy into a slot that the folds above left unread goes, and the slot with it
-       (a string a loop read by constants; a vector lane-moves read out of its stores, which no
-       promotion took: a store of one lane overlaps the whole) */
-    {.name = "dead-stores-again",
-     .run = virbuild_pass_slots_drop_unused,
-     .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("dead-stores", 11)}, /* vir/pass/dead-stores.cpp */
     /* a compare with null of a pointer that was accessed, now that the pointers are values */
     {.name = "null-checks",
      .run = nullptr,
@@ -623,10 +600,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)},
-    {.name = "dead-stores-moved",
-     .run = virbuild_pass_slots_drop_unused,
-     .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("dead-stores", 11)},
     /* a number that goes from memory to a vector, or back, is a float, and a vector of two lanes
        is made of those alone (vir/pass/vector-scalars.cpp) */
     {.name = "vector-scalars",

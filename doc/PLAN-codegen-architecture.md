@@ -523,6 +523,15 @@ explained.  A step here is not judged by what it gains in the output.
      the blocks of inlined calls were joined; `promote-simplified` runs there now and takes such a slot whole.  Six V8 files
      454,712 to 454,773 instructions, 14,384 functions of Skia 658,558 to 658,565.
 
+   - The first `unused-allocations` and `delete-loops`: **gone**, their second rows see all they saw and more.
+     `simplify-peeled`, `dead-stores-again` and `dead-stores-moved`: **gone**, a later row does the same.  153 rows.  No program of
+     `vtest speed` moves at `-O1` or `-O2`.
+   - Tried and needed: `unroll-folded` (Dhrystone at `-O1`: 1.13 times clang's instructions without it, 0.53 is the limit),
+     `delete-loops-hoisted` (`simple_types_constant_folding`: 1.26, limit 1.18), the first `vector-constants` (a table of 32 bytes
+     at `-O1`), `lane-moves` and `lane-moves-late` (148 and 1,514 instructions of Skia), `join-blocks-inlined` (2,690 of six V8 files).
+   - Open: the 14 later rows of `simplify`, most only run when the row before changed something; `unroll-folded` goes if `unroll`
+     folds a loop's counter itself before it looks at the next loop.
+
 ## Order
 
 Now: CA9, in its order.  Before it:
