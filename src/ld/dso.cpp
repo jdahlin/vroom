@@ -417,7 +417,7 @@ VPRIV void input_expand(ld::Context *ctx, ld::InputVector *outv,
                          in.path);
         return;
     }
-    if (ld::is_input_script(b, n)) {
+    if (!in.binary && ld::is_input_script(b, n)) {
         ld::expand_script(ctx, outv, in, reinterpret_cast<const char *>(b), n,
                           depth);
         ld::region_unmap(b, n); /* (its words were copied) */

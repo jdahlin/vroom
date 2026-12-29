@@ -69,6 +69,8 @@
 #include "stub-object.cpp"
 #include "option-parse.cpp"
 #include "lazy-archive.cpp"
+#include "symbol-wrap.cpp"
+#include "binary-input.cpp"
 #include "input-load.cpp"
 #include "output-file-write.cpp"
 #include "script-address-assignment.cpp"
