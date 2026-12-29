@@ -185,7 +185,7 @@ static void a64_function_items_finish(CodegenContext *e, uint32_t s,
     }
     e->unit->record_total += e->record_count;
     e->unit->function_total++;
-    em_switch_values_emit(e);
+    function_data_emit(e);
     codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
 }
 
@@ -1000,7 +1000,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     }
     e->unit->record_total += e->record_count;
     e->unit->function_total++;
-    em_switch_values_emit(e);
+    function_data_emit(e);
     codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
 }
 

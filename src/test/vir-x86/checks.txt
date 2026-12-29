@@ -22,7 +22,7 @@ lowered lowloop wideloop lowselect wideselect narrowarg widearg
 lowered rotate negd absd negf absf
 @ vir_x86_frame.c
 lowered frames pressure callee
-notre pressure pushq\s+%rbp
+notre pressure movq\s+%rsp, %rbp
 re pressure \.cfi_offset\s+%rbp
 @ vir_x86_frame.c levels=3 label=keep-frame -fno-omit-frame-pointer
 lowered frames pressure callee

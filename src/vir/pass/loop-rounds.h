@@ -10,22 +10,11 @@
 #include <array>
 
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 
 namespace vir
 {
-
-/* v is an integer constant, *k: also one an edit has just inserted, which canon will number among the
-   function's constants */
-inline bool round_constant(const vir::Function *f, uint32_t v, uint64_t *k)
-{
-    const vir::Insn *c = &f->insns[v];
-
-    if (c->op != vir::Op::Iconst)
-        return false;
-    *k = c->b | static_cast<uint64_t>(c->c) << 32;
-    return true;
-}
 
 /* k as a value of type t, signed or not */
 inline common::Int128 round_value(uint64_t k, vir::Type t, bool is_signed)
@@ -181,7 +170,8 @@ inline bool LoopRounds::find(const vir::Function *f, uint32_t h)
         subtracts[j] = next.op == vir::Op::Sub;
         if ((next.op == vir::Op::Add || next.op == vir::Op::Ptradd ||
              next.op == vir::Op::Sub) &&
-            next.a == header_first + j && round_constant(f, next.b, &constant))
+            next.a == header_first + j &&
+            vir::alias::integer_constant(f, next.b, &constant))
             step[j] = next.b;
     }
     return true;
@@ -199,8 +189,9 @@ inline int64_t LoopRounds::trips(const vir::Function *f, uint32_t j) const
 
     if (!step[j] || subtracts[j] || f->insns[p].type == vir::Type::Ptr ||
         !round_condition(f, header, body, &code) || cmp->a != p ||
-        !round_constant(f, cmp->b, &n) || !round_constant(f, init, &first) ||
-        !round_constant(f, step[j], &by) ||
+        !vir::alias::integer_constant(f, cmp->b, &n) ||
+        !vir::alias::integer_constant(f, init, &first) ||
+        !vir::alias::integer_constant(f, step[j], &by) ||
         (code != vir::IntCondition::Ult && code != vir::IntCondition::Ule &&
          code != vir::IntCondition::Slt && code != vir::IntCondition::Sle))
         return 0;
@@ -269,11 +260,12 @@ inline void LoopRounds::offset_join(vir::Editor &ed, vir::Insn *y, uint32_t at)
 {
     uint64_t outer = 0, inner = 0;
 
-    if (y->op != vir::Op::Ptradd || !round_constant(ed.f, y->b, &outer))
+    if (y->op != vir::Op::Ptradd ||
+        !vir::alias::integer_constant(ed.f, y->b, &outer))
         return;
     const vir::Insn from_step = ed.f->insns[y->a];
     if (from_step.op != vir::Op::Ptradd ||
-        !round_constant(ed.f, from_step.b, &inner))
+        !vir::alias::integer_constant(ed.f, from_step.b, &inner))
         return;
     const uint64_t sum = outer + inner;
     if (static_cast<uint64_t>(static_cast<int64_t>(
@@ -304,7 +296,7 @@ inline void LoopRounds::instructions_add(vir::Editor &ed, uint32_t first,
         if (j < parameter_count && step[j] && f->extra[list + j] == v) {
             uint64_t k = 0;
 
-            round_constant(f, step[j], &k);
+            vir::alias::integer_constant(f, step[j], &k);
             vir::Insn constant = f->insns[step[j]];
             /* the sum is the loop's, but a product cut to the type is not what it is made of:
                adding that may wrap where the steps did not */

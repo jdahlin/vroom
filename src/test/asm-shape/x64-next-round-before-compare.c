@@ -7,10 +7,10 @@
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1
  * WITHOUT: rounds: jmp
- * COUNT: rounds: \n\tj: 1
+ * COUNT: rounds: \tj: 1
  * NO-TEXT: rounds: xorps\t[^%]
  */
-void rounds(double *e, double t)
+void rounds(double *e, double t, int n)
 {
     double a = e[0], b = e[1], c = e[2], d = e[3];
     int i = 0;
@@ -19,7 +19,7 @@ void rounds(double *e, double t)
         b = (a + b - c + d) * t;
         c = (a - b + c + d) * t;
         d = (-a + b + c + d) * t;
-    } while (++i < 6);
+    } while (++i < n);
     e[0] = a;
     e[1] = b;
     e[2] = c;

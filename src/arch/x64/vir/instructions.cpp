@@ -889,7 +889,8 @@ static void compare_again_drop(X64VirContext *context, uint32_t b,
     const Record &one = x->records[made - 1], &again = x->records[last];
     if (one.opcode != again.opcode || one.size != again.size ||
         (again.opcode != X64OpCmp && again.opcode != X64OpCmpi &&
-         again.opcode != X64OpTest) ||
+         again.opcode != X64OpTest && again.opcode != X64OpTestr &&
+         again.opcode != X64OpTesti) ||
         one.immediate != again.immediate)
         return;
     const bool same = one.registers[1] == again.registers[1] &&
@@ -3871,6 +3872,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_vir_text_append(context, "\tlock orl\t$0, -64(%rsp)\n");
         return;
     case vir::Op::Astore:
+        /* (a sequentially consistent one: x64_vir_atomics_plain) */
         x64_record_emit_three_registers(
             e, X64OpMov,
             sz = x64_vir_type_size(context->function->insns[i->b].type),

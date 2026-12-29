@@ -1,0 +1,36 @@
+; PASSES: canon,promote
+; CHANGES: no
+; EQUIV: @f 3
+; another thread may be given the address
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+  slot $0 size 1 align 1
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = param 1.0
+  v2:i32 = trunc v0
+  astore.1 $0, v2 relaxed
+  v3:i32 = aload.1 $0
+  store.8 v1, $0 align 8
+  v4:i64 = ext.4u v3
+  ret v4
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+  slot $0 size 1 align 1
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = param 1.0
+  v2:i32 = trunc v0
+  astore.1 $0, v2 relaxed
+  v3:i32 = aload.1 $0
+  store.8 v1, $0:ptr align 8
+  v4:i64 = ext.4u v3
+  ret v4
+}

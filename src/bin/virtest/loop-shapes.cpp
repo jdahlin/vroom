@@ -277,6 +277,29 @@ constexpr auto shapes = std::to_array<Shape>({
      .rewritten = {12},
      .pass = "loop-bases",
      .slot = FILLED},
+    /* a stride of either sign; a counter that goes up or down, by one or two; terms and a constant */
+    {.name = "strided-index",
+     .body = "v7:i32 = and $c, 7;v8:i32 = sub v7, 3;v9:i32 = and $d, 1023;"
+             "br b1(0, $1, 0);b1(v20:i32, v10:i32, v11:i64):;"
+             "v12:i32 = icmp.slt v20, $0;brif v12, b2, b3;b2:;"
+             "v14:i32 = mul v10, v8 nsw;v15:i32 = $2 nsw;"
+             "v16:i32 = add v15, $3 nsw;v17:i64 = ext.4s v16;"
+             "v18:i64 = mul v11, 3;v19:i64 = xor v18, v17;"
+             "v13:i32 = $4 nsw;v21:i32 = add v20, 1;br b1(v21, v13, v19);"
+             "b3:;ret v11",
+     .pools = {"1|3", "0|5|-1", "add v14, v9|sub v14, v9|add v9, v14", "0|1|-2",
+               "add v10, 1|add v10, -2|sub v10, 1"},
+     .rewritten = {162},
+     .pass = "strided-indexes"},
+    {.name = "strided-index-wide",
+     .body = "v8:i64 = $1;br b1(0, 0, 0);b1(v20:i64, v10:$T, v11:i64):;"
+             "v12:i32 = icmp.slt v20, $0;brif v12, b2, b3;b2:;"
+             "v14:i64 = $2;v17:i64 = mul v14, v8;v19:i64 = xor v11, v17;"
+             "v13:$T = add v10, 1 nsw;v21:i64 = add v20, 1;"
+             "br b1(v21, v13, v19);b3:;ret v11",
+     .pools = {"1|3", "add $a, $b|not $a", "ext.4s v10"},
+     .rewritten = {0, 4},
+     .pass = "strided-indexes"},
     {.name = "induction-offset",
      .body = "v8:i32 = and $c, 3;br b1($0, 0);b1(v10:i32, v11:i64):;"
              "v12:i32 = icmp.$1 v10, $2;"

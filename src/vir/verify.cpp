@@ -491,6 +491,12 @@ static bool verify_lists_in_range_check(vir::VerifyState *v, uint32_t b,
         vir_alloc_check_failure_add =
             in->a == 0 || uint64_t{in->a} + vir::type_size(in->type) / 4 > ne;
         break;
+    case vir::Op::Data: /* the number of words, the words */
+        vir_alloc_check_failure_add =
+            in->a == 0 || in->a >= ne || !f->extra[in->a] ||
+            f->extra[in->a] > vir::DATA_WORDS_MAX ||
+            uint64_t{in->a} + 1 + f->extra[in->a] > ne;
+        break;
     case vir::Op::Landingpad: /* flags, the clause count, the clauses */
         vir_alloc_check_failure_add =
             in->a == 0 || static_cast<uint64_t>(in->a) + 2 > ne ||
@@ -721,6 +727,16 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
                              oi->name);
             return;
         }
+    }
+    /* M3: the zero bits of a load (SPEC 7.2) are some of those of a whole number */
+    if (op == vir::Op::Load && in->c &&
+        ((in->flags & vir::VirInsnFlagVol) ||
+         (in->type != vir::Type::I32 && in->type != vir::Type::I64 &&
+          in->type != vir::Type::Ptr) ||
+         in->c >= 8 * vir::type_size(in->type))) {
+        vir::verify_fail(v, "M3", b, i, "load: %u zero bits of %s", in->c,
+                         vir::verify_type_name(in->type));
+        return;
     }
     /* T5 */
     if (op == vir::Op::Memcpy || op == vir::Op::Memset) {

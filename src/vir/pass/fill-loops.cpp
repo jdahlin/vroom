@@ -202,17 +202,9 @@ bool FillLoops::advance(uint32_t parameter, int64_t *step,
     const vir::Insn &next = f->insns[next_round(parameter)];
 
     *flags = next.flags;
-    if ((next.op != vir::Op::Add && next.op != vir::Op::Ptradd &&
-         next.op != vir::Op::Sub) ||
-        next.a != parameter || !vir::alias::integer_constant(f, next.b, step) ||
-        *step == INT64_MIN)
-        return false;
-    if (next.op == vir::Op::Sub) {
-        *step = -*step;
-        /* (of x - k, not of x + -k) */
+    if (next.op == vir::Op::Sub) /* (of x - k, not of x + -k) */
         *flags &= ~static_cast<uint32_t>(vir::VirInsnFlagNuw);
-    }
-    return true;
+    return loop_step(f, parameter, next_round(parameter), step);
 }
 
 bool FillLoops::rounds_find()

@@ -498,7 +498,7 @@ bool copy_pieces(const vir::Function *f, const vir::Insn &in, Pieces *out)
             for (const Sources *side : {&to, &from})
                 for (uint32_t k = 0; k < side->count; k++)
                     fields_add(side->range[k], side->chosen, &fields);
-        /* (a point of two floats is one register: slot-halves gives it one width) */
+        /* (a point of two floats is one register: promote joins or parts it) */
         const bool point = bytes == 8 && fields.floats == 0x11;
         if (!point && fields_split(fields, bytes, out))
             return true;

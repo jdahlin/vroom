@@ -248,6 +248,9 @@ struct SymbolAttributes {
     bool gnu_inline = false;
     /* its calls are inlined whatever the optimization */
     bool always_inline = false;
+    /* [dcl.inline]: written `inline`, which asks for its calls to be inlined where another function's might not be
+       (being defined in a class, constexpr or a template's instance does not) */
+    bool inline_written = false;
     /* overloadable: its name is mangled though its linkage is C's */
     bool overloadable = false;
     /* a call of it throws nothing (its type does not say so) */
@@ -396,6 +399,7 @@ struct SymbolAttributes {
         used = used || other.used;
         gnu_inline = gnu_inline || other.gnu_inline;
         always_inline = always_inline || other.always_inline;
+        inline_written = inline_written || other.inline_written;
         overloadable = overloadable || other.overloadable;
         nothrow = nothrow || other.nothrow;
         pure = pure || other.pure;

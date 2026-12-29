@@ -157,6 +157,20 @@ static bool inlined_alone(Function f)
     return f.symbol_attributes().gnu_inline && !f.has_internal_linkage();
 }
 
+/* [temp.explicit]/14: the definition of an explicit instantiation declaration's
+   function is another unit's, that of an inline one here for inlining alone
+   ([impl.clang]; an always_inline one is made here) */
+bool Lowering::inlined_from_elsewhere(Function f) const
+{
+    if (f.explicitly() != Explicitly::InstantiatedElsewhere || !f.body() ||
+        back_end.is_unoptimized() || context.is_imported(f))
+        return false;
+    SymbolAttributes asked = asked_of(f);
+    return !asked.always_inline && !asked.asks(SymbolRequest::Noinline) &&
+           (f.is_declared_inline() ||
+            f.constexpr_kind() != ConstexprKind::None);
+}
+
 /* ... and an implicit instantiation likewise ([abi:vague]) */
 bool Lowering::made_where_used(Function f)
 
@@ -216,9 +230,8 @@ void Lowering::translation_unit(const char *main_path)
         } else if (next_destructor < destructor_bodies.size()) {
             DestructorBody body = destructor_bodies[next_destructor++];
             destructor_body(body);
-        } else if (next_constructor < complete_constructors.size()) {
-            CompleteConstructor made =
-                complete_constructors[next_constructor++];
+        } else if (next_constructor < complete_structors.size()) {
+            CompleteStructor made = complete_structors[next_constructor++];
             if (made.emitted)
                 function(made.function, made.symbol);
         } else if (next_thunk < thunks.size()) {
@@ -892,7 +905,9 @@ void Lowering::function(Function f, Optional<Symbol> as)
         /* [stmt.return]/2: "Flowing off the end of a ... non-coroutine
            function with a cv void return type is equivalent to a return
            with no operand." */
-        if (returns.is_void()) {
+        if (returns.is_void() && returns_pending()) {
+            leave_through_scopes({}, b);
+        } else if (returns.is_void()) {
             leave(b);
             return_nothing(b);
         } else if (f.is_main()) {
@@ -902,6 +917,10 @@ void Lowering::function(Function f, Optional<Symbol> as)
         } else
             b.trap();
     }
+    if (returns_pending())
+        finish_returns(b);
+    if (failed)
+        return;
     if (auto scalar = scalar_of(returns))
         if (!codegen::gen::scalar_is_float(*scalar) && *scalar != Scalar::Ptr &&
             scalar_bytes(*scalar) <= 4)
@@ -1211,6 +1230,11 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
             statement(inner, b);
         if (live.size() > mark && !b.is_terminated())
             debug.place(context.closing_brace(s.where()), b);
+        /* [stmt.return]/2: flowing off the function's end is a return */
+        if (!scoped && !b.is_terminated() && returns_pending() &&
+            has_to_destroy(mark, false) && lowered &&
+            lowered->return_type().is_void())
+            leave_through_scopes({}, b);
         /* [stmt.dcl]/2: "Variables with automatic storage duration
            declared in the block are destroyed on exit from the block" */
         end_scope(mark, b);
@@ -1362,12 +1386,23 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
        ([stmt.return]/3) */
     auto operand = s.operand();
     if (!operand) {
+        if (return_is_shared(false)) {
+            leave_through_scopes({}, b);
+            return;
+        }
         leave(b);
         return_nothing(b);
         return;
     }
     if (operand->type().is_void()) {
+        uint32_t mark = live.size();
         discarded(*operand, b);
+        if (!failed && return_is_shared(false)) {
+            end_scope(mark, b);
+            if (!b.is_terminated())
+                leave_through_scopes({}, b);
+            return;
+        }
         leave(b);
         if (!failed)
             return_nothing(b);
@@ -1382,6 +1417,10 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
            not destroyed here (the others are) */
         if (auto named = returned_variable(*operand);
             named && is_elided(*named)) {
+            if (return_is_shared(true)) {
+                leave_through_scopes({.returns_elided = true}, b);
+                return;
+            }
             leave(b, true);
             std::array<Value, 4> pieces{};
             if (p.kind == Passing::Kind::Registers && !failed)
@@ -1394,9 +1433,19 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
             refuse(s.where(), "class.copy.elision",
                    "a return in a statement expression beside a variable "
                    "made in the result object");
-        if (!result_object)
+        bool shared = return_is_shared(false);
+        if (!result_object && shared)
+            at = return_slot(p.size, p.align, b);
+        else if (!result_object)
             at = temporary(lowered->return_type(), b);
+        uint32_t mark = live.size();
         initialize_object(*operand, at, false, b);
+        if (shared && !failed) {
+            end_scope(mark, b);
+            if (!b.is_terminated())
+                leave_through_scopes({}, b);
+            return;
+        }
         std::array<Value, 4> pieces{};
         if (p.kind == Passing::Kind::Registers)
             b.load_pieces(p, at, p.align, pieces.data());
@@ -1408,10 +1457,85 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
     /* [dcl.init.ref]: a reference result is bound to the operand's
        glvalue: its address is returned */
     Scalar scalar = *scalar_of(lowered->return_type());
+    uint32_t mark = live.size();
     Value value = initial_value(lowered->return_type(), *operand, b);
+    if (!failed && !b.is_terminated() && return_is_shared(false)) {
+        store_returned(value, scalar, b);
+        end_scope(mark, b);
+        leave_through_scopes({}, b);
+        return;
+    }
     leave(b);
     if (!failed)
         b.return_scalar(value, scalar);
+}
+
+/* a return leaves by the way that the function's other returns take: there is
+   something to destroy on it.  (Not where the handlers of a function-try-block
+   are inside the function's own end.) */
+bool Lowering::return_is_shared(bool result_made) const
+{
+    return !suspending.active && lowered && body_block &&
+           body_block->kind() != StatementKind::Try &&
+           (has_to_destroy(0, result_made) ||
+            (lowered->name().is_destructor() && !subobjects_destroyed));
+}
+
+bool Lowering::returns_pending() const
+{
+    for (const PendingGoto &jump : pending_gotos)
+        if (jump.returns())
+            return true;
+    return false;
+}
+
+Value Lowering::return_slot(uint64_t size, uint32_t align, FunctionBuilder &b)
+{
+    if (!returned_in)
+        returned_in = b.slot(size, align);
+    return *returned_in;
+}
+
+void Lowering::store_returned(Value v, Scalar scalar, FunctionBuilder &b)
+{
+    const uint32_t size = scalar_bytes(scalar);
+
+    b.store({.address = return_slot(size, size, b),
+             .scalar = scalar,
+             .align = size},
+            v);
+}
+
+/* the end of the function for the returns that destroy objects: those, then
+   the result */
+void Lowering::finish_returns(FunctionBuilder &b)
+{
+    leave_by_gotos(0, b);
+    for (const PendingGoto &jump : pending_gotos)
+        b.place(jump.at);
+    pending_gotos.resize(0);
+    leave_subobjects(b);
+    if (failed)
+        return;
+    if (lowered->return_type().is_void()) {
+        return_nothing(b);
+        return;
+    }
+    if (returned.aggregate) {
+        const Passing &p = returned.passing;
+        std::array<Value, 4> pieces{};
+        if (p.kind == Passing::Kind::Registers)
+            b.load_pieces(p,
+                          result_object.value_or(returned_in.value_or(Value{})),
+                          p.align, pieces.data());
+        return_class(p, pieces.data(), b);
+        return;
+    }
+    const Scalar scalar = *scalar_of(lowered->return_type());
+    const uint32_t size = scalar_bytes(scalar);
+    b.return_scalar(
+        b.load({.address = *returned_in, .scalar = scalar, .align = size}),
+        scalar);
 }
 
 /* -ftrivial-auto-var-init=zero: an automatic variable whose value is not a
@@ -1725,6 +1849,12 @@ Value Lowering::destructor_object(Class c, Value at, bool complete,
 void Lowering::leave(FunctionBuilder &b, bool result_made)
 {
     destroy_live(0, live.size(), b, result_made);
+    leave_subobjects(b);
+}
+
+/* ... a destructor's, the object's parts, once its body is left */
+void Lowering::leave_subobjects(FunctionBuilder &b)
+{
     if (lowered && lowered->name().is_destructor() && !subobjects_destroyed)
         destroy_subobjects(*lowered->object_class(), *this_value, b);
 }
@@ -2714,7 +2844,8 @@ void Lowering::give_visibility(Symbol made, SymbolVisibility v)
 void Lowering::entity_visibility(Symbol made, Declaration entity,
                                  const SymbolAttributes &asked)
 {
-    if (entity.is_defined()) {
+    auto f = entity.as_function();
+    if (entity.is_defined() && !(f && inlined_from_elsewhere(*f))) {
         give_visibility(made, visibilities.of_entity(entity, asked));
         return;
     }
@@ -2746,6 +2877,8 @@ void Lowering::variant_attributes(Symbol made, Optional<Function> f, Class c)
     /* ([ext:gnu_attributes]: each symbol of a weak one is) */
     if (f && asked_of(*f).weak)
         back_end.weak(made);
+    if (!f || asks_inlining(*f))
+        back_end.inline_written(made);
     if (visibilities.all_default() || has_local_symbol(c))
         return;
     if (f)
@@ -2776,6 +2909,15 @@ void Lowering::code_attributes(const SymbolAttributes &asked, Symbol made)
         const char *features = context.spelling(*asked.target, &length);
         back_end.target_features(made, features, length);
     }
+}
+
+/* [dcl.inline]: a call of f is better inlined than made: f is written `inline`, or nobody wrote it (an implicitly
+   declared member) or wrote it as a function (a lambda-expression).  Clang's inlinehint */
+bool Lowering::asks_inlining(Function f) const
+{
+    auto of = f.object_class();
+    return asked_of(f).inline_written || f.is_implicit() ||
+           (of && of->is_closure());
 }
 
 void Lowering::symbol_attributes(Declaration entity, Symbol made)
@@ -2827,6 +2969,8 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
                             spelled(asked.export_name));
     if (asked.always_inline)
         back_end.always_inline(made);
+    if (auto f = entity.as_function(); f && asks_inlining(*f))
+        back_end.inline_written(made);
     if (entity.is_defined() && (asked.before_main || asked.after_main))
         back_end.run_at(made, asked.before_main, asked.after_main,
                         asked.priority);
@@ -2918,7 +3062,8 @@ Symbol Lowering::function_symbol(Function f)
     back_end.preserve(made, f.parameters().declared().convention);
     /* ([impl.clang]: one gnu_inline and always_inline has a body for the
        calls here, its symbol another unit's) */
-    bool copied = inlined_alone(f) && f.body() && asked_of(f).always_inline;
+    bool copied = (inlined_alone(f) && f.body() && asked_of(f).always_inline) ||
+                  inlined_from_elsewhere(f);
     if (copied || (emitted && made_where_used(f)))
         inline_used.append(f);
     symbols[f.index()] = made;
@@ -3027,7 +3172,7 @@ Symbol Lowering::constructor_symbol(Function f, bool complete)
 /* the C1 symbol of `f`, made once: a call's and the definition's */
 Symbol Lowering::complete_constructor(Function f)
 {
-    for (const CompleteConstructor &made : complete_constructors)
+    for (const CompleteStructor &made : complete_structors)
         if (made.function == f)
             return made.symbol;
     OwnedBuffer name;
@@ -3037,11 +3182,13 @@ Symbol Lowering::complete_constructor(Function f)
     Symbol symbol = variant_symbol(f, unit_local(f, mangler), name, emitted);
     back_end.preserve(symbol, f.parameters().declared().convention);
     variant_attributes(symbol, f, *f.object_class());
-    /* (without virtual bases the definition makes C1 itself) */
-    complete_constructors.append(
+    /* (without virtual bases the definition makes C1 itself, but not
+       another unit's) */
+    complete_structors.append(
         {.function = f,
          .symbol = symbol,
-         .emitted = emitted && f.object_class()->has_virtual_bases()});
+         .emitted = (emitted && f.object_class()->has_virtual_bases()) ||
+                    inlined_from_elsewhere(f)});
     return symbol;
 }
 

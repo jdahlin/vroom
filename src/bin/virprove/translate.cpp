@@ -895,7 +895,8 @@ uint64_t Translator::aligned(uint32_t v, uint64_t claim)
 /* round_trip() where it folds; 0: in is another instruction, or stays a pointer to anything exposed */
 uint32_t Translator::folded_round_trip(const vir::Insn &in) const
 {
-    if (in.op != vir::Op::I2p || !interface_.round_trips_fold())
+    if (in.op != vir::Op::I2p || (in.flags & vir::VirInsnFlagExposed) ||
+        !interface_.round_trips_fold())
         return 0;
     return round_trip(f_, in);
 }

@@ -225,7 +225,7 @@ const auto PROGRAMS = std::to_array<Program>({
      .path = "llvm-test-suite/MultiSource/Benchmarks/tramp3d-v4",
      .flags = "-fno-exceptions -std=c++14",
      .arguments = "--cartvis 1.0 0.0 --rhomin 1e-8 -n 4 --domain 32 32 32",
-     .limits = {0.96, 0.96, 1.25}},
+     .limits = {0.96, 0.91, 1.18}},
     {.group = "programs",
      .path = "llvm-test-suite/MultiSource/Applications/lua",
      .flags = "-DLUA_USE_POSIX",

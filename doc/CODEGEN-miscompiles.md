@@ -66,6 +66,7 @@ Template:
 | That an instruction reads the value is asked once, in front of every rule for how it may read it | 2026-12-27 (load in front of an fma) | open: each rule asks |
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
+| The layout of an instruction's data is said by the instruction, not by the type of an operand that a rewrite may replace | 2026-12-29 (switch over a pointer) | one function answers for a switch; the width in the switch itself is open |
 
 ## Entries
 
@@ -2745,3 +2746,27 @@ Template:
 - **Fix and test**: `call_lower` gives such a call `memcpy`'s result and drops it.  The test traps without it.
 - **Class**: a builtin lowered to a library function of another type.
 - **Structure**: the type of each library function the lowering may call, beside its name, for every target.
+
+### 2026-12-29 The low half of a 64-bit counter becomes a counter
+- **Symptom**: none seen in a program: `(int)i * stride` with a 64-bit `i` kept growing where `i` passes 2^31.  -O1 and up.
+- **Reduced**: `test/vir/pass/strided-indexes/keep-never-low-half-of-counter.vir`; found by `virtest --loops`, whose shape
+  `strided-index-wide` counted a rewrite where none was expected.
+- **Root cause**: `strided-indexes` looked through `ext.4s` without asking whether it extends 32 bits or cuts 64.  The C++
+  front end writes a `trunc` in front, which stopped it.
+- **Why nothing caught it**: the shape's two numbers were the wrong way round, and its loops run too few rounds to wrap.
+- **Fix and test**: `find_product` asks for an `i32`.  The test changes without it.
+- **Class**: an extension whose operand is wider than what it extends.
+- **Structure**: one reader of "this value is the extension of that one", which has the operand's type in its answer.
+
+### 2026-12-29 A switch over a pointer's bits goes to the wrong cases
+- **Symptom**: `d8` never came back from its access check: ten of `mjsunit`'s tests.  x86-64, `-O1` and up; on arm64 the
+  allocation check refused the function, at `-O0` too.
+- **Reduced**: `test/cxx/run/switch-of-a-pointer.cpp`, `test/asm-shape/{a64,x64}-switch-of-a-pointer.cpp`; found by V8's `mjsunit`.
+- **Root cause**: a switch's cases are two words or four, by the type of its selector, and `== I64` was asked in six places.
+  The lowerings look through `p2i`, so the selector is a `ptr`: the bounds were read as an `i32`'s and the control-flow
+  graph had no edges to the cases.  arm64 always did so, x86-64 since its readers read the pointer too (CA3).
+- **Why nothing caught it**: no test switched on a pointer's bits, and `mjsunit` had not been run since that change.
+- **Fix and test**: `switch_is_wide` is the one answer, for `ptr` as well.  The tests fail without it.
+- **Class**: data whose layout depends on the type of an operand, which a rewrite of that operand changes.
+- **Structure**: the width of the cases belongs to the switch, not to its selector.
+

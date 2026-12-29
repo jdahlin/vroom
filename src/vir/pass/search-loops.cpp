@@ -60,6 +60,7 @@
 #include <array>
 
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 
@@ -103,16 +104,6 @@ struct Renaming {
         return v;
     }
 };
-
-bool search_constant(const vir::Function *f, uint32_t v, uint64_t *k)
-{
-    const vir::Insn *c = &f->insns[v];
-
-    if (v >= f->constant_count || c->op != vir::Op::Iconst)
-        return false;
-    *k = c->b | static_cast<uint64_t>(c->c) << 32;
-    return true;
-}
 
 bool search_in_block(const vir::Function *f, uint32_t b, uint32_t v)
 {
@@ -182,13 +173,13 @@ bool search_address(const vir::Function *f, Search *s, uint32_t chain_first)
     if (type == vir::Type::Ptr) {
         s->chain_count = 0;
         return load->a == s->induction && step->op == vir::Op::Ptradd &&
-               step->a == s->induction && search_constant(f, step->b, &k) &&
-               k == s->width;
+               step->a == s->induction &&
+               vir::alias::integer_constant(f, step->b, &k) && k == s->width;
     }
     if (type != vir::Type::I64 && type != vir::Type::I32)
         return false;
     if (step->op != vir::Op::Add || step->a != s->induction ||
-        !search_constant(f, step->b, &k) || k != 1)
+        !vir::alias::integer_constant(f, step->b, &k) || k != 1)
         return false;
     /* ptradd a, (mul or shl of the index; the index itself when W is 1), right in front of
        the load */
@@ -204,7 +195,8 @@ bool search_address(const vir::Function *f, Search *s, uint32_t chain_first)
     if (scaled) {
         const vir::Insn *scale = &f->insns[s->load - 2];
 
-        if (address->b != s->load - 2 || !search_constant(f, scale->b, &k))
+        if (address->b != s->load - 2 ||
+            !vir::alias::integer_constant(f, scale->b, &k))
             return false;
         if (!((scale->op == vir::Op::Mul && k == s->width) ||
               (scale->op == vir::Op::Shl && k < 4 && (1ull << k) == s->width)))
@@ -734,16 +726,18 @@ bool round_instruction(const vir::Function *f, Rounds *r, RoundValues *known,
 
     switch (in->op) {
     case vir::Op::Ptradd:
-        return in->a == r->pointer && search_constant(f, in->b, &k) &&
-               k < 4096 &&
+        return in->a == r->pointer &&
+               vir::alias::integer_constant(f, in->b, &k) && k < 4096 &&
                known->add(v, RoundValue::Address, static_cast<uint32_t>(k),
                           false);
     case vir::Op::Sub:
-        return in->a == r->count && search_constant(f, in->b, &k) && k == 1 &&
+        return in->a == r->count &&
+               vir::alias::integer_constant(f, in->b, &k) && k == 1 &&
                known->add(v, RoundValue::CountLess, 0, false);
     case vir::Op::Add:
-        return in->a == r->count && search_constant(f, in->b, &k) &&
-               k == ~0ull && known->add(v, RoundValue::CountLess, 0, false);
+        return in->a == r->count &&
+               vir::alias::integer_constant(f, in->b, &k) && k == ~0ull &&
+               known->add(v, RoundValue::CountLess, 0, false);
     case vir::Op::Load: {
         if ((in->flags & vir::VirInsnFlagVol) || in->type != vir::Type::I32)
             return false;
@@ -843,7 +837,7 @@ bool rounds_loop(const vir::Function *f, uint32_t h, Rounds *r)
     if (f->insns[r->pointer].type != vir::Type::Ptr ||
         f->insns[r->count].type != vir::Type::I64 ||
         test->op != vir::Op::Icmp || test->a != r->count ||
-        !search_constant(f, test->b, &k) || k != 0)
+        !vir::alias::integer_constant(f, test->b, &k) || k != 0)
         return false;
     uint32_t block = br->b;
 
