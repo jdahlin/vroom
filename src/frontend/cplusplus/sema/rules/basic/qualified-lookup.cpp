@@ -237,7 +237,13 @@ static Analysed<LookupResult> object_class_name(Context &context, Type object,
                                                 Name name, SyntaxElement at)
 {
     auto c = object.as_class();
-    if (!c || !c->is_defined())
+    if (!c)
+        return LookupResult();
+    if (Checked made = TemplateRules(context).complete(Type::of_class(*c),
+                                                       context.location(at));
+        !made)
+        return made.failure();
+    if (!c->is_defined())
         return LookupResult();
     auto member = MemberLookupRules(context).lookup(*c, name, at);
     if (!member)
@@ -608,7 +614,11 @@ Analysed<bool> QualifierNames::in_object_class(const Component &c,
        instantiation */
     bool template_ =
         c.template_id && !(found.first() && injected_template(*found.first()));
-    if (!object->is_dependent() || !(found.empty() || template_))
+    /* (or finds as a class template, whose injected-class-name it is to be
+       there: [temp.local]/1) */
+    bool injected =
+        !c.template_id && found.first() && found.first()->as_template();
+    if (!object->is_dependent() || !(found.empty() || template_ || injected))
         return false;
     auto given = arguments(c);
     if (!given)
