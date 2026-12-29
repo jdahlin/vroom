@@ -1,7 +1,7 @@
 ; FORMAT: diff
--; PASSES: canon,loop-pairs
+-; PASSES: canon,slp
 -; CHANGES: no
--; volatile loads stay 4 bytes
+-; a sum and a product
 vir 1
 target x86_64-linux
 -sig %s = (int, int, int) -> none
@@ -25,22 +25,22 @@ b0:
 +  v6:i32 = icmp.eq v5, v2
 +  brif v6, b3, b2
 b2:
--  v20:f32 = load.4 v12 align 4 volatile
+-  v20:f32 = load.4 v12 align 4
 -  v21:ptr = ptradd v12, 4
--  v22:f32 = load.4 v21 align 4 volatile
+-  v22:f32 = load.4 v21 align 4
 -  v40:f32 = fmul v20, 0x1p-1:f32
 -  v41:f32 = fmul v22, 0x1p-1:f32
 -  v30:f32 = fadd v10, v40
--  v31:f32 = fadd v11, v41
+-  v31:f32 = fmul v11, v41
 -  v14:ptr = ptradd v12, 8
 -  br b1(v30, v31, v14)
-+  v7:f32 = load.4 v5 volatile align 4
++  v7:f32 = load.4 v5 align 4
 +  v8:ptr = ptradd v5, 4
-+  v9:f32 = load.4 v8 volatile align 4
++  v9:f32 = load.4 v8 align 4
 +  v10:f32 = fmul v7, 0x1p-1
 +  v11:f32 = fmul v9, 0x1p-1
 +  v12:f32 = fadd v3, v10
-+  v13:f32 = fadd v4, v11
++  v13:f32 = fmul v4, v11
 +  v14:ptr = ptradd v5, 8
 +  br b1(v12, v13, v14)
 b3:

@@ -1,14 +1,14 @@
 ; FORMAT: diff
--; PASSES: canon,loop-pairs
+-; PASSES: canon,slp
 -; CHANGES: no
--; each takes the other round: y is made of x, in the other order
+-; an fenv function sees what the upper lanes raise
 vir 1
 target x86_64-linux
 -sig %s = (int, int, int) -> none
--func @f %s {
+-func @f %s fenv {
 +sig %s0 = (int, int, int) -> none
 +
-+func @f %s0 {
++func @f %s0 fenv {
 b0:
 -  v1:ptr = param 0.0
 -  v2:ptr = param 1.0
@@ -30,8 +30,8 @@ b2:
 -  v22:f32 = load.4 v21 align 4
 -  v40:f32 = fmul v20, 0x1p-1:f32
 -  v41:f32 = fmul v22, 0x1p-1:f32
--  v30:f32 = fadd v11, v40
--  v31:f32 = fadd v10, v41
+-  v30:f32 = fadd v10, v40
+-  v31:f32 = fadd v11, v41
 -  v14:ptr = ptradd v12, 8
 -  br b1(v30, v31, v14)
 +  v7:f32 = load.4 v5 align 4
@@ -39,8 +39,8 @@ b2:
 +  v9:f32 = load.4 v8 align 4
 +  v10:f32 = fmul v7, 0x1p-1
 +  v11:f32 = fmul v9, 0x1p-1
-+  v12:f32 = fadd v4, v10
-+  v13:f32 = fadd v3, v11
++  v12:f32 = fadd v3, v10
++  v13:f32 = fadd v4, v11
 +  v14:ptr = ptradd v5, 8
 +  br b1(v12, v13, v14)
 b3:

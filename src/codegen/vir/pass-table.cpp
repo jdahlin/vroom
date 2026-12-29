@@ -679,12 +679,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("float-extremes", 14)},
-    /* two floats that a loop carries and computes alike are two lanes (vir/pass/loop-pairs.cpp);
-       slp then loads and stores them as one around it */
-    {.name = "loop-pairs",
-     .run = nullptr,
-     .flags = VirbuildPassFlagTargetX64,
-     .vir = vir::pass_find("loop-pairs", 10)},
     /* doubles, floats and integers that straight code computes alike are lanes (vir/pass/slp.cpp);
        pair-stores then stores two pairs of floats at once */
     {.name = "slp",

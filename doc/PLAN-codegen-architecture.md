@@ -93,7 +93,7 @@ The targets are proposals, set from the table above; CA0's measurements may move
 | CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | open |
 | CA4 | One promotion of slots | the preparing passes are deleted | open |
 | CA5 | One loop analysis | no pass finds a counter by itself | done but for one point |
-| CA6 | One pass for lanes | four of the five passes are deleted | started: `float-pairs` is gone |
+| CA6 | One pass for lanes | four of the five passes are deleted | started: `float-pairs` and `loop-pairs` are gone |
 | CA7 | Target costs behind one interface | no `f->target` in `src/vir/pass/` | open |
 | CA8 | Profiles and link-time optimization | decided on, after CA3 | open |
 
@@ -339,6 +339,10 @@ Skia's numbers are taken before and after each.
   now takes a sum beside a difference, and loads in front of a store that may be to them.  Skia's 454 files: 660,220
   instructions became 660,072 before four floats from apart were joined as two pairs (3 instructions, as the cost
   says, where it was 10).  Compiling SQLite takes 0.2% fewer instructions.
+- `loop-pairs` is a start of `slp`: what the latch passes for two parameters, which are lanes in its graph.  663 lines
+  went and about 480 came.  New with it: two doubles, a sum with its operands exchanged, and selects by compares that
+  are alike as lanes, in straight code as well.  Loads that a scalar operation takes from memory are counted lane by lane.
+  Skia's 454 files: 659,943 to 659,724.
 
 ### CA7: target costs behind one interface
 

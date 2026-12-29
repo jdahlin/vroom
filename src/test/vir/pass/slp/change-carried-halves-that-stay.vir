@@ -1,5 +1,5 @@
 ; FORMAT: diff
--; PASSES: canon,loop-pairs
+-; PASSES: canon,slp
 -; CHANGES: yes
 -; the number has another reader: its halves come out of it
 vir 1
@@ -51,11 +51,9 @@ b3:
 -  store.4 v1, v10 align 4
 -  v60:ptr = ptradd v1, 4
 -  store.4 v60, v11 align 4
-+  v15:f32 = vextract v6, 0
-+  v16:f32 = vextract v6, 1
-+  store.4 v0, v15 align 4
-+  v17:ptr = ptradd v0, 4
-+  store.4 v17, v16 align 4
++  v15:f64x2 = bitcast v6
++  v16:f64 = vextract v15, 0
++  store.8 v0, v16 align 4
   ret
 }
-+; pass loop-pairs @f: changed, 1 instructions
++; pass slp @f: changed, 3 instructions

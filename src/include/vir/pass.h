@@ -283,8 +283,6 @@ bool slot_halves_run(vir::Function *f, vir::PassContext *ctx);
 bool float_extremes_run(vir::Function *f, vir::PassContext *ctx);
 /* a store to a slot's bytes that no path reads (vir/pass/unread-stores.cpp) */
 bool unread_stores_run(vir::Function *f, vir::PassContext *ctx);
-/* two floats that a loop carries and computes alike are two lanes (vir/pass/loop-pairs.cpp) */
-bool loop_pairs_run(vir::Function *f, vir::PassContext *ctx);
 /* what straight code computes alike is computed in lanes (vir/pass/slp.cpp) */
 bool slp_run(vir::Function *f, vir::PassContext *ctx);
 /* two chained compares of floats side by side in memory are one of two lanes

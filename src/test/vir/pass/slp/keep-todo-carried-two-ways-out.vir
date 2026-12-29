@@ -1,5 +1,5 @@
 ; FORMAT: diff
--; PASSES: canon,loop-pairs
+-; PASSES: canon,slp
 -; CHANGES: no
 -; it leaves to two blocks: the lanes would come out in both
 vir 1
