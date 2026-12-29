@@ -1,4 +1,0 @@
-sema2-fallthrough-placement-ill-formed.cpp:10:9: error: fallthrough annotation does not directly precede switch label [dcl.attr.fallthrough]
-   10 |         [[fallthrough]];
-      |         ^
-1 error generated.

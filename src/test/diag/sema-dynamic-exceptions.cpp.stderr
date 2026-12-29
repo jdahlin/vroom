@@ -1,0 +1,14 @@
+sema-dynamic-exceptions.cpp:4:35: error: ISO C++17 does not allow dynamic exception specifications [diff.cpp14.except]
+    4 | template <class T> struct C { C() throw(typename T::type); };
+      |                                   ^
+sema-dynamic-exceptions.cpp:4:41: error: type 'int' cannot be used prior to '::' because it has no members [basic.lookup.qual]
+    4 | template <class T> struct C { C() throw(typename T::type); };
+      |                                         ^
+    5 | struct D : C<void> {};
+    6 | struct E : C<int> {};
+      |            - in instantiation of exception specification for 'C' requested here
+    7 | E e;
+      |   - in evaluation of exception specification for 'E::E' needed here
+sema-dynamic-exceptions.cpp:6:12: note: in instantiation of exception specification for 'C' requested here
+sema-dynamic-exceptions.cpp:7:3: note: in evaluation of exception specification for 'E::E' needed here
+2 errors generated.

@@ -57,7 +57,7 @@
  * NtLogicalNot is nt); arity its operand count (0 for the allocation
  * functions and the call, whose count varies).  The token an operator is
  * written with is the C++ front end's to know (operator_tokens,
- * frontend/cplusplus/sema2/lower/mangling.cpp).
+ * frontend/cplusplus/sema/lower/mangling.cpp).
  */
 #pragma once
 #include <array>

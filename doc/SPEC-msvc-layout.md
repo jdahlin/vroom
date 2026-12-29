@@ -1,6 +1,6 @@
 # Microsoft x64 class layout
 
-`src/frontend/cplusplus/sema2/context/microsoft-layout.cpp` lays out classes for the MSVC target; the fixtures of
+`src/frontend/cplusplus/sema/context/microsoft-layout.cpp` lays out classes for the MSVC target; the fixtures of
 `src/test/cxx/layout-ms/` and `layout-ms-random/` assert its results (`vtest cxx-target`).  MSVC is the reference: what clang does
 otherwise is below.  Refused are a class with virtual bases of 4 GB and some places of `[[msvc::no_unique_address]]` members.
 

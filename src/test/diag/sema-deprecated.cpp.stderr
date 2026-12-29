@@ -1,0 +1,317 @@
+sema-deprecated.cpp:4:77: warning: 'S' is deprecated [-Wdeprecated-declarations]
+    3 | struct [[deprecated]] S { int a; void m(); }; struct [[deprecated("old")]] S2 {}; 
+      |                       - 'S' has been explicitly marked deprecated here
+    4 | using A [[deprecated]] = int; typedef int A2 [[deprecated("x")]]; using B = S; 
+      |                                                                             ^
+sema-deprecated.cpp:3:23: note: 'S' has been explicitly marked deprecated here
+sema-deprecated.cpp:10:213: warning: 'm' is deprecated: mm [-Wdeprecated-declarations]
+   10 | struct O { [[deprecated]] O(); O(int); [[deprecated]] O(const O &); [[deprecated]] int operator+(int); [[deprecated]] operator int(); int m [[deprecated("mm")]]; [[deprecated]] int fn(); int k = m; void self() { m = 1; fn(); } };
+      |                                                                                                                                           -                                                                         ^
+      |                                                                                                                                           |
+      |                                                                                                                                           'm' has been explicitly marked deprecated here
+sema-deprecated.cpp:10:139: note: 'm' has been explicitly marked deprecated here
+sema-deprecated.cpp:10:220: warning: 'fn' is deprecated [-Wdeprecated-declarations]
+   10 | struct O { [[deprecated]] O(); O(int); [[deprecated]] O(const O &); [[deprecated]] int operator+(int); [[deprecated]] operator int(); int m [[deprecated("mm")]]; [[deprecated]] int fn(); int k = m; void self() { m = 1; fn(); } };
+      |                                                                                                                                                                                      -                                     ^
+      |                                                                                                                                                                                      |
+      |                                                                                                                                                                                      'fn' has been explicitly marked deprecated here
+sema-deprecated.cpp:10:182: note: 'fn' has been explicitly marked deprecated here
+sema-deprecated.cpp:10:196: warning: 'm' is deprecated: mm [-Wdeprecated-declarations]
+   10 | struct O { [[deprecated]] O(); O(int); [[deprecated]] O(const O &); [[deprecated]] int operator+(int); [[deprecated]] operator int(); int m [[deprecated("mm")]]; [[deprecated]] int fn(); int k = m; void self() { m = 1; fn(); } };
+      |                                                                                                                                           -                                                        ^
+      |                                                                                                                                           |
+      |                                                                                                                                           'm' has been explicitly marked deprecated here
+sema-deprecated.cpp:10:139: note: 'm' has been explicitly marked deprecated here
+sema-deprecated.cpp:11:10: warning: 'f' is deprecated [-Wdeprecated-declarations]
+   11 | int k1 = f(), k2 = f2(), k3 = f3(), k4 = f4();
+      |          ^
+sema-deprecated.cpp:2:20: note: 'f' has been explicitly marked deprecated here
+    2 | [[deprecated]] int f(); [[deprecated("use g")]] int f2(); __attribute__((deprecated("a", "g"))) int f3(); int f4() __attribute__((deprecated));
+      |                    ^
+sema-deprecated.cpp:11:20: warning: 'f2' is deprecated: use g [-Wdeprecated-declarations]
+   11 | int k1 = f(), k2 = f2(), k3 = f3(), k4 = f4();
+      |                    ^
+sema-deprecated.cpp:2:53: note: 'f2' has been explicitly marked deprecated here
+    2 | [[deprecated]] int f(); [[deprecated("use g")]] int f2(); __attribute__((deprecated("a", "g"))) int f3(); int f4() __attribute__((deprecated));
+      |                                                     ^
+sema-deprecated.cpp:11:31: warning: 'f3' is deprecated: a [-Wdeprecated-declarations]
+   11 | int k1 = f(), k2 = f2(), k3 = f3(), k4 = f4();
+      |                               ^
+sema-deprecated.cpp:2:101: note: 'f3' has been explicitly marked deprecated here
+    2 | [[deprecated]] int f(); [[deprecated("use g")]] int f2(); __attribute__((deprecated("a", "g"))) int f3(); int f4() __attribute__((deprecated));
+      |                                                                                                     ^
+sema-deprecated.cpp:11:42: warning: 'f4' is deprecated [-Wdeprecated-declarations]
+   11 | int k1 = f(), k2 = f2(), k3 = f3(), k4 = f4();
+      |                                          ^
+sema-deprecated.cpp:2:111: note: 'f4' has been explicitly marked deprecated here
+    2 | [[deprecated]] int f(); [[deprecated("use g")]] int f2(); __attribute__((deprecated("a", "g"))) int f3(); int f4() __attribute__((deprecated));
+      |                                                                                                               ^
+sema-deprecated.cpp:12:1: warning: 'S' is deprecated [-Wdeprecated-declarations]
+   12 | S s; S2 s2; S *sp; A a; A2 a2; B b; E e = e1; int i2 = e2; int i3 = q;
+      | ^
+sema-deprecated.cpp:3:23: note: 'S' has been explicitly marked deprecated here
+    3 | struct [[deprecated]] S { int a; void m(); }; struct [[deprecated("old")]] S2 {}; 
+      |                       ^
+sema-deprecated.cpp:12:6: warning: 'S2' is deprecated: old [-Wdeprecated-declarations]
+   12 | S s; S2 s2; S *sp; A a; A2 a2; B b; E e = e1; int i2 = e2; int i3 = q;
+      |      ^
+sema-deprecated.cpp:3:76: note: 'S2' has been explicitly marked deprecated here
+    3 | struct [[deprecated]] S { int a; void m(); }; struct [[deprecated("old")]] S2 {}; 
+      |                                                                            ^
+sema-deprecated.cpp:12:13: warning: 'S' is deprecated [-Wdeprecated-declarations]
+   12 | S s; S2 s2; S *sp; A a; A2 a2; B b; E e = e1; int i2 = e2; int i3 = q;
+      |             ^
+sema-deprecated.cpp:3:23: note: 'S' has been explicitly marked deprecated here
+    3 | struct [[deprecated]] S { int a; void m(); }; struct [[deprecated("old")]] S2 {}; 
+      |                       ^
+sema-deprecated.cpp:12:20: warning: 'A' is deprecated [-Wdeprecated-declarations]
+   12 | S s; S2 s2; S *sp; A a; A2 a2; B b; E e = e1; int i2 = e2; int i3 = q;
+      |                    ^
+sema-deprecated.cpp:4:7: note: 'A' has been explicitly marked deprecated here
+    4 | using A [[deprecated]] = int; typedef int A2 [[deprecated("x")]]; using B = S; 
+      |       ^
+sema-deprecated.cpp:12:25: warning: 'A2' is deprecated: x [-Wdeprecated-declarations]
+   12 | S s; S2 s2; S *sp; A a; A2 a2; B b; E e = e1; int i2 = e2; int i3 = q;
+      |                         ^
+sema-deprecated.cpp:4:43: note: 'A2' has been explicitly marked deprecated here
+    4 | using A [[deprecated]] = int; typedef int A2 [[deprecated("x")]]; using B = S; 
+      |                                           ^
+sema-deprecated.cpp:12:32: warning: 'B' is deprecated [-Wdeprecated-declarations]
+   12 | S s; S2 s2; S *sp; A a; A2 a2; B b; E e = e1; int i2 = e2; int i3 = q;
+      |                                ^
+sema-deprecated.cpp:3:23: note: 'S' has been explicitly marked deprecated here
+    3 | struct [[deprecated]] S { int a; void m(); }; struct [[deprecated("old")]] S2 {}; 
+      |                       ^
+sema-deprecated.cpp:12:37: warning: 'E' is deprecated [-Wdeprecated-declarations]
+   12 | S s; S2 s2; S *sp; A a; A2 a2; B b; E e = e1; int i2 = e2; int i3 = q;
+      |                                     ^
+sema-deprecated.cpp:5:21: note: 'E' has been explicitly marked deprecated here
+    5 | enum [[deprecated]] E { e1, e2 [[deprecated]] }; enum E3 { q [[deprecated("qq")]] };
+      |                     ^
+sema-deprecated.cpp:12:43: warning: 'e1' is deprecated [-Wdeprecated-declarations]
+   12 | S s; S2 s2; S *sp; A a; A2 a2; B b; E e = e1; int i2 = e2; int i3 = q;
+      |                                           ^
+sema-deprecated.cpp:5:21: note: 'E' has been explicitly marked deprecated here
+    5 | enum [[deprecated]] E { e1, e2 [[deprecated]] }; enum E3 { q [[deprecated("qq")]] };
+      |                     ^
+sema-deprecated.cpp:12:56: warning: 'e2' is deprecated [-Wdeprecated-declarations]
+   12 | S s; S2 s2; S *sp; A a; A2 a2; B b; E e = e1; int i2 = e2; int i3 = q;
+      |                                                        ^
+sema-deprecated.cpp:5:29: note: 'e2' has been explicitly marked deprecated here
+    5 | enum [[deprecated]] E { e1, e2 [[deprecated]] }; enum E3 { q [[deprecated("qq")]] };
+      |                             ^
+sema-deprecated.cpp:12:69: warning: 'q' is deprecated: qq [-Wdeprecated-declarations]
+   12 | S s; S2 s2; S *sp; A a; A2 a2; B b; E e = e1; int i2 = e2; int i3 = q;
+      |                                                                     ^
+sema-deprecated.cpp:5:60: note: 'q' has been explicitly marked deprecated here
+    5 | enum [[deprecated]] E { e1, e2 [[deprecated]] }; enum E3 { q [[deprecated("qq")]] };
+      |                                                            ^
+sema-deprecated.cpp:13:10: warning: 'N' is deprecated [-Wdeprecated-declarations]
+   13 | int n1 = N::x; int n2 = N2::y; int n3 = N2::M::z; int vv = v; int ww = w;
+      |          ^
+sema-deprecated.cpp:6:26: note: 'N' has been explicitly marked deprecated here
+    6 | namespace [[deprecated]] N { int x; } namespace [[deprecated("nn")]] N2 { int y; namespace M { int z; } }
+      |                          ^
+sema-deprecated.cpp:13:25: warning: 'N2' is deprecated: nn [-Wdeprecated-declarations]
+   13 | int n1 = N::x; int n2 = N2::y; int n3 = N2::M::z; int vv = v; int ww = w;
+      |                         ^
+sema-deprecated.cpp:6:70: note: 'N2' has been explicitly marked deprecated here
+    6 | namespace [[deprecated]] N { int x; } namespace [[deprecated("nn")]] N2 { int y; namespace M { int z; } }
+      |                                                                      ^
+sema-deprecated.cpp:13:41: warning: 'N2' is deprecated: nn [-Wdeprecated-declarations]
+   13 | int n1 = N::x; int n2 = N2::y; int n3 = N2::M::z; int vv = v; int ww = w;
+      |                                         ^
+sema-deprecated.cpp:6:70: note: 'N2' has been explicitly marked deprecated here
+    6 | namespace [[deprecated]] N { int x; } namespace [[deprecated("nn")]] N2 { int y; namespace M { int z; } }
+      |                                                                      ^
+sema-deprecated.cpp:13:60: warning: 'v' is deprecated [-Wdeprecated-declarations]
+   13 | int n1 = N::x; int n2 = N2::y; int n3 = N2::M::z; int vv = v; int ww = w;
+      |                                                            ^
+sema-deprecated.cpp:7:20: note: 'v' has been explicitly marked deprecated here
+    7 | [[deprecated]] int v; [[deprecated]] extern int w;
+      |                    ^
+sema-deprecated.cpp:13:72: warning: 'w' is deprecated [-Wdeprecated-declarations]
+   13 | int n1 = N::x; int n2 = N2::y; int n3 = N2::M::z; int vv = v; int ww = w;
+      |                                                                        ^
+sema-deprecated.cpp:7:49: note: 'w' has been explicitly marked deprecated here
+    7 | [[deprecated]] int v; [[deprecated]] extern int w;
+      |                                                 ^
+sema-deprecated.cpp:14:1: warning: 'TS<int>' is deprecated [-Wdeprecated-declarations]
+   14 | TS<int> ts; int tt = tf(1); int tvv = tv<int>;
+      | ^
+sema-deprecated.cpp:8:42: note: 'TS<int>' has been explicitly marked deprecated here
+    8 | template <class T> struct [[deprecated]] TS { T t; static int s; }; template <class T> [[deprecated]] T tf(T); template <class T> [[deprecated("tv")]] constexpr T tv = 0;
+      |                                          ^
+sema-deprecated.cpp:14:22: warning: 'tf<int>' is deprecated [-Wdeprecated-declarations]
+   14 | TS<int> ts; int tt = tf(1); int tvv = tv<int>;
+      |                      ^
+sema-deprecated.cpp:8:105: note: 'tf<int>' has been explicitly marked deprecated here
+    8 | template <class T> struct [[deprecated]] TS { T t; static int s; }; template <class T> [[deprecated]] T tf(T); template <class T> [[deprecated("tv")]] constexpr T tv = 0;
+      |                                                                                                         ^
+sema-deprecated.cpp:14:39: warning: 'tv<int>' is deprecated: tv [-Wdeprecated-declarations]
+   14 | TS<int> ts; int tt = tf(1); int tvv = tv<int>;
+      |                                       ^ 'tv<int>' has been explicitly marked deprecated here
+sema-deprecated.cpp:14:39: note: 'tv<int>' has been explicitly marked deprecated here
+sema-deprecated.cpp:15:19: warning: '~U' is deprecated [-Wdeprecated-declarations]
+   15 | void z() { U<int> u; u.m(); U<int>::X x; u.d = 1; U<int> u2(1); U<int>::st = 1; }
+      |                   ^
+sema-deprecated.cpp:9:149: note: '~U' has been explicitly marked deprecated here
+    9 | template <class T> struct U { [[deprecated]] void m(); using X [[deprecated]] = T; [[deprecated]] int d; [[deprecated]] U(int); U(); [[deprecated]] ~U(); [[deprecated]] static int st; };
+      |                                                                                                                                                     ^
+sema-deprecated.cpp:15:24: warning: 'm' is deprecated [-Wdeprecated-declarations]
+   15 | void z() { U<int> u; u.m(); U<int>::X x; u.d = 1; U<int> u2(1); U<int>::st = 1; }
+      |                        ^
+sema-deprecated.cpp:9:51: note: 'm' has been explicitly marked deprecated here
+    9 | template <class T> struct U { [[deprecated]] void m(); using X [[deprecated]] = T; [[deprecated]] int d; [[deprecated]] U(int); U(); [[deprecated]] ~U(); [[deprecated]] static int st; };
+      |                                                   ^
+sema-deprecated.cpp:15:37: warning: 'X' is deprecated [-Wdeprecated-declarations]
+   15 | void z() { U<int> u; u.m(); U<int>::X x; u.d = 1; U<int> u2(1); U<int>::st = 1; }
+      |                                     ^
+sema-deprecated.cpp:9:62: note: 'X' has been explicitly marked deprecated here
+    9 | template <class T> struct U { [[deprecated]] void m(); using X [[deprecated]] = T; [[deprecated]] int d; [[deprecated]] U(int); U(); [[deprecated]] ~U(); [[deprecated]] static int st; };
+      |                                                              ^
+sema-deprecated.cpp:15:44: warning: 'd' is deprecated [-Wdeprecated-declarations]
+   15 | void z() { U<int> u; u.m(); U<int>::X x; u.d = 1; U<int> u2(1); U<int>::st = 1; }
+      |                                            ^
+sema-deprecated.cpp:9:103: note: 'd' has been explicitly marked deprecated here
+    9 | template <class T> struct U { [[deprecated]] void m(); using X [[deprecated]] = T; [[deprecated]] int d; [[deprecated]] U(int); U(); [[deprecated]] ~U(); [[deprecated]] static int st; };
+      |                                                                                                       ^
+sema-deprecated.cpp:15:58: warning: 'U' is deprecated [-Wdeprecated-declarations]
+   15 | void z() { U<int> u; u.m(); U<int>::X x; u.d = 1; U<int> u2(1); U<int>::st = 1; }
+      |                                                          ^
+sema-deprecated.cpp:9:121: note: 'U' has been explicitly marked deprecated here
+    9 | template <class T> struct U { [[deprecated]] void m(); using X [[deprecated]] = T; [[deprecated]] int d; [[deprecated]] U(int); U(); [[deprecated]] ~U(); [[deprecated]] static int st; };
+      |                                                                                                                         ^
+sema-deprecated.cpp:15:58: warning: '~U' is deprecated [-Wdeprecated-declarations]
+   15 | void z() { U<int> u; u.m(); U<int>::X x; u.d = 1; U<int> u2(1); U<int>::st = 1; }
+      |                                                          ^
+sema-deprecated.cpp:9:149: note: '~U' has been explicitly marked deprecated here
+    9 | template <class T> struct U { [[deprecated]] void m(); using X [[deprecated]] = T; [[deprecated]] int d; [[deprecated]] U(int); U(); [[deprecated]] ~U(); [[deprecated]] static int st; };
+      |                                                                                                                                                     ^
+sema-deprecated.cpp:15:73: warning: 'st' is deprecated [-Wdeprecated-declarations]
+   15 | void z() { U<int> u; u.m(); U<int>::X x; u.d = 1; U<int> u2(1); U<int>::st = 1; }
+      |                                                                         ^
+sema-deprecated.cpp:9:181: note: 'st' has been explicitly marked deprecated here
+    9 | template <class T> struct U { [[deprecated]] void m(); using X [[deprecated]] = T; [[deprecated]] int d; [[deprecated]] U(int); U(); [[deprecated]] ~U(); [[deprecated]] static int st; };
+      |                                                                                                                                                                                     ^
+sema-deprecated.cpp:16:14: warning: 'O' is deprecated [-Wdeprecated-declarations]
+   16 | void y() { O o; O o1(1); O o2 = o1; o1 + 1; (void)(int)o1; o1.m = 1; o1.fn(); auto p = &O::fn; auto p2 = &f; sizeof(f()); decltype(f()) d; }
+      |              ^
+sema-deprecated.cpp:10:27: note: 'O' has been explicitly marked deprecated here
+   10 | struct O { [[deprecated]] O(); O(int); [[deprecated]] O(const O &); [[deprecated]] int operator+(int); [[deprecated]] operator int(); int m [[deprecated("mm")]]; [[deprecated]] int fn(); int k = m; void self() { m = 1; fn(); } };
+      |                           ^
+sema-deprecated.cpp:16:28: warning: 'O' is deprecated [-Wdeprecated-declarations]
+   16 | void y() { O o; O o1(1); O o2 = o1; o1 + 1; (void)(int)o1; o1.m = 1; o1.fn(); auto p = &O::fn; auto p2 = &f; sizeof(f()); decltype(f()) d; }
+      |                            ^
+sema-deprecated.cpp:10:55: note: 'O' has been explicitly marked deprecated here
+   10 | struct O { [[deprecated]] O(); O(int); [[deprecated]] O(const O &); [[deprecated]] int operator+(int); [[deprecated]] operator int(); int m [[deprecated("mm")]]; [[deprecated]] int fn(); int k = m; void self() { m = 1; fn(); } };
+      |                                                       ^
+sema-deprecated.cpp:16:40: warning: 'operator+' is deprecated [-Wdeprecated-declarations]
+   16 | void y() { O o; O o1(1); O o2 = o1; o1 + 1; (void)(int)o1; o1.m = 1; o1.fn(); auto p = &O::fn; auto p2 = &f; sizeof(f()); decltype(f()) d; }
+      |                                        ^
+sema-deprecated.cpp:10:88: note: 'operator+' has been explicitly marked deprecated here
+   10 | struct O { [[deprecated]] O(); O(int); [[deprecated]] O(const O &); [[deprecated]] int operator+(int); [[deprecated]] operator int(); int m [[deprecated("mm")]]; [[deprecated]] int fn(); int k = m; void self() { m = 1; fn(); } };
+      |                                                                                        ^
+sema-deprecated.cpp:16:56: warning: 'operator int' is deprecated [-Wdeprecated-declarations]
+   16 | void y() { O o; O o1(1); O o2 = o1; o1 + 1; (void)(int)o1; o1.m = 1; o1.fn(); auto p = &O::fn; auto p2 = &f; sizeof(f()); decltype(f()) d; }
+      |                                                        ^
+sema-deprecated.cpp:10:119: note: 'operator int' has been explicitly marked deprecated here
+   10 | struct O { [[deprecated]] O(); O(int); [[deprecated]] O(const O &); [[deprecated]] int operator+(int); [[deprecated]] operator int(); int m [[deprecated("mm")]]; [[deprecated]] int fn(); int k = m; void self() { m = 1; fn(); } };
+      |                                                                                                                       ^
+sema-deprecated.cpp:16:63: warning: 'm' is deprecated: mm [-Wdeprecated-declarations]
+   16 | void y() { O o; O o1(1); O o2 = o1; o1 + 1; (void)(int)o1; o1.m = 1; o1.fn(); auto p = &O::fn; auto p2 = &f; sizeof(f()); decltype(f()) d; }
+      |                                                               ^
+sema-deprecated.cpp:10:139: note: 'm' has been explicitly marked deprecated here
+   10 | struct O { [[deprecated]] O(); O(int); [[deprecated]] O(const O &); [[deprecated]] int operator+(int); [[deprecated]] operator int(); int m [[deprecated("mm")]]; [[deprecated]] int fn(); int k = m; void self() { m = 1; fn(); } };
+      |                                                                                                                                           ^
+sema-deprecated.cpp:16:73: warning: 'fn' is deprecated [-Wdeprecated-declarations]
+   16 | void y() { O o; O o1(1); O o2 = o1; o1 + 1; (void)(int)o1; o1.m = 1; o1.fn(); auto p = &O::fn; auto p2 = &f; sizeof(f()); decltype(f()) d; }
+      |                                                                         ^
+sema-deprecated.cpp:10:182: note: 'fn' has been explicitly marked deprecated here
+   10 | struct O { [[deprecated]] O(); O(int); [[deprecated]] O(const O &); [[deprecated]] int operator+(int); [[deprecated]] operator int(); int m [[deprecated("mm")]]; [[deprecated]] int fn(); int k = m; void self() { m = 1; fn(); } };
+      |                                                                                                                                                                                      ^
+sema-deprecated.cpp:16:88: warning: 'fn' is deprecated [-Wdeprecated-declarations]
+   16 | void y() { O o; O o1(1); O o2 = o1; o1 + 1; (void)(int)o1; o1.m = 1; o1.fn(); auto p = &O::fn; auto p2 = &f; sizeof(f()); decltype(f()) d; }
+      |                                                                                        ^
+sema-deprecated.cpp:10:182: note: 'fn' has been explicitly marked deprecated here
+   10 | struct O { [[deprecated]] O(); O(int); [[deprecated]] O(const O &); [[deprecated]] int operator+(int); [[deprecated]] operator int(); int m [[deprecated("mm")]]; [[deprecated]] int fn(); int k = m; void self() { m = 1; fn(); } };
+      |                                                                                                                                                                                      ^
+sema-deprecated.cpp:16:107: warning: 'f' is deprecated [-Wdeprecated-declarations]
+   16 | void y() { O o; O o1(1); O o2 = o1; o1 + 1; (void)(int)o1; o1.m = 1; o1.fn(); auto p = &O::fn; auto p2 = &f; sizeof(f()); decltype(f()) d; }
+      |                                                                                                           ^
+sema-deprecated.cpp:2:20: note: 'f' has been explicitly marked deprecated here
+    2 | [[deprecated]] int f(); [[deprecated("use g")]] int f2(); __attribute__((deprecated("a", "g"))) int f3(); int f4() __attribute__((deprecated));
+      |                    ^
+sema-deprecated.cpp:16:117: warning: 'f' is deprecated [-Wdeprecated-declarations]
+   16 | void y() { O o; O o1(1); O o2 = o1; o1 + 1; (void)(int)o1; o1.m = 1; o1.fn(); auto p = &O::fn; auto p2 = &f; sizeof(f()); decltype(f()) d; }
+      |                                                                                                                     ^
+sema-deprecated.cpp:2:20: note: 'f' has been explicitly marked deprecated here
+    2 | [[deprecated]] int f(); [[deprecated("use g")]] int f2(); __attribute__((deprecated("a", "g"))) int f3(); int f4() __attribute__((deprecated));
+      |                    ^
+sema-deprecated.cpp:16:132: warning: 'f' is deprecated [-Wdeprecated-declarations]
+   16 | void y() { O o; O o1(1); O o2 = o1; o1 + 1; (void)(int)o1; o1.m = 1; o1.fn(); auto p = &O::fn; auto p2 = &f; sizeof(f()); decltype(f()) d; }
+      |                                                                                                                                    ^
+sema-deprecated.cpp:2:20: note: 'f' has been explicitly marked deprecated here
+    2 | [[deprecated]] int f(); [[deprecated("use g")]] int f2(); __attribute__((deprecated("a", "g"))) int f3(); int f4() __attribute__((deprecated));
+      |                    ^
+sema-deprecated.cpp:19:37: warning: 'f' is deprecated [-Wdeprecated-declarations]
+   19 | template <class T> void inst(T t) { f(); t.m(); typename T::X x; } template void inst(U<int>);
+      |                                     ^
+sema-deprecated.cpp:2:20: note: 'f' has been explicitly marked deprecated here
+    2 | [[deprecated]] int f(); [[deprecated("use g")]] int f2(); __attribute__((deprecated("a", "g"))) int f3(); int f4() __attribute__((deprecated));
+      |                    ^
+sema-deprecated.cpp:19:42: warning: 'm' is deprecated [-Wdeprecated-declarations]
+   19 | template <class T> void inst(T t) { f(); t.m(); typename T::X x; } template void inst(U<int>);
+      |                                          ^
+sema-deprecated.cpp:9:51: note: 'm' has been explicitly marked deprecated here
+    9 | template <class T> struct U { [[deprecated]] void m(); using X [[deprecated]] = T; [[deprecated]] int d; [[deprecated]] U(int); U(); [[deprecated]] ~U(); [[deprecated]] static int st; };
+      |                                                   ^
+sema-deprecated.cpp:19:63: warning: 'X' is deprecated [-Wdeprecated-declarations]
+   19 | template <class T> void inst(T t) { f(); t.m(); typename T::X x; } template void inst(U<int>);
+      |                                                               ^
+sema-deprecated.cpp:9:62: note: 'X' has been explicitly marked deprecated here
+    9 | template <class T> struct U { [[deprecated]] void m(); using X [[deprecated]] = T; [[deprecated]] int d; [[deprecated]] U(int); U(); [[deprecated]] ~U(); [[deprecated]] static int st; };
+      |                                                              ^
+sema-deprecated.cpp:20:17: warning: 'N' is deprecated [-Wdeprecated-declarations]
+   20 | using namespace N; namespace NA = N;
+      |                 ^
+sema-deprecated.cpp:6:26: note: 'N' has been explicitly marked deprecated here
+    6 | namespace [[deprecated]] N { int x; } namespace [[deprecated("nn")]] N2 { int y; namespace M { int z; } }
+      |                          ^
+sema-deprecated.cpp:20:35: warning: 'N' is deprecated [-Wdeprecated-declarations]
+   20 | using namespace N; namespace NA = N;
+      |                                   ^
+sema-deprecated.cpp:6:26: note: 'N' has been explicitly marked deprecated here
+    6 | namespace [[deprecated]] N { int x; } namespace [[deprecated("nn")]] N2 { int y; namespace M { int z; } }
+      |                          ^
+sema-deprecated.cpp:21:1: warning: 'S' is deprecated [-Wdeprecated-declarations]
+   21 | S fr(S s) { return s; }
+      | ^
+sema-deprecated.cpp:3:23: note: 'S' has been explicitly marked deprecated here
+    3 | struct [[deprecated]] S { int a; void m(); }; struct [[deprecated("old")]] S2 {}; 
+      |                       ^
+sema-deprecated.cpp:21:6: warning: 'S' is deprecated [-Wdeprecated-declarations]
+   21 | S fr(S s) { return s; }
+      |      ^
+sema-deprecated.cpp:3:23: note: 'S' has been explicitly marked deprecated here
+    3 | struct [[deprecated]] S { int a; void m(); }; struct [[deprecated("old")]] S2 {}; 
+      |                       ^
+sema-deprecated.cpp:22:12: warning: 'S' is deprecated [-Wdeprecated-declarations]
+   22 | struct D : S { }; struct D2 : O { D2() {} };
+      |            ^
+sema-deprecated.cpp:3:23: note: 'S' has been explicitly marked deprecated here
+    3 | struct [[deprecated]] S { int a; void m(); }; struct [[deprecated("old")]] S2 {}; 
+      |                       ^
+sema-deprecated.cpp:24:77: warning: 'g<std::S<std::Q>>' is deprecated [-Wdeprecated-declarations]
+   24 | template <class T> [[deprecated]] void g(T, int); void inline_namespace() { g(std::S<std::Q>(), 1); }
+      |                                        -                                    ^
+      |                                        |
+      |                                        'g<std::S<std::Q>>' has been explicitly marked deprecated here
+sema-deprecated.cpp:24:40: note: 'g<std::S<std::Q>>' has been explicitly marked deprecated here
+sema-deprecated.cpp:30:26: warning: 'X' is deprecated [-Wdeprecated-declarations]
+   30 | template <class T> using member_warned = typename T::X;
+      |                          ^
+sema-deprecated.cpp:9:62: note: 'X' has been explicitly marked deprecated here
+    9 | template <class T> struct U { [[deprecated]] void m(); using X [[deprecated]] = T; [[deprecated]] int d; [[deprecated]] U(int); U(); [[deprecated]] ~U(); [[deprecated]] static int st; };
+      |                                                              ^
+53 warnings generated.

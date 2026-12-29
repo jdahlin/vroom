@@ -141,7 +141,7 @@ int run_conformance(Context &c)
     char *own = vtest_suite::text_format("%s/src/test/cxx", root);
     common::vector<char *> ours;
     walk_cpp(own, &ours);
-    /* (cxx/sema2/clang and cxx/parse/clang: marked copies of clang's tests, ill-formed ones too) */
+    /* (cxx/sema/clang and cxx/parse/clang: marked copies of clang's tests, ill-formed ones too) */
     for (char *file : ours)
         if (suites || !strstr(file + strlen(own), "/clang/"))
             files.push_back(file);

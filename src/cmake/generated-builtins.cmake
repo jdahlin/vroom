@@ -32,8 +32,8 @@ endif()
 file(GLOB builtin_td CONFIGURE_DEPENDS "${SRC}/third_party/clang-builtins/clang/include/clang/Basic/*.td")
 set(BUILTIN_GENERATED
   ${GEN}/frontend/integer-builtins.h ${GEN}/frontend/stdc-builtins.h
-  ${GEN}/frontend/cxx-builtins.h ${GEN}/frontend/sema2-builtins.h
-  ${GEN}/frontend/sema2-x86-builtins.h
+  ${GEN}/frontend/cxx-builtins.h ${GEN}/frontend/sema-builtins.h
+  ${GEN}/frontend/sema-x86-builtins.h
   ${GEN}/frontend/c/target-builtins.h
   ${GEN}/frontend/c/builtin-stubs.h ${GEN}/frontend/x86-instructions.h)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)

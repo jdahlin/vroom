@@ -49,17 +49,17 @@ set(codegen_interface_SRC codegen/codegen.cppm codegen/internal.cppm codegen/wal
 set(rust_interface_SRC frontend/rust/rust.cppm frontend/rust/internal.cppm frontend/rust/check.cppm
   frontend/rust/lower.cppm)
 set(cplusplus_interface_SRC frontend/cplusplus/cplusplus.cppm frontend/cplusplus/internal.cppm
-  frontend/cplusplus/sema2/syntax/syntax.cppm frontend/cplusplus/sema2/model.cppm frontend/cplusplus/sema2/context/context.cppm
-  frontend/cplusplus/sema2/rules/basic/rules_basic.cppm
-  frontend/cplusplus/sema2/rules/declaration/rules_declaration.cppm
-  frontend/cplusplus/sema2/rules/expression/rules_expression.cppm
-  frontend/cplusplus/sema2/rules/conversion/rules_conversion.cppm
-  frontend/cplusplus/sema2/rules/template/rules_template.cppm frontend/cplusplus/sema2/rules/class/rules_class.cppm
-  frontend/cplusplus/sema2/rules/overload/rules_overload.cppm
-  frontend/cplusplus/sema2/rules/initialization/rules_initialization.cppm
-  frontend/cplusplus/sema2/rules/module/rules_module.cppm
-  frontend/cplusplus/sema2/rules/statement/rules_statement.cppm frontend/cplusplus/sema2/lower/lower.cppm
-  frontend/cplusplus/sema2/sema2.cppm)
+  frontend/cplusplus/sema/syntax/syntax.cppm frontend/cplusplus/sema/model.cppm frontend/cplusplus/sema/context/context.cppm
+  frontend/cplusplus/sema/rules/basic/rules_basic.cppm
+  frontend/cplusplus/sema/rules/declaration/rules_declaration.cppm
+  frontend/cplusplus/sema/rules/expression/rules_expression.cppm
+  frontend/cplusplus/sema/rules/conversion/rules_conversion.cppm
+  frontend/cplusplus/sema/rules/template/rules_template.cppm frontend/cplusplus/sema/rules/class/rules_class.cppm
+  frontend/cplusplus/sema/rules/overload/rules_overload.cppm
+  frontend/cplusplus/sema/rules/initialization/rules_initialization.cppm
+  frontend/cplusplus/sema/rules/module/rules_module.cppm
+  frontend/cplusplus/sema/rules/statement/rules_statement.cppm frontend/cplusplus/sema/lower/lower.cppm
+  frontend/cplusplus/sema/sema.cppm)
 set(interface_SRC ${rust_interface_SRC} ${cplusplus_interface_SRC} ${cc_interface_SRC} ${codegen_interface_SRC} ${driver_interface_SRC} ${diag_interface_SRC} ${pp_interface_SRC} ${obj_interface_SRC} ${as_interface_SRC} ${ld_interface_SRC} ${vir_interface_SRC})
 vcc_glob(vir_pass vir/pass/*.cpp vir/pass/slot-promotion/*.cpp vir/pass/slp/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
@@ -96,7 +96,7 @@ set(codegen_importers_SRC arch/wasm/codegen/lane-operations.cpp arch/x64/codegen
   arch/x64/codegen/lane-shuffles.cpp)
 set(cplusplus_SRC "")
 foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
-          frontend/cplusplus/sema2/*/*.cpp frontend/cplusplus/sema2/*/*/*.cpp
+          frontend/cplusplus/sema/*/*.cpp frontend/cplusplus/sema/*/*/*.cpp
           frontend/cplusplus/ext/*/*.cpp frontend/cplusplus/parser/ext/*/*.cpp)
   vcc_glob(part ${g})
   list(APPEND cplusplus_SRC ${part})

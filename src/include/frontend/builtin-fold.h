@@ -20,7 +20,7 @@
  *     operations;
  *   - the C++ front end evaluates a registry row only where the row has the
  *     C++ bit (ext/gnu/builtin-registry.cpp, constant-evaluation.cpp);
- *   - sema2's constant evaluation computes its bit builtins and vector
+ *   - sema's constant evaluation computes its bit builtins and vector
  *     lanes with vfold_integer and vfold_stdc (context/evaluation/).
  *
  * The operation is the key, not the spelling: __builtin_clz, clzl and clzll

@@ -1,0 +1,4 @@
+sema-friend-exception-specification.cpp:33:19: error: static assertion failed due to requirement 'noexcept(laxer(s))': laxer may throw [dcl.pre]
+   33 |     static_assert(noexcept(laxer(s)), "laxer may throw");
+      |                   ^
+1 error generated.

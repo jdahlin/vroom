@@ -1,8 +1,8 @@
 # Conformance audit: [dcl.enum] and [enum.udecl] (C++20, n4861)
 
-**The verdicts come from the standard and hold; the results are those of the old
-analysis (`sema/`), measured 2026-11-30 to 2026-12-19.**  The probes are in
-`doc/audit/dcl.enum/`; nobody has run them against sema2.
+**The verdicts come from the standard and hold; the results are those of the first
+analysis (deleted 2026-12-25; its directory was called `sema/` too), measured 2026-11-30 to 2026-12-19.**  The probes are in
+`doc/audit/dcl.enum/`; nobody has run them against today's `sema/`.
 
 Date: 2026-11-30.  vcc at origin/main; reference compiler clang 23.
 
@@ -91,7 +91,7 @@ on main since this audit started.
 ## Clang deviations found
 
 - `enum U::E : int {}` where `U::E` comes from `using G::E;`: clang 23
-  accepts it, and sema2 as clang; /4 excludes an enumeration "introduced by
+  accepts it, and sema as clang; /4 excludes an enumeration "introduced by
   a using-declaration".
 - clang's own SemaCXX/inline-namespace-redeclarations.cpp:32-34
   (`enum class alias::E { test = value }`, `value` looked up from the
@@ -138,7 +138,7 @@ least one.
 Rows were written from the code and the tests as they are; "spec" is the
 `cxx-spec` suite (the standard's own examples, `src/test/cxx/spec/n4861`),
 "sema" the `cxx-sema` suite (clang's own SemaCXX/CXX tests against clang's
-recorded verdicts).  Files are under `src/frontend/cplusplus/sema/`.
+recorded verdicts).  Files are under `src/frontend/cplusplus/sema/` of commit `289b103f21`.
 
 | paragraph | basis | status | where | tests |
 |---|---|---|---|---|

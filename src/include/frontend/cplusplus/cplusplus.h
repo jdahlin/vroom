@@ -94,7 +94,7 @@ template <class T> inline const char *object_bytes(const T *p)
  */
 struct ImplementationDefinedBehavior {
     /* -fcxx-analysis-notes: what the analysis did after syntax errors, to
-       stderr (the sema2 suite reads it) */
+       stderr (the sema suite reads it) */
     bool analysis_notes = false;
     /* -fcxx-analysis-statistics: the analysis's sizes and records made, to
        stderr */
@@ -424,7 +424,7 @@ class DiagnosticConsumer
        function body or an initializer comes after the preprocessor has read
        the pragmas that follow it (stamp_mapping_events) */
     DiagnosticSeverity severity_at_token(DiagnosticId id, uint32_t token) const;
-    /* ... of one that has no DiagnosticId (sema2's warnings) */
+    /* ... of one that has no DiagnosticId (sema's warnings) */
     DiagnosticSeverity severity_at_token(const DiagnosticNature &d,
                                          uint32_t token) const;
     /* the pragmas read since the last call came before token `token`, the
@@ -583,7 +583,7 @@ struct LexerOptions {
 /* [basic.fundamental]: the fundamental types, FundamentalType:
    fundamental-types.h */
 
-/* [ext:clang_bit_int]: a _BitInt(N) of sema2's is a value past Count that
+/* [ext:clang_bit_int]: a _BitInt(N) of sema's is a value past Count that
    holds its width and signedness, so that what asks a type's width is
    answered like any other's (the old front end has BitPreciseInt) */
 constexpr FundamentalType bit_int_type(unsigned width, bool is_unsigned)

@@ -1,4 +1,0 @@
-sema2-return-no-operand.cpp:6:5: error: a return statement without an operand in a function that does not return void [stmt.return]
-    6 |     return;
-      |     ^
-1 error generated.

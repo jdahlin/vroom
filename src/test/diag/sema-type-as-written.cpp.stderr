@@ -1,0 +1,97 @@
+sema-type-as-written.cpp:19:11: error: call to deleted constructor of 'Alias' (aka 'n::Lock<int>') [dcl.fct.def.delete]
+   19 |     Alias copy(a);
+      |           ^
+sema-type-as-written.cpp:8:5: note: 'Lock' has been explicitly marked deleted here
+    8 |     Lock(const Lock &) = delete;
+      |     ^
+sema-type-as-written.cpp:20:17: error: call to deleted constructor of 'const Alias' (aka 'const n::Lock<int>') [dcl.fct.def.delete]
+   20 |     const Alias constant(a);
+      |                 ^
+sema-type-as-written.cpp:8:5: note: 'Lock' has been explicitly marked deleted here
+    8 |     Lock(const Lock &) = delete;
+      |     ^
+sema-type-as-written.cpp:21:13: error: call to deleted constructor of 'Typedef' (aka 'n::Lock<char>') [dcl.fct.def.delete]
+   21 |     Typedef other = t;
+      |             ^
+sema-type-as-written.cpp:8:5: note: 'Lock' has been explicitly marked deleted here
+    8 |     Lock(const Lock &) = delete;
+      |     ^
+sema-type-as-written.cpp:22:19: error: call to deleted constructor of 'n::Lock<long>' [dcl.fct.def.delete]
+   22 |     n::Lock<long> qualified(l);
+      |                   ^
+sema-type-as-written.cpp:8:5: note: 'Lock' has been explicitly marked deleted here
+    8 |     Lock(const Lock &) = delete;
+      |     ^
+sema-type-as-written.cpp:23:13: error: call to deleted constructor of 'n::None' [dcl.fct.def.delete]
+   23 |     n::None none;
+      |             ^
+sema-type-as-written.cpp:11:5: note: 'None' has been explicitly marked deleted here
+   11 |     None() = delete;
+      |     ^
+sema-type-as-written.cpp:24:11: error: no matching constructor for initialization of 'Alias' (aka 'n::Lock<int>') [over.match.viable]
+   24 |     Alias with(1, 2);
+      |           ^
+sema-type-as-written.cpp:7:5: note: candidate constructor not viable: requires 0 arguments, but 2 were provided
+    7 |     Lock();
+      |     ^
+sema-type-as-written.cpp:8:5: note: candidate constructor not viable: requires 1 argument, but 2 were provided
+    8 |     Lock(const Lock &) = delete;
+      |     ^
+sema-type-as-written.cpp:25:20: error: no matching constructor for initialization of 'Alias' (aka 'n::Lock<int>') [over.match.viable]
+   25 |     auto deduced = Alias(1, 2);
+      |                    ^
+sema-type-as-written.cpp:7:5: note: candidate constructor not viable: requires 0 arguments, but 2 were provided
+    7 |     Lock();
+      |     ^
+sema-type-as-written.cpp:8:5: note: candidate constructor not viable: requires 1 argument, but 2 were provided
+    8 |     Lock(const Lock &) = delete;
+      |     ^
+sema-type-as-written.cpp:26:19: error: functional-style cast from 'const n::Lock<long>' to 'n::Lock<long>' uses deleted function [expr.static.cast]
+   26 |     auto direct = n::Lock<long>(l);
+      |                   ^
+sema-type-as-written.cpp:8:5: note: 'Lock' has been explicitly marked deleted here
+    8 |     Lock(const Lock &) = delete;
+      |     ^
+sema-type-as-written.cpp:28:16: error: call to deleted constructor of 'Lock<long>' [dcl.fct.def.delete]
+   28 |     Lock<long> unqualified(l);
+      |                ^
+sema-type-as-written.cpp:8:5: note: 'Lock' has been explicitly marked deleted here
+    8 |     Lock(const Lock &) = delete;
+      |     ^
+sema-type-as-written.cpp:39:11: error: functional-style cast from 'int' to 'Refusing' uses deleted function [expr.static.cast]
+   39 |     (void)Refusing(1);
+      |           ^
+sema-type-as-written.cpp:33:5: note: 'Refusing' has been explicitly marked deleted here
+   33 |     Refusing(int) = delete;
+      |     ^
+sema-type-as-written.cpp:40:11: error: C-style cast from 'int' to 'Refusing' uses deleted function [expr.static.cast]
+   40 |     (void)(Refusing)1;
+      |           ^
+sema-type-as-written.cpp:33:5: note: 'Refusing' has been explicitly marked deleted here
+   33 |     Refusing(int) = delete;
+      |     ^
+sema-type-as-written.cpp:41:11: error: static_cast from 'int' to 'Refusing' uses deleted function [expr.static.cast]
+   41 |     (void)static_cast<Refusing>(1);
+      |           ^
+sema-type-as-written.cpp:33:5: note: 'Refusing' has been explicitly marked deleted here
+   33 |     Refusing(int) = delete;
+      |     ^
+sema-type-as-written.cpp:42:11: error: functional-style cast from 'const Refusing' to 'Refusing' uses deleted function [expr.static.cast]
+   42 |     (void)Refusing(refusing);
+      |           ^
+sema-type-as-written.cpp:34:5: note: 'Refusing' has been explicitly marked deleted here
+   34 |     Refusing(const Refusing &) = delete;
+      |     ^
+sema-type-as-written.cpp:43:11: error: call to deleted constructor of 'Refusing' [dcl.fct.def.delete]
+   43 |     (void)Refusing(1, 2);
+      |           ^
+sema-type-as-written.cpp:35:5: note: 'Refusing' has been explicitly marked deleted here
+   35 |     Refusing(int, int) = delete;
+      |     ^
+sema-type-as-written.cpp:44:14: error: call to deleted constructor of 'Refusing' [dcl.fct.def.delete]
+   44 |     Refusing named(1);
+      |              ^
+sema-type-as-written.cpp:33:5: note: 'Refusing' has been explicitly marked deleted here
+   33 |     Refusing(int) = delete;
+      |     ^
+15 errors generated.

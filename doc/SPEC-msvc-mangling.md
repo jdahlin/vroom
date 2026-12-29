@@ -1,7 +1,7 @@
 # Microsoft x64 C++ mangling: implemented rules
 
 This is a working specification of the rules that v++ implements in
-`src/frontend/cplusplus/sema2/lower/microsoft-mangling.cpp` and
+`src/frontend/cplusplus/sema/lower/microsoft-mangling.cpp` and
 `microsoft-types.cpp`, not a complete Microsoft ABI.
 `--target=x86_64-pc-windows-msvc -c` writes objects with these names; an entity
 that has no name here is an error with its reason, never another ABI's name.

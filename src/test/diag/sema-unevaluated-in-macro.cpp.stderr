@@ -1,0 +1,4 @@
+sema-unevaluated-in-macro.cpp:8:27: warning: expression with side effects has no effect in an unevaluated context [-Wunevaluated-expression]
+    8 |   static_assert(!noexcept(take(--i)));
+      |                           ^
+1 warning generated.

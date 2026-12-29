@@ -1,5 +1,5 @@
 //% flags -Wlambda-escape
-// Cases for -Wlambda-escape (src/frontend/cplusplus/sema/ext/vcc/lambda-escape.cpp): the warning is issued on exactly
+// Cases for -Wlambda-escape (src/frontend/cplusplus/sema/rules/expression/lambda-escape.cpp): the warning is issued on exactly
 // the lines marked "escapes: KIND" and nothing else.
 using size = decltype(sizeof 0);
 inline void *operator new(size, void *p) noexcept { return p; }
