@@ -175,6 +175,18 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("tail-recursion", 14)},
+    /* a switch over the sizes with a memcpy in each case is one memcpy, of the size
+       (vir/pass/default-cases.cpp) */
+    {.name = "default-cases",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("default-cases", 13)},
+    /* the C library's memcpy, memmove and memset of a few bytes in place: no slot's address goes to
+       a call (vir/pass/memory-calls.cpp) */
+    {.name = "memory-calls",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("memory-calls", 12)},
     /* a memcpy of one register's bytes into or out of a slot is a load and a store, which
        promotion can take (vir/pass/slot-copies.cpp) */
     {.name = "slot-copies",
@@ -289,6 +301,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("assumptions", 11)},
+    /* ... of lengths that the simplifier made constants */
+    {.name = "memory-calls-again",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("memory-calls", 12)},
     /* inlined bodies are chains of blocks until now, and what follows a slot's bytes (pair-loads,
        overwritten-stores) follows them in one block */
     {.name = "join-blocks-inlined",

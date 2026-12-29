@@ -179,6 +179,12 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   each store of a tagged field in V8 was a locked `xchg` (2,061 in `elements`, none by clang).  Loads and
   stores have their order now.  Read-modify-write operations do not, which costs on arm64 only.
   With the casts: moves 2.26 to 1.91 times clang's, instructions 1.61 to 1.55.
+- **Done**, found on the way: `memcpy`, `memmove` and `memset` of a few bytes were calls but for small copies, and with
+  `_FORTIFY_SOURCE`, which distributions turn on, every one was (`__memcpy_chk`, 4,145 in `elements`).  `memory-calls`
+  does them all in one place and took the simplifier's rule; `default-cases` keeps V8's `MemCopy`, a
+  switch over 17 sizes, one call.  Calls 1.55 to 1.33 times clang's, frame accesses 3.88 to 3.54,
+  moves to 1.83, instructions to 1.52.  `json-parser` and `mark-compact` are 1 to 2% larger than before it (1.42 to
+  1.45, 1.63 to 1.64): moves in place of calls.
 
 ### CA4: one promotion of slots
 

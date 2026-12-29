@@ -1499,7 +1499,30 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
     std::string_view name;
     if (direct)
         name = called_name(named);
-    /* (memcpy is run, not logged: the simplifier makes the call the instruction) */
+    /* (a checked one is the other: memory-calls leaves the check out where it cannot fail) */
+    if (direct && n == 4 && library_type &&
+        (name == "__memcpy_chk" || name == "__memmove_chk" ||
+         name == "__memset_chk") &&
+        values_[args[2]].lo <= values_[args[3]].lo) {
+        name = name.substr(2, name.size() - 6);
+        n = 3;
+    }
+    /* (memcpy is run, not logged: memory-calls makes the call the instruction) */
+    if (direct && n == 3 && library_type && name == "memmove") {
+        const uint64_t to = values_[args[0]].lo, from = values_[args[1]].lo,
+                       size = values_[args[2]].lo;
+        values_[id] = {.lo = to};
+        if (!bulk_allowed("memmove", size) || !check(to, size) ||
+            !check(from, size))
+            return false;
+        for (uint64_t i = 0; i < size; i++) {
+            const uint64_t k = to > from ? size - 1 - i : i;
+            uint8_t x = 0;
+            if (!read(from + k, 1, &x) || !write(to + k, 1, &x))
+                return false;
+        }
+        return true;
+    }
     if (direct && n == 3 && library_type && name == "memcpy") {
         const uint64_t to = values_[args[0]].lo;
         values_[id] = {.lo = to};

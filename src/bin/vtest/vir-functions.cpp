@@ -585,6 +585,38 @@ struct Writer {
                 types[type].name, types[type].lane, sign, SLOTS + local);
         values->add(type, next_value++);
     }
+    /* one of the C library's, or its checked form: of a size that is known or not, a move within one slot
+       often */
+    void library_call(size_t from, size_t to, const Values &values)
+    {
+        constexpr std::array<const char *, 3> names = {"memcpy", "memmove",
+                                                       "memset"};
+        const size_t which = random.below(names.size());
+        const bool is_checked = chance(40);
+        Operand size = {}, second = {}, room = {};
+
+        snprintf(size.data(), size.size(), "%zu:i64", random.below(40));
+        if (chance(20)) {
+            const Operand bytes = operand(I64, values);
+            fprintf(out, "  v%d:i64 = and %s, 31:i64\n", next_value,
+                    bytes.data());
+            size = value_named(next_value++);
+        }
+        if (which == 1 && chance(70))
+            to = from;
+        if (which == 2)
+            second = chance(50) ? Operand{"0:i64"} : operand(I64, values);
+        else
+            snprintf(second.data(), second.size(), "$%zu+%zu", from,
+                     random.below(40));
+        if (is_checked)
+            snprintf(room.data(), room.size(), ", %s:i64",
+                     chance(50) ? "-1" : "64");
+        fprintf(out, "  v%d:ptr = call @%s%s%s %%%s ($%zu+%zu, %s, %s%s)\n",
+                next_value++, is_checked ? "__" : "", names[which],
+                is_checked ? "_chk" : "", is_checked ? "chk" : "mem", to,
+                random.below(40), second.data(), size.data(), room.data());
+    }
     void copy(const Values &values)
     {
         constexpr std::array<size_t, 6> sizes = {4, 8, 12, 16, 32, 64};
@@ -593,7 +625,9 @@ struct Writer {
         const size_t from = random.below(SLOTS),
                      size = sizes[random.below(sizes.size())];
         const size_t to = (from + 1 + random.below(SLOTS - 1)) % SLOTS;
-        if (chance(30)) {
+        if (chance(40)) {
+            library_call(from, to, values);
+        } else if (chance(30)) {
             const Operand byte = operand(I32, values);
             fprintf(out, "  memset $%zu, %s, %zu:i64\n", to, byte.data(), size);
         } else {
@@ -723,6 +757,36 @@ struct Writer {
         fprintf(out, "  br b%d", meet); /* (so that it is always reached) */
         arguments(of, count, *values);
         join(meet, of, count, values);
+    }
+    /* a switch some of whose cases do for their number what the default does */
+    void switch_of_defaults(Values *values)
+    {
+        constexpr std::array<const char *, 3> operations = {"add", "xor",
+                                                            "mul"};
+        const Operand x = operand(I64, *values), y = operand(I64, *values);
+        const char *operation = operations[random.below(operations.size())];
+        const int ways = 4, first = next_block, v = next_value;
+        next_block += ways + 1;
+        next_value += ways + 3;
+        fprintf(out, "  v%d:i64 = and %s, 7:i64\n  switch v%d, b%d [", v,
+                y.data(), v, first);
+        for (int k = 1; k < ways; k++)
+            fprintf(out, "%s%d: b%d", k == 1 ? "" : ", ", k, first + k);
+        fputs("]\n", out);
+        for (int k = 0; k < ways; k++) {
+            Operand number = {};
+            snprintf(number.data(), number.size(), "%d:i64",
+                     chance(70) ? k : k + 1);
+            if (!k)
+                number = value_named(v);
+            fprintf(out, "b%d:\n  v%d:i64 = %s %s, %s\n  br b%d(v%d, %s)\n",
+                    first + k, v + 1 + k, operation, x.data(), number.data(),
+                    first + ways, v + 1 + k, number.data());
+        }
+        fprintf(out, "b%d(v%d:i64, v%d:i64):\n", first + ways, v + ways + 1,
+                v + ways + 2);
+        values->add(I64, v + ways + 1);
+        values->add(I64, v + ways + 2);
     }
     void switch_of_values(int depth, Values *values)
     {
@@ -1595,7 +1659,10 @@ struct Writer {
                 else
                     branch(depth, values);
             } else if (what < 89 && depth < 4) {
-                switch_of_values(depth, values);
+                if (chance(15))
+                    switch_of_defaults(values);
+                else
+                    switch_of_values(depth, values);
             } else if (what < 94 && depth < 3) {
                 loop(depth, values);
             } else if (what < 96 && depth < 3) {
@@ -1718,6 +1785,11 @@ void functions_begin(FILE *out, const char *target)
 {
     fprintf(out, "vir 1\ntarget %s\n", target);
     fputs("extern @fabs\nextern @sqrt\nextern @fmin\n"
+          "extern @memcpy\nextern @memmove\nextern @memset\n"
+          "extern @__memcpy_chk\nextern @__memmove_chk\n"
+          "extern @__memset_chk\n"
+          "sig %mem = (int, int, int) -> int\n"
+          "sig %chk = (int, int, int, int) -> int\n"
           "sig %s = (int, int, int, int, f64) -> int\n"
           "sig %dd = (f64) -> f64\nsig %ddd = (f64, f64) -> f64\n",
           out);

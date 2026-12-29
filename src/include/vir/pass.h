@@ -33,7 +33,12 @@ enum class LibraryFunction : uint8_t {
     Strcmp,
     Malloc,
     Memcpy,
+    Memmove,
     Memset,
+    /* __memcpy_chk and its like: the object's size is the last argument */
+    MemcpyChecked,
+    MemmoveChecked,
+    MemsetChecked,
     Calloc,
     Free,
     /* called by a new- or delete-expression (no call of the program's own: C++ [expr.new]/13) */
@@ -94,6 +99,8 @@ const vir::RoundingFunction *rounding_function_find(const char *name,
                                                     size_t length);
 /* x rounded to an integer in the direction; every float is a double, and so is its result */
 double number_round(double x, vir::RoundingFunction::Direction direction);
+/* the function of the C library by that name, None: no pass knows it */
+vir::LibraryFunction library_function_find(const char *name, size_t length);
 /* SimplifyHost::library_symbol: there is none */
 inline constexpr uint32_t NO_LIBRARY_SYMBOL = UINT32_MAX;
 /* SimplifyHost::constant_data's answer */
@@ -134,7 +141,7 @@ struct SimplifyHost {
        (nullptr: no host) */
     bool (*constant_data)(const void *host, uint32_t reference, int64_t offset,
                           uint32_t width, vir::ConstantData *data);
-    /* the symbol to call the C library's memset or memcpy by; NO_LIBRARY_SYMBOL where the
+    /* the symbol to call the C library's memset, memcpy or memmove by; NO_LIBRARY_SYMBOL where the
        compiler may make no such call (-ffreestanding, -fno-builtin, or the function is itself
        one of them) */
     uint32_t (*library_symbol)(const void *host, vir::LibraryFunction function);
@@ -383,6 +390,11 @@ bool slot_copies_run(vir::Function *f, vir::PassContext *ctx);
 /* a load of bytes stored in pieces, or inside something wider, is made of the values stored
    (vir/pass/pair-loads.cpp) */
 bool pair_loads_run(vir::Function *f, vir::PassContext *ctx);
+/* a case that does what the default does for its value goes (vir/pass/default-cases.cpp) */
+bool default_cases_run(vir::Function *f, vir::PassContext *ctx);
+/* memcpy, memmove and memset of a few bytes in place, and the checked ones unchecked where the
+   check cannot fail (vir/pass/memory-calls.cpp) */
+bool memory_calls_run(vir::Function *f, vir::PassContext *ctx);
 /* sqrt, fmin, fmax and fabs of the C library computed in place (vir/pass/math-calls.cpp) */
 bool math_calls_run(vir::Function *f, vir::PassContext *ctx);
 /* memory that is only written and freed is not allocated (vir/pass/unused-allocations.cpp) */

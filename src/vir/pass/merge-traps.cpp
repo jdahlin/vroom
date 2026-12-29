@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include "../vir-internal.h"
+#include "insn-shape.h"
 #include "common/hash.h"
 #include "common/hash-table.h"
 #include "vir/pass.h"
@@ -37,83 +38,22 @@ constexpr uint32_t INSNS_MAX = 24;
 thread_local common::ClearableHashIndex merge_index;
 
 /* an operand as the block sees it: its place inside, or the value itself */
-uint64_t operand_name(const vir::Block &k, uint32_t v)
+uint64_t operand_name(const vir::Block &k, uint64_t v)
 {
     if (v >= k.first && v < k.first + k.insn_count)
         return UINT64_C(1) << 32 | (v - k.first);
     return v;
 }
 
-/* the instruction without the operands that are values, and those in order; false: its lists are not
-   ones this knows */
-struct Shape {
-    vir::Insn insn = {};
-    std::array<uint64_t, 16> operand = {};
-    uint32_t count = 0;
-    const uint32_t *signature = nullptr; /* a call's */
-
-    bool read(vir::Function *f, const vir::Block &k, uint32_t v)
-    {
-        insn = f->insns[v];
-        count = 0;
-        if (insn.op == vir::Op::Invoke || insn.op == vir::Op::Asm)
-            return false;
-        vir::Insn direct = insn;
-        vir::OperandIterator it = vir::operand_iterator(f, &insn, false);
-
-        while (const uint32_t *p = vir::operand_iterator_next(&it)) {
-            if (count == operand.size())
-                return false;
-            operand[count++] = operand_name(k, *p);
-            if (p == &insn.a)
-                direct.a = 0;
-            else if (p == &insn.b)
-                direct.b = 0;
-            else if (p == &insn.c)
-                direct.c = 0;
-            else if (insn.op != vir::Op::Call)
-                return false;
-        }
-        /* (a call has a list and a signature of its own: how many operands it has is in `count`) */
-        signature = nullptr;
-        if (insn.op == vir::Op::Call) {
-            signature = &f->extra[insn.b];
-            direct.b = direct.c = 0;
-        }
-        insn = direct;
-        return true;
-    }
-
-    uint64_t hash(uint64_t seed) const
-    {
-        seed = common::hash_combine(
-            seed, static_cast<uint64_t>(insn.op) << 32 |
-                      static_cast<uint64_t>(insn.type) << 16 | insn.flags);
-        seed = common::hash_combine(seed, static_cast<uint64_t>(insn.a) << 32 |
-                                              insn.b);
-        seed = common::hash_combine(seed, insn.c);
-        for (uint32_t i = 0; i < count; i++)
-            seed = common::hash_combine(seed, operand[i]);
-        return seed;
-    }
-
-    bool operator==(const Shape &other) const
-    {
-        if (insn.op != other.insn.op || insn.type != other.insn.type ||
-            insn.flags != other.insn.flags || insn.a != other.insn.a ||
-            insn.b != other.insn.b || insn.c != other.insn.c ||
-            count != other.count)
-            return false;
-        for (uint32_t i = 0; i < count; i++)
-            if (operand[i] != other.operand[i])
-                return false;
-        return !signature ||
-               std::equal(signature,
-                          signature + 3 +
-                              2 * VIR_SIGNATURE_GROUP_COUNT(signature[0]),
-                          other.signature);
-    }
-};
+bool shape_read(vir::Function *f, const vir::Block &k, uint32_t v,
+                vir::InsnShape *shape)
+{
+    if (!shape->read(f, v))
+        return false;
+    for (uint32_t i = 0; i < shape->count; i++)
+        shape->operand[i] = operand_name(k, shape->operand[i]);
+    return true;
+}
 
 /* block b's hash, 0: it is not one to merge */
 uint32_t block_hash(vir::Function *f, uint32_t b)
@@ -121,13 +61,13 @@ uint32_t block_hash(vir::Function *f, uint32_t b)
     const vir::Block &k = f->blocks[b];
     const uint32_t t = vir::block_terminator(f, b);
     uint64_t seed = k.insn_count;
-    Shape shape;
+    vir::InsnShape shape;
 
     if (!t || f->insns[t].op != vir::Op::Trap || k.insn_count > INSNS_MAX ||
         (k.flags & (vir::VirBlockFlagLpad | vir::VirBlockFlagAddr)))
         return 0;
     for (uint32_t v = k.first; v < k.first + k.insn_count; v++) {
-        if (!shape.read(f, k, v))
+        if (!shape_read(f, k, v, &shape))
             return 0;
         seed = shape.hash(seed);
     }
@@ -137,13 +77,13 @@ uint32_t block_hash(vir::Function *f, uint32_t b)
 bool blocks_are_equal(vir::Function *f, uint32_t one, uint32_t other)
 {
     const vir::Block &k = f->blocks[one], &k2 = f->blocks[other];
-    Shape shape, shape2;
+    vir::InsnShape shape, shape2;
 
     if (k.insn_count != k2.insn_count)
         return false;
     for (uint32_t i = 0; i < k.insn_count; i++)
-        if (!shape.read(f, k, k.first + i) ||
-            !shape2.read(f, k2, k2.first + i) || !(shape == shape2))
+        if (!shape_read(f, k, k.first + i, &shape) ||
+            !shape_read(f, k2, k2.first + i, &shape2) || !(shape == shape2))
             return false;
     return true;
 }

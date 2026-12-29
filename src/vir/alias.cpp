@@ -175,6 +175,7 @@ static bool is_library_fill(const vir::Function *f,
     const vir::LibraryFunction called =
         vir::library_function_called(f, context, in);
     return called == vir::LibraryFunction::Memcpy ||
+           called == vir::LibraryFunction::Memmove ||
            called == vir::LibraryFunction::Memset;
 }
 
