@@ -238,7 +238,7 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 | ABI and exceptions | `abi`, `cxx-abi`, `eh`, `eh-lsda`, `bflayout`, `ldconst` |
 | Run-time library and headers | `own-toolchain` |
 | VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `vir-run-check`, `vir-mutate`, `vir-slots`, `vir-random`, `asm-shape`, `asm-random`, `opt-debug` |
-| x86-64 | `x86-intrinsics`, `x86-intrinsics-cxx`, `x86features`, `x86target`, `x86-leaf-frame`, `vir-x86`, `interrupt`, `host-dispatch` |
+| x86-64 | `x86-headers`, `x86-intrinsics`, `x86-intrinsics-cxx`, `x86features`, `x86target`, `x86-leaf-frame`, `vir-x86`, `interrupt`, `host-dispatch` |
 | Assembler and linker | `vas-obj`, `vas-obj-wasm`, `vlink-dyn`, `vlink-opts`, `vlink-bad`, `vlink-pe-bad`, `vlink-wasm`, `vlink-msvc-cmdline`, `pic` |
 | Debug info | `dwarf`, `cfi`, `debug-info`, `debug-values`, `debug-coverage` |
 | Diagnostics and driver | `diag`, `explain`, `onboarding`, `contracts`, `builtin-consistency` |
@@ -361,6 +361,7 @@ build/linux/src/vtest ldconst    # long double literals and folds: the arrays' b
 src/scripts/vcc-diff.py MODE -j 6 --win64 # any mode on one TU per MinGW-w64 header (+ flag variants) for x86_64-w64-mingw32 (cmp ~15 s; ref once ~1 min)
 src/scripts/vcc-sema.py run|layout -j 6 --win64   # the same TUs: -fsyntax-only, layout claims checked by clang (layout ~5 min)
 src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order, __has_* and attribute names from clang (include/frontend/pp/predef-data-win64.h, frontend/pp/ppdata-win64.h, frontend/c/attrnames-win64.h)
+build/linux/src/vtest x86-headers [-O L]   # the intrinsics of src/headers/x86-intrinsics.txt through our own headers, from C and C++, one program for each target feature: digests of the results against src/test/x86intrinsics/header-digests.txt (clang's and GCC's headers, taken once); the programs stay in build/vtest-x86-headers-O<L>
 build/linux/src/vtest x86-intrinsics[-cxx] [-O L] [-k PAT] [--cpu-mask F,G] [--cpu-claim F] [--break trap|hang]   # features come from cpuid/xgetbv (host-cpu.h): a builtin whose feature the host lacks is only compiled and counted in the summary; a signal or hang fails that builtin by name; --cpu-mask pretends features absent, --cpu-claim present, --break tests the watchdog; every builtin of the x86 instruction and stencil tables, v++'s result vs clang's hash (src/test/x86intrinsics/clang-hashes.txt, taken once; VTEST_STRIDE=N: every Nth; -cxx: as C++, every 10th; ~5-10 s; builtins the host cannot run are only compiled).  A builtin that is one instruction: add its feature to X86_FEATURES (tools/gen-builtin-registrations.py); a mnemonic or form it lacks: arch/x64/as, arch/x64/codegen/simd.cpp; a new row needs a line in the hashes file (VTEST_DUMP=DIR writes the programs for clang)
 src/tools/gen-x86stencils.py        # the x86 builtins as clang's machine code (frontend/x86-stencil-names.h, arch/x64/codegen/x86-stencils.h; needs clang 23, llvm-objdump-23 and `cmake --build --preset vcc` for the .td reader; ~20 s)
 src/scripts/vcc-f80.sh [N]                # x87 long double folding (include/common/softfloat.h) vs this x86-64 host's FPU (~3 s)

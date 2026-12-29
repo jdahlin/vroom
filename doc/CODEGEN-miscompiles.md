@@ -67,6 +67,7 @@ Template:
 | A multi-result instruction's outputs are live from the instruction, in the liveness model | 2026-12-15 | see PLAN-invariants.md |
 | A checker that does not share the checked code's view | 2026-12-15 | see PLAN-invariants.md |
 | The layout of an instruction's data is said by the instruction, not by the type of an operand that a rewrite may replace | 2026-12-29 (switch over a pointer) | one function answers for a switch; the width in the switch itself is open |
+| An instruction with an operand only one of its encodings can hold names that encoding | 2026-12-29 (scalar compare) | open: `vexforms.h` is a list, and a missing row is silent |
 
 ## Entries
 
@@ -2975,3 +2976,17 @@ Template:
   the deleted `operator==` without it.
 - **Class**: an order that the ABI fixes, taken from the order of the implementation.
 - **Structure**: clang's tests of virtual tables compared by the entries of the table, as `cxx-mangle` does symbols.
+
+### 2026-12-29 A scalar compare's predicate loses its high bits in an AVX function
+- **Symptom**: `_mm_cmp_sd` and `_mm_cmp_ss` with a predicate from 8 to 31 (`_CMP_GE_OS`, `_CMP_EQ_UQ`, ...) gave the answer of
+  the predicate's low three bits.  Every level, C and C++.  Without AVX such a predicate was accepted, for the packed compares too.
+- **Reduced**: `test/cxx/run/x86-scalar-compare-predicates.cpp`; found by `vtest x86-headers`, the first test of these rows.
+- **Root cause**: `cmpss` and `cmpsd` were not in `vexforms.h`, so an AVX function had their legacy encoding, which reads three
+  bits of the predicate.  `cmpps` and `cmppd` were there.
+- **Why nothing caught it**: a missing row there costs a register copy, not correctness, for every other instruction; and the
+  recorded cases of these builtins had small predicates.
+- **Fix and test**: the two rows, and a predicate past 7 without AVX is an error, as clang's.  The run test fails without the rows;
+  `x86target`'s `compare-predicate-without-avx` has the error.
+- **Class**: an instruction whose two encodings do not mean the same, chosen as if they did.
+- **Structure**: an instruction with an operand only one encoding can hold names that encoding (open: the encoder reads the
+  text and cannot refuse the predicate).

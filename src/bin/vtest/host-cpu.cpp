@@ -27,7 +27,7 @@ struct Bit {
     State state;
 };
 
-constexpr std::array<Bit, 72> bits = {{
+constexpr std::array<Bit, 74> bits = {{
     {.name = "sse",
      .leaf = 1,
      .subleaf = 0,
@@ -93,6 +93,18 @@ constexpr std::array<Bit, 72> bits = {{
      .subleaf = 0,
      .reg = 2,
      .bit = 30,
+     .state = State::None},
+    {.name = "popcnt",
+     .leaf = 1,
+     .subleaf = 0,
+     .reg = 2,
+     .bit = 23,
+     .state = State::None},
+    {.name = "lzcnt",
+     .leaf = 0x80000001,
+     .subleaf = 0,
+     .reg = 2,
+     .bit = 5,
      .state = State::None},
     {.name = "fma",
      .leaf = 1,

@@ -21,7 +21,7 @@ if(NOT VCC_VBUILD) # (cmake/vbuild-vccrt.cmake)
 endif()
 file(GLOB vtest_check_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/check*.cpp") # a check is one file, self-registering
 list(FILTER vtest_check_files EXCLUDE REGEX "check-forked-") # (the two ways to run a case in a process of its own: one is chosen below)
-set(vtest_files bin/vtest/vtest.cpp bin/vtest/fpu-state.cpp bin/vtest/asm-shapes.cpp bin/vtest/suite.cpp bin/vtest/run-record.cpp
+set(vtest_files bin/vtest/vtest.cpp bin/vtest/fpu-state.cpp bin/vtest/asm-shapes.cpp bin/vtest/suite.cpp bin/vtest/run-record.cpp bin/vtest/x86-table.cpp
     bin/vtest/named-run.cpp bin/vtest/test-list.cpp bin/vtest/text.cpp bin/vtest/cli.cpp bin/vtest/option.cpp bin/vtest/fixture.cpp bin/vtest/collector.cpp bin/vtest/directive.cpp bin/vtest/vir-diff.cpp bin/vtest/vir-functions.cpp bin/vtest/virtest-text.cpp
     bin/vtest/run-definitions.cpp bin/vtest/collect.cpp bin/vtest/host.cpp bin/vtest/wasm-target.cpp bin/vtest/wasm-module.cpp bin/vtest/host-cpu.cpp
   bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/verify-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/object-check.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema-inventory.cpp

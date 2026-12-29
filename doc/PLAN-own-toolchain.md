@@ -2,7 +2,8 @@
 
 Open steps with an issue: [#2064](https://github.com/jdahlin/vroom/issues/2064), [#2117](https://github.com/jdahlin/vroom/issues/2117), [#2118](https://github.com/jdahlin/vroom/issues/2118).
 
-Status (2026-12-29): OT0, OT2 and OT3 are done for x86-64 (`vtest own-toolchain`), and OT1; the others are open.
+Status (2026-12-29): OT0 to OT4 are done for x86-64 (`vtest own-toolchain`, `vtest x86-headers`); arm64 (OT5, OT6), the default (OT7)
+and AVX-512 (OT8) are open.
 
 A program built by vroom should need nothing of an installed GCC or clang.  The compiler's
 headers, the startup objects, libgcc's helpers and the unwinder become our own, written from
@@ -47,7 +48,7 @@ More exists than the Linux link uses.  Measured on x86-64, Debian's GCC 15 and c
 | Part | Taken from GCC or clang today | Ours |
 |---|---|---|
 | Language headers | All but `<stdatomic.h>` | `headers/freestanding/` has all of them, with libc's conventions (OT1); used for Windows and macOS, and on Linux by `vtest own-toolchain` until OT7 |
-| x86 intrinsics | All | Types, fences, MXCSR and cpuid: what `<windows.h>` reaches |
+| x86 intrinsics | All | `headers/x86/`: SSE to SSE4.2, AVX, AVX2, FMA, F16C, BMI, AES, PCLMUL: 909 intrinsics, from a table (OT4) |
 | Arm intrinsics | What ours lack | `<arm_neon.h>` with what the kernel uses, small `<arm_acle.h>`, `<arm_sve.h>`, `<arm_sme.h>` |
 | `crtbegin*.o`, `crtend*.o` | All | What they did, in `libvcc.a` (`runtime/linux/dso-handle.c`, OT2) |
 | libgcc | All | `libvcc.a`: all that the code generator and the C and C++ libraries call (OT2) |
@@ -68,8 +69,7 @@ exception thrown through three frames.
 
 Linked by vlink the five run too (the one with a shared libstdc++ since OT3).
 
-With v++ and vlink, `vtest own-toolchain` has 25 programs: 23 pass and 2 stop at the headers' intrinsics
-(OT4).
+With v++ and vlink, all of `vtest own-toolchain`'s programs pass on x86-64, with nothing expected to fail.
 
 **Helpers demanded.**  `libvcc.a` has every helper that v++ calls and that `libc.a`, `libm.a`,
 `libstdc++.a`, `libc++.a` and `libc++abi.a` want.  229 of libgcc's names are decimal floating point
@@ -145,6 +145,11 @@ name has one source and a test can walk the table.  An intrinsic with a plain me
 in vector operators, which the optimizer sees; the others use the builtins the front ends have.  The
 generator is C++ below `vtest --gen`, not a script.
 
+For x86 the table is `src/headers/x86-intrinsics.txt`, which says its own format, and `vtest --gen x86-headers` writes
+`src/headers/x86/`.  Left out: the `__m64` intrinsics (MMX; nobody asks for them), Intel's vector mathematics library, AVX-512 and
+the later 256-bit families (OT8).  `v++ -fsyntax-only` of `<immintrin.h>` takes 6 ms in C and 16 ms in C++; with clang's headers 22
+and 108, which have AVX-512 too.
+
 **Where they are found.**  The headers are looked for in the source tree today (`VCC_INCDIR`).  They and
 the archives go in one directory found from the running program, which is also what a package needs
 (gate G9).
@@ -179,7 +184,9 @@ OT7 waits for #1775.
   are recorded (`digests.h`) and checked by `vtest own-toolchain`; the comparison with compiler-rt and
   libgcc is made by hand when a helper is added.
 - **Intrinsics**: from the table, one case for each row, run on recorded inputs at `-O0` to `-O3`
-  (`vtest x86-intrinsics` has the form).  A row for a processor the machine does not have is compiled only.
+  (`vtest x86-headers`), from C and C++.  The digests of the results are recorded from clang 23's headers and from
+  GCC 15's, which agree on all 883; the 26 rows whose result the guide leaves open, or that read the machine's state, are called
+  only.  A row for a processor the machine does not have is compiled only.
 - **Unwinder**: `vtest own-toolchain`: call frame information made to be difficult (`frames.c`), a signal
   handler, a frame with no entry (which ends in `terminate`), `pthread_cancel`, two images.
 - **Bad input**: the unwinder reads tables from other people's objects; `fuzz-unwind` fuzzes its reader.
