@@ -1,6 +1,6 @@
 /* cxx-run-flags: -fwrapv */
 /* -fwrapv: a sum that overflows wraps round, and no rule may take it for one that does not
-   (sema2's lowering marked it so whatever the option said). */
+   (sema's lowering marked it so whatever the option said). */
 constexpr int most = __INT_MAX__;
 constexpr int least = -most - 1;
 

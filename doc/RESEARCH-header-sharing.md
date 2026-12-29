@@ -1,6 +1,6 @@
 # Research: sharing header work between C++ translation units
 
-Status (2026-12-26): research.  Nothing here is built on `sema2/`; every C++ mechanism below
+Status (2026-12-26): research.  Nothing here is built on `sema/`; every C++ mechanism below
 went with vccd (2026-12-14) or with the first analysis (2026-12-25).  This collects what each
 attempt measured and why it ended, what is left of them in the tree, and what the next attempt
 should be.  It adds to [PLAN-cxx-prefix.md](PLAN-cxx-prefix.md) (the last design, as it was) and
@@ -29,8 +29,8 @@ compare within a row or a table, not between attempts.
 5. **None of it was designed into the analysis.**  Each attempt found the first analysis'
    writes by trapping them (`mprotect`, soft-dirty bits) and patched tables one by one; a new
    member that was not added to the sharing list was a silent miscompile.  That is the
-   reason to decide the next attempt now, while `sema2/`'s tables are still few.
-6. **Recommended:** rebuild the shared prefix on sema2: the stop between prefix and file at
+   reason to decide the next attempt now, while `sema/`'s tables are still few.
+6. **Recommended:** rebuild the shared prefix on sema: the stop between prefix and file at
    a top-level declaration, a fork per file first, the include check from the start, system
    headers first; threads over a frozen base only if the fork's numbers ask for it.
    Per-header units that compose stay the end state and are not the next step.  Section 7;
@@ -311,13 +311,13 @@ instantiation; lazy lowering of prefix functions; `vbuild --shared-prefix` with 
 headers (`prefix.cpp`, `scan.cpp`); the test suite (`suite-cxx-prefix.cpp` and
 `src/test/cxx/prefix` at `289b103f21`).
 
-## 6. sema2 and sharing
+## 6. sema and sharing
 
 Read in the source at `18640d949a`; nothing was run.
 
 **For it:**
 - One owner.  `Analysis::State` holds a `Context`, which holds `Storage` by value
-  (`sema2/storage/storage.h`): 35 `Table`s and 6 `List`s, records referring to each other
+  (`sema/storage/storage.h`): 35 `Table`s and 6 `List`s, records referring to each other
   by typed 32-bit `Index<Tag>`.  The first analysis had about 250 members in one class.
 - No `const_cast` in the front end; one `thread_local` (`syntax_ambient`); two writable
   globals (`heap_calls`, `process_ends_after_job`).
@@ -333,7 +333,7 @@ Read in the source at `18640d949a`; nothing was run.
 
 | | What | Where | What sharing needs |
 |---|---|---|---|
-| 1 | No stop: the whole file is parsed, then analysed, then lowered | `driver/compile.cpp:304, 389, 400` | the cursor PLAN-sema2.md plans (`flush_through`), which names the header boundary as a use and is not written |
+| 1 | No stop: the whole file is parsed, then analysed, then lowered | `driver/compile.cpp:304, 389, 400` | the cursor PLAN-sema.md plans (`flush_through`), which names the header boundary as a use and is not written |
 | 2 | `Table` is an `OwnedArray`: `realloc`, records move | `storage/table.h:146` | a base that stays where it is while a unit appends: reserved address space (`StableArray`), not a compare per read |
 | 3 | Ten `unordered_map`s in `Storage` (`names`, `hidden_names`, `label_names`, ...) and more in `Context` | `storage/storage.h` | allocate, hold pointers, cannot be frozen or read in place: own-first, base-second tables (lesson 3) |
 | 4 | Adding a name to an existing namespace writes old records: the previous member's `next`, the scope's `first`/`last`, the same-name chain's tail, a bloom word per scope | `context/context.cpp:701-824` | the largest writer of attempt 10 again (bindings 916 MB, chains 379 MB); scopes need a base part and a unit part |
@@ -353,7 +353,7 @@ The difference is that here they can be counted in one file.
 |---|---|---|---|---|
 | A | Nothing beyond the header cache | none; preprocessing is 19-35 % and already shared in one process | none | R24-168's leftovers to delete |
 | B | Fork after a prefix (attempts 5, 7) | 8-10 times clang on Skia, proven | least code: the stop, the worker, the include check.  Linux only; a fork of a threaded vbuild deadlocked; 9-10 s of system time in 30 | no step toward sharing more than a prefix |
-| C | Threads over a frozen base (attempt 10) on sema2 | the same, 1.3-1.6 times better at the ceiling, and portable | rows 1-9 of section 6; lost to fork above load 8 | the storage every later step needs |
+| C | Threads over a frozen base (attempt 10) on sema | the same, 1.3-1.6 times better at the ceiling, and portable | rows 1-9 of section 6; lost to fork above load 8 | the storage every later step needs |
 | D | A trie of prefixes (HU5), on top of C | cold builds without a learning build; files that cannot take the common prefix take a shorter one | choosing the prefixes; memory per node | |
 | E | Header units that compose (attempt 6's goal, HU6) | the file's own meaning, no forced prefix, 17-80 times ceiling | row 10, build-wide identifiers, merging what two units both declare; what clang's modules spend their bugs on | the end state |
 | F | An image on disk (attempt 9) | the only one that helps `ninja` + `v++`, one process per file | a heap of our own, fixed addresses, a non-PIE binary; 3 times clang's PCH size | serves PCH users, not vbuild |
@@ -362,12 +362,12 @@ The difference is that here they can be counted in one file.
 
 1. **Lowering by use** (row 9).  *Measured afterwards and dropped* (PLAN-header-sharing.md,
    HS0): lowering, code and the object of a file that uses nothing of ten large headers are
-   0.26 % of its instructions, the walk itself 0.01 %.  sema2 already emits inline functions
+   0.26 % of its instructions, the walk itself 0.01 %.  sema already emits inline functions
    where they are used, which was the first analysis' cost.  What is left of this step is
    one measurement after the stop exists (HS2).
 2. **The stop** (row 1): `flush_through` at a top-level declaration, driven first by
    `-include`, so that "analysed up to here" is a state the driver can name.  Byte-identical
-   objects with and without the stop is the test.  This is also what PLAN-sema2.md wants for
+   objects with and without the stop is the test.  This is also what PLAN-sema.md wants for
    the parser's questions.
 3. **`Storage` that can be sealed** (rows 2-6, 8).  Tables in reserved address space; maps
    replaced by index tables with an own and a base level; scopes with a base part and a
@@ -388,15 +388,15 @@ speed without vbuild.
 **Revised the same day**, when the order was planned with simplicity as the rule
 ([PLAN-header-sharing.md](PLAN-header-sharing.md)): B comes before step 3.  The fork needs
 no change to `Storage`, proves the stop, the include check and vbuild's choice of headers
-on sema2, and is the reference that a threaded version is tested against, as it was in
+on sema, and is the reference that a threaded version is tested against, as it was in
 attempt 10.  Step 3 is then a decision taken with B's numbers (HS6), not a prerequisite.
 
-If step 3 is judged too large for what sema2 still has to finish, the honest alternative is
+If step 3 is judged too large for what sema still has to finish, the honest alternative is
 A plus deleting the leftovers, not B.
 
 ## 8. Decisions for the owner
 
-- **D1. Whether header sharing is rebuilt now or after sema2's gates.**  Steps 1 and 2 are
+- **D1. Whether header sharing is rebuilt now or after sema's gates.**  Steps 1 and 2 are
   worth doing either way.  Step 3 changes `Storage`, and costs less the earlier it is done.
 - **D2. The leftovers of R24-168.**  Recommended: keep the preprocessor's part (`main_enter`,
   `prefix_share`, `prefix_hide`: it is the include check and is complete), delete

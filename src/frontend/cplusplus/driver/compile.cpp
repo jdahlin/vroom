@@ -16,7 +16,7 @@ module cplusplus;
 
 import :internal;
 import :context;
-import :sema2;
+import :sema;
 
 extern "C++" {
 #include "../dump/dump.h"
@@ -201,7 +201,7 @@ static void compile_predefines(const CplusplusCompileOptions *o,
 
 /* the unit's messages in the toolchain's own diagnostic engine (diag/), which
    quotes the source line under each in the style and colours asked for */
-class Reporter final : public sema2::DiagnosticSink
+class Reporter final : public sema::DiagnosticSink
 {
   public:
     Reporter(pp::Context *p, const SourceFiles &files) : p(p), files(files)
@@ -233,7 +233,7 @@ class Reporter final : public sema2::DiagnosticSink
         diagnostics.messages.clear();
     }
 
-    /* sema2's, as each is made */
+    /* sema's, as each is made */
     void report(const Report &made) override
     {
         diag::Record *d = diag::record_text_begin(
@@ -613,7 +613,7 @@ struct PrefixReached {
 static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
                          TokenStream &tokens, DiagnosticConsumer &diagnostics,
                          Parse &parse, Reporter &reporter,
-                         sema2::Analysis &analysis, LeadingPart &part,
+                         sema::Analysis &analysis, LeadingPart &part,
                          PrefixReached &reached)
 {
     if (o->prefix_watch) {
@@ -717,7 +717,7 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
        the parse is over, but for what the boundary has it analyse) */
     Reporter reporter(p, tokens.files);
     diag::fatal_returns_set(pp::diagnostics(p), false);
-    sema2::Analysis analysis(
+    sema::Analysis analysis(
         *parse.parser, reporter,
         {.statistics = tokens.files.behavior.analysis_statistics,
          .errfd = o->errfd});

@@ -239,9 +239,9 @@ static bool x86_builtin_is_implemented(const char *name, size_t length)
 {
     std::string_view asked(name, length);
     return std::ranges::any_of(
-        sema2::x86_builtin_table,
+        sema::x86_builtin_table,
         [&](std::string_view spelling) { return spelling == asked; },
-        &sema2::BuiltinDescriptor::spelling);
+        &sema::BuiltinDescriptor::spelling);
 }
 
 /* <arm_acle.h>'s functions that clang has as library builtins, on arm only */

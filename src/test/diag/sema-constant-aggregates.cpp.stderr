@@ -1,0 +1,31 @@
+sema-constant-aggregates.cpp:14:15: error: constexpr function never produces a constant expression [dcl.constexpr]
+   13 | Point variable{1, 2};
+      |       - declared here
+   14 | constexpr int reads()
+      |               ^
+   15 | {
+   16 |     return variable.x;
+      |            - read of non-constexpr variable 'variable' is not allowed in a constant expression
+sema-constant-aggregates.cpp:16:12: note: read of non-constexpr variable 'variable' is not allowed in a constant expression
+sema-constant-aggregates.cpp:13:7: note: declared here
+sema-constant-aggregates.cpp:20:12: warning: expression result unused [-Wunused-value]
+   20 |     origin.x;
+      |            ^
+sema-constant-aggregates.cpp:23:15: error: constexpr variable 'a' must be initialized by a constant expression [dcl.constexpr]
+   23 | constexpr int a = variable.y;
+      |               ^   - read of non-constexpr variable 'variable' is not allowed in a constant expression
+sema-constant-aggregates.cpp:23:19: note: read of non-constexpr variable 'variable' is not allowed in a constant expression
+sema-constant-aggregates.cpp:13:7: note: declared here
+   13 | Point variable{1, 2};
+      |       ^
+sema-constant-aggregates.cpp:24:15: error: constexpr variable 'b' must be initialized by a constant expression [dcl.constexpr]
+   24 | constexpr int b = reads();
+      |               ^   - in call to 'reads()'
+sema-constant-aggregates.cpp:16:12: note: read of non-constexpr variable 'variable' is not allowed in a constant expression
+   16 |     return variable.x;
+      |            ^
+sema-constant-aggregates.cpp:24:19: note: in call to 'reads()'
+sema-constant-aggregates.cpp:13:7: note: declared here
+   13 | Point variable{1, 2};
+      |       ^
+1 warning and 3 errors generated.

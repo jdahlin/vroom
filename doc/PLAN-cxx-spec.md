@@ -7,7 +7,7 @@ preprocessor (`src/frontend/pp/`); the state of the rest is in [STATUS.md](STATU
 
 - **Layout mirrors the standard.**  `src/frontend/cplusplus/<clause>/<stable
   name>.cpp` is one subclause: `lexer/integer-literal.cpp` is `[lex.icon]`.  A clause's
-  parser is under `parser/`, its analysis under `sema/` and `sema2/`.  A subclause too small
+  parser is under `parser/`, its analysis under `sema/`.  A subclause too small
   for a file goes into its parent's.  Shared declarations: the public
   `src/include/frontend/cplusplus/cplusplus.h`, the internal
   `internal.cppm`.

@@ -136,7 +136,7 @@ against "refactors should cut lines"; `rules/declaration/simple-declaration.cpp`
 **SA11 (low) The parser asks which analysis runs.** c7b2cd8d78, 585b82e4bd:
 `parser/declaration/attribute-specifier.cpp:64` (`tokens.files.behavior.sema2`) decides how `annotate` and
 thread-safety attribute arguments are parsed. A migration state, but it is a new coupling made on the day:
-the syntax tree of one source now differs by `-fsema2`. KNOWN in spirit (doc/PLAN-sema2-migration.md).
+the syntax tree of one source now differs by `-fsema2`. KNOWN in spirit (doc/PLAN-sema-migration.md).
 
 ### OWNERSHIP
 

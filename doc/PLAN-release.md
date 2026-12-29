@@ -112,4 +112,4 @@ Windows and the sanitizer builds were not run for this table.
 | G9 | - | packages, tarballs, the licence review of generated tables |
 
 The largest open question is C++: how much of C++11 to C++17 and of the Windows and
-macOS targets 1.0 needs (PLAN-sema2-migration.md, "What went with sema1").
+macOS targets 1.0 needs (PLAN-sema-migration.md, "What went with the first analysis").

@@ -251,4 +251,5 @@ set(unit_targets ${unit_targets} unit-stable-memory-test)
 
 add_custom_target(unit-tests DEPENDS ${unit_targets})
 vcc_add_test(NAME unit-tests-build COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target unit-tests)
-vcc_test_properties(unit-tests-build PROPERTIES FIXTURES_SETUP unit-tests LABELS "unit;arm64;generic" TIMEOUT 1800)
+vcc_test_properties(unit-tests-build PROPERTIES FIXTURES_SETUP unit-tests LABELS "unit;arm64;generic" TIMEOUT 1800
+  RESOURCE_LOCK build-tree) # (the tests of ci-tests.cmake that build take it too)

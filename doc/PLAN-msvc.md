@@ -8,8 +8,8 @@ the applicable test suites. MSVC on the Windows VM is the reference for ABI
 and behavior; clang's MSVC target is a second oracle. The product must not
 require clang or LLVM at runtime.
 
-**State (2026-12-26): C++ on sema2 makes code for Windows.**  Microsoft's names
-(`sema2/lower/microsoft-*.cpp`, SPEC-msvc-mangling.md), member functions' class results, constructors' and destructors'
+**State (2026-12-26): C++ on sema makes code for Windows.**  Microsoft's names
+(`sema/lower/microsoft-*.cpp`, SPEC-msvc-mangling.md), member functions' class results, constructors' and destructors'
 symbols and results, array cookies, class layout (SPEC-msvc-layout.md), virtual tables, thunks, type information, and the
 initialization and destruction of global, inline and `thread_local` variables ([msvc.initializer]) and exceptions
 ("Exceptions on the MSVC ABI" below) are made and tested; what is refused is in `src/test/cxx/target/msvc-refused.cpp`.  Those were written on the first
@@ -148,7 +148,7 @@ tests of `src/test/common` and `src/test/port` there (`src/scripts/msvc-unit-tes
 
 ## CI on a Windows runner (`.github/workflows/msvc.yml`)
 
-Status 2026-12-26: all of its jobs run again, with sema2 (they were off from 2026-12-21).  All 818 sources compile and
+Status 2026-12-26: all of its jobs run again, with sema (they were off from 2026-12-21).  All 818 sources compile and
 `vxx-self.exe` links with no symbol missing.  Under Wine it compiles the selected programs of `cxx/run`, and they pass; of
 all 3396 selectable ones, compiled on Linux at the job's flags and linked by lld-link, one fails, on a function that Wine
 does not have (`csqrtl`).  A new program shifts the selection, so run them all after changing one:
@@ -190,7 +190,7 @@ layout refused.
 A throw crosses object files of both compilers, in both directions, and the state of Microsoft's library
 (`std::current_exception`, `std::uncaught_exceptions`, `throw;` in a function a handler calls) is one.
 
-**Thrown** (`sema2/lower/microsoft-exceptions.cpp`): what cl emits, a call of `_CxxThrowException` with the object, which is in
+**Thrown** (`sema/lower/microsoft-exceptions.cpp`): what cl emits, a call of `_CxxThrowException` with the object, which is in
 the frame that throws, and its `ThrowInfo` ([msvc.throw]).  cl's handlers copy and destroy the object by that.
 
 **Caught:** not cl's tables (`__CxxFrameHandler3`), whose handlers and cleanups are functions of their own, but the landing pads

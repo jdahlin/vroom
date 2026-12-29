@@ -1,7 +1,0 @@
-sema2-microsoft-alloca.cpp:3:18: error: definition of builtin function '_alloca' [ext:gnu_library_builtins]
-    3 | extern "C" void *_alloca(unsigned long long)
-      |                  ^
-sema2-microsoft-alloca.cpp:9:18: error: conflicting types for '_alloca' [ext:gnu_library_builtins]
-    9 | extern "C" char *_alloca(int);
-      |                  ^
-2 errors generated.

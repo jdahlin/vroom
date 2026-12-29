@@ -33,7 +33,7 @@ falls in one of six classes:
 | B. **Parallel code that drifts** | that guard on x86-64 only; returns-twice names listed three times; eight store-forwarding and dead-store mechanisms (fewer now) |
 | C. **A check that shares the checked code's view** | `-fvir-check` silent on liblzma |
 | D. **Weak types at interfaces** | a block passed as a span length; a 16-element buffer overrun; upper bits of a register assumed |
-| E. **State saved by hand** | 35 members of the analysis saved, others not; refusals cut off in trials; a list grown inside its own loop; sema2's on-demand definitions inheriting the state of their use (2026-12-24, TODO.md) |
+| E. **State saved by hand** | 35 members of the analysis saved, others not; refusals cut off in trials; a list grown inside its own loop; sema's on-demand definitions inheriting the state of their use (2026-12-24, TODO.md) |
 | F. **Unbounded resources** | recursion without a bound (robustness R3) |
 
 ## Rules

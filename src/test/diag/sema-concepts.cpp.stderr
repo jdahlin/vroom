@@ -1,0 +1,25 @@
+sema-concepts.cpp:7:36: error: atomic constraint must be of type 'bool' (found 'unsigned long') [temp.constr.atomic]
+    7 | template <class T> concept wrong = sizeof(T);
+      |                                    ^
+sema-concepts.cpp:8:15: error: static assertion failed [dcl.pre]
+    6 | template <class T> concept integral = __is_integral(T);
+      |                                       - because '__is_integral(double)' evaluated to false
+    7 | template <class T> concept wrong = sizeof(T);
+    8 | static_assert(integral<double>);
+      |               ^ because 'double' does not satisfy 'integral'
+sema-concepts.cpp:8:15: note: because 'double' does not satisfy 'integral'
+sema-concepts.cpp:6:39: note: because '__is_integral(double)' evaluated to false
+sema-concepts.cpp:10:9: error: no matching function for call to 'f' [over.match.viable]
+   10 | int x = f(1.0);
+      |         ^
+sema-concepts.cpp:16:1: error: constraints not satisfied for class template 'Box' [with T = double] [temp.names]
+   12 |     requires integral<T>
+      |              - because 'double' does not satisfy 'integral'
+  ...
+   16 | Box<double> box;
+      | ^
+sema-concepts.cpp:12:14: note: because 'double' does not satisfy 'integral'
+sema-concepts.cpp:6:39: note: because '__is_integral(double)' evaluated to false
+    6 | template <class T> concept integral = __is_integral(T);
+      |                                       ^
+4 errors generated.

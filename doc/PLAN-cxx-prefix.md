@@ -2,7 +2,7 @@
 
 Status (2026-12-25): removed.  It was built on the first C++ analysis and went with it; `-fcxx-prefix=` and `vbuild
 --shared-prefix` are errors.  The code is at commit `289b103f21`.  What follows describes it as it was, for whoever builds
-it again on `sema2/`.  This replaces `PLAN-cxx-snapshot.md`: of its steps
+it again on `sema/`.  This replaces `PLAN-cxx-snapshot.md`: of its steps
 CS1-CS8 the parts below are open, the rest is done or no longer applies (vccd, which ran
 the workers, is gone); git history has its measurements.
 
@@ -51,8 +51,8 @@ uses them ([OPTIMIZATION.md](OPTIMIZATION.md)).
   files compiled without it: they get the prefix's time, not their own.  Nothing checks it
   (found by reading; `v++ -fcxx-prefix=` accepts such a header).
 - **CS11. A registered test of `vbuild --shared-prefix`.**
-- **`sema2`** needs the same stop between the prefix and the file, or the feature goes
-  when it becomes the default ([PLAN-sema2-migration.md](PLAN-sema2-migration.md)).
+- **`sema`** needs the same stop between the prefix and the file, or the feature goes
+  when it becomes the default ([PLAN-sema-migration.md](PLAN-sema-migration.md)).
 
 ## Decisions for the owner
 

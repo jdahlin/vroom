@@ -81,13 +81,13 @@ two differ.
 | `cplusplus-headers` | `include/frontend/cplusplus/`, `frontend/cplusplus/internal.cppm` | lex, frontend-tables, diag, pp, c |
 | `cplusplus-lexer` | `lexer/` | those of `cplusplus-headers`, and it: so every row below |
 | `cplusplus-parser` | `parser/`, `intro/`, `ext/`, `pragmas/`, `diff/` | the lexer |
-| `sema2/syntax` | `sema2/syntax/` | |
-| `sema2/model` | `sema2/model/` | |
-| `sema2/storage` | `sema2/storage/` | model |
-| `sema2/context` | `sema2/context/`, `sema2/diagnostic-sink.h` | syntax, model, storage |
-| `sema2/rules` | `sema2/rules/` | syntax, model, context |
-| `sema2/lower` | `sema2/lower/` | model, storage, context; vir, obj, codegen |
-| `cplusplus` | `driver/`, `dump/`, `sema2.cpp` | all above |
+| `sema/syntax` | `sema/syntax/` | |
+| `sema/model` | `sema/model/` | |
+| `sema/storage` | `sema/storage/` | model |
+| `sema/context` | `sema/context/`, `sema/diagnostic-sink.h` | syntax, model, storage |
+| `sema/rules` | `sema/rules/` | syntax, model, context |
+| `sema/lower` | `sema/lower/` | model, storage, context; vir, obj, codegen |
+| `cplusplus` | `driver/`, `dump/`, `sema.cpp` | all above |
 | `rust` | `frontend/rust/` | vir, lex, frontend-tables, pp, c, codegen |
 | `driver` | `driver/` | all above |
 | `programs` | `bin/` | all |

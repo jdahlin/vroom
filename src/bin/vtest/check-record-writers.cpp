@@ -1,7 +1,7 @@
 /*
- * vtest --check cxx-record-writers: sema2's owned records are written by their owner alone
+ * vtest --check cxx-record-writers: sema's owned records are written by their owner alone
  * (doc/STYLE-sema.md), and DeclarationRules, which most rules construct, holds the context
- * alone and is defined in rules/declaration/ (doc/PLAN-sema2-declarations.md, D7).  Which directory of sema2 may include which is vtest --check layering's.
+ * alone and is defined in rules/declaration/ (doc/PLAN-sema-declarations.md, D7).  Which directory of sema may include which is vtest --check layering's.
  */
 #include <array>
 #include "source-check.h"
@@ -13,17 +13,17 @@ namespace
 {
 
 constexpr std::array<const char *, 3> suffixes = {".cpp", ".h", ".inc"};
-constexpr const char *sema2_root = "src/frontend/cplusplus/sema2/";
+constexpr const char *sema_root = "src/frontend/cplusplus/sema/";
 
-/* sema2's records with one writer (doc/STYLE-sema.md, "Give each decision an
+/* sema's records with one writer (doc/STYLE-sema.md, "Give each decision an
    owner"): the text that writes the field appears in the owner alone (a
    file, or every file under a directory ending in '/') */
-struct Sema2Writer {
+struct SemaWriter {
     const char *writes;
     const char *owner;
     const char *why;
 };
-constexpr std::array<Sema2Writer, 19> sema2_writers = {{
+constexpr std::array<SemaWriter, 19> sema_writers = {{
     {.writes = "cc::RawRelocation",
      .owner = "lower/back-end.",
      .why = "lowering stores addresses in ObjectData; the C unit's record is "
@@ -243,7 +243,7 @@ int shared_fields(Context &c, const SourceFile &f)
             continue;
         c.print("%s:%d: `%.*s`: %s holds the context alone: an operation's "
                 "state is its own or an argument "
-                "(doc/PLAN-sema2-declarations.md)",
+                "(doc/PLAN-sema-declarations.md)",
                 f.path, line_of(f, m.begin), static_cast<int>(m.end - m.begin),
                 m.begin, shared_class);
         fields++;
@@ -269,7 +269,7 @@ int methods_elsewhere(Context &c, const SourceFile &f)
         if (*p != '(' || is_space(*line))
             continue;
         c.print("%s:%d: defines a method of %s, whose are in %s "
-                "(doc/PLAN-sema2-declarations.md)",
+                "(doc/PLAN-sema-declarations.md)",
                 f.path, line_of(f, at), shared_class, shared_directory);
         methods++;
     }
@@ -282,17 +282,17 @@ int run_record_writers(Context &c)
     int written = 0;
     int fields = -1;
     int methods = 0;
-    size_t root = strlen(sema2_root);
+    size_t root = strlen(sema_root);
     for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
-        if (!source_suffix(f.path) || strncmp(f.path, sema2_root, root))
+        if (!source_suffix(f.path) || strncmp(f.path, sema_root, root))
             continue;
         files++;
         if (!strcmp(f.path + root, shared_header))
             fields = shared_fields(c, f);
         if (strncmp(f.path + root, shared_directory, strlen(shared_directory)))
             methods += methods_elsewhere(c, f);
-        for (const Sema2Writer &rule : sema2_writers) {
+        for (const SemaWriter &rule : sema_writers) {
             if (!strncmp(f.path + root, rule.owner, strlen(rule.owner)))
                 continue;
             const char *at = strstr(f.text, rule.writes);
@@ -309,10 +309,10 @@ int run_record_writers(Context &c)
     if (fields < 0) {
         c.print("cxx-record-writers: no class %s in %s%s: the check would "
                 "pass on an empty scan",
-                shared_class, sema2_root, shared_header);
+                shared_class, sema_root, shared_header);
         return 1;
     }
-    c.print("cxx-record-writers: %d files of sema2, %d record(s) written past "
+    c.print("cxx-record-writers: %d files of sema, %d record(s) written past "
             "their owner, %d field(s) and %d method(s) of DeclarationRules "
             "out of place",
             files, written, fields, methods);
@@ -321,7 +321,7 @@ int run_record_writers(Context &c)
 
 Check record_writers = {
     .name = "cxx-record-writers",
-    .about = "sema2's owned records are written by their owner alone; "
+    .about = "sema's owned records are written by their owner alone; "
              "DeclarationRules holds the context alone",
     .run = run_record_writers};
 CheckRegistration record_writers_registration(&record_writers);

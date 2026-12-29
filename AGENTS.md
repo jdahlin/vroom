@@ -7,7 +7,7 @@ compile server may come back on `vbuild`.
 
 **What is implemented, with numbers and gaps: `doc/STATUS.md`.**  In short:
 - The C++ front end is the primary focus.  Its semantic analysis and lowering are
-  `frontend/cplusplus/sema2/`, written for C++20 and later; older editions work less well.
+  `frontend/cplusplus/sema/`, written for C++20 and later; older editions work less well.
 - The C front end is legacy: it is kept working, new work goes into C++.
 - All code generation goes through VIR, at every level; what VIR cannot compile is an
   error, there is no fallback.
@@ -36,9 +36,9 @@ compile server may come back on `vbuild`.
   `STATUS.md` (what exists), `DECISIONS.md` (what the owner has decided),
   `PLAN-release.md` (the goal and its gates),
   `STYLE.md` and `STYLE-sema.md` (how code is written; the second before any change
-  under `sema2/`), `TESTING.md`, `BUILDING.md`, `OPTIMIZATION.md` (levels, passes,
+  under `sema/`), `TESTING.md`, `BUILDING.md`, `OPTIMIZATION.md` (levels, passes,
   `-f` options), `SPEC-vir.md` (the VIR format), `STANDARDS.md` (what we follow and
-  how code cites it), `PLAN-sema2-migration.md` (where the rewrite stands).
+  how code cites it), `PLAN-sema-migration.md` (where the rewrite stands).
 - `TODO.md`: open defects and missing features, each with how it is validated.
 - A plan holds what is left to do.  When a step is done, update its status; when a
   plan is done, delete it and move what still matters to the module's README, a
@@ -61,9 +61,9 @@ compile server may come back on `vbuild`.
   (`vtest --check layering`; the table is in `doc/PLAN-layering.md`).
 - Every file compiles alone.  A component is a C++ module (`DIR/NAME.cppm`) whose files share partitions
   (`DIR/internal.cppm`); `common` and `port` stay headers (`doc/PLAN-modules.md`).
-- C++ parsing and analysis are separate: a parser file never includes `sema2/`
-  (`vtest --check layering`).  sema2's directories include only the layers below
-  them (`doc/PLAN-sema2.md`, "Layers").
+- C++ parsing and analysis are separate: a parser file never includes `sema/`
+  (`vtest --check layering`).  sema's directories include only the layers below
+  them (`doc/PLAN-sema.md`, "Layers").
 - The C++ front end is written against the standard: cite `[label]/paragraph`.  What the
   analysis or code generation does not handle is an error that says why.
 - Developer outputs are driver options, not separate tools: `v++ -x c++ -fsyntax-only
@@ -85,7 +85,7 @@ build/linux/src/vtest --check all --check       # every source check
 build/linux/src/vtest --gen NAME --check        # a generated file is current
 cd src && cmake --workflow --preset x86         # what one CI job runs
 ```
-- Run the suites a change touches: C `vcc gcc tcc`, C++ `cxx-run sema2
+- Run the suites a change touches: C `vcc gcc tcc`, C++ `cxx-run sema
   cxx-spec cxx-mangle-unit`, VIR `vir vir-shape vir-equiv`,
   diagnostics `diag`, assembler and linker `vas-obj vlink-opts vlink-dyn`.
 - A change to code generation runs at `-O 0`, `1`, `2` and `3`, and gets a test that

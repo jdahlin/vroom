@@ -1,7 +1,7 @@
 /*
  * attribute-rules.cpp: [ext:gnu_attributes] the GNU and clang attributes that
  * have a meaning here, for the parser: where an attribute without one stands,
- * it goes on; what the meaning is, sema2/rules/declaration/attributes.cpp says.
+ * it goes on; what the meaning is, sema/rules/declaration/attributes.cpp says.
  */
 module;
 

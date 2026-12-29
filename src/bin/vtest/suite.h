@@ -298,7 +298,7 @@ struct Options {
         -1; /* --case-timeout overrides the test marker, 0 disables */
     bool why = false, list = false, bless = false, keep = false, quiet = false;
     const char *inventory =
-        nullptr; /* --inventory DIR: sema2's refusals (sema2-inventory.h) */
+        nullptr; /* --inventory DIR: sema's refusals (sema-inventory.h) */
     const char *junit = nullptr;
     const char *record =
         nullptr; /* --record DIR: the run archive, DIR/run.jsonl (run-record.h) */

@@ -859,7 +859,7 @@ void mangling_letters(Context &c, common::vector<char *> *errors)
     for (int i = 0; i < std::ssize(c.tree); i++) {
         const char *path = c.tree[i].path;
         bool wanted =
-            starts_with(path, "src/frontend/cplusplus/sema2/lower/mangling") &&
+            starts_with(path, "src/frontend/cplusplus/sema/lower/mangling") &&
             ends_with(path, ".cpp");
         if (!strcmp(path, "src/frontend/c/mangle.cpp"))
             wanted = true;
