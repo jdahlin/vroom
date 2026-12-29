@@ -15,8 +15,10 @@ namespace vir
 
 /* a call or invoke of f that is asked about */
 struct CallSite {
-    const vir::Function *f;
-    uint32_t insn;
+    const vir::Function *f = nullptr;
+    uint32_t insn = 0;
+    /* the call is in a block that is seldom reached */
+    bool cold = false;
 };
 
 struct InlineHost {

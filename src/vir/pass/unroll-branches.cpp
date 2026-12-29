@@ -171,6 +171,9 @@ bool loop_blocks(const vir::Function *f, uint32_t h, BranchLoop *loop)
 {
     const vir::Block *k = &f->blocks[h];
 
+    /* (seldom run: its size is what it costs) */
+    if (k->flags & vir::VirBlockFlagCold)
+        return false;
     loop->header = h;
     loop->entry = VIR_BLOCK_NONE;
     loop->start = 0;

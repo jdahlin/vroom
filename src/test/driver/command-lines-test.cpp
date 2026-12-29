@@ -627,7 +627,7 @@ void unimplemented_options()
          "warning: -fsanitize=undefined is not implemented yet: nothing is checked"},
         {"-flto=thin", "-fno-lto", "warning: -flto=thin is not implemented yet"},
         {"-fopenmp", "-fno-openmp", "warning: -fopenmp is not implemented yet"},
-        {"-ftrapv", "-fno-trapv", "warning: -ftrapv is not implemented yet"},
+        {"-ftrapv", "-fwrapv", "warning: -ftrapv is not implemented yet"},
         {"-fprofile-use=x", "-fno-profile-use",
          "warning: -fprofile-use=x is not implemented yet"},
         {"-ftrivial-auto-var-init=pattern", "-ftrivial-auto-var-init=zero",
@@ -664,10 +664,13 @@ void unimplemented_options()
     /* C++ has no tentative definitions */
     CHECK(run({LINUX, "-c", "-Werror", "-fcommon", "a.c"}) != 0);
     CHECK(run({LINUX, "-x", "c++", "-c", "-Werror", "-fcommon", "a.c"}) == 0);
-    /* what vcc does not know, or what changes nothing one can see, is silent */
-    CHECK(run({LINUX, "-c", "-funroll-loops", "-fno-plt", "-fnot-an-option",
+    /* what changes nothing one can see is silent */
+    CHECK(run({LINUX, "-c", "-funroll-loops", "-fno-plt",
                "-fpatchable-function-entry=2", "a.c"}) == 0);
     CHECK(!contains("messages", "warning"));
+    /* what clang does not know is an error, as clang's */
+    CHECK(run({LINUX, "-c", "-fnot-an-option", "a.c"}) != 0);
+    CHECK(contains("messages", "unknown argument: '-fnot-an-option'"));
     CHECK(run({"--target=aarch64-linux-gnu", "-c",
                "-mbranch-protection=standard", "a.c"}) == 0);
     CHECK(contains("messages",

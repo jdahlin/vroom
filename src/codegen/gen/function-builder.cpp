@@ -9,6 +9,7 @@
 
 #include "codegen/gen.h"
 #include "vir/inline.h"
+#include "vir/pass.h"
 #include "common/fail.h"
 
 namespace codegen::gen
@@ -1617,9 +1618,13 @@ void FunctionBuilder::branch_back(Label to)
                                 vir::Extra{vir::extra_add(f, &none, 1)}));
 }
 
-void FunctionBuilder::branch_if(Value condition, Label if_true, Label if_false)
+void FunctionBuilder::branch_if(Value condition, Label if_true, Label if_false,
+                                std::optional<bool> expected)
 {
-    terminate(emit<vir::Op::Brif>(0, condition, if_true, if_false));
+    uint16_t hint = 0;
+    if (expected)
+        hint = *expected ? vir::VirInsnFlagLikely : vir::VirInsnFlagUnlikely;
+    terminate(emit<vir::Op::Brif>(hint, condition, if_true, if_false));
 }
 
 void FunctionBuilder::switch_on(Value selector, Label fallback,
@@ -1694,6 +1699,12 @@ void FunctionBuilder::return_void()
 void FunctionBuilder::trap()
 {
     emit<vir::Op::Trap>(0);
+    terminated = true;
+}
+
+void FunctionBuilder::unreachable()
+{
+    emit<vir::Op::Trap>(uint16_t{vir::VirInsnFlagUnreachable});
     terminated = true;
 }
 
@@ -1921,6 +1932,18 @@ static vir::Type class_type(uint8_t piece_class)
     if (piece_class == vir::VirClassV512)
         return vir::Type::I64x8;
     return vir::Type::I64;
+}
+
+void FunctionBuilder::parameter_is_reference(Value parameter,
+                                             uint32_t alignment)
+{
+    vir::Insn &in = f->insns[parameter.id];
+
+    if (in.op != vir::Op::Param || in.type != vir::Type::Ptr)
+        return;
+    const auto log2 =
+        std::min(static_cast<uint32_t>(std::countr_zero(alignment)), 15u);
+    in.flags |= static_cast<uint16_t>(vir::VirInsnFlagNonnull | log2 << 4);
 }
 
 Value FunctionBuilder::parameter_piece(uint32_t g, uint32_t p,
@@ -2243,6 +2266,26 @@ bool FunctionBuilder::finish()
     if (frame_header)
         return frame_conversion(f, frame_header, stack_slots, &frame_bytes);
     return vir::canon(f);
+}
+
+void FunctionBuilder::mark_cold_blocks()
+{
+    bool any = false;
+
+    for (const vir::Block &block : f->blocks_range()) {
+        if (!block.insn_count)
+            continue;
+        const vir::Insn &end = f->insns[block.first + block.insn_count - 1];
+        any =
+            any || end.op == vir::Op::Trap ||
+            (block.flags & vir::VirBlockFlagLpad) ||
+            (end.op == vir::Op::Brif &&
+             (end.flags & (vir::VirInsnFlagLikely | vir::VirInsnFlagUnlikely)));
+    }
+    if (!any || !vir::cfg_build(f) || !vir::dominators_build(f))
+        return;
+    vir::PassContext pass = {};
+    vir::cold_blocks_run(f, &pass);
 }
 
 /* ---- prebuilt functions ---- */

@@ -740,6 +740,9 @@ if(vtest_dep)
   vtest_suite(speed "vtest;speed" speed -O all -d ${OUT}/vtest-out/speed)
   # opt-in: the suite needs work/testsuites and perf, so ordinary presets leave it out
   vcc_test_properties(speed PROPERTIES DISABLED TRUE)
+  # how much code files of V8 become against clang (needs work/testsuites/v8-units): opt-in as well
+  vtest_suite(code-size "vtest" code-size -d ${OUT}/vtest-out/code-size)
+  vcc_test_properties(code-size PROPERTIES DISABLED TRUE)
 endif()
 # virprove (off unless VCC_ALIVE2): wrong and right changes as in a dump, each file with the verdict it must get
 if(VCC_ALIVE2)

@@ -101,6 +101,19 @@ uint32_t value_possible_bits(const vir::Function *f, uint32_t v, unsigned depth)
             VIR_INSN_FLAG_WIDTH_LOG2(i->flags) < 2)
             return VIR_INSN_FLAG_WIDTH_LOG2(i->flags) ? 0xffff : 0xff;
         return UINT32_MAX;
+    case vir::Op::Trunc: {
+        const vir::Insn &from = f->insns[i->a];
+        const uint32_t passed = from.flags & 3;
+
+        /* (a narrow unsigned argument, extended by the caller) */
+        if (from.op == vir::Op::Param && passed &&
+            !(from.flags & vir::VirInsnFlagMs))
+            return (1u << 8 * passed) - 1;
+        return UINT32_MAX;
+    }
+    case vir::Op::Select:
+        return vir::value_possible_bits(f, i->b, depth - 1) |
+               vir::value_possible_bits(f, i->c, depth - 1);
     case vir::Op::Icmp:
     case vir::Op::Fcmp:
     case vir::Op::Carry:

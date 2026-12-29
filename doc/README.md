@@ -50,6 +50,7 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 
 - [SPEC-vir.md](SPEC-vir.md): VIR 1.0 specification
 - [OPTIMIZATION.md](OPTIMIZATION.md): Optimization levels
+- [PLAN-codegen-architecture.md](PLAN-codegen-architecture.md): Code generation: fewer, more general mechanisms, and large C++ programs (steps CA0-CA8)
 - [PLAN-vir-passes.md](PLAN-vir-passes.md): VIR's optimizer: rules for a pass, and compile time
 - [PLAN-vir-inline.md](PLAN-vir-inline.md): Inlining on VIR
 - [PLAN-vir-incremental-canon.md](PLAN-vir-incremental-canon.md): Incremental canon on VIR

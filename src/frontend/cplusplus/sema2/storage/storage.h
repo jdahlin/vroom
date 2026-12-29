@@ -702,9 +702,13 @@ struct Storage {
         /* If: [stmt.if]/2's constexpr if, its condition still
            value-dependent */
         bool constant{};
-        /* While, For: the init-statement is the condition's declaration,
-           made anew by each iteration ([stmt.while]/2) */
-        bool condition_declared{};
+        union {
+            /* While, For: the init-statement is the condition's declaration,
+               made anew by each iteration ([stmt.while]/2) */
+            bool condition_declared{};
+            /* If: of its condition */
+            Likelihood likelihood;
+        };
         union {
             /* Return: [ext:clang_musttail], its call a jump */
             bool tail{};

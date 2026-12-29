@@ -114,6 +114,8 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
             (codegen::x64_load_call_fold_at(e, k) ||
              codegen::x64_load_operand_fold_at(e, k)))
             continue; /* (its reader, later in records, reads the slot itself) */
+        if (copies && i->opcode == X64OpExt && x64_extension_test_fold_at(e, k))
+            continue;                 /* (the test reads the byte itself) */
         if (i->opcode == X64OpAlum) { /* r0 = r2 op [...]: r0 = r0 op [...] */
             if (i->registers[0] != i->registers[2])
                 o[n++] = VCC_LITERAL(

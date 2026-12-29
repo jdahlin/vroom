@@ -48,6 +48,9 @@ enum class AttributeMeaning : uint8_t {
     Discard,
     /* [dcl.attr.deprecated] */
     Deprecated,
+    /* [dcl.attr.likelihood], of statements (selection-statement.cpp) */
+    Likely,
+    Unlikely,
     NamesLock,
     MayAlias,
     /* clang's trivial_abi, of a class */

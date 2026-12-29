@@ -1474,6 +1474,19 @@ Value &Translator::parameter(const vir::Insn &in)
         effect<IR::Assume>(compare(IR::ICmp::EQ, word, extended),
                            IR::Assume::AndNonPoison);
     }
+    if (value.getType().isPtrType() && (in.flags & vir::VirInsnFlagNonnull)) {
+        IR::Type &word = int_type(64);
+        Value &address =
+            make<ConversionOp>(word, value, ConversionOp::Ptr2Addr);
+        Value &low = binary(
+            BinOp::And, address,
+            integer(word,
+                    (uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags)) - 1));
+        effect<IR::Assume>(compare(IR::ICmp::EQ, low, integer(word, 0)),
+                           IR::Assume::AndNonPoison);
+        effect<IR::Assume>(compare(IR::ICmp::NE, address, integer(word, 0)),
+                           IR::Assume::AndNonPoison);
+    }
     return value;
 }
 
@@ -1868,6 +1881,10 @@ IR::Function Translator::run()
                 ret(in);
                 break;
             case vir::Op::Trap: {
+                if (in.flags & vir::VirInsnFlagUnreachable) {
+                    unreachable();
+                    break;
+                }
                 FnAttrs attributes;
                 attributes.set(FnAttrs::NoReturn);
                 attributes.set(FnAttrs::NoThrow);

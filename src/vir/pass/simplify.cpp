@@ -960,6 +960,10 @@ void negated_branches_swap(State *state)
         use_count_increment(state, compare);
         f->insns[t].a = compare;
         std::swap(f->insns[t].b, f->insns[t].c);
+        constexpr uint16_t hints =
+            vir::VirInsnFlagLikely | vir::VirInsnFlagUnlikely;
+        if (f->insns[t].flags & hints) /* (never both) */
+            f->insns[t].flags ^= hints;
         vir::analyses_invalidate(f); /* (the preorder follows the targets') */
     }
 }
@@ -1203,6 +1207,46 @@ namespace vir
 /* one round: the simplifier, then the brifs on constants it left (or found) as brs and the
    parameters that makes trivial; *folded: a branch folded, so the parameters' values are new
    constants for another round */
+/* `(x & M) == x` asks that x has no bit outside M, `(x & ~M) == 0`: one use of x less, and the form
+   that the test of an alignment has.  The mask, which only the compare reads, is written over: in
+   front of the numbering, whose table has it by what it was. */
+static uint32_t self_masks_rewrite(vir::simplify::State *state)
+{
+    vir::Function *f = state->f;
+    const uint32_t end = f->insn_count;
+    uint32_t count = 0;
+
+    for (uint32_t q = f->constant_count; q < end; q++) {
+        if (f->insns[q].op != vir::Op::Icmp || (f->insns[q].flags & 15) > 1)
+            continue;
+        const std::array<uint32_t, 2> sides = {f->insns[q].a, f->insns[q].b};
+        for (uint32_t side = 0; side < 2; side++) {
+            const uint32_t v = sides[side], x = sides[1 - side];
+            const vir::Insn mask = f->insns[v];
+            int64_t k = 0;
+
+            if (mask.op != vir::Op::And || vir::type_is_vector(mask.type) ||
+                state->use_counts[v] != 1 || mask.a != x ||
+                !value_integer_constant(state, mask.b, &k))
+                continue;
+            const uint32_t outside = constant_integer(state, mask.type, ~k);
+            const uint32_t zero = constant_integer(state, mask.type, 0);
+            if (!outside || !zero)
+                break;
+            use_count_decrement(state, mask.b), use_count_decrement(state, x);
+            use_count_increment(state, outside),
+                use_count_increment(state, zero);
+            debug_values_forget(state, v);
+            f->insns[v].b = outside;
+            f->insns[q].a = v;
+            f->insns[q].b = zero;
+            count++;
+            break;
+        }
+    }
+    return count;
+}
+
 static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
                           bool constants_only)
 {
@@ -1230,6 +1274,9 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
     state_init(&state, f, ctx);
     state.constants_only = constants_only;
     bool has_memcmp = uses_count(&state);
+    uint32_t masks = 0;
+    if (!constants_only)
+        masks = self_masks_rewrite(&state);
 
     far_load_init(&state);
     dominator_tree_walk(&state);
@@ -1247,7 +1294,7 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
         vir::context_get()->fail = true;
         return false;
     }
-    uint32_t changes = changes_count(&state);
+    uint32_t changes = changes_count(&state) + masks;
     bool changed = changes != 0;
 
     if (!changes) {

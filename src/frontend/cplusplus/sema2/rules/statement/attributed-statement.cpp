@@ -137,8 +137,8 @@ StatementRules::attributed_statement(AttributedStatement written)
                            "'msvc::constexpr' attribute only applies to "
                            "functions and return statements");
     /* ([dcl.attr.likelihood]/1's likely with unlikely in one
-       attribute-specifier-seq is the parser's to reject: they change
-       nothing generated here) */
+       attribute-specifier-seq is the parser's to reject; an if reads them
+       of its substatements: selection-statement.cpp) */
     if (!assumptions.empty()) {
         if (!is_null_statement(parts.statement))
             return context.ill_formed(assumptions[0].name,

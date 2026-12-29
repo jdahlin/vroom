@@ -383,6 +383,8 @@ enum {
        ret: the caller reads no more than the low 1 or 2 bytes of the one value */
     VirInsnFlagNarrowByte = 1,
     VirInsnFlagNarrowHalf = 2,
+    /* param: a pointer that is not null (a reference); bits 4-7: the log2 of its alignment */
+    VirInsnFlagNonnull = 0x100,
     VirInsnFlagVol = 0x100, /* load store atomics: volatile */
     VirInsnFlagCopyVolatile =
         0x1000, /* memcpy: both sides volatile, whose bit 8 is an alignment's */
@@ -399,12 +401,14 @@ enum {
     /* br: the back edge of a source loop whose condition is not constant, in a language that
        lets such a loop be taken to end if it has no effect (C11 6.8.5p6, C++ [intro.progress]) */
     VirInsnFlagFinite = 4,
+    VirInsnFlagUnreachable =
+        1, /* trap: the program does not come here ([expr.unreachable]) */
     VirInsnFlagNegp = 1,
     VirInsnFlagNegc = 2, /* fma: the product, the addend negated */
     /* fma: of a product and a sum of the source, which may be computed apart again */
     VirInsnFlagContracted = 4
 };
-/* load store atomics: bits 0-1 log2 width, 4-7 log2 alignment */
+/* load store atomics: bits 0-1 log2 width, 4-7 log2 alignment (param has the alignment too) */
 #define VIR_INSN_FLAG_WIDTH_LOG2(fl) ((fl) & 3)
 /* Op::Barrier's flags: what it holds besides ordering memory accesses */
 enum class BarrierKind : uint16_t {

@@ -512,4 +512,72 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
     }
     return false;
 }
+
+/* Whether only "zero" and "not zero" are asked of the flags that record j writes. */
+static bool flags_tell_zero(CodegenContext *e, uint32_t j)
+{
+    X64LoweringContext *x = e->x64_context;
+
+    for (uint32_t q = j + 1; q < x->record_count; q++) {
+        const Record *r = &x->records[q];
+        const RecordEffects f = x64_record_effects(e, r);
+
+        if (f.flags & RecordEffectBarrier)
+            return false;
+        if (f.flags & RecordEffectReadsFlags) {
+            if ((r->opcode != X64OpJcc && r->opcode != X64OpSetcc &&
+                 r->opcode != X64OpCmov) ||
+                (r->condition != X64ConditionE &&
+                 r->condition != X64ConditionNe))
+                return false;
+        }
+        /* (behind a conditional jump the next one may read them still) */
+        if ((f.flags & (RecordEffectWritesFlags | RecordEffectLabel |
+                        RecordEffectCall)) ||
+            (f.branch != RecordBranchNone && r->opcode != X64OpJcc))
+            return true;
+    }
+    return true;
+}
+
+/* A bool that a call returned is 0 or 1 in one byte, and a branch on it reads that byte: testb %al, %al
+ * and no movzbl, as clang.  Only an extension the VIR lowering marked (X64ExtensionDiesAtReader); nothing
+ * between it and the test may write the register it extends. */
+VPRIV bool x64_extension_test_fold_at(CodegenContext *e, uint32_t k)
+{
+    X64LoweringContext *x = e->x64_context;
+    const Record extension = x->records[k];
+    const uint8_t r = extension.registers[0], from = extension.registers[1];
+
+    if (extension.registers[2] != X64ExtensionDiesAtReader ||
+        extension.condition || extension.shift || extension.size > 2 ||
+        r >= Xmm0 || from >= Xmm0)
+        return false;
+    for (uint32_t j = k + 1;
+         j < x->record_count && j <= k + load_operand_window; j++) {
+        Record *reader = &x->records[j];
+        const RecordEffects f = x64_record_effects(e, reader);
+
+        /* (a compare with 0 is printed as a test) */
+        const bool tests = reader->opcode == X64OpTest ||
+                           (reader->opcode == X64OpCmpi && !reader->immediate);
+        if (tests && reader->registers[1] == r) {
+            if (!flags_tell_zero(e, j))
+                return false;
+            reader->size = extension.size;
+            reader->registers[1] = from;
+            /* (a test's other operand is the same register) */
+            if (reader->registers[2] == r)
+                reader->registers[2] = from;
+            return true;
+        }
+        if (f.branch != RecordBranchNone ||
+            (f.flags &
+             (RecordEffectLabel | RecordEffectBarrier | RecordEffectCall)) ||
+            ((f.used | f.defines) & X_COPY_BIT(r)) ||
+            (f.defines & X_COPY_BIT(from)))
+            return false;
+    }
+    return false;
+}
 } // namespace codegen
