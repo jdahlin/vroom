@@ -539,6 +539,8 @@ bool Lowering::finish_body(Location at, vir::Function &built,
         context.not_yet(at, "implimits", "a function past a VIR limit");
         return false;
     }
+    if (!back_end.is_unoptimized())
+        b.mark_cold_blocks();
     codegen::gen::NamedBlocks named;
     b.take_named_blocks(named);
     named.stack_object = stack_object;
@@ -1053,6 +1055,16 @@ void Lowering::parameter_slots(Function f, const AbiSignature &abi,
         }
         Value piece = incoming[pieces];
         Scalar scalar = p.scalar;
+        /* [dcl.ref]/5: a reference is bound to an object, which is aligned as its type asks (or as the
+           typedef-name that the parameter was written with says) */
+        if (auto reference = parameter.type.as_reference()) {
+            uint32_t alignment = 1;
+            if (auto layout = context.layout(reference->referred()))
+                alignment = layout->alignment;
+            if (parameter.alias_alignment)
+                alignment = std::min(alignment, parameter.alias_alignment);
+            b.parameter_is_reference(piece, alignment);
+        }
         Value slot;
         if (parameter.name) {
             slot = local_slot(*(*variable).as_variable(), scalar, b);
@@ -1277,7 +1289,10 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         Label then = b.label();
         Label otherwise = b.label();
         Label joined = b.label();
-        branch_condition(s.condition(), true, then, otherwise, b);
+        Optional<bool> expected;
+        if (s.likelihood() != Likelihood::Unknown && !back_end.is_unoptimized())
+            expected = s.likelihood() == Likelihood::Likely;
+        branch_condition(s.condition(), true, then, otherwise, b, expected);
         if (failed)
             return;
         b.place(then);
@@ -1332,8 +1347,9 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         VBUG("a template's range-based for lowered");
     /* [dcl.attr.fallthrough]: a null statement */
     case StatementKind::Fallthrough:
-    /* (never evaluated: a hint) */
+        return;
     case StatementKind::Assume:
+        assume(*s.operand(), b);
         return;
     case StatementKind::Break:
         jump_out(true, b);

@@ -172,7 +172,7 @@ constexpr auto shapes = std::to_array<Shape>({
     {.name = "compare-extended",
      .body = "v8:i64 = ext.$0 $c;v9:i32 = icmp.$1 v8, $2;$r32 v9",
      .pools = {EXTENSIONS, CONDITIONS, EDGES},
-     .rewritten = {166}},
+     .rewritten = {374}},
     {.name = "compare-product",
      .body = "v7:i64 = ext.$0 $c;v8:i64 = $1;v9:i32 = icmp.$2 v8, $3;"
              "$r32 v9",

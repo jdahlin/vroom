@@ -737,7 +737,10 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                 f->insns[in.a].op != vir::Op::Symaddr || f->insns[in.a].b ||
                 f->insns[in.a].c)
                 continue;
-            const vir::CallSite asked = {.f = f, .insn = i};
+            const vir::CallSite asked = {
+                .f = f,
+                .insn = i,
+                .cold = (f->blocks[b].flags & vir::VirBlockFlagCold) != 0};
             const vir::Function *g =
                 host.callee(host.context, f->insns[in.a].a, &asked);
             if (!g)

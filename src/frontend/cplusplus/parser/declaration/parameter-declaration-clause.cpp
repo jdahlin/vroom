@@ -9,6 +9,7 @@
 module;
 
 #include <stddef.h>
+#include <stdint.h>
 
 module cplusplus;
 
@@ -251,6 +252,7 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
        a requires-expression's, a template-parameter's ...) */
     /* ([ext.clang] a parameter's in the earlier editions too) */
     specifiers.implicit_typename = parameters_implicit_typename;
+    const uint64_t dependent_before = names.dependent_found;
     decl_specifier_seq(specifiers, false);
     if (failed())
         return 0;
@@ -278,10 +280,16 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
        parameter is immediately after its complete template-parameter."
        (bool B = B<T>::value) */
     const bool named = facts.name && !facts.qualified_id;
+    /* [temp.dep.expr]/3: a name declared with a dependent type is
+       type-dependent, and a placeholder stands for an invented template
+       parameter ([dcl.fct]/18): X<decltype(x)>::f(&x); is a call */
+    const bool dependent =
+        specifiers.placeholder || names.dependent_found != dependent_before;
     const bool of_template =
         names.kind_of(names.current()) == ScopeKind::TemplateParameter;
     if (named && !of_template)
-        names.declare_in(names.current(), facts.name, NameKind::Other);
+        names.declare_in(names.current(), facts.name, NameKind::Other, 0,
+                         dependent);
     if (accept(PreprocessingOpOrPunc::Equal)) {
         /* [temp.res]/5: not in a default argument */
         FlagSet implicit(parameters_implicit_typename, false);
@@ -315,7 +323,8 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
             return 0;
     }
     if (named && of_template)
-        names.declare_in(names.current(), facts.name, NameKind::Other);
+        names.declare_in(names.current(), facts.name, NameKind::Other, 0,
+                         dependent);
     return finish_node(SyntaxKind::ParameterDeclaration, mark, first);
 }
 

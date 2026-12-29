@@ -107,7 +107,7 @@ From building and running them, and from the review of that change; each was tri
   pointer: with `constexpr const void *gp = &g.k;` and another conversion of the same address in the evaluation a copy is
   refused, or one too long accepted.  A class with a const member is refused ("modification of object of const-qualified type");
   a copy from a volatile object is accepted.  Clang does neither.
-- [ ] **vasm: 15 VEX instructions are not known** (`vgf2p8mulb`, `vfmadd213sd`, ...), with or without `{vex}`; **`{evex} kmovw`**
+- [ ] **vasm: 15 VEX instructions are not known** (`vgf2p8mulb`, `vgf2p8affineqb` and `vgf2p8affineinvqb`, EVEX too: libgcrypt leaves its GFNI code out, `vfmadd213sd`, ...), with or without `{vex}`; **`{evex} kmovw`**
   is given the VEX encoding without a message.
 - [ ] **C++ mangling: a designated initializer in a signature** (`decltype(init<T>(t, Y{.x = 1}))`) is written as
   `tl1YLi1EE`, clang's `tl1Ydi1xLi1EEE`: the Aggregate keeps its values, not the designators.

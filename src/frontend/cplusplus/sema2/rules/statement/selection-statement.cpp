@@ -11,12 +11,14 @@ module;
 #include <algorithm>
 #include <array>
 #include <stdint.h>
+#include <utility>
 
 module cplusplus;
 
 import :internal;
 import :context;
 import :rules_statement;
+import :rules_declaration;
 import :rules_template;
 import :rules_expression;
 import :rules_initialization;
@@ -25,6 +27,48 @@ extern "C++" {
 
 namespace cplusplus::sema2
 {
+
+/* [dcl.attr.likelihood]/1: the attribute-token of a substatement as written */
+static Likelihood written_likelihood(Context &context, SyntaxElement written)
+{
+    Likelihood found = Likelihood::Unknown;
+    if (!written)
+        return found;
+    auto attribute = [&](const syntax::SyntaxAttribute &a) {
+        auto rule = attribute_rule(context, a);
+        if (rule && rule->meaning == AttributeMeaning::Likely)
+            found = Likelihood::Likely;
+        else if (rule && rule->meaning == AttributeMeaning::Unlikely)
+            found = Likelihood::Unlikely;
+    };
+    syntax::Statement(written).visit(Overloaded{
+        [&](syntax::Statement) {},
+        [&](AttributedStatement s) {
+            syntax::each_attribute(syntax::attributed_parts(s).attributes,
+                                   attribute);
+        },
+    });
+    return found;
+}
+
+/* ... of an if's condition: the first substatement's, or the opposite of the
+   second's */
+static Likelihood condition_likelihood(Context &context,
+                                       const syntax::SelectionParts &parts)
+{
+    const Likelihood first = written_likelihood(context, parts.then);
+    if (first != Likelihood::Unknown)
+        return first;
+    switch (written_likelihood(context, parts.otherwise)) {
+    case Likelihood::Likely:
+        return Likelihood::Unlikely;
+    case Likelihood::Unlikely:
+        return Likelihood::Likely;
+    case Likelihood::Unknown:
+        break;
+    }
+    return Likelihood::Unknown;
+}
 
 /* [stmt.select]/2: "The substatement in a selection-statement (each
    substatement, in the else form of the if statement) implicitly defines
@@ -136,7 +180,9 @@ StatementRules::selection_statement(SelectionStatement written)
     Location at = context.location(written);
     if (!parts.qualifier)
         return after(at, outer,
-                     new (context) IfNode(at, init, tested, *then, otherwise));
+                     new (context)
+                         IfNode(at, init, tested, *then, otherwise, false,
+                                condition_likelihood(context, parts)));
     if (!taken_first)
         return after(at, outer,
                      new (context)

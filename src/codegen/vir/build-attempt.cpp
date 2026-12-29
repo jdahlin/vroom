@@ -186,6 +186,9 @@ static constexpr uint32_t INLINE_COST_OPTIMIZED_MAX = 45;
 static constexpr uint32_t INLINE_COST_OPTIMIZED_DECLARED_MAX = 65;
 /* what a call saves of its callee is asked up to this many times the largest */
 static constexpr uint32_t INLINE_SITE_FACTOR = 4;
+/* ... of a call in a cold block, where only size counts: about what the call takes (clang's
+   inlinecold-threshold is a fifth of its other) */
+static constexpr uint32_t INLINE_COST_COLD_MAX = 9;
 static constexpr uint32_t INLINE_COST_MEASURED_MAX = 1000;
 static constexpr uint32_t INLINE_CALLER_MAX = 40000;
 /* ... for always_inline calls */
@@ -262,6 +265,8 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
     if (e->unit->once && (e->unit->once[s] & 1) &&
         y.storage == cc::AstStorageStatic && !y.attributes->used)
         max = INLINE_COST_ONCE_MAX;
+    else if (site && site->cold)
+        max = optimized_max = INLINE_COST_COLD_MAX;
     /* (while one is measured no other's measure is asked for, so that it does
        not depend on which was first) */
     if (!always && c->prebuilt_functions->inline_cost(s) > max) {

@@ -81,6 +81,21 @@ higher: slower), and the geometric mean of each group, so that a gain in one doe
 - The references are x86-64's.  The `simd` programs fix their instruction set (AVX2, SSE4.1), so the counts do not
   depend on the machine; a C library that picks its `memcpy` by CPU still moves them a little.
 
+## Code of large programs
+
+`vtest code-size` compiles ten files of V8 at `-O2` and compares the code with clang's, by kind of instruction: all,
+moves, frame accesses, conditional branches, jumps, calls, zero extensions, those that are only tested next, and calls
+that report a failure.  A large program has no hot loop, so what `vtest speed` measures says little about it.
+```
+build/linux/src/vtest code-size -j 3          # -k scanner: one file
+build/linux/src/vtest code-size --bless       # count clang's code again (the only mode that runs clang)
+```
+A file fails when it has more instructions than its limit times clang's; lower the limit in the change that makes
+the code smaller.  The other kinds are printed and not judged.  It is not in CI: the files are in
+`work/testsuites/v8-units`, made from the V8 port's build tree (`packages/`): take a file's command from
+`ninja -t commands obj/v8_base_without_compiler/NAME.o` and run it with `-E -o NAME.ii` for `-c -o NAME.o`.  Keep the
+line markers (no `-P`): they say which code is a system header's.
+
 ## Selecting and running cases
 
 vtest's options follow pytest's where they overlap:

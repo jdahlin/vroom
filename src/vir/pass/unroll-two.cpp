@@ -91,7 +91,8 @@ bool unroll_two_run(vir::Function *f, vir::PassContext *ctx)
     if (!vir::cfg_build(f))
         return false;
     for (uint32_t h = 1; h < f->block_count && n < loops.size(); h++)
-        if (two_loop(f, h, &loops[n]))
+        if (!(f->blocks[h].flags & vir::VirBlockFlagCold) &&
+            two_loop(f, h, &loops[n]))
             n++;
     if (!n)
         return false;

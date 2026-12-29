@@ -439,6 +439,11 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
             vir::print_append(p, " half");
         if (fl & vir::VirInsnFlagMs)
             vir::print_append(p, " signed");
+        if (op == vir::Op::Param && (fl & vir::VirInsnFlagNonnull))
+            vir::print_append(p, " nonnull");
+        if (op == vir::Op::Param && vir::insn_align_log2(fl))
+            vir::print_append_format(p, " align %u",
+                                     1u << vir::insn_align_log2(fl));
         break;
     case vir::Op::Clz:
     case vir::Op::Ctz:
@@ -509,6 +514,10 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
     case vir::Op::Br:
         if (fl & vir::VirInsnFlagFinite)
             vir::print_append(p, " finite");
+        break;
+    case vir::Op::Trap:
+        if (fl & vir::VirInsnFlagUnreachable)
+            vir::print_append(p, " unreachable");
         break;
     case vir::Op::Brif:
         if (fl & vir::VirInsnFlagLikely)

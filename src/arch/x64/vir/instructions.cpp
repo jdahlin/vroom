@@ -2771,6 +2771,8 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             e, X64OpExt, 1 << vir::insn_width_log2(i->flags), d, a,
             X64RegisterNone);
         r->condition = !!(i->flags & vir::VirInsnFlagMs);
+        if (x64::vir_value_dies_at_reader(context, b, v))
+            r->registers[2] = codegen::X64ExtensionDiesAtReader;
         return;
     }
     case vir::Op::Rotl: {
