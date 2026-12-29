@@ -95,7 +95,7 @@ The targets are proposals, set from the table above; CA0's measurements may move
 | CA5 | One loop analysis | no pass finds a counter by itself | done; the forest is not cached, by measurement |
 | CA6 | One pass for lanes | four of the five passes are deleted | done |
 | CA7 | Target costs behind one interface | no `f->target` in `src/vir/pass/` | done |
-| CA8 | Profiles and link-time optimization | decided on, after CA3 | proposed below; the owner decides |
+| CA8 | Profiles and link-time optimization | decided on, after CA3 | link-time optimization: decided, [PLAN-lto.md](PLAN-lto.md); profiles: proposed below |
 
 Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62).
 
@@ -444,7 +444,7 @@ time.
    profile's layout is for, and there is one place to read it: `vir/block-frequency.cpp`, whose estimate the inliner,
    the allocator and `switch-tree` ask already.  Before any of it is written: `perf` on a `d8`, to see how much of the
    time is in code that the estimate calls cold.
-2. **No link-time optimization now.**  Inlining across files reaches 5 to 12 % of the calls, and it costs what vroom
+2. **No link-time optimization now** (the owner decided otherwise on 2026-12-29: [PLAN-lto.md](PLAN-lto.md)).  Inlining across files reaches 5 to 12 % of the calls, and it costs what vroom
    sells: compiling in parallel, one file at a time.  `JSTypedArray`'s and `MemoryChunk`'s small members (539 and 324
    calls) show that it is not nothing.  To take up again when V8 is within 1.1 times clang's instructions without it.
 3. **Virtual calls: nothing beyond a file.**  Those of a `final` class or function are direct already.  A class with one implementation in the program needs the program, so it

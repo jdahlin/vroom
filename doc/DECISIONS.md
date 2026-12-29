@@ -30,6 +30,7 @@ move here.  Change a row only when the owner changes the decision.
 | 2026-12-08 | C++ goes straight to VIR through a shared library, `src/codegen/gen/`, at every level; locals are slots that VIR promotes | done (`emit/`, `vir-build/`, `sema2/lower/`) |
 | 2026-12-08 | C's walker is rewritten onto the same library directly after that | **not started**: C still goes through `codegen/walk` and `codegen/vir/lower-*.cpp`, 24,000 to 27,000 lines, against a guess of 8,000 to 11,000 for a new one.  It would also give C and C++ the same code for `a / 7` and for `switch` (TODO.md, R24-60) |
 | 2026-12-08 | C++ exceptions on MinGW through SEH are out of scope | holds |
+| 2026-12-29 | Link-time optimization, as good as gcc's, clang's and MSVC's; CPython is the first program | started: [PLAN-lto.md](PLAN-lto.md) |
 
 ## Rules from finished plans
 

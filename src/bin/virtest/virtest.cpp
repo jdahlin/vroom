@@ -64,6 +64,7 @@
 #include "common/span.h"
 #include "common/vector.h"
 #include "virtest.h"
+#include "binary-test.h"
 #include "edit-test.h"
 #include "gen-test.h"
 #include "program-test.h"
@@ -573,6 +574,7 @@ static int virtest_selftest()
     vir::unit_free(&u);
     free(out.p);
     free(ver.p);
+    vir_alloc_check_failure_add += virtest::binary_selftest();
     vir_alloc_check_failure_add += virtest::edit_selftest();
     vir_alloc_check_failure_add += virtest::gen_selftest();
     vir_alloc_check_failure_add += virtest::program_selftest();
@@ -2145,6 +2147,12 @@ int run_to(int argc, char **argv, FILE *out_stream, FILE *err_stream)
     if (!vir::parse(&u, src, sep, &err)) {
         common::buffer_format_append(&ver, "%s:%u:%u: %s\n", path, err.line,
                                      err.col, err.message);
+        goto done;
+    }
+    /* (every test goes through the binary form too: what is printed below was read from it) */
+    if (const char *wrong = virtest::binary_round_trip(&u)) {
+        common::buffer_format_append(&ver, "%s: binary form: %s\n", path,
+                                     wrong);
         goto done;
     }
     for (uint32_t k = 0; k < nequivs; k++)

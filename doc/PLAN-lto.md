@@ -1,0 +1,69 @@
+# Link-time optimization
+
+Status (2026-12-29): started.  L1 is done; `-flto` still warns that nothing is optimized at link time.
+
+**Goal** (the owner, 2026-12-29): as good as gcc, clang and MSVC, measured against each one's own link-time
+optimization, in the speed of the program and in the time of the build.  CPython is the first program.
+
+## What it is compared with
+
+| Compiler | Options | Where |
+|---|---|---|
+| clang | `-flto=thin`, `-flto` | Linux x86-64 |
+| gcc | `-flto` | Linux x86-64 |
+| MSVC | `/GL` and `/LTCG` | Windows x64, a table of its own: another ABI and C library |
+
+Each also without link-time optimization, so that what it gains is told from what the compiler does anyway.  Same
+source, same options, no profile.  Programs: CPython, zlib, Stockfish, and one of V8 or Skia later.  Numbers: cycles
+and instructions of the program, size of `.text`, processor time and wall time of a full build, and wall time of a build
+after one file changed.
+
+## Design
+
+As ThinLTO, not one large unit: what vroom sells is compiling in parallel, a file at a time
+([PLAN-codegen-architecture.md](PLAN-codegen-architecture.md), CA8).
+
+1. **Compile.** `v++ -c -flto` runs the front end and writes an object with the unit's data as always, and its functions
+   as VIR in the binary form ([SPEC-vir.md](SPEC-vir.md) 11a) in a section of their own.
+   Beside them a summary: per function its linkage, `vir::inline_cost`, what it calls and refers to.
+2. **Resolve.** The linker resolves symbols as it does now.  From the summaries alone, on one thread, it decides which
+   definition is kept, which functions nothing outside the VIR objects sees, which are dead, and which
+   function each unit takes from others.
+3. **Generate.** Each unit is compiled by itself, on all threads: its functions and copies of those it takes, through
+   the inliner and the pass table that exist.  The result does not depend on the number of threads.
+4. **Link** the objects that come out, in the same process.
+
+The inliner reads callees from `codegen::gen::PrebuiltFunctions`; a unit read from an object fills the same store.
+
+Not chosen: one unit of the whole program (clang's full `-flto`), which is one thread's work and compiles
+everything again after each change; native code beside the VIR (gcc's fat objects), which compiles twice.
+
+### What is hard
+
+- **C is not inlined on VIR.**  The C walker inlines while it reads the syntax tree, which a function from another file
+  does not have.  C functions have to be saved as VIR and go through `vir/inline.cpp`
+  ([PLAN-vir-inline.md](PLAN-vir-inline.md), I3 and I4).  Without it CPython gains nothing: this is the largest step.
+- **References.**  In the compiler a function names symbols, strings, tables, labels and thread-locals by the unit's own
+  numbers, and signatures and `asm` by its tables.  In an object they need names or places in it; a `static` that
+  is taken by another unit needs a name that is unique in the program.
+- **Lowering asks the front end** (`cc::Unit`, `SymbolInfo`) for sections, visibility, target features and options.  What it asks
+  has to be in the object, and functions with different options must not be inlined into each other where it matters.
+- **Alias tags** are numbers of one unit: across units they are renumbered by type, or dropped.
+- **Definitions that differ** between copies of one inline function, symbol interposition with `-fPIC`, `asm` at file level that
+  names a `static`, and `__attribute__((used))`.
+
+## Steps
+
+| Step | What | Done when | Status |
+|---|---|---|---|
+| L0 | Measure what link-time optimization gives CPython with clang and gcc | the table is here | open; needs the native CPython port (TODO.md, "CPython 3.13 on x86-64 Linux") |
+| L1 | The binary form of VIR | every unit of `vtest vir` goes through it; damaged input is refused | done |
+| L2 | A compiled unit as a VIR unit with names, written to and read from an object; code generated from it is the same as without | the C++ and C run suites pass with every unit written and read, at `-O0` to `-O3` | open |
+| L3 | `v++ -flto` and `vlink`: VIR objects, also in archives, compiled at link time, nothing taken across files; mixed with native objects | zlib and Stockfish build and pass; output the same for every `-j` | open |
+| L4 | Summaries and functions taken across files, for C++ | a run test and a shape test across two files; Stockfish measured | open |
+| L5 | C's functions inlined on VIR | PLAN-vir-inline's I4 | open |
+| L6 | What only the whole program shows: functions nothing outside sees, dead functions and parameters, one implementation of a virtual function | measured each | open |
+| L7 | A cache of generated units, and `vbuild` | a build after one changed file is within clang's ThinLTO's time | open |
+| L8 | Windows x64: COFF objects and the PE linker, `/GL` and `/LTCG` | the MSVC table | open |
+
+L5 does not need L2 to L4 and can go beside them.

@@ -55,8 +55,8 @@ pair of x registers (C.8-C.9) or a 16-aligned stack slot, a result in
 `proj`s.  Both lowerings see only `i64`s.  Not yet: Windows x64 (by
 reference), with `long double` (its helpers).
 
-1.4 Non-goals of 1.0: an on-disk binary form, a stable C API for outside
-users.  A function is optimized alone, except for inlining (`vir/inline.cpp`).
+1.4 Non-goals of 1.0: a binary form that another version of the compiler reads, a
+stable C API for outside users.  A function is optimized alone, except for inlining (`vir/inline.cpp`).
 
 ## 2. Model
 
@@ -1026,6 +1026,23 @@ hexadecimal float when that is exact for a normal number, otherwise as
 `simplify`, `gvn`, `mem`, `dce`, `alloc`. In a dump a `; loc FILE:LINE` comment
 follows an instruction that has a location.
 
+## 11a. Binary form
+
+11a.1 The binary form is a whole unit (2.5) as bytes, for objects compiled for
+link-time optimization ([PLAN-lto.md](PLAN-lto.md)). `vir::unit_write` and
+`vir::unit_read` (`vir/binary.cpp`) are inverses: what is read and written again
+is the same bytes.
+
+11a.2 A header of 32 bytes (`VIRB`, the format's number, a hash of the opcodes'
+numbers and names, the size and the hash of what follows), then target, symbols,
+signatures, asm templates, data items and functions. Arrays are the records of
+section 3 as they lie in memory, little-endian, each behind its count.
+
+11a.3 It is read by the compiler that wrote it: a change of a record or of the
+order raises the format's number, and any other number or opcode table is
+refused. Reading checks the hash and every length, not the functions: that is
+the verifier's work (12).
+
 ## 12. Verifier
 
 `vir_verify(f)` checks every rule below and reports the first failures with
@@ -1681,7 +1698,7 @@ with fewer locals promoted, and then it is an error.
 | O3 | `f2s`/`f2u` out of range as immediate UB differs from "defined by default" | Keep: no build flag defines it in C either |
 | O4 | Bit-field extract and insert as dedicated ops (arm64 `ubfx`/`bfi`) | Not in 1.0; lowering matches shift-and-mask pairs |
 | O5 | Atomic orderings other than sequentially consistent | `aload` and `astore` have `relaxed` and `release`; read-modify-write operations have none |
-| O6 | A binary on-disk form for a cache | After 1.0; the arrays are already position-independent |
+| O6 | A binary on-disk form for a cache | The form is there (11a), for link-time optimization; no cache uses it |
 | O7 | The alias tag field on `load`/`store` | Defined in 7.2 (type-based alias class; 0 any), since `hoist-loop-loads` uses it; the interpreter does not check it yet |
 
 ### 20.1 Not yet proven

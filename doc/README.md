@@ -53,6 +53,7 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 - [PLAN-codegen-architecture.md](PLAN-codegen-architecture.md): Code generation: fewer, more general mechanisms, and large C++ programs (steps CA0-CA8)
 - [PLAN-vir-passes.md](PLAN-vir-passes.md): VIR's optimizer: rules for a pass, and compile time
 - [PLAN-vir-inline.md](PLAN-vir-inline.md): Inlining on VIR
+- [PLAN-lto.md](PLAN-lto.md): Link-time optimization (steps L0-L8)
 - [PLAN-vir-incremental-canon.md](PLAN-vir-incremental-canon.md): Incremental canon on VIR
 - [PLAN-vir-typed-build.md](PLAN-vir-typed-build.md): VIR built through typed interfaces: what is left
 - [PLAN-vir-alive2.md](PLAN-vir-alive2.md): VIR's passes proved with Alive2 (`virprove`, steps A0-A5)
