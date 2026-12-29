@@ -253,6 +253,8 @@ class Checker
     /* ---- the frame (check.cpp) ---- */
     void enter(const Environment &in);
     bool check_body(Type *of);
+    void lay_out_coroutines(const Type &of);
+    void lay_out_coroutines(const Type &of, Type *t);
     /* false: a bound of the function's `impl A` does not hold */
     void drop_kept();
     void forget_kept();

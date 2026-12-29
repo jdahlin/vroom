@@ -1042,6 +1042,8 @@ struct Function {
     List<TypeSyntax *> opaques; /* the result's `impl A` */
     /* the instance that its body was checked for last */
     const Type *checked_for = nullptr;
+    /* ... with the coroutines in it laid out: Checker::lay_out_coroutines() */
+    const Type *prepared_for = nullptr;
     /* what moves in it has been looked at, for all instances */
     bool is_flow_checked = false;
     bool has_checked_lifetimes = false;
@@ -1379,12 +1381,13 @@ struct Impl {
     bool is_default = false;
     /* `default impl`: only items for the more special ones */
     bool is_partial = false;
-    bool is_negative = false; /* impl !A for B: in Unit::refusals */
-    bool is_reserved = false; /* no type has it yet: in Unit::refusals */
-    bool is_wrong = false;    /* its header: it conflicts with none */
-    bool is_unsaid = false;   /* ... which has not been reported yet */
-    bool is_walked = false;   /* by dead-code.cpp */
-    bool is_derived = false;  /* written for a #[derive(...)] */
+    bool is_negative = false;  /* impl !A for B: in Unit::refusals */
+    bool is_reserved = false;  /* no type has it yet: in Unit::refusals */
+    bool is_wrong = false;     /* its header: it conflicts with none */
+    bool was_followed = false; /* Checker::check_endless() was here */
+    bool is_unsaid = false;    /* ... which has not been reported yet */
+    bool is_walked = false;    /* by dead-code.cpp */
+    bool is_derived = false;   /* written for a #[derive(...)] */
     /* another is for the same type but for a `for<'a>`, which a Type does not
        say (Program::differ_in_binders) */
     bool has_binder_twin = false;

@@ -238,6 +238,7 @@ void TypeCircle::follow(const TypeSyntax &t)
 bool Checker::check_endless(Impl &i)
 {
     const uint32_t errors = unit.errors;
+    i.was_followed = true;
     Environment in{.outer = i.generics, .module = i.module};
     unit.quiet++;
     program.open_generics(i.generics, in);

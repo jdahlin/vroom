@@ -1,0 +1,18 @@
+vtest-expect exit=0
+3+12
+45+135
+15+180
+5 polls
+195
+2 polls
+100
+None 5
+"" 6
+0 7
+2 polls
+8
+'c'
+1
+1
+1 polls
+5

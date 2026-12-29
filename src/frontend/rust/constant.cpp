@@ -1023,10 +1023,21 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
     }
     if (!is_stated_as(*named, of, in))
         return types.unknown();
+    /* (`where [u8; I::N]: Sized`: what is known of I is asked to find it) */
+    for (const Finding *f = finding; f; f = f->next) {
+        bool is_same = f->e == &e && f->arguments.count == in.arguments.count;
+        for (uint32_t i = 0; is_same && i < in.arguments.count; i++)
+            is_same = f->arguments[i] == in.arguments[i];
+        if (is_same)
+            return types.unknown();
+    }
+    const Finding now{.e = &e, .arguments = in.arguments, .next = finding};
+    finding = &now;
     uses_parameter = false;
     Bits value = 0;
     const uint32_t failures = unit.failures();
     Evaluation done = evaluate_whole(e, of, in, value);
+    finding = now.next;
     if (done == Evaluation::Done && unit.failures() != failures)
         return types.unknown();
     if (uses_parameter) {

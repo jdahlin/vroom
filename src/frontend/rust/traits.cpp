@@ -759,6 +759,58 @@ bool Program::is_binding_of(const TypeBinding &binding, const Bound &of,
     return true;
 }
 
+/* the type `name` of `of` asks for itself, or for ever larger ones */
+void Program::refuse_itself(Location at, const TraitRef &of, Name name)
+{
+    has_met_itself = true;
+    if (allows_itself)
+        return;
+    if (unit.quiet) {
+        unit.hushed++;
+        return;
+    }
+    const Spelled as(types, of);
+    /* (what grows is too long to read) */
+    constexpr size_t longest = 100;
+    if (strlen(as.c_str()) > longest)
+        unit.error(at, "E0275", "overflow evaluating the type `%.*s::%.*s`",
+                   unit.length_of(of.trait->name), unit.text_of(of.trait->name),
+                   unit.length_of(name), unit.text_of(name));
+    else
+        unit.error(at, "E0275", "overflow evaluating the type `%.*s` of `%s`",
+                   unit.length_of(name), unit.text_of(name), as.c_str());
+}
+
+Type *Program::projected_as(const TypeSyntax &is, const Environment &in,
+                            const TraitRef &from)
+{
+    /* (rustc's recursion_limit; it may be for larger types each time) */
+    constexpr uint32_t deepest = 128;
+    uint32_t depth_of_it = 0;
+    OwnedArray<Type *> arguments;
+    for (Type *argument : from.arguments)
+        arguments.push_back(types.resolve(argument, false));
+    for (const Projecting *p = projecting; p; p = p->next) {
+        bool is_same = p->is == &is && p->from.trait == from.trait;
+        for (uint32_t i = 0; is_same && i < arguments.size(); i++)
+            is_same = p->from.arguments[i] == arguments[i];
+        depth_of_it += static_cast<uint32_t>(p->is == &is);
+        ends_projecting = ends_projecting || depth_of_it > deepest;
+        if (is_same || ends_projecting)
+            return nullptr;
+    }
+    const Projecting now{.is = &is,
+                         .from = {.trait = from.trait,
+                                  .arguments = {.items = arguments.data(),
+                                                .count = arguments.size()}},
+                         .next = projecting};
+    projecting = &now;
+    Type *made = convert(is, in);
+    projecting = now.next;
+    ends_projecting = ends_projecting && projecting;
+    return made;
+}
+
 Type *Program::bounded_type(const Bound &by, const Associated &named)
 {
     const Name name = named.name;
@@ -771,7 +823,10 @@ Type *Program::bounded_type(const Bound &by, const Associated &named)
                 for (const TypeBinding &binding : b->path->last().bindings)
                     if (is_binding_of(binding, *b, named) &&
                         type_owner(*b->trait.trait, name) == by.trait.trait)
-                        return convert(*binding.type, *b->in);
+                        /* (where it is itself, that says nothing) */
+                        if (Type *is =
+                                projected_as(*binding.type, *b->in, by.trait))
+                            return is;
     OwnedArray<Type *> arguments;
     for (Type *argument : by.trait.arguments)
         arguments.push_back(types.resolve(argument, false));
@@ -1142,12 +1197,22 @@ Match Program::project_itself(const TraitRef &from, const Associated &named,
         result = bounded_type(*made, named);
         return Match::One;
     }
-    result = convert(*is->type,
+    result =
+        projected_as(*is->type,
                      {.outer = own->generics,
                       .inner = is->generics,
                       .arguments = joined(found.arguments, named.arguments),
                       .self = from.self(),
-                      .trait = from});
+                      .trait = from},
+                     from);
+    if (!result) {
+        /* (else check_endless() says which of the impl's types it is) */
+        if (own->was_followed || own->module->in_core)
+            refuse_itself(is->type->at, from, name);
+        else
+            unit.hushed++;
+        result = types.unit_type;
+    }
     return Match::One;
 }
 
@@ -1212,12 +1277,18 @@ Type *Program::associated_type(const TraitRef &from, const Associated &named)
                                 .last = projections.size()})) {
         /* (it asks for its parts again) */
         projections.resize(asked);
-        projections.push_back({.from = own, .named = named, .result = result});
+        projections.push_back({.from = own,
+                               .named = named,
+                               .result = result,
+                               .depth = settling_depth});
     }
     if (found != Match::Several)
         return result;
     result = types.unknown();
-    projections.push_back({.from = own, .named = named, .result = result});
+    projections.push_back({.from = own,
+                           .named = named,
+                           .result = result,
+                           .depth = settling_depth});
     return result;
 }
 

@@ -1,0 +1,6 @@
+bound-of-its-own-type.rs:12:17: error: the trait bound `<T as Foo>::Assoc: Bar` is not satisfied [E0277]
+   12 |     needs_bar::<T::Assoc>();
+      |                 ^
+bound-of-its-own-type.rs:16:17: error: the trait bound `<T as Foo>::Assoc: Bar` is not satisfied [E0277]
+   16 |     needs_bar::<T::Assoc>();
+      |                 ^

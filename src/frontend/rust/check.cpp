@@ -214,6 +214,35 @@ bool Checker::require_parts(Location at, Type *t)
     return true;
 }
 
+/* the coroutines of other functions and instances that are values in `of`: how
+   large one is, is known when its body is made, which checks that and may leave
+   another instance of this function in the tree.  So it is done before */
+void Checker::lay_out_coroutines(const Type &of)
+{
+    /* (without parameters there is no other instance) */
+    if (of.arguments.empty())
+        return;
+    const bool was_being_made =
+        std::exchange(of.function->is_being_made, false);
+    for (const Expression *e : expressions)
+        lay_out_coroutines(of, TypeTable::known(e->type));
+    of.function->is_being_made = was_being_made;
+}
+
+void Checker::lay_out_coroutines(const Type &of, Type *t)
+{
+    if (!t->has_closure || unit.errors)
+        return;
+    if (t->is_coroutine() && t->closure->in != &of)
+        program.layout_of(t);
+    if (t->is(Type::Kind::Closure))
+        return;
+    if (t->element)
+        lay_out_coroutines(of, TypeTable::known(t->element));
+    for (Type *argument : t->arguments)
+        lay_out_coroutines(of, TypeTable::known(argument));
+}
+
 bool Checker::check_function(Type *of)
 {
     /* (its types may need what another instance of it returns, whose check
@@ -223,6 +252,7 @@ bool Checker::check_function(Type *of)
     read_body(unit, f);
     for (uint32_t i = 0; i < most; i++) {
         f.checked_for = of;
+        f.prepared_for = nullptr;
         if (!check_body(of))
             return false;
         if (f.checked_for == of)
@@ -452,6 +482,9 @@ void Checker::check_impl_function(const Impl &i, Function *own,
         arguments.push_back(argument);
     for (uint32_t n = i.generics.count; n < of_impl->arguments.count; n++)
         arguments.push_back(of_impl->arguments[n]);
+    /* (a constant of the impl's parameters has no value here) */
+    if (program.scope)
+        program.scope->is_for_any = true;
     SignatureTypes a = program.signature_of(of_impl);
     SignatureTypes b = program.signature_of(
         types.definition(declared, unit.pool.list(arguments)));
@@ -2666,10 +2699,20 @@ bool Checker::settle_once()
     for (size_t i = 0; i < program.projections.size(); i++) {
         Projection p = program.projections[i];
         Type *found = nullptr;
+        if (p.depth > unit.root->recursion_limit) {
+            Location at = reached;
+            if (checked)
+                at = checked->function->at;
+            program.refuse_itself(at, p.from, p.named.name);
+            continue;
+        }
         program.take_arguments(p);
         const uint32_t asked = types.serial();
         const size_t others = program.projections.size();
+        const uint32_t around =
+            std::exchange(program.settling_depth, p.depth + 1);
         Match match = program.project(p.from, p.named, found);
+        program.settling_depth = around;
         const bool is_half =
             found && match == Match::One &&
             program.is_half_known(*found, {.of = p.from,
@@ -3387,6 +3430,13 @@ bool Checker::finish(uint32_t errors_before)
     /* (a function called here, whose result's type its body does not say) */
     if (unit.failures() != errors_before)
         return false;
+    if (checked && !program.is_for_any && !program.is_checking_apart()) {
+        lay_out_coroutines(*checked);
+        /* (it is checked again: check_function) */
+        if (checked->function->checked_for != checked)
+            return true;
+        checked->function->prepared_for = checked;
+    }
     /* (what is laid out may have asked for this check, or a body that is in
        the middle of its own: one of its coroutines cannot be made yet) */
     if (program.is_for_any || program.is_laying_out() ||

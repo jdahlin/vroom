@@ -259,7 +259,13 @@ void Checker::check_defaults(const Generics &generics, const Environment &in)
             is_dependent = is_dependent || names_type(*g.standard, other.name);
         if (is_dependent)
             continue;
+        /* (one without an end is refused where it is used, as in rustc) */
+        program.has_met_itself = false;
+        program.allows_itself = true;
         Type *t = program.convert(*g.standard, in);
+        program.allows_itself = false;
+        if (program.has_met_itself)
+            continue;
         if (t->has_parameter || !check_written(g.standard->at, t))
             continue;
         if (!g.may_be_unsized && !require_size(g.standard->at, t))

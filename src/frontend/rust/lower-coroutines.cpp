@@ -152,7 +152,7 @@ void CrateLowering::make_coroutine(Type *coroutine, vir::CoroutineFrame &frame)
     const Type *outer = instance;
     if (c.in) {
         Function &f = *c.in->function;
-        if (f.checked_for != c.in) {
+        if (f.checked_for != c.in || f.prepared_for != c.in) {
             if (f.is_being_made) {
                 program.unit.unsupported(c.expression->at,
                                          "a coroutine of another instance of "

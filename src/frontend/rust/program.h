@@ -134,6 +134,8 @@ struct Projection {
     TraitRef from;
     Associated named;
     Type *result = nullptr;
+    /* how many there were before it, each asked for by the one before */
+    uint32_t depth = 0;
 };
 
 /* the value of e, a type's constant that is of a parameter not known yet */
@@ -792,6 +794,29 @@ class Program
     /* `result`, if from is known enough by now: One; null: no such type */
     void take_arguments(const Projection &p);
     Match project(const TraitRef &from, const Associated &named, Type *&result);
+    /* the types that are converted one for another's, the last first: one that
+       asks for itself has no end */
+    struct Projecting {
+        const TypeSyntax *is = nullptr;
+        TraitRef from;
+        const Projecting *next = nullptr;
+    };
+    const Projecting *projecting = nullptr;
+    /* the types' constants whose values are being found, the last first */
+    struct Finding {
+        const Expression *e = nullptr;
+        List<Type *> arguments;
+        const Finding *next = nullptr;
+    };
+    const Finding *finding = nullptr;
+    uint32_t settling_depth = 0;  /* the Projection's that is settled */
+    bool ends_projecting = false; /* too many: all of them end */
+    /* what `is` means for that trait of its types; null: in itself */
+    void refuse_itself(Location at, const TraitRef &of, Name name);
+    /* ... is noted, but no error */
+    bool allows_itself = false, has_met_itself = false;
+    Type *projected_as(const TypeSyntax &is, const Environment &in,
+                       const TraitRef &from);
     Match project_itself(const TraitRef &from, const Associated &named,
                          Type *&result);
     bool compares_parts(const Type &t) const;
