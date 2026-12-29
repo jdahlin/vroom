@@ -141,6 +141,7 @@ struct Attributes {
     bool was_safe = false;
     bool inherits_overflow = false;
     bool is_inline = false;
+    bool is_naked = false;
     bool is_main = false;     /* #[rustc_main] */
     List<Path *> defines;     /* #[define_opaque(...)] */
     bool no_prelude = false;  /* #[no_implicit_prelude] */
@@ -253,6 +254,7 @@ class Parser
 {
     friend class FormatParser;
     friend class FormatSpecs;
+    friend class AssemblyParser;
 
   public:
     /* the text is all of `into`'s.  includer: the parser of the file whose
@@ -624,6 +626,10 @@ class Parser
     Expression *concatenated(Expression *call, TokenKind end);
     Expression *field_offset(Expression *call, TokenKind end);
     void unknown_macro(const Path &name);
+    /* parse-assembly.cpp */
+    Expression *assembly(Expression *call, Name macro, TokenKind end);
+    void global_assembly(Path *name);
+    void refuse_naked(const Function &f, const Attributes &given);
 
     /* ---- format_args! (parse-format.cpp) ---- */
     Expression *format_arguments(Location call, bool ends_line);

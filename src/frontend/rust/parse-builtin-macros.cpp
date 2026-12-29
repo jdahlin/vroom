@@ -21,8 +21,8 @@ namespace rust
 {
 
 /* reference.macros of the standard library that are not there yet */
-static constexpr auto missing_macros = std::to_array<const char *>(
-    {"asm", "format", "global_asm", "ready", "thread_local", "vec"});
+static constexpr auto missing_macros =
+    std::to_array<const char *>({"format", "ready", "thread_local", "vec"});
 
 void Parser::unknown_macro(const Path &name)
 {
@@ -320,6 +320,9 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
                                     static_cast<uint32_t>(name.size()));
         return call;
     }
+    if (unit.is_named(macro, "asm") || unit.is_named(macro, "global_asm") ||
+        unit.is_named(macro, "naked_asm"))
+        return assembly(call, macro, end);
     if (unit.is_named(macro, "offset_of"))
         return field_offset(call, end);
     if (unit.is_named(macro, "iter") && unit.has_newer_library) {

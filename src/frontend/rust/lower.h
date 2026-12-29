@@ -35,6 +35,8 @@ enum class Form : uint8_t { Nothing, Scalar, Memory };
 /* the Rust v0 symbol name of an instance, and of a static
    (mangle.cpp) */
 void mangle_function(Program &program, Type *definition, OwnedArray<char> &out);
+/* other objects may use the function by its name */
+bool is_exported(const Program &program, const Type &definition);
 /* the place is not a variable's */
 bool is_temporary(const Owned &place);
 /* what core's type_id knows a type by */
@@ -192,7 +194,15 @@ class CrateLowering
     std::array<Symbol, 2> panic_symbols{};
     Symbol personality();
 
+    /* lower-assembly.cpp */
+    void assembly_text(const Assembly &of, const Expression &given,
+                       const uint32_t *registers, uint32_t first_label,
+                       OwnedArray<char> &out);
+
   private:
+    void assembly_constant(Expression &e, OwnedArray<char> &out);
+    void assembly_symbol(const Expression &e, OwnedArray<char> &out);
+    void write_assembly(const Type &definition);
     /* of the function with definition's own body */
     static Symbol body_symbol(const Type &definition);
     void ask_for(Type *definition);
@@ -468,6 +478,8 @@ struct LoopTarget {
 
 class FunctionLowering
 {
+    friend class AssemblyLowering;
+
   public:
     FunctionLowering(CrateLowering &of, Type *definition,
                      FunctionBuilder &builder)
@@ -558,6 +570,8 @@ class FunctionLowering
     }
     static Value zero_of(Scalar s, FunctionBuilder &b);
     Value slot_of(Type *t);
+    /* a call that is asm! */
+    Value evaluate_assembly(const Expression &e, Value into);
     /* t's value at address: loaded, or the address itself */
     Value load(Type *t, Value address);
     void store(Type *t, Value address, Value v);

@@ -246,7 +246,7 @@ void CrateLowering::name_function(Type *definition, OwnedArray<char> &out)
         mangle_function(program, definition, out);
 }
 
-static bool is_exported(const Program &program, const Type &definition)
+bool is_exported(const Program &program, const Type &definition)
 {
     const Function &f = *definition.function;
     const bool is_trait_method = f.trait || (f.impl && f.impl->trait);
@@ -407,8 +407,11 @@ Symbol CrateLowering::function_symbol(Type *definition)
         definition->symbol = private_function(".Luntracked.%u");
     } else {
         name_function(definition, name);
-        if (!f.body) {
+        if (!f.body || f.is_naked || f.is_text) {
             definition->symbol = object.declare_function(name);
+            /* (their text defines them) */
+            if (f.body)
+                ask_for(definition);
             return definition->symbol;
         }
         definition->symbol =
@@ -1226,7 +1229,11 @@ void CrateLowering::make(Type *definition, Checker &with)
     const Type *outer = instance;
     instance = definition;
     f.is_being_made = true;
-    if (with.check_function(definition) && is_sound && has_constants(with)) {
+    const bool is_good =
+        with.check_function(definition) && is_sound && has_constants(with);
+    if (is_good && (f.is_naked || f.is_text)) {
+        write_assembly(*definition);
+    } else if (is_good) {
         SignatureTypes types = program.lowered_signature(definition);
         if (definition->tracked_symbol)
             types.parameters = with_location(program, types.parameters);

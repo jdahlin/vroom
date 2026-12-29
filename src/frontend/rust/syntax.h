@@ -731,6 +731,8 @@ struct FieldOffset {
     List<Expression *> parts;
 };
 
+struct Assembly; /* assembly.h */
+
 struct Expression {
     enum class Kind : uint8_t {
         Integer, /* or an offset_of! */
@@ -823,6 +825,10 @@ struct Expression {
     PathSegment *method = nullptr;
     TypeSyntax *annotation = nullptr;
     FieldOffset *offset = nullptr;
+    /* a Call that is asm! or the like */
+    Assembly *assembly = nullptr;
+    /* a Borrow of what its `sym` names, which no code takes */
+    bool is_symbol = false;
     /* a closure's: for<'a> |x: &'a u8| -> u8 { *x } */
     bool has_binder = false;
     List<LifetimeParameter> binder;
@@ -1040,6 +1046,8 @@ struct Function {
     bool is_being_made = false; /* an instance of it is being lowered */
     bool is_c = false;          /* extern "C" */
     bool is_unwinding = false;  /* extern "C-unwind" */
+    bool is_naked = false;      /* #[naked]: its body is a naked_asm! */
+    bool is_text = false;       /* no function, but a global_asm! */
     bool is_variadic = false;
     /* an intrinsic whose body is only for the running program: a run of a
        constant has one of its own (evaluate.cpp) */

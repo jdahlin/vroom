@@ -943,8 +943,11 @@ Type *Checker::check_call(Expression *e, Type *expected)
         e->callee = t;
         if (t->function->is_unsafe &&
             (!t->function->was_safe ||
-             environment.module->root()->edition >= 2024))
+             environment.module->root()->edition >= 2024) &&
+            !e->assembly)
             require_unsafe(e->at, "call to unsafe function");
+        if (e->assembly && e->assembly->kind == Assembly::Kind::Inline)
+            require_unsafe(e->at, "use of inline assembly");
         require_features(e->at, *t->function);
         SignatureTypes signature = program.signature_of(t);
         check_arguments(e, signature.parameters, 0, t->function->is_variadic,

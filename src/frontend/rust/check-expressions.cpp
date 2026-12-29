@@ -1670,7 +1670,12 @@ Type *Checker::check_kind(Expression *e, Type *expected)
         }
         if (e->is_mutable && is_place(e->left))
             require_mutable(e->left, e->at, false);
-        if (e->is_raw && !is_place(e->left))
+        const bool is_function = e->is_symbol && TypeTable::known(element)->is(
+                                                     Type::Kind::Definition);
+        if (e->is_symbol && !is_function &&
+            !(e->left->constant && e->left->constant->is_static))
+            unit.error(e->at, nullptr, "invalid `sym` operand");
+        else if (e->is_raw && !is_function && !is_place(e->left))
             unit.error(e->at, "E0745", "cannot take address of a temporary");
         if (e->is_raw)
             return types.pointer(element, e->is_mutable);

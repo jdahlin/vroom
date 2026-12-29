@@ -188,6 +188,9 @@ pub trait __CloneParts {}
 pub trait __DebugParts {}
 
 extern "intrinsic" {
+    pub fn __asm<I, O>(given: I) -> O;
+    pub fn __asm_only<I>(given: I);
+    pub fn __asm_never<I>(given: I) -> !;
     pub safe fn __read<T>(from: *const T) -> T;
     pub safe fn __write<T>(to: *mut T, value: T);
     pub fn volatile_load<T>(from: *const T) -> T;
@@ -2021,7 +2024,7 @@ pub mod prelude {
     pub use crate::__library::Option::{self, Some, None};
     pub use crate::__library::Result::{self, Ok, Err};
 }
-pub mod convert { pub use crate::__library::{From, Into}; }
+pub mod convert { pub use crate::__library::{From, Into}; pub const fn identity<T>(x: T) -> T { x } }
 pub mod option { pub use crate::__library::Option; }
 pub mod result { pub use crate::__library::Result; }
 pub mod mem {

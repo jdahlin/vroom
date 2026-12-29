@@ -2841,8 +2841,10 @@ bool Checker::check_flow()
             check_flow(body, t);
     }
     check_kept(false);
+    /* (a naked function's parameters are where its text looks for them) */
     for (const Local *local : locals)
-        report_unused(unit, *local);
+        if (!checked || !checked->function->is_naked)
+            report_unused(unit, *local);
     for (const Local *local : locals)
         report_name(unit, *local);
     for (const Expression *e : discarded)

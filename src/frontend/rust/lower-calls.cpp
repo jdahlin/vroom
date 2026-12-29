@@ -613,6 +613,8 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
 {
     if (e->variant)
         return evaluate_parts(e, into);
+    if (e->assembly)
+        return evaluate_assembly(*e, into);
     if (!e->callee) {
         if (e->async_call)
             return call_callable(e, into);
@@ -1236,6 +1238,8 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
                                            .align = size});
         return load(t, at);
     }
+    case Intrinsic::Assembly:
+        VBUG("asm! is lowered from its call");
     case Intrinsic::CallerLocation:
         return location();
     case Intrinsic::ChecksOn:

@@ -44,6 +44,12 @@ class ObjectUnit
                        const codegen::gen::NamedBlocks &named);
     /* a function's body, or null; until the next is added */
     const vir::Function *function(Symbol symbol) const;
+    /* the number of an asm whose text is whole, with that many operands that
+       are results and that are read; with labels, it is C's extended asm */
+    uint32_t assembly(std::string_view text, uint32_t results, uint32_t reads,
+                      uint32_t label_count, bool is_volatile);
+    /* a text that is in no function */
+    void file_assembly(std::string_view text);
     /* what reads the functions' exception tables */
     void personality(Symbol function);
     bool data(Symbol symbol, cc::RawData &out) const;

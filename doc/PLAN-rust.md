@@ -437,6 +437,18 @@ the shared form's bits (`Adjustment::Share`).
 `implementable.cpp`).  All crates are compiled together, so a call is of the
 implementation itself; in a library alone it is an undefined symbol.
 
+`asm!`, `global_asm!` and `naked_asm!` (`parse-assembly.cpp`, `registers.cpp`,
+`lower-assembly.cpp`; tests `run/asm-*`, `fail/assembly*`), for x86-64 and arm64: a call of
+a function of core's, `(out, ..) = __asm((in, ..))`, with the template beside it.
+Lowering chooses every register, so the back end gets the text with registers,
+constants and symbols' names in it and prints it as it is.  A `label { }` is a branch
+on a number that the call gives.  `global_asm!` is the body of a function without a
+name, and it and a `#[naked]` one are only text, outside every function.  Not there:
+`options(may_unwind)` where a panic unwinds (refused), an operand in a mask register
+(`kreg`), a value of 32 bytes beside a label, and the warnings about a register's
+part and about `.intel_syntax`.  Accepted, though it is wrong: an unsafe operation in a
+`label { }` whose `asm!` is in an `unsafe { }`.
+
 Refused with an error at the construct:
 `const { }` in a pattern, and in a
 closure a pattern or a struct's `..base` that takes a part of a captured place

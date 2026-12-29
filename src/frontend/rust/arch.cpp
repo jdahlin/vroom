@@ -53,6 +53,7 @@ macro_rules! is_x86_feature_detected {
     ($feature:tt) => { $crate::compile_error!("this CPU feature cannot be asked for yet") };
 }
 pub mod arch {
+pub use crate::{asm, global_asm, naked_asm};
 pub use crate::is_x86_feature_detected;
 pub mod x86_64 {
 use crate::__library::__transmute;
@@ -479,6 +480,7 @@ macro_rules! is_aarch64_feature_detected {
     ($feature:tt) => { false };
 }
 pub mod arch {
+pub use crate::{asm, global_asm, naked_asm};
     pub use crate::is_aarch64_feature_detected;
     pub mod aarch64 { pub unsafe fn __yield() {} }
 }

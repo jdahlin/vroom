@@ -1,0 +1,20 @@
+vtest-expect exit=0
+1006
+A 5
+B 6
+6 12
+-7
+42
+[1, 2, 48, 4] 2
+negative
+zero
+positive
+(10, false) (1000, true)
+10
+drop n
+0x3412
+3.1415927 0x3fc00000
+true
+165
+1 2 true
+leaving 12

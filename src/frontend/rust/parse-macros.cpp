@@ -1591,6 +1591,12 @@ bool Parser::enter_item_macro(ItemMacro &call)
         built_in_macro(name);
         return false;
     }
+    if (unit.is_named(compiler_macro(unit, *name, textual), "global_asm")) {
+        global_assembly(name);
+        if (call.needs_semicolon && !failed)
+            expect(TokenKind::Semicolon);
+        return false;
+    }
     if (traces(*name)) {
         skip_tree();
         if (call.needs_semicolon)

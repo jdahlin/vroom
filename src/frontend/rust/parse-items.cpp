@@ -53,6 +53,9 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "__order_parts", .is = Intrinsic::OrderParts},
     {.name = "__clone_parts", .is = Intrinsic::CloneParts},
     {.name = "__format_parts", .is = Intrinsic::FormatParts},
+    {.name = "__asm", .is = Intrinsic::Assembly},
+    {.name = "__asm_only", .is = Intrinsic::Assembly},
+    {.name = "__asm_never", .is = Intrinsic::Assembly},
     {.name = "__location", .is = Intrinsic::CallerLocation},
     {.name = "__splat", .is = Intrinsic::Splat},
     {.name = "__load_unaligned", .is = Intrinsic::LoadUnaligned},
@@ -471,10 +474,9 @@ void Parser::target_features(Attributes &given)
             const Features found = feature_named(name, is_arm);
             given.features |= found;
             if (!found)
-                unit.error(current.at, nullptr,
-                           "the feature named `%.*s` is not valid for this "
-                           "target",
-                           static_cast<int>(name.size()), name.data());
+                refuse(current.at, nullptr,
+                       unit.joined("the feature named `", name,
+                                   "` is not valid for this target"));
         }
         expect(TokenKind::String);
         if (is_fragment)
@@ -483,6 +485,13 @@ void Parser::target_features(Attributes &given)
             break;
     }
     expect(TokenKind::RightParenthesis);
+}
+
+/* what else is said of a naked function has to make sense for a text */
+void Parser::refuse_naked(const Function &f, const Attributes &given)
+{
+    if (f.is_naked && (given.is_inline || given.is_tracked || given.is_test))
+        refuse(f.at, "E0736", "attribute incompatible with `#[unsafe(naked)]`");
 }
 
 /* #[linkage = "..."], behind its name: LLVM's kinds.  A definition that may be
@@ -895,6 +904,8 @@ void Parser::attribute(Attributes &given)
     } else if (unit.is_named(name, "track_caller")) {
         given.is_tracked = true;
         given.tracked_at = where;
+    } else if (unit.is_named(name, "naked")) {
+        given.is_naked = true;
     } else if (unit.is_named(name, "eii") ||
                unit.is_named(name, "unsafe_eii")) {
         declares_implementable(given, where, unit.is_named(name, "unsafe_eii"));
@@ -3917,6 +3928,8 @@ void Parser::trait_members(Trait *t, Members &out)
         f->features = given.features;
         track(*f, given);
         f->never_panics = given.never_panics;
+        f->is_naked = given.is_naked;
+        refuse_naked(*f, given);
         f->must_use = given.must_use;
         f->is_unchecked = given.is_unchecked;
         f->placement = given.placement;
@@ -4179,6 +4192,8 @@ void Parser::implementation_members(Impl *i, Members &out)
         f->features = given.features;
         track(*f, given);
         f->never_panics = given.never_panics;
+        f->is_naked = given.is_naked;
+        refuse_naked(*f, given);
         f->must_use = given.must_use;
         f->is_unchecked = given.is_unchecked;
         f->placement = given.placement;
@@ -4483,6 +4498,8 @@ void Parser::known_item(const Attributes &given)
         f->features = given.features;
         track(*f, given);
         f->never_panics = given.never_panics;
+        f->is_naked = given.is_naked;
+        refuse_naked(*f, given);
         f->must_use = given.must_use;
         f->is_unchecked = given.is_unchecked;
         f->placement = given.placement;

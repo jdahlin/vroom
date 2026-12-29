@@ -50,6 +50,7 @@ enum class Intrinsic : uint8_t {
     AssertFilledValid,
     Absolute, /* of a float */
     CallerLocation,
+    Assembly,     /* asm!: its call has the text */
     FieldOffset,  /* of a type field_of! gives */
     StartList,    /* the arguments behind `...` */
     NextArgument, /* ... the next one */

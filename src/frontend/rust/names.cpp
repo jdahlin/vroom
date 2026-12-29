@@ -1130,6 +1130,8 @@ void Collector::name_items()
     }
     for (; done.functions < unit.functions.size(); done.functions++) {
         Function *f = unit.functions[done.functions];
+        if (f->is_text)
+            continue;
         item(f->module, f->name, f->at, Namespace::Value, f->visibility)
             .function = f;
     }

@@ -769,10 +769,12 @@ void define_built_in_macros(Unit &unit)
 {
     OwnedArray<MacroRules> made;
     for (const char *name :
-         {"cfg", "cfg_select", "column", "compile_error", "concat",
-          "concat_bytes", "env", "file", "format_args", "include",
-          "include_bytes", "include_str", "line", "log_syntax", "module_path",
-          "option_env", "stringify", "trace_macros"})
+         {"asm",           "cfg",         "cfg_select",   "column",
+          "compile_error", "concat",      "concat_bytes", "env",
+          "file",          "format_args", "global_asm",   "include",
+          "include_bytes", "include_str", "line",         "log_syntax",
+          "module_path",   "naked_asm",   "option_env",   "stringify",
+          "trace_macros"})
         made.push_back({.name = unit.intern(name),
                         .scope = unit.core,
                         .is_exported = true,

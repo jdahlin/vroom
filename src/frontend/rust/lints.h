@@ -40,6 +40,8 @@ enum class Lint : uint8_t {
     PathStatements,
     UnusedUnsafe,
     UnsafeInUnsafe,
+    NamedAsmLabels,
+    BinaryAsmLabels,
     VariantBindings,
     WhileTrue,
     RedundantSemicolons,
