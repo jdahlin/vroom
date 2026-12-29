@@ -32,6 +32,7 @@ static void pe_input_reset()
     pe_msvc_lib_env.release();
     pe_sysroot = nullptr;
     pe_machine_name = nullptr;
+    pe_machine = 0;
 }
 
 /* the whole file, mapped read-only; NULL (with an error) when it cannot be read */
@@ -408,16 +409,18 @@ static bool pe_obj_validate(ld::PeFile *f)
         return false;
     }
     uint16_t machine = vbytes_load_u16(d);
-    if (pe_machine_name && machine == ImageFileMachineAmd64) {
-        pe_error("%s: machine type x64 conflicts with %s", fn, pe_machine_name);
+    if (machine == ImageFileMachineAmd64 && (pe_machine_name || pe_arm64())) {
+        pe_error("%s: machine type x64 conflicts with %s", fn,
+                 pe_machine_text());
         return false;
     }
     bool unknown_machine = machine == 0 && vbytes_load_u16(d + 2) != 0xffff;
-    if (machine != ImageFileMachineAmd64 && !unknown_machine) {
+    if (machine != pe_machine && !unknown_machine) {
         if (machine == 0 && vbytes_load_u16(d + 2) == 0xffff)
             pe_error("%s: bigobj COFF objects are not supported by vlink", fn);
         else
-            pe_error("%s: machine type %#x conflicts with x64", fn, machine);
+            pe_error("%s: machine type %#x conflicts with %s", fn, machine,
+                     pe_machine_text());
         return false;
     }
     f->nsections = vbytes_load_u16(d + 2);
@@ -983,9 +986,9 @@ static bool pe_import_parse(ld::PeFile *f)
         return false;
     }
     uint16_t machine = vbytes_load_u16(d + 6);
-    if (machine != ImageFileMachineAmd64) {
-        pe_error("%s: machine type %#x conflicts with x64", pe_file_name(f),
-                 machine);
+    if (machine != pe_machine) {
+        pe_error("%s: machine type %#x conflicts with %s", pe_file_name(f),
+                 machine, pe_machine_text());
         return false;
     }
     const char *p = reinterpret_cast<const char *>(d) + CoffImportHeaderSize,
@@ -1078,6 +1081,10 @@ static bool pe_import_parse(ld::PeFile *f)
             c->chars = ImageScnCntCode | ImageScnMemExecute | ImageScnMemRead;
             c->size = 6;
             c->align = 16;
+            if (pe_arm64()) {
+                c->size = 12;
+                c->align = 4;
+            }
             c->sym = f->imp_sym;
             c->file = f;
             s->chunk = c;
@@ -1144,6 +1151,69 @@ static bool pe_archive_member(ld::PeArchive *a, uint32_t offset,
     common::ArchiveCursor cursor = a->cursor;
     cursor.offset = offset;
     return pe_archive_read(a, &cursor, member);
+}
+
+/* the external symbols an object in an archive defines; malformed: none (the
+   object's own reading says why, if it is ever read) */
+static void pe_archive_object_index(const common::ArchiveMember &member,
+                                    common::vector<ld::PeArchiveSymbol> *out)
+{
+    const uint8_t *d = member.data;
+    if (member.size < CoffFileHeaderSize || vbytes_load_u16(d) != pe_machine)
+        return;
+    const uint64_t at = vbytes_load_u32(d + 8), n = vbytes_load_u32(d + 12);
+    const uint64_t strings = at + n * CoffSymbolSize;
+    if (!at || strings > member.size)
+        return;
+    for (uint64_t i = 0; i < n;) {
+        const uint8_t *symbol = d + at + i * CoffSymbolSize;
+        const uint16_t section = vbytes_load_u16(symbol + 12);
+        const bool is_common = !section && vbytes_load_u32(symbol + 8);
+        i += 1 + uint64_t{symbol[17]};
+        if (symbol[16] != ImageSymClassExternal &&
+            symbol[16] != ImageSymClassWeakExternal)
+            continue;
+        if (!section && !is_common && symbol[16] != ImageSymClassWeakExternal)
+            continue;
+        const char *name = reinterpret_cast<const char *>(symbol);
+        size_t limit = 8;
+        if (!vbytes_load_u32(symbol)) {
+            const uint64_t offset = strings + vbytes_load_u32(symbol + 4);
+            if (offset >= member.size)
+                return;
+            name = reinterpret_cast<const char *>(d) + offset;
+            limit = member.size - offset;
+        }
+        const size_t length = strnlen(name, limit);
+        auto *copy = static_cast<char *>(pe_memory.allocate_zeroed(length + 1));
+        memcpy(copy, name, length);
+        out->push_back({.name = copy,
+                        .offset = static_cast<uint32_t>(member.header_offset)});
+    }
+}
+
+/* an archive without a symbol table (macOS' ar indexes Mach-O alone): one
+   made of its members' */
+static bool pe_archive_index(ld::PeArchive *a)
+{
+    common::vector<ld::PeArchiveSymbol> found;
+    common::ArchiveCursor cursor = a->cursor;
+    bool valid = true;
+    while (valid && pe_archive_has_member(cursor)) {
+        common::ArchiveMember member{};
+        valid = pe_archive_read(a, &cursor, &member);
+        if (valid && member.kind == common::VarchiveMemberFile)
+            pe_archive_object_index(member, &found);
+        if (valid)
+            common::archive_cursor_advance(&cursor, &member);
+    }
+    a->nsymbols = found.size();
+    a->symbols = static_cast<ld::PeArchiveSymbol *>(pe_memory.allocate_zeroed(
+        (size_t{a->nsymbols} + 1) * sizeof(ld::PeArchiveSymbol)));
+    for (uint32_t i = 0; i < a->nsymbols; i++)
+        a->symbols[i] = found[i];
+    found.release();
+    return valid;
 }
 
 static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
@@ -1246,6 +1316,8 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
             names = z + 1;
         }
         a->nsymbols = n;
+    } else if (!pe_archive_index(a)) {
+        return nullptr;
     }
     return a;
 bad:

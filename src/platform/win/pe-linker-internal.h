@@ -190,6 +190,12 @@ struct PeFile {
     ld::PeChunk *location; /* the IAT slot (address table entry) */
 };
 
+/* a symbol of an archive's table: the header of the member that defines it */
+struct PeArchiveSymbol {
+    const char *name;
+    uint32_t offset;
+};
+
 struct PeArchive {
     const char *path{};
     const uint8_t *data{};
@@ -197,10 +203,7 @@ struct PeArchive {
     common::ArchiveCursor
         cursor{}; /* past the special members, with the long names */
     common::unordered_set<uint32_t> seen; /* member offsets loaded */
-    struct {
-        const char *name;
-        uint32_t offset;
-    } *symbols{};
+    ld::PeArchiveSymbol *symbols{};
     uint32_t nsymbols{};
 };
 
