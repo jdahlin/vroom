@@ -531,17 +531,35 @@ Type *Program::type_of_item(const Definitions &d, const PathSegment &s,
     if (!d.alias)
         return nullptr;
     Alias &a = *d.alias;
-    /* (a predicate may name it that is looked at to know its type) */
-    if (a.converting == predicate_depth + 1) {
-        unit.error(a.at, "E0391", "cycle when expanding type alias");
-        return types.unknown();
-    }
     /* (its arguments may name it: Pair<Pair<A>>) */
     Environment of{.inner = a.generics,
                    .arguments = arguments_of(s, a.generics, in),
                    .module = a.module};
-    const uint32_t outer = a.converting;
-    a.converting = predicate_depth + 1;
+    /* (a predicate may name it that is looked at to know its type; and an impl
+       may, that is looked for, for other arguments:
+       type Product<A, B> = <A as Mul<B>>::Output) */
+    constexpr uint32_t deepest = 64;
+    const Alias::Conversion outer = a.converting;
+    bool is_same = outer.arguments.count == of.arguments.count;
+    bool is_open = false;
+    for (uint32_t i = 0; i < of.arguments.count; i++) {
+        const Type *t = TypeTable::known(of.arguments[i]);
+        is_open = is_open || t->is_open();
+        is_same = is_same && TypeTable::known(outer.arguments[i]) == t;
+    }
+    /* (not known yet: nor is what it is of them) */
+    if (matching && is_open && outer.count)
+        return types.unknown();
+    if (outer.depth == predicate_depth + 1 &&
+        (is_same || a.is_endless || outer.count > deepest)) {
+        if (!a.is_endless)
+            unit.error(a.at, "E0391", "cycle when expanding type alias");
+        a.is_endless = true;
+        return types.unknown();
+    }
+    a.converting = {.depth = predicate_depth + 1,
+                    .count = outer.count + 1,
+                    .arguments = of.arguments};
     Type *t = convert(*a.type, of);
     a.converting = outer;
     return t;
@@ -1226,9 +1244,9 @@ bool Program::is_tracked(Type *definition)
     if (f->trait)
         if (const Type *own = implementation_of(definition))
             f = own->function;
-    /* (one of C's, or another crate's, is told nothing) */
+    /* (one of C's is told nothing) */
     if (!f->body)
-        return false;
+        return f->is_tracked && !f->is_c && f->link_name;
     if (f->is_tracked || !f->impl || !f->impl->trait)
         return f->is_tracked;
     for (const Function *declared : f->impl->trait->functions)

@@ -668,7 +668,9 @@ Type *Checker::refuse_value(Expression *e)
 List<Type *> Checker::expected_parameters(const SignatureTypes &signature,
                                           Type *expected)
 {
-    if (!expected || TypeTable::known(expected)->is_open())
+    /* (nothing returns a `str`: what `&f(..)` is made of another way) */
+    if (!expected || TypeTable::known(expected)->is_open() ||
+        TypeTable::known(expected)->is_unsized())
         return {};
     OwnedArray<Type *> found;
     const size_t mark = types.mark();
@@ -914,6 +916,20 @@ bool Checker::is_called_unit(const Expression &callee)
            Match::None;
 }
 
+/* an argument is the name of a function that never returns */
+static bool is_given_endless(const Expression &call)
+{
+    for (const Expression *item : call.items) {
+        const Type *t = TypeTable::known(item->type);
+        const TypeSyntax *result = nullptr;
+        if (t->is(Type::Kind::Definition))
+            result = t->function->result;
+        if (result && result->kind == TypeSyntax::Kind::Never)
+            return true;
+    }
+    return false;
+}
+
 Type *Checker::check_call(Expression *e, Type *expected)
 {
     without_implicit(e->left);
@@ -956,6 +972,10 @@ Type *Checker::check_call(Expression *e, Type *expected)
         SignatureTypes signature = program.signature_of(t);
         check_arguments(e, signature.parameters, 0, t->function->is_variadic,
                         expected_parameters(signature, expected));
+        /* (f(exit): that it gives nothing is known before what is wanted) */
+        if (TypeTable::known(signature.result)->is(Type::Kind::Unknown) &&
+            is_given_endless(*e))
+            settle();
         return signature.result;
     }
     if (t->is(Type::Kind::Function)) {

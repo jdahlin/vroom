@@ -136,8 +136,12 @@ void VarianceWalk::path(const Path &p, uint8_t how)
     }
     if (p.segments.count == 1 && !p.is_global) {
         /* (Self says nothing of its arguments that the other fields do not) */
-        if (unit.is_named(p.segments[0].name, "Self"))
+        if (unit.is_named(p.segments[0].name, "Self")) {
+            /* (but in what may be written to, like any other type) */
+            for (uint32_t i = 0; how == Invariant && i < found.count; i++)
+                add(i, Invariant);
             return;
+        }
         for (uint32_t i = 0; i < generics.count; i++)
             if (generics[i].name == p.segments[0].name) {
                 add(generics.lifetimes.count + i, how);

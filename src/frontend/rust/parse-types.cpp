@@ -357,6 +357,9 @@ TypeSyntax *Parser::type()
         outlived_by(*t);
     } else if (at_word("_")) {
         advance();
+    } else if (matching && at(TokenKind::Question)) {
+        /* (`?A`, as a macro's `$t:ty`: an object without its `dyn`) */
+        bounds(t->bounds, t->may_be_unsized);
     } else {
         t->kind = TypeSyntax::Kind::Path;
         t->path = path(false);

@@ -76,8 +76,17 @@ Name word_of(Unit &unit, const Token &token)
     return {};
 }
 
+/* a name, or a keyword, which some are from an edition on only */
+static bool is_word(const Token &t)
+{
+    return t.kind == TokenKind::Identifier ||
+           (t.kind >= TokenKind::As && is_keyword(t.name));
+}
+
 bool same_token(const Unit &unit, const Token &a, const Token &b)
 {
+    if (is_word(a) && is_word(b))
+        return a.name == b.name && a.is_raw == b.is_raw;
     if (a.kind != b.kind || a.name != b.name || a.is_raw != b.is_raw)
         return false;
     switch (a.kind) {

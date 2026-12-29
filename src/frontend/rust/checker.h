@@ -202,6 +202,8 @@ class Checker
     }
     /* the associated constants in it that are generic */
     void used_constants(OwnedArray<Type *> &out) const;
+    /* what is_unreached says of all that was checked */
+    void mark_unreached();
     /* ... and the others, once each time they are named */
     OwnedArray<Constant *> named_constants() const;
     /* what an impl of a trait declares against the trait */
@@ -586,6 +588,13 @@ class Checker
     Location reached;
     OwnedArray<Local *> scope;
     OwnedArray<Expression *> expressions;
+    /* an `if` with an `else`: expressions[then..otherwise) are of its first
+       branch, those before `end` of its second */
+    struct Choice {
+        const Expression *condition = nullptr;
+        size_t then = 0, otherwise = 0, end = 0;
+    };
+    OwnedArray<Choice> choices;
     /* instances whose arguments are not all known yet */
     OwnedArray<Type *> open_instances;
     OwnedArray<Type *> open_repeats; /* the types of [a; n] */

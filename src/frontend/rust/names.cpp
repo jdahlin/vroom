@@ -900,8 +900,12 @@ void Collector::variants(Import &i, Adt &a, Visibility visibility)
             name = i.name;
         Definitions from{.name = v.name, .struct_variant = &v, .variant = &v};
         from.type.visibility = from.value.visibility = visibility;
-        for (Namespace n : {Namespace::Type, Namespace::Value})
-            bind(i, *unit.define(i.in, name), from, n);
+        bind(i, *unit.define(i.in, name), from, Namespace::Type);
+        /* (one that only its crate may make is a value there alone) */
+        if (v.is_open)
+            from.value.visibility =
+                narrower(visibility, {.in = a.module->root()});
+        bind(i, *unit.define(i.in, name), from, Namespace::Value);
     }
 }
 

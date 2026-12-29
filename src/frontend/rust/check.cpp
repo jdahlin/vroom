@@ -122,6 +122,7 @@ void Checker::enter(const Environment &in)
     environment.allows_unknown = true;
     scope.clear();
     expressions.clear();
+    choices.clear();
     patterns.clear();
     locals.clear();
     open_instances.clear();
@@ -306,10 +307,30 @@ bool Checker::check_body(Type *of)
     return finish(before);
 }
 
+void Checker::mark_unreached()
+{
+    for (Expression *e : expressions)
+        e->is_unreached = false;
+    for (const Choice &c : choices) {
+        Bits taken = 0;
+        if (program.evaluate(*c.condition, types.boolean, {}, taken) !=
+            Evaluation::Done)
+            continue;
+        size_t from = c.then, to = c.otherwise;
+        if (taken) {
+            from = c.otherwise;
+            to = c.end;
+        }
+        for (size_t i = from; i < to; i++)
+            expressions[i]->is_unreached = true;
+    }
+}
+
 void Checker::used_constants(OwnedArray<Type *> &out) const
 {
     for (const Expression *e : expressions)
-        if (e->kind == Expression::Kind::Path && e->constant && e->callee)
+        if (e->kind == Expression::Kind::Path && e->constant && e->callee &&
+            !e->is_unreached)
             out.push_back(e->callee);
 }
 

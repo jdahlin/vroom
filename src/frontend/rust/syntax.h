@@ -884,6 +884,9 @@ struct Expression {
     bool is_extended = false;
     /* a place whose value moves away here (flow.cpp) */
     bool moves_away = false;
+    /* in the branch of a constant's `if` that this instance does not take
+       (Checker::mark_unreached) */
+    bool is_unreached = false;
     /* a Closure that is #[track_caller] itself (Program::is_tracked_closure) */
     bool is_tracked = false;
     /* a Call of a value whose type is `&F`, by the impl that core has for that:
@@ -1285,8 +1288,14 @@ struct Alias {
     bool is_default = false;     /* default type, which an impl may replace */
     List<Lifetime> outlives;     /* ... : 'a */
     Function *opaque = nullptr;  /* what has the `impl A`s of its type */
-    /* 1 and Program::predicate_depth while it is; else 0 */
-    uint32_t converting = 0;
+    /* while its type is converted: 1 and Program::predicate_depth, how many
+       such there are, one in another, and the innermost's arguments */
+    struct Conversion {
+        uint32_t depth = 0, count = 0;
+        List<Type *> arguments;
+    };
+    Conversion converting;
+    bool is_endless = false; /* that it is has been said */
 };
 
 /* a trait of core the compiler itself says who implements (program.cpp) */

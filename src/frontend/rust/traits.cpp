@@ -900,7 +900,9 @@ TraitRef Program::trait_declaring(const PathSegment &s, Name name,
                           is_ambiguous);
         if (is_ambiguous)
             ambiguous_type(s, name);
-        return found;
+        /* (else the function's `where Self: A` may) */
+        if (found || is_ambiguous || in.inner.predicates.empty())
+            return found;
     }
     Type *of = type_of_segment(s, in);
     if (!of)

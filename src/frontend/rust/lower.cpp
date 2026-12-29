@@ -359,13 +359,19 @@ Symbol CrateLowering::called_symbol(Type *definition)
         return function_symbol(definition);
     if (definition->tracked_symbol)
         return definition->tracked_symbol;
+    const Function &f = *definition->function;
     OwnedArray<char> name;
-    if (is_exported(program, *definition)) {
-        definition->tracked_symbol = private_function(".Ltracked.%u");
-    } else {
-        name_function(definition, name);
-        definition->tracked_symbol = object.define_function(name, false);
+    name_function(definition, name);
+    /* (a foreign one, which is told where from as well) */
+    if (!f.body) {
+        definition->tracked_symbol = object.declare_function(name);
+        return definition->tracked_symbol;
     }
+    definition->tracked_symbol = object.define_function(
+        name, is_exported(program, *definition) || f.placement.is_weak);
+    place(definition->tracked_symbol, f.placement);
+    if (f.placement.align)
+        object.align(definition->tracked_symbol, f.placement.align);
     allow_features(definition->tracked_symbol, definition->function->features);
     ask_for(definition);
     return definition->tracked_symbol;
@@ -435,7 +441,7 @@ Symbol CrateLowering::function_symbol(Type *definition)
     OwnedArray<char> name;
     const bool is_tracked = program.is_tracked(definition);
     const bool is_global = is_exported(program, *definition);
-    if (is_tracked && !is_global) {
+    if (is_tracked) {
         definition->symbol = private_function(".Luntracked.%u");
     } else {
         name_function(definition, name);
@@ -1217,6 +1223,8 @@ void CrateLowering::check_unused(Function &f)
 void CrateLowering::make_closures(Checker &with)
 {
     for (Type *closure : with.own_closures()) {
+        if (closure->closure->expression->is_unreached)
+            continue;
         closure_symbol(closure);
         make_closure(closure);
     }

@@ -399,8 +399,12 @@ end it.  Not as rustc does it: a parameter that is declared twice is also said t
 unused, and an `if` without `else` in a macro is E0317 where rustc has E0308.
 
 Of the 4782 that are only to compile (4104 `check-pass`, 678 `build-pass`), 4275 pass
-and 198 are for others.  Of all the valid programs 388 are refused; 73 of them use no
-nightly feature or `-Z` option.  Two crash (`normalize-opaque-with-bound-vars.rs` in
+and 198 are for others.  Of all the valid programs 388 were refused at that
+measurement; 73 of them use no nightly feature or `-Z` option, and 17 of those have
+passed since.  What is left of these: macro hygiene between crates, `--explain`, stack
+slots over the backend's limits, nesting deeper than the parser takes, the SIMD types
+`__m128` and so on of `core::arch`, names that are the same after Unicode
+normalization, and a few single ones.  Two crash (`normalize-opaque-with-bound-vars.rs` in
 `async-await/in-trait`, `const-generics/issues/issue-83288.rs`).  Three that are to be
 refused do not end: `traits/next-solver/overflow/recursive-self-normalization{,-2}.rs`
 and `impl-trait/associated-type-cycle.rs`.  Of the first, the gaps with
@@ -469,7 +473,9 @@ Found by a review of the first version, not fixed yet:
   more than copy, convert or round.
 - Valid programs of stable Rust that are refused: a `ref` pattern's constant that would
   have to be a static (`let N(ref x) = N(7); x`), and an impl whose header asks for
-  itself (`impl A<<B as C<Self>>::D> for E`, `traits/issue-90662-projection-caching.rs`).
+  itself (`impl A<<B as C<Self>>::D> for E`, `traits/issue-90662-projection-caching.rs`),
+  and nalgebra's pattern of an allocator that is found by the product of two
+  dimensions (`traits/issue-66768.rs`: E0277).
 - Constants that rustc refuses, most of them through `unsafe`, are accepted: an
   access outside one local that hits another, a use of memory whose block or
   function has ended, memory never written (it reads as 0: the interpreter knows that a byte was not written, but not whether it is one of the value or of its padding, which a small

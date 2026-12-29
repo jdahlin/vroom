@@ -761,12 +761,14 @@ Evaluation CrateLowering::run_checked(Type *own, Type *t, StaticData &out)
     Checker with(program);
     if (!with.check_function(own))
         return Evaluation::Done;
+    with.mark_unreached();
     if (evaluate_used(with)) {
         if (program.unit.failures() != errors)
             return Evaluation::Done;
         Checker again(program);
         if (!again.check_function(own))
             return Evaluation::Done;
+        again.mark_unreached();
         vir::ContextScope inner;
         make_closures(again);
     } else {

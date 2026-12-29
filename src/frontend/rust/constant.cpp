@@ -467,6 +467,12 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
         break;
     case Expression::Kind::Path: {
         const Path &path = *e.path;
+        /* (a const parameter, in a body that is checked) */
+        if (e.is_known && !in.module) {
+            bits = e.value;
+            done = Evaluation::Done;
+            break;
+        }
         if (!in.is_stale && e.local && e.local->is_known) {
             bits = e.local->known;
             done = Evaluation::Done;

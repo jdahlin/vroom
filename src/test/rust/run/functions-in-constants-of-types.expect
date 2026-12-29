@@ -1,0 +1,3 @@
+vtest-expect exit=0
+3 3 4
+a type an impl of a type

@@ -237,6 +237,17 @@ void FunctionLowering::release_branch(const Expression &e, size_t since)
 
 Value FunctionLowering::evaluate_if(Expression *e, Value into)
 {
+    /* (in a constant, one that is not taken is not looked at: what it names may
+       have no value; `N != 0` is known) */
+    Bits taken = 0;
+    if (notes_places && e->right && !e->has_constant_block &&
+        program.evaluate(*e->left, types.boolean, {}, taken) ==
+            Evaluation::Done) {
+        Expression *body = e->right;
+        if (taken)
+            body = e->third;
+        return evaluate(body, into);
+    }
     Label yes = b.label(), no = b.label(), end = b.label();
     Type *t = e->type;
     if (!into.id && form_of(t) != Form::Nothing)

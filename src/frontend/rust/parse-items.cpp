@@ -1992,6 +1992,7 @@ void Parser::bounds(List<Path *> &out, bool &may_be_unsized)
            the rule is not there) */
         if (matching &&
             (at(TokenKind::And) || at(TokenKind::End) || closes(current.kind) ||
+             (at(TokenKind::OpenGroup) && current.fragment != Fragment::Path) ||
              (at(TokenKind::LeftBracket) && ahead(1).kind != TokenKind::Const)))
             break;
         if (at(TokenKind::Use)) {
@@ -2387,7 +2388,11 @@ void Parser::misplaced_self(const Function &f)
    may leave out the names */
 bool Parser::at_named_parameter() const
 {
-    if (unit.edition_at(current.at, *scope) >= 2018)
+    /* (`fn f($t)`: what was given for $t is as the rule that it is in) */
+    Location where = current.at;
+    if (position && tokens[position - 1].at.expansion > where.expansion)
+        where = tokens[position - 1].at;
+    if (unit.edition_at(where, *scope) >= 2018)
         return true;
     uint32_t n = 0;
     while (ahead(n).kind == TokenKind::And ||
@@ -2395,7 +2400,11 @@ bool Parser::at_named_parameter() const
         n++;
     if (ahead(n).kind == TokenKind::Mut)
         n++;
-    return ahead(n + 1).kind == TokenKind::Colon || opens(ahead(n).kind);
+    /* (a tuple: a pattern if a colon is behind it) */
+    if (opens(ahead(n).kind))
+        return tokens[std::min(closing(position + n) + 1, tokens.count - 1)]
+                   .kind == TokenKind::Colon;
+    return ahead(n + 1).kind == TokenKind::Colon;
 }
 
 void Parser::function_parameters(Function *f)
@@ -2610,7 +2619,12 @@ Function *Parser::function(bool in_block)
     f->at = current.at;
     f->name = identifier();
     f->generics = generics();
-    impl_of = f;
+    /* (it may be in a constant of a type) */
+    Function *const around = std::exchange(impl_of, f);
+    OwnedArray<TypeSyntax *> *const outer_opaques =
+        std::exchange(opaques, nullptr);
+    const char *const was_in = std::exchange(no_impl_in, nullptr);
+    const bool was_nested = std::exchange(is_nested_impl, false);
     function_parameters(f);
     OwnedArray<TypeSyntax *> found;
     opaques = &found;
@@ -2625,8 +2639,10 @@ Function *Parser::function(bool in_block)
     if (f->coroutine != Coroutine::None)
         returns_coroutine(f, found);
     f->opaques = unit.pool.list(found);
-    opaques = nullptr;
-    impl_of = nullptr;
+    opaques = outer_opaques;
+    impl_of = around;
+    no_impl_in = was_in;
+    is_nested_impl = was_nested;
     where_clause(f->generics);
     if ((in_block || matching) && take(TokenKind::Semicolon))
         return f;
@@ -2818,6 +2834,7 @@ void Parser::external_items(const ExternalItems &of)
             }
             continue;
         }
+        const Location starts = current.at;
         Visibility visible = visibility();
         if (at_delegation()) {
             unit.error(current.at, nullptr,
@@ -2860,6 +2877,7 @@ void Parser::external_items(const ExternalItems &of)
         Function *f = function(true);
         is_foreign = false;
         f->is_unsafe = !is_safe;
+        f->starts = starts;
         f->visibility = visible;
         if (f->body) {
             unit.error(f->at, nullptr,
@@ -2880,6 +2898,7 @@ void Parser::external_items(const ExternalItems &of)
                            "C-variadic functions with the \"Rust\" calling "
                            "convention are not supported");
             f->is_c = of.convention.is_c;
+            f->is_tracked = given.is_tracked;
             f->is_unwinding = of.convention.is_unwinding;
             f->link_name = given.symbol_of(f->name);
             if (!f->link_name)

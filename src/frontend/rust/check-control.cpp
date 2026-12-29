@@ -277,7 +277,7 @@ void Checker::check_condition(Expression *e)
 Type *Checker::said_by_branches(Expression *e, Type *wanted, Join &j)
 {
     if (!j.type)
-        return wanted;
+        return types.never;
     Type *made = joined(j);
     if (!types.unify(wanted, made))
         mismatch(e->at, wanted, made);
@@ -349,14 +349,18 @@ Type *Checker::check_if(Expression *e, Type *expected, bool demanded)
     j.is_demanded = demanded && !says_type;
     if (j.is_demanded)
         j.type = expected;
+    Choice choice{.condition = e->left, .then = expressions.size()};
     join(j, e->third, expected);
+    choice.otherwise = expressions.size();
     scope.resize(outer);
     bool first_ends = ended;
     ended = before;
     join(j, e->right, expected);
+    choice.end = expressions.size();
+    choices.push_back(choice);
     bool ends = first_ends && ended;
     ended = before || ends;
-    if (demanded && ends)
+    if (demanded && ends && !says_type)
         return expected;
     if (says_type)
         return said_by_branches(e, expected, j);
