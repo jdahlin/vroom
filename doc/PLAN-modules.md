@@ -234,6 +234,12 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   1,885 before there were modules).  Not parsing unused bodies can take at most about a fifth of that
   away, so only the analysis in the `.pcm` file would bring a build by Ninja near `vbuild`'s.
 
+  Part 2 of the file, looked at on 2026-12-29 and not begun: the analysis's state is about 220 arrays and hash
+  tables under `sema2/{storage,model,context}` (counted by grep) and the front end has some 90 mentions of `thread_local`, so
+  saving it is a project of its own.  `vbuild` takes Ninja's command line and `build.ninja`
+  ([PLAN-build.md](PLAN-build.md)) and pays none of this.  Recommended, for the owner to decide: do it
+  only if v++ is to be fast under Ninja itself or make.
+
   Objects are byte for byte those with every body analysed (`-fcheck-uninstantiated-templates`)
   for `cxx-modules` and {fmt}'s module test, whose 37 tests pass at each level.
 
