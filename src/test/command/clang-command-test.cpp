@@ -1020,6 +1020,12 @@ void answers()
 void more_questions()
 {
     for (const command::ParsedCommand &given :
+         {parse({"-c", "a.cc", "-fpermissive"}),
+          parse({"-c", "a.cc", "-fno-permissive"})})
+        check(given.status == vroom::Status::Ok &&
+                  given.diagnostics.all().empty(),
+              "-fpermissive is taken in silence");
+    for (const command::ParsedCommand &given :
          {parse({"-E", "-"}), parse({"-dM", "-", "-E"})})
         check(given.status == vroom::Status::Ok &&
                   std::holds_alternative<vroom::COptions>(

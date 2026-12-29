@@ -471,6 +471,9 @@ static constexpr OptionTable features(
         Row::toggle("pch-debuginfo", nullptr),
         Row::toggle("pch-instantiate-templates", nullptr),
         Row::toggle("pch-timestamp", nullptr),
+        /* GCC's, to let some errors pass: as clang, taken and without effect
+           (Meson gives it to every C++ configure check) */
+        Row::toggle("permissive", nullptr),
         Row::toggle("cxx-modules", nullptr), /* (headers are read as text) */
         Row::toggle(
             "show-skipped-includes",
