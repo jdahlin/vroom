@@ -160,7 +160,7 @@ cc::AstQualifiedType ast_builder_type_atomic(cc::Unit *unit,
                                              cc::AstQualifiedType value)
 {
     cc::Context *c = cc::context_of(unit);
-    return cc::type_atomic(c, value, 0);
+    return cc::type_atomic_of(c, value);
 }
 
 cc::AstQualifiedType ast_builder_type_complex(cc::Unit *unit,

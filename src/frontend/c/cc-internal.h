@@ -472,6 +472,8 @@ CC_PRIVATE cc::AstQualifiedType
 type_vector(cc::Context *c, cc::AstQualifiedType elem, uint32_t size);
 CC_PRIVATE cc::AstQualifiedType
 type_aligned(cc::Context *c, cc::AstQualifiedType t, uint32_t align);
+CC_PRIVATE cc::AstQualifiedType type_atomic_of(cc::Context *c,
+                                               cc::AstQualifiedType t);
 CC_PRIVATE cc::AstQualifiedType
 type_atomic(cc::Context *c, cc::AstQualifiedType t, uint32_t loc);
 static inline cc::AstQualifiedType type_unatomic(cc::Context *c,

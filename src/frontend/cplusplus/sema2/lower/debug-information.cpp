@@ -410,6 +410,10 @@ DebugInformation::RecordedType DebugInformation::class_type(Class c,
                                                name.size(), namespaces.text(),
                                                namespaces.size());
         classes[c.index()].type = made;
+        /* (_Atomic of it may be named before its members are described) */
+        if (auto layout = context.layout(Type::of_class(c)))
+            cc::ast_builder_type_record_set_size(&unit, made, layout->size,
+                                                 layout->alignment);
         describe_children(c, made, false);
     }
     if (how == Described::Later && !classes[c.index()].awaited) {

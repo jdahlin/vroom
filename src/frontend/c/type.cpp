@@ -470,10 +470,32 @@ type_aligned(cc::Context *c, cc::AstQualifiedType t, uint32_t align)
  * does: a size up to 16 bytes is rounded up to a power of 2, which is also
  * the alignment (_Atomic struct { char a[3]; } is 4/4).  n keeps AST_TYPE.
  */
+CC_PRIVATE cc::AstQualifiedType type_atomic_of(cc::Context *c,
+                                               cc::AstQualifiedType t)
+{
+    cc::Ctype v = *AST_TYPE(c, t);
+
+    v.flags = static_cast<uint8_t>((v.flags & ~cc::AstTypeFlagAligned) |
+                                   cc::AstTypeFlagAtomic);
+    v.n = AST_QUALIFIED_TYPE_INDEX(t);
+    /* (an empty record's too: 1 byte) */
+    if (v.size <= 16) {
+        uint64_t s = 1;
+
+        while (s < v.size)
+            s <<= 1;
+        v.size = s;
+        v.align = static_cast<uint32_t>(s);
+    }
+    return AST_QUALIFIED_TYPE(cc::type_intern(c, &v),
+                              AST_QUALIFIED_TYPE_QUALIFIERS(t));
+}
+
+/* the same as written in C: an error for a type that cannot be atomic */
 CC_PRIVATE cc::AstQualifiedType
 type_atomic(cc::Context *c, cc::AstQualifiedType t, uint32_t loc)
 {
-    cc::Ctype v = *AST_TYPE(c, t);
+    const cc::Ctype v = *AST_TYPE(c, t);
 
     if (v.flags & cc::AstTypeFlagAtomic)
         return t;
@@ -507,20 +529,7 @@ type_atomic(cc::Context *c, cc::AstQualifiedType t, uint32_t loc)
                          "_Atomic vector types are not supported by vcc");
         return t;
     }
-    v.flags = static_cast<uint8_t>((v.flags & ~cc::AstTypeFlagAligned) |
-                                   cc::AstTypeFlagAtomic);
-    v.n = AST_QUALIFIED_TYPE_INDEX(t);
-    /* (an empty record's too: 1 byte) */
-    if (v.size <= 16) {
-        uint64_t s = 1;
-
-        while (s < v.size)
-            s <<= 1;
-        v.size = s;
-        v.align = static_cast<uint32_t>(s);
-    }
-    return AST_QUALIFIED_TYPE(cc::type_intern(c, &v),
-                              AST_QUALIFIED_TYPE_QUALIFIERS(t));
+    return cc::type_atomic_of(c, t);
 }
 
 CC_PRIVATE uint64_t type_size(cc::Context *c, cc::AstQualifiedType t)
