@@ -82,8 +82,8 @@ constexpr uint32_t base = set(Module::Facts, Module::Common, Module::Port);
 
 /* what the C++ front end's modules are written with */
 constexpr uint32_t cplusplus_base =
-    base | set(Module::Lex, Module::FrontendTables, Module::Preprocessor,
-               Module::C, Module::CplusplusHeaders);
+    base | set(Module::Lex, Module::FrontendTables, Module::Diagnostics,
+               Module::Preprocessor, Module::C, Module::CplusplusHeaders);
 
 constexpr std::array<ModuleRow, module_count> modules = {{
     {.module = Module::Facts, .name = "facts", .uses = 0},
@@ -121,7 +121,7 @@ constexpr std::array<ModuleRow, module_count> modules = {{
     {.module = Module::CplusplusHeaders,
      .name = "cplusplus-headers",
      .uses = base | set(Module::Lex, Module::FrontendTables,
-                        Module::Preprocessor, Module::C)},
+                        Module::Diagnostics, Module::Preprocessor, Module::C)},
     {.module = Module::CplusplusLexer,
      .name = "cplusplus-lexer",
      .uses = cplusplus_base},

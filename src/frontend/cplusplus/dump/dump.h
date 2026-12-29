@@ -82,9 +82,10 @@ struct DumpRequest {
     DumpPhase phase() const;
 };
 
-/* -fcxx-dump=LIST: adds the outputs to r; false at an unknown name (*bad
-   the name) */
-bool dump_request_parse(const char *list, DumpRequest &r, const char **bad);
+/* -fcxx-dump=LIST: adds the outputs to r; false at an unknown name (bad:
+   the rest from it) */
+bool dump_request_parse(std::string_view list, DumpRequest &r,
+                        std::string_view &bad);
 /* -fcxx-dump=help: the table */
 void dump_help(common::Buffer *out);
 

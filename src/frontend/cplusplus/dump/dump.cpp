@@ -39,28 +39,27 @@ DumpPhase DumpRequest::phase() const
     return deepest;
 }
 
-bool dump_request_parse(const char *list, DumpRequest &r, const char **bad)
+bool dump_request_parse(std::string_view list, DumpRequest &r,
+                        std::string_view &bad)
 {
-    const char *s = list;
     for (;;) {
-        const char *comma = strchr(s, ',');
-        size_t n = strlen(s);
-        if (comma)
-            n = static_cast<size_t>(comma - s);
+        const size_t comma = list.find(',');
+        std::string_view name = list;
+        if (comma != list.npos)
+            name.remove_suffix(list.size() - comma);
         bool found = false;
         for (size_t i = 0; i < dump_description_count; i++)
-            if (strlen(dump_descriptions[i].name) == n &&
-                !memcmp(dump_descriptions[i].name, s, n)) {
+            if (name == dump_descriptions[i].name) {
                 r.outputs |= 1u << i;
                 found = true;
             }
         if (!found) {
-            *bad = s;
+            bad = list;
             return false;
         }
-        if (!comma)
+        if (comma == list.npos)
             return true;
-        s = comma + 1;
+        list.remove_prefix(comma + 1);
     }
 }
 

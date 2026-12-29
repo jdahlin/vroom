@@ -18,6 +18,7 @@
 #include <variant>
 
 #include "common/span.h"
+#include "diag/warning-choice.h"
 
 namespace vroom
 {
@@ -459,20 +460,16 @@ ProcessorChoices choices_unsupported(const CodegenSettings &settings,
 
 /* ---- diagnostics and outputs ---- */
 
-enum class WarningState : uint8_t { Off, On, Error, NotError };
-
-/* One step of the choice of warnings.  An empty group is every warning.  Error
-   turns a group on as well; NotError leaves it as on or off as it was */
-struct WarningChoice {
-    std::string_view group; /* the library's name: "unused-variable", "all" */
-    WarningState state = WarningState::On;
-};
+using diag::WarningChoice;
+using diag::WarningState;
 
 /* Which diagnostics are made.  How they look is the front end's */
 struct DiagnosticOptions {
     common::VspanRange<const WarningChoice> warnings; /* in order: last wins */
     bool warnings_off = false;
-    uint32_t error_limit = 20;      /* 0: none */
+    bool pedantic_errors =
+        false;                 /* C++: what the standard has not is an error */
+    uint32_t error_limit = 20; /* 0: none */
     bool spelling_corrected = true; /* "did you mean" */
     uint32_t spelling_limit = 50;   /* so many times; 0: always */
 };

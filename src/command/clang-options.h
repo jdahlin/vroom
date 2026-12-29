@@ -311,6 +311,8 @@ template <vroom::WarningState State>
 static void pedantic(Reading &reading, const Argument & /*argument*/)
 {
     reading.warnings.push_back({.group = "pedantic", .state = State});
+    if (State == vroom::WarningState::Error)
+        reading.invocation.diagnostics.pedantic_errors = true;
 }
 
 /* ---- the link ---- */

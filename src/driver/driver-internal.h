@@ -78,6 +78,7 @@ struct Job {
     const char
         *bad_value_option; /* an option with a value clang would reject */
     const char **warning_arguments;
+    diag::WarningChoice *warning_choices; /* the same, read */
     /* the options the C++ front end reads itself, in order
        (cplusplus_compile_options): warnings, -pedantic, -w, -fms-*,
        char8_t, trigraphs, dollars, operator names, -fcxx-* */

@@ -15,6 +15,8 @@
 
 #include "common/attributes.h"
 #include "common/region.h"
+#include "common/span.h"
+#include "diag/warning-choice.h"
 #include "frontend/lex/lex.h"
 
 namespace diag
@@ -43,8 +45,8 @@ struct Options {
         html_file; /* -fdiagnostics-add-output=html:file=F: a page of the records */
     char *const *argv; /* the command line (SARIF's invocation) */
     int argc;
-    const char *const *wargs; /* -W..., -w options in command-line order */
-    int nwargs;
+    common::VspanRange<const WarningChoice> warnings; /* in order */
+    bool warnings_off;                                /* -w */
     int fatal_continue; /* -E text: a fatal error (file not found) does not end the TU, as clang */
 };
 
@@ -314,7 +316,7 @@ int warning_level(Engine *engine, const char *flag, bool on,
 int error_level(Engine *engine, const char *flag, const char *const *groups,
                 uint32_t loc);
 /* the -W/-w options, in order */
-const char *const *warning_arguments(const Engine *engine, int *n);
+common::VspanRange<const WarningChoice> warning_choices(const Engine *engine);
 /* "push", "pop", "ignored|warning|error|fatal \"-Wflag\"": the text [q, e) after "diagnostic" */
 void pragma_handle(Engine *engine, const char *q, const char *e, uint32_t loc);
 /* the end of the file included at included_from (0: not included) */

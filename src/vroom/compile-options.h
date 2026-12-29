@@ -5,9 +5,7 @@
  * options of the preprocessor, the front ends and the code generator, which are
  * older than it.
  * Boundary: translates and decides nothing: every choice was made by the
- * resolvers (options.h).  The C++ front end and the warnings are asked in
- * clang's words, since that is what they read; no other part of the library has
- * any.  What this returns points into the job, `storage` and itself.
+ * resolvers (options.h).  What this returns points into the job, `storage` and itself.
  */
 #ifndef VCC_VROOM_COMPILE_OPTIONS_H
 #define VCC_VROOM_COMPILE_OPTIONS_H
@@ -54,9 +52,8 @@ struct PreprocessorSetup {
     common::Buffer macros = {}; /* predefined, then the command's actions */
     size_t macros_size = 0;     /* of them, without the padding */
     List<const char *> directories, frameworks, embed_directories;
-    List<const char *> warnings;         /* the choices, as -W words */
-    List<const char *> cxx_arguments;    /* the C++ front end's words */
-    common::vector<const char *> absent; /* each from malloc */
+    cplusplus::FrontEndOptions front_end; /* a C++ source's */
+    common::vector<const char *> absent;  /* each from malloc */
 };
 
 void preprocessor_setup(const CompileJob &job, const CompileTarget &target,

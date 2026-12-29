@@ -75,7 +75,7 @@ are used.  `vroom-scheduler-test --measure N` says what N kept commands cost.
 |---|---|
 | `compile-target` | the target's processor and features, looked up once |
 | `predefined-macros` | clang's macros for the job's choices |
-| `compile-options`, `generator-options` | the job in the words of the preprocessor, front ends and code generator |
+| `compile-options`, `generator-options` | the job in the options of the preprocessor, front ends and code generator; all typed, none is written as a word (C++: `cplusplus::FrontEndOptions`; warnings: `diag::WarningChoice`, which everyone shares) |
 | `diagnostic-collect` | the engine's records and the layers' loose lines as `Diagnostics` |
 | `depfile` | make's rule |
 | `output-files` | all files of a job, or none |

@@ -340,7 +340,7 @@ static void search_path_set(pp::Context *p, const pp::Opts *from)
     o->nsys1 = from->nsys1, o->xc0 = from->xc0, o->xc1 = from->xc1;
     o->edirs = from->edirs, o->nedirs = from->nedirs;
     o->fwdirs = from->fwdirs, o->nfwdirs = from->nfwdirs;
-    o->wargs = from->wargs, o->nwargs = from->nwargs;
+    o->warnings = from->warnings, o->warnings_off = from->warnings_off;
     o->cwd = from->cwd;
     pp::options_restore(p, o);
     p->search_path_signatures = static_cast<uint32_t *>(common::region_alloc(

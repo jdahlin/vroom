@@ -507,6 +507,23 @@ void groups_and_promotion()
               error->severity == vroom::Severity::Error &&
               error->raised_to_error,
           "-Werror makes it an error, and says so");
+
+    static constexpr std::string_view extension =
+        "int f(int n) { int v[n]; return sizeof v; }\n";
+    const vroom::CompileResult pedantic = given_compile(
+        session, "clang++ -std=c++20 -pedantic-errors -fsyntax-only given.cc",
+        "given.cc", extension);
+    const vroom::CompileResult group = given_compile(
+        session, "clang++ -std=c++20 -Werror=pedantic -fsyntax-only given.cc",
+        "given.cc", extension);
+    const vroom::CompileResult last = given_compile(
+        session, "clang++ -std=c++20 -Werror -Wno-error -fsyntax-only given.cc",
+        "given.cc", extension);
+    check(pedantic.status == vroom::Status::Failed &&
+              group.status == vroom::Status::Ok &&
+              last.status == vroom::Status::Ok,
+          "-pedantic-errors is more than -Werror=pedantic; the last of "
+          "-Werror and -Wno-error counts");
 }
 
 void given_sources()

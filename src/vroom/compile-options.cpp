@@ -215,117 +215,47 @@ static void macros_make(const CompileJob &job, const CompileTarget &target,
     options.predef = text.p;
 }
 
-/* ---- warnings ---- */
-
-static void warnings_make(const DiagnosticOptions &diagnostics,
-                          Storage &storage, PreprocessorSetup &setup)
-{
-    for (const WarningChoice &choice : diagnostics.warnings) {
-        const std::string_view group =
-            choice.group.empty() ? "everything" : choice.group;
-        std::string_view word;
-        switch (choice.state) {
-        case WarningState::Off:
-            word = storage.text_join({"-Wno-", group});
-            break;
-        case WarningState::On:
-            word = storage.text_join({"-W", group});
-            break;
-        case WarningState::Error:
-            /* (it turns the group on as well, which clang's word does) */
-            word = choice.group.empty()
-                       ? "-Werror"
-                       : storage.text_join({"-Werror=", group});
-            if (group == "pedantic")
-                setup.warnings.push_back("-Wpedantic");
-            break;
-        case WarningState::NotError:
-            word = choice.group.empty()
-                       ? "-Wno-error"
-                       : storage.text_join({"-Wno-error=", group});
-            break;
-        }
-        setup.warnings.push_back(word.data());
-    }
-    if (diagnostics.warnings_off)
-        setup.warnings.push_back("-w");
-    setup.options.wargs = setup.warnings.data();
-    setup.options.nwargs = static_cast<int>(setup.warnings.size());
-}
-
 /* a limit where 0 is none, as the engine has it: 0 is its default */
 static int limit_of(uint32_t limit)
 {
     return limit ? static_cast<int>(limit) : -1;
 }
 
-/* ---- the C++ front end's words ---- */
+/* ---- the C++ front end ---- */
 
-namespace
+static cplusplus::FrontEndOptions front_end_options(const CompileJob &job,
+                                                    const CxxOptions &cxx)
 {
-class CxxWords
-{
-  public:
-    CxxWords(List<const char *> &to, Storage &memory)
-        : words(to), storage(memory)
-    {
-    }
-    void toggle(std::string_view name, bool is_on)
-    {
-        words.push_back(
-            storage.text_join({is_on ? "-f" : "-fno-", name}).data());
-    }
-    void number(std::string_view name, uint32_t value)
-    {
-        std::array<char, 16> digits{};
-        snprintf(digits.data(), digits.size(), "%u", value);
-        words.push_back(storage.text_join({name, digits.data()}).data());
-    }
-    void when(bool is_said, std::string_view word, std::string_view value = {})
-    {
-        if (is_said)
-            words.push_back(storage.text_join({word, value}).data());
-    }
-
-  private:
-    List<const char *> &words;
-    Storage &storage;
-};
-} // namespace
-
-static void cxx_words_make(const CompileJob &job, const CxxOptions &cxx,
-                           Storage &storage, PreprocessorSetup &setup)
-{
-    CxxWords words(setup.cxx_arguments, storage);
     const CFamilyOptions &family = cxx.family;
-    words.toggle("ms-extensions", *family.microsoft_extensions);
-    words.when(*family.microsoft_compatibility, "-fms-compatibility");
-    words.toggle("declspec", *family.declspec);
-    words.toggle("blocks", *family.blocks);
-    words.toggle("trigraphs", *family.trigraphs);
-    words.toggle("dollars-in-identifiers", family.dollar_in_identifiers);
-    words.toggle("char8_t", *cxx.char8_type);
-    words.toggle("aligned-new", *cxx.aligned_new);
-    words.toggle("check-uninstantiated-templates",
-                 cxx.uninstantiated_templates_checked);
-    words.when(!cxx.operator_names, "-fno-operator-names");
-    words.when(cxx.matrix_types, "-fenable-matrix");
-    words.when(cxx.address_field_padding, "-fsanitize-address-field-padding=1");
-    words.number("-ftemplate-depth=", cxx.template_depth);
-    words.number("-fconstexpr-depth=", cxx.constexpr_depth);
-    words.number("-fconstexpr-steps=", cxx.constexpr_steps);
-
     const CxxInspection &inspection = job.inspection.cxx;
-    words.when(!inspection.outputs.empty(), "-fcxx-dump=", inspection.outputs);
-    words.when(inspection.only_lexical_diagnostics,
-               "-fcxx-phase4-diagnostics-only");
-    words.when(inspection.parser_fallbacks, "-fcxx-debug-fallbacks");
-    words.when(inspection.statistics, "-fcxx-analysis-statistics");
-    words.when(inspection.notes, "-fcxx-analysis-notes");
-    if (inspection.speculation_limit)
-        words.number("-fcxx-speculation-limit=", *inspection.speculation_limit);
-    for (const char *warning : setup.warnings)
-        setup.cxx_arguments.push_back(warning);
+    return {
+        .microsoft_extensions =
+            *family.microsoft_extensions || *family.microsoft_compatibility,
+        .microsoft_compatibility = *family.microsoft_compatibility,
+        .declspec = family.declspec,
+        .blocks = family.blocks,
+        .trigraphs = family.trigraphs,
+        .dollar_in_identifiers = family.dollar_in_identifiers,
+        .char8_type = cxx.char8_type,
+        .aligned_new = cxx.aligned_new,
+        .uninstantiated_templates_checked =
+            cxx.uninstantiated_templates_checked,
+        .operator_names = cxx.operator_names,
+        .matrix_types = cxx.matrix_types,
+        .address_field_padding = cxx.address_field_padding,
+        .template_depth = cxx.template_depth,
+        .constexpr_depth = cxx.constexpr_depth,
+        .constexpr_steps = cxx.constexpr_steps,
+        .warnings = job.diagnostics.warnings,
+        .warnings_off = job.diagnostics.warnings_off,
+        .pedantic_errors = job.diagnostics.pedantic_errors,
+        .outputs = inspection.outputs,
+        .only_lexical_diagnostics = inspection.only_lexical_diagnostics,
+        .parser_fallbacks = inspection.parser_fallbacks,
+        .analysis_statistics = inspection.statistics,
+        .analysis_notes = inspection.notes,
+        .speculation_limit = inspection.speculation_limit,
+    };
 }
 
 /* ---- the preprocessor ---- */
@@ -349,8 +279,7 @@ static void language_set(const CompileJob &job, const CompileTarget &target,
         options.no_operator_names = !cxx->operator_names;
         options.ms_pragma = target.is_microsoft();
         cplusplus_feature_checks(&options, cxx->gnu_extensions,
-                                 setup.cxx_arguments.data(),
-                                 static_cast<int>(setup.cxx_arguments.size()));
+                                 setup.front_end);
         if (!cxx->exceptions)
             options.cxx_dialect |= pp::CxxDialectNoExceptions;
         if (!cxx->rtti)
@@ -425,9 +354,10 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
         storage.array_copy<pp::PathPrefix>(prefixes).begin();
     options.nshown_prefixes = static_cast<int>(prefixes.size());
     search_path_make(job, storage, setup);
-    warnings_make(job.diagnostics, storage, setup);
+    options.warnings = job.diagnostics.warnings;
+    options.warnings_off = job.diagnostics.warnings_off;
     if (const auto *cxx = std::get_if<CxxOptions>(&job.source.language))
-        cxx_words_make(job, *cxx, storage, setup);
+        setup.front_end = front_end_options(job, *cxx);
     language_set(job, target, setup);
     if (std::holds_alternative<RustOptions>(job.source.language)) {
         /* only the code generator's messages go through it */
@@ -460,8 +390,7 @@ CplusplusCompileOptions cxx_options(const CompileJob &job,
     options.predefines_length = setup.macros_size;
     options.search = &setup.options;
     options.errfd = scratch.messages;
-    options.arguments = setup.cxx_arguments.data();
-    options.argument_count = static_cast<int>(setup.cxx_arguments.size());
+    options.options = &setup.front_end;
     options.embed_directories = setup.embed_directories.data();
     options.embed_directory_count =
         static_cast<int>(setup.embed_directories.size());

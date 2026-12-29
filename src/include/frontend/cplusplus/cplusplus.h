@@ -22,6 +22,7 @@
 
 #include "arch/x64/x86features.h"
 #include "common/int128.h"
+#include "diag/warning-choice.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <array>
@@ -360,24 +361,16 @@ struct DiagnosticMessage {
 struct DiagnosticOptions {
     bool pedantic = false, pedantic_errors = false, warnings_as_errors = false,
          no_warnings = false;
-    /* -W<group> (true) and -Wno-<group> (false), in command line order */
-    /* -W<group>, -Wno-<group>, -Werror=<group> (error 1), -Wno-error=<group>
-       (error -1) */
-    struct GroupSetting {
-        const char *group;
-        bool enabled;
-        int8_t error;
-    };
-    OwnedArray<GroupSetting> group_settings;
-    /* one command line argument; false if it is not a diagnostic option */
-    bool parse(const char *argument);
+    OwnedArray<diag::WarningChoice> group_settings; /* in order */
+    /* the next of the command's choices */
+    void add(const diag::WarningChoice &choice);
     DiagnosticSeverity severity(DiagnosticId id) const;
     /* outcome: what group_outcome keeps of it */
     DiagnosticSeverity severity(const DiagnosticNature &d,
                                 uint8_t &outcome) const;
 
     /* per diagnostic, what group_settings make of its default severity
-       (0: not computed yet); parse clears it.  severity runs for every
+       (0: not computed yet); add clears it.  severity runs for every
        diagnostic checked, and walking the group graph for each -W option
        was half of V8's compile time */
     mutable EnumArray<DiagnosticId, uint8_t> group_outcome = {};

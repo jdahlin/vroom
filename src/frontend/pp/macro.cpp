@@ -375,11 +375,12 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
                  "'#' is not followed by a macro parameter");
         return;
     }
-    if (((m->flags & pp::PpMacroFlagVariadic) && p->options->nwargs) &&
+    if (((m->flags & pp::PpMacroFlagVariadic) &&
+         !p->options->warnings.empty()) &&
         c->lex_file != p->builtin_file &&
         pp::warning_is_possible(p, pp::PpWarningVariadicMacro)) [[unlikely]]
         pp::macro_named_variadic_warn(p, c, vt, b, e);
-    if (p->options->cxx && p->options->nwargs &&
+    if (p->options->cxx && !p->options->warnings.empty() &&
         c->lex_file != p->builtin_file &&
         pp::warning_is_possible(p, pp::PpWarningKeywordMacro)) [[unlikely]]
         pp::macro_keyword_warn(p, m, c->location + vt[b].off);

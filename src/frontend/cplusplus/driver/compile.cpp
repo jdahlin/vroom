@@ -13,7 +13,7 @@
  * off (clang's -undef) and the driver's text is its command line, so C and
  * C++ see the same macros and headers.  The options that change how the
  * front end reads the file, and its developer outputs (-fcxx-dump=,
- * dump/dump.h), it reads itself from o->arguments.
+ * dump/dump.h), come in o->options, or as words in o->arguments.
  */
 #include "common/format.h"
 #include "../cplusplus-internal.h"
@@ -801,88 +801,197 @@ bool limit_value(const char *argument, uint32_t &limit)
     return true;
 }
 
-/* the front end's own options (compile.h): what they change in behavior
-   and settings, the outputs they ask for; false after an error on errfd */
-static bool compile_arguments(const CplusplusCompileOptions *o,
-                              ImplementationDefinedBehavior &behavior,
-                              DiagnosticOptions &settings, DumpRequest &r)
+/* -fNAME or -fno-NAME in `choice`; false: `word` is neither */
+static bool toggle_read(std::string_view word, std::string_view name,
+                        std::optional<bool> &choice)
 {
-    for (const auto *argument :
-         common::vspan(o->arguments, o->argument_count)) {
-        const char *a = argument;
-        const char *bad = "";
-        if (!strncmp(a, "-fcxx-dump=", 11)) {
-            if (!strcmp(a + 11, "help")) {
-                OwnedBuffer help;
-                dump_help(help.get());
-                if (write(o->errfd, help.data(), help.size()) < 0)
-                    return false;
-                return false;
-            }
-            if (!dump_request_parse(a + 11, r, &bad)) {
-                dprintf(o->errfd,
-                        "vcc: error: unknown output '%s' in %s "
-                        "(-fcxx-dump=help lists them)\n",
-                        bad, a);
-                return false;
-            }
-        } else if (!strcmp(a, "-fcxx-phase4-diagnostics-only"))
-            r.phase4_diagnostics_only = true;
-        else if (!strcmp(a, "-fcxx-debug-fallbacks"))
-            r.debug_fallbacks = true;
-        else if (!strcmp(a, "-fcxx-analysis-statistics"))
-            behavior.analysis_statistics = true;
-        else if (!strcmp(a, "-fcxx-analysis-notes"))
-            behavior.analysis_notes = true;
-        else if (!strncmp(a, "-fcxx-speculation-limit=", 24))
-            r.speculation_limit = static_cast<uint32_t>(decimal_at(a + 24));
-        else if (!strncmp(a, "-fcxx-", 6)) {
-            dprintf(o->errfd, "vcc: error: unknown argument: '%s'\n", a);
+    if (!word.starts_with("-f"))
+        return false;
+    word.remove_prefix(2);
+    const bool is_on = word == name;
+    if (!is_on) {
+        if (!word.starts_with("no-"))
             return false;
-        } else if (!strncmp(a, "-fsanitize-address-field-padding=", 33))
-            behavior.address_field_padding = decimal_at(a + 33) > 0;
-        else if (!strcmp(a, "-faligned-new") || !strcmp(a, "-fno-aligned-new"))
-            behavior.aligned_new = a[2] == 'a';
-        else if (!strcmp(a, "-fcheck-uninstantiated-templates") ||
-                 !strcmp(a, "-fno-check-uninstantiated-templates"))
-            behavior.check_uninstantiated_templates = a[2] == 'c';
-        /* (the driver refused a value that is none) */
-        else if (!strncmp(a, "-ftemplate-depth", 16))
-            limit_value(a, behavior.template_depth);
-        else if (!strncmp(a, "-fconstexpr-depth", 17))
-            limit_value(a, behavior.constexpr_depth);
-        else if (!strncmp(a, "-fconstexpr-steps", 17))
-            limit_value(a, behavior.constexpr_steps);
-        else if (!strcmp(a, "-fms-extensions"))
-            behavior.microsoft_extensions = true;
-        else if (!strcmp(a, "-fno-ms-extensions"))
-            behavior.microsoft_extensions = false;
-        else if (!strcmp(a, "-fms-compatibility"))
-            behavior.microsoft_extensions = behavior.microsoft_compatibility =
-                true;
-        else if (!strcmp(a, "-fblocks") || !strcmp(a, "-fno-blocks"))
-            behavior.blocks = a[2] == 'b';
-        else if (!strcmp(a, "-fenable-matrix"))
-            behavior.enable_matrix = true;
-        else if (!strcmp(a, "-fdeclspec") || !strcmp(a, "-fno-declspec"))
-            behavior.declspec_keyword = a[2] == 'd';
-        else if (!strcmp(a, "-fchar8_t") || !strcmp(a, "-fno-char8_t"))
-            behavior.char8_t_keyword = a[2] == 'c';
-        else if (!strcmp(a, "-trigraphs") || !strcmp(a, "-ftrigraphs") ||
-                 !strcmp(a, "-fno-trigraphs"))
-            behavior.trigraphs = strcmp(a, "-fno-trigraphs") != 0;
-        else if (!strcmp(a, "-fdollars-in-identifiers") ||
-                 !strcmp(a, "-fno-dollars-in-identifiers"))
-            behavior.dollar_in_identifier = a[2] == 'd';
-        else if (!strcmp(a, "-fno-operator-names"))
-            behavior.operator_names = false;
-        else if (!strcmp(a, "--pedantic"))
-            settings.parse("-pedantic");
-        else if (!strcmp(a, "--pedantic-errors"))
-            settings.parse("-pedantic-errors");
-        else
-            settings.parse(a);
+        word.remove_prefix(3);
+        if (word != name)
+            return false;
     }
+    choice = is_on;
+    return true;
+}
+
+bool language_word_read(const char *word, FrontEndOptions &options)
+{
+    const std::string_view text = word;
+    if (text == "-fms-compatibility") {
+        options.microsoft_extensions = options.microsoft_compatibility = true;
+    } else if (text == "-trigraphs") {
+        options.trigraphs = true;
+    } else if (text == "-fenable-matrix") {
+        options.matrix_types = true;
+    } else if (text == "-fno-operator-names") {
+        options.operator_names = false;
+    } else if (constexpr std::string_view padding =
+                   "-fsanitize-address-field-padding=";
+               text.starts_with(padding)) {
+        options.address_field_padding = decimal_at(word + padding.size()) > 0;
+    } else if (limit_name_length(word)) {
+        /* (the driver refused a value that is none) */
+        uint32_t limit = 0;
+        if (!limit_value(word, limit))
+            return true;
+        if (text.starts_with("-ftemplate-depth"))
+            options.template_depth = limit;
+        else if (text.starts_with("-fconstexpr-depth"))
+            options.constexpr_depth = limit;
+        else
+            options.constexpr_steps = limit;
+    } else {
+        return toggle_read(text, "ms-extensions",
+                           options.microsoft_extensions) ||
+               toggle_read(text, "declspec", options.declspec) ||
+               toggle_read(text, "blocks", options.blocks) ||
+               toggle_read(text, "trigraphs", options.trigraphs) ||
+               toggle_read(text, "dollars-in-identifiers",
+                           options.dollar_in_identifiers) ||
+               toggle_read(text, "char8_t", options.char8_type) ||
+               toggle_read(text, "aligned-new", options.aligned_new) ||
+               toggle_read(text, "check-uninstantiated-templates",
+                           options.uninstantiated_templates_checked);
+    }
+    return true;
+}
+
+/* the outputs named in `list`; false after an error on errfd, or the help */
+static bool outputs_read(int errfd, std::string_view list, DumpRequest &request)
+{
+    if (list == "help") {
+        OwnedBuffer help;
+        dump_help(help.get());
+        (void)!write(errfd, help.data(), help.size());
+        return false;
+    }
+    std::string_view bad;
+    if (dump_request_parse(list, request, bad))
+        return true;
+    dprintf(errfd,
+            "vcc: error: unknown output '%.*s' in -fcxx-dump=%.*s "
+            "(-fcxx-dump=help lists them)\n",
+            static_cast<int>(bad.size()), bad.data(),
+            static_cast<int>(list.size()), list.data());
+    return false;
+}
+
+/* a command's words in `options` and `warnings`, which the options then name;
+   the outputs, which several words can add to, in `request`.  False after an
+   error on errfd */
+static bool words_read(const CplusplusCompileOptions *o,
+                       FrontEndOptions &options,
+                       OwnedArray<diag::WarningChoice> &warnings,
+                       DumpRequest &request)
+{
+    constexpr std::string_view outputs = "-fcxx-dump=";
+    constexpr std::string_view speculation = "-fcxx-speculation-limit=";
+    for (const char *word : common::vspan(o->arguments, o->argument_count)) {
+        std::string_view text = word;
+        diag::WarningChoice choice;
+        if (language_word_read(word, options))
+            continue;
+        if (text.starts_with("--pedantic"))
+            text.remove_prefix(1);
+        if (text.starts_with(outputs)) {
+            if (!outputs_read(o->errfd, word + outputs.size(), request))
+                return false;
+        } else if (text == "-fcxx-phase4-diagnostics-only") {
+            options.only_lexical_diagnostics = true;
+        } else if (text == "-fcxx-debug-fallbacks") {
+            options.parser_fallbacks = true;
+        } else if (text == "-fcxx-analysis-statistics") {
+            options.analysis_statistics = true;
+        } else if (text == "-fcxx-analysis-notes") {
+            options.analysis_notes = true;
+        } else if (text.starts_with(speculation)) {
+            options.speculation_limit =
+                static_cast<uint32_t>(decimal_at(word + speculation.size()));
+        } else if (text.starts_with("-fcxx-")) {
+            dprintf(o->errfd, "vcc: error: unknown argument: '%s'\n", word);
+            return false;
+        } else if (text == "-w") {
+            options.warnings_off = true;
+        } else if (text == "-pedantic") {
+            warnings.append({.group = "pedantic"});
+        } else if (text == "-pedantic-errors") {
+            options.pedantic_errors = true;
+        } else if (diag::warning_choice_read(word, choice)) {
+            warnings.append(choice);
+        }
+    }
+    options.warnings = {warnings.begin(), warnings.end()};
+    return true;
+}
+
+/* what the options change in the edition's and the target's behavior */
+static void language_apply(const FrontEndOptions &options,
+                           ImplementationDefinedBehavior &behavior)
+{
+    if (options.microsoft_compatibility)
+        behavior.microsoft_extensions = behavior.microsoft_compatibility = true;
+    if (options.microsoft_extensions)
+        behavior.microsoft_extensions = *options.microsoft_extensions;
+    if (options.declspec)
+        behavior.declspec_keyword = *options.declspec;
+    if (options.blocks)
+        behavior.blocks = *options.blocks;
+    if (options.trigraphs)
+        behavior.trigraphs = *options.trigraphs;
+    if (options.dollar_in_identifiers)
+        behavior.dollar_in_identifier = *options.dollar_in_identifiers;
+    if (options.char8_type)
+        behavior.char8_t_keyword = *options.char8_type;
+    if (options.aligned_new)
+        behavior.aligned_new = *options.aligned_new;
+    if (options.uninstantiated_templates_checked)
+        behavior.check_uninstantiated_templates =
+            *options.uninstantiated_templates_checked;
+    if (!options.operator_names)
+        behavior.operator_names = false;
+    if (options.matrix_types)
+        behavior.enable_matrix = true;
+    behavior.address_field_padding = options.address_field_padding;
+    if (options.template_depth)
+        behavior.template_depth = *options.template_depth;
+    if (options.constexpr_depth)
+        behavior.constexpr_depth = *options.constexpr_depth;
+    if (options.constexpr_steps)
+        behavior.constexpr_steps = *options.constexpr_steps;
+    behavior.analysis_statistics = options.analysis_statistics;
+    behavior.analysis_notes = options.analysis_notes;
+}
+
+/* the front end's own options (compile.h), given or as words: what they change
+   in behavior and settings, the outputs they ask for; false after an error on
+   errfd.  `warnings` holds what was read of the words */
+static bool options_apply(const CplusplusCompileOptions *o,
+                          OwnedArray<diag::WarningChoice> &warnings,
+                          ImplementationDefinedBehavior &behavior,
+                          DiagnosticOptions &settings, DumpRequest &r)
+{
+    FrontEndOptions options;
+    if (o->options)
+        options = *o->options;
+    else if (!words_read(o, options, warnings, r))
+        return false;
+    if (!options.outputs.empty() && !outputs_read(o->errfd, options.outputs, r))
+        return false;
+    language_apply(options, behavior);
+    r.phase4_diagnostics_only = options.only_lexical_diagnostics;
+    r.debug_fallbacks = options.parser_fallbacks;
+    r.speculation_limit = options.speculation_limit.value_or(0);
+    for (const diag::WarningChoice &choice : options.warnings)
+        settings.add(choice);
+    settings.no_warnings = options.warnings_off;
+    if (options.pedantic_errors)
+        settings.pedantic = settings.pedantic_errors = true;
     /* the outputs of one phase: each takes the translation unit as far as
        its phase, and parser-tokens stops before the parse */
     DumpPhase phase = r.phase();
@@ -969,7 +1078,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
         compile_behavior(o, co));
     ImplementationDefinedBehavior &behavior = *behavior_object;
     DumpRequest request;
-    if (!compile_arguments(o, behavior, settings, request))
+    OwnedArray<diag::WarningChoice> warnings;
+    if (!options_apply(o, warnings, behavior, settings, request))
         return 1;
     behavior.pedantic_errors = settings.pedantic_errors;
     OwnedBuffer out, messages;

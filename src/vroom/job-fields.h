@@ -317,10 +317,11 @@ template <class V> void fields_visit(V &visitor, const WarningChoice &choice)
 template <class V>
 void fields_visit(V &visitor, const DiagnosticOptions &options)
 {
-    const auto &[warnings, warnings_off, error_limit, spelling_corrected,
-                 spelling_limit] = options;
+    const auto &[warnings, warnings_off, pedantic_errors, error_limit,
+                 spelling_corrected, spelling_limit] = options;
     visitor(Effect::Everything, warnings);
     visitor(Effect::Everything, warnings_off);
+    visitor(Effect::Everything, pedantic_errors);
     visitor(Effect::Everything, error_limit);
     visitor(Effect::Everything, spelling_corrected);
     visitor(Effect::Everything, spelling_limit);
