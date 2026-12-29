@@ -39,6 +39,26 @@ foreach(level 0 2)
   endforeach()
 endforeach()
 
+# What a pull request does not wait for (nightly.yml, on every host: x86-64 and arm64 Linux, arm64 macOS): every suite
+# that runs its programs, at every level, as the fixed-address, position-independent executable and library code it can
+# make.  A suite that fails does not stop the others: the log names every one that did.
+set(PROGRAM_SUITES "vcc gcc tcc inline alias bitint atomic abi cxx-abi eh cxx-run")
+set(RUN_PROGRAM_SUITES [=[bad=; for S in $SUITES; do "$BUILD/vtest" "$S" -j "$J" $OPTIONS || bad="$bad $S"; done; [ -z "$bad" ] || { echo "failed:$bad"; exit 1; }]=])
+foreach(level 0 1 2 3)
+  foreach(code static pie pic)
+    set(options "-O ${level}")
+    if(NOT code STREQUAL "static")
+      string(APPEND options " --${code}")
+    endif()
+    ci_test(nightly programs-${code}-O${level} "" "SUITES='${PROGRAM_SUITES}' OPTIONS='${options}'; ${RUN_PROGRAM_SUITES}")
+  endforeach()
+  foreach(cpu wasm32 wasm64)
+    ci_test(nightly-wasm programs-${cpu}-O${level} "" "${WASM_TOOLS} SUITES='${PROGRAM_SUITES}' OPTIONS='-O ${level} --target ${cpu}'; ${RUN_PROGRAM_SUITES}")
+  endforeach()
+endforeach()
+# ... and every suite the host can run, at its own level
+ci_test(nightly every-suite "" [=["$BUILD/vtest" -j "$J"]=])
+
 ci_test(arm64 runtime-exceptions "" [=[python3 src/scripts/test-vcc-ctests.py RuntimeExceptions]=])
 ci_test(arm64 builtin-consistency "" [=["$BUILD/vtest" builtin-consistency]=])
 ci_test(arm64 builtin-bodies "" [=["$BUILD/vtest" builtins -k body/]=])
