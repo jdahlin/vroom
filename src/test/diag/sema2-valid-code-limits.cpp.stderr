@@ -1,0 +1,42 @@
+sema2-valid-code-limits.cpp:5:17: error: expected namespace name [namespace.udir]
+    5 | using namespace nope;
+      |                 ^
+sema2-valid-code-limits.cpp:7:24: error: a template parameter pack that is not the last template parameter [temp.param]
+    7 |     template <class... U, class V> struct B {};
+      |                        ^
+sema2-valid-code-limits.cpp:13:26: error: variable 'n' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
+   11 |     int n = 3;
+      |         - 'n' declared here
+   12 |     int k = 4;
+   13 |     auto l = [] { return n; };
+      |              -           ^
+      |              |
+      |              lambda expression begins here
+sema2-valid-code-limits.cpp:11:9: note: 'n' declared here
+sema2-valid-code-limits.cpp:13:14: note: lambda expression begins here
+sema2-valid-code-limits.cpp:15:26: error: variable 'c' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
+   14 |     const int c = k;
+      |               - 'c' declared here
+   15 |     auto m = [] { return c; };
+      |              -           ^
+      |              |
+      |              lambda expression begins here
+sema2-valid-code-limits.cpp:14:15: note: 'c' declared here
+sema2-valid-code-limits.cpp:15:14: note: lambda expression begins here
+sema2-valid-code-limits.cpp:29:12: error: static_cast from 'P *' to 'Q *', which are not related by inheritance, is not allowed [expr.static.cast]
+   29 |     return static_cast<Q *>(p);
+      |            ^
+sema2-valid-code-limits.cpp:22:24: error: variable 'c' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
+   21 |     const int c = c1;
+      |               - 'c' declared here
+   22 |     return [] { return c; }();
+      |            -           ^
+      |            |
+      |            lambda expression begins here
+   23 | }
+   24 | int i = instantiated<true>(1), j = instantiated<false>(1);
+      |                                    - in instantiation of function template specialization 'instantiated<false>' requested here
+sema2-valid-code-limits.cpp:21:15: note: 'c' declared here
+sema2-valid-code-limits.cpp:22:12: note: lambda expression begins here
+sema2-valid-code-limits.cpp:24:36: note: in instantiation of function template specialization 'instantiated<false>' requested here
+6 errors generated.

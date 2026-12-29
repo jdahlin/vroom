@@ -249,12 +249,15 @@ NodeIndex Parser::using_directive()
     else
         kind = names.lookup_unqualified_nested(tokens.identifier(position),
                                                nominated);
-    if (kind != NameKind::NamespaceName)
+    /* (whether an undeclared one is std, the analysis says) */
+    bool undeclared = kind == NameKind::NotDeclared && !qualifier;
+    if (kind != NameKind::NamespaceName && !undeclared)
         return expected("a namespace-name", "namespace.udir");
     add_token();
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the using-directive", "namespace.udir");
-    names.use_namespace(nominated);
+    if (!undeclared)
+        names.use_namespace(nominated);
     return finish_node(SyntaxKind::UsingDirective, mark, first);
 }
 

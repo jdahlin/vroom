@@ -40,6 +40,9 @@ static Analysed<Namespace> namespace_name(Context &context,
     }
     if (!found)
         return found.failure();
+    /* [impl.clang]: `using namespace std;` before any declaration of it */
+    if (found->empty() && !qualifier && name == context.name_of("std"))
+        return context.std_namespace(context.location(identifier));
     if (found->empty())
         return context.ill_formed(identifier, "namespace.udir",
                                   "expected namespace name");

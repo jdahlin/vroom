@@ -1980,6 +1980,21 @@ static Checked template_redeclared(Context &context, SyntaxElement id,
     return done;
 }
 
+/* [temp.param]/18: whether the template parameter pack `parameter` is a pack
+   expansion, of the packs that its type or its own parameters name */
+static bool is_expansion(Context &context, const TemplateParameter &parameter)
+{
+    if (parameter.kind == TemplateParameterKind::NonType)
+        return context.bound_type(parameter.type)
+            .as_pack_expansion()
+            .has_value();
+    if (parameter.kind != TemplateParameterKind::Template)
+        return false;
+    UnexpandedPacks named;
+    unexpanded_in_head(context, context.parameter_template(parameter), named);
+    return !named.empty();
+}
+
 /* [temp.param]/14: "If a template-parameter of a class template, variable
    template, or alias template has a default template-argument, each
    subsequent template-parameter shall either have a default
@@ -2011,8 +2026,10 @@ defaults_in_order(Context &context,
         defaulted = defaulted || parameter.default_argument;
         /* /14: "If a template-parameter of a primary class template ... is
            a template parameter pack, it shall be the last
-           template-parameter." */
-        if (parameter.pack && next != parameters.size()) {
+           template-parameter." (one that is the expansion of packs around
+           it, of as many parameters as those have, need not) */
+        if (parameter.pack && next != parameters.size() &&
+            !is_expansion(context, parameter)) {
             failed.add(
                 context.ill_formed(parameter.where, "temp.param",
                                    "a template parameter pack that is not "

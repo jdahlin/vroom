@@ -4557,10 +4557,13 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     /* [except.throw]/3 */
     case ExpressionKind::Caught:
         return *caught_object;
+    /* ([expr.cond]/2.1: an operand of a conditional glvalue) */
+    case ExpressionKind::Throw:
+        discarded(e, b);
+        return b.integer(vir::Type::Ptr, 0);
     case ExpressionKind::New:
     case ExpressionKind::Delete:
     case ExpressionKind::Destroy:
-    case ExpressionKind::Throw:
     case ExpressionKind::BracedList:
     case ExpressionKind::Designated:
     case ExpressionKind::BitCast:
