@@ -1,4 +1,4 @@
-# The x86 intrinsics, one line each: what `vtest --gen x86-headers` makes src/headers/x86 from, and
+# The x86 intrinsics, one line each: what `vtest --gen intrinsics` makes src/headers/x86 from, and
 # `vtest x86-headers` its tests.
 #
 #   @header NAME      a header; the line after it is its comment

@@ -1,5 +1,5 @@
-/* The table of the x86 intrinsics: its reader, and the headers it makes. */
-#include "x86-table.h"
+/* The tables of the intrinsics: their reader, and the headers they make. */
+#include "intrinsic-table.h"
 #include "common/buffer.h"
 #include "check.h"
 #include <stdlib.h>
@@ -32,49 +32,9 @@ bool declaration_split(char *text, char **type, char **name)
     return at != 0;
 }
 
-/* null, or what is wrong with the line */
-const char *intrinsic_read(char *line, X86Intrinsic *out)
-{
-    if (*line == '[') {
-        char *end = strstr(line, "] ");
-        if (!end)
-            return "a note without its end";
-        *end = 0;
-        out->note = line + 1;
-        line = end + 2;
-    }
-    char *open = strchr(line, '(');
-    char *close = strstr(line, ") = ");
-    if (!open || !close || close < open)
-        return "not `TYPE NAME(PARAMETERS) = MEANING`";
-    *open = 0;
-    *close = 0;
-    out->meaning = close + 4;
-    if (!declaration_split(line, &out->result, &out->name))
-        return "no type or no name";
-    char *rest = open + 1;
-    while (rest && *rest) {
-        char *one = strsep(&rest, ",");
-        while (*one == ' ')
-            one++;
-        X86Parameter parameter;
-        if (!declaration_split(one, &parameter.type, &parameter.name))
-            return "a parameter without type or name";
-        if (out->macro())
-            return "a constant that is not the last parameter";
-        if (!strncmp(parameter.type, "imm", 3))
-            parameter.bits = atoi(parameter.type + 3);
-        parameter.scale = !strcmp(parameter.type, "scale");
-        out->parameters.push_back(parameter);
-    }
-    if (out->macro() && *out->meaning == '{')
-        return "a macro is an expression";
-    return nullptr;
-}
-
 /* the meaning with its operands in place: `__NAME` in a function; in a macro the argument, in parentheses
    and converted to the parameter's type */
-void meaning_append(common::Buffer *out, const X86Intrinsic &intrinsic)
+void meaning_append(common::Buffer *out, const Intrinsic &intrinsic)
 {
     const char *at = intrinsic.meaning;
     bool quoted = false;
@@ -88,8 +48,8 @@ void meaning_append(common::Buffer *out, const X86Intrinsic &intrinsic)
             buffer_format_append(out, "%c", *at++);
             continue;
         }
-        const X86Parameter *operand = nullptr;
-        for (const X86Parameter &parameter : intrinsic.parameters)
+        const IntrinsicParameter *operand = nullptr;
+        for (const IntrinsicParameter &parameter : intrinsic.parameters)
             if (strlen(parameter.name) == length &&
                 !memcmp(parameter.name, at, length))
                 operand = &parameter;
@@ -97,7 +57,7 @@ void meaning_append(common::Buffer *out, const X86Intrinsic &intrinsic)
             buffer_format_append(out, "%.*s", static_cast<int>(length), at);
         else if (!intrinsic.macro())
             buffer_format_append(out, "__%s", operand->name);
-        else if (operand->constant())
+        else if (operand->constant)
             buffer_format_append(out, "(%s)", operand->name);
         else
             buffer_format_append(out, "(%s)(%s)", operand->type, operand->name);
@@ -105,11 +65,11 @@ void meaning_append(common::Buffer *out, const X86Intrinsic &intrinsic)
     }
 }
 
-void macro_append(common::Buffer *out, const X86Intrinsic &intrinsic)
+void macro_append(common::Buffer *out, const Intrinsic &intrinsic)
 {
     buffer_format_append(out, "#define %s(", intrinsic.name);
     const char *comma = "";
-    for (const X86Parameter &parameter : intrinsic.parameters) {
+    for (const IntrinsicParameter &parameter : intrinsic.parameters) {
         buffer_format_append(out, "%s%s", comma, parameter.name);
         comma = ", ";
     }
@@ -118,7 +78,7 @@ void macro_append(common::Buffer *out, const X86Intrinsic &intrinsic)
     buffer_format_append(out, "))\n");
 }
 
-void function_append(common::Buffer *out, const X86Intrinsic &intrinsic)
+void function_append(common::Buffer *out, const Intrinsic &intrinsic)
 {
     const bool pointer = strchr(intrinsic.result, '*') != nullptr;
     buffer_format_append(out, "__VCC_INTRINSIC %s%s%s(", intrinsic.result,
@@ -126,7 +86,7 @@ void function_append(common::Buffer *out, const X86Intrinsic &intrinsic)
     if (intrinsic.parameters.empty())
         buffer_format_append(out, "void");
     const char *comma = "";
-    for (const X86Parameter &parameter : intrinsic.parameters) {
+    for (const IntrinsicParameter &parameter : intrinsic.parameters) {
         const size_t length = strlen(parameter.type);
         const char *space = " ";
         if (parameter.type[length - 1] == '*')
@@ -150,12 +110,73 @@ void function_append(common::Buffer *out, const X86Intrinsic &intrinsic)
     buffer_format_append(out, "; }\n");
 }
 
+/* what the functions of a target feature begin with */
+void attributes_append(common::Buffer *out, const char *name,
+                       const char *target)
+{
+    buffer_format_append(out,
+                         "#define %s static __inline__ "
+                         "__attribute__((__always_inline__, __nodebug__",
+                         name);
+    if (strcmp(target, "-") != 0)
+        buffer_format_append(out, ", __target__(\"%s\")", target);
+    buffer_format_append(out, "))\n");
+}
+
 } // namespace
 
-char *x86_table_read(char *text, X86Table *table)
+const char *intrinsic_read(char *line, Intrinsic *out)
+{
+    if (*line == '[') {
+        char *end = strstr(line, "] ");
+        if (!end)
+            return "a note without its end";
+        *end = 0;
+        out->note = line + 1;
+        line = end + 2;
+    }
+    char *open = strchr(line, '(');
+    char *close = strstr(line, ") = ");
+    if (!open || !close || close < open)
+        return "not `TYPE NAME(PARAMETERS) = MEANING`";
+    *open = 0;
+    *close = 0;
+    out->meaning = close + 4;
+    if (!declaration_split(line, &out->result, &out->name))
+        return "no type or no name";
+    char *rest = open + 1;
+    while (rest && *rest) {
+        char *one = strsep(&rest, ",");
+        while (*one == ' ')
+            one++;
+        IntrinsicParameter parameter;
+        if (!declaration_split(one, &parameter.type, &parameter.name))
+            return "a parameter without type or name";
+        parameter.scale = !strcmp(parameter.type, "scale");
+        parameter.constant = parameter.scale;
+        if (!strncmp(parameter.type, "imm", 3)) {
+            parameter.constant = true;
+            parameter.last = (1 << atoi(parameter.type + 3)) - 1;
+        }
+        if (*parameter.type == '[') {
+            char *last = strchr(parameter.type, ':');
+            if (!last)
+                return "a constant that is not `[FIRST:LAST] NAME`";
+            parameter.constant = true;
+            parameter.first = atoi(parameter.type + 1);
+            parameter.last = atoi(last + 1);
+        }
+        out->parameters.push_back(parameter);
+    }
+    if (out->macro() && *out->meaning == '{')
+        return "a macro is an expression";
+    return nullptr;
+}
+
+char *intrinsic_table_read(char *text, IntrinsicTable *table)
 {
     int number = 0;
-    X86Header *header = nullptr;
+    IntrinsicHeader *header = nullptr;
     bool target = false; /* a row belongs to the last section */
     for (char *line = nullptr; (line = strsep(&text, "\n"));) {
         number++;
@@ -187,7 +208,7 @@ char *x86_table_read(char *text, X86Table *table)
             continue;
         }
         if (!strncmp(line, "@target ", 8)) {
-            X86Section &section = header->sections.emplace_back();
+            IntrinsicSection &section = header->sections.emplace_back();
             section.target = line + 8;
             section.first = static_cast<int>(table->intrinsics.size());
             target = true;
@@ -195,23 +216,30 @@ char *x86_table_read(char *text, X86Table *table)
         }
         if (!target)
             return text_format("line %d: a row without @target", number);
-        const char *why =
-            intrinsic_read(line, &table->intrinsics.emplace_back());
+        const char *why = nullptr;
+        if (table->arm)
+            why = arm_pattern_read(line, &table->intrinsics);
+        else
+            why = intrinsic_read(line, &table->intrinsics.emplace_back());
         if (why)
             return text_format("line %d: %s", number, why);
-        header->sections[header->sections.size() - 1].count++;
+        IntrinsicSection &section =
+            header->sections[header->sections.size() - 1];
+        section.count =
+            static_cast<int>(table->intrinsics.size()) - section.first;
     }
     return nullptr;
 }
 
-char *x86_header_text(const X86Table &table, const X86Header &header)
+char *intrinsic_header_text(const IntrinsicTable &table,
+                            const IntrinsicHeader &header)
 {
     common::Buffer owned = {};
     common::Buffer *out = &owned;
     buffer_format_append(out,
-                         "/* %s.\n   Generated by vtest --gen x86-headers from "
-                         "src/headers/x86-intrinsics.txt. */\n",
-                         header.about);
+                         "/* %s.\n   Generated by vtest --gen intrinsics from "
+                         "src/headers/%s-intrinsics.txt. */\n",
+                         header.about, table.arm ? "arm" : "x86");
     char *guard = text_format("__VCC_%s", header.name);
     for (char *c = guard; *c; c++) {
         if (*c == '.')
@@ -220,25 +248,27 @@ char *x86_header_text(const X86Table &table, const X86Header &header)
             *c = static_cast<char>(*c - 'a' + 'A');
     }
     buffer_format_append(out, "#ifndef %s\n#define %s\n", guard, guard);
-    for (const X86Section &section : header.sections) {
+    for (const IntrinsicSection &section : header.sections) {
         if (section.text) {
             buffer_format_append(out, "\n%s\n", section.text);
             continue;
         }
-        buffer_format_append(out,
-                             "\n#define __VCC_INTRINSIC static __inline__ "
-                             "__attribute__((__always_inline__, __nodebug__");
-        if (strcmp(section.target, "-") != 0)
-            buffer_format_append(out, ", __target__(\"%s\")", section.target);
-        buffer_format_append(out, "))\n");
+        buffer_string_append(out, "\n");
+        attributes_append(out, "__VCC_INTRINSIC", section.target);
+        if (table.arm)
+            attributes_append(out, "__VCC_INTRINSIC_HALF", "+fp16");
         for (int i = 0; i < section.count; i++) {
-            const X86Intrinsic &intrinsic = table.intrinsics[section.first + i];
-            if (intrinsic.macro())
+            const Intrinsic &intrinsic = table.intrinsics[section.first + i];
+            if (table.arm)
+                arm_intrinsic_append(out, intrinsic);
+            else if (intrinsic.macro())
                 macro_append(out, intrinsic);
             else
                 function_append(out, intrinsic);
         }
         buffer_format_append(out, "#undef __VCC_INTRINSIC\n");
+        if (table.arm)
+            buffer_format_append(out, "#undef __VCC_INTRINSIC_HALF\n");
     }
     buffer_format_append(out, "\n#endif\n");
     return text_format("%.*s", static_cast<int>(out->n), out->p);

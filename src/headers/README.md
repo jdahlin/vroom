@@ -1,6 +1,11 @@
 # headers: compiler headers
 
-vcc's own `<arm_neon.h>`, `<arm_acle.h>`, `<arm_sve.h>`, `<arm_sme.h>` and `<stdatomic.h>`, installed for compiled programs (`VCC_INCDIR`). `x86/` is generated from `x86-intrinsics.txt` by `vtest --gen x86-headers`, but for `cpuid.h` and `mm_malloc.h`, which are written by hand: SSE to AVX2, FMA and BMI (AVX-512 and MMX's `__m64` intrinsics are missing); `vtest x86-headers` calls each intrinsic. `freestanding/` and `x86/` serve Windows x64, and `freestanding/` macOS, in place of clang's resource directory.
+vcc's own `<arm_neon.h>`, `<arm_acle.h>`, `<arm_sve.h>`, `<arm_sme.h>` and `<stdatomic.h>`, installed for compiled programs (`VCC_INCDIR`). `vtest --gen intrinsics` writes `arm_neon.h` and `arm_acle.h` from `arm-intrinsics.txt`, and `x86/` from `x86-intrinsics.txt`; each table says its format.  A new intrinsic is a row there and `vtest --gen intrinsics`; `vtest arm-headers` and `vtest x86-headers` call each one.
+
+- arm64: Advanced SIMD to Armv8.7 (half precision, bfloat16, dot products, matrix multiplication, complex numbers, SHA-3, SM3, SM4) and ACLE.  Missing: 8-bit floating point, `vluti`, `vldap1`/`vstl1`, `famin`/`famax`, and all of a big-endian arm64.  Most are one instruction in an asm statement, which the optimizer moves and shares but does not look into.
+- `x86/`: SSE to AVX2, FMA and BMI; AVX-512 and MMX's `__m64` intrinsics are missing.  `cpuid.h` and `mm_malloc.h` are written by hand.
+
+`freestanding/` and `x86/` serve Windows x64, and `freestanding/` macOS, in place of clang's resource directory.
 
 On Linux the driver still takes the other compiler headers (`stddef.h`, `immintrin.h`, ...) from an installed clang or GCC.  `freestanding/` and `x86/` are ready to replace them (doc/PLAN-own-toolchain.md): `vtest own-toolchain` compiles with it, and each header of libc and libc++ alone.  What libc asks of these headers:
 

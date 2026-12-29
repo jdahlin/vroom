@@ -49,7 +49,7 @@ More exists than the Linux link uses.  Measured on x86-64, Debian's GCC 15 and c
 |---|---|---|
 | Language headers | All but `<stdatomic.h>` | `headers/freestanding/` has all of them, with libc's conventions (OT1); used for Windows and macOS, and on Linux by `vtest own-toolchain` until OT7 |
 | x86 intrinsics | All | `headers/x86/`: SSE to SSE4.2, AVX, AVX2, FMA, F16C, BMI, AES, PCLMUL: 909 intrinsics, from a table (OT4) |
-| Arm intrinsics | What ours lack | `<arm_neon.h>` with what the kernel uses, small `<arm_acle.h>`, `<arm_sve.h>`, `<arm_sme.h>` |
+| Arm intrinsics | Nothing | `<arm_neon.h>` and `<arm_acle.h>`: 4,406 intrinsics, from a table (OT6); small `<arm_sve.h>`, `<arm_sme.h>` |
 | `crtbegin*.o`, `crtend*.o` | All | What they did, in `libvcc.a` (`runtime/linux/dso-handle.c`, OT2) |
 | libgcc | All | `libvcc.a`: all that the code generator and the C and C++ libraries call (OT2) |
 | Unwinder | `libgcc_s`, `libgcc_eh` | x86-64: `runtime/linux/unwind.c`, from the specifications, for both processors (OT3, OT5) |
@@ -145,9 +145,15 @@ name has one source and a test can walk the table.  An intrinsic with a plain me
 in vector operators, which the optimizer sees; the others use the builtins the front ends have.  The
 generator is C++ below `vtest --gen`, not a script.
 
-For x86 the table is `src/headers/x86-intrinsics.txt`, which says its own format, and `vtest --gen x86-headers` writes
+For x86 the table is `src/headers/x86-intrinsics.txt`, which says its own format, and `vtest --gen intrinsics` writes
 `src/headers/x86/`.  Left out: the `__m64` intrinsics (MMX; nobody asks for them), Intel's vector mathematics library, AVX-512 and
-the later 256-bit families (OT8).  `v++ -fsyntax-only` of `<immintrin.h>` takes 6 ms in C and 16 ms in C++; with clang's headers 22
+the later 256-bit families (OT8).  For arm64 it is `src/headers/arm-intrinsics.txt`, whose rows are patterns over types and vector lengths.  Names and
+types are from Arm's C Language Extensions and their database (Apache-2.0).  Most rows are the instruction
+in an asm statement and not a vector operator, against the rule above: on arm64 many of those are still split into
+scalars (TODO.md, T-arm64-vector-operators).  Left out: 8-bit floating point, `vluti`, `vldap1`/`vstl1`,
+`famin`/`famax` and big-endian.  A C++ file with `<arm_neon.h>` alone takes 0.04 s.
+
+`v++ -fsyntax-only` of `<immintrin.h>` takes 6 ms in C and 16 ms in C++; with clang's headers 22
 and 108, which have AVX-512 too.
 
 **Where they are found.**  The headers are looked for in the source tree today (`VCC_INCDIR`).  They and
@@ -186,7 +192,8 @@ OT7 waits for #1775.
 - **Intrinsics**: from the table, one case for each row, run on recorded inputs at `-O0` to `-O3`
   (`vtest x86-headers`), from C and C++.  The digests of the results are recorded from clang 23's headers and from
   GCC 15's, which agree on all 883; the 26 rows whose result the guide leaves open, or that read the machine's state, are called
-  only.  A row for a processor the machine does not have is compiled only.
+  only.  A row for a processor the machine does not have is compiled only.  `vtest arm-headers` does the same for arm64;
+  its 4,406 digests are from GCC's headers.
 - **Unwinder**: `vtest own-toolchain`: call frame information made to be difficult (`frames.c`), a signal
   handler, a frame with no entry (which ends in `terminate`), `pthread_cancel`, two images.
 - **Bad input**: the unwinder reads tables from other people's objects; `fuzz-unwind` fuzzes its reader.

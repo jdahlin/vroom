@@ -30,3 +30,5 @@ include/frontend/pp/x86macros-data.h
 include/frontend/x86-stencil-names.h
 arch/x64/codegen/x86-stencils.h
 headers/x86/*intrin.h
+headers/arm_neon.h
+headers/arm_acle.h
