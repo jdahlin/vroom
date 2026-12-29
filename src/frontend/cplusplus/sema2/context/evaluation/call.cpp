@@ -311,8 +311,17 @@ bool Evaluator::bind_parameter(Expression call, const Parameter &parameter,
         memory[*memory.find(made.address().number())].alias = object.address();
         return true;
     }
-    if (!made || !initialize(made.address(), type, argument))
+    if (!made)
         return false;
+    if (type.as_reference()) {
+        /* ([impl.clang]: a parameter may refer to what is one past the end,
+           which a variable or a member may not) */
+        Evaluated bound = locate(argument, false);
+        if (!bound || !store(argument, made.address(), type, bound.constant()))
+            return false;
+    } else if (!initialize(made.address(), type, argument)) {
+        return false;
+    }
     /* (a call of a nonnull function) */
     if (parameter.null_argument >= NullArgument::Named && type.as_pointer()) {
         if (!memory.address_at(view(made.address())->bytes))
@@ -363,9 +372,11 @@ Evaluated Evaluator::invoke(Expression call, Function f, ConstantAddress object,
         /* [temp.point]/1, /7: a specialization a non-template function
            names before the template's definition ([impl.clang]: clang 23
            instantiates it at the end of the translation unit alone, and
-           has the call undefined here) */
+           has the call undefined here).  The destruction of a parameter is
+           where the function is called, in another function perhaps */
         if (frame.function && !frame.function->specialization() &&
             !frame.function->instantiated_from() &&
+            SourceReader::precedes(frame.function->where(), call.where()) &&
             SourceReader::precedes(call.where(), body->where()))
             return violated(Violation::UndefinedFunction, call, f);
     }

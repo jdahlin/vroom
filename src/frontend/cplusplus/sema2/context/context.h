@@ -1531,6 +1531,9 @@ class Context : public Diagnostics
     void refuse_null_argument(FunctionParameters list, uint32_t i,
                               NullArgument how);
     void mark_alignment_parameter(FunctionParameters list, uint32_t i);
+    /* a lambda's unnamed explicit object parameter, through which its body
+       reads what it captures: a name no program writes */
+    void name_object_parameter(FunctionParameters list);
     /* [ext:gnu_attributes]: what is asked of the function's or variable's
        symbol (Declaration::add_symbol_attributes) */
     /* some declaration asks for a visibility other than default */

@@ -971,7 +971,7 @@ static Checked explicitly_instantiated_of(Context &context, Declaration member,
     if (!f || f->explicitly() == Explicitly::Specialized)
         return done;
     if (!from || !from->as_function() ||
-        (!from->as_function()->body() &&
+        (definition && !from->as_function()->body() &&
          !from->as_function()->is_defaulted_later()))
         return done;
     /* [temp.explicit]/10: "... those members that ... satisfy the
@@ -2970,6 +2970,8 @@ Analysed<Template> TemplateDeclarationRules::function_template_named(
                 parameters);
             context.friend_templates.append(made->index());
         } else {
+            if (around.is_global())
+                declare_builtin(context, name, context.location(id));
             made =
                 context.declare_template(context.location(id), name,
                                          DeclarationKind::Function, parameters);

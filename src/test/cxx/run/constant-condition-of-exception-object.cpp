@@ -1,3 +1,4 @@
+//% flags -fexceptions
 /* [except.throw]/3: the exception object a handler's parameter names is no
    constant, also where a condition of the function called asks for one
    ([ext:clang_diagnose_if]) */

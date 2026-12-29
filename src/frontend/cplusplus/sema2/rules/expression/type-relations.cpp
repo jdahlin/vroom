@@ -214,13 +214,25 @@ void ExpressionRules::explain_assignment(Location at, Type to, Type from)
     }
 }
 
+/* [impl.clang]: __builtin_common_type's operand of a type that is no reference
+   is a prvalue, not declval's xvalue: a class that cannot be moved has a
+   common type with what converts to it */
+static Expression common_operand(Context &context, Location at, Type t)
+{
+    if (t.as_reference() || t.as_function_type() || t.is_void())
+        return declared_value(context, at, t);
+    return {new (context) DeclaredValue(at, t, ValueCategory::Prvalue)};
+}
+
 Analysed<Optional<Type>> ExpressionRules::common_conditional(Location at,
                                                              Type a, Type b)
 {
+    if (a == b)
+        return Optional<Type>(a);
     Expression condition =
         declared_value(context, at, Type::fundamental(FundamentalType::Bool));
-    Expression first = declared_value(context, at, a);
-    Expression second = declared_value(context, at, b);
+    Expression first = common_operand(context, at, a);
+    Expression second = common_operand(context, at, b);
     auto made = unrelated(context, [&]() -> Analysed<Expression> {
         return conditional_values(at, at, condition, first, second);
     });

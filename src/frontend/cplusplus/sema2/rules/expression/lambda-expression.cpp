@@ -357,9 +357,7 @@ LambdaRules::object_parameter(LambdaExpression written, Closure closure,
         !of_call.empty() && (*of_call.begin()).explicit_object;
     if (explicit_object && closure.has_lambda_capture() &&
         !(*of_call.begin()).name)
-        return context.not_yet(written, "expr.prim.lambda.closure",
-                               "a lambda with captures and an unnamed "
-                               "explicit object parameter");
+        context.name_object_parameter(list);
     /* (what `this` is then depends on the parameter's constness) */
     if (explicit_object)
         for (Optional<CaptureIndex> at = closure.first_capture(); at;

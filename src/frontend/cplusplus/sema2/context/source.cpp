@@ -91,6 +91,11 @@ bool SourceReader::in_system_macro(Location at) const
     return tokens.spelled_in_system_header(at.token);
 }
 
+bool SourceReader::from_macro(Location at) const
+{
+    return static_cast<bool>(tokens.expansion(at.token));
+}
+
 bool SourceReader::in_macro_body(Location at) const
 {
     return tokens.in_macro_body(at.token);

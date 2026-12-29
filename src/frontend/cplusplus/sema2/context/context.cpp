@@ -1722,6 +1722,12 @@ void Context::refuse_null_argument(FunctionParameters list, uint32_t i,
     storage.parameters[list.first.after(i)].null_argument = how;
 }
 
+void Context::name_object_parameter(FunctionParameters list)
+{
+    check_element(list.count > 0);
+    storage.parameters[list.first].name = name_of("this");
+}
+
 void Context::mark_alignment_parameter(FunctionParameters list, uint32_t i)
 {
     check_element(i < list.count);

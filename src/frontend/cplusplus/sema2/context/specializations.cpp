@@ -257,8 +257,10 @@ void Specializations::instantiated_elsewhere(Declaration member)
         return;
     auto from = member.instantiated_from();
     auto f = member.as_function();
-    if (f && from && from->as_function() && from->as_function()->body() &&
-        f->explicitly() == Explicitly::No)
+    /* (also of a member whose definition is only seen later) */
+    if (f && from && from->as_function() &&
+        !from->as_function()->is_defaulted() &&
+        !from->as_function()->is_deleted() && f->explicitly() == Explicitly::No)
         explicitly(*f, Explicitly::InstantiatedElsewhere);
     auto v = member.as_variable();
     if (v && from && v->explicitly() == Explicitly::No)

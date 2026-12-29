@@ -267,6 +267,9 @@ class SourceReader
     /* [impl.clang]: whether a macro of a system header has the token (a left
        parenthesis or `register`) */
     bool in_system_macro(Location at) const;
+    /* a macro's expansion made the token: of its replacement list or of an
+       invocation's argument */
+    bool from_macro(Location at) const;
     /* TokenStream::in_macro_body */
     bool in_macro_body(Location at) const;
     /* [expr.prim.id.qual]: where the qualified-id starts whose last name is

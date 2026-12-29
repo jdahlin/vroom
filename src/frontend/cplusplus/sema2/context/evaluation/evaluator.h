@@ -494,7 +494,7 @@ class Evaluator
        applied on an object under construction", [class.dtor]/5: nor "under
        destruction" */
     bool under_construction(ConstantAddress at, Class c) const;
-    bool in_const_part(ConstantAddress at, Type root) const;
+    bool in_const_part(ConstantAddress at, Type root, Type made) const;
     /* `to` may be modified (/5.16), by `at` */
     bool modifiable(Expression at, ConstantAddress to, uint32_t size = 1);
     /* [bit.cast]: the object at `place` given __builtin_bit_cast's value */

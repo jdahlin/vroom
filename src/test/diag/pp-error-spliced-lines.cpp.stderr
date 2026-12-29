@@ -1,0 +1,10 @@
+pp-error-spliced-lines.cpp:3:2: error: one of:   FIRST,   SECOND
+    3 | #error one of: \
+      |  ^
+pp-error-spliced-lines.cpp:6:2: warning: a word [-W#warnings]
+    6 | #warning a wor\
+      |  ^
+pp-error-spliced-lines.cpp:8:2: error: 
+    8 | #error
+      |  ^
+1 warning and 2 errors generated.

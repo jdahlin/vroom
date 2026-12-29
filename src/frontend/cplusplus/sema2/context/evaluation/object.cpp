@@ -908,10 +908,16 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
                          .through_union(++memory.strings));
     /* [expr.ref]/6.2: the member subobject */
     case ExpressionKind::Member: {
-        if (frame.object.is_null())
+        DataMember member = glvalue.accessed_member();
+        /* (P0847R7: a call's explicit object parameter is its object) */
+        bool called =
+            !frame.object.is_null() ||
+            (frame.function && frame.function->has_explicit_object() &&
+             frame.function->member_of() ==
+                 Declaration(member).scope().owner()->as_class());
+        if (!called)
             if (auto entity = captured_by_reference(glvalue))
                 return locate(*entity, extend);
-        DataMember member = glvalue.accessed_member();
         /* ([class.temporary]/6.4: of non-reference type) */
         Evaluated object =
             locate(glvalue.object(), extend && !member.type().as_reference());
@@ -1348,8 +1354,9 @@ bool Evaluator::under_construction(ConstantAddress at, Class c) const
 
 /* [dcl.type.cv]/4: whether a subobject of the `root` that `at` points into,
    which `at` is or is in, is const (`root` itself aside).  [class.ctor]/5: const semantics "are not applied
-   on an object under construction", whatever const object it is part of */
-bool Evaluator::in_const_part(ConstantAddress at, Type root) const
+   on an object under construction", whatever const object it is part of; nor
+   to a mutable member.  `made`: what is modified, or made, there */
+bool Evaluator::in_const_part(ConstantAddress at, Type root, Type made) const
 {
     uint32_t left = at.offset();
     Type type = root;
@@ -1370,9 +1377,11 @@ bool Evaluator::in_const_part(ConstantAddress at, Type root) const
             constant = false;
         else if (!whole && type.is_const())
             constant = true;
-        if (!c || c->key() == ClassKey::Union)
+        if (!c || c->key() == ClassKey::Union ||
+            (!left && context.unqualified(type) == context.unqualified(made)))
             return constant;
         Optional<Type> inner;
+        bool changes = false;
         uint32_t begins = 0;
         for (BaseClass base : c->bases()) {
             auto layout = context.layout(Type::of_class(base.base));
@@ -1391,10 +1400,12 @@ bool Evaluator::in_const_part(ConstantAddress at, Type root) const
                 left < member->offset() + layout->size) {
                 inner = member->type();
                 begins = static_cast<uint32_t>(member->offset());
+                changes = member->is_mutable();
             }
         }
         if (!inner)
             return constant;
+        constant = constant && !changes;
         type = *inner;
         left -= begins;
     }
@@ -1435,7 +1446,19 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to, uint32_t size)
             stated(at, "assignment to temporary is not allowed in a constant "
                        "expression outside the expression that created the "
                        "temporary"));
-    if (!alive(to) || memory.part_ended(to.number(), to.offset(), size))
+    Type target = at.type();
+    if (at.kind() == ExpressionKind::New)
+        target = target.as_pointer()->pointee();
+    if (at.kind() == ExpressionKind::Destroy)
+        target = at.destroyed_type();
+    bool ended = memory.part_ended(to.number(), to.offset(), size);
+    /* (a union whose active member was destroyed is there still) */
+    if (auto c = target.as_class(); c && c->key() == ClassKey::Union &&
+                                    at.kind() == ExpressionKind::Destroy)
+        ended =
+            memory.union_ended(to.number(), to.offset(),
+                               own_size(context, target), class_index(target));
+    if (!alive(to) || ended)
         return static_cast<bool>(
             outside_lifetime(to, at, ObjectAccess::Assignment));
     if (memory[*place].read_only) {
@@ -1444,9 +1467,6 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to, uint32_t size)
         if (at.kind() == ExpressionKind::Member &&
             at.accessed_member().is_mutable())
             return true;
-        Type target = at.type();
-        if (at.kind() == ExpressionKind::New)
-            target = target.as_pointer()->pointee();
         if (reads_mutable(context,
                           context.bound_type(memory[*place].block.type),
                           to.offset(), target))
@@ -1456,7 +1476,8 @@ bool Evaluator::modifiable(Expression at, ConstantAddress to, uint32_t size)
                        "is not allowed in a constant expression";
         return false;
     }
-    if (in_const_part(to, context.bound_type(memory[*place].block.type)))
+    if (in_const_part(to, context.bound_type(memory[*place].block.type),
+                      target))
         return static_cast<bool>(
             stated(at, "modification of object of const-qualified type is not "
                        "allowed in a constant expression"));

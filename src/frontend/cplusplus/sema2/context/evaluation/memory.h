@@ -101,6 +101,21 @@ class ConstantMemory
                 ended_parts[kept++] = part;
         ended_parts.resize(kept);
     }
+    /* [class.union.general]/6: a member of the union `of_class` begins: the
+       ones destroyed before it, larger ones too, are no more in its storage */
+    void begin_variant(uint32_t object, uint32_t offset, uint32_t size,
+                       Optional<DeclarationIndex> of_class)
+    {
+        uint32_t kept = 0;
+        for (EndedPart part : ended_parts) {
+            bool inside = part.object == object && part.offset >= offset &&
+                          part.end <= offset + size;
+            bool whole = part.offset == offset && part.end == offset + size;
+            if (!inside || (whole && part.of_class == of_class))
+                ended_parts[kept++] = part;
+        }
+        ended_parts.resize(kept);
+    }
     /* whether a subobject of `size` bytes there, of the class or of none, is
        destroyed */
     bool subobject_ended(uint32_t object, uint32_t offset, uint32_t size,
@@ -129,6 +144,20 @@ class ConstantMemory
                 ended_parts[kept++] = part;
         }
         ended_parts.resize(kept);
+    }
+    /* ... the union `of_class` there, or an object around it (not a member of
+       it alone) */
+    bool union_ended(uint32_t object, uint32_t offset, uint32_t size,
+                     Optional<DeclarationIndex> of_class) const
+    {
+        bool ended = false;
+        for (const EndedPart &part : ended_parts) {
+            bool around = part.object == object && part.offset <= offset &&
+                          part.end >= offset + size;
+            bool whole = part.offset == offset && part.end == offset + size;
+            ended = ended || (around && (!whole || part.of_class == of_class));
+        }
+        return ended;
     }
     bool any_part_ended() const
     {

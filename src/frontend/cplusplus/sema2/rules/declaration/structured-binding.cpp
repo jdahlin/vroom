@@ -261,7 +261,8 @@ Checked StructuredBindingRules::bind(Location at, Type declared,
     auto enclosing = context.enclosing_function();
     if ((enclosing && enclosing->is_templated()) ||
         initial.type().is_dependent()) {
-        if (Checked counted = known_bindings(at, initial, names); !counted)
+        if (Checked counted = known_bindings(at, declared, initial, names);
+            !counted)
             return counted;
         Variable e = unnamed_variable(at, context.dependent_type(), specifics);
         context.deduced_when_instantiated(e, declared);
@@ -315,7 +316,8 @@ Checked StructuredBindingRules::bind(Location at, Type declared,
 /* [temp.res]/8: in a template, the names bound to `initial` of a type that
    does not depend on its parameters are counted already */
 Checked
-StructuredBindingRules::known_bindings(Location at, Expression initial,
+StructuredBindingRules::known_bindings(Location at, Type declared,
+                                       Expression initial,
                                        const ScratchFrame<BoundName> &names)
 {
     Type type = initial.type();
@@ -323,6 +325,8 @@ StructuredBindingRules::known_bindings(Location at, Expression initial,
         return done;
     if (auto c = type.as_class(); c && c->is_pattern())
         return done;
+    /* (/1: E has the declaration's cv-qualifiers) */
+    type = context.qualified(type, declared.without_reference().qualifiers());
     auto count = binding_size(at, type);
     if (!count)
         return count.failure();
@@ -683,7 +687,7 @@ Analysed<Optional<uint64_t>> StructuredBindingRules::binding_size(Location at,
         return none;
     if (Checked made = TemplateRules(context).complete(*class_); !made)
         return made.failure();
-    auto size = tuple_size(at, type.unqualified());
+    auto size = tuple_size(at, type);
     if (!size || *size)
         return size;
     if (!type.is_complete()) {
@@ -764,19 +768,25 @@ Analysed<Optional<uint64_t>> StructuredBindingRules::tuple_size(Location at,
         return member.failure();
     if (!*member)
         return none;
-    auto variable = (*member)->as_variable();
-    if (!variable)
-        return context.not_yet(at, "dcl.struct.bind",
-                               "a std::tuple_size whose value is no static "
-                               "data member");
-    Expression read =
-        new (context) LvalueToRvalue(new (context) VariableName(at, *variable));
+    if ((*member)->as_type_alias() || (*member)->as_class() ||
+        (*member)->as_enumeration())
+        return context.ill_formed(at, "dcl.struct.bind",
+                                  "unexpected type name 'value': expected "
+                                  "expression");
     Optional<ConstantValue> known;
-    if (read.type().is_integral()) {
+    Type read_as = Type::fundamental(context.size_type());
+    if (auto enumerator = (*member)->as_enumerator()) {
+        known = enumerator->value();
+        read_as = enumerator->type();
+    } else if (auto variable = (*member)->as_variable();
+               variable && variable->type().without_reference().is_integral()) {
+        Expression read = new (context)
+            LvalueToRvalue(new (context) VariableName(at, *variable));
         auto value = InitializationRules(context).constant_value(read);
         if (!value)
             return value.failure();
         known = *value;
+        read_as = read.type();
     }
     if (!known)
         return context.ill_formed(at, "dcl.struct.bind",
@@ -784,8 +794,7 @@ Analysed<Optional<uint64_t>> StructuredBindingRules::tuple_size(Location at,
                                   "'std::tuple_size<{}>::value' is not a valid "
                                   "integral constant expression",
                                   type);
-    common::Int128 size =
-        context.integer_of(*known, read.type().representation());
+    common::Int128 size = context.integer_of(*known, read_as.representation());
     if (size < 0 || size >= common::Int128{UINT32_MAX})
         return context.ill_formed(at, "dcl.struct.bind",
                                   "cannot bind this type; "

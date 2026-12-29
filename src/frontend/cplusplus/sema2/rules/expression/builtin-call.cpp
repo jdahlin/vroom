@@ -966,6 +966,21 @@ ExpressionRules::invoke(const CallPlace &place,
     return called_value(place, target, passed, spelled);
 }
 
+void declare_builtin(Context &context, Name name, Location at)
+{
+    auto builtin = spelled_builtin(context, name);
+    if (!builtin || builtin->custom_checked || *builtin->signature)
+        return;
+    ScratchFrame<Type> types(context.scratch);
+    for (uint32_t i = 0; i < builtin->least; i++)
+        types.append(builtin_type(context, builtin->parameters[i], at));
+    Function made = context.builtin_function(
+        *builtin, at, name, builtin_type(context, builtin->returns, at),
+        types.span());
+    if (made.is_hidden())
+        context.reveal(made);
+}
+
 bool is_builtin_function(const Context &context, Name name)
 {
     return spelled_builtin(context, name).has_value();

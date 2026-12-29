@@ -117,6 +117,10 @@ bool casts_away_constness(Type from, Type to);
 
 /* [impl.clang]: whether `name` is one of the builtin functions' */
 bool is_builtin_function(const Context &context, Name name);
+/* [impl.clang]: the builtin `name` spells, if any, of one signature, becomes a
+   function of the global namespace, which a function template declared there
+   overloads */
+void declare_builtin(Context &context, Name name, Location at);
 /* whether `object` is a reference's name, which is evaluated and which only a
    later edition's constant expression may have ([expr.const]/5.12) */
 bool names_reference(const Context &context, Expression object);
@@ -955,6 +959,9 @@ class ExpressionRules
                             ConversionKind conversion, WrittenCast kinds);
     Analysed<Expression> reference_cast(Location at, ReferenceType to,
                                         Expression operand, WrittenCast kinds);
+    Analysed<Expression> converted_temporary(Location at, ReferenceType to,
+                                             Expression operand,
+                                             WrittenCast kinds);
     Analysed<Optional<Expression>> reference_conversion(Location at,
                                                         ReferenceType to,
                                                         Expression operand,

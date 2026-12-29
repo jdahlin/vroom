@@ -124,17 +124,22 @@ TemplateRules::specified_elements(const TemplateArgument &pattern,
 Checked TemplateRules::complete_argument(Type parameter, Expression argument)
 {
     parameter = parameter.without_reference();
-    if (auto pointer = parameter.as_pointer())
+    Type type = argument.type();
+    /* (a pointer against a class deduces nothing: its class stays as it is) */
+    if (auto pointer = parameter.as_pointer()) {
         parameter = pointer->pointee();
+        if (auto passed = type.as_pointer())
+            type = passed->pointee();
+    }
+    /* (a parameter that names no template parameter is not deduced) */
+    if (!parameter.is_instantiation_dependent())
+        return done;
     /* ("If P is a class and P has the form simple-template-id": nothing is
        deduced from another, as a typename-specifier's, by a base class) */
     if (parameter.as_array() ||
         (!parameter.as_class() &&
          !parameter.unqualified().as_dependent_specialization()))
         return done;
-    Type type = argument.type();
-    if (auto pointer = type.as_pointer())
-        type = pointer->pointee();
     if (!type.as_class())
         return done;
     return complete(type);

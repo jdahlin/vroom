@@ -1220,6 +1220,13 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   before the template's definition.**  The `template int S::v<int>;` after
   that definition is refused: the specialization made by the declaration
   has to be completed.  Validate: a `cxx/run` case.
+- **C++: members of an `extern template` class are never inlined.**  Clang
+  instantiates them above -O0 and inlines them without emitting them
+  (available_externally); here a use is always a call (`TemplateRules::define`,
+  `Lowering::variant_symbol`), so libc++'s `std::string` members are too.  The
+  back end has the notion already (`codegen_symbol_is_inline_only`).
+  Validate: an `asm-shape` case at -O2 whose call is gone and whose symbol
+  is not defined, and compile time before and after.
 - **C++: a compound literal of a class is an lvalue here, a prvalue in
   clang** (`S &r = (S){1};` accepted, `S &&r = (S){1};` rejected).  The
   prvalue needs `constexpr int *n = X{1, 2}.a;` refused first (accepted
