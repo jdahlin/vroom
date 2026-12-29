@@ -285,6 +285,7 @@ struct MadeUnit {
     uint64_t ordinal;
     uint8_t *object; /* malloc'ed */
     size_t size;
+    bool is_needed; /* LinkUnit::is_taken_from */
 };
 
 struct PendingMember {
@@ -294,6 +295,7 @@ struct PendingMember {
     size_t size;
     uint64_t
         ordinal; /* the input's place, and the member's in it (pending_number) */
+    bool is_needed; /* an archive's, in the link whatever refers to it */
 };
 using PendingMemberVector = ld::Vector<ld::PendingMember>;
 

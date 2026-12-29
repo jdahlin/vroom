@@ -760,7 +760,7 @@ static void win64_tail(cc::Unit *c, common::Buffer *b,
 static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                                    bool write_out, uint8_t *mf, bool *again,
                                    bool last, const CodegenKeep *keep,
-                                   CodegenKeep *next)
+                                   CodegenKeep *next, bool only_reduces = false)
 {
     CodegenUnit unit;
     int nthr = 0;
@@ -965,14 +965,23 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         /* (a function called once may be called from the copies of its caller) */
         free(unit.once);
         unit.once = codegen_function_once_flags(c);
+        /* (and a static that only what is dead now wrote is a constant) */
+        if (unit.unwritten_statics && !only_reduces) {
+            common::Owned<common::vector<uint8_t>> reached;
+            codegen_symbols_reached(c, &reached);
+            free(unit.unwritten_statics);
+            unit.unwritten_statics =
+                codegen_unwritten_statics(c, reached.data());
+        }
     }
-    if (c->prebuilt_functions && o->opt >= 1) {
+    if (c->prebuilt_functions && o->opt >= 1 && !only_reduces) {
         CodegenMeasures measures = {.contexts = ctx, .next = 0};
         port::task_parallel_for(static_cast<size_t>(nthr), nthr,
                                 codegen_measure_slot_run, &measures, 0);
     }
-    port::task_parallel_for(static_cast<size_t>(nthr), nthr,
-                            codegen_drain_slot_run, ctx, 0);
+    if (!only_reduces)
+        port::task_parallel_for(static_cast<size_t>(nthr), nthr,
+                                codegen_drain_slot_run, ctx, 0);
     t2 = port::clock_seconds();
     if (unit.inline_sizes)
         port::job_region_release(
@@ -1007,7 +1016,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                                     "\t.globaltype\t__stack_pointer, i64\n");
     else
         common::vtext_string_append(&hdr, "\t.text\n");
-    bool dbg = o->debug;
+    const bool dbg = o->debug && !only_reduces;
     if (dbg) {
         /* DWARF 5: the main file is .file 0; below 5 it is .file 1 and the others follow, each named
 		   as clang does there: "compilation directory" "path relative to it" when it is under it */
@@ -1410,6 +1419,19 @@ int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
         static_cast<unsigned long long>((port::clock_seconds() - t0) * 1e9);
     port::phase_add(port::Phase::Emit, v0);
     return err;
+}
+
+VPRIV int codegen_unit_reduce(cc::Unit *c)
+{
+    const cc::Options *o = c->o;
+    if (!c->prebuilt_functions || !c->prebuilt_functions->reduces() ||
+        o->opt < 1 || !o->optimize.inlining)
+        return 0;
+    common::Owned<common::vector<uint8_t>> marked;
+    marked.resize(codegen_symbol_count(c) + 64);
+    bool again = false;
+    return codegen_unit_round_emit(c, o, false, marked.data(), &again, true,
+                                   nullptr, nullptr, true);
 }
 } // namespace codegen
 

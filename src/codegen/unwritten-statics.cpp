@@ -154,7 +154,7 @@ bool is_constant(cc::Unit *c, uint32_t s)
 } // namespace
 
 /* per symbol, whether its loads are its initial value; null: none is (or no memory) */
-VPRIV uint8_t *codegen_unwritten_statics(cc::Unit *c)
+VPRIV uint8_t *codegen_unwritten_statics(cc::Unit *c, const uint8_t *reached)
 {
     const uint32_t count = codegen_symbol_count(c);
     uint32_t candidates = 0;
@@ -171,7 +171,8 @@ VPRIV uint8_t *codegen_unwritten_statics(cc::Unit *c)
         scan.node(c->nodes[n]);
     if (c->prebuilt_functions)
         for (uint32_t f = 0; f < c->prebuilt_functions->symbol_span(); f++)
-            if (const vir::Function *g = c->prebuilt_functions->find(f))
+            if (const vir::Function *g = c->prebuilt_functions->find(f);
+                g && (!reached || reached[f]))
                 scan.function(const_cast<vir::Function *>(g));
     for (uint32_t s = 1; s < count; s++) {
         const SymbolInfo y = SymbolInfo::of(c, s, false);

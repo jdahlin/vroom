@@ -116,7 +116,8 @@ VPRIV bool units_replace(ld::Context *ctx)
     for (uint32_t i = 0; i < units; i++)
         ctx->made_units->push_back({.ordinal = objects[i]->ordinal,
                                     .object = list[i].object,
-                                    .size = list[i].object_size});
+                                    .size = list[i].object_size,
+                                    .is_needed = list[i].is_taken_from});
     ld::phase_time_report(ctx, "compile units");
     return true;
 }
@@ -130,6 +131,7 @@ VPRIV void pending_number(ld::Context *ctx, uint32_t input, uint32_t from)
             if (made.ordinal == member.ordinal) {
                 member.file_bytes = made.object;
                 member.size = made.size;
+                member.is_needed = made.is_needed;
             }
     }
 }

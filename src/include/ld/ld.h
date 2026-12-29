@@ -86,6 +86,9 @@ struct LinkUnit {
     /* what the compiler makes of it: a native object, malloc'ed */
     uint8_t *object;
     size_t object_size;
+    bool
+        is_taken_from; /* ... with functions of this one in others, which may name what is here: it stays in the
+                           link though nothing else may */
 };
 
 /* the compiler for a link's units, set by a program that has one (null: such an object is an error);

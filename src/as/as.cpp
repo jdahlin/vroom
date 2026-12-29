@@ -1066,6 +1066,10 @@ void include_directory_set(as::Context *a, const char *dir)
 {
     a->incbin_directory = dir;
 }
+void included_bytes_omit(as::Context *a, bool omit)
+{
+    a->omits_included_bytes = omit;
+}
 void dwarf_version_set(as::Context *a, int version)
 {
     a->dwarf_version_option = version;

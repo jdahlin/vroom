@@ -667,6 +667,35 @@ void ast_builder_symbol_visibility(cc::Unit *unit, uint32_t s, const char *name,
         ast_builder_attribute_string(c, name, length);
 }
 
+/* s among the symbols that code generation starts from, once */
+static void ast_builder_toplevel_ensure(cc::Context *c, uint32_t s)
+{
+    for (uint32_t i = 0; i < c->ntoplevel; i++)
+        if (c->toplevel[i] == s)
+            return;
+    cc::ast_builder_toplevel(c, s);
+}
+
+void ast_builder_symbol_globalize(cc::Unit *unit, uint32_t s, const char *name,
+                                  size_t length)
+{
+    cc::Context *c = cc::context_of(unit);
+    ast_builder_symbol_assembler_name(c, s, name, length);
+    ast_builder_symbol_visibility(c, s, "hidden", 6);
+    ast_builder_attributes(c, s)->emit_owner = 0;
+    c->syms[s].sc = cc::AstStorageNone;
+    c->syms[s].depth = 0;
+    ast_builder_toplevel_ensure(c, s);
+}
+
+void ast_builder_symbol_emit_always(cc::Unit *unit, uint32_t s)
+{
+    cc::Context *c = cc::context_of(unit);
+    ast_builder_attributes(c, s)->emit_owner = 0;
+    ast_builder_attributes(c, s)->used = 1;
+    ast_builder_toplevel_ensure(c, s);
+}
+
 void ast_builder_symbol_target(cc::Unit *unit, uint32_t s, const char *features,
                                size_t length)
 {

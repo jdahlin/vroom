@@ -163,16 +163,6 @@ int count_there() { return count(); }
 constexpr const char *plain_source = "int plain(int x) { return x + 1; }\n";
 constexpr int expected = 61;
 
-void sources()
-{
-    write_bytes("start.cpp", start_source, strlen(start_source));
-    write_bytes("main.cpp", main_source, strlen(main_source));
-    write_bytes("other.cpp", other_source, strlen(other_source));
-    write_bytes("plain.cpp", plain_source, strlen(plain_source));
-    CHECK(compile({"-c", "start.cpp", "-o", "start.o"}) == 0);
-    CHECK(compile({"-c", "-O2", "plain.cpp", "-o", "plain.o"}) == 0);
-}
-
 void programs(const char *level)
 {
     CHECK(compile({"-c", level, "-fno-pic", "-fno-rtti", "-g", "main.cpp", "-o", "main.native.o"}) == 0);
@@ -218,6 +208,147 @@ void archive_write(const char *name, const char *member)
     write_bytes(name, archive.data(), archive.size());
 }
 
+/* functions taken across files: what they name of their own file is still one object, in the program's */
+constexpr const char *taker_source = R"(
+struct Pair { int a, b; };
+int product(const Pair &p);
+int next();
+int element(int i);
+int once();
+const char *word(int i);
+int through_shared();
+int far(int x);
+int largest(int a, int b, int c);
+void fail(int code);
+void not_there();
+static int shared() { return 100; }   /* the other's is another function */
+int next_there();
+extern "C" int run()
+{
+    Pair p{3, 4};
+    if (product(p) != 12)
+        return 1;
+    if (next() != 1 || next_there() != 2 || next() != 3)
+        return 2;
+    for (int i = 0; i < 4; i++)
+        if (element(i) != 10 * i + 1)
+            return 3;
+    if (once() != 1 || once() != 2)
+        return 4;
+    if (word(1)[0] != 'o' || word(0)[0] != 'z')
+        return 5;
+    if (through_shared() + shared() != 107)
+        return 6;
+    if (far(5) != 16)
+        return 7;
+    if (largest(3, 9, 4) != 9)
+        return 8;
+#ifdef INLINED
+    /* the calls are gone only when the bodies are known here: the program has no not_there */
+    if (product(p) != 12 || far(5) != 16)
+        not_there();
+#endif
+    fail(expected);
+    return 9;
+}
+)";
+constexpr const char *given_source = R"(
+struct Pair { int a, b; };
+int product(const Pair &p) { return p.a * p.b; }
+static int counter;
+int next() { return ++counter; }
+int next_there() { return next(); }
+static const int table[4] = {1, 11, 21, 31};
+static int entry(int i) { return table[i]; }
+int element(int i) { return entry(i); }
+int once() { static int n; return ++n; }
+const char *word(int i) { return i ? "one" : "zero"; }
+int shared() { return 7; }
+int through_shared() { return shared(); }
+int farther(int x);
+int far(int x) { return farther(x) + 1; }
+template <class T> [[gnu::noinline]] T larger(T a, T b) { return a < b ? b : a; }
+int largest(int a, int b, int c) { return larger(a, larger(b, c)); }
+void fail(int code) { throw code; }
+)";
+constexpr const char *third_source = R"(
+int farther(int x) { return 3 * x; }
+/* what a throw needs of the runtime: it ends the program with what was thrown */
+extern "C" {
+void __cxa_throw(void *what, void *, void (*)(void *))
+{
+#ifdef __x86_64__
+    __asm__ volatile("syscall" : : "a"(60), "D"(*(int *)what) : "rcx", "r11", "memory");
+#else
+    register long number __asm__("x8") = 93;
+    register long status __asm__("x0") = *(int *)what;
+    __asm__ volatile("svc #0" : : "r"(number), "r"(status));
+#endif
+    __builtin_unreachable();
+}
+void *__cxa_allocate_exception(unsigned long) { static long room[4]; return room; }
+void __gxx_personality_v0() {}
+void _Unwind_Resume(void *) {}
+long _ZTIi[2];
+}
+)";
+void sources()
+{
+    write_bytes("start.cpp", start_source, strlen(start_source));
+    write_bytes("main.cpp", main_source, strlen(main_source));
+    write_bytes("other.cpp", other_source, strlen(other_source));
+    write_bytes("plain.cpp", plain_source, strlen(plain_source));
+    write_bytes("taker.cpp", taker_source, strlen(taker_source));
+    write_bytes("given.cpp", given_source, strlen(given_source));
+    write_bytes("third.cpp", third_source, strlen(third_source));
+    CHECK(compile({"-c", "start.cpp", "-o", "start.o"}) == 0);
+    CHECK(compile({"-c", "-O2", "plain.cpp", "-o", "plain.o"}) == 0);
+}
+
+constexpr int thrown = 77;
+
+void across(const char *level)
+{
+    const auto unit = [level](const char *source, const char *object, const char *mode, const char *define) {
+        return compile({"-c", level, "-fno-pic", mode, define, "-Dexpected=77", source, "-o", object}) == 0;
+    };
+    CHECK(unit("taker.cpp", "taker.n.o", "-fno-lto", "-DPLAIN"));
+    CHECK(unit("given.cpp", "given.n.o", "-fno-lto", "-DPLAIN"));
+    CHECK(unit("third.cpp", "third.n.o", "-fno-lto", "-DPLAIN"));
+    CHECK(link_here({"start.o", "taker.n.o", "given.n.o", "third.n.o", "-o", "apart"}) == 0);
+    CHECK(run("apart") == thrown);
+    CHECK(unit("taker.cpp", "taker.o", "-flto", "-DPLAIN"));
+    CHECK(unit("given.cpp", "given.o", "-flto", "-DPLAIN"));
+    CHECK(unit("third.cpp", "third.o", "-flto", "-DPLAIN"));
+    CHECK(link_here({"start.o", "taker.o", "given.o", "third.o", "-o", "across"}) == 0);
+    CHECK(run("across") == thrown);
+    CHECK(link_here({"start.o", "third.o", "given.o", "taker.o", "-o", "across"}) == 0);
+    CHECK(run("across") == thrown);
+    CHECK(link_here({"start.o", "taker.n.o", "given.o", "third.o", "-o", "across"}) == 0);
+    CHECK(run("across") == thrown);
+    /* a member from which everything was taken stays, for what the copies name in it */
+    archive_write("given.a", "given.o");
+    CHECK(link_here({"start.o", "taker.o", "third.o", "given.a", "-o", "across"}) == 0);
+    CHECK(run("across") == thrown);
+    /* units compiled in different ways take nothing from each other */
+    CHECK(compile({"-c", "-Os", "-fno-pic", "-flto", "given.cpp", "-o", "given.s.o"}) == 0);
+    CHECK(link_here({"start.o", "taker.o", "given.s.o", "third.o", "-o", "across"}) == 0);
+    CHECK(run("across") == thrown);
+    if (!strcmp(level, "-O0"))
+        return;
+    /* the shape: a call that is only gone if the functions of two other files were inlined */
+    CHECK(unit("taker.cpp", "taker.i.o", "-flto", "-DINLINED"));
+    CHECK(link_here({"start.o", "taker.i.o", "given.o", "third.o", "-o", "across"}) == 0);
+    CHECK(run("across") == thrown);
+    port::task_budget_set(1);
+    CHECK(link_here({"start.o", "taker.i.o", "given.o", "third.o", "-o", "across1"}) == 0);
+    port::task_budget_set(0);
+    CHECK(same_bytes("across", "across1"));
+    CHECK(unit("taker.cpp", "taker.n.o", "-fno-lto", "-DINLINED"));
+    CHECK(link_here({"start.o", "taker.n.o", "given.n.o", "third.n.o", "-o", "none"}) != 0);
+    CHECK(said("not_there"));
+}
+
 void archives()
 {
     archive_write("other.a", "other.o");
@@ -241,6 +372,28 @@ void archives()
     archive_write("memory.a", "memory.o");
     CHECK(link_here({"start.o", "copy.o", "memory.a", "-o", "copied"}) == 0);
     CHECK(run("copied") == 7);
+}
+
+/* a file that an asm includes is read at the link: the object has its symbols, not its bytes */
+void included_bytes()
+{
+    Bytes data;
+    for (int i = 0; i < 100000; i++)
+        data.push_back(33);
+    write_bytes("included.bin", data.data(), data.size());
+    std::array<char, 8192> source{};
+    snprintf(source.data(), source.size(),
+             "asm(\".data\\n.globl included\\nincluded:\\n.incbin \\\"%s/included.bin\\\"\\n.text\\n\");\n"
+             "extern \"C\" const char included[];\n"
+             "extern \"C\" int run() { return included[99999]; }\n",
+             directory);
+    write_bytes("included.cpp", source.data(), strlen(source.data()));
+    CHECK(compile({"-c", "-O2", "-fno-pic", "-flto", "included.cpp", "-o", "included.o"}) == 0);
+    Bytes object;
+    read_bytes("included.o", &object);
+    CHECK(!object.empty() && object.size() < 20000);
+    CHECK(link_here({"start.o", "included.o", "-o", "including"}) == 0);
+    CHECK(run("including") == 33);
 }
 
 void refused()
@@ -283,9 +436,12 @@ int main(int argc, char **argv)
     port::path_make_directory(directory); /* (it may be there) */
     ld::units_compile = driver::link_units_compile;
     sources();
-    for (const char *level : {"-O0", "-O1", "-O2", "-O3"})
+    for (const char *level : {"-O0", "-O1", "-O2", "-O3"}) {
         programs(level);
+        across(level);
+    }
     archives();
+    included_bytes();
     refused();
     return check_failures != 0;
 }

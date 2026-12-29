@@ -16,6 +16,7 @@
 #include "codegen/gen.h"
 #include "common/hash.h"
 #include "common/record-stream.h"
+#include "common/scoped-cleanup.h"
 #include "common/zero-squeeze.h"
 #include "frontend/c/ast-builder.h"
 #include "vir/vir.h"
@@ -27,12 +28,15 @@ namespace
 {
 
 constexpr uint32_t MAGIC = 0x4c55524fU; /* "ORUL" */
-constexpr uint32_t FORMAT = 1;
+constexpr uint32_t FORMAT = 2;
 
 struct Header {
     uint32_t magic, format;
     uint64_t records; /* records_fingerprint */
-    uint64_t command_size, places_size,
+    uint64_t options; /* cc::Options::link_options */
+    uint64_t command_size;
+    uint64_t exports_squeezed; /* their size here */
+    uint64_t exports_size, places_size,
         unit_size; /* before they are squeezed */
     uint64_t hash; /* of what follows */
 };
@@ -133,12 +137,19 @@ class LinkSymbols
     }
     void find();
     void print(common::Buffer *out);
+    const common::vector<uint8_t> &reached() const
+    {
+        return seen;
+    }
     /* the functions that nothing here reaches go: an inline one of a header that is not called */
     void prune_functions()
     {
         if (c->prebuilt_functions)
             c->prebuilt_functions->prune(seen);
     }
+    /* ... and what the unit says of the symbols nothing here reaches, which most of a header's are.  Their numbers
+       stay */
+    void clear_symbols();
 
   private:
     static constexpr uint8_t Referred = 1, Emitted = 2;
@@ -242,6 +253,24 @@ void LinkSymbols::find()
     }
 }
 
+void LinkSymbols::clear_symbols()
+{
+    /* (-g tells of more than the code refers to: parameters, types' members) */
+    if (c->o->debug)
+        return;
+    for (const uint32_t s :
+         {c->eh_resume_sym, c->eh_end_catch_sym, c->eh_begin_catch_sym,
+          c->eh_terminate_sym, c->eh_personality_sym})
+        seen[s] |= Referred;
+    for (uint32_t s = 1; s < c->nsym; s++) {
+        if (seen[s])
+            continue;
+        if (c->syms[s].attrs)
+            c->attr[c->syms[s].attrs] = {};
+        c->syms[s] = {};
+    }
+}
+
 void LinkSymbols::print(common::Buffer *out)
 {
     /* a file-scope asm's own symbols: the text is the assembler's to read */
@@ -299,6 +328,14 @@ void LinkSymbols::print(common::Buffer *out)
 
 } // namespace
 
+VPRIV void codegen_symbols_reached(cc::Unit *c, common::vector<uint8_t> *out)
+{
+    LinkSymbols symbols(c);
+    symbols.find();
+    out->resize(symbols.reached().size());
+    memcpy(out->data(), symbols.reached().data(), out->size());
+}
+
 int link_unit_emit(cc::Unit *c)
 {
     const cc::Options *o = c->o;
@@ -307,6 +344,10 @@ int link_unit_emit(cc::Unit *c)
     if (c->errors)
         return c->errors;
     cc::ast_builder_unit_symbols_build(c);
+    /* what the inliner does to every function before any code is made is done here, once: what is offered is small
+       then, and what was inlined everywhere is not kept */
+    if (const int errors = codegen_unit_reduce(c))
+        return errors;
     LinkSymbols symbols(c);
     symbols.find();
     symbols.prune_functions();
@@ -314,28 +355,45 @@ int link_unit_emit(cc::Unit *c)
     Header header = {.magic = MAGIC,
                      .format = FORMAT,
                      .records = records_fingerprint(),
+                     .options = o->link_options,
                      .command_size = o->link_command->n};
     common::buffer_value_append(&bytes, header);
     common::buffer_append(&bytes, o->link_command->p, o->link_command->n);
     places_write(c, &records);
     header.places_size = records.n;
+    /* (the errors and the symbol table are the whole unit's) */
+    const int warned = codegen_psabi_warn(c);
+    common::Buffer text{};
+    symbols.print(&text);
+    LinkExports exports;
+    exports.collect(c, common::hash_fnv1a(text.p, text.n));
+    symbols.clear_symbols();
     codegen_built_unit_write(c, &records);
     header.unit_size = records.n - header.places_size;
+    common::Buffer offered{};
+    exports.write(&offered);
+    exports.close();
+    header.exports_size = offered.n;
+    const size_t before = bytes.n;
+    common::zero_squeeze(&bytes, offered.p, offered.n);
+    header.exports_squeezed = bytes.n - before;
     common::zero_squeeze(&bytes, records.p, records.n);
-    if (bytes.failed || records.failed)
+    if (bytes.failed || records.failed || offered.failed)
         common::out_of_memory();
+    common::buffer_release(&offered);
     common::buffer_release(&records);
     header.hash =
         common::hash_fnv1a(bytes.p + sizeof header, bytes.n - sizeof header);
     memcpy(bytes.p, &header, sizeof header);
 
-    /* (the link reports nothing about the source) */
-    int errors = codegen_psabi_warn(c);
-    common::Buffer text{};
-    symbols.print(&text);
+    int errors = warned;
     const char *message = nullptr;
     codegen_object_target_set(c, o->obj);
-    if (as::run(o->as, o->obj, text.p, text.n, "<vcc>", &message)) {
+    as::included_bytes_omit(o->as, true);
+    const bool failed =
+        as::run(o->as, o->obj, text.p, text.n, "<vcc>", &message) != 0;
+    as::included_bytes_omit(o->as, false);
+    if (failed) {
         codegen_assembler_error_report(c, "assembler: %s", message);
         errors++;
     } else {
@@ -363,18 +421,36 @@ const char *LinkUnit::open(const char *bytes, size_t size)
     const size_t left = size - sizeof header;
     const char *at = bytes + sizeof header;
     if (header.command_size > left ||
+        header.exports_squeezed > left - header.command_size ||
         header.hash != common::hash_fnv1a(at, left))
         return "a damaged object of -flto";
     words = {at, header.command_size};
     at += header.command_size;
-    const size_t records_size = header.places_size + header.unit_size;
+    squeezed = {at + header.exports_squeezed,
+                left - header.command_size - header.exports_squeezed};
+    options_hash = header.options;
+    places_size = header.places_size;
+    unit_size = header.unit_size;
+    common::AutoFree exports_bytes =
+        static_cast<char *>(malloc(header.exports_size + 8));
+    if (!exports_bytes)
+        common::out_of_memory();
+    if (!common::zero_expand(at, header.exports_squeezed, exports_bytes,
+                             header.exports_size))
+        return "a damaged object of -flto";
+    return offered.read(exports_bytes, header.exports_size);
+}
+
+const char *LinkUnit::expand()
+{
+    const size_t records_size = places_size + unit_size;
     expanded = static_cast<char *>(malloc(records_size + 8));
     if (!expanded)
         common::out_of_memory();
-    if (!common::zero_expand(at, left - header.command_size, expanded,
+    if (!common::zero_expand(squeezed.data(), squeezed.size(), expanded,
                              records_size))
         return "a damaged object of -flto";
-    common::RecordReader stream{.at = expanded, .left = header.places_size};
+    common::RecordReader stream{.at = expanded, .left = places_size};
     uint32_t count = 0;
     stream.elements(places);
     stream(count);
@@ -384,11 +460,19 @@ const char *LinkUnit::open(const char *bytes, size_t size)
     }
     if (!stream.ok)
         return "a damaged object of -flto";
-    image = {expanded + header.places_size, header.unit_size};
+    image = {expanded + places_size, unit_size};
     return nullptr;
 }
 
 void LinkUnit::close()
+{
+    takes.release();
+    given.release();
+    offered.close();
+    shrink();
+}
+
+void LinkUnit::shrink()
 {
     places.release();
     files.release();
@@ -422,6 +506,8 @@ const char *LinkUnit::read(pp::Context *p, const cc::Options *o,
         cc::ast_builder_location_describer(*unit, describe, this);
     /* (told of when the object was made) */
     (*unit)->psabi_sites = nullptr;
+    link_symbols_give(*unit, offered, given);
+    link_functions_take(*unit, takes);
     return nullptr;
 }
 

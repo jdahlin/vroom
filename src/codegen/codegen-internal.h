@@ -1806,6 +1806,8 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s);
 VPRIV void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s);
 /* PrebuiltFunctions::reduce_note's: each function optimized, callees first */
 VPRIV void virbuild_functions_reduce(CodegenContext *e);
+/* that alone, of a unit no code is generated for yet (link-unit.cpp): the errors */
+VPRIV int codegen_unit_reduce(cc::Unit *c);
 VPRIV bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
                                      const vir::TargetRegisters *registers,
                                      bool returns_twice);
@@ -1828,7 +1830,11 @@ VPRIV void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c,
                                         uint32_t s);
 VPRIV uint8_t *codegen_function_once_flags(cc::Unit *c);
 /* unwritten-statics.cpp */
-VPRIV uint8_t *codegen_unwritten_statics(cc::Unit *c);
+/* (`reached`: codegen_symbols_reached's, or null for what is not known) */
+VPRIV uint8_t *codegen_unwritten_statics(cc::Unit *c,
+                                         const uint8_t *reached = nullptr);
+/* per symbol of a unit built as VIR, whether anything that is emitted refers to it, or it is itself (link-unit.cpp) */
+VPRIV void codegen_symbols_reached(cc::Unit *c, common::vector<uint8_t> *out);
 #ifndef WALK_INLINE_ONCE_MAX
 #define WALK_INLINE_ONCE_MAX                                                   \
     4000 /* under VIR: a static function with one call */

@@ -52,6 +52,8 @@ void no_executable_stack_set(as::Context *a, bool on);
  * information for assembler sources (a row per instruction, a compile unit with a DW_TAG_label per
  * label, .debug_aranges); NULL: no -g */
 void debug_directory_set(as::Context *a, const char *dir);
+/* .incbin puts nothing in the object: for one whose symbols alone are read (codegen/link-unit.cpp) */
+void included_bytes_omit(as::Context *a, bool omit);
 /* that compile unit's DW_AT_producer (cc1as's -dwarf-debug-producer); NULL: "vcc" */
 void dwarf_producer_set(as::Context *a, const char *producer);
 /* directory for relative .incbin paths (NULL: the process cwd) */

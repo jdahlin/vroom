@@ -119,6 +119,9 @@ static void lazy_member_extract(ld::Context *ctx, uint32_t c)
 
 VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1)
 {
+    for (uint32_t c = c0; c < c1; c++)
+        if (ctx->inputs.lazy_candidates[c].is_needed)
+            ld::lazy_member_extract(ctx, c);
     for (uint32_t c = c0; c < c1; c++) {
         uint32_t n = 0;
         const char *str = nullptr;

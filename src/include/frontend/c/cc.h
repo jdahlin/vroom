@@ -782,6 +782,8 @@ struct
     /* -flto: the object holds the unit in place of its code, and these words, each with its NUL, for the link
        to compile it by (codegen/link-unit.h); null: code */
     const common::Buffer *link_command;
+    /* ... and a hash of those that say how to compile, not what */
+    uint64_t link_options;
 };
 
 void builtin_disable(uint64_t *bits, const char *name);

@@ -319,6 +319,7 @@ VPRIV bool link_units_wanted(const driver::Job *job);
 VPRIV void link_command_make(const driver::Job *job,
                              const driver::Environment *env,
                              common::Buffer *out);
+VPRIV uint64_t link_options_hash(const driver::Job *job);
 VPRIV void link_time_job_set(driver::Job *job);
 VPRIV int job_compile_link_unit(const driver::Job *job, pp::Context *p,
                                 const driver::Environment *env,

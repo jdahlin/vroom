@@ -740,6 +740,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
             if (job->emit_assembly == 2 && driver::link_units_wanted(job)) {
                 driver::link_command_make(job, env, &job->link_command);
                 co.link_command = &job->link_command;
+                co.link_options = driver::link_options_hash(job);
             }
         }
         if (env->link_time)
