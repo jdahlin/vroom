@@ -51,7 +51,8 @@ enum class Question : uint8_t {
     Help,
     DeveloperHelp, /* with the options for vroom's own developers */
     Version,
-    LinkerHelp, /* asked of the linker, through a compiler's command */
+    VersionNumber, /* of the clang whose place this takes, alone */
+    LinkerHelp,    /* asked of the linker, through a compiler's command */
     LinkerVersion,
     Target,
     Targets,           /* all there are */

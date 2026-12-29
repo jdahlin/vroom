@@ -141,6 +141,9 @@ Status answer(const command::Query &query, std::string_view directory,
     case command::Question::Version:
         command::clang::version_print(query.triple, text);
         break;
+    case command::Question::VersionNumber:
+        line_add(text, command::clang::version_number);
+        break;
     case command::Question::LinkerHelp:
         common::buffer_string_append(&text, ld::help_text);
         break;

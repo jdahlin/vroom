@@ -950,6 +950,8 @@ void more_questions()
     check(version.status == vroom::Status::Ok && !version.invocation() &&
               asks(version, command::Question::Version),
           "--version needs no input");
+    check(asks(parse({"-dumpversion"}), command::Question::VersionNumber),
+          "makefiles read the version alone");
     for (const std::string_view word :
          {"-print-resource-dir", "--print-resource-dir"})
         check(asks(parse({word}), command::Question::ResourceDirectory),

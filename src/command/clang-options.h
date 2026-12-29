@@ -463,6 +463,7 @@ static constexpr OptionTable options(
             .two_dashes(),
         Row::flag("print-target-triple", ask<Question::Target>).either_dash(),
         Row::flag("dumpmachine", ask<Question::Target>),
+        Row::flag("dumpversion", ask<Question::VersionNumber>),
         Row::flag("pipe", nullptr)
             .either_dash(), /* there are no processes to connect */
 

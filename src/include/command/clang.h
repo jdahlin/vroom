@@ -47,6 +47,8 @@ void totals_print(const Totals &totals, common::Buffer &text);
 /* --version, and the first lines of -v.  CMake and Meson look for "clang
    version" in it */
 void version_print(std::string_view triple, common::Buffer &text);
+/* the clang whose options and macros these are: what -dumpversion prints */
+inline constexpr std::string_view version_number = "23.1.6";
 
 /* the answer to -print-search-dirs.  Its first line, where clang has the
    directories of programs it runs, is empty: vroom runs none */

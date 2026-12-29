@@ -33,8 +33,8 @@ void search_directories_print(const vroom::Toolchain &toolchain,
 
 void version_print(std::string_view triple, common::Buffer &text)
 {
-    add(text, {"vcc clang version 23.1.6 (vcc 1.0)\nTarget: ", triple,
-               "\nThread model: posix\n"});
+    add(text, {"vcc clang version ", version_number,
+               " (vcc 1.0)\nTarget: ", triple, "\nThread model: posix\n"});
 }
 
 void toolchain_print(const vroom::Toolchain &toolchain, common::Buffer &text)
