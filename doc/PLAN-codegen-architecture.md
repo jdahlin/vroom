@@ -94,7 +94,7 @@ The targets are proposals, set from the table above; CA0's measurements may move
 | CA4 | One promotion of slots | the preparing passes are deleted | open |
 | CA5 | One loop analysis | no pass finds a counter by itself | done but for one point |
 | CA6 | One pass for lanes | four of the five passes are deleted | done |
-| CA7 | Target costs behind one interface | no `f->target` in `src/vir/pass/` | open |
+| CA7 | Target costs behind one interface | no `f->target` in `src/vir/pass/` | done |
 | CA8 | Profiles and link-time optimization | decided on, after CA3 | open |
 
 Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62).
@@ -360,6 +360,16 @@ What a pass wants to know of the target (immediates of a store, the widest vecto
 modes, the cost of a product) is a record in `PassContext` that the target fills in.  Passes that make a target's
 own shapes move to `arch/x64/vir/`.  arm64 then gets the shared passes with its own
 numbers.  Goes along with the other steps: a pass is moved when it is touched.
+
+**Done on 29 December.**  The record is `vir::TargetTraits` (`src/include/vir/target-traits.h`), one row per target, found by
+the function's target; `PassContext` keeps what an option or the tuning says.  17 files asked which target it was, at
+24 places; each asks for a fact now (`scaled_addresses`, `wide_immediates`, `loop_values`, ...), and `vtest --check
+layering` refuses a target's name in `src/vir/pass/`.  Output identical: 15 objects for x86-64 and 12 with `-g`, 1,620
+files for arm64, 416 for WebAssembly.
+- No pass moved: `address-clone`, `address-offsets`, `row-offsets` and `scaled-indexes` need scaled addresses, not x86-64,
+  and x86-64's own were in `arch/x64/vir/` already.
+- Left: `slp` runs where the row says `slp`, because its costs are x86-64's numbers in the pass; for arm64 they go into
+  the record.  The vectorizer makes some x86 instructions (`psubusw`, `psadbw`, `punpck*`) through `x86_operator_code`.
 
 ### CA8: profiles and link-time optimization
 

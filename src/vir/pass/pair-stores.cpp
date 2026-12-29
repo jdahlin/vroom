@@ -34,6 +34,7 @@
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 #include "accessed-bytes.h"
 
 namespace vir
@@ -113,7 +114,7 @@ bool are_a_pair(const vir::Function *f, const LaneStore &x, const LaneStore &y,
         return false;
     if (x.vector && x.vector == y.vector && x.lane != y.lane)
         return (x.lane == 0) == (apart == 8);
-    return f->target == vir::Target::X8664linux && x.is_double && y.is_double;
+    return vir::target_traits(f).joins_doubles && x.is_double && y.is_double;
 }
 
 /* the block's pairs, in mark; how many */

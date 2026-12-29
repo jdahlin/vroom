@@ -33,6 +33,7 @@
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 #include "port/reserve.h"
 #include "block-snapshot.h"
 
@@ -496,7 +497,7 @@ bool Pass::convert(uint32_t b)
        in a search loop) stay a branch on arm64: as selects every round waits for the one
        before, and such a branch is mostly not taken (TSVC s314-s316, s3110).  x86-64 keeps the
        selects, which its vectorizer takes as ordered reductions. */
-    if (nsel && f->target != vir::Target::X8664linux) {
+    if (nsel && !vir::target_traits(f).chained_selects) {
         bool all = true;
 
         for (uint32_t k = 0; k < nsel; k++)

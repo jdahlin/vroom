@@ -39,6 +39,7 @@
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 namespace vir
 {
@@ -306,7 +307,7 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
     uint32_t *s = f->scratch;
     bool any = false;
 
-    if (f->target != vir::Target::X8664linux)
+    if (!vir::target_traits(f).scaled_addresses)
         return false;
     for (uint32_t v = 0; v < f->insn_count; v++)
         s[v] = 0;

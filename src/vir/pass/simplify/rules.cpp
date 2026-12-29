@@ -177,9 +177,7 @@ uint32_t value_zero_extended_bytes(const State *state, uint32_t v)
     case vir::Op::Fcmp:
         return 1;
     case vir::Op::P2i: /* (SPEC-vir 6.7) */
-        if (state->f->target == vir::Target::Wasm32)
-            return 4;
-        return sz;
+        return std::min(sz, state->traits->pointer_bytes);
     case vir::Op::Select:
     case vir::Op::Bparam:
     case vir::Op::Trunc:
@@ -417,7 +415,7 @@ static bool float_sign_narrow(State *state, uint32_t q)
     vir::Insn &in = state->f->insns[q];
     vir::Insn &wide = state->f->insns[in.a];
 
-    if (vir::target_is_wasm(state->f->target) || in.type != vir::Type::F64 ||
+    if (!state->traits->keeps_nan_signs || in.type != vir::Type::F64 ||
         wide.op != vir::Op::Fext || wide.type != vir::Type::F64 ||
         state->use_counts[in.a] != 1)
         return false;
@@ -638,7 +636,8 @@ bool ext_simplify(State *state, uint32_t q, uint32_t *r)
     }
     /* all of a wasm32 address is its low half */
     if (!s && k_value == 4 && xi.op == vir::Op::Trunc &&
-        f->insns[xi.a].op == vir::Op::P2i && f->target == vir::Target::Wasm32) {
+        f->insns[xi.a].op == vir::Op::P2i &&
+        state->traits->pointer_bytes == 4) {
         *r = xi.a;
         return false;
     }
@@ -1298,7 +1297,7 @@ static bool order_simplify(State *state, uint32_t q)
     const uint32_t other = state->resolve(in.c);
     int64_t yes = 0, below = 0, equal = 0;
 
-    if (f->target != vir::Target::X8664linux || in.type != vir::Type::I32 ||
+    if (!state->traits->orders_by_difference || in.type != vir::Type::I32 ||
         !value_integer_constant(state, in.b, &yes))
         return false;
     uint32_t greater = other, less = in.a;
@@ -2556,7 +2555,7 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         /* (wasm32: an integer of more than 32 bits is not its pointer's
            address) */
         if (f->insns[in.a].op == inverse &&
-            (inverse == vir::Op::P2i || f->target != vir::Target::Wasm32 ||
+            (inverse == vir::Op::P2i || state->traits->pointer_bytes != 4 ||
              value_zero_extended_bytes(state, f->insns[in.a].a) <= 4))
             *r = f->insns[in.a].a;
         break;

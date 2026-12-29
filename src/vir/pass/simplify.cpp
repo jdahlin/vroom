@@ -23,6 +23,7 @@
 #include "simplify/simplify-internal.h"
 #include "vir/alias.h"
 #include "vir/edit.h"
+#include "vir/target-traits.h"
 #include "common/scoped-cleanup.h"
 #include "port/reserve.h"
 
@@ -114,7 +115,7 @@ void state_init(State *state, vir::Function *f, const vir::PassContext *ctx)
     *state = {};
     state->f = f;
     state->host = ctx->simplify_host;
-    state->x64 = f->target == vir::Target::X8664linux;
+    state->traits = &vir::target_traits(f);
     if (ctx->x86_operator_code) {
         thread_local BitwiseCodes codes; /* (looked up by name: once) */
         if (!codes.known)

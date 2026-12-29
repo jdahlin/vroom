@@ -20,6 +20,7 @@
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 namespace vir
 {
@@ -102,7 +103,7 @@ void reads_count(vir::Function *f)
 
 bool scaled_indexes_run(vir::Function *f, vir::PassContext *ctx)
 {
-    if (f->target != vir::Target::X8664linux)
+    if (!vir::target_traits(f).scaled_addresses)
         return false;
     reads_count(f);
     for (uint32_t b = 0; b < f->block_count; b++) {

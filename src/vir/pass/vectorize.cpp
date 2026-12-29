@@ -73,6 +73,7 @@
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 #include <array>
 #include <utility>
 
@@ -237,7 +238,7 @@ struct State {
     uint32_t test_block{}; /* ends in the exit test: the header, or the latch */
     bool
         bottom_tested{}; /* ... the latch: the body runs before the first test */
-    bool x64{};          /* the target is x86-64 */
+    const vir::TargetTraits *traits{};
     uint32_t preheader_block{}, vector_header_block{}, vector_body_block{},
         vector_exit_block{}, join_block{};
     std::array<Access, 64> accesses{};
@@ -1323,11 +1324,12 @@ bool insn_classify(State *state, uint32_t q)
             break;
         case vir::Op::Icmp: {
             /* (x86-64's lowering compares 4-byte lanes only: SSE2 has no pcmpeqq or pcmpgtq) */
-            bool x64_wide_lanes = state->x64 && state->ity == vir::Type::I64;
+            const bool is_long = !state->traits->compares_long_lanes &&
+                                 state->ity == vir::Type::I64;
 
             if (allinv)
                 info_opaque_set(state, q, &r);
-            else if (f->insns[w[0]].type == state->ity && !x64_wide_lanes &&
+            else if (f->insns[w[0]].type == state->ity && !is_long &&
                      info_is_lane(o[0]) && info_is_lane(o[1]))
                 r.kind = Kind::Mask;
             else
@@ -1699,7 +1701,8 @@ void records_find(State *state)
     const auto size = static_cast<int64_t>(state->esz);
 
     state->record_count = 0;
-    if (!state->x64 || state->lg < 2 || state->words || state->rest)
+    if (!state->traits->record_lanes || state->lg < 2 || state->words ||
+        state->rest)
         return;
     for (uint32_t i = 0; i < state->access_count; i++) {
         const Access like = state->accesses[i];
@@ -2453,7 +2456,7 @@ uint32_t lanes_join(State *state, const uint32_t *val, vir::Type scalar_type)
     vir::Type vt = vector_type(state, scalar_type);
     uint32_t (*code)(const char *) = state->ctx->x86_operator_code;
 
-    if (state->x64 && code && (state->vf == 4 || state->vf == 2) &&
+    if (code && (state->vf == 4 || state->vf == 2) &&
         (state->esz == 4 || state->esz == 8)) {
         std::array<uint32_t, 4> sp = {};
 
@@ -2597,7 +2600,7 @@ uint32_t lanes_after(State *state, uint32_t x, uint32_t y, vir::Type vt)
 {
     const uint32_t vb = state->vector_body_block;
 
-    if (state->x64) {
+    if (state->traits->shuffles_bytes) {
         std::array<uint32_t, 4> choices = {}; /* 16 bytes of x and y */
         for (uint32_t k = 0; k < 16; k++)
             choices[k / 4] |= (k + 16 - state->esz) << (8 * (k % 4));
@@ -2642,7 +2645,7 @@ uint32_t clamped_sub_lanes(State *state, uint32_t m, uint32_t bound,
              a = 0, b = 0, c = 0, r = 0;
     uint32_t (*x86_operator_code)(const char *) = state->ctx->x86_operator_code;
 
-    if (state->x64 && x86_operator_code) {
+    if (x86_operator_code) {
         /* x86-64: psubusw m, min(w, 65535); a bound above 65535 is above every m, and 65535
            leaves every lane 0 as well */
         if (!(a = vector_make(state, m)) ||
@@ -2758,7 +2761,7 @@ uint32_t extremum_lanes(State *state, const Extremum &extremum, vir::Type vt)
     if (!a || !b)
         return 0;
     uint32_t above = 0;
-    if (state->x64 && state->ctx->x86_operator_code) {
+    if (state->ctx->x86_operator_code) {
         above = insn_append(state, vb, vir::Op::X86, vt, 0, a, b,
                             state->ctx->x86_operator_code("psubusw"));
     } else {
@@ -3777,7 +3780,7 @@ bool extremum_reduction_match(const State *state, uint32_t p, uint32_t nx,
 
     /* (x86-64's lowering compares 4-byte lanes only) */
     if (in.op != vir::Op::Select || in.type != state->ity || state->halves ||
-        (state->x64 && state->ity == vir::Type::I64))
+        (!state->traits->compares_long_lanes && state->ity == vir::Type::I64))
         return false;
     const vir::Insn &test = f->insns[in.a];
     const uint32_t cc = test.flags & 15;
@@ -5328,7 +5331,7 @@ bool loop_vectorize(State *state)
      * loop with a vector load in front.  Measured on arm64 (TSVC s314, s316: a maximum by
      * compare and select, nine times slower than the scalar loop); On x86-64 so is
      * one of 8-byte integers (a maximum on Zen 5: 3.4 cycles an element, the scalar loop 2.0). */
-    bool ordered_pays = state->x64;
+    bool ordered_pays = state->traits->ordered_lanes_pay;
     for (uint32_t i = 0; i < state->nfold; i++)
         if (f->insns[state->fold[i].p].type == vir::Type::I64)
             ordered_pays = false;
@@ -5676,7 +5679,7 @@ void loop_constants_pin(State *state, uint32_t pre)
                 uint32_t *w = &(&f->insns[q].a)[k], v = *w, j = 0;
 
                 if (state->block_of[v] != VIR_BLOCK_NONE ||
-                    !vir::constant_is_pinned(state->x64, in, f->insns[v]))
+                    !vir::constant_is_pinned(state->f, in, f->insns[v]))
                     continue;
                 for (j = 0; j < n && from[j] != v; j++)
                     ;
@@ -5981,7 +5984,7 @@ bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
                   .block_of = f->scratch,
                   .touched = vectorize_arrays.touched,
                   .in_loop = vectorize_arrays.in_loop,
-                  .x64 = f->target == vir::Target::X8664linux,
+                  .traits = &vir::target_traits(f),
                   .sum_accumulators = ctx->sum_accumulators,
                   .rest = rest,
                   .old_block_count = f->block_count,
@@ -6045,7 +6048,7 @@ bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
             const StagingMark mark(state);
             done = !ctx->no_vectorize && loop_vectorize(&state);
             /* (what the 16-bit lanes refused: once more on 32-bit ones) */
-            if (!done && !ctx->no_vectorize && !rest && state.x64 &&
+            if (!done && !ctx->no_vectorize && !rest &&
                 ctx->x86_operator_code) {
                 const char *refused = state.why;
                 mark.restore(&state);

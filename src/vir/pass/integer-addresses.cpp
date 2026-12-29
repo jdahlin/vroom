@@ -19,6 +19,7 @@
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 namespace vir
 {
@@ -99,7 +100,7 @@ bool integer_address_get(const vir::Function *f, const uint32_t *uses,
 
 bool integer_addresses_run(vir::Function *f, vir::PassContext *ctx)
 {
-    if (f->target == vir::Target::Wasm32 || f->target == vir::Target::Wasm64)
+    if (!vir::target_traits(f).pointers_are_integers)
         return false;
     uint32_t *uses = f->scratch;
     IntegerAddress address;

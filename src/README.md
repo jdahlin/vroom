@@ -113,7 +113,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   `print.cpp`, `parse.cpp` (arbitrary bytes fail as `file:line:col`, never crash), `interpret.cpp` (the interpreter, `include/vir/interpret.h`)
   and `verify.cpp` (every rule of SPEC section 12); `vir-internal.h` is internal.
   Passes on VIR: `include/vir/pass.h` (interface, registry, `vir_pass_run`'s check of
-  `keeps`), `pass-list.cpp` (the registry), `compact.cpp` (`vir_function_compact`), `alias.cpp` (which accesses touch which bytes and which slots escape, `include/vir/alias.h`), `known-bits.cpp` (known bits of
+  `keeps`), `pass-list.cpp` (the registry), `compact.cpp` (`vir_function_compact`), `include/vir/target-traits.h` (the facts and costs of a target that a pass asks for; it never asks which target it is), `alias.cpp` (which accesses touch which bytes and which slots escape, `include/vir/alias.h`), `known-bits.cpp` (known bits of
   integer values), `edit.cpp` (the editing layer, `include/vir/edit.h`: rebuilt blocks
   appended, a replacement map, then canon), one pass per file in `pass/`
   ([OPTIMIZATION.md](../doc/OPTIMIZATION.md), "The passes", says what each does and when it runs).  Shared

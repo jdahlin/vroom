@@ -54,6 +54,7 @@
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 
 namespace vir
 {
@@ -574,16 +575,16 @@ bool ind_counter(vir::Function *f, uint32_t h, uint32_t pre, uint32_t latch,
     /* (a scale that an address has stays) */
     if (!counter->narrow)
         return ind_pays(*counter);
-    if (f->target == vir::Target::X8664linux && counter->sign &&
-        ind_scales_are_free(*counter) && ind_index_is_computed(f, *counter))
+    const bool is_scaled = vir::target_traits(f).scaled_addresses;
+    if (is_scaled && counter->sign && ind_scales_are_free(*counter) &&
+        ind_index_is_computed(f, *counter))
         return false;
     /* (with a constant bound as well: x86-64's addresses scale one counter by each size read) */
-    const bool shares =
-        f->target == vir::Target::X8664linux && counter->sign && counter->drop;
+    const bool shares = is_scaled && counter->sign && counter->drop;
     if ((!counter->signed_only && !shares) || ind_pays(*counter))
         return true;
     counter->widen_only = true;
-    if (f->target == vir::Target::X8664linux)
+    if (is_scaled)
         counter->body = ind_body(f, counter);
     return ind_uses_classify(f, counter) && counter->drop;
 }

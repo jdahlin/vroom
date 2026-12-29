@@ -70,6 +70,7 @@
 #include "vir/byte-shuffle.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 #include "accessed-bytes.h"
 #include "halves.h"
 #include "natural-loop.h"
@@ -2422,7 +2423,7 @@ bool blocks_run(Slp *slp, vir::PassContext *ctx)
 
 bool slp_run(vir::Function *f, vir::PassContext *ctx)
 {
-    if (f->target != vir::Target::X8664linux || ctx->no_vectors ||
+    if (!vir::target_traits(f).slp || ctx->no_vectors ||
         (f->flags & vir::VirFunctionFlagFenv) || !vir::cfg_build(f))
         return false;
     common::AutoFree words = static_cast<uint32_t *>(
