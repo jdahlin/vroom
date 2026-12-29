@@ -750,6 +750,10 @@ Checked VariableRules::object_type(const ObjectDeclaration &object, Type type)
     /* [basic.types]/8: void is no object type, of a declaration either */
     if (type.is_void())
         return incomplete_variable(id, type);
+    if (type.is_scalable() && (!object.block || object.static_))
+        return context.ill_formed(id, "impl.clang",
+                                  "non-local variable with sizeless type '{}'",
+                                  type);
     if (Checked checked = not_abstract(context, context.location(id), type,
                                        AbstractUse::Variable);
         !checked)

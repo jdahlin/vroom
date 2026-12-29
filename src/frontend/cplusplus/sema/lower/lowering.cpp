@@ -872,6 +872,13 @@ void Lowering::function(Function f, Optional<Symbol> as,
         naked_function(f, *body);
         return;
     }
+    /* (its callee would have to keep all of v8 to v23) */
+    if (f.parameters().declared().convention ==
+        CallingConvention::Arm64Vector) {
+        refuse(f.where(), "ext:gnu_attributes",
+               "lowering a function that has aarch64_vector_pcs");
+        return;
+    }
     AbiSignature abi;
     abi_signature(shape, abi);
     if (abi.described == Described::Nothing) {

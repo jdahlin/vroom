@@ -775,7 +775,7 @@ Optional<StandardConversion> ConversionRules::vector_sequence(Type from,
         if (!context.vector_bits_convert(from, destination))
             return none_value;
         classified.operation = ConversionKind::VectorBits;
-        classified.compatible_vectors = x->is_extended() != y->is_extended() &&
+        classified.compatible_vectors = x->kind() != y->kind() &&
                                         x->element() == y->element() &&
                                         x->lanes() == y->lanes();
     } else if (y && y->is_extended() &&
