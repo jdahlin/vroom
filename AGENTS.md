@@ -107,7 +107,8 @@ the target; `x86.yml` on ubuntu-24.04: generic (the target-independent steps,
 once), x86, checks (VIR's verifier over the C and C++ suites), passes (each pass against VIR's interpreter), wasm (both WebAssembly targets, linked by vlink with
 emscripten's sysroot and run by node), asan and the tsan jobs, and format-lint: every pre-commit hook on the changed files, clang-format and clang-tidy's cxx-lint and syntax-audit among them), after the `image` job.  Jobs
 run in the prebuilt image of `.github/ci/Dockerfile` (Debian 13, clang 23, qemu).
-`nightly.yml` runs `vtest asm-random` with new seeds (by hand: `gh workflow run nightly.yml -f seed=N`).
+`nightly.yml` runs every program at every level and code model on every target (`--preset nightly`, `nightly-wasm`), the projects of
+`packages/`, and `vtest asm-random` with new seeds (by hand: `gh workflow run nightly.yml -f only=tests|random|packages -f seed=N`).
 The test set is `cmake --workflow --preset JOB`: the vendored C suites under qemu and
 the fast harnesses, no kernel, PostgreSQL or anything needing `work/`.
 Locally, as CI: `(cd src && cmake --workflow --preset arm64)`; the arm64 job then runs the `generic` and `vcc` presets too

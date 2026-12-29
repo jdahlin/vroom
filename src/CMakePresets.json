@@ -223,6 +223,20 @@
       ]
     },
     {
+      "name": "tests-nightly",
+      "configurePreset": "vcc",
+      "targets": [
+        "vtest-nightly"
+      ]
+    },
+    {
+      "name": "tests-nightly-wasm",
+      "configurePreset": "vcc",
+      "targets": [
+        "vtest-nightly-wasm"
+      ]
+    },
+    {
       "name": "tests-apple-clang",
       "configurePreset": "vcc-apple-clang",
       "targets": [
@@ -448,6 +462,40 @@
         {
           "type": "build",
           "name": "tests-gcc"
+        }
+      ]
+    },
+    {
+      "name": "nightly",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "tests-nightly"
+        }
+      ]
+    },
+    {
+      "name": "nightly-wasm",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "tests-nightly-wasm"
         }
       ]
     },
