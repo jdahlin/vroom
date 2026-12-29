@@ -1,0 +1,28 @@
+sema-access-template-head-requires.cpp:9:40: error: 'P' is a private member of 'C' [class.access]
+    6 |     struct P {};
+      |            - implicitly declared private here
+  ...
+    9 | template <class A> requires Same<A, C::P> void f(A) {}
+      |                                        ^
+sema-access-template-head-requires.cpp:6:12: note: implicitly declared private here
+sema-access-template-head-requires.cpp:10:40: error: 'P' is a private member of 'C' [class.access]
+    6 |     struct P {};
+      |            - implicitly declared private here
+  ...
+   10 | template <class A> requires Same<A, C::P> struct E {};
+      |                                        ^
+sema-access-template-head-requires.cpp:6:12: note: implicitly declared private here
+sema-access-template-head-requires.cpp:11:46: error: 'P' is a private member of 'C' [class.access]
+    6 |     struct P {};
+      |            - implicitly declared private here
+  ...
+   11 | template <class A> requires requires(A a, C::P p) { a; } int g(A);
+      |                                              ^
+sema-access-template-head-requires.cpp:6:12: note: implicitly declared private here
+sema-access-template-head-requires.cpp:12:19: error: 'P' is a private member of 'C' [class.access]
+   12 | template <Same<C::P> A> int h(A);
+      |                   ^
+sema-access-template-head-requires.cpp:6:12: note: implicitly declared private here
+    6 |     struct P {};
+      |            ^
+4 errors generated.

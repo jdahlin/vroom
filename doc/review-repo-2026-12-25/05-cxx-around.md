@@ -68,7 +68,7 @@ Harm: every ABI fix is made twice or diverges by `-std=`/`-g`/target; `-g`
 switches the whole front end, so a debug build is compiled by different rules
 (accept/reject set, `__has_*` answers via `cplusplus_feature_checks(uses_sema2)`
 at `job.cpp:241`, object code).  KNOWN as migration state
-(`doc/PLAN-sema2-migration.md:706-721`); what is worth doing before sema1 dies:
+(`doc/PLAN-sema-migration.md:706-721`); what is worth doing before sema1 dies:
 nothing new in `emit/`/`vir-build/`/`abi/`, and the rule tables that are pure
 data (below) moved to one place both read.
 
@@ -186,7 +186,7 @@ Largest functions (lines; first line of the body):
 this module's): see the first DUPLICATION item.  `driver/compile.cpp:601-657`
 (sema2) and `658-710` (sema1) are two pipelines in one function with different
 diagnostics order, error handling and dump support.  KNOWN
-(`doc/PLAN-sema2-migration.md:706-721`); listed because it is the reason all of
+(`doc/PLAN-sema-migration.md:706-721`); listed because it is the reason all of
 `emit/`, `vir-build/`, `abi/`, `dump/` and the prefix code in `driver/` cannot be
 judged as "legacy": they are the only path for `-g` and for two of four targets.
 
@@ -232,7 +232,7 @@ there too.
 Microsoft mangler and anything it refuses is named by `itanium_symbol_name`.
 The object links only against other vcc objects.  Against the rule "what is not
 handled is an error with the reason".  sema2 does the same, KNOWN
-(`doc/PLAN-sema2-migration.md:640,712`); for sema1 not recorded.  Fix: refuse
+(`doc/PLAN-sema-migration.md:640,712`); for sema1 not recorded.  Fix: refuse
 (LoweringFailure) when the Microsoft mangler has no rule.
 
 ### [medium] [CONFIRMED] `emit/` recomputes what the analysis decided

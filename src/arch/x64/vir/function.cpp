@@ -409,13 +409,10 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     /* an exception function keeps rbp: an invoke with stack arguments lowers rsp around its call, and
        the unwinder enters the pad with rsp as at the call ([except.handle]/9: the stack is as at the
        try), which the pad's frame-relative code and epilogue (add rsp) would not undo */
-    /* -fstack-protector*: whether the builder's walk of the function asked for a canary
-       (walk_local_slot_t: arrays, aggregates, address-taken locals, alloca; all under -all).
-       The printer stores and checks it relative to rbp, so the frame keeps its pointer. */
-    /* (a naked function's assembly makes its own frame) */
+    /* -fstack-protector* (vir::needs_canary).  The printer stores and checks the canary
+       relative to rbp, so the frame keeps its pointer. */
+    const bool guarded = e->walk_state->stack_pointer_needed;
     const bool naked = codegen_function_is_naked(e->compile_context, sym);
-    bool guarded = !naked && e->unit->options->sprot && e->walk_state->canary &&
-                   e->walk_state->stack_pointer_needed;
     /* the stack pointer moved (alloca, stackrestore), rbp read (frameaddr, retaddr) or
        restored (setjmp's resume): the frame is rbp's */
     bool moves_stack = false, builtin_setjmp = false;

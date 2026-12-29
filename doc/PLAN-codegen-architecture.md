@@ -1,6 +1,6 @@
 # Code generation: fewer, more general mechanisms, and large C++ programs
 
-Status (2026-12-28): a proposal; no step has started.
+Status (2026-12-29): CA0 to CA7 have run; what is left is the clean-up in [Order](#order), and the decision on CA8.
 
 Two goals that turn out to need the same work:
 
@@ -63,14 +63,13 @@ flags (`-O3`), by a `v++` of 28 December and by clang 23.  Counted in the disass
 - **Failure paths are not shared**: `json-parser` and `scavenger` have 1,505 calls of
   `__libcpp_verbose_abort`, clang's 139.  No pass merges equal blocks.
 - **Branch hints do not reach VIR.**  `VirInsnFlagLikely` and `Unlikely` exist, but neither C's walker nor
-  sema2 sets them from `__builtin_expect` or `[[likely]]`; `vir/layout.cpp` is their only reader.
+  sema sets them from `__builtin_expect` or `[[likely]]`; `vir/layout.cpp` is their only reader.
   `cold-blocks` is the last row, so the inliner and the passes before it do not know what is cold.
 - **Fetching instructions costs**: `d8` built on 23 December, on a short script of parsing, JSON,
   regular expressions and garbage collection, loses 33% of its dispatch slots to the front end of the
   processor and 29% to the back end (Zen 5).  The code has shrunk since, so this is an upper bound.
 
-**Not known:** how V8 as a whole compares with clang's in time (there is no clang build), and
-whether these four files stand for the rest.  CA0 answers both.
+How V8 as a whole compares with clang's in time is in CA0.
 
 ## Rules while this plan runs
 
@@ -87,14 +86,15 @@ The targets are proposals, set from the table above; CA0's measurements may move
 
 | Step | What | Done when | Status |
 |---|---|---|---|
-| CA0 | Measure large programs | the numbers are a `vtest` suite with limits that only go down | suite done; `d8` comparison open |
+| CA0 | Measure large programs | the numbers are a `vtest` suite with limits that only go down | done |
 | CA1 | Conditions stay conditions | zero extensions that are only tested: under 100 (1,148) | done: 110 in ten files, from 2,956 |
 | CA2 | Cold code | calls of `__libcpp_verbose_abort` at most 1.5 times clang's (10.8) | done: 1.04 over ten files |
-| CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | not reached: 1.95 and 1.51 |
+| CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | stopped at 1.95 and 1.51; what is left would be more rules for one loop |
 | CA4 | One promotion of slots | the preparing passes are deleted | done, but for the rows below |
 | CA5 | One loop analysis | no pass finds a counter by itself | done; the forest is not cached, by measurement |
 | CA6 | One pass for lanes | four of the five passes are deleted | done |
 | CA7 | Target costs behind one interface | no `f->target` in `src/vir/pass/` | done |
+| CA9 | The code itself | fewer lines, one owner for each job, the same output | in progress |
 | CA8 | Profiles and link-time optimization | decided on, after CA3 | proposed below; the owner decides |
 
 Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62).
@@ -123,8 +123,33 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   The optimizer's cost more than doubled in the week the passes were added, all of it above `-O0`.  A quarter is
   `canon`, which every pass that changes something is followed by; the rest is spread over analyses that each
   pass makes again (CA5).
-- One comparison of `d8` built through the port by `v++` and by clang, on a script that stays
-  in C++ (`--jitless`), with cycles, instructions and front-end stalls.
+- **`d8` by `v++` against `d8` by clang 23**, 29 December, the same sources and flags, `--single-threaded --jitless`,
+  user mode, in millions (cycles are noisy, the machine is shared):
+
+  | script | instructions, morning | now | clang | cycles, now | clang |
+  |---|---:|---:|---:|---:|---:|
+  | parsing | 1,193 | 1,165 | 1,006 | 310 | 266 |
+  | garbage collection | 8,372 | 8,371 | 7,549 | 1,934 | 1,806 |
+  | JSON | 4,548 | 4,118 | 3,291 | 907 | 799 |
+  | runtime functions | 5,752 | 5,261 | 4,700 | 1,138 | 1,129 |
+  | Ignition | 1,355 | 1,354 | 1,350 | 178 | 176 |
+
+  JSON was 43% behind in cycles and is 13%; its misses in the instruction cache went from 16.3 to 8.1 million (clang
+  4.3).  `.text` is 47.6 MB (49.7 in the morning), clang's 34.5, or 28.7 with `--icf=all`.
+- **What the comparison found**, each one rule for all programs and none a new pass:
+  - a closure passed as an `i64` piece was not inlined where the callee has a pointer;
+  - the members of an explicitly instantiated template were taken for replaceable, and never inlined;
+  - a switch counted as one instruction for the inliner, whatever its cases;
+  - `-fstack-protector` guarded 76,614 functions where clang guards 2,312.  Fixed after the numbers above, which do
+    not have it yet.
+- **Looked at and left**:
+  - tables of addresses in `switch-values` (it makes tables of integers only): clang has them in 128 of V8's functions,
+    most of which name something for a message.  They would need a VIR instruction of their own;
+  - the large switches of Maglev's graph processors: their cases are calls of different instantiations, not equal
+    blocks, so `merge-blocks` has nothing to merge.  Most of each case was the check of the canary;
+  - an epilogue behind a last tail call that nothing reaches: 606 functions.
+- **Open**: `vlink --icf` for ELF (TODO.md), 5.8 MB of clang's `.text` and no difference in its speed; and jump tables,
+  5,301 in `d8` before the switch's cost was counted, 2,854 in clang's.
 
 ### CA1: conditions stay conditions
 
@@ -150,9 +175,9 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
 
 ### CA2: cold code
 
-- **Done**: sema2 sets the branch flags from `__builtin_expect`, `[[likely]]` and `[[unlikely]]` of an `if`.  Not
+- **Done**: sema sets the branch flags from `__builtin_expect`, `[[likely]]` and `[[unlikely]]` of an `if`.  Not
   taken: `__builtin_expect_with_probability`, the attributes on loops and `case` labels, and C's walker (legacy).
-- **Done**: `cold-blocks` runs when sema2 is done with a function, so coldness is known before inlining, a copy
+- **Done**: `cold-blocks` runs when sema is done with a function, so coldness is known before inlining, a copy
   keeps its marks, and again at the end for the layout.  A block is cold behind an unlikely branch too.
 - **Done**: in a cold block the inliner takes only what is about the size of its call
   (`INLINE_COST_COLD_MAX`), and the vectorizer and the two loop unrollers with branches or two rounds nothing.
@@ -261,7 +286,7 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   clang's, moves 1.50, instructions 1.29.  What is left is in slots with several stores and a load in many places: the
   marking loop inlined whole (a sixth of `mark-compact`), and slots that clang promotes (CA4).
 
-- **Done**: jumps out of a scope that go to one place destroy its objects on one path (`leave_by_gotos` in sema2's
+- **Done**: jumps out of a scope that go to one place destroy its objects on one path (`leave_by_gotos` in sema's
   lowering): every `return`, `break` and `continue` had a copy of the destructors of all that was alive.  Three functions
   with early returns made 13 destructor calls, now 6 (clang 5).  `runtime-object` 1.37 to 1.20 times clang's
   instructions, `js-objects` 1.26 to 1.23, ten files 1.29 to 1.28.
@@ -315,9 +340,7 @@ fewer rows, and comes after the steps that are for the output.
   | `slot-copies-simplified` | -1,329 | copies seen after inlining: `SkM44` 206 shorter, `SkMaskBlurFilter` 1,610 longer |
   | `overwritten-stores-early` | +2,572 | a constructor's stores under a copy of the whole object; 123 files |
 
-  So the aim of two rows of `promote` is not reached: three are left, and three of `slot-copies`, which divides a
-  `memcpy` by the fields of its two ends in front of promotion, where LLVM's SROA does it inside.  Moving it inside
-  would save the rows and no output, and is not worth its risk now.
+  (Counted before CA9, which took the three rows of `slot-copies` away.)
 
 ### CA5: one loop analysis
 
@@ -422,6 +445,26 @@ files for arm64, 416 for WebAssembly.
 
 Chromium's release builds use both.
 
+**Measured on 29 December, as point 1 below asks before anything is written**: `perf` on `d8`, by `v++` and by clang
+without a profile, over CA0's scripts.  90 % of the instructions run are in 87 to 311 cache lines (at most 19 KB), and
+stalls of the front end are 3 to 18 % of the cycles, in millions of cycles 57 (clang 52) for parsing, 120 (88) JSON, 131 (133)
+garbage collection, 110 (217) runtime functions.  So the third of the slots that was the reason for a profile's
+layout is not there on these scripts, and hot code is not what the estimate calls cold.  What clang has and we have
+not is functions inlined: two of the inliner's rules were missing, and need no profile:
+
+- **Done**: a callee is weighed as the call's constants leave it (`SiteConstants` in `vir/inline.cpp`, LLVM's CallAnalyzer):
+  `InitializeJSObjectFromMap(..., mode)` is a few stores for each mode that is written.
+- **Done**: `-O3`'s limits, 250 for a call and 525 for one in a loop of a loop, where `-O2`'s were used at both.  V8 is built
+  at `-O3`.
+
+- **What these two cost, and the ten files did not show**: a whole `d8` went from 47.5 to 75.5 MB of `.text`, 28 MB of it in
+  196 functions of Turboshaft.  Its reducers call each other with a constant for the kind of operation, so each copy was
+  judged small, and only direct recursion was stopped: wrappers of 56 instructions held 434 copies.  A call now knows
+  which functions' copies it is from (`Histories`, LLVM's inline history), which took the rule for direct recursion's place.
+  `block-instrumentation-phase` went from 30.0 to 1.2 MB, and is the eleventh file of `vtest code-size`.
+- **Measured on that `d8`**, before the histories, `v++` before both / after / clang, in millions of cycles: parsing 309 / 289 / 273,
+  JSON 901 / 900 / 804, garbage collection 1,921 / 1,904 / 1,819, runtime functions 1,115 / 1,092 / 1,092.  `mjsunit`: 9,416 of 9,416.
+
 **Counted** in nine of the ten files of `vtest code-size` at `-O2` (without `json-parser`, which
 needs `-msse3`), 523,497 instructions with 24,803 calls:
 
@@ -440,7 +483,7 @@ time.
 
 **Proposed**, in this order:
 
-1. **Profiles first**, after CA3.  A third of the processor's slots were lost fetching instructions, which is what a
+1. **Profiles first**: the owner's decision, and the measurement above took away the reason given here for it.  It was: a third of the processor's slots were lost fetching instructions, which is what a
    profile's layout is for, and there is one place to read it: `vir/block-frequency.cpp`, whose estimate the inliner,
    the allocator and `switch-tree` ask already.  Before any of it is written: `perf` on a `d8`, to see how much of the
    time is in code that the estimate calls cold.
@@ -450,7 +493,39 @@ time.
 3. **Virtual calls: nothing beyond a file.**  Those of a `final` class or function are direct already.  A class with one implementation in the program needs the program, so it
    comes with 2.
 
+### CA9: the code itself
+
+The branch that did CA0 to CA7 made the output better and the code larger: from `03ddbb23d8` to `b4dad3da48` the passes went
+from 99 files to 98 and from 168 rows to 162, but `src/vir`, `src/codegen`, `src/arch` and `src/include` grew by about 1,460
+lines, `slp.cpp` from 1,266 to 2,461, `slot-promotion.cpp` from 1,332 to 1,769, `register-allocation.cpp` from 4,644 to 4,864.
+
+**The test for this step**: fewer lines and clearer ownership, with the generated code unchanged or each difference
+explained.  A step here is not judged by what it gains in the output.
+
+1. CA3 stops: no more rules in the allocator for frame accesses.
+2. `register-allocation.cpp` and `slp.cpp` become parts with one responsibility each.
+   - **Done** for the allocator: the driver and eleven parts in `vir/register-allocation/`, none above 625 lines, with what
+     they share in `state.h`.  It is 245 lines more (headers and declarations), so it is ownership that it buys, not
+     size.  The same objects, byte for byte: four V8 files, and SQLite at `-O0` to `-O3` on arm64 and `-O0` to `-O3` on x86-64.
+     Compiling SQLite takes 0.3 % more instructions.
+   - **Done** for slp: the driver and six parts in `pass/slp/`, none above 600 lines, checked the same way and on every
+     test of `asm-shape`.
+3. One jump threading: done under CA1.
+4. `slot-copies` moves into promotion: **done**.  This plan had said that it was not worth the risk, since it saves no output.
+   That was the wrong test: two passes decided how a slot is divided, and each had to know what the other leaves.
+   Promotion's first step now divides the copies (`slot-promotion/copies.cpp`), and finding the fields is a part of its own
+   (`fields.cpp`).  The pass, its three rows, its own record of the blocks and its exception for a class of two floats, which was
+   for a pass that is gone, are deleted; `promote` has one row more (`promote-simplified`, where the copies seen after inlining
+   were divided), as `slot-address-loads` behind it can only choose between slots whose copies are.  160 rows, from 162.
+   The output differs in little: ten V8 files 570,830 to 570,596 instructions, 14,322 functions of Skia 646,451 to 646,631.
+5. The rows that repeat a pass: the reason for each goes, then the row.
+   - `slot-forwarding-joined`, `dead-stores-joined`: **gone** (158 rows).  They brought a pointer kept in a slot to its load once
+     the blocks of inlined calls were joined; `promote-simplified` runs there now and takes such a slot whole.  Six V8 files
+     454,712 to 454,773 instructions, 14,384 functions of Skia 658,558 to 658,565.
+
 ## Order
+
+Now: CA9, in its order.  Before it:
 
 CA0 first.  CA1, CA2 and CA3 are what V8 needs and come next, in that order: each makes the next
 one's numbers easier to read.  CA5 can go beside them, since it touches the loop passes only.  CA4 follows CA1, and CA6

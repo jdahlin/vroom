@@ -1,4 +1,0 @@
-sema2-literal-suffix-macro.cpp:5:10: error: no matching literal operator for call to 'operator""i' with arguments of types 'const char *' and 'unsigned long', and no matching literal operator template [lex.ext]
-    5 | auto x = "a"i;
-      |          ^
-1 error generated.

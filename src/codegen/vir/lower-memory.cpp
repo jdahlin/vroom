@@ -275,6 +275,34 @@ void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
     }
 }
 
+static uint32_t arrays_held(const cc::Unit *c, cc::AstQualifiedType t,
+                            bool is_member)
+{
+    if (codegen_type_is_array(c, t)) {
+        const cc::AstQualifiedType element = ast_type(c, t)->base;
+        const bool characters = codegen_type_size(c, element) == 1 &&
+                                !codegen_type_is_aggregate(c, element);
+        return vir::slot_holds_array(
+            codegen_type_size(c, t),
+            characters || (c->o->target == pp::PpDarwin && !is_member));
+    }
+    if (!codegen_type_is_record(c, t))
+        return 0;
+    uint32_t held = 0;
+    for (const auto &member : c->types.tags[ast_type(c, t)->aux].fields_range())
+        held |= arrays_held(c, member.ty, true);
+    return held;
+}
+
+void virbuild_slot_holds(CodegenContext *e, int64_t off, cc::AstQualifiedType t)
+{
+    int64_t offset = 0;
+    const uint32_t slot = virbuild_slot_find(e, off, 1, &offset);
+    if (slot != VIRBUILD_BLOCK_NONE)
+        e->vir_builder->slots[slot].holds =
+            static_cast<uint8_t>(arrays_held(e->compile_context, t, false));
+}
+
 /* the slot that owns frame offset off now, and off's offset in it */
 uint32_t virbuild_slot_find(CodegenContext *e, int64_t off, uint64_t size,
                             int64_t *rel)

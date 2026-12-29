@@ -1,5 +1,5 @@
 /* cxx-run-flags: -std=c++20 */
-/* what the standard's examples declare and use, each refused by sema2 once; what they mean at run time */
+/* what the standard's examples declare and use, each refused by sema once; what they mean at run time */
 
 /* [class.mem]/8: a pure-specifier, the function type a typedef-name's */
 struct Shape {

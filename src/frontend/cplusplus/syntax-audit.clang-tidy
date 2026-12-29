@@ -7,10 +7,10 @@ CustomChecks:
       - BindName: root
         Message: "an element's index() is 0 for a token: to ask whether there is a child, test the element itself (if (x))"
         Level: Warning
-  - Name: vcc-sema2-raw-syntax
+  - Name: vcc-sema-raw-syntax
     Query: |
-      match callExpr(isExpansionInFileMatching("frontend/cplusplus/sema2/rules/([a-zA-Z0-9_-]+/)*[^/]+$"), callee(cxxMethodDecl(ofClass(cxxRecordDecl(hasAnyName("::cplusplus::SyntaxRef", "::cplusplus::SyntaxTail"))), hasAnyName("operator[]", "elements", "back", "children")))).bind("root")
+      match callExpr(isExpansionInFileMatching("frontend/cplusplus/sema/rules/([a-zA-Z0-9_-]+/)*[^/]+$"), callee(cxxMethodDecl(ofClass(cxxRecordDecl(hasAnyName("::cplusplus::SyntaxRef", "::cplusplus::SyntaxTail"))), hasAnyName("operator[]", "elements", "back", "children")))).bind("root")
     Diagnostic:
       - BindName: root
-        Message: "sema2's rules read the syntax through its views and the named readers of sema2/syntax/ (syntax.h), never a child by its position or a node's raw elements"
+        Message: "sema's rules read the syntax through its views and the named readers of sema/syntax/ (syntax.h), never a child by its position or a node's raw elements"
         Level: Warning

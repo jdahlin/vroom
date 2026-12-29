@@ -55,7 +55,7 @@
   "src/include/host-posix/host/stack.h": 1
  },
  "custom-module-namespace-function": {
-  "src/test/cxx/sema2-model-test.cpp": 2,
+  "src/test/cxx/sema-model-test.cpp": 2,
   "src/test/driver/command-lines-test.cpp": 2,
   "src/test/lex/tokens-release-test.cpp": 3
  },
@@ -63,7 +63,7 @@
   "src/include/host-elf/elf.h": 6
  },
  "google-build-using-namespace": {
-  "src/test/cxx/sema2-model-test.cpp": 2
+  "src/test/cxx/sema-model-test.cpp": 2
  },
  "modernize-avoid-c-arrays": {
   "src/bin/vtest/macho-run.cpp": 6,
@@ -91,7 +91,7 @@
  "modernize-use-designated-initializers": {
   "src/bin/vtest/macho-run.cpp": 8,
   "src/include/host-posix/host/performance-counters.h": 1,
-  "src/test/cxx/sema2-model-test.cpp": 13
+  "src/test/cxx/sema-model-test.cpp": 13
  },
  "modernize-use-nullptr": {
   "src/include/host-posix/host/cpus.h": 3,

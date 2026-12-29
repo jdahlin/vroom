@@ -101,6 +101,7 @@ enum {
     CcAttributeRegcall,
     CcAttributeMusttail,
     CcAttributeNodebug,
+    CcAttributeNoStackProtector,
     CcAttributeAddressSpace,
     CcAttributeCount
 };
@@ -136,6 +137,7 @@ static constexpr auto attribute_names =
          {cc::CcAttributeWeakref, "weakref"},
          {cc::CcAttributeNoinstr, "no_instrument_function"},
          {cc::CcAttributeNodebug, "nodebug"},
+         {cc::CcAttributeNoStackProtector, "no_stack_protector"},
          {cc::CcAttributeAddressSpace, "address_space"},
          {cc::CcAttributeNaked, "naked"},
          {cc::CcAttributeNocf, "nocf_check"},
@@ -1088,6 +1090,9 @@ VNOINLINE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 break;
             case cc::CcAttributeNodebug:
                 a->flags |= CcAttributeFlagNodebug;
+                break;
+            case cc::CcAttributeNoStackProtector:
+                a->flags |= CcAttributeFlagNoStackProtector;
                 break;
             case cc::CcAttributeReturnsTwice:
                 a->flags |= CcAttributeFlagTailReturnsTwice;

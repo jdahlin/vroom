@@ -24,7 +24,7 @@ clang's `.pch` format is neither read nor written.
   read.
 - **Use**: `-include-pch F` (last wins) validates after the whole command
   line is parsed, then puts `#include "HEADER"` before every `-include` (the
-  textual meaning: a recipe re-run).  A C++ unit that sema2 analyses is
+  textual meaning: a recipe re-run).  A C++ unit that sema analyses is
   always read so; the old analysis has the header as a prefix.  The header
   means what it did when it was built: the recipe's own `#define`/`#undef`
   text comes before its `#include`, and what the unit's command line adds (its

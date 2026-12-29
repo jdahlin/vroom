@@ -1136,6 +1136,9 @@ static bool job_resolve_mode_and_outputs(driver::Job *job,
         if (job->asm_mode) /* a .S is preprocessed, as in clang */
             job->syntax_only = 0;
     }
+    if (job->emit_assembly == 1 &&
+        job->raw_assembler != 1) /* (and -S over -c) */
+        job->object_mode = 0;
     if (job->target_without_code &&
         (job->object_mode || job->emit_assembly == 1)) {
         dprintf(job->errfd, "vcc: error: unsupported target '%s'\n",

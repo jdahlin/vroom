@@ -18,8 +18,8 @@ Read on main at `a719536b3f`.
 |---|---|
 | Phase 4: `import`, `module`, `export` at the start of a line | done (`frontend/pp/cxx-token.cpp`) |
 | Grammar of [module] | done (`parser/module/module-unit.cpp`); a header unit's name is an error |
-| Rules inside one unit: export, module linkage, attachment, private fragment | done (`sema2/rules/module/`) |
-| Code for a module unit | refused, "the code of a module unit" (`sema2/sema2.cpp`): no module names in symbols, no module initializer |
+| Rules inside one unit: export, module linkage, attachment, private fragment | done (`sema/rules/module/`) |
+| Code for a module unit | refused, "the code of a module unit" (`sema/sema.cpp`): no module names in symbols, no module initializer |
 | Import | always "module 'M' not found": no compiled interface is written or read |
 | Command line | none of clang's module options; no dependency scanner |
 | `vbuild` | no `dyndep`, which CMake's module builds use |
@@ -37,7 +37,7 @@ suffix) holds.  Two parts, made in two steps:
    The preprocessor reads it at the import's `;`, expanding no macro in it; its own imports
    are read the same way, each unit once.  An import parses and analyses it into the
    importing unit, with the declarations attached to their module (MO3).
-2. **The analysis**: the syntax tree and `sema2`'s tables, read in place of analysing
+2. **The analysis**: the syntax tree and `sema`'s tables, read in place of analysing
    again (MO6).
 
 The first part is not thrown away by the second.  A template is instantiated from its
@@ -237,7 +237,7 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   needs the parser during the analysis: not worth it.  Only the analysis in the `.pcm` file would bring a build by Ninja near `vbuild`'s.
 
   Part 2 of the file, looked at on 2026-12-29 and not begun: the analysis's state is about 220 arrays and hash
-  tables under `sema2/{storage,model,context}` (counted by grep) and the front end has some 90 mentions of `thread_local`, so
+  tables under `sema/{storage,model,context}` (counted by grep) and the front end has some 90 mentions of `thread_local`, so
   saving it is a project of its own.  `vbuild` takes Ninja's command line and `build.ninja`
   ([PLAN-build.md](PLAN-build.md)) and pays none of this.  Recommended, for the owner to decide: do it
   only if v++ is to be fast under Ninja itself or make.
@@ -296,7 +296,7 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   `cxx-modules/language-linkage`.
 - MO7: done, but for MSVC, macOS and musl, which CI tries.  `vir` is a module (`vcc_cxx_module` in
   `cmake/functions.cmake`), imported by `virtest`, `viralloc`, `vtest`'s suites of vir, `codegen/gen.h` and so by
-  `sema2/lower` and the Rust front end.  Its macros are constants and functions of namespace `vir`, but for the
+  `sema/lower` and the Rust front end.  Its macros are constants and functions of namespace `vir`, but for the
   opcode table's own `VIR_OPCODE_ROW`.  Built with clang 23 and GCC.  What was learnt:
   - An `#include` of the same header after the import is an error in clang and GCC; before it, fine.  GCC
     refuses also what the module's own includes define.  A header that others may follow
@@ -344,11 +344,11 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   lifetimes) and `:lower`; the headers stay text.  14 files, every eighth, one core: 3.56 s of CPU before, 1.79 s now.
   Two pairs of different types had one name (`Form`, `LiteralForm`), which the import showed.
 - `cplusplus`, the C++ front end, done: 386 files, sixteen partitions.  `:internal` is what the lexer and the parser
-  share; each layer of `sema2/` is one (`:syntax`, `:model`, `:context`, `:rules_CLAUSE`, `:lower`, `:sema2`), a
+  share; each layer of `sema/` is one (`:syntax`, `:model`, `:context`, `:rules_CLAUSE`, `:lower`, `:sema`), a
   `.cppm` that includes the directory's headers.  Those headers include only their own partition's.
   - `:model` is `model/` and `storage/` together: the handles' inline functions are defined in `storage/`.
   - 45 files, every eighth, one core, clang 23: 29.0 s of CPU before (precompiled header), 10.7 s as a module (272 G
-    and 91 G instructions).  The seventeen interface units take 5 s; an edit of a header of `model/` rebuilds all of `sema2/`.
+    and 91 G instructions).  The seventeen interface units take 5 s; an edit of a header of `model/` rebuilds all of `sema/`.
   - `cl` does not see a using-declaration of a partition, takes a class that one unit declares and another defines for
     incomplete, and reads a class's friends with it: `Handle` befriends none that holds a handle.
 - `codegen` done: 131 files of three architectures, seven partitions (`:internal`, `:walk`, `:builder`, `:x64`,

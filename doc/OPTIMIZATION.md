@@ -117,7 +117,8 @@ Most passes start here ("The passes" below).  Besides them:
   same for C.  Each function is optimized before those that call it
   (`virbuild_functions_reduce`), and they inline what is left of it, as with LLVM.
   A callee too large as the front end built it is weighed as optimized
-  (`vir::inline_optimized_cost`): 45 instructions, 65 for one written `inline` (not
+  (`vir::inline_optimized_cost`), as the constants of the call leave it: 45 instructions (`-O3`: 50, and 105
+  in a loop of a loop), 65 for one written `inline` (not
   for a member function defined in its class, a `constexpr` one or a template's
   instance that are not), 9 where the call is cold: in a block marked so, or
   one that runs on fewer than every fiftieth call of the caller by
@@ -146,8 +147,7 @@ last unmarked one changed the function.
 | `tail-recursion` | `-O1` | a self call in tail position is a loop (today also with `-fno-optimize-sibling-calls`: TODO.md) |
 | `default-cases` | `-O1` | a case of a `switch` that does what the default does for its number is the default's: a `memcpy` for each size and one for the others is one |
 | `memory-calls`, `memory-calls-again` | `-O1` | `memcpy` of up to 128 bytes, `memmove` and `memset` of up to 32 (zeros: 256) in place; the checked forms that `_FORTIFY_SOURCE` calls lose a check that cannot fail |
-| `slot-copies` | `-O1` | a copy into or out of a slot, of up to 64 bytes and sixteen fields, is loads and stores that promotion can take; a constant stored into part of a field (an empty `std::optional`'s byte) does not split it |
-| `promote`, `trivial-promoted`* | `-O1` | frame slots whose address does not escape become SSA values (`slot-promotion.cpp`), bytes that are written in one width and read in another among them: joined where they are written in parts, taken apart where they are written whole; block parameters with one value go |
+| `promote`, `trivial-promoted`* | `-O1` | frame slots whose address does not escape become SSA values (`slot-promotion.cpp`), bytes that are written in one width and read in another among them: joined where they are written in parts, taken apart where they are written whole; a copy into or out of a slot, of up to 64 bytes and sixteen fields, is a load and a store of each field first, and a constant stored into part of one (an empty `std::optional`'s byte) does not split it; block parameters with one value go |
 | `math-calls` | `-O0` | `sqrt`, `fmin`, `fmax`, `fabs` of the C library in place; `sqrt` keeps the call on a cold path for `errno` (`-fno-math-errno`: none; `-O0`: the call alone) |
 | `slot-forwarding` | `-O0` | a load of a slot is the value last stored there |
 | `dead-stores` | `-O0` | stores to slots nothing reads go; never a volatile store or a pinned slot |
@@ -163,13 +163,13 @@ last unmarked one changed the function.
 | `scaled-tests` | `-O1` | a loop's test of a multiple of its counter (`4 * k < 128`) is of the counter, which the loop passes read |
 | `tested-values` | `-O1` | a number is the constant that a branch on the way found it equal to |
 | `unroll-branches-again`, `simplify-branches`* | `-O1` | the same again on what `simplify` made constant |
-| `join-blocks-inlined`, `slot-copies-simplified` | `-O1` | the block chains of inlined calls joined, then `slot-copies` again |
+| `join-blocks-inlined`, `promote-simplified` | `-O1` | the block chains of inlined calls joined, then promotion of the slots whose addresses the simplifier found |
 | `aggregate-copy` | `-O2` | records copied no further than needed |
 | `vector-constants` | `-O1` | x86-64, WebAssembly with simd128: a vector filled piece by piece from constants is loaded whole from read-only data |
 | `vector-elements`, `x86-vector-elements` | `-O2` | a vector built from the element stores that filled its slot; the 256- and 512-bit ones on x86-64 (`arch/x64/vir/vector-elements.cpp`; at `-O0` and `-O1` as `x86-vector-elements-below-o2`) |
 | `slot-address-loads` | `-O1` | a load through a choice of slot addresses, one of them perhaps a field outside the frame, is a choice of loaded values, so that the slots promote |
-| `slot-forwarding-joined`, `dead-stores-joined`*, `overwritten-stores-early` | `-O1` | the same passes again, on the joined blocks |
-| `merge-slot-stores`, `slot-copies-merged`* | `-O1` | a private slot filled in pieces and read whole is filled at once; then `slot-copies` on the vectors that fill it |
+| `overwritten-stores-early` | `-O1` | a store to a slot that the next one overwrites goes, on the joined blocks |
+| `merge-slot-stores` | `-O1` | a private slot filled in pieces and read whole is filled at once; `promote-again` divides the copies of what fills it |
 | `lane-moves` | `-O1` | x86-64, WebAssembly with simd128: a vector put together of the lanes of one or two others is a shuffle, not stores and a load that waits for them; one of the same scalar in every lane is its splat |
 | `inline-found` | `-O1` | a call whose callee the simplifier found (a virtual call of a new object, a function from a constant table) is inlined, and the pipeline starts again behind `canon`, at most 4 times |
 | `promote-again`, then `float-parameters`, `trivial-again`*, `simplify-again`*, `vector-constants-again` (x86-64), `dead-stores-again` | `-O1` | promotion again, now also of 16 bytes used as a vector and by its lanes; a block parameter that carries a float's bits carries the float |
@@ -252,7 +252,8 @@ last unmarked one changed the function.
 | `merge-blocks` | `-O1` | equal blocks that end in a trap, a return, or a jump to one place with the same values are one: the reports of a library's checks after inlining, `return false` in many places |
 | `cold-blocks` | `-O1` | blocks from which every path traps and landing pads are marked `cold`; the layout puts them behind the others |
 
-After the table: register allocation (`vir/register-allocation.cpp`,
+After the table: register allocation (`vir/register-allocation.cpp` and
+`vir/register-allocation/`,
 SPEC-vir.md 15; a constant that both ways out of a branch make, and the moves
 for a loop's next round, go in front of the compare), the lowering (`arch/*/vir/`: block layout, loop rotation,
 shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
@@ -361,7 +362,7 @@ up.  An option overrides the level whatever their order.
 | `-fcarry-flags` | `-O1` | an unsigned carry or borrow test reads the flags of its addition or subtraction (`-fno-carry-flags` compares again) |
 | `-fredundant-extensions` | `-O1` | VIR: an `ext` of the same type or an `and` with a mask whose operand already fits, by known bits through block parameters and loops, is its operand (`vir/pass/redundant-extensions.cpp`) |
 | `-fsorted-tables` | `-O2` | VIR: a loop that walks a sorted constant table of integers to the first element that ends it (`for (i = 0; i < N; i++) if (v <= table[i]) break;`) is a binary search of selects in front of the loop (`vir/pass/sorted-table.cpp`) |
-| `-fstrict-aliasing` | `-O1` | type-based aliasing, as clang's default (off for `*-windows-msvc`, as there): a load or store carries an alias class from its C type (signed and unsigned share one, an enum is its underlying type, all pointers are one), and a store of one class does not write what a load of another reads (the tag of VIR's `load` and `store`, SPEC-vir.md 7.2, `vir::may_alias`): the simplifier's load forwarding keeps a load across it (vir/pass/simplify/load-forwarding.cpp) and `-fhoist-loop-loads` moves a load past it.  Character types, records, unions, vectors, atomics, copies and `memcpy` alias everything, as does any access through a union member.  A TU with a `may_alias` attribute has none (the type does not keep the attribute; in C++ one of a union does not count).  C++ tags what a glvalue of a scalar type reads or writes (`sema2/lower/aliasing.cpp`) |
+| `-fstrict-aliasing` | `-O1` | type-based aliasing, as clang's default (off for `*-windows-msvc`, as there): a load or store carries an alias class from its C type (signed and unsigned share one, an enum is its underlying type, all pointers are one), and a store of one class does not write what a load of another reads (the tag of VIR's `load` and `store`, SPEC-vir.md 7.2, `vir::may_alias`): the simplifier's load forwarding keeps a load across it (vir/pass/simplify/load-forwarding.cpp) and `-fhoist-loop-loads` moves a load past it.  Character types, records, unions, vectors, atomics, copies and `memcpy` alias everything, as does any access through a union member.  A TU with a `may_alias` attribute has none (the type does not keep the attribute; in C++ one of a union does not count).  C++ tags what a glvalue of a scalar type reads or writes (`sema/lower/aliasing.cpp`) |
 
 Besides these, the options clang has: `-fno-jump-tables`,
 `-fno-optimize-sibling-calls`, `-fomit-frame-pointer`.

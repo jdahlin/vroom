@@ -433,7 +433,7 @@ void collect_cxx_run(const Host &h, const Options &o, Collected *out)
 Suite cxx_run_suite = {
     .name = "cxx-run",
     .covers = "src/codegen src/frontend/cplusplus "
-              "src/frontend/cplusplus/parser src/frontend/cplusplus/sema2",
+              "src/frontend/cplusplus/parser src/frontend/cplusplus/sema",
     .about = "the C++ front end's programs "
              "(src/test/cxx/run), built and run natively",
     .collect = collect_cxx_run,
@@ -822,13 +822,13 @@ void collect_cxx_abi(const Host &h, const Options &o, Collected *out)
     collector_cases("cxx-abi", collector, h, o, out);
 }
 
-Suite cxx_abi_suite = {
-    .name = "cxx-abi",
-    .covers = "src/frontend/cplusplus src/frontend/cplusplus/sema2",
-    .about = "C++ calling-convention tests "
-             "(src/test/cxx/abi), caller and callee by vcc",
-    .collect = collect_cxx_abi,
-    .native_c = true};
+Suite cxx_abi_suite = {.name = "cxx-abi",
+                       .covers =
+                           "src/frontend/cplusplus src/frontend/cplusplus/sema",
+                       .about = "C++ calling-convention tests "
+                                "(src/test/cxx/abi), caller and callee by vcc",
+                       .collect = collect_cxx_abi,
+                       .native_c = true};
 SuiteRegistration cxx_abi_registration(&cxx_abi_suite);
 
 } // namespace

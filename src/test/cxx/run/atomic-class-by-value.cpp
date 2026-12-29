@@ -1,6 +1,6 @@
 // std: c++20
 /* cxx-run-requires: os!=windows */
-/* (not on Windows: sema2 passes no _Atomic class by value in the Microsoft
+/* (not on Windows: sema passes no _Atomic class by value in the Microsoft
    ABI) */
 /* [ext:clang_atomic] an _Atomic class as a parameter and a result */
 struct Pair {

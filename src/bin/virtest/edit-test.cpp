@@ -495,6 +495,26 @@ int inline_calls()
         }
     }
     {
+        /* a pointer passed for an i64, and an i64 returned for a pointer, have the same bits */
+        common::Buffer text = {.p = nullptr};
+
+        common::buffer_string_append(&text, INLINE_HEAD);
+        common::buffer_string_append(
+            &text, "func @a %i {\nb0:\n  v0:i64 = param 0.0\n"
+                   "  v1:i64 = add v0, 8\n  ret v1\n}\n"
+                   "func @f %i {\nb0:\n  v0:ptr = param 0.0\n"
+                   "  v1:ptr = call @a %i (v0)\n  v2:i64 = load.8u v1\n"
+                   "  ret v2\n}\n");
+        Inlining t(text.p, text.n);
+        free(text.p);
+        common::Buffer why = {.p = nullptr};
+        if (t.run() != 1 || vir::verify(&t.f, &t.unit, &why, 5)) {
+            printf("selftest: inline: a pointer for an i64\n");
+            failures++;
+        }
+        free(why.p);
+    }
+    {
         /* a callee without a `ret`: what is behind its call goes, the block it led to as well */
         common::Buffer text = {.p = nullptr};
 

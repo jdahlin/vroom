@@ -1,0 +1,93 @@
+sema-library-diagnostics.cpp:16:25: warning: temporary bound to local reference 'bound' will be destroyed at the end of the full-expression [-Wdangling]
+   16 |     auto &&bound = both(0, i);
+      |                         ^
+sema-library-diagnostics.cpp:25:5: warning: ignoring return value of function declared with const attribute [-Wunused-value]
+   25 |     cbrt(d);
+      |     ^
+sema-library-diagnostics.cpp:26:5: warning: ignoring return value of function declared with const attribute [-Wunused-value]
+   26 |     rint(d);
+      |     ^
+sema-library-diagnostics.cpp:39:32: warning: requested alignment is not a power of 2 [-Wnon-power-of-two-alignment]
+   39 |     (void)resource.allocate(1, 3);
+      |                                ^
+sema-library-diagnostics.cpp:40:23: warning: requested alignment is not a power of 2 [-Wnon-power-of-two-alignment]
+   40 |     (void)allocate(1, 3);
+      |                       ^
+sema-library-diagnostics.cpp:52:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   47 |     (void)__builtin_assume_aligned(p, N);
+      |                                    - alignment of the base pointee object (1 byte) is less than the asserted 2 bytes
+  ...
+   52 | static_assert(assumed<2>());
+      |               ^
+sema-library-diagnostics.cpp:47:36: note: alignment of the base pointee object (1 byte) is less than the asserted 2 bytes
+sema-library-diagnostics.cpp:56:16: error: _Atomic cannot be applied to integer type '_BitInt(4)' [ext:clang_atomic]
+   56 |     _Atomic(T) value;
+      |                ^
+   57 | };
+   58 | Atomic<_BitInt(4)> atomic;
+      |                    - in instantiation of template class 'Atomic<_BitInt(4)>' requested here
+sema-library-diagnostics.cpp:58:20: note: in instantiation of template class 'Atomic<_BitInt(4)>' requested here
+sema-library-diagnostics.cpp:60:9: error: array is too large (18'446'744'073'709'551'615 elements) [dcl.array]
+   60 |     T (&get())[N];
+      |         ^
+   61 | };
+   62 | Array<int, ~0ul> array;
+      |                  - in instantiation of template class 'Array<int, 18446744073709551615>' requested here
+sema-library-diagnostics.cpp:62:18: note: in instantiation of template class 'Array<int, 18446744073709551615>' requested here
+sema-library-diagnostics.cpp:72:17: error: type 'Alias' (aka 'Holder<Private<int>>') of non-type template parameter is not a structural type [temp.param]
+   72 | template <Alias a> void structural();
+      |                 ^
+sema-library-diagnostics.cpp:96:11: error: binding reference of type 'int' to value of type 'const int' drops 'const' qualifier [expr.static.cast]
+   96 |     (void)static_cast<int &>(c);
+      |           ^
+sema-library-diagnostics.cpp:97:10: error: binding reference of type 'int' to value of type 'volatile int' drops 'volatile' qualifier [dcl.init.ref]
+   97 |     int &one = v;
+      |          ^
+sema-library-diagnostics.cpp:98:10: error: binding reference of type 'int' to value of type 'const volatile int' drops 'const volatile' qualifiers [dcl.init.ref]
+   98 |     int &two = cv;
+      |          ^
+sema-library-diagnostics.cpp:106:27: warning: 'operator!=' is deprecated [-Wdeprecated-declarations]
+  102 | template <class T> [[deprecated]] bool operator!=(const T &, const T &)
+      |                                        - 'operator!=' has been explicitly marked deprecated here
+  ...
+  106 | bool differs = Resource() != Resource();
+      |                           ^
+sema-library-diagnostics.cpp:102:40: note: 'operator!=' has been explicitly marked deprecated here
+sema-library-diagnostics.cpp:106:27: warning: 'operator!=<Resource>' is deprecated [-Wdeprecated-declarations]
+  102 | template <class T> [[deprecated]] bool operator!=(const T &, const T &)
+      |                                        - 'operator!=<Resource>' has been explicitly marked deprecated here
+  ...
+  106 | bool differs = Resource() != Resource();
+      |                           ^
+sema-library-diagnostics.cpp:102:40: note: 'operator!=<Resource>' has been explicitly marked deprecated here
+sema-library-diagnostics.cpp:113:5: error: no type named 'first' in 'Nothing' [temp.res]
+  113 |     using First = typename T::first;
+      |     ^
+sema-library-diagnostics.cpp:114:5: error: no type named 'second' in 'Nothing' [temp.res]
+  114 |     using Second = typename T::second;
+      |     ^
+  115 | }
+  116 | template void names<Nothing>();
+      |               - in instantiation of function template specialization 'names' requested here
+sema-library-diagnostics.cpp:116:15: note: in instantiation of function template specialization 'names' requested here
+sema-library-diagnostics.cpp:81:19: error: call to deleted constructor of 'Deleted<Same>' (aka 'Deleted<Holder<char>>') [dcl.fct.def.delete]
+   76 |     Deleted() = delete;
+      |     - 'Deleted' has been explicitly marked deleted here
+  ...
+   81 |     Deleted<Same> object;
+      |                   ^
+sema-library-diagnostics.cpp:76:5: note: 'Deleted' has been explicitly marked deleted here
+sema-library-diagnostics.cpp:89:5: note: in instantiation of function template specialization 'local<char>' requested here
+   89 |     local<char>();
+      |     ^
+sema-library-diagnostics.cpp:85:16: error: call to deleted constructor of 'Deleted<char>' [dcl.fct.def.delete]
+   85 |     Deleted<C> object;
+      |                ^
+  ...
+   90 |     parameter<char>();
+      |     - in instantiation of function template specialization 'parameter<char>' requested here
+sema-library-diagnostics.cpp:76:5: note: 'Deleted' has been explicitly marked deleted here
+   76 |     Deleted() = delete;
+      |     ^
+sema-library-diagnostics.cpp:90:5: note: in instantiation of function template specialization 'parameter<char>' requested here
+7 warnings and 11 errors generated.

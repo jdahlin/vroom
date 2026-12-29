@@ -51,7 +51,7 @@ Confidence: CONFIRMED.
 ### OWNERSHIP
 
 **SB-3 (low) State still saved and put back by hand after fdf002f2af**
-fdf002f2af moved the hand-written cases to Restore/Deeper (449 uses in the tree now). doc/PLAN-sema2.md:311 says "A rule never
+fdf002f2af moved the hand-written cases to Restore/Deeper (449 uses in the tree now). doc/PLAN-sema.md:311 says "A rule never
 assigns the state and restores it by hand"; left by hand in the current tree: lower/lowering.cpp:1371-1413 (`this_value`, restored on
 two return paths by hand; a third return added later would leak the constructor's `this` into the caller), :1441-1449 (`this_value`),
 :862-868 (`block_bytes`); lower/mangling-expression.cpp:536-539 and :1031-1034 (`callee_arguments`); lower/mangling.cpp:564-568

@@ -1,0 +1,14 @@
+sema-overriding-in-templates.cpp:8:9: error: only virtual member functions can be marked 'override' [class.virtual]
+    8 |     int put(T) override { return 2; }
+      |         ^
+sema-overriding-in-templates.cpp:14:17: note: in instantiation of template class 'Overrides<long>' requested here
+   14 | Overrides<long> invalid;
+      |                 ^
+sema-overriding-in-templates.cpp:11:9: error: only virtual member functions can be marked 'final' [class.virtual]
+   11 |     int put(T) final { return 3; }
+      |         ^
+  ...
+   16 | Final<char> invalid_final;
+      |             - in instantiation of template class 'Final<char>' requested here
+sema-overriding-in-templates.cpp:16:13: note: in instantiation of template class 'Final<char>' requested here
+2 errors generated.

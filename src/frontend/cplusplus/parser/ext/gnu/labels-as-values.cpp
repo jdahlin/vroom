@@ -69,7 +69,7 @@ NodeIndex Parser::gnu_computed_goto(size_t mark, TokenIndex first)
  *         gnu-local-label-list , identifier
  *
  * The names are labels of the block; a nested block's declaration of the
- * same name hides them (sema: SemanticAnalysis::label_name).
+ * same name hides them.
  */
 NodeIndex Parser::gnu_local_label_declaration()
 {

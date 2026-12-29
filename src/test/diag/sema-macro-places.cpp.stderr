@@ -1,0 +1,26 @@
+sema-macro-places.cpp:6:9: error: no member named 'nope' in 'S' [expr.ref]
+    6 | int x = B(s,
+      |         ^
+sema-macro-places.cpp:9:5: error: no member named 'nope2' in 'S' [expr.ref]
+    9 |   s.nope2);
+      |     ^
+sema-macro-places.cpp:10:9: error: no matching function for call to 'f' [over.match.viable]
+    5 | struct S {} s; int f(int);
+      |                    - candidate function not viable: requires 1 argument, but 2 were provided
+  ...
+   10 | int z = A(
+      |         ^
+sema-macro-places.cpp:5:20: note: candidate function not viable: requires 1 argument, but 2 were provided
+sema-macro-places.cpp:14:5: error: no member named 'nope3' in 'S' [expr.ref]
+   14 |   s.nope3));
+      |     ^
+sema-macro-places.cpp:18:3: error: no matching function for call to 'f' [over.match.viable]
+   18 |   A(
+      |   ^
+sema-macro-places.cpp:5:20: note: candidate function not viable: requires 1 argument, but 2 were provided
+    5 | struct S {} s; int f(int);
+      |                    ^
+sema-macro-places.cpp:17:4: warning: expression result unused [-Wunused-value]
+   17 |    x);
+      |    ^
+1 warning and 5 errors generated.

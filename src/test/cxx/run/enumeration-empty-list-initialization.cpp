@@ -1,6 +1,6 @@
 /* [dcl.init.list]/3.10, [dcl.init]/8: an enumeration list-initialized from no
-   element is value-initialized, zero: a default member initializer = {}
-   (the C++ front end's own sema.h), a variable, a direct-list-initialization */
+   element is value-initialized, zero: a default member initializer = {},
+   a variable, a direct-list-initialization */
 enum class Op { none, plus };
 enum Plain { a, b };
 struct S {

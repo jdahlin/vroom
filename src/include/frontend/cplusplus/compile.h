@@ -3,7 +3,7 @@
 /*
  * compile.h: one C++ translation unit compiled for the driver
  * (driver/job.cpp): preprocessed, parsed and analysed by
- * frontend/cplusplus, lowered to VIR (sema2/lower/) and compiled by the
+ * frontend/cplusplus, lowered to VIR (sema/lower/) and compiled by the
  * code generator.
  */
 #include "frontend/cplusplus/prefix-fact.h"

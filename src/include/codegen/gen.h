@@ -4,7 +4,7 @@
  * values, places (addresses with a memory type) and labels; the builder
  * writes VIR's builder form (SPEC-vir.md 2) and canonicalises it at the end.
  * It knows VIR's types and the target's signatures, never a front end's
- * AST: the C++ front end (frontend/cplusplus/sema2/lower/) is its first client,
+ * AST: the C++ front end (frontend/cplusplus/sema/lower/) is its first client,
  * the C walker its second (CV9).
  *
  * Blocks: instructions go to the last block VIR has (vir::insn_add), so a
@@ -117,8 +117,6 @@ struct SwitchArm {
 struct NamedBlocks {
     common::Owned<common::vector<uint32_t>> references;
     bool dispatches = false;
-    /* an array or class object among the function's variables */
-    bool stack_object = false;
     /* no_stack_protector */
     bool unprotected = false;
     /* -g: what the debug records need of the body, in order: a block entered
@@ -474,7 +472,8 @@ class FunctionBuilder
     /* hint: a proposed frame offset; slots whose [hint, hint + size) overlap
        may share bytes, so the caller guarantees they never live at once
        (SPEC-vir.md 6.8) */
-    Value slot(uint64_t size, uint32_t align, int64_t hint = INT64_MIN);
+    Value slot(uint64_t size, uint32_t align, int64_t hint = INT64_MIN,
+               uint32_t flags = 0);
     /* a coroutine's body (coroutine-frame.cpp), whose one parameter is its
        frame: finish() moves the slots, and the values used after a
        suspension, there, behind the first `header` bytes; its size is
@@ -864,13 +863,6 @@ class PrebuiltFunctions
     static void destroy(PrebuiltFunctions *p);
     /* f, built for the front end's symbol s, replaces s's body */
     void add(uint32_t s, const vir::Function *f, const NamedBlocks &named);
-    /* whether s has an array or class object (NamedBlocks) */
-    bool stack_object(uint32_t s) const;
-    /* ... of a function s inlined */
-    void stack_object_note(uint32_t s)
-    {
-        stack_objects[s] |= 1;
-    }
     bool unprotected(uint32_t s) const;
     /* s is written `inline`: larger ones are inlined than of others */
     void inline_written_note(uint32_t s);
@@ -974,8 +966,7 @@ class PrebuiltFunctions
     bool always_inline; /* always_inline_note */
     bool are_reduced;   /* reduce_note */
     common::Owned<common::vector<uint8_t>>
-        stack_objects; /* by symbol: 1 an object, 2
-                                     no_stack_protector, 4 inline_written_note */
+        written; /* by symbol: 2 no_stack_protector, 4 inline_written_note */
     common::Owned<common::vector<uint32_t>>
         by_symbol; /* symbol -> function + 1 */
     common::Owned<common::vector<uint32_t>>

@@ -1,4 +1,4 @@
-/* what the standard's examples call ill-formed, each accepted by sema2 once; each on the line clang refuses */
+/* what the standard's examples call ill-formed, each accepted by sema once; each on the line clang refuses */
 
 /* [class.access.spec]/4 */
 namespace redeclared_access

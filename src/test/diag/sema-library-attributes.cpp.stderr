@@ -1,0 +1,84 @@
+sema-library-attributes.cpp:3:30: warning: 'd0' is deprecated [-Wdeprecated-declarations]
+    3 | struct [[deprecated]] d0 {}; d0 *p1;
+      |                       -      ^
+      |                       |
+      |                       'd0' has been explicitly marked deprecated here
+sema-library-attributes.cpp:3:23: note: 'd0' has been explicitly marked deprecated here
+sema-library-attributes.cpp:4:27: warning: 'f0' is deprecated [-Wdeprecated-declarations]
+    4 | struct [[deprecated]] f0; f0 *p2;
+      |                       -   ^
+      |                       |
+      |                       'f0' has been explicitly marked deprecated here
+sema-library-attributes.cpp:4:23: note: 'f0' has been explicitly marked deprecated here
+sema-library-attributes.cpp:5:39: warning: 'g' is deprecated [-Wdeprecated-declarations]
+    5 | struct [[deprecated]] g; struct g {}; g *p3;
+      |                       -               ^
+      |                       |
+      |                       'g' has been explicitly marked deprecated here
+sema-library-attributes.cpp:5:23: note: 'g' has been explicitly marked deprecated here
+sema-library-attributes.cpp:6:48: warning: 'h<int>' is deprecated [-Wdeprecated-declarations]
+    6 | template <class T> struct [[deprecated]] h {}; h<int> p4;
+      |                                          -     ^
+      |                                          |
+      |                                          'h<int>' has been explicitly marked deprecated here
+sema-library-attributes.cpp:6:42: note: 'h<int>' has been explicitly marked deprecated here
+sema-library-attributes.cpp:7:77: warning: 'i<int>' is deprecated [-Wdeprecated-declarations]
+    7 | template <class T> struct [[deprecated]] i; template <class T> struct i {}; i<int> p5;
+      |                                          -                                  ^
+      |                                          |
+      |                                          'i<int>' has been explicitly marked deprecated here
+sema-library-attributes.cpp:7:42: note: 'i<int>' has been explicitly marked deprecated here
+sema-library-attributes.cpp:8:82: warning: 'j<int *>' is deprecated [-Wdeprecated-declarations]
+    8 | template <class T> struct [[deprecated]] j; template <class T> struct j<T *> {}; j<int *> p6;
+      |                                          -                                       ^
+      |                                          |
+      |                                          'j<int *>' has been explicitly marked deprecated here
+sema-library-attributes.cpp:8:42: note: 'j<int *>' has been explicitly marked deprecated here
+sema-library-attributes.cpp:11:86: warning: 'f<int>' is deprecated [-Wdeprecated-declarations]
+   11 | template <class T> [[deprecated]] void f(T) {} template <> void f(int) {} void g() { f(1); f(1.0); }
+      |                                        -                                             ^
+      |                                        |
+      |                                        'f<int>' has been explicitly marked deprecated here
+sema-library-attributes.cpp:11:40: note: 'f<int>' has been explicitly marked deprecated here
+sema-library-attributes.cpp:11:92: warning: 'f<double>' is deprecated [-Wdeprecated-declarations]
+   11 | template <class T> [[deprecated]] void f(T) {} template <> void f(int) {} void g() { f(1); f(1.0); }
+      |                                        -                                                   ^
+      |                                        |
+      |                                        'f<double>' has been explicitly marked deprecated here
+sema-library-attributes.cpp:11:40: note: 'f<double>' has been explicitly marked deprecated here
+sema-library-attributes.cpp:12:106: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   12 | template <class T> [[nodiscard]] int n(T) { return 1; } template <> int n(int) { return 1; } void h1() { n(1); n(1.0); }
+      |                                                                                                          ^
+sema-library-attributes.cpp:12:112: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   12 | template <class T> [[nodiscard]] int n(T) { return 1; } template <> int n(int) { return 1; } void h1() { n(1); n(1.0); }
+      |                                                                                                                ^
+sema-library-attributes.cpp:13:91: warning: 'v<long>' is deprecated [-Wdeprecated-declarations]
+   13 | template <class T> [[deprecated]] int v = 1; template <> int v<int> = 2; int z = v<int> + v<long>;
+      |                                                                                           ^ 'v<long>' has been explicitly marked deprecated here
+sema-library-attributes.cpp:13:91: note: 'v<long>' has been explicitly marked deprecated here
+sema-library-attributes.cpp:14:119: warning: ignoring return value of type 'r<long>' declared with 'nodiscard' attribute [-Wunused-value]
+   14 | template <class T> struct [[nodiscard]] r {}; template <> struct r<int> {}; r<int> a(); r<long> b(); void i1() { a(); b(); }
+      |                                                                                                                       ^
+sema-library-attributes.cpp:15:124: warning: 'm' is deprecated [-Wdeprecated-declarations]
+   15 | template <class T> struct s { [[deprecated]] void m(); }; template <> void s<int>::m() {} void j1(s<int> x, s<long> y) { x.m(); y.m(); }
+      |                                                   -                                                                        ^
+      |                                                   |
+      |                                                   'm' has been explicitly marked deprecated here
+sema-library-attributes.cpp:15:51: note: 'm' has been explicitly marked deprecated here
+sema-library-attributes.cpp:15:131: warning: 'm' is deprecated [-Wdeprecated-declarations]
+   15 | template <class T> struct s { [[deprecated]] void m(); }; template <> void s<int>::m() {} void j1(s<int> x, s<long> y) { x.m(); y.m(); }
+      |                                                   -                                                                               ^
+      |                                                   |
+      |                                                   'm' has been explicitly marked deprecated here
+sema-library-attributes.cpp:15:51: note: 'm' has been explicitly marked deprecated here
+sema-library-attributes.cpp:18:50: error: static assertion failed due to requirement 'sizeof(char *) == 0': type not in empty type list [dcl.pre]
+   18 | template <class T> struct chk<T> { static_assert(sizeof(T) == 0, "type not in empty type list"); };
+      |                                                  ^         - expression evaluates to '8 == 0'
+   19 | template <class T, class... A> struct one_of : public chk<T, A...> {};
+      |                                                - in instantiation of template class 'chk<char *>' requested here
+sema-library-attributes.cpp:18:60: note: expression evaluates to '8 == 0'
+sema-library-attributes.cpp:19:48: note: in instantiation of template class 'chk<char *>' requested here
+sema-library-attributes.cpp:24:22: note: in instantiation of function template specialization 'get_of<char *>' requested here
+   24 | void f1() { tup<> t; get_of<char *>(t); tup<int> i; get_of<int>(i); }
+      |                      ^
+14 warnings and 1 error generated.

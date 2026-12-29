@@ -158,7 +158,7 @@ Ryzen 7 9700X.
 | `imul` by a constant as `lea`, `shl`, `sub` where two are enough | **done here**: 3 cycles, 2 |
 | Several accumulators for a sum | done for integers (tuning table); a floating-point sum may not be reordered |
 | Loops aligned to 64 bytes, targets to 16 | done |
-| A load never wider than the store it reads | `pair-loads`, `slot-copies`; not measured on large programs |
+| A load never wider than the store it reads | `promote`; not measured on large programs |
 | 256- and 512-bit vectors | **missing**: the vectorizer makes 128-bit ones only |
 | Bytes loaded or stored one by one as one word | missing for loads in little-endian order |
 | `c >= '0' && c <= '9'` as one subtraction and compare | missing in some forms |

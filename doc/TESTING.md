@@ -93,7 +93,7 @@ build/linux/src/vtest code-size --bless       # count clang's code again (the on
 A file fails when it has more instructions than its limit times clang's; lower the limit in the change that makes
 the code smaller.  The other kinds are printed and not judged.  It is not in CI: the files are in
 `work/testsuites/v8-units`, made from the V8 port's build tree (`packages/`): take a file's command from
-`ninja -t commands obj/v8_base_without_compiler/NAME.o` and run it with `-E -o NAME.ii` for `-c -o NAME.o`.  Keep the
+`ninja -t commands obj/v8_base_without_compiler/NAME.o` (`v8_compiler/` for `block-instrumentation-phase`) and run it with `-E -o NAME.ii` for `-c -o NAME.o`.  Keep the
 line markers (no `-P`): they say which code is a system header's.
 
 ## Selecting and running cases
@@ -128,7 +128,7 @@ A case passes when its result matches what is checked in next to it:
 - `diag`: `NAME.stderr` snapshots (text, JSON, SARIF).
 - shape suites (`asm-shape`, `vir-shape`, `vir-vectorize`): `CHECK`-style lines
   inside the source.
-- clang-derived facts (`sema2`, `x86-intrinsics`, `vas-obj`, ...): TSVs,
+- clang-derived facts (`sema`, `x86-intrinsics`, `vas-obj`, ...): TSVs,
   hashes or objects recorded by `vtest --snapshot NAME`, a developer-only step
   that is the one place clang runs.
 
@@ -234,8 +234,9 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 | Area | Suites |
 | --- | --- |
 | C programs | `vcc` (ours), `gcc`, `gcc-dg`, `gcc-execute`, `tcc`, `inline`, `alias`, `bitint`, `atomic`, `volatile`, `stress` |
-| C++ | `cxx-run`, `sema2`, `sema2-growth`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-modules`, `cxx-modules-refused`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-target` |
+| C++ | `cxx-run`, `sema`, `sema-growth`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-modules`, `cxx-modules-refused`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-target` |
 | ABI and exceptions | `abi`, `cxx-abi`, `eh`, `eh-lsda`, `bflayout`, `ldconst` |
+| Run-time library and headers | `own-toolchain` |
 | VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `vir-run-check`, `vir-mutate`, `vir-slots`, `vir-random`, `asm-shape`, `asm-random`, `opt-debug` |
 | x86-64 | `x86-intrinsics`, `x86-intrinsics-cxx`, `x86features`, `x86target`, `x86-leaf-frame`, `vir-x86`, `interrupt`, `host-dispatch` |
 | Assembler and linker | `vas-obj`, `vas-obj-wasm`, `vlink-dyn`, `vlink-opts`, `vlink-bad`, `vlink-pe-bad`, `vlink-wasm`, `vlink-msvc-cmdline`, `pic` |
@@ -313,9 +314,9 @@ build/linux/src/vtest volatile|explain|vtest-self   # volatile loads/stores kept
 vtest eh-lsda [-O L]          # the C++ tests' .gcc_except_table at -O0 as structure (handlers per function) = clang++'s (src/test/eh/NAME.lsda, `vtest --snapshot eh-lsda` retakes them), and the `// eh-prebuilt:` / `// eh-refused:` -fvir-report markers (<1 s)
 build/linux/src/vtest stress -j 6 [-k v++/]   # pathological inputs fail cleanly
 src/scripts/cxx-pp.py -j 6 [-v] [PAT]     # C++ front end phase 4 (v++ -fcxx-dump=tokens) vs clang -cc1 on clang's Preprocessor tests: tokens, diagnostics, -dM (~2 min)
-vtest --snapshot sema2            # developer-only, run rarely: records clang's error lines again (LLVM=DIR; src/scripts/sema2-oracle.py)
+vtest --snapshot sema            # developer-only, run rarely: records clang's error lines again (LLVM=DIR; src/scripts/sema-oracle.py)
 build/linux/src/vtest cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-requires: cpu=, os=, os!=; `vtest --tests -L vtest` runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
-build/linux/src/vtest sema2   # clang's C++20 tests and ours: the error lines against clang's recorded ones (src/test/cxx/sema/clang-oracle.tsv); an error clang has not is one the test's expected-error names, and any other difference says `/*% differs why=... */` in the test's copy in src/test/cxx/sema2/clang, and fails when it is needed no more
+build/linux/src/vtest sema   # clang's C++20 tests and ours: the error lines against clang's recorded ones (src/test/cxx/sema/clang-oracle.tsv); an error clang has not is one the test's expected-error names, and any other difference says `/*% differs why=... */` in the test's copy in src/test/cxx/sema/clang, and fails when it is needed no more
 build/linux/src/vtest cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++'s (checked in: src/test/cxx/depfile), the job run from another directory (<0.1 s)
 cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc
 build/linux/src/vtest cxx-include-guard   # the C++ preprocessor's multiple-include guard skip: src/test/cxx/include-guard, tokens and diagnostics = clang -E -P's (main.expect, checked in; <0.1 s)
@@ -326,13 +327,14 @@ build/linux/src/vtest cxx-debug-lines   # C++ -g line tables: the marked lines o
 build/linux/src/vtest cxx-modules [-O 0123] [-k PAT]   # programs of C++20 module units (src/test/cxx/modules, a directory each: the .cppm files in name order, then the .cpp ones), built and run natively
 build/linux/src/vtest cxx-modules-refused [--bless]   # what importing refuses (src/test/cxx/modules-refused): main.cpp's diagnostics
 build/linux/src/vtest cxx-mangle-unit [-k PAT] # the mangler's unit tests (src/test/cxx/mangle, a file per ABI section): every `// MANGLE: SYMBOL` in v++ -c's object (<2 s)
+build/linux/src/vtest own-toolchain [-O L]   # a system without GCC and clang: programs compiled, linked and run with libc, libc++ and our own headers and libvcc.a alone; ends with what is not ours yet (x86-64 Linux; needs libc++.a; <1 s)
 build/linux/src/vtest cxx-mangle   # clang's Itanium mangling tests, the passing files, against clang's symbols (src/test/cxx/mangle-clang; needs fetch-testsuites.sh llvm)
 vtest --check syntax-audit [--casts]  # each reinterpret_cast/const_cast of the front end has a "name: why" comment (--casts: only that, as in CI); clang-tidy custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a condition, a view stored in a field, a child read by position (n[0]) in the mangler (~2 s; the net behind them is -DVCC_CHECK_SYNTAX_VIEWS in cxx-run)
 vtest --check spec-refs [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.h's productions; rules quoted per clause (<1 s)
 build/linux/src/vtest cxx-spec [-k PAT] # vcc against the standard's own verdicts on its examples (work/spec/conformance-examples, the verdict lines in src/test/cxx/spec/n4861, doc/PLAN-spec-examples.md): every one must be right (~3 s)
 vtest --gen spec-examples [--draft D]; src/tools/gen-spec-examples.py [--draft D] [--check]   # work/spec/cxx-spec's examples (the first writes the tests, no clang; the second chooses wrappings with clang++-23): manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
 vtest --check cxx-spec-anchors --check   # no analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.] (<1 s)
-build/linux/src/vtest --check cxx-record-writers   # sema2's owned records are written by their owner alone (doc/STYLE-sema.md) (<1 s)
+build/linux/src/vtest --check cxx-record-writers   # sema's owned records are written by their owner alone (doc/STYLE-sema.md) (<1 s)
 build/linux/src/vtest --check arenas   # no bump allocator written by hand (the linked header of its blocks): common/region.h (over reserved address space) and common/block-arena.h (takes blocks as it fills); exceptions in src/bin/vtest/check-arenas.cpp (<1 s)
 build/linux/src/vtest --check arrays   # no array grown by hand (realloc, a capacity that doubles): common/vector.h has the only one; the exceptions, each with how many and why, are in src/bin/vtest/check-arrays.cpp (<1 s)
 build/linux/src/vtest --check buffers   # no byte or text buffer written by hand (a structure of a char or uint8_t pointer and a capacity) and no loop over short writes: common/buffer.h and port/file.h's file_write_all; exceptions in src/bin/vtest/check-buffers.cpp (<1 s)
