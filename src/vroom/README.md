@@ -18,7 +18,7 @@ frontend/ codegen/ as/ ld/
 | `invocation.h` | one command, understood | no argv, no spelling of an option | types |
 | `options.h` | the vocabulary of a compile | says what is wanted, not who asked | defaults of code generation written |
 | `inspection.h` | what vroom's own developers ask a compile to show | nothing a user needs | written; the preprocessor's token checks are left |
-| `link.h` | the vocabulary of a link | one ordered input list | types |
+| `link.h` | the vocabulary of a link: the linkers' own, and what a link takes from the toolchain | one ordered input list | types |
 | `files.h` | the only way to read a file | knows no include path | written |
 | `toolchain.h` | finds headers, startup files, libraries; says which a source or a link gets | the only place that looks; reads no environment | written |
 | `plan.h` | cuts an invocation into jobs | decides, does nothing | written |
@@ -109,11 +109,12 @@ What a compile does not do yet, and says (`unimplemented()`):
 
 ## How a job is linked
 
-The four linkers (ELF in `ld/`, Mach-O, PE and WebAssembly in `platform/`) are used as they are:
-`link-words.cpp` says a `LinkJob` in the format's own command line, and `link.cpp` runs
-`ld::link_with` on it.
+The four linkers (ELF in `ld/`, Mach-O, PE and WebAssembly in `platform/`) take a `LinkRequest`
+(`ld/link-options.h`): the vocabulary of `vroom/link.h` is theirs, so no option is said twice and
+none is written as a word.  `link.cpp` fills one from the job, refuses what the format's linker cannot
+do (`missing_of()`), and calls `ld::link`.  The linkers' command lines are vlink's.
 
-- Two things go beside the words, in `ld/link-host.h`: inputs whose bytes are in memory, by name, and
+- Two things go beside the request, in `ld/link-host.h`: inputs whose bytes are in memory, by name, and
   a call for each file the linker reads or looks for in vain.  From it come the result's dependencies.
 - An object from memory keeps its name in messages; a second one of the same name is `unit.c (2)`.
 - A linker's text becomes records: a line `PROGRAM: error: ...` starts one, the lines below it
@@ -121,7 +122,7 @@ The four linkers (ELF in `ld/`, Mach-O, PE and WebAssembly in `platform/`) are u
 - The output is the linker's to write: the ELF one replaces the file at the end, PE and WebAssembly write
   it in place.
 - ELF links of one process run one at a time, and PE links too: those linkers keep state of the process.
-- `vroom-link-test` gives the same words to `ld::ld_main` and to the library and compares file and
+- `vroom-link-test` gives the same options as words to `ld::ld_main` and typed to the library, and compares file and
   messages: `vlink-opts`' cases, then a small program for each other format, from disk and from memory.
   `vroom-link-test --command DIR clang++ a.o -o b` runs one real command.
 

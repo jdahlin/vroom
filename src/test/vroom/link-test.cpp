@@ -428,6 +428,9 @@ constexpr auto formats = std::to_array<Format>({
      .library = "clang -nostdlib -mconsole -Wl,-e,start",
      .linker = "link /nologo /machine:x64 /entry:start /subsystem:console "
                "/out:made"},
+    {.target = "x86_64-pc-windows-msvc",
+     .library = "clang -nostdlib -g -Wl,-e,start -s",
+     .linker = "link /nologo /machine:x64 /entry:start -s /out:made"},
     {.target = "wasm32-wasi",
      .library = "clang -nostdlib -Wl,-e,start",
      .linker = "wasm-ld -m wasm32 -e start -o made"},

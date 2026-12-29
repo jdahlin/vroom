@@ -279,11 +279,11 @@ static std::string_view link_missing(const Toolchain &toolchain,
 
 Result<RuntimeInputs> toolchain_runtime(const Toolchain &toolchain,
                                         const LinkOptions &link,
+                                        const RuntimeUse &use,
                                         CxxLibrary library, Storage &storage)
 {
     Result<RuntimeInputs> result;
     result.status = Status::Ok;
-    const RuntimeUse &use = link.runtime;
     /* (another link makes the program) */
     if (link.kind == LinkOutput::Relocatable ||
         (!use.startup_files && !use.default_libraries))
@@ -301,20 +301,20 @@ Result<RuntimeInputs> toolchain_runtime(const Toolchain &toolchain,
     RuntimeList list(result.value, storage);
     switch (toolchain.target.system) {
     case System::Linux:
-        linux_runtime(toolchain, link, library, list);
+        linux_runtime(toolchain, link, use, library, list);
         break;
     case System::Darwin:
-        darwin_runtime(link, list);
+        darwin_runtime(use, list);
         break;
     case System::Windows:
         if (toolchain.target.abi == Abi::Microsoft)
-            msvc_runtime(link, list);
+            msvc_runtime(use, list);
         else
-            mingw_runtime(toolchain, link, library, result.value, list);
+            mingw_runtime(toolchain, link, use, library, result.value, list);
         break;
     case System::Wasi:
     case System::Emscripten:
-        wasm_runtime(toolchain, link, result.value, list);
+        wasm_runtime(toolchain, link, use, result.value, list);
         break;
     case System::None:
         break;

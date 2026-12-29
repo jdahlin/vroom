@@ -1,8 +1,9 @@
-/* ld_main: the entry point vlink call for one link; link_with, the library's. */
+/* ld_main: the entry point vlink calls for one link; link, the library's. */
 
 #include "port/sync.h"
 #include "port/response-files.h"
 #include "ld-internal.h"
+#include "ld/link-options.h"
 
 namespace ld
 {
@@ -10,8 +11,15 @@ namespace ld
 /* one ELF link at a time in the process */
 static port::Mutex link_lock = PORT_MUTEX_INIT;
 
-static int elf_link(int argc, char **argv, port::Dir dirfd, FILE *err,
-                    FILE *out, const LinkHost *host)
+/* what is asked for: a request, or the words of a command line */
+struct ElfLink {
+    const LinkRequest *request = nullptr;
+    int argc = 0;
+    char **argv = nullptr;
+};
+
+static int elf_link(const ElfLink &asked, port::Dir dirfd, FILE *err, FILE *out,
+                    const LinkHost *host)
 {
     int rc = 0;
     FILE *error_stream = err ? err : stderr;
@@ -23,7 +31,10 @@ static int elf_link(int argc, char **argv, port::Dir dirfd, FILE *err,
     if (ctx && out)
         ctx->out = out;
     if (ctx) {
-        rc = ld::link_run(ctx, argc, argv);
+        if (asked.request)
+            rc = ld::link_run(ctx, *asked.request);
+        else
+            rc = ld::link_run(ctx, asked.argc, asked.argv);
         ld::context_destroy(ctx);
     } else {
         fprintf(error_stream, "vld: error: out of memory\n");
@@ -35,20 +46,17 @@ static int elf_link(int argc, char **argv, port::Dir dirfd, FILE *err,
     return rc;
 }
 
-int link_with(LinkFormat format, int argc, char **argv, port::Dir dirfd,
-              FILE *err, FILE *out, const LinkHost &host)
+int link(const LinkRequest &request, port::Dir dirfd, FILE *err, FILE *out,
+         const LinkHost &host)
 {
-    switch (format) {
-    case LinkFormat::MachO:
-        return ld::macho_link(argc, argv, dirfd, err, &host);
-    case LinkFormat::Pe:
-        return ld::pe_link(argc, argv, dirfd, err, &host);
-    case LinkFormat::Wasm:
-        return ld::wasm_link(argc, argv, dirfd, err, &host);
-    case LinkFormat::Elf:
-        break;
-    }
-    return ld::elf_link(argc, argv, dirfd, err, out, &host);
+    const LinkFormat &format = request.options.format;
+    if (std::holds_alternative<MachLinkOptions>(format))
+        return ld::macho_link(request, dirfd, err, host);
+    if (std::holds_alternative<PeLinkOptions>(format))
+        return ld::pe_link(request, dirfd, err, host);
+    if (std::holds_alternative<WasmLinkOptions>(format))
+        return ld::wasm_link(request, dirfd, err, host);
+    return ld::elf_link({.request = &request}, dirfd, err, out, &host);
 }
 
 int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err, FILE *out)
@@ -63,7 +71,8 @@ int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err, FILE *out)
     } else if (ld::pe_link_wanted(argc, argv, dirfd)) {
         rc = ld::pe_link(argc, argv, dirfd, err);
     } else {
-        rc = ld::elf_link(argc, argv, dirfd, err, out, nullptr);
+        rc = ld::elf_link({.argc = argc, .argv = argv}, dirfd, err, out,
+                          nullptr);
     }
     return rc;
 }

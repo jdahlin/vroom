@@ -7,12 +7,26 @@
 namespace ld
 {
 
+static int passes_run(ld::Context *ctx);
+
 VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
 {
     ld::thread_count = ld::parallel_default_width();
     ld::arguments_parse(ctx, argc, argv);
     if (ctx->finished)
         return 0;
+    return ld::passes_run(ctx);
+}
+
+VPRIV int link_run(ld::Context *ctx, const LinkRequest &request)
+{
+    ld::thread_count = ld::parallel_default_width();
+    ld::request_apply(ctx, request);
+    return ld::passes_run(ctx);
+}
+
+static int passes_run(ld::Context *ctx)
+{
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
     /* the standalone tool: the process is this link, so --threads is the budget */

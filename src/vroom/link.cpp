@@ -1,7 +1,7 @@
 /*
  * link.cpp: a link job run by its format's linker (link.h).
  *
- *   inputs_name -> link_words_make -> ld::link_with -> messages, dependencies
+ *   inputs_name -> request_make -> ld::link -> messages, dependencies
  *
  * An ELF or a PE link waits for the one of its format that is running: their
  * linkers keep state of the process.
@@ -20,7 +20,7 @@
 #include "job-boundary.h"
 #include "ld/ld.h"
 #include "ld/link-host.h"
-#include "link-words.h"
+#include "path.h"
 #include "port/path.h"
 #include "port/sync.h"
 #include "scratch-file.h"
@@ -125,7 +125,7 @@ struct ScratchStream {
 
 struct Link {
     const LinkJob &job;
-    LinkWords words;
+    ld::LinkRequest request;
     port::Dir directory = port::CURRENT_DIR;
     ScratchStream messages, listing;
     ld::LinkHost host;
@@ -214,18 +214,101 @@ static void inputs_name(Link &link,
     }
 }
 
+/* ---- the request ---- */
+
+/* what the job asks for and its format's linker cannot do; empty: nothing */
+static std::string_view missing_of(const LinkJob &job)
+{
+    const LinkOptions &options = job.options;
+    const bool is_relocatable = options.kind == LinkOutput::Relocatable;
+    if (const auto *elf = std::get_if<ElfLinkOptions>(&options.format)) {
+        if (options.kind == LinkOutput::StaticPositionIndependentExecutable)
+            return "linking a static position-independent executable";
+        /* (without a script it would have no .dynsym, and nothing could load
+           it) */
+        if (options.kind == LinkOutput::SharedLibrary &&
+            job.target.architecture == Architecture::A64 &&
+            elf->linker_script.empty())
+            return "linking a shared library for arm64 Linux";
+        if (elf->executable_stack)
+            return "an executable stack (-z execstack)";
+        if (!options.required_symbols.empty())
+            return "looking for a symbol that no input uses (-u)";
+    } else if (std::holds_alternative<MachLinkOptions>(options.format)) {
+        if (is_relocatable)
+            return "linking to a Mach-O object (-r)";
+        if (!options.entry.empty())
+            return "another entry point than main for macOS";
+        if (!options.required_symbols.empty())
+            return "looking for a symbol that no input uses (-u)";
+        if (!options.map.empty())
+            return "a link map for macOS";
+        for (const PlannedLinkInput &input : job.inputs)
+            if (const auto *given = std::get_if<LinkInput>(&input);
+                given && given->kind == LinkInputKind::WholeArchiveOn)
+                return "whole archives for macOS";
+    } else if (std::holds_alternative<PeLinkOptions>(options.format)) {
+        if (is_relocatable)
+            return "linking to a Windows object (-r)";
+        if (!options.run_directories.empty())
+            return "a path to look for libraries in, for Windows";
+    } else {
+        if (is_relocatable)
+            return "linking to a WebAssembly object (-r)";
+        if (!options.map.empty())
+            return "a link map for WebAssembly";
+    }
+    return {};
+}
+
+/* macOS's linker opens libraries where the process is, not the job: they get
+   their place in full */
+static void places_complete(const LinkJob &job, Storage &storage,
+                            List<LinkInput> &inputs, ld::LinkRequest &request)
+{
+    const std::string_view directory = job.place.directory;
+    for (LinkInput &input : inputs)
+        if (input.kind == LinkInputKind::File &&
+            (input.text.ends_with(".dylib") || input.text.ends_with(".tbd")))
+            input.text = path_in(directory, input.text, storage);
+    for (auto *list : {&request.options.library_directories,
+                       &request.system_library_directories}) {
+        List<std::string_view> whole;
+        for (const std::string_view path : *list)
+            whole.push_back(path_in(directory, path, storage));
+        *list = storage.array_copy<std::string_view>(whole);
+    }
+}
+
+/* `names`: by input, what an object in memory is called */
+static void request_make(const LinkJob &job,
+                         const List<std::string_view> &names, uint32_t threads,
+                         Storage &storage, ld::LinkRequest &request)
+{
+    request = {.options = job.options,
+               .system_library_directories = job.system_library_directories,
+               .dynamic_linker = job.dynamic_linker,
+               .is_microsoft = job.target.abi == Abi::Microsoft,
+               .is_64 = job.target.architecture != Architecture::Wasm32,
+               .threads = threads};
+    List<LinkInput> inputs;
+    for (uint32_t i = 0; i < job.inputs.size(); i++) {
+        const auto *given = std::get_if<LinkInput>(&job.inputs[i]);
+        inputs.push_back(given ? *given : LinkInput{.text = names[i]});
+    }
+    if (std::holds_alternative<MachLinkOptions>(job.options.format))
+        places_complete(job, storage, inputs, request);
+    request.inputs = storage.array_copy<LinkInput>(inputs);
+}
+
 /* ---- the run ---- */
 
 static void linker_enter(void *context)
 {
     auto *link = static_cast<Link *>(context);
-    List<char *> words; /* (the linkers write no word, and say so nowhere) */
-    for (const char *word : link->words.words)
-        words.push_back(const_cast<char *>(word));
     link->status =
-        ld::link_with(link->words.format, static_cast<int>(words.size() - 1),
-                      words.data(), link->directory, link->messages.stream,
-                      link->listing.stream, link->host);
+        ld::link(link->request, link->directory, link->messages.stream,
+                 link->listing.stream, link->host);
 }
 
 /* whether a file that the job names could not be found: no wrong program */
@@ -252,10 +335,9 @@ static Status stages_run(Link &link,
     Storage storage;
     List<std::string_view> names;
     inputs_name(link, objects, storage, names);
-    if (const Status status = link_words_make(link.job, names, threads, storage,
-                                              link.words, result.diagnostics);
-        status != Status::Ok)
-        return status;
+    if (const std::string_view missing = missing_of(link.job); !missing.empty())
+        return unimplemented(result.diagnostics, missing);
+    request_make(link.job, names, threads, storage, link.request);
 
     port::Directory place;
     if (const std::string_view directory = link.job.place.directory;

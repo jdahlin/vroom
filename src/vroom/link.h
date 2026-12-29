@@ -3,7 +3,7 @@
  *
  * Purpose: what Session::link does, apart from the session.
  * Boundary: the linking is ld/'s and platform/'s; here are the job's words for
- * them (link-words.h), the objects in memory, the messages and which files were
+ * them (ld/link-options.h), the objects in memory, the messages and which files were
  * read.
  */
 #ifndef VCC_VROOM_LINK_JOB_H

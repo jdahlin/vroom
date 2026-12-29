@@ -1063,6 +1063,15 @@ VPRIV ld::Object *stub_object_create(ld::Context *ctx, const char **names,
                                      uint32_t n);
 /* option-parse.c */
 VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv);
+/* request.c */
+VPRIV void request_apply(ld::Context *ctx, const LinkRequest &request);
+/* what both share: the defaults; an input, a -l library or a -rpath behind those
+   before it; what follows when all are read */
+VPRIV void options_reset(ld::Context *ctx);
+VPRIV void input_add(ld::Context *ctx, const char *path, bool whole);
+VPRIV void library_add(ld::Context *ctx, const char *name, bool whole);
+VPRIV void run_path_add(ld::Context *ctx, const char *path);
+VPRIV void options_finish(ld::Context *ctx);
 /* lazy-archive.c */
 VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p);
 VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1);
@@ -1139,6 +1148,7 @@ VPRIV void global_symbol_finish_task(void *arg, size_t i);
 VPRIV void start_stop_symbols_define(ld::Context *ctx);
 /* link-run.c */
 VPRIV int link_run(ld::Context *ctx, int argc, char **argv);
+VPRIV int link_run(ld::Context *ctx, const LinkRequest &request);
 /* relocatable-link.c */
 VPRIV int relocatable_link(ld::Context *ctx);
 /* macho-probe.c */

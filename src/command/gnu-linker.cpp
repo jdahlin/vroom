@@ -111,8 +111,7 @@ ParsedCommand parse(const CommandLine &line)
         word_read(reading, words[i]);
     vroom::Invocation &invocation = *command.invocation();
     vroom::ToolchainRequest &toolchain = invocation.toolchain;
-    invocation.link.runtime = {.startup_files = false,
-                               .default_libraries = false};
+    invocation.runtime = {.startup_files = false, .default_libraries = false};
     if (reading.question && invocation.inputs.empty()) {
         command_ask(reading, *reading.question, line.default_target);
     } else {

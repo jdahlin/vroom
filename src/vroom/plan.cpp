@@ -111,6 +111,8 @@ static LinkJob link_job_make(const Invocation &invocation,
         options.sysroot = toolchain.sysroot;
     if (options.entry.empty())
         options.entry = around.entry;
+    if (auto *wasm = std::get_if<WasmLinkOptions>(&options.format))
+        wasm->shared_memory = invocation.runtime.threads;
     const bool is_loaded =
         options.kind == LinkOutput::Executable ||
         options.kind == LinkOutput::PositionIndependentExecutable;
@@ -173,8 +175,8 @@ Result<Plan> plan_make(const Invocation &invocation, const Toolchain &toolchain)
         return plan_refuse("output-taken",
                            "a source and the link have the same output file",
                            invocation.link.output);
-    Result<RuntimeInputs> around =
-        toolchain_runtime(toolchain, invocation.link, library, plan.storage);
+    Result<RuntimeInputs> around = toolchain_runtime(
+        toolchain, invocation.link, invocation.runtime, library, plan.storage);
     if (around.status != Status::Ok) {
         Result<Plan> failed;
         failed.status = around.status;

@@ -77,6 +77,7 @@ struct Invocation {
     HeaderUse headers;
     std::optional<CxxLibrary> cxx_library; /* empty: the target's usual */
     LinkOptions link;                      /* for Action::Link */
+    RuntimeUse runtime;                    /* ... from the toolchain */
 };
 
 } // namespace vroom

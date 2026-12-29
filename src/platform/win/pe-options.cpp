@@ -555,9 +555,10 @@ static void pe_defaultlib_exclude(const char *name);
 static void pe_alternate_name_add(const char *from, const char *to);
 static void pe_merge_add(const char *v);
 
-static bool pe_options_parse(int argc, char **argv)
+/* the defaults, link.exe's or MinGW's */
+static void pe_options_reset(bool is_microsoft)
 {
-    pe_msvc = pe_msvc_style(argc, argv);
+    pe_msvc = is_microsoft;
     cfg.output = nullptr;
     cfg.subsystem = ImageSubsystemUnknown;
     cfg.major_subsystem = 6;
@@ -572,19 +573,40 @@ static bool pe_options_parse(int argc, char **argv)
         cfg.large_address_aware = true;
     cfg.relocatable = true;
     cfg.debug = 2;
-    int build_id = -1; /* default: with DWARF (not -s, not -S) */
     cfg.insert_timestamp = true;
-    cfg.auto_import = cfg.pseudo_relocs = true;
+    /* (link.exe has no MinGW auto-import) */
+    cfg.auto_import = cfg.pseudo_relocs = !is_microsoft;
     cfg.demangle = true;
     cfg.allow_duplicate_weak = true;
+    if (is_microsoft)
+        pe_msvc_env_read();
+}
+
+static void pe_file_add(const char *path, bool whole)
+{
+    const size_t size = strlen(path);
+    if (size > 4 && !strcasecmp(path + size - 4, ".def"))
+        pe_def_file_read(path);
+    else if (pe_msvc)
+        pe_input_add(path, whole, true);
+    else
+        pe_input_add(pe_with_sysroot(path), whole);
+}
+
+static void pe_library_add(const char *name, bool is_static, bool whole)
+{
+    if (const char *path = pe_library_search(name, is_static))
+        pe_input_add(path, whole);
+}
+
+static void pe_options_finish(std::optional<bool> build_id);
+
+static bool pe_options_parse(int argc, char **argv)
+{
+    pe_options_reset(pe_msvc_style(argc, argv));
+    std::optional<bool> build_id;
     bool bstatic = false, whole = false, have_m = false;
     const char *m = nullptr;
-    if (pe_msvc) {
-        /* link.exe's defaults: no MinGW auto-import, no build id */
-        cfg.auto_import = cfg.pseudo_relocs = false;
-        build_id = 0;
-        pe_msvc_env_read();
-    }
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = nullptr;
@@ -592,13 +614,7 @@ static bool pe_options_parse(int argc, char **argv)
             continue;
         if ((a[0] != '-' && (!pe_msvc || a[0] != '/' || pe_msvc_is_path(a))) ||
             !a[1]) {
-            size_t al = strlen(a);
-            if (al > 4 && !strcasecmp(a + al - 4, ".def"))
-                pe_def_file_read(a);
-            else if (pe_msvc)
-                pe_input_add(a, whole, true);
-            else
-                pe_input_add(pe_with_sysroot(a), whole);
+            pe_file_add(a, whole);
             continue;
         }
         /* static/dynamic library search */
@@ -644,19 +660,19 @@ static bool pe_options_parse(int argc, char **argv)
             continue;
         }
         if (pe_flag(a, "build-id")) {
-            build_id = 1;
+            build_id = true;
             continue;
         }
         if ((v = pe_value(argc, argv, &i, "build-id"))) {
             if (!strcmp(v, "none"))
-                build_id = 0;
+                build_id = false;
             else {
                 if (*v && strcmp(v, "fast") && strcmp(v, "md5") &&
                     strcmp(v, "sha1") && strcmp(v, "tree") && strcmp(v, "uuid"))
                     pe_warn("unsupported build id hashing: %s, using default "
                             "hashing.",
                             v);
-                build_id = 1;
+                build_id = true;
             }
             continue;
         }
@@ -765,9 +781,7 @@ static bool pe_options_parse(int argc, char **argv)
             continue;
         }
         if ((v = pe_value(argc, argv, &i, "library"))) {
-            const char *p = pe_library_search(v, bstatic);
-            if (p)
-                pe_input_add(p, whole);
+            pe_library_add(v, bstatic, whole);
             continue;
         }
         if ((pe_flag(a, "exclude-libs") &&
@@ -857,13 +871,10 @@ static bool pe_options_parse(int argc, char **argv)
         case 'o':
             cfg.output = pe_short(argc, argv, &i, 'o');
             continue;
-        case 'l': {
+        case 'l':
             v = pe_short(argc, argv, &i, 'l');
-            const char *p = pe_library_search(v, bstatic);
-            if (p)
-                pe_input_add(p, whole);
+            pe_library_add(v, bstatic, whole);
             continue;
-        }
         case 'L':
             v = pe_short(argc, argv, &i, 'L');
             pe_search_dirs.push_back(pe_with_sysroot(v));
@@ -908,14 +919,6 @@ static bool pe_options_parse(int argc, char **argv)
         }
         pe_error("unknown argument: %s", a);
     }
-    if (pe_msvc)
-        pe_msvc_runtime_add();
-    if (build_id < 0) {
-        cfg.build_id = cfg.debug == 2;
-    } else {
-        cfg.build_id = static_cast<bool>(build_id);
-    }
-
     if (have_m && strcmp(m, "i386pep")) {
         /* other machines are known to lld; their inputs then conflict with x64 objects */
         if (!strcmp(m, "i386pe"))
@@ -931,6 +934,18 @@ static bool pe_options_parse(int argc, char **argv)
         else
             pe_error("unknown parameter: -m%s", m);
     }
+    pe_options_finish(build_id);
+    return true;
+}
+
+/* what follows from the options and their absence, once all are read.
+   `build_id`: null: nobody said */
+static void pe_options_finish(std::optional<bool> build_id)
+{
+    if (pe_msvc)
+        pe_msvc_runtime_add();
+    /* (link.exe makes none, MinGW's linkers one beside DWARF) */
+    cfg.build_id = build_id.value_or(!pe_msvc && cfg.debug == 2);
     for (uint32_t i = 0; pe_msvc && i < pe_inputs.size(); i++) {
         if (!pe_inputs[i].search)
             continue;
@@ -964,7 +979,6 @@ static bool pe_options_parse(int argc, char **argv)
         cfg.dynamic_base = false; /* (lld-link -fixed) */
     if (pe_inputs.empty() && !pe_error_count)
         pe_error("no input files");
-    return true;
 }
 
 } // namespace ld

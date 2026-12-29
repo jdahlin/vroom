@@ -67,12 +67,12 @@ void darwin_find(const ToolchainRequest &request, Search &search,
         found.sdk_settings = settings;
 }
 
-void darwin_runtime(const LinkOptions &link, RuntimeList &list)
+void darwin_runtime(const RuntimeUse &use, RuntimeList &list)
 {
-    if (!link.runtime.default_libraries)
+    if (!use.default_libraries)
         return;
     /* (Apple has no static libc++, so asking for one changes nothing) */
-    if (link.runtime.is_cxx && link.runtime.cxx_library)
+    if (use.is_cxx && use.cxx_library)
         list.library("c++");
     list.library("System");
 }

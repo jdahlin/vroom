@@ -119,7 +119,7 @@ struct Reading : CommandReading {
     }
     vroom::RuntimeUse &runtime()
     {
-        return invocation.link.runtime;
+        return invocation.runtime;
     }
     Presentation &presentation()
     {

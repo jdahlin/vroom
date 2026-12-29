@@ -40,7 +40,7 @@ vroom::SourceInput source(std::string_view path, std::string_view object,
 /* a command that needs nothing of the system */
 void alone(vroom::Invocation &invocation)
 {
-    invocation.link.runtime = {.startup_files = false,
+    invocation.runtime = {.startup_files = false,
                                .default_libraries = false};
 }
 

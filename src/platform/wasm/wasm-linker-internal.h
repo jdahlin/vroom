@@ -31,6 +31,7 @@
 #include "common/leb128.h"
 #include "common/vector.h"
 #include "ld/link-host.h"
+#include "ld/link-options.h"
 #include "platform/wasm/wasm-format.h"
 #include "port/fd.h"
 #include "port/file.h"

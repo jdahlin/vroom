@@ -99,9 +99,9 @@ void wasm_find(const ToolchainRequest &request, Search &search,
 }
 
 void wasm_runtime(const Toolchain &toolchain, const LinkOptions &link,
-                  RuntimeInputs &inputs, RuntimeList &list)
+                  const RuntimeUse &use, RuntimeInputs &inputs,
+                  RuntimeList &list)
 {
-    const RuntimeUse &use = link.runtime;
     if (use.startup_files) {
         if (link.kind != LinkOutput::SharedLibrary) {
             list.start(toolchain.startup_directory,

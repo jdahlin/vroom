@@ -239,11 +239,11 @@ void msvc_find(const ToolchainRequest &request, Search &search,
                 search.join({kits, "/Lib/", sdk.name, part, architecture}));
 }
 
-void msvc_runtime(const LinkOptions &link, RuntimeList &list)
+void msvc_runtime(const RuntimeUse &use, RuntimeList &list)
 {
     /* The startup code is in the C library.  So clang keeps that for
        -nodefaultlibs, and leaves it out with the startup files */
-    if (!link.runtime.startup_files)
+    if (!use.startup_files)
         return;
     list.library("libcmt");
     list.library("oldnames");

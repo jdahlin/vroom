@@ -151,7 +151,7 @@ struct RuntimeInputs {
    the toolchain's are in `storage` */
 [[nodiscard]] Result<RuntimeInputs>
 toolchain_runtime(const Toolchain &toolchain, const LinkOptions &link,
-                  CxxLibrary library, Storage &storage);
+                  const RuntimeUse &use, CxxLibrary library, Storage &storage);
 
 /* "no GCC installation was found; looked in ..."; empty: the part is there, or
    was not looked for */

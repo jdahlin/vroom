@@ -47,24 +47,65 @@ VPRIV const char *library_find(ld::Context *ctx, const char *name)
     return nullptr;
 }
 
-VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
+VPRIV void options_reset(ld::Context *ctx)
 {
-    bool whole = false;
-    const char *single = nullptr; /* the option last given a second dash */
     ctx->options.max_page_size =
         0; /* (default by machine once the inputs are read: arm64 64 KB, x86-64 4 KB, as lld) */
     ctx->options.relax = true;
     ctx->options.comment = "Linker: vld (vroom)";
+}
+
+VPRIV void library_add(ld::Context *ctx, const char *name, bool whole)
+{
+    const char *f = ld::library_find(ctx, name);
+
+    if (f)
+        ld::input_add(ctx, f, whole);
+    else
+        ld::error_report(ctx, "unable to find library -l%s", name);
+}
+
+VPRIV void input_add(ld::Context *ctx, const char *path, bool whole)
+{
+    ctx->options.inputs.push_back(
+        VCC_LITERAL(ld::InputArgument, .path = path, .whole = whole,
+                    .as_needed = ctx->options.as_needed,
+                    .static_only = ctx->options.static_libraries_only));
+}
+
+VPRIV void run_path_add(ld::Context *ctx, const char *path)
+{
+    if (ctx->options.rpath) {
+        size_t had = strlen(ctx->options.rpath), more = strlen(path);
+        char *joined = static_cast<char *>(ld::region_alloc(had + more + 2));
+        memcpy(joined, ctx->options.rpath, had);
+        joined[had] = ':';
+        memcpy(joined + had + 1, path, more + 1);
+        path = joined;
+    }
+    ctx->options.rpath = path;
+}
+
+VPRIV void options_finish(ld::Context *ctx)
+{
+    if (!ctx->options.output_path)
+        ctx->options.output_path = "a.out";
+    if (ctx->options.nmagic) /* lld: -n ignores -z max-page-size */
+        ctx->options.max_page_size = 1;
+}
+
+VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
+{
+    bool whole = false;
+    const char *single = nullptr; /* the option last given a second dash */
+    ld::options_reset(ctx);
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
 #define LD_ARGUMENT_IS(name) (!strcmp(a, name))
 #define LD_ARGUMENT_VALUE(name) common::cmdlib_value(name, argc, argv, &i)
         const char *v = nullptr;
         if (a[0] != '-' || !a[1]) {
-            ctx->options.inputs.push_back(
-                VCC_LITERAL(ld::InputArgument, .path = a, .whole = whole,
-                            .as_needed = ctx->options.as_needed,
-                            .static_only = ctx->options.static_libraries_only));
+            ld::input_add(ctx, a, whole);
             continue;
         }
         if (LD_ARGUMENT_IS("-o") && i + 1 < argc) {
@@ -316,15 +357,7 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
         if ((v = LD_ARGUMENT_VALUE("--library")) ||
             (v = LD_ARGUMENT_VALUE("-l")) ||
             (!strncmp(a, "-l", 2) && a[2] && (v = a + 2))) {
-            const char *f = ld::library_find(ctx, v);
-
-            if (f)
-                ctx->options.inputs.push_back(VCC_LITERAL(
-                    ld::InputArgument, .path = f, .whole = whole,
-                    .as_needed = ctx->options.as_needed,
-                    .static_only = ctx->options.static_libraries_only));
-            else
-                ld::error_report(ctx, "unable to find library -l%s", v);
+            ld::library_add(ctx, v, whole);
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("--dynamic-list"))) {
@@ -372,16 +405,7 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             continue;
         if ((v = LD_ARGUMENT_VALUE("-rpath")) ||
             (v = LD_ARGUMENT_VALUE("--rpath"))) {
-            if (ctx->options.rpath) {
-                size_t had = strlen(ctx->options.rpath), more = strlen(v);
-                char *joined =
-                    static_cast<char *>(ld::region_alloc(had + more + 2));
-                memcpy(joined, ctx->options.rpath, had);
-                joined[had] = ':';
-                memcpy(joined + had + 1, v, more + 1);
-                v = joined;
-            }
-            ctx->options.rpath = v;
+            ld::run_path_add(ctx, v);
             continue;
         }
         if ((v = LD_ARGUMENT_VALUE("-soname")) ||
@@ -474,10 +498,7 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             a = single;
         ld::usage_error_report(ctx, a);
     }
-    if (!ctx->options.output_path)
-        ctx->options.output_path = "a.out";
-    if (ctx->options.nmagic) /* lld: -n ignores -z max-page-size */
-        ctx->options.max_page_size = 1;
+    ld::options_finish(ctx);
     return true;
 }
 

@@ -24,7 +24,8 @@
 namespace ld
 {
 
-struct LinkHost; /* ld/link-host.h */
+struct LinkHost;    /* ld/link-host.h */
+struct LinkRequest; /* ld/link-options.h */
 
 /*
  * Where a linker tool's errors and warnings go (ld/diagnostics.cpp): lines of
@@ -66,22 +67,22 @@ void diagnostic_report(ld::Diagnostics *diagnostics, const char *kind,
 int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err,
             FILE *out = nullptr);
 
-enum class LinkFormat : unsigned char { Elf, MachO, Pe, Wasm };
-/* ld_main for a caller that knows the format and says the words of that
-   format's linker: nothing is guessed from an input, and there are no response
-   files.  `out` as ld_main's, never null */
-int link_with(LinkFormat format, int argc, char **argv, port::Dir dirfd,
-              FILE *err, FILE *out, const LinkHost &host);
+/* One link for a caller inside the process, by the linker of the options' format
+   (ld/link-options.h).  `out` as ld_main's, never null */
+int link(const LinkRequest &request, port::Dir dirfd, FILE *err, FILE *out,
+         const LinkHost &host);
 
 /* arm64 Mach-O executables from MH_OBJECTs (platform/darwin/macho-linker.cpp);
    ld_main dispatches here when the first input is Mach-O */
-int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err,
-               const LinkHost *host = nullptr);
+int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err);
+int macho_link(const LinkRequest &request, port::Dir dirfd, FILE *err,
+               const LinkHost &host);
 
 /* x86-64 PE32+ executables and DLLs from COFF objects (platform/win/pe-linker.cpp);
    ld_main dispatches here when the first input is COFF x86-64 or -m i386pep is given */
-int pe_link(int argc, char **argv, port::Dir dirfd, FILE *err,
-            const LinkHost *host = nullptr);
+int pe_link(int argc, char **argv, port::Dir dirfd, FILE *err);
+int pe_link(const LinkRequest &request, port::Dir dirfd, FILE *err,
+            const LinkHost &host);
 } // namespace ld
 #include <stdbool.h>
 namespace ld
@@ -92,8 +93,9 @@ bool pe_link_wanted(int argc, char **argv, port::Dir dirfd);
    (platform/wasm/wasm-linker.cpp); ld_main dispatches here when argv[0] names
    wasm-ld, -m wasm32 or -m wasm64 is given, or the first input is a wasm
    object */
-int wasm_link(int argc, char **argv, port::Dir dirfd, FILE *err,
-              const LinkHost *host = nullptr);
+int wasm_link(int argc, char **argv, port::Dir dirfd, FILE *err);
+int wasm_link(const LinkRequest &request, port::Dir dirfd, FILE *err,
+              const LinkHost &host);
 bool wasm_link_wanted(int argc, char **argv, port::Dir dirfd);
 int wasm_ld_main(int argc, char **argv);
 

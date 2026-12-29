@@ -454,8 +454,8 @@ void linker_options()
               link.map == "m" && link.stripped == vroom::Stripped::DebugInfo &&
               parsed.threads == 4,
           "what every format has");
-    check(parsed.invocation()->link.runtime.cxx_library_is_static &&
-              !parsed.invocation()->link.runtime.cxx_library,
+    check(parsed.invocation()->runtime.cxx_library_is_static &&
+              !parsed.invocation()->runtime.cxx_library,
           "the C++ library");
     const command::ParsedCommand plain = parse({"a.o", "-static-pie"});
     elf = plain.invocation() ? std::get_if<vroom::ElfLinkOptions>(
@@ -779,9 +779,9 @@ void linker_alone()
         check(a && b && a->kind == b->kind && a->text == b->text,
               "ld and -Wl, agree on each input");
     }
-    check(!one.link.runtime.startup_files &&
-              !one.link.runtime.default_libraries &&
-              other.link.runtime.startup_files,
+    check(!one.runtime.startup_files &&
+              !one.runtime.default_libraries &&
+              other.runtime.startup_files,
           "clang adds startup files, ld does not");
 
     /* ld makes an executable where clang makes a PIE */

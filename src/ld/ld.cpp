@@ -67,6 +67,7 @@
 #include "eh-frame-header.cpp"
 #include "stub-object.cpp"
 #include "option-parse.cpp"
+#include "request.cpp"
 #include "lazy-archive.cpp"
 #include "input-load.cpp"
 #include "output-file-write.cpp"

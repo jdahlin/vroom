@@ -147,14 +147,16 @@ class RuntimeList
 
 /* the rules of each system; what they name is there, but for libraries */
 void linux_runtime(const Toolchain &toolchain, const LinkOptions &link,
-                   CxxLibrary library, RuntimeList &list);
-void darwin_runtime(const LinkOptions &link, RuntimeList &list);
-void msvc_runtime(const LinkOptions &link, RuntimeList &list);
-void mingw_runtime(const Toolchain &toolchain, const LinkOptions &link,
-                   CxxLibrary library, RuntimeInputs &inputs,
+                   const RuntimeUse &use, CxxLibrary library,
                    RuntimeList &list);
+void darwin_runtime(const RuntimeUse &use, RuntimeList &list);
+void msvc_runtime(const RuntimeUse &use, RuntimeList &list);
+void mingw_runtime(const Toolchain &toolchain, const LinkOptions &link,
+                   const RuntimeUse &use, CxxLibrary library,
+                   RuntimeInputs &inputs, RuntimeList &list);
 void wasm_runtime(const Toolchain &toolchain, const LinkOptions &link,
-                  RuntimeInputs &inputs, RuntimeList &list);
+                  const RuntimeUse &use, RuntimeInputs &inputs,
+                  RuntimeList &list);
 
 } // namespace vroom
 #endif

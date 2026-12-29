@@ -198,9 +198,8 @@ static void compiler_runtime_add(const RuntimeUse &use, RuntimeList &list)
 }
 
 void linux_runtime(const Toolchain &toolchain, const LinkOptions &link,
-                   CxxLibrary library, RuntimeList &list)
+                   const RuntimeUse &use, CxxLibrary library, RuntimeList &list)
 {
-    const RuntimeUse &use = link.runtime;
     const std::string_view libc = toolchain.startup_directory;
     const std::string_view gcc = toolchain.compiler_directory;
     const bool is_static =

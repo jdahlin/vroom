@@ -109,9 +109,9 @@ void mingw_find(const ToolchainRequest &request, Search &search,
 }
 
 static void compiler_runtime_add(const Toolchain &toolchain,
-                                 const LinkOptions &link, RuntimeList &list)
+                                 const LinkOptions &link, const RuntimeUse &use,
+                                 RuntimeList &list)
 {
-    const RuntimeUse &use = link.runtime;
     /* C in a program, which is not unwound through, can do with the static
        one */
     const bool is_static =
@@ -133,19 +133,19 @@ static void compiler_runtime_add(const Toolchain &toolchain,
 
 /* the C library and what it needs of the compiler's */
 static void c_library_add(const Toolchain &toolchain, const LinkOptions &link,
-                          RuntimeList &list)
+                          const RuntimeUse &use, RuntimeList &list)
 {
     list.library("mingw32");
-    compiler_runtime_add(toolchain, link, list);
+    compiler_runtime_add(toolchain, link, use, list);
     list.library("moldname");
     list.library("mingwex");
     list.library("msvcrt");
 }
 
 void mingw_runtime(const Toolchain &toolchain, const LinkOptions &link,
-                   CxxLibrary library, RuntimeInputs &inputs, RuntimeList &list)
+                   const RuntimeUse &use, CxxLibrary library,
+                   RuntimeInputs &inputs, RuntimeList &list)
 {
-    const RuntimeUse &use = link.runtime;
     const bool is_static = link.kind == LinkOutput::StaticExecutable;
     if (link.kind == LinkOutput::SharedLibrary)
         inputs.entry = "DllMainCRTStartup";
@@ -160,7 +160,7 @@ void mingw_runtime(const Toolchain &toolchain, const LinkOptions &link,
         list.cxx_library(use, library, is_static);
         if (is_static)
             list.state(LinkInputKind::GroupBegin);
-        c_library_add(toolchain, link, list);
+        c_library_add(toolchain, link, use, list);
         if (use.threads)
             list.library("pthread");
         const auto *format = std::get_if<PeLinkOptions>(&link.format);
@@ -175,7 +175,7 @@ void mingw_runtime(const Toolchain &toolchain, const LinkOptions &link,
         if (is_static) {
             list.state(LinkInputKind::GroupEnd);
         } else {
-            c_library_add(toolchain, link, list);
+            c_library_add(toolchain, link, use, list);
             list.library("kernel32");
         }
     }

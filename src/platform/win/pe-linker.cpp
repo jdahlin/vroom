@@ -19,6 +19,7 @@
  *
  * One TU like ld.c: the files below are #included in order.
  *   pe-options.c    command line (lld's MinGW driver), library search
+ *   pe-request.c    the library's request, in place of a command line
  *   pe-input.c      objects, archives, short import records, symbols
  *   pe-resolve.c    load queue, directives, the driver's resolution steps,
  *                   undefined symbols, --gc-sections
@@ -35,6 +36,7 @@
 #include "common/literal.h"
 #include "ld/ld.h"
 #include "ld/link-host.h"
+#include "ld/link-options.h"
 #include "common/digest.h"
 #include "common/hash-table.h"
 #include "common/leb128.h"
@@ -174,6 +176,7 @@ static const char *pe_file_name(const ld::PeFile *f)
 } // namespace ld
 #include "pe-options.cpp"
 #include "pe-options-msvc.cpp"
+#include "pe-request.cpp"
 namespace ld
 {
 } // namespace ld
@@ -225,22 +228,8 @@ static void pe_state_reset()
     cfg = {};
 }
 
-static int pe_link_locked(int argc, char **argv, port::Dir dirfd, FILE *err)
+static int pe_passes_run()
 {
-    pe_err_stream = err ? err : stderr;
-    pe_dirfd = dirfd;
-    if (argc > 0) {
-        pe_prog = pe_basename(argv[0]);
-    } else {
-        pe_prog = "vlink";
-    }
-    if (!pe_options_parse(argc, argv)) {
-        if (pe_error_count) {
-            return 1;
-        }
-        return 0;
-
-    } /* (--version, --help) */
     if (pe_error_count)
         return 1;
     pe_symbols_init();
@@ -253,17 +242,44 @@ static int pe_link_locked(int argc, char **argv, port::Dir dirfd, FILE *err)
     return 0;
 }
 
-int pe_link(int argc, char **argv, port::Dir dirfd, FILE *err,
-            const LinkHost *host)
+/* one PE link at a time in the process, and the state it leaves */
+static port::Mutex pe_link_lock = PORT_MUTEX_INIT;
+
+struct PeLinkScope {
+    PeLinkScope(port::Dir dirfd, FILE *err, const LinkHost *host)
+    {
+        port::task_mutex_lock(&pe_link_lock);
+        pe_host = host;
+        pe_err_stream = err ? err : stderr;
+        pe_dirfd = dirfd;
+        pe_prog = "vlink";
+    }
+    ~PeLinkScope()
+    {
+        pe_state_reset();
+        pe_host = nullptr;
+        port::mutex_unlock(&pe_link_lock);
+    }
+    PeLinkScope(const PeLinkScope &) = delete;
+    PeLinkScope &operator=(const PeLinkScope &) = delete;
+};
+
+int pe_link(int argc, char **argv, port::Dir dirfd, FILE *err)
 {
-    static port::Mutex lock = PORT_MUTEX_INIT;
-    port::task_mutex_lock(&lock);
-    pe_host = host;
-    int rc = pe_link_locked(argc, argv, dirfd, err);
-    pe_state_reset();
-    pe_host = nullptr;
-    port::mutex_unlock(&lock);
-    return rc;
+    const PeLinkScope scope(dirfd, err, nullptr);
+    if (argc > 0)
+        pe_prog = pe_basename(argv[0]);
+    if (!pe_options_parse(argc, argv)) /* (--version, --help) */
+        return pe_error_count != 0;
+    return pe_passes_run();
+}
+
+int pe_link(const LinkRequest &request, port::Dir dirfd, FILE *err,
+            const LinkHost &host)
+{
+    const PeLinkScope scope(dirfd, err, &host);
+    pe_request_apply(request);
+    return pe_passes_run();
 }
 
 /* the first input is a COFF x86-64 object (or an archive of them), or -m i386pep is given */
