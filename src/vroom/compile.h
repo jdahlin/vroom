@@ -18,10 +18,18 @@
 namespace vroom
 {
 
+/* how, not what: none of these changes the result */
+struct CompileRun {
+    const StopFlag *stop = nullptr;
+    uint32_t threads = 0; /* for the code generator; 0: one */
+    bool is_last = false; /* the process compiles nothing beside or after it */
+};
+
 /* `shared_is_whole` becomes false when a bug of ours was met while something
    that other jobs use was locked: it may be half changed */
-[[nodiscard]] CompileResult
-compile_run(const CompileJob &job, const StopFlag *stop, bool &shared_is_whole);
+[[nodiscard]] CompileResult compile_run(const CompileJob &job,
+                                        const CompileRun &how,
+                                        bool &shared_is_whole);
 
 } // namespace vroom
 #endif

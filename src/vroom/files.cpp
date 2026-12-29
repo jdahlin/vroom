@@ -7,6 +7,7 @@
 
 #include "common/buffer.h"
 #include "common/digest.h"
+#include "path.h"
 #include "port/fd.h"
 #include "port/path.h"
 
@@ -24,10 +25,7 @@ Files::~Files()
 const char *Files::disk_path(std::string_view path)
 {
     path_text.clear();
-    const bool is_relative =
-        path.empty() || !(port::path_is_separator(path[0]) ||
-                          (path.size() > 1 && path[1] == ':'));
-    if (is_relative && !source.directory.empty()) {
+    if (!path_is_whole(path) && !source.directory.empty()) {
         path_text.append_range(source.directory);
         path_text.push_back('/');
     }

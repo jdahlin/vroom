@@ -307,7 +307,6 @@ cc::Options generator_options(const CompileJob &job,
     options.dump_layouts = job.inspection.layouts_listed;
     options.fail_walk = c_text(job.inspection.failing_function, storage);
     options.vir_aid = vir_aids(job.inspection.vir, scratch.listing, storage);
-    options.nthreads = 1;
     return options;
 }
 

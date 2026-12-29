@@ -14,13 +14,12 @@
  * for as long as they go through ld_main, which holds a lock.)
  * Errors: a wrong input or a bug of ours that is caught is a status.  After
  * InternalError the job's own memory is dropped, but it left its work at an
- * unknown point: usable() says if what the session shares was touched.  A real
- * crash ends the process: who must survive one uses an Executor.
+ * unknown point: usable() says if what jobs share was touched.  A real crash
+ * ends the process.
  */
 #ifndef VCC_VROOM_SESSION_H
 #define VCC_VROOM_SESSION_H
 
-#include <atomic>
 #include <stdint.h>
 #include <string_view>
 
@@ -34,37 +33,25 @@
 namespace vroom
 {
 
-/* Aids for vroom's own developers, in place of the VCC_* environment
-   variables.  May make a job slower or print; never makes a different output */
-struct DeveloperOptions {
-    bool verify = false; /* check the IR after every pass */
-    bool time = false;
-};
-
-/* Whether the process ends with the session.  Decides only what is freed, and
-   is said by who knows: nothing infers it */
-enum class Lifetime : uint8_t {
-    OneCommand, /* the system takes the memory back */
-    Long        /* every job gives back what it took */
-};
-
 struct SessionOptions {
-    /* CPU threads for all jobs together; 0: the machine's */
-    int threads = 0;
-    Lifetime lifetime = Lifetime::Long;
-    DeveloperOptions developer;
+    /* The process ends when the session's one command has run.  A command with
+       one source then peaks lower: what its headers took is given back before
+       the analysis, and what is left goes with the process */
+    bool one_command = false;
+    /* CPU threads that one job may use, in the budget of port/task.h; 0: as it
+       is best: one for a compile, the budget for an ELF link.  Changes no
+       output */
+    uint32_t job_threads = 0;
     /* where toolchains are looked for, in place of this machine: for tests and
        for a system that is not installed.  A command's given files are its
        sources and change no toolchain */
     FileSource system;
 };
 
-/* Called with each job's result as it is ready, one call at a time, on the
-   thread that called Session::run.  The records are gone when it returns */
+/* Called with each job's result, one call at a time, in the plan's order, on the
+   thread that called Session::run.  The records are gone when that returns */
 struct Reporter {
     void *context = nullptr;
-    /* from finding the toolchain and planning */
-    void (*prepared)(void *context, const Diagnostics &diagnostics) = nullptr;
     void (*compiled)(void *context, const CompileJob &job,
                      const CompileResult &result) = nullptr;
     void (*linked)(void *context, const LinkJob &job,
@@ -85,12 +72,8 @@ class Session
        for the same target and sysroot share a toolchain; it is looked for once */
     [[nodiscard]] Result<PreparedCommand> prepare(Invocation invocation);
 
-    /* a whole command: prepared, and its jobs run.  For a front end with
-       nothing of its own to schedule.  The first status not Ok */
-    [[nodiscard]] Status run(Invocation invocation, const Reporter &reporter,
-                             const StopFlag *stop = nullptr);
-    /* the jobs of one that was prepared, for who looks at them first (-v);
-       reporter.prepared is not called */
+    /* a command's jobs, its compiles at once and then its link.  For a front end
+       with nothing of its own to schedule.  The first status not Ok */
     [[nodiscard]] Status run(const PreparedCommand &command,
                              const Reporter &reporter,
                              const StopFlag *stop = nullptr);
@@ -111,21 +94,18 @@ class Session
        two such calls a session takes files to stand still */
     void files_changed(common::VspanRange<const std::string_view> paths);
 
-    /* false: an internal error was in something shared.  Jobs then answer
-       InternalError; make a new session (an Executor does) */
-    bool usable() const
-    {
-        return shared_is_whole;
-    }
+    /* false: an internal error was in something that all jobs of the process
+       share.  Jobs of any session then answer InternalError; only a new process
+       helps */
+    static bool usable();
 
   private:
-    Status refused(const StopFlag *stop) const;
-
+    CompileResult compile_as(const CompileJob &job, const StopFlag *stop,
+                             bool is_last);
     const Toolchain *toolchain_share(const Invocation &invocation,
                                      Status &status, Diagnostics &diagnostics);
 
     SessionOptions options;
-    std::atomic<bool> shared_is_whole = true;
     port::Mutex toolchain_mutex = PORT_MUTEX_INIT; /* of these two */
     /* all that were found: commands point to them, also to those that
        files_changed made old */

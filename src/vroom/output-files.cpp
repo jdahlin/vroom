@@ -22,16 +22,11 @@ struct Pending {
     const char *temporary = nullptr; /* null: written in place */
 };
 
-static Status refuse(const OutputFile &file, int error,
-                     Diagnostics &diagnostics)
+static Status write_refuse(const OutputFile &file, int error,
+                           Diagnostics &diagnostics)
 {
-    Storage text;
-    diagnostics.add({.severity = Severity::Error,
-                     .id = "output-unwritable",
-                     .message = text.text_join(
-                         {"cannot write '", file.path,
-                          "': ", std::string_view(strerror(error))})});
-    return Status::SystemFailed;
+    return refuse(diagnostics, Status::SystemFailed, "output-unwritable",
+                  {"cannot write '", file.path, "': ", strerror(error)});
 }
 
 /* false: errno says why */
@@ -83,16 +78,16 @@ Status output_files_write(std::string_view directory,
     for (const Pending &one : all)
         if (status == Status::Ok && one.temporary &&
             !contents_write(one.temporary, *one.file))
-            status = refuse(*one.file, errno, diagnostics);
+            status = write_refuse(*one.file, errno, diagnostics);
     for (const Pending &one : all)
         if (status == Status::Ok && !one.temporary &&
             !contents_write(one.path, *one.file))
-            status = refuse(*one.file, errno, diagnostics);
+            status = write_refuse(*one.file, errno, diagnostics);
     for (Pending &one : all) {
         if (!one.temporary)
             continue;
         if (status == Status::Ok && port::path_rename(one.temporary, one.path))
-            status = refuse(*one.file, errno, diagnostics);
+            status = write_refuse(*one.file, errno, diagnostics);
         else if (status == Status::Ok)
             one.temporary = nullptr;
     }

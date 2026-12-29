@@ -354,11 +354,6 @@ static void finish(Reading &reading, std::string_view triple,
     unimplemented_warn(reading);
 }
 
-static void append(common::Buffer &text, std::string_view part)
-{
-    common::buffer_append(&text, part.data(), part.size());
-}
-
 template <size_t N>
 static void help_table_print(const OptionTable<Reading, N> &table,
                              common::Buffer &text)
@@ -368,20 +363,20 @@ static void help_table_print(const OptionTable<Reading, N> &table,
         if (option.help.empty())
             continue;
         const size_t start = text.n;
-        append(text, "  ");
-        append(text, option.dashes == Dashes::One ? "" : "-");
-        append(text, table.prefix());
-        append(text, option.name);
-        append(text, form_separator(option.form));
-        append(text, option.value);
+        common::buffer_append(&text, "  ");
+        common::buffer_append(&text, option.dashes == Dashes::One ? "" : "-");
+        common::buffer_append(&text, table.prefix());
+        common::buffer_append(&text, option.name);
+        common::buffer_append(&text, form_separator(option.form));
+        common::buffer_append(&text, option.value);
         while (text.n < start + column)
-            append(text, " ");
-        append(text, option.help);
+            common::buffer_append(&text, " ");
+        common::buffer_append(&text, option.help);
         for (size_t i = 0; i < option.choices.count; i++) {
-            append(text, i ? ", " : ": ");
-            append(text, option.choices.names[i]);
+            common::buffer_append(&text, i ? ", " : ": ");
+            common::buffer_append(&text, option.choices.names[i]);
         }
-        append(text, "\n");
+        common::buffer_append(&text, "\n");
     }
 }
 

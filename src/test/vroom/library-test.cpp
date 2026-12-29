@@ -455,8 +455,10 @@ void stubs_say_so()
     invocation.action = vroom::Action::Object;
     invocation.inputs.push_back(source("a.c", "a.o", vroom::COptions{}));
     int reported = 0;
-    check(session.run(std::move(invocation), {.context = &reported,
-                                   .compiled = count_compiled}) ==
+    const vroom::Result<vroom::PreparedCommand> prepared =
+        session.prepare(std::move(invocation));
+    check(session.run(prepared.value, {.context = &reported,
+                                       .compiled = count_compiled}) ==
                   vroom::Status::SystemFailed &&
               reported == 1,
           "a compile reaches the reporter, without its source");
@@ -469,14 +471,6 @@ void stubs_say_so()
     check(parsed.status == vroom::Status::Unimplemented &&
               parsed.diagnostics.has_error() && !parsed.invocation(),
           "cl's parser is unimplemented");
-    const vroom::CompileJob job;
-    vroom::Diagnostics diagnostics;
-    vroom::Executor workers(
-        {.isolation = vroom::Isolation::WorkerProcesses, .session = {}});
-    check(workers.submit(1, job, nullptr, diagnostics) ==
-                  vroom::Status::Unimplemented &&
-              !workers.wait_one(),
-          "there are no worker processes yet");
 }
 
 /* a command and its text go, and the toolchain that it found stays */

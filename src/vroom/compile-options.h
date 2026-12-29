@@ -26,8 +26,6 @@
 namespace vroom
 {
 
-template <class T> using List = common::Owned<common::vector<T>>;
-
 /* the source's bytes, when the front end is not to read them from its path */
 struct SourceText {
     const char *text = nullptr;

@@ -23,8 +23,6 @@
 namespace vroom
 {
 
-template <class T> using List = common::Owned<common::vector<T>>;
-
 namespace
 {
 constexpr uint32_t header_size = common::VarchiveHeaderSize;
@@ -59,16 +57,6 @@ struct Archive {
 };
 } // namespace
 
-static Status refuse(Archive &archive,
-                     std::initializer_list<std::string_view> message)
-{
-    archive.result.diagnostics.add(
-        {.severity = Severity::Error,
-         .id = "archive",
-         .message = archive.storage.text_join(message)});
-    return Status::Failed;
-}
-
 /* ---- the members ---- */
 
 static Status member_read(Archive &archive, std::string_view path)
@@ -79,8 +67,8 @@ static Status member_read(Archive &archive, std::string_view path)
     if (status != Status::Ok)
         return status;
     if (!contents) {
-        refuse(archive, {path, ": no such file"});
-        return Status::SystemFailed;
+        return refuse(archive.result.diagnostics, Status::SystemFailed,
+                      "archive", {path, ": no such file"});
     }
     if (archive.job.thin &&
         common::archive_format_detect(contents->data(), contents->size()) !=
@@ -97,7 +85,8 @@ static Status member_read(Archive &archive, std::string_view path)
     case ObjectReading::NoObject:
         break;
     case ObjectReading::Damaged:
-        return refuse(archive, {path, ": damaged object file"});
+        return refuse(archive.result.diagnostics, Status::Failed, "archive",
+                      {path, ": damaged object file"});
     case ObjectReading::Unsupported:
         return unimplemented(
             archive.result.diagnostics,
@@ -207,7 +196,7 @@ static Status names_make(Archive &archive)
         member.name = archive.job.thin ? thin_name(archive, member.path)
                                        : file_name(member.path);
         if (member.name.empty())
-            return refuse(archive,
+            return refuse(archive.result.diagnostics, Status::Failed, "archive",
                           {member.path, ": its place cannot be told from the "
                                         "archive's: the job names no whole "
                                         "directory"});
@@ -473,10 +462,12 @@ static Status archive_make(Archive &archive, const StopFlag *stop)
 {
     const ArchiveJob &job = archive.job;
     if (job.thin && job.format != ArchiveFormat::Gnu)
-        return refuse(archive, {"only GNU's format has thin archives"});
+        return refuse(archive.result.diagnostics, Status::Failed, "archive",
+                      {"only GNU's format has thin archives"});
     if (job.thin && job.output.empty())
-        return refuse(archive, {"a thin archive needs a name: its members "
-                                "are found from there"});
+        return refuse(archive.result.diagnostics, Status::Failed, "archive",
+                      {"a thin archive needs a name: its members "
+                       "are found from there"});
     for (const std::string_view path : job.members) {
         if (stop_requested(stop))
             return Status::Cancelled;
@@ -486,7 +477,8 @@ static Status archive_make(Archive &archive, const StopFlag *stop)
     }
     if (job.format == ArchiveFormat::Microsoft) {
         if (archive.members.size() > UINT16_MAX)
-            return refuse(archive, {"too many members for this format"});
+            return refuse(archive.result.diagnostics, Status::Failed, "archive",
+                          {"too many members for this format"});
         repeated_drop(archive);
     }
     if (const Status status = names_make(archive); status != Status::Ok)

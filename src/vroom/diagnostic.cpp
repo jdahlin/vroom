@@ -54,6 +54,16 @@ void Diagnostics::add(const Diagnostic &diagnostic)
         error_seen = true;
 }
 
+Status refuse(Diagnostics &diagnostics, Status status, std::string_view id,
+              std::initializer_list<std::string_view> message)
+{
+    Storage text;
+    diagnostics.add({.severity = Severity::Error,
+                     .id = id,
+                     .message = text.text_join(message)});
+    return status;
+}
+
 Status unimplemented(Diagnostics &diagnostics, std::string_view operation)
 {
     diagnostics.add({.severity = Severity::Error,

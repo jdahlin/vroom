@@ -178,29 +178,24 @@ static std::string_view part_name(ToolchainPart part)
     return "no Windows SDK was";
 }
 
-static void append(common::Buffer &text, std::string_view part)
-{
-    common::buffer_append(&text, part.data(), part.size());
-}
-
 std::string_view toolchain_missing(const Toolchain &toolchain,
                                    ToolchainPart part, Storage &storage)
 {
     common::Buffer text = {};
-    append(text, part_name(part));
-    append(text, " found; looked in ");
+    common::buffer_append(&text, part_name(part));
+    common::buffer_append(&text, " found; looked in ");
     uint32_t count = 0;
     bool is_there = false;
     for (const Candidate &candidate : toolchain.candidates) {
         if (candidate.part != part)
             continue;
         is_there = is_there || candidate.verdict == Verdict::Used;
-        append(text, count++ ? ", " : "");
-        append(text, candidate.path);
+        common::buffer_append(&text, count++ ? ", " : "");
+        common::buffer_append(&text, candidate.path);
         if (candidate.verdict == Verdict::Incomplete) {
-            append(text, " (which has no ");
-            append(text, candidate.lacks);
-            append(text, ")");
+            common::buffer_append(&text, " (which has no ");
+            common::buffer_append(&text, candidate.lacks);
+            common::buffer_append(&text, ")");
         }
     }
     std::string_view message;

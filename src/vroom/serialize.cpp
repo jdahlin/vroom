@@ -1,6 +1,5 @@
 /*
- * serialize.cpp: a job as bytes, and its keys (vroom/serialize.h).
- * Reading one back is a stub.
+ * serialize.cpp: the bytes that keys are digests of (vroom/serialize.h).
  *
  * A string or an array is its length and its elements, a variant its index and
  * its value, an optional whether it has one and which, so no two different jobs have the same bytes.
@@ -10,6 +9,7 @@
 #include <optional>
 #include <type_traits>
 
+#include "common/buffer.h"
 #include "common/digest.h"
 #include "job-fields.h"
 
@@ -92,12 +92,6 @@ static uint64_t key_make(const CompileJob &job, std::string_view build,
     return key;
 }
 
-void compile_job_write(const CompileJob &job, common::Buffer &bytes)
-{
-    FieldWriter writer(bytes, Effect::Nothing);
-    fields_visit(writer, job);
-}
-
 uint64_t compile_job_key(const CompileJob &job, std::string_view build)
 {
     return key_make(job, build, Effect::AfterHeaders);
@@ -118,13 +112,6 @@ uint64_t toolchain_key(const ToolchainRequest &request,
     const uint64_t key = common::digest_xxh3(bytes.p, bytes.n);
     common::buffer_release(&bytes);
     return key;
-}
-
-Status compile_job_read(common::VspanRange<const uint8_t> /*bytes*/,
-                        Storage & /*storage*/, CompileJob & /*job*/,
-                        Diagnostics &diagnostics)
-{
-    return unimplemented(diagnostics, "reading a job from bytes");
 }
 
 } // namespace vroom

@@ -10,16 +10,6 @@
 namespace vroom
 {
 
-static Status refuse(Diagnostics &diagnostics, std::string_view message,
-                     std::string_view name)
-{
-    Storage text;
-    diagnostics.add({.severity = Severity::Error,
-                     .id = "unsupported-by-target",
-                     .message = text.text_join({message, ": '", name, "'"})});
-    return Status::Failed;
-}
-
 /* what the front ends have for an architecture and its system */
 struct TargetRow {
     Architecture architecture = Architecture::X64;
@@ -132,12 +122,14 @@ static Status x64_find(CompileTarget &found, bool general_registers_only,
     if (!target.cpu.empty())
         found.cpu = target.cpu;
     if (!x86_cpu_find(found.cpu, found.features))
-        return refuse(diagnostics, "unknown processor", found.cpu);
+        return refuse(diagnostics, Status::Failed, "unsupported-by-target",
+                      {"unknown processor", ": '", found.cpu, "'"});
     const std::string_view tuning =
         target.tuning.empty() ? found.cpu : target.tuning;
     X86Features unused = {};
     if (tuning != "generic" && !x86_cpu_find(tuning, unused))
-        return refuse(diagnostics, "unknown processor to tune for", tuning);
+        return refuse(diagnostics, Status::Failed, "unsupported-by-target",
+                      {"unknown processor to tune for", ": '", tuning, "'"});
     found.tuning = x64::tuning_of(tuning);
 
     for (uint32_t i = 0; i < target.features.size(); i++) {
@@ -147,7 +139,8 @@ static Status x64_find(CompileTarget &found, bool general_registers_only,
         const int bit = x86_feature_of(name);
         if (bit < 0 ||
             !x86_feature_has(x86_cli_valid, static_cast<unsigned>(bit)))
-            return refuse(diagnostics, "unknown processor feature", word);
+            return refuse(diagnostics, Status::Failed, "unsupported-by-target",
+                          {"unknown processor feature", ": '", word, "'"});
         if (!is_said_again(target.features, i))
             x86_feature_set(found, static_cast<unsigned>(bit),
                             word.starts_with('+'));
@@ -209,7 +202,8 @@ static Status wasm_find(CompileTarget &found, Diagnostics &diagnostics)
     else if (cpu == "bleeding-edge")
         found.wasm_features = wasm::features_bleeding_edge;
     else
-        return refuse(diagnostics, "unknown processor", cpu);
+        return refuse(diagnostics, Status::Failed, "unsupported-by-target",
+                      {"unknown processor", ": '", cpu, "'"});
     return Status::Ok;
 }
 

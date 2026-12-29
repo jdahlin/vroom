@@ -17,8 +17,7 @@ struct Executor::Work {
     Work *next = nullptr; /* in the list of those that ended */
 };
 
-Executor::Executor(const ExecutorOptions &given)
-    : options(given), session(given.session)
+Executor::Executor(Session &its_session) : session(its_session)
 {
 }
 
@@ -63,11 +62,8 @@ void Executor::work_run(void *work_pointer)
     port::cond_signal(&owner.ended);
 }
 
-Status Executor::submit(uint64_t id, const CompileJob &job,
-                        const StopFlag *stop, Diagnostics &diagnostics)
+void Executor::submit(uint64_t id, const CompileJob &job, const StopFlag *stop)
 {
-    if (options.isolation == Isolation::WorkerProcesses)
-        return unimplemented(diagnostics, "compiling in worker processes");
     Work *work = value_make<Work>(Work{.owner = this,
                                        .job = &job,
                                        .stop = stop,
@@ -77,7 +73,6 @@ Status Executor::submit(uint64_t id, const CompileJob &job,
         running++;
     }
     port::task_spawn(work_run, work);
-    return Status::Ok;
 }
 
 std::optional<Completion> Executor::wait_one()

@@ -20,9 +20,13 @@
 #include "common/allocator.h"
 #include "common/block-arena.h"
 #include "common/span.h"
+#include "common/vector.h"
 
 namespace vroom
 {
+
+/* an array that grows and frees its memory: what working lists are */
+template <class T> using List = common::Owned<common::vector<T>>;
 
 class Storage
 {

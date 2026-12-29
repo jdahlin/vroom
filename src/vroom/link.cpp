@@ -28,8 +28,6 @@
 namespace vroom
 {
 
-template <class T> using List = common::Owned<common::vector<T>>;
-
 /* ---- what is read ---- */
 
 namespace
@@ -230,16 +228,6 @@ static void linker_enter(void *context)
                       link->listing.stream, link->host);
 }
 
-static Status refuse(LinkResult &result, Status status,
-                     std::initializer_list<std::string_view> message)
-{
-    Storage text;
-    result.diagnostics.add({.severity = Severity::Error,
-                            .id = "linker",
-                            .message = text.text_join(message)});
-    return status;
-}
-
 /* whether a file that the job names could not be found: no wrong program */
 static bool lacks_input(const Link &link, const Dependencies &found)
 {
@@ -251,17 +239,20 @@ static bool lacks_input(const Link &link, const Dependencies &found)
 
 static Status stages_run(Link &link,
                          common::VspanRange<const LinkObject> objects,
-                         LinkResult &result, bool &shared_is_whole)
+                         uint32_t threads, LinkResult &result,
+                         bool &shared_is_whole)
 {
     /* (the linkers differ in what they do then) */
     if (link.job.inputs.empty())
-        return refuse(result, Status::Failed, {"no input files"});
+        return refuse(result.diagnostics, Status::Failed, "linker",
+                      {"no input files"});
     if (link.job.options.output.empty())
-        return refuse(result, Status::Failed, {"the output has no name"});
+        return refuse(result.diagnostics, Status::Failed, "linker",
+                      {"the output has no name"});
     Storage storage;
     List<std::string_view> names;
     inputs_name(link, objects, storage, names);
-    if (const Status status = link_words_make(link.job, names, storage,
+    if (const Status status = link_words_make(link.job, names, threads, storage,
                                               link.words, result.diagnostics);
         status != Status::Ok)
         return status;
@@ -271,13 +262,13 @@ static Status stages_run(Link &link,
         !directory.empty()) {
         place = port::Directory(storage.text_copy(directory).data());
         if (!place)
-            return refuse(result, Status::SystemFailed,
+            return refuse(result.diagnostics, Status::SystemFailed, "linker",
                           {"cannot open the directory '", directory,
                            "': ", strerror(errno)});
         link.directory = place.dir();
     }
     if (!link.messages.open() || !link.listing.open())
-        return refuse(result, Status::SystemFailed,
+        return refuse(result.diagnostics, Status::SystemFailed, "linker",
                       {"cannot make a scratch file: ", strerror(errno)});
     Recorder recorder(result.dependencies);
     link.host.context = &recorder;
@@ -305,18 +296,18 @@ static Status stages_run(Link &link,
         return lacks_input(link, result.dependencies) ? Status::SystemFailed
                                                       : Status::Failed;
     if (!is_read)
-        return refuse(result, Status::SystemFailed,
+        return refuse(result.diagnostics, Status::SystemFailed, "linker",
                       {"cannot read a scratch file: ", strerror(errno)});
     return Status::Ok;
 }
 
 LinkResult link_run(const LinkJob &job,
                     common::VspanRange<const LinkObject> objects,
-                    bool &shared_is_whole)
+                    uint32_t threads, bool &shared_is_whole)
 {
     LinkResult result;
     Link link(job);
-    result.status = stages_run(link, objects, result, shared_is_whole);
+    result.status = stages_run(link, objects, threads, result, shared_is_whole);
     return result;
 }
 

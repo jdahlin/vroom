@@ -10,6 +10,7 @@
 #ifndef VCC_VROOM_DIAGNOSTIC_H
 #define VCC_VROOM_DIAGNOSTIC_H
 
+#include <initializer_list>
 #include <stdint.h>
 #include <string_view>
 
@@ -26,13 +27,11 @@ enum class Severity : uint8_t { Note, Remark, Warning, Error, Fatal };
    Only Ok and Failed follow from the input alone, and may be cached */
 enum class Status : uint8_t {
     Ok,
-    Failed,         /* the input is wrong: at least one error says how */
-    SystemFailed,   /* the surroundings: unreadable file, full disk, memory */
-    Cancelled,      /* the caller's StopFlag */
-    InternalError,  /* a bug of ours, reported; see Session::usable */
-    Crashed,        /* the worker process ended: only from an Executor */
-    PrefixMismatch, /* the unit does not fit the prefix: compile it alone */
-    Unimplemented   /* a part of this library that is still a stub */
+    Failed,        /* the input is wrong: at least one error says how */
+    SystemFailed,  /* the surroundings: unreadable file, full disk, memory */
+    Cancelled,     /* the caller's StopFlag */
+    InternalError, /* a bug of ours, reported; see Session::usable */
+    Unimplemented  /* a part of this library that is still a stub */
 };
 
 /* Where a diagnostic points.  An empty path: at no source text (a wrong
@@ -106,6 +105,10 @@ class Diagnostics
     common::Owned<common::vector<Diagnostic>> records;
     bool error_seen = false;
 };
+
+/* Adds an error of these parts, as one text, and returns `status` */
+Status refuse(Diagnostics &diagnostics, Status status, std::string_view id,
+              std::initializer_list<std::string_view> message);
 
 /* A stub's answer: an error that names `operation`, and the status to return.
    Every use is a part of the library left to write */

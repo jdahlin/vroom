@@ -26,8 +26,6 @@
 namespace vroom
 {
 
-template <class T> using List = common::Owned<common::vector<T>>;
-
 static constexpr std::string_view first_line = "VROOMPCH 1\n";
 
 struct InputState {
@@ -35,19 +33,11 @@ struct InputState {
     uint64_t digest = 0;
 };
 
-static const char *whole_path(std::string_view directory, std::string_view path,
-                              Storage &storage)
-{
-    if (directory.empty() || path_is_whole(path))
-        return storage.text_copy(path).data();
-    return storage.text_join({directory, "/", path}).data();
-}
-
 /* without links, so that it means the same in every directory */
 static std::string_view real_path(std::string_view directory,
                                   std::string_view path, Storage &storage)
 {
-    const char *whole = whole_path(directory, path, storage);
+    const char *whole = path_in(directory, path, storage);
     std::array<char, PATH_MAX> real{};
     return port::path_real(whole, real.data()) ? storage.text_copy(real.data())
                                                : std::string_view(whole);

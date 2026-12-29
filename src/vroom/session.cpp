@@ -1,9 +1,8 @@
-/*
- * session.cpp: the session and its jobs (vroom/session.h).
- * run(), compile(), link() and archive() are written.
- */
+/* session.cpp: the session and its jobs (vroom/session.h). */
 #include "vroom/session.h"
 
+#include <atomic>
+#include <optional>
 #include <utility>
 
 #include "compile.h"
@@ -11,17 +10,25 @@
 #include "archive.h"
 #include "link.h"
 #include "path.h"
+#include "vroom/executor.h"
 #include "vroom/kept.h"
-#include "vroom/prefix.h"
 #include "vroom/serialize.h"
 
 namespace vroom
 {
 
-/* why no job may start now; Ok: it may */
-Status Session::refused(const StopFlag *stop) const
+/* (what jobs share is the process's, so this is too) */
+static std::atomic<bool> shared_is_whole = true;
+
+bool Session::usable()
 {
-    if (!usable())
+    return shared_is_whole;
+}
+
+/* why no job may start now; Ok: it may */
+static Status refused(const StopFlag *stop)
+{
+    if (!Session::usable())
         return Status::InternalError;
     return stop_requested(stop) ? Status::Cancelled : Status::Ok;
 }
@@ -37,12 +44,21 @@ void Session::files_changed(
 
 CompileResult Session::compile(const CompileJob &job, const StopFlag *stop)
 {
+    return compile_as(job, stop, false);
+}
+
+/* `is_last`: the process compiles nothing beside it or after it */
+CompileResult Session::compile_as(const CompileJob &job, const StopFlag *stop,
+                                  bool is_last)
+{
     CompileResult result;
     result.status = refused(stop);
     if (result.status != Status::Ok)
         return result;
     bool is_whole = true;
-    result = compile_run(job, stop, is_whole);
+    result = compile_run(
+        job, {.stop = stop, .threads = options.job_threads, .is_last = is_last},
+        is_whole);
     if (!is_whole)
         shared_is_whole = false;
     return result;
@@ -67,7 +83,7 @@ LinkResult Session::link(const LinkJob &job,
         return result;
     }
     bool is_whole = true;
-    result = link_run(job, objects, is_whole);
+    result = link_run(job, objects, options.job_threads, is_whole);
     if (!is_whole)
         shared_is_whole = false;
     return result;
@@ -140,34 +156,56 @@ Result<PreparedCommand> Session::prepare(Invocation invocation)
     return result;
 }
 
-Status Session::run(Invocation invocation, const Reporter &reporter,
-                    const StopFlag *stop)
+/* the compiles at once, each reported when those before it are */
+static Status compiles_run(Session &session,
+                           common::VspanRange<const CompileJob> jobs,
+                           const Reporter &reporter, const StopFlag *stop,
+                           Kept<CompileResult> &results)
 {
-    const Result<PreparedCommand> prepared = prepare(std::move(invocation));
-    if (reporter.prepared)
-        reporter.prepared(reporter.context, prepared.diagnostics);
-    if (prepared.status != Status::Ok)
-        return prepared.status;
-    return run(prepared.value, reporter, stop);
+    Executor executor(session);
+    List<bool> has_ended;
+    for (const CompileJob &job : jobs) {
+        executor.submit(results.size(), job, stop);
+        results.add(CompileResult());
+        has_ended.push_back(false);
+    }
+    Status status = Status::Ok;
+    uint32_t next = 0; /* to report */
+    while (std::optional<Completion> ended = executor.wait_one()) {
+        const auto which = static_cast<uint32_t>(ended->id);
+        results[which] = std::move(ended->result);
+        has_ended[which] = true;
+        for (; next < has_ended.size() && has_ended[next]; next++) {
+            if (reporter.compiled)
+                reporter.compiled(reporter.context, jobs.begin()[next],
+                                  results[next]);
+            if (status == Status::Ok)
+                status = results[next].status;
+        }
+    }
+    return status;
 }
 
 Status Session::run(const PreparedCommand &command, const Reporter &reporter,
                     const StopFlag *stop)
 {
-    Status status = Status::Ok;
-    /* (one after the other, until compile() gives any object) */
     const Plan &plan = command.plan;
     Kept<CompileResult> results; /* the link reads their bytes */
-    for (const CompileJob &job : plan.compiles) {
-        const CompileResult &result = results.add(compile(job, stop));
+    Status status = Status::Ok;
+    if (plan.compiles.size() == 1) {
+        /* (on this thread: a pool would cost a small compile more) */
+        const CompileJob &job = plan.compiles[0];
+        const CompileResult &result =
+            results.add(compile_as(job, stop, options.one_command));
         if (reporter.compiled)
             reporter.compiled(reporter.context, job, result);
-        if (status == Status::Ok)
-            status = result.status;
+        status = result.status;
+    } else {
+        status = compiles_run(*this, plan.compiles, reporter, stop, results);
     }
     if (!plan.link || status != Status::Ok)
         return status;
-    common::Owned<common::vector<LinkObject>> objects;
+    List<LinkObject> objects;
     for (const PlannedLinkInput &input : plan.link->inputs) {
         LinkObject object;
         if (const auto *compiled = std::get_if<CompiledInput>(&input))
@@ -179,16 +217,6 @@ Status Session::run(const PreparedCommand &command, const Reporter &reporter,
     if (reporter.linked)
         reporter.linked(reporter.context, *plan.link, result);
     return result.status;
-}
-
-Status Prefix::open(const CompileJob & /*like*/, Diagnostics &diagnostics)
-{
-    return unimplemented(diagnostics, "sharing headers");
-}
-
-CompileResult Prefix::compile_with(const CompileJob &job) const
-{
-    return session->compile(job);
 }
 
 } // namespace vroom

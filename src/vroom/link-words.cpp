@@ -388,7 +388,7 @@ static void mach_words(Writer &writer, const MachLinkOptions &mach)
 
 Status link_words_make(const LinkJob &job,
                        common::VspanRange<const std::string_view> object_names,
-                       Storage &storage, LinkWords &to,
+                       uint32_t threads, Storage &storage, LinkWords &to,
                        Diagnostics &diagnostics)
 {
     Writer writer(job, object_names, storage, to);
@@ -396,6 +396,8 @@ Status link_words_make(const LinkJob &job,
     if (const auto *elf = std::get_if<ElfLinkOptions>(&format)) {
         to.format = ld::LinkFormat::Elf;
         elf_words(writer, *elf);
+        if (threads)
+            writer.number("--threads=", threads);
     } else if (const auto *mach = std::get_if<MachLinkOptions>(&format)) {
         to.format = ld::LinkFormat::MachO;
         mach_words(writer, *mach);

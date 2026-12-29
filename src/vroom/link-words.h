@@ -27,12 +27,13 @@ struct LinkWords {
     common::Owned<common::vector<const char *>> words;
 };
 
-/* `object_names`: by input, what the words call a CompiledInput.  The words are
+/* `threads`: 0: the linker's choice.  `object_names`: by input, what the words call a CompiledInput.  The words are
    in `storage` */
 [[nodiscard]] Status
 link_words_make(const LinkJob &job,
                 common::VspanRange<const std::string_view> object_names,
-                Storage &storage, LinkWords &to, Diagnostics &diagnostics);
+                uint32_t threads, Storage &storage, LinkWords &to,
+                Diagnostics &diagnostics);
 
 } // namespace vroom
 #endif

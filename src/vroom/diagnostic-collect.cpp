@@ -11,8 +11,6 @@
 namespace vroom
 {
 
-template <class T> using List = common::Owned<common::vector<T>>;
-
 /* ---- records ---- */
 
 static std::string_view text_of(const char *text)

@@ -8,11 +8,13 @@
  * What a command means is command/clang's, what it does is vroom/'s; what is
  * wrong with either is repaired there.  Beside v++, which it is to replace.
  */
+#include <array>
 #include <stdio.h>
 
 #include "command/clang.h"
 #include "command/response-file.h"
 #include "ld/usage.h"
+#include "port/clock.h"
 #include "port/fd.h"
 #include "port/file.h"
 #include "port/resources.h"
@@ -47,6 +49,16 @@ class Console
     {
         common::Buffer text = {};
         command::clang::diagnostics_print(diagnostics, look, surface, text);
+        write(standard_error, text);
+    }
+    void time_say(double seconds)
+    {
+        std::array<char, 64> line = {};
+        const int size =
+            snprintf(line.data(), line.size(), ": %.1f ms\n", seconds * 1e3);
+        common::Buffer text = {};
+        common::buffer_append(&text, surface.program);
+        common::buffer_append(&text, line.data(), static_cast<size_t>(size));
         write(standard_error, text);
     }
     /* of a source: with how many there were */
@@ -204,8 +216,8 @@ Status command_run(command::ParsedCommand &parsed, std::string_view triple,
 {
     vroom::Invocation &invocation = *parsed.invocation();
     standard_input_give(invocation);
-    vroom::Session session({.threads = static_cast<int>(parsed.threads),
-                            .lifetime = vroom::Lifetime::OneCommand});
+    vroom::Session session(
+        {.one_command = true, .job_threads = parsed.threads});
     const vroom::Result<vroom::PreparedCommand> prepared =
         session.prepare(std::move(invocation));
     console.say(prepared.diagnostics);
@@ -228,7 +240,6 @@ int exit_status(Status status)
     case Status::Ok:
         return 0;
     case Status::InternalError:
-    case Status::Crashed:
         return 70; /* (EX_SOFTWARE, as clang) */
     default:
         return 1;
@@ -242,6 +253,7 @@ int program_run(int count, char **arguments)
     vroom::Files files({.directory = process.line.directory});
     vroom::Diagnostics diagnostics;
     common::Owned<common::vector<std::string_view>> words;
+    const double start = port::clock_seconds();
     const Status expanded = command::response_files_expand(
         command::Dialect::Clang, process.words, files, process.storage,
         diagnostics, words);
@@ -261,6 +273,8 @@ int program_run(int count, char **arguments)
         status = answer(*parsed.query(), process.line.directory, console);
     else if (status == Status::Ok)
         status = command_run(parsed, process.line.default_target, console);
+    if (parsed.show_time)
+        console.time_say(port::clock_seconds() - start);
     if (status == Status::Ok && !console.all_written())
         status = Status::SystemFailed;
     return exit_status(status);

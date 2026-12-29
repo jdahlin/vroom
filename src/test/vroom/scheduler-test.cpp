@@ -122,7 +122,7 @@ class Scheduler
         links_connect();
 
         vroom::Kept<vroom::CompileResult> results; /* links read their bytes */
-        vroom::Executor executor({});
+        vroom::Executor executor(session);
         vroom::Diagnostics diagnostics;
         uint32_t next = 0, running = 0;
         while (next < units.size() || running) {
@@ -131,8 +131,8 @@ class Scheduler
                 if (const Bytes *object = store.find(units[unit].key)) {
                     counts.reused++;
                     object_give(unit, *object, diagnostics);
-                } else if (executor.submit(unit, *units[unit].job, stop,
-                                           diagnostics) == vroom::Status::Ok) {
+                } else {
+                    executor.submit(unit, *units[unit].job, stop);
                     running++;
                 }
                 continue;
@@ -419,12 +419,10 @@ void leaves_jobs()
     Scheduler scheduler;
     if (!build_add(scheduler, false))
         return;
-    vroom::Executor executor({});
-    vroom::Diagnostics diagnostics;
+    vroom::Session session({});
+    vroom::Executor executor(session);
     for (uint32_t i = 0; i < 100; i++)
-        check(executor.submit(i, scheduler.job(i % 3), nullptr, diagnostics) ==
-                  vroom::Status::Ok,
-              "a job is queued");
+        executor.submit(i, scheduler.job(i % 3), nullptr);
     check(executor.wait_one().has_value(), "one of them ends");
 }
 

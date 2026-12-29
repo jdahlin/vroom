@@ -24,6 +24,7 @@
 #include "command/command.h"
 #include "common/digest.h"
 #include "driver/driver.h"
+#include "frontend/pp/pp.h"
 #include "port/file.h"
 #include "port/path.h"
 #include "vroom/executor.h"
@@ -217,6 +218,10 @@ class Prepared
             command.value.plan.compiles.size() == 1)
             job = command.value.plan.compiles[0];
     }
+    const vroom::PreparedCommand &whole() const
+    {
+        return command.value;
+    }
     vroom::CompileJob job;
 
   private:
@@ -242,6 +247,16 @@ void new_run(vroom::Session &session, std::string_view line, Made &made,
         messages.push_back('\n');
     }
     files_take(made);
+}
+
+void file_make(const char *name, std::string_view text)
+{
+    vroom::Storage storage;
+    const int file = port::file_create(output_path(name, storage), 0666);
+    check(file >= 0 && port::file_write_all(file, text.data(), text.size()),
+          "a source is written");
+    if (file >= 0)
+        port::file_close(file);
 }
 
 /* ---- the same bytes ---- */
@@ -671,12 +686,10 @@ void in_parallel()
         one.job.source.outputs.main = {};
         alone.add(session.compile(one.job));
     }
-    vroom::Executor executor({});
-    vroom::Diagnostics diagnostics;
+    vroom::Executor executor(session);
     for (uint32_t i = 0; i < rounds * lines.size(); i++)
-        check(executor.submit(i, prepared[i % static_cast<uint32_t>(lines.size())].job, nullptr,
-                              diagnostics) == vroom::Status::Ok,
-              "a job is taken");
+        executor.submit(
+            i, prepared[i % static_cast<uint32_t>(lines.size())].job, nullptr);
     uint32_t count = 0;
     while (const auto ended = executor.wait_one()) {
         const size_t which = ended->id % lines.size();
@@ -689,6 +702,87 @@ void in_parallel()
         count++;
     }
     check(count == rounds * lines.size(), "each comes back");
+}
+
+/* what a session keeps is of the files, not of the jobs: a thousandth compile
+   of a file takes no more memory than its second left */
+void memory_stands_still()
+{
+    file_make("grows.h", "enum { million = 1'000'000 };\n"
+                         "constexpr int plain() { return 'x'; } // 1'a\n");
+    file_make("grows.cpp", "#include \"grows.h\"\n"
+                           "#define JOIN(a, b) a##b\n"
+                           "int JOIN(so, me)() { return 1'000 + million; }\n"
+                           "const char *when = __DATE__, *at = __FILE__;\n");
+    file_make("grows.c", "#include \"grows.h\"\n#define S(x) #x\n"
+                         "const char *text = S(a b);\n");
+    file_make("grows.S", "#define VALUE 3\n.long VALUE\n");
+    static constexpr auto lines = std::to_array<std::string_view>({
+        "clang++ -std=c++20 -DONE=1 -c grows.cpp",
+        "clang -std=c2x -DONE=1 -Dconstexpr=static -c grows.c",
+        "clang -c grows.S",
+        "clang++ -std=c++20 -E -dD grows.cpp",
+    });
+    vroom::Session session(no_machine());
+    for (const std::string_view line : lines) {
+        Prepared prepared(session, line);
+        prepared.job.source.outputs.main = {};
+        size_t kept = 0;
+        for (uint32_t round = 0; round < 8; round++) {
+            check(session.compile(prepared.job).status == vroom::Status::Ok,
+                  "it compiles", line);
+            if (round == 1)
+                kept = pp::memory_kept();
+        }
+        check(pp::memory_kept() == kept, "a compile again keeps nothing", line);
+    }
+}
+
+/* threads are how a job is done, not what it gives */
+void threads_change_nothing()
+{
+    vroom::Session one(no_machine());
+    vroom::Session many({.job_threads = 4, .system = {.disk = false}});
+    const Prepared prepared(one, "clang++ -std=c++20 -O2 -c @unit.cpp");
+    vroom::CompileJob job = prepared.job;
+    job.source.outputs.main = {};
+    const vroom::CompileResult before = one.compile(job);
+    const vroom::CompileResult after = many.compile(job);
+    check(before.status == vroom::Status::Ok && !before.output.empty() &&
+              text_of(before.output) == text_of(after.output),
+          "the object is the same with four threads");
+}
+
+struct Order {
+    const vroom::Plan *plan = nullptr;
+    uint32_t next = 0;
+    uint32_t wrong = 0;
+};
+void order_note(void *context, const vroom::CompileJob &job,
+                const vroom::CompileResult &result)
+{
+    auto *order = static_cast<Order *>(context);
+    if (&job != &order->plan->compiles[order->next++])
+        order->wrong++;
+    /* (the second alone is wrong) */
+    if ((result.status == vroom::Status::Ok) == (order->next == 2))
+        order->wrong++;
+}
+
+/* a command's sources, compiled at once, are reported as they were given */
+void command_in_order()
+{
+    vroom::Session session(no_machine());
+    file_make("bad.c", "int x = ;\n");
+    file_make("small.c", "int y;\n");
+    const Prepared prepared(session, "clang -std=c2x -Dconstexpr=static -c "
+                                     "grows.c bad.c @unit.c small.c");
+    const vroom::PreparedCommand &command = prepared.whole();
+    Order order = {.plan = &command.plan};
+    check(session.run(command, {.context = &order, .compiled = order_note}) ==
+                  vroom::Status::Failed &&
+              order.next == 4 && !order.wrong,
+          "each source is reported in its place");
 }
 
 } // namespace
@@ -722,6 +816,9 @@ int main(int count, char **arguments)
     surroundings();
     dependencies();
     in_parallel();
+    memory_stands_still();
+    threads_change_nothing();
+    command_in_order();
     if (failures)
         fprintf(stderr, "compile-test: %d failed\n", failures);
     return failures != 0;

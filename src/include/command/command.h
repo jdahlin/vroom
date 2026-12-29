@@ -85,7 +85,7 @@ struct ParsedCommand {
     Presentation presentation;
     bool print_jobs = false; /* -v, -###: show what is run */
     bool run_jobs = true;    /* false: -### */
-    bool show_times = false; /* what each job took */
+    bool show_time = false;  /* what the command took */
     uint32_t threads = 0;    /* that one job may use; 0: the session's choice */
     vroom::Storage storage;  /* of the paths of `presentation` */
 

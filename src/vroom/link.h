@@ -15,11 +15,11 @@
 namespace vroom
 {
 
-/* `objects`: by input; every CompiledInput has one.  `shared_is_whole` becomes
+/* `threads`: an ELF link's; 0: the budget.  `objects`: by input; every CompiledInput has one.  `shared_is_whole` becomes
    false when no link may be run in this process any more */
 [[nodiscard]] LinkResult link_run(const LinkJob &job,
                                   common::VspanRange<const LinkObject> objects,
-                                  bool &shared_is_whole);
+                                  uint32_t threads, bool &shared_is_whole);
 
 } // namespace vroom
 #endif

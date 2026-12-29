@@ -21,6 +21,7 @@
 #include "codegen/emit.h"
 #include "common/buffer.h"
 #include "common/digest.h"
+#include "frontend/cplusplus/owned.h"
 #include "common/fail.h"
 #include "common/hash-table.h"
 #include "compile-options.h"
@@ -30,6 +31,7 @@
 #include "job-boundary.h"
 #include "obj/obj.h"
 #include "output-files.h"
+#include "path.h"
 #include "scratch-file.h"
 #include "port/file.h"
 #include "port/path.h"
@@ -101,6 +103,7 @@ struct Compile {
     CompileJob job;
     CompileResult &result;
     bool precompiles;
+    uint32_t threads = 1; /* the code generator's */
     CompileTarget target;
     Storage storage;
 
@@ -134,16 +137,6 @@ struct Compile {
     }
 };
 } // namespace
-
-static Status refuse(Compile &compile, Status status, std::string_view id,
-                     std::initializer_list<std::string_view> message)
-{
-    Storage text;
-    compile.result.diagnostics.add({.severity = Severity::Error,
-                                    .id = id,
-                                    .message = text.text_join(message)});
-    return status;
-}
 
 static void bytes_add(List<uint8_t> &to, const void *from, size_t size)
 {
@@ -193,16 +186,6 @@ static bool stream_read(const char *path, List<char> &text)
     return got == 0;
 }
 
-/* `path` as the host's calls take it */
-static const char *disk_path(Compile &compile, std::string_view path)
-{
-    const std::string_view whole = compile.storage.text_copy(path);
-    const std::string_view directory = compile.job.place.directory;
-    if (directory.empty() || port::path_is_absolute(whole.data()))
-        return whole.data();
-    return compile.storage.text_join({directory, "/", whole}).data();
-}
-
 /* the assembler reads a .s itself, and reads ahead of its end */
 static constexpr size_t source_padding = 64;
 
@@ -221,9 +204,11 @@ static Status source_read(Compile &compile)
             std::string_view(compile.source.text, compile.source.size));
     } else {
         if (source.path == "-")
-            return refuse(compile, Status::Failed, "source-unreadable",
+            return refuse(compile.result.diagnostics, Status::Failed,
+                          "source-unreadable",
                           {"the text of standard input was not given"});
-        const char *path = disk_path(compile, source.path);
+        const char *path =
+            path_in(compile.job.place.directory, source.path, compile.storage);
         port::FileStat information{};
         const bool is_there = !port::path_stat(path, &information);
         /* (a missing one too: the message is made here) */
@@ -236,7 +221,8 @@ static Status source_read(Compile &compile)
             const char *reason = is_there ? strerror(EISDIR) : strerror(ENOENT);
             if (is_there && !port::mode_is_directory(information.st_mode))
                 reason = strerror(errno);
-            return refuse(compile, Status::SystemFailed, "source-unreadable",
+            return refuse(compile.result.diagnostics, Status::SystemFailed,
+                          "source-unreadable",
                           {"cannot read '", source.path, "': ", reason});
         }
     }
@@ -314,7 +300,7 @@ static void assemble_wasm(Compile &compile, const SourceText &text)
                             &compile.wasm_object_size, message.data(),
                             message.size())) {
         compile.failed = true;
-        refuse(compile, Status::Failed, "assembler",
+        refuse(compile.result.diagnostics, Status::Failed, "assembler",
                {options.file_name, ":", std::string_view(message.data())});
         return;
     }
@@ -406,6 +392,7 @@ static void compile_code(Compile &compile)
     cc::Options options =
         generator_options(job, compile.target, compile.setup, compile.scratch,
                           emit, compile.storage);
+    options.nthreads = static_cast<int>(compile.threads);
     if (compile.workspace) {
         options.as = compile.workspace->assembler;
         options.obj = compile.workspace->object;
@@ -516,7 +503,9 @@ static uint64_t file_digest(Compile &compile, const char *path)
     }
     port::MappedFile mapping;
     port::FileStat information{};
-    if (!port::file_map(disk_path(compile, path), &mapping, &information))
+    if (!port::file_map(
+            path_in(compile.job.place.directory, path, compile.storage),
+            &mapping, &information))
         return 0;
     return common::digest_xxh3(mapping.p, mapping.n);
 }
@@ -645,7 +634,8 @@ static Status unit_finish(Compile &compile, Ended ended, const StopFlag *stop)
     const bool is_read = messages_collect(compile);
     Status status = status_of(compile, ended);
     if (status == Status::Ok && !is_read)
-        status = refuse(compile, Status::SystemFailed, "scratch-file",
+        status = refuse(compile.result.diagnostics, Status::SystemFailed,
+                        "scratch-file",
                         {"cannot read a scratch file: ", strerror(errno)});
     if (status == Status::InternalError)
         return status;
@@ -656,7 +646,8 @@ static Status unit_finish(Compile &compile, Ended ended, const StopFlag *stop)
         !compile.has_main) {
         compile.has_main = compile.output.read(compile.main);
         if (!compile.has_main)
-            status = refuse(compile, Status::SystemFailed, "scratch-file",
+            status = refuse(compile.result.diagnostics, Status::SystemFailed,
+                            "scratch-file",
                             {"cannot read a scratch file: ", strerror(errno)});
     }
     if (status == Status::Ok && compile.precompiles) {
@@ -700,7 +691,8 @@ static Status stages_run(Compile &compile, const StopFlag *stop,
         return status;
     if (!compile.messages.open() || !compile.output.open() ||
         !compile.listing.open())
-        return refuse(compile, Status::SystemFailed, "scratch-file",
+        return refuse(compile.result.diagnostics, Status::SystemFailed,
+                      "scratch-file",
                       {"cannot make a scratch file: ", strerror(errno)});
     compile.scratch = {.messages = compile.messages.descriptor(),
                        .output = compile.output.descriptor(),
@@ -729,12 +721,17 @@ static Status stages_run(Compile &compile, const StopFlag *stop,
     return status;
 }
 
-CompileResult compile_run(const CompileJob &job, const StopFlag *stop,
+CompileResult compile_run(const CompileJob &job, const CompileRun &how,
                           bool &shared_is_whole)
 {
     CompileResult result;
     Compile compile(job, result);
-    result.status = stages_run(compile, stop, shared_is_whole);
+    compile.threads = std::max(how.threads, 1u);
+    /* (the front end's word for it is the process's; only read where it is as
+       it should be: other threads may compile then) */
+    if (cplusplus::process_ends_after_job != how.is_last)
+        cplusplus::process_ends_after_job = how.is_last;
+    result.status = stages_run(compile, how.stop, shared_is_whole);
     return result;
 }
 

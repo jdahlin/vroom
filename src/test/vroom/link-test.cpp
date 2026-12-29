@@ -771,9 +771,13 @@ vroom::Status command_run(vroom::Session &session, std::string_view directory,
     vroom::Invocation *invocation = parsed.invocation();
     if (!invocation)
         return parsed.status;
-    return session.run(std::move(*invocation), {.prepared = prepared_print,
-                                                .compiled = compiled_print,
-                                                .linked = linked_print});
+    const vroom::Result<vroom::PreparedCommand> prepared =
+        session.prepare(std::move(*invocation));
+    prepared_print(nullptr, prepared.diagnostics);
+    if (prepared.status != vroom::Status::Ok)
+        return prepared.status;
+    return session.run(prepared.value,
+                       {.compiled = compiled_print, .linked = linked_print});
 }
 
 #if defined(__linux__) && defined(__x86_64__)

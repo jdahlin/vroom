@@ -9,7 +9,7 @@ linking and archiving are written; what is not answers `Status::Unimplemented`. 
 command/            words -> Invocation, diagnostics -> text
    |
 vroom/   Session::prepare (toolchain_find, plan_make) -> compile, link, archive
-   |                                    (or an Executor: many, isolated)
+   |                                    (or an Executor: many at once)
 frontend/ codegen/ as/ ld/
 ```
 
@@ -25,13 +25,12 @@ frontend/ codegen/ as/ ld/
 | `session.h` | runs jobs, holds what they share | nothing in it changes a result | written |
 | `staged-link.h` | a link that is given its objects as they are compiled | their order changes nothing | written; the work is still all in `finish` |
 | `stop.h` | asks running work to end | an argument of a call, never in a job | written |
-| `executor.h` | many compiles, in this process or in workers | knows no graph or priority | this process written, workers a stub |
-| `precompiled-header.h` (here) | `-emit-pch`, `-include-pch`: how to come to a header again | saves no analysis: that is `prefix.h`'s | written |
+| `executor.h` | many compiles of a session at once | knows no graph or priority | written |
+| `precompiled-header.h` (here) | `-emit-pch`, `-include-pch`: how to come to a header again | saves no analysis | written |
 | `kept.h` | a list of values that own something | add and look | written |
-| `prefix.h` | headers analysed once for many units | shows in nothing but time | stub |
 | `result.h` | what a job gives back | facts; what to do is the caller's | types |
 | `diagnostic.h` | messages as records | no stream, no style | written |
-| `serialize.h` | a job as bytes, and its cache and prefix keys | the request, not its files' contents | reading is a stub |
+| `serialize.h` | the keys of a job and a toolchain | the request, not its files' contents | written |
 | `storage.h` | the memory behind a returned value | not a job's working memory | written |
 
 `job-fields.h` (here) names every field of a compile job and what follows from it;
@@ -59,6 +58,11 @@ A job points into its invocation, toolchain and plan.  A `PreparedCommand` holds
 the last, and the session the toolchains, one for all commands that ask for the same.  So who
 has a scheduler keeps the session and the `PreparedCommand`s (in a `Kept`) until the jobs are
 done.  A result owns all it has.
+
+What jobs share (files read, macros, names) is the process's, not a session's: a second session is as
+warm as the first, and an internal error that breaks it breaks it for both (`Session::usable`).  It
+grows with the files that are read, never with the compiles: `pp::memory_kept()` measures it, and
+`vroom-compile-test` holds it still.
 
 `src/test/vroom/scheduler-test.cpp` is a small build made of these parts: read it to see how they
 are used.  `vroom-scheduler-test --measure N` says what N kept commands cost.
@@ -92,8 +96,7 @@ are used.  `vroom-scheduler-test --measure N` says what N kept commands cost.
 
 What a compile does not do yet, and says (`unimplemented()`):
 
-- make or read a precompiled header; take the contents of an included file from the caller; more than one
-  `-fmacro-prefix-map`; compare, hash or count tokens; `-E` of Rust.
+- take the contents of an included file from the caller; compare, hash or count tokens; `-E` of Rust.
 
 ... and does not say:
 

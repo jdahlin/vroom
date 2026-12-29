@@ -45,9 +45,9 @@ static void threads(Reading &reading, const Argument &argument)
         reading.value_refuse(argument);
 }
 
-static void show_times(Reading &reading, const Argument & /*argument*/)
+static void show_time(Reading &reading, const Argument & /*argument*/)
 {
-    reading.command.show_times = true;
+    reading.command.show_time = true;
 }
 
 /* these look at the source and make no code */
@@ -130,7 +130,7 @@ static constexpr OptionTable developer_features(
                     "... in NAME alone"),
 
         /* the compile as a whole */
-        Row::flag("vcc-time", show_times, "Show what each job took"),
+        Row::flag("vcc-time", show_time, "Show what the command took"),
         Row::equals("vcc-threads", threads, "N", "Let a job use N threads"),
         Row::equals("vcc-fail-walk",
                     text<&R::inspection, &InspectionOptions::failing_function>,
