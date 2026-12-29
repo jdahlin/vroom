@@ -122,10 +122,6 @@ static void relocation(Reading &reading, const Argument &argument)
 
 static void signed_overflow(Reading &reading, const Argument &argument)
 {
-    /* (they are one choice of three: wraps, traps, or neither) */
-    if (argument.on)
-        not_implemented<Unimplemented::TrappingOverflow>(reading,
-                                                         {.on = false});
     reading.codegen().signed_overflow = argument.on
                                             ? vroom::SignedOverflow::Wraps
                                             : vroom::SignedOverflow::Undefined;

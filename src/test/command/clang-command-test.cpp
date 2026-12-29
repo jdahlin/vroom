@@ -347,6 +347,9 @@ void expected_diagnostics()
 
 void not_implemented()
 {
+    /* (clang traps whichever of the two comes last) */
+    says({"-c", "a.c", "-ftrapv", "-fwrapv"}, vroom::Severity::Warning,
+         "-ftrapv is not implemented yet: signed overflow does not trap");
     constexpr std::string_view lto =
         "-flto=thin is not implemented yet: nothing is optimized at link time";
     says({"-c", "a.c", "-flto=thin"}, vroom::Severity::Warning, lto);
