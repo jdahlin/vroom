@@ -143,6 +143,10 @@ static Status x64_find(CompileTarget &found, bool general_registers_only,
         return refuse(diagnostics, Status::Failed, "unsupported-by-target",
                       {"unknown processor to tune for", ": '", tuning, "'"});
     found.tuning = x64::tuning_of(tuning);
+    if (target.vector_bits)
+        found.tuning.loop_vector_bytes = target.vector_bits >= 512   ? 64
+                                         : target.vector_bits >= 256 ? 32
+                                                                     : 16;
 
     for (uint32_t i = 0; i < target.features.size(); i++) {
         const std::string_view word = target.features[i];

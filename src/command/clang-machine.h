@@ -143,11 +143,13 @@ static void float_unit(Reading &reading, const Argument &argument)
         reading.value_refuse(argument);
 }
 
-/* the vectorizer's width, which it chooses by the processor: a wish */
+/* the vectorizer's width, which it chooses by the processor otherwise */
 static void vector_width(Reading &reading, const Argument &argument)
 {
-    uint32_t bits = 0;
-    if (argument.value != "none" && !number_parse(argument.value, bits))
+    uint32_t &bits = reading.toolchain().target.vector_bits;
+    if (argument.value == "none")
+        bits = 512; /* no wish for less */
+    else if (!number_parse(argument.value, bits))
         reading.value_refuse(argument);
 }
 

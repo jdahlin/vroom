@@ -44,8 +44,9 @@ struct Target {
        usual one */
     std::string_view triple;
     CLibrary c_library = CLibrary::Gnu;
-    std::string_view cpu;    /* its features; empty: the baseline */
-    std::string_view tuning; /* scheduling only; empty: as `cpu` */
+    std::string_view cpu;     /* its features; empty: the baseline */
+    std::string_view tuning;  /* scheduling only; empty: as `cpu` */
+    uint32_t vector_bits = 0; /* a loop's vectors at most; 0: as tuned */
     /* features over the CPU's, in order: "+avx2", "-lse" */
     common::VspanRange<const std::string_view> features;
     /* the oldest release of the system the program runs on, "11.0"; empty: the

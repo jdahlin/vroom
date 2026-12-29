@@ -262,7 +262,8 @@ shrink-wrapping) and the clean-ups on records.  `-g` changes no code.
 
 - **The loop vectorizer** (`vir/pass/vectorize.cpp`, SPEC-vir.md 7.5):
   innermost loops of straight-line bodies with 4- and 8-byte elements at
-  constant strides become 128-bit vector loops in front of the scalar loop,
+  constant strides become 128-bit vector loops (x86-64, 32- and 64-bit elements side by side: up to
+  256 bits with AVX2, 512 for Zen 5, or as `-mprefer-vector-width=` says) in front of the scalar loop,
   which runs the rest (NEON on arm64, SSE2 on x86-64); inductions, integer
   sums (also of 4-byte elements in 8 bytes, of bytes, and of how far bytes are apart),
   and, or, xor (each of up to four terms a round), the smallest and largest, counted comparisons (`n += a[i] < b`) and ordered floating-point
