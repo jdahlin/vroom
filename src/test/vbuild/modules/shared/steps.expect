@@ -7,7 +7,7 @@
 [6/6] CXX first.o
 status 0
 first.o: shared verified
-header-first.o: - 
+header-first.o: shared verified
 second.o: shared verified
 store.o: - 
 third.o: shared verified
@@ -26,7 +26,7 @@ CXX third.o
 MODULE store.o
 status 0
 first.o: shared verified
-header-first.o: - 
+header-first.o: shared verified
 second.o: shared verified
 store.o: - 
 third.o: shared verified

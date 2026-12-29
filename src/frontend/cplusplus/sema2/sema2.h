@@ -63,6 +63,9 @@ class Analysis
        it returns.  The specializations these declarations use are defined
        here and not at the unit's end */
     void leading_declarations(const OwnedArray<NodeIndex> &parsed);
+    /* ... of Parser::units_ahead: the units they import, and nothing that
+       the translation unit sees before it imports them itself */
+    void units_ahead(const OwnedArray<NodeIndex> &parsed);
     /* what the analysis gives is not what it gives without
        leading_declarations: a definition made there is ill-formed (known
        when it returns), or the translation unit declared since what a call
@@ -101,6 +104,7 @@ class Analysis
     void write_claims(Claims wanted, common::Buffer *out);
 
   private:
+    void leading_step(const OwnedArray<NodeIndex> &parsed, bool units);
     struct State;
     OwnedObject<State> state;
 };

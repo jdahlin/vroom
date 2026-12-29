@@ -152,8 +152,8 @@ struct Edge {
     int64_t path_weight = 0; // longest weight from here to a wanted output
     // the file vbuild chose for the edge's group (choose-prefix.cpp), or empty
     std::string prefix;
-    // the import-declarations its source begins with, a line each, when its
-    // compile may share their analysis (share-imports.cpp)
+    // the module- and import-declarations of its source, a line each, that its
+    // compile shares the analysis of (share-imports.cpp)
     std::string imports;
 
     std::string get(const std::string &var) const; // edge, rule, scope
@@ -285,10 +285,10 @@ bool shared_compile_key(const std::vector<std::string> &argv,
                         const std::vector<std::string> &sources,
                         const std::string &prefix, std::string *key,
                         SharedJob *job, const std::string &imports = {});
-// The import-declarations of named modules that the source at `path` begins
-// with, a line each: before any other token or directive, so whatever the
-// compile, it analyses them first.  Empty: none (share-imports.cpp)
-std::string leading_imports(const std::string &path);
+// The module-declaration and the import-declarations of named modules that the
+// source at `path` has before anything but directives, one each.  Empty: none
+// (share-imports.cpp)
+std::vector<std::string> leading_imports(const std::string &path);
 // an edge's vbuild_prefix, as a path that names it from anywhere
 std::string added_prefix(const Edge *edge);
 

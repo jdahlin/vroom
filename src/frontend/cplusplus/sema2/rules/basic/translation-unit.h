@@ -12,6 +12,11 @@ namespace cplusplus::sema2
 void analyse_leading_declarations(Context &context,
                                   const OwnedArray<NodeIndex> &parsed);
 
+/* the units that the module- and import-declarations `parsed` import, for a
+   translation unit that is going to have these declarations.  false: one
+   is not found */
+bool analyse_units_ahead(Context &context, const OwnedArray<NodeIndex> &parsed);
+
 /* its declarations, in order, after the first `leading` ones (analysed
    already), and what its end decides */
 void analyse_translation_unit(Context &context, syntax::TranslationUnit written,

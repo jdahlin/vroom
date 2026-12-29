@@ -240,26 +240,25 @@ CMake goes from 3.25 to 3.28 at least, for `FILE_SET CXX_MODULES`.
   Without `dyndep` too, where the command names the module files.  {fmt}'s module and eight files that import it:
   39.9 G by Ninja, 14.4 G by `vbuild`.
 
-  Not shared: files compiled with `-g`, and files with an `#include` before the imports.
+  Files with directives before their imports share them too, which is every module unit with a global
+  module fragment (2026-12-29).  The group's server reads the module- and import-declarations its files
+  have in common and analyses the units these import, which nothing sees yet (`Analysis::units_ahead`); a child reads
+  its file from the first line, and the file's own import finds its unit analysed.  A group is of the files
+  with the most imports in common, four or more, then of those with fewer.  The server's command names the module
+  files of all its compiles.  A depfile has the module files last, so that it does not tell who read them first.
+  vcc built by v++ and `vbuild --share-headers` (`v++`, `vlink` and `vtest`, from nothing, `-j 6`):
 
-  That is what vcc's own files have, and there it counts.  vcc built by v++ and `vbuild --share-headers`
-  (`v++`, `vlink` and `vtest`, from nothing, `-j 6`, 2026-12-29):
+  | | before modules (`9ef466dad0`) | components as modules | ... and shared |
+  |---|---:|---:|---:|
+  | instructions | 1,885 G | 6,087 G | 1,920 G |
+  | time | 99 s | 339 s | 109 s |
+  | compiles that shared headers or imports | 947 of 1,210 | 262 of 1,252 | 1,121 of 1,252 |
 
-  | | before modules (`9ef466dad0`) | components as modules |
-  |---|---:|---:|
-  | instructions | 1,885 G | 6,087 G |
-  | time | 99 s | 339 s |
-  | compiles that shared headers or imports | 947 of 1,210 | 262 of 1,252 |
+  `--verify-shared` finds each of the 1,120 objects and depfiles that of the file compiled alone.
+  With clang modules cost vcc nearly nothing (MO8), so MO8's gate had not shown the second column; a
+  build of vcc by v++ and Ninja still costs that.
 
-  With clang the two cost nearly the same (MO8), so MO8's gate did not show this.  Of the 893 files
-  with imports 881 are module units, with a global module fragment that differs from file to file
-  (295 have one in common with another file) before imports that do not: 701 have the same module and
-  imports as another, in 40 groups, and 386 of the C++ front end's 387 begin with `import :internal;`.
-  So the next step is that `vbuild` shares the analysis of the units a group imports, made before the file's own
-  first line: they are analysed, not visible, until the file's import names them.  Nothing in an
-  imported unit depends on what the importer has before it; the merging of global module fragments has to give the
-  same in this order, which `--verify-shared` checks.  It needs no new file format; Ninja gains nothing from it.
-
+  Not shared: files compiled with `-g`, and imports after an `#if` that is open or after a declaration.
   Part 2, what is left: the owner chose on 2026-12-28 to go on with it.  Of the 3.4 G, parsing is about 40 %
   (tokens 15 %, function bodies 16 %) and the analysis of declarations and classes most of the rest.  Ways on,
   the first without a new file format:

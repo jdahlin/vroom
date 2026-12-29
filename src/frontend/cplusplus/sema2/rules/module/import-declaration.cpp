@@ -107,6 +107,28 @@ void ModuleRules::import(SyntaxElement written, SyntaxElement unit, Name module)
     context.lose_module();
 }
 
+bool ModuleRules::ahead(SyntaxElement written)
+{
+    SyntaxElement unit;
+    if (ModuleDeclaration::accepts(written.kind()))
+        unit = ModuleDeclaration(written).imported_unit();
+    else if (ModuleImportDeclaration::accepts(written.kind()))
+        unit = ModuleImportDeclaration(written).imported_unit();
+    else
+        return false;
+    TokenIndex end = written.end_token();
+    if (unit)
+        end = unit.first_token();
+    auto found = context.module_imports().import_at(end.index() - 1);
+    /* (a partition's module-declaration imports nothing) */
+    if (!found)
+        return ModuleDeclaration::accepts(written.kind());
+    if (found->outcome == ImportOutcome::Entered)
+        imported_unit(unit, found->unit);
+    return found->outcome == ImportOutcome::Entered ||
+           found->outcome == ImportOutcome::Again;
+}
+
 void ModuleRules::imported_unit(SyntaxElement unit, ModuleUnitNumber number)
 {
     ImportedUnit inside(context, number, unit.first_token(), unit.end_token());

@@ -1,4 +1,4 @@
-# the three files that begin with the import share its analysis; each object is that of the file alone
+# the files that have the import before anything but directives share its analysis; each object is that of the file alone
 build -j 1 --verify-shared
 how
 build

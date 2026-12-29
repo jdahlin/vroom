@@ -33,6 +33,19 @@ void Parser::prefix_declarations(OwnedArray<NodeIndex> *out)
             out->append(pending[i].node());
 }
 
+void Parser::units_ahead(OwnedArray<NodeIndex> *out)
+{
+    size_t mark = begin_node();
+    if (at_module_declaration())
+        recover_declaration(&Parser::module_declaration);
+    while (!at_end())
+        declaration();
+    for (size_t i = mark; i < pending.size(); i++)
+        if (!pending[i].is_token())
+            out->append(pending[i].node());
+    pending.resize(mark);
+}
+
 NodeIndex Parser::translation_unit()
 {
     /* (after leading declarations; with none, the unit may be a module's) */

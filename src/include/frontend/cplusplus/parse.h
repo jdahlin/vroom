@@ -1462,6 +1462,10 @@ class Parser
        (TokenStream::resume; not a module unit, unless there were none);
        their nodes */
     void prefix_declarations(OwnedArray<NodeIndex> *out);
+    /* the module- and import-declarations a unit is known to have, read
+       before it for the units they import, and no part of it: it has them
+       again */
+    void units_ahead(OwnedArray<NodeIndex> *out);
     bool unit_begun = false;
     size_t unit_mark = 0;
     TokenIndex unit_first = 0;

@@ -61,7 +61,8 @@ struct Environment {
     void (*cxx_boundary)(void *context, BoundaryFiles *files);
     void *cxx_boundary_context;
     /* with cxx_boundary, or null: lines read behind the -include files, before the
-       boundary: the import-declarations every main file begins with */
+       boundary: the module-declaration and the import-declarations every main
+       file has, for the units they import.  The main file is read whole */
     const char *cxx_first_lines;
     /* with cxx_boundary, and not null then: set when the job is not that of the same command
        line without a boundary, and is to be run again without one.  Before

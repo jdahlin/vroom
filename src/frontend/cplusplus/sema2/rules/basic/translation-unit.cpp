@@ -60,12 +60,25 @@ void analyse_leading_declarations(Context &context,
         sequence_declaration(context, declarations, syntax::Declaration(node));
 }
 
+bool analyse_units_ahead(Context &context, const OwnedArray<NodeIndex> &parsed)
+{
+    if (parsed.empty())
+        return false;
+    context.follow_module_units();
+    context.units_ahead = true;
+    predeclare_size_t(context, SyntaxElement(SyntaxRef(parsed[0])));
+    for (NodeIndex node : parsed)
+        if (!ModuleRules(context).ahead(SyntaxElement(SyntaxRef(node))))
+            return false;
+    return true;
+}
+
 void analyse_translation_unit(Context &context, syntax::TranslationUnit written,
                               uint32_t leading)
 {
     if (context.module_imports().unit_count() > 1)
         context.follow_module_units();
-    if (!leading)
+    if (!leading && !context.units_ahead)
         predeclare_size_t(context, written);
     analyse_module_unit(context, written, leading);
 }

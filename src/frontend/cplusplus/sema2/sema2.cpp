@@ -100,6 +100,16 @@ static void settle_class_passing(Context &context)
 
 void Analysis::leading_declarations(const OwnedArray<NodeIndex> &parsed)
 {
+    leading_step(parsed, false);
+}
+
+void Analysis::units_ahead(const OwnedArray<NodeIndex> &parsed)
+{
+    leading_step(parsed, true);
+}
+
+void Analysis::leading_step(const OwnedArray<NodeIndex> &parsed, bool units)
+{
     State &s = *state;
     Context &context = s.context;
     context.severities_from(s.parser.diagnostics);
@@ -108,9 +118,14 @@ void Analysis::leading_declarations(const OwnedArray<NodeIndex> &parsed)
     const SyntaxContext syntax(s.parser.tree, s.parser.tokens, s.parser);
     SyntaxScope views(syntax);
     context.leading = true;
-    analyse_leading_declarations(context, parsed);
+    bool found = true;
+    if (units) {
+        found = analyse_units_ahead(context, parsed);
+    } else {
+        analyse_leading_declarations(context, parsed);
+        s.leading = parsed.size();
+    }
     context.leading = false;
-    s.leading = parsed.size();
     /* [temp.point]/7: the end of the translation unit is a point of
        instantiation of each specialization used so far; so is where it was
        used, and here, after that, they are defined once for whatever the
@@ -130,7 +145,7 @@ void Analysis::leading_declarations(const OwnedArray<NodeIndex> &parsed)
         if (!context.declaration(asked).is_defined())
             s.undefined_early.append(asked);
     context.early_end = context.next_declaration();
-    s.early_errors = context.errors() != errors;
+    s.early_errors = !found || context.errors() != errors;
     s.names_waiting =
         context.watch() &&
         (!context.symbol_pragmas_waiting.empty() ||

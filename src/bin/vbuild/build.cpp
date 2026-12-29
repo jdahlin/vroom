@@ -568,17 +568,25 @@ std::vector<std::string> sources_of(const Edge *e)
 
 // The words of a compile that shares its imports with its response files' in
 // their place: CMake's tell it where the modules are
-bool with_module_options(const Edge *e, const std::string &cwd,
+bool with_module_options(const std::string &cwd,
                          std::vector<std::string> *words)
 {
-    if (e->imports.empty())
-        return true;
     std::vector<std::string> expanded;
     if (!expand_response_files(*words, &expanded, cwd))
         return false;
     *words = std::move(expanded);
     return true;
 }
+
+// The module that a -fmodule-file=NAME=FILE is of
+std::string module_named(const std::string &word)
+{
+    return word.substr(0, word.find('=', sizeof "-fmodule-file=" - 1));
+}
+
+// Fewer compiles than this do not make a group of their own when they can be
+// in a larger one that shares fewer imports: a server costs what it shares
+constexpr size_t import_group_least = 4;
 
 // Move each accepted output aside on its own filesystem. The original
 // command must see its original paths (including for debug info and -MT).
@@ -742,7 +750,7 @@ struct Runner {
             std::string cwd, key;
             SharedJob job;
             if (compile_argv(edge, &words, &cwd) &&
-                with_module_options(edge, cwd, &words) &&
+                (edge->imports.empty() || with_module_options(cwd, &words)) &&
                 shared_compile_key(words, cwd, sources_of(edge),
                                    added_prefix(edge), &key, &job,
                                    edge->imports))
@@ -1026,48 +1034,91 @@ struct Builder {
 
     // Groups of two compiles or more, of those whose dyndep file is there now
     // (which modules they import is known, and where those will be) or whose
-    // command names the modules, whose
-    // sources begin with the same imports.  Each of them analyses those
-    // first, so where the server is at its boundary is where they all are
+    // command names the modules, whose sources have the same imports, or the
+    // same first ones.  The most that a group can share comes first
     void find_import_groups(const std::vector<Edge *> &edges)
     {
         if (opts.dry_run || opts.no_share_headers)
             return;
-        struct Command {
-            std::vector<std::string> argv;
-            std::vector<Edge *> edges;
+        struct Compile {
+            Edge *edge;
+            std::vector<std::string> argv, sources, modules, lines;
+            std::string cwd;
         };
-        std::map<std::string, Command> commands;
+        std::vector<Compile> compiles;
+        size_t most = 0;
         for (Edge *e : edges) {
-            std::vector<std::string> words, sources = sources_of(e);
-            std::string cwd, key;
-            SharedJob job;
-            if (!e->wanted || group_of.contains(e) || sources.size() != 1 ||
+            Compile c{.edge = e, .sources = sources_of(e)};
+            std::vector<std::string> words;
+            if (!e->wanted || group_of.contains(e) || c.sources.size() != 1 ||
                 e->get("vbuild_prefix") == "none" ||
-                !compile_argv(e, &words, &cwd))
+                !compile_argv(e, &words, &c.cwd))
                 continue;
-            e->imports = leading_imports(sources[0]);
-            if (e->imports.empty())
+            c.lines = leading_imports(c.sources[0]);
+            if (c.lines.empty() || !with_module_options(c.cwd, &words))
                 continue;
-            if (!with_module_options(e, cwd, &words) ||
-                !shared_compile_key(words, cwd, sources, std::string(), &key,
-                                    &job, e->imports)) {
-                e->imports.clear();
-                continue;
+            // (one for a module that a compile does not import means nothing
+            // to it: the server has those of all its compiles)
+            for (std::string &word : words) {
+                if (word.rfind("-fmodule-file=", 0) == 0)
+                    c.modules.push_back(std::move(word));
+                else
+                    c.argv.push_back(std::move(word));
             }
-            Command &command = commands[key];
-            if (command.edges.empty())
-                command.argv = words;
-            command.edges.push_back(e);
+            most = std::max(most, c.lines.size());
+            compiles.push_back(std::move(c));
         }
-        for (auto &[key, command] : commands) {
-            if (command.edges.size() < 2)
+        for (size_t count = most; count > 0; count--) {
+            std::map<std::string, std::vector<Compile *>> commands;
+            for (Compile &c : compiles) {
+                if (group_of.contains(c.edge) || c.lines.size() < count)
+                    continue;
+                std::string key, imports;
+                SharedJob job;
+                for (size_t i = 0; i < count; i++)
+                    imports += c.lines[i];
+                if (!shared_compile_key(c.argv, c.cwd, c.sources, std::string(),
+                                        &key, &job, imports))
+                    continue;
+                commands[key].push_back(&c);
+            }
+            for (auto &[key, all] : commands)
+                if (all.size() >= import_group_least || count == 1)
+                    make_import_group(key, all, count);
+        }
+    }
+
+    // (a compile that has another file for a module of the group is left out)
+    template <typename Compile>
+    void make_import_group(const std::string &key,
+                           const std::vector<Compile *> &all, size_t count)
+    {
+        std::map<std::string, std::string> files;
+        std::vector<Edge *> edges;
+        for (const Compile *c : all) {
+            bool same = true;
+            for (const std::string &word : c->modules) {
+                auto known = files.find(module_named(word));
+                same = same && (known == files.end() || known->second == word);
+            }
+            if (!same)
                 continue;
-            SharedGroup *made = make_group(key, command.argv, {}, "");
-            made->imports = command.edges[0]->imports;
-            made->alike = command.edges.size();
-            add_to_group(made, command.edges);
+            for (const std::string &word : c->modules)
+                files[module_named(word)] = word;
+            edges.push_back(c->edge);
         }
+        if (edges.size() < 2)
+            return;
+        std::vector<std::string> argv = all[0]->argv;
+        for (const auto &[name, word] : files)
+            argv.push_back(word);
+        SharedGroup *made = make_group(key, argv, {}, "");
+        for (size_t i = 0; i < count; i++)
+            made->imports += all[0]->lines[i];
+        for (Edge *e : edges)
+            e->imports = made->imports;
+        made->alike = edges.size();
+        add_to_group(made, edges);
     }
 
     SharedGroup *make_group(const std::string &key,

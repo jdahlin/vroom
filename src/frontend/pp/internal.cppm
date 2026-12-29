@@ -255,6 +255,7 @@ struct FileEntry {
         comment_position; /* -C: its comments before here are printed or dropped (NULL: none yet) */
     uint32_t
         prefix_file; /* its index + 1 among a hidden prefix's files, 0: none */
+    bool module_file; /* a module file's text (module_text_enter) */
 };
 
 inline constexpr auto PP_CONTEXT_MAX = 1u << 15;

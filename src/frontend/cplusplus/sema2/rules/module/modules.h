@@ -24,6 +24,10 @@ class ModuleRules
     void private_fragment(PrivateModuleFragment written);
     /* [module.import]: a module-import-declaration */
     void import_declaration(ModuleImportDeclaration written);
+    /* [module.import]/7: the unit that the module- or import-declaration
+       `written` imports is analysed, and not imported: a declaration of the
+       translation unit does that.  false: it is not found, as that one tells */
+    bool ahead(SyntaxElement written);
     /* [impl.clang]: the virtual tables of the unit's classes, which are in its
        object, use their functions */
     void define_tables(Scope region);

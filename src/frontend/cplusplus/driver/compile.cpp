@@ -574,14 +574,20 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
         analysis.watched_by(*o->prefix_watch);
     }
     OwnedArray<NodeIndex> leading;
-    (*parse.parser).prefix_declarations(&leading);
+    if (o->units_ahead)
+        (*parse.parser).units_ahead(&leading);
+    else
+        (*parse.parser).prefix_declarations(&leading);
     if (!diagnostics.error_count && !diagnostics.fatal_count &&
         !pp::error_count(p)) {
         diag::fatal_returns_set(pp::diagnostics(p));
         /* (the parser's messages so far before the analysis's; those of
            the main file's parse come after these, not before) */
         reporter.messages(diagnostics);
-        analysis.leading_declarations(leading);
+        if (o->units_ahead)
+            analysis.units_ahead(leading);
+        else
+            analysis.leading_declarations(leading);
         diag::fatal_returns_set(pp::diagnostics(p), false);
         part.kept = SyntaxRelease::so_far(*parse.tree);
         part.analysis_errors = static_cast<unsigned>(pp::error_count(p));
@@ -590,6 +596,11 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
             part.missed = true;
             *o->boundary_missed = true;
         }
+    }
+    /* (the unit's own import finds a unit read, whose analysis is here) */
+    if (o->units_ahead && !part.analysed) {
+        part.missed = true;
+        *o->boundary_missed = true;
     }
     /* (what a file leaves in effect would be in effect in a unit that does
        not include that file) */

@@ -974,6 +974,7 @@ void module_text_enter(pp::Context *p, const char *path, const char *text,
         if (tokens[i].kind == lex::LexTokenIdentifier)
             tokens[i].flags |= lex::LexTokenFlagNoExpand;
     pp::file_enter(p, f, name, -1);
+    p->files[p->contexts[p->context_depth - 1].file_index].module_file = true;
     p->contexts[p->context_depth - 1].barrier = 1;
 }
 

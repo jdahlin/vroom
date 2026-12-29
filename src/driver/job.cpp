@@ -466,6 +466,7 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
         o.boundary = driver::cxx_boundary_reached;
         o.boundary_context = &boundary;
         o.boundary_missed = env->cxx_boundary_missed;
+        o.units_ahead = env->cxx_first_lines != nullptr;
         o.prefix_watch = env->cxx_prefix_watch;
     }
     o.module_unit = job->module_unit;

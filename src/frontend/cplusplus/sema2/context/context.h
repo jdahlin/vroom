@@ -2417,6 +2417,9 @@ class Context : public Diagnostics
     /* what is analysed now, several files may go on from
        (Analysis::leading_declarations) */
     bool leading = false;
+    /* ... and has the units that the translation unit is going to import
+       (Analysis::units_ahead) */
+    bool units_ahead = false;
     /* `function`, of an imported unit, has its body's analysis to come:
        what uses it asks for that (TemplateRules::define_later) */
     bool body_waits(Function function) const;

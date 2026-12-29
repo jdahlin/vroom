@@ -449,13 +449,18 @@ void fatal_jump_set(pp::Context *p, jmp_buf *jb)
     p->diagnostics.fatal_jump = jb;
 }
 
-/* the distinct file names in entry order (a hash set: TUs enter ~1000 files) */
+/* the distinct file names in entry order (a hash set: TUs enter ~1000 files),
+   module files after the others: a compile that shares the analysis of what it
+   imports read them first */
 void file_names(const pp::Context *p, common::vector<const char *> *names,
                 int nosys)
 {
     common::Owned<common::unordered_set<common::StringKey>> met;
 
-    for (uint32_t i = 0; i < p->file_count; i++) {
+    for (uint32_t at = 0; at < 2 * p->file_count; at++) {
+        const uint32_t i = at % p->file_count;
+        if (p->files[i].module_file != (at >= p->file_count))
+            continue;
         const char *s = p->files[i].spelled_path;
 
         /* (no spelled path: source_add's, not a dependency) */
