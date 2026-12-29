@@ -712,7 +712,7 @@ class FunctionBuilder
        and the selector, which selects() compares */
     Value landing_pad(Label pad, const uint32_t *types, uint32_t count,
                       bool cleanup, Value &selector,
-                      std::optional<ExceptionFilter> filter = std::nullopt);
+                      std::optional<ExceptionFilter> filter = {});
     Value selects(Value selector, uint32_t type);
     void resume(Value exception);
     /* the same with the pad's selector: a function that may be copied to an invoke */

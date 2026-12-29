@@ -1270,12 +1270,49 @@ bool vir_clears_upper_lane(const vir::Function *f, const vir::Insn &in)
            !x64_vir_constant_bits(&upper);
 }
 
+/* in may be no instruction, when its result has the register of its first operand: a conversion
+   that keeps the bits, or an operation with the constant that changes nothing (passes leave
+   `ptradd p, 0` behind) */
+static bool may_be_no_instruction(const vir::Function *f, const vir::Insn &in)
+{
+    int64_t identity = 0;
+    int64_t k = 0;
+
+    switch (in.op) {
+    case vir::Op::Trunc:
+    case vir::Op::Bitcast:
+    case vir::Op::P2i:
+    case vir::Op::I2p:
+        return true;
+    case vir::Op::Ext:
+        return vir::insn_width_log2(in.flags) >= 2;
+    case vir::Op::Mul:
+        identity = 1;
+        break;
+    case vir::Op::And:
+        identity = -1;
+        break;
+    case vir::Op::Add:
+    case vir::Op::Ptradd:
+    case vir::Op::Sub:
+    case vir::Op::Or:
+    case vir::Op::Xor:
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
+        break;
+    default:
+        return false;
+    }
+    return x64_vir_value_immediate(f, in.b, &k) && k == identity;
+}
+
 bool vir_value_dies_at_reader(X64VirContext *context, uint32_t b, uint32_t v)
 {
     vir::Function *f = context->function;
 
-    /* (a trunc, bitcast, p2i or i2p may lower to nothing, in v's own register: its readers
-       read v's register then, and each of those must be read once too) */
+    /* (a reader that is no instruction leaves v in the register that its own readers read:
+       each of those must be read once too) */
     for (uint32_t x = v;;) {
         if (!vir_value_read_once(context, x))
             return false;
@@ -1299,8 +1336,7 @@ bool vir_value_dies_at_reader(X64VirContext *context, uint32_t b, uint32_t v)
             op == vir::Op::Asmgoto ||
             (op == vir::Op::Brif && f->insns[reader].a != x))
             return false;
-        if (op != vir::Op::Trunc && op != vir::Op::Bitcast &&
-            op != vir::Op::P2i && op != vir::Op::I2p)
+        if (!may_be_no_instruction(f, f->insns[reader]))
             return true;
         x = reader;
     }
