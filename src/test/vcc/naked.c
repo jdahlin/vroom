@@ -1,5 +1,9 @@
 /* __attribute__((naked)): the body is the assembly, which finds the stack
    pointer and the arguments as the caller left them */
+#ifdef __wasm__
+/* (WebAssembly has neither the pointer nor registers) */
+int main(void) { return 0; }
+#else
 #if defined(__x86_64__)
 #define ADD "leal (%rdi,%rsi), %eax\n\tretq"
 #define LOAD "movl (%rdi), %eax\n\tretq"
@@ -30,3 +34,4 @@ int main(void)
         return 2;
     return saved(7) != 7;
 }
+#endif

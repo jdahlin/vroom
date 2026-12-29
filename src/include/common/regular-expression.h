@@ -32,7 +32,7 @@ class RegularExpression
         uint32_t first = 0, second = 0;
     };
     struct Set {
-        uint64_t bits[4] = {};
+        std::array<uint64_t, 4> bits{};
     };
     /* instructions by number, and per instruction the step it was reached */
     using Marks = Owned<vector<uint32_t>>;

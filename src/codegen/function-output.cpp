@@ -189,11 +189,22 @@ static bool symbol_is_grouped(cc::Unit *c, uint32_t s, const SymbolInfo &y)
 VPRIV void codegen_jump_table_section_append(cc::Unit *c, common::Buffer *b,
                                              uint32_t s)
 {
+    bool grouped = symbol_is_grouped(c, s, SymbolInfo::of(c, s, false));
     if (CODEGEN_IS_WIN64(c)) {
-        common::vtext_string_append(b, "\t.pushsection\t.rdata,\"dr\"\n");
+        common::vtext_string_append(b, "\t.pushsection\t.rdata,\"dr\"");
+        /* (dropped with the function: the table's words are relocations
+           against its section) */
+        const Attrs *a = codegen_symbol_attributes(c, s);
+        if (a->comdat) {
+            common::buffer_format_append(b, ",associative,\"%s\"",
+                                         c->strs[a->comdat - 1].s);
+        } else if (!a->section && (grouped || (c->o->sections & 1))) {
+            common::vtext_string_append(b, ",associative,");
+            codegen_symbol_name_append(c, b, s);
+        }
+        common::vtext_char_append(b, '\n');
         return;
     }
-    bool grouped = symbol_is_grouped(c, s, SymbolInfo::of(c, s, false));
     if (!grouped && !(c->o->sections & 1)) {
         common::vtext_string_append(
             b, "\t.pushsection\t.rodata,\"a\",@progbits\n");

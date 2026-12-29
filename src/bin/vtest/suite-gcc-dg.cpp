@@ -107,7 +107,8 @@ void one_test(const Host &h, const Options &o, Collector &collector,
                      .output_free()
                      .xfail(spec, h, o);
     for (char *flag : flags)
-        test.native_flag(flag);
+        if (!is_gcc_option(flag))
+            test.native_flag(flag);
     for (char *companion : companions)
         test.native_companion(companion);
     if (!strcmp(conf.action, "compile") || !strcmp(conf.action, "assemble"))

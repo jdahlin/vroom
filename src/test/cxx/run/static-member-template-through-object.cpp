@@ -35,7 +35,7 @@ int main()
     auto reg2 = [&]<class C>(id<C>) { return take(bm.template operator()<C>, s); };
     if (reg(id<V<int>>{}) != 7) return 1;
     if (reg2(id<V<char>>{}) != 8) return 2;
-    if (call(bm.operator()<V<long>>, s) != 16) return 3;
+    if (call(bm.operator()<V<long long>>, s) != 16) return 3;
     auto size = holder().size<short>;
     if (size(s) != 2 || through_call<int>(s) != 8 || evaluated != 3) return 4;
     return 0;

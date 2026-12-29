@@ -85,7 +85,8 @@ void one_execute(const Host &h, const Options &o, Collector &collector,
                                      h.source_root, name))
             .xfail(spec, h, o);
     for (char *flag : flags)
-        test.native_flag(flag);
+        if (!is_gcc_option(flag))
+            test.native_flag(flag);
     if (builtins) {
         test.native_companion(text_format("%s/%s/%s-lib.c", root, kind, stem));
         test.native_companion(text_format("%s/%s/lib/main.c", root, kind));

@@ -119,8 +119,8 @@ class VectorLowering
                            CheckedSpan<const Value> given);
     bool integer_elementwise(VectorOperator which, WideKind kind, Value at,
                              Value x, Value y);
-    bool x87_elementwise(VectorOperator which, Value at,
-                         CheckedSpan<const Value> given);
+    bool long_double_elementwise(VectorOperator which, WideKind kind, Value at,
+                                 CheckedSpan<const Value> given);
     bool words_reduction(Expression e, const Vector &x, Value at);
     Value float_lanes(Expression e, const Vector &shape);
     Value float_lane(Value slot, uint32_t i);

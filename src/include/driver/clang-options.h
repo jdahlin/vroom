@@ -1,6 +1,7 @@
 /* The options clang 23 takes: one that vcc has no row for in cmdline.cpp changes nothing here, any other
    is an error, as clang's.  Made once from the definitions clang is built with (clang/Options/Options.td,
-   those visible to its driver, by `llvm-tblgen --dump-json`); nothing runs it at build time. */
+   those visible to its driver, by `llvm-tblgen --dump-json`); nothing runs it at build time.  (vtest asks
+   here too which of the options GCC's tests name are GCC's alone.) */
 #pragma once
 
 #include <string_view>
@@ -571,5 +572,30 @@ inline constexpr std::string_view clang_joined_options = " "
     "-resource-dir= -rtlib= -save-stats= -save-temps= -seg1addr -segs_read_ -specs= -std-default= -std= "
     "-stdlib++-isystem -stdlib= -sub_library -sub_umbrella -sycl-std= -u -undefined -unwindlib= -vfsoverlay "
     "-weak-l -working-directory= -x -y ";
+
+/* `name`, between spaces, is in `list` */
+constexpr bool is_listed(std::string_view list, std::string_view name)
+{
+    size_t at = list.find(name);
+    while (at != std::string_view::npos) {
+        if (list[at - 1] == ' ' && list[at + name.size()] == ' ')
+            return true;
+        at = list.find(name, at + 1);
+    }
+    return false;
+}
+
+/* an option clang's driver takes */
+constexpr bool is_clang_option(std::string_view option)
+{
+    if (!option.contains(' ') && is_listed(clang_options, option))
+        return true;
+    for (size_t length = option.size(); length > 1; length--) {
+        std::string_view name = option.substr(0, length);
+        if (!name.contains(' ') && is_listed(clang_joined_options, name))
+            return true;
+    }
+    return false;
+}
 
 } // namespace driver

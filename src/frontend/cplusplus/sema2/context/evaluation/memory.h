@@ -101,7 +101,7 @@ class ConstantMemory
                 ended_parts[kept++] = part;
         ended_parts.resize(kept);
     }
-    /* [class.union.general]/6: a member of the union `of_class` begins: the
+    /* [class.union]/6: a member of the union `of_class` begins: the
        ones destroyed before it, larger ones too, are no more in its storage */
     void begin_variant(uint32_t object, uint32_t offset, uint32_t size,
                        Optional<DeclarationIndex> of_class)

@@ -48,7 +48,7 @@ bool constructed(Context &context, Class c, Optional<Expression> value)
    unused */
 bool unused_for_a_reason(Context &context, Variable v)
 {
-    /* [basic.scope.scope]/5: a name-independent declaration */
+    /* (C++26: a name-independent declaration) */
     if (v.name() == context.name_of("_") || v.use_advice().maybe_unused ||
         v.symbol_attributes().cleanup || v.is_initializer_refused())
         return true;

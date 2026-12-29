@@ -17,9 +17,9 @@
 #include "common/cmdlib.h"
 #include "frontend/cplusplus/compile.h"
 #include "frontend/rust/compile.h"
+#include "driver/clang-options.h"
 #include "driver/options-help.h"
 #include "driver-internal.h"
-#include "clang-options.h"
 #include "ld/usage.h"
 #include "port/fd.h"
 
@@ -2034,31 +2034,6 @@ int match_prefix_option(Job *job, const char *a, int &i, int argc, char **argv)
 /* -------------------------------------------------------------------------
  * Input file suffixes, warning forwarding, and C++ argument forwarding
  * ------------------------------------------------------------------------- */
-
-/* `name`, between spaces, is in `list` */
-bool is_listed(std::string_view list, std::string_view name)
-{
-    size_t at = list.find(name);
-    while (at != std::string_view::npos) {
-        if (list[at - 1] == ' ' && list[at + name.size()] == ' ')
-            return true;
-        at = list.find(name, at + 1);
-    }
-    return false;
-}
-
-/* an option clang's driver takes */
-bool is_clang_option(std::string_view option)
-{
-    if (!option.contains(' ') && is_listed(clang_options, option))
-        return true;
-    for (size_t length = option.size(); length > 1; length--) {
-        std::string_view name = option.substr(0, length);
-        if (!name.contains(' ') && is_listed(clang_joined_options, name))
-            return true;
-    }
-    return false;
-}
 
 /* the entry of `suffixes` that `path` ends in, after at least one byte, or
    nullptr */

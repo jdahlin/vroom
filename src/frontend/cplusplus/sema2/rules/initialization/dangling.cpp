@@ -17,8 +17,10 @@ void DanglingRules::name(Expression e, bool through_call)
     if (bound || !variable || variable->binding() ||
         variable->storage_duration() != StorageDuration::Automatic)
         return;
-    if (!variable->type().as_reference())
-        return local(e.where(), *variable);
+    if (!variable->type().as_reference()) {
+        local(e.where(), *variable);
+        return;
+    }
     auto initializer = variable->initializer();
     if (initializer && !initializer->is_type_dependent() &&
         variable->scope().kind() != ScopeKind::FunctionParameters) {
@@ -36,8 +38,10 @@ static bool may_point(Type type)
 void DanglingRules::refers(Expression e, bool through_call)
 {
     switch (e.kind()) {
-    case ExpressionKind::Name:
-        return name(e, through_call);
+    case ExpressionKind::Name: {
+        name(e, through_call);
+        return;
+    }
     case ExpressionKind::Materialize:
         temporary(e.where(), through_call);
         /* (that temporary is kept, what it refers to is not) */
@@ -50,17 +54,27 @@ void DanglingRules::refers(Expression e, bool through_call)
         return;
     case ExpressionKind::Conversion:
         /* (std::move and std::forward are conversions here) */
-        return refers(e.operand(), through_call || e.is_moved());
-    case ExpressionKind::Indirection:
-        return points(e.operand(), through_call);
-    case ExpressionKind::Comma:
-        return refers(e.right(), through_call);
+        {
+            refers(e.operand(), through_call || e.is_moved());
+            return;
+        }
+    case ExpressionKind::Indirection: {
+        points(e.operand(), through_call);
+        return;
+    }
+    case ExpressionKind::Comma: {
+        refers(e.right(), through_call);
+        return;
+    }
     case ExpressionKind::Conditional:
         refers(e.operand(1), through_call);
-        return refers(e.operand(2), through_call);
+        refers(e.operand(2), through_call);
+        return;
     case ExpressionKind::Call:
-    case ExpressionKind::MemberCall:
-        return call(e);
+    case ExpressionKind::MemberCall: {
+        call(e);
+        return;
+    }
     default:
         return;
     }
@@ -69,38 +83,51 @@ void DanglingRules::refers(Expression e, bool through_call)
 void DanglingRules::points(Expression e, bool through_call)
 {
     switch (e.kind()) {
-    case ExpressionKind::AddressOf:
-        return refers(e.operand(), through_call);
+    case ExpressionKind::AddressOf: {
+        refers(e.operand(), through_call);
+        return;
+    }
     case ExpressionKind::Conversion:
         switch (e.conversion()) {
-        case ConversionKind::ArrayToPointer:
-            return refers(e.operand(), through_call);
+        case ConversionKind::ArrayToPointer: {
+            refers(e.operand(), through_call);
+            return;
+        }
         case ConversionKind::Qualification:
         case ConversionKind::Identity:
         case ConversionKind::PointerToVoid:
         case ConversionKind::PointerFromVoid:
         case ConversionKind::DerivedToBase:
         case ConversionKind::DerivedToDirectBase:
-        case ConversionKind::BaseToDerived:
-            return points(e.operand(), through_call);
+        case ConversionKind::BaseToDerived: {
+            points(e.operand(), through_call);
+            return;
+        }
         default:
             return;
         }
     case ExpressionKind::Binary:
-        if (e.left().type().as_pointer())
-            return points(e.left(), through_call);
+        if (e.left().type().as_pointer()) {
+            points(e.left(), through_call);
+            return;
+        }
         if (e.right().type().as_pointer())
             points(e.right(), through_call);
         return;
-    case ExpressionKind::Comma:
-        return points(e.right(), through_call);
+    case ExpressionKind::Comma: {
+        points(e.right(), through_call);
+        return;
+    }
     case ExpressionKind::Conditional:
         points(e.operand(1), through_call);
-        return points(e.operand(2), through_call);
+        points(e.operand(2), through_call);
+        return;
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
-    case ExpressionKind::Construct:
-        return call(e);
+    case ExpressionKind::Construct: {
+        call(e);
+        return;
+    }
     default:
         return;
     }

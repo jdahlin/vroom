@@ -1570,8 +1570,11 @@ bool VectorLowering::integer_elementwise(VectorOperator which, WideKind kind,
 bool VectorLowering::words_elementwise(VectorOperator which, WideKind kind,
                                        Value at, CheckedSpan<const Value> given)
 {
-    if (kind == WideKind::X87)
-        return x87_elementwise(which, at, given);
+    if (kind == WideKind::X87 ||
+        (kind == WideKind::Binary128 &&
+         lowering.context.float_format(FundamentalType::LongDouble) ==
+             common::FloatFormat::Binary128))
+        return long_double_elementwise(which, kind, at, given);
     return is_int128(kind) && given.size() == 2 &&
            integer_elementwise(which, kind, at, given[0], given[1]);
 }
@@ -1635,9 +1638,10 @@ bool VectorLowering::words_reduction(Expression e, const Vector &x, Value at)
     return true;
 }
 
-/* ... of long doubles in x87's format */
-bool VectorLowering::x87_elementwise(VectorOperator which, Value at,
-                                     CheckedSpan<const Value> given)
+/* ... of long doubles, in x87's format or in binary128 */
+bool VectorLowering::long_double_elementwise(VectorOperator which,
+                                             WideKind kind, Value at,
+                                             CheckedSpan<const Value> given)
 {
     std::string_view function;
     if (which >= VectorOperator::Floor && which < VectorOperator::Canonicalize)
@@ -1648,19 +1652,23 @@ bool VectorLowering::x87_elementwise(VectorOperator which, Value at,
         function = "fmin";
     else if (which == VectorOperator::Maximum)
         function = "fmax";
-    else if (which != VectorOperator::SquareRoot &&
-             which != VectorOperator::Absolute)
+    else if (which == VectorOperator::SquareRoot)
+        function = "sqrt";
+    else if (which != VectorOperator::Absolute)
         return false;
-    if (which == VectorOperator::SquareRoot) {
+    if (which == VectorOperator::SquareRoot && kind == WideKind::X87) {
         b.x87(vir::Type::Void, at, given[0],
               vir::x87_operand(vir::X87Op::SquareRoot));
         return true;
     }
     if (which == VectorOperator::Absolute) {
-        /* (the sign is bit 15 of the second word) */
+        /* (the sign is bit 15 of the second word, binary128's bit 63) */
+        uint64_t rest = 0x7fff;
+        if (kind == WideKind::Binary128)
+            rest = INT64_MAX;
         Value x = given[0];
         Value high =
-            op(Binary::And, lowering.wide_word(x, 1, false, b), word(0x7fff));
+            op(Binary::And, lowering.wide_word(x, 1, false, b), word(rest));
         lowering.store_wide(at, lowering.wide_word(x, 0, false, b), high, false,
                             b);
         return true;
@@ -1669,15 +1677,15 @@ bool VectorLowering::x87_elementwise(VectorOperator which, Value at,
     memcpy(name.data(), function.data(), function.size());
     name[function.size()] = 'l';
     codegen::gen::Signature signature;
-    signature.result(lowering.wide_passing(WideKind::X87, true));
+    signature.result(lowering.wide_passing(kind, true));
     Symbol library =
         lowering.back_end.declared_function(name.data(), function.size() + 1);
     OwnedArray<Lowering::WideOperand> operands;
     for (Value x : given)
-        operands.append({.kind = WideKind::X87, .value = x});
+        operands.append({.kind = kind, .value = x});
     (void)lowering.helper_call(b.symbol_address(library.reference()),
                                {operands.data(), operands.size()}, signature,
-                               none_value, WideKind::X87, at, b);
+                               none_value, kind, at, b);
     return true;
 }
 

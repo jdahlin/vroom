@@ -1,6 +1,7 @@
 /* clang's -verify: the unit's diagnostics against what the comments of its
  * files expect, `expected-error@+1 2 {{text}}` and its like, as clang's
  * VerifyDiagnosticConsumer reads them. */
+#include <array>
 #include <ctype.h>
 #include <string_view>
 #include "pp-internal.h"
@@ -23,7 +24,7 @@ std::string_view part_of(std::string_view text, size_t at,
 }
 
 enum class Severity : uint8_t { Error, Warning, Remark, Note };
-constexpr const char *severity_names[] = {"error", "warning", "remark", "note"};
+constexpr std::array severity_names = {"error", "warning", "remark", "note"};
 
 /* a place of a diagnostic or a directive */
 struct Place {
@@ -211,7 +212,7 @@ class Verification
     Place place_of(uint32_t location) const;
     uint32_t line_start(uint32_t at, uint32_t line) const;
     bool matches(const Directive &directive, std::string_view text) const;
-    bool is_at(const Directive &directive, const Seen &seen) const;
+    bool is_at(const Directive &directive, const Seen &one) const;
     int compare(Severity severity);
     void heading(common::Buffer *out, Severity severity, bool unexpected);
     std::string_view keep(std::string_view text);
@@ -337,7 +338,7 @@ void Verification::file_read(uint32_t index)
 
 void Verification::comment_read(uint32_t at, std::string_view comment)
 {
-    if (comment.find('\\') != std::string_view::npos) {
+    if (comment.contains('\\')) {
         /* (without its line splices) */
         common::Buffer joined = {};
         for (size_t i = 0; i < comment.size(); i++) {
@@ -414,7 +415,7 @@ void Verification::directive_read(Reader &reader, uint32_t at)
         return;
     }
     bool known = false;
-    for (uint8_t i = 0; i < std::size(severity_names) && !known; i++) {
+    for (size_t i = 0; i < std::size(severity_names) && !known; i++) {
         const std::string_view severity = severity_names[i];
         if (!name.ends_with(severity) || name.size() <= severity.size() ||
             name[name.size() - severity.size() - 1] != '-')
@@ -425,13 +426,14 @@ void Verification::directive_read(Reader &reader, uint32_t at)
     }
     if (!known || !is_prefix(name))
         return;
-    if (status == Status::NoDiagnostics)
-        return problem(Severity::Error, at,
-                       "'%.*s' directive cannot follow '%.*s' directive",
-                       static_cast<int>(directive.spelling.size()),
-                       directive.spelling.data(),
-                       static_cast<int>(no_diagnostics.size()),
-                       no_diagnostics.data());
+    if (status == Status::NoDiagnostics) {
+        problem(Severity::Error, at,
+                "'%.*s' directive cannot follow '%.*s' directive",
+                static_cast<int>(directive.spelling.size()),
+                directive.spelling.data(),
+                static_cast<int>(no_diagnostics.size()), no_diagnostics.data());
+        return;
+    }
     status = Status::Directives;
     directive.place = directive.written;
     if (reader.at("@")) {
@@ -579,9 +581,11 @@ void Verification::text_read(Reader &reader, Directive *directive,
                              const char *kind)
 {
     const uint32_t at = directive->at;
-    if (!reader.at("{{"))
-        return problem(Severity::Error, at + static_cast<uint32_t>(reader.next),
-                       "cannot find start ('{{') of expected %s", kind);
+    if (!reader.at("{{")) {
+        problem(Severity::Error, at + static_cast<uint32_t>(reader.next),
+                "cannot find start ('{{') of expected %s", kind);
+        return;
+    }
     const size_t open = reader.next;
     reader.advance();
     while (!directive->regular_expression && reader.at("{"))
@@ -590,10 +594,12 @@ void Verification::text_read(Reader &reader, Directive *directive,
     static constexpr std::string_view braces =
         "}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}";
     const std::string_view close = part_of(braces, 0, content - open);
-    if (!reader.find_close(part_of(reader.text, open, content - open), close))
-        return problem(Severity::Error, at + static_cast<uint32_t>(content),
-                       "cannot find end ('%.*s') of expected %s",
-                       static_cast<int>(close.size()), close.data(), kind);
+    if (!reader.find_close(part_of(reader.text, open, content - open), close)) {
+        problem(Severity::Error, at + static_cast<uint32_t>(content),
+                "cannot find end ('%.*s') of expected %s",
+                static_cast<int>(close.size()), close.data(), kind);
+        return;
+    }
     const std::string_view written =
         part_of(reader.text, content, reader.begin - content);
     reader.advance();
@@ -609,12 +615,13 @@ void Verification::text_read(Reader &reader, Directive *directive,
     directive->text = keep({text.p, text.n});
     common::buffer_release(&text);
     if (directive->regular_expression) {
-        if (directive->text.find("{{") == std::string_view::npos) {
+        if (!directive->text.contains("{{")) {
             reader.next = reader.text.size(); /* (clang reads no further) */
-            return problem(Severity::Error, at + static_cast<uint32_t>(content),
-                           "cannot find start of regex ('{{') in %.*s",
-                           static_cast<int>(directive->text.size()),
-                           directive->text.data());
+            problem(Severity::Error, at + static_cast<uint32_t>(content),
+                    "cannot find start of regex ('{{') in %.*s",
+                    static_cast<int>(directive->text.size()),
+                    directive->text.data());
+            return;
         }
         expression_check(*directive);
     }
@@ -659,7 +666,7 @@ bool Verification::matches(const Directive &directive,
                            std::string_view text) const
 {
     if (!directive.regular_expression)
-        return text.find(directive.text) != std::string_view::npos;
+        return text.contains(directive.text);
     common::Buffer pattern = {};
     expression_of(directive.text, &pattern);
     const common::RegularExpression expression(pattern.p, pattern.n);
@@ -670,8 +677,7 @@ bool Verification::matches(const Directive &directive,
 void Verification::markers_resolve()
 {
     uint32_t kept = 0;
-    for (uint32_t i = 0; i < directives.size(); i++) {
-        Directive directive = directives[i];
+    for (auto directive : directives) {
         bool found = directive.marker.empty();
         for (Marker &marker : markers) {
             if (found || marker.name != directive.marker)
@@ -827,7 +833,7 @@ int Verification::run()
                 p->options->verify_prefixes[0]);
         problems++;
     }
-    for (uint8_t i = 0; i < std::size(severity_names); i++)
+    for (size_t i = 0; i < std::size(severity_names); i++)
         problems += compare(static_cast<Severity>(i));
     if (problems)
         dprintf(fd, "%d error%s generated.\n", problems,
@@ -852,8 +858,10 @@ VPRIV void verify_skip(pp::Context *p, const pp::PpContext *c, uint32_t after,
 
 void diagnostics_finish(pp::Context *p)
 {
-    if (!p->options->verify_prefix_count)
-        return diag::summary_print(&p->diagnostics);
+    if (!p->options->verify_prefix_count) {
+        diag::summary_print(&p->diagnostics);
+        return;
+    }
     diag::finish(&p->diagnostics);
     *p->options->verify_problems = Verification(p).run();
 }

@@ -91,7 +91,8 @@ static void append_with_arguments(const Context &context, Within within,
             at++;
             continue;
         }
-        auto named = named_argument(context, within, text.substr(at, end - at));
+        auto named =
+            named_argument(context, within, {text.data() + at, end - at});
         bool member = at >= 2 && text[at - 1] == ':' && text[at - 2] == ':';
         if (!named || member) {
             out.append(text.data() + at, end - at);
@@ -172,8 +173,7 @@ WrittenType::WrittenType(Context &context, Type type, StructuralPlace place)
     if (auto c = type.as_class();
         c && c->specialization() &&
         place.how == StructuralPlace::How::Substituted &&
-        std::string_view(out.text(), out.size()).find(" (aka ") ==
-            std::string_view::npos) {
+        !std::string_view(out.text(), out.size()).contains(" (aka ")) {
         out.clear();
         out.append("'");
         context.append_typed_class(out, *c);

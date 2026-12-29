@@ -1,5 +1,8 @@
 /* [ext:clang_convertvector] _Float16 and __int128 lanes to and from a boolean
    vector: a bit per lane that is not zero (-0.0 is) */
+#ifndef __FLT16_MANT_DIG__ /* (WebAssembly has no _Float16) */
+int main() {}
+#else
 typedef bool b4 __attribute__((ext_vector_type(4)));
 typedef bool b2 __attribute__((ext_vector_type(2)));
 typedef bool b11 __attribute__((ext_vector_type(11)));
@@ -35,3 +38,4 @@ int main()
         return 4;
     return 0;
 }
+#endif

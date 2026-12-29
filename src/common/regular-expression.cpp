@@ -1,6 +1,7 @@
 /* POSIX extended regular expressions: a pattern compiled to a program whose
  * every state is followed at once (Thompson's construction). */
 #include "common/regular-expression.h"
+#include <array>
 #include <ctype.h>
 #include <string.h>
 
@@ -36,8 +37,10 @@ void RegularExpression::fail(const char *what)
 /* branch ( | branch )* */
 void RegularExpression::alternatives()
 {
-    if (++nesting_ > nesting_limit)
-        return fail("regular expression too big");
+    if (++nesting_ > nesting_limit) {
+        fail("regular expression too big");
+        return;
+    }
     Marks ends;
     while (true) {
         const uint32_t from = program_.size();
@@ -84,8 +87,10 @@ bool RegularExpression::number(uint32_t *value)
 void RegularExpression::piece()
 {
     const uint32_t from = program_.size();
-    if (*next_ == '*' || *next_ == '+' || *next_ == '?')
-        return fail("repetition-operator operand invalid");
+    if (*next_ == '*' || *next_ == '+' || *next_ == '?') {
+        fail("repetition-operator operand invalid");
+        return;
+    }
     atom();
     while (!error_ && next_ != end_) {
         if (*next_ == '*') {
@@ -108,11 +113,15 @@ void RegularExpression::piece()
                 next_++;
                 unlimited = !number(&most);
             }
-            if (next_ == end_ || *next_ != '}')
-                return fail("braces not balanced");
+            if (next_ == end_ || *next_ != '}') {
+                fail("braces not balanced");
+                return;
+            }
             next_++;
-            if (least > 255 || most > 255 || (!unlimited && most < least))
-                return fail("invalid repetition count(s)");
+            if (least > 255 || most > 255 || (!unlimited && most < least)) {
+                fail("invalid repetition count(s)");
+                return;
+            }
             repeat(from, least, most, unlimited);
         } else {
             return;
@@ -174,12 +183,16 @@ void RegularExpression::atom()
         alternatives();
         if (error_)
             return;
-        if (next_ == end_)
-            return fail("parentheses not balanced");
+        if (next_ == end_) {
+            fail("parentheses not balanced");
+            return;
+        }
         next_++; /* ) */
         return;
-    case '[':
-        return bracket();
+    case '[': {
+        bracket();
+        return;
+    }
     case '.':
         append({.op = Op::Any});
         return;
@@ -190,8 +203,10 @@ void RegularExpression::atom()
         append({.op = Op::End});
         return;
     case '\\':
-        if (next_ == end_)
-            return fail("trailing backslash (\\)");
+        if (next_ == end_) {
+            fail("trailing backslash (\\)");
+            return;
+        }
         append({.op = Op::Byte, .byte = static_cast<uint8_t>(*next_++)});
         return;
     default:
@@ -207,12 +222,20 @@ struct CharacterClass {
     const char *name;
     int (*has)(int);
 };
-constexpr CharacterClass character_classes[] = {
-    {"alnum", isalnum}, {"alpha", isalpha}, {"blank", isblank},
-    {"cntrl", iscntrl}, {"digit", isdigit}, {"graph", isgraph},
-    {"lower", islower}, {"print", isprint}, {"punct", ispunct},
-    {"space", isspace}, {"upper", isupper}, {"xdigit", isxdigit},
-};
+constexpr auto character_classes = std::to_array<CharacterClass>({
+    {.name = "alnum", .has = isalnum},
+    {.name = "alpha", .has = isalpha},
+    {.name = "blank", .has = isblank},
+    {.name = "cntrl", .has = iscntrl},
+    {.name = "digit", .has = isdigit},
+    {.name = "graph", .has = isgraph},
+    {.name = "lower", .has = islower},
+    {.name = "print", .has = isprint},
+    {.name = "punct", .has = ispunct},
+    {.name = "space", .has = isspace},
+    {.name = "upper", .has = isupper},
+    {.name = "xdigit", .has = isxdigit},
+});
 
 } // namespace
 
@@ -226,8 +249,10 @@ void RegularExpression::bracket()
         next_++;
     }
     for (bool first = true;; first = false) {
-        if (next_ == end_)
-            return fail("brackets ([ ]) not balanced");
+        if (next_ == end_) {
+            fail("brackets ([ ]) not balanced");
+            return;
+        }
         if (*next_ == ']' && !first)
             break;
         if (*next_ == '[' && end_ - next_ > 1 && next_[1] == ':') {
@@ -236,8 +261,10 @@ void RegularExpression::bracket()
             while (next_ != end_ && *next_ != ':')
                 next_++;
             const auto length = static_cast<size_t>(next_ - name);
-            if (end_ - next_ < 2 || next_[1] != ']')
-                return fail("invalid character class");
+            if (end_ - next_ < 2 || next_[1] != ']') {
+                fail("invalid character class");
+                return;
+            }
             next_ += 2;
             bool known = false;
             for (const CharacterClass &each : character_classes) {
@@ -245,12 +272,14 @@ void RegularExpression::bracket()
                     memcmp(each.name, name, length))
                     continue;
                 known = true;
-                for (int b = 0; b < 128; b++)
-                    if (each.has(b))
+                for (uint32_t b = 0; b < 128; b++)
+                    if (each.has(static_cast<int>(b)))
                         set.bits[b / 64] |= uint64_t{1} << (b % 64);
             }
-            if (!known)
-                return fail("invalid character class");
+            if (!known) {
+                fail("invalid character class");
+                return;
+            }
             continue;
         }
         const auto low = static_cast<uint8_t>(*next_++);
@@ -258,8 +287,10 @@ void RegularExpression::bracket()
         if (end_ - next_ > 1 && *next_ == '-' && next_[1] != ']') {
             high = static_cast<uint8_t>(next_[1]);
             next_ += 2;
-            if (high < low)
-                return fail("invalid character range");
+            if (high < low) {
+                fail("invalid character range");
+                return;
+            }
         }
         for (unsigned b = low; b <= high; b++)
             set.bits[b / 64] |= uint64_t{1} << (b % 64);

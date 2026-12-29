@@ -136,7 +136,7 @@ class ThreadSafetyAnalysis
     static Function as_written(Function f);
     static Class as_written(Class c);
     CheckedSpan<const LockAttribute::Named> named_locks(Declaration of,
-                                                        uint32_t attribute);
+                                                        uint32_t i);
     Optional<uint32_t> attribute(Declaration d, Role role) const;
     bool is_scoped(Type type) const;
 
@@ -1221,7 +1221,7 @@ void ThreadSafetyAnalysis::run()
     struct Own {
         LockSet &from, &to;
         Location at;
-        bool shared, before, after;
+        bool shared = false, before = false, after = false;
         void operator()(const LockPath &path) const
         {
             HeldLock lock{

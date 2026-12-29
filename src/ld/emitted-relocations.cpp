@@ -64,7 +64,8 @@ VPRIV void emitted_relocations_headers_write(ld::Context *ctx,
 
 VPRIV void section_symbols_write(ld::Context *ctx)
 {
-    auto *symbols = reinterpret_cast<ld::ElfSymbol *>(ctx->symbol_table.symtab);
+    auto *symbols = static_cast<ld::ElfSymbol *>(
+        static_cast<void *>(ctx->symbol_table.symtab));
     for (auto output_section : ctx->layout.output_sections) {
         const ld::OutputSection *os = &ctx->script.sections[output_section];
         symbols[os->section_header_index] = VCC_LITERAL(
@@ -146,9 +147,10 @@ VPRIV void emitted_relocations_write(void *arg, size_t j)
     const ld::EmittedJob job = ctx->output.emitted_jobs[j];
     const ld::InputSection *is = &ctx->inputs.sections[job.input_section];
     const ld::Object *o = ctx->inputs.objects[is->object];
-    auto *d = reinterpret_cast<ld::ElfRela *>(
-                  ctx->output.image + ctx->output.emitted[job.emitted].offset) +
-              job.first;
+    auto *d =
+        static_cast<ld::ElfRela *>(static_cast<void *>(
+            ctx->output.image + ctx->output.emitted[job.emitted].offset)) +
+        job.first;
     for (const auto &rela : is->rela_range()) {
         *d = rela;
         d->r_offset =
