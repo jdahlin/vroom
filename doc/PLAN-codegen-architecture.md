@@ -90,9 +90,9 @@ The targets are proposals, set from the table above; CA0's measurements may move
 | CA0 | Measure large programs | the numbers are a `vtest` suite with limits that only go down | suite done; `d8` comparison open |
 | CA1 | Conditions stay conditions | zero extensions that are only tested: under 100 (1,148) | done: 110 in ten files, from 2,956 |
 | CA2 | Cold code | calls of `__libcpp_verbose_abort` at most 1.5 times clang's (10.8) | done: 1.04 over ten files |
-| CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | open |
+| CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | not reached: 1.95 and 1.51 |
 | CA4 | One promotion of slots | the preparing passes are deleted | done, but for the rows below |
-| CA5 | One loop analysis | no pass finds a counter by itself | done but for one point |
+| CA5 | One loop analysis | no pass finds a counter by itself | done; the forest is not cached, by measurement |
 | CA6 | One pass for lanes | four of the five passes are deleted | done |
 | CA7 | Target costs behind one interface | no `f->target` in `src/vir/pass/` | done |
 | CA8 | Profiles and link-time optimization | decided on, after CA3 | proposed below; the owner decides |
@@ -353,9 +353,10 @@ cache saves a part and needs rules for when it is dropped.  `canon` was 23% for 
 instructions, nearly all behind a real change, at 257 machine instructions each.  A quarter of that looked up source
 locations for each instruction, which it does at the start of a run of them now (SQLite 1.4% less).
 
-Left: in `tramp3d-v4` the vectorizer still misses the
-loops that clang runs as vectors where the stride is 1: it asks that question itself, but the stride is loaded in the loop
-when it does, and leaves it only in `hoist-loop-values-again`.
+Tried and dropped, for the loops of stride 1 in `tramp3d-v4` that clang runs as vectors: the vectorizer asks whether the
+stride is 1, but the stride is loaded in the loop then.  Rows that hoist loads and values in front of the vectorizer make
+the program run 625 M instructions for 619 M, with `guard-loops` in front of them 782 M.  The order of the rows is not
+what is missing: the loop has to be known as one of stride 1 before it is given its shape.
 
 ### CA6: one pass for lanes
 
@@ -458,4 +459,5 @@ follows CA5.
   `vir-random`, and a shape test that fails without the change.
 - `vtest speed` has no limit raised, except where the pull request says which and why.
 - CA0's numbers before and after, in this document.
-- `mjsunit` through the V8 port once a step, not once a commit.
+- `mjsunit` through the V8 port once a step, not once a commit.  Not done for any step yet: the port builds `d8` and runs
+  one line, so neither it nor the nightly runs the suite.
