@@ -232,6 +232,10 @@ VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t)
         if (c->type == pp::PpContextFile) {
             if (p->output_text_mode > 1) [[unlikely]]
                 pp::comments_flush(p, c, c->source + c->lex_file->size);
+            if (pp::warning_is_possible(p, pp::PpWarningInvalidUtf8))
+                [[unlikely]]
+                pp::comment_encoding_check(p, c, c->lex_file->size,
+                                           c->lex_file->size);
             if (p->file_context_count == 1) {
                 if (!p->unused_macros.empty()) [[unlikely]]
                     pp::unused_macros_report(p);

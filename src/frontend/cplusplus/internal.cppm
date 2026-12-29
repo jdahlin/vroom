@@ -51,6 +51,7 @@ extern "C++" {
 #include "port/performance-counters.h"
 #include "frontend/c/os-log.h"
 #include "common/bytes.h"
+#include "common/utf8.h"
 #include "common/buffer.h"
 #include "frontend/itanium/writer.h"
 #include "frontend/cplusplus/prefix-fact.h"
@@ -137,10 +138,7 @@ struct CodePointRange {
 
 bool code_point_in(const CodePointRange *ranges, size_t count,
                          uint32_t code_point);
-/* UTF-8, the encoding this implementation reads physical source files in
-   ([lex.phases]/1.1): the length of the sequence at bytes (0: not UTF-8) */
-uint32_t decode_utf8(const unsigned char *bytes, uint32_t available,
-                           uint32_t *code_point);
+/* (physical source files are UTF-8, [lex.phases]/1.1: common::utf8_decode) */
 
 /* ---- [lex.name] -------------------------------------------------------- */
 

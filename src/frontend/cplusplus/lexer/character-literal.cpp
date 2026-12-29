@@ -122,7 +122,7 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         /* a member of the basic source character set, or an extended
            character: [lex.phases]/1.1 made it a universal-character-name */
         uint32_t code_point = 0;
-        uint32_t length = decode_utf8(
+        uint32_t length = common::utf8_decode(
             bytes_of(s + start), static_cast<uint32_t>(n - start), &code_point);
         if (!length) {
             /* not UTF-8: the byte as it is, as clang (with a warning for an

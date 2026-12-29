@@ -160,6 +160,8 @@ static void conditional_group_skip(pp::Context *p, pp::PpContext *c, uint32_t k)
         }
         if (p->options->verify_prefix_count) [[unlikely]]
             pp::verify_skip(p, c, after, d->hash_token);
+        if (pp::warning_is_possible(p, pp::PpWarningInvalidUtf8)) [[unlikely]]
+            pp::comment_encoding_skip(p, c, after, d->hash_token);
         c->index = d->end_token;
         c->next_directive = k + 1;
         if (p->output_text_mode > 1)
@@ -824,6 +826,9 @@ int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
             k = c->skeleton->directives[k].next_in_group;
         if (p->options->verify_prefix_count) [[unlikely]]
             pp::verify_skip(p, c, e - 1, c->skeleton->directives[k].hash_token);
+        if (pp::warning_is_possible(p, pp::PpWarningInvalidUtf8)) [[unlikely]]
+            pp::comment_encoding_skip(p, c, e - 1,
+                                      c->skeleton->directives[k].hash_token);
         c->index = c->skeleton->directives[k].end_token;
         c->next_directive = k + 1;
         if (p->output_text_mode > 1) [[unlikely]]

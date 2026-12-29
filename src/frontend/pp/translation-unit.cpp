@@ -372,6 +372,8 @@ void warning_cache_fill(pp::Context *p)
         diag::warning_state(d, "undef", false, nullptr) != 0;
     p->warning_cache[pp::PpWarningUnusedMacros] =
         diag::warning_state(d, "unused-macros", false, nullptr) != 0;
+    p->warning_cache[pp::PpWarningInvalidUtf8] =
+        diag::warning_state(d, "invalid-utf8", false, g) != 0;
 }
 
 bool main_enter(pp::Context *p, const pp::LaterMain &main)

@@ -925,6 +925,7 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
         pp::prefix_reached(p, f, path, sys, sdir, false);
     }
     p->files[c->file_index].comment_position = f->src;
+    p->files[c->file_index].comments_checked = 0;
     p->files[c->file_index].is_system = sys;
     p->files[c->file_index].guard_open =
         fi->guard_macro && !pp::macro_guard_is_defined(p, fi->guard_macro);

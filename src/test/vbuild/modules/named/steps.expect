@@ -3,8 +3,8 @@ CXX first.o
 CXX made.o
 CXX second.o
 MODULE store.o
-status 0
 WRITE made.cpp
+status 0
 first.o: shared verified
 made.o: - 
 second.o: shared verified

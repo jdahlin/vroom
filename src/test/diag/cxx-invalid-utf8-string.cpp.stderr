@@ -1,0 +1,22 @@
+cxx-invalid-utf8-string.cpp:3:23: warning: illegal character encoding in string literal [-Winvalid-source-encoding]
+    3 | const char *several = "aÿbÿÿc";
+      |                       ^
+cxx-invalid-utf8-string.cpp:4:19: warning: illegal character encoding in string literal [-Winvalid-source-encoding]
+    4 | const char *raw = R"(ÿ ÿ)";
+      |                   ^
+cxx-invalid-utf8-string.cpp:5:22: warning: illegal character encoding in string literal [-Winvalid-source-encoding]
+    5 | const char *joined = "ÿ" "ok" "ÿÿ";
+      |                      ^
+cxx-invalid-utf8-string.cpp:5:31: warning: illegal character encoding in string literal [-Winvalid-source-encoding]
+    5 | const char *joined = "ÿ" "ok" "ÿÿ";
+      |                               ^
+cxx-invalid-utf8-string.cpp:6:23: error: illegal character encoding in string literal
+    6 | const wchar_t *wide = L"ÿÿ";
+      |                       ^
+cxx-invalid-utf8-string.cpp:7:27: error: illegal character encoding in string literal
+    7 | const char8_t *raw_wide = u8R"(ÿ ÿ)";
+      |                           ^
+cxx-invalid-utf8-string.cpp:8:22: warning: illegal character encoding in string literal [-Winvalid-source-encoding]
+    8 | static_assert(sizeof("ÿÿ") == 3);
+      |                      ^
+5 warnings and 2 errors generated.
