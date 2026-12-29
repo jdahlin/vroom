@@ -21,13 +21,26 @@ namespace
 /* the declarations that lead to a lock: a variable (none: *this), then
    members.  A pointer and what it points to are one lock, as in clang */
 struct LockPath {
+    /* a member is known by its name: an attribute in a template names the
+       template's member, or one that is not declared yet, and an expression
+       the instantiated class's */
+    struct Step {
+        Optional<DeclarationIndex> declaration;
+        Optional<Name> member;
+
+        friend bool operator==(const Step &a, const Step &b)
+        {
+            return a.member == b.member &&
+                   (a.member || a.declaration == b.declaration);
+        }
+    };
     static constexpr uint32_t most = 8;
-    std::array<Optional<DeclarationIndex>, most> steps{};
+    std::array<Step, most> steps{};
     uint32_t count = 0;
     /* (a bit a step: written with ->; not compared) */
     uint32_t arrows = 0;
 
-    bool add(Optional<DeclarationIndex> step, bool arrow = false)
+    bool add(Step step, bool arrow = false)
     {
         if (count == most)
             return false;
@@ -133,6 +146,7 @@ class ThreadSafetyAnalysis
     Optional<LockPath> parameter_path(Variable named, const Binding &binding,
                                       uint32_t pack_index);
     Optional<LockPath> object_path(const Binding &binding);
+    bool ends_in_array(const LockPath &path) const;
     template <typename Visit>
     void each_lock(Declaration written, uint32_t i, const Binding &binding,
                    Visit visit);
@@ -328,7 +342,7 @@ Optional<LockPath> ThreadSafetyAnalysis::object_path(const Binding &binding)
         return path(call.object_pointer(), {}, 0);
     }
     LockPath made;
-    made.add(none_value);
+    made.add({});
     return made;
 }
 
@@ -351,8 +365,7 @@ Optional<LockPath> ThreadSafetyAnalysis::parameter_path(Variable named,
     position += pack_index;
     if (binding.call) {
         Expression call = *binding.call;
-        if (call.kind() == ExpressionKind::MemberCall)
-            position++;
+
         uint32_t i = 0;
         for (Expression argument : call.arguments())
             if (i++ == position)
@@ -374,8 +387,22 @@ Optional<LockPath> ThreadSafetyAnalysis::parameter_path(Variable named,
     if (!variable)
         return none_value;
     LockPath made;
-    made.add(variable);
+    made.add({.declaration = variable, .member = none_value});
     return made;
+}
+
+/* (clang writes the members of an array's first element with a dot) */
+bool ThreadSafetyAnalysis::ends_in_array(const LockPath &path) const
+{
+    auto last = path.steps[path.count - 1].declaration;
+    if (!last)
+        return false;
+    Declaration d = context.declaration(*last);
+    if (auto member = d.as_data_member())
+        return member->type().as_array().has_value();
+    if (auto v = d.as_variable())
+        return v->type().as_array().has_value();
+    return false;
 }
 
 Optional<LockPath> ThreadSafetyAnalysis::path(Expression e,
@@ -391,7 +418,7 @@ Optional<LockPath> ThreadSafetyAnalysis::path(Expression e,
             v->scope().kind() == ScopeKind::FunctionParameters)
             return parameter_path(*v, binding, pack_index);
         LockPath made;
-        made.add(v->index());
+        made.add({.declaration = v->index(), .member = none_value});
         return made;
     }
     case ExpressionKind::This:
@@ -401,7 +428,20 @@ Optional<LockPath> ThreadSafetyAnalysis::path(Expression e,
         if (!made)
             return none_value;
         LockPath longer = *made;
-        if (!longer.add(e.accessed_member().index(), e.through_arrow()))
+        const LockPath::Step step{.declaration = e.accessed_member().index(),
+                                  .member = e.accessed_member().name()};
+        if (!longer.add(step, e.through_arrow() && !ends_in_array(*made)))
+            return none_value;
+        return longer;
+    }
+    case ExpressionKind::DependentMember: {
+        auto made = path(e.dependent_object(), binding, pack_index);
+        if (!made)
+            return none_value;
+        LockPath longer = *made;
+        const LockPath::Step step{.declaration = none_value,
+                                  .member = e.unresolved_name()};
+        if (!longer.add(step, e.is_dependent_arrow() && !ends_in_array(*made)))
             return none_value;
         return longer;
     }
@@ -452,17 +492,22 @@ void ThreadSafetyAnalysis::each_lock(Declaration written, uint32_t i,
 void ThreadSafetyAnalysis::shown(const LockPath &path,
                                  DiagnosticText &out) const
 {
-    if (path.count == 1 && !path.steps[0])
+    if (path.count == 1 && !path.steps[0].declaration)
         out.append("this");
     bool first = true;
     for (uint32_t i = 0; i < path.count; i++) {
-        if (!path.steps[i])
+        LockPath::Step step = path.steps[i];
+        if (!step.declaration && !step.member)
             continue;
         if (!first && (path.arrows >> i & 1))
             out.append("->");
         else if (!first)
             out.append(".");
-        context.format(out, "{}", context.declaration(*path.steps[i]).name());
+        if (step.member)
+            context.format(out, "{}", *step.member);
+        else
+            context.format(out, "{}",
+                           context.declaration(*step.declaration).name());
         first = false;
     }
 }
@@ -471,7 +516,7 @@ void ThreadSafetyAnalysis::shown(const LockPath &path,
 void ThreadSafetyAnalysis::kind(const LockPath &path, DiagnosticText &out) const
 {
     Optional<Type> type;
-    if (auto last = path.steps[path.count - 1]) {
+    if (auto last = path.steps[path.count - 1].declaration) {
         Declaration d = context.declaration(*last);
         if (auto v = d.as_variable())
             type = v->type();
@@ -844,7 +889,7 @@ void ThreadSafetyAnalysis::check_guard(Declaration d,
             Expression lock = context.expression(named.lock);
             auto guard = path(lock, {}, 0);
             /* (of the object whose member it is: this->mu of s is s.mu) */
-            if (guard && object && !guard->steps[0]) {
+            if (guard && object && !guard->steps[0].declaration) {
                 auto base = path(*object, {}, 0);
                 bool fits = static_cast<bool>(base);
                 LockPath of_object;
@@ -942,7 +987,7 @@ void ThreadSafetyAnalysis::called(Expression e)
     if (e.kind() == ExpressionKind::MemberCall && f.object_class() &&
         is_scoped(Type::of_class(*f.object_class())))
         if (auto object = object_path(binding); object && object->count == 1)
-            relocked = object->steps[0];
+            relocked = object->steps[0].declaration;
     ScratchFrame<LockPath> found(context.scratch);
     /* (what a call releases, before what it acquires) */
     static constexpr auto order =
@@ -1190,6 +1235,12 @@ void ThreadSafetyAnalysis::run()
     Binding binding{.written = written, .call = none_value, .self = function};
     for (uint32_t i = 0; i < attributes_of(written).size(); i++) {
         LockAttribute a = attributes_of(written)[i];
+        /* (as clang: such a function is the lock, "used to hide the underlying
+           lock implementation") */
+        if ((a.role == Role::Acquire || a.role == Role::Release) &&
+            named_locks(written, i).empty() &&
+            attributes_of(written)[i].names_none)
+            return;
         bool before = a.role == Role::Requires || a.role == Role::Release;
         bool after = a.role == Role::Requires || a.role == Role::Acquire;
         if (before || after)

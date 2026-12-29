@@ -1,0 +1,13 @@
+cxx-thread-safety-templates.cpp:41:21: warning: reading variable 'v' requires holding mutex 'mu' [-Wthread-safety-analysis]
+   41 | int D::h() { return v; }
+      |                     ^
+cxx-thread-safety-templates.cpp:42:65: warning: reading variable 'v' requires holding mutex 'mu' [-Wthread-safety-analysis]
+   42 | struct E : D { int k() { SL l(mu); return v; } int n() { return v; } };
+      |                                                                 ^
+cxx-thread-safety-templates.cpp:44:29: warning: calling function 'need' requires holding mutex 'a.rs.mu' exclusively [-Wthread-safety-analysis]
+   44 | int q(A<int> &a) { return a.need(a.rs) + a.needp(a.ps); }
+      |                             ^
+cxx-thread-safety-templates.cpp:44:44: warning: calling function 'needp' requires holding mutex 'a.ps.mu' exclusively [-Wthread-safety-analysis]
+   44 | int q(A<int> &a) { return a.need(a.rs) + a.needp(a.ps); }
+      |                                            ^
+4 warnings generated.
