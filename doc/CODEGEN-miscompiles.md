@@ -50,7 +50,7 @@ Template:
 | The virtual table is laid out of all the class's members, the implicitly declared among them | 2026-12-24 (implicit assignment) | open; refused meanwhile |
 | What stands between two blocks is part of the block order that branches are lowered from: nothing is emitted between blocks that the order does not have | 2026-12-24 (return instead of a throw) | open |
 | The shape of the frame is decided once, from the final records and the final slots; giving out a slot after that is an internal error | 2026-12-24 (saves in the caller's frame) | open |
-| A lowering says which of its records reads an operand last; nothing after the allocator concludes it from the VIR instruction | 2026-12-24 (switch on a spilled value) | open |
+| A lowering says which of its records reads an operand last; nothing after the allocator concludes it from the VIR instruction | 2026-12-24 (switch on a spilled value), 2026-12-29 (tested pointer) | open |
 | A function's epilogue is one list of records, which every way out of it and both writers emit | 2026-12-25 (d8-d15) | open |
 | Unwind rows are made from the frame's state at each instruction, not as steps from the row before | 2026-12-24 (exception behind an early epilogue) | absolute offsets on x86-64; open |
 | A jump's argument list has its own length | 2026-12-24 (value of one side) | open |
@@ -69,6 +69,22 @@ Template:
 | The layout of an instruction's data is said by the instruction, not by the type of an operand that a rewrite may replace | 2026-12-29 (switch over a pointer) | one function answers for a switch; the width in the switch itself is open |
 
 ## Entries
+
+### 2026-12-29 x86-64: a pointer that is tested and then read through is never loaded
+- **Symptom**: `if (p && p->x)` in a loop over a static array crashes, `-O1` to `-O3`: `cmpq $0, items(%rip)`, then
+  `cmpw $0, 4(%rax)` with an `%rax` that nothing wrote.  PostgreSQL's `test_tidstore` ended with signal 11.
+- **Reduced**: `for (int i = 0; i < items.count; i++) { check(&items.all[i]); use(i); }`, where `check` tests its pointer
+  and then `p->position`.
+- **Root cause**: `vir_value_dies_at_reader` says that a load's register dies at its one reader, so that the load may go
+  into that instruction.  It knew that a `trunc`, a `bitcast` and the pointer casts can be no instruction, whose own
+  readers then read the load's register.  The first turn of a rotated loop reads `ptradd p, 0`, which is no instruction
+  either; so is an extension of a value whose upper half is clear.
+- **Why nothing caught it**: the suites' loops over globals do not test the address; the crash is in a test module of
+  PostgreSQL, whose port runs at night.
+- **Fix and test**: `may_be_no_instruction` in `arch/x64/vir/folds.cpp` names every operation that can lower to
+  nothing, with its constant; `asm-shape/x64-tested-pointer-stays-loaded.c`, which fails without it.
+- **Class**: A.
+- **Structure**: the lowering says which of its records reads an operand last (the row for 2026-12-24).
 
 ### 2026-12-29 C++: `this` converted to a pointer to a virtual base in a base's initializer
 - **Symptom**: a crash, or a wrong pointer, in the constructor.  Every level, every target with the Itanium ABI.
