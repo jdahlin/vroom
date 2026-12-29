@@ -9,6 +9,7 @@
 
 #include "codegen/gen.h"
 #include "vir/inline.h"
+#include "vir/pass.h"
 #include "common/fail.h"
 
 namespace codegen::gen
@@ -493,42 +494,6 @@ Value FunctionBuilder::bits(vir::Op op, Value a, uint16_t flags)
         op, a.type, flags, a);
 }
 
-/* the one bits of an i32 or i64; without the instruction, the sums of
-   neighbouring bit fields */
-Value FunctionBuilder::population(Value x, bool instruction)
-{
-    if (instruction)
-        return bits(vir::Op::Popcnt, x);
-    vir::Type t = x.type;
-    auto of = [&](Binary what, Value l, Value m) {
-        return binary(what, l, m, false, false);
-    };
-    auto repeated = [&](uint64_t v) {
-        if (t == vir::Type::I32)
-            v = static_cast<uint32_t>(v);
-        return integer(t, static_cast<int64_t>(v));
-    };
-    auto shifted = [&](Value y, uint64_t by) {
-        return of(Binary::Shr, y, repeated(by));
-    };
-    Value halves = shifted(x, 1);
-    Value odd_bits = of(Binary::And, halves, repeated(0x5555555555555555));
-    x = of(Binary::Sub, x, odd_bits);
-    Value pairs = repeated(0x3333333333333333);
-    Value low_pairs = of(Binary::And, x, pairs);
-    Value quarters = shifted(x, 2);
-    Value high_pairs = of(Binary::And, quarters, pairs);
-    x = of(Binary::Add, low_pairs, high_pairs);
-    Value nibbles = shifted(x, 4);
-    Value summed = of(Binary::Add, x, nibbles);
-    x = of(Binary::And, summed, repeated(0x0f0f0f0f0f0f0f0f));
-    uint64_t top = 56;
-    if (t == vir::Type::I32)
-        top = 24;
-    Value bytes = of(Binary::Mul, x, repeated(0x0101010101010101));
-    return shifted(bytes, top);
-}
-
 /* x o y (o: Add, Sub or Mul; x and y as i64) in infinite precision,
    `stored` its low bits (i64); whether type `to` does not hold it */
 Value FunctionBuilder::mixed_overflow(Binary o, Signed x, Signed y, Scalar to,
@@ -609,12 +574,20 @@ Value FunctionBuilder::absolute(Value a)
 Value FunctionBuilder::atomic_load(const Place &p)
 {
     vir::Type t = scalar_type(p.scalar);
-    return emit<vir::Op::Aload>(t, memory_flags(p), p.address);
+    uint16_t flags = memory_flags(p);
+    if (p.order == MemoryOrder::Relaxed)
+        flags |= vir::VirInsnFlagRelaxed;
+    return emit<vir::Op::Aload>(t, flags, p.address);
 }
 
 void FunctionBuilder::atomic_store(const Place &p, Value v)
 {
-    emit<vir::Op::Astore>(memory_flags(p), p.address, v);
+    uint16_t flags = memory_flags(p);
+    if (p.order == MemoryOrder::Relaxed)
+        flags |= vir::VirInsnFlagRelaxed;
+    else if (p.order == MemoryOrder::Release)
+        flags |= vir::VirInsnFlagRelease;
+    emit<vir::Op::Astore>(flags, p.address, v);
 }
 
 Value FunctionBuilder::atomic_exchange(const Place &p, Value v)
@@ -908,6 +881,7 @@ Place FunctionBuilder::unit_piece(const Place &p, uint32_t done)
         piece.address = offset(p.address, static_cast<int64_t>(done));
     piece.scalar = unit_scalar(bytes);
     piece.width = 0;
+    piece.tag = AliasTag::Anything;
     return piece;
 }
 
@@ -952,10 +926,12 @@ Value FunctionBuilder::load(const Place &p)
         t == vir::Type::I32) {
         if (scalar_is_signed(p.scalar))
             flags |= vir::VirInsnFlagMs;
-        Value wide = emit<vir::Op::Load>(vir::Type::I64, flags, p.address, 0);
+        Value wide = emit<vir::Op::Load>(vir::Type::I64, flags, p.address,
+                                         static_cast<uint32_t>(p.tag), 0);
         return emit<vir::Op::Trunc>(0, wide);
     }
-    return emit<vir::Op::Load>(t, flags, p.address, 0);
+    return emit<vir::Op::Load>(t, flags, p.address,
+                               static_cast<uint32_t>(p.tag), 0);
 }
 
 /* a vector access's width field is its lane's size (SPEC-vir.md 7.5.1) */
@@ -972,7 +948,7 @@ static uint16_t vector_flags(vir::Type t, uint32_t align)
 
 Value FunctionBuilder::load_vector(Value address, vir::Type t, uint32_t align)
 {
-    return emit<vir::Op::Load>(t, vector_flags(t, align), address, 0);
+    return emit<vir::Op::Load>(t, vector_flags(t, align), address, 0, 0);
 }
 
 void FunctionBuilder::store_vector(Value address, Value v, uint32_t align)
@@ -1198,7 +1174,8 @@ void FunctionBuilder::store(const Place &p, Value v)
         }
         return;
     }
-    emit<vir::Op::Store>(memory_flags(p), p.address, v, 0);
+    emit<vir::Op::Store>(memory_flags(p), p.address, v,
+                         static_cast<uint32_t>(p.tag));
 }
 
 Value FunctionBuilder::binary(Binary op, Value a, Value b, bool is_signed,
@@ -1649,9 +1626,13 @@ void FunctionBuilder::branch_back(Label to)
                                 vir::Extra{vir::extra_add(f, &none, 1)}));
 }
 
-void FunctionBuilder::branch_if(Value condition, Label if_true, Label if_false)
+void FunctionBuilder::branch_if(Value condition, Label if_true, Label if_false,
+                                std::optional<bool> expected)
 {
-    terminate(emit<vir::Op::Brif>(0, condition, if_true, if_false));
+    uint16_t hint = 0;
+    if (expected)
+        hint = *expected ? vir::VirInsnFlagLikely : vir::VirInsnFlagUnlikely;
+    terminate(emit<vir::Op::Brif>(hint, condition, if_true, if_false));
 }
 
 void FunctionBuilder::switch_on(Value selector, Label fallback,
@@ -1726,6 +1707,12 @@ void FunctionBuilder::return_void()
 void FunctionBuilder::trap()
 {
     emit<vir::Op::Trap>(0);
+    terminated = true;
+}
+
+void FunctionBuilder::unreachable()
+{
+    emit<vir::Op::Trap>(uint16_t{vir::VirInsnFlagUnreachable});
     terminated = true;
 }
 
@@ -1957,6 +1944,18 @@ static vir::Type class_type(uint8_t piece_class)
     if (piece_class == vir::VirClassV512)
         return vir::Type::I64x8;
     return vir::Type::I64;
+}
+
+void FunctionBuilder::parameter_is_reference(Value parameter,
+                                             uint32_t alignment)
+{
+    vir::Insn &in = f->insns[parameter.id];
+
+    if (in.op != vir::Op::Param || in.type != vir::Type::Ptr)
+        return;
+    const auto log2 =
+        std::min(static_cast<uint32_t>(std::countr_zero(alignment)), 15u);
+    in.flags |= static_cast<uint16_t>(vir::VirInsnFlagNonnull | log2 << 4);
 }
 
 Value FunctionBuilder::parameter_piece(uint32_t g, uint32_t p,
@@ -2281,6 +2280,26 @@ bool FunctionBuilder::finish()
     return vir::canon(f);
 }
 
+void FunctionBuilder::mark_cold_blocks()
+{
+    bool any = false;
+
+    for (const vir::Block &block : f->blocks_range()) {
+        if (!block.insn_count)
+            continue;
+        const vir::Insn &end = f->insns[block.first + block.insn_count - 1];
+        any =
+            any || end.op == vir::Op::Trap ||
+            (block.flags & vir::VirBlockFlagLpad) ||
+            (end.op == vir::Op::Brif &&
+             (end.flags & (vir::VirInsnFlagLikely | vir::VirInsnFlagUnlikely)));
+    }
+    if (!any || !vir::cfg_build(f) || !vir::dominators_build(f))
+        return;
+    vir::PassContext pass = {};
+    vir::cold_blocks_run(f, &pass);
+}
+
 /* ---- prebuilt functions ---- */
 
 /* (zeroed memory is an empty vector: no constructor runs) */
@@ -2364,9 +2383,9 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
         by_symbol.push_back(0);
     while (stack_objects.size() <= s)
         stack_objects.push_back(0);
-    stack_objects[s] =
-        static_cast<uint8_t>(static_cast<unsigned>(named.stack_object) |
-                             static_cast<unsigned>(named.unprotected) << 1);
+    stack_objects[s] = static_cast<uint8_t>(
+        (stack_objects[s] & 4U) | static_cast<unsigned>(named.stack_object) |
+        static_cast<unsigned>(named.unprotected) << 1);
     vir::function_save(&unit, f, s);
     by_symbol[s] = unit.functions.size();
     returns_twice.push_back(0);
@@ -2413,6 +2432,18 @@ bool PrebuiltFunctions::stack_object(uint32_t s) const
 bool PrebuiltFunctions::unprotected(uint32_t s) const
 {
     return s < stack_objects.size() && (stack_objects[s] & 2);
+}
+
+void PrebuiltFunctions::inline_written_note(uint32_t s)
+{
+    while (stack_objects.size() <= s)
+        stack_objects.push_back(0);
+    stack_objects[s] |= 4;
+}
+
+bool PrebuiltFunctions::inline_written(uint32_t s) const
+{
+    return s < stack_objects.size() && (stack_objects[s] & 4);
 }
 
 bool PrebuiltFunctions::load(uint32_t s, vir::Function *f) const

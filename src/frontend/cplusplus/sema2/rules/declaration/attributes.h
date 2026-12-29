@@ -44,7 +44,11 @@ enum class AttributeMeaning : uint8_t {
        an optimizer or a tool ([dcl.attr.grammar]/6 for an
        implementation's) */
     Hint,
+    /* [dcl.attr.likelihood], of statements (selection-statement.cpp) */
+    Likely,
+    Unlikely,
     NamesLock,
+    MayAlias,
     /* clang's trivial_abi, of a class */
     TrivialAbi,
     /* clang's ptrauth_vtable_pointer, of a class */
@@ -79,6 +83,8 @@ enum class AttributeMeaning : uint8_t {
     Target,
     GnuInline,
     Nothrow,
+    Pure,
+    Const,
     Overloadable,
     AlwaysInline,
     /* ... with no more to it than its bit (AttributeRule::request) */

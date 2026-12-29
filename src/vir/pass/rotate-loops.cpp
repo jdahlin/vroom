@@ -39,7 +39,9 @@
  * the blocks are put in order again: the way past a loop in front of it, its exit behind.  -fno-rotate-loops leaves the pass out.
  */
 #include "block-copy.h"
+#include "integer-fold.h"
 #include "loop-accesses.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 
@@ -239,7 +241,8 @@ struct HeaderCopy : BlockCopy {
     uint32_t constant_of(const vir::Insn &in, uint32_t at) const
     {
         const vir::Function *f = ed->f;
-        int64_t k = 0;
+        const uint32_t operands = vir::integer_operands(in);
+        int64_t k = 0, k2 = 0, made = 0;
 
         if (in.op == vir::Op::Trunc && in.type == vir::Type::I32 &&
             vir::alias::integer_constant(f, in.a, &k))
@@ -247,6 +250,19 @@ struct HeaderCopy : BlockCopy {
                                         .type = vir::Type::I32,
                                         .b = static_cast<uint32_t>(k)},
                               at);
+        /* (`4 * i < n` of the first i) */
+        if (operands && vir::alias::integer_constant(f, in.a, &k) &&
+            (operands == 1 || vir::alias::integer_constant(f, in.b, &k2)) &&
+            vir::integer_fold(in, k, k2, &made)) {
+            uint32_t high = 0;
+            if (in.type == vir::Type::I64)
+                high = static_cast<uint32_t>(static_cast<uint64_t>(made) >> 32);
+            return ed->insert(vir::Insn{.op = vir::Op::Iconst,
+                                        .type = in.type,
+                                        .b = static_cast<uint32_t>(made),
+                                        .c = high},
+                              at);
+        }
         if (in.op != vir::Op::Load || !in_front)
             return 0;
         for (uint32_t v = in_front->first + in_front->insn_count;

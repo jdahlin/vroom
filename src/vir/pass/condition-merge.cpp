@@ -15,15 +15,7 @@
  * the two branches are: `x > c || x < -c` is fabs(x) > c, `x <= c && x >= -c` fabs(x) <= c (LLVM's
  * InstCombine).  A NaN fails all four.
  *
- * Before the joins, as the pre-IR did: a brif on a constant (or a slot's address) becomes a br,
- * and a jump is threaded where a block M only tests its parameter p (p, p == K, p != K, p ^ K, or p's
- * low bytes: a bool that a call returned)
- * and a predecessor passes a constant for it: that predecessor goes to M's target directly.
- * The predecessor may be in front of a relay: a block that only hands its parameters on to M, as
- * the returns of functions inlined into each other are (`a.x == b.x && equal(a.y, b.y)`).
- * What M's parameters are read for must lie behind M's other target, and that target behind M
- * alone (`if (S *s = find()) use(s);`, find inlined and returning a null pointer).  The joins
- * then see the blocks as that left them.
+ * Behind thread-branches, which takes out the branches that a constant or an earlier branch decides.
  *
  * On VIR an edge with arguments goes through a block of its own (rule C4): "O" and "X" are the
  * blocks behind such edge blocks, and the edge blocks themselves are kept as the edges b now
@@ -35,9 +27,9 @@
  */
 #include <array>
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
-#include "port/reserve.h"
 #include "block-snapshot.h"
 
 namespace vir::condition_merge
@@ -48,68 +40,13 @@ namespace
 
 constexpr uint32_t NONE = VIR_BLOCK_NONE;
 
+using vir::snapshot::behind;
 using vir::snapshot::block_body;
 using vir::snapshot::blocks;
 using vir::snapshot::blocks_save;
 using vir::snapshot::br_argument;
 using vir::snapshot::predecessor;
 using vir::snapshot::terminator;
-
-/* per value: its uses */
-thread_local uint32_t *use_counts;
-
-/* per parameter of a block that ends in a brif: where it is read, SideTrue, SideFalse, SideOther */
-thread_local uint8_t *read_sides;
-constexpr uint8_t SideTrue =
-    1; /* behind the true target, which has no other predecessor */
-constexpr uint8_t SideFalse = 2; /* behind the false target, the same */
-constexpr uint8_t SideOther = 4;
-
-void use_counts_reserve()
-{
-    if (!use_counts)
-        use_counts = static_cast<uint32_t *>(
-            port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(uint32_t),
-                           "vir: condition-merge uses"));
-    if (!read_sides)
-        read_sides = static_cast<uint8_t *>(
-            port::vreserve(VIR_MAX_INS, "vir: condition-merge sides"));
-}
-
-bool integer_constant(const vir::Function *f, uint32_t v, int64_t *k)
-{
-    const vir::Insn *in = &f->insns[v];
-
-    if (in->op != vir::Op::Iconst)
-        return false;
-    *k = static_cast<int64_t>(static_cast<uint64_t>(in->b) |
-                              static_cast<uint64_t>(in->c) << 32);
-    if (in->type == vir::Type::I32)
-        *k = static_cast<int32_t>(in->b);
-    return true;
-}
-
-/* e is an edge block: a br alone, no parameters, one predecessor that does not end in br */
-bool edge_block(const vir::Function *f, uint32_t e)
-{
-    const vir::Block *k = &blocks[e];
-    uint32_t t = terminator(f, e);
-
-    if (k->parameter_count || k->insn_count != 1 || k->predecessor_count != 1 ||
-        (k->flags & vir::VirBlockFlagAddr) || !t ||
-        f->insns[t].op != vir::Op::Br)
-        return false; /* (an address-taken block is never bypassed: a labeladdr names it) */
-    uint32_t pt = terminator(f, predecessor(f, e, 0));
-    return pt && f->insns[pt].op != vir::Op::Br;
-}
-
-/* the block an edge to x reaches: behind x when x is an edge block */
-uint32_t behind(const vir::Function *f, uint32_t x)
-{
-    if (edge_block(f, x))
-        return f->insns[terminator(f, x)].a;
-    return x;
-}
 
 struct Pass {
     vir::Function *f;
@@ -119,85 +56,11 @@ struct Pass {
 
     void count()
     {
-        for (uint32_t v = 0; v < f->insn_count; v++)
-            uses[v] = 0, block_of[v] = NONE;
-        for (uint32_t b = 0; b < f->block_count; b++)
-            for (uint32_t i = blocks[b].first;
-                 i < blocks[b].first + blocks[b].insn_count; i++) {
-                const uint32_t *o = nullptr;
+        const vir::snapshot::ValueUses counted =
+            vir::snapshot::value_uses_count(f);
 
-                block_of[i] = b;
-                vir::OperandIterator it =
-                    vir::operand_iterator(f, &f->insns[i], false);
-                while ((o = vir::operand_iterator_next(&it)))
-                    if (*o < f->insn_count)
-                        uses[*o]++;
-            }
-    }
-
-    /* block b is x or behind it, x entered from one block only */
-    bool is_behind(uint32_t b, uint32_t x) const
-    {
-        return blocks[x].predecessor_count == 1 &&
-               blocks[b].preorder >= blocks[x].preorder &&
-               blocks[b].preorder <= blocks[x].preorder_last;
-    }
-
-    /* read_sides of every parameter of a block that ends in a brif; the reads of that block's own
-       do not count: threading looks at them itself */
-    void read_sides_find() const
-    {
-        for (uint32_t v = 0; v < f->insn_count; v++)
-            read_sides[v] = 0;
-        for (uint32_t b = 0; b < f->block_count; b++)
-            for (uint32_t i = blocks[b].first;
-                 i < blocks[b].first + blocks[b].insn_count; i++) {
-                const uint32_t *o = nullptr;
-
-                vir::OperandIterator it =
-                    vir::operand_iterator(f, &f->insns[i], false);
-                while ((o = vir::operand_iterator_next(&it))) {
-                    if (*o >= f->insn_count ||
-                        f->insns[*o].op != vir::Op::Bparam)
-                        continue;
-                    const uint32_t m = block_of[*o], t = terminator(f, m);
-
-                    if (m == b || !t || f->insns[t].op != vir::Op::Brif)
-                        continue;
-                    if (is_behind(b, f->insns[t].b))
-                        read_sides[*o] |= SideTrue;
-                    else if (is_behind(b, f->insns[t].c))
-                        read_sides[*o] |= SideFalse;
-                    else
-                        read_sides[*o] |= SideOther;
-                }
-            }
-    }
-
-    /* the sides of m where one of its parameters is read */
-    uint8_t sides_read(uint32_t m) const
-    {
-        uint8_t sides = 0;
-
-        for (uint32_t i = 0; i < blocks[m].parameter_count; i++)
-            sides |= read_sides[blocks[m].first + i];
-        return sides;
-    }
-
-    /* m is a loop's header that is entered from more than one block outside the loop: a jump
-       past it would make another way into the loop */
-    bool is_shared_loop_header(uint32_t m) const
-    {
-        uint32_t outside = 0;
-
-        for (uint32_t j = 0; j < blocks[m].predecessor_count; j++) {
-            const uint32_t p = predecessor(f, m, j);
-
-            if (blocks[p].preorder < blocks[m].preorder ||
-                blocks[p].preorder > blocks[m].preorder_last)
-                outside++;
-        }
-        return outside > 1 && outside < blocks[m].predecessor_count;
+        block_of = counted.block_of;
+        uses = counted.uses;
     }
 
     /* a compare the lowering makes a cbz or tbz on its own (against 0 or -1) */
@@ -207,7 +70,7 @@ struct Pass {
         int cc = in->flags & 15;
         int64_t k = 0;
 
-        if (!integer_constant(f, in->b, &k))
+        if (!vir::alias::signed_constant(f, in->b, &k))
             return false;
         if (!k)
             return cc == 0 || cc == 1 || cc == 2 || cc == 5 || cc == 7 ||
@@ -274,8 +137,7 @@ struct Pass {
         return true;
     }
 
-    /* a brif that could fold, thread or join: on a constant, in a block that only tests a
-       parameter, or into a block alone behind it that ends in a brif too */
+    /* a brif that could join: into a block alone behind it that ends in a brif too */
     bool has_candidate() const
     {
         for (uint32_t b = 0; b < f->block_count; b++) {
@@ -283,11 +145,6 @@ struct Pass {
 
             if (!t || f->insns[t].op != vir::Op::Brif)
                 continue;
-            vir::Op c = f->insns[f->insns[t].a].op;
-            if (c == vir::Op::Iconst || c == vir::Op::Slotaddr ||
-                (blocks[b].parameter_count &&
-                 blocks[b].insn_count <= blocks[b].parameter_count + 2U))
-                return true;
             for (int side = 0; side < 2; side++) {
                 uint32_t s = f->insns[t].b, o = behind(f, f->insns[t].c);
                 if (side)
@@ -303,269 +160,9 @@ struct Pass {
         }
         return false;
     }
-    /* m does nothing but hand its parameters on to another block, and nothing else reads them */
-    bool is_relay(uint32_t m) const
-    {
-        const vir::Block &k = blocks[m];
-        const uint32_t t = terminator(f, m);
 
-        if (!k.parameter_count || k.insn_count != k.parameter_count + 1U ||
-            (k.flags & (vir::VirBlockFlagAddr | vir::VirBlockFlagLpad)) || !t ||
-            f->insns[t].op != vir::Op::Br || f->insns[t].a == m)
-            return false;
-        uint32_t own = 0, reads = 0;
-        for (uint32_t i = 0; i < k.parameter_count; i++)
-            reads += uses[k.first + i];
-        for (uint32_t i = 0; i < blocks[f->insns[t].a].parameter_count; i++)
-            own += block_of[br_argument(f, t, i)] == m;
-        return own == reads;
-    }
-
-    /* a block that jumps to the one asked about with a constant for its parameter */
-    struct Way {
-        uint32_t block;
-        int64_t constant;
-    };
-
-    /* the constants that parameter `position` of m gets, each with the block that chooses it: a
-       predecessor of m, or of a relay in front of m (an inlined function's result, handed from
-       one return to the next), RELAYS of them at most */
-    Way *ways_find(uint32_t m, uint32_t position, uint32_t *count) const;
-
-    bool fold_and_thread();
     bool join_round();
 };
-
-/* the ways into one parameter: a block has one br, so there are no more than blocks */
-thread_local Pass::Way *ways_found;
-constexpr uint32_t RELAYS = 32;
-
-Pass::Way *Pass::ways_find(uint32_t m, uint32_t position, uint32_t *count) const
-{
-    struct Asked {
-        uint32_t block, position;
-    };
-    std::array<Asked, RELAYS> asked = {};
-    uint32_t nasked = 1;
-
-    if (!ways_found)
-        ways_found = static_cast<Way *>(
-            port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(Way),
-                           "vir: condition-merge ways"));
-    asked[0] = {.block = m, .position = position};
-    *count = 0;
-    for (uint32_t i = 0; i < nasked; i++) {
-        const Asked at = asked[i];
-        for (uint32_t j = 0; j < blocks[at.block].predecessor_count; j++) {
-            const uint32_t from = predecessor(f, at.block, j);
-            const uint32_t t = terminator(f, from);
-            int64_t constant = 0;
-
-            if (!t || f->insns[t].op != vir::Op::Br)
-                continue;
-            const uint32_t v = br_argument(f, t, at.position);
-            if (integer_constant(f, v, &constant)) {
-                ways_found[(*count)++] = {.block = from, .constant = constant};
-                continue;
-            }
-            /* (past a relay that heads a loop is into the loop, as past m) */
-            bool seen = nasked == RELAYS || block_of[v] != from ||
-                        f->insns[v].op != vir::Op::Bparam || !is_relay(from) ||
-                        is_shared_loop_header(from);
-            for (uint32_t k = 0; k < nasked && !seen; k++)
-                seen = asked[k].block == from;
-            if (!seen)
-                asked[nasked++] = {.block = from,
-                                   .position = v - blocks[from].first};
-        }
-    }
-    return ways_found;
-}
-
-/* brifs on constants become brs; jumps through a block that only tests its parameter are
-   threaded */
-bool Pass::fold_and_thread()
-{
-    uint32_t n = f->block_count;
-    /* per block: its new terminator (an index into f->insns past the end), 0 none */
-    uint32_t *redirect = vir::context_get()->bs[0];
-    uint32_t *from = vir::context_get()->bs[1], *to = vir::context_get()->bs[2];
-    uint32_t nedges = 0;
-    bool any = false;
-
-    vir::Editor ed(f);
-    for (uint32_t b = 0; b < n; b++)
-        redirect[b] = 0;
-    /* per redirected block: its new br's target, and the edge block whose br (arguments
-       too) it takes, 0 none */
-    uint32_t *made_target = vir::context_get()->bs[3],
-             *made_like = vir::context_get()->bs[4];
-    for (uint32_t b = 0; b < n; b++) {
-        uint32_t t = terminator(f, b);
-        int64_t k = 0;
-
-        if (!t || f->insns[t].op != vir::Op::Brif)
-            continue;
-        uint32_t cond = f->insns[t].a;
-        bool known = false, nonzero = false;
-        if (f->insns[cond].op == vir::Op::Slotaddr) {
-            known = nonzero = true;
-        } else if (integer_constant(f, cond, &k)) {
-            known = true;
-            nonzero = k != 0;
-            if (f->insns[cond].type == vir::Type::I32)
-                nonzero = static_cast<uint32_t>(k) != 0;
-        }
-        if (!known)
-            continue;
-        uint32_t target = f->insns[t].c;
-        if (nonzero)
-            target = f->insns[t].b;
-        /* (the pre-IR's brif went to the block behind an edge block, with its arguments) */
-        made_target[b] = target, made_like[b] = 0;
-        if (behind(f, target) != target)
-            made_like[b] = target;
-        redirect[b] = 1;
-        any = true;
-    }
-    for (uint32_t m = 0; m < n; m++) {
-        const vir::Block *km = &blocks[m];
-        uint32_t tm = terminator(f, m);
-
-        if (!km->parameter_count || !km->predecessor_count || !tm ||
-            f->insns[tm].op != vir::Op::Brif || redirect[m])
-            continue;
-        uint32_t t_value = f->insns[tm].b, f_value = f->insns[tm].c;
-        if (t_value == m || f_value == m || t_value == f_value)
-            continue;
-        /* the condition: p, icmp.eq/ne p, K or xor p, K (a negated flag) */
-        uint32_t p = f->insns[tm].a, cmp = 0;
-        int test = 0; /* 0 p, 1 p == K, 2 p != K, 3 p ^ K, 4 p & K */
-        int64_t key = 0;
-        if (block_of[p] == m && (f->insns[p].op == vir::Op::Icmp ||
-                                 f->insns[p].op == vir::Op::Xor)) {
-            int kind = 3;
-            if (f->insns[p].op == vir::Op::Icmp) {
-                int cc = f->insns[p].flags & 15;
-
-                kind = 0;
-                if (cc == 0)
-                    kind = 1;
-                else if (cc == 1)
-                    kind = 2;
-            }
-            if (kind && integer_constant(f, f->insns[p].b, &key)) {
-                cmp = p;
-                test = kind;
-                p = f->insns[p].a;
-            }
-        }
-        const uint32_t bits = 8U << VIR_INSN_FLAG_WIDTH_LOG2(f->insns[p].flags);
-        if (!cmp && block_of[p] == m && f->insns[p].op == vir::Op::Ext &&
-            bits < 64) {
-            cmp = p;
-            test = 4;
-            key = static_cast<int64_t>((UINT64_C(1) << bits) - 1);
-            p = f->insns[p].a;
-        }
-        if (f->insns[p].op != vir::Op::Bparam || block_of[p] != m)
-            continue;
-        const uint32_t position = p - km->first;
-        const uint8_t sides = sides_read(m);
-        if (sides & SideOther)
-            continue;
-        uint32_t begin = 0, end = 0;
-        bool only = true;
-        block_body(f, m, &begin, &end);
-        for (uint32_t q = begin; q < end; q++)
-            only &= q == cmp && uses[q] == 1;
-        if (!only || is_shared_loop_header(m))
-            continue;
-        uint32_t nways = 0;
-        Way *ways = ways_find(m, position, &nways);
-        for (uint32_t j = 0; j < nways; j++) {
-            const uint32_t p_value = ways[j].block;
-            int64_t c = ways[j].constant;
-
-            if (p_value == m || redirect[p_value])
-                continue;
-            int64_t kk = key;
-            if (f->insns[p].type == vir::Type::I32)
-                c = static_cast<uint32_t>(c), kk = static_cast<uint32_t>(kk);
-            bool taken = c != 0;
-            if (test == 1)
-                taken = c == kk;
-            else if (test == 2)
-                taken = c != kk;
-            else if (test == 3)
-                taken = (c ^ kk) != 0;
-            else if (test == 4)
-                taken = (c & kk) != 0;
-            uint32_t target = f_value;
-            uint8_t side = SideFalse;
-            if (taken)
-                target = t_value, side = SideTrue;
-            if (sides & side)
-                continue;
-            /* M's edge to target: target itself, or an edge block's br into the block behind
-               (its arguments read no parameter of M: no read is on this side) */
-            uint32_t reached = behind(f, target), like = 0;
-            if (reached != target) {
-                like = target;
-                /* the pre-IR's edge P -> final: not when P (its brif behind an edge block)
-                   reaches final already, nor twice */
-                uint32_t origin = p_value;
-                if (edge_block(f, p_value))
-                    origin = predecessor(f, p_value, 0);
-                uint32_t ot = terminator(f, origin);
-                bool reaches = f->insns[ot].op == vir::Op::Brif &&
-                               (behind(f, f->insns[ot].b) == reached ||
-                                behind(f, f->insns[ot].c) == reached);
-                for (uint32_t e = 0; e < nedges; e++)
-                    reaches |= from[e] == origin && to[e] == reached;
-                if (reaches)
-                    continue;
-                from[nedges] = origin, to[nedges++] = reached;
-            }
-            /* an edge block that passes arguments is P's target too (the pre-IR's split made
-               one block per edge and arguments, shared); one without, the block behind */
-            if (like && blocks[reached].parameter_count)
-                like = 0;
-            made_target[p_value] = target, made_like[p_value] = like;
-            redirect[p_value] = 1;
-            any = true;
-        }
-    }
-    if (!any)
-        return false;
-    for (uint32_t b = 0; b < n; b++) {
-        uint32_t first = blocks[b].first, t = terminator(f, b);
-
-        if (!redirect[b])
-            continue;
-        ed.block_restart(b);
-        for (uint32_t q = first; q < t; q++)
-            ed.copy(q);
-        /* (D5b: the block the jump went through is bypassed: what it assigned has no value) */
-        if (f->insns[t].op == vir::Op::Br)
-            ed.debug_values_none(f->insns[t].a, false);
-        vir::Insn br{
-            .op = vir::Op::Br, .type = vir::Type::Void, .a = made_target[b]};
-        if (made_like[b]) {
-            /* (an operand list of its own: canon renames each list once) */
-            uint32_t lt = terminator(f, made_like[b]);
-            const vir::Block *x = &blocks[f->insns[lt].a];
-
-            br = f->insns[lt];
-            if (x->parameter_count)
-                br.c = vir::extra_add(f, &f->extra[f->insns[lt].c],
-                                      x->parameter_count);
-        }
-        ed.insert(br, t);
-    }
-    ctx->changes += ed.changes;
-    return ed.finish();
-}
 
 /* one round of joins; whether any */
 /* fcmp's conditions that a magnitude has: ordered, and one the other's mirror image */
@@ -794,38 +391,19 @@ namespace vir
 
 bool condition_merge_run(vir::Function *f, vir::PassContext *ctx)
 {
-    using vir::condition_merge::block_body;
-    using vir::condition_merge::blocks;
     using vir::condition_merge::blocks_save;
-    using vir::condition_merge::br_argument;
     using vir::condition_merge::Pass;
-    using vir::condition_merge::predecessor;
-    using vir::condition_merge::terminator;
-    using vir::condition_merge::use_counts;
-    using vir::condition_merge::use_counts_reserve;
     bool any = false;
 
     if (!vir::cfg_build(f))
         return false;
     blocks_save(f);
-    use_counts_reserve();
-    Pass pass{.f = f, .ctx = ctx, .block_of = f->scratch, .uses = use_counts};
+    Pass pass{.f = f, .ctx = ctx};
     if (!pass.has_candidate())
         return false;
     vir::dominators_build(f);
     blocks_save(f);
     pass.count();
-    pass.read_sides_find();
-    if (pass.fold_and_thread()) {
-        /* (the pre-IR ordered its blocks again after threading) */
-        vir::blocks_reverse_postorder(f);
-        vir::parameters_trivial_remove(f, ctx);
-        any = true;
-        if (!vir::cfg_build(f))
-            return true;
-        blocks_save(f);
-        pass.count();
-    }
     while (pass.join_round()) {
         any = true;
         if (!vir::cfg_build(f))

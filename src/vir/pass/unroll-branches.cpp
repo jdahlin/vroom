@@ -94,25 +94,10 @@ bool in_loop(const BranchLoop &loop, uint32_t b)
     return false;
 }
 
-uint32_t block_of_value(const vir::Function *f, uint32_t v)
-{
-    uint32_t lo = 0, hi = f->block_count;
-
-    while (lo < hi) { /* the last block that starts at or before v */
-        uint32_t m = lo + (hi - lo) / 2;
-
-        if (f->blocks[m].first <= v)
-            lo = m + 1;
-        else
-            hi = m;
-    }
-    return lo - 1;
-}
-
 bool value_in_loop(const vir::Function *f, const BranchLoop &loop, uint32_t v)
 {
     return v >= f->constant_count && v < f->insn_count &&
-           in_loop(loop, block_of_value(f, v));
+           in_loop(loop, vir::block_holding(f, v));
 }
 
 uint32_t predecessor(const vir::Function *f, uint32_t b, uint32_t i)
@@ -171,6 +156,9 @@ bool loop_blocks(const vir::Function *f, uint32_t h, BranchLoop *loop)
 {
     const vir::Block *k = &f->blocks[h];
 
+    /* (seldom run: its size is what it costs) */
+    if (k->flags & vir::VirBlockFlagCold)
+        return false;
     loop->header = h;
     loop->entry = VIR_BLOCK_NONE;
     loop->start = 0;

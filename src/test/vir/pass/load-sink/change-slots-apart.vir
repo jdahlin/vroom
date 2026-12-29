@@ -1,0 +1,44 @@
+; PASSES: canon,load-sink
+; CHANGES: yes
+; two slots with places of their own
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> none
+func @f %s {
+  slot $0 size 8 align 8 hint 64 exposed
+  slot $1 size 16 align 8 hint 72 exposed
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  store.8 v0, $0
+  store.8 v0, $1
+  v10:f64 = load.8 $0
+  v11:f64 = load.8 v1
+  store.8 $1+8, v11
+  v12:f64 = fmul v11, v11
+  v13:f64 = fadd v12, v10
+  store.8 v1, v13
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> none
+
+func @f %s0 {
+  slot $0 size 8 align 8 hint 64 exposed
+  slot $1 size 16 align 8 hint 72 exposed
+b0:
+  v0:ptr = param 0.0
+  v1:ptr = param 1.0
+  store.8 v0, $0:ptr
+  store.8 v0, $1:ptr
+  v2:f64 = load.8 v1
+  store.8 $1+8, v2
+  v3:f64 = fmul v2, v2
+  v4:f64 = load.8 $0
+  v5:f64 = fadd v3, v4
+  store.8 v1, v5
+  ret
+}
+; pass load-sink @f: changed, 11 instructions

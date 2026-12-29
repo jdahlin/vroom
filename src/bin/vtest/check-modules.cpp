@@ -9,6 +9,8 @@
  *   internal   an #include of another module's own header, one outside src/include/; the
  *              C++ front end's modules share theirs
  *   io         I/O in common/: a stdio stream or a header of the system's I/O (port/ does it)
+ *   target     a pass of src/vir/pass/ that asks which target it is for: it asks for a fact of
+ *              vir/target-traits.h
  *
  * An include that is wrong and is to be taken out (doc/PLAN-layering.md) says so on its line,
  * "layering: why".  --check fails on any other, and on a line that says so and is not wrong.
@@ -338,6 +340,12 @@ constexpr auto io_headers = std::to_array<const char *>(
     {"dirent.h", "fcntl.h", "io.h", "poll.h", "sys/", "termios.h", "unistd.h",
      "windows.h", "winsock2.h"});
 
+/* where no target is named, and the names */
+constexpr const char *shared_passes = "src/vir/pass/";
+constexpr auto target_words =
+    std::to_array<const char *>({"A64Darwin", "A64Linux", "Wasm32", "Wasm64",
+                                 "X8664linux", "target_is_wasm"});
+
 Module module_of(const char *path)
 {
     size_t longest = 0;
@@ -548,6 +556,31 @@ struct Scan {
         free(code);
     }
 
+    void targets(const SourceFile &f)
+    {
+        char *code = mask_code(f.text, f.size, ' ', 1, false);
+        const char *end = code + f.size;
+        LineCounter lines = {.text = code};
+        const char *p = code;
+        while (p < end) {
+            if (!is_word(*p)) {
+                p++;
+                continue;
+            }
+            const char *stop = word_end(p, end);
+            for (const char *word : target_words)
+                if (word_is(p, static_cast<size_t>(stop - p), word))
+                    add("target", f.path, word,
+                        vtest_suite::text_format(
+                            "%s:%d: a shared pass names no target (it asks "
+                            "vir/target-traits.h for a fact): %s",
+                            f.path, lines.at(static_cast<size_t>(p - code)),
+                            word));
+            p = stop;
+        }
+        free(code);
+    }
+
     /* the include on this line, with the findings after the first `before`:
        one that says why it is there is known */
     void excuse(Context &c, const SourceFile &f, const Include &inc, int line,
@@ -596,6 +629,8 @@ struct Scan {
         }
         if (from == Module::Common)
             streams(f);
+        if (starts_with(f.path, shared_passes))
+            targets(f);
     }
 };
 
@@ -640,7 +675,7 @@ int run_modules(Context &c)
 Check module_layers = {
     .name = "layering",
     .about = "a module includes only the modules below it, by their public "
-             "headers; no I/O in common/",
+             "headers; no I/O in common/, no target named in vir/pass/",
     .run = run_modules};
 CheckRegistration module_layers_registration(&module_layers);
 

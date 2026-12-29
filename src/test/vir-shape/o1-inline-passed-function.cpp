@@ -6,20 +6,18 @@
 // LEVEL: -O1
 // STAGE: redundant-extensions
 //
-// change: directly, through a second function, and kept in a member of a lambda
+// change: directly, through a second function, kept in a member of a lambda, and a lambda converted
+// to a pointer
 // CHECK-NOT: _Z6directPhi: call
 // CHECK-NOT: _Z5twicePhi: call
 // CHECK-NOT: _Z8capturedPhi: call
+// CHECK-NOT: _Z5localPhi: call
 //
 // keep, never: a variable written twice, one whose address is taken, a volatile one, and a parameter
 // COUNT: _Z7writtenPhii: call v: 1
 // COUNT: _Z5takenPhi: call v: 1
 // COUNT: _Z4heldPhi: call v: 1
 // COUNT: _Z5givenPhPFhhhE: call v: 1
-//
-// keep, todo: a lambda converted to a pointer, which the conversion's copy hands over as a block's
-// parameter
-// COUNT: _Z5localPhi: call: 1
 typedef unsigned char Byte;
 static Byte over(Byte s, Byte d)
 {

@@ -34,10 +34,9 @@ static void vx_target_block_begin(void *ctx, uint32_t b)
     l->compare_condition = UINT32_MAX;
     l->fsetcc_value = 0;
     l->memory_value = l->memory_skip = l->scaled_value = l->scaled_skip =
-        l->big_endian_value = l->test_value = l->compare_memory_value =
-            l->vector_load = l->vector_skip = l->rmw_value = l->rmw_skip =
-                l->rmw_skip_store = 0;
-    l->carry_value = 0;
+        l->test_value = l->compare_memory_value = l->vector_load =
+            l->vector_skip = l->rmw_value = l->rmw_skip = l->rmw_skip_store = 0;
+    l->carry_value = l->carry_bit = 0;
     l->select_run.condition = 0;
     if (l->function->blocks[b].flags & vir::VirBlockFlagLpad)
         x64_vir_landing_pad_enter(l, b);
@@ -389,8 +388,10 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
 {
     VirbuildContext *context = e->vir_builder;
     vir::Function *f = &context->f;
-    if (e->unit->options->opt)
+    if (e->unit->options->opt) {
+        x64::x64_vir_atomics_plain(f);
         x64::x64_vir_copies_bypass(f);
+    }
     /* Windows (PLAN-win64.md): the Microsoft convention, rsi, rdi and xmm6-xmm15 callee-saved
 	   too, and always a frame pointer (print.c's Windows frame; the unwinder reads rbp) */
     /* (the function's own convention: ms_abi on x86_64-linux-gnu too, as clang) */
@@ -569,6 +570,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     context->lowering_uses.resize_for_overwrite(f->insn_count + 1);
     x64_vir_context.uses = context->lowering_uses.data();
     vir::uses_count(f, x64_vir_context.uses);
+    x64_vir_loaded_operands_exchange(&x64_vir_context, f);
     x64_vir_context.scratch_register10 = r10;
     if (r10)
         regs.alloc[0] |= 1u << R10;
@@ -735,6 +737,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     e->walk_state->label_count = 0;
     e->walk_state->stack_pointer_needed = false;
     e->walk_state->canary = 0;
+    if (spframe && outgoing_align <= 16)
+        x64_pushes_reserve(e, context->allocation.callee[0]);
     if (interrupt) {
         /* the hardware frame's address in rdi, the error code (or vector) in rsi: where the
            parameters' constraints expect them (rbp + 8: the error code, if any) */

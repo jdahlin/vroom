@@ -54,6 +54,73 @@ inline bool may_overlap(const Bytes &x, const Bytes &y)
     return apart < x.size || 0 - apart < y.size;
 }
 
+/* an address as base + index * scale + offset */
+struct Address {
+    uint32_t base = 0, index = 0, extension = 0;
+    uint64_t scale = 0;
+    uint64_t offset = 0;
+};
+
+inline bool address_integer(const vir::Function *f, uint32_t v, uint64_t *k)
+{
+    const vir::Insn &in = f->insns[v];
+    if (in.op != vir::Op::Iconst)
+        return false;
+    *k = in.b | static_cast<uint64_t>(in.c) << 32;
+    if (in.type == vir::Type::I32)
+        *k = static_cast<uint64_t>(int64_t{static_cast<int32_t>(in.b)});
+    return true;
+}
+
+/* the constants of an address, those added to its index too: a[j] and a[j + 1] */
+inline Address address_split(const vir::Function *f, uint32_t v)
+{
+    Address address;
+    uint64_t k = 0;
+
+    while (f->insns[v].op == vir::Op::Ptradd &&
+           address_integer(f, f->insns[v].b, &k))
+        address.offset += k, v = f->insns[v].a;
+    address.base = v;
+    if (f->insns[v].op != vir::Op::Ptradd)
+        return address;
+    uint32_t index = f->insns[v].b;
+    uint32_t base = f->insns[v].a;
+    while (f->insns[base].op == vir::Op::Ptradd &&
+           address_integer(f, f->insns[base].b, &k))
+        address.offset += k, base = f->insns[base].a;
+    address.base = base;
+    address.scale = 1;
+    for (;;) {
+        const vir::Insn &in = f->insns[index];
+        const bool wraps =
+            in.type == vir::Type::I32 && !(in.flags & vir::VirInsnFlagNsw);
+        if (in.op == vir::Op::Add && !wraps && address_integer(f, in.b, &k)) {
+            address.offset += k * address.scale;
+        } else if (in.op == vir::Op::Sub && !wraps &&
+                   address_integer(f, in.b, &k)) {
+            address.offset -= k * address.scale;
+        } else if (in.op == vir::Op::Mul && in.type == vir::Type::I64 &&
+                   address_integer(f, in.b, &k)) {
+            address.scale *= k;
+        } else if (in.op == vir::Op::Shl && in.type == vir::Type::I64 &&
+                   address_integer(f, in.b, &k) && k < 64) {
+            address.scale <<= k;
+        } else if (in.op == vir::Op::Ext && !address.extension &&
+                   in.type == vir::Type::I64 &&
+                   f->insns[in.a].type == vir::Type::I32 &&
+                   (in.flags & vir::VirInsnFlagMs) &&
+                   VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 2) {
+            address.extension = 1;
+        } else {
+            break;
+        }
+        index = in.a;
+    }
+    address.index = index;
+    return address;
+}
+
 /* per block the first value of its innermost loop (taken before any block is rebuilt) */
 inline void loops_note(const vir::Function *f, uint32_t *loop_first)
 {

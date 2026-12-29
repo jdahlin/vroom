@@ -248,10 +248,16 @@ struct SymbolAttributes {
     bool gnu_inline = false;
     /* its calls are inlined whatever the optimization */
     bool always_inline = false;
+    /* [dcl.inline]: written `inline`, which asks for its calls to be inlined where another function's might not be
+       (being defined in a class, constexpr or a template's instance does not) */
+    bool inline_written = false;
     /* overloadable: its name is mangled though its linkage is C's */
     bool overloadable = false;
     /* a call of it throws nothing (its type does not say so) */
     bool nothrow = false;
+    /* pure: a call of it reads memory at most, const: not even that; its result is all it is for */
+    bool pure = false;
+    bool const_ = false;
     /* no_sanitize("array-bounds") */
     bool unchecked_bounds = false;
     uint16_t requests = 0;
@@ -393,8 +399,11 @@ struct SymbolAttributes {
         used = used || other.used;
         gnu_inline = gnu_inline || other.gnu_inline;
         always_inline = always_inline || other.always_inline;
+        inline_written = inline_written || other.inline_written;
         overloadable = overloadable || other.overloadable;
         nothrow = nothrow || other.nothrow;
+        pure = pure || other.pure;
+        const_ = const_ || other.const_;
         unchecked_bounds = unchecked_bounds || other.unchecked_bounds;
         no_debug.asked = no_debug.asked || other.no_debug.asked;
         requests |= other.requests;

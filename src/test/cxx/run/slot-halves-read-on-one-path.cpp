@@ -1,5 +1,5 @@
 /* Two floats of a local that are read as a whole and by half, beside a byte that only some paths
-   store and none reads (slot-halves behind unread-stores): each reader finds what was stored. */
+   store and none reads (promote behind unread-stores): each reader finds what was stored. */
 extern "C" int printf(const char *, ...);
 struct Point {
     float x, y;

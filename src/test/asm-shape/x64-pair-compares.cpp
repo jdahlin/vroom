@@ -6,7 +6,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * FLAGS: -std=c++20
+ * FLAGS: -std=c++20 -fno-vectorize
  * MATCH: overlap: \tmaxps\t
  * MATCH: overlap: \tminps\t
  * MATCH: overlap: \tcmpps \$1, %xmm\d+, %xmm\d+

@@ -963,17 +963,17 @@ loop_of(const Storage::StatementRecord &s)
 Optional<Statement> Statement::init_statement() const
 {
     const Storage::StatementRecord &s = home->statements[slot];
+    if (s.kind == StatementKind::If)
+        return handle<Statement>(*home, s.of(StatementKind::If).selection.init);
     if (s.condition_declared)
         return none_value;
-    if (s.kind != StatementKind::If)
-        return handle<Statement>(*home, loop_of(s).init);
-    return handle<Statement>(*home, s.of(StatementKind::If).selection.init);
+    return handle<Statement>(*home, loop_of(s).init);
 }
 
 Optional<Statement> Statement::condition_declaration() const
 {
     const Storage::StatementRecord &s = home->statements[slot];
-    if (!s.condition_declared)
+    if (s.kind == StatementKind::If || !s.condition_declared)
         return none_value;
     return handle<Statement>(*home, loop_of(s).init);
 }
@@ -1184,6 +1184,14 @@ uint32_t Statement::assertion_written() const
 Statement Statement::then_statement() const
 {
     return {*home, home->statements[slot].of(StatementKind::If).selection.then};
+}
+
+Likelihood Statement::likelihood() const
+{
+    const Storage::StatementRecord &s = home->statements[slot];
+    if (s.kind != StatementKind::If)
+        return Likelihood::Unknown;
+    return s.likelihood;
 }
 
 bool Statement::is_musttail() const
@@ -1634,6 +1642,19 @@ Optional<Expression> Function::trailing_requires_clause() const
 bool Function::is_inline_out_of_class() const
 {
     return record().inline_out_of_class;
+}
+
+bool Function::is_declared_inline() const
+{
+    Function declared = *this;
+    for (;;) {
+        Optional<Declaration> from = declared.instantiated_from();
+        if (auto made = declared.specialization(); made && !from)
+            from = made->of().pattern();
+        if (!from || !from->as_function())
+            return declared.is_inline();
+        declared = *from->as_function();
+    }
 }
 
 bool Function::is_declared_outside() const

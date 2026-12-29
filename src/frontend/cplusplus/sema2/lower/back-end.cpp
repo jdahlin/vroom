@@ -174,11 +174,6 @@ void BackEnd::returns_int32(Symbol function)
             &unit, cc::ast_builder_type_basic(cc::AstTypeInt)));
 }
 
-bool BackEnd::has_popcount(Symbol function)
-{
-    return cc::ast_builder_has_popcount(&unit, function.reference());
-}
-
 BackEnd::VectorRegisters BackEnd::vector_registers(Symbol function)
 {
     uint32_t s = function.reference();
@@ -393,8 +388,10 @@ void BackEnd::file_assembly(CheckedSpan<const char> text)
 void BackEnd::function_body(Symbol function, const vir::Function &body,
                             const codegen::gen::NamedBlocks &named)
 {
-    codegen::codegen_prebuilt_functions(&unit, target())
-        ->add(function.reference(), &body, named);
+    codegen::gen::PrebuiltFunctions *functions =
+        codegen::codegen_prebuilt_functions(&unit, target());
+    functions->reduce_note();
+    functions->add(function.reference(), &body, named);
 }
 
 /* the C AST's type of an object held in `scalar`: an integer type of its
@@ -608,6 +605,12 @@ void BackEnd::always_inline(Symbol function)
     codegen::codegen_prebuilt_functions(&unit, target())->always_inline_note();
 }
 
+void BackEnd::inline_written(Symbol function)
+{
+    codegen::codegen_prebuilt_functions(&unit, target())
+        ->inline_written_note(function.reference());
+}
+
 void BackEnd::preserve(Symbol function, CallingConvention convention)
 {
     if (convention == CallingConvention::Standard)
@@ -662,6 +665,11 @@ bool BackEnd::is_unoptimized() const
     return !cc::ast_builder_options(&unit)->opt;
 }
 
+bool BackEnd::strict_aliasing() const
+{
+    return cc::ast_builder_options(&unit)->optimize.strict_aliasing;
+}
+
 bool BackEnd::finite_loops() const
 {
     return cc::ast_builder_options(&unit)->finite_loops != 0;
@@ -690,6 +698,8 @@ void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
     if (flags)
         cc::ast_builder_symbol_attribute_flags_add(&unit, symbol.reference(),
                                                    flags);
+    if (asked.pure || asked.const_)
+        cc::ast_builder_symbol_purity(&unit, symbol.reference(), asked.const_);
     /* ([impl.clang]: optnone is not inlined either) */
     if (asked.asks(SymbolRequest::Noinline) ||
         asked.asks(SymbolRequest::Optnone))

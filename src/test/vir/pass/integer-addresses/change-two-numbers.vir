@@ -1,0 +1,24 @@
+; FORMAT: diff
+-; A sum that only the address reads is a pointer and an index, whichever of the two is the pointer: the access has
+-; room for both (V8's cage base and a compressed pointer).
+-; PASSES: canon,integer-addresses
+-; CHANGES: yes
+vir 1
+target x86_64-linux
+-sig %two = (int, int) -> int
++sig %s0 = (int, int) -> int
++
+-func @sum %two {
++func @sum %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+-  v2:i64 = add v0, v1
+-  v3:ptr = i2p v2
++  v2:ptr = i2p v0 exposed
++  v3:ptr = ptradd v2, v1
+-  v4:i64 = load.8u v3 align 1
++  v4:i64 = load.8u v3
+  ret v4
+}
++; pass integer-addresses @sum: changed, 8 instructions

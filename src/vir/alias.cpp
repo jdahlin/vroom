@@ -30,24 +30,6 @@ uint32_t access_bytes(const vir::Function *f, const vir::Insn *in)
     return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
 }
 
-bool integer_constant(const vir::Function *f, uint32_t v, int64_t *value)
-{
-    if (v >= f->insn_count || f->insns[v].op != vir::Op::Iconst)
-        return false;
-    *value = static_cast<int64_t>(static_cast<uint64_t>(f->insns[v].b) |
-                                  static_cast<uint64_t>(f->insns[v].c) << 32);
-    return true;
-}
-
-bool signed_constant(const vir::Function *f, uint32_t v, int64_t *value)
-{
-    if (!integer_constant(f, v, value))
-        return false;
-    if (f->insns[v].type == vir::Type::I32)
-        *value = static_cast<int32_t>(*value);
-    return true;
-}
-
 uint32_t without_constants(const vir::Function *f, uint32_t v, uint64_t *offset)
 {
     int64_t k = 0;
@@ -152,11 +134,14 @@ static uint32_t pointer_base(const vir::Function *f, uint32_t v)
     return 0;
 }
 
-/* operand `position` of in is only accessed through, or offset from */
+/* operand `position` of in is only accessed through, offset from, or compared for equality, which
+   gives nobody the address */
 static bool address_is_kept(const vir::Insn &in, uint32_t position)
 {
     if (in.op == vir::Op::Memcpy)
         return position <= 1;
+    if (in.op == vir::Op::Icmp)
+        return (in.flags & 15) <= 1;
     return position == 0 &&
            (in.op == vir::Op::Load || in.op == vir::Op::Store ||
             in.op == vir::Op::Memset || in.op == vir::Op::Ptradd);
@@ -172,6 +157,7 @@ static bool is_library_fill(const vir::Function *f,
     const vir::LibraryFunction called =
         vir::library_function_called(f, context, in);
     return called == vir::LibraryFunction::Memcpy ||
+           called == vir::LibraryFunction::Memmove ||
            called == vir::LibraryFunction::Memset;
 }
 
@@ -238,6 +224,15 @@ static bool symbols_distinct(const Pointers &pointers, const vir::Insn &x,
            context->symbol_owns_storage(context->symbol_data, y.a);
 }
 
+bool slots_overlaid(const vir::Function *f, uint32_t a, uint32_t b)
+{
+    const vir::Slot &x = f->slot[a], &y = f->slot[b];
+
+    return x.hint != INT64_MIN && y.hint != INT64_MIN &&
+           x.hint < y.hint + static_cast<int64_t>(y.size) &&
+           y.hint < x.hint + static_cast<int64_t>(x.size);
+}
+
 bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
 {
     const vir::Function *f = pointers.f;
@@ -248,6 +243,9 @@ bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
         return false;
     if (a == pointers.result || b == pointers.result)
         return true;
+    /* (nothing writes an instruction's constant words) */
+    if (f->insns[a].op == vir::Op::Data || f->insns[b].op == vir::Op::Data)
+        return true;
     if (f->insns[a].op == vir::Op::Symaddr &&
         f->insns[b].op == vir::Op::Symaddr)
         return symbols_distinct(pointers, f->insns[a], f->insns[b]);
@@ -257,9 +255,30 @@ bool pointers_distinct(const Pointers &pointers, uint32_t a, uint32_t b)
         return false;
     const vir::Insn &other = f->insns[b];
     if (other.op == vir::Op::Slotaddr)
-        return other.a != f->insns[a].a;
+        return !slots_overlaid(f, other.a, f->insns[a].a) &&
+               other.a != f->insns[a].a;
     return other.op == vir::Op::Param || other.op == vir::Op::Symaddr ||
            !pointers.exposed[f->insns[a].a];
+}
+
+bool compares_frame_address(const Pointers &pointers, const vir::Insn &in)
+{
+    const vir::Function *f = pointers.f;
+
+    if (in.op != vir::Op::Icmp || (in.flags & 15) > 1 ||
+        f->insns[in.a].type != vir::Type::Ptr)
+        return false;
+    uint32_t a = pointer_base(f, in.a), b = pointer_base(f, in.b);
+    if (f->insns[a].op != vir::Op::Slotaddr)
+        std::swap(a, b);
+    const vir::Op other = f->insns[b].op;
+    /* (a number: an address too far from the slot may wrap to it) */
+    if (b < f->constant_count && other != vir::Op::Slotaddr &&
+        other != vir::Op::Symaddr)
+        return false;
+    return f->insns[a].op == vir::Op::Slotaddr &&
+           !pointers.exposed[f->insns[a].a] &&
+           pointers_distinct(pointers, a, b);
 }
 
 /* access `other` does not fit into the variable of `variable`, a scalar's */

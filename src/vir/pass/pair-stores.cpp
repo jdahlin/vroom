@@ -9,7 +9,7 @@
  *     store.8 v3, v2
  *
  * What a class of 16 bytes returned by an inlined function leaves when it is stored: it travels
- * as two f64 (vir/pass/pair-loads.cpp makes the lanes).  One store is shorter, and a load of the
+ * as two f64 (vir/pass/slot-promotion.cpp makes the lanes).  One store is shorter, and a load of the
  * 16 bytes later can be forwarded from it, which it cannot from two.
  *
  * On x86-64 the low lanes of two vectors, or two doubles, are joined too:
@@ -34,6 +34,7 @@
 #include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "vir/target-traits.h"
 #include "accessed-bytes.h"
 
 namespace vir
@@ -113,7 +114,7 @@ bool are_a_pair(const vir::Function *f, const LaneStore &x, const LaneStore &y,
         return false;
     if (x.vector && x.vector == y.vector && x.lane != y.lane)
         return (x.lane == 0) == (apart == 8);
-    return f->target == vir::Target::X8664linux && x.is_double && y.is_double;
+    return vir::target_traits(f).joins_doubles && x.is_double && y.is_double;
 }
 
 /* the block's pairs, in mark; how many */

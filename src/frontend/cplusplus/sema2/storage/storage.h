@@ -356,7 +356,9 @@ struct Storage {
            directly though virtual ([class.virtual]/15) */
         bool qualified_call : 1 = false;
         /* [over.match.oper]/2: a call written as an assignment operator,
-           whose right operand is sequenced before the left ([expr.ass]/1) */
+           whose right operand is sequenced before the left ([expr.ass]/1);
+           Binary: a pointer added to an integer, kept as the left operand
+           ([expr.sub]/1) */
         bool right_first : 1 = false;
         /* Call, MemberCall: an operator function's call written with the
            operator, which its mangled name writes ([abi:expressions]);
@@ -696,9 +698,13 @@ struct Storage {
         /* If: [stmt.if]/2's constexpr if, its condition still
            value-dependent */
         bool constant{};
-        /* While, For: the init-statement is the condition's declaration,
-           made anew by each iteration ([stmt.while]/2) */
-        bool condition_declared{};
+        union {
+            /* While, For: the init-statement is the condition's declaration,
+               made anew by each iteration ([stmt.while]/2) */
+            bool condition_declared{};
+            /* If: of its condition */
+            Likelihood likelihood;
+        };
         union {
             /* Return: [ext:clang_musttail], its call a jump */
             bool tail{};

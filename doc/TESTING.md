@@ -47,14 +47,14 @@ exit.  (`vtest SUITE` by itself writes below `build/`.)
 ## Generated-code speed
 
 `vtest speed` is the standard benchmark set: 45 programs in eight groups, each built and linked by `v++`, run under
-`perf stat` and compared with clang's build at the same level.  All three levels take a few minutes on one core.  It
+`perf stat` and compared with clang's and gcc's builds at the same level: the aim is to beat both.  All three levels take a few minutes on one core.  It
 is not in CI: it needs perf and `src/scripts/fetch-testsuites.sh llvm-test-suite simdjson streamvbyte simdcomp`.
 ```
 build/linux/src/vtest speed -O all -j 1       # or -O 0, 1, 2; -k memory: one group; -k lua: one program
 build/linux/src/vtest speed -O 2 --vflags=-fvir-passes=-if-conversion   # without one pass: what it is worth
-build/linux/src/vtest speed --bless           # measure clang again (the only mode that runs clang)
+build/linux/src/vtest speed --bless           # measure clang and gcc again (the only mode that runs them)
 ```
-It prints a line per program, v++ / clang in instructions and in cycles at each level (1.0: as fast as clang,
+It prints a line per program, v++ / clang and v++ / gcc in instructions and in cycles at each level (1.0: as fast,
 higher: slower), and the geometric mean of each group, so that a gain in one does not hide a loss in another.
 
 | Group | Work | Aimed at |
@@ -71,7 +71,8 @@ higher: slower), and the geometric mean of each group, so that a gain in one doe
 - A case fails when its output differs from that of clang's build, or when it retires more instructions than its
   limit times clang's.  Dhrystone and the Adobe programs print nothing when they succeed: only their exit
   status is checked.  Lower a program's limits in the change that makes it faster.
-- Cycles are printed and not judged: they move with the machine's load, and clang's were measured on one machine.
+- Cycles are printed and not judged: they move with the machine's load, and the references were measured on one
+  machine.  gcc's side is not judged either.  Its C++ programs use its own library, libstdc++; the others libc++.
 - Leaving out one pass at a time (`-fvir-passes=-NAME`, `-O2`, 2026-12-28): 58 of the 90 passes on VIR that can be
   left out move a program's instructions by 0.5 % or more, and none changes an output. These change no program, so
   the set says nothing about them: `address-sink` and `fold-constants` (only below `-O2`), `wide-stores` and
@@ -79,6 +80,21 @@ higher: slower), and the geometric mean of each group, so that a gain in one doe
   `vectorize-rest`. A pass with rows of several names (`simplify-again`) was left out in its first row alone.
 - The references are x86-64's.  The `simd` programs fix their instruction set (AVX2, SSE4.1), so the counts do not
   depend on the machine; a C library that picks its `memcpy` by CPU still moves them a little.
+
+## Code of large programs
+
+`vtest code-size` compiles ten files of V8 at `-O2` and compares the code with clang's, by kind of instruction: all,
+moves, frame accesses, conditional branches, jumps, calls, zero extensions, those that are only tested next, and calls
+that report a failure.  A large program has no hot loop, so what `vtest speed` measures says little about it.
+```
+build/linux/src/vtest code-size -j 3          # -k scanner: one file
+build/linux/src/vtest code-size --bless       # count clang's code again (the only mode that runs clang)
+```
+A file fails when it has more instructions than its limit times clang's; lower the limit in the change that makes
+the code smaller.  The other kinds are printed and not judged.  It is not in CI: the files are in
+`work/testsuites/v8-units`, made from the V8 port's build tree (`packages/`): take a file's command from
+`ninja -t commands obj/v8_base_without_compiler/NAME.o` and run it with `-E -o NAME.ii` for `-c -o NAME.o`.  Keep the
+line markers (no `-P`): they say which code is a system header's.
 
 ## Selecting and running cases
 

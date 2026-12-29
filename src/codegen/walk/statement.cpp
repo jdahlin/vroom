@@ -421,7 +421,7 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
             bytes = codegen_type_size(c, AST_QUALIFIED_TYPE(T(c, ty)->n, 0));
         }
         if (codegen_type_is_vector(c, ty))
-            e->copied_vector = ty;
+            codegen_copied_vector_set(e, ty, v.align_log2, d->align);
         WalkVolatileCopy source(e, walk_volatile_object(c, init), false);
         Target::op_copy(e, rd, rs, bytes);
         e->copied_vector = 0;
@@ -1083,8 +1083,6 @@ static void walk_switch_tree_emit_t(CodegenContext *e,
 template <class Target>
 static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
 {
-    if (walker_switch_values<Target>(e, n))
-        return;
     cc::Unit *c = e->compile_context;
     WalkState *state = e->walk_state;
     const cc::Node *x = N(n);
@@ -2552,7 +2550,6 @@ static bool walk_function_is_main_t(cc::Unit *c, uint32_t s)
 template <class Target>
 static void walk_function_emit_t(CodegenContext *e, uint32_t s)
 {
-    em_switch_values_reset(e);
     cc::Unit *c = e->compile_context;
     const cc::Sym *y = &c->syms[s];
     const cc::Ctype *ft = T(c, y->ty);

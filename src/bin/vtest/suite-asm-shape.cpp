@@ -2,15 +2,16 @@
  * The asm-shape suite: src/test/asm-shape, C or C++ in, assembly checked.  A file's header comment says why the
  * code should have that shape, then (each on a line ` * KEY: ...`):
  *   TARGET: triple         what v++ -S compiles for
- *   LEVEL: -O3             (default -O2)      FLAGS: more options (-g: the .loc lines are in the text)
+ *   LEVEL: -O1 -O3         (default -O2) each is compiled and checked      FLAGS: more options (-g: the .loc lines are in the text)
  *   WITH: f: RE            an instruction of f whose mnemonic matches RE (a size suffix b w l q allowed)
  *   WITHOUT: f: RE         none does
  *   NO-OPERAND: f: RE      no instruction's operands contain RE
  *   TEXT / NO-TEXT: f: RE  f's instructions, one "\tmnemonic\toperands" line each, do / do not match RE
+ *   COUNT: f: RE: N        exactly N of those lines match RE (N..M: at least N, at most M)
  *   MATCH / NO-MATCH: f: RE   RE matches / does not match f's whole assembly text
  *   (f in quotes when the assembly has it so: "?f@@YAXXZ")
  *   ORDER: f g h           those functions are defined in that order (others between them allowed)
- * Compiled in process (driver::job_run); expressions are regex.h's.
+ * Another word in capitals and a colon there is an error.  Compiled in process (driver::job_run); expressions are regex.h's.
  */
 #include "check.h"
 #include "collector.h"
@@ -19,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string_view>
 
 namespace vtest_suite
 {
@@ -195,6 +197,77 @@ const char *workspace_up(FixtureFrame &, ShapeContext &c)
     return nullptr;
 }
 
+constexpr std::array<const char *, 7> CHECK_KINDS = {
+    "MATCH", "NO-MATCH", "WITH", "WITHOUT", "NO-OPERAND", "TEXT", "NO-TEXT"};
+constexpr std::array<const char *, 5> OTHER_KINDS = {"TARGET", "LEVEL", "FLAGS",
+                                                     "ORDER", "COUNT"};
+
+/* a line ` * WORD: ` with a word that no directive has: it would check nothing */
+void unknown_directives(const char *text, common::vector<char *> *problems)
+{
+    for (const char *line = text; line; line = strchr(line, '\n')) {
+        line += *line == '\n';
+        if (strncmp(line, " * ", 3) != 0)
+            continue;
+        const char *word = line + 3;
+        const size_t length = strspn(word, "ABCDEFGHIJKLMNOPQRSTUVWXYZ-");
+        if (length < 2 || word[length] != ':')
+            continue;
+        const std::string_view name(word, length);
+        bool known = false;
+        for (const char *kind : CHECK_KINDS)
+            known |= name == kind;
+        for (const char *kind : OTHER_KINDS)
+            known |= name == kind;
+        if (!known)
+            problems->push_back(text_format("%.*s: no such directive",
+                                            static_cast<int>(length), word));
+    }
+}
+
+/* `COUNT: name: pattern: N` or `N..M`: so many of the function's instructions match */
+void count_check(char *line, common::vector<AsmFunction> &fns,
+                 common::vector<char *> *problems)
+{
+    const size_t name_length = name_length_at(line);
+    char *limits = nullptr;
+    for (char *at = line; (at = strstr(at, ": ")); at += 2)
+        limits = at;
+    char *end = nullptr;
+    long least = 0;
+    long most = 0;
+    if (limits) {
+        least = most = strtol(limits + 2, &end, 10);
+        if (end != limits + 2 && !strncmp(end, "..", 2))
+            most = strtol(end + 2, &end, 10);
+    }
+    if (!name_length || strncmp(line + name_length, ": ", 2) != 0 ||
+        limits <= line + name_length || end == limits + 2 || *end) {
+        problems->push_back(text_format(
+            "COUNT: %s: not `function: pattern: N`, so nothing is checked",
+            line));
+        return;
+    }
+    line[name_length] = 0;
+    *limits = 0;
+    const char *pattern = line + name_length + 2;
+    AsmFunction *f = function_named(fns, line);
+    Regex *r = compile_or_note(pattern, problems);
+    if (!r)
+        return;
+    long found = 0;
+    if (f)
+        for (const Instruction &instruction : f->instructions) {
+            char *listed = text_format("\t%s\t%s", instruction.mnemonic,
+                                       instruction.operands);
+            found += regex_search(r, listed, strlen(listed));
+            free(listed);
+        }
+    if (!f || f->instructions.empty() || found < least || found > most)
+        problems->push_back(text_format("COUNT: %s: %s: %ld, not %s", line,
+                                        pattern, found, limits + 2));
+}
+
 /* one pass over the lines `* KIND: name: pattern` of the given kinds */
 void line_checks(const char *text, const char *const *kinds, int kind_count,
                  common::vector<AsmFunction> &fns,
@@ -297,26 +370,17 @@ void line_checks(const char *text, const char *const *kinds, int kind_count,
     }
 }
 
-char *judge_file(void *, const Instance &instance)
+/* the checks of the file `text` at one level */
+char *judge_level(const ShapeContext *s, char *path, const char *text,
+                  const char *level)
 {
-    const ShapeContext *s = &instance.get(workspace);
-    const char *name = instance.test;
-    char *path = text_format("%s/%s", s->directory, name);
-    size_t length = 0;
-    char *text = file_text(path, &length);
-    if (!text)
-        return text_format("cannot read %s", path);
     char *target = directive_one(text, "TARGET");
     if (!target)
         return text_dup("no TARGET line");
     char *flags = directive_one(text, "FLAGS");
-    char *level = directive_one(text, "LEVEL");
     common::vector<char *> args;
     args.push_back(text_format("--target=%s", target));
-    if (level)
-        args.push_back(level);
-    else
-        args.push_back(text_dup("-O2"));
+    args.push_back(text_dup(level));
     if (flags) {
         char *rest = flags;
         for (char *w = nullptr; (w = strsep(&rest, " \t"));)
@@ -358,19 +422,40 @@ char *judge_file(void *, const Instance &instance)
         if (!ok)
             problems.push_back(text_format("ORDER: %s", names));
     }
-    const std::array<const char *, 7> kinds = {"MATCH",   "NO-MATCH",   "WITH",
-                                               "WITHOUT", "NO-OPERAND", "TEXT",
-                                               "NO-TEXT"};
-    line_checks(text, kinds.data(), 7, fns, &problems);
+    unknown_directives(text, &problems);
+    line_checks(text, CHECK_KINDS.data(), static_cast<int>(CHECK_KINDS.size()),
+                fns, &problems);
+    cursor = text;
+    while (char *line = directive_next(text, "COUNT", &cursor))
+        count_check(line, fns, &problems);
     if (problems.empty())
         return nullptr;
     char *joined = text_dup("");
     for (int i = 0; i < std::ssize(problems); i++) {
-        char *more = text_format("%s%s\n", joined, problems[i]);
+        char *more = text_format("%s%s: %s\n", joined, level, problems[i]);
         free(joined);
         joined = more;
     }
     return joined;
+}
+
+char *judge_file(void *, const Instance &instance)
+{
+    const ShapeContext *s = &instance.get(workspace);
+    char *path = text_format("%s/%s", s->directory, instance.test);
+    size_t length = 0;
+    const char *text = file_text(path, &length);
+    if (!text)
+        return text_format("cannot read %s", path);
+    char *levels = directive_one(text, "LEVEL");
+    if (!levels)
+        return judge_level(s, path, text, "-O2");
+    char *rest = levels;
+    for (char *level = nullptr; (level = strsep(&rest, " \t"));)
+        if (*level)
+            if (char *failed = judge_level(s, path, text, level))
+                return failed;
+    return nullptr;
 }
 
 int run_asm(const Host &h, const Options &o)

@@ -235,7 +235,7 @@ Tests: `loop-rules`, in CI, runs them in the interpreter and checks the counts a
 `virprove-loops` proves them where `VCC_ALIVE2` is set (about 5 minutes).
 
 Not covered: `tail-recursion` (a call to itself is an unknown function to
-Alive2), `loop-pairs` (floats), aliasing between two pointers from outside, and
+Alive2), `slp`'s loops (floats), aliasing between two pointers from outside, and
 nests of loops.
 
 ## The passes' own tests
@@ -253,7 +253,7 @@ rounds, 3 are unsupported and 39 are refuted.  A cause was found for each kind, 
 - 1 in `null-checks`: that an access near address 0 traps (SPEC-vir 6.6) is not translated.
 - 1 in `slot-forwarding`: a pointer stored as a number and read back, the round trip of finding 2 through memory.
 
-No proof at all, so only tests stand behind them: `float-pairs`, `loop-pairs`, `pair-compares`, `load-sink`, `address-sink`,
+No proof at all, so only tests stand behind them: `load-sink`, `address-sink`,
 `lane-moves`.
 
 ## Found

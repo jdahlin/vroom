@@ -132,10 +132,10 @@ constexpr auto rules = std::to_array<AttributeRule>({
     rule("fallthrough", AttributeMeaning::Fallthrough, standard | vendor,
          subject_bit(AttributeSubject::Statement), "empty statements",
          "dcl.attr.fallthrough"),
-    rule("likely", AttributeMeaning::Hint, standard,
+    rule("likely", AttributeMeaning::Likely, standard,
          subject_bit(AttributeSubject::Statement), "statements",
          "dcl.attr.likelihood"),
-    rule("unlikely", AttributeMeaning::Hint, standard,
+    rule("unlikely", AttributeMeaning::Unlikely, standard,
          subject_bit(AttributeSubject::Statement), "statements",
          "dcl.attr.likelihood"),
     rule("assume", AttributeMeaning::Assume, standard | vendor,
@@ -162,8 +162,10 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("alloc_align"),
     hint("malloc"),
     hint("malloc_span"),
-    hint("pure"),
-    hint("const"),
+    rule("pure", AttributeMeaning::Pure, vendor, anything, "",
+         "ext:gnu_attributes"),
+    rule("const", AttributeMeaning::Const, vendor, anything, "",
+         "ext:gnu_attributes"),
     hint("leaf"),
     hint("warn_unused_result"),
     hint("format"),
@@ -180,7 +182,8 @@ constexpr auto rules = std::to_array<AttributeRule>({
     hint("require_explicit_initialization"),
     hint("enforce_read_only_placement"),
     hint("reinitializes"),
-    hint("may_alias"),
+    rule("may_alias", AttributeMeaning::MayAlias, vendor, anything, "",
+         "ext:gnu_attributes"),
     hint("noescape"),
     hint("assume_aligned"),
     hint("align_value"),
@@ -963,6 +966,12 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Nothrow:
         effects.symbol.nothrow = true;
         return done;
+    case AttributeMeaning::Pure:
+        effects.symbol.pure = true;
+        return done;
+    case AttributeMeaning::Const:
+        effects.symbol.const_ = true;
+        return done;
     case AttributeMeaning::Constructor:
     case AttributeMeaning::Destructor:
         return at_start_or_exit(context, a, r.meaning, effects);
@@ -1363,6 +1372,8 @@ static bool is_of_declaration(AttributeMeaning meaning)
     case AttributeMeaning::Visibility:
     case AttributeMeaning::GnuInline:
     case AttributeMeaning::Nothrow:
+    case AttributeMeaning::Pure:
+    case AttributeMeaning::Const:
     case AttributeMeaning::AlwaysInline:
     case AttributeMeaning::Aligned:
     case AttributeMeaning::Packed:
@@ -1461,7 +1472,12 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     /* (fallthrough: a statement's, ill-formed on anything else by its
        subjects) */
     case AttributeMeaning::Hint:
+    case AttributeMeaning::Likely:
+    case AttributeMeaning::Unlikely:
     case AttributeMeaning::Fallthrough:
+        return done;
+    case AttributeMeaning::MayAlias:
+        context.has_may_alias = true;
         return done;
     case AttributeMeaning::PreferredName:
         if (effects)
@@ -1593,6 +1609,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
     case AttributeMeaning::Target:
     case AttributeMeaning::GnuInline:
     case AttributeMeaning::Nothrow:
+    case AttributeMeaning::Pure:
+    case AttributeMeaning::Const:
     case AttributeMeaning::Overloadable:
     case AttributeMeaning::AlwaysInline:
     case AttributeMeaning::Aligned:
@@ -1610,6 +1628,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             return effect(context, a, r, *effects);
         /* (it changes nothing where a function is not declared) */
         if (r.meaning == AttributeMeaning::AlwaysInline ||
+            r.meaning == AttributeMeaning::Pure ||
+            r.meaning == AttributeMeaning::Const ||
             r.request == SymbolRequest::Noinline)
             return done;
         break;

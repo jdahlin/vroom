@@ -609,6 +609,8 @@ int all_main(int argc, char **argv)
         a.name = s->name;
         a.log = text_format("build/vtest-all/%s.txt", s->name);
         a.dots_file = text_format("build/vtest-all/%s.dots", s->name);
+        remove(
+            a.dots_file); /* (the last run's, until the suite starts its own) */
         char *times = text_format("build/vtest-all/%s.time", s->name);
         size_t length = 0;
         if (char *text = file_text(times, &length))

@@ -1,0 +1,43 @@
+; PASSES: canon,scaled-tests
+; CHANGES: no
+; 4 * k != 126 never ends the loop: no k gives 126
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  br b1(0, 0)
+b1(v1:i32, v2:i32):
+  v3:i32 = shl v1, 2
+  v4:i32 = icmp.ne v3, 126
+  brif v4, b2, b3
+b2:
+  v5:i32 = xor v2, v1
+  v6:i32 = add v1, 1
+  br b1(v6, v5)
+b3:
+  v7:i64 = ext.4u v2
+  ret v7
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  br b1(0, 0)
+b1(v1:i32, v2:i32):
+  v3:i32 = shl v1, 2
+  v4:i32 = icmp.ne v3, 126
+  brif v4, b2, b3
+b2:
+  v5:i32 = xor v2, v1
+  v6:i32 = add v1, 1
+  br b1(v6, v5)
+b3:
+  v7:i64 = ext.4u v2
+  ret v7
+}

@@ -4,7 +4,7 @@
 // AFTER: promote-again
 // CHECK: bar: vsplat
 // CHECK-NOT: bar: slot \$
-// (elements of 4 and 8 bytes are pair-loads' too, one value in all of them is merge-slot-stores':
+// (elements of 4 and 8 bytes are promote's too, one value in all of them is merge-slot-stores':
 // different ones of 2 bytes are this row's alone)
 typedef short v8hi __attribute__((vector_size(16)));
 int cnt, other;

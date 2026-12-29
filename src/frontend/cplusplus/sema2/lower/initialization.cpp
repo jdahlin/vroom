@@ -199,7 +199,8 @@ void Lowering::initialize(Type type, Expression initializer, Value at,
     b.store({.address = at,
              .scalar = *scalar,
              .align = std::min(alignment, scalar_bytes(*scalar)),
-             .is_volatile = type.is_volatile()},
+             .is_volatile = type.is_volatile(),
+             .tag = alias_tag(type)},
             value);
 }
 

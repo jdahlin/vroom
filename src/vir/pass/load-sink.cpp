@@ -155,6 +155,12 @@ bool is_cast_load(const vir::Function *f, const vir::Insn &in)
            !(f->insns[in.a].flags & vir::VirInsnFlagVol);
 }
 
+/* no pointer leads to the slot's bytes: not to it, nor to one overlaid with it (SPEC-vir.md 6.8) */
+bool is_private(const LoadSink &sink, uint32_t slot)
+{
+    return !sink.escaped[slot] && sink.f->slot[slot].hint == INT64_MIN;
+}
+
 /* store w writes none of the bytes load v reads */
 bool store_misses(const LoadSink &sink, const vir::Insn &load,
                   const vir::Insn &w)
@@ -164,12 +170,14 @@ bool store_misses(const LoadSink &sink, const vir::Insn &load,
 
     const bool reads_slot = vir::alias::slot_access(f, &load, &read);
     const bool writes_slot = vir::alias::slot_access(f, &w, &written);
-    if (reads_slot && writes_slot)
+    if (reads_slot && writes_slot && read.slot == written.slot)
         return !vir::alias::overlap(read, written);
+    if (reads_slot && writes_slot)
+        return !vir::alias::slots_overlaid(f, read.slot, written.slot);
     if (reads_slot)
-        return !sink.escaped[read.slot];
+        return is_private(sink, read.slot);
     if (writes_slot)
-        return !sink.escaped[written.slot];
+        return is_private(sink, written.slot);
     uint64_t load_offset = 0, store_offset = 0;
     if (vir::alias::without_constants(f, load.a, &load_offset) !=
         vir::alias::without_constants(f, w.a, &store_offset))

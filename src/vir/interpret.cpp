@@ -249,6 +249,7 @@ class Machine
     /* ---- a program's run ---- */
     const RunHost *host_ = nullptr;
     common::vector<Object> objects_;
+    common::vector<const uint32_t *> data_; /* data_address's words */
     uint8_t *result_ = nullptr;
     uint64_t result_size_ = 0;
     uint64_t stack_ = SLOT_BASE; /* the end of the frames' slots */
@@ -328,6 +329,8 @@ class Machine
     bool write(uint64_t addr, uint64_t n, const uint8_t *in);
     uint64_t pool_add(uint32_t n);
     const char *symbol_name(uint32_t s);
+    bool library_power(std::string_view name, const vir::Insn &call,
+                       const uint32_t *args, Value *result) const;
     std::string_view called_name(uint32_t s);
     uint32_t slot_number(uint32_t s) const
     {
@@ -344,6 +347,12 @@ class Machine
         return slot_of_number_[number % slot_number_count_];
     }
     uint64_t symbol_address(uint32_t s, uint64_t addend);
+    uint64_t data_address(const uint32_t *words);
+    const uint32_t *data_at(uint64_t addr) const;
+    static constexpr uint64_t data_address_first()
+    {
+        return SYMBOL_BASE + (uint64_t{1} << 54);
+    }
     Value constant(const vir::Insn *in);
     Value argument(const vir::Insn *in);
     void value_log(vir::Type t, Value v)
@@ -555,6 +564,12 @@ uint64_t Machine::unwritten_word(uint64_t seed, uint64_t addr) const
 
 uint8_t Machine::byte_read(uint64_t addr)
 {
+    if (const uint32_t *words = data_at(addr)) {
+        const uint64_t at = addr & 0xfffffff;
+        if (at >= uint64_t{words[0]} * 4)
+            return 0;
+        return vir::data_byte(words, at);
+    }
     Page *p = page(addr & ~(PAGE - 1), false);
     uint64_t o = addr & (PAGE - 1);
     bool written = p && (p->written[o / 64] >> (o % 64) & 1);
@@ -600,8 +615,28 @@ bool Machine::in_literal(uint64_t addr) const
     return false;
 }
 
+/* the words that addr is in, those of a `data`; nullptr: it is in none.  They are in no page: what the program
+   wrote is compared, and these it did not write */
+const uint32_t *Machine::data_at(uint64_t addr) const
+{
+    if (addr < data_address_first() || addr >= ARGUMENT_BASE)
+        return nullptr;
+    const uint64_t k = (addr - data_address_first()) >> 28;
+    return k < data_.size() ? data_[static_cast<uint32_t>(k)] : nullptr;
+}
+
 bool Machine::read(uint64_t addr, uint64_t n, uint8_t *out)
 {
+    if (const uint32_t *words = data_at(addr)) {
+        const uint64_t from = addr & 0xfffffff;
+        if (from + n > uint64_t{words[0]} * 4) {
+            fail(vir::RunStatus::Ub, "a read outside the words of a data");
+            return false;
+        }
+        for (uint64_t i = 0; i < n; i++)
+            out[i] = vir::data_byte(words, from + i);
+        return true;
+    }
     if (!check(addr, n))
         return false;
     if (!report_.literal && in_literal(addr))
@@ -613,9 +648,70 @@ bool Machine::read(uint64_t addr, uint64_t n, uint8_t *out)
     return true;
 }
 
+/* what const-calls makes of a call: a power of an int, as the run-time library computes it, or
+   pow's of the exponent 0 or 1, or of 1 */
+bool Machine::library_power(std::string_view name, const vir::Insn &call,
+                            const uint32_t *args, Value *result) const
+{
+    const bool is_single = call.type == vir::Type::F32;
+    const uint64_t base = values_[args[0]].lo, second = values_[args[1]].lo;
+    double x = 0, product = 1;
+
+    if ((!is_single && call.type != vir::Type::F64) ||
+        f_->insns[args[0]].type != call.type)
+        return false;
+    if (is_single)
+        x = as_f32(base);
+    else
+        x = as_f64(base);
+    if (name == "pow" || name == "powf") {
+        double exponent = 0;
+        if (is_single)
+            exponent = as_f32(second);
+        else
+            exponent = as_f64(second);
+        if (x != 1 && exponent != 0 && exponent != 1)
+            return false;
+        if (x != 1 && exponent == 1) {
+            result->lo = base;
+            return true;
+        }
+    } else if (name == "__powidf2" || name == "__powisf2") {
+        const auto n = static_cast<int32_t>(second);
+        auto left = static_cast<uint32_t>(n);
+        bool first = true;
+
+        if (n < 0)
+            left = 0 - left;
+        /* (each product rounded to its type) */
+        for (; left; left >>= 1) {
+            if (left & 1 && first)
+                product = x;
+            else if (left & 1)
+                product *= x;
+            first = first && !(left & 1);
+            x *= x;
+            if (is_single) {
+                product = static_cast<float>(product);
+                x = static_cast<float>(x);
+            }
+        }
+        if (n < 0)
+            product = 1 / product;
+    } else {
+        return false;
+    }
+    if (is_single)
+        result->lo = from_f32(static_cast<float>(product));
+    else
+        result->lo = from_f64(product);
+    return true;
+}
+
 bool Machine::write(uint64_t addr, uint64_t n, const uint8_t *in)
 {
-    if (const Block *block = block_at(addr); block && block->is_global) {
+    const Block *block = block_at(addr);
+    if ((block && block->is_global) || data_at(addr)) {
         fail(vir::RunStatus::Ub, "a write to what is read-only");
         return false;
     }
@@ -663,6 +759,20 @@ uint64_t Machine::symbol_address(uint32_t s, uint64_t addend)
         s = options_.symbol_numbers[s];
     return SYMBOL_BASE + ((static_cast<uint64_t>(s) & 0x3ffffff) << 28) +
            addend;
+}
+
+/* the words of a `data`, words[0] of them: the same ones have one address.  Behind the symbols */
+uint64_t Machine::data_address(const uint32_t *words)
+{
+    uint32_t k = 0;
+
+    while (k < data_.size() &&
+           !std::equal(words, words + 1 + words[0], data_[k]))
+        k++;
+    const uint64_t at = data_address_first() + (uint64_t{k} << 28);
+    if (k == data_.size())
+        data_.push_back(words);
+    return at;
 }
 
 Value Machine::constant(const vir::Insn *in)
@@ -1110,6 +1220,14 @@ F math_value(vir::MathFunction::Operation operation, F x, F y)
         return y;
     return x;
 }
+/* x and y are zeros of different signs: which one fmin and fmax give is open (C11 F.10.9.2) */
+bool are_opposite_zeros(vir::Type t, uint64_t x, uint64_t y)
+{
+    if (t == vir::Type::F32)
+        return x != y && as_f32(x) == 0 && as_f32(y) == 0;
+    return x != y && as_f64(x) == 0 && as_f64(y) == 0;
+}
+
 Value math_result(const vir::MathFunction &m, Value x, Value y)
 {
     if (m.type == vir::Type::I64) {
@@ -1139,7 +1257,8 @@ uint64_t nan_as_one(vir::Type t, uint64_t bits)
     return bits;
 }
 
-/* the operations whose NaN has no sign and payload of its own (7.4.2); fmin and fmax return an operand */
+/* the operations whose NaN has no sign and payload of its own (7.4.2); fmin and fmax return
+   an operand, fext keeps its operand's sign */
 bool makes_nan(vir::Op op)
 {
     switch (op) {
@@ -1149,12 +1268,24 @@ bool makes_nan(vir::Op op)
     case vir::Op::Fdiv:
     case vir::Op::Fsqrt:
     case vir::Op::Fma:
-    case vir::Op::Fext:
     case vir::Op::Ftrunc:
         return true;
     default:
         return false;
     }
+}
+
+/* v, of type t, is or holds a NaN other than nan_as_one()'s: one that no arithmetic made */
+bool holds_other_nan(vir::Type t, const Value &v)
+{
+    if (!vir::type_is_vector(t))
+        return nan_as_one(t, v.lo) != v.lo;
+    for (uint32_t k = 0; k < lane_count(t); k++) {
+        const uint64_t lane = lane_get(v, t, k);
+        if (nan_as_one(vir::type_element(t), lane) != lane)
+            return true;
+    }
+    return false;
 }
 
 bool Machine::floating(const vir::Insn *in, Value a, Value b, Value c, Value *r)
@@ -1424,7 +1555,31 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
     std::string_view name;
     if (direct)
         name = called_name(named);
-    /* (memcpy is run, not logged: the simplifier makes the call the instruction) */
+    /* (a checked one is the other: memory-calls leaves the check out where it cannot fail) */
+    if (direct && n == 4 && library_type &&
+        (name == "__memcpy_chk" || name == "__memmove_chk" ||
+         name == "__memset_chk") &&
+        values_[args[2]].lo <= values_[args[3]].lo) {
+        name.remove_prefix(2);
+        name.remove_suffix(4);
+        n = 3;
+    }
+    /* (memcpy is run, not logged: memory-calls makes the call the instruction) */
+    if (direct && n == 3 && library_type && name == "memmove") {
+        const uint64_t to = values_[args[0]].lo, from = values_[args[1]].lo,
+                       size = values_[args[2]].lo;
+        values_[id] = {.lo = to};
+        if (!bulk_allowed("memmove", size) || !check(to, size) ||
+            !check(from, size))
+            return false;
+        for (uint64_t i = 0; i < size; i++) {
+            const uint64_t k = to > from ? size - 1 - i : i;
+            uint8_t x = 0;
+            if (!read(from + k, 1, &x) || !write(to + k, 1, &x))
+                return false;
+        }
+        return true;
+    }
     if (direct && n == 3 && library_type && name == "memcpy") {
         const uint64_t to = values_[args[0]].lo;
         values_[id] = {.lo = to};
@@ -1447,6 +1602,15 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
         const vir::MathFunction *m =
             vir::math_function_find(name.data(), name.size());
         if (m && vir::math_call_fits(f_, *in, *m)) {
+            if (options_.one_nan &&
+                (m->operation == vir::MathFunction::Operation::Minimum ||
+                 m->operation == vir::MathFunction::Operation::Maximum) &&
+                are_opposite_zeros(m->type, values_[args[0]].lo,
+                                   values_[args[1]].lo)) {
+                fail(vir::RunStatus::Unsupported,
+                     "fmin or fmax of zeros of different signs");
+                return false;
+            }
             values_[id] =
                 math_result(*m, values_[args[0]], values_[args[n - 1]]);
             if (options_.one_nan &&
@@ -1469,8 +1633,10 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
             return true;
         }
     }
+    if (direct && n == 2 && library_power(name, *in, args, &values_[id]))
+        return true;
     /* (the simplifier knows a literal's bytes, and so the result; the unit does not hold them) */
-    if (direct && (name == "strcmp" || name == "strlen"))
+    if (direct && (name == "strcmp" || name == "strlen" || name == "memcmp"))
         for (uint32_t k = 0; k < n; k++)
             if (in_literal(values_[args[k]].lo))
                 report_.literal = true;
@@ -1649,6 +1815,25 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         pool_[r.lo].lo = static_cast<uint64_t>(product);
         pool_[r.lo + 1] = {};
         pool_[r.lo + 1].lo = static_cast<uint64_t>(product >> 64);
+        break;
+    }
+    case vir::Op::Addc:
+        r.lo = truncate(a.lo + b.lo + (c.lo & 1), in->type);
+        break;
+    case vir::Op::Subb:
+        r.lo = truncate(a.lo - b.lo - (c.lo & 1), in->type);
+        break;
+    case vir::Op::Carry: {
+        const vir::Insn &sum = f_->insns[in->a];
+        const uint64_t x = truncate(values_[sum.a].lo, sum.type),
+                       y = truncate(values_[sum.b].lo, sum.type);
+        uint64_t bit = 0;
+        if (sum.op == vir::Op::Addc || sum.op == vir::Op::Subb)
+            bit = values_[sum.c].lo & 1;
+        if (sum.op == vir::Op::Sub || sum.op == vir::Op::Subb)
+            r.lo = x < y || (bit && x == y);
+        else
+            r.lo = a.lo < x || (bit && a.lo == x);
         break;
     }
     case vir::Op::Proj:
@@ -1861,6 +2046,9 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             r.hi = 0;
             r.lo = truncate(r.lo, in->type);
         }
+        if (in->op == vir::Op::Load &&
+            in->c) /* (what they are otherwise is nobody's to read) */
+            r.lo &= ~uint64_t{0} << in->c;
         if (in->flags & vir::VirInsnFlagVol) {
             common::buffer_string_append(log_, "volatile load.");
             log_decimal(log_, w);
@@ -2038,6 +2226,9 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Vjoin:
         r = {.lo = a.lo, .hi = a.hi, .top = {b.lo, b.hi}};
         break;
+    case vir::Op::Data:
+        r.lo = data_address(f_->extra + in->a);
+        break;
     case vir::Op::Vhalf:
         r = {.lo = a.lo, .hi = a.hi};
         if (in->b)
@@ -2114,7 +2305,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         return false;
     }
     case vir::Op::Trap:
-        if (host_) {
+        if (host_ || (in->flags & vir::VirInsnFlagUnreachable)) {
             fail(vir::RunStatus::Ub, "trap");
             return false;
         }
@@ -2126,6 +2317,14 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         return false;
     }
     if (options_.one_nan && makes_nan(in->op)) {
+        /* (x * 1 may be x: whether the result is the one NaN or x's is open) */
+        for (const uint32_t number : {in->a, in->b, in->c})
+            if (number &&
+                holds_other_nan(f_->insns[number].type, values_[number])) {
+                fail(vir::RunStatus::Unsupported, "arithmetic on a NaN whose "
+                                                  "bits are not arithmetic's");
+                return false;
+            }
         if (vir::type_is_vector(in->type))
             for (uint32_t k = 0; k < lane_count(in->type); k++)
                 lane_set(&r, in->type, k,
@@ -2231,6 +2430,14 @@ void Machine::enter_activation()
                 const vir::Insn &in = f_->insns[i];
                 const uint32_t passed = 8 * (in.flags & 3);
                 values_[i] = argument(&in);
+                /* (what a reference promises: an input that breaks it is made one that does not) */
+                if (!host_ && in.type == vir::Type::Ptr) {
+                    const uint64_t align =
+                        uint64_t{1} << VIR_INSN_FLAG_ALIGN_LOG2(in.flags);
+                    values_[i].lo &= ~(align - 1);
+                    if ((in.flags & vir::VirInsnFlagNonnull) && !values_[i].lo)
+                        values_[i].lo = align;
+                }
                 if (!passed)
                     continue;
                 if (in.flags & vir::VirInsnFlagMs)

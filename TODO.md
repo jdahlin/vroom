@@ -61,11 +61,6 @@ The ports are `packages/ports/*-tests` (`packages/library-tests.cmake`).
 
 - [ ] **T-silent-link  `v++` says nothing when `vlink` is not beside it**: the link's exit status 127 becomes exit status
   1 without a message.  *Validate:* a driver test with a `v++` alone in a directory: an error that names `vlink`.
-- [ ] **T-byte-shift  `_mm_slli_si128`, `_mm_srli_si128` are taken apart** (x86-64, C): the whole-register byte shift
-  becomes 16 byte loads, shifts and inserts, where clang has one `pslldq` or `psrldq`: 112 instructions for two
-  one-line functions at `-O2`, clang 4.  It makes StreamVByte's encoder 3.7 times and simdcomp 5.8 times clang's
-  instructions, both worse at `-O2` than at `-O1` (without `vector-elements` simdcomp retires 0.55 times as many).
-  *Validate:* an `asm-shape` test; `vtest speed -k simd`.
 - [ ] **Run time left against GCC in these libraries**: simdjson's on-demand parsing 1.9 to 2.1 times, its DOM parsing 1.4
   to 1.6, ada's `url` 1.5, CRoaring 1.23 (geometric mean; `cardinality64` and `and_cardinality` over 2), EWAHBoolArray
   1.24, FastPFOR 1.3 over its whole program.  Not profiled yet.
@@ -112,7 +107,7 @@ From building and running them, and from the review of that change; each was tri
   pointer: with `constexpr const void *gp = &g.k;` and another conversion of the same address in the evaluation a copy is
   refused, or one too long accepted.  A class with a const member is refused ("modification of object of const-qualified type");
   a copy from a volatile object is accepted.  Clang does neither.
-- [ ] **vasm: 15 VEX instructions are not known** (`vgf2p8mulb`, `vfmadd213sd`, ...), with or without `{vex}`; **`{evex} kmovw`**
+- [ ] **vasm: 15 VEX instructions are not known** (`vgf2p8mulb`, `vgf2p8affineqb` and `vgf2p8affineinvqb`, EVEX too: libgcrypt leaves its GFNI code out, `vfmadd213sd`, ...), with or without `{vex}`; **`{evex} kmovw`**
   is given the VEX encoding without a message.
 - [ ] **C++ mangling: a designated initializer in a signature** (`decltype(init<T>(t, Y{.x = 1}))`) is written as
   `tl1YLi1EE`, clang's `tl1Ydi1xLi1EEE`: the Aggregate keeps its values, not the designators.
@@ -702,9 +697,8 @@ by its effect, whoever found it and however sure it is.
 - [ ] **T-packages-openttd C++ defects found building openttd with v++.**  openttd builds and passes
   (`packages.openttd.x64-linux-vcc`, debug and release, and `packages.nlohmann-json-tests.x64-linux-vcc`).  Still wrong: a member
   template's requires-clause naming the class's own pack (`cons<const Es &...>()` in `tuple`) may mangle the bound types
-  (`DpS3_`), clang `DpRKT_` (constraint_rebind does not rebind packs).  A null glvalue's `typeid` does not throw
-  `std::bad_typeid` yet.
-  *Validate:* a cxx-run case per defect (the mangled name against clang's; `typeid` of a null glvalue throws).
+  (`DpS3_`), clang `DpRKT_` (constraint_rebind does not rebind packs).
+  *Validate:* a cxx-run case (the mangled name against clang's).
 - [ ] **T-packages-libstdcxx v++'s default C++ library, libstdc++, does not compile Stockfish (as of the review).**  Its headers are found as
   clang does (db61d8928b).  The stop at `bits/ostream_insert.h:98` ("the rules of [temp.dep.candidate] are not
   implemented yet") is fixed by 5c4f7abf33 (`src/test/cxx/run/enumeration-operator-declared-after-template.cpp`); the Stockfish
@@ -1143,6 +1137,20 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   (0.95 to 1.06 cycles an element, scalar 1.10 to 1.60); the first measurement found them equal
   (0.24 ns), and `o[3 * i] = a[2 * i] * 2` slower on lanes or equal.
   Validated by `residue` of `test/vcc/vir_vector_stride.c` in `vir-x86`'s `vectorized` list.
+  Where every field of a record is taken, x86-64 has whole vectors since 2026-12-28; left are a
+  record with a field that is not read (`test/vir/pass/vectorize/keep-todo-records-field-missing.vir`),
+  three fields, and arm64 (`ld2`, `ld4`, `uzp1`: VIR's `vshuffle` has no lowering there).
+- [ ] **The smallest of an array by `fminf` is one chain**: which zero is the smaller is left open and a NaN is
+  skipped, so the order is free, and clang keeps four vectors of eight points (2 cycles a point on
+  Zen 5 for the bounds of 2,000 points; ours 6 as pairs, `loop-pairs`, and 4 one by one).
+  Validated by the bounds of 2,000 points timed against clang.
+- [ ] **A `do` or `goto` loop over an array behind `if (n > 0)` stays scalar**: the vectorizer reports no loop at
+  all for it, where the same body as a `for` is vectorized.  Adobe-C++/loop_unroll's
+  `test_do_loop_unroll_factor<1, int>` takes twice clang's cycles for it.  Validated by a `vir-vectorize` case and
+  that function's cycles.
+- [ ] **`__builtin_expect`, `[[likely]]` and `[[unlikely]]` do not reach the generated code**: VIR's `brif` has the
+  flags and the layout reads them, but no front end sets them.  Validated by an asm-shape case where the unlikely
+  side of a loop's branch is out of its line.
 - [ ] **Many loops in one function are slow to compile** (review of #1589, not reproduced since):
   5,000 loops take 16 to 30 s, two thirds of it in `branch_unrolling::loop_contents`; loops nested
   1,000 deep take 1.9 s for 0.5, in `motion_apply` (`vir/pass/loop-motion.h`), which walks all
@@ -1779,8 +1787,11 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
   the ELF loader's (`bin/vtest/vtest.cpp`), not `macho-run.cpp`'s.  Validate:
   the three cases `s1-acceptance` drops on macOS.
 - [ ] **T-self-stack The C++ front end's frames are larger when vcc compiled it**:
-  `cxx-run/instantiation-depth-1000` is refused by the self-built v++ on macOS.
-  Validate: that test with the self-hosted `vtest`.
+  1.65 times clang's over sema2's functions, 2.1 before the slots of inlined copies
+  shared their places.  `cxx-run/instantiation-depth-1000` passes with the self-built
+  v++ on Linux since (CI's `x86.self-host`; 14.7 of the 16 MB it may take, clang's
+  v++ 7.4); on macOS, where it was refused, not run since.
+  Validate: that test with the self-hosted `vtest` on macOS.
 
 ## cold-blocks reads predecessor lists that may not be there (2026-12-27)
 

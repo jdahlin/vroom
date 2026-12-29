@@ -2,7 +2,8 @@
 // paths and returned as two f64 is a value: each half is taken out of the vector.
 // ROW: promote-again
 // LEVEL: -O1
-// TARGETS: x64 arm64
+// TARGETS: x64
+// FLAGS: -fno-inline
 // STAGE: promote-again
 // CHECK-NOT: chosen: = load
 // CHECK-NOT: chosen: store

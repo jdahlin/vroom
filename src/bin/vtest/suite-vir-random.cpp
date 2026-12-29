@@ -43,9 +43,8 @@ constexpr std::array<Unreached, 10> unreached = {{
     {.pass = "separate-loops",
      .why = "no generated loop goes back to its header from two blocks; vir"},
     {.pass = "const-calls", .why = "no function calls floor or its like; vir"},
-    {.pass = "byte-swap", .why = "no function reverses a value's bytes; vir"},
+    {.pass = "byte-order", .why = "no function reverses a value's bytes; vir"},
     {.pass = "fused-chains", .why = "no function has a contracted fma; vir"},
-    {.pass = "slot-halves", .why = "vir-slots"},
     {.pass = "slot-address-loads", .why = "vir-slots"},
     {.pass = "fill-loops", .why = "no unit declares memset; vcc's fill-loops"},
     {.pass = "unused-allocations", .why = "no function allocates memory"},
@@ -114,7 +113,7 @@ char *unit_check(long long unit, const char *list, const char *counted,
     return failure;
 }
 
-/* every pass twice, in an order made of the unit's number (malloc'ed) */
+/* every pass twice, in an order made of the unit's number, and the late ones behind them (malloc'ed) */
 char *shuffled_passes(long long unit)
 {
     Random random = {.state = static_cast<unsigned long long>(unit)};
@@ -122,7 +121,8 @@ char *shuffled_passes(long long unit)
     const vir::PassInfo *passes = vir::pass_list(&count);
     common::vector<const char *> names;
     for (uint32_t k = 0; k < 2 * count; k++)
-        names.push_back(passes[k % count].name);
+        if (!(passes[k % count].flags & vir::VirPassLate))
+            names.push_back(passes[k % count].name);
     for (auto k = size_t{names.size()}; k > 1; k--)
         std::swap(names[k - 1], names[random.below(k)]);
     char *list = nullptr;
@@ -131,6 +131,9 @@ char *shuffled_passes(long long unit)
     fputs("canon", out);
     for (const char *name : names)
         fprintf(out, ",%s", name);
+    for (uint32_t k = 0; k < count; k++)
+        if (passes[k].flags & vir::VirPassLate)
+            fprintf(out, ",%s", passes[k].name);
     fclose(out);
     return list;
 }
@@ -165,13 +168,16 @@ char *judge_order(void *, const Instance &instance)
     return failure;
 }
 
-/* the pass alone, and on what a few others have tidied: on the fixed units, one after the other until it has changed
+/* the pass alone (a late one not: others follow), and on what a few others have tidied: on the fixed units, one after the other until it has changed
    something, then on two of the run's own */
 char *judge_pass(void *, const Instance &instance)
 {
     const char *pass = instance.value("pass");
+    const char *alone = pass;
+    if (vir::pass_find(pass, strlen(pass))->flags & vir::VirPassLate)
+        alone = "canon";
     char *list = text_format(
-        "canon,%s,slot-copies,promote,join-blocks,simplify,vectorize,%s", pass,
+        "canon,%s,slot-copies,promote,join-blocks,simplify,vectorize,%s", alone,
         pass);
     char *failure = nullptr;
     int changed = 0;

@@ -6,44 +6,10 @@
 namespace codegen
 {
 
-/* Keep baseline x86 population counts in SSA so the allocator can place the
- * intermediates and the optimizer can simplify constant and masked inputs. */
 static uint32_t virbuild_population_count(CodegenContext *e, vir::Type ty,
                                           uint32_t x)
 {
-    if (!CODEGEN_IS_X64(e->compile_context) ||
-        x86_feature_has(cc::x86_features_get(e->compile_context,
-                                             e->walk_state->function_symbol),
-                        X86_FEATURE_POPCNT))
-        return virbuild_insn_append(e, vir::Op::Popcnt, ty, 0, x, 0, 0);
-
-    uint32_t m1 = virbuild_constant_integer(e, ty, INT64_C(0x5555555555555555));
-    uint32_t m2 = virbuild_constant_integer(e, ty, INT64_C(0x3333333333333333));
-    uint32_t m4 = virbuild_constant_integer(e, ty, INT64_C(0x0f0f0f0f0f0f0f0f));
-    uint32_t ones =
-        virbuild_constant_integer(e, ty, INT64_C(0x0101010101010101));
-    uint32_t t = virbuild_insn_append(e, vir::Op::Lshr, ty, 0, x,
-                                      virbuild_constant_integer(e, ty, 1), 0);
-    t = virbuild_insn_append(e, vir::Op::And, ty, 0, t, m1, 0);
-    x = virbuild_insn_append(e, vir::Op::Sub, ty, 0, x, t, 0);
-    t = virbuild_insn_append(e, vir::Op::Lshr, ty, 0, x,
-                             virbuild_constant_integer(e, ty, 2), 0);
-    t = virbuild_insn_append(e, vir::Op::And, ty, 0, t, m2, 0);
-    x = virbuild_insn_append(e, vir::Op::And, ty, 0, x, m2, 0);
-    x = virbuild_insn_append(e, vir::Op::Add, ty, 0, x, t, 0);
-    t = virbuild_insn_append(e, vir::Op::Lshr, ty, 0, x,
-                             virbuild_constant_integer(e, ty, 4), 0);
-    x = virbuild_insn_append(e, vir::Op::Add, ty, 0, x, t, 0);
-    x = virbuild_insn_append(e, vir::Op::And, ty, 0, x, m4, 0);
-    x = virbuild_insn_append(e, vir::Op::Mul, ty, 0, x, ones, 0);
-    int64_t selected = 0;
-    if (ty == vir::Type::I32) {
-        selected = 24;
-    } else {
-        selected = 56;
-    }
-    return virbuild_insn_append(e, vir::Op::Lshr, ty, 0, x,
-                                virbuild_constant_integer(e, ty, selected), 0);
+    return virbuild_insn_append(e, vir::Op::Popcnt, ty, 0, x, 0, 0);
 }
 
 static uint32_t virbuild_population_parity(CodegenContext *e, vir::Type ty,

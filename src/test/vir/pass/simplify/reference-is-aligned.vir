@@ -1,0 +1,28 @@
+; FORMAT: diff
+-; PASSES: canon,simplify
+-; CHANGES: yes
+-; a reference is not null and is aligned as it says: 8 bytes, not 16
+vir 1
+target x86_64-linux
+-sig %s = (int) -> int
++sig %s0 = (int) -> int
++
+-func @f %s {
++func @f %s0 {
+b0:
+  v0:ptr = param 0.0 nonnull align 8
+  v1:i64 = p2i v0
+-  v2:i64 = and v1, 7
++  v2:i64 = and v1, 15
+  v3:i32 = icmp.ne v2, 0
+-  v4:i64 = and v1, 15
+-  v5:i32 = icmp.ne v4, 0
+-  v6:i32 = icmp.eq v1, 0
+-  v7:i32 = add v3, v5
+-  v8:i32 = add v7, v6
+-  v9:i64 = ext.4s v8
++  v4:i64 = ext.4s v3
+-  ret v9
++  ret v4
+}
++; pass simplify @f: changed, 6 instructions

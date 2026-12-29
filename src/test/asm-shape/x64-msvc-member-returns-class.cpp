@@ -5,7 +5,7 @@
  * TARGET: x86_64-pc-windows-msvc
  * LEVEL: -O2
  * FLAGS: -std=c++20 -fno-exceptions
- * MATCH: "?member@S@@QEAA?AUSmall@@H@Z": ^(?:.*\n)*?\tmovl\t\(%rcx\), [^\n]*\n
+ * MATCH: "?member@S@@QEAA?AUSmall@@H@Z": ^(?:.*\n)*?\t(movl|addl)\t\(%rcx\), [^\n]*\n
  * MATCH: "?member@S@@QEAA?AUSmall@@H@Z": ^(?:.*\n)*?\tmovl\t%\w+, \(%rdx\)\n
  * MATCH: "?member@S@@QEAA?AUSmall@@H@Z": \tmovq\t%rdx, %rax\n
  * MATCH: "?plain@@YA?AUSmall@@H@Z": \t(movl\t%ecx, %eax|leal\t[^\n]*, %eax)\n

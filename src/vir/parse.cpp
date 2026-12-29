@@ -1277,6 +1277,10 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
         {.n = "byte", .bit = vir::VirInsnFlagNarrowByte, .low = true},
         {.n = "half", .bit = vir::VirInsnFlagNarrowHalf, .low = true},
         {.n = "signed", .bit = vir::VirInsnFlagMs, .low = true},
+        {.n = "exposed", .bit = vir::VirInsnFlagExposed, .low = true},
+        {.n = "relaxed", .bit = vir::VirInsnFlagRelaxed, .low = false},
+        {.n = "release", .bit = vir::VirInsnFlagRelease, .low = false},
+        {.n = "nonnull", .bit = vir::VirInsnFlagNonnull, .low = true},
         {.n = "volatile", .bit = vir::VirInsnFlagVol, .low = false},
         {.n = "noreturn", .bit = vir::VirInsnFlagCallNoreturn, .low = true},
         {.n = "pure", .bit = vir::VirInsnFlagCallPure, .low = true},
@@ -1286,6 +1290,7 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
         {.n = "likely", .bit = vir::VirInsnFlagLikely, .low = true},
         {.n = "unlikely", .bit = vir::VirInsnFlagUnlikely, .low = true},
         {.n = "finite", .bit = vir::VirInsnFlagFinite, .low = true},
+        {.n = "unreachable", .bit = vir::VirInsnFlagUnreachable, .low = true},
         {.n = "negp", .bit = vir::VirInsnFlagNegp, .low = true},
         {.n = "negc", .bit = vir::VirInsnFlagNegc, .low = true},
         {.n = "contracted", .bit = vir::VirInsnFlagContracted, .low = true},
@@ -1310,6 +1315,7 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
             case vir::VirFormLoad:
             case vir::VirFormStore:
             case vir::VirFormAtom:
+            case vir::VirFormParam:
                 in->flags = static_cast<uint16_t>((in->flags & ~0xf0) | l << 4);
                 break;
             case vir::VirFormMemcpy:
@@ -1368,6 +1374,12 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
                 in->c = v;
             else
                 VIR_PARSE_ERROR(p, t, "`tag` is not allowed on %s", oi->name);
+            continue;
+        }
+        if (in->op == vir::Op::Load &&
+            vir::parse_token_is_identifier(t, "zeros")) {
+            p->position++;
+            in->c = vir::parse_unsigned_expect(p, "the zero bits", 63);
             continue;
         }
         if (in->op == vir::Op::Memcpy &&
@@ -1629,6 +1641,18 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
             words[k] = vir::parse_unsigned_expect(p, "a word", UINT32_MAX);
         }
         in.a = vir::extra_add(&p->function, words.data(), n);
+        break;
+    }
+    case vir::VirFormData: {
+        std::array<uint32_t, 1 + vir::DATA_WORDS_MAX> words = {};
+        do {
+            if (words[0] == vir::DATA_WORDS_MAX)
+                VIR_PARSE_ERROR(p, vir::parse_token_current(p),
+                                "more than %u words", vir::DATA_WORDS_MAX);
+            words[++words[0]] =
+                vir::parse_unsigned_expect(p, "a word", UINT32_MAX);
+        } while (vir::parse_punctuation_accept(p, ','));
+        in.a = vir::extra_add(&p->function, words.data(), 1 + words[0]);
         break;
     }
     case vir::VirFormTls: {
