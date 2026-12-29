@@ -96,7 +96,9 @@ int codegen_frame_sizes_warn(cc::Unit *c)
         for (uint32_t s = 1; s < codegen_symbol_count(c); s++)
             if (c->frame_sizes[s].emitted) {
                 common::Buffer name = {};
-                codegen_symbol_name_append(c, &name, s);
+                /* (as written: no quotes, and main is main) */
+                const SymbolInfo y = SymbolInfo::of(c, s);
+                common::vtext_append(&name, y.name, y.name_length);
                 common::vtext_char_append(&name, '\0');
                 errors += frame_size_report(c, s, c->syms[s].loc, name.p);
                 common::buffer_release(&name);

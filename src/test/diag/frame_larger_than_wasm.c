@@ -15,3 +15,4 @@ void takes_inlined(void) { inlined(); }
 #pragma clang diagnostic ignored "-Wframe-larger-than"
 void ignored(void) { char a[5000]; use(a); }
 #pragma clang diagnostic pop
+int main(void) { char a[6000]; use(a); return 0; }
