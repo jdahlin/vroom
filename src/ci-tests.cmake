@@ -56,8 +56,8 @@ foreach(level 0 1 2 3)
     ci_test(nightly-wasm programs-${cpu}-O${level} "" "${WASM_TOOLS} SUITES='${PROGRAM_SUITES}' OPTIONS='-O ${level} --target ${cpu}'; ${RUN_PROGRAM_SUITES}")
   endforeach()
 endforeach()
-# ... and every suite the host can run, at its own level
-ci_test(nightly every-suite "" [=["$BUILD/vtest" -j "$J"]=])
+# ... and every suite the host can run, at its own level (vbuild-boundary needs the target vbuild)
+ci_test(nightly every-suite "" [=[(cd src && cmake --build --preset vcc --target vbuild -j "$J") && "$BUILD/vtest" -j "$J"]=])
 
 ci_test(arm64 runtime-exceptions "" [=[python3 src/scripts/test-vcc-ctests.py RuntimeExceptions]=])
 ci_test(arm64 builtin-consistency "" [=["$BUILD/vtest" builtin-consistency]=])
