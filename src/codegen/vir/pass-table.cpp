@@ -283,6 +283,12 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)},
+    /* the simplifier has read what the program promises; from here on the branches that say it are in
+       the way (vir/pass/assumptions.cpp) */
+    {.name = "assumptions",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("assumptions", 11)},
     /* inlined bodies are chains of blocks until now, and what follows a slot's bytes (pair-loads,
        overwritten-stores) follows them in one block */
     {.name = "join-blocks-inlined",

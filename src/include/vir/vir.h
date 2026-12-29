@@ -401,6 +401,8 @@ enum {
     /* br: the back edge of a source loop whose condition is not constant, in a language that
        lets such a loop be taken to end if it has no effect (C11 6.8.5p6, C++ [intro.progress]) */
     VirInsnFlagFinite = 4,
+    VirInsnFlagUnreachable =
+        1, /* trap: the program does not come here ([expr.unreachable]) */
     VirInsnFlagNegp = 1,
     VirInsnFlagNegc = 2, /* fma: the product, the addend negated */
     /* fma: of a product and a sum of the source, which may be computed apart again */

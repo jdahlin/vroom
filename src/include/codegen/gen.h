@@ -638,6 +638,8 @@ class FunctionBuilder
     void return_void();
     /* control does not reach here (undefined behaviour, a noreturn call) */
     void trap();
+    /* the program does not come here */
+    void unreachable();
     /* __builtin_debugtrap: a breakpoint execution may resume from */
     void debugtrap(uint32_t immediate);
     /* an arm64 hint or barrier instruction, as its 32-bit word */

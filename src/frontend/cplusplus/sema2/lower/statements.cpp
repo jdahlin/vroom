@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <ranges>
 #include "../context/case-match.h"
+#include "../context/exception-specification.h"
 #include "../context/restore.h"
 
 namespace cplusplus::sema2
@@ -286,6 +287,27 @@ void Lowering::branch_condition(Expression condition, bool only_tested,
         return;
     }
     b.branch_if(condition_value(condition, only_tested, b), yes, no);
+}
+
+/* [impl.clang]: the program does not come here with the condition false.  It
+   is evaluated to say so, which nothing can tell if it has no effect; what
+   may have one is ignored, and at -O0 nobody asks. */
+void Lowering::assume(Expression condition, FunctionBuilder &b)
+{
+    if (back_end.is_unoptimized() || b.is_terminated() ||
+        !makes_no_temporary(condition))
+        return;
+    const OperandEffects effects = operand_effects(condition);
+    if (effects.side_effects || effects.calls || effects.unknown)
+        return;
+    codegen::gen::Label holds = b.label();
+    codegen::gen::Label fails = b.label();
+    branch_condition(condition, true, holds, fails, b);
+    if (failed)
+        return;
+    b.place(fails);
+    b.unreachable();
+    b.place(holds);
 }
 
 /* [stmt.while]/1, [stmt.do]/2, [stmt.for]/1: the condition tested before

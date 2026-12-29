@@ -1301,8 +1301,9 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
         VBUG("a template's range-based for lowered");
     /* [dcl.attr.fallthrough]: a null statement */
     case StatementKind::Fallthrough:
-    /* (never evaluated: a hint) */
+        return;
     case StatementKind::Assume:
+        assume(*s.operand(), b);
         return;
     case StatementKind::Break:
         jump_out(true, b);

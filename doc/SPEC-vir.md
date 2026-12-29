@@ -370,6 +370,7 @@ terminator.
 | `barrier` | the kind (`BarrierKind`): 0 no code, 1 `int3`, 2 `ud2`, 3 `pause`, 4 `nop` |
 | `br` | 2 `FINITE`: the back edge of a source loop that may be taken to end if it has no effect |
 | `brif` | 0 `LIKELY`, 1 `UNLIKELY` |
+| `trap` | 0 `UNREACHABLE`: the program does not come here; to reach it is undefined behaviour |
 | `param` | 0 `BYTE`, 1 `HALF`, 2 `SIGNED`: the caller extended this integer of 1 or 2 bytes to 32 bits (no further), with its sign under `SIGNED`; only where the target's callers do (x86-64 System V); 4-7 log2 alignment of a pointer, 8 `NONNULL`: the parameter is a reference, so neither null nor less aligned than this |
 | `ret` | 0 `BYTE`, 1 `HALF`: the caller reads the low 1 or 2 bytes of the one value |
 

@@ -1491,6 +1491,7 @@ class Lowering
                          codegen::gen::FunctionBuilder &b);
     void unreached_variables(Statement s, codegen::gen::FunctionBuilder &b);
     void case_label(Statement s, codegen::gen::FunctionBuilder &b);
+    void assume(Expression condition, codegen::gen::FunctionBuilder &b);
     void loop(Statement s, codegen::gen::FunctionBuilder &b);
     void switch_statement(Statement s, codegen::gen::FunctionBuilder &b);
     void jump_out(bool is_break, codegen::gen::FunctionBuilder &b);

@@ -1881,6 +1881,10 @@ IR::Function Translator::run()
                 ret(in);
                 break;
             case vir::Op::Trap: {
+                if (in.flags & vir::VirInsnFlagUnreachable) {
+                    unreachable();
+                    break;
+                }
                 FnAttrs attributes;
                 attributes.set(FnAttrs::NoReturn);
                 attributes.set(FnAttrs::NoThrow);

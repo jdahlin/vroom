@@ -403,6 +403,8 @@ bool dead_branches_run(vir::Function *f, vir::PassContext *ctx);
 bool joined_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool falling_indexes_run(vir::Function *f, vir::PassContext *ctx);
 bool fill_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* a branch to a block the program does not come to is a jump past it (vir/pass/assumptions.cpp) */
+bool assumptions_run(vir::Function *f, vir::PassContext *ctx);
 /* equal blocks that end in a trap are one (vir/pass/merge-traps.cpp) */
 bool merge_traps_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);

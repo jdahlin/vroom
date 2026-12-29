@@ -153,9 +153,11 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
 - **Done**: equal cold tails are merged (`merge-traps`): blocks that trap and do the same.  Instructions 1.84 to 1.68
   times clang's, calls 2.32 to 1.65, reports 8.06 to 2.62.  With debug information too: the report is of the first
   copy's line.
-- The reports that are left are checks clang proves: nearly all are of two alignments in libc++'s `atomic_ref` and
-  `assume_aligned`.  clang takes `__builtin_assume` as a condition that holds and a reference
-  parameter as aligned for its type; we drop the first and do not know the second.
+- **Done**: what the program promises is used.  A reference parameter is not null and aligned for its type
+  (`param nonnull align N`), and `__builtin_assume`, `[[assume]]` and `__builtin_unreachable` are branches to
+  `trap unreachable`, which the simplifier reads as any branch and `assumptions` then drops.  Most reports left were
+  two alignment checks of libc++ that clang proves from these.  Reports 2.62 to 1.39 times clang's (the
+  goal was 1.5), instructions 1.68 to 1.61.
 - A function's cold blocks in `.text.unlikely`, if CA0 shows front-end stalls after the rest.
 
 ### CA3: the allocator's costs

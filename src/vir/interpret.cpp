@@ -2197,7 +2197,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         return false;
     }
     case vir::Op::Trap:
-        if (host_) {
+        if (host_ || (in->flags & vir::VirInsnFlagUnreachable)) {
             fail(vir::RunStatus::Ub, "trap");
             return false;
         }

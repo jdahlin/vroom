@@ -422,7 +422,8 @@ inline constexpr std::array opcode_rows{
                    vir::VirInsnFlagNarrowByte | vir::VirInsnFlagNarrowHalf,
                    vir::VirEffectT),
     VIR_OPCODE_ROW(vir::Op::Trap, "trap", vir::VirFormNone, vir::VirTypeMaskV,
-                   None, None, None, 0, vir::VirEffectT),
+                   None, None, None, vir::VirInsnFlagUnreachable,
+                   vir::VirEffectT),
     /* exceptions (8.8): invoke as call, its successors after its values in extra[c] */
     VIR_OPCODE_ROW(
         vir::Op::Invoke, "invoke", vir::VirFormInvoke,

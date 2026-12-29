@@ -1,0 +1,30 @@
+; FORMAT: diff
+-; PASSES: assumptions
+-; CHANGES: no
+-; a trap that is not said to be unreachable runs, and a call in front of one may not return
+vir 1
+target x86_64-linux
+extern @exits
+-sig %s = (int) -> int
++sig %s0 = (int) -> int
+-sig %v = () -> none
++sig %s1 = () -> none
++
+-func @f %s {
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = icmp.eq v0, 0
+  brif v1, b2, b1
+b1:
+  trap
+b2:
+  v2:i32 = icmp.eq v0, 64
+  brif v2, b3, b4
+b3:
+-  call @exits %v ()
++  call @exits %s1 ()
+  trap unreachable
+b4:
+  ret v0
+}

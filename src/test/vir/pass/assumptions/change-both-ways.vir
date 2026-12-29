@@ -1,0 +1,33 @@
+; FORMAT: diff
+-; PASSES: assumptions
+-; CHANGES: yes
+-; the unreachable block on either side of a branch, the load in it of no effect; what only the
+-; condition needed is left to dead-values
+vir 1
+target x86_64-linux
+-sig %s = (int) -> int
++sig %s0 = (int) -> int
++
+-func @f %s {
++func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = and v0, 7
+  v2:i32 = icmp.eq v1, 0
+-  brif v2, b2, b1
++  br b1
+b1:
+-  trap unreachable
++  v3:i32 = icmp.eq v0, 64
++  br b2
+b2:
+-  v3:i32 = icmp.eq v0, 64
+-  brif v3, b3, b4
+-b3:
+-  v4:ptr = i2p v0
+-  v5:i64 = load.8u v4
+-  trap unreachable
+-b4:
+  ret v0
+}
++; pass assumptions @f: changed, 2 instructions

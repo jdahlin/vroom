@@ -1697,6 +1697,12 @@ void FunctionBuilder::trap()
     terminated = true;
 }
 
+void FunctionBuilder::unreachable()
+{
+    emit<vir::Op::Trap>(uint16_t{vir::VirInsnFlagUnreachable});
+    terminated = true;
+}
+
 void FunctionBuilder::debugtrap(uint32_t immediate)
 {
     emit<vir::Op::Debugtrap>(0, immediate);

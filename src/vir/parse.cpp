@@ -1287,6 +1287,7 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
         {.n = "likely", .bit = vir::VirInsnFlagLikely, .low = true},
         {.n = "unlikely", .bit = vir::VirInsnFlagUnlikely, .low = true},
         {.n = "finite", .bit = vir::VirInsnFlagFinite, .low = true},
+        {.n = "unreachable", .bit = vir::VirInsnFlagUnreachable, .low = true},
         {.n = "negp", .bit = vir::VirInsnFlagNegp, .low = true},
         {.n = "negc", .bit = vir::VirInsnFlagNegc, .low = true},
         {.n = "contracted", .bit = vir::VirInsnFlagContracted, .low = true},
