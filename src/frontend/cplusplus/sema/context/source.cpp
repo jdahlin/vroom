@@ -236,6 +236,11 @@ SourceLocation SourceReader::source_location(Location at) const
     return tokens.location(at.token);
 }
 
+SourceLocation SourceReader::engine_location(Location at) const
+{
+    return tokens.files.c_location(source_location(at));
+}
+
 /* [over.oper]/1: an operator-function-id's spelling, operator and the
    operator's (of () and [], both tokens) */
 using OperatorSpelling = std::array<char, 16>;

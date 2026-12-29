@@ -1134,6 +1134,7 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
         else
             frame += 8;
     }
+    codegen_frame_size_note(e, s, static_cast<uint64_t>(frame));
     context->red_zone = codegen::x64_frame_in_red_zone(e, frame);
     if (context->red_zone)
         frame = 0; /* (rbp-relative slots: below rsp, which stays put) */
