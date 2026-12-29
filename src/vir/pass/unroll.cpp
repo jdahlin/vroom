@@ -152,17 +152,7 @@ uint32_t block_of(const vir::Function *f, uint32_t v)
 {
     if (v < f->constant_count)
         return NONE;
-    uint32_t lo = 0, hi = f->block_count;
-
-    while (lo < hi) { /* the last block that starts at or before v */
-        uint32_t m = lo + (hi - lo) / 2;
-
-        if (f->blocks[m].first <= v)
-            lo = m + 1;
-        else
-            hi = m;
-    }
-    return lo - 1;
+    return vir::block_holding(f, v);
 }
 
 bool copyable(const vir::Insn *in)

@@ -1122,6 +1122,21 @@ static inline void analyses_invalidate(
 {
     f->valid = 0;
 }
+/* the block that holds value v, no constant, of a canonical function: the blocks are in the order of their values */
+static inline uint32_t block_holding(const vir::Function *f, uint32_t v)
+{
+    uint32_t low = 0, high = f->block_count;
+
+    while (high - low > 1) {
+        const uint32_t middle = low + (high - low) / 2;
+
+        if (f->blocks[middle].first <= v)
+            low = middle;
+        else
+            high = middle;
+    }
+    return low;
+}
 static inline bool block_dominates(const vir::Function *f, uint32_t a,
                                    uint32_t b) /* a dominates b (reflexive) */
 {

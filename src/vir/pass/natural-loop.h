@@ -35,9 +35,14 @@ struct LoopFinder {
 
     bool dominates(uint32_t a, uint32_t b) const
     {
-        const vir::Block *x = &f->blocks[a], *y = &f->blocks[b];
+        return vir::block_dominates(f, a, b);
+    }
 
-        return x->preorder <= y->preorder && y->preorder <= x->preorder_last;
+    /* v does not change in the loop found last: a constant, or made outside it */
+    bool is_outside(uint32_t v) const
+    {
+        return v < f->constant_count ||
+               in_loop[vir::block_holding(f, v)] != stamp;
     }
 
     /* the loop of header h: its blocks into queue, in_loop marked with a new stamp, the block in

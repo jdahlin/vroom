@@ -42,13 +42,6 @@ struct Loop {
     std::array<uint32_t, PTR_PARAMETERS> pointer = {}; /* parameter indices */
 };
 
-bool ptr_dominates(const vir::Function *f, uint32_t a, uint32_t b)
-{
-    const vir::Block *x = &f->blocks[a], *y = &f->blocks[b];
-
-    return x->preorder <= y->preorder && y->preorder <= x->preorder_last;
-}
-
 /* argument j of the br that ends block b */
 uint32_t ptr_argument(const vir::Function *f, uint32_t b, uint32_t j)
 {
@@ -101,10 +94,11 @@ bool ptr_find(const vir::Function *f, Loop *loop)
 
         *loop = Loop{};
         loop->header = h;
-        if (ptr_dominates(f, h, p0) && !ptr_dominates(f, h, p1)) {
+        if (vir::block_dominates(f, h, p0) && !vir::block_dominates(f, h, p1)) {
             loop->latch = p0;
             loop->pre = p1;
-        } else if (ptr_dominates(f, h, p1) && !ptr_dominates(f, h, p0)) {
+        } else if (vir::block_dominates(f, h, p1) &&
+                   !vir::block_dominates(f, h, p0)) {
             loop->latch = p1;
             loop->pre = p0;
         } else {
@@ -199,7 +193,7 @@ bool ptr_apply(vir::Function *f, vir::PassContext *ctx, const Loop &loop)
         bool any = false, widened = false;
         uint32_t wide = i;
 
-        if (!ptr_dominates(f, h, b))
+        if (!vir::block_dominates(f, h, b))
             continue;
         for (uint32_t q = 0; q < loop.pointer_count; q++)
             any = any || ptr_reads(f, b, parameter[q]);

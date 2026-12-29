@@ -118,14 +118,6 @@ struct PairFinder {
     std::array<Outside, OUTSIDE_MAX> outside = {};
     uint32_t outside_count = 0;
 
-    uint32_t block_of(uint32_t v) const
-    {
-        uint32_t b = 0;
-
-        while (v >= f->blocks[b].first + f->blocks[b].insn_count)
-            b++;
-        return b;
-    }
     uint32_t depth_of(uint32_t b) const
     {
         if (loops.inner[b] == VIR_BLOCK_NONE)
@@ -151,7 +143,8 @@ struct PairFinder {
         for (uint32_t i = 0; i < outside_count; i++)
             if (outside[i].x == x && outside[i].y == y)
                 return depth_of(outside[i].block) < depth_of(block);
-        const uint32_t b = std::max(block_of(x), block_of(y));
+        const uint32_t b =
+            std::max(vir::block_holding(f, x), vir::block_holding(f, y));
         /* (block_make joins them in front of the terminator, which an invoke's result is) */
         if (b >= block || depth_of(b) >= depth_of(block) ||
             outside_count == OUTSIDE_MAX ||
