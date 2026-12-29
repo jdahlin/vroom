@@ -905,7 +905,9 @@ void Lowering::function(Function f, Optional<Symbol> as)
         /* [stmt.return]/2: "Flowing off the end of a ... non-coroutine
            function with a cv void return type is equivalent to a return
            with no operand." */
-        if (returns.is_void()) {
+        if (returns.is_void() && returns_pending()) {
+            leave_through_scopes({}, b);
+        } else if (returns.is_void()) {
             leave(b);
             return_nothing(b);
         } else if (f.is_main()) {
@@ -915,6 +917,10 @@ void Lowering::function(Function f, Optional<Symbol> as)
         } else
             b.trap();
     }
+    if (returns_pending())
+        finish_returns(b);
+    if (failed)
+        return;
     if (auto scalar = scalar_of(returns))
         if (!codegen::gen::scalar_is_float(*scalar) && *scalar != Scalar::Ptr &&
             scalar_bytes(*scalar) <= 4)
@@ -1224,6 +1230,11 @@ void Lowering::statement(Statement s, FunctionBuilder &b)
             statement(inner, b);
         if (live.size() > mark && !b.is_terminated())
             debug.place(context.closing_brace(s.where()), b);
+        /* [stmt.return]/2: flowing off the function's end is a return */
+        if (!scoped && !b.is_terminated() && returns_pending() &&
+            has_to_destroy(mark, false) && lowered &&
+            lowered->return_type().is_void())
+            leave_through_scopes({}, b);
         /* [stmt.dcl]/2: "Variables with automatic storage duration
            declared in the block are destroyed on exit from the block" */
         end_scope(mark, b);
@@ -1375,12 +1386,23 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
        ([stmt.return]/3) */
     auto operand = s.operand();
     if (!operand) {
+        if (return_is_shared(false)) {
+            leave_through_scopes({}, b);
+            return;
+        }
         leave(b);
         return_nothing(b);
         return;
     }
     if (operand->type().is_void()) {
+        uint32_t mark = live.size();
         discarded(*operand, b);
+        if (!failed && return_is_shared(false)) {
+            end_scope(mark, b);
+            if (!b.is_terminated())
+                leave_through_scopes({}, b);
+            return;
+        }
         leave(b);
         if (!failed)
             return_nothing(b);
@@ -1395,6 +1417,10 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
            not destroyed here (the others are) */
         if (auto named = returned_variable(*operand);
             named && is_elided(*named)) {
+            if (return_is_shared(true)) {
+                leave_through_scopes({.returns_elided = true}, b);
+                return;
+            }
             leave(b, true);
             std::array<Value, 4> pieces{};
             if (p.kind == Passing::Kind::Registers && !failed)
@@ -1407,9 +1433,19 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
             refuse(s.where(), "class.copy.elision",
                    "a return in a statement expression beside a variable "
                    "made in the result object");
-        if (!result_object)
+        bool shared = return_is_shared(false);
+        if (!result_object && shared)
+            at = return_slot(p.size, p.align, b);
+        else if (!result_object)
             at = temporary(lowered->return_type(), b);
+        uint32_t mark = live.size();
         initialize_object(*operand, at, false, b);
+        if (shared && !failed) {
+            end_scope(mark, b);
+            if (!b.is_terminated())
+                leave_through_scopes({}, b);
+            return;
+        }
         std::array<Value, 4> pieces{};
         if (p.kind == Passing::Kind::Registers)
             b.load_pieces(p, at, p.align, pieces.data());
@@ -1421,10 +1457,85 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
     /* [dcl.init.ref]: a reference result is bound to the operand's
        glvalue: its address is returned */
     Scalar scalar = *scalar_of(lowered->return_type());
+    uint32_t mark = live.size();
     Value value = initial_value(lowered->return_type(), *operand, b);
+    if (!failed && !b.is_terminated() && return_is_shared(false)) {
+        store_returned(value, scalar, b);
+        end_scope(mark, b);
+        leave_through_scopes({}, b);
+        return;
+    }
     leave(b);
     if (!failed)
         b.return_scalar(value, scalar);
+}
+
+/* a return leaves by the way that the function's other returns take: there is
+   something to destroy on it.  (Not where the handlers of a function-try-block
+   are inside the function's own end.) */
+bool Lowering::return_is_shared(bool result_made) const
+{
+    return !suspending.active && lowered && body_block &&
+           body_block->kind() != StatementKind::Try &&
+           (has_to_destroy(0, result_made) ||
+            (lowered->name().is_destructor() && !subobjects_destroyed));
+}
+
+bool Lowering::returns_pending() const
+{
+    for (const PendingGoto &jump : pending_gotos)
+        if (jump.returns())
+            return true;
+    return false;
+}
+
+Value Lowering::return_slot(uint64_t size, uint32_t align, FunctionBuilder &b)
+{
+    if (!returned_in)
+        returned_in = b.slot(size, align);
+    return *returned_in;
+}
+
+void Lowering::store_returned(Value v, Scalar scalar, FunctionBuilder &b)
+{
+    const uint32_t size = scalar_bytes(scalar);
+
+    b.store({.address = return_slot(size, size, b),
+             .scalar = scalar,
+             .align = size},
+            v);
+}
+
+/* the end of the function for the returns that destroy objects: those, then
+   the result */
+void Lowering::finish_returns(FunctionBuilder &b)
+{
+    leave_by_gotos(0, b);
+    for (const PendingGoto &jump : pending_gotos)
+        b.place(jump.at);
+    pending_gotos.resize(0);
+    leave_subobjects(b);
+    if (failed)
+        return;
+    if (lowered->return_type().is_void()) {
+        return_nothing(b);
+        return;
+    }
+    if (returned.aggregate) {
+        const Passing &p = returned.passing;
+        std::array<Value, 4> pieces{};
+        if (p.kind == Passing::Kind::Registers)
+            b.load_pieces(p,
+                          result_object.value_or(returned_in.value_or(Value{})),
+                          p.align, pieces.data());
+        return_class(p, pieces.data(), b);
+        return;
+    }
+    const Scalar scalar = *scalar_of(lowered->return_type());
+    const uint32_t size = scalar_bytes(scalar);
+    b.return_scalar(
+        b.load({.address = *returned_in, .scalar = scalar, .align = size}),
+        scalar);
 }
 
 /* -ftrivial-auto-var-init=zero: an automatic variable whose value is not a
@@ -1738,6 +1849,12 @@ Value Lowering::destructor_object(Class c, Value at, bool complete,
 void Lowering::leave(FunctionBuilder &b, bool result_made)
 {
     destroy_live(0, live.size(), b, result_made);
+    leave_subobjects(b);
+}
+
+/* ... a destructor's, the object's parts, once its body is left */
+void Lowering::leave_subobjects(FunctionBuilder &b)
+{
     if (lowered && lowered->name().is_destructor() && !subobjects_destroyed)
         destroy_subobjects(*lowered->object_class(), *this_value, b);
 }

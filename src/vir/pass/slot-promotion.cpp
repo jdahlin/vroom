@@ -48,6 +48,7 @@
  *
  * The slots stay in f->slot, unused: the compiler's row drops them (codegen/vir/pass-table.cpp).
  */
+#include "common/vector.h"
 #include "common/int128.h"
 #include <algorithm>
 #include <array>
@@ -1524,6 +1525,52 @@ uint32_t arguments_make(vir::Function *f, uint32_t p, uint32_t t,
     return list;
 }
 
+/* An atomic load or store of a slot whose address goes nowhere is a plain one: no other thread
+   can see the object (V8's flags, a std::atomic made to be read once).  One of a volatile
+   object stays. */
+bool atomics_make_plain(vir::Function *f, vir::PassContext *ctx)
+{
+    constexpr auto orders =
+        uint16_t{vir::VirInsnFlagRelaxed | vir::VirInsnFlagRelease};
+    uint32_t atomics = 0, made = 0;
+
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        const vir::Insn &in = f->insns[i];
+        atomics += (in.op == vir::Op::Aload || in.op == vir::Op::Astore) &&
+                   !vir::is_volatile(in) &&
+                   f->insns[in.a].op == vir::Op::Slotaddr;
+    }
+    if (!atomics)
+        return false;
+    /* (their addresses alone are no escape: asked with the atomic operations as plain ones, and
+       those of a slot that does escape are put back) */
+    common::Owned<common::vector<uint32_t>> changed;
+    common::Owned<common::vector<uint16_t>> flags;
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::Insn &in = f->insns[i];
+        if ((in.op != vir::Op::Aload && in.op != vir::Op::Astore) ||
+            vir::is_volatile(in) || f->insns[in.a].op != vir::Op::Slotaddr)
+            continue;
+        changed.push_back(i);
+        flags.push_back(in.flags);
+        in.op = in.op == vir::Op::Aload ? vir::Op::Load : vir::Op::Store;
+        in.flags = static_cast<uint16_t>(in.flags & ~orders);
+    }
+    const uint8_t *escaped = vir::alias::slots_escaping(f);
+    for (uint32_t i = 0; i < changed.size(); i++) {
+        vir::Insn &in = f->insns[changed[i]];
+        const uint32_t slot = f->insns[in.a].a;
+        if (!escaped[slot] && !(f->slot[slot].flags & vir::VirSlotFlagPinned)) {
+            made++;
+            continue;
+        }
+        in.op = in.op == vir::Op::Load ? vir::Op::Aload : vir::Op::Astore;
+        in.flags = flags[i];
+    }
+    ctx->changes += made;
+    return made != 0;
+}
+
 } // namespace
 
 } // namespace vir::slot_promotion
@@ -1531,7 +1578,7 @@ uint32_t arguments_make(vir::Function *f, uint32_t p, uint32_t t,
 namespace vir
 {
 
-bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
+static bool slots_promote(vir::Function *f, vir::PassContext *ctx)
 {
     using vir::slot_promotion::arguments_make;
     using vir::slot_promotion::block_rebuild;
@@ -1709,6 +1756,14 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
     if (edges)
         vir::blocks_reverse_postorder(f);
     return true;
+}
+
+bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
+{
+    const bool plain =
+        f->slot_count && vir::slot_promotion::atomics_make_plain(f, ctx);
+
+    return slots_promote(f, ctx) || plain;
 }
 
 } // namespace vir

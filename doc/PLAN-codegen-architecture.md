@@ -256,6 +256,19 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   clang's, moves 1.50, instructions 1.29.  What is left is in slots with several stores and a load in many places: the
   marking loop inlined whole (a sixth of `mark-compact`), and slots that clang promotes (CA4).
 
+- **Done**: jumps out of a scope that go to one place destroy its objects on one path (`leave_by_gotos` in sema2's
+  lowering): every `return`, `break` and `continue` had a copy of the destructors of all that was alive.  Three functions
+  with early returns made 13 destructor calls, now 6 (clang 5).  `runtime-object` 1.37 to 1.20 times clang's
+  instructions, `js-objects` 1.26 to 1.23, ten files 1.29 to 1.28.
+- **Done**: an atomic load or store of a slot whose address goes nowhere is a plain one (`promote`), so V8's flags are
+  in registers.
+- **The target of 1.5 for frame accesses is not reached (1.95), and what is left is narrow.**  The largest part is
+  `mark-compact`'s marking loop, one function with everything inlined: 1,533 accesses, clang's 149.  Two values that
+  each inlined loop reads are loaded again behind each call (250 times each), as the registers that a call
+  keeps go to what the loop changes (above); three that change at each join are stored in front of each loop that
+  does not read them.  To give a value that many loops read such a register, the allocator has to weigh it over the
+  function, not loop by loop.
+
 ### CA4: one promotion of slots
 
 Promotion divides a private slot's bytes by its accesses and rewrites each access to the
