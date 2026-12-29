@@ -35,16 +35,16 @@ struct Unit {
 };
 
 const auto UNITS = std::to_array<Unit>({
-    {.name = "scanner", .limit = 1.73},
-    {.name = "preparser", .limit = 1.54},
-    {.name = "json-parser", .limit = 1.57},
-    {.name = "bytecode-generator", .limit = 1.29},
-    {.name = "scavenger", .limit = 1.64},
-    {.name = "mark-compact", .limit = 2.14},
-    {.name = "factory", .limit = 1.79},
-    {.name = "js-objects", .limit = 2.01},
-    {.name = "elements", .limit = 2.01},
-    {.name = "runtime-object", .limit = 2.05},
+    {.name = "scanner", .limit = 1.70},
+    {.name = "preparser", .limit = 1.53},
+    {.name = "json-parser", .limit = 1.51},
+    {.name = "bytecode-generator", .limit = 1.28},
+    {.name = "scavenger", .limit = 1.52},
+    {.name = "mark-compact", .limit = 1.89},
+    {.name = "factory", .limit = 1.62},
+    {.name = "js-objects", .limit = 1.74},
+    {.name = "elements", .limit = 1.82},
+    {.name = "runtime-object", .limit = 1.78},
 });
 
 constexpr const char *FLAGS =

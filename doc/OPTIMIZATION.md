@@ -239,6 +239,7 @@ last unmarked one changed the function.
 | `falling-indexes` | `-O1` | x86-64: what is left of a number when a loop's counter is taken from it (`r[k - i]`) counts down by itself |
 | `common-values` | `-O1` | x86-64: an integer that a dominating instruction has made is that one's: what the loop rows above made more than once |
 | `dead-values` | `-O1` | what the rows above left without a reader goes |
+| `merge-traps` | `-O1` | equal blocks that end in a trap are one: the reports of a library's checks after inlining |
 | `cold-blocks` | `-O1` | blocks from which every path traps and landing pads are marked `cold`; the layout puts them behind the others |
 
 After the table: register allocation (`vir/register-allocation.cpp`,

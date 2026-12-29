@@ -403,6 +403,8 @@ bool dead_branches_run(vir::Function *f, vir::PassContext *ctx);
 bool joined_loads_run(vir::Function *f, vir::PassContext *ctx);
 bool falling_indexes_run(vir::Function *f, vir::PassContext *ctx);
 bool fill_loops_run(vir::Function *f, vir::PassContext *ctx);
+/* equal blocks that end in a trap are one (vir/pass/merge-traps.cpp) */
+bool merge_traps_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);
 /* an extension of which nobody reads the extended bytes is its operand

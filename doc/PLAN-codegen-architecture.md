@@ -150,9 +150,12 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
 - Coldness is known early and kept: a block that ends in a call that does not return, a landing pad, the
   unlikely side of a hint.  Computed before inlining, and again by `cold-blocks` for the layout.
 - The inliner takes little in a cold block, and the unrollers and vectorizers nothing.
-- Equal cold tails are merged: the same call that does not return with the same arguments is one
-  block.  With debug information the line of a merged call is lost, as clang's is: decide
-  whether `-g` turns it off.
+- **Done**: equal cold tails are merged (`merge-traps`): blocks that trap and do the same.  Instructions 1.84 to 1.68
+  times clang's, calls 2.32 to 1.65, reports 8.06 to 2.62.  With debug information too: the report is of the first
+  copy's line.
+- The reports that are left are checks clang proves: nearly all are of two alignments in libc++'s `atomic_ref` and
+  `assume_aligned`.  clang takes `__builtin_assume` as a condition that holds and a reference
+  parameter as aligned for its type; we drop the first and do not know the second.
 - A function's cold blocks in `.text.unlikely`, if CA0 shows front-end stalls after the rest.
 
 ### CA3: the allocator's costs
