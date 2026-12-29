@@ -60,7 +60,6 @@ struct Tree {
     /* the parts [first, end) in the open block, where low <= v <= high */
     void emit(uint32_t first, uint32_t end, uint64_t low, uint64_t high);
 
-  private:
     void leaf(uint32_t first, uint32_t end, uint64_t low, uint64_t high);
     void branch(uint16_t condition, uint64_t value, uint32_t yes, uint32_t no);
 };

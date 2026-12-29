@@ -2034,9 +2034,9 @@ void Slp::group_make(vir::Editor *ed, Group *g)
         }
         /* (a lane is all ones or 0, a compare 1 or 0) */
         const uint32_t words = make.as(g->value, vir::Type::I32x4);
+        const uint32_t words_each = vir::type_lane_size(g->type) / 4;
         const uint32_t ones =
-            make.insn(vir::Op::Vextract, vir::Type::I32, words,
-                      i << (g->type == vir::Type::I64x2));
+            make.insn(vir::Op::Vextract, vir::Type::I32, words, i * words_each);
         const uint32_t zero = make.insn(vir::Op::Iconst, vir::Type::I32, 0);
         ed->replace(g->lanes[i],
                     make.insn(vir::Op::Sub, vir::Type::I32, zero, ones));

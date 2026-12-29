@@ -2698,3 +2698,14 @@ Template:
 - **Fix and test**: `call_lower` gives such a call `memcpy`'s result and drops it.  The test traps without it.
 - **Class**: a builtin lowered to a library function of another type.
 - **Structure**: the type of each library function the lowering may call, beside its name, for every target.
+
+### 2026-12-29 The low half of a 64-bit counter becomes a counter
+- **Symptom**: none seen in a program: `(int)i * stride` with a 64-bit `i` kept growing where `i` passes 2^31.  -O1 and up.
+- **Reduced**: `test/vir/pass/strided-indexes/keep-never-low-half-of-counter.vir`; found by `virtest --loops`, whose shape
+  `strided-index-wide` counted a rewrite where none was expected.
+- **Root cause**: `strided-indexes` looked through `ext.4s` without asking whether it extends 32 bits or cuts 64.  The C++
+  front end writes a `trunc` in front, which stopped it.
+- **Why nothing caught it**: the shape's two numbers were the wrong way round, and its loops run too few rounds to wrap.
+- **Fix and test**: `find_product` asks for an `i32`.  The test changes without it.
+- **Class**: an extension whose operand is wider than what it extends.
+- **Structure**: one reader of "this value is the extension of that one", which has the operand's type in its answer.

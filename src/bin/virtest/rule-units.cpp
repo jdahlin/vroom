@@ -335,7 +335,7 @@ constexpr auto shapes = std::to_array<Shape>({
                "and $x, 65535|and $x, 2147483647|"
                "lshr $x, 24|ashr $x, 24|select v7, 1, 0|select v7, 1, 256",
                EXTENSIONS},
-     .rewritten = {33, 41}},
+     .rewritten = {35, 43}},
     /* the sign copies of both operands are the result's */
     {.name = "ext-of-bitwise",
      .body = "v7:$T = ext.$0 $x;v8:$T = ext.$1 $y;v9:$T = $2;"
@@ -349,11 +349,11 @@ constexpr auto shapes = std::to_array<Shape>({
      .pools = {"-4294967296|-4294967295|-9223372036854775808|255",
                "or v7, $b|or $b, v7|xor v7, $b|add v7, $b|add $b, v7|"
                "sub $b, v7|sub v7, $b|and v7, $b"},
-     .rewritten = {10}},
+     .rewritten = {14}},
     {.name = "trunc-high-constant",
      .body = "v8:i64 = $0 $a, $1;v9:i32 = trunc v8;$r32 v9",
      .pools = {"or|xor|add|sub", "4294967296|4294967297"},
-     .rewritten = {3}},
+     .rewritten = {4}},
     {.name = "mask",
      .body = "v8:$T = $0;v9:$T = and v8, $1;$r v9",
      .pools = {"ext.1u $x|ext.1s $x|ext.2u $x|ext.4u $x|ext.4s $x|"
@@ -374,13 +374,13 @@ constexpr auto shapes = std::to_array<Shape>({
                "i64 = ext.4u",
                "i64 = sdiv v8|i64 = udiv v8|i64 = srem v8|i64 = urem v8",
                "8|201|256|2147483647|2147483648", "ret"},
-     .rewritten = {258}},
+     .rewritten = {300}},
     {.name = "small-dividend-truncated",
      .body = "v7:i64 = and $a, $0;v8:i32 = trunc v7;v9:i32 = $1 v8, $2;"
              "$r32 v9",
      .pools = {"7|2147483647|4294967295|4294967296", "sdiv|udiv|srem|urem",
                "8|2147483647"},
-     .rewritten = {20}},
+     .rewritten = {26}},
     {.name = "small-dividend-loaded",
      .body = "v8:$T = load.$0 @g align 1;v9:$T = $1 v8, $2;$r v9",
      .pools = {"1u|1s|2u|2s", "sdiv|udiv|srem|urem", "255|256|65535|65536"},
@@ -398,7 +398,7 @@ constexpr auto shapes = std::to_array<Shape>({
     {.name = "small-shifted-out-extended",
      .body = "v7:i32 = and $c, $0;v8:i64 = ext.$1 v7;v9:i64 = $2 v8, $3;ret v9",
      .pools = {"127|255|256", "1u|1s|2s|4u|4s", "lshr|ashr", "7|8"},
-     .rewritten = {18}},
+     .rewritten = {26}},
     {.name = "halved-counter",
      .body = "v6:$T = ext.$0 $x;v7:$T = $1;v8:$T = lshr v7, $U;"
              "v9:$T = add v7, v8;$r v9",
@@ -650,7 +650,7 @@ constexpr auto shapes = std::to_array<Shape>({
              "v13:i64x2 = bitcast v12;v9:i64 = vextract v13, $2;"
              "ret v9",
      .pools = {"0|1", "0|1", "0|1"},
-     .rewritten = {5}},
+     .rewritten = {7}},
     {.name = "lanes-joined-wide-read-twice",
      .body = "$o;v6:i32x4 = bitcast v5;v7:i32 = vextract v6, $0;"
              "v8:i32 = vextract v6, $1;v10:i32x4 = vsplat 0;"
@@ -658,7 +658,7 @@ constexpr auto shapes = std::to_array<Shape>({
              "v13:i64x2 = bitcast v12;v9:i64 = vextract v13, 0;"
              "v14:i64 = vextract v13, 1;v15:i64 = sub v9, v14;ret v15",
      .pools = {"0|1", "0|1"},
-     .rewritten = {2}},
+     .rewritten = {4}},
     {.name = "shorts-as-words",
      .body = "v5:i16x8 = vsplat $c;v6:i32x4 = bitcast v5;"
              "v7:i32x4 = vinsert v6, $d, 1;v9:i32 = vextract v7, $0;$r32 v9",
@@ -684,7 +684,7 @@ constexpr auto shapes = std::to_array<Shape>({
              "v13:f64x2 = bitcast v12;v14:f64 = vextract v13, $2;"
              "v9:i64 = bitcast v14;ret v9",
      .pools = {"0|1", "0|1", "0|1"},
-     .rewritten = {5}},
+     .rewritten = {7}},
     {.name = "halves",
      .body = "v5:i64x2 = vsplat $a;v6:i64x2 = vsplat $b;"
              "v7:i64x4 = vjoin v5, v6;v8:i64x2 = vhalf v7, $0;"

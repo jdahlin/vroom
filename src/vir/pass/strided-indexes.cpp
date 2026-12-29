@@ -124,8 +124,12 @@ bool StridedLoop::find_product(uint32_t v, Stride *out) const
         return false;
     const vir::Insn &extension = f->insns[counter];
     if (in.type == vir::Type::I64 && extension.op == vir::Op::Ext &&
-        (extension.flags & 7) == SIGNED_WORD)
+        (extension.flags & 7) == SIGNED_WORD) {
+        /* (the low half of a counter of 64 bits goes back where that goes on) */
+        if (f->insns[extension.a].type != vir::Type::I32)
+            return false;
         counter = extension.a;
+    }
     out->stride = stride;
     return find_counter(counter, out);
 }

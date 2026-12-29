@@ -298,7 +298,7 @@ constexpr auto shapes = std::to_array<Shape>({
              "v13:$T = add v10, 1 nsw;v21:i64 = add v20, 1;"
              "br b1(v21, v13, v19);b3:;ret v11",
      .pools = {"1|3", "add $a, $b|not $a", "ext.4s v10"},
-     .rewritten = {4, 0},
+     .rewritten = {0, 4},
      .pass = "strided-indexes"},
     {.name = "induction-offset",
      .body = "v8:i32 = and $c, 3;br b1($0, 0);b1(v10:i32, v11:i64):;"

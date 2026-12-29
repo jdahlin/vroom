@@ -1560,7 +1560,8 @@ bool Machine::call(const vir::Insn *in, uint32_t id)
         (name == "__memcpy_chk" || name == "__memmove_chk" ||
          name == "__memset_chk") &&
         values_[args[2]].lo <= values_[args[3]].lo) {
-        name = name.substr(2, name.size() - 6);
+        name.remove_prefix(2);
+        name.remove_suffix(4);
         n = 3;
     }
     /* (memcpy is run, not logged: memory-calls makes the call the instruction) */
