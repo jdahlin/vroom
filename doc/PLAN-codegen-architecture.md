@@ -264,6 +264,12 @@ parts it touches, `memcpy` and `memset` among the accesses, as LLVM's SROA.  To 
 cases of `vector-elements` and `vector-constants`.  `promote` has five rows today; the aim is two, before and
 after the simplifier.
 
+**Counted on 29 December**: after today's passes `elements`, `runtime-object` and `mark-compact` have 5 private slots
+left (of 1,126); the others' addresses go to calls.  So this step makes no program faster: it is for less code and
+fewer rows, and comes after the steps that are for the output.
+- **Done**: five repeats go (`merge-slot-stores-freed`, `promote-freed`, `simplify-freed`, `slot-halves-unread`,
+  `promote-unread`): no test, no benchmark and no V8 file changed.  Three rows of `promote` are left.
+
 The biggest step and the one most likely to miscompile: it goes in behind an option of
 `-fvir-passes`, both ways compared by `vir-equiv`, `vir-slots` and `vir-random`, before the old passes go.
 

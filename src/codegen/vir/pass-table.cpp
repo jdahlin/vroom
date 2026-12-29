@@ -467,20 +467,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("trivial", 7)},
-    /* a slot whose address was kept in one of the slots that are values now has got free: what a
-       lambda captures by reference is known through the closure alone, and that was a slot */
-    {.name = "merge-slot-stores-freed",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOwnForm,
-     .vir = vir::pass_find("merge-slot-stores", 17)},
-    {.name = "promote-freed",
-     .run = virbuild_pass_slots_drop_unused,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
-     .vir = vir::pass_find("promote", 7)},
-    {.name = "simplify-freed",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
-     .vir = vir::pass_find("simplify", 8)},
     /* what nothing reads once the calls are inlined, simplified and their objects are values: a
        branch that only chose such a value, then a loop (a std::vector destroying its ints), then
        the memory that it alone read (Misc/lowercase) */
@@ -560,21 +546,11 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("thread-branches", 15)},
     /* behind a threaded branch a path knows whether a slot's value is there: a store to the slot
        that no path reads goes (vir/pass/unread-stores.cpp), and with one width left the slot is
-       a value (an empty std::optional's byte) */
+       a value from `promote-sunk` on (an empty std::optional's byte) */
     {.name = "unread-stores",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("unread-stores", 13)},
-    {.name = "slot-halves-unread",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged |
-              VirbuildPassFlagWithPrevious | VirbuildPassFlagOwnForm,
-     .vir = vir::pass_find("slot-halves", 11)},
-    {.name = "promote-unread",
-     .run = virbuild_pass_slots_drop_unused,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged |
-              VirbuildPassFlagWithPrevious,
-     .vir = vir::pass_find("promote", 7)},
     /* diamonds and triangles into selects, then the trivial parameters that leaves */
     {.name = "if-conversion",
      .run = nullptr,

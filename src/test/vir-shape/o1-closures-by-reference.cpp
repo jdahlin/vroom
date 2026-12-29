@@ -1,11 +1,10 @@
-// promote-freed: what nested lambdas capture by reference is values.
+// promote: what nested lambdas capture by reference is values.
 // Why: the outer lambda holds `flip`'s address, the inner one `p0`'s, and the class reads a lane
-// through branches, so the closures are read behind joins and only promotion takes them.  Each
-// round of it frees what the closures of that level pointed to, and there were two: the corners
-// stayed in the frame, stored as halves and read whole, a wait for the cache each time (Skia's
-// SkMatrixPriv::MapRect with a perspective, 3.6 times clang's cycles).
-// ROW: promote-freed
-// TARGETS: x86_64
+// through branches, so the closures are read behind joins and only promotion takes them.  Left in
+// the frame, the corners were stored as halves and read whole, a wait for the cache each time
+// (Skia's SkMatrixPriv::MapRect with a perspective, 3.6 times clang's cycles).
+// ROW: none
+// TARGETS: x64
 // LEVEL: -O1
 // STAGE: cold-blocks
 // CHECK-NOT: closure: slot $

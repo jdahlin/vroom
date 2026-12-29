@@ -4,7 +4,7 @@
 // each round of Skia's memset16 loaded 32 bytes that two stores of 16 had written, a wait for the
 // cache every time (2.9 times clang's cycles for 256 elements).
 // ROW: slot-copies-merged
-// TARGETS: x86_64
+// TARGETS: x64
 // LEVEL: -O1
 // STAGE: promote-again
 // COUNT: fill: memcpy: 0
