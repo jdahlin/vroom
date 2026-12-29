@@ -2,7 +2,7 @@
 
 Open steps with an issue: [#2064](https://github.com/jdahlin/vroom/issues/2064), [#2117](https://github.com/jdahlin/vroom/issues/2117), [#2118](https://github.com/jdahlin/vroom/issues/2118).
 
-Status (2026-12-29): OT0 is done for x86-64 (`vtest own-toolchain`); the others are open.
+Status (2026-12-29): OT0 is done for x86-64 (`vtest own-toolchain`), and OT1; the others are open.
 
 A program built by vroom should need nothing of an installed GCC or clang.  The compiler's
 headers, the startup objects, libgcc's helpers and the unwinder become our own, written from
@@ -46,7 +46,7 @@ More exists than the Linux link uses.  Measured on x86-64, Debian's GCC 15 and c
 
 | Part | Taken from GCC or clang today | Ours |
 |---|---|---|
-| Language headers | All but `<stdatomic.h>` | `headers/freestanding/` has 11, used for Windows and macOS.  `<stddef.h>` has no `__need_` protocol and no `max_align_t` in C++, which stops every C++ program; `<limits.h>` does not go on to libc's; `<unwind.h>` is missing |
+| Language headers | All but `<stdatomic.h>` | `headers/freestanding/` has all of them, with libc's conventions (OT1); used for Windows and macOS, and on Linux by `vtest own-toolchain` until OT7 |
 | x86 intrinsics | All | Types, fences, MXCSR and cpuid: what `<windows.h>` reaches |
 | Arm intrinsics | What ours lack | `<arm_neon.h>` with what the kernel uses, small `<arm_acle.h>`, `<arm_sve.h>`, `<arm_sme.h>` |
 | `crtbegin*.o`, `crtend*.o` | All | `__dso_handle` alone (`runtime/linux/dso-handle.c`) |
@@ -67,8 +67,8 @@ exception thrown through three frames.
 | C++, everything static | does not link: glibc's `libc.a` wants `__popcountdi2` |
 
 So helpers and the unwinder are close on x86-64.  With v++ and vlink (`vtest own-toolchain`, 17
-programs) 3 pass, and 14 stop at a named gap:
-- in the headers, `max_align_t`, `PATH_MAX`, `__need_size_t`, `<unwind.h>` and the intrinsics;
+programs) 8 pass, and 9 stop at a named gap:
+- in the headers, the intrinsics;
 - in `libvcc.a`, helpers that `src/runtime/` has and the Linux archive leaves out: complex arithmetic,
   `powi`, `_Float16` and `__float128`;
 - without `crtbeginS.o` nothing calls `__cxa_finalize`: a program that closes a C++ library crashes when
@@ -142,7 +142,7 @@ Each step lands by itself and leaves the default as it was until OT7.
 | Step | What | Done when |
 |---|---|---|
 | OT0 | **The measure**, `vtest own-toolchain`: programs compiled, linked and run with files that the suite names, which are libc's, libc++'s and ours.  The depfiles and the images are searched for any other.  What is missing is in the program that asks for it, `xfail kind=NAME` | done for x86-64, in CI at `-O0` and `-O2`; arm64 with OT5 |
-| OT1 | **Language headers for Linux**: `headers/freestanding/` with glibc and musl, the `__need_` protocol, `<unwind.h>`; `<tgmath.h>` where libc has none (glibc has) | the C and C++ suites compile with no compiler header but ours; every header of glibc, musl and libc++ compiles alone |
+| OT1 | **Language headers for Linux**: `headers/freestanding/` with glibc and musl, the `__need_` protocol, `<unwind.h>`; `<tgmath.h>` is libc's | done: every header of C, POSIX, glibc and libc++ alone, in `vtest own-toolchain`; musl's by hand (1.2.5); values and types of the macros equal clang's in eight editions; the C and C++ suites with them in the place of clang's |
 | OT2 | **Startup and helpers, x86-64**: `vccbegin.o`, unloading, `__popcountdi2` and `__udivmodti4` with their families, complex arithmetic and the small floats in the Linux archive | the trial's five programs, built by v++ and vlink, run; a closed shared object runs its destructors |
 | OT3 | **Unwinder, x86-64**: the cases under "One unwinder"; `_Unwind_Backtrace`, forced unwinding, signal frames; the time of a throw against libgcc's | `eh`, `cxx-run` and the new cases pass with ours; the numbers are here |
 | OT4 | **SSE to SSE4.2, then AVX, AVX2, BMI and FMA**: the table, its generator, the families the six projects name | the six projects build with our headers, but for their AVX-512 files |
