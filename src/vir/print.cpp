@@ -1054,6 +1054,10 @@ static void print_function_append(vir::PrintState *p, const vir::Function *f)
             vir::print_append(p, " pinned");
         if (s->flags & vir::VirSlotFlagEarly)
             vir::print_append(p, " early");
+        if (s->flags & vir::VirSlotFlagBuffer)
+            vir::print_append(p, " buffer");
+        if (s->flags & vir::VirSlotFlagArray)
+            vir::print_append(p, " array");
         vir::print_append(p, "\n");
     }
     for (uint32_t b = 0; b < f->block_count; b++) {

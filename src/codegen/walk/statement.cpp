@@ -2593,13 +2593,9 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     Target::op_begin(e, s);
     if (!pa)
         codegen_fatal_report(e, y->loc, "out of memory");
-    if (e->unit->options->sprot) {
-        state->canary =
-            static_cast<int32_t>(walk_slot_temporary_t<Target>(e, 8, 8));
-    } else {
-        state->canary = 0;
-    }
-    state->stack_pointer_needed = e->unit->options->sprot == 3;
+    state->canary =
+        e->unit->options->sprot && !(codegen_symbol_attributes(c, s)->flags &
+                                     CcAttributeFlagNoStackProtector);
     if (KIND(c, state->return_type) != cc::AstTypeVoid) {
         int k = KIND(c, state->return_type);
 

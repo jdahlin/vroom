@@ -659,6 +659,16 @@ bool BackEnd::merges_constants() const
     return cc::ast_builder_options(&unit)->merge_constants != 0;
 }
 
+bool BackEnd::guards_any_array() const
+{
+    return cc::ast_builder_options(&unit)->target == pp::PpDarwin;
+}
+
+bool BackEnd::protects_stack() const
+{
+    return cc::ast_builder_options(&unit)->sprot != 0;
+}
+
 bool BackEnd::is_unoptimized() const
 {
     return !cc::ast_builder_options(&unit)->opt;

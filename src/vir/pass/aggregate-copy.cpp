@@ -726,7 +726,10 @@ bool temporary_retarget(Pass *pass, uint32_t count, uint32_t copy)
     state.uses[r.slot].count = 0;
     if (r.to != NONE) { /* (the copy's own) */
         state.uses[r.to].count--;
-        f->slot[r.to].flags |= vir::VirSlotFlagEarly;
+        f->slot[r.to].flags |=
+            vir::VirSlotFlagEarly |
+            (f->slot[r.slot].flags &
+             (vir::VirSlotFlagBuffer | vir::VirSlotFlagArray));
     }
     pass->nop(copy);
     return true;

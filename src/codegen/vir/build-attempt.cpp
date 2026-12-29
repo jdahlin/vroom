@@ -26,6 +26,7 @@
 #include "codegen/gen.h"
 #include "vir/alias.h"
 #include "vir/inline.h"
+#include "vir/stack-protector.h"
 #include "builder.h"
 #include "pass-table.h"
 #include "lowering-driver.h"
@@ -300,10 +301,6 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
     }
     if (twice == 2)
         return nullptr;
-    /* (its objects become this function's, which the protector guards) */
-    if (e->unit->options->sprot && c->prebuilt_functions->stack_object(s) &&
-        !c->prebuilt_functions->unprotected(caller))
-        e->walk_state->stack_pointer_needed = true;
     return g;
 }
 
@@ -322,21 +319,6 @@ static bool virbuild_never_returns(void *context, uint32_t s)
     const SymbolInfo y = SymbolInfo::of(c, s, false);
     return !(y.flags & (cc::AstSymbolFlagWeak | cc::AstSymbolFlagLinkonce)) &&
            (y.flags & cc::AstSymbolFlagDefined) && !y.attributes->alias;
-}
-
-/* a variable's address taken, or the stack moved (alloca) */
-static bool virbuild_address_taken(const vir::Function *f)
-{
-    for (uint32_t i = f->constant_count; i < f->insn_count; i++)
-        if (f->insns[i].op == vir::Op::Alloca)
-            return true;
-    if (!f->slot_count)
-        return false;
-    common::AutoFree escaped = static_cast<uint8_t *>(malloc(f->slot_count));
-    if (!escaped)
-        return true;
-    vir::alias::slots_escaping(f, escaped);
-    return memchr(escaped, 1, f->slot_count) != nullptr;
 }
 
 /* the type_info symbols of a landingpad's clauses: referred to by the
@@ -380,14 +362,8 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
         return false;
     WalkState *state = codegen::virbuild_walk_state(e);
     state->function_symbol = s;
-    /* -fstack-protector*: the lowerings guard a function with a canary
-       that asks for one, as the walker's walk_local_slot_t does */
-    int protector = e->unit->options->sprot;
-    if (c->prebuilt_functions->unprotected(s))
-        protector = 0;
-    state->canary = protector != 0;
-    state->stack_pointer_needed =
-        protector == 3 || (protector && c->prebuilt_functions->stack_object(s));
+    state->canary =
+        e->unit->options->sprot && !c->prebuilt_functions->unprotected(s);
     e->top_symbol = s;
     e->is_reachable = true;
     e->callee_found = false;
@@ -533,9 +509,6 @@ static void virbuild_function_reduce(CodegenContext *e, uint32_t s)
         return;
     }
     c->prebuilt_functions->reduced_set(s, &e->vir_builder->f, cost);
-    /* (the objects of what was inlined are its own now: -fstack-protector) */
-    if (e->unit->options->sprot && e->walk_state->stack_pointer_needed)
-        c->prebuilt_functions->stack_object_note(s);
 }
 
 VPRIV void virbuild_functions_reduce(CodegenContext *e)
@@ -644,10 +617,6 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     uint32_t made = 0;
     if (!virbuild_prebuilt_inline(e, s, &made))
         return true;
-    VirbuildContext *context = e->vir_builder;
-    WalkState *state = e->walk_state;
-    if (state->canary && virbuild_address_taken(&context->f))
-        state->stack_pointer_needed = true;
     virbuild_references_note(e);
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
         std::array<char, 128> name;
@@ -682,6 +651,11 @@ static bool virbuild_function_lower(CodegenContext *e, uint32_t s,
         e->vir_try = false;
         return false;
     }
+    /* -fstack-protector*: the lowerings guard a function that needs it */
+    e->walk_state->stack_pointer_needed =
+        e->walk_state->canary &&
+        vir::needs_canary(&e->vir_builder->f, static_cast<vir::StackProtector>(
+                                                  e->unit->options->sprot));
     bool ok = false;
     if (CODEGEN_IS_WASM(e->compile_context))
         ok = wasm_vir_function_lower(e, s, why);

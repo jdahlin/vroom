@@ -734,9 +734,10 @@ void FunctionBuilder::describe_value(Value value, uint32_t symbol)
     vir::debug_value_add(f, symbol, value.id);
 }
 
-Value FunctionBuilder::slot(uint64_t size, uint32_t align, int64_t hint)
+Value FunctionBuilder::slot(uint64_t size, uint32_t align, int64_t hint,
+                            uint32_t flags)
 {
-    uint32_t s = vir::slot_add(f, size, align, 0, hint);
+    uint32_t s = vir::slot_add(f, size, align, flags, hint);
     if (on_stack)
         stack_slots.push_back(s);
     return {vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, s, 0, 0),
@@ -2381,11 +2382,10 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
     }
     while (by_symbol.size() <= s)
         by_symbol.push_back(0);
-    while (stack_objects.size() <= s)
-        stack_objects.push_back(0);
-    stack_objects[s] = static_cast<uint8_t>(
-        (stack_objects[s] & 4U) | static_cast<unsigned>(named.stack_object) |
-        static_cast<unsigned>(named.unprotected) << 1);
+    while (written.size() <= s)
+        written.push_back(0);
+    written[s] = static_cast<uint8_t>(
+        (written[s] & 4U) | static_cast<unsigned>(named.unprotected) << 1);
     vir::function_save(&unit, f, s);
     by_symbol[s] = unit.functions.size();
     returns_twice.push_back(0);
@@ -2424,26 +2424,21 @@ void PrebuiltFunctions::reduced_set(uint32_t s, const vir::Function *f,
     inline_costs[at] = vir::inline_cost(&unit.functions[at]);
 }
 
-bool PrebuiltFunctions::stack_object(uint32_t s) const
-{
-    return s < stack_objects.size() && (stack_objects[s] & 1);
-}
-
 bool PrebuiltFunctions::unprotected(uint32_t s) const
 {
-    return s < stack_objects.size() && (stack_objects[s] & 2);
+    return s < written.size() && (written[s] & 2);
 }
 
 void PrebuiltFunctions::inline_written_note(uint32_t s)
 {
-    while (stack_objects.size() <= s)
-        stack_objects.push_back(0);
-    stack_objects[s] |= 4;
+    while (written.size() <= s)
+        written.push_back(0);
+    written[s] |= 4;
 }
 
 bool PrebuiltFunctions::inline_written(uint32_t s) const
 {
-    return s < stack_objects.size() && (stack_objects[s] & 4);
+    return s < written.size() && (written[s] & 4);
 }
 
 bool PrebuiltFunctions::load(uint32_t s, vir::Function *f) const

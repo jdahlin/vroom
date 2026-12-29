@@ -467,26 +467,57 @@ bool Lowering::ignores_parameters(const CallShape &shape) const
 }
 
 /* (SPEC-vir.md 6.8: slots whose proposed places overlap may share bytes) */
-Value Lowering::block_slot(uint64_t size, uint32_t alignment,
+Value Lowering::block_slot(uint64_t size, uint32_t alignment, Type type,
                            FunctionBuilder &b)
 {
     uint64_t at = valign_up(block_bytes, alignment);
     block_bytes = at + size;
-    stack_object = true;
-    return b.slot(size, alignment, static_cast<int64_t>(at));
+    return b.slot(size, alignment, static_cast<int64_t>(at), slot_holds(type));
+}
+
+uint32_t Lowering::slot_holds(Type type) const
+{
+    return back_end.protects_stack() ? arrays_held(type, false) : 0;
+}
+
+uint32_t Lowering::arrays_held(Type type, bool is_member) const
+{
+    if (auto array = type.as_array()) {
+        auto layout = context.layout(type);
+        auto element = context.layout(array->element());
+        if (!layout || !element)
+            return 0;
+        const bool characters = element->size == 1 &&
+                                !array->element().as_class() &&
+                                !array->element().as_array();
+        return vir::slot_holds_array(
+            layout->size,
+            characters || (back_end.guards_any_array() && !is_member));
+    }
+    auto c = type.as_class();
+    if (!c)
+        return 0;
+    uint32_t held = 0;
+    for (BaseClass base : c->bases())
+        held |= arrays_held(Type::of_class(base.base), true);
+    for (Declaration d : c->members())
+        if (auto member = d.as_data_member())
+            held |= arrays_held(member->type(), true);
+    return held;
 }
 
 Value Lowering::object_slot(Variable v, FunctionBuilder &b)
 {
     ObjectLayout layout = *context.layout(v.type());
     return block_slot(layout.size,
-                      static_cast<uint32_t>(*v.object_alignment(context)), b);
+                      static_cast<uint32_t>(*v.object_alignment(context)),
+                      v.type(), b);
 }
 
 Value Lowering::temporary(Type type, FunctionBuilder &b)
 {
     ObjectLayout layout = *context.layout(type);
-    return block_slot(layout.size, layout.alignment, b);
+    return block_slot(layout.size, layout.alignment, type, b);
 }
 
 /* [dcl.init]/17.6.1: "If the initializer is a prvalue and the

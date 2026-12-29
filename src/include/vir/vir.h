@@ -467,8 +467,20 @@ enum {
     VirSlotFlagPinned = 4,
     /* written before the walker handed out its frame range (a copy into it was retargeted,
        aggregate-copy): it does not take its walker distance as its own object (6.4b) */
-    VirSlotFlagEarly = 8
+    VirSlotFlagEarly = 8,
+    /* what the object's type holds, for the stack protector (SPEC-vir.md 6.4c): an array of eight
+       characters or more; any array */
+    VirSlotFlagBuffer = 16,
+    VirSlotFlagArray = 32
 };
+/* ... of an array of that many bytes; characters: of one byte each */
+constexpr uint32_t slot_holds_array(uint64_t bytes, bool characters)
+{
+    constexpr uint64_t BUFFER_MIN = 8; /* (LLVM's ssp-buffer-size) */
+    return characters && bytes >= BUFFER_MIN
+               ? VirSlotFlagArray | VirSlotFlagBuffer
+               : VirSlotFlagArray;
+}
 enum {
     VirFunctionFlagNofp = 1,
     VirFunctionFlagFenv = 2,

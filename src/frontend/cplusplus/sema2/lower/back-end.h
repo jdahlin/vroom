@@ -226,6 +226,10 @@ class BackEnd final : public codegen::gen::LaneTables
     /* -fmerge-all-constants: a constant object of automatic storage duration
        need not have an address of its own */
     bool merges_constants() const;
+    /* -fstack-protector, -strong or -all */
+    bool protects_stack() const;
+    /* ... on Darwin: a variable that is an array of any type is a buffer */
+    bool guards_any_array() const;
     /* -finstrument-functions, -ftrivial-auto-var-init=zero */
     bool instruments_functions() const;
     bool zeroes_variables() const;

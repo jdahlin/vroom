@@ -47,7 +47,6 @@ void Lowering::begin_unwinding(bool terminates)
     terminate_pad = none_value;
     function_terminates = terminates;
     parameters_live = 0;
-    stack_object = false;
     cleaning_up = false;
     unwinding_depth = none_value;
     subobjects_from = 0;

@@ -339,11 +339,6 @@ template <class Target> int64_t walk_local_slot_t(CodegenContext *e, uint32_t s)
 
     if (state->symbol_generations[s] != state->generation) {
         state->symbol_generations[s] = state->generation;
-        if (state->canary && (codegen_type_is_array(c, c->syms[s].ty) ||
-                              codegen_type_is_aggregate(c, c->syms[s].ty) ||
-                              e->unit->local_needs_memory[s]))
-            state->stack_pointer_needed =
-                true; /* (clang's -fstack-protector-strong, a superset) */
         if (T(c, c->syms[s].ty)->flags & cc::AstTypeFlagVla)
             state->symbol_offsets[s] = walk_slot_permanent_kind_t<Target>(
                 e, 24, 8, WalkSlotLocal); /* { address, sp before it, bytes } */
@@ -377,6 +372,9 @@ template <class Target> int64_t walk_local_slot_t(CodegenContext *e, uint32_t s)
                 state->symbol_offsets[s] = walk_slot_permanent_kind_t<Target>(
                     e, size, align, WalkSlotLocal);
             }
+            if (state->canary)
+                Target::op_slot_holds(e, state->symbol_offsets[s],
+                                      c->syms[s].ty);
         }
         if (!state->inline_local_depth) {
             /* (-g: a VLA's slot starts with its address) */
@@ -2224,8 +2222,6 @@ void walk_vla_declare_t(CodegenContext *e, uint32_t s, bool zero)
             codegen_value_constant(align - 16));
         r = walk_value_to_register_t<Target>(e, &n);
     }
-    e->walk_state->stack_pointer_needed |=
-        e->walk_state->canary != 0; /* (alloca'd memory below the frame) */
     p = Target::op_alloca(e, walk_value_from_register_t<Target>(r));
     if (align > 16) {
         p = walk_arithmetic_emit_t<Target>(

@@ -56,6 +56,7 @@ struct VirbuildSlot {
     bool
         externref_written; /* ... whose last value stored was an __externref_t */
     uint8_t is_pinned;     /* -O0's named local: stays in memory as written */
+    uint8_t holds;         /* VirSlotFlagBuffer, VirSlotFlagArray */
 };
 
 struct VirbuildLocation {

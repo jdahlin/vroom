@@ -410,12 +410,11 @@ static void frame_lay_out(Lowering *lowering)
     e->frame_offset = 0;
     e->frame_maximum = 0;
     e->frame_alignment = 16;
-    /* -fstack-protector*: whether the builder's walk asked for a canary; its
-       slot first, above every local */
+    /* -fstack-protector* (vir::needs_canary): the canary's slot first, above
+       every local */
     int64_t canary = 0;
     lowering->canary_offset = UINT64_MAX;
-    if (e->unit->options->sprot && e->walk_state->canary &&
-        (e->unit->options->sprot == 3 || e->walk_state->stack_pointer_needed))
+    if (e->walk_state->stack_pointer_needed)
         canary = frame_slot_allocate(e, 16, 16);
     lowering->slot_offsets.resize(f->slot_count);
     lowering->slot_references.clear();

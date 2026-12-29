@@ -547,7 +547,6 @@ bool Lowering::finish_body(Location at, vir::Function &built,
         b.mark_cold_blocks();
     codegen::gen::NamedBlocks named;
     b.take_named_blocks(named);
-    named.stack_object = stack_object;
     named.unprotected =
         lowered && asked_of(*lowered).asks(SymbolRequest::NoStackProtector);
     debug.finish(named);
@@ -1492,7 +1491,8 @@ bool Lowering::returns_pending() const
 Value Lowering::return_slot(uint64_t size, uint32_t align, FunctionBuilder &b)
 {
     if (!returned_in)
-        returned_in = b.slot(size, align);
+        returned_in =
+            b.slot(size, align, INT64_MIN, slot_holds(lowered->return_type()));
     return *returned_in;
 }
 

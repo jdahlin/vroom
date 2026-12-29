@@ -342,8 +342,13 @@ void site_prepare(vir::Function *f, Site &s, int64_t base)
             continue;
         }
         uint32_t w1 = f->extra[call.b + 4 + 2 * in.a];
+        const vir::Insn &passed = f->insns[argument_of(f, call, in.a, 0)];
+        uint32_t holds = 0;
+        if (passed.op == vir::Op::Slotaddr)
+            holds = f->slot[passed.a].flags &
+                    (vir::VirSlotFlagBuffer | vir::VirSlotFlagArray);
         uint32_t slot = vir::slot_add(
-            f, VIR_GROUP_SIZE(w1), 1u << VIR_GROUP_ALIGN_LOG2(w1), 0,
+            f, VIR_GROUP_SIZE(w1), 1u << VIR_GROUP_ALIGN_LOG2(w1), holds,
             places.place(VIR_GROUP_SIZE(w1), 1u << VIR_GROUP_ALIGN_LOG2(w1)));
         s.values[k] =
             vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, slot, 0, 0);
