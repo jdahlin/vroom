@@ -740,6 +740,20 @@ static inline vir::SwitchCase switch_case_get(const vir::Function *f,
     return r;
 }
 
+/* the block switch `in` goes to with this selector, whose bits above its type do not count */
+static inline uint32_t switch_target(const vir::Function *f,
+                                     const vir::Insn *in, uint64_t value)
+{
+    if (!vir::switch_is_wide(f->insns[in->a].type))
+        value = static_cast<uint32_t>(value);
+    for (uint32_t k = 0; k < vir::switch_count(f, in); k++) {
+        const vir::SwitchCase one = vir::switch_case_get(f, in, k);
+        if (value >= one.lo && value <= one.hi)
+            return one.block;
+    }
+    return in->b;
+}
+
 /* The lowerings' rule for a jump table: six cases or more, a span under 4096 that the cases
    fill to at least a quarter (a range counts at most 64).  The table may wrap past the top of
    the selector's type: it starts after the largest gap between the cases, which for

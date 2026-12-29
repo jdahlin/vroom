@@ -19,6 +19,7 @@
 #include "vir/block-frequency.h"
 #include "vir/edit.h"
 #include "vir/inline.h"
+#include "pass/integer-fold.h"
 
 #include <algorithm>
 #include "common/keep-extremum.h"
@@ -752,6 +753,8 @@ class ExpandedSizes
    cold-callsite-rel-freq of 2 percent.  V8's HeapVisitor::Visit is a switch over 200 kinds of object whose
    arms each call a loop over its slots */
 constexpr uint64_t COLD_SITE_FACTOR = 50;
+/* ... and one that runs this many times for each is hot, as its hot-callsite-rel-freq */
+constexpr uint64_t HOT_SITE_FACTOR = 60;
 
 uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                     ExpandedSizes &sizes, Site *sites, uint32_t max, bool first)
@@ -789,7 +792,9 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                 .insn = i,
                 .cold = (f->blocks[b].flags & vir::VirBlockFlagCold) != 0 ||
                         frequency[b] <
-                            vir::BLOCK_FREQUENCY_ENTRY / COLD_SITE_FACTOR};
+                            vir::BLOCK_FREQUENCY_ENTRY / COLD_SITE_FACTOR,
+                .hot = frequency[b] >=
+                       vir::BLOCK_FREQUENCY_ENTRY * HOT_SITE_FACTOR};
             const vir::Function *g =
                 host.callee(host.context, f->insns[in.a].a, &asked);
             if (!g)
@@ -1295,39 +1300,167 @@ uint32_t inline_cost(const vir::Function *g)
     return cost;
 }
 
-uint32_t inline_optimized_cost(const vir::Function *g,
-                               const vir::CallSite *site)
+namespace
 {
-    uint32_t cost = 0, count = 0, vectors = 0;
-    for (uint32_t i = g->constant_count; i < g->insn_count; i++) {
-        const vir::Insn &in = g->insns[i];
-        if (leaves_nothing(g, i) || is_free(g, in))
-            continue;
-        cost++;
-        count++;
-        if (vir::op_is_call(in.op))
-            cost += CALL_COST - 1 + g->extra[in.c];
-        if (in.op == vir::Op::Switch)
-            cost += switch_cost(g, in);
-        if (vir::type_is_vector(in.type) || in.op == vir::Op::Vextract)
-            vectors++;
+
+/* what the constants a call passes leave of its callee (LLVM's CallAnalyzer): the values they make known, and
+   the blocks that are still reached.  One walk over the blocks in their order: a loop's parameters and a join's
+   are not known */
+class SiteConstants
+{
+  public:
+    SiteConstants(const vir::CallSite &site, const vir::Function *g) : g(g)
+    {
+        const vir::Function *f = site.f;
+        const vir::Insn &call = f->insns[site.insn];
+
+        if (signature_length(f->extra, call.b) !=
+            signature_length(g->extra, g->signature))
+            return;
+        const vir::Block &entry = g->blocks[0];
+        for (uint32_t i = entry.first; i < entry.first + entry.insn_count;
+             i++) {
+            const vir::Insn &in = g->insns[i];
+            int64_t value = 0;
+            if (in.op != vir::Op::Param || in.a == VIR_GROUP_RESULT ||
+                group_in_memory(f, call, in.a) ||
+                !vir::alias::signed_constant(
+                    f, argument_of(f, call, in.a, in.b), &value))
+                continue;
+            if (!known) {
+                known = static_cast<uint8_t *>(calloc(g->insn_count, 1));
+                values = static_cast<int64_t *>(
+                    malloc(g->insn_count * sizeof(int64_t)));
+                reached = static_cast<uint8_t *>(calloc(g->block_count, 1));
+                if (!known || !values || !reached)
+                    common::out_of_memory();
+            }
+            known[i] = 1;
+            values[i] = value;
+        }
+        if (!known)
+            return;
+        reached[0] = 1;
+        for (uint32_t b = 0; b < g->block_count; b++)
+            if (reached[b])
+                walk(b);
     }
-    /* what the copy saves: the call and its arguments' moves */
-    uint32_t saved = CALL_COST;
-    for (uint32_t i = 1; i < g->insn_count; i++)
-        if (g->insns[i].op == vir::Op::Param || is_displacement(g, g->insns[i]))
-            saved++;
+    bool reaches(uint32_t block) const
+    {
+        return !reached || reached[block];
+    }
+    /* insn i is a constant in the copy, or a branch that goes one way */
+    bool is_known(uint32_t i) const
+    {
+        return known && known[i];
+    }
+
+  private:
+    bool constant(uint32_t v, int64_t *value) const
+    {
+        if (!known[v])
+            return vir::alias::signed_constant(g, v, value);
+        *value = values[v];
+        return true;
+    }
+    void walk(uint32_t b)
+    {
+        const vir::Block &block = g->blocks[b];
+        for (uint32_t i = block.first; i < block.first + block.insn_count;
+             i++) {
+            const vir::Insn &in = g->insns[i];
+            const uint32_t operands = vir::integer_operands(in);
+            int64_t a = 0, k = 0;
+            if (in.op == vir::Op::Select) {
+                if (constant(in.a, &a) &&
+                    constant(static_cast<int32_t>(a) ? in.b : in.c, &values[i]))
+                    known[i] = 1;
+            } else if ((operands || in.op == vir::Op::Icmp ||
+                        in.op == vir::Op::Ext || in.op == vir::Op::Trunc) &&
+                       constant(in.a, &a) &&
+                       ((operands != 2 && in.op != vir::Op::Icmp) ||
+                        constant(in.b, &k)) &&
+                       vir::constant_fold(g, in, a, k, &values[i])) {
+                known[i] = 1;
+            }
+        }
+        const uint32_t last = vir::block_terminator(g, b);
+        const vir::Insn &out = g->insns[last];
+        int64_t value = 0;
+        if (out.op == vir::Op::Brif && constant(out.a, &value)) {
+            known[last] = 1;
+            reached[static_cast<int32_t>(value) ? out.b : out.c] = 1;
+            return;
+        }
+        if (out.op == vir::Op::Switch && constant(out.a, &value)) {
+            known[last] = 1;
+            reached[vir::switch_target(g, &out, static_cast<uint64_t>(value))] =
+                1;
+            return;
+        }
+        vir::Insn copy = out;
+        vir::OperandIterator it =
+            vir::operand_iterator(const_cast<vir::Function *>(g), &copy, true);
+        while (const uint32_t *to = vir::operand_iterator_next(&it))
+            reached[*to] = 1;
+    }
+
+    const vir::Function *g;
+    common::AutoFree<uint8_t> known = nullptr, reached = nullptr;
+    common::AutoFree<int64_t> values = nullptr;
+};
+
+uint32_t optimized_cost(const vir::Function *g, const vir::CallSite *site,
+                        const SiteConstants *constants)
+{
+    /* (what the copy saves: the call and its arguments' moves) */
+    uint32_t cost = 0, count = 0, vectors = 0, saved = CALL_COST;
+    uint32_t blocks = 0;
+    for (uint32_t b = 0; b < g->block_count; b++) {
+        const vir::Block &block = g->blocks[b];
+        if (constants && !constants->reaches(b))
+            continue;
+        blocks++;
+        for (uint32_t i = block.first; i < block.first + block.insn_count;
+             i++) {
+            const vir::Insn &in = g->insns[i];
+            if (in.op == vir::Op::Param || is_displacement(g, in))
+                saved++;
+            if (leaves_nothing(g, i) || is_free(g, in) ||
+                (constants && constants->is_known(i)))
+                continue;
+            cost++;
+            count++;
+            if (vir::op_is_call(in.op))
+                cost += CALL_COST - 1 + g->extra[in.c];
+            if (in.op == vir::Op::Switch)
+                cost += switch_cost(g, in);
+            if (vir::type_is_vector(in.type) || in.op == vir::Op::Vextract)
+                vectors++;
+        }
+    }
     if (site)
         saved += site_accesses(*site, g);
     cost -= std::min(cost, saved);
     uint32_t threshold = 100;
-    if (g->block_count == 1)
+    if (blocks == 1)
         threshold += 50;
     if (vectors > count / 2)
         threshold += 150;
     else if (vectors > count / 10)
         threshold += 75;
     return static_cast<uint32_t>(uint64_t{cost} * 100 / threshold);
+}
+
+} // namespace
+
+uint32_t inline_optimized_cost(const vir::Function *g,
+                               const vir::CallSite *site)
+{
+    if (!site)
+        return optimized_cost(g, nullptr, nullptr);
+    const SiteConstants constants(*site, g);
+    return optimized_cost(g, site, &constants);
 }
 
 void unwinds_resume(vir::Function *f)

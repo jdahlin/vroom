@@ -446,6 +446,18 @@ files for arm64, 416 for WebAssembly.
 
 Chromium's release builds use both.
 
+**Measured on 29 December, as point 1 below asks before anything is written**: `perf` on `d8`, by `v++` and by clang
+without a profile, over CA0's scripts.  90 % of the instructions run are in 87 to 311 cache lines (at most 19 KB), and
+stalls of the front end are 3 to 18 % of the cycles, in millions of cycles 57 (clang 52) for parsing, 120 (88) JSON, 131 (133)
+garbage collection, 110 (217) runtime functions.  So the third of the slots that was the reason for a profile's
+layout is not there on these scripts, and hot code is not what the estimate calls cold.  What clang has and we have
+not is functions inlined: two of the inliner's rules were missing, and need no profile:
+
+- **Done**: a callee is weighed as the call's constants leave it (`SiteConstants` in `vir/inline.cpp`, LLVM's CallAnalyzer):
+  `InitializeJSObjectFromMap(..., mode)` is a few stores for each mode that is written.
+- **Done**: `-O3`'s limits, 250 for a call and 525 for one in a loop of a loop, where `-O2`'s were used at both.  V8 is built
+  at `-O3`.
+
 **Counted** in nine of the ten files of `vtest code-size` at `-O2` (without `json-parser`, which
 needs `-msse3`), 523,497 instructions with 24,803 calls:
 

@@ -53,28 +53,13 @@ bool chain_value(const vir::Function *f, const Chain &chain, int64_t *value)
         const vir::Insn &in = f->insns[chain.step[i]];
         int64_t a = *value, b = 0;
 
-        if (in.op == vir::Op::Icmp) {
+        if (vir::integer_operands(in) == 2 &&
+            vir::alias::signed_constant(f, in.a, &a))
+            b = *value;
+        else if (vir::integer_operands(in) == 2 || in.op == vir::Op::Icmp)
             vir::alias::signed_constant(f, in.b, &b);
-            *value =
-                compare_constants(in.flags & 15, f->insns[in.a].type, a, b);
-        } else if (in.op == vir::Op::Trunc) {
-            *value = static_cast<int32_t>(a);
-        } else if (in.op == vir::Op::Ext) {
-            const uint32_t shift =
-                64 - (8U << VIR_INSN_FLAG_WIDTH_LOG2(in.flags));
-            const uint64_t high = static_cast<uint64_t>(a) << shift;
-
-            *value = static_cast<int64_t>(high >> shift);
-            if (in.flags & vir::VirInsnFlagMs)
-                *value = static_cast<int64_t>(high) >> shift;
-        } else {
-            if (vir::alias::signed_constant(f, in.a, &a))
-                b = *value;
-            else if (vir::integer_operands(in) == 2)
-                vir::alias::signed_constant(f, in.b, &b);
-            if (!vir::integer_fold(in, a, b, value))
-                return false;
-        }
+        if (!vir::constant_fold(f, in, a, b, value))
+            return false;
     }
     return true;
 }

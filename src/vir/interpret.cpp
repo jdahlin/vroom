@@ -2262,18 +2262,9 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         else
             *next_block = in->c;
         return true;
-    case vir::Op::Switch: {
-        uint64_t x = truncate(a.lo, f_->insns[in->a].type);
-        *next_block = in->b;
-        for (uint32_t k = 0; k < vir::switch_count(f_, in); k++) {
-            vir::SwitchCase sc = vir::switch_case_get(f_, in, k);
-            if (x >= sc.lo && x <= sc.hi) {
-                *next_block = sc.block;
-                break;
-            }
-        }
+    case vir::Op::Switch:
+        *next_block = vir::switch_target(f_, in, a.lo);
         return true;
-    }
     case vir::Op::Ibr: {
         uint32_t n = f_->extra[in->c];
         for (uint32_t k = 0; k < n; k++)

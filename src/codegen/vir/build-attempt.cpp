@@ -187,6 +187,9 @@ constexpr uint32_t INLINE_COST_DECLARED_MAX = 80;
 constexpr uint32_t INLINE_COST_ONCE_MAX = 2000;
 constexpr uint32_t INLINE_COST_OPTIMIZED_MAX = 45;
 constexpr uint32_t INLINE_COST_OPTIMIZED_DECLARED_MAX = 65;
+/* ... at -O3, as clang's 250, and its 525 for a call that a loop of a loop has */
+constexpr uint32_t INLINE_COST_AGGRESSIVE_MAX = 50;
+constexpr uint32_t INLINE_COST_HOT_MAX = 105;
 /* what a call saves of its callee is asked up to this many times the largest */
 constexpr uint32_t INLINE_SITE_FACTOR = 4;
 /* ... of a call in a cold block, where only size counts: about what the call takes (clang's
@@ -267,6 +270,11 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
     if (virbuild_inline_hinted(c, s, y)) {
         max = INLINE_COST_DECLARED_MAX;
         optimized_max = INLINE_COST_OPTIMIZED_DECLARED_MAX;
+    }
+    if (e->unit->options->opt >= 3) {
+        common::keep_max(optimized_max, INLINE_COST_AGGRESSIVE_MAX);
+        if (site && site->hot)
+            optimized_max = INLINE_COST_HOT_MAX;
     }
     if (e->unit->once && (e->unit->once[s] & 1) &&
         y.storage == cc::AstStorageStatic && !y.attributes->used)
