@@ -546,12 +546,6 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged |
               VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("promote", 7)},
-    /* a merged or threaded condition can leave constants for the simplifier (xor $1 of a
-       known flag, a branch on a constant) */
-    {.name = "simplify-merged",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
-     .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* diamonds and triangles into selects, then the trivial parameters that leaves */
     {.name = "if-conversion",
      .run = nullptr,

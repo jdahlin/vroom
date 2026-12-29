@@ -88,7 +88,7 @@ The targets are proposals, set from the table above; CA0's measurements may move
 | Step | What | Done when | Status |
 |---|---|---|---|
 | CA0 | Measure large programs | the numbers are a `vtest` suite with limits that only go down | suite done; `d8` comparison open |
-| CA1 | Conditions stay conditions | zero extensions that are only tested: under 100 (1,148) | open |
+| CA1 | Conditions stay conditions | zero extensions that are only tested: under 100 (1,148) | nearly: 110 in ten files, from 2,956; one threading open |
 | CA2 | Cold code | calls of `__libcpp_verbose_abort` at most 1.5 times clang's (10.8) | open |
 | CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | open |
 | CA4 | One promotion of slots | the preparing passes are deleted | open |
@@ -128,12 +128,16 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
 
 ### CA1: conditions stay conditions
 
-- **First find out why** the case in `Scanner::PeekAheadAhead` survives: `condition-merge` threads a
-  constant through a block that only tests its parameter, and `thread-branches` one through a block it
-  can copy.  Dump the function after each and name the refusal.  The layout copies the
-  short block to each jump afterwards (`layout_duplicate`), which may be where the
-  unfolded tests come from.
-- One jump threading for both: a way that knows a block's branch, by a constant, a dominating condition
+- **Done.** Why the case in `Scanner::PeekAheadAhead` survived: the relay between the constant and the branch
+  extended the `bool` again, and so did the block of the branch, in front of its compare with 0;
+  `condition-merge` took one step in the last block and none in a relay.  It now evaluates up to four steps in
+  each, and where a predecessor passes a compare made for the branch, that predecessor branches on the compare
+  itself.  The row `simplify-merged`, which folded what it left, is deleted.
+- **Done.** A zero-extended byte that is only tested is tested as a byte on x86-64 (`testb %al, %al`), and a compare
+  that a narrow value's range decides is a constant (an `unsigned short` below 0, in V8's templates over element types).
+- What it was worth: only-tested extensions 2,956 to 110, all extensions 7,300 to 4,706, but instructions 1.86 to 1.84
+  times clang's.  Conditions are not what makes V8's code large: calls, moves and the frame are (CA2, CA3).
+- Open: one jump threading for both: a way that knows a block's branch, by a constant, a dominating condition
   or a known range, goes where the branch would.  One set of limits.
 - A `bool` keeps "0 or 1" through parameters, calls' results and loads, so that it is tested without
   being extended.

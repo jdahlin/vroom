@@ -417,10 +417,50 @@ struct Pass {
         return own == reads;
     }
 
-    /* a block that jumps to the one asked about with a constant for its parameter */
+    /* a parameter, and what becomes of it on the way to m's: `chain` makes the value that is passed for
+       the parameter `next` stands for */
+    struct Asked {
+        uint32_t block, position, next;
+        Chain chain;
+    };
+
+    /* what m's parameter is when the parameter asked[i] stands for is *value; false: it has no value */
+    bool way_value(const Asked *asked, uint32_t i, int64_t *value) const
+    {
+        for (; i; i = asked[i].next)
+            if (!chain_value(asked[i].chain, value))
+                return false;
+        return true;
+    }
+
+    /* v compares two scalars */
+    bool is_compare(uint32_t v) const
+    {
+        const vir::Insn &in = f->insns[v];
+
+        return (in.op == vir::Op::Icmp || in.op == vir::Op::Fcmp) &&
+               in.type == vir::Type::I32;
+    }
+
+    /* whether a condition of this value, computed by the chain in front of a branch, takes the branch;
+       false: the chain has no value for it */
+    bool chain_branches(const Chain &chain, vir::Type type, int64_t value,
+                        bool *taken) const
+    {
+        if (!chain_value(chain, &value))
+            return false;
+        if (type == vir::Type::I32)
+            value = static_cast<uint32_t>(value);
+        *taken = value != 0;
+        return true;
+    }
+
+    /* a block that jumps to the one asked about with a constant for its parameter, or a compare */
     struct Way {
         uint32_t block;
-        int64_t constant;
+        uint32_t
+            condition; /* a compare: `constant` where it holds, else `otherwise`.  0: none */
+        int64_t constant, otherwise;
     };
 
     /* the constants that parameter `position` of m gets, each with the block that chooses it: a
@@ -438,12 +478,6 @@ constexpr uint32_t RELAYS = 32;
 
 Pass::Way *Pass::ways_find(uint32_t m, uint32_t position, uint32_t *count) const
 {
-    /* a parameter, and what becomes of it on the way to m's: `chain` makes the value that is passed for
-       the parameter `next` stands for */
-    struct Asked {
-        uint32_t block, position, next;
-        Chain chain;
-    };
     std::array<Asked, RELAYS> asked = {};
     uint32_t nasked = 1;
 
@@ -465,15 +499,22 @@ Pass::Way *Pass::ways_find(uint32_t m, uint32_t position, uint32_t *count) const
                 continue;
             const uint32_t v = br_argument(f, t, at.position);
             if (integer_constant(f, v, &constant)) {
-                bool has_value = true;
-
-                for (uint32_t a = i; a && has_value; a = asked[a].next)
-                    has_value = chain_value(asked[a].chain, &constant);
-                if (has_value)
+                if (way_value(asked.data(), i, &constant))
                     ways_found[(*count)++] = {.block = from,
-                                              .constant = constant};
+                                              .condition = 0,
+                                              .constant = constant,
+                                              .otherwise = constant};
                 continue;
             }
+            /* a compare made for this branch alone: the predecessor branches on it itself */
+            if (int64_t holds = 1, fails = 0;
+                is_compare(v) && block_of[v] == from && uses[v] == 1 &&
+                way_value(asked.data(), i, &holds) &&
+                way_value(asked.data(), i, &fails))
+                ways_found[(*count)++] = {.block = from,
+                                          .condition = v,
+                                          .constant = holds,
+                                          .otherwise = fails};
             const Chain chain = chain_find(v, from);
             /* (past a relay that heads a loop is into the loop, as past m) */
             bool seen = nasked == RELAYS || !chain.parameter ||
@@ -498,8 +539,10 @@ bool Pass::fold_and_thread()
     uint32_t n = f->block_count;
     /* per block: its new terminator (an index into f->insns past the end), 0 none */
     uint32_t *redirect = vir::context_get()->bs[0];
-    uint32_t *from = vir::context_get()->bs[1], *to = vir::context_get()->bs[2];
-    uint32_t nedges = 0;
+    /* per redirected block: 0 a jump, else the condition of its new branch, and where that goes when the
+       condition is false */
+    uint32_t *made_condition = vir::context_get()->bs[1],
+             *made_other = vir::context_get()->bs[2];
     bool any = false;
 
     vir::Editor ed(f);
@@ -531,7 +574,7 @@ bool Pass::fold_and_thread()
         if (nonzero)
             target = f->insns[t].b;
         /* (the pre-IR's brif went to the block behind an edge block, with its arguments) */
-        made_target[b] = target, made_like[b] = 0;
+        made_target[b] = target, made_like[b] = 0, made_condition[b] = 0;
         if (behind(f, target) != target)
             made_like[b] = target;
         redirect[b] = 1;
@@ -568,46 +611,38 @@ bool Pass::fold_and_thread()
         Way *ways = ways_find(m, position, &nways);
         for (uint32_t j = 0; j < nways; j++) {
             const uint32_t p_value = ways[j].block;
-            int64_t c = ways[j].constant;
-
-            if (p_value == m || redirect[p_value])
-                continue;
-            if (!chain_value(chain, &c))
-                continue;
             const vir::Type type = f->insns[f->insns[tm].a].type;
-            bool taken = c != 0;
-            if (type == vir::Type::I32)
-                taken = static_cast<uint32_t>(c) != 0;
+            bool taken = false, otherwise = false;
+
+            if (p_value == m || redirect[p_value] ||
+                !chain_branches(chain, type, ways[j].constant, &taken) ||
+                !chain_branches(chain, type, ways[j].otherwise, &otherwise))
+                continue;
+            if (taken != otherwise) {
+                /* (M's own targets, neither with a parameter: the edge blocks are shared) */
+                if (sides)
+                    continue;
+                made_target[p_value] = f_value, made_other[p_value] = t_value;
+                if (taken)
+                    std::swap(made_target[p_value], made_other[p_value]);
+                made_condition[p_value] = ways[j].condition;
+                redirect[p_value] = 1;
+                any = true;
+                continue;
+            }
             uint32_t target = f_value;
             uint8_t side = SideFalse;
             if (taken)
                 target = t_value, side = SideTrue;
             if (sides & side)
                 continue;
-            /* M's edge to target: target itself, or an edge block's br into the block behind
-               (its arguments read no parameter of M: no read is on this side) */
-            uint32_t reached = behind(f, target), like = 0;
-            if (reached != target) {
+            /* M's edge to target: target itself, an edge block that passes arguments (they read no
+               parameter of M: no read is on this side), or the block behind one without */
+            uint32_t like = 0;
+            if (const uint32_t reached = behind(f, target);
+                reached != target && !blocks[reached].parameter_count)
                 like = target;
-                /* the pre-IR's edge P -> final: not when P (its brif behind an edge block)
-                   reaches final already, nor twice */
-                uint32_t origin = p_value;
-                if (edge_block(f, p_value))
-                    origin = predecessor(f, p_value, 0);
-                uint32_t ot = terminator(f, origin);
-                bool reaches = f->insns[ot].op == vir::Op::Brif &&
-                               (behind(f, f->insns[ot].b) == reached ||
-                                behind(f, f->insns[ot].c) == reached);
-                for (uint32_t e = 0; e < nedges; e++)
-                    reaches |= from[e] == origin && to[e] == reached;
-                if (reaches)
-                    continue;
-                from[nedges] = origin, to[nedges++] = reached;
-            }
-            /* an edge block that passes arguments is P's target too (the pre-IR's split made
-               one block per edge and arguments, shared); one without, the block behind */
-            if (like && blocks[reached].parameter_count)
-                like = 0;
+            made_condition[p_value] = 0;
             made_target[p_value] = target, made_like[p_value] = like;
             redirect[p_value] = 1;
             any = true;
@@ -628,7 +663,12 @@ bool Pass::fold_and_thread()
             ed.debug_values_none(f->insns[t].a, false);
         vir::Insn br{
             .op = vir::Op::Br, .type = vir::Type::Void, .a = made_target[b]};
-        if (made_like[b]) {
+        if (made_condition[b]) {
+            br.op = vir::Op::Brif;
+            br.a = made_condition[b];
+            br.b = made_target[b];
+            br.c = made_other[b];
+        } else if (made_like[b]) {
             /* (an operand list of its own: canon renames each list once) */
             uint32_t lt = terminator(f, made_like[b]);
             const vir::Block *x = &blocks[f->insns[lt].a];
