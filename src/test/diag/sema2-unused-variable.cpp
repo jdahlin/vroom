@@ -59,3 +59,44 @@ template <class T> int in_pattern(T dependent) {
   return count + sizeof...(pack);
 }
 int instance = in_pattern(Plain{});
+template <class T> int bindings_in_pattern(T dependent) {
+  T several[2];
+  int count = 0;
+  for (auto [first, second] : several) count += first;
+  for (auto [first, second] : several) count++;
+  struct None {};
+  auto [... none] = None{};
+  return count + sizeof...(none);
+}
+int bindings = bindings_in_pattern(Plain{});
+struct Two {
+  int a, b;
+};
+struct Pointing {
+  int *to;
+  constexpr Pointing(int &at) : to(&at) {}
+};
+template <class T, class U> concept Same = __is_same(T, U);
+template <class T> void no_constant(T local) {
+  static int global;
+  Pointing constant(global);
+  Pointing automatic(local);
+  Same<T> decltype(auto) _ = T(3);
+  auto [_, _] = Two{1, 2};
+  auto [_, second] = Two{1, 2};
+}
+void independent() { no_constant(1); }
+template <class T> int each(T several) {
+  int count = 0;
+  for ([[maybe_unused]] const auto &a : several.held) ++count;
+  for (const auto &b : several.held) ++count;
+  return count;
+}
+struct Several { int held[2]; };
+int ranges(Several several) {
+  int count = each(several);
+  for ([[maybe_unused]] const auto &a : several.held) ++count;
+  for (const auto &b [[maybe_unused]] : several.held) ++count;
+  for (const auto &c : several.held) ++count;
+  return count;
+}

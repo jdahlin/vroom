@@ -323,6 +323,15 @@ Substitution::of_operands(Expression pattern,
         if (bound.kind() == ExpressionKind::Literal)
             return substituted[1];
     }
+    /* [over.over]/1: a static member function named through an object, which
+       the arguments chose now */
+    if (pattern.kind() == ExpressionKind::Comma &&
+        pattern.right().kind() == ExpressionKind::OverloadSet) {
+        auto chosen = OverloadedAddress(context).settled(substituted[1]);
+        if (!chosen)
+            return chosen.failure();
+        return new (context) CommaResult(at, substituted[0], *chosen);
+    }
     /* (a node of the current instantiation: its type and the member it
        names are the specialization's) */
     Optional<Declaration> named = pattern.declaration();

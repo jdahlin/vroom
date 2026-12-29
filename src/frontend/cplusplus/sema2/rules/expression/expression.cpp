@@ -846,7 +846,7 @@ Analysed<Expression> ExpressionRules::overload_set(
         /* [temp.dep.expr]/3: a template-id of a member template of the
            current instantiation with a placeholder in its return type */
         if (written && function->has_undeduced_return() &&
-            function->is_templated())
+            d.scope().is_templated())
             if (auto owner = d.scope().owner())
                 dependent = dependent || owner->as_class().has_value();
         candidates.append(d);

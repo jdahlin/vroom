@@ -651,6 +651,9 @@ ExpressionRules::member_template_set(const MemberLookup &member)
         (object.kind() == ExpressionKind::Indirection &&
          object.operand().kind() == ExpressionKind::This))
         return *set;
+    set = OverloadedAddress(context).settled(*set);
+    if (!set)
+        return set;
     return new (context) CommaResult(member.place, object, *set);
 }
 

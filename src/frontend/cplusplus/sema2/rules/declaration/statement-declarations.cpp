@@ -143,7 +143,8 @@ DeclarationRules::range_declaration(cplusplus::ForRangeDeclaration written)
         .id = meaning->id,
         .type = meaning->type,
         .placeholder = static_cast<bool>(specifiers.placeholder),
-        .constexpr_ = specifiers.constexpr_.kind == ConstexprKind::Constexpr};
+        .constexpr_ = specifiers.constexpr_.kind == ConstexprKind::Constexpr,
+        .maybe_unused = meaning->effects.symbol.advice.maybe_unused};
 }
 
 /* [stmt.ranged]/1: for-range-declaration = *begin: the variable `name` of
@@ -177,6 +178,8 @@ VariableRules::initialized_variable(const NamedDeclaration &declared,
                                   .constexpr_ = declared.constexpr_,
                                   .internal = false,
                                   .defined = true});
+    if (declared.maybe_unused)
+        context.reference(variable);
     context.local_declared(variable);
     if (auto destroyed = type.as_class())
         if (Checked checked = AccessRules(context).destructor_accessible(

@@ -98,6 +98,9 @@ class VectorLowering
     Optional<Vector> operand_or_splat(Expression e);
     Vector object(const Vector &x, Type type);
     void fill_lanes(const Vector &out, Value v);
+    Value nonzero(const Vector &x, uint32_t i);
+    void pack(const Vector &out, const Vector &from);
+    void unpack(const Vector &out, const Vector &from);
     /* (the function's target's) */
     codegen::gen::LaneOperations &operations();
     codegen::gen::X64LaneOperations x64_operations() const;

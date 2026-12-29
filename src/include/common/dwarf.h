@@ -44,6 +44,10 @@ inline constexpr uint16_t DW_TAG_volatile_type = 0x35;
 inline constexpr uint16_t DW_TAG_restrict_type = 0x37;
 inline constexpr uint16_t DW_TAG_namespace = 0x39;
 inline constexpr uint16_t DW_TAG_unspecified_type = 0x3b;
+inline constexpr uint16_t DW_TAG_template_type_parameter = 0x2f;
+inline constexpr uint16_t DW_TAG_template_value_parameter = 0x30;
+inline constexpr uint16_t DW_TAG_GNU_template_template_param = 0x4106;
+inline constexpr uint16_t DW_TAG_GNU_template_parameter_pack = 0x4107;
 inline constexpr uint16_t DW_TAG_rvalue_reference_type = 0x42;
 inline constexpr uint16_t DW_TAG_atomic_type = 0x47;
 
@@ -80,6 +84,8 @@ inline constexpr uint16_t DW_AT_call_file = 0x58;
 inline constexpr uint16_t DW_AT_call_line = 0x59;
 inline constexpr uint16_t DW_AT_data_bit_offset = 0x6b;
 inline constexpr uint16_t DW_AT_enum_class = 0x6d;
+inline constexpr uint16_t DW_AT_export_symbols = 0x89;
+inline constexpr uint16_t DW_AT_GNU_template_name = 0x2110;
 inline constexpr uint16_t DW_AT_linkage_name = 0x6e;
 inline constexpr uint16_t DW_AT_GNU_vector = 0x2107;
 

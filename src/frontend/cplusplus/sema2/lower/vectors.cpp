@@ -428,30 +428,75 @@ void VectorLowering::fill_lanes(const Vector &out, Value v)
         store(out, i, v);
 }
 
+/* whether lane `i` is not zero: 0 or 1 */
+VectorLowering::Value VectorLowering::nonzero(const Vector &x, uint32_t i)
+{
+    if (x.words != WideKind::None) {
+        Value low = lowering.wide_word(lane_at(x, i), 0, false, b);
+        Value high = lowering.wide_word(lane_at(x, i), 1, false, b);
+        return b.compare(Compare::Ne, op(Binary::Or, low, high), word(0),
+                         false);
+    }
+    Value v = load(x, i);
+    /* (-0.0 is zero) */
+    if (x.half != WideKind::None)
+        v = op(Binary::And, v, b.integer(v.type, 0x7fff));
+    return b.compare(Compare::Ne, v, constant(x.lane, 0), false);
+}
+
+/* [ext:clang_ext_vector_type] to a boolean vector: a bit per lane, set where
+   it is not zero */
+void VectorLowering::pack(const Vector &out, const Vector &from)
+{
+    for (uint32_t i = 0; i < out.size; i++) {
+        Value byte = b.integer(vir::Type::I32, 0);
+        for (uint32_t k = 0; k < 8 && i * 8 + k < out.lanes; k++)
+            byte = op(Binary::Or, byte,
+                      op(Binary::Shl, nonzero(from, i * 8 + k),
+                         b.integer(vir::Type::I32, k)));
+        store(out, i, byte);
+    }
+}
+
+/* ... from one: each lane 0 or 1 */
+void VectorLowering::unpack(const Vector &out, const Vector &from)
+{
+    for (uint32_t i = 0; i < out.lanes; i++) {
+        Value byte = load(from, i / 8);
+        Value bit = op(Binary::And,
+                       op(Binary::Shr, byte, b.integer(vir::Type::I32, i % 8)),
+                       b.integer(vir::Type::I32, 1));
+        if (out.words != WideKind::None)
+            lowering.wide_from_scalar(bit, Scalar::I32, lane_at(out, i),
+                                      out.words, b);
+        else if (out.half != WideKind::None)
+            lowering.half_from_integer(lane_at(out, i), out.half, bit,
+                                       Scalar::I32, b);
+        else
+            store(out, i, b.convert(bit, Scalar::I32, out.lane));
+    }
+}
+
 /* [ext:clang_convertvector]: each lane converted */
 bool VectorLowering::convert(const Vector &out, const Vector &from,
                              Expression e)
 {
-    if (from.packed)
-        return refuse(e, "lowering the conversion of a boolean vector");
+    if (from.lanes != out.lanes)
+        return refuse(e, "lowering this conversion of a vector");
+    if (out.packed && from.packed)
+        return copy_bytes(out.at, from.at, out.size);
+    if (out.packed) {
+        pack(out, from);
+        return true;
+    }
+    if (from.packed) {
+        unpack(out, from);
+        return true;
+    }
     if (from.words != WideKind::None || out.words != WideKind::None)
         return words_convert(out, from, e);
     if (from.half != WideKind::None || out.half != WideKind::None)
         return half_convert_lanes(out, from, e);
-    if (out.packed) {
-        /* a bit per lane, set where it is not zero */
-        for (uint32_t i = 0; i < out.size; i++) {
-            Value byte = b.integer(vir::Type::I32, 0);
-            for (uint32_t k = 0; k < 8 && i * 8 + k < out.lanes; k++) {
-                Value set = b.compare(Compare::Ne, load(from, i * 8 + k),
-                                      constant(from.lane, 0), false);
-                byte = op(Binary::Or, byte,
-                          op(Binary::Shl, set, b.integer(vir::Type::I32, k)));
-            }
-            store(out, i, byte);
-        }
-        return true;
-    }
     if (out.align >= std::min<uint64_t>(8, uint64_t{out.lanes} * out.step) &&
         from.align >= std::min<uint64_t>(8, uint64_t{out.lanes} * from.step) &&
         operations().convert(out.lane_operand(), out.lane, out.lanes,
@@ -530,8 +575,7 @@ static codegen::gen::Compare compared(BinaryOperator op)
 bool VectorLowering::words_convert(const Vector &out, const Vector &from,
                                    Expression e)
 {
-    if (out.packed || out.lanes != from.lanes || out.half != WideKind::None ||
-        from.half != WideKind::None)
+    if (out.half != WideKind::None || from.half != WideKind::None)
         return refuse(e, "lowering this conversion of a vector");
     for (uint32_t i = 0; i < out.lanes; i++) {
         if (from.words != WideKind::None && out.words != WideKind::None)
@@ -621,8 +665,6 @@ bool VectorLowering::words_binary(Expression e, const Vector &out,
 bool VectorLowering::half_convert_lanes(const Vector &out, const Vector &from,
                                         Expression e)
 {
-    if (out.packed || out.lanes != from.lanes)
-        return refuse(e, "lowering this conversion of a vector");
     for (uint32_t i = 0; i < out.lanes; i++) {
         Value at = b.offset(from.at,
                             b.integer(vir::Type::I64, int64_t{i} * from.step));

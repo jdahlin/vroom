@@ -242,6 +242,8 @@ class Diagnostics : public SourceReader
     /* a template argument of class type is told with its values, "N<P{1, 2}>"
        (a message leaves them out, "N<P{...}>") */
     bool object_arguments_whole = false;
+    /* clang's -g: "A<B<int> >", an enumerator "(E)0", bounded by nothing */
+    bool debug_names = false;
     void append_name(DiagnosticText &out, Name name) const
     {
         size_t length = 0;

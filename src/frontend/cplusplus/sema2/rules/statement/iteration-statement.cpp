@@ -325,7 +325,8 @@ StatementRules::range_for_statement(IterationStatement written,
                               .name = context.name(d.id),
                               .type = d.type,
                               .placeholder = d.placeholder,
-                              .constexpr_ = d.constexpr_};
+                              .constexpr_ = d.constexpr_,
+                              .maybe_unused = d.maybe_unused};
     /* [temp.res]/8: what it is equivalent to waits for the range's type */
     if (*waits) {
         BlockScope iteration(context, BlockNumber::Enclosing);

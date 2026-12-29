@@ -814,10 +814,13 @@ Analysed<Statement> Substitution::range_for(Statement pattern)
             bound.append(*binding);
     }
     ScratchFrame<BoundName> names(context.scratch);
+    /* (one no argument changes: the template's definition says it is unused) */
+    bool awaited = pattern.range().is_type_dependent();
     for (Variable binding : bound)
         names.append({.name = binding.name(),
                       .where = binding.where(),
-                      .pack = names_pack(binding)});
+                      .pack = names_pack(binding),
+                      .maybe_unused = binding.is_referenced() || !awaited});
     if (names.empty()) {
         auto one_element = loop.element(again);
         if (!one_element)
@@ -866,19 +869,21 @@ Checked Substitution::bind(Statement pattern, Variable e)
     if (!initial)
         return initial.failure();
     ScratchFrame<BoundName> names(context.scratch);
+    bool awaited = (*e.initializer()).is_type_dependent();
     bool after = false;
     for (Variable variable : pattern.variables()) {
         if (after && !variable.binding())
             break;
         if (after)
-            names.append({.name = variable.name(),
-                          .where = variable.where(),
-                          .pack = names_pack(variable)});
+            names.append(
+                {.name = variable.name(),
+                 .where = variable.where(),
+                 .pack = names_pack(variable),
+                 .maybe_unused = variable.is_referenced() || !awaited});
         after = after || variable == e;
     }
     Scope block = context.scope();
     Optional<Declaration> before = block.last();
-    uint32_t locals = context.local_variables.size();
     if (Checked bound = StructuredBindingRules(context).bind(
             e.where(), **declared, *initial,
             {.duration = e.storage_duration(),
@@ -902,12 +907,6 @@ Checked Substitution::bind(Statement pattern, Variable e)
     for (Declaration d : block.members_after(before))
         if (auto variable = d.as_variable(); variable && variable->binding())
             bound_here.append(*variable);
-    bool referenced = !(*e.initializer()).is_type_dependent();
-    for (Variable variable : bound)
-        referenced = referenced || variable.is_referenced();
-    if (referenced)
-        for (uint32_t i = locals; i < context.local_variables.size(); i++)
-            context.reference(context.local_variable(i));
     rename_bindings(bound, bound_here);
     return done;
 }

@@ -352,6 +352,13 @@ void Diagnostics::append_integral_argument(DiagnosticText &out,
                                            bool typed) const
 {
     FundamentalType which = type.representation();
+    if (type.as_enumeration() && debug_names) {
+        out.append("(");
+        append_type(out, type.unqualified());
+        out.append(")");
+        append_value(out, value, which);
+        return;
+    }
     if (auto enumeration = type.as_enumeration()) {
         for (Enumerator e : enumeration->enumerators())
             if (e.value() == value) {
@@ -559,7 +566,10 @@ static void spell_argument(const Diagnostics &d, DiagnosticText &out,
         spell(d, out, s.argument_type(i), DiagnosticText());
         break;
     case TemplateArgumentKind::Template:
-        d.append_qualified_name(out, s.argument_template(i));
+        if (d.naming)
+            d.naming->append(out, s.argument_template(i));
+        else
+            d.append_qualified_name(out, s.argument_template(i));
         break;
     /* (its elements among the others, or as one: "<int, char>") */
     case TemplateArgumentKind::Pack:
@@ -595,7 +605,7 @@ static void spell_list(const Diagnostics &d, DiagnosticText &out,
 static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
                             Specialization s, Optional<bool> pack_typed)
 {
-    if (out.size() > Diagnostics::name_bound) {
+    if (out.size() > Diagnostics::name_bound && !d.debug_names) {
         out.append("<...>");
         return;
     }
@@ -605,6 +615,8 @@ static void spell_arguments(const Diagnostics &d, DiagnosticText &out,
     if (d.shown && !pack_typed)
         count = d.shown->count(s);
     spell_list(d, out, s, count, first, pack_typed);
+    if (d.debug_names && out.text()[out.size() - 1] == '>')
+        out.append(" ");
     out.append(">");
 }
 

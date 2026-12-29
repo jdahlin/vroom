@@ -39,15 +39,16 @@ bool constructed(Context &context, Class c, Optional<Expression> value)
     if (value->is_value_dependent())
         return true;
     Evaluator evaluator(context, EvaluationPurpose::Language);
-    return evaluator.evaluate(*value).status != EvaluationStatus::Value;
+    return evaluator.evaluate_result(*value).status != EvaluationStatus::Value;
 }
 
 /* whether `v`, named by nothing, is there for what it does or was said to be
    unused */
 bool unused_for_a_reason(Context &context, Variable v)
 {
-    if (v.use_advice().maybe_unused || v.symbol_attributes().cleanup ||
-        v.is_initializer_refused())
+    /* [basic.scope.scope]/5: a name-independent declaration */
+    if (v.name() == context.name_of("_") || v.use_advice().maybe_unused ||
+        v.symbol_attributes().cleanup || v.is_initializer_refused())
         return true;
     auto value = value_of(v);
     Type type = v.type();
@@ -85,18 +86,23 @@ void StatementRules::unused_variables(uint32_t from, uint32_t errors)
         DiagnosticText names;
         bool referenced = v.is_referenced();
         uint32_t bindings = 0;
+        /* (all of them name-independent: silent) */
+        bool named = false;
         while (i + 1 < end && context.local_variable(i + 1).binding()) {
             Variable binding = context.local_variable(++i);
             referenced = referenced || binding.is_referenced() ||
                          binding.use_advice().maybe_unused;
+            named = named || binding.name() != context.name_of("_");
             const char *pattern = ", {}";
             if (bindings++ == 0)
                 pattern = "[{}";
             context.format(names, pattern, binding.name());
         }
-        /* (the implementation's own, a range-based for's) */
-        bool unnamed = !bindings && v.name() == Name(0);
-        if (referenced || unnamed || unused_for_a_reason(context, v))
+        /* (the implementation's own, a range-based for's or an empty pack's) */
+        bool unnamed = !bindings && (v.name() == Name(0) ||
+                                     v.name() == context.name_of("[]"));
+        if (referenced || unnamed || (bindings && !named) ||
+            unused_for_a_reason(context, v))
             continue;
         if (bindings)
             names.append("]");

@@ -82,6 +82,8 @@ struct RangeDeclaration {
     /* the type has a placeholder to deduce */
     bool placeholder = false;
     bool constexpr_ = false;
+    /* [dcl.attr.unused] */
+    bool maybe_unused = false;
 };
 
 /* a variable a statement declares with an initializer it has analysed
@@ -94,6 +96,8 @@ struct NamedDeclaration {
     Type type;
     bool placeholder = false;
     bool constexpr_ = false;
+    /* [dcl.attr.unused] */
+    bool maybe_unused = false;
 };
 
 /* a keyword that is a nullability or a calling convention: which, its

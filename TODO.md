@@ -1673,6 +1673,10 @@ Refused with an error, not miscompiled; clang and gcc compile them.  The generat
   `ext_vector_type` is 16 (x86-64: 64).  `bit-int-type` and `ext-vector-type-alias` in
   `src/test/cxx/run` assert AArch64's layout (`cxx-run-requires: cpu=aarch64`: not collected on x86-64).
   Validated by: the same asserts with x86-64's values (clang's), compiled on x86-64 without the requirement.
+- [ ] **-g: every name is written out in `.debug_info`.**  A class's name with its template arguments
+  (`DW_FORM_string`) is there once per place that says it; clang's are in `.debug_str`, once.  Our `.debug_info` for
+  libc++'s gdb test is 823 KB, clang's 339 KB.  Nested classes are entries of their namespace ("A::B"), not of their
+  class, and a member function's declaration has no template arguments.  Validated by: `debug-values`, and that size.
 - [ ] **-O1 debug info: a loop counter that `induction-offsets` strength-reduces has no value.**  The pass
   (`vir/pass/induction-offsets.cpp`) replaces `i` by the byte offset `i * 4`; debug info has no expression
   that says `offset / 4`, so gdb prints `<optimized out>` for `i` at -O1 (and -O2 when the pass fires).

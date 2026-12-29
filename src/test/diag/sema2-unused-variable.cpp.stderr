@@ -43,7 +43,22 @@ sema2-unused-variable.cpp:46:5: warning: unused variable 'dependent' [-Wunused-v
 sema2-unused-variable.cpp:48:8: warning: unused variable '[first, second]' [-Wunused-variable]
    48 |   auto [first, second] = T{};
       |        ^
+sema2-unused-variable.cpp:82:12: warning: unused variable 'constant' [-Wunused-variable]
+   82 |   Pointing constant(global);
+      |            ^
+sema2-unused-variable.cpp:83:12: warning: unused variable 'automatic' [-Wunused-variable]
+   83 |   Pointing automatic(local);
+      |            ^
+sema2-unused-variable.cpp:100:20: warning: unused variable 'c' [-Wunused-variable]
+  100 |   for (const auto &c : several.held) ++count;
+      |                    ^
 sema2-unused-variable.cpp:56:13: warning: unused variable 'one' [-Wunused-variable]
    56 |   for (auto one : several) count++;
       |             ^
-16 warnings generated.
+sema2-unused-variable.cpp:66:13: warning: unused variable '[first, second]' [-Wunused-variable]
+   66 |   for (auto [first, second] : several) count++;
+      |             ^
+sema2-unused-variable.cpp:92:20: warning: unused variable 'b' [-Wunused-variable]
+   92 |   for (const auto &b : several.held) ++count;
+      |                    ^
+21 warnings generated.
