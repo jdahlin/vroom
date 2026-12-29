@@ -776,6 +776,12 @@ class Lowering
     Optional<Symbol> designated_symbol(ConstantAddress address, Location at);
     Optional<Symbol> temporary_symbol(uint32_t block, Location at);
     void constant_local(Variable v, codegen::gen::FunctionBuilder &b);
+    void store_constant(Variable v, codegen::gen::Value at,
+                        codegen::gen::FunctionBuilder &b);
+    bool is_object_constant(Type type);
+    bool is_kept_constant(Type type);
+    codegen::gen::Value uncaptured_constant(Variable v,
+                                            codegen::gen::FunctionBuilder &b);
     codegen::gen::Value address_value(uint64_t bits, Location at,
                                       codegen::gen::FunctionBuilder &b);
     Symbol constant_object(uint32_t block, uint32_t alignment, Location at);
