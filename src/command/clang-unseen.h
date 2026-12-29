@@ -30,6 +30,8 @@ static constexpr OptionTable unseen_features(
         Row::equals("crash-diagnostics-dir", nullptr),
         /* messages are not broken into lines */
         Row::equals("message-length", nullptr),
+        /* a trap that a handler throws from: clang does nothing with it */
+        Row::toggle("non-call-exceptions", nullptr),
         /* LLVM's values, passes and link-time optimization */
         Row::toggle("discard-value-names", nullptr),
         Row::toggle("split-lto-unit", nullptr),

@@ -44,6 +44,20 @@ static void flexible_arrays(Reading &reading, const Argument &argument)
     reading.family.flexible_array_strictness = strictness;
 }
 
+/* alone: between vectors of integers; -fno-: none */
+static void vector_conversions(Reading &reading, const Argument &argument)
+{
+    frontend::VectorConversions &chosen = reading.family.vector_conversions;
+    if (!argument.on || argument.value == "none")
+        chosen = frontend::VectorConversions::None;
+    else if (argument.value.empty() || argument.value == "integer")
+        chosen = frontend::VectorConversions::Integer;
+    else if (argument.value == "all")
+        chosen = frontend::VectorConversions::All;
+    else
+        reading.value_refuse(argument);
+}
+
 static void address_field_padding(Reading &reading, const Argument &argument)
 {
     uint32_t level = 0;
@@ -494,6 +508,10 @@ static constexpr OptionTable features(
         Row::equals_or_alone(
             "strict-flex-arrays", flexible_arrays, "N",
             "Which last arrays have no known bound: 0 (any) to 3"),
+        Row::equals_or_alone("lax-vector-conversions", vector_conversions,
+                             "all|integer|none",
+                             "Which vectors convert to others of their size")
+            .or_off(),
         Row::equals("macro-prefix-map", shown_prefix, "OLD=NEW",
                     "Show paths in OLD as in NEW in __FILE__"),
         Row::equals("file-prefix-map", file_prefix, "OLD=NEW",

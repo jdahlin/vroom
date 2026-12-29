@@ -12,6 +12,7 @@
 
 #include "common/message.h"
 #include "diag/warning-choice.h"
+#include "frontend/vector-conversions.h"
 
 #include <optional>
 #include <string_view>
@@ -37,6 +38,8 @@ struct FrontEndOptions {
     bool matrix_types = false;
     bool address_field_padding = false; /* -fsanitize-address-field-padding */
     bool new_checked = false;           /* -fcheck-new */
+    frontend::VectorConversions vector_conversions =
+        frontend::VectorConversions::All;
     common::VspanRange<const ModuleSource> modules; /* in order */
     /* implementation limits ([implimits]) */
     std::optional<uint32_t> template_depth;

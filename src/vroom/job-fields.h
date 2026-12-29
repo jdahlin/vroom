@@ -45,8 +45,8 @@ template <class V> void fields_visit(V &visitor, const Target &target)
 template <class V> void fields_visit(V &visitor, const CFamilyOptions &options)
 {
     const auto &[signed_char, short_wchar, trigraphs, extensions, compatibility,
-                 bitfields, declspec, blocks, dollar, flexible_arrays] =
-        options;
+                 bitfields, declspec, blocks, dollar, flexible_arrays,
+                 vector_conversions] = options;
     visitor(Effect::Everything, signed_char);
     visitor(Effect::Everything, short_wchar);
     visitor(Effect::Everything, trigraphs);
@@ -57,6 +57,7 @@ template <class V> void fields_visit(V &visitor, const CFamilyOptions &options)
     visitor(Effect::Everything, blocks);
     visitor(Effect::Everything, dollar);
     visitor(Effect::Everything, flexible_arrays);
+    visitor(Effect::Everything, vector_conversions);
 }
 
 template <class V> void fields_visit(V &visitor, const COptions &options)

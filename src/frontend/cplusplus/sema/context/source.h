@@ -161,6 +161,10 @@ class SourceReader
         return tokens.files.behavior.sized_deallocation.value_or(
             has(LanguageFeature::SizedDeallocation));
     }
+    frontend::VectorConversions vector_conversions() const
+    {
+        return tokens.files.behavior.vector_conversions;
+    }
     void severities_from(DiagnosticConsumer &consumer)
     {
         severities = consumer;

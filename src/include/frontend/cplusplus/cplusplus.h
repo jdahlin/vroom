@@ -23,6 +23,7 @@
 #include "arch/x64/x86features.h"
 #include "common/int128.h"
 #include "diag/warning-choice.h"
+#include "frontend/vector-conversions.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <array>
@@ -162,6 +163,9 @@ struct ImplementationDefinedBehavior {
        delete-expression passes the size ([expr.delete]/10); the edition's
        rule when neither is given */
     Optional<bool> sized_deallocation;
+    /* [impl.clang] -flax-vector-conversions=: Context::vector_bits_convert */
+    frontend::VectorConversions vector_conversions =
+        frontend::VectorConversions::All;
     /* [lex.phases]/1.1: trigraphs are part of the phase 1 mapping before C++17 */
     bool trigraphs = false;
     /* [lex.digraph]/2: and, or, ... are alternative tokens (clang's

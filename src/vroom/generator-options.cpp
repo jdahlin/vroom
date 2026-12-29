@@ -195,6 +195,7 @@ static void language_set(const CompileJob &job, const CompileTarget &target,
         options.ms_bitfields = *family->microsoft_bitfields;
         options.short_wchar = *family->short_wchar;
         options.strict_flex_arrays = family->flexible_array_strictness;
+        options.vector_conversions = family->vector_conversions;
     }
     const bool handles = has_exceptions && !ignores_exceptions;
     options.ignore_exceptions = ignores_exceptions;

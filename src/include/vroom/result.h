@@ -18,6 +18,7 @@
 #include "common/vector.h"
 #include "vroom/diagnostic.h"
 #include "vroom/files.h"
+#include "vroom/scratch-file.h"
 
 namespace vroom
 {
@@ -42,7 +43,7 @@ struct CompileResult {
        Preprocess that failed, the text there is all the same (as clang) */
     common::Owned<common::vector<uint8_t>> output;
     /* what InspectionOptions asked to see beside the output: dumps, reports */
-    common::Owned<common::vector<uint8_t>> listing;
+    ScratchFile listing;
 };
 
 struct LinkResult {
@@ -51,7 +52,7 @@ struct LinkResult {
     /* files alone, by path: not the objects that compiles of this process made */
     Dependencies dependencies;
     /* what LinkOptions::garbage_listed asked for */
-    common::Owned<common::vector<uint8_t>> listing;
+    ScratchFile listing;
 };
 
 struct ArchiveResult {

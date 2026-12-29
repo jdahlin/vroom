@@ -23,7 +23,6 @@
 #include "path.h"
 #include "port/path.h"
 #include "port/sync.h"
-#include "scratch-file.h"
 
 namespace vroom
 {
@@ -113,10 +112,12 @@ struct ScratchStream {
             fclose(stream);
         stream = nullptr;
     }
-    bool read(List<uint8_t> &to)
+    /* what was written, in `to` */
+    bool finish(ScratchFile &to)
     {
         close();
-        return file.read(to);
+        to = std::move(file);
+        return to.map();
     }
 
     ScratchFile file;
@@ -379,7 +380,7 @@ static Status stages_run(Link &link,
     link.messages.give(result.diagnostics);
     link.last_words.give(result.diagnostics);
     const bool is_read =
-        !link.job.options.garbage_listed || link.listing.read(result.listing);
+        !link.job.options.garbage_listed || link.listing.finish(result.listing);
     if (end.how != Ended::ByReturn) {
         /* (a linker's state is guarded by its lock) */
         if (end.held_lock || end.how == Ended::ByBug)

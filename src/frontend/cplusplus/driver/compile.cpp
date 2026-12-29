@@ -878,6 +878,7 @@ static void language_apply(const FrontEndOptions &options,
         behavior.enable_matrix = true;
     behavior.address_field_padding = options.address_field_padding;
     behavior.new_checked = options.new_checked;
+    behavior.vector_conversions = options.vector_conversions;
     if (options.template_depth)
         behavior.template_depth = *options.template_depth;
     if (options.constexpr_depth)

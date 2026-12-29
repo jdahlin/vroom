@@ -30,6 +30,7 @@
 #include <array>
 
 #include "frontend/pp/pp.h"
+#include "frontend/vector-conversions.h"
 #include "arch/x64/tuning.h"
 #include "arch/x64/x86features.h"
 #include "common/span.h"
@@ -706,6 +707,8 @@ struct
     int ms_anon; /* -fms-anonymous-structs / -fms-extensions: "struct S;" members */
     int ms_extensions; /* -fms-extensions (the MSVC target's default): _alloca */
     int strict_flex_arrays; /* -fstrict-flex-arrays=0..3 */
+    frontend::VectorConversions
+        vector_conversions; /* -flax-vector-conversions= */
     int trap_array_bounds; /* -fsanitize=array-bounds -fsanitize-trap=array-bounds */
     int short_wchar; /* -fshort-wchar (always on for Windows: wchar_t is unsigned short) */
     int ms_bitfields; /* -mms-bitfields (the default for Windows): records without gcc_struct get the MS layout */

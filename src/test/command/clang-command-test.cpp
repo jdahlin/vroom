@@ -291,6 +291,8 @@ void machine()
             "the second argument of '-fpatchable-function-entry' must be "
             "smaller than the first argument");
     refuses({"-c", "a.c", "-gdwarf-9"}, "unknown argument: '-gdwarf-9'");
+    refuses({"-c", "a.c", "-flax-vector-conversions=x"},
+            "invalid value 'x' in '-flax-vector-conversions=x'");
     refuses({"-c", "a.c", "-ftrivial-auto-var-init=x"},
             "invalid value 'x' in '-ftrivial-auto-var-init=x'");
 }

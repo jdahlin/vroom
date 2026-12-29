@@ -19,6 +19,7 @@
 
 #include "common/span.h"
 #include "diag/warning-choice.h"
+#include "frontend/vector-conversions.h"
 
 namespace vroom
 {
@@ -85,6 +86,8 @@ struct CFamilyOptions {
     /* which last arrays of a record have no known bound: 0 any, 1 [], [0] and
        [1], 2 [] and [0], 3 [] alone */
     uint8_t flexible_array_strictness = 0;
+    frontend::VectorConversions vector_conversions =
+        frontend::VectorConversions::All;
 };
 
 struct COptions {

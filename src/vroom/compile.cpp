@@ -33,7 +33,6 @@
 #include "obj/obj.h"
 #include "output-files.h"
 #include "path.h"
-#include "scratch-file.h"
 #include "token-inspection.h"
 #include "port/file.h"
 #include "port/path.h"
@@ -115,7 +114,7 @@ struct Compile {
 
     MessageCollector messages;
     LastWords last_words;
-    ScratchFile assembly, listing; /* open when something goes there */
+    ScratchFile assembly; /* open when something goes there */
     LayerOutputs layer_outputs = {.messages = &messages.sink()};
     port::MappedFile source_mapped;
     List<char> source_text; /* padded, when it is read here */
@@ -708,8 +707,8 @@ static Status status_of(const Compile &compile, Ended ended)
 static Status unit_finish(Compile &compile, Ended ended, const StopFlag *stop)
 {
     messages_collect(compile);
-    const bool is_read = !compile.listing.is_open() ||
-                         compile.listing.read(compile.result.listing);
+    const bool is_read =
+        !compile.result.listing.is_open() || compile.result.listing.map();
     Status status = status_of(compile, ended);
     if (status == Status::Ok && !is_read)
         status = refuse(compile.result.diagnostics, Status::SystemFailed,
@@ -774,12 +773,12 @@ static Status stages_run(Compile &compile, const StopFlag *stop,
     if ((makes_text(job) && !compile.assembly.open()) ||
         ((job.inspection != InspectionOptions{} ||
           job.preprocessor.includes_listed) &&
-         !compile.listing.open()))
+         !compile.result.listing.open()))
         return refuse(compile.result.diagnostics, Status::SystemFailed,
                       "scratch-file",
                       {"cannot make a scratch file: ", strerror(errno)});
     compile.layer_outputs.assembly = compile.assembly.descriptor();
-    compile.layer_outputs.listing = compile.listing.descriptor();
+    compile.layer_outputs.listing = compile.result.listing.descriptor();
     if (job.action == CompileAction::Object && !compile.target.is_wasm())
         compile.workspace = workspace_take();
     if (only_assembles)
