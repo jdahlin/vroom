@@ -128,7 +128,7 @@ A case passes when its result matches what is checked in next to it:
 - `diag`: `NAME.stderr` snapshots (text, JSON, SARIF).
 - shape suites (`asm-shape`, `vir-shape`, `vir-vectorize`): `CHECK`-style lines
   inside the source.
-- clang-derived facts (`sema2`, `x86-intrinsics`, `vas-obj`, ...): TSVs,
+- clang-derived facts (`sema`, `x86-intrinsics`, `vas-obj`, ...): TSVs,
   hashes or objects recorded by `vtest --snapshot NAME`, a developer-only step
   that is the one place clang runs.
 
@@ -234,7 +234,7 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 | Area | Suites |
 | --- | --- |
 | C programs | `vcc` (ours), `gcc`, `gcc-dg`, `gcc-execute`, `tcc`, `inline`, `alias`, `bitint`, `atomic`, `volatile`, `stress` |
-| C++ | `cxx-run`, `sema2`, `sema2-growth`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-modules`, `cxx-modules-refused`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-target` |
+| C++ | `cxx-run`, `sema`, `sema-growth`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-modules`, `cxx-modules-refused`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-target` |
 | ABI and exceptions | `abi`, `cxx-abi`, `eh`, `eh-lsda`, `bflayout`, `ldconst` |
 | Run-time library and headers | `own-toolchain` |
 | VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `vir-run-check`, `vir-mutate`, `vir-slots`, `vir-random`, `asm-shape`, `asm-random`, `opt-debug` |
@@ -314,9 +314,9 @@ build/linux/src/vtest volatile|explain|vtest-self   # volatile loads/stores kept
 vtest eh-lsda [-O L]          # the C++ tests' .gcc_except_table at -O0 as structure (handlers per function) = clang++'s (src/test/eh/NAME.lsda, `vtest --snapshot eh-lsda` retakes them), and the `// eh-prebuilt:` / `// eh-refused:` -fvir-report markers (<1 s)
 build/linux/src/vtest stress -j 6 [-k v++/]   # pathological inputs fail cleanly
 src/scripts/cxx-pp.py -j 6 [-v] [PAT]     # C++ front end phase 4 (v++ -fcxx-dump=tokens) vs clang -cc1 on clang's Preprocessor tests: tokens, diagnostics, -dM (~2 min)
-vtest --snapshot sema2            # developer-only, run rarely: records clang's error lines again (LLVM=DIR; src/scripts/sema2-oracle.py)
+vtest --snapshot sema            # developer-only, run rarely: records clang's error lines again (LLVM=DIR; src/scripts/sema-oracle.py)
 build/linux/src/vtest cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-requires: cpu=, os=, os!=; `vtest --tests -L vtest` runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
-build/linux/src/vtest sema2   # clang's C++20 tests and ours: the error lines against clang's recorded ones (src/test/cxx/sema/clang-oracle.tsv); an error clang has not is one the test's expected-error names, and any other difference says `/*% differs why=... */` in the test's copy in src/test/cxx/sema2/clang, and fails when it is needed no more
+build/linux/src/vtest sema   # clang's C++20 tests and ours: the error lines against clang's recorded ones (src/test/cxx/sema/clang-oracle.tsv); an error clang has not is one the test's expected-error names, and any other difference says `/*% differs why=... */` in the test's copy in src/test/cxx/sema/clang, and fails when it is needed no more
 build/linux/src/vtest cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++'s (checked in: src/test/cxx/depfile), the job run from another directory (<0.1 s)
 cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc
 build/linux/src/vtest cxx-include-guard   # the C++ preprocessor's multiple-include guard skip: src/test/cxx/include-guard, tokens and diagnostics = clang -E -P's (main.expect, checked in; <0.1 s)
@@ -334,7 +334,7 @@ vtest --check spec-refs [--rules CLAUSE]   # citations, quoted grammar, [abi:...
 build/linux/src/vtest cxx-spec [-k PAT] # vcc against the standard's own verdicts on its examples (work/spec/conformance-examples, the verdict lines in src/test/cxx/spec/n4861, doc/PLAN-spec-examples.md): every one must be right (~3 s)
 vtest --gen spec-examples [--draft D]; src/tools/gen-spec-examples.py [--draft D] [--check]   # work/spec/cxx-spec's examples (the first writes the tests, no clang; the second chooses wrappings with clang++-23): manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
 vtest --check cxx-spec-anchors --check   # no analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.] (<1 s)
-build/linux/src/vtest --check cxx-record-writers   # sema2's owned records are written by their owner alone (doc/STYLE-sema.md) (<1 s)
+build/linux/src/vtest --check cxx-record-writers   # sema's owned records are written by their owner alone (doc/STYLE-sema.md) (<1 s)
 build/linux/src/vtest --check arenas   # no bump allocator written by hand (the linked header of its blocks): common/region.h (over reserved address space) and common/block-arena.h (takes blocks as it fills); exceptions in src/bin/vtest/check-arenas.cpp (<1 s)
 build/linux/src/vtest --check arrays   # no array grown by hand (realloc, a capacity that doubles): common/vector.h has the only one; the exceptions, each with how many and why, are in src/bin/vtest/check-arrays.cpp (<1 s)
 build/linux/src/vtest --check buffers   # no byte or text buffer written by hand (a structure of a char or uint8_t pointer and a capacity) and no loop over short writes: common/buffer.h and port/file.h's file_write_all; exceptions in src/bin/vtest/check-buffers.cpp (<1 s)

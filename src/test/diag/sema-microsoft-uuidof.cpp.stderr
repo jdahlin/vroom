@@ -1,0 +1,50 @@
+sema-microsoft-uuidof.cpp:5:22: error: you need to include <guiddef.h> before using the '__uuidof' operator [ext:microsoft_uuidof]
+    5 | const auto &before = __uuidof(None);
+      |                      ^
+sema-microsoft-uuidof.cpp:21:20: error: cannot call operator __uuidof on a type with no GUID [ext:microsoft_uuidof]
+   21 | const auto &none = __uuidof(None);
+      |                    ^
+sema-microsoft-uuidof.cpp:22:23: error: cannot call operator __uuidof on a type with no GUID [ext:microsoft_uuidof]
+   22 | const auto &derived = __uuidof(Derived);
+      |                       ^
+sema-microsoft-uuidof.cpp:23:27: error: cannot call operator __uuidof on a type with no GUID [ext:microsoft_uuidof]
+   23 | const auto &fundamental = __uuidof(int);
+      |                           ^
+sema-microsoft-uuidof.cpp:24:19: error: cannot call operator __uuidof on a type with no GUID [ext:microsoft_uuidof]
+   24 | const auto &one = __uuidof(1);
+      |                   ^
+sema-microsoft-uuidof.cpp:25:21: error: cannot call operator __uuidof on a type with no GUID [ext:microsoft_uuidof]
+   25 | const auto &twice = __uuidof(A **);
+      |                     ^
+sema-microsoft-uuidof.cpp:26:23: error: cannot call operator __uuidof on a type with multiple GUIDs [ext:microsoft_uuidof]
+   26 | const auto &several = __uuidof(Holder<A, B>);
+      |                       ^
+sema-microsoft-uuidof.cpp:27:19: error: cannot call operator __uuidof on a type with no GUID [ext:microsoft_uuidof]
+   27 | const auto &own = __uuidof(Own<int>);
+      |                   ^
+sema-microsoft-uuidof.cpp:33:65: error: uuid does not match previous declaration [ext:microsoft_declspec]
+   33 | struct __declspec(uuid("20000000-0000-0000-C000-000000000047")) A;
+      |                                                                 ^
+sema-microsoft-uuidof.cpp:11:65: note: previous declaration is here
+   11 | struct __declspec(uuid("10000000-0000-0000-C000-000000000046")) A {
+      |                                                                 ^
+sema-microsoft-uuidof.cpp:35:19: error: uuid attribute contains a malformed GUID [ext:microsoft_declspec]
+   35 | struct __declspec(uuid("20000000-0000-0000-C000")) Short;
+      |                   ^
+sema-microsoft-uuidof.cpp:36:19: error: uuid attribute contains a malformed GUID [ext:microsoft_declspec]
+   36 | struct __declspec(uuid("{20000000-0000-0000-C000-000000000046")) Brace;
+      |                   ^
+sema-microsoft-uuidof.cpp:37:19: error: uuid attribute contains a malformed GUID [ext:microsoft_declspec]
+   37 | struct __declspec(uuid("2000000g-0000-0000-C000-000000000046")) Digit;
+      |                   ^
+sema-microsoft-uuidof.cpp:38:19: error: expected string literal as argument of 'uuid' attribute [ext:microsoft_declspec]
+   38 | struct __declspec(uuid(3)) Number;
+      |                   ^
+sema-microsoft-uuidof.cpp:30:12: error: cannot call operator __uuidof on a type with no GUID [ext:microsoft_uuidof]
+   30 |     return __uuidof(T);
+      |            ^
+   31 | }
+   32 | const auto &instantiated = of<None>();
+      |                            - in instantiation of function template specialization 'of<None>' requested here
+sema-microsoft-uuidof.cpp:32:28: note: in instantiation of function template specialization 'of<None>' requested here
+14 errors generated.

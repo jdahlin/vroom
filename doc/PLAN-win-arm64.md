@@ -15,7 +15,7 @@ Microsoft's documents decide; clang is the reference where they are silent.  Cod
 - [PE Format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format): the machine type, relocations, directories
 
 Arguments follow AAPCS64 but for the rules below (`arch/a64/vir/calling-convention.cpp`,
-`frontend/cplusplus/sema2/lower/objects.cpp`).
+`frontend/cplusplus/sema/lower/objects.cpp`).
 
 | | Windows on arm64 |
 |---|---|

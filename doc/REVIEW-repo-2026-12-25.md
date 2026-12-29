@@ -136,7 +136,7 @@ Then, as housekeeping with a large effect on every later review: rewrite
 ### High
 
 **D1. The back half of the C++ front end exists twice.**  CONFIRMED at file
-level; the migration itself is KNOWN (`doc/PLAN-sema2-migration.md`,
+level; the migration itself is KNOWN (`doc/PLAN-sema-migration.md`,
 "Switching").
 `driver/job.cpp:146-160` picks one analysis per unit.  Behind the old one:
 `frontend/cplusplus/emit/` (9.5k), `vir-build/` (18.4k), `abi/` (10.5k).
@@ -165,7 +165,7 @@ candidate, discarded, and resolved again to apply it.**  CONFIRMED.
 `UserConversionRules::to_class` from scratch;
 `rules/overload/list-conversion-sequence.cpp:104-141` (`list_object`) ranks
 by running `list_initialize` under a `Diagnostics::Trap` and returns only
-the function.  Breaks invariant 2 of `doc/PLAN-sema2.md` ("each conversion
+the function.  Breaks invariant 2 of `doc/PLAN-sema.md` ("each conversion
 classified once and its result kept"); ranking and application read
 different flags (`constructor-call.cpp:920` mutates one by hand), so they
 can disagree.  Fix: `convert_argument` applies `sequence.by` +
@@ -249,7 +249,7 @@ Fix: a guard object for (a); the shared steps into
 **D9. sema2: reference binding has a third decider.**  CONFIRMED.  The
 first two (`rules/overload/implicit-conversion-sequence.cpp:262-351`,
 `rules/initialization/initialization.cpp:1529-1645`) are KNOWN
-(`doc/PLAN-sema2.md`, "One authority per semantic question").  Not in the
+(`doc/PLAN-sema.md`, "One authority per semantic question").  Not in the
 plan: `rules/expression/pointer-casts.cpp:345-503` (`reference_cast`),
 which also runs the whole binding twice (`:486-489`).  Likewise
 `copy_initialize` (`initialization.cpp:637-761`) re-derives which standard
@@ -392,7 +392,7 @@ and `-fcxx-prefix=`.**  CONFIRMED (`driver/job.cpp:146-160`).  sema2 runs
 only for C++20 and later, on Linux, without debug information, without a
 prefix and without `-fcxx-dump=`.  Everything else is the old analysis:
 older editions, every debug build, `vbuild`'s prefixes, Windows and Darwin.
-The switch criteria are KNOWN (`doc/PLAN-sema2-migration.md`, "Switching").
+The switch criteria are KNOWN (`doc/PLAN-sema-migration.md`, "Switching").
 Not recorded: the consequence for mixed links.  A debug and a release
 object of the same source come from different manglers (the plan's own
 "wrong symbols" lists differ per analysis: TODO R24-110, R24-126) and
@@ -422,7 +422,7 @@ sections from the tree; one page.
 **A3. sema2's god objects.**  CONFIRMED.  One of the four is KNOWN.
 - `class Context`, `sema2/context/context.h:150-2001`: 1,851 lines, 55
   `OwnedArray` members, about 76 scalar state fields, 17 friends; rules
-  assign its fields directly 71 times.  `doc/PLAN-sema2.md` says its parts
+  assign its fields directly 71 times.  `doc/PLAN-sema.md` says its parts
   "stay one class until a rule needs them apart"; that point has passed.
 - `class Lowering`, `sema2/lower/lowering.h:100-1601`: one class across 25
   files, about 75 state members, per-unit and per-function state mixed
@@ -433,7 +433,7 @@ sections from the tree; one page.
 - `TemplateRules` + `Substitution` (`rules/template/templates.h:194-1426`)
   have the shape the plan criticises in `DeclarationRules` and no plan
   names them.  `DeclarationRules` itself is KNOWN
-  (`doc/PLAN-sema2-declarations.md`, D2-D7 not started); its header has
+  (`doc/PLAN-sema-declarations.md`, D2-D7 not started); its header has
   grown from the 1,436 lines the plan records to 1,791.
 Fix, smallest first: a `FunctionState` struct inside `Lowering`; the
 warning walker and constant helpers out of `InitializationRules`;
@@ -1125,7 +1125,7 @@ multiplier.
   of every included header.  CONFIRMED mechanism.  Dies with sema1.
 - **P15.** Rust trait resolution: see P21 (second pass, confirmed, high).
 - **P16. sema2 is not yet faster than sema1.**  KNOWN
-  (`doc/PLAN-sema2-migration.md`: Skia 1,209 G instructions against
+  (`doc/PLAN-sema-migration.md`: Skia 1,209 G instructions against
   1,103 G; TODO R24-129: `<chrono>` 3.71 G against 2.03 G).  P1 and P5 to
   P10 are candidate causes; none was measured.
 

@@ -63,7 +63,7 @@ flags (`-O3`), by a `v++` of 28 December and by clang 23.  Counted in the disass
 - **Failure paths are not shared**: `json-parser` and `scavenger` have 1,505 calls of
   `__libcpp_verbose_abort`, clang's 139.  No pass merges equal blocks.
 - **Branch hints do not reach VIR.**  `VirInsnFlagLikely` and `Unlikely` exist, but neither C's walker nor
-  sema2 sets them from `__builtin_expect` or `[[likely]]`; `vir/layout.cpp` is their only reader.
+  sema sets them from `__builtin_expect` or `[[likely]]`; `vir/layout.cpp` is their only reader.
   `cold-blocks` is the last row, so the inliner and the passes before it do not know what is cold.
 - **Fetching instructions costs**: `d8` built on 23 December, on a short script of parsing, JSON,
   regular expressions and garbage collection, loses 33% of its dispatch slots to the front end of the
@@ -175,9 +175,9 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
 
 ### CA2: cold code
 
-- **Done**: sema2 sets the branch flags from `__builtin_expect`, `[[likely]]` and `[[unlikely]]` of an `if`.  Not
+- **Done**: sema sets the branch flags from `__builtin_expect`, `[[likely]]` and `[[unlikely]]` of an `if`.  Not
   taken: `__builtin_expect_with_probability`, the attributes on loops and `case` labels, and C's walker (legacy).
-- **Done**: `cold-blocks` runs when sema2 is done with a function, so coldness is known before inlining, a copy
+- **Done**: `cold-blocks` runs when sema is done with a function, so coldness is known before inlining, a copy
   keeps its marks, and again at the end for the layout.  A block is cold behind an unlikely branch too.
 - **Done**: in a cold block the inliner takes only what is about the size of its call
   (`INLINE_COST_COLD_MAX`), and the vectorizer and the two loop unrollers with branches or two rounds nothing.
@@ -286,7 +286,7 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   clang's, moves 1.50, instructions 1.29.  What is left is in slots with several stores and a load in many places: the
   marking loop inlined whole (a sixth of `mark-compact`), and slots that clang promotes (CA4).
 
-- **Done**: jumps out of a scope that go to one place destroy its objects on one path (`leave_by_gotos` in sema2's
+- **Done**: jumps out of a scope that go to one place destroy its objects on one path (`leave_by_gotos` in sema's
   lowering): every `return`, `break` and `continue` had a copy of the destructors of all that was alive.  Three functions
   with early returns made 13 destructor calls, now 6 (clang 5).  `runtime-object` 1.37 to 1.20 times clang's
   instructions, `js-objects` 1.26 to 1.23, ten files 1.29 to 1.28.

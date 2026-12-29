@@ -1,0 +1,31 @@
+sema-constexpr-limits.cpp:19:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   19 | static_assert(alternate(650000) == 325000);
+      |               ^ in call to 'alternate(650000)'
+sema-constexpr-limits.cpp:9:9: note: constexpr evaluation hit maximum step limit; possible infinite loop?
+    9 |         sum += i & 1;
+      |         ^
+sema-constexpr-limits.cpp:19:15: note: in call to 'alternate(650000)'
+sema-constexpr-limits.cpp:21:15: error: static assertion expression is not an integral constant expression [dcl.pre]
+   16 |     return 1 + nested(n - 1);
+      |                - constexpr evaluation exceeded maximum depth of 6 calls
+      |                |
+      |                in call to 'nested(1)'
+      |                |
+      |                in call to 'nested(2)'
+      |                |
+      |                in call to 'nested(3)'
+      |                |
+      |                in call to 'nested(4)'
+      |                |
+      |                in call to 'nested(5)'
+  ...
+   21 | static_assert(nested(6) == 6);
+      |               ^ in call to 'nested(6)'
+sema-constexpr-limits.cpp:16:16: note: constexpr evaluation exceeded maximum depth of 6 calls
+sema-constexpr-limits.cpp:16:16: note: in call to 'nested(1)'
+sema-constexpr-limits.cpp:16:16: note: in call to 'nested(2)'
+sema-constexpr-limits.cpp:16:16: note: in call to 'nested(3)'
+sema-constexpr-limits.cpp:16:16: note: in call to 'nested(4)'
+sema-constexpr-limits.cpp:16:16: note: in call to 'nested(5)'
+sema-constexpr-limits.cpp:21:15: note: in call to 'nested(6)'
+2 errors generated.

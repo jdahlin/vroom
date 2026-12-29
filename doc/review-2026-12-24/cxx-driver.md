@@ -112,7 +112,7 @@ cxx-unsupported ask for the old one). The old analysis still compiles every C++1
   recorded nowhere;
 - what is left for it on Linux: `-g` suites, cxx-prefix (object equality at -O1), claims/dumps (no code),
   cxx-apple (compile only), the macOS job (not required) and whatever packages build as C++17.
-Partly KNOWN: doc/PLAN-sema2-migration.md "Switching" records the decision and that sema1's later fixes
+Partly KNOWN: doc/PLAN-sema-migration.md "Switching" records the decision and that sema1's later fixes
 must be looked for in sema2, not the lost coverage. Smallest fix: one CI row
 `vtest cxx-run -O 0 --vflags -fno-sema2` (and cxx-abi, cxx-mangle-unit) until `sema/` is removed.
 CONFIRMED by reading the suites and CI table; not determinable by reading: which analysis each test ran
@@ -121,7 +121,7 @@ under when its commit was verified.
 **CX8 (medium, KNOWN/decided) `-g` selects another front end** (`job.cpp:149`, `:493
 old_for_debug_info`). A project's debug and release objects come from two analyses with different
 accepted language, refusals and symbols; the repo's own rule for C is ".text unchanged under -g". Recorded
-as a decision of 2026-12-24 in PLAN-sema2-migration.md; 6353bbf313 adds a closing note when the old one
+as a decision of 2026-12-24 in PLAN-sema-migration.md; 6353bbf313 adds a closing note when the old one
 refuses. Listed because it multiplies CX7.
 
 **CX9 (medium) The parser decides which GNU attributes analysis sees from clang's per-target capability

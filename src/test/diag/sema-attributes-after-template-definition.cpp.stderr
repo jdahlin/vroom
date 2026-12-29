@@ -1,0 +1,18 @@
+sema-attributes-after-template-definition.cpp:7:20: warning: attribute declaration must precede definition [-Wignored-attributes]
+    5 | template <class T> struct Plain {
+      |                           - previous definition is here
+    6 | };
+    7 | template <class T> struct __attribute__((visibility("default"))) Plain;
+      |                    ^
+sema-attributes-after-template-definition.cpp:5:27: note: previous definition is here
+sema-attributes-after-template-definition.cpp:8:20: warning: attribute declaration must precede definition [-Wignored-attributes]
+    5 | template <class T> struct Plain {
+      |                           - previous definition is here
+  ...
+    8 | template <class T> struct __attribute__((type_visibility("default"))) Plain;
+      |                    ^
+sema-attributes-after-template-definition.cpp:5:27: note: previous definition is here
+sema-attributes-after-template-definition.cpp:12:20: error: visibility does not match previous declaration [ext:gnu_attributes]
+   12 | template <class T> struct __attribute__((visibility("hidden"))) Same;
+      |                    ^
+2 warnings and 1 error generated.

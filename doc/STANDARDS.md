@@ -26,7 +26,7 @@ for any other standard below.
 
 | Standard | Code | Citations | Tests |
 | --- | --- | --- | --- |
-| C++20 (n4861), `work/spec/cxx-spec/` | `frontend/cplusplus/` (parser, sema2) | dense: ~3300 files carry `[x.y]` labels | `cxx-spec-refs`, `cxx-spec-anchors`, `cxx-spec-conformance` (the standard's own examples, expectations in `src/test/cxx/spec/n4861`), `sema2` (vs clang's SemaCXX, SemaTemplate), `cxx-run`, `cxx-syntax-conformance` |
+| C++20 (n4861), `work/spec/cxx-spec/` | `frontend/cplusplus/` (parser, sema) | dense: ~3300 files carry `[x.y]` labels | `cxx-spec-refs`, `cxx-spec-anchors`, `cxx-spec-conformance` (the standard's own examples, expectations in `src/test/cxx/spec/n4861`), `sema` (vs clang's SemaCXX, SemaTemplate), `cxx-run`, `cxx-syntax-conformance` |
 | C11 / GNU C (clang's layout and constant rules) | `frontend/c/` (legacy) | sparse: 15 files cite section numbers; no C standard text in `work/spec` | `vcc-sema`, `vcc-ctests` (gcc-torture, tcc-tests2, c90, c-testsuite) |
 | Preprocessor (C and C++ phase 4) | `frontend/pp/`, `frontend/lex/` | by clang parity, not by clause | `vtest cxx-include-guard`, fuzzing |
 | clang/GCC builtins, attributes | `frontend/*/`, `arch/*/codegen/` | `[ext:]` in C++ only | `vcc-builtins.py`, `vtest x86-intrinsics`, `vtest bitint` |
@@ -35,8 +35,8 @@ for any other standard below.
 
 | Standard | Code | Citations | Tests |
 | --- | --- | --- | --- |
-| Itanium C++ ABI (`work/spec/itanium-abi-*.tsv`) | `frontend/cplusplus/sema2/lower/` (`mangling*.cpp`), class layout, vtables, RTTI, EH lowering | dense in the mangler (`[abi:]`); thinner in layout, vtable, ctor/dtor variants | `cxx-mangle-unit`, `cxx-mangle` (clang's mangling tests), `cxx-mangle-same`, `vcc-abi` (C++ in `src/test/cxx/abi`) |
-| Microsoft C++ layout (no mangling or code now) | `frontend/cplusplus/sema2/context/microsoft-layout.cpp` | `doc/SPEC-msvc-mangling.md`, `doc/SPEC-msvc-layout.md` are our own write-ups, not a vendor spec | `src/test/cxx/layout-ms` |
+| Itanium C++ ABI (`work/spec/itanium-abi-*.tsv`) | `frontend/cplusplus/sema/lower/` (`mangling*.cpp`), class layout, vtables, RTTI, EH lowering | dense in the mangler (`[abi:]`); thinner in layout, vtable, ctor/dtor variants | `cxx-mangle-unit`, `cxx-mangle` (clang's mangling tests), `cxx-mangle-same`, `vcc-abi` (C++ in `src/test/cxx/abi`) |
+| Microsoft C++ layout (no mangling or code now) | `frontend/cplusplus/sema/context/microsoft-layout.cpp` | `doc/SPEC-msvc-mangling.md`, `doc/SPEC-msvc-layout.md` are our own write-ups, not a vendor spec | `src/test/cxx/layout-ms` |
 | AAPCS64 and Apple arm64 | `arch/a64/codegen/` (`calls`), `arch/a64/vir/calling-convention.cpp` | 33 files mention AAPCS | `vtest abi` (vcc caller and callee, arm64 with `VTEST_QEMU=1`), `vtest bitint` |
 | System V x86-64 | `arch/x64/codegen/abi.cpp`, `arch/x64/vir/` | 46 files mention SysV | `vtest abi`, `vtest cxx-abi` |
 | Microsoft ARM64 ABI and exception handling | `arch/a64/vir/calling-convention.cpp`, `arch/a64/codegen/frame-windows.cpp`, `platform/win/unwind-arm64.cpp` | by document title ([PLAN-win-arm64.md](PLAN-win-arm64.md)) | `asm-shape/arm64-windows-*`, `vas-obj` `winarm64-*`, `driver-windows-arm64-image` |

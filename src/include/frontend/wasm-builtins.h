@@ -1,7 +1,7 @@
 /*
  * wasm-builtins.h: clang's __builtin_wasm_ functions, sorted by name: the
  * signature in the letters of cc::builtin_signature_type (the C front end)
- * and signature_type (sema2), and the instruction each is, by its place in
+ * and signature_type (sema), and the instruction each is, by its place in
  * arch/wasm/vector-operators.h.  The types were taken from clang 23 once.
  * Not here, and so unknown: loadf16_f32, storef16_f32, the function
  * references' and tables', and rethrow.

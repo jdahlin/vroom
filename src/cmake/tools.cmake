@@ -23,7 +23,7 @@ list(FILTER vtest_check_files EXCLUDE REGEX "check-forked-") # (the two ways to 
 set(vtest_files bin/vtest/vtest.cpp bin/vtest/fpu-state.cpp bin/vtest/asm-shapes.cpp bin/vtest/suite.cpp bin/vtest/run-record.cpp
     bin/vtest/named-run.cpp bin/vtest/test-list.cpp bin/vtest/text.cpp bin/vtest/cli.cpp bin/vtest/option.cpp bin/vtest/fixture.cpp bin/vtest/collector.cpp bin/vtest/directive.cpp bin/vtest/vir-diff.cpp bin/vtest/vir-functions.cpp bin/vtest/virtest-text.cpp
     bin/vtest/run-definitions.cpp bin/vtest/collect.cpp bin/vtest/host.cpp bin/vtest/wasm-target.cpp bin/vtest/wasm-module.cpp bin/vtest/host-cpu.cpp
-  bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/verify-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/object-check.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema2-inventory.cpp
+  bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/verify-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/object-check.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema-inventory.cpp
   ${vtest_suite_files} ${vtest_check_files})
 if(MSVC)
   # (vtest reads ELF objects and images through include/host-elf/elf.h; the suites of Linux's process model are left out)
@@ -153,11 +153,11 @@ vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main lex lib ${
 vcc_objects(windows_arm64_image_test_main SOURCES test/driver/windows-arm64-image-test.cpp)
 vcc_tool(windows-arm64-image-test HOST_LIBS OBJECTS windows_arm64_image_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   ${LD_LIB} ld_files LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
-# sema2-model-test: sema2's storage checks that only a failing program reaches
-vcc_objects(sema2_model_test_main SOURCES test/cxx/sema2-model-test.cpp
-  test/cxx/sema2-model-test-main.cpp)
-vcc_cxx_module_users(cplusplus sema2_model_test_main)
-vcc_tool(sema2-model-test HOST_LIBS OBJECTS sema2_model_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+# sema-model-test: sema's storage checks that only a failing program reaches
+vcc_objects(sema_model_test_main SOURCES test/cxx/sema-model-test.cpp
+  test/cxx/sema-model-test-main.cpp)
+vcc_cxx_module_users(cplusplus sema_model_test_main)
+vcc_tool(sema-model-test HOST_LIBS OBJECTS sema_model_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # vroom-library-test: the library's planning and defaults, and that a stub says so
 vcc_objects(vroom_library_test_main SOURCES test/vroom/library-test.cpp)

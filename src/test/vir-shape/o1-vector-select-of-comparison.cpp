@@ -1,5 +1,5 @@
 // A vector conditional whose condition is a comparison: its lanes are 0 or all ones already, and
-// are not compared with zero again (sema2/lower/vectors.cpp, lanes_are_masks).  Arm64 has the four
+// are not compared with zero again (sema/lower/vectors.cpp, lanes_are_masks).  Arm64 has the four
 // lanes one by one; the comparison was made eight times.
 // ROW: none
 // TARGETS: a64

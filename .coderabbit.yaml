@@ -64,13 +64,13 @@ reviews:
       instructions: |
         Written against the C++ standard (n4861): analysis cites
         [label]/paragraph; clang-specific behaviour is marked [ext:NAME] or
-        [impl.]. Parser files never include sema2/. Allocation goes through
+        [impl.]. Parser files never include sema/. Allocation goes through
         owned.h (no malloc/free/strdup). Unsupported constructs are a
         refusal with a reason, not a silent fallback. Check citations match
         the code's behaviour.
-    - path: "src/frontend/cplusplus/sema2/**"
+    - path: "src/frontend/cplusplus/sema/**"
       instructions: |
-        Apply doc/STYLE-sema.md to sema2 changes. Treat the following as
+        Apply doc/STYLE-sema.md to sema changes. Treat the following as
         review criteria even when the code passes lint. Report concrete
         violations introduced by the diff, naming the affected rule and
         the smallest useful fix. Skip cosmetic suggestions.
@@ -79,7 +79,7 @@ reviews:
         - Check layer boundaries even through transitive includes. Rules
           use grammar views and typed model queries. Flag token decoding,
           positional syntax access and raw table walks in rules. Lowering
-          consumes resolved meaning. Only sema2.cpp joins rules and lowering.
+          consumes resolved meaning. Only sema.cpp joins rules and lowering.
         - Before accepting a new Context method, ask which object or
           operation owns the decision. Queries and mutations of an entity
           go on its handle (a const method taking Context&, defined in
@@ -112,7 +112,7 @@ reviews:
         - Flag new repeated scope scans, hidden linear size queries and
           per-element allocation in hot paths. For changed behavior, identify
           missing regression cases with a concrete input and expected outcome.
-    - path: "src/test/cxx/sema2-model-test.cpp"
+    - path: "src/test/cxx/sema-model-test.cpp"
       instructions: |
         Apply the testing guidance in doc/STYLE-sema.md. Check owner identity,
         invalid access and growth when relevant. In expected-failure tests,

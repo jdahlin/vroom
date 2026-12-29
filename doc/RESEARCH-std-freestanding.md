@@ -70,14 +70,14 @@ What stays banned, and why:
     it where it is used: Apple's libc++ only declares it elsewhere.
 
 14. `<variant>`: a value that is one of several kinds
-    (`sema2/lower/symbol-name.h`: Itanium's mangler or Microsoft's).  It
+    (`sema/lower/symbol-name.h`: Itanium's mangler or Microsoft's).  It
     never allocates.  `std::get` and `visit` throw `bad_variant_access`,
     which needs the C++ library at the link: use `get_if`.
 
 C++23's `std::byteswap` (in `<bit>`) replaces `__builtin_bswap*`; v++
 compiles it against libc++.  Not allowed yet: `<span>` (v++ parses it
 since 2026-12; `CheckedSpan` checks its index, span does not),
-`<expected>` (v++ parses it; sema2 found no use, doc/PLAN-sema2.md
+`<expected>` (v++ parses it; sema found no use, doc/PLAN-sema.md
 "Standard library facilities"), `<numeric>` (nothing uses it, though it
 would be harmless).
 

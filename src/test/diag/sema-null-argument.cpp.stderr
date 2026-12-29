@@ -1,0 +1,46 @@
+sema-null-argument.cpp:7:6: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+    7 |   a1(nullptr);
+      |      ^
+sema-null-argument.cpp:8:9: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+    8 |   a2(1, nullptr);
+      |         ^
+sema-null-argument.cpp:9:16: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+    9 |   b2(1, nullptr);
+      |                ^
+sema-null-argument.cpp:10:6: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   10 |   c1(nullptr);
+      |      ^
+sema-null-argument.cpp:11:7: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   11 |   S x(nullptr);
+      |       ^
+sema-null-argument.cpp:12:10: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   12 |   S y(1, nullptr);
+      |          ^
+sema-null-argument.cpp:13:5: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   13 |   S w('a', nullptr);
+      |     ^
+sema-null-argument.cpp:14:5: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   14 |   s(nullptr);
+      |     ^
+sema-null-argument.cpp:15:7: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   15 |   s + nullptr;
+      |       ^
+sema-null-argument.cpp:16:5: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   16 |   S{nullptr};
+      |     ^
+sema-null-argument.cpp:23:14: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   23 |   s.m(nullptr);
+      |              ^
+sema-null-argument.cpp:24:7: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   24 |   s.n(0);
+      |       ^
+sema-null-argument.cpp:25:5: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   25 |   M t(nullptr);
+      |     ^
+sema-null-argument.cpp:26:7: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   26 |   s.q(nullptr);
+      |       ^
+sema-null-argument.cpp:27:8: warning: null passed to a callee that requires a non-null argument [-Wnonnull]
+   27 |   M::s(0);
+      |        ^
+15 warnings generated.

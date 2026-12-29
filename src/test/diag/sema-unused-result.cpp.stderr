@@ -1,0 +1,226 @@
+sema-unused-result.cpp:11:3: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   11 |   f(); g(); h(); h2(); h3();
+      |   ^
+sema-unused-result.cpp:11:8: warning: ignoring return value of function declared with 'nodiscard' attribute: because [-Wunused-result]
+   11 |   f(); g(); h(); h2(); h3();
+      |        ^
+sema-unused-result.cpp:11:13: warning: ignoring return value of function declared with 'warn_unused_result' attribute [-Wunused-result]
+   11 |   f(); g(); h(); h2(); h3();
+      |             ^
+sema-unused-result.cpp:11:18: warning: ignoring return value of function declared with 'gnu::warn_unused_result' attribute [-Wunused-result]
+   11 |   f(); g(); h(); h2(); h3();
+      |                  ^
+sema-unused-result.cpp:11:24: warning: ignoring return value of function declared with 'clang::warn_unused_result' attribute [-Wunused-result]
+   11 |   f(); g(); h(); h2(); h3();
+      |                        ^
+sema-unused-result.cpp:12:3: warning: ignoring return value of type 'T' declared with 'nodiscard' attribute [-Wunused-value]
+   12 |   t(); r(); e(); tr(); tp(); p(); c();
+      |   ^
+sema-unused-result.cpp:12:8: warning: ignoring return value of type 'R' declared with 'nodiscard' attribute: why [-Wunused-value]
+   12 |   t(); r(); e(); tr(); tp(); p(); c();
+      |        ^
+sema-unused-result.cpp:12:13: warning: ignoring return value of type 'E' declared with 'nodiscard' attribute [-Wunused-value]
+   12 |   t(); r(); e(); tr(); tp(); p(); c();
+      |             ^
+sema-unused-result.cpp:12:30: warning: ignoring return value of function declared with pure attribute [-Wunused-value]
+   12 |   t(); r(); e(); tr(); tp(); p(); c();
+      |                              ^
+sema-unused-result.cpp:12:35: warning: ignoring return value of function declared with const attribute [-Wunused-value]
+   12 |   t(); r(); e(); tr(); tp(); p(); c();
+      |                                   ^
+sema-unused-result.cpp:13:3: warning: ignoring temporary created by a constructor declared with 'nodiscard' attribute [-Wunused-value]
+   13 |   C(); C(1); C(1l); C{}; T(); T{}; R{}; new C; static_cast<C>(1); (C)1;
+      |   ^
+sema-unused-result.cpp:13:8: warning: ignoring temporary created by a constructor declared with 'nodiscard' attribute: x [-Wunused-value]
+   13 |   C(); C(1); C(1l); C{}; T(); T{}; R{}; new C; static_cast<C>(1); (C)1;
+      |        ^
+sema-unused-result.cpp:13:21: warning: ignoring temporary created by a constructor declared with 'nodiscard' attribute [-Wunused-value]
+   13 |   C(); C(1); C(1l); C{}; T(); T{}; R{}; new C; static_cast<C>(1); (C)1;
+      |                     ^
+sema-unused-result.cpp:13:26: warning: ignoring temporary of type 'T' declared with 'nodiscard' attribute [-Wunused-value]
+   13 |   C(); C(1); C(1l); C{}; T(); T{}; R{}; new C; static_cast<C>(1); (C)1;
+      |                          ^
+sema-unused-result.cpp:13:31: warning: ignoring temporary of type 'T' declared with 'nodiscard' attribute [-Wunused-value]
+   13 |   C(); C(1); C(1l); C{}; T(); T{}; R{}; new C; static_cast<C>(1); (C)1;
+      |                               ^
+sema-unused-result.cpp:13:36: warning: ignoring temporary of type 'R' declared with 'nodiscard' attribute: why [-Wunused-value]
+   13 |   C(); C(1); C(1l); C{}; T(); T{}; R{}; new C; static_cast<C>(1); (C)1;
+      |                                    ^
+sema-unused-result.cpp:13:48: warning: ignoring temporary created by a constructor declared with 'nodiscard' attribute: x [-Wunused-value]
+   13 |   C(); C(1); C(1l); C{}; T(); T{}; R{}; new C; static_cast<C>(1); (C)1;
+      |                                                ^
+sema-unused-result.cpp:13:67: warning: ignoring temporary created by a constructor declared with 'nodiscard' attribute: x [-Wunused-value]
+   13 |   C(); C(1); C(1l); C{}; T(); T{}; R{}; new C; static_cast<C>(1); (C)1;
+      |                                                                   ^
+sema-unused-result.cpp:14:3: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   14 |   x + 1; x[1]; x == 1; (int)x; x = 1; x(); ++x; static_cast<int>(x);
+      |   ^
+sema-unused-result.cpp:14:10: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   14 |   x + 1; x[1]; x == 1; (int)x; x = 1; x(); ++x; static_cast<int>(x);
+      |          ^
+sema-unused-result.cpp:14:18: warning: equality comparison result unused [-Wunused-comparison]
+   14 |   x + 1; x[1]; x == 1; (int)x; x = 1; x(); ++x; static_cast<int>(x);
+      |                  ^
+sema-unused-result.cpp:14:29: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   14 |   x + 1; x[1]; x == 1; (int)x; x = 1; x(); ++x; static_cast<int>(x);
+      |                             ^
+sema-unused-result.cpp:14:32: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   14 |   x + 1; x[1]; x == 1; (int)x; x = 1; x(); ++x; static_cast<int>(x);
+      |                                ^
+sema-unused-result.cpp:14:39: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   14 |   x + 1; x[1]; x == 1; (int)x; x = 1; x(); ++x; static_cast<int>(x);
+      |                                       ^
+sema-unused-result.cpp:14:44: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   14 |   x + 1; x[1]; x == 1; (int)x; x = 1; x(); ++x; static_cast<int>(x);
+      |                                            ^
+sema-unused-result.cpp:14:66: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   14 |   x + 1; x[1]; x == 1; (int)x; x = 1; x(); ++x; static_cast<int>(x);
+      |                                                                  ^
+sema-unused-result.cpp:16:4: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   16 |   (f()); f(), i; i, f(); i ? f() : g(); i ? f() : 1; i && f(); !f(); f() + 1; -f(); f() == 2; f().~decltype(f())();
+      |    ^
+sema-unused-result.cpp:16:10: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   16 |   (f()); f(), i; i, f(); i ? f() : g(); i ? f() : 1; i && f(); !f(); f() + 1; -f(); f() == 2; f().~decltype(f())();
+      |          ^
+sema-unused-result.cpp:16:18: warning: left operand of comma operator has no effect [-Wunused-value]
+   16 |   (f()); f(), i; i, f(); i ? f() : g(); i ? f() : 1; i && f(); !f(); f() + 1; -f(); f() == 2; f().~decltype(f())();
+      |                  ^
+sema-unused-result.cpp:16:21: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   16 |   (f()); f(), i; i, f(); i ? f() : g(); i ? f() : 1; i && f(); !f(); f() + 1; -f(); f() == 2; f().~decltype(f())();
+      |                     ^
+sema-unused-result.cpp:16:36: warning: ignoring return value of function declared with 'nodiscard' attribute: because [-Wunused-result]
+   16 |   (f()); f(), i; i, f(); i ? f() : g(); i ? f() : 1; i && f(); !f(); f() + 1; -f(); f() == 2; f().~decltype(f())();
+      |                                    ^
+sema-unused-result.cpp:16:89: warning: equality comparison result unused [-Wunused-comparison]
+   16 |   (f()); f(), i; i, f(); i ? f() : g(); i ? f() : 1; i && f(); !f(); f() + 1; -f(); f() == 2; f().~decltype(f())();
+      |                                                                                         ^
+sema-unused-result.cpp:17:3: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   17 |   tt(1); redecl(); for (f(); i; f()) f(); if (f(); i) f(); ({ f(); }); ({ f(); i; });
+      |   ^
+sema-unused-result.cpp:17:10: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   17 |   tt(1); redecl(); for (f(); i; f()) f(); if (f(); i) f(); ({ f(); }); ({ f(); i; });
+      |          ^
+sema-unused-result.cpp:17:25: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   17 |   tt(1); redecl(); for (f(); i; f()) f(); if (f(); i) f(); ({ f(); }); ({ f(); i; });
+      |                         ^
+sema-unused-result.cpp:17:33: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   17 |   tt(1); redecl(); for (f(); i; f()) f(); if (f(); i) f(); ({ f(); }); ({ f(); i; });
+      |                                 ^
+sema-unused-result.cpp:17:38: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   17 |   tt(1); redecl(); for (f(); i; f()) f(); if (f(); i) f(); ({ f(); }); ({ f(); i; });
+      |                                      ^
+sema-unused-result.cpp:17:47: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   17 |   tt(1); redecl(); for (f(); i; f()) f(); if (f(); i) f(); ({ f(); }); ({ f(); i; });
+      |                                               ^
+sema-unused-result.cpp:17:55: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   17 |   tt(1); redecl(); for (f(); i; f()) f(); if (f(); i) f(); ({ f(); }); ({ f(); i; });
+      |                                                       ^
+sema-unused-result.cpp:17:63: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   17 |   tt(1); redecl(); for (f(); i; f()) f(); if (f(); i) f(); ({ f(); }); ({ f(); i; });
+      |                                                               ^
+sema-unused-result.cpp:17:75: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   17 |   tt(1); redecl(); for (f(); i; f()) f(); if (f(); i) f(); ({ f(); }); ({ f(); i; });
+      |                                                                           ^
+sema-unused-result.cpp:18:69: warning: equality comparison result unused [-Wunused-comparison]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |                                                                     ^
+sema-unused-result.cpp:18:115: warning: equality comparison result unused [-Wunused-comparison]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |                                                                                                                   ^
+sema-unused-result.cpp:18:121: warning: left operand of comma operator has no effect [-Wunused-value]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |                                                                                                                         ^
+sema-unused-result.cpp:19:45: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   19 |   decltype(f()) y = 1; switch (i) { case 1: f(); default: f(); } do f(); while (i); while (i) f(); 
+      |                                             ^
+sema-unused-result.cpp:19:59: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   19 |   decltype(f()) y = 1; switch (i) { case 1: f(); default: f(); } do f(); while (i); while (i) f(); 
+      |                                                           ^
+sema-unused-result.cpp:19:69: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   19 |   decltype(f()) y = 1; switch (i) { case 1: f(); default: f(); } do f(); while (i); while (i) f(); 
+      |                                                                     ^
+sema-unused-result.cpp:19:95: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   19 |   decltype(f()) y = 1; switch (i) { case 1: f(); default: f(); } do f(); while (i); while (i) f(); 
+      |                                                                                               ^
+sema-unused-result.cpp:16:15: warning: expression result unused [-Wunused-value]
+   16 |   (f()); f(), i; i, f(); i ? f() : g(); i ? f() : 1; i && f(); !f(); f() + 1; -f(); f() == 2; f().~decltype(f())();
+      |               ^
+sema-unused-result.cpp:16:51: warning: expression result unused [-Wunused-value]
+   16 |   (f()); f(), i; i, f(); i ? f() : g(); i ? f() : 1; i && f(); !f(); f() + 1; -f(); f() == 2; f().~decltype(f())();
+      |                                                   ^
+sema-unused-result.cpp:16:56: warning: expression result unused [-Wunused-value]
+   16 |   (f()); f(), i; i, f(); i ? f() : g(); i ? f() : 1; i && f(); !f(); f() + 1; -f(); f() == 2; f().~decltype(f())();
+      |                                                        ^
+sema-unused-result.cpp:16:64: warning: expression result unused [-Wunused-value]
+   16 |   (f()); f(), i; i, f(); i ? f() : g(); i ? f() : 1; i && f(); !f(); f() + 1; -f(); f() == 2; f().~decltype(f())();
+      |                                                                ^
+sema-unused-result.cpp:16:74: warning: expression result unused [-Wunused-value]
+   16 |   (f()); f(), i; i, f(); i ? f() : g(); i ? f() : 1; i && f(); !f(); f() + 1; -f(); f() == 2; f().~decltype(f())();
+      |                                                                          ^
+sema-unused-result.cpp:16:79: warning: expression result unused [-Wunused-value]
+   16 |   (f()); f(), i; i, f(); i ? f() : g(); i ? f() : 1; i && f(); !f(); f() + 1; -f(); f() == 2; f().~decltype(f())();
+      |                                                                               ^
+sema-unused-result.cpp:17:80: warning: expression result unused [-Wunused-value]
+   17 |   tt(1); redecl(); for (f(); i; f()) f(); if (f(); i) f(); ({ f(); }); ({ f(); i; });
+      |                                                                                ^
+sema-unused-result.cpp:18:7: warning: expression result unused [-Wunused-value]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |       ^
+sema-unused-result.cpp:18:13: warning: expression result unused [-Wunused-value]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |             ^
+sema-unused-result.cpp:18:18: warning: expression result unused [-Wunused-value]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |                  ^
+sema-unused-result.cpp:18:41: warning: expression result unused [-Wunused-value]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |                                         ^
+sema-unused-result.cpp:18:45: warning: expression result unused [-Wunused-value]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |                                             ^
+sema-unused-result.cpp:18:49: warning: expression result unused [-Wunused-value]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |                                                 ^
+sema-unused-result.cpp:18:52: warning: expression result unused [-Wunused-value]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |                                                    ^
+sema-unused-result.cpp:18:55: warning: expression result unused [-Wunused-value]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |                                                       ^
+sema-unused-result.cpp:18:62: warning: expression result unused [-Wunused-value]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |                                                              ^
+sema-unused-result.cpp:18:82: warning: expression result unused [-Wunused-value]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |                                                                                  ^
+sema-unused-result.cpp:18:91: warning: expression result unused [-Wunused-value]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |                                                                                           ^
+sema-unused-result.cpp:18:104: warning: expression result unused [-Wunused-value]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |                                                                                                        ^
+sema-unused-result.cpp:18:124: warning: expression result unused [-Wunused-value]
+   18 |   C().m; q->m; x.m; t().operator int(); *q; &x; i; 1; "s"; i + 1; i == 1; i = 1; nullptr; sizeof(f()); [] {}; x.m == 1; i, 1; 
+      |                                                                                                                            ^
+sema-unused-result.cpp:21:23: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   21 | auto l = [](auto a) { f(); tt(a); a.f(); }; 
+      |                       ^
+sema-unused-result.cpp:22:35: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   22 | template <class Q> void tz(Q q) { f(); tt(q); q; q == q; q + q; } template void tz(int);
+      |                                   ^
+sema-unused-result.cpp:22:35: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   22 | template <class Q> void tz(Q q) { f(); tt(q); q; q == q; q + q; } template void tz(int);
+      |                                   ^
+sema-unused-result.cpp:22:40: warning: ignoring return value of function declared with 'nodiscard' attribute [-Wunused-result]
+   22 | template <class Q> void tz(Q q) { f(); tt(q); q; q == q; q + q; } template void tz(int);
+      |                                        ^
+sema-unused-result.cpp:22:52: warning: equality comparison result unused [-Wunused-comparison]
+   22 | template <class Q> void tz(Q q) { f(); tt(q); q; q == q; q + q; } template void tz(int);
+      |                                                    ^
+sema-unused-result.cpp:22:47: warning: expression result unused [-Wunused-value]
+   22 | template <class Q> void tz(Q q) { f(); tt(q); q; q == q; q + q; } template void tz(int);
+      |                                               ^
+sema-unused-result.cpp:22:60: warning: expression result unused [-Wunused-value]
+   22 | template <class Q> void tz(Q q) { f(); tt(q); q; q == q; q + q; } template void tz(int);
+      |                                                            ^
+75 warnings generated.

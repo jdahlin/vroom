@@ -129,7 +129,7 @@ predicate table, the VEX alias in `x64_i_avx`.  CONFIRMED.
 **WK-4 (high) The PR's work is not on the path its own target compiles with.**  All sema commits;
 caf5186186; `src/driver/job.cpp:146`.  After the merge of main, C++20 and later go to sema2; WebKit is
 C++23.  About 3,000 changed lines of sema1/vir-build/emit/old mangler are reached only with `-fno-sema2`
-or `-std` below C++20, and sema1 is scheduled for removal (PLAN-sema2-migration.md "Switching").  What
+or `-std` below C++20, and sema1 is scheduled for removal (PLAN-sema-migration.md "Switching").  What
 sema2 lacks of it is known (TODO R24-133) but includes things JavaScriptCore needs to compile or to be
 right: `__builtin_bit_cast` of pointers to member functions (not analysed), `__PRETTY_FUNCTION__` text
 (WTF parses it in constant expressions), temporaries extended through a member (wrong code), the inherited

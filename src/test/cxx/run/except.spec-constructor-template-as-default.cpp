@@ -1,7 +1,7 @@
 // A class whose default constructor is the specialization of a constructor
 // template ([class.default.ctor]/1): what its noexcept-specifier says of the
 // arguments chosen decides an implicit constructor's exception specification
-// ([except.spec]/7).  sema2 read the template's own, dependent one: an
+// ([except.spec]/7).  sema read the template's own, dependent one: an
 // internal error, also for a new-expression that calls another constructor
 // (libc++'s tuple and unique_ptr).
 void *operator new(decltype(sizeof 0), void *place) noexcept { return place; }
