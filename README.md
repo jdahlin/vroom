@@ -227,7 +227,7 @@ All code goes through VIR, vroom's own intermediate representation in SSA form. 
 | **Control flow** | branches into conditional moves, jump threading, merged conditions, tail recursion into loops, cold code moved away | `-O1` |
 | **Loops** | full unrolling, moving constants, values and loads out, simpler counters, rotation, removing loops without effect | `-O1` |
 | **Partial unrolling** | several rounds at a time | `-O2` |
-| **Vectorizing** | loops in 128-bit vectors (SSE2, NEON), and pairs of floats | `-O2` |
+| **Vectorizing** | loops in 128-bit vectors (SSE2, NEON), in 256- and 512-bit ones for 32- and 64-bit elements where `-march=` has them, and pairs of floats | `-O2` |
 | **Registers** | allocation with every result checked at compile time, at every level | `-O0` |
 
 - **Levels:** `-O3` does the same as `-O2`. `-Os` is close to `-O2`, and `-Oz` also turns the loop vectorizer off.

@@ -135,8 +135,8 @@ Most of it is for every x86-64 CPU, and the first four are the vectorizer's.
    8-byte lane compare before SSE4.2), sums of signed bytes and of products of bytes (`pmaddwd`), and on arm64
    the largest and smallest (if-conversion keeps their branch there, so the vectorizer sees no select) and
    byte sums into 64 bits.
-3. **256-bit vectors** with AVX2, and 512-bit where the CPU has whole 512-bit units (a property of the tuning
-   table): the vectorizer makes 128-bit ones only.  2 to 4 times on what is vectorized already.
+3. ~~256-bit vectors with AVX2, 512-bit ones for Zen 5~~: done for lanes of 32 and 64 bits side by side in memory.  Still
+   at 128 bits: lanes of 8 and 16 bits, records and strides, sums of floats, and loops with a value from the round before.
 4. **Lane forms** of `(double)i`, of a division by a constant, of shifts by a variable (AVX2) and of popcount,
    leading and trailing zeros (`i2d`, `divc`, `popcnt_arr`, `clz_sum`, `ctz_sum`): 2 to 10 times.
 5. **`memcmp(p, q, 16) == 0`** (`cmp_mem`): 9.0 cycles, clang 2.0.
@@ -202,7 +202,7 @@ Ryzen 7 9700X.
 | Several accumulators for a sum | done for integers (tuning table); a floating-point sum may not be reordered |
 | Loops aligned to 64 bytes, targets to 16 | done |
 | A load never wider than the store it reads | `promote`; not measured on large programs |
-| 256- and 512-bit vectors | **missing**: the vectorizer makes 128-bit ones only |
+| 256- and 512-bit vectors | done for lanes of 32 and 64 bits side by side; the others are at 128 |
 | Bytes loaded or stored one by one as one word | missing for loads in little-endian order |
 | `c >= '0' && c <= '9'` as one subtraction and compare | missing in some forms |
 | `floor`, `ceil`, `trunc` through `roundsd` (SSE4.1) | missing: calls |
