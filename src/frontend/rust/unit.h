@@ -161,7 +161,7 @@ struct NameEntry {
     /* the methods and associated functions of the name (Function::same_name) */
     Function *first_method = nullptr;
     Constant *first_constant = nullptr; /* Constant::same_name */
-    /* a function of the name has a Function::constant_argument */
+    /* a function of the name has a Function::constant_arguments */
     bool may_take_constant = false;
 };
 
@@ -579,7 +579,10 @@ bool is_open_to(const Module &from, const Adt &of, bool is_marked);
 /* has_core: the text for the directory of core's own sources, some of which
    it has as modules */
 std::string_view prelude_source(Pool &pool, bool has_core, bool is_newer);
-std::string_view arch_source(bool is_arm); /* core::arch */
+/* core::arch; of the library's own files, if they are there */
+/* the text that stands for a file of core_arch's; empty: it is read */
+std::string_view arch_module(std::string_view name);
+std::string_view arch_source(bool is_arm, bool is_newer);
 /* more of a module of core or alloc: what later versions have in it */
 struct NewerSource {
     const char *module;
@@ -600,6 +603,8 @@ std::string_view test_main_source(Unit &unit);
 void intern_keywords(Unit &unit);
 /* which is written r#name (in some edition) */
 bool is_keyword(Name name);
+/* f's own body, if it is not read yet */
+void read_body(Unit &unit, Function &f);
 /* the tokens of one of the unit's texts, ended by TokenKind::End */
 /* how a source's tokens are read */
 struct Tokenizing {

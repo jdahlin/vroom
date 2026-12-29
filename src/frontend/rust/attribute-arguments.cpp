@@ -456,8 +456,6 @@ void Parser::represent(Attributes &given)
         gate(where, "repr_simd",
              "SIMD types are experimental and possibly buggy");
         r.is_simd = true;
-        /* (core::arch's, arch.cpp) */
-        r.is_vector = scope->in_core && r.is_c;
         break;
     case ReprHint::Kind::Integer:
         r.number = name;

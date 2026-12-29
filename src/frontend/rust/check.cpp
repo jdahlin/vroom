@@ -220,6 +220,7 @@ bool Checker::check_function(Type *of)
        leaves other types in the tree: that one is known the second time) */
     constexpr uint32_t most = 8;
     Function &f = *of->function;
+    read_body(unit, f);
     for (uint32_t i = 0; i < most; i++) {
         f.checked_for = of;
         if (!check_body(of))

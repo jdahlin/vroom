@@ -23,6 +23,31 @@ struct StaticData {
     bool is_static = false;
 };
 
+/* what a function has for vectors: the bytes of its widest register, of the
+   widest for integers, and pshufb */
+struct VectorRegisters {
+    uint32_t bytes = 0, integer_bytes = 0;
+    bool has_byte_shuffle = false;
+};
+
+/* a scalar, or a vector of so many */
+struct InstructionType {
+    codegen::gen::Scalar lane = codegen::gen::Scalar::I32;
+    uint32_t lanes = 0;
+    bool is_void = false;
+};
+struct InstructionOperand {
+    InstructionType type;
+    bool is_constant = false;
+    int64_t value = 0;
+};
+/* a builtin that the back end has the code of; record 0: it is none */
+struct X86Stencil {
+    uint32_t record = 0;
+    uint32_t in_block = 0; /* the operands it reads from memory */
+    codegen::X86Operator op;
+};
+
 class ObjectUnit
 {
   public:
@@ -40,6 +65,11 @@ class ObjectUnit
     void allow(Symbol function, const OwnedArray<char> &features);
     /* is_weak: its address is null if nothing defines it */
     Symbol declare_function(const OwnedArray<char> &name, bool is_weak = false);
+    VectorRegisters vector_registers(Symbol function);
+    /* clang's __builtin_ia32_<name> as a function has it */
+    X86Stencil stencil(std::string_view name, InstructionType result,
+                       const OwnedArray<InstructionOperand> &operands,
+                       Symbol function);
     void function_body(Symbol function, const vir::Function &body,
                        const codegen::gen::NamedBlocks &named);
     /* a function's body, or null; until the next is added */

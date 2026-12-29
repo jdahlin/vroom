@@ -546,7 +546,8 @@ products, or divisions lane by lane, of it.
 
 7.5.1c `i64x4` is 256 bits, x86-64 with AVX2: the type of `load`, `store`,
 block parameters and `x86` (whose instruction is then the VEX form on `ymm`
-registers).  Its lanes are the instruction's business.
+registers), and the result of an `asm` or of a `proj` of one.  Its lanes are the
+instruction's business.
 `i64x8` is the same at 512 bits, x86-64 with AVX-512BW (the EVEX form on
 `zmm` registers; a byte or word compare writes a mask register, whose bits
 the lowering spreads back to the lanes).  `x86` with a scalar `i32` result

@@ -475,6 +475,12 @@ class MacroSearch
     }
 
     const Unit &unit;
+    /* the module whose `use a::*` is followed: it gives what is visible there */
+    const Module *seen_from = nullptr;
+    bool is_seen(const Import &i) const
+    {
+        return !seen_from || sees(seen_from, i.visibility);
+    }
     uint32_t steps = 0, depth = 0;
     OwnedArray<const Import *> followed;
 };
@@ -554,10 +560,10 @@ const MacroRules *MacroSearch::imported(const Module *m, Name name,
     const MacroRules *found = nullptr;
     /* (one that is named hides those of a `*`, and is found sooner) */
     for (const Import *i = m->first_import; i && !found; i = i->next_in_module)
-        if (!i->all && i->name == name && !gives_up())
+        if (!i->all && i->name == name && is_seen(*i) && !gives_up())
             found = imported_by(*i, name, only_public);
     for (const Import *i = m->first_import; i && !found; i = i->next_in_module)
-        if (i->all && !gives_up())
+        if (i->all && is_seen(*i) && !gives_up())
             found = imported_by(*i, name, only_public);
     depth--;
     return found;
@@ -582,10 +588,16 @@ const MacroRules *MacroSearch::imported_by(const Import &i, Name name,
         name = i.path->last().name;
     /* (`pub use a::*` does not give what a has for its crate only) */
     const MacroRules *found = nullptr;
+    /* (nor what is private there) */
+    const Module *outer = seen_from;
+    seen_from = nullptr;
+    if (i.all)
+        seen_from = i.in;
     if (only_public)
         found = exported(of, name);
     else
         found = in_module(of, name);
+    seen_from = outer;
     /* (use env as get;) */
     if (!found && !i.all && i.path->segments.count == 1 && !i.path->is_global &&
         !i.in->in_core && unit.core)
@@ -616,14 +628,18 @@ const Module *MacroSearch::submodule(const Module *m, Name name)
     depth++;
     const Module *found = nullptr;
     for (const Import *i = m->first_import; i; i = i->next_in_module)
-        if (!found && !i->all && i->name == name && !gives_up())
+        if (!found && !i->all && i->name == name && is_seen(*i) && !gives_up())
             found = found_by(*i, module_of(*i, i->path->segments.count));
     for (const Import *i = m->first_import; i; i = i->next_in_module) {
-        if (found || !i->all || gives_up())
+        if (found || !i->all || !is_seen(*i) || gives_up())
             continue;
         const Module *of = module_of(*i, i->path->segments.count);
-        if (of && of != m)
-            found = found_by(*i, submodule(of, name));
+        if (!of || of == m)
+            continue;
+        const Module *outer = seen_from;
+        seen_from = i->in;
+        found = found_by(*i, submodule(of, name));
+        seen_from = outer;
     }
     depth--;
     return found;
@@ -637,7 +653,11 @@ const Module *MacroSearch::module_of(const Import &i, uint32_t segments)
         if (open == &i)
             return nullptr;
     followed.push_back(&i);
+    /* (its path is looked up where it is written) */
+    const Module *outer = seen_from;
+    seen_from = nullptr;
     const Module *found = module(*i.path, segments);
+    seen_from = outer;
     followed.pop_back();
     return found;
 }

@@ -5,6 +5,7 @@
 module;
 
 #include <array>
+#include <bit>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -864,12 +865,11 @@ Type *Checker::call_through(Expression *e, uint32_t count, Type *t)
 }
 
 /* reference.attributes.codegen.target_feature.safety-restrictions: a call from
-   a function that has not all of the callee's */
+   a function that has not all of the callee's (what the whole program is
+   compiled for does not count) */
 void Checker::require_features(Location at, const Function &callee)
 {
-    const Features given =
-        features | common_features(unit.architecture() == "aarch64");
-    if (!callee.is_unsafe && (callee.features & ~given))
+    if (!callee.is_unsafe && (callee.features & ~features))
         require_unsafe(at, "call to function with `#[target_feature]`");
 }
 
@@ -885,19 +885,25 @@ void Checker::take_constant(Expression &call)
     if (!r.found || r.next != segments || !r.found->function)
         return;
     const Function &f = *r.found->function;
-    if (f.constant_argument < 0 || call.items.count != f.parameters.count + 1)
+    const auto constants =
+        static_cast<uint32_t>(std::popcount(f.constant_arguments));
+    if (!constants || call.items.count != f.parameters.count + constants)
         return;
-    const auto at = static_cast<uint32_t>(f.constant_argument);
-    auto *constant = unit.pool.make<TypeSyntax>();
-    constant->kind = TypeSyntax::Kind::Constant;
-    constant->at = call.items[at]->at;
-    constant->length = call.items[at];
+    OwnedArray<TypeSyntax *> given;
     OwnedArray<Expression *> rest;
-    for (uint32_t i = 0; i < call.items.count; i++)
-        if (i != at)
+    for (uint32_t i = 0; i < call.items.count; i++) {
+        if (i >= 32 || !(f.constant_arguments >> i & 1)) {
             rest.push_back(call.items[i]);
+            continue;
+        }
+        auto *constant = unit.pool.make<TypeSyntax>();
+        constant->kind = TypeSyntax::Kind::Constant;
+        constant->at = call.items[i]->at;
+        constant->length = call.items[i];
+        given.push_back(constant);
+    }
     call.items = unit.pool.list(rest);
-    path.segments[segments - 1].arguments = unit.pool.list(&constant, 1);
+    path.segments[segments - 1].arguments = unit.pool.list(given);
     path.segments[segments - 1].has_arguments = true;
 }
 

@@ -20,12 +20,12 @@ extern "C++" {
 namespace rust
 {
 
-static bool is_integer(const Type &t)
+bool is_integer(const Type &t)
 {
     return t.is(Type::Kind::Integer);
 }
 
-static bool is_arithmetic(const Type &t)
+bool is_arithmetic(const Type &t)
 {
     return is_integer(t) || t.is(Type::Kind::Float);
 }

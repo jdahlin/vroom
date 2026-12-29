@@ -150,11 +150,64 @@ Value FunctionLowering::call(Value callee, List<Type *> parameters,
     return {};
 }
 
+/* core::mem's size_of::<T> and align_of::<T>, whose value is known here: a copy
+   of so many bytes is no call then */
+bool FunctionLowering::is_measure(const Type &definition) const
+{
+    const Name name = definition.function->name;
+    return definition.arguments.count == 1 && !definition.function->impl &&
+           !definition.function->trait &&
+           (unit.is_named(name, "size_of") || unit.is_named(name, "align_of"));
+}
+
+Value FunctionLowering::measured(const Type &definition)
+{
+    const Layout &layout = program.layout_of(definition.arguments[0]);
+    if (unit.is_named(definition.function->name, "align_of"))
+        return size_constant(layout.align);
+    return size_constant(layout.size);
+}
+
+/* copy_nonoverlapping::<T>(from, to, count) of a size that is known and small,
+   without a call.  False: it is not */
+bool FunctionLowering::copy_known(Type *t, const Value *arguments)
+{
+    constexpr uint64_t most = 128;
+    const Layout &layout = program.layout_of(t);
+    uint64_t count = 0;
+    if (!b.constant_bits(arguments[2], count) || count > most ||
+        count * layout.size > most)
+        return false;
+    constexpr uint64_t wide = 32;
+    if (count * layout.size == wide &&
+        lane_registers().copy({.address = arguments[1], .align = layout.align},
+                              {.address = arguments[0], .align = layout.align},
+                              wide))
+        return true;
+    b.copy(arguments[1], layout.align, arguments[0], layout.align,
+           count * layout.size);
+    return true;
+}
+
 Value FunctionLowering::call_function(Type *definition, const Value *arguments,
                                       Value into)
 {
     if (definition->function->intrinsic != Intrinsic::None)
         return intrinsic(definition, arguments, into);
+    if (!definition->function->body && definition->function->link_name &&
+        is_llvm_function(unit, *definition->function))
+        return call_llvm(definition, arguments, into);
+    if (definition->function->parameters.count == 0 &&
+        definition->function->module->in_core && is_measure(*definition))
+        return measured(*definition);
+    /* (core's own calls: a program's are checked by the function) */
+    if (definition->function->parameters.count == 3 &&
+        definition->function->module->in_core && instance &&
+        instance->function && instance->function->module->in_core &&
+        !definition->function->impl &&
+        unit.is_named(definition->function->name, "copy_nonoverlapping") &&
+        copy_known(definition->arguments[0], arguments))
+        return {};
     if (program.is_through_table(*definition))
         return call_dispatched(definition, arguments, into);
     if (program.is_callable_without_impl(definition)) {
@@ -664,7 +717,9 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
     calling = e->at;
     end_before(e);
     if (!f.is_variadic) {
+        call_made = e;
         const Value made = call_function(e->callee, arguments.data(), into);
+        call_made = nullptr;
         release_arguments(since, e->callee, arguments, made);
         return made;
     }
@@ -1319,6 +1374,9 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
                            Scalar::I32),
                 {}};
         }
+        if (definition->function->intrinsic == Intrinsic::MoveTo &&
+            copy_known(t, arguments))
+            return {};
         pieces[2] = b.binary(Binary::Mul, arguments[2],
                              size_constant(layout.size), false, false);
         Signature signature;

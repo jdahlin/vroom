@@ -182,7 +182,7 @@ struct Attributes {
     bool never_panics = false; /* #[rustc_nounwind] */
     bool is_unchecked = false; /* #[rustc_do_not_const_check] */
     Features features = 0;
-    int constant_argument = -1;
+    uint32_t constant_arguments = 0;
     bool is_test = false;
     Location test_at;
     bool is_test_item = false; /* #[test_case] */
@@ -196,7 +196,7 @@ struct Attributes {
     bool allows_overflow = false;
     /* their ranges are not known yet */
     List<LintRange> levels;
-    uint32_t immediate_bits = 8;
+    uint32_t immediate_bits = 0;
     /* the macro of the first attribute that is one, and those that #[derive]
        names (parse-attribute-macros.cpp) */
     AttributeMacro macro;

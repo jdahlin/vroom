@@ -93,6 +93,10 @@ Value FunctionLowering::atomic(Type *definition, const Value *arguments,
     Type *t = definition->arguments[0];
     if (!atomic_fits(*t))
         return anything(program.signature_of(definition).result, into);
+    if (t->is_wide()) {
+        unit.unsupported(calling, "an atomic operation on 16 bytes");
+        return anything(program.signature_of(definition).result, into);
+    }
     const Scalar own = scalar_of(*t);
     const Scalar s = atomic_scalar(program.layout_of(t).size);
     const codegen::gen::Place at{.address = arguments[0],

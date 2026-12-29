@@ -247,6 +247,7 @@ struct Block;
 struct Adt;
 struct Variant;
 struct Function;
+struct UnreadBody;
 struct Implementation;
 struct Constant;
 struct Impl;
@@ -1044,6 +1045,9 @@ struct Function {
     /* what moves in it has been looked at, for all instances */
     bool is_flow_checked = false;
     bool has_checked_lifetimes = false;
+    /* what its body is read from when it is asked for, where that is late
+       (is_read_late) */
+    const UnreadBody *unread = nullptr;
     Block *body = nullptr;
     bool is_unsafe = false;
     bool is_constant = false;   /* const fn */
@@ -1096,11 +1100,12 @@ struct Function {
     bool is_tracked = false;
     /* #[target_feature], with what those imply */
     Features features = 0;
-    /* #[rustc_legacy_const_generics(1)] of this library's: its last generic is
-       also given as argument 1 of a call.  -1: it is not */
-    int constant_argument = -1;
-    /* ... and how many bits its value has */
-    uint32_t immediate_bits = 8;
+    /* #[rustc_legacy_const_generics(1, 2)]: its last generics are also given
+       as the arguments 1 and 2 of a call, a bit for each */
+    uint32_t constant_arguments = 0;
+    /* ... and how many bits its value has, of this library's own; 0: what it
+       may be is said in its body */
+    uint32_t immediate_bits = 0;
     bool has_self = false;
     Module *module = nullptr;
     Visibility visibility; /* a trait's or its impl's: public */
@@ -1166,8 +1171,6 @@ struct Representation {
     Name number;         /* of an enum's discriminant */
     uint32_t align = 1;  /* at least */
     uint32_t packed = 0; /* a field's alignment at most; 0: its own */
-    /* one of core::arch's, which is in a vector register */
-    bool is_vector = false;
     bool is_transparent = false;
     bool is_simd = false; /* repr(simd): lanes, in one field, an array */
 };

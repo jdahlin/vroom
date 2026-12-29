@@ -459,8 +459,11 @@ Value FunctionLowering::evaluate_constant(Constant &c, Type *t, Value into)
 /* a copy of the constant's t */
 Value FunctionLowering::constant_at(Symbol constant, Type *t, Value into)
 {
+    cc::RawData data{};
     if (form_of(t) == Form::Nothing || !constant)
         return anything(t, into);
+    if (is_integer(*t) && !t->is_wide() && crate.object.data(constant, data))
+        return number(t, crate.number_in(constant));
     Value v = load(t, b.symbol_address(constant));
     if (form_of(t) != Form::Memory)
         return v;

@@ -294,6 +294,12 @@ Value FunctionLowering::cast_number(Value v, Type *from, Type *to)
 {
     if (from->is(Type::Kind::Float) && to->is(Type::Kind::Integer))
         return float_to_integer(v, from, to);
+    /* (`N as u8` of a const parameter is an instruction's immediate) */
+    uint64_t bits = 0;
+    if (is_integer(*from) && is_integer(*to) && !from->is_wide() &&
+        !to->is_wide() && b.constant_bits(v, bits))
+        return number(to,
+                      integer_wrapped(integer_wrapped(Bits{bits}, *from), *to));
     return convert_number(v, from, to);
 }
 

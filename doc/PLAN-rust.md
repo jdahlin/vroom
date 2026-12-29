@@ -344,8 +344,9 @@ that it could be another one when all of it is there is E0659 (`ambiguous.cpp`).
 `linkage`, `#[thread_local]`, `#[global_allocator]`, specialization with
 `default impl`, defaults of associated types, `type A = impl B`, the Fn traits
 implemented by hand, `#[requires]` and `#[ensures]` (`-Zcontract-checks=yes`),
-`repr(simd)` with `core::intrinsics::simd` (each lane by itself,
-`lower-vectors.cpp`), `repr(i128)` enums.  `become` (`tail-calls.cpp`).
+`repr(simd)` with `core::intrinsics::simd` (one instruction where there is one,
+`lower-lane-registers.cpp`, else each lane by itself, `lower-vectors.cpp`),
+`repr(i128)` enums.  `become` (`tail-calls.cpp`).
 
 **Constants.**  What a constant, a static or a `const fn` may call is asked where the
 body is checked (`constness.cpp`): a function that is not `const` is E0015, and a trait's
@@ -402,9 +403,9 @@ Of the 4782 that are only to compile (4104 `check-pass`, 678 `build-pass`), 4275
 and 198 are for others.  Of all the valid programs 388 were refused at that
 measurement; 73 of them use no nightly feature or `-Z` option, and 17 of those have
 passed since.  What is left of these: macro hygiene between crates, `--explain`, stack
-slots over the backend's limits, nesting deeper than the parser takes, the SIMD types
-`__m128` and so on of `core::arch`, names that are the same after Unicode
-normalization, and a few single ones.  Two crash (`normalize-opaque-with-bound-vars.rs` in
+slots over the backend's limits, nesting deeper than the parser takes, names that are
+the same after Unicode normalization, and a few single ones (the SIMD types of
+`core::arch` were among them; they are there now).  Two crash (`normalize-opaque-with-bound-vars.rs` in
 `async-await/in-trait`, `const-generics/issues/issue-83288.rs`).  Three that are to be
 refused do not end: `traits/next-solver/overflow/recursive-self-normalization{,-2}.rs`
 and `impl-trait/associated-type-cycle.rs`.  Of the first, the gaps with
@@ -724,9 +725,13 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      regex (at `-O0` and `-O1`).
      1.49's stays until every test and crate here passes
      with it, and then goes, with `newer_sources`.
-     Left out so far: `core::arch` and `core::simd` of the library's own (it is
-     read as for Miri, which has no assembler), `f16` and `f128`, and an async
-     function.
+     `core::arch` for x86-64 is the library's own up to AVX2, FMA, F16C, AES, SHA,
+     BMI, SSE4a and TBM: the 954 unit tests that come with it pass at `-O0` and
+     `-O2`, and with their constants evaluated too (made into one program by hand;
+     TBM's 20 are only compiled, as no CPU or emulator here has it).
+     Left out so far: its AVX-512 and later files, `core::arch` of arm64,
+     `core::simd`, atomics of 16 bytes (but `cmpxchg16b`), `f16` and `f128`, and an
+     async function.
   3. `#[test]` and its harness (done: `--test`, `testing.cpp`).  Of rustc's
      options there are `--list`, `--exact`, `--skip`, `--ignored`,
      `--include-ignored`, `--show-output`, `--test-threads` (and
@@ -753,14 +758,12 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      `quickcheck`; what needs `pretty_assertions`, `matches` and others;
      `include_bytes!`; and the integration tests of regex and regex-automata,
      which need `serde`'s derive, a procedural macro.
-  4. (done, for x86-64's integer vectors) `#[target_feature]`, `core::arch`,
+  4. (done, for x86-64) `#[target_feature]`, `core::arch`,
      `repr(packed)`.  `memchr` and `aho-corasick`, each with a program that
      compares its searches with plain loops, print what they do with rustc at
-     every level.  `core::arch` has the integer functions that those two use and
-     their like, not all.  Missing: `maskload`, `cvtep*`, shifts by a vector
-     (`sll`, `sllv`), `permutevar8x32`, `blend`, `hadd`, `crc32`, `aesenc` and
-     others; vectors of floats; `core::arch` of arm64; a `__m256i` by value in an
-     `extern "C"` function, which is refused.  Differs from rustc:
+     every level.  With 1.49's library, or the stand-in, `core::arch` has the
+     integer functions that those two use and their like, not all.  Missing: a
+     `__m256i` by value in an `extern "C"` function, which is refused.  Differs from rustc:
      - A reference to a field of a generic packed type (`&self.t` of a `G<T>`) is
        E0793 only where a `T` makes it unaligned, not at the definition, and a
        derive on a generic packed type does not ask for `T: Copy` (E0507).

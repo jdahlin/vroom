@@ -12,8 +12,6 @@ using Features = uint64_t;
 
 /* what `name` stands for with all it implies; 0: the CPU has no such one */
 Features feature_named(std::string_view name, bool is_arm);
-/* those that every function of the target has */
-Features common_features(bool is_arm);
 /* C's names of them for x86-64, a comma between two */
 void write_features(Features of, common::Owned<common::vector<char>> &out);
 

@@ -93,10 +93,15 @@ Form CrateLowering::form_of(Type *t)
 
 /* ---- signatures ---- */
 
-/* core::arch's __m128i and __m256i */
-bool CrateLowering::is_vector(const Type *t)
+/* a repr(simd) type that is in one register, or a pair of them */
+bool CrateLowering::is_vector(Type *t)
 {
-    return t->is(Type::Kind::Adt) && t->adt->representation.is_vector;
+    constexpr uint64_t one = 16, wide = 32;
+    if (!t->is(Type::Kind::Adt) || !t->adt->representation.is_simd)
+        return false;
+    const uint64_t size = program.layout_of(t).size;
+    return size == one ||
+           (size == wide && object.target() == vir::Target::X8664linux);
 }
 
 /* whether extern "C" has the t in a register of 32 bytes (SysV 3.2.3: one such
@@ -443,6 +448,8 @@ Symbol CrateLowering::function_symbol(Type *definition)
     const bool is_global = is_exported(program, *definition);
     if (is_tracked) {
         definition->symbol = private_function(".Luntracked.%u");
+    } else if (definition->is_by_lanes) {
+        definition->symbol = private_function(".Lby_lanes.%u");
     } else {
         name_function(definition, name);
         if (!f.body || f.is_naked || f.is_text) {
@@ -567,7 +574,7 @@ Symbol CrateLowering::location_symbol(Location at)
 bool CrateLowering::has_good_immediate(const Type &definition) const
 {
     const Function &f = *definition.function;
-    if (f.constant_argument < 0 || definition.arguments.empty())
+    if (!f.immediate_bits || definition.arguments.empty())
         return true;
     return !(definition.arguments[0]->length >> f.immediate_bits);
 }

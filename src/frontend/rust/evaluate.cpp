@@ -65,7 +65,11 @@ const vir::Function *run_function(void *context, uint32_t symbol)
     }
     symbol = run.crate.symbol_in_constant(symbol);
     run.crate.make_now(symbol);
-    return run.crate.object.function(symbol);
+    /* (it may use the CPU's instructions, which is known only now) */
+    const Symbol own = run.crate.symbol_in_constant(symbol);
+    if (own != symbol)
+        run.crate.make_now(own);
+    return run.crate.object.function(own);
 }
 
 bool run_data(void *context, uint32_t symbol, vir::RunData *out)
@@ -544,7 +548,7 @@ Evaluation CrateLowering::run(Expression *e, Type *called, Type *t,
     return Evaluation::Done;
 }
 
-static Bits number_of(const uint8_t *bytes, size_t size)
+Bits number_of(const uint8_t *bytes, size_t size)
 {
     constexpr uint32_t bits_per_byte = 8;
     Bits made = 0;

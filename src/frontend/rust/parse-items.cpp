@@ -1236,8 +1236,15 @@ void Parser::attribute(Attributes &given)
         given.defines = unit.pool.list(aliases);
     } else if (unit.is_named(name, "rustc_legacy_const_generics")) {
         expect(TokenKind::LeftParenthesis);
-        given.constant_argument = static_cast<int>(current.value);
-        expect(TokenKind::Integer);
+        while (!at(TokenKind::RightParenthesis)) {
+            given.constant_arguments |= uint32_t{1} << (current.value & 31);
+            expect(TokenKind::Integer);
+            if (!take(TokenKind::Comma))
+                break;
+        }
+        constexpr uint32_t byte = 8;
+        if (scope->in_core && !given.immediate_bits && !unit.has_newer_library)
+            given.immediate_bits = byte;
         expect(TokenKind::RightParenthesis);
     } else if (scope->in_core && unit.is_named(name, "immediate_bits")) {
         expect(TokenKind::LeftParenthesis);
@@ -3546,11 +3553,53 @@ const char *directory_of(Unit &unit, const char *path)
     return unit.pool.text(path, Unit::directory_length(path), "", 0, "");
 }
 
+static bool is_of_arch(const Unit &unit, const Module &m)
+{
+    return m.in_core && m.parent && m.parent->parent &&
+           unit.is_named(m.parent->parent->name, "core_arch");
+}
+
+/* core::arch's functions that need AVX-512 or later are 150000 lines, which
+   are not read: the module is there, and empty */
+static bool is_of_wide_vectors(const Unit &unit, const Module &m)
+{
+    if (!is_of_arch(unit, m))
+        return false;
+    const std::string_view name{unit.text_of(m.name),
+                                static_cast<size_t>(unit.length_of(m.name))};
+    constexpr auto others = std::to_array<std::string_view>(
+        {"amx", "avxneconvert", "gfni", "kl", "movrs", "vaes", "vpclmulqdq"});
+    bool found = name.starts_with("avx512");
+    for (const std::string_view other : others)
+        found = found || name == other;
+    return found;
+}
+
 /* reference.items.mod.outlined: m.rs or m/mod.rs, or where #[path] says */
 void Parser::file_module(Module *m, const Attributes &given)
 {
+    if (is_of_wide_vectors(unit, *m)) {
+        unit.add(m);
+        return;
+    }
     const char *name = unit.text_of(m->name);
     auto length = static_cast<size_t>(unit.length_of(m->name));
+    std::string_view replaced;
+    if (is_of_arch(unit, *m))
+        replaced = arch_module({name, length});
+    if (!replaced.empty()) {
+        const uint32_t own_text = unit.add_source(
+            unit.pool.text(inside, strlen(inside), name, length, ".rs"),
+            replaced.data(), replaced.size());
+        unit.sources[own_text].crate = scope->root();
+        Parser file(unit, bodies, own_text, m, this);
+        file.textual = textual;
+        file.nested = nested;
+        file.beside = beside;
+        file.inside = inside;
+        file.file();
+        return;
+    }
     size_t beside_length = strlen(beside), inside_length = strlen(inside);
     const char *path = nullptr;
     const char *own = unit.pool.text(inside, inside_length, name, length, "/");
@@ -4572,9 +4621,9 @@ void Parser::known_item(const Attributes &given)
         defined_by(given, f, nullptr);
         f->is_internal = given.is_internal;
         f->starts = starts;
-        f->constant_argument = given.constant_argument;
+        f->constant_arguments = given.constant_arguments;
         f->immediate_bits = given.immediate_bits;
-        if (f->constant_argument >= 0)
+        if (f->constant_arguments)
             unit.entry(f->name).may_take_constant = true;
         /* (its own body only calls itself: the compiler makes it) */
         if (given.lang && (unit.is_named(given.lang, "drop_in_place") ||
@@ -4920,6 +4969,44 @@ void parse_crate(Unit &unit, uint32_t source, Module *root)
     read_bodies(unit, bodies);
 }
 
+/* core::arch has thousands of functions, of which a program calls a few: only
+   those are read.  (what items are in a body has to be known with the crate's) */
+static bool is_read_late(const Unit &unit, const UnreadBody &body)
+{
+    const Module *in = body.scope;
+    if (!in->in_core || in->is_block)
+        return false;
+    while (in->parent && !unit.is_named(in->name, "core_arch") &&
+           !unit.is_named(in->name, "__llvm"))
+        in = in->parent;
+    if (!in->parent)
+        return false;
+    uint32_t depth = 0;
+    for (uint32_t i = body.position; i < body.tokens.count; i++) {
+        const TokenKind kind = body.tokens[i].kind;
+        if (opens(kind))
+            depth++;
+        else if (closes(kind) && !--depth)
+            return true;
+        if (kind == TokenKind::Use || kind == TokenKind::Fn ||
+            kind == TokenKind::Impl || kind == TokenKind::Struct ||
+            (kind == TokenKind::Const &&
+             body.tokens[i + 1].kind == TokenKind::Identifier))
+            return false;
+    }
+    return false;
+}
+
+void read_body(Unit &unit, Function &f)
+{
+    const UnreadBody *from = std::exchange(f.unread, nullptr);
+    if (!from)
+        return;
+    OwnedArray<UnreadBody> bodies;
+    Parser(unit, bodies, *from).function_body(*from->into, &f, from->contract);
+    read_bodies(unit, bodies);
+}
+
 /* (a body's own functions add theirs) */
 void read_bodies(Unit &unit, OwnedArray<UnreadBody> &bodies)
 {
@@ -4928,7 +5015,12 @@ void read_bodies(Unit &unit, OwnedArray<UnreadBody> &bodies)
         if (unit.has_conflict ||
             (body.kind == UnreadBody::Kind::Constant && unit.is_cut))
             continue;
-        if (body.kind == UnreadBody::Kind::Function)
+        if (body.kind == UnreadBody::Kind::Function && body.function &&
+            is_read_late(unit, body)) {
+            auto *kept = unit.pool.make<UnreadBody>();
+            *kept = body;
+            body.function->unread = kept;
+        } else if (body.kind == UnreadBody::Kind::Function)
             Parser(unit, bodies, body)
                 .function_body(*body.into, body.function, body.contract);
         else if (body.kind == UnreadBody::Kind::Constant)

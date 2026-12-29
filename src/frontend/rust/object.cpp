@@ -77,6 +77,86 @@ void ObjectUnit::allow(Symbol function, const OwnedArray<char> &features)
                                   features.size());
 }
 
+static cc::AstQualifiedType instruction_type(cc::Unit &unit,
+                                             InstructionType type)
+{
+    int basic = cc::AstTypeInt;
+    switch (type.lane) {
+    case codegen::gen::Scalar::I8:
+        basic = cc::AstTypeSignedChar;
+        break;
+    case codegen::gen::Scalar::Bool:
+    case codegen::gen::Scalar::U8:
+        basic = cc::AstTypeUnsignedChar;
+        break;
+    case codegen::gen::Scalar::I16:
+        basic = cc::AstTypeShort;
+        break;
+    case codegen::gen::Scalar::U16:
+        basic = cc::AstTypeUnsignedShort;
+        break;
+    case codegen::gen::Scalar::U32:
+        basic = cc::AstTypeUnsignedInt;
+        break;
+    case codegen::gen::Scalar::I64:
+        basic = cc::AstTypeLongLong;
+        break;
+    case codegen::gen::Scalar::U64:
+        basic = cc::AstTypeUnsignedLongLong;
+        break;
+    case codegen::gen::Scalar::F32:
+        basic = cc::AstTypeFloat;
+        break;
+    case codegen::gen::Scalar::F64:
+        basic = cc::AstTypeDouble;
+        break;
+    default:
+        break;
+    }
+    if (type.is_void)
+        basic = cc::AstTypeVoid;
+    cc::AstQualifiedType made = cc::ast_builder_type_basic(basic);
+    if (type.lane == codegen::gen::Scalar::Ptr)
+        made = cc::ast_builder_type_pointer(
+            &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
+    if (type.lanes)
+        made = cc::ast_builder_type_vector(&unit, made, type.lanes);
+    return made;
+}
+
+X86Stencil ObjectUnit::stencil(std::string_view name, InstructionType result,
+                               const OwnedArray<InstructionOperand> &operands,
+                               Symbol function)
+{
+    OwnedArray<char> spelling;
+    for (const std::string_view part :
+         {std::string_view("__builtin_ia32_"), name})
+        for (const char c : part)
+            spelling.push_back(c);
+    OwnedArray<cc::AstBuilderOperand> given;
+    for (const InstructionOperand &operand : operands)
+        given.push_back({.type = instruction_type(unit, operand.type),
+                         .constant = operand.is_constant,
+                         .value = operand.value});
+    X86Stencil made;
+    made.record = cc::ast_builder_x86_operands_call(
+        &unit, spelling.data(), spelling.size(), instruction_type(unit, result),
+        given.data(), given.size());
+    if (!made.record ||
+        !codegen::x64_stencil_operands(&unit, made.record, &made.in_block))
+        return {};
+    made.op = codegen::x64_operator_of(&unit, made.record, function);
+    return made;
+}
+
+VectorRegisters ObjectUnit::vector_registers(Symbol function)
+{
+    return {
+        .bytes = cc::ast_builder_vector_bytes(&unit, function),
+        .integer_bytes = cc::ast_builder_integer_vector_bytes(&unit, function),
+        .has_byte_shuffle = cc::ast_builder_has_byte_shuffle(&unit, function)};
+}
+
 Symbol ObjectUnit::declare_function(const OwnedArray<char> &name, bool is_weak)
 {
     uint32_t flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed;

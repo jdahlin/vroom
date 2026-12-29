@@ -45,7 +45,13 @@ void mangle_closure(Program &program, const ClosureType &c,
                     OwnedArray<char> &out);
 void mangle_static(Program &program, const Constant &c, OwnedArray<char> &out);
 
-class CrateLowering
+/* f is declared as an intrinsic of LLVM's (lower-llvm.cpp) */
+bool is_llvm_function(const Unit &unit, const Function &f);
+
+/* the number that these bytes are, the low ones first */
+Bits number_of(const uint8_t *bytes, size_t size);
+
+class CrateLowering final : public codegen::gen::LaneTables
 {
   public:
     CrateLowering(Program &of, ObjectUnit &to)
@@ -97,6 +103,8 @@ class CrateLowering
     bool base_has(Expression &e, Part part);
     bool known_data(Expression &e, cc::RawData &data, uint64_t &at);
     Symbol symbol_named(Expression &e);
+    /* a constant's data into those at `at` */
+    bool copy_constant(Symbol constant, StaticData &out, uint64_t at);
     uint32_t variant_in(Type *t, uint64_t at, const cc::RawData &data);
     /* the pattern that matches the t at `at` of a constant's data; null: a part
        of it is what no pattern is */
@@ -150,6 +158,8 @@ class CrateLowering
     /* the function that a run has something else for, by its symbol */
     const Function *own_of_constants(Symbol symbol) const;
     Symbol symbol_in_constant(Symbol symbol);
+    /* the words are a private constant's (lower-lane-registers.cpp) */
+    uint32_t constant_words(const uint32_t *words, uint32_t count) override;
     /* where a constant's value is, a run's result */
     Symbol constant_symbol(Constant &c);
     OwnedArray<Type *> drops;           /* by their symbols */
@@ -165,7 +175,7 @@ class CrateLowering
 
     /* how t is passed or returned; its form is Memory */
     Passing passing_of(Type *t, bool is_result);
-    static bool is_vector(const Type *t);
+    bool is_vector(Type *t);
     bool is_wide_vector(Type *t);
     void require_narrow(Location at, const SignatureTypes &types);
     bool has_good_immediate(const Type &definition) const;
@@ -219,7 +229,6 @@ class CrateLowering
     void run_associated(Type *own, Type *t, StaticData &out);
     Evaluation run_checked(Type *own, Type *t, StaticData &out);
     bool evaluate_used(const Checker &by);
-    bool copy_constant(Symbol constant, StaticData &out, uint64_t at);
     Symbol constant_data(const StaticData &data, uint32_t align,
                          bool is_changed = false);
     Symbol numbered_data(const StaticData &data, uint32_t align,
@@ -712,6 +721,35 @@ class FunctionLowering
                         const Type *made);
     bool atomic_fits(const Type &t);
     Value lanes_intrinsic(Type *definition, const Value *arguments, Value into);
+    /* ... in whole registers (lower-lane-registers.cpp) */
+    const Expression *call_made = nullptr; /* the call that is being made */
+    VectorRegisters vector_registers();
+    /* LLVM's own functions (lower-llvm.cpp) */
+    InstructionType instruction_type(Type *t);
+    Value one_instruction(const codegen::X86Operator &op,
+                          const SignatureTypes &signature,
+                          const Value *arguments, Value into);
+    Value by_stencil(const X86Stencil &stencil, const SignatureTypes &signature,
+                     const Value *arguments, Value into);
+    Type *written_llvm(Function &written, const SignatureTypes &signature,
+                       const Value *arguments);
+    Value known_instruction(std::string_view name,
+                            const SignatureTypes &signature,
+                            const Value *arguments, Value into);
+    Value call_llvm(Type *definition, const Value *arguments, Value into);
+    codegen::gen::X64LaneOperations lane_registers();
+    bool select_in_registers(const SignatureTypes &signature,
+                             const Value *arguments, Value into);
+    bool shuffle_in_registers(const SignatureTypes &signature,
+                              const Value *arguments, Value into);
+    Value bits_in_registers(const Lanes &mask, Type *made);
+    void done_in_registers();
+    bool works_in_registers(const LaneIntrinsic &row,
+                            const SignatureTypes &signature,
+                            const Value *arguments, Value into);
+    bool lanes_in_registers(const LaneIntrinsic &row,
+                            const SignatureTypes &signature,
+                            const Value *arguments, Value into);
 
     /* ---- control flow (lower-control.cpp) ---- */
     Value evaluate_block(const Block *block, Value into);
@@ -969,6 +1007,9 @@ class FunctionLowering
                const Value *arguments, Value into,
                const OwnedArray<Expression *> *unnamed, bool may_panic = true);
     /* an instance by its definition, arguments as its parameters' values */
+    bool copy_known(Type *t, const Value *arguments);
+    bool is_measure(const Type &definition) const;
+    Value measured(const Type &definition);
     Value call_function(Type *definition, const Value *arguments, Value into);
     Value call_prelude(const char *name, const Value *arguments,
                        Value into = {});

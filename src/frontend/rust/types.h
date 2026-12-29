@@ -277,6 +277,8 @@ struct Type {
     /* a definition's, if it is an instance that is made: what it checks, one
        of Unit::checks (CrateLowering::with_checks) */
     uint32_t checks = 0;
+    /* ... it does each lane of a vector alone, for a constant's evaluation */
+    bool is_by_lanes = false;
     uint64_t length = 0;
     Type *element = nullptr;
     List<Type *> arguments;
@@ -424,6 +426,8 @@ class TypeTable
     Type *definition(Function *of, List<Type *> arguments);
     /* the instance that checks what Unit::checks has there */
     Type *with_checks(const Type &definition, uint32_t checks);
+    /* the instance that uses no vector registers */
+    Type *by_lanes(const Type &definition);
     Type *closure(const ClosureType &of);
     /* (autos in any order) */
     Type *object(const Trait *of, List<Type *> arguments,
@@ -543,6 +547,9 @@ class Spelled
 
 /* how a value of a t that is one number, bool, char or address is kept */
 codegen::gen::Scalar scalar_of(const Type &t);
+bool is_integer(const Type &t);
+/* an integer or a float */
+bool is_arithmetic(const Type &t);
 
 } // namespace rust
 #endif

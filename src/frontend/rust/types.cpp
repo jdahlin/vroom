@@ -105,6 +105,7 @@ uint64_t TypeTable::Interned::hashed() const
             (uint64_t{t.convention.is_unwinding} << 14));
     hash = common::hash_combine(hash, t.length);
     hash = common::hash_combine(hash, t.checks);
+    hash = common::hash_combine(hash, static_cast<uint32_t>(t.is_by_lanes));
     hash = common::hash_combine(hash, address_of(t.element));
     hash = common::hash_combine(hash, address_of(t.adt));
     hash = common::hash_combine(hash, address_of(t.function));
@@ -134,8 +135,8 @@ static bool same_outside(const Type &a, const Type &b)
            a.convention == b.convention && a.length == b.length &&
            a.adt == b.adt && a.function == b.function &&
            a.closure == b.closure && a.trait == b.trait &&
-           a.checks == b.checks && a.arguments.count == b.arguments.count &&
-           same_autos(a, b);
+           a.checks == b.checks && a.is_by_lanes == b.is_by_lanes &&
+           a.arguments.count == b.arguments.count && same_autos(a, b);
 }
 
 bool TypeTable::Interned::operator==(const Interned &other) const
@@ -301,6 +302,16 @@ Type *TypeTable::with_checks(const Type &definition, uint32_t checks)
 {
     return make({.kind = Type::Kind::Definition,
                  .checks = checks,
+                 .is_by_lanes = definition.is_by_lanes,
+                 .arguments = definition.arguments,
+                 .function = definition.function});
+}
+
+Type *TypeTable::by_lanes(const Type &definition)
+{
+    return make({.kind = Type::Kind::Definition,
+                 .checks = definition.checks,
+                 .is_by_lanes = true,
                  .arguments = definition.arguments,
                  .function = definition.function});
 }

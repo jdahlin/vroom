@@ -68,6 +68,15 @@ static constexpr auto x86_features = std::to_array<FeatureRow>({
     {.name = "xsaveopt", .on = "xsave"},
     {.name = "xsaves", .on = "xsave"},
     {.name = "x87"},
+    {.name = "sha512", .on = "avx2"},
+    {.name = "sm3", .on = "avx"},
+    {.name = "sm4", .on = "avx2"},
+    {.name = "avxvnni", .on = "avx2"},
+    {.name = "avxvnniint8", .on = "avx2"},
+    {.name = "avxvnniint16", .on = "avx2"},
+    {.name = "avxifma", .on = "avx2"},
+    {.name = "avxneconvert", .on = "avx2"},
+    {.name = "rtm"},
 });
 
 /* ....aarch64: the code generator is not told of them */
@@ -84,37 +93,41 @@ static constexpr auto arm_features = std::to_array<FeatureRow>({
     {.name = "rdm", .on = "neon"},
 });
 
+/* each row with those it is on top of, and theirs */
+template <size_t N>
+static consteval std::array<Features, N>
+with_lower(const std::array<FeatureRow, N> &rows)
+{
+    std::array<Features, N> all{};
+    for (size_t i = 0; i < N; i++) {
+        all[i] = Features{1} << i;
+        for (size_t k = 0; k < i; k++)
+            if (rows[i].on == rows[k].name || rows[i].and_on == rows[k].name ||
+                rows[i].and_on_too == rows[k].name)
+                all[i] |= all[k];
+    }
+    return all;
+}
+
+static constexpr auto x86_closed = with_lower(x86_features);
+static constexpr auto arm_closed = with_lower(arm_features);
+
 template <size_t N>
 static Features found_in(const std::array<FeatureRow, N> &rows,
+                         const std::array<Features, N> &closed,
                          std::string_view name)
 {
-    Features found = 0;
-    for (size_t i = N; i-- > 0;) {
-        bool is_in = rows[i].name == name;
-        for (size_t k = i + 1; k < N; k++)
-            if ((found >> k & 1) &&
-                (rows[k].on == rows[i].name || rows[k].and_on == rows[i].name ||
-                 rows[k].and_on_too == rows[i].name))
-                is_in = true;
-        if (is_in)
-            found |= Features{1} << i;
-    }
-    return found;
+    for (size_t i = 0; i < N; i++)
+        if (rows[i].name == name)
+            return closed[i];
+    return 0;
 }
 
 Features feature_named(std::string_view name, bool is_arm)
 {
     if (is_arm)
-        return found_in(arm_features, name);
-    return found_in(x86_features, name);
-}
-
-Features common_features(bool is_arm)
-{
-    if (is_arm)
-        return feature_named("neon", is_arm);
-    return feature_named("sse2", is_arm) | feature_named("fxsr", is_arm) |
-           feature_named("x87", is_arm);
+        return found_in(arm_features, arm_closed, name);
+    return found_in(x86_features, x86_closed, name);
 }
 
 void write_features(Features of, common::Owned<common::vector<char>> &out)

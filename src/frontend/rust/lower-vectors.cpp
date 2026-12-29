@@ -501,6 +501,8 @@ Value FunctionLowering::lanes_intrinsic(Type *definition,
             break;
         /* (an integer or an array of bytes: the same, as the low bits are
            first) */
+        if (const Value bits = bits_in_registers(x, made_type); bits.id)
+            return bits;
         const uint64_t size = program.layout_of(made_type).size;
         const Value made = slot_of(made_type);
         for (uint64_t at = 0; at < size; at++) {
@@ -524,6 +526,8 @@ Value FunctionLowering::lanes_intrinsic(Type *definition,
     }
     if (!into.id)
         into = slot_of(made_type);
+    if (lanes_in_registers(row, signature, arguments, into))
+        return into;
     const Lanes to = lanes_of(made_type, into);
     switch (row.does) {
     case OnLanes::Insert:
