@@ -16,11 +16,16 @@
  *     whether a frame handles the exception), then unwinds (phase 2: they
  *     install cleanups and the handler); _Unwind_Resume continues phase 2,
  *     _Unwind_ForcedUnwind is phase 2 with a stop function;
+ *   - a process has one unwinder: libgcc_s.so.1 when it is loaded and a frame
+ *     wants it, this one otherwise ("two unwinders" below);
  *   - __gcc_personality_v0 runs a C frame's cleanups (-fexceptions).
  *
  * The entry points are assembly (unwind-x86_64.S): each stores the registers
  * of its caller as they are on return into an array and calls the C function
  * here, so the unwinder never needs call frame information for itself.
+ *
+ * What reads tables takes any bytes: it stays inside the entry it reads and
+ * fails (test/fuzz/fuzz-unwind.c, which defines UNWIND_LOAD).
  */
 
 typedef unsigned char u8;
@@ -34,6 +39,11 @@ typedef long s64;
 typedef unsigned long uptr;
 
 #define VHIDDEN __attribute__((visibility("hidden")))
+
+/* the 8 bytes at an address a table gives */
+#ifndef UNWIND_LOAD
+#define UNWIND_LOAD(address) (*(const uptr *)(address))
+#endif
 
 enum {
     NREG =
@@ -52,7 +62,8 @@ enum {
     URC_END_OF_STACK = 5,
     URC_HANDLER_FOUND = 6,
     URC_INSTALL_CONTEXT = 7,
-    URC_CONTINUE_UNWIND = 8
+    URC_CONTINUE_UNWIND = 8,
+    URC_FOREIGN = -1 /* (this file's: libgcc_s has to do it) */
 };
 enum {
     UA_SEARCH_PHASE = 1,
@@ -65,8 +76,8 @@ enum {
 struct _Unwind_Exception {
     u64 exception_class;
     void (*exception_cleanup)(int reason, struct _Unwind_Exception *e);
-    u64 private_1; /* forced unwind: the stop function */
-    u64 private_2; /* search: the handler's CFA; forced unwind: the stop argument */
+    u64 private_1; /* EXCEPTION_TAG, and in a forced unwind the stop function */
+    u64 private_2; /* the handler's CFA; forced unwind: the stop argument */
 } __attribute__((aligned(16)));
 
 /*
@@ -80,8 +91,18 @@ struct _Unwind_Context {
     uptr cfa;
     const u8 *lsda;
     uptr start;
+    u64 owner; /* CONTEXT_OWNER */
+    s64 args_size; /* bytes of arguments pushed at the call, gone at a landing pad */
     int exact; /* gr[RA_REG] is the pc itself, not a return address: after a signal frame */
 };
+
+/* Marks of what this unwinder made, against another's.  The context's is the
+   layout's version: every image of ours has an unwinder and reads the others'
+   contexts, so a change of the layout changes the number.  No address has the
+   exception's top bits. */
+#define CONTEXT_OWNER 0x7663632d756e7731ul /* "vcc-unw1" */
+#define EXCEPTION_TAG 0x7663000000000000ul
+#define EXCEPTION_TAG_MASK 0xffff000000000000ul
 typedef struct _Unwind_Context Context;
 typedef struct _Unwind_Exception Exception;
 
@@ -113,103 +134,138 @@ static u64 read64(const u8 *p)
     return v;
 }
 
-static u64 read_uleb(const u8 **pp)
+/* what is left to read; a read past the end gives 0 and sets bad */
+typedef struct {
+    const u8 *p, *end;
+    int bad;
+} Reader;
+
+static const u8 *take(Reader *r, u64 n)
 {
-    const u8 *p = *pp;
+    static const u8 zeros[8];
+    const u8 *at = r->p;
+
+    if ((u64)((uptr)r->end - (uptr)at) < n) {
+        r->bad = 1;
+        r->p = r->end;
+        return zeros;
+    }
+    r->p = at + n;
+    return at;
+}
+
+static u8 take8(Reader *r)
+{
+    return *take(r, 1);
+}
+
+static u64 take_uleb(Reader *r)
+{
     u64 v = 0;
     unsigned shift = 0;
     u8 b;
 
     do {
-        b = *p++;
+        b = take8(r);
         if (shift < 64)
             v |= (u64)(b & 0x7f) << shift;
         shift += 7;
     } while (b & 0x80);
-    *pp = p;
     return v;
 }
 
-static s64 read_sleb(const u8 **pp)
+static s64 take_sleb(Reader *r)
 {
-    const u8 *p = *pp;
-    s64 v = 0;
+    u64 v = 0;
     unsigned shift = 0;
     u8 b;
 
     do {
-        b = *p++;
+        b = take8(r);
         if (shift < 64)
-            v |= (s64)(b & 0x7f) << shift;
+            v |= (u64)(b & 0x7f) << shift;
         shift += 7;
     } while (b & 0x80);
     if (shift < 64 && (b & 0x40))
-        v |= -((s64)1 << shift);
-    *pp = p;
-    return v;
+        v |= ~(u64)0 << shift;
+    return (s64)v;
+}
+
+/* a block of the length before it: passed over, its reader the result */
+static Reader take_block(Reader *r)
+{
+    u64 n = take_uleb(r);
+    Reader block = {r->p, r->p, 0};
+
+    (void)take(r, n);
+    if (r->bad)
+        block.bad = 1;
+    else
+        block.end = r->p;
+    return block;
+}
+
+/* reads of what has no length of its own (.eh_frame_hdr, a language table) */
+static Reader reader_open(const u8 *p)
+{
+    Reader r = {p, (const u8 *)~(uptr)0, 0};
+    return r;
 }
 
 /*
  * A pointer in the encoding of .eh_frame (DW_EH_PE_*): the low nibble the
  * format, bits 4-6 what it is relative to, bit 7 an indirection.  Returns 0
- * for a format this does not know.  DW_EH_PE_omit (0xff) reads nothing.
+ * for a format this does not know.  DW_EH_PE_omit (0xff) reads nothing.  A
+ * null pointer is 0 in the table, whatever it is relative to.
  */
-static int read_encoded(u8 enc, const u8 **pp, uptr data_base, uptr func_base,
+static int take_encoded(u8 enc, Reader *r, uptr data_base, uptr func_base,
                         uptr *out)
 {
-    const u8 *p = *pp;
-    const u8 *field;
-    uptr v;
+    uptr field, v;
 
     *out = 0;
     if (enc == 0xff)
         return 1;
     if ((enc & 0x70) == 0x50)
-        p = (const u8 *)(((uptr)p + 7) & ~(uptr)7); /* aligned */
-    field = p;
+        (void)take(r, -(uptr)r->p & 7); /* aligned */
+    field = (uptr)r->p;
     switch (enc & 0x0f) {
     case 0x00:
-        v = read64(p);
-        p += 8;
+    case 0x04:
+    case 0x0c:
+        v = read64(take(r, 8));
         break;
     case 0x01:
-        v = read_uleb(&p);
+        v = take_uleb(r);
         break;
     case 0x02:
-        v = read16(p);
-        p += 2;
+        v = read16(take(r, 2));
         break;
     case 0x03:
-        v = read32(p);
-        p += 4;
-        break;
-    case 0x04:
-        v = read64(p);
-        p += 8;
+        v = read32(take(r, 4));
         break;
     case 0x09:
-        v = (uptr)read_sleb(&p);
+        v = (uptr)take_sleb(r);
         break;
     case 0x0a:
-        v = (uptr)(s64)(s16)read16(p);
-        p += 2;
+        v = (uptr)(s64)(s16)read16(take(r, 2));
         break;
     case 0x0b:
-        v = (uptr)(s64)(s32)read32(p);
-        p += 4;
-        break;
-    case 0x0c:
-        v = read64(p);
-        p += 8;
+        v = (uptr)(s64)(s32)read32(take(r, 4));
         break;
     default:
         return 0;
     }
+    if (r->bad)
+        return 0;
+    if (!v)
+        return 1;
     switch (enc & 0x70) {
     case 0x00:
+    case 0x50:
         break;
     case 0x10:
-        v += (uptr)field;
+        v += field;
         break;
     case 0x30:
         v += data_base;
@@ -217,15 +273,11 @@ static int read_encoded(u8 enc, const u8 **pp, uptr data_base, uptr func_base,
     case 0x40:
         v += func_base;
         break;
-    case 0x20: /* textrel: no text base on this target */
-    case 0x50:
-        break;
-    default:
+    default: /* textrel: no text base on this target */
         return 0;
     }
     if (enc & 0x80)
-        v = *(const uptr *)v;
-    *pp = p;
+        v = UNWIND_LOAD(v);
     *out = v;
     return 1;
 }
@@ -233,20 +285,21 @@ static int read_encoded(u8 enc, const u8 **pp, uptr data_base, uptr func_base,
 /* ---- CIE and FDE ---- */
 
 typedef struct {
-    const u8 *insn, *insn_end;
+    Reader insn;
     u64 code_align;
     s64 data_align;
     u8 fde_enc;  /* 'R' */
     u8 lsda_enc; /* 'L', 0xff when the CIE has none */
     u8 signal;   /* 'S' */
     u8 has_z;
+    const u8 *entry;    /* where it is */
     unsigned ra_column; /* the register that holds the return address */
     uptr personality;   /* 'P' */
 } Cie;
 
 typedef struct {
     Cie cie;
-    const u8 *insn, *insn_end;
+    Reader insn;
     uptr start, range;
     const u8 *lsda;
 } Fde;
@@ -263,49 +316,63 @@ static const u8 *entry_end(const u8 *e)
     return e + 4 + len;
 }
 
+/* what is in an entry behind its length; bad at the terminator */
+static Reader entry_reader(const u8 *e)
+{
+    Reader r = {e + 4, entry_end(e), 0};
+
+    if (read32(e) == 0xffffffffu)
+        r.p = e + 12;
+    if (!r.end || r.end < r.p) {
+        r.end = r.p;
+        r.bad = 1;
+    }
+    return r;
+}
+
 /* e is a CIE's length field */
 static int cie_parse(const u8 *e, Cie *c)
 {
-    const u8 *end = entry_end(e);
-    const u8 *p, *aug, *aug_end;
-    u32 len = read32(e);
+    Reader r = entry_reader(e);
+    const u8 *letters;
     u8 version;
 
-    if (!end)
+    if (read32(take(&r, 4)) != 0) /* the id */
         return 0;
-    p = e + 4;
-    if (len == 0xffffffffu)
-        p = e + 12;
-    p += 4; /* the id, 0 */
-    version = *p++;
-    aug = p;
-    while (*p)
-        p++;
-    p++;
-    c->has_z = aug[0] == 'z';
+    version = take8(&r);
+    if (version != 1 && version != 3)
+        return 0;
+    letters = r.p;
+    while (take8(&r))
+        ;
+    if (r.bad)
+        return 0;
+    c->entry = e;
+    c->has_z = letters[0] == 'z';
+    if (letters[0] && !c->has_z)
+        return 0; /* (its data has no length: what follows cannot be found) */
     c->fde_enc = 0;
     c->lsda_enc = 0xff;
     c->signal = 0;
     c->personality = 0;
-    c->code_align = read_uleb(&p);
-    c->data_align = read_sleb(&p);
-    if (version == 1) {
-        c->ra_column = *p++;
-    } else {
-        c->ra_column = (unsigned)read_uleb(&p);
-    }
+    c->code_align = take_uleb(&r);
+    c->data_align = take_sleb(&r);
+    if (version == 1)
+        c->ra_column = take8(&r);
+    else
+        c->ra_column = (unsigned)take_uleb(&r);
     if (c->has_z) {
-        u64 n = read_uleb(&p);
-        aug_end = p + n;
-        for (const u8 *a = aug + 1; *a; a++) {
-            if (*a == 'R') {
-                c->fde_enc = *p++;
-            } else if (*a == 'L') {
-                c->lsda_enc = *p++;
-            } else if (*a == 'P') {
-                u8 enc = *p++;
+        Reader data = take_block(&r);
 
-                if (!read_encoded(enc, &p, 0, 0, &c->personality))
+        for (const u8 *a = letters + 1; *a; a++) {
+            if (*a == 'R') {
+                c->fde_enc = take8(&data);
+            } else if (*a == 'L') {
+                c->lsda_enc = take8(&data);
+            } else if (*a == 'P') {
+                u8 enc = take8(&data);
+
+                if (!take_encoded(enc, &data, 0, 0, &c->personality))
                     return 0;
             } else if (*a == 'S') {
                 c->signal = 1;
@@ -313,51 +380,46 @@ static int cie_parse(const u8 *e, Cie *c)
                 break; /* the rest is skipped through the length */
             }
         }
-        p = aug_end;
+        if (data.bad)
+            return 0;
     }
-    c->insn = p;
-    c->insn_end = end;
-    return 1;
+    c->insn = r;
+    return !r.bad;
 }
 
-/* e is an FDE's length field; fails for a CIE */
+/* e is an FDE's length field; fails for a CIE.  out->cie may be the one of the frame before. */
 static int fde_parse(const u8 *e, Fde *f)
 {
-    const u8 *end = entry_end(e);
-    const u8 *idpos, *p;
-    u32 id;
+    Reader r = entry_reader(e);
+    const u8 *id_at = r.p;
+    u32 id = read32(take(&r, 4));
     uptr v;
 
-    if (!end)
+    if (r.bad || id == 0)
         return 0;
-    idpos = e + 4;
-    if (read32(e) == 0xffffffffu)
-        idpos = e + 12;
-    id = read32(idpos);
-    if (id == 0)
+    if (f->cie.entry != id_at - id) {
+        f->cie.entry = 0;
+        if (!cie_parse(id_at - id, &f->cie)) {
+            f->cie.entry = 0;
+            return 0;
+        }
+    }
+    if (!take_encoded(f->cie.fde_enc, &r, 0, 0, &f->start))
         return 0;
-    if (!cie_parse(idpos - id, &f->cie))
-        return 0;
-    p = idpos + 4;
-    if (!read_encoded(f->cie.fde_enc, &p, 0, 0, &f->start))
-        return 0;
-    if (!read_encoded(f->cie.fde_enc & 0x0f, &p, 0, 0, &f->range))
+    if (!take_encoded(f->cie.fde_enc & 0x0f, &r, 0, 0, &f->range))
         return 0;
     f->lsda = 0;
     if (f->cie.has_z) {
-        u64 n = read_uleb(&p);
-        const u8 *q = p;
+        Reader data = take_block(&r);
 
-        p += n;
         if (f->cie.lsda_enc != 0xff) {
-            if (!read_encoded(f->cie.lsda_enc, &q, 0, f->start, &v))
+            if (!take_encoded(f->cie.lsda_enc, &data, 0, f->start, &v))
                 return 0;
             f->lsda = (const u8 *)v;
         }
     }
-    f->insn = p;
-    f->insn_end = end;
-    return 1;
+    f->insn = r;
+    return !r.bad;
 }
 
 /* the FDE of pc in an .eh_frame section, by walking it */
@@ -374,7 +436,7 @@ static int walk_eh_frame(const u8 *e, uptr pc, Fde *out)
 /* .eh_frame_hdr: version 1, three encodings, then a sorted table */
 static int hdr_find(const u8 *hdr, uptr pc, Fde *out)
 {
-    const u8 *p = hdr + 4;
+    Reader r = reader_open(hdr + 4);
     uptr eh_frame, count;
     u8 count_enc, table_enc;
 
@@ -382,12 +444,13 @@ static int hdr_find(const u8 *hdr, uptr pc, Fde *out)
         return 0;
     count_enc = hdr[2];
     table_enc = hdr[3];
-    if (!read_encoded(hdr[1], &p, (uptr)hdr, 0, &eh_frame))
+    if (!take_encoded(hdr[1], &r, (uptr)hdr, 0, &eh_frame))
         return 0;
     if (count_enc == 0xff || table_enc != 0x3b)
         return walk_eh_frame((const u8 *)eh_frame, pc, out);
-    if (!read_encoded(count_enc, &p, (uptr)hdr, 0, &count))
+    if (!take_encoded(count_enc, &r, (uptr)hdr, 0, &count))
         return 0;
+    const u8 *p = r.p;
     /* pairs of 32-bit offsets from hdr: the function's start, its FDE */
     uptr lo = 0, hi = count;
 
@@ -428,14 +491,163 @@ static void lock_drop(void)
     __atomic_store_n(&registered_lock, 0, __ATOMIC_RELEASE);
 }
 
+/* ---- two unwinders ----
+ *
+ * An _Unwind_Context is private to the unwinder that made it, and a
+ * personality routine reads it with the _Unwind_Get* its own image is linked
+ * with.  libstdc++.so, libc++abi.so and glibc (pthread_cancel, pthread_exit,
+ * backtrace) take libgcc_s.so.1's; an image of ours has these, hidden.  Both
+ * may be in one process, so
+ *   - what starts here is handed to libgcc_s, when it is loaded, before a
+ *     personality or callback of another image is called: the search phase has
+ *     changed nothing, so it can start again there;
+ *   - _Unwind_Resume continues where the exception came from (its tag);
+ *   - _Unwind_Get* and _Unwind_Set* pass a context that is not ours on.
+ * Another image of ours reads our contexts itself.
+ */
+
+/* glibc's and musl's loader interface */
+struct phdr64 {
+    u32 type, flags;
+    u64 offset, vaddr, paddr, filesz, memsz, align;
+};
+struct dl_phdr_info {
+    uptr addr;
+    const char *name;
+    const struct phdr64 *phdr;
+    u16 phnum;
+    u64 adds, subs; /* how many objects were loaded and unloaded */
+};
+int dl_iterate_phdr(int (*callback)(struct dl_phdr_info *, unsigned long,
+                                    void *),
+                    void *data);
+/* (weak: a static program is without, musl without the last) */
+extern void *dlopen(const char *file, int mode) __attribute__((weak));
+extern void *dlsym(void *handle, const char *name) __attribute__((weak));
+struct
+    dl_find_object { /* the GNU C Library manual, "Dynamic Linker Introspection" */
+    u64 flags;
+    uptr map_start, map_end;
+    void *link_map;
+    const u8 *eh_frame; /* PT_GNU_EH_FRAME */
+    u64 reserved[11];
+};
+extern int _dl_find_object(void *address, struct dl_find_object *result)
+    __attribute__((weak));
+
+enum {
+    FOREIGN_RAISE,
+    FOREIGN_RESUME,
+    FOREIGN_RETHROW,
+    FOREIGN_FORCED,
+    FOREIGN_BACKTRACE,
+    FOREIGN_GET_GR,
+    FOREIGN_SET_GR,
+    FOREIGN_GET_IP,
+    FOREIGN_GET_IP_INFO,
+    FOREIGN_SET_IP,
+    FOREIGN_GET_CFA,
+    FOREIGN_GET_LSDA,
+    FOREIGN_GET_START,
+    FOREIGN_GET_DATA_BASE,
+    FOREIGN_GET_TEXT_BASE,
+    FOREIGN_REGISTER,
+    FOREIGN_DEREGISTER,
+    FOREIGN_COUNT
+};
+static const char *const foreign_names[FOREIGN_COUNT] = {
+    [FOREIGN_RAISE] = "_Unwind_RaiseException",
+    [FOREIGN_RESUME] = "_Unwind_Resume",
+    [FOREIGN_RETHROW] = "_Unwind_Resume_or_Rethrow",
+    [FOREIGN_FORCED] = "_Unwind_ForcedUnwind",
+    [FOREIGN_BACKTRACE] = "_Unwind_Backtrace",
+    [FOREIGN_GET_GR] = "_Unwind_GetGR",
+    [FOREIGN_SET_GR] = "_Unwind_SetGR",
+    [FOREIGN_GET_IP] = "_Unwind_GetIP",
+    [FOREIGN_GET_IP_INFO] = "_Unwind_GetIPInfo",
+    [FOREIGN_SET_IP] = "_Unwind_SetIP",
+    [FOREIGN_GET_CFA] = "_Unwind_GetCFA",
+    [FOREIGN_GET_LSDA] = "_Unwind_GetLanguageSpecificData",
+    [FOREIGN_GET_START] = "_Unwind_GetRegionStart",
+    [FOREIGN_GET_DATA_BASE] = "_Unwind_GetDataRelBase",
+    [FOREIGN_GET_TEXT_BASE] = "_Unwind_GetTextRelBase",
+    [FOREIGN_REGISTER] = "__register_frame",
+    [FOREIGN_DEREGISTER] = "__deregister_frame",
+};
+static uptr foreign[FOREIGN_COUNT];
+static int foreign_ready;
+static u64 foreign_missed_at; /* the loader's adds + 1 when it was not there */
+
+static int adds_callback(struct dl_phdr_info *info, unsigned long size,
+                         void *data)
+{
+    if (size >= sizeof *info)
+        *(u64 *)data = info->adds + 1;
+    return 1;
+}
+
+/* libgcc_s's functions, or null when it is not loaded (this never loads it) */
+static const uptr *foreign_find(void)
+{
+    uptr found[FOREIGN_COUNT];
+    u64 adds = 0;
+    void *library;
+
+    if (__atomic_load_n(&foreign_ready, __ATOMIC_ACQUIRE))
+        return foreign;
+    if (!dlopen || !dlsym)
+        return 0;
+    dl_iterate_phdr(adds_callback, &adds);
+    if (adds && adds == __atomic_load_n(&foreign_missed_at, __ATOMIC_RELAXED))
+        return 0;
+    /* (RTLD_LAZY | RTLD_NOLOAD; it stays loaded from here on) */
+    library = dlopen("libgcc_s.so.1", 1 | 4);
+    if (library) {
+        for (int i = 0; i < FOREIGN_COUNT; i++) {
+            found[i] = (uptr)dlsym(library, foreign_names[i]);
+            if (!found[i])
+                library = 0;
+        }
+    }
+    if (!library) {
+        __atomic_store_n(&foreign_missed_at, adds, __ATOMIC_RELAXED);
+        return 0;
+    }
+    /* (the loader's lock is not taken with ours held) */
+    lock_take();
+    if (!foreign_ready) {
+        for (int i = 0; i < FOREIGN_COUNT; i++)
+            foreign[i] = found[i];
+        for (int i = 0; i < registered_count; i++)
+            ((void (*)(const u8 *))found[FOREIGN_REGISTER])(registered[i]);
+        __atomic_store_n(&foreign_ready, 1, __ATOMIC_RELEASE);
+    }
+    lock_drop();
+    return foreign;
+}
+
+/* the function for a context or an exception that is not ours */
+static uptr foreign_function(int which)
+{
+    const uptr *functions = foreign_find();
+
+    if (!functions)
+        __builtin_trap(); /* (an unwinder this does not know: LLVM's, or a static libgcc_eh) */
+    return functions[which];
+}
+
 VHIDDEN void vcc_unwind_register(const u8 *begin)
 {
     if (!begin || read32(begin) == 0)
         return;
+    (void)foreign_find(); /* (glibc's backtrace asks libgcc_s alone) */
     lock_take();
     if (registered_count == REGISTERED_MAX)
         __builtin_trap(); /* (a frame no lookup can find would unwind wrongly: stop here) */
-    registered[registered_count++] = begin;
+    registered[registered_count] = begin;
+    __atomic_store_n(&registered_count, registered_count + 1, __ATOMIC_RELEASE);
+    if (foreign_ready)
+        ((void (*)(const u8 *))foreign[FOREIGN_REGISTER])(begin);
     lock_drop();
 }
 
@@ -444,7 +656,11 @@ VHIDDEN void vcc_unwind_deregister(const u8 *begin)
     lock_take();
     for (int i = 0; i < registered_count; i++) {
         if (registered[i] == begin) {
-            registered[i] = registered[--registered_count];
+            registered[i] = registered[registered_count - 1];
+            __atomic_store_n(&registered_count, registered_count - 1,
+                             __ATOMIC_RELEASE);
+            if (foreign_ready)
+                ((void (*)(const u8 *))foreign[FOREIGN_DEREGISTER])(begin);
             break;
         }
     }
@@ -473,30 +689,17 @@ void *__deregister_frame_info(const void *begin)
     return 0;
 }
 
-/* glibc's and musl's loader interface */
-struct phdr64 {
-    u32 type, flags;
-    u64 offset, vaddr, paddr, filesz, memsz, align;
-};
-struct dl_phdr_info {
-    uptr addr;
-    const char *name;
-    const struct phdr64 *phdr;
-    u16 phnum;
-};
-int dl_iterate_phdr(int (*callback)(struct dl_phdr_info *, unsigned long,
-                                    void *),
-                    void *data);
-
-struct find_state {
-    uptr pc;
-    Fde *fde;
+/* the loaded object an address is in: where it starts, its .eh_frame_hdr */
+struct loaded {
+    uptr address;
+    uptr base;
+    const u8 *hdr;
 };
 
-static int find_callback(struct dl_phdr_info *info, unsigned long size,
-                         void *data)
+static int loaded_callback(struct dl_phdr_info *info, unsigned long size,
+                           void *data)
 {
-    struct find_state *s = data;
+    struct loaded *l = data;
     const u8 *hdr = 0;
     int inside = 0;
 
@@ -504,163 +707,292 @@ static int find_callback(struct dl_phdr_info *info, unsigned long size,
     for (unsigned i = 0; i < info->phnum; i++) {
         const struct phdr64 *ph = &info->phdr[i];
 
-        if (ph->type == 1 /* PT_LOAD */ && s->pc >= info->addr + ph->vaddr &&
-            s->pc - (info->addr + ph->vaddr) < ph->memsz)
+        if (ph->type == 1 /* PT_LOAD */ &&
+            l->address - (info->addr + ph->vaddr) < ph->memsz)
             inside = 1;
         else if (ph->type == 0x6474e550 /* PT_GNU_EH_FRAME */)
             hdr = (const u8 *)(info->addr + ph->vaddr);
     }
-    if (!inside || !hdr)
+    if (!inside)
         return 0;
-    return hdr_find(hdr, s->pc, s->fde);
+    l->base = (uptr)info->phdr; /* (one for each object, and not 0) */
+    l->hdr = hdr;
+    return 1;
+}
+
+static struct loaded loaded_find(uptr address)
+{
+    struct loaded l = {address, 0, 0};
+
+    /* (glibc 2.35's takes no lock, so threads throw side by side) */
+    if (_dl_find_object) {
+        struct dl_find_object found;
+
+        if (!_dl_find_object((void *)address, &found)) {
+            l.base = found.map_start;
+            l.hdr = found.eh_frame;
+        }
+        return l;
+    }
+    dl_iterate_phdr(loaded_callback, &l);
+    return l;
 }
 
 static int fde_find(uptr pc, Fde *out)
 {
-    struct find_state s = {pc, out};
-
-    lock_take();
-    for (int i = 0; i < registered_count; i++) {
-        if (walk_eh_frame(registered[i], pc, out)) {
-            lock_drop();
-            return 1;
+    if (__atomic_load_n(&registered_count, __ATOMIC_ACQUIRE)) {
+        lock_take();
+        for (int i = 0; i < registered_count; i++) {
+            if (walk_eh_frame(registered[i], pc, out)) {
+                lock_drop();
+                return 1;
+            }
         }
+        lock_drop();
     }
-    lock_drop();
-    return dl_iterate_phdr(find_callback, &s);
+    struct loaded l = loaded_find(pc);
+
+    return l.hdr && hdr_find(l.hdr, pc, out);
 }
 
-/* ---- DWARF expressions (the few operations call frame information uses) ---- */
-
-static int expr_eval(const u8 *block, const uptr *gr, uptr initial,
-                     int has_initial, uptr *result)
+/* function (a personality, a callback) is of an image that has an unwinder of
+   its own, and that is libgcc_s */
+static int foreign_wanted(uptr function)
 {
+    static uptr own; /* the last found in this image */
+
+    if (function == __atomic_load_n(&own, __ATOMIC_RELAXED))
+        return 0;
+    if (loaded_find(function).base == loaded_find((uptr)&foreign_wanted).base) {
+        __atomic_store_n(&own, function, __ATOMIC_RELAXED);
+        return 0;
+    }
+    return foreign_find() != 0;
+}
+
+/* ---- DWARF expressions (2.5; those of call frame information, 6.4.2: no object, no call) ---- */
+
+static int expr_eval(Reader r, const uptr *gr, uptr initial, int has_initial,
+                     uptr *result)
+{
+    const u8 *begin = r.p;
     u64 st[16];
     int sp = 0;
+    int steps = 0;
 #define PUSH(v)                                                                \
     do {                                                                       \
         if (sp >= 16)                                                          \
             return 0;                                                          \
         st[sp++] = (v);                                                        \
     } while (0)
-    u64 len = read_uleb(&block);
-    const u8 *p = block, *end = block + len;
 
     if (has_initial)
         st[sp++] = initial;
-    while (p < end) {
-        u8 op = *p++;
+    while (r.p < r.end) {
+        u8 op = take8(&r);
+        u64 a, b;
 
+        if (++steps > 10000)
+            return 0;                   /* (a loop that does not end) */
         if (op >= 0x30 && op <= 0x4f) { /* lit0-lit31 */
-            PUSH(op - 0x30);
-        } else if (op >= 0x70 && op <= 0x8f) { /* breg0-breg31 */
-            s64 off = read_sleb(&p);
-
-            if (op - 0x70 >= NREG)
-                return 0;
-            PUSH(gr[op - 0x70] + (uptr)off);
-        } else {
-            switch (op) {
-            case 0x06: /* deref */
-                if (sp < 1)
-                    return 0;
-                st[sp - 1] = *(const u64 *)st[sp - 1];
-                break;
-            case 0x08:
-                PUSH(*p++);
-                break;
-            case 0x09:
-                PUSH((u64)(s64)(s8)*p++);
-                break;
-            case 0x0a:
-                PUSH(read16(p));
-                p += 2;
-                break;
-            case 0x0b:
-                PUSH((u64)(s64)(s16)read16(p));
-                p += 2;
-                break;
-            case 0x0c:
-                PUSH(read32(p));
-                p += 4;
-                break;
-            case 0x0d:
-                PUSH((u64)(s64)(s32)read32(p));
-                p += 4;
-                break;
-            case 0x0e:
-            case 0x0f:
-                PUSH(read64(p));
-                p += 8;
-                break;
-            case 0x10:
-                PUSH(read_uleb(&p));
-                break;
-            case 0x11:
-                PUSH((u64)read_sleb(&p));
-                break;
-            case 0x12: /* dup */
-                if (sp < 1)
-                    return 0;
-                {
-                    u64 top = st[sp - 1];
-
-                    PUSH(top);
-                }
-                break;
-            case 0x13: /* drop */
-                if (sp < 1)
-                    return 0;
-                sp--;
-                break;
-            case 0x1a: /* and */
-            case 0x1c: /* minus */
-            case 0x21: /* or */
-            case 0x22: /* plus */
-            case 0x24: /* shl */
-            case 0x25: /* shr */
-            case 0x26: /* shra */
-            case 0x27: /* xor */
-                if (sp < 2)
-                    return 0;
-                sp--;
-                if (op == 0x1a)
-                    st[sp - 1] &= st[sp];
-                else if (op == 0x1c)
-                    st[sp - 1] -= st[sp];
-                else if (op == 0x21)
-                    st[sp - 1] |= st[sp];
-                else if (op == 0x22)
-                    st[sp - 1] += st[sp];
-                else if (op == 0x24)
-                    st[sp - 1] <<= (st[sp] & 63);
-                else if (op == 0x25)
-                    st[sp - 1] >>= (st[sp] & 63);
-                else if (op == 0x26)
-                    st[sp - 1] = (u64)((s64)st[sp - 1] >> (st[sp] & 63));
-                else
-                    st[sp - 1] ^= st[sp];
-                break;
-            case 0x23: /* plus_uconst */
-                if (sp < 1)
-                    return 0;
-                st[sp - 1] += read_uleb(&p);
-                break;
-            case 0x92: { /* bregx */
-                u64 reg = read_uleb(&p);
-                s64 off = read_sleb(&p);
-
-                if (reg >= NREG)
-                    return 0;
-                PUSH(gr[reg] + (uptr)off);
-                break;
-            }
-            default:
-                return 0;
-            }
+            PUSH(op - 0x30u);
+            continue;
         }
+        if ((op >= 0x70 && op <= 0x8f) ||
+            op == 0x92) { /* breg0-breg31, bregx */
+            u64 reg = op - 0x70u;
+
+            if (op == 0x92)
+                reg = take_uleb(&r);
+            if (reg >= NREG)
+                return 0;
+            PUSH(gr[reg] + (uptr)take_sleb(&r));
+            continue;
+        }
+        switch (op) { /* those that only push */
+        case 0x03:    /* addr */
+        case 0x0e:
+        case 0x0f:
+            PUSH(read64(take(&r, 8)));
+            continue;
+        case 0x08:
+            PUSH(take8(&r));
+            continue;
+        case 0x09:
+            PUSH((u64)(s64)(s8)take8(&r));
+            continue;
+        case 0x0a:
+            PUSH(read16(take(&r, 2)));
+            continue;
+        case 0x0b:
+            PUSH((u64)(s64)(s16)read16(take(&r, 2)));
+            continue;
+        case 0x0c:
+            PUSH(read32(take(&r, 4)));
+            continue;
+        case 0x0d:
+            PUSH((u64)(s64)(s32)read32(take(&r, 4)));
+            continue;
+        case 0x10:
+            PUSH(take_uleb(&r));
+            continue;
+        case 0x11:
+            PUSH((u64)take_sleb(&r));
+            continue;
+        case 0x2f:   /* skip */
+        case 0x28: { /* bra */
+            s64 by = (s16)read16(take(&r, 2));
+
+            if (op == 0x28) {
+                if (sp < 1)
+                    return 0;
+                if (!st[--sp])
+                    continue;
+            }
+            if (by < begin - r.p || by > r.end - r.p)
+                return 0;
+            r.p += by;
+            continue;
+        }
+        case 0x96: /* nop */
+            continue;
+        default:
+            break;
+        }
+        if (sp < 1)
+            return 0;
+        a = st[sp - 1];
+        switch (op) { /* those on the top */
+        case 0x06:    /* deref */
+            st[sp - 1] = UNWIND_LOAD(a);
+            continue;
+        case 0x94: { /* deref_size */
+            u8 size = take8(&r);
+
+            if (size < 1 || size > 8)
+                return 0;
+            st[sp - 1] = 0;
+            for (u8 i = 0; i < size; i++) {
+                uptr at = a + i;
+
+                st[sp - 1] |=
+                    (u64)(UNWIND_LOAD(at & ~(uptr)7) >> (at & 7) * 8 & 0xff)
+                    << i * 8;
+            }
+            continue;
+        }
+        case 0x12: /* dup */
+            PUSH(a);
+            continue;
+        case 0x13: /* drop */
+            sp--;
+            continue;
+        case 0x15: { /* pick */
+            u8 index = take8(&r);
+
+            if (index >= sp)
+                return 0;
+            a = st[sp - 1 - index];
+            PUSH(a);
+            continue;
+        }
+        case 0x19: /* abs */
+            if ((s64)a < 0)
+                st[sp - 1] = -a;
+            continue;
+        case 0x1f: /* neg */
+            st[sp - 1] = -a;
+            continue;
+        case 0x20: /* not */
+            st[sp - 1] = ~a;
+            continue;
+        case 0x23: /* plus_uconst */
+            st[sp - 1] += take_uleb(&r);
+            continue;
+        default:
+            break;
+        }
+        if (sp < 2)
+            return 0;
+        b = a;
+        a = st[sp - 2];
+        switch (op) { /* those on two: a, then b on the top */
+        case 0x14:    /* over */
+            PUSH(a);
+            continue;
+        case 0x16: /* swap */
+            st[sp - 1] = a;
+            st[sp - 2] = b;
+            continue;
+        case 0x17: /* rot */
+            if (sp < 3)
+                return 0;
+            st[sp - 1] = a;
+            st[sp - 2] = st[sp - 3];
+            st[sp - 3] = b;
+            continue;
+        case 0x1a:
+            a &= b;
+            break;
+        case 0x1b: /* div, signed */
+            if (!b || (b == ~(u64)0 && a == 1ul << 63))
+                return 0;
+            a = (u64)((s64)a / (s64)b);
+            break;
+        case 0x1c:
+            a -= b;
+            break;
+        case 0x1d: /* mod */
+            if (!b)
+                return 0;
+            a %= b;
+            break;
+        case 0x1e:
+            a *= b;
+            break;
+        case 0x21:
+            a |= b;
+            break;
+        case 0x22:
+            a += b;
+            break;
+        case 0x24: /* shl */
+            a = b < 64 ? a << b : 0;
+            break;
+        case 0x25: /* shr */
+            a = b < 64 ? a >> b : 0;
+            break;
+        case 0x26: /* shra */
+            a = (u64)((s64)a >> (b < 64 ? b : 63));
+            break;
+        case 0x27:
+            a ^= b;
+            break;
+        case 0x29: /* eq; the order of these is of signed values */
+            a = a == b;
+            break;
+        case 0x2a:
+            a = (s64)a >= (s64)b;
+            break;
+        case 0x2b:
+            a = (s64)a > (s64)b;
+            break;
+        case 0x2c:
+            a = (s64)a <= (s64)b;
+            break;
+        case 0x2d:
+            a = (s64)a < (s64)b;
+            break;
+        case 0x2e:
+            a = a != b;
+            break;
+        default:
+            return 0;
+        }
+        sp--;
+        st[sp - 1] = a;
     }
-    if (sp < 1)
+    if (sp < 1 || r.bad)
         return 0;
     *result = st[sp - 1];
     return 1;
@@ -676,46 +1008,53 @@ enum {
     RULE_OFFSET,     /* saved at CFA + value */
     RULE_VAL_OFFSET, /* is CFA + value */
     RULE_REG,        /* saved in register value */
-    RULE_EXPR,       /* saved at the address the expression gives (value: it) */
+    RULE_EXPR, /* saved at the address an expression gives (value: where it is) */
     RULE_VAL_EXPR
 };
 
+/* one row of the table: a rule for each register, and the CFA's */
 typedef struct {
-    int kind;
-    s64 value;
-} Rule;
-
-typedef struct {
-    Rule reg[NREG];
-    int cfa_expr_given;
+    s64 value[NREG];
+    u8 kind[NREG];
+    u8 cfa_expr_given;
     unsigned cfa_reg;
     s64 cfa_offset;
-    const u8 *cfa_expr;
+    Reader cfa_expr;
 } Frame;
 
 static void rule_set(Frame *f, u64 reg, int kind, s64 value)
 {
     if (reg < NREG) {
-        f->reg[reg].kind = kind;
-        f->reg[reg].value = value;
+        f->kind[reg] = (u8)kind;
+        f->value[reg] = value;
     }
 }
 
+/* DW_CFA_restore: what the CIE says, null while its own instructions run */
+static void rule_restore(Frame *f, u64 reg, const Frame *initial)
+{
+    if (reg >= NREG)
+        return;
+    f->kind[reg] = initial ? initial->kind[reg] : RULE_UNSPEC;
+    f->value[reg] = initial ? initial->value[reg] : 0;
+}
+
 /*
- * Run the instructions in [p, end) until the location passes pc.  initial is
+ * Run the instructions of r until the location passes pc.  initial is
  * the CIE's table (what DW_CFA_restore goes back to), null while running the
- * CIE's own instructions.
+ * CIE's own instructions.  args_size: DW_CFA_GNU_args_size, no part of a row.
+ * An instruction this does not know fails: a wrong row unwinds into nowhere.
  */
-static int cfi_run(const u8 *p, const u8 *end, const Cie *cie, uptr pc,
-                   uptr loc, Frame *f, const Frame *initial)
+static int cfi_run(Reader r, const Cie *cie, uptr pc, uptr loc, Frame *f,
+                   const Frame *initial, s64 *args_size)
 {
     Frame saved[32];
     int depth = 0;
     s64 da = cie->data_align;
     u64 ca = cie->code_align;
 
-    while (p < end) {
-        u8 op = *p++;
+    while (r.p < r.end) {
+        u8 op = take8(&r);
         u8 hi = op & 0xc0, lo = op & 0x3f;
         uptr next;
         u64 reg, reg2;
@@ -729,76 +1068,59 @@ static int cfi_run(const u8 *p, const u8 *end, const Cie *cie, uptr pc,
             continue;
         }
         if (hi == 0x80) {
-            off = (s64)read_uleb(&p) * da;
+            off = (s64)(take_uleb(&r) * (u64)da);
             rule_set(f, lo, RULE_OFFSET, off);
             continue;
         }
         if (hi == 0xc0) {
-            if (lo < NREG) {
-                if (initial) {
-                    f->reg[lo] = initial->reg[lo];
-                } else {
-                    f->reg[lo].kind = RULE_UNSPEC;
-                    f->reg[lo].value = 0;
-                }
-            }
+            rule_restore(f, lo, initial);
             continue;
         }
         switch (op) {
         case 0x00: /* nop */
             break;
         case 0x01: /* set_loc */
-            if (!read_encoded(cie->fde_enc, &p, 0, 0, &next))
-                return 1;
+            if (!take_encoded(cie->fde_enc, &r, 0, 0, &next))
+                return 0;
             if (next > pc)
                 return 1;
             loc = next;
             break;
         case 0x02:
-            next = loc + *p++ * ca;
+            next = loc + take8(&r) * ca;
             if (next > pc)
                 return 1;
             loc = next;
             break;
         case 0x03:
-            next = loc + read16(p) * ca;
-            p += 2;
+            next = loc + read16(take(&r, 2)) * ca;
             if (next > pc)
                 return 1;
             loc = next;
             break;
         case 0x04:
-            next = loc + read32(p) * ca;
-            p += 4;
+            next = loc + read32(take(&r, 4)) * ca;
             if (next > pc)
                 return 1;
             loc = next;
             break;
         case 0x05: /* offset_extended */
-            reg = read_uleb(&p);
-            off = (s64)read_uleb(&p) * da;
+            reg = take_uleb(&r);
+            off = (s64)(take_uleb(&r) * (u64)da);
             rule_set(f, reg, RULE_OFFSET, off);
             break;
         case 0x06: /* restore_extended */
-            reg = read_uleb(&p);
-            if (reg < NREG) {
-                if (initial) {
-                    f->reg[reg] = initial->reg[reg];
-                } else {
-                    f->reg[reg].kind = RULE_UNSPEC;
-                    f->reg[reg].value = 0;
-                }
-            }
+            rule_restore(f, take_uleb(&r), initial);
             break;
         case 0x07: /* undefined */
-            rule_set(f, read_uleb(&p), RULE_UNDEF, 0);
+            rule_set(f, take_uleb(&r), RULE_UNDEF, 0);
             break;
         case 0x08: /* same_value */
-            rule_set(f, read_uleb(&p), RULE_SAME, 0);
+            rule_set(f, take_uleb(&r), RULE_SAME, 0);
             break;
         case 0x09: /* register */
-            reg = read_uleb(&p);
-            reg2 = read_uleb(&p);
+            reg = take_uleb(&r);
+            reg2 = take_uleb(&r);
             rule_set(f, reg, RULE_REG, (s64)reg2);
             break;
         case 0x0a: /* remember_state */
@@ -807,81 +1129,69 @@ static int cfi_run(const u8 *p, const u8 *end, const Cie *cie, uptr pc,
             saved[depth++] = *f;
             break;
         case 0x0b: /* restore_state */
-            if (depth > 0)
-                *f = saved[--depth];
+            if (depth == 0)
+                return 0;
+            *f = saved[--depth];
             break;
         case 0x0c: /* def_cfa */
-            f->cfa_reg = (unsigned)read_uleb(&p);
-            f->cfa_offset = (s64)read_uleb(&p);
+            f->cfa_reg = (unsigned)take_uleb(&r);
+            f->cfa_offset = (s64)take_uleb(&r);
             f->cfa_expr_given = 0;
             break;
         case 0x0d: /* def_cfa_register */
-            f->cfa_reg = (unsigned)read_uleb(&p);
+            f->cfa_reg = (unsigned)take_uleb(&r);
             f->cfa_expr_given = 0;
             break;
         case 0x0e: /* def_cfa_offset */
-            f->cfa_offset = (s64)read_uleb(&p);
+            f->cfa_offset = (s64)take_uleb(&r);
             break;
-        case 0x0f: { /* def_cfa_expression */
-            const u8 *block = p;
-            u64 n = read_uleb(&p);
-
-            f->cfa_expr = block;
+        case 0x0f: /* def_cfa_expression */
+            f->cfa_expr = take_block(&r);
             f->cfa_expr_given = 1;
-            p += n;
             break;
-        }
-        case 0x10:   /* expression */
-        case 0x16: { /* val_expression */
-            const u8 *block;
-            u64 n;
-
-            reg = read_uleb(&p);
-            block = p;
-            n = read_uleb(&p);
-            if (op == 0x10)
-                rule_set(f, reg, RULE_EXPR, (s64)(uptr)block);
-            else
-                rule_set(f, reg, RULE_VAL_EXPR, (s64)(uptr)block);
-            p += n;
+        case 0x10: /* expression */
+        case 0x16: /* val_expression */
+            reg = take_uleb(&r);
+            rule_set(f, reg, op == 0x10 ? RULE_EXPR : RULE_VAL_EXPR,
+                     (s64)(uptr)r.p);
+            (void)take_block(&r);
             break;
-        }
         case 0x11: /* offset_extended_sf */
-            reg = read_uleb(&p);
-            off = read_sleb(&p) * da;
+            reg = take_uleb(&r);
+            off = (s64)((u64)take_sleb(&r) * (u64)da);
             rule_set(f, reg, RULE_OFFSET, off);
             break;
         case 0x12: /* def_cfa_sf */
-            f->cfa_reg = (unsigned)read_uleb(&p);
-            f->cfa_offset = read_sleb(&p) * da;
+            f->cfa_reg = (unsigned)take_uleb(&r);
+            f->cfa_offset = (s64)((u64)take_sleb(&r) * (u64)da);
             f->cfa_expr_given = 0;
             break;
         case 0x13: /* def_cfa_offset_sf */
-            f->cfa_offset = read_sleb(&p) * da;
+            f->cfa_offset = (s64)((u64)take_sleb(&r) * (u64)da);
             break;
         case 0x14: /* val_offset */
-            reg = read_uleb(&p);
-            off = (s64)read_uleb(&p) * da;
+            reg = take_uleb(&r);
+            off = (s64)(take_uleb(&r) * (u64)da);
             rule_set(f, reg, RULE_VAL_OFFSET, off);
             break;
         case 0x15: /* val_offset_sf */
-            reg = read_uleb(&p);
-            off = read_sleb(&p) * da;
+            reg = take_uleb(&r);
+            off = (s64)((u64)take_sleb(&r) * (u64)da);
             rule_set(f, reg, RULE_VAL_OFFSET, off);
             break;
         case 0x2e: /* GNU_args_size */
-            (void)read_uleb(&p);
+            *args_size = (s64)take_uleb(&r);
             break;
         case 0x2f: /* GNU_negative_offset_extended */
-            reg = read_uleb(&p);
-            off = -(s64)read_uleb(&p) * da;
+            reg = take_uleb(&r);
+            off = (s64)(-take_uleb(&r) * (u64)da);
             rule_set(f, reg, RULE_OFFSET, off);
             break;
         default:
-            return 1; /* an operation this does not know: keep what there is */
+            return 0;
         }
     }
-    return 1;
+    return !r.bad;
 }
 
 /* ---- frames ---- */
@@ -889,43 +1199,39 @@ static int cfi_run(const u8 *p, const u8 *end, const Cie *cie, uptr pc,
 typedef struct {
     Fde fde;
     Frame frame;
+    Frame initial;        /* the CIE's row, */
+    const u8 *initial_of; /* and which CIE's: callers often share one */
 } FrameInfo;
 
-/*
- * The rules of the frame c is in: finds its FDE (by the pc, or by the return
- * address minus one, which is inside the call), runs the instructions and
- * sets c's CFA, language data and region start.  0 at a pc no table covers.
- */
-static int frame_state(Context *c, FrameInfo *fi)
+static void frame_info_start(FrameInfo *fi)
 {
-    uptr ip = c->gr[RA_REG];
-    uptr pc = ip;
-    Frame initial;
+    fi->fde.cie.entry = 0;
+    fi->initial_of = 0;
+}
 
-    c->cfa = 0;
-    c->lsda = 0;
-    c->start = 0;
-    if (!ip)
-        return 0;
-    if (!c->exact)
-        pc = ip - 1;
-    if (!fde_find(pc, &fi->fde))
-        return 0;
-    for (int i = 0; i < NREG; i++) {
-        initial.reg[i].kind = RULE_UNSPEC;
-        initial.reg[i].value = 0;
+/* the rules for pc of the FDE found: runs its instructions and sets c's CFA,
+   language data and region start */
+static int frame_rules(Context *c, FrameInfo *fi, uptr pc)
+{
+    s64 args_size = 0;
+
+    if (fi->initial_of != fi->fde.cie.entry) {
+        fi->initial_of = 0;
+        for (int i = 0; i < NREG; i++)
+            rule_set(&fi->initial, (u64)i, RULE_UNSPEC, 0);
+        fi->initial.cfa_expr_given = 0;
+        fi->initial.cfa_reg = NREG; /* (until an instruction says) */
+        fi->initial.cfa_offset = 0;
+        if (!cfi_run(fi->fde.cie.insn, &fi->fde.cie, ~(uptr)0, fi->fde.start,
+                     &fi->initial, 0, &args_size))
+            return 0;
+        fi->initial_of = fi->fde.cie.entry;
     }
-    initial.cfa_expr_given = 0;
-    initial.cfa_reg = SP_REG;
-    initial.cfa_offset = 8;
-    initial.cfa_expr = 0;
-    if (!cfi_run(fi->fde.cie.insn, fi->fde.cie.insn_end, &fi->fde.cie, ~(uptr)0,
-                 fi->fde.start, &initial, 0))
+    fi->frame = fi->initial;
+    if (!cfi_run(fi->fde.insn, &fi->fde.cie, pc, fi->fde.start, &fi->frame,
+                 &fi->initial, &args_size))
         return 0;
-    fi->frame = initial;
-    if (!cfi_run(fi->fde.insn, fi->fde.insn_end, &fi->fde.cie, pc,
-                 fi->fde.start, &fi->frame, &initial))
-        return 0;
+    c->args_size = args_size;
     if (fi->frame.cfa_expr_given) {
         uptr v;
 
@@ -943,48 +1249,75 @@ static int frame_state(Context *c, FrameInfo *fi)
 }
 
 /*
- * The context of the frame's caller.  1 on success, 0 at the outermost frame
+ * The rules of the frame c is in, whose FDE is found by the pc, or by the
+ * return address minus one, which is inside the call.  0 at a pc no table
+ * covers.
+ */
+static int frame_state(Context *c, FrameInfo *fi)
+{
+    uptr pc = c->gr[RA_REG];
+
+    c->cfa = 0;
+    c->lsda = 0;
+    c->start = 0;
+    if (!pc)
+        return 0;
+    if (!c->exact)
+        pc--;
+    return fde_find(pc, &fi->fde) && frame_rules(c, fi, pc);
+}
+
+/* the expression of a rule, whose length is before it (cfi_run has read past it) */
+static Reader rule_block(s64 value)
+{
+    Reader at = reader_open((const u8 *)(uptr)value);
+    return take_block(&at);
+}
+
+/*
+ * Makes c the context of the frame's caller.  1 on success, 0 at the outermost frame
  * (the return address undefined or null), -1 when a rule cannot be applied.
  */
-static int frame_step(const Context *c, const FrameInfo *fi, Context *out)
+static int frame_step(Context *c, const FrameInfo *fi)
 {
     const Frame *f = &fi->frame;
     uptr cfa = c->cfa;
-
+    uptr old[NREG];
     unsigned column = fi->fde.cie.ra_column;
 
     if (column >= NREG)
         return -1;
-    *out = *c;
-    out->cfa = 0;
-    out->lsda = 0;
-    out->start = 0;
-    out->exact = fi->fde.cie.signal;
+    for (int r = 0; r < NREG; r++)
+        old[r] = c->gr[r];
+    c->cfa = 0;
+    c->lsda = 0;
+    c->start = 0;
+    c->exact = fi->fde.cie.signal;
     for (int r = 0; r < NREG; r++) {
-        const Rule *ru = &f->reg[r];
+        s64 value = f->value[r];
         uptr a;
 
-        switch (ru->kind) {
+        switch (f->kind[r]) {
         case RULE_OFFSET:
-            out->gr[r] = *(const uptr *)(cfa + (uptr)ru->value);
+            c->gr[r] = UNWIND_LOAD(cfa + (uptr)value);
             break;
         case RULE_VAL_OFFSET:
-            out->gr[r] = cfa + (uptr)ru->value;
+            c->gr[r] = cfa + (uptr)value;
             break;
         case RULE_REG:
-            if ((u64)ru->value >= NREG)
+            if ((u64)value >= NREG)
                 return -1;
-            out->gr[r] = c->gr[ru->value];
+            c->gr[r] = old[value];
             break;
         case RULE_EXPR:
-            if (!expr_eval((const u8 *)(uptr)ru->value, c->gr, cfa, 1, &a))
+            if (!expr_eval(rule_block(value), old, cfa, 1, &a))
                 return -1;
-            out->gr[r] = *(const uptr *)a;
+            c->gr[r] = UNWIND_LOAD(a);
             break;
         case RULE_VAL_EXPR:
-            if (!expr_eval((const u8 *)(uptr)ru->value, c->gr, cfa, 1, &a))
+            if (!expr_eval(rule_block(value), old, cfa, 1, &a))
                 return -1;
-            out->gr[r] = a;
+            c->gr[r] = a;
             break;
         case RULE_UNDEF:
             if ((unsigned)r == column)
@@ -994,15 +1327,16 @@ static int frame_step(const Context *c, const FrameInfo *fi, Context *out)
             break;
         }
     }
-    if (f->reg[SP_REG].kind == RULE_UNSPEC || f->reg[SP_REG].kind == RULE_SAME)
-        out->gr[SP_REG] = cfa;
-    if (f->reg[column].kind == RULE_UNSPEC)
+    if (f->kind[SP_REG] == RULE_UNSPEC || f->kind[SP_REG] == RULE_SAME)
+        c->gr[SP_REG] = cfa;
+    if (f->kind[column] == RULE_UNSPEC)
         return 0;
-    out->gr[RA_REG] =
-        out->gr
-            [column]; /* (the CIE's return address column, 16 for compiler output) */
-    if (!out->gr[RA_REG])
+    /* (the CIE's return address column, 16 for compiler output) */
+    c->gr[RA_REG] = c->gr[column];
+    if (!c->gr[RA_REG])
         return 0;
+    if (c->gr[RA_REG] == old[RA_REG] && c->gr[SP_REG] == old[SP_REG])
+        return -1; /* (tables that lead nowhere) */
     return 1;
 }
 
@@ -1014,191 +1348,227 @@ static void context_make(Context *c, const uptr *regs)
     c->cfa = 0;
     c->lsda = 0;
     c->start = 0;
+    c->args_size = 0;
     c->exact = 0;
+    c->owner = CONTEXT_OWNER;
 }
 
 /* assembly: load the registers of c and jump to its return address */
-void vcc_unwind_install(Context *c) __attribute__((noreturn));
+VHIDDEN void vcc_unwind_install(Context *c) __attribute__((noreturn));
 
-/* ---- the two phases ---- */
+/* to the landing pad a personality has set: the arguments pushed for the call
+   are gone there, as after its return (GCC's code without a frame pointer) */
+static void __attribute__((noreturn)) context_install(Context *c)
+{
+    c->gr[SP_REG] += (uptr)c->args_size;
+    vcc_unwind_install(c);
+}
 
-static int phase_search(Exception *e, const Context *start)
+/* ---- the two phases ----
+ *
+ * What an entry point returns is a reason code, or the address of libgcc_s's
+ * function of the same name, which the assembly then jumps to with the
+ * caller's arguments.
+ */
+
+static int exception_ours(const Exception *e)
+{
+    return (e->private_1 & EXCEPTION_TAG_MASK) == EXCEPTION_TAG;
+}
+
+/* the stop function of an exception of ours in a forced unwind, or null */
+static StopFunction exception_stop(const Exception *e)
+{
+    return (StopFunction)(e->private_1 & ~EXCEPTION_TAG_MASK);
+}
+
+/* finds the handler: *cfa is its frame's */
+static int phase_search(Exception *e, const Context *start, uptr *cfa)
 {
     Context c = *start;
+    FrameInfo fi;
 
+    frame_info_start(&fi);
     for (;;) {
-        FrameInfo fi;
-        Context next;
         int s;
 
         if (!frame_state(&c, &fi))
             return URC_END_OF_STACK;
         if (fi.fde.cie.personality) {
             Personality pf = (Personality)fi.fde.cie.personality;
-            int r = pf(1, UA_SEARCH_PHASE, e->exception_class, e, &c);
+            int r;
 
+            if (foreign_wanted(fi.fde.cie.personality))
+                return URC_FOREIGN;
+            r = pf(1, UA_SEARCH_PHASE, e->exception_class, e, &c);
             if (r == URC_HANDLER_FOUND) {
-                e->private_2 = c.cfa;
+                *cfa = c.cfa;
                 return URC_NO_REASON;
             }
             if (r != URC_CONTINUE_UNWIND)
                 return URC_FATAL_PHASE1_ERROR;
         }
-        s = frame_step(&c, &fi, &next);
+        s = frame_step(&c, &fi);
         if (s == 0)
             return URC_END_OF_STACK;
         if (s < 0)
             return URC_FATAL_PHASE1_ERROR;
-        c = next;
     }
 }
 
-static int phase_cleanup(Exception *e, const Context *start)
+static int phase_cleanup(Exception *e, Context *c)
 {
-    Context c = *start;
+    FrameInfo fi;
 
+    frame_info_start(&fi);
     for (;;) {
-        FrameInfo fi;
-        Context next;
         int actions = UA_CLEANUP_PHASE;
-        int s;
 
-        if (!frame_state(&c, &fi))
+        if (!frame_state(c, &fi))
             return URC_FATAL_PHASE2_ERROR;
-        if (c.cfa == e->private_2)
+        if (c->cfa == e->private_2)
             actions |= UA_HANDLER_FRAME;
         if (fi.fde.cie.personality) {
             Personality pf = (Personality)fi.fde.cie.personality;
-            int r = pf(1, actions, e->exception_class, e, &c);
+            int r = pf(1, actions, e->exception_class, e, c);
 
             if (r == URC_INSTALL_CONTEXT)
-                vcc_unwind_install(&c);
+                context_install(c);
             if (r != URC_CONTINUE_UNWIND)
                 return URC_FATAL_PHASE2_ERROR;
         }
         if (actions & UA_HANDLER_FRAME)
             return URC_FATAL_PHASE2_ERROR; /* the handler's frame installed nothing */
-        s = frame_step(&c, &fi, &next);
-        if (s <= 0)
+        if (frame_step(c, &fi) <= 0)
             return URC_FATAL_PHASE2_ERROR;
-        c = next;
     }
 }
 
-static int phase_forced(Exception *e, const Context *start)
+static int phase_forced(Exception *e, Context *c)
 {
-    StopFunction stop = (StopFunction)e->private_1;
+    StopFunction stop = exception_stop(e);
     void *argument = (void *)e->private_2;
-    Context c = *start;
+    FrameInfo fi;
 
+    frame_info_start(&fi);
     for (;;) {
-        FrameInfo fi;
-        Context next;
-        int have = frame_state(&c, &fi);
+        int have = frame_state(c, &fi);
         int actions = UA_FORCE_UNWIND | UA_CLEANUP_PHASE;
         int s;
 
         if (!have)
             actions |= UA_END_OF_STACK;
-        if (stop(1, actions, e->exception_class, e, &c, argument) !=
+        if (stop(1, actions, e->exception_class, e, c, argument) !=
             URC_NO_REASON)
             return URC_FATAL_PHASE2_ERROR;
         if (!have)
             return URC_END_OF_STACK;
         if (fi.fde.cie.personality) {
             Personality pf = (Personality)fi.fde.cie.personality;
-            int r = pf(1, actions, e->exception_class, e, &c);
+            int r = pf(1, actions, e->exception_class, e, c);
 
             if (r == URC_INSTALL_CONTEXT)
-                vcc_unwind_install(&c);
+                context_install(c);
             if (r != URC_CONTINUE_UNWIND)
                 return URC_FATAL_PHASE2_ERROR;
         }
-        s = frame_step(&c, &fi, &next);
+        s = frame_step(c, &fi);
         if (s < 0)
             return URC_FATAL_PHASE2_ERROR;
-        if (s == 0) {
-            next = c;
-            next.gr[RA_REG] = 0; /* the next stop call sees the end */
-        }
-        c = next;
+        if (s == 0)
+            c->gr[RA_REG] = 0; /* the next stop call sees the end */
     }
 }
 
-static int raise_from(Exception *e, const Context *c)
+static uptr raise_from(Exception *e, Context *c, int which)
 {
+    uptr handler = 0;
     int r;
 
-    e->private_1 = 0;
-    e->private_2 = 0;
-    r = phase_search(e, c);
+    if (exception_ours(e))
+        e->private_1 =
+            0; /* (raised again: libgcc_s would take it for a stop function) */
+    r = phase_search(e, c, &handler);
+    if (r == URC_FOREIGN)
+        return foreign_function(which);
     if (r != URC_NO_REASON)
-        return r;
-    return phase_cleanup(e, c);
+        return (uptr)r;
+    e->private_1 = EXCEPTION_TAG;
+    e->private_2 = handler;
+    return (uptr)phase_cleanup(e, c);
 }
 
 /* the C halves of the assembly entry points, which pass the caller's registers */
 
-VHIDDEN int vcc_unwind_raise(Exception *e, const uptr *regs)
+VHIDDEN uptr vcc_unwind_raise(Exception *e, const uptr *regs)
 {
     Context c;
 
     context_make(&c, regs);
-    return raise_from(e, &c);
+    return raise_from(e, &c, FOREIGN_RAISE);
 }
 
-VHIDDEN int vcc_unwind_resume(Exception *e, const uptr *regs)
+VHIDDEN uptr vcc_unwind_resume(Exception *e, const uptr *regs)
 {
     Context c;
 
+    if (!exception_ours(e))
+        return foreign_function(FOREIGN_RESUME);
     context_make(&c, regs);
-    if (e->private_1)
-        return phase_forced(e, &c);
-    return phase_cleanup(e, &c);
+    if (exception_stop(e))
+        return (uptr)phase_forced(e, &c);
+    return (uptr)phase_cleanup(e, &c);
 }
 
-VHIDDEN int vcc_unwind_resume_or_rethrow(Exception *e, const uptr *regs)
+VHIDDEN uptr vcc_unwind_resume_or_rethrow(Exception *e, const uptr *regs)
 {
     Context c;
 
+    /* (an exception libgcc_s forces, or a new one: it tells them apart) */
+    if (!exception_ours(e) && e->private_1)
+        return foreign_function(FOREIGN_RETHROW);
     context_make(&c, regs);
-    if (e->private_1)
-        return phase_forced(e, &c);
-    return raise_from(e, &c);
+    if (exception_ours(e) && exception_stop(e))
+        return (uptr)phase_forced(e, &c);
+    return raise_from(e, &c, FOREIGN_RETHROW);
 }
 
-VHIDDEN int vcc_unwind_forced(Exception *e, StopFunction stop, void *argument,
-                              const uptr *regs)
+VHIDDEN uptr vcc_unwind_forced(Exception *e, StopFunction stop, void *argument,
+                               const uptr *regs)
 {
     Context c;
 
+    /* (one phase, whose cleanups run at once: nothing to start again) */
+    if (foreign_find())
+        return foreign[FOREIGN_FORCED];
     context_make(&c, regs);
-    e->private_1 = (u64)(uptr)stop;
+    e->private_1 = EXCEPTION_TAG | (u64)(uptr)stop;
     e->private_2 = (u64)(uptr)argument;
-    return phase_forced(e, &c);
+    return (uptr)phase_forced(e, &c);
 }
 
-VHIDDEN int vcc_unwind_backtrace(int (*trace)(Context *, void *),
-                                 void *argument, const uptr *regs)
+VHIDDEN uptr vcc_unwind_backtrace(int (*trace)(Context *, void *),
+                                  void *argument, const uptr *regs)
 {
     Context c;
+    FrameInfo fi;
 
+    if (foreign_wanted((uptr)trace))
+        return foreign[FOREIGN_BACKTRACE];
     context_make(&c, regs);
+    frame_info_start(&fi);
     for (;;) {
-        FrameInfo fi;
-        Context next;
         int s;
 
         if (!frame_state(&c, &fi))
             return URC_END_OF_STACK;
         if (trace(&c, argument) != URC_NO_REASON)
             return URC_FATAL_PHASE1_ERROR;
-        s = frame_step(&c, &fi, &next);
+        s = frame_step(&c, &fi);
         if (s == 0)
             return URC_END_OF_STACK;
         if (s < 0)
             return URC_FATAL_PHASE1_ERROR;
-        c = next;
     }
 }
 
@@ -1206,6 +1576,9 @@ VHIDDEN int vcc_unwind_backtrace(int (*trace)(Context *, void *),
 
 uptr _Unwind_GetGR(Context *c, int index)
 {
+    if (c->owner != CONTEXT_OWNER)
+        return ((uptr (*)(Context *, int))foreign_function(FOREIGN_GET_GR))(
+            c, index);
     if (index < 0 || index >= NREG)
         return 0;
     return c->gr[index];
@@ -1213,50 +1586,76 @@ uptr _Unwind_GetGR(Context *c, int index)
 
 void _Unwind_SetGR(Context *c, int index, uptr value)
 {
+    if (c->owner != CONTEXT_OWNER) {
+        ((void (*)(Context *, int, uptr))foreign_function(FOREIGN_SET_GR))(
+            c, index, value);
+        return;
+    }
     if (index >= 0 && index < NREG)
         c->gr[index] = value;
 }
 
 uptr _Unwind_GetIP(Context *c)
 {
+    if (c->owner != CONTEXT_OWNER)
+        return ((uptr (*)(Context *))foreign_function(FOREIGN_GET_IP))(c);
     return c->gr[RA_REG];
 }
 
 uptr _Unwind_GetIPInfo(Context *c, int *before_insn)
 {
+    if (c->owner != CONTEXT_OWNER)
+        return ((uptr (*)(Context *, int *))foreign_function(
+            FOREIGN_GET_IP_INFO))(c, before_insn);
     *before_insn = c->exact;
     return c->gr[RA_REG];
 }
 
 void _Unwind_SetIP(Context *c, uptr value)
 {
+    if (c->owner != CONTEXT_OWNER) {
+        ((void (*)(Context *, uptr))foreign_function(FOREIGN_SET_IP))(c, value);
+        return;
+    }
     c->gr[RA_REG] = value;
 }
 
+/* The stack pointer in the frame, at its call: the CFA of the frame it called.  That is what libgcc's
+   gives, and glibc's stop function compares it with a frame's own stack pointer. */
 uptr _Unwind_GetCFA(Context *c)
 {
-    return c->cfa;
+    if (c->owner != CONTEXT_OWNER)
+        return ((uptr (*)(Context *))foreign_function(FOREIGN_GET_CFA))(c);
+    return c->gr[SP_REG];
 }
 
 uptr _Unwind_GetLanguageSpecificData(Context *c)
 {
+    if (c->owner != CONTEXT_OWNER)
+        return ((uptr (*)(Context *))foreign_function(FOREIGN_GET_LSDA))(c);
     return (uptr)c->lsda;
 }
 
 uptr _Unwind_GetRegionStart(Context *c)
 {
+    if (c->owner != CONTEXT_OWNER)
+        return ((uptr (*)(Context *))foreign_function(FOREIGN_GET_START))(c);
     return c->start;
 }
 
 uptr _Unwind_GetDataRelBase(Context *c)
 {
-    (void)c;
+    if (c->owner != CONTEXT_OWNER)
+        return ((uptr (*)(Context *))foreign_function(FOREIGN_GET_DATA_BASE))(
+            c);
     return 0;
 }
 
 uptr _Unwind_GetTextRelBase(Context *c)
 {
-    (void)c;
+    if (c->owner != CONTEXT_OWNER)
+        return ((uptr (*)(Context *))foreign_function(FOREIGN_GET_TEXT_BASE))(
+            c);
     return 0;
 }
 
@@ -1264,6 +1663,7 @@ void *_Unwind_FindEnclosingFunction(void *pc)
 {
     Fde fde;
 
+    fde.cie.entry = 0;
     if (!fde_find((uptr)pc - 1, &fde))
         return 0;
     return (void *)fde.start;
@@ -1280,11 +1680,11 @@ void _Unwind_DeleteException(Exception *e)
 int __gcc_personality_v0(int version, int actions, u64 exception_class,
                          Exception *e, Context *c)
 {
-    const u8 *p, *table_end;
+    const u8 *p;
+    Reader r, table;
     uptr ip, start, landing_base;
     int before;
     u8 lp_enc, tt_enc, cs_enc;
-    u64 table_length;
 
     (void)exception_class;
     if (version != 1)
@@ -1299,23 +1699,23 @@ int __gcc_personality_v0(int version, int actions, u64 exception_class,
         ip--;
     start = _Unwind_GetRegionStart(c);
     landing_base = start;
-    lp_enc = *p++;
-    if (lp_enc != 0xff && !read_encoded(lp_enc, &p, 0, start, &landing_base))
+    r = reader_open(p);
+    lp_enc = take8(&r);
+    if (lp_enc != 0xff && !take_encoded(lp_enc, &r, 0, start, &landing_base))
         return URC_FATAL_PHASE2_ERROR;
-    tt_enc = *p++;
+    tt_enc = take8(&r);
     if (tt_enc != 0xff)
-        (void)read_uleb(&p);
-    cs_enc = *p++;
-    table_length = read_uleb(&p);
-    table_end = p + table_length;
-    while (p < table_end) {
+        (void)take_uleb(&r);
+    cs_enc = take8(&r);
+    table = take_block(&r);
+    while (table.p < table.end) {
         uptr cs_start, cs_length, cs_landing;
 
-        if (!read_encoded(cs_enc, &p, 0, start, &cs_start) ||
-            !read_encoded(cs_enc & 0x0f, &p, 0, start, &cs_length) ||
-            !read_encoded(cs_enc, &p, 0, start, &cs_landing))
+        if (!take_encoded(cs_enc, &table, 0, start, &cs_start) ||
+            !take_encoded(cs_enc & 0x0f, &table, 0, start, &cs_length) ||
+            !take_encoded(cs_enc, &table, 0, start, &cs_landing))
             return URC_FATAL_PHASE2_ERROR;
-        (void)read_uleb(&p); /* the action */
+        (void)take_uleb(&table); /* the action */
         if (ip < start + cs_start)
             break;
         if (ip < start + cs_start + cs_length) {
@@ -1327,5 +1727,5 @@ int __gcc_personality_v0(int version, int actions, u64 exception_class,
             return URC_INSTALL_CONTEXT;
         }
     }
-    __builtin_trap(); /* no entry covers the call: the language says terminate */
+    return URC_CONTINUE_UNWIND; /* (C has no terminate: a call no entry covers has no cleanup, as with libgcc) */
 }

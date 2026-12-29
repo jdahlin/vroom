@@ -444,12 +444,14 @@ minus coverage feedback).
 - `fuzz-pp`: one in-memory TU served by `lex_file_get_hook`: main `\x01` a.h
   `\x01` b.h `\x01` sys/c.h, leading `\x02` for asm mode.
   `FUZZ_PP_PRINT=1` prints output and diagnostics.
+- `fuzz-unwind` (x86-64 Linux): the contents of a CIE and an FDE, through the unwinder's
+  reader of `.eh_frame` (`runtime/linux/unwind.c`).
 ```
 cmake --build --preset vcc --target fuzz             # build the targets
 mkdir -p build/linux/src/fuzz/corpus/pp   # seed it with a few headers; the corpus generator is gone
 cd build/linux/src/fuzz && ./fuzz-pp -fork=2 -max_total_time=180 -dict=../../../src/test/fuzz/c.dict \
     -max_len=4096 -timeout=5 -artifact_prefix=art/ run-pp corpus/pp   # same for fuzz-lex
-cmake --build --preset vcc --target fuzz-regress     # replay src/test/fuzz/regress/{lex,pp,diag}
+cmake --build --preset vcc --target fuzz-regress     # replay src/test/fuzz/regress/{lex,pp,diag,unwind}
 cmake --build --preset vcc --target fuzz-diff        # v++ vs clang -E -P on regress + seeds
 src/test/fuzz/pp-diff.py -j 4 --text DIR # ... byte for byte (spacing, indentation, blank lines)
 src/test/fuzz/pp-diff.py -j 4 DIR...     # ... on any corpus; mismatches -> build/linux/src/fuzz/diff/

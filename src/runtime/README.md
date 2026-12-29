@@ -11,6 +11,7 @@ small-float and complex helpers, and the processor's features (`__cpu_model`).  
 | `vccrt.lib`, `vccrt-arm64.lib` | x64 and arm64 Windows, MSVC's ABI | the exception handler, `seh-handler.c` and `seh-pad*.S` | `cmake/runtime.cmake` |
 | `libvccrt.a` | x86-64 Windows, MinGW-w64 | the stack probe | `build.sh` |
 
-On Linux the helpers are hidden: each program and shared object has its own copy.  Tests: `vtest
+On Linux everything is hidden: each program and shared object has its own copy.  The unwinder hands over to
+`libgcc_s.so.1` where that is loaded and another image's frames want it (`linux/unwind.c`, "two unwinders").  Tests: `vtest
 own-toolchain`, and `test/vccrt/differential.c`, whose results are in `test/vccrt/digests.h`; what is left
 to do is in `doc/PLAN-own-toolchain.md`.

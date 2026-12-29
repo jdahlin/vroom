@@ -1,7 +1,7 @@
 # The run-time libraries: libvcc.a and vccrt.lib.
 # ---- libvcc.a: what vcc's own link of a host program needs of GCC's libgcc and
 # crtbegin.o on x86-64 Linux (the helpers, __dso_handle and the destructors of a closed library, the
-# unwinder), from src/runtime.  Hidden but for the unwinder: each image has its own copy
+# unwinder), from src/runtime.  Hidden: each image has its own copy
 set(libvcc_dep "")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
   add_library(libvcc STATIC runtime/integer-divide.c runtime/integer-shift.c runtime/integer-bits.c
@@ -13,7 +13,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
     POSITION_INDEPENDENT_CODE ON)
   target_compile_options(libvcc PRIVATE -Wall -Wextra ${vcc_werror_flag} -O2 -ffreestanding -fno-builtin -fno-stack-protector -nostdinc
     -ffp-contract=off -fvisibility=hidden)
-  set_source_files_properties(runtime/linux/unwind.c PROPERTIES COMPILE_OPTIONS -fvisibility=default)
   target_include_directories(libvcc PRIVATE runtime)
   set(libvcc_dep libvcc)
 endif()

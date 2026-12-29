@@ -1,0 +1,2 @@
+CIE and FDE contents for fuzz-unwind (its comment has the form): the tables of own-toolchain/frames.c, and
+bad ones named after what is wrong.  This file is an input too.
