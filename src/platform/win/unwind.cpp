@@ -354,7 +354,6 @@ static void coff_unwind_info_write(obj::ElfObj *o, obj::CoffSehFrame *f)
         return;
     uint32_t frag = obj::coff_fragment_latest(
         o, coff_xdata_pdata_section(o, f->section, 0));
-    obj::CoffSehCode *codes = o->coff->codes.data() + f->first;
     obj::elf_data(o, frag);
     obj::elf_align(o, frag, 2, 0, 0, 0);
     f->unwind_data = obj::coff_label_here(o, frag);
@@ -369,6 +368,7 @@ static void coff_unwind_info_write(obj::ElfObj *o, obj::CoffSehFrame *f)
             coff_seh_rva(o, frag, f->exception_handler);
         return;
     }
+    obj::CoffSehCode *codes = o->coff->codes.data() + f->first;
     constexpr unsigned version = 1;
     unsigned flags = 0, count_of_codes = 0; /* in 16-bit slots */
     if (f->handles_unwind)
