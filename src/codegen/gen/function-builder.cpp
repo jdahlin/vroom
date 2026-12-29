@@ -2303,7 +2303,7 @@ void FunctionBuilder::mark_cold_blocks()
             (end.op == vir::Op::Brif &&
              (end.flags & (vir::VirInsnFlagLikely | vir::VirInsnFlagUnlikely)));
     }
-    if (!any || !vir::cfg_build(f) || !vir::dominators_build(f))
+    if (!any)
         return;
     vir::PassContext pass = {};
     vir::cold_blocks_run(f, &pass);
