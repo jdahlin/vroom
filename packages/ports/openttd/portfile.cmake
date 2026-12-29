@@ -5,6 +5,9 @@ vcpkg_from_github(
     REF ${VERSION}
     SHA512 01324f1e2bc7a0781a0f67a687b5025afb72c21afb80dd0a49c26ff0c6b4576f7f9988f549d76c2c347c1d623fde8a7d90d2fa5f6f408c2ba7218269d39f57bb
     HEAD_REF master
+    # tcp_content.cpp calls TryGetBaseSetFile, which only base_media_func.h defines: it linked as long as another
+    # file kept a copy that it had not inlined ([temp.pre]: explicitly instantiated in some translation unit)
+    PATCHES instantiate-base-set-file.patch
 )
 vcpkg_cmake_configure(
     SOURCE_PATH "${SOURCE_PATH}"
