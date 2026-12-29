@@ -7,8 +7,8 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * COUNT: _Z4walk3Obj: \(%r.x,%r.x,1\) = 3
- * COUNT: _Z4walk3Obj: 4Cage5base_E = 1
+ * COUNT: _Z4walk3Obj: \(%r.x,%r.x,1\): 3
+ * COUNT: _Z4walk3Obj: 4Cage5base_E: 1
  * NO-MATCH: _Z4walk3Obj: \t(test|or)
  */
 using A = unsigned long; using T = unsigned int;

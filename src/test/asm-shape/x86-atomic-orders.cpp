@@ -12,7 +12,7 @@
  * COUNT: _Z7unknownPiii: xchg: 1
  * COUNT: _Z6unlockPi: xchg: 0
  * MATCH: _Z6loadedPi: \tmovl\t4\(%rdi\), %eax\n
- * COUNT: _Z6loadedPi: \n\t(add|lea|mov): 1
+ * COUNT: _Z6loadedPi: \t(add|lea|mov): 1
  */
 inline void store(int *p, int v, int order)
 {

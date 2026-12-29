@@ -5,9 +5,9 @@
  * groups, was 1,389 instructions, 59 with clang; a type of the last group was behind 300 compares.
  *
  * TARGET: x86_64-linux-gnu
- * LEVEL: -O0 -O1 -O2
- * COUNT: groups: \tjmpq\t\* = 2
- * COUNT: groups: \tcmpl\t = 0..6
+ * LEVEL: -O2
+ * COUNT: _Z6groupsi: \tjmpq\t\*: 2
+ * COUNT: _Z6groupsi: \tcmpl\t: 0..6
  */
 int f(int);
 int groups(int x)

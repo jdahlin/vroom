@@ -7,15 +7,20 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O2
- * COUNT: visit: (?:callq|jmp)\t_ZL5slotsPii = 60
+ * COUNT: visit: (?:callq|jmp)\t_ZL5slotsPii: 60
  * NO-MATCH: once: (?:callq|jmp)\t_ZL5slotsPii
  */
 void take(int *, int);
+int look(int *, int);
 static inline void slots(int *p, int n)
 {
     for (int i = 0; i < n; i++)
-        if (p[i] & 1)
-            take(p + i, n);
+        if (p[i] & 1) {
+            if (look(p + i, n) > p[n])
+                take(p + i, n);
+            else
+                take(p, i ^ p[i]);
+        }
 }
 template <int N> __attribute__((always_inline)) inline void arm(int *p)
 {
