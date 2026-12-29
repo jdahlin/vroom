@@ -1195,6 +1195,27 @@ bool is_free(const vir::Function *g, const vir::Insn &in)
 
 constexpr uint32_t CALL_COST = 5;
 
+/* what a switch is besides one instruction: its table's entries and the jump through it, or the compares of a
+   search (LLVM's CallAnalyzer::visitSwitchInst).  Neighbours that go to one block are one case */
+uint32_t switch_cost(const vir::Function *g, const vir::Insn &in)
+{
+    constexpr uint32_t TABLE_JUMP_COST = 4, COMPARED_IN_ROW_MAX = 3;
+    uint64_t low = 0, span = 0;
+    if (vir::switch_is_dense(g, &in, &low, &span))
+        return static_cast<uint32_t>(span) + TABLE_JUMP_COST;
+    uint32_t groups = 0;
+    vir::SwitchCase before = {};
+    for (uint32_t k = 0; k < vir::switch_count(g, &in); k++) {
+        const vir::SwitchCase one = vir::switch_case_get(g, &in, k);
+        if (!k || one.block != before.block || one.lo != before.hi + 1)
+            groups++;
+        before = one;
+    }
+    if (groups <= COMPARED_IN_ROW_MAX)
+        return 2 * groups - 1;
+    return 2 * (groups + groups / 2 - 1);
+}
+
 /* the loads and stores in g of the caller's variables whose addresses the call passes, values in a
    copy; none of an address that g uses for more */
 uint32_t site_accesses(const vir::CallSite &site, const vir::Function *g)
@@ -1263,6 +1284,8 @@ uint32_t inline_cost(const vir::Function *g)
         cost++;
         if (vir::op_is_call(g->insns[i].op))
             cost += CALL_COST - 1;
+        if (g->insns[i].op == vir::Op::Switch)
+            cost += switch_cost(g, g->insns[i]);
     }
     return cost;
 }
@@ -1279,6 +1302,8 @@ uint32_t inline_optimized_cost(const vir::Function *g,
         count++;
         if (vir::op_is_call(in.op))
             cost += CALL_COST - 1 + g->extra[in.c];
+        if (in.op == vir::Op::Switch)
+            cost += switch_cost(g, in);
         if (vir::type_is_vector(in.type) || in.op == vir::Op::Vextract)
             vectors++;
     }
