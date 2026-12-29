@@ -9,7 +9,7 @@
 #include <array>
 #include "arch/x64/x86features.h"
 
-namespace driver
+namespace pp
 {
 /* a macro defined to `value` when every feature of `required` is on */
 struct X86FeatureMacro {
@@ -389,4 +389,4 @@ inline constexpr auto x86_cpu_macros = std::to_array<X86CpuMacro>({
 {.cpu="x86-64",.name="__tune_k8__",.value="1"},
 });
 
-} // namespace driver
+} // namespace pp

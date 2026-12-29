@@ -1,7 +1,6 @@
 // [expr.new]/28: a placement argument is evaluated once, also where a later
 // one cannot be kept for the deallocation function
 //% flags -fexceptions
-//% flags -fvir-cxx=only
 #include <stddef.h>
 #include <stdio.h>
 struct Tag { int v; };

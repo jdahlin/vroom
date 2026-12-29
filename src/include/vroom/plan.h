@@ -38,6 +38,8 @@ struct JobPlace {
 enum class CompileAction : uint8_t {
     Preprocess,
     Dependencies,
+    ModuleDependencies, /* OutputOptions::main is only named: the JSON is in
+                           the result */
     Check,
     Assembly,
     Object

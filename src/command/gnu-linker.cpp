@@ -6,13 +6,40 @@
 
 #include "gnu-linker-options.h"
 #include "gnu-linker-reading.h"
+#include "mach-linker-options.h"
 #include "target-triple.h"
 #include "text.h"
+#include "wasm-linker-options.h"
 
 namespace command::gnu_linker
 {
 
 using vroom::Severity;
+
+static_assert(!options.shares_with(mach_options));
+static_assert(!options.shares_with(wasm_options));
+static_assert(!mach_options.shares_with(wasm_options));
+
+/* The row that `word` is written by, of whatever linker.  Which one it is for is
+   known after the last word, so finish() refuses another's.  A name of one of
+   the others is looked for whole there first: GNU ld's short options would take
+   it for theirs with a value ("-e" and "xport-all") */
+static OptionMatch<Reading>
+option_match(Reading &reading, std::string_view one_dash, std::string_view word)
+{
+    OptionMatch<Reading> match = mach_options.match(one_dash);
+    if (match.option) {
+        reading.mach_word = word;
+    } else {
+        match = wasm_options.match(one_dash);
+        if (match.option)
+            reading.wasm_word = word;
+        else
+            match = options.match(one_dash);
+    }
+    match.argument.word = word; /* as written, for messages */
+    return match;
+}
 
 void word_read(Reading &reading, std::string_view word)
 {
@@ -31,8 +58,7 @@ void word_read(Reading &reading, std::string_view word)
     }
     const std::string_view one_dash =
         word.starts_with("--") ? text_after(word, 1) : word;
-    OptionMatch<Reading> match = options.match(one_dash);
-    match.argument.word = word; /* as written, for messages */
+    const OptionMatch<Reading> match = option_match(reading, one_dash, word);
     if (!match.option) {
         reading.unknown_refuse(word);
     } else if (match.value == ValuePlace::Missing) {
@@ -49,9 +75,14 @@ static vroom::LinkFormat format_make(Reading &reading,
                                      const vroom::Target &target)
 {
     const vroom::ElfLinkOptions &elf = reading.elf;
+    const bool is_wasm = target.architecture == vroom::Architecture::Wasm32 ||
+                         target.architecture == vroom::Architecture::Wasm64;
     switch (target.system) {
-    case vroom::System::Linux:
     case vroom::System::None:
+        if (is_wasm)
+            break;
+        return elf;
+    case vroom::System::Linux:
         return elf;
     case vroom::System::Darwin:
     case vroom::System::Windows:
@@ -66,10 +97,10 @@ static vroom::LinkFormat format_make(Reading &reading,
                        {"unsupported linker option for this target: it is for "
                         "ELF files"});
     if (target.system == vroom::System::Darwin)
-        return vroom::MachLinkOptions{};
+        return reading.mach;
     if (target.system == vroom::System::Windows)
         return reading.pe;
-    return vroom::WasmLinkOptions{};
+    return reading.wasm;
 }
 
 void finish(Reading &reading, const vroom::Target &target)
@@ -102,7 +133,32 @@ void finish(Reading &reading, const vroom::Target &target)
         storage.array_copy<std::string_view>(reading.library_directories);
     link.run_directories =
         storage.array_copy<std::string_view>(reading.run_directories);
+    reading.mach.framework_directories =
+        storage.array_copy<std::string_view>(reading.framework_directories);
+    reading.mach.exported_symbols =
+        storage.array_copy<std::string_view>(reading.exported_symbols);
+    reading.mach.exported_symbol_lists =
+        storage.array_copy<std::string_view>(reading.exported_symbol_lists);
+    reading.mach.hidden_symbols =
+        storage.array_copy<std::string_view>(reading.hidden_symbols);
+    reading.mach.hidden_symbol_lists =
+        storage.array_copy<std::string_view>(reading.hidden_symbol_lists);
+    reading.mach.dynamic_symbols =
+        storage.array_copy<std::string_view>(reading.unresolved_symbols);
+    reading.wasm.exports =
+        storage.array_copy<std::string_view>(reading.exports);
+    reading.wasm.optional_exports =
+        storage.array_copy<std::string_view>(reading.optional_exports);
     link.format = format_make(reading, target);
+    /* (a compile links nothing: its command may have any linker's words) */
+    if (reading.invocation.action != vroom::Action::Link)
+        return;
+    if (!std::holds_alternative<vroom::MachLinkOptions>(link.format) &&
+        !reading.mach_word.empty())
+        reading.unknown_refuse(reading.mach_word);
+    if (!std::holds_alternative<vroom::WasmLinkOptions>(link.format) &&
+        !reading.wasm_word.empty())
+        reading.unknown_refuse(reading.wasm_word);
 }
 
 ParsedCommand parse(const CommandLine &line)

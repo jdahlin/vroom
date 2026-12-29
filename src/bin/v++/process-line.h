@@ -7,14 +7,14 @@
  * Boundary: facts.  Which variable means what, and what @FILE is, the front
  * ends know.  vbuild has its commands from a graph and uses none of this.
  */
-#ifndef VCC_BIN_VXX2_PROCESS_LINE_H
-#define VCC_BIN_VXX2_PROCESS_LINE_H
+#ifndef VCC_BIN_VXX_PROCESS_LINE_H
+#define VCC_BIN_VXX_PROCESS_LINE_H
 
 #include "command/command.h"
 #include "common/vector.h"
 #include "vroom/storage.h"
 
-namespace vxx2
+namespace vxx
 {
 
 /* what a CommandLine's spans point to, which must outlive it */
@@ -26,8 +26,8 @@ struct ProcessLine {
 };
 void process_line_read(int count, char **arguments, ProcessLine &to);
 
-/* all of standard input */
-void standard_input_read(common::Owned<common::vector<char>> &text);
+/* all of a stream, standard input */
+void stream_read(int stream, common::Owned<common::vector<char>> &text);
 
-} // namespace vxx2
+} // namespace vxx
 #endif

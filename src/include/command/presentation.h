@@ -27,8 +27,8 @@ struct Presentation {
     ColorChoice color = ColorChoice::ByTerminal;
     DrawingCharacters characters = DrawingCharacters::Ascii;
     bool source_lines = true;    /* the line, and a caret under the place */
+    bool groups = true;          /* [-Wgroup] */
     bool ids = false;            /* each message's stable name */
-    uint32_t macro_notes = 6;    /* of one message's expansions; 0: all */
     bool fixes_as_lines = false; /* fix-it:"FILE":{...}:"TEXT" */
     bool fixes_as_patch = false;
     bool fixes_applied = false; /* to the source files */

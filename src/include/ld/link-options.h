@@ -24,8 +24,9 @@ namespace ld
 {
 
 enum class LinkInputKind : uint8_t {
-    File,    /* text: an object, archive or shared object */
-    Library, /* text: NAME, looked for in the library directories */
+    File,      /* text: an object, archive or shared object */
+    Library,   /* text: NAME, looked for in the library directories */
+    Framework, /* macOS; text: NAME, looked for in the framework directories */
     /* states that hold for the inputs behind them */
     GroupBegin, /* the archives up to GroupEnd are searched until none adds */
     GroupEnd,
@@ -107,8 +108,23 @@ struct ElfLinkOptions {
     std::string_view comment;     /* .comment's; empty: vroom's */
 };
 struct MachLinkOptions {
-    std::string_view install_name;
-    bool bundle = false;
+    std::string_view install_name; /* of a library; empty: its path */
+    bool bundle = false;           /* a SharedLibrary that a program opens */
+    /* a library's versions, "1.2.3"; empty: none */
+    std::string_view current_version, compatibility_version;
+    /* the program that opens the bundle, whose symbols it may use */
+    std::string_view bundle_loader;
+    common::VspanRange<const std::string_view> framework_directories;
+    /* symbols, "*" in them matches any text, and files of such, a line each:
+       only these are exported; these are not */
+    common::VspanRange<const std::string_view> exported_symbols;
+    common::VspanRange<const std::string_view> exported_symbol_lists;
+    common::VspanRange<const std::string_view> hidden_symbols;
+    common::VspanRange<const std::string_view> hidden_symbol_lists;
+    /* symbols that may be undefined: they are looked for at run time */
+    common::VspanRange<const std::string_view> dynamic_symbols;
+    bool undefined_is_dynamic = false; /* any symbol may */
+    bool install_names_padded = false; /* room to write longer ones */
 };
 struct PeLinkOptions {
     std::string_view import_library;
@@ -116,10 +132,35 @@ struct PeLinkOptions {
        (main or WinMain) */
     std::optional<bool> console;
 };
+/* what is done about a function that no input defines */
+enum class WasmUndefined : uint8_t {
+    Refuse,
+    Warn,
+    Import,       /* the module's user gives it */
+    ImportDynamic /* ... a dynamic linker does */
+};
 struct WasmLinkOptions {
     bool has_entry = true;
-    bool shared_memory = false; /* for threads */
+    /* symbols that the module's user sees: they must be there; they may */
     common::VspanRange<const std::string_view> exports;
+    common::VspanRange<const std::string_view> optional_exports;
+    bool all_exported = false;
+    std::optional<bool> dynamic_exported; /* what has default visibility */
+    WasmUndefined undefined = WasmUndefined::Refuse;
+    /* the memory */
+    bool shared_memory = false; /* for threads */
+    bool memory_imported = false;
+    bool memory_grows = true;
+    bool stack_first = true;     /* below the data: an overflow traps */
+    uint64_t initial_memory = 0; /* 0: what the program needs */
+    uint64_t largest_memory = 0; /* 0: no limit */
+    uint64_t stack_size = 0;     /* 0: 64 KiB */
+    std::optional<uint64_t> data_address;
+    std::optional<bool> data_merged; /* fewer segments */
+    /* the table of functions that are called through pointers */
+    bool table_exported = false;
+    bool table_imported = false;
+    bool table_grows = false;
 };
 using LinkFormat = std::variant<ElfLinkOptions, MachLinkOptions, PeLinkOptions,
                                 WasmLinkOptions>;

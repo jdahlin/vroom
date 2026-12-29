@@ -42,7 +42,21 @@ class MessageCollector
     {
         return taker;
     }
+    /* before a layer runs: a warning is an error; a message without a place is
+       about the source as a whole */
+    void warnings_refuse()
+    {
+        warnings_refused = true;
+    }
+    void source_blame()
+    {
+        about_source = true;
+    }
     /* once no layer runs */
+    bool has_error() const
+    {
+        return error_heard;
+    }
     void give(Diagnostics &diagnostics) const;
 
   private:
@@ -50,6 +64,7 @@ class MessageCollector
 
     common::MessageSink taker = {.context = this, .take = take};
     std::string_view id;
+    bool warnings_refused = false, about_source = false, error_heard = false;
     port::Mutex mutex = PORT_MUTEX_INIT;
     Storage storage;
     List<Diagnostic> heard; /* notes behind what they explain */

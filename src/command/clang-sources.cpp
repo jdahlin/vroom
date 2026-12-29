@@ -42,6 +42,14 @@ static constexpr std::array suffixes = {
     ValueName{".C", source_in(Language::Cxx)},
     ValueName{".CPP", source_in(Language::Cxx)},
     ValueName{".ii", preprocessed_in(Language::Cxx)},
+    ValueName{".cppm", module_unit},
+    ValueName{".ccm", module_unit},
+    ValueName{".cxxm", module_unit},
+    ValueName{".c++m", module_unit},
+    ValueName{".ixx", module_unit},
+    ValueName{".iim", module_unit_preprocessed},
+    ValueName{".pcm",
+              InputLanguage{.language = Language::Cxx, .is_module_file = true}},
     ValueName{".hh", header_in(Language::Cxx)},
     ValueName{".hpp", header_in(Language::Cxx)},
     ValueName{".hxx", header_in(Language::Cxx)},
@@ -86,14 +94,26 @@ static vroom::LanguageOptions language_options(const InputLanguage &language)
     return vroom::COptions{};
 }
 
+void objective_c_refuse(Reading &reading)
+{
+    reading.report(Severity::Error, "err_not_implemented",
+                   {"Objective-C is not supported"});
+}
+
 void input_read(Reading &reading, std::string_view word)
 {
+    reading.language_word = {};
+    if (reading.language.language == Language::BySuffix &&
+        (word.ends_with(".m") || word.ends_with(".mi")))
+        objective_c_refuse(reading);
     const InputLanguage language = language_of(reading, word);
     if (language.language != Language::BySuffix)
         reading.invocation.inputs.push_back(
             SourceInput{.path = word,
                         .is_header = language.is_header,
                         .is_preprocessed = language.is_preprocessed,
+                        .is_module_unit = language.is_module_unit,
+                        .is_module_file = language.is_module_file,
                         .language = language_options(language)});
     else if (word == "-") {
         /* (C, also for clang++; whether that will do sources_finish knows) */
@@ -117,6 +137,26 @@ static bool is_precompiled(const SourceInput &source, Action action)
     return source.is_header && action >= Action::Assembly;
 }
 
+/* [impl.clang]: --precompile writes it to -o; -fmodule-output to the name that
+   it has, or beside the object, or without one beside the source */
+static std::string_view module_file_name(const Reading &reading,
+                                         const SourceInput &source,
+                                         vroom::Storage &storage)
+{
+    if (!source.is_module_unit || source.is_module_file)
+        return {};
+    if (reading.only_module_file && reading.output)
+        return *reading.output;
+    if (!reading.only_module_file && !reading.module_output)
+        return {};
+    if (reading.module_output && !reading.module_output->empty())
+        return *reading.module_output;
+    std::string_view beside = source.path;
+    if (!reading.only_module_file && reading.output)
+        beside = *reading.output;
+    return storage.text_join({stem(beside), ".pcm"});
+}
+
 /* the names of the files that one source's compile writes.  `sources`: how
    many the command has */
 static void outputs_name(Reading &reading, SourceInput &source,
@@ -134,10 +174,16 @@ static void outputs_name(Reading &reading, SourceInput &source,
     source.outputs = reading.depfile;
     source.outputs.depfile_targets =
         storage.array_copy<std::string_view>(reading.depfile_targets);
+    source.outputs.module_file = module_file_name(reading, source, storage);
     const bool precompiles = is_precompiled(source, action);
-    if ((action != Action::Link || precompiles) && to_stream)
+    const bool has_own = action != Action::Link || precompiles;
+    /* a check writes nothing but a listing of the records' layouts */
+    const bool writes_nothing =
+        action == Action::Check &&
+        (!reading.inspection().layouts_listed || sources > 1);
+    if (writes_nothing || (has_own && to_stream))
         source.outputs.main = {};
-    else if ((action != Action::Link || precompiles) && names_file)
+    else if (has_own && names_file)
         source.outputs.main = *reading.output;
     else if (precompiles)
         source.outputs.main =
@@ -201,6 +247,14 @@ static void language_finish(Reading &reading, SourceInput &source)
 /* the lists of `rust`, which every Rust source of the command shares */
 static void rust_finish(Reading &reading)
 {
+    bool has_rust = false;
+    for (const vroom::Input &input : reading.invocation.inputs)
+        if (const auto *source = std::get_if<SourceInput>(&input))
+            has_rust = has_rust || std::holds_alternative<vroom::RustOptions>(
+                                       source->language);
+    if (!has_rust)
+        for (const std::string_view word : reading.rust_words)
+            reading.unknown_refuse(word);
     vroom::Storage &storage = reading.invocation.storage;
     vroom::RustOptions &rust = reading.rust;
     rust.conditions =
@@ -215,6 +269,9 @@ static void rust_finish(Reading &reading)
 void sources_finish(Reading &reading)
 {
     const Action action = reading.invocation.action;
+    reading.cxx.modules =
+        reading.invocation.storage.array_copy<vroom::ModuleSource>(
+            reading.modules);
     if (reading.input_unnamed && action != Action::Preprocess)
         reading.report(Severity::Error, "err_drv_unknown_stdin_type",
                        {"-E or -x required when input is from standard input"});
@@ -234,7 +291,8 @@ void sources_finish(Reading &reading)
     /* a link writes one file, of all that it takes */
     const uint32_t outputs =
         action == Action::Link ? precompiled + (linked ? 1 : 0) : sources;
-    if (outputs > 1 && reading.output)
+    const bool writes = action != Action::Check || reading.only_module_file;
+    if (writes && outputs > 1 && reading.output)
         reading.report(Severity::Error,
                        "err_drv_output_argument_with_multiple_files",
                        {"cannot specify -o when generating multiple output "

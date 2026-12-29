@@ -8,6 +8,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include "common/attributes.h"
+#include "common/buffer.h"
 #include "common/region.h"
 #include "frontend/lex/lex.h"
 

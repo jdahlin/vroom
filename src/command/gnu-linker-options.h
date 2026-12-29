@@ -154,6 +154,7 @@ static constexpr std::array keywords = {
 static void keyword(Reading &reading, const Argument &argument)
 {
     constexpr std::string_view page_size = "max-page-size=";
+    constexpr std::string_view stack_size = "stack-size="; /* WebAssembly's */
     for (const Keyword &one : keywords) {
         if (one.name != argument.value)
             continue;
@@ -166,9 +167,31 @@ static void keyword(Reading &reading, const Argument &argument)
             reading.value_refuse(argument);
         return;
     }
+    if (argument.value.starts_with(stack_size)) {
+        if (!address_parse(text_after(argument.value, stack_size.size()),
+                           reading.wasm.stack_size))
+            reading.value_refuse(argument);
+        return;
+    }
     /* (as lld: there are many, most of one system) */
     reading.report(vroom::Severity::Warning, "warn_ld_unknown_keyword",
                    {"ignoring -z ", argument.value});
+}
+
+/* GNU ld's names a symbol to look for; ld64's says what is done about those that
+   nothing defines */
+static void undefined(Reading &reading, const Argument &argument)
+{
+    if (argument.value == "dynamic_lookup")
+        reading.mach.undefined_is_dynamic = true;
+    else if (argument.value != "error")
+        reading.required_symbols.push_back(argument.value);
+}
+
+static void export_dynamic(Reading &reading, const Argument &argument)
+{
+    reading.elf.export_dynamic = argument.on;
+    reading.wasm.dynamic_exported = argument.on;
 }
 
 static constexpr OptionTable options(
@@ -236,15 +259,14 @@ static constexpr OptionTable options(
                     toggle<&R::link, &LinkOptions::collect_garbage>),
         Row::flag("strip-all", strip_all),
         Row::flag("s", strip_all),
-        Row::toggle("export-dynamic",
-                    toggle<&R::elf, &ElfLinkOptions::export_dynamic>),
-        Row::flag("E", set<&R::elf, &ElfLinkOptions::export_dynamic, true>),
+        Row::toggle("export-dynamic", export_dynamic),
+        Row::flag("E", export_dynamic),
         Row::equals_or_alone("build-id", build_id, "HOW",
                              "Give the file an id: fast, sha1, 0x..., none"),
 
         /* symbols */
-        Row::equals_or_separate("undefined", append<&R::required_symbols>,
-                                "NAME", "Look for NAME in the archives"),
+        Row::equals_or_separate("undefined", undefined, "NAME",
+                                "Look for NAME in the archives"),
         Row::joined_or_separate("u", append<&R::required_symbols>),
         Row::flag("strip-debug", strip_debug, "No debug information"),
         Row::flag("S", strip_debug),

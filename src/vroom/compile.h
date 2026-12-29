@@ -21,7 +21,8 @@ namespace vroom
 /* how, not what: none of these changes the result */
 struct CompileRun {
     const StopFlag *stop = nullptr;
-    uint32_t threads = 0; /* for the code generator; 0: one */
+    uint32_t threads = 0;         /* for the code generator; 0: one */
+    bool replays_headers = false; /* SessionOptions::replays_headers */
     bool is_last = false; /* the process compiles nothing beside or after it */
 };
 

@@ -51,6 +51,12 @@ template <class T> class Kept
         values.push_back(value_make<T>(std::move(value)));
         return *values[values.size() - 1];
     }
+    /* one made where it stays, for what cannot be moved */
+    T &add()
+    {
+        values.push_back(value_make<T>());
+        return *values[values.size() - 1];
+    }
     T &operator[](uint32_t i)
     {
         return *values[i];

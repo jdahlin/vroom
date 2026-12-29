@@ -36,16 +36,16 @@ static Severity severity_of(uint8_t level)
 
 namespace
 {
-/* one engine's locations in words */
+/* one engine's locations in words, and the texts that they are in */
 class Places
 {
   public:
-    explicit Places(const diag::Engine &from) : engine(from)
+    Places(const diag::Engine &from, Diagnostics &to) : engine(from), all(to)
     {
     }
 
     /* an empty path: it is in no file */
-    SourceLocation location(uint32_t at) const
+    SourceLocation location(uint32_t at)
     {
         const char *name = nullptr;
         uint32_t length = 0, line = 0, column = 0;
@@ -53,15 +53,22 @@ class Places
             !engine.source->place(engine.source_context, at, &name, &length,
                                   &line, &column))
             return {};
-        return {.path = {name, length}, .line = line, .column = column};
+        SourceLocation made = {
+            .path = {name, length}, .line = line, .column = column};
+        if (const std::optional<diag::SourceFile> in = file(at)) {
+            made.source = source_number(*in);
+            made.offset = at - in->location_base;
+        }
+        return made;
     }
 
-    SourceRange range(uint32_t begin, uint32_t end) const
+    SourceRange range(uint32_t begin, uint32_t end)
     {
         const SourceLocation to = location(end);
         return {.begin = location(begin),
                 .end_line = to.line,
-                .end_column = to.column};
+                .end_column = to.column,
+                .end_offset = to.offset};
     }
 
     std::optional<diag::SourceFile> file(uint32_t at) const
@@ -74,13 +81,13 @@ class Places
     }
 
     /* the text of the line that `at` is in */
-    static std::string_view source_line(const diag::SourceFile &file,
-                                        uint32_t at)
+    static std::optional<std::string_view>
+    source_line(const diag::SourceFile &file, uint32_t at)
     {
         const lex::File *lexed = file.lex_file;
         if (!lexed || lexed->text_lost || at < file.location_base ||
             at - file.location_base > lexed->size)
-            return {};
+            return std::nullopt;
         uint32_t begin = at - file.location_base, end = begin;
         while (begin && lexed->src[begin - 1] != '\n')
             begin--;
@@ -88,11 +95,10 @@ class Places
             end++;
         if (end > begin && lexed->src[end - 1] == '\r')
             end--;
-        return {lexed->src + begin, end - begin};
+        return std::string_view(lexed->src + begin, end - begin);
     }
 
-    void includes_add(const diag::SourceFile &file,
-                      List<SourceLocation> &chain) const
+    void includes_add(const diag::SourceFile &file, List<SourceLocation> &chain)
     {
         static constexpr uint32_t most = 256;
         uint32_t from = file.included_from;
@@ -107,12 +113,52 @@ class Places
     }
 
   private:
+    /* (few files have messages: looked for one by one) */
+    uint32_t source_number(const diag::SourceFile &file)
+    {
+        for (uint32_t i = 0; i < bases.size(); i++)
+            if (bases[i] == file.location_base)
+                return numbers[i];
+        /* (the file that includes it first, which may add more) */
+        const uint32_t place = bases.size();
+        bases.push_back(file.location_base);
+        numbers.push_back(0);
+        DiagnosticSource source = {.is_system = file.is_system};
+        if (const lex::File *lexed = file.lex_file; lexed && lexed->src) {
+            if (lexed->path)
+                source.path = lexed->path;
+            source.text = {lexed->src, lexed->size};
+            source.is_lost = lexed->text_lost;
+        }
+        if (file.included_from)
+            source.included_from = location(file.included_from);
+        const uint32_t number = all.source_add(source);
+        numbers[place] = number;
+        return number;
+    }
+
     const diag::Engine &engine;
+    Diagnostics &all;
+    List<uint32_t> bases, numbers; /* by the files that were added */
 };
 } // namespace
 
+static Applicability applicability_of(uint8_t given)
+{
+    switch (given) {
+    case diag::ApplicabilityMachine:
+        return Applicability::Certain;
+    case diag::ApplicabilityMaybe:
+        return Applicability::Maybe;
+    case diag::ApplicabilityPlaceholder:
+        return Applicability::HasPlaceholders;
+    default:
+        return Applicability::Unknown;
+    }
+}
+
 /* gives `record` to `to`, with `notes` */
-static void record_give(const Places &places, const diag::Record &record,
+static void record_give(Places &places, const diag::Record &record,
                         common::VspanRange<const Diagnostic> notes,
                         Storage &storage, Diagnostic &to)
 {
@@ -123,12 +169,18 @@ static void record_give(const Places &places, const diag::Record &record,
           .raised_to_error = record.werror != 0,
           .location = places.location(record.loc),
           .help = text_of(record.help),
+          .drawing = text_of(record.art),
+          .label = text_of(record.label),
+          .compares_types = record.compares_types != 0,
           .notes = notes};
-    if (to.location.path.empty())
+    if (to.location.path.empty()) {
+        to.is_of_source = true;
         return;
+    }
     if (record.no_snippet) {
         /* (only the file is known) */
         to.location.line = to.location.column = 0;
+        to.location.source = to.location.offset = 0;
         return;
     }
     if (const auto file = places.file(record.loc)) {
@@ -147,13 +199,14 @@ static void record_give(const Places &places, const diag::Record &record,
     for (uint32_t i = 0; i < record.nfix; i++)
         fixes.push_back(
             {.range = places.range(record.fix[i].b, record.fix[i].e),
-             .replacement = text_of(record.fix[i].s)});
+             .replacement = text_of(record.fix[i].s),
+             .applicability = applicability_of(record.fix[i].app)});
     to.fixes = storage.array_copy<DiagnosticFix>(fixes);
 }
 
 void records_collect(const diag::Engine &engine, Diagnostics &diagnostics)
 {
-    const Places places(engine);
+    Places places(engine, diagnostics);
     for (const diag::Record *record = engine.head; record;
          record = record->next) {
         if (record->dup)
@@ -170,8 +223,7 @@ void records_collect(const diag::Engine &engine, Diagnostics &diagnostics)
         diagnostics.add(whole);
     }
     if (engine.closing_note)
-        diagnostics.add(
-            {.severity = Severity::Note, .message = engine.closing_note});
+        diagnostics.closing_note_set(engine.closing_note);
 }
 
 /* ---- messages ---- */
@@ -211,14 +263,22 @@ void MessageCollector::take(void *context, const common::Message &message)
     const port::Lock lock(all.mutex);
     Storage &storage = all.storage;
     std::string_view rest = message.text;
+    std::optional<std::string_view> source_line;
+    if (message.source_line)
+        source_line = storage.text_copy(*message.source_line);
+    Severity severity = severity_of(message.level);
+    if (severity == Severity::Warning && all.warnings_refused)
+        severity = Severity::Error;
+    all.error_heard = all.error_heard || severity == Severity::Error;
     all.heard.push_back(
-        {.severity = severity_of(message.level),
+        {.severity = severity,
          .id = message.id.empty() ? all.id : storage.text_copy(message.id),
          .message = storage.text_copy(line_take(rest)),
          .location = {.path = storage.text_copy(message.path),
                       .line = message.line,
                       .column = message.column},
-         .source_line = storage.text_copy(message.source_line)});
+         .source_line = source_line,
+         .is_of_source = message.path.empty() && all.about_source});
     while (!rest.empty()) {
         std::string_view line = line_take(rest);
         if (line.starts_with(mark))

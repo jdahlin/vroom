@@ -30,6 +30,7 @@ using ld::Stripped;
 using ld::SymbolHash;
 using ld::SymbolicBinding;
 using ld::WasmLinkOptions;
+using ld::WasmUndefined;
 
 /* What a link takes from the toolchain besides its own inputs */
 struct RuntimeUse {
@@ -40,6 +41,7 @@ struct RuntimeUse {
     bool cxx_library_is_static = false;
     bool compiler_runtime_is_static = false;
     bool threads = false;
+    bool is_reactor = false; /* WebAssembly: its functions are called */
     bool wide_entry = false; /* Windows: the program starts at wmain */
 };
 

@@ -679,12 +679,9 @@ static void include_show(pp::Context *p, const char *path, bool skipped)
         d += p->contexts[i].type == pp::PpContextFile &&
              p->contexts[i].lex_file != p->builtin_file;
     }
-    int __fd = 0;
-    if (p->options->errfd) {
-        __fd = p->options->errfd;
-    } else {
-        __fd = 2;
-    }
+    int fd = p->options->listing_fd;
+    if (fd < 0)
+        fd = p->options->errfd ? p->options->errfd : 2;
     int selected = 0;
     if (d > 1) {
         selected = static_cast<int>(d - 1);
@@ -699,7 +696,7 @@ static void include_show(pp::Context *p, const char *path, bool skipped)
 
     if (len > 0)
         port::file_write_bytes(
-            __fd, line.data(),
+            fd, line.data(),
             std::min(static_cast<size_t>(len), line.size() - 1));
 }
 

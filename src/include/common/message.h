@@ -15,6 +15,7 @@
 
 #include <stdarg.h>
 #include <stdint.h>
+#include <optional>
 #include <string_view>
 
 namespace common
@@ -30,7 +31,7 @@ struct Message {
     std::string_view path; /* empty: it is about no file */
     uint32_t line = 0;
     uint32_t column = 0;
-    std::string_view source_line; /* that line's text; empty: not known */
+    std::optional<std::string_view> source_line; /* that line's text */
 };
 
 /* `take` is called from the threads that do the work, one at a time for each

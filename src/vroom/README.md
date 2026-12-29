@@ -105,10 +105,8 @@ What a compile does not do yet, and says (`unimplemented()`):
 ... and does not say:
 
 - `__DATE__` and `__TIME__` are in UTC; clang uses local time unless `SOURCE_DATE_EPOCH` is set.
-- C's header cache is not used: a replayed header does not say which files were looked for.
 - `SDKSettings.json`, which clang reads for macOS, is not in the depfile.
 - Rust gets no `--sysroot`; a job has no place for one.
-- WebAssembly's own exceptions (`-fwasm-exceptions`) cannot be asked for.
 - A `StopFlag` is looked at between the stages, not in them.
 
 ## How a job is linked

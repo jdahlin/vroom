@@ -41,7 +41,6 @@ set(obj_interface_SRC obj/obj.cppm obj/internal.cppm)
 set(as_interface_SRC as/as.cppm as/internal.cppm arch/x64/as/x64.cppm)
 set(ld_interface_SRC ld/ld.cppm ld/internal.cppm)
 set(pp_interface_SRC frontend/pp/pp.cppm frontend/pp/internal.cppm)
-set(driver_interface_SRC driver/driver.cppm driver/internal.cppm)
 set(cc_interface_SRC frontend/c/cc.cppm frontend/c/internal.cppm)
 set(codegen_interface_SRC codegen/codegen.cppm codegen/internal.cppm codegen/walk/walk.cppm codegen/vir/builder.cppm
   arch/x64/codegen/x64.cppm arch/a64/vir/a64_lowering.cppm arch/x64/vir/x64_lowering.cppm
@@ -60,7 +59,7 @@ set(cplusplus_interface_SRC frontend/cplusplus/cplusplus.cppm frontend/cplusplus
   frontend/cplusplus/sema/rules/module/rules_module.cppm
   frontend/cplusplus/sema/rules/statement/rules_statement.cppm frontend/cplusplus/sema/lower/lower.cppm
   frontend/cplusplus/sema/sema.cppm)
-set(interface_SRC ${rust_interface_SRC} ${cplusplus_interface_SRC} ${cc_interface_SRC} ${codegen_interface_SRC} ${driver_interface_SRC} ${diag_interface_SRC} ${pp_interface_SRC} ${obj_interface_SRC} ${as_interface_SRC} ${ld_interface_SRC} ${vir_interface_SRC})
+set(interface_SRC ${rust_interface_SRC} ${cplusplus_interface_SRC} ${cc_interface_SRC} ${codegen_interface_SRC} ${diag_interface_SRC} ${pp_interface_SRC} ${obj_interface_SRC} ${as_interface_SRC} ${ld_interface_SRC} ${vir_interface_SRC})
 vcc_glob(vir_pass vir/pass/*.cpp vir/pass/slot-promotion/*.cpp vir/pass/slp/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
   vir/slot-colouring.cpp vir/stack-protector.cpp vir/coroutine.cpp vir/facts.cpp vir/layout.cpp vir/loops.cpp vir/block-frequency.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/byte-shuffle.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
@@ -75,7 +74,6 @@ set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/l
 vcc_glob(cc_SRC frontend/c/*.cpp)
 list(REMOVE_ITEM cc_SRC frontend/c/replay.cpp)
 list(APPEND cc_SRC frontend/c/replay.cpp)
-vcc_glob(driver_SRC driver/*.cpp)
 vcc_glob(vroom_SRC vroom/*.cpp)
 vcc_glob(command_SRC command/*.cpp)
 vcc_glob(pp_files frontend/pp/*.cpp)

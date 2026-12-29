@@ -32,8 +32,9 @@ namespace vroom
 /* how far the command goes */
 enum class Action : uint8_t {
     Preprocess,
-    Dependencies, /* only which files are read */
-    Check,        /* diagnostics alone */
+    Dependencies,       /* only which files are read */
+    ModuleDependencies, /* the modules provided and needed, in P1689's JSON */
+    Check,              /* diagnostics alone */
     Assembly,
     Object,
     Link
@@ -47,6 +48,8 @@ struct SourceInput {
        no link has it */
     bool is_header = false;
     bool is_preprocessed = false; /* .i, .s: the preprocessor does not run */
+    bool is_module_unit = false;  /* C++: it has to declare a module */
+    bool is_module_file = false; /* the unit is in OutputOptions::module_file */
     LanguageOptions language;
     OutputOptions outputs;
 };

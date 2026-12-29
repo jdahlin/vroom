@@ -42,6 +42,10 @@ struct SessionOptions {
        is best: one for a compile, the budget for an ELF link.  Changes no
        output */
     uint32_t job_threads = 0;
+    /* What C sources include is analysed once and replayed for the next one.
+       Their results then do not say which files were looked for and not found:
+       not for who has to know what a result depends on */
+    bool replays_headers = false;
     /* where toolchains are looked for, in place of this machine: for tests and
        for a system that is not installed.  A command's given files are its
        sources and change no toolchain */

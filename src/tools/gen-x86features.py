@@ -124,7 +124,7 @@ mo='''/* clang's x86-64 predefined macros that depend on the features and the CP
 #include <array>
 #include "arch/x64/x86features.h"
 
-namespace driver
+namespace pp
 {
 /* a macro defined to `value` when every feature of `required` is on */
 struct X86FeatureMacro {
@@ -146,7 +146,7 @@ mo+='inline constexpr auto x86_cpu_macro_names = std::to_array<const char *>({'+
 mo+='inline constexpr auto x86_cpu_macros = std::to_array<X86CpuMacro>({\n'
 for cpu,s in snapshots.items():
  for m in sorted(identity & s.keys()):mo+='{.cpu='+json.dumps(cpu)+',.name='+json.dumps(m)+',.value='+json.dumps(s[m])+'},\n'
-mo+='});\n\n} // namespace driver\n'
+mo+='});\n\n} // namespace pp\n'
 (ROOT/'src/include/arch/x64/x86features-data.h').write_text(out)
 (ROOT/'src/include/frontend/pp/x86macros-data.h').write_text(mo)
 (ROOT/'src/scripts/data/x86features-oracle.json').write_text(json.dumps({'version':version,'cli_features':sorted(cli_names),'attr_features':sorted(attr_names),'source_sha256':hashlib.sha256(source.encode()).hexdigest(),'cpus':list(snapshots),'feature_macros':{m:sorted(fs) for m,fs in macros.items()},'cpu_macro_names':sorted(identity)},indent=2,sort_keys=True)+'\n')

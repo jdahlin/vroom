@@ -71,11 +71,11 @@ cc::Options generator_options(const CompileJob &job,
                               const LayerOutputs &outputs, int emit,
                               Storage &storage);
 
-CplusplusCompileOptions cxx_options(const CompileJob &job,
-                                    const PreprocessorSetup &setup,
-                                    const SourceText &source,
-                                    const LayerOutputs &outputs,
-                                    Storage &storage);
+cplusplus::CompileOptions cxx_options(const CompileJob &job,
+                                      const PreprocessorSetup &setup,
+                                      const SourceText &source,
+                                      const LayerOutputs &outputs,
+                                      Storage &storage);
 
 rust::CompileOptions rust_options(const CompileJob &job,
                                   const CompileTarget &target,

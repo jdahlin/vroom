@@ -36,7 +36,7 @@ function(vccrt_library name triple out_target)
     set(object "${CMAKE_BINARY_DIR}/${name}/${helper}.obj")
     add_custom_command(OUTPUT "${object}"
       COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/${name}"
-      COMMAND "${OUT}/v++${CMAKE_EXECUTABLE_SUFFIX}" --target=${triple} -O2 -ffreestanding -fno-builtin -c
+      COMMAND "${OUT}/vcc${CMAKE_EXECUTABLE_SUFFIX}" --target=${triple} -O2 -ffreestanding -fno-builtin -c
               "${SRC}/runtime/${helper}" -o "${object}"
       DEPENDS v++ "${SRC}/runtime/${helper}" "${SRC}/runtime/runtime-internal.h" VERBATIM)
     list(APPEND objects "${object}")

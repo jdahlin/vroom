@@ -80,6 +80,7 @@ static void inputs_apply(ld::Context *ctx, const LinkRequest &request)
         case LinkInputKind::Library:
             ld::library_add(ctx, ld::text_keep(input.text), whole);
             break;
+        case LinkInputKind::Framework:  /* (macOS's) */
         case LinkInputKind::GroupBegin: /* (every archive is searched until */
         case LinkInputKind::GroupEnd:   /* none adds) */
             break;

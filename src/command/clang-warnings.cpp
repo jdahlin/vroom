@@ -67,9 +67,42 @@ void ignored_options_warn(Reading &reading)
              {"optimization flag '", word, "' is not supported"});
     if (reading.unused_quiet)
         return;
+    if (!reading.language_word.empty() && !reading.invocation.inputs.empty())
+        warn(reading, unused_group, "warn_drv_unused_x",
+             {"'-x ", reading.language_word,
+              "' after last input file has no effect"});
     for (const std::string_view word : reading.unused_words)
         warn(reading, unused_group, "warn_drv_unused_argument",
              {"argument unused during compilation: '", word, "'"});
+}
+
+/* -W[no-][error=]NAME[=VALUE], of a name that no warning has.  Of clang's, few
+   have a value */
+static bool is_warning_word(std::string_view word)
+{
+    std::string_view name = text_after(word, 2);
+    if (name.starts_with("no-"))
+        name = text_after(name, 3);
+    if (name.empty() || name == "error" || name == "all" || name == "extra" ||
+        name == "everything")
+        return true;
+    if (name.starts_with("error="))
+        name = text_after(name, 6);
+    const size_t equals = name.find('=');
+    if (equals == name.npos)
+        return vroom::warning_group_known(name);
+    name = text_first(name, equals);
+    return name == "frame-larger-than" || name == "larger-than" ||
+           name == "format";
+}
+
+void unknown_warnings_warn(Reading &reading)
+{
+    for (const std::string_view word : reading.warning_words)
+        if (!is_warning_word(word))
+            warn(reading, "unknown-warning-option",
+                 "warn_unknown_warning_option",
+                 {"unknown warning option '", word, "'"});
 }
 
 static void unimplemented_warn_one(Reading &reading,

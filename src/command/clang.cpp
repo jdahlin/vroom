@@ -32,6 +32,7 @@ static void words_expand(common::VspanRange<const std::string_view> words,
     for (size_t i = 0; i < words.size(); i++) {
         const std::string_view word = words[i];
         const bool holds_next = word == "-Xclang" || word == "-Xpreprocessor";
+        /* (without one it stays, and has a row that misses its value) */
         if (i && holds_next && i + 1 < words.size()) {
             expanded.push_back(words[++i]);
             continue;
@@ -86,7 +87,8 @@ static_assert(!options.shares_with(developer_options));
 static_assert(!rust_options.shares_with(developer_options));
 
 /* the row that `word` is written by, of whatever table */
-static OptionMatch<Reading> option_match(std::string_view word, Given &given)
+static OptionMatch<Reading> option_match(Reading &reading,
+                                         std::string_view word, Given &given)
 {
     if (word.starts_with(features.prefix())) {
         const OptionMatch<Reading> feature = features.match(word);
@@ -103,6 +105,8 @@ static OptionMatch<Reading> option_match(std::string_view word, Given &given)
         return match;
     }
     const OptionMatch<Reading> rust = rust_options.match(word);
+    if (rust.option)
+        reading.rust_words.push_back(word);
     return rust.option ? rust : developer_options.match(word);
 }
 
@@ -121,7 +125,7 @@ static void words_read(Reading &reading,
             only_inputs = true;
             continue;
         }
-        OptionMatch<Reading> match = option_match(word, given);
+        OptionMatch<Reading> match = option_match(reading, word, given);
         if (!match.option) {
             reading.unknown_refuse(word);
             continue;
@@ -175,18 +179,25 @@ static void link_finish(Reading &reading)
         linker.kind = vroom::LinkOutput::StaticExecutable;
     else if (!linker.kind && target.system == vroom::System::Linux)
         linker.kind = vroom::LinkOutput::PositionIndependentExecutable;
+    if (reading.runtime().threads)
+        linker.wasm.shared_memory = true;
     gnu_linker::finish(linker, target);
 }
 
 /* what is only the depfile's, and there is none */
 static void unused_options_find(Reading &reading, const Given &given)
 {
+    vroom::Storage &storage = reading.invocation.storage;
+    if (reading.toolchain().target.system != vroom::System::Darwin &&
+        !reading.architecture_word.empty())
+        reading.unused_words.push_back(
+            storage.text_join({"-arch ", reading.architecture_word}));
     if (reading.dependencies_only || reading.depfile_wanted)
         return;
     for (const OptionId id :
          {options.id("MT"), options.id("MQ"), options.id("MP")})
         if (given.has(id))
-            reading.unused_words.push_back(reading.invocation.storage.text_join(
+            reading.unused_words.push_back(storage.text_join(
                 {options.prefix(),
                  options.all()[static_cast<size_t>(id)].name}));
 }
@@ -203,9 +214,13 @@ static void machine_check(Reading &reading, std::string_view triple)
         reading.unimplemented
             .words[static_cast<size_t>(Unimplemented::BranchProtectionA64)];
     std::string_view wrong;
-    if (unsupported.has(ProcessorChoice::CpuFeatures))
-        wrong = reading.x86_word;
-    else if (unsupported.has(ProcessorChoice::CallThunks))
+    if (unsupported.has(ProcessorChoice::CpuFeatures)) {
+        for (uint32_t i = 0; i < reading.cpu_features.size(); i++)
+            if (!vroom::processor_feature_known(
+                    reading.toolchain().target.architecture,
+                    text_after(reading.cpu_features[i], 1)))
+                wrong = reading.feature_words[i];
+    } else if (unsupported.has(ProcessorChoice::CallThunks))
         wrong = "-mretpoline-external-thunk";
     else if (unsupported.has(ProcessorChoice::StrictAlignment))
         wrong = "-mstrict-align";
@@ -296,14 +311,73 @@ static void places_read(Reading &reading, const CommandLine &line)
     }
 }
 
+/* Shared memory needs four features, and exceptions one: they are on before the
+   command's own words, which may not take them back (clang) */
+static void wasm_features_finish(Reading &reading)
+{
+    struct Need {
+        bool is_asked;
+        std::string_view word, feature;
+    };
+    const bool has_threads = reading.runtime().threads;
+    const bool is_shared =
+        reading.codegen().relocation == vroom::Relocation::PositionIndependent;
+    const auto needs = std::to_array<Need>({
+        {.is_asked = has_threads, .word = "-pthread", .feature = "+atomics"},
+        {.is_asked = has_threads,
+         .word = "-pthread",
+         .feature = "+bulk-memory"},
+        {.is_asked = has_threads,
+         .word = "-pthread",
+         .feature = "+mutable-globals"},
+        {.is_asked = has_threads, .word = "-pthread", .feature = "+sign-ext"},
+        {.is_asked = reading.settings().wasm_exceptions,
+         .word = "-fwasm-exceptions",
+         .feature = "+exception-handling"},
+        {.is_asked = is_shared, .word = "-fPIC", .feature = "+mutable-globals"},
+    });
+    List<std::string_view> all, words;
+    for (const Need &need : needs) {
+        if (!need.is_asked)
+            continue;
+        all.push_back(need.feature);
+        words.push_back(need.word);
+        for (uint32_t i = 0; i < reading.cpu_features.size(); i++) {
+            const std::string_view given = reading.cpu_features[i];
+            if (given.starts_with('-') &&
+                text_after(given, 1) == text_after(need.feature, 1))
+                reading.report(
+                    Severity::Error, "err_drv_argument_not_allowed_with",
+                    {"invalid argument '", need.word, "' not allowed with '",
+                     reading.feature_words[i], "'"});
+        }
+    }
+    all.append_range(reading.cpu_features);
+    words.append_range(reading.feature_words);
+    reading.cpu_features = std::move(all);
+    reading.feature_words = std::move(words);
+}
+
+/* -mgeneral-regs-only's features are x86-64's */
+static void general_registers_drop(Reading &reading)
+{
+    List<std::string_view> kept, words;
+    for (uint32_t i = 0; i < reading.cpu_features.size(); i++) {
+        if (reading.feature_words[i] == general_registers_word)
+            continue;
+        kept.push_back(reading.cpu_features[i]);
+        words.push_back(reading.feature_words[i]);
+    }
+    reading.cpu_features = std::move(kept);
+    reading.feature_words = std::move(words);
+}
+
 /* What both a command and a question to it follow from.  The triple */
 static std::string_view toolchain_finish(Reading &reading,
                                          const CommandLine &line)
 {
     vroom::Storage &storage = reading.invocation.storage;
     vroom::ToolchainRequest &toolchain = reading.toolchain();
-    toolchain.target.features =
-        storage.array_copy<std::string_view>(reading.cpu_features);
     if (toolchain.resource_directory.empty())
         toolchain.resource_directory =
             storage.text_copy(line.resource_directory);
@@ -316,6 +390,25 @@ static std::string_view toolchain_finish(Reading &reading,
         (!reading.question || *reading.question == Question::SearchDirectories))
         reading.report(Severity::Error, "err_target_unknown_triple",
                        {"unknown target triple '", triple, "'"});
+    /* a macOS compiler's word for the processor */
+    if (toolchain.target.system == vroom::System::Darwin) {
+        if (reading.architecture_word.starts_with("arm64"))
+            toolchain.target.architecture = vroom::Architecture::A64;
+        else if (reading.architecture_word == "x86_64")
+            toolchain.target.architecture = vroom::Architecture::X64;
+    }
+    if (toolchain.target.architecture == vroom::Architecture::Wasm32 ||
+        toolchain.target.architecture == vroom::Architecture::Wasm64)
+        wasm_features_finish(reading);
+    else
+        reading.settings().wasm_exceptions = false;
+    if (toolchain.target.architecture == vroom::Architecture::X64)
+        reading.settings().general_registers_only = false; /* (features) */
+    else
+        general_registers_drop(reading);
+    toolchain.target.triple = triple;
+    toolchain.target.features =
+        storage.array_copy<std::string_view>(reading.cpu_features);
     places_read(reading, line);
     return triple;
 }
@@ -329,6 +422,8 @@ static void finish(Reading &reading, std::string_view triple,
     machine_check(reading, triple);
     invocation.action =
         reading.dependencies_only ? Action::Dependencies : reading.action;
+    if (reading.scans_modules)
+        invocation.action = Action::ModuleDependencies;
     vroom::PreprocessorOptions &preprocessor = invocation.preprocessor;
     preprocessor.threads = reading.runtime().threads;
     preprocessor.actions =
@@ -352,6 +447,7 @@ static void finish(Reading &reading, std::string_view triple,
     sources_finish(reading);
     link_finish(reading);
     unused_options_find(reading, given);
+    unknown_warnings_warn(reading);
     ignored_options_warn(reading);
     unimplemented_warn(reading);
 }
@@ -401,6 +497,10 @@ ParsedCommand parse(const CommandLine &line)
     command_begin(command, line, given_words);
     words_expand(given_words, words);
     Reading reading(command);
+    if (words.size() > 3 && words[1] == module_scan_word && words[2] == "--") {
+        reading.scans_modules = true;
+        words.erase(words.begin(), words.begin() + 3);
+    }
     if (!words.empty())
         reading.cxx_program = is_cxx_program(words[0]);
     Given given;
@@ -410,13 +510,19 @@ ParsedCommand parse(const CommandLine &line)
         reading.question = *reading.linker.question == Question::Help
                                ? Question::LinkerHelp
                                : Question::LinkerVersion;
+    const bool is_told = reading.is_verbose && !reading.question &&
+                         reading.invocation.inputs.empty();
+    if (is_told)
+        reading.question = Question::Version;
     /* (they outlive the words when there is no invocation) */
     Presentation &look = command.presentation;
     look.sarif_path = command.storage.text_copy(look.sarif_path);
     look.html_path = command.storage.text_copy(look.html_path);
     const std::string_view triple = toolchain_finish(reading, line);
+    command.triple = command.storage.text_copy(triple);
     if (reading.question) {
         command_ask(reading, *reading.question, triple);
+        std::get<Query>(command.request).is_told = is_told;
     } else {
         environment_read(reading, line);
         finish(reading, triple, given);

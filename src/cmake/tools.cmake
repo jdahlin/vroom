@@ -1,23 +1,23 @@
 # The programs: v++, vtest, vlink, vasm, virtest, viralloc, lextest, the unit tests.
 # ---- the tools (make vcc) ----
-set(vxx_sources bin/v++/v++.cpp)
-vcc_objects(vxx_main SOURCES ${vxx_sources})
+# vcc and v++: clang's and clang++'s command line on the library (vroom/).  One program: its name says which.
+# What runs one command is vtest's too
+vcc_objects(vxx_program SOURCES bin/v++/program.cpp bin/v++/process-line.cpp)
+vcc_objects(vxx_in_process SOURCES bin/v++/in-process.cpp)
+vcc_objects(vxx_main SOURCES bin/v++/v++.cpp bin/v++/batch.cpp)
 set(vxx_ld ${vcc_ldflags} ${pthread_flag})
-vcc_tool(v++ HOST_LIBS OBJECTS vxx_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
-  LINK_FLAGS ${vxx_ld})
-# vcc2 and v++2: clang's and clang++'s command line on the library (vroom/), beside v++ until it replaces it.  One
-# program: its name says which
-vcc_objects(vxx2_main SOURCES bin/v++2/v++2.cpp bin/v++2/process-line.cpp)
-vcc_tool(v++2 HOST_LIBS OBJECTS vxx2_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
-  LINK_FLAGS ${vxx_ld})
-add_custom_command(TARGET v++2 POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
-  $<TARGET_FILE:v++2> $<TARGET_FILE_DIR:v++2>/vcc2${CMAKE_EXECUTABLE_SUFFIX})
+vcc_tool(v++ HOST_LIBS OBJECTS vxx_main vxx_program ${VROOM_OBJ} LINK_FLAGS ${vxx_ld})
+add_custom_command(TARGET v++ POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
+  $<TARGET_FILE:v++> $<TARGET_FILE_DIR:v++>/vcc${CMAKE_EXECUTABLE_SUFFIX})
 vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp
   bin/virtest/program-test.cpp bin/virtest/rule-units.cpp bin/virtest/loop-shapes.cpp)
 # vtest: compile, link (vlink) and run many tests in one process (x86-64 and arm64 Linux)
 set(vtest_dep "")
 if(MSVC OR CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR ((host_arch STREQUAL "x86_64" OR host_arch STREQUAL "aarch64") AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC))
 file(GLOB vtest_suite_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/suite-*.cpp") # a suite is one file, self-registering
+if(NOT VCC_VBUILD) # (cmake/vbuild-vccrt.cmake)
+  list(FILTER vtest_suite_files EXCLUDE REGEX "suite-(cxx-boundary|vbuild-boundary|vbuild-modules)\\.cpp$")
+endif()
 file(GLOB vtest_check_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/check*.cpp") # a check is one file, self-registering
 list(FILTER vtest_check_files EXCLUDE REGEX "check-forked-") # (the two ways to run a case in a process of its own: one is chosen below)
 set(vtest_files bin/vtest/vtest.cpp bin/vtest/fpu-state.cpp bin/vtest/asm-shapes.cpp bin/vtest/suite.cpp bin/vtest/run-record.cpp
@@ -76,7 +76,7 @@ vcc_objects(vtest_main SOURCES ${vtest_files})
 # which their declarations go by, so that vbuild --share-headers can share)
 target_precompile_headers(vtest_main PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${SRC}/bin/vtest/suite.h>")
 target_include_directories(vtest_main PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-vcc_tool(vtest HOST_LIBS OBJECTS vtest_main vtest_vir virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+vcc_tool(vtest HOST_LIBS OBJECTS vtest_main vtest_vir virtest_files vxx_in_process vxx_program ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${vtest_link})
   set(vtest_dep vtest)
 else()
@@ -98,7 +98,6 @@ vcc_cxx_module(diag USERS mod_diag)
 vcc_cxx_module(obj USERS mod_obj)
 vcc_cxx_module(as USERS mod_as)
 vcc_cxx_module(pp USERS mod_pp)
-vcc_cxx_module(driver USERS mod_driver)
 vcc_cxx_module(ld USERS ld_parts ld_main)
 vcc_cxx_module(cc USERS mod_cc)
 vcc_cxx_module(codegen USERS mod_codegen)
@@ -145,14 +144,14 @@ vcc_tool(pp-cxx-token-test HOST_LIBS OBJECTS pp_cxx_token_test_main lex lib ${LE
 vcc_objects(lex_tokens_release_test_main SOURCES test/lex/tokens-release-test.cpp)
 vcc_tool(lex-tokens-release-test HOST_LIBS OBJECTS lex_tokens_release_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
-# command-lines-test: the driver on command lines that gave a wrong result without a message
+# command-lines-test: v++ on command lines that gave a wrong result without a message
 vcc_objects(command_lines_test_main SOURCES test/driver/command-lines-test.cpp)
-vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main vxx_in_process vxx_program ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # windows-arm64-image-test: an arm64 Windows program linked by vlink, followed through its image
 vcc_objects(windows_arm64_image_test_main SOURCES test/driver/windows-arm64-image-test.cpp)
-vcc_tool(windows-arm64-image-test HOST_LIBS OBJECTS windows_arm64_image_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
-  ${LD_LIB} ld_files LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+vcc_tool(windows-arm64-image-test HOST_LIBS OBJECTS windows_arm64_image_test_main vxx_in_process vxx_program ${VROOM_OBJ}
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # sema-model-test: sema's storage checks that only a failing program reaches
 vcc_objects(sema_model_test_main SOURCES test/cxx/sema-model-test.cpp
   test/cxx/sema-model-test-main.cpp)
@@ -161,31 +160,31 @@ vcc_tool(sema-model-test HOST_LIBS OBJECTS sema_model_test_main lex lib ${LEX_OB
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # vroom-library-test: the library's planning and defaults, and that a stub says so
 vcc_objects(vroom_library_test_main SOURCES test/vroom/library-test.cpp)
-vcc_tool(vroom-library-test HOST_LIBS OBJECTS vroom_library_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+vcc_tool(vroom-library-test HOST_LIBS OBJECTS vroom_library_test_main ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # vroom-scheduler-test: a small build on the library's public interface
 vcc_objects(vroom_scheduler_test_main SOURCES test/vroom/scheduler-test.cpp)
-vcc_tool(vroom-scheduler-test HOST_LIBS OBJECTS vroom_scheduler_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+vcc_tool(vroom-scheduler-test HOST_LIBS OBJECTS vroom_scheduler_test_main ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # vroom-toolchain-test: finding a toolchain on made-up systems
 vcc_objects(vroom_toolchain_test_main SOURCES test/vroom/toolchain-test.cpp)
-vcc_tool(vroom-toolchain-test HOST_LIBS OBJECTS vroom_toolchain_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+vcc_tool(vroom-toolchain-test HOST_LIBS OBJECTS vroom_toolchain_test_main ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
-# vroom-compile-test: the library's compile against the old driver's, byte for byte
+# vroom-compile-test: the library's compile: its outputs, messages, dependencies, and many at a time
 vcc_objects(vroom_compile_test_main SOURCES test/vroom/compile-test.cpp)
-vcc_tool(vroom-compile-test HOST_LIBS OBJECTS vroom_compile_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+vcc_tool(vroom-compile-test HOST_LIBS OBJECTS vroom_compile_test_main ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # vroom-link-test: the library's link against the linkers it runs
 vcc_objects(vroom_link_test_main SOURCES test/vroom/link-test.cpp)
-vcc_tool(vroom-link-test HOST_LIBS OBJECTS vroom_link_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+vcc_tool(vroom-link-test HOST_LIBS OBJECTS vroom_link_test_main ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # vroom-archive-test: the library's archives against llvm-ar's recorded ones
 vcc_objects(vroom_archive_test_main SOURCES test/vroom/archive-test.cpp)
-vcc_tool(vroom-archive-test HOST_LIBS OBJECTS vroom_archive_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+vcc_tool(vroom-archive-test HOST_LIBS OBJECTS vroom_archive_test_main ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # clang-command-test: the clang front end's reading of a command line
 vcc_objects(clang_command_test_main SOURCES test/command/clang-command-test.cpp)
-vcc_tool(clang-command-test HOST_LIBS OBJECTS clang_command_test_main mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+vcc_tool(clang-command-test HOST_LIBS OBJECTS clang_command_test_main ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # task-test: the unit test of port/task.cpp
 set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)

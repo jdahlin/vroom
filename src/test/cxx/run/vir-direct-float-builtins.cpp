@@ -1,6 +1,5 @@
 // [ext:gnu_library_builtins] the NaN and infinity constants and the
 // classifications of float, double and long double, built straight to VIR
-//% flags -fvir-cxx=only
 extern "C" int printf(const char *, ...);
 
 template <class T> __attribute__((noinline)) void classify(T v)

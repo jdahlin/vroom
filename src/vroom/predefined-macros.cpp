@@ -139,18 +139,18 @@ static std::string_view target_table(const CompileTarget &target)
 {
     switch (target.preprocessor_target) {
     case pp::PpWasm32:
-        return driver::predef_wasm32;
+        return pp::predef_wasm32;
     case pp::PpWasm64:
-        return driver::predef_wasm64;
+        return pp::predef_wasm64;
     case pp::PpDarwin:
-        return driver::predef_darwin;
+        return pp::predef_darwin;
     case pp::PpWin64:
     case pp::PpWinArm64:
-        return driver::predef_x86_64_win64;
+        return pp::predef_x86_64_win64;
     case pp::PpLinuxX8664:
-        return driver::predef_x86_64_linux;
+        return pp::predef_x86_64_linux;
     default:
-        return driver::predef_aarch64_linux;
+        return pp::predef_aarch64_linux;
     }
 }
 
@@ -159,18 +159,18 @@ predefined_macros_order(const CompileTarget &target)
 {
     switch (target.preprocessor_target) {
     case pp::PpWasm32:
-        return driver::predef_order_wasm32;
+        return pp::predef_order_wasm32;
     case pp::PpWasm64:
-        return driver::predef_order_wasm64;
+        return pp::predef_order_wasm64;
     case pp::PpDarwin:
-        return driver::predef_order_darwin;
+        return pp::predef_order_darwin;
     case pp::PpWin64:
     case pp::PpWinArm64:
-        return driver::predef_order_win64;
+        return pp::predef_order_win64;
     case pp::PpLinuxX8664:
-        return driver::predef_order_x86_64;
+        return pp::predef_order_x86_64;
     default:
-        return driver::predef_order_linux;
+        return pp::predef_order_linux;
     }
 }
 
@@ -319,10 +319,10 @@ static void cxx_append(Lines &lines, const CxxOptions &cxx,
     for (const WarningChoice &choice : warnings)
         if (choice.group == "deprecated")
             is_deprecation_off = choice.state == WarningState::Off;
-    const int table = target.is_microsoft() ? driver::MsvcPredefTarget
+    const int table = target.is_microsoft() ? pp::MsvcPredefTarget
                                             : target.preprocessor_target;
     lines.redefine("__STDC_VERSION__", "201710L");
-    for (const auto &row : driver::predef_cxx) {
+    for (const auto &row : pp::predef_cxx) {
         if (row.target != table ||
             row.standard != cxx_standard_number(cxx.standard) ||
             (row.gnu != 0) != cxx.gnu_extensions)
@@ -367,8 +367,13 @@ static void wasm_append(Lines &lines, const Source &source)
         lines.define("__STDCPP_THREADS__");
         lines.define("__cpp_threadsafe_static_init", "200806L");
     }
-    if (target.target.system == System::Emscripten)
+    if (source.job.codegen.settings.wasm_exceptions)
+        lines.define("__WASM_EXCEPTIONS__");
+    if (target.target.system == System::Emscripten) {
+        if (source.job.preprocessor.threads)
+            lines.define("__EMSCRIPTEN_PTHREADS__");
         return;
+    }
     lines.add("#undef __EMSCRIPTEN__\n#undef __unix\n#undef __unix__\n"
               "#undef unix\n");
     if (source.cxx) /* max_align_t has 16 bytes there, 8 on Emscripten */
@@ -433,14 +438,14 @@ static void macos_version_append(Lines &lines, std::string_view version)
 
 static void x64_append(Lines &lines, const CompileTarget &target)
 {
-    for (const auto &row : driver::x86_feature_macros) {
+    for (const auto &row : pp::x86_feature_macros) {
         lines.undefine(row.name);
         if (x86_features_subset(row.required, target.features))
             lines.define(row.name, row.value);
     }
-    for (const char *name : driver::x86_cpu_macro_names)
+    for (const char *name : pp::x86_cpu_macro_names)
         lines.undefine(name);
-    for (const auto &row : driver::x86_cpu_macros)
+    for (const auto &row : pp::x86_cpu_macros)
         if (target.cpu == row.cpu)
             lines.define(row.name, row.value);
     if (!target.has(X86_FEATURE_SSE))
@@ -561,17 +566,16 @@ void predefined_macros_append(const CompileJob &job,
     Lines lines(text);
     const bool is_freestanding = job.codegen.settings.freestanding;
     if (!job.preprocessor.predefined_macros) {
-        lines.add(source.family ? driver::predef_undef_c
-                                : driver::predef_undef_asm);
+        lines.add(source.family ? pp::predef_undef_c : pp::predef_undef_asm);
         if (is_freestanding)
             lines.redefine("__STDC_HOSTED__", "0");
         return;
     }
     lines.add(target_table(target));
     if (target.is_microsoft())
-        lines.add(driver::predef_msvc_delta);
+        lines.add(pp::predef_msvc_delta);
     if (target.is_microsoft() && target.is_a64())
-        lines.add(driver::predef_msvc_arm64_delta);
+        lines.add(pp::predef_msvc_arm64_delta);
     if (source.c)
         c_append(lines, *source.c, target);
     else if (source.cxx)
@@ -581,6 +585,11 @@ void predefined_macros_append(const CompileJob &job,
                   "#define __STDC_VERSION__ 201710L\n");
     if (target.is_wasm())
         wasm_append(lines, source);
+    else if (target.target.system == System::None) /* (Linux's table) */
+        for (const std::string_view name :
+             {"__gnu_linux__", "__linux", "__linux__", "linux", "__unix",
+              "__unix__", "unix"})
+            lines.undefine(name);
     codegen_append(lines, source);
     if (job.preprocessor.threads && !target.is_windows())
         lines.define("_REENTRANT");

@@ -4,7 +4,7 @@
 // (data.cpp: 6.8 M instructions at -O1, 49 M at -O2).  One of fib's two calls is a loop by then.
 // ROW: none
 // TARGETS: x64 a64
-// FLAGS: -fvir-cxx=only
+// FLAGS:
 // COUNT: main: call.*: 1
 int fib(int n)
 {

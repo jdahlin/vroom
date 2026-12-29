@@ -89,7 +89,6 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
             continue;
         }
         common::vector<char *> argv;
-        argv.push_back(text_dup("v++"));
         argv.push_back(text_dup(o.level));
         for (int k = 0; k < std::ssize(o.vflags); k++)
             argv.push_back(text_dup(o.vflags[k]));
@@ -108,7 +107,6 @@ void collect_rust_run(const Host &h, const Options &o, Collected *out)
                          .expectation(text_format("%s/%s.expect", dir, stem));
         if (with) {
             common::vector<char *> second;
-            second.push_back(text_dup("v++"));
             second.push_back(text_dup(o.level));
             second.push_back(text_format("%s/%s", dir, with));
             test.compile(second);

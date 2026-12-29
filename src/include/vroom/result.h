@@ -41,7 +41,7 @@ struct CompileResult {
     /* the main output's bytes, when the job named no file for it; of a
        Preprocess that failed, the text there is all the same (as clang) */
     common::Owned<common::vector<uint8_t>> output;
-    /* what InspectionOptions asked to see and is no diagnostic */
+    /* what InspectionOptions asked to see beside the output: dumps, reports */
     common::Owned<common::vector<uint8_t>> listing;
 };
 

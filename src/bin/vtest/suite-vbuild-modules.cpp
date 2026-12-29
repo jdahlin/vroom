@@ -110,7 +110,7 @@ int run_vbuild_modules(const Host &h, const Options &o)
 
 Suite vbuild_modules_suite = {
     .name = "vbuild-modules",
-    .covers = "src/bin/vbuild src/driver src/frontend/cplusplus "
+    .covers = "src/bin/vbuild src/vroom src/frontend/cplusplus "
               "src/test/vbuild/modules",
     .about = "vbuild's builds of C++ modules: dyndep files, imports analysed "
              "once for several files (src/test/vbuild/modules)",

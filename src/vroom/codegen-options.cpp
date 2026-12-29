@@ -201,9 +201,12 @@ ProcessorChoices choices_unsupported(const CodegenSettings &settings,
         unsupported.add(ProcessorChoice::StrictAlignment);
     if (settings.branches.call_thunks && architecture != Architecture::X64)
         unsupported.add(ProcessorChoice::CallThunks);
-    /* (the only features there are names for are x86-64's) */
-    if (!target.features.empty() && architecture != Architecture::X64)
-        unsupported.add(ProcessorChoice::CpuFeatures);
+    for (const std::string_view word : target.features) {
+        std::string_view name = word;
+        name.remove_prefix(!name.empty());
+        if (!processor_feature_known(architecture, name))
+            unsupported.add(ProcessorChoice::CpuFeatures);
+    }
     return unsupported;
 }
 

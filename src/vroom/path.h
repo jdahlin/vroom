@@ -9,6 +9,7 @@
 
 #include <string_view>
 
+#include "port/file.h"
 #include "port/path.h"
 #include "vroom/storage.h"
 

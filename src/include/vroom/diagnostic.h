@@ -12,6 +12,7 @@
 
 #include <initializer_list>
 #include <stdint.h>
+#include <optional>
 #include <string_view>
 
 #include "common/span.h"
@@ -40,6 +41,20 @@ struct SourceLocation {
     std::string_view path;
     uint32_t line = 0;
     uint32_t column = 0;
+    /* where that is in the text itself, which #line does not change: the text's
+       number in Diagnostics::sources, from 1 (0: none is known), and the byte */
+    uint32_t source = 0;
+    uint32_t offset = 0;
+};
+
+/* a text that places are in: a file as it was read, once for each time that it
+   was included */
+struct DiagnosticSource {
+    std::string_view path; /* what opens it */
+    std::string_view text; /* a NUL is behind it */
+    bool is_system = false;
+    bool is_lost = false; /* it changed since: the text is blanks */
+    SourceLocation included_from;
 };
 
 /* From `begin` up to, not including, line `end_line`, column `end_column` */
@@ -47,6 +62,7 @@ struct SourceRange {
     SourceLocation begin;
     uint32_t end_line = 0;
     uint32_t end_column = 0;
+    uint32_t end_offset = 0; /* in begin's source; it may be another's */
 };
 
 /* A part of the source that the message is about */
@@ -55,10 +71,14 @@ struct DiagnosticRange {
     std::string_view label; /* empty: marked without words */
 };
 
+/* whether an edit is right without a look at it */
+enum class Applicability : uint8_t { Unknown, Certain, Maybe, HasPlaceholders };
+
 /* An edit that would repair it: the range's text becomes `replacement` */
 struct DiagnosticFix {
     SourceRange range;
     std::string_view replacement;
+    Applicability applicability = Applicability::Unknown;
 };
 
 /* One message, with all that is needed to show it: who prints reads no source
@@ -72,10 +92,16 @@ struct Diagnostic {
     SourceLocation location;
     /* the #include that its file came from, then where that file did */
     common::VspanRange<const SourceLocation> included_from;
-    std::string_view source_line; /* the text of the location's line */
+    std::optional<std::string_view> source_line; /* the location's, if known */
     common::VspanRange<const DiagnosticRange> ranges;
     common::VspanRange<const DiagnosticFix> fixes;
-    std::string_view help; /* what to do about it, in words */
+    std::string_view help;    /* what to do about it, in words */
+    std::string_view drawing; /* lines that show it, for a fixed-width font */
+    std::string_view label;   /* what to say at the location itself */
+    bool compares_types = false; /* its two quoted types are to be compared */
+    /* it has no location because it is about the source as a whole, not
+       because the command is wrong */
+    bool is_of_source = false;
     common::VspanRange<const Diagnostic> notes; /* what explains it, in order */
 };
 
@@ -91,6 +117,22 @@ class Diagnostics
     {
         return records;
     }
+    /* the text of the next number (SourceLocation::source), which is returned.
+       Its strings are copied */
+    uint32_t source_add(const DiagnosticSource &source);
+    /* a note on the source as a whole, for behind the totals; "": none */
+    void closing_note_set(std::string_view text)
+    {
+        closing = storage.text_copy(text);
+    }
+    std::string_view closing_note() const
+    {
+        return closing;
+    }
+    common::VspanRange<const DiagnosticSource> sources() const
+    {
+        return texts;
+    }
     /* an Error or a Fatal was added */
     bool has_error() const
     {
@@ -103,6 +145,8 @@ class Diagnostics
 
     Storage storage;
     common::Owned<common::vector<Diagnostic>> records;
+    common::Owned<common::vector<DiagnosticSource>> texts;
+    std::string_view closing;
     bool error_seen = false;
 };
 

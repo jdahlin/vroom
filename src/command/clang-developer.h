@@ -58,10 +58,17 @@ static void check_only(Reading &reading, const Argument & /*argument*/)
     reading.action = std::min(reading.action, vroom::Action::Check);
 }
 
-static void count_tokens(Reading &reading, const Argument & /*argument*/)
+/* ... and these stop before a front end has the tokens */
+static void tokens_compare(Reading &reading, const Argument &argument)
 {
-    reading.tokens().hashed = true;
-    reading.tokens().counted = true;
+    reading.tokens().compared = argument.value;
+    reading.action = vroom::Action::Preprocess;
+}
+template <auto Field>
+static void tokens_only(Reading &reading, const Argument & /*argument*/)
+{
+    reading.tokens().*Field = true;
+    reading.action = vroom::Action::Preprocess;
 }
 
 static constexpr OptionTable developer_features(
@@ -138,29 +145,24 @@ static constexpr OptionTable developer_features(
     }));
 
 static constexpr OptionTable developer_options(
-    "-",
-    std::to_array<Option<Reading>>({
-        Row::separate("cmp", text<&R::tokens, &TokenInspection::compared>,
-                      "FILE", "Compare the tokens with FILE's")
-            .two_dashes(),
-        Row::flag("vcc-cmp-nocache",
-                  set<&R::tokens, &TokenInspection::compared_uncached, true>,
-                  "... without the cache of FILE's hash")
-            .two_dashes(),
-        Row::flag("vcc-tokhash",
-                  set<&R::tokens, &TokenInspection::hashed, true>,
-                  "Show a hash of the tokens")
-            .two_dashes(),
-        Row::flag("vcc-tokcount", count_tokens, "Count the tokens")
-            .two_dashes(),
-        Row::flag("lint", check_only<&InspectionOptions::style_checked>,
-                  "Check the source's names and style")
-            .two_dashes(),
-        Row::flag("vcc-layout-checks",
-                  check_only<&InspectionOptions::layouts_listed>,
-                  "Show checks of each record's layout")
-            .two_dashes(),
-    }));
+    "-", std::to_array<Option<Reading>>({
+             Row::separate("cmp", tokens_compare, "FILE",
+                           "Compare the tokens with FILE's")
+                 .two_dashes(),
+             Row::flag("vcc-tokhash", tokens_only<&TokenInspection::hashed>,
+                       "Show a hash of the tokens")
+                 .two_dashes(),
+             Row::flag("vcc-tokcount", tokens_only<&TokenInspection::counted>,
+                       "Count the tokens")
+                 .two_dashes(),
+             Row::flag("lint", check_only<&InspectionOptions::style_checked>,
+                       "Check the source's names and style")
+                 .two_dashes(),
+             Row::flag("vcc-layout-checks",
+                       check_only<&InspectionOptions::layouts_listed>,
+                       "Show checks of each record's layout")
+                 .two_dashes(),
+         }));
 
 } // namespace command::clang
 #endif

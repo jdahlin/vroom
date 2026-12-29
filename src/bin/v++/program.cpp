@@ -1,23 +1,21 @@
 /*
- * v++2.cpp: vcc2 and v++2, the drop-ins for clang and clang++ on the library.
+ * program.cpp: one command of clang's or clang++'s, carried out (program.h).
  *
- * Purpose: one command, begun and ended by this process:
- *   the process's words -> response files -> clang's parser
- *     -> Session::prepare and run -> clang's text on the two streams, a status
- * Boundary: nothing here knows an option, a path of a toolchain or a target.
- * What a command means is command/clang's, what it does is vroom/'s; what is
- * wrong with either is repaired there.  Beside v++, which it is to replace.
+ *   words -> response files -> clang's parser -> Session::prepare and run
+ *     -> clang's text on the two streams, a status
  */
+#include "program.h"
+
 #include <array>
 #include <stdio.h>
 
 #include "command/clang.h"
 #include "command/response-file.h"
+#include "frontend/cplusplus/compile.h"
 #include "ld/usage.h"
 #include "port/clock.h"
 #include "port/fd.h"
 #include "port/file.h"
-#include "port/resources.h"
 #include "process-line.h"
 #include "vroom/session.h"
 
@@ -26,30 +24,30 @@ namespace
 
 using vroom::Status;
 
-constexpr int standard_output = 1, standard_error = 2;
-
 /* what the command has to say, and where it says it */
 class Console
 {
   public:
-    Console(std::string_view program_path,
-            const command::Presentation &presentation)
-        : look(presentation)
+    Console(common::VspanRange<const std::string_view> given,
+            const command::Presentation &presentation,
+            const vxx::Streams &the_streams)
+        : streams(the_streams), look(presentation), words(given)
     {
+        std::string_view program_path = given.empty() ? "vcc" : given[0];
         const size_t slash = program_path.find_last_of("/\\");
         if (slash != std::string_view::npos)
             program_path.remove_prefix(slash + 1);
         surface = {.program = program_path,
                    .color = look.color == command::ColorChoice::Always ||
                             (look.color == command::ColorChoice::ByTerminal &&
-                             port::file_is_terminal(standard_error))};
+                             port::file_is_terminal(streams.error))};
     }
 
     void say(const vroom::Diagnostics &diagnostics)
     {
         common::Buffer text = {};
-        command::clang::diagnostics_print(diagnostics, look, surface, text);
-        write(standard_error, text);
+        command::clang::messages_print(diagnostics, surface, text);
+        write(streams.error, text);
     }
     void time_say(double seconds)
     {
@@ -59,17 +57,38 @@ class Console
         common::Buffer text = {};
         common::buffer_append(&text, surface.program);
         common::buffer_append(&text, line.data(), static_cast<size_t>(size));
-        write(standard_error, text);
+        write(streams.error, text);
     }
-    /* of a source: with how many there were */
-    void say_all(const vroom::Diagnostics &diagnostics)
+    /* of a source: with how many there were, which no program reads and
+       rustc does not say */
+    void say_all(const vroom::Diagnostics &diagnostics,
+                 const vroom::CompileJob &job)
     {
-        say(diagnostics);
-        command::clang::Totals totals;
-        command::clang::totals_add(diagnostics, totals);
+        const vroom::LanguageOptions &language = job.source.language;
+        command::clang::MessageOrigin origin = {.directory =
+                                                    job.place.directory,
+                                                .source = job.source.path,
+                                                .words = words};
+        origin.cxx_keywords =
+            std::holds_alternative<vroom::CxxOptions>(language);
+        if (const auto *c = std::get_if<vroom::COptions>(&language))
+            origin.c23_keywords = c->standard >= vroom::CStandard::C23;
         common::Buffer text = {};
-        command::clang::totals_print(totals, text);
-        write(standard_error, text);
+        command::clang::diagnostics_print(diagnostics, origin, look, surface,
+                                          text);
+        if (look.format == command::DiagnosticFormat::Text &&
+            !std::holds_alternative<vroom::RustOptions>(language)) {
+            command::clang::Totals totals;
+            command::clang::totals_add(diagnostics, totals);
+            command::clang::totals_print(totals, text);
+            if (const std::string_view note = diagnostics.closing_note();
+                !note.empty()) {
+                vroom::Diagnostics last;
+                last.add({.severity = vroom::Severity::Note, .message = note});
+                command::clang::messages_print(last, surface, text);
+            }
+        }
+        write(streams.error, text);
     }
     void write(int stream, common::Buffer &text)
     {
@@ -81,6 +100,26 @@ class Console
         if (size && !port::file_write_all(stream, bytes, size))
             is_whole = false;
     }
+    void answer(common::Buffer &text)
+    {
+        write(streams.output, text);
+    }
+    void answer(const void *bytes, size_t size)
+    {
+        write(streams.output, bytes, size);
+    }
+    void tell(const void *bytes, size_t size)
+    {
+        write(streams.error, bytes, size);
+    }
+    void tell(common::Buffer &text)
+    {
+        write(streams.error, text);
+    }
+    common::VspanRange<const std::string_view> given() const
+    {
+        return words;
+    }
     /* false: a stream took not all (a full disk, a closed pipe) */
     bool all_written() const
     {
@@ -88,18 +127,19 @@ class Console
     }
 
   private:
+    vxx::Streams streams;
     const command::Presentation &look;
+    common::VspanRange<const std::string_view> words;
     command::clang::Surface surface;
     bool is_whole = true;
 };
 
-void compiled(void *context, const vroom::CompileJob & /*job*/,
+void compiled(void *context, const vroom::CompileJob &job,
               const vroom::CompileResult &result)
 {
     auto &console = *static_cast<Console *>(context);
-    console.say_all(result.diagnostics);
-    console.write(standard_output, result.listing.data(),
-                  result.listing.size());
+    console.say_all(result.diagnostics, job);
+    console.tell(result.listing.data(), result.listing.size());
 }
 
 /* a compile with no link behind it: its text has nowhere else to go */
@@ -107,8 +147,8 @@ void compiled_to_output(void *context, const vroom::CompileJob &job,
                         const vroom::CompileResult &result)
 {
     compiled(context, job, result);
-    static_cast<Console *>(context)->write(
-        standard_output, result.output.data(), result.output.size());
+    static_cast<Console *>(context)->answer(result.output.data(),
+                                            result.output.size());
 }
 
 void linked(void *context, const vroom::LinkJob & /*job*/,
@@ -116,8 +156,7 @@ void linked(void *context, const vroom::LinkJob & /*job*/,
 {
     auto &console = *static_cast<Console *>(context);
     console.say(result.diagnostics);
-    console.write(standard_output, result.listing.data(),
-                  result.listing.size());
+    console.answer(result.listing.data(), result.listing.size());
 }
 
 void line_add(common::Buffer &text, std::string_view line)
@@ -179,18 +218,26 @@ Status answer(const command::Query &query, std::string_view directory,
         break;
     }
     case command::Question::Targets:
-        status = vroom::unimplemented(diagnostics, "listing the targets");
+        command::clang::targets_print(text);
         break;
     case command::Question::Explanation:
-        status = vroom::unimplemented(diagnostics, "explaining a diagnostic");
+        if (command::clang::explanation_print(query.subject, text))
+            break;
+        status = Status::Failed;
+        diagnostics.add({.severity = vroom::Severity::Error,
+                         .id = "explanation",
+                         .message = "there is no explanation of that id "
+                                    "(--explain= lists those there are)"});
         break;
     case command::Question::CxxInspectionHelp:
-        status = vroom::unimplemented(diagnostics,
-                                      "listing the C++ front end's outputs");
+        cplusplus::outputs_help_print(text);
         break;
     }
     console.say(diagnostics);
-    console.write(standard_output, text);
+    if (query.is_told)
+        console.tell(text);
+    else
+        console.answer(text);
     return status;
 }
 
@@ -204,18 +251,45 @@ void jobs_show(const vroom::PreparedCommand &prepared, std::string_view triple,
     for (const vroom::CompileJob &job : prepared.plan.compiles)
         command::clang::include_directories_print(job, text);
     command::clang::link_print(prepared.plan, text);
-    console.write(standard_error, text);
+    console.tell(text);
+}
+
+/* -MJ, behind what is in the file already */
+bool commands_write(const vroom::Plan &plan, std::string_view path,
+                    std::string_view triple, std::string_view directory,
+                    Console &console)
+{
+    common::Buffer text = {};
+    vroom::Storage storage;
+    command::clang::compile_commands_print(plan, console.given(), triple, text);
+    const int file = port::file_append(
+        storage.text_join({path.starts_with('/') ? "" : directory, "/", path})
+            .data());
+    const bool is_written =
+        file >= 0 && port::file_write_all(file, text.p, text.n);
+    if (file >= 0)
+        port::file_close(file);
+    common::buffer_release(&text);
+    if (is_written)
+        return true;
+    vroom::Diagnostics diagnostics;
+    diagnostics.add(
+        {.severity = vroom::Severity::Error,
+         .id = "err_drv_compilationdatabase",
+         .message = storage.text_join({"cannot write the file '", path, "'"})});
+    console.say(diagnostics);
+    return false;
 }
 
 /* "-" is a given file, which this process has on its standard input */
-void standard_input_give(vroom::Invocation &invocation)
+void standard_input_give(vroom::Invocation &invocation, int stream)
 {
     for (const vroom::Input &input : invocation.inputs) {
         const auto *source = std::get_if<vroom::SourceInput>(&input);
         if (!source || source->path != "-")
             continue;
         common::Owned<common::vector<char>> text;
-        vxx2::standard_input_read(text);
+        vxx::stream_read(stream, text);
         common::Owned<common::vector<vroom::GivenFile>> given;
         given.push_back({.path = "-",
                          .content = invocation.storage.text_copy(
@@ -226,26 +300,32 @@ void standard_input_give(vroom::Invocation &invocation)
     }
 }
 
-Status command_run(command::ParsedCommand &parsed, std::string_view triple,
-                   vroom::Files &files, Console &console)
+Status command_run(command::ParsedCommand &parsed, vroom::Session &session,
+                   int input, Console &console)
 {
     vroom::Invocation &invocation = *parsed.invocation();
+    /* (-working-directory may have changed it) */
+    vroom::Storage storage;
+    const std::string_view directory = storage.text_copy(invocation.directory);
+    vroom::Files files({.directory = directory});
     vroom::Diagnostics absent;
     const Status inputs =
         command::clang::inputs_check(invocation, files, absent);
     console.say(absent);
     if (inputs != Status::Ok)
         return inputs;
-    standard_input_give(invocation);
-    vroom::Session session(
-        {.one_command = true, .job_threads = parsed.threads});
+    standard_input_give(invocation, input);
     const vroom::Result<vroom::PreparedCommand> prepared =
         session.prepare(std::move(invocation));
     console.say(prepared.diagnostics);
     if (prepared.status != Status::Ok)
         return prepared.status;
     if (parsed.print_jobs)
-        jobs_show(prepared.value, triple, console);
+        jobs_show(prepared.value, parsed.triple, console);
+    if (!parsed.commands_path.empty() &&
+        !commands_write(prepared.value.plan, parsed.commands_path,
+                        parsed.triple, directory, console))
+        return Status::SystemFailed;
     if (!parsed.run_jobs)
         return Status::Ok;
     return session.run(
@@ -267,34 +347,43 @@ int exit_status(Status status)
     }
 }
 
-int program_run(int count, char **arguments)
+} // namespace
+
+namespace vxx
 {
-    vxx2::ProcessLine process;
-    vxx2::process_line_read(count, arguments, process);
-    vroom::Files files({.directory = process.line.directory});
+
+int program_run(const command::CommandLine &line, const Runner &runner)
+{
+    const Streams &streams = runner.streams;
+    vroom::Files files({.directory = line.directory});
     vroom::Diagnostics diagnostics;
+    vroom::Storage storage;
     common::Owned<common::vector<std::string_view>> words;
     const double start = port::clock_seconds();
-    const Status expanded = command::response_files_expand(
-        command::Dialect::Clang, process.words, files, process.storage,
-        diagnostics, words);
-    const std::string_view program = count ? arguments[0] : "vcc2";
+    const Status expanded =
+        command::response_files_expand(command::Dialect::Clang, line.words,
+                                       files, storage, diagnostics, words);
     if (expanded != Status::Ok) {
         const command::Presentation plain;
-        Console(program, plain).say(diagnostics);
+        Console(line.words, plain, streams).say(diagnostics);
         return exit_status(expanded);
     }
-    process.line.words = words;
+    command::CommandLine whole = line;
+    whole.words = words;
 
-    command::ParsedCommand parsed = command::clang::parse(process.line);
-    Console console(program, parsed.presentation);
+    command::ParsedCommand parsed = command::clang::parse(whole);
+    Console console(whole.words, parsed.presentation, streams);
     console.say(parsed.diagnostics);
     Status status = parsed.status;
-    if (status == Status::Ok && parsed.query())
-        status = answer(*parsed.query(), process.line.directory, console);
-    else if (status == Status::Ok)
-        status =
-            command_run(parsed, process.line.default_target, files, console);
+    if (status == Status::Ok && parsed.query()) {
+        status = answer(*parsed.query(), line.directory, console);
+    } else if (status == Status::Ok && runner.shared && !parsed.threads) {
+        status = command_run(parsed, *runner.shared, streams.input, console);
+    } else if (status == Status::Ok) {
+        vroom::Session session({.one_command = runner.process_ends,
+                                .job_threads = parsed.threads});
+        status = command_run(parsed, session, streams.input, console);
+    }
     if (parsed.show_time)
         console.time_say(port::clock_seconds() - start);
     if (status == Status::Ok && !console.all_written())
@@ -302,11 +391,4 @@ int program_run(int count, char **arguments)
     return exit_status(status);
 }
 
-} // namespace
-
-int main(int count, char **arguments)
-{
-    /* (a deep expression nests as deep in the compiler) */
-    port::stack_limit_raise(16u << 20);
-    return program_run(count, arguments);
-}
+} // namespace vxx

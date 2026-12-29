@@ -30,6 +30,8 @@ struct InputLanguage {
     bool is_header = false;
     bool is_preprocessed = false;
     bool is_objective = false; /* Objective-C++ */
+    bool is_module_unit = false;
+    bool is_module_file = false;
 };
 consteval InputLanguage source_in(Language language)
 {
@@ -51,13 +53,27 @@ inline constexpr InputLanguage objective_cxx_header = {
 inline constexpr InputLanguage objective_cxx_preprocessed = {
     .language = Language::Cxx, .is_preprocessed = true, .is_objective = true};
 
+inline constexpr InputLanguage module_unit = {.language = Language::Cxx,
+                                              .is_module_unit = true};
+inline constexpr InputLanguage module_unit_preprocessed = {
+    .language = Language::Cxx, .is_preprocessed = true, .is_module_unit = true};
+
+/* the first word after the program: this command asks what modules another one,
+   behind "--", provides and needs (clang-scan-deps') */
+inline constexpr std::string_view module_scan_word = "-format=p1689";
+
 struct Reading : CommandReading {
     /* the command as a whole */
     bool cxx_program = false; /* clang++: C sources are C++ */
     vroom::Action action = vroom::Action::Link;
     std::optional<std::string_view> output; /* -o */
     InputLanguage language;                 /* -x */
-    bool precompiles = false; /* -emit-pch: each source as a header is */
+    bool precompiles = false;      /* -emit-pch: each source as a header is */
+    bool scans_modules = false;    /* module_scan_word */
+    bool only_module_file = false; /* --precompile */
+    bool is_verbose = false;       /* -v */
+    /* -fmodule-output; an empty value: beside the object */
+    std::optional<std::string_view> module_output;
 
     /* Where an option's value goes.  The groups that the invocation has once
        are the invocation's own, so a row writes to the place that is read */
@@ -143,26 +159,32 @@ struct Reading : CommandReading {
     std::string_view c_standard, cxx_standard; /* the -std words; or empty */
 
     /* lists that grow; finish() makes arrays of them */
+    List<std::string_view> rust_words; /* the options that only Rust has */
     List<std::string_view> rust_conditions, rust_attributes;
     List<vroom::RustExternal> rust_externals;
     List<vroom::RustLint> rust_lints;
     List<vroom::MacroAction> macros;
     List<vroom::IncludeDirectory> directories;
     List<std::string_view> embed_directories;
+    List<vroom::ModuleSource> modules;
     List<vroom::PathPrefix> shown_prefixes;
     List<std::string_view> builtins_disabled;
     List<vroom::WarningChoice> warnings;
     List<std::string_view> expected_prefixes; /* -verify */
+    /* -x, and no input behind it yet */
+    std::string_view language_word;
     bool input_unnamed = false; /* "-", and no -x says of what language */
     List<std::string_view> cpu_features;
 
     /* words that a message may have to name */
-    std::string_view triple;   /* --target; empty: the default */
-    std::string_view x86_word; /* an option that only x86-64 has */
+    std::string_view triple;              /* --target; empty: the default */
+    std::string_view architecture_word;   /* -arch */
+    List<std::string_view> feature_words; /* cpu_features' options */
     UnimplementedOptions unimplemented;
     List<std::string_view> ignored_optimizations;
     List<std::string_view> unused_words;
-    bool unused_quiet = false; /* -Qunused-arguments */
+    bool unused_quiet = false;            /* -Qunused-arguments */
+    List<std::string_view> warning_words; /* the -W words of names */
 
     /* -M and its family */
     bool dependencies_only = false; /* -M, -MM */
@@ -202,12 +224,14 @@ void stop_after(Reading &reading, const Argument & /*argument*/)
 void input_read(Reading &reading, std::string_view word);
 void sources_finish(Reading &reading);
 bool has_c_source(const Reading &reading);
+void objective_c_refuse(Reading &reading);
 /* the program is called clang++ */
 bool is_cxx_program(std::string_view path);
 
 /* clang-warnings.cpp: after the last word, what the command asked for in vain */
 void ignored_options_warn(Reading &reading);
 void unimplemented_warn(Reading &reading);
+void unknown_warnings_warn(Reading &reading);
 
 /* the option is taken, and a warning will say what does not happen */
 template <Unimplemented What>

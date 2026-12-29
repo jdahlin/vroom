@@ -40,9 +40,9 @@ foreach(fuzzer fuzz-pp fuzz-diag)
 endforeach()
 add_custom_target(fuzz DEPENDS fuzz-lex fuzz-pp fuzz-diag)
 # compile_commands.json holds the compiles of vcc (as `make vcc` ran them), not
-# the fuzz targets', vbuild's or the offline reader's own, nor task-test's
+# the fuzz targets' or the offline reader's own, nor task-test's
 # second port/task.cpp
-set_target_properties(fuzz-lex fuzz-pp fuzz-diag vbuild task_port task_fail
+set_target_properties(fuzz-lex fuzz-pp fuzz-diag task_port task_fail
   PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
 if(NOT VCC_BUILTIN_READER_CXX)
   set_target_properties(clang-builtin-reader PROPERTIES EXPORT_COMPILE_COMMANDS OFF)

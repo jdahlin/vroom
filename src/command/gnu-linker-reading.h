@@ -28,14 +28,24 @@ struct Reading : CommandReading {
     {
         return invocation.link;
     }
-    vroom::ElfLinkOptions elf; /* the link's, if its target has ELF files */
-    vroom::PeLinkOptions pe;   /* ... if it has Windows' */
+    vroom::ElfLinkOptions elf;   /* the link's, if its target has ELF files */
+    vroom::PeLinkOptions pe;     /* ... if it has Windows' */
+    vroom::MachLinkOptions mach; /* ... macOS' */
+    vroom::WasmLinkOptions wasm; /* ... WebAssembly's */
+    /* the last words that only their linkers have; empty: none */
+    std::string_view mach_word, wasm_word;
     std::optional<vroom::LinkOutput> kind;           /* empty: not said */
     std::optional<vroom::Architecture> architecture; /* -m */
     List<std::string_view> library_directories, run_directories;
     List<std::string_view> version_scripts, dynamic_lists, dynamic_symbols;
     List<std::string_view> excluded_archives, wrapped_symbols;
     List<std::string_view> required_symbols;
+    /* macOS */
+    List<std::string_view> framework_directories, unresolved_symbols;
+    List<std::string_view> exported_symbols, exported_symbol_lists;
+    List<std::string_view> hidden_symbols, hidden_symbol_lists;
+    /* WebAssembly */
+    List<std::string_view> exports, optional_exports;
 
     /* an option whose value is the next word, whoever gives that: ld sees one
        line, and -Wl,-rpath -Wl,DIR is a way to write it */

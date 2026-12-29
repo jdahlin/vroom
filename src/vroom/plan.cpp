@@ -30,6 +30,8 @@ static CompileAction compile_action(Action action)
         return CompileAction::Preprocess;
     case Action::Dependencies:
         return CompileAction::Dependencies;
+    case Action::ModuleDependencies:
+        return CompileAction::ModuleDependencies;
     case Action::Check:
         return CompileAction::Check;
     case Action::Assembly:

@@ -44,16 +44,22 @@ void report_extended(diag::Engine *engine, const diag::Info *d, const char *fmt,
     va_end(ap);
 }
 
+void text_write(const diag::Engine *engine, common::Buffer *text)
+{
+    const diag::Options &options = *engine->options;
+
+    if (options.output)
+        common::buffer_append(options.output, text->p, text->n);
+    else
+        (void)port::file_write_all(options.errfd ? options.errfd : 2, text->p,
+                                   text->n);
+    common::buffer_release(text);
+}
+
 /* ---------------- exported for the parser ---------------- */
 
 void record_emit(diag::Engine *engine, diag::Record *d)
 {
-    int fd = 0;
-    if (engine->options->errfd) {
-        fd = engine->options->errfd;
-    } else {
-        fd = 2;
-    }
     diag::Record *top = d;
     common::Buffer b = {.p = nullptr};
 
@@ -99,8 +105,7 @@ void record_emit(diag::Engine *engine, diag::Record *d)
         for (diag::Record *k = top->kids; k; k = k->next)
             if (!k->emitted)
                 r(engine, &b, k), k->emitted = 1;
-        (void)port::file_write_all(fd, b.p, b.n);
-        free(b.p);
+        diag::text_write(engine, &b);
     }
     if (d->level >= diag::LevelError)
         engine->error_count++;
@@ -151,14 +156,9 @@ void report_va(diag::Engine *engine, uint32_t loc, const char *what,
 
 void summary_print(diag::Engine *engine)
 {
-    int fd = 0;
-    if (engine->options->errfd) {
-        fd = engine->options->errfd;
-    } else {
-        fd = 2;
-    }
     std::array<char, 192> b;
     int n = 0;
+    common::Buffer text = {};
 
     diag::finish(engine);
     if (engine->options->diag_format == diag::FormatJson ||
@@ -178,13 +178,11 @@ void summary_print(diag::Engine *engine)
                      engine->warning_count,
                      engine->warning_count > 1 ? "s" : "");
     if (n)
-        (void)!port::file_write_bytes(
-            fd, b.data(),
-            static_cast<size_t>(n < static_cast<int>(sizeof(b))
-                                    ? n
-                                    : static_cast<int>(sizeof(b)) - 1));
+        common::buffer_append(&text, b.data(), static_cast<size_t>(n));
     if (engine->closing_note)
-        dprintf(fd, "vcc: note: %s\n", engine->closing_note);
+        common::buffer_format_append(&text, "vcc: note: %s\n",
+                                     engine->closing_note);
+    diag::text_write(engine, &text);
 }
 
 void closing_note_set(diag::Engine *engine, const char *text)
@@ -197,7 +195,7 @@ void closing_note_set(diag::Engine *engine, const char *text)
 static void write_file(diag::Engine *engine, const char *f,
                        const common::Buffer *b)
 {
-    int fd = engine->options->errfd ? engine->options->errfd : 2, out = 0;
+    int out = 0;
     std::array<char, 4096> path;
 
     if (!port::path_is_absolute(f) && engine->options->cwd)
@@ -205,21 +203,18 @@ static void write_file(diag::Engine *engine, const char *f,
             f = path.data();
     bool written = (out = port::file_create(f, 0644)) >= 0 &&
                    port::file_write_all(out, b->p, b->n);
-    if (!written)
-        dprintf(fd, "vcc: error: cannot write '%s': %s\n", f, strerror(errno));
+    if (!written) {
+        common::Buffer text = {};
+        common::buffer_format_append(
+            &text, "vcc: error: cannot write '%s': %s\n", f, strerror(errno));
+        diag::text_write(engine, &text);
+    }
     if (out >= 0)
         port::file_close(out);
 }
 
 void finish(diag::Engine *engine)
 {
-    int fd = 0;
-    if (engine->options->errfd) {
-        fd = engine->options->errfd;
-    } else {
-        fd = 2;
-    }
-
     if (engine->finished)
         return;
     engine->finished = true;
@@ -232,11 +227,12 @@ void finish(diag::Engine *engine)
         common::Buffer b = {.p = nullptr};
 
         diag::sarif_log_write(engine, &b);
-        if (engine->options->diag_format == diag::FormatSarif)
-            (void)port::file_write_all(fd, b.p, b.n);
         if (engine->options->sarif_file)
             write_file(engine, engine->options->sarif_file, &b);
-        free(b.p);
+        if (engine->options->diag_format == diag::FormatSarif)
+            diag::text_write(engine, &b);
+        else
+            common::buffer_release(&b);
     }
     if (engine->options->html_file != nullptr) [[unlikely]] {
         common::Buffer b = {.p = nullptr};

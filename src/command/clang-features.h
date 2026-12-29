@@ -104,6 +104,23 @@ static void file_prefix(Reading &reading, const Argument &argument)
         debug_prefix(reading, argument);
 }
 
+/* ---- modules ---- */
+
+static void module_file(Reading &reading, const Argument &argument)
+{
+    const size_t equals = argument.value.find('=');
+    /* (without a name it is a header unit's, of which there are none) */
+    if (equals == std::string_view::npos || !equals)
+        return;
+    reading.modules.push_back({.name = text_first(argument.value, equals),
+                               .path = text_after(argument.value, equals + 1)});
+}
+
+static void module_directory(Reading &reading, const Argument &argument)
+{
+    reading.modules.push_back({.name = {}, .path = argument.value});
+}
+
 /* ---- code generation ---- */
 
 static constexpr std::array visibilities = {
@@ -118,6 +135,20 @@ static void relocation(Reading &reading, const Argument &argument)
 {
     reading.codegen().relocation = argument.on ? On : vroom::Relocation::Static;
     reading.settings().small_offset_table = argument.on && Small;
+}
+
+/* an option that is the linker's too: it goes over as it stands */
+static void linker_option(Reading &reading, const Argument &argument)
+{
+    gnu_linker::word_read(reading.linker, argument.word);
+    if (argument.value_is_a_word)
+        gnu_linker::word_read(reading.linker, argument.value);
+}
+
+static void dollar_in_identifiers(Reading &reading, const Argument &argument)
+{
+    reading.family.dollar_in_identifiers = argument.on;
+    reading.assembler.dollar_in_identifiers = argument.on;
 }
 
 static void signed_overflow(Reading &reading, const Argument &argument)
@@ -378,6 +409,14 @@ static void color(Reading &reading, const Argument &argument)
                                                                   argument);
 }
 
+static void drawings(Reading &reading, const Argument &argument)
+{
+    choice<&R::presentation, &Presentation::characters, drawing_characters>(
+        reading, argument);
+    reading.diagnostics().unicode_drawings =
+        reading.presentation().characters == DrawingCharacters::Unicode;
+}
+
 /* KIND:file=PATH */
 static void diagnostics_file(Reading &reading, const Argument &argument)
 {
@@ -397,6 +436,8 @@ static void diagnostics_file(Reading &reading, const Argument &argument)
 static constexpr OptionTable features(
     "-f",
     std::to_array<Option<Reading>>({
+        /* (-framework NAME: no feature, but the letter is this table's) */
+        Row::separate("ramework", linker_option, "NAME", "Link a framework"),
         Row::flag("syntax-only", stop_after<Action::Check>,
                   "Check the source, write nothing"),
         Row::toggle("exceptions", exceptions, "Exceptions"),
@@ -437,8 +478,7 @@ static constexpr OptionTable features(
                     "wchar_t has 16 bits"),
         Row::toggle("trigraphs", toggle<&R::family, &CFamilyOptions::trigraphs>,
                     "Trigraphs"),
-        Row::toggle("dollars-in-identifiers",
-                    toggle<&R::family, &CFamilyOptions::dollar_in_identifiers>),
+        Row::toggle("dollars-in-identifiers", dollar_in_identifiers),
         Row::toggle("blocks", toggle<&R::family, &CFamilyOptions::blocks>),
         Row::toggle("declspec", toggle<&R::family, &CFamilyOptions::declspec>),
         Row::toggle("ms-extensions",
@@ -475,6 +515,22 @@ static constexpr OptionTable features(
            (Meson gives it to every C++ configure check) */
         Row::toggle("permissive", nullptr),
         Row::toggle("cxx-modules", nullptr), /* (headers are read as text) */
+        Row::toggle("modules", nullptr),
+        Row::toggle("check-new", toggle<&R::cxx, &CxxOptions::new_checked>,
+                    "new tests also what a throwing operator new returns"),
+        /* (whether a call to another library goes through a stub or the
+           offset table is the linker's to choose: it drops the stub) */
+        Row::toggle("plt", nullptr),
+        Row::toggle("wasm-exceptions",
+                    toggle<&R::settings, &CodegenSettings::wasm_exceptions>,
+                    "WebAssembly's own exceptions"),
+        Row::equals("module-file", module_file, "MODULE=FILE",
+                    "Where the file of an imported module is"),
+        Row::equals("prebuilt-module-path", module_directory, "DIR",
+                    "... a directory of MODULE.pcm files"),
+        Row::equals_or_alone("module-output", text<&R::module_output>, "FILE",
+                             "Also write the file that a module's importers "
+                             "read"),
         Row::toggle(
             "show-skipped-includes",
             toggle<&R::preprocessor,
@@ -703,9 +759,15 @@ static constexpr OptionTable features(
             "spell-checking-limit",
             number<&R::diagnostics, &vroom::DiagnosticOptions::spelling_limit>,
             "N", "... N times; 0: always"),
-        Row::equals("macro-backtrace-limit",
-                    number<&R::presentation, &Presentation::macro_notes>, "N",
-                    "Show N of a message's macro expansions; 0: all"),
+        Row::equals(
+            "macro-backtrace-limit",
+            number<&R::diagnostics, &vroom::DiagnosticOptions::macro_notes>,
+            "N", "Show N of a message's macro expansions; 0: all"),
+        /* (a message tells each instantiation around it) */
+        Row::equals("template-backtrace-limit", nullptr),
+        Row::toggle("diagnostics-show-option",
+                    toggle<&R::presentation, &Presentation::groups>,
+                    "Show which -W a warning is of"),
         Row::toggle("color-diagnostics", color, "Color"),
         Row::equals_or_alone("diagnostics-color", color, "always|never|auto",
                              "When there is color")
@@ -720,8 +782,8 @@ static constexpr OptionTable features(
             "diagnostics-format", "FORMAT", "Messages for people or programs"),
         one_of<&R::presentation, &Presentation::style, diagnostic_styles>(
             "diagnostics-style", "STYLE", "How a message looks"),
-        one_of<&R::presentation, &Presentation::characters, drawing_characters>(
-            "diagnostics-text-art-charset", "SET", "What drawings are made of"),
+        Row::equals("diagnostics-text-art-charset", drawings,
+                    "ascii|unicode|emoji|none", "What drawings are made of"),
         Row::equals("diagnostics-add-output", diagnostics_file,
                     "KIND:file=PATH",
                     "Write the messages to PATH too, as sarif or html"),

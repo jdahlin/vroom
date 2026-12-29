@@ -31,7 +31,7 @@ RESINC=$(echo "$SYS" | grep -v framework | sed 's/^ *//' | head -1)
 	echo "#include <array>"
 	echo "#include <string_view>"
 	echo
-	echo "namespace driver"
+	echo "namespace pp"
 	echo "{"
 	echo
 	echo "/* clang's predefined macros in -dD order: the kernel's flags for aarch64-linux-gnu, -std=gnu11 -O2 for the host */"
@@ -56,7 +56,7 @@ RESINC=$(echo "$SYS" | grep -v framework | sed 's/^ *//' | head -1)
 	python3 $TOOLS/gen-ppdata-order.py $CL "$FH" "$FH -O0" "$FH -Os" "" "-O0 -fno-PIC"
 	echo "});"
 	echo
-	echo "} // namespace driver"
+	echo "} // namespace pp"
 } > "$D/../../include/frontend/pp/predef-data.h"
 
 # Candidate arguments: the literal queries, every identifier in the SDK and

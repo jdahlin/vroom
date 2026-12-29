@@ -118,6 +118,8 @@ std::string_view text_of(const vroom::PlannedLinkInput &planned,
         return input->text;
     case vroom::LinkInputKind::Library:
         return storage.text_join({"-l", input->text});
+    case vroom::LinkInputKind::Framework:
+        return storage.text_join({"-framework ", input->text});
     case vroom::LinkInputKind::GroupBegin:
         return "--start-group";
     case vroom::LinkInputKind::GroupEnd:

@@ -246,6 +246,7 @@ static cplusplus::FrontEndOptions front_end_options(const CompileJob &job,
         .operator_names = cxx.operator_names,
         .matrix_types = cxx.matrix_types,
         .address_field_padding = cxx.address_field_padding,
+        .new_checked = cxx.new_checked,
         .template_depth = cxx.template_depth,
         .constexpr_depth = cxx.constexpr_depth,
         .constexpr_steps = cxx.constexpr_steps,
@@ -300,8 +301,8 @@ static void language_set(const CompileJob &job, const CompileTarget &target,
         options.cxx = cxx_standard_number(cxx->standard);
         options.no_operator_names = !cxx->operator_names;
         options.ms_pragma = target.is_microsoft();
-        cplusplus_feature_checks(&options, cxx->gnu_extensions,
-                                 setup.front_end);
+        cplusplus::feature_queries_set(&options, cxx->gnu_extensions,
+                                       setup.front_end);
         if (!cxx->exceptions)
             options.cxx_dialect |= pp::CxxDialectNoExceptions;
         if (!cxx->rtti)
@@ -310,7 +311,9 @@ static void language_set(const CompileJob &job, const CompileTarget &target,
             options.x86_features = &target.features;
     } else {
         options.asm_mode = 1;
-        options.split_dollars = 1;
+        const auto &assembler =
+            *std::get_if<AssemblerOptions>(&job.source.language);
+        options.split_dollars = !assembler.dollar_in_identifiers;
     }
     options.trigraphs = family && *family->trigraphs;
     options.unsigned_char =
@@ -325,9 +328,11 @@ static int line_markers(const CompileJob &job)
     /* (the assembler reads them, for its messages' lines) */
     const bool is_text =
         job.action == CompileAction::Preprocess ||
+        job.action == CompileAction::ModuleDependencies ||
         (is_assembler && (job.action == CompileAction::Object ||
                           job.action == CompileAction::Assembly));
     if (!is_text || !job.preprocessor.line_markers ||
+        !job.inspection.tokens.compared.empty() ||
         job.preprocessor.macro_listing == MacroListing::Only)
         return 0;
     return job.preprocessor.predefined_macros ? 1 : 2;
@@ -343,17 +348,27 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
     options.main_src = source.text;
     options.main_len = source.size;
     options.cwd = storage.text_copy(job.place.directory).data();
+    options.listing_fd = outputs.listing;
     options.errfd = -1; /* (the records are read, not written) */
     options.diag_color = -1;
     options.diag_format = diag::FormatRecords;
-    options.error_limit = limit_of(job.diagnostics.error_limit);
+    options.diag_unicode = job.diagnostics.unicode_drawings;
+    options.macro_bt_limit = job.diagnostics.macro_notes
+                                 ? static_cast<int>(job.diagnostics.macro_notes)
+                                 : -1;
+    options.failed_unit_kept = true;
+    if (job.diagnostics.error_limit)
+        options.error_limit = limit_of(*job.diagnostics.error_limit);
     options.spell_limit = job.diagnostics.spelling_corrected
                               ? limit_of(job.diagnostics.spelling_limit)
                               : -2;
     options.fatal_continue = job.action == CompileAction::Preprocess ||
-                             job.action == CompileAction::Dependencies;
+                             job.action == CompileAction::Dependencies ||
+                             job.action == CompileAction::ModuleDependencies;
     options.target = target.preprocessor_target;
-    options.target_triple = target.triple;
+    options.target_triple = job.target.triple.empty()
+                                ? target.triple
+                                : storage.text_copy(job.target.triple).data();
     const auto order = predefined_macros_order(target);
     options.dd_order = order.begin();
     options.ndd_order = static_cast<int>(order.size());
@@ -381,8 +396,15 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
     options.warnings_off = job.diagnostics.warnings_off;
     if (!job.diagnostics.expected.prefixes.empty())
         expected_set(job.diagnostics.expected, outputs, storage, setup);
-    if (const auto *cxx = std::get_if<CxxOptions>(&job.source.language))
+    if (const auto *cxx = std::get_if<CxxOptions>(&job.source.language)) {
         setup.front_end = front_end_options(job, *cxx);
+        common::Owned<common::vector<cplusplus::ModuleSource>> modules;
+        for (const ModuleSource &module : cxx->modules)
+            modules.push_back({.name = module.name,
+                               .path = storage.text_copy(module.path).data()});
+        setup.front_end.modules =
+            storage.array_copy<cplusplus::ModuleSource>(modules);
+    }
     language_set(job, target, setup);
     if (std::holds_alternative<RustOptions>(job.source.language)) {
         /* only the code generator's messages go through it */
@@ -397,14 +419,14 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
 
 /* ---- the front ends ---- */
 
-CplusplusCompileOptions cxx_options(const CompileJob &job,
-                                    const PreprocessorSetup &setup,
-                                    const SourceText &source,
-                                    const LayerOutputs &outputs,
-                                    Storage &storage)
+cplusplus::CompileOptions cxx_options(const CompileJob &job,
+                                      const PreprocessorSetup &setup,
+                                      const SourceText &source,
+                                      const LayerOutputs &outputs,
+                                      Storage &storage)
 {
     const auto *cxx = std::get_if<CxxOptions>(&job.source.language);
-    CplusplusCompileOptions options = {};
+    cplusplus::CompileOptions options = {};
     options.path = source_name(job, storage);
     options.text = source.text;
     options.text_length = source.size;
@@ -422,6 +444,7 @@ CplusplusCompileOptions cxx_options(const CompileJob &job,
     options.embed_directory_count =
         static_cast<int>(setup.embed_directories.size());
     options.preprocessed_input = job.source.is_preprocessed;
+    options.module_unit = job.source.is_module_unit;
     return options;
 }
 

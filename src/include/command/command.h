@@ -77,6 +77,8 @@ struct Query {
     std::string_view triple;
     /* of Explanation: the diagnostic's id; of the paths: the name */
     std::string_view subject;
+    /* the answer is a message, not the output: -v, without an input */
+    bool is_told = false;
 };
 
 /* What a command line said.  Ok with an invocation or a query, or a status with
@@ -91,7 +93,10 @@ struct ParsedCommand {
     bool run_jobs = true;    /* false: -### */
     bool show_time = false;  /* what the command took */
     uint32_t threads = 0;    /* that one job may use; 0: the session's choice */
-    vroom::Storage storage;  /* of the paths of `presentation` */
+    /* takes the command as a part of a compile_commands.json; or empty */
+    std::string_view commands_path;
+    std::string_view triple; /* the target's, as the command has it */
+    vroom::Storage storage;  /* of the paths and the triple */
 
     /* null: it is none */
     const vroom::Invocation *invocation() const

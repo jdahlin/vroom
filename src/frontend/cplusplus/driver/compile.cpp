@@ -32,7 +32,7 @@ extern "C++" {
  * off (clang's -undef) and the driver's text is its command line, so C and
  * C++ see the same macros and headers.  The options that change how the
  * front end reads the file, and its developer outputs (-fcxx-dump=,
- * dump/dump.h), come in o->options, or as words in o->arguments.
+ * dump/dump.h), come in o->options.
  */
 
 namespace cplusplus
@@ -41,8 +41,8 @@ namespace cplusplus
 static bool compile_write(int fd, const OwnedBuffer &b);
 
 /* the implementation's choices for the target the driver compiles for */
-static void message_say(const CplusplusCompileOptions *o,
-                        common::MessageLevel level, const char *text)
+static void message_say(const CompileOptions *o, common::MessageLevel level,
+                        const char *text)
 {
     if (o->messages)
         o->messages->take(o->messages->context, {.level = level, .text = text});
@@ -51,13 +51,13 @@ static void message_say(const CplusplusCompileOptions *o,
                 level == common::MessageLevel::Note ? "note" : "error", text);
 }
 
-static void error_say(const CplusplusCompileOptions *o, const char *text)
+static void error_say(const CompileOptions *o, const char *text)
 {
     message_say(o, common::MessageLevel::Error, text);
 }
 
-static ImplementationDefinedBehavior
-compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
+static ImplementationDefinedBehavior compile_behavior(const CompileOptions *o,
+                                                      const cc::Options *co)
 {
     StandardEdition edition = StandardEdition::Cplusplus17;
     switch (o->edition) {
@@ -169,8 +169,7 @@ static void compile_search_path(const pp::Opts *s, PreprocessorOptions &pp)
    those it defines itself without its predefined ones ([cpp.predefined]/1:
    __cplusplus, __STDC* ...), which would be redefinitions; the rest as the
    command line */
-static void compile_predefines(const CplusplusCompileOptions *o,
-                               PreprocessorOptions &pp)
+static void compile_predefines(const CompileOptions *o, PreprocessorOptions &pp)
 {
     const char *s = o->predefines, *end = s + o->predefines_length;
     const char *builtin_end = s + o->search->predef_cmdl;
@@ -377,7 +376,7 @@ struct LeadingPart {
    preprocessor, what the front end has in effect at an #include, of the unit
    or of an -include file (pp::PrefixWithin) */
 struct PrefixReached {
-    const CplusplusCompileOptions *options;
+    const CompileOptions *options;
     TokenStream &tokens;
     /* the braces open after the tokens below `counted`: each as what a
        declaration in them has of it */
@@ -610,7 +609,7 @@ struct PrefixReached {
    main file it names entered behind them.  After an error in them nothing
    is analysed here, and the translation unit's analysis does all of it, as
    without a boundary.  false: the main file cannot be read (reported) */
-static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
+static bool leading_part(const CompileOptions *o, pp::Context *p,
                          TokenStream &tokens, DiagnosticConsumer &diagnostics,
                          Parse &parse, Reporter &reporter,
                          sema::Analysis &analysis, LeadingPart &part,
@@ -707,7 +706,7 @@ static bool older_than_cplusplus20(int edition)
    there after an error); the developer outputs of the parse or of the
    analysis on out */
 static int
-analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
+analyse_translation_unit(const CompileOptions *o, pp::Context *p,
                          const cc::Options *co, const DumpRequest &request,
                          TokenStream &tokens, DiagnosticConsumer &diagnostics,
                          common::Buffer *out, Optional<cc::Unit &> &lowered)
@@ -826,131 +825,15 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
     return 0;
 }
 
-/* the number in decimal at the start of s (an option's value) */
-static uint64_t decimal_at(const char *s)
+void outputs_help_print(common::Buffer &text)
 {
-    /* (strtoul's end, which no caller reads) */
-    char unread = 0;
-    char *end = &unread;
-    return strtoul(s, &end, 10);
+    dump_help(&text);
 }
 
-size_t limit_name_length(const char *argument)
+/* the outputs named in `list`; false after an error */
+static bool outputs_read(const CompileOptions *o, std::string_view list,
+                         DumpRequest &request)
 {
-    constexpr std::array<std::string_view, 3> names{
-        "-ftemplate-depth", "-fconstexpr-depth", "-fconstexpr-steps"};
-    for (std::string_view name : names)
-        if (!strncmp(argument, name.data(), name.size()) &&
-            (argument[name.size()] == '=' ||
-             (argument[name.size()] == '-' && name == names[0])))
-            return name.size();
-    return 0;
-}
-
-bool limit_value(const char *argument, uint32_t &limit)
-{
-    const char *digit = argument + limit_name_length(argument) + 1;
-    uint32_t radix = 10;
-    if (digit[0] == '0' && digit[1]) {
-        const char mark = static_cast<char>(digit[1] | 0x20);
-        radix = 8;
-        digit += 1;
-        if (mark == 'x')
-            radix = 16;
-        else if (mark == 'b')
-            radix = 2;
-        if (mark == 'x' || mark == 'b' || mark == 'o')
-            digit += 1;
-    }
-    if (!*digit)
-        return false;
-    uint64_t value = 0;
-    for (; *digit; digit++) {
-        const auto one = static_cast<uint32_t>(common::hex_digit_value(*digit));
-        if (one >= radix)
-            return false;
-        value = value * radix + one;
-        if (value > UINT32_MAX)
-            return false;
-    }
-    limit = static_cast<uint32_t>(value);
-    return true;
-}
-
-/* -fNAME or -fno-NAME in `choice`; false: `word` is neither */
-static bool toggle_read(std::string_view word, std::string_view name,
-                        std::optional<bool> &choice)
-{
-    if (!word.starts_with("-f"))
-        return false;
-    word.remove_prefix(2);
-    const bool is_on = word == name;
-    if (!is_on) {
-        if (!word.starts_with("no-"))
-            return false;
-        word.remove_prefix(3);
-        if (word != name)
-            return false;
-    }
-    choice = is_on;
-    return true;
-}
-
-bool language_word_read(const char *word, FrontEndOptions &options)
-{
-    const std::string_view text = word;
-    if (text == "-fms-compatibility") {
-        options.microsoft_extensions = options.microsoft_compatibility = true;
-    } else if (text == "-trigraphs") {
-        options.trigraphs = true;
-    } else if (text == "-fenable-matrix") {
-        options.matrix_types = true;
-    } else if (text == "-fno-operator-names") {
-        options.operator_names = false;
-    } else if (constexpr std::string_view padding =
-                   "-fsanitize-address-field-padding=";
-               text.starts_with(padding)) {
-        options.address_field_padding = decimal_at(word + padding.size()) > 0;
-    } else if (limit_name_length(word)) {
-        /* (the driver refused a value that is none) */
-        uint32_t limit = 0;
-        if (!limit_value(word, limit))
-            return true;
-        if (text.starts_with("-ftemplate-depth"))
-            options.template_depth = limit;
-        else if (text.starts_with("-fconstexpr-depth"))
-            options.constexpr_depth = limit;
-        else
-            options.constexpr_steps = limit;
-    } else {
-        return toggle_read(text, "ms-extensions",
-                           options.microsoft_extensions) ||
-               toggle_read(text, "declspec", options.declspec) ||
-               toggle_read(text, "blocks", options.blocks) ||
-               toggle_read(text, "trigraphs", options.trigraphs) ||
-               toggle_read(text, "dollars-in-identifiers",
-                           options.dollar_in_identifiers) ||
-               toggle_read(text, "char8_t", options.char8_type) ||
-               toggle_read(text, "aligned-new", options.aligned_new) ||
-               toggle_read(text, "aligned-allocation", options.aligned_new) ||
-               toggle_read(text, "sized-deallocation",
-                           options.sized_deallocation) ||
-               toggle_read(text, "check-uninstantiated-templates",
-                           options.uninstantiated_templates_checked);
-    }
-    return true;
-}
-
-/* the outputs named in `list`; false after an error, or the help */
-static bool outputs_read(const CplusplusCompileOptions *o,
-                         std::string_view list, DumpRequest &request)
-{
-    if (list == "help") {
-        OwnedBuffer help;
-        dump_help(help.get());
-        (void)!write(o->errfd, help.data(), help.size());
-        return false;
-    }
     std::string_view bad;
     if (dump_request_parse(list, request, bad))
         return true;
@@ -962,57 +845,6 @@ static bool outputs_read(const CplusplusCompileOptions *o,
              static_cast<int>(list.size()), list.data());
     error_say(o, text.data());
     return false;
-}
-
-/* a command's words in `options` and `warnings`, which the options then name;
-   the outputs, which several words can add to, in `request`.  False after an
-   error */
-static bool words_read(const CplusplusCompileOptions *o,
-                       FrontEndOptions &options,
-                       OwnedArray<diag::WarningChoice> &warnings,
-                       DumpRequest &request)
-{
-    constexpr std::string_view outputs = "-fcxx-dump=";
-    constexpr std::string_view speculation = "-fcxx-speculation-limit=";
-    for (const char *word : common::vspan(o->arguments, o->argument_count)) {
-        std::string_view text = word;
-        diag::WarningChoice choice;
-        if (language_word_read(word, options))
-            continue;
-        if (text.starts_with("--pedantic"))
-            text.remove_prefix(1);
-        if (text.starts_with(outputs)) {
-            if (!outputs_read(o, word + outputs.size(), request))
-                return false;
-        } else if (text == "-fcxx-phase4-diagnostics-only") {
-            options.only_lexical_diagnostics = true;
-        } else if (text == "-fcxx-debug-fallbacks") {
-            options.parser_fallbacks = true;
-        } else if (text == "-fcxx-analysis-statistics") {
-            options.analysis_statistics = true;
-        } else if (text == "-fcxx-analysis-notes") {
-            options.analysis_notes = true;
-        } else if (text.starts_with(speculation)) {
-            options.speculation_limit =
-                static_cast<uint32_t>(decimal_at(word + speculation.size()));
-        } else if (text.starts_with("-fcxx-")) {
-            std::array<char, 1024> unknown;
-            snprintf(unknown.data(), unknown.size(), "unknown argument: '%s'",
-                     word);
-            error_say(o, unknown.data());
-            return false;
-        } else if (text == "-w") {
-            options.warnings_off = true;
-        } else if (text == "-pedantic") {
-            warnings.append({.group = "pedantic"});
-        } else if (text == "-pedantic-errors") {
-            options.pedantic_errors = true;
-        } else if (diag::warning_choice_read(word, choice)) {
-            warnings.append(choice);
-        }
-    }
-    options.warnings = {warnings.begin(), warnings.end()};
-    return true;
 }
 
 /* what the options change in the edition's and the target's behavior */
@@ -1045,6 +877,7 @@ static void language_apply(const FrontEndOptions &options,
     if (options.matrix_types)
         behavior.enable_matrix = true;
     behavior.address_field_padding = options.address_field_padding;
+    behavior.new_checked = options.new_checked;
     if (options.template_depth)
         behavior.template_depth = *options.template_depth;
     if (options.constexpr_depth)
@@ -1055,18 +888,13 @@ static void language_apply(const FrontEndOptions &options,
     behavior.analysis_notes = options.analysis_notes;
 }
 
-/* the front end's own options (compile.h), given or as words: what they change
-   in behavior and settings, the outputs they ask for; false after an error.  `warnings` holds what was read of the words */
-static bool options_apply(const CplusplusCompileOptions *o,
-                          OwnedArray<diag::WarningChoice> &warnings,
+/* what the front end's own options (compile.h) change in behavior and settings,
+   and the outputs they ask for; false after an error */
+static bool options_apply(const CompileOptions *o,
                           ImplementationDefinedBehavior &behavior,
                           DiagnosticOptions &settings, DumpRequest &r)
 {
-    FrontEndOptions options;
-    if (o->options)
-        options = *o->options;
-    else if (!words_read(o, options, warnings, r))
-        return false;
+    const FrontEndOptions &options = *o->options;
     if (!options.outputs.empty() && !outputs_read(o, options.outputs, r))
         return false;
     language_apply(options, behavior);
@@ -1120,7 +948,7 @@ static bool compile_write(int fd, const OwnedBuffer &b)
 }
 
 /* the main file's bytes, when the driver read them already */
-static void compile_main_text(const CplusplusCompileOptions *o,
+static void compile_main_text(const CompileOptions *o,
                               PreprocessorOptions &options)
 {
     options.main_from_memory = false;
@@ -1132,8 +960,7 @@ static void compile_main_text(const CplusplusCompileOptions *o,
 }
 
 /* Pass: configure preprocessor options (predefines, search path). */
-static void pass_preprocess_configure(const CplusplusCompileOptions *o,
-                                      pp::Context *p,
+static void pass_preprocess_configure(const CompileOptions *o, pp::Context *p,
                                       PreprocessorOptions &options)
 {
     options.predefined_macros = false;
@@ -1147,8 +974,7 @@ static void pass_preprocess_configure(const CplusplusCompileOptions *o,
         options.embed_directories.append(embed_directory);
 }
 
-static int compile(const CplusplusCompileOptions *o, pp::Context *p,
-                   const cc::Options *co)
+int compile(const CompileOptions *o, pp::Context *p, const cc::Options *co)
 {
     if (co->target != pp::PpLinuxAarch64 && co->target != pp::PpDarwin &&
         co->target != pp::PpLinuxX8664 && co->target != pp::PpWin64 &&
@@ -1170,8 +996,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
         compile_behavior(o, co));
     ImplementationDefinedBehavior &behavior = *behavior_object;
     DumpRequest request;
-    OwnedArray<diag::WarningChoice> warnings;
-    if (!options_apply(o, warnings, behavior, settings, request))
+    if (!options_apply(o, behavior, settings, request))
         return 1;
     behavior.pedantic_errors = settings.pedantic_errors;
     OwnedBuffer out, messages;
@@ -1212,9 +1037,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
             TokenStream &tokens = *tokens_object;
             tokens.read_c_preprocessor(*p);
             tokens.follows_modules = behavior.has(LanguageFeature::Modules);
-            tokens.modules.configure(
-                {o->arguments, static_cast<size_t>(o->argument_count)},
-                o->directory, o->edition);
+            tokens.modules.configure(o->options->modules, o->directory,
+                                     o->edition);
             if (request.has(DumpOutput::ParserTokens))
                 dump_parser_tokens(request, files, tokens, diagnostics,
                                    out.get());
@@ -1231,18 +1055,6 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     return status;
 }
 
-int compile_pipeline(const CplusplusCompileOptions *o, pp::Context *p,
-                     const cc::Options *co)
-{
-    return compile(o, p, co);
-}
-
 } // namespace cplusplus
-
-int cplusplus_compile(const CplusplusCompileOptions *o, pp::Context *p,
-                      const cc::Options *co)
-{
-    return cplusplus::compile_pipeline(o, p, co);
-}
 
 } // extern "C++"

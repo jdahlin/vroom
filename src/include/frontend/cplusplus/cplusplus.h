@@ -104,6 +104,9 @@ struct ImplementationDefinedBehavior {
        analysed where it is defined.  Off: on its first instantiation, and
        never without one ([temp.res]/8: "no diagnostic required") */
     bool check_uninstantiated_templates = false;
+    /* [ext:gnu_check_new] -fcheck-new: a new-expression tests what every
+       allocation function returns, also one that says it throws */
+    bool new_checked = false;
     /* [temp.inst]/16, [implimits]: -ftemplate-depth=N, how deep
        instantiations nest (clang's 1024) */
     uint32_t template_depth = 1024;

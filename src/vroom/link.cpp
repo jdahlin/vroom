@@ -280,6 +280,19 @@ static void places_complete(const LinkJob &job, Storage &storage,
             whole.push_back(path_in(directory, path, storage));
         *list = storage.array_copy<std::string_view>(whole);
     }
+    auto *mach = std::get_if<MachLinkOptions>(&request.options.format);
+    if (!mach)
+        return;
+    if (!mach->bundle_loader.empty())
+        mach->bundle_loader = path_in(directory, mach->bundle_loader, storage);
+    for (auto *list :
+         {&mach->framework_directories, &mach->exported_symbol_lists,
+          &mach->hidden_symbol_lists}) {
+        List<std::string_view> whole;
+        for (const std::string_view path : *list)
+            whole.push_back(path_in(directory, path, storage));
+        *list = storage.array_copy<std::string_view>(whole);
+    }
 }
 
 /* `names`: by input, what an object in memory is called */

@@ -6,9 +6,10 @@
 #include <time.h>
 
 #include "port/fd.h"
+#include "port/path.h"
 #include "port/process.h"
 
-namespace vxx2
+namespace vxx
 {
 
 /* what no --target means */
@@ -22,10 +23,34 @@ static constexpr std::string_view host_triple = "x86_64-unknown-linux-gnu";
 static constexpr std::string_view host_triple = "aarch64-unknown-linux-gnu";
 #endif
 
+/* an installed vroom has its headers beside itself, wherever it was moved:
+   bin/v++ and lib/vcc (cmake/install.cmake).  Empty: this is a build tree */
+static std::string_view installed_directory(vroom::Storage &storage)
+{
+    std::array<char, PATH_MAX> program{};
+    if (port::process_executable(program.data(), program.size()) <= 0)
+        return {};
+    for (int part = 0; part < 2; part++) { /* v++, then bin */
+        char *slash = port::path_last_separator(program.data());
+        if (!slash)
+            return {};
+        *slash = 0;
+    }
+    const std::string_view directory =
+        storage.text_join({program.data(), "/lib/vcc"});
+    if (port::path_access(storage.text_join({directory, "/headers"}).data(),
+                          port::ACCESS_EXISTS))
+        return {};
+    return directory;
+}
+
 /* where the compiler's own headers are, without "include"; empty: this build
    knows none */
-static std::string_view resource_directory()
+static std::string_view resource_directory(vroom::Storage &storage)
 {
+    if (const std::string_view installed = installed_directory(storage);
+        !installed.empty())
+        return installed;
 #ifdef VCC_RESDIR
     static constexpr std::string_view last = "/include";
     std::string_view directory = VCC_RESDIR;
@@ -59,17 +84,17 @@ void process_line_read(int count, char **arguments, ProcessLine &to)
                .environment = to.environment,
                .directory = here,
                .default_target = host_triple,
-               .resource_directory = resource_directory(),
+               .resource_directory = resource_directory(to.storage),
                .windows = vroom::windows_places_find(to.storage),
                .now = static_cast<int64_t>(time(nullptr))};
 }
 
-void standard_input_read(common::Owned<common::vector<char>> &text)
+void stream_read(int stream, common::Owned<common::vector<char>> &text)
 {
     std::array<char, 1 << 16> part{};
     for (;;) {
         const ptrdiff_t size =
-            port::file_read_bytes(0, part.data(), part.size());
+            port::file_read_bytes(stream, part.data(), part.size());
         if (size <= 0)
             return;
         text.append_range(
@@ -77,4 +102,4 @@ void standard_input_read(common::Owned<common::vector<char>> &text)
     }
 }
 
-} // namespace vxx2
+} // namespace vxx

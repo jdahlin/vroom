@@ -1,4 +1,3 @@
-/* abi-vflags: -fvir-cxx=only */
 #include "shared.h"
 
 I4 vadd(I4 a, I4 b)

@@ -3,7 +3,7 @@
 #include <array>
 #include <string_view>
 
-namespace driver
+namespace pp
 {
 
 /* wasm32-unknown-emscripten: clang's predefined macros (-dM, sorted) for -std=gnu11 -O2 */
@@ -1644,4 +1644,4 @@ inline constexpr auto predef_order_wasm64 = std::to_array<const char *>({
 	"__STDC_EMBED_EMPTY__",
 });
 
-} // namespace driver
+} // namespace pp

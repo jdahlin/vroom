@@ -44,6 +44,7 @@ static void pe_request_inputs(const LinkRequest &request)
         case LinkInputKind::PreferShared:
             is_static = false;
             break;
+        case LinkInputKind::Framework:  /* (macOS's) */
         case LinkInputKind::GroupBegin: /* (every library is read until none */
         case LinkInputKind::DataOn:     /* (ELF's alone) */
         case LinkInputKind::DataOff:

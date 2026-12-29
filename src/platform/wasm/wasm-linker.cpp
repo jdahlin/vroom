@@ -1172,6 +1172,7 @@ void request_inputs(Link *l, const LinkRequest &request,
         case LinkInputKind::PreferShared:
             kind = InputKind::Dynamic;
             break;
+        case LinkInputKind::Framework:  /* (macOS's) */
         case LinkInputKind::GroupBegin: /* (as wasm-ld: they change nothing) */
         case LinkInputKind::DataOn:     /* (ELF's alone) */
         case LinkInputKind::DataOff:
@@ -1182,6 +1183,50 @@ void request_inputs(Link *l, const LinkRequest &request,
         }
         inputs->push_back({.kind = kind, .text = text_keep(l, input.text)});
     }
+}
+
+/* what is not said stays as link_new has it */
+static void options_take(Options *to, const WasmLinkOptions &from)
+{
+    to->no_entry = !from.has_entry;
+    to->export_all = from.all_exported;
+    if (from.dynamic_exported) {
+        to->export_dynamic = *from.dynamic_exported;
+        to->has_export_dynamic = true;
+    }
+    switch (from.undefined) {
+    case WasmUndefined::Refuse:
+        break;
+    case WasmUndefined::Warn:
+        to->unresolved = Unresolved::Warn;
+        break;
+    case WasmUndefined::Import:
+        to->import_undefined = true;
+        to->unresolved = Unresolved::Ignore;
+        break;
+    case WasmUndefined::ImportDynamic:
+        to->unresolved = Unresolved::ImportDynamic;
+        break;
+    }
+    to->shared_memory = from.shared_memory;
+    to->import_memory = from.memory_imported;
+    to->no_growable_memory = !from.memory_grows;
+    to->stack_first = from.stack_first;
+    if (from.initial_memory)
+        to->initial_memory = from.initial_memory;
+    if (from.largest_memory)
+        to->max_memory = from.largest_memory;
+    if (from.stack_size)
+        to->stack_size = from.stack_size;
+    if (from.data_address) {
+        to->global_base = *from.data_address;
+        to->has_global_base = true;
+    }
+    if (from.data_merged)
+        to->merge_data_segments = *from.data_merged;
+    to->export_table = from.table_exported;
+    to->import_table = from.table_imported;
+    to->growable_table = from.table_grows;
 }
 
 int link_run(const LinkRequest &request, port::Dir dirfd, const LinkHost &host)
@@ -1204,9 +1249,9 @@ int link_run(const LinkRequest &request, port::Dir dirfd, const LinkHost &host)
     if (!from.entry.empty())
         o->entry = text_keep(l, from.entry);
     if (const auto *wasm = std::get_if<WasmLinkOptions>(&from.format)) {
-        o->no_entry = !wasm->has_entry;
-        o->shared_memory = wasm->shared_memory;
+        options_take(o, *wasm);
         texts_keep(l, wasm->exports, &o->required_exports);
+        texts_keep(l, wasm->optional_exports, &o->optional_exports);
     }
     texts_keep(l, from.required_symbols, &o->undefined);
     texts_keep(l, from.run_directories, &o->runtime_paths);

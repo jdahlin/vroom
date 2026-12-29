@@ -3,7 +3,7 @@
 #include <array>
 #include <string_view>
 
-namespace driver
+namespace pp
 {
 
 /* clang's predefined macros in -dD order: the kernel's flags for aarch64-linux-gnu, -std=gnu11 -O2 for the host */
@@ -1838,4 +1838,4 @@ inline constexpr auto predef_order_darwin = std::to_array<const char *>({
 	"__STDC_EMBED_EMPTY__",
 });
 
-} // namespace driver
+} // namespace pp

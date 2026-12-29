@@ -27,7 +27,7 @@ PROLOGUE = """#pragma once
 #include <array>
 #include "frontend/pp/pp.h"
 
-namespace driver
+namespace pp
 {
 
 /* x86_64-pc-windows-msvc as a target of the table, after pp.h's targets */
@@ -88,7 +88,7 @@ def main():
         f.write(PROLOGUE)
         for tgt, std, gnu, d, ne, nr in rows:
             f.write(f"\t{{ .target = {tgt}, .standard = {std}, .gnu = {gnu}, .delta = \"{d}\", .no_exceptions = \"{ne}\", .no_rtti = \"{nr}\" }},\n")
-        f.write("});\n\n} // namespace driver\n")
+        f.write("});\n\n} // namespace pp\n")
     print(f"wrote {OUT}: {len(rows)} entries")
 
 

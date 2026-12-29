@@ -19,6 +19,8 @@ std::array<std::string_view, 2> system_names(const Target &target)
 {
     if (target.system == System::Emscripten)
         return {"emscripten", {}};
+    if (target.system == System::None)
+        return {};
     return {"wasip1", "wasi"};
 }
 
@@ -103,7 +105,13 @@ void wasm_runtime(const Toolchain &toolchain, const LinkOptions &link,
                   RuntimeList &list)
 {
     if (use.startup_files) {
-        if (link.kind != LinkOutput::SharedLibrary) {
+        if (use.is_reactor) {
+            list.start(toolchain.startup_directory,
+                       toolchain.reactor_start.empty()
+                           ? "crt1-reactor.o"
+                           : toolchain.reactor_start);
+            inputs.entry = "_initialize";
+        } else if (link.kind != LinkOutput::SharedLibrary) {
             list.start(toolchain.startup_directory,
                        toolchain.command_start.empty()
                            ? "crt1.o"

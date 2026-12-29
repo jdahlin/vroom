@@ -33,7 +33,7 @@ fx() { echo "--target=wasm$1-unknown-emscripten -std=gnu11 -O2 -fno-PIC"; }
 	echo "#include <array>"
 	echo "#include <string_view>"
 	echo
-	echo "namespace driver"
+	echo "namespace pp"
 	echo "{"
 	for W in 32 64; do
 		TGT=--target=wasm$W-unknown-emscripten
@@ -49,7 +49,7 @@ fx() { echo "--target=wasm$1-unknown-emscripten -std=gnu11 -O2 -fno-PIC"; }
 		echo "});"
 	done
 	echo
-	echo "} // namespace driver"
+	echo "} // namespace pp"
 } > "$D/../../include/frontend/pp/predef-data-wasm.h"
 
 Q='__has_(attribute|builtin|feature|extension|c_attribute|cpp_attribute|declspec_attribute|constexpr_builtin)'

@@ -1143,7 +1143,8 @@ uint32_t assignment_parse(cc::Context *c)
     return cc::assignment_rest_parse(c, l, op);
 }
 
-static VNOINLINE uint32_t comma_rest_parse(cc::Context *c, uint32_t l)
+static VNOINLINE uint32_t comma_rest_parse(cc::Context *c, uint32_t l,
+                                           uint32_t begin)
 {
     while (cc::token_is(c, lex::LexTokenComma) &&
            !cc::token_is_not_expression_start(c, cc::token_peek(c, 1))) {
@@ -1163,17 +1164,19 @@ static VNOINLINE uint32_t comma_rest_parse(cc::Context *c, uint32_t l)
             cc::ast_type_unqualified(
                 cc::node_at(c, cc::conversion_decay(c, r))->ty),
             loc, l, cc::conversion_decay(c, r));
+        cc::node_span_set(c, l, begin);
     }
     return l;
 }
 
 uint32_t expr(cc::Context *c)
 {
+    const uint32_t begin = cc::tok(c)->loc;
     uint32_t l = cc::assignment_parse(c);
 
     if (!cc::token_is(c, lex::LexTokenComma)) [[likely]]
         return l;
-    return cc::comma_rest_parse(c, l);
+    return cc::comma_rest_parse(c, l, begin);
 }
 
 /* a constant expression as an int (array sizes, widths, enum values, cases) */

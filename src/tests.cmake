@@ -7,7 +7,7 @@
 # the driver's Linux link (driver/link-linux.cpp): v++ compiles and links a program on the system's start files and
 # libraries, vlink linking, and the program runs
 if(NOT MSVC) # (a Linux link: the Windows driver links with vlink's PE mode, tested by the suites)
-vcc_add_test(NAME driver-link-linux COMMAND ${OUT}/v++ ${SRC}/test/driver/link-linux.c -lm -o ${OUT}/link-linux)
+vcc_add_test(NAME driver-link-linux COMMAND ${OUT}/vcc ${SRC}/test/driver/link-linux.c -lm -o ${OUT}/link-linux)
 vcc_add_test(NAME driver-link-linux-run COMMAND ${OUT}/link-linux)
 vcc_test_properties(driver-link-linux PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-linux)
 vcc_test_properties(driver-link-linux-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-linux)
@@ -19,7 +19,7 @@ if(APPLE)
     vcc_test_properties(driver-link-darwin-O${level} PROPERTIES LABELS "macos" FIXTURES_SETUP link-darwin-O${level})
     vcc_test_properties(driver-link-darwin-O${level}-run PROPERTIES LABELS "macos" FIXTURES_REQUIRED link-darwin-O${level})
   endforeach()
-  vcc_add_test(NAME driver-link-darwin-libraries COMMAND ${OUT}/v++ ${SRC}/test/driver/link-darwin-libraries.c -lz -framework Cocoa -o ${OUT}/link-darwin-libraries)
+  vcc_add_test(NAME driver-link-darwin-libraries COMMAND ${OUT}/vcc ${SRC}/test/driver/link-darwin-libraries.c -lz -framework Cocoa -o ${OUT}/link-darwin-libraries)
   vcc_add_test(NAME driver-link-darwin-libraries-run COMMAND ${OUT}/link-darwin-libraries)
   vcc_test_properties(driver-link-darwin-libraries PROPERTIES LABELS "macos" FIXTURES_SETUP link-darwin-libraries)
   vcc_test_properties(driver-link-darwin-libraries-run PROPERTIES LABELS "macos" FIXTURES_REQUIRED link-darwin-libraries)
@@ -38,12 +38,12 @@ if(APPLE)
   endforeach()
   # ... a bundle that uses its program's symbols
   set(plugin ${OUT}/link-darwin-plugin)
-  vcc_add_test(NAME driver-link-darwin-plugin-host COMMAND ${OUT}/v++ ${SRC}/test/driver/link-darwin-plugin-main.c -o ${plugin})
+  vcc_add_test(NAME driver-link-darwin-plugin-host COMMAND ${OUT}/vcc ${SRC}/test/driver/link-darwin-plugin-main.c -o ${plugin})
   vcc_test_properties(driver-link-darwin-plugin-host PROPERTIES LABELS "macos" FIXTURES_SETUP link-darwin-plugin-host)
   foreach(row "loader|-bundle_loader|${plugin}" "lookup|-undefined|dynamic_lookup")
     string(REPLACE "|" ";" row "${row}")
     list(POP_FRONT row name)
-    vcc_add_test(NAME driver-link-darwin-plugin-${name} COMMAND ${OUT}/v++ ${SRC}/test/driver/link-darwin-plugin.c -bundle ${row} -exported_symbols_list ${SRC}/test/driver/link-darwin-plugin.exports -o ${plugin}-${name}.bundle)
+    vcc_add_test(NAME driver-link-darwin-plugin-${name} COMMAND ${OUT}/vcc ${SRC}/test/driver/link-darwin-plugin.c -bundle ${row} -exported_symbols_list ${SRC}/test/driver/link-darwin-plugin.exports -o ${plugin}-${name}.bundle)
     vcc_add_test(NAME driver-link-darwin-plugin-${name}-run COMMAND ${plugin} ${plugin}-${name}.bundle)
     vcc_test_properties(driver-link-darwin-plugin-${name} PROPERTIES LABELS "macos" FIXTURES_REQUIRED link-darwin-plugin-host FIXTURES_SETUP link-darwin-plugin-${name})
     vcc_test_properties(driver-link-darwin-plugin-${name}-run PROPERTIES LABELS "macos" FIXTURES_REQUIRED link-darwin-plugin-${name})
@@ -53,7 +53,7 @@ if(APPLE)
   if(VCC_DWARFDUMP)
     foreach(version 4 5)
       set(debugged ${OUT}/link-darwin-debug-${version})
-      vcc_add_test(NAME driver-link-darwin-debug-${version} COMMAND ${OUT}/v++ -g -gdwarf-${version} ${SRC}/test/driver/link-darwin-debug.c -o ${debugged})
+      vcc_add_test(NAME driver-link-darwin-debug-${version} COMMAND ${OUT}/vcc -g -gdwarf-${version} ${SRC}/test/driver/link-darwin-debug.c -o ${debugged})
       vcc_add_test(NAME driver-link-darwin-debug-${version}-verify COMMAND ${VCC_DWARFDUMP} --verify ${debugged}.dSYM)
       vcc_add_test(NAME driver-link-darwin-debug-${version}-function COMMAND ${VCC_DWARFDUMP} --name debugged_area -c ${debugged}.dSYM)
       vcc_test_properties(driver-link-darwin-debug-${version} PROPERTIES LABELS "macos" FIXTURES_SETUP link-darwin-debug-${version})
@@ -63,18 +63,18 @@ if(APPLE)
   endif()
 endif()
 # ... with a linker script, before and after the source: -T takes a value, which the compile must not look for
-vcc_add_test(NAME driver-link-script COMMAND ${OUT}/v++ -T ${SRC}/test/driver/empty.ld -DSTATUS=0 ${SRC}/test/driver/link-script.c -o ${OUT}/link-script)
-vcc_add_test(NAME driver-link-script-last COMMAND ${OUT}/v++ -DSTATUS=0 ${SRC}/test/driver/link-script.c -T ${SRC}/test/driver/empty.ld -o ${OUT}/link-script-last)
+vcc_add_test(NAME driver-link-script COMMAND ${OUT}/vcc -T ${SRC}/test/driver/empty.ld -DSTATUS=0 ${SRC}/test/driver/link-script.c -o ${OUT}/link-script)
+vcc_add_test(NAME driver-link-script-last COMMAND ${OUT}/vcc -DSTATUS=0 ${SRC}/test/driver/link-script.c -T ${SRC}/test/driver/empty.ld -o ${OUT}/link-script-last)
 vcc_add_test(NAME driver-link-script-run COMMAND ${OUT}/link-script)
 vcc_test_properties(driver-link-script PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-script)
 vcc_test_properties(driver-link-script-last PROPERTIES LABELS "x86;fast")
 vcc_test_properties(driver-link-script-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-script)
 # ... which refuses an arm64 shared library (vlink makes none yet) instead of writing one without a .dynsym
-vcc_add_test(NAME driver-link-shared-a64 COMMAND ${OUT}/v++ --target=aarch64-linux-gnu -shared ${SRC}/test/driver/link-linux.c -o ${OUT}/link-shared-a64)
-vcc_test_properties(driver-link-shared-a64 PROPERTIES LABELS "x86;fast" PASS_REGULAR_EXPRESSION "-shared is not supported for arm64 Linux yet")
+vcc_add_test(NAME driver-link-shared-a64 COMMAND ${OUT}/vcc --target=aarch64-linux-gnu -shared ${SRC}/test/driver/link-linux.c -o ${OUT}/link-shared-a64)
+vcc_test_properties(driver-link-shared-a64 PROPERTIES LABELS "x86;fast" PASS_REGULAR_EXPRESSION "linking a shared library for arm64 Linux is not implemented yet")
 # C++ from standard input, through the shell for the redirection
 foreach(flag -c -S)
-  vcc_add_test(NAME driver-preprocess-only${flag} COMMAND ${OUT}/v++ -E -P -xc ${flag} -o - ${SRC}/test/driver/preprocess-only.c)
+  vcc_add_test(NAME driver-preprocess-only${flag} COMMAND ${OUT}/vcc -E -P -xc ${flag} -o - ${SRC}/test/driver/preprocess-only.c)
   vcc_test_properties(driver-preprocess-only${flag} PROPERTIES PASS_REGULAR_EXPRESSION "not c 7" LABELS fast)
 endforeach()
 # __is_target_arch and its like, answered from the triple
@@ -91,7 +91,7 @@ foreach(row
   string(REPLACE "|" ";" row "${row}")
   list(GET row 0 triple)
   list(GET row 1 answers)
-  vcc_add_test(NAME driver-target-queries-${triple} COMMAND ${OUT}/v++ --target=${triple} -xc -E -P ${SRC}/test/driver/target-queries.c)
+  vcc_add_test(NAME driver-target-queries-${triple} COMMAND ${OUT}/vcc --target=${triple} -xc -E -P ${SRC}/test/driver/target-queries.c)
   vcc_test_properties(driver-target-queries-${triple} PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "${answers}")
 endforeach()
 # C++ phases 1 to 4 as clang's (trigraphs, raw strings, separators, alternative tokens)
@@ -122,7 +122,7 @@ vcc_test_properties(driver-preprocess-cxx-paste PROPERTIES LABELS fast PASS_REGU
 vcc_add_test(NAME driver-claims-bit-int COMMAND ${OUT}/v++ -x c++ -std=c++20 -fsyntax-only -fcxx-dump=declaration-claims ${SRC}/test/driver/claims-bit-int.cpp)
 vcc_test_properties(driver-claims-bit-int PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION
   "x\t_BitInt\\(33\\)\t.*pointer_to<unsigned _BitInt\\(7\\)>")
-vcc_add_test(NAME driver-preprocess-c-trigraph COMMAND ${OUT}/v++ -E -P -xc -std=c17 ${SRC}/test/driver/preprocess-cxx-trigraph.c)
+vcc_add_test(NAME driver-preprocess-c-trigraph COMMAND ${OUT}/vcc -E -P -xc -std=c17 ${SRC}/test/driver/preprocess-cxx-trigraph.c)
 vcc_test_properties(driver-preprocess-c-trigraph PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "\\(#\\)")
 vcc_add_test(NAME driver-preprocess-cxx-paste-status COMMAND ${OUT}/v++ -x c++ -std=c++20 -fno-operator-names -E -P ${SRC}/test/driver/preprocess-cxx-paste.cpp)
 vcc_test_properties(driver-preprocess-cxx-paste-status PROPERTIES LABELS fast)
@@ -145,7 +145,7 @@ foreach(width 32 64)
   vcc_add_test(NAME driver-link-wasm${width} COMMAND ${OUT}/v++ -v -target wasm${width}-unknown-unknown -O2 -nostdlib -s
     -Wl,--no-entry,--export-if-defined=__start_notes,--export-if-defined=__stop_notes ${SRC}/test/driver/link-wasm.c ${SRC}/test/driver/link-wasm-twice.c -o ${OUT}/link-wasm${width}.wasm)
   vcc_test_properties(driver-link-wasm${width} PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-wasm${width}
-    PASS_REGULAR_EXPRESSION "wasm-ld -m wasm${width} --strip-all -L/lib --no-entry .*vcc-0.o [^ ]*vcc-1.o -o")
+    PASS_REGULAR_EXPRESSION "ld.vlink -m wasm${width} --no-entry .*--strip-all .*link-wasm.c.o [^ ]*link-wasm-twice.c.o")
   if(VCC_NODE)
     vcc_add_test(NAME driver-link-wasm${width}-run COMMAND ${VCC_NODE} -e
       "WebAssembly.instantiate(require('fs').readFileSync('${OUT}/link-wasm${width}.wasm')).then(m => { const e = m.instance.exports; console.log('answer', e.answer(), Number(e.__stop_notes.value) - Number(e.__start_notes.value)) })")
@@ -155,9 +155,9 @@ foreach(width 32 64)
 endforeach()
 # a target v++ has no link step for: an error, not some other output
 foreach(target x86_64-pc-windows-msvc)
-  vcc_add_test(NAME driver-no-link-${target} COMMAND ${OUT}/v++ --target=${target} ${SRC}/test/driver/link-linux.c -o ${OUT}/no-link)
-  vcc_test_properties(driver-no-link-${target} PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "cannot link for ${target}")
-  vcc_add_test(NAME driver-no-link-${target}-status COMMAND ${OUT}/v++ --target=${target} ${SRC}/test/driver/link-linux.c -o ${OUT}/no-link)
+  vcc_add_test(NAME driver-no-link-${target} COMMAND ${OUT}/vcc --target=${target} ${SRC}/test/driver/link-linux.c -o ${OUT}/no-link)
+  vcc_test_properties(driver-no-link-${target} PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "no Visual Studio with a C")
+  vcc_add_test(NAME driver-no-link-${target}-status COMMAND ${OUT}/vcc --target=${target} ${SRC}/test/driver/link-linux.c -o ${OUT}/no-link)
   vcc_test_properties(driver-no-link-${target}-status PROPERTIES LABELS fast WILL_FAIL TRUE)
 endforeach()
 # rustc's options are no options of a C program, as in clang
@@ -166,7 +166,7 @@ foreach(option -Cpanic=abort -Zcrate-attr=no_std --crate-type --test)
   if(option STREQUAL "--crate-type")
     set(given --crate-type proc-macro)
   endif()
-  vcc_add_test(NAME driver-rust-option${option} COMMAND ${OUT}/v++ ${given} -fsyntax-only ${SRC}/test/driver/link-linux.c)
+  vcc_add_test(NAME driver-rust-option${option} COMMAND ${OUT}/vcc ${given} -fsyntax-only ${SRC}/test/driver/link-linux.c)
   vcc_test_properties(driver-rust-option${option} PROPERTIES LABELS fast PASS_REGULAR_EXPRESSION "error: unknown argument: '${option}'")
 endforeach()
 vcc_add_test(NAME vroom-library COMMAND ${OUT}/vroom-library-test)
@@ -197,9 +197,9 @@ vcc_add_test(NAME driver-cxx-stdin-run COMMAND ${OUT}/cxx-stdin)
 vcc_test_properties(driver-cxx-stdin PROPERTIES LABELS "x86;fast" FIXTURES_SETUP cxx-stdin)
 vcc_test_properties(driver-cxx-stdin-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED cxx-stdin)
 # (-isystem DIR as two arguments: the PCH once kept only the option, and its use found no header)
-# v++2, the program on the library: words, a precompiled header and what stands on it
-vcc_add_test(NAME vroom-program-pch COMMAND ${OUT}/v++2 -std=c++20 -x c++-header -isystem ${SRC}/test/driver/pch-system ${SRC}/test/driver/pch-separate-value.hh -o ${OUT}/vroom-program.pch)
-vcc_add_test(NAME vroom-program COMMAND ${OUT}/v++2 -std=c++20 -include-pch ${OUT}/vroom-program.pch -isystem ${SRC}/test/driver/pch-system -c ${SRC}/test/driver/pch-separate-value.cpp -o ${OUT}/vroom-program.o)
+# words, a precompiled header and what stands on it
+vcc_add_test(NAME vroom-program-pch COMMAND ${OUT}/v++ -std=c++20 -x c++-header -isystem ${SRC}/test/driver/pch-system ${SRC}/test/driver/pch-separate-value.hh -o ${OUT}/vroom-program.pch)
+vcc_add_test(NAME vroom-program COMMAND ${OUT}/v++ -std=c++20 -include-pch ${OUT}/vroom-program.pch -isystem ${SRC}/test/driver/pch-system -c ${SRC}/test/driver/pch-separate-value.cpp -o ${OUT}/vroom-program.o)
 vcc_test_properties(vroom-program-pch PROPERTIES LABELS "x86;fast" FIXTURES_SETUP vroom-program)
 vcc_test_properties(vroom-program PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED vroom-program)
 vcc_add_test(NAME driver-pch-separate-value COMMAND ${OUT}/v++ -std=c++20 -x c++-header -isystem ${SRC}/test/driver/pch-system ${SRC}/test/driver/pch-separate-value.hh -o ${OUT}/pch-separate-value.pch)
@@ -221,7 +221,7 @@ foreach(target x86_64 aarch64)
   set(object ${OUT}/allocation-check-${target}.o)
   vcc_add_test(NAME allocation-check-failure-${target} COMMAND sh -c
     [=[rm -f "$3"; VCC_TEST_ALLOCATION_CHECK=1 "$1" --target=$4 -c "$2" -o "$3" 2> "$3.err"; test $? = 70 && test ! -e "$3" && grep -q "internal error in function 'scaled'.*allocation check failed" "$3.err"]=]
-    sh ${OUT}/v++ ${SRC}/test/driver/allocation-check.c ${object} ${target}-linux-gnu)
+    sh ${OUT}/vcc ${SRC}/test/driver/allocation-check.c ${object} ${target}-linux-gnu)
   vcc_test_properties(allocation-check-failure-${target} PROPERTIES LABELS "checks;fast")
 endforeach()
 # a Mach-O link in the order clang writes it, -platform_version's three values before the first input, and an archive
@@ -327,14 +327,14 @@ function(vcc_test name labels)
 endfunction()
 
 # '$' in an assembler source: a token of its own, or with the option a part of names (clang's -E of the same)
-vcc_test(pp-assembler-dollars "x86;fast" ${OUT}/v++ -E -P ${SRC}/test/pp/assembler-dollars.S)
+vcc_test(pp-assembler-dollars "x86;fast" ${OUT}/vcc -E -P ${SRC}/test/pp/assembler-dollars.S)
 vcc_test_properties(pp-assembler-dollars PROPERTIES PASS_REGULAR_EXPRESSION
   "\\[.p.q\\] \\[a.p\\] \\[..p\\] \\[.p.q\\] \\[.1.q\\] .4.4 a.4\n")
-vcc_test(pp-assembler-dollars-digit-separator "x86;fast" ${OUT}/v++ -std=gnu23 -fdollars-in-identifiers
+vcc_test(pp-assembler-dollars-digit-separator "x86;fast" ${OUT}/vcc -std=gnu23 -fdollars-in-identifiers
   -fno-dollars-in-identifiers -E -P ${SRC}/test/pp/assembler-dollars.S)
 vcc_test_properties(pp-assembler-dollars-digit-separator PROPERTIES PASS_REGULAR_EXPRESSION
   "\\[.p.q\\] \\[a.p\\] \\[..p\\] \\[.p.q\\] \\[.1.q\\] .4.4 a.4\n")
-vcc_test(pp-assembler-dollars-in-identifiers "x86;fast" ${OUT}/v++ -fdollars-in-identifiers -E -P
+vcc_test(pp-assembler-dollars-in-identifiers "x86;fast" ${OUT}/vcc -fdollars-in-identifiers -E -P
   ${SRC}/test/pp/assembler-dollars.S)
 vcc_test_properties(pp-assembler-dollars-in-identifiers PROPERTIES PASS_REGULAR_EXPRESSION
   "\\[.name.x\\] \\[a.name\\] \\[..name\\] \\[.name.x\\] \\[.1.x\\] .FOUR.FOUR a.FOUR\n")
@@ -343,7 +343,7 @@ vcc_test_properties(pp-assembler-dollars-in-identifiers PROPERTIES PASS_REGULAR_
 # relocatable file and vobjcopy's
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
   set(special "${OUT}/special-output")
-  vcc_test(special-output-object "x86;fast" ${OUT}/v++ -c ${SRC}/test/driver/special-output.c -o ${special}.o)
+  vcc_test(special-output-object "x86;fast" ${OUT}/vcc -c ${SRC}/test/driver/special-output.c -o ${special}.o)
   vcc_test_properties(special-output-object PROPERTIES FIXTURES_SETUP special-output-object)
   foreach(kind program relocatable copy)
     if(kind STREQUAL "program")
@@ -369,10 +369,10 @@ endif()
 # -shared: a library and its program built and linked by v++ and vlink, then run (x86-64 Linux)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
   set(shared_dir "${SRC}/test/vlink-shared")
-  vcc_test(vlink-shared-library "x86;fast" ${OUT}/v++ -O1 -fPIC -shared ${shared_dir}/lib.c -o ${OUT}/libvlink-shared.so
+  vcc_test(vlink-shared-library "x86;fast" ${OUT}/vcc -O1 -fPIC -shared ${shared_dir}/lib.c -o ${OUT}/libvlink-shared.so
     -Wl,-soname,libvlink-shared.so -Wl,--version-script=${shared_dir}/lib.version)
   vcc_test_properties(vlink-shared-library PROPERTIES FIXTURES_SETUP vlink-shared-library)
-  vcc_test(vlink-shared-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/app.c ${OUT}/libvlink-shared.so
+  vcc_test(vlink-shared-program "x86;fast" ${OUT}/vcc -O1 ${shared_dir}/app.c ${OUT}/libvlink-shared.so
     -Wl,-rpath,${OUT} -o ${OUT}/vlink-shared-program)
   vcc_test_properties(vlink-shared-program PROPERTIES FIXTURES_REQUIRED vlink-shared-library
     FIXTURES_SETUP vlink-shared-program)
@@ -380,16 +380,16 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   vcc_test_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
     "lib ctor\ntls=7\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
   # .symver: two versions of a name, the default one what another object of the library calls; -z nodelete
-  vcc_test(vlink-versions-library "x86;fast" ${OUT}/v++ -O1 -fPIC -shared ${shared_dir}/versions-definitions.c
+  vcc_test(vlink-versions-library "x86;fast" ${OUT}/vcc -O1 -fPIC -shared ${shared_dir}/versions-definitions.c
     ${shared_dir}/versions-caller.c -o ${OUT}/libvlink-versions.so -Wl,-z,defs -Wl,-z,nodelete
     -Wl,--version-script=${shared_dir}/versions.version)
   vcc_test_properties(vlink-versions-library PROPERTIES FIXTURES_SETUP vlink-versions)
-  vcc_test(vlink-versions-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/versions-app.c -o ${OUT}/vlink-versions-program)
+  vcc_test(vlink-versions-program "x86;fast" ${OUT}/vcc -O1 ${shared_dir}/versions-app.c -o ${OUT}/vlink-versions-program)
   vcc_test_properties(vlink-versions-program PROPERTIES FIXTURES_SETUP vlink-versions)
   vcc_test(vlink-versions-run "x86;fast" ${OUT}/vlink-versions-program ${OUT}/libvlink-versions.so)
   vcc_test_properties(vlink-versions-run PROPERTIES FIXTURES_REQUIRED vlink-versions)
   # ... name@V1 hidden by V1's local names, as lld
-  vcc_test(vlink-versions-local-library "x86;fast" ${OUT}/v++ -O1 -fPIC -shared ${shared_dir}/versions-definitions.c
+  vcc_test(vlink-versions-local-library "x86;fast" ${OUT}/vcc -O1 -fPIC -shared ${shared_dir}/versions-definitions.c
     ${shared_dir}/versions-caller.c -o ${OUT}/libvlink-versions-local.so -Wl,-z,defs
     -Wl,--version-script=${shared_dir}/versions-local.version)
   vcc_test_properties(vlink-versions-local-library PROPERTIES FIXTURES_SETUP vlink-versions)
@@ -406,7 +406,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
     ${OUT}/vlink-relocatable-other.o -o ${OUT}/vlink-relocatable-joined.o)
   vcc_test_properties(vlink-relocatable-link PROPERTIES FIXTURES_REQUIRED vlink-relocatable-objects
     FIXTURES_SETUP vlink-relocatable-joined)
-  vcc_test(vlink-relocatable-program "x86;fast" ${OUT}/v++ -g ${OUT}/vlink-relocatable-joined.o
+  vcc_test(vlink-relocatable-program "x86;fast" ${OUT}/vcc -g ${OUT}/vlink-relocatable-joined.o
     -o ${OUT}/vlink-relocatable-program)
   vcc_test_properties(vlink-relocatable-program PROPERTIES FIXTURES_REQUIRED vlink-relocatable-joined
     FIXTURES_SETUP vlink-relocatable-program)
@@ -421,10 +421,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   set(symbolic_result_none 2222)
   foreach(bound functions all none)
     set(name vlink-symbolic-${bound})
-    vcc_test(${name}-library "x86;fast" ${OUT}/v++ -O1 -fPIC -shared ${shared_dir}/symbolic-lib.c
+    vcc_test(${name}-library "x86;fast" ${OUT}/vcc -O1 -fPIC -shared ${shared_dir}/symbolic-lib.c
       -o ${OUT}/lib${name}.so -Wl,-soname,lib${name}.so ${symbolic_flags_${bound}})
     vcc_test_properties(${name}-library PROPERTIES FIXTURES_SETUP ${name}-library)
-    vcc_test(${name}-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/symbolic-app.c ${OUT}/lib${name}.so
+    vcc_test(${name}-program "x86;fast" ${OUT}/vcc -O1 ${shared_dir}/symbolic-app.c ${OUT}/lib${name}.so
       -Wl,-rpath,${OUT} -o ${OUT}/${name}-program)
     vcc_test_properties(${name}-program PROPERTIES FIXTURES_REQUIRED ${name}-library
       FIXTURES_SETUP ${name}-program)
@@ -432,19 +432,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
     vcc_test_properties(${name}-run PROPERTIES FIXTURES_REQUIRED ${name}-program PASS_REGULAR_EXPRESSION
       "^${symbolic_result_${bound}}\n$")
   endforeach()
-  vcc_test(vlink-noinhibit-exec-program "x86;fast" ${OUT}/v++ -O1 ${shared_dir}/noinhibit-exec.c
+  vcc_test(vlink-noinhibit-exec-program "x86;fast" ${OUT}/vcc -O1 ${shared_dir}/noinhibit-exec.c
     -Wl,--noinhibit-exec -o ${OUT}/vlink-noinhibit-exec-program)
   vcc_test_properties(vlink-noinhibit-exec-program PROPERTIES FIXTURES_SETUP vlink-noinhibit-exec-program)
   vcc_test(vlink-noinhibit-exec-run "x86;fast" ${OUT}/vlink-noinhibit-exec-program)
   vcc_test_properties(vlink-noinhibit-exec-run PROPERTIES FIXTURES_REQUIRED vlink-noinhibit-exec-program)
   # an output section's place is by the flags of all its inputs
-  vcc_test(vlink-relro-read-only-program "x86;fast" ${OUT}/v++ -O1 -fPIE -pie ${shared_dir}/relro-read-only.s
+  vcc_test(vlink-relro-read-only-program "x86;fast" ${OUT}/vcc -O1 -fPIE -pie ${shared_dir}/relro-read-only.s
     ${shared_dir}/relro-read-only.c -o ${OUT}/vlink-relro-read-only-program)
   vcc_test_properties(vlink-relro-read-only-program PROPERTIES FIXTURES_SETUP vlink-relro-read-only-program)
   vcc_test(vlink-relro-read-only-run "x86;fast" ${OUT}/vlink-relro-read-only-program)
   vcc_test_properties(vlink-relro-read-only-run PROPERTIES FIXTURES_REQUIRED vlink-relro-read-only-program
     PASS_REGULAR_EXPRESSION "started\none\ntwo\n41\n")
-  vcc_test(vlink-init-array-types-program "x86;fast" ${OUT}/v++ -O1 -fPIE -pie ${shared_dir}/init-array-types.c
+  vcc_test(vlink-init-array-types-program "x86;fast" ${OUT}/vcc -O1 -fPIE -pie ${shared_dir}/init-array-types.c
     ${shared_dir}/init-array-types.s -o ${OUT}/vlink-init-array-types-program)
   vcc_test_properties(vlink-init-array-types-program PROPERTIES FIXTURES_SETUP vlink-init-array-types-program)
   vcc_test(vlink-init-array-types-run "x86;fast" ${OUT}/vlink-init-array-types-program)
@@ -655,13 +655,13 @@ if(vtest_dep)
   vtest_suite(vlink-opts "x86;vtest;fast" vlink-opts -d ${OUT}/vtest-out/vlink-opts)
   vtest_suite(onboarding "x86;vtest;fast" onboarding -d ${OUT}/vtest-out/onboarding)
   vtest_suite(cxx-depfile "x86;vtest;fast" cxx-depfile -d ${OUT}/vtest-out/cxx-depfile)
-  vtest_suite(cxx-boundary "x86;vtest;fast" cxx-boundary -d ${OUT}/vtest-out/cxx-boundary)
   vtest_suite(cxx-modules-refused "x86;vtest;fast" cxx-modules-refused -d ${OUT}/vtest-out/cxx-modules-refused)
   if(NOT MSVC)
-    # (needs the target vbuild, which is not part of vcc: CI's generic job
-    # builds it, ci-tests.cmake)
+    if(VCC_VBUILD) # (needs the target vbuild, which is not part of vcc)
+    vtest_suite(cxx-boundary "x86;vtest;fast" cxx-boundary -d ${OUT}/vtest-out/cxx-boundary)
     vtest_suite(vbuild-boundary "vtest;fast" vbuild-boundary -d ${OUT}/vtest-out/vbuild-boundary)
     vtest_suite(vbuild-modules "vtest;fast" vbuild-modules -d ${OUT}/vtest-out/vbuild-modules)
+    endif()
     vtest_suite(bitint "x86;vtest;fast" bitint -d ${OUT}/vtest-out/bitint)
   endif()
   vtest_suite(contracts "x86;vtest;fast" contracts -d ${OUT}/vtest-out/contracts)

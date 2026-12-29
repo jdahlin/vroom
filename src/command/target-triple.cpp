@@ -41,13 +41,14 @@ static bool system_parse(std::string_view name, vroom::System &system)
     return true;
 }
 
-/* ARCHITECTURE[-VENDOR]-SYSTEM[-ENVIRONMENT]: the system is the first part
+/* ARCHITECTURE[-VENDOR][-SYSTEM[-ENVIRONMENT]]: the system is the first part
    after the architecture that names one, since the vendor may be left out */
 bool target_triple_parse(std::string_view triple, vroom::Target &target)
 {
     size_t end = triple.find('-');
-    if (end == triple.npos ||
-        !architecture_parse(text_first(triple, end), target.architecture))
+    if (!architecture_parse(end == triple.npos ? triple
+                                               : text_first(triple, end),
+                            target.architecture))
         return false;
     bool found = false;
     std::string_view system, environment;
@@ -74,6 +75,12 @@ bool target_triple_parse(std::string_view triple, vroom::Target &target)
                            !system.starts_with("mingw") &&
                            !environment.starts_with("gnu");
     target.abi = microsoft ? vroom::Abi::Microsoft : vroom::Abi::Itanium;
+    /* (a machine alone, "amd64", or one with nothing known on it,
+       "wasm32-unknown-unknown": code for no system) */
+    if (!found && (system.empty() || system == "unknown")) {
+        target.system = vroom::System::None;
+        return true;
+    }
     return found;
 }
 

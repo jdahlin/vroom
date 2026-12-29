@@ -2,7 +2,6 @@
 // The direct builder's asm statements: register, memory and immediate
 // operands, in-out and several outputs, small classes, narrow types and
 // x86-64's register letters.
-//% flags -fvir-cxx=only
 extern "C" int printf(const char *, ...);
 
 #ifdef __x86_64__

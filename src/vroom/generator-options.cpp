@@ -166,7 +166,8 @@ static void language_set(const CompileJob &job, const CompileTarget &target,
 {
     const CFamilyOptions *family = nullptr;
     bool has_exceptions = false;
-    bool ignores_exceptions = target.is_wasm();
+    bool ignores_exceptions =
+        target.is_wasm() && !job.codegen.settings.wasm_exceptions;
     options.rtti = 1;
     if (const auto *c = std::get_if<COptions>(&job.source.language)) {
         family = &c->family;
@@ -197,7 +198,8 @@ static void language_set(const CompileJob &job, const CompileTarget &target,
     }
     const bool handles = has_exceptions && !ignores_exceptions;
     options.ignore_exceptions = ignores_exceptions;
-    options.eh = handles && !target.is_windows() && options.cfi;
+    options.eh =
+        handles && !target.is_windows() && (target.is_wasm() || options.cfi);
     options.ms_eh = handles && target.is_windows();
     options.no_seh =
         target.is_windows() && !job.codegen.unwind_tables && !has_exceptions;
@@ -301,8 +303,7 @@ cc::Options generator_options(const CompileJob &job,
     language_set(job, target, options);
     protection_set(codegen, target, storage, options);
 
-    /* (one for both: a listing is assembly's when that is asked for) */
-    options.outfd = emit == 1 ? outputs.assembly : outputs.listing;
+    options.outfd = outputs.assembly;
     options.lint = job.inspection.style_checked;
     options.dump_layouts = job.inspection.layouts_listed;
     options.fail_walk = c_text(job.inspection.failing_function, storage);

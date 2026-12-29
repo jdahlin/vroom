@@ -343,6 +343,9 @@ void expected_diagnostics()
             "and has letters, digits, '-' and '_'");
     refuses({"-c", "a.cc", "-verify-ignore-unexpected=x"},
             "invalid value 'x' in '-verify-ignore-unexpected=x'");
+    refuses({"-c", "a.rs", "--extern-edition", "keeper=2016"},
+            "invalid value 'keeper=2016' in '--extern-edition'");
+    refuses({"-c", "a.c", "--test"}, "unknown argument: '--test'");
 }
 
 void not_implemented()
@@ -408,11 +411,13 @@ void presentation()
               look.style == command::DiagnosticStyle::Narrated &&
               look.characters == command::DrawingCharacters::Unicode &&
               look.fixes_applied && look.html_path == "x.html" &&
-              look.macro_notes == 2 && parsed.threads == 3,
+              parsed.threads == 3,
           "the look of diagnostics");
     check(parsed.invocation() &&
-              !parsed.invocation()->diagnostics.spelling_corrected,
-          "-fno-spell-checking");
+              !parsed.invocation()->diagnostics.spelling_corrected &&
+              parsed.invocation()->diagnostics.macro_notes == 2 &&
+              parsed.invocation()->diagnostics.unicode_drawings,
+          "how the library makes diagnostics");
     check(parse({"-c", "a.c", "-fdiagnostics-color=auto"})
                       .presentation.color == command::ColorChoice::ByTerminal &&
               parse({"-c", "a.c", "-fno-color-diagnostics"})
@@ -444,7 +449,8 @@ void developer()
     const command::ParsedCommand parsed =
         parse({"-c", "a.cc", "-fcxx-dump=syntax", "-fcxx-speculation-limit=9",
                "-fvir-verify", "-fno-vir-check", "-fvir-bisect-limit=0",
-               "-fvir-probe=0x1f", "-fvir-ccmp=all", "--vcc-tokcount"});
+               "-fvir-probe=0x1f", "-fvir-ccmp=all", "--vcc-tokhash",
+               "--vcc-tokcount"});
     check(parsed.invocation() != nullptr, "options for vroom's developers");
     if (!parsed.invocation())
         return;
@@ -1100,13 +1106,16 @@ void response_files_are_read()
 /* ---- messages as text ---- */
 
 void prints(const vroom::Diagnostic &diagnostic,
-            const command::Presentation &look, std::string_view expected)
+            const command::Presentation &look, std::string_view expected,
+            common::VspanRange<const vroom::DiagnosticSource> sources = {})
 {
     vroom::Diagnostics diagnostics;
+    for (const vroom::DiagnosticSource &source : sources)
+        diagnostics.source_add(source);
     diagnostics.add(diagnostic);
     common::Buffer text = {};
-    command::clang::diagnostics_print(diagnostics, look, {.program = "v"},
-                                      text);
+    command::clang::diagnostics_print(diagnostics, {}, look,
+                                      {.program = "v"}, text);
     const std::string_view made = {text.p, text.n};
     if (made != expected) {
         fprintf(stderr, "clang-command-test: failed: printed:\n%.*s",
@@ -1120,25 +1129,48 @@ void messages_are_printed()
 {
     prints({.message = "no input files"}, {}, "v: error: no input files\n");
     static constexpr auto from = std::to_array<vroom::SourceLocation>(
-        {{.path = "b.h", .line = 2}, {.path = "a.c", .line = 1}});
+        {{.path = "b.h", .line = 2, .column = 1, .source = 2, .offset = 1},
+         {.path = "a.c", .line = 1, .column = 1, .source = 1}});
+    static constexpr auto sources = std::to_array<vroom::DiagnosticSource>(
+        {{.path = "a.c", .text = "#include \"b.h\"\n"},
+         {.path = "b.h",
+          .text = "\n#include \"c.h\"\n",
+          .included_from = from[1]},
+         {.path = "c.h",
+          .text = "\n\n\tf(\"\xc3\xa5\", b);\n",
+          .included_from = from[0]}});
     /* the mark stands under the text: a tab is wider than a byte, and a
        character of two bytes is not */
     static constexpr std::string_view line = "\tf(\"\xc3\xa5\", b);";
     static constexpr auto ranges = std::to_array<vroom::DiagnosticRange>(
-        {{.range = {.begin = {.path = "c.h", .line = 3, .column = 2},
+        {{.range = {.begin = {.path = "c.h",
+                              .line = 3,
+                              .column = 2,
+                              .source = 3,
+                              .offset = 3},
                     .end_line = 3,
-                    .end_column = 3}}});
+                    .end_column = 3,
+                    .end_offset = 4}}});
     static constexpr auto fixes = std::to_array<vroom::DiagnosticFix>(
-        {{.range = {.begin = {.path = "c.h", .line = 3, .column = 10},
+        {{.range = {.begin = {.path = "c.h",
+                              .line = 3,
+                              .column = 10,
+                              .source = 3,
+                              .offset = 11},
                     .end_line = 3,
-                    .end_column = 11},
+                    .end_column = 11,
+                    .end_offset = 12},
           .replacement = "bb"}});
     const vroom::Diagnostic whole = {
         .severity = vroom::Severity::Warning,
         .message = "odd",
         .group = "odd-one",
         .raised_to_error = true,
-        .location = {.path = "c.h", .line = 3, .column = 10},
+        .location = {.path = "c.h",
+                     .line = 3,
+                     .column = 10,
+                     .source = 3,
+                     .offset = 11},
         .included_from = from,
         .source_line = line,
         .ranges = ranges,
@@ -1149,11 +1181,13 @@ void messages_are_printed()
            "c.h:3:10: warning: odd [-Werror,-Wodd-one]\n"
            "    3 |         f(\"\xc3\xa5\", b);\n"
            "      |         ~      ^\n"
-           "      |                bb\n");
+           "      |                bb\n",
+           sources);
     prints(whole, {.source_lines = false},
            "In file included from a.c:1:\n"
            "In file included from b.h:2:\n"
-           "c.h:3:10: warning: odd [-Werror,-Wodd-one]\n");
+           "c.h:3:10: warning: odd [-Werror,-Wodd-one]\n",
+           sources);
 
     vroom::Diagnostics two;
     two.add({.severity = vroom::Severity::Warning, .message = "w"});

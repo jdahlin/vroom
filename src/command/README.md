@@ -85,4 +85,4 @@ Not there yet: `C_INCLUDE_PATH` and its like, linker options of Mach-O and
 PE, and options of clang's that the old driver has no row for either and took in silence:
 `-fno-plt`, `-fno-ident`, `-fno-semantic-interposition`, `-falign-functions=`,
 `-fno-access-control`, ...  An option without a row is an error, never ignored.  Left out on
-purpose: `-fvcc-kernel`, `-fvir-cxx=only`, and what gcc has and clang refuses.
+purpose: `-fvcc-kernel`, and what gcc has and clang refuses.

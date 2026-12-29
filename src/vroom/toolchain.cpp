@@ -141,6 +141,11 @@ Result<Toolchain> toolchain_find(const ToolchainRequest &its_request,
         wasm_find(request, search, found);
         break;
     case System::None:
+        if (request.target.architecture == Architecture::Wasm32 ||
+            request.target.architecture == Architecture::Wasm64) {
+            wasm_find(request, search, found);
+            break;
+        }
         search.compiler_headers(request.resource_directory);
         break;
     }
@@ -289,7 +294,10 @@ Result<RuntimeInputs> toolchain_runtime(const Toolchain &toolchain,
         (!use.startup_files && !use.default_libraries))
         return result;
     std::string_view missing = link_missing(toolchain, use, storage);
-    if (missing.empty() && toolchain.target.system == System::None)
+    const Target &target = toolchain.target;
+    const bool is_wasm = target.architecture == Architecture::Wasm32 ||
+                         target.architecture == Architecture::Wasm64;
+    if (missing.empty() && target.system == System::None && !is_wasm)
         missing = "the target has no system, so no startup files or libraries";
     if (!missing.empty()) {
         result.diagnostics.add({.severity = Severity::Error,
@@ -317,6 +325,8 @@ Result<RuntimeInputs> toolchain_runtime(const Toolchain &toolchain,
         wasm_runtime(toolchain, link, use, result.value, list);
         break;
     case System::None:
+        if (is_wasm)
+            wasm_runtime(toolchain, link, use, result.value, list);
         break;
     }
     return result;

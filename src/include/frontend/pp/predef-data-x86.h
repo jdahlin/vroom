@@ -3,7 +3,7 @@
 #include <array>
 #include <string_view>
 
-namespace driver
+namespace pp
 {
 
 /* x86-64 Linux: clang's predefined macros (-dM, sorted) for -std=gnu11 -O2 */
@@ -876,4 +876,4 @@ inline constexpr auto predef_order_x86_64 = std::to_array<const char *>({
 	"__STDC_EMBED_EMPTY__",
 });
 
-} // namespace driver
+} // namespace pp

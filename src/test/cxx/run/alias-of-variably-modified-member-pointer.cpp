@@ -1,4 +1,3 @@
-//% flags -fvir-cxx=only
 /* [ext:clang_vla] a block-scope alias of a variably modified type
    evaluates its bounds where it is declared, also those of a pointer to
    member's array (which C's offset keeps no type for) */

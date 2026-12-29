@@ -97,119 +97,11 @@ static void branch_protection(Reading &reading, const Argument &argument)
         reading, {.word = argument.word, .on = argument.value != "none"});
 }
 
-/* the x86-64 processor's features, as -mNAME and -mno-NAME */
-static constexpr auto x86_features =
-    std::to_array<std::string_view>({"adx",
-                                     "aes",
-                                     "amx-avx512",
-                                     "amx-bf16",
-                                     "amx-complex",
-                                     "amx-fp16",
-                                     "amx-fp8",
-                                     "amx-int8",
-                                     "amx-movrs",
-                                     "amx-tile",
-                                     "apxf",
-                                     "avx",
-                                     "avx10.1",
-                                     "avx10.2",
-                                     "avx2",
-                                     "avx512bf16",
-                                     "avx512bitalg",
-                                     "avx512bmm",
-                                     "avx512bw",
-                                     "avx512cd",
-                                     "avx512dq",
-                                     "avx512f",
-                                     "avx512fp16",
-                                     "avx512ifma",
-                                     "avx512vbmi",
-                                     "avx512vbmi2",
-                                     "avx512vl",
-                                     "avx512vnni",
-                                     "avx512vp2intersect",
-                                     "avx512vpopcntdq",
-                                     "avxifma",
-                                     "avxneconvert",
-                                     "avxvnni",
-                                     "avxvnniint16",
-                                     "avxvnniint8",
-                                     "bmi",
-                                     "bmi2",
-                                     "cldemote",
-                                     "clflushopt",
-                                     "clwb",
-                                     "clzero",
-                                     "cmpccxadd",
-                                     "crc32",
-                                     "cx16",
-                                     "enqcmd",
-                                     "f16c",
-                                     "fma",
-                                     "fma4",
-                                     "fsgsbase",
-                                     "fxsr",
-                                     "gfni",
-                                     "hreset",
-                                     "invpcid",
-                                     "kl",
-                                     "lvi-cfi",
-                                     "lwp",
-                                     "lzcnt",
-                                     "mmx",
-                                     "movbe",
-                                     "movdir64b",
-                                     "movdiri",
-                                     "movrs",
-                                     "mwaitx",
-                                     "pclmul",
-                                     "pconfig",
-                                     "pku",
-                                     "popcnt",
-                                     "prefetchi",
-                                     "prfchw",
-                                     "ptwrite",
-                                     "raoint",
-                                     "rdpid",
-                                     "rdpru",
-                                     "rdrnd",
-                                     "rdseed",
-                                     "rtm",
-                                     "sahf",
-                                     "serialize",
-                                     "sgx",
-                                     "sha",
-                                     "sha512",
-                                     "shstk",
-                                     "sm3",
-                                     "sm4",
-                                     "sse",
-                                     "sse2",
-                                     "sse3",
-                                     "sse4.1",
-                                     "sse4.2",
-                                     "sse4a",
-                                     "ssse3",
-                                     "tbm",
-                                     "tsxldtrk",
-                                     "uintr",
-                                     "usermsr",
-                                     "vaes",
-                                     "vpclmulqdq",
-                                     "vzeroupper",
-                                     "waitpkg",
-                                     "wbnoinvd",
-                                     "widekl",
-                                     "x87",
-                                     "xop",
-                                     "xsave",
-                                     "xsavec",
-                                     "xsaveopt",
-                                     "xsaves"});
-
-/* any other -m word */
-static void x86_feature(Reading &reading, const Argument &argument)
+/* any other -m word: a feature of some processor.  Whether the target's has it
+   is asked when the target is known */
+static void processor_feature(Reading &reading, const Argument &argument)
 {
+    using vroom::Architecture;
     std::string_view name = argument.value;
     const bool off = name.starts_with("no-");
     if (off)
@@ -219,15 +111,65 @@ static void x86_feature(Reading &reading, const Argument &argument)
         name = off ? "sse4.1" : "sse4.2";
     else if (name == "80387")
         name = "x87";
-    for (const std::string_view feature : x86_features) {
-        if (feature != name)
-            continue;
-        reading.cpu_features.push_back(
-            reading.invocation.storage.text_join({off ? "-" : "+", feature}));
-        reading.x86_word = argument.word;
+    if (!vroom::processor_feature_known(Architecture::X64, name) &&
+        !vroom::processor_feature_known(Architecture::Wasm32, name)) {
+        reading.unknown_refuse(argument.word);
         return;
     }
-    reading.unknown_refuse(argument.word);
+    reading.cpu_features.push_back(
+        reading.invocation.storage.text_join({off ? "-" : "+", name}));
+    reading.feature_words.push_back(argument.word);
+}
+
+/* on x86-64 it stands for features, and a later word may turn one on again */
+static constexpr std::string_view general_registers_word =
+    "-mgeneral-regs-only";
+static void general_registers_only(Reading &reading,
+                                   const Argument & /*argument*/)
+{
+    reading.settings().general_registers_only = true;
+    static constexpr auto off =
+        std::to_array<std::string_view>({"-x87", "-mmx", "-sse"});
+    for (const std::string_view feature : off) {
+        reading.cpu_features.push_back(feature);
+        reading.feature_words.push_back(general_registers_word);
+    }
+}
+
+/* x86-64 computes in SSE registers; clang refuses "387" there too */
+static void float_unit(Reading &reading, const Argument &argument)
+{
+    if (argument.value != "sse")
+        reading.value_refuse(argument);
+}
+
+/* the vectorizer's width, which it chooses by the processor: a wish */
+static void vector_width(Reading &reading, const Argument &argument)
+{
+    uint32_t bits = 0;
+    if (argument.value != "none" && !number_parse(argument.value, bits))
+        reading.value_refuse(argument);
+}
+
+/* a program that is run once, or one whose functions are called */
+static void execution_model(Reading &reading, const Argument &argument)
+{
+    if (argument.value != "command" && argument.value != "reactor")
+        reading.value_refuse(argument);
+    reading.runtime().is_reactor = argument.value == "reactor";
+}
+
+/* LLVM's own options.  Two are how emcc asks for a kind of exceptions */
+static void llvm_option(Reading &reading, const Argument &argument)
+{
+    if (argument.value == "-wasm-enable-sjlj") {
+        reading.cpu_features.push_back("+exception-handling");
+        reading.feature_words.push_back(argument.value);
+    } else if (argument.value == "-enable-emscripten-cxx-exceptions") {
+        reading.report(vroom::Severity::Error, "err_not_implemented",
+                       {"exceptions through JavaScript are not supported: use "
+                        "-fwasm-exceptions"});
+    }
 }
 
 static constexpr OptionTable machine(
@@ -253,10 +195,8 @@ static constexpr OptionTable machine(
         Row::toggle("strict-align",
                     toggle<&R::settings, &CodegenSettings::strict_alignment>,
                     "No unaligned access"),
-        Row::flag(
-            "general-regs-only",
-            set<&R::settings, &CodegenSettings::general_registers_only, true>,
-            "Use no vector or floating-point register"),
+        Row::flag("general-regs-only", general_registers_only,
+                  "Use no vector or floating-point register"),
         Row::toggle("red-zone",
                     toggle<&R::settings, &CodegenSettings::red_zone>,
                     "Functions use the red zone"),
@@ -276,10 +216,13 @@ static constexpr OptionTable machine(
         Row::equals("stack-protector-guard-symbol",
                     text<&R::stack_guard, &StackGuard::symbol>),
         Row::equals("stack-protector-guard-offset", guard_offset),
-        /* options of LLVM's own parts, which are not here */
-        Row::separate("llvm", nullptr),
-        Row::joined("", x86_feature, "[no-]FEATURE",
-                    "Use a feature of the x86-64 processor"),
+        Row::separate("llvm", llvm_option),
+        Row::equals("fpmath", float_unit),
+        Row::equals("prefer-vector-width", vector_width),
+        Row::equals("exec-model", execution_model, "command|reactor",
+                    "WebAssembly: a program, or functions to call"),
+        Row::joined("", processor_feature, "[no-]FEATURE",
+                    "Use a feature of the processor"),
     }));
 
 } // namespace command::clang

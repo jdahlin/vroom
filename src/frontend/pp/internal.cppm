@@ -1036,6 +1036,7 @@ struct Context {
     pp::LineMark *line_marks;
     uint32_t line_mark_count;
     pp::PermanentVector<pp::SkippedGroup> verify_skipped; /* -verify */
+    bool open_failed; /* the main file could not be entered */
     int in_directive; /* evaluating a directive's tokens (#if, #include, #line) */
     int collecting_arguments; /* in pp_macro_arguments_collect(): directives are inside macro arguments */
     uint32_t collecting_location,

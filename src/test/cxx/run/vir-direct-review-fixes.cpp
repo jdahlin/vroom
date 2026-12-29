@@ -1,7 +1,6 @@
 // The direct VIR builder: a class passed in memory is a copy the callee
 // may change ([expr.call]/7), a large class by value, an alignment-specifier
 // on a local ([dcl.align], and a value-initialized class.
-//% flags -fvir-cxx=only
 struct Big {
     long v[4];
 };

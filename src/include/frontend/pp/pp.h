@@ -115,6 +115,7 @@ struct Opts : diag::Options {
         *dd_order{}; /* -dD: clang's order of its predefined macros */
     int ndd_order{};
     int comments{}; /* -C: comments in the -E text (not in directives or macro arguments) */
+    int listing_fd{-1}; /* takes -H's lines; -1: errfd does */
     int show_includes{}; /* -H: each file entered, dots for its depth, to errfd */
     int show_skipped_includes{}; /* ... and the files a guard or #pragma once skips */
     int deps{}; /* -M/-MD: files skipped by guard or #pragma once are dependencies too */
@@ -317,6 +318,8 @@ int text_render(pp::Context *p, const char **out, size_t *len);
 int macros_dump(pp::Context *p, char **out, size_t *len);
 /* header cache counters (process-wide) */
 void header_cache_statistics_format(char *buf, size_t n);
+/* only with Opts::failed_unit_kept: all there is of the unit is its records */
+bool open_failed(const pp::Context *p);
 /* errors reported so far */
 int error_count(const pp::Context *p);
 /* where this unit's diagnostics go (diag/diag.h) */

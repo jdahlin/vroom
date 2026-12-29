@@ -2,7 +2,7 @@
 #pragma once
 #include <string_view>
 
-namespace driver
+namespace pp
 {
 
 /* x86_64-pc-windows-msvc: clang's predefined macros as a difference from x86_64-w64-mingw32's */
@@ -158,4 +158,4 @@ inline constexpr std::string_view predef_msvc_arm64_delta =
 	"#define __aarch64__ 1\n"
 	;
 
-} // namespace driver
+} // namespace pp

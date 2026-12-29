@@ -17,6 +17,7 @@
 #include "common/message.h"
 #include "common/region.h"
 #include "common/span.h"
+#include "common/buffer.h"
 #include "diag/warning-choice.h"
 #include "frontend/lex/lex.h"
 
@@ -29,9 +30,11 @@ struct Options {
     const char
         *cwd{};  /* relative paths are relative to this (NULL: process cwd) */
     int errfd{}; /* diagnostics (0: stderr) */
-    int cxx{};   /* C++ (its standard's year); 0: C */
-    int c23{};   /* -std=c23/gnu23 */
+    common::Buffer *output{}; /* takes their text in place of errfd */
+    int cxx{};                /* C++ (its standard's year); 0: C */
+    int c23{};                /* -std=c23/gnu23 */
     int diag_color{}; /* diagnostics: 1 colors, -1 none, 0 when errfd is a terminal */
+    int diag_noflag{};  /* -fno-diagnostics-show-option: no " [-Wflag]" */
     int diag_nocaret{}; /* -fno-caret-diagnostics: no source lines */
     int diag_show_id{}; /* -fdiagnostics-show-id: " [id]" after the flag */
     int diag_format{}; /* -fdiagnostics-format=: FormatText, FormatJson (a record per line), FormatSarif */
@@ -57,6 +60,9 @@ struct Options {
     int *verify_problems{};    /* ... how many differences there are */
     const common::MessageSink
         *verify_messages{}; /* what takes them; null: errfd */
+    /* pp::pp_open gives the unit whose main file cannot be entered too, for its
+       records (pp::open_failed) */
+    bool failed_unit_kept{};
     int fatal_continue{}; /* -E text: a fatal error (file not found) does not end the TU, as clang */
 };
 
@@ -158,6 +164,8 @@ struct Record {
     uint32_t mlen, nspan, nfix, cspan, cfix;
     uint8_t level;  /* Level* as rendered (a -Werror warning is LevelError) */
     uint8_t werror; /* a warning promoted by -Werror */
+    /* the message sets two types against each other */
+    uint8_t compares_types;
     /* the text has no place in the source (the assembler's): loc names the
        file, and no line of it shows */
     uint8_t no_snippet;
@@ -284,6 +292,8 @@ int art_style(const Engine *engine);
 VFORMAT(4, 5)
 Record *record_note_add(Engine *engine, Record *d, uint32_t loc,
                         const char *fmt, ...);
+/* a note made as a record of its own, behind d's others */
+void record_note_append(Record *d, Record *k);
 /* n among top's notes right after `after` (top itself: first) */
 void record_note_insert(Record *top, Record *after, Record *n);
 /* the token spelling when loc is a macro expansion's (clang's caret at the invocation) */

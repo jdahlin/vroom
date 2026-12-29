@@ -56,9 +56,12 @@ CompileResult Session::compile_as(const CompileJob &job, const StopFlag *stop,
     if (result.status != Status::Ok)
         return result;
     bool is_whole = true;
-    result = compile_run(
-        job, {.stop = stop, .threads = options.job_threads, .is_last = is_last},
-        is_whole);
+    result = compile_run(job,
+                         {.stop = stop,
+                          .threads = options.job_threads,
+                          .replays_headers = options.replays_headers,
+                          .is_last = is_last},
+                         is_whole);
     if (!is_whole)
         shared_is_whole = false;
     return result;

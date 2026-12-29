@@ -114,6 +114,11 @@ class SourceReader
     {
         return tokens.files.behavior.check_uninstantiated_templates;
     }
+    /* -fcheck-new */
+    bool checks_new() const
+    {
+        return tokens.files.behavior.new_checked;
+    }
     /* [temp.inst]/16: -ftemplate-depth, how deep instantiations nest */
     uint32_t template_depth() const
     {

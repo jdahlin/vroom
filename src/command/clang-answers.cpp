@@ -5,6 +5,7 @@
  */
 #include <initializer_list>
 
+#include "clang-explain-pages.h"
 #include "command/clang.h"
 
 namespace command::clang
@@ -125,6 +126,7 @@ static std::string_view state_option(vroom::LinkInputKind kind)
     switch (kind) {
     case vroom::LinkInputKind::File:
     case vroom::LinkInputKind::Library:
+    case vroom::LinkInputKind::Framework:
         break;
     case vroom::LinkInputKind::GroupBegin:
         return "--start-group";
@@ -167,7 +169,10 @@ static void linked_input_print(const vroom::Plan &plan,
         return;
     if (linked->kind == vroom::LinkInputKind::File)
         word_add(text, linked->text);
-    else if (linked->kind == vroom::LinkInputKind::Library)
+    else if (linked->kind == vroom::LinkInputKind::Framework) {
+        word_add(text, "-framework");
+        word_add(text, linked->text);
+    } else if (linked->kind == vroom::LinkInputKind::Library)
         word_add(text, storage.text_join({"-l", linked->text}));
     else
         word_add(text, state_option(linked->kind));
@@ -197,6 +202,23 @@ void link_print(const vroom::Plan &plan, common::Buffer &text)
             word_add(text, starts);
         }
     }
+    if (const auto *wasm =
+            std::get_if<vroom::WasmLinkOptions>(&job.options.format)) {
+        word_add(text, "-m");
+        word_add(text, job.target.architecture == vroom::Architecture::Wasm64
+                           ? "wasm64"
+                           : "wasm32");
+        if (!wasm->has_entry)
+            word_add(text, "--no-entry");
+        for (const std::string_view name : wasm->exports)
+            word_add(text, storage.text_join({"--export=", name}));
+        for (const std::string_view name : wasm->optional_exports)
+            word_add(text, storage.text_join({"--export-if-defined=", name}));
+    }
+    if (job.options.stripped == vroom::Stripped::AllSymbols)
+        word_add(text, "--strip-all");
+    else if (job.options.stripped == vroom::Stripped::DebugInfo)
+        word_add(text, "--strip-debug");
     word_add(text, "-o");
     word_add(text, job.options.output);
     for (const std::string_view directory : job.options.run_directories) {
@@ -259,6 +281,30 @@ void include_directories_print(const vroom::CompileJob &job,
         list_print(job.system_directories, list, text);
     }
     add(text, {"End of search list.\n"});
+}
+
+bool explanation_print(std::string_view id, common::Buffer &text)
+{
+    if (id.starts_with('[')) /* as -fdiagnostics-show-id has it */
+        id.remove_prefix(1);
+    if (id.ends_with(']'))
+        id.remove_suffix(1);
+    for (const ExplainPage &page : explain_pages) {
+        if (id.empty())
+            add(text, {page.id, "\n"});
+        else if (id == page.id)
+            add(text, {page.text});
+    }
+    return text.n > 0;
+}
+
+void targets_print(common::Buffer &text)
+{
+    add(text, {"\n  Registered Targets:\n"
+               "    aarch64 - AArch64 (little endian)\n"
+               "    wasm32  - WebAssembly 32-bit\n"
+               "    wasm64  - WebAssembly 64-bit\n"
+               "    x86-64  - 64-bit X86: EM64T and AMD64\n"});
 }
 
 } // namespace command::clang

@@ -86,6 +86,19 @@ static int passes_run(ld::Context *ctx)
         ctx->dyn.dynexe = !ctx->options.shared && !ctx->options.relocatable &&
                           !ctx->dso.dsos.empty();
     }
+    ld::global_table_init(ctx);
+    if (ctx->options.script) {
+        size_t n = 0;
+        uint8_t *b = ld::file_map(ctx, ctx->options.script, &n);
+        if (!b)
+            return 1;
+        ld::script_parse(ctx, reinterpret_cast<const char *>(b), n);
+        if (std::atomic_load(&ctx->diagnostics.error_count))
+            return 1;
+        /* one that lays nothing out: the file is as without it (lld) */
+        if (ctx->script.commands.empty() && !ctx->script.has_phdrs)
+            ctx->options.script = nullptr;
+    }
     ctx->dyn.shlib = ctx->inputs.x86 && ctx->options.shared &&
                      !ctx->options.script && !ctx->options.relocatable;
     if (ctx->dyn.shlib)
@@ -96,16 +109,6 @@ static int passes_run(ld::Context *ctx)
         ctx->dyn.image_base = 0;
     } else {
         ctx->dyn.image_base = 0x200000;
-    }
-    ld::global_table_init(ctx);
-    if (ctx->options.script) {
-        size_t n = 0;
-        uint8_t *b = ld::file_map(ctx, ctx->options.script, &n);
-        if (!b)
-            return 1;
-        ld::script_parse(ctx, reinterpret_cast<const char *>(b), n);
-        if (std::atomic_load(&ctx->diagnostics.error_count))
-            return 1;
     }
     for (uint32_t i = 0; i < ctx->options.version_scripts.size(); i++) {
         size_t n = 0;

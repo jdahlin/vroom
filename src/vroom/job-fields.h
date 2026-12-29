@@ -28,11 +28,12 @@ enum class Effect : uint8_t {
 
 template <class V> void fields_visit(V &visitor, const Target &target)
 {
-    const auto &[architecture, system, abi, c_library, cpu, tuning, features,
-                 system_version] = target;
+    const auto &[architecture, system, abi, triple, c_library, cpu, tuning,
+                 features, system_version] = target;
     visitor(Effect::Everything, architecture);
     visitor(Effect::Everything, system);
     visitor(Effect::Everything, abi);
+    visitor(Effect::Everything, triple);
     visitor(Effect::Everything, c_library);
     visitor(Effect::Everything, cpu); /* predefines macros */
     visitor(Effect::AfterHeaders, tuning);
@@ -69,13 +70,20 @@ template <class V> void fields_visit(V &visitor, const COptions &options)
     visitor(Effect::Everything, tagged_records);
 }
 
+template <class V> void fields_visit(V &visitor, const ModuleSource &source)
+{
+    const auto &[name, path] = source;
+    visitor(Effect::Everything, name);
+    visitor(Effect::Everything, path);
+}
+
 template <class V> void fields_visit(V &visitor, const CxxOptions &options)
 {
     const auto &[family, standard, gnu, exceptions, handlers_ignored,
                  asynchronous_exceptions, rtti, char8_type, aligned_new,
                  sized_deallocation, objective, operator_names, matrix_types,
-                 uninstantiated, padding, template_depth, constexpr_depth,
-                 constexpr_steps] = options;
+                 modules, uninstantiated, padding, new_checked, template_depth,
+                 constexpr_depth, constexpr_steps] = options;
     visitor(Effect::Everything, family);
     visitor(Effect::Everything, standard);
     visitor(Effect::Everything, gnu);
@@ -89,8 +97,10 @@ template <class V> void fields_visit(V &visitor, const CxxOptions &options)
     visitor(Effect::Everything, objective);
     visitor(Effect::Everything, operator_names);
     visitor(Effect::Everything, matrix_types);
+    visitor(Effect::Everything, modules);
     visitor(Effect::Everything, uninstantiated);
     visitor(Effect::Everything, padding);
+    visitor(Effect::Everything, new_checked);
     visitor(Effect::Everything, template_depth);
     visitor(Effect::Everything, constexpr_depth);
     visitor(Effect::Everything, constexpr_steps);
@@ -136,8 +146,11 @@ template <class V> void fields_visit(V &visitor, const RustOptions &options)
 template <class V>
 void fields_visit(V &visitor, const AssemblerOptions &options)
 {
-    const auto &[executable_stack] = options;
+    const auto &[executable_stack, dollar_in_identifiers, warnings_refused] =
+        options;
     visitor(Effect::AfterHeaders, executable_stack);
+    visitor(Effect::Everything, dollar_in_identifiers);
+    visitor(Effect::AfterHeaders, warnings_refused);
 }
 
 template <class V> void fields_visit(V &visitor, const PathPrefix &prefix)
@@ -261,7 +274,8 @@ void fields_visit(V &visitor, const CodegenSettings &settings)
                  builtins_disabled, function_sections, data_sections,
                  jump_tables, constants_merged, functions_instrumented,
                  variables_zeroed, strict_alignment, general_registers_only,
-                 red_zone, array_bounds_checked, failed_check_traps] = settings;
+                 red_zone, array_bounds_checked, failed_check_traps,
+                 wasm_exceptions] = settings;
     /* Everything: what a predefined macro or a builtin tells a header of, as
        __OPTIMIZE__ and __STDC_HOSTED__ do */
     visitor(Effect::Everything, level);
@@ -289,6 +303,7 @@ void fields_visit(V &visitor, const CodegenSettings &settings)
     visitor(Effect::AfterHeaders, red_zone);
     visitor(Effect::AfterHeaders, array_bounds_checked);
     visitor(Effect::AfterHeaders, failed_check_traps);
+    visitor(Effect::Everything, wasm_exceptions);
 }
 
 template <class V> void fields_visit(V &visitor, const CodegenOptions &options)
@@ -333,22 +348,24 @@ template <class V>
 void fields_visit(V &visitor, const DiagnosticOptions &options)
 {
     const auto &[warnings, warnings_off, pedantic_errors, error_limit,
-                 spelling_corrected, spelling_limit, expected] = options;
+                 spelling_corrected, spelling_limit, macro_notes,
+                 unicode_drawings, expected] = options;
     visitor(Effect::Everything, warnings);
     visitor(Effect::Everything, warnings_off);
     visitor(Effect::Everything, pedantic_errors);
     visitor(Effect::Everything, error_limit);
     visitor(Effect::Everything, spelling_corrected);
     visitor(Effect::Everything, spelling_limit);
+    visitor(Effect::Everything, macro_notes);
+    visitor(Effect::Everything, unicode_drawings);
     visitor(Effect::Everything, expected);
 }
 
 /* (all Everything: no build has them, so nothing is lost) */
 template <class V> void fields_visit(V &visitor, const TokenInspection &options)
 {
-    const auto &[compared, uncached, hashed, counted] = options;
+    const auto &[compared, hashed, counted] = options;
     visitor(Effect::Everything, compared);
-    visitor(Effect::Everything, uncached);
     visitor(Effect::Everything, hashed);
     visitor(Effect::Everything, counted);
 }
@@ -405,8 +422,10 @@ void fields_visit(V &visitor, const InspectionOptions &options)
 /* (a depfile is written from the result's dependencies, cached or not) */
 template <class V> void fields_visit(V &visitor, const OutputOptions &options)
 {
-    const auto &[main, depfile, targets, system_headers, phony] = options;
+    const auto &[main, module_file, depfile, targets, system_headers, phony] =
+        options;
     visitor(Effect::Nothing, main);
+    visitor(Effect::Nothing, module_file);
     visitor(Effect::Nothing, depfile);
     visitor(Effect::Nothing, targets);
     visitor(Effect::Nothing, system_headers);
@@ -415,10 +434,13 @@ template <class V> void fields_visit(V &visitor, const OutputOptions &options)
 
 template <class V> void fields_visit(V &visitor, const SourceInput &source)
 {
-    const auto &[path, is_header, is_preprocessed, language, outputs] = source;
+    const auto &[path, is_header, is_preprocessed, is_module_unit,
+                 is_module_file, language, outputs] = source;
     visitor(Effect::AfterHeaders, path);
     visitor(Effect::Everything, is_header);
     visitor(Effect::Everything, is_preprocessed);
+    visitor(Effect::Everything, is_module_unit);
+    visitor(Effect::Everything, is_module_file);
     visitor(Effect::Everything, language);
     visitor(Effect::Nothing, outputs);
 }

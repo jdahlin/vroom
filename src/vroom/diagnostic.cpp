@@ -1,6 +1,9 @@
 /* diagnostic.cpp: the diagnostics of one operation, kept (vroom/diagnostic.h). */
 #include "vroom/diagnostic.h"
 
+#include "frontend/warning-group-names.h"
+#include "vroom/options.h"
+
 namespace vroom
 {
 
@@ -19,13 +22,17 @@ Diagnostic Diagnostics::copy_of(const Diagnostic &diagnostic)
     copy.group = storage.text_copy(diagnostic.group);
     copy.location.path = storage.text_copy(diagnostic.location.path);
     copy.help = storage.text_copy(diagnostic.help);
-    copy.source_line = storage.text_copy(diagnostic.source_line);
+    copy.drawing = storage.text_copy(diagnostic.drawing);
+    copy.label = storage.text_copy(diagnostic.label);
+    if (diagnostic.source_line)
+        copy.source_line = storage.text_copy(*diagnostic.source_line);
 
     common::Owned<common::vector<SourceLocation>> included;
-    for (const SourceLocation &from : diagnostic.included_from)
-        included.push_back({.path = storage.text_copy(from.path),
-                            .line = from.line,
-                            .column = from.column});
+    for (const SourceLocation &from : diagnostic.included_from) {
+        SourceLocation at = from;
+        at.path = storage.text_copy(from.path);
+        included.push_back(at);
+    }
     copy.included_from = storage.array_copy<SourceLocation>(included);
 
     common::Owned<common::vector<DiagnosticRange>> ranges;
@@ -37,7 +44,8 @@ Diagnostic Diagnostics::copy_of(const Diagnostic &diagnostic)
     common::Owned<common::vector<DiagnosticFix>> fixes;
     for (const DiagnosticFix &fix : diagnostic.fixes)
         fixes.push_back({.range = copy_of(fix.range),
-                         .replacement = storage.text_copy(fix.replacement)});
+                         .replacement = storage.text_copy(fix.replacement),
+                         .applicability = fix.applicability});
     copy.fixes = storage.array_copy<DiagnosticFix>(fixes);
 
     common::Owned<common::vector<Diagnostic>> notes;
@@ -45,6 +53,16 @@ Diagnostic Diagnostics::copy_of(const Diagnostic &diagnostic)
         notes.push_back(copy_of(note));
     copy.notes = storage.array_copy<Diagnostic>(notes);
     return copy;
+}
+
+uint32_t Diagnostics::source_add(const DiagnosticSource &source)
+{
+    DiagnosticSource copy = source;
+    copy.path = storage.text_copy(source.path);
+    copy.text = storage.text_copy(source.text);
+    copy.included_from.path = storage.text_copy(source.included_from.path);
+    texts.push_back(copy);
+    return texts.size();
 }
 
 void Diagnostics::add(const Diagnostic &diagnostic)
@@ -66,10 +84,26 @@ Status refuse(Diagnostics &diagnostics, Status status, std::string_view id,
 
 Status unimplemented(Diagnostics &diagnostics, std::string_view operation)
 {
-    diagnostics.add({.severity = Severity::Error,
-                     .id = "vroom-unimplemented",
-                     .message = operation});
+    Storage text;
+    diagnostics.add(
+        {.severity = Severity::Error,
+         .id = "vroom-unimplemented",
+         .message = text.text_join({operation, " is not implemented yet"})});
     return Status::Unimplemented;
+}
+
+bool warning_group_known(std::string_view name)
+{
+    /* those that clang has not */
+    static constexpr std::array own = {std::string_view("lambda-escape"),
+                                       std::string_view("vcc-lint-naming")};
+    for (const std::string_view group : own)
+        if (group == name)
+            return true;
+    for (const std::string_view group : frontend::warning_group_names)
+        if (group == name)
+            return true;
+    return false;
 }
 
 } // namespace vroom

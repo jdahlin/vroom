@@ -1,13 +1,11 @@
 /*
- * compile-test.cpp: Session::compile against the old driver.
+ * compile-test.cpp: Session::compile.
  *
- * Purpose: the library's compile is right when the same command line gives the
- * same bytes as driver::job_run does: object, assembly, preprocessed text,
- * macros and depfile, for each language, target and level.  And what the old
- * driver has nothing like: messages as records, outputs that appear together,
+ * Purpose: each language, target and level compiles, and a session that has
+ * compiled much else gives the bytes that a new one gives: object, assembly,
+ * preprocessed text, macros and depfile.  And what no command line shows: messages as records, outputs that appear together,
  * dependencies with digests, given sources, and many compiles at a time.
- * Boundary: whether the code is right is the other suites' to say.  Both sides
- * run in this process and write to the directory given.
+ * Boundary: whether the code is right is the other suites' to say.
  *
  *   vroom-compile-test SOURCES OUTPUTS    exit status 0: all hold
  *   vroom-compile-test --command OUTPUTS WORDS...
@@ -23,7 +21,6 @@
 
 #include "command/command.h"
 #include "common/digest.h"
-#include "driver/driver.h"
 #include "frontend/pp/pp.h"
 #include "port/file.h"
 #include "port/path.h"
@@ -133,50 +130,7 @@ void files_take(Made &made)
     output_remove("made.d");
 }
 
-int stream_open(std::array<char, 4096> &path)
-{
-    return port::file_temporary("compile-test", path.data(), path.size());
-}
-
-void stream_read(int stream, List<char> &to)
-{
-    port::MappedFile mapping;
-    port::FileStat information{};
-    if (!port::file_map_fd(stream, &mapping, &information))
-        return;
-    const void *bytes = mapping.p;
-    to.append_range(
-        std::string_view(static_cast<const char *>(bytes), mapping.n));
-}
-
-void old_run(std::string_view line, Made &made, List<char> &messages)
-{
-    vroom::Storage storage;
-    List<std::string_view> words;
-    words_split(line, storage, words);
-    List<char *> arguments;
-    for (const std::string_view word : words)
-        arguments.push_back(const_cast<char *>(word.data()));
-    arguments.push_back(nullptr);
-    char epoch[] = "SOURCE_DATE_EPOCH=1700000000";
-    std::array<char *, 2> environment = {epoch, nullptr};
-    std::array<char, 4096> output_name{}, message_name{};
-    const int output = stream_open(output_name);
-    const int errors = stream_open(message_name);
-    const driver::Environment surroundings = {.cwd = outputs,
-                                              .outfd = output,
-                                              .errfd = errors,
-                                              .envp = environment.data()};
-    made.succeeded = driver::job_run(static_cast<int>(words.size()),
-                                     arguments.data(), &surroundings) == 0;
-    stream_read(output, made.output);
-    stream_read(errors, messages);
-    port::file_temporary_close(output, output_name.data());
-    port::file_temporary_close(errors, message_name.data());
-    files_take(made);
-}
-
-/* where the old driver has the compiler's own headers, without "include" */
+/* where this build has the compiler's own headers, without "include" */
 std::string_view resource_directory()
 {
 #ifdef VCC_RESDIR
@@ -313,15 +267,15 @@ void difference_show(std::string_view line, std::string_view what,
 void same(vroom::Session &session, std::string_view line)
 {
     Made before, after;
-    List<char> old_messages, new_messages;
-    old_run(line, before, old_messages);
-    new_run(session, line, after, new_messages);
+    List<char> messages;
+    vroom::Session fresh(no_machine());
+    new_run(fresh, line, before, messages);
+    new_run(session, line, after, messages);
     if (!before.succeeded || !after.succeeded) {
-        check(before.succeeded, "the old driver compiles", line);
-        check(after.succeeded, "the library compiles", line);
-        fprintf(stderr, "%.*s%.*s", static_cast<int>(old_messages.size()),
-                old_messages.data(), static_cast<int>(new_messages.size()),
-                new_messages.data());
+        check(before.succeeded, "a new session compiles", line);
+        check(after.succeeded, "a used session compiles", line);
+        fprintf(stderr, "%.*s", static_cast<int>(messages.size()),
+                messages.data());
         return;
     }
     check(!before.output.empty() || line.contains("-fsyntax-only"),
@@ -334,26 +288,23 @@ void same(vroom::Session &session, std::string_view line)
                         text_of(after.depfile));
 }
 
-/* A target, and what is said for the old driver's sake: where the library
-   follows clang's default and it does not, the default is said */
 struct Compared {
     std::string_view options;
     bool cxx_code = true; /* false: C++ is only analysed for it */
 };
 constexpr auto targets = std::to_array<Compared>({
     {.options = "--target=x86_64-linux-gnu"},
-    {.options = "--target=x86_64-linux-musl -fmath-errno"},
+    {.options = "--target=x86_64-linux-musl"},
     {.options = "--target=aarch64-linux-gnu"},
-    {.options = "--target=aarch64-linux-musl -fmath-errno"},
-    {.options = "--target=aarch64-pc-windows-msvc -fno-wrapv"},
-    {.options = "--target=arm64-apple-darwin -fno-stack-protector"},
-    {.options = "--target=x86_64-pc-windows-msvc -fno-wrapv "
-                "-fno-omit-frame-pointer"},
-    {.options = "--target=x86_64-w64-mingw32 -fno-omit-frame-pointer",
+    {.options = "--target=aarch64-linux-musl"},
+    {.options = "--target=aarch64-pc-windows-msvc"},
+    {.options = "--target=arm64-apple-darwin"},
+    {.options = "--target=x86_64-pc-windows-msvc"},
+    {.options = "--target=x86_64-w64-mingw32",
      .cxx_code = false},
-    {.options = "--target=wasm32-unknown-emscripten -fno-asynchronous-unwind-tables -fno-exceptions"},
-    {.options = "--target=wasm64-unknown-emscripten -fno-asynchronous-unwind-tables -fno-exceptions"},
-    {.options = "--target=wasm32-unknown-wasi -fno-asynchronous-unwind-tables -fno-exceptions"},
+    {.options = "--target=wasm32-unknown-emscripten"},
+    {.options = "--target=wasm64-unknown-emscripten"},
+    {.options = "--target=wasm32-unknown-wasi"},
 });
 
 void same_everywhere(vroom::Session &session, std::string_view options,
@@ -424,7 +375,6 @@ void same_bytes()
           "clang --edition 2021 @unit.rs -c -o made.o",
           "clang -O2 @unit.rs -c -o made.o",
           "clang -O2 @unit.rs -S -o -"}) {
-        /* (the old driver's own default is the machine it runs on) */
         vroom::Storage storage;
         std::string_view line = options;
         if (!line.contains("--target="))
@@ -433,7 +383,7 @@ void same_bytes()
     }
 }
 
-/* ---- what the old driver has nothing like ---- */
+/* ---- what no command line shows ---- */
 
 const vroom::Diagnostic *message_find(const vroom::CompileResult &result,
                                       std::string_view part)
@@ -516,7 +466,7 @@ void messages_of_every_layer()
     if (errors.size() == 3) {
         check(is_at(errors[0], vroom::Severity::Error, 4,
                     "invalid instruction mnemonic 'absent'") &&
-                  errors[0].source_line.contains("absent r1"),
+                  errors[0].source_line->contains("absent r1"),
               "an error of the assembler has its place and its statement");
         check(is_at(errors[1], vroom::Severity::Warning, 5, "careful"),
               ".warning is a warning, in its place among the errors");

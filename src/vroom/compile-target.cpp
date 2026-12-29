@@ -32,6 +32,13 @@ static constexpr auto target_rows = std::to_array<TargetRow>({
      .c_library = CLibrary::Musl,
      .preprocessor_target = pp::PpLinuxAarch64,
      .triple = "aarch64-unknown-linux-musl"},
+    {.system = System::None,
+     .preprocessor_target = pp::PpLinuxX8664,
+     .triple = "x86_64-unknown-none-elf"},
+    {.architecture = Architecture::A64,
+     .system = System::None,
+     .preprocessor_target = pp::PpLinuxAarch64,
+     .triple = "aarch64-unknown-none-elf"},
     {.architecture = Architecture::A64,
      .system = System::Darwin,
      .preprocessor_target = pp::PpDarwin,
@@ -195,6 +202,14 @@ static bool a64_has_atomics(std::string_view cpu)
 
 /* ---- WebAssembly ---- */
 
+static const wasm::FeatureName *wasm_feature_of(std::string_view name)
+{
+    for (const wasm::FeatureName &feature : wasm::feature_names)
+        if (name == feature.name)
+            return &feature;
+    return nullptr;
+}
+
 static Status wasm_find(CompileTarget &found, Diagnostics &diagnostics)
 {
     const std::string_view cpu = found.target.cpu;
@@ -209,7 +224,36 @@ static Status wasm_find(CompileTarget &found, Diagnostics &diagnostics)
     else
         return refuse(diagnostics, Status::Failed, "unsupported-by-target",
                       {"unknown processor", ": '", cpu, "'"});
+    for (const std::string_view word : found.target.features) {
+        std::string_view name = word;
+        name.remove_prefix(!name.empty());
+        const wasm::FeatureName *feature = wasm_feature_of(name);
+        if (!feature)
+            return refuse(diagnostics, Status::Failed, "unsupported-by-target",
+                          {"unknown processor feature", ": '", word, "'"});
+        if (word.starts_with('+'))
+            found.wasm_features |= feature->bit | feature->implies;
+        else
+            found.wasm_features &= ~(feature->bit | feature->implied_by);
+    }
     return Status::Ok;
+}
+
+bool processor_feature_known(Architecture architecture, std::string_view name)
+{
+    switch (architecture) {
+    case Architecture::X64: {
+        const int bit = x86_feature_of(name);
+        return bit >= 0 &&
+               x86_feature_has(x86_cli_valid, static_cast<unsigned>(bit));
+    }
+    case Architecture::Wasm32:
+    case Architecture::Wasm64:
+        return wasm_feature_of(name) != nullptr;
+    case Architecture::A64:
+        break;
+    }
+    return false;
 }
 
 Status compile_target_find(const Target &target, bool general_registers_only,

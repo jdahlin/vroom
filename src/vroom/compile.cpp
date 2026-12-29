@@ -29,10 +29,12 @@
 #include "depfile.h"
 #include "diagnostic-collect.h"
 #include "job-boundary.h"
+#include "module-units.h"
 #include "obj/obj.h"
 #include "output-files.h"
 #include "path.h"
 #include "scratch-file.h"
+#include "token-inspection.h"
 #include "port/file.h"
 #include "port/path.h"
 #include "port/sync.h"
@@ -94,6 +96,8 @@ struct Compile {
     Compile &operator=(const Compile &) = delete;
     ~Compile()
     {
+        if (module_text)
+            pp::pp_close(module_text);
         free(wasm_object);
         free(translated);
         free(macros);
@@ -104,7 +108,8 @@ struct Compile {
     CompileJob job;
     CompileResult &result;
     bool precompiles;
-    uint32_t threads = 1; /* the code generator's */
+    uint32_t threads = 1;         /* the code generator's */
+    bool replays_headers = false; /* SessionOptions::replays_headers */
     CompileTarget target;
     Storage storage;
 
@@ -118,6 +123,8 @@ struct Compile {
     PreprocessorSetup setup;
 
     pp::Context *unit = nullptr;
+    pp::Context *module_text = nullptr; /* the unit read again as text */
+    List<uint8_t> module_file;
     Workspace *workspace = nullptr;
     /* from malloc */
     uint8_t *wasm_object = nullptr;
@@ -162,9 +169,6 @@ static Status supported(Compile &compile)
     for (const GivenFile &file : job.place.given_files)
         if (file.path != job.source.path)
             missing = "compiling with the contents of an included file given";
-    const TokenInspection &tokens = job.inspection.tokens;
-    if (!tokens.compared.empty() || tokens.hashed || tokens.counted)
-        missing = "comparing, hashing and counting tokens";
     if (compile.is_rust() && job.action == CompileAction::Preprocess)
         missing = "preprocessing Rust";
     if (missing.empty())
@@ -205,7 +209,8 @@ static Status source_read(Compile &compile)
         compile.source = {.text =
                               file.content.data() ? file.content.data() : "",
                           .size = file.content.size()};
-    const bool is_whole = compile.is_assembler() && source.is_preprocessed;
+    const bool is_whole = (compile.is_assembler() && source.is_preprocessed) ||
+                          source.is_module_file;
     if (compile.source.text) {
         if (!is_whole)
             return Status::Ok;
@@ -238,15 +243,28 @@ static Status source_read(Compile &compile)
     const size_t size = compile.source_text.size();
     compile.source_text.resize(size + source_padding);
     compile.source = {.text = compile.source_text.data(), .size = size};
+    if (source.is_module_file)
+        return module_file_open(compile.job, compile.source,
+                                compile.result.diagnostics);
     return Status::Ok;
 }
 
 /* ---- the stages behind the boundary ---- */
 
+/* the main output is a layer's text: assembly, or an answer in its place */
+static bool makes_text(const CompileJob &job)
+{
+    return job.action == CompileAction::Assembly ||
+           job.inspection.layouts_listed ||
+           (std::holds_alternative<CxxOptions>(job.source.language) &&
+            !job.inspection.cxx.outputs.empty()) ||
+           tokens_inspected(job.inspection.tokens);
+}
+
 static void unit_open(Compile &compile)
 {
     compile.unit = pp::pp_open(&compile.setup.options);
-    compile.failed = !compile.unit;
+    compile.failed = !compile.unit || pp::open_failed(compile.unit);
 }
 
 /* the tokens to the end: which files are read, and the errors */
@@ -271,6 +289,43 @@ static void preprocess(Compile &compile)
     }
     bytes_add(compile.main, text, size);
     compile.has_main = true;
+}
+
+static void modules_scan(Compile &compile)
+{
+    const char *text = nullptr;
+    size_t size = 0;
+    pp::text_render(compile.unit, &text, &size);
+    module_dependencies_write(compile.job, {text, size}, compile.main);
+    compile.has_main = true;
+}
+
+/* ... of a module unit that compiled: the file for those that import it.  The
+   compile has read its tokens, so it is preprocessed once more, as text; its
+   warnings were given then */
+static void module_file_make(Compile &compile)
+{
+    pp::Opts options = compile.setup.options;
+    options.markers = 1;
+    options.warnings_off = true;
+    options.absent = nullptr;
+    compile.module_text = pp::pp_open(&options);
+    if (!compile.module_text)
+        return;
+    pp::fatal_jump_set(compile.module_text, common::job_context_get().exit);
+    const char *text = nullptr;
+    size_t size = 0;
+    pp::text_render(compile.module_text, &text, &size);
+    if (module_file_write(compile.job, {text, size}, compile.module_file))
+        return;
+    compile.failed = true;
+    compile.result.diagnostics.add(
+        {.severity = Severity::Error,
+         .id = "module-interface",
+         .message = "missing 'export module' declaration in module interface "
+                    "unit",
+         .location = {
+             .path = compile.job.source.path, .line = 1, .column = 1}});
 }
 
 /* the bytes of the object in the workspace */
@@ -365,9 +420,12 @@ static void assemble(Compile &compile, SourceText text)
             text = {.text = compile.translated, .size = size};
     }
     const char *message = nullptr;
+    if (options.warnings_refused)
+        compile.messages.warnings_refuse();
     as::message_sink_set(assembler, compile.layer_outputs.messages);
     if (as::run(assembler, object, text.text, text.size,
-                source_name(job, storage), &message)) {
+                source_name(job, storage), &message) ||
+        compile.messages.has_error()) {
         compile.failed = true;
         return;
     }
@@ -411,16 +469,16 @@ static void compile_code(Compile &compile)
     }
 
     if (compile.is_rust()) {
+        compile.messages.source_blame();
         const rust::CompileOptions rust =
             rust_options(job, compile.target, compile.source,
                          compile.layer_outputs, compile.storage);
         compile.failed = rust::compile(rust, compile.unit, &options) != 0;
     } else if (compile.setup.options.cxx) {
-        const CplusplusCompileOptions cxx =
+        const cplusplus::CompileOptions cxx =
             cxx_options(job, compile.setup, compile.source,
                         compile.layer_outputs, compile.storage);
-        compile.failed =
-            cplusplus::compile_pipeline(&cxx, compile.unit, &options) != 0;
+        compile.failed = cplusplus::compile(&cxx, compile.unit, &options) != 0;
         pp::options_restore(compile.unit, &compile.setup.options);
     } else {
         compile.failed = cc::translation_unit_run(compile.unit, &options,
@@ -439,6 +497,12 @@ static void compile_code(Compile &compile)
 static void unit_run(Compile &compile)
 {
     const CompileAction action = compile.job.action;
+    if (tokens_inspected(compile.job.inspection.tokens)) {
+        compile.failed = !tokens_inspect(
+            compile.job.inspection.tokens, compile.job.place.directory,
+            *compile.unit, compile.assembly.descriptor());
+        return;
+    }
     if (compile.is_rust() ||
         (!compile.is_assembler() && action >= CompileAction::Check))
         compile_code(compile);
@@ -447,6 +511,8 @@ static void unit_run(Compile &compile)
     else if (action == CompileAction::Check ||
              action == CompileAction::Dependencies)
         unit_drain(compile.unit);
+    else if (action == CompileAction::ModuleDependencies)
+        modules_scan(compile);
     else
         preprocess(compile); /* (-S of a .S is its text) */
 }
@@ -586,10 +652,14 @@ static Status outputs_write(Compile &compile)
         compile.has_main = true;
     }
     List<OutputFile> files;
-    if (compile.has_main && !outputs.main.empty())
+    if (compile.has_main && !outputs.main.empty() &&
+        compile.job.action != CompileAction::ModuleDependencies)
         files.push_back({.path = outputs.main, .contents = compile.main});
     else if (compile.has_main)
         compile.result.output = std::move(compile.main);
+    if (!compile.module_file.empty())
+        files.push_back(
+            {.path = outputs.module_file, .contents = compile.module_file});
     if (!outputs.depfile.empty())
         files.push_back({.path = outputs.depfile,
                          .contents = {rule_bytes, rule_bytes + rule.n}});
@@ -650,8 +720,7 @@ static Status unit_finish(Compile &compile, Ended ended, const StopFlag *stop)
     dependencies_collect(compile);
     if (status == Status::Ok && stop_requested(stop))
         return Status::Cancelled;
-    if (status == Status::Ok && compile.job.action == CompileAction::Assembly &&
-        !compile.has_main) {
+    if (status == Status::Ok && makes_text(compile.job) && !compile.has_main) {
         compile.has_main = compile.assembly.read(compile.main);
         if (!compile.has_main)
             status = refuse(compile.result.diagnostics, Status::SystemFailed,
@@ -666,8 +735,13 @@ static Status unit_finish(Compile &compile, Ended ended, const StopFlag *stop)
     }
     if (status == Status::Ok)
         return outputs_write(compile);
+    /* (a listing of what is wrong is worth having too) */
+    if (status == Status::Failed && !compile.has_main &&
+        compile.job.action == CompileAction::Check && makes_text(compile.job))
+        compile.has_main = compile.assembly.read(compile.main);
     if (status == Status::Failed && compile.has_main &&
-        compile.job.action == CompileAction::Preprocess &&
+        (compile.job.action == CompileAction::Preprocess ||
+         compile.job.action == CompileAction::Check) &&
         compile.job.source.outputs.main.empty())
         compile.result.output = std::move(compile.main);
     return status;
@@ -697,8 +771,10 @@ static Status stages_run(Compile &compile, const StopFlag *stop,
     }
     if (const Status status = source_read(compile); status != Status::Ok)
         return status;
-    if ((job.action == CompileAction::Assembly && !compile.assembly.open()) ||
-        (job.inspection != InspectionOptions{} && !compile.listing.open()))
+    if ((makes_text(job) && !compile.assembly.open()) ||
+        ((job.inspection != InspectionOptions{} ||
+          job.preprocessor.includes_listed) &&
+         !compile.listing.open()))
         return refuse(compile.result.diagnostics, Status::SystemFailed,
                       "scratch-file",
                       {"cannot make a scratch file: ", strerror(errno)});
@@ -714,13 +790,22 @@ static Status stages_run(Compile &compile, const StopFlag *stop,
         return status;
     preprocessor_setup(job, compile.target, compile.source,
                        compile.layer_outputs, compile.storage, compile.setup);
+    if (compile.replays_headers && job.action >= CompileAction::Check &&
+        std::holds_alternative<COptions>(job.source.language))
+        compile.setup.options.no_header_cache = 0;
     Ended ended = guarded(unit_open, compile, shared_is_whole);
     if (compile.unit) {
         if (stop_requested(stop)) {
             pp::pp_close(compile.unit);
             return Status::Cancelled;
         }
-        ended = guarded(unit_run, compile, shared_is_whole);
+        if (!compile.failed)
+            ended = guarded(unit_run, compile, shared_is_whole);
+        if (ended == Ended::ByReturn && !compile.failed &&
+            job.action >= CompileAction::Check && job.source.is_module_unit &&
+            !job.source.outputs.module_file.empty() &&
+            !pp::error_count(compile.unit))
+            ended = guarded(module_file_make, compile, shared_is_whole);
         if (compile.compares_expected() && ended != Ended::ByBug)
             ended = guarded(expected_compare, compile, shared_is_whole);
     }
@@ -736,6 +821,7 @@ CompileResult compile_run(const CompileJob &job, const CompileRun &how,
     CompileResult result;
     Compile compile(job, result);
     compile.threads = std::max(how.threads, 1u);
+    compile.replays_headers = how.replays_headers;
     /* (the front end's word for it is the process's; only read where it is as
        it should be: other threads may compile then) */
     if (cplusplus::process_ends_after_job != how.is_last)

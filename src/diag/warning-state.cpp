@@ -165,31 +165,6 @@ warning_choices(const diag::Engine *engine)
     return engine->options->warnings;
 }
 
-bool warning_choice_read(const char *word, WarningChoice &choice)
-{
-    std::string_view group = word;
-    if (!group.starts_with("-W"))
-        return false;
-    group.remove_prefix(2);
-    const bool is_off = group.starts_with("no-");
-    if (is_off)
-        group.remove_prefix(3);
-    if (group.empty())
-        return false;
-    choice.state = is_off ? WarningState::Off : WarningState::On;
-    if (group == "error") {
-        choice.state = is_off ? WarningState::NotError : WarningState::Error;
-        group = {};
-    } else if (group.starts_with("error=")) {
-        choice.state = is_off ? WarningState::NotError : WarningState::Error;
-        group.remove_prefix(6);
-        if (group.empty())
-            return false;
-    }
-    choice.group = group;
-    return true;
-}
-
 /* whether a choice of `chosen` is one of flag, or of a group it is in */
 static bool names_flag(std::string_view chosen, const char *flag,
                        const char *const *groups)

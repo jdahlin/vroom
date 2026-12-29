@@ -20,12 +20,12 @@ function(vcc_module name)
     endforeach()
   endif()
 endfunction()
-foreach(m cc diag pp codegen driver as obj vir)
+foreach(m cc diag pp codegen as obj vir)
   vcc_module(${m})
 endforeach()
 vcc_module(cplusplus FLAGS ${CPLUSPLUS_FLAGS})
 vcc_module(rust FLAGS ${CPLUSPLUS_FLAGS})
-# the library and its front ends (src/vroom/README.md): in no tool yet, only in their test
+# the library and its front ends (src/vroom/README.md)
 vcc_module(vroom)
 vcc_module(command)
 
@@ -46,10 +46,12 @@ vcc_objects(mod_gen SOURCES ${gen_SRC})
 
 vcc_objects(ld_files SOURCES ${LD_SRC})
 set(AS_OBJ as_files mod_as mod_obj obj_interface as_interface)
-set(PP_OBJ pp_files mod_cc cc_interface mod_diag diag_interface mod_pp pp_interface mod_codegen codegen_interface mod_codegen_importers mod_driver driver_interface mod_vir vir_interface
+set(PP_OBJ pp_files mod_cc cc_interface mod_diag diag_interface mod_pp pp_interface mod_codegen codegen_interface mod_codegen_importers mod_vir vir_interface
   mod_gen vira mod_cplusplus cplusplus_interface mod_rust rust_interface)
 # the ELF linker with main() for vlink, and without it (ld_main) for vtest
 vcc_objects(ld_parts SOURCES ${LD_PARTS})
 vcc_objects(ld_main SOURCES ld/vlink-main.cpp FLAGS -DVLD_MAIN)
 set(VLINK_LD ld_parts ld_main ld_interface)
 set(LD_LIB ld_parts ld_interface)
+# all that compiles, links and reads a command line
+set(VROOM_OBJ mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files)

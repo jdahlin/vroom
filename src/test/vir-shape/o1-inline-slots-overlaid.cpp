@@ -7,7 +7,7 @@
 // TARGETS: x64 a64
 // LEVEL: -O1
 // STAGE: redundant-extensions
-// FLAGS: -fvir-cxx=only
+// FLAGS:
 // COUNT: twice: slot \$[0-9]+ size 512 align [0-9]+ hint 0: 2
 void fill(long *);
 static inline long filled(long x)

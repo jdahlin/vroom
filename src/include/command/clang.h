@@ -31,9 +31,24 @@ struct Surface {
     bool color = false;
 };
 
-/* `diagnostics` as clang prints them, added to `text`.  Of `presentation` only
-   source_lines counts yet: text in clang's style is all there is */
+/* of whom the messages are: a source's compile */
+struct MessageOrigin {
+    std::string_view directory; /* of the files that are written */
+    std::string_view source;    /* as the command names it */
+    common::VspanRange<const std::string_view> words; /* the command's */
+    bool cxx_keywords = false;                        /* to color */
+    bool c23_keywords = false;
+};
+
+/* A command's own messages, and those of its link, added to `text` as clang
+   writes them: a line each, with the program's name where there is no place */
+void messages_print(const vroom::Diagnostics &diagnostics,
+                    const Surface &surface, common::Buffer &text);
+
+/* A compile's, in the format and style that `presentation` has.  Writes the
+   files that it asks for, and with fixes_applied changes the sources */
 void diagnostics_print(const vroom::Diagnostics &diagnostics,
+                       const MessageOrigin &origin,
                        const Presentation &presentation, const Surface &surface,
                        common::Buffer &text);
 
@@ -47,6 +62,17 @@ void totals_print(const Totals &totals, common::Buffer &text);
 /* --version, and the first lines of -v.  CMake and Meson look for "clang
    version" in it */
 void version_print(std::string_view triple, common::Buffer &text);
+/* -MJ: the compiles as clang writes them for a compile_commands.json, an entry a
+   line.  `words`: the command's own, [0] the program */
+void compile_commands_print(const vroom::Plan &plan,
+                            common::VspanRange<const std::string_view> words,
+                            std::string_view triple, common::Buffer &text);
+/* --explain: the page of a diagnostic's id (doc/diag/), also as "[id]"; empty:
+   all the ids.  False: there is none of that id */
+[[nodiscard]] bool explanation_print(std::string_view id, common::Buffer &text);
+/* -print-targets, for who looks for a processor's name */
+void targets_print(common::Buffer &text);
+
 /* the clang whose options and macros these are: what -dumpversion prints */
 inline constexpr std::string_view version_number = "23.1.6";
 

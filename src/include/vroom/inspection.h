@@ -21,7 +21,6 @@ namespace vroom
 /* the preprocessor's tokens */
 struct TokenInspection {
     std::string_view compared; /* a file of tokens that they must equal */
-    bool compared_uncached = false;
     bool hashed = false;
     bool counted = false;
 

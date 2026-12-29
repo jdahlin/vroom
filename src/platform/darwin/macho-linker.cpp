@@ -2358,6 +2358,42 @@ static const char *macho_text_keep(MachoContext *ctx, std::string_view text)
     return copy;
 }
 
+static void macho_texts_keep(MachoContext *ctx,
+                             common::VspanRange<const std::string_view> texts,
+                             common::vector<const char *> *to)
+{
+    for (const std::string_view text : texts)
+        to->push_back(macho_text_keep(ctx, text));
+}
+
+static void macho_options_apply(MachoContext *ctx, const MachLinkOptions &from,
+                                MachoAsked *asked)
+{
+    if (!from.install_name.empty())
+        ctx->install_name = macho_text_keep(ctx, from.install_name);
+    if (!from.current_version.empty())
+        ctx->library_version =
+            ld::macho_version_parse(macho_text_keep(ctx, from.current_version));
+    if (!from.compatibility_version.empty())
+        ctx->compatibility_version = ld::macho_version_parse(
+            macho_text_keep(ctx, from.compatibility_version));
+    if (!from.bundle_loader.empty())
+        asked->bundle_loader = macho_text_keep(ctx, from.bundle_loader);
+    macho_texts_keep(ctx, from.framework_directories,
+                     &ctx->framework_directories);
+    macho_texts_keep(ctx, from.exported_symbols, &ctx->exported_names);
+    macho_texts_keep(ctx, from.hidden_symbols, &ctx->unexported_names);
+    macho_texts_keep(ctx, from.dynamic_symbols, &ctx->dynamic_names);
+    for (const std::string_view list : from.exported_symbol_lists)
+        macho_name_list_read(ctx, macho_text_keep(ctx, list),
+                             &ctx->exported_names);
+    for (const std::string_view list : from.hidden_symbol_lists)
+        macho_name_list_read(ctx, macho_text_keep(ctx, list),
+                             &ctx->unexported_names);
+    ctx->dynamic_lookup = from.undefined_is_dynamic;
+    ctx->pads_install_names = from.install_names_padded;
+}
+
 int macho_link(const LinkRequest &request, port::Dir dirfd,
                const LinkHost &host)
 {
@@ -2374,8 +2410,8 @@ int macho_link(const LinkRequest &request, port::Dir dirfd,
     if (from.kind == LinkOutput::SharedLibrary)
         ctx->file_type = mach && mach->bundle ? uint32_t{ld::MhBundle}
                                               : uint32_t{ld::MhDylib};
-    if (mach && !mach->install_name.empty())
-        ctx->install_name = macho_text_keep(ctx, mach->install_name);
+    if (mach)
+        macho_options_apply(ctx, *mach, &asked);
     ctx->strip_debug = from.stripped != Stripped::Nothing;
     for (const std::string_view directory : from.run_directories)
         ctx->rpaths.push_back(macho_text_keep(ctx, directory));
@@ -2389,6 +2425,8 @@ int macho_link(const LinkRequest &request, port::Dir dirfd,
             asked.inputs.push_back(macho_text_keep(ctx, input.text));
         else if (input.kind == LinkInputKind::Library)
             asked.library_names.push_back(macho_text_keep(ctx, input.text));
+        else if (input.kind == LinkInputKind::Framework)
+            asked.framework_names.push_back(macho_text_keep(ctx, input.text));
     return macho_link_run(ctx, asked, dirfd);
 }
 

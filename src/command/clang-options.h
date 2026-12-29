@@ -66,11 +66,24 @@ static void ask_libgcc(Reading &reading, const Argument & /*argument*/)
     reading.subject = "libgcc.a";
 }
 
+static void precompile(Reading &reading, const Argument & /*argument*/)
+{
+    reading.only_module_file = true;
+    reading.action = std::min(reading.action, vroom::Action::Check);
+}
+
 template <bool Run>
 static void show_jobs(Reading &reading, const Argument & /*argument*/)
 {
     reading.command.print_jobs = true;
     reading.command.run_jobs = reading.command.run_jobs && Run;
+}
+
+/* (with nothing to compile it is a question) */
+static void verbose(Reading &reading, const Argument &argument)
+{
+    show_jobs<true>(reading, argument);
+    reading.is_verbose = true;
 }
 
 static constexpr std::array languages = {
@@ -80,6 +93,8 @@ static constexpr std::array languages = {
     ValueName{"cpp-output", preprocessed_in(Language::C)},
     ValueName{"c++", source_in(Language::Cxx)},
     ValueName{"c++-header", header_in(Language::Cxx)},
+    ValueName{"c++-module", module_unit},
+    ValueName{"c++-module-cpp-output", module_unit_preprocessed},
     ValueName{"c++-user-header", header_in(Language::Cxx)},
     ValueName{"c++-system-header", header_in(Language::Cxx)},
     ValueName{"c++-cpp-output", preprocessed_in(Language::Cxx)},
@@ -93,6 +108,12 @@ static constexpr std::array languages = {
 
 static void language(Reading &reading, const Argument &argument)
 {
+    reading.language_word = argument.value;
+    if (argument.value.starts_with("objective-c") &&
+        !argument.value.starts_with("objective-c++")) {
+        objective_c_refuse(reading);
+        return;
+    }
     const InputLanguage *value = value_find(languages, argument.value);
     if (!value) {
         reading.report(Severity::Error, "err_drv_unknown_language",
@@ -201,6 +222,8 @@ static void assembler_words(Reading &reading, const Argument &argument)
             reading.assembler.executable_stack = false;
         else if (word == "--execstack")
             reading.assembler.executable_stack = true;
+        else if (word == "--fatal-warnings")
+            reading.assembler.warnings_refused = true;
         else
             reading.report(
                 Severity::Error, "err_drv_unsupported_option_argument",
@@ -240,6 +263,12 @@ static void dependencies(Reading &reading, const Argument & /*argument*/)
 {
     (Only ? reading.dependencies_only : reading.depfile_wanted) = true;
     reading.depfile.depfile_system_headers = System;
+}
+
+static void commands_path(Reading &reading, const Argument &argument)
+{
+    reading.command.commands_path =
+        reading.command.storage.text_copy(argument.value);
 }
 
 /* ---- code generation ---- */
@@ -310,6 +339,7 @@ static void warning(Reading &reading, const Argument &argument)
         group.remove_prefix(3);
     if (group.empty())
         group = "extra";
+    reading.warning_words.push_back(argument.word);
     WarningState state = off ? WarningState::Off : WarningState::On;
     if (group == "error" || group.starts_with("error=")) {
         group.remove_prefix(group == "error" ? 5 : 6);
@@ -400,18 +430,33 @@ static void linker_word(Reading &reading, const Argument &argument)
     gnu_linker::word_read(reading.linker, argument.value);
 }
 
-/* an option that is the linker's too: it goes over as it stands */
-static void pass_on(Reading &reading, const Argument &argument)
-{
-    gnu_linker::word_read(reading.linker, argument.word);
-    if (argument.value_is_a_word)
-        gnu_linker::word_read(reading.linker, argument.value);
-}
-
 /* -nopie, a name of clang's own */
 static void no_pie(Reading &reading, const Argument & /*argument*/)
 {
     gnu_linker::word_read(reading.linker, "-no-pie");
+}
+
+/* where the command's relative paths start from */
+static void working_directory(Reading &reading, const Argument &argument)
+{
+    vroom::Invocation &invocation = reading.invocation;
+    invocation.directory =
+        argument.value.starts_with('/')
+            ? argument.value
+            : invocation.storage.text_join(
+                  {invocation.directory, "/", argument.value});
+}
+
+static void dynamic_library(Reading &reading, const Argument & /*argument*/)
+{
+    gnu_linker::word_read(reading.linker, "-shared");
+}
+
+/* -F: for headers and for the link */
+static void framework_directory(Reading &reading, const Argument &argument)
+{
+    include_directory<IncludeKind::Framework>(reading, argument);
+    reading.linker.framework_directories.push_back(argument.value);
 }
 
 static void export_dynamic(Reading &reading, const Argument & /*argument*/)
@@ -441,12 +486,15 @@ static constexpr OptionTable options(
         Row::flag("c", stop_after<Action::Object>,
                   "Compile and assemble, do not link"),
         Row::flag("S", stop_after<Action::Assembly>, "Compile to assembly"),
+        Row::flag("precompile", precompile,
+                  "Write only the file that a module's importers read")
+            .two_dashes(),
         Row::flag("E", stop_after<Action::Preprocess>, "Preprocess only"),
         Row::flag("preprocess", stop_after<Action::Preprocess>).two_dashes(),
         Row::joined_or_separate("o", text<&R::output>, "FILE", "Write to FILE"),
         Row::joined_or_separate("x", language, "LANGUAGE",
                                 "The language of the inputs behind it"),
-        Row::flag("v", show_jobs<true>, "Show the jobs as they run"),
+        Row::flag("v", verbose, "Show the jobs as they run"),
         Row::flag("###", show_jobs<false>, "Show the jobs, run none"),
         Row::flag("help", ask<Question::Help>, "Show this").either_dash(),
         Row::flag("version", ask<Question::Version>, "Show the version")
@@ -501,6 +549,11 @@ static constexpr OptionTable options(
                     "DIR", "Use the GCC in DIR: .../lib/gcc/TRIPLE/VERSION")
             .two_dashes(),
 
+        Row::separate("arch", text<&R::architecture_word>, "PROCESSOR",
+                      "macOS: arm64 or x86_64"),
+        Row::equals_or_separate("working-directory", working_directory, "DIR",
+                                "Where relative paths start from"),
+
         /* the language */
         Row::equals("std", standard, "STANDARD", "The language's edition"),
         Row::equals_or_separate("std", standard).two_dashes(),
@@ -511,6 +564,9 @@ static constexpr OptionTable options(
         Row::joined("Wa,", assembler_words, "WORD,...",
                     "Words for the assembler"),
         Row::separate("Xassembler", assembler_words),
+        /* (words_expand has taken them with their words) */
+        Row::separate("Xclang", nullptr),
+        Row::separate("Xpreprocessor", nullptr),
 
         /* the preprocessor */
         Row::joined_or_separate("D", macro<MacroActionKind::Define>,
@@ -532,7 +588,12 @@ static constexpr OptionTable options(
                                 "As -I, for headers without warnings"),
         Row::joined_or_separate("idirafter",
                                 include_directory<IncludeKind::SystemLast>),
-        Row::joined_or_separate("F", include_directory<IncludeKind::Framework>),
+        Row::joined_or_separate("F", framework_directory, "DIR",
+                                "macOS: look for frameworks in DIR"),
+        Row::joined_or_separate(
+            "iframework", include_directory<IncludeKind::SystemFramework>),
+        Row::separate("ivfsoverlay",
+                      not_implemented<Unimplemented::FileOverlay>),
         Row::flag("undef", set<&R::preprocessor,
                                &PreprocessorOptions::predefined_macros, false>),
         Row::flag(
@@ -594,6 +655,10 @@ static constexpr OptionTable options(
             "MP",
             set<&R::depfile, &OutputOptions::depfile_phony_targets, true>),
 
+        Row::joined_or_separate("MJ", commands_path, "FILE",
+                                "Add the command to FILE, as a part of a "
+                                "compile_commands.json"),
+
         /* code generation */
         Row::joined_or_empty("O", optimization_level, "LEVEL",
                              "Optimize: 0, 1, 2, 3, g, s or z"),
@@ -647,6 +712,9 @@ static constexpr OptionTable options(
             .either_dash(),
         /* (gcc's knobs; clang takes the option and has none of them) */
         Row::equals_or_separate("param", gcc_parameter).two_dashes(),
+        Row::separate("serialize-diagnostics",
+                      not_implemented<Unimplemented::SerializedDiagnostics>)
+            .two_dashes(),
         Row::flag("emit-llvm", not_implemented<Unimplemented::LlvmOutput>),
 
         /* warnings */
@@ -669,25 +737,40 @@ static constexpr OptionTable options(
             .either_dash(),
 
         /* the link */
-        Row::joined_or_separate("l", pass_on, "NAME", "Link the library NAME"),
-        Row::joined_or_separate("L", pass_on, "DIR",
+        Row::joined_or_separate("l", linker_option, "NAME",
+                                "Link the library NAME"),
+        Row::joined_or_separate("L", linker_option, "DIR",
                                 "Look for libraries in DIR"),
         Row::joined("Wl,", linker_words, "WORD,...", "Words for the linker"),
         Row::separate("Xlinker", linker_word),
-        Row::flag("shared", pass_on, "Make a shared library").either_dash(),
+        Row::flag("shared", linker_option, "Make a shared library")
+            .either_dash(),
         Row::flag("static", set<&R::link_static, true>, "Use no shared library")
             .either_dash(),
         Row::flag("static-pie", set<&R::link_static_pie, true>,
                   "A position-independent program without shared libraries"),
-        Row::flag("r", pass_on),
-        Row::toggle("pie", pass_on),
+        Row::flag("r", linker_option),
+        Row::toggle("pie", linker_option),
+        /* macOS' */
+        Row::flag("dynamiclib", dynamic_library, "macOS: a dynamic library"),
+        Row::flag("bundle", linker_option),
+        Row::separate("bundle_loader", linker_option),
+        Row::separate("install_name", linker_option),
+        Row::separate("current_version", linker_option),
+        Row::separate("compatibility_version", linker_option),
+        Row::separate("exported_symbols_list", linker_option),
+        Row::separate("unexported_symbols_list", linker_option),
+        Row::separate("undefined", linker_option),
+        Row::separate("rpath", linker_option),
+        Row::flag("dead_strip", linker_option),
+        Row::flag("headerpad_max_install_names", linker_option),
         Row::flag("nopie", no_pie),
-        Row::joined_or_separate("u", pass_on),
-        Row::joined_or_separate("z", pass_on),
+        Row::joined_or_separate("u", linker_option),
+        Row::joined_or_separate("z", linker_option),
         Row::flag("rdynamic", export_dynamic),
-        Row::flag("s", pass_on),
-        Row::joined_or_separate("T", pass_on),
-        Row::joined_or_separate("e", pass_on),
+        Row::flag("s", linker_option),
+        Row::joined_or_separate("T", linker_option),
+        Row::joined_or_separate("e", linker_option),
         Row::flag("pthread", set<&R::runtime, &RuntimeUse::threads, true>,
                   "The program has threads"),
         Row::flag("nostdlib", no_standard_libraries),

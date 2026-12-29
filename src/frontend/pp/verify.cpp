@@ -831,7 +831,7 @@ void Verification::say(std::string_view text) const
     if (const common::MessageSink *sink = p->options->verify_messages) {
         text.remove_prefix(std::string_view("error: ").size());
         text.remove_suffix(1); /* the line's end */
-        sink->take(sink->context, {.text = text});
+        sink->take(sink->context, {.id = "expected-diagnostics", .text = text});
         return;
     }
     const int fd = p->options->errfd ? p->options->errfd : 2;

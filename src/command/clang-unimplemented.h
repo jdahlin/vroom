@@ -39,6 +39,8 @@ enum class Unimplemented : uint8_t {
     TimeTrace,
     SavedTemporaries,
     LlvmOutput,
+    FileOverlay,
+    SerializedDiagnostics,
     SignalingNans /* the last one */
 };
 inline constexpr size_t unimplemented_count =
@@ -65,6 +67,8 @@ inline constexpr std::array<std::string_view, unimplemented_count>
                              "no trace is written",
                              "no intermediate files are kept",
                              "there is no LLVM IR to write",
+                             "files are read from where they are",
+                             "the file is not written",
                              "signaling NaNs are taken as quiet ones"};
 static_assert(!unimplemented_effects.back().empty());
 

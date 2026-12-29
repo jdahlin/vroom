@@ -319,6 +319,11 @@ pp::Context *pp_open(const pp::Opts *o)
 
         p->diagnostics.fatal_jump = &jb;
         if (setjmp(jb)) {
+            if (o->failed_unit_kept) {
+                p->diagnostics.fatal_jump = nullptr;
+                p->open_failed = true;
+                return p;
+            }
             pp::diagnostics_finish(p); /* ("1 error generated.", as clang) */
             pp::pp_close(p);
             return nullptr;

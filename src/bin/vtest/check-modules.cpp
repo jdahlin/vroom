@@ -60,7 +60,6 @@ enum class Module : uint8_t {
     Rust,
     Library,
     Command,
-    Driver,
     Programs,
     Count
 };
@@ -164,17 +163,15 @@ constexpr std::array<ModuleRow, module_count> modules = {{
      .name = "rust",
      .uses = base | set(Module::Vir, Module::Lex, Module::FrontendTables,
                         Module::Preprocessor, Module::C, Module::Codegen)},
-    /* the library knows no command line: neither the front ends nor the old driver */
+    /* the library knows no command line */
     {.module = Module::Library,
      .name = "vroom",
      .uses = bit(Module::Library) - 1},
-    /* a front end describes work to the library and does none itself */
+    /* a front end describes work to the library and does none itself; how
+       messages look is diag's, which colors a source by its tokens */
     {.module = Module::Command,
      .name = "command",
-     .uses = base | set(Module::Library)},
-    {.module = Module::Driver,
-     .name = "driver",
-     .uses = bit(Module::Driver) - 1},
+     .uses = base | set(Module::Library, Module::Diagnostics, Module::Lex)},
     {.module = Module::Programs,
      .name = "programs",
      .uses = bit(Module::Programs) - 1},
@@ -330,9 +327,6 @@ constexpr auto places = std::to_array<Place>({
 
     {.start = "src/frontend/rust/", .module = Module::Rust},
     {.start = "src/include/frontend/rust/", .module = Module::Rust},
-
-    {.start = "src/driver/", .module = Module::Driver},
-    {.start = "src/include/driver/", .module = Module::Driver},
 
     {.start = "src/bin/", .module = Module::Programs},
 });

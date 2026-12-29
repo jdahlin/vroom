@@ -1,5 +1,5 @@
-# vcpkg chain-loads this for the *-vcc triplets: v++ (from the vcc build in
-# $VCC_BUILD, default build/linux/src of the checkout) is the C and C++ compiler.
+# vcpkg chain-loads this for the *-vcc triplets: vcc and v++ (from the vcc build
+# in $VCC_BUILD, default build/linux/src of the checkout) are the C and C++ compilers.
 if(DEFINED ENV{VCC_BUILD})
   set(_vcc_bin "$ENV{VCC_BUILD}")
 else()
@@ -12,7 +12,7 @@ elseif(VCPKG_TARGET_ARCHITECTURE STREQUAL "arm64")
   set(CMAKE_SYSTEM_PROCESSOR aarch64)
 endif()
 list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES VCPKG_TARGET_ARCHITECTURE)
-set(CMAKE_C_COMPILER   "${_vcc_bin}/v++")
+set(CMAKE_C_COMPILER   "${_vcc_bin}/vcc")
 set(CMAKE_CXX_COMPILER "${_vcc_bin}/v++")
 # (else CMake takes an installed clang's; doc/PLAN-modules.md, MO5)
 set(CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS "${_vcc_bin}/v++")

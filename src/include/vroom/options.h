@@ -40,6 +40,9 @@ struct Target {
     Architecture architecture = Architecture::X64;
     System system = System::Linux;
     Abi abi = Abi::Itanium;
+    /* its name as it was given, for __is_target_vendor and its like; empty: the
+       usual one */
+    std::string_view triple;
     CLibrary c_library = CLibrary::Gnu;
     std::string_view cpu;    /* its features; empty: the baseline */
     std::string_view tuning; /* scheduling only; empty: as `cpu` */
@@ -93,6 +96,14 @@ struct COptions {
     std::optional<bool> anonymous_tagged_records;
 };
 
+/* where the files of imported modules are */
+struct ModuleSource {
+    std::string_view name; /* empty: `path` is a directory, of M.pcm for M */
+    std::string_view path;
+
+    bool operator==(const ModuleSource &) const = default;
+};
+
 struct CxxOptions {
     CFamilyOptions family;
     CxxStandard standard = CxxStandard::Cxx20;
@@ -107,9 +118,11 @@ struct CxxOptions {
     bool objective = false; /* Objective-C++: its macros, types and blocks */
     bool operator_names = true; /* `and`, `or`, `not` are operators */
     bool matrix_types = false;
+    common::VspanRange<const ModuleSource> modules; /* the last of a name */
     /* a template's errors are found though nothing instantiates it */
     bool uninstantiated_templates_checked = false;
     bool address_field_padding = false; /* room between members to poison */
+    bool new_checked = false; /* any allocation function may return null */
     /* implementation limits ([implimits]); clang's */
     uint32_t template_depth = 1024;
     uint32_t constexpr_depth = 512;
@@ -161,7 +174,9 @@ struct RustOptions {
 };
 
 struct AssemblerOptions {
-    bool executable_stack = true; /* unless the source says otherwise */
+    bool executable_stack = true;       /* unless the source says otherwise */
+    bool dollar_in_identifiers = false; /* "a$b" is one name (in a .S) */
+    bool warnings_refused = false;      /* the assembler's are errors */
 };
 
 /* The language of one source, with the options only that language has: a
@@ -399,6 +414,8 @@ struct CodegenSettings {
     bool red_zone = true; /* where the ABI has one */
     bool array_bounds_checked = false;
     bool failed_check_traps = false; /* false: it is reported */
+    /* WebAssembly: exceptions are its own, else none can be caught */
+    bool wasm_exceptions = false;
 };
 
 /* Code generation with every choice made: what the library compiles by */
@@ -435,6 +452,13 @@ struct CodegenRequest {
 CodegenOptions codegen_options_resolve(const CodegenRequest &request,
                                        const Target &target,
                                        const LanguageOptions &language);
+
+/* `name`, as Target::features has it without the sign, is a feature that one of
+   `architecture` may have */
+[[nodiscard]] bool processor_feature_known(Architecture architecture,
+                                           std::string_view name);
+/* clang or vroom has a group of warnings of this name */
+[[nodiscard]] bool warning_group_known(std::string_view name);
 
 /* a choice that only some processors have */
 enum class ProcessorChoice : uint8_t {
@@ -483,10 +507,14 @@ struct DiagnosticOptions {
     common::VspanRange<const WarningChoice> warnings; /* in order: last wins */
     bool warnings_off = false;
     bool pedantic_errors =
-        false;                 /* C++: what the standard has not is an error */
-    uint32_t error_limit = 20; /* 0: none */
+        false; /* C++: what the standard has not is an error */
+    /* errors before the compile stops, 0: no limit.  Not said: clang's 20,
+       of which the last says that it stopped */
+    std::optional<uint32_t> error_limit;
     bool spelling_corrected = true; /* "did you mean" */
     uint32_t spelling_limit = 50;   /* so many times; 0: always */
+    uint32_t macro_notes = 6;       /* of one message's expansions; 0: all */
+    bool unicode_drawings = false;  /* Diagnostic::drawing's characters */
     ExpectedDiagnostics expected;
 };
 
@@ -497,6 +525,7 @@ struct OutputOptions {
     /* the object, assembly or preprocessed text, by the job's action; empty:
        the bytes are in the result */
     std::string_view main;
+    std::string_view module_file; /* of a module unit: what imports read */
     std::string_view depfile;
     /* the depfile's rule names these; empty: `main` */
     common::VspanRange<const std::string_view> depfile_targets;
