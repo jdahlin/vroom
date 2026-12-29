@@ -119,7 +119,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   ([OPTIMIZATION.md](../doc/OPTIMIZATION.md), "The passes", says what each does and when it runs).  Shared
   there: `accessed-bytes.h` (`merge-stores`, `pair-stores`, `wide-stores`), `halves.h` (`promote`,
   `lane-moves`), `block-order.cpp` and `trivial-parameters.cpp`
-  (`condition-merge`, if-conversion).  `simplify/` is the simplifier, which asks the compiler through
+  (`thread-branches`, `condition-merge`, if-conversion).  `simplify/` is the simplifier, which asks the compiler through
   `vir::SimplifyHost`.  `virtest --passes` runs them.
   Depends on nothing in `frontend/`, `codegen/` or `arch/`.
   `bin/virtest/` is the tool

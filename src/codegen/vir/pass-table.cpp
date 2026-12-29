@@ -518,19 +518,18 @@ static const VirbuildPass virbuild_passes[] = {
          vir::pass_find("switch-values", 13)}, /* vir/pass/switch-values.cpp */
     /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
        compact is off unless asked for (+compact): the bridge's own test */
-    /* two branches to a common destination become one (and before that, brifs on constants and
-       jumps through a block that only tests its parameter) */
+    /* a branch that an earlier one on the same condition, or a constant, decides goes its way without the
+       test: in front of condition-merge, which joins what is left */
+    {.name = "thread-branches",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
+     .vir = vir::pass_find("thread-branches", 15)},
+    /* two branches to a common destination become one */
     {.name = "condition-merge",
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("condition-merge",
                            15)}, /* vir/pass/condition-merge.cpp */
-    /* a branch that an earlier one on the same condition decides goes its way without the test;
-       behind condition-merge, which makes one branch of two where it can */
-    {.name = "thread-branches",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
-     .vir = vir::pass_find("thread-branches", 15)},
     /* behind a threaded branch a path knows whether a slot's value is there: a store to the slot
        that no path reads goes (vir/pass/unread-stores.cpp), and with one width left the slot is
        a value from `promote-sunk` on (an empty std::optional's byte) */

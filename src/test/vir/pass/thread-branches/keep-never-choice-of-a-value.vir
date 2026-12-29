@@ -1,0 +1,55 @@
+; PASSES: canon,thread-branches
+; CHANGES: no
+; EQUIV: @f 0 5 ; @f -7 5 ; @f 700 0 ; @f 9 9
+; x clamped to -5 .. 100: the first branch chooses a value, which if-conversion makes a maximum of.  That -5 is
+; not above 100 is known, but a copy of b3 for it would leave no choice to convert
+vir 1
+target x86_64-linux
+sig %s = (int, int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = mul v0, v1
+  v3:i32 = icmp.slt v2, -5
+  brif v3, b1, b2
+b1:
+  br b3(-5)
+b2:
+  br b3(v2)
+b3(v4:i64):
+  v5:i32 = icmp.sgt v4, 100
+  brif v5, b4, b5
+b4:
+  br b6(100)
+b5:
+  br b6(v4)
+b6(v6:i64):
+  ret v6
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int, int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i64 = mul v0, v1
+  v3:i32 = icmp.slt v2, -5
+  brif v3, b1, b2
+b1:
+  br b3(-5)
+b2:
+  br b3(v2)
+b3(v4:i64):
+  v5:i32 = icmp.sgt v4, 100
+  brif v5, b4, b5
+b4:
+  br b6(100)
+b5:
+  br b6(v4)
+b6(v6:i64):
+  ret v6
+}

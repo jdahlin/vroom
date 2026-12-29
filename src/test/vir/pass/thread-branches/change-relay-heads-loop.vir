@@ -1,5 +1,5 @@
 ; FORMAT: diff
--; PASSES: canon,condition-merge
+-; PASSES: canon,thread-branches
 -; CHANGES: yes
 -; EQUIV: @f 3 1
 -; the same loop entered from b1 alone: its header is b5 then, and it is still one loop
@@ -31,19 +31,17 @@ b2:
 -b4(v6:i64):
 -  v8:i32 = icmp.eq v6, 0
 -  brif v8, b6, b5
+-b5:
+-  v9:i64 = call @g %g (v1)
+-  br b3(v9)
+-b6:
 +  v3:i64 = call @h %s1 (v0)
 +  br b3
 +b3:
 +  v4:i64 = call @g %s1 (v1)
-+  br b4
-+b4:
-+  br b5
-b5:
--  v9:i64 = call @g %g (v1)
--  br b3(v9)
 +  v5:i32 = icmp.eq v4, 0
-+  brif v5, b6, b3
-b6:
++  brif v5, b4, b3
++b4:
   ret v1
 }
-+; pass condition-merge @f: changed, 9 instructions
++; pass thread-branches @f: changed, 11 instructions

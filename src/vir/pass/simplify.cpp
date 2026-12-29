@@ -1036,7 +1036,7 @@ void flags_flip(State *state)
     }
 }
 
-/* a branch on a value that a branch above it decided is one on a constant (condition-merge makes
+/* a branch on a value that a branch above it decided is one on a constant (thread-branches makes
    it a jump) */
 void repeated_branches_fold(State *state)
 {

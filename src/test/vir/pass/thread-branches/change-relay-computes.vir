@@ -1,5 +1,5 @@
 ; FORMAT: diff
--; PASSES: canon,condition-merge
+-; PASSES: canon,thread-branches
 -; CHANGES: yes
 -; EQUIV: @f 0 0 ; @f 0 5 ; @f 5 0 ; @f 5 5 ; @f 7 3 ; @f 3 3 ; @f 4294967296 1
 -; the block in between negates the flag
@@ -7,30 +7,26 @@ vir 1
 target x86_64-linux
 extern @g
 -sig %s = (int, int) -> int
-+sig %s0 = (int, int) -> int
 -sig %v = (int) -> none
+-func @f %s {
++sig %s0 = (int, int) -> int
 +sig %s1 = (int) -> none
 +
--func @f %s {
 +func @f %s0 {
 b0:
   v0:i64 = param 0.0
   v1:i64 = param 1.0
   v2:i32 = icmp.eq v0, 5
 -  brif v2, b1, b2
-+  brif v2, b3, b1
++  brif v2, b2, b1
 b1:
 -  br b3(0:i32)
-+  br b2
-b2:
 +  ret v1
-+b3:
+b2:
 -  br b3(1:i32)
 -b3(v3:i32):
 -  v4:i32 = xor v3, 1
 -  br b7(v4)
-+  br b4
-+b4:
 -b7(v7:i32):
 -  brif v7, b8, b9
 -b8:
@@ -40,4 +36,4 @@ b2:
 -b9:
 -  ret v1
 }
-+; pass condition-merge @f: changed, 2 instructions
++; pass thread-branches @f: changed, 4 instructions

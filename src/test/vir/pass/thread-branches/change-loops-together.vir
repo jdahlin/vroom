@@ -1,5 +1,5 @@
 ; FORMAT: diff
--; PASSES: canon,condition-merge
+-; PASSES: canon,thread-branches
 -; CHANGES: yes
 -; EQUIV: @f 3 5 ; @f 0 5 ; @f 4 0 ; @f -1 7
 -; the blocks are ordered again after the merge: each loop's body follows its header, and what
@@ -7,9 +7,9 @@
 vir 1
 target x86_64-linux
 -sig %s = (int, int) -> int
+-func @f %s {
 +sig %s0 = (int, int) -> int
 +
--func @f %s {
 +func @f %s0 {
 b0:
   v0:i64 = param 0.0
@@ -34,17 +34,17 @@ b5:
 b6:
   v12:i32 = icmp.sgt v3, 5
 -  brif v12, b7, b11
-+  brif v12, b8, b7
 -b11:
 -  br b8(0:i32)
++  brif v12, b8, b7
 b7:
 +  br b9
 +b8:
   v13:i32 = icmp.slt v3, 50
-+  brif v13, b10, b9
 -  br b8(v13)
 -b8(v14:i32):
 -  brif v14, b9, b10
++  brif v13, b10, b9
 b9:
 +  ret 7:i64
 +b10:
@@ -52,4 +52,4 @@ b9:
 -b10:
 -  ret 7:i64
 }
-+; pass condition-merge @f: changed, 3 instructions
++; pass thread-branches @f: changed, 3 instructions

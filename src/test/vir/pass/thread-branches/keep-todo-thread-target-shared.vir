@@ -1,5 +1,5 @@
 ; FORMAT: diff
--; PASSES: canon,condition-merge
+-; PASSES: canon,thread-branches
 -; CHANGES: no
 -; EQUIV: @f 0 5 ; @f 1 5 ; @f 7 0 ; @f 9 9
 -; the other target is reached around the test too: the read is not behind the test alone

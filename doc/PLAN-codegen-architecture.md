@@ -88,7 +88,7 @@ The targets are proposals, set from the table above; CA0's measurements may move
 | Step | What | Done when | Status |
 |---|---|---|---|
 | CA0 | Measure large programs | the numbers are a `vtest` suite with limits that only go down | suite done; `d8` comparison open |
-| CA1 | Conditions stay conditions | zero extensions that are only tested: under 100 (1,148) | nearly: 110 in ten files, from 2,956; one threading open |
+| CA1 | Conditions stay conditions | zero extensions that are only tested: under 100 (1,148) | done: 110 in ten files, from 2,956 |
 | CA2 | Cold code | calls of `__libcpp_verbose_abort` at most 1.5 times clang's (10.8) | done: 1.04 over ten files |
 | CA3 | The allocator's costs | frame accesses and moves at most 1.5 times clang's (2.9 and 2.0) | open |
 | CA4 | One promotion of slots | the preparing passes are deleted | done, but for the rows below |
@@ -137,8 +137,13 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   that a narrow value's range decides is a constant (an `unsigned short` below 0, in V8's templates over element types).
 - What it was worth: only-tested extensions 2,956 to 110, all extensions 7,300 to 4,706, but instructions 1.86 to 1.84
   times clang's.  Conditions are not what makes V8's code large: calls, moves and the frame are (CA2, CA3).
-- Open: one jump threading for both: a way that knows a block's branch, by a constant, a dominating condition
-  or a known range, goes where the branch would.  One set of limits.
+- **Done**: one jump threading.  `condition-merge` had a second one; it only joins now, and `thread-branches` in front of it
+  owns every branch that a way in decides, by a constant (through steps and relays) or by an earlier branch.  It
+  jumps past a block that only tests (`jump-past-tests.cpp`) and copies one that does more; `condition-chain.h` is what both
+  know of constants.  Four cases that neither did are done, two of them `keep-todo` tests.
+  The copies met a clamp (`x < lo ? lo : x`, then `> hi`) before if-conversion did, and a vectorized mixer became
+  scalar.  So a constant that a triangle chooses is a value, not a way: if-conversion owns it (`way_is_choice`).
+  Ten V8 files: 565,959 to 566,067 instructions; `scanner` is 3% larger (limit 1.71 to 1.76), as its blocks behind a known value are copied.
 - A `bool` keeps "0 or 1" through parameters, calls' results and loads, so that it is tested without
   being extended.
 - A comparison whose only readers are branches is not made a value, also through a parameter.
