@@ -54,8 +54,7 @@ bool is_in_union(Expression e)
    enumeration has its underlying type's, all pointers and references one. */
 AliasTag Lowering::alias_tag(Type type) const
 {
-    if (context.has_may_alias || !back_end.strict_aliasing() ||
-        type.is_volatile() || type.as_atomic())
+    if (!types_alias_apart || type.is_volatile() || type.as_atomic())
         return AliasTag::Anything;
     if (type.as_pointer() || type.as_reference())
         return AliasTag::Pointer;

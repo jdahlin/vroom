@@ -179,6 +179,9 @@ class Diagnostics : public SourceReader
                       const Arguments &...arguments)
         requires(sizeof...(Arguments) > 0)
     {
+        /* (a Trap's message is read by a Trapped alone) */
+        if (errors_trapped() && !explained)
+            return ill_formed(at, rule, pattern);
         DiagnosticText message;
         format(message, pattern, arguments...);
         return ill_formed(at, rule, message.text());

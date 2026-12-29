@@ -1,0 +1,67 @@
+a function the unit declares after a call the header's definitions made: only one that call may have gone by is anything to it
+//--- all.h
+#include "lib.h"
+#include "use.h"
+//--- lib.h
+#pragma once
+namespace lib
+{
+struct Box {
+    int value;
+};
+struct Wide : Box {
+};
+template <class T> int joined(T &a, T &b, long) { return 1; }
+template <class T> int join(T &a, T &b) { return joined(a, b, 0); }
+}
+//--- use.h
+#pragma once
+#include "lib.h"
+inline int use()
+{
+    lib::Box a{1}, b{2};
+    return lib::join(a, b);
+}
+//--- file.h
+#pragma once
+#include "lib.h"
+namespace lib
+{
+template <class C> struct File {
+    C c;
+};
+template <class C> int joined(File<C> &a, File<C> &b, int) { return 2; }
+}
+//--- box.h
+#pragma once
+#include "lib.h"
+namespace lib
+{
+inline int joined(Box &a, Box &b, int) { return 3; }
+}
+//--- other.cpp
+// shared
+#include "use.h"
+#include "file.h"
+int other() { return use(); }
+//--- counted.cpp
+// shared
+#include "use.h"
+namespace lib
+{
+int joined(Box &a, Box &b);
+}
+int counted() { return use(); }
+//--- same.cpp
+// missed
+#include "use.h"
+#include "box.h"
+int same() { return use(); }
+//--- defaulted.cpp
+// missed
+#include "use.h"
+namespace lib
+{
+int joined(Box &a, Box &b, int, int = 0);
+}
+int defaulted() { return use(); }

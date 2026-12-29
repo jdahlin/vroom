@@ -1,0 +1,57 @@
+a function called where a class is incomplete, whose body is made where it is not
+//--- all.h
+#include "s.h"
+#include "ops.h"
+//--- h.h
+#pragma once
+struct S;
+template <class T> struct Handle {
+    const S *home;
+    Handle(const S &s) : home(&s) {}
+    bool in(const S &s) const { return home == &s; }
+};
+struct D : Handle<int> {
+    D(const S &s) : Handle(s) {}
+};
+//--- s.h
+#pragma once
+#include "h.h"
+struct S {
+    int value;
+};
+inline int of(const S &s) { return D(s).home->value + D(s).in(s); }
+//--- judge.h
+#pragma once
+template <class T> int judged(T t) { return judge(t, 0); }
+namespace n {
+struct A {};
+int judge(A, long);
+} // namespace n
+inline int early() { return judged(n::A{}); }
+//--- ops.h
+#pragma once
+#include "judge.h"
+namespace n {
+int judge(A, int);
+}
+inline int late() { return judged(n::A{}) + 1; }
+//--- same.cpp
+// shared
+#include "s.h"
+int same(const S &s) { return of(s); }
+//--- own.cpp
+// missed
+#include "h.h"
+struct S {
+    long before;
+    const S *operator&() const { return nullptr; }
+};
+bool own(const S &s) { return D(s).in(s); }
+//--- both.cpp
+// shared
+#include "ops.h"
+int both() { return early() + late(); }
+//--- without.cpp
+// missed
+#include "judge.h"
+int without() { return early(); }

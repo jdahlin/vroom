@@ -944,7 +944,7 @@ void Diagnostics::append_unnamed(DiagnosticText &out, Declaration d) const
             break;
         }
     }
-    SourcePosition p = position(d.where());
+    SourcePosition p = named_position(d.where());
     /* (a closure type "(lambda at ...)") */
     const char *how = "(unnamed ";
     const char *what = kind;

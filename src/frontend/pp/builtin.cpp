@@ -453,6 +453,8 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
                       p->files[fc->file_index].lex_file->size)
             loc = p->files[fc->file_index].location_base +
                   fc->lexed_tokens[fc->index ? fc->index - 1 : 0].off;
+        if (p->prefix) [[unlikely]]
+            pp::prefix_path_read(p, loc);
         s = pp::location_presumed_name(p, fc->file_index, loc, &l);
         pp::token_string_make(p, t, s, l);
         break;

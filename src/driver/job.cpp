@@ -401,7 +401,9 @@ static void cxx_boundary_reached(void *context, const char **path,
                                    .output_file = job->output_file,
                                    .depfile = job->depfile,
                                    .depfile_target = job->depfile_target,
-                                   .definitions = nullptr};
+                                   .definitions = nullptr,
+                                   .includes = job->predefines.p +
+                                               job->pp_options.predef_incl};
     common::vector<const char *> read;
     pp::prefix_file_names(b->p, &read);
     files.read = read.data();

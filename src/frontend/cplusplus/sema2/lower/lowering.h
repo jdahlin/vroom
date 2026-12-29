@@ -125,7 +125,9 @@ class Lowering
           conditions(context, EvaluationPurpose::Language),
           visibilities(context, back_end.default_visibility(),
                        back_end.hides_inlines()),
-          debug(context, back_end)
+          debug(context, back_end),
+          types_alias_apart(back_end.strict_aliasing() &&
+                            !context.has_may_alias())
     {
     }
     uint64_t constant_visits() const
@@ -1201,6 +1203,8 @@ class Lowering
     Evaluator conditions;
     SymbolVisibilities visibilities;
     DebugInformation debug;
+    /* objects of different types are apart: alias_tag */
+    const bool types_alias_apart;
     void give_visibility(Symbol made, SymbolVisibility v);
     void entity_visibility(Symbol made, Declaration entity,
                            const SymbolAttributes &asked);

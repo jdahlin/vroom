@@ -250,14 +250,19 @@ struct Finished {
     // a compile of a group: how it went as a child of the group's server
     SharedResult shared;
     std::string why; // missed: the reason, for the report
-    // the CPU time of a child whose result was not taken (not in cpu_ms)
+    // shared by the server of the command's own -include file alone, `why`:
+    // what the one with more files missed for (SharedGroup::own)
+    bool shared_own = false;
+    // the CPU time of children whose result was not taken (not in cpu_ms)
     int64_t tried_cpu_ms = 0;
 };
 
 struct SharedJob {
     std::string main_file, output, depfile, depfile_target;
-    // the group's -include file is `prefix`, which the command does not name
+    // the group's server reads `prefix`, which the command does not name
     bool added = false;
+    // added: the command has an -include or -include-pch of its own
+    bool own_includes = false;
     // added: the macros of its -D options that are not in the key, by name
     std::map<std::string, std::string> defines;
 };
@@ -304,7 +309,10 @@ struct SharedGroup {
     // `added` is vbuild's to choose, when the group's first compile starts
     bool choose = false;
     bool chosen = false; // ... and it was
-    int dropped = 0;     // lines of it that did not compile
+    // added, and the commands have an -include file of their own: the group
+    // that shares that alone, for the compiles that miss in this one
+    SharedGroup *own = nullptr;
+    int dropped = 0; // lines of it that did not compile
 
     ~SharedGroup();
     SharedResult compile(const std::string &cwd, const SharedJob &job,

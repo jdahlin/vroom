@@ -202,16 +202,22 @@ void prefix_track(Context *p);
 struct PrefixWithin {
     uint64_t in_effect = 0; /* equal numbers: the same */
     uint32_t tokens = 0;    /* made so far */
-    bool c_linkage = false; /* apart: it is nothing to many files */
+    /* apart, as they are nothing to many files: */
+    bool c_linkage = false;
+    uint64_t visibility = 0;  /* #pragma GCC visibility */
+    uint64_t diagnostics = 0; /* the preprocessor's: #pragma diagnostic */
     /* the preprocessor's: where the file was found, from which its
        #include_next goes on */
     int32_t search_directory = 0;
 };
+/* which of them the declarations of a file go by */
+struct PrefixDeclares {
+    bool linkage, visibility;
+};
 struct PrefixAround {
     PrefixWithin (*within)(void *context);
-    /* the tokens made since `tokens` declare something that has a language
-       linkage */
-    bool (*has_linkage)(void *context, uint32_t tokens);
+    /* ... of the tokens made since `tokens` */
+    PrefixDeclares (*declares)(void *context, uint32_t tokens);
     void *context;
 };
 /* from prefix_track on */
@@ -228,6 +234,14 @@ bool pragmas_in_effect(const Context *p);
 /* a typedef at `loc` is in a namespace or another scope: when its #ifndef's
    macro is the one another file declares it by, the name is not that one's */
 void prefix_declared_in_scope(const Context *p, uint32_t loc);
+/* the name of the file `loc` is in is made part of the unit (__FILE__).  A
+   file read before the unit has the path the unit reaches it by only until
+   then: prefix_path_misread, null when it is so of each */
+void prefix_path_read(const Context *p, uint32_t loc);
+const char *prefix_path_misread(const Context *p);
+/* a diagnostic at `loc`, in a system header, goes by the #pragma diagnostic
+   around the file: it hides the others whatever they say */
+void prefix_diagnostics_read(const Context *p, uint32_t loc);
 /* the first use of a hidden macro, "" if none */
 const char *prefix_hidden_macro(Context *p);
 /* a macro that a shown file read otherwise than a unit reading the shown

@@ -1,0 +1,35 @@
+what is in effect around a header, and is nothing to it
+//--- all.h
+#include "names.h"
+#include "types.h"
+#include "sys.h"
+//--- names.h
+#pragma once
+typedef unsigned long size_type;
+#define WIDTH 4
+//--- types.h
+#pragma once
+typedef struct Opaque *handle;
+//--- sys.h
+#pragma once
+#pragma GCC system_header
+inline int warns(int a) { return a; }
+//--- plain.cpp
+// shared
+#pragma GCC visibility push(hidden)
+#include "names.h"
+#pragma GCC visibility pop
+size_type plain() { return WIDTH; }
+//--- type.cpp
+// missed
+#pragma GCC visibility push(hidden)
+#include "types.h"
+#pragma GCC visibility pop
+template <class T> int of(T) { return 1; }
+int type(handle h) { return of(h); }
+//--- pack.cpp
+// missed
+#pragma pack(push, 1)
+#include "names.h"
+#pragma pack(pop)
+int pack() { return WIDTH; }
