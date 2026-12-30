@@ -122,32 +122,28 @@ uint32_t virbuild_eh_unwind_block(CodegenContext *e)
 static uint32_t virbuild_eh_landingpad(CodegenContext *e,
                                        const CodegenEhChain *k, bool selector)
 {
-    std::array<uint32_t, 2 + 2 * eh_chain_types_max> clauses;
-    uint32_t n = 2;
+    /* flags, the clauses' words, the clauses */
+    const std::array<uint32_t, 2> head = {k->cleanup,
+                                          k->types.size() + k->filter.size()};
+    uint32_t list = virbuild_extra_append(e, head.data(), 2);
 
-    /* (the landingpad keeps no sign of clauses left out) */
-    if (k->overflow)
-        codegen_fatal_report(e, 0,
-                             "too many exception handlers or allowed types");
-    clauses[0] = k->cleanup;
-    for (uint32_t i = 0; i < k->count; i++) {
-        if (k->types[i] == CODEGEN_EH_FILTER) {
-            clauses[n++] = vir::LANDINGPAD_FILTER | k->filter_count;
-            for (uint32_t j = 0; j < k->filter_count; j++) {
-                codegen_reference_note(
-                    e, reference_make(CodegenReferenceSymbol, k->filter[j]));
-                clauses[n++] =
-                    reference_make(CodegenReferenceSymbol, k->filter[j]) + 1;
-            }
-        } else if (k->types[i]) {
-            clauses[n++] =
-                reference_make(CodegenReferenceSymbol, k->types[i]) + 1;
-        } else {
-            clauses[n++] = 0;
-        }
+    for (uint32_t type : k->types) {
+        uint32_t clause = 0;
+
+        if (type == CODEGEN_EH_FILTER)
+            clause = vir::LANDINGPAD_FILTER | k->filter.size();
+        else if (type)
+            clause = reference_make(CodegenReferenceSymbol, type) + 1;
+        virbuild_extra_append(e, &clause, 1);
     }
-    clauses[1] = n - 2;
-    uint32_t list = virbuild_extra_append(e, clauses.data(), n);
+    /* (the filter is the last clause: its types follow it) */
+    for (uint32_t type : k->filter) {
+        const uint32_t clause =
+            reference_make(CodegenReferenceSymbol, type) + 1;
+
+        codegen_reference_note(e, clause - 1);
+        virbuild_extra_append(e, &clause, 1);
+    }
     uint32_t lp = virbuild_insn_append(e, vir::Op::Landingpad, vir::Type::Multi,
                                        0, list, 0, 0);
 
@@ -165,7 +161,7 @@ static void virbuild_eh_chain(CodegenContext *e, uint32_t m, CodegenEhChain *k)
 {
     WalkState *state = e->walk_state;
 
-    memset(k, 0, sizeof *k);
+    k->clear();
     for (; m; m = state->cleanup_nodes[m - 1].parent)
         codegen_eh_chain_node(k, e->compile_context,
                               state->cleanup_nodes[m - 1].symbol);
@@ -235,7 +231,7 @@ void virbuild_eh_pads(CodegenContext *e)
     for (uint32_t m = 1; m <= n; m++) {
         if (!context->eh_pad_blocks[m])
             continue;
-        CodegenEhChain chain{};
+        CodegenEhChain &chain = state->eh_lsda.chain;
 
         context->current_block = context->eh_pad_blocks[m];
         e->is_reachable = true;
@@ -345,10 +341,10 @@ void virbuild_eh_pads(CodegenContext *e)
     if (context->eh_terminate_block) {
         context->current_block = context->eh_terminate_block;
         e->is_reachable = true;
-        CodegenEhChain all{};
+        CodegenEhChain &all = state->eh_lsda.chain;
 
-        memset(&all, 0, sizeof all);
-        all.types[all.count++] = 0;
+        all.clear();
+        all.types.push_back(0);
         all.closed = true;
         uint32_t x = virbuild_eh_landingpad(e, &all, catches);
 

@@ -731,36 +731,60 @@ struct CodegenDebugRow {
     uint32_t mark;
 };
 
-/* The LSDA's type and action tables of one function (codegen/eh-table.cpp, doc/PLAN-vir-eh.md E3): the
-   catch types in first-use order (a filter value is the 1-based index; symbol 0 is catch (...)) and one
-   action chain per distinct list of catch types a call site can see. */
-inline constexpr uint32_t eh_types_max = 32;
-inline constexpr uint32_t eh_chains_max = 32;
-inline constexpr uint32_t eh_chain_types_max = 32;
+/* What a landing pad handles, innermost first (codegen/eh-table.cpp). */
 struct CodegenEhChain {
-    uint32_t types
-        [eh_chain_types_max]; /* catch types, innermost first (0: catch (...), the chain's end) */
-    uint32_t count;
+    common::vector<uint32_t>
+        types; /* catch types (0: catch (...), the chain's end) */
+    /* a filter (AST_CATCH_FILTER), the chain's last entry in types: its catch types */
+    common::vector<uint32_t> filter;
     bool
         cleanup; /* a cleanup runs on the way (the chain ends in filter 0 unless it ends in catch (...)) */
     bool closed; /* a catch (...) was added: nothing outside it is reachable */
-    uint16_t offset; /* in the action table, of the first record */
-    /* a filter (AST_CATCH_FILTER), the chain's last entry in types: its catch types */
-    uint32_t filter[eh_chain_types_max], filter_count;
-    /* more clauses or allowed types than a chain holds: an error */
-    bool overflow;
+
+    void clear()
+    {
+        types.clear();
+        filter.clear();
+        cleanup = closed = false;
+    }
 };
 /* types[i] of a chain: the filter of the chain's filter[] */
 inline constexpr uint32_t CODEGEN_EH_FILTER = 0xfffffffeu;
+/* a record of the action table */
+struct CodegenEhAction {
+    int32_t ar_filter;
+    uint32_t next;   /* 1 + the offset of the record that follows (0: none) */
+    uint32_t offset; /* its own */
+};
+/* The LSDA's type and action tables of one function (codegen/eh-table.cpp, doc/PLAN-vir-eh.md E3): the
+   catch types in first-use order (a filter value is the 1-based index; symbol 0 is catch (...)) and the
+   action records.  They grow: a function has as many handlers as its source ([implimits]). */
 struct CodegenEhLsda {
-    uint32_t ttype_entries[eh_types_max], ttype_count;
-    CodegenEhChain chains[eh_chains_max];
-    uint32_t chain_count, action_table_size;
-    uint8_t action_table[eh_chains_max * (eh_chain_types_max + 1) * 2];
+    common::vector<uint32_t> ttype_entries;
+    common::vector<CodegenEhAction> actions;
+    common::vector<uint8_t> action_table; /* the bytes of actions */
     /* the exception specification table (after the type table's base): per filter its types' indices
-       (uleb128, below 128), then 0; a filter value is -(1 + the offset of its list) */
-    uint8_t exception_specs[64];
-    uint32_t exception_specs_size;
+       (uleb128), then 0; a filter value is -(1 + the offset of its list) */
+    common::vector<uint8_t> exception_specs;
+    CodegenEhChain chain; /* the one being made */
+
+    void clear()
+    {
+        ttype_entries.clear();
+        actions.clear();
+        action_table.clear();
+        exception_specs.clear();
+        chain.clear();
+    }
+    void release()
+    {
+        ttype_entries.release();
+        actions.release();
+        action_table.release();
+        exception_specs.release();
+        chain.types.release();
+        chain.filter.release();
+    }
 };
 struct CodegenContext {
     CodegenUnit *unit;
@@ -794,6 +818,7 @@ struct CodegenContext {
         access_alias_class; /* the typed load or store being lowered: its alias class
                                     (walk_alias_class_t; 0: it may alias anything) */
     bool access_is_pointer; /* ... and whether it is of a pointer type */
+    bool access_is_boolean; /* ... or of _Bool: 0 or 1 */
     cc::AstQualifiedType
         copied_vector; /* the 16-byte vector type a copy moves, or 0 */
     uint32_t copied_from_align,
@@ -1553,8 +1578,8 @@ void codegen_eh_chain_node(
     uint32_t
         symbol); /* the node (a cleanup variable or a catch scope) added, innermost first */
 uint32_t codegen_eh_action_record(
-    CodegenContext *e, CodegenEhLsda *l,
-    const CodegenEhChain *k); /* a call site's action field */
+    CodegenContext *e,
+    CodegenEhLsda *l); /* a call site's action field, of l->chain */
 /* arm64, -fstack-protector*: the guard stored into e->canary_slot, and checked (func.cpp) */
 void a64_canary_store_emit(CodegenContext *e);
 void a64_canary_check_emit(CodegenContext *e);
@@ -1607,6 +1632,9 @@ void function_begin_append(const cc::Unit *c, common::Buffer *b,
                                  uint32_t s);
 void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
                                       uint32_t s, const char *prefix = "");
+/* a name as the program gives it to the assembler (asm("..."), alias("...")) */
+void codegen_assembler_name_append(common::Buffer *b, const char *name,
+                                   const char *prefix);
 bool codegen_symbol_name_is_quoted(cc::Unit *c, uint32_t s);
 void codegen_reference_name_append(cc::Unit *c, common::Buffer *b,
                                          uint32_t r);

@@ -1,0 +1,65 @@
+; PASSES: canon,cold-blocks
+; CHANGES: yes
+; what two landing pads share, and the resume behind it, are reached from cold blocks alone
+vir 1
+target x86_64-linux
+extern @first
+extern @second
+extern @clean
+extern @__gxx_personality_v0
+sig %s = () -> none
+
+func @f %s personality @__gxx_personality_v0 {
+b0:
+  invoke @first %s () -> b1 unwind b3
+b1:
+  invoke @second %s () -> b2 unwind b4
+b2:
+  ret
+b3 lpad:
+  v0:multi = landingpad cleanup
+  v1:ptr = proj v0, 0
+  br b5(v1)
+b4 lpad:
+  v2:multi = landingpad cleanup
+  v3:ptr = proj v2, 0
+  call @clean %s ()
+  br b5(v3)
+b5(v4:ptr):
+  call @clean %s ()
+  br b6
+b6:
+  resume v4
+}
+; ---
+vir 1
+target x86_64-linux
+extern @first
+extern @second
+extern @clean
+extern @__gxx_personality_v0
+sig %s0 = () -> none
+
+func @f %s0 personality @__gxx_personality_v0 {
+b0:
+  invoke @first %s0 () -> b1 unwind b3
+b1:
+  invoke @second %s0 () -> b2 unwind b4
+b2:
+  ret
+b3 cold lpad:
+  v0:multi = landingpad cleanup
+  v1:ptr = proj v0, 0
+  br b5(v1)
+b4 cold lpad:
+  v2:multi = landingpad cleanup
+  v3:ptr = proj v2, 0
+  call @clean %s0 ()
+  br b5(v3)
+b5(v4:ptr) cold:
+  call @clean %s0 ()
+  br b6
+b6 cold:
+  resume v4
+}
+; pass cold-blocks @f: changed, 4 instructions

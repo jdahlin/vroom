@@ -138,6 +138,9 @@ bool value_is_boolean(const State *state, uint32_t v, unsigned depth)
     if (!depth--)
         return false;
     switch (in->op) {
+    case vir::Op::Load:
+        /* (a bool in memory) */
+        return vir::load_facts(in->c).bits == 1;
     case vir::Op::Select:
         return value_is_boolean(state, in->b, depth) &&
                value_is_boolean(state, in->c, depth);
@@ -855,7 +858,7 @@ static uint32_t value_low_zero_bits(const State *state, uint32_t v,
     case vir::Op::Param:
         return vir::insn_align_log2(in.flags);
     case vir::Op::Load:
-        return in.c;
+        return vir::load_facts(in.c).zeros;
     case vir::Op::I2p:
     case vir::Op::P2i:
         return value_low_zero_bits(state, state->resolve(in.a), depth - 1);
@@ -1028,11 +1031,13 @@ int dominating_comparison(const State *state, uint32_t b, uint32_t x,
             continue;
         if (!branch.holds)
             fcc = opposite_condition[fcc];
-        /* the fact x ne K: only eq and ne of the same K are decided */
+        /* the fact x ne K: eq and ne of the same K are decided, and of 0 what is unsigned */
         if (fcc == 1) {
-            if (!(cc <= 1) || fk != k)
+            if (cc <= 1 && fk == k)
+                return cc == 1;
+            if (cc < 6 || fk)
                 continue;
-            return cc == 1;
+            fcc = 8; /* (unsigned, not 0 is above 0) */
         }
         ValueRange known;
         if (!range_of(fcc, ty, fk, &known))
@@ -1502,6 +1507,77 @@ static bool narrow_value_compare(State *state, const vir::Insn &in, uint32_t cc,
     return true;
 }
 
+/* k of `x - k` or `x + -k`, a number above 0; 0: v is not such */
+static int64_t taken_from(const State *state, uint32_t v, uint32_t x)
+{
+    const vir::Insn &step = state->f->insns[v];
+    int64_t k = 0;
+
+    if ((step.op != vir::Op::Add && step.op != vir::Op::Sub) ||
+        state->resolve(step.a) != x ||
+        !value_integer_constant(state, state->resolve(step.b), &k) ||
+        k <= INT32_MIN || k > INT32_MAX)
+        return 0;
+    if (step.op == vir::Op::Add)
+        k = -k;
+    return std::max<int64_t>(k, 0);
+}
+
+/* `x - k` compared with x, where a branch that leads here says that k <= x: it is the smaller.  A string_view asks so
+   of what substr left; -1 unknown */
+static int difference_compare(const State *state, uint32_t q, uint32_t cc)
+{
+    const vir::Insn &in = state->f->insns[q];
+    const uint32_t a = state->resolve(in.a), b = state->resolve(in.b);
+
+    if (q >= state->value_count || cc > 9 || (cc >= 2 && cc < 6))
+        return -1;
+    uint32_t whole = b;
+    int64_t k = taken_from(state, a, b);
+    if (!k) {
+        whole = a;
+        k = taken_from(state, b, a);
+        cc = exchanged_condition[cc];
+    }
+    if (!k || dominating_comparison(
+                  state, state->block_of[q], whole,
+                  static_cast<uint32_t>(vir::IntCondition::Uge), k) != 1)
+        return -1;
+    return compare_constants(cc, vir::Type::I64, 0, 1);
+}
+
+/* `icmp cc p, k` of a block's parameter that every way in passes a constant for, when all of them give one answer; -1
+   unknown */
+static int parameter_compare(const State *state, uint32_t x, uint32_t cc,
+                             int64_t k)
+{
+    const vir::Function *f = state->f;
+    const vir::Insn &p = f->insns[x];
+    int found = -1;
+
+    if (p.op != vir::Op::Bparam || state->constants_only ||
+        x >= state->value_count || cc > 9 || state->block_of[x] == NONE)
+        return -1;
+    const vir::Block &block = f->blocks[state->block_of[x]];
+    for (uint32_t j = 0; j < block.predecessor_count; j++) {
+        const uint32_t t =
+            vir::block_terminator(f, f->extra[block.predecessor_first + j]);
+        int64_t passed = 0;
+
+        if (!t || f->insns[t].op != vir::Op::Br ||
+            !value_integer_constant(
+                state,
+                state->resolve(f->extra[f->insns[t].c + (x - block.first)]),
+                &passed))
+            return -1;
+        const int one = compare_constants(cc, p.type, passed, k);
+        if (found >= 0 && one != found)
+            return -1;
+        found = one;
+    }
+    return found;
+}
+
 bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -1563,8 +1639,10 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
     if (!value_integer_constant(state, in.b, &k)) {
         if (compare_without_step(state, q))
             return true;
-        const int same = dominating_same_comparison(
-            state, q, state->resolve(in.a), state->resolve(in.b), cc);
+        int same = dominating_same_comparison(state, q, state->resolve(in.a),
+                                              state->resolve(in.b), cc);
+        if (same < 0)
+            same = difference_compare(state, q, cc);
         if (same >= 0)
             *r = constant_integer(state, vir::Type::I32, same);
         return false;
@@ -1583,6 +1661,11 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
     if (narrow_value_compare(state, in, cc, k, r))
         return false;
     uint32_t x = state->resolve(in.a);
+    const int passed = parameter_compare(state, x, cc, k);
+    if (passed >= 0) {
+        *r = constant_integer(state, vir::Type::I32, passed);
+        return false;
+    }
     const vir::Insn &xi = f->insns[x];
     vir::Type ty = xi.type;
     /* a 32-bit value zero-extended, compared with a constant it can equal:
@@ -2471,10 +2554,12 @@ static bool zero_bits_filled(State *state, uint32_t q)
 {
     vir::Insn &in = state->f->insns[q];
     const vir::Insn &a = state->f->insns[in.a], &b = state->f->insns[in.b];
-    const bool fits = (a.op == vir::Op::Load && a.c &&
-                       a.c >= 8 * value_zero_extended_bytes(state, in.b)) ||
-                      (b.op == vir::Op::Load && b.c &&
-                       b.c >= 8 * value_zero_extended_bytes(state, in.a));
+    const uint32_t zeros_a = vir::load_facts(a.c).zeros,
+                   zeros_b = vir::load_facts(b.c).zeros;
+    const bool fits = (a.op == vir::Op::Load && zeros_a &&
+                       zeros_a >= 8 * value_zero_extended_bytes(state, in.b)) ||
+                      (b.op == vir::Op::Load && zeros_b &&
+                       zeros_b >= 8 * value_zero_extended_bytes(state, in.a));
 
     if (!fits)
         return false;

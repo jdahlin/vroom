@@ -1149,6 +1149,10 @@ void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     pp::context_pop_to(p, d);
     f = pp::include_find(p, c, buf, n, angled,
                          kind == pp::PpDirectiveIncludeNext, &sd, &path, &ie);
+    if (!f && p->options->missing_taken) {
+        pp::dependency_add(p, pp::string_copy(p, buf, n), false);
+        return;
+    }
     if (!f) {
         diag::Span r = {.b = floc, .e = floc + static_cast<uint32_t>(n) + 2};
         diag::Info di = {.what = "fatal error",

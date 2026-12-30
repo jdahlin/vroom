@@ -22,7 +22,8 @@ enum {
     XrDr,
     XrZmm,
     XrMask,
-    XrMm
+    XrMm,
+    XrTile /* AMX: tmm0 to tmm7 */
 };
 enum {
     XkReg,

@@ -96,7 +96,7 @@ static ToolchainRequest request_copy(const ToolchainRequest &request,
     ToolchainRequest copy = request;
     for (std::string_view *text :
          {&copy.sysroot, &copy.resource_directory, &copy.gcc_directory,
-          &copy.sdk_directory, &copy.windows.kits})
+          &copy.gcc_root, &copy.sdk_directory, &copy.windows.kits})
         *text = storage.text_copy(*text);
     for (auto *texts :
          {&copy.prefixes, &copy.windows.visual_studios,

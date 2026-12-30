@@ -4,15 +4,16 @@
  *
  * low32[i] is 1 when no user reads more than the low half of instruction i's result, so a lowering
  * may use a 32-bit operation or skip a zero extension.  The facts only fall (1 to 0): reverse sweeps
- * settle straight-line uses at once and repeated sweeps carry full-width demand through block
- * parameters of loops, to a fixed point.  The target supplies whether its return ABI leaves the high
- * bits of a 32-bit result unused (ret32), because that is an ABI fact, not an IR one.  The array
- * is the caller's, with f->insn_count entries.  Only virtest calls it today; the lowerings do not use
- * it yet.
+ * settle straight-line uses at once, a walk of each block after those it goes to settles block
+ * parameters outside loops, and repeated walks carry full-width demand around loops, to a fixed
+ * point.  The target supplies whether its return ABI leaves the high bits of a 32-bit result unused
+ * (ret32), because that is an ABI fact, not an IR one.  The array is the caller's, with
+ * f->insn_count entries.
  */
 #include <array>
 #include <bit>
 #include "common/attributes.h"
+#include "common/span.h"
 #include "vir-internal.h"
 
 namespace vir
@@ -33,10 +34,19 @@ bool argument_is_word(const vir::Function *f, const vir::Insn &call, uint32_t k)
 
 void demand_low32_compute(vir::Function *f, bool ret32, uint8_t *low32)
 {
+    vir::Context *context = vir::context_get();
+    uint32_t *offsets = context->bs[0], *order = context->bs[1];
+
+    if (!vir::successors_build(f, offsets, context->sc)) {
+        memset(low32, 0, f->insn_count); /* (nothing is known) */
+        return;
+    }
+    vir::blocks_postorder(f, offsets, context->sc, order, context->bs[2],
+                          context->bs[3]);
     memset(low32, 1, f->insn_count);
     for (bool ch = true; ch;) {
         ch = false;
-        for (uint32_t b = f->block_count; b-- > 0;)
+        for (const uint32_t b : common::vspan(order, f->block_count))
             for (uint32_t i = f->blocks[b].first + f->blocks[b].insn_count;
                  i-- > f->blocks[b].first;) {
                 vir::Insn x = f->insns[i];
@@ -96,6 +106,9 @@ uint32_t value_possible_bits(const vir::Function *f, uint32_t v, unsigned depth)
     case vir::Op::Iconst:
         return i->b;
     case vir::Op::Load:
+        if (const uint32_t bits = vir::load_facts(i->c).bits; bits && bits < 32)
+            return (1u << bits) - 1;
+        [[fallthrough]];
     case vir::Op::Ext:
         if (!(i->flags & vir::VirInsnFlagMs) &&
             vir::insn_width_log2(i->flags) < 2)
@@ -159,10 +172,20 @@ unsigned value_leading_zero_bits(const vir::Function *f, uint32_t v,
         return static_cast<unsigned>(std::countl_zero(k));
     }
     case vir::Op::Load:
+        if (const uint32_t bits = vir::load_facts(i->c).bits)
+            return 64 - bits;
+        [[fallthrough]];
     case vir::Op::Ext:
         if ((i->flags & vir::VirInsnFlagMs) ||
             vir::insn_width_log2(i->flags) == 3)
             return 0;
+        if (i->op == vir::Op::Ext && f->insns[i->a].type == vir::Type::I32)
+            return 32 +
+                   static_cast<unsigned>(std::countl_zero(
+                       vir::value_possible_bits(f, i->a, depth - 1) &
+                       static_cast<uint32_t>(
+                           UINT64_MAX >>
+                           (64 - (8u << vir::insn_width_log2(i->flags))))));
         return 64 - (8u << vir::insn_width_log2(i->flags));
     case vir::Op::And:
         return std::max(vir::value_leading_zero_bits(f, i->a, depth - 1),
@@ -171,6 +194,13 @@ unsigned value_leading_zero_bits(const vir::Function *f, uint32_t v,
     case vir::Op::Xor:
         return std::min(vir::value_leading_zero_bits(f, i->a, depth - 1),
                         vir::value_leading_zero_bits(f, i->b, depth - 1));
+    case vir::Op::Shl: {
+        const vir::Insn *shift = &f->insns[i->b];
+        if (shift->op != vir::Op::Iconst || shift->c || shift->b >= 64)
+            return 0;
+        const unsigned clear = vir::value_leading_zero_bits(f, i->a, depth - 1);
+        return clear - std::min<unsigned>(clear, shift->b);
+    }
     case vir::Op::Lshr: {
         const vir::Insn *shift = &f->insns[i->b];
         if (shift->op != vir::Op::Iconst || shift->c || shift->b >= 64)

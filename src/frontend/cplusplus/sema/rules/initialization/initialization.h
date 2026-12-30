@@ -554,6 +554,7 @@ class InitializationRules
     Analysed<Expression> prvalue(Expression e);
     /* [class.copy.ctor]/14: a prvalue of class type copied from `glvalue` */
     Analysed<Expression> class_copy(Class c, Expression from);
+    Analysed<Expression> from_prvalue(Class c, Expression made);
     Analysed<Expression> elements_copied(Location at, Type type,
                                          Expression source, uint32_t level,
                                          uint32_t loops);

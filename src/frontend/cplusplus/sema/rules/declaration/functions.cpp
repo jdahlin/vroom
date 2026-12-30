@@ -653,8 +653,7 @@ Checked FunctionRules::alloca_declared(const DeclaratorMeaning &meaning,
     const char *spelled = context.spelling(declared.name(), &length);
     std::string_view name(spelled, length);
     bool microsoft = name == "_alloca" && context.microsoft_extensions();
-    if (!microsoft && !(name == "alloca" && c && context.builtin_alloca() &&
-                        !context.microsoft_layout()))
+    if (!microsoft && !(name == "alloca" && c && context.builtin_alloca()))
         return done;
     Type pointer = context.pointer_to(Type::fundamental(FundamentalType::Void));
     Type size = Type::fundamental(context.size_type());
