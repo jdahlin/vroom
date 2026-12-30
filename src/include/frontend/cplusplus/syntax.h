@@ -39,9 +39,9 @@
 #define VCC_CPLUSPLUS_SYNTAX_H
 
 #include <array>
+#include <utility>
 #ifdef VCC_CHECK_SYNTAX_VIEWS
 #include <source_location>
-#include <utility>
 #endif
 
 #include "common/fail.h"
@@ -1088,9 +1088,11 @@ inline bool syntax_pattern_match(const SyntaxChild *children, uint32_t size,
 /* OPTIMIZATION: the same in one pass, each child taken by the first item that
    it matches: Unknown when an item taken or passed over before might have to
    give way, which syntax_pattern_match finds out.  The items are the
-   compiler's to read: what is left of them is a comparison each */
+   compiler's to read: what is left of them is a comparison each.  (They are
+   template arguments by value: MSVC 14.52 fails, C1001, on one that is a
+   reference in a template of an imported module) */
 enum class SyntaxPatternPass : uint8_t { Matches, Differs, Unknown };
-template <const auto &Items> struct SyntaxPatternReader {
+template <auto Items> struct SyntaxPatternReader {
     const SyntaxChild *children = {};
     uint32_t size = 0;
     SyntaxElement *slots = {};
@@ -1106,7 +1108,8 @@ template <const auto &Items> struct SyntaxPatternReader {
         if (at < size &&
             syntax_pattern_item_matches(p, SyntaxElement(children[at]))) {
             c = SyntaxElement(children[at++]);
-            if constexpr (p.optional)
+            /* (GCC's attributes, taken here, may be passed over instead) */
+            if (p.optional || c.is(SyntaxKind::GnuAttributeSpecifier))
                 chosen = true;
         } else if (at < size && SyntaxElement(children[at])
                                     .is(SyntaxKind::GnuAttributeSpecifier)) {
@@ -1156,7 +1159,7 @@ template <uint32_t Slots> struct SyntaxAlternative {
         return static_cast<bool>(node);
     }
     /* n as the first of the alternatives that matches */
-    template <const auto &...Alternatives>
+    template <auto... Alternatives>
     [[gnu::always_inline]] void match(SyntaxRef n)
     {
         if (!n)
@@ -1169,7 +1172,7 @@ template <uint32_t Slots> struct SyntaxAlternative {
     }
 
   private:
-    template <const auto &Items>
+    template <auto Items>
     [[gnu::always_inline]] bool alternative(const SyntaxChild *children,
                                             uint32_t size)
     {

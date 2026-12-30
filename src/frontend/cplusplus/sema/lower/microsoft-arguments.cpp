@@ -64,13 +64,12 @@ void MicrosoftMangler::template_argument(Specialization of, uint32_t i,
         Template named = of.argument_template(i);
         auto pattern = named.pattern();
         if (auto c = pattern->as_class()) {
-            constexpr std::string_view letters = "TUV";
-            size_t letter = 2;
+            std::string_view letter = "V";
             if (c->key() == ClassKey::Union)
-                letter = 0;
+                letter = "T";
             else if (c->key() == ClassKey::Struct)
-                letter = 1;
-            text(letters.substr(letter, 1));
+                letter = "U";
+            text(letter);
         } else {
             text("$$Y");
         }
