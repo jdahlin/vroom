@@ -202,8 +202,8 @@ struct RustOptions {
     common::VspanRange<const std::string_view> conditions; /* #[cfg] */
     common::VspanRange<const std::string_view> attributes; /* #![...] */
     common::VspanRange<const RustExternal> externals;      /* in order */
-    common::VspanRange<const RustLint> lints; /* in order: last wins */
-    common::VspanRange<const RustRemap> remaps;            /* in order */
+    common::VspanRange<const RustLint> lints;   /* in order: last wins */
+    common::VspanRange<const RustRemap> remaps; /* in order */
     /* where the sources of core and std are (lib/rustlib/src/rust); empty: the
        front end's own small library is used */
     std::string_view sysroot;

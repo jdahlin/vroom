@@ -141,8 +141,8 @@ template <class V> void fields_visit(V &visitor, const RustOptions &options)
 {
     const auto &[edition, crate, tests, panic_aborts, contract_checks,
                  overflow_checks, debug_assertions, unsafe_checks, debug_format,
-                 broken_pipe, conditions, attributes, externals, lints, remaps, sysroot] =
-        options;
+                 broken_pipe, conditions, attributes, externals, lints, remaps,
+                 sysroot] = options;
     visitor(Effect::Everything, edition);
     visitor(Effect::Everything, crate);
     visitor(Effect::Everything, tests);

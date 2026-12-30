@@ -1524,7 +1524,10 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
         static constexpr auto past_cache = std::to_array<Move>({
             {.n = "vmovntdqa", .is_load = true, .has_prefix = true, .op = 0x2a},
             {.n = "vmovntdq", .is_load = false, .has_prefix = true, .op = 0xe7},
-            {.n = "vmovntps", .is_load = false, .has_prefix = false, .op = 0x2b},
+            {.n = "vmovntps",
+             .is_load = false,
+             .has_prefix = false,
+             .op = 0x2b},
             {.n = "vmovntpd", .is_load = false, .has_prefix = true, .op = 0x2b},
         });
         for (auto entry : past_cache) {
@@ -1543,14 +1546,13 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 op = long_map.data();
                 count = 3;
             }
-            return as::x64_emit_form(
-                a, {.opsz16 = entry.has_prefix,
-                    .op = op,
-                    .nop = count,
-                    .reg = r->reg,
-                    .rm = m,
-                    .vex = 1,
-                    .vl = r->size == 32});
+            return as::x64_emit_form(a, {.opsz16 = entry.has_prefix,
+                                         .op = op,
+                                         .nop = count,
+                                         .reg = r->reg,
+                                         .rm = m,
+                                         .vex = 1,
+                                         .vl = r->size == 32});
         }
         /* moves: vmovdqa/vmovdqu/vmovaps/vmovups (load 6f/28/10, store 7f/29/11), vmovd/vmovq */
         if (nops == 2 && (!strcmp(mn, "vmovdqa") || !strcmp(mn, "vmovdqu") ||

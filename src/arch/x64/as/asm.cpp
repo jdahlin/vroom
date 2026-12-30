@@ -987,11 +987,10 @@ int x64_emit(as::Context *a, as::XForm *f)
         if (high_byte && (rex != 0x40 || f->rex8)) {
             static std::array<const char *const, 4> names = {"ah", "ch", "dh",
                                                              "bh"};
-            return as::error_report(
-                a,
-                "can't encode '%s' in an instruction "
-                "requiring a REX prefix",
-                names[static_cast<size_t>(high_byte - 4)]);
+            return as::error_report(a,
+                                    "can't encode '%s' in an instruction "
+                                    "requiring a REX prefix",
+                                    names[static_cast<size_t>(high_byte - 4)]);
         }
         if (rex != 0x40 || f->rex8)
             *out++ = static_cast<uint8_t>(rex);

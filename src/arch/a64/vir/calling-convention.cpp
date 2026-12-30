@@ -296,8 +296,9 @@ uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
     return nw;
 }
 
-bool a64_vir_call_has_stack_arguments(vir::Target target, const vir::Function *f,
-                                            const vir::Insn &call)
+bool a64_vir_call_has_stack_arguments(vir::Target target,
+                                      const vir::Function *f,
+                                      const vir::Insn &call)
 {
     A64VirArgument none{};
     int32_t bytes = 0;
