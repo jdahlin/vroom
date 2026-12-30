@@ -440,8 +440,8 @@ static void uninitialized_expression(UninitializedWalk *w, uint32_t e,
         for (uint32_t i = 0; i < x->c; i++) {
             uint32_t a = c->lists[x->b + i];
 
-            if (i == 0 &&
-                (x->aux == CcBuiltinVaStart || x->aux == CcBuiltinVaCopy)) {
+            if (i == 0 && (x->builtin_id() == BuiltinId::VaStart ||
+                           x->builtin_id() == BuiltinId::VaCopy)) {
                 while (node_at(c, a)->op == AstNodeKind::Cast ||
                        node_at(c, a)->op == AstNodeKind::Address)
                     a = node_at(c, a)->a;

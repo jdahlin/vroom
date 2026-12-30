@@ -88,8 +88,9 @@ void Scan::node(const cc::Node &x) const
             lvalue(x.a);
         break;
     case cc::AstNodeKind::Builtin:
-        if (x.aux == cc::CcBuiltinVaStart || x.aux == cc::CcBuiltinVaCopy ||
-            x.aux == cc::CcBuiltinVaEnd)
+        if (x.builtin_id() == cc::BuiltinId::VaStart ||
+            x.builtin_id() == cc::BuiltinId::VaCopy ||
+            x.builtin_id() == cc::BuiltinId::VaEnd)
             for (const uint32_t argument : common::vspan(&c->lists[x.b], x.c))
                 lvalue(argument);
         break;

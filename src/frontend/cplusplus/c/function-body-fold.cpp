@@ -169,7 +169,8 @@ void function_body_fold(Context *c, uint32_t sym0, uint32_t node0)
             x->op == AstNodeKind::Default || x->op == AstNodeKind::Goto ||
             x->op == AstNodeKind::GotoIndirect || x->op == AstNodeKind::Asm)
             return;
-        if ((x->op == AstNodeKind::Builtin && x->aux == CcBuiltinConstantP) ||
+        if ((x->op == AstNodeKind::Builtin &&
+             x->builtin_id() == BuiltinId::ConstantP) ||
             (c->o->fast_math && x->op == AstNodeKind::Call))
             query = true;
     }
@@ -206,7 +207,7 @@ void function_body_fold(Context *c, uint32_t sym0, uint32_t node0)
     for (uint32_t n = node0; n < end; n++) {
         Node x = *node_at(c, n);
         bool constant_p = x.op == AstNodeKind::Builtin &&
-                          x.aux == CcBuiltinConstantP && x.c == 1;
+                          x.builtin_id() == BuiltinId::ConstantP && x.c == 1;
         if (!constant_p && x.op != AstNodeKind::Call)
             continue;
         Value v{};

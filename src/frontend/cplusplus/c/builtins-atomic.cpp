@@ -24,26 +24,26 @@ namespace cc
  *   fetch_op / op_fetch(P, T, M) -> T (integers; pointers: bytes, as GCC)
  */
 /* the number of arguments the builtin's node has (the orders included) */
-static int atomic_arguments(int id)
+static int atomic_arguments(BuiltinId id)
 {
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static constexpr auto nargs = common::indexed_table<
-        uint8_t, (CcBuiltinAtomicCmpxchg - CcBuiltinAtomicLoadN) + 1>(
-        {{CcBuiltinAtomicLoadN - CcBuiltinAtomicLoadN, 2},
-         {CcBuiltinAtomicStoreN - CcBuiltinAtomicLoadN, 3},
-         {CcBuiltinAtomicExchangeN - CcBuiltinAtomicLoadN, 3},
-         {CcBuiltinAtomicCmpxchgN - CcBuiltinAtomicLoadN, 6},
-         {CcBuiltinAtomicLoad - CcBuiltinAtomicLoadN, 3},
-         {CcBuiltinAtomicStore - CcBuiltinAtomicLoadN, 3},
-         {CcBuiltinAtomicExchange - CcBuiltinAtomicLoadN, 4},
-         {CcBuiltinAtomicCmpxchg - CcBuiltinAtomicLoadN, 6}});
-    if (id <= CcBuiltinAtomicCmpxchg)
-        return nargs[id - CcBuiltinAtomicLoadN];
-    if (id == CcBuiltinSyncValCas || id == CcBuiltinSyncBoolCas)
+        uint8_t, (BuiltinId::AtomicCmpxchg - BuiltinId::AtomicLoadN) + 1>(
+        {{BuiltinId::AtomicLoadN - BuiltinId::AtomicLoadN, 2},
+         {BuiltinId::AtomicStoreN - BuiltinId::AtomicLoadN, 3},
+         {BuiltinId::AtomicExchangeN - BuiltinId::AtomicLoadN, 3},
+         {BuiltinId::AtomicCmpxchgN - BuiltinId::AtomicLoadN, 6},
+         {BuiltinId::AtomicLoad - BuiltinId::AtomicLoadN, 3},
+         {BuiltinId::AtomicStore - BuiltinId::AtomicLoadN, 3},
+         {BuiltinId::AtomicExchange - BuiltinId::AtomicLoadN, 4},
+         {BuiltinId::AtomicCmpxchg - BuiltinId::AtomicLoadN, 6}});
+    if (id <= BuiltinId::AtomicCmpxchg)
+        return nargs[id - BuiltinId::AtomicLoadN];
+    if (id == BuiltinId::SyncValCas || id == BuiltinId::SyncBoolCas)
         return 4;
-    if (id == CcBuiltinSyncSynchronize)
+    if (id == BuiltinId::SyncSynchronize)
         return 1;
-    if (id == CcBuiltinAtomicTestAndSet || id == CcBuiltinAtomicClear)
+    if (id == BuiltinId::AtomicTestAndSet || id == BuiltinId::AtomicClear)
         return 2;
     return 3;
 }
@@ -51,39 +51,39 @@ static int atomic_arguments(int id)
 /* whether b is one of the calls cc_builtin_atomic_build makes */
 bool builtin_is_atomic(const Builtin *b)
 {
-    int id = b->id;
-    return (id >= CcBuiltinAtomicLoadN && id <= CcBuiltinAtomicMinFetch) ||
-           id == CcBuiltinAtomicTestAndSet || id == CcBuiltinAtomicClear ||
-           id == CcBuiltinSyncValCas || id == CcBuiltinSyncBoolCas ||
-           id == CcBuiltinSyncLockRelease || id == CcBuiltinSyncSynchronize;
+    const BuiltinId id = b->id;
+    return (id >= BuiltinId::AtomicLoadN && id <= BuiltinId::AtomicMinFetch) ||
+           id == BuiltinId::AtomicTestAndSet || id == BuiltinId::AtomicClear ||
+           id == BuiltinId::SyncValCas || id == BuiltinId::SyncBoolCas ||
+           id == BuiltinId::SyncLockRelease || id == BuiltinId::SyncSynchronize;
 }
 
 /* the arguments of a call of b as written, and what it returns: 0 void, 1
    bool, 2 the type pointed to by the first argument, 3 int, 4 unsigned */
 void builtin_atomic_shape(const Builtin *b, int *written, int *result)
 {
-    int id = b->id;
+    const BuiltinId id = b->id;
     *written = atomic_arguments(id);
     if (b->sig[0] == 's')
         (*written)--;
     if (b->sig[1] == 'c')
         (*written)--;
-    if (id == CcBuiltinSyncLockRelease)
+    if (id == BuiltinId::SyncLockRelease)
         *written = 1;
     switch (id) {
-    case CcBuiltinAtomicCmpxchgN:
-    case CcBuiltinAtomicCmpxchg:
-    case CcBuiltinSyncBoolCas:
-    case CcBuiltinAtomicTestAndSet:
+    case BuiltinId::AtomicCmpxchgN:
+    case BuiltinId::AtomicCmpxchg:
+    case BuiltinId::SyncBoolCas:
+    case BuiltinId::AtomicTestAndSet:
         *result = 1;
         break;
-    case CcBuiltinAtomicStoreN:
-    case CcBuiltinAtomicLoad:
-    case CcBuiltinAtomicStore:
-    case CcBuiltinAtomicExchange:
-    case CcBuiltinAtomicClear:
-    case CcBuiltinSyncLockRelease:
-    case CcBuiltinSyncSynchronize:
+    case BuiltinId::AtomicStoreN:
+    case BuiltinId::AtomicLoad:
+    case BuiltinId::AtomicStore:
+    case BuiltinId::AtomicExchange:
+    case BuiltinId::AtomicClear:
+    case BuiltinId::SyncLockRelease:
+    case BuiltinId::SyncSynchronize:
         *result = 0;
         break;
     default:
@@ -101,8 +101,8 @@ uint32_t builtin_atomic_build(Context *c, const Builtin *b, uint32_t loc)
     IdList args;
 
     builtin_arguments_parse(c, &args);
-    if (b->sig[0] == 's' && (b->id == CcBuiltinAtomicFetchNand ||
-                             b->id == CcBuiltinAtomicNandFetch)) {
+    if (b->sig[0] == 's' && (b->id == BuiltinId::AtomicFetchNand ||
+                             b->id == BuiltinId::AtomicNandFetch)) {
         diag::Span r = {
             .b = loc,
             .e = pp::token_end_find(c->p, loc)}; /* the builtin's name */
@@ -121,29 +121,31 @@ uint32_t builtin_atomic_build(Context *c, const Builtin *b, uint32_t loc)
 uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
                               IdList *argument_list, uint32_t loc)
 {
-    int id = b->id, want = atomic_arguments(id);
+    BuiltinId id = b->id;
+    int want = atomic_arguments(id);
     IdList &args = *argument_list;
     AstQualifiedType pt = 0, t = 0, rt = type_basic(AstTypeKind::Void), tp = 0;
 
     for (auto &arg : args)
         arg = conversion_decay(c, arg);
     if (id ==
-        CcBuiltinSyncSynchronize) { /* a full barrier: __atomic_thread_fence(seq_cst) */
+        BuiltinId::
+            SyncSynchronize) { /* a full barrier: __atomic_thread_fence(seq_cst) */
         if (!args.empty())
             builtin_arity_check(c, loc, 0, &args);
         args.clear();
         id_list_append(
             &args, node_integer_new(c, 5, type_basic(AstTypeKind::Int), loc));
-        return builtin_node_new(c, CcBuiltinAtomicThreadFence,
+        return builtin_node_new(c, BuiltinId::AtomicThreadFence,
                                 type_basic(AstTypeKind::Void), loc, &args);
     }
-    if (id == CcBuiltinSyncLockRelease &&
+    if (id == BuiltinId::SyncLockRelease &&
         args.size() == 1) { /* __atomic_store_n(p, 0, release) */
         id_list_append(
             &args, node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc));
         id_list_append(
             &args, node_integer_new(c, 3, type_basic(AstTypeKind::Int), loc));
-        id = CcBuiltinAtomicStoreN;
+        id = BuiltinId::AtomicStoreN;
     }
     if (b->sig[0] == 's' &&
         static_cast<int>(args.size()) ==
@@ -181,7 +183,7 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
             c, args[0], type_pointer(c, (it | AstQualifierVolatile)));
         pt = node_at(c, args[0])->ty;
     }
-    if (id == CcBuiltinAtomicTestAndSet || id == CcBuiltinAtomicClear) {
+    if (id == BuiltinId::AtomicTestAndSet || id == BuiltinId::AtomicClear) {
         /* (p, order) on the byte at p: __atomic_exchange_n(p, 1, o) != 0 / __atomic_store_n(p, 0, o) */
         AstQualifiedType bt = type_basic(AstTypeKind::UnsignedChar);
         IdList a;
@@ -193,14 +195,16 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
                                                        type_at(c, pt)->base) &
                                                    AstQualifierVolatile))),
                             AstCastKind::Nop));
-        id_list_append(&a, node_integer_new(
-                               c, id == CcBuiltinAtomicClear ? 0 : 1, bt, loc));
+        id_list_append(
+            &a,
+            node_integer_new(c, id == BuiltinId::AtomicClear ? 0 : 1, bt, loc));
         id_list_append(
             &a, conversion_apply(c, args[1], type_basic(AstTypeKind::Int)));
-        if (id == CcBuiltinAtomicClear)
-            return builtin_node_new(c, CcBuiltinAtomicStoreN,
+        if (id == BuiltinId::AtomicClear)
+            return builtin_node_new(c, BuiltinId::AtomicStoreN,
                                     type_basic(AstTypeKind::Void), loc, &a);
-        uint32_t r = builtin_node_new(c, CcBuiltinAtomicExchangeN, bt, loc, &a);
+        uint32_t r =
+            builtin_node_new(c, BuiltinId::AtomicExchangeN, bt, loc, &a);
         return conversion_apply(c, r, type_basic(AstTypeKind::Bool));
     }
     t = ast_type_unqualified(type_at(c, pt)->base);
@@ -208,7 +212,7 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
     if (!(type_at(c, t)->size == 1 || type_at(c, t)->size == 2 ||
           type_at(c, t)->size == 4 || type_at(c, t)->size == 8 ||
           type_at(c, t)->size == 16) &&
-        !(((id >= CcBuiltinAtomicLoad && id <= CcBuiltinAtomicCmpxchg) ||
+        !(((id >= BuiltinId::AtomicLoad && id <= BuiltinId::AtomicCmpxchg) ||
            !strncmp(b->name, "__c11_atomic_", 13)) &&
           type_size(c, t))) {
         report_error(c, loc,
@@ -218,39 +222,39 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
         return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
     }
     switch (id) {
-    case CcBuiltinAtomicLoadN:
+    case BuiltinId::AtomicLoadN:
         rt = t;
         break;
-    case CcBuiltinAtomicStoreN:
+    case BuiltinId::AtomicStoreN:
         args[1] = conversion_apply(c, args[1], t);
         break;
-    case CcBuiltinAtomicExchangeN:
+    case BuiltinId::AtomicExchangeN:
         args[1] = conversion_apply(c, args[1], t);
         rt = t;
         break;
-    case CcBuiltinAtomicCmpxchgN:
+    case BuiltinId::AtomicCmpxchgN:
         args[1] = conversion_apply(c, args[1], tp);
         args[2] = conversion_apply(c, args[2], t);
         args[3] = conversion_apply(c, args[3], type_basic(AstTypeKind::Bool));
         rt = type_basic(AstTypeKind::Bool);
         break;
-    case CcBuiltinAtomicLoad:
-    case CcBuiltinAtomicStore:
+    case BuiltinId::AtomicLoad:
+    case BuiltinId::AtomicStore:
         args[1] = conversion_apply(c, args[1], tp);
         break;
-    case CcBuiltinAtomicExchange:
+    case BuiltinId::AtomicExchange:
         args[1] = conversion_apply(c, args[1], tp);
         args[2] = conversion_apply(c, args[2], tp);
         break;
-    case CcBuiltinAtomicCmpxchg:
+    case BuiltinId::AtomicCmpxchg:
         args[1] = conversion_apply(c, args[1], tp);
         args[2] = conversion_apply(c, args[2], tp);
         args[3] = conversion_apply(c, args[3], type_basic(AstTypeKind::Bool));
         rt = type_basic(AstTypeKind::Bool);
         break;
-    case CcBuiltinSyncValCas:
-    case cc::
-        CcBuiltinSyncBoolCas: /* (p, old, new) -> previous *p, or whether it was old */
+    case BuiltinId::SyncValCas:
+    case cc::BuiltinId::
+        SyncBoolCas: /* (p, old, new) -> previous *p, or whether it was old */
         if (!type_is_integer(c, t) && !type_is_pointer(c, t))
             report_error(c, loc,
                          "address argument to atomic operation must be a "
@@ -258,16 +262,16 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
                          tyname(c, pt));
         args[1] = conversion_apply(c, args[1], t);
         args[2] = conversion_apply(c, args[2], t);
-        if (id == CcBuiltinSyncValCas) {
+        if (id == BuiltinId::SyncValCas) {
             rt = t;
         } else {
             rt = type_basic(AstTypeKind::Bool);
         }
         break;
-    case CcBuiltinAtomicFetchMax:
-    case CcBuiltinAtomicFetchMin:
-    case CcBuiltinAtomicMaxFetch:
-    case CcBuiltinAtomicMinFetch:
+    case BuiltinId::AtomicFetchMax:
+    case BuiltinId::AtomicFetchMin:
+    case BuiltinId::AtomicMaxFetch:
+    case BuiltinId::AtomicMinFetch:
         if (!type_is_integer(c, t) ||
             type_kind(c, t) ==
                 AstTypeKind::Bool) /* floating max/min: not supported yet */
@@ -277,8 +281,8 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
         args[1] = conversion_apply(c, args[1], t);
         rt = t;
         break;
-    case CcBuiltinAtomicFetchNand:
-    case CcBuiltinAtomicNandFetch:
+    case BuiltinId::AtomicFetchNand:
+    case BuiltinId::AtomicNandFetch:
         if (!type_is_integer(c, t))
             report_error(c, loc,
                          "address argument to atomic operation must be a "
@@ -307,18 +311,18 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
         rt = t;
         break;
     }
-    for (int i = want -
-                 (id == CcBuiltinAtomicCmpxchgN || id == CcBuiltinAtomicCmpxchg
-                      ? 2
-                      : 1);
+    for (int i = want - (id == BuiltinId::AtomicCmpxchgN ||
+                                 id == BuiltinId::AtomicCmpxchg
+                             ? 2
+                             : 1);
          i < want; i++)
         args[i] = conversion_apply(c, args[i], type_basic(AstTypeKind::Int));
-    if (((id >= CcBuiltinAtomicLoadN && id <= CcBuiltinAtomicMinFetch) ||
-         id == CcBuiltinSyncValCas || id == CcBuiltinSyncBoolCas) &&
+    if (((id >= BuiltinId::AtomicLoadN && id <= BuiltinId::AtomicMinFetch) ||
+         id == BuiltinId::SyncValCas || id == BuiltinId::SyncBoolCas) &&
         (atomic_wide_type_is_wide(c, t) ||
          /* a record's value operands and results are objects: the generic
             forms with temporaries, as for a wide type */
-         (id <= CcBuiltinAtomicCmpxchgN && type_is_record(c, t))))
+         (id <= BuiltinId::AtomicCmpxchgN && type_is_record(c, t))))
         return atomic_wide_builtin_build(c, id, t, &args, loc);
     return builtin_node_new(c, id, rt, loc, &args);
 }
@@ -408,7 +412,7 @@ uint32_t builtin_atomic_lock_free_apply(Context *c, const Builtin *b,
     if (c->o->target == pp::PpLinuxAarch64 || c->o->target == pp::PpWinArm64 ||
         target_is_x86_64(c) || pp::target_is_wasm(c->o->target))
         return atomic_wide_lock_free_runtime_build(c, &args, loc);
-    return builtin_node_new(c, CcBuiltinAtomicLockFree,
+    return builtin_node_new(c, BuiltinId::AtomicLockFree,
                             type_basic(AstTypeKind::Bool), loc, &args);
 }
 

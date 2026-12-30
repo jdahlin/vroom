@@ -31,6 +31,7 @@
 #include <array>
 #include <type_traits>
 
+#include "frontend/cplusplus/c/builtin-ids.h"
 #include "frontend/pp/pp.h"
 #include "frontend/vector-conversions.h"
 #include "arch/x64/tuning.h"
@@ -556,6 +557,11 @@ struct Node {
     AstCastKind cast_kind() const
     {
         return static_cast<AstCastKind>(aux);
+    }
+    /* of an AstNodeKind::Builtin */
+    BuiltinId builtin_id() const
+    {
+        return static_cast<BuiltinId>(aux);
     }
     /* of an AstNodeKind::Comma or StatementExpression: the operator that was
        lowered to it (no unused-value warning), or None */

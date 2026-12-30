@@ -525,8 +525,8 @@ static bool conversion_object_size_is_unknown(Context *c, uint32_t n, int depth)
         return false;
     switch (x->op) {
     case AstNodeKind::Builtin:
-        if (x->aux != CcBuiltinObjectSize &&
-            x->aux != CcBuiltinDynamicObjectSize)
+        if (x->builtin_id() != BuiltinId::ObjectSize &&
+            x->builtin_id() != BuiltinId::DynamicObjectSize)
             return false;
         return x->c != 2 || !eval(c, c->lists[x->b + 1], &mode) ||
                mode.kind != ValueKind::Integer ||

@@ -58,28 +58,29 @@ bool codegen_expression_has_side_effects(cc::Unit *c, uint32_t n)
     case cc::AstNodeKind::Asm:
         return true;
     case cc::AstNodeKind::Builtin:
-        switch (x->aux) {
-        case cc::CcBuiltinVaStart:
-        case cc::CcBuiltinVaCopy:
-        case cc::CcBuiltinVaEnd:
-        case cc::CcBuiltinAlloca:
-        case cc::CcBuiltinTrap:
-        case cc::CcBuiltinDebugtrap:
-        case cc::CcBuiltinClearCache:
-        case cc::CcBuiltinUnreachable:
-        case cc::CcBuiltinAddOverflow:
-        case cc::CcBuiltinSubOverflow:
-        case cc::CcBuiltinMulOverflow: /* store the result */
-        case cc::CcBuiltinAddc:
-        case cc::CcBuiltinSubc:
+        switch (x->builtin_id()) {
+        case cc::BuiltinId::VaStart:
+        case cc::BuiltinId::VaCopy:
+        case cc::BuiltinId::VaEnd:
+        case cc::BuiltinId::Alloca:
+        case cc::BuiltinId::Trap:
+        case cc::BuiltinId::Debugtrap:
+        case cc::BuiltinId::ClearCache:
+        case cc::BuiltinId::Unreachable:
+        case cc::BuiltinId::AddOverflow:
+        case cc::BuiltinId::SubOverflow:
+        case cc::BuiltinId::MulOverflow: /* store the result */
+        case cc::BuiltinId::Addc:
+        case cc::BuiltinId::Subc:
             return true;
         default:
-            if (x->aux >= cc::CcBuiltinAtomicLoadN &&
-                x->aux <= cc::CcBuiltinAtomicSignalFence)
+            if (x->builtin_id() >= cc::BuiltinId::AtomicLoadN &&
+                x->builtin_id() <= cc::BuiltinId::AtomicSignalFence)
                 return true;
-            if (x->aux == cc::CcBuiltinConstantP)
+            if (x->builtin_id() == cc::BuiltinId::ConstantP)
                 return false; /* its operand is not evaluated */
-            if (x->aux >= cc::CcBuiltinArmNop && x->aux <= cc::CcBuiltinArmTrap)
+            if (x->builtin_id() >= cc::BuiltinId::ArmNop &&
+                x->builtin_id() <= cc::BuiltinId::ArmTrap)
                 return true;
             for (uint32_t i = 0; i < x->c; i++)
                 if (codegen_expression_has_side_effects(c, c->lists[x->b + i]))

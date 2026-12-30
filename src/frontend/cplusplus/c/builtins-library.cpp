@@ -241,7 +241,7 @@ uint32_t builtin_fast_math_build(Context *c, const char *name, size_t len,
         id_list_init(c, &one);
         id_list_append(&one, (*args)[0]);
         return builtin_node_new(
-            c, e == 0.25 ? CcBuiltinFastRoot4 : CcBuiltinFastSqrt, t, loc,
+            c, e == 0.25 ? BuiltinId::FastRoot4 : BuiltinId::FastSqrt, t, loc,
             &one);
     }
     unsigned n = e < 0 ? static_cast<unsigned>(-e) : static_cast<unsigned>(e);

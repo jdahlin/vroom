@@ -256,7 +256,7 @@ bool expression_has_side_effects(Context *c, uint32_t n)
     case AstNodeKind::VaArg:
         return true;
     case AstNodeKind::Builtin:
-        if (!builtin_is_pure(x->aux))
+        if (!builtin_is_pure(x->builtin_id()))
             return true;
         for (uint32_t i = 0; i < x->c; i++)
             if (expression_has_side_effects(c, c->lists[x->b + i]))

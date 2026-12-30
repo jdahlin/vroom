@@ -100,7 +100,7 @@ uint32_t builtin_x86_instruction_build(Context *c, const Builtin *b,
         return node_error_new(c, loc);
     id_list_append(args,
                    node_integer_new(c, row, type_basic(AstTypeKind::Int), loc));
-    return builtin_node_new(c, CcBuiltinX86Instruction, rt, loc, args);
+    return builtin_node_new(c, BuiltinId::X86Instruction, rt, loc, args);
 }
 
 /* a builtin of frontend/wasm-builtins.h: likewise */
@@ -117,7 +117,7 @@ uint32_t builtin_wasm_build(Context *c, const Builtin *b, IdList *args,
     id_list_append(args,
                    node_integer_new(c, row - frontend::wasm_builtins.data(),
                                     type_basic(AstTypeKind::Int), loc));
-    return builtin_node_new(c, CcBuiltinWasm, rt, loc, args);
+    return builtin_node_new(c, BuiltinId::Wasm, rt, loc, args);
 }
 
 /* __builtin_wasm_test_function_pointer_signature(F), with clang's checks */
@@ -154,19 +154,20 @@ uint32_t builtin_wasm_function_test_build(Context *c, IdList *args,
                      tyname(c, type));
         return node_error_new(c, loc);
     }
-    return builtin_node_new(c, CcBuiltinWasmFunctionTest, rt, loc, args);
+    return builtin_node_new(c, BuiltinId::WasmFunctionTest, rt, loc, args);
 }
 
 /* a builtin's node nothing after which is reached */
 bool builtin_is_noreturn(const Context *c, const Node *x)
 {
-    if (x->aux == CcBuiltinWasm) {
+    if (x->builtin_id() == BuiltinId::Wasm) {
         const uint32_t row = c->lists[x->b + x->c - 1];
         return frontend::wasm_builtins[static_cast<size_t>(
                                            c->ipool[node_at(c, row)->a])]
                    .form == frontend::WasmBuiltinForm::Throw;
     }
-    return x->aux == CcBuiltinUnreachable || x->aux == CcBuiltinTrap;
+    return x->builtin_id() == BuiltinId::Unreachable ||
+           x->builtin_id() == BuiltinId::Trap;
 }
 
 /* __builtin_cpu_supports, __builtin_cpu_is and __builtin_cpu_init: as
@@ -204,7 +205,7 @@ uint32_t builtin_x86_cpu_build(Context *c, const Builtin *b, IdList *args,
         report_error(c, loc, "builtin '%s' requires an x86-64 target", b->name);
         return node_error_new(c, loc);
     }
-    if (b->id == CcBuiltinCpuInit) {
+    if (b->id == BuiltinId::CpuInit) {
         uint32_t fn = x86_cpu_symbol(
             c, "__cpu_indicator_init",
             type_function(c, type_basic(AstTypeKind::Void), {}, 0, 0), loc);
@@ -224,7 +225,7 @@ uint32_t builtin_x86_cpu_build(Context *c, const Builtin *b, IdList *args,
         return node_error_new(c, loc);
     }
     const Cstr *text = &c->strs[node_at(c, m)->a];
-    bool is = b->id == CcBuiltinCpuIs;
+    bool is = b->id == BuiltinId::CpuIs;
     const X86CpuQuery *q = x86_cpu_query(text->s, is);
     if (!q) {
         report_error(c, loc, "invalid cpu feature string for builtin");
@@ -273,7 +274,7 @@ uint32_t builtin_x86_stencil_build(Context *c, const Builtin *b, IdList *args,
         return body;
     id_list_append(args, node_integer_new(c, builtin_stencil_row(b),
                                           type_basic(AstTypeKind::Int), loc));
-    return builtin_node_new(c, CcBuiltinX86Stencil, rt, loc, args);
+    return builtin_node_new(c, BuiltinId::X86Stencil, rt, loc, args);
 }
 
 /* clang's type-generic vector builtins: on x86-64 a stencil
@@ -340,7 +341,7 @@ uint32_t lane_generic_build(Context *c, const char *name,
         IdList one;
         id_list_init(c, &one);
         id_list_append(&one, args[0]);
-        return builtin_node_new(c, CcBuiltinFastSqrt, t, loc, &one);
+        return builtin_node_new(c, BuiltinId::FastSqrt, t, loc, &one);
     }
     /* (no stencil, or an integer operation x86-64 has no lane instruction
        for) */
@@ -364,7 +365,7 @@ uint32_t lane_generic_build(Context *c, const char *name,
         result = element;
     id_list_append(&args, node_integer_new(c, builtin_stencil_row(found),
                                            type_basic(AstTypeKind::Int), loc));
-    return builtin_node_new(c, CcBuiltinX86Stencil, result, loc, &args);
+    return builtin_node_new(c, BuiltinId::X86Stencil, result, loc, &args);
 }
 
 /* The builtin converts its constant control to char, as Clang does. The final hidden
@@ -446,7 +447,7 @@ uint32_t builtin_x86_simd_build(Context *c, const Builtin *b, IdList *args,
                                  (static_cast<unsigned>(imm) >> (2 * i) & 3) +
                                      (i >= 2 ? 4 : 0),
                                  type_basic(AstTypeKind::Int), loc));
-        return builtin_node_new(c, CcBuiltinShufflevector, rt, loc, &lanes);
+        return builtin_node_new(c, BuiltinId::Shufflevector, rt, loc, &lanes);
     }
     if (args->size() != 2)
         return node_error_new(c, loc);

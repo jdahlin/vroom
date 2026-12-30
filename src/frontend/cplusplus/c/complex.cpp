@@ -535,7 +535,7 @@ static uint32_t complex_atomic_increment(Context *c, uint32_t n, AstNodeKind op,
     id_list_append(&args, pointers[0]);
     id_list_append(&args,
                    node_integer_new(c, 5, type_basic(AstTypeKind::Int), loc));
-    uint32_t load = builtin_node_new(c, CcBuiltinAtomicLoad,
+    uint32_t load = builtin_node_new(c, BuiltinId::AtomicLoad,
                                      type_basic(AstTypeKind::Void), loc, &args);
     id_list_append(&body,
                    statement_new(c, AstNodeKind::Expression, loc, load, 0, 0));
@@ -557,7 +557,7 @@ static uint32_t complex_atomic_increment(Context *c, uint32_t n, AstNodeKind op,
                    node_integer_new(c, 5, type_basic(AstTypeKind::Int), loc));
     id_list_append(&args,
                    node_integer_new(c, 5, type_basic(AstTypeKind::Int), loc));
-    uint32_t cas = builtin_node_new(c, CcBuiltinAtomicCmpxchg,
+    uint32_t cas = builtin_node_new(c, BuiltinId::AtomicCmpxchg,
                                     type_basic(AstTypeKind::Bool), loc, &args);
     uint32_t retry = node_binary_new(
         c, lex::LexTokenEqualEqual, type_basic(AstTypeKind::Int), cas,

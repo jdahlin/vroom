@@ -1155,23 +1155,24 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
         [[fallthrough]];
     case cc::AstNodeKind::Builtin:
         if (x->op == cc::AstNodeKind::Builtin &&
-            (x->aux == cc::CcBuiltinAlloca ||
-             x->aux == cc::CcBuiltinAllocaUninitialized))
+            (x->builtin_id() == cc::BuiltinId::Alloca ||
+             x->builtin_id() == cc::BuiltinId::AllocaUninitialized))
             state->unit->function_flags[state->fn] |= CodegenNodeHasAlloca;
         if (x->op == cc::AstNodeKind::Builtin &&
-            (x->aux == cc::CcBuiltinConstantP ||
-             x->aux == cc::CcBuiltinObjectSize ||
-             x->aux == cc::CcBuiltinDynamicObjectSize))
+            (x->builtin_id() == cc::BuiltinId::ConstantP ||
+             x->builtin_id() == cc::BuiltinId::ObjectSize ||
+             x->builtin_id() == cc::BuiltinId::DynamicObjectSize))
             state->unit->function_flags[state->fn] |= CodegenNodeNeedsSource;
-        if (x->op == cc::AstNodeKind::Builtin && x->aux == cc::CcBuiltinSetjmp)
+        if (x->op == cc::AstNodeKind::Builtin &&
+            x->builtin_id() == cc::BuiltinId::Setjmp)
             state->unit->function_flags[state->fn] |=
                 CodegenNodeCallsSetjmp | CodegenNodeBuiltinSetjmp;
         if (x->op == cc::AstNodeKind::Builtin &&
-            (x->aux == cc::CcBuiltinAlloca ||
-             x->aux == cc::CcBuiltinAllocaUninitialized ||
-             x->aux == cc::CcBuiltinSetjmp ||
-             x->aux == cc::CcBuiltinFrameAddress ||
-             x->aux == cc::CcBuiltinVaStart))
+            (x->builtin_id() == cc::BuiltinId::Alloca ||
+             x->builtin_id() == cc::BuiltinId::AllocaUninitialized ||
+             x->builtin_id() == cc::BuiltinId::Setjmp ||
+             x->builtin_id() == cc::BuiltinId::FrameAddress ||
+             x->builtin_id() == cc::BuiltinId::VaStart))
             codegen_prepass_frame_exposed(state);
         for (uint32_t i = 0; i < x->c; i++) {
             uint32_t a = c->lists[x->b + i], ref = 0;
@@ -1190,11 +1191,14 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
 		 * could otherwise be a register variable): every operand.
 		 */
         if (x->op == cc::AstNodeKind::Builtin &&
-            (x->aux == cc::CcBuiltinVaStart || x->aux == cc::CcBuiltinVaCopy ||
-             x->aux == cc::CcBuiltinVaEnd))
+            (x->builtin_id() == cc::BuiltinId::VaStart ||
+             x->builtin_id() == cc::BuiltinId::VaCopy ||
+             x->builtin_id() == cc::BuiltinId::VaEnd))
             for (uint32_t i = 0;
-                 i < x->c && i < (x->aux == cc::CcBuiltinVaCopy ? 2u : 1u); i++)
-                if ((i == 0 && x->aux != cc::CcBuiltinVaEnd) ||
+                 i < x->c &&
+                 i < (x->builtin_id() == cc::BuiltinId::VaCopy ? 2u : 1u);
+                 i++)
+                if ((i == 0 && x->builtin_id() != cc::BuiltinId::VaEnd) ||
                     valist_operand_is_scalar(c, c->lists[x->b + i]))
                     codegen_prepass_written_mark(state, c->lists[x->b + i],
                                                  true);

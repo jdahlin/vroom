@@ -36,11 +36,12 @@ uint32_t fpclassify_build(Context *c, const uint32_t *v, uint32_t loc)
     id_list_append(&unary, node_rvalue(c, saved[5]));
     uint32_t n = conditional_build(
         c,
-        builtin_node_new(c, CcBuiltinIsnormal, type_basic(AstTypeKind::Int),
+        builtin_node_new(c, BuiltinId::Isnormal, type_basic(AstTypeKind::Int),
                          loc, &unary),
         saved[2], saved[3], loc);
     n = lowering_sequence(c, pre[2], lowering_sequence(c, pre[3], n));
-    const auto ids = std::to_array<const int>({CcBuiltinIsnan, CcBuiltinIsinf});
+    const auto ids =
+        std::to_array<const BuiltinId>({BuiltinId::Isnan, BuiltinId::Isinf});
     for (int i = 1; i >= 0; i--)
         n = lowering_sequence(
             c, pre[static_cast<size_t>(i)],
@@ -87,7 +88,7 @@ uint32_t builtin_isfpclass_build(Context *c, const Builtin *b,
     IdList unary;
     id_list_init(c, &unary);
     id_list_append(&unary, node_rvalue(c, a));
-    uint32_t sign = builtin_node_new(c, CcBuiltinSignbit,
+    uint32_t sign = builtin_node_new(c, BuiltinId::Signbit,
                                      type_basic(AstTypeKind::Int), loc, &unary);
     /* Each pair is the negative/positive membership bit, except NaNs,
 		 * whose class is determined by the quiet bit rather than their sign. */
@@ -102,14 +103,14 @@ uint32_t builtin_isfpclass_build(Context *c, const Builtin *b,
                              type_basic(AstTypeKind::Int), loc);
         uint32_t cond =
             i ? sign
-              : builtin_node_new(c, CcBuiltinIssignaling,
+              : builtin_node_new(c, BuiltinId::Issignaling,
                                  type_basic(AstTypeKind::Int), loc, &unary);
         member[static_cast<size_t>(i)] =
             conditional_build(c, cond, neg, pos, loc);
     }
     uint32_t n = conditional_build(c, a, member[3], member[4], loc);
-    const auto ids = std::to_array<const int>(
-        {CcBuiltinIsnan, CcBuiltinIsinf, CcBuiltinIsnormal});
+    const auto ids = std::to_array<const BuiltinId>(
+        {BuiltinId::Isnan, BuiltinId::Isinf, BuiltinId::Isnormal});
     for (int i = 2; i >= 0; i--)
         n = conditional_build(c,
                               builtin_node_new(c, ids[static_cast<size_t>(i)],
@@ -125,7 +126,7 @@ uint32_t builtin_math_call_build(Context *c, const Builtin *b, uint32_t loc,
     IdList args;
     *handled = false;
     switch (b->id) {
-    case CcBuiltinIsfpclass: {
+    case BuiltinId::Isfpclass: {
         *handled = true;
         unsigned nargs = 2;
 
@@ -136,7 +137,7 @@ uint32_t builtin_math_call_build(Context *c, const Builtin *b, uint32_t loc,
         }
         return builtin_isfpclass_build(c, b, args.data(), loc);
     }
-    case CcBuiltinFpclassify: {
+    case BuiltinId::Fpclassify: {
         *handled = true;
         builtin_arguments_parse(c, &args);
         if (args.size() != 6) {

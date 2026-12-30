@@ -151,7 +151,7 @@ uint32_t bitint_float_cast_build(Context *c, uint32_t input,
         /* Count at the declared precision; signed padding is removed by the
    * unsigned magnitude conversion. The zero fallback gives length zero. */
         uint32_t count = builtin_bit_count_bitint(
-            c, CcBuiltinClzg, bitint_cast_rvalue(&b, magnitude),
+            c, BuiltinId::Clzg, bitint_cast_rvalue(&b, magnitude),
             bitint_cast_int_node(&b, bits), bits, b.loc);
         uint32_t length = bitint_cast_local_new(
             &b, type_basic(AstTypeKind::Int),

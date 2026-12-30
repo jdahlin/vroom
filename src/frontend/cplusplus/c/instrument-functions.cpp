@@ -48,7 +48,7 @@ static uint32_t instrument_call_new(Context *c, const char *name, uint32_t fn,
             &ra,
             node_integer_new(c, 0, type_basic(AstTypeKind::UnsignedInt), loc));
         id_list_append(
-            &args, builtin_node_new(c, CcBuiltinReturnAddress, vp, loc, &ra));
+            &args, builtin_node_new(c, BuiltinId::ReturnAddress, vp, loc, &ra));
     }
     v = node_new(c, AstNodeKind::Variable, c->syms[f].ty, loc);
     node_at(c, v)->a = f;

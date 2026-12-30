@@ -3025,7 +3025,7 @@ static bool virbuild_bits_builtin(CodegenContext *e, uint32_t n,
     });
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n);
-    if (x->aux != cc::CcBuiltinX86Stencil || x->c < 2 || x->c > 3)
+    if (x->builtin_id() != cc::BuiltinId::X86Stencil || x->c < 2 || x->c > 3)
         return false;
     const uint32_t *argument = &c->lists[x->b];
     const uint32_t count = x->c - 1;
@@ -3075,8 +3075,8 @@ CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
     unsigned operands = 0;
 
     CodegenValue whole{};
-    if (target_is_x64(c) && x->aux == cc::CcBuiltinX86Stencil && x->c == 3 &&
-        !codegen_type_is_vector(c, x->ty) &&
+    if (target_is_x64(c) && x->builtin_id() == cc::BuiltinId::X86Stencil &&
+        x->c == 3 && !codegen_type_is_vector(c, x->ty) &&
         virbuild_wide_type(e, 32) != vir::Type::Void) {
         const uint32_t *arg = &c->lists[x->b];
         const char *name = x64_x86_stencil_name(
@@ -3173,8 +3173,8 @@ CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
     }
 
     /* vmovmskps of a whole ymm register */
-    if (target_is_x64(c) && x->aux == cc::CcBuiltinX86Stencil && x->c == 2 &&
-        !codegen_type_is_vector(c, x->ty) &&
+    if (target_is_x64(c) && x->builtin_id() == cc::BuiltinId::X86Stencil &&
+        x->c == 2 && !codegen_type_is_vector(c, x->ty) &&
         !strcmp(x64_x86_stencil_name(static_cast<unsigned>(
                     c->ipool[ast_node(c, c->lists[x->b + 1])->a])),
                 "ia32_movmskps256") &&
@@ -3219,7 +3219,7 @@ CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
                                .register_number = (uint8_t)result);
         }
     }
-    if (x->aux == cc::CcBuiltinX86Stencil && x->c &&
+    if (x->builtin_id() == cc::BuiltinId::X86Stencil && x->c &&
         e->vir_builder->failure_detail[0] == 0) {
         /* (-fvir-stats names the builtin a function fails on) */
         const uint32_t *aa = &c->lists[x->b];
@@ -3249,8 +3249,8 @@ CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
         if (!codegen_type_is_vector(c, at) || codegen_type_size(c, at) != bytes)
             whole_registers = false;
     }
-    if (!whole_registers && (x->aux == cc::CcBuiltinX86Stencil ||
-                             x->aux == cc::CcBuiltinX86Instruction))
+    if (!whole_registers && (x->builtin_id() == cc::BuiltinId::X86Stencil ||
+                             x->builtin_id() == cc::BuiltinId::X86Instruction))
         return codegen::virbuild_x86_stencil(e, n);
     if (!whole_registers)
         virbuild_fail(e, virbuild_failure(VirbuildFailureVectorOperation));
@@ -4010,7 +4010,7 @@ CodegenValue virbuild_pcmpstr(CodegenContext *e, uint32_t n)
         fn = e->walk_state->inline_call->function;
     X86Features features = cc::x86_features_get(c, fn);
 
-    if (x->aux == cc::CcBuiltinX86Crc32 &&
+    if (x->builtin_id() == cc::BuiltinId::X86Crc32 &&
         x86_feature_has(features, X86_FEATURE_CRC32)) {
         int size = virbuild_walk_type_size(c, ast_node(c, arg[1])->ty);
         CodegenValue crc = virbuild_walk_value_emit(e, arg[0]);
@@ -4032,7 +4032,7 @@ CodegenValue virbuild_pcmpstr(CodegenContext *e, uint32_t n)
                            .register_number = static_cast<uint8_t>(r));
     }
     uint32_t greater = 0;
-    if (x->aux == cc::CcBuiltinX86Blendvb &&
+    if (x->builtin_id() == cc::BuiltinId::X86Blendvb &&
         x86_feature_has(features, X86_FEATURE_SSE41) &&
         codegen::x64_x86_operator_code("pcmpgtb", &greater)) {
         std::array<int, 3> r;

@@ -235,7 +235,7 @@ static uint32_t vector_swizzle_build(Context *c, uint32_t n, uint32_t id,
                 &args,
                 node_integer_new(c, i < static_cast<uint64_t>(k) ? ix[i] : -1,
                                  type_basic(AstTypeKind::Int), loc));
-        return builtin_node_new(c, CcBuiltinShufflevector, rt, loc, &args);
+        return builtin_node_new(c, BuiltinId::Shufflevector, rt, loc, &args);
     }
 }
 
@@ -949,7 +949,7 @@ static VNOINLINE uint32_t primary_keyword_parse(Context *c, int kw,
     }
     if (kw == KW___builtin_va_arg) {
         static const Builtin va = {.name = "__builtin_va_arg",
-                                   .id = CcBuiltinVaArg,
+                                   .id = BuiltinId::VaArg,
                                    .flags = 0,
                                    .sig = "v"};
 
@@ -961,8 +961,10 @@ static VNOINLINE uint32_t primary_keyword_parse(Context *c, int kw,
         return builtin_offsetof_build(c, loc);
     }
     if (kw == KW___builtin_types_compatible_p) {
-        static const Builtin tc = {
-            .name = "", .id = CcBuiltinTypesCompatible, .flags = 1, .sig = "i"};
+        static const Builtin tc = {.name = "",
+                                   .id = BuiltinId::TypesCompatible,
+                                   .flags = 1,
+                                   .sig = "i"};
 
         next(c);
         return builtin_call_build(c, &tc, loc);
@@ -986,7 +988,7 @@ static VNOINLINE uint32_t primary_keyword_parse(Context *c, int kw,
     }
     if (kw == KW___builtin_choose_expr) {
         static const Builtin ch = {
-            .name = "", .id = CcBuiltinChooseExpr, .flags = 1, .sig = "i"};
+            .name = "", .id = BuiltinId::ChooseExpr, .flags = 1, .sig = "i"};
 
         next(c);
         return builtin_call_build(c, &ch, loc);

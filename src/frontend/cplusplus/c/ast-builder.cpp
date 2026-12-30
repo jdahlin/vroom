@@ -1000,7 +1000,7 @@ static void ast_builder_builtin_names_init()
 {
     const Builtin *table = builtin_table_get();
     for (uint32_t i = 0; table[i].name; i++)
-        if (table[i].id != CcBuiltinLibrary)
+        if (table[i].id != BuiltinId::Library)
             ast_builder_builtin_names.try_emplace(
                 common::string_key(table[i].name, static_cast<uint32_t>(
                                                       strlen(table[i].name))),
@@ -1101,7 +1101,7 @@ uint32_t ast_builder_builtin_call(Unit *unit, const char *name, size_t length,
     }
     /* the lock-free queries: constants where the size decides, else the
        runtime call */
-    if (b->id == CcBuiltinAtomicLockFree) {
+    if (b->id == BuiltinId::AtomicLockFree) {
         IdList query;
         id_list_init(c, &query);
         for (auto arg : common::vspan(args, count))
@@ -1111,8 +1111,8 @@ uint32_t ast_builder_builtin_call(Unit *unit, const char *name, size_t length,
     /* the typed overflow builtins (__builtin_sadd_overflow, ...): the
        operands converted to the parameters' types, as the parsed call does
        (the C++ front end has checked the arguments' types) */
-    if ((b->id == CcBuiltinAddOverflow || b->id == CcBuiltinSubOverflow ||
-         b->id == CcBuiltinMulOverflow) &&
+    if ((b->id == BuiltinId::AddOverflow || b->id == BuiltinId::SubOverflow ||
+         b->id == BuiltinId::MulOverflow) &&
         b->sig[1] != '.' && count == 3) {
         const Ctype *f = type_at(c, builtin_type(c, b));
         IdList typed;
@@ -1126,12 +1126,12 @@ uint32_t ast_builder_builtin_call(Unit *unit, const char *name, size_t length,
         return builtin_node_new(c, b->id, t, 0, &typed);
     }
     /* the parser's tree of conditionals, as for C */
-    if (b->id == CcBuiltinFpclassify && count == 6)
+    if (b->id == BuiltinId::Fpclassify && count == 6)
         return fpclassify_build(c, args, 0);
     /* the generic bit counts: the operand's precision, lowered from the
        nodes as for C (the C++ front end has checked the arguments) */
-    if ((b->id == CcBuiltinClzg || b->id == CcBuiltinCtzg ||
-         b->id == CcBuiltinPopcountg) &&
+    if ((b->id == BuiltinId::Clzg || b->id == BuiltinId::Ctzg ||
+         b->id == BuiltinId::Popcountg) &&
         count >= 1 && count <= 2) {
         uint32_t fallback = 0;
         if (count == 2)
@@ -1140,8 +1140,8 @@ uint32_t ast_builder_builtin_call(Unit *unit, const char *name, size_t length,
         return builtin_bit_count_lower(c, b->id, conversion_decay(c, args[0]),
                                        fallback, 0);
     }
-    if (b->id == CcBuiltinCpuSupports || b->id == CcBuiltinCpuIs ||
-        b->id == CcBuiltinCpuInit) {
+    if (b->id == BuiltinId::CpuSupports || b->id == BuiltinId::CpuIs ||
+        b->id == BuiltinId::CpuInit) {
         IdList queried;
         id_list_init(c, &queried);
         for (auto arg : common::vspan(args, count))
@@ -1150,8 +1150,8 @@ uint32_t ast_builder_builtin_call(Unit *unit, const char *name, size_t length,
     }
     /* the x86 vector builtins expanded into lanes, as the parsed call does:
        the arguments converted to the signature's types first */
-    if (b->id == CcBuiltinX86Simd || b->id == CcBuiltinX86Instruction ||
-        b->id == CcBuiltinX86Stencil || b->id == CcBuiltinX86Pcmpstr) {
+    if (b->id == BuiltinId::X86Simd || b->id == BuiltinId::X86Instruction ||
+        b->id == BuiltinId::X86Stencil || b->id == BuiltinId::X86Pcmpstr) {
         const Ctype *f = type_at(c, builtin_type(c, b));
         IdList typed;
         id_list_init(c, &typed);
@@ -1161,23 +1161,23 @@ uint32_t ast_builder_builtin_call(Unit *unit, const char *name, size_t length,
                 a = conversion_apply(c, a, c->types.params[f->aux + i]);
             id_list_append(&typed, a);
         }
-        if (b->id == CcBuiltinX86Instruction)
+        if (b->id == BuiltinId::X86Instruction)
             return builtin_x86_instruction_build(c, b, &typed, t, 0);
-        if (b->id == CcBuiltinX86Stencil)
+        if (b->id == BuiltinId::X86Stencil)
             return builtin_x86_stencil_build(c, b, &typed, t, 0);
-        if (b->id == CcBuiltinX86Pcmpstr)
+        if (b->id == BuiltinId::X86Pcmpstr)
             return builtin_x86_pcmpstr_build(c, b, &typed, t, 0);
         return builtin_x86_simd_build(c, b, &typed, t, 0);
     }
-    if (b->id == CcBuiltinIsfpclass && count == 2)
+    if (b->id == BuiltinId::Isfpclass && count == 2)
         return builtin_isfpclass_build(c, b, args, 0);
     IdList list;
     id_list_init(c, &list);
     for (auto arg : common::vspan(args, count))
         id_list_append(&list, arg);
     /* (nan of a string folding does not know: the library's, as C's) */
-    if ((b->id == CcBuiltinNan || b->id == CcBuiltinNanf ||
-         b->id == CcBuiltinNans) &&
+    if ((b->id == BuiltinId::Nan || b->id == BuiltinId::Nanf ||
+         b->id == BuiltinId::Nans) &&
         count == 1) {
         uint32_t n = builtin_node_new(c, b->id, t, 0, &list);
         Value cv{};

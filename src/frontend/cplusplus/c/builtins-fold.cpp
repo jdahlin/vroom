@@ -42,51 +42,51 @@ static int builtin_classify_type(Context *c, AstQualifiedType t)
 
 /* the operation of frontend/builtin-fold.h an integer builtin node is, or
    vfold_none */
-static int builtin_integer_operation(unsigned id)
+static int builtin_integer_operation(BuiltinId id)
 {
     switch (id) {
-    case CcBuiltinClz:
-    case CcBuiltinClzl:
-    case CcBuiltinClzll:
+    case BuiltinId::Clz:
+    case BuiltinId::Clzl:
+    case BuiltinId::Clzll:
         return VfoldClz;
-    case CcBuiltinCtz:
-    case CcBuiltinCtzl:
-    case CcBuiltinCtzll:
+    case BuiltinId::Ctz:
+    case BuiltinId::Ctzl:
+    case BuiltinId::Ctzll:
         return VfoldCtz;
-    case CcBuiltinFfs:
-    case CcBuiltinFfsl:
-    case CcBuiltinFfsll:
+    case BuiltinId::Ffs:
+    case BuiltinId::Ffsl:
+    case BuiltinId::Ffsll:
         return VfoldFfs;
-    case CcBuiltinPopcount:
-    case CcBuiltinPopcountl:
-    case CcBuiltinPopcountll:
+    case BuiltinId::Popcount:
+    case BuiltinId::Popcountl:
+    case BuiltinId::Popcountll:
         return VfoldPopcount;
-    case CcBuiltinParity:
-    case CcBuiltinParityl:
-    case CcBuiltinParityll:
+    case BuiltinId::Parity:
+    case BuiltinId::Parityl:
+    case BuiltinId::Parityll:
         return VfoldParity;
-    case CcBuiltinClrsb:
-    case CcBuiltinClrsbl:
-    case CcBuiltinClrsbll:
+    case BuiltinId::Clrsb:
+    case BuiltinId::Clrsbl:
+    case BuiltinId::Clrsbll:
         return VfoldClrsb;
-    case CcBuiltinBswap16:
-    case CcBuiltinBswap32:
-    case CcBuiltinBswap64:
+    case BuiltinId::Bswap16:
+    case BuiltinId::Bswap32:
+    case BuiltinId::Bswap64:
         return VfoldBswap;
-    case CcBuiltinBitreverse8:
-    case CcBuiltinBitreverse16:
-    case CcBuiltinBitreverse32:
-    case CcBuiltinBitreverse64:
+    case BuiltinId::Bitreverse8:
+    case BuiltinId::Bitreverse16:
+    case BuiltinId::Bitreverse32:
+    case BuiltinId::Bitreverse64:
         return VfoldBitreverse;
-    case CcBuiltinRotl8:
-    case CcBuiltinRotl16:
-    case CcBuiltinRotl32:
-    case CcBuiltinRotl64:
+    case BuiltinId::Rotl8:
+    case BuiltinId::Rotl16:
+    case BuiltinId::Rotl32:
+    case BuiltinId::Rotl64:
         return VfoldRotateLeft;
-    case CcBuiltinRotr8:
-    case CcBuiltinRotr16:
-    case CcBuiltinRotr32:
-    case CcBuiltinRotr64:
+    case BuiltinId::Rotr8:
+    case BuiltinId::Rotr16:
+    case BuiltinId::Rotr32:
+    case BuiltinId::Rotr64:
         return VfoldRotateRight;
     default:
         return VfoldNone;
@@ -100,31 +100,31 @@ static int builtin_integer_operation(unsigned id)
  * call that folds is a constant bound, as in clang (which folds a bound
  * that is not an integer constant expression and says it is an extension).
  */
-bool builtin_is_pure(unsigned id)
+bool builtin_is_pure(BuiltinId id)
 {
     if (builtin_integer_operation(id) != VfoldNone)
         return true;
     switch (id) {
-    case CcBuiltinClassifyType:
-    case CcBuiltinConstantP:
-    case CcBuiltinEhReturnDataRegno:
-    case CcBuiltinExpect:
-    case CcBuiltinExpectProb:
-    case CcBuiltinIsnan:
-    case CcBuiltinIsinf:
-    case CcBuiltinIsinfSign:
-    case CcBuiltinIsfinite:
-    case CcBuiltinIsnormal:
-    case CcBuiltinSignbit:
-    case CcBuiltinIssignaling:
-    case CcBuiltinIsgreater:
-    case CcBuiltinIsgreaterequal:
-    case CcBuiltinIsless:
-    case CcBuiltinIslessequal:
-    case CcBuiltinIslessgreater:
-    case CcBuiltinIsunordered:
-    case CcBuiltinObjectSize:
-    case CcBuiltinDynamicObjectSize:
+    case BuiltinId::ClassifyType:
+    case BuiltinId::ConstantP:
+    case BuiltinId::EhReturnDataRegno:
+    case BuiltinId::Expect:
+    case BuiltinId::ExpectProb:
+    case BuiltinId::Isnan:
+    case BuiltinId::Isinf:
+    case BuiltinId::IsinfSign:
+    case BuiltinId::Isfinite:
+    case BuiltinId::Isnormal:
+    case BuiltinId::Signbit:
+    case BuiltinId::Issignaling:
+    case BuiltinId::Isgreater:
+    case BuiltinId::Isgreaterequal:
+    case BuiltinId::Isless:
+    case BuiltinId::Islessequal:
+    case BuiltinId::Islessgreater:
+    case BuiltinId::Isunordered:
+    case BuiltinId::ObjectSize:
+    case BuiltinId::DynamicObjectSize:
         return true;
     default:
         return false;
@@ -138,9 +138,9 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
 
     v->kind = ValueKind::Integer;
     v->ice = true;
-    switch (x->aux) {
-    case CcBuiltinObjectSize:
-    case CcBuiltinDynamicObjectSize: {
+    switch (x->builtin_id()) {
+    case BuiltinId::ObjectSize:
+    case BuiltinId::DynamicObjectSize: {
         ObjectBound b{};
         if (!constant_eval(c, arg[1], &a) || a.kind != ValueKind::Integer)
             return false;
@@ -169,7 +169,7 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         v->ice = false;
         return true;
     }
-    case CcBuiltinConstantP:
+    case BuiltinId::ConstantP:
         if (constant_eval(c, arg[0], &a) &&
             (a.kind == ValueKind::Integer || a.kind == ValueKind::Float ||
              (a.kind == ValueKind::Address && a.str && a.i == 0)))
@@ -177,21 +177,21 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         else
             v->i = 0;
         return true;
-    case CcBuiltinEhReturnDataRegno:
+    case BuiltinId::EhReturnDataRegno:
         /* the DWARF register number of exception data N: N, for the two
            data registers of x86-64 (rax, rdx) and arm64 (x0, x1) */
         return constant_eval(c, arg[0], v) && v->kind == ValueKind::Integer &&
                (v->i == 0 || v->i == 1);
-    case CcBuiltinExpect:
-    case CcBuiltinExpectProb:
+    case BuiltinId::Expect:
+    case BuiltinId::ExpectProb:
         if (!constant_eval(c, arg[0], v))
             return false;
         v->ice = v->ice && v->kind == ValueKind::Integer;
         return true;
-    case CcBuiltinClassifyType:
+    case BuiltinId::ClassifyType:
         v->i = builtin_classify_type(c, node_at(c, arg[0])->ty);
         return true;
-    case CcBuiltinStrlen: {
+    case BuiltinId::Strlen: {
         uint32_t s = arg[0];
 
         while (node_at(c, s)->op == AstNodeKind::Cast)
@@ -205,16 +205,16 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
 				   the library strlen("...") only folds (const.c) */
         return true;
     }
-    case CcBuiltinHugeVal:
-    case CcBuiltinHugeValf:
-    case CcBuiltinInf:
-    case CcBuiltinInff:
+    case BuiltinId::HugeVal:
+    case BuiltinId::HugeValf:
+    case BuiltinId::Inf:
+    case BuiltinId::Inff:
         v->kind = ValueKind::Float,
         v->f = std::numeric_limits<double>::infinity(), v->ice = false;
         return true;
-    case CcBuiltinNan:
-    case CcBuiltinNanf:
-    case CcBuiltinNans: {
+    case BuiltinId::Nan:
+    case BuiltinId::Nanf:
+    case BuiltinId::Nans: {
         uint32_t n = arg[0];
         while (node_at(c, n)->op == AstNodeKind::Cast)
             n = node_at(c, n)->a;
@@ -232,19 +232,19 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
             p = 52;
         else if (target_is_x86_64(c))
             p = 63;
-        if (!common::softfloat_nan_payload(text, p, x->aux == CcBuiltinNans,
-                                           &v->q))
+        if (!common::softfloat_nan_payload(
+                text, p, x->builtin_id() == BuiltinId::Nans, &v->q))
             return false;
         v->kind = ValueKind::Float, v->ld = true,
         v->f = common::softfloat_to_double(v->q), v->ice = false;
         return true;
     }
-    case CcBuiltinIsnan:
-    case CcBuiltinIsinf:
-    case CcBuiltinIsinfSign:
-    case CcBuiltinIsfinite:
-    case CcBuiltinIsnormal:
-    case CcBuiltinSignbit: {
+    case BuiltinId::Isnan:
+    case BuiltinId::Isinf:
+    case BuiltinId::IsinfSign:
+    case BuiltinId::Isfinite:
+    case BuiltinId::Isnormal:
+    case BuiltinId::Signbit: {
         if (builtin_has_effects(c, arg[0], true) ||
             !constant_eval(c, arg[0], &a) || a.kind != ValueKind::Float)
             return false;
@@ -264,14 +264,14 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         } else {
             minimum = 1;
         }
-        switch (x->aux) {
-        case CcBuiltinIsnan:
+        switch (x->builtin_id()) {
+        case BuiltinId::Isnan:
             v->i = common::softfloat_is_nan(q);
             break;
-        case CcBuiltinIsinf:
+        case BuiltinId::Isinf:
             v->i = common::softfloat_is_infinity(q);
             break;
-        case CcBuiltinIsinfSign: {
+        case BuiltinId::IsinfSign: {
             if (common::softfloat_is_infinity(q)) {
                 if (q >> 127) {
                     v->i = -1;
@@ -282,10 +282,10 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
                 v->i = 0;
             }
         } break;
-        case CcBuiltinIsfinite:
+        case BuiltinId::Isfinite:
             v->i = exponent != 0x7fff;
             break;
-        case CcBuiltinIsnormal:
+        case BuiltinId::Isnormal:
             v->i = exponent >= minimum && exponent != 0x7fff;
             break;
         default:
@@ -295,12 +295,12 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         v->ice = false;
         return true;
     }
-    case CcBuiltinIsgreater:
-    case CcBuiltinIsgreaterequal:
-    case CcBuiltinIsless:
-    case CcBuiltinIslessequal:
-    case CcBuiltinIslessgreater:
-    case CcBuiltinIsunordered: {
+    case BuiltinId::Isgreater:
+    case BuiltinId::Isgreaterequal:
+    case BuiltinId::Isless:
+    case BuiltinId::Islessequal:
+    case BuiltinId::Islessgreater:
+    case BuiltinId::Isunordered: {
         Value b{};
         if (x->c != 2 || builtin_has_effects(c, arg[0], true) ||
             builtin_has_effects(c, arg[1], true) ||
@@ -354,20 +354,20 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
                 b.i, type_is_signed(c, node_at(c, arg[1])->ty), p);
         }
         int order = common::softfloat_compare(l, r);
-        switch (x->aux) {
-        case CcBuiltinIsgreater:
+        switch (x->builtin_id()) {
+        case BuiltinId::Isgreater:
             v->i = order == 1;
             break;
-        case CcBuiltinIsgreaterequal:
+        case BuiltinId::Isgreaterequal:
             v->i = order == 1 || order == 0;
             break;
-        case CcBuiltinIsless:
+        case BuiltinId::Isless:
             v->i = order == -1;
             break;
-        case CcBuiltinIslessequal:
+        case BuiltinId::Islessequal:
             v->i = order == -1 || order == 0;
             break;
-        case CcBuiltinIslessgreater:
+        case BuiltinId::Islessgreater:
             v->i = order == -1 || order == 1;
             break;
         default:
@@ -377,7 +377,7 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         v->ice = false;
         return true;
     }
-    case CcBuiltinIssignaling:
+    case BuiltinId::Issignaling:
         if (!constant_eval(c, arg[0], &a) || a.kind != ValueKind::Float)
             return false;
         if (a.ld) {
@@ -388,42 +388,42 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         }
         v->ice = false;
         return true;
-    case CcBuiltinClz:
-    case CcBuiltinClzl:
-    case CcBuiltinClzll:
-    case CcBuiltinCtz:
-    case CcBuiltinCtzl:
-    case CcBuiltinCtzll:
-    case CcBuiltinFfs:
-    case CcBuiltinFfsl:
-    case CcBuiltinFfsll:
-    case CcBuiltinPopcount:
-    case CcBuiltinPopcountl:
-    case CcBuiltinPopcountll:
-    case CcBuiltinParity:
-    case CcBuiltinParityl:
-    case CcBuiltinParityll:
-    case CcBuiltinBswap16:
-    case CcBuiltinBswap32:
-    case CcBuiltinBswap64:
-    case CcBuiltinBitreverse8:
-    case CcBuiltinBitreverse16:
-    case CcBuiltinBitreverse32:
-    case CcBuiltinBitreverse64:
-    case CcBuiltinRotl8:
-    case CcBuiltinRotl16:
-    case CcBuiltinRotl32:
-    case CcBuiltinRotl64:
-    case CcBuiltinRotr8:
-    case CcBuiltinRotr16:
-    case CcBuiltinRotr32:
-    case CcBuiltinRotr64:
-    case CcBuiltinClrsb:
-    case CcBuiltinClrsbl:
-    case CcBuiltinClrsbll: {
+    case BuiltinId::Clz:
+    case BuiltinId::Clzl:
+    case BuiltinId::Clzll:
+    case BuiltinId::Ctz:
+    case BuiltinId::Ctzl:
+    case BuiltinId::Ctzll:
+    case BuiltinId::Ffs:
+    case BuiltinId::Ffsl:
+    case BuiltinId::Ffsll:
+    case BuiltinId::Popcount:
+    case BuiltinId::Popcountl:
+    case BuiltinId::Popcountll:
+    case BuiltinId::Parity:
+    case BuiltinId::Parityl:
+    case BuiltinId::Parityll:
+    case BuiltinId::Bswap16:
+    case BuiltinId::Bswap32:
+    case BuiltinId::Bswap64:
+    case BuiltinId::Bitreverse8:
+    case BuiltinId::Bitreverse16:
+    case BuiltinId::Bitreverse32:
+    case BuiltinId::Bitreverse64:
+    case BuiltinId::Rotl8:
+    case BuiltinId::Rotl16:
+    case BuiltinId::Rotl32:
+    case BuiltinId::Rotl64:
+    case BuiltinId::Rotr8:
+    case BuiltinId::Rotr16:
+    case BuiltinId::Rotr32:
+    case BuiltinId::Rotr64:
+    case BuiltinId::Clrsb:
+    case BuiltinId::Clrsbl:
+    case BuiltinId::Clrsbll: {
         unsigned bits = 0;
         U128 u = 0, r = 0;
-        int operation = builtin_integer_operation(x->aux);
+        int operation = builtin_integer_operation(x->builtin_id());
 
         if (!constant_eval(c, arg[0], &a) || a.kind != ValueKind::Integer)
             return false;

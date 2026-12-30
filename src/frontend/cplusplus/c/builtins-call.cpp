@@ -63,21 +63,21 @@ static AstQualifiedType type_unqualified_array(Context *c, AstQualifiedType t)
     }
 }
 
-uint32_t builtin_node_new(Context *c, int id, AstQualifiedType ty, uint32_t loc,
-                          const IdList *args)
+uint32_t builtin_node_new(Context *c, BuiltinId id, AstQualifiedType ty,
+                          uint32_t loc, const IdList *args)
 {
-    if (id == CcBuiltinArmRsr && args->size() == 1)
+    if (id == BuiltinId::ArmRsr && args->size() == 1)
         return arm_rsr_body_build(c, (*args)[0], ty, loc);
-    if (id == CcBuiltinThreadPointer && args->empty())
+    if (id == BuiltinId::ThreadPointer && args->empty())
         return thread_pointer_body_build(c, ty, loc);
-    if (id == CcBuiltinFltRounds && args->empty() && target_is_x86_64(c))
+    if (id == BuiltinId::FltRounds && args->empty() && target_is_x86_64(c))
         return flt_rounds_body_build(c, ty, loc);
-    if (id == CcBuiltinReadCycleCounter && args->empty())
+    if (id == BuiltinId::ReadCycleCounter && args->empty())
         return cycle_counter_body_build(c, ty, loc);
     /* A counted pointer has a runtime extent even if its allocation is
 	   unknown. Read the sibling count at the query, not at declaration.
 	   Restrict this lowering to a stable base so no operand effects are lost. */
-    if (id == CcBuiltinDynamicObjectSize && args->size() == 2) {
+    if (id == BuiltinId::DynamicObjectSize && args->size() == 2) {
         uint32_t m = (*args)[0];
         Value mode{};
         while (node_at(c, m)->op == AstNodeKind::Cast)
@@ -109,7 +109,7 @@ uint32_t builtin_node_new(Context *c, int id, AstQualifiedType ty, uint32_t loc,
 
     node_at(c, n)->aux = static_cast<uint16_t>(id);
     if (c->fn &&
-        (id == CcBuiltinObjectSize || id == CcBuiltinDynamicObjectSize))
+        (id == BuiltinId::ObjectSize || id == BuiltinId::DynamicObjectSize))
         c->syms[c->fn].flags |= AstSymbolFlagObjectSizeQuery;
     node_at(c, n)->b = id_list_freeze(c, args);
     node_at(c, n)->c = args->size();
@@ -240,15 +240,15 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         }
     }
     switch (b->id) {
-    case CcBuiltinOsLogFormat:
-    case CcBuiltinOsLogSize:
+    case BuiltinId::OsLogFormat:
+    case BuiltinId::OsLogSize:
         return builtin_os_log_build(c, b->id, loc);
-    case CcBuiltinAtomicLockFree:
+    case BuiltinId::AtomicLockFree:
         return builtin_atomic_lock_free_build(c, b, loc);
-    case CcBuiltinStdcRotl:
-    case CcBuiltinStdcRotr:
+    case BuiltinId::StdcRotl:
+    case BuiltinId::StdcRotr:
         return builtin_rotate_build(c, b, loc);
-    case CcBuiltinLaneGeneric: {
+    case BuiltinId::LaneGeneric: {
         IdList operands;
         builtin_arguments_parse(c, &operands);
         for (auto &operand : operands)
@@ -256,7 +256,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         return lane_generic_build(c, b->name, operands.data(), operands.size(),
                                   loc);
     }
-    case CcBuiltinNondeterministic: {
+    case BuiltinId::Nondeterministic: {
         /* any value of the operand's type: its own */
         IdList operands;
         builtin_arguments_parse(c, &operands);
@@ -267,10 +267,10 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         uint32_t a = conversion_decay(c, operands[0]);
         return conversion_apply(c, a, ast_type_unqualified(node_at(c, a)->ty));
     }
-    case CcBuiltinNontemporalStore:
-    case CcBuiltinNontemporalLoad: {
+    case BuiltinId::NontemporalStore:
+    case BuiltinId::NontemporalLoad: {
         /* the access through the pointer; the cache hint is left out */
-        bool store = b->id == CcBuiltinNontemporalStore;
+        bool store = b->id == BuiltinId::NontemporalStore;
         uint32_t wanted = 1;
         if (store)
             wanted = 2;
@@ -297,29 +297,29 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             c, node_new_operands(c, AstNodeKind::Assign, t, loc, object, value),
             type_basic(AstTypeKind::Void));
     }
-    case CcBuiltinReduceAdd:
-    case CcBuiltinReduceMax:
-    case CcBuiltinReduceMin:
-    case CcBuiltinReduceAnd:
-    case CcBuiltinReduceOr:
-    case CcBuiltinReduceXor: {
+    case BuiltinId::ReduceAdd:
+    case BuiltinId::ReduceMax:
+    case BuiltinId::ReduceMin:
+    case BuiltinId::ReduceAnd:
+    case BuiltinId::ReduceOr:
+    case BuiltinId::ReduceXor: {
         IdList operands;
         builtin_arguments_parse(c, &operands);
         if (operands.size() != 1) {
             builtin_arity_check(c, loc, 1, &operands);
             return node_error_new(c, loc);
         }
-        return vector_reduce(c, static_cast<int>(b->id - CcBuiltinReduceAdd),
+        return vector_reduce(c, static_cast<int>(b->id - BuiltinId::ReduceAdd),
                              conversion_decay(c, operands[0]), loc);
     }
-    case CcBuiltinElementwiseAbs:
+    case BuiltinId::ElementwiseAbs:
         return builtin_elementwise_abs_build(c, b, loc);
-    case CcBuiltinElementwiseMin:
-    case CcBuiltinElementwiseMax:
-    case CcBuiltinElementwiseAddSat:
-    case CcBuiltinElementwiseSubSat:
+    case BuiltinId::ElementwiseMin:
+    case BuiltinId::ElementwiseMax:
+    case BuiltinId::ElementwiseAddSat:
+    case BuiltinId::ElementwiseSubSat:
         return builtin_elementwise_minmax_build(c, b, loc);
-    case CcBuiltinChooseExpr: {
+    case BuiltinId::ChooseExpr: {
         uint32_t cond = 0, x = 0, y = 0;
         I128 v = 0;
 
@@ -339,7 +339,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         }
         return y;
     }
-    case CcBuiltinTypesCompatible: {
+    case BuiltinId::TypesCompatible: {
         AstQualifiedType a = 0, t = 0;
 
         token_expect(c, lex::LexTokenLeftParen, "'('");
@@ -353,9 +353,9 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
                                type_unqualified_array(c, t)),
             type_basic(AstTypeKind::Int), loc);
     }
-    case CcBuiltinOffsetof:
+    case BuiltinId::Offsetof:
         return builtin_offsetof_build(c, loc);
-    case CcBuiltinVaArg: {
+    case BuiltinId::VaArg: {
         uint32_t ap = 0, n = 0, first_bound = 0;
 
         token_expect(c, lex::LexTokenLeftParen, "'('");
@@ -368,7 +368,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         node_at(c, n)->a = ap;
         return vla_bounds_capture(c, t, first_bound, n, loc);
     }
-    case CcBuiltinConstantP: {
+    case BuiltinId::ConstantP: {
 
         c->unevaluated++, c->bcp++; /* (clang: what it names is used) */
         builtin_arguments_parse(c, &args);
@@ -381,38 +381,38 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
                                       loc, &args);
         return n;
     }
-    case CcBuiltinAtomicLoadN:
-    case CcBuiltinAtomicStoreN:
-    case CcBuiltinAtomicExchangeN:
-    case CcBuiltinAtomicCmpxchgN:
-    case CcBuiltinAtomicLoad:
-    case CcBuiltinAtomicStore:
-    case CcBuiltinAtomicExchange:
-    case CcBuiltinAtomicCmpxchg:
-    case CcBuiltinAtomicFetchAdd:
-    case CcBuiltinAtomicFetchSub:
-    case CcBuiltinAtomicFetchAnd:
-    case CcBuiltinAtomicFetchOr:
-    case CcBuiltinAtomicFetchXor:
-    case CcBuiltinAtomicAddFetch:
-    case CcBuiltinAtomicSubFetch:
-    case CcBuiltinAtomicAndFetch:
-    case CcBuiltinAtomicOrFetch:
-    case CcBuiltinAtomicXorFetch:
-    case CcBuiltinAtomicFetchNand:
-    case CcBuiltinAtomicFetchMax:
-    case CcBuiltinAtomicFetchMin:
-    case CcBuiltinAtomicNandFetch:
-    case CcBuiltinAtomicMaxFetch:
-    case CcBuiltinAtomicMinFetch:
-    case CcBuiltinAtomicTestAndSet:
-    case CcBuiltinAtomicClear:
-    case CcBuiltinSyncValCas:
-    case CcBuiltinSyncBoolCas:
-    case CcBuiltinSyncLockRelease:
-    case CcBuiltinSyncSynchronize:
+    case BuiltinId::AtomicLoadN:
+    case BuiltinId::AtomicStoreN:
+    case BuiltinId::AtomicExchangeN:
+    case BuiltinId::AtomicCmpxchgN:
+    case BuiltinId::AtomicLoad:
+    case BuiltinId::AtomicStore:
+    case BuiltinId::AtomicExchange:
+    case BuiltinId::AtomicCmpxchg:
+    case BuiltinId::AtomicFetchAdd:
+    case BuiltinId::AtomicFetchSub:
+    case BuiltinId::AtomicFetchAnd:
+    case BuiltinId::AtomicFetchOr:
+    case BuiltinId::AtomicFetchXor:
+    case BuiltinId::AtomicAddFetch:
+    case BuiltinId::AtomicSubFetch:
+    case BuiltinId::AtomicAndFetch:
+    case BuiltinId::AtomicOrFetch:
+    case BuiltinId::AtomicXorFetch:
+    case BuiltinId::AtomicFetchNand:
+    case BuiltinId::AtomicFetchMax:
+    case BuiltinId::AtomicFetchMin:
+    case BuiltinId::AtomicNandFetch:
+    case BuiltinId::AtomicMaxFetch:
+    case BuiltinId::AtomicMinFetch:
+    case BuiltinId::AtomicTestAndSet:
+    case BuiltinId::AtomicClear:
+    case BuiltinId::SyncValCas:
+    case BuiltinId::SyncBoolCas:
+    case BuiltinId::SyncLockRelease:
+    case BuiltinId::SyncSynchronize:
         return builtin_atomic_build(c, b, loc);
-    case CcBuiltinComplex: {
+    case BuiltinId::Complex: {
         builtin_arguments_parse(c, &args);
         if (args.size() != 2) {
             builtin_arity_check(c, loc, 2, &args);
@@ -446,9 +446,9 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             lowering_sequence(
                 c, p1, complex_node_new(c, type_complex(c, t), re, im, loc)));
     }
-    case CcBuiltinConj:
-    case CcBuiltinCreal:
-    case CcBuiltinCimag: {
+    case BuiltinId::Conj:
+    case BuiltinId::Creal:
+    case BuiltinId::Cimag: {
         AstQualifiedType ct =
             type_complex(c, builtin_signature_type(c, b->sig[0]));
 
@@ -458,15 +458,15 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
         }
         uint32_t a = conversion_apply(c, node_rvalue(c, args[0]), ct);
-        if (b->id == CcBuiltinConj)
+        if (b->id == BuiltinId::Conj)
             return complex_unary(c, lex::LexTokenTilde, a, loc);
-        return node_rvalue(c, complex_part(c, a, b->id == CcBuiltinCimag));
+        return node_rvalue(c, complex_part(c, a, b->id == BuiltinId::Cimag));
     }
-    case CcBuiltinClzg:
-    case CcBuiltinCtzg:
-    case CcBuiltinPopcountg:
+    case BuiltinId::Clzg:
+    case BuiltinId::Ctzg:
+    case BuiltinId::Popcountg:
         return builtin_bit_count_generic(c, b->id, loc);
-    case CcBuiltinCountedByRef: {
+    case BuiltinId::CountedByRef: {
 
         builtin_arguments_parse(c, &args);
         uint32_t m = !args.empty() ? args[0] : 0;
@@ -487,13 +487,13 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         break;
     }
     builtin_arguments_parse(c, &args);
-    if (b->id == CcBuiltinX86Addcarry)
+    if (b->id == BuiltinId::X86Addcarry)
         return builtin_x86_addcarry_build(c, b, &args, loc);
     /* MSVC's __va_start takes the va_list's address: the operand is the list itself */
     if (!strcmp(b->name, "__va_start") && !args.empty() &&
         c->nodes[args[0]].op == AstNodeKind::Address)
         args[0] = c->nodes[args[0]].a;
-    if (b->id == CcBuiltinVaStart &&
+    if (b->id == BuiltinId::VaStart &&
         !strcmp(b->name, "__builtin_c23_va_start") && args.size() > 2) {
         builtin_arity_check(c, loc, 2, &args);
         return node_error_new(c, loc);
@@ -506,7 +506,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
     }
     /* (clang's err_ms_va_start_used_in_sysv_function: the Microsoft
        va_list starts only in a function of Microsoft's convention) */
-    if (b->id == CcBuiltinVaStart && c->fn &&
+    if (b->id == BuiltinId::VaStart && c->fn &&
         !strcmp(b->name, "__builtin_ms_va_start") &&
         func_abi(c, c->syms[c->fn].ty) != FunctionAbi::Ms) {
         report_error(c, loc,
@@ -523,7 +523,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
 
             if (i < np)
                 a = conversion_apply(c, a, c->types.params[f->aux + i]);
-            else if (b->id == CcBuiltinLibrary) {
+            else if (b->id == BuiltinId::Library) {
                 /* the variable part of __builtin_printf and the _chk
 				   forms: default argument promotions, as a call */
                 a = node_rvalue(c, a);
@@ -536,36 +536,36 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         if (args.size() < np ||
             (args.size() > np && !(f->flags & AstTypeFlagVariadic)))
             builtin_arity_check(c, loc, np, &args);
-        if (b->id == CcBuiltinArmFp16Add || b->id == CcBuiltinArmFp16Sub) {
+        if (b->id == BuiltinId::ArmFp16Add || b->id == BuiltinId::ArmFp16Sub) {
             if (!pp::target_is_arm64(c->o->target)) {
                 report_error(c, loc, "builtin '%s' requires AArch64", b->name);
                 return node_error_new(c, loc);
             }
             if (args.size() != 2)
                 return node_error_new(c, loc);
-            int op = b->id == CcBuiltinArmFp16Add ? lex::LexTokenPlus
-                                                  : lex::LexTokenMinus;
+            int op = b->id == BuiltinId::ArmFp16Add ? lex::LexTokenPlus
+                                                    : lex::LexTokenMinus;
             return node_binary_new(c, op, rt, args[0], args[1], loc);
         }
-        if (b->id == CcBuiltinCpuSupports || b->id == CcBuiltinCpuIs ||
-            b->id == CcBuiltinCpuInit)
+        if (b->id == BuiltinId::CpuSupports || b->id == BuiltinId::CpuIs ||
+            b->id == BuiltinId::CpuInit)
             return builtin_x86_cpu_build(c, b, &args, loc);
-        if (b->id == CcBuiltinX86Pcmpstr)
+        if (b->id == BuiltinId::X86Pcmpstr)
             return builtin_x86_pcmpstr_build(c, b, &args, rt, loc);
-        if (b->id == CcBuiltinX86Instruction)
+        if (b->id == BuiltinId::X86Instruction)
             return builtin_x86_instruction_build(c, b, &args, rt, loc);
-        if (b->id == CcBuiltinWasm)
+        if (b->id == BuiltinId::Wasm)
             return builtin_wasm_build(c, b, &args, rt, loc);
-        if (b->id == CcBuiltinWasmFunctionTest)
+        if (b->id == BuiltinId::WasmFunctionTest)
             return builtin_wasm_function_test_build(c, &args, rt, loc);
-        if (b->id == CcBuiltinX86Stencil)
+        if (b->id == BuiltinId::X86Stencil)
             return builtin_x86_stencil_build(c, b, &args, rt, loc);
-        if (b->id == CcBuiltinX86Simd)
+        if (b->id == BuiltinId::X86Simd)
             return builtin_x86_simd_build(c, b, &args, rt, loc);
         switch (b->id) {
-        case CcBuiltinAddOverflow:
-        case CcBuiltinSubOverflow:
-        case CcBuiltinMulOverflow:
+        case BuiltinId::AddOverflow:
+        case BuiltinId::SubOverflow:
+        case BuiltinId::MulOverflow:
             if (args.size() != 3 ||
                 !type_is_pointer(c, node_at(c, args[2])->ty))
                 report_error(
@@ -575,7 +575,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
                     args.size() == 3 ? tyname(c, node_at(c, args[2])->ty)
                                      : "void");
             break;
-        case CcBuiltinLongjmp: {
+        case BuiltinId::Longjmp: {
             I128 value = 0;
             if (args.size() == 2 &&
                 (!constant_integer(c, args[1], &value) || value != 1))
@@ -584,20 +584,20 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
                              "be the constant integer 1");
             break;
         }
-        case CcBuiltinAddc:
-        case CcBuiltinSubc:
+        case BuiltinId::Addc:
+        case BuiltinId::Subc:
             if (args.size() == 4)
                 args[3] = builtin_pointer_argument(c, args[3], rt, 3, loc);
             break;
-        case CcBuiltinIsnan:
-        case CcBuiltinIsinf:
-        case CcBuiltinIsfinite:
-        case CcBuiltinSignbit:
-        case CcBuiltinIsnormal:
-        case CcBuiltinIsinfSign:
-        case CcBuiltinFpclassify:
+        case BuiltinId::Isnan:
+        case BuiltinId::Isinf:
+        case BuiltinId::Isfinite:
+        case BuiltinId::Signbit:
+        case BuiltinId::Isnormal:
+        case BuiltinId::IsinfSign:
+        case BuiltinId::Fpclassify:
             break;
-        case CcBuiltinIssignaling:
+        case BuiltinId::Issignaling:
             if (args.size() != 1) {
                 builtin_arity_check(c, loc, 1, &args);
                 return node_error_new(c, loc);
@@ -611,9 +611,11 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
                 return node_error_new(c, loc);
             }
             break;
+        default:
+            break;
         }
-        if (b->id == CcBuiltinStrlen || b->id == CcBuiltinNan ||
-            b->id == CcBuiltinNanf || b->id == CcBuiltinNans) {
+        if (b->id == BuiltinId::Strlen || b->id == BuiltinId::Nan ||
+            b->id == BuiltinId::Nanf || b->id == BuiltinId::Nans) {
             /* Fold known strings/payloads; otherwise emit the library call. */
             if (args.size() != 1)
                 return node_error_new(c, loc);
@@ -624,21 +626,21 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
                 (cv.kind == ValueKind::Integer || cv.kind == ValueKind::Float))
                 return n;
         }
-        if (b->id == CcBuiltinLibrary && !c->o->no_builtin &&
+        if (b->id == BuiltinId::Library && !c->o->no_builtin &&
             !library_builtin_is_disabled(c->o, "strncmp", 7) &&
             !strcmp(b->name, "__builtin_strncmp")) {
             uint32_t folded = builtin_strncmp_zero_fold(c, &args, loc);
             if (folded)
                 return folded;
         }
-        if (b->id == CcBuiltinLibrary && args.size() == 1) {
+        if (b->id == BuiltinId::Library && args.size() == 1) {
             /* (__builtin_abs is computed whatever -fno-builtin says) */
             uint32_t absolute = builtin_abs_build(
                 c, b->name + 10, strlen(b->name + 10), args[0], loc);
             if (absolute)
                 return absolute;
         }
-        if (b->id == CcBuiltinLibrary) {
+        if (b->id == BuiltinId::Library) {
             uint32_t result = builtin_fp_sign_build(
                 c, b->name + 10, strlen(b->name + 10), ft, &args, loc);
             if (!result)
@@ -647,9 +649,9 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             if (result)
                 return result;
         }
-        if (b->id == CcBuiltinLibrary || b->id == CcBuiltinStrlen ||
-            b->id == CcBuiltinNan || b->id == CcBuiltinNanf ||
-            b->id == CcBuiltinNans) {
+        if (b->id == BuiltinId::Library || b->id == BuiltinId::Strlen ||
+            b->id == BuiltinId::Nan || b->id == BuiltinId::Nanf ||
+            b->id == BuiltinId::Nans) {
             /* a call to the library function the builtin names */
             return builtin_library_call_build(c, b, ft, rt, &args, loc);
         }

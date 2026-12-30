@@ -124,7 +124,7 @@ bool walk_expression_is_constant_t(CodegenContext *e, uint32_t n);
 template <class Target>
 static CodegenValue walk_float_class_emit_t(CodegenContext *e, uint32_t n);
 template <class Target>
-static CodegenValue walk_float_class_test_t(CodegenContext *e, int bi,
+static CodegenValue walk_float_class_test_t(CodegenContext *e, cc::BuiltinId bi,
                                             cc::AstQualifiedType t, int64_t sl);
 template <class Target>
 static CodegenValue walk_float_constant_t(CodegenContext *e,

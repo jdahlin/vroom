@@ -723,10 +723,13 @@ bool constexpr_initializer_is_ok(Context *c, uint32_t n)
                constexpr_initializer_is_ok(c, x->b);
     case AstNodeKind::Builtin:
         return constant_eval(c, n, &v) &&
-               (v.ice || x->aux == CcBuiltinInf || x->aux == CcBuiltinInff ||
-                x->aux == CcBuiltinHugeVal || x->aux == CcBuiltinHugeValf ||
-                x->aux == CcBuiltinNan || x->aux == CcBuiltinNanf ||
-                x->aux == CcBuiltinNans);
+               (v.ice || x->builtin_id() == BuiltinId::Inf ||
+                x->builtin_id() == BuiltinId::Inff ||
+                x->builtin_id() == BuiltinId::HugeVal ||
+                x->builtin_id() == BuiltinId::HugeValf ||
+                x->builtin_id() == BuiltinId::Nan ||
+                x->builtin_id() == BuiltinId::Nanf ||
+                x->builtin_id() == BuiltinId::Nans);
     default:
         return false;
     }

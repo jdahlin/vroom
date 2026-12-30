@@ -37,7 +37,7 @@ uint32_t vector_convert_node(Context *c, AstQualifiedType rt, uint32_t a,
     IdList args;
     id_list_init(c, &args);
     id_list_append(&args, a);
-    return builtin_node_new(c, CcBuiltinConvertvector, rt, loc, &args);
+    return builtin_node_new(c, BuiltinId::Convertvector, rt, loc, &args);
 }
 
 /* a fresh automatic variable holding value; *init is its initialization */
@@ -207,7 +207,7 @@ uint32_t builtin_vector_build(Context *c, bool shuffle, uint32_t loc)
             rt =
                 type_vector(c, et, static_cast<uint32_t>(k * type_size(c, et)));
     }
-    return builtin_node_new(c, CcBuiltinShufflevector, rt, loc, &args);
+    return builtin_node_new(c, BuiltinId::Shufflevector, rt, loc, &args);
 }
 
 /* SSE operations expressed in ordinary vector lanes, preserving argument
@@ -361,7 +361,8 @@ bool builtin_has_effects(Context *c, uint32_t n, bool load)
     }
     case AstNodeKind::Builtin:
     case AstNodeKind::Call: {
-        if (x->op == AstNodeKind::Builtin && x->aux == CcBuiltinConstantP)
+        if (x->op == AstNodeKind::Builtin &&
+            x->builtin_id() == BuiltinId::ConstantP)
             return false;
         Value value{};
         if (!eval(c, n, &value))
@@ -641,8 +642,8 @@ uint32_t builtin_elementwise_minmax_build(Context *c, const Builtin *b,
         builtin_arity_check(c, loc, 2, &args);
         return node_error_new(c, loc);
     }
-    if (target_is_x86_64(c) && (b->id == CcBuiltinElementwiseMin ||
-                                b->id == CcBuiltinElementwiseMax)) {
+    if (target_is_x86_64(c) && (b->id == BuiltinId::ElementwiseMin ||
+                                b->id == BuiltinId::ElementwiseMax)) {
         uint32_t values[2] = {conversion_decay(c, args[0]),
                               conversion_decay(c, args[1])};
         AstQualifiedType t = node_at(c, values[0])->ty;
@@ -651,12 +652,12 @@ uint32_t builtin_elementwise_minmax_build(Context *c, const Builtin *b,
         if (!type_is_integer(c, t))
             return lane_generic_build(c, b->name, values, 2, loc);
     }
-    if (b->id == CcBuiltinElementwiseAddSat ||
-        b->id == CcBuiltinElementwiseSubSat)
-        return vector_saturate(c, b->id == CcBuiltinElementwiseSubSat,
+    if (b->id == BuiltinId::ElementwiseAddSat ||
+        b->id == BuiltinId::ElementwiseSubSat)
+        return vector_saturate(c, b->id == BuiltinId::ElementwiseSubSat,
                                conversion_decay(c, args[0]),
                                conversion_decay(c, args[1]), loc);
-    return vector_minmax(c, b->id == CcBuiltinElementwiseMax,
+    return vector_minmax(c, b->id == BuiltinId::ElementwiseMax,
                          conversion_decay(c, args[0]),
                          conversion_decay(c, args[1]), loc);
 }
@@ -697,7 +698,7 @@ uint32_t vector_wasm_operator(Context *c, const char *name,
     id_list_append(&args,
                    node_integer_new(c, found - frontend::wasm_builtins.data(),
                                     type_basic(AstTypeKind::Int), loc));
-    return builtin_node_new(c, CcBuiltinWasm, vt, loc, &args);
+    return builtin_node_new(c, BuiltinId::Wasm, vt, loc, &args);
 }
 
 /* value held in an automatic temporary: *pre assigns it, the result reads it */
@@ -738,7 +739,7 @@ static uint32_t vector_pick(Context *c, AstQualifiedType rt, uint32_t a,
         id_list_append(
             &list,
             node_integer_new(c, indice, type_basic(AstTypeKind::Int), loc));
-    return builtin_node_new(c, CcBuiltinShufflevector, rt, loc, &list);
+    return builtin_node_new(c, BuiltinId::Shufflevector, rt, loc, &list);
 }
 
 static uint32_t vector_widen_half_build(Context *c, AstQualifiedType rt,
@@ -747,7 +748,7 @@ static uint32_t vector_widen_half_build(Context *c, AstQualifiedType rt,
     const struct Node *x = node_at(c, node);
 
     if (!target_is_x86_64(c) || x->op != AstNodeKind::Builtin ||
-        x->aux != CcBuiltinShufflevector || x->c < 2)
+        x->builtin_id() != BuiltinId::Shufflevector || x->c < 2)
         return 0;
     uint32_t first = c->lists[x->b];
     uint32_t second = c->lists[x->b + 1];
@@ -1115,7 +1116,7 @@ bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
         IdList one;
         id_list_init(c, &one);
         id_list_append(&one, (*args)[0]);
-        *out = builtin_node_new(c, CcBuiltinConvertvector, rt, loc, &one);
+        *out = builtin_node_new(c, BuiltinId::Convertvector, rt, loc, &one);
         return true;
     }
     if (!strcmp(name, "cvttpd2dq")) {
@@ -1125,7 +1126,7 @@ bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
         id_list_append(&one, (*args)[0]);
         uint32_t pre = 0;
         uint32_t narrowed = vector_hold(
-            c, builtin_node_new(c, CcBuiltinConvertvector, pair, loc, &one),
+            c, builtin_node_new(c, BuiltinId::Convertvector, pair, loc, &one),
             pair, &pre, loc);
         for (int i = 0; i < 4; i++)
             idx[static_cast<size_t>(i)] = i;

@@ -14,27 +14,27 @@ namespace cc
 {
 
 /* A fixed-width bit operation used by the generic forms. */
-static uint32_t builtin_bit_count_fixed(Context *c, int id, uint32_t x,
+static uint32_t builtin_bit_count_fixed(Context *c, BuiltinId id, uint32_t x,
                                         bool wide, uint32_t loc)
 {
     IdList args;
-    int fid = 0;
-    if (id == CcBuiltinClzg) {
+    BuiltinId fid{};
+    if (id == BuiltinId::Clzg) {
         if (wide) {
-            fid = CcBuiltinClzll;
+            fid = BuiltinId::Clzll;
         } else {
-            fid = CcBuiltinClz;
+            fid = BuiltinId::Clz;
         }
-    } else if (id == CcBuiltinCtzg) {
+    } else if (id == BuiltinId::Ctzg) {
         if (wide) {
-            fid = CcBuiltinCtzll;
+            fid = BuiltinId::Ctzll;
         } else {
-            fid = CcBuiltinCtz;
+            fid = BuiltinId::Ctz;
         }
     } else if (wide) {
-        fid = CcBuiltinPopcountll;
+        fid = BuiltinId::Popcountll;
     } else {
-        fid = CcBuiltinPopcount;
+        fid = BuiltinId::Popcount;
     }
     id_list_init(c, &args);
     id_list_append(&args, x);
@@ -64,7 +64,7 @@ void lowering_statement_append(Context *c, IdList *body, uint32_t n,
                    statement_new(c, AstNodeKind::Expression, loc, n, 0, 0));
 }
 
-uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
+uint32_t builtin_bit_count_bitint(Context *c, BuiltinId id, uint32_t x,
                                   uint32_t fallback, unsigned bits,
                                   uint32_t loc)
 {
@@ -74,15 +74,15 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
         unsigned count = 0, words = (bits + 31) / 32;
         bool nonzero = false;
         for (unsigned j = 0; j < words; j++) {
-            unsigned i = id == CcBuiltinClzg ? words - 1 - j : j;
+            unsigned i = id == BuiltinId::Clzg ? words - 1 - j : j;
             uint32_t w = c->lists[cv.big + i];
             if (i == words - 1 && (bits & 31))
                 w &= UINT32_MAX >> (32 - (bits & 31));
             nonzero |= w != 0;
-            if (id == CcBuiltinPopcountg)
+            if (id == BuiltinId::Popcountg)
                 count += static_cast<unsigned>(std::popcount(w));
             else if (w) {
-                count += id == CcBuiltinClzg
+                count += id == BuiltinId::Clzg
                              ? static_cast<unsigned int>(std::countl_zero(w))
                              : static_cast<unsigned int>(std::countr_zero(w));
                 break;
@@ -91,7 +91,7 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
         }
         if (!nonzero && fallback)
             return fallback;
-        if (id == CcBuiltinClzg)
+        if (id == BuiltinId::Clzg)
             count -= words * 32 - bits;
         return lowering_sequence(
             c, fallback,
@@ -112,7 +112,7 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
         node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc), loc);
     uint32_t index = lowering_local_new(
         c, &body, type_basic(AstTypeKind::Int),
-        node_integer_new(c, id == CcBuiltinClzg ? limbs - 1 : 0,
+        node_integer_new(c, id == BuiltinId::Clzg ? limbs - 1 : 0,
                          type_basic(AstTypeKind::Int), loc),
         loc);
     uint32_t address = node_new(c, AstNodeKind::Address,
@@ -142,7 +142,7 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
         c, &loop, type_basic(AstTypeKind::UnsignedLongLong), word, loc);
     uint32_t count =
         builtin_bit_count_fixed(c, id, node_rvalue(c, word), true, loc);
-    if (id == CcBuiltinPopcountg) {
+    if (id == BuiltinId::Popcountg) {
         lowering_statement_append(
             c, &loop,
             assignment_build(c, lex::LexTokenPlus, result, count, loc), loc);
@@ -167,14 +167,15 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
     lowering_statement_append(
         c, &loop,
         assignment_build(
-            c, id == CcBuiltinClzg ? lex::LexTokenMinus : lex::LexTokenPlus,
+            c, id == BuiltinId::Clzg ? lex::LexTokenMinus : lex::LexTokenPlus,
             index, node_integer_new(c, 1, type_basic(AstTypeKind::Int), loc),
             loc),
         loc);
     uint32_t cond = binary_build(
-        c, id == CcBuiltinClzg ? lex::LexTokenGreaterEqual : lex::LexTokenLess,
+        c,
+        id == BuiltinId::Clzg ? lex::LexTokenGreaterEqual : lex::LexTokenLess,
         node_rvalue(c, index),
-        node_integer_new(c, id == CcBuiltinClzg ? 0 : limbs,
+        node_integer_new(c, id == BuiltinId::Clzg ? 0 : limbs,
                          type_basic(AstTypeKind::Int), loc),
         loc);
     uint32_t block = statement_new(c, AstNodeKind::Block, loc, 0,
@@ -182,7 +183,7 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
     id_list_append(&body,
                    statement_new(c, AstNodeKind::While, loc, cond, block, 0));
     uint32_t out = node_rvalue(c, result);
-    if (id == CcBuiltinClzg && (bits & 63))
+    if (id == BuiltinId::Clzg && (bits & 63))
         out = binary_build(c, lex::LexTokenMinus, out,
                            node_integer_new(c, limbs * 64 - bits,
                                             type_basic(AstTypeKind::Int), loc),
@@ -206,13 +207,13 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
 /* Generic bit counts use the operand's precision, without integer promotion.
  * Save effectful operands before selecting a half or the zero fallback; both
  * arguments to a builtin call are evaluated even when the fallback is unused. */
-uint32_t builtin_bit_count_generic(Context *c, int id, uint32_t loc)
+uint32_t builtin_bit_count_generic(Context *c, BuiltinId id, uint32_t loc)
 {
     IdList args;
     uint32_t x = 0, fb = 0;
 
     unsigned maxargs = 2;
-    if (id == CcBuiltinPopcountg)
+    if (id == BuiltinId::Popcountg)
         maxargs = 1;
     builtin_arguments_parse(c, &args);
     if (args.empty() || args.size() > maxargs) {
@@ -243,8 +244,8 @@ uint32_t builtin_bit_count_generic(Context *c, int id, uint32_t loc)
 
 /* the generic bit count of x (an unsigned integer, decayed), fb its value for 0 (0: none; an int), from
    nodes: C's builtin call above, C++'s */
-uint32_t builtin_bit_count_lower(Context *c, int id, uint32_t x, uint32_t fb,
-                                 uint32_t loc)
+uint32_t builtin_bit_count_lower(Context *c, BuiltinId id, uint32_t x,
+                                 uint32_t fb, uint32_t loc)
 {
     AstQualifiedType xt = ast_type_unqualified(node_at(c, x)->ty);
     unsigned bits = type_kind(c, xt) == AstTypeKind::Bool
@@ -274,12 +275,12 @@ uint32_t builtin_bit_count_lower(Context *c, int id, uint32_t x, uint32_t fb,
             type_basic(AstTypeKind::UnsignedLongLong));
         uint32_t low = builtin_bit_count_fixed(c, id, lo, true, loc);
         uint32_t high = builtin_bit_count_fixed(c, id, hi, true, loc);
-        if (id == CcBuiltinPopcountg)
+        if (id == BuiltinId::Popcountg)
             r = binary_build(c, lex::LexTokenPlus, low, high, loc);
         else {
-            uint32_t first = id == CcBuiltinClzg ? hi : lo;
-            uint32_t count = id == CcBuiltinClzg ? high : low;
-            uint32_t other = id == CcBuiltinClzg ? low : high;
+            uint32_t first = id == BuiltinId::Clzg ? hi : lo;
+            uint32_t count = id == BuiltinId::Clzg ? high : low;
+            uint32_t other = id == BuiltinId::Clzg ? low : high;
             uint32_t cond = binary_build(
                 c, lex::LexTokenExclamationEqual, first,
                 node_integer_new(
@@ -300,7 +301,7 @@ uint32_t builtin_bit_count_lower(Context *c, int id, uint32_t x, uint32_t fb,
                                    : AstTypeKind::UnsignedInt));
         r = builtin_bit_count_fixed(c, id, w, width == 64, loc);
     }
-    if (id == CcBuiltinClzg && bits < width)
+    if (id == BuiltinId::Clzg && bits < width)
         r = binary_build(c, lex::LexTokenMinus, r,
                          node_integer_new(c, width - bits,
                                           type_basic(AstTypeKind::Int), loc),
@@ -372,7 +373,7 @@ uint32_t builtin_rotate_build(Context *c, const Builtin *b, uint32_t loc)
         c, lex::LexTokenPercent, reverse,
         node_integer_new(c, bits, type_basic(AstTypeKind::UnsignedInt), loc),
         loc);
-    bool left = b->id == CcBuiltinStdcRotl;
+    bool left = b->id == BuiltinId::StdcRotl;
     uint32_t a = binary_build(
         c, left ? lex::LexTokenLessLess : lex::LexTokenGreaterGreater,
         node_rvalue(c, x), node_rvalue(c, n), loc);

@@ -92,7 +92,8 @@ static bool em_control_int(CodegenContext *e, uint32_t n,
     case cc::AstNodeKind::Call:
         return em_const_strcmp(c, n, out);
     case cc::AstNodeKind::Builtin:
-        if (x->aux != cc::CcBuiltinConstantP || !constant_p || x->c != 1)
+        if (x->builtin_id() != cc::BuiltinId::ConstantP || !constant_p ||
+            x->c != 1)
             return false;
         a = constant_p(e, c->lists[x->b]);
         if (a < 0)

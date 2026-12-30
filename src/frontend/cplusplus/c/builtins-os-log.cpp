@@ -25,12 +25,12 @@ static uint32_t builtin_os_log_argument(Context *c, uint32_t a)
     return a;
 }
 
-uint32_t builtin_os_log_build(Context *c, int id, uint32_t loc)
+uint32_t builtin_os_log_build(Context *c, BuiltinId id, uint32_t loc)
 {
     IdList args;
     builtin_arguments_parse(c, &args);
     unsigned first = 0;
-    if (id == CcBuiltinOsLogFormat) {
+    if (id == BuiltinId::OsLogFormat) {
         first = 1;
     } else {
         first = 0;
@@ -61,7 +61,7 @@ uint32_t builtin_os_log_build(Context *c, int id, uint32_t loc)
         if (item.argument >= 0)
             item.size = static_cast<uint8_t>(
                 type_size(c, node_at(c, va[item.argument])->ty));
-    if (id == CcBuiltinOsLogSize)
+    if (id == BuiltinId::OsLogSize)
         return node_integer_new(c, layout.bytes(), c->t_size, loc);
 
     /* ({ unsigned char *p = buf; p[0] = summary; ...; *(T *)(p + k) = arg; ...; (void *)p; }) */

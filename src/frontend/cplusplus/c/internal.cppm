@@ -561,7 +561,7 @@ using IdList =
 
 struct Builtin {
     const char *name;
-    uint8_t id;
+    BuiltinId id;
     uint8_t flags; /* bit 0: constexpr; upper bits: library_flags */
     const char
         *sig;     /* return type then parameters; '.' variadic (see sigtype) */
@@ -590,12 +590,12 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
 bool builtin_is_atomic(const Builtin *b);
 void builtin_atomic_shape(const Builtin *b, int *written, int *result);
 uint32_t builtin_rotate_build(Context *c, const Builtin *b, uint32_t loc);
-uint32_t builtin_bit_count_generic(Context *c, int id, uint32_t loc);
-uint32_t builtin_bit_count_lower(Context *c, int id, uint32_t x, uint32_t fb,
-                                 uint32_t loc);
+uint32_t builtin_bit_count_generic(Context *c, BuiltinId id, uint32_t loc);
+uint32_t builtin_bit_count_lower(Context *c, BuiltinId id, uint32_t x,
+                                 uint32_t fb, uint32_t loc);
 bool builtin_object_size_pointer_bound(Context *c, uint32_t n, ObjectBound *b,
                                        unsigned depth, unsigned mode);
-uint32_t builtin_os_log_build(Context *c, int id, uint32_t loc);
+uint32_t builtin_os_log_build(Context *c, BuiltinId id, uint32_t loc);
 void builtin_arity_check(Context *c, uint32_t loc, unsigned want,
                          const IdList *args);
 AstQualifiedType builtin_signature_type(Context *c, char ch);
@@ -826,8 +826,8 @@ inline bool type_kind_is_float(AstTypeKind k);
 bool type_is_integer(Context *c, AstQualifiedType t);
 bool type_is_bitint(Context *c, AstQualifiedType t);
 uint32_t bitint_float_cast_build(Context *, uint32_t, AstQualifiedType);
-uint32_t builtin_bit_count_bitint(Context *, int, uint32_t, uint32_t, unsigned,
-                                  uint32_t);
+uint32_t builtin_bit_count_bitint(Context *, BuiltinId, uint32_t, uint32_t,
+                                  unsigned, uint32_t);
 bool bitint_conversion_is_exact(Context *, const Value *, AstQualifiedType,
                                 AstQualifiedType);
 void bitint_value_format(Context *c, const Value *v, AstQualifiedType from,
@@ -1109,7 +1109,7 @@ bool atomic_wide_type_is_wide(Context *c, AstQualifiedType t);
 uint32_t atomic_wide_load_build(Context *c, uint32_t n);
 uint32_t atomic_wide_assignment_build(Context *c, uint32_t lhs, uint32_t rhs,
                                       int op, bool post, uint32_t loc);
-uint32_t atomic_wide_builtin_build(Context *c, int id, AstQualifiedType t,
+uint32_t atomic_wide_builtin_build(Context *c, BuiltinId id, AstQualifiedType t,
                                    const IdList *input, uint32_t loc);
 uint32_t complex_increment(Context *c, uint32_t n, AstNodeKind op,
                            uint32_t loc);
@@ -1131,7 +1131,7 @@ void builtin_table_init();
 const Builtin *builtin_lookup(uint32_t id);
 bool builtin_stub_known(Context *c, uint32_t id);
 bool builtin_fold(Context *c, const Node *x, Value *v);
-bool builtin_is_pure(unsigned id);
+bool builtin_is_pure(BuiltinId id);
 uint32_t builtin_arguments_parse(Context *c, IdList *args);
 /* builtin-body.cpp: builtins written as C over other builtins */
 struct BodyBinding;
@@ -1181,8 +1181,8 @@ uint32_t builtin_pointer_argument(Context *c, uint32_t a,
                                   AstQualifiedType pointee, uint32_t index,
                                   uint32_t loc);
 uint32_t fpclassify_build(Context *c, const uint32_t *v, uint32_t loc);
-uint32_t builtin_node_new(Context *c, int id, AstQualifiedType ty, uint32_t loc,
-                          const IdList *args);
+uint32_t builtin_node_new(Context *c, BuiltinId id, AstQualifiedType ty,
+                          uint32_t loc, const IdList *args);
 uint32_t builtin_vector_build(Context *c, bool shuffle, uint32_t loc);
 uint32_t builtin_offsetof_build(Context *c, uint32_t loc);
 uint32_t builtin_fast_math_build(Context *c, const char *name, size_t len,

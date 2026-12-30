@@ -320,8 +320,9 @@ static bool bit_cast_grammar_check(Context *c, uint32_t n, unsigned depth,
         return bit_cast_grammar_check(c, bit_cast_index_base(c, x), depth + 1,
                                       strict) &&
                bit_cast_grammar_check(c, x->b, depth + 1, strict);
-    if (x->op == AstNodeKind::Builtin && (x->aux == CcBuiltinConvertvector ||
-                                          x->aux == CcBuiltinShufflevector)) {
+    if (x->op == AstNodeKind::Builtin &&
+        (x->builtin_id() == BuiltinId::Convertvector ||
+         x->builtin_id() == BuiltinId::Shufflevector)) {
         for (uint32_t i = 0; i < x->c; i++)
             if (!bit_cast_grammar_check(c, c->lists[x->b + i], depth + 1,
                                         strict))
@@ -989,12 +990,13 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
         (x->cast_kind() == AstCastKind::Splat || !vector))
         return bit_cast_lane_read(state, c, x->a, lane, v, depth + 1) &&
                bit_cast_value_convert(c, v, node_at(c, x->a)->ty, et);
-    if (x->op == AstNodeKind::Builtin && (x->aux == CcBuiltinConvertvector ||
-                                          x->aux == CcBuiltinShufflevector)) {
+    if (x->op == AstNodeKind::Builtin &&
+        (x->builtin_id() == BuiltinId::Convertvector ||
+         x->builtin_id() == BuiltinId::Shufflevector)) {
         const uint32_t *args = &c->lists[x->b];
         uint32_t source = args[0];
         uint64_t index = lane;
-        if (x->aux == CcBuiltinShufflevector) {
+        if (x->builtin_id() == BuiltinId::Shufflevector) {
             Value ix{};
             if (lane + 2 >= x->c || !constant_eval(c, args[lane + 2], &ix) ||
                 ix.kind != ValueKind::Integer || ix.i < 0)
@@ -1008,7 +1010,7 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
         }
         if (!bit_cast_lane_read(state, c, source, index, v, depth + 1))
             return false;
-        return x->aux == CcBuiltinShufflevector ||
+        return x->builtin_id() == BuiltinId::Shufflevector ||
                bit_cast_value_convert(
                    c, v, type_at(c, node_at(c, source)->ty)->base, et);
     }
