@@ -558,8 +558,8 @@ void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
         (k == cc::AstTypeKind::LongDouble && size > 8) ||
         k == cc::AstTypeKind::Float128 || size > 8) {
         snprintf(e->vir_builder->failure_detail,
-                 sizeof e->vir_builder->failure_detail, "kind=%d sz=%llu", k,
-                 static_cast<unsigned long long>(size));
+                 sizeof e->vir_builder->failure_detail, "kind=%d sz=%llu",
+                 static_cast<int>(k), static_cast<unsigned long long>(size));
         virbuild_fail(e,
                       virbuild_failure(VirbuildFailureRecordArgumentOrResult));
     }

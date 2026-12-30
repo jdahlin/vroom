@@ -2076,7 +2076,8 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
     }
     default:
         codegen_fatal_report(e, x->loc,
-                             "x86-64: unsupported statement (node %d)", x->op);
+                             "x86-64: unsupported statement (node %d)",
+                             static_cast<int>(x->op));
     }
 }
 
