@@ -519,15 +519,18 @@ Type *Checker::for_element(Expression *e)
         }
     }
     e->source = LoopSource::Iterator;
-    if (program.into_iterator_trait && !t->is(Type::Kind::Unknown) &&
-        !program.satisfies(t, *program.iterator_trait) &&
-        program.satisfies(t, *program.into_iterator_trait)) {
+    /* (`let mut last = None;` before the loops says it later) */
+    const bool is_open = program.into_iterator_trait && t->is_open();
+    if (is_open || (program.into_iterator_trait &&
+                    !program.satisfies(t, *program.iterator_trait) &&
+                    program.satisfies(t, *program.into_iterator_trait))) {
         e->helpers[0] =
             instance(program.method_of(*program.into_iterator_trait, 0, t));
         t = settled(program.signature_of(e->helpers[0]).result);
     }
     const Trait &iterator = *program.iterator_trait;
-    if (t->is(Type::Kind::Unknown) || !program.satisfies(t, iterator)) {
+    if (!is_open &&
+        (t->is(Type::Kind::Unknown) || !program.satisfies(t, iterator))) {
         Spelled spelled(types, t);
         unit.error(over->at, "E0277", "`%s` is not an iterator",
                    spelled.c_str());

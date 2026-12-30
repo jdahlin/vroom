@@ -461,6 +461,53 @@ mod multiples_by_type {
         println!("{}", S::S);
     }
 }
+mod written_by_macros {
+    trait Free<T, const N: usize> {
+        fn n(&self) -> usize {
+            N
+        }
+    }
+    impl<T> Free<T, 0> for () {}
+    trait Bytes {}
+    impl Bytes for u8 {}
+    macro_rules! zero {
+        ($t:ty) => {
+            0
+        };
+        ($t:ty, $n:expr) => {
+            $n
+        };
+    }
+    macro_rules! twice {
+        ($t:ty) => {
+            zero!($t, zero!($t) + 1)
+        };
+    }
+    unsafe trait B2 {}
+    struct P<W>(W);
+    unsafe impl<W> B2 for P<W>
+    where
+        W: Bytes,
+        (): Free<Self, { zero!(W) }>,
+    {
+    }
+    struct Q<const N: usize>;
+    fn q<W>(_: W) -> Q<{ twice!(W) }> {
+        Q::<{ zero!(W, 2) - 1 }>
+    }
+    fn l<W>(_: W) -> [u8; { zero!(W, 3) }] {
+        [1; { zero!(W, [0u8; { zero!(W, 3) }].len()) }]
+    }
+    enum E {
+        A = zero!(u8, 5),
+    }
+    fn is<T: B2>() {}
+    pub fn main() {
+        is::<P<u8>>();
+        let _: Q<1> = q(3);
+        println!("{:?} {}", l("a"), E::A as u8);
+    }
+}
 fn main() {
     println!("crc_table");
     crc_table::main();
@@ -484,4 +531,6 @@ fn main() {
     per_unit::main();
     println!("multiples_by_type");
     multiples_by_type::main();
+    println!("written_by_macros");
+    written_by_macros::main();
 }

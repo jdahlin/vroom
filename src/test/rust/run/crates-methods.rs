@@ -410,6 +410,106 @@ mod arms_to_pointer {
         println!("{} {} {} {}", g::<u8>(), p(Some(3)), p(None), T[7]);
     }
 }
+mod private_trait_passed_over {
+    mod other {
+        pub trait Pool {
+            fn len(&self) -> usize;
+            fn first_of(&self) -> usize {
+                0
+            }
+        }
+        impl<const K: usize> Pool for [usize; K] {
+            fn len(&self) -> usize {
+                K
+            }
+        }
+    }
+    mod near {
+        pub trait Pool {
+            fn len(&self) -> usize;
+        }
+        impl<const K: usize> Pool for [usize; K] {
+            fn len(&self) -> usize {
+                K + 100
+            }
+        }
+        pub fn near() {
+            let a = [0, 4];
+            println!("{}", a.len());
+            for e in &a {
+                crate::private_trait_passed_over::put(e * 100 + 3);
+            }
+        }
+    }
+    fn put<T: std::fmt::Debug>(t: T) {
+        print!("{t:?} {} ", std::any::type_name::<T>());
+    }
+    pub fn main() {
+        let a = [0, 4];
+        put(a.len());
+        for &e in &a {
+            put(e * 100 + 3i32);
+        }
+        println!();
+        near::near();
+    }
+}
+mod generics_of_one_name {
+    struct V<K>(K);
+    impl<K> V<K> {
+        fn a<V>(&self, v: V) -> V {
+            let _ = &self.0;
+            v
+        }
+    }
+    trait T {
+        fn b<X>(self, x: X) -> X;
+    }
+    impl<K> T for V<K> {
+        fn b<V>(self, v: V) -> V {
+            v
+        }
+    }
+    struct M;
+    impl M {
+        fn c<M: Copy>(&mut self, m: M) -> M {
+            let _: &mut Self = self;
+            m
+        }
+        fn d<M>(self: &Self, m: M) -> M {
+            m
+        }
+    }
+    pub fn main() {
+        println!("{} {} {} {}", V(1).a(2), V(1).b("x"), M.c(3u8), M.d(4));
+    }
+}
+mod loop_over_a_later_type {
+    pub fn main() {
+        let mut last = None;
+        for i in 0..3 {
+            if let Some(g) = last.take() {
+                for e in g {
+                    assert!(e != i && i32::abs(e - i) >= 1);
+                    println!("{e}");
+                }
+            }
+            last = Some(vec![i, i + 5]);
+        }
+        let mut w = None;
+        loop {
+            if let Some(g) = w {
+                for mut e in g {
+                    e += 1u8;
+                    print!("{e} ");
+                }
+                break;
+            }
+            w = Some([1u8, 2]);
+        }
+        println!();
+    }
+}
 fn main() {
     println!("named_before_bound");
     named_before_bound::main();
@@ -427,4 +527,10 @@ fn main() {
     converted_first::main();
     println!("arms_to_pointer");
     arms_to_pointer::main();
+    println!("private_trait_passed_over");
+    private_trait_passed_over::main();
+    println!("generics_of_one_name");
+    generics_of_one_name::main();
+    println!("loop_over_a_later_type");
+    loop_over_a_later_type::main();
 }

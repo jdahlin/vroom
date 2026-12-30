@@ -19,3 +19,14 @@ converted_first
 -1 8
 arms_to_pointer
 5 3 -1 1901855192
+private_trait_passed_over
+2 usize 3 i32 403 i32 
+102
+3 usize 403 usize generics_of_one_name
+2 x 3 4
+loop_over_a_later_type
+0
+5
+1
+6
+2 3 

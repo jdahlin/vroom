@@ -652,10 +652,39 @@ Expression *Parser::constant_argument(bool is_operand)
     return e;
 }
 
+/* the tokens from there on, with what the macros' calls that are in
+   calls_read since then became for what they were given */
+List<Token> Parser::tokens_read(uint32_t from, size_t calls)
+{
+    const List<Token> whole{.items = tokens.items + from,
+                            .count = position - from};
+    if (calls == calls_read.size())
+        return whole;
+    OwnedArray<Token> all;
+    OwnedArray<List<Token>> parts;
+    parts.push_back(whole);
+    for (size_t i = calls; i < calls_read.size(); i++)
+        parts.push_back(calls_read[i].made);
+    for (const List<Token> &part : parts)
+        for (const Token &t : part) {
+            bool is_given = false;
+            for (size_t i = calls; i < calls_read.size(); i++) {
+                const List<Token> &given = calls_read[i].given;
+                is_given = is_given || (&t >= given.items &&
+                                        &t < given.items + given.count);
+            }
+            if (!is_given)
+                all.push_back(t);
+        }
+    return unit.pool.list(all);
+}
+
 /* a type's constant, or a discriminant, with its tokens */
 Expression *Parser::expression_with_tokens(bool is_operand)
 {
     const uint32_t from = position;
+    const size_t calls = calls_read.size();
+    constants_read++;
     Expression *e = nullptr;
     const char *const was_in = std::exchange(no_impl_in, "paths");
     const bool was_nested = std::exchange(is_nested_impl, false);
@@ -665,7 +694,9 @@ Expression *Parser::expression_with_tokens(bool is_operand)
         e = expression();
     no_impl_in = was_in;
     is_nested_impl = was_nested;
-    e->written = {.items = tokens.items + from, .count = position - from};
+    e->written = tokens_read(from, calls);
+    if (!--constants_read)
+        calls_read.clear();
     return e;
 }
 
@@ -978,6 +1009,7 @@ Path *Parser::path(bool in_expression)
     } while (take(TokenKind::PathSeparator));
     leading = around;
     p->segments = unit.pool.list(segments);
+    unit.note_crate(scope, segments[0].name);
     return p;
 }
 

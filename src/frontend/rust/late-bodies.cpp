@@ -112,8 +112,13 @@ bool is_read_late(Unit &unit, const UnreadBody &body)
         else if (closes(kind) && !--depth)
             break;
     }
-    return last < body.tokens.count &&
-           !ItemSearch(unit).among(body.tokens, body.position, last);
+    if (last >= body.tokens.count ||
+        ItemSearch(unit).among(body.tokens, body.position, last))
+        return false;
+    for (uint32_t i = body.position; i < last; i++)
+        if (body.tokens[i].kind == TokenKind::Identifier)
+            unit.note_crate(body.scope, body.tokens[i].name);
+    return true;
 }
 
 } // namespace rust

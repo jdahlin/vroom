@@ -1307,6 +1307,8 @@ bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
         unit.is_named(called.name, "unreachable"))
         used = before_2021(unit, "__unreachable_2015");
     const uint32_t end = closing(position);
+    const List<Token> given{.items = tokens.items + position,
+                            .count = end - position};
     OwnedArray<Token> made;
     if (!expand_rules(*used, MacroRule::Use::Call, end, name.at, made))
         return false;
@@ -1314,6 +1316,8 @@ bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
     advance();
     outside = here();
     tokens = unit.pool.list(made);
+    if (constants_read)
+        calls_read.push_back({.given = given, .made = tokens});
     go_to(0);
     nest();
     return true;

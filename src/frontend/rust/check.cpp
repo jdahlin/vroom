@@ -2156,10 +2156,7 @@ bool Program::check_apart(Type *of, Constant *constant)
         return false;
     }
     /* (what asks is in the middle of a check of its own) */
-    GenericScope *asker = scope;
-    OwnedArray<Projection> open = std::move(projections);
-    const uint32_t outer_depth = depth, outer_matching = matching;
-    depth = matching = 0;
+    const Suspended asker(*this);
     revealing++;
     const uint32_t quiet = std::exchange(unit.quiet, 0);
     bool is_good = false;
@@ -2172,10 +2169,6 @@ bool Program::check_apart(Type *of, Constant *constant)
     }
     revealing--;
     unit.quiet = quiet;
-    depth = outer_depth;
-    matching = outer_matching;
-    projections = std::move(open);
-    scope = asker;
     return is_good;
 }
 

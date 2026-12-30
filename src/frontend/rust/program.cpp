@@ -1089,8 +1089,11 @@ Type *Program::with_parameters(Type *definition)
                     made->in.inner.predicates.count);
     made->subjects = unit.pool.list(subjects);
     if (f.impl) {
+        /* (as in environment_of()) */
+        made->in.inner = {};
         made->in.self = nullptr;
         made->in.self = self_of(*f.impl, made->in);
+        made->in.inner = f.generics;
         made->in.is_inherent = !f.impl->trait_path;
     }
     made->in = environment_of(viewed);
@@ -1101,8 +1104,7 @@ Type *Program::with_parameters(Type *definition)
 Environment Program::environment_of(Type *definition)
 {
     const Function &f = *definition->function;
-    Environment in{.inner = f.generics,
-                   .arguments = definition->arguments,
+    Environment in{.arguments = definition->arguments,
                    .module = f.module,
                    .function = definition};
     if (f.trait) {
@@ -1120,6 +1122,9 @@ Environment Program::environment_of(Type *definition)
         if (f.impl->trait)
             in.trait = convert_trait(*f.impl->trait_path, in.self, in, false);
     }
+    /* (an impl's header says nothing of its functions' generics, which may have
+       a name that is in it: impl A for V { fn f<V>(self) }) */
+    in.inner = f.generics;
     return in;
 }
 

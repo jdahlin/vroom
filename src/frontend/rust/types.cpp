@@ -399,6 +399,30 @@ bool TypeTable::is_same(const Type *a, const Type *b)
     return true;
 }
 
+bool TypeTable::is_renamed(const Type *a, const Type *b,
+                           OwnedArray<const Type *> &names)
+{
+    if (!a->has_unknown || !b->has_unknown)
+        return a == b;
+    if (a->is(Type::Kind::Unknown) || b->is(Type::Kind::Unknown)) {
+        if (a->kind != b->kind || a->unknown != b->unknown)
+            return false;
+        for (size_t i = 0; i < names.size(); i += 2)
+            if (names[i] == a || names[i + 1] == b)
+                return names[i] == a && names[i + 1] == b;
+        names.push_back(a);
+        names.push_back(b);
+        return true;
+    }
+    if (!same_outside(*a, *b) || !a->element != !b->element ||
+        (a->element && !is_renamed(a->element, b->element, names)))
+        return false;
+    for (uint32_t i = 0; i < a->arguments.count; i++)
+        if (!is_renamed(a->arguments[i], b->arguments[i], names))
+            return false;
+    return true;
+}
+
 /* equal for what is_same() */
 uint64_t TypeTable::hash_of(const Type *t)
 {

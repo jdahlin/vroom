@@ -1212,6 +1212,7 @@ bool Collector::run()
     for (Trait *t : unit.traits)
         check_supertraits(t, 0);
     resolve_delegations(unit);
+    unit.find_loaded_crates();
     for (Impl *i : unit.impls)
         impl(i);
     for (Impl *i : unit.refusals)

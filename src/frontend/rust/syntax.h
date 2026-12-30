@@ -340,6 +340,10 @@ struct Module {
     Module *crates = nullptr;
     /* ... the crates that --extern-use says it uses; null: it may use all */
     Module *externs = nullptr;
+    /* ... those that something in it names, and whether the program has it
+       (loaded-crates.cpp) */
+    List<Module *> crates_named;
+    bool is_loaded = false;
     /* ... and what env!() has there, beside what the compiler was started with */
     List<Variable> variables;
     uint32_t inside = 0; /* Unit::nestings */

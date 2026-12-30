@@ -165,9 +165,19 @@ TraitRef Program::convert_trait(const Path &path, Type *self,
 }
 
 /* reference.destructors: t's own, an impl of Drop */
+/* (the impl is for all of the type that there are, so that no bound is asked:
+   F: Fn(T) of a closure is not known to hold while its body is checked, where T
+   is still one of the function's own) */
 bool Program::has_destructor(Type *t)
 {
-    return drop_trait && t->is(Type::Kind::Adt) && satisfies(t, *drop_trait);
+    if (!drop_trait || !t->is(Type::Kind::Adt))
+        return false;
+    for (Impl *i = drop_trait->first_impl; i; i = i->next_of_trait) {
+        make_forms(*i);
+        if (!i->names_missing && i->forms[0] && i->forms[0]->adt == t->adt)
+            return true;
+    }
+    return false;
 }
 
 bool Program::is_lang(const Type &t, const char *name) const
@@ -190,8 +200,13 @@ bool Program::has_cell(Type *t)
     if (t->is(Type::Kind::Array))
         found = has_cell(t->element);
     if (t->is(Type::Kind::Closure))
-        for (const Capture &c : t->closure->captures)
-            found = found || has_cell(c.type);
+        for (const Capture &c : t->closure->captures) {
+            /* (a K of the function, while its body is checked, stands for more) */
+            Type *held = c.type;
+            if (!is_for_any)
+                held = types.erase(held);
+            found = found || has_cell(held);
+        }
     if (t->is(Type::Kind::Adt))
         for (const Variant &v : t->adt->variants)
             for (uint32_t i = 0; i < v.fields.count && !found; i++)
@@ -231,7 +246,13 @@ bool Program::is_dropped(Type *t)
 {
     if (is_for_any)
         return may_need_drop(t);
-    return needs_drop(types.erase(t));
+    /* (what a function's `impl A` is, is asked as of the type itself) */
+    GenericScope *asker = std::exchange(scope, nullptr);
+    const bool was_erased = std::exchange(is_erased, true);
+    const bool is = needs_drop(types.erase(t));
+    is_erased = was_erased;
+    scope = asker;
+    return is;
 }
 
 bool Program::is_drop_in_place(const ClosureType &coroutine) const
@@ -364,7 +385,7 @@ bool Program::parts_need_drop(Type *t)
         found = needs_drop(t->element);
     if (t->is(Type::Kind::Closure))
         for (const Capture &c : t->closure->captures)
-            found = found || needs_drop(c.type);
+            found = found || is_dropped(c.type);
     if (t->is(Type::Kind::Adt) && !t->adt->is_union &&
         !is_lang(*t, "manually_drop"))
         for (const Variant &v : t->adt->variants)
@@ -1699,22 +1720,27 @@ bool Program::has_refusal(const TraitRef &wanted, bool is_reserved)
     return refuses;
 }
 
+/* Impl::forms, of one that has not been asked for yet */
+void Program::make_forms(Impl &i)
+{
+    if (i.has_forms)
+        return;
+    OwnedArray<Type *> unknown;
+    for (uint32_t n = 0; n < i.generics.count; n++)
+        unknown.push_back(types.unknown());
+    Environment in{
+        .outer = i.generics,
+        .arguments = {.items = unknown.data(), .count = i.generics.count},
+        .module = i.module};
+    in.self = self_of(i, in);
+    find_forms(i, in);
+}
+
 /* false: the headers of a and b are of forms that no type has both of */
 bool Program::may_forms_meet(Impl &a, Impl &b)
 {
-    for (Impl *i : {&a, &b}) {
-        if (i->has_forms)
-            continue;
-        OwnedArray<Type *> unknown;
-        for (uint32_t n = 0; n < i->generics.count; n++)
-            unknown.push_back(types.unknown());
-        Environment in{
-            .outer = i->generics,
-            .arguments = {.items = unknown.data(), .count = i->generics.count},
-            .module = i->module};
-        in.self = self_of(*i, in);
-        find_forms(*i, in);
-    }
+    make_forms(a);
+    make_forms(b);
     for (size_t n = 0; n < a.forms.size(); n++)
         if (a.forms[n] && !may_be_of_form(b.forms[n], *a.forms[n]))
             return false;
@@ -1912,7 +1938,50 @@ bool Program::is_answered(Type *t, uint32_t first_newer,
     return true;
 }
 
+/* whether wanted, resolved, is a question in the middle of whose answer it is,
+   but for which unknowns are in it: an impl of D<(A, B)> where D<A> asks what
+   has D<_> again, and what it would find is no new answer */
+bool Program::is_searched(const TraitRef &wanted) const
+{
+    for (const TraitRef &one : open_searches) {
+        bool is_same = one.trait == wanted.trait &&
+                       one.arguments.count == wanted.arguments.count;
+        OwnedArray<const Type *> names;
+        for (uint32_t n = 0; is_same && n < wanted.arguments.count; n++)
+            is_same = TypeTable::is_renamed(one.arguments[n],
+                                            wanted.arguments[n], names);
+        if (is_same)
+            return true;
+    }
+    return false;
+}
+
 Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
+{
+    OwnedArray<Type *> asked;
+    bool is_open = false;
+    for (Type *argument : wanted.arguments) {
+        asked.push_back(types.resolve(argument, false));
+        is_open = is_open || asked.back()->has_unknown;
+    }
+    if (!is_open || retraced)
+        return find_known_impl(wanted, commits, out);
+    const TraitRef now{
+        .trait = wanted.trait,
+        .arguments = {.items = asked.data(), .count = asked.size()}};
+    if (is_searched(now)) {
+        matches_cut++;
+        return Match::Several;
+    }
+    open_searches.push_back(now);
+    const Match match = find_known_impl(wanted, commits, out);
+    open_searches.pop_back();
+    return match;
+}
+
+/* ... which is the first to ask it */
+Match Program::find_known_impl(const TraitRef &wanted, bool commits,
+                               FoundImpl &out)
 {
     Answer *kept = nullptr;
     OwnedArray<Type *> open;

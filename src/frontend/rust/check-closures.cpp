@@ -457,7 +457,7 @@ class CaptureWalk
     /* e moves, if it is a place whose value has a destructor */
     void note(const Expression *e)
     {
-        if (moves && e->is_whole() && program.needs_drop(e->type))
+        if (moves && e->is_whole() && program.is_dropped(e->type))
             moves->moved.push_back(e);
     }
     void value(Expression *e);
@@ -746,7 +746,7 @@ bool CaptureWalk::leaves_part(Type *t,
             parts.push_back(p);
     }
     if (parts.empty())
-        return program.needs_drop(t);
+        return program.is_dropped(t);
     /* (which variant it is, is asked of the whole) */
     if (is_enum || t->is(Type::Kind::Array))
         return false;
@@ -1046,7 +1046,7 @@ void CaptureWalk::value(Expression *e)
             else if (!c.is_reference)
                 use = Use::Read;
             capture(c.local, c.steps.items, c.steps.count, use, c.at);
-            if (moves && !c.is_reference && program.needs_drop(c.type))
+            if (moves && !c.is_reference && program.is_dropped(c.type))
                 moves->captured.push_back({.capture = &c, .at = e->at});
         }
         return;

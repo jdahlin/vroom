@@ -167,6 +167,7 @@ struct NameEntry {
        writes items (late-bodies.cpp), if that is known */
     const MacroRules *last_macro = nullptr;
     std::optional<bool> writes_items;
+    bool is_crate = false; /* of --extern */
 };
 
 /* a macro's call, and in what it became the tokens that expansion `outside`
@@ -411,6 +412,8 @@ class Unit
            *externs = nullptr, *library_externs = nullptr;
     /* the crate called so where scope is, or null */
     const Definitions *crate_named(const Module *scope, Name name) const;
+    void note_crate(Module *scope, Name name);
+    void find_loaded_crates();
     void write_crate(const Module &of, OwnedArray<char> &out) const;
     /* ... whatever `extern crate a as b;` says */
     const Definitions *extern_named(const Module *scope, Name name) const;

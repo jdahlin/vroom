@@ -565,9 +565,10 @@ static const char *read_use(Unit &unit, std::string_view text,
     for (const External &e : found)
         if (e.name ==
             unit.intern(unit.pool.text(text.data(), text.size(), "", 0, ""))) {
-            unit.define(user.externs, unit.intern(unit.pool.text(
-                                          name.data(), name.size(), "", 0, "")))
-                ->submodule = e.root;
+            const Name known = unit.intern(
+                unit.pool.text(name.data(), name.size(), "", 0, ""));
+            unit.define(user.externs, known)->submodule = e.root;
+            unit.entry(known).is_crate = true;
             return nullptr;
         }
     return "no `--extern` before it names the crate that is used";
@@ -689,8 +690,10 @@ static bool find_externals(Unit &unit, const CompileOptions &options,
 static bool read_externals(Unit &unit, const CompileOptions &options,
                            const OwnedArray<External> &externals)
 {
-    for (const External &e : externals)
+    for (const External &e : externals) {
         unit.define(unit.externs, e.name)->submodule = e.root;
+        unit.entry(e.name).is_crate = true;
+    }
     for (const External &e : externals) {
         uint32_t source = 0;
         const bool is_text = std::string_view(e.path).ends_with(".rs");

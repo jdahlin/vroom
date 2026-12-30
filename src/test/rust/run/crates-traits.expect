@@ -32,3 +32,10 @@ true
 squares
 squares_shifted
 squares_compared
+tuples_of_what_has_it
+(65, 'A', (65, 65))
+[(65, 'A'), (65, 'A')]
+130
+65A
+flat_map_of_a_function
+3

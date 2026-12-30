@@ -1274,8 +1274,11 @@ void Parser::attribute(Attributes &given)
         given.test.panics = true;
         given.test.expected = test_text("expected");
     } else if (unit.is_named(name, "ignore")) {
+        /* (the first of them counts) */
+        const auto reason = test_text(nullptr);
+        if (!given.test.is_ignored)
+            given.test.reason = reason;
         given.test.is_ignored = true;
-        given.test.reason = test_text(nullptr);
     } else if (unit.is_named(name, "cfg")) {
         if (!check_condition(where, position + 1, closing(position), "cfg")) {
             skip_tree();
@@ -3452,6 +3455,8 @@ Path *Parser::path_so_far(const OwnedArray<PathSegment> &prefix, Location where)
     p->at = where;
     p->scope = scope;
     p->segments = unit.pool.list(prefix);
+    if (!prefix.empty())
+        unit.note_crate(scope, prefix[0].name);
     return p;
 }
 
@@ -3553,6 +3558,7 @@ void Parser::use_tree(Visibility visible, bool is_global,
     made.path->is_global = is_global;
     made.path->macro_crate = use_crate;
     made.path->segments = unit.pool.list(prefix);
+    unit.note_crate(scope, prefix[0].name);
     made.visibility = visible;
     auto *kept = unit.pool.make<Import>();
     *kept = made;
@@ -3627,6 +3633,7 @@ void Parser::external_crate(Visibility visible, const Attributes &given)
             unit.define(unit.externs, named.name)->submodule = known;
             is_on_demand = true;
         }
+    unit.note_crate(scope, named.name);
     if (take(TokenKind::As)) {
         i->name = {};
         if (at_word("_"))

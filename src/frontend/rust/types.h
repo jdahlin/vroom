@@ -470,6 +470,10 @@ class TypeTable
     uint32_t revealed_in_a_row = 0;
     bool contains(Type *t, const Type *variable);
     static bool is_same(const Type *a, const Type *b);
+    /* ... or with others in the same places; names: the unknowns of both so
+       far, a's and b's in turn */
+    static bool is_renamed(const Type *a, const Type *b,
+                           OwnedArray<const Type *> &names);
     static uint64_t hash_of(const Type *t);
     /* what was found since a mark is unknown again */
     /* whether an unknown made before the serial was found since mark(): to be

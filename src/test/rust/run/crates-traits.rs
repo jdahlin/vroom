@@ -703,6 +703,108 @@ mod squares_compared {
     }
     pub fn main() {}
 }
+mod tuples_of_what_has_it {
+    trait D<T> {
+        fn s(&self, r: u8) -> T;
+    }
+    struct St;
+    impl D<u8> for St {
+        fn s(&self, r: u8) -> u8 {
+            r
+        }
+    }
+    impl D<char> for St {
+        fn s(&self, r: u8) -> char {
+            r as char
+        }
+    }
+    macro_rules! tup { ($($t:ident)*) => { impl<$($t),*> D<($($t,)*)> for St where $(St: D<$t>),* { fn s(&self, r: u8) -> ($($t,)*) { ($(<St as D<$t>>::s(self, r),)*) } } } }
+    tup!(A);
+    tup!(A B);
+    tup!(A B C);
+    tup!(A B C E);
+    tup!(A B C E F);
+    tup!(A B C E F G);
+    impl<T, const N: usize> D<[T; N]> for St
+    where
+        St: D<T>,
+    {
+        fn s(&self, r: u8) -> [T; N] {
+            std::array::from_fn(|_| self.s(r))
+        }
+    }
+    fn random<T>() -> T
+    where
+        St: D<T>,
+    {
+        St.s(65)
+    }
+    pub fn main() {
+        let x: (u8, char, (u8, u8)) = random();
+        println!("{x:?}");
+        let y: [(u8, char); 2] = random();
+        println!("{y:?}");
+        let z = random::<u8>() + random::<u8>();
+        println!("{z}");
+        let (a, b): (u8, _) = random();
+        let c: char = b;
+        println!("{a}{c}");
+    }
+}
+mod flat_map_of_a_function {
+    pub trait TL {
+        fn iter(&self) -> Box<dyn Iterator<Item = (&str, &Item)> + '_>;
+        fn get<'s>(&'s self, k: &str) -> Option<&'s Item>;
+    }
+    pub struct Item(u8, Option<Box<Item>>);
+    impl TL for Item {
+        fn iter(&self) -> Box<dyn Iterator<Item = (&str, &Item)> + '_> {
+            Box::new(self.1.iter().map(|x| ("a", &**x)))
+        }
+        fn get<'s>(&'s self, _: &str) -> Option<&'s Item> {
+            self.1.as_deref()
+        }
+    }
+    impl Item {
+        fn tl(&self) -> Option<&dyn TL> {
+            Some(self)
+        }
+    }
+    struct Doc(Item);
+    impl std::ops::Deref for Doc {
+        type Target = Item;
+        fn deref(&self) -> &Item {
+            &self.0
+        }
+    }
+    fn all(d: &Doc) -> usize {
+        let q = dep(&d.0 as &dyn TL).chain(tgt(d));
+        let w = q
+            .map(|t| t.iter())
+            .flatten()
+            .filter_map(move |(n, v)| Some((n.to_owned(), v.0)));
+        Some(("z".to_string(), 1u8)).into_iter().chain(w).count()
+    }
+    fn tgt(d: &Doc) -> impl Iterator<Item = &dyn TL> {
+        d.get("t")
+            .into_iter()
+            .filter_map(Item::tl)
+            .flat_map(|t| t.iter().map(|(_, v)| v).filter_map(Item::tl).flat_map(dep))
+    }
+    fn dep(d: &dyn TL) -> impl Iterator<Item = &dyn TL> {
+        d.get("a")
+            .into_iter()
+            .chain(d.get("b"))
+            .filter_map(Item::tl)
+    }
+    pub fn main() {
+        let d = Doc(Item(
+            4,
+            Some(Box::new(Item(5, Some(Box::new(Item(6, None)))))),
+        ));
+        println!("{}", all(&d));
+    }
+}
 fn main() {
     println!("cow_deref");
     cow_deref::main();
@@ -740,4 +842,8 @@ fn main() {
     squares_shifted::main();
     println!("squares_compared");
     squares_compared::main();
+    println!("tuples_of_what_has_it");
+    tuples_of_what_has_it::main();
+    println!("flat_map_of_a_function");
+    flat_map_of_a_function::main();
 }

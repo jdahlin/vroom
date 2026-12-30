@@ -840,6 +840,14 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      ignores 375: the same ones as the cargo that rustc builds; nearly all that fail
      want files that the published source does not have.  The C code that it needs
      (`libgit2`, `curl`, OpenSSL, SQLite) is cargo's build's.
+     Then the own tests of the 25 crates that crates.io counts the most downloads of,
+     with what those tests need (`rstest`, `quickcheck`, `rand` and others), at `-O0` and
+     `-O2` by hand: of 87 test programs 83 say what rustc's do.  `base64`'s library
+     tests take longer than the 300 s they were given: tried in parts at `-O2`
+     they need 3 to 14 times rustc's time at its `-O3`, which is not looked into yet.
+     `memchr`'s do that at `-O0` only.  `thiserror-impl`'s and `serde_derive`'s own run, but
+     rustc's did not start here, so nothing is compared.  `syn`'s cannot be built from
+     crates.io, with rustc either, and `windows-sys` has none on Linux.
   9. Impls for types that differ in a `for<'a>` only (`fn(&u8)` and
      `fn(&'static u8)`, `dyn Fn(A)` and `dyn Fn(&A)`) do not overlap: the lint
      `coherence_leak_check` says so, as rustc's (`Program::differ_in_binders`).

@@ -3055,3 +3055,16 @@ Template:
 - **Class**: a flag of one node asked of another that has the same name for it.
 - **Structure**: the end of a slot belongs to the scope that owns its variable, as its destructor does, not to the jumps out of
   it.
+
+### 2026-12-30 Rust: a closure that captured a value of a generic type never drops it
+- **Symptom**: `fn f<K>(k: K) { let c = move || { let _ = &k; }; c(); }` never ran the destructor of `k`; and a type with an
+  `impl Drop` of its own that holds a closure over a generic type lost its destructor.  Every level, no message.
+- **Reduced**: `test/rust/run/crates-destructors.rs`; found by the tests of `indexmap` and `hashbrown`.
+- **Root cause**: whether a type needs dropping was asked while its function was still checked, where a closure's captures
+  have the generic parameters' own types.  A parameter needs no drop and meets no bound of an `impl Drop`, and the answer was
+  kept in the type, which the code generation read after the parameters had been replaced.
+- **Why nothing caught it**: the closures of the tests captured values of types written out.
+- **Fix and test**: a closure's captures are asked about as the types that the parameters stand for, and an `impl Drop` is found
+  by its type's name alone, as it must be for all of the type.  The test fails without it.
+- **Class**: an answer that is remembered longer than what it was derived from holds.
+- **Structure**: what is asked before a function's types are final is not kept in the type.

@@ -28,6 +28,7 @@ mod tests {
     fn message_of_lines() { panic!("first\nthread 'x' second") }
     #[test]
     #[ignore = "too slow"]
+    #[ignore = "the first counts"]
     fn slow() {}
     mod deeper {
         #[test]

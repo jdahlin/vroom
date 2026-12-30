@@ -223,6 +223,11 @@ struct Stream {
     const char *beside = "", *inside = "";
 };
 
+/* a macro's call: what is between its delimiters, and what it became */
+struct ReadCall {
+    List<Token> given, made;
+};
+
 /* the directory a path's last name is in, ended by its separator */
 const char *directory_of(Unit &unit, const char *path);
 
@@ -575,6 +580,10 @@ class Parser
     PathSegment segment(bool in_expression);
     TypeSyntax *generic_argument();
     Expression *constant_argument(bool is_operand);
+    List<Token> tokens_read(uint32_t from, size_t calls);
+    /* those in the constants that are being read */
+    OwnedArray<ReadCall> calls_read;
+    uint32_t constants_read = 0;
     Expression *expression_with_tokens(bool is_operand);
     bool require_direct(const Expression &e);
     void generic_arguments(PathSegment &s);

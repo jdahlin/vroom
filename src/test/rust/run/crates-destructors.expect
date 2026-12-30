@@ -1,0 +1,20 @@
+vtest-expect exit=0
+captured_generic
+drop1 drop2 e drop3 
+drop4 
+guard_with_closure
+drop
+0
+drop
+0
+drop
+0
+drop
+0
+guard_in_generic
+drop a
+drop b
+drop c
+drop d
+drop f
+drop g

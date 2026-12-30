@@ -338,10 +338,16 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
             f->trait == program.into_iterator_trait && was_borrowed(of))
             continue;
         TraitRef wanted = program.open_ref(*f->trait, of);
-        if (program.satisfies(wanted, true) == Match::None ||
-            is_passed_over(*f))
+        const size_t mark = types.mark();
+        if (program.satisfies(wanted, true) == Match::None)
             continue;
+        /* (a trait that is not meant says nothing of an integer in `of`) */
+        if (is_passed_over(*f)) {
+            types.undo(mark);
+            continue;
+        }
         if (!program.is_in_scope(*f->trait, environment)) {
+            types.undo(mark);
             out_of_scope = f->trait;
             continue;
         }

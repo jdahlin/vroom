@@ -512,6 +512,7 @@ class Program
         return satisfies(standard_ref(trait, t), false) != Match::None;
     }
     Match find_impl(const TraitRef &wanted, bool commits, FoundImpl &out);
+    Match find_known_impl(const TraitRef &wanted, bool commits, FoundImpl &out);
     /* a type may have the trait by both impls */
     bool overlaps(Impl &a, Impl &b);
     bool is_result_known(const Type &definition, const Type &result) const;
@@ -660,6 +661,7 @@ class Program
     bool constant_is(const TraitRef &of, const Constant &c,
                      const TypeBinding &binding, const Environment &in);
     void find_forms(Impl &i, const Environment &in);
+    void make_forms(Impl &i);
     static bool may_be_header(const Impl &i, const TraitRef &wanted);
     bool may_forms_meet(Impl &a, Impl &b);
     bool match_header(Impl &i, const TraitRef &wanted, Environment &in);
@@ -855,6 +857,9 @@ class Program
         const Type *type = nullptr;
     };
     OwnedArray<Asking> asking;
+    /* ... and those of types with unknowns, resolved, whose impls are */
+    OwnedArray<TraitRef> open_searches;
+    bool is_searched(const TraitRef &wanted) const;
     Match match_object(const TraitRef &wanted, Type *self, bool commits,
                        const Bound *&by);
     Match match_concrete(const TraitRef &wanted, bool commits,
