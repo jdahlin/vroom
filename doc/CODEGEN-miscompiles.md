@@ -3055,3 +3055,14 @@ Template:
 - **Fix and test**: `WalkArgument::is_stacked_as_word`.  The test fails without it.
 - **Class**: a calling convention checked only against itself.
 - **Structure**: one table of the conventions for both front ends (C has its own beside `PassingRules`).
+
+### 2026-12-30 C returns three 1-byte lanes in d0 on arm64
+- **Symptom**: a C function returning `char __attribute__((ext_vector_type(3)))` put its lanes in `d0`, 16 bits apart; clang returns
+  one each in `w0`, `w1` and `w2`.  Every level, arm64 only (Linux and macOS); two files of vcc's agreed with each other.
+- **Reduced**: `test/asm-shape/a64-three-lane-result-c.c`; found by linking vcc's and clang's halves of a program for issue 2242.
+- **Root cause**: C keeps such a vector as one of four lanes with the count written beside it (`Ctype::ext`), and the result's
+  place was chosen from the four.
+- **Why nothing caught it**: as for the two entries above.
+- **Fix and test**: `virbuild_result_lane_registers`, the rule `_Bool` vectors of three lanes had.  The test fails without it.
+- **Class**: a calling convention checked only against itself.
+- **Structure**: one table of the conventions for both front ends (C has its own beside `PassingRules`).

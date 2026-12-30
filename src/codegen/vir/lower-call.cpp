@@ -586,7 +586,8 @@ void virbuild_variadic_argument(const CodegenContext *e, WalkArgument *a)
 
 /* AAPCS64 (clang): a vector result of up to 4 bytes is in v0 the way LLVM
    legalizes it, each of its n lanes (es bytes) widened to stride = 8 / n
-   bytes of d0; a single lane, or halves, in s0 as they are (arch/a64/codegen/abi.cpp) */
+   bytes of d0; a single lane, or halves, in s0 as they are (arch/a64/codegen/abi.cpp).
+   Three lanes are in w0 to w2, see virbuild_result_lane_registers */
 bool virbuild_small_vector_result(CodegenContext *e, cc::AstQualifiedType t,
                                   uint32_t *n, uint32_t *es, uint32_t *stride)
 {
@@ -607,6 +608,9 @@ bool virbuild_small_vector_result(CodegenContext *e, cc::AstQualifiedType t,
     if (*n > 1) {
         *es = size / *n;
         *stride = 8 / *n;
+        /* (three lanes: a type of four, the last one padding) */
+        if (ast_type(c, t)->ext == 3)
+            *n = 3;
     }
     return true;
 }
@@ -674,6 +678,19 @@ int virbuild_bool_vector_result(CodegenContext *e, cc::AstQualifiedType t,
         return 4;
     if (*n > 8)
         return 3;
+    return 0;
+}
+
+/* AAPCS64 and Apple's (clang): how many lanes of a vector result of type t are
+   in a general register each, x0 up; 0 if it is returned another way */
+uint32_t virbuild_result_lane_registers(CodegenContext *e,
+                                        cc::AstQualifiedType t)
+{
+    uint32_t n = 0, es = 0, stride = 0;
+    if (virbuild_bool_vector_result(e, t, &n) == 2)
+        return n;
+    if (virbuild_small_vector_result(e, t, &n, &es, &stride) && n == 3)
+        return n;
     return 0;
 }
 
@@ -780,6 +797,22 @@ void virbuild_small_vector_result_store(CodegenContext *e, uint32_t v,
     uint32_t n = 0, es = 0, stride = 0;
     codegen::virbuild_small_vector_result(e, t, &n, &es, &stride);
     int q = virbuild_treg(e);
+    if (codegen::virbuild_result_lane_registers(e, t)) {
+        /* (the projections follow their call) */
+        std::array<uint32_t, 3> lanes;
+        for (uint32_t k = 0; k < n; k++)
+            lanes[k] = virbuild_insn_append(e, vir::Op::Proj, vir::Type::I64, 0,
+                                            v, k, 0);
+        for (uint32_t k = 0; k < n; k++) {
+            virbuild_register_write(e, q, lanes[k]);
+            CodegenLvalue at = {.kind = CodegenLvalueFrame,
+                                .align = 1,
+                                .offset = off + static_cast<int64_t>(k * es)};
+            virbuild_store(e, q, &at, static_cast<int>(es));
+        }
+        virbuild_tfree(e, q);
+        return;
+    }
     vir::Type ity = vir::Type::I64;
     if (n <= 1)
         ity = vir::Type::I32;
@@ -1159,10 +1192,11 @@ static uint32_t virbuild_call_signature_make(CodegenContext *e,
             r.piece_bytes = 0;
             r.size = 16;
             r.classes[0] = WalkArgumentSse;
-        } else if (bool_kind == 2) { /* (x0-x2) */
+        } else if (const uint32_t registers =
+                       codegen::virbuild_result_lane_registers(e, rt)) {
             r.is_record = false;
-            r.size = 8 * lanes;
-            r.eightbyte_count = static_cast<uint8_t>(lanes);
+            r.size = 8 * registers;
+            r.eightbyte_count = static_cast<uint8_t>(registers);
             for (auto &piece_class : r.classes)
                 piece_class = WalkArgumentInteger;
         } else if (!target_is_x64(c) && !target_is_wasm(c) &&
@@ -1546,10 +1580,9 @@ CodegenValue virbuild_call(CodegenContext *e, uint32_t ref, CodegenValue *fn,
             context->f.extra[o + 1 + word++] = x;
         }
     }
-    uint32_t result_lane_count = 0;
-    bool multi = r && (r->eightbyte_count >= 2 ||
-                       (!sret && codegen::virbuild_bool_vector_result(
-                                     e, rt, &result_lane_count) == 2));
+    bool multi =
+        r && (r->eightbyte_count >= 2 ||
+              (!sret && codegen::virbuild_result_lane_registers(e, rt)));
     vir::Type result_type = vir::Type::Void;
 
     if (multi)

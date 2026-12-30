@@ -418,6 +418,8 @@ CodegenValue virbuild_quad_wide_convert(CodegenContext *e, CodegenValue v,
                                               cc::AstQualifiedType to);
 int virbuild_bool_vector_result(CodegenContext *e, cc::AstQualifiedType t,
                                       uint32_t *n);
+uint32_t virbuild_result_lane_registers(CodegenContext *e,
+                                              cc::AstQualifiedType t);
 uint32_t virbuild_bool_lane_load(CodegenContext *e, int raddr,
                                        uint32_t i);
 uint32_t virbuild_bool_vector_result_pack16(CodegenContext *e, int raddr);
