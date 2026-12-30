@@ -12,6 +12,7 @@
 #include <pthread/qos.h>
 #endif
 #ifdef __GLIBC__
+#include <bit>
 #include <dlfcn.h>
 #endif
 #include <stddef.h>
@@ -84,7 +85,7 @@ inline size_t thread_stack_overhead(const pthread_attr_t *attributes)
 #ifdef __GLIBC__
     /* (exported, declared in no header) */
     using MinimumStack = size_t (*)(const pthread_attr_t *);
-    if (auto minimum = reinterpret_cast<MinimumStack>(
+    if (auto minimum = std::bit_cast<MinimumStack>(
             dlsym(RTLD_DEFAULT, "__pthread_get_minstack")))
         return minimum(attributes);
 #endif
