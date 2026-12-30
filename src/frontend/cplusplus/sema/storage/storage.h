@@ -1468,6 +1468,8 @@ struct Storage {
     /* [ext:microsoft_calling_convention]: a type of a __ptr32 pointer was
        made: what CvQualifiers::narrow stands for */
     bool narrow_pointers = false;
+    /* [ext:clang_matrix_type]: a matrix type was made */
+    bool matrix_types = false;
     /* [ext:microsoft_declspec]: a property: its type and its accessors'
        names (none: not given) */
     struct PropertyRecord {

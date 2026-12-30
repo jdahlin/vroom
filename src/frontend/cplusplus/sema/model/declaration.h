@@ -665,6 +665,8 @@ class Declaration : public Handle<DeclarationIndex>
        the checks that look for those, by one look at its record.  (false:
        they are to be made) */
     bool is_plain_variable() const;
+    /* ... a function */
+    bool is_plain_function() const;
     /* unavailable("message") of it or of what it is instantiated from */
     Optional<Name> unavailable_message() const;
     /* ... and those of what it is instantiated from */

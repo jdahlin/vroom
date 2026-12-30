@@ -39,6 +39,9 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
    values is not */
 static Checked known_type(Context &context, SyntaxElement written, Expression e)
 {
+    /* OPTIMIZATION: every expression is asked, few programs have such types */
+    if (!context.has_narrow_or_matrix_types())
+        return done;
     /* (what a __ptr32 pointer points to has its address space) */
     if (e.type().fundamental_type() != FundamentalType::None &&
         !e.type().qualifiers().space)
@@ -424,8 +427,15 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
         return context.refused_quietly(context.last_report());
     if (auto variable = found->as_variable();
         variable && is_named_plainly(*variable)) {
-        context.reference(*variable);
-        return new (context) VariableName(identifier, *variable);
+        const Type type = variable->type();
+        if (!type.as_array() && !type.as_reference() &&
+            !type.as_pack_expansion()) {
+            auto class_ = type.as_class();
+            if (!class_ || !class_->specialization()) {
+                context.reference(*variable);
+                return new (context) VariableName(identifier, *variable, type);
+            }
+        }
     }
     return named_entity(identifier, *looked_up, WrittenQualifier());
 }
@@ -433,8 +443,8 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
 /* OPTIMIZATION: whether none of what named_entity asks of a variable can
    apply to `variable`, named here: no lambda-expression or default argument
    around the name, no class between it and the block that declares the
-   variable, and a type and a declaration that nothing more is to be made
-   of */
+   variable, and a declaration that nothing more is to be made of (its
+   type is the caller's to look at) */
 bool ExpressionRules::is_named_plainly(Variable variable) const
 {
     if (context.lambda_body || context.lambda_declarator ||
@@ -445,16 +455,9 @@ bool ExpressionRules::is_named_plainly(Variable variable) const
          !variable.is_defined()))
         return false;
     Scope home = variable.scope();
-    if (home.is_block()) {
-        if (!context.scope().is_in_blocks_of(home))
-            return false;
-    } else if (home.kind() != ScopeKind::Namespace)
-        return false;
-    const Type type = variable.type();
-    if (type.as_array() || type.as_reference())
-        return false;
-    auto class_ = type.as_class();
-    return !class_ || !class_->specialization();
+    if (home.is_block())
+        return context.scope().is_in_blocks_of(home);
+    return home.kind() == ScopeKind::Namespace;
 }
 
 /* [impl.clang]: with -fms-compatibility, the undeclared `name` is a member of

@@ -122,7 +122,7 @@ DeprecatedUses::~DeprecatedUses()
 
 Checked available(Context &context, Location at, Declaration used)
 {
-    if (used.is_plain_variable())
+    if (used.is_plain_variable() || used.is_plain_function())
         return done;
     if (!context.is_trapping())
         deprecated_use(context, at, used);

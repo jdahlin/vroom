@@ -1621,6 +1621,16 @@ bool Declaration::is_plain_variable() const
            !record.specialization;
 }
 
+bool Declaration::is_plain_function() const
+{
+    if (kind() != DeclarationKind::Function)
+        return false;
+    const Storage::FunctionRecord &record =
+        home->functions[home->declarations[slot].detail.function_record()];
+    return !record.instantiated_from && !record.specialization &&
+           (!record.rare || !home->rare_functions[*record.rare].symbol);
+}
+
 Optional<Name> Declaration::unavailable_message() const
 {
     Optional<Name> message = symbol_attributes().unavailable_message;
@@ -4793,6 +4803,7 @@ Type Type::without_reference() const
 Type Type::matrix_of(Storage &storage, Type column, uint32_t columns)
 {
     VCHECK(!column.home || column.home == &storage);
+    storage.matrix_types = true;
     CompoundTypeIndex made = storage.compound_types.intern(
         CompoundTypeRecord{.kind = CompoundKind::Matrix,
                            .element = column.stored_,
