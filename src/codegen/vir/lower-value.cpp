@@ -149,6 +149,30 @@ vir::Type virbuild_integer_type(int size)
     return vir::Type::I32;
 }
 
+/* byte `offset` of a symbol: one address where the code reaches the symbol itself.  Through the GOT it is a sum,
+   for each offset would load the symbol's address again */
+uint32_t virbuild_symbol_address(CodegenContext *e, uint32_t reference,
+                                 int64_t offset)
+{
+    const bool is_sum = offset && e->unit->options->opt &&
+                        reference_kind(reference) == CodegenReferenceSymbol &&
+                        codegen_symbol_needs_got(e->compile_context, reference);
+    uint64_t in_symbol = 0;
+    if (!is_sum)
+        in_symbol = static_cast<uint64_t>(offset);
+    const uint32_t symbol =
+        virbuild_constant_make(e, vir::Op::Symaddr, vir::Type::Ptr, reference,
+                               static_cast<uint32_t>(in_symbol),
+                               static_cast<uint32_t>(in_symbol >> 32));
+
+    codegen_reference_note(e, reference);
+    if (!is_sum)
+        return symbol;
+    return virbuild_insn_append(
+        e, vir::Op::Ptradd, vir::Type::Ptr, 0, symbol,
+        virbuild_constant_integer(e, vir::Type::I64, offset), 0);
+}
+
 /* a walker value as a VIR value of type ty */
 uint32_t virbuild_walker_value_get(CodegenContext *e, const CodegenValue *v,
                                    vir::Type ty)
@@ -161,12 +185,9 @@ uint32_t virbuild_walker_value_get(CodegenContext *e, const CodegenValue *v,
         return virbuild_constant_integer(e, ty,
                                          static_cast<int64_t>(v->integer));
     case CodegenValueAddress: {
-        uint32_t a = virbuild_constant_make(
-            e, vir::Op::Symaddr, vir::Type::Ptr, v->reference,
-            static_cast<uint32_t>(static_cast<uint64_t>(v->integer)),
-            static_cast<uint32_t>(static_cast<uint64_t>(v->integer) >> 32));
+        uint32_t a = virbuild_symbol_address(e, v->reference,
+                                             static_cast<int64_t>(v->integer));
 
-        codegen_reference_note(e, v->reference);
         return virbuild_value_convert(e, a, ty);
     }
     case CodegenValueRegister:

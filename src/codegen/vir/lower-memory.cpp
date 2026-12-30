@@ -359,11 +359,7 @@ static uint32_t virbuild_address_make(CodegenContext *e, const CodegenLvalue *l,
         return virbuild_slot_address(e, s, *rel);
     }
     case CodegenLvalueSymbol:
-        codegen_reference_note(e, l->reference);
-        return virbuild_constant_make(
-            e, vir::Op::Symaddr, vir::Type::Ptr, l->reference,
-            static_cast<uint32_t>(l->offset),
-            static_cast<uint32_t>(static_cast<uint64_t>(l->offset) >> 32));
+        return virbuild_symbol_address(e, l->reference, l->offset);
     case CodegenLvalueRegister: {
         VirbuildContext *context = e->vir_builder;
         uint32_t b =
@@ -892,7 +888,8 @@ static uint32_t virbuild_copy_address(CodegenContext *e, uint32_t value,
     }
     /* (a global's: its symbol further on, g+8(%rip) in one operand) */
     if (base.op == vir::Op::Symaddr &&
-        reference_kind(base.a) == CodegenReferenceSymbol) {
+        reference_kind(base.a) == CodegenReferenceSymbol &&
+        !codegen_symbol_needs_got(e->compile_context, base.a)) {
         uint64_t offset = (static_cast<uint64_t>(base.c) << 32 | base.b) + at;
         if (static_cast<int64_t>(offset) == static_cast<int32_t>(offset))
             return virbuild_constant_make(e, vir::Op::Symaddr, vir::Type::Ptr,
