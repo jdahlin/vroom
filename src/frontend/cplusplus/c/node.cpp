@@ -87,7 +87,7 @@ uint32_t id_list_freeze(Context *c, const IdList *v)
     uint32_t at = c->nlist, *d = &c->lists[at];
 
     /* 16-byte blocks, inline: a list has room for n rounded up to 8 (vector_capacity),
-	   and c->lists past nlist is free (reserved) */
+	   and c->lists past nlist is unused (reserved) */
     for (uint32_t i = 0; i < v->size(); i += 4)
         memcpy(d + i, v->data() + i, 16);
     c->nlist += v->size();

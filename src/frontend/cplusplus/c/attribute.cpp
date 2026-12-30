@@ -209,8 +209,9 @@ void attribute_table_init()
 
             if (!attribute_directory[id >> CC_DIRECTORY_BITS])
                 attribute_directory[id >> CC_DIRECTORY_BITS] =
-                    static_cast<uint32_t *>(common::allocated(
-                        calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t))));
+                    static_cast<uint32_t *>(
+                        common::HeapAllocator::allocate_zeroed(
+                            CC_DIRECTORY_PAGE * sizeof(uint32_t)));
             attribute_directory[id >> CC_DIRECTORY_BITS]
                                [id & (CC_DIRECTORY_PAGE - 1)] =
                                    static_cast<uint32_t>(i);
@@ -1150,8 +1151,9 @@ void attribute_merge(Attrs *to, const Attrs *from)
     to->flags |= from->flags;
     /* the 0/1 flags packed .. noinstr: or them bytewise */
     {
-        char *t = reinterpret_cast<char *>(&to->packed);
-        const char *f = reinterpret_cast<const char *>(&from->packed);
+        char *t = static_cast<char *>(static_cast<void *>(&to->packed));
+        const char *f =
+            static_cast<const char *>(static_cast<const void *>(&from->packed));
         uint64_t a = 0, b = 0;
 
         memcpy(&a, t, 8), memcpy(&b, f, 8), a |= b, memcpy(t, &a, 8);

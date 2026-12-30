@@ -1,6 +1,7 @@
 /* vcc front end: target("...") attribute parsing for x86-64 */
 module;
 
+#include <string_view>
 #include <array>
 #include <stdint.h>
 #include <stdlib.h>
@@ -21,14 +22,20 @@ void x86_target_attribute_parse(Context *c, Attrs *a, uint32_t str,
 {
     if (!str || !target_is_x86_64(c))
         return;
-    const char *text = c->strs[str - 1].s;
+    /* the attribute's parts, each ended by a NUL in place of its comma */
+    const std::string_view text = c->strs[str - 1].s;
+    LocalArray<char, 256> parts;
+    parts.resize(text.size() + 1);
+    memcpy(parts.data(), text.data(), text.size());
+    for (char &character : parts)
+        if (character == ',')
+            character = 0;
     X86Features features = c->o->x86_features_set ? c->o->x86_raw
                                                   : x86_features_get(c, 0),
                 disabled = c->o->x86_disabled;
-    char *copy = strdup(text), *save = nullptr, *part = nullptr;
     bool valid = true;
-    for (part = strtok_r(copy, ",", &save); part;
-         part = strtok_r(nullptr, ",", &save)) {
+    for (size_t at = 0; at < text.size(); at += strlen(&parts[at]) + 1) {
+        const char *part = &parts[at];
         if (!strncmp(part, "arch=", 5) &&
             !x86_cpu_features(part + 5, &features)) {
             diag::Info d = {.what = "warning", .loc = loc};
@@ -44,12 +51,9 @@ void x86_target_attribute_parse(Context *c, Attrs *a, uint32_t str,
         features.bits[i] =
             (features.bits[i] & ~c->o->x86_override_off.bits[i]) |
             c->o->x86_override_on.bits[i];
-    free(copy);
-    copy = strdup(text);
-    save = nullptr;
-    for (part = strtok_r(copy, ",", &save); part;
-         part = strtok_r(nullptr, ",", &save)) {
-        if (!strncmp(part, "arch=", 5) || !strcmp(part, "default"))
+    for (size_t at = 0; at < text.size(); at += strlen(&parts[at]) + 1) {
+        const char *part = &parts[at];
+        if (!*part || !strncmp(part, "arch=", 5) || !strcmp(part, "default"))
             continue;
         if (!strcmp(part, "general-regs-only")) {
             const auto bits = std::to_array<const unsigned>(
@@ -89,7 +93,6 @@ void x86_target_attribute_parse(Context *c, Attrs *a, uint32_t str,
             x64::feature_mark(&disabled, static_cast<unsigned>(bit), !enable);
         }
     }
-    free(copy);
     if (valid) {
         x86_features_finish(&features, disabled);
         a->x86_features = features;

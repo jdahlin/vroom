@@ -2,6 +2,7 @@
  * are immutable, including while emitters concurrently evaluate initializers. */
 module;
 
+#include <algorithm>
 #include <bit>
 #include <stddef.h>
 #include <stdint.h>
@@ -35,6 +36,33 @@ static uint32_t bitint_words_store(Context *c, const uint32_t *a, size_t n)
     c->nlist += static_cast<uint32_t>(n);
     return at;
 }
+using BitintWords = LocalArray<uint32_t, 64>;
+
+/* the magnitude of v, a value of type from; whether v is negative */
+static bool bitint_magnitude(Context *c, const Value *v, AstQualifiedType from,
+                             BitintWords *words)
+{
+    const uint32_t *value = c->lists + v->big;
+    const size_t n = v->nbig;
+    words->resize(n);
+    if (type_is_signed(c, from) && (value[n - 1] >> 31)) {
+        common::vbi_neg(words->data(), value, n);
+        return true;
+    }
+    memcpy(words->data(), value, n * sizeof(uint32_t));
+    return false;
+}
+
+/* the bits of words up to the highest one that is set */
+static unsigned bitint_bit_width(const BitintWords &words)
+{
+    for (uint32_t n = words.size(); n; n--)
+        if (words[n - 1])
+            return n * 32 -
+                   static_cast<unsigned>(std::countl_zero(words[n - 1]));
+    return 0;
+}
+
 uint32_t bitint_node_new_words(Context *c, const uint32_t *a,
                                AstQualifiedType t, uint32_t loc)
 {
@@ -47,9 +75,9 @@ uint32_t bitint_node_new_integer(Context *c, I128 value, AstQualifiedType t,
                                  uint32_t loc)
 {
     auto n = static_cast<size_t>(type_size(c, t) / 4);
-    auto *a = static_cast<uint32_t *>(calloc(n, 4));
-    if (!a)
-        report_fatal(c, loc, "out of memory");
+    BitintWords words;
+    words.resize(n);
+    uint32_t *a = words.data();
     for (size_t i = 0; i < n; i++) {
         if (i < 4) {
             a[i] = static_cast<uint32_t>(static_cast<U128>(value) >> (i * 32));
@@ -60,9 +88,7 @@ uint32_t bitint_node_new_integer(Context *c, I128 value, AstQualifiedType t,
         }
     }
     common::vbi_norm(a, n, type_integer_bits(c, t), type_is_signed(c, t));
-    uint32_t out = bitint_node_new_words(c, a, t, loc);
-    free(a);
-    return out;
+    return bitint_node_new_words(c, a, t, loc);
 }
 uint32_t bitint_literal_parse(Context *c, const char *s, size_t len,
                               unsigned base, bool unsign, uint32_t loc)
@@ -158,27 +184,9 @@ static bool bitint_to_float(Context *c, const Value *a, AstQualifiedType from,
 {
     if (!bitint_value_is_valid(c, a))
         return false;
-    size_t n = a->nbig;
-    auto *words = static_cast<uint32_t *>(malloc(n * 4));
-    if (!words)
-        return false;
-    bool neg = type_is_signed(c, from) && (c->lists[a->big + n - 1] >> 31);
-    if (neg)
-        common::vbi_neg(words, c->lists + a->big, n);
-    else
-        memcpy(words, c->lists + a->big, n * 4);
-    size_t used = n;
-    while (used && !words[used - 1])
-        used--;
-    unsigned bits = 0;
-    if (used) {
-        bits =
-            static_cast<unsigned>((used - 1) * 32 + 32 -
-                                  static_cast<size_t>(std::countl_zero(
-                                      static_cast<unsigned>(words[used - 1]))));
-    } else {
-        bits = 0;
-    }
+    BitintWords words;
+    const bool neg = bitint_magnitude(c, a, from, &words);
+    const unsigned bits = bitint_bit_width(words);
     U128 m = 0;
     if (bits) {
         int shift = static_cast<int>(bits) - 116;
@@ -194,7 +202,6 @@ static bool bitint_to_float(Context *c, const Value *a, AstQualifiedType from,
                 break;
             }
     }
-    free(words);
     memset(v, 0, sizeof(*v));
     v->kind = CcValueFloat;
     if (type_is_float128(c, to)) {
@@ -284,26 +291,9 @@ bool bitint_conversion_is_exact(Context *c, const Value *v,
 {
     if (!bitint_value_is_valid(c, v))
         return false;
-    size_t n = v->nbig;
-    auto *a = static_cast<uint32_t *>(malloc(n * 4));
-    if (!a)
-        return false;
-    bool neg = type_is_signed(c, from) && (c->lists[v->big + n - 1] >> 31);
-    if (neg)
-        common::vbi_neg(a, c->lists + v->big, n);
-    else
-        memcpy(a, c->lists + v->big, n * 4);
-    size_t used = n;
-    while (used && !a[used - 1])
-        used--;
-    unsigned bits = 0;
-    if (used) {
-        bits = static_cast<unsigned>((used - 1) * 32 + 32 -
-                                     static_cast<size_t>(std::countl_zero(
-                                         static_cast<unsigned>(a[used - 1]))));
-    } else {
-        bits = 0;
-    }
+    BitintWords a;
+    const bool neg = bitint_magnitude(c, v, from, &a);
+    const unsigned bits = bitint_bit_width(a);
     bool exact = true;
     if (type_is_integer(c, to)) {
         unsigned limit = type_integer_bits(c, to);
@@ -351,45 +341,25 @@ bool bitint_conversion_is_exact(Context *c, const Value *v,
             if ((a[i / 32] >> (i % 32)) & 1)
                 exact = false;
     }
-    free(a);
     return exact;
 }
-char *bitint_value_format(Context *c, const Value *v, AstQualifiedType from)
+/* v in hexadecimal, for a diagnostic */
+void bitint_value_format(Context *c, const Value *v, AstQualifiedType from,
+                         common::Buffer *out)
 {
-    if (!bitint_value_is_valid(c, v))
-        return nullptr;
-    size_t n = v->nbig;
-    auto *a = static_cast<uint32_t *>(malloc(n * 4));
-    if (!a)
-        return nullptr;
-    bool neg = type_is_signed(c, from) && (c->lists[v->big + n - 1] >> 31);
-    if (neg)
-        common::vbi_neg(a, c->lists + v->big, n);
-    else
-        memcpy(a, c->lists + v->big, n * 4);
-    while (n > 1 && !a[n - 1])
-        n--;
-    char *text = static_cast<char *>(malloc(n * 8 + 4));
-    if (!text) {
-        free(a);
-        return nullptr;
+    if (!bitint_value_is_valid(c, v)) {
+        common::print(out, "<wide integer>");
+        return;
     }
-    char *p = text;
-    if (neg)
-        *p++ = '-';
-    *p++ = '0';
-    *p++ = 'x';
-    bool started = false;
-    for (size_t i = n * 8; i--;) {
-        unsigned digit = (a[i / 8] >> (4 * (i % 8))) & 15;
-        if (digit || started || !i) {
-            *p++ = "0123456789abcdef"[digit];
-            started = true;
-        }
-    }
-    *p = 0;
-    free(a);
-    return text;
+    BitintWords words;
+    if (bitint_magnitude(c, v, from, &words))
+        common::print(out, '-');
+    common::print(out, "0x");
+    for (unsigned digit = std::max((bitint_bit_width(words) + 3) / 4, 1u);
+         digit--;)
+        common::print(
+            out,
+            "0123456789abcdef"[(words[digit / 8] >> (4 * (digit % 8))) & 15]);
 }
 
 /* Read-only cases: these may run in parallel data emitters. Arithmetic that
@@ -509,10 +479,9 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
          !(x->op == AstNodeCast && a.kind == CcValueFloat)))
         return node_index;
     auto n = static_cast<size_t>(type_size(c, to) / 4);
-    auto *buf = static_cast<uint32_t *>(calloc(n * 4 + 2, 4));
-    if (!buf)
-        report_fatal(c, x->loc, "out of memory");
-    uint32_t *l = buf, *r = l + n, *out = r + n, *scratch = out + n;
+    BitintWords operands;
+    operands.resize(n * 3);
+    uint32_t *l = operands.data(), *r = l + n, *out = r + n;
     if (a.kind != CcValueFloat)
         bitint_operand_load(c, l, n, &a, node_at(c, x->a)->ty);
     bool ok = true, ice = a.ice;
@@ -596,15 +565,14 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
                 common::vbi_neg(l, l, n);
             if (neg2)
                 common::vbi_neg(r, r, n);
-            auto *division = static_cast<uint32_t *>(calloc(n * 2 + 2, 4));
-            if (!division)
-                report_fatal(c, x->loc, "out of memory");
-            common::vbi_div(out, division, l, r, n, division + n + 1);
+            BitintWords division;
+            division.resize(n * 2 + 2);
+            common::vbi_div(out, division.data(), l, r, n,
+                            division.data() + n + 1);
             if (x->aux == lex::LexTokenPercent)
-                memcpy(out, division, n * 4);
+                memcpy(out, division.data(), n * 4);
             if (x->aux == lex::LexTokenSlash ? neg != neg2 : neg)
                 common::vbi_neg(out, out, n);
-            free(division);
             break;
         }
         default:
@@ -624,16 +592,15 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
         else if (x->op == AstNodeBinary && x->aux == lex::LexTokenMinus)
             overflow = sa != sb && so != sa;
         else if (x->op == AstNodeBinary && x->aux == lex::LexTokenStar) {
-            auto *full = static_cast<uint32_t *>(calloc(n * 6, 4));
-            if (!full)
-                report_fatal(c, x->loc, "out of memory");
+            BitintWords products;
+            products.resize(n * 6);
+            uint32_t *full = products.data();
             common::vbi_copy(full, n * 2, l, n, sa);
             common::vbi_copy(full + n * 2, n * 2, r, n, sb);
             common::vbi_mul(full + n * 4, full, full + n * 2, n * 2);
             common::vbi_copy(full, n * 2, out, n, so);
             common::vbi_norm(full, n * 2, bits, true);
             overflow = memcmp(full, full + n * 4, n * 8) != 0;
-            free(full);
         } else if (x->op == AstNodeBinary && x->aux == lex::LexTokenSlash) {
             /* Division above uses magnitudes; a positive result with the sign bit
       set is the signed-minimum / -1 overflow. */
@@ -648,7 +615,6 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
         ice = false;
         grammar = false;
     }
-    (void)scratch;
     uint32_t result = node_index;
     if (ok) {
         bitint_result_store(c, &v, out, n, to, ice);
@@ -663,17 +629,16 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
                 !(node_at(c, x->a)->flags & AstNodeFlagOverflowReported) &&
                 (x->op != AstNodeBinary ||
                  !(node_at(c, x->b)->flags & AstNodeFlagOverflowReported))) {
-                char *value = bitint_value_format(c, &v, to);
+                common::OwnedBuffer value;
+                bitint_value_format(c, &v, to, value.get());
                 report_warning(
                     c, "integer-overflow", true, nullptr, x->loc, nullptr, 0,
                     nullptr, 0,
                     "overflow in expression; result is %s with type '%s'",
-                    value ? value : "<wide integer>", tyname(c, to));
-                free(value);
+                    value.data(), tyname(c, to));
             }
         }
     }
-    free(buf);
     return result;
 }
 

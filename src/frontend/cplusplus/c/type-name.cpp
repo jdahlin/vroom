@@ -314,23 +314,12 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
     common::buffer_append(out, b.p, b.n);
 }
 
-/* the next of the TU's 8 type-name buffers (per TU) */
-struct TypeName {
-    common::Buffer buffer;
-    char bytes[4096];
-};
-
 static common::Buffer *type_name_buffer(Context *c)
 {
-    TypeName *s = nullptr;
+    TypeName &s = c->tyb[c->tyk++ & 7];
 
-    if (!c->tyb &&
-        !(c->tyb = static_cast<TypeName *>(malloc(8 * sizeof(*c->tyb)))))
-        [[unlikely]]
-        common::out_of_memory();
-    s = &c->tyb[c->tyk++ & 7];
-    common::buffer_fixed(&s->buffer, s->bytes, sizeof(s->bytes));
-    return &s->buffer;
+    common::buffer_fixed(&s.buffer, s.bytes.data(), s.bytes.size());
+    return &s.buffer;
 }
 
 /* t as clang spells it in diagnostics (buffers in rotation: tybuf) */

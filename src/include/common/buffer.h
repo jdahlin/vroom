@@ -250,5 +250,52 @@ inline bool buffer_format_append(common::Buffer *b, const char *fmt, ...)
     return true;
 }
 
+/*
+ * A vbuffer whose storage is freed with the owner.  The first bytes are in
+ * the owner itself (VBUFFER_INLINE): most buffers hold one spelling or one
+ * path, and a function that makes one for every token must not allocate for
+ * it.  An owner therefore does
+ * not move.
+ */
+class OwnedBuffer
+{
+  public:
+    OwnedBuffer()
+    {
+        buffer_inline(&buffer, first_bytes, sizeof first_bytes);
+    }
+    ~OwnedBuffer()
+    {
+        buffer_release(&buffer);
+    }
+    OwnedBuffer(const OwnedBuffer &) = delete;
+    OwnedBuffer &operator=(const OwnedBuffer &) = delete;
+
+    Buffer *get()
+    {
+        return &buffer;
+    }
+    Buffer *operator->()
+    {
+        return &buffer;
+    }
+    const char *data() const
+    {
+        return buffer.p;
+    }
+    size_t size() const
+    {
+        return buffer.n;
+    }
+    void clear()
+    {
+        buffer.n = 0;
+    }
+
+  private:
+    Buffer buffer{};
+    char first_bytes[128];
+};
+
 } // namespace common
 #endif

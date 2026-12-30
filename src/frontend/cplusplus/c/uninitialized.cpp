@@ -1278,8 +1278,9 @@ static const char *uninitialized_zero_initializer_text(Context *c,
 void uninitialized_check(Context *c, uint32_t body, uint32_t first_label)
 {
     UninitializedWalk ww, *w = &ww;
-    UninitializedState st = {.u = 0, .i = 0, .live = true}, small[16];
-    std::array<uint8_t, 64> seen;
+    UninitializedState st = {.u = 0, .i = 0, .live = true};
+    LocalArray<UninitializedState, 16> labels;
+    LocalArray<uint8_t, 64> seen;
     uint32_t nl = c->nlabel - first_label;
 
     static const auto gs = std::to_array<const char *const>(
@@ -1295,24 +1296,14 @@ void uninitialized_check(Context *c, uint32_t body, uint32_t first_label)
     /* (only the head is cleared: the report arrays are written before they are read) */
     memset(static_cast<void *>(w), 0, offsetof(UninitializedWalk, uloc));
     w->c = c, w->fl.c = c;
-    w->lab = static_cast<UninitializedState *>(
-        nl <= 16 ? small : calloc(nl, sizeof(UninitializedState) + 1)),
-    w->first = first_label, w->nlab = nl;
-    if (!w->lab)
-        return;
-    if (nl <= 16) {
-        w->seen = seen.data();
-    } else {
-        w->seen = reinterpret_cast<uint8_t *>(w->lab + nl);
-    }
-    memset(small, 0, sizeof small);
+    labels.resize(nl);
+    seen.resize(nl);
+    w->lab = labels.data(), w->first = first_label, w->nlab = nl;
+    w->seen = seen.data();
     for (auto entry : common::vspan(c->uv, c->nuv))
         uninitialized_variable_add(w, entry);
-    if (!w->nv && !(c->uv_any & 2)) {
-        if (w->lab != small)
-            free(w->lab);
+    if (!w->nv && !(c->uv_any & 2))
         return;
-    }
     for (int it = 0; it < 16; it++) {
         w->changed = false;
         w->report = true, w->nord = w->nself = 0, w->done = 0, w->blk = 0,
@@ -1400,8 +1391,6 @@ void uninitialized_check(Context *c, uint32_t body, uint32_t first_label)
                         "variable '%.*s' is declared here",
                         identifier_length(y->name), identifier_string(y->name));
     }
-    if (w->lab != small)
-        free(w->lab);
 }
 
 } // namespace cc

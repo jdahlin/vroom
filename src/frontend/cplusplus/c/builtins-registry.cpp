@@ -1823,6 +1823,7 @@ void builtin_table_init()
     if (std::atomic_ref(done).load(std::memory_order_acquire))
         return;
     /* the table is shared by all TUs; building it twice is harmless */
+    LocalArray<char, 128> s;
     for (uint32_t i = 0; builtin_table[i].name; i++) {
         if (builtin_table[i].id == CcBuiltinX86Stencil) {
             uint32_t sorted = stencil_count;
@@ -1834,21 +1835,21 @@ void builtin_table_init()
             continue;
         }
         size_t l = strlen(builtin_table[i].name);
-        char *s = static_cast<char *>(common::allocated(malloc(l + 17)));
         uint32_t id = 0;
 
-        memcpy(s, builtin_table[i].name, l);
-        memset(s + l, 0, 17);
-        id = port::intern_copy(s, l);
+        /* (interning reads 16 bytes past the name) */
+        s.assign(l + 17, 0);
+        memcpy(s.data(), builtin_table[i].name, l);
+        id = port::intern_copy(s.data(), l);
         if (!builtin_directory[id >> CC_DIRECTORY_BITS]) {
-            auto *pg = static_cast<uint32_t *>(
-                common::allocated(calloc(CC_DIRECTORY_PAGE, sizeof(uint32_t))));
+            auto *pg =
+                static_cast<uint32_t *>(common::HeapAllocator::allocate_zeroed(
+                    CC_DIRECTORY_PAGE * sizeof(uint32_t)));
 
             builtin_directory[id >> CC_DIRECTORY_BITS] = pg;
         }
         builtin_directory[id >> CC_DIRECTORY_BITS]
                          [id & (CC_DIRECTORY_PAGE - 1)] = i + 1;
-        free(s);
     }
     std::atomic_ref(done).store(true, std::memory_order_release);
 }

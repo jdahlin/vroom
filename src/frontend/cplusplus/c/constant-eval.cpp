@@ -843,23 +843,21 @@ void constexpr_conversion_check(Context *c, uint32_t n, AstQualifiedType to)
         }
     }
     if (!exact) {
-        char value[96];
-        char *wide = nullptr;
-        if (a.kind == CcValueBitint) {
-            wide = bitint_value_format(c, &a, from);
-        } else {
-            wide = nullptr;
+        common::OwnedBuffer value;
+        if (a.kind == CcValueBitint)
+            bitint_value_format(c, &a, from, value.get());
+        else {
+            std::array<char, 96> text;
+            if (a.kind == CcValueInteger)
+                format_i128(text.data(), text.size(), a.i);
+            else
+                snprintf(text.data(), text.size(), "%.9g", a.f);
+            common::print(value.get(), text.data());
         }
-
-        if (a.kind == CcValueInteger)
-            format_i128(value, sizeof value, a.i);
-        else
-            snprintf(value, sizeof value, "%.9g", a.f);
         report_error(c, expression_location(c, n),
                      "constexpr initializer evaluates to %s which is not "
                      "exactly representable in type '%s'",
-                     wide ? wide : value, tyname(c, to));
-        free(wide);
+                     value.data(), tyname(c, to));
     }
 }
 
@@ -873,6 +871,7 @@ static bool string_literal_bytes(Context *c, uint32_t n,
     if (node_at(c, n)->op != AstNodeString ||
         c->strs[node_at(c, n)->a].esz != 1)
         return false;
+    /* reinterpret_cast: characters read as bytes */
     *s = reinterpret_cast<const unsigned char *>(c->strs[node_at(c, n)->a].s);
     *count = c->strs[node_at(c, n)->a].n;
     return true;

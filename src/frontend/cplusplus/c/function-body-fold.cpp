@@ -172,9 +172,8 @@ void function_body_fold(Context *c, uint32_t sym0, uint32_t node0)
     }
     if (!query)
         return;
-    auto *stable = static_cast<uint8_t *>(calloc(nsym, 1));
-    if (!stable)
-        return;
+    LocalArray<uint8_t, 1024> stable;
+    stable.resize(nsym);
     for (uint32_t i = sym0; i < nsym; i++) {
         const Sym *s = &c->syms[i];
         if (s->kind == AstSymbolVariable &&
@@ -214,8 +213,8 @@ void function_body_fold(Context *c, uint32_t sym0, uint32_t node0)
         } else {
             selected = n;
         }
-        bool known = function_local_is_constant(c, selected, stable, nsym, 0,
-                                                &budget, &v);
+        bool known = function_local_is_constant(c, selected, stable.data(),
+                                                nsym, 0, &budget, &v);
         /* All scratch expressions/pool entries are private to this query. */
         c->nnode = nn;
         c->nipool = ni;
@@ -230,7 +229,6 @@ void function_body_fold(Context *c, uint32_t sym0, uint32_t node0)
         }
         *node_at(c, n) = *node_at(c, folded);
     }
-    free(stable);
 }
 
 } // namespace cc

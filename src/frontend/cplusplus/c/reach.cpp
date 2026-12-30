@@ -396,16 +396,13 @@ static bool reach_statement(ReachState *f, uint32_t n, bool in)
 int reach_body_falls_off(Context *c, uint32_t body, uint32_t first_label)
 {
     ReachState f = {.c = c};
-    uint8_t small[256];
+    LocalArray<uint8_t, 256> labels;
     bool end = false;
     uint32_t nl = c->nlabel - first_label;
 
     f.first = first_label, f.nlab = nl;
-    f.lab = static_cast<uint8_t *>(nl <= sizeof(small) ? small : calloc(nl, 1));
-    if (!f.lab)
-        return 0;
-    if (nl <= sizeof(small))
-        memset(small, 0, nl);
+    labels.resize(nl);
+    f.lab = labels.data();
     for (int it = 0; it < 16; it++) {
         f.changed = false;
         f.live_ret = f.fake = false;
@@ -414,8 +411,6 @@ int reach_body_falls_off(Context *c, uint32_t body, uint32_t first_label)
         if (!f.changed)
             break;
     }
-    if (f.lab != small)
-        free(f.lab);
     if (!end)
         return 0;
     if (f.live_ret || f.fake) {

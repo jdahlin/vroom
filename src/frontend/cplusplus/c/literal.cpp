@@ -395,6 +395,7 @@ static uint32_t literal_integer_build(Context *c, const pp::Ptok *t,
 /* the common case: a clean decimal or hex integer with an optional u/l suffix */
 uint32_t literal_number_parse(Context *c, const pp::Ptok *t)
 {
+    /* reinterpret_cast: characters read as bytes, which index tables */
     const unsigned char *s = reinterpret_cast<const unsigned char *>(t->s),
                         *e = s + t->len;
     uint64_t v = 0;
@@ -484,6 +485,7 @@ static size_t literal_character_encode(const lex::LiteralCharacter &character,
                                        int size, char *out)
 {
     if (size == 1) {
+        /* reinterpret_cast: UTF-8 written as characters */
         if (character.is_code_point)
             return common::utf8_encode(character.value,
                                        reinterpret_cast<unsigned char *>(out));
@@ -586,13 +588,14 @@ uint32_t literal_string_build(Context *c,
     char *buf = c->hp; /* decoding does not fetch tokens or allocate AST data */
     for (const auto &token : tokens) {
         const pp::Ptok *t = &token;
-        char *tmp = nullptr;
+        LocalArray<char, 256> unspliced;
         size_t sl = t->len;
         const char *s = t->s, *e = nullptr;
 
-        if (t->flags & lex::LexTokenFlagSpliced) [[unlikely]]
-            s = pp::token_spell(
-                t, tmp = static_cast<char *>(malloc(t->len + 1)), &sl);
+        if (t->flags & lex::LexTokenFlagSpliced) [[unlikely]] {
+            unspliced.resize_for_overwrite(t->len + 1);
+            s = pp::token_spell(t, unspliced.data(), &sl);
+        }
         e = s + sl - 1;
         const char *spelling = s; /* t->s, or its copy without the splices */
         /* each source byte gives at most 4 bytes */
@@ -626,6 +629,7 @@ uint32_t literal_string_build(Context *c,
             while (b < end) {
                 lex::LiteralCharacter character = {
                     .value = static_cast<unsigned char>(*b)};
+                /* reinterpret_cast: characters read as bytes */
                 uint32_t length = common::utf8_decode(
                     reinterpret_cast<const unsigned char *>(b),
                     static_cast<uint32_t>(end - b), &character.value);
@@ -636,7 +640,6 @@ uint32_t literal_string_build(Context *c,
                 b += length;
                 n += literal_character_encode(character, esz, buf + n);
             }
-            free(tmp);
             continue;
         }
         s++;
@@ -661,7 +664,6 @@ uint32_t literal_string_build(Context *c,
                 literal_encoding_report(c, t);
             n += literal_character_encode(character, esz, buf + n);
         }
-        free(tmp);
     }
     memset(buf + n, 0, static_cast<size_t>(esz));
     n += static_cast<size_t>(esz);

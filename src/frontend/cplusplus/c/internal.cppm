@@ -44,6 +44,7 @@ extern "C++" {
 #include "common/span.h"
 #include "common/keep-extremum.h"
 #include "common/buffer.h"
+#include "common/print.h"
 #include "arch/wasm/features.h"
 #include "frontend/cplusplus/c/ast-builder.h"
 #include "common/hash.h"
@@ -82,6 +83,33 @@ extern "C++" {
  */
 
 /* ---------------- per-TU state ---------------- */
+
+/* a place in a heap kept in place of a pointer into it, in state that another
+   unit's heap gets: 1 + the offset, and 0 for no pointer */
+template <typename T> T *heap_offset_pointer(uintptr_t offset_plus_one)
+{
+    /* reinterpret_cast: a number, never followed as a pointer */
+    return reinterpret_cast<T *>(offset_plus_one);
+}
+inline uintptr_t heap_offset_value(const void *coded)
+{
+    /* reinterpret_cast: the number heap_offset_pointer() made a pointer */
+    return reinterpret_cast<uintptr_t>(coded);
+}
+/* the T that is at the bytes `at` of a heap */
+template <typename T> T *heap_object(char *at)
+{
+    return static_cast<T *>(static_cast<void *>(at));
+}
+template <typename T> const T *heap_object(const char *at)
+{
+    return static_cast<const T *>(static_cast<const void *>(at));
+}
+
+/* an array of a function's own: the first Count elements in its frame, more on the heap */
+template <typename T, size_t Count>
+using LocalArray = common::Owned<
+    common::vector<T, common::InlineAllocator<Count * sizeof(T)>>>;
 
 inline constexpr auto CC_DIRECTORY_BITS = 11;
 inline constexpr uint32_t CC_DIRECTORY_PAGE = 1u << CC_DIRECTORY_BITS;
@@ -166,12 +194,15 @@ struct PreviousToken {
 struct DeclarationCacheState;
 struct DeclaratorOperation;
 struct RecoveryPoint;
-struct TypeName;
+/* the next of the TU's 8 type-name buffers (per TU) */
+struct TypeName {
+    common::Buffer buffer;
+    std::array<char, 4096> bytes;
+};
 /* the parser's and the analysis's state; what code generation is given of it is
    its base (frontend/cplusplus/c/unit.h) */
 struct Context : Unit {
-    struct TypeName *
-        tyb; /* tyname/tyname_sugar: 8 buffers in rotation (allocated at the first) */
+    TypeName *tyb; /* tyname/tyname_sugar: 8 buffers in rotation */
     unsigned tyk;
     struct RecoveryPoint *
         rec; /* the innermost parser recovery point (diag.c), NULL: errors end the TU */
@@ -281,8 +312,6 @@ struct Context : Unit {
     AstQualifiedType switch_ty;
     int unevaluated; /* sizeof / typeof / alignof operand */
     int cexpr;
-    uint32_t *utd,
-        nutd; /* block-scope typedefs never named: -Wunused-local-typedef at the TU's end */
     uint32_t
         args_rp; /* cc_builtin_arguments_parse's ')' (where it was expected, if missing) */
     uint32_t fnconv; /* nconv when the function's body began */
@@ -784,7 +813,8 @@ uint32_t builtin_bit_count_bitint(Context *, int, uint32_t, uint32_t, unsigned,
                                   uint32_t);
 bool bitint_conversion_is_exact(Context *, const Value *, AstQualifiedType,
                                 AstQualifiedType);
-char *bitint_value_format(Context *, const Value *, AstQualifiedType);
+void bitint_value_format(Context *c, const Value *v, AstQualifiedType from,
+                         common::Buffer *out);
 uint32_t bitint_node_new_words(Context *, const uint32_t *, AstQualifiedType,
                                uint32_t);
 uint32_t bitint_node_new_integer(Context *, I128, AstQualifiedType, uint32_t);
@@ -1683,7 +1713,8 @@ inline uint32_t typedef_sugar_declared(Context *c, uint32_t td,
 
 inline bool attribute_is_empty(const Attrs *a)
 {
-    const auto *p = reinterpret_cast<const unsigned char *>(a);
+    const auto *p =
+        static_cast<const unsigned char *>(static_cast<const void *>(a));
     unsigned o = a->prio | a->tlsmodel | a->fmtarg | a->enable_if;
 
     for (size_t i = 0; i <= offsetof(Attrs, unavail); i++)

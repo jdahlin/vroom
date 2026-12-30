@@ -143,39 +143,30 @@ enum { BodyTextMax = 400, BodyParamsMax = 6 };
 static void body_tokens_append(Context *c, const char *text, uint32_t loc,
                                uint32_t *first)
 {
-    char small_src[BodyTextMax + 160];
-    lex::Token small_toks[BodyTextMax + 2];
-    uint64_t small_scratch[512];
-    char *src = small_src;
-    lex::Token *toks = small_toks;
-    uint64_t *scratch = small_scratch;
+    /* (a longer body, lanes_body_build's: on the heap) */
+    LocalArray<char, 512> source;
+    LocalArray<lex::Token, 512> tokens;
+    LocalArray<uint64_t, 512> scratch;
     size_t n = strlen(text);
     uint32_t count = 0;
 
-    /* (a longer body, lanes_body_build's: on the heap) */
-    if (n >= BodyTextMax || lex::scratch_size(n) > sizeof small_scratch) {
-        src = static_cast<char *>(calloc(n + 160, 1));
-        toks = static_cast<lex::Token *>(calloc(n + 2, sizeof *toks));
-        scratch = static_cast<uint64_t *>(calloc(
-            lex::scratch_size(n) / sizeof(uint64_t) + 1, sizeof(uint64_t)));
-        if (!src || !toks || !scratch)
-            common::out_of_memory();
-    } else {
-        memset(small_src, 0, sizeof small_src);
-    }
+    source.resize(n + 160);
+    tokens.resize_for_overwrite(n + 2);
+    scratch.resize_for_overwrite(lex::scratch_size(n) / sizeof(uint64_t) + 1);
+    char *src = source.data();
     memcpy(src, text, n);
     /* src is this frame's: the intern table keeps the pointer of the first
        spelling it sees, so identifiers are interned as copies */
     int not_interned = lex::identifiers_not_interned;
 
     lex::identifiers_not_interned = 1;
-    count = lex::tokenize(src, n, toks, scratch);
+    count = lex::tokenize(src, n, tokens.data(), scratch.data());
     lex::identifiers_not_interned = not_interned;
-    for (auto &token : common::vspan(toks, count))
+    for (auto &token : common::vspan(tokens.data(), count))
         if (token.kind == lex::LexTokenIdentifier)
             token.id = port::intern_copy(src + token.off, token.len);
     *first = c->nlzt;
-    for (const auto &token : common::vspan(toks, count)) {
+    for (const auto &token : common::vspan(tokens.data(), count)) {
         pp::Ptok t{};
 
         memset(&t, 0, sizeof t);
@@ -186,11 +177,6 @@ static void body_tokens_append(Context *c, const char *text, uint32_t loc,
         t.kind = token.kind;
         t.flags = token.flags & static_cast<uint8_t>(~lex::LexTokenFlagSpliced);
         lazy_body_token_append(c, &t);
-    }
-    if (src != small_src) {
-        free(src);
-        free(toks);
-        free(scratch);
     }
 }
 
@@ -635,11 +621,11 @@ uint32_t lanes_body_build(Context *c, const char *op, const uint32_t *args,
     if (reduce && !lanes)
         return 0;
     std::array<char, 256> lane;
-    char *text = static_cast<char *>(malloc(64 * 256 + 256));
+    common::Owned<common::vector<char>> body;
+    body.resize(64 * 256 + 256);
+    char *text = body.data();
     size_t at = 0;
 
-    if (!text)
-        return 0;
     if (reduce)
         at += static_cast<size_t>(
             snprintf(text, 256, "((__typeof__(__a[0]))(1ull"));
@@ -716,10 +702,8 @@ uint32_t lanes_body_build(Context *c, const char *op, const uint32_t *args,
                          "%% %u | (%s)__a%s << (%u - (%s)__c%s %% %u)) : __b%s",
                          u, l, bits, u, u, l, u, l, bits, u, l, bits, u, l,
                          bits, l);
-        if (w < 0) {
-            free(text);
+        if (w < 0)
             return 0;
-        }
         memcpy(text + at, lane.data(), static_cast<size_t>(w));
         at += static_cast<size_t>(w);
     }
@@ -739,7 +723,6 @@ uint32_t lanes_body_build(Context *c, const char *op, const uint32_t *args,
         symbol_bind(c, s);
     }
     uint32_t e = body_parse(c, text, loc);
-    free(text);
     scope_close_prototype(c);
     if (!node_is_error(c, e))
         e = conversion_apply(c, node_rvalue(c, e), result);

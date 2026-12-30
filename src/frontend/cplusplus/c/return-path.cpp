@@ -476,14 +476,10 @@ static bool return_path_sequence(Context *c, const Node *x, uint32_t i,
                                  bool reach, bool brk, ReturnPath *path)
 {
     uint32_t j = i;
-    uint8_t small[64],
-        *end = static_cast<uint8_t *>(i <= sizeof small ? small : malloc(i));
+    LocalArray<uint8_t, 64> end;
     bool r = reach;
 
-    if (!end) {
-        path->fail = true;
-        return false;
-    }
+    end.resize_for_overwrite(i);
     for (uint32_t k = 0; k < i; k++) /* each statement's end, once */
         end[k] = r =
             return_path_end_of(c, c->lists[x->b + k], r, path->f, nullptr);
@@ -491,8 +487,6 @@ static bool return_path_sequence(Context *c, const Node *x, uint32_t i,
     while (j > 0 && !return_path_self_entry(c, c->lists[x->b + j], path->f) &&
            end[j - 1])
         j--;
-    if (end != small)
-        free(end);
     if (j == 0) {
         r = reach;
     } else {
@@ -723,7 +717,7 @@ VNOINLINE void return_type_check(Context *c, uint32_t s, uint32_t body,
                                  uint32_t rbrace, uint32_t lab0, int k)
 {
     const Sym *y = &c->syms[s];
-    uint8_t small[64];
+    LocalArray<uint8_t, 64> labels;
     ReturnPathReachState f = {.brk = false};
     bool end = false;
     diag::Record *d = nullptr;
@@ -736,15 +730,8 @@ VNOINLINE void return_type_check(Context *c, uint32_t s, uint32_t body,
     if (!d)
         return;
     f.lab0 = lab0, f.nlab = c->nlabel - lab0;
-    f.lab = static_cast<uint8_t *>(f.nlab <= sizeof small ? small
-                                                          : calloc(f.nlab, 1));
-    size_t selected = 0;
-    if (f.nlab <= sizeof small) {
-        selected = f.nlab;
-    } else {
-        selected = 0;
-    }
-    memset(f.lab, 0, selected);
+    labels.resize(f.nlab);
+    f.lab = labels.data();
     if (k == 1) {
         do { /* again while a goto reaches a new label (each pass reaches more) */
             f.more = f.ret = f.brk = f.cont = f.sw = false;
@@ -760,8 +747,6 @@ VNOINLINE void return_type_check(Context *c, uint32_t s, uint32_t body,
                           identifier_string(y->name),
                           tyname(c, type_at(c, y->ty)->base));
     diag::record_emit(pp::diagnostics(c->p), d);
-    if (f.lab != small)
-        free(f.lab);
 }
 
 } // namespace cc

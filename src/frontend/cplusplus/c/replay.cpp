@@ -30,6 +30,7 @@
  */
 module;
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <stddef.h>
@@ -54,14 +55,7 @@ namespace cc
 
 static void *xdup(const void *p, size_t n)
 {
-    size_t __size = 0;
-    if (n) {
-        __size = n;
-    } else {
-        __size = 1;
-    }
-    // TODO: #2185 not checked; nor are other allocations of this file
-    void *q = malloc(__size);
+    void *q = common::HeapAllocator::allocate(std::max<size_t>(n, 1));
 
     if (n)
         memcpy(q, p, n);
@@ -349,7 +343,7 @@ static inline uint64_t rdz(const char *p, unsigned size)
 
     switch (size) {
     case 1:
-        return *reinterpret_cast<const uint8_t *>(p);
+        return static_cast<uint8_t>(*p);
     case 2: {
         uint16_t x = 0;
         memcpy(&x, p, 2);
@@ -383,7 +377,7 @@ static inline void wrz(char *p, unsigned size, uint64_t v)
 {
     switch (size) {
     case 1:
-        *reinterpret_cast<uint8_t *>(p) = static_cast<uint8_t>(v);
+        *p = static_cast<char>(v);
         break;
     case 2: {
         auto x = static_cast<uint16_t>(v);
@@ -595,7 +589,7 @@ static constexpr auto DR_FIXCOST = 24000;
 static uint64_t region_hash(const void *he, unsigned ctr, uint32_t pack,
                             uint64_t sig)
 {
-    uint64_t h = common::hash_combine(0, reinterpret_cast<uintptr_t>(he));
+    uint64_t h = common::hash_combine(0, heap_offset_value(he));
     h = common::hash_combine(h, common::pair_key(ctr, pack));
     return common::hash_combine(h, sig);
 }
@@ -842,7 +836,7 @@ struct Tcont {
 
 static inline char *replay_content_bytes(Tcont *p)
 {
-    return reinterpret_cast<char *>(p + 1);
+    return static_cast<char *>(static_cast<void *>(p + 1));
 }
 
 static constexpr auto TC_NB = 65536;
@@ -867,7 +861,8 @@ static const void *tc_intern(const char *b, uint32_t n)
         if (x->h == h && x->n == n && !memcmp(replay_content_bytes(x), b, n))
             break;
     if (!x) {
-        x = static_cast<Tcont *>(malloc(sizeof(*x) + n));
+        x = static_cast<Tcont *>(
+            common::HeapAllocator::allocate(sizeof(*x) + n));
         x->h = h, x->n = n;
         memcpy(replay_content_bytes(x), b, n);
         x->next =
@@ -1826,7 +1821,7 @@ static bool rel_build(Drent *e)
     for (uint32_t i = 0; i < e->nfpc; i += 2)
         for (uint32_t k = 0; k + 1 < e->fpc[i + 1]; k++) {
             uint32_t off = e->fpc[i] + k * static_cast<uint32_t>(sizeof(Field));
-            const auto *y = reinterpret_cast<const Field *>(h + off);
+            const auto *y = heap_object<Field>(h + off);
             Relset *rs = &rl[RaHeap];
 
 #define X(fl, kk) R1(cc::Field, y, fl, kk);
@@ -1842,7 +1837,8 @@ static bool rel_build(Drent *e)
         for (int k = 0; k <= RoDa; k++)
             e->dn[static_cast<size_t>(a)][k] = t, t += rl[a].d[k].size();
         e->dn[a][RoDa + 1] = t;
-        e->dof[a] = static_cast<uint32_t *>(malloc((t + 1) * sizeof(uint32_t)));
+        e->dof[a] = static_cast<uint32_t *>(
+            common::HeapAllocator::allocate((t + 1) * sizeof(uint32_t)));
         for (int k = 0; k <= RoDa; k++) {
             if (!rl[a].d[k].empty())
                 memcpy(e->dof[static_cast<size_t>(a)] + e->dn[a][k],
@@ -1884,8 +1880,9 @@ static bool rel_ready(Drent *e)
 }
 
 /* apply the relocations of array a to its copy at base */
-static void rel_apply(const Trx *x, char *base, int a)
+static void rel_apply(const Trx *x, void *records, int a)
 {
+    char *base = static_cast<char *>(records);
     const struct Drrec *r = x->r;
     std::array<const int64_t, 8> d = {x->ds, x->dt, x->dn, x->dl,
                                       x->di, x->df, x->dr, x->da};
@@ -2193,7 +2190,8 @@ static void rec_close(Context *c, uint64_t endpos)
         goto nopub;
 
     /* the entry */
-    e = static_cast<Drent *>(calloc(1, sizeof(Drent)));
+    e = static_cast<Drent *>(
+        common::HeapAllocator::allocate_zeroed(sizeof(Drent)));
     e->he = r->he, e->ctr = r->ctr, e->pack = r->pack, e->sig = opt_sig(c->o);
     e->nsym_bi = r->nsym_bi, e->nty_bi = r->nty_bi, e->ntag_bi = r->ntag_bi;
     e->base = r->base, e->span = r->span;
@@ -2375,8 +2373,8 @@ static void rec_close(Context *c, uint64_t endpos)
     e->wb = static_cast<char *>(xdup(r->wb.data(), r->wb.size()));
     e->wv = static_cast<uint32_t *>(
         xdup(r->wv.data(), r->wv.size() * sizeof(uint32_t)));
-    e->wvp =
-        static_cast<uint32_t *>(malloc((r->wv.size() + 1) * sizeof(uint32_t)));
+    e->wvp = static_cast<uint32_t *>(
+        common::HeapAllocator::allocate((r->wv.size() + 1) * sizeof(uint32_t)));
     for (uint32_t i = 0; i < r->wv.size(); i++)
         e->wvp[i] = r->wv[i] ? world_position(r, WSym, r->wv[i]) : UINT32_MAX;
     e->ops =
@@ -2384,7 +2382,8 @@ static void rec_close(Context *c, uint64_t endpos)
     e->nops = r->ops.size();
     e->opar = static_cast<AstQualifiedType *>(
         xdup(r->opar.data(), r->opar.size() * sizeof(AstQualifiedType)));
-    e->fin = static_cast<Ctype *>(malloc((r->ops.size() + 1) * sizeof(Ctype)));
+    e->fin = static_cast<Ctype *>(
+        common::HeapAllocator::allocate((r->ops.size() + 1) * sizeof(Ctype)));
     x = VCC_LITERAL(Trx, c, e, r, true, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL);
 
     /* the type log: every own type made by one op, content mappable */
@@ -2444,7 +2443,7 @@ static void rec_close(Context *c, uint64_t endpos)
 
             fpc.push_back(at - 1);
             fpc.push_back(t->nfield + 1);
-            t->f = reinterpret_cast<Field *>(static_cast<uintptr_t>(at));
+            t->f = heap_offset_pointer<Field>(at);
         }
     }
     e->nodes = static_cast<Node *>(
@@ -2455,7 +2454,8 @@ static void rec_close(Context *c, uint64_t endpos)
         xdup(&c->paren[e->n0], (e->n1 - e->n0) * sizeof(*c->paren)));
     e->lists = static_cast<uint32_t *>(
         xdup(&c->lists[e->l0], (e->l1 - e->l0) * sizeof(uint32_t)));
-    e->lk = static_cast<uint8_t *>(calloc(e->l1 - e->l0 + 1, 1));
+    e->lk = static_cast<uint8_t *>(
+        common::HeapAllocator::allocate_zeroed(e->l1 - e->l0 + 1));
 #define MARK(l, cnt, kk, ext_ok)                                               \
     do {                                                                       \
         uint32_t l_ = (l), n_ = (cnt);                                         \
@@ -2554,7 +2554,7 @@ static void rec_close(Context *c, uint64_t endpos)
     for (uint32_t i = 0; i < e->r1 - e->r0; i++) {
         Cstr *s = &e->strs[i];
 
-        s->s = reinterpret_cast<const char *>(static_cast<uintptr_t>(heap_piece(
+        s->s = heap_offset_pointer<const char>((heap_piece(
             &hp, c, heap0, s->s, static_cast<size_t>(s->n) * s->esz, &x.bad)));
     }
     e->attr = static_cast<Attrs *>(
@@ -2592,7 +2592,7 @@ static void rec_close(Context *c, uint64_t endpos)
                 fpc.push_back(at - 1);
                 fpc.push_back(t->nfield + 1);
             }
-            t->f = reinterpret_cast<Field *>(static_cast<uintptr_t>(at));
+            t->f = heap_offset_pointer<Field>(at);
         }
     }
     for (auto &item : xy) {
@@ -2617,8 +2617,8 @@ static void rec_close(Context *c, uint64_t endpos)
             bind.push_back(c->sstack[i]);
         /* (the sstack's tail of own syms: everything bound at file scope by the region) */
         e->nbind = bind.size();
-        e->bind = static_cast<uint32_t *>(
-            malloc((bind.size() + 1) * sizeof(uint32_t)));
+        e->bind = static_cast<uint32_t *>(common::HeapAllocator::allocate(
+            (bind.size() + 1) * sizeof(uint32_t)));
         for (uint32_t i = 0; i < bind.size(); i++)
             e->bind[i] = bind[bind.size() - 1 - i];
         bind.release();
@@ -2698,20 +2698,47 @@ static void rec_close(Context *c, uint64_t endpos)
         }
     }
     /* not published */
-    free(e->rd);
+    common::HeapAllocator::release(e->rd);
     for (auto &positions : e->positions)
         positions.release();
-    free(e->ws), free(e->wt), free(e->wy), free(e->wa), free(e->wst),
-        free(e->wl), free(e->wf), free(e->wp);
-    free(e->wb), free(e->wv), free(e->wvp), free(e->ops), free(e->opar),
-        free(e->fin), free(e->syms), free(e->tags);
-    free(e->nodes), free(e->spans), free(e->parens), free(e->lists),
-        free(e->lk), free(e->ip), free(e->fp), free(e->strs);
+    common::HeapAllocator::release(e->ws),
+        common::HeapAllocator::release(e->wt),
+        common::HeapAllocator::release(e->wy),
+        common::HeapAllocator::release(e->wa),
+        common::HeapAllocator::release(e->wst),
+        common::HeapAllocator::release(e->wl),
+        common::HeapAllocator::release(e->wf),
+        common::HeapAllocator::release(e->wp);
+    common::HeapAllocator::release(e->wb),
+        common::HeapAllocator::release(e->wv),
+        common::HeapAllocator::release(e->wvp),
+        common::HeapAllocator::release(e->ops),
+        common::HeapAllocator::release(e->opar),
+        common::HeapAllocator::release(e->fin),
+        common::HeapAllocator::release(e->syms),
+        common::HeapAllocator::release(e->tags);
+    common::HeapAllocator::release(e->nodes),
+        common::HeapAllocator::release(e->spans),
+        common::HeapAllocator::release(e->parens),
+        common::HeapAllocator::release(e->lists),
+        common::HeapAllocator::release(e->lk),
+        common::HeapAllocator::release(e->ip),
+        common::HeapAllocator::release(e->fp),
+        common::HeapAllocator::release(e->strs);
     for (int k = 0; k < RaN; k++)
-        free(e->rel[k]), free(e->dof[k]);
-    free(e->attr), free(e->heap), free(e->fpc), free(e->bind), free(e->tl),
-        free(e->lz), free(e->xs), free(e->xt), free(e->xa), free(e->xy);
-    free(e);
+        common::HeapAllocator::release(e->rel[k]),
+            common::HeapAllocator::release(e->dof[k]);
+    common::HeapAllocator::release(e->attr),
+        common::HeapAllocator::release(e->heap),
+        common::HeapAllocator::release(e->fpc),
+        common::HeapAllocator::release(e->bind),
+        common::HeapAllocator::release(e->tl),
+        common::HeapAllocator::release(e->lz),
+        common::HeapAllocator::release(e->xs),
+        common::HeapAllocator::release(e->xt),
+        common::HeapAllocator::release(e->xa),
+        common::HeapAllocator::release(e->xy);
+    common::HeapAllocator::release(e);
     hp = {}, fpc = {};
 nopub:
     hp.release(), fpc.release(), xs.release(), xt.release(), xa.release(),
@@ -2975,7 +3002,8 @@ static void vm_build(common::VspanRange<const Fd> f, uint64_t *m)
 {
     for (const auto &entry : f)
         if (entry.kind == KImm)
-            memset(reinterpret_cast<char *>(m) + entry.off, 0xff, entry.size);
+            memset(static_cast<char *>(static_cast<void *>(m)) + entry.off,
+                   0xff, entry.size);
 }
 
 static void vm_init()
@@ -3298,7 +3326,7 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
         Sym *to = &c->syms[c->nsym];
 
         memcpy(to, e->syms, ns * sizeof(Sym));
-        rel_apply(&x, reinterpret_cast<char *>(to), RaSym);
+        rel_apply(&x, to, RaSym);
         for (uint32_t i = 0; i < ns; i++) {
             REL_LOC(to[i].loc, lb);
             REL_LOC(to[i].plb, lb);
@@ -3311,25 +3339,23 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
 
         if (e->nheap) {
             x.heap_b = static_cast<char *>(heap_allocate(c, e->nheap + 16));
-            x.heap_b = reinterpret_cast<char *>(
-                (reinterpret_cast<uintptr_t>(x.heap_b) + 15) &
-                ~static_cast<uintptr_t>(15));
+            x.heap_b += -heap_offset_value(x.heap_b) & 15;
             memcpy(x.heap_b, e->heap, e->nheap);
             rel_apply(&x, x.heap_b, RaHeap);
             for (uint32_t i = 0; i < e->nfpc; i += 2) {
-                auto *ff = reinterpret_cast<Field *>(x.heap_b + e->fpc[i]);
+                auto *ff = heap_object<Field>(x.heap_b + e->fpc[i]);
 
                 for (uint32_t k = 0; k + 1 < e->fpc[i + 1]; k++)
                     REL_LOC(ff[k].loc, lb);
             }
         }
         memcpy(to, e->tags, nt * sizeof(Tag));
-        rel_apply(&x, reinterpret_cast<char *>(to), RaTag);
+        rel_apply(&x, to, RaTag);
         for (uint32_t i = 0; i < nt; i++) {
             REL_LOC(to[i].loc, lb);
             if (to[i].f)
-                to[i].f = reinterpret_cast<Field *>(
-                    x.heap_b + (reinterpret_cast<uintptr_t>(to[i].f) - 1));
+                to[i].f = heap_object<Field>(x.heap_b +
+                                             (heap_offset_value(to[i].f) - 1));
         }
     }
     {
@@ -3340,7 +3366,7 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
         memcpy(to, e->nodes, nn * sizeof(Node));
         memcpy(sp, e->spans, nn * sizeof(diag::Span));
         memcpy(&c->paren[c->nnode], e->parens, nn * sizeof(*c->paren));
-        rel_apply(&x, reinterpret_cast<char *>(to), RaNode);
+        rel_apply(&x, to, RaNode);
         for (uint32_t i = 0; i < nn; i++) {
             REL_LOC(to[i].loc, lb);
             REL_LOC(sp[i].b, lb);
@@ -3351,7 +3377,7 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
         uint32_t nl = e->l1 - e->l0, *to = &c->lists[c->nlist];
 
         memcpy(to, e->lists, nl * sizeof(uint32_t));
-        rel_apply(&x, reinterpret_cast<char *>(to), RaList);
+        rel_apply(&x, to, RaList);
     }
     memcpy(&c->ipool[c->nipool], e->ip, (e->i1 - e->i0) * sizeof(I128));
     memcpy(&c->fpool[c->nfpool], e->fp, (e->f1 - e->f0) * sizeof(double));
@@ -3362,14 +3388,14 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
         memcpy(to, e->strs, nr * sizeof(Cstr));
         for (auto &entry : common::vspan(to, nr))
             if (entry.s)
-                entry.s = x.heap_b + (reinterpret_cast<uintptr_t>(entry.s) - 1);
+                entry.s = x.heap_b + (heap_offset_value(entry.s) - 1);
     }
     {
         uint32_t na = e->a1 - e->a0;
         Attrs *to = &c->attr[c->nattr];
 
         memcpy(to, e->attr, na * sizeof(Attrs));
-        rel_apply(&x, reinterpret_cast<char *>(to), RaAttr);
+        rel_apply(&x, to, RaAttr);
     }
     /* 3. the final content of the region's records and enums (and its other cc_type_new types) */
     for (uint32_t i = 0; i < e->nops; i++)
@@ -3407,8 +3433,8 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
                 wr(b, f[k], tr(&x, f[k].kind, rd(&w->u.t, f[k])));
         if (w->mask & XF_F) {
             if (w->u.t.f) {
-                b->f = reinterpret_cast<Field *>(
-                    x.heap_b + (reinterpret_cast<uintptr_t>(w->u.t.f) - 1));
+                b->f = heap_object<Field>(x.heap_b +
+                                          (heap_offset_value(w->u.t.f) - 1));
             } else {
                 b->f = nullptr;
             }
@@ -3583,8 +3609,8 @@ static void drcheck(Context *c)
             ok = false;
         }
         if (ok && a->f) {
-            const auto *af = reinterpret_cast<const Field *>(
-                e->heap + (reinterpret_cast<uintptr_t>(a->f) - 1));
+            const auto *af =
+                heap_object<Field>(e->heap + (heap_offset_value(a->f) - 1));
 
             n = field_fd(f);
             for (uint32_t k = 0; ok && k < a->nfield; k++)
@@ -3633,7 +3659,7 @@ static void drcheck(Context *c)
         const Cstr *a = &e->strs[i], *b = &c->strs[r->st0 + i];
 
         if (a->n != b->n || a->esz != b->esz || a->kind != b->kind ||
-            memcmp(e->heap + (reinterpret_cast<uintptr_t>(a->s) - 1), b->s,
+            memcmp(e->heap + (heap_offset_value(a->s) - 1), b->s,
                    static_cast<size_t>(a->n) * a->esz)) {
             chk_report(c, "str", r->st0 + i, 0, 0, 0);
             ok = false;
@@ -3990,7 +4016,8 @@ void replay_region_begin(Context *c)
     c->dr_on = 0;
     if (!dr_mode || c->o->dump_layouts)
         return;
-    c->dr = static_cast<Drrec *>(calloc(1, sizeof(Drrec)));
+    c->dr = static_cast<Drrec *>(
+        common::HeapAllocator::allocate_zeroed(sizeof(Drrec)));
     c->dr->nsym_bi = c->nsym, c->dr->nty_bi = c->types.nty,
     c->dr->ntag_bi = c->types.ntag;
 }
@@ -4020,7 +4047,7 @@ void replay_region_end(Context *c)
         entry.release();
     r->tymap.release(), r->uw.release(), r->tpar.release();
     r->tk.release(), r->tdone.release();
-    free(r);
+    common::HeapAllocator::release(r);
     c->dr = nullptr;
     c->dr_on = 0;
 }

@@ -400,7 +400,6 @@ void translation_unit_free(Context *c)
                                  c->nnode, c->paren)); /* indexed by node */
     c->cases.release();
     c->pweak.release();
-    free(c->utd);
     c->rtq.release();
 #undef CC_TRANSLATION_UNIT_USED_BYTES
     port::job_region_pool_give(&region_pool, regions);
@@ -423,30 +422,43 @@ void tables_ready()
     port::once(&once, tables_init);
 }
 
+/* what a unit has besides its tables' regions, in one allocation (which is
+   never constructed: translation_unit_new sets what is read before it is
+   written) */
+struct TranslationUnit : Context {
+    DeclarationCacheState declaration_cache{};
+    std::array<TypeName, 8> type_names{};
+};
+
+static Context *translation_unit_new(pp::Context *p, const Options *o)
+{
+    auto *unit = static_cast<TranslationUnit *>(
+        common::HeapAllocator::allocate(sizeof(TranslationUnit)));
+
+    translation_unit_init(unit, p, o);
+    unit->tyb = unit->type_names.data();
+    unit->declaration_cache = {};
+    unit->dc = &unit->declaration_cache;
+    return unit;
+}
+
 /* a translation unit's tables for a front end that builds the AST itself
    (frontend/cplusplus/c/ast-builder.cpp): no tokens, no parse */
 Context *translation_unit_open(pp::Context *p, const Options *o)
 {
-    auto *c = static_cast<Context *>(malloc(sizeof(Context)));
-
-    if (!c)
-        common::out_of_memory();
     tables_ready();
     keyword_map = keyword_map_gnu;
-    translation_unit_init(c, p, o);
-    return c;
+    return translation_unit_new(p, o);
 }
 
 void translation_unit_close(Context *c)
 {
     translation_unit_free(c);
-    free(c->tyb);
-    free(c);
+    common::HeapAllocator::release(static_cast<TranslationUnit *>(c));
 }
 
 int translation_unit_run(pp::Context *p, const Options *o, UnitEmit *emit)
 {
-    auto *c = static_cast<Context *>(malloc(sizeof(Context)));
     int errors = 0;
 
     tables_ready();
@@ -461,7 +473,7 @@ int translation_unit_run(pp::Context *p, const Options *o, UnitEmit *emit)
     } else {
         keyword_map = keyword_map_gnu;
     } /* the TU's keywords (this thread parses it) */
-    translation_unit_init(c, p, o);
+    Context *c = translation_unit_new(p, o);
     if (getenv("VCC_TEST_DELAYED_BUG") != nullptr)
         [[unlikely]] /* test hook: vcc-driver.py */
         report_delayed_bug(c, 0, "VCC_TEST_DELAYED_BUG");
@@ -513,9 +525,7 @@ int translation_unit_run(pp::Context *p, const Options *o, UnitEmit *emit)
         replay_coverage_finish(c);
     replay_region_end(c);
     declaration_cache_end(c);
-    translation_unit_free(c);
-    free(c->tyb);
-    free(c);
+    translation_unit_close(c);
     return errors;
 }
 

@@ -98,6 +98,7 @@ template <class Stream> struct UnitRecords {
             uint32_t length = 0;
             if (id)
                 length = port::intern_ents[id].len;
+            /* const_cast: a writer only reads the bytes */
             stream.array(const_cast<char *>(port::intern_ents[id].s), length);
         }
     }
@@ -167,6 +168,7 @@ template <class Stream> struct UnitRecords {
     {
         auto &[s, n, esz, kind] = string;
         stream(n, esz, kind);
+        /* const_cast: a writer only reads them, a reader puts its own array there */
         auto *bytes = const_cast<char *>(s);
         uint32_t size = n * esz;
         array(bytes, size);
@@ -214,10 +216,12 @@ template <class Stream> struct UnitRecords {
         if constexpr (!Stream::is_reading)
             data = *raw;
         auto &[bytes, size, relocations, relocation_count, before] = data;
+        /* const_cast: as a string's bytes */
         auto *writable = const_cast<uint8_t *>(bytes);
         array(writable, size);
         bytes = writable;
         stream(before);
+        /* const_cast: as a string's bytes */
         auto *relocation = const_cast<RawRelocation *>(relocations);
         if constexpr (Stream::is_reading) {
             relocation_count = stream.count(1);

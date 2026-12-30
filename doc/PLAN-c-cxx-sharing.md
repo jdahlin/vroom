@@ -26,8 +26,8 @@ measured after it.
 |---|---|---|
 | `cc::` inside `namespace cc` | 16,551 | done |
 | unnamed, unscoped `enum`s to `enum class` or `constexpr` | 43 | to do |
-| `malloc`, `free` and the like to the containers of `common/` | 87 | to do |
-| `reinterpret_cast` | 57 | to do |
+| `malloc`, `free` and the like to the containers of `common/` | 87 | done, and checked |
+| `reinterpret_cast` | 57 | done: gone, or explained, and checked |
 | C arrays to `std::array` | 139 | to do |
 | macros that a function or a constant can replace | 65 | to do |
 | `nullptr` (the C++ side has none) | 738 | to do |

@@ -207,9 +207,12 @@ struct ModuleFiles {
         if (char *colon = strrchr(file, ':'))
             *colon = '-';
         unlink(file);
+        /* (reduced, as the build's: with full ones clang finds its builtins,
+           va_start's, once in each module and calls them ambiguous) */
         char *command = vtest_suite::text_format(
-            "'%s' -x c++-module %s '%s/%s' --precompile -o '%s' 2>&1", compiler,
-            flags, root, unit.file->path, file);
+            "'%s' -x c++-module %s '%s/%s' --precompile-reduced-bmi -o '%s' "
+            "2>&1",
+            compiler, flags, root, unit.file->path, file);
         char *out = vtest_suite::command_output(command);
         bool compiled = access(file, 0) == 0;
         if (!compiled)
@@ -249,7 +252,6 @@ int run_audit(Context &c)
         } else {
             wanted = (starts_with(f.path, "src/frontend/cplusplus/") ||
                       starts_with(f.path, "src/include/frontend/cplusplus/")) &&
-                     !strstr(f.path, "/cplusplus/c/") &&
                      (ends_with(f.path, ".cpp") || ends_with(f.path, ".h") ||
                       ends_with(f.path, ".inc"));
         }
