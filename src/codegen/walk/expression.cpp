@@ -1287,16 +1287,20 @@ class WalkAliasAccess
     WalkAliasAccess(CodegenContext *e, const CodegenLvalue *l,
                     cc::AstQualifiedType t)
         : context(e), saved(e->access_alias_class),
-          saved_pointer(e->access_is_pointer)
+          saved_pointer(e->access_is_pointer),
+          saved_boolean(e->access_is_boolean)
     {
         e->access_alias_class = walk_alias_class(e, l, t);
         e->access_is_pointer =
             ast_type_kind(e->compile_context, t) == cc::AstTypePointer;
+        e->access_is_boolean =
+            ast_type_kind(e->compile_context, t) == cc::AstTypeBool;
     }
     ~WalkAliasAccess()
     {
         context->access_alias_class = saved;
         context->access_is_pointer = saved_pointer;
+        context->access_is_boolean = saved_boolean;
     }
     WalkAliasAccess(const WalkAliasAccess &) = delete;
     WalkAliasAccess &operator=(const WalkAliasAccess &) = delete;
@@ -1305,6 +1309,7 @@ class WalkAliasAccess
     CodegenContext *context;
     uint32_t saved;
     bool saved_pointer;
+    bool saved_boolean;
 };
 
 template <class Target>

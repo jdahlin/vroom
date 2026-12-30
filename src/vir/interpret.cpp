@@ -2046,9 +2046,13 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             r.hi = 0;
             r.lo = truncate(r.lo, in->type);
         }
-        if (in->op == vir::Op::Load &&
-            in->c) /* (what they are otherwise is nobody's to read) */
-            r.lo &= ~uint64_t{0} << in->c;
+        if (in->op == vir::Op::Load && in->c) {
+            /* (what they are otherwise is nobody's to read) */
+            const vir::LoadFacts facts = vir::load_facts(in->c);
+            r.lo &= ~uint64_t{0} << facts.zeros;
+            if (facts.bits)
+                r.lo &= (uint64_t{1} << facts.bits) - 1;
+        }
         if (in->flags & vir::VirInsnFlagVol) {
             common::buffer_string_append(log_, "volatile load.");
             log_decimal(log_, w);

@@ -1380,7 +1380,17 @@ static void parse_flags(vir::ParseState *p, vir::Insn *in)
         if (in->op == vir::Op::Load &&
             vir::parse_token_is_identifier(t, "zeros")) {
             p->position++;
-            in->c = vir::parse_unsigned_expect(p, "the zero bits", 63);
+            vir::LoadFacts facts = vir::load_facts(in->c);
+            facts.zeros = vir::parse_unsigned_expect(p, "the zero bits", 63);
+            in->c = vir::load_operand(facts);
+            continue;
+        }
+        if (in->op == vir::Op::Load &&
+            vir::parse_token_is_identifier(t, "bits")) {
+            p->position++;
+            vir::LoadFacts facts = vir::load_facts(in->c);
+            facts.bits = vir::parse_unsigned_expect(p, "the bits", 63);
+            in->c = vir::load_operand(facts);
             continue;
         }
         if (in->op == vir::Op::Memcpy &&
