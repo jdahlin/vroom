@@ -106,6 +106,9 @@ uint32_t value_possible_bits(const vir::Function *f, uint32_t v, unsigned depth)
     case vir::Op::Iconst:
         return i->b;
     case vir::Op::Load:
+        if (const uint32_t bits = vir::load_facts(i->c).bits; bits && bits < 32)
+            return (1u << bits) - 1;
+        [[fallthrough]];
     case vir::Op::Ext:
         if (!(i->flags & vir::VirInsnFlagMs) &&
             vir::insn_width_log2(i->flags) < 2)
@@ -169,10 +172,20 @@ unsigned value_leading_zero_bits(const vir::Function *f, uint32_t v,
         return static_cast<unsigned>(std::countl_zero(k));
     }
     case vir::Op::Load:
+        if (const uint32_t bits = vir::load_facts(i->c).bits)
+            return 64 - bits;
+        [[fallthrough]];
     case vir::Op::Ext:
         if ((i->flags & vir::VirInsnFlagMs) ||
             vir::insn_width_log2(i->flags) == 3)
             return 0;
+        if (i->op == vir::Op::Ext && f->insns[i->a].type == vir::Type::I32)
+            return 32 +
+                   static_cast<unsigned>(std::countl_zero(
+                       vir::value_possible_bits(f, i->a, depth - 1) &
+                       static_cast<uint32_t>(
+                           UINT64_MAX >>
+                           (64 - (8u << vir::insn_width_log2(i->flags))))));
         return 64 - (8u << vir::insn_width_log2(i->flags));
     case vir::Op::And:
         return std::max(vir::value_leading_zero_bits(f, i->a, depth - 1),
@@ -181,6 +194,13 @@ unsigned value_leading_zero_bits(const vir::Function *f, uint32_t v,
     case vir::Op::Xor:
         return std::min(vir::value_leading_zero_bits(f, i->a, depth - 1),
                         vir::value_leading_zero_bits(f, i->b, depth - 1));
+    case vir::Op::Shl: {
+        const vir::Insn *shift = &f->insns[i->b];
+        if (shift->op != vir::Op::Iconst || shift->c || shift->b >= 64)
+            return 0;
+        const unsigned clear = vir::value_leading_zero_bits(f, i->a, depth - 1);
+        return clear - std::min<unsigned>(clear, shift->b);
+    }
     case vir::Op::Lshr: {
         const vir::Insn *shift = &f->insns[i->b];
         if (shift->op != vir::Op::Iconst || shift->c || shift->b >= 64)

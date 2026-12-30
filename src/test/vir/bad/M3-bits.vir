@@ -1,0 +1,13 @@
+; a load of one byte that says it is of 8 bits: that is no fact
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = load.1u v1 bits 8
+  ret v2
+}
+; ---
+@f b0.2: M3: load: 0 zero bits, 8 bits of i64

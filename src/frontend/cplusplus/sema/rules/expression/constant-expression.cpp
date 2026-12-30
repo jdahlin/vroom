@@ -703,6 +703,9 @@ Checked ConstantExpressionRules::default_initialized(DataMember member,
     return done;
 }
 
+/* (nothing is done for a value-dependent one, which is asked after what is
+   cheap to ask: it walks all of `e`, and this runs at each level of an
+   expression being instantiated) */
 Analysed<Expression> ConstantExpressionRules::used_again(Expression e,
                                                          bool same)
 {
@@ -711,17 +714,19 @@ Analysed<Expression> ConstantExpressionRules::used_again(Expression e,
     case ExpressionKind::MemberCall:
     case ExpressionKind::Construct: {
         Function called = e.called();
-        if (same && called.constexpr_kind() == ConstexprKind::Consteval)
+        if (same && called.constexpr_kind() == ConstexprKind::Consteval &&
+            !e.is_value_dependent())
             return immediate(e.where(), e, called);
         await_definition(e, called);
         return e;
     }
     /* (as the definition has it, no conversion or & around it is made) */
     case ExpressionKind::Name:
-        addressed(e);
+        if (!e.is_value_dependent())
+            addressed(e);
         return e;
     case ExpressionKind::ValueInitialize:
-        if (auto c = e.type().as_class())
+        if (auto c = e.type().as_class(); c && !e.is_value_dependent())
             if (Checked checked = immediate_default(e.where(), *c); !checked)
                 return checked.failure();
         return e;
@@ -736,10 +741,12 @@ void ConstantExpressionRules::await_definition(Expression use, Function called)
         context.within.unevaluated || context.within.constant_condition ||
         context.within.in_default_argument ||
         context.enclosing_initializer_class() || context.nesting.immediate ||
-        context.is_trapping() || use.is_value_dependent())
+        context.is_trapping())
         return;
     if (!called.specialization() && !called.instantiated_from() &&
         !called.inherited_from())
+        return;
+    if (use.is_value_dependent())
         return;
     context.awaited_immediates.append(
         {.use = use,

@@ -482,8 +482,12 @@ static void print_flags_append(vir::PrintState *p, const vir::Insn *in)
                                      1u << vir::insn_align_log2(fl));
         if (op == vir::Op::Load && in->b)
             vir::print_append_format(p, " tag %u", in->b);
-        if (op == vir::Op::Load && in->c)
-            vir::print_append_format(p, " zeros %u", in->c);
+        if (op == vir::Op::Load && vir::load_facts(in->c).zeros)
+            vir::print_append_format(p, " zeros %u",
+                                     vir::load_facts(in->c).zeros);
+        if (op == vir::Op::Load && vir::load_facts(in->c).bits)
+            vir::print_append_format(p, " bits %u",
+                                     vir::load_facts(in->c).bits);
         if (op == vir::Op::Store && in->c)
             vir::print_append_format(p, " tag %u", in->c);
         break;

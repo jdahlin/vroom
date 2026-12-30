@@ -157,6 +157,11 @@ int x64_regname(const char *s, size_t n, as::XOp *o)
         o->size = b[0] == 'y' ? 32 : 16;
         return 0;
     }
+    if (n == 4 && !strncmp(b, "tmm", 3) && b[3] >= '0' && b[3] <= '7') {
+        o->cls = as::XrTile, o->reg = static_cast<uint8_t>(b[3] - '0');
+        o->size = 0;
+        return 0;
+    }
     if (b[0] == 'k' && b[1] >= '0' && b[1] <= '7' && !b[2]) {
         o->cls = as::XrMask, o->reg = static_cast<uint8_t>(b[1] - '0'),
         o->size = 8;
@@ -860,7 +865,7 @@ int x64_emit(as::Context *a, as::XForm *f)
                                                << 6 |
                                            (index & 7) << 3 | 5);
                 dispsz = 4;
-            } else if (index >= 0 || (base & 7) == 4) {
+            } else if (index >= 0 || (base & 7) == 4 || f->needs_sib) {
                 int sc = 0;
                 if (index >= 0) {
                     sc = static_cast<int>(rm->scale);
@@ -1569,7 +1574,7 @@ static int (*const x64_families[])(as::Context *, char *, as::XOp *, int) = {
     as::x64_i_crdr,  as::x64_i_zero, as::x64_i_jump, as::x64_i_setcc,
     as::x64_i_x87,   as::x64_i_sse,  as::x64_i_avx,  as::x64_i_sse4,
     as::x64_i_ssepk, as::x64_i_bits, as::x64_i_sys,  as::x64_i_x87ar,
-    as::x64_i_bmi,   as::x64_i_int,  as::x64_i_movx,
+    as::x64_i_tile,  as::x64_i_bmi,  as::x64_i_int,  as::x64_i_movx,
 };
 
 static int x64_vex_derive(as::Context *a, char *mn, as::XOp *o, int nops);
