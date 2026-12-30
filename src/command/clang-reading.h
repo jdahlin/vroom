@@ -163,6 +163,7 @@ struct Reading : CommandReading {
     List<std::string_view> rust_conditions, rust_attributes;
     List<vroom::RustExternal> rust_externals;
     List<vroom::RustLint> rust_lints;
+    List<vroom::RustRemap> rust_remaps;
     List<vroom::MacroAction> macros;
     List<vroom::IncludeDirectory> directories;
     List<std::string_view> embed_directories;

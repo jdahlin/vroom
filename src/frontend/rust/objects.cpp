@@ -14,6 +14,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <utility>
 #include "common/fail.h"
 
 module rust;

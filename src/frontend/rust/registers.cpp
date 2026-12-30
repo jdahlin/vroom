@@ -2,9 +2,19 @@
  * registers.cpp: the register classes and registers of asm!
  * (reference.inline-assembly.register-operands).
  */
-#include <array>
+module;
 
-#include "assembly.h"
+#include <array>
+#include <optional>
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -299,3 +309,5 @@ void write_register(OwnedArray<char> &out, const RegisterClass &of,
 }
 
 } // namespace rust
+
+} // extern "C++"

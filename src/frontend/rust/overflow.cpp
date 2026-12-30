@@ -1,7 +1,20 @@
 /* overflow.cpp - a bound that does not hold because the question has no end: an
  * impl that asks for itself again, or for ever larger types (E0275). */
+module;
 
-#include "checker.h"
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+#include <utility>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -289,3 +302,5 @@ bool Checker::check_endless(Impl &i)
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -9,6 +9,8 @@ module;
 #include <stdint.h>
 #include <string_view>
 
+#include "common/fail.h"
+
 module rust;
 
 import :internal;

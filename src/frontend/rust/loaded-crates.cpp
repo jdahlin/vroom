@@ -5,7 +5,17 @@
  * What another one implements is not there: an `impl PartialEq<Value> for i32`
  * would leave open what an i32 is compared with.
  */
-#include "unit.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -49,3 +59,5 @@ void Unit::find_loaded_crates()
 }
 
 } // namespace rust
+
+} // extern "C++"

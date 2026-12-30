@@ -6,6 +6,8 @@ module;
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
+#include <string_view>
 
 module rust;
 

@@ -2,8 +2,18 @@
  * library's, and those of the crates that the compiled one uses.  A program
  * calls few of them.  What items are in a body has to be known with the crate's,
  * so one that may have any is read with it. */
+module;
 
-#include "parser.h"
+#include <array>
+#include <optional>
+#include <stddef.h>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -122,3 +132,5 @@ bool is_read_late(Unit &unit, const UnreadBody &body)
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -4,9 +4,21 @@
  * symbols' names in it; what it does not know is what is in which register
  * (SPEC-vir.md 8.6).
  */
-#include "assembly.h"
-#include "lower.h"
-#include "vir/register-allocation.h"
+module;
+
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -572,7 +584,7 @@ Value AssemblyLowering::place_of(Value into, uint32_t output) const
 
 bool AssemblyLowering::has_room(uint32_t reads)
 {
-    if (reads <= VIR_REGISTER_CONSTRAINT_MAX)
+    if (reads <= vir::REGISTER_CONSTRAINT_MAX)
         return true;
     lowering.unit.unsupported(assembly.at, "this many operands of `asm!`");
     return false;
@@ -720,3 +732,5 @@ Value FunctionLowering::evaluate_assembly(const Expression &e, Value into)
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -138,8 +138,16 @@ enum class RustDebugFormat : uint8_t { Full, Shallow, None }; /* of {:?} */
 /* what a program does about SIGPIPE when it starts; Unsaid: std's choice */
 enum class RustBrokenPipe : uint8_t { Unsaid, Kill, Error, Inherit };
 
-enum class RustExternalKind : uint8_t { Path, Edition, Condition };
-/* one thing said of another crate: where its root is, or how to compile it */
+enum class RustExternalKind : uint8_t {
+    Path,
+    Edition,
+    Condition,
+    Option,  /* an option of its own, as rustc writes it */
+    Use,     /* NAME=CRATE: it knows that crate, by that name */
+    Variable /* NAME=VALUE: what env!() has in it */
+};
+/* one thing said of another crate: where its root is, or how to compile it;
+   the last three may be of `crate`, the program's own */
 struct RustExternal {
     RustExternalKind kind = RustExternalKind::Path;
     std::string_view crate;
@@ -159,6 +167,13 @@ struct RustLint {
     std::string_view lint; /* a lint or a group of them */
 };
 
+enum class RustRemapKind : uint8_t { Prefix, Scope };
+/* FROM=TO, or where the names of files are written as those say */
+struct RustRemap {
+    RustRemapKind kind = RustRemapKind::Prefix;
+    std::string_view value;
+};
+
 struct RustOptions {
     RustEdition edition = RustEdition::Rust2024;
     RustCrate crate = RustCrate::Program;
@@ -175,6 +190,10 @@ struct RustOptions {
     common::VspanRange<const std::string_view> attributes; /* #![...] */
     common::VspanRange<const RustExternal> externals;      /* in order */
     common::VspanRange<const RustLint> lints; /* in order: last wins */
+    common::VspanRange<const RustRemap> remaps;            /* in order */
+    /* where the sources of core and std are (lib/rustlib/src/rust); empty: the
+       front end's own small library is used */
+    std::string_view sysroot;
 };
 
 struct AssemblerOptions {

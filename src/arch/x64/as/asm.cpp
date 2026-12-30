@@ -13,6 +13,7 @@ module;
 #include <stdlib.h>
 #include <string.h>
 #include <string_view>
+#include <utility>
 #include "common/fail.h"
 
 module as;

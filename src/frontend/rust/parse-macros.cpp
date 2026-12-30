@@ -11,6 +11,7 @@ module;
 #include <stdint.h>
 #include <string.h>
 #include <string_view>
+#include <utility>
 
 module rust;
 

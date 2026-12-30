@@ -4,9 +4,10 @@
  */
 module;
 
+#include <algorithm>
 #include <array>
-#include <limits>
 #include <errno.h>
+#include <limits>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -716,7 +717,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     for (std::string_view rest = options.paths; !rest.empty();)
         if (const char *problem =
                 read_own_option(unit, next_text(rest), *unit.root)) {
-            dprintf(options.errfd, "error: %s\n", problem);
+            unit.say("%s", problem);
             return false;
         }
     OwnedArray<External> externals;

@@ -305,9 +305,8 @@ static void show_line(int fd, const Place &place)
 }
 
 /* a message about `place` */
-static void tell(Unit &unit, common::MessageLevel level,
-                 const Place &place, std::string_view text,
-                 std::string_view id = {})
+static void tell(Unit &unit, common::MessageLevel level, const Place &place,
+                 std::string_view text, std::string_view id = {})
 {
     if (unit.messages) {
         unit.messages->take(unit.messages->context,
@@ -326,7 +325,8 @@ static void tell(Unit &unit, common::MessageLevel level,
     else if (level == common::MessageLevel::Warning)
         kind = "warning";
     dprintf(unit.errfd, "%s:%u:%u: %s: %.*s\n",
-            unit.path_in_message(*place.source), place.line, place.column, kind, static_cast<int>(text.size()), text.data());
+            unit.path_in_message(*place.source), place.line, place.column, kind,
+            static_cast<int>(text.size()), text.data());
     show_line(unit.errfd, place);
 }
 

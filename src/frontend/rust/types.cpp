@@ -9,6 +9,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <utility>
 
 module rust;
 

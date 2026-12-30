@@ -4,12 +4,19 @@
  * them builds nothing where it has no instruction, and lower-vectors.cpp goes
  * lane by lane.
  */
-#include <array>
+module;
 
-#include "codegen/lane-operations.h"
-#include "codegen/x86-stencil.h"
-#include "intrinsics.h"
-#include "lower.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -283,3 +290,5 @@ bool FunctionLowering::lanes_in_registers(const LaneIntrinsic &row,
 }
 
 } // namespace rust
+
+} // extern "C++"

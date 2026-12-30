@@ -264,6 +264,10 @@ static void rust_finish(Reading &reading)
     rust.externals =
         storage.array_copy<vroom::RustExternal>(reading.rust_externals);
     rust.lints = storage.array_copy<vroom::RustLint>(reading.rust_lints);
+    rust.remaps = storage.array_copy<vroom::RustRemap>(reading.rust_remaps);
+    /* (rustc's --sysroot has Rust's library, and none of the system's) */
+    if (has_rust)
+        rust.sysroot = std::exchange(reading.toolchain().sysroot, {});
 }
 
 void sources_finish(Reading &reading)

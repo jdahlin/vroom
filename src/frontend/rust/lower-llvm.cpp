@@ -5,12 +5,22 @@
  * are, which the back end has (codegen/x86-stencil.h); the others are written
  * in Rust (arch.cpp, `__llvm`).
  */
-#include <array>
-#include <string.h>
+module;
 
-#include "codegen/x86-stencil.h"
-#include "common/bytes.h"
-#include "lower.h"
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -438,3 +448,5 @@ Value FunctionLowering::call_llvm(Type *definition, const Value *arguments,
 }
 
 } // namespace rust
+
+} // extern "C++"

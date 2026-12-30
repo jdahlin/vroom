@@ -3,7 +3,18 @@
  * binary128 on its bits, to the nearest and the even one of two.  A program
  * and a constant are calculated by the same functions.
  */
-#include "unit.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -339,3 +350,5 @@ std::string_view quad_source()
 }
 
 } // namespace rust
+
+} // extern "C++"

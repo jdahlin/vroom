@@ -25,6 +25,7 @@ module;
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
+#include <utility>
 #include "common/fail.h"
 
 module rust;

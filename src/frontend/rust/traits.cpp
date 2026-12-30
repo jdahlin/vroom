@@ -6,8 +6,10 @@ module;
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 #include <utility>
 
 module rust;

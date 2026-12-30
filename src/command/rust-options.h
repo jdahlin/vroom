@@ -70,6 +70,12 @@ static void rust_external(Reading &reading, const Argument &argument)
          .value = value});
 }
 
+template <vroom::RustRemapKind Kind>
+static void rust_remap(Reading &reading, const Argument &argument)
+{
+    reading.rust_remaps.push_back({.kind = Kind, .value = argument.value});
+}
+
 template <RustLintLevel Level>
 static void rust_lint(Reading &reading, const Argument &argument)
 {
@@ -104,6 +110,36 @@ static constexpr OptionTable rust_options(
         Row::equals_or_separate("extern-cfg",
                                 rust_external<RustExternalKind::Condition>,
                                 "NAME=SPEC", "... with that condition")
+            .two_dashes(),
+        Row::equals_or_separate("extern-option",
+                                rust_external<RustExternalKind::Option>,
+                                "NAME=OPTION",
+                                "... with an option of its own: --crate-name=, "
+                                "-Coverflow-checks= and the like, or "
+                                "--remap-path-prefix=; NAME may be `crate`")
+            .two_dashes(),
+        Row::equals_or_separate("extern-use",
+                                rust_external<RustExternalKind::Use>,
+                                "USER=NAME=CRATE",
+                                "The crate USER knows CRATE, by the name NAME, "
+                                "and only those that this option says")
+            .two_dashes(),
+        Row::equals_or_separate("extern-env",
+                                rust_external<RustExternalKind::Variable>,
+                                "NAME=VARIABLE=VALUE",
+                                "What env!() has for VARIABLE in the crate")
+            .two_dashes(),
+        Row::equals_or_separate("remap-path-prefix",
+                                rust_remap<vroom::RustRemapKind::Prefix>,
+                                "FROM=TO",
+                                "Write TO for a Rust crate's paths that begin "
+                                "with FROM")
+            .two_dashes(),
+        Row::equals_or_separate("remap-path-scope",
+                                rust_remap<vroom::RustRemapKind::Scope>,
+                                "SCOPES",
+                                "Where --remap-path-prefix holds: macro, "
+                                "diagnostics, object, all, ...")
             .two_dashes(),
         Row::equals_or_separate("allow", rust_lint<RustLintLevel::Allow>,
                                 "LINT", "Report nothing of a Rust lint")

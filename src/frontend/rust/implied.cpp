@@ -6,7 +6,18 @@
  * asks for through the type itself is known only when that is, so the walk is
  * done again until nothing changes.
  */
-#include "flow.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -111,3 +122,5 @@ const List<ImpliedOutlives> &Program::implied_by(Adt &a)
 }
 
 } // namespace rust
+
+} // extern "C++"

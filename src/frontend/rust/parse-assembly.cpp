@@ -11,11 +11,20 @@
  *
  *     { let (v0, n) = __asm((b,)); a = v0; match n { 1 => { ... } _ => () } }
  */
-#include <array>
-#include <stdio.h>
+module;
 
-#include "assembly.h"
-#include "parser.h"
+#include <array>
+#include <optional>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -891,3 +900,5 @@ void Parser::global_assembly(Path *name)
 }
 
 } // namespace rust
+
+} // extern "C++"

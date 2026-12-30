@@ -164,10 +164,13 @@ int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
                 o[1].kind != as::XkImm || !in_xmm(2) || !in_xmm(last))
                 return as::x64_operands_refused(a);
             std::array<uint8_t, 2> ops = {0x0f, 0x78};
-            as::XForm f = F(.opsz16 = extracts, .rep = extracts ? 0 : pfx,
-                            .op = ops.data(), .nop = 2,
-                            .reg = extracts ? 0 : o[last].reg, .rm = &o[2],
-                            .isz = 2);
+            as::XForm f = {.opsz16 = extracts,
+                           .rep = extracts ? 0 : pfx,
+                           .op = ops.data(),
+                           .nop = 2,
+                           .reg = extracts ? 0 : o[last].reg,
+                           .rm = &o[2],
+                           .isz = 2};
             int64_t first = 0, count = 0;
             as::x64_imm(a, &o[0], &f, &first);
             as::x64_imm(a, &o[1], &f, &count);

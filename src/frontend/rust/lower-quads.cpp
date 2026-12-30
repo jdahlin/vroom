@@ -3,11 +3,22 @@
  * calculates with one: prelude-quads.cpp has the functions, of its bits, for
  * a program and for a constant.
  */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
 #include <string_view>
 
-#include "intrinsics.h"
-#include "lower.h"
+#include "common/fail.h"
+
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -121,3 +132,5 @@ Value FunctionLowering::quad_with_sign(Binary op, Value v)
 }
 
 } // namespace rust
+
+} // extern "C++"
