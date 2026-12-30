@@ -110,6 +110,7 @@ Checked VariableRules::deduced_alias(Variable variable)
         context.carry_alignment(type, Context::Carried::Pointee);
         return done;
     }
+    // TODO: #2213 a member declared without the typedef-name is refused too
     if (!alias)
         return context.not_yet(variable.where(), "ext:gnu_attributes",
                                "a type deduced from an expression that may "
@@ -750,6 +751,10 @@ Checked VariableRules::object_type(const ObjectDeclaration &object, Type type)
     /* [basic.types]/8: void is no object type, of a declaration either */
     if (type.is_void())
         return incomplete_variable(id, type);
+    if (type.is_scalable() && (!object.block || object.static_))
+        return context.ill_formed(id, "impl.clang",
+                                  "non-local variable with sizeless type '{}'",
+                                  type);
     if (Checked checked = not_abstract(context, context.location(id), type,
                                        AbstractUse::Variable);
         !checked)

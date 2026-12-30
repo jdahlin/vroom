@@ -673,7 +673,6 @@ void what_is_refused()
         "clang -nostdlib -Wl,-u,name -o made main.o",
         "clang -nostdlib -static-pie -o made main.o",
         "clang -nostdlib -Wl,-z,execstack -o made main.o",
-        "clang -nostdlib --target=aarch64-linux-gnu -shared -o made main.o",
         "clang -nostdlib --target=wasm32-wasi -r -o made main.o",
     });
     for (const std::string_view words : lines) {

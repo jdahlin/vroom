@@ -1216,8 +1216,8 @@ Substituted<Type> Substitution::vector_type(VectorType pattern, CvQualifiers cv)
     if (!of.is_dependent() && !is_lane_type(of, extended))
         return unexplained();
     if (!size)
-        return made(
-            context.vector_of(of, pattern.lanes(), extended).qualified(cv));
+        return made(context.vector_of(of, pattern.lanes(), pattern.kind())
+                        .qualified(cv));
     Diagnostics::Trap trap(context);
     auto lanes = vector_lanes(context, point, of, *size, extended);
     /* (a refusal is no substitution failure) */

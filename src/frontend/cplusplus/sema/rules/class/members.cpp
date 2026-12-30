@@ -1427,7 +1427,7 @@ Analysed<DataMember> MemberRules::data_member(SyntaxElement id, Type type,
     if (incomplete)
         return context.ill_formed(id, "class.mem",
                                   "field has incomplete type '{}'", object);
-    if (element.is_externref())
+    if (element.is_sizeless())
         return context.ill_formed(id, "class.mem",
                                   "field has sizeless type '{}'", object);
     if (element.qualifiers().space)

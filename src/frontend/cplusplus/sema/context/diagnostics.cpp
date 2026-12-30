@@ -787,7 +787,17 @@ static void spell(const Diagnostics &d, DiagnosticText &out, Type type,
            "int __attribute__((ext_vector_type(4)))" */
         DiagnosticText element;
         spell(d, element, vector->element(), DiagnosticText());
-        if (!vector->is_extended()) {
+        if (vector->is_neon()) {
+            /* clang: "__attribute__((neon_vector_type(4))) int" */
+            out.append("__attribute__((");
+            if (vector->kind() == VectorKind::Neon)
+                out.append("neon_vector_type(");
+            else
+                out.append("neon_polyvector_type(");
+            out.append_integer(vector->lanes(), false);
+            out.append("))) ");
+            out.append(element);
+        } else if (!vector->is_extended()) {
             out.append("__attribute__((__vector_size__(");
             out.append_integer(vector->lanes(), false);
             out.append(" * sizeof(");

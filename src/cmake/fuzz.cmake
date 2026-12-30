@@ -38,11 +38,24 @@ vcc_fuzzer(fuzz-diag test/fuzz/fuzz-diag.c ${diag_SRC} ${pp_SRC} frontend/pp/dir
 foreach(fuzzer fuzz-pp fuzz-diag)
   vcc_cxx_module_files(${fuzzer} ${diag_interface_SRC} ${pp_interface_SRC})
 endforeach()
-add_custom_target(fuzz DEPENDS fuzz-lex fuzz-pp fuzz-diag)
+set(fuzz_all fuzz-lex fuzz-pp fuzz-diag)
+# the unwinder's sources are C and need nothing of ours
+if(libvcc_cpu)
+  add_executable(fuzz-unwind EXCLUDE_FROM_ALL test/fuzz/fuzz-unwind.c runtime/linux/unwind-${libvcc_cpu}.S ${fuzz_driver})
+  target_include_directories(fuzz-unwind PRIVATE ${vcc_includes})
+  target_compile_options(fuzz-unwind PRIVATE $<$<NOT:$<COMPILE_LANGUAGE:ASM>>:${fuzz_flags} ${fuzz_engine}>
+    $<$<COMPILE_LANGUAGE:CXX>:${cxx_dialect}>)
+  target_link_options(fuzz-unwind PRIVATE -fsanitize=address,undefined ${fuzz_engine} -pthread)
+  set_target_properties(fuzz-unwind PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${OUT}/fuzz")
+  list(APPEND fuzz_all fuzz-unwind)
+  set(fuzz_unwind_run COMMAND ${CMAKE_COMMAND} -E env ASAN_OPTIONS=detect_leaks=0
+    "${OUT}/fuzz/fuzz-unwind" -runs=0 test/fuzz/regress/unwind)
+endif()
+add_custom_target(fuzz DEPENDS ${fuzz_all})
 # compile_commands.json holds the compiles of vcc (as `make vcc` ran them), not
 # the fuzz targets' or the offline reader's own, nor task-test's
 # second port/task.cpp
-set_target_properties(fuzz-lex fuzz-pp fuzz-diag task_port task_fail
+set_target_properties(${fuzz_all} task_port task_fail
   PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
 if(NOT VCC_BUILTIN_READER_CXX)
   set_target_properties(clang-builtin-reader PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
@@ -53,6 +66,7 @@ add_custom_target(fuzz-regress
   COMMAND ${fuzz_run} "${OUT}/fuzz/fuzz-lex" -runs=0 test/fuzz/regress/lex
   COMMAND ${fuzz_run} "${OUT}/fuzz/fuzz-pp" -runs=0 -timeout=10 test/fuzz/regress/pp
   COMMAND ${fuzz_run} "${OUT}/fuzz/fuzz-diag" -runs=0 test/fuzz/regress/diag
+  ${fuzz_unwind_run}
   DEPENDS fuzz WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
 add_custom_target(fuzz-diff
   COMMAND test/fuzz/pp-diff.py -j 4 test/fuzz/regress/pp test/fuzz/seeds/pp

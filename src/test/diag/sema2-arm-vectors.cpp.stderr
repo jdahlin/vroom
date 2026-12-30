@@ -1,0 +1,37 @@
+sema2-arm-vectors.cpp:4:24: error: Neon vector size must be 64 or 128 bits [impl.clang]
+    4 | typedef __attribute__((neon_vector_type(3))) int three;
+      |                        ^
+sema2-arm-vectors.cpp:5:24: error: Neon vector size must be 64 or 128 bits [impl.clang]
+    5 | typedef __attribute__((neon_vector_type(8))) int wide;
+      |                        ^
+sema2-arm-vectors.cpp:6:24: error: invalid vector element type 'char' [impl.clang]
+    6 | typedef __attribute__((neon_vector_type(2))) char plain;
+      |                        ^
+sema2-arm-vectors.cpp:7:24: error: invalid vector element type 'int' [impl.clang]
+    7 | typedef __attribute__((neon_polyvector_type(4))) int polynomial;
+      |                        ^
+sema2-arm-vectors.cpp:9:28: error: 'neon_vector_type' attribute requires an integer constant [impl.clang]
+    9 |     typedef __attribute__((neon_vector_type(N))) int type;
+      |                            ^
+sema2-arm-vectors.cpp:14:9: error: assigning to '__attribute__((neon_vector_type(4))) int' from incompatible type 'int' [expr.ass]
+   14 |     v = 3;
+      |         ^
+sema2-arm-vectors.cpp:15:9: error: cannot initialize a variable of type 'int' with an lvalue of type '__attribute__((neon_vector_type(4))) int' [dcl.init]
+   15 |     int scalar = v;
+      |         ^
+sema2-arm-vectors.cpp:16:5: error: invalid argument type '__attribute__((neon_vector_type(4))) int' to unary expression [expr.unary.op]
+   16 |     !v;
+      |     ^
+sema2-arm-vectors.cpp:18:12: error: invalid application of 'sizeof' to sizeless type '__SVInt8_t' [expr.sizeof]
+   18 | int size = sizeof(__SVInt8_t);
+      |            ^
+sema2-arm-vectors.cpp:19:15: error: non-local variable with sizeless type '__SVFloat32_t' [impl.clang]
+   19 | __SVFloat32_t global;
+      |               ^
+sema2-arm-vectors.cpp:21:16: error: field has sizeless type '__SVBool_t' [class.mem]
+   21 |     __SVBool_t field;
+      |                ^
+sema2-arm-vectors.cpp:23:17: error: array has sizeless element type '__SVInt8_t' [impl.clang]
+   23 | __SVInt8_t array[2];
+      |                 ^
+12 errors generated.

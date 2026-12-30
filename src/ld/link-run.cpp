@@ -22,6 +22,38 @@ namespace ld
 
 static int passes_run(ld::Context *ctx);
 
+static bool old_constructor_section(const char *name)
+{
+    return !strcmp(name, ".ctors") || !strncmp(name, ".ctors.", 7) ||
+           !strcmp(name, ".dtors") || !strncmp(name, ".dtors.", 7);
+}
+
+/* .ctors and .dtors are GCC's, from before .init_array and .fini_array (System V gABI, "Initialization and
+   Termination Functions"): only a startup object that brings such a section itself reads them, and today's do
+   not.  Without one the constructors would silently never run. */
+static void old_constructors_refuse(ld::Context *ctx)
+{
+    const ld::InputSection *first = nullptr;
+    for (const auto &section : ctx->inputs.sections) {
+        if (section.object == LD_NONE || !section.size ||
+            section.output_section == LD_NONE ||
+            section.output_section == LD_OUTPUT_SECTION_DISCARD ||
+            !old_constructor_section(section.name))
+            continue;
+        const char *path = ctx->inputs.objects[section.object]->path;
+        const char *slash = strrchr(path, '/');
+        if (!strncmp(slash ? slash + 1 : path, "crt", 3))
+            return;
+        if (!first)
+            first = &section;
+    }
+    if (first)
+        ld::error_report(ctx,
+                         "%s:(%s): nothing runs the functions of this section; "
+                         "compile the file for .init_array and .fini_array",
+                         ctx->inputs.objects[first->object]->path, first->name);
+}
+
 int link_run(ld::Context *ctx, int argc, char **argv)
 {
     ld::thread_count = ld::parallel_default_width();
@@ -76,7 +108,7 @@ static int passes_run(ld::Context *ctx)
             ctx, "-pie without shared objects is supported for x86-64 only");
         return 1;
     }
-    /* arm64: a dynamic executable only when a shared object is linked (the kernel's links are scripts, -shared or static) */
+    /* arm64: a dynamic executable only when a shared object is linked (the kernel's links have scripts or are static) */
     if (ctx->inputs.x86) {
         ctx->dyn.dynexe =
             !ctx->options.shared && !ctx->options.relocatable &&
@@ -99,8 +131,8 @@ static int passes_run(ld::Context *ctx)
         if (ctx->script.commands.empty() && !ctx->script.has_phdrs)
             ctx->options.script = nullptr;
     }
-    ctx->dyn.shlib = ctx->inputs.x86 && ctx->options.shared &&
-                     !ctx->options.script && !ctx->options.relocatable;
+    ctx->dyn.shlib = ctx->options.shared && !ctx->options.script &&
+                     !ctx->options.relocatable;
     if (ctx->dyn.shlib)
         ctx->dyn.dynexe = true;
     ctx->dyn.deflayout = !ctx->options.script && !ctx->options.relocatable &&
@@ -196,6 +228,8 @@ static int passes_run(ld::Context *ctx)
                     ld::section_commit(ctx, os, &ctx->inputs.sections[section]);
             }
     }
+    if (ctx->dyn.deflayout)
+        old_constructors_refuse(ctx);
     ld::dynamic_symbol_define(ctx);
     ld::define_reserved(ctx);
     ld::start_stop_symbols_define(ctx);
@@ -276,7 +310,7 @@ static int passes_run(ld::Context *ctx)
             }
     }
     /* shared objects: a pair of slots per general-dynamic TLS target, the
-       dynamic linker's DTPMOD64 and DTPOFF64 */
+       dynamic linker's DTPMOD64 and DTPOFF64 (arm64: one TLSDESC for both) */
     if (ctx->output.got_section != LD_NONE && ctx->options.shared) {
         auto next_slot = [&] {
             return ctx->output.got_symbols.size() +
@@ -297,7 +331,7 @@ static int passes_run(ld::Context *ctx)
                                                           .global = g,
                                                           .module = false});
             dyn_count++;
-            if (ld::tls_pair_is_symbolic(ctx, g))
+            if (ctx->inputs.x86 && ld::tls_pair_is_symbolic(ctx, g))
                 dyn_count++;
         }
         for (uint32_t i = 0; i < ctx->inputs.objects.size(); i++) {

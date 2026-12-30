@@ -195,6 +195,16 @@ void input_section_write(void *arg, size_t j)
             if (!symbolic)
                 dynsym = 0;
             dyn[nd].r_offset = ld::input_section_address(ctx, si, at);
+            if (!ctx->inputs.x86) {
+                /* (the dynamic linker fills both slots: "ELF for the Arm 64-bit
+                   Architecture", Thread-local storage descriptors) */
+                dyn[nd].r_info =
+                    static_cast<uint64_t>(dynsym) << 32 |
+                    ld::dyn_reloc_type(ctx, ld::DynRelocKind::TlsDesc);
+                dyn[nd++].r_addend = static_cast<int64_t>(offset);
+                vbytes_store_u64(dst + at + 8, 0);
+                continue;
+            }
             dyn[nd].r_info = static_cast<uint64_t>(dynsym) << 32 |
                              ld::dyn_reloc_type(ctx, ld::DynRelocKind::DtpMod);
             dyn[nd++].r_addend = 0;

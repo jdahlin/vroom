@@ -37,6 +37,7 @@ namespace
 struct Program {
     char *name = nullptr;
     bool cxx = false, static_link = false;
+    bool header = false; /* no program: the header `name`, compiled alone */
     common::vector<char *> flags; /* the compiler's */
     common::vector<char *> units;
     const char *missing = nullptr; /* what is not there yet, by name */
@@ -73,12 +74,17 @@ bool header_allowed(const char *path)
         if (strstr(path, compiler))
             return false;
     if (path[0] != '/' || !strncmp(path, sys.programs, strlen(sys.programs)) ||
+        !strncmp(path, sys.scratch, strlen(sys.scratch)) ||
         !strncmp(path, sys.cxx_headers, strlen(sys.cxx_headers)))
         return true;
     if (!strncmp(path, suite_host.headers, strlen(suite_host.headers)))
         return true;
-    return !strncmp(path, "/usr/include/", 13) && !strstr(path, "/unwind.h") &&
-           !strstr(path, "/libunwind");
+    const bool libc =
+        !strncmp(path, suite_host.system_include,
+                 strlen(suite_host.system_include)) ||
+        (suite_host.qemu && !strncmp(path, suite_host.arch_include,
+                                     strlen(suite_host.arch_include)));
+    return libc && !strstr(path, "/unwind.h") && !strstr(path, "/libunwind");
 }
 
 /* the first header of a depfile that is not the system's, or null */
@@ -128,14 +134,16 @@ char *foreign_library(const char *image)
 
 /* one source to an object; null, or why not */
 char *source_compile(const Program &program, const char *source,
-                     const char *object, bool shared)
+                     const char *standard, const char *object, bool shared)
 {
     const char *depfile = text_format("%s.d", object);
     Words words;
     const bool cxx = strstr(source, ".cpp") != nullptr;
     if (cxx)
-        words_add(words, {"-x", "c++", "-std=c++20"});
-    words_add(words, {suite_options.level, "-nostdinc"});
+        words_add(words, {"-x", "c++"});
+    words_add(words, {standard});
+    words_add(words, {suite_options.level, "-nostdinc",
+                      text_format("--target=%s", suite_host.triple)});
     if (cxx)
         words_add(words, {"-isystem", sys.cxx_headers});
     for (const char *directory : sys.headers)
@@ -148,8 +156,7 @@ char *source_compile(const Program &program, const char *source,
     words_add(words, {model, "-MD", "-MF", depfile});
     for (const char *flag : program.flags)
         words_add(words, {flag});
-    words_add(words,
-              {"-c", text_format("%s/%s", sys.programs, source), "-o", object});
+    words_add(words, {"-c", source, "-o", object});
     char *messages = nullptr;
     if (compile_capture(sys.programs, words.data(),
                         static_cast<int>(words.size()), &messages))
@@ -187,9 +194,8 @@ char *objects_link(const Program &program, const Words &objects, bool shared,
                                                suite_host.libc_a),
                               suite_host.libc_a)});
     else
-        words_add(words,
-                  {suite_host.libm, suite_host.libc, suite_host.libc_nonshared,
-                   suite_host.dynamic_linker});
+        words_add(words, {suite_host.libm, suite_host.libc,
+                          suite_host.libc_nonshared, suite_host.loader_file});
     words_add(words, {"--end-group", suite_host.crtn});
     const int count = static_cast<int>(words.size());
     words.push_back(nullptr);
@@ -210,6 +216,45 @@ char *objects_link(const Program &program, const Words &objects, bool shared,
     return nullptr;
 }
 
+/* the standard a program's source is compiled for, by its name */
+const char *standard_of(const char *source)
+{
+    if (strstr(source, ".cpp"))
+        return "-std=c++20";
+    return "-std=gnu17";
+}
+
+/* a header compiles alone, and included twice, in an old edition and the
+   newest: each gives and hides names by it */
+char *header_judge(const Program &program)
+{
+    char *file = text_dup(program.name);
+    for (char *c = file; *c; c++)
+        if (*c == '/')
+            *c = '-';
+    const char *suffix = "c";
+    std::array<const char *, 2> standards = {"-std=c89", "-std=gnu23"};
+    if (program.cxx) {
+        suffix = "cpp";
+        standards = {"-std=c++11", "-std=c++26"};
+    }
+    const char *source =
+        text_format("%s/header-%s.%s", sys.scratch, file, suffix);
+    const char *text =
+        text_format("#include <%s>\n#include <%s>\nint declared;\n",
+                    program.name, program.name);
+    const int fd = port::file_create(source);
+    const bool written = port::file_write_all(fd, text, strlen(text));
+    port::file_close(fd);
+    if (!written)
+        return text_format("cannot write %s", source);
+    for (const char *standard : standards)
+        if (char *why = source_compile(program, source, standard,
+                                       text_format("%s.o", source), false))
+            return text_format("%s: %s", standard, why);
+    return nullptr;
+}
+
 /* null, or what went wrong */
 char *program_judge(const Program &program)
 {
@@ -220,24 +265,35 @@ char *program_judge(const Program &program)
         Words objects;
         objects.push_back(text_format("%s.%s.o", base, unit));
         library = text_format("%s.so", base);
-        if (char *why = source_compile(program, unit, objects[0], true))
+        if (char *why = source_compile(program,
+                                       text_format("%s/%s", sys.programs, unit),
+                                       standard_of(unit), objects[0], true))
             return why;
         if (char *why = objects_link(program, objects, true, library))
             return why;
     }
     Words objects;
     objects.push_back(text_format("%s.o", base));
-    if (char *why = source_compile(program, program.name, objects[0], false))
+    if (char *why = source_compile(
+            program, text_format("%s/%s", sys.programs, program.name),
+            standard_of(program.name), objects[0], false))
         return why;
     if (char *why = objects_link(program, objects, false, image))
         return why;
 
     char *log = text_format("%s.log", base);
     const int fd = port::file_create(log);
-    std::array<char *, 3> words = {image, library, nullptr};
+    /* (an arm64 image on another CPU, VTEST_QEMU: qemu's user mode and that system's libc) */
+    Words words;
+    if (suite_host.qemu)
+        words_add(words,
+                  {suite_host.qemu, "-cpu", "max", "-L", suite_host.sysroot});
+    words_add(words, {image});
+    words.push_back(library);
+    words.push_back(nullptr);
     port::ChildProcess child;
     port::ChildExit end;
-    const bool started = port::process_start(image, words.data(), &child,
+    const bool started = port::process_start(words[0], words.data(), &child,
                                              sys.scratch, -1, fd, fd);
     port::file_close(fd);
     if (!started)
@@ -256,6 +312,8 @@ char *program_judge(const Program &program)
 char *judge(void *, const Instance &instance)
 {
     const Program &program = sys.cases[instance.index];
+    if (program.header)
+        return header_judge(program);
     char *why = program_judge(program);
     if (!program.missing)
         return why;
@@ -300,6 +358,28 @@ char *program_read(const char *name, Program *program, char **unmet)
     return nullptr;
 }
 
+/* a case of each header a list names, one a line; false: no list */
+bool headers_add(const char *list, bool cxx, Collector &collector)
+{
+    char *rest = file_text(text_format("%s/%s", sys.programs, list), nullptr);
+    if (!rest)
+        return false;
+    const char *language = "c";
+    if (cxx)
+        language = "c++";
+    for (char *name = nullptr; (name = strsep(&rest, "\n"));) {
+        if (!*name || *name == '#')
+            continue;
+        Program header;
+        header.name = name;
+        header.cxx = cxx;
+        header.header = true;
+        collector.test(text_format("%s <%s>", language, name));
+        sys.cases.push_back(static_cast<Program &&>(header));
+    }
+    return true;
+}
+
 /* finds the system's parts; null when all are there */
 const char *system_find()
 {
@@ -307,13 +387,16 @@ const char *system_find()
     if (!h.crt1 || !h.scrt1 || !h.crti || !h.crtn || !h.libc || !h.libm ||
         !h.libc_a || !h.libc_nonshared)
         return "needs libc's development files";
+    const char *root = "";
+    if (h.qemu)
+        root = h.sysroot;
     for (int version = 40; version >= 18 && !sys.libcxx; version--) {
-        char *directory = text_format("/usr/lib/llvm-%d/lib", version);
+        char *directory = text_format("%s/usr/lib/llvm-%d/lib", root, version);
         if (file_exists(text_format("%s/libc++.a", directory)) &&
             file_exists(text_format("%s/libc++abi.a", directory))) {
             sys.libcxx = directory;
             sys.cxx_headers =
-                text_format("/usr/lib/llvm-%d/include/c++/v1", version);
+                text_format("%s/usr/lib/llvm-%d/include/c++/v1", root, version);
         }
     }
     if (!sys.libcxx)
@@ -322,8 +405,11 @@ const char *system_find()
     if (!strcmp(h.cpu, "x86_64"))
         sys.headers.push_back(text_format("%s/x86", h.headers));
     sys.headers.push_back(text_dup(h.headers));
-    sys.headers.push_back(text_format("/usr/include/%s", h.triple));
-    sys.headers.push_back(text_dup("/usr/include"));
+    if (h.qemu)
+        sys.headers.push_back(text_dup(h.arch_include));
+    else
+        sys.headers.push_back(text_format("/usr/include/%s", h.triple));
+    sys.headers.push_back(text_dup(h.system_include));
     return nullptr;
 }
 
@@ -338,8 +424,11 @@ int run_own_toolchain(const Host &h, const Options &o)
     sys.scratch = text_format("%s/own-toolchain", out);
     Collector collector;
     const char *self = own_executable();
+    const char *runtime = "libvcc.a";
+    if (h.qemu)
+        runtime = "libvcc-aarch64.a";
     sys.runtime = text_format(
-        "%.*s/libvcc.a", static_cast<int>(strrchr(self, '/') - self), self);
+        "%.*s/%s", static_cast<int>(strrchr(self, '/') - self), self, runtime);
     if (strcmp(h.os, "linux") != 0 || !file_exists(sys.runtime)) {
         collector.drop("own-toolchain: no libvcc.a for this system yet");
         return collector_run("own-toolchain", collector, judge, nullptr, o,
@@ -371,6 +460,11 @@ int run_own_toolchain(const Host &h, const Options &o)
         }
         collector.test(program.name);
         sys.cases.push_back(static_cast<Program &&>(program));
+    }
+    if (!headers_add("headers-c.txt", false, collector) ||
+        !headers_add("headers-cxx.txt", true, collector)) {
+        fprintf(stderr, "own-toolchain: no list of headers\n");
+        return 2;
     }
     const int status =
         collector_run("own-toolchain", collector, judge, nullptr, o, true);
