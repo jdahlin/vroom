@@ -1,5 +1,6 @@
 #include "msvc-run.h"
 #include "collect.h"
+#include "directive.h"
 #include <algorithm>
 #include <array>
 #include <stdio.h>
@@ -25,9 +26,20 @@ bool program_selectable(const char *source)
     return selectable;
 }
 
-/* whether the Windows target has what the program needs (cxx-run-requires) */
-bool target_meets(const char *source, const char *cpu)
+/* whether the Windows target has what the program needs (cxx-run-requires, `//% requires` and `//% skip`) */
+bool target_meets(const char *source, const char *path, const char *cpu)
 {
+    DirectiveSpec spec;
+    char *error = nullptr;
+    Host windows{};
+    windows.os = "windows";
+    windows.cpu = cpu;
+    windows.native_triple = "x86_64-pc-windows-msvc";
+    Options options;
+    options.level = "1";
+    if (!directives_parse(source, path, &spec, &error) ||
+        directive_unmet(spec, windows, options))
+        return false;
     char *needs = directive_text(source, "cxx-run-requires");
     if (!needs)
         return true;
@@ -58,7 +70,7 @@ void programs_add(const char *root, const char *directory, const char *cpu,
         char *source = file_text(
             text_format("%s/%s/%s", root, directory, names[i]), nullptr);
         if (shadowed || !source || !program_selectable(source) ||
-            !target_meets(source, cpu))
+            !target_meets(source, names[i], cpu))
             continue;
         Program &p = out->emplace_back();
         p.stem = text_dup(names[i]);
@@ -311,11 +323,14 @@ static bool arm64_objects_write(const char *compiler, const char *sources,
             continue;
         *path++ = 0;
         const char *log = text_format("%s/%s.log", directory, line);
-        /* (the source, then its own flags) */
+        /* (the source, then its own flags: -DDEFINED=5'000) */
+        char *words = text_dup("");
+        for (char *more = path, *word = nullptr; (word = strsep(&more, " "));)
+            words = text_format("%s %s", words, shell_quote(word));
         const char *command = text_format(
-            "'%s' --target=aarch64-pc-windows-msvc -std=c++20 -w -O1 %s -c %s "
+            "'%s' --target=aarch64-pc-windows-msvc -std=c++20 -w -O1 %s -c%s "
             "-o '%s/%s.obj' 2> '%s'",
-            compiler, headers, path, directory, line, log);
+            compiler, headers, words, directory, line, log);
         if (system(command)) {
             char *said = file_text(log, nullptr);
             if (!said)

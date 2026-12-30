@@ -1,5 +1,7 @@
 /* [expr.new]/27: the constructor of an object of new-extended alignment throws:
    the matching placement deallocation function gets the alignment too */
+/* cxx-run-requires: os!=windows */
+/* (its C library has no aligned_alloc) */
 /* cxx-run-flags: -std=c++20 -fexceptions */
 #include <stddef.h>
 extern "C" void *malloc(size_t);
