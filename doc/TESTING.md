@@ -8,6 +8,8 @@ with vcc's driver and vlink in one process, runs the images and judges them
 against checked-in expectations.  No test runs clang: clang's answers are
 recorded once and checked in ([PLAN-no-clang-in-tests.md](PLAN-no-clang-in-tests.md)).
 
+A change to documentation alone needs none of this, only the website's build ([AGENTS.md](../AGENTS.md), "Which checks a change needs").
+
 ## Quick start
 
 ```sh
