@@ -106,4 +106,4 @@ Two things decide what a pass gets to work on, besides the level: the options th
 
 ## More
 
-[Optimization levels](../../OPTIMIZATION.md) describes what the front end and the code generator do at each level, besides the passes.
+[How v++ optimizes](../optimization/index.md) shows what the passes do to your code together, and how to write code that they can do more with.

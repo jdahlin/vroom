@@ -68,4 +68,4 @@ v++ --target=wasm32-unknown-unknown -nostdlib -Wl,--no-entry -Wl,--export=add ad
 
 ## Where vroom itself runs
 
-You can build vroom on Linux with glibc or musl, on a Mac with Apple silicon, and on Windows for x86-64. [Building and testing](../BUILDING.md) says how.
+You can build vroom on Linux with glibc or musl, on a Mac with Apple silicon, and on Windows for x86-64. [Build vroom](development/building.md) says how.

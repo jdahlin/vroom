@@ -15,7 +15,7 @@ Optimized C gains the most. This is processor time in seconds, on one core:
 | Stockfish, 23 C++ files | `-O0` | 21.9 | 8.8 | 2.5 times |
 | | `-O2` | 25.3 | 9.2 | 2.8 times |
 
-`v++` was built with the `release` preset, which makes a faster compiler than the ordinary one. [Building and testing](../BUILDING.md) says how to get it. For a project with many C++ files, [vbuild](vbuild.md) can save more.
+`v++` was built with the `release` preset, which makes a faster compiler than the ordinary one. [Build vroom](development/building.md) says how to get it. For a project with many C++ files, [vbuild](vbuild.md) can save more.
 
 ## Speed of the program
 

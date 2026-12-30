@@ -23,6 +23,8 @@ With the array in `v`, it works like this:
 
 By default the code runs on any x86-64 processor, and handles four integers at a time. With `-mavx2` it handles eight. `-mprefer-vector-width=512` asks for sixteen on a processor with AVX-512, and `-mprefer-vector-width=128` goes back to four. See [Processor](march.md).
 
-A loop that adds up `float` or `double` values isn't vectorized, because the additions would happen in another order and could round differently.
+A loop that adds up `float` or `double` values keeps the additions in the order you wrote, one after the other, because another order could round differently. Such a loop gains little.
+
+[Loops](../optimization/loops.md#vector-instructions) explains which loops are suitable, and how to find out why one wasn't vectorized.
 
 `-ftree-vectorize` and `-ftree-slp-vectorize` are GCC's names for these options.

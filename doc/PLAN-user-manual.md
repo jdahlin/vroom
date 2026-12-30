@@ -39,7 +39,9 @@ Every page follows [STYLE-docs.md](STYLE-docs.md). Take the facts from the sourc
 9. **Extensions and built-in functions**: which of GCC's and clang's are there. `[ext:NAME]` in the C++ front end names them; C has no such list.
 10. **Implementation-defined behaviour and ABI**: the choices per target. `[impl.NAME]` marks them in the C++ front end.
 11. **Environment variables** that a user may set. The `VCC_*` ones for developers stay out.
-12. **Optimization for users**: which options to use, without file names; today's `OPTIMIZATION.md` moves to "Working on vroom". Done on 2026-12-30: the passes each level runs (`options/optimization-level`), and a page per pass in `manual/passes/` with VIR before and after. A new pass, or a changed row in `pass-table.cpp`, changes its page, `passes.md` and the lists on the level's page.
+12. **Optimization for users**: done. `manual/optimization/` explains functions, memory and loops without file names; the passes each level runs are on `options/optimization-level`, and each pass has a page in `manual/passes/` with VIR before and after. A new pass, or a changed row in `pass-table.cpp`, changes its page, `passes.md` and the lists on the level's page.
+13. **The long developer documents**: done. `manual/development/` replaces `BUILDING.md`, `STATUS.md` and `STANDARDS.md` on the website, and `compared-with-clang` is split off from `architecture`. The documents themselves stay for developers; `BUILDING.md` points to the new pages.
+14. **Test the examples**: issue #2256, a `vtest` mode like Python's `doctest`.
 
 ## Diagrams not placed yet
 
