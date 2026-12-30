@@ -99,11 +99,11 @@ cd src && cmake --workflow --preset x86         # what one CI job runs
 
 | Changed files | Run |
 | --- | --- |
-| Documentation: `doc/`, the Markdown files at the top, `zensical.toml`, `.readthedocs.yaml` | the website's build, nothing else: `uvx --from zensical --with-requirements doc/manual/requirements.txt zensical build --strict`.  Look at the changed pages with `zensical serve` when more than words changed |
+| Documentation: `doc/`, the Markdown files at the top, `.vale.ini`, `.vale/`, `zensical.toml`, `.readthedocs.yaml` | the website's build: `uvx --from zensical --with-requirements doc/manual/requirements.txt zensical build --strict`, and Vale on the manual: `vale sync && vale doc/manual doc/index.md doc/STYLE-docs.md`.  Look at the changed pages with `zensical serve` when more than words changed |
 | `doc/diag/` | the website's build, `python3 src/tools/gen-explain.py`, and `vtest explain`: the compiler has these pages in it |
 | Everything else | the source checks: `vtest --check all --check` and the suites above |
 
-A change to both needs both.  `doc/manual/README.md` says how the website is made.
+A change to both needs both.  `doc/manual/README.md` says how the website is made, and `doc/STYLE-docs.md` how to write it: read it before you write or change a page of the manual.
 
 ## CI and merging
 

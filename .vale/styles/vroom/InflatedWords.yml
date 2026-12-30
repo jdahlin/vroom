@@ -1,0 +1,42 @@
+extends: existence
+message: "'%s' is a word that generated text overuses. Say the plain thing, or cut it."
+level: error
+ignorecase: true
+tokens:
+  - additionally
+  - boast(?:s|ed|ing)?
+  - bolster(?:s|ed|ing)?
+  - comprehensive
+  - crucial(?:ly)?
+  - cutting-edge
+  - deep dive
+  - delv(?:e|es|ed|ing)
+  - effortless(?:ly)?
+  - elevat(?:e|es|ed|ing)
+  - embark(?:s|ed|ing)?
+  - empower(?:s|ed|ing)?
+  - enhanc(?:e|es|ed|ing)
+  - ever-evolving
+  - foster(?:s|ed|ing)?
+  - furthermore
+  - garner(?:s|ed|ing)?
+  - game-chang(?:er|ing)
+  - groundbreaking
+  - holistic
+  - interplay
+  - intricate(?:ly)?
+  - intricac(?:y|ies)
+  - leverag(?:e|es|ed|ing)
+  - meticulous(?:ly)?
+  - moreover
+  - multifaceted
+  - paramount
+  - pivotal
+  - realm
+  - seamless(?:ly)?
+  - showcas(?:e|es|ed|ing)
+  - tapestry
+  - testament
+  - underscor(?:es|ed|ing)
+  - unlock the power
+  - vibrant

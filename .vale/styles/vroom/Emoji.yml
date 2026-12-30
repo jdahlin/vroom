@@ -1,0 +1,6 @@
+extends: existence
+message: "'%s': no emoji in the manual. Use a word."
+level: error
+nonword: true
+tokens:
+  - '[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]'

@@ -1,23 +1,23 @@
 # The assembler and the linker
 
-`v++` assembles and links by itself, so most builds never call these two. They are there for build systems that run an assembler or a linker of their own. `--help` lists the options of each.
+You rarely need to run these yourself, because `v++` assembles and links on its own. Use them when your build system calls an assembler or a linker directly. Both list their options with `--help`.
 
-## vasm
+## Assemble a file
 
-`vasm` assembles one file into an object:
+`vasm` turns an assembly file into an object file:
 
 ```sh
 vasm --target=x86_64-linux-gnu foo.s -o foo.o
 ```
 
-Without `--target=` it assembles for arm64 Linux, on every host.
+Always give `--target`. Without it, `vasm` assembles for arm64 Linux, whatever computer you're on.
 
-## vlink
+## Combine object files
 
-`vlink` links ELF, PE/COFF, Mach-O and WebAssembly. It takes the options of the linker that is usual for each format: GNU ld's for ELF, and `wasm-ld`'s for WebAssembly.
+`vlink` is the linker. It writes ELF, PE/COFF, Mach-O, and WebAssembly files, and takes the options you'd give the usual linker for each: those of GNU `ld` for ELF, and those of `wasm-ld` for WebAssembly.
 
 ```sh
 vlink -r a.o b.o -o both.o
 ```
 
-To link a program, let `v++` do it: it knows the start files and libraries that the system needs.
+To link a whole program, use `v++` instead. A program also needs the system's startup files and libraries, and `v++` knows where to find those.

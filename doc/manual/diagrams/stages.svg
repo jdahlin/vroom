@@ -1,0 +1,57 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 470" role="img" aria-labelledby="vd-stages-t vd-stages-d">
+<title id="vd-stages-t">One expression through the compiler</title>
+<desc id="vd-stages-d">return w + 2 * h as text, tokens, a tree, VIR, and machine code.</desc>
+<text class="head" x="14" y="34">Text</text>
+<text class="soft small" x="14" y="51">what you write</text>
+<rect class="code" x="170" y="16" width="250" height="30" rx="4"/>
+<text class="mid mono" x="295" y="35.5">return w + 2 * h;</text>
+<text class="head" x="14" y="92">Tokens</text>
+<text class="soft small" x="14" y="109">from the lexer</text>
+<rect class="plain" x="170" y="74" width="64" height="30" rx="4"/>
+<text class="mid mono" x="202" y="93.5">return</text>
+<rect class="plain" x="240" y="74" width="32" height="30" rx="4"/>
+<text class="mid mono" x="256" y="93.5">w</text>
+<rect class="plain" x="278" y="74" width="32" height="30" rx="4"/>
+<text class="mid mono" x="294" y="93.5">+</text>
+<rect class="plain" x="316" y="74" width="32" height="30" rx="4"/>
+<text class="mid mono" x="332" y="93.5">2</text>
+<rect class="plain" x="354" y="74" width="32" height="30" rx="4"/>
+<text class="mid mono" x="370" y="93.5">*</text>
+<rect class="plain" x="392" y="74" width="32" height="30" rx="4"/>
+<text class="mid mono" x="408" y="93.5">h</text>
+<rect class="plain" x="430" y="74" width="32" height="30" rx="4"/>
+<text class="mid mono" x="446" y="93.5">;</text>
+<text class="head" x="14" y="152">Tree</text>
+<text class="soft small" x="14" y="169">from the parser</text>
+<rect class="new" x="230" y="134" width="40" height="28" rx="4"/>
+<text class="mid mono" x="250" y="152.5">+</text>
+<rect class="plain" x="180" y="186" width="40" height="28" rx="4"/>
+<text class="mid mono" x="200" y="204.5">w</text>
+<rect class="new" x="280" y="186" width="40" height="28" rx="4"/>
+<text class="mid mono" x="300" y="204.5">*</text>
+<rect class="plain" x="240" y="238" width="40" height="28" rx="4"/>
+<text class="mid mono" x="260" y="256.5">2</text>
+<rect class="plain" x="320" y="238" width="40" height="28" rx="4"/>
+<text class="mid mono" x="340" y="256.5">h</text>
+<line x1="244" y1="162" x2="206" y2="185"/>
+<line x1="256" y1="162" x2="294" y2="185"/>
+<line x1="294" y1="214" x2="266" y2="237"/>
+<line x1="306" y1="214" x2="334" y2="237"/>
+<text class="soft small" x="390" y="152">The parser knows that * binds tighter than +.</text>
+<text class="soft small" x="390" y="168">Analysis then adds the types: here all int.</text>
+<text class="head" x="14" y="306">VIR</text>
+<text class="soft small" x="14" y="323">optimized</text>
+<text class="mono" x="170" y="304">v4:i32 = mul v3, 2</text>
+<text class="mono" x="170" y="321">v5:i32 = add v2, v4</text>
+<text class="soft small" x="390" y="304">Every value has a name and a type.</text>
+<text class="head" x="14" y="366">Assembly</text>
+<text class="soft small" x="14" y="383">x86-64</text>
+<text class="mono" x="170" y="364">shll  $1, %esi</text>
+<text class="mono" x="170" y="381">leal  (%rdi,%rsi,1), %eax</text>
+<text class="soft small" x="390" y="364">Doubling is a shift by one.</text>
+<text class="head" x="14" y="426">Object</text>
+<text class="soft small" x="14" y="443">machine code</text>
+<rect class="plain" x="170" y="410" width="150" height="28" rx="4"/>
+<text class="mid" x="245" y="428.5">bytes in a .o file</text>
+<text class="soft small" x="390" y="428">Then the linker makes the program.</text>
+</svg>

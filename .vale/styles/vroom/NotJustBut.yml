@@ -1,0 +1,8 @@
+extends: existence
+message: "'%s': say what it is, without first saying what it is not."
+level: error
+ignorecase: true
+nonword: true
+tokens:
+  - '\bnot (?:just|only|merely|simply)\b[^.;\n]*\bbut\b'
+  - '\b(?:is|are|it''s|that''s)(?: not|n''t) (?:just|merely|simply)\b'

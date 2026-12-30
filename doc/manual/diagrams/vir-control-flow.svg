@@ -1,0 +1,36 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" role="img" aria-labelledby="vd-vir-control-flow-t vd-vir-control-flow-d">
+<title id="vd-vir-control-flow-t">A loop in VIR</title>
+<desc id="vd-vir-control-flow-d">Four blocks of a loop. Values travel along the arrows as block parameters.</desc>
+<text class="mono" x="14" y="24">int total = 0;</text>
+<text class="mono" x="14" y="41">for (int i = 0; i &lt; n; i++)</text>
+<text class="mono" x="14" y="58">  total += v[i];</text>
+<text class="mono" x="14" y="75">return total;</text>
+<rect class="plain" x="320" y="14" width="180" height="44" rx="4"/>
+<text class="mid" x="410" y="33">b0</text>
+<text class="mid soft small" x="410" y="49">reads the arguments</text>
+<rect class="new" x="290" y="130" width="240" height="64" rx="4"/>
+<text class="mid mono" x="410" y="159">b1(total, i)</text>
+<text class="mid soft small" x="410" y="175">is i &lt; n?</text>
+<rect class="plain" x="290" y="276" width="240" height="64" rx="4"/>
+<text class="mid mono" x="410" y="305">b2</text>
+<text class="mid soft small" x="410" y="321">next = total + v[i]</text>
+<rect class="good" x="590" y="276" width="116" height="64" rx="4"/>
+<text class="mid mono" x="648" y="305">b3</text>
+<text class="mid soft small" x="648" y="321">return total</text>
+<path class="arrow" d="M410 60 L410 121"/>
+<path class="tip" d="M410 128 L405.5 119 L414.5 119 Z"/>
+<text class="small" x="420" y="98">total = 0, i = 0</text>
+<path class="arrow" d="M410 196 L410 267"/>
+<path class="tip" d="M410 274 L405.5 265 L414.5 265 Z"/>
+<text class="small" x="420" y="240">yes</text>
+<path class="arrow" d="M532 162 L648 162 L648 267"/>
+<path class="tip" d="M648 274 L643.5 265 L652.5 265 Z"/>
+<text class="small" x="658" y="220">no</text>
+<path class="arrow hot" d="M288 308 L230 308 L230 162 L281 162"/>
+<path class="tip hot" d="M288 162 L279 166.5 L279 157.5 Z"/>
+<text class="mono" x="14" y="226">total = next</text>
+<text class="mono" x="14" y="243">i = i + 1</text>
+<text class="small soft" x="14" y="206">and around again:</text>
+<text class="soft" x="14" y="374">Each arrow into b1 says what total and i are this time. Other compilers write the same</text>
+<text class="soft" x="14" y="391">thing as phi instructions at the top of the block.</text>
+</svg>

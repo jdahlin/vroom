@@ -1,0 +1,29 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 230" role="img" aria-labelledby="vd-name-mangling-t vd-name-mangling-d">
+<title id="vd-name-mangling-t">What a mangled name says</title>
+<desc id="vd-name-mangling-d">The name _ZN3foo3barEiPKc split into parts: prefix, nested name foo::bar, and parameter types int and pointer to const char.</desc>
+<text class="mono" x="14" y="24">void foo::bar(int, const char *)</text>
+<rect class="plain" x="14" y="60" width="70" height="44" rx="4"/>
+<text class="mid mono" x="49" y="86.5">_Z</text>
+<text class="mid small" x="49" y="124">C++ name</text>
+<rect class="plain" x="90" y="60" width="60" height="44" rx="4"/>
+<text class="mid mono" x="120" y="86.5">N</text>
+<text class="mid small" x="120" y="124">nested</text>
+<rect class="code" x="156" y="60" width="96" height="44" rx="4"/>
+<text class="mid mono" x="204" y="86.5">3foo</text>
+<text class="mid small" x="204" y="124">3 letters</text>
+<rect class="code" x="258" y="60" width="96" height="44" rx="4"/>
+<text class="mid mono" x="306" y="86.5">3bar</text>
+<text class="mid small" x="306" y="124">3 letters</text>
+<rect class="plain" x="360" y="60" width="60" height="44" rx="4"/>
+<text class="mid mono" x="390" y="86.5">E</text>
+<text class="mid small" x="390" y="124">end</text>
+<rect class="good" x="426" y="60" width="60" height="44" rx="4"/>
+<text class="mid mono" x="456" y="86.5">i</text>
+<text class="mid small" x="456" y="124">int</text>
+<rect class="new" x="492" y="60" width="160" height="44" rx="4"/>
+<text class="mid mono" x="572" y="86.5">PKc</text>
+<text class="mid small" x="572" y="124">pointer to const char</text>
+<text class="soft" x="14" y="160">The parameter types are part of the name, so overloads get different symbols. The return type</text>
+<text class="soft" x="14" y="177">of an ordinary function is not.</text>
+<text class="soft small" x="14" y="212">Windows writes the same information in another way, and its names start with a question mark.</text>
+</svg>

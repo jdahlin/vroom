@@ -5,32 +5,45 @@ What the website (`doc/manual/`) has to document, worked out on 2026-12-30 from 
 | Topic | GCC chapter | Clang page | Here | State |
 | --- | --- | --- | --- | --- |
 | Building and first program | (installation manual) | Getting started | `getting-started` | done |
-| Options by purpose | 3.1-3.20 | Users Manual; Command line reference | `options`, `option-support` | the common ones; the full list is step 1 |
-| Optimization | 3.12 | Users Manual, Controlling Code Generation | `OPTIMIZATION` | complete, but written for developers (step 8) |
-| Diagnostics, warnings | 3.8, 3.9 | Users Manual; Diagnostic flags | `diagnostics`, `diag/` | the look and 12 explanations; no list of warnings (step 2) |
+| Options by purpose | 3.1-3.20 | Users Manual; Command line reference | `options`, `option-support` | done |
+| Optimization | 3.12 | Users Manual, Controlling Code Generation | `OPTIMIZATION`, `passes` | a page per pass; the levels are written for developers (step 12) |
+| Diagnostics, warnings | 3.8, 3.9 | Users Manual; Diagnostic flags | `diagnostics`, `warnings`, `diag/` | the look, 12 explanations, a page per warning |
 | Language standards | 2 | C++ status | `language-standards` | done |
-| Platforms, cross-compiling | 3.20 | Cross-compilation; Target-Specific Features | `platforms` | what works; not how to cross-compile (step 3) |
-| Headers, libraries and tools used | 3.17 | Assembling a Complete Toolchain | none | step 3 |
-| Precompiled headers | 3.22 | Users Manual | `options` | two options; no guide (step 4) |
+| Platforms, cross-compiling | 3.20 | Cross-compilation; Target-Specific Features | `platforms` | what works; not how to cross-compile (steps 6 and 7) |
+| Headers, libraries and tools used | 3.17 | Assembling a Complete Toolchain | none | step 6 |
+| Precompiled headers | 3.22 | Users Manual | `options` | a page; no guide (step 8) |
 | Known problems, reporting bugs | 15, 16 | Users Manual, Support | `problems` | done |
-| Extensions: attributes, pragmas, inline assembly | 6, 8 | Language Extensions; Attributes | none | step 5 |
-| Built-in functions, vectors | 7 | Language Extensions | none | step 5 |
-| Implementation-defined behaviour | 4, 5 | none in one place | none | step 6 |
-| Binary compatibility | 10 | MSVC compatibility | `comparison` | a table; step 6 |
-| Environment variables | 3.21 | Command line reference | none | step 7 |
+| Extensions: attributes, pragmas, inline assembly | 6, 8 | Language Extensions; Attributes | none | step 9 |
+| Built-in functions, vectors | 7 | Language Extensions | none | step 9 |
+| Implementation-defined behaviour | 4, 5 | none in one place | none | step 10 |
+| Binary compatibility | 10 | MSVC compatibility | `comparison` | a table; step 10 |
+| Environment variables | 3.21 | Command line reference | none | step 11 |
 | Release notes | (web site) | Release Notes | none | with the first release |
 | Modules | 3.23 | Standard C++ Modules | none | when they work ([PLAN-modules.md](PLAN-modules.md)) |
 | Sanitizers, coverage, profiles, LTO | 3.13, 11-14 | one page each | `option-support` says they do nothing | when they work |
 
-vroom has two things neither manual has: `vbuild` with header sharing (`vbuild`), and the VIR format (`SPEC-vir`).
+vroom has two things neither manual has: `vbuild` with header sharing (`vbuild`), and the VIR format (`SPEC-vir`, step 5).
 
 ## Steps
 
-1. **The full option reference**, generated from the option tables in `src/command/`, so that it cannot differ from `--help`. The tables need a purpose for each row; `--help` can then be grouped too.
-2. **The list of warnings** `v++` has, by group and with their defaults, generated the same way.
-3. **Cross-compiling and the toolchain**: `--target`, `--sysroot`, `--gcc-toolchain`, and which headers, start files and libraries come from where.
-4. **Precompiled headers**: a guide with a measured example.
-5. **Extensions and built-in functions**: which of GCC's and clang's are there. `[ext:NAME]` in the C++ front end names them; C has no such list.
-6. **Implementation-defined behaviour and ABI**: the choices per target. `[impl.NAME]` marks them in the C++ front end.
-7. **Environment variables** that a user may set. The `VCC_*` ones for developers stay out.
-8. **Optimization for users**: what each level does and which options to use, without file names; today's text moves to "Working on vroom".
+Every page follows [STYLE-docs.md](STYLE-docs.md). Take the facts from the source and from running the tools; several of the older documents are out of date.
+
+1. **A page per option**, in `manual/options/`, with an example and its limits: done on 2026-12-30, closely related options together. A new option in `src/command/` gets a page, or a place on one, and a row in `options.md`.
+2. **A page per warning**, in `manual/warnings/`: done on 2026-12-30, closely related warnings together. A warning that `v++` starts to give gets a page, or a place on one, and a row in `warnings.md`; so does one that starts to work in the other language.
+3. **The pages that included parts of the top `README.md`** (`platforms`, `language-standards`, `option-support`, `vbuild`, `comparison`, `programs`): rewritten on 2026-12-30. The README keeps its own tables, so a change in support goes in both.
+4. **Architecture** (`architecture`): done on 2026-12-31. It changes when a stage moves, when Linux gets vroom's own headers and `libvcc.a` by default ([PLAN-own-toolchain.md](PLAN-own-toolchain.md), OT7), and when `-flto` works on another system.
+5. **VIR**: a page that explains it (what it is for, types, control flow, memory, how a function looks), and **a separate page with every instruction**. Both replace `SPEC-vir.md` on the website.
+6. **A page per target** (Linux, macOS, Windows with the MSVC ABI, Windows with MinGW, WebAssembly): what works, how to compile and link for it, cross-compiling, the options only it has, and which headers, start files and libraries come from where.
+7. **A page per architecture** (x86-64, arm64, wasm32 and wasm64): its `-m` options, the processors and features `-march=` knows, built-in functions, vectorizing, and what runs natively and what under an emulator.
+8. **Precompiled headers**: a guide with a measured example, once they save time (`options/precompiled-header`).
+9. **Extensions and built-in functions**: which of GCC's and clang's are there. `[ext:NAME]` in the C++ front end names them; C has no such list.
+10. **Implementation-defined behaviour and ABI**: the choices per target. `[impl.NAME]` marks them in the C++ front end.
+11. **Environment variables** that a user may set. The `VCC_*` ones for developers stay out.
+12. **Optimization for users**: which options to use, without file names; today's `OPTIMIZATION.md` moves to "Working on vroom". Done on 2026-12-30: the passes each level runs (`options/optimization-level`), and a page per pass in `manual/passes/` with VIR before and after. A new pass, or a changed row in `pass-table.cpp`, changes its page, `passes.md` and the lists on the level's page.
+
+## Diagrams not placed yet
+
+`manual/diagrams/` has drawings for pages that are still to be written. Check each against the source when you use it.
+
+- Step 5: `vir-function`, `vir-instruction`, `vir-control-flow`, `vir-memory`, `vir-lowering`.
+- Step 10, where the ABI can have pages of its own: `normal-call`, `argument-passing`, `argument-passing-targets`, `return-values`, `stack-frame`, `virtual-call`, `multiple-inheritance`, `name-mangling`, `exceptions`.

@@ -1,0 +1,102 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 430" role="img" aria-labelledby="vd-vectorize-t vd-vectorize-d">
+<title id="vd-vectorize-t">How a loop is vectorized</title>
+<desc id="vd-vectorize-d">Eight elements are read each round, added to two running vectors of four, and the vectors are added together at the end.</desc>
+<text class="mono" x="14" y="24">total += v[i];</text>
+<text class="soft small" x="140" y="24">eight elements a round, with two vectors of four</text>
+<rect class="code" x="14" y="40" width="52" height="34" rx="4"/>
+<text class="mid mono" x="40" y="61.5">v[0]</text>
+<rect class="code" x="70" y="40" width="52" height="34" rx="4"/>
+<text class="mid mono" x="96" y="61.5">v[1]</text>
+<rect class="code" x="126" y="40" width="52" height="34" rx="4"/>
+<text class="mid mono" x="152" y="61.5">v[2]</text>
+<rect class="code" x="182" y="40" width="52" height="34" rx="4"/>
+<text class="mid mono" x="208" y="61.5">v[3]</text>
+<rect class="good" x="238" y="40" width="52" height="34" rx="4"/>
+<text class="mid mono" x="264" y="61.5">v[4]</text>
+<rect class="good" x="294" y="40" width="52" height="34" rx="4"/>
+<text class="mid mono" x="320" y="61.5">v[5]</text>
+<rect class="good" x="350" y="40" width="52" height="34" rx="4"/>
+<text class="mid mono" x="376" y="61.5">v[6]</text>
+<rect class="good" x="406" y="40" width="52" height="34" rx="4"/>
+<text class="mid mono" x="432" y="61.5">v[7]</text>
+<rect class="empty" x="462" y="40" width="52" height="34" rx="4"/>
+<text class="mid mono" x="488" y="61.5">v[8]</text>
+<rect class="empty" x="518" y="40" width="52" height="34" rx="4"/>
+<text class="mid mono" x="544" y="61.5">v[9]</text>
+<text class="small soft" x="578" y="61">the rest</text>
+<path class="arrow" d="M40 76 L40 101"/>
+<path class="tip" d="M40 108 L35.5 99 L44.5 99 Z"/>
+<rect class="code" x="14" y="110" width="52" height="34" rx="4"/>
+<text class="mid mono" x="40" y="131.5">+</text>
+<path class="arrow" d="M96 76 L96 101"/>
+<path class="tip" d="M96 108 L91.5 99 L100.5 99 Z"/>
+<rect class="code" x="70" y="110" width="52" height="34" rx="4"/>
+<text class="mid mono" x="96" y="131.5">+</text>
+<path class="arrow" d="M152 76 L152 101"/>
+<path class="tip" d="M152 108 L147.5 99 L156.5 99 Z"/>
+<rect class="code" x="126" y="110" width="52" height="34" rx="4"/>
+<text class="mid mono" x="152" y="131.5">+</text>
+<path class="arrow" d="M208 76 L208 101"/>
+<path class="tip" d="M208 108 L203.5 99 L212.5 99 Z"/>
+<rect class="code" x="182" y="110" width="52" height="34" rx="4"/>
+<text class="mid mono" x="208" y="131.5">+</text>
+<path class="arrow" d="M264 76 L264 101"/>
+<path class="tip" d="M264 108 L259.5 99 L268.5 99 Z"/>
+<rect class="good" x="238" y="110" width="52" height="34" rx="4"/>
+<text class="mid mono" x="264" y="131.5">+</text>
+<path class="arrow" d="M320 76 L320 101"/>
+<path class="tip" d="M320 108 L315.5 99 L324.5 99 Z"/>
+<rect class="good" x="294" y="110" width="52" height="34" rx="4"/>
+<text class="mid mono" x="320" y="131.5">+</text>
+<path class="arrow" d="M376 76 L376 101"/>
+<path class="tip" d="M376 108 L371.5 99 L380.5 99 Z"/>
+<rect class="good" x="350" y="110" width="52" height="34" rx="4"/>
+<text class="mid mono" x="376" y="131.5">+</text>
+<path class="arrow" d="M432 76 L432 101"/>
+<path class="tip" d="M432 108 L427.5 99 L436.5 99 Z"/>
+<rect class="good" x="406" y="110" width="52" height="34" rx="4"/>
+<text class="mid mono" x="432" y="131.5">+</text>
+<text class="mono" x="14" y="164">paddd %xmm2, %xmm0</text>
+<text class="mono" x="238" y="164">paddd %xmm2, %xmm1</text>
+<text class="soft small" x="486" y="130">One instruction adds four numbers.</text>
+<text class="head" x="14" y="200">When fewer than eight are left</text>
+<rect class="code" x="14" y="214" width="52" height="34" rx="4"/>
+<text class="mid mono" x="40" y="235.5">s0</text>
+<rect class="good" x="238" y="214" width="52" height="34" rx="4"/>
+<text class="mid mono" x="264" y="235.5">t0</text>
+<rect class="code" x="70" y="214" width="52" height="34" rx="4"/>
+<text class="mid mono" x="96" y="235.5">s1</text>
+<rect class="good" x="294" y="214" width="52" height="34" rx="4"/>
+<text class="mid mono" x="320" y="235.5">t1</text>
+<rect class="code" x="126" y="214" width="52" height="34" rx="4"/>
+<text class="mid mono" x="152" y="235.5">s2</text>
+<rect class="good" x="350" y="214" width="52" height="34" rx="4"/>
+<text class="mid mono" x="376" y="235.5">t2</text>
+<rect class="code" x="182" y="214" width="52" height="34" rx="4"/>
+<text class="mid mono" x="208" y="235.5">s3</text>
+<rect class="good" x="406" y="214" width="52" height="34" rx="4"/>
+<text class="mid mono" x="432" y="235.5">t3</text>
+<path class="arrow" d="M122 250 L122 273"/>
+<path class="tip" d="M122 280 L117.5 271 L126.5 271 Z"/>
+<path class="arrow" d="M346 250 L346 265 L170 265 L170 273"/>
+<path class="tip" d="M170 280 L165.5 271 L174.5 271 Z"/>
+<rect class="new" x="14" y="282" width="52" height="34" rx="4"/>
+<text class="mid mono" x="40" y="303.5">s0+t0</text>
+<rect class="new" x="70" y="282" width="52" height="34" rx="4"/>
+<text class="mid mono" x="96" y="303.5">s1+t1</text>
+<rect class="new" x="126" y="282" width="52" height="34" rx="4"/>
+<text class="mid mono" x="152" y="303.5">s2+t2</text>
+<rect class="new" x="182" y="282" width="52" height="34" rx="4"/>
+<text class="mid mono" x="208" y="303.5">s3+t3</text>
+<path class="arrow" d="M238 299 L271 299"/>
+<path class="tip" d="M278 299 L269 303.5 L269 294.5 Z"/>
+<rect class="new" x="280" y="282" width="120" height="34" rx="4"/>
+<text class="mid" x="340" y="303.5">one number</text>
+<path class="arrow" d="M402 299 L435 299"/>
+<path class="tip" d="M442 299 L433 303.5 L433 294.5 Z"/>
+<rect class="empty" x="444" y="282" width="150" height="34" rx="4"/>
+<text class="mid" x="519" y="303.5">then v[8], v[9]</text>
+<text class="soft" x="14" y="346">The vectors are added lane by lane, and then the four lanes together. What is left of the</text>
+<text class="soft" x="14" y="363">array goes through the plain loop.</text>
+<text class="soft small" x="14" y="394">With fewer than eight elements from the start, only the plain loop runs.</text>
+</svg>

@@ -1,0 +1,45 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="vd-tail-call-t vd-tail-call-d">
+<title id="vd-tail-call-t">A tail call, step by step</title>
+<desc id="vd-tail-call-d">The function jumps to g instead of calling it. No return address is pushed, and g returns straight to the first caller.</desc>
+<text class="mono" x="14" y="22">int tail(int x) { return g(x + 1); }</text>
+<text class="head" x="14" y="56">1  tail runs</text>
+<text class="soft small" x="14" y="74">nothing left after g</text>
+<rect class="plain" x="14" y="86" width="150" height="30" rx="4"/>
+<text class="mid" x="89" y="105.5">caller's frame</text>
+<rect class="code" x="14" y="116" width="150" height="30" rx="4"/>
+<text class="mid" x="89" y="135.5">return to caller</text>
+<path class="arrow" d="M168 101 L183 101"/>
+<path class="tip" d="M190 101 L181 105.5 L181 96.5 Z"/>
+<text class="head" x="194" y="56">2  jmp g</text>
+<text class="soft small" x="194" y="74">pushes nothing</text>
+<rect class="plain" x="194" y="86" width="150" height="30" rx="4"/>
+<text class="mid" x="269" y="105.5">caller's frame</text>
+<rect class="code" x="194" y="116" width="150" height="30" rx="4"/>
+<text class="mid" x="269" y="135.5">return to caller</text>
+<path class="arrow" d="M348 101 L363 101"/>
+<path class="tip" d="M370 101 L361 105.5 L361 96.5 Z"/>
+<text class="head" x="374" y="56">3  g runs</text>
+<text class="soft small" x="374" y="74">in the place of tail</text>
+<rect class="plain" x="374" y="86" width="150" height="30" rx="4"/>
+<text class="mid" x="449" y="105.5">caller's frame</text>
+<rect class="code" x="374" y="116" width="150" height="30" rx="4"/>
+<text class="mid" x="449" y="135.5">return to caller</text>
+<rect class="new" x="374" y="146" width="150" height="30" rx="4"/>
+<text class="mid" x="449" y="165.5">g's frame</text>
+<path class="arrow" d="M528 101 L543 101"/>
+<path class="tip" d="M550 101 L541 105.5 L541 96.5 Z"/>
+<text class="head" x="554" y="56">4  g returns</text>
+<text class="soft small" x="554" y="74">straight to the caller</text>
+<rect class="plain" x="554" y="86" width="150" height="30" rx="4"/>
+<text class="mid" x="629" y="105.5">caller's frame</text>
+<text class="head" x="14" y="212">normal</text>
+<text class="mono" x="14" y="232">callq g</text>
+<text class="mono" x="14" y="249">leal  1(%rax), %eax</text>
+<text class="mono" x="14" y="266">retq</text>
+<text class="head" x="254" y="212">tail</text>
+<text class="mono" x="254" y="232">leal  1(%rdi), %edi</text>
+<text class="mono" x="254" y="249">jmp   g</text>
+<text class="soft small" x="454" y="232">After the call, normal still has to add 1.</text>
+<text class="soft small" x="454" y="249">tail has nothing to do, so g can</text>
+<text class="soft small" x="454" y="266">return for both of them.</text>
+</svg>

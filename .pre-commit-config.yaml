@@ -4,6 +4,16 @@ repos:
     hooks:
       - id: clang-format
         files: ^src/.*\.(c|cpp|h)$
+  # The manual's prose, by Google's rules and ours (doc/STYLE-docs.md, .vale.ini).
+  # In CI the docs job runs Vale, not these hooks.
+  - repo: https://github.com/vale-cli/vale
+    rev: v3.33.2
+    hooks:
+      - id: vale-sync
+        always_run: false
+        files: &manual ^doc/(manual/.*|index|STYLE-docs)\.md$
+      - id: vale
+        files: *manual
   - repo: local
     hooks:
       # The C++ front end holds memory in owners (src/include/frontend/cplusplus/owned.h,

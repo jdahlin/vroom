@@ -1,0 +1,42 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" role="img" aria-labelledby="vd-parser-t vd-parser-d">
+<title id="vd-parser-t">What the parser does</title>
+<desc id="vd-parser-d">Tokens become a tree of the statement return w + 2 * h. The multiplication sits below the addition.</desc>
+<text class="mono" x="14" y="24">return w + 2 * h;</text>
+<line x1="225.0" y1="78" x2="54.0" y2="114"/>
+<line x1="225.0" y1="78" x2="225.0" y2="114"/>
+<line x1="225.0" y1="78" x2="386.0" y2="114"/>
+<line x1="225.0" y1="146" x2="125.0" y2="186"/>
+<line x1="225.0" y1="146" x2="193.0" y2="186"/>
+<line x1="225.0" y1="146" x2="346.0" y2="186"/>
+<line x1="346.0" y1="218" x2="261.0" y2="258"/>
+<line x1="346.0" y1="218" x2="346.0" y2="258"/>
+<line x1="346.0" y1="218" x2="431.0" y2="258"/>
+<rect class="code" x="150" y="46" width="150" height="32" rx="4"/>
+<text class="mid mono" x="225" y="66.5">jump-statement</text>
+<rect class="plain" x="14" y="114" width="80" height="32" rx="4"/>
+<text class="mid mono" x="54" y="134.5">return</text>
+<rect class="new" x="130" y="114" width="190" height="32" rx="4"/>
+<text class="mid mono" x="225" y="134.5">additive-expression</text>
+<rect class="plain" x="356" y="114" width="60" height="32" rx="4"/>
+<text class="mid mono" x="386" y="134.5">;</text>
+<rect class="good" x="100" y="186" width="50" height="32" rx="4"/>
+<text class="mid mono" x="125" y="206.5">w</text>
+<rect class="plain" x="168" y="186" width="50" height="32" rx="4"/>
+<text class="mid mono" x="193" y="206.5">+</text>
+<rect class="new" x="236" y="186" width="220" height="32" rx="4"/>
+<text class="mid mono" x="346" y="206.5">multiplicative-expression</text>
+<rect class="good" x="236" y="258" width="50" height="32" rx="4"/>
+<text class="mid mono" x="261" y="278.5">2</text>
+<rect class="plain" x="321" y="258" width="50" height="32" rx="4"/>
+<text class="mid mono" x="346" y="278.5">*</text>
+<rect class="good" x="406" y="258" width="50" height="32" rx="4"/>
+<text class="mid mono" x="431" y="278.5">h</text>
+<text class="soft small" x="490" y="62">The names are the ones that</text>
+<text class="soft small" x="490" y="77">the C++ standard's grammar uses.</text>
+<text class="soft small" x="490" y="188">A deeper node is worked out first,</text>
+<text class="soft small" x="490" y="203">so 2 * h comes before the addition.</text>
+<text class="head" x="14" y="326">Some C++ can't be parsed without looking names up:</text>
+<text class="mono" x="14" y="350">a * b;</text>
+<text class="soft" x="100" y="350">If a is a type, this declares b, a pointer. If a is a variable, it multiplies.</text>
+<text class="soft" x="100" y="367">So the parser asks what each name means as it goes.</text>
+</svg>

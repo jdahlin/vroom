@@ -1,0 +1,75 @@
+# `if-conversion`
+
+`if-conversion` replaces a branch that chooses between two values with a `select`. That becomes a conditional move, which can't be mispredicted.
+
+<figure class="vd-figure">
+--8<-- "doc/manual/diagrams/if-conversion.svg"
+</figure>
+
+## Example
+
+```cpp
+int larger(int a, int b) {
+  int r;
+  if (a > b)
+    r = a;
+  else
+    r = b;
+  return r;
+}
+```
+
+Compiled with `-O2`, the function looks like this in VIR before `if-conversion` runs:
+
+```rust hl_lines="8 10-13"
+func @_Z6largerii %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = icmp.sgt v2, v3
+  brif v4, b1, b2
+b1:
+  br b3(v2)
+b2:
+  br b3(v3)
+b3(v5:i32):
+  v6:i64 = ext.4u v5
+  ret v6
+}
+```
+
+And after:
+
+```rust hl_lines="8-9"
+func @_Z6largerii %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = icmp.sgt v2, v3
+  v5:i32 = select v4, v2, v3
+  br b1
+b1:
+  v6:i64 = ext.4u v5
+  ret v6
+}
+```
+
+## Notes
+
+Each way may hold at most two cheap instructions, and none that could fail, such as a load from an unknown address. A choice of where the next round of a loop loads from stays a branch, because the processor can guess it and start loading early.
+
+## When it runs
+
+It runs from `-O1`: at `-O1`, `-Og`, `-O2`, `-O3`, `-Ofast`, `-Os` and `-Oz`. It works for every architecture.
+
+It runs more than once, and each place in the pipeline has a name of its own: `if-conversion` and `if-conversion-sunk`. [The order of the passes](../passes.md#order) shows each of them in its place.
+
+No ordinary option turns it off. To see what it does for your program, leave it out with `-fvir-passes=-if-conversion,-if-conversion-sunk`.
+
+## Source
+
+The pass is in [`src/vir/pass/if-conversion.cpp`](https://github.com/jdahlin/vroom/blob/main/src/vir/pass/if-conversion.cpp), and its row is in [`pass-table.cpp`](https://github.com/jdahlin/vroom/blob/main/src/codegen/vir/pass-table.cpp). Its tests are in [`src/test/vir/pass/if-conversion`](https://github.com/jdahlin/vroom/tree/main/src/test/vir/pass/if-conversion).

@@ -135,7 +135,8 @@ Most passes start here ("The passes" below).  Besides them:
 The rows of `codegen/vir/pass-table.cpp`, in the order they run.  Unless the
 place says otherwise a row is the pass of that name in `vir/pass/`.  "From" is
 the first level that runs it.  A row marked (*) runs only if a pass since the
-last unmarked one changed the function.
+last unmarked one changed the function.  The manual has a page for each pass, with an
+example before and after it ([Optimization passes](manual/passes.md)).
 
 | Row | From | What it does |
 |---|---|---|
@@ -180,7 +181,7 @@ last unmarked one changed the function.
 | `unroll-converted`, `simplify-unrolled`*, `unroll-folded`*, `simplify-folded`* | `-O1` | unrolling of loops if-conversion made straight |
 | `constant-division` | `-O1` | an integer division or remainder by a constant is a product (`include/vir/integer-division.h`); `a / b` and `a % b` share one quotient, whatever b is; a pointer difference is exact ([expr.add]/5): a shift and a product, or nothing where only compared |
 | `demanded-bytes-summed` | `-O2` | in front of the vectorizer: a sum kept in a `short` or a `char` is one of `int`, extended where it is read behind the loop |
-| `copied-fields` | `-O2`, not `-Oz` | in front of the vectorizer: a record of two 4-byte fields that a loop copies as one number of 8 bytes (`Point p = from[i]`) is loaded and stored field by field |
+| `copied-fields` | `-O2` | in front of the vectorizer: a record of two 4-byte fields that a loop copies as one number of 8 bytes (`Point p = from[i]`) is loaded and stored field by field |
 | `vectorize` | `-O2`, not `-Oz` | the loop vectorizer, below |
 | `vectorize-rest`* | `-O2`, not `-Oz` | the bytes a vector loop of 16 a trip leaves, and all of a shorter row, four at a time |
 | `simplify-vectorized`* | `-O2`, not `-Oz` | a constant count folded: no rest behind a vector loop that leaves none |
