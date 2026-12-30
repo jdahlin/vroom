@@ -255,7 +255,9 @@ int main()
     floats<double>();
     /* (clang's back end has no such conversions) */
     floats<long double>();
+#ifndef _WIN32 /* (which has no __float128) */
     floats<__float128>();
+#endif
     int one = 1 + (int)hidden;
     check(__builtin_bswapg((U<192>)one) == (U<192>)1 << 184);
     check(__builtin_bitreverseg((U<200>)one) == (U<200>)1 << 199);

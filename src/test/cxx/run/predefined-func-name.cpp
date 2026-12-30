@@ -7,6 +7,12 @@ struct B {
     int m;
 };
 
+#ifdef _WIN32
+#define FUNCTION_G "ns::S::g" // (as cl writes it)
+#else
+#define FUNCTION_G "g"
+#endif
+
 namespace ns
 {
 struct S {
@@ -23,7 +29,7 @@ S::S() { ctor_name = __func__; }
 S::~S() { dtor_seen = __func__; }
 int S::g(int) const
 {
-    return strcmp(__func__, "g") + strcmp(__FUNCTION__, "g") +
+    return strcmp(__func__, "g") + strcmp(__FUNCTION__, FUNCTION_G) +
            strcmp(__PRETTY_FUNCTION__, "int ns::S::g(int) const");
 }
 const char *S::h() { return __func__; }

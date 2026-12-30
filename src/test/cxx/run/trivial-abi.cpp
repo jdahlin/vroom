@@ -62,7 +62,12 @@ struct Holds {
 static_assert(__is_trivially_relocatable(S));
 static_assert(__is_trivially_relocatable(Holds));
 static_assert(__is_trivially_relocatable(Forward));
+#ifdef _WIN32
+// ([impl.clang]: with Microsoft's ABI a deleted copy constructor counts)
+static_assert(!__is_trivially_relocatable(Box<int>));
+#else
 static_assert(__is_trivially_relocatable(Box<int>));
+#endif
 static_assert(__is_trivially_relocatable(Maybe<NA>));
 static_assert(!__is_trivially_relocatable(Maybe<Plain>));
 static_assert(!__is_trivially_relocatable(Polymorphic));
@@ -117,11 +122,18 @@ static bool expect(const int *want, int n)
             return __LINE__;                                                   \
     } while (0)
 
+// (Microsoft's ABI: the function destroys its parameters, the first one first)
+#ifdef _WIN32
+#define TWO_ARGUMENTS 1, 2
+#else
+#define TWO_ARGUMENTS 2, 1
+#endif
+
 int main()
 {
     if (take(S(1), S(2)) + (note(50), 0) != 12)
         return 1;
-    EXPECT(2, 1, 50);
+    EXPECT(TWO_ARGUMENTS, 50);
     through(S(5), false);
     // the local, then the parameter
     EXPECT(9, 5);
@@ -149,7 +161,7 @@ int main()
         note(f(S(1), S(2)));
         note(lambda(S(3)));
     }
-    EXPECT(2, 1, 12, 3, 3);
+    EXPECT(TWO_ARGUMENTS, 12, 3, 3);
     {
         Member m(S(11));
         note(m.held.v);

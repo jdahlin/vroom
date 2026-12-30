@@ -12,11 +12,13 @@ struct F : D { F(int v) : D(v) {} int own() override { return 6; } };
 struct V; struct VB { virtual V &operator=(const V &) = 0; int q = 3; }; struct V : virtual VB { M m; V(int v) : m(v) {} };
 template <class T> struct TD; template <class T> struct TB { virtual TD<T> &operator=(const TD<T> &) = 0; }; template <class T> struct TD : TB<T> { T t; M m; TD(int v) : t(v), m(v) {} };
 /* (over two overriders of a virtual base's: covariant, through a base between) */
+#ifndef _WIN32 /* (clang: a limitation of Microsoft's ABI) */
 struct Join;
 struct Root { virtual Root &operator=(const Join &) = 0; long r = 1; };
 struct Left : virtual Root { Left &operator=(const Join &) override = 0; long l = 2; };
 struct Right : virtual Root { Right &operator=(const Join &) override = 0; long s = 3; };
 struct Join : Left, Right { M m; Join(int v) : m(v) {} };
+#endif
 int main() {
   D a(1), b(2); B &r = a; D &x = (r = b);
   if (&x != &a || a.m.v != 2 || log_ != 1 || a.own() != 5 || r.id() != 1) return 1;
@@ -26,8 +28,10 @@ int main() {
   V v(1), w(8); VB &vb = v; vb = w; if (v.m.v != 8 || log_ != 13) return 4;
   TD<int> t(1), u(6); TB<int> &tb = t; tb = u; if (t.t != 6 || t.m.v != 6 || log_ != 14) return 5;
   a = b; if (log_ != 15) return 6;
+#ifndef _WIN32
   Join j(1), k(2); int before = log_;
   Right &right = static_cast<Right &>(j) = k; if (&right != &j || j.m.v != 2) return 7;
   Root &root = static_cast<Root &>(j) = k; if (&root != &j || log_ != before + 2) return 8;
+#endif
   return 0;
 }

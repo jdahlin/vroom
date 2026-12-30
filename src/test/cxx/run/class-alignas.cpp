@@ -17,7 +17,13 @@ template <unsigned N> struct alignas(N) B {
 
 static_assert(alignof(X) == 16 && sizeof(X) == 16);
 static_assert(alignof(Z) == 4 && sizeof(Z) == 4);
-static_assert(alignof(Y) == 16 && sizeof(Y) == 32);
+#ifdef _WIN32
+/* (Microsoft's: the padding of alignas is no part of the base class) */
+constexpr unsigned derived = 16;
+#else
+constexpr unsigned derived = 32;
+#endif
+static_assert(alignof(Y) == 16 && sizeof(Y) == derived);
 static_assert(alignof(A<double>) == 8 && sizeof(A<double>) == 8);
 static_assert(alignof(B<32>) == 32 && sizeof(B<32>) == 32);
 
@@ -26,8 +32,8 @@ B<64> b;
 
 int main()
 {
-    if (reinterpret_cast<unsigned long>(&x[1]) % 16 ||
-        reinterpret_cast<unsigned long>(&b) % 64)
+    if (reinterpret_cast<__UINTPTR_TYPE__>(&x[1]) % 16 ||
+        reinterpret_cast<__UINTPTR_TYPE__>(&b) % 64)
         return 1;
-    return sizeof(Y) - 32;
+    return sizeof(Y) - derived;
 }
