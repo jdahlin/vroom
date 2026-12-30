@@ -120,7 +120,7 @@ struct DeclSpecifiers {
     mutable SyntaxElement first_id;
     /* [ext:gnu_attributes]: what GNU's attributes among the specifiers ask
        of each entity declared */
-    AttributeEffects effects;
+    AttributeEffects effects = no_attribute_effects;
     /* ... aligned of the typedef-name the type is */
     AliasAlignment alias;
     /* [class.union.anon]: a declaration that may be one of an anonymous

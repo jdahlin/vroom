@@ -221,11 +221,11 @@ Checked DeclarationRules::typedef_name(SyntaxElement written, Type type,
                                .deferred = deferred});
     if (!meaning)
         return meaning.failure();
-    meaning =
-        entity_attributes(context, specifiers.attributes, specifiers.effects,
-                          parts.gnu, *meaning, AttributeSubject::Declared);
-    if (!meaning)
-        return meaning.failure();
+    if (Checked taken = entity_attributes(
+            context, specifiers.attributes, specifiers.effects, parts.gnu,
+            meaning.in_place(), AttributeSubject::Declared);
+        !taken)
+        return taken.failure();
     /* [dcl.align]/1: "An alignment-specifier may be applied to a variable or
        to a class data member" */
     if (meaning->effects.symbol.alignas_)
@@ -513,17 +513,17 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
         if (Checked checked = return_placeholder(specifiers, *meaning);
             !checked)
             return checked.failure();
-    meaning = entity_attributes(
-        context, specifiers.attributes, specifiers.effects, parts.gnu, *meaning,
-        meaning->declared(false,
-                          specifiers.storage.kind == StorageClass::Static));
-    if (!meaning)
-        return meaning.failure();
-    DeclaratorMeaning aligned = *meaning;
-    if (Checked taken = take_alias(aligned, type, specifiers.alias, true);
+    if (Checked taken = entity_attributes(
+            context, specifiers.attributes, specifiers.effects, parts.gnu,
+            meaning.in_place(),
+            meaning->declared(false,
+                              specifiers.storage.kind == StorageClass::Static));
+        !taken)
+        return taken.failure();
+    if (Checked taken =
+            take_alias(meaning.in_place(), type, specifiers.alias, true);
         !taken)
         return taken;
-    meaning = aligned;
     type = meaning->type;
     if (qualified_id && !meaning->function && !type.as_function_type() &&
         !context.declarations_here(context.name(meaning->id)).first())
@@ -532,11 +532,12 @@ Checked DeclarationRules::init_declarator(Type type, SyntaxElement written,
        function but shall not be used to define a function": a declarator
        of function type that is no function declarator declares a function
        of that type, its parameters unnamed */
-    meaning = FunctionRules(*this).through_function_type(*meaning);
+    FunctionRules(*this).through_function_type(meaning.in_place());
     if (meaning->function) {
-        meaning = ConstraintRules(*this).constrained(requires_clause, *meaning);
-        if (!meaning)
-            return meaning.failure();
+        if (Checked checked = ConstraintRules(*this).constrained(
+                requires_clause, meaning.in_place());
+            !checked)
+            return checked.failure();
         return FunctionRules(*this).function_declarator(*meaning, parts,
                                                         specifiers);
     }

@@ -31,18 +31,15 @@ static bool is_memcpy(Context &context, Function declared);
 /* [dcl.fct]/12: a declarator that is no function declarator but gives its
    declarator-id a function type (a typedef-name's, `int (f)(int)`), as the
    function declarator of that type, its parameters unnamed */
-DeclaratorMeaning
-FunctionRules::through_function_type(const DeclaratorMeaning &meaning)
+void FunctionRules::through_function_type(DeclaratorMeaning &meaning)
 {
     auto function = meaning.type.as_function_type();
     if (meaning.function || !function)
-        return meaning;
-    DeclaratorMeaning made = meaning;
-    made.type = function->return_type();
-    made.function = true;
-    made.parameters =
+        return;
+    meaning.type = function->return_type();
+    meaning.function = true;
+    meaning.parameters =
         context.parameters_of(*function, context.location(meaning.id));
-    return made;
 }
 
 /* a function declarator's declaration */

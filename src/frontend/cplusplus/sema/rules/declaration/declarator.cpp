@@ -383,11 +383,14 @@ DeclarationRules::no_previous_declaration(const DeclaratorMeaning &meaning,
                               what, written.text());
 }
 
-Analysed<DeclaratorMeaning>
-entity_attributes(Context &context, SyntaxElement leading,
-                  const AttributeEffects &specified, SyntaxElement gnu,
-                  DeclaratorMeaning meaning, AttributeSubject subject)
+Checked entity_attributes(Context &context, SyntaxElement leading,
+                          const AttributeEffects &specified, SyntaxElement gnu,
+                          DeclaratorMeaning &meaning, AttributeSubject subject)
 {
+    /* OPTIMIZATION: most entities have no attributes */
+    if (!leading && !gnu && !meaning.attributes && specified.is_untouched() &&
+        meaning.effects.is_untouched())
+        return done;
     AttributeEffects effects = specified;
     if (Checked checked = attributes(context, leading, subject, effects);
         !checked)
@@ -481,7 +484,7 @@ entity_attributes(Context &context, SyntaxElement leading,
         meaning.type = *type;
     }
     if (!effects.mode)
-        return meaning;
+        return done;
     if (meaning.function)
         return context.not_yet(effects.mode, "ext:gnu_attributes",
                                "a mode attribute of a function");
@@ -489,7 +492,7 @@ entity_attributes(Context &context, SyntaxElement leading,
     if (!type)
         return type.failure();
     meaning.type = *type;
-    return meaning;
+    return done;
 }
 
 /* [dcl.fct]/21, [temp.param]/17: parameters alone are packs */
@@ -534,9 +537,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                              context.name(meaning->id));
     if (!meaning)
         return meaning;
-    DeclaratorMeaning placed = *meaning;
-    placed.place = place;
-    meaning = placed;
+    meaning.in_place().place = place;
     if (!context.pack_named)
         return meaning;
     const char *what = "declaration type";
@@ -610,7 +611,7 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
             ScratchFrame<syntax::DeclaratorSuffix> suffixes(context.scratch);
             syntax::declarator_suffixes(d, &suffixes);
             SyntaxElement entity;
-            AttributeEffects effects;
+            AttributeEffects effects = no_attribute_effects;
             if (Checked known =
                     declarator_suffixes(context, suffixes, entity, effects);
                 !known)
@@ -639,12 +640,12 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
                                         *array, true, place);
                 if (!meaning)
                     return meaning;
-                DeclaratorMeaning with = *meaning;
+                DeclaratorMeaning &with = meaning.in_place();
                 if (entity)
                     with.attributes = entity;
                 with.effects.merge(effects);
                 with.pack = with.pack || syntax::declares_pack(d);
-                return with;
+                return meaning;
             }
             SyntaxElement d1 = syntax::declarator_before_parameters(d);
             /* [dcl.fct]/11: "Functions shall not have a return type of
@@ -681,17 +682,17 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
                                   specified, *parameters, place);
             if (!meaning)
                 return meaning;
-            DeclaratorMeaning with = *meaning;
+            DeclaratorMeaning &with = meaning.in_place();
             with.names_constructor =
                 with.function && SyntaxRef(d).has(SyntaxFact::Constructor);
             with.effects.merge(effects);
-            return with;
+            return meaning;
         },
         [&](TrailingReturnDeclarator d) -> Analysed<DeclaratorMeaning> {
             return trailing_return_declarator(d, specified, composed, place);
         },
         [&](PointerDeclarator d) -> Analysed<DeclaratorMeaning> {
-            AttributeEffects passed;
+            AttributeEffects passed = no_attribute_effects;
             auto made = ptr_operator(d.ptr_operator(), specified, composed,
                                      passed, place.parameter);
             if (!made)
@@ -703,7 +704,7 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
             auto meaning = composed_declarator(inner, *made, true, place);
             if (!meaning)
                 return meaning;
-            DeclaratorMeaning with = *meaning;
+            DeclaratorMeaning &with = meaning.in_place();
             /* (they change nothing where a function is not declared) */
             if (!with.function) {
                 passed.symbol.always_inline = false;
@@ -711,7 +712,7 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
                 passed.settle();
             }
             with.effects.merge(passed);
-            return with;
+            return meaning;
         },
         [&](PackDeclaratorId d) -> Analysed<DeclaratorMeaning> {
             if (!place.pack)
@@ -1781,14 +1782,14 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
                           *returns, with_return, place);
     if (!meaning)
         return meaning;
-    DeclaratorMeaning trailing = *meaning;
+    DeclaratorMeaning &trailing = meaning.in_place();
     trailing.trailing_return = !conversion;
     if (conversion)
         trailing.conversion_return = *returns;
     trailing.names_constructor =
         SyntaxRef(function).has(SyntaxFact::Constructor);
     trailing.effects.merge(effects);
-    return trailing;
+    return meaning;
 }
 
 /* [dcl.fct]/2: a trailing-return-type with auto alone; [dcl.spec.auto]/3:

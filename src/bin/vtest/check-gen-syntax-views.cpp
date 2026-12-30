@@ -676,7 +676,6 @@ struct View {
     common::vector<char *> alternatives;
     common::vector<char *> slots;
     common::vector<Strs> patterns;
-    common::vector<int> anchors;
 };
 
 struct TypeViews {
@@ -1329,18 +1328,6 @@ bool alternative_views_of(Context &c, common::vector<TypeViews> *out)
                     what, opt, token, value, slot, tail));
             }
             view.patterns.push_back(items);
-            int anchor = -1;
-            for (int i = 0; i < std::ssize(words); i++) {
-                if (ends_opt(words[i]))
-                    break;
-                char *b = base_of(words[i]);
-                if (!grammar.in_g(b) && strcmp(b, "identifier") &&
-                    strcmp(b, "string-literal")) {
-                    anchor = i;
-                    break;
-                }
-            }
-            view.anchors.push_back(anchor);
             view.alternatives.push_back(a);
         }
         view.method = row.method;
@@ -1433,38 +1420,22 @@ void write_alternative_view(Context &o, const char *t, const View &v)
     wf(o, "    explicit %s(SyntaxRef n)", view.type);
     w(o, "    {");
     for (int i = 0; i < std::ssize(view.patterns); i++) {
-        wf(o, "        static const std::array<SyntaxPatternItem, %d> a%d = {{",
+        wf(o,
+           "        static constexpr std::array<SyntaxPatternItem, %d> a%d = "
+           "{{",
            static_cast<int>(view.patterns[i].v.size()), i);
         for (int k = 0; k < std::ssize(view.patterns[i].v); k++)
             wf(o, "            %s,", view.patterns[i].v[k]);
         w(o, "        }};");
     }
     char *list = vtest_suite::text_dup("");
-    char *counts = vtest_suite::text_dup("");
-    char *anchors = vtest_suite::text_dup("");
     for (int i = 0; i < std::ssize(view.patterns); i++) {
         const char *sep = ", ";
         if (!i)
             sep = "";
-        list = vtest_suite::text_format("%s%sa%d.data()", list, sep, i);
-        counts = vtest_suite::text_format(
-            "%s%s%d", counts, sep, static_cast<int>(view.patterns[i].v.size()));
-        anchors =
-            vtest_suite::text_format("%s%s%d", anchors, sep, view.anchors[i]);
+        list = vtest_suite::text_format("%s%sa%d", list, sep, i);
     }
-    int alternative_count = static_cast<int>(view.patterns.size());
-    wf(o,
-       "        static const std::array<const SyntaxPatternItem *, %d> "
-       "alternatives = {%s};",
-       alternative_count, list);
-    wf(o, "        static const std::array<uint32_t, %d> counts = {%s};",
-       alternative_count, counts);
-    wf(o, "        static const std::array<int8_t, %d> anchors = {%s};",
-       alternative_count, anchors);
-    wf(o,
-       "        match(n, alternatives.data(), counts.data(), anchors.data(), "
-       "%d);",
-       alternative_count);
+    wf(o, "        match<%s>(n);", list);
     w(o, "    }");
     for (int i = 0; i < std::ssize(view.slots); i++) {
         wf(o, "    SyntaxElement %s() const", view.slots[i]);

@@ -308,8 +308,8 @@ void TokenStream::make_more_c(TokenIndex i)
         /* OPTIMIZATION: most tokens are names, keywords and punctuators, one
            piece each, which none of what follows concerns */
         if (!(follows_modules && modules.follows(pieces[0]))) {
-            Token plain;
-            if (files.convert_plain(plain, pieces[0]) &&
+            Token plain = files.convert_plain(pieces[0]);
+            if (plain.kind != TokenKind::EndOfFile &&
                 !(plain.kind == TokenKind::Keyword &&
                   is_revertible(plain.keyword))) {
                 add_c_spelling(pieces.data(), 1);

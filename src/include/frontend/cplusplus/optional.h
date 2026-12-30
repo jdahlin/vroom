@@ -91,6 +91,12 @@ template <typename T> class Optional
         check_present(present);
         return stored;
     }
+    /* the value, changed where it is: for one too large to copy */
+    constexpr T &in_place()
+    {
+        check_present(present);
+        return stored;
+    }
     constexpr T value_or(T otherwise) const
     {
         if (present)
@@ -209,6 +215,76 @@ class Optional<T>
 
   private:
     T stored{};
+};
+
+/* a type with a state of its own that is no value, which only Optional makes
+   and asks for: become_none, is_none.  A number of the owner's goes with it
+   (sema's Analysed: why there is no value).
+   OPTIMIZATION: sema's handles have it, so that an optional one is two words
+   and is passed and returned in registers */
+template <typename T>
+concept HasOwnNone = requires { typename T::OwnNone; };
+
+template <HasOwnNone T> class Optional<T>
+{
+  public:
+    constexpr Optional()
+    {
+        stored.become_none(0);
+    }
+    constexpr Optional(NoneT) : Optional()
+    {
+    }
+    constexpr Optional(const T &v) : stored(v)
+    {
+    }
+    static constexpr Optional none_with(uint32_t number)
+    {
+        Optional made;
+        made.stored.become_none(number);
+        return made;
+    }
+    constexpr uint32_t none_number() const
+    {
+        return stored.none_number();
+    }
+    explicit constexpr operator bool() const
+    {
+        return !stored.is_none();
+    }
+    constexpr bool has_value() const
+    {
+        return !stored.is_none();
+    }
+    constexpr T value() const
+    {
+        check_present(has_value());
+        return stored;
+    }
+    constexpr T operator*() const
+    {
+        return value();
+    }
+    constexpr T value_or(T otherwise) const
+    {
+        if (has_value())
+            return stored;
+        return otherwise;
+    }
+    constexpr const T *operator->() const
+    {
+        check_present(has_value());
+        return &stored;
+    }
+    friend constexpr bool operator==(Optional a, Optional b)
+    {
+        if (a.has_value() != b.has_value())
+            return false;
+        return !a.has_value() || a.stored == b.stored;
+    }
+
+  private:
+    T stored;
 };
 
 template <typename T> class Optional<T &>

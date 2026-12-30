@@ -250,24 +250,23 @@ static void c_token_fields(const pp::CxxToken &c, IdentifierTable &table,
 /* OPTIMIZATION: nine tokens of ten are an operator, a punctuator or a name met
    before, whose conversion needs neither its spelling nor a
    PreprocessingToken in between */
-bool Lexer::convert_plain(Token &out, const pp::CxxToken &c,
-                          IdentifierTable &table)
+Token Lexer::convert_plain(const pp::CxxToken &c, IdentifierTable &table)
 {
     const pp::Ptok &t = c.token;
     if (t.flags & lex::LexTokenFlagSpliced)
-        return false;
+        return {};
     Token made;
     if (t.kind == lex::LexTokenIdentifier) {
         if (!t.id ||
             pp::cxx_directive_keyword(c) != pp::CxxDirectiveKeyword::None)
-            return false;
+            return {};
         uint32_t number = table.intern_written(t.id, t.s, t.len);
         if (number >= keyword_by_identifier.size())
-            return false;
+            return {};
         /* (0 not asked yet, 1 no keyword) */
         int known = keyword_by_identifier[number];
         if (known < 1)
-            return false;
+            return {};
         made.preprocessing_kind = PreprocessingTokenKind::Identifier;
         if (known == 1) {
             made.kind = TokenKind::Identifier;
@@ -279,23 +278,22 @@ bool Lexer::convert_plain(Token &out, const pp::CxxToken &c,
                 k == nullptr_keyword || k == microsoft_nullptr_keyword ||
                 k == null_keyword ||
                 keyword_is_alternative_representation(k, &op))
-                return false;
+                return {};
             made.kind = TokenKind::Keyword;
             made.keyword = static_cast<int16_t>(k);
         }
     } else {
         if (c.punct != pp::CxxPunct::None || t.kind >= punctuator_tokens.size())
-            return false;
+            return {};
         made = punctuator_tokens[t.kind];
         if (made.op_or_punc == PreprocessingOpOrPunc::Count)
-            return false;
+            return {};
     }
     made.at_start_of_line = (t.flags & lex::LexTokenFlagLineStart) != 0;
     made.after_white_space = (t.flags & lex::LexTokenFlagSpaceBefore) != 0;
     made.location = t.loc;
     made.extent = t.len;
-    out = made;
-    return true;
+    return made;
 }
 
 Token Lexer::convert(const pp::CxxToken *pieces, size_t count,
@@ -309,8 +307,11 @@ Token Lexer::convert(const pp::CxxToken *pieces, size_t count,
 void Lexer::convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
                          IdentifierTable &table)
 {
-    if (count == 1 && convert_plain(out, *pieces, table))
-        return;
+    if (count == 1) {
+        out = convert_plain(*pieces, table);
+        if (out.kind != TokenKind::EndOfFile)
+            return;
+    }
     /* [over.literal]/1 ([impl.clang]): a suffix the implementation reserves
        is a token of its own, after an error */
     for (size_t i = 0; i < count; i++)

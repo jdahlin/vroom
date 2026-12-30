@@ -244,9 +244,8 @@ void FriendRules::friend_declaration(
                                          .deferred = place.deferred});
         if (!meaning)
             continue;
-        meaning = entity_attributes(context, {}, flags.effects, gnu, *meaning,
-                                    AttributeSubject::Declared);
-        if (!meaning)
+        if (!entity_attributes(context, {}, flags.effects, gnu,
+                               meaning.in_place(), AttributeSubject::Declared))
             continue;
         /* [class.friend]/1: "A friend of a class is a function or class" */
         if (!meaning->function) {
@@ -380,10 +379,9 @@ void FriendRules::friend_member(SyntaxElement written, SyntaxElement id,
                                  .deferred = place.deferred});
     }();
     access.collected();
-    if (meaning)
-        meaning = entity_attributes(context, {}, flags.effects, gnu, *meaning,
-                                    AttributeSubject::Declared);
-    if (!meaning)
+    if (!meaning ||
+        !entity_attributes(context, {}, flags.effects, gnu, meaning.in_place(),
+                           AttributeSubject::Declared))
         return;
     if (!meaning->function) {
         context.ill_formed(meaning->id, "class.friend",

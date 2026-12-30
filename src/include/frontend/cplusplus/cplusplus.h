@@ -808,9 +808,10 @@ class Lexer
     void convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
                       IdentifierTable &table);
 
-    /* ... where c is a token whose kind alone says what it is; false: not */
-    bool convert_plain(Token &out, const pp::CxxToken &c,
-                       IdentifierTable &table);
+    /* ... where c is a token whose kind alone says what it is; else one of
+       kind EndOfFile.  (OPTIMIZATION: by value, in two registers: it was
+       written by fields and read whole, for which the reader waited) */
+    Token convert_plain(const pp::CxxToken &c, IdentifierTable &table);
 
   private:
     Token convert_from(const PreprocessingToken &pp,
@@ -1230,9 +1231,9 @@ class SourceFiles
     {
         return conversion.lex.convert(pieces, count, identifiers);
     }
-    bool convert_plain(Token &out, const pp::CxxToken &c)
+    Token convert_plain(const pp::CxxToken &c)
     {
-        return conversion.lex.convert_plain(out, c, identifiers);
+        return conversion.lex.convert_plain(c, identifiers);
     }
     void convert_into(Token &out, const pp::CxxToken *pieces, size_t count)
     {

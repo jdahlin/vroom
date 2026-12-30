@@ -617,9 +617,8 @@ TemplateDeclarationRules::member_function_template_declared(
         !specifiers.friend_ && !specifiers.virtual_ && !specifiers.explicit_) {
         if (named_as_class(meaning->id))
             return none_value;
-        meaning = entity_attributes(context, leading, specifiers.effects, gnu,
-                                    *meaning, AttributeSubject::Declared);
-        if (meaning)
+        if (entity_attributes(context, leading, specifiers.effects, gnu,
+                              meaning.in_place(), AttributeSubject::Declared))
             (void)VariableTemplateRules(rules, place)
                 .variable_template(*meaning, specifiers, initializer,
                                    parameters, constraints, true);
@@ -630,9 +629,8 @@ TemplateDeclarationRules::member_function_template_declared(
                         "an initializer of a function declarator");
         return none_value;
     }
-    meaning = entity_attributes(context, leading, specifiers.effects, gnu,
-                                *meaning, AttributeSubject::Function);
-    if (!meaning)
+    if (!entity_attributes(context, leading, specifiers.effects, gnu,
+                           meaning.in_place(), AttributeSubject::Function))
         return none_value;
     /* [class.ctor]/1: a declarator of the class's name and no
        type-specifier declares a constructor */
@@ -1765,13 +1763,12 @@ void TemplateDeclarationRules::templated_simple_declaration(
     if (!ConstraintRules(rules).trailing_constraint(parts.requires_clause,
                                                     *meaning, constraints))
         return;
-    meaning =
-        entity_attributes(context, leading.attributes, specifiers.effects,
-                          parts.gnu, *meaning, meaning->declared(false, false));
-    if (!meaning)
+    if (!entity_attributes(context, leading.attributes, specifiers.effects,
+                           parts.gnu, meaning.in_place(),
+                           meaning->declared(false, false)))
         return;
     /* [dcl.fct]/12: a typedef-name's function type declares one too */
-    meaning = FunctionRules(rules).through_function_type(*meaning);
+    FunctionRules(rules).through_function_type(meaning.in_place());
     if (meaning->function) {
         /* [temp.pre]/4: "In a function template declaration, the last
            component of the declarator-id shall not be a template-id" */
@@ -1862,11 +1859,11 @@ Checked TemplateDeclarationRules::static_member_definition(
                                   "out-of-line declaration of a member must "
                                   "be a definition");
     }
-    meaning =
-        entity_attributes(context, specifiers.attributes, specifiers.effects,
-                          parts.gnu, *meaning, meaning->declared(false, false));
-    if (!meaning)
-        return meaning.failure();
+    if (Checked taken = entity_attributes(
+            context, specifiers.attributes, specifiers.effects, parts.gnu,
+            meaning.in_place(), meaning->declared(false, false));
+        !taken)
+        return taken.failure();
     auto previous = nominated->find(context.name(meaning->id));
     if (!previous)
         return rules.no_previous_declaration(*meaning, false, true);
@@ -2452,10 +2449,9 @@ void TemplateDeclarationRules::function_template_definition(
     if (!ConstraintRules(rules).trailing_constraint(written.requires_clause(),
                                                     *meaning, constraints))
         return;
-    meaning = entity_attributes(context, written.attribute_specifier_seq(),
-                                specifiers.effects, {}, *meaning,
-                                AttributeSubject::Function);
-    if (!meaning)
+    if (!entity_attributes(context, written.attribute_specifier_seq(),
+                           specifiers.effects, {}, meaning.in_place(),
+                           AttributeSubject::Function))
         return;
     if (specifiers.explicit_) {
         context.ill_formed(specifiers.explicit_, "dcl.fct.spec",

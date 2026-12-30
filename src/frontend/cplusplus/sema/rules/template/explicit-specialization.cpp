@@ -593,22 +593,23 @@ Checked SpecializationRules::explicit_function_specialization(
          .template_id = true,
          .deferred = place.deferred});
     access.waived();
-    if (meaning)
-        meaning = ConstraintRules(rules).constrained(written.requires_clause(),
-                                                     *meaning);
     if (!meaning)
         return meaning.failure();
+    if (Checked checked = ConstraintRules(rules).constrained(
+            written.requires_clause(), meaning.in_place());
+        !checked)
+        return checked.failure();
     if (Checked named = specialized_typeless(specifiers, *meaning, *target);
         !named)
         return named.failure();
     if (Checked checked = rules.return_placeholder(specifiers, *meaning);
         !checked)
         return checked.failure();
-    meaning = entity_attributes(context, written.attribute_specifier_seq(),
-                                specifiers.effects, {}, *meaning,
-                                AttributeSubject::Function);
-    if (!meaning)
-        return meaning.failure();
+    if (Checked taken = entity_attributes(
+            context, written.attribute_specifier_seq(), specifiers.effects, {},
+            meaning.in_place(), AttributeSubject::Function);
+        !taken)
+        return taken.failure();
     auto chosen = specialized_function(*meaning, specifiers);
     if (!chosen)
         return chosen.failure();
@@ -928,11 +929,11 @@ Checked SpecializationRules::specialization_declarator(
     if (Checked named = specialized_typeless(specifiers, *meaning, *target);
         !named)
         return named;
-    meaning =
-        entity_attributes(context, specifiers.attributes, specifiers.effects,
-                          parts.gnu, *meaning, meaning->declared(false, false));
-    if (!meaning)
-        return meaning.failure();
+    if (Checked taken = entity_attributes(
+            context, specifiers.attributes, specifiers.effects, parts.gnu,
+            meaning.in_place(), meaning->declared(false, false));
+        !taken)
+        return taken.failure();
     if (!meaning->function)
         return specialized_static_member(*meaning, specifiers,
                                          parts.initializer);

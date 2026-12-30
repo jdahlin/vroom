@@ -533,23 +533,21 @@ void MemberRules::member_declarator(SyntaxElement member,
                                      .deferred = deferred});
     if (!meaning)
         return;
-    meaning = FunctionRules(rules).through_function_type(*meaning);
+    FunctionRules(rules).through_function_type(meaning.in_place());
     if (!rules.return_placeholder(flags, *meaning) ||
         !member_storage(context, flags.storage, meaning->function))
         return;
-    meaning = ConstraintRules(rules).constrained(requires_clause, *meaning);
-    if (!meaning)
+    if (!ConstraintRules(rules).constrained(requires_clause,
+                                            meaning.in_place()))
         return;
-    meaning = entity_attributes(
-        context, flags.attributes, flags.effects, gnu, *meaning,
-        meaning->declared(true, flags.storage.kind == StorageClass::Static));
-    if (!meaning)
+    if (!entity_attributes(context, flags.attributes, flags.effects, gnu,
+                           meaning.in_place(),
+                           meaning->declared(true, flags.storage.kind ==
+                                                       StorageClass::Static)))
         return;
-    DeclaratorMeaning aligned = *meaning;
-    if (!rules.take_alias(aligned, type, flags.alias,
+    if (!rules.take_alias(meaning.in_place(), type, flags.alias,
                           flags.storage.kind == StorageClass::Static))
         return;
-    meaning = aligned;
     if (!meaning->function && !rules.not_member_function(flags))
         return;
     if (!rules.constructor_specifiers(flags, *meaning))
@@ -921,15 +919,13 @@ void MemberRules::member_function_definition(
     rules.carry_alias(meaning->type, specifiers.alias, true);
     if (!deduced_order && !rules.return_placeholder(specifiers, *meaning))
         return;
-    meaning =
-        ConstraintRules(rules).constrained(written.requires_clause(), *meaning);
-    if (!meaning)
+    if (!ConstraintRules(rules).constrained(written.requires_clause(),
+                                            meaning.in_place()))
         return;
     /* [dcl.fct.def.general]/1: they appertain to the function */
-    meaning = entity_attributes(context, written.attribute_specifier_seq(),
-                                specifiers.effects, {}, *meaning,
-                                AttributeSubject::Function);
-    if (!meaning)
+    if (!entity_attributes(context, written.attribute_specifier_seq(),
+                           specifiers.effects, {}, meaning.in_place(),
+                           AttributeSubject::Function))
         return;
     if (!rules.names_typeless(specifiers.typeless, *meaning)) {
         (void)rules.no_constructor(*meaning);
@@ -1369,12 +1365,11 @@ void MemberRules::constructor_declaration(
             (void)rules.no_constructor(*meaning);
             continue;
         }
-        meaning = ConstraintRules(rules).constrained(requires_clause, *meaning);
-        if (!meaning)
+        if (!ConstraintRules(rules).constrained(requires_clause,
+                                                meaning.in_place()))
             continue;
-        meaning = entity_attributes(context, {}, own, gnu, *meaning,
-                                    AttributeSubject::Function);
-        if (!meaning)
+        if (!entity_attributes(context, {}, own, gnu, meaning.in_place(),
+                               AttributeSubject::Function))
             continue;
         auto declared =
             member_function(*meaning, meaning->type, {}, false, virtuals);
