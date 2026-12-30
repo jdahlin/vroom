@@ -197,10 +197,7 @@ bool Parser::same_template_id_token(const SpecializationRegion &r, TokenIndex a,
         if (mine && theirs && mine->head == theirs->head)
             return mine->index == theirs->index;
     }
-    OwnedBuffer x, y;
-    tokens.spelling(a, x.get());
-    tokens.spelling(b, y.get());
-    return x.size() == y.size() && !memcmp(x.data(), y.data(), x.size());
+    return tokens.same_spelling(a, b);
 }
 
 /* whether the template-id at b is the one specialization r was defined with */

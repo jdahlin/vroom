@@ -39,6 +39,7 @@
 #define VCC_CPLUSPLUS_SYNTAX_H
 
 #include <array>
+#include <utility>
 #ifdef VCC_CHECK_SYNTAX_VIEWS
 #include <source_location>
 #endif
@@ -390,6 +391,12 @@ class SyntaxElement : public SyntaxRef
         return c.is_token() &&
                syntax_ambient->tokens[TokenIndex{c.index()}].kind ==
                    TokenKind::Identifier;
+    }
+    bool is_literal() const
+    {
+        return c.is_token() &&
+               syntax_ambient->tokens[TokenIndex{c.index()}].kind ==
+                   TokenKind::Literal;
     }
     bool is(PreprocessingOpOrPunc op) const
     {
@@ -1012,8 +1019,8 @@ inline PreprocessingOpOrPunc syntax_operator(SyntaxKind of, SyntaxElement op)
                            preprocessing_op_or_punc_primary(token.op_or_punc));
 }
 
-inline bool syntax_pattern_item_matches(const SyntaxPatternItem &p,
-                                        SyntaxElement c)
+[[gnu::always_inline]] constexpr bool
+syntax_pattern_item_matches(const SyntaxPatternItem &p, SyntaxElement c)
 {
     switch (p.what) {
     case SyntaxPatternItem::What::Punctuator:
@@ -1078,6 +1085,70 @@ inline bool syntax_pattern_match(const SyntaxChild *children, uint32_t size,
     return syntax_pattern_match(children, size, at, items, i + 1, count, slots);
 }
 
+/* OPTIMIZATION: the same in one pass, each child taken by the first item that
+   it matches: Unknown when an item taken or passed over before might have to
+   give way, which syntax_pattern_match finds out.  The items are the
+   compiler's to read: what is left of them is a comparison each.  (They are
+   template arguments by value: MSVC 14.52 fails, C1001, on one that is a
+   reference in a template of an imported module) */
+enum class SyntaxPatternPass : uint8_t { Matches, Differs, Unknown };
+template <auto Items> struct SyntaxPatternReader {
+    const SyntaxChild *children = {};
+    uint32_t size = 0;
+    SyntaxElement *slots = {};
+    uint32_t at = 0;
+    bool chosen = false;
+    SyntaxPatternPass result = SyntaxPatternPass::Matches;
+
+    /* whether the items go on after the I-th */
+    template <size_t I> [[gnu::always_inline]] bool item()
+    {
+        constexpr SyntaxPatternItem p = Items[I];
+        SyntaxElement c;
+        if (at < size &&
+            syntax_pattern_item_matches(p, SyntaxElement(children[at]))) {
+            c = SyntaxElement(children[at++]);
+            /* (GCC's attributes, taken here, may be passed over instead) */
+            if (p.optional || c.is(SyntaxKind::GnuAttributeSpecifier))
+                chosen = true;
+        } else if (at < size && SyntaxElement(children[at])
+                                    .is(SyntaxKind::GnuAttributeSpecifier)) {
+            result = SyntaxPatternPass::Unknown;
+            return false;
+        } else if constexpr (!p.optional) {
+            result = chosen ? SyntaxPatternPass::Unknown
+                            : SyntaxPatternPass::Differs;
+            return false;
+        }
+        if constexpr (p.slot >= 0)
+            slots[p.slot] = c;
+        return true;
+    }
+    template <size_t... I>
+    [[gnu::always_inline]] SyntaxPatternPass read(std::index_sequence<I...>)
+    {
+        if (!(item<I>() && ...) || at == size)
+            return result;
+        if (chosen ||
+            SyntaxElement(children[at]).is(SyntaxKind::GnuAttributeSpecifier))
+            return SyntaxPatternPass::Unknown;
+        return SyntaxPatternPass::Differs;
+    }
+};
+
+/* the item at a child position fixed by the items before it (all required,
+   one child each) that tells the alternative soonest, a token; -1: none */
+consteval int syntax_pattern_anchor(const auto &items)
+{
+    for (size_t i = 0; i < items.size(); i++) {
+        if (items[i].optional)
+            return -1;
+        if (items[i].what != SyntaxPatternItem::What::Nonterminal)
+            return static_cast<int>(i);
+    }
+    return -1;
+}
+
 /* an alternative view's state: the node, if it matched one of the view's
    alternatives, and what each slot holds */
 template <uint32_t Slots> struct SyntaxAlternative {
@@ -1087,47 +1158,60 @@ template <uint32_t Slots> struct SyntaxAlternative {
     {
         return static_cast<bool>(node);
     }
-    /* n as the first of alternatives that matches; anchors[a]: the item of
-       alternative a at a child position fixed by the items before it (all
-       required, one child each), tried first, or -1 */
-    void match(SyntaxRef n, const SyntaxPatternItem *const *alternatives,
-               const uint32_t *counts, const int8_t *anchors,
-               uint32_t alternative_count)
+    /* n as the first of the alternatives that matches */
+    template <auto... Alternatives>
+    [[gnu::always_inline]] void match(SyntaxRef n)
     {
         if (!n)
             return;
         const SyntaxNode &record = syntax_ambient->nodes[n.index().index()];
         const SyntaxChild *children =
             syntax_ambient->child_lists + record.first_child;
-        uint32_t size = record.child_count;
-        bool attributes = false, attributes_known = false;
-        for (uint32_t a = 0; a < alternative_count; a++) {
-            int8_t at = anchors[a];
-            if (at >= 0 &&
-                (static_cast<uint32_t>(at) >= size ||
-                 !syntax_pattern_item_matches(alternatives[a][at],
-                                              SyntaxElement(children[at])))) {
+        if ((alternative<Alternatives>(children, record.child_count) || ...))
+            node = n;
+    }
+
+  private:
+    template <auto Items>
+    [[gnu::always_inline]] bool alternative(const SyntaxChild *children,
+                                            uint32_t size)
+    {
+        constexpr int anchor = syntax_pattern_anchor(Items);
+        if constexpr (anchor >= 0) {
+            constexpr SyntaxPatternItem p = Items[anchor];
+            if ((anchor >= size || !syntax_pattern_item_matches(
+                                       p, SyntaxElement(children[anchor]))) &&
                 /* (GCC's attributes before it move it) */
-                if (!attributes_known) {
-                    for (const auto &child : common::vspan(children, size))
-                        attributes = attributes ||
-                                     SyntaxElement(child).is(
-                                         SyntaxKind::GnuAttributeSpecifier);
-                    attributes_known = true;
-                }
-                if (!attributes)
-                    continue;
-            }
-            for (SyntaxElement &s : slots)
-                s = {};
-            if (syntax_pattern_match(children, size, 0, alternatives[a], 0,
-                                     counts[a], slots)) {
-                node = n;
-                return;
-            }
+                !attribute_among(children, size))
+                return false;
         }
+        SyntaxPatternReader<Items> reader{
+            .children = children, .size = size, .slots = slots};
+        SyntaxPatternPass pass =
+            reader.read(std::make_index_sequence<Items.size()>());
+        if (pass == SyntaxPatternPass::Matches)
+            return true;
         for (SyntaxElement &s : slots)
             s = {};
+        return pass == SyntaxPatternPass::Unknown &&
+               backtracked(children, size, Items.data(), Items.size());
+    }
+    static bool attribute_among(const SyntaxChild *children, uint32_t size)
+    {
+        for (const auto &child : common::vspan(children, size))
+            if (SyntaxElement(child).is(SyntaxKind::GnuAttributeSpecifier))
+                return true;
+        return false;
+    }
+    [[gnu::cold, gnu::noinline]] bool
+    backtracked(const SyntaxChild *children, uint32_t size,
+                const SyntaxPatternItem *items, uint32_t count)
+    {
+        if (syntax_pattern_match(children, size, 0, items, 0, count, slots))
+            return true;
+        for (SyntaxElement &s : slots)
+            s = {};
+        return false;
     }
 };
 

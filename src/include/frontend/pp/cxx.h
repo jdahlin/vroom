@@ -39,6 +39,20 @@ CxxDirectiveKeyword cxx_directive_keyword(const pp::CxxToken &t);
    translation unit */
 void cxx_token_next(pp::Context *p, pp::CxxToken *t);
 
+/* A token as it stands in a file: a name that is no macro's, a number or a
+   punctuator, all of whose characters are its own. */
+struct CxxFileToken {
+    const lex::Token *token; /* null: the next token may be something else */
+    const char *spelling;    /* (16 bytes may be read) */
+    uint32_t location;
+};
+/* OPTIMIZATION: most tokens are such, and need none of what cxx_token_next
+   looks for.  The next token, not taken yet: looking runs no directive and
+   reports nothing */
+CxxFileToken cxx_file_token(const pp::Context *p);
+/* ... taken, as cxx_token_next would have */
+void cxx_file_token_take(pp::Context *p);
+
 /*
  * The text of an imported module unit, as -E printed it: its tokens come next,
  * then an end of file, after which module_text_leave goes on where the import

@@ -459,6 +459,8 @@ struct SymbolAttributes {
     /* the attributes of another declaration of the entity added */
     void merge(const SymbolAttributes &other)
     {
+        if (other.is_untouched())
+            return;
         if (other.asm_label)
             asm_label = other.asm_label;
         if (other.section)
@@ -568,9 +570,27 @@ struct SymbolAttributes {
                alias_alignment || empty_bases ||
                displacement != ConstructionDisplacement::Unsaid;
     }
+    /* OPTIMIZATION: whether nothing is asked, as of nearly every declaration.
+       Of one that was only copied from the default the bytes say so; false:
+       something may be asked */
+    inline bool is_untouched() const;
+    inline bool asks_nothing() const;
     friend bool operator==(const SymbolAttributes &,
                            const SymbolAttributes &) = default;
 };
+
+inline constexpr SymbolAttributes no_symbol_attributes{};
+
+inline bool SymbolAttributes::is_untouched() const
+{
+    static_assert(std::is_trivially_copyable_v<SymbolAttributes>);
+    return __builtin_memcmp(this, &no_symbol_attributes, sizeof *this) == 0;
+}
+
+inline bool SymbolAttributes::asks_nothing() const
+{
+    return is_untouched() || *this == no_symbol_attributes;
+}
 
 /* [module.unit]: the parts of a translation unit that say what a declaration
    is attached to and whether it may be exported */
@@ -642,8 +662,18 @@ class Declaration : public Handle<DeclarationIndex>
     /* [ext:gnu_attributes]: what is asked of a function's or variable's
        symbol */
     SymbolAttributes symbol_attributes() const;
+    /* ... where they are kept, for a question that reads a field or two of
+       them: good until an entity is given attributes (none: nothing asked) */
+    Optional<const SymbolAttributes &> kept_attributes() const;
     /* ... of it or of what it is instantiated from */
     bool asks(SymbolRequest request) const;
+    /* OPTIMIZATION: a variable or data member no attribute is written on,
+       made from no template: most names are of one, and its uses need none of
+       the checks that look for those, by one look at its record.  (false:
+       they are to be made) */
+    bool is_plain_variable() const;
+    /* ... a function */
+    bool is_plain_function() const;
     /* unavailable("message") of it or of what it is instantiated from */
     Optional<Name> unavailable_message() const;
     /* ... and those of what it is instantiated from */

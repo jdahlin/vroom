@@ -140,16 +140,24 @@ ParenthesizedParts scan_parenthesized(Parser &p)
 {
     ParenthesizedParts parts;
     unsigned depth = 0, conditionals = 0;
-    for (unsigned i = 0; !p.tokens.at_end(p.position + i); i++) {
-        const Token &t = p.peek(i);
+    constexpr OperatorSet outside =
+        TokenStream::brackets | operator_set({PreprocessingOpOrPunc::Semicolon,
+                                              PreprocessingOpOrPunc::Question,
+                                              PreprocessingOpOrPunc::Colon});
+    for (TokenIndex i = p.position;; i++) {
+        OperatorSet sought = outside;
+        if (depth)
+            sought = TokenStream::brackets;
+        i = p.tokens.next_of(i, sought);
+        const Token &t = p.tokens[i];
+        if (t.kind == TokenKind::EndOfFile)
+            break;
         if (closing_bracket(t) != PreprocessingOpOrPunc::Count) {
             depth++;
         } else if (is_closing_bracket(t)) {
             if (!depth)
                 break;
             depth--;
-        } else if (depth) {
-            continue;
         } else if (is_operator(t, PreprocessingOpOrPunc::Semicolon)) {
             parts.semicolons++;
             parts.range_colon = false;

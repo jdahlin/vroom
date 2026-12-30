@@ -206,8 +206,10 @@ Analysed<LookupResult> NameLookup::resolved(Context &context,
         if ((position && position->pack) || names_pack(*first))
             context.pack_named = true;
         auto second = found->begin();
-        ++second;
-        if (second != found->end() && is_name_independent(*first) &&
+        const bool independent = is_name_independent(*first);
+        if (independent)
+            ++second;
+        if (independent && second != found->end() &&
             is_name_independent(*second) && name == context.name_of("_")) {
             Failed failed = context.ill_formed(
                 at, "basic.lookup",
@@ -266,10 +268,39 @@ void NameLookup::tell_brought(const LookupResult &found, Name name) const
 
 Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
 {
+    Optional<Scope> start = context.scope();
+    /* OPTIMIZATION: most names are found in a block, a function's parameters
+       or a namespace that no using-directive or inline namespace adds to,
+       with only such scopes before it */
+    if (which == LookupFor::Any && !limited() && !outermost &&
+        !context.friend_declarator && !context.has_refused_names() &&
+        !context.watch())
+        while (start) {
+            Scope region = start->past_blocks_without(name);
+            start = region;
+            if ((!region.is_block() && region.kind() != ScopeKind::Namespace) ||
+                region.first_directive() || region.has_inline_namespaces())
+                break;
+            LookupResult found = LookupResult::in(region, name);
+            if (!found.empty()) {
+                /* (of a function, or of a variable alone of its name outside
+                   templates, resolved asks nothing) */
+                DeclarationKind kind = found.first()->kind();
+                if (kind == DeclarationKind::Function ||
+                    (kind == DeclarationKind::Variable &&
+                     ++found.begin() == found.end() && !context.may_depend()))
+                    return found;
+                return resolved(context, found, name, at);
+            }
+            start = region.enclosing();
+        }
     Nominations nominated(context.scratch);
     bool renamed = false;
-    for (Optional<Scope> region = context.scope(); region;
-         region = region->enclosing()) {
+    for (Optional<Scope> region = start; region; region = region->enclosing()) {
+        /* (each of these asks something of a block that lacks the name) */
+        if (!context.friend_declarator && !outermost &&
+            !context.has_refused_names())
+            region = region->past_blocks_without(name);
         if (region->is_template_parameters()) {
             if (renamed)
                 continue;

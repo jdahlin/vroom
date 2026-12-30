@@ -12669,20 +12669,17 @@ struct AdditiveOperationBinary : SyntaxAlternative<3> {
     AdditiveOperationBinary() = default;
     explicit AdditiveOperationBinary(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=AdditiveExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Plus), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=MultiplicativeExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 3> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a1 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=AdditiveExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Minus), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=MultiplicativeExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {3, 3};
-        static const std::array<int8_t, 2> anchors = {1, 1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement left() const
     {
@@ -12708,24 +12705,21 @@ struct AlignmentSpecifierPlain : SyntaxAlternative<1> {
     AlignmentSpecifierPlain() = default;
     explicit AlignmentSpecifierPlain(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 5> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 5> a0 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Alignas), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=TypeId::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=true, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<SyntaxPatternItem, 5> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 5> a1 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Alignas), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=ConstantExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=true, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {5, 5};
-        static const std::array<int8_t, 2> anchors = {0, 0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement operand() const
     {
@@ -12743,15 +12737,12 @@ struct AndOperationBinary : SyntaxAlternative<3> {
     AndOperationBinary() = default;
     explicit AndOperationBinary(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=AndExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Ampersand), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=EqualityExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {3};
-        static const std::array<int8_t, 1> anchors = {1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement left() const
     {
@@ -12777,32 +12768,29 @@ struct BracedInitListBraced : SyntaxAlternative<1> {
     BracedInitListBraced() = default;
     explicit BracedInitListBraced(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 4> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a0 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=InitializerList::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=true, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), .slot=-1},
         }};
-        static const std::array<SyntaxPatternItem, 4> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a1 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=DesignatedInitializerList::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=true, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), .slot=-1},
         }};
-        static const std::array<SyntaxPatternItem, 4> a2 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a2 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=GnuInitializerList::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=true, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), .slot=-1},
         }};
-        static const std::array<SyntaxPatternItem, 2> a3 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a3 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 4> alternatives = {a0.data(), a1.data(), a2.data(), a3.data()};
-        static const std::array<uint32_t, 4> counts = {4, 4, 4, 2};
-        static const std::array<int8_t, 4> anchors = {0, 0, 0, 0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 4);
+        match<a0, a1, a2, a3>(n);
     }
     SyntaxElement elements() const
     {
@@ -12820,16 +12808,13 @@ struct CastNotationCast : SyntaxAlternative<2> {
     CastNotationCast() = default;
     explicit CastNotationCast(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 4> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a0 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=TypeId::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {4};
-        static const std::array<int8_t, 1> anchors = {0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement type() const
     {
@@ -12851,15 +12836,12 @@ struct CommaExpressionComma : SyntaxAlternative<3> {
     CommaExpressionComma() = default;
     explicit CommaExpressionComma(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=Expression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=AssignmentExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {3};
-        static const std::array<int8_t, 1> anchors = {1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement left() const
     {
@@ -12885,7 +12867,7 @@ struct CompoundRequirementWritten : SyntaxAlternative<3> {
     CompoundRequirementWritten() = default;
     explicit CompoundRequirementWritten(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 6> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 6> a0 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=Expression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), .slot=-1},
@@ -12893,10 +12875,7 @@ struct CompoundRequirementWritten : SyntaxAlternative<3> {
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=false, .value=0, .slot=2, .accepts=ReturnTypeRequirement::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Semicolon), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {6};
-        static const std::array<int8_t, 1> anchors = {0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement expression() const
     {
@@ -12922,23 +12901,20 @@ struct ConditionalOperationConditional : SyntaxAlternative<3> {
     ConditionalOperationConditional() = default;
     explicit ConditionalOperationConditional(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 5> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 5> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=LogicalOrExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Question), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=Expression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Colon), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=AssignmentExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 4> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a1 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=LogicalOrExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Question), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Colon), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=AssignmentExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {5, 4};
-        static const std::array<int8_t, 2> anchors = {1, 1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement condition() const
     {
@@ -12964,15 +12940,12 @@ struct ConstraintConjunctionBinary : SyntaxAlternative<3> {
     ConstraintConjunctionBinary() = default;
     explicit ConstraintConjunctionBinary(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=ConstraintLogicalAndExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::AmpersandAmpersand), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=PrimaryExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {3};
-        static const std::array<int8_t, 1> anchors = {1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement left() const
     {
@@ -12998,15 +12971,12 @@ struct ConstraintDisjunctionBinary : SyntaxAlternative<3> {
     ConstraintDisjunctionBinary() = default;
     explicit ConstraintDisjunctionBinary(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=ConstraintLogicalOrExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::BarBar), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=ConstraintLogicalAndExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {3};
-        static const std::array<int8_t, 1> anchors = {1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement left() const
     {
@@ -13032,16 +13002,13 @@ struct DecltypeSpecifierWritten : SyntaxAlternative<1> {
     DecltypeSpecifierWritten() = default;
     explicit DecltypeSpecifierWritten(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 4> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a0 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Decltype), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=Expression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {4};
-        static const std::array<int8_t, 1> anchors = {0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement operand() const
     {
@@ -13059,18 +13026,15 @@ struct DestructorTypeIdDestructor : SyntaxAlternative<1> {
     DestructorTypeIdDestructor() = default;
     explicit DestructorTypeIdDestructor(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 2> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a0 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Tilde), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=*+[](SyntaxKind k) { return SimpleTemplateId::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
         }};
-        static const std::array<SyntaxPatternItem, 2> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a1 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Tilde), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=*+[](SyntaxKind k) { return DecltypeSpecifier::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {2, 2};
-        static const std::array<int8_t, 2> anchors = {0, 0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement type() const
     {
@@ -13088,16 +13052,13 @@ struct ElaboratedClassSpecifierNamed : SyntaxAlternative<4> {
     ElaboratedClassSpecifierNamed() = default;
     explicit ElaboratedClassSpecifierNamed(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 4> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=false, .value=0, .slot=1, .accepts=AttributeSpecifierSeq::accepts},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=false, .value=0, .slot=2, .accepts=*+[](SyntaxKind k) { return NestedNameSpecifier::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=3},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {4};
-        static const std::array<int8_t, 1> anchors = {-1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement class_key() const
     {
@@ -13127,20 +13088,17 @@ struct ElaboratedClassSpecifierTemplated : SyntaxAlternative<4> {
     ElaboratedClassSpecifierTemplated() = default;
     explicit ElaboratedClassSpecifierTemplated(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 4> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=1, .accepts=*+[](SyntaxKind k) { return NestedNameSpecifier::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
             {.what=SyntaxPatternItem::What::Keyword, .optional=true, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Template), .slot=2},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=3, .accepts=*+[](SyntaxKind k) { return SimpleTemplateId::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
         }};
-        static const std::array<SyntaxPatternItem, 2> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a1 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=3, .accepts=*+[](SyntaxKind k) { return SimpleTemplateId::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {4, 2};
-        static const std::array<int8_t, 2> anchors = {-1, -1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement class_key() const
     {
@@ -13170,15 +13128,12 @@ struct EnumeratorWithValueValued : SyntaxAlternative<2> {
     EnumeratorWithValueValued() = default;
     explicit EnumeratorWithValueValued(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=Enumerator::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Equal), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=ConstantExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {3};
-        static const std::array<int8_t, 1> anchors = {1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement enumerator() const
     {
@@ -13200,20 +13155,17 @@ struct EqualityOperationBinary : SyntaxAlternative<3> {
     EqualityOperationBinary() = default;
     explicit EqualityOperationBinary(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=EqualityExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::EqualEqual), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=RelationalExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 3> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a1 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=EqualityExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::ExclamationEqual), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=RelationalExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {3, 3};
-        static const std::array<int8_t, 2> anchors = {1, 1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement left() const
     {
@@ -13239,15 +13191,12 @@ struct ExclusiveOrOperationBinary : SyntaxAlternative<3> {
     ExclusiveOrOperationBinary() = default;
     explicit ExclusiveOrOperationBinary(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=ExclusiveOrExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Caret), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=AndExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {3};
-        static const std::array<int8_t, 1> anchors = {1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement left() const
     {
@@ -13273,7 +13222,7 @@ struct FoldExpressionBinaryFold : SyntaxAlternative<4> {
     FoldExpressionBinaryFold() = default;
     explicit FoldExpressionBinaryFold(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 7> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 7> a0 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=CastExpression::accepts},
             {.what=SyntaxPatternItem::What::PunctuatorAny, .optional=false, .token=false, .value=0, .slot=1},
@@ -13282,10 +13231,7 @@ struct FoldExpressionBinaryFold : SyntaxAlternative<4> {
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=3, .accepts=CastExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {7};
-        static const std::array<int8_t, 1> anchors = {0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement left() const
     {
@@ -13315,17 +13261,14 @@ struct FoldExpressionUnaryLeftFold : SyntaxAlternative<2> {
     FoldExpressionUnaryLeftFold() = default;
     explicit FoldExpressionUnaryLeftFold(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 5> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 5> a0 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), .slot=-1},
             {.what=SyntaxPatternItem::What::PunctuatorAny, .optional=false, .token=false, .value=0, .slot=0},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {5};
-        static const std::array<int8_t, 1> anchors = {0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement op() const
     {
@@ -13347,17 +13290,14 @@ struct FoldExpressionUnaryRightFold : SyntaxAlternative<2> {
     FoldExpressionUnaryRightFold() = default;
     explicit FoldExpressionUnaryRightFold(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 5> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 5> a0 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=CastExpression::accepts},
             {.what=SyntaxPatternItem::What::PunctuatorAny, .optional=false, .token=false, .value=0, .slot=1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {5};
-        static const std::array<int8_t, 1> anchors = {0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement pattern() const
     {
@@ -13379,15 +13319,12 @@ struct InclusiveOrOperationBinary : SyntaxAlternative<3> {
     InclusiveOrOperationBinary() = default;
     explicit InclusiveOrOperationBinary(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=InclusiveOrExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Bar), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=ExclusiveOrExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {3};
-        static const std::array<int8_t, 1> anchors = {1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement left() const
     {
@@ -13413,15 +13350,12 @@ struct LogicalAndOperationBinary : SyntaxAlternative<3> {
     LogicalAndOperationBinary() = default;
     explicit LogicalAndOperationBinary(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=LogicalAndExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::AmpersandAmpersand), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=InclusiveOrExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {3};
-        static const std::array<int8_t, 1> anchors = {1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement left() const
     {
@@ -13447,15 +13381,12 @@ struct LogicalOrOperationBinary : SyntaxAlternative<3> {
     LogicalOrOperationBinary() = default;
     explicit LogicalOrOperationBinary(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=LogicalOrExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::BarBar), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=LogicalAndExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {3};
-        static const std::array<int8_t, 1> anchors = {1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement left() const
     {
@@ -13481,14 +13412,11 @@ struct MemInitializerBraced : SyntaxAlternative<2> {
     MemInitializerBraced() = default;
     explicit MemInitializerBraced(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 2> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=*+[](SyntaxKind k) { return MemInitializerId::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=1, .accepts=*+[](SyntaxKind k) { return BracedInitList::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {2};
-        static const std::array<int8_t, 1> anchors = {-1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement id() const
     {
@@ -13510,16 +13438,13 @@ struct MemInitializerParenthesized : SyntaxAlternative<2> {
     MemInitializerParenthesized() = default;
     explicit MemInitializerParenthesized(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 4> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=*+[](SyntaxKind k) { return MemInitializerId::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=true, .value=0, .slot=1, .accepts=*+[](SyntaxKind k) { return ExpressionList::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {4};
-        static const std::array<int8_t, 1> anchors = {1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement id() const
     {
@@ -13541,25 +13466,22 @@ struct MultiplicativeOperationBinary : SyntaxAlternative<3> {
     MultiplicativeOperationBinary() = default;
     explicit MultiplicativeOperationBinary(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=MultiplicativeExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Star), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=PmExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 3> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a1 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=MultiplicativeExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Slash), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=PmExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 3> a2 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a2 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=MultiplicativeExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Percent), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=PmExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 3> alternatives = {a0.data(), a1.data(), a2.data()};
-        static const std::array<uint32_t, 3> counts = {3, 3, 3};
-        static const std::array<int8_t, 3> anchors = {1, 1, 1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 3);
+        match<a0, a1, a2>(n);
     }
     SyntaxElement left() const
     {
@@ -13585,15 +13507,12 @@ struct ParenthesizedOrThisParenthesized : SyntaxAlternative<1> {
     ParenthesizedOrThisParenthesized() = default;
     explicit ParenthesizedOrThisParenthesized(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=Expression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {3};
-        static const std::array<int8_t, 1> anchors = {0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement expression() const
     {
@@ -13611,15 +13530,12 @@ struct ParenthesizedOrThisStatementExpression : SyntaxAlternative<1> {
     ParenthesizedOrThisStatementExpression() = default;
     explicit ParenthesizedOrThisStatementExpression(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=CompoundStatement::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {3};
-        static const std::array<int8_t, 1> anchors = {0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement statements() const
     {
@@ -13637,20 +13553,17 @@ struct PointerToMemberOperationBinary : SyntaxAlternative<3> {
     PointerToMemberOperationBinary() = default;
     explicit PointerToMemberOperationBinary(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PmExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::DotStar), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=CastExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 3> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a1 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PmExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::ArrowStar), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=CastExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {3, 3};
-        static const std::array<int8_t, 2> anchors = {1, 1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement left() const
     {
@@ -13676,16 +13589,13 @@ struct PostfixOperationCall : SyntaxAlternative<3> {
     PostfixOperationCall() = default;
     explicit PostfixOperationCall(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 4> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PostfixExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=true, .value=0, .slot=2, .accepts=ExpressionList::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {4};
-        static const std::array<int8_t, 1> anchors = {1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement callee() const
     {
@@ -13711,18 +13621,15 @@ struct PostfixOperationIncrement : SyntaxAlternative<2> {
     PostfixOperationIncrement() = default;
     explicit PostfixOperationIncrement(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 2> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PostfixExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::PlusPlus), .slot=1},
         }};
-        static const std::array<SyntaxPatternItem, 2> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a1 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PostfixExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::MinusMinus), .slot=1},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {2, 2};
-        static const std::array<int8_t, 2> anchors = {1, 1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement operand() const
     {
@@ -13744,22 +13651,19 @@ struct PostfixOperationMemberAccess : SyntaxAlternative<4> {
     PostfixOperationMemberAccess() = default;
     explicit PostfixOperationMemberAccess(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 4> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PostfixExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Dot), .slot=1},
             {.what=SyntaxPatternItem::What::Keyword, .optional=true, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Template), .slot=2},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=3, .accepts=IdExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 4> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a1 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PostfixExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Arrow), .slot=1},
             {.what=SyntaxPatternItem::What::Keyword, .optional=true, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Template), .slot=2},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=3, .accepts=IdExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {4, 4};
-        static const std::array<int8_t, 2> anchors = {1, 1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement object() const
     {
@@ -13789,7 +13693,7 @@ struct PostfixOperationNamedCast : SyntaxAlternative<3> {
     PostfixOperationNamedCast() = default;
     explicit PostfixOperationNamedCast(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 7> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 7> a0 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::DynamicCast), .slot=0},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Less), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=TypeId::accepts},
@@ -13798,7 +13702,7 @@ struct PostfixOperationNamedCast : SyntaxAlternative<3> {
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=Expression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<SyntaxPatternItem, 7> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 7> a1 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::StaticCast), .slot=0},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Less), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=TypeId::accepts},
@@ -13807,7 +13711,7 @@ struct PostfixOperationNamedCast : SyntaxAlternative<3> {
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=Expression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<SyntaxPatternItem, 7> a2 = {{
+        static constexpr std::array<SyntaxPatternItem, 7> a2 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::ReinterpretCast), .slot=0},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Less), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=TypeId::accepts},
@@ -13816,7 +13720,7 @@ struct PostfixOperationNamedCast : SyntaxAlternative<3> {
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=Expression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<SyntaxPatternItem, 7> a3 = {{
+        static constexpr std::array<SyntaxPatternItem, 7> a3 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::ConstCast), .slot=0},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Less), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=TypeId::accepts},
@@ -13825,10 +13729,7 @@ struct PostfixOperationNamedCast : SyntaxAlternative<3> {
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=Expression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 4> alternatives = {a0.data(), a1.data(), a2.data(), a3.data()};
-        static const std::array<uint32_t, 4> counts = {7, 7, 7, 7};
-        static const std::array<int8_t, 4> anchors = {0, 0, 0, 0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 4);
+        match<a0, a1, a2, a3>(n);
     }
     SyntaxElement keyword() const
     {
@@ -13854,22 +13755,19 @@ struct PostfixOperationSubscript : SyntaxAlternative<3> {
     PostfixOperationSubscript() = default;
     explicit PostfixOperationSubscript(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 4> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PostfixExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBracket), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=ExprOrBracedInitList::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBracket), .slot=-1},
         }};
-        static const std::array<SyntaxPatternItem, 4> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a1 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PostfixExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBracket), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=true, .value=0, .slot=2, .accepts=ExpressionList::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBracket), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {4, 4};
-        static const std::array<int8_t, 2> anchors = {1, 1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement operand() const
     {
@@ -13895,30 +13793,27 @@ struct PostfixOperationTypeConversion : SyntaxAlternative<4> {
     PostfixOperationTypeConversion() = default;
     explicit PostfixOperationTypeConversion(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 4> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=SimpleTypeSpecifier::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=true, .value=0, .slot=2, .accepts=ExpressionList::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<SyntaxPatternItem, 4> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a1 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=TypenameSpecifier::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=true, .value=0, .slot=2, .accepts=ExpressionList::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<SyntaxPatternItem, 2> a2 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a2 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=SimpleTypeSpecifier::accepts},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=3, .accepts=BracedInitList::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 2> a3 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a3 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=TypenameSpecifier::accepts},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=3, .accepts=BracedInitList::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 4> alternatives = {a0.data(), a1.data(), a2.data(), a3.data()};
-        static const std::array<uint32_t, 4> counts = {4, 4, 2, 2};
-        static const std::array<int8_t, 4> anchors = {1, 1, -1, -1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 4);
+        match<a0, a1, a2, a3>(n);
     }
     SyntaxElement type() const
     {
@@ -13948,22 +13843,19 @@ struct PostfixOperationTypeidOperation : SyntaxAlternative<1> {
     PostfixOperationTypeidOperation() = default;
     explicit PostfixOperationTypeidOperation(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 4> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a0 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Typeid), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=TypeId::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<SyntaxPatternItem, 4> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a1 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Typeid), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=Expression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {4, 4};
-        static const std::array<int8_t, 2> anchors = {0, 0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement operand() const
     {
@@ -13981,15 +13873,12 @@ struct QualifiedIdWritten : SyntaxAlternative<3> {
     QualifiedIdWritten() = default;
     explicit QualifiedIdWritten(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=NestedNameSpecifier::accepts},
             {.what=SyntaxPatternItem::What::Keyword, .optional=true, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Template), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=UnqualifiedId::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {3};
-        static const std::array<int8_t, 1> anchors = {-1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement qualifier() const
     {
@@ -14015,30 +13904,27 @@ struct RelationalOperationBinary : SyntaxAlternative<3> {
     RelationalOperationBinary() = default;
     explicit RelationalOperationBinary(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=RelationalExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Less), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=CompareExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 3> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a1 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=RelationalExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=CompareExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 3> a2 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a2 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=RelationalExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LessEqual), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=CompareExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 3> a3 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a3 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=RelationalExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::GreaterEqual), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=CompareExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 4> alternatives = {a0.data(), a1.data(), a2.data(), a3.data()};
-        static const std::array<uint32_t, 4> counts = {3, 3, 3, 3};
-        static const std::array<int8_t, 4> anchors = {1, 1, 1, 1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 4);
+        match<a0, a1, a2, a3>(n);
     }
     SyntaxElement left() const
     {
@@ -14064,15 +13950,12 @@ struct RequirementBodyBraced : SyntaxAlternative<1> {
     RequirementBodyBraced() = default;
     explicit RequirementBodyBraced(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=RequirementSeq::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {3};
-        static const std::array<int8_t, 1> anchors = {0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement requirements() const
     {
@@ -14090,14 +13973,11 @@ struct RequiresClauseClause : SyntaxAlternative<1> {
     RequiresClauseClause() = default;
     explicit RequiresClauseClause(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 2> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a0 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Requires), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=ConstraintLogicalOrExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {2};
-        static const std::array<int8_t, 1> anchors = {0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement constraint() const
     {
@@ -14115,15 +13995,12 @@ struct RequiresExpressionWritten : SyntaxAlternative<2> {
     RequiresExpressionWritten() = default;
     explicit RequiresExpressionWritten(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Requires), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=false, .value=0, .slot=0, .accepts=RequirementParameterList::accepts},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=1, .accepts=RequirementBody::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {3};
-        static const std::array<int8_t, 1> anchors = {0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement parameters() const
     {
@@ -14145,14 +14022,11 @@ struct ReturnTypeRequirementWritten : SyntaxAlternative<1> {
     ReturnTypeRequirementWritten() = default;
     explicit ReturnTypeRequirementWritten(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 2> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a0 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Arrow), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=TypeConstraint::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {2};
-        static const std::array<int8_t, 1> anchors = {0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement constraint() const
     {
@@ -14170,20 +14044,17 @@ struct ShiftOperationBinary : SyntaxAlternative<3> {
     ShiftOperationBinary() = default;
     explicit ShiftOperationBinary(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=ShiftExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LessLess), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=AdditiveExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 3> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a1 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=ShiftExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::GreaterGreater), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=AdditiveExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {3, 3};
-        static const std::array<int8_t, 2> anchors = {1, 1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement left() const
     {
@@ -14209,14 +14080,11 @@ struct SimpleRequirementWritten : SyntaxAlternative<1> {
     SimpleRequirementWritten() = default;
     explicit SimpleRequirementWritten(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 2> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=Expression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Semicolon), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {2};
-        static const std::array<int8_t, 1> anchors = {1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement expression() const
     {
@@ -14234,16 +14102,13 @@ struct SimpleTemplateIdTemplateId : SyntaxAlternative<3> {
     SimpleTemplateIdTemplateId() = default;
     explicit SimpleTemplateIdTemplateId(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 4> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Less), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=true, .value=0, .slot=2, .accepts=TemplateArgumentList::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {4};
-        static const std::array<int8_t, 1> anchors = {1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement name() const
     {
@@ -14269,15 +14134,12 @@ struct ThreeWayComparisonBinary : SyntaxAlternative<3> {
     ThreeWayComparisonBinary() = default;
     explicit ThreeWayComparisonBinary(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=CompareExpression::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Spaceship), .slot=1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=ShiftExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {3};
-        static const std::array<int8_t, 1> anchors = {1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement left() const
     {
@@ -14303,21 +14165,18 @@ struct TypeConstraintNamed : SyntaxAlternative<4> {
     TypeConstraintNamed() = default;
     explicit TypeConstraintNamed(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 2> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a0 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=false, .value=0, .slot=0, .accepts=NestedNameSpecifier::accepts},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1},
         }};
-        static const std::array<SyntaxPatternItem, 5> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 5> a1 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=false, .value=0, .slot=0, .accepts=NestedNameSpecifier::accepts},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Less), .slot=2},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=true, .value=0, .slot=3, .accepts=TemplateArgumentList::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {2, 5};
-        static const std::array<int8_t, 2> anchors = {-1, -1};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement nested_name_specifier() const
     {
@@ -14347,21 +14206,18 @@ struct TypenameSpecifierNamed : SyntaxAlternative<4> {
     TypenameSpecifierNamed() = default;
     explicit TypenameSpecifierNamed(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 3> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 3> a0 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Typename), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=NestedNameSpecifier::accepts},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1},
         }};
-        static const std::array<SyntaxPatternItem, 4> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a1 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Typename), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=NestedNameSpecifier::accepts},
             {.what=SyntaxPatternItem::What::Keyword, .optional=true, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Template), .slot=2},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=3, .accepts=SimpleTemplateId::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {3, 4};
-        static const std::array<int8_t, 2> anchors = {0, 0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement nested_name_specifier() const
     {
@@ -14391,20 +14247,17 @@ struct UnaryOperationDatasizeof : SyntaxAlternative<2> {
     UnaryOperationDatasizeof() = default;
     explicit UnaryOperationDatasizeof(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 4> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a0 = {{
             {.what=SyntaxPatternItem::What::AnyKeyword, .optional=false, .token=false, .value=0, .slot=0},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=TypeId::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<SyntaxPatternItem, 2> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a1 = {{
             {.what=SyntaxPatternItem::What::AnyKeyword, .optional=false, .token=false, .value=0, .slot=0},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=UnaryExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {4, 2};
-        static const std::array<int8_t, 2> anchors = {0, 0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement keyword() const
     {
@@ -14426,22 +14279,19 @@ struct UnaryOperationGnuPrefix : SyntaxAlternative<2> {
     UnaryOperationGnuPrefix() = default;
     explicit UnaryOperationGnuPrefix(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 2> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a0 = {{
             {.what=SyntaxPatternItem::What::AnyKeyword, .optional=false, .token=false, .value=0, .slot=0},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 2> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a1 = {{
             {.what=SyntaxPatternItem::What::AnyKeyword, .optional=false, .token=false, .value=0, .slot=0},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 2> a2 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a2 = {{
             {.what=SyntaxPatternItem::What::AnyKeyword, .optional=false, .token=false, .value=0, .slot=0},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 3> alternatives = {a0.data(), a1.data(), a2.data()};
-        static const std::array<uint32_t, 3> counts = {2, 2, 2};
-        static const std::array<int8_t, 3> anchors = {0, 0, 0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 3);
+        match<a0, a1, a2>(n);
     }
     SyntaxElement keyword() const
     {
@@ -14463,18 +14313,15 @@ struct UnaryOperationOfExpression : SyntaxAlternative<2> {
     UnaryOperationOfExpression() = default;
     explicit UnaryOperationOfExpression(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 2> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a0 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Sizeof), .slot=0},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=UnaryExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 2> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a1 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Alignof), .slot=0},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=UnaryExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {2, 2};
-        static const std::array<int8_t, 2> anchors = {0, 0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement keyword() const
     {
@@ -14496,22 +14343,19 @@ struct UnaryOperationOfType : SyntaxAlternative<2> {
     UnaryOperationOfType() = default;
     explicit UnaryOperationOfType(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 4> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a0 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Sizeof), .slot=0},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=TypeId::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<SyntaxPatternItem, 4> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 4> a1 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Alignof), .slot=0},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=TypeId::accepts},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 2> alternatives = {a0.data(), a1.data()};
-        static const std::array<uint32_t, 2> counts = {4, 4};
-        static const std::array<int8_t, 2> anchors = {0, 0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 2);
+        match<a0, a1>(n);
     }
     SyntaxElement keyword() const
     {
@@ -14533,21 +14377,18 @@ struct UnaryOperationPrefix : SyntaxAlternative<2> {
     UnaryOperationPrefix() = default;
     explicit UnaryOperationPrefix(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 2> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a0 = {{
             {.what=SyntaxPatternItem::What::PunctuatorAny, .optional=false, .token=false, .value=0, .slot=0},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 1> a1 = {{
+        static constexpr std::array<SyntaxPatternItem, 1> a1 = {{
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
         }};
-        static const std::array<SyntaxPatternItem, 2> a2 = {{
+        static constexpr std::array<SyntaxPatternItem, 2> a2 = {{
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::MinusMinus), .slot=0},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
         }};
-        static const std::array<const SyntaxPatternItem *, 3> alternatives = {a0.data(), a1.data(), a2.data()};
-        static const std::array<uint32_t, 3> counts = {2, 1, 2};
-        static const std::array<int8_t, 3> anchors = {0, -1, 0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 3);
+        match<a0, a1, a2>(n);
     }
     SyntaxElement op() const
     {
@@ -14569,17 +14410,14 @@ struct UnaryOperationSizeofPack : SyntaxAlternative<1> {
     UnaryOperationSizeofPack() = default;
     explicit UnaryOperationSizeofPack(SyntaxRef n)
     {
-        static const std::array<SyntaxPatternItem, 5> a0 = {{
+        static constexpr std::array<SyntaxPatternItem, 5> a0 = {{
             {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Sizeof), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), .slot=-1},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
             {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0},
             {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         }};
-        static const std::array<const SyntaxPatternItem *, 1> alternatives = {a0.data()};
-        static const std::array<uint32_t, 1> counts = {5};
-        static const std::array<int8_t, 1> anchors = {0};
-        match(n, alternatives.data(), counts.data(), anchors.data(), 1);
+        match<a0>(n);
     }
     SyntaxElement pack() const
     {

@@ -454,6 +454,21 @@ NodeIndex Parser::beyond_this_step(const char *where)
     return expected("grammar of a later step", "");
 }
 
+SyntaxFacts Parser::plain_since(size_t mark)
+{
+    size_t count = pending.size() - mark;
+    bool plain = count == 1 || count == 2;
+    for (size_t i = mark; i < pending.size() && plain; i++) {
+        SyntaxChild child = pending[i];
+        if (child.is_token())
+            plain = i != mark && tokens[TokenIndex{child.index()}].kind ==
+                                     TokenKind::Identifier;
+        else
+            plain = tree[child.node()].facts.has(SyntaxFact::Plain);
+    }
+    return SyntaxFacts().with(SyntaxFact::Plain, plain);
+}
+
 NodeIndex Parser::finish_node(SyntaxKind kind, size_t mark,
                               TokenIndex first_token, SyntaxFacts facts)
 {
@@ -565,15 +580,17 @@ unsigned Parser::group_end(unsigned ahead)
 {
     if (closing_bracket(peek(ahead)) == PreprocessingOpOrPunc::Count)
         return ahead;
-    unsigned depth = 0;
-    for (unsigned i = ahead;; i++) {
-        const Token &t = peek(i);
-        if (tokens.at_end(position + i))
-            return i;
-        if (closing_bracket(t) != PreprocessingOpOrPunc::Count)
+    unsigned depth = 1;
+    for (TokenIndex i = position + ahead;;) {
+        i = tokens.next_of(i + 1, TokenStream::brackets);
+        const Token &t = tokens[i];
+        const unsigned at = i.index() - position.index();
+        if (t.kind == TokenKind::EndOfFile)
+            return at;
+        if (!is_closing_bracket(t))
             depth++;
-        else if (is_closing_bracket(t) && !--depth)
-            return i + 1;
+        else if (!--depth)
+            return at + 1;
     }
 }
 

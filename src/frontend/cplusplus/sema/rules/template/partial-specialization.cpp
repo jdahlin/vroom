@@ -807,15 +807,13 @@ TemplateRules::partial_matches(Template of, Template partial,
     bool as_written = true;
     for (TemplateArgument p : pattern.arguments())
         as_written = as_written && !p.expansion;
-    OwnedArray<TemplateArgument> ps;
-    OwnedArray<TemplateArgument> given;
-    for (TemplateArgument p : pattern.arguments())
-        if (as_written || p.kind != TemplateArgumentKind::Pack)
+    ScratchFrame<TemplateArgument> ps(context.scratch);
+    if (as_written)
+        for (TemplateArgument p : pattern.arguments())
             ps.append(p);
-    if (!as_written) {
-        ps.clear();
+    else
         flatten(pattern, ps);
-    }
+    ScratchFrame<TemplateArgument> given(context.scratch);
     for (TemplateArgument a : actual) {
         if (as_written || a.kind != TemplateArgumentKind::Pack)
             given.append(a);
@@ -824,7 +822,7 @@ TemplateRules::partial_matches(Template of, Template partial,
     }
     Restore<bool> partials(matching_partial, true);
     Restore<bool> defaults(took_defaults, false);
-    if (!deduce_list(arguments_of(ps), arguments_of(given), found) ||
+    if (!deduce_list(ps.span(), given.span(), found) ||
         !deduce_through_placeholders(partial, found))
         return false;
     /* [temp.class.spec.match]/3: a parameter left undeduced matches
@@ -1108,9 +1106,9 @@ Analysed<Optional<Template>> TemplateRules::instantiated_from(
    last argument that is one */
 bool TemplateRules::ends_beyond(Specialization a, Specialization b)
 {
-    OwnedArray<TemplateArgument> longer;
-    OwnedArray<TemplateArgument> shorter;
+    ScratchFrame<TemplateArgument> longer(context.scratch);
     flatten(a, longer);
+    ScratchFrame<TemplateArgument> shorter(context.scratch);
     flatten(b, shorter);
     bool expands = false;
     for (TemplateArgument argument : shorter)

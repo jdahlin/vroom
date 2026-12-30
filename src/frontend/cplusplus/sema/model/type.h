@@ -454,6 +454,7 @@ enum class ElaboratedKeyword : uint8_t { None, Class, Union, Enum };
 class Type
 {
   public:
+    using OwnNone = void;
     /* [dcl.spec.auto]/1: the placeholder auto stands for, in a
        declared type until the initializer has replaced it
        ([dcl.type.auto.deduct]); no type an entity is given */
@@ -824,6 +825,21 @@ class Type
   private:
     /* (Optional<Type>'s empty state alone, and a projection's) */
     template <typename T> friend class cplusplus::Optional;
+    /* (HasOwnNone: a form that no type has) */
+    static constexpr auto no_form = static_cast<TypeForm>(0xff);
+    constexpr bool is_none() const
+    {
+        return stored_.form == no_form;
+    }
+    constexpr void become_none(uint32_t number)
+    {
+        home = {};
+        stored_ = {.form = no_form, .reference = {.which_high = number}};
+    }
+    constexpr uint32_t none_number() const
+    {
+        return stored_.reference.which_high;
+    }
     friend class PointerType;
     friend class ReferenceType;
     friend class MemberPointerType;

@@ -1,0 +1,13 @@
+sema-pragma-nested-push-pop.cpp:4:20: warning: unused variable 'u1' [-Wunused-variable]
+    4 | int a(int x) { int u1; return 0; }
+      |                    ^
+sema-pragma-nested-push-pop.cpp:11:20: warning: unused variable 'u3' [-Wunused-variable]
+   11 | int c(int x) { int u3; return 0; }
+      |                    ^
+sema-pragma-nested-push-pop.cpp:15:20: warning: unused variable 'u5' [-Wunused-variable]
+   15 | int e(int x) { int u5; return 0; }
+      |                    ^
+sema-pragma-nested-push-pop.cpp:17:16: warning: unused variable 'u7' [-Wunused-variable]
+   17 | int f(int x) { P return 0; }
+      |                ^
+4 warnings generated.

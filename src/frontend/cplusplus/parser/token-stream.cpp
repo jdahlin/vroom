@@ -176,12 +176,39 @@ void TokenStream::read_c(pp::CxxToken &t)
             if (exact)
                 offset = static_cast<uint32_t>(text - t.token.s);
             pp.pragma_text(text, length, t.token.loc + offset, exact);
+            pragma_ran = true;
         }
+    }
+}
+
+/* OPTIMIZATION: names and punctuators are a few bytes: copied without the call
+   of memcpy, eight bytes that may overlap at a time */
+static inline void copy_short(char *to, const char *from, size_t n)
+{
+    if (n > 16) {
+        memcpy(to, from, n);
+    } else if (n >= 8) {
+        memcpy(to, from, 8);
+        memcpy(to + n - 8, from + n - 8, 8);
+    } else if (n >= 4) {
+        memcpy(to, from, 4);
+        memcpy(to + n - 4, from + n - 4, 4);
+    } else {
+        for (size_t i = 0; i < n; i++)
+            to[i] = from[i];
     }
 }
 
 void TokenStream::add_c_spelling(const pp::CxxToken *pieces, size_t count)
 {
+    /* OPTIMIZATION: nearly every token is one piece, spelled as written */
+    const pp::Ptok &only = pieces[0].token;
+    if (count == 1 && only.kind != lex::LexTokenEof &&
+        !(only.flags & lex::LexTokenFlagSpliced)) [[likely]] {
+        copy_short(c_spellings.extend(only.len), only.s, only.len);
+        c_token_end.append(c_spellings.size());
+        return;
+    }
     for (size_t k = 0; k < count; k++) {
         if (k)
             c_spellings.append(' ');
@@ -222,6 +249,7 @@ void TokenStream::piece_spelling(TokenIndex i, size_t k, common::Buffer *out)
 /* the pragmas that ran before the token to be appended */
 void TokenStream::note_pragma_changes()
 {
+    pragma_ran = false;
     pp.diagnostics.stamp_mapping_events(tokens.size());
     if (!(files.layout_pragma == layout_pragma_before)) {
         /* a layout pragma ran before this token */
@@ -250,6 +278,34 @@ void TokenStream::note_pragma_changes()
         symbol_pragma_at.append(TokenIndex{tokens.size()});
 }
 
+/* OPTIMIZATION: the next token, where it is a name, a keyword or a punctuator
+   that stands in a file as it is: most are, and none of what make_more_c does
+   for the others concerns them */
+bool TokenStream::add_file_token()
+{
+    if (c_has_ahead || pragma_ran ||
+        (follows_modules && modules.in_declaration()))
+        return false;
+    pp::CxxFileToken next = pp::cxx_file_token(&*c_source);
+    if (!next.token)
+        return false;
+    Token made = files.convert_plain(next);
+    if (made.kind == TokenKind::EndOfFile ||
+        (made.kind == TokenKind::Keyword && is_revertible(made.keyword)))
+        return false;
+    pp::cxx_file_token_take(&*c_source);
+    if (next.token->kind == lex::LexTokenLeftParen &&
+        pp::location_is_in_system_header(&*c_source, next.location))
+        system_spelled.append(TokenIndex{tokens.size()});
+    size_t length = next.token->len;
+    char *to = c_spellings.extend(length);
+    copy_short(to, next.spelling, length);
+    c_token_end.append(c_spellings.size());
+    tokens.append(made);
+    note_expansion(0, 0);
+    return true;
+}
+
 void TokenStream::make_more_c(TokenIndex i)
 {
     OwnedArray<pp::CxxToken> &pieces = c_pieces;
@@ -261,7 +317,8 @@ void TokenStream::make_more_c(TokenIndex i)
         pp::temporary_hold(&*c_source, 0);
         read_c(*pieces.extend(1));
         pp::temporary_hold(&*c_source, 1); /* this step's spellings stay */
-        note_pragma_changes();
+        if (pragma_ran) [[unlikely]]
+            note_pragma_changes();
         uint8_t kind = pieces[0].token.kind;
         /* (what a diagnostic asks spelled_in_system_header of) */
         if (kind == lex::LexTokenLeftParen ||
@@ -276,6 +333,19 @@ void TokenStream::make_more_c(TokenIndex i)
         }
         if (pieces[0].expansion)
             note_argument(pieces[0]);
+        /* OPTIMIZATION: most tokens are names, keywords and punctuators, one
+           piece each, which none of what follows concerns */
+        if (!(follows_modules && modules.follows(pieces[0]))) {
+            Token plain = files.convert_plain(pieces[0]);
+            if (plain.kind != TokenKind::EndOfFile &&
+                !(plain.kind == TokenKind::Keyword &&
+                  is_revertible(plain.keyword))) {
+                add_c_spelling(pieces.data(), 1);
+                tokens.append(plain);
+                note_expansion(pieces[0].expansion, pieces[0].expansion_end);
+                continue;
+            }
+        }
         if (kind >= lex::LexTokenString && kind <= lex::LexTokenUtf32String) {
             /* [lex.phases]/1.6 */
             for (;;) {
@@ -297,14 +367,7 @@ void TokenStream::make_more_c(TokenIndex i)
         files.convert_into(made, pieces.data(), pieces.size());
         if (made.kind == TokenKind::Invalid && kind == lex::LexTokenNumber)
             files.diagnostics.discard_since(issued);
-        /* a macro's token is at its invocation (expansion()) */
-        SourceLocation made_by = pieces[0].expansion;
-        if (made_by != last_expansion) {
-            expansion_runs.append({.first = TokenIndex{(tokens.size() - 1)},
-                                   .expansion = made_by,
-                                   .end = pieces[0].expansion_end});
-            last_expansion = made_by;
-        }
+        note_expansion(pieces[0].expansion, pieces[0].expansion_end);
         if (pieces.size() > 1) {
             /* pieces() counts them; their text is piece_spelling's */
             PreprocessingToken piece = rebuild(TokenIndex{tokens.size() - 1});
@@ -315,9 +378,7 @@ void TokenStream::make_more_c(TokenIndex i)
             for (size_t k = 0; k < pieces.size(); k++)
                 preprocessing_tokens.append(piece);
         }
-        if (made.kind == TokenKind::Keyword && made.keyword >= 0 &&
-            static_cast<size_t>(made.keyword) < revertible_keywords.size() &&
-            revertible_keywords[static_cast<size_t>(made.keyword)]) {
+        if (made.kind == TokenKind::Keyword && is_revertible(made.keyword)) {
             /* [ext:clang_type_trait_names] */
             read_c(c_ahead);
             c_has_ahead = true;
@@ -349,7 +410,39 @@ void TokenStream::make_more_c(TokenIndex i)
 
 void TokenStream::make_more(TokenIndex i)
 {
+    if (add_file_token() && tokens.size() > i.index()) [[likely]]
+        return;
     make_more_c(i);
+}
+
+TokenIndex TokenStream::next_of(TokenIndex i, OperatorSet any)
+{
+    for (;; i++) {
+        make_through(i);
+        const Token *made = tokens.data();
+        const uint32_t count = tokens.size();
+        uint32_t k = i.index();
+        while (k < count && made[k].kind != TokenKind::EndOfFile &&
+               !(any >> static_cast<unsigned>(made[k].op_or_punc) & 1))
+            k++;
+        i = TokenIndex{k};
+        if (k < count) {
+            if (made[k].kind == TokenKind::OperatorOrPunctuator || at_end(i))
+                return i;
+        } else if (complete) {
+            return i;
+        } else {
+            i = TokenIndex{k - 1};
+        }
+    }
+}
+
+const Token &TokenStream::made_through(TokenIndex i)
+{
+    make_through(i);
+    if (i.index() < tokens.size())
+        return tokens[i];
+    return tokens.back();
 }
 
 CheckedSpan<const TokenStream::KeptPieces>
@@ -546,6 +639,12 @@ bool TokenStream::spells(TokenIndex i, const char *text)
            !memcmp(characters.data(), text, characters.size());
 }
 
+bool TokenStream::same_spelling(TokenIndex a, TokenIndex b)
+{
+    CheckedSpan<const char> x = kept_spelling(a), y = kept_spelling(b);
+    return x.size() == y.size() && !memcmp(x.data(), y.data(), x.size());
+}
+
 uint32_t TokenStream::identifier(TokenIndex i)
 {
     const Token &t = (*this)[i];
@@ -608,6 +707,7 @@ void TokenStream::freeze(bool protect)
 void TokenStream::share_from(const TokenStream &base)
 {
     tokens.share_base(base.tokens);
+    pragma_ran = true;
     revertible_keywords.clone_from(base.revertible_keywords);
     layout_change_at.clone_from(base.layout_change_at);
     layout_change_to.clone_from(base.layout_change_to);

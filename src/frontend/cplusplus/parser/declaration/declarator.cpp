@@ -275,7 +275,7 @@ NodeIndex Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
     SyntaxKind node = SyntaxKind::PtrDeclarator;
     if (!facts.has_id)
         node = SyntaxKind::PtrAbstractDeclarator;
-    facts.node = finish_node(node, mark, first);
+    facts.node = finish_node(node, mark, first, plain_since(mark));
     return facts.node;
 }
 
@@ -783,7 +783,10 @@ NodeIndex Parser::ptr_operator(Derivation *kind)
             cv_qualifier_seq();
         }
     }
-    return finish_node(SyntaxKind::PtrOperator, mark, first);
+    bool star = position == first + 1 && *kind == Derivation::Pointer &&
+                is_operator(tokens[first], PreprocessingOpOrPunc::Star);
+    return finish_node(SyntaxKind::PtrOperator, mark, first,
+                       SyntaxFacts().with(SyntaxFact::Plain, star));
 }
 
 /*

@@ -979,6 +979,15 @@ class Context : public Diagnostics
     bool begin_implicit_guides(Template of);
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
+    /* [temp.dep.constexpr]: whether an expression analysed now may be
+       value-dependent: one written outside every template is not */
+    bool may_depend() const
+    {
+        return instantiation_depth != 0 || scope().is_templated();
+    }
+    /* how many fallthrough statements were made: a block that made none has
+       none misplaced */
+    uint32_t fallthroughs = 0;
     /* where the class about to be instantiated is explicitly instantiated */
     Optional<Location> explicitly_instantiated_at;
     /* [temp.point]/7: the functions and variables used (Instantiation::Used) whose
@@ -3061,6 +3070,11 @@ class Context : public Diagnostics
             };
         }
         return library_names_made;
+    }
+
+    bool has_refused_names() const
+    {
+        return !refused_names.empty();
     }
 
   private:

@@ -1,0 +1,12 @@
+sema-adl-inline-namespace-ambiguous.cpp:10:26: error: call to 'pick' is ambiguous [over.match.best]
+    6 | int pick(X*) { return 1; }
+      |     - candidate function
+    7 | }
+    8 | int pick(X*) { return 2; }
+      |     - candidate function
+    9 | inline namespace V {
+   10 | int probe(X* p) { return pick(p); }
+      |                          ^
+sema-adl-inline-namespace-ambiguous.cpp:6:5: note: candidate function
+sema-adl-inline-namespace-ambiguous.cpp:8:5: note: candidate function
+1 error generated.

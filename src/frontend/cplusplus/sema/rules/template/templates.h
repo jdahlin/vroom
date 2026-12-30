@@ -237,6 +237,14 @@ class TemplateRules
        specializations; whether the last specialization's were */
     bool constraints_later = false;
     bool constraints_undecided = false;
+    /* [temp.deduct.decl]: whether `of`'s arguments are deduced, into
+       `deduced`, from a declaration of these types that names one of its
+       specializations.  (nothing is made: one they are not deduced for is not
+       the template named) */
+    bool deduced_from_declaration(Template of, Optional<Type> returns,
+                                  ParameterList declared,
+                                  CheckedSpan<const TemplateArgument> specified,
+                                  ScratchFrame<Deduced> &deduced);
     /* [temp.deduct.decl]/1: the specialization of `of` a declaration of
        return type `returns` and parameters `declared` names, its
        arguments deduced from the declaration's types (none: no match; no
@@ -768,7 +776,8 @@ class TemplateRules
   private:
     /* [temp.deduct.type]/9: the arguments of the specialization `pattern`
        against `actual`, a trailing `T...` taking the rest as its pack */
-    void flatten(Specialization list, OwnedArray<TemplateArgument> &out) const;
+    void flatten(Specialization list,
+                 ScratchFrame<TemplateArgument> &out) const;
     bool same(const TemplateArgument &a, const TemplateArgument &b) const;
     /* [temp.deduct]/7: a pack's declaration is substituted into though it
        has no element: whether `of`'s parameter `i` is valid with the
@@ -799,7 +808,7 @@ class TemplateRules
     TemplateArgument adjusted_parameter(TemplateArgument p,
                                         const TemplateArgument &a);
     Analysed<bool>
-    obligations_hold(Template of, const ScratchFrame<Deduced> &deduced,
+    obligations_hold(Template of,
                      CheckedSpan<const TemplateArgument> arguments);
     /* [temp.deduct.call]/10: each argument of a parameter of a
        non-dependent type converts to it: those whose conversion may be

@@ -814,10 +814,10 @@ bool Expression::is_value_dependent() const
         break;
     }
     /* /1: "if any subexpression is value-dependent" */
-    bool dependent = false;
     for (Expression operand : operands())
-        dependent = dependent || operand.is_value_dependent();
-    return dependent;
+        if (operand.is_value_dependent())
+            return true;
+    return false;
 }
 
 bool Expression::is_implicit_construction() const
@@ -1575,7 +1575,7 @@ RefQualifier Function::ref_qualifier() const
     return record().parameters.object_ref;
 }
 
-SymbolAttributes Declaration::symbol_attributes() const
+Optional<const SymbolAttributes &> Declaration::kept_attributes() const
 {
     const DeclarationDetail &detail = home->declarations[slot].detail;
     Optional<SymbolAttributesIndex> asked;
@@ -1596,16 +1596,46 @@ SymbolAttributes Declaration::symbol_attributes() const
     else if (kind() == DeclarationKind::Template)
         asked = home->templates[detail.template_record()].attributes;
     if (!asked)
-        return {};
+        return none_value;
     return home->symbol_attributes[*asked];
+}
+
+SymbolAttributes Declaration::symbol_attributes() const
+{
+    if (auto kept = kept_attributes())
+        return *kept;
+    return {};
 }
 
 bool Declaration::asks(SymbolRequest request) const
 {
-    bool asked = symbol_attributes().asks(request);
+    if (auto own = kept_attributes(); own && own->asks(request))
+        return true;
     if (auto from = instantiated_from())
-        asked = asked || from->symbol_attributes().asks(request);
-    return asked;
+        if (auto theirs = from->kept_attributes())
+            return theirs->asks(request);
+    return false;
+}
+
+bool Declaration::is_plain_variable() const
+{
+    if (kind() != DeclarationKind::Variable &&
+        kind() != DeclarationKind::DataMember)
+        return false;
+    const Storage::VariableRecord &record =
+        home->variables[home->declarations[slot].detail.variable_record()];
+    return !record.symbol && !record.instantiated_from &&
+           !record.specialization;
+}
+
+bool Declaration::is_plain_function() const
+{
+    if (kind() != DeclarationKind::Function)
+        return false;
+    const Storage::FunctionRecord &record =
+        home->functions[home->declarations[slot].detail.function_record()];
+    return !record.instantiated_from && !record.specialization &&
+           (!record.rare || !home->rare_functions[*record.rare].symbol);
 }
 
 Optional<Name> Declaration::unavailable_message() const
@@ -1617,14 +1647,23 @@ Optional<Name> Declaration::unavailable_message() const
     return message;
 }
 
+/* `advice`, of what is made from `of`, with that of `of` itself */
+static void add_own_advice(UseAdvice &advice, Declaration of)
+{
+    auto kept = of.kept_attributes();
+    if (!kept)
+        return;
+    const UseAdvice nearer = advice;
+    advice = kept->advice;
+    advice.merge(nearer);
+}
+
 UseAdvice Declaration::use_advice() const
 {
     UseAdvice advice;
     Optional<Declaration> from = *this;
     while (from) {
-        UseAdvice nearer = advice;
-        advice = from->symbol_attributes().advice;
-        advice.merge(nearer);
+        add_own_advice(advice, *from);
         /* ([impl.clang]: an explicit specialization of a class or variable
            template has its own alone) */
         Optional<Specialization> made;
@@ -1642,9 +1681,7 @@ UseAdvice Declaration::use_advice() const
         Optional<Declaration> pattern;
         if (made) {
             /* (a template declared and not defined has its own) */
-            nearer = advice;
-            advice = Declaration(made->of()).symbol_attributes().advice;
-            advice.merge(nearer);
+            add_own_advice(advice, made->of());
             pattern = made->of().pattern();
         }
         if (!pattern)

@@ -173,7 +173,7 @@ Analysed<bool> ClassDeduction::deducible(Template alias, Template of, Type from,
             return false;
         }
     }
-    auto valid = templates.obligations_hold(alias, deduced, found.span());
+    auto valid = templates.obligations_hold(alias, found.span());
     if (!valid || !*valid)
         return valid;
     auto named = templates.aliased_type(alias, found.span(), at);

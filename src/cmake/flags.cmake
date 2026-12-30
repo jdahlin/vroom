@@ -109,6 +109,13 @@ if(lto)
     list(APPEND vcc_ldflags "-Wl,-cache_path_lto,${CMAKE_BINARY_DIR}/lto-cache")
   else()
     list(APPEND vcc_ldflags "-Wl,--thinlto-cache-dir=${CMAKE_BINARY_DIR}/lto-cache" -fuse-ld=lld)
+    # calls across files inlined up to 400, not 250: the front end's rules are
+    # many small functions (2 to 3% fewer cycles on SQLite, the standard headers
+    # and Stockfish's search.cpp, 1% in the C front end; v++ is 1.7 MB larger
+    # and links 10% slower; 800 gave no more)
+    if(vcc_clang)
+      list(APPEND vcc_ldflags "-Wl,-mllvm,-inline-threshold=400")
+    endif()
   endif()
 endif()
 # The C++ front end's subset of C++ (doc/PLAN-cxx-spec.md, Conventions)
