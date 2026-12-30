@@ -1098,6 +1098,8 @@ Checked TemplateRules::instantiate_definition(Variable used, Variable pattern)
 Checked TemplateRules::variable_named(Variable named, Location at)
 {
     LinkageRules(context).use(named, at);
+    if (named.is_plain_variable())
+        return done;
     odr_use(named, at);
     /* (one that a template named first) */
     if (named.specialization() && evaluated_here())

@@ -520,8 +520,10 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                                    WrittenQualifier before)
 {
     bool unqualified = before.levels == 0 && !before.global;
-    /* [temp.dep.type]/6: a using-declaration's of a dependent base */
-    if (found.base_using())
+    auto variable = found.first()->as_variable();
+    /* [temp.dep.type]/6: a using-declaration's of a dependent base (a
+       class's member: not beside a block's variable) */
+    if (!(variable && variable->scope().is_block()) && found.base_using())
         return dependent_base_member(identifier, found);
     /* [ext:microsoft_declspec]: a property named alone is (*this)'s */
     if (auto property = found.first()->as_property()) {
@@ -559,9 +561,9 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                     LocalClassRules(context).named(at, *holder->as_variable());
                 !checked)
                 return checked.failure();
-            Expression variable =
+            Expression object =
                 new (context) VariableName(at, *holder->as_variable());
-            return data_member_access(at, variable, *data_member, false);
+            return data_member_access(at, object, *data_member, false);
         }
         auto object =
             implicit_object(context.location(identifier), *data_member);
@@ -588,7 +590,6 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                 AccessRules(context).accessible_found(identifier, found);
             !checked)
             return checked.failure();
-    auto variable = found.first()->as_variable();
     if (variable) {
         /* [impl.clang]: a variable of a class that was not instantiated
            whole, which was reported, is invalid, and its uses are silent */
@@ -612,7 +613,7 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                 context.location(identifier), *variable);
             !checked)
             return checked.failure();
-        if (!context.within.unevaluated)
+        if (!context.within.unevaluated && variable->type().as_reference())
             if (auto object =
                     LocalClassRules(context).constant_reference(*variable))
                 return *object;

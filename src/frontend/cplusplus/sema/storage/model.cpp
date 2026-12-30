@@ -1610,6 +1610,17 @@ bool Declaration::asks(SymbolRequest request) const
     return false;
 }
 
+bool Declaration::is_plain_variable() const
+{
+    if (kind() != DeclarationKind::Variable &&
+        kind() != DeclarationKind::DataMember)
+        return false;
+    const Storage::VariableRecord &record =
+        home->variables[home->declarations[slot].detail.variable_record()];
+    return !record.symbol && !record.instantiated_from &&
+           !record.specialization;
+}
+
 Optional<Name> Declaration::unavailable_message() const
 {
     Optional<Name> message = symbol_attributes().unavailable_message;

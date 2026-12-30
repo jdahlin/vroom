@@ -640,6 +640,11 @@ class Declaration : public Handle<DeclarationIndex>
     Optional<const SymbolAttributes &> kept_attributes() const;
     /* ... of it or of what it is instantiated from */
     bool asks(SymbolRequest request) const;
+    /* OPTIMIZATION: a variable or data member no attribute is written on,
+       made from no template: most names are of one, and its uses need none of
+       the checks that look for those, by one look at its record.  (false:
+       they are to be made) */
+    bool is_plain_variable() const;
     /* unavailable("message") of it or of what it is instantiated from */
     Optional<Name> unavailable_message() const;
     /* ... and those of what it is instantiated from */

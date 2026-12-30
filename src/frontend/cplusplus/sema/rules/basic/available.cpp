@@ -122,6 +122,8 @@ DeprecatedUses::~DeprecatedUses()
 
 Checked available(Context &context, Location at, Declaration used)
 {
+    if (used.is_plain_variable())
+        return done;
     if (!context.is_trapping())
         deprecated_use(context, at, used);
     if (!used.asks(SymbolRequest::Unavailable) || context.within.unavailable)
