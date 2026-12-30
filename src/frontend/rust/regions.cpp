@@ -1814,7 +1814,7 @@ RegionSignature RegionTable::signature(Type *definition, bool is_own,
         in.self = fresh(in.in.self);
     if (!is_own && f.trait && body)
         bind_trait(f, in);
-    if (f.trait && in.self.type)
+    if (is_own && f.trait && in.self.type)
         outlive_trait(in.self, *f.trait, in, 0);
     const SignatureTypes types_of = program.signature_of(definition);
     OwnedArray<uint32_t> given;
@@ -1978,6 +1978,9 @@ void RegionTable::require_bounds(const RegionSignature &of, Location at)
         bounds(f.impl->generics, in);
     if (f.trait) {
         bounds(f.trait->generics, in);
+        /* (not before the arguments have said which binders are in Self) */
+        if (in.self.type)
+            outlive_trait(in.self, *f.trait, in, 0);
         prove_self(*f.trait, in);
     }
     bounds(f.generics, in);
@@ -2870,7 +2873,9 @@ void RegionTable::formed(const RegionType &of, uint32_t nested)
     formed_count++;
     const uint32_t asked = asked_count, cut = formed_cut;
     formed_parts(of, t, nested);
-    if (asked == asked_count && cut == formed_cut && !t->has_unknown)
+    /* (while implied_by() looks, a type's answer is not whole) */
+    if (asked == asked_count && cut == formed_cut && !t->has_unknown &&
+        !program.is_finding_implied())
         quietly = static_cast<uint8_t>(nested);
 }
 
@@ -2934,6 +2939,16 @@ void RegionTable::formed_adt(const RegionType &of, uint32_t nested)
     bounds(all, in);
     for (uint32_t i = 0; i < t->arguments.count; i++)
         formed(argument(of, i), nested + 1);
+    for (const ImpliedOutlives &one : program.implied_by(*t->adt)) {
+        const uint32_t shorter = of.regions[one.shorter];
+        if (one.longer < all.lifetimes.count)
+            require(of.regions[one.longer], shorter, called_at);
+        else
+            require(argument(of, one.longer - all.lifetimes.count), shorter,
+                    called_at);
+    }
+    if (!t->adt->implies_more)
+        return;
     fields_around++;
     for (const Variant &v : t->adt->variants)
         for (uint32_t i = 0; i < v.fields.count; i++)

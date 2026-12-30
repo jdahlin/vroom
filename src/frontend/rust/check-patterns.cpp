@@ -307,7 +307,10 @@ void Checker::check_binding(Pattern *p, Type *type, Binding mode)
         mode = Binding::Value;
     }
     p->binds_reference = p->by_reference || mode != Binding::Value;
-    bool is_mutable = p->reference_mutable || mode == Binding::MutableReference;
+    /* (one that is written, `ref` in what a `&mut` leads to, is as it says) */
+    bool is_mutable = p->reference_mutable;
+    if (!p->by_reference)
+        is_mutable = mode == Binding::MutableReference;
     if (p->reference_mutable && is_behind_and)
         unit.error(p->at, "E0596",
                    "cannot borrow as mutable inside an `&` pattern");

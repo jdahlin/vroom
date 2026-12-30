@@ -532,6 +532,174 @@ mod deps_lent {
         (w.0)(&1).unwrap();
     }
 }
+mod implied_by_fields {
+    use std::fmt::Debug;
+    #[derive(Debug)]
+    struct Inner<'a, T, const N: usize> {
+        parts: &'a mut [T; N],
+        next: Option<Box<Outer<'a, T>>>,
+    }
+    #[derive(Debug)]
+    struct Outer<'a, T> {
+        inner: Inner<'a, T, 2>,
+        count: u8,
+    }
+    #[derive(Debug)]
+    struct Shell<'a, 'b, K, V> {
+        held: (Outer<'a, (K, V)>, &'b u8),
+    }
+    trait Gives {
+        type Item;
+        fn give(self) -> Self::Item;
+    }
+    impl<'a, 'b, K: Debug, V: Debug> Gives for Shell<'a, 'b, K, V> {
+        type Item = (&'a (K, V), &'b u8);
+        fn give(self) -> Self::Item {
+            let (outer, own) = self.held;
+            (&outer.inner.parts[1], own)
+        }
+    }
+    struct Deep<A, B>(std::marker::PhantomData<(A, B)>);
+    struct Last<'a, T, L: Chain<T>> {
+        now: &'a mut L::Next,
+        of: std::marker::PhantomData<T>,
+    }
+    trait Chain<T> {
+        type Next;
+    }
+    impl<T, A: Chain<T>, B> Chain<T> for Deep<A, B> {
+        type Next = Deep<A::Next, B>;
+    }
+    impl<T> Chain<T> for u8 {
+        type Next = T;
+    }
+    struct Many<'a, T: 'a> {
+        of: Last<'a, T, Deep<Deep<u8, u8>, u8>>,
+    }
+    impl<'a, T> Many<'a, T> {
+        fn lend(&mut self) -> &mut Deep<Deep<T, u8>, u8> {
+            self.of.now
+        }
+    }
+    pub fn main() {
+        let mut a = [(1, 2u8), (3, 4)];
+        let b = 9;
+        println!(
+            "{:?}",
+            Shell {
+                held: (
+                    Outer {
+                        inner: Inner {
+                            parts: &mut a,
+                            next: None
+                        },
+                        count: 1
+                    },
+                    &b
+                )
+            }
+            .give()
+        );
+        let mut d = Deep(std::marker::PhantomData);
+        let mut m = Many::<u16> {
+            of: Last {
+                now: &mut d,
+                of: std::marker::PhantomData,
+            },
+        };
+        let _ = m.lend();
+    }
+}
+mod supertrait_callable {
+    trait Sm {
+        type Item;
+    }
+    trait St: Sm {
+        fn done(&self) -> bool;
+    }
+    #[derive(Default)]
+    pub struct Pn(u8);
+    struct Sw<A, B, C, S> {
+        a: A,
+        b: B,
+        c: C,
+        s: S,
+    }
+    impl<A, B, C, S> Sm for Sw<A, B, C, S>
+    where
+        A: Sm,
+        B: Sm<Item = A::Item>,
+        C: FnMut(&mut S) -> Pn,
+    {
+        type Item = A::Item;
+    }
+    impl<A, B, C, S> St for Sw<A, B, C, S>
+    where
+        A: Sm,
+        B: Sm<Item = A::Item>,
+        C: FnMut(&mut S) -> Pn,
+    {
+        fn done(&self) -> bool {
+            true
+        }
+    }
+    struct Sel<A, B> {
+        inner: Sw<A, B, fn(&mut Pn) -> Pn, Pn>,
+    }
+    impl<A: Sm, B: Sm<Item = A::Item>> Sm for Sel<A, B> {
+        type Item = A::Item;
+    }
+    impl<A, B> St for Sel<A, B>
+    where
+        A: Sm,
+        B: Sm<Item = A::Item>,
+    {
+        fn done(&self) -> bool {
+            self.inner.done()
+        }
+    }
+    impl Sm for u8 {
+        type Item = u8;
+    }
+    fn nx(p: &mut Pn) -> Pn {
+        Pn(p.0)
+    }
+    pub fn main() {
+        println!(
+            "{}",
+            Sel {
+                inner: Sw {
+                    a: 0u8,
+                    b: 1u8,
+                    c: nx,
+                    s: Pn(1)
+                }
+            }
+            .done()
+        );
+    }
+}
+mod reference_written {
+    fn a<K, V>(p: Option<&mut (K, V)>) -> Option<(&K, &mut V)> {
+        p.map(|(ref k, ref mut v)| (k, v))
+    }
+    fn b<K, V>(p: Option<&mut (K, V)>) -> Option<(&K, &mut V)> {
+        match p {
+            Some((ref k, ref mut v)) => Some((k, v)),
+            None => None,
+        }
+    }
+    pub fn main() {
+        let mut x = (1, 2);
+        {
+            let (k, v) = a(Some(&mut x)).unwrap();
+            *v += *k;
+        }
+        let (k, v) = b(Some(&mut x)).unwrap();
+        *v += *k;
+        println!("{x:?}");
+    }
+}
 fn main() {
     println!("condition_ends");
     condition_ends::main();
@@ -555,4 +723,10 @@ fn main() {
     url_filter::main();
     println!("deps_lent");
     deps_lent::main();
+    println!("implied_by_fields");
+    implied_by_fields::main();
+    println!("supertrait_callable");
+    supertrait_callable::main();
+    println!("reference_written");
+    reference_written::main();
 }

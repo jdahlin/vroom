@@ -39,3 +39,9 @@ Ok(Some(1)) Ok(Some(1)) Err("3!")
 [1]
 deps_lent
 [A(7)]
+implied_by_fields
+((3, 4), 9)
+supertrait_callable
+true
+reference_written
+(1, 4)

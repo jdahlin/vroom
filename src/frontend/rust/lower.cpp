@@ -1032,16 +1032,20 @@ bool CrateLowering::run()
 {
     Unit &unit = program.unit;
     check_lifetimes(program);
-    for (Impl *i : unit.impls)
+    for (Impl *i : unit.impls) {
+        forget_open();
         if (i->module->is_compiled(unit.root) && i->trait) {
             const uint32_t failures = unit.failures(), errors = unit.errors;
             static_cast<void>(checker.open_impl(*i));
             i->is_wrong = unit.failures() != failures;
             i->is_unsaid = i->is_wrong && unit.errors == errors;
         }
-    for (Impl *i : unit.impls)
+    }
+    for (Impl *i : unit.impls) {
+        forget_open();
         if (i->module->is_compiled(unit.root) && i->trait && !i->is_wrong)
             checker.check_coherence(*i);
+    }
     for (Impl *i : unit.impls)
         if (i->module->is_compiled(unit.root) && i->trait)
             checker.check_replaced(*i);
@@ -1050,7 +1054,8 @@ bool CrateLowering::run()
     for (Impl *i : unit.refusals)
         if (i->module->is_compiled(unit.root) && i->trait && !i->is_reserved)
             checker.check_coherence(*i);
-    for (Impl *i : unit.impls)
+    for (Impl *i : unit.impls) {
+        forget_open();
         if (i->module->is_compiled(unit.root) &&
             (i->is_unsaid || !(i->trait && i->trait->is_incoherent))) {
             checker.check_header(*i);
@@ -1060,6 +1065,7 @@ bool CrateLowering::run()
         } else if (i->module->is_compiled(unit.root) && !i->is_wrong) {
             checker.check_parameters_used(*i);
         }
+    }
     unit.is_over = unit.is_over || checker.is_ending;
     for (const Alias *a : unit.aliases)
         if (a->module->is_compiled(unit.root) && a->type) {
@@ -1092,16 +1098,20 @@ bool CrateLowering::run()
                 checker.check_union(*a);
         }
     for (const Impl *i : unit.impls)
-        for (Function *f : i->functions)
+        for (Function *f : i->functions) {
+            forget_open();
             if (i->module->is_compiled(unit.root)) {
                 checker.check_generics(f->generics, *f->module);
                 checker.check_signature(*f);
             }
-    for (Function *f : unit.functions)
+        }
+    for (Function *f : unit.functions) {
+        forget_open();
         if (f->module->is_compiled(unit.root)) {
             checker.check_generics(f->generics, *f->module);
             checker.check_signature(*f);
         }
+    }
     for (Trait *t : unit.traits) {
         if (!t->module->is_compiled(unit.root))
             continue;

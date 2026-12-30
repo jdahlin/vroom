@@ -1219,6 +1219,12 @@ struct Derived {
     bool is_constant = false; /* #[derive_const(...)] */
 };
 
+/* of a type's lifetimes and then its generics, by number: the first outlives the
+   second, a lifetime */
+struct ImpliedOutlives {
+    uint32_t longer = 0, shorter = 0;
+};
+
 struct Adt {
     Name name;
     Location at;
@@ -1246,6 +1252,11 @@ struct Adt {
        once has_variances for good */
     List<uint8_t> variances;
     bool has_variances = false;
+    /* what its fields say of its generics (implied.cpp), once has_implied for
+       good; implies_more: also of an associated type, which only they show */
+    List<ImpliedOutlives> implied;
+    bool has_implied = false, implies_more = false;
+    uint32_t implied_round = 0; /* the walk that has been here */
     /* it is used, and by what is outside the crate (dead-code.cpp) */
     bool is_live = false, is_exposed = false;
     bool dumps_variances = false; /* they are reported */

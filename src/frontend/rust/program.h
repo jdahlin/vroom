@@ -400,6 +400,12 @@ class Program
     static uint32_t generic_count(const Function &f);
 
     /* ---- structs and enums ---- */
+    /* what a's fields say of its generics (implied.cpp) */
+    const List<ImpliedOutlives> &implied_by(Adt &a);
+    bool is_finding_implied() const
+    {
+        return implied_round != 0;
+    }
     static Environment environment_of_adt(Type *adt);
     Type *field_type(Type *adt, const Variant &v, uint32_t i);
     Type *placed_type(Type *adt, const Variant &v, uint32_t i);
@@ -878,6 +884,11 @@ class Program
     Type *bounded_type(const Bound &by, const Associated &named);
     bool is_binding_of(const TypeBinding &binding, const Bound &of,
                        const Associated &named);
+    bool find_implied(Adt &a);
+    /* the types that a walk has been to */
+    OwnedArray<Adt *> implied_types;
+    uint32_t implied_round = 0, implied_rounds = 0;
+    bool implied_changed = false;
     /* an inherent impl's type (inherent_associated_types), or null */
     Type *inherent_type(Type *of, const PathSegment &s, const Environment &in);
     /* f's generics behind those of what it is in */
