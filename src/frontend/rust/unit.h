@@ -242,6 +242,8 @@ class Unit
     }
     /* by their bases */
     OwnedArray<SourceText> sources;
+    /* tokens_of's, kept from one text to the next: it grows to the largest */
+    OwnedArray<Token> read_tokens;
     /* the crate's root file among them; before it the library's, then from
        first_source those of the crates --extern names.  0: not read yet */
     uint32_t main_source = 0, first_source = 0;
@@ -469,7 +471,14 @@ class Unit
     {
         return names[name.id].text;
     }
-    bool is_named(Name name, const char *text) const;
+    /* (inline, so that a literal's length is known: an attribute's name is
+       compared with dozens) */
+    [[gnu::always_inline]] bool is_named(Name name, const char *text) const
+    {
+        const NameEntry &entry = names[name.id];
+        return entry.length == strlen(text) &&
+               !memcmp(entry.text, text, entry.length);
+    }
 
     /* text added to the sources: its number.  The bytes are the caller's */
     uint32_t add_source(const char *path, const char *text, size_t length);

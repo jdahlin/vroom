@@ -4980,7 +4980,8 @@ static bool names(const Token &t)
 List<Token> tokens_of(Unit &unit, uint32_t source, const Tokenizing &how)
 {
     const uint32_t edition = how.edition;
-    OwnedArray<Token> made;
+    OwnedArray<Token> &made = unit.read_tokens;
+    made.clear();
     tokenize(unit, unit.sources[source], made, how);
     /* reference.keywords.strict.edition2018 */
     if (edition < 2018)

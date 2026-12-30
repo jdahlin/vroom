@@ -65,10 +65,43 @@ template <class T> struct List {
     }
 };
 
+/* the heap's, and huge pages for a pool that has grown: the library's syntax is
+   hundreds of megabytes, and a fault for each small page of it took a fifth of a
+   short program's compilation */
+class PoolMemory : public common::HeapAllocator
+{
+  public:
+    static size_t next_block(size_t taken, size_t usual)
+    {
+        if (taken < large)
+            return usual;
+        return large;
+    }
+    static void *allocate(size_t bytes)
+    {
+        if (bytes != large)
+            return HeapAllocator::allocate(bytes);
+        void *made = port::memory_map(bytes);
+        if (!made)
+            common::out_of_memory();
+        port::memory_advise_huge(made, bytes);
+        return made;
+    }
+    static void release(void *p, size_t bytes)
+    {
+        if (bytes != large)
+            HeapAllocator::release(p);
+        else
+            port::memory_unmap(p, bytes);
+    }
+
+  private:
+    static constexpr size_t large = size_t{2} * 1024 * 1024;
+};
+
 /* memory for the nodes, given back all at once */
 struct Pool
-    : public common::Owned<
-          common::BlockArena<size_t{64} * 1024, common::HeapAllocator>> {
+    : public common::Owned<common::BlockArena<size_t{64} * 1024, PoolMemory>> {
     template <class T> T *make()
     {
         return new (common::OwnedPlacement{}, allocate(sizeof(T))) T{};
@@ -234,18 +267,20 @@ struct Token {
     bool is_comment = false;
     bool is_raw = false; /* r#name */
     Spacing spacing = Spacing::OfPlace;
+    /* a literal that is one no more: that is said already */
+    bool is_wrong = false;
+    bool is_too_large = false; /* an integer that has too many bits */
     Location at;
     uint32_t length = 0;
     Name name;   /* an identifier's or lifetime's */
     Name suffix; /* a literal's: u8, f32 */
-    /* a literal that is one no more: that is said already */
-    bool is_wrong = false;
-    bool is_too_large = false; /* an integer that has too many bits */
-    const Literal *literal = &no_literal;
     /* all of a literal or r#name that a program wrote (macro-server.h), which is
        not what is at its place; none: it is */
     Name written;
+    const Literal *literal = &no_literal;
 };
+/* (a program has millions of them) */
+static_assert(sizeof(Token) <= 40);
 
 /* ---- syntax ---- */
 

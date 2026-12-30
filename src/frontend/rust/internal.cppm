@@ -33,6 +33,7 @@ extern "C++" {
 #include "vir/all.h"
 #include "frontend/rust/compile.h"
 #include "port/fd.h"
+#include "port/memory.h"
 #include "codegen/emit.h"
 #include "common/span.h"
 #include "common/constant-arithmetic.h"

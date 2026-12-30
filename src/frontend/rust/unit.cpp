@@ -55,13 +55,6 @@ Name Unit::intern(const char *text)
     return intern(text, static_cast<uint32_t>(strlen(text)));
 }
 
-bool Unit::is_named(Name name, const char *text) const
-{
-    const NameEntry &entry = names[name.id];
-    return entry.length == strlen(text) &&
-           !memcmp(entry.text, text, entry.length);
-}
-
 /* ---- source texts ---- */
 
 /* the last that the path begins with, by whole names */

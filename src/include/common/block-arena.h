@@ -12,8 +12,9 @@
  * own, and the current one stays in use.  In an ASan build the bytes not handed
  * out are poisoned (common/asan.h).
  *
- * Memory: the blocks' allocator, allocator.h's interface and two things more: its
- * release may take the block's size, and `zeroed` says that allocate gives zeros.
+ * Memory: the blocks' allocator, allocator.h's interface and three things more: its
+ * release may take the block's size, `zeroed` says that allocate gives zeros, and
+ * next_block(taken, BlockBytes), where it has one, is the next block's size.
  */
 #ifndef VCC_COMMON_BLOCK_ARENA_H
 #define VCC_COMMON_BLOCK_ARENA_H
@@ -57,6 +58,7 @@ class BlockArena
         }
         blocks = nullptr;
         at = end = nullptr;
+        taken = 0;
     }
 
   private:
@@ -74,10 +76,11 @@ class BlockArena
         if (static_cast<size_t>(end - at) < rounded) [[unlikely]] {
             if (rounded > BlockBytes / 4)
                 return first_of(add_block<Zero>(sizeof(Block) + rounded));
-            Block *block = add_block<false>(BlockBytes);
+            const size_t bytes = next_block();
+            Block *block = add_block<false>(bytes);
             at = first_of(block);
-            end = at + (BlockBytes - sizeof(Block));
-            asan_poison(at, BlockBytes - sizeof(Block));
+            end = at + (bytes - sizeof(Block));
+            asan_poison(at, bytes - sizeof(Block));
         }
         uint8_t *p = at;
         at += rounded;
@@ -86,6 +89,16 @@ class BlockArena
             if (n)
                 memset(p, 0, n);
         return p;
+    }
+    /* (Memory::next_block, optional: a larger one for an arena that has taken
+       much already) */
+    size_t next_block()
+    {
+        size_t bytes = BlockBytes;
+        if constexpr (requires { Memory::next_block(taken, BlockBytes); })
+            bytes = Memory::next_block(taken, BlockBytes);
+        taken += bytes;
+        return bytes;
     }
     static uint8_t *first_of(Block *block)
     {
@@ -107,6 +120,7 @@ class BlockArena
 
     Block *blocks = nullptr;
     uint8_t *at = nullptr, *end = nullptr;
+    size_t taken = 0; /* in blocks of the usual size */
 };
 
 } // namespace common
