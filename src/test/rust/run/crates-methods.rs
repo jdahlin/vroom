@@ -2,6 +2,7 @@
 /* rust-run-edition: 2021 */
 // Which method is meant, and what a later use says of a type.
 #![allow(dead_code, unused)]
+#![allow(long_running_const_eval)]
 mod named_before_bound {
     trait Ext {
         fn as_b(&self) -> u8;
@@ -280,6 +281,135 @@ mod pointer_wanted {
         println!("{}", b.v);
     }
 }
+mod converted_first {
+    trait Convert<T> {
+        fn convert(&self) -> T;
+    }
+    impl<T: Copy> Convert<T> for T {
+        fn convert(&self) -> T {
+            *self
+        }
+    }
+    impl<'a, T> Convert<*const T> for &'a T {
+        fn convert(&self) -> *const T {
+            *self
+        }
+    }
+    impl<'a, T> Convert<*mut T> for &'a mut T {
+        fn convert(&self) -> *mut T {
+            &**self as *const T as *mut T
+        }
+    }
+    impl<T> Convert<*const T> for *mut T {
+        fn convert(&self) -> *const T {
+            *self
+        }
+    }
+    impl<T, U: Convert<*const T>> Convert<*const T> for Option<U> {
+        fn convert(&self) -> *const T {
+            self.as_ref()
+                .map(|s| s.convert())
+                .unwrap_or(std::ptr::null())
+        }
+    }
+    impl<T, U: Convert<*mut T>> Convert<*mut T> for Option<U> {
+        fn convert(&self) -> *mut T {
+            self.as_ref()
+                .map(|s| s.convert())
+                .unwrap_or(std::ptr::null_mut())
+        }
+    }
+    fn convert<T, U: Convert<T>>(u: &U) -> T {
+        u.convert()
+    }
+    struct Cb(i32);
+    impl Cb {
+        fn conf(&mut self, o: &mut i32) {
+            *o = self.0;
+        }
+    }
+    unsafe fn reset(o: *const i32) -> i32 {
+        if o.is_null() {
+            -1
+        } else {
+            *o
+        }
+    }
+    fn go(c: Option<&mut Cb>) -> i32 {
+        let mut opts = 3;
+        let opts = c.map(|c| {
+            c.conf(&mut opts);
+            &mut opts
+        });
+        unsafe { reset(convert(&opts)) }
+    }
+    pub fn main() {
+        println!("{} {}", go(None), go(Some(&mut Cb(8))));
+    }
+}
+mod arms_to_pointer {
+    trait Convert<T> {
+        fn convert(&self) -> T;
+    }
+    impl<T: Copy> Convert<T> for T {
+        fn convert(&self) -> T {
+            *self
+        }
+    }
+    fn convert<T, U: Convert<T>>(u: &U) -> T {
+        u.convert()
+    }
+    extern "C" fn cb<T: Into<i32>>(a: i32) -> i32 {
+        a + 1
+    }
+    type Cb = extern "C" fn(i32) -> i32;
+    fn call(c: Cb) -> i32 {
+        c(4)
+    }
+    fn g<T: Into<i32>>() -> i32 {
+        call(convert(&cb::<T>))
+    }
+    fn p(v: Option<i32>) -> i32 {
+        let p = match v.as_ref() {
+            Some(v) => v,
+            None => 0 as *const _,
+        };
+        let q = if let Some(v) = &v {
+            v
+        } else {
+            std::ptr::null()
+        };
+        assert_eq!(p, q);
+        if p.is_null() {
+            -1
+        } else {
+            unsafe { *p }
+        }
+    }
+    const fn table() -> [u32; 256] {
+        let mut t = [0u32; 256];
+        let mut i = 0;
+        while i < 256 {
+            let mut c = i as u32;
+            let mut k = 0;
+            while k < 8 * 512 {
+                c = if c & 1 != 0 {
+                    0xedb88320 ^ (c >> 1)
+                } else {
+                    c >> 1
+                };
+                k += 1;
+            }
+            t[i] = c;
+            i += 1;
+        }
+        t
+    }
+    const T: [u32; 256] = table();
+    pub fn main() {
+        println!("{} {} {} {}", g::<u8>(), p(Some(3)), p(None), T[7]);
+    }
+}
 fn main() {
     println!("named_before_bound");
     named_before_bound::main();
@@ -293,4 +423,8 @@ fn main() {
     converted::main();
     println!("pointer_wanted");
     pointer_wanted::main();
+    println!("converted_first");
+    converted_first::main();
+    println!("arms_to_pointer");
+    arms_to_pointer::main();
 }

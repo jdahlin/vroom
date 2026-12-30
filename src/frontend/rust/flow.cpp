@@ -895,7 +895,12 @@ void FlowBuilder::lent_later(FlowValue &v)
 
 FlowValue FlowBuilder::argument(Expression *e)
 {
-    const bool is_lent = e->is_reborrowed && !e->adjusted && is_place(e) &&
+    /* (a `&mut _` is adjusted to what it was found to be: the same) */
+    const bool is_other =
+        e->adjusted &&
+        (is_adjusted_to_shared(*e) ||
+         !TypeTable::known(e->adjusted)->is(Type::Kind::Reference));
+    const bool is_lent = e->is_reborrowed && !is_other && is_place(e) &&
                          !TypeTable::known(e->type)->is(Type::Kind::Adt) &&
                          e->adjustment == Adjustment::None;
     FlowValue v = value(e);
@@ -1722,7 +1727,10 @@ void FlowBuilder::condition(Expression *e, uint32_t yes, uint32_t no)
             return;
         }
     }
+    /* (`!a.b()`: what the call is made of ends before the branches) */
+    const uint32_t first = scheduled.size();
     static_cast<void>(value(e));
+    end_scope(first);
     edge(yes);
     jump(no);
 }

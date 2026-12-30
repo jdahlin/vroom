@@ -135,6 +135,10 @@ void Checker::enter(const Environment &in)
     closures.clear();
     hidden.clear();
     open_values.clear();
+    open_casts.clear();
+    open_comparisons.clear();
+    written_types.clear();
+    written_aliases.clear();
     closure = nullptr;
     loops = nullptr;
     in_alternative = false;

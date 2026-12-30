@@ -298,6 +298,11 @@ bool Checker::coerce(Expression *e, Type *to)
         if (to->is(Type::Kind::Reference))
             settled(to->element);
     }
+    /* (convert(&a), an U where A: Convert<U>, as a *const T: it may be the
+       `*mut T` that becomes one; or a function's own type as a pointer) */
+    if (from->is_open() && ((to->is(Type::Kind::Pointer) && !to->is_mutable) ||
+                            to->is(Type::Kind::Function)))
+        from = settled(from);
     /* (as what a Vec has, which an impl may say: v.extend(names)) */
     if (from->is(Type::Kind::Reference) && to->is(Type::Kind::Reference) &&
         !TypeTable::known(to->element)->is_open())

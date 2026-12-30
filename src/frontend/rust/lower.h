@@ -193,6 +193,8 @@ class CrateLowering final : public codegen::gen::LaneTables
     void evaluate(Constant &c);
     bool keep(const vir::RunMemory &memory, Type *t, uint64_t at,
               StaticData &out, uint32_t depth);
+    /* between two items */
+    void forget_open();
     bool finish_run(const vir::RunMemory &memory, Type *t, uint64_t at,
                     StaticData &out, bool &has_lost);
     bool is_open(Symbol symbol) const;

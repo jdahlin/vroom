@@ -1519,8 +1519,16 @@ void Program::find_forms(Impl &i, const Environment &in)
     }
     for (size_t n = 0; n < header.size(); n++) {
         const Type *t = TypeTable::known(header[n]);
-        if (!names_missing && has_form(*t))
-            i.forms[n] = t;
+        if (names_missing || !has_form(*t))
+            continue;
+        i.forms[n] = t;
+        if (!t->has_unknown)
+            continue;
+        /* (its unknowns are gone after the item) */
+        Type *form = unit.pool.made(*t);
+        form->element = nullptr;
+        form->arguments = {};
+        i.forms[n] = form;
     }
 }
 
@@ -1757,6 +1765,8 @@ bool Program::is_part_of(Impl &a, Impl &b)
     Environment in{.module = a.module};
     open_generics(a.generics, in);
     in.self = self_of(a, in);
+    /* (where Self: B) */
+    scope->in.self = in.self;
     in.trait = convert_trait(*a.trait_path, in.self, in, false);
     const size_t mark = types.mark();
     List<Type *> arguments;

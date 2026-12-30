@@ -59,6 +59,7 @@ enum class Lint : uint8_t {
     RenamedLints,
     UnknownLints,
     LetUnderscoreLock,
+    LongRunningConstant,
     LetUnderscoreDrop,
     MapUnitFn,
     ForLoopsOverFallibles,

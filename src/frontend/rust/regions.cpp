@@ -240,6 +240,40 @@ RegionType RegionTable::fresh(Type *t)
     return {.type = t, .regions = unit.pool.list(made)};
 }
 
+/* t with new lifetimes, but that a `dyn Fn(&A)` or `fn(&A)` in it may be called
+   with one of any: a parameter's of a closure, which does not say that */
+RegionType RegionTable::callable(Type *t)
+{
+    OwnedArray<uint32_t> made;
+    add_callable(t, made);
+    return {.type = t, .regions = unit.pool.list(made)};
+}
+
+void RegionTable::add_callable(Type *t, OwnedArray<uint32_t> &out)
+{
+    t = TypeTable::known(t);
+    if (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer)) {
+        if (t->is(Type::Kind::Reference))
+            out.push_back(fresh());
+        add_callable(t->element, out);
+        return;
+    }
+    const bool is_object = t->is(Type::Kind::Object) && t->trait &&
+                           t->trait->marker == Marker::Callable;
+    if (!is_object && !t->is(Type::Kind::Function)) {
+        add_fresh(t, out);
+        return;
+    }
+    const uint32_t binder = new_binder(), first = out.size();
+    add_fresh(t, out);
+    for (uint32_t i = first + static_cast<uint32_t>(is_object);
+         i + 1 < out.size(); i++)
+        if (!(out[i] & bound_region) &&
+            regions[out[i]].kind == Region::Kind::Found)
+            out[i] = bound_by(binder);
+    out[out.size() - 1] = binder;
+}
+
 bool has_no_element(const Type &t)
 {
     if (!t.is(Type::Kind::Array))
@@ -335,6 +369,7 @@ ClosureRegions RegionTable::closure(const ClosureType &c, const RegionScope &in)
     OwnedArray<RegionType> parameters;
     const bool is_written = e.parameters.count == count;
     const uint32_t binds = new_binder();
+    made.own_binder = binds;
     OwnedArray<RegionName> binder;
     add_binder(e.binder, binds, binder);
     unit.quiet++;
@@ -382,7 +417,10 @@ ClosureRegions RegionTable::closure(const ClosureType &c, const RegionScope &in)
             if (is_written && e.parameters[i].type) {
                 parameters.push_back(convert(*e.parameters[i].type, t, own));
             } else {
-                parameters.push_back(fresh(t));
+                RegionType left_out = fresh(t);
+                if (c.has_wanted)
+                    left_out = callable(t);
+                parameters.push_back(left_out);
                 if (!parameters.back().regions.empty()) {
                     made.binder = 0;
                     made.is_unsure = c.is_unsure;
@@ -476,8 +514,8 @@ ClosureRegions RegionTable::instance(const ClosureRegions &of,
             uint32_t n = 0;
             while (n < bound.size() && bound[n] != region)
                 n++;
-            const bool is_own = (region & bound_region) &&
-                                (!of.binder || is_bound_by(region, of.binder));
+            const bool is_own =
+                (region & bound_region) && is_bound_by(region, of.own_binder);
             if (is_own && n == bound.size()) {
                 bound.push_back(region);
                 own.push_back(fresh(kind));
@@ -1065,11 +1103,26 @@ bool RegionTable::fill_path(const TypeSyntax &s, Type *actual,
         names.push_back(
             {.name = a.generics.lifetimes[i].name, .region = given[i]});
     of.names = {.items = names.data(), .count = names.size()};
-    if (last.arguments.count != a.generics.count)
+    if (last.arguments.count > a.generics.count)
         return false;
     OwnedArray<RegionType> arguments;
     OwnedArray<Type *> erased;
-    for (uint32_t i = 0; i < last.arguments.count; i++) {
+    for (uint32_t i = 0; i < a.generics.count; i++) {
+        /* type A<'a, T = u8> = ..: given as A<'_> */
+        if (i >= last.arguments.count) {
+            const TypeSyntax *standard = a.generics[i].standard;
+            if (a.generics[i].constant || !standard)
+                return false;
+            of.arguments = {.items = arguments.data(),
+                            .count = arguments.size()};
+            of.in.arguments = {.items = erased.data(), .count = erased.size()};
+            Type *t = program.convert(*standard, of.in);
+            OwnedArray<uint32_t> own;
+            fill(*standard, t, of, own);
+            arguments.push_back({.type = t, .regions = unit.pool.list(own)});
+            erased.push_back(t);
+            continue;
+        }
         if (a.generics[i].constant) {
             arguments.push_back({});
             erased.push_back(types.unknown());

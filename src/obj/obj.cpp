@@ -21,12 +21,12 @@ import :internal;
 extern "C++" {
 
 static constexpr auto FRAG_CAP =
-    1u << 23; /* frag ids: sections grow up, subsections down (address space
+    1u << 25; /* frag ids: sections grow up, subsections down (address space
                  only: it is mapped where touched) */
-#define ARENA_CAP ((size_t)1 << 31)
-#define SYMS_CAP ((size_t)256 << 20)
-#define FIX_CAP ((size_t)1 << 30)
-#define SEC_CAP ((size_t)64 << 20)
+#define ARENA_CAP ((size_t)1 << 33)
+#define SYMS_CAP ((size_t)1 << 31)
+#define FIX_CAP ((size_t)1 << 32)
+#define SEC_CAP ((size_t)1 << 30)
 
 namespace obj
 {
@@ -45,16 +45,19 @@ void elf_error(obj::ElfObj *o, const char *fmt, ...)
 obj::ElfObj *elf_new()
 {
     auto *o = static_cast<obj::ElfObj *>(obj::reserve(sizeof(obj::ElfObj)));
-    constexpr const char *full =
-        "object too large (an output section or table is full)";
-    common::region_init(&o->arena, obj::reserve(ARENA_CAP), ARENA_CAP, full);
-    common::region_init(&o->secs, obj::reserve(SEC_CAP), SEC_CAP, full);
+    common::region_init(&o->arena, obj::reserve(ARENA_CAP), ARENA_CAP,
+                        "object too large (its contents)");
+    common::region_init(&o->secs, obj::reserve(SEC_CAP), SEC_CAP,
+                        "object too large (too many sections)");
     /* (used from its end down: no region_push) */
     o->frags.cap = FRAG_CAP * sizeof(obj::ElfFrag);
     o->frags.base = static_cast<uint8_t *>(obj::reserve(o->frags.cap));
-    common::region_init(&o->syms, obj::reserve(SYMS_CAP), SYMS_CAP, full);
-    common::region_init(&o->fixes, obj::reserve(FIX_CAP), FIX_CAP, full);
-    common::region_init(&o->regs, obj::reserve(SYMS_CAP), SYMS_CAP, full);
+    common::region_init(&o->syms, obj::reserve(SYMS_CAP), SYMS_CAP,
+                        "object too large (too many symbols)");
+    common::region_init(&o->fixes, obj::reserve(FIX_CAP), FIX_CAP,
+                        "object too large (too many fixups)");
+    common::region_init(&o->regs, obj::reserve(SYMS_CAP), SYMS_CAP,
+                        "object too large (too many symbols)");
     o->machine = obj::EmAarch64;
     obj::elf_reset(o);
     return o;
@@ -587,8 +590,7 @@ void elf_fill(obj::ElfObj *o, uint32_t frag, uint64_t n, uint8_t v)
         o->arena.cap -
             o->arena
                 .used) /* fail now, not after zeroing the whole arena (.space 512G) */
-        common::job_fail(
-            "object too large (an output section or table is full)");
+        common::job_fail("object too large (its contents)");
     while (n) {
         size_t k = 0;
         if (n > (1u << 20)) {

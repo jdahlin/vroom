@@ -500,8 +500,17 @@ Evaluation CrateLowering::run(Expression *e, Type *called, Type *t,
             VBUG("a constant's function could not be built");
         vir::function_save(&kept, &built, 0);
     }
-    /* (a second or so of the interpreter's) */
-    constexpr uint64_t most_steps = 20'000'000;
+    Location where{};
+    if (e)
+        where = e->at;
+    else
+        where = called->function->at;
+    /* (a second or so of the interpreter's, and what is stopped at all) */
+    constexpr uint64_t long_run = 20'000'000, longest_run = 2'000'000'000;
+    uint64_t most_steps = longest_run;
+    if (!unit.is_in_core(where) && !unit.is_of_library(where) &&
+        unit.level_of(Lint::LongRunningConstant, where) >= LintLevel::Deny)
+        most_steps = long_run;
     const vir::RunHost host{.context = &run,
                             .function = run_function,
                             .data = run_data,
@@ -516,11 +525,6 @@ Evaluation CrateLowering::run(Expression *e, Type *called, Type *t,
     /* (reported: whatever the value, nothing is written) */
     if (unit.failures() != errors)
         return Evaluation::Done;
-    Location where{};
-    if (e)
-        where = e->at;
-    else
-        where = called->function->at;
     if (report.status == vir::RunStatus::Timeout) {
         unit.error(where, nullptr, "constant evaluation is taking a long time");
         return Evaluation::Done;

@@ -148,6 +148,8 @@ struct ClosureRegions {
     RegionType result;
     /* what binds them; 0: not all of its types are known to say so */
     uint32_t binder = 0;
+    /* ... which it would have: what is written in it is bound by that */
+    uint32_t own_binder = 0;
     /* ... and it was written for what does say so */
     bool is_unsure = false;
 };
@@ -164,6 +166,8 @@ class RegionTable
     uint32_t count_of(Type *t);
     uint32_t fresh(Region::Kind kind = Region::Kind::Found, Name name = {});
     RegionType fresh(Type *t);
+    RegionType callable(Type *t);
+    void add_callable(Type *t, OwnedArray<uint32_t> &out);
     /* syntax, which is known to be `actual` */
     RegionType convert(const TypeSyntax &syntax, Type *actual,
                        const RegionScope &in);

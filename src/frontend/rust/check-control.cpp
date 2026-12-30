@@ -90,6 +90,15 @@ void Checker::join(Join &j, Expression *e, Type *expected)
     if (j.type && j.type->is(Type::Kind::Pointer) && j.type->is_mutable &&
         later->is(Type::Kind::Pointer) && !later->is_mutable)
         j.type = types.pointer(j.type->element, false);
+    /* (a &T, then a *const T) */
+    if (j.type && j.type->is(Type::Kind::Reference) &&
+        later->is(Type::Kind::Pointer) && !j.references.empty()) {
+        for (Expression *reference : j.references)
+            if (!coerce(reference, e->type))
+                mismatch(reference->at, e->type, reference->type);
+        j.type = TypeTable::known(e->type);
+        j.references.clear();
+    }
     if (TypeTable::known(e->type)->is(Type::Kind::Never))
         j.endless.push_back(e);
     else if (!j.type)

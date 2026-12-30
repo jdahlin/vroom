@@ -444,8 +444,13 @@ Symbol CrateLowering::function_symbol(Type *definition)
     if (f.trait && !f.body) {
         /* (the check of the call has found one) */
         definition->symbol = private_function(".Lmissing.%u");
-        if (!program.unit.failures())
-            program.unit.unsupported(f.at, "a call whose impl is not found");
+        if (!program.unit.failures()) {
+            const Spelled called(program.types, definition);
+            program.unit.error(f.at, nullptr,
+                               "a call whose impl is not found is not "
+                               "supported yet: `%s`",
+                               called.c_str());
+        }
         return definition->symbol;
     }
     /* (one that is not called by its name: evaluate_call has seen the others) */
@@ -1016,6 +1021,13 @@ void CrateLowering::evaluate_constants()
                 evaluate(*c);
 }
 
+/* (a body with an error keeps types that were not found) */
+void CrateLowering::forget_open()
+{
+    if (!program.unit.failures() && program.kept_questions.empty())
+        program.types.forget_open();
+}
+
 bool CrateLowering::run()
 {
     Unit &unit = program.unit;
@@ -1155,6 +1167,7 @@ bool CrateLowering::run()
     /* (a function made adds those it calls, the next ones made: a chain of
        instances without an end is found before all its branches are) */
     while (!is_too_deep) {
+        forget_open();
         if (!pending_closures.empty()) {
             Type *c = pending_closures[pending_closures.size() - 1];
             pending_closures.pop_back();
@@ -1224,19 +1237,25 @@ bool CrateLowering::check_unused()
     const Unit &unit = program.unit;
     /* (a body's own items are added while it is parsed) */
     size_t functions = 0, impls = 0, traits = 0;
-    while (functions < unit.functions.size())
+    while (functions < unit.functions.size()) {
+        forget_open();
         check_unused(*unit.functions[functions++]);
+    }
     while (impls < unit.impls.size()) {
         const Impl &i = *unit.impls[impls++];
-        for (Function *f : i.functions)
+        for (Function *f : i.functions) {
+            forget_open();
             check_unused(*f);
+        }
         for (const Constant *c : i.constants)
             check_unused(*c, !i.generics.empty());
     }
     while (traits < unit.traits.size()) {
         const Trait &t = *unit.traits[traits++];
-        for (Function *f : t.functions)
+        for (Function *f : t.functions) {
+            forget_open();
             check_unused(*f);
+        }
         for (const Constant *c : t.constants)
             check_unused(*c, true);
     }

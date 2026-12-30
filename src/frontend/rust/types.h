@@ -484,6 +484,9 @@ class TypeTable
         return trail.size();
     }
     void undo(size_t to);
+    /* between two items, whose bodies are done with: the types with unknowns are
+       given back, once there are many.  All that is left of a body has none */
+    void forget_open();
     /* what was found since the mark, to be found again after undo() */
     struct Found {
         Type *variable = nullptr, *to = nullptr;
@@ -532,6 +535,8 @@ class TypeTable
     };
     OwnedSet<Interned> interned;
     OwnedArray<Type *> trail;
+    Pool open_types; /* the types with unknowns */
+    uint32_t open_count = 0;
     uint32_t next_serial = 0;
 };
 

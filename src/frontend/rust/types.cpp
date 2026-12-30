@@ -179,12 +179,16 @@ Type *TypeTable::make(const Type &given)
     if (!has_unknown)
         if (auto known = interned.find({&from}); known != interned.end())
             return known->type;
-    Type *made = unit.pool.make<Type>();
+    Pool *pool = &unit.pool;
+    if (has_unknown) {
+        pool = &open_types;
+        open_count++;
+    }
+    Type *made = pool->make<Type>();
     *made = from;
     /* (the caller's list may be its own, short-lived one) */
-    made->arguments =
-        unit.pool.list(from.arguments.items, from.arguments.count);
-    made->autos = unit.pool.list(from.autos.items, from.autos.count);
+    made->arguments = pool->list(from.arguments.items, from.arguments.count);
+    made->autos = pool->list(from.autos.items, from.autos.count);
     made->has_unknown = has_unknown;
     made->has_parameter = has_parameter;
     made->has_closure = has_closure;
@@ -369,7 +373,8 @@ Type *TypeTable::opaque(Function *of, List<Type *> arguments, uint32_t number)
 
 Type *TypeTable::unknown(Type::Unknown kind)
 {
-    Type *made = unit.pool.make<Type>();
+    open_count++;
+    Type *made = open_types.make<Type>();
     made->kind = Type::Kind::Unknown;
     made->unknown = kind;
     made->has_unknown = true;
@@ -490,9 +495,16 @@ Type *TypeTable::resolve(Type *t, bool defaults)
     Type made = *t;
     if (t->element)
         made.element = resolve(t->element, defaults);
+    bool is_same = made.element == t->element;
     OwnedArray<Type *> arguments;
-    for (Type *argument : t->arguments)
+    for (Type *argument : t->arguments) {
         arguments.push_back(resolve(argument, defaults));
+        is_same = is_same && arguments.back() == argument;
+    }
+    /* (nothing was found: one with unknowns is not interned, and this is asked
+       of each part of a type that was just resolved) */
+    if (is_same)
+        return t;
     made.arguments = {.items = arguments.data(), .count = arguments.size()};
     return make(made);
 }
@@ -501,6 +513,16 @@ void TypeTable::bind(Type *variable, Type *to)
 {
     variable->found = to;
     trail.push_back(variable);
+}
+
+void TypeTable::forget_open()
+{
+    constexpr uint32_t many = 1u << 14;
+    if (open_count <= many)
+        return;
+    open_count = 0;
+    trail.resize(0);
+    open_types.release();
 }
 
 void TypeTable::undo(size_t to)
