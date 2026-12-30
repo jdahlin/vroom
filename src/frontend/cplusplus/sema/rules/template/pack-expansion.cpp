@@ -661,6 +661,8 @@ Analysed<Expression> Substitution::pack_count(Expression pattern)
 {
     if (pattern.counted_pack())
         return pattern;
+    if (auto captured = pattern.captured_pack())
+        return captured_pack_count(pattern, *captured);
     UnexpandedPacks named;
     if (auto operand = pattern.measured_operand())
         unexpanded_packs(context, *operand, named);
@@ -687,40 +689,39 @@ Analysed<Expression> Substitution::pack_count(Expression pattern)
     if (!expands)
         return new (context) PackCount(at, pattern, expanding->count);
     /* (sizeof...(T), T the pack U... of another template, other elements
-       beside it or not: those counted, plus each expansion's) */
-    if (pattern.measured_operand())
+       beside it or not) */
+    if (named.size() != 1 || !named[0].parameter)
         return context.not_yet(at, "expr.sizeof",
-                               "sizeof... of a pack partly expanded");
-    uint32_t known = 0;
-    for (uint32_t i = 0; i < expanding->count; i++)
-        known += static_cast<uint32_t>(!element_expands(named, i));
-    Optional<Expression> sum;
-    if (known)
-        sum = Expression(new (context) PackCount(at, pattern, known));
-    for (uint32_t i = 0; i < expanding->count; i++) {
-        if (!element_expands(named, i))
-            continue;
-        Restore<Optional<uint32_t>> at_element(element, i);
-        auto of = type(pattern.measured_type());
-        if (!of)
-            return of.failure();
-        /* (of a pattern: as many as the packs it names have) */
-        if (!*of || !has_unexpanded_pack(context, **of))
-            return context.not_yet(at, "expr.sizeof",
-                                   "sizeof... of a pack of this pattern");
-        Expression term =
-            new (context) PackCount(at, pattern.type(), none_value, **of);
-        if (!sum) {
-            sum = term;
-            continue;
-        }
-        auto added = ExpressionRules(context).binary_values(
-            at, BinaryOperator::Add, *sum, term);
-        if (!added)
-            return added.failure();
-        sum = *added;
-    }
-    return *sum;
+                               "sizeof... of a function parameter pack partly "
+                               "expanded");
+    return new (context)
+        PackCount(at, pattern.type(), whole(*named[0].parameter)->pack());
+}
+
+/* ... of a pack whose elements are known but for the expansions among them:
+   these substituted */
+Analysed<Expression>
+Substitution::captured_pack_count(Expression pattern,
+                                  SpecializationIndex captured)
+{
+    Location at = pattern.where();
+    ScratchFrame<TemplateArgument> elements(context.scratch);
+    auto valid = each_argument(context.specialization(captured), 0,
+                               ArgumentMatching::Matched, elements);
+    if (!valid)
+        return valid.failure();
+    if (!*valid)
+        return invalid_arguments(at);
+    bool expands = false;
+    for (TemplateArgument one : elements)
+        expands = expands || one.expansion;
+    if (!expands)
+        return new (context)
+            LiteralExpression(at, pattern.type(), uint64_t{elements.size()},
+                              LiteralCategory::Integer);
+    return new (context)
+        PackCount(at, pattern.type(),
+                  Specializations(context).pack(elements.span()).pack());
 }
 
 } // namespace cplusplus::sema

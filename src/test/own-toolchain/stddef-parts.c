@@ -1,4 +1,4 @@
-//% xfail kind=__need_size_t bug=T-own-toolchain
+//% xfail kind=__need_size_t bug=#2064
 /* libc asks <stddef.h> for one type at a time, and then no other name may appear. */
 #define __need_size_t
 #include <stddef.h>

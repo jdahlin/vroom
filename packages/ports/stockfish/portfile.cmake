@@ -29,7 +29,7 @@ else()
     get_filename_component(vcc_bin "${CMAKE_CURRENT_LIST_DIR}/../../../build/linux/src" ABSOLUTE)
 endif()
 set(SF_CXX "${vcc_bin}/v++")
-# libc++: libstdc++'s <iostream> is refused ([temp.dep.candidate]) and four TUs hang, TODO.md T-packages-libstdcxx
+# TODO: #2161 libstdc++ did not work here once; try the port without this option
 set(SF_STDLIB -stdlib=libc++)
 
 set(dir "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel")

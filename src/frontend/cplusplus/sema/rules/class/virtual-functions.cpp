@@ -395,36 +395,49 @@ static void one_final_overrider(Context &context, Class of,
     }
 }
 
-/* [class.copy.assign]/2: the implicit assignment operator of `of` that
-   overrides a virtual one a class of `bases` declares, each class asked once:
-   its place in the virtual table is not laid out */
-static Checked no_implicit_overrider(Context &context, Class of, Class derived,
-                                     IndexSet<DeclarationIndex> &asked)
+/* whether a class of `bases` declares a virtual assignment operator that one
+   of `of` takes the parameter of, each class asked once */
+static bool inherits_virtual_assignment(Class of, Class derived,
+                                        IndexSet<DeclarationIndex> &asked)
 {
     Name name = Name::operator_of(PreprocessingOpOrPunc::Equal);
     for (BaseClass base : derived.bases()) {
         if (!base.base.is_polymorphic() || !asked.insert(base.base.index()))
             continue;
-        for (Declaration d : LookupResult::in(base.base.members(), name)) {
-            auto f = d.as_function();
-            if (!f || !f->is_virtual() || !copy_member(*f, of))
-                continue;
-            SpecialMemberRules(context).declare_copies(of);
-            for (Declaration own : LookupResult::in(of.members(), name))
-                if (auto made = own.as_function();
-                    made && made->is_implicit() &&
-                    same_virtual_signature(*made, *f))
-                    return context.not_yet(
-                        of.where(), "class.copy.assign",
-                        "an implicit assignment operator that overrides a "
-                        "virtual one of a base class");
-        }
-        if (Checked checked =
-                no_implicit_overrider(context, of, base.base, asked);
-            !checked)
-            return checked;
+        for (Declaration d : LookupResult::in(base.base.members(), name))
+            if (auto f = d.as_function();
+                f && f->is_virtual() && copy_member(*f, of))
+                return true;
+        if (inherits_virtual_assignment(of, base.base, asked))
+            return true;
     }
-    return done;
+    return false;
+}
+
+/* [class.copy.assign]/2: an implicit assignment operator of `of` that
+   overrides a virtual one of a base class is virtual ([class.virtual]/2):
+   declared now, for its place in the virtual table */
+static void implicit_overriders(Context &context, Class of)
+{
+    IndexSet<DeclarationIndex> asked;
+    if (!inherits_virtual_assignment(of, of, asked))
+        return;
+    SpecialMemberRules(context).declare_copies(of);
+    ScratchFrame<Function> overriders(context.scratch);
+    Name name = Name::operator_of(PreprocessingOpOrPunc::Equal);
+    for (Declaration own : LookupResult::in(of.members(), name))
+        if (auto made = own.as_function();
+            made && made->is_implicit() &&
+            VirtualFunctionRules::overrides_any(*made, of))
+            overriders.append(*made);
+    if (overriders.empty())
+        return;
+    for (Function made : overriders) {
+        /* (reported: the class is complete all the same) */
+        (void)overrides(context, made, of, made.is_deleted());
+        made.mark_virtual(context, of, false, false);
+    }
+    context.virtual_assignments_declared(of);
 }
 
 void VirtualFunctionRules::completed(Class of)
@@ -434,9 +447,7 @@ void VirtualFunctionRules::completed(Class of)
     overriders_deleted_alike(context, of);
     if (of.is_pattern())
         return;
-    IndexSet<DeclarationIndex> asked;
-    if (!no_implicit_overrider(context, of, of, asked))
-        return;
+    implicit_overriders(context, of);
     overrides_final_destructor(context, of);
     /* (two overriders of one function: along two paths to a virtual base) */
     if (of.bases().size() > 1)

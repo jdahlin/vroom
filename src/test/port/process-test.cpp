@@ -1,4 +1,5 @@
-/* The host process interface must preserve argument boundaries and exit code. */
+/* The host process interface must preserve argument boundaries and exit code: a negative status, whose
+   Windows code is above every error's, is no crash. */
 #include <array>
 #include <stdio.h>
 #include <string.h>
@@ -14,8 +15,12 @@ static auto trailing = std::to_array("trailing\\");
 static auto multiple = std::to_array("two\\\\");
 static auto slash_space = std::to_array("x\\ y");
 
+static auto negative = std::to_array("negative");
+
 int main(int argc, char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], negative.data()))
+        return -21;
     if (argc > 1) {
         std::array<const char *, 8> expected = {
             plain.data(),    empty.data(),    spaces.data(),   quote.data(),
@@ -35,6 +40,16 @@ int main(int argc, char **argv)
     if (result != 37) {
         printf("FAIL: child returned %d\n", result);
         return 1;
+    }
+    std::array<char *, 3> status = {argv[0], negative.data(), nullptr};
+    port::ChildProcess child;
+    port::ChildExit how;
+    if (!port::process_start(argv[0], status.data(), &child) ||
+        !port::process_wait(&child, 60000, &how))
+        return 3;
+    if (how.signal || (how.code & 255) != 235) {
+        printf("FAIL: exit %d signal %d for status -21\n", how.code, how.signal);
+        return 4;
     }
 #if defined(_WIN32)
     /* A literal quote cannot be represented in the CRT's argv[0]. */

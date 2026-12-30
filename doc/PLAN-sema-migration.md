@@ -1,5 +1,7 @@
 # PLAN-sema-migration: from the first C++ analysis to sema
 
+Open steps with an issue: [#2113](https://github.com/jdahlin/vroom/issues/2113).
+
 Status (2026-12-25): done.  The first analysis (then `sema/`, `sema.h`,
 `emit/`, `vir-build/`, `abi/`) is deleted.  Its replacement was `sema2/` until
 2026-12-29, when it took the name `sema/`; commits, branches and reviews before that
@@ -12,16 +14,16 @@ is last at commit `289b103f21`.
 ## What went with the first analysis
 
 Decided by the user on 2026-12-25: delete it at once and accept what only it
-did.  Each has its item in [TODO.md](../TODO.md).
+did.  Each has its issue.
 
-| Gone | Now | Item |
+| Gone | Now | Issue |
 |---|---|---|
-| C++ code for Windows (Microsoft names, vtables, RTTI, exceptions) | an error; `-fsyntax-only` works, C is as before.  macOS's is back, with exceptions | R24-167 |
-| `-fcxx-prefix=`, `vbuild --shared-prefix` | unknown options; the headers are analysed in each file | R24-168 |
-| Rules of C++98 to C++17 where they differ from C++20's | some are kept, by `language-features.h`; the rest follow C++20 | R24-162 |
-| `-Wpsabi`, and some warnings of later editions' features | not given | R24-163 |
-| The `cxx-sema` suite: verdicts, types, lookups and layouts of clang's tests in every edition | `vtest sema`: the error lines of the C++20 runs | R24-164 |
-| Most of `-fcxx-dump=`'s analysis outputs, `bindings` among them | `declaration-claims`, `lookup-claims`, `layout-claims` | R24-164 |
+| C++ code for Windows (Microsoft names, vtables, RTTI, exceptions) | an error; `-fsyntax-only` works, C is as before.  macOS's is back, with exceptions | #2082, #2083, #2084 |
+| `-fcxx-prefix=`, `vbuild --shared-prefix` | unknown options; the headers are analysed in each file | #2061 |
+| Rules of C++98 to C++17 where they differ from C++20's | some are kept, by `language-features.h`; the rest follow C++20 | #1895, #1896 |
+| `-Wpsabi`, and some warnings of later editions' features | not given | #1989, #2016 |
+| The `cxx-sema` suite: verdicts, types, lookups and layouts of clang's tests in every edition | `vtest sema`: the error lines of the C++20 runs | #2163 |
+| Most of `-fcxx-dump=`'s analysis outputs, `bindings` among them | `declaration-claims`, `lookup-claims`, `layout-claims` | #2163 |
 
 sema also takes more time: 48 % more instructions than the first analysis on Stockfish at
 `-O0`, and 1,209 G against 1,103 G on Skia's files (2026-12-23).
@@ -72,7 +74,7 @@ sema also takes more time: 48 % more instructions than the first analysis on Sto
     `decltype(this)` in a const member template's trailing requires-clause
   - through alias templates: a return type; an alias of an alias; a member
     template whose alias arguments depend on its class's parameters alone;
-    `sizeof...` partly expanded (`sPDpT0_E`); `size_type{size_type()}`
+    `size_type{size_type()}`
   - `$_N` is counted per pattern
 - **Lambdas, open**: a generic lambda in an alias template with a dependent
   argument is rejected; a local class in an inline function that is no

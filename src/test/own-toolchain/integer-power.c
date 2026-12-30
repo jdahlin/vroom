@@ -1,4 +1,4 @@
-//% xfail kind=__powidf2 bug=T-own-toolchain
+//% xfail kind=__powidf2 bug=#2064
 int main(int count, char **words)
 {
     (void)words;

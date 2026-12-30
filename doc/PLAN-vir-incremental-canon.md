@@ -83,7 +83,7 @@ every block keeps its number, and the next `cfg_build` makes them again.  Keepin
 them was tried and took the totals to 20,396 M (-3.2%) and 5,991 M (-2.5%).  It
 changed 51 of 4,541 programs at `-O1` on arm64, all through `cold-blocks`, which
 reads the lists without calling `cfg_build` and so depends on what the pass before
-it left (TODO.md).  Do it once that pass asks for them.
+it left.  Do it once that pass asks for them.
 
 ### IC2: canon only from the first dirty block
 

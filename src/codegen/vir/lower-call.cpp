@@ -166,6 +166,7 @@ void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
         ((ast_type(c, t)->n == 1 && size <= 8) ||
          (ast_type(c, t)->n > 1 && (size == 4 || size == 8 || size == 16 ||
                                     size == 32 || size == 64 || size > 64)));
+    // TODO: #2136 clang passes each lane in a position of its own
     /* (Windows x64: a packed boolean vector as clang passes it there: not yet) */
     if (target_is_x64(c) && e->msabi && codegen_type_is_bool_vector(c, t)) {
         snprintf(e->vir_builder->failure_detail,

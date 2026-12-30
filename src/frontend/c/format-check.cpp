@@ -582,6 +582,7 @@ uint32_t format_check_attribute(cc::Context *c, uint32_t fs)
     return 0;
 }
 
+// TODO: #1872 gives no warning on x86-64
 void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
                   const cc::AstQualifiedType *aty, const uint32_t *atd,
                   uint32_t nargs)

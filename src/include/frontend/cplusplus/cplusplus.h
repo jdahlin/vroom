@@ -1290,6 +1290,7 @@ template <typename... Arguments> struct PreprocessorHook {
     }
 };
 
+// TODO: #2159 several fields are filled in and never read
 struct PreprocessorOptions {
     struct IncludeDirectory {
         const char *path;

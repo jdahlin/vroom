@@ -1,4 +1,4 @@
-/*% xfail stage=compile bug=T-c-vla-member */
+/*% xfail stage=compile bug=#1928 */
 /* { dg-do run }
  * { dg-options "-std=gnu23 -O2" }
  */

@@ -255,6 +255,7 @@ void Lexer::convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
         }
         return;
     }
+    // TODO: #2024 allocates for each token that is split
     OwnedArray<PreprocessingToken> fields;
 
     for (size_t k = 0; k < count; k++) {

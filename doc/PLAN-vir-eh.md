@@ -1,5 +1,7 @@
 # Exceptions in VIR and the back ends
 
+Open steps with an issue: [#2106](https://github.com/jdahlin/vroom/issues/2106).
+
 Itanium C++ ABI zero-cost exceptions (level I unwinding, level II `__cxa_*`, a
 language-specific data area in GCC's format) for arm64 and x86-64, through VIR at
 every level.  **Built**; SPEC-vir.md 8.8 specifies the constructs.  This file

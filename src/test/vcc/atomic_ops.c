@@ -1,8 +1,7 @@
 /*% skip when=arch:wasm32 why=assumes LP64 (a 64-bit long or pointer): with clang it passes for wasm64 and fails its own checks for wasm32 */
 /* _Atomic objects: every operator on every kind of scalar, with the values
-   pre/postfix and compound assignments yield (TODO.md tier 1, "_Atomic
-   dropped").  One core under qemu: this checks the results; that the
-   accesses are ldar/stlr/casal is checked on the object (TODO.md T6).
+   pre/postfix and compound assignments yield.  One core under qemu: this checks the results; that the
+   accesses are ldar/stlr/casal is checked on the object.
    Not here: a signed operand whose compound operation leaves int
    arithmetic (x /= -2 on _Atomic signed char -2, x += 2.75 on _Atomic int
    -4): clang 21 and 23 compute with the old value zero-extended (-127, -2)

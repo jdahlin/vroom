@@ -2,7 +2,8 @@
  * The sema-growth suite: what the analysis of a program shape costs at a size and at four
  * times that size, and what the code generation of a function with many cleanups does.  A walk that asks each path instead of each class, or compares each declaration
  * with all the others, passes every other suite and never ends on a large program.  Each shape is
- * written here, compiled with -fsyntax-only (or, for what only the symbols or the code ask, to an object) in this thread, and its cost read from the thread's
+ * written here, compiled with -fsyntax-only (or, for what only the symbols or the code ask, to an
+ * object, and for the variables' locations at -O2 -g) in this thread, and its cost read from the thread's
  * counter: instructions, else cycles, else processor time.  `most` is the largest quotient
  * of the two costs: 8 for a shape that is to be linear (4), 32 for one that is quadratic (16; clang
  * is too), where a cubic one is 64 and one that doubles with each level 2^15 and more.
@@ -32,6 +33,8 @@ struct Shape {
     /* compiled to an object: its cost is of the symbols, or of the code at `level` */
     bool emitted = false;
     const char *level = "-O0";
+    /* with -g: its cost is of the variables' locations too */
+    bool debug = false;
 };
 
 /* each of the N classes has two members of the one before */
@@ -379,7 +382,19 @@ void member_cleanups(FILE *f, int n)
     fputs("};\nvoid f() { S s; S t = s; }\n", f);
 }
 
-constexpr std::array<Shape, 30> shapes = {{
+/* N variables of one function, all live at once and most of them spilled */
+void live_variables(FILE *f, int n)
+{
+    fputs("int g(int);\nint f(int a)\n{\n", f);
+    for (int i = 0; i < n; i++)
+        fprintf(f, "    int v%d = g(a + %d);\n", i, i);
+    fputs("    int s = 0;\n", f);
+    for (int i = 0; i < n; i++)
+        fprintf(f, "    s = s * 3 + v%d;\n", i);
+    fputs("    return s;\n}\n", f);
+}
+
+constexpr std::array<Shape, 31> shapes = {{
     {.name = "nested-braces", .size = 5, .most = 8, .write = nested_braces},
     {.name = "throwing-construction",
      .size = 5,
@@ -481,6 +496,13 @@ constexpr std::array<Shape, 30> shapes = {{
      .write = member_cleanups,
      .emitted = true,
      .level = "-O2"},
+    {.name = "live-variables",
+     .size = 1500,
+     .most = 8,
+     .write = live_variables,
+     .emitted = true,
+     .level = "-O2",
+     .debug = true},
 }};
 
 /* what this thread has spent: its counters, and its processor time in
@@ -531,18 +553,22 @@ Cost cost_of(const Shape &shape, int n, const char *directory)
     const char *output = "-fsyntax-only";
     if (shape.emitted)
         output = "-c";
-    std::array<char *, 6> argv = {text_dup("-std=c++20"),
+    std::array<char *, 7> argv = {text_dup("-std=c++20"),
                                   text_dup(output),
                                   text_dup("-ftemplate-depth=1000"),
                                   text_dup("-w"),
                                   text_dup(shape.level),
-                                  file};
+                                  file,
+                                  text_dup("-g")};
+    /* (the last option is the debug shapes') */
+    int argc = static_cast<int>(argv.size());
+    if (!shape.debug)
+        argc--;
     Cost cost;
     for (int i = 0; i < 3; i++) {
         char *err = nullptr;
         Spent before = spent();
-        int status = compile_capture(directory, argv.data(),
-                                     static_cast<int>(argv.size()), &err);
+        int status = compile_capture(directory, argv.data(), argc, &err);
         Spent after = spent();
         if (status)
             return {.why = text_format("%s: exited %d: %.600s", path, status,

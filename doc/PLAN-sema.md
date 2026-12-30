@@ -574,8 +574,7 @@ through `as<Declaration>()`, whose kind check makes it empty.
   dozens of ambient members (`within`, `nesting`, `comparing`, ...).  An
   instantiation started from inside a discarded statement or a defaulted
   comparison runs with them set, so its own uses are not recorded and their
-  definitions never emitted: valid programs do not link (TODO.md,
-  "Review of 2026-12-24").  One guard that every on-demand definition enters
+  definitions never emitted: valid programs do not link (#1917 is one).  One guard that every on-demand definition enters
   would remove the class of bug.
 - **Debug information** has no design here: with `-g`, sema's lowering gives a
   function and one line row.

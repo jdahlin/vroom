@@ -1,6 +1,5 @@
 /* int a[n] = {} zeroes the VLA (C23; a GNU extension before), and only
-   the VLA: the bytes around it stay (TODO.md tier 1, "VLA with
-   initializer"). */
+   the VLA: the bytes around it stay. */
 #include <stdio.h>
 #include <string.h>
 

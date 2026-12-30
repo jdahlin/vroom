@@ -1,5 +1,7 @@
 # vcc 1.0: first release
 
+Open steps with an issue: [#2119](https://github.com/jdahlin/vroom/issues/2119), [#2120](https://github.com/jdahlin/vroom/issues/2120), [#2121](https://github.com/jdahlin/vroom/issues/2121).
+
 **Goal:** vcc is released as a fast C and C++ toolchain that can be used
 directly via `CC=vcc`, under the MIT license.  It targets those who want a
 faster compiler with modern error messages.  The kernel build is a reference
@@ -21,7 +23,8 @@ per-project build scripts.
 
 **Decisions (2026-11-09, round of questions with Johan):**
 - Product: vcc as a C and C++ compiler (v++, vasm, vlink; vccd was dropped, see G8).
-- Quality bar: TODO.md tiers 1-3 empty (tier 4 may remain as known limitations).
+- Quality bar: no open defect of tiers 1-3 (tier 4 may remain as known limitations).  The tiers were
+  `TODO.md`'s; its items are issues now, and triage decides which of them count.
 - Language: C up to C23 with GNU extensions, and C++ (standard level to be defined).
 - Code: optimized code through VIR (target to be defined).
 - Diagnostics: better than clang; clang parity is the floor.
@@ -37,8 +40,8 @@ per-project build scripts.
 - Governance: the release is driven by criteria, not dates.  The agents work as
   now.  The gates below are the common goal.
 
-**Proposed 2026-12-24, not decided:** the items of TODO.md's "Review of 2026-12-24" count by
-their effect, as its headings say: wrong output, or a valid program or command that fails, as
+**Proposed 2026-12-24, not decided:** open issues count by
+their effect: wrong output, or a valid program or command that fails, as
 tier 1; missing features and diagnostics as tier 3; speed, clean-up and style as tier 4.
 
 ## Gates
@@ -50,14 +53,14 @@ applies to.  Each gate must have a script with a clear green/red result
 | # | Track | Gate (measurable) |
 |---|-------|-------------------|
 | G0 | Gate rig | `src/scripts/release-gate.py` runs G1-G9 (or reads their latest results) and writes a status table per platform; CI runs it on every platform |
-| G1 | Correctness | TODO.md tiers 1-3 empty, no `xfail` left that points there. Csmith and YARPGen differentially against clang: N CPU hours per target and optimization level without a diff |
+| G1 | Correctness | No open issue that counts as tier 1-3, no `xfail` left that names one. Csmith and YARPGen differentially against clang: N CPU hours per target and optimization level without a diff |
 | G2 | Corpus | The Linux kernel boots Debian to `running`; PostgreSQL `meson test`, SQLite (the TCL tests) and vcc self-built (stage 2 = stage 3; needs vcc's C++ front end since vcc builds as C++ only, 2026-11-27) green; the Debian selection builds and passes its own tests with `CC=vcc` |
 | G3 | Drop-in | autoconf, meson and cmake configure with `CC=vcc` for the whole corpus without project patches. Unknown flags give a warning. Flag table against gcc and clang (a vtest suite, to be written; `vcc-driver.py` is gone) |
 | G4 | Platforms | G1-G3 run on every target: macOS arm64, Linux arm64, mac->Linux arm64, Linux x86-64, macOS x86-64, Windows x64 (x86_64-pc-windows-msvc; x86_64-w64-mingw32; the CI jobs of both are off today). ABI tests (`vtest abi`, `vtest cxx-abi`) clang/vcc × caller/callee on every target |
 | G5 | Code quality | Run time of optimized code against clang on a fixed benchmark suite, without losing `-O0` compile speed (`vtest speed`, [TESTING.md](TESTING.md); its bound is to be defined; the bound set for SQLite's `speedtest1` is 1.05 times clang -O2) |
 | G6 | Diagnostics | `vtest diag` without regressions against clang, and a suite of its own with cases where vcc is provably better than clang (spans through macros, fix-its, explanations) |
 | G7 | Speed | `src/scripts/` publishes compile time per TU and for whole projects: vcc against tcc and clang -O0 (vcc -O0) and against clang -O1 (vcc -O1), cold in its own process. The numbers are in the README |
-| G8 | ~~vccd as default~~ | Dropped: there is no compile server (removed before 1.0). Was: TODO.md tier 2 empty. Autostart, version check between shim and server, fallback to a plain process if vccd is missing or crashes. `vccd-test.py` + `vtest stress --vccd` run for hours; works in CI and containers |
+| G8 | ~~vccd as default~~ | Dropped: there is no compile server (removed before 1.0). Was: Autostart, version check between shim and server, fallback to a plain process if vccd is missing or crashes. `vccd-test.py` + `vtest stress --vccd` run for hours; works in CI and containers |
 | G9 | Packaging | A tag yields via CI: source tarball, binary tarballs per platform, Homebrew formula, .deb, container image. README, LICENSE (MIT) and THIRD-PARTY with origin and license for the clang tables (`ppdata*.h`, `predef-data*.h`, `src/third_party/clang-builtins/`), gcc c-torture and tcc tests2 |
 
 ## Order
@@ -102,7 +105,7 @@ Windows and the sanitizer builds were not run for this table.
 | Gate | What there is | What is missing |
 |---|---|---|
 | G0 | `vtest` suites, run by CI per target | the script and its table |
-| G1 | the C suites, `cxx-run`, `abi`, `eh`, `diag` and the VIR suites pass, with a few expected failures | the open defects in TODO.md, "Review of 2026-12-24"; no Csmith or YARPGen rig |
+| G1 | the C suites, `cxx-run`, `abi`, `eh`, `diag` and the VIR suites pass, with a few expected failures | the open issues labelled `bug`; no Csmith or YARPGen rig |
 | G2 | V8, all 2,079 C++ files by vcc, through `packages/` (2026-12-23) | the kernel (arm64 and x86-64 booted Debian in November 2026), SQLite and a self-build have no recorded result on this commit; no Debian selection |
 | G3 | the driver takes clang's command line | the flag table as a suite |
 | G4 | premerge covers x86-64 and arm64 Linux, a musl host, arm64 macOS (not required) and a build with MSVC on Windows | G1-G3 on every target |

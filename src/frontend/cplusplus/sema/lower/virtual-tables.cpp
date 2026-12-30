@@ -31,6 +31,7 @@ using codegen::gen::Value;
 
 Lowering::ClassSymbols &Lowering::symbols_of(Class c)
 {
+    // TODO: #2153 a linear search for each use: quadratic in the classes
     for (ClassSymbols &made : class_symbols)
         if (made.of == c)
             return made;
@@ -745,7 +746,23 @@ Value Lowering::adjusted(Value pointer, int64_t constant, int64_t entry,
     return pointer;
 }
 
-/* the parameters are forwarded as they came, so that no object is copied */
+void Lowering::return_null(Type returns, Value value, FunctionBuilder &b)
+{
+    if (!returns.as_pointer())
+        return;
+    codegen::gen::Label adjust = b.label();
+    codegen::gen::Label null = b.label();
+    b.branch_if(b.compare(codegen::gen::Compare::Ne, value,
+                          b.integer(vir::Type::Ptr, 0), false),
+                adjust, null);
+    b.place(null);
+    b.return_value(value);
+    b.place(adjust);
+}
+
+/* the parameters are forwarded as they came, so that no object is copied; a
+   variadic function's cannot be: its thunk is another copy of the function
+   ([impl.clang]) */
 void Lowering::thunk_body(const ThunkBody &body)
 {
     if (body.table_slot) {
@@ -774,6 +791,12 @@ void Lowering::thunk_body(const ThunkBody &body)
         shape.returns = returns;
         shape.variadic = entry.function->parameters().variadic();
         shape.declare(entry.function->parameters());
+        if (shape.variadic && !body.microsoft && entry.function->body() &&
+            !entry.function->is_coroutine() &&
+            !asked_of(*entry.function).naked) {
+            function(*entry.function, body.symbol, entry.thunk);
+            return;
+        }
     }
     begin_function(body.symbol, false);
     AbiSignature abi;
@@ -812,19 +835,9 @@ void Lowering::thunk_body(const ThunkBody &body)
             scalar = abi.result.scalar;
         Value value = b.call(callee, abi.signature, arguments.data(),
                              arguments.size(), scalar, abi.has_result);
-        /* [class.virtual]/8: a pointer or reference to the base class; a
-           null pointer stays null */
-        bool adjusts = thunk.adjusts_result() || microsoft.adjusts_result();
-        if (adjusts && returns.as_pointer()) {
-            codegen::gen::Label adjust = b.label();
-            codegen::gen::Label null = b.label();
-            b.branch_if(b.compare(codegen::gen::Compare::Ne, value,
-                                  b.integer(vir::Type::Ptr, 0), false),
-                        adjust, null);
-            b.place(null);
-            b.return_value(value);
-            b.place(adjust);
-        }
+        /* [class.virtual]/8: a pointer or reference to the base class */
+        if (thunk.adjusts_result() || microsoft.adjusts_result())
+            return_null(returns, value, b);
         if (thunk.adjusts_result())
             value = adjusted(value, thunk.result_constant, thunk.result_entry,
                              true, b);
