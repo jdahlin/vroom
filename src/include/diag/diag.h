@@ -14,7 +14,11 @@
 #include <stdint.h>
 
 #include "common/attributes.h"
+#include "common/message.h"
 #include "common/region.h"
+#include "common/span.h"
+#include "common/buffer.h"
+#include "diag/warning-choice.h"
 #include "frontend/lex/lex.h"
 
 namespace diag
@@ -22,37 +26,44 @@ namespace diag
 
 /* what the command line says of the diagnostics */
 struct Options {
-    const char *main; /* the source file, as given */
+    const char *main{}; /* the source file, as given */
     const char
-        *cwd;  /* relative paths are relative to this (NULL: process cwd) */
-    int errfd; /* diagnostics (0: stderr) */
-    int cxx;   /* C++ (its standard's year); 0: C */
-    int c23;   /* -std=c23/gnu23 */
-    int diag_color; /* diagnostics: 1 colors, -1 none, 0 when errfd is a terminal */
-    int diag_nocaret; /* -fno-caret-diagnostics: no source lines */
-    int diag_show_id; /* -fdiagnostics-show-id: " [id]" after the flag */
-    int diag_format; /* -fdiagnostics-format=: FormatText, FormatJson (a record per line), FormatSarif */
-    int diag_style; /* -fdiagnostics-style=: StyleVcc (default), StyleClang, StyleNarrated */
-    int diag_unicode; /* -fdiagnostics-text-art-charset=unicode: box-drawing gutter and connectors */
-    int diag_parseable; /* -fdiagnostics-parseable-fixits: clang's fix-it:"file":{l:c-l:c}:"text" lines */
-    int diag_patch; /* -fdiagnostics-generate-patch: the fix-its as a unified diff (GCC's) */
-    int fix_apply; /* --fix: machine-applicable fix-its written to the files */
+        *cwd{};  /* relative paths are relative to this (NULL: process cwd) */
+    int errfd{}; /* diagnostics (0: stderr) */
+    common::Buffer *output{}; /* takes their text in place of errfd */
+    int cxx{};                /* C++ (its standard's year); 0: C */
+    int c23{};                /* -std=c23/gnu23 */
+    int diag_color{}; /* diagnostics: 1 colors, -1 none, 0 when errfd is a terminal */
+    int diag_noflag{};  /* -fno-diagnostics-show-option: no " [-Wflag]" */
+    int diag_nocaret{}; /* -fno-caret-diagnostics: no source lines */
+    int diag_show_id{}; /* -fdiagnostics-show-id: " [id]" after the flag */
+    int diag_format{}; /* -fdiagnostics-format=: FormatText, FormatJson (a record per line), FormatSarif */
+    int diag_style{}; /* -fdiagnostics-style=: StyleVcc (default), StyleClang, StyleNarrated */
+    int diag_unicode{}; /* -fdiagnostics-text-art-charset=unicode: box-drawing gutter and connectors */
+    int diag_parseable{}; /* -fdiagnostics-parseable-fixits: clang's fix-it:"file":{l:c-l:c}:"text" lines */
+    int diag_patch{}; /* -fdiagnostics-generate-patch: the fix-its as a unified diff (GCC's) */
+    int fix_apply{}; /* --fix: machine-applicable fix-its written to the files */
     const char *
-        sarif_file; /* -fdiagnostics-add-output=sarif:file=F: SARIF there too */
+        sarif_file{}; /* -fdiagnostics-add-output=sarif:file=F: SARIF there too */
     const char *
-        html_file; /* -fdiagnostics-add-output=html:file=F: a page of the records */
-    char *const *argv; /* the command line (SARIF's invocation) */
-    int argc;
-    const char *const *wargs; /* -W..., -w options in command-line order */
-    int nwargs;
+        html_file{}; /* -fdiagnostics-add-output=html:file=F: a page of the records */
+    char *const *argv{}; /* the command line (SARIF's invocation) */
+    int argc{};
+    common::VspanRange<const WarningChoice> warnings; /* in order */
+    bool warnings_off{};                              /* -w */
     /* -verify: nothing is printed; the diagnostics are compared with the
        comments' directives of these prefixes (0: not verifying) */
-    const char *const *verify_prefixes;
-    int verify_prefix_count;
-    unsigned verify_ignored; /* -verify-ignore-unexpected: 1 << 0 errors,
-                                1 warnings, 2 remarks, 3 notes */
-    int *verify_problems;    /* ... how many differences there are */
-    int fatal_continue; /* -E text: a fatal error (file not found) does not end the TU, as clang */
+    const char *const *verify_prefixes{};
+    int verify_prefix_count{};
+    unsigned verify_ignored{}; /* -verify-ignore-unexpected: 1 << 0 errors,
+                                  1 warnings, 2 remarks, 3 notes */
+    int *verify_problems{};    /* ... how many differences there are */
+    const common::MessageSink
+        *verify_messages{}; /* what takes them; null: errfd */
+    /* pp::pp_open gives the unit whose main file cannot be entered too, for its
+       records (pp::open_failed) */
+    bool failed_unit_kept{};
+    int fatal_continue{}; /* -E text: a fatal error (file not found) does not end the TU, as clang */
 };
 
 /* ---------------- where locations point ---------------- */
@@ -94,7 +105,8 @@ struct SourceMap {
 /* ---------------- records ---------------- */
 
 enum { LevelNote, LevelRemark, LevelWarning, LevelError, LevelFatal };
-enum { FormatText, FormatJson, FormatSarif };
+/* FormatRecords: nothing is written, the records are read from the engine */
+enum { FormatText, FormatJson, FormatSarif, FormatRecords };
 /* the text renderers: vcc's (labels, several lines, folded notes, help), clang's
    exactly, and one in words for screen readers (miette's "narratable") */
 enum { StyleVcc, StyleClang, StyleNarrated };
@@ -152,6 +164,8 @@ struct Record {
     uint32_t mlen, nspan, nfix, cspan, cfix;
     uint8_t level;  /* Level* as rendered (a -Werror warning is LevelError) */
     uint8_t werror; /* a warning promoted by -Werror */
+    /* the message sets two types against each other */
+    uint8_t compares_types;
     /* the text has no place in the source (the assembler's): loc names the
        file, and no line of it shows */
     uint8_t no_snippet;
@@ -278,6 +292,8 @@ int art_style(const Engine *engine);
 VFORMAT(4, 5)
 Record *record_note_add(Engine *engine, Record *d, uint32_t loc,
                         const char *fmt, ...);
+/* a note made as a record of its own, behind d's others */
+void record_note_append(Record *d, Record *k);
 /* n among top's notes right after `after` (top itself: first) */
 void record_note_insert(Record *top, Record *after, Record *n);
 /* the token spelling when loc is a macro expansion's (clang's caret at the invocation) */
@@ -320,7 +336,7 @@ int warning_level(Engine *engine, const char *flag, bool on,
 int error_level(Engine *engine, const char *flag, const char *const *groups,
                 uint32_t loc);
 /* the -W/-w options, in order */
-const char *const *warning_arguments(const Engine *engine, int *n);
+common::VspanRange<const WarningChoice> warning_choices(const Engine *engine);
 /* "push", "pop", "ignored|warning|error|fatal \"-Wflag\"": the text [q, e) after "diagnostic" */
 void pragma_handle(Engine *engine, const char *q, const char *e, uint32_t loc);
 /* the end of the file included at included_from (0: not included) */

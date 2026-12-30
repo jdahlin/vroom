@@ -1,4 +1,3 @@
-//% flags -fvir-cxx=only
 /* [except.handle]/2, [stmt.dcl]/3: case and default labels of a switch that
    is itself inside the try block or the handler are no jumps into it */
 //% flags -fexceptions

@@ -37,7 +37,7 @@ Lines are source lines without tests.
 | `arch/x64`, `arch/a64` | 33,300 / 23,200 | lowering, assembler, relocations | in use |
 | `as`, `obj`, `ld` | 24,500 | GNU assembler syntax, objects, the ELF linker | in use |
 | `platform/win`, `platform/darwin` | 11,900 | COFF and PE; Mach-O | in use |
-| `driver`, `diag` | 15,000 | clang's command line; diagnostics | in use |
+| `vroom`, `command`, `diag` | 28,000 | the toolchain as a library; clang's command line; diagnostics | in use; `vbuild` is off until it uses them |
 | `bin/vtest` | 64,700 | every test | in use |
 | `bin/vbuild` | 4,300 | a ninja that compiles in its own process | prototype to daily use |
 | `runtime` | 4,300 | `libvccrt.a` for MinGW | builds only with `-DVCC_WIN64=ON` |

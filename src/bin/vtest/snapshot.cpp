@@ -1,6 +1,6 @@
 /*
  * Snapshot suites: a case is a few compiles of one input, each run in this process
- * (driver::job_run, on the pool, its descriptors and environment its own), and the text they
+ * (words_run, on the pool, its descriptors and environment its own), and the text they
  * write is compared with a checked-in file (NAME.c.stderr, NAME.expect).  `--bless` rewrites
  * the file.  No build step, no run step, no other compiler.
  */
@@ -11,7 +11,7 @@
 #include <atomic>
 #include <stddef.h>
 #include "common/digest.h"
-#include "driver/driver.h"
+#include "../v++/in-process.h"
 #include "ld/ld.h"
 #include "port/fd.h"
 #include "port/clock.h"
@@ -76,19 +76,6 @@ char *capture_read(const char *path)
 /* one compile in this process: the status and what it wrote to stdout and stderr */
 char *replace_all(const char *text, const char *from, const char *to);
 
-/* the link of a v++ command line, in this process */
-struct InnerLink {
-    port::Directory *directory;
-    FILE *out, *err;
-};
-
-int link_inside(int argc, char **argv, void *context)
-{
-    auto *inner = static_cast<InnerLink *>(context);
-    return ld::ld_main(argc, argv, inner->directory->dir(), inner->err,
-                       inner->out);
-}
-
 Captured compile_run(const Case &c, const Probe &p, const char *tag,
                      const char *cwd, const char *extra_flag)
 {
@@ -149,10 +136,11 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
     for (int i = 0; i < std::ssize(p.environment); i++)
         env.push_back(p.environment[i]);
     env.push_back(nullptr);
-    driver::Environment e = {
-        .cwd = cwd, .outfd = out_fd, .errfd = err_fd, .direct_output = true};
-    if (!p.environment.empty())
-        e.envp = env.data();
+    const vxx::TestPlace place = {
+        .directory = cwd,
+        .output = out_fd,
+        .error = err_fd,
+        .environment = p.environment.empty() ? nullptr : env.data()};
     Captured r;
     if (p.link) {
         /* vlink in this process, as vtest build does: the arguments are vlink's, relative to cwd */
@@ -178,15 +166,8 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
                                        argv.data(), dir.dir(), out, err);
                 port::mutex_unlock(&tools);
             } else if (!strcmp(argv[0], "v++")) {
-                InnerLink inner = {.directory = &dir, .out = out, .err = err};
-                /* as v++'s main chooses: a Mac's link, or a Linux one */
-                const int count = static_cast<int>(argv.size()) - 1;
-                if (driver::darwin_link_wanted(count, argv.data()))
-                    r.status = driver::darwin_link_run(count, argv.data(), &e,
-                                                       link_inside, &inner);
-                else
-                    r.status = driver::linux_link_run(count, argv.data(), &e,
-                                                      link_inside, &inner);
+                r.status = vxx::words_run(static_cast<int>(argv.size()) - 1,
+                                          argv.data(), place);
             } else
                 r.status = ld::ld_main(static_cast<int>(argv.size()) - 1,
                                        argv.data(), dir.dir(), err, out);
@@ -200,8 +181,9 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
         if (keep_files)
             err_fd = -1;
     } else {
-        r.status =
-            driver::job_run(static_cast<int>(argv.size()) - 1, argv.data(), &e);
+        argv[0] = const_cast<char *>("vcc"); /* (a .c file is C) */
+        r.status = vxx::words_run(static_cast<int>(argv.size()) - 1,
+                                  argv.data(), place);
         if (keep_files)
             close(err_fd);
     }
@@ -599,7 +581,7 @@ char *error_locations(const char *err)
         if (!end)
             end = line + strlen(line);
         if (!strncmp(line, "vcc: error: ", 12))
-            line += 12; /* (the driver's own prefix) */
+            line += 12; /* (the compiler's own prefix) */
         const char *colon = static_cast<const char *>(
             memchr(line, ':', static_cast<size_t>(end - line)));
         if (colon && colon > line && colon[1] >= '0' && colon[1] <= '9') {

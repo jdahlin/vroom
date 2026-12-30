@@ -1,6 +1,5 @@
 // [expr.cond], [class.temporary]: in a dynamic initializer, the temporary of
 // the operand not taken is not destroyed
-//% flags -fvir-cxx=only
 #include <stdio.h>
 static int destroyed;
 struct T {

@@ -1,5 +1,4 @@
 //% flags -fexceptions
-//% flags -fvir-cxx=only
 /* the direct VIR builder's throw-expressions and handlers: types chosen by
    the selector, nested try blocks with objects between them, rethrow, catch
    by value, reference and pointer, and a throwing exception initializer */

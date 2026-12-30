@@ -33,6 +33,7 @@ struct Shape {
     /* compiled to an object: its cost is of the symbols, or of the code at `level` */
     bool emitted = false;
     const char *level = "-O0";
+    const char *target = "--target=x86_64-linux-gnu";
     /* with -g: its cost is of the variables' locations too */
     bool debug = false;
 };
@@ -394,7 +395,7 @@ void live_variables(FILE *f, int n)
     fputs("    return s;\n}\n", f);
 }
 
-constexpr std::array<Shape, 31> shapes = {{
+constexpr std::array<Shape, 33> shapes = {{
     {.name = "nested-braces", .size = 5, .most = 8, .write = nested_braces},
     {.name = "throwing-construction",
      .size = 5,
@@ -414,6 +415,11 @@ constexpr std::array<Shape, 31> shapes = {{
      .size = 5,
      .most = 32,
      .write = virtual_overriders},
+    {.name = "virtual-overriders-msvc",
+     .size = 5,
+     .most = 32,
+     .write = virtual_overriders,
+     .target = "--target=x86_64-pc-windows-msvc"},
     {.name = "using-declarations",
      .size = 150,
      .most = 32,
@@ -496,6 +502,13 @@ constexpr std::array<Shape, 31> shapes = {{
      .write = member_cleanups,
      .emitted = true,
      .level = "-O2"},
+    {.name = "member-cleanups-optimized-arm64",
+     .size = 250,
+     .most = 8,
+     .write = member_cleanups,
+     .emitted = true,
+     .level = "-O2",
+     .target = "--target=aarch64-linux-gnu"},
     {.name = "live-variables",
      .size = 1500,
      .most = 8,
@@ -553,11 +566,12 @@ Cost cost_of(const Shape &shape, int n, const char *directory)
     const char *output = "-fsyntax-only";
     if (shape.emitted)
         output = "-c";
-    std::array<char *, 7> argv = {text_dup("-std=c++20"),
+    std::array<char *, 8> argv = {text_dup("-std=c++20"),
                                   text_dup(output),
                                   text_dup("-ftemplate-depth=1000"),
                                   text_dup("-w"),
                                   text_dup(shape.level),
+                                  text_dup(shape.target),
                                   file,
                                   text_dup("-g")};
     /* (the last option is the debug shapes') */

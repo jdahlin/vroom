@@ -1,5 +1,4 @@
 // [ext:clang_atomic] fetch_and, or, xor and nand of every width
-//% flags -fvir-cxx=only
 template <class T> __attribute__((noinline)) bool check(T start, T operand)
 {
     volatile T x = start;

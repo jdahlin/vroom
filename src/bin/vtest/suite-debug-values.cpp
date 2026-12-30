@@ -1,8 +1,7 @@
 /*
  * The debug-values suite: the values a debugger reads from -g programs (src/test/debug-info, the old
  * src/scripts/debug-values.py).  Each program with a a PRINT comment comment is built by v++ at -O0
- * (or the levels of a LEVELS comment (-O1 -O2); C++ also through the direct VIR builder,
- * -fvir-cxx=only), linked in this process, stopped at the line marked STOP under gdb, and each name
+ * (or the levels of a LEVELS comment (-O1 -O2)), linked in this process, stopped at the line marked STOP under gdb, and each name
  * (and each a WHATIS comment type) printed: the values are those of the program's .expect,
  * which are clang's (made once by the Python this replaces).  Needs gdb and an x86-64 or arm64 Linux C
  * runtime of this host (collection drops the suite without them).
@@ -161,12 +160,9 @@ void collect_debug_values(const Host &h, const Options &o, Collected *out)
                  (level = strsep(&r, " "));) {
                 if (!*level)
                     continue;
-                for (int direct = 0; direct < 1 + cxx; direct++) {
+                {
                     Test &test =
-                        collector
-                            .test(text_format(
-                                "%s %s%s", names[i], level,
-                                choose_text(direct != 0, " direct", "")))
+                        collector.test(text_format("%s %s", names[i], level))
                             .source(path)
                             .directory(directory);
                     common::vector<char *> compile;
@@ -179,8 +175,6 @@ void collect_debug_values(const Host &h, const Options &o, Collected *out)
                         compile.push_back(
                             text_format("%s/freestanding", h.headers));
                     }
-                    if (direct)
-                        compile.push_back(text_dup("-fvir-cxx=only"));
                     for (const char *a : {"-c"})
                         compile.push_back(text_dup(a));
                     compile.push_back(text_dup(names[i]));

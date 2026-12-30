@@ -426,7 +426,7 @@ def default_tool(name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--clang', default=os.environ.get('CLANG') or shutil.which('clang'))
-    parser.add_argument('--vxx', default=default_tool('v++'), type=Path)
+    parser.add_argument('--vxx', default=default_tool('vcc'), type=Path)
     parser.add_argument('--clang-include', type=Path, action='append', default=[],
                         help='directory containing Clang Basic/Builtins*.inc')
     clang_sources = parser.add_mutually_exclusive_group()

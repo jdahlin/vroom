@@ -1,5 +1,4 @@
 // [basic.stc.thread]: each thread destroys its own array, last element first
-/* cxx-run-vflags: -fvir-cxx=only */
 namespace std
 {
 template <class E> class initializer_list

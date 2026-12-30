@@ -1,4 +1,3 @@
-//% flags -fvir-cxx=only
 /* functions the direct VIR builder declines are
    compiled from their C lowering, next to ones it builds: a cleanup
    attribute's call, a function that takes a label's address (whose

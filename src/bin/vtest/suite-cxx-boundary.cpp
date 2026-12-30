@@ -293,7 +293,7 @@ int run_boundary(const Host &h, const Options &o)
 
 Suite boundary_suite = {
     .name = "cxx-boundary",
-    .covers = "src/driver src/frontend/cplusplus src/frontend/pp",
+    .covers = "src/vroom src/frontend/cplusplus src/frontend/pp",
     .about = "a C++ compile stopped at the boundary after its -include "
              "files = one without the stop (src/test/cxx/run)",
     .run = run_boundary};

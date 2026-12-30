@@ -1,0 +1,10 @@
+unused_value_macro_cast.c:13:2: warning: expression result unused [-Wunused-value]
+   13 |         (struct S *)take(s);
+      |         ^           ~~~~~~~
+unused_value_macro_cast.c:14:2: warning: expression result unused [-Wunused-value]
+   14 |         (long)REF(s);
+      |         ^          ~
+unused_value_macro_cast.c:15:2: warning: expression result unused [-Wunused-value]
+   15 |         (int)n;
+      |         ^    ~
+3 warnings generated.

@@ -1,6 +1,10 @@
 /* vcc preprocessor: printing macros: -dM (all defined), -dD (as #define/#undef appear), predefined ones */
 module;
 
+#include <string_view>
+
+#include <array>
+
 #include <algorithm>
 #include <stddef.h>
 #include <stdint.h>
@@ -110,9 +114,15 @@ void macro_define_events_flush(pp::Context *p)
 
     p->define_events_printed = 1;
     for (int k = 0; k < p->options->ndd_order; k++) {
-        const char *s = p->options->dd_order[k];
-        uint32_t id = port::intern_find(s, strlen(s),
-                                        port::intern_hash(s, strlen(s))),
+        /* (hashed by words: 16 bytes are read of a shorter name) */
+        const std::string_view name = p->options->dd_order[k];
+        std::array<char, 128> s{};
+        if (name.size() + 16 > s.size())
+            continue;
+        memcpy(s.data(), name.data(), name.size());
+        uint32_t id = port::intern_find(
+                     s.data(), name.size(),
+                     port::intern_hash(s.data(), name.size())),
                  any = 0;
 
         for (uint32_t i = 0; id && i < p->define_events.size(); i++)

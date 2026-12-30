@@ -8,6 +8,7 @@
  */
 #include <stddef.h>
 #include <stdint.h>
+#include "common/message.h"
 #include "obj/obj.h"
 
 namespace as
@@ -54,6 +55,9 @@ void no_executable_stack_set(as::Context *a, bool on);
 void debug_directory_set(as::Context *a, const char *dir);
 /* that compile unit's DW_AT_producer (cc1as's -dwarf-debug-producer); NULL: "vcc" */
 void dwarf_producer_set(as::Context *a, const char *producer);
+/* who takes the messages, each with its place, until this is called again;
+   NULL: warnings are written to stderr, and errors are *msg alone */
+void message_sink_set(as::Context *a, const common::MessageSink *sink);
 /* directory for relative .incbin paths (NULL: the process cwd) */
 void include_directory_set(as::Context *a, const char *dir);
 /* Apple's assembler dialect (as vcc -S and clang write it for Mach-O) as the

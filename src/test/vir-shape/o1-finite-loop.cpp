@@ -5,7 +5,7 @@
 // TARGETS: x64 a64
 // LEVEL: -O1
 // STAGE: redundant-extensions
-// FLAGS: -fvir-cxx=only
+// FLAGS:
 // CHECK-NOT: _Z7destroyPiS_: brif
 // CHECK: _Z5endlev: br b
 int *destroy(int *first, int *last)

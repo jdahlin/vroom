@@ -60,8 +60,8 @@ foreach(level 0 1 2 3)
     ci_test(nightly-wasm programs-${cpu}-O${level} "" "${WASM_TOOLS} SUITES='${PROGRAM_SUITES}' OPTIONS='-O ${level} --target ${cpu}'; ${RUN_PROGRAM_SUITES}")
   endforeach()
 endforeach()
-# ... and every suite the host can run, at its own level (vbuild-boundary needs the target vbuild)
-ci_test(nightly every-suite "" [=[(cd src && cmake --build --preset vcc --target vbuild -j "$J") && "$BUILD/vtest" -j "$J"]=])
+# ... and every suite the host can run, at its own level
+ci_test(nightly every-suite "" [=["$BUILD/vtest" -j "$J"]=])
 
 ci_test(arm64 runtime-exceptions "" [=[python3 src/scripts/test-vcc-ctests.py RuntimeExceptions]=])
 ci_test(arm64 builtin-consistency "" [=["$BUILD/vtest" builtin-consistency]=])
@@ -152,8 +152,6 @@ ci_test(generic cxx-debug-lines "" [=["$BUILD/vtest" cxx-debug-lines]=])
 ci_test(generic vlink-opts "" [=["$BUILD/vtest" vlink-opts]=])
 ci_test(generic onboarding "" [=["$BUILD/vtest" onboarding]=])
 ci_test(generic cxx-depfile "" [=["$BUILD/vtest" cxx-depfile]=])
-ci_test(generic cxx-boundary "" [=["$BUILD/vtest" cxx-boundary -j "$J"]=])
-ci_test(generic vbuild-boundary "" [=[sh -c '(cd src && cmake --build --preset vcc --target vbuild) && "$1/vtest" vbuild-boundary -j "$2"' sh "$BUILD" "$J"]=])
 ci_test(generic sema "" [=[sh -c 'sh src/scripts/fetch-testsuites.sh llvm && "$1/vtest" sema' sh "$BUILD"]=])
 ci_test(generic vir-tests "" [=[    "$BUILD/vtest" vir -j "$J"]=])
 ci_test(generic vir-roundtrip "" [=["$BUILD/vtest" vir-roundtrip -j "$J"]=])
@@ -167,12 +165,11 @@ ci_test(generic task-test "" [=[   "$BUILD/task-test"]=])
 ci_test(generic fuzz-regress "" [=[cd src && cmake --build --preset vcc --target fuzz-regress -j "$J"]=])
 ci_test(generic runtime-oracle-harness "" [=[python3 src/scripts/test-vcc-ctests.py OracleTests]=])
 ci_test(x86 x86-intrinsics-cxx "" [=["$BUILD/vtest" x86-intrinsics-cxx -j "$J" -O 0]=])
-# vcc built by v++ in vbuild, whose compiles share headers (one in ten of those is compiled alone too and
-# compared), then that compiler over the programs that take the most stack: the code v++ makes for itself
+# vcc built by v++, then that compiler over the programs that take the most stack: the code v++ makes for itself
 # nests as deep as clang's.  (The arm64 job runs the x86 tests too,
 # and has no libvcc.a: v++ building vcc on arm64 Linux has not been tried)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
-  ci_test(x86 self-host "" [=[D="$BUILD/../self-host" && rm -rf "$D" && mkdir -p "$D/tool" && (cd src && cmake --build --preset vcc --target vbuild -j "$J") && cp "$BUILD/v++" "$BUILD/vlink" "$BUILD/libvcc.a" "$BUILD/vbuild" "$D/tool/" && (cd src && cmake --preset vcc -B "$D/tree" -DVCC_OUT="$D/out" -DCMAKE_C_COMPILER="$D/tool/v++" -DCMAKE_CXX_COMPILER="$D/tool/v++" -DVCC_CCACHE=OFF) && "$D/tool/vbuild" -C "$D/tree" -j "$J" --share-headers --verify-shared=10% v++ vlink vtest && "$D/out/vtest" vcc -j "$J" && "$D/out/vtest" diag -j "$J" && "$D/out/vtest" cxx-run -O 0 -j "$J"]=])
+  ci_test(x86 self-host "" [=[D="$BUILD/../self-host" && rm -rf "$D" && mkdir -p "$D/tool" && cp "$BUILD/v++" "$BUILD/vcc" "$BUILD/vlink" "$BUILD/libvcc.a" "$D/tool/" && (cd src && cmake --preset vcc -B "$D/tree" -DVCC_OUT="$D/out" -DCMAKE_C_COMPILER="$D/tool/vcc" -DCMAKE_CXX_COMPILER="$D/tool/v++" -DVCC_CCACHE=OFF) && cmake --build "$D/tree" -j "$J" --target v++ vlink vtest && "$D/out/vtest" vcc -j "$J" && "$D/out/vtest" diag -j "$J" && "$D/out/vtest" cxx-run -O 0 -j "$J"]=])
 endif()
 ci_test(x86 abi-x86 "" [=["$BUILD/vtest" abi -j "$J"]=])
 ci_test(x86 abi-cxx-x86 "" [=["$BUILD/vtest" cxx-abi -j "$J"]=])
@@ -192,11 +189,23 @@ ci_test(tsan vtest-vcc "" [=[   VCC_TIMEOUT_SCALE=6 "$B/vtest" vcc -j "$J"]=])
 # C and C++ side by side in one process: what the front ends share
 ci_test(tsan asm-random "" [=[   VCC_TIMEOUT_SCALE=6 VTEST_PROGRAMS=12 "$B/vtest" asm-random -j "$J"]=])
 ci_test(tsan task-test "" [=[   "$B/task-test"]=])
+ci_test(tsan vroom-scheduler "" [=["$B/vroom-scheduler-test"]=])
+ci_test(tsan vroom-compile "" [=["$B/vroom-compile-test" "$PWD/src/test/vroom/compile" "$PWD/build/vroom-compile"]=])
+ci_test(tsan vroom-link "" [=["$B/vroom-link-test" "$PWD/src/test" "$PWD/build/vroom-link"]=])
+ci_test(tsan vroom-archive "" [=["$B/vroom-archive-test" "$PWD/src/test" "$PWD/build/vroom-archive"]=])
+ci_test(asan vroom-compile "" [=["$B/vroom-compile-test" "$PWD/src/test/vroom/compile" "$PWD/build/vroom-compile"]=])
+ci_test(asan vroom-link "" [=["$B/vroom-link-test" "$PWD/src/test" "$PWD/build/vroom-link"]=])
+ci_test(asan vroom-archive "" [=["$B/vroom-archive-test" "$PWD/src/test" "$PWD/build/vroom-archive"]=])
+ci_test(asan vroom-library "" [=["$B/vroom-library-test"]=])
+ci_test(asan vroom-scheduler "" [=["$B/vroom-scheduler-test"]=])
+ci_test(asan vroom-toolchain "" [=["$B/vroom-toolchain-test"]=])
+ci_test(asan clang-command "" [=["$B/clang-command-test"]=])
 ci_test(gcc task-test "" [=["$BUILD/task-test"]=])
 ci_test(gcc virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
 ci_test(gcc vtest-vcc "" [=["$BUILD/vtest" vcc -j "$J"]=])
 # (what GCC makes of the C++ front end)
 ci_test(gcc vtest-cxx "" [=["$BUILD/vtest" diag -j "$J" && for L in $(echo "$CXX_RUN_LEVELS" | sed 's/./& /g'); do "$BUILD/vtest" cxx-run -j "$J" -O "$L" || exit 1; done]=])
+ci_test(macos vroom-toolchain "" [=["$BUILD/vroom-toolchain-test" && "$BUILD/vroom-toolchain-test" --show arm64-apple-macosx14.0 clang++ x.cc]=])
 ci_test(macos task-test "" [=["$BUILD/task-test"]=])
 # our own regression tests, natively on the Mac: vtest links with vlink (Mach-O, libSystem) and runs each image;
 # what does not apply to the target says `skip when=os:darwin` in its source
@@ -209,7 +218,7 @@ ci_test(macos cxx-run "" [=[for L in $(echo "$CXX_RUN_LEVELS" | sed 's/./& /g');
 ci_test(macos abi "" [=["$BUILD/vtest" abi -j "$J" && "$BUILD/vtest" cxx-abi -j "$J"]=])
 ci_test(macos rust "" [=[for S in rust-run rust-fail rust-depfile; do "$BUILD/vtest" "$S" -j "$J" || exit 1; done]=])
 # vcc built by v++ and linked by the vlink beside it, then that compiler over the C++ programs
-ci_test(macos self-host "" [=[D="$BUILD/../self-host" && rm -rf "$D" && mkdir -p "$D/tool" && cp "$BUILD/v++" "$BUILD/vlink" "$BUILD/libvcc.a" "$D/tool/" && (cd src && cmake --preset vcc -B "$D/tree" -DVCC_OUT="$D/out" -DCMAKE_C_COMPILER="$D/tool/v++" -DCMAKE_CXX_COMPILER="$D/tool/v++" -DVCC_CCACHE=OFF) && ninja -C "$D/tree" v++ vlink vtest && "$D/out/vtest" vcc -j "$J"]=])
+ci_test(macos self-host "" [=[D="$BUILD/../self-host" && rm -rf "$D" && mkdir -p "$D/tool" && cp "$BUILD/v++" "$BUILD/vcc" "$BUILD/vlink" "$BUILD/libvcc.a" "$D/tool/" && (cd src && cmake --preset vcc -B "$D/tree" -DVCC_OUT="$D/out" -DCMAKE_C_COMPILER="$D/tool/vcc" -DCMAKE_CXX_COMPILER="$D/tool/v++" -DVCC_CCACHE=OFF) && ninja -C "$D/tree" v++ vlink vtest && "$D/out/vtest" vcc -j "$J"]=])
 # (the whole `vtest` is not here: it passes on the Mac, in five minutes on ten cores)
 # (no sanitizer builds or runs on the Mac: they are the x86 job's asan and tsan, Linux only)
 # TODO: #2180 the base is the build under test, so nothing is compared
@@ -222,9 +231,10 @@ ci_test(msvc archives "" [=[rm -rf build/msvc-out && mkdir -p build/msvc-out && 
 # vcc-ctests.py, which is now macOS's alone): the musl job builds every tool with
 # clang 23 and runs what needs no loader: the thread pool, VIR's builder self-test, and vcc compiling and
 # vlink linking a program (not run: the image is glibc's)
+ci_test(musl vroom-toolchain "" [=["$BUILD/vroom-toolchain-test" && "$BUILD/vroom-toolchain-test" --show x86_64-alpine-linux-musl clang x.c]=])
 ci_test(musl task-test "" [=["$BUILD/task-test"]=])
 ci_test(musl virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
-ci_test(musl compile-link "" [=[sh -c 'D=$(mktemp -d) && trap "rm -rf \"$D\"" EXIT && printf "int main(void) { return 0; }\n" > "$D/a.c" && for L in 0 1 2 3; do "$1/v++" -c -O$L "$D/a.c" -o "$D/a.o" || exit 1; done && "$1/vlink" "$D/a.o" -o "$D/a" --entry=main' sh "$BUILD"]=])
+ci_test(musl compile-link "" [=[sh -c 'D=$(mktemp -d) && trap "rm -rf \"$D\"" EXIT && printf "int main(void) { return 0; }\n" > "$D/a.c" && for L in 0 1 2 3; do "$1/vcc" -c -O$L "$D/a.c" -o "$D/a.o" || exit 1; done && "$1/vlink" "$D/a.o" -o "$D/a" --entry=main' sh "$BUILD"]=])
 
 # work/spec is made by generic.spec, and the examples rendered into it by generic.cxx-spec-render
 vcc_test_properties(generic.spec PROPERTIES FIXTURES_SETUP spec)

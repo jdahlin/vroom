@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Generate src/driver/predef-data-cxx.h: clang++'s predefined macros as a
+"""Generate src/include/frontend/pp/predef-data-cxx.h: clang++'s predefined macros as a
 difference from clang's C ones, per target and C++ standard.
 
   src/tools/gen-cxxpredef.py [CLANG]     (default clang-23)
 
-driver/predef.cpp appends the C base table (predef-data.h, predef-data-x86.h)
+vroom/predefined-macros.cpp appends the C base table (predef-data.h, predef-data-x86.h)
 and then, for a C++ job, the entry for its target and -std: #undef lines for
 macros C has and C++ does not, #define lines for the new or changed ones.
 The C side is clang's default C standard (gnu17), so __STDC_VERSION__ is
@@ -17,7 +17,7 @@ import os, subprocess, sys
 
 CLANG = sys.argv[1] if len(sys.argv) > 1 else "clang-23"
 CLANGXX = CLANG.replace("clang", "clang++", 1)
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "driver", "predef-data-cxx.h")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "include", "frontend", "pp", "predef-data-cxx.h")
 TARGETS = [("pp::PpLinuxX8664", "x86_64-linux-gnu"), ("pp::PpLinuxAarch64", "aarch64-linux-gnu"),
            ("pp::PpDarwin", "arm64-apple-macos14"), ("pp::PpWin64", "x86_64-w64-mingw32"),
            ("MsvcPredefTarget", "x86_64-pc-windows-msvc"),
@@ -27,7 +27,7 @@ PROLOGUE = """#pragma once
 #include <array>
 #include "frontend/pp/pp.h"
 
-namespace driver
+namespace pp
 {
 
 /* x86_64-pc-windows-msvc as a target of the table, after pp.h's targets */
@@ -88,7 +88,7 @@ def main():
         f.write(PROLOGUE)
         for tgt, std, gnu, d, ne, nr in rows:
             f.write(f"\t{{ .target = {tgt}, .standard = {std}, .gnu = {gnu}, .delta = \"{d}\", .no_exceptions = \"{ne}\", .no_rtti = \"{nr}\" }},\n")
-        f.write("});\n\n} // namespace driver\n")
+        f.write("});\n\n} // namespace pp\n")
     print(f"wrote {OUT}: {len(rows)} entries")
 
 

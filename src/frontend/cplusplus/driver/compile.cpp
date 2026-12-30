@@ -1,6 +1,7 @@
 /* compile.cpp: one C++ translation unit for the driver (parse, analyse, lower, write). */
 module;
 
+#include <optional>
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
@@ -31,7 +32,7 @@ extern "C++" {
  * off (clang's -undef) and the driver's text is its command line, so C and
  * C++ see the same macros and headers.  The options that change how the
  * front end reads the file, and its developer outputs (-fcxx-dump=,
- * dump/dump.h), it reads itself from o->arguments.
+ * dump/dump.h), come in o->options.
  */
 
 namespace cplusplus
@@ -40,8 +41,23 @@ namespace cplusplus
 static bool compile_write(int fd, const OwnedBuffer &b);
 
 /* the implementation's choices for the target the driver compiles for */
-static ImplementationDefinedBehavior
-compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
+static void message_say(const CompileOptions *o, common::MessageLevel level,
+                        const char *text)
+{
+    if (o->messages)
+        o->messages->take(o->messages->context, {.level = level, .text = text});
+    else
+        dprintf(o->errfd, "vcc: %s: %s\n",
+                level == common::MessageLevel::Note ? "note" : "error", text);
+}
+
+static void error_say(const CompileOptions *o, const char *text)
+{
+    message_say(o, common::MessageLevel::Error, text);
+}
+
+static ImplementationDefinedBehavior compile_behavior(const CompileOptions *o,
+                                                      const cc::Options *co)
 {
     StandardEdition edition = StandardEdition::Cplusplus17;
     switch (o->edition) {
@@ -153,8 +169,7 @@ static void compile_search_path(const pp::Opts *s, PreprocessorOptions &pp)
    those it defines itself without its predefined ones ([cpp.predefined]/1:
    __cplusplus, __STDC* ...), which would be redefinitions; the rest as the
    command line */
-static void compile_predefines(const CplusplusCompileOptions *o,
-                               PreprocessorOptions &pp)
+static void compile_predefines(const CompileOptions *o, PreprocessorOptions &pp)
 {
     const char *s = o->predefines, *end = s + o->predefines_length;
     const char *builtin_end = s + o->search->predef_cmdl;
@@ -361,7 +376,7 @@ struct LeadingPart {
    preprocessor, what the front end has in effect at an #include, of the unit
    or of an -include file (pp::PrefixWithin) */
 struct PrefixReached {
-    const CplusplusCompileOptions *options;
+    const CompileOptions *options;
     TokenStream &tokens;
     /* the braces open after the tokens below `counted`: each as what a
        declaration in them has of it */
@@ -594,7 +609,7 @@ struct PrefixReached {
    main file it names entered behind them.  After an error in them nothing
    is analysed here, and the translation unit's analysis does all of it, as
    without a boundary.  false: the main file cannot be read (reported) */
-static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
+static bool leading_part(const CompileOptions *o, pp::Context *p,
                          TokenStream &tokens, DiagnosticConsumer &diagnostics,
                          Parse &parse, Reporter &reporter,
                          sema::Analysis &analysis, LeadingPart &part,
@@ -671,7 +686,9 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
         main.text_length = o->text_length;
     }
     if (!pp::main_enter(p, main)) {
-        dprintf(o->errfd, "vcc: error: cannot read %s\n", part.path);
+        std::array<char, 4352> text;
+        snprintf(text.data(), text.size(), "cannot read %s", part.path);
+        error_say(o, text.data());
         return false;
     }
     tokens.resume();
@@ -689,7 +706,7 @@ static bool older_than_cplusplus20(int edition)
    there after an error); the developer outputs of the parse or of the
    analysis on out */
 static int
-analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
+analyse_translation_unit(const CompileOptions *o, pp::Context *p,
                          const cc::Options *co, const DumpRequest &request,
                          TokenStream &tokens, DiagnosticConsumer &diagnostics,
                          common::Buffer *out, Optional<cc::Unit &> &lowered)
@@ -735,12 +752,13 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
     const bool notes = tokens.files.behavior.analysis_notes;
     if (diagnostics.fatal_count || (syntax_errors && (co->emit || claims))) {
         if (notes)
-            dprintf(o->errfd, "vcc: note: not analysed after syntax errors\n");
+            message_say(o, common::MessageLevel::Note,
+                        "not analysed after syntax errors");
         return 1;
     }
     if (syntax_errors && notes)
-        dprintf(o->errfd,
-                "vcc: note: analysed what parsed, after syntax errors\n");
+        message_say(o, common::MessageLevel::Note,
+                    "analysed what parsed, after syntax errors");
     /* (the parser's messages before the analysis's) */
     diag::fatal_returns_set(pp::diagnostics(p));
     reporter.messages(diagnostics);
@@ -807,151 +825,95 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
     return 0;
 }
 
-/* the number in decimal at the start of s (an option's value) */
-static uint64_t decimal_at(const char *s)
+void outputs_help_print(common::Buffer &text)
 {
-    /* (strtoul's end, which no caller reads) */
-    char unread = 0;
-    char *end = &unread;
-    return strtoul(s, &end, 10);
+    dump_help(&text);
 }
 
-size_t limit_name_length(const char *argument)
+/* the outputs named in `list`; false after an error */
+static bool outputs_read(const CompileOptions *o, std::string_view list,
+                         DumpRequest &request)
 {
-    constexpr std::array<std::string_view, 3> names{
-        "-ftemplate-depth", "-fconstexpr-depth", "-fconstexpr-steps"};
-    for (std::string_view name : names)
-        if (!strncmp(argument, name.data(), name.size()) &&
-            (argument[name.size()] == '=' ||
-             (argument[name.size()] == '-' && name == names[0])))
-            return name.size();
-    return 0;
+    std::string_view bad;
+    if (dump_request_parse(list, request, bad))
+        return true;
+    std::array<char, 1024> text;
+    snprintf(text.data(), text.size(),
+             "unknown output '%.*s' in -fcxx-dump=%.*s "
+             "(-fcxx-dump=help lists them)",
+             static_cast<int>(bad.size()), bad.data(),
+             static_cast<int>(list.size()), list.data());
+    error_say(o, text.data());
+    return false;
 }
 
-bool limit_value(const char *argument, uint32_t &limit)
+/* what the options change in the edition's and the target's behavior */
+static void language_apply(const FrontEndOptions &options,
+                           ImplementationDefinedBehavior &behavior)
 {
-    const char *digit = argument + limit_name_length(argument) + 1;
-    uint32_t radix = 10;
-    if (digit[0] == '0' && digit[1]) {
-        const char mark = static_cast<char>(digit[1] | 0x20);
-        radix = 8;
-        digit += 1;
-        if (mark == 'x')
-            radix = 16;
-        else if (mark == 'b')
-            radix = 2;
-        if (mark == 'x' || mark == 'b' || mark == 'o')
-            digit += 1;
-    }
-    if (!*digit)
+    if (options.microsoft_compatibility)
+        behavior.microsoft_extensions = behavior.microsoft_compatibility = true;
+    if (options.microsoft_extensions)
+        behavior.microsoft_extensions = *options.microsoft_extensions;
+    if (options.declspec)
+        behavior.declspec_keyword = *options.declspec;
+    if (options.blocks)
+        behavior.blocks = *options.blocks;
+    if (options.trigraphs)
+        behavior.trigraphs = *options.trigraphs;
+    if (options.dollar_in_identifiers)
+        behavior.dollar_in_identifier = *options.dollar_in_identifiers;
+    if (options.char8_type)
+        behavior.char8_t_keyword = *options.char8_type;
+    if (options.aligned_new)
+        behavior.aligned_new = *options.aligned_new;
+    if (options.sized_deallocation)
+        behavior.sized_deallocation = *options.sized_deallocation;
+    if (options.uninstantiated_templates_checked)
+        behavior.check_uninstantiated_templates =
+            *options.uninstantiated_templates_checked;
+    if (!options.operator_names)
+        behavior.operator_names = false;
+    if (options.matrix_types)
+        behavior.enable_matrix = true;
+    behavior.address_field_padding = options.address_field_padding;
+    behavior.new_checked = options.new_checked;
+    behavior.vector_conversions = options.vector_conversions;
+    if (options.template_depth)
+        behavior.template_depth = *options.template_depth;
+    if (options.constexpr_depth)
+        behavior.constexpr_depth = *options.constexpr_depth;
+    if (options.constexpr_steps)
+        behavior.constexpr_steps = *options.constexpr_steps;
+    behavior.analysis_statistics = options.analysis_statistics;
+    behavior.analysis_notes = options.analysis_notes;
+}
+
+/* what the front end's own options (compile.h) change in behavior and settings,
+   and the outputs they ask for; false after an error */
+static bool options_apply(const CompileOptions *o,
+                          ImplementationDefinedBehavior &behavior,
+                          DiagnosticOptions &settings, DumpRequest &r)
+{
+    const FrontEndOptions &options = *o->options;
+    if (!options.outputs.empty() && !outputs_read(o, options.outputs, r))
         return false;
-    uint64_t value = 0;
-    for (; *digit; digit++) {
-        const auto one = static_cast<uint32_t>(common::hex_digit_value(*digit));
-        if (one >= radix)
-            return false;
-        value = value * radix + one;
-        if (value > UINT32_MAX)
-            return false;
-    }
-    limit = static_cast<uint32_t>(value);
-    return true;
-}
-
-/* the front end's own options (compile.h): what they change in behavior
-   and settings, the outputs they ask for; false after an error on errfd */
-static bool compile_arguments(const CplusplusCompileOptions *o,
-                              ImplementationDefinedBehavior &behavior,
-                              DiagnosticOptions &settings, DumpRequest &r)
-{
-    for (const auto *argument :
-         common::vspan(o->arguments, o->argument_count)) {
-        const char *a = argument;
-        const char *bad = "";
-        if (!strncmp(a, "-fcxx-dump=", 11)) {
-            if (!strcmp(a + 11, "help")) {
-                OwnedBuffer help;
-                dump_help(help.get());
-                if (write(o->errfd, help.data(), help.size()) < 0)
-                    return false;
-                return false;
-            }
-            if (!dump_request_parse(a + 11, r, &bad)) {
-                dprintf(o->errfd,
-                        "vcc: error: unknown output '%s' in %s "
-                        "(-fcxx-dump=help lists them)\n",
-                        bad, a);
-                return false;
-            }
-        } else if (!strcmp(a, "-fcxx-phase4-diagnostics-only"))
-            r.phase4_diagnostics_only = true;
-        else if (!strcmp(a, "-fcxx-debug-fallbacks"))
-            r.debug_fallbacks = true;
-        else if (!strcmp(a, "-fcxx-analysis-statistics"))
-            behavior.analysis_statistics = true;
-        else if (!strcmp(a, "-fcxx-analysis-notes"))
-            behavior.analysis_notes = true;
-        else if (!strncmp(a, "-fcxx-speculation-limit=", 24))
-            r.speculation_limit = static_cast<uint32_t>(decimal_at(a + 24));
-        else if (!strncmp(a, "-fcxx-", 6)) {
-            dprintf(o->errfd, "vcc: error: unknown argument: '%s'\n", a);
-            return false;
-        } else if (!strncmp(a, "-fsanitize-address-field-padding=", 33))
-            behavior.address_field_padding = decimal_at(a + 33) > 0;
-        else if (!strcmp(a, "-faligned-new") ||
-                 !strcmp(a, "-faligned-allocation"))
-            behavior.aligned_new = true;
-        else if (!strcmp(a, "-fno-aligned-new") ||
-                 !strcmp(a, "-fno-aligned-allocation"))
-            behavior.aligned_new = false;
-        else if (!strcmp(a, "-fsized-deallocation"))
-            behavior.sized_deallocation = true;
-        else if (!strcmp(a, "-fno-sized-deallocation"))
-            behavior.sized_deallocation = false;
-        else if (!strcmp(a, "-fcheck-uninstantiated-templates") ||
-                 !strcmp(a, "-fno-check-uninstantiated-templates"))
-            behavior.check_uninstantiated_templates = a[2] == 'c';
-        /* (the driver refused a value that is none) */
-        else if (!strncmp(a, "-ftemplate-depth", 16))
-            limit_value(a, behavior.template_depth);
-        else if (!strncmp(a, "-fconstexpr-depth", 17))
-            limit_value(a, behavior.constexpr_depth);
-        else if (!strncmp(a, "-fconstexpr-steps", 17))
-            limit_value(a, behavior.constexpr_steps);
-        else if (!strcmp(a, "-fms-extensions"))
-            behavior.microsoft_extensions = true;
-        else if (!strcmp(a, "-fno-ms-extensions"))
-            behavior.microsoft_extensions = false;
-        else if (!strcmp(a, "-fms-compatibility"))
-            behavior.microsoft_extensions = behavior.microsoft_compatibility =
-                true;
-        else if (!strcmp(a, "-fblocks") || !strcmp(a, "-fno-blocks"))
-            behavior.blocks = a[2] == 'b';
-        else if (!strcmp(a, "-fenable-matrix"))
-            behavior.enable_matrix = true;
-        else if (!strcmp(a, "-fdeclspec") || !strcmp(a, "-fno-declspec"))
-            behavior.declspec_keyword = a[2] == 'd';
-        else if (!strcmp(a, "-fchar8_t") || !strcmp(a, "-fno-char8_t"))
-            behavior.char8_t_keyword = a[2] == 'c';
-        else if (!strcmp(a, "-trigraphs") || !strcmp(a, "-ftrigraphs") ||
-                 !strcmp(a, "-fno-trigraphs"))
-            behavior.trigraphs = strcmp(a, "-fno-trigraphs") != 0;
-        else if (!strcmp(a, "-fdollars-in-identifiers") ||
-                 !strcmp(a, "-fno-dollars-in-identifiers"))
-            behavior.dollar_in_identifier = a[2] == 'd';
-        else if (!strcmp(a, "-fno-operator-names"))
-            behavior.operator_names = false;
-        else if (!strcmp(a, "--pedantic"))
-            settings.parse("-pedantic");
-        else if (!strcmp(a, "--pedantic-errors"))
-            settings.parse("-pedantic-errors");
-        else
-            settings.parse(a);
-        if (!strncmp(a, "-Wthread-safety", 15) ||
-            !strncmp(a, "-Werror=thread-safety", 21) ||
-            !strcmp(a, "-Weverything"))
+    language_apply(options, behavior);
+    r.phase4_diagnostics_only = options.only_lexical_diagnostics;
+    r.debug_fallbacks = options.parser_fallbacks;
+    r.speculation_limit = options.speculation_limit.value_or(0);
+    for (const diag::WarningChoice &choice : options.warnings) {
+        settings.add(choice);
+        /* (turned on by any of them: which analysis is made, not what is said) */
+        const bool is_on = choice.state == diag::WarningState::On ||
+                           choice.state == diag::WarningState::Error;
+        if (is_on && (choice.group.starts_with("thread-safety") ||
+                      choice.group == "everything"))
             behavior.thread_safety = true;
     }
+    settings.no_warnings = options.warnings_off;
+    if (options.pedantic_errors)
+        settings.pedantic = settings.pedantic_errors = true;
     /* the outputs of one phase: each takes the translation unit as far as
        its phase, and parser-tokens stops before the parse */
     DumpPhase phase = r.phase();
@@ -960,14 +922,13 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
         one.outputs = r.outputs & (1u << i);
         if (one.outputs && one.phase() != phase &&
             one.phase() != DumpPhase::None) {
-            dprintf(o->errfd, "vcc: error: -fcxx-dump= asks for outputs of "
-                              "different phases\n");
+            error_say(o, "-fcxx-dump= asks for outputs of different phases");
             return false;
         }
     }
     if (r.has(DumpOutput::ParserTokens) &&
         r.outputs != (1u << static_cast<uint32_t>(DumpOutput::ParserTokens))) {
-        dprintf(o->errfd, "vcc: error: -fcxx-dump=parser-tokens goes alone\n");
+        error_say(o, "-fcxx-dump=parser-tokens goes alone");
         return false;
     }
     return true;
@@ -988,7 +949,7 @@ static bool compile_write(int fd, const OwnedBuffer &b)
 }
 
 /* the main file's bytes, when the driver read them already */
-static void compile_main_text(const CplusplusCompileOptions *o,
+static void compile_main_text(const CompileOptions *o,
                               PreprocessorOptions &options)
 {
     options.main_from_memory = false;
@@ -1000,8 +961,7 @@ static void compile_main_text(const CplusplusCompileOptions *o,
 }
 
 /* Pass: configure preprocessor options (predefines, search path). */
-static void pass_preprocess_configure(const CplusplusCompileOptions *o,
-                                      pp::Context *p,
+static void pass_preprocess_configure(const CompileOptions *o, pp::Context *p,
                                       PreprocessorOptions &options)
 {
     options.predefined_macros = false;
@@ -1015,22 +975,20 @@ static void pass_preprocess_configure(const CplusplusCompileOptions *o,
         options.embed_directories.append(embed_directory);
 }
 
-static int compile(const CplusplusCompileOptions *o, pp::Context *p,
-                   const cc::Options *co)
+int compile(const CompileOptions *o, pp::Context *p, const cc::Options *co)
 {
     if (co->target != pp::PpLinuxAarch64 && co->target != pp::PpDarwin &&
         co->target != pp::PpLinuxX8664 && co->target != pp::PpWin64 &&
         co->target != pp::PpWasm32 && co->target != pp::PpWasm64 &&
         co->target != pp::PpWinArm64) {
-        dprintf(o->errfd, "vcc: error: C++ is not compiled for this target "
-                          "yet\n");
+        error_say(o, "C++ is not compiled for this target yet");
         return 1;
     }
     /* analysed, not lowered: MinGW's names are Itanium's on Windows' calling
        convention, which the lowering does not have together */
     if (co->emit && co->target == pp::PpWin64 && !co->microsoft_abi) {
-        dprintf(o->errfd, "vcc: error: C++ code is not generated for this "
-                          "target yet (-fsyntax-only analyses it)\n");
+        error_say(o, "C++ code is not generated for this target yet "
+                     "(-fsyntax-only analyses it)");
         return 1;
     }
     OwnedObject<DiagnosticOptions> settings_object;
@@ -1039,7 +997,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
         compile_behavior(o, co));
     ImplementationDefinedBehavior &behavior = *behavior_object;
     DumpRequest request;
-    if (!compile_arguments(o, behavior, settings, request))
+    if (!options_apply(o, behavior, settings, request))
         return 1;
     behavior.pedantic_errors = settings.pedantic_errors;
     OwnedBuffer out, messages;
@@ -1080,9 +1038,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
             TokenStream &tokens = *tokens_object;
             tokens.read_c_preprocessor(*p);
             tokens.follows_modules = behavior.has(LanguageFeature::Modules);
-            tokens.modules.configure(
-                {o->arguments, static_cast<size_t>(o->argument_count)},
-                o->directory, o->edition);
+            tokens.modules.configure(o->options->modules, o->directory,
+                                     o->edition);
             if (request.has(DumpOutput::ParserTokens))
                 dump_parser_tokens(request, files, tokens, diagnostics,
                                    out.get());
@@ -1099,18 +1056,6 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     return status;
 }
 
-int compile_pipeline(const CplusplusCompileOptions *o, pp::Context *p,
-                     const cc::Options *co)
-{
-    return compile(o, p, co);
-}
-
 } // namespace cplusplus
-
-int cplusplus_compile(const CplusplusCompileOptions *o, pp::Context *p,
-                      const cc::Options *co)
-{
-    return cplusplus::compile_pipeline(o, p, co);
-}
 
 } // extern "C++"

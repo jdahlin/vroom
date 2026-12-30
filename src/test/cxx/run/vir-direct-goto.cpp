@@ -1,5 +1,4 @@
-// -fvir-cxx=only: goto forwards and backwards ([stmt.goto])
-//% flags -fvir-cxx=only
+//: goto forwards and backwards ([stmt.goto])
 [[gnu::noinline]] int sum(int n)
 {
     int total = 0;

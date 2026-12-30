@@ -1,5 +1,4 @@
 // pblendvb: the second operand's byte where the mask's high bit is set
-//% flags -fvir-cxx=only
 #ifdef __x86_64__
 #include <smmintrin.h>
 __attribute__((target("sse4.1"))) int main()

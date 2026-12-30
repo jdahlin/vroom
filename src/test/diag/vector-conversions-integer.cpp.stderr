@@ -1,0 +1,4 @@
+vector-conversions-integer.cpp:10:35: error: cannot initialize return object of type '__attribute__((__vector_size__(4 * sizeof(float)))) float' with an lvalue of type '__attribute__((__vector_size__(4 * sizeof(int)))) int' [dcl.init]
+   10 | floats mixed(ints value) { return value; }
+      |                                   ^
+1 error generated.

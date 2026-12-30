@@ -2,7 +2,7 @@
 
 One page per diagnostic id (`-fdiagnostics-show-id` shows a diagnostic's id; it is clang's
 name for the diagnostic or a `vcc_*` one).  `vcc --explain ID` prints the page;
-`src/tools/gen-explain.py` compiles the pages into `src/driver/explain-pages.h` (no files are
+`src/tools/gen-explain.py` compiles the pages into `src/command/clang-explain-pages.h` (no files are
 read at run time), and `vtest explain` checks every page: its `c wrong` example must
 give exactly that id, its `c fixed` example must not, and must compile without errors.
 

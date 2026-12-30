@@ -30,7 +30,7 @@ namespace
 /* the fixture: the checkout and the v++ beside this vtest */
 struct ContractsContext {
     char *root = nullptr;
-    char *vxx = nullptr;
+    char *vcc = nullptr;
 };
 
 Host suite_host;
@@ -46,7 +46,7 @@ const char *workspace_up(FixtureFrame &, ContractsContext &c)
         if (slash)
             *slash = 0;
     }
-    c.vxx = text_format("%s/v++", self.data());
+    c.vcc = text_format("%s/vcc", self.data());
     return nullptr;
 }
 
@@ -142,12 +142,12 @@ char *judge_constexpr(ContractsContext *c, const char *target)
     char *output = nullptr;
     char *command =
         text_format("%s --target=%s -std=c23 -fsyntax-only %s/constant-valid.c",
-                    c->vxx, target, dir);
+                    c->vcc, target, dir);
     if (command_run(command, true, &output))
         return text_format("constant-valid.c: %s", output);
     free(command);
     command = text_format(
-        "%s --target=%s -std=c23 -fsyntax-only %s/constant-reject.c", c->vxx,
+        "%s --target=%s -std=c23 -fsyntax-only %s/constant-reject.c", c->vcc,
         target, dir);
     int status = command_run(command, true, &output);
     char *lines = error_lines(output, "constant-reject.c", "error:");
@@ -157,7 +157,7 @@ char *judge_constexpr(ContractsContext *c, const char *target)
     free(command);
     command =
         text_format("%s --target=%s -std=c23 -fsyntax-only %s/vector-reject.c",
-                    c->vxx, target, dir);
+                    c->vcc, target, dir);
     status = command_run(command, true, &output);
     lines = error_lines(
         output, "vector-reject.c",
@@ -168,7 +168,7 @@ char *judge_constexpr(ContractsContext *c, const char *target)
     free(command);
     command =
         text_format("%s --target=%s -std=c23 -S %s/switch-large-reject.c -o %s",
-                    c->vxx, target, dir, port::NULL_DEVICE);
+                    c->vcc, target, dir, port::NULL_DEVICE);
     status = command_run(command, true, &output);
     if (!status ||
         count_of(output, "wide integer constant is not representable in this "
@@ -176,7 +176,7 @@ char *judge_constexpr(ContractsContext *c, const char *target)
         return text_format("unsupported contract mismatch: %s", output);
     free(command);
     for (const char *name : {"runtime-to-float.c", "runtime-from-float.c"}) {
-        command = text_format("%s --target=%s -std=c23 -S %s/%s -o %s", c->vxx,
+        command = text_format("%s --target=%s -std=c23 -S %s/%s -o %s", c->vcc,
                               target, dir, name, port::NULL_DEVICE);
         if (command_run(command, true, &output))
             return text_format("%s: %s", name, output);
@@ -224,7 +224,7 @@ char *judge_replay(ContractsContext *c, const char *target)
         fclose(f);
         char *assembly = text_format("%s/%d.s", directory, i);
         char *command = text_format("%s --target=%s -std=c23 -S %s -o %s",
-                                    c->vxx, target, source, assembly);
+                                    c->vcc, target, source, assembly);
         char *output = nullptr;
         if (command_run(command, true, &output))
             problem = text_format("tu%d: %s", i, output);
@@ -255,7 +255,7 @@ char *judge_replay(ContractsContext *c, const char *target)
             else
                 setenv(variable, "1", 1);
         }
-        char *command = text_format("%s --batch %s -j 1 -C %s", c->vxx,
+        char *command = text_format("%s --batch %s -j 1 -C %s", c->vcc,
                                     jobs_path, directory);
         char *output = nullptr;
         if (command_run(command, true, &output))
@@ -292,7 +292,7 @@ char *judge_extint(ContractsContext *c, const char *target)
           .fails = true}}};
     for (const Mode &m : modes) {
         char *command = text_format("%s --target=%s %s -fsyntax-only %s",
-                                    c->vxx, target, m.flags, file);
+                                    c->vcc, target, m.flags, file);
         char *output = nullptr;
         int status = command_run(command, true, &output);
         if ((status != 0) != m.fails)
@@ -344,7 +344,7 @@ char *judge_c90(ContractsContext *c, const char *target)
         char *output = nullptr;
         /* token pasting must use the language mode's token boundaries */
         char *command =
-            text_format("%s %s -E -P %s/paste.c", c->vxx, flags, fixture);
+            text_format("%s %s -E -P %s/paste.c", c->vcc, flags, fixture);
         int status = command_run(command, false, &output);
         if ((status == 0) != (m.digraphs != 0))
             problem = text_format("%s: paste.c exit %d, digraphs %d",
@@ -354,7 +354,7 @@ char *judge_c90(ContractsContext *c, const char *target)
         if (!problem) {
             command = text_format(
                 "%s %s -E -P -x c - -I %s \"-DCMD(x,y)=x %%:%%: y\" < %s",
-                c->vxx, flags, fixture, stdin_path);
+                c->vcc, flags, fixture, stdin_path);
             status = command_run(command, true, &output);
             const char *want = "\"1 %:%: 2\"";
             if (m.digraphs)
@@ -367,7 +367,7 @@ char *judge_c90(ContractsContext *c, const char *target)
         }
         if (!problem) {
             char *reference = text_format("%s/%s.s", directory, m.key);
-            command = text_format("%s %s -S %s/modes.c -o %s", c->vxx, flags,
+            command = text_format("%s %s -S %s/modes.c -o %s", c->vcc, flags,
                                   fixture, reference);
             if (command_run(command, true, &output))
                 problem = text_format("%s: modes.c: %s", m.standard, output);
@@ -389,7 +389,7 @@ char *judge_c90(ContractsContext *c, const char *target)
                         directory, turn, m.key);
         fclose(out);
         char *command =
-            text_format("%s --batch %s -j 4 -C %s", c->vxx, jobs_path, fixture);
+            text_format("%s --batch %s -j 4 -C %s", c->vcc, jobs_path, fixture);
         char *output = nullptr;
         if (command_run(command, true, &output))
             problem = text_format("batch: %s", output);

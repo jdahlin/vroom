@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""doc/diag/ID.md -> src/driver/explain-pages.h, the pages `vcc --explain ID` prints.
+"""doc/diag/ID.md -> src/command/clang-explain-pages.h, the pages `vcc --explain ID` prints.
 
   src/tools/gen-explain.py [--check]
 
@@ -11,7 +11,7 @@ import os, re, sys
 
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))	# src/tools/ -> the checkout
 DOCS = f'{R}/doc/diag'
-OUT = f'{R}/src/driver/explain-pages.h'
+OUT = f'{R}/src/command/clang-explain-pages.h'
 
 
 def cstr(s):
@@ -42,7 +42,7 @@ def render():
            '''#pragma once
 #include <array>
 
-namespace driver
+namespace command::clang
 {
 
 /* a diagnostic id and its page (Markdown) */
@@ -52,7 +52,7 @@ struct ExplainPage {
 inline constexpr auto explain_pages = std::to_array<ExplainPage>({''']
     for i, t in pages():
         out.append(f'{{ .id="{i}",\n\t.text={cstr(t)} }},')
-    out.append('});\n\n} // namespace driver')
+    out.append('});\n\n} // namespace command::clang')
     return '\n'.join(out) + '\n'
 
 

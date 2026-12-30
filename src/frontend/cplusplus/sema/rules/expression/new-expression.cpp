@@ -465,7 +465,9 @@ Checked ExpressionRules::describe_allocation(Location at, Function function,
         return known;
     if (parameters.exception_state() != ExceptionState::Known)
         return exception_unknown(at, function);
-    form.may_be_null = !form.reserved && parameters.non_throwing();
+    /* [ext:gnu_check_new] */
+    form.may_be_null =
+        !form.reserved && (parameters.non_throwing() || context.checks_new());
     return done;
 }
 

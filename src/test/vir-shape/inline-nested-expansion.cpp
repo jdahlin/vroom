@@ -6,7 +6,7 @@
 // ROW: none
 // TARGETS: x64 a64
 // STAGE: redundant-extensions
-// FLAGS: -fvir-cxx=only
+// FLAGS:
 // CHECK: _Z3topPi: call @\S*Level
 // CHECK: _Z5shortPi: store
 // CHECK-NOT: _Z5shortPi: call

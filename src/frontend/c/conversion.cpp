@@ -146,6 +146,27 @@ cc::AstQualifiedType node_promoted_type(cc::Context *c, uint32_t n)
     return t;
 }
 
+/* whether a vector becomes another type of the same size
+   (-flax-vector-conversions=) */
+static bool vector_bits_convert(cc::Context *c, cc::AstQualifiedType from,
+                                cc::AstQualifiedType to)
+{
+    const cc::AstQualifiedType x = cc::type_at(c, from)->base;
+    const cc::AstQualifiedType y = cc::type_at(c, to)->base;
+    if (cc::type_is_compatible(c, x, y))
+        return true;
+    switch (c->o->vector_conversions) {
+    case frontend::VectorConversions::All:
+        return true;
+    case frontend::VectorConversions::Integer:
+        return cc::type_kind_is_integer(cc::type_kind(c, x)) &&
+               cc::type_kind_is_integer(cc::type_kind(c, y));
+    case frontend::VectorConversions::None:
+        return false;
+    }
+    return false;
+}
+
 int conversion_cast_kind(cc::Context *c, cc::AstQualifiedType from,
                          cc::AstQualifiedType to, uint32_t n)
 {
@@ -200,6 +221,8 @@ int conversion_cast_kind(cc::Context *c, cc::AstQualifiedType from,
         if ((cc::type_is_bool_vector(c, to) ||
              cc::type_is_bool_vector(c, from)) &&
             !cc::type_is_compatible(c, to, from))
+            return -1;
+        if (!vector_bits_convert(c, from, to))
             return -1;
         return cc::AstCastNop;
     }
