@@ -5,3 +5,4 @@ vbuild
 clang
 GNU
 WebAssembly
+MinGW

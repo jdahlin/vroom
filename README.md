@@ -37,8 +37,6 @@ As of 2026-12-27. Checked by compiling for each target with `main`, and against 
 
 ### Platforms
 
-<!-- --8<-- [start:platforms] -->
-
 | Target | C | C++ | Exceptions in C++ | `v++` links | Tested in CI |
 | --- | :---: | :---: | :---: | :---: | --- |
 | **Linux x86-64** | ✅ | ✅ | ✅ | ✅ | all suites, plus ASan and TSan |
@@ -63,10 +61,6 @@ Where `v++` does not link, compile with `-c` and use the platform's linker.
 
 vroom itself builds on Linux (glibc and musl), macOS arm64 and Windows x86-64, with clang, GCC, Apple's clang or MSVC.
 
-<!-- --8<-- [end:platforms] -->
-
-<!-- --8<-- [start:standards] -->
-
 ### C++ standards
 
 Written for C++20, the default. ✅ compiles and runs, ❌ is refused with an error.
@@ -74,16 +68,16 @@ Written for C++20, the default. ✅ compiles and runs, ❌ is refused with an er
 | Standard | Works | Does not work yet |
 | --- | --- | --- |
 | **C++11** | ✅ lambdas, `auto`, move semantics, variadic templates, `constexpr`, `thread_local`, exceptions, user-defined literals | |
-| **C++14** | ✅ generic lambdas, return type deduction, variable templates, loops in `constexpr` | ❌ defining a function with `throw(int)` (C++14 and older) |
+| **C++14** | ✅ generic lambdas, return type deduction, variable templates, loops in `constexpr` | |
 | **C++17** | ✅ structured bindings, `if constexpr`, fold expressions, class template argument deduction, guaranteed elision, inline variables | |
-| **C++20** | ✅ concepts, `<=>`, coroutines, `consteval`, `constinit`, class-type template parameters, `std::vector` in `constexpr`, `<ranges>`, `<format>` | ❌ modules and header units |
+| **C++20** | ✅ concepts, `<=>`, coroutines, `consteval`, `constinit`, class-type template parameters, `std::vector` in `constexpr`, `<ranges>`, `<format>`, named modules | ❌ header units |
 | **C++23** | ✅ explicit object parameters, `if consteval`, multidimensional `[]`, static `operator()`, `auto(x)`, `[[assume]]`, `<expected>`, `<print>`, `<generator>` | ❌ `import std` |
-| **C++26** | ✅ pack indexing, structured binding packs, `= delete("reason")`, `constexpr` placement new, `#embed` | ❌ `_` as a placeholder, structured bindings as conditions, expansion statements, contracts, reflection |
+| **C++26** | ✅ pack indexing, structured binding packs, `= delete("reason")`, `constexpr` placement new, `_` as a placeholder, `#embed` | ❌ structured bindings as conditions, expansion statements, contracts, reflection |
 
 - **How this was checked:** one or more small programs per row, run at `-O0` and `-O2` next to clang 23. They show that a feature works, not that every corner of it does. Contracts and reflection fail in clang 23 too.
 - **Against clang's own tests:** all 1,017 of its C++20 conformance test runs that we use (`CXX`, `SemaCXX`, `SemaTemplate`) agree with clang on which lines are errors.
 - **Older editions:** C++98 to C++17 are accepted, but where their rules differ from C++20's, only some of the differences are followed.
-- **Standard library:** `v++` uses the system's. Of 81 headers tried with libstdc++ 15 and libc++ 23, every one that clang compiles works in C++17, C++20 and C++23. In C++26 mode, `<ranges>` and headers that include it fail.
+- **Standard library:** `v++` uses the system's. Of 108 headers tried with libstdc++ 15 and 59 with libc++ 23, every one that clang compiles works in C++17, C++20, C++23 and C++26.
 
 ### C standards
 
@@ -91,11 +85,7 @@ C89 to C23, with most GNU extensions.
 
 Code that `v++` does not handle is meant to be a compile error that says why. Known exceptions, where it gives wrong code or ignores something silently, are in the [issues labelled `bug`](https://github.com/jdahlin/vroom/issues?q=is%3Aopen+label%3Abug).
 
-<!-- --8<-- [end:standards] -->
-
 ### Common options
-
-<!-- --8<-- [start:options] -->
 
 Many options are accepted so that build systems keep working, without doing anything yet. ✅ has the effect it has in clang, 🟡 in part, ⚠️ does nothing and `v++` warns about it, ❌ does nothing and nothing says so.
 
@@ -115,11 +105,11 @@ Many options are accepted so that build systems keep working, without doing anyt
 | `-fstack-clash-protection`, `-ftrapv`, `-fzero-call-used-regs=` | ⚠️ | |
 | `-mbranch-protection=` | ⚠️ | arm64; an error on x86-64 |
 | **Optimization** | | |
-| `-O0` to `-O3`, `-Oz` | ✅ | `-O3` is `-O2` |
+| `-O0` to `-O3`, `-Oz` | ✅ | `-O3` runs the passes of `-O2` and inlines larger functions |
 | `-Os` | 🟡 | same size as `-O2` in the samples tried |
 | `-march=`, `-mavx2` and similar | ✅ | `-mtune=` changed nothing in the samples tried |
 | `-ffast-math` | 🟡 | defines the macros; no faster code in the samples tried |
-| `-Ofast` | 🟡 | the same as `-O3`, without `-ffast-math` |
+| `-Ofast` | 🟡 | `-O3` with `-ffast-math` |
 | `-flto`, `-flto=thin` | ✅ | on Linux; elsewhere it writes ordinary objects, with a warning |
 | `-fprofile-generate`, `-fprofile-use=` | ⚠️ | no profile is written or read |
 | `-fwrapv`, `-fno-strict-aliasing`, `-fno-builtin` | ✅ | |
@@ -152,11 +142,7 @@ Many options are accepted so that build systems keep working, without doing anyt
 - **Unknown options:** an unknown `-f` or `-m` option is an error, and an unknown `-W` option a warning, as in clang.
 - **How this was checked:** 2026-12-28 on x86-64 Linux, by running small programs or comparing the generated code with and without the option, not by looking at which options the driver knows. arm64 was checked for a few code generation options only, and macOS and Windows not at all.
 
-<!-- --8<-- [end:options] -->
-
 ### Programs it builds
-
-<!-- --8<-- [start:programs] -->
 
 Each is a [vcpkg](https://vcpkg.io) port built by `v++` on x86-64 Linux. The results are from the pull request that recorded them. These builds are slow, so CI does not run them.
 
@@ -179,23 +165,13 @@ The package tests also cover SQLite, Stockfish, OpenTTD, nlohmann/json's tests, 
 
 The arm64 Linux kernel compiled and booted Debian in November 2026. That has not been repeated with the current compiler.
 
-<!-- --8<-- [end:programs] -->
-
-### In progress
-
-Open pull requests, not in `main`:
-
-- **Faster code:** straight-line code in vectors ([#1761](https://github.com/jdahlin/vroom/pull/1761))
-- **Faster compiles:** `vbuild --share-headers` analyses the headers that C++ files have in common once ([#1759](https://github.com/jdahlin/vroom/pull/1759))
-- **WebAssembly:** the wasm32 and wasm64 targets above ([#1732](https://github.com/jdahlin/vroom/pull/1732)); SQLite, Skia, FFmpeg and CPython run; loadable modules work; next is smaller, faster code ([doc/PLAN-wasm.md](doc/PLAN-wasm.md))
+### What is left
 
 The [issues](https://github.com/jdahlin/vroom/issues) have the known defects, and [doc/PLAN-release.md](doc/PLAN-release.md) what 1.0 needs.
 
 ## Compared with clang
 
 Against clang 23.1.6 on x86-64 Linux.
-
-<!-- --8<-- [start:comparison] -->
 
 ### Compile time
 
@@ -236,11 +212,9 @@ The objects are not byte for byte clang's, but they behave the same and can be l
 
 <sub>Measured 2026-12-27 on a Ryzen 7 9700X shared with other work, with the `release` preset. Compile times are the best of 5 runs for SQLite and of 2 for Stockfish. Benchmarks are llvm-test-suite's `SingleSource/Benchmarks`, one run each, in CPU cycles: programs that clang's build finishes within 2 seconds, the average is geometric, and very short ones are not timed. Two C++ programs that `v++` refuses are left out; [#1736](https://github.com/jdahlin/vroom/pull/1736) fixes both.</sub>
 
-<!-- --8<-- [end:comparison] -->
-
 ## Optimization
 
-All code goes through VIR, vroom's own intermediate representation in SSA form. The optimizer has 72 passes. Some run more than once, and some only on x86-64.
+All code goes through VIR, vroom's own intermediate representation in SSA form. The optimizer has [109 passes](https://vroom.readthedocs.io/en/latest/manual/passes/). Some run more than once, and some only on x86-64.
 
 | Area | What it does | From |
 | --- | --- | :---: |
@@ -253,7 +227,7 @@ All code goes through VIR, vroom's own intermediate representation in SSA form. 
 | **Vectorizing** | loops in 128-bit vectors (SSE2, NEON), in 256- and 512-bit ones for 32- and 64-bit elements where `-march=` has them, and pairs of floats | `-O2` |
 | **Registers** | allocation with every result checked at compile time, at every level | `-O0` |
 
-- **Levels:** `-O3` does the same as `-O2`. `-Os` is close to `-O2`, and `-Oz` also turns the loop vectorizer off.
+- **Levels:** `-O3` runs the same passes as `-O2`, and inlines larger functions. `-Os` is close to `-O2`, and `-Oz` also turns the loop vectorizer off.
 - **Missing:** profile-guided optimization, and automatic vectorizing to 256 or 512 bits. AVX2 and AVX-512 work through intrinsics.
 - **Accepted but without effect:** see [Common options](#common-options).
 
@@ -279,8 +253,6 @@ v++ -O2 foo.c -o foo
 On the other platforms compile with `-c` and link with the system's linker. `v++ --help` lists the options, and `v++ --explain ID` explains many of the diagnostics. For benchmarks use the `release` preset, which makes a faster compiler. [doc/BUILDING.md](https://github.com/jdahlin/vroom/blob/main/doc/BUILDING.md) has the other presets and options.
 
 ### Building with vbuild
-
-<!-- --8<-- [start:vbuild] -->
 
 `vbuild` builds what Ninja builds, from the same `build.ninja`, with the compiler in its own process:
 
@@ -308,8 +280,6 @@ Cold builds with six jobs, on a loaded x86-64 machine (vcc at `-O2`, the others 
 | vcc itself | 3,504 G | 1,312 G | **2.7×** | 87 s → 41 s | 1,003 of 1,210 |
 
 Every object equals the plain compile's. [doc/PLAN-header-sharing.md](https://github.com/jdahlin/vroom/blob/main/doc/PLAN-header-sharing.md) has the rules, more measurements and what is open.
-
-<!-- --8<-- [end:vbuild] -->
 
 ### Building on Windows
 

@@ -30,7 +30,7 @@ Every page follows [STYLE-docs.md](STYLE-docs.md). Take the facts from the sourc
 
 1. **A page per option**, in `manual/options/`, with an example and its limits: done on 2026-12-30, closely related options together. A new option in `src/command/` gets a page, or a place on one, and a row in `options.md`.
 2. **A page per warning**, in `manual/warnings/`: done on 2026-12-30, closely related warnings together. A warning that `v++` starts to give gets a page, or a place on one, and a row in `warnings.md`; so does one that starts to work in the other language.
-3. **The pages that still include a part of the top `README.md`** (`platforms`, `language-standards`, `option-support`, `vbuild`, `comparison`, `programs`), written for the manual's readers.
+3. **The pages that included parts of the top `README.md`** (`platforms`, `language-standards`, `option-support`, `vbuild`, `comparison`, `programs`): rewritten on 2026-12-30. The README keeps its own tables, so a change in support goes in both.
 4. **Architecture**: how a file goes through vroom, from source to program, and what is shared with clang and GCC (command line, ABI, message format, headers and libraries) and what is not (no LLVM; `vbuild` compiles in its own process).
 5. **VIR**: a page that explains it (what it is for, types, control flow, memory, how a function looks), and **a separate page with every instruction**. Both replace `SPEC-vir.md` on the website.
 6. **A page per target** (Linux, macOS, Windows with the MSVC ABI, Windows with MinGW, WebAssembly): what works, how to compile and link for it, cross-compiling, the options only it has, and which headers, start files and libraries come from where.

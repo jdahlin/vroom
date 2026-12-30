@@ -28,4 +28,4 @@ Each has a `gnu` form, such as `gnu++20`, which is what you get by default. It a
 
 ## Limits
 
-Accepting an edition doesn't mean that every feature in it works. C++20 modules are missing, for example. [Language standards](../language-standards.md) lists what works in each one.
+Accepting an edition doesn't mean that every feature in it works. `import std` is missing in C++23, for example. [Language standards](../language-standards.md) lists what works in each one.
