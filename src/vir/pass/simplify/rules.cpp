@@ -1007,6 +1007,27 @@ bool range_of(uint32_t cc, vir::Type ty, int64_t k, ValueRange *out)
     return true;
 }
 
+/* the same values as numbers of the other signedness, where they are one range there too: all with
+   the sign bit or all without; false where they are not */
+bool range_resign(vir::Type ty, ValueRange *range)
+{
+    const common::Int128 all = static_cast<common::Int128>(1)
+                               << (8 * vir::type_size(ty));
+    const common::Int128 sign = all / 2;
+    common::Int128 moved = 0;
+
+    if (range->is_signed && range->hi < 0)
+        moved = all;
+    else if (!range->is_signed && range->lo >= sign)
+        moved = -all;
+    else if (range->lo < 0 || range->hi >= sign)
+        return false;
+    *range = {.lo = range->lo + moved,
+              .hi = range->hi + moved,
+              .is_signed = !range->is_signed};
+    return true;
+}
+
 /* the conditions eq ne slt sle sgt sge ult ule ugt uge: when false, and of the operands exchanged */
 constexpr std::array<uint8_t, 10> opposite_condition = {1, 0, 5, 4, 3,
                                                         2, 9, 8, 7, 6};
@@ -1098,7 +1119,8 @@ int dominating_comparison(const State *state, uint32_t b, uint32_t x,
             continue;
         }
         ValueRange asked;
-        if (!range_of(cc, ty, k, &asked) || asked.is_signed != known.is_signed)
+        if (!range_of(cc, ty, k, &asked) ||
+            (asked.is_signed != known.is_signed && !range_resign(ty, &known)))
             continue;
         if (known.lo >= asked.lo && known.hi <= asked.hi)
             return 1;
