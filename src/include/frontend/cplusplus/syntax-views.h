@@ -4106,7 +4106,6 @@ struct GnuTypeofSpecifier : SyntaxExtra<GnuTypeofSpecifier> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(SyntaxKind k);
-    Expression expression() const;
     TypeId type_id() const;
     SyntaxElement identifier() const;
 };
@@ -4256,6 +4255,7 @@ struct IdentifierList : SyntaxExtra<IdentifierList> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(SyntaxKind k);
+    AttributeSpecifierSeq attribute_specifier_seq() const;
     IdentifierList identifier_list() const;
 };
 
@@ -8158,7 +8158,6 @@ struct UsingDirective : SyntaxExtra<UsingDirective> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(SyntaxKind k);
-    AttributeSpecifierSeq attribute_specifier_seq() const;
     NestedNameSpecifier nested_name_specifier() const;
     SyntaxElement identifier() const;
 };
@@ -10358,11 +10357,6 @@ inline bool GnuTypeofSpecifier::accepts(SyntaxKind k)
     return k == SyntaxKind::GnuTypeofSpecifier;
 }
 
-inline Expression GnuTypeofSpecifier::expression() const
-{
-    return first<Expression>();
-}
-
 inline TypeId GnuTypeofSpecifier::type_id() const
 {
     return first<TypeId>();
@@ -10438,6 +10432,11 @@ template <class F> decltype(auto) IdExpression::visit(F &&f) const
 inline bool IdentifierList::accepts(SyntaxKind k)
 {
     return k == SyntaxKind::IdentifierList;
+}
+
+inline AttributeSpecifierSeq IdentifierList::attribute_specifier_seq() const
+{
+    return first<AttributeSpecifierSeq>();
 }
 
 inline IdentifierList IdentifierList::identifier_list() const
@@ -12607,11 +12606,6 @@ inline AttributeSpecifierSeq UsingDeclarators::attribute_specifier_seq() const
 inline bool UsingDirective::accepts(SyntaxKind k)
 {
     return k == SyntaxKind::UsingDirective;
-}
-
-inline AttributeSpecifierSeq UsingDirective::attribute_specifier_seq() const
-{
-    return first<AttributeSpecifierSeq>();
 }
 
 inline NestedNameSpecifier UsingDirective::nested_name_specifier() const

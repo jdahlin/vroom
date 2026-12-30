@@ -2397,11 +2397,13 @@ class Parser
        concept-name < template-argument-list_opt >_opt; *length its tokens */
     bool type_constraint_follows(unsigned ahead, unsigned *length);
     NodeIndex type_constraint();
-    NodeIndex requires_clause();
+    /* (of_lambda: after a lambda's template-parameter-list, where a
+       trailing-return-type may follow) */
+    NodeIndex requires_clause(bool of_lambda = false);
     /* [dcl.decl]/4: a requires-clause where none may be: `rule` reported, and
        it is read past */
     bool misplaced_requires_clause(const char *rule);
-    NodeIndex constraint_logical_or_expression();
+    NodeIndex constraint_logical_or_expression(bool of_lambda = false);
     NodeIndex concept_definition();
     bool deduction_guide_follows();
     NodeIndex deduction_guide();

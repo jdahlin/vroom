@@ -657,7 +657,8 @@ Analysed<Class> ClassRules::class_body(syntax::ClassSpecifier written,
        final and it appears as a class-or-decltype in a base-clause, the
        program is ill-formed" (the base-clause's check) */
     if (SyntaxElement virt = syntax::class_virt_specifier(head);
-        virt && context.spells(virt, "final"))
+        virt &&
+        (context.spells(virt, "final") || context.spells(virt, "__final")))
         context.make_final(defined);
     /* [class.derived]/2: the base-clause is analysed before the class's
        members, its names looked up in the scope around the class */

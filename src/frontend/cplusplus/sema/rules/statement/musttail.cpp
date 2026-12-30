@@ -17,6 +17,7 @@ module cplusplus;
 import :internal;
 import :context;
 import :rules_statement;
+import :rules_conversion;
 import :rules_expression;
 import :rules_overload;
 
@@ -153,7 +154,7 @@ Checked compatible_signatures(TailCall &tail, const Side &caller,
     }
     Type from = caller.type.return_type().unqualified();
     Type to = callee.type.return_type().unqualified();
-    if (!(from == to)) {
+    if (!similar_types(from, to)) {
         context.format(message,
                        "target function has different return type ('{}' "
                        "expected but has '{}')",
@@ -177,7 +178,7 @@ Checked compatible_signatures(TailCall &tail, const Side &caller,
         i++;
         Type expected = (*mine).unqualified();
         ++mine;
-        if (expected == parameter.unqualified())
+        if (similar_types(expected, parameter.unqualified()))
             continue;
         context.format(message,
                        "target function has type mismatch at {}{} parameter "
@@ -297,8 +298,10 @@ Analysed<Statement> StatementRules::tail_return(Statement made)
     }
     if (Checked checked = compatible_signatures(tail, caller, callee); !checked)
         return checked.failure();
-    /* (a conversion of the call's value would need the frame) */
-    if (!(call.type().unqualified() == made.operand()->type().unqualified()))
+    /* (a conversion of the call's value would need the frame, but one of
+       qualification alone) */
+    if (!similar_types(call.type().unqualified(),
+                       made.operand()->type().unqualified()))
         return tail.because(no_call);
     if (Checked checked = trivially_destroyed(tail, caller, callee); !checked)
         return checked.failure();

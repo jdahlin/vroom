@@ -109,7 +109,7 @@ NodeIndex Parser::lambda_expression()
             return expected("'>' to end the template-parameter-list",
                             "expr.prim.lambda");
         if (at(StandardKeyword::Requires)) {
-            requires_clause();
+            requires_clause(/*of_lambda=*/true);
             if (failed())
                 return 0;
         }

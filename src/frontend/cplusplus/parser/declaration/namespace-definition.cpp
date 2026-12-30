@@ -254,6 +254,10 @@ NodeIndex Parser::using_directive()
     if (kind != NameKind::NamespaceName && !undeclared)
         return expected("a namespace-name", "namespace.udir");
     add_token();
+    /* [ext:gnu_attributes] (GCC's strong, before inline namespaces) */
+    gnu_attributes_opt();
+    if (failed())
+        return 0;
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the using-directive", "namespace.udir");
     if (!undeclared)

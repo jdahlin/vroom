@@ -136,6 +136,26 @@ sema-valid-code-limits.cpp:167:30: note: previous definition is here
 sema-valid-code-limits.cpp:184:6: error: ambiguous conversion from derived class 'Twice' to base class 'TwiceBase' [conv.ptr]
   184 |     t.TwiceBase::member = 1;
       |      ^
+sema-valid-code-limits.cpp:204:35: error: static and non-static member functions with the same parameter types cannot be overloaded [over.load]
+  204 |     template <class T> static int f(T);
+      |                                   ^
+sema-valid-code-limits.cpp:207:8: error: unknown linkage language [dcl.link]
+  207 | extern u8"D" {
+      |        ^
+sema-valid-code-limits.cpp:213:38: error: 'using_if_exists' attribute only applies to named declarations, types, and value declarations [namespace.udecl]
+  213 | using namespace empty __attribute__((using_if_exists));
+      |                                      ^
+sema-valid-code-limits.cpp:218:25: error: cannot perform a tail call to function 'returns_long' because its signature is incompatible with the calling function [ext:clang_musttail]
+  215 | long returns_long(int *);
+      |      - target function has different return type ('int' expected but has 'long')
+  ...
+  218 |     [[clang::musttail]] return returns_long(p);
+      |                         ^ tail call required by 'clang::musttail' attribute here
+sema-valid-code-limits.cpp:215:6: note: target function has different return type ('int' expected but has 'long')
+sema-valid-code-limits.cpp:218:25: note: tail call required by 'clang::musttail' attribute here
+sema-valid-code-limits.cpp:227:10: error: unsupported signature for 'std::move' [impl.clang]
+  227 |     std::move(i);
+      |          ^
 sema-valid-code-limits.cpp:22:24: error: variable 'c' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
    21 |     const int c = c1;
       |               - 'c' declared here
@@ -166,4 +186,4 @@ sema-valid-code-limits.cpp:187:37: note: 'value' declared here
 sema-valid-code-limits.cpp:199:5: note: in instantiation of function template specialization 'local_use<int>' requested here
   199 |     local_use<int>(1);
       |     ^
-2 warnings and 27 errors generated.
+2 warnings and 32 errors generated.

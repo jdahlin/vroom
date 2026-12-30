@@ -64,6 +64,12 @@ Checked UsingRules::using_directive(UsingDirective written)
     if (!attributes(context, written.attribute_specifier_seq(),
                     AttributeSubject::Namespace))
         return context.refused_quietly();
+    /* ([ext:gnu_attributes]: those after the name) */
+    ScratchFrame<SyntaxElement> specifiers(context.scratch);
+    syntax::gnu_attribute_specifiers(written, &specifiers);
+    for (SyntaxElement e : specifiers)
+        if (!attributes(context, e, AttributeSubject::Namespace))
+            return context.refused_quietly();
     auto nominated = namespace_name(context, written.nested_name_specifier(),
                                     written.identifier());
     if (!nominated)

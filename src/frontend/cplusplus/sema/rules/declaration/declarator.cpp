@@ -763,6 +763,14 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
             return context.not_yet(d, "class.dtor", "a destructor");
         },
         [&](OperatorFunctionId d) -> Analysed<DeclaratorMeaning> {
+            /* ([dcl.fct]/12: a typedef of function type declares one) */
+            if (specified.as_function_type() &&
+                place.of != DeclaratorOf::Typedef &&
+                place.of != DeclaratorOf::Parameter)
+                return DeclaratorMeaning{.id = d,
+                                         .type = specified,
+                                         .function = false,
+                                         .parameters = {}};
             return names_no_function(d, context.name(d), place.of);
         },
         [&](LiteralOperatorId d) -> Analysed<DeclaratorMeaning> {

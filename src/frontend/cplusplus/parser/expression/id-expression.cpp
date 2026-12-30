@@ -796,6 +796,14 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
     }
     size_t mark = begin_node();
     TokenIndex first = position;
+    /* [stmt.ambig]: T(f<0>()); declares nothing, no template being
+       specialized in a block ([temp.expl.spec]/2): an expression */
+    if (block_scope && facts.parenthesized && at_identifier() &&
+        at(PreprocessingOpOrPunc::Less, 1) && !explicit_declaration)
+        if (unsigned end = angle_group_end(1);
+            end && !at(PreprocessingOpOrPunc::ColonColon, end))
+            return expected("a declarator-id that is no template-id",
+                            "dcl.meaning");
     ScopeIndex scope = 0;
     bool known = false;
     /* [class.qual]/2: C::C, with no type before it */

@@ -198,3 +198,31 @@ void uses_local()
 {
     local_use<int>(1);
 }
+/* [over.load]/2.2: one signature, whatever the object's qualifiers */
+struct OneStatic {
+    template <class T> int f(T) const;
+    template <class T> static int f(T);
+};
+/* [dcl.link]/2 */
+extern u8"D" {
+}
+/* [ext:gnu_attributes]: what appertains to no using-directive */
+namespace empty
+{
+}
+using namespace empty __attribute__((using_if_exists));
+/* [ext:clang_musttail] */
+long returns_long(int *);
+int no_tail(int *p)
+{
+    [[clang::musttail]] return returns_long(p);
+}
+/* [impl.clang]: a reference to another type than the parameter's */
+namespace std
+{
+template <class T> T &move(T);
+}
+void unsupported_move(int i)
+{
+    std::move(i);
+}

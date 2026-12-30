@@ -276,20 +276,20 @@ NodeIndex Parser::template_parameter_list()
  * requires f(x) and requires !C<T> are not this grammar ([temp.pre]/... a
  * parenthesized expression is).  P0734R0 (C++20).
  */
-NodeIndex Parser::requires_clause()
+NodeIndex Parser::requires_clause(bool of_lambda)
 {
     if (!tokens.files.behavior.has(LanguageFeature::Concepts))
         return beyond_this_step();
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* requires */
-    constraint_logical_or_expression();
+    constraint_logical_or_expression(of_lambda);
     if (failed())
         return 0;
     return finish_node(SyntaxKind::RequiresClause, mark, first);
 }
 
-NodeIndex Parser::constraint_logical_or_expression()
+NodeIndex Parser::constraint_logical_or_expression(bool of_lambda)
 {
     FlagSet greater(greater_is_operator, true);
     /* clang's reading of [temp.pre]/9: a primary-expression followed by
@@ -312,8 +312,10 @@ NodeIndex Parser::constraint_logical_or_expression()
         /* a postfix operator continues no constraint-logical-and-expression
            whatever the names are: in a declarator, a trailing-return-type
            after the requires-clause is clang's "trailing return type must
-           appear before trailing requires clause" ([dcl.decl]/1) */
-        if (at(PreprocessingOpOrPunc::Arrow))
+           appear before trailing requires clause" ([dcl.decl]/1); after a
+           lambda's template-parameter-list it is the lambda-declarator's
+           (P1102R2) */
+        if (at(PreprocessingOpOrPunc::Arrow) && !of_lambda)
             return violates_whatever_the_names(
                 "a trailing-return-type before the requires-clause", "dcl.decl",
                 position);

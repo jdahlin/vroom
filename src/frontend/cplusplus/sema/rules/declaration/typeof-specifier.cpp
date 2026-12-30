@@ -6,6 +6,7 @@
  *     gnu-typeof-specifier:
  *         typeof ( expression )
  *         typeof ( type-id )
+ *         typeof unary-expression
  *
  * Unlike decltype, an expression's value category does not add a
  * reference.

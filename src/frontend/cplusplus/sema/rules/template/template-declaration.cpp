@@ -698,7 +698,7 @@ TemplateDeclarationRules::member_function_template_declared(
     }
     if (!rules.explicit_object_member(*meaning, static_, false))
         return none_value;
-    if (!static_overload_allowed(*meaning, parameters, static_))
+    if (!static_overload_allowed(*meaning, parameters, constraints, static_))
         return none_value;
     auto declared =
         function_template_named(*meaning, parameters, constraints, definition);
@@ -3036,10 +3036,12 @@ Analysed<Template> TemplateDeclarationRules::function_template_named(
 
 /* [over.load]/2.2: "member function template declarations with the same
    name, parameter-type-list, and template-head, cannot be overloaded if
-   any of them is a static member function" */
+   any of them is a static member function" (nor, [impl.clang], of another
+   trailing requires-clause or return type: another template) */
 Checked TemplateDeclarationRules::static_overload_allowed(
     const DeclaratorMeaning &meaning,
-    const ScratchFrame<TemplateParameter> &parameters, bool is_static)
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints, bool is_static)
 {
     Scope around = *context.scope().enclosing();
     for (Declaration d :
@@ -3052,6 +3054,17 @@ Checked TemplateDeclarationRules::static_overload_allowed(
             same_template_head(*t, parameters) != Equivalence::Same ||
             !same_parameter_types(context.parameter_list(meaning.parameters),
                                   other.parameters()))
+            continue;
+        TemplateConstraints there =
+            TemplateRules(context).enclosed_constraints(*t);
+        if (TemplateRules(context).equivalent(
+                FunctionSignature{.returns = other.declared_return_type(),
+                                  .parameters = other.parameters(),
+                                  .constraints = there},
+                FunctionSignature{.returns = meaning.type,
+                                  .parameters = other.parameters(),
+                                  .constraints = constraints}) ==
+            Equivalence::Different)
             continue;
         return context.ill_formed(meaning.id, "over.load",
                                   "static and non-static member functions "

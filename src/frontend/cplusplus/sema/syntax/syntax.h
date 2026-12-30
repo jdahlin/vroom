@@ -821,13 +821,16 @@ inline SyntaxElement declarator_id(SyntaxElement d)
 }
 
 /* [ext:gnu_asm_labels], [ext:gnu_attributes]: `declarator gnu-asm-label_opt
-   gnu-attribute-specifier-seq_opt`: the declarator alone, a declarator that
-   is not one as it is */
+   gnu-attribute-specifier-seq_opt`, or `gnu-attribute-specifier-seq
+   declarator`: the declarator alone, a declarator that is not one as it is */
 inline SyntaxElement declarator_of_gnu(SyntaxElement d)
 {
-    if (d && !d.is_token() && d.is(SyntaxKind::GnuDeclarator))
-        return d[0];
-    return d;
+    if (!d || d.is_token() || !d.is(SyntaxKind::GnuDeclarator))
+        return d;
+    for (SyntaxElement e : SyntaxRef(d).elements())
+        if (e.is_token() || !e.is(SyntaxKind::GnuAttributeSpecifier))
+            return e;
+    return {};
 }
 /* ... the gnu-declarator, {} for another declarator */
 inline SyntaxElement gnu_declarator(SyntaxElement d)
@@ -3652,10 +3655,14 @@ inline TypeParameterParts type_parameter_parts(TypeParameter written)
     return parts;
 }
 
-/* [ext:gnu_typeof]: the operand of typeof ( operand ) */
+/* [ext:gnu_typeof]: the operand of typeof ( operand ), or of typeof before
+   a unary-expression */
 inline SyntaxElement typeof_operand(SyntaxElement written)
 {
-    return SyntaxRef(written)[2];
+    SyntaxElement operand = SyntaxRef(written)[1];
+    if (operand.is(PreprocessingOpOrPunc::LeftParenthesis))
+        return SyntaxRef(written)[2];
+    return operand;
 }
 
 /* [dcl.type.decltype]: decltype ( expression ): the operand, a token when

@@ -32,7 +32,8 @@ void VirtualFunctionRules::virt_specifiers(SyntaxElement seq,
     for (SyntaxElement word : std::views::take(words.words, words.count)) {
         if (context.spells(word, "override"))
             out.override_ = word;
-        else if (context.spells(word, "final"))
+        else if (context.spells(word, "final") ||
+                 context.spells(word, "__final"))
             out.final_ = word;
     }
 }
