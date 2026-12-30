@@ -2,7 +2,7 @@
 
 Open steps with an issue: [#2064](https://github.com/jdahlin/vroom/issues/2064), [#2117](https://github.com/jdahlin/vroom/issues/2117), [#2118](https://github.com/jdahlin/vroom/issues/2118).
 
-Status (2026-12-29): OT0 to OT5 are done (`vtest own-toolchain` on both processors, `vtest x86-headers`); NEON and ACLE (OT6),
+Status (2026-12-30): OT0 to OT6 are done (`vtest own-toolchain` on both processors, `vtest x86-headers`, `vtest arm-headers`);
 the default (OT7) and AVX-512 (OT8) are open.
 
 A program built by vroom should need nothing of an installed GCC or clang.  The compiler's
@@ -177,7 +177,7 @@ Each step lands by itself and leaves the default as it was until OT7.
 | OT3 | **Unwinder, x86-64**: the cases under "One unwinder"; `_Unwind_Backtrace`, forced unwinding, signal frames; the time of a throw against libgcc's | done: `eh` and `cxx-run` at every level, by hand with ours in libgcc's place; cancelling, two images, signals and hand-written tables in `vtest own-toolchain`; the numbers are above |
 | OT4 | **SSE to SSE4.2, then AVX, AVX2, BMI and FMA**: the table, its generator, the families the six projects name | the six projects build with our headers, but for their AVX-512 files |
 | OT5 | **arm64**: the unwinder's registers and entry points (with pointer authentication's return addresses), `long double` helpers (binary128 there), outline atomics for objects made by others | done: OT2's and OT3's tests pass on arm64 at `-O0` to `-O3` (under qemu; `fuzz-unwind` has run on x86-64 only).  It took `-shared` for arm64 in `vlink`, and the types glibc's `<math.h>` names in sema2 |
-| OT6 | **NEON and ACLE** from the same generator, in place of the hand-made subset | the projects' arm64 builds use our headers |
+| OT6 | **NEON and ACLE** from the same generator, in place of the hand-made subset | done: `vtest arm-headers` at `-O0` to `-O3`, and built for arm64 with our headers, their own tests run under qemu (2026-12-30): PostgreSQL (663 tests), Skia (`dm`), OpenTTD, abseil, protobuf (built only), simdutf, CRoaring, FastPFor, simdcomp, streamvbyte, fastbase64; Stockfish's `bench` counts the nodes x86-64's does; simdjson passes 178 of 180 (one known on x86-64 too, one written for an x86 host) |
 | OT7 | **Ours by default** in the library's toolchain search, GCC's only when asked for (`--rtlib=libgcc`, `--unwindlib=libgcc`).  `-lgcc`, `-lgcc_eh` and `-lgcc_s` on a command line are answered by `libvcc.a` when there is no GCC | OT0 passes with nothing missing on both processors |
 | OT8 | **AVX-512**, then what Highway still lacks | Skia, Stockfish and PostgreSQL in full; then Highway's own tests |
 
