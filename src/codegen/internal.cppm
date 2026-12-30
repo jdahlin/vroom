@@ -1221,6 +1221,14 @@ void *codegen_memory_reserve(size_t n);
 bool codegen_symbol_is_root(cc::Unit *c, uint32_t s);
 /* psabi-warnings.cpp: -Wpsabi; the number that -Werror made errors */
 int codegen_psabi_warn(cc::Unit *c);
+/* frame-size-warnings.cpp: -Wframe-larger-than=.  A target notes the bytes a
+   function takes of the stack once its frame is laid out; the warnings come
+   after the last round, and the result is the number that are errors */
+void codegen_frame_size_note(CodegenContext *e, uint32_t s, uint64_t bytes);
+void codegen_frame_sizes_begin(cc::Unit *c);
+/* the functions of a round's chunks, and no others, are in the output */
+void codegen_frame_sizes_round(const CodegenUnit *unit, cc::Unit *c);
+int codegen_frame_sizes_warn(cc::Unit *c);
 /* type.c */
 
 inline cc::AstQualifiedType codegen_type_primitive(int k);

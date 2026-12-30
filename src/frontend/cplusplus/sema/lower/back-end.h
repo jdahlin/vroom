@@ -285,6 +285,10 @@ class BackEnd final : public codegen::gen::LaneTables
     /* the function's result is a 32-bit integer: the ABI leaves the upper
        half of its register unspecified */
     void returns_int32(Symbol function);
+    /* -Wframe-larger-than=: whether it is asked for, and then where a
+       function's warning is (the diagnostic engine's location) and its name */
+    bool warns_of_frames() const;
+    void frame_site(Symbol function, uint32_t location, std::string_view name);
     /* its body, built as VIR */
     void function_body(Symbol function, const vir::Function &body,
                        const codegen::gen::NamedBlocks &named);

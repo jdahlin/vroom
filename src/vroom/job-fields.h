@@ -272,8 +272,8 @@ void fields_visit(V &visitor, const CodegenSettings &settings)
 {
     const auto &[level, visibility, small_offset_table, inline_members_hidden,
                  code_model, thread_local_model, floating, debug, stack_guard,
-                 branches, patchable_entry, freestanding, builtins,
-                 builtins_disabled, function_sections, data_sections,
+                 branches, patchable_entry, frame_size_limit, freestanding,
+                 builtins, builtins_disabled, function_sections, data_sections,
                  jump_tables, constants_merged, functions_instrumented,
                  variables_zeroed, strict_alignment, general_registers_only,
                  red_zone, array_bounds_checked, failed_check_traps,
@@ -291,6 +291,7 @@ void fields_visit(V &visitor, const CodegenSettings &settings)
     visitor(Effect::Everything, stack_guard);
     visitor(Effect::Everything, branches);
     visitor(Effect::Everything, patchable_entry);
+    visitor(Effect::AfterHeaders, frame_size_limit);
     visitor(Effect::Everything, freestanding);
     visitor(Effect::Everything, builtins);
     visitor(Effect::Everything, builtins_disabled);

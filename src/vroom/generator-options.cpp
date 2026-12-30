@@ -284,6 +284,8 @@ cc::Options generator_options(const CompileJob &job,
     options.no_red_zone = !settings.red_zone;
     options.trap_array_bounds =
         settings.array_bounds_checked && settings.failed_check_traps;
+    options.frame_size_limited = settings.frame_size_limit.has_value();
+    options.frame_size_limit = settings.frame_size_limit.value_or(0);
     options.instrument = settings.functions_instrumented;
     options.sections =
         (settings.function_sections ? 1 : 0) | (settings.data_sections ? 2 : 0);

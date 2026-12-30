@@ -2,6 +2,8 @@
  * clang-warnings.cpp: warnings about the command line itself: options that change
  * nothing, or not what they should (clang-reading.h).
  */
+#include <array>
+
 #include "clang-reading.h"
 #include "text.h"
 
@@ -114,6 +116,24 @@ static void unimplemented_warn_one(Reading &reading,
          {text.text_join(word), " is not implemented yet: ", effect});
 }
 
+/* -Wthread-safety and its first part, by the last word on each */
+static void lock_analysis_find(Reading &reading)
+{
+    using vroom::WarningState;
+    static constexpr std::array<std::string_view, 2> words = {
+        "-Wthread-safety", "-Wthread-safety-analysis"};
+    for (const std::string_view word : words) {
+        bool on = false;
+        for (const vroom::WarningChoice &choice : reading.warnings)
+            if (choice.group == text_after(word, 2) &&
+                choice.state != WarningState::NotError)
+                on = choice.state != WarningState::Off;
+        if (on)
+            reading.unimplemented
+                .words[static_cast<size_t>(Unimplemented::LockAnalysis)] = word;
+    }
+}
+
 void unimplemented_warn(Reading &reading)
 {
     if (reading.unused_quiet || reading.invocation.action == Action::Check)
@@ -123,8 +143,15 @@ void unimplemented_warn(Reading &reading)
                                settings.failed_check_traps &&
                                !has_c_source(reading);
     UnimplementedOptions &asked = reading.unimplemented;
-    if (!has_c_source(reading)) /* tentative definitions are C's */
+    /* C's alone: tentative definitions, the attribute randomize_layout; and
+       C++ parses the attributes of locks, whose analysis many a project of it
+       asks for everywhere with -Werror */
+    if (has_c_source(reading)) {
+        lock_analysis_find(reading);
+    } else {
         asked.words[static_cast<size_t>(Unimplemented::CommonSymbols)] = {};
+        asked.words[static_cast<size_t>(Unimplemented::LayoutSeed)] = {};
+    }
     if (settings.debug.level == vroom::DebugInfo::None)
         asked.words[static_cast<size_t>(Unimplemented::DebugPrefixes)] = {};
     for (size_t i = 0; i < unimplemented_count; i++)

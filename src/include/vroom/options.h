@@ -403,6 +403,8 @@ struct CodegenSettings {
     StackGuard stack_guard;
     BranchProtection branches;
     PatchableEntry patchable_entry;
+    /* a function whose frame has more bytes is warned of */
+    std::optional<uint64_t> frame_size_limit;
     bool freestanding = false; /* no function has a meaning by its name */
     bool builtins = true;      /* ... nor has one otherwise */
     /* functions without one, by name */

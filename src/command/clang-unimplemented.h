@@ -41,10 +41,13 @@ enum class Unimplemented : uint8_t {
     LlvmOutput,
     FileOverlay,
     SerializedDiagnostics,
-    SignalingNans /* the last one */
+    SignalingNans,
+    LayoutSeed,
+    LockAnalysis,
+    BlockCoverage /* the last one */
 };
 inline constexpr size_t unimplemented_count =
-    static_cast<size_t>(Unimplemented::SignalingNans) + 1;
+    static_cast<size_t>(Unimplemented::BlockCoverage) + 1;
 
 /* what happens in place of what was asked, by Unimplemented */
 inline constexpr std::array<std::string_view, unimplemented_count>
@@ -69,7 +72,10 @@ inline constexpr std::array<std::string_view, unimplemented_count>
                              "there is no LLVM IR to write",
                              "files are read from where they are",
                              "the file is not written",
-                             "signaling NaNs are taken as quiet ones"};
+                             "signaling NaNs are taken as quiet ones",
+                             "structures keep the order they are written in",
+                             "no locks are checked",
+                             "no coverage is recorded"};
 static_assert(!unimplemented_effects.back().empty());
 
 /* -fsanitize='s names, but for array-bounds, which is implemented */
@@ -126,7 +132,8 @@ inline constexpr auto sanitizer_names =
                                      "unsigned-integer-overflow",
                                      "unsigned-shift-base",
                                      "vla-bound",
-                                     "vptr"});
+                                     "vptr",
+                                     "alloc-token"});
 
 /* gcc's optimizations that neither clang nor vroom has, as -fNAME[=VALUE] and
    -fno-NAME.  Taken with clang's warning: builds written for gcc pass them */

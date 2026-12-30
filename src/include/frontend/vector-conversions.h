@@ -9,7 +9,7 @@
 namespace frontend
 {
 
-enum class VectorConversions : uint8_t {
+enum class VectorConversions : uint32_t {
     All,
     Integer, /* between vectors of integers */
     None     /* only where the element type and the lanes are the same */

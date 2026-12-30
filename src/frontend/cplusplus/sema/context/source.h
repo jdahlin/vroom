@@ -213,6 +213,8 @@ class SourceReader
     SourcePosition named_position(SourceLocation at) const;
     /* where the #include of the place's file is (0: it was not included) */
     SourceLocation source_location(Location at) const;
+    /* ... in the diagnostic engine's own terms (0: nowhere in its files) */
+    SourceLocation engine_location(Location at) const;
     /* [basic.pre]/4: the name an identifier is a use of */
     Name name(SyntaxElement identifier);
     /* [expr.sizeof]/5: T, of the sizeof...(T) at `at` */

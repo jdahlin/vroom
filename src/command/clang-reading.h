@@ -241,5 +241,12 @@ void not_implemented(Reading &reading, const Argument &argument)
         argument.on ? argument.word : std::string_view();
 }
 
+/* ... and is taken back by a row of its own, -no-NAME=VALUE */
+template <Unimplemented What>
+void implemented_enough(Reading &reading, const Argument & /*argument*/)
+{
+    reading.unimplemented.words[static_cast<size_t>(What)] = {};
+}
+
 } // namespace command::clang
 #endif

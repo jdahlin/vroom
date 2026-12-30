@@ -348,6 +348,18 @@ static void warning(Reading &reading, const Argument &argument)
     reading.warnings.push_back({.group = group, .state = state});
 }
 
+/* a frame of more bytes than that is warned of */
+static void frame_limit(Reading &reading, const Argument &argument)
+{
+    uint64_t limit = 0;
+    if (!number_parse(argument.value, limit)) {
+        reading.value_refuse(argument);
+        return;
+    }
+    reading.settings().frame_size_limit = limit;
+    reading.warning_words.push_back(argument.word);
+}
+
 static bool is_letter(char c)
 {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
@@ -725,6 +737,8 @@ static constexpr OptionTable options(
         /* warnings */
         Row::joined_or_empty("W", warning, "[no-]GROUP",
                              "Turn a group of warnings on or off"),
+        Row::equals("Wframe-larger-than", frame_limit, "BYTES",
+                    "Warn of a function that takes more of the stack"),
         Row::flag(
             "w",
             set<&R::diagnostics, &vroom::DiagnosticOptions::warnings_off, true>,
