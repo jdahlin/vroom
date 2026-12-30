@@ -230,7 +230,7 @@ bool AssemblyParser::where(AssemblyOperand &operand)
 {
     parser.expect(TokenKind::LeftParenthesis);
     const Location at = parser.current.at;
-    std::optional<RegisterClass> of;
+    std::optional<AssemblyRegisterClass> of;
     std::string_view name;
     if (parser.at(TokenKind::Identifier)) {
         name = {unit.text_of(parser.current.name),

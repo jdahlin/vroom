@@ -24,7 +24,7 @@ namespace
 
 struct ClassRow {
     std::string_view name;
-    RegisterClass is;
+    AssemblyRegisterClass is;
 };
 
 /* ax, cx, dx, bx, si, di, r8, r9, r13, r14, r15: the others are the stack's
@@ -103,16 +103,16 @@ std::optional<uint32_t> numbered(std::string_view name, std::string_view prefix,
     return number;
 }
 
-std::optional<RegisterClass> one_of(std::string_view name, uint32_t number,
-                                    bool is_arm)
+std::optional<AssemblyRegisterClass> one_of(std::string_view name,
+                                            uint32_t number, bool is_arm)
 {
-    std::optional<RegisterClass> made = register_class(name, is_arm);
+    std::optional<AssemblyRegisterClass> made = register_class(name, is_arm);
     made->is_explicit = true;
     made->allowed = 1U << number;
     return made;
 }
 
-std::optional<RegisterClass> x86_register(std::string_view name)
+std::optional<AssemblyRegisterClass> x86_register(std::string_view name)
 {
     for (uint32_t n = 0; n < x86_names.size(); n++) {
         std::string_view wide = name;
@@ -125,7 +125,7 @@ std::optional<RegisterClass> x86_register(std::string_view name)
     }
     for (const std::string_view high : x86_high)
         if (name == high)
-            return RegisterClass{
+            return AssemblyRegisterClass{
                 .file = RegisterFile::Other, .allowed = 0, .is_explicit = true};
     constexpr uint32_t first_numbered = 8, generals = 16, vectors = 16;
     std::string_view number = name;
@@ -150,11 +150,12 @@ std::optional<RegisterClass> x86_register(std::string_view name)
         numbered(name, "zmm", high_vectors) ||
         (name.size() == 5 && name.starts_with("st(") && name[4] == ')');
     if (is_other)
-        return RegisterClass{.file = RegisterFile::Other, .is_explicit = true};
+        return AssemblyRegisterClass{.file = RegisterFile::Other,
+                                     .is_explicit = true};
     return {};
 }
 
-std::optional<RegisterClass> arm_register(std::string_view name)
+std::optional<AssemblyRegisterClass> arm_register(std::string_view name)
 {
     constexpr uint32_t link = 30, generals = 31, vectors = 32;
     if (name == "lr")
@@ -166,7 +167,8 @@ std::optional<RegisterClass> arm_register(std::string_view name)
         if (const auto n = numbered(name, prefix, vectors))
             return one_of("vreg", *n, true);
     if (numbered(name, "p", generals) || name == "ffr")
-        return RegisterClass{.file = RegisterFile::Other, .is_explicit = true};
+        return AssemblyRegisterClass{.file = RegisterFile::Other,
+                                     .is_explicit = true};
     return {};
 }
 
@@ -186,7 +188,8 @@ void append_number(OwnedArray<char> &out, uint32_t number)
 
 } // namespace
 
-std::optional<RegisterClass> register_class(std::string_view name, bool is_arm)
+std::optional<AssemblyRegisterClass> register_class(std::string_view name,
+                                                    bool is_arm)
 {
     common::VspanRange<const ClassRow> rows = {
         x86_classes.data(), x86_classes.data() + x86_classes.size()};
@@ -198,8 +201,8 @@ std::optional<RegisterClass> register_class(std::string_view name, bool is_arm)
     return {};
 }
 
-std::optional<RegisterClass> explicit_register(std::string_view name,
-                                               bool is_arm)
+std::optional<AssemblyRegisterClass> explicit_register(std::string_view name,
+                                                       bool is_arm)
 {
     if (is_arm)
         return arm_register(name);
@@ -219,7 +222,8 @@ const char *refused_register(std::string_view name, bool is_arm)
     if (!is_arm && (name == "ip" || name == "eip" || name == "rip"))
         return "the instruction pointer cannot be used as an operand for "
                "inline asm";
-    const std::optional<RegisterClass> found = explicit_register(name, is_arm);
+    const std::optional<AssemblyRegisterClass> found =
+        explicit_register(name, is_arm);
     if (!found || found->file != RegisterFile::General)
         return nullptr;
     if (is_arm && found->allowed == 1U << arm_base)
@@ -264,7 +268,7 @@ bool clobbered_by(std::string_view abi, bool is_arm, bool is_windows,
     return true;
 }
 
-void write_register(OwnedArray<char> &out, const RegisterClass &of,
+void write_register(OwnedArray<char> &out, const AssemblyRegisterClass &of,
                     uint32_t number, char modifier, bool is_arm)
 {
     if (!modifier)

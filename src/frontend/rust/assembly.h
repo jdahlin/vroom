@@ -22,7 +22,7 @@ enum class RegisterFile : uint8_t {
 };
 
 /* `reg` in in(reg), or "rax" */
-struct RegisterClass {
+struct AssemblyRegisterClass {
     RegisterFile file = RegisterFile::General;
     /* the registers an operand of it may get, by number */
     uint32_t allowed = 0;
@@ -44,7 +44,7 @@ struct AssemblyOperand {
     bool is_used = false; /* the template has it */
     Location at;
     Name name;
-    RegisterClass where;
+    AssemblyRegisterClass where;
     /* which value given to the call and which of its result it is; a Label's
        output: which of the labels */
     uint32_t input = none, output = none;
@@ -80,16 +80,17 @@ struct Assembly {
 };
 
 /* none: the target has no such class or register */
-std::optional<RegisterClass> register_class(std::string_view name, bool is_arm);
-std::optional<RegisterClass> explicit_register(std::string_view name,
-                                               bool is_arm);
+std::optional<AssemblyRegisterClass> register_class(std::string_view name,
+                                                    bool is_arm);
+std::optional<AssemblyRegisterClass> explicit_register(std::string_view name,
+                                                       bool is_arm);
 /* why `name`, a register, is for no operand; null: it is for one */
 const char *refused_register(std::string_view name, bool is_arm);
 /* false: the target has no such ABI */
 bool clobbered_by(std::string_view abi, bool is_arm, bool is_windows,
                   Assembly &by);
 /* register `number` of a class as the template names it; modifier 0: none */
-void write_register(OwnedArray<char> &out, const RegisterClass &of,
+void write_register(OwnedArray<char> &out, const AssemblyRegisterClass &of,
                     uint32_t number, char modifier, bool is_arm);
 
 } // namespace rust
