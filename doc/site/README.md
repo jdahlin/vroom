@@ -12,3 +12,4 @@ The result is in `build/site/`.
 - **A new page** is a file in `src/` and a line in `src/SUMMARY.md`. One that includes `doc/NAME.md` has the same name, so that links between the documents work.
 - **A link to a document that is not on the site** (a plan, mostly) needs a line under `[output.html.redirect]` in `book.toml`, which sends it to GitHub.
 - **mdBook's version** and its checksum are in `.readthedocs.yaml`.
+- **The look** is `theme/vroom.css`, over mdBook's own theme, with the colors of the cartoon logo. `src/logo.png` is a small copy of `doc/logos/hairpin-cartoon.png`.

@@ -13,6 +13,15 @@ create-missing = false
 git-repository-url = "https://github.com/jdahlin/vroom"
 # Read the Docs serves the default version here; the 404 page needs it.
 site-url = "/en/latest/"
+additional-css = ["theme/vroom.css"]
+default-theme = "light"
+preferred-dark-theme = "navy"
+no-section-label = true
+
+# Sub-pages show when their page is open.
+[output.html.fold]
+enable = true
+level = 0
 
 # Links in the included files to documents that are not pages of the site.
 [output.html.redirect]

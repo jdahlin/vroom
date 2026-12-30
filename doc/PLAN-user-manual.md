@@ -6,7 +6,7 @@ What the website (`doc/site/`) has to document, worked out on 2026-12-30 from th
 | --- | --- | --- | --- | --- |
 | Building and first program | (installation manual) | Getting started | `getting-started` | done |
 | Options by purpose | 3.1-3.20 | Users Manual; Command line reference | `options`, `option-support` | the common ones; the full list is step 1 |
-| Optimization | 3.12 | Users Manual, Controlling Code Generation | `OPTIMIZATION` | done |
+| Optimization | 3.12 | Users Manual, Controlling Code Generation | `OPTIMIZATION` | complete, but written for developers (step 8) |
 | Diagnostics, warnings | 3.8, 3.9 | Users Manual; Diagnostic flags | `diagnostics`, `diag/` | the look and 12 explanations; no list of warnings (step 2) |
 | Language standards | 2 | C++ status | `language-standards` | done |
 | Platforms, cross-compiling | 3.20 | Cross-compilation; Target-Specific Features | `platforms` | what works; not how to cross-compile (step 3) |
@@ -33,3 +33,4 @@ vroom has two things neither manual has: `vbuild` with header sharing (`vbuild`)
 5. **Extensions and built-in functions**: which of GCC's and clang's are there. `[ext:NAME]` in the C++ front end names them; C has no such list.
 6. **Implementation-defined behaviour and ABI**: the choices per target. `[impl.NAME]` marks them in the C++ front end.
 7. **Environment variables** that a user may set. The `VCC_*` ones for developers stay out.
+8. **Optimization for users**: what each level does and which options to use, without file names; today's text moves to "Working on vroom".
