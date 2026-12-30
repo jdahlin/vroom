@@ -245,6 +245,7 @@ bool FillLoops::rounds_find()
     const bool one = rounds.step == 1 || rounds.step == -1;
     /* (a pointer stays in its object) */
     const bool is_pointer = rounds.type == vir::Type::Ptr;
+    const bool is_bounded = is_pointer && !ctx->pointers_wrap;
     const bool no_signed_wrap = flags & vir::VirInsnFlagNsw,
                no_wrap = no_signed_wrap || (flags & vir::VirInsnFlagNuw);
     switch (rounds.stay) {
@@ -255,13 +256,13 @@ bool FillLoops::rounds_find()
         return rounds.step > 0 && (one || no_signed_wrap);
     case Ult:
         return rounds.step > 0 &&
-               (one || is_pointer || (flags & vir::VirInsnFlagNuw));
+               (one || is_bounded || (flags & vir::VirInsnFlagNuw));
     case Sle:
         return rounds.step == 1 && no_signed_wrap && !is_pointer;
     case Sgt:
         return rounds.step < 0 && (one || no_signed_wrap);
     case Ugt:
-        return rounds.step < 0 && (one || is_pointer);
+        return rounds.step < 0 && (one || is_bounded);
     case Sge:
         return rounds.step == -1 && no_signed_wrap && !is_pointer;
     default:

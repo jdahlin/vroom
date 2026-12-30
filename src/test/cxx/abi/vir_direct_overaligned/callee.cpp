@@ -1,4 +1,3 @@
-/* abi-vflags: -fvir-cxx=only */
 #include "shared.h"
 
 long take_own(int k, Own x, int after)

@@ -2,7 +2,6 @@
 /* (trivial_abi for Microsoft's ABI is refused) */
 // an unnamed parameter of a trivial_abi class is destroyed by the callee: its
 // destructor's definition is instantiated
-//% flags -fvir-cxx=only
 static int destroyed;
 template <class T> struct __attribute__((trivial_abi)) Owner {
     T *p;

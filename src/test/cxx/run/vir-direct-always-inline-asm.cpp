@@ -1,7 +1,6 @@
 //% skip when=os:emscripten why=its assembly is x86-64's or arm64's
 // [ext:gnu_asm_statements] an asm statement in an always_inline function,
 // two copies of it in one caller
-//% flags -fvir-cxx=only
 __attribute__((always_inline)) inline long long copy(long long v)
 {
     long long out;

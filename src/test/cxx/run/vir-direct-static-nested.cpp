@@ -1,6 +1,5 @@
 // [class.temporary]/6, [stmt.dcl]/3: a static declared in the initializer of
 // a static reference leaves the outer one's temporaries its own
-//% flags -fvir-cxx=only
 __attribute__((noinline)) int get()
 {
     static int n;

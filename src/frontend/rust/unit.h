@@ -257,6 +257,7 @@ class Unit
     const char *library_directory = nullptr;
     Constant *allocator = nullptr; /* #[global_allocator] */
     Function *main = nullptr; /* #[rustc_main]; null: the one of the name */
+    const common::MessageSink *messages = nullptr; /* CompileOptions' */
     int errfd = 2;
     uint32_t errors = 0;
     /* there is no syntax tree of all that is written */
@@ -347,6 +348,8 @@ class Unit
     void lint(Lint lint, Location at, const char *format, ...);
     /* what a procedural macro says */
     void warn(Location at, std::string_view message);
+    /* an error that is at no place in a source */
+    void say(const char *format, ...) VFORMAT(2, 3);
     bool may_deny(Lint lint) const;
     LintLevel level_of(Lint lint, Location at) const;
     bool is_of_library(Location at) const;

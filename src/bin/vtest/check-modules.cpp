@@ -58,7 +58,8 @@ enum class Module : uint8_t {
     SemaLower,
     Cplusplus,
     Rust,
-    Driver,
+    Library,
+    Command,
     Programs,
     Count
 };
@@ -84,8 +85,8 @@ constexpr uint32_t base = set(Module::Facts, Module::Common, Module::Port);
 
 /* what the C++ front end's modules are written with */
 constexpr uint32_t cplusplus_base =
-    base | set(Module::Lex, Module::FrontendTables, Module::Preprocessor,
-               Module::C, Module::CplusplusHeaders);
+    base | set(Module::Lex, Module::FrontendTables, Module::Diagnostics,
+               Module::Preprocessor, Module::C, Module::CplusplusHeaders);
 
 constexpr std::array<ModuleRow, module_count> modules = {{
     {.module = Module::Facts, .name = "facts", .uses = 0},
@@ -123,7 +124,7 @@ constexpr std::array<ModuleRow, module_count> modules = {{
     {.module = Module::CplusplusHeaders,
      .name = "cplusplus-headers",
      .uses = base | set(Module::Lex, Module::FrontendTables,
-                        Module::Preprocessor, Module::C)},
+                        Module::Diagnostics, Module::Preprocessor, Module::C)},
     {.module = Module::CplusplusLexer,
      .name = "cplusplus-lexer",
      .uses = cplusplus_base},
@@ -162,9 +163,15 @@ constexpr std::array<ModuleRow, module_count> modules = {{
      .name = "rust",
      .uses = base | set(Module::Vir, Module::Lex, Module::FrontendTables,
                         Module::Preprocessor, Module::C, Module::Codegen)},
-    {.module = Module::Driver,
-     .name = "driver",
-     .uses = bit(Module::Driver) - 1},
+    /* the library knows no command line */
+    {.module = Module::Library,
+     .name = "vroom",
+     .uses = bit(Module::Library) - 1},
+    /* a front end describes work to the library and does none itself; how
+       messages look is diag's, which colors a source by its tokens */
+    {.module = Module::Command,
+     .name = "command",
+     .uses = base | set(Module::Library, Module::Diagnostics, Module::Lex)},
     {.module = Module::Programs,
      .name = "programs",
      .uses = bit(Module::Programs) - 1},
@@ -221,6 +228,11 @@ constexpr auto places = std::to_array<Place>({
     {.start = "src/port/", .module = Module::Port},
     {.start = "src/include/port/", .module = Module::Port},
     {.start = "src/include/host-", .module = Module::Port},
+
+    {.start = "src/vroom/", .module = Module::Library},
+    {.start = "src/include/vroom/", .module = Module::Library},
+    {.start = "src/command/", .module = Module::Command},
+    {.start = "src/include/command/", .module = Module::Command},
 
     {.start = "src/vir/", .module = Module::Vir},
     {.start = "src/include/vir/", .module = Module::Vir},
@@ -315,9 +327,6 @@ constexpr auto places = std::to_array<Place>({
 
     {.start = "src/frontend/rust/", .module = Module::Rust},
     {.start = "src/include/frontend/rust/", .module = Module::Rust},
-
-    {.start = "src/driver/", .module = Module::Driver},
-    {.start = "src/include/driver/", .module = Module::Driver},
 
     {.start = "src/bin/", .module = Module::Programs},
 });

@@ -1,4 +1,3 @@
-//% flags -fvir-cxx=only
 /* [except.pre]/1: function-try-blocks on a function, a constructor with a
    ctor-initializer and a destructor, on the normal path: the body runs, the
    members are constructed and destroyed once ([except.handle]/11: the

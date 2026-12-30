@@ -17,7 +17,7 @@ compile server may come back on `vbuild`.
   parallel, minimal allocation, mmap, separate I/O and CPU threads).
 - No clang dependency at run time.  Data taken from clang once (capability
   tables, predefined macros, `__has_*` answers) lives in generated files
-  (`src/frontend/pp/ppdata*.h`, `src/driver/predef-data*.h` via `gen-ppdata.sh`).  Not reached yet: on Linux
+  (`src/frontend/pp/ppdata*.h`, `src/include/frontend/pp/predef-data*.h` via `gen-ppdata.sh`).  Not reached yet: on Linux
   the compiler headers still come from an installed clang or GCC.
 - **Real projects are built through vcpkg, always.**  V8, Skia, PostgreSQL, SQLite,
   Stockfish, OpenTTD and every other project is a port in `packages/ports/`, built by

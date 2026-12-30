@@ -660,7 +660,7 @@ void collect_cxx_modules(const Host &h, const Options &o, Collected *out)
 
 Suite cxx_modules_suite = {
     .name = "cxx-modules",
-    .covers = "src/frontend/cplusplus src/driver/module-interface.cpp "
+    .covers = "src/frontend/cplusplus src/vroom/module-units.cpp "
               "src/test/cxx/modules",
     .about = "programs of C++20 module units "
              "(src/test/cxx/modules), built and run natively",

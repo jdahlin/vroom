@@ -1,6 +1,5 @@
 /* [expr.dynamic.cast]/7, /8: dynamic_cast of pointers, to void * and to a
    class, null kept */
-//% flags -fvir-cxx=only
 //% flags -frtti
 /* no C++ library in these tests: A and C start the complete object */
 extern "C" {

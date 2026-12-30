@@ -344,8 +344,9 @@ bool head_render(diag::Engine *engine, common::Buffer *b, const diag::Record *d,
             b, d, note ? DIAG_COLOR_RESET : DIAG_COLOR_RESET DIAG_COLOR_BOLD);
     else
         common::buffer_string_append(b, d->msg);
-    if (d->flag &&
-        engine->color) /* OSC 8: the flag links to clang's reference */
+    if (engine->options->diag_noflag) {
+    } else if (d->flag &&
+               engine->color) /* OSC 8: the flag links to clang's reference */
         common::buffer_format_append(
             b,
             " [%s\033]8;;https://clang.llvm.org/doc/"

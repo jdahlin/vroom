@@ -19,13 +19,10 @@ extern "C++" {
 namespace cplusplus
 {
 
-static constexpr std::string_view file_option = "-fmodule-file=";
-static constexpr std::string_view path_option = "-fprebuilt-module-path=";
-
-void ModuleImports::configure(CheckedSpan<const char *const> given,
+void ModuleImports::configure(common::VspanRange<const ModuleSource> given,
                               const char *relative_to, int standard)
 {
-    options = given;
+    sources = given;
     if (relative_to)
         directory = relative_to;
     edition = standard;
@@ -138,30 +135,20 @@ ModuleImport ModuleImports::import(pp::Context &p, std::string_view wanted)
     /* [impl.clang]: the last option for a name is the one in effect, and
        comes before every directory */
     std::string_view named;
-    for (const char *option : options) {
-        std::string_view value = option;
-        if (!value.starts_with(file_option))
-            continue;
-        value.remove_prefix(file_option.size());
-        if (value.size() > wanted.size() && value.starts_with(wanted) &&
-            value[wanted.size()] == '=')
-            named = {value.data() + wanted.size() + 1,
-                     value.size() - wanted.size() - 1};
-    }
-    if (named.data()) {
-        /* (an argument's tail: it ends with the argument) */
+    for (const ModuleSource &source : sources)
+        if (!source.name.empty() && source.name == wanted)
+            named = source.path;
+    if (!named.empty()) {
         made.file = keep_text(named);
         made.outcome = enter(p, wanted, named.data());
         return made;
     }
-    for (const char *option : options) {
-        std::string_view value = option;
-        if (!value.starts_with(path_option))
+    for (const ModuleSource &source : sources) {
+        if (!source.name.empty())
             continue;
-        value.remove_prefix(path_option.size());
         /* [impl.clang]: M:part is in M-part.pcm */
         OwnedBuffer path;
-        common::buffer_append(path.get(), value.data(), value.size());
+        common::buffer_string_append(path.get(), source.path);
         common::buffer_string_append(path.get(), "/");
         for (char c : wanted) {
             if (c == ':')

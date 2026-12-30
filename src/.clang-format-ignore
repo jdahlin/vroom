@@ -20,12 +20,12 @@ frontend/cplusplus/dump/syntax-conformance-tables.h
 include/frontend/cplusplus/syntax-view-declarations.h
 include/frontend/cplusplus/syntax-views.h
 frontend/lex/character-name-table.h
-driver/predef-data*.h
+include/frontend/pp/predef-data*.h
 frontend/pp/ppdata*.h
 frontend/c/attrnames*.h
 frontend/c/fmttab.h
 include/arch/x64/x86features-data.h
 include/port/x86native-data.h
-driver/x86macros-data.h
+include/frontend/pp/x86macros-data.h
 include/frontend/x86-stencil-names.h
 arch/x64/codegen/x86-stencils.h

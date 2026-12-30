@@ -1,6 +1,5 @@
 // [abi:calls] SysV x86-64: a class of one __m256i is passed and returned in a
 // ymm register where the function has AVX
-//% flags -fvir-cxx=only
 #ifdef __x86_64__
 typedef long long V4 __attribute__((vector_size(32)));
 

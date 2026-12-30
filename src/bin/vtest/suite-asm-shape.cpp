@@ -11,7 +11,7 @@
  *   MATCH / NO-MATCH: f: RE   RE matches / does not match f's whole assembly text
  *   (f in quotes when the assembly has it so: "?f@@YAXXZ")
  *   ORDER: f g h           those functions are defined in that order (others between them allowed)
- * Another word in capitals and a colon there is an error.  Compiled in process (driver::job_run); expressions are regex.h's.
+ * Another word in capitals and a colon there is an error.  Compiled in process (vxx::words_run); expressions are regex.h's.
  */
 #include "check.h"
 #include "collector.h"
