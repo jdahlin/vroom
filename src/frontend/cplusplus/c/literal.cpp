@@ -440,7 +440,7 @@ uint32_t literal_number_parse(Context *c, const pp::Ptok *t)
                 return literal_number_parse_slow(c, t);
             ty = literal_integer_type(c, v, l, u, dec);
         }
-        uint32_t r = node_new(c, AstNodeNumber, ty, t->loc);
+        uint32_t r = node_new(c, AstNodeKind::Number, ty, t->loc);
         node_at(c, r)->a = c->nipool;
         c->ipool[c->nipool++] = v;
 
@@ -667,7 +667,7 @@ uint32_t literal_string_build(Context *c,
                                                : c->t_char32;
         {
             uint32_t r = node_new(
-                c, AstNodeString,
+                c, AstNodeKind::String,
                 type_array(c, et, n / static_cast<size_t>(esz), 0), loc);
 
             c->nodes[r].a = si;

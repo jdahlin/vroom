@@ -49,8 +49,8 @@ AstQualifiedType type_complex(Context *c, AstQualifiedType et)
 uint32_t complex_node_new(Context *c, AstQualifiedType t, uint32_t re,
                           uint32_t im, uint32_t loc)
 {
-    return node_new_operands(c, AstNodeComplex, ast_type_unqualified(t), loc,
-                             re, im);
+    return node_new_operands(c, AstNodeKind::Complex, ast_type_unqualified(t),
+                             loc, re, im);
 }
 
 /* part k (0 real, 1 imaginary) of complex n */
@@ -58,14 +58,14 @@ uint32_t complex_part(Context *c, uint32_t n, int k)
 {
     AstQualifiedType t = node_at(c, n)->ty;
 
-    if (node_at(c, n)->op == AstNodeComplex) {
+    if (node_at(c, n)->op == AstNodeKind::Complex) {
         if (k) {
             return node_at(c, n)->b;
         }
         return node_at(c, n)->a;
     }
     uint32_t m = node_new(
-        c, AstNodeMember,
+        c, AstNodeKind::Member,
         type_qualify(c, complex_element_type(c, t), ast_type_qualifiers(t)),
         node_at(c, n)->loc);
     node_at(c, m)->a = n;
@@ -81,23 +81,25 @@ static void complex_parts(Context *c, uint32_t n, uint32_t *re, uint32_t *im,
 {
     /* (e, f): e first, then f's parts (a product's NaN recovery ends in the complex of two
        scalars), not the pair stored to a temporary and read back */
-    if (node_at(c, n)->op == AstNodeComma) {
+    if (node_at(c, n)->op == AstNodeKind::Comma) {
         uint32_t first = node_at(c, n)->a, rest = 0;
 
         complex_parts(c, node_at(c, n)->b, re, im, &rest);
         if (rest)
-            first = node_new_operands(c, AstNodeComma, node_at(c, rest)->ty,
-                                      node_at(c, n)->loc, first, rest);
+            first =
+                node_new_operands(c, AstNodeKind::Comma, node_at(c, rest)->ty,
+                                  node_at(c, n)->loc, first, rest);
         *pre = first;
         return;
     }
-    if (node_at(c, n)->op == AstNodeComplex && !lowering_is_pure(c, n, 0)) {
+    if (node_at(c, n)->op == AstNodeKind::Complex &&
+        !lowering_is_pure(c, n, 0)) {
         uint32_t p1 = 0, p2 = 0;
 
         *re = lowering_once(c, node_at(c, n)->a, &p1);
         *im = lowering_once(c, node_at(c, n)->b, &p2);
         if (p1 && p2) {
-            *pre = node_new_operands(c, AstNodeComma, node_at(c, *im)->ty,
+            *pre = node_new_operands(c, AstNodeKind::Comma, node_at(c, *im)->ty,
                                      node_at(c, n)->loc, p1, p2);
         } else if (p1) {
             *pre = p1;
@@ -118,7 +120,7 @@ static void complex_parts_for(Context *c, uint32_t n, uint32_t *re,
                               uint32_t *im, uint32_t *pre, bool once,
                               bool in_place)
 {
-    if (once && node_at(c, n)->op == AstNodeVariable &&
+    if (once && node_at(c, n)->op == AstNodeKind::Variable &&
         (in_place ||
          !(ast_type_qualifiers(node_at(c, n)->ty) & AstQualifierVolatile))) {
         *pre = 0;
@@ -141,7 +143,7 @@ uint32_t complex_convert(Context *c, uint32_t n, AstQualifiedType t)
         if (ast_type_index(canon(c, node_at(c, n)->ty)) ==
             ast_type_index(canon(c, t)))
             return n;
-        if (node_at(c, n)->op == AstNodeComplex) {
+        if (node_at(c, n)->op == AstNodeKind::Complex) {
             re = node_at(c, n)->a, im = node_at(c, n)->b;
         } else {
             n = lowering_once(c, n, &pre);
@@ -170,7 +172,7 @@ uint32_t complex_to_bool(Context *c, uint32_t n)
                          type_basic(AstTypeKind::Int), im,
                          lowering_zero(c, et, loc), loc);
     return lowering_sequence(c, pre,
-                             node_new_operands(c, AstNodeLogicalOr,
+                             node_new_operands(c, AstNodeKind::LogicalOr,
                                                type_basic(AstTypeKind::Int),
                                                loc, re, im));
 }
@@ -238,12 +240,12 @@ static uint32_t complex_helper_call(Context *c, int op, AstQualifiedType ct,
     s = symbol_new(c, AstSymbolKind::Function, id, ft, loc);
     c->syms[s].sc = AstStorageClass::Extern;
     c->syms[s].flags |= AstSymbolFlagGlobal | AstSymbolFlagUsed;
-    fn = node_new(c, AstNodeVariable, ft, loc);
+    fn = node_new(c, AstNodeKind::Variable, ft, loc);
     node_at(c, fn)->a = s;
     id_list_init(c, &args);
     for (auto entry : common::vspan(a, 4))
         id_list_append(&args, conversion_apply(c, node_rvalue(c, entry), et));
-    n = node_new(c, AstNodeCall, ct, loc);
+    n = node_new(c, AstNodeKind::Call, ct, loc);
     node_at(c, n)->a = conversion_decay(c, fn);
     node_at(c, n)->b = id_list_freeze(c, &args);
     node_at(c, n)->c = 4;
@@ -293,20 +295,22 @@ static uint32_t complex_multiply(Context *c, AstQualifiedType ct,
     uint32_t t = lowering_save(
         c, complex_helper_call(c, lex::LexTokenStar, ct, et, args, loc),
         &save_t);
-    uint32_t real = node_new_operands(c, AstNodeAssign, node_at(c, x)->ty, loc,
-                                      x, node_rvalue(c, complex_part(c, t, 0)));
+    uint32_t real =
+        node_new_operands(c, AstNodeKind::Assign, node_at(c, x)->ty, loc, x,
+                          node_rvalue(c, complex_part(c, t, 0)));
     uint32_t imaginary =
-        node_new_operands(c, AstNodeAssign, node_at(c, y)->ty, loc, y,
+        node_new_operands(c, AstNodeKind::Assign, node_at(c, y)->ty, loc, y,
                           node_rvalue(c, complex_part(c, t, 1)));
     AstQualifiedType void_type = type_basic(AstTypeKind::Void);
-    uint32_t n = node_new(c, AstNodeConditional, void_type, loc);
-    node_at(c, n)->a = node_new_operands(
-        c, AstNodeLogicalAnd, type_basic(AstTypeKind::Int), loc, x_nan, y_nan);
+    uint32_t n = node_new(c, AstNodeKind::Conditional, void_type, loc);
+    node_at(c, n)->a =
+        node_new_operands(c, AstNodeKind::LogicalAnd,
+                          type_basic(AstTypeKind::Int), loc, x_nan, y_nan);
     node_at(c, n)->b =
         lowering_sequence(c, save_t, lowering_sequence(c, real, imaginary));
     node_at(c, n)->c =
         node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
-    uint32_t result = node_new_operands(c, AstNodeComma, ct, loc, n,
+    uint32_t result = node_new_operands(c, AstNodeKind::Comma, ct, loc, n,
                                         complex_node_new(c, ct, x, y, loc));
     result = lowering_sequence(c, save_x, lowering_sequence(c, save_y, result));
     for (size_t i = 4; i--;)
@@ -447,8 +451,9 @@ uint32_t complex_binary(Context *c, int op, uint32_t l, uint32_t r,
         }
         break;
     default: { /* == != */
-        int lop = op == lex::LexTokenEqualEqual ? AstNodeLogicalAnd
-                                                : AstNodeLogicalOr;
+        const AstNodeKind lop = op == lex::LexTokenEqualEqual
+                                    ? AstNodeKind::LogicalAnd
+                                    : AstNodeKind::LogicalOr;
         uint32_t z = lowering_zero(c, et, loc);
 
         x = node_binary_new(c, op, type_basic(AstTypeKind::Int), a, cr, loc);
@@ -485,27 +490,30 @@ uint32_t complex_unary(Context *c, int op, uint32_t n, uint32_t loc)
 /* Atomically update both components with a compare-exchange retry loop.
  * The expected value is refreshed by each failed CAS, including the imaginary
  * payload; only the successful old/new snapshot becomes the expression value. */
-static uint32_t complex_atomic_increment(Context *c, uint32_t n, int op,
+static uint32_t complex_atomic_increment(Context *c, uint32_t n, AstNodeKind op,
                                          uint32_t loc)
 {
     AstQualifiedType t = ast_type_unqualified(
                          type_unatomic(c, node_at(c, n)->ty)),
                      et = complex_element_type(c, t);
-    bool inc = op == AstNodePreIncrement || op == AstNodePostIncrement,
-         post = op == AstNodePostIncrement || op == AstNodePostDecrement;
+    bool inc = op == AstNodeKind::PreIncrement ||
+               op == AstNodeKind::PostIncrement,
+         post = op == AstNodeKind::PostIncrement ||
+                op == AstNodeKind::PostDecrement;
     uint32_t vars[2], pointers[2], pre = 0;
-    uint32_t address =
-        node_new(c, AstNodeAddress, type_pointer(c, node_at(c, n)->ty), loc);
+    uint32_t address = node_new(c, AstNodeKind::Address,
+                                type_pointer(c, node_at(c, n)->ty), loc);
     node_at(c, address)->a = n;
     address = lowering_once(c, address, &pre);
     for (int i = 0; i < 2; i++) {
         uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
         c->syms[sym].sc = AstStorageClass::Auto;
-        vars[static_cast<size_t>(i)] = node_new(c, AstNodeVariable, t, loc);
+        vars[static_cast<size_t>(i)] =
+            node_new(c, AstNodeKind::Variable, t, loc);
         node_at(c, vars[static_cast<size_t>(i)])->a = sym;
         node_at(c, vars[static_cast<size_t>(i)])->flags = AstNodeFlagLvalue;
         pointers[static_cast<size_t>(i)] =
-            node_new(c, AstNodeAddress, type_pointer(c, t), loc);
+            node_new(c, AstNodeKind::Address, type_pointer(c, t), loc);
         node_at(c, pointers[static_cast<size_t>(i)])->a = vars[i];
     }
     IdList args, body;
@@ -513,14 +521,14 @@ static uint32_t complex_atomic_increment(Context *c, uint32_t n, int op,
     id_list_init(c, &body);
     if (pre) {
         id_list_append(&body,
-                       node_new_operands(c, AstNodeDeclaration,
+                       node_new_operands(c, AstNodeKind::Declaration,
                                          type_basic(AstTypeKind::Void), loc,
                                          node_at(c, node_at(c, pre)->a)->a, 0));
-        id_list_append(&body,
-                       statement_new(c, AstNodeExpression, loc, pre, 0, 0));
+        id_list_append(
+            &body, statement_new(c, AstNodeKind::Expression, loc, pre, 0, 0));
     }
     for (auto var : vars)
-        id_list_append(&body, node_new_operands(c, AstNodeDeclaration,
+        id_list_append(&body, node_new_operands(c, AstNodeKind::Declaration,
                                                 type_basic(AstTypeKind::Void),
                                                 loc, node_at(c, var)->a, 0));
     id_list_append(&args, address);
@@ -529,7 +537,8 @@ static uint32_t complex_atomic_increment(Context *c, uint32_t n, int op,
                    node_integer_new(c, 5, type_basic(AstTypeKind::Int), loc));
     uint32_t load = builtin_node_new(c, CcBuiltinAtomicLoad,
                                      type_basic(AstTypeKind::Void), loc, &args);
-    id_list_append(&body, statement_new(c, AstNodeExpression, loc, load, 0, 0));
+    id_list_append(&body,
+                   statement_new(c, AstNodeKind::Expression, loc, load, 0, 0));
     uint32_t re = binary_build(
         c, inc ? lex::LexTokenPlus : lex::LexTokenMinus,
         node_rvalue(c, complex_part(c, vars[0], 0)),
@@ -553,18 +562,19 @@ static uint32_t complex_atomic_increment(Context *c, uint32_t n, int op,
     uint32_t retry = node_binary_new(
         c, lex::LexTokenEqualEqual, type_basic(AstTypeKind::Int), cas,
         node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc), loc);
-    id_list_append(&body, statement_new(c, AstNodeDo, loc, retry,
-                                        statement_new(c, AstNodeExpression, loc,
-                                                      update, 0, 0),
-                                        0));
+    id_list_append(&body,
+                   statement_new(c, AstNodeKind::Do, loc, retry,
+                                 statement_new(c, AstNodeKind::Expression, loc,
+                                               update, 0, 0),
+                                 0));
     id_list_append(
         &body,
-        statement_new(c, AstNodeExpression, loc,
+        statement_new(c, AstNodeKind::Expression, loc,
                       node_rvalue(c, vars[static_cast<size_t>(post ? 0 : 1)]),
                       0, 0));
-    uint32_t block = statement_new(c, AstNodeBlock, loc, 0,
+    uint32_t block = statement_new(c, AstNodeKind::Block, loc, 0,
                                    id_list_freeze(c, &body), body.size());
-    uint32_t out = node_new(c, AstNodeStatementExpression, t, loc);
+    uint32_t out = node_new(c, AstNodeKind::StatementExpression, t, loc);
     node_at(c, out)->a = block;
     node_at(c, out)->aux = static_cast<uint16_t>(op);
     return out;
@@ -572,10 +582,12 @@ static uint32_t complex_atomic_increment(Context *c, uint32_t n, int op,
 
 /* Increment/decrement only the real component, retaining the original
  * imaginary representation and evaluating the operand's location once. */
-uint32_t complex_increment(Context *c, uint32_t n, int op, uint32_t loc)
+uint32_t complex_increment(Context *c, uint32_t n, AstNodeKind op, uint32_t loc)
 {
-    bool inc = op == AstNodePreIncrement || op == AstNodePostIncrement;
-    bool post = op == AstNodePostIncrement || op == AstNodePostDecrement;
+    bool inc =
+        op == AstNodeKind::PreIncrement || op == AstNodeKind::PostIncrement;
+    bool post =
+        op == AstNodeKind::PostIncrement || op == AstNodeKind::PostDecrement;
     AstQualifiedType t = ast_type_unqualified(
                          type_unatomic(c, node_at(c, n)->ty)),
                      et = complex_element_type(c, t);
@@ -600,9 +612,9 @@ uint32_t complex_increment(Context *c, uint32_t n, int op, uint32_t loc)
             "atomic complex increment and decrement are not supported yet");
         return node_error_new(c, loc);
     }
-    if (node_at(c, n)->op != AstNodeVariable) {
+    if (node_at(c, n)->op != AstNodeKind::Variable) {
         /* This is an internal address, also valid for a register aggregate. */
-        uint32_t address = node_new(c, AstNodeAddress,
+        uint32_t address = node_new(c, AstNodeKind::Address,
                                     type_pointer(c, node_at(c, n)->ty), loc);
         node_at(c, address)->a = n;
         address = lowering_once(c, address, &pre);
@@ -610,10 +622,11 @@ uint32_t complex_increment(Context *c, uint32_t n, int op, uint32_t loc)
     }
     uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
     c->syms[sym].sc = AstStorageClass::Auto;
-    tmp = node_new(c, AstNodeVariable, t, loc);
+    tmp = node_new(c, AstNodeKind::Variable, t, loc);
     node_at(c, tmp)->a = sym;
     node_at(c, tmp)->flags = AstNodeFlagLvalue;
-    save = node_new_operands(c, AstNodeAssign, t, loc, tmp, node_rvalue(c, n));
+    save = node_new_operands(c, AstNodeKind::Assign, t, loc, tmp,
+                             node_rvalue(c, n));
     value = binary_build(
         c, inc ? lex::LexTokenPlus : lex::LexTokenMinus,
         node_rvalue(c, complex_part(c, tmp, 0)),
@@ -623,11 +636,11 @@ uint32_t complex_increment(Context *c, uint32_t n, int op, uint32_t loc)
 	 * and producing a prefix result must not repeat a trapping FP operation. */
     uint32_t desired_sym = symbol_new(c, AstSymbolKind::Variable, 0, et, loc);
     c->syms[desired_sym].sc = AstStorageClass::Auto;
-    uint32_t desired = node_new(c, AstNodeVariable, et, loc);
+    uint32_t desired = node_new(c, AstNodeKind::Variable, et, loc);
     node_at(c, desired)->a = desired_sym;
     node_at(c, desired)->flags = AstNodeFlagLvalue;
     uint32_t compute =
-        node_new_operands(c, AstNodeAssign, et, loc, desired, value);
+        node_new_operands(c, AstNodeKind::Assign, et, loc, desired, value);
     value = node_rvalue(c, desired);
     put = assignment_build(c, 0, complex_part(c, n, 0), value, loc);
     uint32_t result =

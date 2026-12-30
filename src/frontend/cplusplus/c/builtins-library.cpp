@@ -36,7 +36,7 @@ uint32_t builtin_strncmp_zero_fold(Context *c, const IdList *args, uint32_t loc)
 uint32_t builtin_narrow_math_build(Context *c, const char *name, size_t len,
                                    uint32_t arg, uint32_t loc)
 {
-    if (!c->o->opt || node_at(c, arg)->op != AstNodeCast ||
+    if (!c->o->opt || node_at(c, arg)->op != AstNodeKind::Cast ||
         node_at(c, arg)->cast_kind() != AstCastKind::FloatToFloat ||
         type_kind(c, node_at(c, arg)->ty) != AstTypeKind::Double ||
         type_kind(c, node_at(c, node_at(c, arg)->a)->ty) != AstTypeKind::Float)
@@ -59,13 +59,13 @@ uint32_t builtin_narrow_math_build(Context *c, const char *name, size_t len,
         AstQualifiedType ft = builtin_type(c, b);
         uint32_t s = symbol_new(c, AstSymbolKind::Builtin, 0, ft, loc);
         c->syms[s].val = b - builtin_table_get();
-        uint32_t fn = node_new(c, AstNodeVariable, ft, loc);
+        uint32_t fn = node_new(c, AstNodeKind::Variable, ft, loc);
         node_at(c, fn)->a = s;
         IdList args;
         id_list_init(c, &args);
         id_list_append(&args, node_at(c, arg)->a);
         uint32_t n =
-            node_new(c, AstNodeCall, type_basic(AstTypeKind::Float), loc);
+            node_new(c, AstNodeKind::Call, type_basic(AstTypeKind::Float), loc);
         node_at(c, n)->a = conversion_decay(c, fn);
         node_at(c, n)->b = id_list_freeze(c, &args);
         node_at(c, n)->c = 1;
@@ -154,15 +154,15 @@ uint32_t builtin_fp_sign_build(Context *c, const char *name, size_t len,
     for (uint32_t i = 0; i < args->size(); i++) {
         uint32_t s = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
         c->syms[s].sc = AstStorageClass::Auto;
-        tmp[i] = node_new(c, AstNodeVariable, t, loc);
+        tmp[i] = node_new(c, AstNodeKind::Variable, t, loc);
         node_at(c, tmp[i])->a = s;
         node_at(c, tmp[i])->flags = AstNodeFlagLvalue;
-        pre[i] =
-            node_new_operands(c, AstNodeAssign, t, loc, tmp[i], (*args)[i]);
+        pre[i] = node_new_operands(c, AstNodeKind::Assign, t, loc, tmp[i],
+                                   (*args)[i]);
         uint32_t ptr =
             cast_insert(c, address_of_build(c, tmp[i], loc),
                         type_pointer(c, bits), AstCastKind::PointerToPointer);
-        raw[i] = node_new(c, AstNodeDereference, bits, loc);
+        raw[i] = node_new(c, AstNodeKind::Dereference, bits, loc);
         node_at(c, raw[i])->a = ptr;
         node_at(c, raw[i])->flags = AstNodeFlagLvalue;
     }
@@ -176,7 +176,7 @@ uint32_t builtin_fp_sign_build(Context *c, const char *name, size_t len,
         value = node_binary_new(c, lex::LexTokenPipe, bits, value, source, loc);
     }
     uint32_t result = lowering_sequence(
-        c, node_new_operands(c, AstNodeAssign, bits, loc, raw[0], value),
+        c, node_new_operands(c, AstNodeKind::Assign, bits, loc, raw[0], value),
         node_rvalue(c, tmp[0]));
     if (copy)
         result = lowering_sequence(c, pre[1], result);
@@ -252,10 +252,11 @@ uint32_t builtin_fast_math_build(Context *c, const char *name, size_t len,
 		 * volatile reads and calls occur once even for a zero exponent. */
         uint32_t s = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
         c->syms[s].sc = AstStorageClass::Auto;
-        uint32_t tmp = node_new(c, AstNodeVariable, t, loc);
+        uint32_t tmp = node_new(c, AstNodeKind::Variable, t, loc);
         node_at(c, tmp)->a = s;
         node_at(c, tmp)->flags = AstNodeFlagLvalue;
-        pre[np++] = node_new_operands(c, AstNodeAssign, t, loc, tmp, value);
+        pre[np++] =
+            node_new_operands(c, AstNodeKind::Assign, t, loc, tmp, value);
         value = node_rvalue(c, tmp);
         if (n & 1)
             result =
@@ -329,9 +330,9 @@ uint32_t library_forward_build(Context *c, const char *name, size_t length,
             if (f.literal) {
                 uint32_t a = args[i];
 
-                while (node_at(c, a)->op == AstNodeCast)
+                while (node_at(c, a)->op == AstNodeKind::Cast)
                     a = node_at(c, a)->a;
-                if (node_at(c, a)->op != AstNodeString)
+                if (node_at(c, a)->op != AstNodeKind::String)
                     return 0;
             }
         }
@@ -358,7 +359,7 @@ uint32_t library_forward_build(Context *c, const char *name, size_t length,
 
             for (uint32_t i = 0; i < 2; i++) {
                 string[i] = args[i];
-                while (node_at(c, string[i])->op == AstNodeCast)
+                while (node_at(c, string[i])->op == AstNodeKind::Cast)
                     string[i] = node_at(c, string[i])->a;
                 if (c->strs[node_at(c, string[i])->a].esz != 1)
                     return 0;

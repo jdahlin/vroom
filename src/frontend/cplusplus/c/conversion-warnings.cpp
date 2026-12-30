@@ -81,7 +81,7 @@ static void conversion_parameter_note(Context *c)
 /* the source type clang names: an array or function before its decay */
 static AstQualifiedType conversion_source_type(Context *c, uint32_t n)
 {
-    if (node_at(c, n)->op == AstNodeCast &&
+    if (node_at(c, n)->op == AstNodeKind::Cast &&
         (node_at(c, n)->cast_kind() == AstCastKind::ArrayDecay ||
          node_at(c, n)->cast_kind() == AstCastKind::FunctionDecay))
         return node_at(c, node_at(c, n)->a)->ty;
@@ -105,26 +105,27 @@ static void conversion_error_report(Context *c, uint32_t n, AstQualifiedType to,
                                                               : 4;
     char msg[1024];
     AstQualifiedType ft = node_at(c, n)->ty;
-    int op = node_at(c, n)->op;
+    AstNodeKind op = node_at(c, n)->op;
     /* clang: "; dereference with *" when *n has the target type (a fix-it; vcc: simple operands only) */
     bool dr = bit != 4 && type_is_pointer(c, ft) &&
               type_is_compatible(c, ast_type_unqualified(type_at(c, ft)->base),
                                  ast_type_unqualified(to));
     /* a simple or parenthesized operand takes '*', another '*(' ... ')' */
-    bool wrap = dr && !(op == AstNodeVariable || op == AstNodeMember ||
-                        op == AstNodeCall || op == AstNodeIndex ||
-                        (node_at(c, n)->flags & AstNodeFlagParenthesized) ||
-                        (c->paren[n].l | c->paren[n].r));
+    bool wrap =
+        dr && !(op == AstNodeKind::Variable || op == AstNodeKind::Member ||
+                op == AstNodeKind::Call || op == AstNodeKind::Index ||
+                (node_at(c, n)->flags & AstNodeFlagParenthesized) ||
+                (c->paren[n].l | c->paren[n].r));
     /* "; take the address with &" when &n has the target type (an lvalue; vcc: simple operands) */
-    bool ad =
-        !dr && bit != 4 && type_is_pointer(c, to) &&
-        type_is_compatible(c, ast_type_unqualified(ft),
-                           ast_type_unqualified(type_at(c, to)->base)) &&
-        (op == AstNodeVariable || op == AstNodeMember || op == AstNodeIndex) &&
-        (node_at(c, n)->flags & AstNodeFlagLvalue) &&
-        !(node_at(c, n)->flags & AstNodeFlagBitfield) &&
-        !(op == AstNodeVariable &&
-          c->syms[node_at(c, n)->a].sc == AstStorageClass::Register);
+    bool ad = !dr && bit != 4 && type_is_pointer(c, to) &&
+              type_is_compatible(c, ast_type_unqualified(ft),
+                                 ast_type_unqualified(type_at(c, to)->base)) &&
+              (op == AstNodeKind::Variable || op == AstNodeKind::Member ||
+               op == AstNodeKind::Index) &&
+              (node_at(c, n)->flags & AstNodeFlagLvalue) &&
+              !(node_at(c, n)->flags & AstNodeFlagBitfield) &&
+              !(op == AstNodeKind::Variable &&
+                c->syms[node_at(c, n)->a].sc == AstStorageClass::Register);
     diag::Fixit fx[2] = {
         {.b = r.b,
          .e = r.b,
@@ -143,9 +144,10 @@ static void conversion_error_report(Context *c, uint32_t n, AstQualifiedType to,
         dr) { /* clang's tryToFixConversion: "; remove &" before "; dereference with *" */
         uint32_t m = n;
 
-        while (node_at(c, m)->op == AstNodeCast && !c->span[m].e)
+        while (node_at(c, m)->op == AstNodeKind::Cast && !c->span[m].e)
             m = node_at(c, m)->a;
-        if (!type_is_pointer(c, to) && node_at(c, m)->op == AstNodeAddress &&
+        if (!type_is_pointer(c, to) &&
+            node_at(c, m)->op == AstNodeKind::Address &&
             type_is_compatible(
                 c, ast_type_unqualified(node_at(c, node_at(c, m)->a)->ty),
                 ast_type_unqualified(to)))
@@ -449,14 +451,14 @@ static void conversion_literal_check(Context *c, uint32_t n,
     char vs[64], ts[48];
     const char *what = {};
 
-    while (node_at(c, e)->op == AstNodeCast && !c->span[e].e &&
+    while (node_at(c, e)->op == AstNodeKind::Cast && !c->span[e].e &&
            node_at(c, e)->a)
         e = node_at(c, e)->a;
-    lit = node_at(c, e)->op == AstNodeUnary &&
+    lit = node_at(c, e)->op == AstNodeKind::Unary &&
                   node_at(c, e)->aux == lex::LexTokenMinus
               ? node_at(c, e)->a
               : e;
-    if (node_at(c, lit)->op != AstNodeFloatNumber ||
+    if (node_at(c, lit)->op != AstNodeKind::FloatNumber ||
         type_is_float128(c, node_at(c, lit)->ty) ||
         type_size(c, node_at(c, lit)->ty) > 8)
         return;
@@ -522,7 +524,7 @@ static bool conversion_object_size_is_unknown(Context *c, uint32_t n, int depth)
     if (!n || depth > 32)
         return false;
     switch (x->op) {
-    case AstNodeBuiltin:
+    case AstNodeKind::Builtin:
         if (x->aux != CcBuiltinObjectSize &&
             x->aux != CcBuiltinDynamicObjectSize)
             return false;
@@ -530,13 +532,13 @@ static bool conversion_object_size_is_unknown(Context *c, uint32_t n, int depth)
                mode.kind != ValueKind::Integer ||
                !builtin_object_size(c, c->lists[x->b],
                                     static_cast<unsigned>(mode.i), &sz);
-    case AstNodeCast:
-    case AstNodeUnary:
+    case AstNodeKind::Cast:
+    case AstNodeKind::Unary:
         return conversion_object_size_is_unknown(c, x->a, depth + 1);
-    case AstNodeBinary:
+    case AstNodeKind::Binary:
         return conversion_object_size_is_unknown(c, x->a, depth + 1) ||
                conversion_object_size_is_unknown(c, x->b, depth + 1);
-    case AstNodeConditional:
+    case AstNodeKind::Conditional:
         return conversion_object_size_is_unknown(c, x->a, depth + 1) ||
                conversion_object_size_is_unknown(c, x->b, depth + 1) ||
                conversion_object_size_is_unknown(c, x->c, depth + 1);
@@ -553,7 +555,7 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
     bool tnn = false, lnn = false, deferred = false;
     I128 v = 0, t = 0;
 
-    if (node_at(c, n)->op == AstNodeConditional && node_at(c, n)->b &&
+    if (node_at(c, n)->op == AstNodeKind::Conditional && node_at(c, n)->b &&
         node_at(c, n)
             ->c) { /* clang: each arm (the taken one), in its own type */
         Value cc0{};
@@ -564,7 +566,7 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
         for (int k = k0; k < k1; k++) {
             uint32_t e = k ? node_at(c, n)->c : node_at(c, n)->b;
 
-            while (node_at(c, e)->op == AstNodeCast && !c->span[e].e &&
+            while (node_at(c, e)->op == AstNodeKind::Cast && !c->span[e].e &&
                    node_at(c, e)->a)
                 e = node_at(c, e)->a;
             conversion_constant_check(c, e, to);
@@ -572,7 +574,7 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
         return;
     }
     if (node_at(c, n)->op ==
-        AstNodeComma) { /* clang: the right operand, at the comma */
+        AstNodeKind::Comma) { /* clang: the right operand, at the comma */
         uint32_t sl = c->cv_loc;
         ConversionContext sw2 = c->cv_what;
 
@@ -617,7 +619,7 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
         /* clang's isSameWidthConstantConversion: not a hex/octal literal, not a char in braces */
         uint32_t e = n;
 
-        while (node_at(c, e)->op == AstNodeCast && !c->span[e].e &&
+        while (node_at(c, e)->op == AstNodeKind::Cast && !c->span[e].e &&
                node_at(c, e)->a)
             e = node_at(c, e)->a;
         uint32_t b = node_range(c, e).b;
@@ -626,7 +628,7 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
         while ((ch = pp::location_char(c->p, b)) == '(' || ch == ' ' ||
                ch == '\t')
             b++;
-        if ((node_at(c, e)->op == AstNodeNumber
+        if ((node_at(c, e)->op == AstNodeKind::Number
                  ? (node_at(c, e)->aux & AstNumberRadix)
                  : ch == '0') ||
             ((type_kind(c, to) == AstTypeKind::Char ||

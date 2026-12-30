@@ -93,7 +93,7 @@ static uint32_t bit_cast_index_base(Context *c, const Node *index)
     uint32_t n = index->a;
     for (unsigned i = 0; i < 512; i++) {
         const Node *x = node_at(c, n);
-        if (x->op == AstNodeCast &&
+        if (x->op == AstNodeKind::Cast &&
             x->cast_kind() == AstCastKind::PointerToPointer) {
             AstQualifiedType from = node_at(c, x->a)->ty;
             bool same = type_is_pointer(c, from) && type_is_pointer(c, x->ty) &&
@@ -102,7 +102,7 @@ static uint32_t bit_cast_index_base(Context *c, const Node *index)
                             ast_type_unqualified(type_at(c, x->ty)->base));
             bool lane =
                 index->c && type_is_vector(c, index->c) &&
-                node_at(c, x->a)->op == AstNodeAddress &&
+                node_at(c, x->a)->op == AstNodeKind::Address &&
                 type_is_vector(c, node_at(c, node_at(c, x->a)->a)->ty) &&
                 type_is_compatible(
                     c, ast_type_unqualified(type_at(c, index->c)->base),
@@ -110,12 +110,12 @@ static uint32_t bit_cast_index_base(Context *c, const Node *index)
             if (!same && !lane)
                 break;
             n = x->a;
-        } else if (x->op == AstNodeCast &&
+        } else if (x->op == AstNodeKind::Cast &&
                    (x->cast_kind() == AstCastKind::ArrayDecay ||
                     x->cast_kind() == AstCastKind::VectorAddress ||
                     x->cast_kind() == AstCastKind::Nop))
             n = x->a;
-        else if (x->op == AstNodeAddress &&
+        else if (x->op == AstNodeKind::Address &&
                  (type_is_array(c, node_at(c, x->a)->ty) ||
                   type_is_vector(c, node_at(c, x->a)->ty)))
             n = x->a;
@@ -137,20 +137,20 @@ static bool bit_cast_initializer_find(Context *c, uint32_t n, uint32_t *out,
     if (depth > 512 || port::stack_guard_low())
         return false;
     const Node *x = node_at(c, n);
-    if (x->op == AstNodeVariable)
+    if (x->op == AstNodeKind::Variable)
         return bit_cast_initializer_find(c, c->syms[x->a].body, out, depth + 1);
-    if (x->op == AstNodeCompoundLiteral ||
-        (x->op == AstNodeCast && x->cast_kind() == AstCastKind::Nop))
+    if (x->op == AstNodeKind::CompoundLiteral ||
+        (x->op == AstNodeKind::Cast && x->cast_kind() == AstCastKind::Nop))
         return bit_cast_initializer_find(c, x->a, out, depth + 1);
-    if (x->op == AstNodeInitializer || x->op == AstNodeZero) {
-        if (x->op == AstNodeZero) {
+    if (x->op == AstNodeKind::Initializer || x->op == AstNodeKind::Zero) {
+        if (x->op == AstNodeKind::Zero) {
             *out = 0;
         } else {
             *out = n;
         }
         return true;
     }
-    if (x->op == AstNodeMember) {
+    if (x->op == AstNodeKind::Member) {
         uint32_t init = 0;
         if (!bit_cast_initializer_find(c, x->a, &init, depth + 1))
             return false;
@@ -164,7 +164,7 @@ static bool bit_cast_initializer_find(Context *c, uint32_t n, uint32_t *out,
                 : 0,
             out, depth + 1);
     }
-    if (x->op == AstNodeIndex) {
+    if (x->op == AstNodeKind::Index) {
         uint32_t base = bit_cast_index_base(c, x), init = 0;
         Value ix{};
         if (!type_is_array(c, node_at(c, base)->ty) ||
@@ -220,12 +220,12 @@ static bool bit_cast_grammar_check(Context *c, uint32_t n, unsigned depth,
     if (depth > 512 || port::stack_guard_low())
         return false;
     const Node *x = node_at(c, n);
-    if (x->op == AstNodeZero || x->op == AstNodeNumber ||
-        x->op == AstNodeFloatNumber)
+    if (x->op == AstNodeKind::Zero || x->op == AstNodeKind::Number ||
+        x->op == AstNodeKind::FloatNumber)
         return true;
-    if (x->op == AstNodeString)
+    if (x->op == AstNodeKind::String)
         return false;
-    if (x->op == AstNodeVariable) {
+    if (x->op == AstNodeKind::Variable) {
         const Sym *sym = &c->syms[x->a];
         if (!sym->body || (sym->flags & AstSymbolFlagInvalid))
             return false;
@@ -234,33 +234,33 @@ static bool bit_cast_grammar_check(Context *c, uint32_t n, unsigned depth,
              (ast_type_qualifiers(sym->ty) &
               (AstQualifierConst | AstQualifierVolatile)) != AstQualifierConst))
             return false;
-        if (node_at(c, sym->body)->op == AstNodeString)
+        if (node_at(c, sym->body)->op == AstNodeKind::String)
             return true;
         return bit_cast_grammar_check(c, sym->body, depth + 1, strict);
     }
-    if (x->op == AstNodeCompoundLiteral)
-        return node_at(c, x->a)->op == AstNodeString ||
+    if (x->op == AstNodeKind::CompoundLiteral)
+        return node_at(c, x->a)->op == AstNodeKind::String ||
                bit_cast_grammar_check(c, x->a, depth + 1, strict);
-    if (x->op == AstNodeInitializer) {
+    if (x->op == AstNodeKind::Initializer) {
         for (uint32_t i = 0; i < x->c; i++) {
             if (x->aux == 2 && i != x->a)
                 continue;
             uint32_t child = c->lists[x->b + (x->aux == 1 ? 3 * i + 2 : i)];
-            if (child && node_at(c, child)->op == AstNodeString)
+            if (child && node_at(c, child)->op == AstNodeKind::String)
                 continue; /* initializer storage */
             if (!bit_cast_grammar_check(c, child, depth + 1, strict))
                 return false;
         }
         return true;
     }
-    if (x->op == AstNodeCast) {
+    if (x->op == AstNodeKind::Cast) {
         if (x->cast_kind() == AstCastKind::BitCast &&
             (!bit_cast_type_is_eligible(c, x->ty, 0) ||
              !bit_cast_type_is_eligible(c, node_at(c, x->a)->ty, 0)))
             return false;
         return bit_cast_grammar_check(c, x->a, depth + 1, strict);
     }
-    if (x->op == AstNodeLogicalAnd || x->op == AstNodeLogicalOr) {
+    if (x->op == AstNodeKind::LogicalAnd || x->op == AstNodeKind::LogicalOr) {
         Value test{};
         if (!bit_cast_grammar_check(c, x->a, depth + 1, strict) ||
             !constant_eval(c, x->a, &test))
@@ -277,13 +277,13 @@ static bool bit_cast_grammar_check(Context *c, uint32_t n, unsigned depth,
         } else {
             yes = false;
         }
-        return (x->op == AstNodeLogicalAnd ? !yes : yes) ||
+        return (x->op == AstNodeKind::LogicalAnd ? !yes : yes) ||
                bit_cast_grammar_check(c, x->b, depth + 1, strict);
     }
-    if (x->op == AstNodeBinary || x->op == AstNodeComplex)
+    if (x->op == AstNodeKind::Binary || x->op == AstNodeKind::Complex)
         return bit_cast_grammar_check(c, x->a, depth + 1, strict) &&
                bit_cast_grammar_check(c, x->b, depth + 1, strict);
-    if (x->op == AstNodeConditional) {
+    if (x->op == AstNodeKind::Conditional) {
         Value test{};
         if (!bit_cast_grammar_check(c, x->a, depth + 1, strict) ||
             !constant_eval(c, x->a, &test))
@@ -312,23 +312,23 @@ static bool bit_cast_grammar_check(Context *c, uint32_t n, unsigned depth,
         }
         return bit_cast_grammar_check(c, selected, depth + 1, strict);
     }
-    if (x->op == AstNodeMember && !bit_cast_active_member(c, x))
+    if (x->op == AstNodeKind::Member && !bit_cast_active_member(c, x))
         return false;
-    if (x->op == AstNodeUnary || x->op == AstNodeMember)
+    if (x->op == AstNodeKind::Unary || x->op == AstNodeKind::Member)
         return bit_cast_grammar_check(c, x->a, depth + 1, strict);
-    if (x->op == AstNodeIndex)
+    if (x->op == AstNodeKind::Index)
         return bit_cast_grammar_check(c, bit_cast_index_base(c, x), depth + 1,
                                       strict) &&
                bit_cast_grammar_check(c, x->b, depth + 1, strict);
-    if (x->op == AstNodeBuiltin && (x->aux == CcBuiltinConvertvector ||
-                                    x->aux == CcBuiltinShufflevector)) {
+    if (x->op == AstNodeKind::Builtin && (x->aux == CcBuiltinConvertvector ||
+                                          x->aux == CcBuiltinShufflevector)) {
         for (uint32_t i = 0; i < x->c; i++)
             if (!bit_cast_grammar_check(c, c->lists[x->b + i], depth + 1,
                                         strict))
                 return false;
         return true;
     }
-    if (type_is_vector(c, x->ty) && x->op != AstNodeZero)
+    if (type_is_vector(c, x->ty) && x->op != AstNodeKind::Zero)
         return false;
     return constexpr_initializer_is_ok(c, n);
 }
@@ -455,7 +455,8 @@ static bool bit_cast_read(BitCastState *state, Context *c, uint32_t n,
     const Node *x{};
     if (n)
         x = node_at(c, n);
-    if (x && x->op == AstNodeCast && x->cast_kind() == AstCastKind::BitCast) {
+    if (x && x->op == AstNodeKind::Cast &&
+        x->cast_kind() == AstCastKind::BitCast) {
         if (!bit_cast_type_is_eligible(c, x->ty, 0) ||
             !bit_cast_type_is_eligible(c, node_at(c, x->a)->ty, 0) ||
             !bit_cast_source_is_ok(c, x->a, depth + 1))
@@ -478,12 +479,12 @@ static bool bit_cast_read(BitCastState *state, Context *c, uint32_t n,
         *v &= value_bits;
         return true;
     }
-    if (x && x->op == AstNodeCast &&
+    if (x && x->op == AstNodeKind::Cast &&
         (x->cast_kind() == AstCastKind::Nop ||
          x->cast_kind() == AstCastKind::ArrayDecay))
         return bit_cast_read(state, c, x->a, node_at(c, x->a)->ty, off, count,
                              v, known, depth + 1);
-    if (x && x->op == AstNodeVariable) {
+    if (x && x->op == AstNodeKind::Variable) {
         const Sym *s = &c->syms[x->a];
         if (((s->flags & AstSymbolFlagConstexpr) == 0 &&
              (ast_type_qualifiers(s->ty) &
@@ -495,10 +496,10 @@ static bool bit_cast_read(BitCastState *state, Context *c, uint32_t n,
         return bit_cast_read(state, c, s->body, s->ty, off, count, v, known,
                              depth + 1);
     }
-    if (x && x->op == AstNodeCompoundLiteral)
+    if (x && x->op == AstNodeKind::CompoundLiteral)
         return bit_cast_read(state, c, x->a, t, off, count, v, known,
                              depth + 1);
-    if (x && x->op == AstNodeMember) {
+    if (x && x->op == AstNodeKind::Member) {
         if (!bit_cast_active_member(c, x))
             return false;
         const Field *f = node_member_field(c, x);
@@ -535,7 +536,7 @@ static bool bit_cast_read(BitCastState *state, Context *c, uint32_t n,
         }
         return true;
     }
-    if (x && x->op == AstNodeIndex) {
+    if (x && x->op == AstNodeKind::Index) {
         Value ix{};
         uint32_t base = bit_cast_index_base(c, x);
         AstQualifiedType bt = node_at(c, base)->ty;
@@ -566,7 +567,7 @@ static bool bit_cast_read(BitCastState *state, Context *c, uint32_t n,
                                  off,
                              count, v, known, depth + 1);
     }
-    if (x && x->op == AstNodeString) {
+    if (x && x->op == AstNodeKind::String) {
         const Cstr *s = &c->strs[x->a];
         for (unsigned i = 0; i < count; i++) {
             uint64_t b = off + i;
@@ -579,7 +580,7 @@ static bool bit_cast_read(BitCastState *state, Context *c, uint32_t n,
         *known = bit_cast_mask(count);
         return true;
     }
-    if (x && x->op == AstNodeZero)
+    if (x && x->op == AstNodeKind::Zero)
         n = 0, x = {};
     AstTypeKind k = type_kind(c, t);
     if (k == AstTypeKind::Array || k == AstTypeKind::Vector) {
@@ -594,7 +595,8 @@ static bool bit_cast_read(BitCastState *state, Context *c, uint32_t n,
         uint64_t num = k == AstTypeKind::Array ? type_array_length(c, t)
                        : type_at(c, t)->ext    ? type_at(c, t)->ext
                                                : type_at(c, t)->n;
-        if (x && x->op == AstNodeCast && x->cast_kind() == AstCastKind::Splat) {
+        if (x && x->op == AstNodeKind::Cast &&
+            x->cast_kind() == AstCastKind::Splat) {
             for (uint64_t i = off / es;
                  i < (off + count + es - 1) / es && i < num; i++)
                 if (!bit_cast_part_copy(state, c, x->a, et, i * es, es, off,
@@ -602,7 +604,7 @@ static bool bit_cast_read(BitCastState *state, Context *c, uint32_t n,
                     return false;
             return true;
         }
-        if (x && x->op != AstNodeInitializer) {
+        if (x && x->op != AstNodeKind::Initializer) {
             for (uint64_t i = off / es;
                  i < (off + count + es - 1) / es && i < num; i++) {
                 Value lane{};
@@ -642,7 +644,8 @@ static bool bit_cast_read(BitCastState *state, Context *c, uint32_t n,
         return true;
     }
     if (k == AstTypeKind::Struct || k == AstTypeKind::Union) {
-        if (x && x->op != AstNodeInitializer && x->op != AstNodeComplex)
+        if (x && x->op != AstNodeKind::Initializer &&
+            x->op != AstNodeKind::Complex)
             return false;
         const Tag *g = &c->types.tags[type_at(c, t)->aux];
         for (uint32_t i = 0; i < g->nfield; i++) {
@@ -652,9 +655,9 @@ static bool bit_cast_read(BitCastState *state, Context *c, uint32_t n,
             if (k == AstTypeKind::Union && i != (x ? x->a : 0))
                 continue;
             uint32_t child = 0;
-            if (x && x->op == AstNodeInitializer && i < x->c)
+            if (x && x->op == AstNodeKind::Initializer && i < x->c)
                 child = c->lists[x->b + i];
-            if (x && x->op == AstNodeComplex && i < 2) {
+            if (x && x->op == AstNodeKind::Complex && i < 2) {
                 if (i) {
                     child = x->b;
                 } else {
@@ -762,21 +765,21 @@ static bool bit_cast_value_read(BitCastState *state, Context *c, uint32_t n,
 {
     /* This fallback must not turn ordinary const aggregate reads into ICEs.
 	 * Explicit bit_cast operands have their own relaxed-fold/strict grammar. */
-    if (node_at(c, n)->op == AstNodeMember ||
-        node_at(c, n)->op == AstNodeIndex) {
+    if (node_at(c, n)->op == AstNodeKind::Member ||
+        node_at(c, n)->op == AstNodeKind::Index) {
         uint32_t root = n;
         for (unsigned depth = 0; depth < 512; depth++) {
             const Node *x = node_at(c, root);
-            if (x->op == AstNodeMember)
+            if (x->op == AstNodeKind::Member)
                 root = x->a;
-            else if (x->op == AstNodeIndex)
+            else if (x->op == AstNodeKind::Index)
                 root = bit_cast_index_base(c, x);
-            else if (x->op == AstNodeCast &&
+            else if (x->op == AstNodeKind::Cast &&
                      (x->cast_kind() == AstCastKind::Nop ||
                       x->cast_kind() == AstCastKind::ArrayDecay))
                 root = x->a;
             else {
-                if (x->op == AstNodeVariable &&
+                if (x->op == AstNodeKind::Variable &&
                     !(c->syms[x->a].flags & AstSymbolFlagConstexpr))
                     return false;
                 break;
@@ -878,17 +881,18 @@ static bool bit_cast_constant_read(BitCastState *state, Context *c, uint32_t n)
     uint32_t root = n;
     for (unsigned d = 0; d < 512; d++) {
         const Node *x = node_at(c, root);
-        if (x->op == AstNodeCast && x->cast_kind() == AstCastKind::BitCast)
+        if (x->op == AstNodeKind::Cast &&
+            x->cast_kind() == AstCastKind::BitCast)
             return bit_cast_type_is_eligible(c, x->ty, 0) &&
                    bit_cast_type_is_eligible(c, node_at(c, x->a)->ty, 0) &&
                    bit_cast_grammar_check(c, x->a, 0, true) &&
                    bit_cast_check(state, c, n, node_at(c, n)->ty, 0, 0, false);
-        if (x->op == AstNodeMember || x->op == AstNodeIndex ||
-            (x->op == AstNodeCast &&
+        if (x->op == AstNodeKind::Member || x->op == AstNodeKind::Index ||
+            (x->op == AstNodeKind::Cast &&
              (x->cast_kind() == AstCastKind::Nop ||
               x->cast_kind() == AstCastKind::ArrayDecay)))
             root = x->a;
-        else if (x->op == AstNodeVariable &&
+        else if (x->op == AstNodeKind::Variable &&
                  (c->syms[x->a].flags & AstSymbolFlagConstexpr) &&
                  c->syms[x->a].body)
             root = c->syms[x->a].body;
@@ -970,23 +974,23 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
     if (!vector && constant_eval(c, n, v))
         return true;
     AstQualifiedType et = vector ? type_at(c, t)->base : t;
-    if (x->op == AstNodeVariable) {
+    if (x->op == AstNodeKind::Variable) {
         const Sym *s = &c->syms[x->a];
         if (!s->body || (s->flags & AstSymbolFlagInvalid))
             return false;
         return bit_cast_lane_read(state, c, s->body, lane, v, depth + 1);
     }
-    if (x->op == AstNodeCast && x->cast_kind() == AstCastKind::BitCast)
+    if (x->op == AstNodeKind::Cast && x->cast_kind() == AstCastKind::BitCast)
         return false; /* failed representation evaluation above */
-    if (x->op == AstNodeCompoundLiteral ||
-        (x->op == AstNodeCast && x->cast_kind() == AstCastKind::Nop))
+    if (x->op == AstNodeKind::CompoundLiteral ||
+        (x->op == AstNodeKind::Cast && x->cast_kind() == AstCastKind::Nop))
         return bit_cast_lane_read(state, c, x->a, lane, v, depth + 1);
-    if (x->op == AstNodeCast &&
+    if (x->op == AstNodeKind::Cast &&
         (x->cast_kind() == AstCastKind::Splat || !vector))
         return bit_cast_lane_read(state, c, x->a, lane, v, depth + 1) &&
                bit_cast_value_convert(c, v, node_at(c, x->a)->ty, et);
-    if (x->op == AstNodeBuiltin && (x->aux == CcBuiltinConvertvector ||
-                                    x->aux == CcBuiltinShufflevector)) {
+    if (x->op == AstNodeKind::Builtin && (x->aux == CcBuiltinConvertvector ||
+                                          x->aux == CcBuiltinShufflevector)) {
         const uint32_t *args = &c->lists[x->b];
         uint32_t source = args[0];
         uint64_t index = lane;
@@ -1008,7 +1012,7 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
                bit_cast_value_convert(
                    c, v, type_at(c, node_at(c, source)->ty)->base, et);
     }
-    if (x->op == AstNodeConditional) {
+    if (x->op == AstNodeKind::Conditional) {
         Value test{};
         if (!bit_cast_lane_read(state, c, x->a, lane, &test, depth + 1))
             return false;
@@ -1036,7 +1040,7 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
         }
         return bit_cast_lane_read(state, c, selected, lane, v, depth + 1);
     }
-    if (x->op == AstNodeUnary) {
+    if (x->op == AstNodeKind::Unary) {
         if (!bit_cast_lane_read(state, c, x->a, lane, v, depth + 1))
             return false;
         if (v->kind == ValueKind::Float) {
@@ -1057,7 +1061,7 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
         }
         return true;
     }
-    if (x->op == AstNodeBinary) {
+    if (x->op == AstNodeKind::Binary) {
         Value a{}, b{};
         if (!bit_cast_lane_read(state, c, x->a, lane, &a, depth + 1) ||
             !bit_cast_lane_read(state, c, x->b, lane, &b, depth + 1))
@@ -1223,7 +1227,7 @@ static bool bit_cast_vector_constant_read(BitCastState *state, Context *c,
         return false;
     const Node *x = node_at(c, n);
     if (!type_is_vector(c, x->ty) &&
-        !(x->op == AstNodeIndex &&
+        !(x->op == AstNodeKind::Index &&
           type_is_vector(c, node_at(c, bit_cast_index_base(c, x))->ty)))
         return false;
     return bit_cast_grammar_check(c, n, 0, true) &&

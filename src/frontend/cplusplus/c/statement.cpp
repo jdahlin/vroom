@@ -38,8 +38,8 @@ uint32_t label_reference(Context *c, uint32_t name, uint32_t loc)
     return l;
 }
 
-uint32_t statement_new(Context *c, int op, uint32_t loc, uint32_t a, uint32_t b,
-                       uint32_t cc_)
+uint32_t statement_new(Context *c, AstNodeKind op, uint32_t loc, uint32_t a,
+                       uint32_t b, uint32_t cc_)
 {
     uint32_t n = node_new(c, op, type_basic(AstTypeKind::Void), loc);
 
@@ -50,7 +50,7 @@ uint32_t statement_new(Context *c, int op, uint32_t loc, uint32_t a, uint32_t b,
 /* -Wparentheses: "if (x = 1)" */
 static void statement_assignment_condition_warn(Context *c, uint32_t e)
 {
-    if (node_at(c, e)->op == AstNodeAssign && !node_at(c, e)->aux &&
+    if (node_at(c, e)->op == AstNodeKind::Assign && !node_at(c, e)->aux &&
         !(node_at(c, e)->flags & (AstNodeFlagParenthesized |
                                   AstNodeFlagFromMacro | AstNodeFlagError))) {
         uint32_t op = node_at(c, e)->loc;
@@ -317,8 +317,9 @@ static bool asm_lvalue_check(Context *c, uint32_t e, const char *cons, bool out)
     const AstQualifiedType type = node_at(c, e)->ty;
     const uint32_t loc = node_at(c, e)->loc;
 
-    if (node_at(c, e)->op == AstNodeDereference && !type_complete(c, type) &&
-        !type_is_array(c, type) && (out || !type_is_void(c, type))) {
+    if (node_at(c, e)->op == AstNodeKind::Dereference &&
+        !type_complete(c, type) && !type_is_array(c, type) &&
+        (out || !type_is_void(c, type))) {
         report_error(c, loc,
                      "dereference of pointer to incomplete type "
                      "'%s'",
@@ -405,7 +406,7 @@ static void asm_operands_parse(Context *c, IdList *ops, const IdList *outs,
         token_expect(c, lex::LexTokenRightParen, "')'");
         if (out) {
             if (!(node_at(c, e)->flags & AstNodeFlagLvalue) &&
-                node_at(c, e)->op == AstNodeCast)
+                node_at(c, e)->op == AstNodeKind::Cast)
                 report_error(c, node_at(c, e)->loc,
                              "invalid use of a cast in an inline asm "
                              "context requiring an lvalue");
@@ -419,13 +420,15 @@ static void asm_operands_parse(Context *c, IdList *ops, const IdList *outs,
                lvalue */
             /* (a cast is clang's warning under -fheinous-gnu-extensions) */
             if (cons && !(node_at(c, e)->flags & AstNodeFlagLvalue) &&
-                node_at(c, e)->op == AstNodeCast && *c->strs[cons - 1].s &&
+                node_at(c, e)->op == AstNodeKind::Cast &&
+                *c->strs[cons - 1].s &&
                 !c->strs[cons - 1].s[strspn(c->strs[cons - 1].s, "moV%&,*?!")])
                 report_error(c, node_at(c, e)->loc,
                              "invalid use of a cast in an inline asm "
                              "context requiring an lvalue");
             else if (cons && !(node_at(c, e)->flags & AstNodeFlagLvalue) &&
-                     node_at(c, e)->op != AstNodeCast && *c->strs[cons - 1].s &&
+                     node_at(c, e)->op != AstNodeKind::Cast &&
+                     *c->strs[cons - 1].s &&
                      !c->strs[cons - 1]
                           .s[strspn(c->strs[cons - 1].s, "moV%&,*?!")])
                 report_error(c, node_at(c, e)->loc,
@@ -516,7 +519,7 @@ static int asm_tied_output(Context *c, const AstAsmStatement *a, uint32_t i)
 /* the name of a register variable's register, where operand e is one */
 static const char *asm_operand_register(Context *c, uint32_t e)
 {
-    if (node_at(c, e)->op != AstNodeVariable)
+    if (node_at(c, e)->op != AstNodeKind::Variable)
         return {};
     const Sym *y = &c->syms[node_at(c, e)->a];
     if (y->sc != AstStorageClass::Register || !y->attrs ||
@@ -820,7 +823,7 @@ uint32_t asm_statement_parse(Context *c, bool toplevel)
         asm_statement_check(c, a, template_loc, printed);
     }
     token_expect_semicolon(c, "after asm statement");
-    n = statement_new(c, AstNodeAsm, loc, ai, 0, 0);
+    n = statement_new(c, AstNodeKind::Asm, loc, ai, 0, 0);
     return n;
 }
 
@@ -913,9 +916,9 @@ static void compound_statement_item_parse(Context *c, uint32_t loc,
             *sedone) { /* a statement expression: the one before was not the last */
         uint32_t ls = (*items)[items->size() - 1];
 
-        while (node_at(c, ls)->op == AstNodeLabel)
+        while (node_at(c, ls)->op == AstNodeKind::Label)
             ls = node_at(c, ls)->c;
-        if (node_at(c, ls)->op == AstNodeExpression && node_at(c, ls)->a)
+        if (node_at(c, ls)->op == AstNodeKind::Expression && node_at(c, ls)->a)
             unused_set_only_check(c, node_at(c, ls)->a),
                 unused_value_check(c, node_at(c, ls)->a, false);
         *sedone = items->size();
@@ -968,7 +971,7 @@ static void compound_statement_item_parse(Context *c, uint32_t loc,
     c->se_direct = se;
     uint32_t n = statement_parse(c);
 
-    if (node_at(c, n)->op == AstNodeBlock && node_at(c, n)->aux == 1) {
+    if (node_at(c, n)->op == AstNodeKind::Block && node_at(c, n)->aux == 1) {
         /* A flat label list is part of this block: in particular, its last
 		 * labeled expression still supplies a statement expression's value. */
         for (uint32_t i = 0; i < node_at(c, n)->c; i++)
@@ -1035,12 +1038,12 @@ uint32_t compound_statement_parse(Context *c, AstQualifiedType *last)
         *last = type_basic(AstTypeKind::Void);
         uint32_t ls = !items.empty() ? items[items.size() - 1] : 0;
 
-        while (
-            ls &&
-            node_at(c, ls)->op ==
-                AstNodeLabel) /* clang: a labeled statement gives its value */
+        while (ls &&
+               node_at(c, ls)->op ==
+                   AstNodeKind::
+                       Label) /* clang: a labeled statement gives its value */
             ls = node_at(c, ls)->c;
-        if (ls && node_at(c, ls)->op == AstNodeExpression &&
+        if (ls && node_at(c, ls)->op == AstNodeKind::Expression &&
             node_at(c, ls)->a) {
             uint32_t e = conversion_decay(c, node_at(c, ls)->a);
 
@@ -1053,7 +1056,7 @@ uint32_t compound_statement_parse(Context *c, AstQualifiedType *last)
         *scope_slot(c, c->ldir, l->name) = l->shadow;
     }
     scope_close(c);
-    n = statement_new(c, AstNodeBlock, loc, 0, id_list_freeze(c, &items),
+    n = statement_new(c, AstNodeKind::Block, loc, 0, id_list_freeze(c, &items),
                       items.size());
     return n;
 }
@@ -1077,7 +1080,7 @@ static uint32_t labeled_statement_body_parse(Context *c, uint32_t loc)
             c,
             lex::
                 LexTokenRightBrace)) /* label at end of compound statement (C23) */
-        return statement_new(c, AstNodeExpression, loc, 0, 0, 0);
+        return statement_new(c, AstNodeKind::Expression, loc, 0, 0, 0);
     uint32_t dl = tok(c)->loc;
     bool pend = false;
 
@@ -1088,7 +1091,7 @@ static uint32_t labeled_statement_body_parse(Context *c, uint32_t loc)
         attribute_list_parse(c, &a);
         musttail_attribute_note(c, &a);
         if (token_accept(c, lex::LexTokenSemicolon))
-            return statement_new(c, AstNodeExpression, loc, 0, 0,
+            return statement_new(c, AstNodeKind::Expression, loc, 0, 0,
                                  0); /* fallthrough; */
         if (!token_is_declaration_start(c, tok(c)))
             return statement_parse(c);
@@ -1106,7 +1109,7 @@ static uint32_t labeled_statement_body_parse(Context *c, uint32_t loc)
         id_list_init(c, &items);
         declaration_parse(c, &items, false);
         /* Declaration packing does not introduce a lexical scope. */
-        uint32_t n = statement_new(c, AstNodeBlock, loc, 0,
+        uint32_t n = statement_new(c, AstNodeKind::Block, loc, 0,
                                    id_list_freeze(c, &items), items.size());
 
         node_at(c, n)->aux = 1;
@@ -1156,7 +1159,7 @@ static uint32_t labeled_statement_head_parse(Context *c)
                              identifier_length(c->labels[l].name),
                              identifier_string(c->labels[l].name));
             s = 0;
-            n = statement_new(c, AstNodeLabel, loc, l, 0, s);
+            n = statement_new(c, AstNodeKind::Label, loc, l, 0, s);
             c->labels[l].defined = n;
             return n;
         }
@@ -1214,7 +1217,8 @@ static uint32_t labeled_statement_head_parse(Context *c)
         c->ipool[c->nipool + 1] = hi;
         if (c->uv_any & 1)
             c->uv_any |= 8; /* (a jump from the switch: run the analysis) */
-        n = statement_new(c, AstNodeCase, loc, c->nipool, c->nipool + 1, s);
+        n = statement_new(c, AstNodeKind::Case, loc, c->nipool, c->nipool + 1,
+                          s);
         c->nipool += 2;
         return n;
     }
@@ -1228,7 +1232,7 @@ static uint32_t labeled_statement_head_parse(Context *c)
         uint32_t s = 0;
         if (c->uv_any & 1)
             c->uv_any |= 8;
-        return statement_new(c, AstNodeDefault, loc, 0, 0, s);
+        return statement_new(c, AstNodeKind::Default, loc, 0, 0, s);
     }
     default:
         return 0;
@@ -1244,12 +1248,13 @@ static uint32_t labeled_statement_parse(Context *c, bool sed)
     id_list_init(c, &labels);
     do {
         last = labeled_statement_head_parse(c);
-        named &= node_at(c, last)->op == AstNodeLabel;
+        named &= node_at(c, last)->op == AstNodeKind::Label;
         id_list_append(&labels, last);
     } while (token_at_label(c));
     c->se_direct = sed;
     body = labeled_statement_body_parse(c, node_at(c, last)->loc);
-    if (node_at(c, body)->op == AstNodeBlock && node_at(c, body)->aux == 1) {
+    if (node_at(c, body)->op == AstNodeKind::Block &&
+        node_at(c, body)->aux == 1) {
         /* Keep labeled declarations in the enclosing block, including all
 		 * declarators and their cleanup/stack lifetimes. */
         for (uint32_t i = 0; i < node_at(c, body)->c; i++)
@@ -1263,7 +1268,7 @@ static uint32_t labeled_statement_parse(Context *c, bool sed)
     }
     if (labels.size() == 1)
         return last;
-    uint32_t n = statement_new(c, AstNodeBlock, loc, 0,
+    uint32_t n = statement_new(c, AstNodeKind::Block, loc, 0,
                                id_list_freeze(c, &labels), labels.size());
 
     node_at(c, n)->aux =
@@ -1300,7 +1305,7 @@ uint32_t statement_parse(Context *c)
         break;
     case lex::LexTokenSemicolon:
         next(c);
-        return statement_new(c, AstNodeExpression, loc, 0, 0, 0);
+        return statement_new(c, AstNodeKind::Expression, loc, 0, 0, 0);
     default:
         break;
     }
@@ -1338,7 +1343,7 @@ uint32_t statement_parse(Context *c)
             c->cnd--;
             if (c->o->std != 89)
                 scope_close(c);
-            n = statement_new(c, AstNodeIf, loc, cnd, th, el);
+            n = statement_new(c, AstNodeKind::If, loc, cnd, th, el);
             c->span[n] = VCC_LITERAL(diag::Span, loc, rp);
             return n;
         }
@@ -1355,7 +1360,7 @@ uint32_t statement_parse(Context *c)
         c->in_loop--;
         if (c->o->std != 89)
             scope_close(c);
-        return statement_new(c, AstNodeWhile, loc, cnd, body, 0);
+        return statement_new(c, AstNodeKind::While, loc, cnd, body, 0);
     }
     case KW_do: {
         uint32_t cnd = 0, body = 0;
@@ -1373,7 +1378,7 @@ uint32_t statement_parse(Context *c)
         if (c->o->std != 89)
             scope_close(c);
         token_expect_semicolon(c, "after do/while statement");
-        return statement_new(c, AstNodeDo, loc, cnd, body, 0);
+        return statement_new(c, AstNodeKind::Do, loc, cnd, body, 0);
     }
     case KW_for: {
         uint32_t init = 0, cnd = 0, step = 0, body = 0, n = 0;
@@ -1399,14 +1404,14 @@ uint32_t statement_parse(Context *c)
 
             id_list_init(c, &items);
             declaration_parse(c, &items, false);
-            init = statement_new(c, AstNodeBlock, loc, 0,
+            init = statement_new(c, AstNodeKind::Block, loc, 0,
                                  id_list_freeze(c, &items), items.size());
         } else {
             uint32_t e = 0;
 
             if (!token_is(c, lex::LexTokenSemicolon))
-                init =
-                    statement_new(c, AstNodeExpression, loc, e = expr(c), 0, 0);
+                init = statement_new(c, AstNodeKind::Expression, loc,
+                                     e = expr(c), 0, 0);
             statement_for_semicolon_expect(c, e);
         }
         if (!token_is(c, lex::LexTokenSemicolon)) {
@@ -1424,7 +1429,7 @@ uint32_t statement_parse(Context *c)
         c->in_loop++;
         c->cnd++, body = statement_sub_parse(c), c->cnd--;
         c->in_loop--;
-        if (init && node_at(c, init)->op == AstNodeExpression &&
+        if (init && node_at(c, init)->op == AstNodeKind::Expression &&
             node_at(c, init)
                 ->a) /* clang's ActOnForStmt: the first and third clauses */
             unused_set_only_check(c, node_at(c, init)->a),
@@ -1436,7 +1441,7 @@ uint32_t statement_parse(Context *c)
         id_list_init(c, &sb);
         id_list_append(&sb, step);
         id_list_append(&sb, body);
-        n = statement_new(c, AstNodeFor, loc, init, cnd,
+        n = statement_new(c, AstNodeKind::For, loc, init, cnd,
                           id_list_freeze(c, &sb));
         return n;
     }
@@ -1453,7 +1458,7 @@ uint32_t statement_parse(Context *c)
         next(c);
         cnd = expr(c);
         AstQualifiedType et = node_at(c, cnd)->ty;
-        while (node_at(c, cnd)->op == AstNodeCast && node_at(c, cnd)->a &&
+        while (node_at(c, cnd)->op == AstNodeKind::Cast && node_at(c, cnd)->a &&
                !c->span[cnd].e &&
                type_kind(c, node_at(c, node_at(c, cnd)->a)->ty) ==
                    AstTypeKind::Enum)
@@ -1514,7 +1519,7 @@ uint32_t statement_parse(Context *c)
         c->switch_ty = saved;
         if (c->o->std != 89)
             scope_close(c);
-        return statement_new(c, AstNodeSwitch, loc, cnd, body, 0);
+        return statement_new(c, AstNodeKind::Switch, loc, cnd, body, 0);
     }
     case KW_break:
         next(c);
@@ -1522,13 +1527,13 @@ uint32_t statement_parse(Context *c)
             report_error(c, loc,
                          "'break' statement not in loop or switch statement");
         token_expect_semicolon(c, "after break statement");
-        return statement_new(c, AstNodeBreak, loc, 0, 0, 0);
+        return statement_new(c, AstNodeKind::Break, loc, 0, 0, 0);
     case KW_continue:
         next(c);
         if (!c->in_loop)
             report_error(c, loc, "'continue' statement not in loop statement");
         token_expect_semicolon(c, "after continue statement");
-        return statement_new(c, AstNodeContinue, loc, 0, 0, 0);
+        return statement_new(c, AstNodeKind::Continue, loc, 0, 0, 0);
     case KW_return: {
         static constexpr const char *const return_group[] = {"return-type"};
         uint32_t e = 0;
@@ -1603,7 +1608,7 @@ uint32_t statement_parse(Context *c)
                 "function '%.*s' declared 'noreturn' should not return",
                 identifier_length(c->syms[c->fn].name),
                 identifier_string(c->syms[c->fn].name));
-        return statement_new(c, AstNodeReturn, loc, e, 0, 0);
+        return statement_new(c, AstNodeKind::Return, loc, e, 0, 0);
     }
     case KW_goto:
         next(c);
@@ -1616,7 +1621,7 @@ uint32_t statement_parse(Context *c)
             uint32_t e = conversion_decay(c, expr(c));
 
             token_expect_semicolon(c, "after goto statement");
-            return statement_new(c, AstNodeGotoIndirect, loc, e, 0, 0);
+            return statement_new(c, AstNodeKind::GotoIndirect, loc, e, 0, 0);
         }
         if (!token_is(c, lex::LexTokenIdentifier))
             report_fatal(c, tok(c)->loc, "expected identifier");
@@ -1628,7 +1633,7 @@ uint32_t statement_parse(Context *c)
             if (c->uv_any & 1)
                 c->uv_any |=
                     8; /* (a jump past a later assignment: run the analysis) */
-            return statement_new(c, AstNodeGoto, loc, l, 0, 0);
+            return statement_new(c, AstNodeKind::Goto, loc, l, 0, 0);
         }
     case KW_asm:
     case KW___asm__:
@@ -1641,7 +1646,7 @@ uint32_t statement_parse(Context *c)
         attribute_list_parse(c, &a);
         musttail_attribute_note(c, &a);
         if (token_accept(c, lex::LexTokenSemicolon))
-            return statement_new(c, AstNodeExpression, loc, 0, 0,
+            return statement_new(c, AstNodeKind::Expression, loc, 0, 0,
                                  0); /* fallthrough etc. */
         return statement_parse(c);
     }
@@ -1661,7 +1666,7 @@ uint32_t statement_parse(Context *c)
                !token_is(c, lex::LexTokenEof))
             next(c);
         token_accept(c, lex::LexTokenSemicolon);
-        return statement_new(c, AstNodeExpression, loc, 0, 0, 0);
+        return statement_new(c, AstNodeKind::Expression, loc, 0, 0, 0);
     }
     {
         int er = c->errors;
@@ -1676,7 +1681,7 @@ uint32_t statement_parse(Context *c)
             if (!sed)
                 unused_set_only_check(c, e);
             if (!sed && !cmp &&
-                !(c->in_stmtexpr && node_at(c, e)->op == AstNodeBinary &&
+                !(c->in_stmtexpr && node_at(c, e)->op == AstNodeKind::Binary &&
                   lex::token_is_comparison(node_at(c, e)->aux) &&
                   !(node_at(c, e)->flags &
                     (AstNodeFlagParenthesized | AstNodeFlagFromMacro))))
@@ -1688,7 +1693,7 @@ uint32_t statement_parse(Context *c)
                 c); /* clang: after an invalid expression, silently to the ';' */
         else
             token_expect_semicolon(c, "after expression");
-        return statement_new(c, AstNodeExpression, loc, e, 0, 0);
+        return statement_new(c, AstNodeKind::Expression, loc, e, 0, 0);
     }
 }
 

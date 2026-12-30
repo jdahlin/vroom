@@ -232,88 +232,88 @@ static void node_kinds(const Node *x, uint8_t k[3])
 {
     k[0] = k[1] = k[2] = KImm;
     switch (x->op) {
-    case AstNodeNone:
-    case AstNodeZero:
-    case AstNodeBreak:
-    case AstNodeContinue:
+    case AstNodeKind::None:
+    case AstNodeKind::Zero:
+    case AstNodeKind::Break:
+    case AstNodeKind::Continue:
         break;
-    case AstNodeNumber:
+    case AstNodeKind::Number:
         k[0] = KIpool;
         break;
-    case AstNodeBitintNumber:
+    case AstNodeKind::BitintNumber:
         k[0] = KList;
         break;
-    case AstNodeFloatNumber:
+    case AstNodeKind::FloatNumber:
         k[0] = KFpool;
         break;
-    case AstNodeString:
+    case AstNodeKind::String:
         k[0] = KStr;
         break;
-    case AstNodeVariable:
+    case AstNodeKind::Variable:
         k[0] = KSym;
         break;
-    case AstNodeMember:
+    case AstNodeKind::Member:
         k[0] = KNode, k[1] = KTag;
         break;
-    case AstNodeIndex:
-    case AstNodeBinary:
-    case AstNodeLogicalAnd:
-    case AstNodeLogicalOr:
-    case AstNodeAssign:
-    case AstNodeComma:
-    case AstNodeComplex:
-    case AstNodeWhile:
-    case AstNodeDo:
-    case AstNodeSwitch:
+    case AstNodeKind::Index:
+    case AstNodeKind::Binary:
+    case AstNodeKind::LogicalAnd:
+    case AstNodeKind::LogicalOr:
+    case AstNodeKind::Assign:
+    case AstNodeKind::Comma:
+    case AstNodeKind::Complex:
+    case AstNodeKind::While:
+    case AstNodeKind::Do:
+    case AstNodeKind::Switch:
         k[0] = k[1] = KNode;
         break;
-    case AstNodeConditional:
-    case AstNodeIf:
+    case AstNodeKind::Conditional:
+    case AstNodeKind::If:
         k[0] = k[1] = k[2] = KNode;
         break;
-    case AstNodeCall:
+    case AstNodeKind::Call:
         k[0] = KNode, k[1] = KList;
         break;
-    case AstNodeBuiltin:
-    case AstNodeInitializer:
+    case AstNodeKind::Builtin:
+    case AstNodeKind::Initializer:
         k[1] = KList;
         break;
-    case AstNodeCast:
+    case AstNodeKind::Cast:
         k[0] = k[2] = KNode;
         break;
-    case AstNodeUnary:
-    case AstNodeAddress:
-    case AstNodeDereference:
-    case AstNodePreIncrement:
-    case AstNodePreDecrement:
-    case AstNodePostIncrement:
-    case AstNodePostDecrement:
-    case AstNodeStatementExpression:
-    case AstNodeVaArg:
-    case AstNodeExpression:
-    case AstNodeGotoIndirect:
-    case AstNodeReturn:
+    case AstNodeKind::Unary:
+    case AstNodeKind::Address:
+    case AstNodeKind::Dereference:
+    case AstNodeKind::PreIncrement:
+    case AstNodeKind::PreDecrement:
+    case AstNodeKind::PostIncrement:
+    case AstNodeKind::PostDecrement:
+    case AstNodeKind::StatementExpression:
+    case AstNodeKind::VaArg:
+    case AstNodeKind::Expression:
+    case AstNodeKind::GotoIndirect:
+    case AstNodeKind::Return:
         k[0] = KNode;
         break;
-    case AstNodeSizeofVla:
+    case AstNodeKind::SizeofVla:
         k[0] = KNode, k[1] = KType;
         break;
-    case AstNodeCompoundLiteral:
+    case AstNodeKind::CompoundLiteral:
         k[0] = KNode, k[1] = KSym;
         break;
-    case AstNodeBlock:
+    case AstNodeKind::Block:
         k[0] = x->aux ? KList : KListo, k[1] = KList;
         break;
-    case AstNodeDeclaration:
+    case AstNodeKind::Declaration:
         k[0] = KSym, k[1] = KNode;
         break;
-    case AstNodeFor:
+    case AstNodeKind::For:
         k[0] = k[1] = KNode, k[2] = KList;
         break;
-    case AstNodeCase:
+    case AstNodeKind::Case:
         k[0] = k[1] = KIpool, k[2] = KNode;
         break;
-    case AstNodeDefault:
+    case AstNodeKind::Default:
         k[2] = KNode;
         break;
     default:
@@ -2474,26 +2474,28 @@ static void rec_close(Context *c, uint64_t endpos)
         diag::Span *s = &e->spans[i];
 
         switch (d->op) {
-        case AstNodeCall:
-        case AstNodeBuiltin:
+        case AstNodeKind::Call:
+        case AstNodeKind::Builtin:
             MARK(d->b, d->c, KNode, false);
             break;
-        case AstNodeBlock:
+        case AstNodeKind::Block:
             MARK(d->b, d->c, KNode, false);
             if (d->aux)
                 MARK(d->a, d->aux, KSym, false);
             break;
-        case AstNodeBitintNumber:
+        case AstNodeKind::BitintNumber:
             MARK(d->a, d->b, LK_IMM, false);
             break;
-        case AstNodeInitializer:
+        case AstNodeKind::Initializer:
             if (d->aux == 1)
                 MARK(d->b, d->c * 3, j_ % 3 == 2 ? KNode : LK_IMM, false);
             else
                 MARK(d->b, d->c, KNode, false);
             break;
-        case AstNodeFor:
+        case AstNodeKind::For:
             MARK(d->c, 2, KNode, false);
+            break;
+        default:
             break;
         }
         (void)s;
@@ -3878,7 +3880,7 @@ static void schema_check()
     Sym s = {.name = 0};
     Tag t = {.nenum = 1};
     Ctype y{};
-    Node x = {.op = 0};
+    Node x{};
 
     for (int pass = 0; pass < 5; pass++) {
         if (pass == 0) {

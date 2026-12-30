@@ -22,7 +22,7 @@ namespace codegen
 
 uint32_t codegen_expression_casts_strip(cc::Unit *c, uint32_t n)
 {
-    while (ast_node(c, n)->op == cc::AstNodeCast)
+    while (ast_node(c, n)->op == cc::AstNodeKind::Cast)
         n = ast_node(c, n)->a;
     return n;
 }
@@ -37,26 +37,27 @@ bool codegen_expression_has_side_effects(cc::Unit *c, uint32_t n)
     x = ast_node(c, n);
     if (((cc::ast_type_qualifiers(x->ty) & cc::AstQualifierVolatile) ||
          (ast_type(c, x->ty)->flags & cc::AstTypeFlagAtomic)) &&
-        (x->op == cc::AstNodeVariable || x->op == cc::AstNodeDereference ||
-         x->op == cc::AstNodeMember || x->op == cc::AstNodeIndex))
+        (x->op == cc::AstNodeKind::Variable ||
+         x->op == cc::AstNodeKind::Dereference ||
+         x->op == cc::AstNodeKind::Member || x->op == cc::AstNodeKind::Index))
         return true;
     switch (x->op) {
-    case cc::AstNodeNumber:
-    case cc::AstNodeFloatNumber:
-    case cc::AstNodeString:
-    case cc::AstNodeVariable:
-    case cc::AstNodeZero:
-    case cc::AstNodeLabelAddress:
+    case cc::AstNodeKind::Number:
+    case cc::AstNodeKind::FloatNumber:
+    case cc::AstNodeKind::String:
+    case cc::AstNodeKind::Variable:
+    case cc::AstNodeKind::Zero:
+    case cc::AstNodeKind::LabelAddress:
         return false;
-    case cc::AstNodeCall:
-    case cc::AstNodeAssign:
-    case cc::AstNodePreIncrement:
-    case cc::AstNodePreDecrement:
-    case cc::AstNodePostIncrement:
-    case cc::AstNodePostDecrement:
-    case cc::AstNodeAsm:
+    case cc::AstNodeKind::Call:
+    case cc::AstNodeKind::Assign:
+    case cc::AstNodeKind::PreIncrement:
+    case cc::AstNodeKind::PreDecrement:
+    case cc::AstNodeKind::PostIncrement:
+    case cc::AstNodeKind::PostDecrement:
+    case cc::AstNodeKind::Asm:
         return true;
-    case cc::AstNodeBuiltin:
+    case cc::AstNodeKind::Builtin:
         switch (x->aux) {
         case cc::CcBuiltinVaStart:
         case cc::CcBuiltinVaCopy:
@@ -85,34 +86,34 @@ bool codegen_expression_has_side_effects(cc::Unit *c, uint32_t n)
                     return true;
             return false;
         }
-    case cc::AstNodeMember:
-    case cc::AstNodeDereference:
-    case cc::AstNodeUnary:
-    case cc::AstNodeCast:
-    case cc::AstNodeAddress:
-    case cc::AstNodeCompoundLiteral:
-    case cc::AstNodeStatementExpression:
-    case cc::AstNodeExpression:
-    case cc::AstNodeReturn:
+    case cc::AstNodeKind::Member:
+    case cc::AstNodeKind::Dereference:
+    case cc::AstNodeKind::Unary:
+    case cc::AstNodeKind::Cast:
+    case cc::AstNodeKind::Address:
+    case cc::AstNodeKind::CompoundLiteral:
+    case cc::AstNodeKind::StatementExpression:
+    case cc::AstNodeKind::Expression:
+    case cc::AstNodeKind::Return:
         return codegen_expression_has_side_effects(c, x->a);
-    case cc::AstNodeIndex:
-    case cc::AstNodeBinary:
-    case cc::AstNodeLogicalAnd:
-    case cc::AstNodeLogicalOr:
-    case cc::AstNodeComma:
-    case cc::AstNodeComplex:
+    case cc::AstNodeKind::Index:
+    case cc::AstNodeKind::Binary:
+    case cc::AstNodeKind::LogicalAnd:
+    case cc::AstNodeKind::LogicalOr:
+    case cc::AstNodeKind::Comma:
+    case cc::AstNodeKind::Complex:
         return codegen_expression_has_side_effects(c, x->a) ||
                codegen_expression_has_side_effects(c, x->b);
-    case cc::AstNodeConditional:
-    case cc::AstNodeIf:
+    case cc::AstNodeKind::Conditional:
+    case cc::AstNodeKind::If:
         return codegen_expression_has_side_effects(c, x->a) ||
                codegen_expression_has_side_effects(c, x->b) ||
                codegen_expression_has_side_effects(c, x->c);
-    case cc::AstNodeDeclaration:
+    case cc::AstNodeKind::Declaration:
         return codegen_expression_has_side_effects(c, x->b);
-    case cc::AstNodeBlock:
-    case cc::AstNodeInitializer:
-        if (x->op == cc::AstNodeInitializer && x->aux == 1) {
+    case cc::AstNodeKind::Block:
+    case cc::AstNodeKind::Initializer:
+        if (x->op == cc::AstNodeKind::Initializer && x->aux == 1) {
             for (uint32_t i = 0; i < x->c; i++)
                 if (codegen_expression_has_side_effects(
                         c, c->lists[x->b + 3 * i + 2]))

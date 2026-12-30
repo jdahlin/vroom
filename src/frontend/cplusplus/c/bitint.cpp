@@ -66,7 +66,7 @@ static unsigned bitint_bit_width(const BitintWords &words)
 uint32_t bitint_node_new_words(Context *c, const uint32_t *a,
                                AstQualifiedType t, uint32_t loc)
 {
-    uint32_t n = node_new(c, AstNodeBitintNumber, t, loc);
+    uint32_t n = node_new(c, AstNodeKind::BitintNumber, t, loc);
     node_at(c, n)->b = static_cast<uint32_t>(type_size(c, t) / 4);
     node_at(c, n)->a = bitint_words_store(c, a, node_at(c, n)->b);
     return n;
@@ -359,7 +359,7 @@ bool bitint_read_eval(Context *c, uint32_t n, Value *v)
 {
     const Node *x = node_at(c, n);
     Value a{}, b{};
-    if (x->op == AstNodeBitintNumber) {
+    if (x->op == AstNodeKind::BitintNumber) {
         if (!x->b || x->a > c->nlist || x->b > c->nlist - x->a)
             return false;
         memset(v, 0, sizeof(*v));
@@ -373,7 +373,7 @@ bool bitint_read_eval(Context *c, uint32_t n, Value *v)
                 (static_cast<U128>(c->lists[x->a + i]) << (i * 32)));
         return true;
     }
-    if (x->op == AstNodeCast && constant_eval(c, x->a, &a) &&
+    if (x->op == AstNodeKind::Cast && constant_eval(c, x->a, &a) &&
         a.kind == ValueKind::Bitint) {
         if (x->cast_kind() == AstCastKind::Nop && type_is_bitint(c, x->ty) &&
             node_at(c, x->a)->ty == x->ty) {
@@ -394,13 +394,13 @@ bool bitint_read_eval(Context *c, uint32_t n, Value *v)
             return true;
         }
     }
-    if (x->op == AstNodeUnary && x->aux == lex::LexTokenExclamation &&
+    if (x->op == AstNodeKind::Unary && x->aux == lex::LexTokenExclamation &&
         constant_eval(c, x->a, &a) && a.kind == ValueKind::Bitint) {
         *v = VCC_LITERAL(Value, .kind = ValueKind::Integer, .ice = a.ice,
                          .i = !bitint_value_is_nonzero(c, &a));
         return true;
     }
-    if (x->op == AstNodeBinary && !type_is_bitint(c, x->ty) &&
+    if (x->op == AstNodeKind::Binary && !type_is_bitint(c, x->ty) &&
         constant_eval(c, x->a, &a) && constant_eval(c, x->b, &b) &&
         a.kind == ValueKind::Bitint && b.kind == ValueKind::Bitint &&
         a.nbig == b.nbig) {
@@ -452,14 +452,16 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
     AstQualifiedType to = x->ty;
     bool large = type_is_bitint(c, to);
     Value a{}, b{}, v{};
-    if (x->op != AstNodeCast && x->op != AstNodeUnary && x->op != AstNodeBinary)
+    if (x->op != AstNodeKind::Cast && x->op != AstNodeKind::Unary &&
+        x->op != AstNodeKind::Binary)
         return node_index;
     if (!large && !type_is_bitint(c, node_at(c, x->a)->ty) &&
-        (x->op != AstNodeBinary || !type_is_bitint(c, node_at(c, x->b)->ty)))
+        (x->op != AstNodeKind::Binary ||
+         !type_is_bitint(c, node_at(c, x->b)->ty)))
         return node_index;
     bool grammar =
         constexpr_initializer_is_ok(c, x->a) &&
-        (x->op != AstNodeBinary || constexpr_initializer_is_ok(c, x->b));
+        (x->op != AstNodeKind::Binary || constexpr_initializer_is_ok(c, x->b));
     if (bitint_read_eval(c, node_index, &v) && v.kind == ValueKind::Integer) {
         uint32_t result = node_integer_new(c, v.i, to, x->loc);
         node_at(c, result)->aux |= (!v.ice ? AstNumberNotIce : 0) |
@@ -468,7 +470,7 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
     }
     if (!large || !constant_eval(c, x->a, &a) ||
         (a.kind != ValueKind::Integer && a.kind != ValueKind::Bitint &&
-         !(x->op == AstNodeCast && a.kind == ValueKind::Float)))
+         !(x->op == AstNodeKind::Cast && a.kind == ValueKind::Float)))
         return node_index;
     auto n = static_cast<size_t>(type_size(c, to) / 4);
     BitintWords operands;
@@ -477,15 +479,15 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
     if (a.kind != ValueKind::Float)
         bitint_operand_load(c, l, n, &a, node_at(c, x->a)->ty);
     bool ok = true, ice = a.ice;
-    if (x->op == AstNodeCast && a.kind == ValueKind::Float) {
+    if (x->op == AstNodeKind::Cast && a.kind == ValueKind::Float) {
         bool valid = bitint_from_float(
             out, n, type_integer_bits(c, to), type_is_signed(c, to),
             a.ld ? a.q : common::softfloat_of_double(a.f));
-        ice = node_at(c, x->a)->op == AstNodeFloatNumber && valid;
+        ice = node_at(c, x->a)->op == AstNodeKind::FloatNumber && valid;
         grammar &= valid;
-    } else if (x->op == AstNodeCast)
+    } else if (x->op == AstNodeKind::Cast)
         memcpy(out, l, n * 4);
-    else if (x->op == AstNodeUnary) {
+    else if (x->op == AstNodeKind::Unary) {
         switch (x->aux) {
         case lex::LexTokenPlus:
             memcpy(out, l, n * 4);
@@ -572,18 +574,18 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
         }
     }
     bool overflow = false;
-    if (ok && type_is_signed(c, to) && x->op != AstNodeCast) {
+    if (ok && type_is_signed(c, to) && x->op != AstNodeKind::Cast) {
         unsigned bits = type_integer_bits(c, to), at = bits - 1;
         bool sa = (l[at / 32] >> (at % 32)) & 1,
              sb = (r[at / 32] >> (at % 32)) & 1,
              so = (out[at / 32] >> (at % 32)) & 1;
-        if (x->op == AstNodeUnary && x->aux == lex::LexTokenMinus)
+        if (x->op == AstNodeKind::Unary && x->aux == lex::LexTokenMinus)
             overflow = sa && so;
-        else if (x->op == AstNodeBinary && x->aux == lex::LexTokenPlus)
+        else if (x->op == AstNodeKind::Binary && x->aux == lex::LexTokenPlus)
             overflow = sa == sb && so != sa;
-        else if (x->op == AstNodeBinary && x->aux == lex::LexTokenMinus)
+        else if (x->op == AstNodeKind::Binary && x->aux == lex::LexTokenMinus)
             overflow = sa != sb && so != sa;
-        else if (x->op == AstNodeBinary && x->aux == lex::LexTokenStar) {
+        else if (x->op == AstNodeKind::Binary && x->aux == lex::LexTokenStar) {
             BitintWords products;
             products.resize(n * 6);
             uint32_t *full = products.data();
@@ -593,7 +595,8 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
             common::vbi_copy(full, n * 2, out, n, so);
             common::vbi_norm(full, n * 2, bits, true);
             overflow = memcmp(full, full + n * 4, n * 8) != 0;
-        } else if (x->op == AstNodeBinary && x->aux == lex::LexTokenSlash) {
+        } else if (x->op == AstNodeKind::Binary &&
+                   x->aux == lex::LexTokenSlash) {
             /* Division above uses magnitudes; a positive result with the sign bit
       set is the signed-minimum / -1 overflow. */
             overflow = type_is_signed(c, node_at(c, x->a)->ty) &&
@@ -610,7 +613,7 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
     uint32_t result = node_index;
     if (ok) {
         bitint_result_store(c, &v, out, n, to, ice);
-        result = node_new(c, AstNodeBitintNumber, to, x->loc);
+        result = node_new(c, AstNodeKind::BitintNumber, to, x->loc);
         node_at(c, result)->a = v.big;
         node_at(c, result)->b = v.nbig;
         node_at(c, result)->aux = (!ice ? AstNumberNotIce : 0) |
@@ -619,7 +622,7 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
             node_at(c, result)->flags |= AstNodeFlagOverflowReported;
             if (!c->dead && !c->unevaluated &&
                 !(node_at(c, x->a)->flags & AstNodeFlagOverflowReported) &&
-                (x->op != AstNodeBinary ||
+                (x->op != AstNodeKind::Binary ||
                  !(node_at(c, x->b)->flags & AstNodeFlagOverflowReported))) {
                 common::OwnedBuffer value;
                 bitint_value_format(c, &v, to, value.get());

@@ -113,33 +113,33 @@ static bool uninitialized_condition_may_be_constant(Context *c, uint32_t n)
         return true;
     const Node *x = node_at(c, n);
     switch (x->op) {
-    case AstNodeNumber:
-    case AstNodeFloatNumber:
-    case AstNodeString:
-    case AstNodeLabelAddress:
+    case AstNodeKind::Number:
+    case AstNodeKind::FloatNumber:
+    case AstNodeKind::String:
+    case AstNodeKind::LabelAddress:
         return true;
-    case AstNodeVariable:
+    case AstNodeKind::Variable:
         return (ast_type_qualifiers(c->syms[x->a].ty) & AstQualifierConst) ||
                type_kind(c, x->ty) == AstTypeKind::Array ||
                type_kind(c, x->ty) == AstTypeKind::Function;
-    case AstNodeAddress:
+    case AstNodeKind::Address:
         return true; /* (&global, &x->f) */
-    case AstNodeCast:
-    case AstNodeUnary:
+    case AstNodeKind::Cast:
+    case AstNodeKind::Unary:
         return uninitialized_condition_may_be_constant(c, x->a);
-    case AstNodeBinary:
-    case AstNodeComma:
+    case AstNodeKind::Binary:
+    case AstNodeKind::Comma:
         return uninitialized_condition_may_be_constant(c, x->a) &&
                uninitialized_condition_may_be_constant(c, x->b);
-    case AstNodeLogicalAnd:
-    case AstNodeLogicalOr:
+    case AstNodeKind::LogicalAnd:
+    case AstNodeKind::LogicalOr:
         return uninitialized_condition_may_be_constant(c, x->a) ||
                uninitialized_condition_may_be_constant(c, x->b);
-    case AstNodeConditional:
+    case AstNodeKind::Conditional:
         return uninitialized_condition_may_be_constant(c, x->a) ||
                (uninitialized_condition_may_be_constant(c, x->b) &&
                 uninitialized_condition_may_be_constant(c, x->c));
-    case AstNodeBuiltin:
+    case AstNodeKind::Builtin:
         return true;
     default:
         return false;
@@ -157,19 +157,19 @@ static int uninitialized_condition_constant(UninitializedWalk *w, uint32_t n)
 /* && || ?: in a condition: clang names that operator's edge instead */
 static bool uninitialized_condition_has_logic(Context *c, uint32_t n)
 {
-    while (n && (node_at(c, n)->op == AstNodeCast ||
-                 node_at(c, n)->op == AstNodeUnary))
+    while (n && (node_at(c, n)->op == AstNodeKind::Cast ||
+                 node_at(c, n)->op == AstNodeKind::Unary))
         n = node_at(c, n)->a;
     if (!n)
         return false;
     switch (node_at(c, n)->op) {
-    case AstNodeLogicalAnd:
-    case AstNodeLogicalOr:
-    case AstNodeConditional:
+    case AstNodeKind::LogicalAnd:
+    case AstNodeKind::LogicalOr:
+    case AstNodeKind::Conditional:
         return true;
-    case AstNodeBinary:
-    case AstNodeComma:
-    case AstNodeAssign:
+    case AstNodeKind::Binary:
+    case AstNodeKind::Comma:
+    case AstNodeKind::Assign:
         return uninitialized_condition_has_logic(c, node_at(c, n)->a) ||
                uninitialized_condition_has_logic(c, node_at(c, n)->b);
     default:
@@ -233,7 +233,7 @@ static diag::Span uninitialized_case_range(Context *c, uint32_t n)
          n2 /= 2) /* (near the end of the file) */
         t = pp::source_text(c->p, b, b + n2, &len);
 
-    if (node_at(c, n)->op == AstNodeDefault || !t)
+    if (node_at(c, n)->op == AstNodeKind::Default || !t)
         return VCC_LITERAL(diag::Span, b, b + 7);
     if (len > 4 && !memcmp(t, "case", 4))
         i = 4;
@@ -346,11 +346,11 @@ static void uninitialized_lvalue(UninitializedWalk *w, uint32_t e,
 {
     Context *c = w->c;
 
-    while (e &&
-           (node_at(c, e)->op == AstNodeMember ||
-            node_at(c, e)->op == AstNodeUnary)) /* (a member, __real/__imag) */
+    while (e && (node_at(c, e)->op == AstNodeKind::Member ||
+                 node_at(c, e)->op ==
+                     AstNodeKind::Unary)) /* (a member, __real/__imag) */
         e = node_at(c, e)->a;
-    if (e && node_at(c, e)->op != AstNodeVariable)
+    if (e && node_at(c, e)->op != AstNodeKind::Variable)
         uninitialized_expression(w, e, st, false);
 }
 
@@ -366,12 +366,12 @@ static void uninitialized_expression(UninitializedWalk *w, uint32_t e,
         return;
     const Node *x = node_at(c, e);
     switch (x->op) {
-    case AstNodeVariable:
+    case AstNodeKind::Variable:
         if (!ignore)
             uninitialized_read(w, e, st);
         return;
-    case AstNodeAssign:
-        if (node_at(c, x->a)->op == AstNodeVariable) {
+    case AstNodeKind::Assign:
+        if (node_at(c, x->a)->op == AstNodeKind::Variable) {
             if (x->aux)
                 uninitialized_read(w, x->a, st);
             uninitialized_expression(w, x->b, st, false);
@@ -380,53 +380,53 @@ static void uninitialized_expression(UninitializedWalk *w, uint32_t e,
             uint32_t v = x->a;
 
             /* __real/__imag of a _Complex variable: initializes it (clang) */
-            while (node_at(c, v)->op == AstNodeMember ||
-                   node_at(c, v)->op == AstNodeUnary)
+            while (node_at(c, v)->op == AstNodeKind::Member ||
+                   node_at(c, v)->op == AstNodeKind::Unary)
                 v = node_at(c, v)->a;
             if (x->aux)
                 uninitialized_expression(w, x->a, st, false);
             uninitialized_expression(w, x->b, st, false);
             if (!x->aux)
                 uninitialized_lvalue(w, x->a, st);
-            if (node_at(c, v)->op == AstNodeVariable)
+            if (node_at(c, v)->op == AstNodeKind::Variable)
                 uninitialized_write(w, v, st);
         }
         return;
-    case AstNodePreIncrement:
-    case AstNodePreDecrement:
-    case AstNodePostIncrement:
-    case AstNodePostDecrement:
+    case AstNodeKind::PreIncrement:
+    case AstNodeKind::PreDecrement:
+    case AstNodeKind::PostIncrement:
+    case AstNodeKind::PostDecrement:
         uninitialized_expression(w, x->a, st, false);
-        if (node_at(c, x->a)->op == AstNodeVariable)
+        if (node_at(c, x->a)->op == AstNodeKind::Variable)
             uninitialized_write(w, x->a, st);
         return;
-    case AstNodeAddress: {
+    case AstNodeKind::Address: {
         uint32_t v = x->a;
 
-        while (node_at(c, v)->op == AstNodeMember ||
-               node_at(c, v)->op == AstNodeUnary)
+        while (node_at(c, v)->op == AstNodeKind::Member ||
+               node_at(c, v)->op == AstNodeKind::Unary)
             v = node_at(c, v)->a;
-        if (node_at(c, v)->op == AstNodeVariable)
+        if (node_at(c, v)->op == AstNodeKind::Variable)
             uninitialized_write(w, v,
                                 st); /* (escapes: initialized from here on) */
         else
             uninitialized_lvalue(w, x->a, st);
         return;
     }
-    case AstNodeCast:
+    case AstNodeKind::Cast:
         uninitialized_expression(w, x->a, st,
                                  x->cast_kind() == AstCastKind::Void);
         return;
-    case AstNodeCall:
+    case AstNodeKind::Call:
         uninitialized_expression(w, x->a, st, false);
         for (uint32_t i = 0; i < x->c; i++) {
             uint32_t a = c->lists[x->b + i];
 
             /* &v for a pointer-to-const parameter: neither a use nor an initialization */
-            if (node_at(c, a)->op == AstNodeCast &&
-                node_at(c, node_at(c, a)->a)->op == AstNodeAddress &&
+            if (node_at(c, a)->op == AstNodeKind::Cast &&
+                node_at(c, node_at(c, a)->a)->op == AstNodeKind::Address &&
                 node_at(c, node_at(c, node_at(c, a)->a)->a)->op ==
-                    AstNodeVariable &&
+                    AstNodeKind::Variable &&
                 type_kind(c, node_at(c, a)->ty) == AstTypeKind::Pointer &&
                 (ast_type_qualifiers(type_at(c, node_at(c, a)->ty)->base) &
                  AstQualifierConst))
@@ -436,16 +436,16 @@ static void uninitialized_expression(UninitializedWalk *w, uint32_t e,
         if (reach_is_noreturn(&w->fl, e))
             st->live = false;
         return;
-    case AstNodeBuiltin:
+    case AstNodeKind::Builtin:
         for (uint32_t i = 0; i < x->c; i++) {
             uint32_t a = c->lists[x->b + i];
 
             if (i == 0 &&
                 (x->aux == CcBuiltinVaStart || x->aux == CcBuiltinVaCopy)) {
-                while (node_at(c, a)->op == AstNodeCast ||
-                       node_at(c, a)->op == AstNodeAddress)
+                while (node_at(c, a)->op == AstNodeKind::Cast ||
+                       node_at(c, a)->op == AstNodeKind::Address)
                     a = node_at(c, a)->a;
-                if (node_at(c, a)->op == AstNodeVariable) {
+                if (node_at(c, a)->op == AstNodeKind::Variable) {
                     uninitialized_write(
                         w, a,
                         st); /* (va_start/va_copy initialize their va_list) */
@@ -457,7 +457,7 @@ static void uninitialized_expression(UninitializedWalk *w, uint32_t e,
         if (reach_is_noreturn(&w->fl, e))
             st->live = false;
         return;
-    case AstNodeConditional: {
+    case AstNodeKind::Conditional: {
         int k = uninitialized_condition_constant(w, x->a);
         UninitializedState t{}, f{};
 
@@ -480,10 +480,10 @@ static void uninitialized_expression(UninitializedWalk *w, uint32_t e,
         uninitialized_join(st, &t), uninitialized_join(st, &f);
         return;
     }
-    case AstNodeLogicalAnd:
-    case AstNodeLogicalOr: {
+    case AstNodeKind::LogicalAnd:
+    case AstNodeKind::LogicalOr: {
         int k = uninitialized_condition_constant(w, x->a);
-        bool is_and = x->op == AstNodeLogicalAnd;
+        bool is_and = x->op == AstNodeKind::LogicalAnd;
         UninitializedState r{}, s{};
 
         uninitialized_expression(w, x->a, st, false);
@@ -510,26 +510,26 @@ static void uninitialized_expression(UninitializedWalk *w, uint32_t e,
         uninitialized_join(st, &r);
         return;
     }
-    case AstNodeComma:
+    case AstNodeKind::Comma:
         uninitialized_expression(w, x->a, st, true);
         uninitialized_expression(w, x->b, st, ignore);
         return;
-    case AstNodeBinary:
-    case AstNodeComplex:
+    case AstNodeKind::Binary:
+    case AstNodeKind::Complex:
         uninitialized_expression(w, x->a, st, false);
         uninitialized_expression(w, x->b, st, false);
         return;
-    case AstNodeIndex:
+    case AstNodeKind::Index:
         uninitialized_expression(w, x->a, st, false);
         uninitialized_expression(w, x->b, st, false);
         return;
-    case AstNodeUnary:
-    case AstNodeDereference:
-    case AstNodeVaArg:
+    case AstNodeKind::Unary:
+    case AstNodeKind::Dereference:
+    case AstNodeKind::VaArg:
         uninitialized_expression(w, x->a, st, false);
         return;
-    case AstNodeMember:
-        if (node_at(c, x->a)->op == AstNodeVariable &&
+    case AstNodeKind::Member:
+        if (node_at(c, x->a)->op == AstNodeKind::Variable &&
             type_is_record(c, node_at(c, x->a)->ty) &&
             !type_is_complex(c, node_at(c, x->a)->ty))
             uninitialized_write(
@@ -539,13 +539,13 @@ static void uninitialized_expression(UninitializedWalk *w, uint32_t e,
             uninitialized_expression(w, x->a, st,
                                      false); /* (a _Complex part is a use) */
         return;
-    case AstNodeStatementExpression:
+    case AstNodeKind::StatementExpression:
         uninitialized_statement(w, x->a, st);
         return;
-    case AstNodeCompoundLiteral:
+    case AstNodeKind::CompoundLiteral:
         uninitialized_expression(w, x->a, st, false);
         return;
-    case AstNodeInitializer:
+    case AstNodeKind::Initializer:
         if (x->aux == 1)
             for (uint32_t i = 0; i < x->c; i++)
                 uninitialized_expression(w, c->lists[x->b + 3 * i + 2], st,
@@ -583,10 +583,10 @@ static void uninitialized_loop(UninitializedWalk *w, const Node *x,
                        out = {.u = 0, .i = 0, .live = false};
     bool rep = w->report;
     UninitializedState *sb = w->brk, *sc = w->cont;
-    uint32_t cond = x->op == AstNodeFor ? x->b : x->a;
-    uint32_t body = x->op == AstNodeFor ? c->lists[x->c + 1] : x->b;
-    uint32_t step = x->op == AstNodeFor ? c->lists[x->c] : 0;
-    int k = cond || x->op != AstNodeFor
+    uint32_t cond = x->op == AstNodeKind::For ? x->b : x->a;
+    uint32_t body = x->op == AstNodeKind::For ? c->lists[x->c + 1] : x->b;
+    uint32_t step = x->op == AstNodeKind::For ? c->lists[x->c] : 0;
+    int k = cond || x->op != AstNodeKind::For
                 ? uninitialized_condition_constant(w, cond)
                 : 1;
 
@@ -602,7 +602,7 @@ static void uninitialized_loop(UninitializedWalk *w, const Node *x,
 
         out = VCC_LITERAL(UninitializedState, 0, 0, false);
         w->brk = &brk, w->cont = &cont;
-        if (x->op == AstNodeDo) {
+        if (x->op == AstNodeKind::Do) {
             uninitialized_statement(w, body, &s);
             uninitialized_join(&s, &cont);
             uninitialized_expression(w, cond, &s, false);
@@ -615,7 +615,8 @@ static void uninitialized_loop(UninitializedWalk *w, const Node *x,
             s.live &= k != 0;
             uninitialized_statement(w, body, &s);
             uninitialized_join(&s, &cont);
-            if (step && node_at(c, step)->op == AstNodeStatementExpression)
+            if (step &&
+                node_at(c, step)->op == AstNodeKind::StatementExpression)
                 uninitialized_statement(w, node_at(c, step)->a, &s);
             else if (step)
                 uninitialized_expression(w, step, &s, true);
@@ -652,21 +653,21 @@ static void uninitialized_statement(UninitializedWalk *w, uint32_t n,
     if (!n)
         return;
     const Node *x = node_at(c, n);
-    if (x->op < AstNodeBlock) {
+    if (x->op < AstNodeKind::Block) {
         uninitialized_expression(w, n, st, true);
         return;
     }
     switch (x->op) {
-    case AstNodeBlock:
+    case AstNodeKind::Block:
         for (uint32_t i = 0; i < x->c; i++)
             uninitialized_statement(w, c->lists[x->b + i], st);
         return;
-    case AstNodeExpression:
+    case AstNodeKind::Expression:
         uninitialized_expression(w, x->a, st, false); /* ("x;" is a use) */
         if (reach_is_noreturn(&w->fl, x->a))
             st->live = false;
         return;
-    case AstNodeDeclaration: {
+    case AstNodeKind::Declaration: {
         int k = uninitialized_variable_index(w, x->a);
 
         if (!x->b) {
@@ -677,16 +678,16 @@ static void uninitialized_statement(UninitializedWalk *w, uint32_t n,
         {
             uint32_t b0 = x->b;
 
-            while (node_at(c, b0)->op == AstNodeCast &&
+            while (node_at(c, b0)->op == AstNodeKind::Cast &&
                    node_at(c, b0)->cast_kind() == AstCastKind::Nop)
                 b0 = node_at(c, b0)->a;
-            if (node_at(c, b0)->op == AstNodeVariable &&
+            if (node_at(c, b0)->op == AstNodeKind::Variable &&
                 node_at(c, b0)->a == x->a && k < 0 &&
                 uninitialized_is_tracked(c, c->syms[x->a].ty))
                 k = uninitialized_variable_add(
                     w,
                     x->a); /* (tracked from here: a later read is the report) */
-            if (k >= 0 && node_at(c, b0)->op == AstNodeVariable &&
+            if (k >= 0 && node_at(c, b0)->op == AstNodeKind::Variable &&
                 node_at(c, b0)->a == x->a) {
                 if (st->live)
                     st->u |= 1ull << k, st->i &= ~(1ull << k);
@@ -714,11 +715,11 @@ static void uninitialized_statement(UninitializedWalk *w, uint32_t n,
         }
         return;
     }
-    case AstNodeReturn:
+    case AstNodeKind::Return:
         uninitialized_expression(w, x->a, st, false);
         st->live = false;
         return;
-    case AstNodeIf: {
+    case AstNodeKind::If: {
         int k = uninitialized_condition_constant(w, x->a);
         UninitializedState t{}, e{};
 
@@ -800,7 +801,7 @@ static void uninitialized_statement(UninitializedWalk *w, uint32_t n,
         uninitialized_join(st, &e);
         return;
     }
-    case AstNodeDo:
+    case AstNodeKind::Do:
         if (uninitialized_condition_constant(w, x->a) ==
             0) { /* do-while(0): no back edge, a block whose breaks go to its end */
             UninitializedState brk = {.u = 0, .i = 0, .live = false},
@@ -861,23 +862,24 @@ static void uninitialized_statement(UninitializedWalk *w, uint32_t n,
             return;
         }
         [[fallthrough]];
-    case AstNodeWhile:
-    case AstNodeFor:
-        if (x->op == AstNodeFor)
+    case AstNodeKind::While:
+    case AstNodeKind::For:
+        if (x->op == AstNodeKind::For)
             uninitialized_statement(w, x->a, st);
         w->blk++;
         w->spend = 0, w->dep++;
         uninitialized_loop(w, x, st);
         w->dep--, uninitialized_pending_drop(w);
         /* a loop that never loops back: its condition's false edge leaves it uninitialized (clang) */
-        if (x->op != AstNodeDo && (x->op == AstNodeWhile ? x->a : x->b) &&
+        if (x->op != AstNodeKind::Do &&
+            (x->op == AstNodeKind::While ? x->a : x->b) &&
             uninitialized_condition_constant(
-                w, x->op == AstNodeWhile ? x->a : x->b) < 0)
+                w, x->op == AstNodeKind::While ? x->a : x->b) < 0)
             uninitialized_pending_add(w, n, 6, &w->lp_head, &w->lp_brk,
                                       &w->lp_cx, false);
         w->blk++;
         return;
-    case AstNodeSwitch: {
+    case AstNodeKind::Switch: {
         UninitializedState *sb = w->brk, *si = w->swin,
                            brk = {.u = 0, .i = 0, .live = false}, in{};
         bool sk = w->sw_const, sh = w->sw_hit, def = false;
@@ -934,8 +936,8 @@ static void uninitialized_statement(UninitializedWalk *w, uint32_t n,
         w->sw_val = sv;
         return;
     }
-    case AstNodeCase:
-    case AstNodeDefault:
+    case AstNodeKind::Case:
+    case AstNodeKind::Default:
         if (w->swbrk ==
             w->brk) { /* (a label of the switch being walked, not inside a loop of it) */
             /* a fallthrough into it continues the arm (case A: case CC_COMPLEX_BINARY: ...: A's edge is named) */
@@ -953,7 +955,7 @@ static void uninitialized_statement(UninitializedWalk *w, uint32_t n,
         if (w->swin) {
             bool here = true;
 
-            if (w->sw_const && x->op == AstNodeCase)
+            if (w->sw_const && x->op == AstNodeKind::Case)
                 here =
                     w->sw_val >= c->ipool[x->a] && w->sw_val <= c->ipool[x->b];
             else if (w->sw_const)
@@ -980,7 +982,7 @@ static void uninitialized_statement(UninitializedWalk *w, uint32_t n,
         w->blk++;
         uninitialized_statement(w, x->c, st);
         return;
-    case AstNodeLabel:
+    case AstNodeKind::Label:
         if (x->a >= w->first && x->a - w->first < w->nlab) {
             uninitialized_join(st, &w->lab[x->a - w->first]);
             w->seen[x->a - w->first] = 1;
@@ -989,30 +991,30 @@ static void uninitialized_statement(UninitializedWalk *w, uint32_t n,
         w->blk++;
         uninitialized_statement(w, x->c, st);
         return;
-    case AstNodeGoto:
+    case AstNodeKind::Goto:
         uninitialized_goto(w, x->a, st);
         st->live = false;
         return;
-    case AstNodeGotoIndirect:
+    case AstNodeKind::GotoIndirect:
         uninitialized_expression(w, x->a, st, false);
         for (uint32_t l = w->first; l < w->first + w->nlab; l++)
             if (c->labels[l].addr_taken)
                 uninitialized_goto(w, l, st);
         st->live = false;
         return;
-    case AstNodeBreak:
+    case AstNodeKind::Break:
         if (w->brk && w->brk == w->swbrk)
             uninitialized_switch_arm(w, st);
         if (w->brk)
             uninitialized_join(w->brk, st);
         st->live = false;
         return;
-    case AstNodeContinue:
+    case AstNodeKind::Continue:
         if (w->cont)
             uninitialized_join(w->cont, st);
         st->live = false;
         return;
-    case AstNodeAsm: {
+    case AstNodeKind::Asm: {
         const AstAsmStatement *a = &c->asms[x->a];
 
         for (uint32_t i = a->nout; i < a->nout + a->nin; i++)
@@ -1023,7 +1025,7 @@ static void uninitialized_statement(UninitializedWalk *w, uint32_t n,
                 operand.constraint ? c->strs[operand.constraint - 1].s : "";
 
             (void)cs; /* (clang: a "+" operand is not a use, -Wuninitialized) */
-            if (node_at(c, e)->op == AstNodeVariable) {
+            if (node_at(c, e)->op == AstNodeKind::Variable) {
                 uninitialized_write(w, e, st);
             } else
                 uninitialized_lvalue(w, e, st);
@@ -1040,7 +1042,7 @@ static void uninitialized_statement(UninitializedWalk *w, uint32_t n,
 /* the end of a then/else statement as clang's getEndLoc: an expression statement ends with its expression */
 static uint32_t uninitialized_statement_end(Context *c, uint32_t n)
 {
-    if (node_at(c, n)->op == AstNodeExpression && node_at(c, n)->a)
+    if (node_at(c, n)->op == AstNodeKind::Expression && node_at(c, n)->a)
         return node_range_bare(c, node_at(c, n)->a).e;
     return pp::token_end_find(c->p, c->span[n].e);
 }
@@ -1103,14 +1105,14 @@ static bool uninitialized_sometimes_report(Context *c, UninitializedWalk *w,
         return true;
     }
     if (kd == 6) {
-        cr = node_range_bare(c, x->op == AstNodeWhile ? x->a : x->b);
+        cr = node_range_bare(c, x->op == AstNodeKind::While ? x->a : x->b);
         if (!report_warning(c, "sometimes-uninitialized", true, g, cr.b,
                             common::vspan(&cr, 1), {},
                             "variable '%.*s' is used uninitialized whenever "
                             "'%s' loop exits because its condition is false",
                             identifier_length(y->name),
                             identifier_string(y->name),
-                            x->op == AstNodeWhile ? "while" : "for"))
+                            x->op == AstNodeKind::While ? "while" : "for"))
             return false;
         diag::report_extended(pp::diagnostics(c->p), &d,
                               "uninitialized use occurs here");
@@ -1125,7 +1127,7 @@ static bool uninitialized_sometimes_report(Context *c, UninitializedWalk *w,
             d = {.what = "note",
                  .loc = cr.b,
                  .r = common::vspan(&cr, 1),
-                 .fx = common::vspan(&fx, x->op == AstNodeWhile)};
+                 .fx = common::vspan(&fx, x->op == AstNodeKind::While)};
             diag::report_extended(pp::diagnostics(c->p), &d,
                                   "remove the condition if it is always true");
         }
@@ -1156,7 +1158,8 @@ static bool uninitialized_sometimes_report(Context *c, UninitializedWalk *w,
                     "variable '%.*s' is used uninitialized whenever switch %s "
                     "is taken",
                     identifier_length(y->name), identifier_string(y->name),
-                    node_at(c, ln)->op == AstNodeCase ? "case" : "default"))
+                    node_at(c, ln)->op == AstNodeKind::Case ? "case"
+                                                            : "default"))
                 continue;
             d = {.what = "note",
                  .loc = w->uloc[k],
@@ -1180,7 +1183,7 @@ static bool uninitialized_sometimes_report(Context *c, UninitializedWalk *w,
         r[0] = VCC_LITERAL(diag::Span, c->span[w->sif[k]].b, c->span[x->b].b);
         if (x->c) /* (after an expression statement: its ';') */
             r[1] = VCC_LITERAL(diag::Span,
-                               node_at(c, x->b)->op == AstNodeExpression
+                               node_at(c, x->b)->op == AstNodeKind::Expression
                                    ? c->span[x->b].e
                                    : uninitialized_statement_end(c, x->b),
                                uninitialized_statement_end(c, x->c)),
@@ -1188,7 +1191,7 @@ static bool uninitialized_sometimes_report(Context *c, UninitializedWalk *w,
     } else
         r[0] = VCC_LITERAL(diag::Span, c->span[w->sif[k]].b,
                            x->c ? c->span[x->c].b
-                           : node_at(c, x->b)->op == AstNodeBlock
+                           : node_at(c, x->b)->op == AstNodeKind::Block
                                ? uninitialized_statement_end(c, x->b)
                                : c->span[x->b].e); /* (no else: the whole if) */
     d = {.what = "note", .loc = r[0].b, .r = common::vspan(r, nr)};

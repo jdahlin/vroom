@@ -431,65 +431,65 @@ struct UnitSymbol {
 
 /* ---------------- nodes ---------------- */
 
-enum {
-    AstNodeNone,
+enum class AstNodeKind : uint8_t {
+    None,
     /* expressions */
-    AstNodeNumber, /* a: constant pool index (integer); aux: AST_NUMBER_RADIX (a literal not written in decimal), AST_NUMBER_ENUMERATOR */
-    AstNodeFloatNumber, /* a: constant pool index (double) */
-    AstNodeBitintNumber, /* a: immutable LE32 words in lists, b: full storage word count */
-    AstNodeString,   /* a: string index */
-    AstNodeVariable, /* a: sym */
-    AstNodeMember,   /* a: base (lvalue struct), b: tag, c: field index */
-    AstNodeIndex,    /* a[b] (pointer + integer, already in that order) */
-    AstNodeCall,     /* a: callee, b: list, c: count; aux: AST_CALL_MUSTTAIL */
-    AstNodeBuiltin,  /* aux: builtin id, b: list, c: count */
-    AstNodeCast, /* aux: cast kind, a: operand, b: an explicit cast's typedef (sym, in a body) or 0; c: folded FP emit value or 0 */
-    AstNodeUnary, /* aux: op (T_* kind), a: operand */
-    AstNodeAddress,
-    AstNodeDereference,
-    AstNodePreIncrement,
-    AstNodePreDecrement,
-    AstNodePostIncrement,
-    AstNodePostDecrement,
-    AstNodeBinary, /* aux: op (T_* kind), a, b */
-    AstNodeLogicalAnd,
-    AstNodeLogicalOr,
-    AstNodeAssign, /* aux: 0 or the compound op (LEX_TOKEN_PLUS, ...), a, b */
-    AstNodeConditional, /* a ? b : c (b == 0: GNU a ?: c) */
-    AstNodeComma,
-    AstNodeSizeofVla, /* a: expression, b: VLA type; aux=1 captures a new type-name bound */
-    AstNodeStatementExpression, /* a: compound statement */
-    AstNodeCompoundLiteral,     /* a: init, b: sym of the object */
-    AstNodeInitializer, /* initializer list: b: struct/union (aux 0/2): c values; array (aux 1): c (lo, hi, value) */
-    AstNodeDesignator, /* aux: 0 field (b: tag, c: field) / 1 index range (a..b) */
-    AstNodeLabelAddress, /* &&label: a: label */
-    AstNodeVaArg,        /* a: va_list expr */
-    AstNodeZero,         /* implicit zero initialization */
-    AstNodeComplex, /* a + b i: a _Complex value from its parts (a, b of the element type) */
+    Number, /* a: constant pool index (integer); aux: AST_NUMBER_RADIX (a literal not written in decimal), AST_NUMBER_ENUMERATOR */
+    FloatNumber, /* a: constant pool index (double) */
+    BitintNumber, /* a: immutable LE32 words in lists, b: full storage word count */
+    String,       /* a: string index */
+    Variable,     /* a: sym */
+    Member,       /* a: base (lvalue struct), b: tag, c: field index */
+    Index,        /* a[b] (pointer + integer, already in that order) */
+    Call,         /* a: callee, b: list, c: count; aux: AST_CALL_MUSTTAIL */
+    Builtin,      /* aux: builtin id, b: list, c: count */
+    Cast, /* aux: cast kind, a: operand, b: an explicit cast's typedef (sym, in a body) or 0; c: folded FP emit value or 0 */
+    Unary, /* aux: op (T_* kind), a: operand */
+    Address,
+    Dereference,
+    PreIncrement,
+    PreDecrement,
+    PostIncrement,
+    PostDecrement,
+    Binary, /* aux: op (T_* kind), a, b */
+    LogicalAnd,
+    LogicalOr,
+    Assign,      /* aux: 0 or the compound op (LEX_TOKEN_PLUS, ...), a, b */
+    Conditional, /* a ? b : c (b == 0: GNU a ?: c) */
+    Comma,
+    SizeofVla, /* a: expression, b: VLA type; aux=1 captures a new type-name bound */
+    StatementExpression, /* a: compound statement */
+    CompoundLiteral,     /* a: init, b: sym of the object */
+    Initializer, /* initializer list: b: struct/union (aux 0/2): c values; array (aux 1): c (lo, hi, value) */
+    Designator,  /* aux: 0 field (b: tag, c: field) / 1 index range (a..b) */
+    LabelAddress, /* &&label: a: label */
+    VaArg,        /* a: va_list expr */
+    Zero,         /* implicit zero initialization */
+    Complex, /* a + b i: a _Complex value from its parts (a, b of the element type) */
     /* an in-memory result, which a language may require to be built where
        it ends up (C++'s classes that are not trivially copyable) */
-    AstNodeResultObject, /* lvalue: the object the function's result is returned in; its function is not inlined */
-    AstNodeCallInto, /* a: lvalue, b: AST_NODE_CALL: the call's result written there, never copied there */
+    ResultObject, /* lvalue: the object the function's result is returned in; its function is not inlined */
+    CallInto, /* a: lvalue, b: AST_NODE_CALL: the call's result written there, never copied there */
     /* statements */
-    AstNodeBlock,      /* b: list, c: count */
-    AstNodeExpression, /* a */
-    AstNodeDeclaration, /* a: sym, b: init or 0; aux=1: initializer supplies inferred-type bounds */
-    AstNodeIf,
-    AstNodeWhile,
-    AstNodeDo,
-    AstNodeFor,          /* a: init, b: cond, c: list of [step, body] */
-    AstNodeSwitch,       /* a: cond, b: body */
-    AstNodeCase,         /* a: lo, b: hi (pool), c: stmt */
-    AstNodeDefault,      /* c: stmt */
-    AstNodeLabel,        /* a: label, c: stmt */
-    AstNodeGoto,         /* a: label */
-    AstNodeGotoIndirect, /* a: expr */
-    AstNodeBreak,
-    AstNodeContinue,
-    AstNodeReturn, /* a: expr or 0 */
-    AstNodeAsm,    /* a: asm record */
-    AstNodeKindCount
+    Block,      /* b: list, c: count */
+    Expression, /* a */
+    Declaration, /* a: sym, b: init or 0; aux=1: initializer supplies inferred-type bounds */
+    If,
+    While,
+    Do,
+    For,          /* a: init, b: cond, c: list of [step, body] */
+    Switch,       /* a: cond, b: body */
+    Case,         /* a: lo, b: hi (pool), c: stmt */
+    Default,      /* c: stmt */
+    Label,        /* a: label, c: stmt */
+    Goto,         /* a: label */
+    GotoIndirect, /* a: expr */
+    Break,
+    Continue,
+    Return, /* a: expr or 0 */
+    Asm,    /* a: asm record */
 };
+inline constexpr int AstNodeKindCount = static_cast<int>(AstNodeKind::Asm) + 1;
 
 enum class AstCastKind : uint8_t {
     Nop, /* same representation (qualifiers, typedef variants, signedness) */
@@ -545,16 +545,28 @@ inline constexpr uint8_t AstBodyFlagContraction = 2;
 inline constexpr uint8_t AstBodyFlagFenvAccess = 4;
 
 struct Node {
-    uint8_t op, flags;
+    AstNodeKind op;
+    uint8_t flags;
     uint16_t aux;
     AstQualifiedType ty;
     uint32_t loc;
     uint32_t a, b, c;
 
-    /* of an AstNodeCast */
+    /* of an AstNodeKind::Cast */
     AstCastKind cast_kind() const
     {
         return static_cast<AstCastKind>(aux);
+    }
+    /* of an AstNodeKind::Comma or StatementExpression: the operator that was
+       lowered to it (no unused-value warning), or None */
+    AstNodeKind lowered_from() const
+    {
+        return static_cast<AstNodeKind>(aux);
+    }
+    bool is_lowered_increment() const
+    {
+        return lowered_from() >= AstNodeKind::PreIncrement &&
+               lowered_from() <= AstNodeKind::PostDecrement;
     }
 };
 

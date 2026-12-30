@@ -176,7 +176,7 @@ static void initializer_list_put(Context *c, InitializerList *s, uint64_t k,
 {
     AstQualifiedType ft = node_at(c, m)->ty;
 
-    if (type_is_array(c, ft) && node_at(c, m)->op != AstNodeString) {
+    if (type_is_array(c, ft) && node_at(c, m)->op != AstNodeKind::String) {
         InitializerList *t = initializer_list_new(c, ast_type_unqualified(ft));
 
         initializer_list_expand(c, t, m);
@@ -190,7 +190,7 @@ static void initializer_list_expand(Context *c, InitializerList *s, uint32_t v)
 {
     uint32_t loc = node_at(c, v)->loc;
 
-    if (s->array && node_at(c, v)->op == AstNodeString) {
+    if (s->array && node_at(c, v)->op == AstNodeKind::String) {
         const Cstr *str = &c->strs[node_at(c, v)->a];
         AstQualifiedType et = type_at(c, s->ty)->base;
 
@@ -229,7 +229,7 @@ static void initializer_list_expand(Context *c, InitializerList *s, uint32_t v)
         }
         for (uint64_t k = 0; k < s->n; k++) {
             uint32_t e = node_new_operands(
-                c, AstNodeIndex, et, loc, node_rvalue(c, v),
+                c, AstNodeKind::Index, et, loc, node_rvalue(c, v),
                 node_integer_new(c, static_cast<I128>(k), c->t_ptrdiff, loc));
 
             node_at(c, e)->flags = AstNodeFlagLvalue;
@@ -247,7 +247,7 @@ static void initializer_list_expand(Context *c, InitializerList *s, uint32_t v)
 
             if (f->bitfield && !f->name)
                 continue;
-            m = node_new(c, AstNodeMember,
+            m = node_new(c, AstNodeKind::Member,
                          type_qualify(c, f->ty, ast_type_qualifiers(bt)), loc);
             node_at(c, m)->a = v, node_at(c, m)->b = type_at(c, bt)->aux,
                        node_at(c, m)->c = k;
@@ -300,7 +300,7 @@ static InitializerList *initializer_list_child(Context *c, InitializerList *l,
         AstQualifiedType bt = node_at(c, v)->ty;
 
         old =
-            node_new(c, AstNodeMember,
+            node_new(c, AstNodeKind::Member,
                      type_qualify(c, c->types.tags[type_at(c, bt)->aux].f[i].ty,
                                   ast_type_qualifiers(bt)),
                      node_at(c, v)->loc);
@@ -377,7 +377,7 @@ static void initializer_string_fit_check(Context *c, AstQualifiedType arr,
                                          uint32_t s)
 {
     if (c->constexpr_init && type_is_array(c, arr) &&
-        node_at(c, s)->op == AstNodeString) [[unlikely]] {
+        node_at(c, s)->op == AstNodeKind::String) [[unlikely]] {
         const Cstr *str = &c->strs[node_at(c, s)->a];
         AstQualifiedType from = type_at(c, node_at(c, s)->ty)->base,
                          to = type_at(c, arr)->base;
@@ -408,7 +408,7 @@ static void initializer_string_fit_check(Context *c, AstQualifiedType arr,
     }
     if (type_is_array(c, arr) &&
         !(type_at(c, arr)->flags & (AstTypeFlagIncomplete | AstTypeFlagVla)) &&
-        node_at(c, s)->op == AstNodeString &&
+        node_at(c, s)->op == AstNodeKind::String &&
         c->strs[node_at(c, s)->a].esz == 1 &&
         c->strs[node_at(c, s)->a].n - 1 > type_at(c, arr)->n) {
         diag::Span r = node_range(c, s);
@@ -461,9 +461,10 @@ static bool initializer_string_initializes(Context *c, AstQualifiedType arr,
     uint32_t s = v;
 
     while (node_at(c, s)->flags & AstNodeFlagParenthesized &&
-           node_at(c, s)->op != AstNodeString)
+           node_at(c, s)->op != AstNodeKind::String)
         break;
-    return node_at(c, s)->op == AstNodeString && type_is_char_array(c, arr) &&
+    return node_at(c, s)->op == AstNodeKind::String &&
+           type_is_char_array(c, arr) &&
            c->strs[node_at(c, s)->a].esz == type_size(c, type_at(c, arr)->base);
 }
 
@@ -867,7 +868,7 @@ static uint32_t initializer_list_finish(Context *c, InitializerList *l,
     id_list_init(c, &v);
     if (l->array && l->unknown)
         ty = type_array(c, type_at(c, ty)->base, l->max, 0);
-    uint32_t n = node_new(c, AstNodeInitializer, ty, loc);
+    uint32_t n = node_new(c, AstNodeKind::Initializer, ty, loc);
     if (l->array) {
         for (auto &run : l->runs) {
             InitializerRun *r = &run;
@@ -903,7 +904,7 @@ static uint32_t initializer_braced_scalar_parse(Context *c, AstQualifiedType ty,
     token_expect(c, lex::LexTokenLeftBrace, "'{'");
     if (token_is(c, lex::LexTokenRightBrace)) {
         next(c);
-        return node_new(c, AstNodeZero, ast_type_unqualified(ty), loc);
+        return node_new(c, AstNodeKind::Zero, ast_type_unqualified(ty), loc);
     }
     c->ibr++;
     if (token_is(c, lex::LexTokenLeftBrace))
@@ -946,31 +947,31 @@ static bool initializer_array_copy_has_effects(Context *c, uint32_t n,
         (ast_type_qualifiers(x->ty) & AstQualifierVolatile))
         return true;
     switch (x->op) {
-    case AstNodeInitializer:
+    case AstNodeKind::Initializer:
         for (uint32_t i = 0; i < x->c; i++)
             if (initializer_array_copy_has_effects(
                     c, c->lists[x->b + (x->aux == 1 ? 3 * i + 2 : i)], true,
                     depth + 1))
                 return true;
         return false;
-    case AstNodeCompoundLiteral:
-    case AstNodeUnary:
-    case AstNodeDereference:
+    case AstNodeKind::CompoundLiteral:
+    case AstNodeKind::Unary:
+    case AstNodeKind::Dereference:
         return initializer_array_copy_has_effects(c, x->a, true, depth + 1);
-    case AstNodeAddress:
-    case AstNodeMember:
+    case AstNodeKind::Address:
+    case AstNodeKind::Member:
         return initializer_array_copy_has_effects(c, x->a, false, depth + 1);
-    case AstNodeCast:
+    case AstNodeKind::Cast:
         return initializer_array_copy_has_effects(
             c, x->a,
             x->cast_kind() != AstCastKind::ArrayDecay &&
                 x->cast_kind() != AstCastKind::FunctionDecay,
             depth + 1);
-    case AstNodeCall: {
+    case AstNodeKind::Call: {
         uint32_t fn = x->a;
-        while (node_at(c, fn)->op == AstNodeCast)
+        while (node_at(c, fn)->op == AstNodeKind::Cast)
             fn = node_at(c, fn)->a;
-        if (node_at(c, fn)->op != AstNodeVariable)
+        if (node_at(c, fn)->op != AstNodeKind::Variable)
             return true;
         const Sym *f = &c->syms[node_at(c, fn)->a];
         if (!f->attrs || !c->attr[f->attrs].pure)
@@ -981,19 +982,19 @@ static bool initializer_array_copy_has_effects(Context *c, uint32_t n,
                 return true;
         return false;
     }
-    case AstNodeBuiltin: {
+    case AstNodeKind::Builtin: {
         Value v{};
         return !constant_eval(c, n, &v);
     }
-    case AstNodeIndex:
-    case AstNodeBinary:
-    case AstNodeLogicalAnd:
-    case AstNodeLogicalOr:
-    case AstNodeComma:
-    case AstNodeComplex:
+    case AstNodeKind::Index:
+    case AstNodeKind::Binary:
+    case AstNodeKind::LogicalAnd:
+    case AstNodeKind::LogicalOr:
+    case AstNodeKind::Comma:
+    case AstNodeKind::Complex:
         return initializer_array_copy_has_effects(c, x->a, true, depth + 1) ||
                initializer_array_copy_has_effects(c, x->b, true, depth + 1);
-    case AstNodeConditional:
+    case AstNodeKind::Conditional:
         return initializer_array_copy_has_effects(c, x->a, true, depth + 1) ||
                initializer_array_copy_has_effects(c, x->b, true, depth + 1) ||
                initializer_array_copy_has_effects(c, x->c, true, depth + 1);
@@ -1032,7 +1033,7 @@ uint32_t initializer_parse(Context *c, AstQualifiedType *ty, bool st)
                              "variable has incomplete type '%s'", tyname(c, t));
                 report_forward_note(c, t);
                 token_skip_balanced(c);
-                return node_new(c, AstNodeZero, t, loc);
+                return node_new(c, AstNodeKind::Zero, t, loc);
             }
             InitializerList *l =
                 initializer_list_new(c, ast_type_unqualified(t));
@@ -1053,7 +1054,7 @@ uint32_t initializer_parse(Context *c, AstQualifiedType *ty, bool st)
         uint32_t v = assignment_parse(c);
 
         if (type_is_array(c, t)) {
-            if (node_at(c, v)->op == AstNodeCompoundLiteral &&
+            if (node_at(c, v)->op == AstNodeKind::CompoundLiteral &&
                 type_is_array(c, node_at(c, v)->ty)) {
                 uint32_t at = c->cv_what == ConversionContext::Initializer
                                   ? c->cv_loc
@@ -1119,10 +1120,10 @@ uint32_t initializer_parse(Context *c, AstQualifiedType *ty, bool st)
 /* clang's location for a diagnostic about expression n (getExprLoc: a call's callee) */
 uint32_t expression_location(Context *c, uint32_t n)
 {
-    while (node_at(c, n)->op == AstNodeCast && node_at(c, n)->a &&
+    while (node_at(c, n)->op == AstNodeKind::Cast && node_at(c, n)->a &&
            !c->span[n].e)
         n = node_at(c, n)->a;
-    if (node_at(c, n)->op == AstNodeCall && node_at(c, n)->a)
+    if (node_at(c, n)->op == AstNodeKind::Call && node_at(c, n)->a)
         return node_range(c, node_at(c, n)->a).b;
     return node_at(c, n)->loc;
 }
@@ -1141,9 +1142,10 @@ bool initializer_static_is_ok(Context *c, AstQualifiedType ty, uint32_t init,
     if (!init)
         return true;
     const Node *x = node_at(c, init);
-    if (x->op == AstNodeZero || ((x->flags & AstNodeFlagError) && !c->sie))
+    if (x->op == AstNodeKind::Zero ||
+        ((x->flags & AstNodeFlagError) && !c->sie))
         return true;
-    if (x->op == AstNodeInitializer) {
+    if (x->op == AstNodeKind::Initializer) {
         const uint32_t *v = &c->lists[x->b];
 
         if (x->aux == 1) {
@@ -1174,7 +1176,7 @@ bool initializer_static_is_ok(Context *c, AstQualifiedType ty, uint32_t init,
         }
         return true;
     }
-    if (x->op == AstNodeComma) {
+    if (x->op == AstNodeKind::Comma) {
         if (initializer_static_is_ok(c, node_at(c, x->a)->ty, x->a, bad) &&
             initializer_static_is_ok(c, ty, x->b, bad))
             return true;
@@ -1187,17 +1189,17 @@ bool initializer_static_is_ok(Context *c, AstQualifiedType ty, uint32_t init,
         if (initializer_subobject_find(c, init, &selected))
             return initializer_static_is_ok(c, ty, selected, bad);
     }
-    if (x->op == AstNodeString && type_is_array(c, ty))
+    if (x->op == AstNodeKind::String && type_is_array(c, ty))
         return true;
-    if (x->op == AstNodeCompoundLiteral)
+    if (x->op == AstNodeKind::CompoundLiteral)
         return initializer_static_is_ok(c, ty, x->a, bad);
-    if (x->op == AstNodeComplex) {
+    if (x->op == AstNodeKind::Complex) {
         AstQualifiedType et = c->types.tags[type_at(c, x->ty)->aux].f[0].ty;
 
         return initializer_static_is_ok(c, et, x->a, bad) &&
                initializer_static_is_ok(c, et, x->b, bad);
     }
-    if (x->op == AstNodeCast && x->cast_kind() == AstCastKind::Nop &&
+    if (x->op == AstNodeKind::Cast && x->cast_kind() == AstCastKind::Nop &&
         (type_is_record(c, ty) || type_is_array(c, ty) ||
          type_is_vector(c, ty)))
         return initializer_static_is_ok(c, ty, x->a, bad);
@@ -1205,9 +1207,9 @@ bool initializer_static_is_ok(Context *c, AstQualifiedType ty, uint32_t init,
          type_is_vector(c, ty))) {
         uint32_t m = init;
 
-        while (node_at(c, m)->op == AstNodeCast)
+        while (node_at(c, m)->op == AstNodeKind::Cast)
             m = node_at(c, m)->a;
-        if (node_at(c, m)->op == AstNodeVariable &&
+        if (node_at(c, m)->op == AstNodeKind::Variable &&
             c->syms[node_at(c, m)->a].body)
             return true;
         *bad = init;

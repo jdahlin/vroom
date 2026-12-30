@@ -47,8 +47,8 @@ static uint32_t bitint_cast_conditional(BitintCastBuilder *b, uint32_t a,
 }
 static void bitint_cast_statement_append(BitintCastBuilder *b, uint32_t n)
 {
-    id_list_append(&b->body,
-                   statement_new(b->c, AstNodeExpression, b->loc, n, 0, 0));
+    id_list_append(&b->body, statement_new(b->c, AstNodeKind::Expression,
+                                           b->loc, n, 0, 0));
 }
 static uint32_t bitint_cast_local_new(BitintCastBuilder *b, AstQualifiedType t,
                                       uint32_t init)
@@ -56,10 +56,10 @@ static uint32_t bitint_cast_local_new(BitintCastBuilder *b, AstQualifiedType t,
     Context *c = b->c;
     uint32_t s = symbol_new(c, AstSymbolKind::Variable, 0, t, b->loc);
     c->syms[s].sc = AstStorageClass::Auto;
-    uint32_t n = node_new(c, AstNodeVariable, t, b->loc);
+    uint32_t n = node_new(c, AstNodeKind::Variable, t, b->loc);
     node_at(c, n)->a = s;
     node_at(c, n)->flags = AstNodeFlagLvalue;
-    id_list_append(&b->body, node_new_operands(c, AstNodeDeclaration,
+    id_list_append(&b->body, node_new_operands(c, AstNodeKind::Declaration,
                                                type_basic(AstTypeKind::Void),
                                                b->loc, s, init));
     return n;
@@ -78,8 +78,8 @@ static uint32_t bitint_cast_view(BitintCastBuilder *b, uint32_t v,
                                  AstQualifiedType t)
 {
     Context *c = b->c;
-    uint32_t a =
-        node_new(c, AstNodeAddress, type_pointer(c, node_at(c, v)->ty), b->loc);
+    uint32_t a = node_new(c, AstNodeKind::Address,
+                          type_pointer(c, node_at(c, v)->ty), b->loc);
     node_at(c, a)->a = v;
     return dereference_build(
         c, cast_insert(c, a, type_pointer(c, t), AstCastKind::Nop), b->loc);
@@ -89,9 +89,9 @@ static uint32_t bitint_cast_finish(BitintCastBuilder *b, uint32_t result,
 {
     Context *c = b->c;
     bitint_cast_statement_append(b, bitint_cast_rvalue(b, result));
-    uint32_t block = statement_new(c, AstNodeBlock, b->loc, 0,
+    uint32_t block = statement_new(c, AstNodeKind::Block, b->loc, 0,
                                    id_list_freeze(c, &b->body), b->body.size());
-    uint32_t n = node_new(c, AstNodeStatementExpression, t, b->loc);
+    uint32_t n = node_new(c, AstNodeKind::StatementExpression, t, b->loc);
     node_at(c, n)->a = block;
     return n;
 }

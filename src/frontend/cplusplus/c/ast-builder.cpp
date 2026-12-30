@@ -961,8 +961,9 @@ uint32_t ast_builder_location(Unit *unit, uint32_t location)
     return previous;
 }
 
-uint32_t ast_builder_node(Unit *unit, int op, AstQualifiedType t, uint32_t a,
-                          uint32_t b, uint32_t c_, uint16_t aux, uint8_t flags)
+uint32_t ast_builder_node(Unit *unit, AstNodeKind op, AstQualifiedType t,
+                          uint32_t a, uint32_t b, uint32_t c_, uint16_t aux,
+                          uint8_t flags)
 {
     Context *c = context_of(unit);
     uint32_t n = node_new(c, op, t, c->builder_location);
@@ -1216,11 +1217,11 @@ uint32_t library_call_build(Context *c, const char *name,
     uint32_t s = symbol_new(c, AstSymbolKind::Builtin, 0, ft, loc);
 
     c->syms[s].val = b - builtin_table_get();
-    uint32_t fn = node_new(c, AstNodeVariable, ft, loc);
+    uint32_t fn = node_new(c, AstNodeKind::Variable, ft, loc);
 
     node_at(c, fn)->a = s;
     AstQualifiedType result = ast_type_unqualified(type_at(c, ft)->base);
-    uint32_t call = node_new(c, AstNodeCall, result, loc);
+    uint32_t call = node_new(c, AstNodeKind::Call, result, loc);
 
     node_at(c, call)->a = conversion_decay(c, fn);
     node_at(c, call)->b = id_list_freeze(c, &typed);
@@ -1244,7 +1245,7 @@ static uint32_t ast_builder_operand_node(Context *c,
         return ast_builder_integer(c, operand.type, operand.value);
     uint32_t s = ast_builder_symbol(c, AstSymbolKind::Variable, "", 0,
                                     operand.type, AstStorageClass::Auto, 0, 1);
-    return ast_builder_node(c, AstNodeVariable, operand.type, s, 0, 0, 0,
+    return ast_builder_node(c, AstNodeKind::Variable, operand.type, s, 0, 0, 0,
                             AstNodeFlagLvalue);
 }
 
@@ -1323,7 +1324,7 @@ uint32_t ast_builder_string(Unit *unit, AstQualifiedType element,
     Context *c = context_of(unit);
     uint32_t i = ast_builder_string_data(c, bytes, count, size, kind);
     uint32_t r =
-        node_new(c, AstNodeString, type_array(c, element, count, 0), 0);
+        node_new(c, AstNodeKind::String, type_array(c, element, count, 0), 0);
     c->nodes[r].a = i;
     c->nodes[r].flags = AstNodeFlagLvalue;
     return r;
@@ -1413,7 +1414,7 @@ uint32_t ast_builder_asm(Unit *unit, AstBuilderAsmText tmpl, bool is_volatile,
         heap_allocate(c, (label_count + 1) * sizeof(uint32_t)));
     for (uint32_t i = 0; i < label_count; i++)
         a->labels[i] = labels[i];
-    return statement_new(c, AstNodeAsm, 0, ai, 0, 0);
+    return statement_new(c, AstNodeKind::Asm, 0, ai, 0, 0);
 }
 
 void ast_builder_file_asm(Unit *unit, AstBuilderAsmText tmpl)

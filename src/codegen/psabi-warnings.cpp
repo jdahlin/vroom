@@ -150,7 +150,7 @@ static void codegen_psabi_call(CodegenPsabi *psabi, uint32_t n)
              callee = codegen_call_direct_callee(c, x->a, &reference);
     const cc::Node *name = ast_node(c, x->a);
 
-    while (name->op == cc::AstNodeCast)
+    while (name->op == cc::AstNodeKind::Cast)
         name = ast_node(c, name->a);
     uint32_t loc =
         codegen_psabi_location(c, cc::PsabiSiteKind::Call, n, name->loc);
@@ -280,19 +280,19 @@ static void codegen_psabi_walk(CodegenPsabi *psabi, uint32_t n)
     const cc::Node *x = ast_node(c, n);
 
     switch (x->op) {
-    case cc::AstNodeVariable:
+    case cc::AstNodeKind::Variable:
         codegen_psabi_queue(psabi, x->a);
         break;
-    case cc::AstNodeCall:
-    case cc::AstNodeBuiltin:
-        if (x->op == cc::AstNodeCall)
+    case cc::AstNodeKind::Call:
+    case cc::AstNodeKind::Builtin:
+        if (x->op == cc::AstNodeKind::Call)
             codegen_psabi_walk(psabi, x->a);
         for (uint32_t i = 0; i < x->c; i++)
             codegen_psabi_walk(psabi, c->lists[x->b + i]);
-        if (x->op == cc::AstNodeCall && psabi->function)
+        if (x->op == cc::AstNodeKind::Call && psabi->function)
             codegen_psabi_call(psabi, n);
         break;
-    case cc::AstNodeInitializer:
+    case cc::AstNodeKind::Initializer:
         for (uint32_t i = 0; i < x->c; i++) {
             if (x->aux == 1)
                 codegen_psabi_walk(psabi, c->lists[x->b + 3 * i + 2]);
@@ -300,69 +300,69 @@ static void codegen_psabi_walk(CodegenPsabi *psabi, uint32_t n)
                 codegen_psabi_walk(psabi, c->lists[x->b + i]);
         }
         break;
-    case cc::AstNodeBlock:
+    case cc::AstNodeKind::Block:
         for (uint32_t i = 0; i < x->c; i++)
             codegen_psabi_walk(psabi, c->lists[x->b + i]);
         break;
-    case cc::AstNodeFor:
+    case cc::AstNodeKind::For:
         codegen_psabi_walk(psabi, x->a);
         codegen_psabi_walk(psabi, x->b);
         codegen_psabi_walk(psabi, c->lists[x->c + 1]);
         codegen_psabi_walk(psabi, c->lists[x->c]);
         break;
-    case cc::AstNodeAsm: {
+    case cc::AstNodeKind::Asm: {
         const AstAsmStatement *a = &c->asms[x->a];
 
         for (uint32_t i = 0; i < a->nout + a->nin; i++)
             codegen_psabi_walk(psabi, a->ops[i].expr);
         break;
     }
-    case cc::AstNodeDeclaration:
+    case cc::AstNodeKind::Declaration:
         codegen_psabi_walk(psabi, x->b);
         break;
-    case cc::AstNodeConditional:
-    case cc::AstNodeIf:
+    case cc::AstNodeKind::Conditional:
+    case cc::AstNodeKind::If:
         codegen_psabi_walk(psabi, x->a);
         codegen_psabi_walk(psabi, x->b);
         codegen_psabi_walk(psabi, x->c);
         break;
-    case cc::AstNodeIndex:
-    case cc::AstNodeBinary:
-    case cc::AstNodeLogicalAnd:
-    case cc::AstNodeLogicalOr:
-    case cc::AstNodeComma:
-    case cc::AstNodeComplex:
-    case cc::AstNodeAssign:
-    case cc::AstNodeWhile:
-    case cc::AstNodeSwitch:
+    case cc::AstNodeKind::Index:
+    case cc::AstNodeKind::Binary:
+    case cc::AstNodeKind::LogicalAnd:
+    case cc::AstNodeKind::LogicalOr:
+    case cc::AstNodeKind::Comma:
+    case cc::AstNodeKind::Complex:
+    case cc::AstNodeKind::Assign:
+    case cc::AstNodeKind::While:
+    case cc::AstNodeKind::Switch:
         codegen_psabi_walk(psabi, x->a);
         codegen_psabi_walk(psabi, x->b);
         break;
-    case cc::AstNodeDo:
+    case cc::AstNodeKind::Do:
         codegen_psabi_walk(psabi, x->b);
         codegen_psabi_walk(psabi, x->a);
         break;
-    case cc::AstNodeCase:
-    case cc::AstNodeDefault:
-    case cc::AstNodeLabel:
+    case cc::AstNodeKind::Case:
+    case cc::AstNodeKind::Default:
+    case cc::AstNodeKind::Label:
         codegen_psabi_walk(psabi, x->c);
         break;
-    case cc::AstNodeMember:
-    case cc::AstNodeCast:
-    case cc::AstNodeUnary:
-    case cc::AstNodeAddress:
-    case cc::AstNodeDereference:
-    case cc::AstNodePreIncrement:
-    case cc::AstNodePreDecrement:
-    case cc::AstNodePostIncrement:
-    case cc::AstNodePostDecrement:
-    case cc::AstNodeSizeofVla:
-    case cc::AstNodeStatementExpression:
-    case cc::AstNodeCompoundLiteral:
-    case cc::AstNodeVaArg:
-    case cc::AstNodeExpression:
-    case cc::AstNodeReturn:
-    case cc::AstNodeGotoIndirect:
+    case cc::AstNodeKind::Member:
+    case cc::AstNodeKind::Cast:
+    case cc::AstNodeKind::Unary:
+    case cc::AstNodeKind::Address:
+    case cc::AstNodeKind::Dereference:
+    case cc::AstNodeKind::PreIncrement:
+    case cc::AstNodeKind::PreDecrement:
+    case cc::AstNodeKind::PostIncrement:
+    case cc::AstNodeKind::PostDecrement:
+    case cc::AstNodeKind::SizeofVla:
+    case cc::AstNodeKind::StatementExpression:
+    case cc::AstNodeKind::CompoundLiteral:
+    case cc::AstNodeKind::VaArg:
+    case cc::AstNodeKind::Expression:
+    case cc::AstNodeKind::Return:
+    case cc::AstNodeKind::GotoIndirect:
         codegen_psabi_walk(psabi, x->a);
         break;
     default:

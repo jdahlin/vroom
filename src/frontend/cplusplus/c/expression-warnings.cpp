@@ -123,7 +123,7 @@ expression_logical_constant_warn(Context *c, int op, uint32_t l, uint32_t r,
    parentheses and implicit conversions are gone (an explicit cast is another operand) */
 uint32_t node_without_implicit(Context *c, uint32_t n)
 {
-    while (node_at(c, n)->op == AstNodeCast && !c->span[n].e)
+    while (node_at(c, n)->op == AstNodeKind::Cast && !c->span[n].e)
         n = node_at(c, n)->a;
     return n;
 }
@@ -133,16 +133,16 @@ uint32_t node_without_implicit(Context *c, uint32_t n)
    aside; nothing from a macro) */
 bool expression_is_same_reference(Context *c, uint32_t a, uint32_t b, int depth)
 {
-    while (node_at(c, a)->op == AstNodeCast && !c->span[a].e &&
+    while (node_at(c, a)->op == AstNodeKind::Cast && !c->span[a].e &&
            node_at(c, a)->a)
         a = node_at(c, a)->a;
-    while (node_at(c, b)->op == AstNodeCast && !c->span[b].e &&
+    while (node_at(c, b)->op == AstNodeKind::Cast && !c->span[b].e &&
            node_at(c, b)->a)
         b = node_at(c, b)->a;
     if (node_at(c, a)->op != node_at(c, b)->op || depth > 16)
         return false;
     switch (node_at(c, a)->op) {
-    case AstNodeVariable: {
+    case AstNodeKind::Variable: {
         uint32_t nm = c->syms[node_at(c, a)->a].name;
 
         return node_at(c, a)->a == node_at(c, b)->a &&
@@ -155,28 +155,28 @@ bool expression_is_same_reference(Context *c, uint32_t a, uint32_t b, int depth)
                    c->p, node_at(c, b)->loc, identifier_string(nm),
                    static_cast<uint32_t>(identifier_length(nm)));
     }
-    case AstNodeMember: {
+    case AstNodeKind::Member: {
         uint32_t x = node_at(c, a)->a, y = node_at(c, b)->a;
 
         if (node_at(c, a)->b != node_at(c, b)->b ||
             node_at(c, a)->c != node_at(c, b)->c)
             return false;
-        if (node_at(c, x)->op == AstNodeDereference &&
-            node_at(c, y)->op == AstNodeDereference) /* p->m */
+        if (node_at(c, x)->op == AstNodeKind::Dereference &&
+            node_at(c, y)->op == AstNodeKind::Dereference) /* p->m */
             x = node_at(c, x)->a, y = node_at(c, y)->a;
         return expression_is_same_reference(c, x, y, depth + 1);
     }
-    case AstNodeIndex: {
+    case AstNodeKind::Index: {
         uint32_t i = node_at(c, a)->b, j = node_at(c, b)->b;
 
-        while (node_at(c, i)->op == AstNodeCast && !c->span[i].e &&
+        while (node_at(c, i)->op == AstNodeKind::Cast && !c->span[i].e &&
                node_at(c, i)->a)
             i = node_at(c, i)->a;
-        while (node_at(c, j)->op == AstNodeCast && !c->span[j].e &&
+        while (node_at(c, j)->op == AstNodeKind::Cast && !c->span[j].e &&
                node_at(c, j)->a)
             j = node_at(c, j)->a;
-        return node_at(c, i)->op == AstNodeNumber &&
-               node_at(c, j)->op == AstNodeNumber &&
+        return node_at(c, i)->op == AstNodeKind::Number &&
+               node_at(c, j)->op == AstNodeKind::Number &&
                c->ipool[node_at(c, i)->a] == c->ipool[node_at(c, j)->a] &&
                expression_is_same_reference(c, node_at(c, a)->a,
                                             node_at(c, b)->a, depth + 1);
@@ -205,7 +205,7 @@ VCOLD VNOINLINE void expression_self_compare_warn(Context *c, int op,
     diag::record_help_set(pp::diagnostics(c->p), d,
                           "both sides are the same %s: was another one meant?",
                           node_at(c, node_without_implicit(c, l))->op ==
-                                  AstNodeVariable
+                                  AstNodeKind::Variable
                               ? "variable"
                               : "object");
     diag::record_emit(pp::diagnostics(c->p), d);
@@ -225,14 +225,14 @@ static void expression_operand_name(Context *c, uint32_t n, char *b, size_t sz,
         if (*k + q_ < sz)                                                      \
             memcpy(b + *k, (p), q_), *k += q_;                                 \
     } while (0)
-    if (x->op == AstNodeVariable) {
+    if (x->op == AstNodeKind::Variable) {
         nm = identifier_name(c->syms[x->a].name, &l);
         CC_EXPRESSION_OPERAND_NAME_APPEND(nm, l);
-    } else if (x->op == AstNodeMember) {
+    } else if (x->op == AstNodeKind::Member) {
         const Field *f = &c->types.tags[x->b].f[x->c];
         uint32_t base = node_without_implicit(c, x->a);
 
-        if (node_at(c, base)->op == AstNodeDereference) {
+        if (node_at(c, base)->op == AstNodeKind::Dereference) {
             expression_operand_name(c, node_at(c, base)->a, b, sz, k);
             CC_EXPRESSION_OPERAND_NAME_APPEND("->", 2);
         } else {
@@ -260,23 +260,24 @@ VCOLD VNOINLINE void expression_null_compare_warn(Context *c, int op,
     size_t nl = 0;
     diag::Span xr{}, nr = node_range(c, nul);
 
-    if (y->op == AstNodeAddress) {
+    if (y->op == AstNodeKind::Address) {
         uint32_t in = node_without_implicit(c, y->a);
 
-        if ((node_at(c, in)->op != AstNodeVariable &&
-             node_at(c, in)->op != AstNodeMember) ||
+        if ((node_at(c, in)->op != AstNodeKind::Variable &&
+             node_at(c, in)->op != AstNodeKind::Member) ||
             type_is_function(c, node_at(c, in)->ty) ||
-            (node_at(c, in)->op == AstNodeVariable &&
+            (node_at(c, in)->op == AstNodeKind::Variable &&
              (c->syms[node_at(c, in)->a].flags & AstSymbolFlagWeak)))
             return;
         what = "address of ", n = in;
-    } else if (y->op == AstNodeVariable && type_is_function(c, y->ty)) {
+    } else if (y->op == AstNodeKind::Variable && type_is_function(c, y->ty)) {
         if (c->syms[y->a].flags & AstSymbolFlagWeak)
             return;
         what = "function ", fn = true;
-    } else if ((y->op == AstNodeVariable || y->op == AstNodeMember) &&
+    } else if ((y->op == AstNodeKind::Variable ||
+                y->op == AstNodeKind::Member) &&
                type_is_array(c, y->ty)) {
-        if (y->op == AstNodeVariable &&
+        if (y->op == AstNodeKind::Variable &&
             (c->syms[y->a].flags & AstSymbolFlagWeak))
             return;
         what = "array ";
@@ -288,9 +289,10 @@ VCOLD VNOINLINE void expression_null_compare_warn(Context *c, int op,
         return;
     xr = node_range(c, n), at = node_at(c, n)->loc;
     if (node_at(c, n)->op ==
-        AstNodeMember) /* clang: at the member's name, after '.' or '->' */
+        AstNodeKind::
+            Member) /* clang: at the member's name, after '.' or '->' */
         at += node_at(c, node_without_implicit(c, node_at(c, n)->a))->op ==
-                      AstNodeDereference
+                      AstNodeKind::Dereference
                   ? 2
                   : 1;
     const char *selected = eq ? "equal" : "not equal";
@@ -430,10 +432,10 @@ void expression_logical_constant_check(Context *c, int op, uint32_t l,
         type_kind(c, node_at(c, l)->ty) == AstTypeKind::Bool ||
         !eval(c, r, &v) || v.kind != ValueKind::Integer || v.i == 0 || v.i == 1)
         return;
-    if (node_at(c, r)->op == AstNodeNumber &&
+    if (node_at(c, r)->op == AstNodeKind::Number &&
         (node_at(c, r)->aux & AstNumberEnumerator))
         return;
-    if (node_at(c, l)->op == AstNodeNumber &&
+    if (node_at(c, l)->op == AstNodeKind::Number &&
         (node_at(c, l)->aux & AstNumberEnumerator)) {
         Value lv{};
 
@@ -521,11 +523,11 @@ static bool macro_argument_is_assigned(Context *c, uint32_t loc, uint32_t right)
 void expression_self_assign_warn(Context *c, uint32_t l, uint32_t r,
                                  uint32_t loc)
 {
-    while (node_at(c, r)->op == AstNodeCast && !c->span[r].e &&
+    while (node_at(c, r)->op == AstNodeKind::Cast && !c->span[r].e &&
            node_at(c, r)->a)
         r = node_at(c, r)->a;
-    if (node_at(c, l)->op != AstNodeVariable ||
-        node_at(c, r)->op != AstNodeVariable ||
+    if (node_at(c, l)->op != AstNodeKind::Variable ||
+        node_at(c, r)->op != AstNodeKind::Variable ||
         node_at(c, l)->a != node_at(c, r)->a ||
         (ast_type_qualifiers(node_at(c, l)->ty) & AstQualifierVolatile) ||
         c->syms[node_at(c, l)->a].kind != AstSymbolKind::Variable)

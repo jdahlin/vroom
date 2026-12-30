@@ -19,7 +19,7 @@ namespace cc
  */
 void unused_result_check(Context *c, uint32_t e, bool last)
 {
-    if (node_at(c, e)->op == AstNodeStatementExpression) {
+    if (node_at(c, e)->op == AstNodeKind::StatementExpression) {
         uint32_t b = node_at(c, e)->a, n = node_at(c, b)->c;
         /* clang: a statement expression from a macro (drmm_mutex_init) does not warn for its
 		   value dropped */
@@ -28,18 +28,18 @@ void unused_result_check(Context *c, uint32_t e, bool last)
         for (uint32_t i = 0; i < n; i++) {
             uint32_t s = c->lists[node_at(c, b)->b + i];
 
-            if (node_at(c, s)->op == AstNodeExpression && node_at(c, s)->a &&
-                (i + 1 < n ? !last : last && !mac))
+            if (node_at(c, s)->op == AstNodeKind::Expression &&
+                node_at(c, s)->a && (i + 1 < n ? !last : last && !mac))
                 unused_result_check(c, node_at(c, s)->a, true);
         }
         return;
     }
-    if (node_at(c, e)->op == AstNodeCall) {
+    if (node_at(c, e)->op == AstNodeKind::Call) {
         uint32_t f = node_at(c, e)->a;
 
-        while (node_at(c, f)->op == AstNodeCast && node_at(c, f)->a)
+        while (node_at(c, f)->op == AstNodeKind::Cast && node_at(c, f)->a)
             f = node_at(c, f)->a;
-        if (node_at(c, f)->op == AstNodeVariable &&
+        if (node_at(c, f)->op == AstNodeKind::Variable &&
             (c->syms[node_at(c, f)->a].flags & AstSymbolFlagWarnUnusedResult)) {
             diag::Span r = node_range(c, e);
             const Attrs *a = &c->attr[c->syms[node_at(c, f)->a].attrs];
@@ -73,7 +73,8 @@ static bool unused_value_walk(Context *c, uint32_t e, UnusedValueState *w)
 
     for (;;) {
         x = node_at(c, e);
-        if (x->op == AstNodeCast && !c->span[e].e && x->a) { /* implicit */
+        if (x->op == AstNodeKind::Cast && !c->span[e].e &&
+            x->a) { /* implicit */
             if (vol(c, x->a) && (node_at(c, x->a)->flags & AstNodeFlagLvalue))
                 return false; /* a volatile load */
             e = x->a;
@@ -83,46 +84,45 @@ static bool unused_value_walk(Context *c, uint32_t e, UnusedValueState *w)
     }
     w->e = e, w->nr = 0;
     switch (x->op) {
-    case AstNodePreIncrement:
-    case AstNodePreDecrement:
-    case AstNodePostIncrement:
-    case AstNodePostDecrement:
-    case AstNodeAssign:
-    case AstNodeCall:
-    case AstNodeBuiltin:
-    case AstNodeVaArg:
-    case AstNodeZero:
-    case AstNodeNone:
+    case AstNodeKind::PreIncrement:
+    case AstNodeKind::PreDecrement:
+    case AstNodeKind::PostIncrement:
+    case AstNodeKind::PostDecrement:
+    case AstNodeKind::Assign:
+    case AstNodeKind::Call:
+    case AstNodeKind::Builtin:
+    case AstNodeKind::VaArg:
+    case AstNodeKind::Zero:
+    case AstNodeKind::None:
         return false;
-    case AstNodeUnary:
+    case AstNodeKind::Unary:
         if (x->aux == lex::LexTokenPlus || x->aux == lex::LexTokenMinus ||
             x->aux == lex::LexTokenTilde || x->aux == lex::LexTokenExclamation)
             goto unop;
         return false;
-    case AstNodeDereference:
+    case AstNodeKind::Dereference:
         if (vol(c, e))
             return false;
         [[fallthrough]];
-    case AstNodeAddress:
+    case AstNodeKind::Address:
     unop:
         w->loc = x->loc, w->r[0] = node_range_bare(c, x->a), w->nr = 1;
         return true;
-    case AstNodeComma: {
-        if (x->aux == AstNodePreIncrement || x->aux == AstNodePreDecrement ||
-            x->aux == AstNodePostIncrement || x->aux == AstNodePostDecrement)
+    case AstNodeKind::Comma: {
+        if (x->is_lowered_increment())
             return false; /* lowered complex increment/decrement */
         uint32_t r = x->b;
 
-        while (node_at(c, r)->op == AstNodeCast && !c->span[r].e &&
+        while (node_at(c, r)->op == AstNodeKind::Cast && !c->span[r].e &&
                node_at(c, r)->a)
             r = node_at(c, r)->a;
-        if (node_at(c, r)->op == AstNodeNumber &&
+        if (node_at(c, r)->op == AstNodeKind::Number &&
             c->ipool[node_at(c, r)->a] == 0)
             return false; /* ((x = y), 0): the idiom */
         return unused_value_walk(c, x->b, w);
     }
-    case AstNodeLogicalAnd:
-    case AstNodeLogicalOr: {
+    case AstNodeKind::LogicalAnd:
+    case AstNodeKind::LogicalOr: {
         UnusedValueState t{};
 
         if (!unused_value_walk(c, x->b, &t))
@@ -131,52 +131,52 @@ static bool unused_value_walk(Context *c, uint32_t e, UnusedValueState *w)
         w->r[1] = node_range_bare(c, x->b), w->nr = 2;
         return true;
     }
-    case AstNodeBinary:
+    case AstNodeKind::Binary:
         w->loc = x->loc, w->r[0] = node_range_bare(c, x->a),
         w->r[1] = node_range_bare(c, x->b), w->nr = 2;
         return true;
-    case AstNodeConditional: {
+    case AstNodeKind::Conditional: {
         UnusedValueState t{};
 
         if (x->b && !unused_value_walk(c, x->b, &t))
             return false;
         return unused_value_walk(c, x->c, w);
     }
-    case AstNodeMember:
+    case AstNodeKind::Member:
         if (vol(c, e))
             return false;
         w->loc = c->span[e].e ? c->span[e].e : x->loc,
         w->r[0] = node_range_bare(c, x->a), w->nr = 1; /* the member's name */
         return true;
-    case AstNodeIndex:
+    case AstNodeKind::Index:
         if (vol(c, e))
             return false;
         w->loc = c->span[e].e ? c->span[e].e : x->loc,
         w->r[0] = node_range_bare(c, x->a), w->r[1] = node_range_bare(c, x->b),
         w->nr = 2;
         return true;
-    case AstNodeVariable:
+    case AstNodeKind::Variable:
         if (vol(c, e))
             return false; /* a volatile load */
         goto plain;
-    case AstNodeStatementExpression: {
-        if (x->aux == AstNodeAssign || x->aux == AstNodePreIncrement ||
-            x->aux == AstNodePreDecrement || x->aux == AstNodePostIncrement ||
-            x->aux == AstNodePostDecrement)
+    case AstNodeKind::StatementExpression: {
+        if (x->lowered_from() == AstNodeKind::Assign ||
+            x->is_lowered_increment())
             return false; /* lowered atomic complex increment/decrement */
         uint32_t b = x->a, n = node_at(c, b)->c,
                  ls = n ? c->lists[node_at(c, b)->b + n - 1] : 0;
 
-        while (ls && node_at(c, ls)->op == AstNodeLabel)
+        while (ls && node_at(c, ls)->op == AstNodeKind::Label)
             ls = node_at(c, ls)->c;
-        if (ls && node_at(c, ls)->op == AstNodeExpression && node_at(c, ls)->a)
+        if (ls && node_at(c, ls)->op == AstNodeKind::Expression &&
+            node_at(c, ls)->a)
             return unused_value_walk(c, node_at(c, ls)->a, w);
         if (type_is_void(c, x->ty))
             return false;
         w->loc = x->loc, w->r[0] = node_range_bare(c, e), w->nr = 1;
         return true;
     }
-    case AstNodeCast: /* explicit */
+    case AstNodeKind::Cast: /* explicit */
         /* clang: nor one that comes from a macro, whatever its operand */
         if (x->cast_kind() == AstCastKind::Void ||
             (x->flags & AstNodeFlagFromMacro))
@@ -194,7 +194,7 @@ static bool unused_value_walk(Context *c, uint32_t e, UnusedValueState *w)
 /* -Wunused-comparison: e, a dropped comparison (not parenthesized, not from a macro); true if it is one */
 bool unused_comparison_check(Context *c, uint32_t e)
 {
-    if (node_at(c, e)->op != AstNodeBinary ||
+    if (node_at(c, e)->op != AstNodeKind::Binary ||
         !lex::token_is_comparison(node_at(c, e)->aux) ||
         (node_at(c, e)->flags &
          (AstNodeFlagParenthesized | AstNodeFlagFromMacro | AstNodeFlagError)))
@@ -234,14 +234,16 @@ void unused_set_only_check(Context *c, uint32_t e)
     uint32_t v = 0;
     bool comp = false;
 
-    if (x->op == AstNodeAssign)
+    if (x->op == AstNodeKind::Assign)
         v = x->a, comp = x->aux != 0;
-    else if (x->op == AstNodePreIncrement || x->op == AstNodePreDecrement ||
-             x->op == AstNodePostIncrement || x->op == AstNodePostDecrement)
+    else if (x->op == AstNodeKind::PreIncrement ||
+             x->op == AstNodeKind::PreDecrement ||
+             x->op == AstNodeKind::PostIncrement ||
+             x->op == AstNodeKind::PostDecrement)
         v = x->a, comp = true;
     else
         return;
-    if (node_at(c, v)->op != AstNodeVariable ||
+    if (node_at(c, v)->op != AstNodeKind::Variable ||
         (node_at(c, v)->flags & AstNodeFlagParenthesized) ||
         (comp &&
          (ast_type_qualifiers(node_at(c, v)->ty) & AstQualifierVolatile)))
@@ -261,7 +263,7 @@ void unused_value_check(Context *c, uint32_t e, bool comma)
 
     if (!c->fn || !e || (node_at(c, e)->flags & AstNodeFlagError))
         return;
-    if (comma && node_at(c, e)->op == AstNodeBinary &&
+    if (comma && node_at(c, e)->op == AstNodeKind::Binary &&
         lex::token_is_comparison(node_at(c, e)->aux) &&
         !(node_at(c, e)->flags &
           (AstNodeFlagParenthesized | AstNodeFlagFromMacro)) &&
@@ -269,10 +271,10 @@ void unused_value_check(Context *c, uint32_t e, bool comma)
         return; /* a comparison: -Wunused-comparison instead */
     if (c->dead || !unused_value_walk(c, e, &w))
         return;
-    if (node_at(c, e)->op == AstNodeStatementExpression &&
+    if (node_at(c, e)->op == AstNodeKind::StatementExpression &&
         (node_at(c, e)->flags & AstNodeFlagFromMacro))
         return; /* clang: a statement expression from a macro */
-    if (node_at(c, w.e)->op == AstNodeVariable)
+    if (node_at(c, w.e)->op == AstNodeKind::Variable)
         ms = identifier_string(c->syms[node_at(c, w.e)->a].name),
         ml = static_cast<uint32_t>(
             identifier_length(c->syms[node_at(c, w.e)->a].name));

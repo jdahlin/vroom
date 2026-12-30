@@ -16,13 +16,13 @@ namespace cc
 
 /* ---------------- nodes ---------------- */
 
-uint32_t node_new(Context *c, int op, AstQualifiedType ty, uint32_t loc)
+uint32_t node_new(Context *c, AstNodeKind op, AstQualifiedType ty, uint32_t loc)
 {
     uint32_t i = c->nnode++;
     Node *n = &c->nodes[i];
 
     memset(n, 0, sizeof(*n));
-    n->op = static_cast<uint8_t>(op);
+    n->op = op;
     n->ty = ty;
     n->loc = loc;
     return i;
@@ -31,7 +31,7 @@ uint32_t node_new(Context *c, int op, AstQualifiedType ty, uint32_t loc)
 /* the character range of n for a diagnostic (implicit conversions: their operand's) */
 diag::Span node_range_bare(Context *c, uint32_t n)
 {
-    while (n && !c->span[n].e && node_at(c, n)->op == AstNodeCast &&
+    while (n && !c->span[n].e && node_at(c, n)->op == AstNodeKind::Cast &&
            node_at(c, n)->a)
         n = node_at(c, n)->a;
     if (!n)
@@ -47,7 +47,7 @@ diag::Span node_range_bare(Context *c, uint32_t n)
 diag::Span node_range(Context *c, uint32_t n)
 {
 
-    while (n && !c->span[n].e && node_at(c, n)->op == AstNodeCast &&
+    while (n && !c->span[n].e && node_at(c, n)->op == AstNodeKind::Cast &&
            node_at(c, n)->a)
         n = node_at(c, n)->a;
     diag::Span r = node_range_bare(c, n);
@@ -60,7 +60,7 @@ diag::Span node_range(Context *c, uint32_t n)
     return r;
 }
 
-uint32_t node_new_operands(Context *c, int op, AstQualifiedType ty,
+uint32_t node_new_operands(Context *c, AstNodeKind op, AstQualifiedType ty,
                            uint32_t loc, uint32_t a, uint32_t b)
 {
     uint32_t i = node_new(c, op, ty, loc);
@@ -97,7 +97,7 @@ uint32_t node_integer_new(Context *c, I128 v, AstQualifiedType ty, uint32_t loc)
 {
     if (type_is_bitint(c, ty))
         return bitint_node_new_integer(c, v, ty, loc);
-    uint32_t n = node_new(c, AstNodeNumber, ty, loc);
+    uint32_t n = node_new(c, AstNodeKind::Number, ty, loc);
 
     c->ipool[c->nipool] = v;
     c->nodes[n].a = c->nipool++;
@@ -117,7 +117,7 @@ uint32_t node_error_new(Context *c, uint32_t loc)
 
 uint32_t node_float_new(Context *c, double v, AstQualifiedType ty, uint32_t loc)
 {
-    uint32_t n = node_new(c, AstNodeFloatNumber, ty, loc);
+    uint32_t n = node_new(c, AstNodeKind::FloatNumber, ty, loc);
 
     c->fpool[c->nfpool] = v;
     c->nodes[n].a = c->nfpool++;
@@ -130,7 +130,7 @@ uint32_t node_float_new(Context *c, double v, AstQualifiedType ty, uint32_t loc)
 uint32_t node_float128_new(Context *c, U128 q, AstQualifiedType ty,
                            uint32_t loc)
 {
-    uint32_t n = node_new(c, AstNodeFloatNumber, ty, loc);
+    uint32_t n = node_new(c, AstNodeKind::FloatNumber, ty, loc);
 
     c->fpool[c->nfpool] = common::softfloat_to_double(q);
     c->nodes[n].a = c->nfpool++;
@@ -141,7 +141,7 @@ uint32_t node_float128_new(Context *c, U128 q, AstQualifiedType ty,
 uint32_t node_binary_new(Context *c, int op, AstQualifiedType ty, uint32_t a,
                          uint32_t b, uint32_t loc)
 {
-    uint32_t r = node_new_operands(c, AstNodeBinary, ty, loc, a, b);
+    uint32_t r = node_new_operands(c, AstNodeKind::Binary, ty, loc, a, b);
 
     node_at(c, r)->aux = static_cast<uint16_t>(op);
     return r;

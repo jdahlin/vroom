@@ -35,7 +35,7 @@ static uint32_t instrument_call_new(Context *c, const char *name, uint32_t fn,
     }
     c->syms[f].flags |= AstSymbolFlagUsed;
     id_list_init(c, &args);
-    v = node_new(c, AstNodeVariable, c->syms[fn].ty, loc);
+    v = node_new(c, AstNodeKind::Variable, c->syms[fn].ty, loc);
     node_at(c, v)->a = fn;
     c->syms[fn].flags |= AstSymbolFlagUsed | AstSymbolFlagAddressTaken;
     id_list_append(&args, cast_insert(c, node_rvalue(c, v), vp,
@@ -50,9 +50,9 @@ static uint32_t instrument_call_new(Context *c, const char *name, uint32_t fn,
         id_list_append(
             &args, builtin_node_new(c, CcBuiltinReturnAddress, vp, loc, &ra));
     }
-    v = node_new(c, AstNodeVariable, c->syms[f].ty, loc);
+    v = node_new(c, AstNodeKind::Variable, c->syms[f].ty, loc);
     node_at(c, v)->a = f;
-    n = node_new(c, AstNodeCall, type_basic(AstTypeKind::Void), loc);
+    n = node_new(c, AstNodeKind::Call, type_basic(AstTypeKind::Void), loc);
     node_at(c, n)->a = node_rvalue(c, v);
     node_at(c, n)->b = id_list_freeze(c, &args);
     node_at(c, n)->c = args.size();
@@ -67,35 +67,35 @@ static void instrument_returns(Context *c, uint32_t fn, uint32_t st)
         return;
     Node *x = node_at(c, st);
     switch (x->op) {
-    case AstNodeBlock:
+    case AstNodeKind::Block:
         for (uint32_t i = 0; i < x->c; i++)
             instrument_returns(c, fn, c->lists[x->b + i]);
         break;
-    case AstNodeIf:
+    case AstNodeKind::If:
         instrument_returns(c, fn, x->b);
         instrument_returns(c, fn, x->c);
         break;
-    case AstNodeWhile:
-    case AstNodeDo:
-    case AstNodeSwitch:
+    case AstNodeKind::While:
+    case AstNodeKind::Do:
+    case AstNodeKind::Switch:
         instrument_returns(c, fn, x->b);
         break;
-    case AstNodeFor:
+    case AstNodeKind::For:
         instrument_returns(c, fn, c->lists[x->c + 1]);
         break;
-    case AstNodeCase:
-    case AstNodeDefault:
-    case AstNodeLabel:
+    case AstNodeKind::Case:
+    case AstNodeKind::Default:
+    case AstNodeKind::Label:
         instrument_returns(c, fn, x->c);
         break;
-    case AstNodeReturn: {
+    case AstNodeKind::Return: {
         uint32_t ex = instrument_call_new(c, "__cyg_profile_func_exit", fn,
                                           x->loc),
                  e = x->a;
 
         if (!e || type_is_void(c, node_at(c, e)->ty)) {
             node_at(c, st)->a =
-                e ? node_new_operands(c, AstNodeComma,
+                e ? node_new_operands(c, AstNodeKind::Comma,
                                       type_basic(AstTypeKind::Void), x->loc, e,
                                       ex)
                   : ex;
@@ -110,18 +110,18 @@ static void instrument_returns(Context *c, uint32_t fn, uint32_t st)
                                ast_type_unqualified(node_at(c, e)->ty), x->loc);
 
                 c->syms[s].sc = AstStorageClass::Auto;
-                t = node_new(c, AstNodeVariable,
+                t = node_new(c, AstNodeKind::Variable,
                              ast_type_unqualified(node_at(c, e)->ty), x->loc);
                 node_at(c, t)->a = s;
                 node_at(c, t)->flags = AstNodeFlagLvalue;
-                pre = node_new_operands(c, AstNodeAssign,
+                pre = node_new_operands(c, AstNodeKind::Assign,
                                         ast_type_unqualified(node_at(c, e)->ty),
                                         x->loc, t, e);
             }
             node_at(c, st)->a = node_new_operands(
-                c, AstNodeComma, node_at(c, t)->ty, x->loc, pre,
-                node_new_operands(c, AstNodeComma, node_at(c, t)->ty, x->loc,
-                                  ex, node_rvalue(c, t)));
+                c, AstNodeKind::Comma, node_at(c, t)->ty, x->loc, pre,
+                node_new_operands(c, AstNodeKind::Comma, node_at(c, t)->ty,
+                                  x->loc, ex, node_rvalue(c, t)));
         }
         break;
     }
@@ -140,17 +140,17 @@ uint32_t instrument_functions(Context *c, uint32_t fn, uint32_t body)
     id_list_append(
         &items,
         statement_new(
-            c, AstNodeExpression, loc,
+            c, AstNodeKind::Expression, loc,
             instrument_call_new(c, "__cyg_profile_func_enter", fn, loc), 0, 0));
     for (uint32_t i = 0; i < node_at(c, body)->c; i++)
         id_list_append(&items, c->lists[node_at(c, body)->b + i]);
     id_list_append(
         &items,
         statement_new(
-            c, AstNodeExpression, loc,
+            c, AstNodeKind::Expression, loc,
             instrument_call_new(c, "__cyg_profile_func_exit", fn, loc), 0, 0));
-    return statement_new(c, AstNodeBlock, loc, 0, id_list_freeze(c, &items),
-                         items.size());
+    return statement_new(c, AstNodeKind::Block, loc, 0,
+                         id_list_freeze(c, &items), items.size());
 }
 
 } // namespace cc

@@ -30,7 +30,7 @@ static uint32_t sizeof_type_build(Context *c, AstQualifiedType t, uint32_t loc,
         return node_integer_new(c, 0, c->t_size, loc);
     }
     if (k == AstTypeKind::Array && (type_at(c, t)->flags & AstTypeFlagVla)) {
-        uint32_t n = node_new(c, AstNodeSizeofVla, c->t_size, loc);
+        uint32_t n = node_new(c, AstNodeKind::SizeofVla, c->t_size, loc);
 
         node_at(c, n)->a = e;
         node_at(c, n)->b = t;
@@ -92,14 +92,14 @@ static uint32_t countof_build(Context *c, AstQualifiedType t, uint32_t loc,
         return node_integer_new(c, static_cast<I128>(type_array_length(c, t)),
                                 c->t_size, loc);
     uint32_t bound = array->n;
-    if (bound && node_at(c, bound)->op == AstNodeNumber)
+    if (bound && node_at(c, bound)->op == AstNodeKind::Number)
         return node_integer_new(c, c->ipool[node_at(c, bound)->a], c->t_size,
                                 loc);
     /* the bytes of char[bound]; a variable's bound is the one it was declared
        with, and has no value to compute */
-    if (e && node_at(c, e)->op == AstNodeVariable)
+    if (e && node_at(c, e)->op == AstNodeKind::Variable)
         e = 0;
-    return node_new_operands(c, AstNodeSizeofVla, c->t_size, loc, e,
+    return node_new_operands(c, AstNodeKind::SizeofVla, c->t_size, loc, e,
                              type_vla(c, type_basic(AstTypeKind::Char), bound));
 }
 
@@ -108,9 +108,9 @@ static uint32_t alignof_expression_build(Context *c, uint32_t e)
     const Node *x = node_at(c, e);
     uint32_t a = type_alignment(c, x->ty);
 
-    if (x->op == AstNodeMember)
+    if (x->op == AstNodeKind::Member)
         return c->types.tags[x->b].f[x->c].align;
-    if (x->op == AstNodeVariable && c->syms[x->a].align > a)
+    if (x->op == AstNodeKind::Variable && c->syms[x->a].align > a)
         a = c->syms[x->a].align;
     if (type_is_array(c, x->ty)) {
         AstQualifiedType t = x->ty;
@@ -164,7 +164,7 @@ static uint32_t sizeof_compound_literal_parse(Context *c, AstQualifiedType ty,
     uint32_t init = initializer_parse(c, &ty, !c->fn);
     uint32_t s = symbol_new(c, AstSymbolKind::Variable, 0, ty, loc);
     uint32_t literal =
-        node_new_operands(c, AstNodeCompoundLiteral, ty, loc, init, s);
+        node_new_operands(c, AstNodeKind::CompoundLiteral, ty, loc, init, s);
     node_at(c, literal)->flags = AstNodeFlagLvalue;
     return postfix_parse(c, literal);
 }
@@ -178,8 +178,9 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
     switch (t->kind) {
     case lex::LexTokenPlusPlus:
     case lex::LexTokenMinusMinus: {
-        int op = t->kind == lex::LexTokenPlusPlus ? AstNodePreIncrement
-                                                  : AstNodePreDecrement;
+        AstNodeKind op = t->kind == lex::LexTokenPlusPlus
+                             ? AstNodeKind::PreIncrement
+                             : AstNodeKind::PreDecrement;
 
         next(c);
         /* Parenthesized type-names may begin an lvalue compound literal. */
@@ -192,7 +193,7 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
         if ((type_at(c, node_at(c, n)->ty)->flags & AstTypeFlagAtomic) &&
             atomic_wide_type_is_wide(c, node_at(c, n)->ty)) {
             return atomic_wide_assignment_build(c, n, 0,
-                                                op == AstNodePreIncrement
+                                                op == AstNodeKind::PreIncrement
                                                     ? lex::LexTokenPlus
                                                     : lex::LexTokenMinus,
                                                 false, loc);
@@ -233,7 +234,7 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
             return n;
         n = dereference_build(c, n, loc);
         if (!amp && !c->unevaluated &&
-            node_at(c, n)->op == AstNodeDereference &&
+            node_at(c, n)->op == AstNodeKind::Dereference &&
             type_kind(c, node_at(c, n)->ty) == AstTypeKind::Void) {
             diag::Span r = node_range(c, node_at(c, n)->a);
 
@@ -270,7 +271,8 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
             return node_error_new(c, loc);
         }
         {
-            uint32_t r = node_new(c, AstNodeUnary, node_at(c, n)->ty, loc);
+            uint32_t r =
+                node_new(c, AstNodeKind::Unary, node_at(c, n)->ty, loc);
 
             node_at(c, r)->aux = static_cast<uint16_t>(op);
             node_at(c, r)->a = n;
@@ -289,14 +291,14 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
         if (node_is_error(c, n))
             return n;
         if (type_is_bool_vector(c, node_at(c, n)->ty)) {
-            r = node_new(c, AstNodeUnary,
+            r = node_new(c, AstNodeKind::Unary,
                          ast_type_unqualified(node_at(c, n)->ty), loc);
             node_at(c, r)->aux = lex::LexTokenTilde,
                        node_at(c, r)->a = node_rvalue(c, n);
             return r;
         }
         n = condition_scalar(c, node_rvalue(c, n), "'!'");
-        r = node_new(c, AstNodeUnary, type_basic(AstTypeKind::Int), loc);
+        r = node_new(c, AstNodeKind::Unary, type_basic(AstTypeKind::Int), loc);
         node_at(c, r)->aux = lex::LexTokenExclamation;
         node_at(c, r)->a = n;
         return bitint_node_fold(c, r);
@@ -310,7 +312,7 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
                          warning_group_gnu, loc,
                          "use of GNU address-of-label extension");
         uint32_t r =
-            node_new(c, AstNodeLabelAddress,
+            node_new(c, AstNodeKind::LabelAddress,
                      type_pointer(c, type_basic(AstTypeKind::Void)), loc);
         node_at(c, r)->a = label_reference(c, tok(c)->id, tok(c)->loc);
         c->labels[node_at(c, r)->a].addr_taken = 1;
@@ -417,8 +419,8 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
                          im ? "__imag" : "__real");
         if (im) /* of a real value: 0 (the operand still evaluated) */
             return node_new_operands(
-                c, AstNodeComma, ast_type_unqualified(node_at(c, n)->ty), loc,
-                n, lowering_zero(c, node_at(c, n)->ty, loc));
+                c, AstNodeKind::Comma, ast_type_unqualified(node_at(c, n)->ty),
+                loc, n, lowering_zero(c, node_at(c, n)->ty, loc));
         return n;
     }
     default:
@@ -661,15 +663,15 @@ uint32_t vla_bounds_capture(Context *c, AstQualifiedType ty, uint32_t first,
             uint32_t bound = a->n;
             AstQualifiedType bt =
                 type_vla(c, type_basic(AstTypeKind::Char), bound);
-            uint32_t fix = node_new(c, AstNodeSizeofVla, c->t_size, loc);
+            uint32_t fix = node_new(c, AstNodeKind::SizeofVla, c->t_size, loc);
 
             node_at(c, fix)->a = bound;
             node_at(c, fix)->b = bt;
             node_at(c, fix)->aux =
                 1; /* capture the bound before reading the cached size */
             if (effects) {
-                effects = node_new_operands(c, AstNodeComma, c->t_size, loc,
-                                            effects, fix);
+                effects = node_new_operands(c, AstNodeKind::Comma, c->t_size,
+                                            loc, effects, fix);
             } else {
                 effects = fix;
             }
@@ -682,16 +684,16 @@ uint32_t vla_bounds_capture(Context *c, AstQualifiedType ty, uint32_t first,
 		   including when a later postfix operator modifies it. */
         AstQualifiedType vt = node_at(c, value)->ty, pt = type_pointer(c, vt);
         uint32_t address =
-            node_new_operands(c, AstNodeAddress, pt, loc, value, 0);
+            node_new_operands(c, AstNodeKind::Address, pt, loc, value, 0);
         uint32_t sequence =
-            node_new_operands(c, AstNodeComma, pt, loc, effects, address);
-        uint32_t result =
-            node_new_operands(c, AstNodeDereference, vt, loc, sequence, 0);
+            node_new_operands(c, AstNodeKind::Comma, pt, loc, effects, address);
+        uint32_t result = node_new_operands(c, AstNodeKind::Dereference, vt,
+                                            loc, sequence, 0);
 
         node_at(c, result)->flags = node_at(c, value)->flags;
         return result;
     }
-    return node_new_operands(c, AstNodeComma, node_at(c, value)->ty, loc,
+    return node_new_operands(c, AstNodeKind::Comma, node_at(c, value)->ty, loc,
                              effects, value);
 }
 
@@ -722,7 +724,8 @@ static VNOINLINE uint32_t cast_parenthesized_parse(Context *c, uint32_t loc)
             }
             if (st)
                 c->syms[s].flags |= AstSymbolFlagGlobal | AstSymbolFlagDefined;
-            n = node_new_operands(c, AstNodeCompoundLiteral, ty, loc, init, s);
+            n = node_new_operands(c, AstNodeKind::CompoundLiteral, ty, loc,
+                                  init, s);
             node_at(c, n)->flags = AstNodeFlagLvalue;
             return postfix_parse(
                 c, vla_bounds_capture(c, ty, first_bound, n, loc));
@@ -735,10 +738,10 @@ static VNOINLINE uint32_t cast_parenthesized_parse(Context *c, uint32_t loc)
                 return node_error_new(c, loc);
             r = explicit_cast_build(c, n, ty, loc);
             /* an explicit cast to a typedef in a body: its name on the node's free b (-Wformat) */
-            if (td && c->fn && r != n && node_at(c, r)->op == AstNodeCast &&
-                !node_at(c, r)->b)
+            if (td && c->fn && r != n &&
+                node_at(c, r)->op == AstNodeKind::Cast && !node_at(c, r)->b)
                 node_at(c, r)->b = td;
-            if (mac && r != n && node_at(c, r)->op == AstNodeCast)
+            if (mac && r != n && node_at(c, r)->op == AstNodeKind::Cast)
                 node_at(c, r)->flags |= AstNodeFlagFromMacro;
             return vla_bounds_capture(c, ty, first_bound, r, loc);
         }
@@ -858,7 +861,8 @@ static inline void binary_range_compare_check(Context *c, uint32_t n,
     const Node *x = node_at(c, n);
     Value v{};
 
-    if (x->op != AstNodeBinary || !type_is_integer(c, node_at(c, x->a)->ty) ||
+    if (x->op != AstNodeKind::Binary ||
+        !type_is_integer(c, node_at(c, x->a)->ty) ||
         !type_is_integer(c, node_at(c, x->b)->ty))
         return;
     { /* cheap first: an operand narrower than the comparison (or bool) */
@@ -1101,7 +1105,7 @@ static VNOINLINE uint32_t comma_rest_parse(Context *c, uint32_t l,
         unused_set_only_check(
             c, l); /* (a discarded value: clang's IgnoredValueConversions) */
         l = node_new_operands(
-            c, AstNodeComma,
+            c, AstNodeKind::Comma,
             ast_type_unqualified(node_at(c, conversion_decay(c, r))->ty), loc,
             l, conversion_decay(c, r));
         node_span_set(c, l, begin);

@@ -66,7 +66,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
     bool have_args = false;
     unsigned aflags = 0; /* the arguments' NF_* together */
 
-    if (node_at(c, fn)->op == AstNodeVariable &&
+    if (node_at(c, fn)->op == AstNodeKind::Variable &&
         (c->syms[node_at(c, fn)->a].flags & AstSymbolFlagOverload) &&
         c->syms[node_at(c, fn)->a].kind == AstSymbolKind::Function) {
 
@@ -106,7 +106,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
     if (!have_args)
         builtin_arguments_parse(c, &args);
     f = type_at(c, ft);
-    while (node_at(c, callee)->op == AstNodeCast && !c->span[callee].e)
+    while (node_at(c, callee)->op == AstNodeKind::Cast && !c->span[callee].e)
         callee = node_at(c, callee)->a;
     for (uint32_t i = f->n; (f->flags & AstTypeFlagVariadic) && i < args.size();
          i++)
@@ -127,7 +127,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
                             [i])) /* clang: no count check on an invalid argument list */
                     return node_error_new(c, loc);
             const char *v = f->flags & AstTypeFlagVariadic ? "at least " : "";
-            uint32_t fs = node_at(c, callee)->op == AstNodeVariable &&
+            uint32_t fs = node_at(c, callee)->op == AstNodeKind::Variable &&
                                   c->syms[node_at(c, callee)->a].kind ==
                                       AstSymbolKind::Function
                               ? node_at(c, callee)->a
@@ -194,7 +194,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
         }
     }
     {
-        uint32_t fs = node_at(c, callee)->op == AstNodeVariable &&
+        uint32_t fs = node_at(c, callee)->op == AstNodeKind::Variable &&
                               c->syms[node_at(c, callee)->a].kind ==
                                   AstSymbolKind::Function
                           ? node_at(c, callee)->a
@@ -227,7 +227,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
                          : ast_type_unqualified(node_at(c, a)->ty);
         }
         if (!(f->flags & AstTypeFlagNoPrototype) && i < f->n) {
-            c->cv_fn = node_at(c, callee)->op == AstNodeVariable &&
+            c->cv_fn = node_at(c, callee)->op == AstNodeKind::Variable &&
                                c->syms[node_at(c, callee)->a].kind ==
                                    AstSymbolKind::Function
                            ? node_at(c, callee)->a
@@ -260,7 +260,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
         args[i] = a;
         aflags |= node_at(c, a)->flags;
     }
-    if (node_at(c, callee)->op == AstNodeVariable &&
+    if (node_at(c, callee)->op == AstNodeKind::Variable &&
         c->syms[node_at(c, callee)->a].kind == AstSymbolKind::Function &&
         !c->unevaluated)
         call_nonnull_check(c, node_at(c, callee)->a, ft, args.data(),
@@ -268,7 +268,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
     if (fmt)
         format_check(c, fmt, args.data(), aty.data(), atd.data(), args.size());
     if (!c->o->no_builtin && !library_builtin_is_disabled(c->o, "strncmp", 7) &&
-        args.size() == 3 && node_at(c, callee)->op == AstNodeVariable &&
+        args.size() == 3 && node_at(c, callee)->op == AstNodeKind::Variable &&
         c->syms[node_at(c, callee)->a].kind == AstSymbolKind::Function &&
         (c->syms[node_at(c, callee)->a].flags & AstSymbolFlagGlobal) &&
         c->syms[node_at(c, callee)->a].sc != AstStorageClass::Static &&
@@ -286,7 +286,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
                 return folded;
         }
     }
-    if (!c->o->no_builtin && node_at(c, callee)->op == AstNodeVariable &&
+    if (!c->o->no_builtin && node_at(c, callee)->op == AstNodeKind::Variable &&
         c->syms[node_at(c, callee)->a].kind == AstSymbolKind::Function) {
         const Sym *y = &c->syms[node_at(c, callee)->a];
         if ((y->flags & AstSymbolFlagGlobal) &&
@@ -311,7 +311,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
         }
     }
     if (!c->o->no_builtin && args.size() == 1 &&
-        node_at(c, callee)->op == AstNodeVariable &&
+        node_at(c, callee)->op == AstNodeKind::Variable &&
         c->syms[node_at(c, callee)->a].kind == AstSymbolKind::Function &&
         (c->syms[node_at(c, callee)->a].flags & AstSymbolFlagGlobal) &&
         c->syms[node_at(c, callee)->a].sc != AstStorageClass::Static &&
@@ -370,13 +370,13 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
                             c, r, type_basic(AstTypeKind::Double), loc);
                 }
     }
-    if (node_at(c, callee)->op == AstNodeVariable) {
+    if (node_at(c, callee)->op == AstNodeKind::Variable) {
         const Sym *fns = &c->syms[node_at(c, callee)->a];
         if (fns->attrs && c->attr[fns->attrs].interrupt)
             report_error(c, loc,
                          "interrupt service routine cannot be called directly");
     }
-    if (node_at(c, callee)->op == AstNodeVariable &&
+    if (node_at(c, callee)->op == AstNodeKind::Variable &&
         !(aflags & AstNodeFlagError)) {
         const Sym *y = &c->syms[node_at(c, callee)->a];
         if (y->kind == AstSymbolKind::Function && !y->body &&
@@ -394,7 +394,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
     }
     /* a standard name means the library's function, whether or not this unit
        defines it, as clang (-fno-builtin-NAME: the program's own) */
-    if (node_at(c, callee)->op == AstNodeVariable &&
+    if (node_at(c, callee)->op == AstNodeKind::Variable &&
         !(aflags & AstNodeFlagError)) {
         const Sym *y = &c->syms[node_at(c, callee)->a];
         const char *name = identifier_string(y->name);
@@ -423,8 +423,8 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
                 return made;
         }
     }
-    n = node_new(c, AstNodeCall, ast_type_unqualified(type_at(c, ft)->base),
-                 loc);
+    n = node_new(c, AstNodeKind::Call,
+                 ast_type_unqualified(type_at(c, ft)->base), loc);
     node_at(c, n)->a = fn;
     node_at(c, n)->b = id_list_freeze(c, &args);
     node_at(c, n)->c = args.size();

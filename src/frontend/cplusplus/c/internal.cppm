@@ -989,7 +989,8 @@ uint32_t undeclared_report(Context *c, const char *msg, uint32_t id,
                            uint32_t loc, bool types, int kws, uint32_t *kw);
 uint32_t typo_keyword_find(Context *c, uint32_t id, int kws);
 bool token_is_typedef_name(Context *c, const pp::Ptok *t);
-uint32_t node_new(Context *c, int op, AstQualifiedType ty, uint32_t loc);
+uint32_t node_new(Context *c, AstNodeKind op, AstQualifiedType ty,
+                  uint32_t loc);
 inline void node_span_set(Context *c, uint32_t n, uint32_t b);
 diag::Span node_range(Context *c, uint32_t n);
 /* musttail.cpp */
@@ -999,7 +1000,7 @@ void musttail_return_check(Context *c, uint32_t e, uint32_t loc,
 diag::Span node_range_bare(Context *c,
                            uint32_t n); /* without the parentheses */
 void report_forward_note(Context *c, AstQualifiedType t);
-uint32_t node_new_operands(Context *c, int op, AstQualifiedType ty,
+uint32_t node_new_operands(Context *c, AstNodeKind op, AstQualifiedType ty,
                            uint32_t loc, uint32_t a, uint32_t b);
 void id_list_init(Context *c, IdList *v);
 void id_list_append(IdList *v, uint32_t x);
@@ -1110,7 +1111,8 @@ uint32_t atomic_wide_assignment_build(Context *c, uint32_t lhs, uint32_t rhs,
                                       int op, bool post, uint32_t loc);
 uint32_t atomic_wide_builtin_build(Context *c, int id, AstQualifiedType t,
                                    const IdList *input, uint32_t loc);
-uint32_t complex_increment(Context *c, uint32_t n, int op, uint32_t loc);
+uint32_t complex_increment(Context *c, uint32_t n, AstNodeKind op,
+                           uint32_t loc);
 uint32_t complex_unary(Context *c, int op, uint32_t n, uint32_t loc);
 bool lowering_is_pure(Context *c, uint32_t n, int d);
 /* expression.c */
@@ -1379,8 +1381,8 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
 uint32_t label_reference(Context *c, uint32_t name, uint32_t loc);
 bool library_builtin_is_disabled(const Options *o, const char *name,
                                  size_t len);
-uint32_t statement_new(Context *c, int op, uint32_t loc, uint32_t a, uint32_t b,
-                       uint32_t cc_);
+uint32_t statement_new(Context *c, AstNodeKind op, uint32_t loc, uint32_t a,
+                       uint32_t b, uint32_t cc_);
 uint32_t asm_statement_parse(Context *c, bool toplevel);
 bool token_at_asm(Context *c);
 uint32_t compound_statement_parse(Context *c, AstQualifiedType *last = {});
@@ -1644,7 +1646,7 @@ inline uint32_t conversion_decay(Context *c, uint32_t n)
     AstQualifiedType t = node_at(c, n)->ty;
     AstTypeKind k = type_kind(c, t);
 
-    if (node_at(c, n)->op == AstNodeIndex) [[unlikely]]
+    if (node_at(c, n)->op == AstNodeKind::Index) [[unlikely]]
         array_bounds_warn(c, n, false); /* returns at once for anything else */
 
     if (k != AstTypeKind::Array && k != AstTypeKind::Function &&

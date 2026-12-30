@@ -246,7 +246,7 @@ bool virbuild_asm_is_crc32q(cc::Unit *c, const AstAsmStatement *a)
 
     for (unsigned k = 0; k < 2; k++) {
         const cc::Node *operand = ast_node(c, a->ops[k].expr);
-        if (operand->op != cc::AstNodeVariable ||
+        if (operand->op != cc::AstNodeKind::Variable ||
             !codegen_symbol_is_local_variable(c, operand->a) ||
             SymbolInfo::of(c, operand->a, false).storage ==
                 cc::AstStorageClass::Register ||

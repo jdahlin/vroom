@@ -51,15 +51,17 @@ void Scan::lvalue(uint32_t n) const
     while (n) {
         const cc::Node &x = c->nodes[n];
 
-        if (x.op == cc::AstNodeVariable) {
+        if (x.op == cc::AstNodeKind::Variable) {
             symbol(x.a);
             return;
         }
-        if (x.op == cc::AstNodeComma)
+        if (x.op == cc::AstNodeKind::Comma)
             n = x.b;
-        else if (x.op == cc::AstNodeCast || x.op == cc::AstNodePreIncrement ||
-                 x.op == cc::AstNodePreDecrement || x.op == cc::AstNodeAssign ||
-                 x.op == cc::AstNodeMember)
+        else if (x.op == cc::AstNodeKind::Cast ||
+                 x.op == cc::AstNodeKind::PreIncrement ||
+                 x.op == cc::AstNodeKind::PreDecrement ||
+                 x.op == cc::AstNodeKind::Assign ||
+                 x.op == cc::AstNodeKind::Member)
             n = x.a;
         else
             return;
@@ -69,29 +71,29 @@ void Scan::lvalue(uint32_t n) const
 void Scan::node(const cc::Node &x) const
 {
     switch (x.op) {
-    case cc::AstNodeAddress:
-    case cc::AstNodePreIncrement:
-    case cc::AstNodePreDecrement:
-    case cc::AstNodePostIncrement:
-    case cc::AstNodePostDecrement:
-    case cc::AstNodeAssign:
-    case cc::AstNodeCallInto:
-    case cc::AstNodeVaArg:
+    case cc::AstNodeKind::Address:
+    case cc::AstNodeKind::PreIncrement:
+    case cc::AstNodeKind::PreDecrement:
+    case cc::AstNodeKind::PostIncrement:
+    case cc::AstNodeKind::PostDecrement:
+    case cc::AstNodeKind::Assign:
+    case cc::AstNodeKind::CallInto:
+    case cc::AstNodeKind::VaArg:
         lvalue(x.a);
         break;
-    case cc::AstNodeCast:
+    case cc::AstNodeKind::Cast:
         if (x.cast_kind() == cc::AstCastKind::ArrayDecay ||
             x.cast_kind() == cc::AstCastKind::BitCast ||
             x.cast_kind() == cc::AstCastKind::VectorAddress)
             lvalue(x.a);
         break;
-    case cc::AstNodeBuiltin:
+    case cc::AstNodeKind::Builtin:
         if (x.aux == cc::CcBuiltinVaStart || x.aux == cc::CcBuiltinVaCopy ||
             x.aux == cc::CcBuiltinVaEnd)
             for (const uint32_t argument : common::vspan(&c->lists[x.b], x.c))
                 lvalue(argument);
         break;
-    case cc::AstNodeAsm: {
+    case cc::AstNodeKind::Asm: {
         const AstAsmStatement &statement = c->asms[x.a];
         for (uint32_t i = 0; i < statement.nout + statement.nin; i++)
             lvalue(statement.ops[i].expr);

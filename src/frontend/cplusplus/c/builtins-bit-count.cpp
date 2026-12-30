@@ -48,10 +48,10 @@ uint32_t lowering_local_new(Context *c, IdList *body, AstQualifiedType t,
 {
     uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
     c->syms[sym].sc = AstStorageClass::Auto;
-    uint32_t var = node_new(c, AstNodeVariable, t, loc);
+    uint32_t var = node_new(c, AstNodeKind::Variable, t, loc);
     node_at(c, var)->a = sym;
     node_at(c, var)->flags = AstNodeFlagLvalue;
-    id_list_append(body, node_new_operands(c, AstNodeDeclaration,
+    id_list_append(body, node_new_operands(c, AstNodeKind::Declaration,
                                            type_basic(AstTypeKind::Void), loc,
                                            sym, init));
     return var;
@@ -60,7 +60,8 @@ uint32_t lowering_local_new(Context *c, IdList *body, AstQualifiedType t,
 void lowering_statement_append(Context *c, IdList *body, uint32_t n,
                                uint32_t loc)
 {
-    id_list_append(body, statement_new(c, AstNodeExpression, loc, n, 0, 0));
+    id_list_append(body,
+                   statement_new(c, AstNodeKind::Expression, loc, n, 0, 0));
 }
 
 uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
@@ -114,7 +115,7 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
         node_integer_new(c, id == CcBuiltinClzg ? limbs - 1 : 0,
                          type_basic(AstTypeKind::Int), loc),
         loc);
-    uint32_t address = node_new(c, AstNodeAddress,
+    uint32_t address = node_new(c, AstNodeKind::Address,
                                 type_pointer(c, node_at(c, value)->ty), loc);
     node_at(c, address)->a = value;
     address = cast_insert(
@@ -149,10 +150,11 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
         lowering_statement_append(
             c, &found,
             assignment_build(c, lex::LexTokenPlus, result, count, loc), loc);
-        id_list_append(&found, statement_new(c, AstNodeBreak, loc, 0, 0, 0));
-        uint32_t block = statement_new(c, AstNodeBlock, loc, 0,
+        id_list_append(&found,
+                       statement_new(c, AstNodeKind::Break, loc, 0, 0, 0));
+        uint32_t block = statement_new(c, AstNodeKind::Block, loc, 0,
                                        id_list_freeze(c, &found), found.size());
-        id_list_append(&loop, statement_new(c, AstNodeIf, loc,
+        id_list_append(&loop, statement_new(c, AstNodeKind::If, loc,
                                             node_rvalue(c, word), block, 0));
         lowering_statement_append(
             c, &loop,
@@ -175,9 +177,10 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
         node_integer_new(c, id == CcBuiltinClzg ? 0 : limbs,
                          type_basic(AstTypeKind::Int), loc),
         loc);
-    uint32_t block = statement_new(c, AstNodeBlock, loc, 0,
+    uint32_t block = statement_new(c, AstNodeKind::Block, loc, 0,
                                    id_list_freeze(c, &loop), loop.size());
-    id_list_append(&body, statement_new(c, AstNodeWhile, loc, cond, block, 0));
+    id_list_append(&body,
+                   statement_new(c, AstNodeKind::While, loc, cond, block, 0));
     uint32_t out = node_rvalue(c, result);
     if (id == CcBuiltinClzg && (bits & 63))
         out = binary_build(c, lex::LexTokenMinus, out,
@@ -192,10 +195,10 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
         out = conditional_build(c, zero, node_rvalue(c, fb), out, loc);
     }
     lowering_statement_append(c, &body, out, loc);
-    block = statement_new(c, AstNodeBlock, loc, 0, id_list_freeze(c, &body),
-                          body.size());
-    out = node_new(c, AstNodeStatementExpression, type_basic(AstTypeKind::Int),
-                   loc);
+    block = statement_new(c, AstNodeKind::Block, loc, 0,
+                          id_list_freeze(c, &body), body.size());
+    out = node_new(c, AstNodeKind::StatementExpression,
+                   type_basic(AstTypeKind::Int), loc);
     node_at(c, out)->a = block;
     return out;
 }

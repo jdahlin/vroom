@@ -80,9 +80,9 @@ uint32_t builtin_node_new(Context *c, int id, AstQualifiedType ty, uint32_t loc,
     if (id == CcBuiltinDynamicObjectSize && args->size() == 2) {
         uint32_t m = (*args)[0];
         Value mode{};
-        while (node_at(c, m)->op == AstNodeCast)
+        while (node_at(c, m)->op == AstNodeKind::Cast)
             m = node_at(c, m)->a;
-        if (node_at(c, m)->op == AstNodeMember &&
+        if (node_at(c, m)->op == AstNodeKind::Member &&
             type_is_pointer(c, node_at(c, m)->ty) &&
             !builtin_has_effects(c, (*args)[0], true) &&
             constant_eval(c, (*args)[1], &mode) &&
@@ -105,7 +105,7 @@ uint32_t builtin_node_new(Context *c, int id, AstQualifiedType ty, uint32_t loc,
             }
         }
     }
-    uint32_t n = node_new(c, AstNodeBuiltin, ty, loc);
+    uint32_t n = node_new(c, AstNodeKind::Builtin, ty, loc);
 
     node_at(c, n)->aux = static_cast<uint16_t>(id);
     if (c->fn &&
@@ -208,9 +208,9 @@ uint32_t builtin_library_call_build(Context *c, const Builtin *b,
     if (!strcmp(b->name, "__builtin_abort") ||
         !strcmp(b->name, "__builtin_exit"))
         c->syms[s].flags |= AstSymbolFlagNoreturn;
-    fn = node_new(c, AstNodeVariable, ft, loc);
+    fn = node_new(c, AstNodeKind::Variable, ft, loc);
     node_at(c, fn)->a = s;
-    n = node_new(c, AstNodeCall, rt, loc);
+    n = node_new(c, AstNodeKind::Call, rt, loc);
     node_at(c, n)->a = conversion_decay(c, fn);
     node_at(c, n)->b = id_list_freeze(c, args);
     node_at(c, n)->c = args->size();
@@ -286,7 +286,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             return node_error_new(c, loc);
         }
         AstQualifiedType t = type_at(c, node_at(c, address)->ty)->base;
-        uint32_t object = node_new(c, AstNodeDereference, t, loc);
+        uint32_t object = node_new(c, AstNodeKind::Dereference, t, loc);
         node_at(c, object)->a = address;
         node_at(c, object)->flags = AstNodeFlagLvalue;
         if (!store)
@@ -294,7 +294,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         uint32_t value = conversion_apply(c, conversion_decay(c, operands[0]),
                                           ast_type_unqualified(t));
         return conversion_apply(
-            c, node_new_operands(c, AstNodeAssign, t, loc, object, value),
+            c, node_new_operands(c, AstNodeKind::Assign, t, loc, object, value),
             type_basic(AstTypeKind::Void));
     }
     case CcBuiltinReduceAdd:
@@ -364,7 +364,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         first_bound = c->nnode;
         AstQualifiedType t = type_name_parse(c);
         token_expect_here(c, lex::LexTokenRightParen, "')'");
-        n = node_new(c, AstNodeVaArg, t, loc);
+        n = node_new(c, AstNodeKind::VaArg, t, loc);
         node_at(c, n)->a = ap;
         return vla_bounds_capture(c, t, first_bound, n, loc);
     }
@@ -470,7 +470,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
 
         builtin_arguments_parse(c, &args);
         uint32_t m = !args.empty() ? args[0] : 0;
-        if (m && node_at(c, m)->op == AstNodeMember &&
+        if (m && node_at(c, m)->op == AstNodeKind::Member &&
             node_member_field(c, node_at(c, m))->counted_by) {
             uint32_t cnt =
                 member(c, node_at(c, m)->a,
@@ -491,7 +491,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         return builtin_x86_addcarry_build(c, b, &args, loc);
     /* MSVC's __va_start takes the va_list's address: the operand is the list itself */
     if (!strcmp(b->name, "__va_start") && !args.empty() &&
-        c->nodes[args[0]].op == AstNodeAddress)
+        c->nodes[args[0]].op == AstNodeKind::Address)
         args[0] = c->nodes[args[0]].a;
     if (b->id == CcBuiltinVaStart &&
         !strcmp(b->name, "__builtin_c23_va_start") && args.size() > 2) {

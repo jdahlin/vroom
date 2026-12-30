@@ -373,8 +373,9 @@ void ast_builder_symbol_define_as(Unit *unit, uint32_t s, uint32_t like);
 void ast_builder_toplevel(Unit *unit, uint32_t s);
 
 /* ---- nodes ---- */
-uint32_t ast_builder_node(Unit *unit, int op, AstQualifiedType t, uint32_t a,
-                          uint32_t b, uint32_t c_, uint16_t aux, uint8_t flags);
+uint32_t ast_builder_node(Unit *unit, AstNodeKind op, AstQualifiedType t,
+                          uint32_t a, uint32_t b, uint32_t c_, uint16_t aux,
+                          uint8_t flags);
 uint32_t ast_builder_list(Unit *unit, const uint32_t *items, uint32_t count);
 
 /* a builtin of the C front end's table named so (name[0..length)): its

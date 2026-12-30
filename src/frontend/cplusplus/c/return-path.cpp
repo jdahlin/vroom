@@ -70,14 +70,14 @@ static bool expression_is_noreturn(Context *c, uint32_t n, bool reach,
         return false;
     const Node *x = node_at(c, n);
     switch (x->op) {
-    case AstNodeCast:
+    case AstNodeKind::Cast:
         return expression_is_noreturn(c, x->a, reach, f);
-    case AstNodeCall: {
+    case AstNodeKind::Call: {
         const Node *g = node_at(c, x->a);
 
-        while (g->op == AstNodeCast)
+        while (g->op == AstNodeKind::Cast)
             g = node_at(c, g->a);
-        if (g->op == AstNodeVariable &&
+        if (g->op == AstNodeKind::Variable &&
             (c->syms[g->a].flags & AstSymbolFlagNoreturn))
             return true;
         if (expression_is_noreturn(c, x->a, reach, f))
@@ -87,16 +87,16 @@ static bool expression_is_noreturn(Context *c, uint32_t n, bool reach,
                 return true;
         return false;
     }
-    case AstNodeBuiltin:
+    case AstNodeKind::Builtin:
         return builtin_is_noreturn(c, x);
-    case AstNodeComma:
+    case AstNodeKind::Comma:
         return expression_is_noreturn(c, x->a, reach, f) ||
                expression_is_noreturn(c, x->b, reach, f);
-    case AstNodeConditional:
+    case AstNodeKind::Conditional:
         return expression_is_noreturn(c, x->a, reach, f) ||
                (x->b && expression_is_noreturn(c, x->b, reach, f) &&
                 expression_is_noreturn(c, x->c, reach, f));
-    case AstNodeStatementExpression:
+    case AstNodeKind::StatementExpression:
         return !return_path_statement_expression(c, x->a, reach, f);
     default:
         return false;
@@ -120,13 +120,13 @@ static int condition_value(Context *c, uint32_t n)
     /* clang's CFG (tryEvaluateBool): one decided side of || / &&, and a const variable
 	   with a constant initializer ("static const bool f = false;") */
     const Node *x = node_at(c, n);
-    while (x->op == AstNodeCast)
+    while (x->op == AstNodeKind::Cast)
         x = node_at(c, x->a);
     switch (x->op) {
-    case AstNodeLogicalOr:
-    case AstNodeLogicalAnd: {
+    case AstNodeKind::LogicalOr:
+    case AstNodeKind::LogicalAnd: {
         int a = condition_value(c, x->a), b = condition_value(c, x->b),
-            d = x->op == AstNodeLogicalOr;
+            d = x->op == AstNodeKind::LogicalOr;
 
         if (a == d || b == d)
             return d;
@@ -135,7 +135,7 @@ static int condition_value(Context *c, uint32_t n)
         }
         return -1;
     }
-    case AstNodeUnary: {
+    case AstNodeKind::Unary: {
         int a =
             x->aux == lex::LexTokenExclamation ? condition_value(c, x->a) : -1;
 
@@ -144,7 +144,7 @@ static int condition_value(Context *c, uint32_t n)
         }
         return static_cast<int>(!a);
     }
-    case AstNodeVariable: {
+    case AstNodeKind::Variable: {
         const Sym *y = &c->syms[x->a];
 
         if (y->kind == AstSymbolKind::Variable &&
@@ -168,30 +168,30 @@ static void switch_case_values(Context *c, uint32_t n, I128 *v, uint32_t *nv,
         return;
     const Node *x = node_at(c, n);
     switch (x->op) {
-    case AstNodeCase:
+    case AstNodeKind::Case:
         if (c->ipool[x->a] == c->ipool[x->b] && *nv < max)
             v[(*nv)++] = c->ipool[x->a];
         else
             *nv = max + 1; /* a range: not counted */
         switch_case_values(c, x->c, v, nv, max);
         return;
-    case AstNodeBlock:
+    case AstNodeKind::Block:
         for (uint32_t i = 0; i < x->c; i++)
             switch_case_values(c, c->lists[x->b + i], v, nv, max);
         return;
-    case AstNodeLabel:
-    case AstNodeDefault:
+    case AstNodeKind::Label:
+    case AstNodeKind::Default:
         switch_case_values(c, x->c, v, nv, max);
         return;
-    case AstNodeIf:
+    case AstNodeKind::If:
         switch_case_values(c, x->b, v, nv, max),
             switch_case_values(c, x->c, v, nv, max);
         return;
-    case AstNodeWhile:
-    case AstNodeDo:
+    case AstNodeKind::While:
+    case AstNodeKind::Do:
         switch_case_values(c, x->b, v, nv, max);
         return;
-    case AstNodeFor:
+    case AstNodeKind::For:
         switch_case_values(c, c->lists[x->c + 1], v, nv, max);
         return;
     default:
@@ -207,22 +207,22 @@ static bool switch_has_default(Context *c, uint32_t n)
         return false;
     const Node *x = node_at(c, n);
     switch (x->op) {
-    case AstNodeDefault:
+    case AstNodeKind::Default:
         return true;
-    case AstNodeCase:
-    case AstNodeLabel:
+    case AstNodeKind::Case:
+    case AstNodeKind::Label:
         return switch_has_default(c, x->c);
-    case AstNodeBlock:
+    case AstNodeKind::Block:
         for (uint32_t i = 0; i < x->c; i++)
             if (switch_has_default(c, c->lists[x->b + i]))
                 return true;
         return false;
-    case AstNodeIf:
+    case AstNodeKind::If:
         return switch_has_default(c, x->b) || switch_has_default(c, x->c);
-    case AstNodeWhile:
-    case AstNodeDo:
+    case AstNodeKind::While:
+    case AstNodeKind::Do:
         return switch_has_default(c, x->b);
-    case AstNodeFor:
+    case AstNodeKind::For:
         return switch_has_default(c, c->lists[x->c + 1]);
     default:
         return false;
@@ -236,7 +236,7 @@ bool switch_is_enum_covered(Context *c, const Node *sw)
     std::array<I128, 256> v;
     uint32_t nv = 0;
 
-    while (x->op == AstNodeCast)
+    while (x->op == AstNodeKind::Cast)
         x = node_at(c, x->a);
     if (type_kind(c, x->ty) != AstTypeKind::Enum)
         return false;
@@ -281,44 +281,44 @@ static bool return_path_reach(Context *c, uint32_t n, bool reach,
         return reach;
     const Node *x = node_at(c, n);
     switch (x->op) {
-    case AstNodeBlock:
+    case AstNodeKind::Block:
         for (uint32_t i = 0; i < x->c; i++)
             reach = return_path_reach(c, c->lists[x->b + i], reach, f);
         return reach;
-    case AstNodeLabel:
+    case AstNodeKind::Label:
         return return_path_reach(
             c, x->c, reach || return_path_label_is_reached(f, x->a), f);
-    case AstNodeCase:
-    case AstNodeDefault:
+    case AstNodeKind::Case:
+    case AstNodeKind::Default:
         return return_path_reach(c, x->c, reach || f->sw, f);
-    case AstNodeReturn:
+    case AstNodeKind::Return:
         if (reach)
             f->ret = true;
         if (reach && x->a)
             expression_is_noreturn(c, x->a, reach,
                                    f); /* (its statement expressions' gotos) */
         return false;
-    case AstNodeGoto:
+    case AstNodeKind::Goto:
         if (reach)
             return_path_goto_label(f, x->a);
         return false;
-    case AstNodeGotoIndirect:
+    case AstNodeKind::GotoIndirect:
         if (reach)
             f->unsure = true;
         return false;
-    case AstNodeBreak:
+    case AstNodeKind::Break:
         if (reach)
             f->brk = true;
         return false;
-    case AstNodeContinue:
+    case AstNodeKind::Continue:
         if (reach)
             f->cont = true;
         return false;
-    case AstNodeExpression:
+    case AstNodeKind::Expression:
         return !expression_is_noreturn(c, x->a, reach, f) && reach;
-    case AstNodeDeclaration:
+    case AstNodeKind::Declaration:
         return !expression_is_noreturn(c, x->b, reach, f) && reach;
-    case AstNodeAsm: {
+    case AstNodeKind::Asm: {
         const AstAsmStatement *a = &c->asms[x->a];
 
         if (reach)
@@ -326,7 +326,7 @@ static bool return_path_reach(Context *c, uint32_t n, bool reach,
                 return_path_goto_label(f, entry);
         return reach;
     }
-    case AstNodeIf: {
+    case AstNodeKind::If: {
         int k = condition_value(c, x->a);
         bool t = false, e = false;
 
@@ -340,7 +340,7 @@ static bool return_path_reach(Context *c, uint32_t n, bool reach,
         }
         return t || e;
     }
-    case AstNodeWhile: {
+    case AstNodeKind::While: {
         int k = condition_value(c, x->a);
         bool brk = false, cont = false,
              end = return_path_loop_body(c, x->b, reach && k != 0, f, &brk,
@@ -349,7 +349,7 @@ static bool return_path_reach(Context *c, uint32_t n, bool reach,
         /* the condition: from the entry, the body's end, a continue */
         return ((reach || end || cont) && k != 1) || brk;
     }
-    case AstNodeFor: {
+    case AstNodeKind::For: {
         const Node *init{};
         if (x->a)
             init = node_at(c, x->a);
@@ -357,12 +357,12 @@ static bool return_path_reach(Context *c, uint32_t n, bool reach,
         int k = condition_value(c, x->b);
         bool brk = false, cont = false, end = false, again = false;
 
-        if (init && init->op != AstNodeBlock &&
-            init->op != AstNodeDeclaration &&
+        if (init && init->op != AstNodeKind::Block &&
+            init->op != AstNodeKind::Declaration &&
             expression_is_noreturn(c, x->a, reach, f))
             reach = false;
-        else if (init &&
-                 (init->op == AstNodeBlock || init->op == AstNodeDeclaration))
+        else if (init && (init->op == AstNodeKind::Block ||
+                          init->op == AstNodeKind::Declaration))
             reach = return_path_reach(c, x->a, reach, f);
         end = return_path_loop_body(c, body, reach && k != 0, f, &brk, &cont);
         again = end || cont; /* the step runs */
@@ -370,7 +370,7 @@ static bool return_path_reach(Context *c, uint32_t n, bool reach,
             again = false;
         return ((reach || again) && k != 1) || brk;
     }
-    case AstNodeDo: {
+    case AstNodeKind::Do: {
         int k = condition_value(c, x->a);
         bool brk = false, cont = false,
              end = return_path_loop_body(c, x->b, reach, f, &brk, &cont);
@@ -378,7 +378,7 @@ static bool return_path_reach(Context *c, uint32_t n, bool reach,
         /* the condition: from the body's end or a continue */
         return ((end || cont) && k != 1) || brk;
     }
-    case AstNodeSwitch: {
+    case AstNodeKind::Switch: {
         bool ob = f->brk, os = f->sw, end = false, brk = false, dflt = false;
 
         if (expression_is_noreturn(c, x->a, reach, f))
@@ -452,8 +452,10 @@ static bool return_path_self_entry(Context *c, uint32_t n,
 {
     const Node *x = node_at(c, n);
 
-    return ((x->op == AstNodeCase || x->op == AstNodeDefault) && f->sw) ||
-           (x->op == AstNodeLabel && return_path_label_is_reached(f, x->a));
+    return ((x->op == AstNodeKind::Case || x->op == AstNodeKind::Default) &&
+            f->sw) ||
+           (x->op == AstNodeKind::Label &&
+            return_path_label_is_reached(f, x->a));
 }
 
 /* the block's statements from the latest entry before i up to i, the last one to brk */
@@ -495,7 +497,7 @@ static bool return_path_walk(Context *c, uint32_t n, bool reach, bool brk,
         return false;
     const Node *x = node_at(c, n);
     switch (x->op) {
-    case AstNodeBlock: {
+    case AstNodeKind::Block: {
         bool in = reach;
 
         if (!x->c)
@@ -518,20 +520,20 @@ static bool return_path_walk(Context *c, uint32_t n, bool reach, bool brk,
         }
         return false;
     }
-    case AstNodeLabel:
+    case AstNodeKind::Label:
         if (!reach && return_path_label_is_reached(path->f, x->a))
             path->fail = true; /* reached by a goto */
         return return_path_walk(c, x->c, true, brk, path);
-    case AstNodeCase:
-    case AstNodeDefault:
+    case AstNodeKind::Case:
+    case AstNodeKind::Default:
         if (!reach && path->f->sw)
             return_path_step_add(
                 c, path, x->loc, pp::token_end_find(c->p, x->loc),
-                x->op == AstNodeCase ? "the switch jumps to this case"
-                                     : "the switch jumps to 'default'",
+                x->op == AstNodeKind::Case ? "the switch jumps to this case"
+                                           : "the switch jumps to 'default'",
                 0);
         return return_path_walk(c, x->c, true, brk, path);
-    case AstNodeBreak:
+    case AstNodeKind::Break:
         if (!reach || !brk)
             return false;
         return_path_step_add(c, path, x->loc, pp::token_end_find(c->p, x->loc),
@@ -540,7 +542,7 @@ static bool return_path_walk(Context *c, uint32_t n, bool reach, bool brk,
                                  : "this 'break' leaves the loop",
                              0);
         return true;
-    case AstNodeIf: {
+    case AstNodeKind::If: {
         bool t = false, e = false, tb = false, eb = false;
 
         k = condition_value(c, x->a);
@@ -570,23 +572,23 @@ static bool return_path_walk(Context *c, uint32_t n, bool reach, bool brk,
         }
         return false;
     }
-    case AstNodeWhile:
-    case AstNodeFor:
-    case AstNodeDo: {
-        uint32_t cnd = x->op == AstNodeFor ? x->b : x->a,
-                 body = x->op == AstNodeFor ? c->lists[x->c + 1] : x->b;
+    case AstNodeKind::While:
+    case AstNodeKind::For:
+    case AstNodeKind::Do: {
+        uint32_t cnd = x->op == AstNodeKind::For ? x->b : x->a,
+                 body = x->op == AstNodeKind::For ? c->lists[x->c + 1] : x->b;
         const char *ob = path->brk;
         bool ok = false, b = false;
 
         if (brk || !reach)
             return false; /* (a break inside is this loop's) */
         k = condition_value(c, cnd);
-        if (x->op == AstNodeFor && x->a &&
-            (node_at(c, x->a)->op == AstNodeBlock ||
-             node_at(c, x->a)->op == AstNodeDeclaration) &&
+        if (x->op == AstNodeKind::For && x->a &&
+            (node_at(c, x->a)->op == AstNodeKind::Block ||
+             node_at(c, x->a)->op == AstNodeKind::Declaration) &&
             !return_path_end_of(c, x->a, true, path->f))
             return false;
-        if (k != 1 && x->op != AstNodeDo) { /* the first test fails */
+        if (k != 1 && x->op != AstNodeKind::Do) { /* the first test fails */
             if (k < 0)
                 return_path_step_add(c, path, 0, 0,
                                      "is false, so the loop ends", cnd);
@@ -611,7 +613,7 @@ static bool return_path_walk(Context *c, uint32_t n, bool reach, bool brk,
             path->n = mark;
         return ok;
     }
-    case AstNodeSwitch: {
+    case AstNodeKind::Switch: {
         const char *ob = path->brk;
         bool os = path->f->sw, ok = false;
 
@@ -632,10 +634,10 @@ static bool return_path_walk(Context *c, uint32_t n, bool reach, bool brk,
             path->n = mark;
         return ok;
     }
-    case AstNodeReturn:
-    case AstNodeGoto:
-    case AstNodeGotoIndirect:
-    case AstNodeContinue:
+    case AstNodeKind::Return:
+    case AstNodeKind::Goto:
+    case AstNodeKind::GotoIndirect:
+    case AstNodeKind::Continue:
         return false;
     default:
         return !brk && return_path_end_of(c, n, reach, path->f);

@@ -46,12 +46,12 @@ uint32_t cast_insert(Context *c, uint32_t n, AstQualifiedType to,
         (r = conversion_float_to_integer_fold(c, n, to)) != UINT32_MAX)
         [[unlikely]]
         return r;
-    r = node_new(c, AstNodeCast, to, node_at(c, n)->loc);
+    r = node_new(c, AstNodeKind::Cast, to, node_at(c, n)->loc);
 
     node_at(c, r)->a = n;
     node_at(c, r)->aux = static_cast<uint16_t>(kind);
     r = bitint_node_fold(c, r);
-    if (node_at(c, r)->op == AstNodeCast &&
+    if (node_at(c, r)->op == AstNodeKind::Cast &&
         ((kind == AstCastKind::IntegerToFloat &&
           type_is_bitint(c, node_at(c, n)->ty)) ||
          (kind == AstCastKind::FloatToInteger && type_is_bitint(c, to)))) {
@@ -91,7 +91,7 @@ const Field *node_bitfield(Context *c, uint32_t n)
 {
     const Node *x = node_at(c, n);
 
-    if (x->op == AstNodeMember && (x->flags & AstNodeFlagBitfield))
+    if (x->op == AstNodeKind::Member && (x->flags & AstNodeFlagBitfield))
         return node_member_field(c, x);
     return {};
 }
@@ -104,10 +104,11 @@ static const Field *conversion_promotion_bitfield(Context *c, uint32_t n)
 {
     for (;;) {
         const Node *x = node_at(c, n);
-        if (x->op == AstNodeComma)
+        if (x->op == AstNodeKind::Comma)
             n = x->b;
-        else if (x->op == AstNodeAssign || x->op == AstNodePreIncrement ||
-                 x->op == AstNodePreDecrement)
+        else if (x->op == AstNodeKind::Assign ||
+                 x->op == AstNodeKind::PreIncrement ||
+                 x->op == AstNodeKind::PreDecrement)
             n = x->a;
         else
             return node_bitfield(c, n);
@@ -245,38 +246,38 @@ bool expression_has_side_effects(Context *c, uint32_t n)
         return false;
     const Node *x = node_at(c, n);
     switch (x->op) {
-    case AstNodeCall:
-    case AstNodeAssign:
-    case AstNodePreIncrement:
-    case AstNodePreDecrement:
-    case AstNodePostIncrement:
-    case AstNodePostDecrement:
-    case AstNodeStatementExpression:
-    case AstNodeVaArg:
+    case AstNodeKind::Call:
+    case AstNodeKind::Assign:
+    case AstNodeKind::PreIncrement:
+    case AstNodeKind::PreDecrement:
+    case AstNodeKind::PostIncrement:
+    case AstNodeKind::PostDecrement:
+    case AstNodeKind::StatementExpression:
+    case AstNodeKind::VaArg:
         return true;
-    case AstNodeBuiltin:
+    case AstNodeKind::Builtin:
         if (!builtin_is_pure(x->aux))
             return true;
         for (uint32_t i = 0; i < x->c; i++)
             if (expression_has_side_effects(c, c->lists[x->b + i]))
                 return true;
         return false;
-    case AstNodeCast:
-    case AstNodeUnary:
-    case AstNodeAddress:
-    case AstNodeDereference:
-    case AstNodeMember:
-    case AstNodeSizeofVla:
+    case AstNodeKind::Cast:
+    case AstNodeKind::Unary:
+    case AstNodeKind::Address:
+    case AstNodeKind::Dereference:
+    case AstNodeKind::Member:
+    case AstNodeKind::SizeofVla:
         return expression_has_side_effects(c, x->a);
-    case AstNodeIndex:
-    case AstNodeBinary:
-    case AstNodeLogicalAnd:
-    case AstNodeLogicalOr:
-    case AstNodeComma:
-    case AstNodeComplex:
+    case AstNodeKind::Index:
+    case AstNodeKind::Binary:
+    case AstNodeKind::LogicalAnd:
+    case AstNodeKind::LogicalOr:
+    case AstNodeKind::Comma:
+    case AstNodeKind::Complex:
         return expression_has_side_effects(c, x->a) ||
                expression_has_side_effects(c, x->b);
-    case AstNodeConditional:
+    case AstNodeKind::Conditional:
         return expression_has_side_effects(c, x->a) ||
                expression_has_side_effects(c, x->b) ||
                expression_has_side_effects(c, x->c);
@@ -390,7 +391,7 @@ bool node_require_lvalue(Context *c, uint32_t n, uint32_t loc)
     }
     if (ast_type_qualifiers(node_at(c, n)->ty) & AstQualifierConst) {
         r = node_range(c, n);
-        if (node_at(c, n)->op == AstNodeVariable) {
+        if (node_at(c, n)->op == AstNodeKind::Variable) {
             const Sym *v = &c->syms[node_at(c, n)->a];
             diag::Span vr = {.b = v->plb,
                              .e = pp::token_end_find(c->p, v->ple)};

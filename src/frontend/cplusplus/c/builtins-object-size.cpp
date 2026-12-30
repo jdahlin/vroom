@@ -27,7 +27,7 @@ static uint64_t builtin_object_size_initializer_extent(Context *c,
     if (!init || depth > 64)
         return size;
     const Node *x = node_at(c, init);
-    if (type_is_array(c, ty) && x->op == AstNodeString) {
+    if (type_is_array(c, ty) && x->op == AstNodeKind::String) {
         const Cstr *s = &c->strs[x->a];
         uint64_t n = static_cast<uint64_t>(s->n) * s->esz;
         if ((type_at(c, ty)->flags & AstTypeFlagIncomplete) && n > size) {
@@ -35,7 +35,7 @@ static uint64_t builtin_object_size_initializer_extent(Context *c,
         }
         return size;
     }
-    if (x->op != AstNodeInitializer)
+    if (x->op != AstNodeKind::Initializer)
         return size;
     const uint32_t *v = &c->lists[x->b];
     if (x->aux == 1) {
@@ -83,9 +83,9 @@ static bool builtin_object_size_lvalue_bound(Context *c, uint32_t n,
     const Node *x = node_at(c, n);
     Value index{};
     switch (x->op) {
-    case AstNodeVariable:
-    case AstNodeCompoundLiteral: {
-        const Sym *s = &c->syms[x->op == AstNodeVariable ? x->a : x->b];
+    case AstNodeKind::Variable:
+    case AstNodeKind::CompoundLiteral: {
+        const Sym *s = &c->syms[x->op == AstNodeKind::Variable ? x->a : x->b];
         if (s->kind != AstSymbolKind::Variable ||
             (type_is_array(c, s->ty) &&
              ((type_at(c, s->ty)->flags & AstTypeFlagVla) ||
@@ -99,12 +99,12 @@ static bool builtin_object_size_lvalue_bound(Context *c, uint32_t n,
         b->sub = b->whole;
         return true;
     }
-    case AstNodeString:
+    case AstNodeKind::String:
         *b = VCC_LITERAL(ObjectBound, .whole = (uint64_t)c->strs[x->a].n *
                                                c->strs[x->a].esz);
         b->sub = b->whole;
         return true;
-    case AstNodeMember: {
+    case AstNodeKind::Member: {
         const Field *f = node_member_field(c, x);
         if (f->bitfield)
             return false;
@@ -133,7 +133,7 @@ static bool builtin_object_size_lvalue_bound(Context *c, uint32_t n,
         b->storage = f->ty;
         return true;
     }
-    case AstNodeIndex:
+    case AstNodeKind::Index:
         if (!builtin_object_size_pointer_bound(c, x->a, b, depth + 1, mode) ||
             !constant_eval(c, x->b, &index) || index.kind != ValueKind::Integer)
             return false;
@@ -147,7 +147,7 @@ static bool builtin_object_size_lvalue_bound(Context *c, uint32_t n,
         if (b->storage && type_is_array(c, b->storage))
             b->storage = type_at(c, b->storage)->base;
         return true;
-    case AstNodeDereference:
+    case AstNodeKind::Dereference:
         return builtin_object_size_pointer_bound(c, x->a, b, depth + 1, mode);
     default:
         return false;
@@ -161,16 +161,16 @@ bool builtin_object_size_pointer_bound(Context *c, uint32_t n, ObjectBound *b,
         return false;
     const Node *x = node_at(c, n);
     Value index{};
-    if (x->op == AstNodeVariable &&
+    if (x->op == AstNodeKind::Variable &&
         (c->syms[x->a].flags & AstSymbolFlagObjectSizeInitializer))
         return builtin_object_size_pointer_bound(c, c->syms[x->a].body, b,
                                                  depth + 1, mode);
-    if (x->op == AstNodeCall && !c->o->no_builtin) {
+    if (x->op == AstNodeKind::Call && !c->o->no_builtin) {
         uint32_t callee = x->a;
-        while (node_at(c, callee)->op == AstNodeCast ||
-               node_at(c, callee)->op == AstNodeAddress)
+        while (node_at(c, callee)->op == AstNodeKind::Cast ||
+               node_at(c, callee)->op == AstNodeKind::Address)
             callee = node_at(c, callee)->a;
-        if (node_at(c, callee)->op != AstNodeVariable)
+        if (node_at(c, callee)->op != AstNodeKind::Variable)
             return false;
         const Sym *s = &c->syms[node_at(c, callee)->a];
         if (s->kind != AstSymbolKind::Function ||
@@ -221,10 +221,12 @@ bool builtin_object_size_pointer_bound(Context *c, uint32_t n, ObjectBound *b,
         *b = VCC_LITERAL(ObjectBound, .whole = (I128)size, .sub = (I128)size);
         return true;
     }
-    if (x->op == AstNodeAddress ||
-        (x->op == AstNodeCast && x->cast_kind() == AstCastKind::ArrayDecay))
+    if (x->op == AstNodeKind::Address ||
+        (x->op == AstNodeKind::Cast &&
+         x->cast_kind() == AstCastKind::ArrayDecay))
         return builtin_object_size_lvalue_bound(c, x->a, b, depth + 1, mode);
-    if (x->op == AstNodeCast && type_is_pointer(c, node_at(c, x->a)->ty)) {
+    if (x->op == AstNodeKind::Cast &&
+        type_is_pointer(c, node_at(c, x->a)->ty)) {
         if (!builtin_object_size_pointer_bound(c, x->a, b, depth + 1, mode))
             return false;
         if (type_is_pointer(c, x->ty) &&
@@ -244,7 +246,7 @@ bool builtin_object_size_pointer_bound(Context *c, uint32_t n, ObjectBound *b,
     }
     if (type_is_array(c, x->ty))
         return builtin_object_size_lvalue_bound(c, n, b, depth + 1, mode);
-    if (x->op == AstNodeBinary &&
+    if (x->op == AstNodeKind::Binary &&
         (x->aux == lex::LexTokenPlus || x->aux == lex::LexTokenMinus)) {
         uint32_t p = x->a, i = x->b;
         if (!type_is_pointer(c, node_at(c, p)->ty) &&

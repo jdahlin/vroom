@@ -840,7 +840,7 @@ void declaration_parse(Context *c, IdList *out, bool file)
             c->syms[s].body = v;
             c->syms[s].flags |= AstSymbolFlagDefined;
             if (out) {
-                uint32_t n = node_new_operands(c, AstNodeDeclaration,
+                uint32_t n = node_new_operands(c, AstNodeKind::Declaration,
                                                type_basic(AstTypeKind::Void),
                                                d.loc, s, v);
 
@@ -992,7 +992,7 @@ void declaration_parse(Context *c, IdList *out, bool file)
                 if (token_is(c, lex::LexTokenLeftBrace) &&
                     token_peek(c, 1)->kind == lex::LexTokenRightBrace) {
                     next(c), next(c);
-                    v = node_new(c, AstNodeZero, t, d.loc);
+                    v = node_new(c, AstNodeKind::Zero, t, d.loc);
                 } else if (token_is(c, lex::LexTokenLeftBrace)) {
                     /* clang: at the outermost size, no range */
                     report_error(
@@ -1108,7 +1108,7 @@ void declaration_parse(Context *c, IdList *out, bool file)
             }
             y = &c->syms[s];
             if (out && !st) {
-                uint32_t n = node_new_operands(c, AstNodeDeclaration,
+                uint32_t n = node_new_operands(c, AstNodeKind::Declaration,
                                                type_basic(AstTypeKind::Void),
                                                d.loc, s, v);
 
@@ -1153,8 +1153,8 @@ void declaration_parse(Context *c, IdList *out, bool file)
                 if (out && (y->sc == AstStorageClass::Auto ||
                             y->sc == AstStorageClass::Register)) {
                     uint32_t n = node_new_operands(
-                        c, AstNodeDeclaration, type_basic(AstTypeKind::Void),
-                        d.loc, s, 0);
+                        c, AstNodeKind::Declaration,
+                        type_basic(AstTypeKind::Void), d.loc, s, 0);
 
                     id_list_append(out, n);
                     if (uninitialized_is_tracked(c, y->ty)) {
@@ -1172,7 +1172,7 @@ void declaration_parse(Context *c, IdList *out, bool file)
                  vm = type_at(c, vm)->base)
                 if (type_at(c, vm)->flags & AstTypeFlagVla) {
                     id_list_append(
-                        out, node_new_operands(c, AstNodeDeclaration,
+                        out, node_new_operands(c, AstNodeKind::Declaration,
                                                type_basic(AstTypeKind::Void),
                                                d.loc, s, 0));
                     break;

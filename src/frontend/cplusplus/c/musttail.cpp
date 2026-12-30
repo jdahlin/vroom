@@ -130,13 +130,13 @@ void musttail_return_check(Context *c, uint32_t e, uint32_t loc,
 
     if (e && node_is_error(c, e))
         return;
-    if (e && node_at(c, e)->op == AstNodeBuiltin) {
+    if (e && node_at(c, e)->op == AstNodeKind::Builtin) {
         report_error(c, loc,
                      "'musttail' attribute: cannot guarantee a tail call to "
                      "a builtin function");
         return;
     }
-    if (!e || node_at(c, e)->op != AstNodeCall) {
+    if (!e || node_at(c, e)->op != AstNodeKind::Call) {
         report_error(c, loc,
                      "'musttail' attribute requires that the return value is "
                      "the result of a function call");
@@ -179,10 +179,10 @@ void musttail_return_check(Context *c, uint32_t e, uint32_t loc,
 
     uint32_t named = function, target = 0;
 
-    while (node_at(c, named)->op == AstNodeCast ||
-           node_at(c, named)->op == AstNodeDereference)
+    while (node_at(c, named)->op == AstNodeKind::Cast ||
+           node_at(c, named)->op == AstNodeKind::Dereference)
         named = node_at(c, named)->a;
-    if (node_at(c, named)->op == AstNodeVariable)
+    if (node_at(c, named)->op == AstNodeKind::Variable)
         target = node_at(c, named)->a;
 
     std::array<char, 640> note;

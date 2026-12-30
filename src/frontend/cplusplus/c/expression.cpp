@@ -51,7 +51,7 @@ static bool vector_scalar_is_ok(Context *c, uint32_t s, AstQualifiedType et)
     Value v{};
 
     /* (the type before the integer promotion: short, char) */
-    if (node_at(c, s)->op == AstNodeCast &&
+    if (node_at(c, s)->op == AstNodeKind::Cast &&
         node_at(c, s)->cast_kind() == AstCastKind::Integer && !c->span[s].e &&
         type_is_integer(c, node_at(c, node_at(c, s)->a)->ty))
         st = ast_type_unqualified(node_at(c, node_at(c, s)->a)->ty);
@@ -211,7 +211,7 @@ static uint32_t vector_swizzle_build(Context *c, uint32_t n, uint32_t id,
                 : cast_insert(c, node_rvalue(c, n), type_pointer(c, et),
                               AstCastKind::VectorAddress);
         b = node_new_operands(
-            c, AstNodeIndex, type_at(c, node_at(c, b)->ty)->base, loc,
+            c, AstNodeKind::Index, type_at(c, node_at(c, b)->ty)->base, loc,
             node_rvalue(c, b), node_integer_new(c, ix[0], c->t_ptrdiff, loc));
         node_at(c, b)->flags = AstNodeFlagLvalue;
         node_at(c, b)->c = vt;
@@ -248,8 +248,8 @@ uint32_t binary_build(Context *c, int op, uint32_t l, uint32_t r, uint32_t loc)
         r = condition_scalar(c, conversion_decay(c, r), "logical operator");
         return node_new_operands(c,
                                  op == lex::LexTokenAmpersandAmpersand
-                                     ? AstNodeLogicalAnd
-                                     : AstNodeLogicalOr,
+                                     ? AstNodeKind::LogicalAnd
+                                     : AstNodeKind::LogicalOr,
                                  type_basic(AstTypeKind::Int), loc, l, r);
     }
     l = node_rvalue(c, l), r = node_rvalue(c, r);
@@ -383,7 +383,7 @@ uint32_t assignment_build(Context *c, int op, uint32_t l, uint32_t r,
         if (bf)
             conversion_bitfield_constant_check(c, bf, r, loc);
         r = conversion_apply_as(c, r, lt, ConversionContext::Assignment, loc);
-        n = node_new_operands(c, AstNodeAssign, lt, loc, l, r);
+        n = node_new_operands(c, AstNodeKind::Assign, lt, loc, l, r);
         return n;
     }
     {
@@ -422,7 +422,7 @@ uint32_t assignment_build(Context *c, int op, uint32_t l, uint32_t r,
             report_error(c, loc, "invalid operands to compound assignment");
             return node_error_new(c, loc);
         }
-        n = node_new_operands(c, AstNodeAssign, lt, loc, l, r);
+        n = node_new_operands(c, AstNodeKind::Assign, lt, loc, l, r);
         node_at(c, n)->aux = static_cast<uint16_t>(op);
         node_at(c, n)->c = pt; /* computation type */
         return n;
@@ -454,7 +454,7 @@ uint32_t conditional_build(Context *c, uint32_t cond, uint32_t a, uint32_t b,
         }
         uint32_t pre = 0;
         cond = lowering_once(c, node_rvalue(c, cond), &pre);
-        uint32_t neg = node_new(c, AstNodeUnary, vt, loc);
+        uint32_t neg = node_new(c, AstNodeKind::Unary, vt, loc);
         node_at(c, neg)->aux = lex::LexTokenTilde, node_at(c, neg)->a = cond;
         uint32_t result =
             binary_build(c, lex::LexTokenPipe,
@@ -534,7 +534,7 @@ uint32_t conditional_build(Context *c, uint32_t cond, uint32_t a, uint32_t b,
                      "incompatible operand types in conditional expression");
         return node_error_new(c, loc);
     }
-    n = node_new(c, AstNodeConditional, t, loc);
+    n = node_new(c, AstNodeKind::Conditional, t, loc);
     node_at(c, n)->a = conversion_decay(c, cond);
     node_at(c, n)->b = a ? ra : 0;
     node_at(c, n)->c = rb;
@@ -591,7 +591,7 @@ static VNOINLINE uint32_t member_build_slow(Context *c, uint32_t base,
     }
     uint32_t ti = type_at(c, bt)->aux;
     if (!(c->types.tags[ti].flags & AstRecordFlagComplete)) {
-        if (node_at(c, base)->op == AstNodeVariable &&
+        if (node_at(c, base)->op == AstNodeKind::Variable &&
             (c->syms[node_at(c, base)->a].flags & AstSymbolFlagInvalid))
             return node_error_new(c, loc); /* (already reported) */
         {
@@ -615,7 +615,7 @@ static VNOINLINE uint32_t member_build_slow(Context *c, uint32_t base,
     for (int i = 0; i < d; i++) {
         const Field *f = &c->types.tags[ti].f[path[static_cast<size_t>(i)]];
         uint32_t m =
-            node_new(c, AstNodeMember,
+            node_new(c, AstNodeKind::Member,
                      type_qualify(c, f->ty, ast_type_qualifiers(bt)), loc);
 
         if (f->invalid) [[unlikely]]
@@ -659,7 +659,7 @@ uint32_t member(Context *c, uint32_t base, uint32_t name, uint32_t loc)
                     deprecated_use_report(c, c->previous.loc, f->name,
                                           &c->attr[f->depr], f->loc);
                 uint32_t m = node_new(
-                    c, AstNodeMember,
+                    c, AstNodeKind::Member,
                     type_qualify(c, f->ty, ast_type_qualifiers(bt)), loc);
 
                 node_at(c, m)->a = base;
@@ -690,7 +690,7 @@ uint32_t dereference_build(Context *c, uint32_t p, uint32_t loc)
         return node_error_new(c, loc);
     }
     AstQualifiedType t = type_at(c, node_at(c, p)->ty)->base;
-    uint32_t n = node_new(c, AstNodeDereference, t, loc);
+    uint32_t n = node_new(c, AstNodeKind::Dereference, t, loc);
     node_at(c, n)->a = p;
     node_at(c, n)->flags =
         type_kind(c, t) == AstTypeKind::Function ? 0 : AstNodeFlagLvalue;
@@ -699,9 +699,9 @@ uint32_t dereference_build(Context *c, uint32_t p, uint32_t loc)
 
 static void symbol_mark_address_taken(Context *c, uint32_t n)
 {
-    while (node_at(c, n)->op == AstNodeMember)
+    while (node_at(c, n)->op == AstNodeKind::Member)
         n = node_at(c, n)->a;
-    if (node_at(c, n)->op == AstNodeVariable)
+    if (node_at(c, n)->op == AstNodeKind::Variable)
         c->syms[node_at(c, n)->a].flags |= AstSymbolFlagAddressTaken;
 }
 
@@ -709,7 +709,7 @@ uint32_t address_of_build(Context *c, uint32_t n, uint32_t loc)
 {
     AstQualifiedType t = node_at(c, n)->ty;
 
-    if (node_at(c, n)->op == AstNodeIndex && node_at(c, n)->aux == 1)
+    if (node_at(c, n)->op == AstNodeKind::Index && node_at(c, n)->aux == 1)
         report_error(c, loc, "address of vector element requested");
     if (node_bitfield(c, n))
         report_error(c, loc, "address of bit-field requested");
@@ -717,7 +717,7 @@ uint32_t address_of_build(Context *c, uint32_t n, uint32_t loc)
         report_error(c, loc, "cannot take address of WebAssembly reference");
     if (!(node_at(c, n)->flags & AstNodeFlagLvalue) &&
         type_kind(c, t) != AstTypeKind::Function &&
-        node_at(c, n)->op != AstNodeCompoundLiteral) {
+        node_at(c, n)->op != AstNodeKind::CompoundLiteral) {
         diag::Span sp = node_range(c, n);
 
         report(c, "error", loc, common::vspan(&sp, 1), {},
@@ -727,9 +727,9 @@ uint32_t address_of_build(Context *c, uint32_t n, uint32_t loc)
     {
         uint32_t b = n;
 
-        while (node_at(c, b)->op == AstNodeMember)
+        while (node_at(c, b)->op == AstNodeKind::Member)
             b = node_at(c, b)->a;
-        if (node_at(c, b)->op == AstNodeVariable &&
+        if (node_at(c, b)->op == AstNodeKind::Variable &&
             c->syms[node_at(c, b)->a].sc == AstStorageClass::Register &&
             c->syms[node_at(c, b)->a].kind == AstSymbolKind::Variable) {
             diag::Span sp = node_range(c, n);
@@ -739,7 +739,7 @@ uint32_t address_of_build(Context *c, uint32_t n, uint32_t loc)
         }
     }
     symbol_mark_address_taken(c, n);
-    uint32_t r = node_new(c, AstNodeAddress, type_pointer(c, t), loc);
+    uint32_t r = node_new(c, AstNodeKind::Address, type_pointer(c, t), loc);
     node_at(c, r)->a = n;
     return r;
 }
@@ -851,7 +851,7 @@ static uint32_t function_name_build(Context *c, uint32_t loc)
     c->strs[si] =
         VCC_LITERAL(Cstr, buf, (uint32_t)len + 1, 1, lex::LexTokenString);
     n = node_new(
-        c, AstNodeString,
+        c, AstNodeKind::String,
         type_array(c, ast_qualified_type(AstTypeKind::Char, AstQualifierConst),
                    static_cast<uint64_t>(len) + 1, 0),
         loc);
@@ -884,13 +884,13 @@ static inline VALWAYS_INLINE uint32_t primary_symbol_build(Context *c,
         uint32_t n = node_integer_new(c, constant_truncate(c, y->val, y->ty),
                                       y->ty, loc);
 
-        if (node_at(c, n)->op == AstNodeNumber)
+        if (node_at(c, n)->op == AstNodeKind::Number)
             node_at(c, n)->aux |= AstNumberEnumerator;
         return n;
     }
     if (y->kind == AstSymbolKind::BodyArgument) [[unlikely]] {
         /* a builtin body's parameter: a copy of the argument's node */
-        uint32_t n = node_new(c, AstNodeNone, y->ty, loc);
+        uint32_t n = node_new(c, AstNodeKind::None, y->ty, loc);
 
         *node_at(c, n) = *node_at(c, y->body);
         return n;
@@ -899,7 +899,7 @@ static inline VALWAYS_INLINE uint32_t primary_symbol_build(Context *c,
         report_fatal(c, loc, "unexpected type name '%.*s': expected expression",
                      identifier_length(id), identifier_string(id));
     {
-        uint32_t n = node_new(c, AstNodeVariable, y->ty, loc);
+        uint32_t n = node_new(c, AstNodeKind::Variable, y->ty, loc);
 
         node_at(c, n)->a = s;
         node_at(c, n)->flags =
@@ -1073,7 +1073,8 @@ static VNOINLINE uint32_t primary_unbound_parse(Context *c, uint32_t id,
         uint32_t ls = library_function_declare(c, id, loc);
 
         if (ls) {
-            uint32_t n = node_new(c, AstNodeVariable, c->syms[ls].ty, loc);
+            uint32_t n =
+                node_new(c, AstNodeKind::Variable, c->syms[ls].ty, loc);
 
             node_at(c, n)->a = ls;
             c->syms[ls].flags |= AstSymbolFlagUsed;
@@ -1089,7 +1090,8 @@ static VNOINLINE uint32_t primary_unbound_parse(Context *c, uint32_t id,
             uint32_t fs = declaration_bind(
                 c, &ds, &d, builtin_signature_function_type(c, "W"),
                 c->depth == 0);
-            uint32_t n = node_new(c, AstNodeVariable, c->syms[fs].ty, loc);
+            uint32_t n =
+                node_new(c, AstNodeKind::Variable, c->syms[fs].ty, loc);
 
             node_at(c, n)->a = fs;
             c->syms[fs].flags |= AstSymbolFlagUsed;
@@ -1131,7 +1133,8 @@ static VNOINLINE uint32_t primary_unbound_parse(Context *c, uint32_t id,
             /* clang: a library function gets its library type (asin(x) is a double) */
             uint32_t fs = lt ? library_implicit_declare(c, id, loc, lt)
                              : implicit_function_declare(c, id, loc);
-            uint32_t n = node_new(c, AstNodeVariable, c->syms[fs].ty, loc);
+            uint32_t n =
+                node_new(c, AstNodeKind::Variable, c->syms[fs].ty, loc);
 
             node_at(c, n)->a = fs;
             c->syms[fs].flags |= AstSymbolFlagUsed;
@@ -1169,7 +1172,7 @@ static VNOINLINE uint32_t statement_expression_parse(Context *c, uint32_t loc)
     c->for_head = fh;
     c->in_stmtexpr--;
     token_expect_match(c, lex::LexTokenRightParen, loc);
-    n = node_new(c, AstNodeStatementExpression, last, loc);
+    n = node_new(c, AstNodeKind::StatementExpression, last, loc);
     node_at(c, n)->a = b;
     if (!c->in_stmtexpr)
         unused_result_check(c, n, false); /* the statements before the value */
@@ -1518,7 +1521,8 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
             }
             if (type_kind(c, type_at(c, at)->base) == AstTypeKind::SveBuiltin)
                 pointer_void_arithmetic_check(c, at, loc, false);
-            r = node_new_operands(c, AstNodeIndex, type_at(c, at)->base, loc, n,
+            r = node_new_operands(c, AstNodeKind::Index, type_at(c, at)->base,
+                                  loc, n,
                                   conversion_apply(c, ix, c->t_ptrdiff));
             node_at(c, r)->flags = AstNodeFlagLvalue;
             node_at(c, r)->c = vector_type;
@@ -1606,9 +1610,9 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
             continue;
         case lex::LexTokenPlusPlus:
         case lex::LexTokenMinusMinus: {
-            int op = tok(c)->kind == lex::LexTokenPlusPlus
-                         ? AstNodePostIncrement
-                         : AstNodePostDecrement;
+            AstNodeKind op = tok(c)->kind == lex::LexTokenPlusPlus
+                                 ? AstNodeKind::PostIncrement
+                                 : AstNodeKind::PostDecrement;
 
             next(c);
             node_require_lvalue(c, n, loc);
@@ -1618,11 +1622,11 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
             }
             if ((type_at(c, node_at(c, n)->ty)->flags & AstTypeFlagAtomic) &&
                 atomic_wide_type_is_wide(c, node_at(c, n)->ty)) {
-                n = atomic_wide_assignment_build(c, n, 0,
-                                                 op == AstNodePostIncrement
-                                                     ? lex::LexTokenPlus
+                n = atomic_wide_assignment_build(
+                    c, n, 0,
+                    op == AstNodeKind::PostIncrement ? lex::LexTokenPlus
                                                      : lex::LexTokenMinus,
-                                                 true, loc);
+                    true, loc);
                 continue;
             }
             node_require_scalar(c, n, "increment");

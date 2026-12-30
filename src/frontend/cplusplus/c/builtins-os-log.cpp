@@ -40,9 +40,9 @@ uint32_t builtin_os_log_build(Context *c, int id, uint32_t loc)
         return node_error_new(c, loc);
     }
     uint32_t s = args[first];
-    while (node_at(c, s)->op == AstNodeCast)
+    while (node_at(c, s)->op == AstNodeKind::Cast)
         s = node_at(c, s)->a;
-    if (node_at(c, s)->op != AstNodeString) {
+    if (node_at(c, s)->op != AstNodeKind::String) {
         report_error(c, node_at(c, args[first])->loc,
                      "os_log() format must be a string literal");
         return node_error_new(c, loc);
@@ -134,9 +134,9 @@ uint32_t builtin_os_log_build(Context *c, int id, uint32_t loc)
     AstQualifiedType vp = type_pointer(c, type_basic(AstTypeKind::Void));
     lowering_statement_append(
         c, &body, cast_insert(c, node_rvalue(c, p), vp, AstCastKind::Nop), loc);
-    uint32_t block = statement_new(c, AstNodeBlock, loc, 0,
+    uint32_t block = statement_new(c, AstNodeKind::Block, loc, 0,
                                    id_list_freeze(c, &body), body.size());
-    uint32_t out = node_new(c, AstNodeStatementExpression, vp, loc);
+    uint32_t out = node_new(c, AstNodeKind::StatementExpression, vp, loc);
     node_at(c, out)->a = block;
     return out;
 }

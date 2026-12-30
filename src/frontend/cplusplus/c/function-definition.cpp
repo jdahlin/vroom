@@ -25,11 +25,11 @@ static void naked_body_check(Context *c, uint32_t body, const Declarator *d)
 {
     for (uint32_t i = 0; i < node_at(c, body)->c; i++) {
         const Node *n = node_at(c, c->lists[node_at(c, body)->b + i]);
-        bool registers = n->op == AstNodeDeclaration && !n->b &&
+        bool registers = n->op == AstNodeKind::Declaration && !n->b &&
                          c->syms[n->a].attrs &&
                          c->attr[c->syms[n->a].attrs].asmname;
-        if (n->op == AstNodeAsm || registers ||
-            (n->op == AstNodeExpression && !n->a))
+        if (n->op == AstNodeKind::Asm || registers ||
+            (n->op == AstNodeKind::Expression && !n->a))
             continue;
         report_error(c, n->loc,
                      "non-ASM statement in naked function is not supported");
@@ -154,15 +154,15 @@ void function_definition_parse(Context *c, uint32_t s, const Declarator *d)
             uint32_t p = c->lists[d->psyms + i];
 
             if (c->syms[p].body)
-                id_list_append(&items, statement_new(c, AstNodeExpression,
+                id_list_append(&items, statement_new(c, AstNodeKind::Expression,
                                                      c->syms[p].loc,
                                                      c->syms[p].body, 0, 0));
         }
         if (!items.empty()) {
             for (uint32_t i = 0; i < node_at(c, body)->c; i++)
                 id_list_append(&items, c->lists[node_at(c, body)->b + i]);
-            body = statement_new(c, AstNodeBlock, node_at(c, body)->loc, 0,
-                                 id_list_freeze(c, &items), items.size());
+            body = statement_new(c, AstNodeKind::Block, node_at(c, body)->loc,
+                                 0, id_list_freeze(c, &items), items.size());
         }
     }
     for (uint32_t l = first_label; l < c->nlabel; l++) {

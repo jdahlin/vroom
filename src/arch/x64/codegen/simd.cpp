@@ -823,7 +823,7 @@ bool x64_stencil_operands(cc::Unit *c, uint32_t n, uint32_t *in_block)
 {
     const cc::Node *x = ast_node(c, n);
 
-    if (x->op != cc::AstNodeBuiltin ||
+    if (x->op != cc::AstNodeKind::Builtin ||
         (x->aux != cc::CcBuiltinX86Stencil &&
          x->aux != cc::CcBuiltinX86Instruction) ||
         !x->c || x->c > 33)
@@ -1237,7 +1237,7 @@ bool x64_x86_constant_argument(CodegenContext *e, uint32_t n, cc::Value *out)
     const cc::Node *x = ast_node(c, n);
     WalkState *state = e->walk_state;
 
-    if (x->op != cc::AstNodeVariable ||
+    if (x->op != cc::AstNodeKind::Variable ||
         state->constant_generations[x->a] != state->generation ||
         state->constant_values[x->a].kind != CodegenValueConstant)
         return false;
@@ -2376,7 +2376,7 @@ X86Operator x64_operator_of(cc::Unit *c, uint32_t n, uint32_t fn)
 {
     X86Operator out;
     const cc::Node *x = ast_node(c, n);
-    if (x->op != cc::AstNodeBuiltin || !x->c)
+    if (x->op != cc::AstNodeKind::Builtin || !x->c)
         return out;
     if (codegen::x64_load_code(c, n, fn)) {
         out.kind = X86Operator::Kind::Load;

@@ -112,7 +112,7 @@ void return_stack_address_check(Context *c, uint32_t e, bool addr)
         const Node *x = node_at(c, e);
 
         switch (x->op) {
-        case AstNodeCast:
+        case AstNodeKind::Cast:
             if (x->cast_kind() == AstCastKind::ArrayDecay) {
                 e = x->a, addr = true; /* an array's address */
                 continue;
@@ -121,27 +121,27 @@ void return_stack_address_check(Context *c, uint32_t e, bool addr)
                 return;
             e = x->a;
             continue;
-        case AstNodeConditional:
+        case AstNodeKind::Conditional:
             if (x->b)
                 return_stack_address_check(c, x->b, addr);
             e = x->c;
             continue;
-        case AstNodeAddress:
+        case AstNodeKind::Address:
             if (addr)
                 return;
             e = x->a, addr = true;
             continue;
-        case AstNodeMember:
+        case AstNodeKind::Member:
             if (!addr)
                 return;
             e = x->a; /* s.m: s's storage */
             continue;
-        case AstNodeIndex:
+        case AstNodeKind::Index:
             if (!addr)
                 return;
             e = x->a, addr = false; /* x[i]: the address x is */
             continue;
-        case AstNodeCompoundLiteral: {
+        case AstNodeKind::CompoundLiteral: {
             const Sym *y = &c->syms[x->b];
             diag::Span r = node_range(c, e);
             size_t len = 0;
@@ -160,7 +160,7 @@ void return_stack_address_check(Context *c, uint32_t e, bool addr)
                            static_cast<int>(k), buf.data());
             return;
         }
-        case AstNodeVariable: {
+        case AstNodeKind::Variable: {
             const Sym *y = &c->syms[x->a];
             diag::Span r = node_range(c, e);
 

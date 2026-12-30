@@ -260,9 +260,9 @@ static bool body_is_constant(Context *c, uint32_t n)
 {
     const Node *x = node_at(c, n);
 
-    if (x->op == AstNodeNumber || x->op == AstNodeFloatNumber)
+    if (x->op == AstNodeKind::Number || x->op == AstNodeKind::FloatNumber)
         return true;
-    return x->op == AstNodeCast && x->a && body_is_constant(c, x->a);
+    return x->op == AstNodeKind::Cast && x->a && body_is_constant(c, x->a);
 }
 
 uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
@@ -742,10 +742,10 @@ uint32_t arm_rsr_body_build(Context *c, uint32_t arg, AstQualifiedType result,
                             uint32_t loc)
 {
     uint32_t m = arg;
-    while (node_at(c, m)->op == AstNodeCast ||
-           node_at(c, m)->op == AstNodeAddress)
+    while (node_at(c, m)->op == AstNodeKind::Cast ||
+           node_at(c, m)->op == AstNodeKind::Address)
         m = node_at(c, m)->a;
-    if (node_at(c, m)->op != AstNodeString) {
+    if (node_at(c, m)->op != AstNodeKind::String) {
         report_error(c, loc, "expression is not a string literal");
         return node_error_new(c, loc);
     }

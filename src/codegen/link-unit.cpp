@@ -242,38 +242,38 @@ void LinkSymbols::initializer(uint32_t n)
         return;
     const cc::Node &x = c->nodes[n];
     switch (x.op) {
-    case cc::AstNodeVariable:
+    case cc::AstNodeKind::Variable:
         if (in_data && x.a < codegen_symbol_count(c))
             (*in_data)[codegen_symbol_canonical(c, x.a)] = 1;
         refer(x.a);
         break;
-    case cc::AstNodeCompoundLiteral: /* (b: the object it makes) */
+    case cc::AstNodeKind::CompoundLiteral: /* (b: the object it makes) */
         refer(x.b);
         initializer(x.a);
         break;
-    case cc::AstNodeInitializer:
+    case cc::AstNodeKind::Initializer:
         for (uint32_t i = 0; i < x.c; i++)
             if (x.aux == 1)
                 initializer(c->lists[x.b + 3 * i + 2]);
             else
                 initializer(c->lists[x.b + i]);
         break;
-    case cc::AstNodeConditional:
+    case cc::AstNodeKind::Conditional:
         initializer(x.c);
         [[fallthrough]];
-    case cc::AstNodeIndex:
-    case cc::AstNodeBinary:
-    case cc::AstNodeLogicalAnd:
-    case cc::AstNodeLogicalOr:
-    case cc::AstNodeComma:
-    case cc::AstNodeComplex:
+    case cc::AstNodeKind::Index:
+    case cc::AstNodeKind::Binary:
+    case cc::AstNodeKind::LogicalAnd:
+    case cc::AstNodeKind::LogicalOr:
+    case cc::AstNodeKind::Comma:
+    case cc::AstNodeKind::Complex:
         initializer(x.b);
         [[fallthrough]];
-    case cc::AstNodeMember:
-    case cc::AstNodeUnary:
-    case cc::AstNodeCast:
-    case cc::AstNodeAddress:
-    case cc::AstNodeDereference:
+    case cc::AstNodeKind::Member:
+    case cc::AstNodeKind::Unary:
+    case cc::AstNodeKind::Cast:
+    case cc::AstNodeKind::Address:
+    case cc::AstNodeKind::Dereference:
         initializer(x.a);
         break;
     default:
@@ -487,39 +487,39 @@ class InitialNodes
 void InitialNodes::children_keep(const cc::Node &x)
 {
     switch (x.op) {
-    case cc::AstNodeNumber:
-    case cc::AstNodeFloatNumber:
-    case cc::AstNodeBitintNumber:
-    case cc::AstNodeString:
-    case cc::
-        AstNodeVariable: /* (its own value, if it is asked for, is a root: LinkSymbols::initializer) */
-    case cc::AstNodeLabelAddress:
-    case cc::AstNodeZero:
+    case cc::AstNodeKind::Number:
+    case cc::AstNodeKind::FloatNumber:
+    case cc::AstNodeKind::BitintNumber:
+    case cc::AstNodeKind::String:
+    case cc::AstNodeKind::
+        Variable: /* (its own value, if it is asked for, is a root: LinkSymbols::initializer) */
+    case cc::AstNodeKind::LabelAddress:
+    case cc::AstNodeKind::Zero:
         break;
-    case cc::AstNodeMember:
-    case cc::AstNodeCast:
-    case cc::AstNodeUnary:
-    case cc::AstNodeAddress:
-    case cc::AstNodeDereference:
-    case cc::AstNodeCompoundLiteral:
+    case cc::AstNodeKind::Member:
+    case cc::AstNodeKind::Cast:
+    case cc::AstNodeKind::Unary:
+    case cc::AstNodeKind::Address:
+    case cc::AstNodeKind::Dereference:
+    case cc::AstNodeKind::CompoundLiteral:
         keep(x.a);
         break;
-    case cc::AstNodeConditional:
+    case cc::AstNodeKind::Conditional:
         keep(x.c);
         [[fallthrough]];
-    case cc::AstNodeIndex:
-    case cc::AstNodeBinary:
-    case cc::AstNodeLogicalAnd:
-    case cc::AstNodeLogicalOr:
-    case cc::AstNodeComma:
-    case cc::AstNodeComplex:
+    case cc::AstNodeKind::Index:
+    case cc::AstNodeKind::Binary:
+    case cc::AstNodeKind::LogicalAnd:
+    case cc::AstNodeKind::LogicalOr:
+    case cc::AstNodeKind::Comma:
+    case cc::AstNodeKind::Complex:
         keep(x.a);
         keep(x.b);
         break;
-    case cc::AstNodeBuiltin:
+    case cc::AstNodeKind::Builtin:
         list_keep(x.b, x.c);
         break;
-    case cc::AstNodeInitializer:
+    case cc::AstNodeKind::Initializer:
         if (x.aux != 1) {
             list_keep(x.b, x.c);
             break;

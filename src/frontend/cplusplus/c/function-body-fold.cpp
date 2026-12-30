@@ -22,9 +22,10 @@ namespace cc
 void function_object_size_locals(Context *c, uint32_t sym0, uint32_t node0)
 {
     for (uint32_t n = node0; n < c->nnode; n++) {
-        int op = node_at(c, n)->op;
-        if (op == AstNodeLabel || op == AstNodeCase || op == AstNodeDefault ||
-            op == AstNodeGoto || op == AstNodeGotoIndirect || op == AstNodeAsm)
+        AstNodeKind op = node_at(c, n)->op;
+        if (op == AstNodeKind::Label || op == AstNodeKind::Case ||
+            op == AstNodeKind::Default || op == AstNodeKind::Goto ||
+            op == AstNodeKind::GotoIndirect || op == AstNodeKind::Asm)
             return;
     }
     for (uint32_t i = sym0; i < c->nsym; i++) {
@@ -39,11 +40,13 @@ void function_object_size_locals(Context *c, uint32_t sym0, uint32_t node0)
     }
     for (uint32_t n = node0; n < c->nnode; n++) {
         const Node *x = node_at(c, n);
-        if (x->op == AstNodeAssign || x->op == AstNodePreIncrement ||
-            x->op == AstNodePreDecrement || x->op == AstNodePostIncrement ||
-            x->op == AstNodePostDecrement) {
+        if (x->op == AstNodeKind::Assign ||
+            x->op == AstNodeKind::PreIncrement ||
+            x->op == AstNodeKind::PreDecrement ||
+            x->op == AstNodeKind::PostIncrement ||
+            x->op == AstNodeKind::PostDecrement) {
             const Node *a = node_at(c, x->a);
-            if (a->op == AstNodeVariable)
+            if (a->op == AstNodeKind::Variable)
                 c->syms[a->a].flags &=
                     static_cast<uint32_t>(~AstSymbolFlagObjectSizeInitializer);
         }
@@ -66,23 +69,23 @@ static bool function_local_is_constant(Context *c, uint32_t n,
         (type_at(c, x.ty)->flags & AstTypeFlagAtomic))
         return false;
     switch (x.op) {
-    case AstNodeNumber:
-    case AstNodeFloatNumber:
-    case AstNodeZero:
+    case AstNodeKind::Number:
+    case AstNodeKind::FloatNumber:
+    case AstNodeKind::Zero:
         return eval(c, n, v) && (v->kind == ValueKind::Integer ||
                                  (v->kind == ValueKind::Float && !v->ld));
-    case AstNodeVariable:
+    case AstNodeKind::Variable:
         return x.a < nsym && stable[x.a] && c->syms[x.a].body < n &&
                function_local_is_constant(c, c->syms[x.a].body, stable, nsym,
                                           depth + 1, budget, v);
-    case AstNodeCast:
-    case AstNodeUnary:
-    case AstNodeBinary: {
+    case AstNodeKind::Cast:
+    case AstNodeKind::Unary:
+    case AstNodeKind::Binary: {
         Value a{}, b{};
         if (!function_local_is_constant(c, x.a, stable, nsym, depth + 1, budget,
                                         &a))
             return false;
-        if (x.op == AstNodeBinary &&
+        if (x.op == AstNodeKind::Binary &&
             !function_local_is_constant(c, x.b, stable, nsym, depth + 1, budget,
                                         &b))
             return false;
@@ -91,7 +94,7 @@ static bool function_local_is_constant(Context *c, uint32_t n,
         } else {
             x.a = node_float_new(c, a.f, node_at(c, x.a)->ty, x.loc);
         }
-        if (x.op == AstNodeBinary) {
+        if (x.op == AstNodeKind::Binary) {
             if (b.kind == ValueKind::Integer) {
                 x.b = node_integer_new(c, b.i, node_at(c, x.b)->ty, x.loc);
             } else {
@@ -103,13 +106,13 @@ static bool function_local_is_constant(Context *c, uint32_t n,
         return eval(c, tmp, v) && (v->kind == ValueKind::Integer ||
                                    (v->kind == ValueKind::Float && !v->ld));
     }
-    case AstNodeCall: {
+    case AstNodeKind::Call: {
         if (!c->o->fast_math || type_kind(c, x.ty) != AstTypeKind::Double)
             return false;
         uint32_t f = x.a;
-        while (node_at(c, f)->op == AstNodeCast)
+        while (node_at(c, f)->op == AstNodeKind::Cast)
             f = node_at(c, f)->a;
-        if (node_at(c, f)->op != AstNodeVariable ||
+        if (node_at(c, f)->op != AstNodeKind::Variable ||
             c->syms[node_at(c, f)->a].kind != AstSymbolKind::Builtin)
             return false;
         const char *name = builtin_name_get(c->syms[node_at(c, f)->a].val);
@@ -162,12 +165,12 @@ void function_body_fold(Context *c, uint32_t sym0, uint32_t node0)
     for (uint32_t n = node0; n < end; n++) {
         const Node *x = node_at(c, n);
         /* Such edges can bypass initializers; asm can hide writes. */
-        if (x->op == AstNodeLabel || x->op == AstNodeCase ||
-            x->op == AstNodeDefault || x->op == AstNodeGoto ||
-            x->op == AstNodeGotoIndirect || x->op == AstNodeAsm)
+        if (x->op == AstNodeKind::Label || x->op == AstNodeKind::Case ||
+            x->op == AstNodeKind::Default || x->op == AstNodeKind::Goto ||
+            x->op == AstNodeKind::GotoIndirect || x->op == AstNodeKind::Asm)
             return;
-        if ((x->op == AstNodeBuiltin && x->aux == CcBuiltinConstantP) ||
-            (c->o->fast_math && x->op == AstNodeCall))
+        if ((x->op == AstNodeKind::Builtin && x->aux == CcBuiltinConstantP) ||
+            (c->o->fast_math && x->op == AstNodeKind::Call))
             query = true;
     }
     if (!query)
@@ -190,19 +193,21 @@ void function_body_fold(Context *c, uint32_t sym0, uint32_t node0)
     }
     for (uint32_t n = node0; n < end; n++) {
         const Node *x = node_at(c, n);
-        if (x->op == AstNodeAssign || x->op == AstNodePreIncrement ||
-            x->op == AstNodePreDecrement || x->op == AstNodePostIncrement ||
-            x->op == AstNodePostDecrement) {
+        if (x->op == AstNodeKind::Assign ||
+            x->op == AstNodeKind::PreIncrement ||
+            x->op == AstNodeKind::PreDecrement ||
+            x->op == AstNodeKind::PostIncrement ||
+            x->op == AstNodeKind::PostDecrement) {
             const Node *a = node_at(c, x->a);
-            if (a->op == AstNodeVariable && a->a < nsym)
+            if (a->op == AstNodeKind::Variable && a->a < nsym)
                 stable[a->a] = 0;
         }
     }
     for (uint32_t n = node0; n < end; n++) {
         Node x = *node_at(c, n);
-        bool constant_p =
-            x.op == AstNodeBuiltin && x.aux == CcBuiltinConstantP && x.c == 1;
-        if (!constant_p && x.op != AstNodeCall)
+        bool constant_p = x.op == AstNodeKind::Builtin &&
+                          x.aux == CcBuiltinConstantP && x.c == 1;
+        if (!constant_p && x.op != AstNodeKind::Call)
             continue;
         Value v{};
         unsigned budget = 512;

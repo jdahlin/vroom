@@ -1,6 +1,6 @@
 #ifndef VCC_FRONTEND_C_BUILTIN_IDS_H
 #define VCC_FRONTEND_C_BUILTIN_IDS_H
-/* The builtins' ids: what a cc::AstNodeBuiltin node holds (its row is in
+/* The builtins' ids: what a cc::AstNodeKind::Builtin node holds (its row is in
    frontend/cplusplus/c/builtins-registry.cpp). */
 
 namespace cc

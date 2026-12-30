@@ -406,33 +406,33 @@ static uint32_t typedef_sugar_expression_walk(Context *c, uint32_t n, int depth)
         return 0;
     Node *x = node_at(c, n);
     switch (x->op) {
-    case AstNodeVariable:
+    case AstNodeKind::Variable:
         return c->syms[x->a].tdef;
-    case AstNodeMember: {
+    case AstNodeKind::Member: {
         if (x->flags & AstNodeFlagBitfield) {
             return 0;
         }
         return node_member_field(c, x)->tdef;
     }
-    case AstNodeCast:
+    case AstNodeKind::Cast:
         if (x->b) /* (an explicit cast's typedef) */
             return x->b;
         return typedef_sugar_expression_walk(c, x->a, depth + 1);
-    case AstNodeIndex:
-    case AstNodeDereference:
+    case AstNodeKind::Index:
+    case AstNodeKind::Dereference:
         return typedef_sugar_expression_walk(c, x->a, depth + 1);
-    case AstNodeCall:
+    case AstNodeKind::Call:
         return typedef_sugar_expression_walk(c, x->a, depth + 1);
-    case AstNodeComma:
+    case AstNodeKind::Comma:
         return typedef_sugar_expression_walk(c, x->b, depth + 1);
-    case AstNodeAssign:
-    case AstNodePreIncrement:
-    case AstNodePreDecrement:
-    case AstNodePostIncrement:
-    case AstNodePostDecrement:
-    case AstNodeUnary:
+    case AstNodeKind::Assign:
+    case AstNodeKind::PreIncrement:
+    case AstNodeKind::PreDecrement:
+    case AstNodeKind::PostIncrement:
+    case AstNodeKind::PostDecrement:
+    case AstNodeKind::Unary:
         return typedef_sugar_expression_walk(c, x->a, depth + 1);
-    case AstNodeBinary: {
+    case AstNodeKind::Binary: {
         uint32_t l = typedef_sugar_expression_walk(c, x->a, depth + 1);
 
         if (l && ast_type_unqualified(canon(c, c->syms[l].ty)) ==
@@ -440,7 +440,7 @@ static uint32_t typedef_sugar_expression_walk(Context *c, uint32_t n, int depth)
             return l;
         return typedef_sugar_expression_walk(c, x->b, depth + 1);
     }
-    case AstNodeConditional: {
+    case AstNodeKind::Conditional: {
         uint32_t l =
             typedef_sugar_expression_walk(c, x->b ? x->b : x->a, depth + 1);
 
@@ -571,15 +571,15 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
     for (;;) {
         uint32_t cal = 0;
 
-        while (node_at(c, s)->op == AstNodeCast)
+        while (node_at(c, s)->op == AstNodeKind::Cast)
             s = node_at(c, s)->a;
         /* a call of a format_arg function: its format argument (gettext) */
-        if (node_at(c, s)->op != AstNodeCall)
+        if (node_at(c, s)->op != AstNodeKind::Call)
             break;
         cal = node_at(c, s)->a;
-        while (node_at(c, cal)->op == AstNodeCast)
+        while (node_at(c, cal)->op == AstNodeKind::Cast)
             cal = node_at(c, cal)->a;
-        if (node_at(c, cal)->op != AstNodeVariable ||
+        if (node_at(c, cal)->op != AstNodeKind::Variable ||
             c->syms[node_at(c, cal)->a].kind != AstSymbolKind::Function ||
             !c->syms[node_at(c, cal)->a].attrs)
             break;
@@ -592,8 +592,8 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
         }
     }
     if (first && first - 1 == nargs &&
-        (node_at(c, s)->op == AstNodeVariable ||
-         node_at(c, s)->op == AstNodeMember)) {
+        (node_at(c, s)->op == AstNodeKind::Variable ||
+         node_at(c, s)->op == AstNodeKind::Member)) {
         /* -Wformat-security: a format that is no literal and no data arguments */
         AstQualifiedType t = node_at(c, s)->ty;
         bool cst =
@@ -603,7 +603,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
                 : static_cast<bool>(
                       (ast_type_qualifiers(t) & AstQualifierConst));
         uint32_t v =
-            node_at(c, s)->op == AstNodeVariable ? node_at(c, s)->a : 0;
+            node_at(c, s)->op == AstNodeKind::Variable ? node_at(c, s)->a : 0;
 
         if (v && (c->syms[v].flags & AstSymbolFlagParameter) && c->fn &&
             c->syms[c->fn].attrs && c->attr[c->syms[c->fn].attrs].fmt)
@@ -623,7 +623,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
         return;
     }
     x.isvia = false;
-    if (node_at(c, s)->op == AstNodeVariable &&
+    if (node_at(c, s)->op == AstNodeKind::Variable &&
         c->syms[node_at(c, s)->a].kind == AstSymbolKind::Variable &&
         c->syms[node_at(c, s)->a].body) {
         /* a const char array (or const pointer) initialized with a literal (clang's checkFormatStringExpr) */
@@ -637,14 +637,14 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
                       (ast_type_qualifiers(t) & AstQualifierConst);
         uint32_t b = v->body;
 
-        while (node_at(c, b)->op == AstNodeCast)
+        while (node_at(c, b)->op == AstNodeKind::Cast)
             b = node_at(c, b)->a;
-        if (cst && node_at(c, b)->op == AstNodeString) {
+        if (cst && node_at(c, b)->op == AstNodeKind::String) {
             x.via = node_range(c, args[fi]), x.isvia = true;
             s = b;
         }
     }
-    if (node_at(c, s)->op != AstNodeString ||
+    if (node_at(c, s)->op != AstNodeKind::String ||
         (node_at(c, s)->flags & AstNodeFlagParenthesized) ||
         c->strs[node_at(c, s)->a].esz != 1)
         return;

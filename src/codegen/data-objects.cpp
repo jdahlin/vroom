@@ -105,7 +105,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
     if (!init)
         return;
     x = ast_node(c, init);
-    if (x->op == cc::AstNodeCast &&
+    if (x->op == cc::AstNodeKind::Cast &&
         x->cast_kind() == cc::AstCastKind::BitCast) {
         for (uint64_t pos = 0, size = codegen_type_size(c, ty); pos < size;) {
             std::array<unsigned char, 16> bytes;
@@ -125,9 +125,9 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
         }
         return;
     }
-    if (x->op == cc::AstNodeZero)
+    if (x->op == cc::AstNodeKind::Zero)
         return;
-    if (codegen_type_is_bool_vector(c, ty) && x->op == cc::AstNodeCast &&
+    if (codegen_type_is_bool_vector(c, ty) && x->op == cc::AstNodeKind::Cast &&
         x->cast_kind() == cc::AstCastKind::Splat) {
         if (!cc::eval(c, x->a, &cv) || cv.kind != cc::ValueKind::Integer)
             not_constant();
@@ -137,7 +137,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                                      static_cast<uint8_t>(1u << (k % 8)));
         return;
     }
-    if (x->op == cc::AstNodeInitializer) {
+    if (x->op == cc::AstNodeKind::Initializer) {
         const uint32_t *v = &c->lists[x->b];
 
         if (x->aux == 1) {
@@ -221,7 +221,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
         }
         return;
     }
-    if (x->op == cc::AstNodeComma) {
+    if (x->op == cc::AstNodeKind::Comma) {
         codegen_data_initializer_store(e, off, ty, x->b);
         return;
     }
@@ -233,7 +233,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
             return;
         }
     }
-    if (x->op == cc::AstNodeString && codegen_type_is_array(c, ty)) {
+    if (x->op == cc::AstNodeKind::String && codegen_type_is_array(c, ty)) {
         const Cstr *s = &c->strs[x->a];
         uint64_t n = static_cast<uint64_t>(s->n) * s->esz,
                  cap = codegen_type_size(c, ty);
@@ -245,11 +245,11 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
             codegen_data_store(e, off + i, static_cast<uint8_t>(s->s[i]), 1);
         return;
     }
-    if (x->op == cc::AstNodeCompoundLiteral) {
+    if (x->op == cc::AstNodeKind::CompoundLiteral) {
         codegen_data_initializer_store(e, off, ty, x->a);
         return;
     }
-    if (x->op == cc::AstNodeComplex) {
+    if (x->op == cc::AstNodeKind::Complex) {
         cc::AstQualifiedType et =
             c->types.tags[ast_type(c, x->ty)->aux].f[0].ty;
 
@@ -258,7 +258,8 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                                        x->b);
         return;
     }
-    if (x->op == cc::AstNodeCast && x->cast_kind() == cc::AstCastKind::Nop &&
+    if (x->op == cc::AstNodeKind::Cast &&
+        x->cast_kind() == cc::AstCastKind::Nop &&
         codegen_type_is_aggregate(c, ty) &&
         !codegen_type_is_bitint_big(c, ty)) {
         codegen_data_initializer_store(e, off, ty, x->a);
@@ -269,7 +270,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
         /* a const aggregate object as the initializer (clang extension) */
         uint32_t m = codegen_expression_casts_strip(c, init);
 
-        if (ast_node(c, m)->op == cc::AstNodeVariable &&
+        if (ast_node(c, m)->op == cc::AstNodeKind::Variable &&
             SymbolInfo::of(c, ast_node(c, m)->a, false).body) {
             codegen_data_initializer_store(
                 e, off, ty, SymbolInfo::of(c, ast_node(c, m)->a, false).body);
@@ -657,7 +658,7 @@ bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
         return false;
     const cc::Node *x = ast_node(c, y.body);
 
-    if (x->op != cc::AstNodeInitializer || x->aux != 1)
+    if (x->op != cc::AstNodeKind::Initializer || x->aux != 1)
         return false;
     const uint32_t *v = &c->lists[x->b];
 
@@ -671,7 +672,7 @@ bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
         if (high < first || low >= first + count)
             continue;
         if (!v[3 * i + 2] ||
-            ast_node(c, v[3 * i + 2])->op == cc::AstNodeInitializer ||
+            ast_node(c, v[3 * i + 2])->op == cc::AstNodeKind::Initializer ||
             !cc::eval(c, v[3 * i + 2], &value) ||
             value.kind != cc::ValueKind::Integer)
             return false;

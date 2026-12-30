@@ -160,12 +160,12 @@ void array_bounds_warn(Context *c, uint32_t n, bool addr)
     uint32_t a = 0, s = 0;
     Value cv{};
 
-    if (x->op != AstNodeIndex || (x->flags & AstNodeFlagBoundsChecked) ||
+    if (x->op != AstNodeKind::Index || (x->flags & AstNodeFlagBoundsChecked) ||
         c->dead)
         return;
     node_at(c, n)->flags |= AstNodeFlagBoundsChecked;
     a = x->a;
-    if (node_at(c, a)->op != AstNodeCast ||
+    if (node_at(c, a)->op != AstNodeKind::Cast ||
         node_at(c, a)->cast_kind() != AstCastKind::ArrayDecay)
         return;
     a = node_at(c, a)->a;
@@ -174,9 +174,9 @@ void array_bounds_warn(Context *c, uint32_t n, bool addr)
         (at->flags & (AstTypeFlagVla | AstTypeFlagIncomplete)) || at->n < 2 ||
         !eval(c, x->b, &cv) || cv.kind != ValueKind::Integer)
         return;
-    if (node_at(c, a)->op == AstNodeVariable)
+    if (node_at(c, a)->op == AstNodeKind::Variable)
         s = node_at(c, a)->a;
-    else if (node_at(c, a)->op != AstNodeMember)
+    else if (node_at(c, a)->op != AstNodeKind::Member)
         return;
     I128 i = cv.i;
     if (i >= 0 && (i < static_cast<I128>(at->n) ||

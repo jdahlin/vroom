@@ -194,9 +194,9 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
     case CcBuiltinStrlen: {
         uint32_t s = arg[0];
 
-        while (node_at(c, s)->op == AstNodeCast)
+        while (node_at(c, s)->op == AstNodeKind::Cast)
             s = node_at(c, s)->a;
-        if (node_at(c, s)->op != AstNodeString)
+        if (node_at(c, s)->op != AstNodeKind::String)
             return false;
         v->i = static_cast<I128>(strlen(c->strs[node_at(c, s)->a].s));
         v->ice =
@@ -216,9 +216,9 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
     case CcBuiltinNanf:
     case CcBuiltinNans: {
         uint32_t n = arg[0];
-        while (node_at(c, n)->op == AstNodeCast)
+        while (node_at(c, n)->op == AstNodeKind::Cast)
             n = node_at(c, n)->a;
-        if (node_at(c, n)->op != AstNodeString)
+        if (node_at(c, n)->op != AstNodeKind::String)
             return false;
         const char *text = c->strs[node_at(c, n)->a].s;
         /* (the payload's bits: a long double that is a double has double's) */

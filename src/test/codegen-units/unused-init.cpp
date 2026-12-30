@@ -12,22 +12,12 @@ namespace codegen
 {
 /*USING*/
 using cc::AstCastKind;
-using cc::AstNodeInitializer;
-using cc::AstNodeString;
-using cc::AstNodeZero;
+using cc::AstNodeKind;
 using cc::AstQualifierVolatile;
 using cc::AstStorageClass;
 using cc::AstSymbolFlagAddressTaken;
 using cc::AstTypeKind;
-using cc::AstNodeBinary;
-using cc::AstNodeCall;
-using cc::AstNodeCast;
-using cc::AstNodeDeclaration;
-using cc::AstNodeFloatNumber;
 using cc::AstNodeKindCount;
-using cc::AstNodeNumber;
-using cc::AstNodeUnary;
-using cc::AstNodeVariable;
 using cc::AstQualifiedType;
 using cc::AstSymbolKind;
 using lex::LexTokenLessLess;
@@ -69,7 +59,7 @@ void reset()
     memset(static_cast<void *>(&emit),0,sizeof emit); emit.options=&options; emit.symbol_flags=flags.data();
     state=CodegenContext{.compile_context=&context,.unit=&emit};
 }
-unsigned make(unsigned op, unsigned aux, unsigned a, unsigned b, unsigned c, AstQualifiedType type)
+unsigned make(AstNodeKind op, unsigned aux, unsigned a, unsigned b, unsigned c, AstQualifiedType type)
 {
     assert(++count<100);
     nodes[count]=Node{.op=op,.aux=aux,.a=a,.b=b,.c=c,.ty=type};
@@ -77,11 +67,11 @@ unsigned make(unsigned op, unsigned aux, unsigned a, unsigned b, unsigned c, Ast
 }
 unsigned cast(AstCastKind kind, unsigned a, unsigned b, unsigned c, AstQualifiedType type)
 {
-    return make(AstNodeCast,static_cast<unsigned>(kind),a,b,c,type);
+    return make(AstNodeKind::Cast,static_cast<unsigned>(kind),a,b,c,type);
 }
 unsigned recipe(unsigned initializer, unsigned budget)
 {
-    Node decl={.op=AstNodeDeclaration,.a=1,.b=initializer};
+    Node decl={.op=AstNodeKind::Declaration,.a=1,.b=initializer};
     return em_unused_init(&state,&decl,3,budget);
 }
 } // namespace
@@ -89,30 +79,30 @@ unsigned recipe(unsigned initializer, unsigned budget)
 int test_main()
 {
     reset();
-    unsigned literal=make(AstNodeNumber,0,0,0,0,INT);
+    unsigned literal=make(AstNodeKind::Number,0,0,0,0,INT);
     assert(recipe(literal,0)==EmUnusedEval);
     assert(recipe(literal,1)==EmUnusedOmit);
-    unsigned source=make(AstNodeVariable,0,2,0,0,INT);
-    unsigned add=make(AstNodeBinary,LexTokenPlus,source,literal,0,INT);
+    unsigned source=make(AstNodeKind::Variable,0,2,0,0,INT);
+    unsigned add=make(AstNodeKind::Binary,LexTokenPlus,source,literal,0,INT);
     assert(recipe(add,2)==EmUnusedEval);
     assert(recipe(add,3)==EmUnusedOmit);
     assert(recipe(0,0)==EmUnusedOmit);
     unsigned boolean=cast(AstCastKind::Bool,source,0,0,INT);
     assert(recipe(boolean,2)==EmUnusedOmit);
-    unsigned division=make(AstNodeBinary,LexTokenSlash,source,literal,0,INT);
+    unsigned division=make(AstNodeKind::Binary,LexTokenSlash,source,literal,0,INT);
     assert(recipe(division,64)==EmUnusedEval);
-    unsigned shift=make(AstNodeBinary,LexTokenLessLess,source,literal,0,INT);
+    unsigned shift=make(AstNodeKind::Binary,LexTokenLessLess,source,literal,0,INT);
     assert(recipe(shift,64)==EmUnusedEval);
-    unsigned load=make(AstNodeUnary,LexTokenStar,source,0,0,INT);
+    unsigned load=make(AstNodeKind::Unary,LexTokenStar,source,0,0,INT);
     assert(recipe(load,64)==EmUnusedEval);
-    unsigned call=make(AstNodeCall,0,0,0,0,INT);
-    unsigned unknown=make(AstNodeKindCount,0,0,0,0,INT);
+    unsigned call=make(AstNodeKind::Call,0,0,0,0,INT);
+    unsigned unknown=make(static_cast<AstNodeKind>(AstNodeKindCount),0,0,0,0,INT);
     assert(recipe(call,64)==EmUnusedEval && recipe(unknown,64)==EmUnusedEval);
-    unsigned fp=make(AstNodeFloatNumber,0,0,0,0,cc::ast_qualified_type(AstTypeKind::Double,0));
+    unsigned fp=make(AstNodeKind::FloatNumber,0,0,0,0,cc::ast_qualified_type(AstTypeKind::Double,0));
     unsigned conversion=cast(AstCastKind::Integer,fp,0,0,INT);
     assert(recipe(fp,64)==EmUnusedKeep && recipe(conversion,64)==EmUnusedEval);
-    const std::array<unsigned, 3> initforms={AstNodeInitializer,AstNodeZero,AstNodeString};
-    for(unsigned int initform : initforms) assert(recipe(make(initform,0,0,0,0,INT),64)==EmUnusedKeep);
+    const std::array<AstNodeKind, 3> initforms={AstNodeKind::Initializer,AstNodeKind::Zero,AstNodeKind::String};
+    for(const AstNodeKind initform : initforms) assert(recipe(make(initform,0,0,0,0,INT),64)==EmUnusedKeep);
     symbols[2].ty=cc::ast_qualified_type(AstTypeKind::Int,AstQualifierVolatile); assert(recipe(source,64)==EmUnusedEval);
     symbols[2].ty=cc::ast_qualified_type(AstTypeKindCount,0); assert(recipe(source,64)==EmUnusedEval);
     symbols[2].ty=INT; attributes[2].asmname=1; assert(recipe(source,64)==EmUnusedEval);
@@ -137,7 +127,7 @@ int test_main()
         symbols[1].ty=k; assert(recipe(literal,64)==EmUnusedKeep);
     }
     reset();
-    unsigned chain=make(AstNodeNumber,0,0,0,0,INT);
+    unsigned chain=make(AstNodeKind::Number,0,0,0,0,INT);
     for(unsigned k=0;k<63;k++) chain=cast(AstCastKind::Integer,chain,0,0,INT);
     assert(recipe(chain,63)==EmUnusedEval && recipe(chain,64)==EmUnusedOmit);
     chain=cast(AstCastKind::Integer,chain,0,0,INT);

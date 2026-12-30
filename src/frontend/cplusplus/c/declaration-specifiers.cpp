@@ -210,8 +210,8 @@ declaration_specifiers_typeof_evaluated(Context *c, AstQualifiedType ty,
         AstQualifiedType dimension =
             type_vla(c, type_basic(AstTypeKind::Char), t.n);
 
-        t.n = node_new_operands(c, AstNodeSizeofVla, c->t_size, loc, *operand,
-                                dimension);
+        t.n = node_new_operands(c, AstNodeKind::SizeofVla, c->t_size, loc,
+                                *operand, dimension);
         *operand = 0;
         changed = true;
     }

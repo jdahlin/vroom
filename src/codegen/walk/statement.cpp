@@ -305,11 +305,11 @@ static bool walk_initializer_is_zero_t(cc::Unit *c, uint32_t v)
 {
     const cc::Node *x = ast_node(c, v);
 
-    if (!v || x->op == cc::AstNodeZero)
+    if (!v || x->op == cc::AstNodeKind::Zero)
         return true;
-    if (x->op == cc::AstNodeNumber)
+    if (x->op == cc::AstNodeKind::Number)
         return c->ipool[x->a] == 0;
-    if (x->op == cc::AstNodeCast &&
+    if (x->op == cc::AstNodeKind::Cast &&
         (x->cast_kind() == cc::AstCastKind::Integer ||
          x->cast_kind() == cc::AstCastKind::Nop ||
          x->cast_kind() == cc::AstCastKind::NullPointer ||
@@ -339,9 +339,9 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, init);
 
-    if (!init || x->op == cc::AstNodeZero)
+    if (!init || x->op == cc::AstNodeKind::Zero)
         return;
-    if (x->op == cc::AstNodeInitializer) {
+    if (x->op == cc::AstNodeKind::Initializer) {
         const uint32_t *v = &c->lists[x->b];
 
         if (x->aux == 1) {
@@ -393,7 +393,7 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
         }
         return;
     }
-    if (x->op == cc::AstNodeString && codegen_type_is_array(c, ty)) {
+    if (x->op == cc::AstNodeKind::String && codegen_type_is_array(c, ty)) {
         /* the literal's bytes (up to the array's size; the rest is zero) */
         const Cstr *s = &c->strs[x->a];
         uint64_t n = static_cast<uint64_t>(s->n) * s->esz,
@@ -463,13 +463,14 @@ void walk_initializer_emit_t(CodegenContext *e, const CodegenLvalue *d,
         element = ast_type(c, element)->base;
     const bool is_volatile =
         (cc::ast_type_qualifiers(element) & cc::AstQualifierVolatile) != 0;
-    if (x->op == cc::AstNodeInitializer || x->op == cc::AstNodeZero ||
-        (x->op == cc::AstNodeString && codegen_type_is_array(c, t)) ||
+    if (x->op == cc::AstNodeKind::Initializer ||
+        x->op == cc::AstNodeKind::Zero ||
+        (x->op == cc::AstNodeKind::String && codegen_type_is_array(c, t)) ||
         walk_type_is_in_memory_t<Target>(e, t)) {
         int rd = walk_lvalue_address_get_t<Target>(e, d);
 
-        if (x->op == cc::AstNodeInitializer || x->op == cc::AstNodeZero ||
-            x->op == cc::AstNodeString)
+        if (x->op == cc::AstNodeKind::Initializer ||
+            x->op == cc::AstNodeKind::Zero || x->op == cc::AstNodeKind::String)
             Target::op_zero(e, rd, codegen_type_size(c, t));
         walk_initializer_elements_store_t<Target>(e, d, t, init);
         if (is_volatile && e->unit->options->opt) {
@@ -701,7 +702,7 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
         ((codegen_type_is_integer(c, y->ty) &&
           codegen_type_is_integer(c, ast_node(c, x->b)->ty)) ||
          (codegen_type_is_float(c, y->ty) &&
-          ast_node(c, x->b)->op == cc::AstNodeCast &&
+          ast_node(c, x->b)->op == cc::AstNodeKind::Cast &&
           ast_node(c, x->b)->cast_kind() == cc::AstCastKind::IntegerToFloat &&
           codegen_type_is_integer(c, ast_node(c, ast_node(c, x->b)->a)->ty))) &&
         ast_type_kind(c, ast_node(c, x->b)->ty) != cc::AstTypeKind::Bool &&
@@ -711,7 +712,7 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
         uint32_t init = x->b;
 
         if (codegen_type_is_float(c, y->ty) &&
-            ast_node(c, init)->op == cc::AstNodeCast &&
+            ast_node(c, init)->op == cc::AstNodeKind::Cast &&
             ast_node(c, init)->cast_kind() == cc::AstCastKind::IntegerToFloat &&
             codegen_type_is_integer(c, ast_node(c, ast_node(c, init)->a)->ty) &&
             !walk_type_is_wide_t<Target>(
@@ -819,7 +820,7 @@ static void walk_vla_scan_t(CodegenContext *e, uint32_t n, uint32_t *top)
         return;
     x = ast_node(c, n);
     switch (x->op) {
-    case cc::AstNodeDeclaration: {
+    case cc::AstNodeKind::Declaration: {
         const cc::Sym *y = &c->syms[x->a];
 
         if (y->kind == cc::AstSymbolKind::Variable &&
@@ -848,34 +849,34 @@ static void walk_vla_scan_t(CodegenContext *e, uint32_t n, uint32_t *top)
         }
         return;
     }
-    case cc::AstNodeBlock: {
+    case cc::AstNodeKind::Block: {
         uint32_t t = *top;
 
         for (uint32_t i = 0; i < x->c; i++)
             walk_vla_scan_t<Target>(e, c->lists[x->b + i], &t);
         return;
     }
-    case cc::AstNodeIf: {
+    case cc::AstNodeKind::If: {
         uint32_t t = *top, u = *top;
 
         walk_vla_scan_t<Target>(e, x->b, &t);
         walk_vla_scan_t<Target>(e, x->c, &u);
         return;
     }
-    case cc::AstNodeWhile:
-    case cc::AstNodeDo:
-    case cc::AstNodeSwitch: {
+    case cc::AstNodeKind::While:
+    case cc::AstNodeKind::Do:
+    case cc::AstNodeKind::Switch: {
         uint32_t t = *top;
 
         walk_vla_scan_t<Target>(e, x->b, &t);
         return;
     }
-    case cc::AstNodeFor: {
+    case cc::AstNodeKind::For: {
         uint32_t t = *top;
 
         /* a cleanup variable of the first clause is around the body's labels
 		   (scoped_guard: the step's goto into the body runs no cleanup) */
-        if (x->a && ast_node(c, x->a)->op == cc::AstNodeBlock)
+        if (x->a && ast_node(c, x->a)->op == cc::AstNodeKind::Block)
             for (uint32_t i = 0; i < ast_node(c, x->a)->c; i++)
                 walk_vla_scan_t<Target>(e, c->lists[ast_node(c, x->a)->b + i],
                                         &t);
@@ -884,13 +885,13 @@ static void walk_vla_scan_t(CodegenContext *e, uint32_t n, uint32_t *top)
         walk_vla_scan_t<Target>(e, c->lists[x->c + 1], &t);
         return;
     }
-    case cc::AstNodeLabel:
+    case cc::AstNodeKind::Label:
         state->label_cleanup_nodes[x->a] = *top;
         state->label_cleanup_generations[x->a] = state->generation;
         walk_vla_scan_t<Target>(e, x->c, top);
         return;
-    case cc::AstNodeCase:
-    case cc::AstNodeDefault:
+    case cc::AstNodeKind::Case:
+    case cc::AstNodeKind::Default:
         walk_vla_scan_t<Target>(e, x->c, top);
         return;
     default:
@@ -908,33 +909,33 @@ bool walk_branch_entry_check_t(cc::Unit *c, uint32_t n, bool cases_enter)
         return false;
     const cc::Node *x = ast_node(c, n);
     switch (x->op) {
-    case cc::AstNodeNone:
-    case cc::AstNodeNumber:
-    case cc::AstNodeBitintNumber:
-    case cc::AstNodeFloatNumber:
-    case cc::AstNodeString:
-    case cc::AstNodeVariable:
-    case cc::AstNodeLabelAddress:
-    case cc::AstNodeZero:
-    case cc::AstNodeGoto:
-    case cc::AstNodeBreak:
-    case cc::AstNodeContinue:
+    case cc::AstNodeKind::None:
+    case cc::AstNodeKind::Number:
+    case cc::AstNodeKind::BitintNumber:
+    case cc::AstNodeKind::FloatNumber:
+    case cc::AstNodeKind::String:
+    case cc::AstNodeKind::Variable:
+    case cc::AstNodeKind::LabelAddress:
+    case cc::AstNodeKind::Zero:
+    case cc::AstNodeKind::Goto:
+    case cc::AstNodeKind::Break:
+    case cc::AstNodeKind::Continue:
         return false;
-    case cc::AstNodeLabel:
+    case cc::AstNodeKind::Label:
         return true;
-    case cc::AstNodeCase:
-    case cc::AstNodeDefault:
+    case cc::AstNodeKind::Case:
+    case cc::AstNodeKind::Default:
         /* (a case of a switch inside the branch is entered only through that switch) */
         return cases_enter ||
                walk_branch_entry_check_t<Target>(c, x->c, cases_enter);
-    case cc::AstNodeBlock:
-    case cc::AstNodeBuiltin:
+    case cc::AstNodeKind::Block:
+    case cc::AstNodeKind::Builtin:
         for (uint32_t i = 0; i < x->c; i++)
             if (walk_branch_entry_check_t<Target>(c, c->lists[x->b + i],
                                                   cases_enter))
                 return true;
         return false;
-    case cc::AstNodeCall:
+    case cc::AstNodeKind::Call:
         if (walk_branch_entry_check_t<Target>(c, x->a, cases_enter))
             return true;
         for (uint32_t i = 0; i < x->c; i++)
@@ -942,50 +943,50 @@ bool walk_branch_entry_check_t(cc::Unit *c, uint32_t n, bool cases_enter)
                                                   cases_enter))
                 return true;
         return false;
-    case cc::AstNodeMember:
-    case cc::AstNodeUnary:
-    case cc::AstNodeAddress:
-    case cc::AstNodeDereference:
-    case cc::AstNodePreIncrement:
-    case cc::AstNodePreDecrement:
-    case cc::AstNodePostIncrement:
-    case cc::AstNodePostDecrement:
-    case cc::AstNodeStatementExpression:
-    case cc::AstNodeVaArg:
-    case cc::AstNodeExpression:
-    case cc::AstNodeReturn:
-    case cc::AstNodeGotoIndirect:
+    case cc::AstNodeKind::Member:
+    case cc::AstNodeKind::Unary:
+    case cc::AstNodeKind::Address:
+    case cc::AstNodeKind::Dereference:
+    case cc::AstNodeKind::PreIncrement:
+    case cc::AstNodeKind::PreDecrement:
+    case cc::AstNodeKind::PostIncrement:
+    case cc::AstNodeKind::PostDecrement:
+    case cc::AstNodeKind::StatementExpression:
+    case cc::AstNodeKind::VaArg:
+    case cc::AstNodeKind::Expression:
+    case cc::AstNodeKind::Return:
+    case cc::AstNodeKind::GotoIndirect:
         return walk_branch_entry_check_t<Target>(c, x->a, cases_enter);
-    case cc::AstNodeCast:
+    case cc::AstNodeKind::Cast:
         return (ast_type(c, x->ty)->flags & cc::AstTypeFlagVla) ||
                walk_branch_entry_check_t<Target>(c, x->a, cases_enter);
-    case cc::AstNodeIndex:
-    case cc::AstNodeBinary:
-    case cc::AstNodeLogicalAnd:
-    case cc::AstNodeLogicalOr:
-    case cc::AstNodeAssign:
-    case cc::AstNodeComma:
-    case cc::AstNodeComplex:
-    case cc::AstNodeWhile:
-    case cc::AstNodeDo:
+    case cc::AstNodeKind::Index:
+    case cc::AstNodeKind::Binary:
+    case cc::AstNodeKind::LogicalAnd:
+    case cc::AstNodeKind::LogicalOr:
+    case cc::AstNodeKind::Assign:
+    case cc::AstNodeKind::Comma:
+    case cc::AstNodeKind::Complex:
+    case cc::AstNodeKind::While:
+    case cc::AstNodeKind::Do:
         return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
                walk_branch_entry_check_t<Target>(c, x->b, cases_enter);
-    case cc::AstNodeSwitch:
+    case cc::AstNodeKind::Switch:
         return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
                walk_branch_entry_check_t<Target>(c, x->b, false);
-    case cc::AstNodeConditional:
-    case cc::AstNodeIf:
+    case cc::AstNodeKind::Conditional:
+    case cc::AstNodeKind::If:
         return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
                walk_branch_entry_check_t<Target>(c, x->b, cases_enter) ||
                walk_branch_entry_check_t<Target>(c, x->c, cases_enter);
-    case cc::AstNodeFor:
+    case cc::AstNodeKind::For:
         return walk_branch_entry_check_t<Target>(c, x->a, cases_enter) ||
                walk_branch_entry_check_t<Target>(c, x->b, cases_enter) ||
                walk_branch_entry_check_t<Target>(c, c->lists[x->c],
                                                  cases_enter) ||
                walk_branch_entry_check_t<Target>(c, c->lists[x->c + 1],
                                                  cases_enter);
-    case cc::AstNodeAsm: {
+    case cc::AstNodeKind::Asm: {
         const AstAsmStatement *a = &c->asms[x->a];
         for (uint32_t i = 0; i < a->nout + a->nin; i++)
             if (walk_branch_entry_check_t<Target>(c, a->ops[i].expr,
@@ -993,7 +994,7 @@ bool walk_branch_entry_check_t(cc::Unit *c, uint32_t n, bool cases_enter)
                 return true;
         return false;
     }
-    case cc::AstNodeDeclaration: {
+    case cc::AstNodeKind::Declaration: {
         /* (a VLA or a cleanup variable needs its scope walked; else only its initializer) */
         const cc::Sym *y = &c->syms[x->a];
 
@@ -1024,31 +1025,31 @@ static void walk_cases_collect_t(CodegenContext *e, uint32_t n)
         return;
     x = ast_node(c, n);
     switch (x->op) {
-    case cc::AstNodeCase:
-    case cc::AstNodeDefault:
+    case cc::AstNodeKind::Case:
+    case cc::AstNodeKind::Default:
         if (state->case_count == WALK_CASE_MAX)
             codegen_fatal_report(e, x->loc, "too many case labels");
-        state->cases[state->case_count++] =
-            VCC_LITERAL(WalkCase, x->op == cc::AstNodeCase ? c->ipool[x->a] : 0,
-                        x->op == cc::AstNodeCase ? c->ipool[x->b] : 0, n);
+        state->cases[state->case_count++] = VCC_LITERAL(
+            WalkCase, x->op == cc::AstNodeKind::Case ? c->ipool[x->a] : 0,
+            x->op == cc::AstNodeKind::Case ? c->ipool[x->b] : 0, n);
         walk_cases_collect_t<Target>(e, x->c);
         return;
-    case cc::AstNodeBlock:
+    case cc::AstNodeKind::Block:
         for (uint32_t i = 0; i < x->c; i++)
             walk_cases_collect_t<Target>(e, c->lists[x->b + i]);
         return;
-    case cc::AstNodeIf:
+    case cc::AstNodeKind::If:
         walk_cases_collect_t<Target>(e, x->b);
         walk_cases_collect_t<Target>(e, x->c);
         return;
-    case cc::AstNodeWhile:
-    case cc::AstNodeDo:
+    case cc::AstNodeKind::While:
+    case cc::AstNodeKind::Do:
         walk_cases_collect_t<Target>(e, x->b);
         return;
-    case cc::AstNodeFor:
+    case cc::AstNodeKind::For:
         walk_cases_collect_t<Target>(e, c->lists[x->c + 1]);
         return;
-    case cc::AstNodeLabel:
+    case cc::AstNodeKind::Label:
         walk_cases_collect_t<Target>(e, x->c);
         return;
     default:
@@ -1131,11 +1132,13 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
             k = codegen_integer_truncate(c, v.integer, ct);
             walk_cases_collect_t<Target>(e, x->b);
             for (uint32_t i = c0; i < state->case_count && !sel; i++)
-                if (ast_node(c, state->cases[i].node)->op == cc::AstNodeCase &&
+                if (ast_node(c, state->cases[i].node)->op ==
+                        cc::AstNodeKind::Case &&
                     state->cases[i].low <= k && k <= state->cases[i].high)
                     sel = state->cases[i].node;
             for (uint32_t i = c0; i < state->case_count && !sel; i++)
-                if (ast_node(c, state->cases[i].node)->op == cc::AstNodeDefault)
+                if (ast_node(c, state->cases[i].node)->op ==
+                    cc::AstNodeKind::Default)
                     sel = state->cases[i].node;
             state->case_count = c0;
             if (state->loop_count == WALK_LOOP_MAX)
@@ -1172,7 +1175,8 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
         if (bitset) {
             /* Discover the default only after the bounded proof succeeds. */
             for (uint32_t i = c0; i < state->case_count; i++)
-                if (ast_node(c, state->cases[i].node)->op == cc::AstNodeDefault)
+                if (ast_node(c, state->cases[i].node)->op ==
+                    cc::AstNodeKind::Default)
                     ldef =
                         walk_case_label_get_t<Target>(e, state->cases[i].node);
             Target::op_switch_bitset(
@@ -1189,7 +1193,8 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
         !codegen_type_is_bitint(c, ct) && count >= 4) {
         uint32_t nc = 0;
         for (uint32_t i = c0; i < state->case_count; i++)
-            nc += ast_node(c, state->cases[i].node)->op != cc::AstNodeDefault;
+            nc += ast_node(c, state->cases[i].node)->op !=
+                  cc::AstNodeKind::Default;
         auto *cases = static_cast<EmSwitchCase *>(
             nc >= 4 ? malloc(nc * sizeof(EmSwitchCase)) : nullptr);
         uint32_t j = 0;
@@ -1197,7 +1202,7 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
         for (uint32_t i = c0; cases && i < state->case_count; i++) {
             WalkCase *k = &state->cases[i];
             uint32_t l = walk_case_label_get_t<Target>(e, k->node);
-            if (ast_node(c, k->node)->op == cc::AstNodeDefault)
+            if (ast_node(c, k->node)->op == cc::AstNodeKind::Default)
                 ldef = l;
             else {
                 cases[j++] = VCC_LITERAL(EmSwitchCase, k->low, k->high, l);
@@ -1216,8 +1221,8 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
     }
     if (!e->unit->cleanups_disabled && count >= 8)
         for (uint32_t i = c0; i < state->case_count; i++)
-            count -=
-                ast_node(c, state->cases[i].node)->op == cc::AstNodeDefault;
+            count -= ast_node(c, state->cases[i].node)->op ==
+                     cc::AstNodeKind::Default;
     bool tree = !bitset && !table && !e->unit->cleanups_disabled &&
                 em_switch_strategy(count, 0, 0, false, false) == EmSwitchTree &&
                 !walk_type_is_in_memory_t<Target>(e, ct);
@@ -1228,7 +1233,7 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
         for (uint32_t i = c0; cases && i < state->case_count; i++) {
             WalkCase *k = &state->cases[i];
             uint32_t l = walk_case_label_get_t<Target>(e, k->node);
-            if (ast_node(c, k->node)->op == cc::AstNodeDefault)
+            if (ast_node(c, k->node)->op == cc::AstNodeKind::Default)
                 ldef = l;
             else
                 cases[j++] = VCC_LITERAL(EmSwitchCase, k->low, k->high, l);
@@ -1245,7 +1250,7 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
         WalkCase *k = &state->cases[i];
         uint32_t l = walk_case_label_get_t<Target>(e, k->node);
 
-        if (ast_node(c, k->node)->op == cc::AstNodeDefault) {
+        if (ast_node(c, k->node)->op == cc::AstNodeKind::Default) {
             ldef = l;
             continue;
         }
@@ -1411,11 +1416,12 @@ static bool walk_statement_entries_emit_t(CodegenContext *e, uint32_t n)
     if (!walk_branch_entry_check_t<Target>(c, n))
         return false;
     const cc::Node *x = ast_node(c, n);
-    if (x->op == cc::AstNodeBlock) {
+    if (x->op == cc::AstNodeKind::Block) {
         /* Declarations carry cleanup/VLA scope bookkeeping even when their
 		   initialization is bypassed; retain the normal block traversal. */
         for (uint32_t i = 0; i < x->c; i++)
-            if (ast_node(c, c->lists[x->b + i])->op == cc::AstNodeDeclaration) {
+            if (ast_node(c, c->lists[x->b + i])->op ==
+                cc::AstNodeKind::Declaration) {
                 walk_statement_emit_t<Target>(e, n);
                 return true;
             }
@@ -1429,7 +1435,8 @@ static bool walk_statement_entries_emit_t(CodegenContext *e, uint32_t n)
         }
         return live;
     }
-    if (x->op == cc::AstNodeIf && !walk_branch_entry_check_t<Target>(c, x->a)) {
+    if (x->op == cc::AstNodeKind::If &&
+        !walk_branch_entry_check_t<Target>(c, x->a)) {
         uint32_t end = walk_label_new_t<Target>(e);
         bool left = walk_statement_entries_emit_t<Target>(e, x->b);
         if (left)
@@ -1491,7 +1498,7 @@ static void walk_block_locals_free_t(CodegenContext *e, const cc::Node *x)
         const cc::Node *d = ast_node(c, c->lists[x->b + i]);
         uint32_t s = d->a;
 
-        if (d->op != cc::AstNodeDeclaration ||
+        if (d->op != cc::AstNodeKind::Declaration ||
             c->syms[s].kind != cc::AstSymbolKind::Variable ||
             c->syms[s].sc == cc::AstStorageClass::Typedef ||
             c->syms[s].sc == cc::AstStorageClass::Static ||
@@ -1555,17 +1562,18 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         return;
     x = ast_node(c, n);
     if (!e->is_reachable && !(e->unit->node_flags[n] & CodegenNodeHasLabel) &&
-        x->op != cc::AstNodeBlock)
+        x->op != cc::AstNodeKind::Block)
         return; /* unreachable and no label or case in it: nothing to generate */
     /* (in a nodebug copy the caller's statement stays the location: of the line rows, and of
        VIR's instructions, which take e->current_location) */
     if (!e->walk_state->inline_call || !codegen::walk_in_nodebug_copy(e)) {
         e->current_location = x->loc;
-        if (e->unit->options->debug && x->op != cc::AstNodeBlock) [[unlikely]]
+        if (e->unit->options->debug && x->op != cc::AstNodeKind::Block)
+            [[unlikely]]
             Target::op_dbgrow(e, x->loc);
     }
     switch (x->op) {
-    case cc::AstNodeBlock: {
+    case cc::AstNodeKind::Block: {
         uint32_t vs =
             0; /* the block's first VLA: its saved sp is restored at the end */
         uint32_t cmark = state->cleanups.size();
@@ -1574,7 +1582,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         for (uint32_t i = 0; i < x->c; i++) {
             const cc::Node *d = ast_node(c, c->lists[x->b + i]);
 
-            if (!vs && d->op == cc::AstNodeDeclaration &&
+            if (!vs && d->op == cc::AstNodeKind::Declaration &&
                 c->syms[d->a].kind == cc::AstSymbolKind::Variable &&
                 c->syms[d->a].sc != cc::AstStorageClass::Typedef &&
                 c->syms[d->a].sc != cc::AstStorageClass::Static &&
@@ -1592,7 +1600,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
             } else {
                 walk_statement_emit_t<Target>(e, c->lists[x->b + i]);
             }
-            if (d->op == cc::AstNodeDeclaration &&
+            if (d->op == cc::AstNodeKind::Declaration &&
                 c->syms[d->a].kind == cc::AstSymbolKind::Variable &&
                 c->syms[d->a].sc != cc::AstStorageClass::Typedef &&
                 c->syms[d->a].sc != cc::AstStorageClass::Static &&
@@ -1622,7 +1630,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
             for (uint32_t k = 0; k < x->c; k++) {
                 const cc::Node *d = ast_node(c, c->lists[x->b + k]);
 
-                if (d->op != cc::AstNodeDeclaration ||
+                if (d->op != cc::AstNodeKind::Declaration ||
                     c->syms[d->a].kind != cc::AstSymbolKind::Variable ||
                     c->syms[d->a].sc == cc::AstStorageClass::Typedef ||
                     c->syms[d->a].sc == cc::AstStorageClass::Static ||
@@ -1644,26 +1652,27 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         codegen::walk_block_locals_free_t<Target>(e, x);
         return;
     }
-    case cc::AstNodeExpression:
+    case cc::AstNodeKind::Expression:
         if (x->a && e->unit->options->opt &&
             !codegen_expression_has_side_effects(c, x->a)) {
             /* a plain load whose value is dropped: not even made, as clang -O2 ((void)RCU) */
             uint32_t t = x->a;
 
-            while (ast_node(c, t)->op == cc::AstNodeCast && ast_node(c, t)->a)
+            while (ast_node(c, t)->op == cc::AstNodeKind::Cast &&
+                   ast_node(c, t)->a)
                 t = ast_node(c, t)->a;
-            if (ast_node(c, t)->op == cc::AstNodeVariable ||
-                ast_node(c, t)->op == cc::AstNodeNumber)
+            if (ast_node(c, t)->op == cc::AstNodeKind::Variable ||
+                ast_node(c, t)->op == cc::AstNodeKind::Number)
                 return;
         }
         if (x->a) {
             walk_discarded_emit_t<Target>(e, x->a);
         }
         return;
-    case cc::AstNodeDeclaration:
+    case cc::AstNodeKind::Declaration:
         walk_declaration_emit_t<Target>(e, x);
         return;
-    case cc::AstNodeIf: {
+    case cc::AstNodeKind::If: {
         cc::Value cv{};
         int known = walk_condition_fold_t<Target>(e, x->a);
         if (known >= 0) {
@@ -1673,16 +1682,17 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         CodegenValue test = codegen_value_none();
         uint32_t tc = x->a;
 
-        while ((ast_node(c, tc)->op == cc::AstNodeCast && ast_node(c, tc)->a) ||
-               (ast_node(c, tc)->op == cc::AstNodeUnary &&
+        while ((ast_node(c, tc)->op == cc::AstNodeKind::Cast &&
+                ast_node(c, tc)->a) ||
+               (ast_node(c, tc)->op == cc::AstNodeKind::Unary &&
                 ast_node(c, tc)->aux == lex::LexTokenExclamation))
             tc = ast_node(c, tc)->a;
         /* (a call too: an inlined function or a folded builtin may give a constant,
 		   if (!__builtin_strcmp(op, "<")), if (dax_mapping(m))) */
         if ((cc::eval(c, x->a, &cv) && cv.kind == cc::ValueKind::Integer) ||
             walk_expression_is_constant_t<Target>(e, x->a) ||
-            ast_node(c, tc)->op == cc::AstNodeCall ||
-            (ast_node(c, tc)->op == cc::AstNodeStatementExpression &&
+            ast_node(c, tc)->op == cc::AstNodeKind::Call ||
+            (ast_node(c, tc)->op == cc::AstNodeKind::StatementExpression &&
              !(e->unit->node_flags[tc] &
                CodegenNodeHasLabel))) { /* (WARN_ON_ONCE(1): a constant from a statement expression) */
             /* Front-end constant_p can change after binding inline arguments.
@@ -1727,7 +1737,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         }
         return;
     }
-    case cc::AstNodeWhile: {
+    case cc::AstNodeKind::While: {
         uint32_t lhead = walk_label_new_t<Target>(e),
                  lbrk = walk_label_new_t<Target>(e);
 
@@ -1748,7 +1758,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         walk_label_place_t<Target>(e, lbrk);
         return;
     }
-    case cc::AstNodeDo: {
+    case cc::AstNodeKind::Do: {
         uint32_t lhead = walk_label_new_t<Target>(e),
                  lcont = walk_label_new_t<Target>(e),
                  lbrk = walk_label_new_t<Target>(e);
@@ -1763,7 +1773,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         walk_label_place_t<Target>(e, lbrk);
         return;
     }
-    case cc::AstNodeFor: {
+    case cc::AstNodeKind::For: {
         uint32_t lhead = walk_label_new_t<Target>(e),
                  lcont = walk_label_new_t<Target>(e),
                  lbrk = walk_label_new_t<Target>(e);
@@ -1774,7 +1784,8 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
 
         if (x->a &&
             ast_node(c, x->a)->op ==
-                cc::AstNodeBlock) /* declarations: in scope until the loop ends */
+                cc::AstNodeKind::
+                    Block) /* declarations: in scope until the loop ends */
             for (uint32_t i = 0; i < ast_node(c, x->a)->c; i++)
                 walk_statement_emit_t<Target>(
                     e, c->lists[ast_node(c, x->a)->b + i]);
@@ -1811,18 +1822,18 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         }
         return;
     }
-    case cc::AstNodeSwitch:
+    case cc::AstNodeKind::Switch:
         walk_switch_emit_t<Target>(e, n);
         return;
-    case cc::AstNodeCase:
-    case cc::AstNodeDefault:
+    case cc::AstNodeKind::Case:
+    case cc::AstNodeKind::Default:
         if (!state->switch_is_constant || n == state->switch_selected_case)
             walk_label_place_t<Target>(
                 e, walk_case_label_get_t<Target>(
                        e, n)); /* (a constant switch: the selected case only) */
         walk_statement_emit_t<Target>(e, x->c);
         return;
-    case cc::AstNodeLabel:
+    case cc::AstNodeKind::Label:
         walk_label_place_t<Target>(e, walk_user_label_find_t<Target>(e, x->a));
         if (c->labels[x->a].addr_taken)
             Target::op_named(
@@ -1832,23 +1843,23 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                     x->a)); /* &&label: .Ltmp.lbl.N, as data initializers name it */
         walk_statement_emit_t<Target>(e, x->c);
         return;
-    case cc::AstNodeGoto:
+    case cc::AstNodeKind::Goto:
         walk_goto_emit_t<Target>(e, x->a);
         e->is_reachable =
             false; /* (what follows is dead until a label: not emitted) */
         return;
-    case cc::AstNodeBreak:
-    case cc::AstNodeContinue: {
+    case cc::AstNodeKind::Break:
+    case cc::AstNodeKind::Continue: {
         int i = state->loop_count - 1;
 
-        while (i >= 0 && x->op == cc::AstNodeContinue &&
+        while (i >= 0 && x->op == cc::AstNodeKind::Continue &&
                !state->loop[i].continue_label)
             i--;
         if (i < 0)
             codegen_fatal_report(e, x->loc, "break/continue outside a loop");
         walk_cleanups_run_t<Target>(e, state->loop[i].cleanup_depth);
         uint32_t selected_2 = 0;
-        if (x->op == cc::AstNodeBreak) {
+        if (x->op == cc::AstNodeKind::Break) {
             selected_2 = state->loop[i].break_label;
         } else {
             selected_2 = state->loop[i].continue_label;
@@ -1857,7 +1868,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         e->is_reachable = false;
         return;
     }
-    case cc::AstNodeReturn:
+    case cc::AstNodeKind::Return:
         if (Target::op_tail_return(e, x->a)) {
             e->is_reachable = false;
             return;
@@ -1875,7 +1886,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                                    .offset = call->return_slot};
 
                 /* The inline result slot is private until the call finishes. */
-                if (result->op == cc::AstNodeCompoundLiteral &&
+                if (result->op == cc::AstNodeKind::CompoundLiteral &&
                     result->ty == call->return_type &&
                     codegen_type_is_record(c, result->ty) &&
                     !cc::ast_type_qualifiers(result->ty) &&
@@ -1894,7 +1905,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                     if (walk_type_is_in_memory_t<Target>(e,
                                                          call->return_type) &&
                         state->cleanups.size() > call->cleanup_base &&
-                        result->op == cc::AstNodeVariable &&
+                        result->op == cc::AstNodeKind::Variable &&
                         codegen_symbol_is_local_variable(c, result->a)) {
                         int r = walk_value_to_register_t<Target>(e, &v);
                         CodegenLvalue keep = {
@@ -1960,7 +1971,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
 				   itself (clang returns it in place: the cleanups' changes are seen); a
 				   volatile object is read once, into a copy too */
                 if (is_volatile ||
-                    !(ast_node(c, x->a)->op == cc::AstNodeVariable &&
+                    !(ast_node(c, x->a)->op == cc::AstNodeKind::Variable &&
                       codegen_symbol_is_local_variable(c,
                                                        ast_node(c, x->a)->a))) {
                     CodegenLvalue t = {
@@ -2038,7 +2049,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         }
         e->is_reachable = false;
         return;
-    case cc::AstNodeAsm: {
+    case cc::AstNodeKind::Asm: {
         const AstAsmStatement *a = &c->asms[x->a];
         bool empty = a->tmpl && !*c->strs[a->tmpl - 1].s && !a->nout &&
                      !a->nin && !a->go;
@@ -2057,7 +2068,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
         Target::op_asm(e, n);
         return;
     }
-    case cc::AstNodeGotoIndirect: {
+    case cc::AstNodeKind::GotoIndirect: {
         CodegenValue v = walk_value_emit_t<Target>(e, x->a);
 
         Target::op_jumpr(e, walk_value_to_register_t<Target>(e, &v));

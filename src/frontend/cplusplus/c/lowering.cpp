@@ -29,29 +29,29 @@ bool lowering_is_pure(Context *c, uint32_t n, int d)
     if (d > 8)
         return false;
     switch (x->op) {
-    case AstNodeNumber:
-    case AstNodeFloatNumber:
+    case AstNodeKind::Number:
+    case AstNodeKind::FloatNumber:
         return true;
-    case AstNodeBuiltin: {
+    case AstNodeKind::Builtin: {
         Value v{};
 
         return eval(c, n, &v) &&
                (v.kind == ValueKind::Integer || v.kind == ValueKind::Float);
     }
-    case AstNodeVariable:
+    case AstNodeKind::Variable:
         return !(ast_type_qualifiers(x->ty) & AstQualifierVolatile);
-    case AstNodeMember:
-    case AstNodeCast:
-    case AstNodeUnary:
-    case AstNodeDereference:
+    case AstNodeKind::Member:
+    case AstNodeKind::Cast:
+    case AstNodeKind::Unary:
+    case AstNodeKind::Dereference:
         return !(ast_type_qualifiers(x->ty) & AstQualifierVolatile) &&
                lowering_is_pure(c, x->a, d + 1);
-    case AstNodeBinary:
-    case AstNodeIndex:
-    case AstNodeComplex:
-    case AstNodeLogicalAnd:
-    case AstNodeLogicalOr:
-    case AstNodeComma:
+    case AstNodeKind::Binary:
+    case AstNodeKind::Index:
+    case AstNodeKind::Complex:
+    case AstNodeKind::LogicalAnd:
+    case AstNodeKind::LogicalOr:
+    case AstNodeKind::Comma:
         return lowering_is_pure(c, x->a, d + 1) &&
                lowering_is_pure(c, x->b, d + 1);
     default:
@@ -65,7 +65,7 @@ uint32_t lowering_once(Context *c, uint32_t n, uint32_t *pre)
     *pre = 0;
     /* A constant conditional must not acquire an automatic temporary merely
 	   because its selected complex value will be used twice. */
-    if (node_at(c, n)->op == AstNodeConditional &&
+    if (node_at(c, n)->op == AstNodeKind::Conditional &&
         lowering_is_pure(c, node_at(c, n)->a, 0)) {
         Value cv{};
         if (eval(c, node_at(c, n)->a, &cv) &&
@@ -98,17 +98,18 @@ uint32_t lowering_save(Context *c, uint32_t n, uint32_t *pre)
 
     s = symbol_new(c, AstSymbolKind::Variable, 0, t, node_at(c, n)->loc);
     c->syms[s].sc = AstStorageClass::Auto;
-    v = node_new(c, AstNodeVariable, t, node_at(c, n)->loc);
+    v = node_new(c, AstNodeKind::Variable, t, node_at(c, n)->loc);
     node_at(c, v)->a = s;
     node_at(c, v)->flags = AstNodeFlagLvalue;
-    *pre = node_new_operands(c, AstNodeAssign, t, node_at(c, n)->loc, v, n);
+    *pre =
+        node_new_operands(c, AstNodeKind::Assign, t, node_at(c, n)->loc, v, n);
     return v;
 }
 
 uint32_t lowering_sequence(Context *c, uint32_t pre, uint32_t n)
 {
     if (pre) {
-        return node_new_operands(c, AstNodeComma, node_at(c, n)->ty,
+        return node_new_operands(c, AstNodeKind::Comma, node_at(c, n)->ty,
                                  node_at(c, n)->loc, pre, n);
     }
     return n;
@@ -126,7 +127,7 @@ uint32_t condition_scalar(Context *c, uint32_t n, const char *what)
 uint32_t neg(Context *c, uint32_t n)
 {
     uint32_t r =
-        node_new(c, AstNodeUnary, node_at(c, n)->ty, node_at(c, n)->loc);
+        node_new(c, AstNodeKind::Unary, node_at(c, n)->ty, node_at(c, n)->loc);
 
     node_at(c, r)->aux = lex::LexTokenMinus;
     node_at(c, r)->a = n;

@@ -148,7 +148,7 @@ static bool static_assert_is_integer_literal(Context *c, uint32_t e)
     size_t len = 0;
     const char *t = pp::source_text(c->p, r.b, r.e, &len);
 
-    return node_at(c, e)->op == AstNodeNumber && t && len && *t >= '0' &&
+    return node_at(c, e)->op == AstNodeKind::Number && t && len && *t >= '0' &&
            *t <= '9';
 }
 
@@ -158,9 +158,9 @@ static uint32_t static_assert_failed_term(Context *c, uint32_t e)
     for (;;) {
         I128 a = 0;
 
-        while (node_at(c, e)->op == AstNodeCast && !c->span[e].e)
+        while (node_at(c, e)->op == AstNodeKind::Cast && !c->span[e].e)
             e = node_at(c, e)->a;
-        if (node_at(c, e)->op != AstNodeLogicalAnd)
+        if (node_at(c, e)->op != AstNodeKind::LogicalAnd)
             return e;
         if (constant_integer(c, node_at(c, e)->a, &a) && !a) {
             e = node_at(c, e)->a;
@@ -204,9 +204,9 @@ static VCOLD VNOINLINE void static_assert_failure_report(Context *c, uint32_t e,
                                   "'double') and 16 on Arm Linux (binary128)");
         diag::record_emit(pp::diagnostics(c->p), d);
     }
-    while (node_at(c, e)->op == AstNodeCast && !c->span[e].e)
+    while (node_at(c, e)->op == AstNodeKind::Cast && !c->span[e].e)
         e = node_at(c, e)->a;
-    if (node_at(c, e)->op == AstNodeBinary &&
+    if (node_at(c, e)->op == AstNodeKind::Binary &&
         lex::token_is_comparison(node_at(c, e)->aux)) {
         I128 a = 0, b = 0;
 

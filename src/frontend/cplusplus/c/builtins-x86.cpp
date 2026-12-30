@@ -189,7 +189,7 @@ static uint32_t x86_cpu_symbol(Context *c, const char *name, AstQualifiedType t,
     snprintf(padded.data(), sizeof padded - 16, "%s", name);
     uint32_t id = port::intern_copy(padded.data(), strlen(padded.data()));
     uint32_t s = library_implicit_declare(c, id, loc, t);
-    uint32_t n = node_new(c, AstNodeVariable, c->syms[s].ty, loc);
+    uint32_t n = node_new(c, AstNodeKind::Variable, c->syms[s].ty, loc);
     node_at(c, n)->a = s;
     node_at(c, n)->flags = AstNodeFlagLvalue;
     return n;
@@ -209,17 +209,17 @@ uint32_t builtin_x86_cpu_build(Context *c, const Builtin *b, IdList *args,
             c, "__cpu_indicator_init",
             type_function(c, type_basic(AstTypeKind::Void), {}, 0, 0), loc);
         uint32_t call =
-            node_new(c, AstNodeCall, type_basic(AstTypeKind::Void), loc);
+            node_new(c, AstNodeKind::Call, type_basic(AstTypeKind::Void), loc);
         node_at(c, call)->a = conversion_decay(c, fn);
         return call;
     }
     uint32_t m = 0;
     if (args->size() == 1)
         m = (*args)[0];
-    while (m && (node_at(c, m)->op == AstNodeCast ||
-                 node_at(c, m)->op == AstNodeAddress))
+    while (m && (node_at(c, m)->op == AstNodeKind::Cast ||
+                 node_at(c, m)->op == AstNodeKind::Address))
         m = node_at(c, m)->a;
-    if (!m || node_at(c, m)->op != AstNodeString) {
+    if (!m || node_at(c, m)->op != AstNodeKind::String) {
         report_error(c, loc, "expression is not a string literal");
         return node_error_new(c, loc);
     }
@@ -240,7 +240,7 @@ uint32_t builtin_x86_cpu_build(Context *c, const Builtin *b, IdList *args,
     uint32_t table =
         x86_cpu_symbol(c, q->table, type_array(c, word, words, 0), loc);
     uint32_t at = node_new_operands(
-        c, AstNodeIndex, word, loc, conversion_decay(c, table),
+        c, AstNodeKind::Index, word, loc, conversion_decay(c, table),
         node_integer_new(c, q->word, c->t_ptrdiff, loc));
     node_at(c, at)->flags = AstNodeFlagLvalue;
     uint32_t value = node_rvalue(c, at);
@@ -461,15 +461,15 @@ uint32_t builtin_x86_simd_build(Context *c, const Builtin *b, IdList *args,
         AstQualifiedType t = node_at(c, (*args)[i])->ty;
         uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
         c->syms[sym].sc = AstStorageClass::Auto;
-        saved[i] = node_new(c, AstNodeVariable, t, loc);
+        saved[i] = node_new(c, AstNodeKind::Variable, t, loc);
         node_at(c, saved[i])->a = sym;
         node_at(c, saved[i])->flags = AstNodeFlagLvalue;
-        pre[i] =
-            node_new_operands(c, AstNodeAssign, t, loc, saved[i], (*args)[i]);
+        pre[i] = node_new_operands(c, AstNodeKind::Assign, t, loc, saved[i],
+                                   (*args)[i]);
     }
     uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, vt, loc);
     c->syms[sym].sc = AstStorageClass::Auto;
-    uint32_t out = node_new(c, AstNodeVariable, vt, loc);
+    uint32_t out = node_new(c, AstNodeKind::Variable, vt, loc);
     node_at(c, out)->a = sym;
     node_at(c, out)->flags = AstNodeFlagLvalue;
     uint32_t result = cast_insert(c, node_rvalue(c, out), rt, AstCastKind::Nop);
@@ -521,7 +521,7 @@ uint32_t builtin_x86_simd_build(Context *c, const Builtin *b, IdList *args,
         }
         uint32_t dst = builtin_vector_lane(c, out, et, i, loc);
         result = lowering_sequence(
-            c, node_new_operands(c, AstNodeAssign, et, loc, dst, value),
+            c, node_new_operands(c, AstNodeKind::Assign, et, loc, dst, value),
             result);
     }
     return lowering_sequence(c, pre[0], lowering_sequence(c, pre[1], result));

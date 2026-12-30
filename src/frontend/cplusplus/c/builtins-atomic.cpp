@@ -377,10 +377,10 @@ uint32_t builtin_atomic_lock_free_apply(Context *c, const Builtin *b,
         }
     }
     uint32_t address = pointer;
-    while (node_at(c, address)->op == AstNodeCast)
+    while (node_at(c, address)->op == AstNodeKind::Cast)
         address = node_at(c, address)->a;
-    if (node_at(c, address)->op == AstNodeAddress &&
-        node_at(c, node_at(c, address)->a)->op == AstNodeMember) {
+    if (node_at(c, address)->op == AstNodeKind::Address &&
+        node_at(c, node_at(c, address)->a)->op == AstNodeKind::Member) {
         const Node *member = node_at(c, node_at(c, address)->a);
         uint64_t member_align = c->types.tags[member->b].f[member->c].align;
         common::keep_min(alignment, member_align);
