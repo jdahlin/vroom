@@ -661,7 +661,7 @@ TemplateRules::deduced_specialization(Template of,
         return convert.failure();
     if (!*convert)
         return Optional<Function>();
-    auto valid = obligations_hold(of, deduced, found.span());
+    auto valid = obligations_hold(of, found.span());
     if (!valid)
         return valid.failure();
     if (!*valid)
@@ -751,15 +751,12 @@ Analysed<bool> TemplateRules::pack_declaration_valid(
 }
 
 /* [temp.deduct]/8: the alias arguments the signature leaves out, with the
-   arguments in place; a default template argument's when it is used */
+   arguments in place.  (a default template argument's were asked when it
+   was made: argument_found()) */
 Analysed<bool>
 TemplateRules::obligations_hold(Template of,
-                                const ScratchFrame<Deduced> &deduced,
                                 CheckedSpan<const TemplateArgument> arguments)
 {
-    OwnedArray<bool> defaulted;
-    for (Deduced d : deduced)
-        defaulted.append(!d.found);
     /* [expr.prim.this]/2: `this` in a member function's trailing return type */
     Optional<Class> in;
     if (auto owner = of.scope().owner())
@@ -769,9 +766,7 @@ TemplateRules::obligations_hold(Template of,
         if (auto function = pattern->as_function())
             object = object_of_declaration(in, *function);
     DeclaratorScope declared_in(context, of.scope(), object);
-    return obligations_of_use(
-        of, arguments, of.where(),
-        {.defaults = {defaulted.data(), defaulted.size()}});
+    return obligations_of_use(of, arguments, of.where(), {});
 }
 
 /* [temp.explicit]/6, [basic.link]: a function returning `type` with the
@@ -793,28 +788,27 @@ static bool of_types(Type type, ParameterList parameters,
     return true;
 }
 
-Analysed<Optional<Function>> TemplateRules::declared_specialization(
+bool TemplateRules::deduced_from_declaration(
     Template of, Optional<Type> returns, ParameterList declared,
     CheckedSpan<const TemplateArgument> specified,
-    Optional<SpecializationDeclared> own)
+    ScratchFrame<Deduced> &deduced)
 {
     Optional<Declaration> pattern = of.pattern();
     if (!pattern || !pattern->as_function())
-        return Optional<Function>();
+        return false;
     Function function = *pattern->as_function();
     ParameterList parameters = function.parameters();
     if (parameters.variadic() != declared.variadic())
-        return Optional<Function>();
+        return false;
     /* [dcl.spec.auto]/13: "Redeclarations or specializations of a function
        or function template with a declared return type that uses a
        placeholder type shall also use that placeholder, not a deduced
        type." */
     if (returns && function.declared_return_type().has_placeholder() !=
                        returns->has_placeholder())
-        return Optional<Function>();
-    ScratchFrame<Deduced> deduced(context.scratch);
+        return false;
     if (!specified_arguments(of, specified, deduced))
-        return Optional<Function>();
+        return false;
     depth = of.depth();
     /* [temp.deduct.decl]/1: "P is the type of the function template being
        considered as a potential match and A is ... the function type from
@@ -831,11 +825,20 @@ Analysed<Optional<Function>> TemplateRules::declared_specialization(
     bool specified_all = !of.first_pack();
     for (Deduced d : deduced)
         specified_all = specified_all && d.found;
-    if (!specified_all &&
-        (!deduce_list({ps.data(), ps.size()}, {as.data(), as.size()}, deduced,
-                      true) ||
-         (returns && !function.return_type().has_placeholder() &&
-          !deduce_type(function.return_type(), *returns, deduced))))
+    return specified_all ||
+           (deduce_list({ps.data(), ps.size()}, {as.data(), as.size()}, deduced,
+                        true) &&
+            (!returns || function.return_type().has_placeholder() ||
+             deduce_type(function.return_type(), *returns, deduced)));
+}
+
+Analysed<Optional<Function>> TemplateRules::declared_specialization(
+    Template of, Optional<Type> returns, ParameterList declared,
+    CheckedSpan<const TemplateArgument> specified,
+    Optional<SpecializationDeclared> own)
+{
+    ScratchFrame<Deduced> deduced(context.scratch);
+    if (!deduced_from_declaration(of, returns, declared, specified, deduced))
         return Optional<Function>();
     if (own) {
         SpecializationDeclared typed = *own;

@@ -234,6 +234,14 @@ class TemplateRules
        specializations; whether the last specialization's were */
     bool constraints_later = false;
     bool constraints_undecided = false;
+    /* [temp.deduct.decl]: whether `of`'s arguments are deduced, into
+       `deduced`, from a declaration of these types that names one of its
+       specializations.  (nothing is made: one they are not deduced for is not
+       the template named) */
+    bool deduced_from_declaration(Template of, Optional<Type> returns,
+                                  ParameterList declared,
+                                  CheckedSpan<const TemplateArgument> specified,
+                                  ScratchFrame<Deduced> &deduced);
     /* [temp.deduct.decl]/1: the specialization of `of` a declaration of
        return type `returns` and parameters `declared` names, its
        arguments deduced from the declaration's types (none: no match; no
@@ -797,7 +805,7 @@ class TemplateRules
     TemplateArgument adjusted_parameter(TemplateArgument p,
                                         const TemplateArgument &a);
     Analysed<bool>
-    obligations_hold(Template of, const ScratchFrame<Deduced> &deduced,
+    obligations_hold(Template of,
                      CheckedSpan<const TemplateArgument> arguments);
     /* [temp.deduct.call]/10: each argument of a parameter of a
        non-dependent type converts to it: those whose conversion may be

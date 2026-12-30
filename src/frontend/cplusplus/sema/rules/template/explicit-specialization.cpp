@@ -1149,9 +1149,18 @@ SpecializationRules::named_specialization(
     OwnedArray<Template> left;
     for (Declaration d : found) {
         auto t = d.as_template();
-        if (t && t->templated() == DeclarationKind::Function &&
-            (!here || in_namespace_of(*here, *t)))
-            left.append(*t);
+        if (!t || t->templated() != DeclarationKind::Function ||
+            (here && !in_namespace_of(*here, *t)))
+            continue;
+        /* OPTIMIZATION: one the declared type does not fit is not ordered
+           among the others: that is two deductions for each of them, and
+           <ostream> names a specialization of some thirty operator<< */
+        ScratchFrame<Deduced> deduced(context.scratch);
+        if (!specified && !made_arguments &&
+            !templates.deduced_from_declaration(*t, meaning.type, declared, {},
+                                                deduced))
+            continue;
+        left.append(*t);
     }
     /* [temp.deduct.decl]/2: of several that match, the one partial ordering
        selects: the most specialized are tried first, and after a match only

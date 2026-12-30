@@ -807,10 +807,10 @@ bool Expression::is_value_dependent() const
         break;
     }
     /* /1: "if any subexpression is value-dependent" */
-    bool dependent = false;
     for (Expression operand : operands())
-        dependent = dependent || operand.is_value_dependent();
-    return dependent;
+        if (operand.is_value_dependent())
+            return true;
+    return false;
 }
 
 bool Expression::is_implicit_construction() const
