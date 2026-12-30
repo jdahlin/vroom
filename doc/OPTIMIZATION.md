@@ -124,6 +124,8 @@ Most passes start here ("The passes" below).  Besides them:
   costs 5 and its arguments, and what the copy saves is taken off: the call, its
   arguments, and the loads and stores of the caller's variables whose addresses it
   passes.
+  A static function called once is taken in whatever its size, but not at a cold call
+  of a caller that may be inlined itself (a cost of 200 at most).
   A function that calls itself takes copies with 1024 bytes of objects together at
   most, for its frame is there once a level (LLVM's
   `recursive-inline-max-stacksize`).
@@ -174,7 +176,7 @@ last unmarked one changed the function.
 | `null-checks` | `-O1` | a compare with null of a pointer that was read or written through before is known |
 | `narrow-parameters`, `simplify-narrowed`* | `-O1` | a loop's 64-bit value that needs only 32 |
 | `switch-values` | `-O1` | a switch that only chooses values is a range check and arithmetic, or a load from a table of constants |
-| `thread-branches`, `condition-merge` | `-O1` | a branch that the way to it decides, by a constant (also through up to 32 blocks that only hand values on) or by an earlier branch, is not made there, with a copy of up to 8 instructions in front of it; then `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`) |
+| `thread-branches`, `condition-merge` | `-O1` | a branch that the way to it decides, by a constant (also through up to 32 blocks that only hand values on) or by an earlier branch, is not made there, with a copy of up to 8 instructions in front of it; then `a && b`, `a \|\| b` as one compare chain (arm64: `ccmp`), and two compares of an integer with constants that hold for one interval as one (`c >= '0' && c <= '9'`: `c - '0' < 10`) |
 | `unread-stores` | `-O1` | a store to a frame slot whose bytes no path from it reads goes; slots of at most 64 bytes |
 | `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`), a clamp both of its choices, `a < b && c < d` of floats one value; `bit ? -x : x` of floats the bit xor'ed into the sign (x86-64); not a choice of where the next round of a loop loads from |
 | `unroll-converted`, `simplify-unrolled`*, `unroll-folded`*, `simplify-folded`* | `-O1` | unrolling of loops if-conversion made straight |

@@ -15,6 +15,10 @@
  * the two branches are: `x > c || x < -c` is fabs(x) > c, `x <= c && x >= -c` fabs(x) <= c (LLVM's
  * InstCombine).  A NaN fails all four.
  *
+ * So are two compares of an integer with constants, where the numbers for which both hold (or one does)
+ * are one interval: `c >= '0' && c <= '9'` is c - '0' < 10 as unsigned, `n == 0 || n > 512` n - 1 >= 512
+ * (InstCombine's foldAndOrOfICmps).
+ *
  * Behind thread-branches, which takes out the branches that a constant or an earlier branch decides.
  *
  * On VIR an edge with arguments goes through a block of its own (rule C4): "O" and "X" are the
@@ -25,7 +29,9 @@
  * Rounds on the editing layer (vir/edit.h): each joins what it can without two joins touching
  * one block, then canon, until none is left.
  */
+#include <algorithm>
 #include <array>
+#include <utility>
 #include "../vir-internal.h"
 #include "vir/alias.h"
 #include "vir/edit.h"
@@ -233,10 +239,168 @@ ConstantCompare magnitude_compare(const vir::Function *f, uint32_t c1,
     return above;
 }
 
+constexpr std::array<uint8_t, 10> inverse = {1, 0, 5, 4, 3, 2, 9, 8, 7, 6};
+
+/* the numbers low, low + 1, ... of a type, `size` of them, past the largest on from 0; size 0: not one
+   interval, or it holds none or all */
+struct Interval {
+    uint64_t low = 0, size = 0;
+};
+
+/* the numbers for which `icmp condition x, k` holds; mask: the type's largest */
+Interval interval_of(vir::IntCondition condition, uint64_t k, uint64_t mask)
+{
+    using enum vir::IntCondition;
+    /* the smallest number of the order */
+    uint64_t least = 0;
+    if (condition >= Slt && condition <= Sge)
+        least = mask / 2 + 1;
+    Interval interval = {};
+
+    switch (condition) {
+    case Eq:
+        interval = {.low = k, .size = 1};
+        break;
+    case Ne:
+        interval = {.low = k + 1, .size = mask};
+        break;
+    case Slt:
+    case Ult:
+        interval = {.low = least, .size = k - least};
+        break;
+    case Sle:
+    case Ule:
+        interval = {.low = least, .size = k + 1 - least};
+        break;
+    case Sgt:
+    case Ugt:
+        interval = {.low = k + 1, .size = least - (k + 1)};
+        break;
+    case Sge:
+    case Uge:
+        interval = {.low = k, .size = least - k};
+        break;
+    }
+    interval.low &= mask;
+    interval.size &= mask;
+    return interval;
+}
+
+Interval intersection(Interval a, Interval b, uint64_t mask)
+{
+    /* (as if a began at 0) */
+    const uint64_t from = (b.low - a.low) & mask;
+    const bool wraps = b.size - 1 > mask - from;
+
+    if (!a.size || !b.size)
+        return {};
+    if (from < a.size) {
+        /* (one that wraps comes to a's beginning again: two intervals) */
+        if (wraps)
+            return {};
+        return {.low = b.low, .size = std::min(a.size - from, b.size)};
+    }
+    if (!wraps)
+        return {};
+    return {.low = a.low, .size = std::min(a.size, b.size - 1 - (mask - from))};
+}
+
+/* `value - low` compared with a constant; value 0: none */
+struct IntervalCompare {
+    uint32_t value = 0;
+    uint64_t low = 0, constant = 0;
+    vir::IntCondition condition = vir::IntCondition::Eq;
+};
+
+/* c1 and c2 (c1 or c2: either), c2 inverted first when `flip`, as one compare */
+IntervalCompare interval_compare(const vir::Function *f, uint32_t c1,
+                                 uint32_t c2, bool either, bool flip)
+{
+    using enum vir::IntCondition;
+    const vir::Insn &first = f->insns[c1], &second = f->insns[c2];
+    int64_t k1 = 0, k2 = 0;
+
+    if (first.op != vir::Op::Icmp || second.op != vir::Op::Icmp ||
+        first.a != second.a || !vir::alias::signed_constant(f, first.b, &k1) ||
+        !vir::alias::signed_constant(f, second.b, &k2))
+        return {};
+    const vir::Type type = f->insns[first.a].type;
+    if (type != vir::Type::I32 && type != vir::Type::I64)
+        return {};
+    const uint64_t mask = ~uint64_t{0} >> (64 - 8 * vir::type_size(type));
+    vir::IntCondition one = vir::int_condition(&first),
+                      other = vir::int_condition(&second);
+    if (flip)
+        other = vir::int_condition_inverted(other);
+    if (either) {
+        /* (not a and not b: the numbers for which neither holds) */
+        one = vir::int_condition_inverted(one);
+        other = vir::int_condition_inverted(other);
+    }
+    const Interval interval = intersection(
+        interval_of(one, static_cast<uint64_t>(k1) & mask, mask),
+        interval_of(other, static_cast<uint64_t>(k2) & mask, mask), mask);
+    if (!interval.size)
+        return {};
+    const uint64_t sign = mask / 2 + 1,
+                   end = (interval.low + interval.size) & mask;
+    IntervalCompare compare = {.value = first.a};
+    if (interval.size == 1) {
+        compare.constant = interval.low;
+    } else if (interval.size == mask) {
+        compare.constant = end;
+        compare.condition = Ne;
+    } else if (!interval.low || interval.low == sign) {
+        compare.constant = end;
+        compare.condition = interval.low ? Slt : Ult;
+    } else if (!end || end == sign) {
+        compare.constant = interval.low;
+        compare.condition = end ? Sge : Uge;
+    } else if (interval.size > mask / 2) {
+        /* (the others are fewer: two numbers, not all but two) */
+        compare.low = end;
+        compare.constant = (0 - interval.size) & mask;
+        compare.condition = Uge;
+    } else {
+        compare.low = interval.low;
+        compare.constant = interval.size;
+        compare.condition = Ult;
+    }
+    if (either)
+        compare.condition = vir::int_condition_inverted(compare.condition);
+    return compare;
+}
+
+uint32_t integer_make(vir::Editor &ed, vir::Type type, uint64_t k, uint32_t at)
+{
+    return ed.insert(vir::Insn{.op = vir::Op::Iconst,
+                               .type = type,
+                               .b = static_cast<uint32_t>(k),
+                               .c = static_cast<uint32_t>(k >> 32)},
+                     at);
+}
+
+/* the likelihood of the branch that takes the place of two to `o`, of which the first goes to it on its
+   side c (b: first_on_b) and the second likewise: as likely as either says, unlikely if both say so.
+   As seen from o: Likely, Unlikely or 0 */
+uint32_t likelihood_joined(const vir::Insn &first, bool first_on_b,
+                           const vir::Insn &second, bool second_on_b)
+{
+    constexpr uint32_t HINTS =
+        vir::VirInsnFlagLikely | vir::VirInsnFlagUnlikely;
+    uint32_t one = first.flags & HINTS, other = second.flags & HINTS;
+
+    if (one && !first_on_b)
+        one ^= HINTS;
+    if (other && !second_on_b)
+        other ^= HINTS;
+    if (one == vir::VirInsnFlagLikely || other == vir::VirInsnFlagLikely)
+        return vir::VirInsnFlagLikely;
+    return one & other;
+}
+
 bool Pass::join_round()
 {
-    static constexpr std::array<uint8_t, 10> inverse = {1, 0, 5, 4, 3,
-                                                        2, 9, 8, 7, 6};
     uint32_t n = f->block_count, *touched = vir::context_get()->bs[0];
     vir::Editor ed(f);
     bool any = false;
@@ -280,9 +444,12 @@ bool Pass::join_round()
             ConstantCompare magnitude = {};
             if (!flip)
                 magnitude = magnitude_compare(f, c1, c2, onfalse);
-            if (ctx->ccmp == 2 && !magnitude.value)
+            const IntervalCompare interval =
+                interval_compare(f, c1, c2, onfalse, flip);
+            const bool is_one = magnitude.value || interval.value;
+            if (ctx->ccmp == 2 && !is_one)
                 continue;
-            if (ctx->ccmp == 0 && !magnitude.value) {
+            if (ctx->ccmp == 0 && !is_one) {
                 /* only where if-conversion can follow: X's edge an empty arm into O, or
                    both into one block.  Joining a plain branch pair costs the second compare
                    whenever the first decided alone (sqlite, all: +0.4 % instructions, cycles
@@ -304,13 +471,13 @@ bool Pass::join_round()
             if (blocks[s].parameter_count || se - sb != 1 || sb != c2 ||
                 uses[c2] != 1)
                 continue;
-            if (!magnitude.value && (f->insns[c2].op != vir::Op::Icmp ||
-                                     is_zero_test(c2) || !is_chainable(c1, b)))
+            if (!is_one && (f->insns[c2].op != vir::Op::Icmp ||
+                            is_zero_test(c2) || !is_chainable(c1, b)))
                 continue;
             /* c1 is b's last instruction, or a compare that can move there */
             uint32_t bb = 0, be = 0;
             block_body(f, b, &bb, &be);
-            if (!magnitude.value && (be == bb || be - 1 != c1) &&
+            if (!is_one && (be == bb || be - 1 != c1) &&
                 f->insns[c1].op != vir::Op::Icmp)
                 continue;
             /* O's parameters take the same values from b and from S */
@@ -325,6 +492,10 @@ bool Pass::join_round()
                     continue;
             }
             /* b: c1 last, c2 after it, then the and/or, then one brif */
+            uint32_t hint = likelihood_joined(
+                f->insns[t], onfalse, f->insns[ts], f->insns[ts].b == se_xe);
+            if (hint && !onfalse)
+                hint ^= vir::VirInsnFlagLikely | vir::VirInsnFlagUnlikely;
             uint32_t first = blocks[b].first;
             ed.block_restart(b);
             uint32_t j = 0;
@@ -344,6 +515,28 @@ bool Pass::join_round()
                                         .a = size,
                                         .b = magnitude.constant},
                               t);
+            } else if (interval.value) {
+                for (uint32_t q = first; q < be; q++)
+                    ed.copy(q);
+                ed.debug_values_none(s, true);
+                const vir::Type type = f->insns[interval.value].type;
+                uint32_t value = interval.value;
+                if (interval.low)
+                    value = ed.insert(
+                        vir::Insn{.op = vir::Op::Sub,
+                                  .type = type,
+                                  .a = value,
+                                  .b = integer_make(ed, type, interval.low, t)},
+                        t);
+                j = ed.insert(
+                    vir::Insn{.op = vir::Op::Icmp,
+                              .type = vir::Type::I32,
+                              .flags = static_cast<uint16_t>(
+                                  std::to_underlying(interval.condition)),
+                              .a = value,
+                              .b =
+                                  integer_make(ed, type, interval.constant, t)},
+                    t);
             } else {
                 for (uint32_t q = first; q < be; q++)
                     if (q != c1)
@@ -364,8 +557,10 @@ bool Pass::join_round()
                         .op = join, .type = vir::Type::I32, .a = c1, .b = c2},
                     t);
             }
-            vir::Insn brif{
-                .op = vir::Op::Brif, .type = vir::Type::Void, .a = j};
+            vir::Insn brif{.op = vir::Op::Brif,
+                           .type = vir::Type::Void,
+                           .flags = static_cast<uint16_t>(hint),
+                           .a = j};
             if (onfalse)
                 brif.b = oe_value, brif.c = xe;
             else
