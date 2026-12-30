@@ -921,7 +921,9 @@ static bool pe_write_run()
     }
     /* build id and time stamps */
     uint32_t timestamp = 0;
-    if (cfg.insert_timestamp) {
+    if (cfg.insert_timestamp && pe_host) {
+        timestamp = static_cast<uint32_t>(pe_host->time);
+    } else if (cfg.insert_timestamp) {
         const char *e = getenv("SOURCE_DATE_EPOCH");
         if (e) {
             uint64_t v = 0;

@@ -1,0 +1,3 @@
+vtest-expect exit=0
+Dl Dlmove ~Dl T3 move3 ~3 |T4 move4 ~4 move4 ~4 |T5 move5 ~5 |T6 move6 ~6 move6 ~6 |T1 T2 copy1 ~2 ~1 move1 ~1 |T7 move7 ~7 ~7 |T8 move8 ~8 ~8 |T9 move9 ~9 |T10 ~10 T11 ~11 |T12 move12 ~12 |T13 |T20 move20 ~20 |T21 move21 ~21 T22 |T30 move30 T31 move31 ~31 ~30 |T40 move40 ~40 move40 ~40 |T40 move40 ~40 move40 ~40 T50 move50 T51 move51 ~51 ~50 |T60 move60 ~60 move60 ~60 ~60 |T70 move70 move70 ~70 ~70 |T80 move80 ~80 move80 ~80 move80 ~80 |T90 move90 ~90 =90 ~90 T91 move91 ~91 move91 ~91 T92 move92 ~92 move92 ~92 |T93 move93 ~93 copy93 c ~93 ~93 3
+~92 ~91 ~80 ~70 ~51 ~50 ~40 ~40 ~31 ~30 ~22 ~21 ~20 ~13 ~12 ~9 ~1 ~6 ~5 ~4 ~90 ~Dl 

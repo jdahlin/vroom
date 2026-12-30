@@ -1,5 +1,4 @@
 //% skip when=os:emscripten why=WebAssembly has no return address (__builtin_return_address is 0)
-//% flags -fvir-cxx=only
 /* builtins the direct builder makes: the stack frame's, subtraction with
    borrow, bit_ceil, floating classification, atomics of pointers */
 typedef __SIZE_TYPE__ size_t;

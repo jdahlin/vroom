@@ -12,7 +12,7 @@ cd src && cmake --preset vcc && cmake --build --preset vcc -j 8
 
 `v++` is clang-compatible: `-c` compiles; an invocation with inputs and no
 `-c`/`-S`/`-E` compiles its sources and links with vlink on clang's GNU
-toolchain line (`driver/link-linux.cpp`; MinGW: `driver/link-mingw.cpp`).
+toolchain line (`vroom/toolchain-linux.cpp`; MinGW: `vroom/toolchain-mingw.cpp`).
 Called as `clang++` or `v++` it adds the C++ library (`-nostdlib++` drops it).
 
 ## 2. Point vcpkg at v++ (done in packages/: triplets, toolchain, overlay ports, `vtest --tests --preset packages`)

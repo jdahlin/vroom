@@ -3,7 +3,7 @@
 // a call there is not replaced by a body larger than the call.
 // ROW: none
 // TARGETS: x64 a64
-// FLAGS: -fvir-cxx=only
+// FLAGS:
 // COUNT: _Z9attributei: cold: 1
 // COUNT: _Z9otherwisei: cold: 1
 // COUNT: _Z8expectedi: cold: 1

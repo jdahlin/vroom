@@ -28,6 +28,12 @@
 namespace port
 {
 
+/* the process's environment: "NAME=value" each, then a null */
+inline char **process_environment()
+{
+    return environ;
+}
+
 inline int process_run(const char *path, char *const *argv)
 {
     pid_t pid = 0;

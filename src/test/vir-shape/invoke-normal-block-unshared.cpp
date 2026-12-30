@@ -5,7 +5,7 @@
 // join of the if/else chain then also reached.
 // ROW: none
 // TARGETS: x64 a64
-// FLAGS: -fvir-cxx=only -fexceptions
+// FLAGS: -fexceptions
 // CHECK: _Z3runPii: invoke
 struct D {
     int *where;

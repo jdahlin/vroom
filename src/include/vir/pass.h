@@ -204,8 +204,9 @@ struct PassContext {
     /* its bytes when it is a scalar variable, else 0; NULL: not known */
     uint64_t (*symbol_size)(const void *data, uint32_t ref);
     const void *symbol_data;
-    bool minimum_size;  /* -Oz: the shorter code, not the faster */
-    bool pointers_wrap; /* -fwrapv: a pointer plus a constant may be anywhere */
+    bool minimum_size; /* -Oz: the shorter code, not the faster */
+    bool
+        pointers_wrap; /* -fwrapv-pointer: a pointer plus a constant may be anywhere */
     const vir::SimplifyHost
         *simplify_host; /* the compiler's answers; NULL none */
     /* -fvir-bisect-limit=N (clang's -opt-bisect-limit): a pass that offers items asks bisect_item for each;

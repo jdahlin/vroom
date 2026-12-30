@@ -1,6 +1,5 @@
 // [class.copy.elision]/1.1 a returned variable in an inner block of a class
 // with a destructor: destroyed when the block is left without the return
-//% flags -fvir-cxx=only
 static int live, destroyed;
 
 struct Guard {

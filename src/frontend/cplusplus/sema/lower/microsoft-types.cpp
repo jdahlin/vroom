@@ -26,14 +26,16 @@ void MicrosoftMangler::qualifiers(CvQualifiers cv, bool member)
     std::string_view letters = "ABCD";
     if (member)
         letters = "QRST";
-    text(letters.substr(size_t{cv.const_} | size_t{cv.volatile_} << 1, 1));
+    letters.remove_prefix(size_t{cv.const_} | size_t{cv.volatile_} << 1);
+    text({letters.data(), 1});
 }
 
 /* [msvc.cv]: a pointer's letter, by its own const and volatile */
 void MicrosoftMangler::pointer_letter(CvQualifiers cv)
 {
-    constexpr std::string_view letters = "PQRS";
-    text(letters.substr(size_t{cv.const_} | size_t{cv.volatile_} << 1, 1));
+    std::string_view letters = "PQRS";
+    letters.remove_prefix(size_t{cv.const_} | size_t{cv.volatile_} << 1);
+    text({letters.data(), 1});
 }
 
 /* E of a 64-bit pointer (none before a function or of a __ptr32 one), I of a restrict one, F
@@ -352,12 +354,12 @@ void MicrosoftMangler::compound_type(Type written)
     }
     /* [ext:gnu_complex], [ext:clang_atomic]: templates of clang's own */
     Optional<Type> element;
-    std::string_view of = "?$_Complex@";
+    std::string_view of = "_Complex";
     if (auto complex = written.as_complex())
         element = complex->part();
     if (auto atomic = written.as_atomic()) {
         element = atomic->value();
-        of = "?$_Atomic@";
+        of = "_Atomic";
     }
     if (!element) {
         refuse("msvc.named", "this type in a Microsoft name");
@@ -368,7 +370,7 @@ void MicrosoftMangler::compound_type(Type written)
         Restore<common::Buffer *> apart(out, made.get());
         Restore<References> own(references, References{});
         text("?$");
-        source_name(of.substr(2, of.size() - 3));
+        source_name(of);
         type(*element, Qualified::Escape);
     }
     artificial_type("U", {made.data(), made.size()}, true);

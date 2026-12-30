@@ -181,6 +181,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
             ge = sm;
         }
     }
+    vir::alloc_value_blocks_build(a);
     alloc_webs_build(a);
     if (!vir::alloc_liveness_sweep(a)) {
         if (a->failed)

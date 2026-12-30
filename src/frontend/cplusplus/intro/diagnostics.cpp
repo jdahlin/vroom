@@ -15,6 +15,7 @@
  */
 module;
 
+#include <string_view>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -38,40 +39,42 @@ const DiagnosticDescription &description(DiagnosticId id)
     return diagnostic_descriptions[std::to_underlying(id)];
 }
 
-Optional<const DiagnosticGroupDescription &> find_group(const char *name,
-                                                        size_t length)
+/* clang's -Weverything: every warning group, and no group itself */
+constexpr std::string_view every_group = "everything";
+
+/* the group with this name, its row found */
+WarningGroup warning_group(std::string_view name)
 {
-    for (const auto &g : diagnostic_groups)
-        if (strlen(g.name) == length && !memcmp(g.name, name, length))
-            return g;
-    return none_value;
+    size_t first = 0, end = diagnostic_groups.size();
+    while (first < end) {
+        size_t middle = (first + end) / 2;
+        int order = name.compare(diagnostic_groups[middle].name);
+        if (!order)
+            return {.name = diagnostic_groups[middle].name,
+                    .row = static_cast<uint16_t>(middle)};
+        if (order < 0)
+            end = middle;
+        else
+            first = middle + 1;
+    }
+    return {.name = name, .row = none_value};
 }
 
-/* whether -W<setting> reaches group: the group itself or one of its
+/* whether -W<setting> reaches `group`: the group itself or one of its
    subgroups, transitively (-Wall reaches -Wcomment through -Wmost) */
-bool group_reaches(const char *setting, size_t length, const char *group,
-                   unsigned depth)
+bool group_reaches(const WarningGroup &setting, const WarningGroup &group)
 {
-    /* -Weverything: every warning group */
-    if (length == 10 && !memcmp(setting, "everything", 10))
-        return true;
-    if (strlen(group) == length && !memcmp(setting, group, length))
-        return true;
-    Optional<const DiagnosticGroupDescription &> g =
-        find_group(setting, length);
-    if (!g || depth > 16)
+    if (!setting.row)
+        return setting.name == every_group ||
+               (!group.row && setting.name == group.name);
+    if (!group.row)
         return false;
-    for (const char *s = g->subgroups; *s;) {
-        const char *e = strchr(s, ' ');
-        size_t n = strlen(s);
-        if (e)
-            n = static_cast<size_t>(e - s);
-        if (group_reaches(s, n, group, depth + 1))
+    if (*setting.row == *group.row)
+        return true;
+    const DiagnosticGroupDescription &g = diagnostic_groups[*setting.row];
+    for (uint32_t i = 0; i < g.member_count; i++)
+        if (diagnostic_group_members[g.first_member + i] == *group.row)
             return true;
-        s += n;
-        if (e)
-            s++;
-    }
     return false;
 }
 
@@ -79,7 +82,7 @@ bool group_reaches(const char *setting, size_t length, const char *group,
 
 bool diagnostic_group_exists(const char *name)
 {
-    return static_cast<bool>(find_group(name, strlen(name)));
+    return warning_group(name).row.has_value();
 }
 
 const char *diagnostic_group(DiagnosticId id)
@@ -87,35 +90,22 @@ const char *diagnostic_group(DiagnosticId id)
     return description(id).nature.group;
 }
 
-bool DiagnosticOptions::parse(const char *argument)
+void DiagnosticOptions::add(const diag::WarningChoice &choice)
 {
+    using diag::WarningState;
     group_outcome = {};
-    if (!strcmp(argument, "-pedantic") || !strcmp(argument, "-Wpedantic"))
+    const bool is_error = choice.state == WarningState::Error;
+    if (choice.group.empty() &&
+        (is_error || choice.state == WarningState::NotError))
+        warnings_as_errors = is_error;
+    else if (choice.group == "pedantic" && choice.state == WarningState::On)
         pedantic = true;
-    else if (!strcmp(argument, "-pedantic-errors"))
-        pedantic = pedantic_errors = true;
-    else if (!strcmp(argument, "-Werror"))
-        warnings_as_errors = true;
-    else if (!strcmp(argument, "-Wno-error"))
-        warnings_as_errors = false;
-    else if (!strcmp(argument, "-w"))
-        no_warnings = true;
-    else if (!strncmp(argument, "-Werror=", 8))
+    /* (-Wformat=2: a group with a value is none of these) */
+    else if (choice.state != WarningState::On || !choice.group.contains('='))
         group_settings.append(
-            {.group = argument + 8, .enabled = true, .error = 1});
-    else if (!strncmp(argument, "-Wno-error=", 11))
-        group_settings.append(
-            {.group = argument + 11, .enabled = true, .error = -1});
-    else if (!strncmp(argument, "-Wno-", 5))
-        group_settings.append(
-            {.group = argument + 5, .enabled = false, .error = 0});
-    else if (!strncmp(argument, "-W", 2) && argument[2] &&
-             !strchr(argument, '='))
-        group_settings.append(
-            {.group = argument + 2, .enabled = true, .error = 0});
-    else
-        return false;
-    return true;
+            {.group = warning_group(choice.group.empty() ? every_group
+                                                         : choice.group),
+             .state = choice.state});
 }
 
 DiagnosticSeverity DiagnosticOptions::severity(DiagnosticId id) const
@@ -155,19 +145,22 @@ DiagnosticSeverity DiagnosticOptions::severity(const DiagnosticNature &d,
         explicit_setting = (outcome >> 4) & 1;
         error = ((outcome >> 5) & 3) - 1;
     } else {
+        WarningGroup group{};
+        if (!group_settings.empty())
+            group = warning_group(d.group);
         /* (one of no group: -Wno-everything's too) */
         for (const GroupSetting &setting : group_settings)
-            if (group_reaches(setting.group, strlen(setting.group), d.group,
-                              0)) {
-                if (setting.error) {
+            if (group_reaches(setting.group, group)) {
+                if (setting.state == diag::WarningState::Error ||
+                    setting.state == diag::WarningState::NotError) {
                     /* -Werror=x also enables x; -Wno-error=x only demotes */
-                    error = setting.error;
+                    error = setting.state == diag::WarningState::Error ? 1 : -1;
                     if (error > 0 && s == DiagnosticSeverity::Ignored)
                         s = DiagnosticSeverity::Warning;
                     continue;
                 }
                 explicit_setting = true;
-                if (!setting.enabled)
+                if (setting.state == diag::WarningState::Off)
                     s = DiagnosticSeverity::Ignored;
                 else if (s == DiagnosticSeverity::Ignored)
                     s = DiagnosticSeverity::Warning;
@@ -241,12 +234,13 @@ void DiagnosticConsumer::record_mapping_event(MappingEvent::Op op,
 bool DiagnosticConsumer::map_group(const char *group,
                                    DiagnosticSeverity severity)
 {
-    if ((!find_group(group, strlen(group)) && strcmp(group, "everything")) ||
-        strlen(group) >= 64)
-        return false;
-    GroupMapping m{};
-    memcpy(m.group, group, strlen(group));
-    m.severity = severity;
+    /* (the mapping outlives the pragma's text: its name is the table's) */
+    GroupMapping m{.group = warning_group(group), .severity = severity};
+    if (!m.group.row) {
+        if (group != every_group)
+            return false;
+        m.group.name = every_group;
+    }
     record_mapping_event(MappingEvent::Op::Map, m);
     mappings.append(m);
     mappings_version++;
@@ -353,10 +347,10 @@ DiagnosticSeverity DiagnosticConsumer::mapped_severity(
     const OwnedArray<GroupMapping> &in_effect) const
 {
     /* the latest #pragma diagnostic that reaches the diagnostic's group */
-    if (severity != DiagnosticSeverity::Note)
+    if (severity != DiagnosticSeverity::Note && !in_effect.empty()) {
+        const WarningGroup group = warning_group(d.group);
         for (size_t i = in_effect.size(); i-- > 0;)
-            if (group_reaches(in_effect[i].group, strlen(in_effect[i].group),
-                              d.group, 0)) {
+            if (group_reaches(in_effect[i].group, group)) {
                 severity = in_effect[i].severity;
                 /* clang's -w: "all messages which are not Error/Fatal by
                    default (disregarding attempts to upgrade severity ...)",
@@ -367,6 +361,7 @@ DiagnosticSeverity DiagnosticConsumer::mapped_severity(
                     severity = DiagnosticSeverity::Ignored;
                 break;
             }
+    }
     return severity;
 }
 

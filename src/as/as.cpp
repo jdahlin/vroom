@@ -4,6 +4,7 @@
  * Everything else is in the files beside it, one job each; as_SRC in the Makefile lists them. */
 module;
 
+#include <string_view>
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -45,10 +46,35 @@ uint32_t line_current(as::Context *a)
     return a->end_line;
 }
 
+/* the last error to the sink, with the statement it is in and the macro calls
+   that this one comes from, innermost first (llvm-mc's notes) */
+static void error_tell(as::Context *a, std::string_view statement)
+{
+    if (!a->error_is_untold)
+        return;
+    a->error_is_untold = false;
+    static constexpr std::string_view body = "<instantiation>";
+    const common::MessageSink &sink = *a->sink;
+    sink.take(sink.context, {.text = a->messages + a->error_text,
+                             .path = a->error_in_macro ? body : a->file_name,
+                             .line = a->error_line,
+                             .source_line = statement});
+    for (int i = a->frame_count - 1;
+         i > 0 && a->frames[i].kind != as::AsFrameFile; i--)
+        sink.take(sink.context,
+                  {.level = common::MessageLevel::Note,
+                   .text = "while in macro instantiation",
+                   .path = a->frames[i - 1].kind == as::AsFrameFile
+                               ? a->file_name
+                               : body,
+                   .line = a->frames[i].caller_line});
+}
+
 int error_report(as::Context *a, const char *fmt, ...)
 {
     if (a->failed)
         return -1;
+    error_tell(a, {});
     a->failed = 1;
     char *m = a->messages + a->message_length;
     size_t sz = sizeof a->messages - a->message_length;
@@ -64,6 +90,12 @@ int error_report(as::Context *a, const char *fmt, ...)
     if (static_cast<size_t>(k) < sz)
         vsnprintf(m + k, sz - static_cast<size_t>(k), fmt, ap);
     va_end(ap);
+    a->error_text = static_cast<uint32_t>(std::min(
+        a->message_length + static_cast<size_t>(k), sizeof a->messages - 1));
+    a->error_in_macro = inst;
+    a->error_line = inst ? a->frames[a->frame_count - 1].statement_line
+                         : as::line_current(a);
+    a->error_is_untold = a->sink != nullptr;
     return -1;
 }
 
@@ -875,17 +907,21 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             std::array<char, 4096> buf;
             size_t k = 0;
             const char *q = t.text;
+            std::string_view text = ".warning directive invoked in source file";
             if (t.length && *q == '"' &&
                 static_cast<size_t>(e - q) <= sizeof buf &&
                 !as::string_parse(a, &q, e, buf.data(), &k))
-                fprintf(stderr, "%s: warning: %.*s\n",
-                        a->file_name ? a->file_name : "<stdin>",
-                        static_cast<int>(k), buf.data());
+                text = {buf.data(), k};
+            const char *name = a->file_name ? a->file_name : "<stdin>";
+            if (a->sink)
+                a->sink->take(a->sink->context,
+                              {.level = common::MessageLevel::Warning,
+                               .text = text,
+                               .path = name,
+                               .line = as::line_current(a)});
             else
-                fprintf(
-                    stderr,
-                    "%s: warning: .warning directive invoked in source file\n",
-                    a->file_name ? a->file_name : "<stdin>");
+                fprintf(stderr, "%s: warning: %.*s\n", name,
+                        static_cast<int>(text.size()), text.data());
             return 0;
         }
         break;
@@ -1073,6 +1109,10 @@ void statistics_get(const as::Context *a, uint64_t *stmts, uint64_t *bytes)
     *bytes = a->statement_bytes;
 }
 
+void message_sink_set(as::Context *a, const common::MessageSink *sink)
+{
+    a->sink = sink;
+}
 void include_directory_set(as::Context *a, const char *dir)
 {
     a->incbin_directory = dir;
@@ -1111,6 +1151,7 @@ void as_begin(as::Context *a, obj::ElfObj *o, const char *name)
     a->failed = 0;
     a->messages[0] = 0;
     a->message_length = a->error_count = 0;
+    a->error_is_untold = false;
     vregion_truncate(&a->expansion_text, 0);
     vregion_truncate(&a->definitions, 0);
     a->macro_instance_count = 0;
@@ -1191,6 +1232,7 @@ int snippet_assemble(as::Context *a, const char *text, size_t len)
         a->statement_count++;
         a->statement_bytes += n + 1;
         if (as::statement_assemble(a, s, s + n)) {
+            error_tell(a, {s, n});
             size_t k = strlen(a->messages);
             int selected = 0;
             if (n > 200) {
@@ -1386,6 +1428,7 @@ int run(as::Context *a, obj::ElfObj *o, const char *text, size_t len,
 {
     as::as_begin(a, o, name);
     if ((as::snippet_assemble(a, text, len) | as::as_end(a)) != 0) {
+        error_tell(a, {});
         *msg = a->messages;
         return -1;
     }

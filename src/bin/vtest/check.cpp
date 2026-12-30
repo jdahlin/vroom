@@ -3,7 +3,7 @@
 #include "run-record.h"
 #include <atomic>
 #include "port/fault.h"
-#include "driver/driver.h"
+#include "../v++/in-process.h"
 #include "port/clock.h"
 #include "port/task.h"
 #include <algorithm>
@@ -444,12 +444,11 @@ int compile_capture(const char *cwd, char **argv, int argc, char **err,
     }
     std::array<char *, 64> av{};
     int n = 0;
-    av[static_cast<size_t>(n++)] = const_cast<char *>("v++");
+    av[static_cast<size_t>(n++)] = const_cast<char *>("vcc");
     for (int i = 0; i < argc && n < 62; i++)
         av[static_cast<size_t>(n++)] = argv[i];
-    driver::Environment e = {
-        .cwd = cwd, .outfd = outfd, .errfd = errfd, .direct_output = true};
-    int status = driver::job_run(n, av.data(), &e);
+    int status = vxx::words_run(
+        n, av.data(), {.directory = cwd, .output = outfd, .error = errfd});
     size_t length = 0;
     *err = bytes_of(errfd, &length);
     char *text = bytes_of(outfd, &length);

@@ -15,7 +15,8 @@ clang's `.pch` format is neither read nor written.
 
 ## What exists
 
-`src/driver/pch.cpp`; options in `cmdline.cpp`; the calls in `job.cpp`.
+`src/vroom/precompiled-header.cpp`; options in `src/command/clang-options.h`; the calls in
+`src/vroom/compile.cpp`.
 
 - **Build**: `-x c-header|c++-header` or `-emit-pch`: the header is analysed
   (`-fsyntax-only`, errors fail the build), and the recipe is written to `-o`

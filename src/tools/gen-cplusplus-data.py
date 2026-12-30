@@ -14,7 +14,7 @@ AGENTS.md asks, and checked in:
                                  name this script (the parser's and
                                  analysis's own, after them, are written
                                  there by hand and kept)
-  intro/diagnostic-groups.h      every -W group with its subgroups
+  intro/diagnostic-groups.h      every -W group with the groups it turns on
   lexer/keyword.h                every keyword spelling in TokenKinds.def with
                                  clang's token name and its KEY* flags
   lexer/identifier.h             XID_Start and XID_Continue as code point
@@ -99,26 +99,45 @@ def diagnostics(td):
                         c_string(r['group'] or ''), c_string(r['text'])))
     source = f"clang {version}'s Diagnostic{{Lex,Common}}Kinds.td and a few of Sema's"
     messages = clang_diagnostics_replaced(source, enumerators, rows)
-    by_def = {d: g for d, g in groups.items()}
     glines = [HEADER % f"clang {version}'s DiagnosticGroups.td",
               '#pragma once',
               '#include <array>',
+              '#include <stdint.h>',
               '',
               'namespace cplusplus',
               '{',
               '',
-              '/* a -W group and the groups it turns on with it */',
+              '/* a -W group, by name; the groups it turns on with it, transitively, are',
+              '   diagnostic_group_members[first_member, + member_count), rows of',
+              '   diagnostic_groups in ascending order */',
               'struct DiagnosticGroupDescription {',
               '    const char *name;',
-              '    const char *subgroups; /* separated by spaces */',
+              '    uint16_t first_member;',
+              '    uint16_t member_count;',
               '};',
-              '',
-              'inline constexpr auto diagnostic_groups = std::to_array<DiagnosticGroupDescription>({']
+              '']
     flag_subs = {}
-    for d, (flag, subs) in by_def.items():
-        flag_subs.setdefault(flag, set()).update(by_def[s][0] for s in subs if s in by_def)
+    for flag, subs in groups.values():
+        flag_subs.setdefault(flag, set()).update(groups[s][0] for s in subs if s in groups)
+
+    def reached(flag, found):
+        for sub in flag_subs.get(flag, ()):
+            if sub not in found:
+                found.add(sub)
+                reached(sub, found)
+        return found
+    row = {g: i for i, g in enumerate(group_names)}
+    members, group_rows = [], []
     for g in group_names:
-        glines.append('    {.name = %s, .subgroups = %s},' % (c_string(g), c_string(' '.join(sorted(flag_subs.get(g, ()))))))
+        turned_on = sorted(row[m] for m in reached(g, set()) - {g})
+        group_rows.append('    {.name = %s, .first_member = %d, .member_count = %d},' % (
+            c_string(g), len(members), len(turned_on)))
+        members += turned_on
+    glines += ['/* sorted by name, as strcmp orders */',
+               'inline constexpr auto diagnostic_groups = std::to_array<DiagnosticGroupDescription>({',
+               *group_rows, '});', '',
+               'inline constexpr auto diagnostic_group_members = std::to_array<uint16_t>({']
+    glines += ['    ' + ' '.join('%d,' % m for m in members[i:i + 16]) for i in range(0, len(members), 16)]
     glines += ['});', '', '} // namespace cplusplus']
     return messages, '\n'.join(glines) + '\n'
 

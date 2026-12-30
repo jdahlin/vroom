@@ -56,7 +56,7 @@ Left:
   `CC_LLP64(c)`, `CC_LONG32(c)` the OS and data model.  The driver sets
   `target_x64` and `target_win64`; no PIE and no DWARF CFI by default.
 - **Clang's data** from `src/tools/gen-win64data.sh` (clang 23.1.6, the
-  llvm-mingw headers as query candidates): `driver/predef-data-win64.h`
+  llvm-mingw headers as query candidates): `include/frontend/pp/predef-data-win64.h`
   (predefines, `-dD` order), `frontend/pp/ppdata-win64.h` (`__has_*`) and
   `frontend/c/attrnames-win64.h`.
   The driver's deltas for Windows: `__PIC__ 2` always (no `-fpic`/`-fpie`
@@ -208,13 +208,13 @@ the CIE's 8 (`.cfi_adjust_cfa_offset` first was off by 8 on ELF too).
 
 - **`-c`.** The code generator's object path selects COFF for the target
   (`codegen_object_target_set` in `codegen/unit-emit.cpp`; the driver's
-  `.s`/`.S` path in `driver/job.cpp`).  Records are encoded directly, as for
+  `.s`/`.S` path in `vroom/compile.cpp`).  Records are encoded directly, as for
   x86-64 ELF; the text items (`.def` records, sections and COMDAT, the
   `.seh_*` frame, jump tables in `.rdata`, data objects and strings) go to the
   TU's own assembler in place, which writes them through WIN4/WIN5's COFF
   directives and `coff_seh_*`.  Not done: emitting those through the
   `coff_*` calls without text; the ELF path has the same split.
-- **The driver links.** `driver/link-mingw.cpp`: without `-c/-S/-E` a Windows
+- **The driver links.** `vroom/toolchain-mingw.cpp`: without `-c/-S/-E` a Windows
   command line compiles each source and links with vlink and the line clang's
   MinGW toolchain gives ld.lld (checked with `clang -###` for the default,
   `-shared`, `-static`, `-mwindows`, `-mconsole`, `-municode`, `-mthreads`,

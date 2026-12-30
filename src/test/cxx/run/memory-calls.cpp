@@ -1,4 +1,5 @@
 //% skip when=arch:wasm32,wasm64 why=Emscripten's C library has no __memmove_chk
+/* cxx-run-requires: os!=windows */ // (its C library has no __memmove_chk either)
 // memcpy, memmove and memset of sizes that are known, and their checked forms, are moves (memory-calls); a
 // case that copies its own number of bytes is the default's (default-cases).  Overlapping moves both ways.
 #ifdef _WIN32 // (whose library has no checked functions, which -O0 calls)

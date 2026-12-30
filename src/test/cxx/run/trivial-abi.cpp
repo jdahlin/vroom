@@ -1,4 +1,3 @@
-//% flags -fvir-cxx=only
 // [impl.clang] trivial_abi (and [abi:calls]'s register classes with a
 // non-trivial constructor): what a program sees of them in one translation
 // unit; the calls against clang are src/test/cxx/abi/trivial_abi.

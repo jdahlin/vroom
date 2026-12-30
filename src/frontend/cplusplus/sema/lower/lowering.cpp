@@ -946,7 +946,7 @@ void Lowering::function(Function f, Optional<Symbol> as,
        returned is made where they are loaded from, not copied) */
     if (result.aggregate && !result_object && !trivially_destructible(returns))
         result_object = temporary(returns, b);
-    if (result_object)
+    if (result_object && context.elides_copies())
         find_elided_variables(*body);
     if (f.name().is_destructor() && !function_try)
         guard_subobjects(*of, *this_value, b);

@@ -139,6 +139,8 @@ struct KnownBitsSweep {
 
             if (y->flags & vir::VirInsnFlagMs)
                 return known_bits_pack(w, n, w);
+            if (const uint32_t said = vir::load_facts(y->c).bits)
+                n = std::min(n, said);
             if (n < w)
                 return known_bits_pack(n, n + 1, w);
             return none;

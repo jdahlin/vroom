@@ -1,4 +1,3 @@
-//% flags -fvir-cxx=only
 // [expr.cond]/2.2: both operands of type void: the result is a void prvalue
 // (vcc's own x86-64 assembler printer writes `c ? f() : (void)0;`)
 static int log_count;

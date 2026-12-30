@@ -728,14 +728,24 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             return;
         }
     }
-    /* M3: the zero bits of a load (SPEC 7.2) are some of those of a whole number */
+    /* M3: the zero bits of a load (SPEC 7.2) are some of those of a whole number, and the bits it is of fewer than are
+       loaded */
+    const vir::LoadFacts said = vir::load_facts(in->c);
     if (op == vir::Op::Load && in->c &&
         ((in->flags & vir::VirInsnFlagVol) ||
          (in->type != vir::Type::I32 && in->type != vir::Type::I64 &&
           in->type != vir::Type::Ptr) ||
-         in->c >= 8 * vir::type_size(in->type))) {
-        vir::verify_fail(v, "M3", b, i, "load: %u zero bits of %s", in->c,
-                         vir::verify_type_name(in->type));
+         said.zeros >= 8 * vir::type_size(in->type) ||
+         (said.bits &&
+          (said.zeros >= said.bits || (in->flags & vir::VirInsnFlagMs) ||
+           said.bits >= 8u << vir::insn_width_log2(in->flags))))) {
+        if (said.bits)
+            vir::verify_fail(v, "M3", b, i, "load: %u zero bits, %u bits of %s",
+                             said.zeros, said.bits,
+                             vir::verify_type_name(in->type));
+        else
+            vir::verify_fail(v, "M3", b, i, "load: %u zero bits of %s",
+                             said.zeros, vir::verify_type_name(in->type));
         return;
     }
     /* T5 */

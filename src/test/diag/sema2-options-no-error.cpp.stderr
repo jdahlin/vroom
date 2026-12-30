@@ -1,0 +1,9 @@
+sema2-options-no-error.cpp:5:16: warning: variable length arrays in C++ are a Clang extension [-Wvla-cxx-extension]
+    3 | int sum(int count)
+      |             - declared here
+    4 | {
+    5 |     int values[count];
+      |                ^ function parameter 'count' with unknown value cannot be used in a constant expression
+sema2-options-no-error.cpp:5:16: note: function parameter 'count' with unknown value cannot be used in a constant expression
+sema2-options-no-error.cpp:3:13: note: declared here
+1 warning generated.

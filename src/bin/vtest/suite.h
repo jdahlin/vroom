@@ -201,7 +201,7 @@ constexpr unsigned check_links_or_errors =
     128; /* succeeds, or fails with an \"error:\" line (a linker's: no crash) */
 constexpr unsigned check_no_output = 32; /* nothing on standard output */
 constexpr unsigned check_silent = 16; /* succeeds and writes nothing at all */
-/* one compile of a snapshot suite, run in this process (driver::job_run), its text compared with a file */
+/* one compile of a snapshot suite, run in this process (vxx::words_run), its text compared with a file */
 struct Probe {
     Compile compile;
     Compile alternative; /* check_same_as_alternative */

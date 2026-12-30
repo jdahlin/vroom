@@ -6,7 +6,7 @@
 // TARGETS: x64 a64
 // LEVEL: -O1
 // STAGE: redundant-extensions
-// FLAGS: -fvir-cxx=only -fexceptions
+// FLAGS: -fexceptions
 // CHECK-NOT: _Z6calleri: invoke @_Z6calleei
 // CHECK: _Z6calleri: landingpad cleanup catch @_ZTIi
 // COUNT: _Z6calleri: resume: 1

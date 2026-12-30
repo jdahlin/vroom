@@ -1,4 +1,3 @@
-/* abi-vflags: -fvir-cxx=only */
 #include "shared.h"
 
 i128 pick_i128(int which, i128 a, long b, i128 c, int d, i128 e, int f,

@@ -50,7 +50,7 @@ def bin_dir():
         # Spawn/forkserver workers import this module after argv was consumed.
         os.environ['VCC_BIN'] = os.path.abspath(d)
     return os.path.abspath(d)
-BIN = bin_dir(); VXX = f'{BIN}/v++'
+BIN = bin_dir(); VXX = f'{BIN}/vcc'
 
 if '--win64' in sys.argv:
     sys.argv.remove('--win64')

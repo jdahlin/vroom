@@ -49,6 +49,11 @@ inline uint32_t location_line(const Engine *engine, uint32_t loc)
 {
     return engine->source->line(engine->source_context, loc);
 }
+/* as many of its fixes as are drawn: all or none */
+inline uint32_t fixits_drawn(const Engine *engine, const Record *record)
+{
+    return engine->options->diag_nofixits ? 0 : record->nfix;
+}
 inline bool location_presumed(const Engine *engine, uint32_t loc,
                               const char **name, uint32_t *name_length,
                               uint32_t *line, uint32_t *column)
@@ -88,7 +93,8 @@ void source_color_switch(common::Buffer *b, const uint8_t *color,
 /* ---------------- records ---------------- */
 
 int level_from_name(const char *what);
-void record_note_append(Record *d, Record *k);
+/* text to where the diagnostics go; frees it */
+void text_write(const Engine *engine, common::Buffer *text);
 void report_site_text(common::Buffer *b, const void *pc);
 
 /* ---------------- text styles ---------------- */

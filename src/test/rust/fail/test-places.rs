@@ -1,4 +1,4 @@
-/* rust-fail-flags: --test */
+/* rust-fail-flags: --target=x86_64-linux-gnu --test */
 #[test]
 struct S;
 impl S {

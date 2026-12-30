@@ -1,4 +1,4 @@
-/* Volatile bit-fields built straight to VIR (-fvir-cxx=only): the accesses
+/* Volatile bit-fields built straight to VIR (): the accesses
    clang makes, one for one. */
 struct Bits {
     char c;
