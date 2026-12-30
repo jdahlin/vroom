@@ -149,4 +149,5 @@ range-x64|err|range/values-x64.o range/x64.o
 range-x64-fits|img|range/values-x64.o range/x64-fits.o
 range-x64-pc|err|range/values-x64.o range/x64-pc.o
 range-x64-tls|err|range/values-x64.o range/x64-tls.o
+range-x64-dtp|err|range/values-x64.o range/x64-dtp.o
 range-a64|err|range/values-a64.o range/a64.o
