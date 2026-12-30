@@ -454,8 +454,8 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
             uint32_t o = symbol_lookup(c, name);
 
             if (o && c->syms[o].depth == c->depth &&
-                c->syms[o].kind != CcSymbolNamespaceTag) {
-                if (c->syms[o].kind == AstSymbolEnumerator)
+                c->syms[o].kind != AstSymbolKind::NamespaceTag) {
+                if (c->syms[o].kind == AstSymbolKind::Enumerator)
                     report_error(c, loc2, "redefinition of enumerator '%.*s'",
                                  identifier_length(name),
                                  identifier_string(name));
@@ -479,7 +479,7 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
                              b.data(), v < 0 ? "small" : "large");
         }
         s = symbol_new(
-            c, AstSymbolEnumerator, name,
+            c, AstSymbolKind::Enumerator, name,
             fixed ? ast_qualified_type(c->types.tags[ti].ty, 0)
             : v >= INT32_MIN && v <= INT32_MAX ? type_basic(AstTypeInt)
             : v >= 0 && v <= UINT32_MAX        ? type_basic(AstTypeUnsignedInt)

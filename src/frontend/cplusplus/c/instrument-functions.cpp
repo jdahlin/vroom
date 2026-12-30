@@ -23,13 +23,13 @@ static uint32_t instrument_call_new(Context *c, const char *name, uint32_t fn,
     IdList args;
 
     f = symbol_file_scope_find(c, id);
-    if (!f || c->syms[f].kind != AstSymbolFunction) {
+    if (!f || c->syms[f].kind != AstSymbolKind::Function) {
         std::array<AstQualifiedType, 2> pt = {vp, vp};
 
         f = symbol_new(
-            c, AstSymbolFunction, id,
+            c, AstSymbolKind::Function, id,
             type_function(c, type_basic(AstTypeVoid), pt.data(), 2, 0), loc);
-        c->syms[f].sc = AstStorageExtern;
+        c->syms[f].sc = AstStorageClass::Extern;
         c->syms[f].flags |= AstSymbolFlagGlobal;
     }
     c->syms[f].flags |= AstSymbolFlagUsed;
@@ -37,8 +37,8 @@ static uint32_t instrument_call_new(Context *c, const char *name, uint32_t fn,
     v = node_new(c, AstNodeVariable, c->syms[fn].ty, loc);
     node_at(c, v)->a = fn;
     c->syms[fn].flags |= AstSymbolFlagUsed | AstSymbolFlagAddressTaken;
-    id_list_append(
-        &args, cast_insert(c, node_rvalue(c, v), vp, AstCastPointerToPointer));
+    id_list_append(&args, cast_insert(c, node_rvalue(c, v), vp,
+                                      AstCastKind::PointerToPointer));
     {
         IdList ra;
 
@@ -103,10 +103,10 @@ static void instrument_returns(Context *c, uint32_t fn, uint32_t st)
             t = lowering_once(c, e, &pre);
             if (!pre) {
                 uint32_t s =
-                    symbol_new(c, AstSymbolVariable, 0,
+                    symbol_new(c, AstSymbolKind::Variable, 0,
                                ast_type_unqualified(node_at(c, e)->ty), x->loc);
 
-                c->syms[s].sc = AstStorageAuto;
+                c->syms[s].sc = AstStorageClass::Auto;
                 t = node_new(c, AstNodeVariable,
                              ast_type_unqualified(node_at(c, e)->ty), x->loc);
                 node_at(c, t)->a = s;

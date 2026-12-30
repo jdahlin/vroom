@@ -49,8 +49,9 @@ int em_repeated_integer(CodegenContext *e, uint32_t n)
     t = s->ty;
     size = codegen_type_size(c, t);
     if (!codegen_symbol_is_local_variable(c, a->a) ||
-        s->kind != cc::AstSymbolVariable || s->sc == cc::AstStorageStatic ||
-        s->sc == cc::AstStorageExtern ||
+        s->kind != cc::AstSymbolKind::Variable ||
+        s->sc == cc::AstStorageClass::Static ||
+        s->sc == cc::AstStorageClass::Extern ||
         (s->flags & cc::AstSymbolFlagAddressTaken) ||
         (cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile) ||
         (ast_type(c, t)->flags & cc::AstTypeFlagAtomic) || !size || size > 8 ||

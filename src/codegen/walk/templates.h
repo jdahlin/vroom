@@ -213,8 +213,8 @@ static void walk_lvalue_store_register_t(CodegenContext *e,
                                          const CodegenLvalue *l,
                                          cc::AstQualifiedType t, int r);
 template <class Target>
-static bool walk_memory_call_inline_t(CodegenContext *e, uint32_t n, int kind,
-                                      CodegenValue *out);
+static bool walk_memory_call_inline_t(CodegenContext *e, uint32_t n,
+                                      cc::LibraryKind kind, CodegenValue *out);
 template <class Target> static const char *walk_node_kind_name_t(unsigned op);
 template <class Target>
 static cc::AstQualifiedType walk_operation_type_t(cc::Unit *c, int op,

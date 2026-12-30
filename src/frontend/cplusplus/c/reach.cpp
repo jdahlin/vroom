@@ -30,7 +30,7 @@ int reach_condition_constant(ReachState *f, uint32_t n)
 
     if (!n)
         return 1; /* for (;;) */
-    if (eval(c, n, &cv) && cv.kind == CcValueInteger)
+    if (eval(c, n, &cv) && cv.kind == ValueKind::Integer)
         return cv.i != 0;
     /* clang's tryEvaluateBool: && and || with one known side, !, a const variable's initializer */
     switch (node_at(c, n)->op) {
@@ -73,19 +73,19 @@ int reach_condition_constant(ReachState *f, uint32_t n)
         }
         return -1;
     case AstNodeCast:
-        return node_at(c, n)->aux == AstCastBool ||
-                       node_at(c, n)->aux == AstCastInteger ||
-                       node_at(c, n)->aux == AstCastNop
+        return node_at(c, n)->cast_kind() == AstCastKind::Bool ||
+                       node_at(c, n)->cast_kind() == AstCastKind::Integer ||
+                       node_at(c, n)->cast_kind() == AstCastKind::Nop
                    ? reach_condition_constant(f, node_at(c, n)->a)
                    : -1;
     case AstNodeVariable: {
         const Sym *y = &c->syms[node_at(c, n)->a];
 
-        if (y->kind == AstSymbolVariable &&
+        if (y->kind == AstSymbolKind::Variable &&
             (ast_type_qualifiers(y->ty) & AstQualifierConst) &&
             !(ast_type_qualifiers(y->ty) & AstQualifierVolatile) && y->body &&
             type_is_integer(c, y->ty) && eval(c, y->body, &cv) &&
-            cv.kind == CcValueInteger)
+            cv.kind == ValueKind::Integer)
             return cv.i != 0;
         return -1;
     }
@@ -313,7 +313,7 @@ static bool reach_statement(ReachState *f, uint32_t n, bool in)
 
         f->brk = false;
         f->sw_in = in;
-        f->sw_const = eval(c, x->a, &cv) && cv.kind == CcValueInteger;
+        f->sw_const = eval(c, x->a, &cv) && cv.kind == ValueKind::Integer;
         if (f->sw_const) {
             f->sw_val = cv.i;
         } else {

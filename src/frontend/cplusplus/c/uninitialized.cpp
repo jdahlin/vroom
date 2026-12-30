@@ -414,7 +414,8 @@ static void uninitialized_expression(UninitializedWalk *w, uint32_t e,
         return;
     }
     case AstNodeCast:
-        uninitialized_expression(w, x->a, st, x->aux == AstCastVoid);
+        uninitialized_expression(w, x->a, st,
+                                 x->cast_kind() == AstCastKind::Void);
         return;
     case AstNodeCall:
         uninitialized_expression(w, x->a, st, false);
@@ -677,7 +678,7 @@ static void uninitialized_statement(UninitializedWalk *w, uint32_t n,
             uint32_t b0 = x->b;
 
             while (node_at(c, b0)->op == AstNodeCast &&
-                   node_at(c, b0)->aux == AstCastNop)
+                   node_at(c, b0)->cast_kind() == AstCastKind::Nop)
                 b0 = node_at(c, b0)->a;
             if (node_at(c, b0)->op == AstNodeVariable &&
                 node_at(c, b0)->a == x->a && k < 0 &&
@@ -897,7 +898,7 @@ static void uninitialized_statement(UninitializedWalk *w, uint32_t n,
         w->brk = &brk, w->swin = &in;
         w->swbrk = &brk, w->nswlab = 0, w->swarm = 0, w->swmask = 0,
         w->swcand = 0;
-        w->sw_const = eval(c, x->a, &cv) && cv.kind == CcValueInteger;
+        w->sw_const = eval(c, x->a, &cv) && cv.kind == ValueKind::Integer;
         if (w->sw_const) {
             w->sw_val = cv.i;
         } else {

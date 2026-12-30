@@ -38,10 +38,10 @@ void unused_variables_report(Context *c, uint32_t m)
         const Attrs *a = symbol_attributes(c, y);
         diag::Span r{};
 
-        if (y->kind != AstSymbolVariable || !y->name ||
+        if (y->kind != AstSymbolKind::Variable || !y->name ||
             (y->flags &
              (AstSymbolFlagParameter | AstSymbolFlagAttributeUsed)) ||
-            y->sc == AstStorageExtern ||
+            y->sc == AstStorageClass::Extern ||
             (a && (a->unused || a->cleanup || a->used)))
             continue;
         if (y->flags &
@@ -102,10 +102,10 @@ void unused_statics_report(Context *c)
         const Sym *y = &c->syms[i];
         uint32_t at = 0;
         bool ref = false, used = false, skip = false,
-             fn = y->kind == AstSymbolFunction;
+             fn = y->kind == AstSymbolKind::Function;
 
-        if ((y->kind != AstSymbolVariable && !fn) || y->depth ||
-            y->sc != AstStorageStatic || !y->name ||
+        if ((y->kind != AstSymbolKind::Variable && !fn) || y->depth ||
+            y->sc != AstStorageClass::Static || !y->name ||
             symbol_lookup(c, y->name) != i ||
             (y->flags & AstSymbolFlagOverload))
             continue;
@@ -187,7 +187,7 @@ void unused_typedefs_report(Context *c)
         const Sym *y = &c->syms[i];
         const Attrs *a = symbol_attributes(c, y);
 
-        if (y->kind != AstSymbolTypedef || !y->depth || !y->name ||
+        if (y->kind != AstSymbolKind::Typedef || !y->depth || !y->name ||
             (y->flags & AstSymbolFlagReferenced) ||
             (a && (a->unused || a->used)))
             continue;

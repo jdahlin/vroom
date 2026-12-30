@@ -54,8 +54,8 @@ static uint32_t bitint_cast_local_new(BitintCastBuilder *b, AstQualifiedType t,
                                       uint32_t init)
 {
     Context *c = b->c;
-    uint32_t s = symbol_new(c, AstSymbolVariable, 0, t, b->loc);
-    c->syms[s].sc = AstStorageAuto;
+    uint32_t s = symbol_new(c, AstSymbolKind::Variable, 0, t, b->loc);
+    c->syms[s].sc = AstStorageClass::Auto;
     uint32_t n = node_new(c, AstNodeVariable, t, b->loc);
     node_at(c, n)->a = s;
     node_at(c, n)->flags = AstNodeFlagLvalue;
@@ -82,7 +82,7 @@ static uint32_t bitint_cast_view(BitintCastBuilder *b, uint32_t v,
         node_new(c, AstNodeAddress, type_pointer(c, node_at(c, v)->ty), b->loc);
     node_at(c, a)->a = v;
     return dereference_build(
-        c, cast_insert(c, a, type_pointer(c, t), AstCastNop), b->loc);
+        c, cast_insert(c, a, type_pointer(c, t), AstCastKind::Nop), b->loc);
 }
 static uint32_t bitint_cast_finish(BitintCastBuilder *b, uint32_t result,
                                    AstQualifiedType t)

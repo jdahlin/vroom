@@ -22,7 +22,7 @@ static VNOINLINE uint32_t conversion_float_to_integer_fold(Context *c,
     Value v{};
 
     if (!type_is_bitint(c, to) && constant_eval(c, n, &v) &&
-        v.kind == CcValueFloat && v.f > -9.3e18 && v.f < 1.8e19) {
+        v.kind == ValueKind::Float && v.f > -9.3e18 && v.f < 1.8e19) {
         U128 q = v.ld ? v.q : common::softfloat_of_double(v.f);
         int bits = static_cast<int>(type_integer_bits(c, to));
         bool sg = type_is_signed(c, to);
@@ -37,11 +37,12 @@ static VNOINLINE uint32_t conversion_float_to_integer_fold(Context *c,
     return UINT32_MAX;
 }
 
-uint32_t cast_insert(Context *c, uint32_t n, AstQualifiedType to, int kind)
+uint32_t cast_insert(Context *c, uint32_t n, AstQualifiedType to,
+                     AstCastKind kind)
 {
     uint32_t r = 0;
 
-    if ((kind == AstCastFloatToInteger) &&
+    if ((kind == AstCastKind::FloatToInteger) &&
         (r = conversion_float_to_integer_fold(c, n, to)) != UINT32_MAX)
         [[unlikely]]
         return r;
@@ -51,11 +52,11 @@ uint32_t cast_insert(Context *c, uint32_t n, AstQualifiedType to, int kind)
     node_at(c, r)->aux = static_cast<uint16_t>(kind);
     r = bitint_node_fold(c, r);
     if (node_at(c, r)->op == AstNodeCast &&
-        ((kind == AstCastIntegerToFloat &&
+        ((kind == AstCastKind::IntegerToFloat &&
           type_is_bitint(c, node_at(c, n)->ty)) ||
-         (kind == AstCastFloatToInteger && type_is_bitint(c, to)))) {
+         (kind == AstCastKind::FloatToInteger && type_is_bitint(c, to)))) {
         Value v{};
-        if (constant_eval(c, r, &v) && v.kind == CcValueFloat) {
+        if (constant_eval(c, r, &v) && v.kind == ValueKind::Float) {
             /* Keep the original cast for constant-expression grammar checks.
 			 * The emitter uses its already rounded floating value. */
             node_at(c, r)->c =
@@ -77,13 +78,13 @@ VNOINLINE uint32_t conversion_decay_slow(Context *c, uint32_t n,
             atomic_wide_type_is_wide(c, t))
             return atomic_wide_load_build(c, n);
         return cast_insert(c, n, ast_type_unqualified(type_unatomic(c, t)),
-                           AstCastNop);
+                           AstCastKind::Nop);
     }
     if (k == AstTypeArray)
         return cast_insert(c, n, type_pointer(c, type_at(c, t)->base),
-                           AstCastArrayDecay);
+                           AstCastKind::ArrayDecay);
     return cast_insert(c, n, type_pointer(c, ast_type_unqualified(t)),
-                       AstCastFunctionDecay);
+                       AstCastKind::FunctionDecay);
 }
 
 const Field *node_bitfield(Context *c, uint32_t n)
@@ -157,64 +158,64 @@ static bool vector_bits_convert(Context *c, AstQualifiedType from,
     return false;
 }
 
-int conversion_cast_kind(Context *c, AstQualifiedType from, AstQualifiedType to,
-                         uint32_t n)
+AstCastKind conversion_cast_kind(Context *c, AstQualifiedType from,
+                                 AstQualifiedType to, uint32_t n)
 {
     int fk = type_kind(c, from), tk = type_kind(c, to);
 
     if (tk == AstTypeVoid)
-        return AstCastVoid;
+        return AstCastKind::Void;
     if (tk == AstTypeBool) {
         if (fk == AstTypeBool) {
-            return AstCastNop;
+            return AstCastKind::Nop;
         }
-        return AstCastBool;
+        return AstCastKind::Bool;
     }
     if (type_kind_is_integer(tk) || tk == AstTypeEnum) {
         if (type_kind_is_integer(fk) || fk == AstTypeEnum) {
             if (type_size(c, from) == type_size(c, to)) {
-                return AstCastNop;
+                return AstCastKind::Nop;
             }
-            return AstCastInteger;
+            return AstCastKind::Integer;
         }
         if (type_kind_is_float(fk))
-            return AstCastFloatToInteger;
+            return AstCastKind::FloatToInteger;
         if (fk == AstTypePointer)
-            return AstCastPointerToInteger;
-        return -1;
+            return AstCastKind::PointerToInteger;
+        return AstCastKind::None;
     }
     if (type_kind_is_float(tk)) {
         if (type_kind_is_integer(fk) || fk == AstTypeEnum)
-            return AstCastIntegerToFloat;
+            return AstCastKind::IntegerToFloat;
         if (type_kind_is_float(fk))
-            return AstCastFloatToFloat;
-        return -1;
+            return AstCastKind::FloatToFloat;
+        return AstCastKind::None;
     }
     if (tk == AstTypePointer) {
         if (fk == AstTypePointer)
-            return AstCastPointerToPointer;
+            return AstCastKind::PointerToPointer;
         if (type_kind_is_integer(fk) || fk == AstTypeEnum) {
             if (n && expression_is_null_pointer_constant(c, n)) {
-                return AstCastNullPointer;
+                return AstCastKind::NullPointer;
             }
-            return AstCastIntegerToPointer;
+            return AstCastKind::IntegerToPointer;
         }
-        return -1;
+        return AstCastKind::None;
     }
     if ((tk == AstTypeStruct || tk == AstTypeUnion) &&
         type_is_compatible(c, type_unatomic(c, from), type_unatomic(c, to)))
-        return AstCastNop;
+        return AstCastKind::Nop;
     /* vectors of one size convert lane-agnostically (clang's lax integer vector conversions) */
     if (tk == AstTypeVector && fk == AstTypeVector &&
         type_at(c, to)->size == type_at(c, from)->size) {
         if ((type_is_bool_vector(c, to) || type_is_bool_vector(c, from)) &&
             !type_is_compatible(c, to, from))
-            return -1;
+            return AstCastKind::None;
         if (!vector_bits_convert(c, from, to))
-            return -1;
-        return AstCastNop;
+            return AstCastKind::None;
+        return AstCastKind::Nop;
     }
-    return -1;
+    return AstCastKind::None;
 }
 
 /* is union type u a valid target for n (transparent unions, GNU casts to union) */
@@ -318,16 +319,17 @@ VNOINLINE uint32_t conversion_apply_slow(Context *c, uint32_t n,
     if (type_is_complex(c, from) &&
         type_is_arithmetic(c, to)) /* the real part */
         return conversion_apply(c, node_rvalue(c, complex_part(c, n, 0)), to);
-    int k = conversion_cast_kind(c, from, to, n);
-    if (k < 0 && type_is_vector(c, to) && type_at(c, to)->ext &&
-        type_is_arithmetic(c, from) && !type_is_complex(c, from))
+    AstCastKind k = conversion_cast_kind(c, from, to, n);
+    if (k == AstCastKind::None && type_is_vector(c, to) &&
+        type_at(c, to)->ext && type_is_arithmetic(c, from) &&
+        !type_is_complex(c, from))
         /* clang: a scalar converts to an ext_vector_type by splatting */
         return cast_insert(c, conversion_apply(c, n, type_at(c, to)->base),
-                           ast_type_unqualified(to), AstCastSplat);
-    if (k < 0) {
+                           ast_type_unqualified(to), AstCastKind::Splat);
+    if (k == AstCastKind::None) {
         if (type_kind(c, to) == AstTypeUnion &&
             conversion_is_union_target(c, to, n))
-            return cast_insert(c, n, to, AstCastUnion);
+            return cast_insert(c, n, to, AstCastKind::Union);
         conversion_invalid_report(c, n, to);
         return n;
     }
@@ -344,8 +346,8 @@ static VNOINLINE uint32_t node_rvalue_promote(Context *c, uint32_t n)
                                type_size(c, p) ==
                                            type_size(c, node_at(c, n)->ty) &&
                                        !node_bitfield(c, n)
-                                   ? AstCastNop
-                                   : AstCastInteger);
+                                   ? AstCastKind::Nop
+                                   : AstCastKind::Integer);
     }
     return n;
 }

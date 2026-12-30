@@ -262,7 +262,7 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
         }
         c->t_valist = vl;
         uint32_t s = symbol_new(
-            c, AstSymbolTypedef,
+            c, AstSymbolKind::Typedef,
             port::intern_copy(
                 "__builtin_va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 17),
             vl, 0);
@@ -270,25 +270,25 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
         if (pp::target_is_windows(
                 o->target)) { /* clang: the Microsoft va_list on every x86-64 OS (Linux: ms_valist_typedef) */
             s = symbol_new(
-                c, AstSymbolTypedef,
+                c, AstSymbolKind::Typedef,
                 port::intern_copy(
                     "__builtin_ms_va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 20),
                 type_pointer(c, type_basic(AstTypeChar)), 0);
             symbol_bind(c, s);
         }
         s = symbol_new(
-            c, AstSymbolTypedef,
+            c, AstSymbolKind::Typedef,
             port::intern_copy("__int128_t\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 10),
             type_basic(AstTypeInt128), 0);
         symbol_bind(c, s);
-        s = symbol_new(c, AstSymbolTypedef,
+        s = symbol_new(c, AstSymbolKind::Typedef,
                        port::intern_copy(
                            "__uint128_t\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 11),
                        type_basic(AstTypeUint128), 0);
         symbol_bind(c, s);
         /* WebAssembly's reference to a value of the host's: sizeless too */
         if (pp::target_is_wasm(o->target)) {
-            symbol_bind(c, symbol_new(c, AstSymbolTypedef,
+            symbol_bind(c, symbol_new(c, AstSymbolKind::Typedef,
                                       port::intern_cstr("__externref_t"),
                                       type_externref(c), 0));
         }
@@ -314,7 +314,7 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
                            .size = pred ? 32u : 256u,
                            .aux = name};
 
-                s = symbol_new(c, AstSymbolTypedef, name,
+                s = symbol_new(c, AstSymbolKind::Typedef, name,
                                ast_qualified_type(type_intern(c, &t), 0), 0);
                 symbol_bind(c, s);
             }
@@ -476,7 +476,7 @@ int translation_unit_run(pp::Context *p, const Options *o, UnitEmit *emit)
 
             if ((y->flags & (AstSymbolFlagTentative | AstSymbolFlagDefined |
                              AstSymbolFlagInvalid)) == AstSymbolFlagTentative &&
-                y->kind == AstSymbolVariable &&
+                y->kind == AstSymbolKind::Variable &&
                 (type_is_record(c, y->ty) ||
                  type_kind(c, y->ty) == AstTypeEnum) &&
                 !type_complete(c, y->ty) && symbol_lookup(c, y->name) == i) {

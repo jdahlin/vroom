@@ -49,8 +49,8 @@ uint32_t attribute_new(Context *c, const Attrs *a)
 static void msvc_inline_comdat(Context *c, Sym *y,
                                const DeclarationSpecifiers *ds)
 {
-    if (!c->o->microsoft_abi || !ds->inline_ || ds->sc == AstStorageStatic ||
-        ds->sc == AstStorageExtern)
+    if (!c->o->microsoft_abi || !ds->inline_ ||
+        ds->sc == AstStorageClass::Static || ds->sc == AstStorageClass::Extern)
         return;
     y->flags |= AstSymbolFlagLinkonce | AstSymbolFlagWeak | AstSymbolFlagComdat;
 }
@@ -110,7 +110,8 @@ void attribute_apply_symbol(Context *c, Sym *s, const Attrs *a)
             report_error(c, s->loc,
                          "interrupt calling convention is supported only "
                          "for x86-64 Linux");
-        else if (s->kind != AstSymbolFunction || ft->kind != AstTypeFunction)
+        else if (s->kind != AstSymbolKind::Function ||
+                 ft->kind != AstTypeFunction)
             report_error(c, s->loc,
                          "'interrupt' attribute only applies to functions");
         else if (type_kind(c, ft->base) != AstTypeVoid)
@@ -129,12 +130,13 @@ void attribute_apply_symbol(Context *c, Sym *s, const Attrs *a)
                          "interrupt function second parameter must have "
                          "unsigned long type");
     }
-    if (a->tlsmodel &&
-        (s->kind != AstSymbolVariable || !(s->flags & AstSymbolFlagThread)))
+    if (a->tlsmodel != TlsModel::None && (s->kind != AstSymbolKind::Variable ||
+                                          !(s->flags & AstSymbolFlagThread)))
         report_error(
             c, a->tlsloc,
             "'tls_model' attribute only applies to thread-local variables");
-    if ((a->dll == CcDllimport) && s->sc == AstStorageStatic) [[unlikely]]
+    if ((a->dll == CcDllimport) && s->sc == AstStorageClass::Static)
+        [[unlikely]]
         report_error(
             c, s->loc,
             "'%.*s' must have external linkage when declared 'dllimport'",
@@ -184,7 +186,7 @@ static void asm_label_check(Context *c, const Sym *s, const Attrs *a,
         report_note(c, s->loc, "previous declaration is here");
     } else if (s->flags & AstSymbolFlagUsed) {
         const char *what = "variable";
-        if (s->kind == AstSymbolFunction)
+        if (s->kind == AstSymbolKind::Function)
             what = "function";
         report_error(c, loc, "cannot apply asm label to %s after its first use",
                      what);
@@ -280,12 +282,14 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
     }
     if (at.vecsize)
         t = declarator_vector_attribute_apply(c, t, at.vecsize, d->loc);
-    if (at.fnabi) [[unlikely]] {
+    if (at.fnabi != FunctionAbi::Default) [[unlikely]] {
         /* ms_abi / sysv_abi: on the function type (through pointers), the target's own as 0 */
-        int conv = at.fnabi == (target_is_windows(c) ? CcFnabiMs : CcFnabiSysv)
-                       ? CcFnabiDefault
-                       : static_cast<int>(at.fnabi);
-        AstQualifiedType ft = ty_fnabi(c, t, conv);
+        FunctionAbi conv =
+            at.fnabi ==
+                    (target_is_windows(c) ? FunctionAbi::Ms : FunctionAbi::Sysv)
+                ? FunctionAbi::Default
+                : at.fnabi;
+        AstQualifiedType ft = function_abi_type(c, t, conv);
 
         if (ft)
             t = ft;
@@ -293,13 +297,14 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
             report_warning(
                 c, "ignored-attributes", true, {}, at.fnabi_loc, {}, {},
                 "'%s' only applies to function types; type here is '%s'",
-                at.fnabi == CcFnabiMs ? "ms_abi" : "sysv_abi", tyname(c, t));
+                at.fnabi == FunctionAbi::Ms ? "ms_abi" : "sysv_abi",
+                tyname(c, t));
     }
-    if (at.extvec && ds->sc == AstStorageTypedef && type_is_bitint(c, t))
+    if (at.extvec && ds->sc == AstStorageClass::Typedef && type_is_bitint(c, t))
         report_error(
             c, d->loc,
             "vector integer elements wider than 128 bits are not supported");
-    else if (at.extvec && ds->sc == AstStorageTypedef &&
+    else if (at.extvec && ds->sc == AstStorageClass::Typedef &&
              type_is_arithmetic(c, t) && !type_is_complex(c, t)) {
         /* clang: n elements, the size rounded up to a power of 2 (float3: 16) */
         uint64_t sz = type_kind(c, t) == AstTypeBool
@@ -323,7 +328,7 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
                 0); /* (the element's qualifiers are not the vector's, as clang) */
         }
     }
-    if (ds->sc == AstStorageTypedef) {
+    if (ds->sc == AstStorageClass::Typedef) {
         if (at.aligned)
             t = type_aligned(c, t, at.aligned);
         if (at.transparent && type_kind(c, t) == AstTypeUnion) {
@@ -332,15 +337,15 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
         }
         prev = symbol_lookup(c, d->name);
         if (prev && c->syms[prev].depth == c->depth &&
-            c->syms[prev].kind == AstSymbolTypedef) {
+            c->syms[prev].kind == AstSymbolKind::Typedef) {
             if (!type_is_compatible(c, c->syms[prev].ty, t) ||
                 ast_type_qualifiers(c->syms[prev].ty) != ast_type_qualifiers(t))
                 report_error(c, d->loc,
                              "typedef redefinition with different types");
             return prev;
         }
-        s = symbol_new(c, AstSymbolTypedef, d->name, t, d->loc);
-        c->syms[s].sc = AstStorageTypedef;
+        s = symbol_new(c, AstSymbolKind::Typedef, d->name, t, d->loc);
+        c->syms[s].sc = AstStorageClass::Typedef;
         if (ds->tdef &&
             ast_type_unqualified(t) == ast_type_unqualified(ds->ty)) {
             c->syms[s].tdef = ds->tdef;
@@ -368,9 +373,10 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
             c->toplevel[c->ntoplevel++] = s;
         return s;
     }
-    int kind = type_is_function(c, t) ? AstSymbolFunction : AstSymbolVariable;
-    if (kind == AstSymbolVariable && type_is_void(c, t) &&
-        ds->sc != AstStorageExtern) {
+    const AstSymbolKind kind = type_is_function(c, t) ? AstSymbolKind::Function
+                                                      : AstSymbolKind::Variable;
+    if (kind == AstSymbolKind::Variable && type_is_void(c, t) &&
+        ds->sc != AstStorageClass::Extern) {
         report_error(c, d->loc, "variable has incomplete type 'void'");
         d->invalid = true;
     }
@@ -379,12 +385,12 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
     {
         uint32_t p = symbol_lookup(c, d->name);
         bool same = p && c->syms[p].depth == c->depth;
-        bool linkage =
-            file || ds->sc == AstStorageExtern || kind == AstSymbolFunction;
+        bool linkage = file || ds->sc == AstStorageClass::Extern ||
+                       kind == AstSymbolKind::Function;
 
         if (same && linkage) {
             prev = p;
-        } else if (same && c->syms[p].kind != AstSymbolTypedef) {
+        } else if (same && c->syms[p].kind != AstSymbolKind::Typedef) {
             report_error(c, d->loc, "redefinition of '%.*s'",
                          identifier_length(d->name),
                          identifier_string(d->name));
@@ -400,8 +406,8 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
             }
         }
     }
-    if (prev && kind == AstSymbolFunction &&
-        c->syms[prev].kind == AstSymbolFunction &&
+    if (prev && kind == AstSymbolKind::Function &&
+        c->syms[prev].kind == AstSymbolKind::Function &&
         (at.overloadable || (c->syms[prev].flags & AstSymbolFlagOverload))) {
         /* overloadable: redeclare the member with this type, or add one to the set */
         uint32_t head = prev, q = 0;
@@ -419,12 +425,12 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
 
             s = symbol_new(c, kind, d->name, t, d->loc);
             Sym *y = &c->syms[s];
-            y->sc = static_cast<uint8_t>(ds->sc);
+            y->sc = ds->sc;
             y->depth = c->syms[head].depth;
             y->flags |= AstSymbolFlagGlobal;
             if (ds->inline_)
                 y->flags |= AstSymbolFlagInline |
-                            (ds->sc != AstStorageExtern
+                            (ds->sc != AstStorageClass::Extern
                                  ? static_cast<uint32_t>(
                                        AstSymbolFlagInlineWithoutExtern)
                                  : 0);
@@ -454,20 +460,22 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
         c->syms[prev].kind != kind) [[unlikely]]
         prev =
             0; /* a placeholder left by parser recovery (cc_recovery_restore): replaced */
-    if ((prev && kind == AstSymbolFunction &&
+    if ((prev && kind == AstSymbolKind::Function &&
          type_is_function(c, c->syms[prev].ty) && type_is_function(c, t)) &&
         type_at(c, c->syms[prev].ty)->ext != type_at(c, t)->ext) [[unlikely]] {
         /* x86-64 ms_abi / sysv_abi: a redeclaration without one keeps the earlier's (clang) */
         if (!type_at(c, t)->ext)
-            t = ty_fnabi(c, t, type_at(c, c->syms[prev].ty)->ext);
+            t = function_abi_type(
+                c, t,
+                static_cast<FunctionAbi>(type_at(c, c->syms[prev].ty)->ext));
         else if (!type_at(c, c->syms[prev].ty)->ext) {
             report_error(c, d->loc,
                          "function declared '%s' here was previously "
                          "declared without calling convention",
-                         type_at(c, t)->ext == CcFnabiMs ? "ms_abi"
-                                                         : "sysv_abi");
+                         func_abi(c, t) == FunctionAbi::Ms ? "ms_abi"
+                                                           : "sysv_abi");
             report_note(c, c->syms[prev].loc, "previous declaration is here");
-            t = ty_fnabi(c, t, 0);
+            t = function_abi_type(c, t, FunctionAbi::Default);
         }
     }
     if (prev) {
@@ -482,7 +490,7 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
             report_error(c, d->loc, "conflicting types for '%.*s'",
                          identifier_length(d->name),
                          identifier_string(d->name));
-            if (kind == AstSymbolFunction &&
+            if (kind == AstSymbolKind::Function &&
                 (y->flags & AstSymbolFlagDefined) &&
                 y->defloc) /* (clang: a defined function's definition) */
                 report_note(c, y->defloc, "previous definition is here");
@@ -500,24 +508,25 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
 			   completing an inner extern must not complete its outer binding. */
             if (!inner)
                 y->ty = merged;
-            if (ds->sc == AstStorageStatic && kind == AstSymbolFunction)
-                y->sc = AstStorageStatic;
+            if (ds->sc == AstStorageClass::Static &&
+                kind == AstSymbolKind::Function)
+                y->sc = AstStorageClass::Static;
             if (ds->inline_)
                 y->flags |= AstSymbolFlagInline |
-                            (ds->sc != AstStorageExtern
+                            (ds->sc != AstStorageClass::Extern
                                  ? static_cast<uint32_t>(
                                        AstSymbolFlagInlineWithoutExtern)
                                  : 0);
             msvc_inline_comdat(c, y, ds);
-            if (kind == AstSymbolFunction && file &&
-                (!ds->inline_ || ds->sc == AstStorageExtern))
+            if (kind == AstSymbolKind::Function && file &&
+                (!ds->inline_ || ds->sc == AstStorageClass::Extern))
                 y->flags |= AstSymbolFlagExternalDeclaration;
             asm_label_check(c, y, &at, d->loc);
             attribute_apply_symbol(c, y, &at);
             if (inner) {
                 /* block-scope extern: a local type, linked to the same entity */
                 s = symbol_new(c, kind, d->name, merged, d->loc);
-                c->syms[s].sc = AstStorageExtern;
+                c->syms[s].sc = AstStorageClass::Extern;
                 c->syms[s].next = prev;
                 c->syms[s].flags = y->flags;
                 symbol_bind(c, s);
@@ -531,38 +540,41 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
         Sym *y = &c->syms[s];
 
         y->tdef = typedef_sugar_declared(c, ds->tdef, ds->ty, t);
-        y->sc = ds->sc == AstStorageTypedef ? AstStorageNone
-                                            : static_cast<uint8_t>(ds->sc);
-        if (file || ds->sc == AstStorageExtern || kind == AstSymbolFunction)
+        y->sc =
+            ds->sc == AstStorageClass::Typedef ? AstStorageClass::None : ds->sc;
+        if (file || ds->sc == AstStorageClass::Extern ||
+            kind == AstSymbolKind::Function)
             y->flags |= AstSymbolFlagGlobal;
         if (ds->inline_)
             y->flags |=
                 AstSymbolFlagInline |
-                (ds->sc != AstStorageExtern
+                (ds->sc != AstStorageClass::Extern
                      ? static_cast<uint32_t>(AstSymbolFlagInlineWithoutExtern)
                      : 0);
-        if (kind == AstSymbolFunction)
+        if (kind == AstSymbolKind::Function)
             msvc_inline_comdat(c, y, ds);
-        if (kind == AstSymbolFunction && file &&
-            (!ds->inline_ || ds->sc == AstStorageExtern))
+        if (kind == AstSymbolKind::Function && file &&
+            (!ds->inline_ || ds->sc == AstStorageClass::Extern))
             y->flags |= AstSymbolFlagExternalDeclaration;
         if (ds->noreturn)
             y->flags |= AstSymbolFlagNoreturn;
         if (ds->thread)
             y->flags |= AstSymbolFlagThread;
         attribute_apply_symbol(c, y, &at);
-        if (!file && kind == AstSymbolVariable && ds->sc != AstStorageExtern &&
-            ds->sc != AstStorageStatic && !y->sc)
-            y->sc = AstStorageAuto;
+        if (!file && kind == AstSymbolKind::Variable &&
+            ds->sc != AstStorageClass::Extern &&
+            ds->sc != AstStorageClass::Static && y->sc == AstStorageClass::None)
+            y->sc = AstStorageClass::Auto;
         if (!file && prev == 0 &&
-            (ds->sc == AstStorageExtern || kind == AstSymbolFunction)) {
+            (ds->sc == AstStorageClass::Extern ||
+             kind == AstSymbolKind::Function)) {
             /* first declaration of a global from block scope: also the file-scope entity */
         }
     }
     symbol_bind(c, s);
     if (file)
         c->toplevel[c->ntoplevel++] = s;
-    if (kind == AstSymbolFunction && at.overloadable)
+    if (kind == AstSymbolKind::Function && at.overloadable)
         mangle_overload_name_set(c, s);
     if (!c->pweak.empty()) [[unlikely]]
         pragma_weak_declared(c, s);
@@ -613,8 +625,8 @@ static void declaration_kr_parameters_parse(Context *c, const Declarator *fd)
                                  identifier_string(d.name));
                 y->ty = t;
                 y->loc = d.loc;
-                if (ds.sc == AstStorageRegister)
-                    y->sc = AstStorageRegister;
+                if (ds.sc == AstStorageClass::Register)
+                    y->sc = AstStorageClass::Register;
             }
             if (!token_accept(c, lex::LexTokenComma))
                 break;
@@ -649,11 +661,11 @@ static void declaration_semicolon_expect(Context *c, bool file)
         recovery_skip_statement(c, false);
 }
 
-void psabi_site_note(Context *c, int kind, uint32_t key, uint32_t loc)
+void psabi_site_note(Context *c, PsabiSiteKind kind, uint32_t key, uint32_t loc)
 {
     auto *r = static_cast<PsabiSite *>(heap_allocate(c, sizeof(PsabiSite)));
 
-    r->kind = static_cast<uint32_t>(kind), r->key = key, r->loc = loc;
+    r->kind = kind, r->key = key, r->loc = loc;
     r->callee = 0, r->type = 0, r->result = 0;
     r->next = c->psabi_sites;
     c->psabi_sites = r;
@@ -671,7 +683,7 @@ static void wide_return_note(Context *c, uint32_t s,
 
     if (ds->tdef)
         loc = ds->tdef_loc;
-    psabi_site_note(c, AstBuilderPsabiResult, s, loc);
+    psabi_site_note(c, PsabiSiteKind::Result, s, loc);
 }
 
 void declaration_parse(Context *c, IdList *out, bool file)
@@ -756,14 +768,14 @@ void declaration_parse(Context *c, IdList *out, bool file)
         c->ndops = first;
         uint32_t label_loc = asm_label_parse(c, &d.at);
         /* (clang: a register variable's register must be one the target has) */
-        if (ds.sc == AstStorageRegister && d.at.asmname &&
+        if (ds.sc == AstStorageClass::Register && d.at.asmname &&
             !asm_register_name_is_known(c, c->strs[d.at.asmname - 1].s))
             report_error(c, label_loc, "unknown register name '%s' in asm",
                          c->strs[d.at.asmname - 1].s);
-        else if (ds.sc == AstStorageRegister && d.at.asmname)
+        else if (ds.sc == AstStorageClass::Register && d.at.asmname)
             register_variable_check(c, t, file, d.loc, &d.at);
-        if ((file && (ds.sc == AstStorageAuto ||
-                      (ds.sc == AstStorageRegister && !d.at.asmname))) &&
+        if ((file && (ds.sc == AstStorageClass::Auto ||
+                      (ds.sc == AstStorageClass::Register && !d.at.asmname))) &&
             d.name) [[unlikely]] {
             /* (GNU: a global register variable, "register T x asm("reg")", is fine) */
             /* (clang: the declaration is invalid; a function's at the declaration's start) */
@@ -851,34 +863,34 @@ void declaration_parse(Context *c, IdList *out, bool file)
                          "a parameter list without types is only allowed in "
                          "a function definition");
         if (type_kind(c, t) == AstTypeSveBuiltin &&
-            ds.sc != AstStorageTypedef &&
-            (file || ds.sc == AstStorageStatic || ds.sc == AstStorageExtern ||
-             ds.thread)) {
+            ds.sc != AstStorageClass::Typedef &&
+            (file || ds.sc == AstStorageClass::Static ||
+             ds.sc == AstStorageClass::Extern || ds.thread)) {
             report_error(c, d.loc, "non-local variable with sizeless type '%s'",
                          tyname(c, t));
             ds.invalid = true;
         }
         int errors = c->errors;
         s = declaration_bind(c, &ds, &d, t, file);
-        if (c->o->debug && !file && c->fn && ds.sc == AstStorageStatic &&
-            c->syms[s].kind == AstSymbolVariable) [[unlikely]]
+        if (c->o->debug && !file && c->fn && ds.sc == AstStorageClass::Static &&
+            c->syms[s].kind == AstSymbolKind::Variable) [[unlikely]]
             debug_owner_note(c, s, c->fn);
         if (ds.constexpr_) {
-            if (c->syms[s].kind != AstSymbolVariable)
+            if (c->syms[s].kind != AstSymbolKind::Variable)
                 report_error(
                     c, d.loc,
                     "constexpr can only be used in variable declarations");
             else {
                 c->syms[s].flags |= AstSymbolFlagConstexpr;
                 if (file)
-                    c->syms[s].sc = cc::
-                        AstStorageStatic; /* C23: file-scope constexpr has internal linkage */
+                    c->syms[s].sc = cc::AstStorageClass::
+                        Static; /* C23: file-scope constexpr has internal linkage */
                 if (!constexpr_type_is_valid(c, t))
                     report_error(c, d.loc,
                                  "constexpr variable cannot have type '%s'",
                                  tyname(c, t));
             }
-            if (ds.sc == AstStorageExtern || ds.thread)
+            if (ds.sc == AstStorageClass::Extern || ds.thread)
                 report_error(c, d.loc,
                              "constexpr cannot be combined with extern or "
                              "thread-local storage");
@@ -889,7 +901,7 @@ void declaration_parse(Context *c, IdList *out, bool file)
             report_delayed_bug(c, d.loc,
                                "an invalid declaration without an error");
         }
-        if (d.has_func && c->syms[s].kind == AstSymbolFunction &&
+        if (d.has_func && c->syms[s].kind == AstSymbolKind::Function &&
             type_is_function(c, c->syms[s].ty) &&
             d.npsyms == type_at(c, c->syms[s].ty)->n) {
             c->syms[s].psyms = d.psyms + 1, c->syms[s].plb = d.plb,
@@ -900,10 +912,11 @@ void declaration_parse(Context *c, IdList *out, bool file)
                     c->syms[s].flags |= AstSymbolFlagNonnull;
         }
         if (d.at.vecsize || ds.at.vecsize || d.at.mode || ds.at.mode ||
-            d.at.fnabi || ds.at.fnabi)
+            d.at.fnabi != FunctionAbi::Default ||
+            ds.at.fnabi != FunctionAbi::Default)
             t = c->syms[s]
                     .ty; /* declare made it a vector / applied mode or ms_abi/sysv_abi: initialize that */
-        if (type_is_function(c, t) && ds.sc != AstStorageStatic &&
+        if (type_is_function(c, t) && ds.sc != AstStorageClass::Static &&
             is_microsoft_alloca(c, d.name)) [[unlikely]] {
             /* (another type than an earlier declaration's is reported) */
             if (c->errors == errors && !has_type_of_alloca(c, t))
@@ -958,17 +971,17 @@ void declaration_parse(Context *c, IdList *out, bool file)
                     ? ast_qualified_type(ast_type_index(y->ty),
                                          ast_type_qualifiers(t))
                     : t;
-            bool st = file || ds.sc == AstStorageStatic;
+            bool st = file || ds.sc == AstStorageClass::Static;
             uint32_t v = 0;
             int nerr = c->errors;
             uint32_t nconv0 = c->nconv;
 
-            if (ds.sc == AstStorageTypedef || type_is_function(c, t))
+            if (ds.sc == AstStorageClass::Typedef || type_is_function(c, t))
                 report_error(c, d.loc, "illegal initializer");
             else if (y->attrs && c->attr[y->attrs].dll == CcDllimport)
                 [[unlikely]]
                 report_error(c, d.loc, "definition of dllimport data");
-            if (!file && ds.sc == AstStorageExtern)
+            if (!file && ds.sc == AstStorageClass::Extern)
                 report_error(c, d.loc,
                              "declaration of block scope identifier with "
                              "linkage cannot have an initializer");
@@ -993,9 +1006,10 @@ void declaration_parse(Context *c, IdList *out, bool file)
                            "variable-sized object may not be initialized");
                     v = 0;
                 }
-            } else if (!file && ds.sc != AstStorageExtern &&
-                       ds.sc != AstStorageTypedef && !type_is_function(c, t) &&
-                       !type_is_array(c, t) && !type_complete(c, t)) {
+            } else if (!file && ds.sc != AstStorageClass::Extern &&
+                       ds.sc != AstStorageClass::Typedef &&
+                       !type_is_function(c, t) && !type_is_array(c, t) &&
+                       !type_complete(c, t)) {
                 /* clang: the variable is invalid, its initializer not checked */
                 report_error(c, d.loc, "variable has incomplete type '%s'",
                              tyname(c, t));
@@ -1100,24 +1114,25 @@ void declaration_parse(Context *c, IdList *out, bool file)
         } else {
             Sym *y = &c->syms[s];
 
-            if (ds.constexpr_ && y->kind == AstSymbolVariable)
+            if (ds.constexpr_ && y->kind == AstSymbolKind::Variable)
                 report_error(c, d.loc,
                              "constexpr variable '%.*s' must be initialized "
                              "by a constant expression",
                              identifier_length(d.name),
                              identifier_string(d.name));
-            if (y->kind == AstSymbolVariable && ds.sc != AstStorageExtern &&
-                ds.sc != AstStorageTypedef) {
+            if (y->kind == AstSymbolKind::Variable &&
+                ds.sc != AstStorageClass::Extern &&
+                ds.sc != AstStorageClass::Typedef) {
                 if (file && (y->attrs && c->attr[y->attrs].dll == CcDllimport &&
                              !(y->flags & AstSymbolFlagDefined))) [[unlikely]] {
-                    if (y->sc == AstStorageNone) {
-                        y->sc = AstStorageExtern;
+                    if (y->sc == AstStorageClass::None) {
+                        y->sc = AstStorageClass::Extern;
                     }
                 } /* Windows: dllimport int x; declares, as extern */
                 else if (file)
                     y->flags |= AstSymbolFlagTentative;
                 else if (!type_complete(c, y->ty) &&
-                         ds.sc != AstStorageStatic) {
+                         ds.sc != AstStorageClass::Static) {
                     if (type_is_array(c, y->ty))
                         report_error(
                             c, d.loc,
@@ -1132,8 +1147,8 @@ void declaration_parse(Context *c, IdList *out, bool file)
                     }
                     y->flags |= AstSymbolFlagInvalid;
                 }
-                if (out &&
-                    (y->sc == AstStorageAuto || y->sc == AstStorageRegister)) {
+                if (out && (y->sc == AstStorageClass::Auto ||
+                            y->sc == AstStorageClass::Register)) {
                     uint32_t n =
                         node_new_operands(c, AstNodeDeclaration,
                                           type_basic(AstTypeVoid), d.loc, s, 0);
@@ -1148,7 +1163,7 @@ void declaration_parse(Context *c, IdList *out, bool file)
                 }
             }
         }
-        if (out && ds.sc == AstStorageTypedef) {
+        if (out && ds.sc == AstStorageClass::Typedef) {
             for (AstQualifiedType vm = t;
                  type_is_array(c, vm) || type_is_pointer(c, vm);
                  vm = type_at(c, vm)->base)
@@ -1161,7 +1176,7 @@ void declaration_parse(Context *c, IdList *out, bool file)
                 }
         }
         if (c->syms[s].kind ==
-            AstSymbolVariable) /* the declaration's range, for notes */
+            AstSymbolKind::Variable) /* the declaration's range, for notes */
             c->syms[s].plb = dbeg, c->syms[s].ple = c->previous.loc;
         if (declaration_comma_typo(c))
             return;

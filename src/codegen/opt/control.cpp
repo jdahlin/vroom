@@ -26,10 +26,10 @@ static uint32_t em_control_decay(cc::Unit *c, uint32_t n)
     unsigned left = 16;
 
     while (left-- && ast_node(c, n)->op == cc::AstNodeCast &&
-           (ast_node(c, n)->aux == cc::AstCastNop ||
-            ast_node(c, n)->aux == cc::AstCastArrayDecay ||
-            ast_node(c, n)->aux == cc::AstCastFunctionDecay ||
-            (ast_node(c, n)->aux == cc::AstCastPointerToPointer &&
+           (ast_node(c, n)->cast_kind() == cc::AstCastKind::Nop ||
+            ast_node(c, n)->cast_kind() == cc::AstCastKind::ArrayDecay ||
+            ast_node(c, n)->cast_kind() == cc::AstCastKind::FunctionDecay ||
+            (ast_node(c, n)->cast_kind() == cc::AstCastKind::PointerToPointer &&
              codegen_type_is_pointer(c, ast_node(c, n)->ty) &&
              codegen_type_is_pointer(c, ast_node(c, ast_node(c, n)->a)->ty) &&
              cc::ast_type_unqualified(ast_type(c, ast_node(c, n)->ty)->base) ==
@@ -48,9 +48,9 @@ bool em_const_strcmp(cc::Unit *c, uint32_t n, I128 *value)
         return false;
     fn = em_control_decay(c, x->a);
     if (ast_node(c, fn)->op != cc::AstNodeVariable ||
-        c->syms[ast_node(c, fn)->a].kind != cc::AstSymbolBuiltin ||
+        c->syms[ast_node(c, fn)->a].kind != cc::AstSymbolKind::Builtin ||
         cc::builtin_library_kind(c->syms[ast_node(c, fn)->a].val) !=
-            cc::CcLibraryKindStrcmp)
+            cc::LibraryKind::Strcmp)
         return false;
     a = em_control_decay(c, c->lists[x->b]);
     b = em_control_decay(c, c->lists[x->b + 1]);
@@ -85,7 +85,7 @@ static bool em_control_int(CodegenContext *e, uint32_t n,
         *out = codegen_integer_truncate(c, c->ipool[x->a], x->ty);
         return true;
     case cc::AstNodeVariable:
-        if (c->syms[x->a].kind != cc::AstSymbolEnumerator)
+        if (c->syms[x->a].kind != cc::AstSymbolKind::Enumerator)
             return false;
         *out = codegen_integer_truncate(c, c->syms[x->a].val, x->ty);
         return true;
@@ -100,12 +100,13 @@ static bool em_control_int(CodegenContext *e, uint32_t n,
         *out = a != 0;
         return true;
     case cc::AstNodeCast:
-        if (x->aux != cc::AstCastInteger && x->aux != cc::AstCastNop &&
-            x->aux != cc::AstCastBool)
+        if (x->cast_kind() != cc::AstCastKind::Integer &&
+            x->cast_kind() != cc::AstCastKind::Nop &&
+            x->cast_kind() != cc::AstCastKind::Bool)
             return false;
         if (!em_control_int(e, x->a, constant_p, left, &a))
             return false;
-        if (x->aux == cc::AstCastBool) {
+        if (x->cast_kind() == cc::AstCastKind::Bool) {
             *out = static_cast<I128>(a != 0);
         } else {
             *out = codegen_integer_truncate(c, a, x->ty);

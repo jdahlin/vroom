@@ -112,7 +112,7 @@ static int condition_value(Context *c, uint32_t n)
     if (!n)
         return 1; /* for (;;) */
     if (eval(c, n, &v)) {
-        if (v.kind == CcValueInteger) {
+        if (v.kind == ValueKind::Integer) {
             return static_cast<int>(v.i != 0);
         }
         return -1;
@@ -147,10 +147,10 @@ static int condition_value(Context *c, uint32_t n)
     case AstNodeVariable: {
         const Sym *y = &c->syms[x->a];
 
-        if (y->kind == AstSymbolVariable &&
+        if (y->kind == AstSymbolKind::Variable &&
             (ast_type_qualifiers(y->ty) & AstQualifierConst) && y->body &&
             type_is_integer(c, y->ty) && eval(c, y->body, &v) &&
-            v.kind == CcValueInteger)
+            v.kind == ValueKind::Integer)
             return v.i != 0;
         return -1;
     }

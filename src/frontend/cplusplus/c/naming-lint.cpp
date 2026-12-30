@@ -108,10 +108,10 @@ void lint_naming_report(Context *c)
         const LintModule *m = {};
         const char *file = {}, *name = {};
         uint32_t flen = 0, line = 0, col = 0, nlen = 0, at = 0;
-        bool fn = y->kind == AstSymbolFunction, defined = false;
+        bool fn = y->kind == AstSymbolKind::Function, defined = false;
 
-        if ((y->kind != AstSymbolVariable && !fn) || y->depth || !y->name ||
-            symbol_lookup(c, y->name) != i ||
+        if ((y->kind != AstSymbolKind::Variable && !fn) || y->depth ||
+            !y->name || symbol_lookup(c, y->name) != i ||
             (y->flags & AstSymbolFlagOverload))
             continue;
         for (uint32_t s = i; s; s = c->syms[s].next)

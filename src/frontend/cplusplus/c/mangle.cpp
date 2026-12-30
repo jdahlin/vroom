@@ -187,7 +187,7 @@ static uint32_t mangle_overload(Context *c, uint32_t s)
     b.flags |= common::VbufferSticky;
     Mangler m(&b);
     m.out.write(Terminal::UnderscoreZMangledName);
-    if (y->sc == AstStorageStatic)
+    if (y->sc == AstStorageClass::Static)
         m.out.write(Terminal::LInternalLinkage);
     mangle_source_name(&m, y->name);
     if (!f->n && !(f->flags & AstTypeFlagVariadic))

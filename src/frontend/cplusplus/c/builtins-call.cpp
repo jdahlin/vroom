@@ -86,7 +86,7 @@ uint32_t builtin_node_new(Context *c, int id, AstQualifiedType ty, uint32_t loc,
             type_is_pointer(c, node_at(c, m)->ty) &&
             !builtin_has_effects(c, (*args)[0], true) &&
             constant_eval(c, (*args)[1], &mode) &&
-            mode.kind == CcValueInteger && mode.i >= 0 && mode.i <= 2) {
+            mode.kind == ValueKind::Integer && mode.i >= 0 && mode.i <= 2) {
             uint32_t count = node_member_field(c, node_at(c, m))->counted_by;
             const Tag *r = &c->types.tags[node_at(c, m)->b];
             for (uint32_t i = 0; count && i < r->nfield; i++) {
@@ -201,7 +201,8 @@ uint32_t builtin_library_call_build(Context *c, const Builtin *b,
                                     AstQualifiedType ft, AstQualifiedType rt,
                                     IdList *args, uint32_t loc)
 {
-    uint32_t s = symbol_new(c, AstSymbolBuiltin, 0, ft, loc), fn = 0, n = 0;
+    uint32_t s = symbol_new(c, AstSymbolKind::Builtin, 0, ft, loc), fn = 0,
+             n = 0;
 
     c->syms[s].val = static_cast<uint32_t>(b - builtin_table_get());
     if (!strcmp(b->name, "__builtin_abort") ||
@@ -479,7 +480,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         }
         return cast_insert(
             c, node_integer_new(c, 0, type_basic(AstTypeInt), loc),
-            type_pointer(c, type_basic(AstTypeVoid)), AstCastNullPointer);
+            type_pointer(c, type_basic(AstTypeVoid)), AstCastKind::NullPointer);
     }
     default:
         break;
@@ -506,7 +507,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
        va_list starts only in a function of Microsoft's convention) */
     if (b->id == CcBuiltinVaStart && c->fn &&
         !strcmp(b->name, "__builtin_ms_va_start") &&
-        func_abi(c, c->syms[c->fn].ty) != CcFnabiMs) {
+        func_abi(c, c->syms[c->fn].ty) != FunctionAbi::Ms) {
         report_error(c, loc,
                      "'__builtin_ms_va_start' used in System V ABI function");
         return node_error_new(c, loc);
@@ -527,7 +528,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
                 a = node_rvalue(c, a);
                 if (type_kind(c, node_at(c, a)->ty) == AstTypeFloat)
                     a = cast_insert(c, a, type_basic(AstTypeDouble),
-                                    AstCastFloatToFloat);
+                                    AstCastKind::FloatToFloat);
             }
             args[i] = a;
         }
@@ -619,7 +620,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             Value cv{};
 
             if (eval(c, n, &cv) &&
-                (cv.kind == CcValueInteger || cv.kind == CcValueFloat))
+                (cv.kind == ValueKind::Integer || cv.kind == ValueKind::Float))
                 return n;
         }
         if (b->id == CcBuiltinLibrary && !c->o->no_builtin &&

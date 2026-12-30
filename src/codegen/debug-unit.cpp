@@ -81,7 +81,7 @@ struct DebugDie {
 struct DebugType {
     cc::AstQualifiedType type;
     uint32_t tdef;
-    uint8_t reference; /* AST_DEBUG_*REFERENCE: the pointer type is one */
+    cc::AstDebugKind reference; /* the pointer type is one */
 };
 
 struct DebugMember {
@@ -133,7 +133,7 @@ static bool debug_chunk_is_function(const cc::Unit *c,
 
     return !(key & 1) && key < (static_cast<uint64_t>(1) << 62) &&
            SymbolInfo::of(c, static_cast<uint32_t>(key >> 1), false).kind ==
-               cc::AstSymbolFunction;
+               cc::AstSymbolKind::Function;
 }
 
 /* what an address takes in the debug sections */
@@ -551,26 +551,26 @@ static uint32_t debug_type_label(DebugWriter *w, cc::AstQualifiedType t,
         return 0;
     if (tdef)
         slot = &w->typedef_labels[tdef];
-    return debug_type_queue(w, slot,
-                            VCC_LITERAL(DebugType, t, tdef, cc::AstDebugPlain));
+    return debug_type_queue(
+        w, slot, VCC_LITERAL(DebugType, t, tdef, cc::AstDebugKind::Plain));
 }
 
 /* DW_AT_type of a declaration: its type, or for a C++ reference (a pointer to C) a reference
    DWARF5 2.7, 5.3: DW_AT_type; a reference type is a type modifier entry */
 static void debug_die_declared(DebugWriter *w, DebugDie *d,
-                               cc::AstQualifiedType t, uint32_t tdef, int kind)
+                               cc::AstQualifiedType t, uint32_t tdef,
+                               cc::AstDebugKind kind)
 {
     uint32_t label = 0;
 
-    if ((kind == cc::AstDebugReference ||
-         kind == cc::AstDebugRvalueReference) &&
+    if ((kind == cc::AstDebugKind::Reference ||
+         kind == cc::AstDebugKind::RvalueReference) &&
         ast_type(w->c, t)->kind == cc::AstTypePointer)
         label = debug_type_queue(
             w,
             &w->reference_labels[2 * static_cast<size_t>(t) +
-                                 static_cast<size_t>(kind -
-                                                     cc::AstDebugReference)],
-            VCC_LITERAL(DebugType, t, 0, (uint8_t)kind));
+                                 (kind == cc::AstDebugKind::RvalueReference)],
+            VCC_LITERAL(DebugType, t, 0, kind));
     else
         label = debug_type_label(w, t, tdef);
     if (label)
@@ -687,7 +687,7 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
     cc::Unit *c = w->c;
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
-    bool function = y.kind == cc::AstSymbolFunction;
+    bool function = y.kind == cc::AstSymbolKind::Function;
     int tag_of = dwarf::DW_TAG_variable;
 
     if (function)
@@ -897,18 +897,19 @@ static void debug_structure_or_union_type_write(DebugWriter *w,
     for (const auto &entry : r->fields_range()) {
         const cc::Field *f = &entry;
 
-        if ((f->bitfield && !f->name) || f->debug_kind == cc::AstDebugHidden)
+        if ((f->bitfield && !f->name) ||
+            f->debug_kind == cc::AstDebugKind::Hidden)
             continue;
         int tag_of = dwarf::DW_TAG_member;
 
-        if (f->debug_kind == cc::AstDebugBase)
+        if (f->debug_kind == cc::AstDebugKind::Base)
             tag_of = dwarf::DW_TAG_inheritance;
         DebugDie m = debug_die_new(tag_of, false);
 
         debug_die_identifier(&m, f->name);
         cc::AstQualifiedType type = f->ty;
 
-        if (f->debug_kind == cc::AstDebugBase)
+        if (f->debug_kind == cc::AstDebugKind::Base)
             type = f->debug_base;
         else if (f->debug_type)
             type = f->debug_type;
@@ -1080,10 +1081,10 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
     const cc::Ctype *y = ast_type(c, t);
     int q = cc::ast_type_qualifiers(t);
 
-    if (w->types[w->writing].reference) {
+    if (w->types[w->writing].reference != cc::AstDebugKind::Plain) {
         int kind = dwarf::DW_TAG_reference_type;
 
-        if (w->types[w->writing].reference == cc::AstDebugRvalueReference)
+        if (w->types[w->writing].reference == cc::AstDebugKind::RvalueReference)
             kind = dwarf::DW_TAG_rvalue_reference_type;
         debug_type_modifier_write(w, kind, y->base, 0, y->size);
     } else if (tdef) {
@@ -1156,7 +1157,7 @@ static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
     cc::Unit *c = w->c;
     SymbolInfo y = SymbolInfo::of(c, s, false);
 
-    if (y.kind != cc::AstSymbolVariable || y.local || !y.name_id ||
+    if (y.kind != cc::AstSymbolKind::Variable || y.local || !y.name_id ||
         (y.flags & cc::AstSymbolFlagNodebug) ||
         codegen_symbol_attributes(c, s)->debug_owner ||
         (coff && (y.flags & cc::AstSymbolFlagWeak)))
@@ -1179,7 +1180,7 @@ static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
                            debug_typedef_of(c, y.typedef_symbol, y.type),
                            a->debug_kind);
         debug_die_number(&d, dwarf::DW_AT_external, dwarf::DW_FORM_flag,
-                         y.storage != cc::AstStorageStatic);
+                         y.storage != cc::AstStorageClass::Static);
     }
     debug_die_storage(w, &d, s);
     debug_die_write(w, &d);
@@ -1196,7 +1197,8 @@ static void debug_types_write(DebugWriter *w)
         uint32_t depth = 0;
 
         /* (a class's entry is in its namespaces, its label on the entry) */
-        if (!t.reference && !t.tdef && !cc::ast_type_qualifiers(t.type) &&
+        if (t.reference == cc::AstDebugKind::Plain && !t.tdef &&
+            !cc::ast_type_qualifiers(t.type) &&
             !(y->flags & cc::AstTypeFlagAtomic) &&
             (y->kind == cc::AstTypeStruct || y->kind == cc::AstTypeUnion ||
              y->kind == cc::AstTypeEnum))
@@ -1811,7 +1813,7 @@ static void debug_subprogram_write(DebugWriter *w, uint32_t function,
         debug_die_number(&d, dwarf::DW_AT_high_pc, DebugFormEnd, function);
     if (!member)
         debug_die_number(&d, dwarf::DW_AT_external, dwarf::DW_FORM_flag,
-                         y.storage != cc::AstStorageStatic);
+                         y.storage != cc::AstStorageClass::Static);
     /* 3.3.2: DW_AT_type, the return type; 3.3.1: DW_AT_prototyped */
     if (!member) {
         debug_die_type(w, &d, debug_result_type(c, function), 0);

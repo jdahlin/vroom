@@ -244,7 +244,7 @@ void recovery_restore(Context *c, RecoveryPoint *r, RecoveryPlace mode)
         uint32_t s = symbol_lookup(c, c->decl_name);
 
         if (!s || c->syms[s].depth != c->depth) {
-            s = symbol_new(c, AstSymbolVariable, c->decl_name,
+            s = symbol_new(c, AstSymbolKind::Variable, c->decl_name,
                            type_basic(AstTypeInt), c->decl_loc);
             c->syms[s].flags |= AstSymbolFlagInvalid;
             report_delayed_bug(c, c->decl_loc,

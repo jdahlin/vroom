@@ -166,13 +166,13 @@ void array_bounds_warn(Context *c, uint32_t n, bool addr)
     node_at(c, n)->flags |= AstNodeFlagBoundsChecked;
     a = x->a;
     if (node_at(c, a)->op != AstNodeCast ||
-        node_at(c, a)->aux != AstCastArrayDecay)
+        node_at(c, a)->cast_kind() != AstCastKind::ArrayDecay)
         return;
     a = node_at(c, a)->a;
     const Ctype *at = type_at(c, node_at(c, a)->ty);
     if (at->kind != AstTypeArray ||
         (at->flags & (AstTypeFlagVla | AstTypeFlagIncomplete)) || at->n < 2 ||
-        !eval(c, x->b, &cv) || cv.kind != CcValueInteger)
+        !eval(c, x->b, &cv) || cv.kind != ValueKind::Integer)
         return;
     if (node_at(c, a)->op == AstNodeVariable)
         s = node_at(c, a)->a;

@@ -24,10 +24,11 @@ bool codegen_symbol_is_local_variable(cc::Unit *c, uint32_t s)
 {
     const cc::Sym *y = &c->syms[s];
 
-    return y->kind == cc::AstSymbolVariable && y->depth > 0 &&
-           (y->sc == cc::AstStorageAuto || y->sc == cc::AstStorageRegister ||
+    return y->kind == cc::AstSymbolKind::Variable && y->depth > 0 &&
+           (y->sc == cc::AstStorageClass::Auto ||
+            y->sc == cc::AstStorageClass::Register ||
             (y->flags & cc::AstSymbolFlagParameter) ||
-            (y->sc == cc::AstStorageNone &&
+            (y->sc == cc::AstStorageClass::None &&
              !(y->flags & cc::AstSymbolFlagGlobal)));
 }
 } // namespace codegen

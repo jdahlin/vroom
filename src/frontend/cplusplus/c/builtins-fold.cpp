@@ -136,13 +136,13 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
     const uint32_t *arg = &c->lists[x->b];
     Value a{};
 
-    v->kind = CcValueInteger;
+    v->kind = ValueKind::Integer;
     v->ice = true;
     switch (x->aux) {
     case CcBuiltinObjectSize:
     case CcBuiltinDynamicObjectSize: {
         ObjectBound b{};
-        if (!constant_eval(c, arg[1], &a) || a.kind != CcValueInteger)
+        if (!constant_eval(c, arg[1], &a) || a.kind != ValueKind::Integer)
             return false;
         if (builtin_object_size_pointer_bound(c, arg[0], &b, 0,
                                               static_cast<unsigned>(a.i))) {
@@ -171,8 +171,8 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
     }
     case CcBuiltinConstantP:
         if (constant_eval(c, arg[0], &a) &&
-            (a.kind == CcValueInteger || a.kind == CcValueFloat ||
-             (a.kind == CcValueAddress && a.str && a.i == 0)))
+            (a.kind == ValueKind::Integer || a.kind == ValueKind::Float ||
+             (a.kind == ValueKind::Address && a.str && a.i == 0)))
             v->i = 1;
         else
             v->i = 0;
@@ -180,13 +180,13 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
     case CcBuiltinEhReturnDataRegno:
         /* the DWARF register number of exception data N: N, for the two
            data registers of x86-64 (rax, rdx) and arm64 (x0, x1) */
-        return constant_eval(c, arg[0], v) && v->kind == CcValueInteger &&
+        return constant_eval(c, arg[0], v) && v->kind == ValueKind::Integer &&
                (v->i == 0 || v->i == 1);
     case CcBuiltinExpect:
     case CcBuiltinExpectProb:
         if (!constant_eval(c, arg[0], v))
             return false;
-        v->ice = v->ice && v->kind == CcValueInteger;
+        v->ice = v->ice && v->kind == ValueKind::Integer;
         return true;
     case CcBuiltinClassifyType:
         v->i = builtin_classify_type(c, node_at(c, arg[0])->ty);
@@ -209,8 +209,8 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
     case CcBuiltinHugeValf:
     case CcBuiltinInf:
     case CcBuiltinInff:
-        v->kind = CcValueFloat, v->f = std::numeric_limits<double>::infinity(),
-        v->ice = false;
+        v->kind = ValueKind::Float,
+        v->f = std::numeric_limits<double>::infinity(), v->ice = false;
         return true;
     case CcBuiltinNan:
     case CcBuiltinNanf:
@@ -235,7 +235,7 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         if (!common::softfloat_nan_payload(text, p, x->aux == CcBuiltinNans,
                                            &v->q))
             return false;
-        v->kind = CcValueFloat, v->ld = true,
+        v->kind = ValueKind::Float, v->ld = true,
         v->f = common::softfloat_to_double(v->q), v->ice = false;
         return true;
     }
@@ -246,7 +246,7 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
     case CcBuiltinIsnormal:
     case CcBuiltinSignbit: {
         if (builtin_has_effects(c, arg[0], true) ||
-            !constant_eval(c, arg[0], &a) || a.kind != CcValueFloat)
+            !constant_eval(c, arg[0], &a) || a.kind != ValueKind::Float)
             return false;
         U128 q = a.ld ? a.q : common::softfloat_of_double(a.f);
         unsigned exponent = static_cast<unsigned>(q >> 112) & 0x7fff;
@@ -303,8 +303,8 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         if (x->c != 2 || builtin_has_effects(c, arg[0], true) ||
             builtin_has_effects(c, arg[1], true) ||
             !constant_eval(c, arg[0], &a) || !constant_eval(c, arg[1], &b) ||
-            (a.kind != CcValueFloat && a.kind != CcValueInteger) ||
-            (b.kind != CcValueFloat && b.kind != CcValueInteger))
+            (a.kind != ValueKind::Float && a.kind != ValueKind::Integer) ||
+            (b.kind != ValueKind::Float && b.kind != ValueKind::Integer))
             return false;
         int p = 0;
         for (unsigned i = 0; i < 2; i++)
@@ -329,7 +329,7 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         if (!p)
             return false;
         U128 l = 0;
-        if (a.kind == CcValueFloat) {
+        if (a.kind == ValueKind::Float) {
             if (a.ld) {
                 l = a.q;
             } else {
@@ -340,7 +340,7 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
                 a.i, type_is_signed(c, node_at(c, arg[0])->ty), p);
         }
         U128 r = 0;
-        if (b.kind == CcValueFloat) {
+        if (b.kind == ValueKind::Float) {
             if (b.ld) {
                 r = b.q;
             } else {
@@ -375,7 +375,7 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         return true;
     }
     case CcBuiltinIssignaling:
-        if (!constant_eval(c, arg[0], &a) || a.kind != CcValueFloat)
+        if (!constant_eval(c, arg[0], &a) || a.kind != ValueKind::Float)
             return false;
         if (a.ld) {
             v->i = static_cast<I128>(common::softfloat_is_nan(a.q) &&
@@ -422,7 +422,7 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         U128 u = 0, r = 0;
         int operation = builtin_integer_operation(x->aux);
 
-        if (!constant_eval(c, arg[0], &a) || a.kind != CcValueInteger)
+        if (!constant_eval(c, arg[0], &a) || a.kind != ValueKind::Integer)
             return false;
         AstQualifiedType at = node_at(c, arg[0])->ty;
         bits = static_cast<unsigned>(type_size(c, at)) * 8;
@@ -432,7 +432,7 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
             Value count{};
 
             if (x->c != 2 || !constant_eval(c, arg[1], &count) ||
-                count.kind != CcValueInteger)
+                count.kind != ValueKind::Integer)
                 return false;
             r = vfold_rotate(u, bits, static_cast<U128>(count.i),
                              operation == VfoldRotateRight);

@@ -249,7 +249,7 @@ bool virbuild_asm_is_crc32q(cc::Unit *c, const AstAsmStatement *a)
         if (operand->op != cc::AstNodeVariable ||
             !codegen_symbol_is_local_variable(c, operand->a) ||
             SymbolInfo::of(c, operand->a, false).storage ==
-                cc::AstStorageRegister ||
+                cc::AstStorageClass::Register ||
             cc::ast_type_qualifiers(operand->ty) ||
             !codegen_type_is_integer(c, operand->ty) ||
             codegen_type_is_bitint(c, operand->ty) ||

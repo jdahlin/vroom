@@ -21,7 +21,7 @@ namespace cc
 
 static bool bitint_value_is_valid(Context *c, const Value *v)
 {
-    return v->kind == CcValueBitint && v->nbig && v->big <= c->nlist &&
+    return v->kind == ValueKind::Bitint && v->nbig && v->big <= c->nlist &&
            v->nbig <= c->nlist - v->big;
 }
 bool bitint_value_is_nonzero(Context *c, const Value *v)
@@ -141,7 +141,7 @@ uint32_t bitint_literal_parse(Context *c, const char *s, size_t len,
 static void bitint_operand_load(Context *c, uint32_t *out, size_t n,
                                 const Value *v, AstQualifiedType t)
 {
-    if (v->kind == CcValueBitint) {
+    if (v->kind == ValueKind::Bitint) {
         bool neg = type_is_signed(c, t) &&
                    ((c->lists[v->big + v->nbig - 1] >> 31) != 0);
         common::vbi_copy(out, n, c->lists + v->big, v->nbig, neg);
@@ -164,7 +164,7 @@ static void bitint_result_store(Context *c, Value *v, uint32_t *a, size_t n,
 {
     common::vbi_norm(a, n, type_integer_bits(c, t), type_is_signed(c, t));
     memset(v, 0, sizeof(*v));
-    v->kind = CcValueBitint;
+    v->kind = ValueKind::Bitint;
     v->ice = ice;
     v->big = bitint_words_store(c, a, n);
     v->nbig = static_cast<uint32_t>(n);
@@ -198,7 +198,7 @@ static bool bitint_to_float(Context *c, const Value *a, AstQualifiedType from,
             }
     }
     memset(v, 0, sizeof(*v));
-    v->kind = CcValueFloat;
+    v->kind = ValueKind::Float;
     if (type_is_float128(c, to)) {
         v->ld = true;
         v->q = common::softfloat_round_with_precision(
@@ -362,7 +362,7 @@ bool bitint_read_eval(Context *c, uint32_t n, Value *v)
         if (!x->b || x->a > c->nlist || x->b > c->nlist - x->a)
             return false;
         memset(v, 0, sizeof(*v));
-        v->kind = CcValueBitint;
+        v->kind = ValueKind::Bitint;
         v->ice = !(x->aux & AstNumberNotIce);
         v->big = x->a;
         v->nbig = x->b;
@@ -373,34 +373,35 @@ bool bitint_read_eval(Context *c, uint32_t n, Value *v)
         return true;
     }
     if (x->op == AstNodeCast && constant_eval(c, x->a, &a) &&
-        a.kind == CcValueBitint) {
-        if (x->aux == AstCastNop && type_is_bitint(c, x->ty) &&
+        a.kind == ValueKind::Bitint) {
+        if (x->cast_kind() == AstCastKind::Nop && type_is_bitint(c, x->ty) &&
             node_at(c, x->a)->ty == x->ty) {
             *v = a;
             return true;
         }
-        if (x->aux == AstCastIntegerToFloat && type_is_float(c, x->ty))
+        if (x->cast_kind() == AstCastKind::IntegerToFloat &&
+            type_is_float(c, x->ty))
             return bitint_to_float(c, &a, node_at(c, x->a)->ty, x->ty, v);
-        if (x->aux == AstCastBool) {
-            *v = VCC_LITERAL(Value, .kind = CcValueInteger, .ice = a.ice,
+        if (x->cast_kind() == AstCastKind::Bool) {
+            *v = VCC_LITERAL(Value, .kind = ValueKind::Integer, .ice = a.ice,
                              .i = bitint_value_is_nonzero(c, &a));
             return true;
         }
         if (type_is_integer(c, x->ty) && !type_is_bitint(c, x->ty)) {
-            *v = VCC_LITERAL(Value, .kind = CcValueInteger, .ice = a.ice,
+            *v = VCC_LITERAL(Value, .kind = ValueKind::Integer, .ice = a.ice,
                              .i = constant_truncate(c, a.i, x->ty));
             return true;
         }
     }
     if (x->op == AstNodeUnary && x->aux == lex::LexTokenExclamation &&
-        constant_eval(c, x->a, &a) && a.kind == CcValueBitint) {
-        *v = VCC_LITERAL(Value, .kind = CcValueInteger, .ice = a.ice,
+        constant_eval(c, x->a, &a) && a.kind == ValueKind::Bitint) {
+        *v = VCC_LITERAL(Value, .kind = ValueKind::Integer, .ice = a.ice,
                          .i = !bitint_value_is_nonzero(c, &a));
         return true;
     }
     if (x->op == AstNodeBinary && !type_is_bitint(c, x->ty) &&
         constant_eval(c, x->a, &a) && constant_eval(c, x->b, &b) &&
-        a.kind == CcValueBitint && b.kind == CcValueBitint &&
+        a.kind == ValueKind::Bitint && b.kind == ValueKind::Bitint &&
         a.nbig == b.nbig) {
         bool sa = type_is_signed(c, node_at(c, x->a)->ty),
              na = sa && (c->lists[a.big + a.nbig - 1] >> 31),
@@ -438,8 +439,8 @@ bool bitint_read_eval(Context *c, uint32_t n, Value *v)
         default:
             return false;
         }
-        *v = VCC_LITERAL(Value, .kind = CcValueInteger, .ice = a.ice && b.ice,
-                         .i = out);
+        *v = VCC_LITERAL(Value, .kind = ValueKind::Integer,
+                         .ice = a.ice && b.ice, .i = out);
         return true;
     }
     return false;
@@ -458,24 +459,24 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
     bool grammar =
         constexpr_initializer_is_ok(c, x->a) &&
         (x->op != AstNodeBinary || constexpr_initializer_is_ok(c, x->b));
-    if (bitint_read_eval(c, node_index, &v) && v.kind == CcValueInteger) {
+    if (bitint_read_eval(c, node_index, &v) && v.kind == ValueKind::Integer) {
         uint32_t result = node_integer_new(c, v.i, to, x->loc);
         node_at(c, result)->aux |= (!v.ice ? AstNumberNotIce : 0) |
                                    (!grammar ? AstNumberNotConstexpr : 0);
         return result;
     }
     if (!large || !constant_eval(c, x->a, &a) ||
-        (a.kind != CcValueInteger && a.kind != CcValueBitint &&
-         !(x->op == AstNodeCast && a.kind == CcValueFloat)))
+        (a.kind != ValueKind::Integer && a.kind != ValueKind::Bitint &&
+         !(x->op == AstNodeCast && a.kind == ValueKind::Float)))
         return node_index;
     auto n = static_cast<size_t>(type_size(c, to) / 4);
     BitintWords operands;
     operands.resize(n * 3);
     uint32_t *l = operands.data(), *r = l + n, *out = r + n;
-    if (a.kind != CcValueFloat)
+    if (a.kind != ValueKind::Float)
         bitint_operand_load(c, l, n, &a, node_at(c, x->a)->ty);
     bool ok = true, ice = a.ice;
-    if (x->op == AstNodeCast && a.kind == CcValueFloat) {
+    if (x->op == AstNodeCast && a.kind == ValueKind::Float) {
         bool valid = bitint_from_float(
             out, n, type_integer_bits(c, to), type_is_signed(c, to),
             a.ld ? a.q : common::softfloat_of_double(a.f));
@@ -499,7 +500,7 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
             ok = false;
         }
     } else if (!constant_eval(c, x->b, &b) ||
-               (b.kind != CcValueInteger && b.kind != CcValueBitint))
+               (b.kind != ValueKind::Integer && b.kind != ValueKind::Bitint))
         ok = false;
     else {
         bitint_operand_load(c, r, n, &b, node_at(c, x->b)->ty);
@@ -595,9 +596,9 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
             /* Division above uses magnitudes; a positive result with the sign bit
       set is the signed-minimum / -1 overflow. */
             overflow = type_is_signed(c, node_at(c, x->a)->ty) &&
-                       a.kind == CcValueBitint &&
+                       a.kind == ValueKind::Bitint &&
                        (c->lists[a.big + a.nbig - 1] >> 31) &&
-                       b.kind == CcValueBitint &&
+                       b.kind == ValueKind::Bitint &&
                        (c->lists[b.big + b.nbig - 1] >> 31) && so;
         }
     }

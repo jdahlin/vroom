@@ -63,7 +63,7 @@ uint32_t bit_cast_build(Context *c, uint32_t loc)
                      static_cast<unsigned long long>(type_size(c, to)));
         return node_error_new(c, loc);
     }
-    return cast_insert(c, a, ast_type_unqualified(to), AstCastBitCast);
+    return cast_insert(c, a, ast_type_unqualified(to), AstCastKind::BitCast);
 }
 
 /* A whole bit_cast must be eligible even if only one target member is read. */
@@ -92,7 +92,8 @@ static uint32_t bit_cast_index_base(Context *c, const Node *index)
     uint32_t n = index->a;
     for (unsigned i = 0; i < 512; i++) {
         const Node *x = node_at(c, n);
-        if (x->op == AstNodeCast && x->aux == AstCastPointerToPointer) {
+        if (x->op == AstNodeCast &&
+            x->cast_kind() == AstCastKind::PointerToPointer) {
             AstQualifiedType from = node_at(c, x->a)->ty;
             bool same = type_is_pointer(c, from) && type_is_pointer(c, x->ty) &&
                         type_is_compatible(
@@ -109,8 +110,9 @@ static uint32_t bit_cast_index_base(Context *c, const Node *index)
                 break;
             n = x->a;
         } else if (x->op == AstNodeCast &&
-                   (x->aux == AstCastArrayDecay ||
-                    x->aux == AstCastVectorAddress || x->aux == AstCastNop))
+                   (x->cast_kind() == AstCastKind::ArrayDecay ||
+                    x->cast_kind() == AstCastKind::VectorAddress ||
+                    x->cast_kind() == AstCastKind::Nop))
             n = x->a;
         else if (x->op == AstNodeAddress &&
                  (type_is_array(c, node_at(c, x->a)->ty) ||
@@ -137,7 +139,7 @@ static bool bit_cast_initializer_find(Context *c, uint32_t n, uint32_t *out,
     if (x->op == AstNodeVariable)
         return bit_cast_initializer_find(c, c->syms[x->a].body, out, depth + 1);
     if (x->op == AstNodeCompoundLiteral ||
-        (x->op == AstNodeCast && x->aux == AstCastNop))
+        (x->op == AstNodeCast && x->cast_kind() == AstCastKind::Nop))
         return bit_cast_initializer_find(c, x->a, out, depth + 1);
     if (x->op == AstNodeInitializer || x->op == AstNodeZero) {
         if (x->op == AstNodeZero) {
@@ -165,7 +167,7 @@ static bool bit_cast_initializer_find(Context *c, uint32_t n, uint32_t *out,
         uint32_t base = bit_cast_index_base(c, x), init = 0;
         Value ix{};
         if (!type_is_array(c, node_at(c, base)->ty) ||
-            !constant_eval(c, x->b, &ix) || ix.kind != CcValueInteger ||
+            !constant_eval(c, x->b, &ix) || ix.kind != ValueKind::Integer ||
             ix.i < 0 ||
             static_cast<U128>(ix.i) >=
                 type_array_length(c, node_at(c, base)->ty) ||
@@ -251,7 +253,7 @@ static bool bit_cast_grammar_check(Context *c, uint32_t n, unsigned depth,
         return true;
     }
     if (x->op == AstNodeCast) {
-        if (x->aux == AstCastBitCast &&
+        if (x->cast_kind() == AstCastKind::BitCast &&
             (!bit_cast_type_is_eligible(c, x->ty, 0) ||
              !bit_cast_type_is_eligible(c, node_at(c, x->a)->ty, 0)))
             return false;
@@ -263,9 +265,9 @@ static bool bit_cast_grammar_check(Context *c, uint32_t n, unsigned depth,
             !constant_eval(c, x->a, &test))
             return false;
         bool yes = false;
-        if (test.kind == CcValueInteger) {
+        if (test.kind == ValueKind::Integer) {
             yes = test.i != 0;
-        } else if (test.kind == CcValueFloat) {
+        } else if (test.kind == ValueKind::Float) {
             if (test.ld) {
                 yes = common::softfloat_is_nonzero(test.q);
             } else {
@@ -286,9 +288,9 @@ static bool bit_cast_grammar_check(Context *c, uint32_t n, unsigned depth,
             !constant_eval(c, x->a, &test))
             return false;
         bool yes = false;
-        if (test.kind == CcValueInteger) {
+        if (test.kind == ValueKind::Integer) {
             yes = test.i != 0;
-        } else if (test.kind == CcValueFloat) {
+        } else if (test.kind == ValueKind::Float) {
             if (test.ld) {
                 yes = common::softfloat_is_nonzero(test.q);
             } else {
@@ -373,7 +375,7 @@ static bool bit_cast_encode(Context *c, AstQualifiedType t, Value cv, U128 *v,
 {
     *valid = static_cast<unsigned>(type_size(c, t) * 8);
     if (type_is_integer(c, t)) {
-        if (cv.kind != CcValueInteger)
+        if (cv.kind != ValueKind::Integer)
             return false;
         *valid = type_integer_bits(c, t);
         /* _Bool occupies a byte; representations other than 0 and 1 are invalid. */
@@ -382,7 +384,7 @@ static bool bit_cast_encode(Context *c, AstQualifiedType t, Value cv, U128 *v,
         *v = static_cast<U128>(cv.i) & bit_cast_mask(*valid);
         return true;
     }
-    if (!type_is_float(c, t) || cv.kind != CcValueFloat)
+    if (!type_is_float(c, t) || cv.kind != ValueKind::Float)
         return false;
     U128 q = cv.ld ? cv.q : common::softfloat_of_double(cv.f);
     if (cv.ld && common::softfloat_is_nan(q) && *valid <= 64) {
@@ -427,15 +429,15 @@ static bool bit_cast_encode(Context *c, AstQualifiedType t, Value cv, U128 *v,
 static bool bit_cast_scalar_read(BitCastState *state, Context *c, uint32_t n,
                                  AstQualifiedType t, U128 *v, unsigned *valid)
 {
-    Value cv = {.kind = 0};
+    Value cv{};
     if (n && !constant_eval(c, n, &cv) &&
         !bit_cast_lane_read(state, c, n, 0, &cv, 0))
         return false;
     if (!n) {
         if (type_is_float(c, t)) {
-            cv.kind = CcValueFloat;
+            cv.kind = ValueKind::Float;
         } else {
-            cv.kind = CcValueInteger;
+            cv.kind = ValueKind::Integer;
         }
     }
     return bit_cast_encode(c, t, cv, v, valid);
@@ -452,7 +454,7 @@ static bool bit_cast_read(BitCastState *state, Context *c, uint32_t n,
     const Node *x{};
     if (n)
         x = node_at(c, n);
-    if (x && x->op == AstNodeCast && x->aux == AstCastBitCast) {
+    if (x && x->op == AstNodeCast && x->cast_kind() == AstCastKind::BitCast) {
         if (!bit_cast_type_is_eligible(c, x->ty, 0) ||
             !bit_cast_type_is_eligible(c, node_at(c, x->a)->ty, 0) ||
             !bit_cast_source_is_ok(c, x->a, depth + 1))
@@ -476,7 +478,8 @@ static bool bit_cast_read(BitCastState *state, Context *c, uint32_t n,
         return true;
     }
     if (x && x->op == AstNodeCast &&
-        (x->aux == AstCastNop || x->aux == AstCastArrayDecay))
+        (x->cast_kind() == AstCastKind::Nop ||
+         x->cast_kind() == AstCastKind::ArrayDecay))
         return bit_cast_read(state, c, x->a, node_at(c, x->a)->ty, off, count,
                              v, known, depth + 1);
     if (x && x->op == AstNodeVariable) {
@@ -536,7 +539,7 @@ static bool bit_cast_read(BitCastState *state, Context *c, uint32_t n,
         uint32_t base = bit_cast_index_base(c, x);
         AstQualifiedType bt = node_at(c, base)->ty;
         if ((!type_is_array(c, bt) && !type_is_vector(c, bt)) ||
-            !constant_eval(c, x->b, &ix) || ix.kind != CcValueInteger ||
+            !constant_eval(c, x->b, &ix) || ix.kind != ValueKind::Integer ||
             ix.i < 0)
             return false;
         uint64_t num = type_is_array(c, bt)  ? type_array_length(c, bt)
@@ -589,7 +592,7 @@ static bool bit_cast_read(BitCastState *state, Context *c, uint32_t n,
         uint64_t num = k == AstTypeArray    ? type_array_length(c, t)
                        : type_at(c, t)->ext ? type_at(c, t)->ext
                                             : type_at(c, t)->n;
-        if (x && x->op == AstNodeCast && x->aux == AstCastSplat) {
+        if (x && x->op == AstNodeCast && x->cast_kind() == AstCastKind::Splat) {
             for (uint64_t i = off / es;
                  i < (off + count + es - 1) / es && i < num; i++)
                 if (!bit_cast_part_copy(state, c, x->a, et, i * es, es, off,
@@ -701,11 +704,11 @@ static bool bit_cast_decode(Context *c, AstQualifiedType t, U128 raw, Value *v)
     if (type_is_integer(c, t)) {
         if (type_kind(c, t) == AstTypeBool && raw > 1)
             return false;
-        v->kind = CcValueInteger;
+        v->kind = ValueKind::Integer;
         v->i = constant_truncate(c, static_cast<I128>(raw), t);
         return true;
     }
-    v->kind = CcValueFloat;
+    v->kind = ValueKind::Float;
     if (bits <= 64) {
         unsigned p = type_kind(c, t) == AstTypeBfloat16 ? 7
                      : bits == 16                       ? 10
@@ -767,7 +770,8 @@ static bool bit_cast_value_read(BitCastState *state, Context *c, uint32_t n,
             else if (x->op == AstNodeIndex)
                 root = bit_cast_index_base(c, x);
             else if (x->op == AstNodeCast &&
-                     (x->aux == AstCastNop || x->aux == AstCastArrayDecay))
+                     (x->cast_kind() == AstCastKind::Nop ||
+                      x->cast_kind() == AstCastKind::ArrayDecay))
                 root = x->a;
             else {
                 if (x->op == AstNodeVariable &&
@@ -869,14 +873,15 @@ static bool bit_cast_constant_read(BitCastState *state, Context *c, uint32_t n)
     uint32_t root = n;
     for (unsigned d = 0; d < 512; d++) {
         const Node *x = node_at(c, root);
-        if (x->op == AstNodeCast && x->aux == AstCastBitCast)
+        if (x->op == AstNodeCast && x->cast_kind() == AstCastKind::BitCast)
             return bit_cast_type_is_eligible(c, x->ty, 0) &&
                    bit_cast_type_is_eligible(c, node_at(c, x->a)->ty, 0) &&
                    bit_cast_grammar_check(c, x->a, 0, true) &&
                    bit_cast_check(state, c, n, node_at(c, n)->ty, 0, 0, false);
         if (x->op == AstNodeMember || x->op == AstNodeIndex ||
             (x->op == AstNodeCast &&
-             (x->aux == AstCastNop || x->aux == AstCastArrayDecay)))
+             (x->cast_kind() == AstCastKind::Nop ||
+              x->cast_kind() == AstCastKind::ArrayDecay)))
             root = x->a;
         else if (x->op == AstNodeVariable &&
                  (c->syms[x->a].flags & AstSymbolFlagConstexpr) &&
@@ -892,7 +897,7 @@ static bool bit_cast_constant_read(BitCastState *state, Context *c, uint32_t n)
  * AST nodes: this reader is also used by parallel static-data emitters. */
 static U128 bit_cast_float128_bits(const Value *v, bool sign)
 {
-    if (v->kind == CcValueFloat) {
+    if (v->kind == ValueKind::Float) {
         if (v->ld) {
             return v->q;
         }
@@ -907,14 +912,14 @@ static bool bit_cast_value_convert(Context *c, Value *v, AstQualifiedType from,
     if (ast_type_unqualified(from) == ast_type_unqualified(to))
         return true;
     if (type_is_integer(c, to)) {
-        I128 i = v->kind == CcValueInteger
+        I128 i = v->kind == ValueKind::Integer
                      ? v->i
                      : common::softfloat_to_integer_saturating(
                            bit_cast_float128_bits(v, true),
                            static_cast<int>(type_integer_bits(c, to)),
                            type_is_signed(c, to));
         if (type_kind(c, to) == AstTypeBool) {
-            if (v->kind == CcValueInteger) {
+            if (v->kind == ValueKind::Integer) {
                 i = static_cast<I128>(v->i != 0);
             } else {
                 i = static_cast<I128>(common::softfloat_is_nonzero(
@@ -922,7 +927,7 @@ static bool bit_cast_value_convert(Context *c, Value *v, AstQualifiedType from,
             }
         }
         memset(v, 0, sizeof(*v));
-        v->kind = CcValueInteger;
+        v->kind = ValueKind::Integer;
         v->i = constant_truncate(c, i, to);
         return true;
     }
@@ -930,7 +935,7 @@ static bool bit_cast_value_convert(Context *c, Value *v, AstQualifiedType from,
         return false;
     U128 q = bit_cast_float128_bits(v, type_is_signed(c, from));
     memset(v, 0, sizeof(*v));
-    v->kind = CcValueFloat;
+    v->kind = ValueKind::Float;
     if (type_kind(c, to) == AstTypeFloat16)
         v->f = common::h_to_d(common::softfloat_to_half(q));
     else if (type_kind(c, to) == AstTypeBfloat16)
@@ -965,12 +970,13 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
             return false;
         return bit_cast_lane_read(state, c, s->body, lane, v, depth + 1);
     }
-    if (x->op == AstNodeCast && x->aux == AstCastBitCast)
+    if (x->op == AstNodeCast && x->cast_kind() == AstCastKind::BitCast)
         return false; /* failed representation evaluation above */
     if (x->op == AstNodeCompoundLiteral ||
-        (x->op == AstNodeCast && x->aux == AstCastNop))
+        (x->op == AstNodeCast && x->cast_kind() == AstCastKind::Nop))
         return bit_cast_lane_read(state, c, x->a, lane, v, depth + 1);
-    if (x->op == AstNodeCast && (x->aux == AstCastSplat || !vector))
+    if (x->op == AstNodeCast &&
+        (x->cast_kind() == AstCastKind::Splat || !vector))
         return bit_cast_lane_read(state, c, x->a, lane, v, depth + 1) &&
                bit_cast_value_convert(c, v, node_at(c, x->a)->ty, et);
     if (x->op == AstNodeBuiltin && (x->aux == CcBuiltinConvertvector ||
@@ -981,7 +987,7 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
         if (x->aux == CcBuiltinShufflevector) {
             Value ix{};
             if (lane + 2 >= x->c || !constant_eval(c, args[lane + 2], &ix) ||
-                ix.kind != CcValueInteger || ix.i < 0)
+                ix.kind != ValueKind::Integer || ix.i < 0)
                 return false;
             uint64_t count = type_at(c, node_at(c, source)->ty)->ext
                                  ? type_at(c, node_at(c, source)->ty)->ext
@@ -1001,9 +1007,9 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
         if (!bit_cast_lane_read(state, c, x->a, lane, &test, depth + 1))
             return false;
         bool yes = false;
-        if (test.kind == CcValueInteger) {
+        if (test.kind == ValueKind::Integer) {
             yes = test.i != 0;
-        } else if (test.kind == CcValueFloat) {
+        } else if (test.kind == ValueKind::Float) {
             if (test.ld) {
                 yes = common::softfloat_is_nonzero(test.q);
             } else {
@@ -1027,7 +1033,7 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
     if (x->op == AstNodeUnary) {
         if (!bit_cast_lane_read(state, c, x->a, lane, v, depth + 1))
             return false;
-        if (v->kind == CcValueFloat) {
+        if (v->kind == ValueKind::Float) {
             if (x->aux == lex::LexTokenMinus)
                 v->f = -v->f, v->q ^= Q_SIGN;
             else if (x->aux != lex::LexTokenPlus)
@@ -1060,7 +1066,7 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
                                   ? type_at(c, node_at(c, x->a)->ty)->base
                                   : node_at(c, x->a)->ty;
         memset(v, 0, sizeof(*v));
-        if (a.kind == CcValueFloat || b.kind == CcValueFloat) {
+        if (a.kind == ValueKind::Float || b.kind == ValueKind::Float) {
             U128 l = bit_cast_float128_bits(&a, type_is_signed(c, at)),
                  r = bit_cast_float128_bits(&b, type_is_signed(c, at)), q = 0;
             int cmp = common::softfloat_compare(l, r),
@@ -1080,7 +1086,7 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
                 } else {
                     yes = cmp != 0;
                 }
-                v->kind = CcValueInteger;
+                v->kind = ValueKind::Integer;
                 if (yes) {
                     if (vector) {
                         v->i = -1;
@@ -1102,7 +1108,7 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
                 q = common::softfloat_divide_with_precision(l, r, p);
             else
                 return false;
-            v->kind = CcValueFloat;
+            v->kind = ValueKind::Float;
             v->ld = true;
             v->q = q;
             v->f = common::softfloat_to_double(q);
@@ -1110,7 +1116,7 @@ static bool bit_cast_lane_read(BitCastState *state, Context *c, uint32_t n,
         }
         U128 l = static_cast<U128>(a.i), r = static_cast<U128>(b.i), result = 0;
         bool sg = type_is_signed(c, at);
-        v->kind = CcValueInteger;
+        v->kind = ValueKind::Integer;
         switch (op) {
         case lex::LexTokenPlus:
             result = l + r;

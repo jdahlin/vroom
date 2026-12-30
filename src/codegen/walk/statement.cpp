@@ -310,10 +310,11 @@ static bool walk_initializer_is_zero_t(cc::Unit *c, uint32_t v)
     if (x->op == cc::AstNodeNumber)
         return c->ipool[x->a] == 0;
     if (x->op == cc::AstNodeCast &&
-        (x->aux == cc::AstCastInteger || x->aux == cc::AstCastNop ||
-         x->aux == cc::AstCastNullPointer ||
-         x->aux == cc::AstCastIntegerToPointer))
-        return x->aux == cc::AstCastNullPointer ||
+        (x->cast_kind() == cc::AstCastKind::Integer ||
+         x->cast_kind() == cc::AstCastKind::Nop ||
+         x->cast_kind() == cc::AstCastKind::NullPointer ||
+         x->cast_kind() == cc::AstCastKind::IntegerToPointer))
+        return x->cast_kind() == cc::AstCastKind::NullPointer ||
                walk_initializer_is_zero_t<Target>(c, x->a);
     return false;
 }
@@ -608,8 +609,10 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
 
     if (!x->aux && codegen_type_is_variably_modified(c, y->ty)) [[unlikely]]
         walk_vla_sizes_evaluate_t<Target>(e, y->ty, false);
-    if (y->kind != cc::AstSymbolVariable || y->sc == cc::AstStorageStatic ||
-        y->sc == cc::AstStorageExtern || y->sc == cc::AstStorageTypedef)
+    if (y->kind != cc::AstSymbolKind::Variable ||
+        y->sc == cc::AstStorageClass::Static ||
+        y->sc == cc::AstStorageClass::Extern ||
+        y->sc == cc::AstStorageClass::Typedef)
         return;
     if (ast_type(c, y->ty)->flags & cc::AstTypeFlagVla) {
         walk_vla_declare_t<Target>(e, s, x->b != 0);
@@ -645,7 +648,7 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
         !(cc::ast_type_qualifiers(y->ty) & cc::AstQualifierVolatile) &&
         !(ast_type(c, y->ty)->flags & cc::AstTypeFlagAtomic) &&
         !(y->flags & cc::AstSymbolFlagAddressTaken) &&
-        y->sc != cc::AstStorageRegister &&
+        y->sc != cc::AstStorageClass::Register &&
         !codegen_symbol_attributes(c, s)->cleanup) {
         e->walk_state->constant_generations[s] = e->walk_state->generation;
         e->walk_state->constant_values[s] = codegen_value_constant(0);
@@ -660,11 +663,11 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
 
         if (!(f & (CodegenSymbolWritten | CodegenSymbolConstantMultiple)) &&
             !(cc::ast_type_qualifiers(y->ty) & cc::AstQualifierVolatile) &&
-            y->sc != cc::AstStorageRegister &&
+            y->sc != cc::AstStorageClass::Register &&
             (codegen_type_is_integer(c, y->ty) ||
              codegen_type_is_pointer(c, y->ty)) &&
             !walk_type_is_in_memory_t<Target>(e, y->ty) &&
-            cc::eval(c, x->b, &cv) && cv.kind == cc::CcValueInteger &&
+            cc::eval(c, x->b, &cv) && cv.kind == cc::ValueKind::Integer &&
             (!(f & CodegenSymbolConstantWritten) ||
              (codegen_type_is_integer(c, y->ty) &&
               e->unit->constant_written_values[s] ==
@@ -688,7 +691,7 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
         !(cc::ast_type_qualifiers(y->ty) & cc::AstQualifierVolatile) &&
         !(ast_type(c, y->ty)->flags & cc::AstTypeFlagAtomic) &&
         !(y->flags & cc::AstSymbolFlagAddressTaken) &&
-        y->sc != cc::AstStorageRegister &&
+        y->sc != cc::AstStorageClass::Register &&
         !codegen_symbol_attributes(c, s)->cleanup &&
         !walk_type_is_in_memory_t<Target>(e, y->ty) &&
         !walk_type_is_wide_t<Target>(c, y->ty) &&
@@ -699,7 +702,7 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
           codegen_type_is_integer(c, ast_node(c, x->b)->ty)) ||
          (codegen_type_is_float(c, y->ty) &&
           ast_node(c, x->b)->op == cc::AstNodeCast &&
-          ast_node(c, x->b)->aux == cc::AstCastIntegerToFloat &&
+          ast_node(c, x->b)->cast_kind() == cc::AstCastKind::IntegerToFloat &&
           codegen_type_is_integer(c, ast_node(c, ast_node(c, x->b)->a)->ty))) &&
         ast_type_kind(c, ast_node(c, x->b)->ty) != cc::AstTypeBool &&
         ast_type_kind(c, y->ty) != cc::AstTypeBool) {
@@ -709,7 +712,7 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
 
         if (codegen_type_is_float(c, y->ty) &&
             ast_node(c, init)->op == cc::AstNodeCast &&
-            ast_node(c, init)->aux == cc::AstCastIntegerToFloat &&
+            ast_node(c, init)->cast_kind() == cc::AstCastKind::IntegerToFloat &&
             codegen_type_is_integer(c, ast_node(c, ast_node(c, init)->a)->ty) &&
             !walk_type_is_wide_t<Target>(
                 c, ast_node(c, ast_node(c, init)->a)->ty) &&
@@ -760,7 +763,7 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
             l.offset = walk_local_slot_t<Target>(e, s);
         if (!x->b && e->unit->options->autozero &&
             codegen_type_size(c, y->ty) &&
-            !(y->sc == cc::AstStorageRegister &&
+            !(y->sc == cc::AstStorageClass::Register &&
               codegen_symbol_attributes(c, s)->asmname)) {
             /* -ftrivial-auto-var-init=zero: a local without an initializer starts as zeros
 			   (a scalar by a store: it may live in a register) */
@@ -819,9 +822,10 @@ static void walk_vla_scan_t(CodegenContext *e, uint32_t n, uint32_t *top)
     case cc::AstNodeDeclaration: {
         const cc::Sym *y = &c->syms[x->a];
 
-        if (y->kind == cc::AstSymbolVariable &&
-            y->sc != cc::AstStorageTypedef && y->sc != cc::AstStorageStatic &&
-            y->sc != cc::AstStorageExtern &&
+        if (y->kind == cc::AstSymbolKind::Variable &&
+            y->sc != cc::AstStorageClass::Typedef &&
+            y->sc != cc::AstStorageClass::Static &&
+            y->sc != cc::AstStorageClass::Extern &&
             (ast_type(c, y->ty)->flags & cc::AstTypeFlagVla)) {
             CodegenLvalue l = {.kind = CodegenLvalueFrame,
                                .align = 8,
@@ -834,7 +838,7 @@ static void walk_vla_scan_t(CodegenContext *e, uint32_t n, uint32_t *top)
             Target::op_tfree(e, r);
             state->vla_zero_generations[x->a] = state->generation;
         }
-        if (y->kind == cc::AstSymbolVariable &&
+        if (y->kind == cc::AstSymbolKind::Variable &&
             codegen_symbol_attributes(c, x->a)->cleanup) {
             /* (every one: one left out would not be run by a goto or
                an unwind) */
@@ -993,12 +997,13 @@ bool walk_branch_entry_check_t(cc::Unit *c, uint32_t n, bool cases_enter)
         /* (a VLA or a cleanup variable needs its scope walked; else only its initializer) */
         const cc::Sym *y = &c->syms[x->a];
 
-        if (y->kind == cc::AstSymbolVariable &&
+        if (y->kind == cc::AstSymbolKind::Variable &&
             ((ast_type(c, y->ty)->flags & cc::AstTypeFlagVla) ||
              codegen_symbol_attributes(c, x->a)->cleanup))
             return true;
-        return y->kind == cc::AstSymbolVariable &&
-               y->sc != cc::AstStorageStatic && y->sc != cc::AstStorageExtern &&
+        return y->kind == cc::AstSymbolKind::Variable &&
+               y->sc != cc::AstStorageClass::Static &&
+               y->sc != cc::AstStorageClass::Extern &&
                walk_branch_entry_check_t<Target>(c, x->b, cases_enter);
     }
     default:
@@ -1487,10 +1492,10 @@ static void walk_block_locals_free_t(CodegenContext *e, const cc::Node *x)
         uint32_t s = d->a;
 
         if (d->op != cc::AstNodeDeclaration ||
-            c->syms[s].kind != cc::AstSymbolVariable ||
-            c->syms[s].sc == cc::AstStorageTypedef ||
-            c->syms[s].sc == cc::AstStorageStatic ||
-            c->syms[s].sc == cc::AstStorageExtern ||
+            c->syms[s].kind != cc::AstSymbolKind::Variable ||
+            c->syms[s].sc == cc::AstStorageClass::Typedef ||
+            c->syms[s].sc == cc::AstStorageClass::Static ||
+            c->syms[s].sc == cc::AstStorageClass::Extern ||
             (ast_type(c, c->syms[s].ty)->flags & cc::AstTypeFlagVla) ||
             state->symbol_generations[s] != state->generation ||
             state->symbol_freed_generations[s] == state->generation)
@@ -1570,10 +1575,10 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
             const cc::Node *d = ast_node(c, c->lists[x->b + i]);
 
             if (!vs && d->op == cc::AstNodeDeclaration &&
-                c->syms[d->a].kind == cc::AstSymbolVariable &&
-                c->syms[d->a].sc != cc::AstStorageTypedef &&
-                c->syms[d->a].sc != cc::AstStorageStatic &&
-                c->syms[d->a].sc != cc::AstStorageExtern &&
+                c->syms[d->a].kind == cc::AstSymbolKind::Variable &&
+                c->syms[d->a].sc != cc::AstStorageClass::Typedef &&
+                c->syms[d->a].sc != cc::AstStorageClass::Static &&
+                c->syms[d->a].sc != cc::AstStorageClass::Extern &&
                 (ast_type(c, c->syms[d->a].ty)->flags & cc::AstTypeFlagVla))
                 vs = d->a;
             uint32_t from = 0, to = 0;
@@ -1588,10 +1593,10 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                 walk_statement_emit_t<Target>(e, c->lists[x->b + i]);
             }
             if (d->op == cc::AstNodeDeclaration &&
-                c->syms[d->a].kind == cc::AstSymbolVariable &&
-                c->syms[d->a].sc != cc::AstStorageTypedef &&
-                c->syms[d->a].sc != cc::AstStorageStatic &&
-                c->syms[d->a].sc != cc::AstStorageExtern &&
+                c->syms[d->a].kind == cc::AstSymbolKind::Variable &&
+                c->syms[d->a].sc != cc::AstStorageClass::Typedef &&
+                c->syms[d->a].sc != cc::AstStorageClass::Static &&
+                c->syms[d->a].sc != cc::AstStorageClass::Extern &&
                 (ast_type(c, c->syms[d->a].ty)->flags & cc::AstTypeFlagVla)) {
                 if (state->vla_count == WALK_CLEANUP_MAX)
                     codegen_fatal_report(e, d->loc,
@@ -1618,10 +1623,10 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                 const cc::Node *d = ast_node(c, c->lists[x->b + k]);
 
                 if (d->op != cc::AstNodeDeclaration ||
-                    c->syms[d->a].kind != cc::AstSymbolVariable ||
-                    c->syms[d->a].sc == cc::AstStorageTypedef ||
-                    c->syms[d->a].sc == cc::AstStorageStatic ||
-                    c->syms[d->a].sc == cc::AstStorageExtern ||
+                    c->syms[d->a].kind != cc::AstSymbolKind::Variable ||
+                    c->syms[d->a].sc == cc::AstStorageClass::Typedef ||
+                    c->syms[d->a].sc == cc::AstStorageClass::Static ||
+                    c->syms[d->a].sc == cc::AstStorageClass::Extern ||
                     !(ast_type(c, c->syms[d->a].ty)->flags &
                       cc::AstTypeFlagVla))
                     continue;
@@ -1674,7 +1679,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
             tc = ast_node(c, tc)->a;
         /* (a call too: an inlined function or a folded builtin may give a constant,
 		   if (!__builtin_strcmp(op, "<")), if (dax_mapping(m))) */
-        if ((cc::eval(c, x->a, &cv) && cv.kind == cc::CcValueInteger) ||
+        if ((cc::eval(c, x->a, &cv) && cv.kind == cc::ValueKind::Integer) ||
             walk_expression_is_constant_t<Target>(e, x->a) ||
             ast_node(c, tc)->op == cc::AstNodeCall ||
             (ast_node(c, tc)->op == cc::AstNodeStatementExpression &&
@@ -2195,7 +2200,8 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
     /* VIR passes no 32-byte vector: a static function that does is inlined
        whatever its shape, as its call would take the caller out of VIR */
     bool wide = false;
-    wide = e->vir_try && target_is_x64(c) && y->sc == cc::AstStorageStatic &&
+    wide = e->vir_try && target_is_x64(c) &&
+           y->sc == cc::AstStorageClass::Static &&
            walk_passes_wide_vector_t<Target>(c, y->ty);
     if (!(y->flags & cc::AstSymbolFlagAlwaysInline)) {
         uint32_t lim = WALK_INLINE_NODE_MAX;
@@ -2217,7 +2223,7 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
 		 * it is weak; the direct emitter only static and inline ones */
         bool external = !(y->flags & (cc::AstSymbolFlagInline |
                                       cc::AstSymbolFlagLinkonce)) &&
-                        y->sc != cc::AstStorageStatic;
+                        y->sc != cc::AstStorageClass::Static;
         bool vir_walk = false;
         vir_walk = e->vir_try;
         if (external && (!vir_walk || (y->flags & cc::AstSymbolFlagWeak)))
@@ -2250,7 +2256,8 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
 
             codegen_function_walk_ensure(e->unit, c, caller);
             once =
-                (e->unit->once[s] & 1) && y->sc == cc::AstStorageStatic &&
+                (e->unit->once[s] & 1) &&
+                y->sc == cc::AstStorageClass::Static &&
                 !codegen_symbol_attributes(c, s)->used &&
                 e->unit->function_node_counts[caller] <= walk_inline_once_max;
             lim = walk_inline_vir_max;
@@ -2579,7 +2586,7 @@ static bool walk_function_is_main_t(cc::Unit *c, uint32_t s)
 {
     const cc::Sym *y = &c->syms[s];
 
-    return y->depth == 0 && y->sc != cc::AstStorageStatic &&
+    return y->depth == 0 && y->sc != cc::AstStorageClass::Static &&
            codegen_identifier_is(y->name, "main");
 }
 

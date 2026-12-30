@@ -94,9 +94,10 @@ void codegen_musttail_check(CodegenContext *e, uint32_t call, uint32_t function)
     while (ast_node(c, callee)->op == cc::AstNodeCast)
         callee = ast_node(c, callee)->a;
     if (ast_node(c, callee)->op == cc::AstNodeVariable &&
-        c->syms[ast_node(c, callee)->a].kind == cc::AstSymbolBuiltin)
+        c->syms[ast_node(c, callee)->a].kind == cc::AstSymbolKind::Builtin)
         codegen_musttail_refuse(e, "a builtin function");
-    if (codegen_symbol_attributes(c, function)->preserve)
+    if (codegen_symbol_attributes(c, function)->preserve !=
+        AstPreserve::Nothing)
         codegen_musttail_preserved_check(e, call, function, callee);
 }
 } // namespace codegen

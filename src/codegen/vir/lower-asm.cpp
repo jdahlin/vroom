@@ -443,7 +443,7 @@ int asm_vector_register_variable(CodegenContext *e, uint32_t en)
         return -1;
     const Attrs *at = codegen_symbol_attributes(c, ast_node(c, en)->a);
     if (SymbolInfo::of(c, ast_node(c, en)->a, false).storage !=
-            cc::AstStorageRegister ||
+            cc::AstStorageClass::Register ||
         !at->asmname)
         return -1;
     vir::Target target = vir::Target::A64Linux;
@@ -493,7 +493,7 @@ char asm_bound_letter(CodegenContext *e, const AstAsmStatement *a, uint32_t k)
     if (ast_node(c, en)->op != cc::AstNodeVariable ||
         !codegen_symbol_is_local_variable(c, ast_node(c, en)->a) ||
         SymbolInfo::of(c, ast_node(c, en)->a, false).storage !=
-            cc::AstStorageRegister ||
+            cc::AstStorageClass::Register ||
         !codegen_symbol_attributes(c, ast_node(c, en)->a)->asmname ||
         !asm_constraint_has(written, "wxyv"))
         return 0;
@@ -954,7 +954,7 @@ int asm_register_variable(CodegenContext *e, uint32_t en)
         const Attrs *at = codegen_symbol_attributes(c, ast_node(c, en)->a);
 
         if (SymbolInfo::of(c, ast_node(c, en)->a, false).storage !=
-                cc::AstStorageRegister ||
+                cc::AstStorageClass::Register ||
             !at->asmname)
             return -1;
         int r = x64_asm_register_lookup(c->strs[at->asmname - 1].s);
@@ -1668,7 +1668,7 @@ bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
         }
         if (mem_ok && !reg_ok && !strpbrk(cs, "inIJKLMNZ")) {
             if (ast_node(c, en)->op == cc::AstNodeCast &&
-                ast_node(c, en)->aux == cc::AstCastArrayDecay &&
+                ast_node(c, en)->cast_kind() == cc::AstCastKind::ArrayDecay &&
                 !(i < 64 && (force_memory >> i & 1)))
                 en = ast_node(c, en)
                          ->a; /* an array as a memory operand: the array
@@ -1738,7 +1738,7 @@ bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
         cc::Value number = {};
         if (v.kind == CodegenValueRegister && !reg_ok &&
             codegen_type_is_pointer(c, o->ast_type) &&
-            cc::eval(c, en, &number) && number.kind == cc::CcValueInteger) {
+            cc::eval(c, en, &number) && number.kind == cc::ValueKind::Integer) {
             /* (an address that is a number, as offsetof's idiom) */
             virbuild_tfree(e, v.register_number);
             v = codegen_value_constant(number.i);

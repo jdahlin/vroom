@@ -50,7 +50,7 @@ static inline VALWAYS_INLINE void scope_pop(Context *c, bool chk)
         Sym *y = &c->syms[s];
 
         /* (bind allocated the page) */
-        (y->kind == CcSymbolNamespaceTag
+        (y->kind == AstSymbolKind::NamespaceTag
              ? c->tdir
              : c->odir)[y->name >> CC_DIRECTORY_BITS]
                        [y->name & (CC_DIRECTORY_PAGE - 1)] = y->shadow;
@@ -77,14 +77,14 @@ void scope_prototype_bindings_save(Context *c, uint32_t s)
     c->prototype_tags.push_back(s);
 }
 
-uint32_t symbol_new(Context *c, int kind, uint32_t name, AstQualifiedType ty,
-                    uint32_t loc)
+uint32_t symbol_new(Context *c, AstSymbolKind kind, uint32_t name,
+                    AstQualifiedType ty, uint32_t loc)
 {
     uint32_t i = c->nsym++;
     Sym *s = &c->syms[i];
 
     memset(s, 0, sizeof(*s));
-    s->kind = static_cast<uint8_t>(kind);
+    s->kind = kind;
     s->name = name;
     s->ty = ty;
     s->loc = loc;
@@ -100,7 +100,7 @@ void symbol_bind(Context *c, uint32_t s)
     if (!y->name)
         return;
     uint32_t *slot = scope_slot(
-        c, y->kind == CcSymbolNamespaceTag ? c->tdir : c->odir, y->name);
+        c, y->kind == AstSymbolKind::NamespaceTag ? c->tdir : c->odir, y->name);
     y->shadow = *slot;
     y->depth = c->depth;
     *slot = s;
@@ -156,7 +156,7 @@ VNOINLINE VCOLD bool ms_valist_typedef(Context *c, uint32_t id)
     if (c->dr_on) [[unlikely]]
         replay_pragma_log(
             c, 2); /* (a declaration-cache region does not replay this) */
-    uint32_t s = symbol_new(c, AstSymbolTypedef, id,
+    uint32_t s = symbol_new(c, AstSymbolKind::Typedef, id,
                             type_pointer(c, type_basic(AstTypeChar)), 0);
     symbol_bind(c, s);
     return true;

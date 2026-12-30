@@ -485,8 +485,8 @@ uint32_t format_check_attribute(Context *c, uint32_t fs)
 
     if (y->attrs && c->attr[y->attrs].fmt)
         return c->attr[y->attrs].fmt;
-    if (c->o->no_builtin || y->kind != AstSymbolFunction ||
-        y->sc == AstStorageStatic || !y->name)
+    if (c->o->no_builtin || y->kind != AstSymbolKind::Function ||
+        y->sc == AstStorageClass::Static || !y->name)
         return 0;
     const char *nm = identifier_string(y->name);
     len = static_cast<uint32_t>(identifier_length(y->name));
@@ -574,7 +574,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
         while (node_at(c, cal)->op == AstNodeCast)
             cal = node_at(c, cal)->a;
         if (node_at(c, cal)->op != AstNodeVariable ||
-            c->syms[node_at(c, cal)->a].kind != AstSymbolFunction ||
+            c->syms[node_at(c, cal)->a].kind != AstSymbolKind::Function ||
             !c->syms[node_at(c, cal)->a].attrs)
             break;
         {
@@ -618,7 +618,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
     }
     x.isvia = false;
     if (node_at(c, s)->op == AstNodeVariable &&
-        c->syms[node_at(c, s)->a].kind == AstSymbolVariable &&
+        c->syms[node_at(c, s)->a].kind == AstSymbolKind::Variable &&
         c->syms[node_at(c, s)->a].body) {
         /* a const char array (or const pointer) initialized with a literal (clang's checkFormatStringExpr) */
         const Sym *v = &c->syms[node_at(c, s)->a];

@@ -40,10 +40,11 @@ static bool em_bound_pure(cc::Unit *c, uint32_t n, unsigned *budget)
     case cc::AstNodeNumber:
         return true;
     case cc::AstNodeVariable:
-        return c->syms[x->a].kind == cc::AstSymbolEnumerator;
+        return c->syms[x->a].kind == cc::AstSymbolKind::Enumerator;
     case cc::AstNodeCast:
-        return (x->aux == cc::AstCastInteger || x->aux == cc::AstCastNop ||
-                x->aux == cc::AstCastBool) &&
+        return (x->cast_kind() == cc::AstCastKind::Integer ||
+                x->cast_kind() == cc::AstCastKind::Nop ||
+                x->cast_kind() == cc::AstCastKind::Bool) &&
                em_bound_pure(c, x->a, budget);
     case cc::AstNodeUnary:
         return (x->aux == lex::LexTokenPlus || x->aux == lex::LexTokenMinus ||
@@ -75,14 +76,14 @@ bool em_bound_constant(cc::Unit *c, uint32_t n, I128 *value)
         return true;
     }
     if (x->op == cc::AstNodeVariable &&
-        c->syms[x->a].kind == cc::AstSymbolEnumerator) {
+        c->syms[x->a].kind == cc::AstSymbolKind::Enumerator) {
         *value = c->syms[x->a].val;
         return true;
     }
     if ((x->op != cc::AstNodeCast && x->op != cc::AstNodeUnary &&
          x->op != cc::AstNodeBinary) ||
         !em_bound_pure(c, n, &budget) || !cc::eval(c, n, &cv) ||
-        cv.kind != cc::CcValueInteger)
+        cv.kind != cc::ValueKind::Integer)
         return false;
     *value = cv.i;
     return true;

@@ -456,20 +456,20 @@ uint32_t builtin_x86_simd_build(Context *c, const Builtin *b, IdList *args,
     std::array<uint32_t, 2> pre;
     for (unsigned i = 0; i < 2; i++) {
         AstQualifiedType t = node_at(c, (*args)[i])->ty;
-        uint32_t sym = symbol_new(c, AstSymbolVariable, 0, t, loc);
-        c->syms[sym].sc = AstStorageAuto;
+        uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
+        c->syms[sym].sc = AstStorageClass::Auto;
         saved[i] = node_new(c, AstNodeVariable, t, loc);
         node_at(c, saved[i])->a = sym;
         node_at(c, saved[i])->flags = AstNodeFlagLvalue;
         pre[i] =
             node_new_operands(c, AstNodeAssign, t, loc, saved[i], (*args)[i]);
     }
-    uint32_t sym = symbol_new(c, AstSymbolVariable, 0, vt, loc);
-    c->syms[sym].sc = AstStorageAuto;
+    uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, vt, loc);
+    c->syms[sym].sc = AstStorageClass::Auto;
     uint32_t out = node_new(c, AstNodeVariable, vt, loc);
     node_at(c, out)->a = sym;
     node_at(c, out)->flags = AstNodeFlagLvalue;
-    uint32_t result = cast_insert(c, node_rvalue(c, out), rt, AstCastNop);
+    uint32_t result = cast_insert(c, node_rvalue(c, out), rt, AstCastKind::Nop);
     for (unsigned i = 16 / type_size(c, et); i--;) {
         uint32_t a = node_rvalue(
             c, builtin_vector_lane(

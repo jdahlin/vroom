@@ -428,14 +428,14 @@ DebugInformation::RecordedType DebugInformation::class_type(Class c,
     return classes[c.index()].type;
 }
 
-static int reference_kind(Type type)
+static cc::AstDebugKind reference_kind(Type type)
 {
     auto reference = type.as_reference();
     if (!reference)
-        return cc::AstDebugPlain;
+        return cc::AstDebugKind::Plain;
     if (reference->is_lvalue())
-        return cc::AstDebugReference;
-    return cc::AstDebugRvalueReference;
+        return cc::AstDebugKind::Reference;
+    return cc::AstDebugKind::RvalueReference;
 }
 
 DebugInformation::Member DebugInformation::data_member(DataMember member,
@@ -478,7 +478,7 @@ void DebugInformation::complete(Class c)
     for (BaseClass base : c.bases())
         if (!base.virtual_)
             members.append({.type = class_type(base.base, Described::Now),
-                            .kind = cc::AstDebugBase,
+                            .kind = cc::AstDebugKind::Base,
                             .bit_offset = base.offset * 8});
     if (auto closure = c.closure()) {
         for (auto i = closure->first_capture(); i;
@@ -738,9 +738,9 @@ uint32_t DebugInformation::local(const char *name, size_t length, Type type,
     uint32_t flags = 0;
     if (parameter)
         flags = cc::AstSymbolFlagParameter;
-    uint32_t made =
-        cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name, length,
-                               recorded(type), cc::AstStorageAuto, flags, 1);
+    uint32_t made = cc::ast_builder_symbol(&unit, cc::AstSymbolKind::Variable,
+                                           name, length, recorded(type),
+                                           cc::AstStorageClass::Auto, flags, 1);
     cc::ast_builder_symbol_debug_kind(&unit, made, reference_kind(type));
     if (parameter)
         parameters.append(made);

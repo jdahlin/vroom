@@ -192,7 +192,7 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
                             type_pointer(c, (bt | (ast_type_qualifiers(
                                                        type_at(c, pt)->base) &
                                                    AstQualifierVolatile))),
-                            AstCastNop));
+                            AstCastKind::Nop));
         id_list_append(&a, node_integer_new(
                                c, id == CcBuiltinAtomicClear ? 0 : 1, bt, loc));
         id_list_append(&a,
@@ -356,11 +356,12 @@ uint32_t builtin_atomic_lock_free_apply(Context *c, const Builtin *b,
             ? type_alignment(c, type_at(c, node_at(c, pointer)->ty)->base)
             : 1;
     Value cv{}, pv{};
-    bool constant = constant_eval(c, size, &cv) && cv.kind == CcValueInteger &&
-                    cv.ice && !builtin_has_effects(c, size, true);
+    bool constant = constant_eval(c, size, &cv) &&
+                    cv.kind == ValueKind::Integer && cv.ice &&
+                    !builtin_has_effects(c, size, true);
     if (constant_eval(c, pointer, &pv) &&
-        (pv.kind == CcValueInteger || pv.kind == CcValueAddress)) {
-        if (pv.kind == CcValueInteger ||
+        (pv.kind == ValueKind::Integer || pv.kind == ValueKind::Address)) {
+        if (pv.kind == ValueKind::Integer ||
             (!pv.sym && !pv.str && !pv.label && !pv.sublabel)) {
             alignment = pv.i ? static_cast<uint64_t>(pv.i) &
                                    (0 - static_cast<uint64_t>(pv.i))

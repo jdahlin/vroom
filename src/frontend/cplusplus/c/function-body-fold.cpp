@@ -29,11 +29,11 @@ void function_object_size_locals(Context *c, uint32_t sym0, uint32_t node0)
     }
     for (uint32_t i = sym0; i < c->nsym; i++) {
         Sym *s = &c->syms[i];
-        if (s->kind == AstSymbolVariable && type_is_pointer(c, s->ty) &&
+        if (s->kind == AstSymbolKind::Variable && type_is_pointer(c, s->ty) &&
             s->body &&
             !(s->flags & (AstSymbolFlagGlobal | AstSymbolFlagParameter |
                           AstSymbolFlagAddressTaken | AstSymbolFlagInvalid)) &&
-            s->sc != AstStorageStatic && !s->asmname &&
+            s->sc != AstStorageClass::Static && !s->asmname &&
             !(ast_type_qualifiers(s->ty) & AstQualifierVolatile))
             s->flags |= AstSymbolFlagObjectSizeInitializer;
     }
@@ -69,8 +69,8 @@ static bool function_local_is_constant(Context *c, uint32_t n,
     case AstNodeNumber:
     case AstNodeFloatNumber:
     case AstNodeZero:
-        return eval(c, n, v) && (v->kind == CcValueInteger ||
-                                 (v->kind == CcValueFloat && !v->ld));
+        return eval(c, n, v) && (v->kind == ValueKind::Integer ||
+                                 (v->kind == ValueKind::Float && !v->ld));
     case AstNodeVariable:
         return x.a < nsym && stable[x.a] && c->syms[x.a].body < n &&
                function_local_is_constant(c, c->syms[x.a].body, stable, nsym,
@@ -78,7 +78,7 @@ static bool function_local_is_constant(Context *c, uint32_t n,
     case AstNodeCast:
     case AstNodeUnary:
     case AstNodeBinary: {
-        Value a = {.kind = 0}, b = {.kind = 0};
+        Value a{}, b{};
         if (!function_local_is_constant(c, x.a, stable, nsym, depth + 1, budget,
                                         &a))
             return false;
@@ -86,13 +86,13 @@ static bool function_local_is_constant(Context *c, uint32_t n,
             !function_local_is_constant(c, x.b, stable, nsym, depth + 1, budget,
                                         &b))
             return false;
-        if (a.kind == CcValueInteger) {
+        if (a.kind == ValueKind::Integer) {
             x.a = node_integer_new(c, a.i, node_at(c, x.a)->ty, x.loc);
         } else {
             x.a = node_float_new(c, a.f, node_at(c, x.a)->ty, x.loc);
         }
         if (x.op == AstNodeBinary) {
-            if (b.kind == CcValueInteger) {
+            if (b.kind == ValueKind::Integer) {
                 x.b = node_integer_new(c, b.i, node_at(c, x.b)->ty, x.loc);
             } else {
                 x.b = node_float_new(c, b.f, node_at(c, x.b)->ty, x.loc);
@@ -100,8 +100,8 @@ static bool function_local_is_constant(Context *c, uint32_t n,
         }
         uint32_t tmp = node_new(c, x.op, x.ty, x.loc);
         *node_at(c, tmp) = x;
-        return eval(c, tmp, v) && (v->kind == CcValueInteger ||
-                                   (v->kind == CcValueFloat && !v->ld));
+        return eval(c, tmp, v) && (v->kind == ValueKind::Integer ||
+                                   (v->kind == ValueKind::Float && !v->ld));
     }
     case AstNodeCall: {
         if (!c->o->fast_math || type_kind(c, x.ty) != AstTypeDouble)
@@ -110,23 +110,23 @@ static bool function_local_is_constant(Context *c, uint32_t n,
         while (node_at(c, f)->op == AstNodeCast)
             f = node_at(c, f)->a;
         if (node_at(c, f)->op != AstNodeVariable ||
-            c->syms[node_at(c, f)->a].kind != AstSymbolBuiltin)
+            c->syms[node_at(c, f)->a].kind != AstSymbolKind::Builtin)
             return false;
         const char *name = builtin_name_get(c->syms[node_at(c, f)->a].val);
         bool logarithm = !strcmp(name, "__builtin_log2") && x.c == 1;
         bool power = !strcmp(name, "__builtin_pow") && x.c == 2;
         if (!logarithm && !power)
             return false;
-        Value a = {.kind = 0}, b = {.kind = 0};
+        Value a{}, b{};
         if (!function_local_is_constant(c, c->lists[x.b], stable, nsym,
                                         depth + 1, budget, &a) ||
-            a.kind != CcValueFloat)
+            a.kind != ValueKind::Float)
             return false;
         union {
             double f;
             uint64_t u;
         } bits = {.f = a.f};
-        v->kind = CcValueFloat;
+        v->kind = ValueKind::Float;
         v->ld = false;
         v->ice = false;
         if (logarithm) {
@@ -141,7 +141,7 @@ static bool function_local_is_constant(Context *c, uint32_t n,
         if (a.f != 2.0 ||
             !function_local_is_constant(c, c->lists[x.b + 1], stable, nsym,
                                         depth + 1, budget, &b) ||
-            b.kind != CcValueFloat || !(b.f >= -1022 && b.f <= 1023) ||
+            b.kind != ValueKind::Float || !(b.f >= -1022 && b.f <= 1023) ||
             b.f != static_cast<int>(b.f))
             return false;
         bits.u = static_cast<uint64_t>(static_cast<int>(b.f) + 1023) << 52;
@@ -176,14 +176,14 @@ void function_body_fold(Context *c, uint32_t sym0, uint32_t node0)
     stable.resize(nsym);
     for (uint32_t i = sym0; i < nsym; i++) {
         const Sym *s = &c->syms[i];
-        if (s->kind == AstSymbolVariable &&
+        if (s->kind == AstSymbolKind::Variable &&
             (type_is_integer(c, s->ty) ||
              type_kind(c, s->ty) == AstTypeDouble ||
              type_kind(c, s->ty) == AstTypeFloat) &&
             s->body &&
             !(s->flags & (AstSymbolFlagGlobal | AstSymbolFlagParameter |
                           AstSymbolFlagAddressTaken | AstSymbolFlagInvalid)) &&
-            s->sc != AstStorageStatic && !s->asmname &&
+            s->sc != AstStorageClass::Static && !s->asmname &&
             !(ast_type_qualifiers(s->ty) & AstQualifierVolatile) &&
             !(type_at(c, s->ty)->flags & AstTypeFlagAtomic))
             stable[i] = 1;
@@ -204,7 +204,7 @@ void function_body_fold(Context *c, uint32_t sym0, uint32_t node0)
             x.op == AstNodeBuiltin && x.aux == CcBuiltinConstantP && x.c == 1;
         if (!constant_p && x.op != AstNodeCall)
             continue;
-        Value v = {.kind = 0};
+        Value v{};
         unsigned budget = 512;
         uint32_t nn = c->nnode, ni = c->nipool, nf = c->nfpool;
         bool known =

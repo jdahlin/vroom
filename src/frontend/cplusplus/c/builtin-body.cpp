@@ -200,8 +200,8 @@ static uint32_t body_parse(Context *c, const char *text, uint32_t loc)
     if (!fn) {
         /* the C++ front end lowers with no function being parsed; a statement
            expression wants one */
-        c->fn =
-            symbol_new(c, AstSymbolFunction, 0, type_basic(AstTypeVoid), loc);
+        c->fn = symbol_new(c, AstSymbolKind::Function, 0,
+                           type_basic(AstTypeVoid), loc);
     }
     c->in_body++;
     c->lz_on = true;
@@ -332,17 +332,17 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
     }
     scope_open(c);
     {
-        uint32_t s =
-            symbol_new(c, AstSymbolTypedef, port::intern_cstr("__T"), t, loc);
+        uint32_t s = symbol_new(c, AstSymbolKind::Typedef,
+                                port::intern_cstr("__T"), t, loc);
 
-        c->syms[s].sc = AstStorageTypedef;
+        c->syms[s].sc = AstStorageClass::Typedef;
         c->syms[s].flags |=
             AstSymbolFlagReferenced; /* (no -Wunused-local-typedef) */
         symbol_bind(c, s);
     }
     if (k->type == BodyTypeSource::Argument && type_is_integer(c, t)) {
         uint32_t s =
-            symbol_new(c, AstSymbolBodyArgument, port::intern_cstr("__N"),
+            symbol_new(c, AstSymbolKind::BodyArgument, port::intern_cstr("__N"),
                        type_basic(AstTypeInt), loc);
 
         c->syms[s].body = node_integer_new(c, type_integer_bits(c, t),
@@ -360,9 +360,9 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
         memcpy(word.data(), name, len);
         word[len] = 0;
         name += len + (name[len] == ' ');
-        uint32_t s =
-            symbol_new(c, AstSymbolBodyArgument, port::intern_cstr(word.data()),
-                       node_at(c, value[i])->ty, loc);
+        uint32_t s = symbol_new(c, AstSymbolKind::BodyArgument,
+                                port::intern_cstr(word.data()),
+                                node_at(c, value[i])->ty, loc);
         c->syms[s].body = value[i];
         symbol_bind(c, s);
     }
@@ -496,7 +496,7 @@ uint32_t x86_header_call_build(Context *c, const char *name, size_t length,
     scope_open(c);
     if (n) {
         uint32_t s =
-            symbol_new(c, AstSymbolBodyArgument, port::intern_cstr("__x"),
+            symbol_new(c, AstSymbolKind::BodyArgument, port::intern_cstr("__x"),
                        node_at(c, value)->ty, loc);
 
         c->syms[s].body = value;
@@ -566,8 +566,8 @@ uint32_t x86_pcmpstr_body_build(Context *c, unsigned kind, unsigned imm,
         uint32_t value = conversion_decay(c, bound[i]);
         value = lowering_save(c, value, &pre[i]);
         uint32_t s =
-            symbol_new(c, AstSymbolBodyArgument, port::intern_cstr(names[i]),
-                       node_at(c, value)->ty, loc);
+            symbol_new(c, AstSymbolKind::BodyArgument,
+                       port::intern_cstr(names[i]), node_at(c, value)->ty, loc);
         c->syms[s].body = value;
         symbol_bind(c, s);
     }
@@ -717,8 +717,8 @@ uint32_t lanes_body_build(Context *c, const char *op, const uint32_t *args,
     for (unsigned i = 0; i < n; i++) {
         uint32_t value = lowering_save(c, args[i], &pre[i]);
         uint32_t s =
-            symbol_new(c, AstSymbolBodyArgument, port::intern_cstr(names[i]),
-                       node_at(c, value)->ty, loc);
+            symbol_new(c, AstSymbolKind::BodyArgument,
+                       port::intern_cstr(names[i]), node_at(c, value)->ty, loc);
         c->syms[s].body = value;
         symbol_bind(c, s);
     }

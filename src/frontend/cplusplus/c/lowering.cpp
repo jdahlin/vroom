@@ -36,7 +36,7 @@ bool lowering_is_pure(Context *c, uint32_t n, int d)
         Value v{};
 
         return eval(c, n, &v) &&
-               (v.kind == CcValueInteger || v.kind == CcValueFloat);
+               (v.kind == ValueKind::Integer || v.kind == ValueKind::Float);
     }
     case AstNodeVariable:
         return !(ast_type_qualifiers(x->ty) & AstQualifierVolatile);
@@ -69,8 +69,8 @@ uint32_t lowering_once(Context *c, uint32_t n, uint32_t *pre)
         lowering_is_pure(c, node_at(c, n)->a, 0)) {
         Value cv{};
         if (eval(c, node_at(c, n)->a, &cv) &&
-            (cv.kind == CcValueInteger || cv.kind == CcValueFloat)) {
-            bool yes = cv.kind == CcValueInteger ? cv.i != 0
+            (cv.kind == ValueKind::Integer || cv.kind == ValueKind::Float)) {
+            bool yes = cv.kind == ValueKind::Integer ? cv.i != 0
                        : cv.ld ? common::softfloat_is_nonzero(cv.q)
                                : cv.f != 0;
             uint32_t selected_2 = 0;
@@ -96,8 +96,8 @@ uint32_t lowering_save(Context *c, uint32_t n, uint32_t *pre)
     AstQualifiedType t = ast_type_unqualified(node_at(c, n)->ty);
     uint32_t s = 0, v = 0;
 
-    s = symbol_new(c, AstSymbolVariable, 0, t, node_at(c, n)->loc);
-    c->syms[s].sc = AstStorageAuto;
+    s = symbol_new(c, AstSymbolKind::Variable, 0, t, node_at(c, n)->loc);
+    c->syms[s].sc = AstStorageClass::Auto;
     v = node_new(c, AstNodeVariable, t, node_at(c, n)->loc);
     node_at(c, v)->a = s;
     node_at(c, v)->flags = AstNodeFlagLvalue;

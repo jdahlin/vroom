@@ -86,7 +86,7 @@ static bool builtin_object_size_lvalue_bound(Context *c, uint32_t n,
     case AstNodeVariable:
     case AstNodeCompoundLiteral: {
         const Sym *s = &c->syms[x->op == AstNodeVariable ? x->a : x->b];
-        if (s->kind != AstSymbolVariable ||
+        if (s->kind != AstSymbolKind::Variable ||
             (type_is_array(c, s->ty) &&
              ((type_at(c, s->ty)->flags & AstTypeFlagVla) ||
               ((type_at(c, s->ty)->flags & AstTypeFlagIncomplete) &&
@@ -135,7 +135,7 @@ static bool builtin_object_size_lvalue_bound(Context *c, uint32_t n,
     }
     case AstNodeIndex:
         if (!builtin_object_size_pointer_bound(c, x->a, b, depth + 1, mode) ||
-            !constant_eval(c, x->b, &index) || index.kind != CcValueInteger)
+            !constant_eval(c, x->b, &index) || index.kind != ValueKind::Integer)
             return false;
         b->offset += index.i * pointer_element_size(c, node_at(c, x->a)->ty);
         if (type_is_record(c, x->ty) && b->storage &&
@@ -173,8 +173,9 @@ bool builtin_object_size_pointer_bound(Context *c, uint32_t n, ObjectBound *b,
         if (node_at(c, callee)->op != AstNodeVariable)
             return false;
         const Sym *s = &c->syms[node_at(c, callee)->a];
-        if (s->kind != AstSymbolFunction || !(s->flags & AstSymbolFlagGlobal) ||
-            s->sc == AstStorageStatic || s->asmname ||
+        if (s->kind != AstSymbolKind::Function ||
+            !(s->flags & AstSymbolFlagGlobal) ||
+            s->sc == AstStorageClass::Static || s->asmname ||
             library_builtin_is_disabled(
                 c->o, identifier_string(s->name),
                 static_cast<size_t>(identifier_length(s->name))))
@@ -206,12 +207,12 @@ bool builtin_object_size_pointer_bound(Context *c, uint32_t n, ObjectBound *b,
                 return false;
         }
         if (!constant_eval(c, c->lists[x->b + ai], &index) ||
-            index.kind != CcValueInteger || index.i < 0)
+            index.kind != ValueKind::Integer || index.i < 0)
             return false;
         U128 size = static_cast<U128>(index.i);
         if (multiply) {
             if (!constant_eval(c, c->lists[x->b + 1], &index) ||
-                index.kind != CcValueInteger || index.i < 0)
+                index.kind != ValueKind::Integer || index.i < 0)
                 return false;
             size *= static_cast<U128>(index.i);
         }
@@ -221,7 +222,7 @@ bool builtin_object_size_pointer_bound(Context *c, uint32_t n, ObjectBound *b,
         return true;
     }
     if (x->op == AstNodeAddress ||
-        (x->op == AstNodeCast && x->aux == AstCastArrayDecay))
+        (x->op == AstNodeCast && x->cast_kind() == AstCastKind::ArrayDecay))
         return builtin_object_size_lvalue_bound(c, x->a, b, depth + 1, mode);
     if (x->op == AstNodeCast && type_is_pointer(c, node_at(c, x->a)->ty)) {
         if (!builtin_object_size_pointer_bound(c, x->a, b, depth + 1, mode))
@@ -251,7 +252,7 @@ bool builtin_object_size_pointer_bound(Context *c, uint32_t n, ObjectBound *b,
             p = x->b, i = x->a;
         if (!type_is_pointer(c, node_at(c, p)->ty) ||
             !builtin_object_size_pointer_bound(c, p, b, depth + 1, mode) ||
-            !constant_eval(c, i, &index) || index.kind != CcValueInteger)
+            !constant_eval(c, i, &index) || index.kind != ValueKind::Integer)
             return false;
         b->offset += (x->aux == lex::LexTokenMinus ? -index.i : index.i) *
                      pointer_element_size(c, node_at(c, p)->ty);

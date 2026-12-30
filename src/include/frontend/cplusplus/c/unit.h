@@ -22,7 +22,8 @@ namespace cc
    definition's result; C++'s lowering, whose AST has no locations, notes
    every site (frontend/cplusplus/c/ast-builder.h). */
 struct PsabiSite {
-    uint32_t kind, key, loc;
+    PsabiSiteKind kind;
+    uint32_t key, loc;
     /* a direct call site (key: the caller): the callee (0: not a named
        function), the type that needs the feature and whether it is the
        result */
@@ -86,16 +87,10 @@ struct Unit : Ast {
 };
 static_assert(sizeof(Ast) < 504, "Ast stays within ldp's reach");
 
-enum {
-    CcValueNone,
-    CcValueInteger,
-    CcValueFloat,
-    CcValueAddress,
-    CcValueBitint
-};
+enum class ValueKind : uint8_t { None, Integer, Float, Address, Bitint };
 
 struct Value {
-    int kind;
+    ValueKind kind;
     uint32_t big,
         nbig; /* CC_VALUE_BITINT: immutable LE32 storage words in lists */
     bool ice; /* integer constant expression (C11 6.6p6, clang's rules) */
@@ -126,16 +121,16 @@ bool cc_is_signed(Unit *unit, AstQualifiedType t);
 const char *type_diagnostic_name(Unit *unit, AstQualifiedType t);
 /* Kinds for library builtins that the emitter treats specially. Other
  * builtins retain their normal call path. */
-enum {
-    CcLibraryKindOther,
-    CcLibraryKindMemcpy,
-    CcLibraryKindMemmove,
-    CcLibraryKindMemset,
-    CcLibraryKindStrcmp,
-    CcLibraryKindFabsl,
-    CcLibraryKindChecked
+enum class LibraryKind : uint8_t {
+    Other,
+    Memcpy,
+    Memmove,
+    Memset,
+    Strcmp,
+    Fabsl,
+    Checked
 };
-int builtin_library_kind(int64_t i);
+LibraryKind builtin_library_kind(int64_t i);
 int64_t builtin_unchecked(int64_t i);
 int64_t builtin_checked_simplify(int64_t bi, int na, bool osz_const,
                                  uint64_t osz, bool len_const, uint64_t len);
@@ -159,23 +154,23 @@ inline X86Features x86_features_get(const Unit *c, uint32_t fn)
 
 /*
  * x86-64: the calling convention of function type t (or of the function a pointer type points to),
- * CC_FNABI_MS (Microsoft x64) or CC_FNABI_SYSV: the target's own unless ms_abi/sysv_abi said
- * otherwise (PLAN-win64.md WIN2).  Other targets: CC_FNABI_DEFAULT.
+ * Ms (Microsoft x64) or Sysv: the target's own unless ms_abi/sysv_abi said
+ * otherwise (PLAN-win64.md WIN2).  Other targets: Default.
  */
-inline int func_abi(const Unit *c, AstQualifiedType t)
+inline FunctionAbi func_abi(const Unit *c, AstQualifiedType t)
 {
     const Ctype *f = &c->types.ty[ast_type_index(t)];
 
     if (f->kind == AstTypePointer)
         f = &c->types.ty[ast_type_index(f->base)];
     if (!pp::target_is_x86_64(c->o->target))
-        return CcFnabiDefault;
+        return FunctionAbi::Default;
     if (f->kind == AstTypeFunction && f->ext)
-        return f->ext;
+        return static_cast<FunctionAbi>(f->ext);
     if (c->o->target == pp::PpWin64) {
-        return CcFnabiMs;
+        return FunctionAbi::Ms;
     }
-    return CcFnabiSysv;
+    return FunctionAbi::Sysv;
 }
 
 /* x86-64: a va_list operand of type t (the va_start/va_copy/va_end argument, or va_arg's) is the

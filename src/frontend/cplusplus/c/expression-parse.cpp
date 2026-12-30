@@ -162,7 +162,7 @@ static uint32_t sizeof_compound_literal_parse(Context *c, AstQualifiedType ty,
                                               uint32_t loc)
 {
     uint32_t init = initializer_parse(c, &ty, !c->fn);
-    uint32_t s = symbol_new(c, AstSymbolVariable, 0, ty, loc);
+    uint32_t s = symbol_new(c, AstSymbolKind::Variable, 0, ty, loc);
     uint32_t literal =
         node_new_operands(c, AstNodeCompoundLiteral, ty, loc, init, s);
     node_at(c, literal)->flags = AstNodeFlagLvalue;
@@ -537,7 +537,7 @@ static uint32_t explicit_cast_build(Context *c, uint32_t n, AstQualifiedType to,
         return n;
     n = conversion_decay(c, n);
     if (type_is_void(c, to))
-        return cast_insert(c, n, ast_type_unqualified(to), AstCastVoid);
+        return cast_insert(c, n, ast_type_unqualified(to), AstCastKind::Void);
     if (type_kind(c, to) == AstTypeUnion &&
         !type_is_compatible(c, to, node_at(c, n)->ty)) {
         if (!conversion_is_union_target(c, to, n)) {
@@ -547,7 +547,7 @@ static uint32_t explicit_cast_build(Context *c, uint32_t n, AstQualifiedType to,
                    "cast to union type from type '%s' not present in union",
                    tyname(c, node_at(c, n)->ty));
         }
-        return cast_insert(c, n, ast_type_unqualified(to), AstCastUnion);
+        return cast_insert(c, n, ast_type_unqualified(to), AstCastKind::Union);
     }
     if (type_is_bool_vector(c, to) && type_is_arithmetic(c, node_at(c, n)->ty))
         return conversion_apply(
@@ -558,11 +558,11 @@ static uint32_t explicit_cast_build(Context *c, uint32_t n, AstQualifiedType to,
         report_error(
             c, loc, "invalid conversion between vector type '%s' and type '%s'",
             tyname(c, to), tyname(c, node_at(c, n)->ty));
-        return cast_insert(c, n, ast_type_unqualified(to), AstCastNop);
+        return cast_insert(c, n, ast_type_unqualified(to), AstCastKind::Nop);
     }
     if (type_is_vector(c, to) && type_is_vector(c, node_at(c, n)->ty) &&
         type_at(c, to)->size == type_at(c, node_at(c, n)->ty)->size)
-        return cast_insert(c, n, ast_type_unqualified(to), AstCastNop);
+        return cast_insert(c, n, ast_type_unqualified(to), AstCastKind::Nop);
     if (type_is_vector(c, to) != type_is_vector(c, node_at(c, n)->ty) &&
         (type_is_vector(c, to) || type_is_scalar(c, to))) {
         /* GNU: a vector and a scalar of the same size reinterpret the bits */
@@ -584,11 +584,12 @@ static uint32_t explicit_cast_build(Context *c, uint32_t n, AstQualifiedType to,
                          tyname(c, st));
             return cast_insert(
                 c, from, ast_type_unqualified(to),
-                AstCastNop); /* the cast's type: no follow-on errors (no code is generated) */
+                AstCastKind::
+                    Nop); /* the cast's type: no follow-on errors (no code is generated) */
         }
         return cast_insert(c, from, ast_type_unqualified(to),
-                           type_is_vector(c, to) ? AstCastUnion
-                                                 : AstCastVectorBits);
+                           type_is_vector(c, to) ? AstCastKind::Union
+                                                 : AstCastKind::VectorBits);
     }
     if (type_is_complex(c, to) ||
         (type_is_complex(c, node_at(c, n)->ty) && type_is_arithmetic(c, to))) {
@@ -616,9 +617,9 @@ static uint32_t explicit_cast_build(Context *c, uint32_t n, AstQualifiedType to,
     pointer_integer_cast_check(c, n, to, loc);
     if (type_is_integer(c, node_at(c, n)->ty))
         n = node_rvalue(c, n);
-    int k =
+    AstCastKind k =
         conversion_cast_kind(c, node_at(c, n)->ty, ast_type_unqualified(to), n);
-    if (k < 0 && type_is_scalar(c, to) &&
+    if (k == AstCastKind::None && type_is_scalar(c, to) &&
         !type_is_scalar(c, node_at(c, n)->ty)) {
         diag::Span r2 = node_range(c, n);
 
@@ -630,13 +631,13 @@ static uint32_t explicit_cast_build(Context *c, uint32_t n, AstQualifiedType to,
         node_at(c, n)->flags |= AstNodeFlagError;
         return n;
     }
-    if (k < 0) {
+    if (k == AstCastKind::None) {
         report_error(c, loc, "invalid cast");
         return n;
     }
-    if (k == AstCastNullPointer)
-        k = cc::
-            AstCastIntegerToPointer; /* keep (void *)0 recognisable as a cast */
+    if (k == AstCastKind::NullPointer)
+        k = cc::AstCastKind::
+            IntegerToPointer; /* keep (void *)0 recognisable as a cast */
     uint32_t r = cast_insert(c, n, ast_type_unqualified(to), k);
     node_at(c, r)->loc = loc;
     return r;
@@ -709,12 +710,12 @@ static VNOINLINE uint32_t cast_parenthesized_parse(Context *c, uint32_t loc)
             bool st = !c->fn;
 
             init = initializer_parse(c, &ty, st);
-            s = symbol_new(c, AstSymbolVariable, 0, ty, loc);
+            s = symbol_new(c, AstSymbolKind::Variable, 0, ty, loc);
             c->syms[s].body = init;
             if (st) {
-                c->syms[s].sc = AstStorageStatic;
+                c->syms[s].sc = AstStorageClass::Static;
             } else {
-                c->syms[s].sc = AstStorageAuto;
+                c->syms[s].sc = AstStorageClass::Auto;
             }
             if (st)
                 c->syms[s].flags |= AstSymbolFlagGlobal | AstSymbolFlagDefined;
@@ -868,9 +869,9 @@ static inline void binary_range_compare_check(Context *c, uint32_t n,
 
         if (!na && !nb) [[likely]]
             return;
-        if (na && eval(c, x->b, &v) && v.kind == CcValueInteger)
+        if (na && eval(c, x->b, &v) && v.kind == ValueKind::Integer)
             expression_range_compare_warn(c, n, 1, loc);
-        else if (nb && eval(c, x->a, &v) && v.kind == CcValueInteger)
+        else if (nb && eval(c, x->a, &v) && v.kind == ValueKind::Integer)
             expression_range_compare_warn(c, n, 0, loc);
     }
 }
@@ -895,7 +896,7 @@ static VNOINLINE uint32_t binary_operators_parse(Context *c, int minp,
             Value cv{};
             bool dead = (op == lex::LexTokenAmpersandAmpersand ||
                          op == lex::LexTokenPipePipe) &&
-                        eval(c, l, &cv) && cv.kind == CcValueInteger &&
+                        eval(c, l, &cv) && cv.kind == ValueKind::Integer &&
                         (cv.i != 0) == (op == lex::LexTokenPipePipe);
 
             bool lg = op == lex::LexTokenAmpersandAmpersand ||
@@ -968,7 +969,7 @@ static VNOINLINE uint32_t conditional_rest_parse(Context *c, uint32_t cnd)
         next(c);
         if (!type_is_bool_vector(c, node_at(c, cnd)->ty))
             cnd = condition_scalar(c, conversion_decay(c, cnd), "conditional");
-        int k = eval(c, cnd, &cv) && cv.kind == CcValueInteger
+        int k = eval(c, cnd, &cv) && cv.kind == ValueKind::Integer
                     ? static_cast<int>(cv.i != 0)
                     : -1;
         c->dead += k == 0;
@@ -1124,7 +1125,7 @@ bool constant_expression_parse(Context *c, I128 *v, uint32_t *np)
         *np = n;
     Value wide{};
     if (type_is_bitint(c, node_at(c, n)->ty) && constant_eval(c, n, &wide) &&
-        wide.kind == CcValueBitint) {
+        wide.kind == ValueKind::Bitint) {
         if (wide.ice && bitint_conversion_is_exact(c, &wide, node_at(c, n)->ty,
                                                    type_basic(AstTypeInt128))) {
             *v = wide.i;

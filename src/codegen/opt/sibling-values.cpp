@@ -57,9 +57,9 @@ static uint32_t em_sibling_value(cc::Unit *c, EmSiblingState *s, uint32_t n)
                     return 0;
         sym = &c->syms[x->a];
         if (!codegen_symbol_is_local_variable(c, x->a) ||
-            sym->kind != cc::AstSymbolVariable ||
-            sym->sc == cc::AstStorageStatic ||
-            sym->sc == cc::AstStorageExtern ||
+            sym->kind != cc::AstSymbolKind::Variable ||
+            sym->sc == cc::AstStorageClass::Static ||
+            sym->sc == cc::AstStorageClass::Extern ||
             (sym->flags & cc::AstSymbolFlagAddressTaken) ||
             (cc::ast_type_qualifiers(sym->ty) & cc::AstQualifierVolatile) ||
             (ast_type(c, sym->ty)->flags & cc::AstTypeFlagAtomic) ||
@@ -75,8 +75,9 @@ static uint32_t em_sibling_value(cc::Unit *c, EmSiblingState *s, uint32_t n)
         key.immediate = static_cast<uint64_t>(
             codegen_integer_truncate(c, c->ipool[x->a], x->ty));
     } else if (x->op == cc::AstNodeCast &&
-               (x->aux == cc::AstCastInteger || x->aux == cc::AstCastNop ||
-                x->aux == cc::AstCastBool)) {
+               (x->cast_kind() == cc::AstCastKind::Integer ||
+                x->cast_kind() == cc::AstCastKind::Nop ||
+                x->cast_kind() == cc::AstCastKind::Bool)) {
         left = em_sibling_value(c, s, x->a);
         if (!left)
             return 0;
@@ -210,8 +211,9 @@ bool em_decl_reuse_values(CodegenContext *e, uint32_t decl, uint32_t consumer,
         if (entry == d->a)
             return false;
     if (!codegen_symbol_is_local_variable(c, d->a) ||
-        s->kind != cc::AstSymbolVariable || s->sc == cc::AstStorageStatic ||
-        s->sc == cc::AstStorageExtern ||
+        s->kind != cc::AstSymbolKind::Variable ||
+        s->sc == cc::AstStorageClass::Static ||
+        s->sc == cc::AstStorageClass::Extern ||
         (s->flags & cc::AstSymbolFlagAddressTaken) ||
         (cc::ast_type_qualifiers(s->ty) & cc::AstQualifierVolatile) ||
         (ast_type(c, s->ty)->flags & cc::AstTypeFlagAtomic) ||
@@ -225,9 +227,9 @@ bool em_decl_reuse_values(CodegenContext *e, uint32_t decl, uint32_t consumer,
     } else if (r->op == cc::AstNodeDeclaration && r->a != d->a) {
         const cc::Sym *out = &c->syms[r->a];
         if (!codegen_symbol_is_local_variable(c, r->a) ||
-            out->kind != cc::AstSymbolVariable ||
-            out->sc == cc::AstStorageStatic ||
-            out->sc == cc::AstStorageExtern ||
+            out->kind != cc::AstSymbolKind::Variable ||
+            out->sc == cc::AstStorageClass::Static ||
+            out->sc == cc::AstStorageClass::Extern ||
             (out->flags & cc::AstSymbolFlagAddressTaken) ||
             (cc::ast_type_qualifiers(out->ty) & cc::AstQualifierVolatile) ||
             (ast_type(c, out->ty)->flags & cc::AstTypeFlagAtomic) ||
@@ -253,9 +255,9 @@ bool em_decl_reuse_values(CodegenContext *e, uint32_t decl, uint32_t consumer,
             return false;
         out = &c->syms[lhs->a];
         if (!codegen_symbol_is_local_variable(c, lhs->a) ||
-            out->kind != cc::AstSymbolVariable ||
-            out->sc == cc::AstStorageStatic ||
-            out->sc == cc::AstStorageExtern ||
+            out->kind != cc::AstSymbolKind::Variable ||
+            out->sc == cc::AstStorageClass::Static ||
+            out->sc == cc::AstStorageClass::Extern ||
             (out->flags & cc::AstSymbolFlagAddressTaken) ||
             (cc::ast_type_qualifiers(out->ty) & cc::AstQualifierVolatile) ||
             (ast_type(c, out->ty)->flags & cc::AstTypeFlagAtomic) ||
@@ -292,8 +294,9 @@ static VNOINLINE bool em_value_pure_decl(CodegenContext *e, uint32_t n)
         return false;
     y = &c->syms[d->a];
     if (!codegen_symbol_is_local_variable(c, d->a) ||
-        y->kind != cc::AstSymbolVariable || y->sc == cc::AstStorageStatic ||
-        y->sc == cc::AstStorageExtern ||
+        y->kind != cc::AstSymbolKind::Variable ||
+        y->sc == cc::AstStorageClass::Static ||
+        y->sc == cc::AstStorageClass::Extern ||
         (y->flags & cc::AstSymbolFlagAddressTaken) ||
         (cc::ast_type_qualifiers(y->ty) & cc::AstQualifierVolatile) ||
         (ast_type(c, y->ty)->flags & cc::AstTypeFlagAtomic) ||
@@ -344,8 +347,9 @@ static bool em_value_local_write(CodegenContext *e, uint32_t n,
         return false;
     y = &c->syms[lhs->a];
     if (!codegen_symbol_is_local_variable(c, lhs->a) ||
-        y->kind != cc::AstSymbolVariable || y->sc == cc::AstStorageStatic ||
-        y->sc == cc::AstStorageExtern ||
+        y->kind != cc::AstSymbolKind::Variable ||
+        y->sc == cc::AstStorageClass::Static ||
+        y->sc == cc::AstStorageClass::Extern ||
         (y->flags & cc::AstSymbolFlagAddressTaken) ||
         (cc::ast_type_qualifiers(y->ty) & cc::AstQualifierVolatile) ||
         (ast_type(c, y->ty)->flags & cc::AstTypeFlagAtomic) ||

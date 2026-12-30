@@ -46,8 +46,8 @@ static uint32_t builtin_bit_count_fixed(Context *c, int id, uint32_t x,
 uint32_t lowering_local_new(Context *c, IdList *body, AstQualifiedType t,
                             uint32_t init, uint32_t loc)
 {
-    uint32_t sym = symbol_new(c, AstSymbolVariable, 0, t, loc);
-    c->syms[sym].sc = AstStorageAuto;
+    uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
+    c->syms[sym].sc = AstStorageClass::Auto;
     uint32_t var = node_new(c, AstNodeVariable, t, loc);
     node_at(c, var)->a = sym;
     node_at(c, var)->flags = AstNodeFlagLvalue;
@@ -69,7 +69,7 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
 {
     Value cv{};
     unsigned limbs = (bits + 63) / 64;
-    if (eval(c, x, &cv) && cv.kind == CcValueBitint && cv.ice) {
+    if (eval(c, x, &cv) && cv.kind == ValueKind::Bitint && cv.ice) {
         unsigned count = 0, words = (bits + 31) / 32;
         bool nonzero = false;
         for (unsigned j = 0; j < words; j++) {
@@ -119,7 +119,7 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
     node_at(c, address)->a = value;
     address = cast_insert(c, address,
                           type_pointer(c, type_basic(AstTypeUnsignedLongLong)),
-                          AstCastNop);
+                          AstCastKind::Nop);
     uint32_t word = node_rvalue(
         c, dereference_build(c,
                              binary_build(c, lex::LexTokenPlus, address,

@@ -54,22 +54,20 @@ using HeapIndex =
 } // namespace cc
 
 /* Call-site restrictions kept with declaration attributes, including redeclarations. */
-enum {
-    CcAttributeFlagTailReturnsTwice = 1u << 0,
-    CcAttributeFlagTailDisable = 1u << 1,
-    CcAttributeFlagTailNotCalled = 1u << 2,
-    CcAttributeFlagOptnone = 1u
-        << 3, /* currently prevents the new sibling-call transformation */
-    CcAttributeFlagNodebug = 1u
-        << 4, /* clang's nodebug (AstSymbolFlagNodebug) */
-    CcAttributeFlagRetain = 1u
-        << 5, /* ELF: in a section of its own, SHF_GNU_RETAIN */
-    CcAttributeFlagNaked = 1u
-        << 6, /* its body is assembly alone: no prologue, no epilogue */
-    CcAttributeFlagNoStackProtector = 1u << 7,
-    /* the source says `used` (Attrs::used is also what a front end emits unread): a link of -flto's units keeps it */
-    CcAttributeFlagUsed = 1u << 8,
-};
+inline constexpr uint32_t CcAttributeFlagTailReturnsTwice = 1u << 0;
+inline constexpr uint32_t CcAttributeFlagTailDisable = 1u << 1;
+inline constexpr uint32_t CcAttributeFlagTailNotCalled = 1u << 2;
+/* currently prevents the new sibling-call transformation */
+inline constexpr uint32_t CcAttributeFlagOptnone = 1u << 3;
+/* clang's nodebug (AstSymbolFlagNodebug) */
+inline constexpr uint32_t CcAttributeFlagNodebug = 1u << 4;
+/* ELF: in a section of its own, SHF_GNU_RETAIN */
+inline constexpr uint32_t CcAttributeFlagRetain = 1u << 5;
+/* its body is assembly alone: no prologue, no epilogue */
+inline constexpr uint32_t CcAttributeFlagNaked = 1u << 6;
+inline constexpr uint32_t CcAttributeFlagNoStackProtector = 1u << 7;
+/* the source says `used` (Attrs::used is also what a front end emits unread): a link of -flto's units keeps it */
+inline constexpr uint32_t CcAttributeFlagUsed = 1u << 8;
 
 /*
  * [ext:gnu_attributes] The conventions in which the callee keeps registers a caller of the C
@@ -78,15 +76,14 @@ enum {
  * the xmm or ymm registers; arm64: q8-q31).  Arguments and results are the C convention's, so only
  * the function's definition differs: a caller that expects less is correct.
  */
-enum {
-    AstPreserveNothing,
-    AstPreserveMost,
-    AstPreserveAll,
+enum class AstPreserve : uint8_t {
+    Nothing,
+    Most,
+    All,
     /* [impl.clang] cxx_fast_tlscc on Apple's arm64: x1-x8, x10-x14 and
        d0-d31, of a thread_local variable's wrapper */
-    AstPreserveThread,
+    Thread,
 };
-using AstPreserve = uint8_t; /* an AST_PRESERVE_* (C has no enum base) */
 
 /* a catch scope's handler type that is a filter (attrs::catch_list) */
 inline constexpr uint32_t AST_CATCH_FILTER = 0x80000000u;
@@ -122,9 +119,9 @@ struct Attrs { /* the attributes of one declaration */
     uint32_t ms_struct; /* Microsoft record layout: the attribute's location */
     uint32_t
         gcc_struct; /* gcc_struct: GCC's record layout even under -mms-bitfields; its location */
-    uint32_t
-        fnabi; /* x86-64 ms_abi / sysv_abi as written (CC_FNABI_MS, CC_FNABI_SYSV), 0: none;
-				   declare() puts it on the function type (cc_func_abi) */
+    /* x86-64 ms_abi / sysv_abi as written: declare() puts it on the function
+       type (func_abi) */
+    cc::FunctionAbi fnabi;
     uint32_t fnabi_loc;
     uint32_t
         dll; /* Windows: CC_DLLIMPORT or CC_DLLEXPORT (sym_attrs(c, s)->dll), 0: neither */
@@ -146,10 +143,10 @@ struct Attrs { /* the attributes of one declaration */
     uint16_t prio; /* constructor(N)/destructor(N), 0: none (65535) */
     uint32_t
         start_order; /* constructors with one run in its order, 0: none (ast_builder_symbol_start_order) */
-    uint8_t tlsmodel; /* tls_model(): VCC_TLS_*, 0: none */
+    cc::TlsModel tlsmodel; /* tls_model() */
     uint32_t
         debug_name; /* string index: C++'s source identifier, for -g (0: none) */
-    uint8_t debug_kind;   /* AST_DEBUG_*: a reference, for -g */
+    cc::AstDebugKind debug_kind; /* a reference, for -g */
     uint32_t debug_scope; /* string index: the namespaces around it, for -g */
     uint32_t debug_type;  /* the type -g says in place of C's (0: C's) */
     uint32_t debug_class; /* a class's member: the class's struct, for -g */

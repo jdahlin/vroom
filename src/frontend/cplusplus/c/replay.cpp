@@ -115,7 +115,7 @@ static int sym_fd(const Sym *s, Fd *o)
     o[n++] = FD(Sym, flags, KImm);
     o[n++] = FD(Sym, ty, KType);
     o[n++] = FD(Sym, align, KImm);
-    o[n++] = FD(Sym, val, s->kind == CcSymbolNamespaceTag ? KTag : KImm);
+    o[n++] = FD(Sym, val, s->kind == AstSymbolKind::NamespaceTag ? KTag : KImm);
     o[n++] = FD(Sym, body, KNode);
     o[n++] = FD(Sym, asmname, KImm);
     o[n++] = FD(Sym, attrs, KAttr);
@@ -456,7 +456,8 @@ struct Drop {
 }; /* FUNC: params at opar[po], t.n of them */
 struct Drread {
     uint32_t id, s, flags;
-    uint8_t ns, kind;
+    uint8_t ns;
+    AstSymbolKind kind;
 }; /* kind, flags: of s in A */
 struct Xrec {
     uint32_t w, mask;
@@ -1059,7 +1060,7 @@ static void w_drain(Context *c)
 
             n = sym_fd(&s, f);
             w_refs(c, &s, common::vspan(f, n));
-            if (s.body && s.kind == AstSymbolVariable)
+            if (s.body && s.kind == AstSymbolKind::Variable)
                 r->fail |= 1u << FBody;
             if (s.psyms) {
                 const Ctype *t = &c->types.ty[ast_type_index(s.ty)];
@@ -1129,9 +1130,9 @@ VNOINLINE void replay_symbol_read(Context *c, int ns, uint32_t id, uint32_t s)
         return;
     if (!r->names.insert(static_cast<uint64_t>(ns) << 31 | id).second)
         return;
-    r->rds.push_back(VCC_LITERAL(Drread, id, s, s ? c->syms[s].flags : 0,
-                                 (uint8_t)ns,
-                                 (uint8_t)(s ? c->syms[s].kind : 0)));
+    r->rds.push_back(
+        VCC_LITERAL(Drread, id, s, s ? c->syms[s].flags : 0, (uint8_t)ns,
+                    s ? c->syms[s].kind : AstSymbolKind::Variable));
     if (s) {
         uint64_t t0 = ticks();
 
@@ -1780,7 +1781,7 @@ static bool rel_build(Drent *e)
 
 #define X(fl, k)                                                               \
     if (offsetof(cc::Sym, fl) != offsetof(cc::Sym, val) ||                     \
-        y->kind == cc::CcSymbolNamespaceTag)                                   \
+        y->kind == cc::AstSymbolKind::NamespaceTag)                            \
         R1(cc::Sym, y, fl, k);
         SYM_REFS(X)
 #undef X
@@ -2316,7 +2317,7 @@ static void rec_close(Context *c, uint64_t endpos)
                     {
                         const Sym *y = &r->ws[sp].s;
 
-                        if (y->kind != AstSymbolEnumerator || y->attrs ||
+                        if (y->kind != AstSymbolKind::Enumerator || y->attrs ||
                             y->body || y->next || y->ovl || y->psyms) {
                             ok =
                                 false; /* (tag_known pairs only an enumerator's type) */
@@ -3002,9 +3003,9 @@ static void vm_init()
 
     for (int t = 0; t < 2; t++) {
         if (t) {
-            s.kind = CcSymbolNamespaceTag;
+            s.kind = AstSymbolKind::NamespaceTag;
         } else {
-            s.kind = AstSymbolVariable;
+            s.kind = AstSymbolKind::Variable;
         }
         n = sym_fd(&s, f);
         vm_build(common::vspan(f, n), vm_sym[t]);
@@ -3055,13 +3056,13 @@ static inline bool vm_eq(const void *a, const void *b, const uint64_t *m,
 
 static bool un_sym(Un *u, const Sym *a, const Sym *b)
 {
-    if (!vm_eq(a, b, vm_sym[a->kind == CcSymbolNamespaceTag], SYM_W,
+    if (!vm_eq(a, b, vm_sym[a->kind == AstSymbolKind::NamespaceTag], SYM_W,
                sizeof(Sym)))
         return false;
 #define X(fl, k)                                                               \
     if ((k) != cc::KLoc && (k) != cc::KShadow &&                               \
         (offsetof(cc::Sym, fl) != offsetof(cc::Sym, val) ||                    \
-         a->kind == cc::CcSymbolNamespaceTag)) {                               \
+         a->kind == cc::AstSymbolKind::NamespaceTag)) {                        \
         uint64_t av_ = rd(a, FD(cc::Sym, fl, k)),                              \
                  bv_ = rd(b, FD(cc::Sym, fl, k));                              \
         if ((av_ | bv_) &&                                                     \
@@ -3902,9 +3903,9 @@ static void schema_check()
         int m = 0;
 
         if (pass == 0) {
-            s.kind = CcSymbolNamespaceTag;
+            s.kind = AstSymbolKind::NamespaceTag;
         } else {
-            s.kind = AstSymbolVariable;
+            s.kind = AstSymbolKind::Variable;
         }
         if (pass < 2) {
             n = sym_fd(&s, f);
@@ -3913,7 +3914,7 @@ static void schema_check()
         }
 #define X(fl, k)                                                               \
     if (offsetof(cc::Sym, fl) != offsetof(cc::Sym, val) ||                     \
-        s.kind == cc::CcSymbolNamespaceTag)                                    \
+        s.kind == cc::AstSymbolKind::NamespaceTag)                             \
         want[m++] = FD(cc::Sym, fl, k);
 #define Y(fl, k) want[m++] = FD(cc::Field, fl, k);
         if (pass < 2) {

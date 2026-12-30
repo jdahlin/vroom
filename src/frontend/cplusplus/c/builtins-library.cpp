@@ -23,7 +23,7 @@ uint32_t builtin_strncmp_zero_fold(Context *c, const IdList *args, uint32_t loc)
     Value cv{};
 
     if (args->size() != 3 || !eval(c, (*args)[2], &cv) ||
-        cv.kind != CcValueInteger || cv.i)
+        cv.kind != ValueKind::Integer || cv.i)
         return 0;
     uint32_t n = node_integer_new(c, 0, type_basic(AstTypeInt), loc);
     for (int i = 2; i >= 0; i--)
@@ -37,7 +37,7 @@ uint32_t builtin_narrow_math_build(Context *c, const char *name, size_t len,
                                    uint32_t arg, uint32_t loc)
 {
     if (!c->o->opt || node_at(c, arg)->op != AstNodeCast ||
-        node_at(c, arg)->aux != AstCastFloatToFloat ||
+        node_at(c, arg)->cast_kind() != AstCastKind::FloatToFloat ||
         type_kind(c, node_at(c, arg)->ty) != AstTypeDouble ||
         type_kind(c, node_at(c, node_at(c, arg)->a)->ty) != AstTypeFloat)
         return 0;
@@ -57,7 +57,7 @@ uint32_t builtin_narrow_math_build(Context *c, const char *name, size_t len,
         if (strcmp(b->name, target))
             continue;
         AstQualifiedType ft = builtin_type(c, b);
-        uint32_t s = symbol_new(c, AstSymbolBuiltin, 0, ft, loc);
+        uint32_t s = symbol_new(c, AstSymbolKind::Builtin, 0, ft, loc);
         c->syms[s].val = b - builtin_table_get();
         uint32_t fn = node_new(c, AstNodeVariable, ft, loc);
         node_at(c, fn)->a = s;
@@ -115,9 +115,9 @@ uint32_t builtin_fp_sign_build(Context *c, const char *name, size_t len,
         return 0;
     Value a{}, b{};
     if (!builtin_has_effects(c, (*args)[0], true) && eval(c, (*args)[0], &a) &&
-        a.kind == CcValueFloat &&
+        a.kind == ValueKind::Float &&
         (!copy || (!builtin_has_effects(c, (*args)[1], true) &&
-                   eval(c, (*args)[1], &b) && b.kind == CcValueFloat))) {
+                   eval(c, (*args)[1], &b) && b.kind == ValueKind::Float))) {
         U128 q = a.ld ? a.q : common::softfloat_of_double(a.f);
         U128 sign = copy ? (b.ld ? b.q : common::softfloat_of_double(b.f)) &
                                (static_cast<U128>(1) << 127)
@@ -151,8 +151,8 @@ uint32_t builtin_fp_sign_build(Context *c, const char *name, size_t len,
     std::array<uint32_t, 2> raw;
     std::array<uint32_t, 2> pre;
     for (uint32_t i = 0; i < args->size(); i++) {
-        uint32_t s = symbol_new(c, AstSymbolVariable, 0, t, loc);
-        c->syms[s].sc = AstStorageAuto;
+        uint32_t s = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
+        c->syms[s].sc = AstStorageClass::Auto;
         tmp[i] = node_new(c, AstNodeVariable, t, loc);
         node_at(c, tmp[i])->a = s;
         node_at(c, tmp[i])->flags = AstNodeFlagLvalue;
@@ -160,7 +160,7 @@ uint32_t builtin_fp_sign_build(Context *c, const char *name, size_t len,
             node_new_operands(c, AstNodeAssign, t, loc, tmp[i], (*args)[i]);
         uint32_t ptr =
             cast_insert(c, address_of_build(c, tmp[i], loc),
-                        type_pointer(c, bits), AstCastPointerToPointer);
+                        type_pointer(c, bits), AstCastKind::PointerToPointer);
         raw[i] = node_new(c, AstNodeDereference, bits, loc);
         node_at(c, raw[i])->a = ptr;
         node_at(c, raw[i])->flags = AstNodeFlagLvalue;
@@ -218,8 +218,8 @@ uint32_t builtin_fast_math_build(Context *c, const char *name, size_t len,
     double e = 0.5;
     if (power) {
         if (builtin_has_effects(c, (*args)[1], true) ||
-            !eval(c, (*args)[1], &exponent) || exponent.kind != CcValueFloat ||
-            exponent.ld)
+            !eval(c, (*args)[1], &exponent) ||
+            exponent.kind != ValueKind::Float || exponent.ld)
             return 0;
         e = exponent.f;
         if (e != 0.25 && e != 0.5 &&
@@ -248,8 +248,8 @@ uint32_t builtin_fast_math_build(Context *c, const char *name, size_t len,
     for (;;) {
         /* Every reusable factor is materialized, including the original base:
 		 * volatile reads and calls occur once even for a zero exponent. */
-        uint32_t s = symbol_new(c, AstSymbolVariable, 0, t, loc);
-        c->syms[s].sc = AstStorageAuto;
+        uint32_t s = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
+        c->syms[s].sc = AstStorageClass::Auto;
         uint32_t tmp = node_new(c, AstNodeVariable, t, loc);
         node_at(c, tmp)->a = s;
         node_at(c, tmp)->flags = AstNodeFlagLvalue;

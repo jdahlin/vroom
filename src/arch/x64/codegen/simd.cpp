@@ -638,7 +638,8 @@ static const X64StencilGroup *x64_stencil_select(CodegenContext *e, uint32_t n,
         if (!(s->constants & (1u << i)))
             continue;
         cc::Value value{};
-        if (!cc::eval(c, arg[i], &value) || value.kind != cc::CcValueInteger)
+        if (!cc::eval(c, arg[i], &value) ||
+            value.kind != cc::ValueKind::Integer)
             codegen_fatal_report(
                 e, x->loc,
                 "argument to '__builtin_%s' must be a constant integer",
@@ -708,7 +709,7 @@ static void x64_instruction_append(CodegenContext *e, common::Buffer *rb,
         cc::Value value{};
         operands--;
         if (!cc::eval(c, arg[operands], &value) ||
-            value.kind != cc::CcValueInteger)
+            value.kind != cc::ValueKind::Integer)
             codegen_fatal_report(e, x->loc,
                                  "argument to '%s' must be a constant integer",
                                  in->name);
@@ -1231,7 +1232,7 @@ bool x64_x86_constant_argument(CodegenContext *e, uint32_t n, cc::Value *out)
 {
     cc::Unit *c = e->compile_context;
 
-    if (cc::eval(c, n, out) && out->kind == cc::CcValueInteger)
+    if (cc::eval(c, n, out) && out->kind == cc::ValueKind::Integer)
         return true;
     const cc::Node *x = ast_node(c, n);
     WalkState *state = e->walk_state;
@@ -1240,7 +1241,7 @@ bool x64_x86_constant_argument(CodegenContext *e, uint32_t n, cc::Value *out)
         state->constant_generations[x->a] != state->generation ||
         state->constant_values[x->a].kind != CodegenValueConstant)
         return false;
-    out->kind = cc::CcValueInteger;
+    out->kind = cc::ValueKind::Integer;
     out->i =
         static_cast<decltype(out->i)>(state->constant_values[x->a].integer);
     return true;
@@ -1280,7 +1281,7 @@ static bool x64_table_code(cc::Unit *c, CodegenContext *e, uint32_t n,
             if (!x64_x86_constant_argument(e, arg[count - 1], &value))
                 return false;
         } else if (!cc::eval(c, arg[count - 1], &value) ||
-                   value.kind != cc::CcValueInteger) {
+                   value.kind != cc::ValueKind::Integer) {
             return false;
         }
         if (x64_predicate_needs_avx(in, static_cast<uint64_t>(value.i)) &&
@@ -1729,7 +1730,8 @@ static bool x64_known_argument(cc::Unit *c, CodegenContext *e, uint32_t n,
     if (e) {
         if (!x64_x86_constant_argument(e, n, &value))
             return false;
-    } else if (!cc::eval(c, n, &value) || value.kind != cc::CcValueInteger) {
+    } else if (!cc::eval(c, n, &value) ||
+               value.kind != cc::ValueKind::Integer) {
         return false;
     }
     *known = static_cast<int64_t>(value.i);

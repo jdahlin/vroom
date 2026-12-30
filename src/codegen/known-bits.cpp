@@ -107,13 +107,14 @@ void codegen_expression_known_bits(CodegenContext *e, uint32_t n, uint64_t *k,
             aw = 0;
         }
 
-        if (x->aux != cc::AstCastNop && x->aux != cc::AstCastInteger &&
-            x->aux != cc::AstCastBool)
+        if (x->cast_kind() != cc::AstCastKind::Nop &&
+            x->cast_kind() != cc::AstCastKind::Integer &&
+            x->cast_kind() != cc::AstCastKind::Bool)
             return;
         codegen_expression_known_bits(e, x->a, &ka, &va);
         if (!aw || aw > 64)
             return;
-        if (x->aux == cc::AstCastBool) {
+        if (x->cast_kind() == cc::AstCastKind::Bool) {
             uint64_t am = 0;
             if (aw >= 64) {
                 am = ~0ull;

@@ -353,7 +353,7 @@ static void asm_immediate_check(Context *c, uint32_t e, const char *cons)
 
     if (!wanted.required || (node_at(c, e)->flags & AstNodeFlagError))
         return;
-    if (eval(c, e, &value) && value.kind == CcValueInteger &&
+    if (eval(c, e, &value) && value.kind == ValueKind::Integer &&
         !type_is_float(c, node_at(c, e)->ty) &&
         !wanted.admits(value.i, static_cast<uint32_t>(
                                     type_size(c, node_at(c, e)->ty) * 8)))
@@ -519,7 +519,8 @@ static const char *asm_operand_register(Context *c, uint32_t e)
     if (node_at(c, e)->op != AstNodeVariable)
         return {};
     const Sym *y = &c->syms[node_at(c, e)->a];
-    if (y->sc != AstStorageRegister || !y->attrs || !c->attr[y->attrs].asmname)
+    if (y->sc != AstStorageClass::Register || !y->attrs ||
+        !c->attr[y->attrs].asmname)
         return {};
     return c->strs[c->attr[y->attrs].asmname - 1].s;
 }
@@ -1315,7 +1316,7 @@ uint32_t statement_parse(Context *c)
         {
             /* clang: runtime-behaviour warnings only in reachable code */
             Value cv{};
-            int k = eval(c, cnd, &cv) && cv.kind == CcValueInteger
+            int k = eval(c, cnd, &cv) && cv.kind == ValueKind::Integer
                         ? static_cast<int>(cv.i != 0)
                         : -1;
             uint32_t rp = c->previous.loc, tb = tok(c)->loc, eb = 0, n = 0;
@@ -1482,7 +1483,7 @@ uint32_t statement_parse(Context *c)
             if (!c->sw_default) {
                 Value cv{};
 
-                if (eval(c, cnd, &cv) && cv.kind == CcValueInteger) {
+                if (eval(c, cnd, &cv) && cv.kind == ValueKind::Integer) {
                     bool hit = false;
 
                     for (uint32_t i = c->case_base; i < c->cases.size() && !hit;

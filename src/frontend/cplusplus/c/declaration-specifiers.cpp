@@ -148,7 +148,7 @@ static uint32_t tag_lookup_or_new(Context *c, int kind, uint32_t name,
                            identifier_length(name), identifier_string(name));
         if (name) {
             uint32_t ns =
-                symbol_new(c, CcSymbolNamespaceTag, name,
+                symbol_new(c, AstSymbolKind::NamespaceTag, name,
                            ast_qualified_type(c->types.tags[ti].ty, 0), loc);
 
             c->syms[ns].val = ti;
@@ -662,17 +662,17 @@ again:
         case KW_static:
         case KW_auto:
         case KW_register: {
-            int sc = 0;
+            AstStorageClass sc{};
             if (kw == KW_typedef) {
-                sc = AstStorageTypedef;
+                sc = AstStorageClass::Typedef;
             } else if (kw == KW_extern) {
-                sc = AstStorageExtern;
+                sc = AstStorageClass::Extern;
             } else if (kw == KW_static) {
-                sc = AstStorageStatic;
+                sc = AstStorageClass::Static;
             } else if (kw == KW_auto) {
-                sc = AstStorageAuto;
+                sc = AstStorageClass::Auto;
             } else {
-                sc = AstStorageRegister;
+                sc = AstStorageClass::Register;
             }
 
             if (!allow_sc)
@@ -683,7 +683,7 @@ again:
                 c23auto = true;
                 break;
             }
-            if (ds->sc && ds->sc != sc) {
+            if (ds->sc != AstStorageClass::None && ds->sc != sc) {
                 report_error(
                     c, t->loc,
                     "cannot combine with previous '%.*s' declaration specifier",
@@ -1057,8 +1057,8 @@ again:
 done:
     /* any: also a base, width, sign, _Complex or named type */
     if (!any && token_is(c, lex::LexTokenIdentifier) &&
-        (q || atomic || ds->sc || ds->inline_ || ds->noreturn || ds->thread))
-        [[unlikely]] {
+        (q || atomic || ds->sc != AstStorageClass::None || ds->inline_ ||
+         ds->noreturn || ds->thread)) [[unlikely]] {
         AstQualifiedType it = declaration_specifiers_implicit_int_name(c, ds);
 
         if (it) {
@@ -1068,8 +1068,8 @@ done:
         }
     }
     ds->has_type = any;
-    if (!any && !q && !atomic && !ds->sc && !c23auto && !ds->inline_ &&
-        !ds->noreturn && !ds->thread && !ds->align)
+    if (!any && !q && !atomic && ds->sc == AstStorageClass::None && !c23auto &&
+        !ds->inline_ && !ds->noreturn && !ds->thread && !ds->align)
         return false;
     if (have_named) {
         ds->ty = named;
@@ -1130,9 +1130,9 @@ done:
         ds->ty =
             declaration_specifiers_integer_type(c, nlong, sgn, base, ds->loc);
     }
-    if (c23auto && !ds->auto_type && !ds->sc)
+    if (c23auto && !ds->auto_type && ds->sc == AstStorageClass::None)
         [[unlikely]] /* C23 "auto int x": the storage class */
-        ds->sc = AstStorageAuto, ds->sckw = KW_auto;
+        ds->sc = AstStorageClass::Auto, ds->sckw = KW_auto;
     if (cplx) {
         if (!base && !nlong && !sgn && !have_named)
             ds->ty =

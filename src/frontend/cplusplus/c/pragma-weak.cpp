@@ -102,14 +102,15 @@ static uint32_t pragma_weak_identifier_parse(const char **s, const char *e)
 
 static bool pragma_weak_is_function_or_variable(const Sym *y)
 {
-    return y->kind == AstSymbolFunction || y->kind == AstSymbolVariable;
+    return y->kind == AstSymbolKind::Function ||
+           y->kind == AstSymbolKind::Variable;
 }
 
 /* the symbol of y is made after the pragma: clang's code generator has not
    named one that is neither defined nor used */
 static bool pragma_weak_symbol_is_open(const Sym *y)
 {
-    return y->sc != AstStorageStatic &&
+    return y->sc != AstStorageClass::Static &&
            !(y->flags & (AstSymbolFlagDefined | AstSymbolFlagReferenced));
 }
 
@@ -118,9 +119,9 @@ static void pragma_extname_apply(Context *c, Sym *y, uint32_t name)
 {
     if (y->attrs && c->attr[y->attrs].asmname)
         return;
-    if (y->sc == AstStorageStatic) {
+    if (y->sc == AstStorageClass::Static) {
         const char *kind = "variable";
-        if (y->kind == AstSymbolFunction)
+        if (y->kind == AstSymbolKind::Function)
             kind = "function";
         report_warning(
             c, "pragmas", true, {}, y->loc, {}, {},
@@ -178,7 +179,7 @@ void pragma_weak_parse(Context *c, const char *s, const char *e,
         if (!k || !pragma_weak_is_function_or_variable(&c->syms[k]))
             c->pweak.push_back(
                 {.key = name, .alias = target, .loc = nl, .renames = true});
-        else if (c->syms[k].sc == AstStorageStatic ||
+        else if (c->syms[k].sc == AstStorageClass::Static ||
                  pragma_weak_symbol_is_open(&c->syms[k]))
             pragma_extname_apply(c, &c->syms[k], target);
         return;
@@ -214,7 +215,7 @@ void pragma_weak_declared(Context *c, uint32_t s)
             pragma_extname_apply(c, y, w.alias);
             break;
         }
-    if (y->sc == AstStorageStatic)
+    if (y->sc == AstStorageClass::Static)
         return;
     for (uint32_t i = 0; i < c->pweak.size();) {
         Pweak w = c->pweak[i];
@@ -257,7 +258,7 @@ void pragma_weak_finish(Context *c)
         const struct Pweak *w = &c->pweak[i];
         const Sym *t = &c->syms[w->key];
 
-        if (w->sym && !(t->kind == AstSymbolFunction
+        if (w->sym && !(t->kind == AstSymbolKind::Function
                             ? (t->flags & AstSymbolFlagDefined) && t->body
                             : (t->flags & (AstSymbolFlagDefined |
                                            AstSymbolFlagTentative)))) {

@@ -183,7 +183,7 @@ static uint32_t complex_constant(Context *c, int op, AstQualifiedType ct,
     std::array<U128, 4> q;
     for (size_t i = 0; i < q.size(); i++) {
         Value v{};
-        if (!eval(c, args[i], &v) || v.kind != CcValueFloat)
+        if (!eval(c, args[i], &v) || v.kind != ValueKind::Float)
             return 0;
         if (v.ld)
             q[i] = v.q;
@@ -234,8 +234,8 @@ static uint32_t complex_helper_call(Context *c, int op, AstQualifiedType ct,
     AstQualifiedType ft = type_function(c, ct, params.data(), 4, 0);
     IdList args;
 
-    s = symbol_new(c, AstSymbolFunction, id, ft, loc);
-    c->syms[s].sc = AstStorageExtern;
+    s = symbol_new(c, AstSymbolKind::Function, id, ft, loc);
+    c->syms[s].sc = AstStorageClass::Extern;
     c->syms[s].flags |= AstSymbolFlagGlobal | AstSymbolFlagUsed;
     fn = node_new(c, AstNodeVariable, ft, loc);
     node_at(c, fn)->a = s;
@@ -496,8 +496,8 @@ static uint32_t complex_atomic_increment(Context *c, uint32_t n, int op,
     node_at(c, address)->a = n;
     address = lowering_once(c, address, &pre);
     for (int i = 0; i < 2; i++) {
-        uint32_t sym = symbol_new(c, AstSymbolVariable, 0, t, loc);
-        c->syms[sym].sc = AstStorageAuto;
+        uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
+        c->syms[sym].sc = AstStorageClass::Auto;
         vars[static_cast<size_t>(i)] = node_new(c, AstNodeVariable, t, loc);
         node_at(c, vars[static_cast<size_t>(i)])->a = sym;
         node_at(c, vars[static_cast<size_t>(i)])->flags = AstNodeFlagLvalue;
@@ -601,8 +601,8 @@ uint32_t complex_increment(Context *c, uint32_t n, int op, uint32_t loc)
         address = lowering_once(c, address, &pre);
         n = dereference_build(c, address, loc);
     }
-    uint32_t sym = symbol_new(c, AstSymbolVariable, 0, t, loc);
-    c->syms[sym].sc = AstStorageAuto;
+    uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
+    c->syms[sym].sc = AstStorageClass::Auto;
     tmp = node_new(c, AstNodeVariable, t, loc);
     node_at(c, tmp)->a = sym;
     node_at(c, tmp)->flags = AstNodeFlagLvalue;
@@ -614,8 +614,8 @@ uint32_t complex_increment(Context *c, uint32_t n, int op, uint32_t loc)
     value = conversion_apply(c, value, et);
     /* Materialize the arithmetic once: storing the updated real component
 	 * and producing a prefix result must not repeat a trapping FP operation. */
-    uint32_t desired_sym = symbol_new(c, AstSymbolVariable, 0, et, loc);
-    c->syms[desired_sym].sc = AstStorageAuto;
+    uint32_t desired_sym = symbol_new(c, AstSymbolKind::Variable, 0, et, loc);
+    c->syms[desired_sym].sc = AstStorageClass::Auto;
     uint32_t desired = node_new(c, AstNodeVariable, et, loc);
     node_at(c, desired)->a = desired_sym;
     node_at(c, desired)->flags = AstNodeFlagLvalue;

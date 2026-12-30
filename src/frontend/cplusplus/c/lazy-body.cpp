@@ -67,7 +67,8 @@ bool lazy_body_eligible(Context *c, uint32_t s, const Declarator *d)
     if (!c->prototype_tags
              .empty()) /* (its parameter list declared tags the body sees: cc_function_definition_parse binds them) */
         return false;
-    if (off || y->kind != AstSymbolFunction || y->sc != AstStorageStatic ||
+    if (off || y->kind != AstSymbolKind::Function ||
+        y->sc != AstStorageClass::Static ||
         (y->flags & (AstSymbolFlagDefined | AstSymbolFlagAttributeUsed |
                      AstSymbolFlagOverload)))
         return false;

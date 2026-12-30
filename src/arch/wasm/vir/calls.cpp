@@ -292,7 +292,7 @@ static SymbolInfo function_definition(const cc::Unit *c, uint32_t index)
         const cc::Sym &other = c->syms[i];
 
         if (other.name == symbol.name_id && !other.depth && other.body &&
-            other.kind == cc::AstSymbolFunction)
+            other.kind == cc::AstSymbolKind::Function)
             return SymbolInfo::of(c, i, false);
     }
     return symbol;
@@ -307,7 +307,7 @@ static bool unit_symbol_signature(cc::Unit *c, uint32_t reference,
     if (reference_kind(reference) != CodegenReferenceSymbol)
         return false;
     SymbolInfo symbol = SymbolInfo::of(c, reference_index(reference), false);
-    if (symbol.kind != cc::AstSymbolFunction ||
+    if (symbol.kind != cc::AstSymbolKind::Function ||
         ast_type_kind(c, symbol.type) != cc::AstTypeFunction)
         return false;
     /* a front end that builds VIR gives no C type: the function's own
@@ -372,7 +372,7 @@ void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
             return;
         SymbolInfo symbol =
             SymbolInfo::of(c, reference_index(reference), false);
-        if (symbol.kind != cc::AstSymbolFunction ||
+        if (symbol.kind != cc::AstSymbolKind::Function ||
             (!c->from_ast_builder &&
              ast_type_kind(c, symbol.type) != cc::AstTypeFunction))
             return;
@@ -824,7 +824,7 @@ static bool symbol_is_named(const Lowering *lowering, uint32_t reference,
         return false;
     const SymbolInfo symbol =
         SymbolInfo::of(lowering->unit, reference_index(reference));
-    return symbol.name && symbol.storage != cc::AstStorageStatic &&
+    return symbol.name && symbol.storage != cc::AstStorageClass::Static &&
            name == std::string_view(symbol.name, symbol.name_length);
 }
 
@@ -881,7 +881,7 @@ static const char *math_instruction(const Lowering *lowering,
             name.remove_prefix(prefix.size());
         else if (!cc::builtin_is_enabled(lowering->context->unit->options,
                                          symbol.name, symbol.name_length) ||
-                 symbol.storage == cc::AstStorageStatic ||
+                 symbol.storage == cc::AstStorageClass::Static ||
                  (symbol.attributes && symbol.attributes->asmname))
             return nullptr;
     }

@@ -517,7 +517,6 @@ inline constexpr int CcKeywordClassStartsType = 2;
 inline constexpr int CcKeywordClassStartsDeclaration = 4;
 
 /* ordinary identifiers and tags; the sym's kind tells which */
-inline constexpr int CcSymbolNamespaceTag = 16;
 
 /* node i of the unit */
 inline Node *node_at(Unit *c, uint32_t i)
@@ -563,7 +562,7 @@ using IdList =
 struct Builtin {
     const char *name;
     uint8_t id;
-    uint8_t flags; /* bit 0: constexpr; upper bits: CC_LIB_* kind */
+    uint8_t flags; /* bit 0: constexpr; upper bits: library_flags */
     const char
         *sig;     /* return type then parameters; '.' variadic (see sigtype) */
     uint8_t body; /* 1: a C body is bound to the spelling (builtin-body.cpp) */
@@ -573,6 +572,12 @@ struct ObjectBound {
     I128 offset, whole, sub;
     AstQualifiedType storage;
 };
+
+/* a library function in Builtin::flags */
+constexpr uint8_t library_flags(LibraryKind kind)
+{
+    return static_cast<uint8_t>(static_cast<int>(kind) << 1);
+}
 
 const Builtin *builtin_table_get();
 uint32_t builtin_atomic_lock_free_build(Context *c, const Builtin *b,
@@ -649,7 +654,7 @@ uint32_t builtin_vector_lane(Context *c, uint32_t v, AstQualifiedType et,
 
 struct DeclarationSpecifiers {
     AstQualifiedType ty;
-    int sc;
+    AstStorageClass sc;
     bool inline_, noreturn, thread, auto_type, has_type, constexpr_;
     bool invalid;  /* an unknown type name stands for the type (int) */
     uint16_t sckw; /* the storage-class keyword, if any */
@@ -710,7 +715,8 @@ struct RecordScratch {
 
 /* tu.c */
 void *heap_allocate(Context *c, size_t n);
-void psabi_site_note(Context *c, int kind, uint32_t key, uint32_t loc);
+void psabi_site_note(Context *c, PsabiSiteKind kind, uint32_t key,
+                     uint32_t loc);
 void replay_coverage_boundary(Context *c);
 void replay_coverage_finish(Context *c);
 void replay_coverage_init();
@@ -867,8 +873,9 @@ AstQualifiedType type_vla(Context *c, AstQualifiedType elem, uint32_t sizenode);
 AstQualifiedType type_qualify(Context *c, AstQualifiedType t, int q);
 AstQualifiedType type_function(Context *c, AstQualifiedType ret,
                                const AstQualifiedType *par, uint32_t n,
-                               int flags); /* flags: TF_*, | CC_FNABI_* << 8 */
-AstQualifiedType ty_fnabi(Context *c, AstQualifiedType t, int conv);
+                               int flags); /* flags: TF_*, | FunctionAbi << 8 */
+AstQualifiedType function_abi_type(Context *c, AstQualifiedType t,
+                                   FunctionAbi conv);
 /* WebAssembly's __externref_t */
 AstQualifiedType type_externref(Context *c);
 bool type_is_externref(Context *c, AstQualifiedType t);
@@ -968,8 +975,8 @@ void scope_prototype_bindings_save(Context *c, uint32_t s);
 void unused_statics_report(Context *c);
 void unused_typedefs_report(Context *c);
 void lint_naming_report(Context *c); /* naming-lint.c: v++ --lint */
-uint32_t symbol_new(Context *c, int kind, uint32_t name, AstQualifiedType ty,
-                    uint32_t loc);
+uint32_t symbol_new(Context *c, AstSymbolKind kind, uint32_t name,
+                    AstQualifiedType ty, uint32_t loc);
 void symbol_bind(Context *c, uint32_t s);
 uint32_t symbol_lookup(Context *c, uint32_t id);
 uint32_t tag_lookup(Context *c, uint32_t id);
@@ -1036,7 +1043,8 @@ bool bit_cast_vector_is_constant(Context *c, uint32_t n);
 bool expression_is_null_pointer_constant(Context *c, uint32_t n);
 bool constant_integer(Context *c, uint32_t n, I128 *out);
 /* conversion.c, conversion-warnings.c, array-bounds.c */
-uint32_t cast_insert(Context *c, uint32_t n, AstQualifiedType to, int kind);
+uint32_t cast_insert(Context *c, uint32_t n, AstQualifiedType to,
+                     AstCastKind kind);
 VNOINLINE uint32_t conversion_decay_slow(Context *c, uint32_t n,
                                          AstQualifiedType t, int k);
 inline uint32_t conversion_decay(Context *c, uint32_t n);
@@ -1055,8 +1063,8 @@ uint32_t attribute_new(Context *c, const Attrs *a);
 void unused_result_check(Context *c, uint32_t e, bool last);
 uint32_t expression_location(Context *c, uint32_t n);
 AstQualifiedType node_promoted_type(Context *c, uint32_t n);
-int conversion_cast_kind(Context *c, AstQualifiedType from, AstQualifiedType to,
-                         uint32_t n);
+AstCastKind conversion_cast_kind(Context *c, AstQualifiedType from,
+                                 AstQualifiedType to, uint32_t n);
 bool conversion_is_union_target(Context *c, AstQualifiedType u, uint32_t n);
 bool expression_has_side_effects(Context *c, uint32_t n);
 uint32_t conversion_apply_as(Context *c, uint32_t n, AstQualifiedType to,
@@ -1585,7 +1593,7 @@ inline bool symbol_is_typedef_identifier(Context *c, uint32_t id)
     uint32_t s = symbol_lookup(c, id);
 
     if (s) {
-        return c->syms[s].kind == AstSymbolTypedef;
+        return c->syms[s].kind == AstSymbolKind::Typedef;
     }
     return (port::intern_ents[id].len == 20) && ms_valist_typedef(c, id);
 }
@@ -1725,7 +1733,8 @@ inline bool attribute_is_empty(const Attrs *a)
 {
     const auto *p =
         static_cast<const unsigned char *>(static_cast<const void *>(a));
-    unsigned o = a->prio | a->tlsmodel | a->fmtarg | a->enable_if;
+    unsigned o =
+        a->prio | static_cast<unsigned>(a->tlsmodel) | a->fmtarg | a->enable_if;
 
     for (size_t i = 0; i <= offsetof(Attrs, unavail); i++)
         o |= p[i];

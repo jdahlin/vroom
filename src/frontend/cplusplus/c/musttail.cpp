@@ -112,7 +112,7 @@ static bool musttail_cleanup_in_scope(Context *c, uint32_t *loc)
     for (uint32_t i = c->nsstack; i-- > 0;) {
         const Sym *y = &c->syms[c->sstack[i]];
 
-        if (y->kind == AstSymbolVariable && y->attrs &&
+        if (y->kind == AstSymbolKind::Variable && y->attrs &&
             c->attr[y->attrs].cleanup) {
             *loc = y->loc;
             return true;
@@ -192,7 +192,7 @@ void musttail_return_check(Context *c, uint32_t e, uint32_t loc,
         snprintf(name.data(), sizeof name, "function '%.*s'",
                  identifier_length(c->syms[target].name),
                  identifier_string(c->syms[target].name));
-    if (target && c->syms[target].kind == AstSymbolBuiltin) {
+    if (target && c->syms[target].kind == AstSymbolKind::Builtin) {
         report_error(c, loc,
                      "'musttail' attribute: cannot guarantee a tail call to "
                      "a builtin function");

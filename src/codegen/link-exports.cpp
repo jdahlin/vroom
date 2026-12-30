@@ -101,7 +101,7 @@ std::string_view object_name(const cc::Unit *c, const SymbolInfo &y)
 bool is_internal(const SymbolInfo &y)
 {
     return y.local ||
-           (y.storage == cc::AstStorageStatic &&
+           (y.storage == cc::AstStorageClass::Static &&
             !(y.flags & (cc::AstSymbolFlagWeak | cc::AstSymbolFlagLinkonce)));
 }
 
@@ -138,7 +138,8 @@ uint32_t LinkExports::Collector::symbol(uint32_t s)
     if (symbol_places[s])
         return symbol_places[s] - 1;
     const SymbolInfo y = SymbolInfo::of(c, s, false);
-    if (y.kind != cc::AstSymbolFunction && y.kind != cc::AstSymbolVariable)
+    if (y.kind != cc::AstSymbolKind::Function &&
+        y.kind != cc::AstSymbolKind::Variable)
         return NONE;
     LinkPlace place = LinkPlace::Outside;
     const bool defined = symbol_defined_here(y) || y.attributes->alias;
@@ -175,7 +176,7 @@ uint32_t LinkExports::Collector::symbol(uint32_t s)
          .name_length = length,
          .local = s,
          .flags = flags,
-         .kind = static_cast<uint8_t>(y.kind),
+         .kind = y.kind,
          .place = place,
          .visibility = static_cast<uint8_t>(codegen_symbol_visibility(c, s)),
          .purity = y.attributes->pure});
@@ -223,7 +224,7 @@ bool LinkExports::Collector::is_offered(uint32_t s) const
         return false;
     const SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs &a = *y.attributes;
-    if (y.kind != cc::AstSymbolFunction || !symbol_defined_here(y) ||
+    if (y.kind != cc::AstSymbolKind::Function || !symbol_defined_here(y) ||
         (y.flags & (cc::AstSymbolFlagWeak | cc::AstSymbolFlagLinkonce |
                     cc::AstSymbolFlagNoinline)) ||
         a.alias || a.x86_target || a.section || a.noinline || a.interrupt ||
@@ -380,7 +381,8 @@ LinkTaker::LinkTaker(cc::Unit *unit) : c(unit), by_name{}
 {
     for (uint32_t s = 1; s < c->nsym; s++) {
         const SymbolInfo y = SymbolInfo::of(c, s, false);
-        if (y.kind != cc::AstSymbolFunction && y.kind != cc::AstSymbolVariable)
+        if (y.kind != cc::AstSymbolKind::Function &&
+            y.kind != cc::AstSymbolKind::Variable)
             continue;
         const std::string_view name = object_name(c, y);
         if (!name.empty() && codegen_symbol_canonical(c, s) == s)
@@ -405,11 +407,11 @@ uint32_t LinkTaker::symbol(uint32_t i)
     cc::AstQualifiedType type = cc::ast_builder_type_function(
         c, cc::ast_builder_type_basic(cc::AstTypeVoid));
     /* (of a size that is not known) */
-    if (y.kind == cc::AstSymbolVariable)
+    if (y.kind == cc::AstSymbolKind::Variable)
         type = cc::ast_builder_type_array(
             c, cc::ast_builder_type_basic(cc::AstTypeChar), 0, false);
     const uint32_t s = cc::ast_builder_symbol(
-        c, y.kind, name.data(), name.size(), type, cc::AstStorageExtern,
+        c, y.kind, name.data(), name.size(), type, cc::AstStorageClass::Extern,
         y.flags | cc::AstSymbolFlagReferenced | cc::AstSymbolFlagUsed |
             cc::AstSymbolFlagGlobal,
         0);

@@ -82,7 +82,7 @@ bool ast_builder_psabi_wanted(Unit *unit, AstQualifiedType t)
            type_size(c, t) > 16;
 }
 
-void ast_builder_psabi_site(Unit *unit, int kind, uint32_t key,
+void ast_builder_psabi_site(Unit *unit, PsabiSiteKind kind, uint32_t key,
                             uint32_t location)
 {
     Context *c = context_of(unit);
@@ -97,7 +97,7 @@ static bool psabi_call_noted(Context *c, uint32_t caller, uint32_t location,
     /* the sites noted since (newest first, down to the last seen) */
     for (const PsabiSite *s = c->psabi_sites; s && s != c->psabi_calls_seen;
          s = s->next)
-        if (s->kind == AstBuilderPsabiDirectCall)
+        if (s->kind == PsabiSiteKind::DirectCall)
             c->psabi_calls.insert({.caller = s->key,
                                    .location = s->loc,
                                    .type = s->type,
@@ -114,7 +114,7 @@ void ast_builder_psabi_call(Unit *unit, uint32_t caller, uint32_t callee,
     /* (a function built again, for its flags, notes its calls again) */
     if (psabi_call_noted(c, caller, location, t, result))
         return;
-    psabi_site_note(c, AstBuilderPsabiDirectCall, caller, location);
+    psabi_site_note(c, PsabiSiteKind::DirectCall, caller, location);
     c->psabi_sites->callee = callee;
     c->psabi_sites->type = t;
     c->psabi_sites->result = result;
@@ -359,15 +359,16 @@ static uint32_t ast_builder_identifier(Context *c, const char *name,
     return port::intern_copy(padded, length);
 }
 
-uint32_t ast_builder_symbol(Unit *unit, int kind, const char *name,
-                            size_t length, AstQualifiedType t, int storage,
-                            uint32_t flags, uint32_t depth)
+uint32_t ast_builder_symbol(Unit *unit, AstSymbolKind kind, const char *name,
+                            size_t length, AstQualifiedType t,
+                            AstStorageClass storage, uint32_t flags,
+                            uint32_t depth)
 {
     Context *c = context_of(unit);
     uint32_t s =
         symbol_new(c, kind, ast_builder_identifier(c, name, length), t, 0);
 
-    c->syms[s].sc = static_cast<uint8_t>(storage);
+    c->syms[s].sc = storage;
     c->syms[s].flags = flags;
     c->syms[s].depth = depth;
     return s;
@@ -467,19 +468,18 @@ void ast_builder_symbol_debug_name(Unit *unit, uint32_t s, const char *name,
             ast_builder_attribute_string(c, name, length);
 }
 
-void ast_builder_symbol_debug_kind(Unit *unit, uint32_t s, int kind)
+void ast_builder_symbol_debug_kind(Unit *unit, uint32_t s, AstDebugKind kind)
 {
     Context *c = context_of(unit);
     if (c->describe_location) /* (-g) */
-        ast_builder_attributes(c, s)->debug_kind = static_cast<uint8_t>(kind);
+        ast_builder_attributes(c, s)->debug_kind = kind;
 }
 
 void ast_builder_type_record_debug_kind(Unit *unit, AstQualifiedType record,
-                                        uint32_t field, int kind,
+                                        uint32_t field, AstDebugKind kind,
                                         AstQualifiedType base)
 {
-    unit->types.tags[type_at(unit, record)->aux].f[field].debug_kind =
-        static_cast<uint8_t>(kind);
+    unit->types.tags[type_at(unit, record)->aux].f[field].debug_kind = kind;
     unit->types.tags[type_at(unit, record)->aux].f[field].debug_base = base;
 }
 
@@ -548,7 +548,7 @@ uint32_t ast_builder_debug_enumerator(Unit *unit, const char *name,
                                       size_t length, int64_t value)
 {
     Context *c = context_of(unit);
-    uint32_t s = symbol_new(c, AstSymbolEnumerator,
+    uint32_t s = symbol_new(c, AstSymbolKind::Enumerator,
                             ast_builder_identifier(c, name, length), 0, 0);
 
     c->syms[s].val = value;
@@ -678,7 +678,7 @@ void ast_builder_symbol_globalize(Unit *unit, uint32_t s, const char *name,
     ast_builder_symbol_assembler_name(c, s, name, length);
     ast_builder_symbol_visibility(c, s, "hidden", 6);
     ast_builder_attributes(c, s)->emit_owner = 0;
-    c->syms[s].sc = AstStorageNone;
+    c->syms[s].sc = AstStorageClass::None;
     c->syms[s].depth = 0;
     ast_builder_toplevel_ensure(c, s);
 }
@@ -724,13 +724,13 @@ void ast_builder_symbol_attribute_flags_add(Unit *unit, uint32_t s,
     ast_builder_attributes(c, s)->flags |= flags;
 }
 
-void ast_builder_symbol_tls_model(Unit *unit, uint32_t s, int model)
+void ast_builder_symbol_tls_model(Unit *unit, uint32_t s, TlsModel model)
 {
     Context *c = context_of(unit);
-    ast_builder_attributes(c, s)->tlsmodel = static_cast<uint8_t>(model);
+    ast_builder_attributes(c, s)->tlsmodel = model;
 }
 
-int ast_builder_symbol_tls_model(const Unit *unit, uint32_t s)
+TlsModel ast_builder_symbol_tls_model(const Unit *unit, uint32_t s)
 {
     return unit->attr[unit->syms[s].attrs].tlsmodel;
 }
@@ -749,9 +749,10 @@ static uint32_t ast_builder_runtime_function(Context *c, const char *name,
     if (returns_pointer)
         result = p;
     AstQualifiedType t = ast_builder_type_function(c, result, &p, count, false);
-    uint32_t s = ast_builder_symbol(
-        c, AstSymbolFunction, name, strlen(name), t, AstStorageExtern,
-        AstSymbolFlagReferenced | AstSymbolFlagUsed, 0);
+    uint32_t s =
+        ast_builder_symbol(c, AstSymbolKind::Function, name, strlen(name), t,
+                           AstStorageClass::Extern,
+                           AstSymbolFlagReferenced | AstSymbolFlagUsed, 0);
 
     return s;
 }
@@ -1178,7 +1179,7 @@ uint32_t ast_builder_builtin_call(Unit *unit, const char *name, size_t length,
         uint32_t n = builtin_node_new(c, b->id, t, 0, &list);
         Value cv{};
         if (eval(c, n, &cv) &&
-            (cv.kind == CcValueInteger || cv.kind == CcValueFloat))
+            (cv.kind == ValueKind::Integer || cv.kind == ValueKind::Float))
             return n;
         return builtin_library_call_build(c, b, builtin_type(c, b), t, &list,
                                           0);
@@ -1210,7 +1211,7 @@ uint32_t library_call_build(Context *c, const char *name,
     for (uint32_t i = 0; i < args.size(); i++)
         id_list_append(
             &typed, conversion_apply(c, args[i], c->types.params[f->aux + i]));
-    uint32_t s = symbol_new(c, AstSymbolBuiltin, 0, ft, loc);
+    uint32_t s = symbol_new(c, AstSymbolKind::Builtin, 0, ft, loc);
 
     c->syms[s].val = b - builtin_table_get();
     uint32_t fn = node_new(c, AstNodeVariable, ft, loc);
@@ -1239,8 +1240,8 @@ static uint32_t ast_builder_operand_node(Context *c,
 {
     if (operand.constant)
         return ast_builder_integer(c, operand.type, operand.value);
-    uint32_t s = ast_builder_symbol(c, AstSymbolVariable, "", 0, operand.type,
-                                    AstStorageAuto, 0, 1);
+    uint32_t s = ast_builder_symbol(c, AstSymbolKind::Variable, "", 0,
+                                    operand.type, AstStorageClass::Auto, 0, 1);
     return ast_builder_node(c, AstNodeVariable, operand.type, s, 0, 0, 0,
                             AstNodeFlagLvalue);
 }
@@ -1334,7 +1335,7 @@ uint32_t ast_builder_string_index(const Unit *unit, uint32_t node)
 bool ast_builder_integer_value(Unit *unit, uint32_t node, uint64_t *value)
 {
     Value v{};
-    if (!eval(unit, node, &v) || v.kind != CcValueInteger)
+    if (!eval(unit, node, &v) || v.kind != ValueKind::Integer)
         return false;
     *value = static_cast<uint64_t>(v.i);
     return true;

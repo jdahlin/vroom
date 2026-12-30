@@ -27,7 +27,7 @@ void expression_runtime_warn(Context *c, int op, uint32_t l, uint32_t r,
          op != lex::LexTokenLessLess && op != lex::LexTokenGreaterGreater) ||
         !type_is_integer(c, node_at(c, l)->ty) ||
         !type_is_integer(c, node_at(c, r)->ty) || !eval(c, r, &cv) ||
-        cv.kind != CcValueInteger)
+        cv.kind != ValueKind::Integer)
         return;
     if (op == lex::LexTokenSlash || op == lex::LexTokenPercent
             ? cv.i != 0
@@ -146,7 +146,8 @@ bool expression_is_same_reference(Context *c, uint32_t a, uint32_t b, int depth)
         uint32_t nm = c->syms[node_at(c, a)->a].name;
 
         return node_at(c, a)->a == node_at(c, b)->a &&
-               c->syms[node_at(c, a)->a].kind == AstSymbolVariable && nm &&
+               c->syms[node_at(c, a)->a].kind == AstSymbolKind::Variable &&
+               nm &&
                pp::location_spells(
                    c->p, node_at(c, a)->loc, identifier_string(nm),
                    static_cast<uint32_t>(identifier_length(nm))) &&
@@ -346,8 +347,8 @@ VCOLD VNOINLINE void expression_range_compare_warn(Context *c, uint32_t n,
     diag::Record *d = {};
 
     if (!type_is_integer(c, ot) ||
-        (eval(c, os, &ov) && ov.kind == CcValueInteger) || !eval(c, k, &v) ||
-        v.kind != CcValueInteger)
+        (eval(c, os, &ov) && ov.kind == ValueKind::Integer) ||
+        !eval(c, k, &v) || v.kind != ValueKind::Integer)
         return;
     uint64_t w = type_size(c, ot) * 8;
     if (type_is_signed(c, ot) && !type_is_signed(c, node_at(c, k)->ty) &&
@@ -427,7 +428,7 @@ void expression_logical_constant_check(Context *c, int op, uint32_t l,
     if (!type_is_integer(c, node_at(c, r)->ty) ||
         !type_is_integer(c, node_at(c, l)->ty) ||
         type_kind(c, node_at(c, l)->ty) == AstTypeBool || !eval(c, r, &v) ||
-        v.kind != CcValueInteger || v.i == 0 || v.i == 1)
+        v.kind != ValueKind::Integer || v.i == 0 || v.i == 1)
         return;
     if (node_at(c, r)->op == AstNodeNumber &&
         (node_at(c, r)->aux & AstNumberEnumerator))
@@ -436,7 +437,7 @@ void expression_logical_constant_check(Context *c, int op, uint32_t l,
         (node_at(c, l)->aux & AstNumberEnumerator)) {
         Value lv{};
 
-        if (eval(c, l, &lv) && lv.kind == CcValueInteger && lv.i != 0 &&
+        if (eval(c, l, &lv) && lv.kind == ValueKind::Integer && lv.i != 0 &&
             lv.i != 1)
             return;
     }
@@ -460,8 +461,8 @@ void expression_overflow_warn(Context *c, int op, uint32_t n, uint32_t loc,
     if (c->dead || c->unevaluated || !type_is_integer(c, t) ||
         !type_is_signed(c, t) ||
         (bits = static_cast<int>(type_size(c, t)) * 8) > 64 ||
-        !eval(c, sub0, &a) || a.kind != CcValueInteger ||
-        (sub1 && (!eval(c, sub1, &b) || b.kind != CcValueInteger)))
+        !eval(c, sub0, &a) || a.kind != ValueKind::Integer ||
+        (sub1 && (!eval(c, sub1, &b) || b.kind != ValueKind::Integer)))
         return;
     I128 v = !sub1                      ? -a.i
              : op == lex::LexTokenPlus  ? a.i + b.i
@@ -527,7 +528,7 @@ void expression_self_assign_warn(Context *c, uint32_t l, uint32_t r,
         node_at(c, r)->op != AstNodeVariable ||
         node_at(c, l)->a != node_at(c, r)->a ||
         (ast_type_qualifiers(node_at(c, l)->ty) & AstQualifierVolatile) ||
-        c->syms[node_at(c, l)->a].kind != AstSymbolVariable)
+        c->syms[node_at(c, l)->a].kind != AstSymbolKind::Variable)
         return;
     {
         uint32_t nm = c->syms[node_at(c, l)->a].name;

@@ -93,10 +93,10 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
 
             if (!token_is(c, lex::LexTokenIdentifier) || token_keyword(tok(c)))
                 report_fatal(c, tok(c)->loc, "expected identifier");
-            uint32_t s = symbol_new(c, AstSymbolVariable, tok(c)->id,
+            uint32_t s = symbol_new(c, AstSymbolKind::Variable, tok(c)->id,
                                     type_basic(AstTypeInt), tok(c)->loc);
             c->syms[s].flags |= AstSymbolFlagParameter;
-            c->syms[s].sc = AstStorageAuto;
+            c->syms[s].sc = AstStorageClass::Auto;
             id_list_append(&psyms, s);
             next(c);
             if (!token_accept(c, lex::LexTokenComma))
@@ -160,14 +160,17 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
             }
             {
                 /* ms_abi int (*f)(int): on the function type through the pointer, as declare() */
-                uint32_t fa = d.at.fnabi ? d.at.fnabi : ds.at.fnabi;
+                const FunctionAbi fa = d.at.fnabi != FunctionAbi::Default
+                                           ? d.at.fnabi
+                                           : ds.at.fnabi;
 
-                if (fa) [[unlikely]] {
-                    int conv =
-                        fa == (target_is_windows(c) ? CcFnabiMs : CcFnabiSysv)
-                            ? CcFnabiDefault
-                            : static_cast<int>(fa);
-                    AstQualifiedType ft = ty_fnabi(c, t, conv);
+                if (fa != FunctionAbi::Default) [[unlikely]] {
+                    const FunctionAbi conv =
+                        fa == (target_is_windows(c) ? FunctionAbi::Ms
+                                                    : FunctionAbi::Sysv)
+                            ? FunctionAbi::Default
+                            : fa;
+                    AstQualifiedType ft = function_abi_type(c, t, conv);
 
                     if (ft)
                         t = ft;
@@ -219,7 +222,7 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
                     d.name = 0; /* clang: the parameter loses its name */
                 }
             }
-            s = symbol_new(c, AstSymbolVariable, d.name, t,
+            s = symbol_new(c, AstSymbolKind::Variable, d.name, t,
                            d.loc ? d.loc : ds.loc);
             c->syms[s].tdef = typedef_sugar_declared(c, ds.tdef, ds.ty, t);
             c->syms[s].flags |=
@@ -233,10 +236,10 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
                                    "an invalid parameter without an error");
             c->syms[s].body =
                 vsize; /* parameters: a decayed VLA's size expression with side effects */
-            if (ds.sc == AstStorageRegister) {
-                c->syms[s].sc = AstStorageRegister;
+            if (ds.sc == AstStorageClass::Register) {
+                c->syms[s].sc = AstStorageClass::Register;
             } else {
-                c->syms[s].sc = AstStorageAuto;
+                c->syms[s].sc = AstStorageClass::Auto;
             }
             symbol_bind(c, s);
             id_list_append(&psyms, s);
@@ -336,7 +339,7 @@ static void declarator_array_suffix_parse(Context *c, DeclaratorOperation *op,
                    tyname(c, node_at(c, n)->ty));
             v = 1;
         } else if (!constant_eval(c, n, &bound) ||
-                   bound.kind != CcValueInteger ||
+                   bound.kind != ValueKind::Integer ||
                    (!bound.ice && expression_has_side_effects(c, n))) {
             /* Knowing the value of (callback(), 1) does not make its
 			   evaluation optional. Keep effectful bounds in the VLA type.

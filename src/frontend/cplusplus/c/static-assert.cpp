@@ -132,7 +132,7 @@ static VCOLD void static_assert_sizeof_layouts(Context *c, diag::Span r)
         if (tagged && (s = tag_lookup(c, id)))
             ty = ast_qualified_type(c->types.tags[c->syms[s].val].ty, 0);
         else if (!tagged && (s = symbol_lookup(c, id)) &&
-                 c->syms[s].kind == AstSymbolTypedef)
+                 c->syms[s].kind == AstSymbolKind::Typedef)
             ty = c->syms[s].ty;
         if (ty && type_is_record(c, ty)) {
             static_assert_layout_note(c, ty);

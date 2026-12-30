@@ -33,7 +33,8 @@ bool em_tail_caller_ok(CodegenContext *e, uint32_t fn)
            e->unit->options->sibling_calls >= 0 &&
            !e->unit->options->instrument &&
            !codegen_symbol_attributes(e->compile_context, fn)->interrupt &&
-           !codegen_symbol_attributes(e->compile_context, fn)->preserve &&
+           codegen_symbol_attributes(e->compile_context, fn)->preserve ==
+               AstPreserve::Nothing &&
            !(codegen_symbol_attributes(e->compile_context, fn)->flags &
              (CcAttributeFlagTailDisable | CcAttributeFlagTailReturnsTwice |
               CcAttributeFlagOptnone));
@@ -45,7 +46,7 @@ bool em_tail_target_ok(CodegenContext *e, uint32_t s)
     cc::Unit *c = e->compile_context;
     const cc::Sym *target = &c->syms[s];
 
-    if (target->kind != cc::AstSymbolFunction ||
+    if (target->kind != cc::AstSymbolKind::Function ||
         (target->flags & cc::AstSymbolFlagNoreturn) ||
         codegen_symbol_attributes(c, s)->error_fn ||
         codegen_symbol_attributes(c, s)->ifunc ||
@@ -62,7 +63,7 @@ bool em_tail_returns_twice(CodegenContext *e, uint32_t s)
     cc::Unit *c = e->compile_context;
     const cc::Sym *target = &c->syms[s];
 
-    if (target->kind != cc::AstSymbolFunction)
+    if (target->kind != cc::AstSymbolKind::Function)
         return false;
     return (codegen_symbol_attributes(c, s)->flags &
             CcAttributeFlagTailReturnsTwice) ||
@@ -73,9 +74,9 @@ bool em_tail_returns_twice(CodegenContext *e, uint32_t s)
 static uint32_t em_tail_call_under(cc::Unit *c, uint32_t n)
 {
     while (n && ast_node(c, n)->op == cc::AstNodeCast &&
-           (ast_node(c, n)->aux == cc::AstCastNop ||
-            ast_node(c, n)->aux == cc::AstCastPointerToPointer ||
-            ast_node(c, n)->aux == cc::AstCastVoid))
+           (ast_node(c, n)->cast_kind() == cc::AstCastKind::Nop ||
+            ast_node(c, n)->cast_kind() == cc::AstCastKind::PointerToPointer ||
+            ast_node(c, n)->cast_kind() == cc::AstCastKind::Void))
         n = ast_node(c, n)->a;
     if (!n || ast_node(c, n)->op != cc::AstNodeCall ||
         ast_node(c, n)->aux == cc::AstCallMusttail)
@@ -93,14 +94,14 @@ static bool em_tail_arguments_outside_frame(cc::Unit *c, uint32_t call)
     for (uint32_t i = 0; i < x->c; i++) {
         const cc::Node *a = ast_node(c, c->lists[x->b + i]);
 
-        while (
-            a->op == cc::AstNodeCast &&
-            (a->aux == cc::AstCastNop || a->aux == cc::AstCastPointerToPointer))
+        while (a->op == cc::AstNodeCast &&
+               (a->cast_kind() == cc::AstCastKind::Nop ||
+                a->cast_kind() == cc::AstCastKind::PointerToPointer))
             a = ast_node(c, a->a);
         if ((a->op == cc::AstNodeAddress ||
              (a->op == cc::AstNodeCast &&
-              (a->aux == cc::AstCastArrayDecay ||
-               a->aux == cc::AstCastVectorAddress))) &&
+              (a->cast_kind() == cc::AstCastKind::ArrayDecay ||
+               a->cast_kind() == cc::AstCastKind::VectorAddress))) &&
             !codegen_prepass_lvalue_is_outside_frame(c, a->a))
             return false;
     }

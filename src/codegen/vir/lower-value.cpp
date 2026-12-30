@@ -2952,7 +2952,7 @@ CodegenValue virbuild_wasm_builtin(CodegenContext *e, uint32_t n)
 
         if (frontend::wasm_builtin_takes_constant(row, k)) {
             if (!cc::eval(c, arg[k], &constant) ||
-                constant.kind != cc::CcValueInteger ||
+                constant.kind != cc::ValueKind::Integer ||
                 (row.form == frontend::WasmBuiltinForm::Throw &&
                  static_cast<uint64_t>(constant.i) >=
                      frontend::wasm_throw_instructions.size()))

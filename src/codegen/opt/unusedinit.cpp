@@ -47,12 +47,13 @@ static bool em_unused_pure(cc::Unit *c, uint32_t n, unsigned *left)
     case cc::AstNodeVariable:
         return codegen_symbol_is_local_variable(c, x->a) &&
                em_unused_int(c, c->syms[x->a].ty) &&
-               c->syms[x->a].sc != cc::AstStorageStatic &&
-               c->syms[x->a].sc != cc::AstStorageExtern &&
+               c->syms[x->a].sc != cc::AstStorageClass::Static &&
+               c->syms[x->a].sc != cc::AstStorageClass::Extern &&
                !codegen_symbol_attributes(c, x->a)->asmname;
     case cc::AstNodeCast:
-        if (x->aux != cc::AstCastNop && x->aux != cc::AstCastInteger &&
-            x->aux != cc::AstCastBool)
+        if (x->cast_kind() != cc::AstCastKind::Nop &&
+            x->cast_kind() != cc::AstCastKind::Integer &&
+            x->cast_kind() != cc::AstCastKind::Bool)
             return false;
         return em_unused_pure(c, x->a, left);
     case cc::AstNodeUnary:
@@ -110,8 +111,10 @@ bool em_unused_local(CodegenContext *e, uint32_t s, uint32_t fn)
     y = &c->syms[s];
     a = codegen_symbol_attributes(c, s);
     return codegen_symbol_is_local_variable(c, s) &&
-           y->kind == cc::AstSymbolVariable && y->sc != cc::AstStorageStatic &&
-           y->sc != cc::AstStorageExtern && y->sc != cc::AstStorageTypedef &&
+           y->kind == cc::AstSymbolKind::Variable &&
+           y->sc != cc::AstStorageClass::Static &&
+           y->sc != cc::AstStorageClass::Extern &&
+           y->sc != cc::AstStorageClass::Typedef &&
            !(y->flags & cc::AstSymbolFlagAddressTaken) &&
            em_unused_int(c, y->ty) &&
            !codegen_type_is_variably_modified(c, y->ty) && !a->cleanup &&

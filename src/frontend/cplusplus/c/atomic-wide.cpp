@@ -42,9 +42,9 @@ static uint32_t atomic_wide_call_new(Context *c, const char *name,
         params[i] = node_at(c, (*args)[i])->ty;
     AstQualifiedType ft =
         type_function(c, result, params.data(), args->size(), 0);
-    uint32_t s =
-        symbol_new(c, AstSymbolFunction, port::intern_cstr(name), ft, loc);
-    c->syms[s].sc = AstStorageExtern;
+    uint32_t s = symbol_new(c, AstSymbolKind::Function, port::intern_cstr(name),
+                            ft, loc);
+    c->syms[s].sc = AstStorageClass::Extern;
     c->syms[s].flags |= AstSymbolFlagGlobal | AstSymbolFlagUsed;
     uint32_t fn = node_new(c, AstNodeVariable, ft, loc),
              call = node_new(c, AstNodeCall, result, loc);
@@ -88,8 +88,8 @@ static uint32_t atomic_wide_value_save(Context *c, IdList *body, uint32_t n,
 {
     AstQualifiedType t =
         ast_type_unqualified(type_unatomic(c, node_at(c, n)->ty));
-    uint32_t s = symbol_new(c, AstSymbolVariable, 0, t, loc);
-    c->syms[s].sc = AstStorageAuto;
+    uint32_t s = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
+    c->syms[s].sc = AstStorageClass::Auto;
     uint32_t v = node_new(c, AstNodeVariable, t, loc);
     node_at(c, v)->a = s;
     node_at(c, v)->flags = AstNodeFlagLvalue;
@@ -105,19 +105,19 @@ static uint32_t atomic_wide_buffer_new(Context *c, IdList *body,
     AstQualifiedType plain = ast_type_unqualified(type_unatomic(c, t));
     AstQualifiedType storage = type_array(c, type_basic(AstTypeUint128),
                                           (type_size(c, t) + 15) / 16, 0);
-    uint32_t s = symbol_new(c, AstSymbolVariable, 0, storage, loc);
-    c->syms[s].sc = AstStorageAuto;
+    uint32_t s = symbol_new(c, AstSymbolKind::Variable, 0, storage, loc);
+    c->syms[s].sc = AstStorageClass::Auto;
     uint32_t v = node_new(c, AstNodeVariable, storage, loc);
     node_at(c, v)->a = s;
     node_at(c, v)->flags = AstNodeFlagLvalue;
     id_list_append(body, node_new_operands(
                              c, AstNodeDeclaration, type_basic(AstTypeVoid),
                              loc, s, node_new(c, AstNodeZero, storage, loc)));
-    return dereference_build(c,
-                             cast_insert(c,
-                                         atomic_wide_address_build(c, v, loc),
-                                         type_pointer(c, plain), AstCastNop),
-                             loc);
+    return dereference_build(
+        c,
+        cast_insert(c, atomic_wide_address_build(c, v, loc),
+                    type_pointer(c, plain), AstCastKind::Nop),
+        loc);
 }
 
 /* Normalized pointer-based forms; use native atomics where possible. */
@@ -376,7 +376,7 @@ uint32_t atomic_wide_builtin_build(Context *c, int id, AstQualifiedType t,
             cast_insert(
                 c, a[1],
                 type_pointer(c, ast_type_unqualified(type_unatomic(c, t))),
-                AstCastNop),
+                AstCastKind::Nop),
             loc);
         atomic_wide_statement_append(
             c, &body,

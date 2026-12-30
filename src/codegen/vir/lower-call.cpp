@@ -2061,7 +2061,7 @@ void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
     }
     if (target_is_windows(c) && !c->o->microsoft_abi &&
         SymbolInfo::of(c, e->walk_state->function_symbol, false).storage !=
-            cc::AstStorageStatic &&
+            cc::AstStorageClass::Static &&
         codegen_identifier_is(
             SymbolInfo::of(c, e->walk_state->function_symbol, false).name_id,
             "main")) {

@@ -40,7 +40,7 @@ static void call_nonnull_check(Context *c, uint32_t fs, AstQualifiedType ft,
         if (!pn && !idx && !any)
             continue;
         if (!type_is_pointer(c, node_at(c, args[i])->ty) ||
-            !constant_eval(c, args[i], &cv) || cv.kind != CcValueInteger ||
+            !constant_eval(c, args[i], &cv) || cv.kind != ValueKind::Integer ||
             cv.i)
             continue;
         {
@@ -68,7 +68,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
 
     if (node_at(c, fn)->op == AstNodeVariable &&
         (c->syms[node_at(c, fn)->a].flags & AstSymbolFlagOverload) &&
-        c->syms[node_at(c, fn)->a].kind == AstSymbolFunction) {
+        c->syms[node_at(c, fn)->a].kind == AstSymbolKind::Function) {
 
         builtin_arguments_parse(c, &args);
         have_args = true;
@@ -127,11 +127,11 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
                             [i])) /* clang: no count check on an invalid argument list */
                     return node_error_new(c, loc);
             const char *v = f->flags & AstTypeFlagVariadic ? "at least " : "";
-            uint32_t fs =
-                node_at(c, callee)->op == AstNodeVariable &&
-                        c->syms[node_at(c, callee)->a].kind == AstSymbolFunction
-                    ? node_at(c, callee)->a
-                    : 0;
+            uint32_t fs = node_at(c, callee)->op == AstNodeVariable &&
+                                  c->syms[node_at(c, callee)->a].kind ==
+                                      AstSymbolKind::Function
+                              ? node_at(c, callee)->a
+                              : 0;
             uint32_t p1 = fs && c->syms[fs].psyms && f->n == 1
                               ? c->lists[c->syms[fs].psyms - 1]
                               : 0;
@@ -194,11 +194,11 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
         }
     }
     {
-        uint32_t fs =
-            node_at(c, callee)->op == AstNodeVariable &&
-                    c->syms[node_at(c, callee)->a].kind == AstSymbolFunction
-                ? node_at(c, callee)->a
-                : 0;
+        uint32_t fs = node_at(c, callee)->op == AstNodeVariable &&
+                              c->syms[node_at(c, callee)->a].kind ==
+                                  AstSymbolKind::Function
+                          ? node_at(c, callee)->a
+                          : 0;
 
         if (fs && format_check_attribute(c, fs) && args.size() <= 64 &&
             !c->unevaluated) {
@@ -227,11 +227,11 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
                          : ast_type_unqualified(node_at(c, a)->ty);
         }
         if (!(f->flags & AstTypeFlagNoPrototype) && i < f->n) {
-            c->cv_fn =
-                node_at(c, callee)->op == AstNodeVariable &&
-                        c->syms[node_at(c, callee)->a].kind == AstSymbolFunction
-                    ? node_at(c, callee)->a
-                    : 0;
+            c->cv_fn = node_at(c, callee)->op == AstNodeVariable &&
+                               c->syms[node_at(c, callee)->a].kind ==
+                                   AstSymbolKind::Function
+                           ? node_at(c, callee)->a
+                           : 0;
             c->cv_arg = i;
             c->cv_callee = node_range(c, callee).b;
             a = conversion_apply_as(
@@ -255,13 +255,13 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
             }
             if (type_kind(c, node_at(c, a)->ty) == AstTypeFloat)
                 a = cast_insert(c, a, type_basic(AstTypeDouble),
-                                AstCastFloatToFloat);
+                                AstCastKind::FloatToFloat);
         }
         args[i] = a;
         aflags |= node_at(c, a)->flags;
     }
     if (node_at(c, callee)->op == AstNodeVariable &&
-        c->syms[node_at(c, callee)->a].kind == AstSymbolFunction &&
+        c->syms[node_at(c, callee)->a].kind == AstSymbolKind::Function &&
         !c->unevaluated)
         call_nonnull_check(c, node_at(c, callee)->a, ft, args.data(),
                            args.size());
@@ -269,9 +269,9 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
         format_check(c, fmt, args.data(), aty.data(), atd.data(), args.size());
     if (!c->o->no_builtin && !library_builtin_is_disabled(c->o, "strncmp", 7) &&
         args.size() == 3 && node_at(c, callee)->op == AstNodeVariable &&
-        c->syms[node_at(c, callee)->a].kind == AstSymbolFunction &&
+        c->syms[node_at(c, callee)->a].kind == AstSymbolKind::Function &&
         (c->syms[node_at(c, callee)->a].flags & AstSymbolFlagGlobal) &&
-        c->syms[node_at(c, callee)->a].sc != AstStorageStatic &&
+        c->syms[node_at(c, callee)->a].sc != AstStorageClass::Static &&
         !(c->syms[node_at(c, callee)->a].attrs &&
           c->attr[c->syms[node_at(c, callee)->a].attrs].asmname)) {
         int nl = 0;
@@ -287,9 +287,10 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
         }
     }
     if (!c->o->no_builtin && node_at(c, callee)->op == AstNodeVariable &&
-        c->syms[node_at(c, callee)->a].kind == AstSymbolFunction) {
+        c->syms[node_at(c, callee)->a].kind == AstSymbolKind::Function) {
         const Sym *y = &c->syms[node_at(c, callee)->a];
-        if ((y->flags & AstSymbolFlagGlobal) && y->sc != AstStorageStatic &&
+        if ((y->flags & AstSymbolFlagGlobal) &&
+            y->sc != AstStorageClass::Static &&
             !(y->attrs && c->attr[y->attrs].asmname) && !c->in_musttail &&
             !library_builtin_is_disabled(
                 c->o, identifier_string(y->name),
@@ -311,9 +312,9 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
     }
     if (!c->o->no_builtin && args.size() == 1 &&
         node_at(c, callee)->op == AstNodeVariable &&
-        c->syms[node_at(c, callee)->a].kind == AstSymbolFunction &&
+        c->syms[node_at(c, callee)->a].kind == AstSymbolKind::Function &&
         (c->syms[node_at(c, callee)->a].flags & AstSymbolFlagGlobal) &&
-        c->syms[node_at(c, callee)->a].sc != AstStorageStatic &&
+        c->syms[node_at(c, callee)->a].sc != AstStorageClass::Static &&
         !(c->syms[node_at(c, callee)->a].attrs &&
           c->attr[c->syms[node_at(c, callee)->a].attrs].asmname) &&
         !library_builtin_is_disabled(
@@ -334,7 +335,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
         if (k == AstTypeDouble && f->n == 1 &&
             !(f->flags & (AstTypeFlagNoPrototype | AstTypeFlagVariadic)) &&
             type_kind(c, c->types.params[f->aux]) == AstTypeDouble &&
-            c->syms[node_at(c, callee)->a].sc != AstStorageStatic) {
+            c->syms[node_at(c, callee)->a].sc != AstStorageClass::Static) {
             uint32_t narrowed = builtin_narrow_math_build(
                 c, nm, static_cast<size_t>(nl), args[0], loc);
             if (narrowed)
@@ -356,7 +357,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
 
         if (k == AstTypeDouble && f->n == 1 &&
             type_kind(c, c->types.params[f->aux]) == AstTypeDouble &&
-            eval(c, args[0], &cv) && cv.kind == CcValueFloat)
+            eval(c, args[0], &cv) && cv.kind == ValueKind::Float)
             for (size_t q = 0; q < std::size(mf); q++)
                 if (static_cast<size_t>(nl) == strlen(mf[q].s) &&
                     !memcmp(nm, mf[q].s, static_cast<size_t>(nl))) {
@@ -377,9 +378,10 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
     if (node_at(c, callee)->op == AstNodeVariable &&
         !(aflags & AstNodeFlagError)) {
         const Sym *y = &c->syms[node_at(c, callee)->a];
-        if (y->kind == AstSymbolFunction && !y->body &&
+        if (y->kind == AstSymbolKind::Function && !y->body &&
             (y->flags & AstSymbolFlagGlobal) &&
-            !(y->flags & AstSymbolFlagDefined) && y->sc != AstStorageStatic &&
+            !(y->flags & AstSymbolFlagDefined) &&
+            y->sc != AstStorageClass::Static &&
             !(y->attrs && c->attr[y->attrs].asmname)) {
             uint32_t made = x86_header_call_build(
                 c, identifier_string(y->name),
@@ -409,8 +411,9 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
             known = true;
         }
 
-        if (known && y->kind == AstSymbolFunction &&
-            (y->flags & AstSymbolFlagGlobal) && y->sc != AstStorageStatic &&
+        if (known && y->kind == AstSymbolKind::Function &&
+            (y->flags & AstSymbolFlagGlobal) &&
+            y->sc != AstStorageClass::Static &&
             !(y->attrs && c->attr[y->attrs].asmname)) {
             uint32_t made = library_forward_build(
                 c, name, length, ast_type_unqualified(type_at(c, ft)->base),

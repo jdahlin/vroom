@@ -266,9 +266,10 @@ static void debug_prebuilt_statement(CodegenContext *e, uint32_t n,
         const cc::Sym *y = &c->syms[x->a];
 
         if (codegen_symbol_is_local_variable(c, x->a) &&
-            y->kind == cc::AstSymbolVariable)
+            y->kind == cc::AstSymbolKind::Variable)
             codegen_debug_local_add(e, x->a, 0, false, false);
-        if (y->sc != cc::AstStorageStatic && y->sc != cc::AstStorageExtern)
+        if (y->sc != cc::AstStorageClass::Static &&
+            y->sc != cc::AstStorageClass::Extern)
             debug_prebuilt_statement(e, x->b, function);
         break;
     }

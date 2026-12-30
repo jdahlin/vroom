@@ -36,21 +36,21 @@ __builtin___get_unsafe_stack_ptr	0	v*	c
 __builtin___get_unsafe_stack_start	0	v*	c
 __builtin___get_unsafe_stack_top	0	v*	c
 __builtin___memccpy_chk	0	ppPizz	v
-__builtin___memcpy_chk	cc::CcLibraryKindChecked << 1	ppPzz	v
-__builtin___memmove_chk	cc::CcLibraryKindChecked << 1	ppPzz	v
+__builtin___memcpy_chk	cc::LibraryKind::Checked << 1	ppPzz	v
+__builtin___memmove_chk	cc::LibraryKind::Checked << 1	ppPzz	v
 __builtin___mempcpy_chk	0	v*v*vC*zz	c
-__builtin___memset_chk	cc::CcLibraryKindChecked << 1	ppizz	v
+__builtin___memset_chk	cc::LibraryKind::Checked << 1	ppizz	v
 __builtin___printf_chk	0	iiS.	v
 __builtin___snprintf_chk	0	iszizS.	v
 __builtin___sprintf_chk	0	isizS.	v
 __builtin___stpcpy_chk	0	ssSz	v
 __builtin___stpncpy_chk	0	ssSzz	v
-__builtin___strcat_chk	cc::CcLibraryKindChecked << 1	ssSz	v
-__builtin___strcpy_chk	cc::CcLibraryKindChecked << 1	ssSz	v
+__builtin___strcat_chk	cc::LibraryKind::Checked << 1	ssSz	v
+__builtin___strcpy_chk	cc::LibraryKind::Checked << 1	ssSz	v
 __builtin___strlcat_chk	0	zsSzz	v
 __builtin___strlcpy_chk	0	zsSzz	v
-__builtin___strncat_chk	cc::CcLibraryKindChecked << 1	ssSzz	v
-__builtin___strncpy_chk	cc::CcLibraryKindChecked << 1	ssSzz	v
+__builtin___strncat_chk	cc::LibraryKind::Checked << 1	ssSzz	v
+__builtin___strncpy_chk	cc::LibraryKind::Checked << 1	ssSzz	v
 __builtin___vfprintf_chk	0	ipiSV	v
 __builtin___vprintf_chk	0	iiSV	v
 __builtin___vsnprintf_chk	0	iszizSV	v
@@ -255,7 +255,7 @@ __builtin_expm1l	0	LdLd	c
 __builtin_extract_return_addr	0	pp	v
 __builtin_fabs	1	dd	v
 __builtin_fabsf	1	ff	v
-__builtin_fabsl	(cc::CcLibraryKindFabsl << 1) | 1	DD	v
+__builtin_fabsl	(cc::LibraryKind::Fabsl << 1) | 1	DD	v
 __builtin_fdim	0	ddd	c
 __builtin_fdimf	0	fff	c
 __builtin_fdiml	0	LdLdLd	c
@@ -416,10 +416,10 @@ __builtin_matrix_column_major_store	0	v.	c
 __builtin_matrix_transpose	0	v.	c
 __builtin_memchr	0	pPiz	v
 __builtin_memcmp	0	iPPz	v
-__builtin_memcpy	(cc::CcLibraryKindMemcpy << 1) | 0	ppPz	v
-__builtin_memmove	(cc::CcLibraryKindMemmove << 1) | 0	ppPz	v
+__builtin_memcpy	(cc::LibraryKind::Memcpy << 1) | 0	ppPz	v
+__builtin_memmove	(cc::LibraryKind::Memmove << 1) | 0	ppPz	v
 __builtin_mempcpy	0	v*v*vC*z	c
-__builtin_memset	(cc::CcLibraryKindMemset << 1) | 0	ppiz	v
+__builtin_memset	(cc::LibraryKind::Memset << 1) | 0	ppiz	v
 __builtin_modf	0	ddd*	c
 __builtin_modff	0	fff*	c
 __builtin_modfl	0	LdLdLd*	c
@@ -546,7 +546,7 @@ __builtin_stpncpy	0	c*c*cC*z	c
 __builtin_strcasecmp	0	icC*cC*	c
 __builtin_strcat	0	ssS	v
 __builtin_strchr	0	sSi	v
-__builtin_strcmp	(cc::CcLibraryKindStrcmp << 1) | 0	iSS	v
+__builtin_strcmp	(cc::LibraryKind::Strcmp << 1) | 0	iSS	v
 __builtin_strcpy	0	ssS	v
 __builtin_strcspn	0	zcC*cC*	c
 __builtin_strdup	0	c*cC*	c

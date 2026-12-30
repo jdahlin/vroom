@@ -1123,15 +1123,15 @@ static constexpr auto builtin_rows_after_integer = std::to_array<Builtin>(
      /* library functions */
      {.name = "__builtin_memcpy",
       .id = CcBuiltinLibrary,
-      .flags = (CcLibraryKindMemcpy << 1) | 0,
+      .flags = library_flags(LibraryKind::Memcpy),
       .sig = "ppPz"},
      {.name = "__builtin_memmove",
       .id = CcBuiltinLibrary,
-      .flags = (CcLibraryKindMemmove << 1) | 0,
+      .flags = library_flags(LibraryKind::Memmove),
       .sig = "ppPz"},
      {.name = "__builtin_memset",
       .id = CcBuiltinLibrary,
-      .flags = (CcLibraryKindMemset << 1) | 0,
+      .flags = library_flags(LibraryKind::Memset),
       .sig = "ppiz"},
      {.name = "__builtin_memcmp",
       .id = CcBuiltinLibrary,
@@ -1147,7 +1147,7 @@ static constexpr auto builtin_rows_after_integer = std::to_array<Builtin>(
       .sig = "vpz"},
      {.name = "__builtin_strcmp",
       .id = CcBuiltinLibrary,
-      .flags = (CcLibraryKindStrcmp << 1) | 0,
+      .flags = library_flags(LibraryKind::Strcmp),
       .sig = "iSS"},
      {.name = "__builtin_strncmp",
       .id = CcBuiltinLibrary,
@@ -1277,7 +1277,7 @@ static constexpr auto builtin_rows_after_integer = std::to_array<Builtin>(
       .sig = "ff"},
      {.name = "__builtin_fabsl",
       .id = CcBuiltinLibrary,
-      .flags = (CcLibraryKindFabsl << 1) | 1,
+      .flags = library_flags(LibraryKind::Fabsl) | 1,
       .sig = "DD"},
      {.name = "__builtin_fabsf128",
       .id = CcBuiltinLibrary,
@@ -1381,19 +1381,19 @@ static constexpr auto builtin_rows_after_integer = std::to_array<Builtin>(
       .sig = "fff"},
      {.name = "__builtin___memcpy_chk",
       .id = CcBuiltinLibrary,
-      .flags = CcLibraryKindChecked << 1,
+      .flags = library_flags(LibraryKind::Checked),
       .sig = "ppPzz"},
      {.name = "__builtin___memmove_chk",
       .id = CcBuiltinLibrary,
-      .flags = CcLibraryKindChecked << 1,
+      .flags = library_flags(LibraryKind::Checked),
       .sig = "ppPzz"},
      {.name = "__builtin___memset_chk",
       .id = CcBuiltinLibrary,
-      .flags = CcLibraryKindChecked << 1,
+      .flags = library_flags(LibraryKind::Checked),
       .sig = "ppizz"},
      {.name = "__builtin___strcpy_chk",
       .id = CcBuiltinLibrary,
-      .flags = CcLibraryKindChecked << 1,
+      .flags = library_flags(LibraryKind::Checked),
       .sig = "ssSz"},
      {.name = "__builtin___stpcpy_chk",
       .id = CcBuiltinLibrary,
@@ -1401,15 +1401,15 @@ static constexpr auto builtin_rows_after_integer = std::to_array<Builtin>(
       .sig = "ssSz"},
      {.name = "__builtin___strcat_chk",
       .id = CcBuiltinLibrary,
-      .flags = CcLibraryKindChecked << 1,
+      .flags = library_flags(LibraryKind::Checked),
       .sig = "ssSz"},
      {.name = "__builtin___strncpy_chk",
       .id = CcBuiltinLibrary,
-      .flags = CcLibraryKindChecked << 1,
+      .flags = library_flags(LibraryKind::Checked),
       .sig = "ssSzz"},
      {.name = "__builtin___strncat_chk",
       .id = CcBuiltinLibrary,
-      .flags = CcLibraryKindChecked << 1,
+      .flags = library_flags(LibraryKind::Checked),
       .sig = "ssSzz"},
      {.name = "__builtin___stpncpy_chk",
       .id = CcBuiltinLibrary,
@@ -1557,12 +1557,13 @@ uint64_t builtin_names_fingerprint()
             all = common::hash_fnv1a(row.name, strlen(row.name) + 1, all);
     return all;
 }
-int builtin_library_kind(int64_t i)
+LibraryKind builtin_library_kind(int64_t i)
 {
-    return builtin_table[static_cast<size_t>(i)].flags >> 1;
+    return static_cast<LibraryKind>(
+        builtin_table[static_cast<size_t>(i)].flags >> 1);
 }
 
-/* A fortified call (CC_LIBRARY_KIND_CHECKED builtin bi, na arguments, the object size last, the length before it) whose
+/* A fortified call (LibraryKind::Checked builtin bi, na arguments, the object size last, the length before it) whose
  * check cannot fail: the object size is unknown ((size_t)-1) or a constant length is within a constant
  * size.  Then the plain builtin's index (call it without the last argument), else -1.  Clang's fortify
  * simplification; its warnings come from the front end. */

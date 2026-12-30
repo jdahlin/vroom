@@ -67,19 +67,13 @@ void ast_builder_close(Unit *unit);
    function, virtual ones included (the call node, location of the first
    such argument, else of the result).  The report is the other front end's:
    true if the warning is an error. */
-enum {
-    AstBuilderPsabiResult,
-    AstBuilderPsabiParameter,
-    AstBuilderPsabiCall,
-    AstBuilderPsabiDirectCall
-};
 /* a call in function caller (a front end that builds its calls apart from
    the AST) of callee (0: none named) whose argument, or result, has type t,
    a vector ast_builder_psabi_wanted takes */
 void ast_builder_psabi_call(Unit *unit, uint32_t caller, uint32_t callee,
                             uint32_t location, AstQualifiedType t, bool result);
 bool ast_builder_psabi_wanted(Unit *unit, AstQualifiedType t);
-void ast_builder_psabi_site(Unit *unit, int kind, uint32_t key,
+void ast_builder_psabi_site(Unit *unit, PsabiSiteKind kind, uint32_t key,
                             uint32_t location);
 void ast_builder_psabi_reporter(Unit *unit,
                                 bool (*report)(void *context, uint32_t location,
@@ -108,7 +102,7 @@ uint32_t ast_builder_location(Unit *unit, uint32_t location);
 bool ast_builder_debugging(Unit *unit);
 /* the source's identifier of a symbol named by its linkage name, for the
    function's debug entry */
-void ast_builder_symbol_debug_kind(Unit *unit, uint32_t s, int kind);
+void ast_builder_symbol_debug_kind(Unit *unit, uint32_t s, AstDebugKind kind);
 /* a static local of the function whose symbol is function */
 void ast_builder_symbol_debug_owner(Unit *unit, uint32_t s, uint32_t function);
 /* a member function or static data member of the class whose struct is record */
@@ -154,7 +148,7 @@ void ast_builder_type_record_debug_name(Unit *unit, AstQualifiedType record,
                                         const char *name, size_t length,
                                         const char *scope, size_t scope_length);
 void ast_builder_type_record_debug_kind(Unit *unit, AstQualifiedType record,
-                                        uint32_t field, int kind,
+                                        uint32_t field, AstDebugKind kind,
                                         AstQualifiedType base);
 void ast_builder_symbol_debug_name(Unit *unit, uint32_t s, const char *name,
                                    size_t length);
@@ -235,11 +229,12 @@ void ast_builder_type_record_set_size(Unit *unit, AstQualifiedType record,
 bool ast_builder_integer_value(Unit *unit, uint32_t n, uint64_t *value);
 
 /* ---- symbols ---- */
-/* kind AST_SYMBOL_*, storage AST_STORAGE_*, flags AST_SYMBOL_FLAG_*; depth
+/* flags AstSymbolFlag*; depth
    0 for file scope */
-uint32_t ast_builder_symbol(Unit *unit, int kind, const char *name,
-                            size_t length, AstQualifiedType t, int storage,
-                            uint32_t flags, uint32_t depth);
+uint32_t ast_builder_symbol(Unit *unit, AstSymbolKind kind, const char *name,
+                            size_t length, AstQualifiedType t,
+                            AstStorageClass storage, uint32_t flags,
+                            uint32_t depth);
 void ast_builder_symbol_assembler_name(Unit *unit, uint32_t s, const char *name,
                                        size_t length);
 /* emitted though nothing refers to it (attribute used); a static local
@@ -356,9 +351,9 @@ void ast_builder_symbol_align(Unit *unit, uint32_t s, uint32_t alignment);
 void ast_builder_symbol_imported(Unit *unit, uint32_t s);
 void ast_builder_symbol_attribute_flags_add(Unit *unit, uint32_t s,
                                             uint32_t flags);
-/* tls_model: CcTls* (0: none) set, and read */
-void ast_builder_symbol_tls_model(Unit *unit, uint32_t s, int model);
-int ast_builder_symbol_tls_model(const Unit *unit, uint32_t s);
+/* tls_model: set, and read */
+void ast_builder_symbol_tls_model(Unit *unit, uint32_t s, TlsModel model);
+TlsModel ast_builder_symbol_tls_model(const Unit *unit, uint32_t s);
 /* s is a function defined by a front end that builds its code apart (as
    VIR): its parameter symbols and the location of its definition (0: none) */
 void ast_builder_symbol_define(Unit *unit, uint32_t s,

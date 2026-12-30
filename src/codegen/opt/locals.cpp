@@ -31,13 +31,15 @@ bool em_local_eligible(CodegenContext *e, uint32_t s)
     cc::AstQualifiedType t = y->ty;
 
     return codegen_symbol_is_local_variable(c, s) &&
-           y->sc != cc::AstStorageStatic && y->sc != cc::AstStorageExtern &&
+           y->sc != cc::AstStorageClass::Static &&
+           y->sc != cc::AstStorageClass::Extern &&
            !e->unit->local_needs_memory[s] &&
            !(y->flags & cc::AstSymbolFlagAddressTaken) &&
            !(cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile) &&
            !(ast_type(c, t)->flags &
              (cc::AstTypeFlagVla | cc::AstTypeFlagAtomic)) &&
-           !a->cleanup && !(y->sc == cc::AstStorageRegister && a->asmname);
+           !a->cleanup &&
+           !(y->sc == cc::AstStorageClass::Register && a->asmname);
 }
 } // namespace codegen
 

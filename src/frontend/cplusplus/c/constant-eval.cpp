@@ -77,23 +77,24 @@ static bool constant_eval_address(Context *c, uint32_t n, Value *v)
     case AstNodeVariable: {
         const Sym *s = &c->syms[x->a];
 
-        if (s->kind == AstSymbolFunction ||
-            (s->kind == AstSymbolVariable &&
-             (s->flags & AstSymbolFlagGlobal || s->sc == AstStorageStatic))) {
-            v->kind = CcValueAddress;
+        if (s->kind == AstSymbolKind::Function ||
+            (s->kind == AstSymbolKind::Variable &&
+             (s->flags & AstSymbolFlagGlobal ||
+              s->sc == AstStorageClass::Static))) {
+            v->kind = ValueKind::Address;
             v->sym = x->a;
             return true;
         }
         return false;
     }
     case AstNodeString:
-        v->kind = CcValueAddress;
+        v->kind = ValueKind::Address;
         v->str = x->a + 1;
         return true;
     case AstNodeCompoundLiteral:
         if (c->syms[x->b].flags & AstSymbolFlagGlobal ||
-            c->syms[x->b].sc == AstStorageStatic) {
-            v->kind = CcValueAddress;
+            c->syms[x->b].sc == AstStorageClass::Static) {
+            v->kind = ValueKind::Address;
             v->sym = x->b;
             return true;
         }
@@ -111,9 +112,9 @@ static bool constant_eval_address(Context *c, uint32_t n, Value *v)
         Value b{};
 
         if (!constant_eval(c, x->a, v) || !constant_eval(c, x->b, &b) ||
-            b.kind != CcValueInteger)
+            b.kind != ValueKind::Integer)
             return false;
-        if (v->kind != CcValueAddress && v->kind != CcValueInteger)
+        if (v->kind != ValueKind::Address && v->kind != ValueKind::Integer)
             return false;
         v->i += b.i * static_cast<I128>(
                           pointer_element_size(c, node_at(c, x->a)->ty));
@@ -124,7 +125,7 @@ static bool constant_eval_address(Context *c, uint32_t n, Value *v)
         if (!constant_eval(c, x->a, v))
             return false;
         v->ice = false;
-        return v->kind == CcValueAddress || v->kind == CcValueInteger;
+        return v->kind == ValueKind::Address || v->kind == ValueKind::Integer;
     default:
         return false;
     }
@@ -132,7 +133,8 @@ static bool constant_eval_address(Context *c, uint32_t n, Value *v)
 
 static bool constant_is_float_literal(Context *c, uint32_t n)
 {
-    while (node_at(c, n)->op == AstNodeCast && node_at(c, n)->aux == AstCastNop)
+    while (node_at(c, n)->op == AstNodeCast &&
+           node_at(c, n)->cast_kind() == AstCastKind::Nop)
         n = node_at(c, n)->a;
     return node_at(c, n)->op == AstNodeFloatNumber;
 }
@@ -148,14 +150,14 @@ static double constant_double_of(U128 q)
 /* binary128 folding: a value is exact at that precision (ld) or a double or an integer */
 static void constant_float128_set(Value *v, U128 q)
 {
-    v->kind = CcValueFloat;
+    v->kind = ValueKind::Float;
     v->ld = true;
     v->q = q;
     v->f = constant_double_of(q);
 }
 static U128 constant_float128_get(const Value *v, bool sgn)
 {
-    if (v->kind == CcValueInteger) {
+    if (v->kind == ValueKind::Integer) {
         return common::softfloat_of_integer(v->i, sgn);
     }
     if (v->ld) {
@@ -166,7 +168,7 @@ static U128 constant_float128_get(const Value *v, bool sgn)
 /* nonzero, as a condition */
 static bool value_is_nonzero(Context *c, const Value *v)
 {
-    if (v->kind == CcValueBitint) {
+    if (v->kind == ValueKind::Bitint) {
         return bitint_value_is_nonzero(c, v);
     }
     if (v->ld) {
@@ -216,14 +218,14 @@ static bool constant_float_binary(Context *c, const Node *x, const Value *a,
             constant_float128_get(b, type_is_signed(c, rt)), p);
     } else {
         auto operand = [](const Value *o) {
-            if (o->kind == CcValueFloat)
+            if (o->kind == ValueKind::Float)
                 return common::softfloat_of_double(o->f);
             return common::softfloat_of_double(static_cast<double>(o->i));
         };
         l = operand(a);
         r = operand(b);
     }
-    v->kind = CcValueInteger;
+    v->kind = ValueKind::Integer;
     v->ld = false;
     common::Comparison comparison{};
     if (comparison_of(x->aux, &comparison)) {
@@ -239,7 +241,7 @@ static bool constant_float_binary(Context *c, const Node *x, const Value *a,
     if (wide) {
         constant_float128_set(v, q);
     } else {
-        v->kind = CcValueFloat;
+        v->kind = ValueKind::Float;
         v->f = constant_double_of(q);
     }
     return true;
@@ -255,7 +257,7 @@ static bool constant_integer_binary(Context *c, const Node *x, I128 l, I128 r,
     common::Comparison comparison{};
     common::IntegerOperation operation{};
 
-    v->kind = CcValueInteger;
+    v->kind = ValueKind::Integer;
     if (comparison_of(x->aux, &comparison)) {
         common::IntegerType type = constant_integer_type(c, ot);
         v->i = constant_truncate(
@@ -297,7 +299,7 @@ static bool constant_integer_binary(Context *c, const Node *x, I128 l, I128 r,
 /* an address that may be null: a weak symbol's (clang: Decl::isWeak) */
 static bool value_is_weak(const Context *c, const Value *v)
 {
-    return v->kind == CcValueAddress && v->sym &&
+    return v->kind == ValueKind::Address && v->sym &&
            (c->syms[v->sym].flags & AstSymbolFlagWeak);
 }
 
@@ -328,7 +330,7 @@ static bool constexpr_unwrap(Context *c, uint32_t n, uint32_t *out, bool *ice)
 
     if (port::stack_guard_low())
         return false;
-    if (x->op == AstNodeCast && x->aux == AstCastNop)
+    if (x->op == AstNodeCast && x->cast_kind() == AstCastKind::Nop)
         return constexpr_unwrap(c, x->a, out, ice);
     if (x->op == AstNodeCompoundLiteral) {
         *ice = false;
@@ -386,7 +388,7 @@ static bool constexpr_raw_scalar(Context *c, const ConstexprObject &o, Value *v)
     memset(v, 0, sizeof *v);
     if (type_is_float(c, o.ty))
         return false;
-    v->kind = CcValueInteger;
+    v->kind = ValueKind::Integer;
     v->i = constant_truncate(c, static_cast<I128>(bits), o.ty);
     return true;
 }
@@ -417,7 +419,7 @@ static bool constexpr_subobject(Context *c, uint32_t n, ConstexprObject *out,
         const Sym *s = &c->syms[x->a];
 
         if ((!s->body && !s->raw) || (s->flags & AstSymbolFlagInvalid) ||
-            s->kind != AstSymbolVariable)
+            s->kind != AstSymbolKind::Variable)
             return false;
         if (!s->body && (!static_fold || (s->flags & AstSymbolFlagConstexpr)))
             return false;
@@ -459,7 +461,8 @@ static bool constexpr_subobject(Context *c, uint32_t n, ConstexprObject *out,
         return x->a != 0;
     }
     case AstNodeCast:
-        if (x->aux != AstCastNop && x->aux != AstCastArrayDecay)
+        if (x->cast_kind() != AstCastKind::Nop &&
+            x->cast_kind() != AstCastKind::ArrayDecay)
             return false;
         return constexpr_subobject(c, x->a, out, ice, static_fold);
     case AstNodeComma: {
@@ -509,7 +512,7 @@ static bool constexpr_subobject(Context *c, uint32_t n, ConstexprObject *out,
 
         if (!constexpr_subobject(c, x->a, &obj, ice, static_fold) ||
             !constexpr_object_unwrap(c, &obj, ice) ||
-            !constant_eval(c, x->b, &v) || v.kind != CcValueInteger ||
+            !constant_eval(c, x->b, &v) || v.kind != ValueKind::Integer ||
             v.i < 0 ||
             static_cast<U128>(v.i) >=
                 static_cast<U128>(type_array_length(c, obj.ty)))
@@ -613,9 +616,9 @@ static bool constexpr_value(Context *c, uint32_t n, Value *v)
         else {
             memset(v, 0, sizeof *v);
             if (type_is_float(c, obj.ty)) {
-                v->kind = CcValueFloat;
+                v->kind = ValueKind::Float;
             } else {
-                v->kind = CcValueInteger;
+                v->kind = ValueKind::Integer;
             }
             v->i = obj.integer;
             ok = type_is_scalar(c, obj.ty);
@@ -623,7 +626,8 @@ static bool constexpr_value(Context *c, uint32_t n, Value *v)
     }
     constant_eval_path = frame.prev;
     if (ok)
-        v->ice = ice && (v->kind == CcValueInteger || v->kind == CcValueBitint);
+        v->ice = ice && (v->kind == ValueKind::Integer ||
+                         v->kind == ValueKind::Bitint);
     return ok;
 }
 
@@ -686,7 +690,7 @@ bool constexpr_initializer_is_ok(Context *c, uint32_t n)
         return constexpr_initializer_is_ok(c, x->a);
     case AstNodeCast:
     case AstNodeUnary:
-        if (x->op == AstNodeCast && x->aux == AstCastBitCast)
+        if (x->op == AstNodeCast && x->cast_kind() == AstCastKind::BitCast)
             return bit_cast_is_constant(c, n);
         return constexpr_initializer_is_ok(c, x->a) && constant_eval(c, n, &v);
     case AstNodeBinary:
@@ -697,9 +701,9 @@ bool constexpr_initializer_is_ok(Context *c, uint32_t n)
         if (!constexpr_initializer_is_ok(c, x->a) ||
             !constant_eval(c, x->a, &v))
             return false;
-        if ((v.kind == CcValueInteger &&
+        if ((v.kind == ValueKind::Integer &&
              (v.i != 0) == (x->op == AstNodeLogicalOr)) ||
-            ((v.kind == CcValueFloat || v.kind == CcValueBitint) &&
+            ((v.kind == ValueKind::Float || v.kind == ValueKind::Bitint) &&
              value_is_nonzero(c, &v) == (x->op == AstNodeLogicalOr)))
             return true;
         return constexpr_initializer_is_ok(c, x->b) && constant_eval(c, n, &v);
@@ -707,7 +711,7 @@ bool constexpr_initializer_is_ok(Context *c, uint32_t n)
         if (!constexpr_initializer_is_ok(c, x->a) ||
             !constant_eval(c, x->a, &v))
             return false;
-        return constexpr_initializer_is_ok(c, (v.kind == CcValueInteger
+        return constexpr_initializer_is_ok(c, (v.kind == ValueKind::Integer
                                                    ? v.i != 0
                                                    : value_is_nonzero(c, &v))
                                                   ? (x->b ? x->b : x->a)
@@ -767,8 +771,9 @@ void constexpr_conversion_check(Context *c, uint32_t n, AstQualifiedType to)
     bool exact = true;
 
     if (type_is_pointer(c, to)) {
-        if (constant_eval(c, n, &a) && (a.kind == CcValueAddress ||
-                                        (a.kind == CcValueInteger && a.i != 0)))
+        if (constant_eval(c, n, &a) &&
+            (a.kind == ValueKind::Address ||
+             (a.kind == ValueKind::Integer && a.i != 0)))
             report_error(c, expression_location(c, n),
                          "constexpr pointer initializer is not null");
         return;
@@ -781,15 +786,15 @@ void constexpr_conversion_check(Context *c, uint32_t n, AstQualifiedType to)
     }
     if (!type_is_arithmetic(c, to) || !constant_eval(c, n, &a))
         return;
-    if (type_is_integer(c, to) && a.kind == CcValueFloat) {
+    if (type_is_integer(c, to) && a.kind == ValueKind::Float) {
         report_error(c, expression_location(c, n),
                      "constexpr initializer for type '%s' is of type '%s'",
                      tyname(c, to), tyname(c, from));
         return;
     }
-    if (a.kind == CcValueBitint)
+    if (a.kind == ValueKind::Bitint)
         exact = bitint_conversion_is_exact(c, &a, from, to);
-    else if (type_is_integer(c, to) && a.kind == CcValueInteger) {
+    else if (type_is_integer(c, to) && a.kind == ValueKind::Integer) {
         if (type_is_bitint(c, to)) {
             exact =
                 (type_is_signed(c, to) || !type_is_signed(c, from) || a.i >= 0);
@@ -797,10 +802,10 @@ void constexpr_conversion_check(Context *c, uint32_t n, AstQualifiedType to)
             exact = constant_truncate(c, a.i, to) == a.i;
         }
     } else if (type_is_float(c, to) &&
-               (a.kind == CcValueInteger || a.kind == CcValueFloat)) {
+               (a.kind == ValueKind::Integer || a.kind == ValueKind::Float)) {
         uint32_t converted = conversion_apply(c, n, to);
 
-        if (!constant_eval(c, converted, &b) || b.kind != CcValueFloat)
+        if (!constant_eval(c, converted, &b) || b.kind != ValueKind::Float)
             return;
         U128 aq = constant_float128_get(&a, type_is_signed(c, from)),
              bq = constant_float128_get(&b, true);
@@ -812,7 +817,7 @@ void constexpr_conversion_check(Context *c, uint32_t n, AstQualifiedType to)
             !(aq & (static_cast<U128>(1) << 111)) &&
             type_kind(c, from) != type_kind(c, to))
             exact = false;
-        if (a.kind == CcValueInteger) {
+        if (a.kind == ValueKind::Integer) {
             U128 magnitude = type_is_signed(c, from) && a.i < 0
                                  ? static_cast<U128>(0) - static_cast<U128>(a.i)
                                  : static_cast<U128>(a.i);
@@ -835,11 +840,11 @@ void constexpr_conversion_check(Context *c, uint32_t n, AstQualifiedType to)
     }
     if (!exact) {
         common::OwnedBuffer value;
-        if (a.kind == CcValueBitint)
+        if (a.kind == ValueKind::Bitint)
             bitint_value_format(c, &a, from, value.get());
         else {
             std::array<char, 96> text;
-            if (a.kind == CcValueInteger)
+            if (a.kind == ValueKind::Integer)
                 format_i128(text.data(), text.size(), a.i);
             else
                 snprintf(text.data(), text.size(), "%.9g", a.f);
@@ -889,11 +894,11 @@ static bool library_call_fold(Context *c, const Node *x, Value *v)
            node_at(c, f)->op == AstNodeAddress)
         f = node_at(c, f)->a;
     if (node_at(c, f)->op != AstNodeVariable ||
-        (c->syms[node_at(c, f)->a].kind != AstSymbolFunction &&
-         c->syms[node_at(c, f)->a].kind != AstSymbolBuiltin) ||
-        c->syms[node_at(c, f)->a].sc == AstStorageStatic)
+        (c->syms[node_at(c, f)->a].kind != AstSymbolKind::Function &&
+         c->syms[node_at(c, f)->a].kind != AstSymbolKind::Builtin) ||
+        c->syms[node_at(c, f)->a].sc == AstStorageClass::Static)
         return false;
-    if (c->syms[node_at(c, f)->a].kind == AstSymbolBuiltin) {
+    if (c->syms[node_at(c, f)->a].kind == AstSymbolKind::Builtin) {
         nm = builtin_table_get()[c->syms[node_at(c, f)->a].val].name;
         l = static_cast<int>(strlen(nm));
     } else {
@@ -922,7 +927,7 @@ static bool library_call_fold(Context *c, const Node *x, Value *v)
         if (node_at(c, s)->op != AstNodeString ||
             c->strs[node_at(c, s)->a].esz != 1)
             return false;
-        v->kind = CcValueInteger;
+        v->kind = ValueKind::Integer;
         v->ice = false;
         v->i = static_cast<I128>(strlen(c->strs[node_at(c, s)->a].s));
         return true;
@@ -940,12 +945,12 @@ static bool library_call_fold(Context *c, const Node *x, Value *v)
             !string_literal_bytes(c, arg[1], &q, &nq))
             return false;
         if (row->op != VfoldStrcmp) {
-            if (!constant_eval(c, arg[2], &a) || a.kind != CcValueInteger)
+            if (!constant_eval(c, arg[2], &a) || a.kind != ValueKind::Integer)
                 return false;
             limit = static_cast<U128>(a.i);
             ice = a.ice;
         }
-        v->kind = CcValueInteger;
+        v->kind = ValueKind::Integer;
         v->ice = ice;
         v->i = 0;
         for (U128 wide = 0; wide < limit; wide++) {
@@ -967,13 +972,13 @@ static bool library_call_fold(Context *c, const Node *x, Value *v)
         U128 magnitude = 0;
 
         if (x->c != 1 || !constant_eval(c, arg[0], &a) ||
-            a.kind != CcValueInteger ||
+            a.kind != ValueKind::Integer ||
             !vfold_integer(
                 VfoldAbsolute, static_cast<U128>(a.i),
                 static_cast<unsigned>(type_size(c, node_at(c, arg[0])->ty)) * 8,
                 &magnitude))
             return false;
-        v->kind = CcValueInteger;
+        v->kind = ValueKind::Integer;
         v->ice = a.ice;
         v->i = constant_truncate(c, static_cast<I128>(magnitude), x->ty);
         return true;
@@ -1006,12 +1011,12 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
 #endif
     switch (x->op) {
     case AstNodeNumber:
-        v->kind = CcValueInteger;
+        v->kind = ValueKind::Integer;
         v->i = c->ipool[x->a];
         v->ice = !(x->aux & AstNumberNotIce);
         return true;
     case AstNodeFloatNumber:
-        v->kind = CcValueFloat;
+        v->kind = ValueKind::Float;
         v->f = c->fpool[x->a];
         if (type_is_float128(c, x->ty))
             v->q = float_pool_float128(c, x->a), v->ld = true;
@@ -1019,9 +1024,9 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
         return true;
     case AstNodeZero: {
         if (type_is_float(c, x->ty)) {
-            v->kind = CcValueFloat;
+            v->kind = ValueKind::Float;
         } else {
-            v->kind = CcValueInteger;
+            v->kind = ValueKind::Integer;
         }
     }
         v->ice = true;
@@ -1032,7 +1037,7 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
         /* a const integer variable with a constant initializer folds (not an ICE) */
         const Sym *s = &c->syms[x->a];
 
-        if (s->kind == AstSymbolVariable &&
+        if (s->kind == AstSymbolKind::Variable &&
             (ast_type_qualifiers(s->ty) &
              (AstQualifierConst | AstQualifierVolatile)) == AstQualifierConst &&
             (type_is_integer(c, s->ty) ||
@@ -1046,13 +1051,14 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
 
             constant_eval_path = &frame;
             bool ok = constant_eval(c, s->body, v) &&
-                      (v->kind == CcValueInteger || v->kind == CcValueBitint ||
+                      (v->kind == ValueKind::Integer ||
+                       v->kind == ValueKind::Bitint ||
                        (s->flags & AstSymbolFlagConstexpr));
             constant_eval_path = frame.prev;
             if (ok) {
-                v->ice =
-                    (s->flags & AstSymbolFlagConstexpr) &&
-                    (v->kind == CcValueInteger || v->kind == CcValueBitint);
+                v->ice = (s->flags & AstSymbolFlagConstexpr) &&
+                         (v->kind == ValueKind::Integer ||
+                          v->kind == ValueKind::Bitint);
                 return true;
             }
         }
@@ -1061,42 +1067,45 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
     case AstNodeCast: {
         AstQualifiedType to = x->ty;
 
-        switch (x->aux) {
-        case AstCastArrayDecay:
-        case AstCastFunctionDecay:
+        switch (x->cast_kind()) {
+        case AstCastKind::ArrayDecay:
+        case AstCastKind::FunctionDecay:
             return constant_eval_address(c, x->a, v);
-        case AstCastVoid:
+        case AstCastKind::Void:
             return false;
-        case AstCastNullPointer:
-            v->kind = CcValueInteger;
+        case AstCastKind::NullPointer:
+            v->kind = ValueKind::Integer;
             v->ice = constant_eval(c, x->a, &a) && a.ice;
             return true;
-        case AstCastBitCast:
+        case AstCastKind::BitCast:
             return bit_cast_value(c, n, v);
-        case AstCastUnion:
-        case AstCastSplat:
+        case AstCastKind::Union:
+        case AstCastKind::Splat:
             return false;
+        default:
+            break;
         }
         if (!constant_eval(c, x->a, &a))
             return false;
         *v = a;
-        switch (x->aux) {
-        case AstCastNop:
-            if (a.kind == CcValueInteger && !type_is_pointer(c, to))
+        switch (x->cast_kind()) {
+        case AstCastKind::Nop:
+            if (a.kind == ValueKind::Integer && !type_is_pointer(c, to))
                 v->i = constant_truncate(c, a.i, to);
             return true;
-        case AstCastInteger:
-            if (a.kind == CcValueAddress && a.sublabel && type_size(c, to) >= 4)
+        case AstCastKind::Integer:
+            if (a.kind == ValueKind::Address && a.sublabel &&
+                type_size(c, to) >= 4)
                 return true; /* a label difference, as a 4- or 8-byte word */
-            if (a.kind != CcValueInteger)
+            if (a.kind != ValueKind::Integer)
                 return false;
             v->i = constant_truncate(c, a.i, to);
             return true;
-        case AstCastBool:
-            v->kind = CcValueInteger;
-            if (a.kind == CcValueInteger)
+        case AstCastKind::Bool:
+            v->kind = ValueKind::Integer;
+            if (a.kind == ValueKind::Integer)
                 v->i = a.i != 0;
-            else if (a.kind == CcValueFloat)
+            else if (a.kind == ValueKind::Float)
                 v->i = value_is_nonzero(c, &a),
                 v->ice = constant_is_float_literal(c, x->a);
             else if (value_is_weak(c, &a))
@@ -1106,10 +1115,10 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
                 v->ice = false; /* address of an object is never null */
             v->sym = v->str = v->label = 0;
             return true;
-        case AstCastIntegerToFloat:
-            if (a.kind != CcValueInteger)
+        case AstCastKind::IntegerToFloat:
+            if (a.kind != ValueKind::Integer)
                 return false;
-            v->kind = CcValueFloat;
+            v->kind = ValueKind::Float;
             v->ice = false;
             if (type_is_float128(c, to)) {
                 constant_float128_set(
@@ -1140,10 +1149,10 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
                 }
             } /* one rounding */
             return true;
-        case AstCastFloatToInteger:
-            if (a.kind != CcValueFloat)
+        case AstCastKind::FloatToInteger:
+            if (a.kind != ValueKind::Float)
                 return false;
-            v->kind = CcValueInteger;
+            v->kind = ValueKind::Integer;
             v->i = constant_truncate(
                 c,
                 common::softfloat_to_integer_saturating(
@@ -1154,8 +1163,8 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
             v->ld = false;
             v->ice = constant_is_float_literal(c, x->a);
             return true;
-        case AstCastFloatToFloat:
-            if (a.kind != CcValueFloat)
+        case AstCastKind::FloatToFloat:
+            if (a.kind != ValueKind::Float)
                 return false;
             if (a.ld && common::softfloat_is_nan(a.q))
                 a.q |= static_cast<U128>(1) << 111;
@@ -1180,20 +1189,22 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
             else
                 v->ld = false; /* f already holds the nearest double */
             return true;
-        case AstCastPointerToInteger:
+        case AstCastKind::PointerToInteger:
             v->ice = false;
-            if (a.kind == CcValueInteger)
+            if (a.kind == ValueKind::Integer)
                 v->i = constant_truncate(c, a.i, to);
             else if (!holds_address(c, to))
                 return false;
             return true;
-        case AstCastIntegerToPointer:
-            if (a.kind == CcValueInteger)
+        case AstCastKind::IntegerToPointer:
+            if (a.kind == ValueKind::Integer)
                 v->i = static_cast<I128>(static_cast<uint64_t>(a.i));
             /* (void *)ICE stays an ICE for null pointer constant purposes */
             return true;
-        case AstCastPointerToPointer:
+        case AstCastKind::PointerToPointer:
             return true;
+        default:
+            break;
         }
         return false;
     }
@@ -1201,18 +1212,18 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
         if (!constant_eval(c, x->a, &a))
             return false;
         *v = a;
-        if (a.kind == CcValueFloat) {
+        if (a.kind == ValueKind::Float) {
             v->ice = false;
             if (x->aux == lex::LexTokenMinus)
                 v->f = -a.f, v->q = a.q ^ Q_SIGN;
             else if (x->aux == lex::LexTokenExclamation)
-                v->kind = CcValueInteger, v->i = !value_is_nonzero(c, &a),
+                v->kind = ValueKind::Integer, v->i = !value_is_nonzero(c, &a),
                 v->ld = false;
             return true;
         }
-        if (a.kind == CcValueAddress) {
+        if (a.kind == ValueKind::Address) {
             if (x->aux == lex::LexTokenExclamation && !value_is_weak(c, &a)) {
-                v->kind = CcValueInteger, v->i = 0, v->ice = false,
+                v->kind = ValueKind::Integer, v->i = 0, v->ice = false,
                 v->sym = v->str = v->label = 0;
                 return true;
             }
@@ -1257,11 +1268,11 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
         if (!constant_eval(c, x->a, &a) || !constant_eval(c, x->b, &b))
             return false;
         rt = node_at(c, x->b)->ty;
-        v->kind = CcValueInteger;
+        v->kind = ValueKind::Integer;
         v->ice = a.ice && b.ice;
         /* pointer arithmetic and comparisons */
         if (type_is_pointer(c, lt) || type_is_pointer(c, rt) ||
-            a.kind == CcValueAddress || b.kind == CcValueAddress) {
+            a.kind == ValueKind::Address || b.kind == ValueKind::Address) {
             v->ice = false;
             if (type_is_pointer(c, x->ty)) { /* ptr +- int */
                 const Value *pv = type_is_pointer(c, lt) ? &a : &b,
@@ -1269,7 +1280,7 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
                 uint64_t es =
                     pointer_element_size(c, type_is_pointer(c, lt) ? lt : rt);
 
-                if (iv->kind != CcValueInteger)
+                if (iv->kind != ValueKind::Integer)
                     return false;
                 *v = *pv;
                 v->ice = false;
@@ -1278,8 +1289,8 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
                 return true;
             }
             if (op == lex::LexTokenMinus && type_is_pointer(c, lt) &&
-                type_is_pointer(c, rt) && a.kind == CcValueAddress &&
-                b.kind == CcValueAddress && a.label && b.label &&
+                type_is_pointer(c, rt) && a.kind == ValueKind::Address &&
+                b.kind == ValueKind::Address && a.label && b.label &&
                 a.label != b.label && !a.sublabel && !b.sublabel) {
                 /* &&l1 - &&l0 */
                 *v = a;
@@ -1300,11 +1311,12 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
             /* an address cast to an integer of its size, plus or minus an integer: a relocation */
             if ((op == lex::LexTokenPlus || op == lex::LexTokenMinus) &&
                 type_size(c, x->ty) == pointer_size(c) &&
-                ((a.kind == CcValueAddress && b.kind == CcValueInteger) ||
-                 (op == lex::LexTokenPlus && a.kind == CcValueInteger &&
-                  b.kind == CcValueAddress))) {
-                const Value *pv = a.kind == CcValueAddress ? &a : &b,
-                            *iv = a.kind == CcValueAddress ? &b : &a;
+                ((a.kind == ValueKind::Address &&
+                  b.kind == ValueKind::Integer) ||
+                 (op == lex::LexTokenPlus && a.kind == ValueKind::Integer &&
+                  b.kind == ValueKind::Address))) {
+                const Value *pv = a.kind == ValueKind::Address ? &a : &b,
+                            *iv = a.kind == ValueKind::Address ? &b : &a;
                 I128 d = op == lex::LexTokenMinus ? -iv->i : iv->i;
 
                 *v = *pv;
@@ -1313,14 +1325,14 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
                 return true;
             }
             /* comparison */
-            if (a.kind == CcValueAddress || b.kind == CcValueAddress) {
+            if (a.kind == ValueKind::Address || b.kind == ValueKind::Address) {
                 bool same = a.kind == b.kind && a.sym == b.sym &&
                             a.str == b.str && a.label == b.label;
 
                 if (!same) {
                     /* &obj vs null */
-                    if (((a.kind == CcValueInteger && a.i == 0) ||
-                         (b.kind == CcValueInteger && b.i == 0)) &&
+                    if (((a.kind == ValueKind::Integer && a.i == 0) ||
+                         (b.kind == ValueKind::Integer && b.i == 0)) &&
                         !value_is_weak(c, &a) && !value_is_weak(c, &b)) {
                         if (op == lex::LexTokenEqualEqual) {
                             v->i = 0;
@@ -1358,14 +1370,15 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
             case lex::LexTokenCaret:
             case lex::LexTokenPlus:
             case lex::LexTokenMinus:
-                if (a.kind == CcValueInteger && b.kind == CcValueInteger)
+                if (a.kind == ValueKind::Integer &&
+                    b.kind == ValueKind::Integer)
                     break; /* integers cast from pointers */
                 return false;
             default:
                 return false;
             }
         }
-        if (a.kind == CcValueFloat || b.kind == CcValueFloat) {
+        if (a.kind == ValueKind::Float || b.kind == ValueKind::Float) {
             v->ice = false;
             return constant_float_binary(c, x, &a, &b, v);
         }
@@ -1378,12 +1391,12 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
             return false;
         if (value_is_weak(c, &a))
             return false;
-        bool t = a.kind == CcValueInteger ? a.i != 0
-                 : a.kind == CcValueFloat || a.kind == CcValueBitint
+        bool t = a.kind == ValueKind::Integer ? a.i != 0
+                 : a.kind == ValueKind::Float || a.kind == ValueKind::Bitint
                      ? value_is_nonzero(c, &a)
                      : true;
-        v->kind = CcValueInteger;
-        if (a.kind == CcValueAddress)
+        v->kind = ValueKind::Integer;
+        if (a.kind == ValueKind::Address)
             a.ice = false;
         if ((x->op == AstNodeLogicalAnd && !t) ||
             (x->op == AstNodeLogicalOr && t)) {
@@ -1393,14 +1406,14 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
         }
         if (!constant_eval(c, x->b, &b) || value_is_weak(c, &b))
             return false;
-        if (b.kind == CcValueInteger) {
+        if (b.kind == ValueKind::Integer) {
             v->i = static_cast<I128>(b.i != 0);
-        } else if (b.kind == CcValueFloat || b.kind == CcValueBitint) {
+        } else if (b.kind == ValueKind::Float || b.kind == ValueKind::Bitint) {
             v->i = static_cast<I128>(value_is_nonzero(c, &b));
         } else {
             v->i = 1;
         }
-        v->ice = a.ice && b.ice && b.kind != CcValueAddress;
+        v->ice = a.ice && b.ice && b.kind != ValueKind::Address;
         return true;
     }
     case AstNodeConditional: {
@@ -1410,14 +1423,14 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
             return false;
         if (value_is_weak(c, &a))
             return false;
-        if (a.kind == CcValueInteger) {
+        if (a.kind == ValueKind::Integer) {
             t = a.i != 0;
-        } else if (a.kind == CcValueFloat || a.kind == CcValueBitint) {
+        } else if (a.kind == ValueKind::Float || a.kind == ValueKind::Bitint) {
             t = value_is_nonzero(c, &a);
         } else {
             t = true;
         }
-        ice = a.ice && a.kind != CcValueAddress;
+        ice = a.ice && a.kind != ValueKind::Address;
         if (!x->b) { /* a ?: c */
             if (t) {
                 *v = a;
@@ -1444,7 +1457,7 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
             return constant_eval(c, x->a, v);
         return constant_eval_address(c, x->a, v);
     case AstNodeLabelAddress:
-        v->kind = CcValueAddress;
+        v->kind = ValueKind::Address;
         v->label = x->a + 1;
         return true;
     case AstNodeIndex:
@@ -1456,7 +1469,7 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
         size_t sz = type_is_integer(c, x->ty) ? type_size(c, x->ty) : 0;
 
         if (!sz || !constant_eval_address(c, n, &a) ||
-            a.kind != CcValueAddress || !a.str || a.sym || a.label ||
+            a.kind != ValueKind::Address || !a.str || a.sym || a.label ||
             a.sublabel)
             return false;
         const Cstr *st = &c->strs[a.str - 1];
@@ -1472,7 +1485,7 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
             e = static_cast<int64_t>(static_cast<uint64_t>(e)
                                      << (64 - 8 * sz)) >>
                 (64 - 8 * sz);
-        v->kind = CcValueInteger;
+        v->kind = ValueKind::Integer;
         v->i = e;
         v->ice = false;
         return true;
@@ -1491,19 +1504,20 @@ bool expression_is_null_pointer_constant(Context *c, uint32_t n)
     Value v{};
 
     if (type_is_integer(c, x->ty))
-        return constant_eval(c, n, &v) && v.kind == CcValueInteger && v.ice &&
-               v.i == 0;
+        return constant_eval(c, n, &v) && v.kind == ValueKind::Integer &&
+               v.ice && v.i == 0;
     if (type_is_pointer(c, x->ty) && x->op == AstNodeCast &&
-        (x->aux == AstCastIntegerToPointer || x->aux == AstCastNullPointer ||
-         x->aux == AstCastPointerToPointer)) {
+        (x->cast_kind() == AstCastKind::IntegerToPointer ||
+         x->cast_kind() == AstCastKind::NullPointer ||
+         x->cast_kind() == AstCastKind::PointerToPointer)) {
         AstQualifiedType pt = type_at(c, x->ty)->base;
 
         if (type_kind(c, pt) != AstTypeVoid || ast_type_qualifiers(pt))
             return false;
-        if (x->aux == AstCastPointerToPointer)
+        if (x->cast_kind() == AstCastKind::PointerToPointer)
             return expression_is_null_pointer_constant(c, x->a);
-        return constant_eval(c, n, &v) && v.kind == CcValueInteger && v.ice &&
-               v.i == 0;
+        return constant_eval(c, n, &v) && v.kind == ValueKind::Integer &&
+               v.ice && v.i == 0;
     }
     return false;
 }
@@ -1513,7 +1527,7 @@ bool constant_integer(Context *c, uint32_t n, I128 *out)
 {
     Value v{};
 
-    if (!constant_eval(c, n, &v) || v.kind != CcValueInteger)
+    if (!constant_eval(c, n, &v) || v.kind != ValueKind::Integer)
         return false;
     *out = v.i;
     return true;

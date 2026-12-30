@@ -1461,8 +1461,8 @@ struct SymbolInfo {
     uint32_t index;
     const char *name; /* null: unnamed */
     uint32_t name_length;
-    uint32_t kind;    /* cc::AstSymbol* */
-    uint32_t storage; /* cc::AstStorage* */
+    cc::AstSymbolKind kind;
+    cc::AstStorageClass storage;
     bool local;       /* declared in a function's block scope */
     uint32_t flags;   /* cc::AstSymbolFlag* */
     bool has_body; /* a function with a body, a variable with an initializer */
@@ -1519,7 +1519,7 @@ struct SymbolInfo {
  */
 inline bool codegen_symbol_is_inline_only(const SymbolInfo &y)
 {
-    if (y.kind != cc::AstSymbolFunction ||
+    if (y.kind != cc::AstSymbolKind::Function ||
         !(y.flags & cc::AstSymbolFlagDefined) || !y.has_body)
         return false;
     if (y.flags & cc::AstSymbolFlagLinkonce)
@@ -1530,8 +1530,8 @@ inline bool codegen_symbol_is_inline_only(const SymbolInfo &y)
     return (y.flags & cc::AstSymbolFlagInline) &&
            !(y.flags & (cc::AstSymbolFlagGnuInline |
                         cc::AstSymbolFlagExternalDeclaration)) &&
-           y.storage != cc::AstStorageExtern &&
-           y.storage != cc::AstStorageStatic;
+           y.storage != cc::AstStorageClass::Extern &&
+           y.storage != cc::AstStorageClass::Static;
 }
 
 /* a call of a function with these flags stays a call: noinline, or -fno-inline,
@@ -1547,7 +1547,7 @@ inline bool symbol_defined_here(const SymbolInfo &y)
 {
     if (!(y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
         return false;
-    if (y.kind == cc::AstSymbolFunction && !y.has_body)
+    if (y.kind == cc::AstSymbolKind::Function && !y.has_body)
         return false;
     return !codegen_symbol_is_inline_only(y);
 }
@@ -1619,26 +1619,26 @@ codegen_lsda_tables_append(common::Buffer *b, cc::Unit *c,
                            uint32_t id); /* after them: actions, types */
 
 /* memcpy/memmove/memset declared by a header (symbol s, na arguments): clang's builtin at -O1 and up (not
- * under -ffreestanding/-fno-builtin[-NAME]).  CC_LIBRARY_KIND_MEMCPY.., or 0 */
-inline int codegen_memory_function_kind(CodegenContext *e, uint32_t s,
+ * under -ffreestanding/-fno-builtin[-NAME]).  LibraryKind::Other: not one */
+inline cc::LibraryKind codegen_memory_function_kind(CodegenContext *e, uint32_t s,
                                                int na)
 {
     cc::Unit *c = e->compile_context;
     const cc::Sym *y = &c->syms[s];
 
     if (na != 3 || e->unit->options->opt < 1 || e->unit->options->no_builtin ||
-        y->sc == cc::AstStorageStatic ||
+        y->sc == cc::AstStorageClass::Static ||
         !(y->flags & cc::AstSymbolFlagGlobal) ||
         codegen_symbol_attributes(c, s)->asmname)
-        return 0;
+        return cc::LibraryKind::Other;
     for (uint64_t disabled_builtin : e->unit->options->disabled_builtins)
         if (disabled_builtin)
-            return 0;
-    return codegen_identifier_is(y->name, "memcpy") ? cc::CcLibraryKindMemcpy
+            return cc::LibraryKind::Other;
+    return codegen_identifier_is(y->name, "memcpy") ? cc::LibraryKind::Memcpy
            : codegen_identifier_is(y->name, "memmove")
-               ? cc::CcLibraryKindMemmove
-           : codegen_identifier_is(y->name, "memset") ? cc::CcLibraryKindMemset
-                                                      : 0;
+               ? cc::LibraryKind::Memmove
+           : codegen_identifier_is(y->name, "memset") ? cc::LibraryKind::Memset
+                                                      : cc::LibraryKind::Other;
 }
 /* -g: ".Lfunc_begin<s>" (x86-64) or ".Lfb<s>", a local label at function s's
  * first byte: the debug information's addresses relocate against it, not against

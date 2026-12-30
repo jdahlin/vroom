@@ -82,8 +82,8 @@ static void conversion_parameter_note(Context *c)
 static AstQualifiedType conversion_source_type(Context *c, uint32_t n)
 {
     if (node_at(c, n)->op == AstNodeCast &&
-        (node_at(c, n)->aux == AstCastArrayDecay ||
-         node_at(c, n)->aux == AstCastFunctionDecay))
+        (node_at(c, n)->cast_kind() == AstCastKind::ArrayDecay ||
+         node_at(c, n)->cast_kind() == AstCastKind::FunctionDecay))
         return node_at(c, node_at(c, n)->a)->ty;
     return node_at(c, n)->ty;
 }
@@ -124,7 +124,7 @@ static void conversion_error_report(Context *c, uint32_t n, AstQualifiedType to,
         (node_at(c, n)->flags & AstNodeFlagLvalue) &&
         !(node_at(c, n)->flags & AstNodeFlagBitfield) &&
         !(op == AstNodeVariable &&
-          c->syms[node_at(c, n)->a].sc == AstStorageRegister);
+          c->syms[node_at(c, n)->a].sc == AstStorageClass::Register);
     diag::Fixit fx[2] = {
         {.b = r.b,
          .e = r.b,
@@ -527,7 +527,7 @@ static bool conversion_object_size_is_unknown(Context *c, uint32_t n, int depth)
             x->aux != CcBuiltinDynamicObjectSize)
             return false;
         return x->c != 2 || !eval(c, c->lists[x->b + 1], &mode) ||
-               mode.kind != CcValueInteger ||
+               mode.kind != ValueKind::Integer ||
                !builtin_object_size(c, c->lists[x->b],
                                     static_cast<unsigned>(mode.i), &sz);
     case AstNodeCast:
@@ -559,7 +559,7 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
         Value cc0{};
         int k0 = 0, k1 = 2;
 
-        if (eval(c, node_at(c, n)->a, &cc0) && cc0.kind == CcValueInteger)
+        if (eval(c, node_at(c, n)->a, &cc0) && cc0.kind == ValueKind::Integer)
             k0 = cc0.i == 0, k1 = k0 + 1;
         for (int k = k0; k < k1; k++) {
             uint32_t e = k ? node_at(c, n)->c : node_at(c, n)->b;
@@ -589,7 +589,7 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
     }
     if (!type_is_integer(c, to) || !type_is_integer(c, from) ||
         type_kind(c, to) == AstTypeBool || type_kind(c, from) == AstTypeBool ||
-        c->unevaluated || !eval(c, n, &cv) || cv.kind != CcValueInteger)
+        c->unevaluated || !eval(c, n, &cv) || cv.kind != ValueKind::Integer)
         return;
     tw = static_cast<int>(type_integer_bits(c, to)),
     sw = static_cast<int>(type_integer_bits(c, from));
@@ -709,7 +709,7 @@ void conversion_bitfield_constant_check(Context *c, const Field *f, uint32_t v,
     if (type_kind(c, f->ty) == AstTypeBool ||
         !type_is_integer(c, node_at(c, v)->ty) ||
         type_kind(c, node_at(c, v)->ty) == AstTypeBool || w <= 0 || w > 64 ||
-        c->unevaluated || !eval(c, v, &cv) || cv.kind != CcValueInteger)
+        c->unevaluated || !eval(c, v, &cv) || cv.kind != ValueKind::Integer)
         return;
     x = cv.i;
     if (!type_is_signed(c, node_at(c, v)->ty) &&

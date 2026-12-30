@@ -308,7 +308,7 @@ uint32_t library_builtin_declare(Context *c, uint32_t id, uint32_t loc)
             return 0;
         {
             DeclarationSpecifiers ds = {
-                .ty = ret, .sc = AstStorageExtern, .loc = loc};
+                .ty = ret, .sc = AstStorageClass::Extern, .loc = loc};
             Declarator d = {.name = id, .loc = loc};
             uint32_t s = declaration_bind(c, &ds, &d, fty, true);
             /* Integer-power builtins name compiler-runtime helpers, not C
@@ -382,7 +382,7 @@ uint32_t library_implicit_declare(Context *c, uint32_t id, uint32_t loc,
                                   AstQualifiedType t)
 {
     DeclarationSpecifiers ds = {
-        .ty = type_at(c, t)->base, .sc = AstStorageExtern, .loc = loc};
+        .ty = type_at(c, t)->base, .sc = AstStorageClass::Extern, .loc = loc};
     Declarator d = {.name = id, .loc = loc};
 
     return declaration_bind(c, &ds, &d, t, c->depth == 0);
@@ -392,8 +392,9 @@ uint32_t library_implicit_declare(Context *c, uint32_t id, uint32_t loc,
 
 uint32_t implicit_function_declare(Context *c, uint32_t id, uint32_t loc)
 {
-    DeclarationSpecifiers ds = {
-        .ty = type_basic(AstTypeInt), .sc = AstStorageExtern, .loc = loc};
+    DeclarationSpecifiers ds = {.ty = type_basic(AstTypeInt),
+                                .sc = AstStorageClass::Extern,
+                                .loc = loc};
     Declarator d = {.name = id, .loc = loc};
 
     return declaration_bind(
@@ -529,7 +530,7 @@ uint32_t library_function_declare(Context *c, uint32_t id, uint32_t loc)
     }
     {
         DeclarationSpecifiers ds = {
-            .ty = ret, .sc = AstStorageExtern, .loc = loc};
+            .ty = ret, .sc = AstStorageClass::Extern, .loc = loc};
         Declarator d = {.name = id, .loc = loc};
 
         return declaration_bind(c, &ds, &d, fty, c->depth == 0);

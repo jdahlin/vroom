@@ -54,7 +54,8 @@ static bool codegen_expression_is_same_pure(cc::Unit *c, uint32_t a, uint32_t b)
         return false;
     switch (x->op) {
     case cc::AstNodeVariable:
-        return x->a == y->a && c->syms[x->a].kind == cc::AstSymbolVariable &&
+        return x->a == y->a &&
+               c->syms[x->a].kind == cc::AstSymbolKind::Variable &&
                !(cc::ast_type_qualifiers(c->syms[x->a].ty) &
                  cc::AstQualifierVolatile);
     case cc::AstNodeNumber:
@@ -137,7 +138,7 @@ static bool codegen_expression_range(cc::Unit *c, uint32_t n, uint32_t s,
         (cc::ast_type_qualifiers(x->ty) & cc::AstQualifierVolatile))
         return false;
     if (x->op != cc::AstNodeVariable && cc::eval(c, n, &cv) &&
-        cv.kind == cc::CcValueInteger) {
+        cv.kind == cc::ValueKind::Integer) {
         *lo = *hi = codegen_integer_truncate(c, cv.i, x->ty);
         return true;
     }
@@ -259,7 +260,7 @@ static bool codegen_comparison_variable_range(cc::Unit *c, uint32_t n, bool t,
         !codegen_type_range(c, ast_node(c, x->a)->ty, lo, hi) ||
         (cc::ast_type_qualifiers(ast_node(c, x->a)->ty) &
          cc::AstQualifierVolatile) ||
-        c->syms[ast_node(c, x->a)->a].kind != cc::AstSymbolVariable)
+        c->syms[ast_node(c, x->a)->a].kind != cc::AstSymbolKind::Variable)
         return false;
     op = x->aux, k = codegen_integer_truncate(c, c->ipool[ast_node(c, x->b)->a],
                                               ast_node(c, x->a)->ty);
@@ -320,7 +321,7 @@ static bool codegen_float_local_has_fact(CodegenContext *e, uint32_t n,
                (g & f) == f;
     }
     return f == CodegenFloatFactZero && codegen_type_is_float(c, x->ty) &&
-           cc::eval(c, n, &cv) && cv.kind == cc::CcValueFloat &&
+           cc::eval(c, n, &cv) && cv.kind == cc::ValueKind::Float &&
            (cv.ld ? !(cv.q << 1) : cv.f == 0);
 }
 

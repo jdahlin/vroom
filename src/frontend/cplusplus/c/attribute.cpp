@@ -589,10 +589,9 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                             next(c);
                     }
                 } else if (si) {
-                    auto model = static_cast<uint8_t>(
-                        tls_model_parse(c->strs[si - 1].s));
+                    TlsModel model = tls_model_parse(c->strs[si - 1].s);
 
-                    if (!model)
+                    if (model == TlsModel::None)
                         report_error(c, argloc,
                                      "tls_model must be \"global-dynamic\", "
                                      "\"local-dynamic\", \"initial-exec\" "
@@ -615,7 +614,7 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 if (token_is(c, lex::LexTokenIdentifier)) {
                     uint32_t s = symbol_lookup(c, tok(c)->id);
 
-                    if (!s || c->syms[s].kind != AstSymbolFunction)
+                    if (!s || c->syms[s].kind != AstSymbolKind::Function)
                         report_error(c, tok(c)->loc,
                                      "'cleanup' argument is not a function");
                     a->cleanup = s;
@@ -842,7 +841,8 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 break;
             case AttributeKind::MsAbi:
             case AttributeKind::SysvAbi:
-                a->fnabi = an == AttributeKind::MsAbi ? CcFnabiMs : CcFnabiSysv,
+                a->fnabi = an == AttributeKind::MsAbi ? FunctionAbi::Ms
+                                                      : FunctionAbi::Sysv,
                 a->fnabi_loc = loc;
                 break;
             case AttributeKind::Dllimport:
@@ -906,9 +906,9 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                                  "'%s' is not supported for this target",
                                  attribute_names[static_cast<size_t>(an)]);
                 } else if (an == AttributeKind::PreserveAll) {
-                    a->preserve = AstPreserveAll;
-                } else if (a->preserve != AstPreserveAll) {
-                    a->preserve = AstPreserveMost;
+                    a->preserve = AstPreserve::All;
+                } else if (a->preserve != AstPreserve::All) {
+                    a->preserve = AstPreserve::Most;
                 }
                 break;
             case AttributeKind::PreserveNone:
@@ -1076,7 +1076,7 @@ void attribute_merge(Attrs *to, const Attrs *from)
         to->ms_struct = from->ms_struct;
     if (from->gcc_struct)
         to->gcc_struct = from->gcc_struct;
-    if (from->fnabi)
+    if (from->fnabi != FunctionAbi::Default)
         to->fnabi = from->fnabi, to->fnabi_loc = from->fnabi_loc;
     common::keep_max(to->dll, from->dll);
     if (from->section)
@@ -1123,7 +1123,7 @@ void attribute_merge(Attrs *to, const Attrs *from)
         to->errmsg = from->errmsg;
     if (from->prio)
         to->prio = from->prio;
-    if (from->tlsmodel)
+    if (from->tlsmodel != TlsModel::None)
         to->tlsmodel = from->tlsmodel, to->tlsloc = from->tlsloc;
     if (from->pure)
         to->pure = from->pure;

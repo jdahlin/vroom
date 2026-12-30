@@ -80,8 +80,9 @@ void Scan::node(const cc::Node &x) const
         lvalue(x.a);
         break;
     case cc::AstNodeCast:
-        if (x.aux == cc::AstCastArrayDecay || x.aux == cc::AstCastBitCast ||
-            x.aux == cc::AstCastVectorAddress)
+        if (x.cast_kind() == cc::AstCastKind::ArrayDecay ||
+            x.cast_kind() == cc::AstCastKind::BitCast ||
+            x.cast_kind() == cc::AstCastKind::VectorAddress)
             lvalue(x.a);
         break;
     case cc::AstNodeBuiltin:
@@ -123,7 +124,7 @@ bool is_plain_scalar(cc::Unit *c, const SymbolInfo &y)
 {
     const uint32_t kind = ast_type_kind(c, y.type);
 
-    return y.kind == cc::AstSymbolVariable &&
+    return y.kind == cc::AstSymbolKind::Variable &&
            !(y.flags & (cc::AstSymbolFlagThread | cc::AstSymbolFlagWeak |
                         cc::AstSymbolFlagLinkonce)) &&
            !y.attributes->section && !y.attributes->alias &&
@@ -139,7 +140,7 @@ bool could_qualify(cc::Unit *c, uint32_t s)
 {
     const SymbolInfo y = SymbolInfo::of(c, s, false);
 
-    return y.storage == cc::AstStorageStatic && is_plain_scalar(c, y) &&
+    return y.storage == cc::AstStorageClass::Static && is_plain_scalar(c, y) &&
            (y.raw || !c->from_ast_builder) &&
            !(y.flags & (cc::AstSymbolFlagAddressTaken |
                         cc::AstSymbolFlagAttributeUsed)) &&
@@ -184,7 +185,7 @@ uint8_t *codegen_unwritten_statics(cc::Unit *c, const uint8_t *reached)
         const SymbolInfo y = SymbolInfo::of(c, s, false);
 
         /* (every declaration of a variable has to qualify) */
-        if (y.kind == cc::AstSymbolVariable && !could_qualify(c, s))
+        if (y.kind == cc::AstSymbolKind::Variable && !could_qualify(c, s))
             scan.symbol(s);
         if (y.attributes->alias)
             scan.symbol(

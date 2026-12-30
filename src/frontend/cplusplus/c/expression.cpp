@@ -51,20 +51,20 @@ static bool vector_scalar_is_ok(Context *c, uint32_t s, AstQualifiedType et)
 
     /* (the type before the integer promotion: short, char) */
     if (node_at(c, s)->op == AstNodeCast &&
-        node_at(c, s)->aux == AstCastInteger && !c->span[s].e &&
+        node_at(c, s)->cast_kind() == AstCastKind::Integer && !c->span[s].e &&
         type_is_integer(c, node_at(c, node_at(c, s)->a)->ty))
         st = ast_type_unqualified(node_at(c, node_at(c, s)->a)->ty);
     if (type_kind(c, st) == AstTypeEnum)
         st = type_at(c, st)->base;
     memset(&v, 0, sizeof v);
     bool k = constant_eval(c, s, &v) &&
-             (v.kind == CcValueInteger || v.kind == CcValueFloat);
+             (v.kind == ValueKind::Integer || v.kind == ValueKind::Float);
     if (type_is_integer(c, et)) {
         unsigned b = static_cast<unsigned>(type_size(c, et)) * 8;
 
         if (type_is_float(c, st))
             return false;
-        if (k && v.kind == CcValueInteger) {
+        if (k && v.kind == ValueKind::Integer) {
             if (b >= 128)
                 return true; /* (clang: whatever the signedness) */
             if (type_is_signed(c, et))
@@ -80,13 +80,13 @@ static bool vector_scalar_is_ok(Context *c, uint32_t s, AstQualifiedType et)
                (type_size(c, st) == type_size(c, et) &&
                 (!type_is_signed(c, et) || type_is_signed(c, st)));
     }
-    if (k && v.kind == CcValueInteger) {
+    if (k && v.kind == ValueKind::Integer) {
         if (type_size(c, et) == 4) {
             return static_cast<I128>(static_cast<float>(v.i)) == v.i;
         }
         return static_cast<I128>(static_cast<double>(v.i)) == v.i;
     }
-    if (k && v.kind == CcValueFloat && !v.ld)
+    if (k && v.kind == ValueKind::Float && !v.ld)
         return type_size(c, et) != 4 ||
                static_cast<double>(static_cast<float>(v.f)) == v.f;
     if (type_is_float(c, st))
@@ -206,9 +206,9 @@ static uint32_t vector_swizzle_build(Context *c, uint32_t n, uint32_t id,
                                                   ast_type_index(et),
                                                   ast_type_qualifiers(
                                                       node_at(c, n)->ty))),
-                              AstCastPointerToPointer)
+                              AstCastKind::PointerToPointer)
                 : cast_insert(c, node_rvalue(c, n), type_pointer(c, et),
-                              AstCastVectorAddress);
+                              AstCastKind::VectorAddress);
         b = node_new_operands(
             c, AstNodeIndex, type_at(c, node_at(c, b)->ty)->base, loc,
             node_rvalue(c, b), node_integer_new(c, ix[0], c->t_ptrdiff, loc));
@@ -728,8 +728,8 @@ uint32_t address_of_build(Context *c, uint32_t n, uint32_t loc)
         while (node_at(c, b)->op == AstNodeMember)
             b = node_at(c, b)->a;
         if (node_at(c, b)->op == AstNodeVariable &&
-            c->syms[node_at(c, b)->a].sc == AstStorageRegister &&
-            c->syms[node_at(c, b)->a].kind == AstSymbolVariable) {
+            c->syms[node_at(c, b)->a].sc == AstStorageClass::Register &&
+            c->syms[node_at(c, b)->a].kind == AstSymbolKind::Variable) {
             diag::Span sp = node_range(c, n);
 
             report(c, "error", loc, common::vspan(&sp, 1), {},
@@ -878,7 +878,7 @@ static inline VALWAYS_INLINE uint32_t primary_symbol_build(Context *c,
         deprecated_use_report(c, loc, id, &c->attr[y->attrs], y->loc);
         y = &c->syms[s];
     }
-    if (y->kind == AstSymbolEnumerator) {
+    if (y->kind == AstSymbolKind::Enumerator) {
         uint32_t n = node_integer_new(c, constant_truncate(c, y->val, y->ty),
                                       y->ty, loc);
 
@@ -886,14 +886,14 @@ static inline VALWAYS_INLINE uint32_t primary_symbol_build(Context *c,
             node_at(c, n)->aux |= AstNumberEnumerator;
         return n;
     }
-    if (y->kind == AstSymbolBodyArgument) [[unlikely]] {
+    if (y->kind == AstSymbolKind::BodyArgument) [[unlikely]] {
         /* a builtin body's parameter: a copy of the argument's node */
         uint32_t n = node_new(c, AstNodeNone, y->ty, loc);
 
         *node_at(c, n) = *node_at(c, y->body);
         return n;
     }
-    if (y->kind == AstSymbolTypedef) [[unlikely]]
+    if (y->kind == AstSymbolKind::Typedef) [[unlikely]]
         report_fatal(c, loc, "unexpected type name '%.*s': expected expression",
                      identifier_length(id), identifier_string(id));
     {
@@ -901,7 +901,7 @@ static inline VALWAYS_INLINE uint32_t primary_symbol_build(Context *c,
 
         node_at(c, n)->a = s;
         node_at(c, n)->flags =
-            y->kind == AstSymbolVariable ? AstNodeFlagLvalue : 0;
+            y->kind == AstSymbolKind::Variable ? AstNodeFlagLvalue : 0;
         if (y->flags & AstSymbolFlagInvalid) [[unlikely]]
             node_at(c, n)->flags |= AstNodeFlagError;
         /* (clang: a function's references from its own body do not use it) */
@@ -974,7 +974,7 @@ static VNOINLINE uint32_t primary_keyword_parse(Context *c, int kw,
         next(c);
         return cast_insert(
             c, node_integer_new(c, 0, type_basic(AstTypeInt), loc),
-            type_pointer(c, type_basic(AstTypeVoid)), AstCastNullPointer);
+            type_pointer(c, type_basic(AstTypeVoid)), AstCastKind::NullPointer);
     }
     if (kw == KW___builtin_shufflevector || kw == KW___builtin_convertvector) {
         next(c);
@@ -1079,7 +1079,7 @@ static VNOINLINE uint32_t primary_unbound_parse(Context *c, uint32_t id,
         if (target_is_x86_64(c) && identifier_length(id) == 7 &&
             !memcmp(identifier_string(id), "__rdtsc", 7)) {
             DeclarationSpecifiers ds = {.ty = builtin_signature_type(c, 'W'),
-                                        .sc = AstStorageExtern,
+                                        .sc = AstStorageClass::Extern,
                                         .loc = loc};
             Declarator d = {.name = id, .loc = loc};
             uint32_t fs = declaration_bind(
@@ -1463,12 +1463,13 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
                     ast_type_qualifiers(node_at(c, n)->ty));
 
                 n = cast_insert(c, address_of_build(c, n, loc),
-                                type_pointer(c, et), AstCastPointerToPointer);
+                                type_pointer(c, et),
+                                AstCastKind::PointerToPointer);
             } else if (type_is_vector(c, node_at(c, n)->ty)) {
                 n = cast_insert(
                     c, node_rvalue(c, n),
                     type_pointer(c, type_at(c, node_at(c, n)->ty)->base),
-                    AstCastVectorAddress);
+                    AstCastKind::VectorAddress);
             }
             n = node_rvalue(c, n), ix = node_rvalue(c, ix);
             at = node_at(c, n)->ty, it = node_at(c, ix)->ty;

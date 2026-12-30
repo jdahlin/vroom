@@ -88,7 +88,7 @@ static void layout_check_tags(Context *c, common::Buffer *o)
             common::print(&name, tag_keyword(kind), identifier_text(tag.name));
         } else if (tag.typedef_name) {
             const uint32_t s = symbol_lookup(c, tag.typedef_name);
-            if (!s || c->syms[s].kind != AstSymbolTypedef ||
+            if (!s || c->syms[s].kind != AstSymbolKind::Typedef ||
                 ast_type_index(c->syms[s].ty) != tag.ty)
                 continue;
             common::print(&name, identifier_text(tag.typedef_name));
@@ -116,18 +116,19 @@ static void layout_check_toplevel(Context *c, common::Buffer *o)
         if (!s.name || symbol_lookup(c, s.name) != c->toplevel[i])
             continue;
         const std::string_view name = identifier_text(s.name);
-        if (s.kind == AstSymbolTypedef) {
+        if (s.kind == AstSymbolKind::Typedef) {
             if (type_complete(c, s.ty) && !type_is_function(c, s.ty))
                 size_check(o, name, type_size(c, s.ty),
                            type_alignment(c, s.ty));
             continue;
         }
-        if (s.kind != AstSymbolVariable && s.kind != AstSymbolFunction)
+        if (s.kind != AstSymbolKind::Variable &&
+            s.kind != AstSymbolKind::Function)
             continue;
-        if (s.kind == AstSymbolVariable && type_complete(c, s.ty))
+        if (s.kind == AstSymbolKind::Variable && type_complete(c, s.ty))
             common::print(o, "_Static_assert(sizeof(", name,
                           ") == ", type_size(c, s.ty), ", \"vcc\");\n");
-        if (s.kind == AstSymbolFunction && x86_header_builtin(c, s.name))
+        if (s.kind == AstSymbolKind::Function && x86_header_builtin(c, s.name))
             continue;
         std::array<char, 4096> type_bytes;
         common::Buffer type = {};
@@ -148,7 +149,7 @@ static void layout_check_enumerators(Context *c, common::Buffer *o)
     for (uint32_t i = 1; i < c->nsym; i++) {
         const Sym &s = c->syms[i];
 
-        if (s.kind != AstSymbolEnumerator || s.depth != 0 ||
+        if (s.kind != AstSymbolKind::Enumerator || s.depth != 0 ||
             symbol_lookup(c, s.name) != i)
             continue;
         AstQualifiedType type = s.ty;

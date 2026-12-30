@@ -19,7 +19,7 @@ static uint32_t builtin_os_log_argument(Context *c, uint32_t a)
     a = node_rvalue(c, conversion_decay(c, a));
     if (type_kind(c, node_at(c, a)->ty) == AstTypeFloat)
         return cast_insert(c, a, type_basic(AstTypeDouble),
-                           AstCastFloatToFloat);
+                           AstCastKind::FloatToFloat);
     if (type_is_integer(c, node_at(c, a)->ty))
         return conversion_apply(c, a, type_promote(c, node_at(c, a)->ty));
     return a;
@@ -74,8 +74,8 @@ uint32_t builtin_os_log_build(Context *c, int id, uint32_t loc)
                      "os_log() buffer must be a pointer");
         return node_error_new(c, loc);
     }
-    uint32_t p = lowering_local_new(c, &body, u8p,
-                                    cast_insert(c, buf, u8p, AstCastNop), loc);
+    uint32_t p = lowering_local_new(
+        c, &body, u8p, cast_insert(c, buf, u8p, AstCastKind::Nop), loc);
 #define CC_BUILTIN_OS_LOG_AT(OFF)                                              \
     cc::dereference_build(                                                     \
         c,                                                                     \
@@ -120,7 +120,7 @@ uint32_t builtin_os_log_build(Context *c, int id, uint32_t loc)
         uint32_t dst = dereference_build(
             c,
             cast_insert(c, at, type_pointer(c, ast_type_unqualified(t)),
-                        AstCastNop),
+                        AstCastKind::Nop),
             loc);
         lowering_statement_append(c, &body, assignment_build(c, 0, dst, v, loc),
                                   loc);
@@ -131,7 +131,7 @@ uint32_t builtin_os_log_build(Context *c, int id, uint32_t loc)
 #undef CC_BUILTIN_OS_LOG_AT
     AstQualifiedType vp = type_pointer(c, type_basic(AstTypeVoid));
     lowering_statement_append(
-        c, &body, cast_insert(c, node_rvalue(c, p), vp, AstCastNop), loc);
+        c, &body, cast_insert(c, node_rvalue(c, p), vp, AstCastKind::Nop), loc);
     uint32_t block = statement_new(c, AstNodeBlock, loc, 0,
                                    id_list_freeze(c, &body), body.size());
     uint32_t out = node_new(c, AstNodeStatementExpression, vp, loc);

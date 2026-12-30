@@ -69,8 +69,8 @@ static uint32_t typo_symbol_find(Context *c, uint32_t id, bool types, int kws,
         const char *t = {};
 
         if (!y->name || y->name == id ||
-            (y->kind == AstSymbolTypedef) != types ||
-            y->kind == AstSymbolBuiltin)
+            (y->kind == AstSymbolKind::Typedef) != types ||
+            y->kind == AstSymbolKind::Builtin)
             continue;
         t = identifier_name(y->name, &m);
         if (m > 1 && t[0] == '_' &&

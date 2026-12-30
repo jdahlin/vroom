@@ -113,11 +113,11 @@ void return_stack_address_check(Context *c, uint32_t e, bool addr)
 
         switch (x->op) {
         case AstNodeCast:
-            if (x->aux == AstCastArrayDecay) {
+            if (x->cast_kind() == AstCastKind::ArrayDecay) {
                 e = x->a, addr = true; /* an array's address */
                 continue;
             }
-            if (addr && x->aux != AstCastNop)
+            if (addr && x->cast_kind() != AstCastKind::Nop)
                 return;
             e = x->a;
             continue;
@@ -147,7 +147,8 @@ void return_stack_address_check(Context *c, uint32_t e, bool addr)
             size_t len = 0;
             std::array<char, 256> buf;
 
-            if (!addr || !x->b || y->depth == 0 || y->sc == AstStorageStatic)
+            if (!addr || !x->b || y->depth == 0 ||
+                y->sc == AstStorageClass::Static)
                 return;
             const char *t = pp::source_text(c->p, r.b, r.e, &len);
             size_t k = return_stack_address_compound_literal_text(
@@ -163,8 +164,9 @@ void return_stack_address_check(Context *c, uint32_t e, bool addr)
             const Sym *y = &c->syms[x->a];
             diag::Span r = node_range(c, e);
 
-            if (!addr || y->kind != AstSymbolVariable || y->depth == 0 ||
-                y->sc == AstStorageStatic || y->sc == AstStorageExtern ||
+            if (!addr || y->kind != AstSymbolKind::Variable || y->depth == 0 ||
+                y->sc == AstStorageClass::Static ||
+                y->sc == AstStorageClass::Extern ||
                 (y->flags & AstSymbolFlagGlobal))
                 return;
             report_warning(

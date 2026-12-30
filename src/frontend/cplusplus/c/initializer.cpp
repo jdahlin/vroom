@@ -963,7 +963,8 @@ static bool initializer_array_copy_has_effects(Context *c, uint32_t n,
     case AstNodeCast:
         return initializer_array_copy_has_effects(
             c, x->a,
-            x->aux != AstCastArrayDecay && x->aux != AstCastFunctionDecay,
+            x->cast_kind() != AstCastKind::ArrayDecay &&
+                x->cast_kind() != AstCastKind::FunctionDecay,
             depth + 1);
     case AstNodeCall: {
         uint32_t fn = x->a;
@@ -1161,7 +1162,8 @@ bool initializer_static_is_ok(Context *c, AstQualifiedType ty, uint32_t init,
                 continue;
             if (f->bitfield) {
                 if (!constant_eval(c, v[i], &cv) ||
-                    (cv.kind != CcValueInteger && cv.kind != CcValueBitint)) {
+                    (cv.kind != ValueKind::Integer &&
+                     cv.kind != ValueKind::Bitint)) {
                     *bad = v[i];
                     return false;
                 }
@@ -1195,7 +1197,7 @@ bool initializer_static_is_ok(Context *c, AstQualifiedType ty, uint32_t init,
         return initializer_static_is_ok(c, et, x->a, bad) &&
                initializer_static_is_ok(c, et, x->b, bad);
     }
-    if (x->op == AstNodeCast && x->aux == AstCastNop &&
+    if (x->op == AstNodeCast && x->cast_kind() == AstCastKind::Nop &&
         (type_is_record(c, ty) || type_is_array(c, ty) ||
          type_is_vector(c, ty)))
         return initializer_static_is_ok(c, ty, x->a, bad);
@@ -1212,8 +1214,8 @@ bool initializer_static_is_ok(Context *c, AstQualifiedType ty, uint32_t init,
         return false;
     }
     if (!constant_eval(c, init, &cv) ||
-        (cv.kind != CcValueInteger && cv.kind != CcValueBitint &&
-         cv.kind != CcValueFloat && cv.kind != CcValueAddress)) {
+        (cv.kind != ValueKind::Integer && cv.kind != ValueKind::Bitint &&
+         cv.kind != ValueKind::Float && cv.kind != ValueKind::Address)) {
         *bad = init;
         return false;
     }

@@ -53,11 +53,11 @@ static int codegen_psabi_feature(cc::Unit *c, cc::AstQualifiedType t)
 }
 
 /* where to report the site: as noted, else (C) at fallback; 0: nowhere */
-static uint32_t codegen_psabi_location(cc::Unit *c, int kind, uint32_t key,
-                                       uint32_t fallback)
+static uint32_t codegen_psabi_location(cc::Unit *c, cc::PsabiSiteKind kind,
+                                       uint32_t key, uint32_t fallback)
 {
     for (const struct cc::PsabiSite *r = c->psabi_sites; r; r = r->next)
-        if (r->kind == static_cast<uint32_t>(kind) && r->key == key)
+        if (r->kind == kind && r->key == key)
             return r->loc;
     if (c->from_ast_builder)
         return 0;
@@ -114,7 +114,7 @@ static void codegen_psabi_definition(CodegenPsabi *psabi, uint32_t s)
     const cc::Sym *y = &c->syms[s];
     X86Features have = cc::x86_features_get(c, s);
 
-    if (y->sc == cc::AstStorageStatic)
+    if (y->sc == cc::AstStorageClass::Static)
         return;
     cc::AstQualifiedType result = ast_type(c, y->ty)->base;
     int feature = codegen_psabi_feature(c, result);
@@ -122,7 +122,7 @@ static void codegen_psabi_definition(CodegenPsabi *psabi, uint32_t s)
     if (feature && !x86_feature_has(have, static_cast<unsigned>(feature)))
         codegen_psabi_report(
             psabi,
-            codegen_psabi_location(c, cc::AstBuilderPsabiResult, s, y->loc),
+            codegen_psabi_location(c, cc::PsabiSiteKind::Result, s, y->loc),
             "return", result, feature);
     SymbolInfo info = SymbolInfo::of(c, s, false);
 
@@ -134,7 +134,7 @@ static void codegen_psabi_definition(CodegenPsabi *psabi, uint32_t s)
         if (feature && !x86_feature_has(have, static_cast<unsigned>(feature))) {
             codegen_psabi_report(
                 psabi,
-                codegen_psabi_location(c, cc::AstBuilderPsabiParameter, p,
+                codegen_psabi_location(c, cc::PsabiSiteKind::Parameter, p,
                                        parameter->loc),
                 "argument", parameter->ty, feature);
             break;
@@ -153,7 +153,7 @@ static void codegen_psabi_call(CodegenPsabi *psabi, uint32_t n)
     while (name->op == cc::AstNodeCast)
         name = ast_node(c, name->a);
     uint32_t loc =
-        codegen_psabi_location(c, cc::AstBuilderPsabiCall, n, name->loc);
+        codegen_psabi_location(c, cc::PsabiSiteKind::Call, n, name->loc);
 
     /* an indirect call is not checked: C++ notes a site for a virtual one */
     if (!callee && !c->from_ast_builder)
@@ -163,7 +163,7 @@ static void codegen_psabi_call(CodegenPsabi *psabi, uint32_t n)
 
     if (callee) {
         callee = codegen_symbol_canonical(c, callee);
-        if (c->syms[callee].sc == cc::AstStorageStatic ||
+        if (c->syms[callee].sc == cc::AstStorageClass::Static ||
             (c->syms[callee].flags & cc::AstSymbolFlagAlwaysInline))
             return;
         callee_has = cc::x86_features_get(c, callee);
@@ -193,7 +193,7 @@ static void codegen_psabi_queue(CodegenPsabi *psabi, uint32_t s)
     cc::Unit *c = psabi->c;
 
     s = codegen_symbol_canonical(c, s);
-    if (psabi->queued[s] || c->syms[s].kind != cc::AstSymbolFunction ||
+    if (psabi->queued[s] || c->syms[s].kind != cc::AstSymbolKind::Function ||
         !(c->syms[s].flags & cc::AstSymbolFlagDefined) ||
         !(c->syms[s].body || c->syms[s].definition.defined))
         return;
@@ -218,7 +218,7 @@ bool codegen_psabi_site_reportable(CodegenPsabi *psabi, const cc::PsabiSite *r,
         return false;
     if (r->callee) {
         uint32_t callee = codegen_symbol_canonical(c, r->callee);
-        if (c->syms[callee].sc == cc::AstStorageStatic ||
+        if (c->syms[callee].sc == cc::AstStorageClass::Static ||
             (c->syms[callee].flags & cc::AstSymbolFlagAlwaysInline))
             return false;
         callee_has = cc::x86_features_get(c, callee);
@@ -237,7 +237,7 @@ void codegen_psabi_noted_calls(CodegenPsabi *psabi)
     cc::Unit *c = psabi->c;
 
     for (const struct cc::PsabiSite *r = c->psabi_sites; r; r = r->next) {
-        if (r->kind != cc::AstBuilderPsabiDirectCall ||
+        if (r->kind != cc::PsabiSiteKind::DirectCall ||
             r->key != psabi->function)
             continue;
         /* (what a function calls is checked too: a static helper no AST
@@ -256,7 +256,7 @@ void codegen_psabi_noted_calls(CodegenPsabi *psabi)
         if (r->result)
             s = c->psabi_sites;
         for (; s && !earlier; s = s->next)
-            earlier = s->kind == cc::AstBuilderPsabiDirectCall &&
+            earlier = s->kind == cc::PsabiSiteKind::DirectCall &&
                       s->key == r->key && s->loc == r->loc && !s->result &&
                       codegen_psabi_site_reportable(psabi, s, other);
         if (earlier)
@@ -404,7 +404,7 @@ int codegen_psabi_warn(cc::Unit *c)
 
         if (!codegen_symbol_is_root(c, s))
             continue;
-        if (c->syms[s].kind == cc::AstSymbolFunction)
+        if (c->syms[s].kind == cc::AstSymbolKind::Function)
             codegen_psabi_queue(&psabi, s);
         else
             codegen_psabi_walk(&psabi, c->syms[s].body);

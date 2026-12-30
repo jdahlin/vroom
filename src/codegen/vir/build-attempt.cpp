@@ -276,7 +276,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
             optimized_max = INLINE_COST_HOT_MAX;
     }
     if (e->unit->once && (e->unit->once[s] & 1) &&
-        y.storage == cc::AstStorageStatic && !y.attributes->used)
+        y.storage == cc::AstStorageClass::Static && !y.attributes->used)
         max = INLINE_COST_ONCE_MAX;
     else if (site && site->cold)
         max = optimized_max = INLINE_COST_COLD_MAX;
@@ -543,7 +543,7 @@ static bool virbuild_may_be_copied(const CodegenContext *e, uint32_t s)
         (circles && s < circles->size() && (*circles)[s]) || y.replaceable())
         return false;
     const bool once = e->unit->once && (e->unit->once[s] & 1) &&
-                      y.storage == cc::AstStorageStatic;
+                      y.storage == cc::AstStorageClass::Static;
     uint32_t most = INLINE_COST_MEASURED_MAX;
     if (once)
         most = 2 * INLINE_COST_ONCE_MAX;

@@ -27,6 +27,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <algorithm>
 #include <array>
 #include <type_traits>
 
@@ -135,7 +136,7 @@ struct Ctype {
  * one.  The va_list kinds: __builtin_va_list (System V: struct __va_list_tag[1]; Windows: char *) and
  * __builtin_ms_va_list (char *, every x86-64 OS); cc_valist_is_ms tells them apart.
  */
-enum { CcFnabiDefault, CcFnabiMs, CcFnabiSysv };
+enum class FunctionAbi : uint8_t { Default, Ms, Sysv };
 /* dllimport / dllexport on a declaration (attrs.dll) */
 inline constexpr int CcDllimport = 1;
 inline constexpr int CcDllexport = 2;
@@ -143,13 +144,16 @@ inline constexpr int CcDllexport = 2;
 /* ---------------- records and enums ---------------- */
 
 /* -g: what a C++ construct lowered to C's was (a field's debug_kind, a symbol's attrs) */
-enum {
-    AstDebugPlain,
-    AstDebugBase,            /* a base class subobject */
-    AstDebugHidden,          /* padding, a virtual base's bytes */
-    AstDebugReference,       /* a pointer that is a T & */
-    AstDebugRvalueReference, /* ... T && */
+enum class AstDebugKind : uint8_t {
+    Plain,
+    Base,            /* a base class subobject */
+    Hidden,          /* padding, a virtual base's bytes */
+    Reference,       /* a pointer that is a T & */
+    RvalueReference, /* ... T && */
 };
+
+/* -Wpsabi: what a noted site (PsabiSite) is */
+enum class PsabiSiteKind : uint8_t { Result, Parameter, Call, DirectCall };
 
 struct Field {
     uint32_t
@@ -161,8 +165,8 @@ struct Field {
     uint16_t width; /* bit-field width */
     uint8_t bitfield;
     uint8_t invalid; /* its type was an error: uses say nothing more (clang) */
-    uint8_t debug_kind; /* -g, C++: AST_DEBUG_*, what the field is to it */
-    AstQualifiedType debug_base; /* AST_DEBUG_BASE: the base class's struct
+    AstDebugKind debug_kind;     /* -g, C++: what the field is to it */
+    AstQualifiedType debug_base; /* AstDebugKind::Base: the base class's struct
                                       (ty is bytes where its tail is reused) */
     AstQualifiedType debug_type; /* the type -g says in place of ty (0) */
     uint32_t loc;
@@ -260,21 +264,22 @@ struct Tag {
 
 /* ---------------- symbols ---------------- */
 
-enum {
-    AstSymbolVariable,
-    AstSymbolFunction,
-    AstSymbolTypedef,
-    AstSymbolEnumerator,
-    AstSymbolBuiltin,
-    AstSymbolBodyArgument /* a builtin body's parameter: body is the node it stands for */
+enum class AstSymbolKind : uint8_t {
+    Variable,
+    Function,
+    Typedef,
+    Enumerator,
+    Builtin,
+    BodyArgument, /* a builtin body's parameter: body is the node it stands for */
+    NamespaceTag /* a struct, union or enum tag's name (val: the tag) */
 };
-enum {
-    AstStorageNone,
-    AstStorageExtern,
-    AstStorageStatic,
-    AstStorageAuto,
-    AstStorageRegister,
-    AstStorageTypedef
+enum class AstStorageClass : uint8_t {
+    None,
+    Extern,
+    Static,
+    Auto,
+    Register,
+    Typedef
 };
 
 /* function body / object definition (initialized) */
@@ -368,7 +373,8 @@ struct FunctionDefinition {
 
 struct Sym {
     uint32_t name, loc;
-    uint8_t kind, sc;
+    AstSymbolKind kind;
+    AstStorageClass sc;
     uint16_t
         nref; /* local variable: references minus discarded assignments (clang's RefsMinusAssignments) */
     uint32_t flags;
@@ -413,7 +419,8 @@ struct UnitSymbol {
     int64_t val;
     AstQualifiedType ty;
     const RawData *raw;
-    uint8_t kind, sc;
+    AstSymbolKind kind;
+    AstStorageClass sc;
     bool local; /* declared in a function's block scope */
 };
 
@@ -479,25 +486,26 @@ enum {
     AstNodeKindCount
 };
 
-enum {
-    AstCastNop, /* same representation (qualifiers, typedef variants, signedness) */
-    AstCastInteger, /* integer -> integer */
-    AstCastBool,    /* scalar -> _Bool */
-    AstCastIntegerToFloat,
-    AstCastFloatToInteger,
-    AstCastFloatToFloat,
-    AstCastPointerToInteger,
-    AstCastIntegerToPointer,
-    AstCastPointerToPointer,
-    AstCastArrayDecay,    /* array -> pointer to first element */
-    AstCastFunctionDecay, /* function -> pointer */
-    AstCastVoid,          /* -> void */
-    AstCastUnion,         /* -> transparent union / GNU cast to union */
-    AstCastNullPointer,   /* null pointer constant -> pointer */
-    AstCastSplat, /* scalar (already the element type) -> every lane of an ext_vector_type */
-    AstCastBitCast, /* __builtin_bit_cast: a is the source object, without array decay */
-    AstCastVectorBits, /* GNU vector -> scalar of the same size (the bits) */
-    AstCastVectorAddress, /* GNU vector rvalue -> pointer to its first lane (v[i] on an rvalue) */
+enum class AstCastKind : uint8_t {
+    Nop, /* same representation (qualifiers, typedef variants, signedness) */
+    Integer, /* integer -> integer */
+    Bool,    /* scalar -> _Bool */
+    IntegerToFloat,
+    FloatToInteger,
+    FloatToFloat,
+    PointerToInteger,
+    IntegerToPointer,
+    PointerToPointer,
+    ArrayDecay,    /* array -> pointer to first element */
+    FunctionDecay, /* function -> pointer */
+    Void,          /* -> void */
+    Union,         /* -> transparent union / GNU cast to union */
+    NullPointer,   /* null pointer constant -> pointer */
+    Splat, /* scalar (already the element type) -> every lane of an ext_vector_type */
+    BitCast, /* __builtin_bit_cast: a is the source object, without array decay */
+    VectorBits, /* GNU vector -> scalar of the same size (the bits) */
+    VectorAddress, /* GNU vector rvalue -> pointer to its first lane (v[i] on an rvalue) */
+    None, /* no conversion from one type to the other */
 };
 
 inline constexpr int AstNumberRadix = 1;
@@ -537,32 +545,39 @@ struct Node {
     AstQualifiedType ty;
     uint32_t loc;
     uint32_t a, b, c;
+
+    /* of an AstNodeCast */
+    AstCastKind cast_kind() const
+    {
+        return static_cast<AstCastKind>(aux);
+    }
 };
 
 /* ---------------- the TU ---------------- */
 
 /* TLS models, in the order clang strengthens them (the larger wins) */
-enum {
-    CcTlsGlobalDynamic = 1,
-    CcTlsLocalDynamic,
-    CcTlsInitialExec,
-    CcTlsLocalExec
+enum class TlsModel : uint8_t {
+    None, /* not said: the default */
+    GlobalDynamic,
+    LocalDynamic,
+    InitialExec,
+    LocalExec
 };
-inline int tls_model_parse(const char *m)
+inline TlsModel tls_model_parse(const char *m)
 {
     if (!strcmp(m, "global-dynamic")) {
-        return CcTlsGlobalDynamic;
+        return TlsModel::GlobalDynamic;
     }
     if (!strcmp(m, "local-dynamic")) {
-        return CcTlsLocalDynamic;
+        return TlsModel::LocalDynamic;
     }
     if (!strcmp(m, "initial-exec")) {
-        return CcTlsInitialExec;
+        return TlsModel::InitialExec;
     }
     if (!strcmp(m, "local-exec")) {
-        return CcTlsLocalExec;
+        return TlsModel::LocalExec;
     }
-    return 0;
+    return TlsModel::None;
 }
 
 /* generated libbuiltins.h indices */
@@ -625,7 +640,7 @@ inline constexpr int CcOptimizationCount = 0 CC_OPTIMIZATIONS(X);
 #undef X
 
 /* -fvir-ccmp=: which pairs of compares the condition merge joins (codegen/vir/condition-merge.cpp) */
-enum { CcCcmpSelect, CcCcmpAll, CcCcmpNone };
+enum class CompareMerge : uint8_t { Select, All, None };
 
 /* The developer's aids for VIR (-fvir-*, doc/OPTIMIZATION.md): what the tests and the
  * measuring harnesses ask for.  All zero by default; none changes the code of a function
@@ -644,7 +659,7 @@ struct VirAids {
         stats; /* -fvir-stats: per TU on stderr, functions through VIR and the reasons the others were not */
     bool
         vectorize_report; /* -fvir-vectorize-report: a line per innermost loop the vectorizer looked at */
-    uint8_t ccmp; /* -fvir-ccmp=select|all|none: CC_CCMP_* */
+    CompareMerge ccmp; /* -fvir-ccmp=select|all|none */
     int probe; /* -fvir-probe=MASK: a nop after each allocator edit of the kinds in MASK */
     bool
         map; /* -fvir-map: x86-64, each allocator edit between # vl-site and # vl-end, its decisions on stderr */
@@ -778,7 +793,7 @@ struct Options : ParseOptions {
     const char *dbg_dir,
         *dbg_name; /* the compilation directory and the main file, as named */
     const char *fail_walk; /* -fvcc-fail-walk=NAME (tests), or null */
-    int tlsmodel;          /* -ftls-model=: VCC_TLS_*, 0: the default */
+    TlsModel tlsmodel;     /* -ftls-model= */
     int pic; /* ELF: 0 none (-fno-pic), 1 PIE (-fpie, the hosted default), 2 PIC (-fpic) */
     /* ELF: -fvisibility=: the STV_* of a definition without a visibility attribute or #pragma GCC
        visibility (declarations keep STV_DEFAULT, as clang); C++: -fvisibility-inlines-hidden */
@@ -806,6 +821,26 @@ struct Options : ParseOptions {
     /* ... and a hash of what in it says how to compile, not what */
     uint64_t link_options;
 };
+
+/* the model of a thread-local variable, as clang chooses it: asked (its
+   tls_model), else -ftls-model=, where that is stronger than the default */
+inline TlsModel tls_model_choose(const Options &options, TlsModel asked,
+                                 bool is_defined_here)
+{
+    TlsModel model =
+        is_defined_here ? TlsModel::LocalExec : TlsModel::InitialExec;
+    if (options.pic == 2)
+        model = TlsModel::GlobalDynamic;
+    return std::max(model, asked != TlsModel::None ? asked : options.tlsmodel);
+}
+/* ... for FunctionBuilder::thread_address and the walk: 0 local-exec, 1
+   initial-exec, 2 general dynamic */
+inline int tls_address_way(TlsModel model)
+{
+    if (model == TlsModel::LocalExec)
+        return 0;
+    return model == TlsModel::InitialExec ? 1 : 2;
+}
 
 void builtin_disable(uint64_t *bits, const char *name);
 /* whether a function `name` is the library's: no -fno-builtin and no

@@ -45,8 +45,8 @@ static uint32_t builtin_vector_temporary(Context *c, uint32_t value,
                                          AstQualifiedType t, uint32_t *init,
                                          uint32_t loc)
 {
-    uint32_t sym = symbol_new(c, AstSymbolVariable, 0, t, loc);
-    c->syms[sym].sc = AstStorageAuto;
+    uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
+    c->syms[sym].sc = AstStorageClass::Auto;
     uint32_t tmp = node_new(c, AstNodeVariable, t, loc);
     node_at(c, tmp)->a = sym;
     node_at(c, tmp)->flags = AstNodeFlagLvalue;
@@ -61,7 +61,7 @@ static uint32_t builtin_vector_element(Context *c, uint32_t v,
                                        uint32_t loc)
 {
     uint32_t p = cast_insert(c, node_rvalue(c, v), type_pointer(c, et),
-                             AstCastVectorAddress);
+                             AstCastKind::VectorAddress);
     uint32_t n = node_new_operands(c, AstNodeIndex, et, loc, p, index);
     node_at(c, n)->flags = AstNodeFlagLvalue;
     return n;
@@ -101,7 +101,7 @@ static uint32_t builtin_vector_mask_shuffle(Context *c, uint32_t a,
                                node_integer_new(c, i, c->t_ptrdiff, loc), loc));
         uint32_t wrapped = node_binary_new(
             c, lex::LexTokenAmpersand, c->t_ptrdiff,
-            cast_insert(c, lane, c->t_ptrdiff, AstCastInteger),
+            cast_insert(c, lane, c->t_ptrdiff, AstCastKind::Integer),
             node_integer_new(c, lanes - 1, c->t_ptrdiff, loc), loc);
         uint32_t picked =
             node_rvalue(c, builtin_vector_element(c, source, et, wrapped, loc));
@@ -215,7 +215,7 @@ uint32_t builtin_vector_lane(Context *c, uint32_t v, AstQualifiedType et,
                              unsigned i, uint32_t loc)
 {
     uint32_t p = cast_insert(c, node_rvalue(c, v), type_pointer(c, et),
-                             AstCastVectorAddress);
+                             AstCastKind::VectorAddress);
     uint32_t n = node_new_operands(c, AstNodeIndex, et, loc, p,
                                    node_integer_new(c, i, c->t_ptrdiff, loc));
     node_at(c, n)->flags = AstNodeFlagLvalue;
@@ -244,15 +244,15 @@ static uint32_t builtin_elementwise_abs_lane(Context *c, uint32_t a,
     if (type_size(c, et) == 2) {
         /* Clearing the sign bit directly also preserves signaling NaNs;
 		 * converting through float would quiet them. */
-        uint32_t sym = symbol_new(c, AstSymbolVariable, 0, et, loc);
-        c->syms[sym].sc = AstStorageAuto;
+        uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, et, loc);
+        c->syms[sym].sc = AstStorageClass::Auto;
         uint32_t tmp = node_new(c, AstNodeVariable, et, loc);
         node_at(c, tmp)->a = sym;
         node_at(c, tmp)->flags = AstNodeFlagLvalue;
         uint32_t p =
             cast_insert(c, address_of_build(c, tmp, loc),
                         type_pointer(c, type_basic(AstTypeUnsignedShort)),
-                        AstCastPointerToPointer);
+                        AstCastKind::PointerToPointer);
         uint32_t bits = node_new(c, AstNodeDereference,
                                  type_basic(AstTypeUnsignedShort), loc);
         node_at(c, bits)->a = p;
@@ -276,7 +276,7 @@ static uint32_t builtin_elementwise_abs_lane(Context *c, uint32_t a,
     while (strcmp(b->name, name))
         b++;
     AstQualifiedType ft = builtin_type(c, b);
-    uint32_t sym = symbol_new(c, AstSymbolBuiltin, 0, ft, loc);
+    uint32_t sym = symbol_new(c, AstSymbolKind::Builtin, 0, ft, loc);
     c->syms[sym].val = b - builtin_table_get();
     uint32_t fn = node_new(c, AstNodeVariable, ft, loc);
     node_at(c, fn)->a = sym;
@@ -316,8 +316,9 @@ bool builtin_has_effects(Context *c, uint32_t n, bool load)
         return builtin_has_effects(c, x->a, false);
     case AstNodeCast:
         return builtin_has_effects(c, x->a,
-                                   x->aux != AstCastArrayDecay &&
-                                       x->aux != AstCastFunctionDecay);
+                                   x->cast_kind() != AstCastKind::ArrayDecay &&
+                                       x->cast_kind() !=
+                                           AstCastKind::FunctionDecay);
     case AstNodeUnary:
     case AstNodeDereference:
         return builtin_has_effects(c, x->a, true);
@@ -335,9 +336,9 @@ bool builtin_has_effects(Context *c, uint32_t n, bool load)
             return true;
         if (eval(c, x->a, &cv)) {
             bool truth = false;
-            if (cv.kind == CcValueInteger) {
+            if (cv.kind == ValueKind::Integer) {
                 truth = cv.i != 0;
-            } else if (cv.kind == CcValueFloat) {
+            } else if (cv.kind == ValueKind::Float) {
                 if (cv.ld) {
                     truth = common::softfloat_is_nonzero(cv.q);
                 } else {
@@ -367,7 +368,7 @@ bool builtin_has_effects(Context *c, uint32_t n, bool load)
             while (node_at(c, fn)->op == AstNodeCast)
                 fn = node_at(c, fn)->a;
             if (node_at(c, fn)->op != AstNodeVariable ||
-                c->syms[node_at(c, fn)->a].kind != AstSymbolBuiltin)
+                c->syms[node_at(c, fn)->a].kind != AstSymbolKind::Builtin)
                 return true;
         }
         for (uint32_t i = 0; i < x->c; i++)
@@ -397,13 +398,13 @@ uint32_t vector_abs(Context *c, uint32_t arg, uint32_t loc)
     /* Retain constant-expression support for scalar integer/floating args. */
     Value cv{};
     if (!type_is_vector(c, t) && eval(c, arg, &cv) &&
-        (cv.kind == CcValueFloat || cv.kind == CcValueInteger)) {
+        (cv.kind == ValueKind::Float || cv.kind == ValueKind::Integer)) {
         /* A known value need not be a pure expression: constant evaluation
 		 * of a comma expression may ignore an observable left operand.
 		 * Evaluate the original exactly once, then return only its folded
 		 * magnitude. Reusing arg in the integer select would evaluate it twice. */
         uint32_t folded = 0;
-        if (cv.kind == CcValueFloat) {
+        if (cv.kind == ValueKind::Float) {
             if (cv.ld) {
                 folded = node_float128_new(
                     c, cv.q & ~(static_cast<U128>(1) << 127), et, loc);
@@ -424,8 +425,8 @@ uint32_t vector_abs(Context *c, uint32_t arg, uint32_t loc)
         }
         return folded;
     }
-    uint32_t sym = symbol_new(c, AstSymbolVariable, 0, t, loc);
-    c->syms[sym].sc = AstStorageAuto;
+    uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
+    c->syms[sym].sc = AstStorageClass::Auto;
     uint32_t saved = node_new(c, AstNodeVariable, t, loc);
     node_at(c, saved)->a = sym;
     node_at(c, saved)->flags = AstNodeFlagLvalue;
@@ -434,8 +435,8 @@ uint32_t vector_abs(Context *c, uint32_t arg, uint32_t loc)
         return lowering_sequence(
             c, pre,
             builtin_elementwise_abs_lane(c, node_rvalue(c, saved), et, loc));
-    sym = symbol_new(c, AstSymbolVariable, 0, t, loc);
-    c->syms[sym].sc = AstStorageAuto;
+    sym = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
+    c->syms[sym].sc = AstStorageClass::Auto;
     uint32_t out = node_new(c, AstNodeVariable, t, loc);
     node_at(c, out)->a = sym;
     node_at(c, out)->flags = AstNodeFlagLvalue;
@@ -545,8 +546,8 @@ uint32_t vector_minmax(Context *c, bool max, uint32_t a, uint32_t b,
         return made;
     uint32_t pre[2], saved[2], values[2] = {a, b};
     for (int i = 0; i < 2; i++) {
-        uint32_t sym = symbol_new(c, AstSymbolVariable, 0, vt, loc);
-        c->syms[sym].sc = AstStorageAuto;
+        uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, vt, loc);
+        c->syms[sym].sc = AstStorageClass::Auto;
         saved[i] = node_new(c, AstNodeVariable, vt, loc);
         node_at(c, saved[i])->a = sym;
         node_at(c, saved[i])->flags = AstNodeFlagLvalue;
@@ -557,7 +558,7 @@ uint32_t vector_minmax(Context *c, bool max, uint32_t a, uint32_t b,
     uint32_t mask =
         node_binary_new(c, max ? lex::LexTokenGreater : lex::LexTokenLess,
                         type_vector_mask(c, vt), x, y, loc);
-    mask = cast_insert(c, mask, vt, AstCastNop);
+    mask = cast_insert(c, mask, vt, AstCastKind::Nop);
     uint32_t diff = node_binary_new(c, lex::LexTokenCaret, vt, x, y, loc);
     diff = node_binary_new(c, lex::LexTokenAmpersand, vt, diff, mask, loc);
     uint32_t result = node_binary_new(c, lex::LexTokenCaret, vt,
@@ -575,14 +576,14 @@ uint32_t vector_reduce(Context *c, int op, uint32_t arg, uint32_t loc)
         return node_error_new(c, loc);
     AstQualifiedType et = type_at(c, vt)->base;
     uint32_t n = type_at(c, vt)->n;
-    uint32_t sym = symbol_new(c, AstSymbolVariable, 0, vt, loc);
-    c->syms[sym].sc = AstStorageAuto;
+    uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, vt, loc);
+    c->syms[sym].sc = AstStorageClass::Auto;
     uint32_t saved = node_new(c, AstNodeVariable, vt, loc);
     node_at(c, saved)->a = sym;
     node_at(c, saved)->flags = AstNodeFlagLvalue;
     uint32_t seq = node_new_operands(c, AstNodeAssign, vt, loc, saved, arg);
-    uint32_t acc_sym = symbol_new(c, AstSymbolVariable, 0, et, loc);
-    c->syms[acc_sym].sc = AstStorageAuto;
+    uint32_t acc_sym = symbol_new(c, AstSymbolKind::Variable, 0, et, loc);
+    c->syms[acc_sym].sc = AstStorageClass::Auto;
     uint32_t acc = node_new(c, AstNodeVariable, et, loc);
     node_at(c, acc)->a = acc_sym;
     node_at(c, acc)->flags = AstNodeFlagLvalue;
@@ -696,8 +697,8 @@ uint32_t vector_wasm_operator(Context *c, const char *name,
 static uint32_t vector_hold(Context *c, uint32_t value, AstQualifiedType t,
                             uint32_t *pre, uint32_t loc)
 {
-    uint32_t sym = symbol_new(c, AstSymbolVariable, 0, t, loc);
-    c->syms[sym].sc = AstStorageAuto;
+    uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
+    c->syms[sym].sc = AstStorageClass::Auto;
     uint32_t var = node_new(c, AstNodeVariable, t, loc);
     node_at(c, var)->a = sym;
     node_at(c, var)->flags = AstNodeFlagLvalue;
@@ -790,10 +791,11 @@ static uint32_t vector_widen_half_build(Context *c, AstQualifiedType rt,
         AstQualifiedType work = type_vector(c, shorts, 16);
 
         mixed = vector_op(c, lex::LexTokenGreaterGreater, work,
-                          cast_insert(c, mixed, work, AstCastNop),
+                          cast_insert(c, mixed, work, AstCastKind::Nop),
                           node_integer_new(c, 8 * width, shorts, loc), loc);
     }
-    return lowering_sequence(c, pre, cast_insert(c, mixed, rt, AstCastNop));
+    return lowering_sequence(c, pre,
+                             cast_insert(c, mixed, rt, AstCastKind::Nop));
 }
 
 /* __builtin_elementwise_min, _max, _add_sat and _sub_sat of two scalars of
@@ -815,7 +817,7 @@ static uint32_t scalar_elementwise(Context *c, int what, uint32_t a, uint32_t b,
                          node_rvalue(c, x), node_rvalue(c, y), loc);
         result = conditional_build(c, cmp, node_rvalue(c, x), node_rvalue(c, y),
                                    loc);
-        result = cast_insert(c, result, et, AstCastInteger);
+        result = cast_insert(c, result, et, AstCastKind::Integer);
         return lowering_sequence(c, pre, result);
     }
     bool sub = what == 3;
@@ -823,7 +825,7 @@ static uint32_t scalar_elementwise(Context *c, int what, uint32_t a, uint32_t b,
         c,
         binary_build(c, sub ? lex::LexTokenMinus : lex::LexTokenPlus,
                      node_rvalue(c, x), node_rvalue(c, y), loc),
-        et, AstCastInteger);
+        et, AstCastKind::Integer);
     uint32_t held = vector_hold(c, sum, et, &pre, loc);
     if (!type_is_signed(c, et)) {
         I128 top = (static_cast<I128>(1) << bits) - 1;
@@ -862,7 +864,7 @@ static uint32_t scalar_elementwise(Context *c, int what, uint32_t a, uint32_t b,
             conditional_build(c, overflow, clamp, node_rvalue(c, held), loc);
     }
     return lowering_sequence(c, pre,
-                             cast_insert(c, result, et, AstCastInteger));
+                             cast_insert(c, result, et, AstCastKind::Integer));
 }
 
 /* __builtin_elementwise_add_sat and _sub_sat of two vectors of one integer
@@ -929,7 +931,7 @@ uint32_t vector_saturate(Context *c, bool sub, uint32_t a, uint32_t b,
                             node_rvalue(c, x), node_rvalue(c, y), loc)
                 : vector_op(c, lex::LexTokenLess, mask_type,
                             node_rvalue(c, held), node_rvalue(c, x), loc);
-        m = cast_insert(c, m, vt, AstCastNop);
+        m = cast_insert(c, m, vt, AstCastKind::Nop);
         result = vector_op(c, sub ? lex::LexTokenAmpersand : lex::LexTokenPipe,
                            vt, node_rvalue(c, held), m, loc);
     } else {
@@ -990,7 +992,7 @@ bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
     std::array<int, 16> idx;
     if (!strcmp(name, "emms")) {
         *out = cast_insert(c, node_integer_new(c, 0, it, loc),
-                           type_basic(AstTypeVoid), AstCastVoid);
+                           type_basic(AstTypeVoid), AstCastKind::Void);
         return true;
     }
     if (!strcmp(name, "minps") || !strcmp(name, "maxps")) {
@@ -1004,33 +1006,33 @@ bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
         AstQualifiedType wt = type_vector(c, it, 16);
         uint32_t pre = 0;
         uint32_t a = vector_hold(
-            c, cast_insert(c, node_rvalue(c, (*args)[0]), ft, AstCastNop), ft,
-            &pre, loc);
+            c, cast_insert(c, node_rvalue(c, (*args)[0]), ft, AstCastKind::Nop),
+            ft, &pre, loc);
         uint32_t b = vector_hold(
-            c, cast_insert(c, node_rvalue(c, (*args)[1]), ft, AstCastNop), ft,
-            &pre, loc);
+            c, cast_insert(c, node_rvalue(c, (*args)[1]), ft, AstCastKind::Nop),
+            ft, &pre, loc);
         int op = lex::LexTokenLess;
         if (name[1] == 'a')
             op = lex::LexTokenGreater;
         uint32_t mask =
             node_binary_new(c, op, type_vector_mask(c, ft), node_rvalue(c, a),
                             node_rvalue(c, b), loc);
-        mask = cast_insert(c, mask, wt, AstCastNop);
-        uint32_t ai = cast_insert(c, node_rvalue(c, a), wt, AstCastNop);
-        uint32_t bi = cast_insert(c, node_rvalue(c, b), wt, AstCastNop);
+        mask = cast_insert(c, mask, wt, AstCastKind::Nop);
+        uint32_t ai = cast_insert(c, node_rvalue(c, a), wt, AstCastKind::Nop);
+        uint32_t bi = cast_insert(c, node_rvalue(c, b), wt, AstCastKind::Nop);
         uint32_t diff = vector_op(c, lex::LexTokenCaret, wt, ai, bi, loc);
         diff = vector_op(c, lex::LexTokenAmpersand, wt, diff, mask, loc);
         uint32_t result = vector_op(
             c, lex::LexTokenCaret, wt,
-            cast_insert(c, node_rvalue(c, b), wt, AstCastNop), diff, loc);
-        *out =
-            lowering_sequence(c, pre, cast_insert(c, result, rt, AstCastNop));
+            cast_insert(c, node_rvalue(c, b), wt, AstCastKind::Nop), diff, loc);
+        *out = lowering_sequence(c, pre,
+                                 cast_insert(c, result, rt, AstCastKind::Nop));
         return true;
     }
     if (!strcmp(name, "undef128")) {
         /* any value: a fresh automatic variable's */
-        uint32_t sym = symbol_new(c, AstSymbolVariable, 0, rt, loc);
-        c->syms[sym].sc = AstStorageAuto;
+        uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, rt, loc);
+        c->syms[sym].sc = AstStorageClass::Auto;
         uint32_t var = node_new(c, AstNodeVariable, rt, loc);
         node_at(c, var)->a = sym;
         node_at(c, var)->flags = AstNodeFlagLvalue;
@@ -1087,15 +1089,16 @@ bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
         }
         uint32_t pre = 0;
         uint32_t v = vector_hold(
-            c, cast_insert(c, node_rvalue(c, (*args)[0]), bytes, AstCastNop),
+            c,
+            cast_insert(c, node_rvalue(c, (*args)[0]), bytes, AstCastKind::Nop),
             bytes, &pre, loc);
         uint32_t zero = vector_op(c, lex::LexTokenCaret, bytes,
                                   node_rvalue(c, v), node_rvalue(c, v), loc);
         uint32_t shifted =
             vector_pick(c, bytes, zero, node_rvalue(c, v),
                         common::vspan(idx.data(), idx.size()), loc);
-        *out =
-            lowering_sequence(c, pre, cast_insert(c, shifted, rt, AstCastNop));
+        *out = lowering_sequence(c, pre,
+                                 cast_insert(c, shifted, rt, AstCastKind::Nop));
         return true;
     }
     if (!strcmp(name, "cvttps2dq")) {
@@ -1177,7 +1180,8 @@ bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
         int op = left ? lex::LexTokenLessLess : lex::LexTokenGreaterGreater;
         uint32_t pre = 0;
         uint32_t v = vector_hold(
-            c, cast_insert(c, node_rvalue(c, (*args)[0]), work, AstCastNop),
+            c,
+            cast_insert(c, node_rvalue(c, (*args)[0]), work, AstCastKind::Nop),
             work, &pre, loc);
         uint32_t count = conversion_apply(c, node_rvalue(c, (*args)[1]),
                                           type_basic(AstTypeUnsignedInt));
@@ -1217,8 +1221,8 @@ bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
             result =
                 vector_op(c, lex::LexTokenAmpersand, work, moved, keep, loc);
         }
-        *out =
-            lowering_sequence(c, pre, cast_insert(c, result, rt, AstCastNop));
+        *out = lowering_sequence(c, pre,
+                                 cast_insert(c, result, rt, AstCastKind::Nop));
         return true;
     }
     return false;

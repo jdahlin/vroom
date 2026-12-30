@@ -171,8 +171,9 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
         common::buffer_string_append(&in, ")");
         if (x->ext) /* x86-64: the other calling convention, as clang prints it */
             common::buffer_string_append(
-                &in, x->ext == CcFnabiMs ? " __attribute__((ms_abi))"
-                                         : " __attribute__((sysv_abi))");
+                &in, static_cast<FunctionAbi>(x->ext) == FunctionAbi::Ms
+                         ? " __attribute__((ms_abi))"
+                         : " __attribute__((sysv_abi))");
         x = type_at(c, t);
         type_spell(c, x->base, in.p, out, ok);
         return;
@@ -186,7 +187,7 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
         type_spell(c, x->base, "", &el, ok);
         /* clang keeps the typedef name (vcc: the first typedef of this vector type) */
         for (uint32_t i = 1; i < c->nsym && !td; i++)
-            if (c->syms[i].kind == AstSymbolTypedef && c->syms[i].name &&
+            if (c->syms[i].kind == AstSymbolKind::Typedef && c->syms[i].name &&
                 ast_type_index(c->syms[i].ty) == ast_type_index(t) &&
                 !ast_type_qualifiers(c->syms[i].ty))
                 td = i;
@@ -275,7 +276,7 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
         } else if (r->typedef_name) {
             uint32_t s = symbol_lookup(c, r->typedef_name);
 
-            if (!s || c->syms[s].kind != AstSymbolTypedef ||
+            if (!s || c->syms[s].kind != AstSymbolKind::Typedef ||
                 type_at(c, c->syms[s].ty)->canon != type_at(c, t)->canon)
                 *ok = false;
             snprintf(nb.data(), sizeof(nb), "%.*s",

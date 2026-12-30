@@ -364,19 +364,21 @@ AstQualifiedType type_function(Context *c, AstQualifiedType ret,
 
 /*
  * t with the function type in it (t itself, or what a pointer points to, through pointers) given
- * x86-64 calling convention conv (CC_FNABI_*, 0: the target's own); 0 if t has no function type
+ * x86-64 calling convention conv (Default: the target's own); 0 if t has no function type
  */
-AstQualifiedType ty_fnabi(Context *c, AstQualifiedType t, int conv)
+AstQualifiedType function_abi_type(Context *c, AstQualifiedType t,
+                                   FunctionAbi conv)
 {
     const Ctype *x = type_at(c, t);
 
     if (x->kind == AstTypeFunction)
         return ast_qualified_type(
-            ast_type_index(type_function(c, x->base, &c->types.params[x->aux],
-                                         x->n, (x->flags & 0xff) | conv << 8)),
+            ast_type_index(
+                type_function(c, x->base, &c->types.params[x->aux], x->n,
+                              (x->flags & 0xff) | static_cast<int>(conv) << 8)),
             ast_type_qualifiers(t));
     if (x->kind == AstTypePointer && !(x->flags & AstTypeFlagBlock)) {
-        AstQualifiedType b = ty_fnabi(c, x->base, conv);
+        AstQualifiedType b = function_abi_type(c, x->base, conv);
 
         if (b) {
             return ast_qualified_type(ast_type_index(type_pointer(c, b)),
@@ -743,13 +745,13 @@ bool type_is_compatible(Context *c, AstQualifiedType a, AstQualifiedType b)
 
             if (x->flags & AstTypeFlagVla) {
                 if (!x->n || !constant_eval(c, x->n, &xv) ||
-                    xv.kind != CcValueInteger || !xv.ice)
+                    xv.kind != ValueKind::Integer || !xv.ice)
                     return true;
                 xn = static_cast<uint64_t>(xv.i);
             }
             if (y->flags & AstTypeFlagVla) {
                 if (!y->n || !constant_eval(c, y->n, &yv) ||
-                    yv.kind != CcValueInteger || !yv.ice)
+                    yv.kind != ValueKind::Integer || !yv.ice)
                     return true;
                 yn = static_cast<uint64_t>(yv.i);
             }

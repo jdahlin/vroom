@@ -48,7 +48,7 @@ static cc::AstQualifiedType function_type(cc::Unit &unit)
 }
 
 struct Linkage {
-    int storage = cc::AstStorageStatic;
+    cc::AstStorageClass storage = cc::AstStorageClass::Static;
     uint32_t flags = cc::AstSymbolFlagDefined;
 };
 
@@ -56,16 +56,16 @@ static Linkage linkage_of(bool is_global)
 {
     if (!is_global)
         return {};
-    return {.storage = cc::AstStorageNone,
+    return {.storage = cc::AstStorageClass::None,
             .flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagDefined};
 }
 
 Symbol ObjectUnit::define_function(const OwnedArray<char> &name, bool is_global)
 {
     Linkage linkage = linkage_of(is_global);
-    Symbol s = cc::ast_builder_symbol(&unit, cc::AstSymbolFunction, name.data(),
-                                      name.size(), function_type(unit),
-                                      linkage.storage, linkage.flags, 0);
+    Symbol s = cc::ast_builder_symbol(
+        &unit, cc::AstSymbolKind::Function, name.data(), name.size(),
+        function_type(unit), linkage.storage, linkage.flags, 0);
     cc::ast_builder_symbol_define(&unit, s);
     cc::ast_builder_toplevel(&unit, s);
     return s;
@@ -162,9 +162,9 @@ Symbol ObjectUnit::declare_function(const OwnedArray<char> &name, bool is_weak)
     uint32_t flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed;
     if (is_weak)
         flags |= cc::AstSymbolFlagWeak;
-    Symbol s = cc::ast_builder_symbol(&unit, cc::AstSymbolFunction, name.data(),
-                                      name.size(), function_type(unit),
-                                      cc::AstStorageExtern, flags, 0);
+    Symbol s = cc::ast_builder_symbol(
+        &unit, cc::AstSymbolKind::Function, name.data(), name.size(),
+        function_type(unit), cc::AstStorageClass::Extern, flags, 0);
     cc::ast_builder_toplevel(&unit, s);
     return s;
 }
@@ -271,9 +271,9 @@ Symbol ObjectUnit::begin_data(const OwnedArray<char> &name, uint64_t size,
     if (is_constant)
         type =
             cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
-    Symbol s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name.data(),
-                                      name.size(), type, linkage.storage,
-                                      linkage.flags, 0);
+    Symbol s = cc::ast_builder_symbol(&unit, cc::AstSymbolKind::Variable,
+                                      name.data(), name.size(), type,
+                                      linkage.storage, linkage.flags, 0);
     cc::ast_builder_symbol_align(&unit, s, align);
     return s;
 }
@@ -294,8 +294,8 @@ Symbol ObjectUnit::declare_data(const OwnedArray<char> &name, uint64_t size,
                                 uint32_t align)
 {
     Symbol s = cc::ast_builder_symbol(
-        &unit, cc::AstSymbolVariable, name.data(), name.size(),
-        bytes_type(unit, size), cc::AstStorageExtern,
+        &unit, cc::AstSymbolKind::Variable, name.data(), name.size(),
+        bytes_type(unit, size), cc::AstStorageClass::Extern,
         cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed, 0);
     cc::ast_builder_symbol_align(&unit, s, align);
     cc::ast_builder_toplevel(&unit, s);
