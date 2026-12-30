@@ -443,6 +443,50 @@ void languages(const char *level)
     CHECK(run("languages") == thrown);
 }
 
+/* a static inline function that another file's copy calls: named there, it is no inline definition that C leaves to
+   others ([C11 6.7.4p7]) */
+constexpr const char *static_inline_source = R"(
+int sink(int);
+static inline int large(int x)
+{
+    for (int i = 0; i < 4; i++) {
+        x += sink(i) * 3; x ^= sink(x + 1); x += sink(x * 7); x ^= sink(x - 5);
+        x += sink(i ^ 9); x ^= sink(x + 11); x += sink(x * 17); x ^= sink(x - 15);
+        x += sink(i ^ 19); x ^= sink(x + 21); x += sink(x * 27); x ^= sink(x - 25);
+    }
+    return x;
+}
+__attribute__((gnu_inline)) static inline int large_gnu(int x)
+{
+    for (int i = 0; i < 4; i++) {
+        x -= sink(i) * 3; x ^= sink(x + 2); x -= sink(x * 7); x ^= sink(x - 6);
+        x -= sink(i ^ 9); x ^= sink(x + 12); x -= sink(x * 17); x ^= sink(x - 16);
+        x -= sink(i ^ 19); x ^= sink(x + 22); x -= sink(x * 27); x ^= sink(x - 26);
+    }
+    return x;
+}
+int first(int x) { return large(x) + large_gnu(x); }
+int second(int x) { return large(x + 3) - large_gnu(x + 3); }
+)";
+
+void static_inline(const char *level)
+{
+    write_bytes("inline.c", static_inline_source, strlen(static_inline_source));
+    constexpr const char *caller = "int first(int), second(int);\n"
+                                   "int sink(int x) { return x & 1; }\n"
+                                   "int run(void) { return (first(0) * 5 + second(-3)) & 127; }\n";
+    write_bytes("caller.c", caller, strlen(caller));
+    int status[2] = {-1, -1};
+    for (int i = 0; i < 2; i++) {
+        const char *mode = i ? "-flto" : "-fno-lto";
+        CHECK(compile({"-c", level, "-fno-pic", mode, "inline.c", "-o", "inline.o"}) == 0);
+        CHECK(compile({"-c", level, "-fno-pic", mode, "caller.c", "-o", "caller.o"}) == 0);
+        CHECK(link_here({"start.o", "caller.o", "inline.o", "-o", "inline"}) == 0);
+        status[i] = run("inline");
+    }
+    CHECK(status[0] == status[1]);
+}
+
 /* what nothing reaches is not in the program: functions, their data, and what only they refer to */
 constexpr const char *dropped_source = R"(
 int missing_function(int);
@@ -615,6 +659,7 @@ int main(int argc, char **argv)
         programs(level);
         across(level);
         languages(level);
+        static_inline(level);
     }
     for (const char *level : {"-O1", "-O2", "-O3"})
         unreached(level);

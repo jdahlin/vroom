@@ -1,0 +1,30 @@
+{
+  "name": "cpython",
+  "version": "3.14.11",
+  "description": "The CPython interpreter for the host, built with its own configure and make; the port runs `make test` inside the install.  cpython-tests is the WebAssembly one; vcpkg's own port, python3, builds with patches of its own and runs no tests",
+  "homepage": "https://python.org",
+  "license": "Python-2.0",
+  "supports": "linux & (x64 | arm64)",
+  "dependencies": [
+    "bzip2",
+    "libffi",
+    "liblzma",
+    "sqlite3",
+    {
+      "name": "vcpkg-cmake-get-vars",
+      "host": true
+    },
+    "zlib"
+  ],
+  "default-features": [
+    "tests"
+  ],
+  "features": {
+    "lto": {
+      "description": "Link-time optimization (--with-lto)"
+    },
+    "tests": {
+      "description": "Run `make test` inside the install"
+    }
+  }
+}
