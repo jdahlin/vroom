@@ -14,6 +14,7 @@
  *                sections, and what the added ones (.added*) hold (llvm-objcopy's output is the same)
  *   dyn          a dynamic executable of the default layout (x86-64, dyn/): .dynsym sorted, DT_NEEDED
  *   err          lld's whole stderr (undefined symbols), the program name aside
+ *                (range-*: vlink's own words for the errors lld gives)
  *   ver          --version names LLD, as scripts/ld-version.sh wants; --help lists the options
  * rgrp needs llvm-readelf (collection leaves those cases out without it).
  */

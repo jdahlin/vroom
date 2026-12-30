@@ -1,0 +1,2 @@
+error: range/a64.o:(.data+0x0): relocation 259 out of range (value 0x10000)
+error: range/a64.o:(.data+0x2): relocation 262 out of range (value 0xffffffffffdffea2)

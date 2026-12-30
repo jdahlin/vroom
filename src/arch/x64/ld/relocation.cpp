@@ -328,27 +328,33 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
             break;
         case RX866416:
         case RX8664Pc16: {
-            uint16_t selected = 0;
-            if (type == RX866416) {
-                selected = static_cast<uint16_t>(t.address);
-            } else {
-                selected = static_cast<uint16_t>(t.address - p);
+            v = static_cast<int64_t>(t.address);
+            bool fits = ld::value_fits_signed_or_unsigned(v, 16);
+            if (type == RX8664Pc16) {
+                v = static_cast<int64_t>(t.address - p);
+                fits = ld::value_fits_signed(v, 16);
             }
-            auto x = selected;
-
+            if (!fits)
+                ld::a64_ld_relocation_error_report(ctx, o, is, rl,
+                                                   "out of range", v);
+            auto x = static_cast<uint16_t>(v);
             memcpy(loc, &x, 2);
             break;
         }
         case RX86648:
         case RX8664Pc8: {
-            uint8_t selected_2 = 0;
-            if (type == RX86648) {
-                selected_2 = static_cast<uint8_t>(t.address);
-            } else {
-                selected_2 = static_cast<uint8_t>(t.address - p);
+            v = static_cast<int64_t>(t.address);
+            bool fits = ld::value_fits_signed_or_unsigned(v, 8);
+            if (type == RX8664Pc8) {
+                v = static_cast<int64_t>(t.address - p);
+                fits = ld::value_fits_signed(v, 8);
             }
-            *loc = selected_2;
-        } break;
+            if (!fits)
+                ld::a64_ld_relocation_error_report(ctx, o, is, rl,
+                                                   "out of range", v);
+            *loc = static_cast<uint8_t>(v);
+            break;
+        }
         case RX8664Pc32:
         case RX8664Plt32:
             v = static_cast<int64_t>(t.address - p);
@@ -434,10 +440,14 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
         case RX8664Tpoff64:
             v = static_cast<int64_t>(t.address -
                                      ctx->layout.tls_thread_pointer);
-            if (type == RX8664Tpoff64)
+            if (type == RX8664Tpoff64) {
                 vbytes_store_u64(loc, static_cast<uint64_t>(v));
-            else
-                vbytes_store_u32(loc, static_cast<uint32_t>(v));
+                break;
+            }
+            if (!ld::value_fits_signed(v, 32))
+                ld::a64_ld_relocation_error_report(
+                    ctx, o, is, rl, "out of range (TLS offset)", v);
+            vbytes_store_u32(loc, static_cast<uint32_t>(v));
             break;
         case RX8664Dtpoff32:
         case RX8664Dtpoff64:
@@ -449,10 +459,14 @@ void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
                                          ctx->layout.tls_thread_pointer);
             else
                 v = static_cast<int64_t>(t.address - ctx->layout.tls_start);
-            if (type == RX8664Dtpoff64)
+            if (type == RX8664Dtpoff64) {
                 vbytes_store_u64(loc, static_cast<uint64_t>(v));
-            else
-                vbytes_store_u32(loc, static_cast<uint32_t>(v));
+                break;
+            }
+            if (!ld::value_fits_signed(v, 32))
+                ld::a64_ld_relocation_error_report(
+                    ctx, o, is, rl, "out of range (TLS offset)", v);
+            vbytes_store_u32(loc, static_cast<uint32_t>(v));
             break;
         case RX8664Gottpoff: {
             if (x64_ld_initial_exec_is_kept(ctx, o, symi)) {
