@@ -21,7 +21,8 @@ if(libvcc_cpu)
   set_target_properties(libvcc PROPERTIES OUTPUT_NAME vcc ARCHIVE_OUTPUT_DIRECTORY "${OUT}"
     POSITION_INDEPENDENT_CODE ON)
   target_compile_options(libvcc PRIVATE -Wall -Wextra ${vcc_werror_flag} -O2 -ffreestanding -fno-builtin -fno-stack-protector -nostdinc
-    -ffp-contract=off -fvisibility=hidden)
+    -ffp-contract=off -fvisibility=hidden
+    $<$<C_COMPILER_ID:GNU>:-Wno-prio-ctor-dtor>) # (outline-atomics.c is the implementation the priority is reserved for)
   target_include_directories(libvcc PRIVATE runtime)
   set(libvcc_dep libvcc)
 endif()

@@ -47,14 +47,15 @@ else()
   get_filename_component(llvm_bin "${compiler_real}" DIRECTORY)
   get_filename_component(llvm_root "${llvm_bin}" DIRECTORY)
   # laid out as an installed vroom has them (bin/v++/process-line.cpp): that compiler's headers in include/, vroom's
-  # own in headers/, which arm64 searches first
-  file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/resource")
-  file(CREATE_LINK "${SRC}/headers" "${CMAKE_BINARY_DIR}/resource/headers" SYMBOLIC)
-  file(CREATE_LINK "${resource_inc}" "${CMAKE_BINARY_DIR}/resource/include" SYMBOLIC)
+  # own in headers/, which arm64 searches first.  Beside the tools: a CI job that takes them from another job's artifact
+  # has the headers with them
+  file(MAKE_DIRECTORY "${OUT}/resource")
+  file(CREATE_LINK "${SRC}/headers" "${OUT}/resource/headers" SYMBOLIC)
+  file(CREATE_LINK "${resource_inc}" "${OUT}/resource/include" SYMBOLIC)
   if(EXISTS "${resource_dir}/lib") # (its libraries, by target)
-    file(CREATE_LINK "${resource_dir}/lib" "${CMAKE_BINARY_DIR}/resource/lib" SYMBOLIC)
+    file(CREATE_LINK "${resource_dir}/lib" "${OUT}/resource/lib" SYMBOLIC)
   endif()
-  set(host_defs -D_GNU_SOURCE "-DVCC_RESDIR=\"${CMAKE_BINARY_DIR}/resource/include\""
+  set(host_defs -D_GNU_SOURCE "-DVCC_RESDIR=\"${OUT}/resource/include\""
     "-DVROOM_LLVM_BIN=\"${llvm_root}/bin\"")
   set(host_libs m)
   if(host_arch STREQUAL "x86_64")
