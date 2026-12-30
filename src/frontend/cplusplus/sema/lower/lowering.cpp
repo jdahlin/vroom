@@ -872,6 +872,13 @@ void Lowering::function(Function f, Optional<Symbol> as,
         naked_function(f, *body);
         return;
     }
+    /* (its callee would have to keep all of v8 to v23) */
+    if (f.parameters().declared().convention ==
+        CallingConvention::Arm64Vector) {
+        refuse(f.where(), "ext:gnu_attributes",
+               "lowering a function that has aarch64_vector_pcs");
+        return;
+    }
     AbiSignature abi;
     abi_signature(shape, abi);
     if (abi.described == Described::Nothing) {
@@ -2527,8 +2534,12 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
        named, though nothing of it is read */
     case ExpressionKind::Name:
         if (auto variable = e.named().as_variable();
-            variable && !variable->binding())
+            variable && !variable->binding()) {
             variable_named(*variable);
+            /* ([basic.start.dynamic]/7: initialized before the thread's first
+               odr-use, which naming it is) */
+            (void)thread_object(*variable, b);
+        }
         /* ([basic.def.odr]/10: an odr-use, as [impl.clang] has it) */
         if (auto function = e.named().as_function())
             back_end.named(function_symbol(*function));
@@ -2826,7 +2837,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         arguments.append(hidden_argument(shape.hidden, base, b));
     if (sets_jump)
         arguments.append(b.to_piece(b.jump_frame(), Scalar::Ptr));
-    hand_over(mark);
+    hand_over(mark, b);
     /* [except.spec]/6.1: the function called, or the pointer's type */
     bool may_throw = true;
     if (named)
@@ -2883,11 +2894,18 @@ bool Lowering::destroyed_by_callee(Type type) const
     return context.destroyed_by_callee(type);
 }
 
-void Lowering::hand_over(uint32_t mark)
+void Lowering::hand_over(uint32_t mark, FunctionBuilder &b)
 {
-    for (uint32_t i = mark; i < live.size(); i++)
-        if (live[i].argument && live[i].kind == LiveObject::Kind::Object)
-            retire(i);
+    bool left = false;
+    for (uint32_t i = mark; i < live.size(); i++) {
+        if (!live[i].argument || live[i].kind != LiveObject::Kind::Object)
+            continue;
+        /* (the jumps out of the arguments, which destroy them) */
+        if (!left)
+            leave_by_gotos(mark, b);
+        left = true;
+        retire(i);
+    }
 }
 
 void Lowering::pass_parameter(Expression argument, const CallShape &shape,
@@ -3107,7 +3125,7 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
         back_end.align(made, asked.alignment);
     if (!visibilities.all_default() && !has_local_symbol(entity))
         entity_visibility(made, entity, asked);
-    if (asked == SymbolAttributes())
+    if (asked.asks_nothing())
         return;
     if (asked.asm_label) {
         size_t length = 0;
@@ -4410,13 +4428,24 @@ uint32_t Lowering::access_alignment(Expression e, Scalar scalar) const
    aligned as its type unless it may be one to such a typedef-name's */
 uint32_t Lowering::pointee_alignment(Expression e, uint32_t wanted) const
 {
+    /* (a pointer variable's value points where the variable does) */
+    if (e.kind() == ExpressionKind::LvalueToRvalue && e.type().as_pointer() &&
+        e.operand().kind() == ExpressionKind::Name)
+        e = e.operand();
     Type type = e.type();
     if (auto pointer = type.as_pointer())
         type = pointer->pointee();
     if (type.qualifiers().unaligned_)
         return 1;
     uint32_t weakest = context.weakest_alignment(type, wanted);
-    if (weakest == wanted || e.kind() != ExpressionKind::Name)
+    if (weakest == wanted)
+        return weakest;
+    const bool is_pointer_as_typed =
+        e.type().as_pointer() && !context.pointer_carries_alignment(e.type());
+    if (e.kind() == ExpressionKind::Conversion && e.is_explicit() &&
+        is_pointer_as_typed)
+        return wanted;
+    if (e.kind() != ExpressionKind::Name)
         return weakest;
     auto variable = e.named().as_variable();
     /* (an object declared so is as aligned as its type) */
@@ -4426,8 +4455,12 @@ uint32_t Lowering::pointee_alignment(Expression e, uint32_t wanted) const
     if (uint32_t asked = variable->symbol_attributes().alias_alignment)
         return asked;
     /* (a parameter's type is as written, but for a template's) */
-    if (variable->scope().kind() == ScopeKind::FunctionParameters &&
-        parameters_as_written)
+    const bool is_parameter =
+        variable->scope().kind() == ScopeKind::FunctionParameters;
+    if (is_parameter && !parameters_as_written)
+        return weakest;
+    if (is_pointer_as_typed ||
+        (is_parameter && variable->type().as_reference()))
         return wanted;
     return weakest;
 }
@@ -4557,10 +4590,13 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     /* [except.throw]/3 */
     case ExpressionKind::Caught:
         return *caught_object;
+    /* ([expr.cond]/2.1: an operand of a conditional glvalue) */
+    case ExpressionKind::Throw:
+        discarded(e, b);
+        return b.integer(vir::Type::Ptr, 0);
     case ExpressionKind::New:
     case ExpressionKind::Delete:
     case ExpressionKind::Destroy:
-    case ExpressionKind::Throw:
     case ExpressionKind::BracedList:
     case ExpressionKind::Designated:
     case ExpressionKind::BitCast:

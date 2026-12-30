@@ -60,23 +60,25 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
     uint32_t unused = context.unused_values.size();
     uint32_t locals = context.local_variables.size();
     uint32_t errors = context.errors();
+    uint32_t fallthroughs = context.fallthroughs;
     Failures failed;
     Optional<sema::Statement> previous;
     Optional<ExpressionStatement> last;
     if (value)
         last = syntax::last_expression_statement(written);
+    const bool templated = context.scope().is_templated();
     for (syntax::Statement s : written.statement_seq().statements()) {
         if (last && s == *last)
             break;
         /* [temp.names]/7: checked where this statement is instantiated */
         Restore<bool> saves(context.saves_checks,
-                            !context.collecting_obligations &&
-                                context.scope().is_templated());
+                            !context.collecting_obligations && templated);
         ImpliedChecks checks(context, context.saved_checks);
         uint32_t asserted = context.statement_assertions.size();
         auto analysed = statement(s);
-        (void)ConstantExpressionRules(context).check_invocations(
-            context.enclosing_function());
+        if (!context.addressed_immediates.empty())
+            (void)ConstantExpressionRules(context).check_invocations(
+                context.enclosing_function());
         for (uint32_t i = asserted; i < context.statement_assertions.size();
              i++) {
             const Context::StatementAssertion &kept =
@@ -94,9 +96,11 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
         /* [impl.clang]: a template's definition is without its ill-formed
            expression statements, and instantiated so (a constexpr
            function's is in no constant expression) */
-        auto enclosing = context.enclosing_function();
+        Optional<Function> enclosing;
+        if (!analysed)
+            enclosing = context.enclosing_function();
         if (!analysed && analysed.failure().why == Failure::Diagnosed &&
-            context.scope().is_templated() && !context.is_trapping() &&
+            templated && !context.is_trapping() &&
             !(enclosing &&
               enclosing->constexpr_kind() != ConstexprKind::None) &&
             ExpressionStatement::accepts(s.kind())) {
@@ -149,8 +153,10 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
     }
     Statement compound = new (context) CompoundNode(
         context.location(written), statements, context.last_token(written));
-    if (Checked checked = fallthrough_precedes_label(compound, false); !checked)
-        return checked.failure();
+    if (context.fallthroughs != fallthroughs)
+        if (Checked checked = fallthrough_precedes_label(compound, false);
+            !checked)
+            return checked.failure();
     /* (the function's body, directly in its parameters' scope) */
     if (of_function)
         if (Checked checked = check_jumps(true); !checked)

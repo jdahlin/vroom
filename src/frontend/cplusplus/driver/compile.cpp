@@ -320,8 +320,9 @@ static bool pass_codegen_and_emit(Optional<cc::Unit &> lowered)
 {
     if (!lowered)
         return true;
-    bool emitted = !codegen::codegen_built_unit_emit(&*lowered);
-    codegen::codegen_built_unit_close(&*lowered);
+    cc::Unit *unit = codegen::codegen_built_unit_reread(&*lowered);
+    bool emitted = !codegen::codegen_built_unit_emit(unit);
+    codegen::codegen_built_unit_close(unit);
     return emitted;
 }
 

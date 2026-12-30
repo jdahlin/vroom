@@ -450,13 +450,16 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
 
 /* [temp.over.link]/6: a template template-parameter's name is its
    position, as another parameter's */
-static Equivalence equivalent_templates(Template a, Template b)
+static Equivalence equivalent_templates(const Context &context, Template a,
+                                        Template b)
 {
     if (Declaration(a) == Declaration(b))
         return Equivalence::Same;
     auto pa = a.parameter_position();
     auto pb = b.parameter_position();
-    return same_if(pa && pb && *pa == *pb);
+    if (!pa || !pb)
+        return Equivalence::Different;
+    return equivalent_positions(context, *pa, *pb);
 }
 
 static Equivalence equivalent_arguments(const Context &context,
@@ -614,7 +617,7 @@ Equivalence equivalent(const Context &context, Type a, Type b)
     }
     if (auto va = a.as_vector()) {
         auto vb = b.as_vector();
-        if (!vb || va->is_extended() != vb->is_extended() ||
+        if (!vb || va->kind() != vb->kind() ||
             va->has_dependent_size() != vb->has_dependent_size())
             return Equivalence::Different;
         Equivalence sizes = same_if(va->lanes() == vb->lanes());
@@ -637,7 +640,9 @@ Equivalence equivalent(const Context &context, Type a, Type b)
         if (!(na->name == nb->name) || na->keyword != nb->keyword ||
             na->arguments.has_value() != nb->arguments.has_value())
             return Equivalence::Different;
-        Equivalence result = equivalent(context, na->qualifier, nb->qualifier);
+        /* (`const T::x` of a T that was cv-qualified is the member T::x) */
+        Equivalence result = equivalent(context, na->qualifier.unqualified(),
+                                        nb->qualifier.unqualified());
         if (na->arguments)
             result = both(result,
                           equivalent_arguments(
@@ -693,14 +698,14 @@ Equivalence equivalent(const Context &context, Type a, Type b)
     /* [dcl.type.class.deduct]: the same template's placeholder */
     if (auto deduced = a.as_deduced_class())
         if (auto other = b.as_deduced_class())
-            return equivalent_templates(*deduced, *other);
+            return equivalent_templates(context, *deduced, *other);
     if (one_dependent)
         return Equivalence::Different;
     if (!sa)
         return Equivalence::Unknown;
     Specialization xa = context.specialization(*sa);
     Specialization xb = context.specialization(*sb);
-    return both(equivalent_templates(xa.of(), xb.of()),
+    return both(equivalent_templates(context, xa.of(), xb.of()),
                 equivalent_arguments(context, xa, xb));
 }
 
@@ -716,7 +721,7 @@ Equivalence equivalent(const Context &context, TemplateArgument a,
     if (a.kind == TemplateArgumentKind::Value)
         return same_if(a == b);
     if (a.kind == TemplateArgumentKind::Template)
-        return equivalent_templates(context.named_template(a),
+        return equivalent_templates(context, context.named_template(a),
                                     context.named_template(b));
     if (a.kind == TemplateArgumentKind::Pack)
         return equivalent_arguments(context, context.elements(a),

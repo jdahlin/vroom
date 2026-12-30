@@ -14,6 +14,10 @@ template <class T> void destroy(T &t) { t.~T(); }
 void drop(Holder<Layer> *h) { h->~Holder(); }
 void end(Wrapped &w) { destroy(w); }
 // (another unit defines these, where Store is complete)
+#ifdef _WIN32
+asm(".globl \"??1Layer@@QEAA@XZ\", \"??1Payload@@QEAA@XZ\"\n\"??1Layer@@QEAA@XZ\":\n\"??1Payload@@QEAA@XZ\":\n ret\n");
+#else
 asm(".globl _ZN5LayerD1Ev, _ZN7PayloadD1Ev\n_ZN5LayerD1Ev:\n_ZN7PayloadD1Ev:\n ret\n");
+#endif
 struct Box { virtual void key(); virtual int height() { return 3; } Own<Store> store; };
 int main() { printf("ok\n"); }

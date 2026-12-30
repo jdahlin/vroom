@@ -14,7 +14,7 @@ macro(vcc_glob var)
   endif()
   list(SORT ${var})
 endmacro()
-set(AS_FILES arch/a64/as/enc.cpp arch/a64/as/sve.cpp platform/darwin/macho.cpp
+set(AS_FILES arch/a64/as/enc.cpp arch/a64/as/neon.cpp arch/a64/as/sve.cpp platform/darwin/macho.cpp
   arch/wasm/as/as.cpp arch/wasm/as/instructions.cpp arch/wasm/as/dwarf-line.cpp platform/wasm/wasm.cpp)
 set(as_SRC as/as.cpp as/symbol.cpp as/expression.cpp as/section.cpp as/data-directives.cpp
   as/macro.cpp as/conditional.cpp as/call-frame-information.cpp as/compact-unwind.cpp as/variable-items.cpp
@@ -61,7 +61,7 @@ set(cplusplus_interface_SRC frontend/cplusplus/cplusplus.cppm frontend/cplusplus
   frontend/cplusplus/sema/sema.cppm)
 set(interface_SRC ${rust_interface_SRC} ${cplusplus_interface_SRC} ${cc_interface_SRC} ${codegen_interface_SRC} ${diag_interface_SRC} ${pp_interface_SRC} ${obj_interface_SRC} ${as_interface_SRC} ${ld_interface_SRC} ${vir_interface_SRC})
 vcc_glob(vir_pass vir/pass/*.cpp vir/pass/slot-promotion/*.cpp vir/pass/slp/*.cpp)
-set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
+set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/binary.cpp vir/verify.cpp
   vir/slot-colouring.cpp vir/stack-protector.cpp vir/coroutine.cpp vir/facts.cpp vir/layout.cpp vir/loops.cpp vir/block-frequency.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/byte-shuffle.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
 set(VIRA_SRC vir/dying-reloads.cpp vir/register-allocation.cpp
   vir/register-allocation/state.cpp vir/register-allocation/webs.cpp vir/register-allocation/liveness.cpp vir/register-allocation/registers.cpp
@@ -117,7 +117,6 @@ if(NOT CMAKE_SCRIPT_MODE_FILE)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ld/ld.cpp)
 endif()
 set(LD_PARTS ${ld_SRC})
-list(REMOVE_ITEM LD_PARTS ld/vlink-main.cpp)
 set(LD_SRC ld/objcopy.cpp platform/darwin/macho-linker.cpp platform/darwin/macho-library.cpp platform/darwin/macho-exports.cpp platform/darwin/macho-debug-map.cpp platform/darwin/unwind-info.cpp platform/win/pe-linker.cpp
     platform/wasm/wasm-linker.cpp platform/wasm/wasm-linker-input.cpp
     platform/wasm/wasm-linker-layout.cpp platform/wasm/wasm-linker-write.cpp)

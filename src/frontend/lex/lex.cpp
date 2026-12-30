@@ -2870,6 +2870,10 @@ const lex::File *file_digit_separators_join(const lex::File *f,
                            lex::character_is_alphanumeric(s[j + 1])) {
                     b[j++] = '0';
                     any = true;
+                    /* (0x0'e-1: the e is the separator's nondigit, which
+                       takes no sign) */
+                    if (lex::character_is_exponent(s[j]))
+                        b[j++] = '0';
                 } else {
                     break;
                 }

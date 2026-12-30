@@ -24,9 +24,15 @@ BOTH((Derived));
 BOTH((Bits));
 NEITHER((int &));
 NEITHER((void));
-NEITHER((UserDtr));
 NEITHER((UserCopy));
+#ifdef _WIN32
+// (clang's rule asks whether a call passes the class by its bytes)
+static_assert(__is_trivially_relocatable(UserDtr) && __is_trivially_relocatable(HasUserDtr));
+static_assert(!__builtin_is_cpp_trivially_relocatable(UserDtr) && !__builtin_is_cpp_trivially_relocatable(HasUserDtr));
+#else
+NEITHER((UserDtr));
 NEITHER((HasUserDtr));
+#endif
 NEITHER((VirtualBase));
 // clang's own rule lets a const member be relocated, P2786's does not
 static_assert(__is_trivially_relocatable(WithConst));

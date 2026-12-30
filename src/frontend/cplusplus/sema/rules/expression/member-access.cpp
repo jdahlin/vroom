@@ -128,6 +128,32 @@ static Optional<Class> cast_to_known_class(Expression object)
     return c;
 }
 
+/* whether `d`, a class's member, is of the class alone: a static member or an
+   enumerator */
+static bool names_no_object(Declaration d)
+{
+    if (auto f = d.as_function())
+        return !f->object_class();
+    return d.as_variable() || d.as_enumerator();
+}
+
+/* whether `object` names a structured binding of an initializer whose type is
+   known in the template's definition, though the binding waits for the
+   instantiation (StructuredBindingRules::bind) */
+static bool names_known_binding(Expression object)
+{
+    if (object.kind() != ExpressionKind::Name)
+        return false;
+    auto variable = object.named().as_variable();
+    if (!variable || !variable->binding() ||
+        variable->binding()->kind() != ExpressionKind::Name)
+        return false;
+    auto bound = variable->binding()->named().as_variable();
+    return bound && bound->initializer() &&
+           !bound->initializer()->is_type_dependent() &&
+           !bound->initializer()->type().is_dependent();
+}
+
 /* [temp.names]/4: `id`, followed by template arguments, names a member
    template of the class `c`, known in the template's definition */
 Checked ExpressionRules::names_member_template(SyntaxElement id, Class c)
@@ -184,7 +210,7 @@ bool ExpressionRules::names_class_template(SyntaxElement id)
    a prvalue having pointer type.  The expression E1->E2 is converted to
    the equivalent form (*(E1)).E2" */
 Analysed<MemberLookup>
-ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
+ExpressionRules::member_lookup(PostfixOperationMemberAccess written, bool whole)
 {
     bool arrow = written.op().is(PreprocessingOpOrPunc::Arrow);
     SyntaxElement member = written.member();
@@ -214,6 +240,18 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
     auto object = expression(written.object());
     if (!object)
         return object.failure();
+    if (whole && !qualified && !specified && !conversion &&
+        id.is_identifier()) {
+        Location place = context.location(id);
+        auto plain = plain_member(place, *object, context.name(id), arrow);
+        if (!plain)
+            return plain.failure();
+        if (*plain)
+            return MemberLookup{.object = *object,
+                                .place = place,
+                                .name = context.name(id),
+                                .made = *plain};
+    }
     /* [class.qual]: E1.B::x: looked up in B */
     Optional<Class> naming;
     Optional<Type> dependent_qualifier;
@@ -274,7 +312,8 @@ ExpressionRules::member_lookup(PostfixOperationMemberAccess written)
         if (known) {
             if (Checked named = names_member_template(id, *known); !named)
                 return named.failure();
-        } else if (parts.template_id && !names_class_template(id)) {
+        } else if (parts.template_id && !names_class_template(id) &&
+                   !names_known_binding(*object)) {
             if (Checked keyword =
                     TemplateArgumentRules::after_template_keyword(context, id);
                 !keyword)
@@ -455,14 +494,27 @@ Analysed<MemberLookup> ExpressionRules::member_lookup(
             return context.ill_formed(member, "class.qual",
                                       "'{}' is not a member of class '{}'",
                                       name, type.unqualified());
-        if (Checked checked = InitializationRules(context).base_conversion(
-                op, *class_, *naming, false);
-            !checked)
-            return checked.failure();
-        if (object.category() == ValueCategory::Prvalue)
-            object = new (context) Materialize(object);
-        object = new (context) BaseSubobject(object, *naming);
-        type = object.type();
+        /* (/6.1, /6.3.1, /6.5: a member that is of no object converts none:
+           its class may be a base class more than once) */
+        bool converted = class_->find_base(*naming).count == 1 || conversion;
+        if (!converted) {
+            auto named =
+                MemberLookupRules(context).lookup(*naming, name, member);
+            if (!named)
+                return named.failure();
+            for (Declaration d : named->found)
+                converted = converted || !names_no_object(d);
+        }
+        if (converted) {
+            if (Checked checked = InitializationRules(context).base_conversion(
+                    op, *class_, *naming, false);
+                !checked)
+                return checked.failure();
+            if (object.category() == ValueCategory::Prvalue)
+                object = new (context) Materialize(object);
+            object = new (context) BaseSubobject(object, *naming);
+            type = object.type();
+        }
         through = class_;
         class_ = naming;
     }
@@ -612,10 +664,54 @@ ExpressionRules::conversion_lookup(Location at, Class c, Type type,
 Analysed<Expression>
 ExpressionRules::member_access(PostfixOperationMemberAccess written)
 {
-    auto looked_up = member_lookup(written);
+    auto looked_up = member_lookup(written, true);
     if (!looked_up)
         return looked_up.failure();
+    if (looked_up->made)
+        return *looked_up->made;
     return member_expression(*looked_up);
+}
+
+/* OPTIMIZATION: [expr.ref]/6.2 of a complete class that is no template's: its
+   own data member, found first, is all that the name means.  The conversions,
+   the availability and the access are the general path's */
+Analysed<Optional<Expression>> ExpressionRules::plain_member(Location member,
+                                                             Expression object,
+                                                             Name name,
+                                                             bool arrow)
+{
+    Type type = object.type();
+    if (arrow) {
+        auto pointer = type.as_pointer();
+        if (!pointer)
+            return Optional<Expression>();
+        type = pointer->pointee();
+    }
+    auto c = type.as_class();
+    if (!c || !c->is_defined() || c->specialization() || c->is_closure() ||
+        c->is_pattern() || context.watch() || context.is_trapping())
+        return Optional<Expression>();
+    LookupResult found = LookupResult::in(c->members(), name);
+    auto entry = found.first_entry();
+    if (!entry || entry->is_using())
+        return Optional<Expression>();
+    auto data = found.first()->as_data_member();
+    if (!data || ++found.begin() != found.end())
+        return Optional<Expression>();
+    if (arrow) {
+        auto pointer = InitializationRules(context).pointer_value(object);
+        if (!pointer)
+            return pointer.failure();
+        object = new (context) Indirection(object.where(), *pointer, type);
+    }
+    if (Checked usable = available(context, member, *data); !usable)
+        return usable.failure();
+    if (Checked checked = AccessRules(context).accessible(
+            member, *data, *c, none_value, none_value);
+        !checked)
+        return checked.failure();
+    return Optional<Expression>(
+        data_member_access(member, object, *data, arrow));
 }
 
 /* [over.over]/1: E1.f<args> not called: the set of the static member
@@ -761,6 +857,15 @@ ExpressionRules::member_expression(const MemberLookup &member)
             return function.failure();
         if (function->kind() == ExpressionKind::Name)
             named = *function;
+        /* [over.over]/1: a set with static member functions, of which the
+           target chooses (an object named has nothing to evaluate) */
+        if (function->kind() == ExpressionKind::OverloadSet &&
+            member.object.kind() == ExpressionKind::Name)
+            for (Declaration d : member.found)
+                if (auto g = d.as_function(); g && g->is_static_member()) {
+                    context.names_object(*function);
+                    return *function;
+                }
     }
     /* (one static member function named by an instantiation) */
     if (one && !named && !non_static) {

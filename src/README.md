@@ -53,7 +53,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   elements never move), tail-merged string tables
   (`string-table.h`: ELF, COFF and PE), the hash tables
   (`hash-table.h`, the only ones) and the hashes (`hash.h`), `bytes.h`,
-  `leb128.h`, `utf8.h`, `format.h`, the operations of constant folding
+  `leb128.h`, `record-stream.h` (records as bytes, one description for both directions), `utf8.h`, `format.h`, the operations of constant folding
   (`constant-arithmetic.h`, over `softfloat.h`), the ar archive reader (`archive-reader.cpp`), digests (`digest-xxh3.cpp`, `digest-blake3.cpp`,
   `digest-sha256.cpp`), C++ names from their mangling (`itanium-demangle.cpp`), binary128 and x87 soft float (`softfloat.h`),
   `bigint.h`, scoped resources through `cleanup` (`scoped-cleanup.h`:
@@ -129,7 +129,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   Tests: `test/vir/` (`bad/RULE-name.vir`, `canon/`, `dom/`).
 - `ld/`: the linker `vlink` (`ld.cpp` includes its parts, files by topic
   sharing `internal.cppm`, as one TU, a split module like `as`; `ld_SRC`,
-  main in `vlink-main.cpp`) and `vobjcopy`/`vnm`;
+  main in `bin/vlink/`) and `vobjcopy`/`vnm`;
   `dso.cpp` reads x86-64 shared objects and GNU input scripts;
   `dynamic-executable.cpp` emits PLT/GOT, versions and default executable layout.
 - `vroom/`: a compile, a link or an archive from a typed request: where a system's

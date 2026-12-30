@@ -7,6 +7,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <string_view>
 #include "common/attributes.h"
 
 module pp;
@@ -706,6 +707,21 @@ static int paste_result_classify(const char *s, size_t n, int rkind, bool raw,
     return -1;
 }
 
+/* C++'s punctuators the lexer (shared with C) gives as two tokens and
+   cxx_token joins: the kind of the first, the spelling the whole's */
+static int paste_result_cxx(const char *s, size_t n, int cxx)
+{
+    std::string_view text(s, n);
+
+    if (cxx >= 20 && cxx < 98 && text == "<=>")
+        return lex::LexTokenLessEqual;
+    if (cxx && text == ".*")
+        return lex::LexTokenPeriod;
+    if (cxx && text == "->*")
+        return lex::LexTokenArrow;
+    return -1;
+}
+
 static bool paste_is_valid(const pp::Context *p, const pp::Ptok *l,
                            const pp::Ptok *r)
 {
@@ -716,10 +732,11 @@ static bool paste_is_valid(const pp::Context *p, const pp::Ptok *l,
     char *b = VALLOCA(char, l->len + r->len + 1), *w = pp::token_spell_to(b, l);
 
     w = pp::token_spell_to(w, r);
+    auto n = static_cast<size_t>(w - b);
     return pp::paste_result_classify(
-               b, static_cast<size_t>(w - b), r->kind,
-               (r->flags & lex::LexTokenFlagRawString) != 0,
-               pp::identifier_characters(p->options)) >= 0;
+               b, n, r->kind, (r->flags & lex::LexTokenFlagRawString) != 0,
+               pp::identifier_characters(p->options)) >= 0 ||
+           pp::paste_result_cxx(b, n, p->options->cxx) >= 0;
 }
 
 static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
@@ -739,6 +756,9 @@ static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
     bool raw = (r->flags & lex::LexTokenFlagRawString) != 0;
     k = pp::paste_result_classify(b, static_cast<size_t>(w - b), r->kind, raw,
                                   pp::identifier_characters(p->options));
+    if (k < 0)
+        k = pp::paste_result_cxx(b, static_cast<size_t>(w - b),
+                                 p->options->cxx);
     if (p->options->no_digraphs &&
         ((w - b == 2 && ((b[0] == '<' && (b[1] == ':' || b[1] == '%')) ||
                          (b[0] == ':' && b[1] == '>') ||

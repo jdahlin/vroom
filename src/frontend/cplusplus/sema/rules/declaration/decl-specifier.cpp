@@ -174,6 +174,67 @@ static void declaration_specifier(Context &context, SyntaxElement specifier,
     }
 }
 
+/* OPTIMIZATION: [dcl.spec]/1 of the sequences the parser found plain, most of
+   a program's: a type and cv-qualifiers, for which none of the rest of
+   decl_specifier_seq has anything to do.  False: a combination of keywords that
+   it is to report */
+bool DeclarationRules::plain_specifiers(SyntaxRef written,
+                                        Optional<DeclSpecifiers &> specifiers,
+                                        const SpecifiersPlace &place,
+                                        Analysed<Type> &result)
+{
+    CvQualifiers cv;
+    SimpleTypeKeywords keywords;
+    SyntaxElement name;
+    for (SyntaxElement specifier : syntax::decl_specifiers(written)) {
+        if (specifier.is_identifier()) {
+            name = specifier;
+            continue;
+        }
+        StandardKeyword keyword = specifier.keyword();
+        if (keyword == StandardKeyword::Const)
+            cv.const_ = true;
+        else if (keyword == StandardKeyword::Volatile)
+            cv.volatile_ = true;
+        else if (*keywords.repeated(keyword) || !keywords.add(keyword))
+            return false;
+    }
+    AliasAlignment alias;
+    Type type = Type::placeholder();
+    if (name) {
+        if (!keywords.none())
+            return false;
+        bool deduces = specifiers && specifiers->class_template_allowed &&
+                       !specifiers->typedef_ && !specifiers->friend_;
+        auto named = type_name(name, alias, deduces, true);
+        if (!named) {
+            result = named;
+            return true;
+        }
+        type = *named;
+        if (type.as_deduced_class() && specifiers)
+            specifiers->placeholder = name;
+        /* [dcl.ref]/1: the cv-qualifiers of a reference are ignored */
+        if (!type.as_reference())
+            type = context.qualified(type, cv);
+    } else {
+        auto of = keywords.type();
+        if (!of)
+            return false;
+        type = Type::fundamental(*of).qualified(cv);
+    }
+    if (alias)
+        context.aligned_names++;
+    if (specifiers) {
+        specifiers->written = SyntaxElement(written);
+        specifiers->alias = alias;
+    }
+    if (place.alias)
+        *place.alias = alias;
+    result = type;
+    return true;
+}
+
 /* [dcl.spec]/1; [ext:gnu_vector_size]: a vector attribute among the
    specifiers is of the type they name (the cv-qualifiers the vector's) */
 Analysed<Type>
@@ -181,6 +242,12 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                                      Optional<DeclSpecifiers &> specifiers,
                                      SpecifiersPlace place)
 {
+    if (written.has(SyntaxFact::Plain) &&
+        !(specifiers && specifiers->attributes)) {
+        Analysed<Type> type = Type::placeholder();
+        if (plain_specifiers(written, specifiers, place, type))
+            return type;
+    }
     SpecifiersSoFar seq{.written = written,
                         .declarators = declarators,
                         .specifiers = specifiers,
@@ -345,7 +412,7 @@ Checked DeclarationRules::gnu_attributes(SyntaxElement specifier,
             !checked)
             return checked;
         rest.symbol = rest.symbol.without_alignment();
-        if (rest.symbol == SymbolAttributes() && !rest.mode)
+        if (rest.symbol.asks_nothing() && !rest.mode)
             return done;
     }
     Optional<AttributeEffects &> effects;
@@ -929,6 +996,7 @@ Checked DeclarationRules::named_type(SyntaxElement specifiers,
             return type.failure();
     }
     named.type = *type;
+    carry_alias(named.type, named.alias);
     return done;
 }
 
@@ -1167,8 +1235,8 @@ DeclarationRules::pack_index_specifier(ClangPackIndexSpecifier written)
 /* [impl.clang]: the typedef-names every translation unit starts with,
    reserved ([lex.name]/3) and so of no declaration: __builtin_va_list
    (x86-64 System V's array of one __va_list_tag, AAPCS64's struct
-   std::__va_list, Windows' char *), __int128's, and WebAssembly's
-   __externref_t */
+   std::__va_list, Windows' char *), __int128's, WebAssembly's __externref_t
+   and the vectors of Arm's scalable extension */
 static Optional<Type> predeclared_type(Context &context,
                                        SyntaxElement identifier)
 {
@@ -1178,14 +1246,19 @@ static Optional<Type> predeclared_type(Context &context,
         return Type::fundamental(FundamentalType::UnsignedInt128);
     if (context.is_wasm() && context.spells(identifier, "__externref_t"))
         return Type::fundamental(FundamentalType::Externref);
+    if (context.is_arm64())
+        for (auto which = static_cast<size_t>(FundamentalType::SveInt8);
+             which <= static_cast<size_t>(FundamentalType::SveCount); which++)
+            if (context.spells(identifier, fundamental_types[which].spelling))
+                return Type::fundamental(fundamental_types[which].type);
     if (!context.spells(identifier, "__builtin_va_list"))
         return none_value;
     return context.builtin_va_list(context.location(identifier));
 }
 
 /* [lex.name]/3, [impl.clang]: a reserved name clang declares a type of before
-   the program, which is not analysed: the vectors of Arm's scalable extension
-   and the others of a target */
+   the program, which is not analysed: tuples of vectors of Arm's scalable
+   extension and the others of a target */
 static bool is_type_of_clang(Context &context, SyntaxElement identifier)
 {
     size_t length = 0;
@@ -1889,6 +1962,9 @@ void DeclarationRules::carry_alias(Type declared, AliasAlignment alias,
     }
     if (function)
         context.carry_alignment(declared, Context::Carried::Result);
+    /* (a pointer to one of an array's elements) */
+    if (declared.as_array())
+        context.carry_alignment(declared, Context::Carried::Pointee);
     declared = declared.element_type();
     if (auto reference = declared.as_reference())
         context.carry_alignment(reference->referred(),

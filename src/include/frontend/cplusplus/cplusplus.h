@@ -47,7 +47,9 @@ struct FileStat;
 namespace pp
 {
 struct Context;
+struct CxxFileToken;
 struct CxxToken;
+struct Ptok;
 } // namespace pp
 
 namespace cplusplus
@@ -511,6 +513,8 @@ class DiagnosticConsumer
                     const OwnedArray<GroupMapping> &in_effect) const;
     /* whether a pragma was read after token `token` */
     bool mapped_after(uint32_t token) const;
+    /* how many of mapping_events came before token `token` */
+    uint32_t events_before(uint32_t token) const;
     /* the mappings in effect at it */
     void mappings_at(uint32_t token, OwnedArray<GroupMapping> &replayed) const;
     /* severity_now's answer per diagnostic, valid while mappings_version
@@ -521,6 +525,14 @@ class DiagnosticConsumer
     uint32_t mappings_version = 1;
     mutable EnumArray<DiagnosticId, uint32_t> severity_found_at = {};
     mutable EnumArray<DiagnosticId, DiagnosticSeverity> severity_found = {};
+    /* severity_at_token's last answers, by group: of a token after `events`
+       of the mapping_events (UINT32_MAX: no answer) */
+    struct SeverityAt {
+        DiagnosticNature nature{};
+        uint32_t events = UINT32_MAX;
+        DiagnosticSeverity severity{};
+    };
+    mutable std::array<SeverityAt, 64> severities_at = {};
 };
 
 const char *diagnostic_group(DiagnosticId id);
@@ -837,7 +849,14 @@ class Lexer
     void convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
                       IdentifierTable &table);
 
+    /* ... where c is a token whose kind alone says what it is; else one of
+       kind EndOfFile.  (OPTIMIZATION: by value, in two registers: it was
+       written by fields and read whole, for which the reader waited) */
+    Token convert_plain(const pp::CxxToken &c, IdentifierTable &table);
+    Token convert_plain(const pp::CxxFileToken &c, IdentifierTable &table);
+
   private:
+    Token convert_written(const pp::Ptok &t, IdentifierTable &table);
     Token convert_from(const PreprocessingToken &pp,
                        const SpellingSource &source);
     void convert_from_into(Token &out, const PreprocessingToken &pp,
@@ -964,6 +983,8 @@ class Lexer
     /* a new value for a literal being converted, all zeros */
     LiteralValue &add_value(Token &out);
     OwnedArray<LiteralValue> values;
+    /* the value_index of the small integers met so far, 0: not yet */
+    std::array<uint32_t, 256> small_values = {};
     uint32_t position = 0;
     bool at_start_of_line = true, after_white_space = false;
     /* where the previous preprocessing token ended, and whether it was an
@@ -1254,6 +1275,14 @@ class SourceFiles
     Token convert(const pp::CxxToken *pieces, size_t count)
     {
         return conversion.lex.convert(pieces, count, identifiers);
+    }
+    Token convert_plain(const pp::CxxToken &c)
+    {
+        return conversion.lex.convert_plain(c, identifiers);
+    }
+    Token convert_plain(const pp::CxxFileToken &c)
+    {
+        return conversion.lex.convert_plain(c, identifiers);
     }
     void convert_into(Token &out, const pp::CxxToken *pieces, size_t count)
     {

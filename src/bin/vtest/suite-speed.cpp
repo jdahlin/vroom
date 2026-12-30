@@ -111,7 +111,8 @@ const auto PROGRAMS = std::to_array<Program>({
      .limits = {0.97, 1.18, 1.18}},
     {.group = "loops",
      .path = "llvm-test-suite/SingleSource/Benchmarks/BenchmarkGame/n-body.c",
-     .limits = {0.87, 0.95, 1.15}},
+     /* (`advance` is called, as by clang: 3% more instructions than inlined, and the same cycles) */
+     .limits = {0.87, 0.98, 1.19}},
     {.group = "loops",
      .path = "llvm-test-suite/SingleSource/Benchmarks/BenchmarkGame/"
              "spectral-norm.c",

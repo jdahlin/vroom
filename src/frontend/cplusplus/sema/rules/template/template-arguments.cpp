@@ -1196,6 +1196,7 @@ Analysed<Type> TemplateArgumentRules::template_id_type(
            written, with the obligations of a declaration that keeps them,
            or for the instantiation of a member or a statement */
         bool constrained = TemplateRules::origin(of).constraint().has_value();
+        bool obliged = false;
         if (constrained || TemplateRules::origin(of).obligation_count() != 0) {
             bool dependent = TemplateRules(context).is_dependent(of, analysed);
             bool saved = context.saves_checks && !context.constraint_observable;
@@ -1203,7 +1204,8 @@ Analysed<Type> TemplateArgumentRules::template_id_type(
                 Context::Obliged asked{.type = Specializations(context).written(
                                            of, analysed.span()),
                                        .default_of = {}};
-                if (context.collecting_obligations)
+                obliged = context.collecting_obligations;
+                if (obliged)
                     context.obligations.append(asked);
                 else
                     context.saved_checks.append(asked);
@@ -1219,8 +1221,9 @@ Analysed<Type> TemplateArgumentRules::template_id_type(
             }
         }
         /* [temp.alias]/3: the arguments the type does not keep are still
-           substituted into when deducing ([temp.deduct]/8) */
-        if (context.collecting_obligations)
+           substituted into when deducing ([temp.deduct]/8): with the
+           template-id, where that is one of the obligations */
+        if (context.collecting_obligations && !obliged)
             for (TemplateArgument argument : analysed) {
                 if (!context.is_dependent(argument))
                     continue;

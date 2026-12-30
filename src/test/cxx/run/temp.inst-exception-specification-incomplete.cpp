@@ -1,6 +1,11 @@
 /* [temp.inst]/15: exception specifications of a specialization on a class being defined, instantiated when needed (QHash<int, A> in A) */
 /* cxx-run-flags: -fexceptions */
+#ifdef _WIN32
+extern "C" void (*set_terminate(void (*)()) noexcept)();
+namespace std { using ::set_terminate; }
+#else
 namespace std { using terminate_handler = void (*)(); terminate_handler set_terminate(terminate_handler) noexcept; }
+#endif
 extern "C" int puts(const char *);
 extern "C" int fflush(void *);
 extern "C" [[noreturn]] void _Exit(int);

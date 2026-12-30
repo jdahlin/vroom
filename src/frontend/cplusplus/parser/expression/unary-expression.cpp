@@ -124,9 +124,18 @@ NodeIndex Parser::unary_expression()
         }
         bool type = false;
         if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
+            size_t literal_mark = begin_node();
+            TokenIndex literal_first = position;
             type = parenthesized_type_id(false, true);
             if (failed())
                 return 0;
+            /* [ext:gnu_compound_literals]: sizeof (T){1, 2}, of the object */
+            if (type && at(PreprocessingOpOrPunc::LeftBrace) &&
+                has(Extension::GnuCompoundLiterals)) {
+                gnu_compound_literal(literal_mark, literal_first);
+                if (failed())
+                    return 0;
+            }
         }
         if (!type) {
             /* sizeof sizeof ...: nesting without a cast-expression */

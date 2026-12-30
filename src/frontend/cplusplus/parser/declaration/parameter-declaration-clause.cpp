@@ -325,7 +325,8 @@ NodeIndex Parser::parameter_declaration(Optional<bool &> placeholder)
     if (named && of_template)
         names.declare_in(names.current(), facts.name, NameKind::Other, 0,
                          dependent);
-    return finish_node(SyntaxKind::ParameterDeclaration, mark, first);
+    return finish_node(SyntaxKind::ParameterDeclaration, mark, first,
+                       plain_since(mark));
 }
 
 } // namespace cplusplus

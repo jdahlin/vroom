@@ -405,11 +405,11 @@ Checked ConstraintRules::trailing_constraint(SyntaxElement written,
     return conjoin(constraints, *analysed);
 }
 
-Analysed<DeclaratorMeaning>
-ConstraintRules::constrained(SyntaxElement written, DeclaratorMeaning meaning)
+Checked ConstraintRules::constrained(SyntaxElement written,
+                                     DeclaratorMeaning &meaning)
 {
     if (!written)
-        return meaning;
+        return done;
     TemplateConstraints constraints;
     if (Checked analysed = trailing_constraint(written, meaning, constraints);
         !analysed)
@@ -425,7 +425,7 @@ ConstraintRules::constrained(SyntaxElement written, DeclaratorMeaning meaning)
             "requires clause");
     }
     meaning.trailing_requires_clause = constraints.trailing;
-    return meaning;
+    return done;
 }
 
 /* [over.load]/1 with [temp.over.link]/7: functions of one

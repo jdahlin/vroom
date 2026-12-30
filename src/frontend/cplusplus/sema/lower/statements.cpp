@@ -39,7 +39,7 @@ void Lowering::destroy_live(uint32_t first, uint32_t last, FunctionBuilder &b,
     for (uint32_t i = last; i > first; i--) {
         /* (a copy: lowering a cleanup may append) */
         LiveObject object = live[i - 1];
-        if ((object.unwinding_only && !(suspended && object.is_made())) ||
+        if ((object.only_unwound() && !(suspended && object.is_made())) ||
             (result_made && object.is_result))
             continue;
         /* (one that throws unwinds through those around it) */
@@ -246,7 +246,7 @@ bool Lowering::has_to_destroy(uint32_t mark, bool result_made) const
 {
     for (uint32_t i = mark; i < live.size(); i++) {
         const LiveObject &object = live[i];
-        if (!object.unwinding_only && object.kind != LiveObject::Kind::Done &&
+        if (!object.only_unwound() && object.kind != LiveObject::Kind::Done &&
             object.kind != LiveObject::Kind::Try &&
             !(result_made && object.is_result))
             return true;

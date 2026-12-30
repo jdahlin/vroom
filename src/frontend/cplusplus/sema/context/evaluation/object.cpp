@@ -1106,6 +1106,10 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         return assign(glvalue, before);
     }
     case ExpressionKind::ArrayElement: {
+        /* (the element's initializer asked for alone, by the lowering: which
+           element, its loop says at run time) */
+        if (glvalue.element_loop() >= element_indexes.size())
+            return violated(Violation::None, glvalue);
         Evaluated array = locate(glvalue.operand(), extend);
         auto layout = context.layout(glvalue.type());
         if (!array || !layout)
@@ -1284,8 +1288,7 @@ Evaluated Evaluator::converted_member(Expression e, uint64_t pointer)
     if (to && !offset && reaches_one(*to, owner))
         return value(pointer);
     /* (which of more: known of the class converted from) */
-    if (to && from && !context.microsoft_layout() &&
-        (*to == *from || reaches_one(*to, *from)) &&
+    if (to && from && (*to == *from || reaches_one(*to, *from)) &&
         (offset || reaches_one(*from, owner))) {
         int64_t there = offset.value_or(offset_between(*from, owner)) +
                         offset_between(*to, *from);

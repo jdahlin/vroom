@@ -88,8 +88,14 @@ bool Parser::cast_expression_follows()
            at(PreprocessingOpOrPunc::Minus) ||
            at(PreprocessingOpOrPunc::Star) ||
            at(PreprocessingOpOrPunc::Ampersand) ||
-           at(PreprocessingOpOrPunc::PlusPlus) ||
-           at(PreprocessingOpOrPunc::MinusMinus);
+           /* ((T())++; has a postfix operator, no operand after it) */
+           ((at(PreprocessingOpOrPunc::PlusPlus) ||
+             at(PreprocessingOpOrPunc::MinusMinus)) &&
+            !at(PreprocessingOpOrPunc::Semicolon, 1) &&
+            !at(PreprocessingOpOrPunc::RightParenthesis, 1) &&
+            !at(PreprocessingOpOrPunc::RightBracket, 1) &&
+            !at(PreprocessingOpOrPunc::RightBrace, 1) &&
+            !at(PreprocessingOpOrPunc::Comma, 1));
 }
 
 /*

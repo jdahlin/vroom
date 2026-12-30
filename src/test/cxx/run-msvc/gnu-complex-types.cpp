@@ -1,17 +1,13 @@
 /* [ext:gnu_complex]: _Complex T and the mode attribute as glibc's
-   <bits/floatn.h> and <sys/types.h> use them (typedef _Complex float
-   __cfloat128 __attribute__ ((__mode__ (__TC__)));); TF and TC are long
-   double on aarch64.  Only the types are analysed: layout, typedefs and
+   <sys/types.h> uses them (TF and TC, of 128 bits, Windows has not).  Only the types are analysed: layout, typedefs and
    declarations. */
 typedef _Complex float cf;
 typedef double _Complex cd;
 typedef long double __complex__ cld;
 typedef __complex double cd2;
 typedef long double f128;
-typedef _Complex float tc __attribute__((__mode__(__TC__)));
 typedef _Complex float dc __attribute__((__mode__(__DC__)));
 typedef float sf __attribute__((mode(SF)));
-typedef double tf __attribute__((__mode__(__TF__)));
 typedef int i8 __attribute__((__mode__(__QI__)));
 typedef unsigned u16 __attribute__((__mode__(__HI__)));
 typedef int i32 __attribute__((mode(SI)));
@@ -26,9 +22,8 @@ static_assert(sizeof(cd2) == sizeof(cd), "");
 static_assert(sizeof(cld) == 2 * sizeof(long double), "");
 static_assert(alignof(cld) == alignof(long double), "");
 static_assert(sizeof(f128) == 8 && alignof(f128) == 8, "");
-static_assert(sizeof(tc) == 32 && alignof(tc) == 16, "");
 static_assert(sizeof(dc) == 16, "");
-static_assert(sizeof(sf) == 4 && sizeof(tf) == 16, "");
+static_assert(sizeof(sf) == 4, "");
 static_assert(sizeof(i8) == 1 && sizeof(u16) == 2 && sizeof(i32) == 4, "");
 static_assert(sizeof(i64) == 8 && sizeof(u128) == 16 && sizeof(word) == 8, "");
 static_assert(sizeof(byte_t) == 1, "");

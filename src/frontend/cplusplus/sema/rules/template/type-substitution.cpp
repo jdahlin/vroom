@@ -601,6 +601,20 @@ Substituted<Type> Substitution::decltype_type(Expression operand,
     if (operand.kind() == ExpressionKind::Lambda)
         if (auto known = closure_of(*operand.lambda_type().closure()))
             return made(Type::of_class(*known).qualified(cv));
+    /* [class.access]/4: a member typedef-name's names are used where it is
+       declared, whatever class names it (that has it: not as its own class is
+       instantiated) */
+    Scope region = context.scope();
+    if (auto alias =
+            context.alias_naming(context.dependent_decltype(operand))) {
+        /* (a deduction guide's class is not known yet: it has the pattern's) */
+        if (outside_of && outside_of->named.is_dependent() &&
+            within_outside(*alias))
+            region = alias->scope();
+        else if (auto own = declaration(*alias); own && !(*own == *alias))
+            region = own->scope();
+    }
+    EnteredScope in_class(context, region);
     DecltypeOperand analysed(context);
     auto e = trapped(operand, analysed);
     if (!e)
@@ -622,7 +636,12 @@ Substituted<Type> Substitution::decltype_type(Expression operand,
         if (Checked reached = reached_alias(*alias); !reached)
             return reached.failure();
     }
-    Type named = decltype_of_operand(context, **e, parenthesized);
+    /* (E1.E2 of a static member or enumerator, E1 evaluated first) */
+    Expression entity = **e;
+    if (!parenthesized && entity.kind() == ExpressionKind::Comma &&
+        operand.kind() == ExpressionKind::DependentMember)
+        entity = entity.right();
+    Type named = decltype_of_operand(context, entity, parenthesized);
     if (named.as_reference() || named.as_function_type())
         return made(named);
     return made(context.qualified(named, cv));
@@ -764,8 +783,17 @@ Substituted<Type> Substitution::member_type(Type written)
     /* [temp.inst]/2: its members are needed */
     if (Checked complete = TemplateRules(context).complete(*c); !complete)
         return complete.failure();
+    /* [basic.lookup.elab]/1: "ignoring any non-type names" */
+    LookupFor which = LookupFor::Any;
+    if (parts->keyword != ElaboratedKeyword::None)
+        which = LookupFor::Type;
+    /* [basic.lookup.qual]/1: before a ::, "lookup of the name preceding that ::
+       considers only namespaces, types, and templates whose specializations
+       are types" */
+    if (names_class && !parts->arguments)
+        which = LookupFor::Qualifier;
     auto found = QualifiedNameRules(context).lookup(
-        QualifiedRegion::of_class(*c), parts->name, point);
+        QualifiedRegion::of_class(*c), parts->name, point, which);
     if (!found)
         return found.failure();
     Optional<Declaration> first = found->first();
@@ -1145,8 +1173,19 @@ Substituted<Type> Substitution::function_type(FunctionType pattern)
             expression(context.expression(pattern.dependent_exception()));
         if (!value)
             return value.failure();
-        auto known = ExpressionRules(context).exception_specification(
-            point, *value, "noexcept specifier argument");
+        /* [temp.deduct]/8: a condition that is no constant makes the type
+           invalid */
+        Analysed<ExceptionSpecification> known = Failed{Failure::Diagnosed};
+        if (diagnoses_failures && !context.is_trapping()) {
+            known = ExpressionRules(context).exception_specification(
+                point, *value, "noexcept specifier argument");
+        } else {
+            Diagnostics::Trap trap(context);
+            known = ExpressionRules(context).exception_specification(
+                point, *value, "noexcept specifier argument");
+            if (!known && !known.unsupported() && trap.sprung())
+                return unexplained();
+        }
         if (!known)
             return known.failure();
         qualifiers.dependent_noexcept = false;
@@ -1216,8 +1255,8 @@ Substituted<Type> Substitution::vector_type(VectorType pattern, CvQualifiers cv)
     if (!of.is_dependent() && !is_lane_type(of, extended))
         return unexplained();
     if (!size)
-        return made(
-            context.vector_of(of, pattern.lanes(), extended).qualified(cv));
+        return made(context.vector_of(of, pattern.lanes(), pattern.kind())
+                        .qualified(cv));
     Diagnostics::Trap trap(context);
     auto lanes = vector_lanes(context, point, of, *size, extended);
     /* (a refusal is no substitution failure) */

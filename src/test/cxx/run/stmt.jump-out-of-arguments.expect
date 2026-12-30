@@ -1,0 +1,6 @@
+vtest-expect exit=0
+a t ~a ~t called out |
+l a b ~b ~a ~l 3 |
+a t ~t ~a out |
+l a b ~b ~a ~l 10 |
+a ~a a ~a a ~a a ~a 2 |

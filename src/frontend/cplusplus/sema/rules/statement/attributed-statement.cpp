@@ -194,6 +194,7 @@ StatementRules::attributed_statement(AttributedStatement written)
         return context.ill_formed(seen.fallthrough, "dcl.attr.fallthrough",
                                   "'fallthrough' attribute only applies to "
                                   "empty statements");
+    context.fallthroughs++;
     return new (context)
         JumpNode(StatementKind::Fallthrough, context.location(written));
 }

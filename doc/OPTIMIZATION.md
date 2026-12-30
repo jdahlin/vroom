@@ -107,14 +107,11 @@ Most passes start here ("The passes" below).  Besides them:
 
 ### Inlining
 
-- **C**, in the walker, per call site, from `-O1`: a static function called
-  once up to 4000 AST nodes, other callees up to 150 nodes counting what they
-  inline themselves (600 when constant arguments fold them), in a loop or not, as
-  clang.  An external function of the unit is a candidate too, unless it is
-  `weak` or `noinline`.
-- **C++**, on VIR (`vir/inline.cpp`, limits in
-  `codegen/vir/build-attempt.cpp`); `PLAN-vir-inline.md` is the plan to do the
-  same for C.  Each function is optimized before those that call it
+- **C and C++**, on VIR (`vir/inline.cpp`, limits in `codegen/vir/build-attempt.cpp`), from `-O1`.  C's functions are walked to VIR
+  before any code is made (`codegen_functions_save`).  C's walker still inlines `always_inline` functions, those that pass
+  32-byte vectors, and those that need an argument as source (`__builtin_constant_p`, an asm's `i` operand,
+  `__builtin_object_size`).  Functions that call each other in a circle are never inlined (`vir/recursion-groups.cpp`).
+  Each function is optimized before those that call it
   (`virbuild_functions_reduce`), and they inline what is left of it, as with LLVM.
   A callee too large as the front end built it is weighed as optimized
   (`vir::inline_optimized_cost`), as the constants of the call leave it: 45 instructions (`-O3`: 50, and 105
@@ -376,6 +373,7 @@ by v++ and vcc alike.  They work at every level.
 | Option | What it does |
 |---|---|
 | `-fvir-verify` | the verifier runs on every function built; a rejected one is an error, the verifier's messages on stderr |
+| `-fvir-reread` | C++ and Rust: the unit is written as bytes, as an object for link-time optimization has it (PLAN-lto.md), and code is generated from what is read back; the output is the same |
 | `-fvir-dump` | each function's VIR on stderr |
 | `-fvir-dump-after=PASS[@F]` | after row PASS (`canon` or a later VIR pass), each function (or F) on stderr as a unit of its own that `virtest` reads (`vtest vir-roundtrip` splits and checks them); `all`: after each row that ran, which `virtest --equiv-dump` compares row by row (`vtest vir-equiv`) |
 | `-fvir-report` | a line per function on stderr: `vir: F: lowered, N spills`, or why not |

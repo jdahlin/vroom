@@ -1265,16 +1265,35 @@ const char *unit_string_copy(vir::Unit *u, const char *s, size_t n)
     return p;
 }
 
+static void function_copy_free(const vir::Function &copy)
+{
+    free(copy.insns);
+    free(copy.blocks);
+    free(copy.slot);
+    free(copy.extra);
+    free(copy.locations);
+    free(copy.debug_values);
+}
+
+void unit_functions_keep(vir::Unit *u, const common::vector<uint8_t> &kept)
+{
+    uint32_t to = 0;
+    for (uint32_t i = 0; i < u->functions.size(); i++) {
+        if (!kept[i]) {
+            vir::function_copy_free(u->functions[i]);
+            continue;
+        }
+        u->functions[to] = u->functions[i];
+        u->function_symbols[to++] = u->function_symbols[i];
+    }
+    u->functions.resize(to);
+    u->function_symbols.resize(to);
+}
+
 void unit_free(vir::Unit *u)
 {
-    for (const auto &function : u->functions) {
-        free(function.insns);
-        free(function.blocks);
-        free(function.slot);
-        free(function.extra);
-        free(function.locations);
-        free(function.debug_values);
-    }
+    for (const auto &function : u->functions)
+        vir::function_copy_free(function);
     u->memory.release();
     u->symbols.release();
     u->signatures.release();
@@ -1359,12 +1378,7 @@ void function_store(vir::Unit *u, uint32_t i, const vir::Function *f)
 {
     vir::Function *d = &u->functions[i];
 
-    free(d->insns);
-    free(d->blocks);
-    free(d->slot);
-    free(d->extra);
-    free(d->locations);
-    free(d->debug_values);
+    vir::function_copy_free(*d);
     vir::function_copy(d, f);
 }
 

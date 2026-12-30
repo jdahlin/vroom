@@ -143,17 +143,33 @@ bool Parser::misplaced_requires_clause(const char *rule)
  * the last parameters-and-qualifiers: the noptr part ends with them, which
  * the ptr-declarator parse finds first; the trailing-return-type is then
  * added around it.  abstract-pack-declarator is P7's.
+ *
+ * [ext:gnu_attributes]: before the declarators of a list after the first (the
+ * first one's are decl-specifiers):
+ *
+ *     declarator:
+ *         gnu-attribute-specifier-seq declarator
  */
 NodeIndex Parser::declarator(DeclaratorForm form, DeclaratorFacts &facts)
 {
+    size_t outer_mark = begin_node();
+    TokenIndex outer_first = position;
+    const bool attributed =
+        form == DeclaratorForm::Concrete && at_gnu_attribute();
+    if (attributed) {
+        gnu_attributes_opt();
+        if (failed())
+            return 0;
+    }
     size_t mark = begin_node();
     TokenIndex first = position;
     ptr_declarator(form, facts);
     if (failed())
         return 0;
     if (!at(PreprocessingOpOrPunc::Arrow)) {
-        if (gnu_declarator_suffix_follows(facts)) /* [ext.gnu] */
-            return gnu_declarator_suffix(mark, first, facts);
+        /* [ext.gnu] */
+        if (attributed || gnu_declarator_suffix_follows(facts))
+            return gnu_declarator_suffix(outer_mark, outer_first, facts);
         return facts.node;
     }
     /* [dcl.fct]/2 (CWG1223): '->' after a declarator of specifiers without
@@ -187,8 +203,8 @@ NodeIndex Parser::declarator(DeclaratorForm form, DeclaratorFacts &facts)
     if (!facts.has_id)
         kind = SyntaxKind::AbstractDeclarator;
     facts.node = finish_node(kind, mark, first);
-    if (gnu_declarator_suffix_follows(facts)) /* [ext.gnu] */
-        return gnu_declarator_suffix(mark, first, facts);
+    if (attributed || gnu_declarator_suffix_follows(facts)) /* [ext.gnu] */
+        return gnu_declarator_suffix(outer_mark, outer_first, facts);
     return facts.node;
 }
 
@@ -259,7 +275,7 @@ NodeIndex Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
     SyntaxKind node = SyntaxKind::PtrDeclarator;
     if (!facts.has_id)
         node = SyntaxKind::PtrAbstractDeclarator;
-    facts.node = finish_node(node, mark, first);
+    facts.node = finish_node(node, mark, first, plain_since(mark));
     return facts.node;
 }
 
@@ -767,7 +783,10 @@ NodeIndex Parser::ptr_operator(Derivation *kind)
             cv_qualifier_seq();
         }
     }
-    return finish_node(SyntaxKind::PtrOperator, mark, first);
+    bool star = position == first + 1 && *kind == Derivation::Pointer &&
+                is_operator(tokens[first], PreprocessingOpOrPunc::Star);
+    return finish_node(SyntaxKind::PtrOperator, mark, first,
+                       SyntaxFacts().with(SyntaxFact::Plain, star));
 }
 
 /*

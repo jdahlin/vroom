@@ -12,6 +12,17 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  # the website as Read the Docs builds it (.readthedocs.yaml)
+  docs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install --require-hashes -r doc/manual/requirements.txt
+      - run: zensical build --strict
   # the jobs' container (.github/ci/Dockerfile), built only when its inputs change
   image:
     permissions:

@@ -379,6 +379,10 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
     }
     switch (k->kind) {
     case lex::LexTokenLessEqual:
+        if (k->len == 3) { /* (## made <=>: paste_result_cxx) */
+            t->punct = CxxPunct::Spaceship;
+            return;
+        }
         if ((*end == '>' || pp::cxx_replayed(p)) &&
             (n = pp::cxx_touching(p, k)) && n->kind == lex::LexTokenGreater) {
             t->punct = CxxPunct::Spaceship;
@@ -387,6 +391,13 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
         return;
     case lex::LexTokenPeriod:
     case lex::LexTokenArrow:
+        /* (## made .* or ->*) */
+        if (k->s[k->len - 1] == '*') {
+            t->punct = CxxPunct::ArrowStar;
+            if (k->kind == lex::LexTokenPeriod)
+                t->punct = CxxPunct::PeriodStar;
+            return;
+        }
         if ((*end == '*' || pp::cxx_replayed(p)) &&
             (n = pp::cxx_touching(p, k)) && n->kind == lex::LexTokenStar) {
             if (k->kind == lex::LexTokenPeriod)
@@ -440,6 +451,81 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
     }
     t->suffix_length = n->len;
     pp::cxx_join(p, k);
+}
+
+/* whether one of s[0, n) is a backslash, or one of the few after them */
+static bool backslash_near(const char *s, size_t n)
+{
+    if (n > 16)
+        return memchr(s, '\\', n) != nullptr;
+    constexpr uint64_t ones = 0x0101010101010101;
+    std::array<uint64_t, 2> words;
+    memcpy(words.data(), s, sizeof words);
+    uint64_t found = 0;
+    for (uint64_t word : words) {
+        uint64_t zero = word ^ (ones * '\\');
+        found |= (zero - ones) & ~zero & (ones << 7);
+    }
+    return found != 0;
+}
+
+/* the kinds of cxx_file_token's tokens: each always is one, or never, or it is
+   to be asked what follows */
+enum class FileTokenKind : uint8_t { Never, Always, Asked };
+static constexpr auto file_token_kinds = [] {
+    std::array<FileTokenKind, 256> made{};
+    for (size_t k = lex::LexTokenLeftSquare; k < lex::LexTokenKindCount; k++)
+        made[k] = FileTokenKind::Always;
+    made[lex::LexTokenNumber] = FileTokenKind::Always;
+    for (size_t k : {lex::LexTokenHash, lex::LexTokenHashHash}) /* directives */
+        made[k] = FileTokenKind::Never;
+    for (size_t k : {lex::LexTokenLeftSquare, lex::LexTokenPeriod,
+                     lex::LexTokenArrow, lex::LexTokenLessEqual})
+        made[k] = FileTokenKind::Asked;
+    return made;
+}();
+
+CxxFileToken cxx_file_token(const pp::Context *p)
+{
+    const pp::PpContext &c = p->contexts[p->context_depth - 1];
+    if (c.type != pp::PpContextFile || c.index >= c.count ||
+        (c.first_flags | p->owed_spacing) || p->cxx_has_ahead ||
+        !p->output_mode || p->recording.on || p->prefix) [[unlikely]]
+        return {};
+    const lex::Token &v = c.lexed_tokens[c.index];
+    CxxFileToken found = {.token = &v,
+                          .spelling = c.source + v.off,
+                          .location = c.location + v.off};
+    if (v.flags & lex::LexTokenFlagSpliced) [[unlikely]]
+        return {};
+    char after = found.spelling[v.len];
+    if (v.kind == lex::LexTokenIdentifier) {
+        /* (`module` and `import` may be keywords, __preprocessed_import a
+           mistake, and u8 a literal's) */
+        if (!v.id || v.len == 6 || v.len == 21 || after == '\'' ||
+            pp::macro_table_get(p, v.id) ||
+            pp::backslash_near(found.spelling, v.len))
+            return {};
+        return found;
+    }
+    FileTokenKind kind = file_token_kinds[v.kind];
+    if (kind == FileTokenKind::Always) [[likely]]
+        return found;
+    /* <:: and .* and ->* and <=> */
+    if (kind == FileTokenKind::Never ||
+        v.len !=
+            (v.kind == lex::LexTokenLeftSquare || v.kind == lex::LexTokenPeriod
+                 ? 1U
+                 : 2U) ||
+        after == '*' || after == '>')
+        return {};
+    return found;
+}
+
+void cxx_file_token_take(pp::Context *p)
+{
+    p->contexts[p->context_depth - 1].index++;
+    p->tokens_delivered++;
 }
 
 const char *cxx_token_spell(const pp::CxxToken *t, char *buf, size_t *len)

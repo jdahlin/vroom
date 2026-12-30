@@ -738,10 +738,11 @@ void ThreadSafetyAnalysis::selection(Statement s)
 void ThreadSafetyAnalysis::loop(Statement s)
 {
     uint32_t outside = scoped.size();
-    if (auto init = s.init_statement())
-        statement(*init);
+    /* (a range-based for's own init-statement is a statement before it) */
     if (s.kind() == StatementKind::RangeFor)
         expression(s.range());
+    else if (auto init = s.init_statement())
+        statement(*init);
     LockSet start = locks.copy();
     Location begins = s.where();
     Optional<Expression> condition;

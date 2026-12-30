@@ -287,6 +287,13 @@ static void not_implemented_one_of(Reading &reading, const Argument &argument)
 }
 static constexpr std::array<std::string_view, 4> lto_kinds = {
     "full", "thin", "auto", "jobserver"};
+/* (they differ in how the work is cut up, which the link decides) */
+static void link_time(Reading &reading, const Argument &argument)
+{
+    not_implemented_one_of<Unimplemented::LinkTimeOptimization, lto_kinds>(
+        reading, argument);
+    reading.settings().at_link_time = argument.on;
+}
 static constexpr std::array<std::string_view, 3> openmp_runtimes = {
     "libomp", "libgomp", "libiomp5"};
 
@@ -783,10 +790,7 @@ static constexpr OptionTable features(
                     "A call at the end is a jump"),
 
         /* asked for and not there */
-        Row::equals_or_alone(
-            "lto", not_implemented_one_of<Unimplemented::LinkTimeOptimization,
-                                          lto_kinds>)
-            .or_off(),
+        Row::equals_or_alone("lto", link_time).or_off(),
         Row::equals_or_alone("profile-generate",
                              not_implemented<Unimplemented::ProfileGenerate>)
             .or_off(),

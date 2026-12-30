@@ -992,7 +992,7 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
             return r;
         }
     }
-    /* a quoted label: "name": (names with bytes outside ASCII, as clang writes them) */
+    /* a quoted label, "name":, or "name" = value (names with bytes outside ASCII, as clang writes them) */
     while (p < e && *p == '"') {
         const char *t = p;
         as::Text qn{};
@@ -1000,6 +1000,8 @@ static int statement_assemble(as::Context *a, const char *p, const char *e)
         if (as::name_parse(a, &t, e, &qn))
             return -1;
         t = as::whitespace_skip(t, e);
+        if (t < e && *t == '=' && !(t + 1 < e && t[1] == '='))
+            return as::symbol_assign(a, qn, t + 1, e);
         if (t >= e || *t != ':')
             break;
         if (as::label_define(a, qn.text, qn.length))
@@ -1114,6 +1116,10 @@ void message_sink_set(as::Context *a, const common::MessageSink *sink)
 void include_directory_set(as::Context *a, const char *dir)
 {
     a->incbin_directory = dir;
+}
+void included_bytes_omit(as::Context *a, bool omit)
+{
+    a->omits_included_bytes = omit;
 }
 void dwarf_version_set(as::Context *a, int version)
 {

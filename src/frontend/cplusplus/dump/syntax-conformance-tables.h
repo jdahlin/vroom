@@ -79,9 +79,9 @@ inline constexpr EnumArray<SyntaxKind, std::array<uint64_t, 4>>
     {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1ac1f502c0u}, /* conditional_expression */
     {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x1ac1f502c0u}, /* assignment_expression */
     {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1ac1f502c0u}, /* expression */
-    {0x18000000u, 0x1c0000000000fcu, 0x3000000000u, 0x1800000000u}, /* init_declarator_list */
+    {0x18000000u, 0x1c0000000000fcu, 0x3000000000u, 0x1800000010u}, /* init_declarator_list */
     {0x18000000u, 0x1c0000038000f0u, 0x3080000000u, 0x1800000010u}, /* init_declarator */
-    {0x18000000u, 0x1c000000000ce0u, 0x4000003000000000u, 0x1800000002u}, /* declarator */
+    {0x18000000u, 0x1c000000000cf0u, 0x4000003000000000u, 0x1800000002u}, /* declarator */
     {0x18000000u, 0x1c0000000001e0u, 0x3000000000u, 0x1800000000u}, /* ptr_declarator */
     {0xfffe0813f8000000u, 0x1c0000000004e0u, 0x40300030001c0000u, 0x1ac1f502c0u}, /* noptr_declarator */
     {0x18000000u, 0x1c000000000000u, 0x3000000000u, 0x1800000000u}, /* declarator_id */
@@ -110,12 +110,12 @@ inline constexpr EnumArray<SyntaxKind, std::array<uint64_t, 4>>
     {0x18000080u, 0x1c0101800000f0u, 0x40000030801c0000u, 0x1800000000u}, /* function_definition */
     {0x0u, 0x800400000000000u, 0x0u, 0x1800000000u}, /* function_body */
     {0x0u, 0x800400000000000u, 0x18u, 0x1800000000u}, /* function_try_block */
-    {0x0u, 0x200000000u, 0x0u, 0x1800000000u}, /* identifier_list */
+    {0x0u, 0x200000000u, 0x40000000001c0000u, 0x1800000000u}, /* identifier_list */
     {0x0u, 0x40800000000u, 0x40000010001c0000u, 0x1800000000u}, /* class_head */
     {0x4000000u, 0x0u, 0x1000000000u, 0x1800000000u}, /* class_head_name */
     {0x2080038u, 0x3040000000u, 0xe0010004000u, 0x1800020020u}, /* member_specification */
     {0x1a0800b8u, 0x1c00e0400000f0u, 0x40000c30901c4000u, 0x1800020020u}, /* member_declaration */
-    {0x18000000u, 0x1c00c0000000f0u, 0x3080000000u, 0x1800000000u}, /* member_declarator_list */
+    {0x18000000u, 0x1c00c0000000f0u, 0x3080000000u, 0x1800000010u}, /* member_declarator_list */
     {0xfffe0813f8000000u, 0x1c0300030000f0u, 0x40300030801c0000u, 0x1ac1f502c0u}, /* member_declarator */
     {0x0u, 0x10000000000u, 0x4000000000000000u, 0x1800000000u}, /* virt_specifier_seq */
     {0x0u, 0x0u, 0x0u, 0x1800000000u}, /* pure_specifier */

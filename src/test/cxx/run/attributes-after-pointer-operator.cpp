@@ -8,7 +8,9 @@ int *__attribute__((weak)) weak_variable;
 int *__attribute__((aligned(64))) aligned_variable;
 int *__attribute__((section("named"))) in_section;
 int *__attribute__((visibility("hidden"))) hidden;
+#ifndef _WIN32 /* (the linker's symbol of an ELF section) */
 extern int *const __start_named[];
+#endif
 static int constructed;
 int *__attribute__((constructor)) runs_first()
 {
@@ -39,8 +41,10 @@ int main()
         return 4;
     if (*not_inline() != 7 || *inline_() != 7)
         return 5;
+#ifndef _WIN32
     if (reinterpret_cast<int *const *>(&in_section) != __start_named)
         return 6;
+#endif
     S s;
     if (s.function() != &s)
         return 7;

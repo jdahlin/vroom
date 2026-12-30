@@ -28,6 +28,7 @@
 #include "frontend/cplusplus/syntax-kinds.h"
 #include "port/cpu.h"
 #include "frontend/pp/cxx.h"
+#include <initializer_list>
 #include <array>
 #include <string_view>
 
@@ -38,6 +39,18 @@ namespace cplusplus
 
 /* a token of the translation unit: its place in the token_stream */
 using TokenIndex = TableIndex<struct TokenTag>;
+
+/* a set of operators and punctuators, a bit for each */
+using OperatorSet = uint64_t;
+constexpr OperatorSet
+operator_set(std::initializer_list<PreprocessingOpOrPunc> any)
+{
+    static_assert(static_cast<unsigned>(PreprocessingOpOrPunc::Count) < 64);
+    OperatorSet set = 0;
+    for (PreprocessingOpOrPunc op : any)
+        set |= OperatorSet{1} << static_cast<unsigned>(op);
+    return set;
+}
 
 /*
  * [lex.phases]/1.5-1.7 over the preprocessor: escape sequences converted,
@@ -73,10 +86,11 @@ class TokenStream
        the end_of_file token */
     const Token &operator[](TokenIndex i)
     {
-        make_through(i);
-        if (i.index() < tokens.size())
-            return tokens[i];
-        return tokens.back();
+        /* OPTIMIZATION: the parser asks about ten times per token, nearly
+           always of one that is made: one comparison */
+        if (i.index() < tokens.size()) [[likely]]
+            return tokens.data()[i.index()];
+        return made_through(i);
     }
     /* whether i is at or after the end of the translation unit */
     bool at_end(TokenIndex i)
@@ -85,6 +99,16 @@ class TokenStream
         return (i.index() + 1 >= tokens.size() && complete) ||
                (unit_ends && tokens[i].kind == TokenKind::EndOfFile);
     }
+    static constexpr OperatorSet brackets = operator_set(
+        {PreprocessingOpOrPunc::LeftParenthesis,
+         PreprocessingOpOrPunc::RightParenthesis,
+         PreprocessingOpOrPunc::LeftBracket,
+         PreprocessingOpOrPunc::RightBracket, PreprocessingOpOrPunc::LeftBrace,
+         PreprocessingOpOrPunc::RightBrace});
+    /* OPTIMIZATION: the first token from i on that is one of `any` or where
+       at_end() is true: what looks ahead over a whole condition or body asks
+       nothing of the other tokens */
+    TokenIndex next_of(TokenIndex i, OperatorSet any);
     /* [module.import]: the module units whose tokens are among these, each
        after its import's ';' and ended by an end-of-file token of its own,
        where at_end() is true as well */
@@ -102,6 +126,7 @@ class TokenStream
     size_t spelling(TokenIndex i, common::Buffer *out);
     /* ... is `text`: compared where it is kept, of any length */
     bool spells(TokenIndex i, const char *text);
+    bool same_spelling(TokenIndex a, TokenIndex b);
     /* ... of its piece k alone ([lex.phases]/1.6), of pieces()'s count */
     void piece_spelling(TokenIndex i, size_t k, common::Buffer *out);
     /* the number of the token's identifier (the preprocessor's, so equal
@@ -255,9 +280,31 @@ class TokenStream
             make_more(i);
     }
     void make_more(TokenIndex i);
-    void make_more_c(TokenIndex i);
+    /* token i, made if it was not; past the end, the last */
+    const Token &made_through(TokenIndex i);
+    [[gnu::noinline]] void make_more_c(TokenIndex i);
+    bool is_revertible(int keyword) const
+    {
+        return keyword >= 0 &&
+               static_cast<size_t>(keyword) < revertible_keywords.size() &&
+               revertible_keywords[static_cast<size_t>(keyword)];
+    }
+    /* the last token made is at its macro's invocation (expansion()) */
+    void note_expansion(SourceLocation expansion, SourceLocation end)
+    {
+        if (expansion == last_expansion)
+            return;
+        expansion_runs.append({.first = TokenIndex{(tokens.size() - 1)},
+                               .expansion = expansion,
+                               .end = end});
+        last_expansion = expansion;
+    }
     void note_pragma_changes();
+    /* a pragma ran since note_pragma_changes (or this is the first token, for
+       what the command line set) */
+    bool pragma_ran = true;
     void read_c(pp::CxxToken &t);
+    bool add_file_token();
     void add_c_spelling(const pp::CxxToken *pieces, size_t count);
     Optional<pp::Context &> c_source;
     /* the spellings, a space between a token's pieces: token i's ends at
@@ -399,6 +446,16 @@ enum class SyntaxFact : uint16_t {
        is an identifier that names no type, so this is a call
        ([expr.call]), no conversion ([expr.type.conv]) */
     Call = 16,
+    /* Of these, one that is no more than:
+       - decl-specifier-seq, defining-type-specifier-seq, type-specifier-seq:
+         a type, the standard's simple-type-specifier keywords or an identifier
+         that names one, and const and volatile at most once each;
+       - ptr-operator: `*`;
+       - ptr-declarator, ptr-abstract-declarator: such a ptr-operator, and an
+         identifier, another such declarator or nothing;
+       - parameter-declaration: such a decl-specifier-seq, and an identifier,
+         such a declarator or nothing. */
+    Plain = 32,
 };
 template <> inline constexpr bool is_flag_enum<SyntaxFact> = true;
 using SyntaxFacts = Flags<SyntaxFact>;
@@ -667,6 +724,8 @@ class DeclaredNames
             dst.by_name = 0;
             dst.kind = src.kind;
             dst.enclosing = src.enclosing;
+            dst.beyond_local = src.beyond_local;
+            dst.names_present = src.names_present;
             dst.declarations.clone_from(src.declarations);
             dst.searched_with.clone_from(src.searched_with);
             dst.complete = src.complete;
@@ -676,6 +735,8 @@ class DeclaredNames
             dst.dependent_base = src.dependent_base;
             dst.unknown_base = src.unknown_base;
         });
+        name_states.clone_from(base.name_states);
+        epoch++;
         current_scope = base.current_scope;
         read_module = base.read_module;
         dependent_found = base.dependent_found;
@@ -837,6 +898,7 @@ class DeclaredNames
     void make_template(ScopeIndex region)
     {
         scopes[region].kind = ScopeKind::TemplateParameter;
+        epoch++;
     }
     /* [class.derived]/2, [class.member.lookup]: the members of a base class
        are found by lookup in the derived class's region, after its own */
@@ -1050,6 +1112,12 @@ class DeclaredNames
         /* its ByName, counted from 1 (0: none yet; few regions are large) */
         mutable uint32_t by_name = 0;
         ScopeIndex enclosing;
+        /* the first region outward, itself included, that is not local or
+           is searched with another one */
+        ScopeIndex beyond_local;
+        /* a bit for each name declared here, by its number: none set, it has
+           no such name */
+        uint64_t names_present = 0;
         /* the template-heads in effect where it was first entered */
         uint32_t heads = 0;
         OwnedArray<Declaration> declarations;
@@ -1085,12 +1153,25 @@ class DeclaredNames
        nothing may be declared in s meanwhile. */
     size_t latest_named(const Scope &s, uint32_t name) const;
     size_t named_before(const Scope &s, uint32_t name, size_t i) const;
-    /* (append to a region: most declare a few names) */
-    static void add(Scope &to, const Declaration &d)
+    static uint64_t name_bit(uint32_t name)
     {
-        to.declarations.start_with_room(4);
-        to.declarations.append(d);
+        return uint64_t{1} << (name % 64);
     }
+    /* a region that holds only its own declarations, unless it is searched
+       with another one */
+    static bool is_local(ScopeKind kind)
+    {
+        return kind == ScopeKind::Block ||
+               kind == ScopeKind::FunctionPrototype ||
+               kind == ScopeKind::TemplateParameter;
+    }
+    /* a declaration made in a region, and a region searched with another:
+       journaled */
+    void add(ScopeIndex to, const Declaration &d);
+    void search_with(ScopeIndex in, Scope::Searched other);
+    /* the first region outward from the current one that may have the name:
+       the local ones that do not declare it are passed */
+    ScopeIndex first_with(uint32_t name) const;
     OwnedObjects<Scope, ScopeIndex> scopes;
     mutable OwnedObjects<ByName> name_indexes;
     /* the region's, every declaration of it entered */
@@ -1100,11 +1181,22 @@ class DeclaredNames
     /* each change, to undo: a declaration added (where) or a scope searched
        with another (where, with the high bit) */
     OwnedArray<uint32_t> journal;
-    /* lookup_unqualified's last answers: the parser asks most names again
-       with nothing changed.  A declaration grows the journal; every other
-       change of what a lookup sees counts in epoch */
+    /* by name: how often its declarations have changed, and how many of
+       them are in local regions now */
+    struct NameState {
+        uint32_t changes = 0, local = 0;
+    };
+    OwnedArray<NameState> name_states;
+    NameState state_of(uint32_t name) const
+    {
+        return name < name_states.size() ? name_states[name] : NameState{};
+    }
+    /* OPTIMIZATION: lookup_unqualified's last answers, by the name and the
+       first region that may have it: the parser asks most names again, from
+       other blocks.  An answer holds until a declaration of the name is made
+       or undone; every other change of what a lookup sees counts in epoch */
     struct Answer {
-        uint32_t name = 0, from = 0, journal = 0, epoch = 0;
+        uint32_t name = 0, from = 0, changes = 0, epoch = 0;
         uint32_t flags = 0;
         ScopeIndex granting;
         ScopeIndex scope;
@@ -1113,6 +1205,14 @@ class DeclaredNames
     };
     static constexpr uint32_t answer_count = 2048;
     OwnedArray<Answer> answers;
+    /* the last name asked, the region it was asked from and the number of its
+       answer: a name is asked about several times where it is written */
+    struct Asked {
+        uint32_t name = 0;
+        ScopeIndex from;
+        uint32_t answer = 0;
+    };
+    Asked last_asked;
     uint32_t epoch = 1;
     /* by name: bit 0 = member template, bit 1 = member variable template,
        bit 2 = member class or alias template, bit 3 = member function or
@@ -1663,6 +1763,9 @@ class Parser
        in their place */
     NodeIndex finish_node(SyntaxKind kind, size_t mark, TokenIndex first_token,
                           SyntaxFacts facts = {});
+    /* SyntaxFact::Plain of a node of the children since `mark`: the first is
+       plain, and the second, if any, an identifier or plain; no others */
+    SyntaxFacts plain_since(size_t mark);
     /* item ..._opt , item ..._opt , ...: each item parsed by item(),
        then after(), which may fail the parse (both return false when
        failed()); the list is a node of kind list only if it has more than
@@ -1792,7 +1895,18 @@ class Parser
 
     /* ---- [dcl.attr.grammar] */
     /* an attribute-specifier starts at tokens[ahead]: [[ or alignas */
-    bool at_attribute_specifier(unsigned ahead = 0);
+    /* OPTIMIZATION: asked wherever an attribute may be, which is nearly
+       never one: most tokens there are a name, a literal or an operator */
+    bool at_attribute_specifier(unsigned ahead = 0)
+    {
+        const Token &t = peek(ahead);
+        if (t.kind == TokenKind::OperatorOrPunctuator)
+            return t.op_or_punc == PreprocessingOpOrPunc::LeftBracket &&
+                   at(PreprocessingOpOrPunc::LeftBracket, ahead + 1);
+        return t.kind == TokenKind::Keyword &&
+               (keyword_of(t) == StandardKeyword::Alignas ||
+                at_gnu_attribute(ahead)); /* [ext.gnu] */
+    }
     /* the lookahead after an attribute-specifier-seq_opt at tokens[ahead],
        its brackets balanced, without parsing it */
     unsigned attribute_specifier_seq_end(unsigned ahead);
@@ -2248,6 +2362,8 @@ class Parser
     /* an id-expression of an expression; member: after . or ->, where the
        name is the object's class's to look up ([basic.lookup.classref]) */
     NodeIndex id_expression(bool member);
+    bool at_plain_operand();
+    NodeIndex plain_operand();
     NodeIndex postfix_expression();
     /* no_type: n is an identifier that names no type (SyntaxFact::Call) */
     NodeIndex postfix_expression_suffixes(size_t mark, TokenIndex first,
@@ -2397,11 +2513,13 @@ class Parser
        concept-name < template-argument-list_opt >_opt; *length its tokens */
     bool type_constraint_follows(unsigned ahead, unsigned *length);
     NodeIndex type_constraint();
-    NodeIndex requires_clause();
+    /* (of_lambda: after a lambda's template-parameter-list, where a
+       trailing-return-type may follow) */
+    NodeIndex requires_clause(bool of_lambda = false);
     /* [dcl.decl]/4: a requires-clause where none may be: `rule` reported, and
        it is read past */
     bool misplaced_requires_clause(const char *rule);
-    NodeIndex constraint_logical_or_expression();
+    NodeIndex constraint_logical_or_expression(bool of_lambda = false);
     NodeIndex concept_definition();
     bool deduction_guide_follows();
     NodeIndex deduction_guide();

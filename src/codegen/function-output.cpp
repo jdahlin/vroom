@@ -381,8 +381,10 @@ void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
     bool grouped = !target_is_darwin(c) && symbol_is_grouped(c, s, y);
     /* [ext:gnu_attributes] retain: a section of its own that --gc-sections
        keeps, as clang */
-    bool retained = !target_is_windows(c) && !target_is_darwin(c) &&
-                    (a->flags & CcAttributeFlagRetain);
+    bool retained =
+        !target_is_windows(c) && !target_is_darwin(c) &&
+        ((a->flags & CcAttributeFlagRetain) ||
+         ((a->flags & CcAttributeFlagUsed) && (c->o->sections & 4)));
     size_t directive = b->n;
 
     if (target_is_windows(c)) {

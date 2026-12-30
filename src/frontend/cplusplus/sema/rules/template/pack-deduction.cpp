@@ -24,7 +24,7 @@ namespace cplusplus::sema
 
 /* `list`, an argument list, with its Packs' elements in place */
 void TemplateRules::flatten(Specialization list,
-                            OwnedArray<TemplateArgument> &out) const
+                            ScratchFrame<TemplateArgument> &out) const
 {
     for (TemplateArgument argument : list.arguments()) {
         if (argument.kind == TemplateArgumentKind::Pack)
@@ -66,7 +66,8 @@ void PackDeduction::begin_element()
            parameter pack, even when the sequence contains explicitly
            specified template arguments." */
         auto given = before(j);
-        if (earlier[j].explicit_ && given && count < given->argument_count())
+        if (given && count < given->argument_count() &&
+            (earlier[j].explicit_ || count < earlier[j].specified))
             start = {.argument = given->argument(count),
                      .found = true,
                      .explicit_ = true};
@@ -121,7 +122,11 @@ bool PackDeduction::finish()
         if (earlier[j].found && !earlier[j].explicit_ &&
             !rules.same(earlier[j].argument, whole))
             return false;
-        deduced.set(indices[j], {.argument = whole, .found = true});
+        uint32_t specified = earlier[j].specified;
+        if (earlier[j].explicit_ && given)
+            specified = given->argument_count();
+        deduced.set(indices[j],
+                    {.argument = whole, .found = true, .specified = specified});
     }
     return true;
 }

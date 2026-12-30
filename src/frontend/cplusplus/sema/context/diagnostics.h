@@ -137,21 +137,29 @@ class Diagnostics : public SourceReader
     void append_other_argument(DiagnosticText &out, Specialization s,
                                uint32_t i) const;
     /* sema has no rule yet for `what`, of [subclause] */
-    Failed not_yet(SyntaxRef at, const char *subclause, const char *what);
-    Failed not_yet(SyntaxElement at, const char *subclause, const char *what);
-    Failed not_yet(Location at, const char *subclause, const char *what);
+    [[gnu::cold]] Failed not_yet(SyntaxRef at, const char *subclause,
+                                 const char *what);
+    [[gnu::cold]] Failed not_yet(SyntaxElement at, const char *subclause,
+                                 const char *what);
+    [[gnu::cold]] Failed not_yet(Location at, const char *subclause,
+                                 const char *what);
     /* the program violates [rule]: `message` */
-    Failed ill_formed(SyntaxElement at, const char *rule, const char *message);
-    Failed ill_formed(Location at, const char *rule, const char *message);
+    [[gnu::cold]] Failed ill_formed(SyntaxElement at, const char *rule,
+                                    const char *message);
+    [[gnu::cold]] Failed ill_formed(Location at, const char *rule,
+                                    const char *message);
     /* a warning of clang's group -W`group` ("": of none) at `at`: `message` (no
        failure: analysis goes on, also when -Werror makes it an error) */
-    void warning(Location at, const char *group, const char *message);
+    [[gnu::cold]] void warning(Location at, const char *group,
+                               const char *message);
     /* ... that is off unless the options name its group (clang's
        DefaultIgnore) */
-    void optional_warning(Location at, const char *group, const char *message);
+    [[gnu::cold]] void optional_warning(Location at, const char *group,
+                                        const char *message);
     template <typename... Arguments>
-    void optional_warning(Location at, const char *group, const char *pattern,
-                          const Arguments &...arguments)
+    [[gnu::cold, gnu::noinline]] void
+    optional_warning(Location at, const char *group, const char *pattern,
+                     const Arguments &...arguments)
         requires(sizeof...(Arguments) > 0)
     {
         DiagnosticText message;
@@ -162,22 +170,24 @@ class Diagnostics : public SourceReader
        asked: for a check that reads the whole unit) */
     bool enables(const char *group) const;
     /* ... of an extension, clang's ExtWarn: an error by -pedantic-errors */
-    void extension_warning(Location at, const char *group, const char *message);
+    [[gnu::cold]] void extension_warning(Location at, const char *group,
+                                         const char *message);
     /* ... clang's Extension: a warning by -pedantic only */
-    void pedantic_extension(Location at, const char *group,
-                            const char *message);
+    [[gnu::cold]] void pedantic_extension(Location at, const char *group,
+                                          const char *message);
     /* ... that is an error unless the options say otherwise (clang's ExtWarn
        of DefaultError): analysis goes on, but a substitution fails */
-    Checked extension_error(Location at, const char *group,
-                            const char *message);
+    [[gnu::cold]] Checked extension_error(Location at, const char *group,
+                                          const char *message);
     /* a note to the diagnostic before it, at `at` */
-    void note(Location at, const char *message);
+    [[gnu::cold]] void note(Location at, const char *message);
     /* the same, of a message made of `pattern` with each {} the next of
        `arguments` (none allocated: the text is a buffer of the stack); at
        least one argument, so that a message alone is never a pattern */
     template <typename At, typename... Arguments>
-    Failed ill_formed(At at, const char *rule, const char *pattern,
-                      const Arguments &...arguments)
+    [[gnu::cold, gnu::noinline]] Failed
+    ill_formed(At at, const char *rule, const char *pattern,
+               const Arguments &...arguments)
         requires(sizeof...(Arguments) > 0)
     {
         /* (a Trap's message is read by a Trapped alone) */
@@ -188,8 +198,9 @@ class Diagnostics : public SourceReader
         return ill_formed(at, rule, message.text());
     }
     template <typename... Arguments>
-    void warning(Location at, const char *group, const char *pattern,
-                 const Arguments &...arguments)
+    [[gnu::cold, gnu::noinline]] void warning(Location at, const char *group,
+                                              const char *pattern,
+                                              const Arguments &...arguments)
         requires(sizeof...(Arguments) > 0)
     {
         DiagnosticText message;
@@ -197,8 +208,9 @@ class Diagnostics : public SourceReader
         warning(at, group, message.text());
     }
     template <typename... Arguments>
-    void extension_warning(Location at, const char *group, const char *pattern,
-                           const Arguments &...arguments)
+    [[gnu::cold, gnu::noinline]] void
+    extension_warning(Location at, const char *group, const char *pattern,
+                      const Arguments &...arguments)
         requires(sizeof...(Arguments) > 0)
     {
         DiagnosticText message;
@@ -206,8 +218,9 @@ class Diagnostics : public SourceReader
         extension_warning(at, group, message.text());
     }
     template <typename... Arguments>
-    void pedantic_extension(Location at, const char *group, const char *pattern,
-                            const Arguments &...arguments)
+    [[gnu::cold, gnu::noinline]] void
+    pedantic_extension(Location at, const char *group, const char *pattern,
+                       const Arguments &...arguments)
         requires(sizeof...(Arguments) > 0)
     {
         DiagnosticText message;
@@ -215,8 +228,9 @@ class Diagnostics : public SourceReader
         pedantic_extension(at, group, message.text());
     }
     template <typename... Arguments>
-    Checked extension_error(Location at, const char *group, const char *pattern,
-                            const Arguments &...arguments)
+    [[gnu::cold, gnu::noinline]] Checked
+    extension_error(Location at, const char *group, const char *pattern,
+                    const Arguments &...arguments)
         requires(sizeof...(Arguments) > 0)
     {
         DiagnosticText message;
@@ -224,7 +238,8 @@ class Diagnostics : public SourceReader
         return extension_error(at, group, message.text());
     }
     template <typename... Arguments>
-    void note(Location at, const char *pattern, const Arguments &...arguments)
+    [[gnu::cold, gnu::noinline]] void note(Location at, const char *pattern,
+                                           const Arguments &...arguments)
         requires(sizeof...(Arguments) > 0)
     {
         DiagnosticText message;

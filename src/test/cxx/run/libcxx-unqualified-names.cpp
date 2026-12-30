@@ -5,7 +5,7 @@
    __builtin_fabs (__math/abs.h) and __builtin_is_constant_evaluated
    ([meta.const.eval]/1: true in a manifestly constant-evaluated
    expression, false at run time; __type_traits/is_constant_evaluated.h) */
-typedef unsigned long size_t;
+typedef decltype(sizeof 0) size_t;
 
 template <class T, size_t N> T *first(T (&array)[N])
 {
@@ -44,7 +44,7 @@ int global = either();
 int main()
 {
     int a[5] = {1, 2, 3, 4, 5};
-    long b[2] = {10, 20};
+    long long b[2] = {10, 20};
     int sum = 0;
     for (int *p = first(a); p != last(a); p++)
         sum += *p;

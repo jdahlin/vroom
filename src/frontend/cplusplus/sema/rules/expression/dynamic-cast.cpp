@@ -95,19 +95,14 @@ Analysed<Expression> ExpressionRules::dynamic_cast_value(Location at, Type to,
     if (c && (*c == *d || d->derives_from(*c))) {
         if (pointer)
             return initialization.copy_initialize(to, operand);
-        if (!reference->is_lvalue()) {
-            if (*c == *d)
-                return glvalue_cast(at, *reference, operand,
-                                    ConversionKind::Identity,
-                                    WrittenCast::Static);
-            if (Checked checked = upcast(at, WrittenCast::Static, *d, *c);
-                !checked)
-                return checked.failure();
+        /* (of the type written, whose cv-qualifiers the operand's may lack) */
+        if (*c == *d)
             return glvalue_cast(at, *reference, operand,
-                                ConversionKind::DerivedToBase,
-                                WrittenCast::Static);
-        }
-        return initialization.bind_reference(*reference, operand);
+                                ConversionKind::Identity, WrittenCast::Static);
+        if (Checked checked = upcast(at, WrittenCast::Static, *d, *c); !checked)
+            return checked.failure();
+        return glvalue_cast(at, *reference, operand,
+                            ConversionKind::DerivedToBase, WrittenCast::Static);
     }
     /* /5 */
     if (!d->is_polymorphic())

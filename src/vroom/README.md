@@ -2,7 +2,7 @@
 
 Compile, link and archive by typed requests instead of command lines.  What is
 not written answers `Status::Unimplemented`.  `vcc` and `v++` (`bin/v++/`) and `vtest` are
-clang's command line on it; `vlink` and `vbuild` do not use it yet.
+clang's command line on it; `vlink` uses it for the objects of `-flto` alone, and `vbuild` not yet.
 
 ```
 command/            words -> Invocation, diagnostics -> text
@@ -30,6 +30,7 @@ frontend/ codegen/ as/ ld/
 | `result.h` | what a job gives back | facts; what to do is the caller's | types |
 | `diagnostic.h` | messages as records | no stream, no style | written |
 | `serialize.h` | the keys of a job and a toolchain | the request, not its files' contents | written |
+| `link-time.h` | compiles the units that a link meets (`-flto`, [PLAN-lto](../../doc/PLAN-lto.md)) | a link of the library has it by itself | written, for ELF |
 | `storage.h` | the memory behind a returned value | not a job's working memory | written |
 
 `job-fields.h` (here) names every field of a compile job and what follows from it;
@@ -126,7 +127,7 @@ do (`missing_of()`), and calls `ld::link`.  The linkers' command lines are vlink
   `vroom-link-test --command DIR clang++ a.o -o b` runs one real command.
 
 What a link does not do yet, and says (`unimplemented()`): `-u` for ELF and Mach-O; a static
-position-independent program; a shared library for arm64 Linux without a linker script; `-z execstack`;
+position-independent program; `-z execstack`;
 `-r` but for ELF; for macOS also `-e`, a map and whole archives.
 
 ... and does not say:

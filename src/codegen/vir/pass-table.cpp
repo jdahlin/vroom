@@ -321,6 +321,8 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("join-blocks", 11)},
+    /* (the rows from here to promote-again keep its answer for simplify-again: what it forwarded of
+       C's inlined functions is simplified there) */
     {.name = "promote-simplified",
      .run = virbuild_pass_slots_drop_unused,
      .flags = VirbuildPassFlagFromO1,
@@ -331,20 +333,20 @@ static const VirbuildPass virbuild_passes[] = {
        dropped */
     {.name = "aggregate-copy",
      .run = virbuild_pass_slots_drop_unused,
-     .flags = VirbuildPassFlagOwnForm,
+     .flags = VirbuildPassFlagOwnForm | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("aggregate-copy",
                            14)}, /* vir/pass/aggregate-copy.cpp */
     /* ... from constants: loaded from read-only data (vir/pass/vector-constants.cpp) */
     {.name = "vector-constants",
      .run = nullptr,
      .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagTargetWasmSimd |
-              VirbuildPassFlagFromO1,
+              VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("vector-constants", 16)},
     /* a vector loaded from a slot its element stores have just filled is built from the values
        (the set intrinsics): the slot is then only stored to, for promote-again */
     {.name = "vector-elements",
      .run = nullptr,
-     .flags = VirbuildPassFlagOwnForm,
+     .flags = VirbuildPassFlagOwnForm | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("vector-elements",
                            15)}, /* vir/pass/vector-elements.cpp */
     /* -O0, -O1, x86-64: the same pass on the unoptimized VIR, where the lanes of a set intrinsic
@@ -364,7 +366,7 @@ static const VirbuildPass virbuild_passes[] = {
        the value: the addresses then go no further, for promote-again */
     {.name = "slot-address-loads",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("slot-address-loads",
                            18)}, /* vir/pass/slot-address-loads.cpp */
     /* a constructor's stores that the copy assigned over the object overwrites: the slot has

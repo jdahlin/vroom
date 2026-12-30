@@ -95,6 +95,16 @@ cd src && cmake --workflow --preset x86         # what one CI job runs
   `src/scripts/vcc-sema.py` runs are.
 - An `xfail` names its issue (`bug=#1825`); the fix that makes it pass removes the marker.
 
+**Which checks a change needs** (CI chooses the same way, `premerge.yml`'s job `changes`):
+
+| Changed files | Run |
+| --- | --- |
+| Documentation: `doc/`, the Markdown files at the top, `zensical.toml`, `.readthedocs.yaml` | the website's build, nothing else: `uvx --from zensical --with-requirements doc/manual/requirements.txt zensical build --strict`.  Look at the changed pages with `zensical serve` when more than words changed |
+| `doc/diag/` | the website's build, `python3 src/tools/gen-explain.py`, and `vtest explain`: the compiler has these pages in it |
+| Everything else | the source checks: `vtest --check all --check` and the suites above |
+
+A change to both needs both.  `doc/manual/README.md` says how the website is made.
+
 ## CI and merging
 
 Install the local formatting hook with `pre-commit install` after installing
@@ -117,10 +127,11 @@ The test set is `cmake --workflow --preset JOB`: the vendored C suites under qem
 the fast harnesses, no kernel, PostgreSQL or anything needing `work/`.
 Locally, as CI: `(cd src && cmake --workflow --preset arm64)`; after landing the arm64 job runs the `generic` and `vcc` presets too
 (on a Mac: `src/scripts/env/linux/vm.sh`, an arm64 Debian VM at native speed).  main is
-protected: a pull request is required, and `gate`, the job of
-`premerge.yml` that needs all its others, is the one required check, admins are held to it, and the branch
+protected: a pull request is required, and so is the check `required`, which asks for every job
+of `premerge.yml` that the change needs: the website for documentation, the image and the targets
+for source.  A new job there goes in its `needs`.  Admins are held to it, and the branch
 need not be up to date.  Land with `gh pr merge N --merge` (`--auto` merges
-when the checks are green); there is no `premerge` branch.  A new harness belongs in
+when it is green); there is no `premerge` branch.  A new harness belongs in
 `src/ci-tests.cmake` when it is fast and needs only the checkout.  The asan job also
 builds the fuzz targets and replays `test/fuzz/regress` (`cmake --build --preset vcc --target fuzz-regress`).
 

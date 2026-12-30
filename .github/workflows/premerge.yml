@@ -1,13 +1,22 @@
 # What a pull request waits for: the checks that catch most of what breaks, in the time of the slowest build.
 # Everything else runs once the change has landed (postmerge.yml, macos.yml) and every night (nightly.yml).
-#   x86      vcc built by clang and by GCC, the generic tests, format-lint
-#            and, for a change to code generation, the x86 tests and the pass equivalence
-#   arm64    the arm64 tests, without the longest
-#   windows  the tree compiled by cl; no tests
-# main is protected (pull request required, enforced for admins, no force pushes) and has one required check,
-# `gate`: it fails unless every job here passed or did not apply, so a job added or renamed below needs no
-# change of the settings.  The branch need not be up to date with main.  Land with `gh pr merge N --merge`, or
-# `--auto` to merge when `gate` is green.
+#
+# It runs what its files need (the job `changes`):
+#   docs    the website's build, which refuses broken links
+#   source  the image, and
+#     x86      vcc built by clang and by GCC, the generic tests, format-lint
+#              and, for a change to code generation (`codegen`), the x86 tests and the pass equivalence
+#     arm64    the arm64 tests, without the longest
+#     windows  the tree compiled by cl; no tests
+# Documentation is doc/, the Markdown files at the top and the website's own
+# files.  doc/diag/ is both: the compiler has its pages in it.  Any other file is
+# source, so a new kind of file is tested until someone says otherwise here.
+#
+# main is protected (pull request required, enforced for admins, no force pushes)
+# and `required` is the one check that it asks for: the success of each job that
+# the change needs, so a job that was skipped because another failed does not
+# pass.  A new job goes in its `needs`.  The branch need not be up to date with
+# main.  Land with `gh pr merge N --merge`, or `--auto` to merge when it is green.
 name: premerge
 on:
   pull_request:
@@ -18,30 +27,65 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  # the jobs' container (.github/ci/Dockerfile), built only when its inputs change
-  image:
-    permissions:
-      contents: read
-      packages: write
-    uses: ./.github/workflows/ci-image.yml
+  # what the change needs: docs, source or both, and whether it touches code generation
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      codegen: ${{ steps.paths.outputs.codegen }}
+      docs: ${{ steps.files.outputs.docs }}
+      source: ${{ steps.files.outputs.source }}
+      codegen: ${{ steps.files.outputs.codegen }}
     steps:
-      # (a pull request's checkout is its merge into the base: the first parent is the base)
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 2
-      - id: paths
+          fetch-depth: 2 # a pull request is checked out merged: its first parent is main
+      - id: files
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
-          codegen=true
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/files"
-            grep -qE '^src/(include/)?(vir|arch|codegen)/' "$RUNNER_TEMP/files" || codegen=false
+          set -euo pipefail
+          docs=false source=false codegen=false
+          if [ "$EVENT" = pull_request ]; then
+            git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/files"
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                doc/diag/*) docs=true source=true ;;
+                doc/* | zensical.toml | .readthedocs.yaml) docs=true ;;
+                */*) source=true ;;
+                *.md) docs=true ;;
+                *) source=true ;;
+              esac
+              case "$file" in
+                src/vir/* | src/arch/* | src/codegen/* | src/include/vir/* | src/include/arch/* | src/include/codegen/*) codegen=true ;;
+              esac
+            done < "$RUNNER_TEMP/files"
+          else
+            docs=true source=true codegen=true
           fi
+          echo "docs=$docs" | tee -a "$GITHUB_OUTPUT"
+          echo "source=$source" | tee -a "$GITHUB_OUTPUT"
           echo "codegen=$codegen" | tee -a "$GITHUB_OUTPUT"
+  # the website as Read the Docs builds it (.readthedocs.yaml)
+  docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install --require-hashes -r doc/manual/requirements.txt
+      - run: zensical build --strict
+  # the jobs' container (.github/ci/Dockerfile), built only when its inputs change
+  image:
+    needs: changes
+    if: needs.changes.outputs.source == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/ci-image.yml
   arm64:
     needs: image
     permissions:
@@ -60,18 +104,27 @@ jobs:
       image: ${{ needs.image.outputs.tag }}
       codegen: ${{ needs.changes.outputs.codegen == 'true' }}
   windows:
+    needs: changes
+    if: needs.changes.outputs.source == 'true'
     uses: ./.github/workflows/windows.yml
     with:
       full: false
-  gate:
-    needs: [image, changes, arm64, x86, windows]
+  # the check that branch protection asks for
+  required:
+    needs: [changes, docs, image, arm64, x86, windows]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      # (a skipped job is one whose `needs` failed: none of these is skipped otherwise)
-      - run: |
-          echo "$RESULTS"
-          [ "$(echo "$RESULTS" | jq '[.[] | select(.result != "success")] | length')" = 0 ]
-        env:
-          RESULTS: ${{ toJSON(needs) }}
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e '
+            .changes.outputs as $wanted
+            | .changes.result == "success"
+              and ([to_entries[] | select(.key != "changes")
+                    | .value.result == "success"
+                      or (.value.result == "skipped"
+                          and $wanted[if .key == "docs" then "docs" else "source" end] == "false")]
+                   | all)' <<< "$NEEDS"

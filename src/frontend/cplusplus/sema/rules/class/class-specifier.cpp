@@ -154,7 +154,7 @@ Checked ClassRules::class_attributes(syntax::ClassSpecifier written,
     rest.take_back(SymbolRequest::Excluded);
     rest.take_back(SymbolRequest::Unavailable);
     rest.unavailable_message = none_value;
-    if (!(rest == SymbolAttributes()))
+    if (!rest.asks_nothing())
         return no_effects(context, effects);
     if (!among)
         return done;
@@ -659,7 +659,8 @@ Analysed<Class> ClassRules::class_body(syntax::ClassSpecifier written,
        final and it appears as a class-or-decltype in a base-clause, the
        program is ill-formed" (the base-clause's check) */
     if (SyntaxElement virt = syntax::class_virt_specifier(head);
-        virt && context.spells(virt, "final"))
+        virt &&
+        (context.spells(virt, "final") || context.spells(virt, "__final")))
         context.make_final(defined);
     /* [class.derived]/2: the base-clause is analysed before the class's
        members, its names looked up in the scope around the class */
@@ -820,7 +821,7 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                            AttributeSubject::Class, effects);
             !checked)
             return checked.failure();
-        if (!(effects.symbol.without_visibility() == SymbolAttributes()))
+        if (!effects.symbol.without_visibility().asks_nothing())
             if (Checked checked = no_effects(context, effects); !checked)
                 return checked.failure();
         auto type = TemplateArgumentRules(rules).template_id_type(
@@ -861,7 +862,7 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
     others.nullable = false;
     others.signs_vtable = none_value;
     others.guid = none_value;
-    if (!(others == SymbolAttributes()))
+    if (!others.asks_nothing())
         if (Checked checked = no_effects(context, effects); !checked)
             return checked.failure();
     /* [dcl.type.elab]/1: "If an elaborated-type-specifier is the sole

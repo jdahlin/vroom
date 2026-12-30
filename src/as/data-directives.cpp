@@ -1013,7 +1013,7 @@ int directive_incbin(as::Context *a, const char *p, const char *e)
     if (count >= 0 && static_cast<size_t>(count) < len)
         len = static_cast<size_t>(count);
     obj::elf_data(a->object, a->fragment_current);
-    if (len) {
+    if (len && !a->omits_included_bytes) {
         uint8_t *dst = obj::elf_grow(a->object, a->fragment_current, len);
         size_t got = 0;
         /* a section's bytes may be mapped only where touched: pread would

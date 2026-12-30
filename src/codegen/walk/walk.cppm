@@ -58,6 +58,9 @@ struct WalkArgument {
     /* WebAssembly: a record passed as its one member, whose size is the
        piece's (a record's is its words' otherwise) */
     bool is_single_element;
+    /* a vector of at most 4 bytes on Apple's arm64: 4 bytes on the stack
+       (a record there takes whole words) */
+    bool is_stacked_as_word;
     /* ... a vector passed as a v128 (simd128), not as two i64 */
     bool is_simd;
     /* ... an __externref_t */

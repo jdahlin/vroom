@@ -46,6 +46,7 @@ enum class CompareMerging : uint8_t { Select, All, None };
    `probes` and `pass_limit` change the code */
 struct VirInspection {
     bool verified = false;
+    bool reread = false; /* code is made from the unit's bytes, read back */
     bool allocation_checked = true;
     bool dumped = false;           /* before and after the passes */
     std::string_view dumped_after; /* PASS[@FUNCTION] */

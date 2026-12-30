@@ -20,11 +20,13 @@
 #define LDBL_MANT_DIG __LDBL_MANT_DIG__
 
 #if !defined(__STRICT_ANSI__) ||                                               \
-    (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L)
+    (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L) ||              \
+    (defined(__cplusplus) && __cplusplus >= 201103L)
 #define DECIMAL_DIG __DECIMAL_DIG__
 #endif
 #if !defined(__STRICT_ANSI__) ||                                               \
-    (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L)
+    (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L) ||              \
+    (defined(__cplusplus) && __cplusplus >= 201703L)
 #define FLT_DECIMAL_DIG __FLT_DECIMAL_DIG__
 #define DBL_DECIMAL_DIG __DBL_DECIMAL_DIG__
 #define LDBL_DECIMAL_DIG __LDBL_DECIMAL_DIG__
@@ -66,6 +68,9 @@
 /* the current rounding direction (1: to nearest) */
 #define FLT_ROUNDS (__builtin_flt_rounds())
 
+#if !defined(__STRICT_ANSI__) ||                                               \
+    (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L) ||              \
+    (defined(__cplusplus) && __cplusplus >= 201103L)
 /* clang has __FLT_EVAL_METHOD__ as a builtin macro;
    without it: x86-64 and arm64 evaluate each operation in its own type */
 #ifdef __FLT_EVAL_METHOD__
@@ -75,15 +80,22 @@
 #else
 #define FLT_EVAL_METHOD (-1)
 #endif
+#endif
 
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L
 #define __STDC_VERSION_FLOAT_H__ 202311L
-#define FLT_NORM_MAX __FLT_NORM_MAX__
-#define DBL_NORM_MAX __DBL_NORM_MAX__
-#define LDBL_NORM_MAX __LDBL_NORM_MAX__
 #define FLT_IS_IEC_60559 1
 #define DBL_IS_IEC_60559 1
 #define LDBL_IS_IEC_60559 1
+#endif
+#if !defined(__STRICT_ANSI__) ||                                               \
+    (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+#define FLT_NORM_MAX __FLT_NORM_MAX__
+#define DBL_NORM_MAX __DBL_NORM_MAX__
+#define LDBL_NORM_MAX __LDBL_NORM_MAX__
+/* (<math.h> has them too) */
+#undef INFINITY
+#undef NAN
 #define INFINITY (__builtin_inff())
 #define NAN (__builtin_nanf(""))
 #define FLT_SNAN (__builtin_nansf(""))
@@ -91,7 +103,7 @@
 #define LDBL_SNAN (__builtin_nansl(""))
 #endif
 
-#ifdef __FLT16_MANT_DIG__
+#if defined(__FLT16_MANT_DIG__) && defined(__STDC_WANT_IEC_60559_TYPES_EXT__)
 /* _Float16 (ISO/IEC TS 18661-3), as GCC and clang name its macros */
 #define FLT16_MANT_DIG __FLT16_MANT_DIG__
 #define FLT16_DECIMAL_DIG __FLT16_DECIMAL_DIG__

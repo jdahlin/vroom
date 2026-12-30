@@ -40,6 +40,9 @@
 namespace vir
 {
 
+/* Editor::location_of: the function has none for the value */
+inline constexpr uint32_t EDIT_NO_LOCATION = UINT32_MAX;
+
 class Editor
 {
   public:
@@ -62,6 +65,10 @@ class Editor
     uint32_t copy(uint32_t old);
     /* a new instruction at the end of the open block, at the source location of value at */
     uint32_t insert(vir::Insn y, uint32_t at);
+    /* ... at a source location of its own (location_of's, or a new one) */
+    uint32_t append(vir::Insn y, uint32_t location);
+    /* the source location of value v */
+    uint32_t location_of(uint32_t v) const;
     /* every use of old reads v instead */
     void replace(uint32_t old, uint32_t v);
     /* D5b: variable takes value v (0: none) from the next instruction of the open block on */
@@ -83,9 +90,7 @@ class Editor
     bool rename();
 
   private:
-    uint32_t location_of(uint32_t v) const;
     void debug_values_move();
-    uint32_t append(vir::Insn y, uint32_t location);
     bool dominators_kept() const;
 
     /* the terminator that the open block had before it was restarted, until it gets one again

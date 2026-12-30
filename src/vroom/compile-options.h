@@ -83,6 +83,9 @@ rust::CompileOptions rust_options(const CompileJob &job,
                                   const LayerOutputs &outputs,
                                   Storage &storage);
 
+/* the kernel's error() calls that folding left are dropped */
+bool is_kernel(const CompileJob &job);
+
 /* the source as messages name it */
 const char *source_name(const CompileJob &job, Storage &storage);
 

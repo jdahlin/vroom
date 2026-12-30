@@ -28,6 +28,7 @@ module;
 
 #include <stddef.h>
 #include <string.h>
+#include <string_view>
 
 module cplusplus;
 
@@ -40,6 +41,27 @@ namespace cplusplus
 {
 namespace
 {
+
+/* [impl.clang]: whether the attributes in tokens [first, end) are all of how
+   the calls in a statement are inlined, which any statement takes */
+bool only_of_calls(const Parser &p, TokenIndex first, TokenIndex end)
+{
+    for (TokenIndex i = first; i < end; i++) {
+        if (p.tokens[i].kind != TokenKind::Identifier)
+            continue;
+        OwnedBuffer spelling;
+        p.tokens.spelling(i, spelling.get());
+        std::string_view name(spelling.data(), spelling.size());
+        if (name.size() > 4 && name.starts_with("__") && name.ends_with("__")) {
+            name.remove_prefix(2);
+            name.remove_suffix(2);
+        }
+        if (name != "clang" && name != "gnu" && name != "noinline" &&
+            name != "always_inline" && name != "nomerge")
+            return false;
+    }
+    return true;
+}
 
 /* attribute-specifier-seq_opt and the alternative parse() parses: a
    statement node when there are attributes */
@@ -55,8 +77,9 @@ NodeIndex with_attributes(Parser &p, Alternative parse)
        an expression statement, a null statement or a loop (code_align);
        before another statement with substatements the attribute does not
        apply to it ("'code_align' attribute only applies to ..."), an
-       error whichever the attribute */
+       error whichever the attribute but those of the calls in it */
     if (attributes && has_gnu_attribute(p.tree, attributes) &&
+        !only_of_calls(p, first, p.position) &&
         (p.at(PreprocessingOpOrPunc::LeftBrace) || p.at(StandardKeyword::If) ||
          p.at(StandardKeyword::Switch) || p.at(StandardKeyword::Try)))
         return p.violates("GCC's attributes only before a declaration, a "
@@ -117,16 +140,24 @@ ParenthesizedParts scan_parenthesized(Parser &p)
 {
     ParenthesizedParts parts;
     unsigned depth = 0, conditionals = 0;
-    for (unsigned i = 0; !p.tokens.at_end(p.position + i); i++) {
-        const Token &t = p.peek(i);
+    constexpr OperatorSet outside =
+        TokenStream::brackets | operator_set({PreprocessingOpOrPunc::Semicolon,
+                                              PreprocessingOpOrPunc::Question,
+                                              PreprocessingOpOrPunc::Colon});
+    for (TokenIndex i = p.position;; i++) {
+        OperatorSet sought = outside;
+        if (depth)
+            sought = TokenStream::brackets;
+        i = p.tokens.next_of(i, sought);
+        const Token &t = p.tokens[i];
+        if (t.kind == TokenKind::EndOfFile)
+            break;
         if (closing_bracket(t) != PreprocessingOpOrPunc::Count) {
             depth++;
         } else if (is_closing_bracket(t)) {
             if (!depth)
                 break;
             depth--;
-        } else if (depth) {
-            continue;
         } else if (is_operator(t, PreprocessingOpOrPunc::Semicolon)) {
             parts.semicolons++;
             parts.range_colon = false;

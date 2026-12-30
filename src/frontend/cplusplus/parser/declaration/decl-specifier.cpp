@@ -579,6 +579,21 @@ bool is_simple_type_keyword(StandardKeyword k)
 NameClass Parser::classify_name(unsigned ahead, unsigned *length,
                                 bool template_ids, bool in_expression)
 {
+    /* OPTIMIZATION: most names are one identifier, neither qualified nor
+       followed by template arguments, that is declared */
+    if (at_identifier(ahead) &&
+        !at(PreprocessingOpOrPunc::ColonColon, ahead + 1) &&
+        !at(PreprocessingOpOrPunc::Less, ahead + 1)) {
+        NameKind kind =
+            names.lookup_unqualified(tokens.identifier(position + ahead));
+        *length = 1;
+        if (kind == NameKind::TypeName || kind == NameKind::TemplateName)
+            return NameClass::Type;
+        if (kind == NameKind::ConceptName)
+            return NameClass::Concept;
+        if (kind != NameKind::NotDeclared)
+            return NameClass::NotAType;
+    }
     return classify(*this, ahead, length, template_ids, in_expression);
 }
 
@@ -671,17 +686,24 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
        ([dcl.fct.spec]/4) */
     bool explicit_seen = false;
     uint64_t dependent_before = names.dependent_found;
+    /* the tokens that SyntaxFact::Plain allows, and whether const
+       and volatile are among them */
+    size_t plain = 0;
+    bool has_const = false, has_volatile = false;
     for (;;) {
+        /* OPTIMIZATION: a name begins none of the attributes and extensions
+           that the first tests are for */
+        bool at_name = peek().kind == TokenKind::Identifier;
         /* [ext.gnu] GCC manual 6.39: "An attribute specifier list may
            appear immediately before a declarator ... and among the
            declaration specifiers"; not a specifier of its own */
-        if (at_gnu_attribute()) {
+        if (!at_name && at_gnu_attribute()) {
             gnu_attribute_specifier();
             if (failed())
                 return 0;
             continue;
         }
-        if ((position != first || facts.leading_attributes) &&
+        if (!at_name && (position != first || facts.leading_attributes) &&
             !facts.has_defining_type_specifier &&
             at_ignored_attributes_before_name()) {
             attribute_specifier_seq(true);
@@ -698,7 +720,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
              accept(ExtensionKeyword::Nullability)))
             continue;
         /* [ext:clang_ptrauth_qualifier] */
-        if (at_ptrauth_qualifier()) {
+        if (!at_name && at_ptrauth_qualifier()) {
             clang_ptrauth_qualifier();
             if (failed())
                 return 0;
@@ -786,8 +808,13 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             }
         } else if (k == StandardKeyword::Const ||
                    k == StandardKeyword::Volatile) {
+            bool &seen = k == StandardKeyword::Const ? has_const : has_volatile;
+            if (!seen)
+                plain++;
+            seen = true;
             add_token();
         } else if (is_simple_type_keyword(k)) {
+            plain++;
             bool alone = !facts.has_defining_type_specifier &&
                          (k == StandardKeyword::Signed ||
                           k == StandardKeyword::Unsigned);
@@ -1007,6 +1034,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                     return 0;
                 facts.type_region = last_type_region;
                 facts.has_defining_type_specifier = true;
+                if (c == NameClass::Type && position == specifier + 1)
+                    plain++;
             } else if (c == NameClass::Unknown && unknown_names_are_types &&
                        !at(PreprocessingOpOrPunc::Less, length) &&
                        !at(PreprocessingOpOrPunc::ColonColon, length)) {
@@ -1201,7 +1230,10 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
         kind = SyntaxKind::DefiningTypeSpecifierSeq;
     if (facts.type_specifier_seq)
         kind = SyntaxKind::TypeSpecifierSeq;
-    facts.node = finish_node(kind, mark, first);
+    bool all_plain =
+        facts.has_defining_type_specifier && plain == pending.size() - mark;
+    facts.node = finish_node(kind, mark, first,
+                             SyntaxFacts().with(SyntaxFact::Plain, all_plain));
     return facts.node;
 }
 
@@ -1422,7 +1454,7 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
     /* [dcl.type]/1: a type-specifier-seq (a type-id's) has no
        class-specifier: a '{' after its elaborated-type-specifier is the
        next production's */
-    bool final_ = name && at_word("final") &&
+    bool final_ = name && (at_word("final") || at_word("__final")) &&
                   (at(PreprocessingOpOrPunc::LeftBrace, 1) ||
                    at(PreprocessingOpOrPunc::Colon, 1));
     bool definition = (!facts.type_specifier_seq || facts.definitions_parsed) &&

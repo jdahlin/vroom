@@ -33,6 +33,8 @@ NodeIndex Parser::cast_expression()
     if (!nesting_within_limit("an expression nested no deeper than this "
                               "implementation's limit"))
         return 0;
+    if (at_plain_operand())
+        return plain_operand();
     if (!at(PreprocessingOpOrPunc::LeftParenthesis))
         return unary_expression();
     size_t mark = begin_node();

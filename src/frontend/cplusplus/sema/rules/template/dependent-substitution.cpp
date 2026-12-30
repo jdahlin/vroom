@@ -488,7 +488,10 @@ Substitution::dependent(Expression pattern,
             written == DependentConstruct::BracedSubobject)
             kind = InitializedEntity::Kind::Base;
         InitializedEntity entity{.kind = kind, .place = at};
-        if (written == DependentConstruct::Cast) {
+        /* (T{args}'s destructor is potentially invoked, [class.dtor]/15) */
+        if (written == DependentConstruct::Cast ||
+            (written == DependentConstruct::Braced &&
+             pattern.is_written_object())) {
             entity.kind = InitializedEntity::Kind::Temporary;
             entity.cast = cast_spelling(WrittenCast::Functional);
         }
@@ -614,6 +617,19 @@ Substitution::dependent(Expression pattern,
                 return declared.failure();
             found = *declared;
         }
+        /* (... and to that of the body around a generic lambda, whose call
+           operator is instantiated apart from it) */
+        ScratchFrame<Declaration> around(context.scratch);
+        bool instantiated = false;
+        for (Declaration d : found) {
+            auto instance = Optional<Declaration>();
+            if (!of_block && d.as_function())
+                instance = instance_around(d);
+            instantiated = instantiated || instance.has_value();
+            around.append(instance.value_or(d));
+        }
+        if (instantiated)
+            found = context.found_together(around.span());
         /* [temp.dep.type]/5: a member of the current instantiation: the
            specialization's */
         /* (the class the name was looked up in: the member's own, or a

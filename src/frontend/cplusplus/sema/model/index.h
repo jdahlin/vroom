@@ -14,6 +14,7 @@ namespace cplusplus::sema
 template <typename Tag> inline constexpr bool made_in_runs = false;
 
 template <typename I, typename Record> class Table;
+template <typename I> class Handle;
 class DeclarationDetail;
 class TypeInterner;
 struct TemplateArgument;
@@ -65,6 +66,7 @@ template <typename Tag> class Index
     friend class ConstantAddress;
     friend class SourceLocationRules;
     template <typename T> friend class cplusplus::Optional;
+    template <typename I> friend class Handle;
     /* the record at position of its table; the last position is none's
        (the number would wrap to 0) */
     static constexpr Index at(uint32_t position)

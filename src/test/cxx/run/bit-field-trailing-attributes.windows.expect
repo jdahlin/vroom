@@ -1,0 +1,10 @@
+vtest-expect exit=0
+Plain 12 4: 00 00 00 00 ff ff ff 3f 01 00 00 00
+Packed 9 1: 00 ff ff ff 3f 01 00 00 00
+Before 9 1: 00 ff ff ff 3f 01 00 00 00
+Both 6 2: 00 00 ff ff ff 3f
+Aligned 8 4: 00 00 00 00 0f 00 00 00
+Unnamed 6 1: 00 00 00 00 00 07
+Two 4 1: 11 00 00 00
+0 1 -3
+12 5 1

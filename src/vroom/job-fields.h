@@ -283,7 +283,7 @@ void fields_visit(V &visitor, const CodegenSettings &settings)
                  code_model, thread_local_model, floating, debug, stack_guard,
                  branches, patchable_entry, frame_size_limit, freestanding,
                  builtins, builtins_disabled, function_alignment,
-                 function_sections, data_sections, jump_tables,
+                 function_sections, data_sections, at_link_time, jump_tables,
                  constants_merged, pointers_wrap, functions_instrumented,
                  variables_zeroed, strict_alignment, general_registers_only,
                  red_zone, array_bounds_checked, failed_check_traps,
@@ -308,6 +308,7 @@ void fields_visit(V &visitor, const CodegenSettings &settings)
     visitor(Effect::AfterHeaders, function_alignment);
     visitor(Effect::AfterHeaders, function_sections);
     visitor(Effect::AfterHeaders, data_sections);
+    visitor(Effect::AfterHeaders, at_link_time);
     visitor(Effect::AfterHeaders, jump_tables);
     visitor(Effect::AfterHeaders, constants_merged);
     visitor(Effect::AfterHeaders, pointers_wrap);
@@ -399,11 +400,12 @@ template <class V> void fields_visit(V &visitor, const CxxInspection &options)
 
 template <class V> void fields_visit(V &visitor, const VirInspection &options)
 {
-    const auto &[verified, allocation_checked, dumped, dumped_after, stops,
-                 functions_reported, loops_reported, statistics, passes,
+    const auto &[verified, reread, allocation_checked, dumped, dumped_after,
+                 stops, functions_reported, loops_reported, statistics, passes,
                  pass_limit, limited_function, limited_listed, compares, probes,
                  edits_mapped, mapped_function] = options;
     visitor(Effect::Everything, verified);
+    visitor(Effect::Everything, reread);
     visitor(Effect::Everything, allocation_checked);
     visitor(Effect::Everything, dumped);
     visitor(Effect::Everything, dumped_after);

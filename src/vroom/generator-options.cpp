@@ -65,6 +65,7 @@ static cc::VirAids vir_aids(const VirInspection &asked, int listing,
     else if (asked.compares == CompareMerging::None)
         compares = cc::CcCcmpNone;
     return {.verify = asked.verified,
+            .reread = asked.reread,
             .dump = asked.dumped,
             .report = asked.functions_reported,
             .no_check = !asked.allocation_checked,
@@ -150,8 +151,7 @@ static void c_errors_allow(const CompileJob &job, cc::Options &options)
     }
 }
 
-/* the kernel's error() calls that folding left are dropped */
-static bool is_kernel(const CompileJob &job)
+bool is_kernel(const CompileJob &job)
 {
     for (const MacroAction &action : job.preprocessor.actions)
         if (action.kind == MacroActionKind::Define &&

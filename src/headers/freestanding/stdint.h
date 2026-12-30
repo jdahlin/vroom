@@ -1,5 +1,5 @@
-/* vcc's <stdint.h> for the freestanding targets, from the predefined macros. */
-#if defined(__APPLE__) && __STDC_HOSTED__ && __has_include_next(<stdint.h>)
+/* vcc's <stdint.h> (C23 7.22), from the predefined macros. */
+#if !defined(_WIN32) && __STDC_HOSTED__ && __has_include_next(<stdint.h>)
 /* (as clang's: a hosted program's types are the C library's) */
 #include_next <stdint.h>
 #elif !defined(_VCC_STDINT_H)

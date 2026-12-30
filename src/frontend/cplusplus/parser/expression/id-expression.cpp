@@ -197,10 +197,7 @@ bool Parser::same_template_id_token(const SpecializationRegion &r, TokenIndex a,
         if (mine && theirs && mine->head == theirs->head)
             return mine->index == theirs->index;
     }
-    OwnedBuffer x, y;
-    tokens.spelling(a, x.get());
-    tokens.spelling(b, y.get());
-    return x.size() == y.size() && !memcmp(x.data(), y.data(), x.size());
+    return tokens.same_spelling(a, b);
 }
 
 /* whether the template-id at b is the one specialization r was defined with */
@@ -796,6 +793,14 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
     }
     size_t mark = begin_node();
     TokenIndex first = position;
+    /* [stmt.ambig]: T(f<0>()); declares nothing, no template being
+       specialized in a block ([temp.expl.spec]/2): an expression */
+    if (block_scope && facts.parenthesized && at_identifier() &&
+        at(PreprocessingOpOrPunc::Less, 1) && !explicit_declaration)
+        if (unsigned end = angle_group_end(1);
+            end && !at(PreprocessingOpOrPunc::ColonColon, end))
+            return expected("a declarator-id that is no template-id",
+                            "dcl.meaning");
     ScopeIndex scope = 0;
     bool known = false;
     /* [class.qual]/2: C::C, with no type before it */

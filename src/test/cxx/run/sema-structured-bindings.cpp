@@ -1,6 +1,6 @@
 /* [dcl.struct.bind]: arrays, tuple-like classes and data members bound, by
    value and by reference, in templates and constant evaluation */
-typedef unsigned long size_t;
+typedef decltype(sizeof 0) size_t;
 namespace std { template <class T> struct tuple_size; template <size_t I, class T> struct tuple_element;
  }
 struct P { int a; double b; char c; };

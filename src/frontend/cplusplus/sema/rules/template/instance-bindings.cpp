@@ -43,6 +43,13 @@ Optional<Variable> Substitution::enclosing_instance(Variable pattern) const
        nothing) */
     if (!named_uncaptured(pattern) && context.within.unevaluated == 0)
         return none_value;
+    if (auto instance = instance_around(pattern))
+        return instance->as_variable();
+    return none_value;
+}
+
+Optional<Declaration> Substitution::instance_around(Declaration pattern) const
+{
     Optional<Function> function = context.scope().function();
     while (function) {
         if (auto instance = context.local_instance(pattern, *function))

@@ -517,6 +517,13 @@ Optional<SpecializationIndex> Expression::overload_arguments() const
         .overloads.arguments;
 }
 
+bool Expression::overloads_of_object() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::OverloadSet)
+        .overloads.of_object;
+}
+
 bool Expression::overload_address() const
 {
     return home->expressions[slot]
@@ -807,10 +814,10 @@ bool Expression::is_value_dependent() const
         break;
     }
     /* /1: "if any subexpression is value-dependent" */
-    bool dependent = false;
     for (Expression operand : operands())
-        dependent = dependent || operand.is_value_dependent();
-    return dependent;
+        if (operand.is_value_dependent())
+            return true;
+    return false;
 }
 
 bool Expression::is_implicit_construction() const
@@ -1568,7 +1575,7 @@ RefQualifier Function::ref_qualifier() const
     return record().parameters.object_ref;
 }
 
-SymbolAttributes Declaration::symbol_attributes() const
+Optional<const SymbolAttributes &> Declaration::kept_attributes() const
 {
     const DeclarationDetail &detail = home->declarations[slot].detail;
     Optional<SymbolAttributesIndex> asked;
@@ -1589,16 +1596,46 @@ SymbolAttributes Declaration::symbol_attributes() const
     else if (kind() == DeclarationKind::Template)
         asked = home->templates[detail.template_record()].attributes;
     if (!asked)
-        return {};
+        return none_value;
     return home->symbol_attributes[*asked];
+}
+
+SymbolAttributes Declaration::symbol_attributes() const
+{
+    if (auto kept = kept_attributes())
+        return *kept;
+    return {};
 }
 
 bool Declaration::asks(SymbolRequest request) const
 {
-    bool asked = symbol_attributes().asks(request);
+    if (auto own = kept_attributes(); own && own->asks(request))
+        return true;
     if (auto from = instantiated_from())
-        asked = asked || from->symbol_attributes().asks(request);
-    return asked;
+        if (auto theirs = from->kept_attributes())
+            return theirs->asks(request);
+    return false;
+}
+
+bool Declaration::is_plain_variable() const
+{
+    if (kind() != DeclarationKind::Variable &&
+        kind() != DeclarationKind::DataMember)
+        return false;
+    const Storage::VariableRecord &record =
+        home->variables[home->declarations[slot].detail.variable_record()];
+    return !record.symbol && !record.instantiated_from &&
+           !record.specialization;
+}
+
+bool Declaration::is_plain_function() const
+{
+    if (kind() != DeclarationKind::Function)
+        return false;
+    const Storage::FunctionRecord &record =
+        home->functions[home->declarations[slot].detail.function_record()];
+    return !record.instantiated_from && !record.specialization &&
+           (!record.rare || !home->rare_functions[*record.rare].symbol);
 }
 
 Optional<Name> Declaration::unavailable_message() const
@@ -1610,14 +1647,23 @@ Optional<Name> Declaration::unavailable_message() const
     return message;
 }
 
+/* `advice`, of what is made from `of`, with that of `of` itself */
+static void add_own_advice(UseAdvice &advice, Declaration of)
+{
+    auto kept = of.kept_attributes();
+    if (!kept)
+        return;
+    const UseAdvice nearer = advice;
+    advice = kept->advice;
+    advice.merge(nearer);
+}
+
 UseAdvice Declaration::use_advice() const
 {
     UseAdvice advice;
     Optional<Declaration> from = *this;
     while (from) {
-        UseAdvice nearer = advice;
-        advice = from->symbol_attributes().advice;
-        advice.merge(nearer);
+        add_own_advice(advice, *from);
         /* ([impl.clang]: an explicit specialization of a class or variable
            template has its own alone) */
         Optional<Specialization> made;
@@ -1635,9 +1681,7 @@ UseAdvice Declaration::use_advice() const
         Optional<Declaration> pattern;
         if (made) {
             /* (a template declared and not defined has its own) */
-            nearer = advice;
-            advice = Declaration(made->of()).symbol_attributes().advice;
-            advice.merge(nearer);
+            add_own_advice(advice, made->of());
             pattern = made->of().pattern();
         }
         if (!pattern)
@@ -2678,6 +2722,15 @@ Optional<uint32_t> Template::first_pack() const
         i++;
     }
     return none_value;
+}
+
+ClassKey Template::declared_key() const
+{
+    Template first = origin();
+    if (auto declared = first.pattern())
+        if (auto c = declared->as_class())
+            return c->key();
+    return template_record(*home, first.slot).key;
 }
 
 bool Template::is_concept() const
@@ -4795,15 +4848,30 @@ uint32_t Type::matrix_columns() const
     return home->compound_types[*stored_.compound_record()].bound;
 }
 
+/* the form of a vector type whose size is known */
+static constexpr CompoundKind compound_kind(VectorKind kind)
+{
+    switch (kind) {
+    case VectorKind::Extended:
+        return CompoundKind::ExtendedVector;
+    case VectorKind::Neon:
+        return CompoundKind::NeonVector;
+    case VectorKind::NeonPolynomial:
+        return CompoundKind::NeonPolynomialVector;
+    case VectorKind::Gnu:
+        break;
+    }
+    return CompoundKind::Vector;
+}
+
 Type Type::vector_of(Storage &storage, Type element, uint32_t lanes,
-                     bool extended)
+                     VectorKind kind)
 {
     VCHECK(!element.home || element.home == &storage);
-    CompoundKind kind = CompoundKind::Vector;
-    if (extended)
-        kind = CompoundKind::ExtendedVector;
-    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
-        .kind = kind, .element = element.stored_, .bound = lanes});
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = compound_kind(kind),
+                           .element = element.stored_,
+                           .bound = lanes});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -4861,6 +4929,8 @@ Optional<VectorType> Type::compound_as_vector() const
         return none_value;
     CompoundKind kind = home->compound_types[*record].kind;
     if (kind != CompoundKind::Vector && kind != CompoundKind::ExtendedVector &&
+        kind != CompoundKind::NeonVector &&
+        kind != CompoundKind::NeonPolynomialVector &&
         kind != CompoundKind::DependentVector &&
         kind != CompoundKind::DependentExtendedVector)
         return none_value;
@@ -4882,12 +4952,25 @@ uint32_t VectorType::lanes() const
     return vector.home->compound_types[*vector.stored_.compound_record()].bound;
 }
 
+VectorKind VectorType::kind() const
+{
+    switch (
+        vector.home->compound_types[*vector.stored_.compound_record()].kind) {
+    case CompoundKind::ExtendedVector:
+    case CompoundKind::DependentExtendedVector:
+        return VectorKind::Extended;
+    case CompoundKind::NeonVector:
+        return VectorKind::Neon;
+    case CompoundKind::NeonPolynomialVector:
+        return VectorKind::NeonPolynomial;
+    default:
+        return VectorKind::Gnu;
+    }
+}
+
 bool VectorType::is_extended() const
 {
-    CompoundKind kind =
-        vector.home->compound_types[*vector.stored_.compound_record()].kind;
-    return kind == CompoundKind::ExtendedVector ||
-           kind == CompoundKind::DependentExtendedVector;
+    return kind() == VectorKind::Extended;
 }
 
 bool VectorType::has_dependent_size() const

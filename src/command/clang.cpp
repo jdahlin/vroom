@@ -264,6 +264,9 @@ static void machine_check(Reading &reading, std::string_view triple)
                            {"unsupported argument '", model.name,
                             "' to option '-mcmodel=' for target '", triple,
                             "'"});
+    if (vroom::link_time_possible(reading.toolchain().target))
+        reading.unimplemented.words[static_cast<size_t>(
+            Unimplemented::LinkTimeOptimization)] = {};
     /* (the entry's room is made on x86-64) */
     if (is_a64 && reading.settings().patchable_entry.count)
         reading.unimplemented

@@ -171,6 +171,8 @@ struct Object {
     const char *archive; /* it is a member of, or null */
     const uint8_t *file_bytes;
     size_t size;
+    uint64_t ordinal; /* PendingMember::ordinal */
+    bool is_made;     /* PendingMember::is_made */
     const ld::ElfSectionHeader *section_headers;
     uint32_t section_header_count;
     const ld::ElfSymbol *symbols;
@@ -313,11 +315,24 @@ struct MergeSection {
 };
 
 /* an archive member or object waiting to be loaded (input-mapping.c) */
+/* the native object made of the unit in the input with this ordinal (link-units.cpp) */
+struct MadeUnit {
+    uint64_t ordinal;
+    uint8_t *object; /* malloc'ed */
+    size_t size;
+    bool is_needed; /* LinkUnit::is_taken_from */
+};
+
 struct PendingMember {
     const char *path;
     const char *archive; /* it is a member of, or null */
     const uint8_t *file_bytes;
     size_t size;
+    uint64_t
+        ordinal; /* the input's place, and the member's in it (pending_number) */
+    bool is_needed; /* an archive's, in the link whatever refers to it */
+    bool
+        is_made; /* of a unit: what nothing reaches of it is dropped (section-gc.cpp) */
 };
 using PendingMemberVector = ld::Vector<ld::PendingMember>;
 
@@ -584,7 +599,7 @@ struct Layout {
     /* TLS: arm64 variant 1, tp = the PT_TLS start - alignup(16, p_align);
 	   x86-64 variant 2, tp at the block's end; tprel = va - tls_thread_pointer */
     bool has_tls;       /* the output has a PT_TLS */
-    uint64_t tls_start; /* x86: the PT_TLS start (dtpoff) */
+    uint64_t tls_start; /* the PT_TLS start (dtpoff) */
     uint64_t tls_thread_pointer;
 };
 
@@ -872,7 +887,7 @@ struct DynIfunc {
 /* Per-link x86-64 executable dynamic sections and import bookkeeping. */
 struct DynamicExecutable {
     bool dynexe, deflayout;
-    bool shlib; /* -shared without a script (x86-64): dynexe's machinery,
+    bool shlib; /* -shared without a script: dynexe's machinery,
                  * exported definitions preemptible */
     uint64_t image_base;
     uint32_t def_nph;
@@ -902,6 +917,9 @@ struct Context {
     FILE *out; /* standard output of the link */
     bool
         finished; /* the arguments asked for nothing to link (--version): exit status 0 */
+    bool
+        restarts; /* units were compiled: the link starts again with made_units */
+    common::vector<ld::MadeUnit> *made_units; /* the link's, over its starts */
     ld::DsoState dso;
     ld::Options options;
     ld::DynamicExecutable dyn;
@@ -982,9 +1000,7 @@ inline constexpr auto DT_VERDEFNUM = 0x6ffffffdu;
 
 /* ---- process-wide state (defined in the file named) ---- */
 
-extern bool keep_mappings; /* region.c */
-extern int thread_count;   /* thread-pool.c */
-extern bool standalone;    /* thread-pool.c */
+extern int thread_count; /* thread-pool.c */
 extern const common::IndexedTable<uint8_t, 256>
     script_character_classes; /* script-lexer.c */
 
@@ -1050,7 +1066,9 @@ enum class DynRelocKind {
     Irelative,
     TpOffset, /* a TLS symbol's offset from the thread pointer */
     DtpMod,   /* a TLS module's id */
-    DtpOff    /* a TLS symbol's offset in its module's block */
+    DtpOff,   /* a TLS symbol's offset in its module's block */
+    TlsDesc   /* arm64: a function that gives a TLS symbol's offset from the
+                 thread pointer, and its argument (two slots) */
 };
 uint32_t dyn_reloc_type(ld::Context *ctx, ld::DynRelocKind kind);
 /* a general-dynamic TLS pair of global G is filled by name (two dynamic relocations) */
@@ -1242,6 +1260,27 @@ void a64_ld_relocation_target_classify(ld::Context *ctx,
                                              const ld::Object *o,
                                              uint32_t symidx,
                                              ld::RelocationTarget *t);
+/* how an arm64 relocation accesses a thread-local variable */
+enum class TlsAccess : uint8_t { None, LocalExec, InitialExec, Descriptor };
+inline TlsAccess a64_ld_tls_access(uint32_t type)
+{
+    switch (type) {
+    case ld::RAarch64TlsleAddTprelHi12:
+    case ld::RAarch64TlsleAddTprelLo12:
+    case ld::RAarch64TlsleAddTprelLo12Nc:
+        return TlsAccess::LocalExec;
+    case ld::RAarch64TlsieAdrGottprelPage21:
+    case ld::RAarch64TlsieLd64GottprelLo12Nc:
+        return TlsAccess::InitialExec;
+    case ld::RAarch64TlsdescAdrPage21:
+    case ld::RAarch64TlsdescLd64Lo12:
+    case ld::RAarch64TlsdescAddLo12:
+    case ld::RAarch64TlsdescCall:
+        return TlsAccess::Descriptor;
+    default:
+        return TlsAccess::None;
+    }
+}
 void a64_ld_relocation_scan(void *arg, size_t i);
 /* arch/a64/ld/thunk-creation.cpp */
 bool a64_ld_thunks_create(ld::Context *ctx, int pass);
@@ -1382,6 +1421,10 @@ void start_stop_symbols_define(ld::Context *ctx);
 /* link-run.c */
 int link_run(ld::Context *ctx, int argc, char **argv);
 int link_run(ld::Context *ctx, const LinkRequest &request);
+/* link-units.cpp: the units among the resolved objects compiled into made_units; false: none, or an error */
+bool units_replace(ld::Context *ctx);
+/* the ordinals of what input `input` added to `pending` from `from` on, and the native objects made of its units */
+void pending_number(ld::Context *ctx, uint32_t input, uint32_t from);
 /* relocatable-link.c */
 int relocatable_link(ld::Context *ctx);
 /* macho-probe.c */

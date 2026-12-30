@@ -127,6 +127,21 @@ void resource_directory()
     CHECK(!contains("messages", "error"));
 }
 
+/* arm64 Linux has our <arm_neon.h>, not an installed clang's, which is written for clang's own builtins */
+void arm_headers()
+{
+    FILE *source = open_here("neon.c", "w");
+    CHECK(source != nullptr);
+    if (!source)
+        return;
+    fputs("#include <arm_acle.h>\n", source);
+    fclose(source);
+    CHECK(run({"--target=aarch64-linux-gnu", "--sysroot=.", "-ffreestanding",
+               "-M", "neon.c"}) == 0);
+    CHECK(contains("out", "headers/arm_acle.h"));
+    remove_here("neon.c");
+}
+
 void several_inputs()
 {
     CHECK(run({LINUX, "-c", "a.c", "b.c"}) == 0);
@@ -618,7 +633,6 @@ void unimplemented_options()
          "warning: -fsanitize=thread is not implemented yet: nothing is checked"},
         {"-fsanitize=undefined", "-fno-sanitize=undefined,bounds",
          "warning: -fsanitize=undefined is not implemented yet: nothing is checked"},
-        {"-flto=thin", "-fno-lto", "warning: -flto=thin is not implemented yet"},
         {"-fopenmp", "-fno-openmp", "warning: -fopenmp is not implemented yet"},
         {"-ftrapv", "-fno-trapv", "warning: -ftrapv is not implemented yet"},
         {"-fprofile-use=x", "-fno-profile-use",
@@ -649,15 +663,15 @@ void unimplemented_options()
                "-fsanitize-trap", "a.c"}) == 0);
     CHECK(contains("messages", "only array bounds are checked"));
 
-    CHECK(run({LINUX, "-c", "-flto", "-Werror", "a.c"}) != 0);
-    CHECK(run({LINUX, "-c", "-flto", "-Werror",
+    CHECK(run({LINUX, "-c", "-fopenmp", "-Werror", "a.c"}) != 0);
+    CHECK(run({LINUX, "-c", "-fopenmp", "-Werror",
                "-Wno-unused-command-line-argument", "a.c"}) == 0);
     /* -Qunused-arguments is clang's way to have none of them, errors neither */
     for (const char *error : {"-Wall", "-Werror", "-Werror=unused-command-line-argument"}) {
-        CHECK(run({LINUX, "-c", error, "-Qunused-arguments", "-flto", "-fsanitize=address,bounds", "a.c"}) == 0);
+        CHECK(run({LINUX, "-c", error, "-Qunused-arguments", "-fopenmp", "-fsanitize=address,bounds", "a.c"}) == 0);
         CHECK(!contains("messages", "warning"));
     }
-    CHECK(run({LINUX, "-c", "-Werror=unused-command-line-argument", "-flto", "a.c"}) != 0);
+    CHECK(run({LINUX, "-c", "-Werror=unused-command-line-argument", "-fopenmp", "a.c"}) != 0);
     /* C's alone: C++ has no randomize_layout, and its projects ask for the
        analysis of locks with -Werror */
     for (const char *option : {"-frandomize-layout-seed=1", "-frandomize-layout-seed-file=x", "-Wthread-safety", "-Wthread-safety-analysis"}) {
@@ -817,6 +831,7 @@ int main(int argc, char **argv)
     write_text("c.s", "\t.globl in_c\nin_c:\n\tnop\n");
     write_text("wrong.c", "int wrong( {\n");
     resource_directory();
+    arm_headers();
     several_inputs();
     targets();
     missing_values();

@@ -94,6 +94,7 @@ struct Host {
     const char *
         native_triple; /* the target of programs that run here: triple, or "x86_64-pc-windows-msvc" on Windows */
     const char *dynamic_linker; /* the program interpreter the images name */
+    const char *loader_file; /* ... where it is here, for a link against it */
     char *
         qemu; /* VTEST_QEMU: qemu-aarch64 that runs the images of an arm64 target on another CPU, else null */
     char *sysroot;        /* its -L: the cross C library */
@@ -138,7 +139,9 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root,
 extern const char *
     expect_arch; /* the target's CPU where its expectations may differ from x86-64's (NAME.aarch64.expect,
                     NAME.wasm32.expect, NAME.wasm64.expect): "aarch64", "wasm32", "wasm64"; null on x86-64 */
-extern const char *expect_os; /* "darwin" on macOS (NAME.darwin.expect) */
+extern const char
+    *expect_os; /* "darwin" on macOS (NAME.darwin.expect), "windows" on
+                                 Windows */
 /* the C runtime files of this host's target (x86-64 or arm64) */
 bool host_has_native_runtime(const Host &h);
 /* a C program built for this host runs here: Linux with its C runtime files, or Windows with LIB set */
