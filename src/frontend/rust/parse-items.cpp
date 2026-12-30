@@ -1331,8 +1331,9 @@ void Parser::attribute(Attributes &given)
     } else if (unit.is_named(name, "rustc_legacy_const_generics")) {
         expect(TokenKind::LeftParenthesis);
         while (!at(TokenKind::RightParenthesis)) {
-            given.constant_arguments |= uint32_t{1}
-                                        << (current.literal->value & 31);
+            given.constant_arguments |=
+                uint32_t{1}
+                << (static_cast<uint32_t>(current.literal->value) & 31);
             expect(TokenKind::Integer);
             if (!take(TokenKind::Comma))
                 break;
