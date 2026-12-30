@@ -26,7 +26,6 @@
 #include <bit>
 
 #include "../vir-internal.h"
-#include "common/span.h"
 #include "vir/alias.h"
 #include "vir/pass.h"
 
@@ -67,14 +66,25 @@ bool masked_operand(const vir::Function *f, const vir::Insn &in, uint32_t *v,
 struct Demand {
     vir::Function *f = nullptr;
     uint32_t *bytes = nullptr;
-    bool raised = false;
+    /* (in the array demanded_bytes_run fills later)
+       the values that are read for more than when what they read was last looked at, a stack:
+       for each the one below it, End at the bottom, 0 for one not in it */
+    uint32_t *below = nullptr;
+    uint32_t top = End;
+    uint32_t at = 0; /* the first instruction looked at so far */
+    static constexpr uint32_t End = vir::BLOCK_NONE;
 
     void raise(uint32_t v, uint32_t n)
     {
         if (bytes[v] >= n)
             return;
         bytes[v] = n;
-        raised = true;
+        /* (one before `at` is looked at anyway, but a parameter's jumps may be behind) */
+        if (v < f->constant_count || below[v] ||
+            (v < at && f->insns[v].op != vir::Op::Bparam))
+            return;
+        below[v] = top;
+        top = v;
     }
 
     /* what in, read for n bytes, reads of its operands; false: all of each */
@@ -178,25 +188,37 @@ struct Demand {
             raise(*p, EveryByte);
     }
 
-    /* false: the blocks have no order (a bad function) */
-    bool compute()
+    void compute()
     {
-        vir::Context *x = vir::context_get();
-        uint32_t *off = x->bs[0], *order = x->bs[1];
-
-        if (!vir::successors_build(f, off, x->sc))
-            return false;
-        vir::blocks_postorder(f, off, x->sc, order, x->bs[2], x->bs[3]);
         memset(bytes, 0, f->insn_count * sizeof *bytes);
-        do {
-            raised = false;
-            for (const uint32_t b : common::vspan(order, f->block_count)) {
-                const vir::Block &k = f->blocks[b];
-                for (uint32_t i = k.first + k.insn_count; i-- > k.first;)
-                    of(i);
-            }
-        } while (raised);
-        return true;
+        memset(below, 0, f->insn_count * sizeof *below);
+        for (uint32_t i = f->insn_count; i-- > f->constant_count;) {
+            at = i;
+            of(i);
+        }
+        while (top != End) {
+            const uint32_t v = top;
+
+            top = below[v];
+            below[v] = 0;
+            if (f->insns[v].op == vir::Op::Bparam)
+                of_parameter(v);
+            else
+                of(v);
+        }
+    }
+
+    /* what the jumps to block parameter v's block pass for it */
+    void of_parameter(uint32_t v)
+    {
+        const vir::Block &k = f->blocks[vir::block_holding(f, v)];
+
+        for (uint32_t j = 0; j < k.predecessor_count; j++) {
+            const vir::Insn &jump = f->insns[vir::block_terminator(
+                f, f->extra[k.predecessor_first + j])];
+            if (jump.op == vir::Op::Br)
+                raise(f->extra[jump.c + (v - k.first)], bytes[v]);
+        }
     }
 
     /* the operand that i, an extension or a mask, equals in the bytes that are read, or i */
@@ -243,11 +265,12 @@ bool may_be_marked_no_wrap(vir::Op op)
 bool demanded_bytes_run(vir::Function *f, vir::PassContext *ctx)
 {
     uint32_t *same = vir::context_get()->auxiliary;
-    Demand demand = {.f = f, .bytes = f->scratch};
+    Demand demand = {.f = f, .bytes = f->scratch, .below = same};
     uint64_t changes = 0;
 
-    if (!demand.compute())
+    if (!vir::cfg_build(f))
         return false;
+    demand.compute();
     for (uint32_t i = 0; i < f->constant_count; i++)
         same[i] = i;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
