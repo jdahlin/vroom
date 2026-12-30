@@ -412,7 +412,8 @@ struct CodegenSettings {
     bool function_sections = false;
     bool data_sections = false;
     bool jump_tables = true;
-    bool constants_merged = false;       /* also objects that must differ */
+    bool constants_merged = false; /* also objects that must differ */
+    bool pointers_wrap = false;    /* address arithmetic may leave its object */
     bool functions_instrumented = false; /* __cyg_profile_func_enter */
     bool variables_zeroed = false;       /* those without an initializer */
     bool strict_alignment = false;       /* no unaligned access is made */

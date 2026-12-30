@@ -268,6 +268,7 @@ cc::Options generator_options(const CompileJob &job,
         codegen.optimizations.has(Optimization::SiblingCalls) ? 1 : -1;
     options.omit_frame_pointer = target.is_x64() && !codegen.frame_pointer;
     options.wrapv = codegen.signed_overflow == SignedOverflow::Wraps;
+    options.pointers_wrap = options.wrapv || codegen.settings.pointers_wrap;
     options.finite_loops = codegen.finite_loops;
     options.fast_math = is_fast_math(codegen);
     options.fp_environment =

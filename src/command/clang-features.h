@@ -574,6 +574,9 @@ static constexpr OptionTable features(
                     relocation<vroom::Relocation::PositionIndependentExecutable,
                                false>),
         Row::toggle("wrapv", signed_overflow, "Signed overflow wraps"),
+        Row::toggle("wrapv-pointer",
+                    toggle<&R::settings, &CodegenSettings::pointers_wrap>,
+                    "Address arithmetic wraps"),
         one_of<&R::settings, &CodegenSettings::visibility, visibilities>(
             "visibility", "KIND", "Which symbols a shared library shows"),
         Row::toggle(
@@ -702,6 +705,8 @@ static constexpr OptionTable features(
                     optimization<Optimization::SlpVectorize>),
         Row::toggle("unroll-loops", optimization<Optimization::UnrollLoops>,
                     "Run several rounds of a loop at a time"),
+        /* (clang has it, off, and does nothing to be seen with it) */
+        Row::toggle("loop-interchange", nullptr),
         Row::toggle("hoist-loop-constants",
                     optimization<Optimization::HoistLoopConstants>),
         Row::toggle("address-clone", optimization<Optimization::AddressClone>),
@@ -755,6 +760,7 @@ static constexpr OptionTable features(
             "openmp",
             not_implemented_one_of<Unimplemented::OpenMp, openmp_runtimes>)
             .or_off(),
+        Row::toggle("openmp-simd", not_implemented<Unimplemented::OpenMp>),
         Row::equals("sanitize-coverage",
                     not_implemented<Unimplemented::BlockCoverage>),
         Row::equals("no-sanitize-coverage",

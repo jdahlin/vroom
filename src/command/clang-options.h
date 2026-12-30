@@ -566,6 +566,8 @@ static constexpr OptionTable options(
                     "DIR", "Use the GCC in DIR: .../lib/gcc/TRIPLE/VERSION")
             .two_dashes(),
 
+        Row::joined_or_separate("B", append<&R::prefixes>, "DIR",
+                                "Look for startup files in DIR first"),
         Row::separate("arch", text<&R::architecture_word>, "PROCESSOR",
                       "macOS: arm64 or x86_64"),
         Row::equals_or_separate("working-directory", working_directory, "DIR",
@@ -729,6 +731,7 @@ static constexpr OptionTable options(
             .either_dash(),
         /* (gcc's knobs; clang takes the option and has none of them) */
         Row::equals_or_separate("param", gcc_parameter).two_dashes(),
+        Row::equals("specs", gcc_parameter).either_dash(),
         Row::separate("serialize-diagnostics",
                       not_implemented<Unimplemented::SerializedDiagnostics>)
             .two_dashes(),

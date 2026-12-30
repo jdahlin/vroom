@@ -55,6 +55,8 @@ struct ToolchainRequest {
        them, never guessed from the program's path */
     std::string_view resource_directory;
     std::string_view gcc_directory; /* this GCC; empty: the newest */
+    /* where startup files are looked for before the system's places (-B) */
+    common::VspanRange<const std::string_view> prefixes;
     /* a macOS SDK to use without a sysroot, if there is such a directory */
     std::string_view sdk_directory;
     WindowsPlaces windows;
@@ -90,6 +92,12 @@ struct SystemDirectory {
     IncludeDirectory directory;
 };
 
+/* a startup file that is not where the others are */
+struct StartupFile {
+    std::string_view name; /* "crt1.o" */
+    std::string_view path;
+};
+
 enum class CxxLibrary : uint8_t { Libstdcxx, Libcxx, Microsoft };
 [[nodiscard]] CxxLibrary cxx_library_default(const Target &target);
 
@@ -106,6 +114,9 @@ struct Toolchain {
     common::Owned<common::vector<SystemDirectory>> headers;
     common::Owned<common::vector<std::string_view>> library_directories;
     std::string_view startup_directory; /* crt1.o and its like */
+    /* the request's prefixes, and what is there in place of the system's */
+    common::VspanRange<const std::string_view> prefixes;
+    common::Owned<common::vector<StartupFile>> startup_files;
     /* WebAssembly's, where they have names of their own; else empty */
     std::string_view command_start, reactor_start;
     std::string_view compiler_directory; /* crtbegin.o, libgcc */

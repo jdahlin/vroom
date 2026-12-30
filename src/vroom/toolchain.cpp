@@ -99,10 +99,32 @@ static ToolchainRequest request_copy(const ToolchainRequest &request,
           &copy.sdk_directory, &copy.windows.kits})
         *text = storage.text_copy(*text);
     for (auto *texts :
-         {&copy.windows.visual_studios, &copy.windows.program_files,
-          &copy.windows.include_directories, &copy.windows.library_directories})
+         {&copy.prefixes, &copy.windows.visual_studios,
+          &copy.windows.program_files, &copy.windows.include_directories,
+          &copy.windows.library_directories})
         *texts = texts_copy(*texts, storage);
     return copy;
+}
+
+/* the startup files of all systems that have any */
+static constexpr auto startup_names = std::to_array<std::string_view>(
+    {"crt1.o", "Scrt1.o", "rcrt1.o", "crti.o", "crtn.o", "crtbegin.o",
+     "crtbeginS.o", "crtbeginT.o", "crtend.o", "crtendS.o", "crt2.o",
+     "dllcrt2.o"});
+
+static void startup_files_place(Search &search, Toolchain &found)
+{
+    if (found.prefixes.empty())
+        return;
+    for (const std::string_view name : startup_names) {
+        for (const std::string_view prefix : found.prefixes) {
+            const std::string_view path = search.join({prefix, "/", name});
+            if (!search.exists(path))
+                continue;
+            found.startup_files.push_back({.name = name, .path = path});
+            break;
+        }
+    }
 }
 
 Result<Toolchain> toolchain_find(const ToolchainRequest &its_request,
@@ -149,6 +171,8 @@ Result<Toolchain> toolchain_find(const ToolchainRequest &its_request,
         search.compiler_headers(request.resource_directory);
         break;
     }
+    found.prefixes = request.prefixes;
+    startup_files_place(search, found);
     usual_headers_make(found);
     found.dependencies = files.dependencies_take();
     return result;
@@ -306,7 +330,7 @@ Result<RuntimeInputs> toolchain_runtime(const Toolchain &toolchain,
         result.status = Status::Failed;
         return result;
     }
-    RuntimeList list(result.value, storage);
+    RuntimeList list(toolchain, result.value, storage);
     switch (toolchain.target.system) {
     case System::Linux:
         linux_runtime(toolchain, link, use, library, list);

@@ -8,8 +8,8 @@
 #include <string.h>
 
 #include "common/vector.h"
+#include "path.h"
 #include "port/file.h"
-#include "port/path.h"
 #include "vroom/storage.h"
 
 namespace vroom
@@ -49,10 +49,7 @@ static Pending pending_make(std::string_view directory, const OutputFile &file,
 {
     static std::atomic<unsigned> sequence;
     Pending pending = {.file = &file};
-    const std::string_view path = storage.text_copy(file.path);
-    pending.path = path.data();
-    if (!directory.empty() && !port::path_is_absolute(pending.path))
-        pending.path = storage.text_join({directory, "/", path}).data();
+    pending.path = path_in(directory, file.path, storage);
     port::FileStat found{};
     if (!port::path_stat(pending.path, &found) &&
         !port::mode_is_regular(found.st_mode))

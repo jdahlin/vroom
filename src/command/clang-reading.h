@@ -166,6 +166,7 @@ struct Reading : CommandReading {
     List<vroom::MacroAction> macros;
     List<vroom::IncludeDirectory> directories;
     List<std::string_view> embed_directories;
+    List<std::string_view> prefixes; /* -B */
     List<vroom::ModuleSource> modules;
     List<vroom::PathPrefix> shown_prefixes;
     List<std::string_view> builtins_disabled;

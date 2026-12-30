@@ -9,6 +9,7 @@
 
 #include <string_view>
 
+#include "port/fd.h"
 #include "port/file.h"
 #include "port/path.h"
 #include "vroom/storage.h"
@@ -16,11 +17,13 @@
 namespace vroom
 {
 
-/* whether it means the same file in every directory: "/x", "C:/x" */
+/* whether it means the same file in every directory: "/x", "C:/x", and the
+   device NUL, which is in none */
 inline bool path_is_whole(std::string_view path)
 {
-    return !path.empty() && (port::path_is_separator(path[0]) ||
-                             (path.size() > 1 && path[1] == ':'));
+    return !path.empty() &&
+           (port::path_is_separator(path[0]) ||
+            (path.size() > 1 && path[1] == ':') || path == port::NULL_DEVICE);
 }
 
 /* `path` of a job in `directory` as the host's calls take it: whole, with a NUL

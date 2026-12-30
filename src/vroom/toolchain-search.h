@@ -110,8 +110,8 @@ void wasm_find(const ToolchainRequest &request, Search &search,
 class RuntimeList
 {
   public:
-    RuntimeList(RuntimeInputs &to, Storage &strings)
-        : inputs(to), storage(strings)
+    RuntimeList(const Toolchain &from, RuntimeInputs &to, Storage &strings)
+        : toolchain(from), inputs(to), storage(strings)
     {
     }
     void start(std::string_view directory, std::string_view name)
@@ -137,10 +137,14 @@ class RuntimeList
   private:
     std::string_view path(std::string_view directory, std::string_view name)
     {
+        for (const StartupFile &file : toolchain.startup_files)
+            if (file.name == name)
+                return file.path;
         return directory.empty() ? name
                                  : storage.text_join({directory, "/", name});
     }
 
+    const Toolchain &toolchain;
     RuntimeInputs &inputs;
     Storage &storage;
 };

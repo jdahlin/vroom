@@ -113,9 +113,11 @@ const Toolchain *Session::toolchain_share(const Invocation &invocation,
                                           Diagnostics &diagnostics)
 {
     const ToolchainRequest &request = invocation.toolchain;
-    const bool in_directory = is_relative(request.sysroot) ||
-                              is_relative(request.resource_directory) ||
-                              is_relative(request.gcc_directory);
+    bool in_directory = is_relative(request.sysroot) ||
+                        is_relative(request.resource_directory) ||
+                        is_relative(request.gcc_directory);
+    for (const std::string_view prefix : request.prefixes)
+        in_directory = in_directory || is_relative(prefix);
     const uint64_t key = toolchain_key(
         request, in_directory ? invocation.directory : std::string_view());
     /* held while it is looked for: others would look for the same one */

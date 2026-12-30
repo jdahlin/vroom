@@ -416,6 +416,7 @@ static std::string_view toolchain_finish(Reading &reading,
     toolchain.target.triple = triple;
     toolchain.target.features =
         storage.array_copy<std::string_view>(reading.cpu_features);
+    toolchain.prefixes = storage.array_copy<std::string_view>(reading.prefixes);
     places_read(reading, line);
     return triple;
 }
@@ -529,7 +530,9 @@ ParsedCommand parse(const CommandLine &line)
     command.triple = command.storage.text_copy(triple);
     if (reading.question) {
         command_ask(reading, *reading.question, triple);
-        std::get<Query>(command.request).is_told = is_told;
+        /* (std::get can throw, and libc++'s way to is not linked everywhere) */
+        if (auto *query = std::get_if<Query>(&command.request))
+            query->is_told = is_told;
     } else {
         environment_read(reading, line);
         finish(reading, triple, given);

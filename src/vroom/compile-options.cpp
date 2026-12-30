@@ -310,11 +310,10 @@ static void language_set(const CompileJob &job, const CompileTarget &target,
             options.cxx_dialect |= pp::CxxDialectNoRtti;
         if (target.is_x64())
             options.x86_features = &target.features;
-    } else {
+    } else if (const auto *assembler =
+                   std::get_if<AssemblerOptions>(&job.source.language)) {
         options.asm_mode = 1;
-        const auto &assembler =
-            *std::get_if<AssemblerOptions>(&job.source.language);
-        options.split_dollars = !assembler.dollar_in_identifiers;
+        options.split_dollars = !assembler->dollar_in_identifiers;
     }
     options.trigraphs = family && *family->trigraphs;
     options.unsigned_char =

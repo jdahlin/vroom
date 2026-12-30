@@ -54,13 +54,17 @@ void file_path_print(const vroom::Toolchain &toolchain, std::string_view name,
                      vroom::Files &files, common::Buffer &text)
 {
     vroom::Storage storage;
-    for (const std::string_view directory : toolchain.library_directories) {
-        const std::string_view path = storage.text_join({directory, "/", name});
-        if (files.exists(path)) {
-            add(text, {path, "\n"});
-            return;
+    for (const auto &directories :
+         {toolchain.prefixes, common::VspanRange<const std::string_view>(
+                                  toolchain.library_directories)})
+        for (const std::string_view directory : directories) {
+            const std::string_view path =
+                storage.text_join({directory, "/", name});
+            if (files.exists(path)) {
+                add(text, {path, "\n"});
+                return;
+            }
         }
-    }
     add(text, {name, "\n"});
 }
 

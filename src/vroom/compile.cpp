@@ -109,6 +109,7 @@ struct Compile {
     bool precompiles;
     uint32_t threads = 1;         /* the code generator's */
     bool replays_headers = false; /* SessionOptions::replays_headers */
+    bool is_last = false;         /* CompileRun::is_last */
     CompileTarget target;
     Storage storage;
 
@@ -594,11 +595,12 @@ static uint64_t file_digest(Compile &compile, const char *path)
         path == std::string_view(source_name(compile.job, compile.storage)))
         return common::digest_xxh3(compile.source.text, compile.source.size);
     if (!compile.is_rust()) {
-        /* the bytes that the unit had, which the lexer keeps */
+        /* the bytes that the unit had, which the lexer keeps, or reads
+           again where it gave them back */
         const std::string_view name = path;
         List<char> padded;
         const std::string_view directory = compile.job.place.directory;
-        if (!port::path_is_absolute(path) && !directory.empty()) {
+        if (!path_is_whole(path) && !directory.empty()) {
             padded.append_range(directory);
             padded.push_back('/');
         }
@@ -606,7 +608,7 @@ static uint64_t file_digest(Compile &compile, const char *path)
         const size_t size = padded.size();
         padded.resize(size + 16);
         if (const lex::File *file = lex::file_get(padded.data(), size);
-            file && !file->text_lost)
+            file && lex::file_bytes_need(file))
             return common::digest_xxh3(file->src, file->size);
     }
     port::MappedFile mapping;
@@ -749,10 +751,12 @@ static Status unit_finish(Compile &compile, Ended ended, const StopFlag *stop,
        lexer may have no room to read them) */
     if (status == Status::InternalError || status == Status::SystemFailed)
         return status;
-    ended = guarded(dependencies_collect, compile, shared_is_whole);
-    if (ended != Ended::ByReturn)
-        return ended == Ended::ByBug ? Status::InternalError
-                                     : Status::SystemFailed;
+    if (!compile.is_last || compile.precompiles) {
+        ended = guarded(dependencies_collect, compile, shared_is_whole);
+        if (ended != Ended::ByReturn)
+            return ended == Ended::ByBug ? Status::InternalError
+                                         : Status::SystemFailed;
+    }
     if (status == Status::Ok && stop_requested(stop))
         return Status::Cancelled;
     if (status == Status::Ok && makes_text(compile.job) && !compile.has_main) {
@@ -861,6 +865,7 @@ CompileResult compile_run(const CompileJob &job, const CompileRun &how,
     Compile compile(job, result);
     compile.threads = std::max(how.threads, 1u);
     compile.replays_headers = how.replays_headers;
+    compile.is_last = how.is_last;
     /* (the front end's word for it is the process's; only read where it is as
        it should be: other threads may compile then) */
     /* (it then gives the tokens' memory back early, which a module unit's

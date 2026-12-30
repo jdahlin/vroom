@@ -274,10 +274,10 @@ void fields_visit(V &visitor, const CodegenSettings &settings)
                  code_model, thread_local_model, floating, debug, stack_guard,
                  branches, patchable_entry, frame_size_limit, freestanding,
                  builtins, builtins_disabled, function_sections, data_sections,
-                 jump_tables, constants_merged, functions_instrumented,
-                 variables_zeroed, strict_alignment, general_registers_only,
-                 red_zone, array_bounds_checked, failed_check_traps,
-                 wasm_exceptions] = settings;
+                 jump_tables, constants_merged, pointers_wrap,
+                 functions_instrumented, variables_zeroed, strict_alignment,
+                 general_registers_only, red_zone, array_bounds_checked,
+                 failed_check_traps, wasm_exceptions] = settings;
     /* Everything: what a predefined macro or a builtin tells a header of, as
        __OPTIMIZE__ and __STDC_HOSTED__ do */
     visitor(Effect::Everything, level);
@@ -299,6 +299,7 @@ void fields_visit(V &visitor, const CodegenSettings &settings)
     visitor(Effect::AfterHeaders, data_sections);
     visitor(Effect::AfterHeaders, jump_tables);
     visitor(Effect::AfterHeaders, constants_merged);
+    visitor(Effect::AfterHeaders, pointers_wrap);
     visitor(Effect::AfterHeaders, functions_instrumented);
     visitor(Effect::AfterHeaders, variables_zeroed);
     visitor(Effect::Everything, strict_alignment);
@@ -478,7 +479,7 @@ template <class V> void fields_visit(V &visitor, const WindowsPlaces &places)
 template <class V>
 void fields_visit(V &visitor, const ToolchainRequest &request)
 {
-    const auto &[target, sysroot, resource_directory, gcc_directory,
+    const auto &[target, sysroot, resource_directory, gcc_directory, prefixes,
                  sdk_directory, windows] = request;
     /* (the same files serve every processor of an architecture) */
     visitor(Effect::Everything, target.architecture);
@@ -488,6 +489,7 @@ void fields_visit(V &visitor, const ToolchainRequest &request)
     visitor(Effect::Everything, sysroot);
     visitor(Effect::Everything, resource_directory);
     visitor(Effect::Everything, gcc_directory);
+    visitor(Effect::Everything, prefixes);
     visitor(Effect::Everything, sdk_directory);
     visitor(Effect::Everything, windows);
 }

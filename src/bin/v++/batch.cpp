@@ -60,7 +60,7 @@ static void job_run(void *context, size_t index)
         words.push_back(tokens);
     } else {
         words.push_back("-o");
-        words.push_back("/dev/null");
+        words.push_back(port::NULL_DEVICE);
     }
     while (!rest.empty())
         words.push_back(part_take(rest, '\x1f'));
@@ -125,7 +125,7 @@ int batch_run(const command::CommandLine &line)
         batch.jobs.push_back(part_take(text, '\n'));
     batch.statuses.resize(batch.jobs.size());
 
-    const int nowhere = port::file_open_write("/dev/null");
+    const int nowhere = port::file_open_write(port::NULL_DEVICE);
     batch.streams = {.output = batch.compares && shows_messages ? 1 : nowhere,
                      .error = shows_messages ? 2 : nowhere};
     port::task_budget_set(threads);

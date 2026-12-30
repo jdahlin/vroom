@@ -18,12 +18,14 @@
 namespace vroom
 {
 
-/* how, not what: none of these changes the result */
+/* how, not what: none of these changes what the job makes */
 struct CompileRun {
     const StopFlag *stop = nullptr;
     uint32_t threads = 0;         /* for the code generator; 0: one */
     bool replays_headers = false; /* SessionOptions::replays_headers */
-    bool is_last = false; /* the process compiles nothing beside or after it */
+    /* the process compiles nothing beside or after it: nobody will ask what
+       the result depends on, and it does not say */
+    bool is_last = false;
 };
 
 /* `shared_is_whole` becomes false when a bug of ours was met while something

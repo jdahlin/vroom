@@ -288,6 +288,29 @@ void chooses_a_gcc()
           "or the one that was asked for");
 }
 
+/* -B: a startup file there is linked in place of the system's, the others stay */
+void looks_in_prefixes_first()
+{
+    const Machine machine("/usr/lib/gcc/x86_64-linux-gnu/14/crtbegin.o "
+                          "/usr/lib/x86_64-linux-gnu/crt1.o "
+                          "/mine/crt1.o /other/crt1.o /other/crti.o");
+    vroom::Files files(machine.source());
+    const std::array<std::string_view, 2> prefixes = {"/mine", "/other"};
+    const vroom::Result<vroom::Toolchain> found =
+        vroom::toolchain_find({.prefixes = prefixes}, files);
+    vroom::Storage storage;
+    const vroom::Result<vroom::RuntimeInputs> runtime =
+        vroom::toolchain_runtime(found.value,
+                                 {.kind = vroom::LinkOutput::Executable}, {},
+                                 vroom::CxxLibrary::Libstdcxx, storage);
+    const auto &before = runtime.value.before;
+    check(before.size() == 3 && before[0].text == "/mine/crt1.o" &&
+              before[1].text == "/other/crti.o" &&
+              before[2].text ==
+                  "/usr/lib/gcc/x86_64-linux-gnu/14/crtbegin.o",
+          "startup files come from the first prefix that has them");
+}
+
 /* what build systems read, as clang writes it */
 void says_where_it_looks()
 {
@@ -571,6 +594,7 @@ int main(int argc, char **argv)
     finds_what_clang_finds();
     leaves_out_headers();
     chooses_a_gcc();
+    looks_in_prefixes_first();
     says_where_it_looks();
     says_what_is_missing();
     knows_c_libraries();

@@ -763,6 +763,7 @@ struct Options : cc::ParseOptions {
         optimize; /* what the level and the -f options turn on (CC_OPTIMIZATIONS) */
     cc::VirAids vir_aid; /* -fvir-*: the developer's aids */
     int wrapv; /* -fwrapv, -fno-strict-overflow: signed overflow wraps (VIR sets no nsw) */
+    int pointers_wrap; /* -fwrapv-pointer, -fwrapv: so does an address */
     /* a loop whose condition is not constant may be taken to end (C11, C++; -f[no-]finite-loops) */
     int finite_loops;
     int sections; /* 1 -ffunction-sections, 2 -fdata-sections (ELF) */
