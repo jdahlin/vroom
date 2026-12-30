@@ -1,0 +1,4 @@
+wasm_musttail.c:5:20: warning: unknown attribute 'musttail' ignored [-Wunknown-attributes]
+    5 |     __attribute__((musttail)) return callee(value);
+      |                    ^~~~~~~~
+1 warning generated.

@@ -334,7 +334,7 @@ inline constexpr auto attribute_names = std::to_array<AttributeName>({
     {.name = "modular_format", .targets = 127, .spellings = 53},
     {.name = "ms_abi", .targets = 127, .spellings = 43},
     {.name = "ms_struct", .targets = 127, .spellings = 43},
-    {.name = "musttail", .targets = 79, .spellings = 53},
+    {.name = "musttail", .targets = 127, .spellings = 53},
     {.name = "naked", .targets = 127, .spellings = 43},
     {.name = "near", .targets = 0, .spellings = 32},
     {.name = "neon_polyvector_type", .targets = 127, .spellings = 53},
@@ -713,6 +713,10 @@ constexpr int64_t attribute_answer(AttributeQuery query,
         return 0;
     }
     if (!attribute_is_known(spelling, name, target))
+        return 0;
+    /* (WebAssembly, targets 4 and 5: clang says yes with -mtail-call alone;
+       the attribute is known without it too) */
+    if (name == "musttail" && (target == 4 || target == 5))
         return 0;
     if (name == "external_source_symbol")
         return 20230206;

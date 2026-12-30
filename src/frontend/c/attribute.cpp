@@ -11,6 +11,7 @@ module;
 #include <stdlib.h>
 #include <string.h>
 #include <string_view>
+#include "arch/wasm/features.h"
 #include "common/attributes.h"
 #include "frontend/edit-distance.h"
 #include "frontend/attribute-names.h"
@@ -339,6 +340,10 @@ static const auto attribute_scopes =
 static bool attribute_is_known(cc::Context *c, int scope, std::string_view s)
 {
     s = frontend::attribute_normalized(s);
+    /* (WebAssembly has tail calls with -mtail-call) */
+    if (s == "musttail" && pp::target_is_wasm(c->o->target) &&
+        !(c->o->wasm_features & ::wasm::FeatureTailCall))
+        return false;
     if (!scope)
         return frontend::attribute_answer(frontend::AttributeQuery::C, s,
                                           c->o->target) != 0;
