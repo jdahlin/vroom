@@ -44,10 +44,14 @@ enum class Unimplemented : uint8_t {
     SignalingNans,
     LayoutSeed,
     LockAnalysis,
-    BlockCoverage /* the last one */
+    BlockCoverage,
+    CompressedDebug,
+    SplitStack,
+    OptimizationRecord,
+    OptimizationRemarks /* the last one */
 };
 inline constexpr size_t unimplemented_count =
-    static_cast<size_t>(Unimplemented::BlockCoverage) + 1;
+    static_cast<size_t>(Unimplemented::OptimizationRemarks) + 1;
 
 /* what happens in place of what was asked, by Unimplemented */
 inline constexpr std::array<std::string_view, unimplemented_count>
@@ -75,7 +79,11 @@ inline constexpr std::array<std::string_view, unimplemented_count>
                              "signaling NaNs are taken as quiet ones",
                              "structures keep the order they are written in",
                              "no locks are checked",
-                             "no coverage is recorded"};
+                             "no coverage is recorded",
+                             "debug information is not compressed",
+                             "the stack is one piece",
+                             "no record is written",
+                             "no optimization is reported"};
 static_assert(!unimplemented_effects.back().empty());
 
 /* -fsanitize='s names, but for array-bounds, which is implemented */

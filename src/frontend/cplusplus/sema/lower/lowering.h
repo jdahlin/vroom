@@ -1192,6 +1192,10 @@ class Lowering
     OwnedArray<ThreadGuard> thread_guards;
     void initialize_static(Variable v, Symbol object, bool initialize_it,
                            codegen::gen::FunctionBuilder &b);
+    bool at_exit_alone(bool thread) const;
+    void guard_first(codegen::gen::Value guard, codegen::gen::Label mine,
+                     codegen::gen::Label made,
+                     codegen::gen::FunctionBuilder &b);
     void guard_acquire(codegen::gen::Value guard, codegen::gen::Label mine,
                        codegen::gen::Label made,
                        codegen::gen::FunctionBuilder &b);

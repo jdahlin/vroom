@@ -61,7 +61,8 @@ enum class Question : uint8_t {
     SearchDirectories,
     ProgramPath, /* of the tool Query::subject */
     FilePath,    /* of Query::subject in the library directories */
-    ResourceDirectory
+    ResourceDirectory,
+    RuntimeDirectory /* where the target's compiler runtime is */
 };
 
 /* A question with what its answer follows from: the command's options hold for

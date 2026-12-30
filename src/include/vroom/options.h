@@ -83,6 +83,11 @@ struct CFamilyOptions {
     std::optional<bool> declspec;            /* __declspec is a keyword */
     std::optional<bool> blocks;              /* ^{ } */
     bool dollar_in_identifiers = true;
+    /* an enumeration takes no more bytes than its values need */
+    bool short_enumerations = false;
+    /* no member is aligned to more bytes, where no #pragma pack says it; 0: as
+       its type has it */
+    uint8_t packing = 0;
     /* which last arrays of a record have no known bound: 0 any, 1 [], [0] and
        [1], 2 [] and [0], 3 [] alone */
     uint8_t flexible_array_strictness = 0;
@@ -126,7 +131,15 @@ struct CxxOptions {
     /* a template's errors are found though nothing instantiates it */
     bool uninstantiated_templates_checked = false;
     bool address_field_padding = false; /* room between members to poison */
-    bool new_checked = false; /* any allocation function may return null */
+    bool new_checked = false;   /* any allocation function may return null */
+    bool access_checked = true; /* private is an error to others */
+    /* a returned variable is the result, where the standard only allows it */
+    bool copies_elided = true;
+    /* two threads may come to a local static variable at once */
+    bool statics_thread_safe = true;
+    /* destructors at exit are the library's they are in, and run when it is
+       unloaded (__cxa_atexit); else they are all atexit's */
+    bool exit_destructors_by_library = true;
     /* implementation limits ([implimits]); clang's */
     uint32_t template_depth = 1024;
     uint32_t constexpr_depth = 512;
@@ -215,6 +228,7 @@ enum class IncludeKind : uint8_t {
     User,
     System,     /* warnings are off in its files */
     SystemC,    /* ... and what they declare is extern "C" in C++ */
+    SystemCxx,  /* ... for C++ alone, behind the others */
     SystemLast, /* after the toolchain's own */
     Framework,
     SystemFramework
@@ -261,6 +275,9 @@ struct PreprocessorOptions {
     common::VspanRange<const PathPrefix> shown_prefixes; /* the last wins */
     PrecompiledHeader precompiled;
     MacroListing macro_listing = MacroListing::None;
+    /* a header that is not there is no error, but a dependency by the name it
+       was asked for: something will make it */
+    bool missing_headers_taken = false;
     bool includes_listed = false;         /* each header read, by its depth */
     bool skipped_includes_listed = false; /* ... and each its guard skips */
     bool predefined_macros = true;
@@ -409,6 +426,9 @@ struct CodegenSettings {
     bool builtins = true;      /* ... nor has one otherwise */
     /* functions without one, by name */
     common::VspanRange<const std::string_view> builtins_disabled;
+    /* a function begins at a multiple of so many bytes, a power of 2, or of the
+       target's own if that is more */
+    uint32_t function_alignment = 0;
     bool function_sections = false;
     bool data_sections = false;
     bool jump_tables = true;

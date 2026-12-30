@@ -75,7 +75,15 @@ source_headers(const Invocation &invocation, const SourceInput &source,
     HeaderUse use = invocation.headers;
     use.cxx_library =
         use.cxx_library && std::holds_alternative<CxxOptions>(source.language);
-    return toolchain_headers(toolchain, use, library, storage);
+    const auto own = invocation.cxx_library_directories;
+    if (own.empty() || !use.cxx_library || !use.c_library)
+        return toolchain_headers(toolchain, use, library, storage);
+    use.cxx_library = false;
+    common::Owned<common::vector<IncludeDirectory>> all;
+    for (const std::string_view path : own)
+        all.push_back({.kind = IncludeKind::System, .path = path});
+    all.append_range(toolchain_headers(toolchain, use, library, storage));
+    return storage.array_copy<IncludeDirectory>(all);
 }
 
 /* a compile of the plan writes this file */

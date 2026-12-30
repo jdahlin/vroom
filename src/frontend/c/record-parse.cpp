@@ -540,7 +540,7 @@ void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after, uint32_t loc)
 
         if (fixed) {
             best = cc::ast_type_unqualified(fixed);
-        } else if (after->packed) {
+        } else if (after->packed || c->o->short_enums) {
             if (mn < 0) {
                 if (mn >= INT8_MIN && mx <= INT8_MAX) {
                     best = cc::type_basic(cc::AstTypeSignedChar);

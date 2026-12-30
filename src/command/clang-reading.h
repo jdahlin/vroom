@@ -165,6 +165,10 @@ struct Reading : CommandReading {
     List<vroom::RustLint> rust_lints;
     List<vroom::MacroAction> macros;
     List<vroom::IncludeDirectory> directories;
+    /* -iwithprefix, -iwithprefixbefore: DIR behind the -iprefix so far */
+    std::string_view include_prefix;
+    List<vroom::IncludeDirectory> prefixed_directories;
+    List<std::string_view> cxx_library_directories; /* -stdlib++-isystem */
     List<std::string_view> embed_directories;
     List<std::string_view> prefixes; /* -B */
     List<vroom::ModuleSource> modules;
@@ -184,12 +188,19 @@ struct Reading : CommandReading {
     UnimplementedOptions unimplemented;
     List<std::string_view> ignored_optimizations;
     List<std::string_view> unused_words;
-    bool unused_quiet = false;            /* -Qunused-arguments */
+    bool unused_quiet = false; /* -Qunused-arguments */
+    /* --start-no-unused-arguments: what there was when it came */
+    struct QuietPart {
+        UnimplementedOptions unimplemented;
+        uint32_t optimizations = 0, words = 0;
+    };
+    std::optional<QuietPart> quiet_part;
     List<std::string_view> warning_words; /* the -W words of names */
 
     /* -M and its family */
     bool dependencies_only = false; /* -M, -MM */
     bool depfile_wanted = false;    /* -MD, -MMD */
+    bool missing_headers = false;   /* -MG */
     vroom::OutputOptions depfile;   /* all but `main` */
     List<std::string_view> depfile_targets;
 

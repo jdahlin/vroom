@@ -108,6 +108,8 @@ Checked ClassRules::class_attributes(syntax::ClassSpecifier written,
                                "a class in a region of a layout pragma other "
                                "than #pragma pack");
     effects.symbol.alignment_limit = pragmas.alignment_limit;
+    if (!pragmas.alignment_limit)
+        effects.symbol.alignment_limit = context.packing();
     effects.symbol.displacement = displacement(written);
     SyntaxElement name = written.class_head().identifier();
     if (!name)
