@@ -78,15 +78,13 @@ namespace port
 
 /* Huge pages past the start of a large reservation: one fault for 2 MiB, not
    512 (a 7 MB C file: 4.9 s of CPU without, 4.0 s with).  Not in the first
-   2 MiB, which is all that most of them use of it (from 8 MiB on instead:
-   2% more CPU for SQLite, 3 MB less memory) */
+   8 MiB, which is all that most of them use of it */
 static void *vaddress_map_whole(size_t n)
 {
     void *p = port::memory_map_lazy(n);
 #if defined(__linux__)
-    constexpr size_t small = size_t{2} << 20;
-    constexpr size_t large_reservation = size_t{64} << 20;
-    if (p && n >= large_reservation)
+    constexpr size_t small = size_t{8} << 20;
+    if (p && n >= 8 * small)
         madvise(static_cast<char *>(p) + small, n - small, MADV_HUGEPAGE);
 #endif
     return p;
