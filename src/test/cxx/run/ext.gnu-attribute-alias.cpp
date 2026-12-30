@@ -1,3 +1,4 @@
+//% skip when=os:windows why=it names its targets by their Itanium symbols
 /* cxx-run-requires: os!=darwin */
 /* [ext:gnu_attributes] alias("symbol"): a second name of a function or variable
    defined here, also of one that nothing else uses or that is emitted only
