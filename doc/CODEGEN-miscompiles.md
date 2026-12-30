@@ -80,6 +80,7 @@ Template:
 - **Fix and test**: `InitializationRules::from_prvalue` asks what is initialized.  The test fails without it.
 - **Class**: a rule of complete objects applied to a subobject.
 - **Structure**: whether a prvalue may be made in place is one question, asked with the entity (`from_prvalue`).
+
 ### 2026-12-30 A pure function's call is deleted though it makes the result object: Windows' ABI
 - **Symptom**: `cxx/run/pure-function-objects-in-memory` returned 1 on arm64 Windows at `-O1`: the object a function declared
   `pure` returns was never made.  On x64 Windows the same for a member function.
