@@ -440,8 +440,9 @@ static const char *read_own_option(Unit &unit, std::string_view text,
         OwnedArray<Remapping> all;
         for (const Remapping &r : root.remappings)
             all.push_back(r);
-        all.push_back(
-            {.from = text.substr(0, end), .to = text.substr(end + 1)});
+        const std::string_view from = text.substr(0, end);
+        text.remove_prefix(end + 1);
+        all.push_back({.from = from, .to = text});
         root.remappings = unit.pool.list(all);
         return nullptr;
     }

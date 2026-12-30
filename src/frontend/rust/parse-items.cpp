@@ -814,9 +814,10 @@ static bool is_past(std::string_view since)
     constexpr std::string_view first = "1.";
     if (!since.starts_with(first))
         return false;
+    since.remove_prefix(first.size());
     constexpr uint32_t newest = 97;
     uint32_t minor = 0;
-    for (const char c : since.substr(first.size())) {
+    for (const char c : since) {
         if (c < '0' || c > '9')
             break;
         minor = (minor * 10) + static_cast<uint32_t>(c - '0');

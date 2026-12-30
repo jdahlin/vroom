@@ -405,16 +405,18 @@ Value FunctionLowering::call_llvm(Type *definition, const Value *arguments,
     if (Function *text = written_for(unit, *definition->function))
         if (Type *own = written_llvm(*text, signature, arguments))
             return call_function(own, arguments, into);
-    if (name.starts_with(x86) && b.targets_x86_64())
-        if (const Value made = known_instruction(name.substr(x86.size()),
-                                                 signature, arguments, into);
+    const Row *found = nullptr;
+    if (name.starts_with(x86) && b.targets_x86_64()) {
+        std::string_view instruction = name;
+        instruction.remove_prefix(x86.size());
+        if (const Value made =
+                known_instruction(instruction, signature, arguments, into);
             made.id)
             return made;
-    const Row *found = nullptr;
-    if (name.starts_with(x86) && b.targets_x86_64())
         for (const Row &one : builtins)
-            if (one.name == name.substr(x86.size()))
+            if (one.name == instruction)
                 found = &one;
+    }
     X86Stencil stencil;
     if (found) {
         OwnedArray<InstructionOperand> operands;
