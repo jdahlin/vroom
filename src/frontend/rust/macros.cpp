@@ -225,11 +225,12 @@ Location Transcriber::written(Location at)
 
 void Transcriber::append(const Token &t)
 {
-    /* (one macro can double what it is given at each of its 128 levels) */
-    constexpr uint32_t most_tokens = 1U << 26;
+    /* (one macro can double what it is given at each of its 128 levels: what
+       one call becomes has a limit far below that of all a large crate's) */
+    constexpr uint32_t most_tokens = 1U << 26, most_of_call = 1U << 20;
     if (failed)
         return;
-    if (++unit.tokens_expanded > most_tokens) {
+    if (++unit.tokens_expanded > most_tokens || out.size() >= most_of_call) {
         unit.unsupported(call, "a crate whose macros write this much");
         failed = true;
         return;
