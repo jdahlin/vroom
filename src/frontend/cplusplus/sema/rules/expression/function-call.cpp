@@ -1025,6 +1025,97 @@ Analysed<Expression> ExpressionRules::undeclared_call(const WrittenCall &call,
     return undeclared(call.name, name);
 }
 
+/* [basic.lookup.argdep]/2: whether the entities associated with `type` are
+   those of `region` at most, a class of it without friends or base classes
+   among them: the lookup by arguments finds there what unqualified lookup
+   found */
+static bool associates_only(Type type, Scope region)
+{
+    for (;;) {
+        if (auto pointer = type.as_pointer())
+            type = pointer->pointee();
+        else if (auto array = type.as_array())
+            type = array->element();
+        else
+            break;
+    }
+    if (type.fundamental_type() != FundamentalType::None)
+        return true;
+    auto c = type.as_class();
+    if (!c || !(Declaration(*c).scope() == region) || !c->is_defined() ||
+        c->specialization() || c->is_closure() || c->first_friend())
+        return false;
+    BaseList bases = c->bases();
+    return bases.begin() == bases.end();
+}
+
+/* a parameter's or a return type that a call has nothing to complete,
+   destroy or instantiate for */
+static bool is_plain_passed(Type type)
+{
+    return type.fundamental_type() != FundamentalType::None ||
+           (type.as_pointer() && !type.is_dependent());
+}
+
+/* OPTIMIZATION: [over.match]/3: one function of a namespace, no template, that
+   takes as many arguments, is the one called, whatever the conversions
+   (initializing its parameters does them): most calls of C-like code.  What a
+   template, a class passed by value, an attribute's condition or an
+   unevaluated operand adds is the general path's */
+Optional<Function>
+ExpressionRules::alone_called(const LookupResult &found,
+                              const ScratchFrame<Expression> &arguments)
+{
+    auto entry = found.first_entry();
+    if (!entry || entry->is_using() || context.watch() ||
+        context.early_definitions || context.several_module_units() ||
+        context.within.unevaluated || context.scope().is_templated())
+        return none_value;
+    auto f = found.only_function();
+    if (!f || f->scope().kind() != ScopeKind::Namespace ||
+        f->specialization() || f->instantiated_from() ||
+        f->constexpr_kind() != ConstexprKind::None ||
+        f->has_undeduced_return() || f->trailing_requires_clause() ||
+        f->is_ignored() || f->is_refused() || f->is_deleted() || f->is_main() ||
+        EnableIfRules::has_conditions(*f) || !is_plain_passed(f->return_type()))
+        return none_value;
+    ParameterList parameters = f->parameters();
+    if (arguments.size() != parameters.size() &&
+        (arguments.size() < parameters.size() || !parameters.variadic()))
+        return none_value;
+    for (Parameter parameter : parameters)
+        if (!is_plain_passed(parameter.type))
+            return none_value;
+    for (Expression argument : arguments)
+        if (argument.kind() == ExpressionKind::BracedList ||
+            argument.kind() == ExpressionKind::OverloadSet ||
+            argument.is_type_dependent() ||
+            !associates_only(argument.type(), f->scope()))
+            return none_value;
+    return f;
+}
+
+Analysed<Expression> ExpressionRules::plain_call(const WrittenCall &call,
+                                                 Function f)
+{
+    Location place = context.location(call.name);
+    if (Checked usable = available(context, place, f); !usable)
+        return usable.failure();
+    if (Checked defined = TemplateRules(context).use_called(f, place);
+        !defined && defined.failure().why != Failure::Diagnosed)
+        return defined.failure();
+    ScratchFrame<Type> parameters(context.scratch);
+    for (Parameter parameter : f.parameters())
+        parameters.append(parameter.type);
+    ScratchFrame<ConversionSequence> unranked(context.scratch);
+    ScratchFrame<Expression> converted(context.scratch);
+    auto passed = pass_arguments(call.name, place, parameters, call.arguments,
+                                 call.items, unranked, 0, &converted, f);
+    if (!passed)
+        return passed.failure();
+    return new (context) CallExpression(place, f, converted);
+}
+
 /* [over.call.func]/3: a call of an unqualified name */
 Analysed<Expression> ExpressionRules::unqualified_call(const WrittenCall &call)
 {
@@ -1045,6 +1136,9 @@ Analysed<Expression> ExpressionRules::unqualified_call(const WrittenCall &call)
     if (!looked_up)
         return lost_candidate(call.name, call.arguments, looked_up.failure());
     LookupResult found = *looked_up;
+    if (!call.parenthesized)
+        if (auto f = alone_called(found, call.arguments))
+            return plain_call(call, *f);
     if (found.base_using())
         return dependent_call(context.location(call.written.node),
                               dependent_base_member(call.name, found),

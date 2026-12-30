@@ -277,7 +277,8 @@ void TokenStream::make_more_c(TokenIndex i)
         /* OPTIMIZATION: most tokens are names and punctuators written in the
            source itself, not a macro's, which none of what follows concerns */
         if (kind != lex::LexTokenLeftParen && !pieces[0].expansion &&
-            !last_expansion && !follows_modules) {
+            !last_expansion &&
+            !(follows_modules && modules.follows(pieces[0]))) {
             Token plain;
             if (files.convert_plain(plain, pieces[0]) &&
                 plain.kind != TokenKind::Keyword) {

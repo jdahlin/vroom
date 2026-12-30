@@ -557,6 +557,9 @@ class InitializationRules
     Analysed<Expression> elements_copied(Location at, Type type,
                                          Expression source, uint32_t level,
                                          uint32_t loops);
+    Analysed<Expression> value_read(Expression glvalue);
+    /* the initializer of an arithmetic type from another's value */
+    Analysed<Expression> scalar_value(Type destination, Expression initializer);
     Analysed<Expression> converted_value(Type destination,
                                          Expression initializer);
     Checked pointer_base_conversion(Expression value, Type destination);
@@ -586,7 +589,8 @@ class InitializationRules
     warn_literal_conversion(Type destination, Expression converted);
     /* the walk of check_full_expression: the value of `e` when it is
        known */
-    Optional<ConstantValue> warn_operations(Expression e);
+    /* ... (`wanted`: its value, if it is known, is asked for) */
+    Optional<ConstantValue> warn_operations(Expression e, bool wanted = true);
     [[gnu::cold, gnu::noinline]] void
     warn_fault(Expression binary, const OperationValue &value, bool known_left);
     Context &context;

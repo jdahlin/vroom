@@ -662,6 +662,13 @@ Checked InitializationRules::check_narrowing(Type destination,
 Analysed<Expression>
 InitializationRules::copy_initialize(Type destination, Expression initializer)
 {
+    /* OPTIMIZATION: between arithmetic types only a standard conversion
+       (17.9): what sets of functions, lists, classes and dependent types need
+       is asked of the others */
+    if (destination.is_arithmetic() && initializer.type().is_arithmetic() &&
+        initializer.kind() != ExpressionKind::BracedList &&
+        initializer.kind() != ExpressionKind::OverloadSet)
+        return scalar_value(destination, initializer);
     /* [over.over]/1: the target "can be: an object or reference being
        initialized" */
     if (OverloadedAddress::to_resolve(initializer, destination)) {
@@ -778,12 +785,28 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
         return initializer;
     if (auto c = initializer.type().as_class())
         return class_copy(*c, initializer);
+    return value_read(initializer);
+}
+
+/* a glvalue's value */
+Analysed<Expression> InitializationRules::value_read(Expression glvalue)
+{
     /* (only these two are read through; asked here, the common conversion
        costs one call less) */
-    ExpressionKind kind = initializer.kind();
+    ExpressionKind kind = glvalue.kind();
     if (kind == ExpressionKind::Conditional || kind == ExpressionKind::Comma)
-        return prvalue(initializer);
-    return new (context) LvalueToRvalue{initializer};
+        return prvalue(glvalue);
+    return new (context) LvalueToRvalue{glvalue};
+}
+
+Analysed<Expression> InitializationRules::scalar_value(Type destination,
+                                                       Expression initializer)
+{
+    if (!(initializer.type().unqualified() == destination.unqualified()))
+        return converted_value(destination, initializer);
+    if (initializer.is_prvalue())
+        return initializer;
+    return value_read(initializer);
 }
 
 Analysed<Expression> InitializationRules::array_copied(Location at, Type type,
@@ -1262,13 +1285,13 @@ void InitializationRules::warn_changed_value(Type destination,
     if (converted.conversion() != ConversionKind::Integral ||
         entity.constant_context || context.nesting.discarded)
         return;
-    auto known = constants.evaluate(converted.operand(),
-                                    ConstantExpressionRules::Report::Nothing);
-    if (!known || !*known)
-        return;
     FundamentalType from = converted.operand().type().representation();
     FundamentalType to = converted.type().representation();
     if (context.width(to) >= context.width(from))
+        return;
+    auto known = constants.evaluate(converted.operand(),
+                                    ConstantExpressionRules::Report::Nothing);
+    if (!known || !*known)
         return;
     ConstantValue before = **known;
     ConstantValue after = context.converted_value(before, from, to).value;
@@ -2168,7 +2191,7 @@ void InitializationRules::explain_not_constant(Expression prvalue,
 
 void InitializationRules::check_full_expression(Expression full)
 {
-    (void)warn_operations(full);
+    (void)warn_operations(full, false);
 }
 
 /* OPTIMIZATION: [expr.const]: nothing can know the value of a variable that is
@@ -2188,15 +2211,55 @@ static bool is_never_constant(Declaration named)
    walk is linear in the expression (a variable's initializer is
    evaluate's, whose operations were checked with their own
    full-expression) */
-Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
+Optional<ConstantValue> InitializationRules::warn_operations(Expression e,
+                                                             bool wanted)
 {
+    /* OPTIMIZATION: down through what has no value here to the first
+       operation, and no value found that nobody asks for: most
+       full-expressions have no operation on constants */
+    for (bool deeper = true; deeper;) {
+        switch (e.kind()) {
+        case ExpressionKind::Name:
+            return none_value;
+        case ExpressionKind::Literal:
+            if (!wanted)
+                return none_value;
+            deeper = false;
+            break;
+        case ExpressionKind::LvalueToRvalue: {
+            Expression operand = e.operand();
+            if (operand.kind() != ExpressionKind::Name) {
+                e = operand;
+                wanted = false;
+                break;
+            }
+            if (!wanted)
+                return none_value;
+            deeper = false;
+            break;
+        }
+        case ExpressionKind::Member:
+            e = e.object();
+            wanted = false;
+            break;
+        case ExpressionKind::AddressOf:
+        case ExpressionKind::Indirection:
+        case ExpressionKind::Materialize:
+            e = e.operand();
+            wanted = false;
+            break;
+        default:
+            deeper = false;
+            break;
+        }
+    }
     /* (deeper than the stack allows: no warnings) */
     if (port::stack_guard_low())
         return none_value;
     /* (a vector is no one value) */
     if (e.type().as_vector() || e.type().as_complex()) {
         for (Expression operand : e.operands())
-            (void)warn_operations(operand);
+            (void)warn_operations(operand, false);
         return none_value;
     }
     switch (e.kind()) {
@@ -2241,10 +2304,10 @@ Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
                 return none_value;
             return *value;
         }
-        (void)warn_operations(e.operand());
+        (void)warn_operations(e.operand(), false);
         return none_value;
     case ExpressionKind::Conversion: {
-        auto operand = warn_operations(e.operand());
+        auto operand = warn_operations(e.operand(), wanted);
         if (!operand)
             return none_value;
         switch (e.conversion()) {
@@ -2266,9 +2329,9 @@ Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
         }
     }
     case ExpressionKind::IndirectCall:
-        (void)warn_operations(e.callee());
+        (void)warn_operations(e.callee(), false);
         for (Expression argument : e.arguments())
-            (void)warn_operations(argument);
+            (void)warn_operations(argument, false);
         return none_value;
     case ExpressionKind::Call:
     case ExpressionKind::MemberCall:
@@ -2277,15 +2340,15 @@ Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::BracedList:
     case ExpressionKind::VectorOperation:
         if (e.kind() == ExpressionKind::MemberCall)
-            (void)warn_operations(e.object_pointer());
+            (void)warn_operations(e.object_pointer(), false);
         for (Expression argument : e.arguments())
-            (void)warn_operations(argument);
+            (void)warn_operations(argument, false);
         return none_value;
     case ExpressionKind::New:
     case ExpressionKind::Throw:
     case ExpressionKind::Await:
         for (Expression operand : e.operands())
-            (void)warn_operations(operand);
+            (void)warn_operations(operand, false);
         return none_value;
     case ExpressionKind::TypeId:
     case ExpressionKind::Caught:
@@ -2298,10 +2361,10 @@ Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Materialize:
     case ExpressionKind::Designated:
     case ExpressionKind::BitCast:
-        (void)warn_operations(e.operand());
+        (void)warn_operations(e.operand(), false);
         return none_value;
     case ExpressionKind::Member:
-        (void)warn_operations(e.object());
+        (void)warn_operations(e.object(), false);
         return none_value;
     case ExpressionKind::Name:
     case ExpressionKind::MemberAddress:
@@ -2310,11 +2373,11 @@ Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Assigned:
         return none_value;
     case ExpressionKind::Assignment:
-        (void)warn_operations(e.assigned_object());
-        (void)warn_operations(e.assigned_value());
+        (void)warn_operations(e.assigned_object(), false);
+        (void)warn_operations(e.assigned_value(), false);
         return none_value;
     case ExpressionKind::PostIncrement:
-        (void)warn_operations(e.operand());
+        (void)warn_operations(e.operand(), false);
         return none_value;
     case ExpressionKind::Unary: {
         auto operand = warn_operations(e.operand());
@@ -2358,13 +2421,13 @@ Optional<ConstantValue> InitializationRules::warn_operations(Expression e)
     case ExpressionKind::Comma:
     case ExpressionKind::MemberPointerAccess:
     case ExpressionKind::VectorElement:
-        (void)warn_operations(e.left());
-        (void)warn_operations(e.right());
+        (void)warn_operations(e.left(), false);
+        (void)warn_operations(e.right(), false);
         return none_value;
     case ExpressionKind::Conditional:
-        (void)warn_operations(e.condition());
-        (void)warn_operations(e.if_true());
-        (void)warn_operations(e.if_false());
+        (void)warn_operations(e.condition(), false);
+        (void)warn_operations(e.if_true(), false);
+        (void)warn_operations(e.if_false(), false);
         return none_value;
     }
     return none_value;

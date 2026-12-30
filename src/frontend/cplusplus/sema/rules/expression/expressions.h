@@ -50,6 +50,8 @@ struct MemberLookup {
     /* [temp.arg.explicit]: an instantiation's explicit arguments, a list
        of no template */
     Optional<SpecializationIndex> substituted;
+    /* the whole access, made without the rest of this (plain_member) */
+    Optional<Expression> made;
 };
 
 /* [expr.new]: a new-expression's analysed parts, as written or as an
@@ -995,6 +997,11 @@ class ExpressionRules
     searched_by_template_id(const WrittenCall &call,
                             SyntaxElement template_id) const;
     Analysed<Expression> unqualified_call(const WrittenCall &call);
+    /* the function a call of `found` calls, when it is known without overload
+       resolution, and that call */
+    Optional<Function> alone_called(const LookupResult &found,
+                                    const ScratchFrame<Expression> &arguments);
+    Analysed<Expression> plain_call(const WrittenCall &call, Function f);
     Analysed<Expression> waiting_call(const WrittenCall &call, Name name,
                                       const LookupResult &found);
     Analysed<Expression> undeclared_call(const WrittenCall &call, Name name,
@@ -1025,10 +1032,17 @@ class ExpressionRules
     {
         return dependent_call(context.location(at), callee, arguments);
     }
-    Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
+    /* (`whole`: of an access that is no call's callee, which may be made at
+       once, MemberLookup::made) */
+    Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written,
+                                         bool whole = false);
     Analysed<Qualifier> object_qualifier(NestedNameSpecifier written,
                                          Expression object);
     Analysed<Expression> member_access(PostfixOperationMemberAccess written);
+    /* `object`'s own non-static data member `name`, when nothing else is to be
+       asked of the class */
+    Analysed<Optional<Expression>>
+    plain_member(Location member, Expression object, Name name, bool arrow);
     Expression variable_name(Expression name, Variable variable);
     Expression data_member_access(Location at, Expression object,
                                   DataMember member, bool arrow);
