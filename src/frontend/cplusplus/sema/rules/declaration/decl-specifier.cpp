@@ -345,7 +345,7 @@ Checked DeclarationRules::gnu_attributes(SyntaxElement specifier,
             !checked)
             return checked;
         rest.symbol = rest.symbol.without_alignment();
-        if (rest.symbol == SymbolAttributes() && !rest.mode)
+        if (rest.symbol.asks_nothing() && !rest.mode)
             return done;
     }
     Optional<AttributeEffects &> effects;

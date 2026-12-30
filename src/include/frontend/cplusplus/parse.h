@@ -1154,6 +1154,14 @@ class DeclaredNames
     };
     static constexpr uint32_t answer_count = 2048;
     OwnedArray<Answer> answers;
+    /* the last name asked, the region it was asked from and the number of its
+       answer: a name is asked about several times where it is written */
+    struct Asked {
+        uint32_t name = 0;
+        ScopeIndex from;
+        uint32_t answer = 0;
+    };
+    Asked last_asked;
     uint32_t epoch = 1;
     /* by name: bit 0 = member template, bit 1 = member variable template,
        bit 2 = member class or alias template, bit 3 = member function or
@@ -1833,7 +1841,18 @@ class Parser
 
     /* ---- [dcl.attr.grammar] */
     /* an attribute-specifier starts at tokens[ahead]: [[ or alignas */
-    bool at_attribute_specifier(unsigned ahead = 0);
+    /* OPTIMIZATION: asked wherever an attribute may be, which is nearly
+       never one: most tokens there are a name, a literal or an operator */
+    bool at_attribute_specifier(unsigned ahead = 0)
+    {
+        const Token &t = peek(ahead);
+        if (t.kind == TokenKind::OperatorOrPunctuator)
+            return t.op_or_punc == PreprocessingOpOrPunc::LeftBracket &&
+                   at(PreprocessingOpOrPunc::LeftBracket, ahead + 1);
+        return t.kind == TokenKind::Keyword &&
+               (keyword_of(t) == StandardKeyword::Alignas ||
+                at_gnu_attribute(ahead)); /* [ext.gnu] */
+    }
     /* the lookahead after an attribute-specifier-seq_opt at tokens[ahead],
        its brackets balanced, without parsing it */
     unsigned attribute_specifier_seq_end(unsigned ahead);
@@ -2289,6 +2308,8 @@ class Parser
     /* an id-expression of an expression; member: after . or ->, where the
        name is the object's class's to look up ([basic.lookup.classref]) */
     NodeIndex id_expression(bool member);
+    bool at_plain_operand();
+    NodeIndex plain_operand();
     NodeIndex postfix_expression();
     /* no_type: n is an identifier that names no type (SyntaxFact::Call) */
     NodeIndex postfix_expression_suffixes(size_t mark, TokenIndex first,

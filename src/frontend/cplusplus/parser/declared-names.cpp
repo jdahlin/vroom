@@ -50,6 +50,7 @@ void DeclaredNames::release()
     lookups = {};
     journal = {};
     answers = {};
+    last_asked = {};
     name_states = {};
     member_template_names = {};
     missed = {};
@@ -766,13 +767,28 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
                            static_cast<uint32_t>(ignoring_non_scopes);
     const uint32_t changes = state_of(name).changes;
     ScopeIndex granting = befriended.after;
-    const ScopeIndex from = granting ? current_scope : first_with(name);
-    Answer &answer =
-        answers[common::hash_u64(common::pair_key(name, from.index())) %
-                answer_count];
-    if (answer.name != name || answer.from != from.index() ||
-        answer.changes != changes || answer.epoch != epoch ||
-        answer.flags != flags || answer.granting != granting) {
+    /* (a declaration of the name, or a region searched with another, since
+       it was last asked may have changed where the search starts) */
+    const auto holds = [&](const Answer &a) {
+        return a.name == name && a.changes == changes && a.epoch == epoch &&
+               a.flags == flags && a.granting == granting;
+    };
+    const bool again = last_asked.name == name &&
+                       last_asked.from == current_scope &&
+                       holds(answers[last_asked.answer]);
+    ScopeIndex from = current_scope;
+    if (!again) {
+        if (!granting)
+            from = first_with(name);
+        last_asked = {
+            .name = name,
+            .from = current_scope,
+            .answer = static_cast<uint32_t>(
+                common::hash_u64(common::pair_key(name, from.index())) %
+                answer_count)};
+    }
+    Answer &answer = answers[last_asked.answer];
+    if (!again && (answer.from != from.index() || !holds(answer))) {
         Optional<const Declaration &> d;
         bool concrete = false;
         bool parameters_searched = false;

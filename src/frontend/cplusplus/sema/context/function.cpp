@@ -35,8 +35,8 @@ auto &Function::mutable_rare(Context &context)
 void Declaration::add_symbol_attributes(Context &context,
                                         const SymbolAttributes &added) const
 {
-    if (added == SymbolAttributes() && !added.no_debug.asked &&
-        !added.locks.count && !added.advice.any())
+    if (added.asks_nothing() && !added.no_debug.asked && !added.locks.count &&
+        !added.advice.any())
         return;
     const SymbolAttributes before = symbol_attributes();
     SymbolAttributes merged = before;

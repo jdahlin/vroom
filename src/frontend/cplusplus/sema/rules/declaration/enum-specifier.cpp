@@ -1026,7 +1026,7 @@ EnumerationRules::enumeration_head(const syntax::EnumHeadParts &head,
     others.packed = false;
     others.guid = none_value;
     others.take_back(SymbolRequest::Imported);
-    if (!(others == SymbolAttributes()))
+    if (!others.asks_nothing())
         if (Checked checked = no_effects(context, effects); !checked)
             return checked.failure();
     SymbolAttributes given;

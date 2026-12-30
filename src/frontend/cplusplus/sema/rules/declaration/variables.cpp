@@ -253,7 +253,7 @@ Checked VariableRules::variable_effects(Variable variable,
     /* (its register, where it is an operand of an asm) */
     if (automatic)
         of_symbol.asm_label = none_value;
-    if (automatic && !(of_symbol == SymbolAttributes()))
+    if (automatic && !of_symbol.asks_nothing())
         return no_effects(context, effects);
     if (asked.asks_alignment()) {
         /* (a variably sized array's alignment is its element's) */

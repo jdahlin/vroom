@@ -3071,7 +3071,7 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
         back_end.align(made, asked.alignment);
     if (!visibilities.all_default() && !has_local_symbol(entity))
         entity_visibility(made, entity, asked);
-    if (asked == SymbolAttributes())
+    if (asked.asks_nothing())
         return;
     if (asked.asm_label) {
         size_t length = 0;

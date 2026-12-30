@@ -733,7 +733,7 @@ static void add_symbol_requests(Context &context, Declaration declared,
     asked.visibility = effects.symbol.visibility;
     if (effects.symbol.asks(SymbolRequest::Imported))
         asked.requests = static_cast<uint16_t>(SymbolRequest::Imported);
-    if (!(asked == SymbolAttributes()))
+    if (!asked.asks_nothing())
         declared.add_symbol_attributes(context, asked);
 }
 
@@ -807,7 +807,7 @@ TemplateDeclarationRules::explicit_instantiation(ExplicitInstantiation written)
             /* (of a class's, each member's: not analysed) */
             if (!definition && list)
                 others.take_back(SymbolRequest::Imported);
-            if (!(others == SymbolAttributes())) {
+            if (!others.asks_nothing()) {
                 result = no_effects(context, specifiers.effects);
                 if (!result)
                     return;
@@ -2037,7 +2037,7 @@ Optional<SyntaxElement> TemplateDeclarationRules::sole_class_specifier(
             if (!attributes(context, specifier, AttributeSubject::Declared,
                             effects))
                 return none_value;
-            if (!(effects.symbol.without_alignment() == SymbolAttributes()) ||
+            if (!effects.symbol.without_alignment().asks_nothing() ||
                 effects.vector.at) {
                 (void)no_effects(context, effects);
                 return none_value;
@@ -2179,7 +2179,7 @@ void TemplateDeclarationRules::class_template(
                      .template_attributes(s, s.identifier(), *declared, false,
                                           effects))
                 return;
-            if (!(effects.symbol == SymbolAttributes()))
+            if (!effects.symbol.asks_nothing())
                 (void)no_effects(context, effects);
             declared->add_pragma_visibility(context,
                                             context.location(s.identifier()));

@@ -256,14 +256,6 @@ bool Parser::at_ignored_gnu_attribute_specifier()
  *         [ [ attribute-using-prefix_opt attribute-list ] ]
  *         alignment-specifier
  */
-bool Parser::at_attribute_specifier(unsigned ahead)
-{
-    return (at(PreprocessingOpOrPunc::LeftBracket, ahead) &&
-            at(PreprocessingOpOrPunc::LeftBracket, ahead + 1)) ||
-           at(StandardKeyword::Alignas, ahead) ||
-           at_gnu_attribute(ahead); /* [ext.gnu] */
-}
-
 unsigned Parser::attribute_specifier_seq_end(unsigned ahead)
 {
     while (at_attribute_specifier(ahead)) {

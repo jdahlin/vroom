@@ -996,7 +996,7 @@ FriendRules::friend_class(syntax::ElaboratedClassSpecifier written)
         return checked.failure();
     SymbolAttributes others = effects.symbol.without_visibility();
     others.guid = none_value;
-    if (!(others == SymbolAttributes()) ||
+    if (!others.asks_nothing() ||
         (written.attribute_specifier_seq() &&
          (written.nested_name_specifier() || written.simple_template_id())))
         return context.not_yet(written, "dcl.type.elab",

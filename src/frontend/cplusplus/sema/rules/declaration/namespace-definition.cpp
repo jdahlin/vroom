@@ -50,7 +50,7 @@ void DeclarationRules::named_namespace_definition(
             return;
     SymbolAttributes rest = effects.symbol.without_visibility();
     rest.abi_tag = none_value;
-    if (!(rest == SymbolAttributes()) && !no_effects(context, effects))
+    if (!rest.asks_nothing() && !no_effects(context, effects))
         return;
     auto defined = namespace_named(context, written.identifier(),
                                    syntax::namespace_is_inline(written));
@@ -60,7 +60,7 @@ void DeclarationRules::named_namespace_definition(
     if (!defined->is_inline())
         effects.symbol.abi_tag = none_value;
     /* ([impl.clang]: of the namespace, whichever definition says it) */
-    if (!(effects.symbol == SymbolAttributes()) || effects.symbol.advice.any())
+    if (!effects.symbol.asks_nothing() || effects.symbol.advice.any())
         defined->add_symbol_attributes(context, effects.symbol);
     if (effects.symbol.visibility != SymbolVisibility::Unsaid)
         context.attributed_namespace(written);

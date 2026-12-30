@@ -274,6 +274,18 @@ void TokenStream::make_more_c(TokenIndex i)
         if (pragma_ran) [[unlikely]]
             note_pragma_changes();
         uint8_t kind = pieces[0].token.kind;
+        /* OPTIMIZATION: most tokens are names and punctuators written in the
+           source itself, not a macro's, which none of what follows concerns */
+        if (kind != lex::LexTokenLeftParen && !pieces[0].expansion &&
+            !last_expansion && !follows_modules) {
+            Token plain;
+            if (files.convert_plain(plain, pieces[0]) &&
+                plain.kind != TokenKind::Keyword) {
+                add_c_spelling(pieces.data(), 1);
+                tokens.append(plain);
+                continue;
+            }
+        }
         /* (what a diagnostic asks spelled_in_system_header of) */
         if (kind == lex::LexTokenLeftParen ||
             (kind == lex::LexTokenIdentifier && pieces[0].expansion &&

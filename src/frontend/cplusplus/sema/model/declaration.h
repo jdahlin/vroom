@@ -452,6 +452,8 @@ struct SymbolAttributes {
     /* the attributes of another declaration of the entity added */
     void merge(const SymbolAttributes &other)
     {
+        if (other.is_untouched())
+            return;
         if (other.asm_label)
             asm_label = other.asm_label;
         if (other.section)
@@ -561,9 +563,27 @@ struct SymbolAttributes {
                alias_alignment || empty_bases ||
                displacement != ConstructionDisplacement::Unsaid;
     }
+    /* OPTIMIZATION: whether nothing is asked, as of nearly every declaration.
+       Of one that was only copied from the default the bytes say so; false:
+       something may be asked */
+    inline bool is_untouched() const;
+    inline bool asks_nothing() const;
     friend bool operator==(const SymbolAttributes &,
                            const SymbolAttributes &) = default;
 };
+
+inline constexpr SymbolAttributes no_symbol_attributes{};
+
+inline bool SymbolAttributes::is_untouched() const
+{
+    static_assert(std::is_trivially_copyable_v<SymbolAttributes>);
+    return __builtin_memcmp(this, &no_symbol_attributes, sizeof *this) == 0;
+}
+
+inline bool SymbolAttributes::asks_nothing() const
+{
+    return is_untouched() || *this == no_symbol_attributes;
+}
 
 /* [module.unit]: the parts of a translation unit that say what a declaration
    is attached to and whether it may be exported */

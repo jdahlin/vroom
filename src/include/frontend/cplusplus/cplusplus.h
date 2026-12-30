@@ -808,10 +808,11 @@ class Lexer
     void convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
                       IdentifierTable &table);
 
-  private:
     /* ... where c is a token whose kind alone says what it is; false: not */
     bool convert_plain(Token &out, const pp::CxxToken &c,
                        IdentifierTable &table);
+
+  private:
     Token convert_from(const PreprocessingToken &pp,
                        const SpellingSource &source);
     void convert_from_into(Token &out, const PreprocessingToken &pp,
@@ -1228,6 +1229,10 @@ class SourceFiles
     Token convert(const pp::CxxToken *pieces, size_t count)
     {
         return conversion.lex.convert(pieces, count, identifiers);
+    }
+    bool convert_plain(Token &out, const pp::CxxToken &c)
+    {
+        return conversion.lex.convert_plain(out, c, identifiers);
     }
     void convert_into(Token &out, const pp::CxxToken *pieces, size_t count)
     {

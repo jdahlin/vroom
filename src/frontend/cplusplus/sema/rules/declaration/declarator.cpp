@@ -1170,7 +1170,7 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
         declared->symbol.merge(of_pointer.symbol);
         if (of_pointer.cleanup)
             declared->cleanup = of_pointer.cleanup;
-        if (of_pointer.cleanup || !(of_pointer.symbol == SymbolAttributes()))
+        if (of_pointer.cleanup || !of_pointer.symbol.asks_nothing())
             declared->at = of_pointer.at;
     }
     AttributeEffects::AddressSpace space = of_pointer.take_space();
@@ -2443,8 +2443,8 @@ Checked DeclarationRules::parameter_attributes(WrittenParameter &p)
         (pointer && pointer->pointee() == p.specified) ||
         kept_alias(p.specified, p.made.type, p.alias).bytes)
         p.made.alias_alignment = p.alias.bytes;
-    if (!(p.taken.symbol == SymbolAttributes()) || p.taken.mode ||
-        p.taken.vector.at || p.taken.condition_count || p.taken.diagnose_count)
+    if (!p.taken.symbol.asks_nothing() || p.taken.mode || p.taken.vector.at ||
+        p.taken.condition_count || p.taken.diagnose_count)
         if (Checked checked = no_effects(context, p.taken); !checked)
             return checked;
     if (p.made.object_size && !p.made.type.is_dependent() &&

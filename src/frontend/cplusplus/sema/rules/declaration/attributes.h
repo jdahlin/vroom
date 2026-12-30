@@ -305,8 +305,8 @@ struct AttributeEffects {
     }
     bool asks_nothing_else() const
     {
-        return symbol == SymbolAttributes() && !mode && !vector.at &&
-               !space.at && !cleanup && !property.at && !thread &&
+        return symbol.asks_nothing() && !mode && !vector.at && !space.at &&
+               !cleanup && !property.at && !thread &&
                convention == CallingConvention::Standard;
     }
 

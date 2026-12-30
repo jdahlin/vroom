@@ -415,8 +415,7 @@ void MemberRules::data_member_declarator(
     SymbolAttributes others = asked.without_alignment();
     others.take_back(SymbolRequest::Unavailable);
     others.unavailable_message = none_value;
-    if (!(others == SymbolAttributes()) &&
-        !no_effects(context, meaning.effects))
+    if (!others.asks_nothing() && !no_effects(context, meaning.effects))
         return;
     /* [dcl.spec.auto]/6: "A program that uses a placeholder type in a context not
        explicitly allowed in this subclause is ill-formed." */
@@ -643,7 +642,7 @@ static Checked bit_field_effects(Context &context,
                                   "'alignas' attribute cannot be applied to a "
                                   "bit-field");
     if (asked.dependent_alignment || effects.mode || effects.vector.at ||
-        !(asked.without_alignment() == SymbolAttributes()))
+        !asked.without_alignment().asks_nothing())
         return no_effects(context, effects);
     return done;
 }

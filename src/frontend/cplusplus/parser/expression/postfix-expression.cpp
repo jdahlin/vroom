@@ -231,6 +231,68 @@ NodeIndex Parser::postfix_expression()
     return postfix_expression_suffixes(mark, first, n, no_type);
 }
 
+static bool begins_suffix(const Token &t)
+{
+    if (t.kind != TokenKind::OperatorOrPunctuator)
+        return false;
+    switch (t.op_or_punc) {
+    case PreprocessingOpOrPunc::LeftBracket:
+    case PreprocessingOpOrPunc::LeftParenthesis:
+    case PreprocessingOpOrPunc::Dot:
+    case PreprocessingOpOrPunc::Arrow:
+    case PreprocessingOpOrPunc::PlusPlus:
+    case PreprocessingOpOrPunc::MinusMinus:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* OPTIMIZATION: whether the cast-expression here begins with a literal, or
+   with an identifier that the token after it leaves no other reading of than
+   an id-expression: nearly every operand does */
+bool Parser::at_plain_operand()
+{
+    const Token &t = peek();
+    if (t.kind == TokenKind::Literal)
+        return true;
+    if (t.kind != TokenKind::Identifier)
+        return false;
+    const Token &next = peek(1);
+    if (next.kind != TokenKind::OperatorOrPunctuator)
+        return false;
+    switch (next.op_or_punc) {
+    case PreprocessingOpOrPunc::ColonColon:
+    case PreprocessingOpOrPunc::Less:
+    case PreprocessingOpOrPunc::LeftBrace:
+    case PreprocessingOpOrPunc::Ellipsis:
+        return false;
+    case PreprocessingOpOrPunc::LeftParenthesis: {
+        /* (a type's is a conversion, [expr.type.conv]) */
+        unsigned length = 0;
+        return classify_name(0, &length, false, true) == NameClass::NotAType;
+    }
+    default:
+        return true;
+    }
+}
+
+NodeIndex Parser::plain_operand()
+{
+    size_t mark = begin_node();
+    TokenIndex first = position;
+    /* (whether the name is a dependent one, DeclaredNames::dependent_found) */
+    const bool named = at_identifier();
+    if (named)
+        (void)names.lookup_unqualified(tokens.identifier(position));
+    add_token();
+    if (!begins_suffix(peek()))
+        return 0;
+    /* [temp.names]/3, as in postfix_expression */
+    FlagSet greater(greater_is_operator, true);
+    return postfix_expression_suffixes(mark, first, 0, named);
+}
+
 /* the suffixes after what begins a postfix-expression n, which starts at
    mark and first */
 NodeIndex Parser::postfix_expression_suffixes(size_t mark, TokenIndex first,

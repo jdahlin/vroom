@@ -152,7 +152,7 @@ Checked ClassRules::class_attributes(syntax::ClassSpecifier written,
     rest.take_back(SymbolRequest::Excluded);
     rest.take_back(SymbolRequest::Unavailable);
     rest.unavailable_message = none_value;
-    if (!(rest == SymbolAttributes()))
+    if (!rest.asks_nothing())
         return no_effects(context, effects);
     if (!among)
         return done;
@@ -815,7 +815,7 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
                            AttributeSubject::Class, effects);
             !checked)
             return checked.failure();
-        if (!(effects.symbol.without_visibility() == SymbolAttributes()))
+        if (!effects.symbol.without_visibility().asks_nothing())
             if (Checked checked = no_effects(context, effects); !checked)
                 return checked.failure();
         auto type = TemplateArgumentRules(rules).template_id_type(
@@ -856,7 +856,7 @@ ClassRules::elaborated_class(syntax::ElaboratedClassSpecifier written,
     others.nullable = false;
     others.signs_vtable = none_value;
     others.guid = none_value;
-    if (!(others == SymbolAttributes()))
+    if (!others.asks_nothing())
         if (Checked checked = no_effects(context, effects); !checked)
             return checked.failure();
     /* [dcl.type.elab]/1: "If an elaborated-type-specifier is the sole
