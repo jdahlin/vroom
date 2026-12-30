@@ -1,0 +1,61 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" role="img" aria-labelledby="vd-stack-frame-t vd-stack-frame-d">
+<title id="vd-stack-frame-t">What is in a stack frame</title>
+<desc id="vd-stack-frame-d">Two stack frames side by side, on Linux and on Windows. Windows has 32 bytes of shadow space above the return address, and Linux has a red zone below the stack pointer.</desc>
+<text class="head" x="110" y="24">x86-64 Linux</text>
+<rect class="plain" x="110" y="36" width="200" height="36" rx="4"/>
+<text class="mid" x="210" y="58.5">caller's frame</text>
+<rect class="new" x="110" y="72" width="200" height="44" rx="4"/>
+<text class="mid" x="210" y="91">stack arguments</text>
+<text class="mid soft small" x="210" y="107">those without a register</text>
+<rect class="code" x="110" y="116" width="200" height="44" rx="4"/>
+<text class="mid" x="210" y="135">return address</text>
+<text class="mid soft small" x="210" y="151">pushed by callq</text>
+<rect class="plain" x="110" y="160" width="200" height="44" rx="4"/>
+<text class="mid" x="210" y="179">saved rbp</text>
+<text class="mid soft small" x="210" y="195">when there is a frame pointer</text>
+<rect class="plain" x="110" y="204" width="200" height="62" rx="4"/>
+<text class="mid" x="210" y="232">saved registers, locals</text>
+<text class="mid soft small" x="210" y="248">and values that lack a register</text>
+<rect class="empty" x="110" y="266" width="200" height="44" rx="4"/>
+<text class="mid" x="210" y="285">red zone</text>
+<text class="mid soft small" x="210" y="301">128 bytes, free to use in a leaf</text>
+<text class="head" x="480" y="24">x86-64 Windows</text>
+<rect class="plain" x="480" y="36" width="200" height="36" rx="4"/>
+<text class="mid" x="580" y="58.5">caller's frame</text>
+<rect class="new" x="480" y="72" width="200" height="44" rx="4"/>
+<text class="mid" x="580" y="91">stack arguments</text>
+<text class="mid soft small" x="580" y="107">those without a register</text>
+<rect class="new" x="480" y="116" width="200" height="44" rx="4"/>
+<text class="mid" x="580" y="135">shadow space</text>
+<text class="mid soft small" x="580" y="151">32 bytes for the callee to use</text>
+<rect class="code" x="480" y="160" width="200" height="44" rx="4"/>
+<text class="mid" x="580" y="179">return address</text>
+<text class="mid soft small" x="580" y="195">pushed by callq</text>
+<rect class="plain" x="480" y="204" width="200" height="44" rx="4"/>
+<text class="mid" x="580" y="223">saved rbp</text>
+<text class="mid soft small" x="580" y="239">when there is a frame pointer</text>
+<rect class="plain" x="480" y="248" width="200" height="62" rx="4"/>
+<text class="mid" x="580" y="276">saved registers, locals</text>
+<text class="mid soft small" x="580" y="292">and values that lack a register</text>
+<text class="mono end" x="76" y="208">rbp</text>
+<path class="arrow" d="M80 204 L101 204"/>
+<path class="tip" d="M108 204 L99 208.5 L99 199.5 Z"/>
+<text class="mono end" x="76" y="270">rsp</text>
+<path class="arrow" d="M80 266 L101 266"/>
+<path class="tip" d="M108 266 L99 270.5 L99 261.5 Z"/>
+<text class="mono end" x="446" y="252">rbp</text>
+<path class="arrow" d="M450 248 L471 248"/>
+<path class="tip" d="M478 248 L469 252.5 L469 243.5 Z"/>
+<text class="mono end" x="446" y="314">rsp</text>
+<path class="arrow" d="M450 310 L471 310"/>
+<path class="tip" d="M478 310 L469 314.5 L469 305.5 Z"/>
+<path class="arrow" d="M24 60 L24 303"/>
+<path class="tip" d="M24 310 L19.5 301 L28.5 301 Z"/>
+<text class="soft small" x="14" y="46">high</text>
+<text class="soft small" x="14" y="328">low</text>
+<text class="soft small" x="110" y="342">A signal handler leaves the red zone alone, so a function</text>
+<text class="soft small" x="110" y="357">that calls nothing can use it without moving rsp.</text>
+<text class="soft small" x="480" y="342">The callee can save its four</text>
+<text class="soft small" x="480" y="357">register arguments in the shadow space.</text>
+<text class="soft small" x="110" y="388">The order inside the locals is up to the compiler.</text>
+</svg>

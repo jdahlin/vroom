@@ -44,14 +44,14 @@ void collect_atomic(const Host &h, const Options &o, Collected *out)
     collector_cases("atomic", collector, h, o, out);
 }
 
-Suite atomic_suite = {.name = "atomic",
-                      .covers = "src/frontend/c src/frontend/cplusplus/sema "
-                                "src/test/atomic",
-                      .about =
-                          "whole-object atomics with libatomic and threads",
-                      .collect = collect_atomic,
-                      .native_c = true,
-                      .link_atomic = true};
+Suite atomic_suite = {
+    .name = "atomic",
+    .covers = "src/frontend/cplusplus/c src/frontend/cplusplus/sema "
+              "src/test/atomic",
+    .about = "whole-object atomics with libatomic and threads",
+    .collect = collect_atomic,
+    .native_c = true,
+    .link_atomic = true};
 SuiteRegistration atomic_registration(&atomic_suite);
 
 } // namespace

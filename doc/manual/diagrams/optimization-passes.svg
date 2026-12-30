@@ -1,0 +1,68 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 430" role="img" aria-labelledby="vd-optimization-passes-t vd-optimization-passes-d">
+<title id="vd-optimization-passes-t">The way through the optimizer</title>
+<desc id="vd-optimization-passes-d">Ten of the main passes in the order they run, in four groups, followed by register allocation.</desc>
+<text class="head" x="14" y="40">Get off the stack</text>
+<rect class="plain" x="206" y="14" width="160" height="48" rx="4"/>
+<text class="mid mono" x="286" y="35">tail-recursion</text>
+<text class="mid soft small" x="286" y="51">recursion becomes a loop</text>
+<rect class="plain" x="378" y="14" width="160" height="48" rx="4"/>
+<text class="mid mono" x="458" y="35">promote</text>
+<text class="mid soft small" x="458" y="51">variables become values</text>
+<path class="arrow" d="M367 38 L370 38"/>
+<path class="tip" d="M377 38 L368 42.5 L368 33.5 Z"/>
+<path class="arrow" d="M458 64 L458 75 L286 75 L286 81"/>
+<path class="tip" d="M286 88 L281.5 79 L290.5 79 Z"/>
+<text class="head" x="14" y="116">Make the code simpler</text>
+<rect class="code" x="206" y="90" width="160" height="48" rx="4"/>
+<text class="mid mono" x="286" y="111">unroll</text>
+<text class="mid soft small" x="286" y="127">short loops are written out</text>
+<rect class="code" x="378" y="90" width="160" height="48" rx="4"/>
+<text class="mid mono" x="458" y="111">simplify</text>
+<text class="mid soft small" x="458" y="127">folds and removes work</text>
+<path class="arrow" d="M367 114 L370 114"/>
+<path class="tip" d="M377 114 L368 118.5 L368 109.5 Z"/>
+<rect class="code" x="550" y="90" width="160" height="48" rx="4"/>
+<text class="mid mono" x="630" y="111">inline-found</text>
+<text class="mid soft small" x="630" y="127">small functions move in</text>
+<path class="arrow" d="M539 114 L542 114"/>
+<path class="tip" d="M549 114 L540 118.5 L540 109.5 Z"/>
+<path class="arrow" d="M630 140 L630 151 L286 151 L286 157"/>
+<path class="tip" d="M286 164 L281.5 155 L290.5 155 Z"/>
+<text class="head" x="14" y="192">Change its shape</text>
+<rect class="new" x="206" y="166" width="160" height="48" rx="4"/>
+<text class="mid mono" x="286" y="187">if-conversion</text>
+<text class="mid soft small" x="286" y="203">branches become choices</text>
+<rect class="new" x="378" y="166" width="160" height="48" rx="4"/>
+<text class="mid mono" x="458" y="187">vectorize</text>
+<text class="mid soft small" x="458" y="203">several elements at a time</text>
+<path class="arrow" d="M367 190 L370 190"/>
+<path class="tip" d="M377 190 L368 194.5 L368 185.5 Z"/>
+<rect class="new" x="550" y="166" width="160" height="48" rx="4"/>
+<text class="mid mono" x="630" y="187">hoist-loop-constants</text>
+<text class="mid soft small" x="630" y="203">done once, before the loop</text>
+<path class="arrow" d="M539 190 L542 190"/>
+<path class="tip" d="M549 190 L540 194.5 L540 185.5 Z"/>
+<path class="arrow" d="M630 216 L630 227 L286 227 L286 233"/>
+<path class="tip" d="M286 240 L281.5 231 L290.5 231 Z"/>
+<text class="head" x="14" y="268">Tidy up</text>
+<rect class="good" x="206" y="242" width="160" height="48" rx="4"/>
+<text class="mid mono" x="286" y="263">merge-stores</text>
+<text class="mid soft small" x="286" y="279">small writes become one</text>
+<rect class="good" x="378" y="242" width="160" height="48" rx="4"/>
+<text class="mid mono" x="458" y="263">slp</text>
+<text class="mid soft small" x="458" y="279">vectors without a loop</text>
+<path class="arrow" d="M367 266 L370 266"/>
+<path class="tip" d="M377 266 L368 270.5 L368 261.5 Z"/>
+<path class="arrow" d="M458 292 L458 304 L286 304 L286 309"/>
+<path class="tip" d="M286 316 L281.5 307 L290.5 307 Z"/>
+<text class="head" x="14" y="342">Leave VIR</text>
+<rect class="plain" x="206" y="318" width="160" height="48" rx="4"/>
+<text class="mid" x="286" y="339">Registers</text>
+<text class="mid soft small" x="286" y="355">one for each value</text>
+<rect class="plain" x="378" y="318" width="160" height="48" rx="4"/>
+<text class="mid" x="458" y="346.5">Machine code</text>
+<path class="arrow" d="M367 342 L370 342"/>
+<path class="tip" d="M377 342 L368 346.5 L368 337.5 Z"/>
+<text class="soft small" x="14" y="398">simplify runs again after several of these, because one pass often makes work for another. -O1 runs</text>
+<text class="soft small" x="14" y="414">nearly all of them. vectorize needs -O2, and so does slp.</text>
+</svg>

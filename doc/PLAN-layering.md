@@ -21,7 +21,7 @@ By directory there are three include cycles:
 
 | Cycle | What it is |
 |---|---|
-| `codegen`, `driver`, `frontend/c`, `frontend/cplusplus`, `frontend/pp`, `frontend/` | real, held by 7 includes (below) |
+| `codegen`, `driver`, `frontend/cplusplus/c`, `frontend/cplusplus`, `frontend/pp`, `frontend/` | real, held by 7 includes (below) |
 | `common`, `port`, `obj`, `arch` | names, but for `common` and `port`: see "Not cycles" |
 | `ld`, `platform` | names only |
 
@@ -50,10 +50,10 @@ directory.  No code changes.
 
 | Edge | Includes | What it needs |
 |---|---|---|
-| `pp` -> `frontend/c` (gone, LY1) | `pp-internal.h` | `keywords.h`: identifier ids, directive names included |
+| `pp` -> `frontend/cplusplus/c` (gone, LY1) | `pp-internal.h` | `keywords.h`: identifier ids, directive names included |
 | `codegen` -> `driver` (gone, LY2) | `codegen-internal.h` | the phase timers, two lines at the end of `unit-emit.cpp` |
-| `frontend/c` -> `driver` (gone, LY3) | `cc-internal.h:36` | the declaration cache, which works on the C parser's state and nothing of the driver's |
-| `frontend/c` -> `codegen` (gone, LY4) | `cc-internal.h:35`, `ast-builder.cpp:7`, `translation-unit.cpp:3`, `ast-builder.h:32` | `codegen_unit_emit`, `PrebuiltFunctions`, `codegen_label_reference` |
+| `frontend/cplusplus/c` -> `driver` (gone, LY3) | `cc-internal.h:36` | the declaration cache, which works on the C parser's state and nothing of the driver's |
+| `frontend/cplusplus/c` -> `codegen` (gone, LY4) | `cc-internal.h:35`, `ast-builder.cpp:7`, `translation-unit.cpp:3`, `ast-builder.h:32` | `codegen_unit_emit`, `PrebuiltFunctions`, `codegen_label_reference` |
 
 With the first three gone and the last inverted, no include cycle is left
 (`vtest --check layering`).
@@ -78,7 +78,7 @@ two differ.
 | `diag` | `diag/` | lex |
 | `pp` | `frontend/pp/` | lex, frontend-tables, diag |
 | `as` | `as/`, `arch/*/as/`, `apple-dialect-translate.cpp` | obj, a64-encoder |
-| `c` | `frontend/c/`, `include/frontend/ast.h` | lex, frontend-tables, diag, pp |
+| `c` | `frontend/cplusplus/c/`, `include/frontend/ast.h` | lex, frontend-tables, diag, pp |
 | `codegen` | `codegen/`, `arch/*/codegen/`, `arch/*/vir/` | vir, obj, frontend-tables, a64-encoder, diag, pp, as, c |
 | `cplusplus-headers` | `include/frontend/cplusplus/`, `frontend/cplusplus/internal.cppm` | lex, frontend-tables, diag, pp, c |
 | `cplusplus-lexer` | `lexer/` | those of `cplusplus-headers`, and it: so every row below |
@@ -125,7 +125,7 @@ Done.
 phase and the three times.  The totals of bytes and tokens stay the driver's.
 Done.
 
-**LY3. The declaration cache** to `frontend/c/`, with a header of C's own; `v++`
+**LY3. The declaration cache** to `frontend/cplusplus/c/`, with a header of C's own; `v++`
 has the one function it uses, `declaration_cache_statistics_format`, from `cc.h`.
 With it, Rust's arrays: `common/vector.h`, not the C++ front end's `OwnedArray`.
 That one and `StableArray` are in `common/` since: what they need of `port/` is a
@@ -157,9 +157,9 @@ namespace `diag`.
 The assembler, the linker and the driver do not report through it yet: #2155.  Done.
 
 **LY6. `codegen` off the C parser's state.**  Done.  `cc::Unit`
-(`include/frontend/c/unit.h`) is what code generation is given: the AST, 17 fields
+(`include/frontend/cplusplus/c/unit.h`) is what code generation is given: the AST, 17 fields
 beside it, and the functions of the C front end it calls.  `cc::Context`, which
-derives from it, is in `frontend/c/context.h`, and only the C front end includes it;
+derives from it, is in `frontend/cplusplus/c/context.h`, and only the C front end includes it;
 C++ and Rust, which build the AST through `ast-builder.h`, have a `cc::Unit` too.
 The rewrite of C's walker (above) deletes most of the readers.
 Left: `cc::Unit` owns the functions that C++ and Rust built
@@ -233,4 +233,4 @@ LY8 done 2026-12-25: 6 includes left, all `internal`: `driver` on 5 `ppdata-*.in
 `codegen` on the assembler's `operand.h`.
 
 2026-12-26: 1 line left.  The predefine tables the driver read out of `frontend/pp/` are its
-own headers now (`include/frontend/pp/predef-data*.h`); `frontend/pp/ppdata*.h` keeps the `__has_*` answers.
+own headers now (`include/frontend/pp/predef-data*.h`); `frontend/pp/feature-answers.h` has the `__has_*` answers.

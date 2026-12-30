@@ -1,0 +1,75 @@
+/* The manual's diagrams (doc/manual/diagrams/*.svg), placed in a page inside
+   <figure class="vd-figure">.  Orange is what the drawing is about, green what is
+   right or finished, red what is damaged; blue tells parts apart. */
+
+:root,
+[data-md-color-scheme="default"] {
+  --vd-ink: #2b2523;
+  --vd-soft: #6d625c;
+  --vd-line: #b9aea6;
+  --vd-plain: #f6f1ea;
+  --vd-code: #dfeaf6;
+  --vd-code-line: #4d7eab;
+  --vd-new: #ffe3d3;
+  --vd-new-line: #d9480f;
+  --vd-good: #dcefdc;
+  --vd-good-line: #3f8a48;
+  --vd-bad: #f9d4d4;
+  --vd-bad-line: #c22f2f;
+}
+
+[data-md-color-scheme="slate"] {
+  --vd-ink: #f1e9e2;
+  --vd-soft: #b8aaa1;
+  --vd-line: #655953;
+  --vd-plain: #2a2422;
+  --vd-code: #1f3347;
+  --vd-code-line: #6ea6d8;
+  --vd-new: #4d2716;
+  --vd-new-line: #ff8a5c;
+  --vd-good: #1f3a24;
+  --vd-good-line: #6dbb78;
+  --vd-bad: #4c1f1f;
+  --vd-bad-line: #f07a7a;
+}
+
+.md-typeset .vd-figure {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin: 1.5em 0;
+  overflow-x: auto;
+}
+
+/* on a phone the drawing scrolls, so that its text stays readable */
+.vd {
+  display: block;
+  width: 100%;
+  min-width: 34rem;
+  max-width: 46rem;
+  height: auto;
+  margin: 0 auto;
+  font-family: var(--md-text-font-family, system-ui, sans-serif);
+  font-size: 13px;
+}
+
+.vd text { fill: var(--vd-ink); }
+.vd .mono { font-family: var(--md-code-font-family, ui-monospace, monospace); font-size: 12px; white-space: pre; }
+.vd .soft { fill: var(--vd-soft); }
+.vd .small { font-size: 11px; }
+.vd .head { font-size: 14px; font-weight: 700; }
+.vd .mid { text-anchor: middle; }
+.vd .end { text-anchor: end; }
+.vd rect, .vd path, .vd line { stroke: var(--vd-line); stroke-width: 1.2; fill: none; }
+.vd rect.plain { fill: var(--vd-plain); }
+.vd rect.code { fill: var(--vd-code); stroke: var(--vd-code-line); }
+.vd rect.new { fill: var(--vd-new); stroke: var(--vd-new-line); }
+.vd rect.good { fill: var(--vd-good); stroke: var(--vd-good-line); }
+.vd rect.bad { fill: var(--vd-bad); stroke: var(--vd-bad-line); }
+.vd rect.empty { stroke-dasharray: 4 3; }
+.vd .arrow { stroke: var(--vd-soft); stroke-width: 1.6; }
+.vd .arrow.hot { stroke: var(--vd-new-line); }
+.vd .arrow.wrong { stroke: var(--vd-bad-line); }
+.vd .tip { fill: var(--vd-soft); stroke: none; }
+.vd .tip.hot { fill: var(--vd-new-line); }
+.vd .tip.wrong { fill: var(--vd-bad-line); }

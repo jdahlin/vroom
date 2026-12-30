@@ -861,7 +861,7 @@ void mangling_letters(Context &c, common::vector<char *> *errors)
         bool wanted =
             starts_with(path, "src/frontend/cplusplus/sema/lower/mangling") &&
             ends_with(path, ".cpp");
-        if (!strcmp(path, "src/frontend/c/mangle.cpp"))
+        if (!strcmp(path, "src/frontend/cplusplus/c/mangle.cpp"))
             wanted = true;
         if (wanted)
             files.push_back(c.tree[i].path);

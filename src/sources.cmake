@@ -22,7 +22,7 @@ set(as_SRC as/as.cpp as/symbol.cpp as/expression.cpp as/section.cpp as/data-dire
   arch/a64/as/parse.cpp arch/x64/as/asm.cpp arch/x64/as/sys.cpp arch/x64/as/gpr.cpp
   arch/x64/as/x87.cpp arch/x64/as/sse.cpp arch/x64/as/avx.cpp arch/x64/as/intel.cpp
   arch/x64/as/intel-memory-width.cpp arch/x64/as/tile.cpp)
-set(common_SRC common/archive-reader.cpp common/constant-arithmetic.cpp
+set(common_SRC common/archive-reader.cpp common/complex-arithmetic.cpp common/constant-arithmetic.cpp
   common/fail.cpp common/message.cpp
   common/digest-xxh3.cpp common/digest-blake3.cpp common/digest-md5.cpp common/digest-sha256.cpp
   common/itanium-demangle.cpp common/regular-expression.cpp)
@@ -31,7 +31,7 @@ if(CMAKE_HOST_WIN32)
   list(APPEND port_SRC port/windows/directory.cpp)
 endif()
 set(LIB_SRC ${common_SRC} ${port_SRC})
-set(LEX_SRC frontend/lex/character-names.cpp frontend/lex/lex.cpp frontend/lex/keywords.cpp)
+set(LEX_SRC frontend/lex/character-names.cpp frontend/lex/lex.cpp frontend/lex/literal.cpp frontend/lex/keywords.cpp)
 set(PP_SRC frontend/pp/dircache.cpp)
 # the C++ modules: DIR/NAME.cppm, the interface unit of the module NAME, and its partitions DIR/PARTITION.cppm,
 # what is imported before what imports it
@@ -41,7 +41,7 @@ set(obj_interface_SRC obj/obj.cppm obj/internal.cppm)
 set(as_interface_SRC as/as.cppm as/internal.cppm arch/x64/as/x64.cppm)
 set(ld_interface_SRC ld/ld.cppm ld/internal.cppm)
 set(pp_interface_SRC frontend/pp/pp.cppm frontend/pp/internal.cppm)
-set(cc_interface_SRC frontend/c/cc.cppm frontend/c/internal.cppm)
+set(cc_interface_SRC frontend/cplusplus/c/cc.cppm frontend/cplusplus/c/internal.cppm)
 set(codegen_interface_SRC codegen/codegen.cppm codegen/internal.cppm codegen/walk/walk.cppm codegen/vir/builder.cppm
   arch/x64/codegen/x64.cppm arch/a64/vir/a64_lowering.cppm arch/x64/vir/x64_lowering.cppm
   arch/wasm/vir/wasm_lowering.cppm)
@@ -71,9 +71,7 @@ set(VIRA_SRC vir/dying-reloads.cpp vir/register-allocation.cpp
   vir/register-allocation-print.cpp)
 set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/linux/elf.cpp
   platform/win/coff.cpp platform/win/unwind.cpp platform/win/unwind-arm64.cpp)
-vcc_glob(cc_SRC frontend/c/*.cpp)
-list(REMOVE_ITEM cc_SRC frontend/c/replay.cpp)
-list(APPEND cc_SRC frontend/c/replay.cpp)
+vcc_glob(cc_SRC frontend/cplusplus/c/*.cpp)
 vcc_glob(vroom_SRC vroom/*.cpp)
 vcc_glob(command_SRC command/*.cpp)
 vcc_glob(pp_files frontend/pp/*.cpp)
@@ -101,6 +99,8 @@ foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
   vcc_glob(part ${g})
   list(APPEND cplusplus_SRC ${part})
 endforeach()
+# (C's part is the module cc, below the code generator)
+list(FILTER cplusplus_SRC EXCLUDE REGEX "frontend/cplusplus/c/")
 vcc_glob(rust_SRC frontend/rust/*.cpp)
 # the ELF linker's parts, in the order ld/ld.cpp includes them
 file(STRINGS "${SRC}/ld/ld.cpp" ld_includes REGEX "^#include \"[^\"]*\\.cpp\"$")

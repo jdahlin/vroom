@@ -240,6 +240,15 @@ NodeIndex Parser::violates(const char *rule, const char *subclause,
     return 0;
 }
 
+void Parser::report(const FailureState &failed, TokenIndex at)
+{
+    /* a number that is none says why itself */
+    if (at == failed.at && tokens.diagnose_number(at))
+        return;
+    diagnostics.issue(failed.id, tokens.location(at))
+        << failed.expected << failed.subclause;
+}
+
 /* [impl.clang]: "no template named 'B' in namespace 'N'" at the name, of
    N::B with N a namespace of the innermost scopes */
 NodeIndex Parser::no_template_named(TokenIndex first, uint32_t length)

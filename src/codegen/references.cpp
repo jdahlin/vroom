@@ -67,20 +67,21 @@ void codegen_reference_claim(CodegenContext *e, uint32_t ref)
         if (std::atomic_load_explicit(&unit->claimed[s],
                                       std::memory_order_relaxed))
             return;
-        if (y.kind == cc::AstSymbolFunction) {
+        if (y.kind == cc::AstSymbolKind::Function) {
             if (y.flags & cc::AstSymbolFlagLazy) [[unlikely]]
                 codegen_fatal_report(e, y.location,
                                      "internal error: '%s' is referenced but "
                                      "its body was never parsed",
                                      port::intern_ents[y.name_id].s);
             if (!(y.flags & cc::AstSymbolFlagDefined) || !y.has_body ||
-                (y.storage != cc::AstStorageStatic &&
+                (y.storage != cc::AstStorageClass::Static &&
                  !(y.flags & cc::AstSymbolFlagLinkonce)))
                 return;
-        } else if (y.kind == cc::AstSymbolVariable) {
-            bool local_static = y.local && y.storage == cc::AstStorageStatic;
+        } else if (y.kind == cc::AstSymbolKind::Variable) {
+            bool local_static =
+                y.local && y.storage == cc::AstStorageClass::Static;
             bool file_static =
-                !y.local && (y.storage == cc::AstStorageStatic ||
+                !y.local && (y.storage == cc::AstStorageClass::Static ||
                              (y.flags & cc::AstSymbolFlagLinkonce));
 
             /* (a guard is emitted with its function, or where inlined code

@@ -44,11 +44,11 @@ bool ObjectUnit::verifies() const
 static cc::AstQualifiedType function_type(cc::Unit &unit)
 {
     return cc::ast_builder_type_function(
-        &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
+        &unit, cc::ast_builder_type_basic(cc::AstTypeKind::Void));
 }
 
 struct Linkage {
-    int storage = cc::AstStorageStatic;
+    cc::AstStorageClass storage = cc::AstStorageClass::Static;
     uint32_t flags = cc::AstSymbolFlagDefined;
 };
 
@@ -56,16 +56,16 @@ static Linkage linkage_of(bool is_global)
 {
     if (!is_global)
         return {};
-    return {.storage = cc::AstStorageNone,
+    return {.storage = cc::AstStorageClass::None,
             .flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagDefined};
 }
 
 Symbol ObjectUnit::define_function(const OwnedArray<char> &name, bool is_global)
 {
     Linkage linkage = linkage_of(is_global);
-    Symbol s = cc::ast_builder_symbol(&unit, cc::AstSymbolFunction, name.data(),
-                                      name.size(), function_type(unit),
-                                      linkage.storage, linkage.flags, 0);
+    Symbol s = cc::ast_builder_symbol(
+        &unit, cc::AstSymbolKind::Function, name.data(), name.size(),
+        function_type(unit), linkage.storage, linkage.flags, 0);
     cc::ast_builder_symbol_define(&unit, s);
     cc::ast_builder_toplevel(&unit, s);
     return s;
@@ -80,45 +80,45 @@ void ObjectUnit::allow(Symbol function, const OwnedArray<char> &features)
 static cc::AstQualifiedType instruction_type(cc::Unit &unit,
                                              InstructionType type)
 {
-    int basic = cc::AstTypeInt;
+    cc::AstTypeKind basic = cc::AstTypeKind::Int;
     switch (type.lane) {
     case codegen::gen::Scalar::I8:
-        basic = cc::AstTypeSignedChar;
+        basic = cc::AstTypeKind::SignedChar;
         break;
     case codegen::gen::Scalar::Bool:
     case codegen::gen::Scalar::U8:
-        basic = cc::AstTypeUnsignedChar;
+        basic = cc::AstTypeKind::UnsignedChar;
         break;
     case codegen::gen::Scalar::I16:
-        basic = cc::AstTypeShort;
+        basic = cc::AstTypeKind::Short;
         break;
     case codegen::gen::Scalar::U16:
-        basic = cc::AstTypeUnsignedShort;
+        basic = cc::AstTypeKind::UnsignedShort;
         break;
     case codegen::gen::Scalar::U32:
-        basic = cc::AstTypeUnsignedInt;
+        basic = cc::AstTypeKind::UnsignedInt;
         break;
     case codegen::gen::Scalar::I64:
-        basic = cc::AstTypeLongLong;
+        basic = cc::AstTypeKind::LongLong;
         break;
     case codegen::gen::Scalar::U64:
-        basic = cc::AstTypeUnsignedLongLong;
+        basic = cc::AstTypeKind::UnsignedLongLong;
         break;
     case codegen::gen::Scalar::F32:
-        basic = cc::AstTypeFloat;
+        basic = cc::AstTypeKind::Float;
         break;
     case codegen::gen::Scalar::F64:
-        basic = cc::AstTypeDouble;
+        basic = cc::AstTypeKind::Double;
         break;
     default:
         break;
     }
     if (type.is_void)
-        basic = cc::AstTypeVoid;
+        basic = cc::AstTypeKind::Void;
     cc::AstQualifiedType made = cc::ast_builder_type_basic(basic);
     if (type.lane == codegen::gen::Scalar::Ptr)
         made = cc::ast_builder_type_pointer(
-            &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
+            &unit, cc::ast_builder_type_basic(cc::AstTypeKind::Void));
     if (type.lanes)
         made = cc::ast_builder_type_vector(&unit, made, type.lanes);
     return made;
@@ -162,9 +162,9 @@ Symbol ObjectUnit::declare_function(const OwnedArray<char> &name, bool is_weak)
     uint32_t flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed;
     if (is_weak)
         flags |= cc::AstSymbolFlagWeak;
-    Symbol s = cc::ast_builder_symbol(&unit, cc::AstSymbolFunction, name.data(),
-                                      name.size(), function_type(unit),
-                                      cc::AstStorageExtern, flags, 0);
+    Symbol s = cc::ast_builder_symbol(
+        &unit, cc::AstSymbolKind::Function, name.data(), name.size(),
+        function_type(unit), cc::AstStorageClass::Extern, flags, 0);
     cc::ast_builder_toplevel(&unit, s);
     return s;
 }
@@ -190,7 +190,7 @@ uint32_t ObjectUnit::assembly(std::string_view text, uint32_t results,
     static constexpr std::string_view written = "=r", read = "r",
                                       clobber = "memory";
     OwnedArray<cc::AstBuilderAsmOperand> operands;
-    const uint32_t type = cc::ast_builder_type_basic(cc::AstTypeLongLong);
+    const uint32_t type = cc::ast_builder_type_basic(cc::AstTypeKind::LongLong);
     for (uint32_t i = 0; i < results + reads; i++) {
         cc::AstBuilderAsmOperand made;
         made.constraint = {.text = read.data(), .length = read.size()};
@@ -250,7 +250,8 @@ Symbol ObjectUnit::string(List<uint8_t> text)
 static cc::AstQualifiedType bytes_type(cc::Unit &unit, uint64_t size)
 {
     return cc::ast_builder_type_array(
-        &unit, cc::ast_builder_type_basic(cc::AstTypeUnsignedChar), size, true);
+        &unit, cc::ast_builder_type_basic(cc::AstTypeKind::UnsignedChar), size,
+        true);
 }
 
 Symbol ObjectUnit::define_data(const OwnedArray<char> &name,
@@ -271,9 +272,9 @@ Symbol ObjectUnit::begin_data(const OwnedArray<char> &name, uint64_t size,
     if (is_constant)
         type =
             cc::ast_builder_type_qualified(&unit, type, cc::AstQualifierConst);
-    Symbol s = cc::ast_builder_symbol(&unit, cc::AstSymbolVariable, name.data(),
-                                      name.size(), type, linkage.storage,
-                                      linkage.flags, 0);
+    Symbol s = cc::ast_builder_symbol(&unit, cc::AstSymbolKind::Variable,
+                                      name.data(), name.size(), type,
+                                      linkage.storage, linkage.flags, 0);
     cc::ast_builder_symbol_align(&unit, s, align);
     return s;
 }
@@ -294,8 +295,8 @@ Symbol ObjectUnit::declare_data(const OwnedArray<char> &name, uint64_t size,
                                 uint32_t align)
 {
     Symbol s = cc::ast_builder_symbol(
-        &unit, cc::AstSymbolVariable, name.data(), name.size(),
-        bytes_type(unit, size), cc::AstStorageExtern,
+        &unit, cc::AstSymbolKind::Variable, name.data(), name.size(),
+        bytes_type(unit, size), cc::AstStorageClass::Extern,
         cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed, 0);
     cc::ast_builder_symbol_align(&unit, s, align);
     cc::ast_builder_toplevel(&unit, s);

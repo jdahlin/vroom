@@ -159,8 +159,7 @@ precondition, which is the reason to prefer IC3's first option.
 Canon is deterministic, so the incremental result can be compared with the full
 one byte for byte:
 
-- A `-fvir-canon-check` developer option (a row in `CC_OPTIMIZATIONS`'s
-  developer options, no environment variable) runs the full sweep on a copy of
+- A `-fvir-canon-check` developer option (a field of `cc::VirAids`, no environment variable) runs the full sweep on a copy of
   the function after every incremental `finish` and fails on the first
   difference in instructions, blocks, extra lists, locations, debug values or
   the constant table.  CI's `checks` job runs the C and C++ suites with it.

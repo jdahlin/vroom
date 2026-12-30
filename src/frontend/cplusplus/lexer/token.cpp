@@ -187,8 +187,8 @@ void Lexer::convert_from_into(Token &out, const PreprocessingToken &pp,
         /* [lex.ppnumber]/2: the pp-number becomes an integer-literal or a
            floating-point-literal, or a user-defined-integer-literal or
            user-defined-floating-point-literal ([lex.ext]) */
-        if (PpNumberAnalysis a; !analyze_pp_number(
-                spelling_buffer.data(), spelling_buffer.size(), pp.location, a))
+        if (lex::NumberSpelling a;
+            !read_number(spelling_buffer, pp.location, a))
             out.kind = TokenKind::Invalid;
         else if (a.ud_suffix && !a.imaginary) {
             out.literal = LiteralKind::UserDefinedLiteral;

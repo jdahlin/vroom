@@ -68,7 +68,7 @@ everything again after each change; native code beside the VIR (gcc's fat object
 | L7 | A cache of generated units, and `vbuild` | a build after one changed file is within clang's ThinLTO's time | open: [#1840](https://github.com/jdahlin/vroom/issues/1840) |
 | L8 | Windows x64: COFF objects and the PE linker, `/GL` and `/LTCG` | the MSVC table | open: [#1841](https://github.com/jdahlin/vroom/issues/1841); Mach-O [#1842](https://github.com/jdahlin/vroom/issues/1842), WebAssembly [#1843](https://github.com/jdahlin/vroom/issues/1843) |
 
-L2 is in `frontend/c/unit-records.cpp` (the unit's tables), `codegen/gen/function-builder.cpp` (the function store) and
+L2 is in `frontend/cplusplus/c/unit-records.cpp` (the unit's tables), `codegen/gen/function-builder.cpp` (the function store) and
 `codegen/built-unit.cpp` (both, and `-fvir-reread`).  It is read in the process that wrote it: the options and what
 tells a location's file and line are handed over, not written, and only the VIR part is checked for damage.
 

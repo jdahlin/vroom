@@ -1,10 +1,10 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_COMPILE_H
 #define VCC_FRONTEND_CPLUSPLUS_COMPILE_H
 /*
- * compile.h: one C++ translation unit compiled for the driver
+ * compile.h: one C or C++ translation unit compiled for the driver
  * (vroom/compile.cpp): preprocessed, parsed and analysed by
- * frontend/cplusplus, lowered to VIR (sema/lower/) and compiled by the
- * code generator.
+ * frontend/cplusplus (C in one pass over the tokens, c/), lowered to VIR
+ * (sema/lower/; C: codegen/walk/) and compiled by the code generator.
  */
 #include "frontend/cplusplus/module-imports.h"
 #include "frontend/cplusplus/prefix-fact.h"
@@ -77,8 +77,10 @@ struct CompileOptions {
     size_t text_length;
     /* the directory relative paths are read from, or NULL: the process's */
     const char *directory;
-    int edition; /* the standard's year as -std= gives it: 98 .. 26 */
-    int gnu;     /* -std=gnu++NN */
+    /* C++'s year as -std= gives it, 98 .. 26; 0: C, whose edition is in
+       cc::Options, and which uses nothing else here */
+    int edition;
+    int gnu; /* -std=gnu++NN */
     /* clang's predefined macros and the command line's -D/-U/-include, as
        #define/#undef/#include lines (the driver's predefine text) */
     const char *predefines;

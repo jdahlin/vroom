@@ -23,18 +23,11 @@ namespace pp
 static void directive_extra_tokens_location(pp::Context *p, uint32_t loc,
                                             const char *name, int nl)
 {
-    diag::Span r = {.b = loc, .e = loc};
     diag::Fixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
-    diag::Info di = {.what = "warning",
-                     .loc = loc,
-                     .r = &r,
-                     .nr = 0,
-                     .fx = &fx,
-                     .nfx = 1,
-                     .ms = nullptr,
-                     .mlen = 0};
+    diag::Info di = {
+        .what = "warning", .loc = loc, .fx = common::vspan(&fx, 1)};
 
-    diag::warning_report(&p->diagnostics, "extra-tokens", true, nullptr, &di,
+    diag::warning_report(&p->diagnostics, "extra-tokens", true, {}, &di,
                          "extra tokens at end of #%.*s directive", nl, name);
 }
 
@@ -43,19 +36,12 @@ VNOINLINE void directive_extra_token_warn(pp::Context *p,
                                           uint32_t i)
 {
     uint32_t loc = c->location + c->lexed_tokens[i].off;
-    diag::Span r = {.b = loc, .e = loc};
     diag::Fixit fx = {.b = loc, .e = loc, .s = "//", .app = 0};
-    diag::Info di = {.what = "warning",
-                     .loc = loc,
-                     .r = &r,
-                     .nr = 0,
-                     .fx = &fx,
-                     .nfx = 1,
-                     .ms = nullptr,
-                     .mlen = 0};
+    diag::Info di = {
+        .what = "warning", .loc = loc, .fx = common::vspan(&fx, 1)};
     const lex::Token *n = &c->lexed_tokens[name];
 
-    diag::warning_report(&p->diagnostics, "extra-tokens", true, nullptr, &di,
+    diag::warning_report(&p->diagnostics, "extra-tokens", true, {}, &di,
                          "extra tokens at end of #%.*s directive",
                          static_cast<int>(n->len), c->source + n->off);
 }
@@ -368,14 +354,7 @@ static VCOLD VNOINLINE void pragma_message_run(pp::Context *p, bool err,
 {
     const char *b = nullptr, *m = nullptr;
     bool par = false;
-    diag::Info d = {.what = err ? "error" : "warning",
-                    .loc = loc,
-                    .r = nullptr,
-                    .nr = 0,
-                    .fx = nullptr,
-                    .nfx = 0,
-                    .ms = nullptr,
-                    .mlen = 0};
+    diag::Info d = {.what = err ? "error" : "warning", .loc = loc};
 
     while (q < e && (*q == ' ' || *q == '\t'))
         q++;
@@ -411,8 +390,7 @@ static VCOLD VNOINLINE void pragma_message_run(pp::Context *p, bool err,
         diag::report_extended(&p->diagnostics, &d, "%.*s",
                               static_cast<int>(m - b), b);
     else if (!diag::warning_report(&p->diagnostics, "#pragma-messages", true,
-                                   nullptr, &d, "%.*s", static_cast<int>(m - b),
-                                   b))
+                                   {}, &d, "%.*s", static_cast<int>(m - b), b))
         diag::next_id = nullptr; /* (off: no record took it) */
     return;
 bad:
@@ -894,14 +872,7 @@ int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
         if (p->prefix && d->kind == pp::PpDirectiveIncludeNext) [[unlikely]]
             pp::prefix_asks_next(p);
         if (p->collecting_arguments) [[unlikely]] {
-            diag::Info n = {.what = "note",
-                            .loc = p->collecting_location,
-                            .r = nullptr,
-                            .nr = 0,
-                            .fx = nullptr,
-                            .nfx = 0,
-                            .ms = nullptr,
-                            .mlen = 0};
+            diag::Info n = {.what = "note", .loc = p->collecting_location};
 
             diag::report_at(
                 &p->diagnostics,
@@ -967,8 +938,8 @@ int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
             if (d->kind == pp::PpDirectiveError) {
                 lv = diag::LevelError;
             } else {
-                lv = diag::warning_level(&p->diagnostics, "#warnings", true,
-                                         nullptr, UINT32_MAX);
+                lv = diag::warning_level(&p->diagnostics, "#warnings", true, {},
+                                         UINT32_MAX);
             }
             diag::Record *r = nullptr;
 

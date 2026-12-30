@@ -1,18 +1,18 @@
 # Known problems and reporting bugs
 
-vroom is not released yet. What does not work is listed where it belongs:
+vroom hasn't been released yet, and there are gaps. Before you spend time on a strange error, see if it's one of the known ones:
 
-- [Platforms](platforms.md): what each target lacks.
-- [Language standards](language-standards.md): features that are refused.
-- [How far options are supported](option-support.md): options that do nothing, or only a part.
-- [Issues labelled `bug`](https://github.com/jdahlin/vroom/issues?q=is%3Aopen+label%3Abug): known defects, wrong code among them.
+- [Platforms](platforms.md) says what's missing on each system.
+- [Language standards](language-standards.md) lists the C++ features that don't work.
+- [How far options are supported](option-support.md) lists options that do nothing, or only part of what they do in clang.
+- [Issues labeled `bug`](https://github.com/jdahlin/vroom/issues?q=is%3Aopen+label%3Abug) are the defects reported so far.
 
-## Reporting a bug
+## Report a bug
 
-Open an [issue](https://github.com/jdahlin/vroom/issues/new) with:
+Open an [issue](https://github.com/jdahlin/vroom/issues/new) and include:
 
-1. The whole command line, and what `v++ --version` prints.
-2. The source. For a file with many headers, add what `v++ -E` writes for the same command.
-3. What happened, and what you expected. If clang behaves differently, say how.
+1. The full command, and what `v++ --version` prints.
+2. The source. If it includes many headers, run the same command with `-E` and attach the output, which has all of them in one file.
+3. What happened, and what you expected. If clang does something else, say what.
 
-A program that compiles and then gives a wrong result is the most serious kind. Say at which `-O` levels it happens.
+The worst kind of bug is a program that builds and then gives the wrong answer. If you find one, try it with `-O0`, `-O1`, and `-O2`, and say which of them go wrong.

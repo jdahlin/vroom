@@ -21,7 +21,7 @@ int regvar_reg(cc::Unit *c, uint32_t s)
     const Attrs *a = codegen_symbol_attributes(c, s);
     const char *n = nullptr;
 
-    if (c->syms[s].sc != cc::AstStorageRegister || !a->asmname)
+    if (c->syms[s].sc != cc::AstStorageClass::Register || !a->asmname)
         return -1;
     n = c->strs[a->asmname - 1].s;
     if (!strcmp(n, "sp"))

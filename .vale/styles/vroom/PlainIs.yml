@@ -1,0 +1,7 @@
+extends: substitution
+message: "Use '%s' instead of '%s'."
+level: error
+ignorecase: true
+swap:
+  (?:serves|stands|acts|functions|operates) as an?: is a
+  (?:serve|stand|act|function|operate) as: are

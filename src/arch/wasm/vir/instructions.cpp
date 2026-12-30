@@ -164,7 +164,7 @@ bool reference_is_function(const Lowering *lowering, uint32_t reference)
     switch (reference_kind(reference)) {
     case CodegenReferenceSymbol:
         return SymbolInfo::of(lowering->unit, reference_index(reference), false)
-                   .kind == cc::AstSymbolFunction;
+                   .kind == cc::AstSymbolKind::Function;
     case CodegenReferenceName:
         return reference != fixed_reference(CodegenLibraryStackChkGuard);
     default:

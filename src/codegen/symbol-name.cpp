@@ -29,9 +29,9 @@ namespace codegen
 
 common::IntegerType integer_type(cc::Unit *c, cc::AstQualifiedType t)
 {
-    int k = ast_type_kind(c, t);
+    cc::AstTypeKind k = ast_type_kind(c, t);
 
-    if (k == cc::AstTypePointer)
+    if (k == cc::AstTypeKind::Pointer)
         return {.bits = static_cast<unsigned>(codegen_type_size(c, t)) * 8,
                 .is_signed = false};
     unsigned bits = 0;
@@ -51,7 +51,7 @@ uint32_t codegen_label_reference(uint32_t l)
 
 I128 codegen_integer_truncate(cc::Unit *c, I128 v, cc::AstQualifiedType t)
 {
-    if (ast_type_kind(c, t) == cc::AstTypeBool)
+    if (ast_type_kind(c, t) == cc::AstTypeKind::Bool)
         return v != 0;
     return common::integer_extend(codegen::integer_type(c, t),
                                   static_cast<U128>(v));
@@ -161,7 +161,7 @@ uint8_t codegen_body_flags(const cc::Unit *c, uint32_t s)
 {
     const cc::Sym *y = &c->syms[codegen_symbol_canonical(c, s)];
 
-    if (y->kind != cc::AstSymbolFunction || !y->body)
+    if (y->kind != cc::AstSymbolKind::Function || !y->body)
         return 0;
     return ast_node(c, y->body)->flags;
 }
@@ -271,8 +271,9 @@ void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b, uint32_t s,
         common::vtext_char_append(b, '_');
     /* WebAssembly, as clang: the C library's entry calls main by the name
        its parameters give it (a wasm call checks the callee's type) */
-    if (target_is_wasm(c) && y.kind == cc::AstSymbolFunction && !y.local &&
-        y.name_length == 4 && !memcmp(y.name, "main", 4) && !*prefix) {
+    if (target_is_wasm(c) && y.kind == cc::AstSymbolKind::Function &&
+        !y.local && y.name_length == 4 && !memcmp(y.name, "main", 4) &&
+        !*prefix) {
         common::vector<char> parameters;
         char result = 0;
 
@@ -304,8 +305,8 @@ void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b, uint32_t s,
         }
     }
     /* (as LLVM: a longjmp whose address is taken is the one that throws) */
-    if (target_is_wasm(c) && y.kind == cc::AstSymbolFunction && !y.local &&
-        (c->o->wasm_features & ::wasm::FeatureExceptionHandling) &&
+    if (target_is_wasm(c) && y.kind == cc::AstSymbolKind::Function &&
+        !y.local && (c->o->wasm_features & ::wasm::FeatureExceptionHandling) &&
         (codegen_identifier_is(y.name_id, "longjmp") ||
          codegen_identifier_is(y.name_id, "_longjmp")) &&
         !SymbolInfo::of(c, s, true).has_body) {
@@ -314,8 +315,8 @@ void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b, uint32_t s,
     }
     /* (arm64 Windows, as clang: the two-argument one, which the frame's
        address is given to) */
-    if (target_is_winarm64(c) && y.kind == cc::AstSymbolFunction && !y.local &&
-        codegen_identifier_is(y.name_id, "_setjmp") &&
+    if (target_is_winarm64(c) && y.kind == cc::AstSymbolKind::Function &&
+        !y.local && codegen_identifier_is(y.name_id, "_setjmp") &&
         !SymbolInfo::of(c, s, true).has_body) {
         common::vtext_string_append(b, prefix);
         common::vtext_string_append(b, "_setjmpex");
@@ -331,8 +332,8 @@ void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b, uint32_t s,
        quotes) */
     common::vtext_string_append(b, prefix);
     common::vtext_append(b, y.name, y.name_length);
-    if (y.local && y.kind == cc::AstSymbolVariable &&
-        y.storage == cc::AstStorageStatic) {
+    if (y.local && y.kind == cc::AstSymbolKind::Variable &&
+        y.storage == cc::AstStorageClass::Static) {
         common::vtext_char_append(b, '.');
         common::vtext_unsigned_append(b, s);
     }

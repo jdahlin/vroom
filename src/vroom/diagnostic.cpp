@@ -1,7 +1,7 @@
 /* diagnostic.cpp: the diagnostics of one operation, kept (vroom/diagnostic.h). */
 #include "vroom/diagnostic.h"
 
-#include "frontend/warning-group-names.h"
+#include "frontend/diagnostic-groups.h"
 #include "vroom/options.h"
 
 namespace vroom
@@ -100,8 +100,8 @@ bool warning_group_known(std::string_view name)
     for (const std::string_view group : own)
         if (group == name)
             return true;
-    for (const std::string_view group : frontend::warning_group_names)
-        if (group == name)
+    for (const auto &group : frontend::diagnostic_groups)
+        if (!name.empty() && group.name == name)
             return true;
     return false;
 }

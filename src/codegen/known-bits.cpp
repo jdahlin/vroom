@@ -91,14 +91,14 @@ void codegen_expression_known_bits(CodegenContext *e, uint32_t n, uint64_t *k,
     if (!w || w > 64)
         return;
     switch (x->op) {
-    case cc::AstNodeNumber:
+    case cc::AstNodeKind::Number:
         *k = ~0ull;
         *v = static_cast<uint64_t>(c->ipool[x->a]);
         break;
-    case cc::AstNodeComma:
+    case cc::AstNodeKind::Comma:
         codegen_expression_known_bits(e, x->b, k, v);
         break;
-    case cc::AstNodeCast: {
+    case cc::AstNodeKind::Cast: {
         const cc::Node *a = ast_node(c, x->a);
         int aw = 0;
         if (codegen_type_is_integer(c, a->ty)) {
@@ -107,13 +107,14 @@ void codegen_expression_known_bits(CodegenContext *e, uint32_t n, uint64_t *k,
             aw = 0;
         }
 
-        if (x->aux != cc::AstCastNop && x->aux != cc::AstCastInteger &&
-            x->aux != cc::AstCastBool)
+        if (x->cast_kind() != cc::AstCastKind::Nop &&
+            x->cast_kind() != cc::AstCastKind::Integer &&
+            x->cast_kind() != cc::AstCastKind::Bool)
             return;
         codegen_expression_known_bits(e, x->a, &ka, &va);
         if (!aw || aw > 64)
             return;
-        if (x->aux == cc::AstCastBool) {
+        if (x->cast_kind() == cc::AstCastKind::Bool) {
             uint64_t am = 0;
             if (aw >= 64) {
                 am = ~0ull;
@@ -141,13 +142,13 @@ void codegen_expression_known_bits(CodegenContext *e, uint32_t n, uint64_t *k,
         *k = ka, *v = va;
         break;
     }
-    case cc::AstNodeUnary:
+    case cc::AstNodeKind::Unary:
         if (x->aux != lex::LexTokenTilde)
             return;
         codegen_expression_known_bits(e, x->a, &ka, &va);
         *k = ka, *v = ~va & ka;
         break;
-    case cc::AstNodeBinary:
+    case cc::AstNodeKind::Binary:
         codegen_expression_known_bits(e, x->a, &ka, &va);
         codegen_expression_known_bits(e, x->b, &kb, &vb);
         switch (x->aux) {
@@ -221,7 +222,7 @@ void codegen_expression_known_bits(CodegenContext *e, uint32_t n, uint64_t *k,
             return;
         }
         break;
-    case cc::AstNodeConditional:
+    case cc::AstNodeKind::Conditional:
         if (!x->b)
             return;
         codegen_expression_known_bits(e, x->a, &ka, &va);

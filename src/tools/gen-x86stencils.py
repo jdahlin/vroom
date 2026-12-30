@@ -502,7 +502,7 @@ def wanted():
         used |= set(re.findall(r'__builtin_ia32_\w+', Path(header).read_text()))
     wired = set(re.findall(
         r'"(__builtin_ia32_\w+)"',
-        (SRC / 'frontend/c/builtins-registry.cpp').read_text()))
+        (SRC / 'frontend/cplusplus/c/builtins-registry.cpp').read_text()))
     wired |= {row[0] for row in registrations.x86_instruction_rows(reader)[0]}
     wired |= set(re.findall(r'"(__builtin_\w+)"',
                             registrations.generate_targets(reader)))

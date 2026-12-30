@@ -1,0 +1,53 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 430" role="img" aria-labelledby="vd-vir-function-t vd-vir-function-d">
+<title id="vd-vir-function-t">The parts of a VIR function</title>
+<desc id="vd-vir-function-d">The VIR of a function that adds up an array, with its header, blocks, block parameters, and ending instructions pointed out.</desc>
+<rect class="plain" x="14" y="33" width="290" height="96" rx="4"/>
+<rect class="new" x="14" y="128" width="290" height="77" rx="4"/>
+<rect class="plain" x="14" y="204" width="290" height="134" rx="4"/>
+<rect class="plain" x="14" y="337" width="290" height="58" rx="4"/>
+<text class="mono" x="22" y="28">func @_Z3sumPKii %s0 {</text>
+<text class="mono" x="22" y="47">b0:</text>
+<text class="mono" x="22" y="66">  v0:ptr = param 0.0</text>
+<text class="mono" x="22" y="85">  v1:i64 = param 1.0</text>
+<text class="mono" x="22" y="104">  v2:i32 = trunc v1</text>
+<text class="mono" x="22" y="123">  br b1(0, 0)</text>
+<text class="mono" x="22" y="142">b1(v3:i32, v4:i32):</text>
+<text class="mono" x="22" y="161">  v5:i64 = ext.4s v4</text>
+<text class="mono" x="22" y="180">  v6:i32 = icmp.slt v4, v2</text>
+<text class="mono" x="22" y="199">  brif v6, b2, b3</text>
+<text class="mono" x="22" y="218">b2:</text>
+<text class="mono" x="22" y="237">  v7:i64 = mul v5, 4 nsw</text>
+<text class="mono" x="22" y="256">  v8:ptr = ptradd v0, v7</text>
+<text class="mono" x="22" y="275">  v9:i32 = load.4u v8 align 4 tag 3</text>
+<text class="mono" x="22" y="294">  v10:i32 = add v3, v9 nsw</text>
+<text class="mono" x="22" y="313">  v11:i32 = add v4, 1 nsw</text>
+<text class="mono" x="22" y="332">  br b1(v10, v11) finite</text>
+<text class="mono" x="22" y="351">b3:</text>
+<text class="mono" x="22" y="370">  v12:i64 = ext.4u v3</text>
+<text class="mono" x="22" y="389">  ret v12</text>
+<text class="mono" x="22" y="408">}</text>
+<path class="arrow" d="M352 24 L315 24"/>
+<path class="tip" d="M308 24 L317 19.5 L317 28.5 Z"/>
+<text x="360" y="28">The name, and s0: which types go in and out</text>
+<path class="arrow" d="M352 62 L315 62"/>
+<path class="tip" d="M308 62 L317 57.5 L317 66.5 Z"/>
+<text x="360" y="66">The arguments, as the ABI delivers them</text>
+<path class="arrow" d="M352 119 L315 119"/>
+<path class="tip" d="M308 119 L317 114.5 L317 123.5 Z"/>
+<text x="360" y="123">Go to b1 with total = 0 and i = 0</text>
+<path class="arrow hot" d="M352 138 L315 138"/>
+<path class="tip hot" d="M308 138 L317 133.5 L317 142.5 Z"/>
+<text x="360" y="142">A block with two parameters: total and i</text>
+<path class="arrow" d="M352 195 L315 195"/>
+<path class="tip" d="M308 195 L317 190.5 L317 199.5 Z"/>
+<text x="360" y="199">The end of a block: b2 if v6 is true, else b3</text>
+<path class="arrow" d="M352 271 L315 271"/>
+<path class="tip" d="M308 271 L317 266.5 L317 275.5 Z"/>
+<text x="360" y="275">Read v[i]</text>
+<path class="arrow hot" d="M352 328 L315 328"/>
+<path class="tip hot" d="M308 328 L317 323.5 L317 332.5 Z"/>
+<text x="360" y="332">Back to b1 with the new total and i</text>
+<path class="arrow" d="M352 385 L315 385"/>
+<path class="tip" d="M308 385 L317 380.5 L317 389.5 Z"/>
+<text x="360" y="389">Return the total</text>
+</svg>

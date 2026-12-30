@@ -445,8 +445,10 @@ cplusplus::CompileOptions cxx_options(const CompileJob &job,
     options.text_length = source.size;
     options.directory = setup.options.cwd;
     options.edition = setup.options.cxx;
-    options.gnu = cxx->gnu_extensions;
-    options.objective_cxx = cxx->objective;
+    if (cxx) {
+        options.gnu = cxx->gnu_extensions;
+        options.objective_cxx = cxx->objective;
+    }
     options.predefines = setup.macros.p;
     options.predefines_length = setup.macros_size;
     options.search = &setup.options;

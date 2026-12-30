@@ -29,7 +29,7 @@ int em_repeated_integer(CodegenContext *e, uint32_t n)
     uint64_t size = 0;
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
-        x->op != cc::AstNodeBinary ||
+        x->op != cc::AstNodeKind::Binary ||
         (x->aux != lex::LexTokenMinus && x->aux != lex::LexTokenCaret &&
          x->aux != lex::LexTokenAmpersand && x->aux != lex::LexTokenPipe &&
          x->aux != lex::LexTokenEqualEqual &&
@@ -40,8 +40,8 @@ int em_repeated_integer(CodegenContext *e, uint32_t n)
         return EmIdNone;
     a = ast_node(c, x->a);
     b = ast_node(c, x->b);
-    if (a->op != cc::AstNodeVariable || b->op != cc::AstNodeVariable ||
-        a->a != b->a ||
+    if (a->op != cc::AstNodeKind::Variable ||
+        b->op != cc::AstNodeKind::Variable || a->a != b->a ||
         cc::ast_type_unqualified(a->ty) != cc::ast_type_unqualified(b->ty) ||
         !codegen_type_is_integer(c, a->ty) || codegen_type_is_bitint(c, a->ty))
         return EmIdNone;
@@ -49,8 +49,9 @@ int em_repeated_integer(CodegenContext *e, uint32_t n)
     t = s->ty;
     size = codegen_type_size(c, t);
     if (!codegen_symbol_is_local_variable(c, a->a) ||
-        s->kind != cc::AstSymbolVariable || s->sc == cc::AstStorageStatic ||
-        s->sc == cc::AstStorageExtern ||
+        s->kind != cc::AstSymbolKind::Variable ||
+        s->sc == cc::AstStorageClass::Static ||
+        s->sc == cc::AstStorageClass::Extern ||
         (s->flags & cc::AstSymbolFlagAddressTaken) ||
         (cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile) ||
         (ast_type(c, t)->flags & cc::AstTypeFlagAtomic) || !size || size > 8 ||

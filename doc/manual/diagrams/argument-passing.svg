@@ -1,0 +1,49 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 360" role="img" aria-labelledby="vd-argument-passing-t vd-argument-passing-d">
+<title id="vd-argument-passing-t">How arguments are passed on x86-64 Linux</title>
+<desc id="vd-argument-passing-d">Each of five arguments goes to a register or to the stack. The large structure is copied to the stack; the others use registers.</desc>
+<text class="mono" x="14" y="24">take(7, 2.5, point, big, "hi")</text>
+<rect class="code" x="14" y="52" width="180" height="42" rx="4"/>
+<text class="mid mono" x="104" y="70">7</text>
+<text class="mid soft small" x="104" y="86">int</text>
+<path class="arrow" d="M196 73 L250 73 L370 73 L411 73"/>
+<path class="tip" d="M418 73 L409 77.5 L409 68.5 Z"/>
+<rect class="good" x="14" y="104" width="180" height="42" rx="4"/>
+<text class="mid mono" x="104" y="122">2.5</text>
+<text class="mid soft small" x="104" y="138">double</text>
+<path class="arrow" d="M196 125 L250 125 L370 229 L411 229"/>
+<path class="tip" d="M418 229 L409 233.5 L409 224.5 Z"/>
+<rect class="code" x="14" y="156" width="180" height="42" rx="4"/>
+<text class="mid mono" x="104" y="174">point</text>
+<text class="mid soft small" x="104" y="190">two ints, 8 bytes</text>
+<path class="arrow" d="M196 177 L250 177 L370 125 L411 125"/>
+<path class="tip" d="M418 125 L409 129.5 L409 120.5 Z"/>
+<rect class="new" x="14" y="208" width="180" height="42" rx="4"/>
+<text class="mid mono" x="104" y="226">big</text>
+<text class="mid soft small" x="104" y="242">three longs, 24 bytes</text>
+<path class="arrow hot" d="M196 229 L250 229 L370 300 L411 300"/>
+<path class="tip hot" d="M418 300 L409 304.5 L409 295.5 Z"/>
+<rect class="code" x="14" y="260" width="180" height="42" rx="4"/>
+<text class="mid mono" x="104" y="278">"hi"</text>
+<text class="mid soft small" x="104" y="294">pointer</text>
+<path class="arrow" d="M196 281 L250 281 L370 177 L411 177"/>
+<path class="tip" d="M418 177 L409 181.5 L409 172.5 Z"/>
+<rect class="code" x="420" y="52" width="160" height="42" rx="4"/>
+<text class="mono" x="434" y="78">rdi   first</text>
+<rect class="code" x="420" y="104" width="160" height="42" rx="4"/>
+<text class="mono" x="434" y="130">rsi   second</text>
+<rect class="code" x="420" y="156" width="160" height="42" rx="4"/>
+<text class="mono" x="434" y="182">rdx   third</text>
+<rect class="good" x="420" y="208" width="160" height="42" rx="4"/>
+<text class="mono" x="434" y="234">xmm0  first float</text>
+<rect class="new" x="420" y="270" width="160" height="60" rx="4"/>
+<text class="mid mono" x="500" y="304.5">24 bytes at (%rsp)</text>
+<text class="soft small" x="592" y="70">Integers and pointers</text>
+<text class="soft small" x="592" y="85">use six registers:</text>
+<text class="soft small" x="592" y="100">rdi, rsi, rdx, rcx,</text>
+<text class="soft small" x="592" y="115">r8, and r9.</text>
+<text class="soft small" x="592" y="225">Floating point has its</text>
+<text class="soft small" x="592" y="240">own: xmm0 to xmm7.</text>
+<text class="soft small" x="592" y="290">Over 16 bytes:</text>
+<text class="soft small" x="592" y="305">copied to the stack.</text>
+<text class="soft" x="14" y="350">big takes no register, so "hi" gets the third one.</text>
+</svg>

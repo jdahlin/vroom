@@ -1,0 +1,84 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 430" role="img" aria-labelledby="vd-architecture-t vd-architecture-d">
+<title id="vd-architecture-t">How vroom turns source into a program</title>
+<desc id="vd-architecture-d">v++ compiles C, C++, and assembly and links the program in one process. Headers and libraries come from the system.</desc>
+<text class="head" x="14" y="24">Your files</text>
+<text class="head" x="580" y="24">From the system</text>
+<rect class="code" x="14" y="70" width="110" height="46" rx="4"/>
+<text class="mid mono" x="69" y="90">.cpp, .c</text>
+<text class="mid soft small" x="69" y="106">source</text>
+<rect class="code" x="14" y="214" width="110" height="46" rx="4"/>
+<text class="mid mono" x="69" y="234">.s</text>
+<text class="mid soft small" x="69" y="250">assembly</text>
+<rect class="code" x="14" y="310" width="110" height="46" rx="4"/>
+<text class="mid mono" x="69" y="330">.o, .a</text>
+<text class="mid soft small" x="69" y="346">objects, libraries</text>
+<rect class="empty" x="150" y="36" width="400" height="340" rx="4"/>
+<text class="head" x="162" y="56">v++, one process</text>
+<rect class="new" x="162" y="70" width="116" height="46" rx="4"/>
+<text class="mid" x="220" y="90">Preprocessor</text>
+<text class="mid soft small" x="220" y="106">and lexer</text>
+<rect class="new" x="300" y="70" width="112" height="46" rx="4"/>
+<text class="mid" x="356" y="90">C++ front end</text>
+<text class="mid soft small" x="356" y="106">parse, check</text>
+<rect class="new" x="300" y="128" width="112" height="46" rx="4"/>
+<text class="mid" x="356" y="148">C front end</text>
+<text class="mid soft small" x="356" y="164">parse, check</text>
+<rect class="new" x="434" y="98" width="104" height="46" rx="4"/>
+<text class="mid" x="486" y="118">VIR</text>
+<text class="mid soft small" x="486" y="134">optimize</text>
+<rect class="new" x="434" y="214" width="104" height="46" rx="4"/>
+<text class="mid" x="486" y="234">Encoder</text>
+<text class="mid soft small" x="486" y="250">per processor</text>
+<rect class="new" x="300" y="214" width="112" height="46" rx="4"/>
+<text class="mid" x="356" y="234">Object</text>
+<text class="mid soft small" x="356" y="250">machine code</text>
+<rect class="new" x="162" y="214" width="116" height="46" rx="4"/>
+<text class="mid" x="220" y="234">Assembler</text>
+<text class="mid soft small" x="220" y="250">also vasm</text>
+<rect class="new" x="300" y="310" width="112" height="46" rx="4"/>
+<text class="mid" x="356" y="330">Linker</text>
+<text class="mid soft small" x="356" y="346">also vlink</text>
+<path class="arrow" d="M126 93 L153 93"/>
+<path class="tip" d="M160 93 L151 97.5 L151 88.5 Z"/>
+<path class="arrow" d="M280 93 L291 93"/>
+<path class="tip" d="M298 93 L289 97.5 L289 88.5 Z"/>
+<path class="arrow" d="M289 93 L289 151 L291 151"/>
+<path class="tip" d="M298 151 L289 155.5 L289 146.5 Z"/>
+<path class="arrow" d="M414 93 L424 93 L424 115 L425 115"/>
+<path class="tip" d="M432 115 L423 119.5 L423 110.5 Z"/>
+<path class="arrow" d="M414 151 L424 151 L424 127 L425 127"/>
+<path class="tip" d="M432 127 L423 131.5 L423 122.5 Z"/>
+<path class="arrow" d="M486 146 L486 205"/>
+<path class="tip" d="M486 212 L481.5 203 L490.5 203 Z"/>
+<path class="arrow" d="M432 237 L421 237"/>
+<path class="tip" d="M414 237 L423 232.5 L423 241.5 Z"/>
+<path class="arrow" d="M126 237 L153 237"/>
+<path class="tip" d="M160 237 L151 241.5 L151 232.5 Z"/>
+<path class="arrow" d="M280 237 L291 237"/>
+<path class="tip" d="M298 237 L289 241.5 L289 232.5 Z"/>
+<path class="arrow" d="M340 262 L340 301"/>
+<path class="tip" d="M340 308 L335.5 299 L344.5 299 Z"/>
+<path class="arrow" d="M126 333 L291 333"/>
+<path class="tip" d="M298 333 L289 337.5 L289 328.5 Z"/>
+<rect class="plain" x="580" y="70" width="126" height="46" rx="4"/>
+<text class="mid" x="643" y="90">Headers</text>
+<text class="mid soft small" x="643" y="106">C and C++ library</text>
+<rect class="plain" x="580" y="214" width="126" height="46" rx="4"/>
+<text class="mid" x="643" y="234">Libraries</text>
+<text class="mid soft small" x="643" y="250">and startup files</text>
+<rect class="good" x="580" y="310" width="126" height="46" rx="4"/>
+<text class="mid" x="643" y="330">Program</text>
+<text class="mid soft small" x="643" y="346">or library</text>
+<path class="arrow" d="M643 118 L643 192 L220 192 L220 125"/>
+<path class="tip" d="M220 118 L224.5 127 L215.5 127 Z"/>
+<path class="arrow" d="M643 262 L643 286 L380 286 L380 301"/>
+<path class="tip" d="M380 308 L375.5 299 L384.5 299 Z"/>
+<path class="arrow" d="M414 333 L571 333"/>
+<path class="tip" d="M578 333 L569 337.5 L569 328.5 Z"/>
+<rect class="new" x="14" y="404" width="16" height="14" rx="4"/>
+<text class="small" x="36" y="416">vroom's own</text>
+<rect class="plain" x="130" y="404" width="16" height="14" rx="4"/>
+<text class="small" x="152" y="416">installed on your computer</text>
+<rect class="code" x="320" y="404" width="16" height="14" rx="4"/>
+<text class="small" x="342" y="416">what you write</text>
+</svg>

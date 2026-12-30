@@ -75,18 +75,18 @@ bool em_switch_bitset_plan(cc::Unit *c, uint32_t body, uint32_t nlabels,
 	 * traversal. Count agreement with the existing collector rejects any case
 	 * hidden in a nested statement. Allocation and sorting are unnecessary. */
     if ((bits != 32 && bits != 64) || nlabels < 4 || nlabels > 65 ||
-        b->op != cc::AstNodeBlock || b->c > 128)
+        b->op != cc::AstNodeKind::Block || b->c > 128)
         return false;
     for (uint32_t i = 0; i < b->c; i++) {
         uint32_t id = c->lists[b->b + i];
         const cc::Node *s = &c->nodes[id];
 
-        if (s->op != cc::AstNodeCase) {
-            defaults += s->op == cc::AstNodeDefault;
+        if (s->op != cc::AstNodeKind::Case) {
+            defaults += s->op == cc::AstNodeKind::Default;
             if (cases) {
                 /* A default in the empty label run shares its destination;
 				 * membership then adds no useful dispatch. */
-                if (!ended && s->op == cc::AstNodeDefault)
+                if (!ended && s->op == cc::AstNodeKind::Default)
                     return false;
                 ended = true;
             }

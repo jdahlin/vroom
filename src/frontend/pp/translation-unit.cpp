@@ -374,7 +374,7 @@ void options_restore(pp::Context *p, const pp::Opts *o)
 
 void warning_cache_fill(pp::Context *p)
 {
-    static constexpr const char *const g[] = {"pedantic", nullptr};
+    static constexpr const char *const g[] = {"pedantic"};
     const diag::Engine *d = &p->diagnostics;
 
     p->warning_cache_options = p->options;
@@ -385,9 +385,9 @@ void warning_cache_fill(pp::Context *p)
     p->warning_cache[pp::PpWarningKeywordMacro] =
         diag::warning_state(d, "keyword-macro", false, g) != 0;
     p->warning_cache[pp::PpWarningUndef] =
-        diag::warning_state(d, "undef", false, nullptr) != 0;
+        diag::warning_state(d, "undef", false, {}) != 0;
     p->warning_cache[pp::PpWarningUnusedMacros] =
-        diag::warning_state(d, "unused-macros", false, nullptr) != 0;
+        diag::warning_state(d, "unused-macros", false, {}) != 0;
     p->warning_cache[pp::PpWarningInvalidUtf8] =
         diag::warning_state(d, "invalid-utf8", false, g) != 0;
 }

@@ -1294,7 +1294,8 @@ static bool virbuild_symbol_owns_storage(const void *data, uint32_t ref)
     if (reference_kind(ref) != CodegenReferenceSymbol)
         return false;
     SymbolInfo y = SymbolInfo::of(c, reference_index(ref), false);
-    if (y.kind != cc::AstSymbolVariable || (y.flags & cc::AstSymbolFlagWeak) ||
+    if (y.kind != cc::AstSymbolKind::Variable ||
+        (y.flags & cc::AstSymbolFlagWeak) ||
         !(y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
         return false;
     return !y.attributes->alias;

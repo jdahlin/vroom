@@ -132,15 +132,15 @@ void pragma_file_end(diag::Engine *engine, uint32_t included_from)
 /* the command line's st (0 off, 1 warning, 2 error) under the pragmas in force at loc;
    clang: "warning" is a warning, also under -Werror and -Werror=flag */
 static int pragma_level(const diag::Engine *engine, int st, const char *flag,
-                        const char *const *groups, uint32_t loc)
+                        diag::WarningGroups groups, uint32_t loc)
 {
     for (uint32_t s = pragma_state_at(engine, loc); s;
          s = engine->pragma_nodes[s].prev) {
         const char *n = engine->pragma_nodes[s].name.data();
         bool hit = !strcmp(n, flag) || !strcmp(n, "everything");
 
-        for (int g = 0; !hit && groups && groups[g]; g++)
-            hit = !strcmp(n, groups[g]);
+        for (const char *group : groups)
+            hit = hit || !strcmp(n, group);
         if (hit) {
             if (engine->pragma_nodes[s].act == diag::PragmaIgnored) {
                 return 0;
@@ -167,12 +167,12 @@ warning_choices(const diag::Engine *engine)
 
 /* whether a choice of `chosen` is one of flag, or of a group it is in */
 static bool names_flag(std::string_view chosen, const char *flag,
-                       const char *const *groups)
+                       diag::WarningGroups groups)
 {
     if (chosen == flag)
         return true;
-    for (int g = 0; groups && groups[g]; g++)
-        if (chosen == groups[g])
+    for (const char *group : groups)
+        if (chosen == group)
             return true;
     return false;
 }
@@ -191,7 +191,7 @@ static bool stays_warning(const char *flag)
 
 /* the command line's state of flag; *w: -w (no pragma turns it on) */
 static int warning_state_compute(const diag::Engine *engine, const char *flag,
-                                 bool on, const char *const *groups, bool *w,
+                                 bool on, diag::WarningGroups groups, bool *w,
                                  bool deferr)
 {
     bool err = deferr, allerr = false, noerr = false;
@@ -237,7 +237,7 @@ static int warning_state_compute(const diag::Engine *engine, const char *flag,
 }
 
 int warning_state(const diag::Engine *engine, const char *flag, bool on,
-                  const char *const *groups)
+                  diag::WarningGroups groups)
 {
     bool w = false;
 
@@ -246,7 +246,7 @@ int warning_state(const diag::Engine *engine, const char *flag, bool on,
 
 /* the level a warning of flag is reported at at loc: LevelWarning, LevelError (-Werror), or -1 (off) */
 int warning_level(diag::Engine *engine, const char *flag, bool on,
-                  const char *const *groups, uint32_t loc)
+                  diag::WarningGroups groups, uint32_t loc)
 {
     bool w = false;
     int st = warning_state_compute(engine, flag, on, groups, &w, false);
@@ -265,7 +265,7 @@ int warning_level(diag::Engine *engine, const char *flag, bool on,
 /* A recoverable error: its default severity survives -w/-Wno-error, but
  * named warning controls and diagnostic pragmas may downgrade or suppress it. */
 int error_level(diag::Engine *engine, const char *flag,
-                const char *const *groups, uint32_t loc)
+                diag::WarningGroups groups, uint32_t loc)
 {
     bool w = false;
     int st = warning_state_compute(engine, flag, true, groups, &w, true);
@@ -289,7 +289,7 @@ int pragma_active(const diag::Engine *engine)
 }
 
 int warning_error_named(const diag::Engine *engine, const char *flag,
-                        const char *const *groups)
+                        diag::WarningGroups groups)
 {
     int r = 0;
 
@@ -305,7 +305,7 @@ int warning_error_named(const diag::Engine *engine, const char *flag,
 }
 
 bool warning_report(diag::Engine *engine, const char *flag, bool on,
-                    const char *const *groups, diag::Info *di, const char *fmt,
+                    diag::WarningGroups groups, diag::Info *di, const char *fmt,
                     ...)
 {
     diag::report_site_pc = port::return_address();
@@ -320,12 +320,7 @@ bool warning_report(diag::Engine *engine, const char *flag, bool on,
     va_end(ap);
     diag::record_flag_set(d, flag);
     d->werror = lv == diag::LevelError;
-    for (int i = 0; i < di->nr; i++)
-        diag::record_label_add(engine, d, di->r[i].b, di->r[i].e, nullptr);
-    for (int i = 0; i < di->nfx; i++)
-        diag::record_fixit_add(engine, d, di->fx[i].b, di->fx[i].e, di->fx[i].s,
-                               di->fx[i].app);
-    diag::record_macro_set(d, di->ms, di->mlen);
+    record_info_add(engine, d, *di);
     diag::record_emit(engine, d);
     return true;
 }

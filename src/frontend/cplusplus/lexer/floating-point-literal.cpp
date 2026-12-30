@@ -44,8 +44,8 @@ FloatingPointFormat format_of(const ImplementationDefinedBehavior &b,
         return {.fraction_bits = 10,
                 .maximum_exponent = 0x1F,
                 .bias = 15,
-                .maximum = "6.5504E+4",
-                .minimum = "5.9604645E-8"};
+                .maximum = "65504",
+                .minimum = "5.9605E-8"};
     case FundamentalType::Float:
         return {.fraction_bits = 23,
                 .maximum_exponent = 0xFF,
@@ -161,7 +161,7 @@ common::UInt128 round_to_format_exactly(const char *s, size_t n,
  * and clang's f16 for _Float16, an extended floating-point type
  * ([basic.fundamental]/12) on this target.
  */
-void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
+void Lexer::convert_floating_point_literal(const lex::NumberSpelling &a,
                                            Token &out)
 {
     out.literal = LiteralKind::FloatingPointLiteral;

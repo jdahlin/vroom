@@ -79,31 +79,32 @@ static uint32_t virbuild_find_first_set(CodegenContext *e, vir::Type ty,
     return virbuild_insn_append(e, vir::Op::Select, ty, 0, nz, t, zero);
 }
 
-CodegenValue virbuild_bitop(CodegenContext *e, int bi, int size, CodegenValue a)
+CodegenValue virbuild_bitop(CodegenContext *e, cc::BuiltinId bi, int size,
+                            CodegenValue a)
 {
     using LowerBitBuiltin = uint32_t (*)(CodegenContext *, vir::Type, uint32_t);
     static const struct {
-        int id;
+        cc::BuiltinId id;
         LowerBitBuiltin lower;
     } bindings[] = {
-        {.id = cc::CcBuiltinClz, .lower = virbuild_count_leading_zeros},
-        {.id = cc::CcBuiltinClzl, .lower = virbuild_count_leading_zeros},
-        {.id = cc::CcBuiltinClzll, .lower = virbuild_count_leading_zeros},
-        {.id = cc::CcBuiltinCtz, .lower = virbuild_count_trailing_zeros},
-        {.id = cc::CcBuiltinCtzl, .lower = virbuild_count_trailing_zeros},
-        {.id = cc::CcBuiltinCtzll, .lower = virbuild_count_trailing_zeros},
-        {.id = cc::CcBuiltinPopcount, .lower = virbuild_population_count},
-        {.id = cc::CcBuiltinPopcountl, .lower = virbuild_population_count},
-        {.id = cc::CcBuiltinPopcountll, .lower = virbuild_population_count},
-        {.id = cc::CcBuiltinBswap32, .lower = virbuild_bswap},
-        {.id = cc::CcBuiltinBswap64, .lower = virbuild_bswap},
-        {.id = cc::CcBuiltinBswap16, .lower = virbuild_bswap16},
-        {.id = cc::CcBuiltinParity, .lower = virbuild_population_parity},
-        {.id = cc::CcBuiltinParityl, .lower = virbuild_population_parity},
-        {.id = cc::CcBuiltinParityll, .lower = virbuild_population_parity},
-        {.id = cc::CcBuiltinFfs, .lower = codegen::virbuild_find_first_set},
-        {.id = cc::CcBuiltinFfsl, .lower = codegen::virbuild_find_first_set},
-        {.id = cc::CcBuiltinFfsll, .lower = codegen::virbuild_find_first_set},
+        {.id = cc::BuiltinId::Clz, .lower = virbuild_count_leading_zeros},
+        {.id = cc::BuiltinId::Clzl, .lower = virbuild_count_leading_zeros},
+        {.id = cc::BuiltinId::Clzll, .lower = virbuild_count_leading_zeros},
+        {.id = cc::BuiltinId::Ctz, .lower = virbuild_count_trailing_zeros},
+        {.id = cc::BuiltinId::Ctzl, .lower = virbuild_count_trailing_zeros},
+        {.id = cc::BuiltinId::Ctzll, .lower = virbuild_count_trailing_zeros},
+        {.id = cc::BuiltinId::Popcount, .lower = virbuild_population_count},
+        {.id = cc::BuiltinId::Popcountl, .lower = virbuild_population_count},
+        {.id = cc::BuiltinId::Popcountll, .lower = virbuild_population_count},
+        {.id = cc::BuiltinId::Bswap32, .lower = virbuild_bswap},
+        {.id = cc::BuiltinId::Bswap64, .lower = virbuild_bswap},
+        {.id = cc::BuiltinId::Bswap16, .lower = virbuild_bswap16},
+        {.id = cc::BuiltinId::Parity, .lower = virbuild_population_parity},
+        {.id = cc::BuiltinId::Parityl, .lower = virbuild_population_parity},
+        {.id = cc::BuiltinId::Parityll, .lower = virbuild_population_parity},
+        {.id = cc::BuiltinId::Ffs, .lower = codegen::virbuild_find_first_set},
+        {.id = cc::BuiltinId::Ffsl, .lower = codegen::virbuild_find_first_set},
+        {.id = cc::BuiltinId::Ffsll, .lower = codegen::virbuild_find_first_set},
     };
     LowerBitBuiltin lower = nullptr;
     for (auto binding : bindings) {

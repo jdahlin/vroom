@@ -105,14 +105,7 @@ void token_invalid_report(pp::Context *p, const char *s, uint32_t len,
     if (i >= len || (s[i] != '\'' && s[i] != '"'))
         return;
     {
-        diag::Info d = {.what = "warning",
-                        .loc = loc + i,
-                        .r = nullptr,
-                        .nr = 0,
-                        .fx = nullptr,
-                        .nfx = 0,
-                        .ms = nullptr,
-                        .mlen = 0};
+        diag::Info d = {.what = "warning", .loc = loc + i};
 
         const char *selected = nullptr;
         if (s[i] == '"') {
@@ -120,8 +113,8 @@ void token_invalid_report(pp::Context *p, const char *s, uint32_t len,
         } else {
             selected = "'";
         }
-        diag::warning_report(&p->diagnostics, "invalid-pp-token", true, nullptr,
-                             &d, "missing terminating %s character", selected);
+        diag::warning_report(&p->diagnostics, "invalid-pp-token", true, {}, &d,
+                             "missing terminating %s character", selected);
     }
 }
 

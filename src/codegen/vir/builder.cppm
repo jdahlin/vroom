@@ -692,7 +692,7 @@ struct VirbuildPass {
         *vir; /* a VIR pass's row: its registry entry (vir/pass.h), run by
 				   virbuild_pass_vir_run; run is NULL then, and the names agree */
     bool cc::Optimizations::*
-        option; /* a VIR pass's -fNAME (CC_OPTIMIZATIONS): it runs only when that is on */
+        option; /* a VIR pass's -fNAME (cc::Optimizations): it runs only when that is on */
 };
 
 /* (the switch -fvir-passes fills, virbuild_pass_switch, is the code generator's: internal.cppm) */

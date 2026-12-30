@@ -25,11 +25,11 @@ static uint32_t em_control_decay(cc::Unit *c, uint32_t n)
 {
     unsigned left = 16;
 
-    while (left-- && ast_node(c, n)->op == cc::AstNodeCast &&
-           (ast_node(c, n)->aux == cc::AstCastNop ||
-            ast_node(c, n)->aux == cc::AstCastArrayDecay ||
-            ast_node(c, n)->aux == cc::AstCastFunctionDecay ||
-            (ast_node(c, n)->aux == cc::AstCastPointerToPointer &&
+    while (left-- && ast_node(c, n)->op == cc::AstNodeKind::Cast &&
+           (ast_node(c, n)->cast_kind() == cc::AstCastKind::Nop ||
+            ast_node(c, n)->cast_kind() == cc::AstCastKind::ArrayDecay ||
+            ast_node(c, n)->cast_kind() == cc::AstCastKind::FunctionDecay ||
+            (ast_node(c, n)->cast_kind() == cc::AstCastKind::PointerToPointer &&
              codegen_type_is_pointer(c, ast_node(c, n)->ty) &&
              codegen_type_is_pointer(c, ast_node(c, ast_node(c, n)->a)->ty) &&
              cc::ast_type_unqualified(ast_type(c, ast_node(c, n)->ty)->base) ==
@@ -44,18 +44,18 @@ bool em_const_strcmp(cc::Unit *c, uint32_t n, I128 *value)
     const cc::Node *x = ast_node(c, n);
     uint32_t fn = 0, a = 0, b = 0;
 
-    if (x->op != cc::AstNodeCall || x->c != 2)
+    if (x->op != cc::AstNodeKind::Call || x->c != 2)
         return false;
     fn = em_control_decay(c, x->a);
-    if (ast_node(c, fn)->op != cc::AstNodeVariable ||
-        c->syms[ast_node(c, fn)->a].kind != cc::AstSymbolBuiltin ||
+    if (ast_node(c, fn)->op != cc::AstNodeKind::Variable ||
+        c->syms[ast_node(c, fn)->a].kind != cc::AstSymbolKind::Builtin ||
         cc::builtin_library_kind(c->syms[ast_node(c, fn)->a].val) !=
-            cc::CcLibraryKindStrcmp)
+            cc::LibraryKind::Strcmp)
         return false;
     a = em_control_decay(c, c->lists[x->b]);
     b = em_control_decay(c, c->lists[x->b + 1]);
-    if (ast_node(c, a)->op != cc::AstNodeString ||
-        ast_node(c, b)->op != cc::AstNodeString ||
+    if (ast_node(c, a)->op != cc::AstNodeKind::String ||
+        ast_node(c, b)->op != cc::AstNodeKind::String ||
         c->strs[ast_node(c, a)->a].esz != 1 ||
         c->strs[ast_node(c, b)->a].esz != 1)
         return false;
@@ -81,48 +81,50 @@ static bool em_control_int(CodegenContext *e, uint32_t n,
         return false;
     --*left;
     switch (x->op) {
-    case cc::AstNodeNumber:
+    case cc::AstNodeKind::Number:
         *out = codegen_integer_truncate(c, c->ipool[x->a], x->ty);
         return true;
-    case cc::AstNodeVariable:
-        if (c->syms[x->a].kind != cc::AstSymbolEnumerator)
+    case cc::AstNodeKind::Variable:
+        if (c->syms[x->a].kind != cc::AstSymbolKind::Enumerator)
             return false;
         *out = codegen_integer_truncate(c, c->syms[x->a].val, x->ty);
         return true;
-    case cc::AstNodeCall:
+    case cc::AstNodeKind::Call:
         return em_const_strcmp(c, n, out);
-    case cc::AstNodeBuiltin:
-        if (x->aux != cc::CcBuiltinConstantP || !constant_p || x->c != 1)
+    case cc::AstNodeKind::Builtin:
+        if (x->builtin_id() != cc::BuiltinId::ConstantP || !constant_p ||
+            x->c != 1)
             return false;
         a = constant_p(e, c->lists[x->b]);
         if (a < 0)
             return false;
         *out = a != 0;
         return true;
-    case cc::AstNodeCast:
-        if (x->aux != cc::AstCastInteger && x->aux != cc::AstCastNop &&
-            x->aux != cc::AstCastBool)
+    case cc::AstNodeKind::Cast:
+        if (x->cast_kind() != cc::AstCastKind::Integer &&
+            x->cast_kind() != cc::AstCastKind::Nop &&
+            x->cast_kind() != cc::AstCastKind::Bool)
             return false;
         if (!em_control_int(e, x->a, constant_p, left, &a))
             return false;
-        if (x->aux == cc::AstCastBool) {
+        if (x->cast_kind() == cc::AstCastKind::Bool) {
             *out = static_cast<I128>(a != 0);
         } else {
             *out = codegen_integer_truncate(c, a, x->ty);
         }
         return true;
-    case cc::AstNodeUnary:
+    case cc::AstNodeKind::Unary:
         if (x->aux != lex::LexTokenExclamation ||
             !em_control_int(e, x->a, constant_p, left, &a))
             return false;
         *out = !a;
         return true;
-    case cc::AstNodeLogicalAnd:
-    case cc::AstNodeLogicalOr:
+    case cc::AstNodeKind::LogicalAnd:
+    case cc::AstNodeKind::LogicalOr:
         if (!em_control_int(e, x->a, constant_p, left, &a))
             return false;
-        if ((x->op == cc::AstNodeLogicalAnd && !a) ||
-            (x->op == cc::AstNodeLogicalOr && a)) {
+        if ((x->op == cc::AstNodeKind::LogicalAnd && !a) ||
+            (x->op == cc::AstNodeKind::LogicalOr && a)) {
             *out = a != 0;
             return true;
         }

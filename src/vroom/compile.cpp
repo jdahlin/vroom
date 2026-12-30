@@ -538,15 +538,13 @@ static void compile_code(Compile &compile)
             rust_options(job, compile.target, compile.source,
                          compile.layer_outputs, compile.storage);
         compile.failed = rust::compile(rust, compile.unit, &options) != 0;
-    } else if (compile.setup.options.cxx) {
+    } else {
         const cplusplus::CompileOptions cxx =
             cxx_options(job, compile.setup, compile.source,
                         compile.layer_outputs, compile.storage);
         compile.failed = cplusplus::compile(&cxx, compile.unit, &options) != 0;
-        pp::options_restore(compile.unit, &compile.setup.options);
-    } else {
-        compile.failed = cc::translation_unit_run(compile.unit, &options,
-                                                  codegen_unit_emit) != 0;
+        if (cxx.edition)
+            pp::options_restore(compile.unit, &compile.setup.options);
     }
     if (compile.failed || pp::error_count(compile.unit) || !makes_object)
         return;

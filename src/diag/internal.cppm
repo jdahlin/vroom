@@ -43,6 +43,9 @@ extern "C++" {
 namespace diag
 {
 
+/* the snippet extras of a report */
+void record_info_add(Engine *engine, Record *d, const Info &info);
+
 /* ---------------- the source map, asked ---------------- */
 
 inline uint32_t location_line(const Engine *engine, uint32_t loc)

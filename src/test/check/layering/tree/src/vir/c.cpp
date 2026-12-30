@@ -2,4 +2,4 @@
 #include "vir/vir.h"
 #include "../frontend/pp/pp-internal.h"
 #include "generated/not-here.h"
-#include "frontend/c/generated.inc"
+#include "frontend/cplusplus/c/generated.inc"

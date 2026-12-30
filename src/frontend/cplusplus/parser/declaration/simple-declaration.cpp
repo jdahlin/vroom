@@ -180,8 +180,7 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
     if (!limit && failed_with.unclosed_list) {
         while (position <= failed_with.at)
             consume();
-        diagnostics.issue(failed_with.id, tokens.location(failed_with.at))
-            << failed_with.expected << failed_with.subclause;
+        report(failed_with, failed_with.at);
         NodeIndex n = tree.make(SyntaxKind::Erroneous, {}, first, position);
         add(n);
         return n;
@@ -192,8 +191,7 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
                     failed_with.at == first &&
                     !is_closing_bracket(tokens[first]);
     if (reported)
-        diagnostics.issue(failed_with.id, tokens.location(first))
-            << failed_with.expected << failed_with.subclause;
+        report(failed_with, first);
     size_t messages = diagnostics.messages.size();
     NodeIndex n = unparsed_declaration();
     if (!limit && !failed_with.whatever_the_names && failed_with.beyond_step) {
@@ -241,8 +239,7 @@ NodeIndex Parser::recover_declaration(NodeIndex (Parser::*alternative)())
         n = tree.make(SyntaxKind::Erroneous, {}, first, position);
         add(n);
         if (!reported)
-            diagnostics.issue(failed_with.id, tokens.location(failed_with.at))
-                << failed_with.expected << failed_with.subclause;
+            report(failed_with, failed_with.at);
         if (defined_concept)
             names.declare(defined_concept, NameKind::ConceptName);
     }

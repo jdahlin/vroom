@@ -1,6 +1,6 @@
 /*
  * object.h: the object being made: its symbols, functions' bodies as VIR and
- * data as bytes, in the code generator's unit (frontend/c/ast-builder.h).
+ * data as bytes, in the code generator's unit (frontend/cplusplus/c/ast-builder.h).
  */
 #ifndef VCC_FRONTEND_RUST_OBJECT_H
 #define VCC_FRONTEND_RUST_OBJECT_H

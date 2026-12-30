@@ -59,11 +59,11 @@ static const char *c_text(std::string_view text, Storage &storage)
 static cc::VirAids vir_aids(const VirInspection &asked, int listing,
                             Storage &storage)
 {
-    uint8_t compares = cc::CcCcmpSelect;
+    cc::CompareMerge compares = cc::CompareMerge::Select;
     if (asked.compares == CompareMerging::All)
-        compares = cc::CcCcmpAll;
+        compares = cc::CompareMerge::All;
     else if (asked.compares == CompareMerging::None)
-        compares = cc::CcCcmpNone;
+        compares = cc::CompareMerge::None;
     return {.verify = asked.verified,
             .reread = asked.reread,
             .dump = asked.dumped,
@@ -99,19 +99,20 @@ static int visibility_of(Visibility visibility, const CompileTarget &target)
     return obj::StvProtected;
 }
 
-static int thread_local_model_of(ThreadLocalModel model)
+static cc::TlsModel thread_local_model_of(ThreadLocalModel model)
 {
     switch (model) {
     case ThreadLocalModel::GlobalDynamic:
-        return 0; /* the default: a better one where it holds */
+        return cc::TlsModel::
+            None; /* the default: a better one where it holds */
     case ThreadLocalModel::LocalDynamic:
-        return cc::CcTlsLocalDynamic;
+        return cc::TlsModel::LocalDynamic;
     case ThreadLocalModel::InitialExec:
-        return cc::CcTlsInitialExec;
+        return cc::TlsModel::InitialExec;
     case ThreadLocalModel::LocalExec:
         break;
     }
-    return cc::CcTlsLocalExec;
+    return cc::TlsModel::LocalExec;
 }
 
 /* only ELF code differs by it */

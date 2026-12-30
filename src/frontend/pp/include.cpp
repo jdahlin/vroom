@@ -932,8 +932,6 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
              (p->file_context_count == 2 && from->lex_file == p->builtin_file));
 
         if (k && pp::header_cache_entry_serve(p, k)) {
-            if (pp::coverage_enabled && p->output_mode == 2) [[unlikely]]
-                pp::coverage_hit_begin(p, d0);
             if (top) {
                 pp::top_event_record(p, p->header_cache_last_entry, b0, c0, 0,
                                      1);
@@ -1155,14 +1153,8 @@ void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     }
     if (!f) {
         diag::Span r = {.b = floc, .e = floc + static_cast<uint32_t>(n) + 2};
-        diag::Info di = {.what = "fatal error",
-                         .loc = floc,
-                         .r = &r,
-                         .nr = 1,
-                         .fx = nullptr,
-                         .nfx = 0,
-                         .ms = nullptr,
-                         .mlen = 0};
+        diag::Info di = {
+            .what = "fatal error", .loc = floc, .r = common::vspan(&r, 1)};
 
         diag::report_extended(&p->diagnostics, &di, "'%.*s' file not found",
                               static_cast<int>(n), buf);

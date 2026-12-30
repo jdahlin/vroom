@@ -49,8 +49,8 @@ module;
 #include "common/span.h"
 #include "frontend/pp/cxx.h"
 #include "port/cpu.h"
-#include "frontend/c/ast-builder.h"
-#include "frontend/c/cc.h"
+#include "frontend/cplusplus/c/ast-builder.h"
+#include "frontend/cplusplus/c/cc.h"
 #include "frontend/pp/pp.h"
 
 export module cplusplus;
@@ -60,7 +60,7 @@ export extern "C++" {
 #include "frontend/cplusplus/syntax.h"
 #include "frontend/cplusplus/syntax-views.h"
 #include "frontend/cplusplus/parse.h"
-#include "frontend/cplusplus/print.h"
+#include "common/print.h"
 #include "frontend/cplusplus/flags.h"
 #include "frontend/cplusplus/extensions.h"
 #include "frontend/cplusplus/language-features.h"

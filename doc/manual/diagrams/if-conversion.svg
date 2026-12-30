@@ -1,0 +1,42 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 270" role="img" aria-labelledby="vd-if-conversion-t vd-if-conversion-d">
+<title id="vd-if-conversion-t">A branch becomes a choice</title>
+<desc id="vd-if-conversion-d">Two ways through the code are replaced by computing both values and selecting one.</desc>
+<text class="mono" x="14" y="24">r = a &lt; b ? b - a : a;</text>
+<text class="head" x="14" y="58">Before: go one way or the other</text>
+<rect class="plain" x="110" y="72" width="110" height="36" rx="4"/>
+<text class="mid mono" x="165" y="94.5">a &lt; b?</text>
+<rect class="plain" x="30" y="142" width="110" height="36" rx="4"/>
+<text class="mid mono" x="85" y="164.5">b - a</text>
+<rect class="plain" x="190" y="142" width="110" height="36" rx="4"/>
+<text class="mid mono" x="245" y="164.5">a</text>
+<rect class="good" x="110" y="212" width="110" height="36" rx="4"/>
+<text class="mid mono" x="165" y="234.5">r</text>
+<path class="arrow" d="M140 110 L100.8 136.1"/>
+<path class="tip" d="M95 140 L99.99 131.3 L105 138.8 Z"/>
+<path class="arrow" d="M190 110 L229.2 136.1"/>
+<path class="tip" d="M235 140 L225 138.8 L230 131.3 Z"/>
+<path class="arrow" d="M90 180 L129.2 206.1"/>
+<path class="tip" d="M135 210 L125 208.8 L130 201.3 Z"/>
+<path class="arrow" d="M240 180 L200.8 206.1"/>
+<path class="tip" d="M195 210 L200 201.3 L205 208.8 Z"/>
+<text class="small end" x="92" y="126">yes</text>
+<text class="small" x="238" y="126">no</text>
+<text class="head" x="384" y="58">After: work out both, keep one</text>
+<rect class="plain" x="384" y="82" width="90" height="36" rx="4"/>
+<text class="mid mono" x="429" y="104.5">b - a</text>
+<rect class="plain" x="490" y="82" width="90" height="36" rx="4"/>
+<text class="mid mono" x="535" y="104.5">a</text>
+<rect class="plain" x="596" y="82" width="90" height="36" rx="4"/>
+<text class="mid mono" x="641" y="104.5">a &lt; b</text>
+<rect class="new" x="440" y="152" width="190" height="36" rx="4"/>
+<text class="mid mono" x="535" y="174.5">select</text>
+<path class="arrow" d="M429 120 L474 146.5"/>
+<path class="tip" d="M480 150 L470 149.3 L474.5 141.6 Z"/>
+<path class="arrow" d="M535 120 L535 143"/>
+<path class="tip" d="M535 150 L530.5 141 L539.5 141 Z"/>
+<path class="arrow" d="M641 120 L596 146.5"/>
+<path class="tip" d="M590 150 L595.5 141.6 L600 149.3 Z"/>
+<text class="soft small" x="384" y="214">With no branch, the processor has nothing to</text>
+<text class="soft small" x="384" y="230">guess wrong. It only pays off when both sides</text>
+<text class="soft small" x="384" y="246">are cheap and safe to compute.</text>
+</svg>

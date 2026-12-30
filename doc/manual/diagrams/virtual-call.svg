@@ -1,0 +1,50 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 360" role="img" aria-labelledby="vd-virtual-call-t vd-virtual-call-d">
+<title id="vd-virtual-call-t">How a virtual call finds its function</title>
+<desc id="vd-virtual-call-d">The object holds a pointer to its class table. The call reads the table, takes the third entry, and jumps to Circle::area.</desc>
+<text class="mono" x="14" y="24">shape-&gt;area()</text>
+<text class="soft small" x="14" y="46">and shape points to a Circle</text>
+<text class="head" x="110" y="84">Circle, 24 bytes</text>
+<rect class="new" x="110" y="96" width="150" height="40" rx="4"/>
+<text class="mid" x="185" y="120.5">table pointer</text>
+<text class="mono end" x="100" y="120">0</text>
+<rect class="plain" x="110" y="136" width="150" height="40" rx="4"/>
+<text class="mid" x="185" y="160.5">id</text>
+<text class="mono end" x="100" y="160">8</text>
+<rect class="empty" x="110" y="176" width="150" height="30" rx="4"/>
+<text class="mid" x="185" y="195.5">padding</text>
+<text class="mono end" x="100" y="195">12</text>
+<rect class="plain" x="110" y="206" width="150" height="40" rx="4"/>
+<text class="mid" x="185" y="230.5">radius</text>
+<text class="mono end" x="100" y="230">16</text>
+<text class="mono" x="14" y="120">shape</text>
+<path class="arrow" d="M56 116 L73 116"/>
+<path class="tip" d="M80 116 L71 120.5 L71 111.5 Z"/>
+<text class="head" x="330" y="84">Table of Circle</text>
+<rect class="plain" x="370" y="96" width="170" height="36" rx="4"/>
+<text class="mid" x="455" y="118.5">0  offset to the top</text>
+<text class="mono end" x="362" y="118">-16</text>
+<rect class="plain" x="370" y="132" width="170" height="36" rx="4"/>
+<text class="mid" x="455" y="154.5">type information</text>
+<text class="mono end" x="362" y="154">-8</text>
+<rect class="plain" x="370" y="168" width="170" height="36" rx="4"/>
+<text class="mid" x="455" y="190.5">~Circle, destroy</text>
+<text class="mono end" x="362" y="190">0</text>
+<rect class="plain" x="370" y="204" width="170" height="36" rx="4"/>
+<text class="mid" x="455" y="226.5">~Circle, delete</text>
+<text class="mono end" x="362" y="226">8</text>
+<rect class="new" x="370" y="240" width="170" height="36" rx="4"/>
+<text class="mid" x="455" y="262.5">Circle::area</text>
+<text class="mono end" x="362" y="262">16</text>
+<path class="arrow hot" d="M262 116 L300 116 L300 186 L323 186"/>
+<path class="tip hot" d="M330 186 L321 190.5 L321 181.5 Z"/>
+<rect class="code" x="600" y="234" width="106" height="48" rx="4"/>
+<text class="mid" x="653" y="255">code of</text>
+<text class="mid soft small" x="653" y="271">Circle::area</text>
+<path class="arrow hot" d="M542 258 L591 258"/>
+<path class="tip hot" d="M598 258 L589 262.5 L589 253.5 Z"/>
+<text class="mono" x="14" y="304">movq  (%rdi), %rax</text>
+<text class="mono" x="14" y="321">jmpq  *16(%rax)</text>
+<text class="soft" x="200" y="304">1  read the table pointer from the object</text>
+<text class="soft" x="200" y="321">2  jump to the address 16 bytes into the table</text>
+<text class="soft" x="14" y="346">The call works for any Shape: only the table differs.</text>
+</svg>

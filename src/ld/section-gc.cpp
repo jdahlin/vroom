@@ -18,7 +18,7 @@ extern "C++" {
 namespace ld
 {
 
-/* a section the compiler named for one function or variable of a unit (-flto; Options::sections in frontend/c/cc.h) */
+/* a section the compiler named for one function or variable of a unit (-flto; Options::sections in frontend/cplusplus/c/cc.h) */
 static bool section_is_of_unit(const ld::Context *ctx,
                                const ld::InputSection *is)
 {

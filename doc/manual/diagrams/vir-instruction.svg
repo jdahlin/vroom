@@ -1,0 +1,50 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 290" role="img" aria-labelledby="vd-vir-instruction-t vd-vir-instruction-d">
+<title id="vd-vir-instruction-t">How to read a line of VIR</title>
+<desc id="vd-vir-instruction-d">Two instructions with their parts labeled: result, type, operation, operands, and flags.</desc>
+<rect class="code" x="30" y="30" width="60" height="34" rx="4"/>
+<text class="mid mono" x="60" y="51.5">v10</text>
+<text class="mid small" x="60" y="82">result</text>
+<rect class="good" x="100" y="30" width="60" height="34" rx="4"/>
+<text class="mid mono" x="130" y="51.5">i32</text>
+<text class="mid small" x="130" y="82">type</text>
+<rect class="new" x="170" y="30" width="70" height="34" rx="4"/>
+<text class="mid mono" x="205" y="51.5">add</text>
+<text class="mid small" x="205" y="82">operation</text>
+<rect class="plain" x="250" y="30" width="70" height="34" rx="4"/>
+<text class="mid mono" x="285" y="51.5">v3</text>
+<text class="mid small" x="285" y="82">operand</text>
+<rect class="plain" x="330" y="30" width="70" height="34" rx="4"/>
+<text class="mid mono" x="365" y="51.5">v9</text>
+<text class="mid small" x="365" y="82">operand</text>
+<rect class="empty" x="410" y="30" width="60" height="34" rx="4"/>
+<text class="mid mono" x="440" y="51.5">nsw</text>
+<text class="mid small" x="440" y="82">flag</text>
+<text class="mono soft" x="30" y="18">v10:i32 = add v3, v9 nsw</text>
+<text class="soft small" x="490" y="46">Add two 32-bit integers.</text>
+<text class="soft small" x="490" y="61">nsw: the result does not</text>
+<text class="soft small" x="490" y="76">overflow, says the source.</text>
+<text class="mono soft" x="30" y="132">v9:i32 = load.4u v8 align 4 tag 3</text>
+<rect class="code" x="30" y="144" width="60" height="34" rx="4"/>
+<text class="mid mono" x="60" y="165.5">v9</text>
+<text class="mid small" x="60" y="196">result</text>
+<rect class="good" x="100" y="144" width="60" height="34" rx="4"/>
+<text class="mid mono" x="130" y="165.5">i32</text>
+<text class="mid small" x="130" y="196">type</text>
+<rect class="new" x="170" y="144" width="80" height="34" rx="4"/>
+<text class="mid mono" x="210" y="165.5">load.4u</text>
+<text class="mid small" x="210" y="196">operation</text>
+<rect class="plain" x="260" y="144" width="70" height="34" rx="4"/>
+<text class="mid mono" x="295" y="165.5">v8</text>
+<text class="mid small" x="295" y="196">address</text>
+<rect class="empty" x="340" y="144" width="76" height="34" rx="4"/>
+<text class="mid mono" x="378" y="165.5">align 4</text>
+<text class="mid small" x="378" y="196">alignment</text>
+<rect class="empty" x="426" y="144" width="90" height="34" rx="4"/>
+<text class="mid mono" x="471" y="165.5">tag 3</text>
+<text class="mid small" x="471" y="196">type accessed</text>
+<text class="soft small" x="540" y="158">Read 4 bytes. The u means</text>
+<text class="soft small" x="540" y="173">unsigned: a wider result</text>
+<text class="soft small" x="540" y="188">is filled with zeros.</text>
+<text class="soft" x="30" y="236">A value is given once and never changes. That makes it easy for a pass to see where</text>
+<text class="soft" x="30" y="253">each operand comes from.</text>
+</svg>

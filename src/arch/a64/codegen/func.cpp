@@ -637,22 +637,22 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
 
     a64_frame_shape.vector_save_bytes = 0;
     a64_frame_shape.first_saved_vector = 8;
-    if (preserve != AstPreserveNothing) {
+    if (preserve != AstPreserve::Nothing) {
         int first = 9;
         int last = 15;
-        if (preserve == AstPreserveThread) {
+        if (preserve == AstPreserve::Thread) {
             first = 1;
             last = 14;
         }
         for (int r = first; r <= last; r++)
-            if (preserve != AstPreserveThread || r != 9)
+            if (preserve != AstPreserve::Thread || r != 9)
                 cs[static_cast<size_t>(ncs++)] = r;
         leaf = false;
         a64_frame_shape.is_stack_pointer_leaf = false;
     }
-    if (preserve == AstPreserveAll) {
+    if (preserve == AstPreserve::All) {
         a64_frame_shape.vector_save_bytes = 32 * 12;
-    } else if (preserve == AstPreserveThread) {
+    } else if (preserve == AstPreserve::Thread) {
         a64_frame_shape.vector_save_bytes = 32 * A64PreservedVectorPairs;
         a64_frame_shape.first_saved_vector = 0;
     } else if (e->saves_d8_d15) { /* an asm clobbers d8-d15: q8-q15 saved */
@@ -699,7 +699,7 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
         if (e->records[k].opcode == A64OpNop &&
             e->records[k].condition == A64NopPrologue) {
             if (!leaf && !bp && !e->dynamic_frame && e->frame_alignment <= 16 &&
-                preserve == AstPreserveNothing &&
+                preserve == AstPreserve::Nothing &&
                 !(e->unit->options->cfi && !target_is_darwin(c)) && !windows &&
                 a64_function_is_frameless(e, k))
                 kpro = k;
@@ -804,7 +804,7 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
         .frame_size = a64_frame_shape.frame_size,
         .moves_stack_pointer = !a64_frame_shape.no_move,
     };
-    if (preserve == AstPreserveNothing && e->saves_d8_d15) {
+    if (preserve == AstPreserve::Nothing && e->saves_d8_d15) {
         windows_frame.vector_pairs = 4;
         windows_frame.vector_bytes = 8;
     }

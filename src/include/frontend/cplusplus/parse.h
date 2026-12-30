@@ -127,6 +127,9 @@ class TokenStream
     /* ... is `text`: compared where it is kept, of any length */
     bool spells(TokenIndex i, const char *text);
     bool same_spelling(TokenIndex a, TokenIndex b);
+    /* what makes the pp-number that token i is no literal; false: token i is
+       something else */
+    bool diagnose_number(TokenIndex i);
     /* ... of its piece k alone ([lex.phases]/1.6), of pieces()'s count */
     void piece_spelling(TokenIndex i, size_t k, common::Buffer *out);
     /* the number of the token's identifier (the preprocessor's, so equal
@@ -1824,6 +1827,8 @@ class Parser
     }
     /* "expected WHAT ([SUBCLAUSE])" at the current token; returns 0 */
     NodeIndex expected(const char *what, const char *subclause);
+    /* the diagnostic of a failure, at token `at` */
+    void report(const FailureState &failed, TokenIndex at);
     /* the tokens use grammar a later step writes (a template, an operator
        name, an attribute, an extension's keyword ...): returns 0 */
     NodeIndex beyond_this_step(const char *where = port::caller_function());

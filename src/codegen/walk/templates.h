@@ -124,7 +124,7 @@ bool walk_expression_is_constant_t(CodegenContext *e, uint32_t n);
 template <class Target>
 static CodegenValue walk_float_class_emit_t(CodegenContext *e, uint32_t n);
 template <class Target>
-static CodegenValue walk_float_class_test_t(CodegenContext *e, int bi,
+static CodegenValue walk_float_class_test_t(CodegenContext *e, cc::BuiltinId bi,
                                             cc::AstQualifiedType t, int64_t sl);
 template <class Target>
 static CodegenValue walk_float_constant_t(CodegenContext *e,
@@ -213,9 +213,10 @@ static void walk_lvalue_store_register_t(CodegenContext *e,
                                          const CodegenLvalue *l,
                                          cc::AstQualifiedType t, int r);
 template <class Target>
-static bool walk_memory_call_inline_t(CodegenContext *e, uint32_t n, int kind,
-                                      CodegenValue *out);
-template <class Target> static const char *walk_node_kind_name_t(unsigned op);
+static bool walk_memory_call_inline_t(CodegenContext *e, uint32_t n,
+                                      cc::LibraryKind kind, CodegenValue *out);
+template <class Target>
+static const char *walk_node_kind_name_t(cc::AstNodeKind op);
 template <class Target>
 static cc::AstQualifiedType walk_operation_type_t(cc::Unit *c, int op,
                                                   cc::AstQualifiedType lt,

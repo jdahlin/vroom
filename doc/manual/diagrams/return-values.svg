@@ -1,0 +1,50 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 290" role="img" aria-labelledby="vd-return-values-t vd-return-values-d">
+<title id="vd-return-values-t">How a structure is returned</title>
+<desc id="vd-return-values-d">A small structure comes back in a register. For a large one, the caller passes the address of the space to fill.</desc>
+<text class="mono" x="14" y="24">Point small()</text>
+<text class="head" x="14" y="44">8 bytes: in a register</text>
+<rect class="plain" x="14" y="60" width="130" height="44" rx="4"/>
+<text class="mid" x="79" y="86.5">caller</text>
+<rect class="plain" x="206" y="60" width="130" height="44" rx="4"/>
+<text class="mid mono" x="271" y="86.5">small</text>
+<path class="arrow" d="M146 72 L197 72"/>
+<path class="tip" d="M204 72 L195 76.5 L195 67.5 Z"/>
+<path class="arrow hot" d="M204 94 L153 94"/>
+<path class="tip hot" d="M146 94 L155 89.5 L155 98.5 Z"/>
+<rect class="code" x="14" y="132" width="161" height="34" rx="4"/>
+<text class="mid mono" x="94.5" y="153.5">x = 1</text>
+<rect class="code" x="175" y="132" width="161" height="34" rx="4"/>
+<text class="mid mono" x="255.5" y="153.5">y = 2</text>
+<text class="soft small" x="14" y="186">rax, low half</text>
+<text class="soft small end" x="336" y="186">high half</text>
+<line x1="360" y1="14" x2="360" y2="270"/>
+<text class="mono" x="384" y="24">Big large()</text>
+<text class="head" x="384" y="44">24 bytes: in memory</text>
+<rect class="plain" x="384" y="60" width="130" height="44" rx="4"/>
+<text class="mid" x="449" y="86.5">caller</text>
+<rect class="plain" x="576" y="60" width="130" height="44" rx="4"/>
+<text class="mid mono" x="641" y="86.5">large</text>
+<path class="arrow" d="M516 72 L567 72"/>
+<path class="tip" d="M574 72 L565 76.5 L565 67.5 Z"/>
+<text class="mid mono" x="545" y="62">rdi</text>
+<path class="arrow" d="M574 94 L523 94"/>
+<path class="tip" d="M516 94 L525 89.5 L525 98.5 Z"/>
+<text class="mid mono" x="545" y="114">rax</text>
+<rect class="new" x="384" y="146" width="106" height="34" rx="4"/>
+<text class="mid mono" x="437" y="167.5">a = 1</text>
+<rect class="new" x="492" y="146" width="106" height="34" rx="4"/>
+<text class="mid mono" x="545" y="167.5">b = 2</text>
+<rect class="new" x="600" y="146" width="106" height="34" rx="4"/>
+<text class="mid mono" x="653" y="167.5">c = 3</text>
+<path class="arrow hot" d="M640 106 L640 137"/>
+<path class="tip hot" d="M640 144 L635.5 135 L644.5 135 Z"/>
+<path class="arrow" d="M410 106 L410 137"/>
+<path class="tip" d="M410 144 L405.5 135 L414.5 135 Z"/>
+<text class="small soft" x="418" y="130">makes room</text>
+<text class="small soft end" x="632" y="130">fills it</text>
+<text class="soft small" x="384" y="206">The hidden address goes in rdi, before</text>
+<text class="soft small" x="384" y="221">the ordinary arguments.</text>
+<text class="soft small" x="14" y="236">arm64 uses x0 for the small one, and passes</text>
+<text class="soft small" x="14" y="251">the hidden address in x8. Windows uses rax</text>
+<text class="soft small" x="14" y="266">and rcx.</text>
+</svg>

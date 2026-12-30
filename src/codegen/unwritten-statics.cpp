@@ -51,15 +51,17 @@ void Scan::lvalue(uint32_t n) const
     while (n) {
         const cc::Node &x = c->nodes[n];
 
-        if (x.op == cc::AstNodeVariable) {
+        if (x.op == cc::AstNodeKind::Variable) {
             symbol(x.a);
             return;
         }
-        if (x.op == cc::AstNodeComma)
+        if (x.op == cc::AstNodeKind::Comma)
             n = x.b;
-        else if (x.op == cc::AstNodeCast || x.op == cc::AstNodePreIncrement ||
-                 x.op == cc::AstNodePreDecrement || x.op == cc::AstNodeAssign ||
-                 x.op == cc::AstNodeMember)
+        else if (x.op == cc::AstNodeKind::Cast ||
+                 x.op == cc::AstNodeKind::PreIncrement ||
+                 x.op == cc::AstNodeKind::PreDecrement ||
+                 x.op == cc::AstNodeKind::Assign ||
+                 x.op == cc::AstNodeKind::Member)
             n = x.a;
         else
             return;
@@ -69,28 +71,30 @@ void Scan::lvalue(uint32_t n) const
 void Scan::node(const cc::Node &x) const
 {
     switch (x.op) {
-    case cc::AstNodeAddress:
-    case cc::AstNodePreIncrement:
-    case cc::AstNodePreDecrement:
-    case cc::AstNodePostIncrement:
-    case cc::AstNodePostDecrement:
-    case cc::AstNodeAssign:
-    case cc::AstNodeCallInto:
-    case cc::AstNodeVaArg:
+    case cc::AstNodeKind::Address:
+    case cc::AstNodeKind::PreIncrement:
+    case cc::AstNodeKind::PreDecrement:
+    case cc::AstNodeKind::PostIncrement:
+    case cc::AstNodeKind::PostDecrement:
+    case cc::AstNodeKind::Assign:
+    case cc::AstNodeKind::CallInto:
+    case cc::AstNodeKind::VaArg:
         lvalue(x.a);
         break;
-    case cc::AstNodeCast:
-        if (x.aux == cc::AstCastArrayDecay || x.aux == cc::AstCastBitCast ||
-            x.aux == cc::AstCastVectorAddress)
+    case cc::AstNodeKind::Cast:
+        if (x.cast_kind() == cc::AstCastKind::ArrayDecay ||
+            x.cast_kind() == cc::AstCastKind::BitCast ||
+            x.cast_kind() == cc::AstCastKind::VectorAddress)
             lvalue(x.a);
         break;
-    case cc::AstNodeBuiltin:
-        if (x.aux == cc::CcBuiltinVaStart || x.aux == cc::CcBuiltinVaCopy ||
-            x.aux == cc::CcBuiltinVaEnd)
+    case cc::AstNodeKind::Builtin:
+        if (x.builtin_id() == cc::BuiltinId::VaStart ||
+            x.builtin_id() == cc::BuiltinId::VaCopy ||
+            x.builtin_id() == cc::BuiltinId::VaEnd)
             for (const uint32_t argument : common::vspan(&c->lists[x.b], x.c))
                 lvalue(argument);
         break;
-    case cc::AstNodeAsm: {
+    case cc::AstNodeKind::Asm: {
         const AstAsmStatement &statement = c->asms[x.a];
         for (uint32_t i = 0; i < statement.nout + statement.nin; i++)
             lvalue(statement.ops[i].expr);
@@ -121,17 +125,18 @@ void Scan::function(vir::Function *f) const
 /* a scalar variable whose initial value the simplifier can give */
 bool is_plain_scalar(cc::Unit *c, const SymbolInfo &y)
 {
-    const uint32_t kind = ast_type_kind(c, y.type);
+    const cc::AstTypeKind kind = ast_type_kind(c, y.type);
 
-    return y.kind == cc::AstSymbolVariable &&
+    return y.kind == cc::AstSymbolKind::Variable &&
            !(y.flags & (cc::AstSymbolFlagThread | cc::AstSymbolFlagWeak |
                         cc::AstSymbolFlagLinkonce)) &&
            !y.attributes->section && !y.attributes->alias &&
            !(cc::ast_type_qualifiers(y.type) & cc::AstQualifierVolatile) &&
            !(ast_type(c, y.type)->flags & cc::AstTypeFlagAtomic) &&
            (codegen_type_is_integer(c, y.type) ||
-            codegen_type_is_pointer(c, y.type) || kind == cc::AstTypeFloat ||
-            kind == cc::AstTypeDouble) &&
+            codegen_type_is_pointer(c, y.type) ||
+            kind == cc::AstTypeKind::Float ||
+            kind == cc::AstTypeKind::Double) &&
            codegen_type_size(c, y.type) <= 8;
 }
 
@@ -139,7 +144,7 @@ bool could_qualify(cc::Unit *c, uint32_t s)
 {
     const SymbolInfo y = SymbolInfo::of(c, s, false);
 
-    return y.storage == cc::AstStorageStatic && is_plain_scalar(c, y) &&
+    return y.storage == cc::AstStorageClass::Static && is_plain_scalar(c, y) &&
            (y.raw || !c->from_ast_builder) &&
            !(y.flags & (cc::AstSymbolFlagAddressTaken |
                         cc::AstSymbolFlagAttributeUsed)) &&
@@ -184,7 +189,7 @@ uint8_t *codegen_unwritten_statics(cc::Unit *c, const uint8_t *reached)
         const SymbolInfo y = SymbolInfo::of(c, s, false);
 
         /* (every declaration of a variable has to qualify) */
-        if (y.kind == cc::AstSymbolVariable && !could_qualify(c, s))
+        if (y.kind == cc::AstSymbolKind::Variable && !could_qualify(c, s))
             scan.symbol(s);
         if (y.attributes->alias)
             scan.symbol(
