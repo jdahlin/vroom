@@ -1,4 +1,4 @@
-//% xfail kind=__divtf3 bug=T-own-toolchain
+//% xfail kind=__divtf3 bug=#2064
 //% requires arch=x86_64
 /* __float128 arithmetic is calls. */
 int main(int count, char **words)

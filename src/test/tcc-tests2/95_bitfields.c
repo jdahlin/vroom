@@ -1,4 +1,4 @@
-/*% xfail when=os:linux+arch:aarch64 stage=output bug=A64-tcc-95-bitfields */
+/*% xfail when=os:linux+arch:aarch64 stage=output bug=#2186 */
 /* ----------------------------------------------------------------------- */
 #if TEST == 1
 {

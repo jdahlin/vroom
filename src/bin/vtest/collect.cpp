@@ -798,6 +798,8 @@ void failures_record(const Options &o, const common::vector<char *> &selected,
 {
     if (!o.failed_file)
         return;
+    // TODO: #2165 a run without --failed drops the earlier failures of other
+    // cases
     common::vector<char *> keep;
     for (
         int i = 0; i < std::ssize(o.failed_names);

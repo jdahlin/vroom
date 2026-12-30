@@ -499,7 +499,10 @@ class Lowering
     bool has_symbol(Declaration entity, std::string_view symbol);
     Optional<Declaration> definition_named(Scope region,
                                            std::string_view symbol);
-    void function(Function f, Optional<Symbol> as = none_value);
+    /* (`as`: a complete object constructor's or destructor's symbol, or that
+       of the thunk `through`, whose body f's is too) */
+    void function(Function f, Optional<Symbol> as = none_value,
+                  Optional<Thunk> through = none_value);
     void naked_function(Function f, Statement body);
     void key_function_tables(Class c, Function f);
     /* [class.base.init]/13: the bases, then the members, of the object of
@@ -1296,9 +1299,18 @@ class Lowering
     Optional<Location> defined_after;
     /* [class.this]/1: of a member function, its object pointer */
     Optional<codegen::gen::Value> this_value;
+    /* the thunk whose body is being made of `lowered`'s */
+    Optional<Thunk> lowered_through;
     /* the object this constructor or destructor returns, where the target's
        do (structor_returns_object) */
     Optional<codegen::gen::Value> returned_object;
+    /* a return of a scalar, a reference's address among them */
+    void return_scalar(codegen::gen::Value value, codegen::gen::Scalar scalar,
+                       codegen::gen::FunctionBuilder &b);
+    /* [class.virtual]/8: a null pointer that a thunk returns stays null:
+       returned here */
+    void return_null(Type returns, codegen::gen::Value value,
+                     codegen::gen::FunctionBuilder &b);
     /* a return of a class whose object is made, or is in `pieces` */
     void return_class(const codegen::gen::Passing &p,
                       const codegen::gen::Value *pieces,

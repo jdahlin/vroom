@@ -1,0 +1,45 @@
+name: Enhancement
+description: A missing feature, a new warning, faster output or a faster compiler
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One change per issue. The title says what is wanted, in plain words: "Vectorize simple fill loops and 16-bit multiply loops".
+  - type: textarea
+    id: want
+    attributes:
+      label: What and why
+      description: What is wanted, who needs it and what it gives, in two or three sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example
+      description: A small program in a code block, with a comment on the line that matters. For speed, the numbers and how they were measured.
+      value: |
+        ```cpp
+
+        ```
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: Today
+      description: What vroom does, what clang and gcc do, and the commit you tried.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: The result you can check, and the test that shows it.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Link the commit or pull request, the file (at a commit, not a branch), documentation, and related issues.

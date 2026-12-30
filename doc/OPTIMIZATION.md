@@ -144,7 +144,7 @@ last unmarked one changed the function.
 |---|---|---|
 | `canon` | `-O0` | canonical form: blocks in reverse postorder, unreachable ones dropped (`vir/vir.cpp`) |
 | `x86-population` | `-O0`, required | x86-64 without POPCNT: a count of one bits is the sums of its bit fields; behind the inliner, so a header's helper uses the instruction where its caller has it (`arch/x64/vir/population.cpp`) |
-| `tail-recursion` | `-O1` | a self call in tail position is a loop (today also with `-fno-optimize-sibling-calls`: TODO.md) |
+| `tail-recursion` | `-O1` | a self call in tail position is a loop (today also with `-fno-optimize-sibling-calls`: #1871) |
 | `default-cases` | `-O1` | a case of a `switch` that does what the default does for its number is the default's: a `memcpy` for each size and one for the others is one |
 | `memory-calls`, `memory-calls-again` | `-O1` | `memcpy` of up to 128 bytes, `memmove` and `memset` of up to 32 (zeros: 256) in place; the checked forms that `_FORTIFY_SOURCE` calls lose a check that cannot fail |
 | `promote`, `trivial-promoted`* | `-O1` | frame slots whose address does not escape become SSA values (`slot-promotion.cpp`), bytes that are written in one width and read in another among them: joined where they are written in parts, taken apart where they are written whole; a copy into or out of a slot, of up to 64 bytes and sixteen fields, is a load and a store of each field first, and a constant stored into part of one (an empty `std::optional`'s byte) does not split it; block parameters with one value go |

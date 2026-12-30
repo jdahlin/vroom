@@ -460,9 +460,10 @@ struct Storage {
             union {
                 StoredType type;
                 ExpressionIndex operand;
+                SpecializationIndex elements;
             } of;
             /* (bit-fields of one type: of several, Microsoft packs none) */
-            uint32_t high : 27 = 0;
+            uint32_t high : 26 = 0;
             uint32_t alignof_ : 1;
             uint32_t of_expression : 1;
             /* [ext:gnu_alignof_expression] written __alignof__ */
@@ -471,8 +472,11 @@ struct Storage {
             uint32_t pack : 1 = 0;
             /* ... whose elements are counted, the result */
             uint32_t counted : 1 = 0;
+            /* ... whose elements an enclosing template's arguments gave,
+               expansions among them (of.elements) */
+            uint32_t captured : 1 = 0;
             /* (a result of more bits has no record) */
-            static constexpr uint64_t limit = uint64_t{1} << 59;
+            static constexpr uint64_t limit = uint64_t{1} << 58;
         };
         /* Assignment: the object, its new value, and of a compound
            assignment the operator */

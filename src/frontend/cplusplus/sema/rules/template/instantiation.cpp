@@ -145,6 +145,16 @@ Checked TemplateRules::define(Function used)
     return made;
 }
 
+/* a function whose definition is made where it is used: an instantiation's,
+   or that of a defaulted assignment operator ([dcl.fct.def.default]/5) */
+static bool awaits_definition(const Context &context, Function f)
+{
+    if (f.instantiated_from() || context.body_waits(f))
+        return true;
+    return SpecialMemberRules::is_copy_member(f) && f.is_defaulted() &&
+           !f.is_deleted() && !f.body();
+}
+
 /* [basic.def.odr]/7: the virtual functions of templates' instantiations that
    the virtual tables of `most_derived` have from the base classes of `at` no
    object is marked made of, their constructors being another unit's */
@@ -165,8 +175,7 @@ static void inherited_virtual_functions(const Context &context,
             for (const VirtualMember &member : members) {
                 if (member.destructor || !member.function ||
                     member.function->is_pure() ||
-                    (!member.function->instantiated_from() &&
-                     !context.body_waits(*member.function)))
+                    !awaits_definition(context, *member.function))
                     continue;
                 auto last = final_overrider(most_derived, member);
                 if (last.function == member.function)
@@ -216,8 +225,9 @@ void TemplateRules::define_constructed_members(uint32_t &next)
         if (auto freed = made.class_.deallocation(); freed && freed->function)
             (void)use(*freed->function, made.at);
         auto key = made.class_.key_function();
-        if (made.class_.is_polymorphic() &&
-            (!key || key->body() || made.class_.has_module_tables())) {
+        bool tables = made.class_.is_polymorphic() &&
+                      (!key || key->body() || made.class_.has_module_tables());
+        if (tables) {
             VirtualBasesMet met;
             OwnedArray<Function> inherited;
             inherited_virtual_functions(
@@ -230,13 +240,16 @@ void TemplateRules::define_constructed_members(uint32_t &next)
         }
         for (Declaration d : made.class_.members()) {
             auto f = d.as_function();
-            if (!f || (!f->instantiated_from() && !context.body_waits(*f)))
+            if (!f || !awaits_definition(context, *f))
                 continue;
             /* [basic.def.odr]/7: "A virtual member function is odr-used if
                it is not pure"; [class.dtor]/12: a destructor, pure too */
             bool used = f->is_virtual() && !f->is_pure();
             if (f->name().is_destructor())
                 used = made.use != ObjectUse::Made || f->is_virtual();
+            /* (a defaulted assignment operator only by the table) */
+            if (SpecialMemberRules::is_copy_member(*f) && f->is_defaulted())
+                used = used && tables;
             if (used)
                 define_constructed_member(*f, made.at);
         }
@@ -245,6 +258,13 @@ void TemplateRules::define_constructed_members(uint32_t &next)
 
 void TemplateRules::define_constructed_member(Function member, Location at)
 {
+    /* [dcl.fct.def.default]/5: a defaulted assignment operator is defined
+       implicitly where it is odr-used */
+    if (SpecialMemberRules::is_copy_member(member) && member.is_defaulted()) {
+        if (!member.is_deleted())
+            (void)SpecialMemberRules(context).define_defaulted(member);
+        return;
+    }
     /* (a failure is reported, and the function's state) */
     Checked defined = define(member);
     if (!defined && defined.failure().why == Failure::Diagnosed)
@@ -3153,19 +3173,25 @@ Checked TemplateRules::instantiate_alignment(Substitution &substitution,
     asked.alias_alignment = of_pattern.alias_alignment;
     asked.dependent_of_alias = of_pattern.dependent_of_alias;
     if (of_pattern.dependent_alignment) {
-        /* (one, or each element of an expansion) */
+        /* (one or several, each perhaps an expansion's elements) */
+        Expression patterns =
+            context.expression(*of_pattern.dependent_alignment);
         ScratchFrame<Expression> values(context.scratch);
-        if (Checked substituted = substitution.operand_of_list(
-                context.expression(*of_pattern.dependent_alignment), values);
-            !substituted)
+        if (patterns.kind() == ExpressionKind::BracedList) {
+            for (Expression one : patterns.arguments())
+                if (Checked substituted =
+                        substitution.operand_of_list(one, values);
+                    !substituted)
+                    return substituted.failure();
+        } else if (Checked substituted =
+                       substitution.operand_of_list(patterns, values);
+                   !substituted) {
             return substituted.failure();
+        }
         for (Expression value : values) {
             /* (of a member template's class, for its own instantiation) */
             if (value.is_type_dependent() || value.is_value_dependent()) {
-                if (asked.dependent_alignment)
-                    return context.not_yet(made.where(), "dcl.align",
-                                           "a second dependent alignment");
-                asked.dependent_alignment = value.index();
+                add_dependent_alignment(context, asked, value);
                 continue;
             }
             auto bytes =

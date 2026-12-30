@@ -126,6 +126,7 @@ enum class Terminal : uint8_t {
     DtMemberAccess,
     OnOperatorFunctionId,
     SZSizeofPack,
+    SPSizeofCapturedPack,
     SyPackIndexing,
     SpPackExpansionExpression,
     FlLeftFold,
@@ -489,6 +490,7 @@ inline constexpr auto terminal_encodings = std::to_array<TerminalEncoding>({
     {.kind = Terminal::DtMemberAccess, .encoding = "dt"},
     {.kind = Terminal::OnOperatorFunctionId, .encoding = "on"},
     {.kind = Terminal::SZSizeofPack, .encoding = "sZ"},
+    {.kind = Terminal::SPSizeofCapturedPack, .encoding = "sP"},
     {.kind = Terminal::SyPackIndexing, .encoding = "sy"},
     {.kind = Terminal::SpPackExpansionExpression, .encoding = "sp"},
     /* a unary fold: left and right */

@@ -1,5 +1,7 @@
 # PLAN: sema semantic recovery and poison propagation
 
+Open steps with an issue: [#2190](https://github.com/jdahlin/vroom/issues/2190).
+
 Status (2026-12-24): SR0-SR4 done, SR5-SR8 open ("Implementation stages").
 
 ## Goal

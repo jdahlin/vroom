@@ -1,5 +1,4 @@
-/* Pointers to VLAs step by the run-time element size (TODO.md tier 1,
-   "VLA pointer ++/--/+=/-=/difference"); arrays of VLAs (int a[6][n])
+/* Pointers to VLAs step by the run-time element size; arrays of VLAs (int a[6][n])
    are VLAs themselves. */
 #include <stdio.h>
 

@@ -60,6 +60,7 @@ static void *xdup(const void *p, size_t n)
     } else {
         __size = 1;
     }
+    // TODO: #2185 not checked; nor are other allocations of this file
     void *q = malloc(__size);
 
     if (n)

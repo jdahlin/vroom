@@ -383,7 +383,7 @@ static void pe_arm64_relocate(ld::PeChunk *c, uint16_t type, uint8_t *off,
                  pe_file_name(c->file));
         break;
     }
-    if (!fits) /* (branches past 128 MB get no range thunk: TODO.md, T-win-arm64-thunks) */
+    if (!fits) // TODO: #2146 branches past 128 MB get no range thunk
         pe_error("%s: relocation type 0x%x against %.*s in section %s is out "
                  "of range or misaligned",
                  pe_file_name(c->file), type, static_cast<int>(sym->name_len),

@@ -13,7 +13,7 @@ Built: WIN1 to WIN7R.  Its CI is off: `.github/workflows/win64.yml` is `if: fals
 longer exist, and no job builds the runtime library, so nothing here has been tested in CI since 2026-12-03.
 Left:
 
-- Repair the workflow or delete it (TODO.md, R24-50); run suites natively on a Windows runner.
+- Repair the workflow or delete it (#2054); run suites natively on a Windows runner.
 - zlib, SQLite and FFmpeg for this target through `packages/` with a Windows triplet.  FFmpeg with NASM and SQLite's TCL
   suite have never been run.
 - C++ for this target is untested.
@@ -310,7 +310,7 @@ CodeView `.debug$S` (S_OBJNAME, S_COMPILE3), which nothing reads for MinGW.
 Debugger under Wine: winedbg 11 reads the DWARF of vcc's image (module
 "Dwarf-4") and shows file:line for the CRT's frames, but names vcc's frames
 only `crash+0x1491`: it names functions from DW_TAG_subprogram, which vcc
-writes on no target (TODO.md DWARF).  clang+lld's image gets names
+writes on no target (#2183).  clang+lld's image gets names
 (`leaf+0x17(x=0x3)`) but no file:line for its own frames either.  So the
 check is llvm-symbolizer on the image: for the same program, vcc's and
 clang's builds give the same function and file:line (`crash.cpp:8` at the

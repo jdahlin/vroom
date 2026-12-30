@@ -1,4 +1,4 @@
-//% xfail kind=unwind.h bug=T-own-toolchain
+//% xfail kind=unwind.h bug=#2064
 //% flags -fexceptions -D_GNU_SOURCE
 /* <unwind.h> and _Unwind_Backtrace: how a program lists its callers. */
 #include <unwind.h>

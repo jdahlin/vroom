@@ -1,5 +1,7 @@
 # Windows x64 MSVC target and self-hosting
 
+Open steps with an issue: [#2199](https://github.com/jdahlin/vroom/issues/2199).
+
 (Scripts named here that are no longer in the tree: `msvc-same-wine.py`, `vcc-msvc-throw.py`, `vcc-msvc-interop.py`.)
 
 **Goal:** Build vcc for Windows x64 with the Microsoft C++ ABI and Microsoft
@@ -14,7 +16,7 @@ symbols and results, array cookies, class layout (SPEC-msvc-layout.md), virtual 
 initialization and destruction of global, inline and `thread_local` variables ([msvc.initializer]) and exceptions
 ("Exceptions on the MSVC ABI" below) are made and tested; what is refused is in `src/test/cxx/target/msvc-refused.cpp`.  Those were written on the first
 C++ analysis, which is deleted; with it a self-hosted `v++` was made (last at commit `289b103f21`, with its tests).
-What is left is in TODO.md, R24-167.
+What else is left: #2082, #2083, #2084, #2183.
 The stages below record what was done then.
 
 This extends the MinGW target in [PLAN-win64.md](PLAN-win64.md).  `msvc.yml` compiles vcc's own

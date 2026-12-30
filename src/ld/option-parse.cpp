@@ -203,7 +203,7 @@ bool arguments_parse(ld::Context *ctx, int argc, char **argv)
             continue;
         }
         /* (the debug sections and the local symbols go; the globals' .symtab stays,
-           which lld drops too: TODO.md T-vlink-strip-all) */
+           which lld drops too: TODO: #1878) */
         if (LD_ARGUMENT_IS("-s") || LD_ARGUMENT_IS("--strip-all")) {
             ctx->options.strip_debug = true;
             ctx->options.discard_all = true;

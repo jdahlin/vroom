@@ -1,0 +1,59 @@
+name: Bug
+description: Wrong code, a crash, valid code refused, invalid code accepted, or a wrong message
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One problem per issue. The title says what goes wrong, in plain words: "Many warning options are accepted but check nothing".
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What goes wrong and why it matters, in two or three sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example
+      description: The smallest program that shows it, in a code block, with the command line. A comment marks the line that goes wrong.
+      value: |
+        ```cpp
+
+        ```
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: Today
+      description: What vroom does, what clang and gcc do, and the commit and target you tried.
+      placeholder: "vroom refuses it (\"...\"). clang 23 and gcc 15 accept it. Tried at cced1ec31e, x86-64 Linux."
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: The result you can check, and the test that shows it.
+    validations:
+      required: true
+  - type: dropdown
+    id: effect
+    attributes:
+      label: Effect
+      options:
+        - Wrong code (compiles, runs wrong)
+        - Crash or hang of the toolchain
+        - Valid code or command refused
+        - Invalid code accepted
+        - Wrong or missing message
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Where it was found. Link the commit or pull request, the file (at a commit, not a branch), the paragraph of the standard, and related issues.

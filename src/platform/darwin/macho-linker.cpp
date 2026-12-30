@@ -2312,6 +2312,7 @@ static void macho_arguments_parse(MachoContext *ctx, int argc, char **argv,
             continue;
         if (!strcmp(a, "--vroom-stubs"))
             continue;
+        // TODO: #2080 -dead_strip is accepted and removes nothing
         if (!strcmp(a, "-dead_strip") || !strcmp(a, "-no_dead_strip") ||
             !strcmp(a, "-pie") || !strcmp(a, "-dynamic") ||
             !strcmp(a, "-execute") || !strcmp(a, "-demangle") ||

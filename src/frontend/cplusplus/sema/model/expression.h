@@ -788,6 +788,10 @@ class Expression : public Handle<ExpressionIndex>
     /* ... of a pack an enclosing template's arguments made known, kept for
        the symbols that name it ([impl.clang]) */
     bool counted_pack() const;
+    /* ... of a pack such arguments gave elements that are expansions still
+       (an alias template's, named with the pack of another template): those
+       elements, instead of what was measured */
+    Optional<SpecializationIndex> captured_pack() const;
     Optional<Expression> measured_operand() const;
     /* a StatementExpression's block; a LabelAddress's label */
     Statement body() const;
