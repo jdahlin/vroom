@@ -71,6 +71,12 @@ static vccrt_nan ieee_nan(vccrt_u128 bits, int fraction_bits, int max_exponent)
     /* the payload below the quiet bit, left-aligned */
     n.payload = (bits & (((vccrt_u128)1 << (fraction_bits - 1)) - 1))
                 << (129 - fraction_bits);
+#ifdef VCCRT_FLOATING_ENVIRONMENT
+    /* (a conversion is an operation: a signalling NaN is invalid, and quiet after it, 6.2) */
+    if (!n.quiet)
+        vccrt_raise(VCCRT_INVALID);
+    n.quiet = 1;
+#endif
     return n;
 }
 
@@ -99,8 +105,8 @@ int __vccrt_double_unpack(double a, vccrt_unpacked *u)
     return ieee_unpack(b.bits, 52, 1023, u);
 }
 
-#ifndef VCCRT_NO_WIDE_FLOAT
-int __vccrt_quad_unpack(__float128 a, vccrt_unpacked *u)
+#ifndef VCCRT_NO_QUAD
+int __vccrt_quad_unpack(vccrt_quad a, vccrt_unpacked *u)
 {
     vccrt_quad_bits b = {.value = a};
     return ieee_unpack(b.words.all, 112, 16383, u);
@@ -126,8 +132,8 @@ double __vccrt_double_pack(int negative, vccrt_rounded r)
     return b.value;
 }
 
-#ifndef VCCRT_NO_WIDE_FLOAT
-__float128 __vccrt_quad_pack(int negative, vccrt_rounded r)
+#ifndef VCCRT_NO_QUAD
+vccrt_quad __vccrt_quad_pack(int negative, vccrt_rounded r)
 {
     vccrt_quad_bits b;
     b.words.all = ieee_pack(negative, r, 112, 16383);
@@ -152,8 +158,8 @@ vccrt_nan __vccrt_double_nan(double a)
     return ieee_nan(b.bits, 52, 1023);
 }
 
-#ifndef VCCRT_NO_WIDE_FLOAT
-vccrt_nan __vccrt_quad_nan(__float128 a)
+#ifndef VCCRT_NO_QUAD
+vccrt_nan __vccrt_quad_nan(vccrt_quad a)
 {
     vccrt_quad_bits b = {.value = a};
     return ieee_nan(b.words.all, 112, 16383);
@@ -179,8 +185,8 @@ double __vccrt_double_from_nan(vccrt_nan n)
     return b.value;
 }
 
-#ifndef VCCRT_NO_WIDE_FLOAT
-__float128 __vccrt_quad_from_nan(vccrt_nan n)
+#ifndef VCCRT_NO_QUAD
+vccrt_quad __vccrt_quad_from_nan(vccrt_nan n)
 {
     vccrt_quad_bits b;
     b.words.all = ieee_from_nan(n, 112, 16383);
@@ -208,8 +214,8 @@ double __vccrt_double_special(int negative, int infinity)
     return b.value;
 }
 
-#ifndef VCCRT_NO_WIDE_FLOAT
-__float128 __vccrt_quad_special(int negative, int infinity)
+#ifndef VCCRT_NO_QUAD
+vccrt_quad __vccrt_quad_special(int negative, int infinity)
 {
     vccrt_quad_bits b;
     b.words.half.low = 0;
@@ -219,7 +225,7 @@ __float128 __vccrt_quad_special(int negative, int infinity)
 }
 #endif
 
-#ifndef VCCRT_NO_WIDE_FLOAT
+#ifndef VCCRT_NO_X87
 /* ---------------- x87 extended ---------------- */
 
 int __vccrt_x87_unpack(const long double *a, vccrt_unpacked *u)

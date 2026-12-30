@@ -32,8 +32,8 @@ static const BuiltinDescriptor &va_arg_row()
    argument of `type` as; none: one no ellipsis passes yet */
 static Optional<Type> promoted_argument(Context &context, Type type)
 {
-    /* (a _Complex float is not promoted) */
-    if (type.as_pointer() || type.as_complex())
+    /* (a _Complex float or a vector is not promoted) */
+    if (type.as_pointer() || type.as_complex() || type.as_vector())
         return type;
     if (auto of = type.as_class()) {
         if (!type.is_complete() || of->has_nontrivial_copy() ||

@@ -27,7 +27,7 @@ struct Bit {
     State state;
 };
 
-constexpr std::array<Bit, 72> bits = {{
+constexpr std::array<Bit, 74> bits = {{
     {.name = "sse",
      .leaf = 1,
      .subleaf = 0,
@@ -93,6 +93,18 @@ constexpr std::array<Bit, 72> bits = {{
      .subleaf = 0,
      .reg = 2,
      .bit = 30,
+     .state = State::None},
+    {.name = "popcnt",
+     .leaf = 1,
+     .subleaf = 0,
+     .reg = 2,
+     .bit = 23,
+     .state = State::None},
+    {.name = "lzcnt",
+     .leaf = 0x80000001,
+     .subleaf = 0,
+     .reg = 2,
+     .bit = 5,
      .state = State::None},
     {.name = "fma",
      .leaf = 1,
@@ -522,8 +534,31 @@ bool cpuid_has(const Bit &)
 bool a64_has([[maybe_unused]] const char *name)
 {
 #if defined(__aarch64__) && defined(__linux__)
-    if (!strcmp(name, "sve"))
-        return (getauxval(AT_HWCAP) & HWCAP_SVE) != 0;
+    const unsigned long first = getauxval(AT_HWCAP);
+    const unsigned long second = getauxval(AT_HWCAP2);
+    const struct {
+        const char *name;
+        unsigned long word, bits;
+    } features[] = {
+        {"sve", first, HWCAP_SVE},
+        {"fp16", first, HWCAP_FPHP | HWCAP_ASIMDHP},
+        {"rdma", first, HWCAP_ASIMDRDM},
+        {"dotprod", first, HWCAP_ASIMDDP},
+        {"aes", first, HWCAP_AES | HWCAP_PMULL},
+        {"sha2", first, HWCAP_SHA1 | HWCAP_SHA2},
+        {"sha3", first, HWCAP_SHA3 | HWCAP_SHA512},
+        {"sm4", first, HWCAP_SM3 | HWCAP_SM4},
+        {"fp16fml", first, HWCAP_ASIMDFHM},
+        {"fcma", first, HWCAP_FCMA},
+        {"crc", first, HWCAP_CRC32},
+        {"jscvt", first, HWCAP_JSCVT},
+        {"frintts", second, HWCAP2_FRINT},
+        {"i8mm", second, HWCAP2_I8MM},
+        {"bf16", second, HWCAP2_BF16},
+    };
+    for (const auto &feature : features)
+        if (!strcmp(name, feature.name))
+            return (feature.word & feature.bits) == feature.bits;
 #endif
     return false;
 }

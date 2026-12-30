@@ -97,7 +97,7 @@ double __vccrt_double_scalbn(double a, int n)
     return __vccrt_double_pack(u.negative, __vccrt_round(u, VCCRT_DOUBLE));
 }
 
-#ifndef VCCRT_NO_WIDE_FLOAT
+#ifndef VCCRT_NO_X87
 int __vccrt_x87_is_nan(long double a)
 {
     vccrt_x87_bits b = {.value = a};
@@ -139,20 +139,28 @@ long double __vccrt_x87_scalbn(long double a, int n)
     u.exponent += clamp(n);
     return __vccrt_x87_pack(u.negative, __vccrt_round(u, VCCRT_X87));
 }
+#endif
 
-int __vccrt_quad_is_nan(__float128 a)
+#ifndef VCCRT_NO_QUAD
+int __vccrt_quad_is_nan(vccrt_quad a)
 {
     vccrt_quad_bits b = {.value = a};
     return (b.words.all & ~((vccrt_u128)1 << 127)) > (vccrt_u128)0x7fff << 112;
 }
 
-int __vccrt_quad_is_infinite(__float128 a)
+int __vccrt_quad_is_signalling(vccrt_quad a)
+{
+    vccrt_quad_bits b = {.value = a};
+    return __vccrt_quad_is_nan(a) && !(b.words.half.high >> 47 & 1);
+}
+
+int __vccrt_quad_is_infinite(vccrt_quad a)
 {
     vccrt_quad_bits b = {.value = a};
     return (b.words.all & ~((vccrt_u128)1 << 127)) == (vccrt_u128)0x7fff << 112;
 }
 
-__float128 __vccrt_quad_copysign(__float128 a, __float128 b)
+vccrt_quad __vccrt_quad_copysign(vccrt_quad a, vccrt_quad b)
 {
     vccrt_quad_bits x = {.value = a}, y = {.value = b};
     x.words.half.high =
@@ -160,7 +168,7 @@ __float128 __vccrt_quad_copysign(__float128 a, __float128 b)
     return x.value;
 }
 
-__float128 __vccrt_quad_fabs(__float128 a)
+vccrt_quad __vccrt_quad_fabs(vccrt_quad a)
 {
     vccrt_quad_bits x = {.value = a};
     x.words.half.high &= ~(1ull << 63);
@@ -168,7 +176,7 @@ __float128 __vccrt_quad_fabs(__float128 a)
 }
 
 /* (the exponent is an int: converting it is __floatsitf, exact) */
-__float128 __vccrt_quad_logb(__float128 a)
+vccrt_quad __vccrt_quad_logb(vccrt_quad a)
 {
     vccrt_unpacked u;
     int kind = __vccrt_quad_unpack(a, &u);
@@ -176,10 +184,10 @@ __float128 __vccrt_quad_logb(__float128 a)
         return __vccrt_quad_special(1, 1);
     if (kind == 2)
         return __vccrt_quad_special(0, 1);
-    return kind == 3 ? a : (__float128)u.exponent;
+    return kind == 3 ? a : (vccrt_quad)u.exponent;
 }
 
-__float128 __vccrt_quad_scalbn(__float128 a, int n)
+vccrt_quad __vccrt_quad_scalbn(vccrt_quad a, int n)
 {
     vccrt_unpacked u;
     if (__vccrt_quad_unpack(a, &u))

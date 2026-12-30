@@ -1,4 +1,3 @@
-//% xfail kind=__truncsfhf2 bug=#2064
 /* _Float16 without the processor's own instructions. */
 int main(int count, char **words)
 {

@@ -1,4 +1,4 @@
-/* the shared object of tls_initial_exec.x86_64.c: its own thread-local variables (static, hidden, exported),
+/* the shared object of tls_initial_exec.c: its own thread-local variables (static, hidden, exported),
    reached by initial-exec TLS: an offset from the thread pointer in .got (R_X86_64_TPOFF64) */
 #define INITIAL_EXEC __attribute__((tls_model("initial-exec")))
 INITIAL_EXEC __thread int exported = 5;

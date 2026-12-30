@@ -416,7 +416,7 @@ Checked ExpressionRules::may_be_allocated(Location at, Type allocated)
         return context.ill_formed(at, "expr.new",
                                   "cannot allocate function type '{}' with new",
                                   allocated);
-    if (allocated.element_type().is_externref())
+    if (allocated.element_type().is_sizeless())
         return context.ill_formed(
             at, "expr.new", "allocation of sizeless type '{}'", allocated);
     if (!allocated.is_complete() && allocated.is_instantiation_dependent())

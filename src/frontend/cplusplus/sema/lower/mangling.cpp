@@ -26,6 +26,42 @@ extern "C++" {
 namespace cplusplus::sema
 {
 
+/* AAPCS64, "Support for Advanced SIMD Extensions" (C++ mangling): a type of
+   <arm_neon.h> has the name of an internal type, __Int8x16_t */
+static void neon_vector_type(itanium::Writer &writer, Context &context,
+                             VectorType vector)
+{
+    const char *element = "Int";
+    switch (vector.element().fundamental_type()) {
+    case FundamentalType::UnsignedChar:
+    case FundamentalType::UnsignedShortInt:
+    case FundamentalType::UnsignedInt:
+    case FundamentalType::UnsignedLongInt:
+    case FundamentalType::UnsignedLongLongInt:
+        element = "Uint";
+        break;
+    case FundamentalType::Float:
+    case FundamentalType::Double:
+    case FundamentalType::Float16:
+    case FundamentalType::Fp16:
+        element = "Float";
+        break;
+    case FundamentalType::Bfloat16:
+        element = "Bfloat";
+        break;
+    default:
+        break;
+    }
+    if (vector.kind() == VectorKind::NeonPolynomial)
+        element = "Poly";
+    std::array<char, 32> name = {};
+    int length = snprintf(
+        name.data(), name.size(), "__%s%ux%u_t", element,
+        static_cast<unsigned>(context.layout(vector.element())->size * 8),
+        static_cast<unsigned>(vector.lanes()));
+    writer.source_name(name.data(), static_cast<size_t>(length));
+}
+
 /* its `i`th argument is char */
 static bool is_char(Specialization s, uint32_t i)
 {
@@ -2531,6 +2567,15 @@ void Mangler::type(Type written)
             writer.source_name("externref_t", 11);
             return;
         }
+        if (written.is_scalable()) {
+            const char *name =
+                fundamental_types[static_cast<size_t>(
+                                      written.fundamental_type())]
+                    .spelling;
+            writer.write(itanium::Terminal::UVendorType);
+            writer.source_name(name, strlen(name));
+            return;
+        }
         writer.write(builtin(written.fundamental_type()));
         return;
     }
@@ -2690,8 +2735,12 @@ void Mangler::compound_type(Type written)
     }
     /* [abi:mangling-type], [impl.clang]: a vector is Dv, its number of
        elements (or an expression between underscores), _ and the element
-       type; either kind of vector the same */
+       type; GCC's and clang's kinds of vector the same */
     if (auto vector = written.as_vector()) {
+        if (vector->is_neon()) {
+            neon_vector_type(writer, context, *vector);
+            return;
+        }
         writer.write(itanium::Terminal::DvVector);
         if (vector->has_dependent_size())
             expression(context.expression(vector->dependent_size()));

@@ -617,7 +617,7 @@ Equivalence equivalent(const Context &context, Type a, Type b)
     }
     if (auto va = a.as_vector()) {
         auto vb = b.as_vector();
-        if (!vb || va->is_extended() != vb->is_extended() ||
+        if (!vb || va->kind() != vb->kind() ||
             va->has_dependent_size() != vb->has_dependent_size())
             return Equivalence::Different;
         Equivalence sizes = same_if(va->lanes() == vb->lanes());

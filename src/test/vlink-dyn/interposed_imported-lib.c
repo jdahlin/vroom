@@ -1,4 +1,4 @@
-/* the shared object interposed_imported.x86_64.c is linked against: its calls and its data go through its PLT and GOT.
+/* the shared object interposed_imported.c is linked against: its calls and its data go through its PLT and GOT.
    What the functions return is read, so that a compiler may not take one for its value in the calls below */
 static volatile int one = 1;
 __attribute__((noinline)) int replaced(void) { return one; }

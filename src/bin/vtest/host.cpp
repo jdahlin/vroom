@@ -239,6 +239,9 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root,
         h->triple = "aarch64-linux-gnu";
         h->dynamic_linker = "/lib/ld-linux-aarch64.so.1";
     }
+    h->loader_file = h->dynamic_linker;
+    if (h->sysroot)
+        h->loader_file = text_format("%s%s", h->sysroot, h->dynamic_linker);
     h->native_triple = h->triple;
     if (!strcmp(
             h->os,

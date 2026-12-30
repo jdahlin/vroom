@@ -1,6 +1,6 @@
 /*
- * arm64 dynamic executables (glibc): what a relocation against a symbol of a
- * shared object needs (a PLT entry, a copy, a dynamic relocation) and the
+ * arm64 dynamic executables and shared objects (glibc): what a relocation
+ * against a symbol of another module, or one it may replace, needs (a PLT entry, a copy, a dynamic relocation) and the
  * PLT itself, as lld's AArch64 target writes it.  Part of ld/ld.cpp; the
  * shared machinery (.dynsym, versions, .dynamic, copies) is
  * ld/dynamic-executable.cpp.
@@ -34,6 +34,37 @@ uint32_t a64_dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
         return 0;
     bool func = s->type == ld::SttFunc || s->type == 10 /* STT_GNU_IFUNC */;
 
+    if (ctx->dyn.shlib)
+        switch (type) {
+        case ld::RAarch64Call26:
+        case ld::RAarch64Jump26:
+            std::atomic_store_explicit(&s->needplt, 1,
+                                       std::memory_order_relaxed);
+            return 0;
+        case ld::RAarch64Abs64:
+            if (is->flags & ld::ShfWrite)
+                return 1; /* symbolic */
+            [[fallthrough]];
+        case ld::RAarch64Abs32:
+        case ld::RAarch64Abs16:
+        case ld::RAarch64Prel64:
+        case ld::RAarch64Prel32:
+        case ld::RAarch64Prel16:
+        case ld::RAarch64AdrPrelPgHi21:
+        case ld::RAarch64AdrPrelLo21:
+        case ld::RAarch64LdPrelLo19:
+            ld::error_report(
+                ctx,
+                "%s:(%s+0x%llx): relocation %u against %s cannot be used in a "
+                "shared object; recompile with -fPIC",
+                o->path, is->name,
+                static_cast<unsigned long long>(rl->r_offset), type,
+                ld::global_name(ctx,
+                                o->global_slots[symi - o->first_global_index]));
+            return 0;
+        default:
+            return 0; /* the GOT and TLS relocations: the scan's; an address's low bits: with its page */
+        }
     switch (type) {
     case ld::RAarch64Call26:
     case ld::RAarch64Jump26:
@@ -70,12 +101,6 @@ uint32_t a64_dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
     case ld::RAarch64TlsleAddTprelHi12:
     case ld::RAarch64TlsleAddTprelLo12:
     case ld::RAarch64TlsleAddTprelLo12Nc:
-    case ld::RAarch64TlsieAdrGottprelPage21:
-    case ld::RAarch64TlsieLd64GottprelLo12Nc:
-    case ld::RAarch64TlsdescAdrPage21:
-    case ld::RAarch64TlsdescLd64Lo12:
-    case ld::RAarch64TlsdescAddLo12:
-    case ld::RAarch64TlsdescCall:
     case ld::RAarch64TlsDtprel64:
         ld::error_report(
             ctx,
@@ -87,7 +112,7 @@ uint32_t a64_dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
                             o->global_slots[symi - o->first_global_index]));
         return 0;
     default:
-        return 0; /* the GOT relocations: the scan's needs_got, a GLOB_DAT */
+        return 0; /* the GOT relocations: the scan's needs_got, a GLOB_DAT or TPREL64 */
     }
 }
 

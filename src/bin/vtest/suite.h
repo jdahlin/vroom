@@ -94,6 +94,7 @@ struct Host {
     const char *
         native_triple; /* the target of programs that run here: triple, or "x86_64-pc-windows-msvc" on Windows */
     const char *dynamic_linker; /* the program interpreter the images name */
+    const char *loader_file; /* ... where it is here, for a link against it */
     char *
         qemu; /* VTEST_QEMU: qemu-aarch64 that runs the images of an arm64 target on another CPU, else null */
     char *sysroot;        /* its -L: the cross C library */

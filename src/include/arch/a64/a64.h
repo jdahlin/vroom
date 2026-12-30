@@ -48,7 +48,9 @@ enum {
     A64Elh,
     A64Els,
     A64Eld,
-    A64Elq /* element only: .b .h .s .d .q */
+    A64Elq, /* element only: .b .h .s .d .q */
+    A64El4b,
+    A64El2h /* four bytes or two halfwords as an element; .2h also a quarter of a register */
 };
 
 /* shifts / extends (A64Op.shift) */

@@ -4,6 +4,8 @@
 #ifndef __VCC_ISO646_H
 #define __VCC_ISO646_H
 
+/* (in C++ they are tokens of the language) */
+#ifndef __cplusplus
 #define and &&
 #define and_eq &=
 #define bitand &
@@ -15,5 +17,6 @@
 #define or_eq |=
 #define xor ^
 #define xor_eq ^=
+#endif
 
 #endif

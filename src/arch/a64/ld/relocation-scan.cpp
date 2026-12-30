@@ -58,6 +58,27 @@ static bool a64_ld_symbol_is_weak(ld::Context *ctx, const ld::Object *o,
                .binding == ld::StbWeak;
 }
 
+/* the .got slot a thread-local access of a dynamic image goes by */
+static void a64_ld_tls_slot_note(ld::Context *ctx, ld::Object *o, uint32_t symi,
+                                 uint32_t type)
+{
+    const bool descriptor =
+        ctx->dyn.shlib && a64_ld_tls_access(type) == TlsAccess::Descriptor;
+    if (symi < o->first_global_index) {
+        std::atomic<uint8_t> *needs = o->local_needs_got;
+        if (descriptor)
+            needs = o->local_needs_tlsgd;
+        std::atomic_store_explicit(&needs[symi], 1, std::memory_order_relaxed);
+        return;
+    }
+    ld::GlobalSymbol *s =
+        &ctx->symbols.globals[o->global_slots[symi - o->first_global_index]];
+    if (descriptor)
+        std::atomic_store(&s->needs_tlsgd, 1);
+    else
+        std::atomic_store(&s->needs_got, 1);
+}
+
 void a64_ld_relocation_scan(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
@@ -104,13 +125,24 @@ void a64_ld_relocation_scan(void *arg, size_t i)
                 ctx, "%s:(%s+0x%llx): relocation refers to a discarded section",
                 o->path, is->name,
                 static_cast<unsigned long long>(rl->r_offset));
+        uint32_t symbolic = 0;
         if (ctx->dyn.dynexe || ctx->dyn.deflayout)
-            n += ld::a64_dyn_scan_reloc(ctx, o, is, rl);
+            symbolic = ld::a64_dyn_scan_reloc(ctx, o, is, rl);
+        n += symbolic;
         switch (type) {
         case ld::RAarch64Abs64:
             if (ctx->relocations.pic && (is->flags & ld::ShfAlloc) &&
-                !t.is_absolute)
+                !t.is_absolute && !symbolic) {
+                if (ctx->dyn.dynexe && !(is->flags & ld::ShfWrite))
+                    ld::error_report(
+                        ctx,
+                        "%s:(%s+0x%llx): relocation R_AARCH64_ABS64 cannot be "
+                        "used in a read-only section of a PIE; recompile with "
+                        "-fPIC",
+                        o->path, is->name,
+                        static_cast<unsigned long long>(rl->r_offset));
                 n++;
+            }
             break;
         case ld::RAarch64Abs32:
         case ld::RAarch64Abs16:
@@ -152,7 +184,9 @@ void a64_ld_relocation_scan(void *arg, size_t i)
                          .needs_got,
                     1);
             break;
-        /* TLS: local-exec, and initial-exec/TLSDESC relaxed to it (an executable, as lld) */
+        /* TLS in a shared object: a descriptor, or the offset from the thread pointer, in .got.
+           In an executable: local-exec, and initial-exec/TLSDESC relaxed to it; a shared
+           object's variable by initial-exec, which TLSDESC relaxes to (as lld) */
         case ld::RAarch64TlsleAddTprelHi12:
         case ld::RAarch64TlsleAddTprelLo12:
         case ld::RAarch64TlsleAddTprelLo12Nc:
@@ -163,13 +197,20 @@ void a64_ld_relocation_scan(void *arg, size_t i)
         case ld::RAarch64TlsdescAddLo12:
         case ld::RAarch64TlsdescCall:
         case ld::RAarch64TlsDtprel64:
-            if (ctx->options.shared || ctx->options.relocatable)
+            if (type != ld::RAarch64TlsDtprel64 &&
+                ((ctx->options.shared && !ctx->dyn.shlib) ||
+                 ctx->options.relocatable ||
+                 (ctx->options.shared &&
+                  a64_ld_tls_access(type) == TlsAccess::LocalExec)))
                 ld::error_report(
                     ctx,
-                    "%s:(%s+0x%llx): TLS relocation %u in a shared "
-                    "object is not supported",
+                    "%s:(%s+0x%llx): TLS relocation %u cannot be used in a "
+                    "shared object; recompile with -fPIC",
                     o->path, is->name,
                     static_cast<unsigned long long>(rl->r_offset), type);
+            else if (type != ld::RAarch64TlsDtprel64 &&
+                     (ctx->dyn.shlib || ld::dyn_imported(ctx, o, symi)))
+                a64_ld_tls_slot_note(ctx, o, symi, type);
             else if (t.is_undefined && !ld::dyn_imported(ctx, o, symi) &&
                      !a64_ld_symbol_is_weak(ctx, o, symi))
                 ld::error_report(ctx,

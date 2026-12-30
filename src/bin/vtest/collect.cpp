@@ -224,14 +224,6 @@ void c_native_flags(const Host &h, const Options &o,
         flags->push_back(text_dup(h.headers));
     }
     if (arm64 &&
-        h.libgcc) { /* gcc's <unwind.h> (x86-64's default directories have it), last in the search */
-        char *include = text_dup(h.libgcc);
-        *strrchr(include, '/') = 0;
-        flags->push_back(text_dup("-idirafter"));
-        flags->push_back(text_format("%s/include", include));
-        free(include);
-    }
-    if (arm64 &&
         hosted) { /* the target's glibc headers (host.cpp: the sysroot's, else this system's) */
         flags->push_back(text_dup("-isystem"));
         flags->push_back(text_dup(h.arch_include));

@@ -1,4 +1,4 @@
-/* a shared object (ifunc_shared.x86_64-lib.c) with ifuncs of its own.  Nothing in it has a version, so it has no
+/* a shared object (ifunc_shared-lib.c) with ifuncs of its own.  Nothing in it has a version, so it has no
    DT_VERSYM either: ld.so crashed on one without the versions its entries are indices of. */
 #include <dlfcn.h>
 #include <stdio.h>

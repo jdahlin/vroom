@@ -6,7 +6,9 @@
  * 17 DWARF registers (rax rdx rcx rbx rsi rdi rbp rsp r8-r15, then the
  * return address) and calls the C function with a pointer to it as its last
  * argument.  The unwinder starts from that state, so it needs no call frame
- * information for this code.
+ * information for this code.  What comes back is a reason code (at most 8), or
+ * the address of libgcc_s's function of that name: it gets the arguments and
+ * the caller, as if it had been called.
  */
 	.text
 
@@ -34,27 +36,43 @@
 	mov	%rax, 128(%rsp)
 	.endm
 
+	.macro PASS_ON
+	mov	8(%rsp), %rdx
+	mov	32(%rsp), %rsi
+	mov	40(%rsp), %rdi
+	add	$152, %rsp
+	jmp	*%rax
+	.endm
+
 	.macro ENTRY name, target, regs
 	.globl	\name
+	.hidden	\name
 	.type	\name, @function
 \name:
 	CAPTURE
 	mov	%rsp, \regs
 	call	\target
+	cmp	$8, %rax
+	ja	1f
 	add	$152, %rsp
 	ret
+1:	PASS_ON
 	.size	\name, . - \name
 	.endm
 
 /* the same for an entry that does not return: the caller has no code after the call */
 	.macro ENTRY_NORETURN name, target, regs
 	.globl	\name
+	.hidden	\name
 	.type	\name, @function
 \name:
 	CAPTURE
 	mov	%rsp, \regs
 	call	\target
+	cmp	$8, %rax
+	ja	1f
 	ud2
+1:	PASS_ON
 	.size	\name, . - \name
 	.endm
 
@@ -70,16 +88,16 @@
 
 /*
  * void vcc_unwind_install(struct _Unwind_Context *): the frame's registers
- * from the context, on the frame's own stack with the landing pad's address
- * pushed, then a return into it.  The slot below the frame's stack pointer
- * is the callee's old return address: nothing live.
+ * from the context, then a jump to the landing pad.  The stack pointer last:
+ * the context is below it, where a signal handler writes.  Nothing is pushed:
+ * below the frame's stack pointer may be its red zone (a frame a signal
+ * interrupted).  rdi and r11 are not the frame's: a landing pad gets rax, rdx
+ * and what a call preserves.
  */
 	.globl	vcc_unwind_install
 	.hidden	vcc_unwind_install
 	.type	vcc_unwind_install, @function
 vcc_unwind_install:
-	mov	56(%rdi), %rsp
-	push	128(%rdi)
 	mov	0(%rdi), %rax
 	mov	8(%rdi), %rdx
 	mov	16(%rdi), %rcx
@@ -89,13 +107,13 @@ vcc_unwind_install:
 	mov	64(%rdi), %r8
 	mov	72(%rdi), %r9
 	mov	80(%rdi), %r10
-	mov	88(%rdi), %r11
 	mov	96(%rdi), %r12
 	mov	104(%rdi), %r13
 	mov	112(%rdi), %r14
 	mov	120(%rdi), %r15
-	mov	40(%rdi), %rdi
-	ret
+	mov	128(%rdi), %r11
+	mov	56(%rdi), %rsp
+	jmp	*%r11
 	.size	vcc_unwind_install, . - vcc_unwind_install
 
 	.section .note.GNU-stack, "", @progbits

@@ -1675,8 +1675,7 @@ bool TemplateRules::deduce_vector(VectorType vector, Type argument,
                                   ScratchFrame<Deduced> &deduced)
 {
     auto a = argument.as_vector();
-    if (!a || a->is_extended() != vector.is_extended() ||
-        a->has_dependent_size() ||
+    if (!a || a->kind() != vector.kind() || a->has_dependent_size() ||
         !deduce_type(vector.element(), a->element(), deduced))
         return false;
     if (!vector.has_dependent_size())

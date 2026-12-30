@@ -1,4 +1,3 @@
-//% xfail kind=__muldc3 bug=#2064
 /* Complex multiplication and division are calls (C, Annex G). */
 int main(int count, char **words)
 {
