@@ -879,8 +879,8 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     }
     x64_vir_context.drv = VCC_LITERAL(
         VirbuildLowering, .target = &vx_lowering_target,
-        .ctx = &x64_vir_context, .labels = context, .f = f,
-        .o = &context->allocation, .lp = &context->loops,
+        .ctx = &x64_vir_context, .f = f, .o = &context->allocation,
+        .lp = &context->loops, .labels = context,
         .order = x64_vir_context.order, .position = x64_vir_context.position,
         .rotation = x64_vir_context.rotations, .chase = x64_vir_context.chase,
         .path = layout + 4 * f->block_count,

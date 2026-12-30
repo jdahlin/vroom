@@ -490,8 +490,8 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     a64_vir_context.loops = &context->loops;
     a64_vir_context.drv = VCC_LITERAL(
         VirbuildLowering, .target = &vl_lowering_target,
-        .ctx = &a64_vir_context, .labels = context, .f = f,
-        .o = a64_vir_context.allocation, .lp = a64_vir_context.loops,
+        .ctx = &a64_vir_context, .f = f, .o = a64_vir_context.allocation,
+        .lp = a64_vir_context.loops, .labels = context,
         .order = a64_vir_context.order,
         .position = a64_vir_context.order_positions,
         .rotation = a64_vir_thread_state_instance.head_labels.data(),

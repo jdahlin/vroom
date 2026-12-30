@@ -1,4 +1,5 @@
 #include <array>
+#include <optional>
 #include <assert.h>
 #include "arch/x64/codegen/effects.cpp"
 #include "codegen/flow/graph.cpp"
