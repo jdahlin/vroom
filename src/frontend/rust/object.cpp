@@ -80,45 +80,45 @@ void ObjectUnit::allow(Symbol function, const OwnedArray<char> &features)
 static cc::AstQualifiedType instruction_type(cc::Unit &unit,
                                              InstructionType type)
 {
-    int basic = cc::AstTypeInt;
+    cc::AstTypeKind basic = cc::AstTypeKind::Int;
     switch (type.lane) {
     case codegen::gen::Scalar::I8:
-        basic = cc::AstTypeSignedChar;
+        basic = cc::AstTypeKind::SignedChar;
         break;
     case codegen::gen::Scalar::Bool:
     case codegen::gen::Scalar::U8:
-        basic = cc::AstTypeUnsignedChar;
+        basic = cc::AstTypeKind::UnsignedChar;
         break;
     case codegen::gen::Scalar::I16:
-        basic = cc::AstTypeShort;
+        basic = cc::AstTypeKind::Short;
         break;
     case codegen::gen::Scalar::U16:
-        basic = cc::AstTypeUnsignedShort;
+        basic = cc::AstTypeKind::UnsignedShort;
         break;
     case codegen::gen::Scalar::U32:
-        basic = cc::AstTypeUnsignedInt;
+        basic = cc::AstTypeKind::UnsignedInt;
         break;
     case codegen::gen::Scalar::I64:
-        basic = cc::AstTypeLongLong;
+        basic = cc::AstTypeKind::LongLong;
         break;
     case codegen::gen::Scalar::U64:
-        basic = cc::AstTypeUnsignedLongLong;
+        basic = cc::AstTypeKind::UnsignedLongLong;
         break;
     case codegen::gen::Scalar::F32:
-        basic = cc::AstTypeFloat;
+        basic = cc::AstTypeKind::Float;
         break;
     case codegen::gen::Scalar::F64:
-        basic = cc::AstTypeDouble;
+        basic = cc::AstTypeKind::Double;
         break;
     default:
         break;
     }
     if (type.is_void)
-        basic = cc::AstTypeVoid;
+        basic = cc::AstTypeKind::Void;
     cc::AstQualifiedType made = cc::ast_builder_type_basic(basic);
     if (type.lane == codegen::gen::Scalar::Ptr)
         made = cc::ast_builder_type_pointer(
-            &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
+            &unit, cc::ast_builder_type_basic(cc::AstTypeKind::Void));
     if (type.lanes)
         made = cc::ast_builder_type_vector(&unit, made, type.lanes);
     return made;
@@ -190,7 +190,7 @@ uint32_t ObjectUnit::assembly(std::string_view text, uint32_t results,
     static constexpr std::string_view written = "=r", read = "r",
                                       clobber = "memory";
     OwnedArray<cc::AstBuilderAsmOperand> operands;
-    const uint32_t type = cc::ast_builder_type_basic(cc::AstTypeLongLong);
+    const uint32_t type = cc::ast_builder_type_basic(cc::AstTypeKind::LongLong);
     for (uint32_t i = 0; i < results + reads; i++) {
         cc::AstBuilderAsmOperand made;
         made.constraint = {.text = read.data(), .length = read.size()};
