@@ -39,8 +39,7 @@ compile server may come back on `vbuild`.
   under `sema/`), `TESTING.md`, `BUILDING.md`, `OPTIMIZATION.md` (levels, passes,
   `-f` options), `SPEC-vir.md` (the VIR format), `STANDARDS.md` (what we follow and
   how code cites it), `PLAN-sema-migration.md` (where the rewrite stands).
-- GitHub issues: open defects and missing features ("Issues" below).  `TODO.md` holds the
-  older ones until they are moved; add nothing to it.
+- GitHub issues: open defects and missing features ("Issues" below).
 - A plan holds the design and the steps left, each with its issue.  When a step
   is done, update its status; when a plan is done, delete it and move what still matters to
   the module's README, a specification or an issue.  Git history keeps the rest.
@@ -94,7 +93,7 @@ cd src && cmake --workflow --preset x86         # what one CI job runs
 - A change to `frontend/pp/` or `frontend/lex/` is done when token parity with clang is
   green (`src/scripts/vcc-diff.py cmp`), one to `frontend/c/` when both
   `src/scripts/vcc-sema.py` runs are.
-- An `xfail` names its issue (`bug=#1825`; older ones a `TODO.md` item); the fix that makes it pass removes the marker.
+- An `xfail` names its issue (`bug=#1825`); the fix that makes it pass removes the marker.
 
 ## CI and merging
 
@@ -137,8 +136,9 @@ jobs work is in `.github/workflows/win64.yml`.
 Open work is in GitHub issues, written so that someone who has read nothing else can act on
 them.  The forms are in `.github/ISSUE_TEMPLATE/`; `gh issue create` does not apply them, so
 follow #1825: the problem and why it matters, an example, **Today**, **Done when**, **Context**.
+Labels: `bug` or `enhancement`, and one `area: ` label (`gh label list`).
 
-Findings go to issues, not to a Markdown file: no new `TODO.md` item, `doc/REVIEW-*.md`, notes
+Findings go to issues, not to a Markdown file: no `TODO.md`, `doc/REVIEW-*.md`, notes
 or list of what is left.  A review's findings are one issue each.  A `doc/PLAN-*.md` is for the
 design of larger work and links the issues of its steps.
 

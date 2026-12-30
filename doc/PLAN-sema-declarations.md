@@ -1,5 +1,7 @@
 # PLAN-sema-declarations: split DeclarationRules by ownership
 
+Open steps with an issue: [#2191](https://github.com/jdahlin/vroom/issues/2191).
+
 Status (2026-12-25): D0-D7 done.  `DeclarationRules` holds `Context &` alone
 and has no friends; `vtest --check cxx-record-writers` keeps it so.
 `declarations.h`: 1,435 lines before D1, 1,187 after it, 1,793 on 2026-12-25

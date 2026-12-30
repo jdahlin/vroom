@@ -1,5 +1,7 @@
 # Debug information: functions, types, variables
 
+Open steps with an issue: [#2107](https://github.com/jdahlin/vroom/issues/2107).
+
 `-g` writes line tables (`codegen/debug-rows.cpp`, the assembler) and one
 compile unit (`codegen/debug-unit.cpp`).  This plan adds what a debugger needs
 to name functions and print variables, one pull request per step.  **Status (2026-12-24)**: D1-D6 done, D7-D10 open.  ELF,
@@ -53,7 +55,7 @@ registers; D3 changes that and measures run time and compile time.
   uses much of the library: 11 % and 17 % measured), `.debug_info` at `-O0`
   2.26 MB (clang++ 1.94 MB).  Left: a pointer to member is an integer or a
   pair of words, `std::nullptr_t` a `void *`, `char16_t` its underlying type, structured
-  bindings (TODO.md).  `vtest dwarf` compares C++ code with and without `-g`
+  bindings (#2043).  `vtest dwarf` compares C++ code with and without `-g`
   at `-O0` to `-O2` too: the inliner once counted a caller's size
   differently with debug values (`Editor::rename` moves them now).
 - **D4b, C++ names** (done): namespaces as `DW_TAG_namespace` around
@@ -258,7 +260,7 @@ registers; D3 changes that and measures run time and compile time.
    scalable types.
 5. Values that are wrong, not missing: a rewrite that changes what a value means
    without renaming it (`(x + 3) * 5` made `x * 5 + 15`) leaves the variable's
-   record on the changed value (TODO.md, 2026-12-24).
+   record on the changed value.
 6. A check on Windows, C++ on arm64 under a debugger, and COFF weak functions.
 
 ## Lexical blocks

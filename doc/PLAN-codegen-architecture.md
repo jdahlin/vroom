@@ -1,5 +1,7 @@
 # Code generation: fewer, more general mechanisms, and large C++ programs
 
+Open steps with an issue: [#2104](https://github.com/jdahlin/vroom/issues/2104), [#2198](https://github.com/jdahlin/vroom/issues/2198).
+
 Status (2026-12-29): CA0 to CA7 have run; what is left is the clean-up in [Order](#order), and the decision on CA8.
 
 Two goals that turn out to need the same work:
@@ -148,7 +150,7 @@ Over CA1 to CA3: at most 1.25 times clang's instructions in the four files (1.62
   - the large switches of Maglev's graph processors: their cases are calls of different instantiations, not equal
     blocks, so `merge-blocks` has nothing to merge.  Most of each case was the check of the canary;
   - an epilogue behind a last tail call that nothing reaches: 606 functions.
-- **Open**: `vlink --icf` for ELF (TODO.md), 5.8 MB of clang's `.text` and no difference in its speed; and jump tables,
+- **Open**: `vlink --icf` for ELF (#1970), 5.8 MB of clang's `.text` and no difference in its speed; and jump tables,
   5,301 in `d8` before the switch's cost was counted, 2,854 in clang's.
 
 ### CA1: conditions stay conditions

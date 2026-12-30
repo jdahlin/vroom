@@ -4,9 +4,8 @@
 grammar's nonterminals, plus the one piece of semantics the grammar depends on: whether a name is a *type-name*, a
 *template-name*, a *namespace-name* or none of them.  Conventions: [PLAN-cxx-spec.md](PLAN-cxx-spec.md).
 
-Left: modules do not parse (the lexer never makes the `module`, `import` and `export` tokens the parser waits for), and
-a declaration the parser cannot finish is kept as tokens and reported as unsupported instead of as a syntax error
-([TODO.md](../TODO.md), "Review of 2026-12-24").
+Left: a declaration the parser cannot finish is kept as tokens and reported as unsupported instead of as a syntax error
+(#1888, #1918, #2049).
 
 ## Priorities
 

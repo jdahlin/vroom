@@ -80,7 +80,7 @@ Written for C++20, the default. ✅ compiles and runs, ❌ is refused with an er
 
 C89 to C23, with most GNU extensions.
 
-Code that `v++` does not handle is meant to be a compile error that says why. Known exceptions, where it gives wrong code or ignores something silently, are in [TODO.md](TODO.md).
+Code that `v++` does not handle is meant to be a compile error that says why. Known exceptions, where it gives wrong code or ignores something silently, are in the [issues labelled `bug`](https://github.com/jdahlin/vroom/issues?q=is%3Aopen+label%3Abug).
 
 ### Common options
 
@@ -170,7 +170,7 @@ Open pull requests, not in `main`:
 - **Faster compiles:** `vbuild --share-headers` analyses the headers that C++ files have in common once ([#1759](https://github.com/jdahlin/vroom/pull/1759))
 - **WebAssembly:** the wasm32 and wasm64 targets above ([#1732](https://github.com/jdahlin/vroom/pull/1732)); SQLite, Skia, FFmpeg and CPython run; loadable modules work; next is smaller, faster code ([doc/PLAN-wasm.md](doc/PLAN-wasm.md))
 
-The [issues](https://github.com/jdahlin/vroom/issues) and [TODO.md](TODO.md) have the known defects, and [doc/PLAN-release.md](doc/PLAN-release.md) what 1.0 needs.
+The [issues](https://github.com/jdahlin/vroom/issues) have the known defects, and [doc/PLAN-release.md](doc/PLAN-release.md) what 1.0 needs.
 
 ## Compared with clang
 
@@ -403,7 +403,7 @@ notes) is in English.
 - [PLAN-sema-migration.md](doc/PLAN-sema-migration.md): the rewrite of the C++ analysis
 - [SPEC-vir.md](doc/SPEC-vir.md), [OPTIMIZATION.md](doc/OPTIMIZATION.md): the SSA IR and the optimizer
 - [doc/README.md](doc/README.md): every document
-- [TODO.md](TODO.md): what is left before a production compiler, each item with its validation
+- [GitHub issues](https://github.com/jdahlin/vroom/issues): what is left before a production compiler
 
 ## License
 

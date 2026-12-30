@@ -1,6 +1,6 @@
 # Documentation
 
-What is open is in the [GitHub issues](https://github.com/jdahlin/vroom/issues) and, until they are moved there, [TODO.md](../TODO.md); the source tree is described in [src/README.md](../src/README.md).
+What is open is in the [GitHub issues](https://github.com/jdahlin/vroom/issues); the source tree is described in [src/README.md](../src/README.md).
 
 ## Start here
 
