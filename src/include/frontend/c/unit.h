@@ -29,6 +29,19 @@ struct PsabiSite {
     uint32_t callee, type, result;
     cc::PsabiSite *next;
 };
+/* -Wframe-larger-than=: a function's frame in bytes, and whether the code
+   written has the function (one inlined everywhere is dropped again) */
+struct FrameSize {
+    uint64_t bytes;
+    bool emitted;
+};
+/* where C++'s warning of the frame of a symbol is, in pp's terms, and the
+   function's name in it (ast_builder_frame_site) */
+struct FrameSite {
+    uint32_t symbol, location;
+    const char *name;
+    cc::FrameSite *next;
+};
 /* the AST is its base, so first: the per-node tables stay in reach of a scaled
    load and of ldp */
 struct Unit : Ast {
@@ -55,6 +68,9 @@ struct Unit : Ast {
                               uint32_t *column){};
     void *describe_location_context{};
     cc::PsabiSite *psabi_sites{};
+    cc::FrameSite *frame_sites{}; /* newest first */
+    /* per symbol, while code is generated; null without the option */
+    cc::FrameSize *frame_sizes{};
     /* may_alias attributes parsed so far: the type does not keep the attribute, so a
        TU with one has no type-based aliasing (codegen/walk, walk_alias_class_t) */
     uint32_t may_alias_count{};

@@ -985,6 +985,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
               [](const CodegenChunk &x, const CodegenChunk &y) {
                   return x.key < y.key;
               });
+    codegen_frame_sizes_round(&unit, c);
     codegen::function_chunks_order(&unit, c);
     port::vtext_region_init(&hdr, &er[12], static_cast<size_t>(1) << 26,
                             "emit.hdr");
@@ -1379,6 +1380,7 @@ int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
     std::array<CodegenKeep, 2> keep;
 
     memset(keep.data(), 0, sizeof(keep));
+    codegen_frame_sizes_begin(c);
     for (int i = 1; i < n; i++)
         if (codegen_unit_round_emit(c, o, false, mf, &again, false, nullptr,
                                     nullptr))
@@ -1400,6 +1402,7 @@ int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
     }
     codegen_keep_free(keep.data());
     codegen_keep_free(&keep[1]);
+    err += codegen_frame_sizes_warn(c);
     port::job_region_release(mfr, codegen_symbol_count(c) + 64);
     port::job_region_pool_give(&mfpool, mfr);
     port::emit_nanoseconds +=

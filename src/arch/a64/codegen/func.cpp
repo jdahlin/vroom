@@ -677,6 +677,12 @@ void a64_function_finish(CodegenContext *e, uint32_t s)
     if (locals > INT64_MAX - outs - csave - 16)
         codegen_fatal_report(e, 0, "stack frame too large");
     total = 16 + csave + locals + outs;
+    /* (a leaf has no frame, or none of the frame record's 16 bytes) */
+    if (!leaf)
+        codegen_frame_size_note(
+            e, s,
+            static_cast<uint64_t>(
+                a64_frame_shape.is_stack_pointer_leaf ? total - 16 : total));
     a64_frame_shape.frame_size = total - 16;
     if (a64_frame_shape.is_stack_pointer_leaf &&
         a64_frame_shape.frame_size > 496) /* (ldp/stp from sp reach 504) */

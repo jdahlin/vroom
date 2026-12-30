@@ -77,6 +77,13 @@ void ast_builder_psabi_reporter(cc::Unit *unit,
                                                const char *text),
                                 void *context);
 
+/* whether -Wframe-larger-than= is given */
+bool ast_builder_warns_of_frames(const cc::Unit *unit);
+/* -Wframe-larger-than= (codegen/frame-size-warnings.cpp): where the warning of
+   function s is, a location of pp's, and its name there */
+void ast_builder_frame_site(cc::Unit *unit, uint32_t s, uint32_t location,
+                            std::string_view name);
+
 /* -g: the other front end's source locations, in its own terms, as the nodes
    hold them for codegen's line table, and how codegen reads one (false:
    none).  Without a describer the two setters below do nothing. */

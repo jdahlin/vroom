@@ -260,6 +260,7 @@ struct Job {
         ms_anonymous_structs,
         ms_extensions, /* 0: the target's default, -1: none */
         short_wchar, strict_flex_arrays,
+        frame_size_limited, /* -Wframe-larger-than=, its N below */
         /* array-bounds among -fsanitize= and among -fsanitize-trap= */
         sanitize_array_bounds, sanitize_trap_array_bounds, token_hash,
         token_count_only, compare_no_cache, report_time, codegen_threads,
@@ -268,6 +269,7 @@ struct Job {
        for each -fsanitize= name */
     std::array<const char *, max_unimplemented_options> unimplemented_options;
     uint64_t unimplemented_sanitizers;
+    uint64_t frame_size_limit;
     int unused_arguments_quiet; /* -Qunused-arguments */
     const char *standard_version, *macos_minimum_version;
     int fast_math, no_fp_contract, rounding_math, strict_exceptions;

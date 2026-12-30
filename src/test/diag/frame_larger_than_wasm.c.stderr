@@ -1,0 +1,10 @@
+frame_larger_than_wasm.c:12:6: warning: stack frame size (4000) exceeds limit (1024) in 'large' [-Wframe-larger-than]
+   12 | void large(void) { char a[4000]; use(a); }
+      |      ^
+frame_larger_than_wasm.c:13:6: warning: stack frame size (3008) exceeds limit (1024) in 'takes_inlined' [-Wframe-larger-than]
+   13 | void takes_inlined(void) { inlined(); }
+      |      ^
+frame_larger_than_wasm.c:18:5: warning: stack frame size (6000) exceeds limit (1024) in 'main' [-Wframe-larger-than]
+   18 | int main(void) { char a[6000]; use(a); return 0; }
+      |     ^
+3 warnings generated.

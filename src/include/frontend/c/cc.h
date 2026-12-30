@@ -706,6 +706,8 @@ struct
     int ms_anon; /* -fms-anonymous-structs / -fms-extensions: "struct S;" members */
     int ms_extensions; /* -fms-extensions (the MSVC target's default): _alloca */
     int strict_flex_arrays; /* -fstrict-flex-arrays=0..3 */
+    int frame_size_limited; /* -Wframe-larger-than=N: a frame over frame_size_limit bytes is warned of */
+    uint64_t frame_size_limit;
     int trap_array_bounds; /* -fsanitize=array-bounds -fsanitize-trap=array-bounds */
     int short_wchar; /* -fshort-wchar (always on for Windows: wchar_t is unsigned short) */
     int ms_bitfields; /* -mms-bitfields (the default for Windows): records without gcc_struct get the MS layout */
