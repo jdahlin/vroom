@@ -616,6 +616,31 @@ void virbuild_branch_if(CodegenContext *e, uint32_t c, uint32_t lbl, bool nz)
     context->current_block = f;
 }
 
+/* the number of the next instruction made */
+uint32_t virbuild_insn_count(const CodegenContext *e)
+{
+    return e->vir_builder->f.insn_count;
+}
+
+/* the last branch to lbl that was made from instruction `first` on is seldom taken, or `taken` */
+void virbuild_branch_expect(CodegenContext *e, uint32_t first, uint32_t lbl,
+                            bool taken)
+{
+    vir::Function *f = &e->vir_builder->f;
+    const uint32_t to = virbuild_label_block(e, lbl);
+
+    for (uint32_t i = f->insn_count; i-- > first;) {
+        vir::Insn &in = f->insns[i];
+        if (in.op != vir::Op::Brif || (in.b != to && in.c != to))
+            continue;
+        in.flags &= static_cast<uint16_t>(
+            ~(vir::VirInsnFlagLikely | vir::VirInsnFlagUnlikely));
+        in.flags |= (in.b == to) == taken ? vir::VirInsnFlagLikely
+                                          : vir::VirInsnFlagUnlikely;
+        return;
+    }
+}
+
 void virbuild_cmpbr(CodegenContext *e, int op, int size, bool sgn,
                     CodegenValue a, CodegenValue b, uint32_t lbl)
 {

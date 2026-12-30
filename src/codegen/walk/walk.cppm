@@ -21,6 +21,7 @@
 module;
 
 #include <algorithm>
+#include <optional>
 #include <stdint.h>
 #include "common/literal.h"
 
@@ -214,6 +215,8 @@ struct WalkState {
     int depth{};
     bool
         condition_jumped{}; /* walk_condition_emit jumped whatever the condition (AST_NODE_IF: the branch it skips is dead) */
+    std::optional<bool> condition_expected; /* __builtin_expect's word on the
+        condition walk_condition_emit is asked for next; it takes it */
     /* a[K] = constant for local arrays used only as a[CONST] (no CODEGEN_SYMBOL_ARRAY_ESCAPES): straight-line
 	   code only (a label drops them all), as arm64's ael */
     WalkArrayElement array_elements[16]{};

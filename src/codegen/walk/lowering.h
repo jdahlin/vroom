@@ -48,6 +48,9 @@ void virbuild_ext(CodegenContext *e, int r, int from,
                   bool sgn); /* low `from` bytes of r extended to 64 bits */
 CodegenValue virbuild_cmp(CodegenContext *e, int op, int size, bool sgn,
                           CodegenValue a, CodegenValue b); /* 0 or 1 */
+uint32_t virbuild_insn_count(const CodegenContext *e);
+void virbuild_branch_expect(CodegenContext *e, uint32_t first, uint32_t lbl,
+                            bool taken);
 void virbuild_cmpbr(CodegenContext *e, int op, int size, bool sgn,
                     CodegenValue a, CodegenValue b,
                     uint32_t lbl); /* to lbl if a op b */

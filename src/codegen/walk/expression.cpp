@@ -17,6 +17,7 @@ module;
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <optional>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -6924,10 +6925,34 @@ template <class Target> int walk_condition_fold_t(CodegenContext *e, uint32_t n)
     return codegen_condition_fold(e, n);
 }
 
-/* to lbl if (n != 0) == jump_if */
+/* what `__builtin_expect(condition, k)` says of the condition: k's truth, if that is a constant (nothing asks at -O0) */
 template <class Target>
-void walk_condition_emit_t(CodegenContext *e, uint32_t n, bool jump_if,
-                           uint32_t lbl)
+static std::optional<bool> walk_expected_truth_t(CodegenContext *e,
+                                                 const cc::Node *x)
+{
+    I128 v = 0;
+
+    if (!e->unit->options->opt || x->aux != cc::CcBuiltinExpect ||
+        !walk_integer_value_evaluate_t<Target>(
+            e, e->compile_context->lists[x->b + 1], &v))
+        return std::nullopt;
+    return v != 0;
+}
+
+/* walk_condition_emit_t of an operand of n, of which `expected` is known */
+template <class Target>
+static void walk_condition_operand_t(CodegenContext *e, uint32_t operand,
+                                     bool jump_if, uint32_t lbl,
+                                     std::optional<bool> expected)
+{
+    walk_state_get_t<Target>(e)->condition_expected = expected;
+    walk_condition_emit_t<Target>(e, operand, jump_if, lbl);
+}
+
+/* walk_condition_emit_t, its operands' branches marked; the function's last branch to lbl is n's own */
+template <class Target>
+static void walk_condition_branch_t(CodegenContext *e, uint32_t n, bool jump_if,
+                                    uint32_t lbl, std::optional<bool> expected)
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n);
@@ -6952,29 +6977,37 @@ void walk_condition_emit_t(CodegenContext *e, uint32_t n, bool jump_if,
                     walk_value_emit_t<Target>(e, c->lists[x->b + i]);
                 walk_value_free_t<Target>(e, &v);
             }
-            walk_condition_emit_t<Target>(e, c->lists[x->b], jump_if, lbl);
+            if (std::optional<bool> said = walk_expected_truth_t<Target>(e, x))
+                expected = said;
+            walk_condition_operand_t<Target>(e, c->lists[x->b], jump_if, lbl,
+                                             expected);
             return;
         }
         break;
     case cc::AstNodeLogicalAnd:
     case cc::AstNodeLogicalOr: {
         bool is_and = x->op == cc::AstNodeLogicalAnd;
+        /* (a && b that holds has both; one that does not says nothing of a) */
+        std::optional<bool> left;
+        if (expected == is_and)
+            left = expected;
 
         if (is_and != jump_if) {
             /* a && b falls through when false: both must hold (or one hold for ||) */
             walk_state_get_t<Target>(e)->condition_jumped = false;
-            walk_condition_emit_t<Target>(e, x->a, jump_if, lbl);
+            walk_condition_operand_t<Target>(e, x->a, jump_if, lbl, left);
             if (walk_state_get_t<Target>(e)->condition_jumped)
                 return; /* (a decided it: b is dead, __builtin_constant_p(x) && ...) */
-            walk_condition_emit_t<Target>(e, x->b, jump_if, lbl);
+            walk_condition_operand_t<Target>(e, x->b, jump_if, lbl, expected);
         } else {
             uint32_t skip = walk_label_new_t<Target>(e);
 
             walk_state_get_t<Target>(e)->condition_jumped = false;
-            walk_condition_emit_t<Target>(e, x->a, !jump_if, skip);
+            walk_condition_operand_t<Target>(e, x->a, !jump_if, skip, left);
             if (!walk_state_get_t<Target>(e)
                      ->condition_jumped) /* (else b is dead: a always goes past it) */
-                walk_condition_emit_t<Target>(e, x->b, jump_if, lbl);
+                walk_condition_operand_t<Target>(e, x->b, jump_if, lbl,
+                                                 expected);
             walk_label_place_t<Target>(e, skip);
             walk_state_get_t<Target>(e)->condition_jumped =
                 false; /* (skip falls through) */
@@ -6983,7 +7016,9 @@ void walk_condition_emit_t(CodegenContext *e, uint32_t n, bool jump_if,
     }
     case cc::AstNodeUnary:
         if (x->aux == lex::LexTokenExclamation) {
-            walk_condition_emit_t<Target>(e, x->a, !jump_if, lbl);
+            if (expected)
+                expected = !*expected;
+            walk_condition_operand_t<Target>(e, x->a, !jump_if, lbl, expected);
             return;
         }
         break;
@@ -7056,7 +7091,7 @@ void walk_condition_emit_t(CodegenContext *e, uint32_t n, bool jump_if,
             !codegen_type_is_float(c, ast_node(c, x->a)->ty) &&
             walk_type_size_t<Target>(c, x->ty) >=
                 walk_type_size_t<Target>(c, ast_node(c, x->a)->ty)) {
-            walk_condition_emit_t<Target>(e, x->a, jump_if, lbl);
+            walk_condition_operand_t<Target>(e, x->a, jump_if, lbl, expected);
             return;
         }
         break;
@@ -7064,7 +7099,7 @@ void walk_condition_emit_t(CodegenContext *e, uint32_t n, bool jump_if,
         CodegenValue v = walk_value_emit_t<Target>(e, x->a);
 
         walk_value_free_t<Target>(e, &v);
-        walk_condition_emit_t<Target>(e, x->b, jump_if, lbl);
+        walk_condition_operand_t<Target>(e, x->b, jump_if, lbl, expected);
         return;
     }
     default:
@@ -7105,6 +7140,20 @@ void walk_condition_emit_t(CodegenContext *e, uint32_t n, bool jump_if,
                            : walk_operation_width_t<Target>(c, x->ty),
                        jump_if, lbl);
     }
+}
+
+/* to lbl if (n != 0) == jump_if */
+template <class Target>
+void walk_condition_emit_t(CodegenContext *e, uint32_t n, bool jump_if,
+                           uint32_t lbl)
+{
+    const std::optional<bool> expected =
+        std::exchange(walk_state_get_t<Target>(e)->condition_expected, {});
+    const uint32_t first = virbuild_insn_count(e);
+
+    walk_condition_branch_t<Target>(e, n, jump_if, lbl, expected);
+    if (expected)
+        virbuild_branch_expect(e, first, lbl, *expected == jump_if);
 }
 
 /* for the walker files compiled on their own */
