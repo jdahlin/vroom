@@ -1,34 +1,24 @@
-# Premerge checks.  main is protected (branch protection: pull request
-# required, the job `required` below a required check, enforced for admins, no
-# force pushes), so a change lands as a pull request: `gh pr merge N --merge`, or
-# `--auto` to merge when the check is green.  The branch need not be up to date
-# with main.
+# What a pull request waits for: the checks that catch most of what breaks, in the time of the slowest build.
+# Everything else runs once the change has landed (postmerge.yml, macos.yml) and every night (nightly.yml).
 #
-# A pull request runs what its files need (the job `changes`):
+# It runs what its files need (the job `changes`):
 #   docs    the website's build, which refuses broken links
-#   source  the image and every target
+#   source  the image, and
+#     x86      vcc built by clang and by GCC, the generic tests, format-lint
+#              and, for a change to code generation (`codegen`), the x86 tests and the pass equivalence
+#     arm64    the arm64 tests, without the longest
+#     windows  the tree compiled by cl; no tests
 # Documentation is doc/, the Markdown files at the top and the website's own
 # files.  doc/diag/ is both: the compiler has its pages in it.  Any other file is
 # source, so a new kind of file is tested until someone says otherwise here.
 #
-# `required` is the one name that branch protection knows.  It asks for the
-# success of each job that the change needs, so a job that was skipped because
-# another failed does not pass.  A new job that has to pass goes in its `needs`.
-# Not there: macos and windows-arm64 (look at them after landing); msvc / judge
-# reports without failing.
-#
-# Pushes to main (a merged PR) run everything, whatever changed: a push cancels
-# the run of the one before it, whose source would else go untested.  They fill
-# the caches (arm64.yml) every new PR starts from.
-#
-# One reusable workflow per target (arm64.yml, x86.yml, musl.yml, macos.yml, windows.yml, msvc.yml, windows-arm64.yml; win64.yml
-# is manual-only): a new target is its own file plus a line under jobs and
-# in the needs of `required`.
+# main is protected (pull request required, enforced for admins, no force pushes)
+# and `required` is the one check that it asks for: the success of each job that
+# the change needs, so a job that was skipped because another failed does not
+# pass.  A new job goes in its `needs`.  The branch need not be up to date with
+# main.  Land with `gh pr merge N --merge`, or `--auto` to merge when it is green.
 name: premerge
 on:
-  push:
-    # main: a PR's caches are only visible to that PR; main's to every PR
-    branches: [main]
   pull_request:
   workflow_dispatch:
 concurrency:
@@ -37,13 +27,14 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  # what the change needs: docs, source or both
+  # what the change needs: docs, source or both, and whether it touches code generation
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       docs: ${{ steps.files.outputs.docs }}
       source: ${{ steps.files.outputs.source }}
+      codegen: ${{ steps.files.outputs.codegen }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -53,7 +44,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          docs=false source=false
+          docs=false source=false codegen=false
           if [ "$EVENT" = pull_request ]; then
             git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/files"
             while IFS= read -r -d '' file; do
@@ -64,12 +55,16 @@ jobs:
                 *.md) docs=true ;;
                 *) source=true ;;
               esac
+              case "$file" in
+                src/vir/* | src/arch/* | src/codegen/* | src/include/vir/* | src/include/arch/* | src/include/codegen/*) codegen=true ;;
+              esac
             done < "$RUNNER_TEMP/files"
           else
-            docs=true source=true
+            docs=true source=true codegen=true
           fi
           echo "docs=$docs" | tee -a "$GITHUB_OUTPUT"
           echo "source=$source" | tee -a "$GITHUB_OUTPUT"
+          echo "codegen=$codegen" | tee -a "$GITHUB_OUTPUT"
   # the website as Read the Docs builds it (.readthedocs.yaml)
   docs:
     needs: changes
@@ -99,47 +94,24 @@ jobs:
     uses: ./.github/workflows/arm64.yml
     with:
       image: ${{ needs.image.outputs.tag }}
-  # x86-64 runners: asan, tsan and the x86-host steps
   x86:
-    needs: image
+    needs: [image, changes]
     permissions:
       contents: read
       packages: read
     uses: ./.github/workflows/x86.yml
     with:
       image: ${{ needs.image.outputs.tag }}
-  # musl libc as vcc's host (Alpine, .github/ci/alpine.Dockerfile)
-  musl:
-    needs: changes
-    if: needs.changes.outputs.source == 'true'
-    uses: ./.github/workflows/musl.yml
-  # macOS/arm64, no container (.github/ci/setup-macos.sh installs Homebrew llvm)
-  macos:
-    needs: changes
-    if: needs.changes.outputs.source == 'true'
-    uses: ./.github/workflows/macos.yml
-  # Windows x64 as vcc's host: cl builds and tests it, the same three commands as the other hosts
+      codegen: ${{ needs.changes.outputs.codegen == 'true' }}
   windows:
     needs: changes
     if: needs.changes.outputs.source == 'true'
     uses: ./.github/workflows/windows.yml
-  # x86_64-pc-windows-msvc: cross-compiled on Linux, linked and run on a Windows runner (doc/PLAN-msvc.md)
-  msvc:
-    needs: image
-    permissions:
-      contents: read
-      packages: read
-    uses: ./.github/workflows/msvc.yml
     with:
-      image: ${{ needs.image.outputs.tag }}
-  # aarch64-pc-windows-msvc: msvc's cross-compiled programs, run on arm64 Windows by windows' vtest
-  windows-arm64:
-    needs: [msvc, windows]
-    uses: ./.github/workflows/windows-arm64.yml
-  # win64.yml (Windows x64 under Wine) is manual-only since 2026-12-02
+      full: false
   # the check that branch protection asks for
   required:
-    needs: [changes, docs, image, arm64, x86, musl, windows, msvc]
+    needs: [changes, docs, image, arm64, x86, windows]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

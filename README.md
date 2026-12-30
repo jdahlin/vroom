@@ -5,7 +5,7 @@
 <p align="center"><b>A fast C and C++ toolchain: compiler, assembler and linker.</b></p>
 
 <p align="center">
-  <a href="https://github.com/jdahlin/vroom/actions/workflows/premerge.yml?query=branch%3Amain"><img alt="premerge" src="https://github.com/jdahlin/vroom/actions/workflows/premerge.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/jdahlin/vroom/actions/workflows/postmerge.yml?query=branch%3Amain"><img alt="postmerge" src="https://github.com/jdahlin/vroom/actions/workflows/postmerge.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/jdahlin/vroom/actions/workflows/nightly.yml"><img alt="nightly" src="https://github.com/jdahlin/vroom/actions/workflows/nightly.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/jdahlin/vroom"></a>
   <img alt="C++23" src="https://img.shields.io/badge/built%20with-C%2B%2B23-blue">
@@ -338,7 +338,7 @@ What has to be installed, each on `PATH` (CI's `windows-2025` runner has all fou
 | Ninja | any recent | the generator the presets name |
 | Python 3 | 3.9 or later | generates the builtin tables (`tools/gen-builtin-registrations.py`) |
 
-No LLVM, clang or Linux build is needed.  `cmake --workflow --preset windows` is what the premerge job runs
+No LLVM, clang or Linux build is needed.  `cmake --workflow --preset windows` is what CI runs after landing
 (`.github/workflows/windows.yml`); the status of the Windows host port is `doc/PLAN-msvc-host.md`.
 
 ## Tests
@@ -381,7 +381,7 @@ For sanitizer builds, use `cmake --build --preset vcc-asan` or `vcc-tsan`. The [
 
 ## Continuous integration
 
-Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target.  A change to documentation alone only builds the website.  `main` requires the check `required`, which asks for every job the change needs, except the macOS ones, `msvc / judge` and the one for Windows on arm64 (`windows-arm64 / windows11-arm64`).
+Every pull request runs [`premerge`](.github/workflows/premerge.yml), a fast selection: the clang and GCC builds, the generic tests, lint, most arm64 tests, and a compile with MSVC. A change to documentation alone only builds the website. `main` requires the check `required`, which asks for every job the change needs. What has landed runs every test in [`postmerge`](.github/workflows/postmerge.yml) and [`macos`](.github/workflows/macos.yml). Both use one reusable workflow per target:
 
 | Workflow | Runner | What it checks |
 | --- | --- | --- |
@@ -392,7 +392,7 @@ Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusab
 | [windows](.github/workflows/windows.yml) | windows-2025 | vcc built with MSVC, its tests |
 | [msvc](.github/workflows/msvc.yml) | windows-2025 + Linux | the `x86_64-pc-windows-msvc` target: v++ compiled by itself, run on Windows |
 | [windows-arm64](.github/workflows/windows-arm64.yml) | windows-11-arm | the `aarch64-pc-windows-msvc` target: C++ programs compiled on Linux, linked and run on Windows on arm64 |
-| [nightly](.github/workflows/nightly.yml) | ubuntu-24.04 | `vtest asm-random` with new seeds |
+| [nightly](.github/workflows/nightly.yml) | all of them | every program at every level on every target, random programs with new seeds, and the projects of `packages/`; its summary compares with the night before |
 
 Jobs run in the image built by [ci-image](.github/workflows/ci-image.yml) from [.github/ci/Dockerfile](.github/ci/Dockerfile). Latest runs: [actions](https://github.com/jdahlin/vroom/actions).
 

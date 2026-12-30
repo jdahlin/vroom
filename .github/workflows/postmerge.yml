@@ -1,0 +1,74 @@
+# Every test on what has landed on main: all that a pull request does not wait for (premerge.yml), and what it does,
+# which also fills the caches every new pull request starts from.  Red here is fixed forward.
+# macOS is a run of its own (macos.yml).
+name: postmerge
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+# A run that has begun finishes; of the landings that wait, GitHub keeps the last one, which has the others' changes.
+concurrency:
+  group: postmerge-${{ github.ref }}
+permissions:
+  contents: read
+jobs:
+  # the website as Read the Docs builds it (.readthedocs.yaml)
+  docs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install --require-hashes -r doc/manual/requirements.txt
+      - run: zensical build --strict
+  # the jobs' container (.github/ci/Dockerfile), built only when its inputs change
+  image:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/ci-image.yml
+  arm64:
+    needs: image
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/arm64.yml
+    with:
+      image: ${{ needs.image.outputs.tag }}
+      full: true
+  # x86-64 runners: asan, tsan and the x86-host steps
+  x86:
+    needs: image
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/x86.yml
+    with:
+      image: ${{ needs.image.outputs.tag }}
+      full: true
+  # musl libc as vcc's host (Alpine, .github/ci/alpine.Dockerfile)
+  musl:
+    uses: ./.github/workflows/musl.yml
+  # Windows x64 as vcc's host: cl builds and tests it, the same three commands as the other hosts
+  windows:
+    uses: ./.github/workflows/windows.yml
+  # the unoptimized build pull requests make, for their cache
+  windows-compile:
+    uses: ./.github/workflows/windows.yml
+    with:
+      full: false
+  # x86_64-pc-windows-msvc: cross-compiled on Linux, linked and run on a Windows runner (doc/PLAN-msvc.md)
+  msvc:
+    needs: image
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/msvc.yml
+    with:
+      image: ${{ needs.image.outputs.tag }}
+  # aarch64-pc-windows-msvc: msvc's cross-compiled programs, run on arm64 Windows by windows' vtest
+  windows-arm64:
+    needs: [msvc, windows]
+    uses: ./.github/workflows/windows-arm64.yml
