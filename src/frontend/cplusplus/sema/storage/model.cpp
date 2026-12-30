@@ -1619,11 +1619,15 @@ Optional<Name> Declaration::unavailable_message() const
     return message;
 }
 
-static UseAdvice own_advice(Declaration of)
+/* `advice`, of what is made from `of`, with that of `of` itself */
+static void add_own_advice(UseAdvice &advice, Declaration of)
 {
-    if (auto kept = of.kept_attributes())
-        return kept->advice;
-    return {};
+    auto kept = of.kept_attributes();
+    if (!kept)
+        return;
+    const UseAdvice nearer = advice;
+    advice = kept->advice;
+    advice.merge(nearer);
 }
 
 UseAdvice Declaration::use_advice() const
@@ -1631,9 +1635,7 @@ UseAdvice Declaration::use_advice() const
     UseAdvice advice;
     Optional<Declaration> from = *this;
     while (from) {
-        UseAdvice nearer = advice;
-        advice = own_advice(*from);
-        advice.merge(nearer);
+        add_own_advice(advice, *from);
         /* ([impl.clang]: an explicit specialization of a class or variable
            template has its own alone) */
         Optional<Specialization> made;
@@ -1651,9 +1653,7 @@ UseAdvice Declaration::use_advice() const
         Optional<Declaration> pattern;
         if (made) {
             /* (a template declared and not defined has its own) */
-            nearer = advice;
-            advice = own_advice(made->of());
-            advice.merge(nearer);
+            add_own_advice(advice, made->of());
             pattern = made->of().pattern();
         }
         if (!pattern)

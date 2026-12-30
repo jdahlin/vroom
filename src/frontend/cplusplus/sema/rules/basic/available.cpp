@@ -22,20 +22,23 @@ namespace cplusplus::sema
 
 /* [impl.clang] what a use of `used` is one of: a typedef-name's class or
    enumeration, or an enumerator's enumeration, where that is the deprecated
-   one */
-static Declaration deprecated_entity(Declaration used)
+   one; none: neither is */
+static Optional<Declaration> deprecated_entity(Declaration used)
 {
     if (used.use_advice().deprecated)
         return used;
-    if (auto enumerator = used.as_enumerator())
-        return enumerator->enumeration();
-    if (auto type = used.as_type_alias()) {
+    Optional<Declaration> named;
+    if (auto enumerator = used.as_enumerator()) {
+        named = enumerator->enumeration();
+    } else if (auto type = used.as_type_alias()) {
         if (auto c = type->as_class())
-            return *c;
-        if (auto e = type->as_enumeration())
-            return *e;
+            named = *c;
+        else if (auto e = type->as_enumeration())
+            named = *e;
     }
-    return used;
+    if (named && named->use_advice().deprecated)
+        return named;
+    return none_value;
 }
 
 /* clang's name of a declaration in a warning: not qualified, a
@@ -62,7 +65,7 @@ static void append_used_name(Context &context, DiagnosticText &out,
 static void warn_deprecated(Context &context, Context::DeprecatedUse use)
 {
     Declaration used = context.declaration(use.used);
-    Declaration entity = deprecated_entity(used);
+    Declaration entity = deprecated_entity(used).value_or(used);
     DiagnosticText name;
     append_used_name(context, name, used);
     DiagnosticText marked;
@@ -84,7 +87,7 @@ static void warn_deprecated(Context &context, Context::DeprecatedUse use)
    entity other than to declare it" (clang: but in a deprecated one) */
 static void deprecated_use(Context &context, Location at, Declaration used)
 {
-    if (!deprecated_entity(used).use_advice().deprecated)
+    if (!deprecated_entity(used))
         return;
     if (auto in = context.enclosing_function();
         in && in->use_advice().deprecated)
