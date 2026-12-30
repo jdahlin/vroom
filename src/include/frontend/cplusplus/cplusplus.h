@@ -484,6 +484,8 @@ class DiagnosticConsumer
                     const OwnedArray<GroupMapping> &in_effect) const;
     /* whether a pragma was read after token `token` */
     bool mapped_after(uint32_t token) const;
+    /* how many of mapping_events came before token `token` */
+    uint32_t events_before(uint32_t token) const;
     /* the mappings in effect at it */
     void mappings_at(uint32_t token, OwnedArray<GroupMapping> &replayed) const;
     /* severity_now's answer per diagnostic, valid while mappings_version
@@ -494,6 +496,14 @@ class DiagnosticConsumer
     uint32_t mappings_version = 1;
     mutable EnumArray<DiagnosticId, uint32_t> severity_found_at = {};
     mutable EnumArray<DiagnosticId, DiagnosticSeverity> severity_found = {};
+    /* severity_at_token's last answers, by group: of a token after `events`
+       of the mapping_events (UINT32_MAX: no answer) */
+    struct SeverityAt {
+        DiagnosticNature nature{};
+        uint32_t events = UINT32_MAX;
+        DiagnosticSeverity severity{};
+    };
+    mutable std::array<SeverityAt, 64> severities_at = {};
 };
 
 const char *diagnostic_group(DiagnosticId id);

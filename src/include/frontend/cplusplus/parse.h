@@ -28,6 +28,7 @@
 #include "frontend/cplusplus/syntax-kinds.h"
 #include "port/cpu.h"
 #include "frontend/pp/cxx.h"
+#include <initializer_list>
 #include <array>
 #include <string_view>
 
@@ -38,6 +39,18 @@ namespace cplusplus
 
 /* a token of the translation unit: its place in the token_stream */
 using TokenIndex = TableIndex<struct TokenTag>;
+
+/* a set of operators and punctuators, a bit for each */
+using OperatorSet = uint64_t;
+constexpr OperatorSet
+operator_set(std::initializer_list<PreprocessingOpOrPunc> any)
+{
+    static_assert(static_cast<unsigned>(PreprocessingOpOrPunc::Count) < 64);
+    OperatorSet set = 0;
+    for (PreprocessingOpOrPunc op : any)
+        set |= OperatorSet{1} << static_cast<unsigned>(op);
+    return set;
+}
 
 /*
  * [lex.phases]/1.5-1.7 over the preprocessor: escape sequences converted,
@@ -86,6 +99,16 @@ class TokenStream
         return (i.index() + 1 >= tokens.size() && complete) ||
                (unit_ends && tokens[i].kind == TokenKind::EndOfFile);
     }
+    static constexpr OperatorSet brackets = operator_set(
+        {PreprocessingOpOrPunc::LeftParenthesis,
+         PreprocessingOpOrPunc::RightParenthesis,
+         PreprocessingOpOrPunc::LeftBracket,
+         PreprocessingOpOrPunc::RightBracket, PreprocessingOpOrPunc::LeftBrace,
+         PreprocessingOpOrPunc::RightBrace});
+    /* OPTIMIZATION: the first token from i on that is one of `any` or where
+       at_end() is true: what looks ahead over a whole condition or body asks
+       nothing of the other tokens */
+    TokenIndex next_of(TokenIndex i, OperatorSet any);
     /* [module.import]: the module units whose tokens are among these, each
        after its import's ';' and ended by an end-of-file token of its own,
        where at_end() is true as well */
@@ -103,6 +126,7 @@ class TokenStream
     size_t spelling(TokenIndex i, common::Buffer *out);
     /* ... is `text`: compared where it is kept, of any length */
     bool spells(TokenIndex i, const char *text);
+    bool same_spelling(TokenIndex a, TokenIndex b);
     /* ... of its piece k alone ([lex.phases]/1.6), of pieces()'s count */
     void piece_spelling(TokenIndex i, size_t k, common::Buffer *out);
     /* the number of the token's identifier (the preprocessor's, so equal

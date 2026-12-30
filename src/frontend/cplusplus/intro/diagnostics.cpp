@@ -18,8 +18,10 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <bit>
 #include <string_view>
 #include <utility>
+#include "common/hash.h"
 #include "diagnostic-groups.h"
 
 module cplusplus;
@@ -325,27 +327,49 @@ DiagnosticSeverity DiagnosticConsumer::severity_at_token(DiagnosticId id,
 {
     if (!mapped_after(token))
         return severity_now(id);
-    OwnedArray<GroupMapping> replayed;
-    mappings_at(token, replayed);
-    return mapped_severity(description(id).nature, options.severity(id),
-                           replayed);
+    return severity_at_token(description(id).nature, token);
 }
 
 DiagnosticSeverity
 DiagnosticConsumer::severity_at_token(const DiagnosticNature &d,
                                       uint32_t token) const
 {
+    /* OPTIMIZATION: the translation unit is parsed before it is analysed, so
+       nearly every token has pragmas after it; between two of them the answer
+       is the same */
+    const uint32_t events = events_before(token);
+    const auto group = std::bit_cast<uintptr_t>(d.group);
+    SeverityAt &last =
+        severities_at[common::hash_u64(group) % severities_at.size()];
+    if (last.events == events && last.nature.group == d.group &&
+        last.nature.kind == d.kind && last.nature.mapping == d.mapping)
+        return last.severity;
     uint8_t outcome = 0;
     DiagnosticSeverity severity = options.severity(d, outcome);
-    if (!mapped_after(token))
-        return mapped_severity(d, severity, mappings);
-    OwnedArray<GroupMapping> replayed;
-    mappings_at(token, replayed);
-    return mapped_severity(d, severity, replayed);
+    if (events == mapping_events.size()) {
+        severity = mapped_severity(d, severity, mappings);
+    } else {
+        OwnedArray<GroupMapping> replayed;
+        mappings_at(token, replayed);
+        severity = mapped_severity(d, severity, replayed);
+    }
+    last = {.nature = d, .events = events, .severity = severity};
+    return severity;
 }
 
-/* (rare: a function's body or an initializer is analysed after the pragmas
-   that follow it were read) */
+uint32_t DiagnosticConsumer::events_before(uint32_t token) const
+{
+    uint32_t low = 0, high = mapping_events.size();
+    while (low < high) {
+        uint32_t middle = low + (high - low) / 2;
+        if (mapping_events[middle].token > token)
+            high = middle;
+        else
+            low = middle + 1;
+    }
+    return low;
+}
+
 bool DiagnosticConsumer::mapped_after(uint32_t token) const
 {
     return !mapping_events.empty() && mapping_events.back().token > token;

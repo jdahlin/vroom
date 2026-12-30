@@ -81,50 +81,48 @@ bool Parser::fold_expression_follows()
     /* the template argument lists opened by 'name <' and not closed yet:
        the '>' closing one is no fold-operator, as in
        (_And<is_copy_assignable<const _Tp>...>::value) ([temp.names]/3) */
+    constexpr OperatorSet sought =
+        TokenStream::brackets |
+        operator_set({PreprocessingOpOrPunc::Semicolon,
+                      PreprocessingOpOrPunc::Less,
+                      PreprocessingOpOrPunc::Greater,
+                      PreprocessingOpOrPunc::GreaterGreater,
+                      PreprocessingOpOrPunc::Ellipsis});
     unsigned angles = 0;
+    unsigned angle = 0; /* the last that opened or closed a list */
     for (unsigned i = 1;; i++) {
-        if (tokens.at_end(position + i))
-            return false;
+        i = tokens.next_of(position + i, sought).index() - position.index();
         const Token &t = peek(i);
-        if (is_operator(t, PreprocessingOpOrPunc::RightParenthesis) ||
-            is_operator(t, PreprocessingOpOrPunc::RightBracket) ||
-            is_operator(t, PreprocessingOpOrPunc::RightBrace) ||
+        if (t.kind == TokenKind::EndOfFile || is_closing_bracket(t) ||
             is_operator(t, PreprocessingOpOrPunc::Semicolon))
             return false;
-        if (is_operator(t, PreprocessingOpOrPunc::LeftParenthesis) ||
-            is_operator(t, PreprocessingOpOrPunc::LeftBracket) ||
-            is_operator(t, PreprocessingOpOrPunc::LeftBrace)) {
+        if (closing_bracket(t) != PreprocessingOpOrPunc::Count) {
             unsigned end = group_end(i);
             if (end <= i + 1)
                 return false;
             i = end - 1;
-            continue;
-        }
-        /* (t < ...) is a fold: no template argument list begins with ... */
-        if (is_operator(t, PreprocessingOpOrPunc::Less) &&
-            peek(i - 1).kind == TokenKind::Identifier &&
-            !at(PreprocessingOpOrPunc::Ellipsis, i + 1)) {
-            angles++;
-            continue;
-        }
-        if (angles > 0 && is_operator(t, PreprocessingOpOrPunc::Greater)) {
+        } else if (is_operator(t, PreprocessingOpOrPunc::Less)) {
+            /* (t < ...) is a fold: no template argument list begins with
+               ... */
+            if (peek(i - 1).kind == TokenKind::Identifier &&
+                !at(PreprocessingOpOrPunc::Ellipsis, i + 1)) {
+                angles++;
+                angle = i;
+            }
+        } else if (is_operator(t, PreprocessingOpOrPunc::Ellipsis)) {
+            /* inside a template argument list, op ... is a pack expansion of
+               a type or an expression (is_invocable_v<_Args &&...>,
+               [temp.variadic]/5), not a fold */
+            if (angles == 0 && i > 1 && angle != i - 1 &&
+                is_fold_operator(peek(i - 1)))
+                return true;
+        } else if (angles > 0) {
+            if (is_operator(t, PreprocessingOpOrPunc::GreaterGreater) &&
+                angles > 1)
+                angles--;
             angles--;
-            continue;
+            angle = i;
         }
-        if (angles > 0 &&
-            is_operator(t, PreprocessingOpOrPunc::GreaterGreater)) {
-            if (angles == 1)
-                angles = 0;
-            else
-                angles -= 2;
-            continue;
-        }
-        /* inside a template argument list, op ... is a pack expansion of
-           a type or an expression (is_invocable_v<_Args &&...>,
-           [temp.variadic]/5), not a fold */
-        if (angles == 0 && is_fold_operator(t) &&
-            at(PreprocessingOpOrPunc::Ellipsis, i + 1))
-            return true;
     }
 }
 

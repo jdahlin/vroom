@@ -568,15 +568,17 @@ unsigned Parser::group_end(unsigned ahead)
 {
     if (closing_bracket(peek(ahead)) == PreprocessingOpOrPunc::Count)
         return ahead;
-    unsigned depth = 0;
-    for (unsigned i = ahead;; i++) {
-        const Token &t = peek(i);
-        if (tokens.at_end(position + i))
-            return i;
-        if (closing_bracket(t) != PreprocessingOpOrPunc::Count)
+    unsigned depth = 1;
+    for (TokenIndex i = position + ahead;;) {
+        i = tokens.next_of(i + 1, TokenStream::brackets);
+        const Token &t = tokens[i];
+        const unsigned at = i.index() - position.index();
+        if (t.kind == TokenKind::EndOfFile)
+            return at;
+        if (!is_closing_bracket(t))
             depth++;
-        else if (is_closing_bracket(t) && !--depth)
-            return i + 1;
+        else if (!--depth)
+            return at + 1;
     }
 }
 

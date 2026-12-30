@@ -2043,9 +2043,10 @@ InitializationRules::converted_constant(Type destination, Expression value,
                                   "convertible to '{}'",
                                   from, to);
     /* (narrowing judged on the value before it is converted, so the
-       conversion's own change-of-value warning is not given too) */
+       conversion's own change-of-value warning is not given too).
+       OPTIMIZATION: no conversion, nothing narrowed: evaluated once */
     const bool unscoped = from.is_unscoped_enumeration();
-    if (context.has(LanguageFeature::ListInitialization) &&
+    if (from != to && context.has(LanguageFeature::ListInitialization) &&
         (from.is_integral() || unscoped) && to.is_integral()) {
         FundamentalType f = from.fundamental_type();
         if (unscoped)

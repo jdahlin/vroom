@@ -415,6 +415,28 @@ void TokenStream::make_more(TokenIndex i)
     make_more_c(i);
 }
 
+TokenIndex TokenStream::next_of(TokenIndex i, OperatorSet any)
+{
+    for (;; i++) {
+        make_through(i);
+        const Token *made = tokens.data();
+        const uint32_t count = tokens.size();
+        uint32_t k = i.index();
+        while (k < count && made[k].kind != TokenKind::EndOfFile &&
+               !(any >> static_cast<unsigned>(made[k].op_or_punc) & 1))
+            k++;
+        i = TokenIndex{k};
+        if (k < count) {
+            if (made[k].kind == TokenKind::OperatorOrPunctuator || at_end(i))
+                return i;
+        } else if (complete) {
+            return i;
+        } else {
+            i = TokenIndex{k - 1};
+        }
+    }
+}
+
 const Token &TokenStream::made_through(TokenIndex i)
 {
     make_through(i);
@@ -615,6 +637,12 @@ bool TokenStream::spells(TokenIndex i, const char *text)
     CheckedSpan<const char> characters = kept_spelling(i);
     return characters.size() == strlen(text) &&
            !memcmp(characters.data(), text, characters.size());
+}
+
+bool TokenStream::same_spelling(TokenIndex a, TokenIndex b)
+{
+    CheckedSpan<const char> x = kept_spelling(a), y = kept_spelling(b);
+    return x.size() == y.size() && !memcmp(x.data(), y.data(), x.size());
 }
 
 uint32_t TokenStream::identifier(TokenIndex i)
