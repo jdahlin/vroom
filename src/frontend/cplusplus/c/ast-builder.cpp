@@ -291,7 +291,7 @@ void ast_builder_type_record_complete(
         }
     }
     r->flags |= AstRecordFlagComplete;
-    layout_record(c, r, aligned, packed);
+    layout_record(c, r, packing_current(c), aligned, packed);
 }
 
 void ast_builder_type_record_set_offset(Unit *unit, AstQualifiedType record,

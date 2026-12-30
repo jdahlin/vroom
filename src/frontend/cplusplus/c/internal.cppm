@@ -867,8 +867,9 @@ bool type_is_compatible(Context *c, AstQualifiedType a, AstQualifiedType b);
 AstQualifiedType type_composite(Context *c, AstQualifiedType a,
                                 AstQualifiedType b);
 /* record-layout.c */
-void layout_record(Context *c, Tag *r, const uint32_t *fa = {},
-                   const uint8_t *fp = {});
+uint32_t packing_current(const Context *c);
+void layout_record(Context *c, Tag *r, uint32_t pack = 0,
+                   const uint32_t *fa = {}, const uint8_t *fp = {});
 /* token.c */
 extern std::array<uint8_t, KwEnd> keyword_class;
 /* identifier id -> the keyword it is in this TU (0: none): C23 spellings map to the
