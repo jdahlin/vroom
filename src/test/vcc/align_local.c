@@ -1,4 +1,4 @@
-/* Locals with alignment above 16 (TODO.md tier 1, "Over-aligned locals"). */
+/* Locals with alignment above 16. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>

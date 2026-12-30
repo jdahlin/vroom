@@ -1,5 +1,7 @@
 # Modules in layers
 
+Open steps with an issue: [#2192](https://github.com/jdahlin/vroom/issues/2192), [#2193](https://github.com/jdahlin/vroom/issues/2193).
+
 Steps LY0-LY8; all are done but for one move of LY7 (mangling out of `lower`) and what
 LY6 names as left.  Update a step's status in the last section when it changes.
 
@@ -152,8 +154,7 @@ namespace `diag`.
   `frontend/pp/source-map.cpp` has the preprocessor's.
 - `pp::Opts` begins with `diag::Options`, so no option is stored twice.
 
-The assembler, the linker and the driver do not report through it yet: TODO.md,
-R24-64.  Done.
+The assembler, the linker and the driver do not report through it yet: #2155.  Done.
 
 **LY6. `codegen` off the C parser's state.**  Done.  `cc::Unit`
 (`include/frontend/c/unit.h`) is what code generation is given: the AST, 17 fields

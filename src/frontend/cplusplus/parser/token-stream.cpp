@@ -604,6 +604,7 @@ void TokenStream::freeze(bool protect)
         tokens.protect_read_only();
 }
 
+// TODO: #2061 nothing calls this
 void TokenStream::share_from(const TokenStream &base)
 {
     tokens.share_base(base.tokens);

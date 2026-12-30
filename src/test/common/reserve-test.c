@@ -79,8 +79,8 @@ int main(void)
 	   (first: the child inherits what the tests below map) */
 	int st = 0;
 #ifndef __APPLE__
-	/* (Darwin does not enforce RLIMIT_AS: TODO.md T-darwin-reserve) */
-	puts("reserve-test: low_limit skipped on Darwin (T-darwin-reserve)");
+	/* (Darwin does not enforce RLIMIT_AS) */
+	puts("reserve-test: low_limit skipped on Darwin");
 	st = child_status(low_limit);
 	CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0);
 #endif

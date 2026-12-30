@@ -1,5 +1,7 @@
 # vbuild: a Ninja replacement that knows it is compiling
 
+Open steps with an issue: [#2101](https://github.com/jdahlin/vroom/issues/2101), [#2102](https://github.com/jdahlin/vroom/issues/2102), [#2200](https://github.com/jdahlin/vroom/issues/2200), [#2201](https://github.com/jdahlin/vroom/issues/2201).
+
 **Goal:** `vbuild`, a drop-in `ninja` binary that reads `build.ninja` (from
 CMake, GN, Meson or our own generator) and builds it faster than
 `ninja` + clang by knowing what its edges are: it compiles C and C++
@@ -26,7 +28,6 @@ A prototype, `src/bin/vbuild/`; without a registered test.
   had analysed the headers they share) was built on the first C++ analysis and went with it ([PLAN-cxx-prefix.md](PLAN-cxx-prefix.md)).
   With it Skia's library, 503 files on six cores of a loaded machine (2026-12-21), took 6.1-6.5 s and about 32 s of CPU;
   ninja with clang 23 in the same session 50 s and 295 s of CPU.
-- **Known bug:** a command that fails after writing its output counts as done in the next build (TODO.md, R24-48).
 - **Open:** the scheduler (B4), links that start while objects arrive (B5), a store between builds, incremental links.
 
 Real projects are built through `packages/` (vcpkg), not by project scripts.

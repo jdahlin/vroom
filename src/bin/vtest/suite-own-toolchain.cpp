@@ -10,7 +10,7 @@
  * Three checks hold the system to that: the depfile names no header from elsewhere, the image needs no
  * library but libc's, and the program ends with status 0.
  *
- * What is missing is said in the program that asks for it: `xfail kind=NAME bug=ITEM`.  Such a case has to fail
+ * What is missing is said in the program that asks for it: `xfail kind=NAME bug=#ISSUE`.  Such a case has to fail
  * with NAME (a header, a symbol) in the messages; another failure, or none, is an error.
  *
  * `units LIB.c` makes that file a shared object, whose path is the program's argument.  `flags -static` links
@@ -40,7 +40,7 @@ struct Program {
     common::vector<char *> flags; /* the compiler's */
     common::vector<char *> units;
     const char *missing = nullptr; /* what is not there yet, by name */
-    const char *item = nullptr;    /* ... and its TODO.md item */
+    const char *item = nullptr;    /* ... and its issue */
 };
 
 struct System {
@@ -292,7 +292,7 @@ char *program_read(const char *name, Program *program, char **unmet)
             directive_xfail(spec, suite_host, suite_options)) {
         if (!known->kind || !known->bug)
             return text_format("%s: xfail needs kind=NAME, what is missing, "
-                               "and bug=ITEM",
+                               "and bug=#ISSUE",
                                path);
         program->missing = known->kind;
         program->item = known->bug;

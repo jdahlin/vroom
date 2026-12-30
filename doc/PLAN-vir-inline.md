@@ -37,7 +37,7 @@ rest of I5 are open.
 - A round leaves the function uncanonical; `canon` runs once after the last one.
 - `-fvir-passes` neither names nor skips it: it runs before the pass table.
 - Open: constant arguments in the cost.  A callee of the caller's recursion
-  group is not rejected (TODO.md).  `sites_find` and `expanded_size` are computed
+  group is not rejected; `Histories` in `vir/inline.cpp` bounds the copies.  `sites_find` and `expanded_size` are computed
   again per call site and round.
 
 ## C today

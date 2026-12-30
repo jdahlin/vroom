@@ -1,6 +1,6 @@
 /* diag-mode: -c */
 /* a call to an error() function that is not folded away is an error, as in
-   clang (TODO.md tier 1); the kernel keeps vcc's own rule (-fvcc-kernel) */
+   clang; the kernel keeps vcc's own rule (-fvcc-kernel) */
 extern void bad(void) __attribute__((error("no way")));
 extern void bare(void) __attribute__((error("")));
 static inline void wrap(int x) { if (x) bad(); }

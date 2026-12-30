@@ -323,7 +323,7 @@ Suite cxx_debug_lines_suite = {
              "described (needs llvm-dwarfdump)",
     .collect = collect_cxx_debug_lines,
     .snapshot = true,
-    .darwin_gap = "T-darwin-vtest: line rows of the Mach-O object"};
+    .darwin_gap = "#2182: line rows of the Mach-O object"};
 SuiteRegistration cxx_debug_lines_registration(&cxx_debug_lines_suite);
 
 } // namespace

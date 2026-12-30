@@ -80,7 +80,7 @@ void collect_vas_obj(const Host &h, const Options &o, Collected *out)
                         .output_file = "@OBJECT@",
                         .expectation = debug_expect});
         if (!strcmp(name, "symver.s"))
-            debug.xfail("TODO.md WIN6: .symver names are in the symbol table "
+            debug.xfail("#2142: .symver names are in the symbol table "
                         "before the -g sections' symbols (MC: after)");
     }
     collector_cases("vas-obj", collector, h, o, out);

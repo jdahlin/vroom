@@ -970,6 +970,8 @@ bool unroll_branches_run(vir::Function *f, vir::PassContext *ctx)
             return any;
         BranchLoop loop;
         bool found = false;
+        // TODO: #2018 starts from the first block after each loop, so many
+        // loops take quadratic time
         for (uint32_t h = 0; h < f->block_count && !found; h++)
             found = loop_blocks(f, h, &loop) &&
                     (loop_trips(f, &loop) || pointer_trips(f, &loop)) &&

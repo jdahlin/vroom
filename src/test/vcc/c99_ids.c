@@ -1,5 +1,5 @@
 /* vcc-flags: -std=c99 */
-/* the C23 keywords are identifiers before C23 (TODO.md tier 3, C23) */
+/* the C23 keywords are identifiers before C23 */
 #include <stdio.h>
 
 int bool = 1, true = 2, false = 3, nullptr = 4, constexpr = 5, alignas = 6, alignof = 7,

@@ -372,8 +372,13 @@ Equivalence equivalent(const Context &context, Expression a, Expression b)
         if (a.measures_alignment() != b.measures_alignment() ||
             a.counts_pack() != b.counts_pack() ||
             a.counted_pack() != b.counted_pack() ||
+            a.captured_pack().has_value() != b.captured_pack().has_value() ||
             ma.has_value() != mb.has_value())
             return Equivalence::Different;
+        if (auto captured = a.captured_pack())
+            return equivalent_arguments(
+                context, context.specialization(*captured),
+                context.specialization(*b.captured_pack()));
         if (a.counted_pack())
             return both(types, same_if(a.value() == b.value()));
         if (ma)

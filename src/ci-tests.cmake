@@ -221,6 +221,7 @@ ci_test(macos rust "" [=[for S in rust-run rust-fail rust-depfile; do "$BUILD/vt
 ci_test(macos self-host "" [=[D="$BUILD/../self-host" && rm -rf "$D" && mkdir -p "$D/tool" && cp "$BUILD/v++" "$BUILD/vcc" "$BUILD/vlink" "$BUILD/libvcc.a" "$D/tool/" && (cd src && cmake --preset vcc -B "$D/tree" -DVCC_OUT="$D/out" -DCMAKE_C_COMPILER="$D/tool/vcc" -DCMAKE_CXX_COMPILER="$D/tool/v++" -DVCC_CCACHE=OFF) && ninja -C "$D/tree" v++ vlink vtest && "$D/out/vtest" vcc -j "$J"]=])
 # (the whole `vtest` is not here: it passes on the Mac, in five minutes on ten cores)
 # (no sanitizer builds or runs on the Mac: they are the x86 job's asan and tsan, Linux only)
+# TODO: #2180 the base is the build under test, so nothing is compared
 ci_test(macos vlink-macho "" [=[python3 src/scripts/vlink-macho.py --base "$BUILD"]=])
 # x86_64-pc-windows-msvc, the Linux half (.github/workflows/msvc.yml): the headers of the Windows
 # runner are in build/msvc-win (the workflow unpacks its artifact); the archives the Windows job takes go to build/msvc-out

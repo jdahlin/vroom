@@ -1,4 +1,4 @@
-/*% xfail stage=compile bug=T-gcc-dg-vir */
+/*% xfail stage=compile bug=#2056 */
 /* { dg-do compile } */
 /* { dg-additional-options "-std=gnu17" } */
 

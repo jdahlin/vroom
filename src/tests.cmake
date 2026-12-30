@@ -512,7 +512,7 @@ if(vtest_dep)
     endif()
     # the C++ front end's programs (src/test/cxx/run), expectations next to them; VCC_VMREG_CHECK: regions
     # handed back to the pool are filled with 0xa5 (the compiles share one process)
-    if(NOT MSVC) # (no C++ code is made for Windows: TODO.md R24-167)
+    if(NOT MSVC) # (the C++ gaps on Windows: #2082, #2083, #2183)
       vtest_suite(cxx-run-O${level} "x86;vtest" cxx-run -O ${level} -d ${OUT}/vtest-out/cxx-run-O${level})
     endif()
     if(NOT MSVC AND level EQUAL 0) # (Windows has no mincore; -O0 alone exercises every job region's release path)
