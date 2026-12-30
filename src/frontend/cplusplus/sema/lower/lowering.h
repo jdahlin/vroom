@@ -715,6 +715,9 @@ class Lowering
     Optional<uint32_t> padded_width(Type type) const;
     codegen::gen::Value extended(Type type, codegen::gen::Value value,
                                  codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value extended(Type type, uint32_t width,
+                                 codegen::gen::Value value,
+                                 codegen::gen::FunctionBuilder &b);
     void extend_object(Type type, codegen::gen::Value at,
                        codegen::gen::FunctionBuilder &b);
     codegen::gen::Value unextended(Expression e,
@@ -955,7 +958,7 @@ class Lowering
         uint32_t mark = 0, second_mark = 0;
     };
     void initialize_conditional(Expression e, codegen::gen::Value at,
-                                codegen::gen::FunctionBuilder &b,
+                                bool extended, codegen::gen::FunctionBuilder &b,
                                 Optional<BaseSubobject> base, bool overlapping);
     ConditionalPaths begin_conditional(Expression e,
                                        codegen::gen::FunctionBuilder &b);
@@ -1306,6 +1309,8 @@ class Lowering
                                              codegen::gen::FunctionBuilder &b);
     /* the value the last compound assignment lowered read (E++'s) */
     Optional<codegen::gen::Value> last_old_left;
+    /* ... and the value of the ++E or --E lowered last, of a scalar */
+    Optional<codegen::gen::Value> last_stored;
     BackEnd::VectorRegisters vectors;
     /* the function being lowered, and the names of its static locals so
        far ([abi:mangling-scope]'s discriminators) */

@@ -226,19 +226,10 @@ Value Lowering::extended_address(Expression e, FunctionBuilder &b)
     case ExpressionKind::Conversion:
         if (e.is_moved())
             break;
-        /* (/6.6: a cast to a reference, of the same address) */
-        if (e.conversion() == ConversionKind::Identity ||
-            e.conversion() == ConversionKind::Qualification)
-            return extended_address(e.operand(), b);
-        if (e.conversion() == ConversionKind::DerivedToDirectBase)
-            return direct_base_address(extended_address(e.operand(), b),
-                                       *e.operand().type().as_class(),
-                                       *e.type().as_class(), b);
-        if (e.conversion() != ConversionKind::DerivedToBase)
-            break;
-        return base_address(extended_address(e.operand(), b),
-                            *e.operand().type().as_class(),
-                            *e.type().as_class(), b);
+        /* (/6.6: a cast to a reference, whatever it converts to) */
+        return extended_part(e, e.operand(), b);
+    case ExpressionKind::DynamicCast:
+        return extended_part(e, e.operand(), b);
     case ExpressionKind::Member:
         if (e.accessed_member().type().as_reference())
             break;
@@ -256,9 +247,8 @@ Value Lowering::extended_address(Expression e, FunctionBuilder &b)
         return extended_address(e.right(), b);
     case ExpressionKind::Await:
         return extended_address(await(e, b), b);
+    /* (an lvalue's operand may be a temporary too: (const T &)T()) */
     case ExpressionKind::Conditional:
-        if (e.is_lvalue())
-            break;
         return extended_conditional(e, b);
     default:
         break;
@@ -275,7 +265,7 @@ Value Lowering::extended_part(Expression e, Expression whole,
     return address(e, b);
 }
 
-/* ... of an xvalue conditional, the temporary of the operand taken: each
+/* ... of a conditional, the temporary of the operand taken: each
    arm's address, its temporaries flagged */
 Value Lowering::extended_conditional(Expression e, FunctionBuilder &b)
 {
