@@ -23,141 +23,142 @@ namespace cc
 {
 
 /* argument classes, the columns of the table (TYPES in gen-fmttab.py) */
-enum {
-    CcFormatTypeChar,
-    CcFormatTypeSchar,
-    CcFormatTypeUchar,
-    CcFormatTypeShort,
-    CcFormatTypeUshort,
-    CcFormatTypeInt,
-    CcFormatTypeUint,
-    CcFormatTypeLong,
-    CcFormatTypeUlong,
-    CcFormatTypeLlong,
-    CcFormatTypeUllong,
-    CcFormatTypeFloat,
-    CcFormatTypeDouble,
-    CcFormatTypeLdouble,
-    CcFormatTypePointerChar,
-    CcFormatTypePointerConstChar,
-    CcFormatTypePointerSignedChar,
-    CcFormatTypePointerUnsignedChar,
-    CcFormatTypePointerVoid,
-    CcFormatTypePointerConstVoid,
-    CcFormatTypePointerInt,
-    CcFormatTypePointerLong,
-    CcFormatTypeBool,
-    CcFormatTypeI128,
-    CcFormatTypePointerShort,
-    CcFormatTypePointerUnsignedInt,
-    CcFormatTypePointerObject,
-    CcFormatTypeEnumUnsigned,
-    CcFormatTypeEnumInt,
-    CcFormatTypeU128,
-    CcFormatTypePointerLongLong,
-    CcFormatTypePointerPointer
+enum class FormatArgument : uint8_t {
+    Char,
+    Schar,
+    Uchar,
+    Short,
+    Ushort,
+    Int,
+    Uint,
+    Long,
+    Ulong,
+    Llong,
+    Ullong,
+    Float,
+    Double,
+    Ldouble,
+    PointerChar,
+    PointerConstChar,
+    PointerSignedChar,
+    PointerUnsignedChar,
+    PointerVoid,
+    PointerConstVoid,
+    PointerInt,
+    PointerLong,
+    Bool,
+    I128,
+    PointerShort,
+    PointerUnsignedInt,
+    PointerObject,
+    EnumUnsigned,
+    EnumInt,
+    U128,
+    PointerLongLong,
+    PointerPointer,
+    None, /* not a column */
 };
-static_assert(FormatTableTypeCount == CcFormatTypePointerPointer + 1,
+static_assert(FormatTableTypeCount == static_cast<int>(FormatArgument::None),
               "fmttab.h columns");
 static_assert(format_table_linux.size() == format_table_darwin.size());
 
-/* t's class, -1 if the table has none for it */
-static int format_check_class(Context *c, AstQualifiedType t)
+/* t's class, None if the table has none for it */
+static FormatArgument format_check_class(Context *c, AstQualifiedType t)
 {
     int k = type_kind(c, t);
 
     switch (k) {
     case AstTypeBool:
-        return CcFormatTypeBool;
+        return FormatArgument::Bool;
     case AstTypeChar:
-        return CcFormatTypeChar;
+        return FormatArgument::Char;
     case AstTypeSignedChar:
-        return CcFormatTypeSchar;
+        return FormatArgument::Schar;
     case AstTypeUnsignedChar:
-        return CcFormatTypeUchar;
+        return FormatArgument::Uchar;
     case AstTypeShort:
-        return CcFormatTypeShort;
+        return FormatArgument::Short;
     case AstTypeUnsignedShort:
-        return CcFormatTypeUshort;
+        return FormatArgument::Ushort;
     case AstTypeInt:
-        return CcFormatTypeInt;
+        return FormatArgument::Int;
     case AstTypeUnsignedInt:
-        return CcFormatTypeUint;
+        return FormatArgument::Uint;
     case AstTypeLong:
-        return CcFormatTypeLong;
+        return FormatArgument::Long;
     case AstTypeUnsignedLong:
-        return CcFormatTypeUlong;
+        return FormatArgument::Ulong;
     case AstTypeLongLong:
-        return CcFormatTypeLlong;
+        return FormatArgument::Llong;
     case AstTypeUnsignedLongLong:
-        return CcFormatTypeUllong;
+        return FormatArgument::Ullong;
     case AstTypeInt128:
-        return CcFormatTypeI128;
+        return FormatArgument::I128;
     case AstTypeUint128:
-        return CcFormatTypeU128;
+        return FormatArgument::U128;
     case AstTypeFloat:
-        return CcFormatTypeFloat;
+        return FormatArgument::Float;
     case AstTypeDouble:
-        return CcFormatTypeDouble;
+        return FormatArgument::Double;
     case AstTypeLongDouble:
-        return CcFormatTypeLdouble;
+        return FormatArgument::Ldouble;
     case AstTypeEnum: {
         int b = type_kind(c, type_at(c, t)->base);
 
         if (b == AstTypeUnsignedInt) {
-            return CcFormatTypeEnumUnsigned;
+            return FormatArgument::EnumUnsigned;
         }
         if (b == AstTypeInt) {
-            return CcFormatTypeEnumInt;
+            return FormatArgument::EnumInt;
         }
-        return -1;
+        return FormatArgument::None;
     }
     case AstTypePointer: {
         AstQualifiedType p = type_at(c, t)->base;
         int pk = type_kind(c, p), q = ast_type_qualifiers(p);
 
         if (type_at(c, t)->flags & AstTypeFlagBlock)
-            return -1;
+            return FormatArgument::None;
         if (pk == AstTypePointer)
-            return CcFormatTypePointerPointer;
+            return FormatArgument::PointerPointer;
         if (pk == AstTypeStruct || pk == AstTypeUnion ||
             pk == AstTypeFunction || pk == AstTypeFloat || pk == AstTypeDouble)
-            return CcFormatTypePointerObject;
+            return FormatArgument::PointerObject;
         if (q == AstQualifierConst) {
             if (pk == AstTypeChar) {
-                return CcFormatTypePointerConstChar;
+                return FormatArgument::PointerConstChar;
             }
             if (pk == AstTypeVoid) {
-                return CcFormatTypePointerConstVoid;
+                return FormatArgument::PointerConstVoid;
             }
-            return -1;
+            return FormatArgument::None;
         }
         if (q)
-            return -1;
+            return FormatArgument::None;
         switch (pk) {
         case AstTypeChar:
-            return CcFormatTypePointerChar;
+            return FormatArgument::PointerChar;
         case AstTypeSignedChar:
-            return CcFormatTypePointerSignedChar;
+            return FormatArgument::PointerSignedChar;
         case AstTypeUnsignedChar:
-            return CcFormatTypePointerUnsignedChar;
+            return FormatArgument::PointerUnsignedChar;
         case AstTypeVoid:
-            return CcFormatTypePointerVoid;
+            return FormatArgument::PointerVoid;
         case AstTypeInt:
-            return CcFormatTypePointerInt;
+            return FormatArgument::PointerInt;
         case AstTypeLong:
-            return CcFormatTypePointerLong;
+            return FormatArgument::PointerLong;
         case AstTypeLongLong:
-            return CcFormatTypePointerLongLong;
+            return FormatArgument::PointerLongLong;
         case AstTypeShort:
-            return CcFormatTypePointerShort;
+            return FormatArgument::PointerShort;
         case AstTypeUnsignedInt:
-            return CcFormatTypePointerUnsignedInt;
+            return FormatArgument::PointerUnsignedInt;
         }
-        return -1;
+        return FormatArgument::None;
     }
     }
-    return -1;
+    return FormatArgument::None;
 }
 
 struct FormatCheckState {
@@ -816,7 +817,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
             int star = k ? f.pstar : f.wstar;
             uint32_t ai = 0, l = 0;
             AstQualifiedType t = 0;
-            int cl = 0;
+            FormatArgument cl{};
 
             if (star < 0)
                 continue;
@@ -846,7 +847,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
             }
             covered[ai >> 6] |= 1ull << (ai & 63);
             t = aty[first - 1 + ai];
-            if (!t || (cl = format_check_class(c, t)) < 0)
+            if (!t || (cl = format_check_class(c, t)) == FormatArgument::None)
                 return;
             if (tab[0].fix[static_cast<size_t>(cl)] != 0 &&
                 tab[0].fix[static_cast<size_t>(cl)] !=
@@ -991,7 +992,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
             uint32_t ai = positional ? static_cast<uint32_t>(f.pos)
                                      : static_cast<uint32_t>(argi++);
             uint32_t an = 0, code = 0;
-            int cl = 0;
+            FormatArgument cl{};
             std::array<diag::Span, 2> r;
 
             if (ai >= ndata) {
@@ -1007,7 +1008,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
             covered[ai >> 6] |= 1ull << (ai & 63);
             an = args[first - 1 + ai];
             AstQualifiedType t = aty[first - 1 + ai];
-            if (!t || (cl = format_check_class(c, t)) < 0)
+            if (!t || (cl = format_check_class(c, t)) == FormatArgument::None)
                 continue;
             code = row->fix[static_cast<size_t>(cl)];
             if (!code)
@@ -1052,7 +1053,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
                         else if (l == 9 && !memcmp(nm, "ptrdiff_t", 9))
                             lm = 't';
                     }
-                    if (nc == 'c' && cl <= CcFormatTypeUchar) {
+                    if (nc == 'c' && cl <= FormatArgument::Uchar) {
                         snprintf(lcb.data(), sizeof(lcb), "hh%c",
                                  type_is_signed(c, t) ? 'd' : 'u');
                         fl = lcb.data();
@@ -1072,8 +1073,8 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
                 if (code > 1) {
                     format_check_fix_text(
                         &x, &f, fl,
-                        cl >= CcFormatTypePointerChar &&
-                            cl <= CcFormatTypePointerUnsignedChar,
+                        cl >= FormatArgument::PointerChar &&
+                            cl <= FormatArgument::PointerUnsignedChar,
                         ft.data(), sizeof(ft));
                     fx = VCC_LITERAL(diag::Fixit, sr.b, sr.e, ft.data(), 0);
                 }

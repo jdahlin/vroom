@@ -213,9 +213,9 @@ static bool recovery_is_stray_right_brace(Context *c)
    skipped: through a ';' or a block ('{ ... }') it opened, or up to a '}' that closes
    the one r is in (CC_RECOVERY_TOP_LEVEL: at file scope that '}' is skipped too; CC_RECOVERY_FOR_HEAD: in a for
    header, through its ')': the body is parsed) */
-void recovery_restore(Context *c, RecoveryPoint *r, int mode)
+void recovery_restore(Context *c, RecoveryPoint *r, RecoveryPlace mode)
 {
-    bool top = mode == CcRecoveryTopLevel;
+    bool top = mode == RecoveryPlace::TopLevel;
 
     while (c->depth > r->depth)
         scope_close(c);
@@ -260,7 +260,7 @@ void recovery_restore(Context *c, RecoveryPoint *r, int mode)
             longjmp(c->bail, 1);
         next(c);
     }
-    if (mode == CcRecoveryForHead)
+    if (mode == RecoveryPlace::ForHead)
         recovery_skip_for_head(c);
     else {
         if (token_is(c, lex::LexTokenRightBrace) && !top &&

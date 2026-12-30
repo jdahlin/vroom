@@ -37,7 +37,7 @@ uint32_t builtin_x86_addcarry_build(Context *c, const Builtin *b,
         uint32_t arg =
             conversion_apply_as(c, conversion_decay(c, (*args)[i]),
                                 builtin_signature_type(c, b->sig[i + 1]),
-                                CcConversionContextArgument, loc);
+                                ConversionContext::Argument, loc);
         if (node_is_error(c, arg))
             return node_error_new(c, loc);
         saved[i] = lowering_save(c, arg, &assign);

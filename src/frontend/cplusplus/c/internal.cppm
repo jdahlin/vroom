@@ -201,6 +201,15 @@ struct TypeName {
 };
 /* the parser's and the analysis's state; what code generation is given of it is
    its base (frontend/cplusplus/c/unit.h) */
+/* what an implicit conversion is for */
+enum class ConversionContext : uint8_t {
+    None,
+    Initializer,
+    Argument,
+    Return,
+    Assignment
+};
+
 struct Context : Unit {
     TypeName *tyb; /* tyname/tyname_sugar: 8 buffers in rotation */
     unsigned tyk;
@@ -263,8 +272,8 @@ struct Context : Unit {
     uint16_t uvc[64]; /* ... cnd at the declaration */ /* ... those variables */
     bool
         after_amp; /* the unary * being parsed is the operand of & (no -Wvoid-ptr-dereference) */
-    uint8_t
-        cv_what; /* context of the conversion being checked: CX_* (diagnostics) */
+    /* the conversion being checked (diagnostics) */
+    ConversionContext cv_what;
     uint32_t cv_loc, cv_fn, cv_arg, cv_callee;
     /* cv_callee: CC_CONVERSION_CONTEXT_ARGUMENT: the callee expression's first location */ /* CC_CONVERSION_CONTEXT_ARGUMENT: the callee's sym (0: unknown) and the argument */
 
@@ -503,14 +512,12 @@ struct BasicTypeLayout {
 /* ---------------- tokens ---------------- */
 
 /* per keyword id: a keyword in gnu11, starts a type name, starts a declaration */
-enum {
-    CcKeywordClassKeyword = 1,
-    CcKeywordClassStartsType = 2,
-    CcKeywordClassStartsDeclaration = 4
-};
+inline constexpr int CcKeywordClassKeyword = 1;
+inline constexpr int CcKeywordClassStartsType = 2;
+inline constexpr int CcKeywordClassStartsDeclaration = 4;
 
 /* ordinary identifiers and tags; the sym's kind tells which */
-enum { CcSymbolNamespaceTag = 16 };
+inline constexpr int CcSymbolNamespaceTag = 16;
 
 /* node i of the unit */
 inline Node *node_at(Unit *c, uint32_t i)
@@ -637,13 +644,6 @@ uint32_t builtin_vector_lane(Context *c, uint32_t v, AstQualifiedType et,
                              unsigned i, uint32_t loc);
 
 /* implicit conversion of an rvalue (already decayed) to type to */
-enum {
-    CcConversionContextNone,
-    CcConversionContextInitializer,
-    CcConversionContextArgument,
-    CcConversionContextReturn,
-    CcConversionContextAssignment
-};
 
 /* ---------------- declaration specifiers ---------------- */
 
@@ -947,8 +947,8 @@ VNOINLINE VCOLD void recovery_expect_match_fail(Context *c, int kind,
                                                 uint32_t open);
 void recovery_skip_close(Context *c, int kind);
 inline VALWAYS_INLINE void token_expect_match(Context *c, int k, uint32_t open);
-enum { CcRecoveryBlock, CcRecoveryTopLevel, CcRecoveryForHead };
-void recovery_restore(Context *c, RecoveryPoint *r, int mode);
+enum class RecoveryPlace : uint8_t { Block, TopLevel, ForHead };
+void recovery_restore(Context *c, RecoveryPoint *r, RecoveryPlace mode);
 inline void recovery_pop(Context *c, const RecoveryPoint *r)
 {
     c->rec = r->prev;
@@ -974,10 +974,9 @@ void symbol_bind(Context *c, uint32_t s);
 uint32_t symbol_lookup(Context *c, uint32_t id);
 uint32_t tag_lookup(Context *c, uint32_t id);
 inline bool symbol_is_typedef_identifier(Context *c, uint32_t id);
-enum {
-    CcTypoKeywordsType = 1,
-    CcTypoKeywordsStatement = 2
-}; /* keywords offered as typo corrections */
+inline constexpr int CcTypoKeywordsType = 1;
+/* keywords offered as typo corrections */
+inline constexpr int CcTypoKeywordsStatement = 2;
 uint32_t undeclared_report(Context *c, const char *msg, uint32_t id,
                            uint32_t loc, bool types, int kws, uint32_t *kw);
 uint32_t typo_keyword_find(Context *c, uint32_t id, int kws);
@@ -1061,7 +1060,7 @@ int conversion_cast_kind(Context *c, AstQualifiedType from, AstQualifiedType to,
 bool conversion_is_union_target(Context *c, AstQualifiedType u, uint32_t n);
 bool expression_has_side_effects(Context *c, uint32_t n);
 uint32_t conversion_apply_as(Context *c, uint32_t n, AstQualifiedType to,
-                             int what, uint32_t loc);
+                             ConversionContext what, uint32_t loc);
 VNOINLINE uint32_t conversion_apply_slow(Context *c, uint32_t n,
                                          AstQualifiedType to);
 void array_bounds_warn(Context *c, uint32_t n, bool addr);

@@ -49,30 +49,31 @@ extern "C++" {
 namespace cc
 {
 
-enum {
-    SnapshotArrayTypes,
-    SnapshotArrayParameters,
-    SnapshotArrayTags,
-    SnapshotArraySymbols,
-    SnapshotArrayNodes,
-    SnapshotArrayLists,
-    SnapshotArrayIntegerPool,
-    SnapshotArrayFloatPool,
-    SnapshotArrayStrings,
-    SnapshotArrayLabels,
-    SnapshotArrayAttributes,
-    SnapshotArrayAsmStatements,
-    SnapshotArrayScopeStack,
-    SnapshotArrayTopLevel,
-    SnapshotArrayTopLevelAsm,
-    SnapshotArraySpans,
-    SnapshotArrayLazyTypes,
-    SnapshotArrayLazyFunctions,
-    SnapshotArrayLazySymbols,
-    SnapshotArrayParentheses,
-    SnapshotArrayHeap,
-    SnapshotArrayCount
+enum class SnapshotTable : uint8_t {
+    Types,
+    Parameters,
+    Tags,
+    Symbols,
+    Nodes,
+    Lists,
+    IntegerPool,
+    FloatPool,
+    Strings,
+    Labels,
+    Attributes,
+    AsmStatements,
+    ScopeStack,
+    TopLevel,
+    TopLevelAsm,
+    Spans,
+    LazyTypes,
+    LazyFunctions,
+    LazySymbols,
+    Parentheses,
+    Heap
 };
+static constexpr int SnapshotArrayCount =
+    static_cast<int>(SnapshotTable::Heap) + 1;
 
 struct SnapshotArray {
     size_t bytes;       /* bytes */
@@ -110,67 +111,67 @@ static std::atomic<uint64_t> snapshot_tokens_skipped;
 
 /* ---------------- the arrays of a cc ---------------- */
 
-static void *snapshot_array_base(const Context *c, int k, size_t *n)
+static void *snapshot_array_base(const Context *c, SnapshotTable k, size_t *n)
 {
     switch (k) {
-    case SnapshotArrayTypes:
+    case SnapshotTable::Types:
         *n = c->types.nty * sizeof(Ctype);
         return c->types.ty;
-    case SnapshotArrayParameters:
+    case SnapshotTable::Parameters:
         *n = c->types.nparams * sizeof(AstQualifiedType);
         return c->types.params;
-    case SnapshotArrayTags:
+    case SnapshotTable::Tags:
         *n = c->types.ntag * sizeof(Tag);
         return c->types.tags;
-    case SnapshotArraySymbols:
+    case SnapshotTable::Symbols:
         *n = c->nsym * sizeof(Sym);
         return c->syms;
-    case SnapshotArrayNodes:
+    case SnapshotTable::Nodes:
         *n = c->nnode * sizeof(Node);
         return c->nodes;
-    case SnapshotArrayLists:
+    case SnapshotTable::Lists:
         *n = c->nlist * sizeof(uint32_t);
         return c->lists;
-    case SnapshotArrayIntegerPool:
+    case SnapshotTable::IntegerPool:
         *n = c->nipool * sizeof(I128);
         return c->ipool;
-    case SnapshotArrayFloatPool:
+    case SnapshotTable::FloatPool:
         *n = c->nfpool * sizeof(double);
         return c->fpool;
-    case SnapshotArrayStrings:
+    case SnapshotTable::Strings:
         *n = c->nstr * sizeof(Cstr);
         return c->strs;
-    case SnapshotArrayLabels:
+    case SnapshotTable::Labels:
         *n = c->nlabel * sizeof(Label);
         return c->labels;
-    case SnapshotArrayAttributes:
+    case SnapshotTable::Attributes:
         *n = c->nattr * sizeof(Attrs);
         return c->attr;
-    case SnapshotArrayAsmStatements:
+    case SnapshotTable::AsmStatements:
         *n = c->nasm * sizeof(AstAsmStatement);
         return c->asms;
-    case SnapshotArrayScopeStack:
+    case SnapshotTable::ScopeStack:
         *n = c->nsstack * sizeof(uint32_t);
         return c->sstack;
-    case SnapshotArrayTopLevel:
+    case SnapshotTable::TopLevel:
         *n = c->ntoplevel * sizeof(uint32_t);
         return c->toplevel;
-    case SnapshotArrayTopLevelAsm:
+    case SnapshotTable::TopLevelAsm:
         *n = c->ntlasm * sizeof(uint32_t);
         return c->tlasm;
-    case SnapshotArraySpans:
+    case SnapshotTable::Spans:
         *n = c->nnode * sizeof(diag::Span);
         return c->span;
-    case SnapshotArrayLazyTypes:
+    case SnapshotTable::LazyTypes:
         *n = c->nlzt * sizeof(LazyToken);
         return c->lzt;
-    case SnapshotArrayLazyFunctions:
+    case SnapshotTable::LazyFunctions:
         *n = c->nlzf * sizeof(LazyFunction);
         return c->lzf;
-    case SnapshotArrayLazySymbols:
+    case SnapshotTable::LazySymbols:
         *n = c->nlzs;
         return c->lzs;
-    case SnapshotArrayParentheses:
+    case SnapshotTable::Parentheses:
         *n = c->nnode * sizeof(*c->paren);
         return c->paren;
     default:
@@ -247,7 +248,8 @@ static void snapshot_location_translate(SnapshotCoder *k, uint32_t &l,
 using SnapshotImage = std::array<void *, SnapshotArrayCount>;
 
 template <typename T, typename Count>
-static auto image_range(const SnapshotImage &image, int array, Count count)
+static auto image_range(const SnapshotImage &image, SnapshotTable array,
+                        Count count)
 {
     return common::vspan(static_cast<T *>(image[static_cast<size_t>(array)]),
                          count);
@@ -259,10 +261,10 @@ static void snapshot_locations_translate(SnapshotCoder *k,
                                          const Context *c, bool encodes)
 {
     for (auto &token :
-         image_range<LazyToken>(image, SnapshotArrayLazyTypes, c->nlzt))
+         image_range<LazyToken>(image, SnapshotTable::LazyTypes, c->nlzt))
         snapshot_location_translate(k, token.loc, encodes);
     for (auto &function : image_range<LazyFunction>(
-             image, SnapshotArrayLazyFunctions, c->nlzf)) {
+             image, SnapshotTable::LazyFunctions, c->nlzf)) {
         snapshot_location_translate(k, function.loc, encodes);
         snapshot_location_translate(k, function.plb, encodes);
         snapshot_location_translate(k, function.ple, encodes);
@@ -270,24 +272,25 @@ static void snapshot_locations_translate(SnapshotCoder *k,
         snapshot_location_translate(k, function.z.rloc, encodes);
     }
     for (auto &symbol :
-         image_range<Sym>(image, SnapshotArraySymbols, c->nsym)) {
+         image_range<Sym>(image, SnapshotTable::Symbols, c->nsym)) {
         snapshot_location_translate(k, symbol.loc, encodes);
         snapshot_location_translate(k, symbol.plb, encodes);
         snapshot_location_translate(k, symbol.ple, encodes);
     }
-    for (auto &node : image_range<Node>(image, SnapshotArrayNodes, c->nnode))
+    for (auto &node : image_range<Node>(image, SnapshotTable::Nodes, c->nnode))
         snapshot_location_translate(k, node.loc, encodes);
     for (auto &span :
-         image_range<diag::Span>(image, SnapshotArraySpans, c->nnode)) {
+         image_range<diag::Span>(image, SnapshotTable::Spans, c->nnode)) {
         snapshot_location_translate(k, span.b, encodes);
         snapshot_location_translate(k, span.e, encodes);
     }
     for (auto &label :
-         image_range<Label>(image, SnapshotArrayLabels, c->nlabel))
+         image_range<Label>(image, SnapshotTable::Labels, c->nlabel))
         snapshot_location_translate(k, label.loc, encodes);
-    char *heap = static_cast<char *>(image[SnapshotArrayHeap]);
+    char *heap =
+        static_cast<char *>(image[static_cast<size_t>(SnapshotTable::Heap)]);
     for (auto &tag :
-         image_range<Tag>(image, SnapshotArrayTags, c->types.ntag)) {
+         image_range<Tag>(image, SnapshotTable::Tags, c->types.ntag)) {
         snapshot_location_translate(k, tag.loc, encodes);
         if (!tag.f)
             continue;
@@ -302,12 +305,14 @@ static void snapshot_pointers_translate(SnapshotCoder *k,
                                         const SnapshotImage &image,
                                         const Context *c, bool encodes)
 {
-    for (auto &tag : image_range<Tag>(image, SnapshotArrayTags, c->types.ntag))
+    for (auto &tag :
+         image_range<Tag>(image, SnapshotTable::Tags, c->types.ntag))
         snapshot_pointer_translate(k, tag.f, encodes);
-    for (auto &string : image_range<Cstr>(image, SnapshotArrayStrings, c->nstr))
+    for (auto &string :
+         image_range<Cstr>(image, SnapshotTable::Strings, c->nstr))
         snapshot_pointer_translate(k, string.s, encodes);
     for (auto &statement : image_range<AstAsmStatement>(
-             image, SnapshotArrayAsmStatements, c->nasm)) {
+             image, SnapshotTable::AsmStatements, c->nasm)) {
         snapshot_pointer_translate(k, statement.ops, encodes);
         snapshot_pointer_translate(k, statement.clob, encodes);
         snapshot_pointer_translate(k, statement.labels, encodes);
@@ -381,7 +386,7 @@ static Snapshot *snapshot_take(const Context *c, const SnapshotNode *n,
     Snapshot *s = {};
 
     for (int a = 0; a < SnapshotArrayCount; a++) {
-        snapshot_array_base(c, a, &sz[a]);
+        snapshot_array_base(c, static_cast<SnapshotTable>(a), &sz[a]);
         off[a] = tot;
         tot += (sz[a] + 15) & ~static_cast<size_t>(15);
     }
@@ -398,13 +403,15 @@ static Snapshot *snapshot_take(const Context *c, const SnapshotNode *n,
         }
     }
     /* (ASan: the heap is copied whole, with what was released in it) */
-    common::asan_unpoison(c->heap, sz[SnapshotArrayHeap]);
+    common::asan_unpoison(c->heap,
+                          sz[static_cast<size_t>(SnapshotTable::Heap)]);
     for (int a = 0; a < SnapshotArrayCount; a++) {
         size_t m = 0;
 
         img[static_cast<size_t>(a)] =
             snapshot_image_buffer + off[static_cast<size_t>(a)];
-        memcpy(img[static_cast<size_t>(a)], snapshot_array_base(c, a, &m),
+        memcpy(img[static_cast<size_t>(a)],
+               snapshot_array_base(c, static_cast<SnapshotTable>(a), &m),
                sz[static_cast<size_t>(a)]);
     }
     snapshot_pointers_translate(&k, img, c, true);
@@ -474,12 +481,14 @@ static void snapshot_restore(Context *c, const Snapshot *s, uint32_t base)
     SnapshotImage img{};
 
     /* ASan: the heap past this TU's first allocations is poisoned */
-    common::asan_unpoison(c->heap, s->arrays[SnapshotArrayHeap].bytes);
+    common::asan_unpoison(
+        c->heap, s->arrays[static_cast<size_t>(SnapshotTable::Heap)].bytes);
     for (int a = 0; a < SnapshotArrayCount; a++) {
         size_t n = 0;
-        char *to = a == SnapshotArrayHeap
+        char *to = static_cast<SnapshotTable>(a) == SnapshotTable::Heap
                        ? c->heap
-                       : static_cast<char *>(snapshot_array_base(c, a, &n));
+                       : static_cast<char *>(snapshot_array_base(
+                             c, static_cast<SnapshotTable>(a), &n));
 
         for (size_t i = 0; i * CC_SNAPSHOT_PAGE_SIZE <
                            s->arrays[static_cast<size_t>(a)].bytes;
@@ -517,7 +526,7 @@ static void snapshot_restore(Context *c, const Snapshot *s, uint32_t base)
     /* malloc'd and per TU: the snapshot's would be shared (and realloc'ed) by every TU restoring it */
     c->cases = keep.cases, c->case_base = keep.case_base;
     c->heap = keep.heap, c->hend = keep.hend, c->ptrc = keep.ptrc;
-    c->hp = c->heap + s->arrays[SnapshotArrayHeap].bytes;
+    c->hp = c->heap + s->arrays[static_cast<size_t>(SnapshotTable::Heap)].bytes;
 #if VCC_ASAN
     /* (the snapshot's own heap_poisoned came with the state) */
     if ((size_t)(c->hend - c->hp) > VASAN_WINDOW)

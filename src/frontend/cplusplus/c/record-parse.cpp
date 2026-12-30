@@ -70,7 +70,8 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
     if (VSETJMP(rv.jb)) {
         recovery_restore(
             c, &rv,
-            CcRecoveryBlock); /* after a parse error: on with the next member */
+            RecoveryPlace::
+                Block); /* after a parse error: on with the next member */
         nf = x->n - base;
     }
     while (!token_is(c, lex::LexTokenRightBrace)) {

@@ -1013,7 +1013,8 @@ uint32_t compound_statement_parse(Context *c, AstQualifiedType *last)
         if (VSETJMP(r.jb))
             recovery_restore(
                 c, &r,
-                CcRecoveryBlock); /* after a parse error: on with the next statement */
+                RecoveryPlace::
+                    Block); /* after a parse error: on with the next statement */
         while (!token_is(c, lex::LexTokenRightBrace)) {
             c->fp_state_throughout &= c->fp_state;
             compound_statement_item_parse(
@@ -1387,7 +1388,7 @@ uint32_t statement_parse(Context *c)
             scope_open(c);
         recovery_save(c, &r);
         if (VSETJMP(r.jb)) { /* an error in the header: on with the body */
-            recovery_restore(c, &r, CcRecoveryForHead);
+            recovery_restore(c, &r, RecoveryPlace::ForHead);
             init = cnd = step = 0;
             goto for_body;
         }
@@ -1548,7 +1549,7 @@ uint32_t statement_parse(Context *c)
             e = conversion_decay(c, operand);
             if (!type_is_void(c, rt) && !type_is_void(c, node_at(c, e)->ty)) {
                 if (!(type_is_record(c, rt) && !type_is_complex(c, rt))) {
-                    e = conversion_apply_as(c, e, rt, CcConversionContextReturn,
+                    e = conversion_apply_as(c, e, rt, ConversionContext::Return,
                                             loc);
                 }
             } else if (!type_is_void(c, rt) &&

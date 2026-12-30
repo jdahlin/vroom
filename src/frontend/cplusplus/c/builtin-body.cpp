@@ -33,9 +33,9 @@ extern "C++" {
 namespace cc
 {
 
-enum {
-    BodyTResult, /* __T: the builtin's result type (the signature's first letter) */
-    BodyTArgument /* __T: the first argument's type, unqualified; __N: its precision in bits (an int constant) */
+enum class BodyTypeSource : uint8_t {
+    Result,  /* __T: the builtin's result type (the signature's first letter) */
+    Argument /* __T: the first argument's type, unqualified; __N: its precision in bits (an int constant) */
 };
 
 /* params, one letter per parameter:
@@ -51,7 +51,7 @@ struct BodyBinding {
     const char *params;
     const char *names; /* the parameters' names in the body, space separated */
     const char *text;  /* one expression; a statement expression for more */
-    uint8_t type;      /* BODY_T_* */
+    BodyTypeSource type;
     bool stores;
     bool a64_native;
 };
@@ -71,9 +71,11 @@ struct BodyBinding {
     "__x != 0 && __builtin_isfinite(__x) && !__builtin_isnormal(__x)"
 
 #define ADDC(name)                                                             \
-    {name, "TTTP", "__x __y __ci __co", BODY_ADDC, cc::BodyTResult, true, true}
+    {name, "TTTP", "__x __y __ci __co", BODY_ADDC, BodyTypeSource::Result,     \
+     true, true}
 #define SUBC(name)                                                             \
-    {name, "TTTP", "__x __y __ci __co", BODY_SUBC, cc::BodyTResult, true, true}
+    {name, "TTTP", "__x __y __ci __co", BODY_SUBC, BodyTypeSource::Result,     \
+     true, true}
 
 static const auto body_bindings = std::to_array<const BodyBinding>({
     ADDC("__builtin_addcb"),
@@ -90,28 +92,28 @@ static const auto body_bindings = std::to_array<const BodyBinding>({
      .params = "F",
      .names = "__x",
      .text = BODY_ISZERO,
-     .type = BodyTArgument,
+     .type = BodyTypeSource::Argument,
      .stores = false,
      .a64_native = false},
     {.spelling = "__builtin_stdc_count_ones",
      .params = "U",
      .names = "__x",
      .text = BODY_COUNT_ONES,
-     .type = BodyTArgument,
+     .type = BodyTypeSource::Argument,
      .stores = false,
      .a64_native = false},
     {.spelling = "__builtin_stdc_trailing_zeros",
      .params = "U",
      .names = "__x",
      .text = BODY_TRAILING_ZEROS,
-     .type = BodyTArgument,
+     .type = BodyTypeSource::Argument,
      .stores = false,
      .a64_native = false},
     {.spelling = "__builtin_issubnormal",
      .params = "F",
      .names = "__x",
      .text = BODY_ISSUBNORMAL,
-     .type = BodyTArgument,
+     .type = BodyTypeSource::Argument,
      .stores = false,
      .a64_native = false},
 });
@@ -137,7 +139,7 @@ unsigned builtin_body_arity(const BodyBinding *k)
     return static_cast<unsigned>(strlen(k->params));
 }
 
-enum { BodyTextMax = 400, BodyParamsMax = 6 };
+static constexpr int BodyParamsMax = 6;
 
 /* the body's tokens, appended to the lazy-body token array: [*first, c->nlzt) */
 static void body_tokens_append(Context *c, const char *text, uint32_t loc,
@@ -251,7 +253,7 @@ uint32_t builtin_pointer_argument(Context *c, uint32_t a,
     c->cv_arg = index;
     c->cv_callee = loc;
     return conversion_apply_as(c, a, type_pointer(c, pointee),
-                               CcConversionContextArgument, loc);
+                               ConversionContext::Argument, loc);
 }
 
 static bool body_is_constant(Context *c, uint32_t n)
@@ -280,7 +282,7 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
         if (node_is_error(c, args[i]))
             return node_error_new(c, loc);
     t = result;
-    if (k->type == BodyTArgument)
+    if (k->type == BodyTypeSource::Argument)
         t = ast_type_unqualified(node_at(c, conversion_decay(c, args[0]))->ty);
     for (uint32_t i = 0; i < n; i++) {
         uint32_t a = conversion_decay(c, args[i]);
@@ -317,7 +319,7 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
             c->cv_fn = 0;
             c->cv_arg = i;
             c->cv_callee = loc;
-            a = conversion_apply_as(c, a, t, CcConversionContextArgument, loc);
+            a = conversion_apply_as(c, a, t, ConversionContext::Argument, loc);
             break;
         }
         /* once, in order: a constant as it is, a name that cannot change
@@ -338,7 +340,7 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
             AstSymbolFlagReferenced; /* (no -Wunused-local-typedef) */
         symbol_bind(c, s);
     }
-    if (k->type == BodyTArgument && type_is_integer(c, t)) {
+    if (k->type == BodyTypeSource::Argument && type_is_integer(c, t)) {
         uint32_t s =
             symbol_new(c, AstSymbolBodyArgument, port::intern_cstr("__N"),
                        type_basic(AstTypeInt), loc);

@@ -16,9 +16,8 @@ extern "C++" {
 namespace cc
 {
 
-enum {
-    CcDeclaratorQualifierAtomic = 8
-}; /* dop.q: _Atomic on a pointer (beside Q_*) */
+/* dop.q: _Atomic on a pointer (beside Q_*) */
+static constexpr int CcDeclaratorQualifierAtomic = 8;
 
 /* ---------------- declarators ---------------- */
 

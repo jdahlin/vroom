@@ -237,7 +237,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
             a = conversion_apply_as(
                 c, conversion_decay(c, a),
                 ast_type_unqualified(c->types.params[f->aux + i]),
-                CcConversionContextArgument,
+                ConversionContext::Argument,
                 loc); /* (clang: the parameter type without its top-level qualifiers) */
             c->cv_fn = 0;
         } else {

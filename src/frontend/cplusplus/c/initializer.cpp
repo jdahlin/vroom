@@ -910,9 +910,9 @@ static uint32_t initializer_braced_scalar_parse(Context *c, AstQualifiedType ty,
         v = initializer_braced_scalar_parse(c, ty, st);
     else
         v = conversion_apply_as(c, conversion_decay(c, assignment_parse(c)), ty,
-                                c->cv_what == CcConversionContextInitializer
-                                    ? CcConversionContextInitializer
-                                    : 0,
+                                c->cv_what == ConversionContext::Initializer
+                                    ? ConversionContext::Initializer
+                                    : ConversionContext::None,
                                 c->cv_loc);
     {
         bool excess = false;
@@ -1025,7 +1025,7 @@ uint32_t initializer_parse(Context *c, AstQualifiedType *ty, bool st)
 
             if (type_is_record(c, t) && !type_complete(c, t)) {
                 report_error(c,
-                             c->cv_what == CcConversionContextInitializer
+                             c->cv_what == ConversionContext::Initializer
                                  ? c->cv_loc
                                  : loc,
                              "variable has incomplete type '%s'", tyname(c, t));
@@ -1054,7 +1054,7 @@ uint32_t initializer_parse(Context *c, AstQualifiedType *ty, bool st)
         if (type_is_array(c, t)) {
             if (node_at(c, v)->op == AstNodeCompoundLiteral &&
                 type_is_array(c, node_at(c, v)->ty)) {
-                uint32_t at = c->cv_what == CcConversionContextInitializer
+                uint32_t at = c->cv_what == ConversionContext::Initializer
                                   ? c->cv_loc
                                   : loc;
                 if (!type_is_compatible(c, t, node_at(c, v)->ty)) {
@@ -1085,7 +1085,7 @@ uint32_t initializer_parse(Context *c, AstQualifiedType *ty, bool st)
             }
             if (!initializer_string_initializes(c, t, v)) {
                 report_error(c,
-                             c->cv_what == CcConversionContextInitializer
+                             c->cv_what == ConversionContext::Initializer
                                  ? c->cv_loc
                                  : loc,
                              "array initializer must be an initializer list");
@@ -1108,9 +1108,9 @@ uint32_t initializer_parse(Context *c, AstQualifiedType *ty, bool st)
             return conversion_decay(c, v);
         }
         return conversion_apply_as(c, conversion_decay(c, v), t,
-                                   c->cv_what == CcConversionContextInitializer
-                                       ? CcConversionContextInitializer
-                                       : 0,
+                                   c->cv_what == ConversionContext::Initializer
+                                       ? ConversionContext::Initializer
+                                       : ConversionContext::None,
                                    c->cv_loc);
     }
 }

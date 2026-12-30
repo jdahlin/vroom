@@ -286,16 +286,16 @@ bool expression_has_side_effects(Context *c, uint32_t n)
 
 /* convert for an initialization, argument, return or assignment at loc */
 uint32_t conversion_apply_as(Context *c, uint32_t n, AstQualifiedType to,
-                             int what, uint32_t loc)
+                             ConversionContext what, uint32_t loc)
 {
-    uint8_t sw = c->cv_what;
+    ConversionContext sw = c->cv_what;
     uint32_t sl = c->cv_loc;
 
-    c->cv_what = static_cast<uint8_t>(what), c->cv_loc = loc;
-    if ((c->constexpr_init && what == CcConversionContextInitializer) &&
+    c->cv_what = what, c->cv_loc = loc;
+    if ((c->constexpr_init && what == ConversionContext::Initializer) &&
         !node_is_error(c, n)) [[unlikely]]
         constexpr_conversion_check(c, n, to);
-    if (what) {
+    if (what != ConversionContext::None) {
         n = conversion_check(c, n, to);
         if (!(node_at(c, n)->flags & AstNodeFlagError))
             conversion_constant_check(c, n, to);

@@ -13,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <initializer_list>
+#include <type_traits>
 
 namespace common
 {
@@ -27,6 +28,14 @@ template <class T> struct TableEntry {
     }
     constexpr TableEntry(size_t from, size_t to, T v)
         : first(from), last(to), value(v)
+    {
+    }
+    /* an enum class's enumerator */
+    template <class E>
+        requires std::is_enum_v<E>
+    constexpr TableEntry(E index, T v)
+        : first(static_cast<size_t>(index)), last(static_cast<size_t>(index)),
+          value(v)
     {
     }
 };

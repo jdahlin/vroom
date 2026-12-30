@@ -1009,10 +1009,10 @@ void declaration_parse(Context *c, IdList *out, bool file)
                     (void)assignment_parse(c);
                 v = 0;
             } else {
-                uint8_t sw = c->cv_what;
+                ConversionContext sw = c->cv_what;
                 uint32_t sl = c->cv_loc;
 
-                c->cv_what = CcConversionContextInitializer, c->cv_loc = d.loc;
+                c->cv_what = ConversionContext::Initializer, c->cv_loc = d.loc;
                 c->syms[s].defloc = d.loc;
                 uint16_t nr0 = c->syms[s].nref;
 

@@ -29,29 +29,29 @@ void conversion_invalid_report(Context *c, uint32_t n, AstQualifiedType to)
 
     if (node_at(c, n)->flags & AstNodeFlagError)
         return;
-    if (c->cv_what == CcConversionContextArgument) {
+    if (c->cv_what == ConversionContext::Argument) {
         report(c, "error", r.b, common::vspan(&r, 1), {},
                "passing '%s' to parameter of incompatible type '%s'", f, t);
         conversion_parameter_note(c);
         return;
     }
     switch (c->cv_what) {
-    case CcConversionContextInitializer:
+    case ConversionContext::Initializer:
         report(c, "error", c->cv_loc, common::vspan(&r, 1), {},
                "initializing '%s' with an expression of incompatible type '%s'",
                t, f);
         break;
-    case CcConversionContextArgument:
+    case ConversionContext::Argument:
         report(c, "error", r.b, {}, {},
                "passing '%s' to parameter of incompatible type '%s'", f, t);
         break;
-    case CcConversionContextReturn:
+    case ConversionContext::Return:
         report(
             c, "error", r.b, common::vspan(&r, 1), {},
             "returning '%s' from a function with incompatible result type '%s'",
             f, t);
         break;
-    case CcConversionContextAssignment:
+    case ConversionContext::Assignment:
         report(c, "error", c->cv_loc, common::vspan(&r, 1), {},
                "assigning to '%s' from incompatible type '%s'", t, f);
         break;
@@ -96,8 +96,8 @@ static void conversion_error_report(Context *c, uint32_t n, AstQualifiedType to,
     diag::Span r = node_range(c, n);
     const char *f = type_array_name(c, conversion_source_type(c, n)),
                *t = tyname(c, to);
-    uint32_t loc = c->cv_what == CcConversionContextArgument ||
-                           c->cv_what == CcConversionContextReturn
+    uint32_t loc = c->cv_what == ConversionContext::Argument ||
+                           c->cv_what == ConversionContext::Return
                        ? r.b
                        : c->cv_loc;
     int bit = !strcmp(flag, "-Wint-conversion")               ? 1
@@ -158,17 +158,17 @@ static void conversion_error_report(Context *c, uint32_t n, AstQualifiedType to,
     snprintf(fl, sizeof fl, "%s [%s", h, flag);
 
     switch (c->cv_what) {
-    case CcConversionContextInitializer:
+    case ConversionContext::Initializer:
         snprintf(msg, sizeof msg,
                  "%s initializing '%s' with an expression of type '%s'%s]",
                  what, t, f, fl);
         break;
-    case CcConversionContextArgument:
+    case ConversionContext::Argument:
         snprintf(msg, sizeof msg,
                  "%s passing '%s' to parameter of type '%s'%s]", what, f, t,
                  fl);
         break;
-    case CcConversionContextReturn:
+    case ConversionContext::Return:
         snprintf(msg, sizeof msg,
                  "%s returning '%s' from a function with result type '%s'%s]",
                  what, f, t, fl);
@@ -194,7 +194,7 @@ static void conversion_error_report(Context *c, uint32_t n, AstQualifiedType to,
         diag::next_id = id;
         if (report_warning(c, flag + 2, true, groups, loc, common::vspan(&r, 1),
                            common::vspan(fx, nfx), "%s", msg) &&
-            c->cv_what == CcConversionContextArgument)
+            c->cv_what == ConversionContext::Argument)
             conversion_parameter_note(c);
         diag::next_id = {};
         return;
@@ -205,7 +205,7 @@ err:
            msg);
     diag::next_id = {};
     c->nconv++;
-    if (c->cv_what == CcConversionContextArgument)
+    if (c->cv_what == ConversionContext::Argument)
         conversion_parameter_note(c);
 }
 
@@ -269,24 +269,24 @@ static void conv_warn(Context *c, uint32_t n, AstQualifiedType to,
     diag::Span r = node_range(c, n);
     const char *f = type_array_name(c, conversion_source_type(c, n)),
                *t = tyname(c, to);
-    uint32_t loc = c->cv_what == CcConversionContextArgument ||
-                           c->cv_what == CcConversionContextReturn
+    uint32_t loc = c->cv_what == ConversionContext::Argument ||
+                           c->cv_what == ConversionContext::Return
                        ? r.b
                        : c->cv_loc;
     bool on = false;
 
     switch (c->cv_what) {
-    case CcConversionContextInitializer:
+    case ConversionContext::Initializer:
         on = report_warning(
             c, flag, true, g, loc, common::vspan(&r, 1), {},
             "initializing '%s' with an expression of type '%s' %s", t, f, what);
         break;
-    case CcConversionContextArgument:
+    case ConversionContext::Argument:
         on = report_warning(c, flag, true, g, loc, common::vspan(&r, 1), {},
                             "passing '%s' to parameter of type '%s' %s", f, t,
                             what);
         break;
-    case CcConversionContextReturn:
+    case ConversionContext::Return:
         on = report_warning(
             c, flag, true, g, loc, common::vspan(&r, 1), {},
             "returning '%s' from a function with result type '%s' %s", f, t,
@@ -296,7 +296,7 @@ static void conv_warn(Context *c, uint32_t n, AstQualifiedType to,
         on = report_warning(c, flag, true, g, loc, common::vspan(&r, 1), {},
                             "assigning to '%s' from '%s' %s", t, f, what);
     }
-    if (on && c->cv_what == CcConversionContextArgument)
+    if (on && c->cv_what == ConversionContext::Argument)
         conversion_parameter_note(c);
 }
 
@@ -483,7 +483,7 @@ static void conversion_literal_check(Context *c, uint32_t n,
     }
     {
         diag::Span r[2] = {
-            {.b = c->cv_what == CcConversionContextArgument ? c->cv_callee
+            {.b = c->cv_what == ConversionContext::Argument ? c->cv_callee
                                                             : c->cv_loc,
              .e = 0},
             {.b = node_at(c, e)->loc,
@@ -574,10 +574,10 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
     if (node_at(c, n)->op ==
         AstNodeComma) { /* clang: the right operand, at the comma */
         uint32_t sl = c->cv_loc;
-        uint8_t sw2 = c->cv_what;
+        ConversionContext sw2 = c->cv_what;
 
         c->cv_loc = node_at(c, n)->loc,
-        c->cv_what = CcConversionContextInitializer;
+        c->cv_what = ConversionContext::Initializer;
         conversion_constant_check(c, node_at(c, n)->b, to);
         c->cv_loc = sl, c->cv_what = sw2;
         return;
@@ -642,7 +642,7 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
     if (t == v)
         return;
     {
-        uint32_t cl = c->cv_what == CcConversionContextArgument ? c->cv_callee
+        uint32_t cl = c->cv_what == ConversionContext::Argument ? c->cv_callee
                                                                 : c->cv_loc;
         diag::Span r[2] = {{.b = cl, .e = pp::token_end_find(c->p, cl)},
                            node_range_bare(c, n)};

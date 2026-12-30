@@ -380,7 +380,7 @@ uint32_t assignment_build(Context *c, int op, uint32_t l, uint32_t r,
 
         if (bf)
             conversion_bitfield_constant_check(c, bf, r, loc);
-        r = conversion_apply_as(c, r, lt, CcConversionContextAssignment, loc);
+        r = conversion_apply_as(c, r, lt, ConversionContext::Assignment, loc);
         n = node_new_operands(c, AstNodeAssign, lt, loc, l, r);
         return n;
     }

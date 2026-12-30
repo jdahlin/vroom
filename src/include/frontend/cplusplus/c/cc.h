@@ -76,12 +76,10 @@ enum {
     AstTypeKindCount
 };
 
-enum {
-    AstQualifierConst = 1,
-    AstQualifierVolatile = 2,
-    AstQualifierRestrict = 4,
-    AstQualifierMask = 7
-};
+inline constexpr int AstQualifierConst = 1;
+inline constexpr int AstQualifierVolatile = 2;
+inline constexpr int AstQualifierRestrict = 4;
+inline constexpr int AstQualifierMask = 7;
 
 using AstQualifiedType = uint32_t; /* (type index << 3) | Q_* */
 template <class Index, class Qualifiers>
@@ -104,18 +102,17 @@ constexpr AstQualifiedType ast_type_unqualified(AstQualifiedType t)
     return t & ~static_cast<AstQualifiedType>(AstQualifierMask);
 }
 
-enum {
-    AstTypeFlagVariadic = 1,     /* function */
-    AstTypeFlagNoPrototype = 2,  /* function: K&R "()" */
-    AstTypeFlagIncomplete = 4,   /* array of unknown size */
-    AstTypeFlagVla = 8,          /* variable length array (size in node n) */
-    AstTypeFlagAligned = 16,     /* aligned typedef variant */
-    AstTypeFlagTransparent = 32, /* transparent_union */
-    AstTypeFlagBlock =
-        64, /* pointer: a block pointer (^, Darwin SDK prototypes only) */
-    AstTypeFlagAtomic =
-        128, /* _Atomic(T): n is T's index; clang's layout (cc_type_atomic) */
-};
+inline constexpr int AstTypeFlagVariadic = 1;    /* function */
+inline constexpr int AstTypeFlagNoPrototype = 2; /* function: K&R "()" */
+inline constexpr int AstTypeFlagIncomplete = 4;  /* array of unknown size */
+/* variable length array (size in node n) */
+inline constexpr int AstTypeFlagVla = 8;
+inline constexpr int AstTypeFlagAligned = 16;     /* aligned typedef variant */
+inline constexpr int AstTypeFlagTransparent = 32; /* transparent_union */
+/* pointer: a block pointer (^, Darwin SDK prototypes only) */
+inline constexpr int AstTypeFlagBlock = 64;
+/* _Atomic(T): n is T's index; clang's layout (cc_type_atomic) */
+inline constexpr int AstTypeFlagAtomic = 128;
 
 struct Ctype {
     uint8_t kind, flags;
@@ -140,7 +137,8 @@ struct Ctype {
  */
 enum { CcFnabiDefault, CcFnabiMs, CcFnabiSysv };
 /* dllimport / dllexport on a declaration (attrs.dll) */
-enum { CcDllimport = 1, CcDllexport = 2 };
+inline constexpr int CcDllimport = 1;
+inline constexpr int CcDllexport = 2;
 
 /* ---------------- records and enums ---------------- */
 
@@ -174,35 +172,34 @@ struct Field {
     uint32_t depr; /* deprecated/unavailable: attrs record index, 0: none */
 };
 
-enum {
-    AstRecordFlagComplete = 1,
-    AstRecordFlagUnion = 2,
-    AstRecordFlagPacked = 4,
-    AstRecordFlagFlexible = 8,
-    AstRecordFlagEnum = 16,
-    AstRecordFlagBeingDefined = 32,
-    AstRecordFlagEnumFixed = 256,
-    AstRecordFlagEnumDefined = 512,
-    AstRecordFlagEnumDeclared = 1024,
-    AstRecordFlagMsStruct = 128, /* Microsoft allocation units for bit-fields */
-    AstRecordFlagComplex =
-        64, /* _Complex T: struct { T re, im; } (AAPCS64 passes it like that) */
-    AstRecordFlagGccStruct =
-        2048, /* gcc_struct: not the Microsoft layout, whatever -mms-bitfields and #pragma ms_struct say */
-    AstRecordFlagMemberPointer =
-        4096, /* C++'s T C::*: a struct of one or two longs (for C++) */
-    AstRecordFlagEnumScoped =
-        8192, /* C++'s enum class: no implicit conversion to an integer */
-    AstRecordFlagCallsInMemory =
-        16384, /* C++'s class non-trivial for the purposes of calls: passed
-                  and returned by address ([abi:calls]), whatever its size */
-    AstRecordFlagNoData =
-        32768, /* C++'s empty class: its one byte holds no value, which
-                  x86-64's classification passes in no register */
-    AstRecordFlagCharacter =
-        65536, /* -g, C++: no enumeration but a character type of its own
-                  (char32_t), of the underlying type's representation */
-};
+inline constexpr int AstRecordFlagComplete = 1;
+inline constexpr int AstRecordFlagUnion = 2;
+inline constexpr int AstRecordFlagPacked = 4;
+inline constexpr int AstRecordFlagFlexible = 8;
+inline constexpr int AstRecordFlagEnum = 16;
+inline constexpr int AstRecordFlagBeingDefined = 32;
+inline constexpr int AstRecordFlagEnumFixed = 256;
+inline constexpr int AstRecordFlagEnumDefined = 512;
+inline constexpr int AstRecordFlagEnumDeclared = 1024;
+/* Microsoft allocation units for bit-fields */
+inline constexpr int AstRecordFlagMsStruct = 128;
+/* _Complex T: struct { T re, im; } (AAPCS64 passes it like that) */
+inline constexpr int AstRecordFlagComplex = 64;
+/* gcc_struct: not the Microsoft layout, whatever -mms-bitfields and #pragma ms_struct say */
+inline constexpr int AstRecordFlagGccStruct = 2048;
+/* C++'s T C::*: a struct of one or two longs (for C++) */
+inline constexpr int AstRecordFlagMemberPointer = 4096;
+/* C++'s enum class: no implicit conversion to an integer */
+inline constexpr int AstRecordFlagEnumScoped = 8192;
+/* C++'s class non-trivial for the purposes of calls: passed
+   and returned by address ([abi:calls]), whatever its size */
+inline constexpr int AstRecordFlagCallsInMemory = 16384;
+/* C++'s empty class: its one byte holds no value, which
+   x86-64's classification passes in no register */
+inline constexpr int AstRecordFlagNoData = 32768;
+/* -g, C++: no enumeration but a character type of its own
+   (char32_t), of the underlying type's representation */
+inline constexpr int AstRecordFlagCharacter = 65536;
 
 /* -g, C++: what a class's entry has besides its members */
 enum class AstDebugChildKind : uint32_t {
@@ -280,57 +277,57 @@ enum {
     AstStorageTypedef
 };
 
-enum {
-    AstSymbolFlagDefined =
-        1, /* function body / object definition (initialized) */
-    AstSymbolFlagTentative = 2,
-    AstSymbolFlagInline = 4,
-    AstSymbolFlagUsed = 8, /* referenced */
-    AstSymbolFlagParameter = 16,
-    AstSymbolFlagGlobal = 32, /* file scope or extern */
-    AstSymbolFlagGnuInline = 64,
-    AstSymbolFlagNoreturn = 128,
-    AstSymbolFlagWeak = 256,
-    AstSymbolFlagAlwaysInline = 512,
-    AstSymbolFlagNoinline = 1024,
-    AstSymbolFlagThread = 2048,
-    AstSymbolFlagAttributeUsed = 4096,
-    AstSymbolFlagAddressTaken = 8192,
-    AstSymbolFlagInlineWithoutExtern =
-        16384, /* some declaration is 'inline' without 'extern' */
-    AstSymbolFlagNoInstrument = 65536, /* no_instrument_function */
-    AstSymbolFlagOverload =
-        32768, /* __attribute__((overloadable)): mangled name, member of an overload set */
-    AstSymbolFlagLazy = 1u
-        << 17, /* a header function whose body is kept as tokens, parsed only if referenced */
-    AstSymbolFlagReferenced = 1u
-        << 18, /* named anywhere (also in sizeof/typeof): a lazy body must be parsed */
-    AstSymbolFlagDeprecated = 1u
-        << 19, /* deprecated: attrs record's depr/deprmsg */
-    AstSymbolFlagWarnUnusedResult = 1u
-        << 20, /* warn_unused_result / nodiscard (attrs record's wur) */
-    AstSymbolFlagNonnull = 1u << 21, /* a parameter declared nonnull */
-    AstSymbolFlagInvalid = 1u
-        << 23, /* declared with an error (incomplete type): uses report nothing more (clang) */
-    AstSymbolFlagObjectSizeQuery = 1u
-        << 24, /* function contains an object-size query */
-    AstSymbolFlagConstexpr = 1u
-        << 26, /* C23 constant object: initializer is a constant expression */
-    AstSymbolFlagLinkonce = 1u
-        << 28, /* C++: an inline function's or a template instance's definition (weak): emitted only if this TU refers to it */
-    AstSymbolFlagComdat = 1u
-        << 29, /* C++ vague linkage ([abi:vague-linkage]): on ELF a COMDAT group of its own, signature the symbol */
-    AstSymbolFlagExternalDeclaration = 1u
-        << 27, /* function: a file-scope declaration without inline, or extern (C99 6.7.4p7: an inline definition is external) */
-    AstSymbolFlagObjectSizeInitializer = 1u
-        << 25, /* local pointer has a certified immutable initializer */
-    AstSymbolFlagUninitializedPending = 1u
-        << 22, /* -Wuninitialized: declared without an initializer, not yet assigned in the text */
-    AstSymbolFlagNothrow = 1u
-        << 30, /* function: no exception leaves a call to it (C++ noexcept, as clang's nounwind): a call to it needs no landing pad */
-    AstSymbolFlagNodebug = 1u
-        << 31, /* clang's nodebug: no line rows of its own, so an inlined copy is at its caller's line (<immintrin.h>'s intrinsics) */
-};
+/* function body / object definition (initialized) */
+inline constexpr uint32_t AstSymbolFlagDefined = 1;
+inline constexpr uint32_t AstSymbolFlagTentative = 2;
+inline constexpr uint32_t AstSymbolFlagInline = 4;
+inline constexpr uint32_t AstSymbolFlagUsed = 8; /* referenced */
+inline constexpr uint32_t AstSymbolFlagParameter = 16;
+inline constexpr uint32_t AstSymbolFlagGlobal = 32; /* file scope or extern */
+inline constexpr uint32_t AstSymbolFlagGnuInline = 64;
+inline constexpr uint32_t AstSymbolFlagNoreturn = 128;
+inline constexpr uint32_t AstSymbolFlagWeak = 256;
+inline constexpr uint32_t AstSymbolFlagAlwaysInline = 512;
+inline constexpr uint32_t AstSymbolFlagNoinline = 1024;
+inline constexpr uint32_t AstSymbolFlagThread = 2048;
+inline constexpr uint32_t AstSymbolFlagAttributeUsed = 4096;
+inline constexpr uint32_t AstSymbolFlagAddressTaken = 8192;
+/* some declaration is 'inline' without 'extern' */
+inline constexpr uint32_t AstSymbolFlagInlineWithoutExtern = 16384;
+/* no_instrument_function */
+inline constexpr uint32_t AstSymbolFlagNoInstrument = 65536;
+/* __attribute__((overloadable)): mangled name, member of an overload set */
+inline constexpr uint32_t AstSymbolFlagOverload = 32768;
+/* a header function whose body is kept as tokens, parsed only if referenced */
+inline constexpr uint32_t AstSymbolFlagLazy = 1u << 17;
+/* named anywhere (also in sizeof/typeof): a lazy body must be parsed */
+inline constexpr uint32_t AstSymbolFlagReferenced = 1u << 18;
+/* deprecated: attrs record's depr/deprmsg */
+inline constexpr uint32_t AstSymbolFlagDeprecated = 1u << 19;
+/* warn_unused_result / nodiscard (attrs record's wur) */
+inline constexpr uint32_t AstSymbolFlagWarnUnusedResult = 1u << 20;
+/* a parameter declared nonnull */
+inline constexpr uint32_t AstSymbolFlagNonnull = 1u << 21;
+/* declared with an error (incomplete type): uses report nothing more (clang) */
+inline constexpr uint32_t AstSymbolFlagInvalid = 1u << 23;
+/* function contains an object-size query */
+inline constexpr uint32_t AstSymbolFlagObjectSizeQuery = 1u << 24;
+/* C23 constant object: initializer is a constant expression */
+inline constexpr uint32_t AstSymbolFlagConstexpr = 1u << 26;
+/* C++: an inline function's or a template instance's definition (weak): emitted only if this TU refers to it */
+inline constexpr uint32_t AstSymbolFlagLinkonce = 1u << 28;
+/* C++ vague linkage ([abi:vague-linkage]): on ELF a COMDAT group of its own, signature the symbol */
+inline constexpr uint32_t AstSymbolFlagComdat = 1u << 29;
+/* function: a file-scope declaration without inline, or extern (C99 6.7.4p7: an inline definition is external) */
+inline constexpr uint32_t AstSymbolFlagExternalDeclaration = 1u << 27;
+/* local pointer has a certified immutable initializer */
+inline constexpr uint32_t AstSymbolFlagObjectSizeInitializer = 1u << 25;
+/* -Wuninitialized: declared without an initializer, not yet assigned in the text */
+inline constexpr uint32_t AstSymbolFlagUninitializedPending = 1u << 22;
+/* function: no exception leaves a call to it (C++ noexcept, as clang's nounwind): a call to it needs no landing pad */
+inline constexpr uint32_t AstSymbolFlagNothrow = 1u << 30;
+/* clang's nodebug: no line rows of its own, so an inlined copy is at its caller's line (<immintrin.h>'s intrinsics) */
+inline constexpr uint32_t AstSymbolFlagNodebug = 1u << 31;
 
 /* an object's bytes and addresses given as they are, with no initializer
    tree (the C++ front end's data it makes itself) */
@@ -503,31 +500,28 @@ enum {
     AstCastVectorAddress, /* GNU vector rvalue -> pointer to its first lane (v[i] on an rvalue) */
 };
 
-enum {
-    AstNumberRadix = 1,
-    AstNumberEnumerator = 2,
-    AstNumberNotIce = 4,
-    AstNumberNotConstexpr = 8
-}; /* AST_NODE_NUMBER aux: spelled not in decimal; an enumerator's value */
-enum {
-    AstNodeFlagLvalue = 1,
-    AstNodeFlagBitfield = 2,
-    AstNodeFlagParenthesized = 4,
-    AstNodeFlagNullPointerConstant = 8,
-    AstNodeFlagError = 16,
-    AstNodeFlagFromMacro = 32,
-    AstNodeFlagBoundsChecked = 64,
-    AstNodeFlagOverflowReported = 128
-};
+inline constexpr int AstNumberRadix = 1;
+inline constexpr int AstNumberEnumerator = 2;
+inline constexpr int AstNumberNotIce = 4;
+/* AST_NODE_NUMBER aux: spelled not in decimal; an enumerator's value */
+inline constexpr int AstNumberNotConstexpr = 8;
+inline constexpr int AstNodeFlagLvalue = 1;
+inline constexpr int AstNodeFlagBitfield = 2;
+inline constexpr int AstNodeFlagParenthesized = 4;
+inline constexpr int AstNodeFlagNullPointerConstant = 8;
+inline constexpr int AstNodeFlagError = 16;
+inline constexpr int AstNodeFlagFromMacro = 32;
+inline constexpr int AstNodeFlagBoundsChecked = 64;
+inline constexpr int AstNodeFlagOverflowReported = 128;
 /* AST_NODE_FLAG_OVERFLOW_REPORTED: a constant subexpression overflowed (-Winteger-overflow given once) */
 /* AST_NODE_FLAG_BOUNDS_CHECKED: a[CONST] already checked (-Warray-bounds) */
 /* AST_NODE_FLAG_FROM_MACRO: the operator came from a macro expansion (no style warnings) */ /* AST_NODE_FLAG_ERROR: stands in for an expression already diagnosed (no follow-on errors) */
 
 /* AST_NODE_CALL aux: a return statement's musttail call, a tail call or an error */
-enum { AstCallMusttail = 1 };
+inline constexpr int AstCallMusttail = 1;
 
 /* AST_NODE_COMMA result facts, attached by semantic lowering. NaNs are permitted. */
-enum { AstNodeCommaFpNonnegative = 1 };
+inline constexpr int AstNodeCommaFpNonnegative = 1;
 
 /* flags of a function's body block: what #pragma STDC said in it (C11 7.12.2, 7.6.1) */
 /* FP_CONTRACT OFF, somewhere in the body */
@@ -571,7 +565,8 @@ inline int tls_model_parse(const char *m)
     return 0;
 }
 
-enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.h indices */
+/* generated libbuiltins.h indices */
+inline constexpr int CcDisabledBuiltinWords = 6;
 
 /*
  * The optimizations an option turns on or off, one row each: X(field, "NAME", LEVEL) is
@@ -625,11 +620,9 @@ struct Optimizations {
 #undef X
 };
 
-enum {
 #define X(field, name, level) +1
-    CcOptimizationCount = 0 CC_OPTIMIZATIONS(X)
+inline constexpr int CcOptimizationCount = 0 CC_OPTIMIZATIONS(X);
 #undef X
-};
 
 /* -fvir-ccmp=: which pairs of compares the condition merge joins (codegen/vir/condition-merge.cpp) */
 enum { CcCcmpSelect, CcCcmpAll, CcCcmpNone };

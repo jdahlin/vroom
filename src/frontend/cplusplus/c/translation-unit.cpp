@@ -517,7 +517,8 @@ void translation_unit_parse(Context *c)
     if (VSETJMP(r.jb))
         recovery_restore(
             c, &r,
-            CcRecoveryTopLevel); /* after a parse error: on with the next declaration */
+            RecoveryPlace::
+                TopLevel); /* after a parse error: on with the next declaration */
     for (;;) {
         if (c->dr_on) [[unlikely]]
             replay_region_close(

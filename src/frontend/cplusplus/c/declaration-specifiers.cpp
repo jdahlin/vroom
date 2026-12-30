@@ -273,7 +273,8 @@ static bool token_is_valid_after_declarator_identifier(const pp::Ptok *t)
 /* clang: signed/unsigned or long on a type that has none: "'void' cannot be signed or
    unsigned", "'long struct' is invalid"; returns CC_WIDTH_SIGN_DROP_SIGN / CC_WIDTH_SIGN_DROP_LONG for what to drop
    (on as the type without them).  No pointers: sgn and nlong stay in registers */
-enum { CcWidthSignDropSign = 1, CcWidthSignDropLong = 2 };
+static constexpr int CcWidthSignDropSign = 1;
+static constexpr int CcWidthSignDropLong = 2;
 static VNOINLINE VCOLD int
 declaration_specifiers_width_sign_report(Context *c, int sgn, int nlong, int kw,
                                          DeclarationSpecifiers *ds)

@@ -27,159 +27,160 @@ namespace cc
 
 /* ---------------- attributes ---------------- */
 
-enum {
-    CcAttributeNone,
-    CcAttributeInterrupt,
-    CcAttributeMsStruct,
-    CcAttributeAligned,
-    CcAttributePacked,
-    CcAttributeSection,
-    CcAttributeMode,
-    CcAttributeCleanup,
-    CcAttributeVccCatch,
-    CcAttributeAlias,
-    CcAttributeWeak,
-    CcAttributeUsed,
-    CcAttributeUnused,
-    CcAttributeNoreturn,
-    CcAttributeAlwaysInline,
-    CcAttributeNoinline,
-    CcAttributeGnuInline,
-    CcAttributeTransparentUnion,
-    CcAttributeVisibility,
-    CcAttributeConstructor,
-    CcAttributeDestructor,
-    CcAttributeImportModule, /* WebAssembly */
-    CcAttributeImportName,
-    CcAttributeExportName,
-    CcAttributeCountedBy,
-    CcAttributeVectorSize,
-    CcAttributeCold,
-    CcAttributeNonstring,
-    CcAttributeMayAlias,
-    CcAttributeWeakref,
-    CcAttributeNaked,
-    CcAttributeNocf,
-    CcAttributeError,
-    CcAttributeOverloadable,
-    CcAttributeEnableIf,
-    CcAttributePassObjectSize,
-    CcAttributeNoinstr,
-    CcAttributeTlsModel,
-    CcAttributeExtVector,
-    CcAttributeDeprecated,
-    CcAttributeWur,
-    CcAttributeNodiscard,
-    CcAttributeIfunc,
-    CcAttributeNonnull,
-    CcAttributeFormat,
-    CcAttributeFormatArg,
-    CcAttributePure,
-    CcAttributeConst,
-    CcAttributeUnavailable,
-    CcAttributeTarget,
-    CcAttributeReturnsTwice,
-    CcAttributeDisableTailCalls,
-    CcAttributeNotTailCalled,
-    CcAttributeOptnone,
-    CcAttributePreserveMost,
-    CcAttributePreserveAll,
-    CcAttributePreserveNone,
+enum class AttributeKind : uint8_t {
+    None,
+    Interrupt,
+    MsStruct,
+    Aligned,
+    Packed,
+    Section,
+    Mode,
+    Cleanup,
+    VccCatch,
+    Alias,
+    Weak,
+    Used,
+    Unused,
+    Noreturn,
+    AlwaysInline,
+    Noinline,
+    GnuInline,
+    TransparentUnion,
+    Visibility,
+    Constructor,
+    Destructor,
+    ImportModule, /* WebAssembly */
+    ImportName,
+    ExportName,
+    CountedBy,
+    VectorSize,
+    Cold,
+    Nonstring,
+    MayAlias,
+    Weakref,
+    Naked,
+    Nocf,
+    Error,
+    Overloadable,
+    EnableIf,
+    PassObjectSize,
+    Noinstr,
+    TlsModel,
+    ExtVector,
+    Deprecated,
+    Wur,
+    Nodiscard,
+    Ifunc,
+    Nonnull,
+    Format,
+    FormatArg,
+    Pure,
+    Const,
+    Unavailable,
+    Target,
+    ReturnsTwice,
+    DisableTailCalls,
+    NotTailCalled,
+    Optnone,
+    PreserveMost,
+    PreserveAll,
+    PreserveNone,
     /* from here on only where clang knows them for the target (cc_attribute_is_known): else "unknown attribute" */
-    CcAttributeGccStruct,
-    CcAttributeMsAbi,
-    CcAttributeSysvAbi,
-    CcAttributeDllimport,
-    CcAttributeDllexport,
-    CcAttributeCdecl,
-    CcAttributeStdcall,
-    CcAttributeFastcall,
-    CcAttributeThiscall,
-    CcAttributeVectorcall,
-    CcAttributePascal,
-    CcAttributeRegcall,
-    CcAttributeMusttail,
-    CcAttributeNodebug,
-    CcAttributeNoStackProtector,
-    CcAttributeAddressSpace,
-    CcAttributeCount
+    GccStruct,
+    MsAbi,
+    SysvAbi,
+    Dllimport,
+    Dllexport,
+    Cdecl,
+    Stdcall,
+    Fastcall,
+    Thiscall,
+    Vectorcall,
+    Pascal,
+    Regcall,
+    Musttail,
+    Nodebug,
+    NoStackProtector,
+    AddressSpace
 };
+static constexpr int CcAttributeCount =
+    static_cast<int>(AttributeKind::AddressSpace) + 1;
 
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 static constexpr auto attribute_names =
     common::indexed_table<const char *, CcAttributeCount>(
-        {{CcAttributeInterrupt, "interrupt"},
-         {CcAttributeMsStruct, "ms_struct"},
-         {CcAttributeAligned, "aligned"},
-         {CcAttributePacked, "packed"},
-         {CcAttributeSection, "section"},
-         {CcAttributeMode, "mode"},
-         {CcAttributeCleanup, "cleanup"},
-         {CcAttributeVccCatch, "vcc_catch"},
-         {CcAttributeAlias, "alias"},
-         {CcAttributeWeak, "weak"},
-         {CcAttributeUsed, "used"},
-         {CcAttributeUnused, "unused"},
-         {CcAttributeNoreturn, "noreturn"},
-         {CcAttributeAlwaysInline, "always_inline"},
-         {CcAttributeNoinline, "noinline"},
-         {CcAttributeGnuInline, "gnu_inline"},
-         {CcAttributeTransparentUnion, "transparent_union"},
-         {CcAttributeVisibility, "visibility"},
-         {CcAttributeConstructor, "constructor"},
-         {CcAttributeDestructor, "destructor"},
-         {CcAttributeCountedBy, "counted_by"},
-         {CcAttributeVectorSize, "vector_size"},
-         {CcAttributeCold, "cold"},
-         {CcAttributeNonstring, "nonstring"},
-         {CcAttributeMayAlias, "may_alias"},
-         {CcAttributeWeakref, "weakref"},
-         {CcAttributeNoinstr, "no_instrument_function"},
-         {CcAttributeNodebug, "nodebug"},
-         {CcAttributeNoStackProtector, "no_stack_protector"},
-         {CcAttributeAddressSpace, "address_space"},
-         {CcAttributeNaked, "naked"},
-         {CcAttributeNocf, "nocf_check"},
-         {CcAttributeError, "error"},
-         {CcAttributeOverloadable, "overloadable"},
-         {CcAttributeEnableIf, "enable_if"},
-         {CcAttributePassObjectSize, "pass_object_size"},
-         {CcAttributeTlsModel, "tls_model"},
-         {CcAttributeExtVector, "ext_vector_type"},
-         {CcAttributeTarget, "target"},
-         {CcAttributePure, "pure"},
-         {CcAttributeConst, "const"},
-         {CcAttributeUnavailable, "unavailable"},
-         {CcAttributeReturnsTwice, "returns_twice"},
-         {CcAttributeDisableTailCalls, "disable_tail_calls"},
-         {CcAttributeNotTailCalled, "not_tail_called"},
-         {CcAttributeOptnone, "optnone"},
-         {CcAttributePreserveMost, "preserve_most"},
-         {CcAttributePreserveAll, "preserve_all"},
-         {CcAttributePreserveNone, "preserve_none"},
-         {CcAttributeGccStruct, "gcc_struct"},
-         {CcAttributeMsAbi, "ms_abi"},
-         {CcAttributeSysvAbi, "sysv_abi"},
-         {CcAttributeDllimport, "dllimport"},
-         {CcAttributeDllexport, "dllexport"},
-         {CcAttributeCdecl, "cdecl"},
-         {CcAttributeStdcall, "stdcall"},
-         {CcAttributeFastcall, "fastcall"},
-         {CcAttributeThiscall, "thiscall"},
-         {CcAttributeVectorcall, "vectorcall"},
-         {CcAttributePascal, "pascal"},
-         {CcAttributeRegcall, "regcall"},
-         {CcAttributeImportModule, "import_module"},
-         {CcAttributeImportName, "import_name"},
-         {CcAttributeExportName, "export_name"},
-         {CcAttributeMusttail, "musttail"},
-         {CcAttributeDeprecated, "deprecated"},
-         {CcAttributeWur, "warn_unused_result"},
-         {CcAttributeNodiscard, "nodiscard"},
-         {CcAttributeIfunc, "ifunc"},
-         {CcAttributeNonnull, "nonnull"},
-         {CcAttributeFormat, "format"},
-         {CcAttributeFormatArg, "format_arg"}});
+        {{AttributeKind::Interrupt, "interrupt"},
+         {AttributeKind::MsStruct, "ms_struct"},
+         {AttributeKind::Aligned, "aligned"},
+         {AttributeKind::Packed, "packed"},
+         {AttributeKind::Section, "section"},
+         {AttributeKind::Mode, "mode"},
+         {AttributeKind::Cleanup, "cleanup"},
+         {AttributeKind::VccCatch, "vcc_catch"},
+         {AttributeKind::Alias, "alias"},
+         {AttributeKind::Weak, "weak"},
+         {AttributeKind::Used, "used"},
+         {AttributeKind::Unused, "unused"},
+         {AttributeKind::Noreturn, "noreturn"},
+         {AttributeKind::AlwaysInline, "always_inline"},
+         {AttributeKind::Noinline, "noinline"},
+         {AttributeKind::GnuInline, "gnu_inline"},
+         {AttributeKind::TransparentUnion, "transparent_union"},
+         {AttributeKind::Visibility, "visibility"},
+         {AttributeKind::Constructor, "constructor"},
+         {AttributeKind::Destructor, "destructor"},
+         {AttributeKind::CountedBy, "counted_by"},
+         {AttributeKind::VectorSize, "vector_size"},
+         {AttributeKind::Cold, "cold"},
+         {AttributeKind::Nonstring, "nonstring"},
+         {AttributeKind::MayAlias, "may_alias"},
+         {AttributeKind::Weakref, "weakref"},
+         {AttributeKind::Noinstr, "no_instrument_function"},
+         {AttributeKind::Nodebug, "nodebug"},
+         {AttributeKind::NoStackProtector, "no_stack_protector"},
+         {AttributeKind::AddressSpace, "address_space"},
+         {AttributeKind::Naked, "naked"},
+         {AttributeKind::Nocf, "nocf_check"},
+         {AttributeKind::Error, "error"},
+         {AttributeKind::Overloadable, "overloadable"},
+         {AttributeKind::EnableIf, "enable_if"},
+         {AttributeKind::PassObjectSize, "pass_object_size"},
+         {AttributeKind::TlsModel, "tls_model"},
+         {AttributeKind::ExtVector, "ext_vector_type"},
+         {AttributeKind::Target, "target"},
+         {AttributeKind::Pure, "pure"},
+         {AttributeKind::Const, "const"},
+         {AttributeKind::Unavailable, "unavailable"},
+         {AttributeKind::ReturnsTwice, "returns_twice"},
+         {AttributeKind::DisableTailCalls, "disable_tail_calls"},
+         {AttributeKind::NotTailCalled, "not_tail_called"},
+         {AttributeKind::Optnone, "optnone"},
+         {AttributeKind::PreserveMost, "preserve_most"},
+         {AttributeKind::PreserveAll, "preserve_all"},
+         {AttributeKind::PreserveNone, "preserve_none"},
+         {AttributeKind::GccStruct, "gcc_struct"},
+         {AttributeKind::MsAbi, "ms_abi"},
+         {AttributeKind::SysvAbi, "sysv_abi"},
+         {AttributeKind::Dllimport, "dllimport"},
+         {AttributeKind::Dllexport, "dllexport"},
+         {AttributeKind::Cdecl, "cdecl"},
+         {AttributeKind::Stdcall, "stdcall"},
+         {AttributeKind::Fastcall, "fastcall"},
+         {AttributeKind::Thiscall, "thiscall"},
+         {AttributeKind::Vectorcall, "vectorcall"},
+         {AttributeKind::Pascal, "pascal"},
+         {AttributeKind::Regcall, "regcall"},
+         {AttributeKind::ImportModule, "import_module"},
+         {AttributeKind::ImportName, "import_name"},
+         {AttributeKind::ExportName, "export_name"},
+         {AttributeKind::Musttail, "musttail"},
+         {AttributeKind::Deprecated, "deprecated"},
+         {AttributeKind::Wur, "warn_unused_result"},
+         {AttributeKind::Nodiscard, "nodiscard"},
+         {AttributeKind::Ifunc, "ifunc"},
+         {AttributeKind::Nonnull, "nonnull"},
+         {AttributeKind::Format, "format"},
+         {AttributeKind::FormatArg, "format_arg"}});
 
 static std::array<uint32_t *, CC_DIRECTORY_COUNT> attribute_directory;
 
@@ -214,14 +215,13 @@ void attribute_table_init()
     std::atomic_ref(done).store(true, std::memory_order_release);
 }
 
-static int attribute_lookup(uint32_t id)
+static AttributeKind attribute_lookup(uint32_t id)
 {
     uint32_t *pg = attribute_directory[id >> CC_DIRECTORY_BITS];
 
-    if (pg) {
-        return static_cast<int>(pg[id & (CC_DIRECTORY_PAGE - 1)]);
-    }
-    return 0;
+    if (!pg)
+        return AttributeKind::None;
+    return static_cast<AttributeKind>(pg[id & (CC_DIRECTORY_PAGE - 1)]);
 }
 
 uint32_t token_skip_balanced(Context *c)
@@ -400,10 +400,9 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
         }
         while (!token_is(c, close)) {
             pp::Ptok *t = tok(c);
-            int an = 0,
-                scope =
-                    std ? 0
-                        : -1; /* cc_attribute_scopes index; -1: GNU syntax */
+            AttributeKind an{};
+            int scope =
+                std ? 0 : -1; /* cc_attribute_scopes index; -1: GNU syntax */
             uint32_t loc = t->loc, sloc = t->loc, sid = 0, aid = 0;
 
             if (token_accept(c, lex::LexTokenComma))
@@ -484,23 +483,22 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
             aid = t->id; /* t is gone after next() */
             an = attribute_lookup(aid);
             /* cl's __declspec(align(N)) is __attribute__((aligned(N))) (predef.cpp's __declspec macro passes the name on) */
-            if (!an && c->o->microsoft_abi && port::intern_ents[aid].len == 5 &&
+            if (an == AttributeKind::None && c->o->microsoft_abi &&
+                port::intern_ents[aid].len == 5 &&
                 !memcmp(port::intern_ents[aid].s, "align", 5))
-                an = CcAttributeAligned;
-            if (!an && token_keyword(t) == KW_const)
-                an = CcAttributeNone;
+                an = AttributeKind::Aligned;
             const uint32_t tid =
                 t->id; /* t is the queue head: stale after next() */
 
-            if (an >= CcAttributeGccStruct &&
+            if (an >= AttributeKind::GccStruct &&
                 !attribute_is_known(
                     c, scope,
                     {port::intern_ents[tid].s, port::intern_ents[tid].len}))
-                an = cc::
-                    CcAttributeNone; /* (dllimport on Linux, ms_abi on arm64: clang's unknown attribute) */
+                an = AttributeKind::
+                    None; /* (dllimport on Linux, ms_abi on arm64: clang's unknown attribute) */
             next(c);
             switch (an) {
-            case CcAttributeAligned:
+            case AttributeKind::Aligned:
                 if (token_accept(c, lex::LexTokenLeftParen)) {
                     I128 v = 0;
 
@@ -516,34 +514,34 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                     a->aligned = 16;
                 }
                 continue;
-            case CcAttributeTarget: {
+            case AttributeKind::Target: {
                 token_expect(c, lex::LexTokenLeftParen, "'('");
                 uint32_t ts = attribute_string_parse(c, aid);
                 token_expect(c, lex::LexTokenRightParen, "')'");
                 x86_target_attribute_parse(c, a, ts, loc);
                 continue;
             }
-            case CcAttributeIfunc:
+            case AttributeKind::Ifunc:
                 if (c->o->target ==
                     pp::PpDarwin) /* (its alias would be the resolver) */
                     report_error(c, loc,
                                  "attribute 'ifunc' is not supported for "
                                  "this target");
                 a->ifunc = 1;
-                an = CcAttributeAlias;
+                an = AttributeKind::Alias;
                 [[fallthrough]];
-            case CcAttributeSection:
-            case CcAttributeAlias:
-            case CcAttributeVisibility:
-            case CcAttributeImportModule:
-            case CcAttributeImportName:
-            case CcAttributeExportName:
+            case AttributeKind::Section:
+            case AttributeKind::Alias:
+            case AttributeKind::Visibility:
+            case AttributeKind::ImportModule:
+            case AttributeKind::ImportName:
+            case AttributeKind::ExportName:
                 token_expect(c, lex::LexTokenLeftParen, "'('");
                 {
                     uint32_t sloc2 = tok(c)->loc;
                     uint32_t s = attribute_string_parse(c, aid);
 
-                    if (an == CcAttributeSection &&
+                    if (an == AttributeKind::Section &&
                         c->o->target == pp::PpDarwin && s &&
                         !strchr(c->strs[s - 1].s, ','))
                         report_error(
@@ -552,15 +550,15 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                             "this target: "
                             "mach-o section specifier requires a segment and "
                             "section separated by a comma");
-                    if (an == CcAttributeSection)
+                    if (an == AttributeKind::Section)
                         a->section = s;
-                    else if (an == CcAttributeAlias)
+                    else if (an == AttributeKind::Alias)
                         a->alias = s;
-                    else if (an == CcAttributeImportModule)
+                    else if (an == AttributeKind::ImportModule)
                         a->import_module = s;
-                    else if (an == CcAttributeImportName)
+                    else if (an == AttributeKind::ImportName)
                         a->import_name = s;
-                    else if (an == CcAttributeExportName) {
+                    else if (an == AttributeKind::ExportName) {
                         a->export_name = s;
                         a->used = 1; /* (as clang) */
                     } else
@@ -568,7 +566,7 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 }
                 token_expect(c, lex::LexTokenRightParen, "')'");
                 continue;
-            case CcAttributeTlsModel: {
+            case AttributeKind::TlsModel: {
                 if (!token_accept(c, lex::LexTokenLeftParen)) {
                     report_error(c, loc,
                                  "'tls_model' attribute takes one argument");
@@ -605,14 +603,14 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 token_expect(c, lex::LexTokenRightParen, "')'");
                 continue;
             }
-            case CcAttributeMode:
+            case AttributeKind::Mode:
                 token_expect(c, lex::LexTokenLeftParen, "'('");
                 if (token_is(c, lex::LexTokenIdentifier))
                     a->mode = tok(c)->id;
                 next(c);
                 token_expect(c, lex::LexTokenRightParen, "')'");
                 continue;
-            case CcAttributeCleanup:
+            case AttributeKind::Cleanup:
                 token_expect(c, lex::LexTokenLeftParen, "'('");
                 if (token_is(c, lex::LexTokenIdentifier)) {
                     uint32_t s = symbol_lookup(c, tok(c)->id);
@@ -629,7 +627,7 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 next(c);
                 token_expect(c, lex::LexTokenRightParen, "')'");
                 continue;
-            case CcAttributeVccCatch: {
+            case AttributeKind::VccCatch: {
                 /* vcc_catch(exception, type, &&label, ...): a try block's catch scope (doc/PLAN-vir-eh.md E3), the
                    test hook for ast_builder_try: the scope of the variable this is on; an unwinding exception
                    whose type matches `type` (a _ZTI symbol, 0: any) continues at the label with the exception
@@ -662,14 +660,14 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 ast_builder_exceptions_ready(c, true);
                 continue;
             }
-            case CcAttributeCountedBy:
+            case AttributeKind::CountedBy:
                 token_expect(c, lex::LexTokenLeftParen, "'('");
                 if (token_is(c, lex::LexTokenIdentifier))
                     a->counted_by = tok(c)->id;
                 next(c);
                 token_expect(c, lex::LexTokenRightParen, "')'");
                 continue;
-            case CcAttributeMusttail:
+            case AttributeKind::Musttail:
                 if (scope == 1) { /* gnu::musttail: unknown to clang */
                     report_warning(c, "unknown-attributes", true, {}, loc, {},
                                    {},
@@ -684,16 +682,16 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 }
                 a->musttail = loc;
                 continue;
-            case CcAttributePure:
-            case CcAttributeConst: /* (-Wunused-value: a discarded call) */
+            case AttributeKind::Pure:
+            case AttributeKind::Const: /* (-Wunused-value: a discarded call) */
             {
-                if (an == CcAttributePure) {
+                if (an == AttributeKind::Pure) {
                     a->pure = 1;
                 } else {
                     a->pure = 2;
                 }
             } break;
-            case CcAttributeAddressSpace: {
+            case AttributeKind::AddressSpace: {
                 I128 space = 0;
 
                 token_expect(c, lex::LexTokenLeftParen, "'('");
@@ -708,7 +706,7 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                                  static_cast<int>(space));
                 continue;
             }
-            case CcAttributeVectorSize: {
+            case AttributeKind::VectorSize: {
                 I128 v = 0;
 
                 token_expect(c, lex::LexTokenLeftParen, "'('");
@@ -721,12 +719,12 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                     a->vecsize = static_cast<uint32_t>(v);
                 continue;
             }
-            case cc::
-                CcAttributeDeprecated: /* deprecated or deprecated("msg"[, "replacement"]) */
-            case cc::
-                CcAttributeUnavailable: /* unavailable or unavailable("msg") */
+            case cc::AttributeKind::
+                Deprecated: /* deprecated or deprecated("msg"[, "replacement"]) */
+            case cc::AttributeKind::
+                Unavailable: /* unavailable or unavailable("msg") */
                 a->depr = loc, a->deprmsg = 0,
-                a->unavail = an == CcAttributeUnavailable;
+                a->unavail = an == AttributeKind::Unavailable;
                 if (token_is(c, lex::LexTokenLeftParen) &&
                     token_kind_is_string(token_peek(c, 1)->kind)) {
                     next(c);
@@ -738,10 +736,10 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                     token_expect(c, lex::LexTokenRightParen, "')'");
                 }
                 break;
-            case CcAttributeWur:
+            case AttributeKind::Wur:
                 a->wur = 1;
                 break;
-            case CcAttributeNonnull: /* nonnull or nonnull(i, ...) */
+            case AttributeKind::Nonnull: /* nonnull or nonnull(i, ...) */
                 if (!token_accept(c, lex::LexTokenLeftParen)) {
                     a->nonnull |= 1;
                     continue;
@@ -761,8 +759,8 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 }
                 token_expect(c, lex::LexTokenRightParen, "')'");
                 continue;
-            case cc::
-                CcAttributeFormatArg: { /* format_arg(i): the call returns its i-th argument's format */
+            case cc::AttributeKind::
+                FormatArg: { /* format_arg(i): the call returns its i-th argument's format */
                 I128 v = 0;
 
                 token_expect(c, lex::LexTokenLeftParen, "'('");
@@ -775,8 +773,8 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 }
                 continue;
             }
-            case cc::
-                CcAttributeFormat: { /* format(archetype, fmt, first): printf checked by -Wformat */
+            case cc::AttributeKind::
+                Format: { /* format(archetype, fmt, first): printf checked by -Wformat */
                 uint32_t arch = 0;
                 I128 fi = 0, fa = 0;
 
@@ -806,11 +804,11 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 }
                 continue;
             }
-            case CcAttributeNodiscard:
+            case AttributeKind::Nodiscard:
                 a->wur = 2;
                 break;
-            case cc::
-                CcAttributeExtVector: { /* ext_vector_type(AST_NODE): AST_NODE elements (typedefs only) */
+            case cc::AttributeKind::
+                ExtVector: { /* ext_vector_type(AST_NODE): AST_NODE elements (typedefs only) */
                 I128 v = 0;
 
                 token_expect(c, lex::LexTokenLeftParen, "'('");
@@ -822,41 +820,44 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                     a->extvec = static_cast<uint32_t>(v);
                 continue;
             }
-            case CcAttributeMsStruct:
-            case CcAttributeGccStruct:
-                if (an == CcAttributeMsStruct ? a->gcc_struct : a->ms_struct) {
-                    report_error(
-                        c, loc, "'%s' and '%s' attributes are not compatible",
-                        an == CcAttributeMsStruct ? "ms_struct" : "gcc_struct",
-                        an == CcAttributeMsStruct ? "gcc_struct" : "ms_struct");
+            case AttributeKind::MsStruct:
+            case AttributeKind::GccStruct:
+                if (an == AttributeKind::MsStruct ? a->gcc_struct
+                                                  : a->ms_struct) {
+                    report_error(c, loc,
+                                 "'%s' and '%s' attributes are not compatible",
+                                 an == AttributeKind::MsStruct ? "ms_struct"
+                                                               : "gcc_struct",
+                                 an == AttributeKind::MsStruct ? "gcc_struct"
+                                                               : "ms_struct");
                     report_note(c,
-                                an == CcAttributeMsStruct ? a->gcc_struct
-                                                          : a->ms_struct,
+                                an == AttributeKind::MsStruct ? a->gcc_struct
+                                                              : a->ms_struct,
                                 "conflicting attribute is here");
-                } else if (an == CcAttributeMsStruct) {
+                } else if (an == AttributeKind::MsStruct) {
                     a->ms_struct = loc;
                 } else {
                     a->gcc_struct = loc;
                 }
                 break;
-            case CcAttributeMsAbi:
-            case CcAttributeSysvAbi:
-                a->fnabi = an == CcAttributeMsAbi ? CcFnabiMs : CcFnabiSysv,
+            case AttributeKind::MsAbi:
+            case AttributeKind::SysvAbi:
+                a->fnabi = an == AttributeKind::MsAbi ? CcFnabiMs : CcFnabiSysv,
                 a->fnabi_loc = loc;
                 break;
-            case CcAttributeDllimport:
+            case AttributeKind::Dllimport:
                 if (a->dll != CcDllexport)
                     a->dll = CcDllimport;
                 break; /* (dllexport wins, as clang) */
-            case CcAttributeDllexport:
+            case AttributeKind::Dllexport:
                 a->dll = CcDllexport;
                 break;
-            case CcAttributeStdcall:
-            case CcAttributeFastcall:
-            case CcAttributeThiscall:
-            case CcAttributePascal:
+            case AttributeKind::Stdcall:
+            case AttributeKind::Fastcall:
+            case AttributeKind::Thiscall:
+            case AttributeKind::Pascal:
                 /* x86-64: 32-bit conventions; Windows ignores all but pascal silently (clang) */
-                if (an == CcAttributePascal || !target_is_windows(c)) {
+                if (an == AttributeKind::Pascal || !target_is_windows(c)) {
                     const port::Vident *nm = &port::intern_ents[tid];
                     diag::Span r = {.b = loc,
                                     .e = pp::token_end_find(c->p, loc)};
@@ -868,97 +869,97 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                                    static_cast<int>(nm->len), nm->s);
                 }
                 break;
-            case CcAttributeCdecl:
-            case CcAttributeVectorcall:
-            case CcAttributeRegcall:
+            case AttributeKind::Cdecl:
+            case AttributeKind::Vectorcall:
+            case AttributeKind::Regcall:
                 break; /* x86-64: the target's own convention */
-            case CcAttributePacked:
+            case AttributeKind::Packed:
                 a->packed = 1;
                 break;
-            case CcAttributeWeak:
+            case AttributeKind::Weak:
                 a->weak = 1;
                 break;
-            case CcAttributeUsed:
+            case AttributeKind::Used:
                 a->used = 1;
                 a->flags |= CcAttributeFlagUsed;
                 break;
-            case CcAttributeUnused:
+            case AttributeKind::Unused:
                 a->unused = 1;
                 break;
-            case CcAttributeNoreturn:
+            case AttributeKind::Noreturn:
                 a->noreturn = 1;
                 break;
-            case CcAttributeAlwaysInline:
+            case AttributeKind::AlwaysInline:
                 a->always_inline = 1;
                 break;
-            case CcAttributeInterrupt:
+            case AttributeKind::Interrupt:
                 a->interrupt = 1;
                 a->noinline = 1;
                 break;
-            case CcAttributeNoinline:
+            case AttributeKind::Noinline:
                 a->noinline = 1;
                 break;
-            case CcAttributePreserveMost:
-            case CcAttributePreserveAll:
+            case AttributeKind::PreserveMost:
+            case AttributeKind::PreserveAll:
                 if (target_is_windows(c)) {
                     report_error(c, loc,
                                  "'%s' is not supported for this target",
                                  attribute_names[static_cast<size_t>(an)]);
-                } else if (an == CcAttributePreserveAll) {
+                } else if (an == AttributeKind::PreserveAll) {
                     a->preserve = AstPreserveAll;
                 } else if (a->preserve != AstPreserveAll) {
                     a->preserve = AstPreserveMost;
                 }
                 break;
-            case CcAttributePreserveNone:
+            case AttributeKind::PreserveNone:
                 /* its arguments travel in other registers: a call or a
                    definition compiled as the C convention's is wrong */
                 report_error(c, loc, "'preserve_none' is not supported");
                 break;
-            case CcAttributeNoinstr:
+            case AttributeKind::Noinstr:
                 a->noinstr = 1;
                 break;
-            case CcAttributeNodebug:
+            case AttributeKind::Nodebug:
                 a->flags |= CcAttributeFlagNodebug;
                 break;
-            case CcAttributeNoStackProtector:
+            case AttributeKind::NoStackProtector:
                 a->flags |= CcAttributeFlagNoStackProtector;
                 break;
-            case CcAttributeReturnsTwice:
+            case AttributeKind::ReturnsTwice:
                 a->flags |= CcAttributeFlagTailReturnsTwice;
                 break;
-            case CcAttributeDisableTailCalls:
+            case AttributeKind::DisableTailCalls:
                 a->flags |= CcAttributeFlagTailDisable;
                 break;
-            case CcAttributeNotTailCalled:
+            case AttributeKind::NotTailCalled:
                 a->flags |= CcAttributeFlagTailNotCalled;
                 break;
-            case CcAttributeOptnone:
+            case AttributeKind::Optnone:
                 a->flags |= CcAttributeFlagOptnone;
                 break;
-            case CcAttributeNaked: /* (clang inlines none either) */
+            case AttributeKind::Naked: /* (clang inlines none either) */
                 a->flags |= CcAttributeFlagNaked;
                 a->noinline = 1;
                 break;
-            case CcAttributeOverloadable:
+            case AttributeKind::Overloadable:
                 a->overloadable = 1;
                 break;
-            case cc::
-                CcAttributePassObjectSize: /* as enable_if for ranking: glibc's fortify wrappers have precedence */
-            case cc::
-                CcAttributeEnableIf: /* its arguments are skipped below; only the count ranks overloads */
+            case cc::AttributeKind::
+                PassObjectSize: /* as enable_if for ranking: glibc's fortify wrappers have precedence */
+            case cc::AttributeKind::
+                EnableIf: /* its arguments are skipped below; only the count ranks overloads */
                 if (a->enable_if < 255)
                     a->enable_if++;
                 break;
-            case CcAttributeGnuInline:
+            case AttributeKind::GnuInline:
                 a->gnu_inline = 1;
                 break;
-            case CcAttributeTransparentUnion:
+            case AttributeKind::TransparentUnion:
                 a->transparent = 1;
                 break;
-            case CcAttributeConstructor:
-            case CcAttributeDestructor:
-                if (an == CcAttributeConstructor)
+            case AttributeKind::Constructor:
+            case AttributeKind::Destructor:
+                if (an == AttributeKind::Constructor)
                     a->constructor = 1;
                 else
                     a->destructor = 1;
@@ -971,25 +972,25 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                     token_expect(c, lex::LexTokenRightParen, "')'");
                     if (v < 0 || v > 65535)
                         report_error(c, loc, "'%s' priority out of range",
-                                     an == CcAttributeConstructor
+                                     an == AttributeKind::Constructor
                                          ? "constructor"
                                          : "destructor");
                     else
                         a->prio = static_cast<uint16_t>(v);
                 }
                 continue;
-            case CcAttributeCold:
+            case AttributeKind::Cold:
                 a->cold = 1;
                 break;
-            case CcAttributeNonstring:
+            case AttributeKind::Nonstring:
                 a->nonstring = 1;
                 break;
-            case CcAttributeMayAlias:
+            case AttributeKind::MayAlias:
                 a->may_alias = 1;
                 c->may_alias_count++;
                 break;
-            case cc::
-                CcAttributeError: /* a call left after folding is a build error */
+            case cc::AttributeKind::
+                Error: /* a call left after folding is a build error */
                 a->error_fn = 1;
                 if (token_is(c, lex::LexTokenLeftParen) &&
                     token_kind_is_string(token_peek(c, 1)->kind)) {
@@ -1007,7 +1008,7 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
 
                 if (token_is(c, lex::LexTokenLeftParen))
                     end = token_skip_balanced(c);
-                if (an == CcAttributeNone &&
+                if (an == AttributeKind::None &&
                     !attribute_is_known(c, scope, {nm->s, nm->len})) {
                     /* [[gnu::x]]: from the scope, printed as gnu:: (also for __gnu__::) */
                     const char *sp =
