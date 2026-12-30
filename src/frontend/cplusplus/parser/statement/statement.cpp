@@ -291,9 +291,7 @@ NodeIndex Parser::statement()
         auto n = statement_attempt(again);
         without_semicolon = 0;
         if (n) {
-            diagnostics.issue(failed_with.id,
-                              tokens.location(failed_with.at - 1))
-                << failed_with.expected << failed_with.subclause;
+            report(failed_with, failed_with.at - 1);
             return *n;
         }
     }
@@ -330,8 +328,7 @@ NodeIndex Parser::statement()
             << "';' or '}' to end the statement" << "stmt.pre";
         return n;
     }
-    diagnostics.issue(failed_with.id, tokens.location(failed_with.at))
-        << failed_with.expected << failed_with.subclause;
+    report(failed_with, failed_with.at);
     return n;
 }
 

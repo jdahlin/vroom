@@ -321,10 +321,10 @@ const char *const warning_group_pedantic[] = {"pedantic", nullptr};
 
 /* every flag cc_extension_is_enabled is asked about, and every group they are in: whether any can be on */
 static const auto extension_flags = std::to_array<const char *const>(
-    {"c23-extensions", "c2y-extensions", "extra-semi",
-     "gnu-conditional-omitted-operand", "gnu-compound-literal-initializer",
-     "gnu-empty-struct", "gnu-label-as-value", "gnu-pointer-arith",
-     "gnu-statement-expression",
+    {"c23-extensions", "c2y-extensions", "delimited-escape-sequence-extension",
+     "extra-semi", "gnu-conditional-omitted-operand",
+     "gnu-compound-literal-initializer", "gnu-empty-struct",
+     "gnu-label-as-value", "gnu-pointer-arith", "gnu-statement-expression",
      "gnu-statement-expression-from-macro-expansion",
      "language-extension-token", "pedantic", "pointer-arith",
      "zero-length-array", nullptr});

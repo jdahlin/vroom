@@ -48,8 +48,8 @@ namespace
  * ones for a decimal-literal without u, without the signed ones with u.
  */
 FundamentalType first_type_in_list(const ImplementationDefinedBehavior &b,
-                                   const Lexer::PpNumberAnalysis &a,
-                                   uint64_t value, bool *represented)
+                                   const lex::NumberSpelling &a, uint64_t value,
+                                   bool *represented)
 {
     static constexpr auto types = std::to_array<FundamentalType>({
         FundamentalType::Int,
@@ -85,30 +85,14 @@ FundamentalType first_type_in_list(const ImplementationDefinedBehavior &b,
 
 } // namespace
 
-void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
+void Lexer::convert_integer_literal(const lex::NumberSpelling &a, Token &out)
 {
     SourceLocation at = out.location;
 
-    /* [lex.icon]/1: "the sequence of binary-digits, octal-digits, digits,
-       or hexadecimal-digits is interpreted as a base N integer as shown in
-       table Table 7; the lexically first digit of the sequence of digits is
-       the most significant."  [lex.icon]/1 Note 1: "The prefix and any
-       optional separating single quotes are ignored when determining the
-       value."  [lex.icon]/2: "The hexadecimal-digits a through f and A
-       through F have decimal values ten through fifteen." */
     /* the value in 128 bits: wide enough for every integer type and the
        widest bit-precise type here */
-    common::UInt128 value = 0;
     bool beyond_128_bits = false;
-    for (size_t i = a.digits_begin; i < a.suffix_begin; i++) {
-        auto c = static_cast<unsigned char>(a.spelling[i]);
-        if (c == '\'')
-            continue;
-        const auto digit = static_cast<unsigned>(common::hex_digit_value(c));
-        if (value > (~static_cast<common::UInt128>(0) - digit) / a.base)
-            beyond_128_bits = true;
-        value = value * a.base + digit;
-    }
+    common::UInt128 value = a.integer(&beyond_128_bits);
     unsigned value_bits = 0;
     for (common::UInt128 v = value; v; v >>= 1)
         value_bits++;

@@ -10,7 +10,10 @@ module;
 #include <string.h>
 #include "common/attributes.h"
 #include "common/literal.h"
+#include "common/softfloat.h"
+#include "common/utf8.h"
 #include "frontend/lex/keywords.h"
+#include "frontend/lex/literal.h"
 #include "port/stack-guard.h"
 
 module cc;
@@ -42,47 +45,196 @@ literal_integer_type(cc::Context *c, uint64_t v, int l, bool u, bool dec)
         return cc::type_basic(cc::AstTypeUnsignedLong);
     if (!u && v <= INT64_MAX)
         return cc::type_basic(cc::AstTypeLongLong);
-    if (l <= 1 && !cc::long_is_4_bytes(c)) {
-        return cc::type_basic(cc::AstTypeUnsignedLong);
-    }
     return cc::type_basic(cc::AstTypeUnsignedLongLong);
 }
 
-static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
-                                          const char *s, size_t n);
+static lex::LiteralDialect literal_dialect(const cc::Context *c)
+{
+    return {.microsoft_suffixes = c->o->ms_extensions != 0,
+            .universal_names_of_basic_characters = c->o->std == 23};
+}
 
-/* a constant; the GNU suffix i (or j) makes it imaginary: 0 + v i */
+/* what lex::read_number and lex::read_character found in the literal t */
+static VNOINLINE VCOLD void
+literal_findings_report(cc::Context *c, const pp::Ptok *t,
+                        const lex::LiteralFindings &findings)
+{
+    using lex::LiteralProblem;
+
+    for (const lex::LiteralFinding &finding : findings) {
+        /* a spliced or expanded spelling has no direct offset in the source */
+        uint32_t loc = t->loc;
+        if (finding.at &&
+            !(t->flags & (static_cast<unsigned>(lex::LexTokenFlagSpliced) |
+                          static_cast<unsigned>(pp::PpTokenFlagFromMacro)))) {
+            loc += finding.at;
+            /* (the lexer leaves u8 out of the spelling) */
+            if (t->kind == lex::LexTokenUtf8Character && t->s[0] == '\'')
+                loc += 2;
+        }
+        const std::string_view text = finding.text();
+        const int n = static_cast<int>(text.size());
+        const char *s = text.data();
+        const bool other = finding.choice != 0;
+
+        switch (finding.problem) {
+        case LiteralProblem::SeparatorNotBetweenDigits:
+            if (other)
+                cc::report_error(
+                    c, loc,
+                    "digit separator cannot appear at end of digit sequence");
+            else
+                cc::report_error(
+                    c, loc,
+                    "digit separator cannot appear at start of digit sequence");
+            break;
+        case LiteralProblem::InvalidDigit: {
+            static constexpr auto bases =
+                std::to_array<const char *>({"decimal", "octal", "binary"});
+            cc::report_error(c, loc, "invalid digit '%c' in %s constant", *s,
+                             bases[finding.choice]);
+            break;
+        }
+        case LiteralProblem::ExponentHasNoDigits:
+            cc::report_error(c, loc, "exponent has no digits");
+            break;
+        case LiteralProblem::HexadecimalRequires:
+            if (other)
+                cc::report_error(
+                    c, loc,
+                    "hexadecimal floating constant requires a significand");
+            else
+                cc::report_error(
+                    c, loc,
+                    "hexadecimal floating constant requires an exponent");
+            break;
+        case LiteralProblem::HexadecimalFloating:
+            break;
+        case LiteralProblem::BinaryLiteral:
+            if (c->o->std != 23)
+                cc::report_extension(
+                    c, "c23-extensions", cc::warning_group_pedantic, loc,
+                    "binary integer literals are a C23 extension");
+            break;
+        case LiteralProblem::OctalPrefix:
+            cc::report_extension(c, "c2y-extensions",
+                                 cc::warning_group_pedantic, loc,
+                                 "octal integer literals are a C2y extension");
+            break;
+        case LiteralProblem::InvalidSuffix:
+            if (other)
+                cc::report_error(
+                    c, loc, "invalid suffix '%.*s' on floating constant", n, s);
+            else
+                cc::report_error(
+                    c, loc, "invalid suffix '%.*s' on integer constant", n, s);
+            break;
+        case LiteralProblem::UniversalNameInvalid:
+            cc::report_error(c, loc, "invalid universal character");
+            break;
+        case LiteralProblem::UniversalNameBasic:
+            if (finding.error)
+                cc::report_error(c, loc,
+                                 "character '%c' cannot be specified by a "
+                                 "universal character name",
+                                 *s);
+            break;
+        case LiteralProblem::UniversalNameControl:
+            if (finding.error)
+                cc::report_error(
+                    c, loc,
+                    "universal character name refers to a control character");
+            break;
+        case LiteralProblem::UniversalNameIncomplete:
+            cc::report_error(c, loc, "incomplete universal character name");
+            break;
+        case LiteralProblem::NoHexadecimalDigits:
+            cc::report_error(c, loc, "\\%c used with no following hex digits",
+                             *s);
+            break;
+        case LiteralProblem::NonstandardEscape:
+            cc::report_extension(c, "pedantic", cc::warning_group_pedantic, loc,
+                                 "use of non-standard escape character '\\%c'",
+                                 *s);
+            break;
+        case LiteralProblem::UnknownEscape:
+            cc::report_warning(c, "unknown-escape-sequence", true, nullptr, loc,
+                               nullptr, 0, nullptr, 0,
+                               "unknown escape sequence '\\%c'", *s);
+            break;
+        case LiteralProblem::MissingBrace:
+            cc::report_error(c, loc,
+                             "expected '{' after '\\%c' escape sequence", *s);
+            break;
+        case LiteralProblem::UnclosedEscape:
+            cc::report_error(c, loc, "expected '}'");
+            break;
+        case LiteralProblem::EmptyEscape:
+            cc::report_error(c, loc,
+                             "delimited escape sequence cannot be empty");
+            break;
+        case LiteralProblem::InvalidEscapeDigit:
+            cc::report_error(c, loc, "invalid digit '%c' in escape sequence",
+                             *s);
+            break;
+        case LiteralProblem::DelimitedEscape:
+            cc::report_extension(c, "delimited-escape-sequence-extension",
+                                 cc::warning_group_pedantic, loc,
+                                 "%s escape sequences are a %s extension",
+                                 other ? "named" : "delimited",
+                                 other ? "Clang" : "C2y");
+            break;
+        case LiteralProblem::UnknownName:
+            cc::report_error(
+                c, loc, "'%.*s' is not a valid Unicode character name", n, s);
+            break;
+        case LiteralProblem::EscapeTooLarge:
+            if (other)
+                cc::report_error(c, loc, "octal escape sequence out of range");
+            else
+                cc::report_error(c, loc, "hex escape sequence out of range");
+            break;
+        }
+    }
+}
+
+static uint32_t literal_floating_build(cc::Context *c, const pp::Ptok *t,
+                                       const lex::NumberSpelling &number);
+static uint32_t literal_integer_build(cc::Context *c, const pp::Ptok *t,
+                                      const lex::NumberSpelling &number);
+
+/* a constant that is not a plain integer; the GNU suffix i (or j) makes it
+   imaginary: 0 + v i */
 static VNOINLINE uint32_t literal_number_parse_slow(cc::Context *c,
                                                     const pp::Ptok *t)
 {
     char *tmp = VALLOCA(char, t->len + 1);
     size_t n = 0;
     const char *s = pp::token_spell(t, tmp, &n);
-    char *joined = VALLOCA(char, n + 1);
-    size_t m = 0;
 
-    /* digit separators (1'000) do not take part in the value */
-    for (size_t i = 0; i < n; i++)
-        if (s[i] != '\'')
-            joined[m++] = s[i];
-    joined[m] = 0;
-    s = joined;
-    n = m;
-
-    for (size_t k = n; k > 0 && strchr("fFlLuUiIjJ", s[k - 1]); k--) {
-        if (strchr("iIjJ", s[k - 1])) {
-            char *b = VALLOCA(char, n);
-            uint32_t v = 0;
-
-            memcpy(b, s, k - 1);
-            memcpy(b + k - 1, s + k, n - k);
-            v = cc::literal_number_parse_text(c, t, b, n - 1);
-            return cc::complex_node_new(
-                c, cc::type_complex(c, cc::node_at(c, v)->ty),
-                cc::lowering_zero(c, cc::node_at(c, v)->ty, t->loc), v, t->loc);
-        }
-    }
-    return cc::literal_number_parse_text(c, t, s, n);
+    if (s != tmp)
+        memcpy(tmp, s, n);
+    tmp[n] = 0;
+    lex::NumberSpelling number;
+    lex::LiteralFindings findings;
+    bool read = lex::read_number(tmp, n, literal_dialect(c), number, findings);
+    if (findings.count)
+        cc::literal_findings_report(c, t, findings);
+    if (!read)
+        return cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt),
+                                    t->loc);
+    uint32_t v = 0;
+    if (number.floating)
+        v = cc::literal_floating_build(c, t, number);
+    else
+        v = cc::literal_integer_build(c, t, number);
+    if (!number.imaginary)
+        return v;
+    cc::report_extension(c, "c2y-extensions", cc::warning_group_pedantic,
+                         t->loc, "imaginary constants are a C2y extension");
+    return cc::complex_node_new(
+        c, cc::type_complex(c, cc::node_at(c, v)->ty),
+        cc::lowering_zero(c, cc::node_at(c, v)->ty, t->loc), v, t->loc);
 }
 
 /* -Wliteral-range: a constant that rounds to infinity, or to zero although a digit is not 0 */
@@ -111,31 +263,18 @@ literal_range_warn(cc::Context *c, const pp::Ptok *t, const char *s, size_t k,
         if (!nz)
             return;
     }
-    if (kd == cc::AstTypeFloat16) {
-        if (big) {
-            lim = "6.5504E+4";
-        } else {
-            lim = "5.96046E-8";
-        }
-    } else if (kd == cc::AstTypeFloat) {
-        if (big) {
-            lim = "3.40282347E+38";
-        } else {
-            lim = "1.40129846E-45";
-        }
-    } else if (q) {
-        if (big) {
-            lim = "1.18973149535723176508575932662800702E+4932";
-        } else {
-            lim = "6.47517511943802511092443895822764655E-4966";
-        }
-    } else {
-        if (big) {
-            lim = "1.7976931348623157E+308";
-        } else {
-            lim = "4.9406564584124654E-324";
-        }
-    }
+    if (kd == cc::AstTypeFloat16)
+        lim = big ? "65504" : "5.9605E-8";
+    else if (kd == cc::AstTypeFloat)
+        lim = big ? "3.40282347E+38" : "1.40129846E-45";
+    else if (q && cc::float_precision_bits(c, ty) == VSOFTFLOAT_X87_80)
+        lim = big ? "1.18973149535723176502E+4932"
+                  : "3.64519953188247460253E-4951";
+    else if (q)
+        lim = big ? "1.18973149535723176508575932662800702E+4932"
+                  : "6.47517511943802511092443895822764655E-4966";
+    else
+        lim = big ? "1.7976931348623157E+308" : "4.9406564584124654E-324";
     d = cc::report_warning_begin(
         c, "literal-range", true, nullptr, t->loc,
         "magnitude of floating-point constant too %s for type '%s'; %s is %s",
@@ -160,183 +299,105 @@ literal_range_warn(cc::Context *c, const pp::Ptok *t, const char *s, size_t k,
     diag::record_emit(pp::diagnostics(c->p), d);
 }
 
-static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
-                                          const char *s, size_t n)
+static uint32_t literal_floating_build(cc::Context *c, const pp::Ptok *t,
+                                       const lex::NumberSpelling &number)
 {
-    size_t i = 0;
-    unsigned base = 10;
-    U128 v = 0;
-    bool over = false, over128 = false, u = false, isf = false, wb = false;
-    int l = 0;
+    /* without the separators and the suffix */
+    char *s = VALLOCA(char, number.suffix_begin + 1);
+    size_t k = 0;
+    for (size_t i = 0; i < number.suffix_begin; i++)
+        if (number.spelling[i] != '\'')
+            s[k++] = number.spelling[i];
+    s[k] = 0;
 
-    /* floating? */
-    if (n > 1 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
-        for (size_t k = 2; k < n; k++)
-            if (s[k] == '.' || s[k] == 'p' || s[k] == 'P')
-                isf = true;
-    } else {
-        for (auto entry : common::vspan(s, n))
-            if (entry == '.' || entry == 'e' || entry == 'E')
-                isf = true;
+    if (number.float16_suffix) {
+        uint16_t h = common::softfloat_to_half(common::softfloat_parse(s, k));
+        cc::AstQualifiedType ty = cc::type_basic(cc::AstTypeFloat16);
+
+        if ((h & 0x7fff) == 0x7c00 || !(h & 0x7fff))
+            cc::literal_range_warn(c, t, s, k, ty, (h & 0x7fff) == 0x7c00);
+        return cc::node_float_new(c, common::h_to_d(h), ty, t->loc);
     }
-    if (isf) {
-        size_t k = n;
-        cc::AstQualifiedType ty = cc::type_basic(cc::AstTypeDouble);
-        double d = 0.0;
+    int kind = cc::AstTypeDouble;
+    if (number.float_suffix)
+        kind = cc::AstTypeFloat;
+    else if (number.quad_suffix && cc::target_is_x86_64(c))
+        kind = cc::AstTypeFloat128; /* binary128 long double elsewhere */
+    else if (number.quad_suffix || number.long_suffix)
+        kind = cc::AstTypeLongDouble;
+    cc::AstQualifiedType ty = cc::type_basic(kind);
+    if (cc::type_is_float128(c, ty)) {
+        U128 q = common::softfloat_parse_with_precision(
+            s, k, cc::float_precision_bits(c, ty));
+        unsigned ex = static_cast<unsigned>(q >> 112) & 0x7fff;
 
-        if (k >= 3 && (s[k - 3] | 32) == 'f' && s[k - 2] == '1' &&
-            s[k - 1] == '6') {
-            uint16_t h =
-                common::softfloat_to_half(common::softfloat_parse(s, k - 3));
-
-            ty = cc::type_basic(cc::AstTypeFloat16);
-            if ((h & 0x7fff) == 0x7c00 || !(h & 0x7fff))
-                cc::literal_range_warn(c, t, s, k - 3, ty,
-                                       (h & 0x7fff) == 0x7c00);
-            return cc::node_float_new(c, common::h_to_d(h), ty, t->loc);
-        }
-        while (k > 0 &&
-               (s[k - 1] == 'f' || s[k - 1] == 'F' || s[k - 1] == 'l' ||
-                s[k - 1] == 'L' || s[k - 1] == 'q' || s[k - 1] == 'Q'))
-            k--;
-        if (k < n && (s[k] == 'f' || s[k] == 'F'))
-            ty = cc::type_basic(cc::AstTypeFloat);
-        else if (
-            k < n &&
-            (s[k] == 'q' ||
-             s[k] ==
-                 'Q')) /* __float128 (x86-64; binary128 long double elsewhere) */
-            ty =
-                cc::type_basic(cc::target_is_x86_64(c) ? cc::AstTypeFloat128
-                                                       : cc::AstTypeLongDouble);
-        else if (k < n)
-            ty = cc::type_basic(cc::AstTypeLongDouble);
-        if (cc::type_is_float128(c, ty)) {
-            U128 q = common::softfloat_parse_with_precision(
-                s, k, cc::float_precision_bits(c, ty));
-            unsigned ex = static_cast<unsigned>(q >> 112) & 0x7fff;
-
-            if (ex == 0x7fff || !(q << 1)) [[unlikely]]
-                cc::literal_range_warn(c, t, s, k, ty, ex == 0x7fff);
-            return cc::node_float128_new(c, q, ty, t->loc);
-        }
-        char *text = VALLOCA(char, k + 1); /* s is not NUL terminated */
-        memcpy(text, s, k);
-        text[k] = 0;
-        d = cc::type_kind(c, ty) == cc::AstTypeFloat
-                ? static_cast<double>(strtof(text, nullptr))
-                : strtod(text, nullptr); /* one rounding */
-        if (isinf(d) || d == 0) [[unlikely]]
-            cc::literal_range_warn(c, t, s, k, ty, isinf(d));
-        return cc::node_float_new(c, d, ty, t->loc);
+        if (ex == 0x7fff || !(q << 1)) [[unlikely]]
+            cc::literal_range_warn(c, t, s, k, ty, ex == 0x7fff);
+        return cc::node_float128_new(c, q, ty, t->loc);
     }
-    if (n > 1 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
-        base = 16, i = 2;
-    else if (n > 1 && s[0] == '0' && (s[1] == 'b' || s[1] == 'B')) {
-        base = 2, i = 2;
+    double d = 0.0; /* one rounding */
+    if (kind == cc::AstTypeFloat)
+        d = static_cast<double>(strtof(s, nullptr));
+    else
+        d = strtod(s, nullptr);
+    if (isinf(d) || d == 0) [[unlikely]]
+        cc::literal_range_warn(c, t, s, k, ty, isinf(d));
+    return cc::node_float_new(c, d, ty, t->loc);
+}
+
+static uint32_t literal_integer_build(cc::Context *c, const pp::Ptok *t,
+                                      const lex::NumberSpelling &number)
+{
+    bool beyond_128_bits = false, u = number.unsigned_suffix;
+    U128 v = number.integer(&beyond_128_bits);
+    auto low = static_cast<uint64_t>(v);
+
+    if (number.size_suffix)
+        cc::report_error(c, t->loc,
+                         "'size_t' suffix for literals is a C++23 feature");
+    if (number.bit_precise_suffix) {
         if (c->o->std != 23)
-            cc::report_extension(c, "c23-extensions",
-                                 cc::warning_group_pedantic, t->loc,
-                                 "binary integer literals are a C23 extension");
-    } else if (s[0] == '0')
-        base = 8;
-    for (; i < n; i++) {
-        char ch = s[i];
-
-        if (ch == '\'')
-            continue;
-        const auto d = static_cast<unsigned>(common::hex_digit_value(ch));
-        if (d > 9 && (base != 16 || d > 15))
-            break;
-        if (d >= base) {
-            const char *selected = nullptr;
-            if (base == 8) {
-                selected = "octal";
-            } else {
-                selected = "binary";
-            }
-            cc::report_error(c, t->loc, "invalid digit '%c' in %s constant", ch,
-                             selected);
-            break;
-        }
-        if (v > (UINT64_MAX - d) / base)
-            over = true;
-        if (v > (~static_cast<U128>(0) - d) / base)
-            over128 = true;
-        v = v * base + d;
-    }
-    size_t suffix = i;
-    for (; i < n; i++) {
-        char ch = s[i];
-
-        if ((ch == 'w' && i + 1 < n && s[i + 1] == 'b') ||
-            (ch == 'W' && i + 1 < n && s[i + 1] == 'B')) {
-            if (wb || l)
-                cc::report_error(
-                    c, t->loc,
-                    "invalid suffix on bit-precise integer constant");
-            wb = true;
-            i++;
-        } else if (ch == 'u' || ch == 'U')
-            u = true;
-        else if (ch == 'l' || ch == 'L')
-            l++;
-        else {
-            cc::report_error(c, t->loc,
-                             "invalid suffix '%.*s' on integer constant",
-                             static_cast<int>(n - i), s + i);
-            break;
-        }
-    }
-    if (wb) {
-        size_t selected_2 = 0;
-        if (u) {
-            selected_2 = 3u;
-        } else {
-            selected_2 = 2u;
-        }
-        if (n - suffix != selected_2)
-            cc::report_error(c, t->loc,
-                             "invalid suffix on bit-precise integer constant");
-        unsigned bits = 0;
-        if (v >> 64) {
+            cc::report_warning(c, "c23-extensions", true, nullptr, t->loc,
+                               nullptr, 0, nullptr, 0,
+                               "'_BitInt' suffix for literals is a C23 "
+                               "extension");
+        unsigned bits = 1;
+        if (v >> 64)
             bits = static_cast<unsigned>(
                 64 + std::bit_width(static_cast<uint64_t>(v >> 64)));
-        } else if (v) {
-            bits =
-                static_cast<unsigned>(std::bit_width(static_cast<uint64_t>(v)));
-        } else {
-            bits = 1;
-        }
-
+        else if (v)
+            bits = static_cast<unsigned>(std::bit_width(low));
         bits += !u;
-        if (bits > 128 || over128)
-            return cc::bitint_literal_parse(c, s, suffix, base, u, t->loc);
+        if (bits > 128 || beyond_128_bits)
+            return cc::bitint_literal_parse(c, number.spelling,
+                                            number.suffix_begin, number.base, u,
+                                            t->loc);
         return cc::node_integer_new(c, static_cast<I128>(v),
                                     cc::type_bitint(c, bits, u), t->loc);
     }
-    if (over)
+    int l = number.long_suffix;
+    if (number.long_long_suffix)
+        l = 2;
+    if (beyond_128_bits || v >> 64) {
         cc::report_error(
             c, t->loc,
             "integer literal is too large to be represented in any "
             "integer type");
-    {
-        uint64_t magnitude = 0;
-        if (v > UINT64_MAX) {
-            magnitude = UINT64_MAX;
-        } else {
-            magnitude = static_cast<uint64_t>(v);
-        }
-        uint32_t r = cc::node_integer_new(
-            c, static_cast<I128>(v),
-            cc::literal_integer_type(c, magnitude, l, u, base == 10), t->loc);
-
-        cc::node_at(c, r)->aux =
-            base != 10
-                ? cc::AstNumberRadix
-                : 0; /* spelled with a leading 0 (-Wconstant-conversion) */
-        return r;
+        low = UINT64_MAX;
+    } else if (number.base == 10 && !u && low > INT64_MAX) {
+        cc::report_warning(c, "implicitly-unsigned-literal", true, nullptr,
+                           t->loc, nullptr, 0, nullptr, 0,
+                           "integer literal is too large to be represented in "
+                           "a signed integer type, interpreting as unsigned");
+        u = true;
+        l = 2;
     }
+    uint32_t r = cc::node_integer_new(
+        c, static_cast<I128>(v),
+        cc::literal_integer_type(c, low, l, u, number.base == 10), t->loc);
+    if (number.base != 10) /* (-Wconstant-conversion) */
+        cc::node_at(c, r)->aux = cc::AstNumberRadix;
+    return r;
 }
 
 /* the common case: a clean decimal or hex integer with an optional u/l suffix */
@@ -382,7 +443,7 @@ uint32_t literal_number_parse(cc::Context *c, const pp::Ptok *t)
     for (; s < e; s++) {
         if ((*s | 32) == 'u' && !u)
             u = true;
-        else if ((*s | 32) == 'l' && l < 2)
+        else if ((*s | 32) == 'l' && (!l || (l == 1 && s[-1] == *s)))
             l++;
         else
             return cc::literal_number_parse_slow(
@@ -393,6 +454,8 @@ uint32_t literal_number_parse(cc::Context *c, const pp::Ptok *t)
         if (!l && !u && v <= INT32_MAX) {
             ty = cc::type_basic(cc::AstTypeInt);
         } else {
+            if (dec && !u && v > INT64_MAX) [[unlikely]]
+                return cc::literal_number_parse_slow(c, t);
             ty = cc::literal_integer_type(c, v, l, u, dec);
         }
         uint32_t r = cc::node_new(c, cc::AstNodeNumber, ty, t->loc);
@@ -406,147 +469,43 @@ uint32_t literal_number_parse(cc::Context *c, const pp::Ptok *t)
     }
 }
 
-/* one (possibly multi-byte UTF-8) escape or character of a literal */
-static uint32_t literal_character_parse(cc::Context *c, const char **ps,
-                                        const char *e, const pp::Ptok *t,
-                                        int kind, bool *wide_ok)
+/* the character at s[*i] of the literal t, spelled s[0, n); its encoding's code
+   units have `size` bytes */
+static lex::LiteralCharacter literal_character_read(cc::Context *c,
+                                                    const pp::Ptok *t,
+                                                    const char *s, size_t n,
+                                                    size_t *i, int size)
 {
-    const auto *s = reinterpret_cast<const unsigned char *>(*ps);
-    uint32_t v = 0;
+    uint32_t largest = UINT32_MAX;
+    if (size < 4)
+        largest = (1u << (8 * size)) - 1;
+    lex::LiteralFindings findings;
+    lex::LiteralCharacter character =
+        lex::read_character(s, n, i, largest, literal_dialect(c), findings);
+    if (findings.count)
+        cc::literal_findings_report(c, t, findings);
+    return character;
+}
 
-    *wide_ok = true;
-    if (*s != '\\') {
-        if (*s < 0x80) {
-            *ps = reinterpret_cast<const char *>(s) + 1;
-            return *s;
-        }
-        /* UTF-8: decode (narrow literals store the bytes as they are) */
-        *wide_ok = false;
-        *ps = reinterpret_cast<const char *>(s) + 1;
-        return *s;
+/* a character's code units of `size` bytes at `out`, and their bytes */
+static size_t literal_character_encode(const lex::LiteralCharacter &character,
+                                       int size, char *out)
+{
+    if (size == 1) {
+        if (character.is_code_point)
+            return common::utf8_encode(character.value,
+                                       reinterpret_cast<unsigned char *>(out));
+        *out = static_cast<char>(character.value);
+        return 1;
     }
-    s++;
-    switch (*s) {
-    case 'n':
-        v = '\n';
-        s++;
-        break;
-    case 't':
-        v = '\t';
-        s++;
-        break;
-    case 'r':
-        v = '\r';
-        s++;
-        break;
-    case 'a':
-        v = 7;
-        s++;
-        break;
-    case 'b':
-        v = 8;
-        s++;
-        break;
-    case 'f':
-        v = 12;
-        s++;
-        break;
-    case 'v':
-        v = 11;
-        s++;
-        break;
-    case 'e':
-    case 'E':
-        v = 27;
-        s++;
-        break;
-    case '\\':
-    case '\'':
-    case '"':
-    case '?':
-        v = *s++;
-        break;
-    case 'x': {
-        uint32_t limit = 0;
-        if (kind == lex::LexTokenUtf16Character ||
-            kind == lex::LexTokenUtf16String) {
-            limit = 0xffffu;
-        } else if ((kind == lex::LexTokenWideCharacter ||
-                    kind == lex::LexTokenWideString)) {
-            if (c->o->short_wchar) {
-                limit = 0xffffu;
-            } else {
-                limit = UINT32_MAX;
-            }
-        } else if ((kind == lex::LexTokenUtf32Character ||
-                    kind == lex::LexTokenUtf32String)) {
-            limit = UINT32_MAX;
-        } else {
-            limit = 0xffu;
-        }
-        bool overflow = false;
-
-        s++;
-        v = 0;
-        while (reinterpret_cast<const char *>(s) < e &&
-               common::hex_digit_value(*s) >= 0) {
-            auto digit = static_cast<uint32_t>(common::hex_digit_value(*s));
-
-            overflow |= v > (limit - digit) / 16;
-            v = v * 16 + digit;
-            s++;
-        }
-        if (overflow) {
-            uint32_t loc = t->loc;
-
-            if (!(t->flags & (static_cast<unsigned>(lex::LexTokenFlagSpliced) |
-                              static_cast<unsigned>(pp::PpTokenFlagFromMacro))))
-                loc += static_cast<uint32_t>(*ps - (e + 1 - t->len)) +
-                       (t->kind == lex::LexTokenUtf8Character && t->s[0] == '\''
-                            ? 2
-                            : 0);
-            cc::report_error(c, loc, "hex escape sequence out of range");
-        }
-        break;
+    if (size == 2) {
+        std::array<uint16_t, 2> units;
+        size_t n = 2 * common::utf16_encode(character.value, units.data());
+        memcpy(out, units.data(), n);
+        return n;
     }
-    case 'u':
-    case 'U': {
-        int nd = 0;
-        if (*s == 'u') {
-            nd = 4;
-        } else {
-            nd = 8;
-        }
-
-        s++;
-        v = 0;
-        for (int k = 0; k < nd && reinterpret_cast<const char *>(s) < e;
-             k++, s++)
-            v = v * 16 + static_cast<uint32_t>(common::hex_digit_value(*s));
-        *wide_ok = false; /* caller encodes */
-        *ps = reinterpret_cast<const char *>(s);
-        return v | 0x80000000u; /* marks a code point */
-    }
-    default:
-        if (*s >= '0' && *s <= '7') {
-            v = 0;
-            for (int k = 0; k < 3 && *s >= '0' && *s <= '7'; k++, s++)
-                v = v * 8 + static_cast<uint32_t>(*s - '0');
-        } else {
-            uint32_t loc = t->loc;
-
-            /* Spliced or expanded spelling has no direct byte offset in the source. */
-            if (!(t->flags & (static_cast<unsigned>(lex::LexTokenFlagSpliced) |
-                              static_cast<unsigned>(pp::PpTokenFlagFromMacro))))
-                loc += static_cast<uint32_t>(*ps - t->s);
-            cc::report_warning(c, "unknown-escape-sequence", true, nullptr, loc,
-                               nullptr, 0, nullptr, 0,
-                               "unknown escape sequence '\\%c'", *s);
-            v = *s++;
-        }
-    }
-    *ps = reinterpret_cast<const char *>(s);
-    return v;
+    memcpy(out, &character.value, 4);
+    return 4;
 }
 
 static int literal_element_size(int kind, int target)
@@ -571,33 +530,20 @@ static int literal_element_size(int kind, int target)
     }
 }
 
-static size_t literal_utf8_encode(uint32_t cp, char *o)
-{
-    if (cp < 0x80) {
-        o[0] = static_cast<char>(cp);
-        return 1;
-    }
-    if (cp < 0x800) {
-        o[0] = static_cast<char>(0xC0 | cp >> 6);
-        o[1] = static_cast<char>(0x80 | (cp & 63));
-        return 2;
-    }
-    if (cp < 0x10000) {
-        o[0] = static_cast<char>(0xE0 | cp >> 12);
-        o[1] = static_cast<char>(0x80 | ((cp >> 6) & 63));
-        o[2] = static_cast<char>(0x80 | (cp & 63));
-        return 3;
-    }
-    o[0] = static_cast<char>(0xF0 | cp >> 18);
-    o[1] = static_cast<char>(0x80 | ((cp >> 12) & 63));
-    o[2] = static_cast<char>(0x80 | ((cp >> 6) & 63));
-    o[3] = static_cast<char>(0x80 | (cp & 63));
-    return 4;
-}
-
 bool token_kind_is_string(int k)
 {
     return k >= lex::LexTokenString && k <= lex::LexTokenUtf32String;
+}
+
+/* a character of a literal with a prefix that is not UTF-8 */
+static void literal_encoding_report(cc::Context *c, const pp::Ptok *t)
+{
+    if (cc::token_kind_is_string(t->kind))
+        cc::report_error(c, t->loc,
+                         "illegal character encoding in string literal");
+    else
+        cc::report_error(c, t->loc,
+                         "illegal character encoding in character literal");
 }
 
 /* adjacent string literals -> one AST_NODE_STRING of type char[AST_NODE] (or wide) */
@@ -681,58 +627,29 @@ uint32_t literal_string_build(cc::Context *c,
             }
             const char *b = open ? open + 1 : e, *end = e - dl - 1;
 
-            for (const char *p = b; p < end;) {
-                uint32_t v = static_cast<unsigned char>(*p++);
-
-                if (esz > 1 && v >= 0x80) {
-                    int more = 0;
-                    if (v >= 0xF0) {
-                        more = 3;
-                    } else if (v >= 0xE0) {
-                        more = 2;
-                    } else if (v >= 0xC0) {
-                        more = 1;
-                    } else {
-                        more = 0;
-                    }
-
-                    if (more == 3) {
-                        v &= 7;
-                    } else if (more == 2) {
-                        v &= 15;
-                    } else if (more == 1) {
-                        v &= 31;
-                    } else {
-                        v &= 0xff;
-                    }
-                    for (int k = 0; k < more && p < end; k++, p++)
-                        v = v << 6 | (static_cast<unsigned char>(*p) & 63);
+            if (esz == 1) {
+                memcpy(buf + n, b, static_cast<size_t>(end - b));
+                n += static_cast<size_t>(end - b);
+                b = end;
+            }
+            while (b < end) {
+                lex::LiteralCharacter character = {
+                    .value = static_cast<unsigned char>(*b)};
+                uint32_t length = common::utf8_decode(
+                    reinterpret_cast<const unsigned char *>(b),
+                    static_cast<uint32_t>(end - b), &character.value);
+                if (!length) {
+                    literal_encoding_report(c, t);
+                    length = 1;
                 }
-                if (esz == 1)
-                    buf[n++] = static_cast<char>(v);
-                else if (esz == 2 && v >= 0x10000) {
-                    auto hi = static_cast<uint16_t>(0xD800 +
-                                                    ((v - 0x10000) >> 10)),
-                         lo = static_cast<uint16_t>(0xDC00 +
-                                                    ((v - 0x10000) & 0x3ff));
-
-                    memcpy(buf + n, &hi, 2), n += 2;
-                    memcpy(buf + n, &lo, 2), n += 2;
-                } else if (esz == 2) {
-                    auto w = static_cast<uint16_t>(v);
-
-                    memcpy(buf + n, &w, 2), n += 2;
-                } else
-                    memcpy(buf + n, &v, 4), n += 4;
+                b += length;
+                n += literal_character_encode(character, esz, buf + n);
             }
             free(tmp);
             continue;
         }
         s++;
         while (s < e) {
-            bool ok = false;
-            uint32_t v = 0;
-
             if (esz == 1) {
                 const char *q = static_cast<const char *>(
                     memchr(s, '\\', static_cast<size_t>(e - s)));
@@ -745,60 +662,13 @@ uint32_t literal_string_build(cc::Context *c,
                 if (s == e)
                     break;
             }
-            v = cc::literal_character_parse(c, &s, e, t, kind, &ok);
-            if (esz == 1) {
-                if (!ok && (v & 0x80000000u))
-                    n += cc::literal_utf8_encode(v & 0x7fffffffu, buf + n);
-                else
-                    buf[n++] = static_cast<char>(v);
-            } else {
-                if (!ok && !(v & 0x80000000u)) {
-                    /* UTF-8 sequence in a wide literal: decode */
-                    const unsigned char *u =
-                        reinterpret_cast<const unsigned char *>(s) - 1;
-                    uint32_t cp = *u;
-                    int more = 0;
-                    if (cp >= 0xF0) {
-                        more = 3;
-                    } else if (cp >= 0xE0) {
-                        more = 2;
-                    } else if (cp >= 0xC0) {
-                        more = 1;
-                    } else {
-                        more = 0;
-                    }
-
-                    if (more == 3) {
-                        cp &= 7;
-                    } else if (more == 2) {
-                        cp &= 15;
-                    } else if (more == 1) {
-                        cp &= 31;
-                    } else {
-                        cp &= 0xff;
-                    }
-                    for (int k = 0; k < more && s < e; k++, s++)
-                        cp = cp << 6 | (static_cast<unsigned char>(*s) & 63);
-                    v = cp;
-                }
-                if (!ok)
-                    v &= 0x7fffffffu;
-                if (esz == 2 && v >= 0x10000) {
-                    auto hi = static_cast<uint16_t>(0xD800 +
-                                                    ((v - 0x10000) >> 10)),
-                         lo = static_cast<uint16_t>(0xDC00 +
-                                                    ((v - 0x10000) & 0x3ff));
-
-                    memcpy(buf + n, &hi, 2), n += 2;
-                    memcpy(buf + n, &lo, 2), n += 2;
-                } else if (esz == 2) {
-                    auto w = static_cast<uint16_t>(v);
-
-                    memcpy(buf + n, &w, 2), n += 2;
-                } else {
-                    memcpy(buf + n, &v, 4), n += 4;
-                }
-            }
+            auto at = static_cast<size_t>(s - spelling);
+            lex::LiteralCharacter character = literal_character_read(
+                c, t, spelling, static_cast<size_t>(e - spelling), &at, esz);
+            s = spelling + at;
+            if (character.invalid_encoding)
+                literal_encoding_report(c, t);
+            n += literal_character_encode(character, esz, buf + n);
         }
         free(tmp);
     }
@@ -845,64 +715,40 @@ I128 literal_character_value(cc::Context *c, const pp::Ptok *t,
     int kind = t->kind;
     I128 v = 0;
     int nch = 0;
+    bool wrong = false;
     cc::AstQualifiedType ty = cc::type_basic(cc::AstTypeInt);
+    const int size = cc::literal_element_size(kind, c->o->short_wchar);
+    /* the largest character: one code unit, of ASCII for UTF-8 */
+    uint32_t largest = 0x7f;
+    if (size == 2)
+        largest = 0xffff;
+    else if (size == 4)
+        largest = 0x10ffff;
+    auto end = static_cast<size_t>(e - s);
+    size_t at = 0;
 
-    while (*s != '\'')
-        s++;
-    s++;
-    while (s < e) {
-        bool ok = false;
-        uint32_t x = cc::literal_character_parse(c, &s, e, t, kind, &ok);
+    while (s[at] != '\'')
+        at++;
+    at++;
+    while (at < end) {
+        lex::LiteralCharacter character =
+            literal_character_read(c, t, s, end, &at, size);
 
-        if (kind == lex::LexTokenCharacter) {
-            if (!ok && (x & 0x80000000u)) {
-                std::array<char, 4> u;
-                size_t k = cc::literal_utf8_encode(x & 0x7fffffffu, u.data());
-
-                for (auto entry : common::vspan(u.data(), k))
-                    v = (v << 8) | static_cast<unsigned char>(entry), nch++;
-                continue;
-            }
-            v = (v << 8) | (x & 0xff);
-            nch++;
-        } else {
-            if (!ok && !(x & 0x80000000u)) {
-                const unsigned char *u =
-                    reinterpret_cast<const unsigned char *>(s) - 1;
-                uint32_t cp = *u;
-                int more = 0;
-                if (cp >= 0xF0) {
-                    more = 3;
-                } else if (cp >= 0xE0) {
-                    more = 2;
-                } else if (cp >= 0xC0) {
-                    more = 1;
-                } else {
-                    more = 0;
-                }
-
-                if (more == 3) {
-                    cp &= 7;
-                } else if (more == 2) {
-                    cp &= 15;
-                } else if (more == 1) {
-                    cp &= 31;
-                } else {
-                    cp &= 0xff;
-                }
-                for (int k = 0; k < more && s < e; k++, s++)
-                    cp = cp << 6 | (static_cast<unsigned char>(*s) & 63);
-                x = cp;
-            }
-            if (ok) {
-                v = static_cast<I128>(x);
-            } else {
-                v = static_cast<I128>(x & 0x7fffffffu);
-            }
-            nch++;
-        }
+        wrong |= character.error;
+        if (character.invalid_encoding && kind != lex::LexTokenCharacter)
+            literal_encoding_report(c, t);
+        else if (character.is_code_point && !character.error &&
+                 character.value > largest)
+            cc::report_error(c, t->loc,
+                             "character too large for enclosing character "
+                             "literal type");
+        if (kind == lex::LexTokenCharacter)
+            v = (v << 8) | (character.value & 0xff);
+        else
+            v = static_cast<I128>(character.value);
+        nch++;
     }
-    if (nch > 1) [[unlikely]] {
+    if (nch > 1 && !wrong) [[unlikely]] {
         if (kind == lex::LexTokenCharacter) {
             /* clang: 4 characters are -Wfour-char-constants (off); more is too long as well */
             if (nch != 4)

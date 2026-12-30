@@ -123,6 +123,7 @@ struct DiagnosticsSuppressedIf {
 
 /* ---- [lex.ppnumber] --------------------------------------------------- */
 
+lex::LiteralDialect literal_dialect(const ImplementationDefinedBehavior &b);
 bool is_valid_ud_suffix(const ImplementationDefinedBehavior &b,
                               const char *s, size_t n);
 

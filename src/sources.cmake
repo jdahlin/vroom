@@ -31,7 +31,7 @@ if(CMAKE_HOST_WIN32)
   list(APPEND port_SRC port/windows/directory.cpp)
 endif()
 set(LIB_SRC ${common_SRC} ${port_SRC})
-set(LEX_SRC frontend/lex/character-names.cpp frontend/lex/lex.cpp frontend/lex/keywords.cpp)
+set(LEX_SRC frontend/lex/character-names.cpp frontend/lex/lex.cpp frontend/lex/literal.cpp frontend/lex/keywords.cpp)
 set(PP_SRC frontend/pp/dircache.cpp)
 # the C++ modules: DIR/NAME.cppm, the interface unit of the module NAME, and its partitions DIR/PARTITION.cppm,
 # what is imported before what imports it

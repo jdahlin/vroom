@@ -38,6 +38,12 @@ both languages have not gone up.
 | Complex constants (`common/complex-arithmetic.h`) | -184 |
 | Attribute names, nine lists (`frontend/attribute-names.h`) | -4,709 |
 | Feature queries, four tables (`frontend/pp/feature-answers.h`), and warning groups, two lists (`frontend/diagnostic-groups.h`) | -6,050 |
+| Literals: the parts of a number and the characters of a literal (`frontend/lex/literal.h`) | +185, with the 48 wrong or missing diagnostics and forms of C below |
+
+Of 101 literals, C answered 49 differently from clang before the literal step
+and one after it: no error for `1.0lf`, `'\x'` or `'\777'`, and `0o17`,
+`'\x{41}'` and `'\N{...}'` refused.  The plain integer and the plain bytes of a
+string stay inline in C.
 
 ## Left
 
@@ -47,7 +53,6 @@ Sizes are the lines of C / C++ on the subject, not what a merge saves.
 |---|---|---|
 | C++'s own `__has_builtin` rows | 0 / 773 | into `feature-answers.h`, where the answer does not depend on the mode |
 | Constant evaluation | 4,742 / 13,369 | the arithmetic below the values, after `builtin-fold.h`: conversions, floating-point folds |
-| Literals | 968 / 2,010 | escapes, suffixes and ranges; the plain decimal integer stays inline in C |
 | Builtin rules | 9,597 / 10,176 | names and signatures already have one generator; memory orders and operand classes as columns of it |
 | Record layout | 474 / 1,704 | C's structs and bit-fields are the C++ layout without bases; measure first |
 | Initializers | 1,299 / 6,042 | probably not: mostly each front end's types |
