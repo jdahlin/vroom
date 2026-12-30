@@ -1,4 +1,4 @@
-// The baseline's features count only where a function has them itself.
+/* rust-fail-flags: --target=x86_64-unknown-linux-gnu */ // The baseline's features count only where a function has them itself.
 use std::arch::x86_64::*;
 
 fn plain() -> __m128i {
