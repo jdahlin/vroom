@@ -2920,6 +2920,17 @@ void Lowering::pass_parameter(Expression argument, const CallShape &shape,
             object_size_argument(argument, taken.object_size, b), Scalar::U64));
 }
 
+/* the object an argument is made in: one whose address is passed may have to
+   be aligned past its type (Windows x64's vectors under 16 bytes) */
+Value Lowering::argument_object(Type type, const Passed &p, FunctionBuilder &b)
+{
+    const ObjectLayout layout = *context.layout(type);
+    uint32_t alignment = layout.alignment;
+    if (p.passing.kind == Passing::Kind::Memory)
+        alignment = std::max<uint32_t>(alignment, p.passing.align);
+    return block_slot(layout.size, alignment, type, b);
+}
+
 /* [expr.call]/7: a parameter of type `type` initialized with `argument`: its
    value, or the pieces or the address of an object made for it */
 void Lowering::pass_argument(Expression argument, Type type, const Passed &p,
@@ -2938,7 +2949,7 @@ void Lowering::pass_argument(Expression argument, Type type, const Passed &p,
         forward_argument(argument, type, p, arguments, b);
         return;
     }
-    Value object = temporary(type, b);
+    Value object = argument_object(type, p, b);
     initialize_object(argument, object, false, b);
     /* [abi:non-trivial-parameters]: destroyed by the caller, at the end of
        the full-expression */
@@ -2985,6 +2996,13 @@ void Lowering::forward_argument(Expression argument, Type type, const Passed &p,
     if (p.by_address) {
         arguments.append(b.to_piece(object, Scalar::Ptr));
         return;
+    }
+    if (const ObjectLayout layout = *context.layout(type);
+        p.passing.kind == Passing::Kind::Memory &&
+        p.passing.align > layout.alignment) {
+        Value copy = argument_object(type, p, b);
+        b.copy(copy, p.passing.align, object, layout.alignment, layout.size);
+        object = copy;
     }
     append_pieces(object, type, p, arguments, b);
 }

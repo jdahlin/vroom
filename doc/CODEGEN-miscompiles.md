@@ -3180,3 +3180,16 @@ Template:
 - **Fix and test**: `virbuild_result_lane_registers`, the rule `_Bool` vectors of three lanes had.  The test fails without it.
 - **Class**: a calling convention checked only against itself.
 - **Structure**: one table of the conventions for both front ends (C has its own beside `PassingRules`).
+
+### 2026-12-31 C++ passes small vectors of integers in general registers on Windows x64
+- **Symptom**: an `int __attribute__((ext_vector_type(2)))`, and any of 2, 4 or 8 bytes with several lanes, was an argument and a
+  result in a general register; clang takes the address of a copy aligned to 16 bytes, and returns it in `xmm0`.  Every level;
+  two files of vcc's agreed with each other.  (Those of floating lanes were refused.)
+- **Reduced**: `test/asm-shape/x64-windows-small-vectors.cpp`; found by linking vcc's and clang's halves of a program when the
+  nightly's `small-vector-arguments` was refused.
+- **Root cause**: the rule for a class of at most 8 bytes, the bits in an integer, was taken for vectors; LLVM widens the vector
+  to 16 bytes and passes that.
+- **Why nothing caught it**: as for the three entries above.
+- **Fix and test**: `PassingRules::vector`, and `Lowering::argument_object`, which aligns the copy.  The test fails without it.
+- **Class**: a calling convention checked only against itself.
+- **Structure**: a run test that links halves of two compilers' making, with the other's object checked in (open).

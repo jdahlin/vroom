@@ -282,6 +282,8 @@ class Lowering
     bool destroyed_by_callee(Type type) const;
     /* ... which a call after the arguments made since `mark` does */
     void hand_over(uint32_t mark, codegen::gen::FunctionBuilder &b);
+    codegen::gen::Value argument_object(Type type, const Passed &p,
+                                        codegen::gen::FunctionBuilder &b);
     void pass_argument(Expression argument, Type type, const Passed &p,
                        OwnedArray<codegen::gen::Value> &arguments,
                        codegen::gen::FunctionBuilder &b);

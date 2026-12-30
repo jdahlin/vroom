@@ -531,8 +531,14 @@ void MicrosoftTables::Builder::functions(const SubobjectPlace &at,
     }
     OwnedArray<VirtualMember> members;
     in_order(at, members);
-    for (const VirtualMember &member : members)
+    for (const VirtualMember &member : members) {
+        /* [impl.clang]: an immediate function, which nothing calls through
+           the table, has no slot (a destructor is none, [dcl.constexpr]/2) */
+        if (member.function &&
+            member.function->constexpr_kind() == ConstexprKind::Consteval)
+            continue;
         function(member);
+    }
 }
 
 void MicrosoftTables::Builder::function(const VirtualMember &member)

@@ -432,16 +432,28 @@ bool PassingRules::vector(const VectorShape &of, bool result,
         return true;
     }
     if (microsoft) {
-        /* (of 16 bytes or more an argument is by the address of a copy as
-           any other, a result in xmm0, a wider one through a pointer; 8 or
-           less, of integers, is one integer register: the bits of a small
-           class.  clang splits a vector of __int128 into 64-bit registers:
-           not yet) */
+        /* [impl.clang]: an argument is by the address of a copy, of 16-byte
+           alignment at least, a result in xmm0, a wider one through a
+           pointer; one lane is passed as its scalar.  (clang splits a vector
+           of __int128 and one of three integers into registers: the first
+           not yet, the second in one integer register here) */
         if (of.lane == Lane::Bit || of.lane == Lane::Int128)
             return false;
         if (of.size < 16) {
-            out = one_register(vir::VirClassInt, of.size, of.align);
-            return of.lane == Lane::Integer && std::has_single_bit(of.size);
+            const bool is_integer = of.lane == Lane::Integer;
+            if (!std::has_single_bit(of.size))
+                return false;
+            if (is_integer &&
+                (of.lanes == 1 || !std::has_single_bit(of.lanes))) {
+                out = one_register(vir::VirClassInt, of.size, of.align);
+                return true;
+            }
+            out =
+                one_register(of.size == 8 ? vir::VirClassF64 : vir::VirClassF32,
+                             of.size, of.align);
+            if (!result && of.lanes > 1)
+                out = in_memory({.size = of.size, .align = 16}, false);
+            return true;
         }
         out = in_memory(extent, result);
         if (result && of.size == 16)
