@@ -3962,13 +3962,11 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
                                         X64RegisterNone);
         if (context->dup) /* (the names are the block's own, not a copy's) */
             return;
-        /* Static initializers and &&label name these entry points. A normal
-		 * branch to the same C label has its own parallel copies. */
-        for (uint32_t k = 0; k < context->function->extra[i->c]; k++) {
-            uint32_t target = context->function->extra[i->c + 1 + k];
-            x64_named(e, e->vir_builder->indirect_targets[k].reference);
-            x64_jump(e, x64_vir_edge_target(context, b, k, target));
-        }
+        /* What &&label and static initializers name is where each edge leads (virbuild_labels_place): the edges
+           with moves need their blocks. */
+        for (uint32_t k = 0; k < context->function->extra[i->c]; k++)
+            x64_vir_edge_target(context, b, k,
+                                context->function->extra[i->c + 1 + k]);
         return;
     case vir::Op::Switch:
         x64_vir_switch_lower(context, b, i, a);

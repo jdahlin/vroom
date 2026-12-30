@@ -100,6 +100,11 @@ static void vx_target_label(void *ctx, uint32_t label)
     x64_label((static_cast<X64VirContext *>(ctx))->context, label);
 }
 
+static void vx_target_named_label(void *ctx, uint32_t reference)
+{
+    x64_named((static_cast<X64VirContext *>(ctx))->context, reference);
+}
+
 static void vx_target_loop_align(void *ctx)
 {
     x64_vir_text_append(static_cast<X64VirContext *>(ctx),
@@ -210,6 +215,7 @@ static const VirbuildLoweringTarget vx_lowering_target = {
     .edit = vx_target_edit,
     .edge_moves = vx_target_edge_moves,
     .label = vx_target_label,
+    .named_label = vx_target_named_label,
     .loop_align = vx_target_loop_align,
     .order_adjust = vx_target_order_adjust,
     .before_cold = vx_target_before_cold,
@@ -872,9 +878,9 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     }
     x64_vir_context.drv = VCC_LITERAL(
         VirbuildLowering, .target = &vx_lowering_target,
-        .ctx = &x64_vir_context, .f = f, .o = &context->allocation,
-        .lp = &context->loops, .order = x64_vir_context.order,
-        .position = x64_vir_context.position,
+        .ctx = &x64_vir_context, .labels = context, .f = f,
+        .o = &context->allocation, .lp = &context->loops,
+        .order = x64_vir_context.order, .position = x64_vir_context.position,
         .rotation = x64_vir_context.rotations, .chase = x64_vir_context.chase,
         .path = layout + 4 * f->block_count,
         .block_label = x64_vir_context.label,

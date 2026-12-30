@@ -5,9 +5,12 @@
  * instruction and stack pointers in front of it, for each operation to load again (clang: 225 jumps, no
  * stores).  With both gone its interpreter takes 10 to 30 % fewer cycles.
  *
+ * The table's addresses are the operations' own: each used to be a jmp to one, two jumps an operation.
+ *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O1 -O2 -O3
  * COUNT: run: ^\tjmpq?\t\*: 5
+ * COUNT: run: ^\tjmpq?\t\.: 0
  * NO-OPERAND: run: \(%rsp\)
  */
 extern "C" long run(const unsigned char *code, long *stack, long top)

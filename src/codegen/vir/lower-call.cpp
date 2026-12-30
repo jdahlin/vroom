@@ -2245,6 +2245,7 @@ void virbuild_ecx_free(CodegenContext *e)
     context->location_index.release();
     context->joins.release();
     context->indirect_targets.release();
+    context->label_places.release();
     context->slot_of.release(), context->stores.release(),
         context->labels.release(), context->slots.release(),
         context->active_slots.release();

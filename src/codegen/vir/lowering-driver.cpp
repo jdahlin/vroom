@@ -130,10 +130,57 @@ void virbuild_skipped_mark(const VirbuildLowering *d, uint32_t i)
 }
 } // namespace
 
+/* The names a computed goto's targets go by, each where its edge leads: at the block itself, so that the goto
+   costs one jump, or at the block of the edge's moves. */
+static void virbuild_labels_place(const VirbuildLowering *d)
+{
+    VirbuildContext *context = d->labels;
+    const vir::Function *f = d->f;
+
+    context->label_places.clear();
+    if (context->indirect_targets.empty() ||
+        context->indirect_dispatch == VIRBUILD_BLOCK_NONE)
+        return;
+    context->label_places.assign(size_t{f->block_count} + d->o->edge_count, 0);
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block &block = f->blocks[b];
+        if (!block.insn_count)
+            continue;
+        const vir::Insn &last = f->insns[block.first + block.insn_count - 1];
+
+        if (last.op != vir::Op::Ibr)
+            continue;
+        for (uint32_t k = 0; k < f->extra[last.c]; k++) {
+            uint32_t edge = d->o->edge_indices[d->o->slot_offsets[b] + k],
+                     place = d->chase[f->extra[last.c + 1 + k]];
+
+            if (edge != vir::BLOCK_NONE && d->o->edge[edge].count)
+                place = f->block_count + edge;
+            context->indirect_targets[k].next = context->label_places[place];
+            context->label_places[place] = k + 1;
+        }
+        return; /* (one computed goto jumps for all: indirect_dispatch) */
+    }
+}
+
+/* what the address-taken labels at place (label_places) are called, here */
+static void virbuild_labels_name(const VirbuildLowering *d, uint32_t place)
+{
+    const VirbuildContext *context = d->labels;
+
+    if (context->label_places.empty())
+        return;
+    for (uint32_t k = context->label_places[place]; k;
+         k = context->indirect_targets[k - 1].next)
+        d->target->named_label(d->ctx,
+                               context->indirect_targets[k - 1].reference);
+}
+
 void virbuild_lower_edge_block(const VirbuildLowering *d, uint32_t label,
                                uint32_t g)
 {
     d->target->label(d->ctx, label);
+    virbuild_labels_name(d, d->f->block_count + g);
     d->target->edge_moves(d->ctx, g);
 }
 
@@ -334,6 +381,7 @@ void virbuild_lower_body(const VirbuildLowering *d)
     vir::layout_chases_compute(f, d->o, d->chase, d->path);
     vir::layout_order(f, d->lp, d->chase, d->rotate && d->optimize, d->order,
                       d->position, d->rotation);
+    virbuild_labels_place(d);
     if (t->order_adjust)
         t->order_adjust(d->ctx);
     if (t->body_begin)
@@ -351,6 +399,7 @@ void virbuild_lower_body(const VirbuildLowering *d)
         if (t->loop_align && d->optimize && virbuild_block_tops_loop(d, b))
             t->loop_align(d->ctx);
         t->label(d->ctx, d->block_label[b]);
+        virbuild_labels_name(d, b);
         t->block_enter(d->ctx, b);
         virbuild_lower_block(d, b);
     }

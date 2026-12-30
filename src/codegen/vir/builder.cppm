@@ -118,8 +118,12 @@ struct VirbuildContext {
         indirect_dispatch{}; /* common predecessor for address-taken entries */
     struct IndirectTarget {
         uint32_t reference, block;
+        uint32_t next = 0; /* the next one of the same place (label_places), counted from 1 */
     };
     common::vector<IndirectTarget> indirect_targets;
+    /* where the names of indirect_targets go: per block, then per edge of the allocation (one with moves has a
+       block of its own), the first one there, counted from 1.  Empty: no computed goto */
+    common::vector<uint32_t> label_places;
     uint32_t current_block{}; /* the block being built */
     vir::Type result_type{};  /* the result's type, Type::Void none */
     uint32_t parameter_count{},
@@ -531,6 +535,8 @@ struct VirbuildLoweringTarget {
     void (*edge_moves)(void *ctx, uint32_t g);
     /* define a label */
     void (*label)(void *ctx, uint32_t label);
+    /* the name of an address-taken label (&&label), which a computed goto jumps to, is that of what follows */
+    void (*named_label)(void *ctx, uint32_t reference);
     /* the label to come heads a loop: align it (NULL: the target does not) */
     void (*loop_align)(void *ctx);
     /* the block's last instruction is lowered (arm64: the blocks of its branches' edges follow; NULL on x86-64) */
@@ -564,6 +570,7 @@ struct VirbuildLowering {
     vir::Function *f{};
     const vir::AllocOut *o{};
     const vir::Loops *lp{};
+    VirbuildContext *labels{}; /* whose address-taken labels are named (label_places) */
     /* arrays of f->block_count entries the layout fills: order, position, rotation, chase; path is scratch of f->block_count, block_label is the target's */
     uint32_t *order{}, *position{}, *rotation{}, *chase{}, *path{};
     const uint32_t *block_label{};
