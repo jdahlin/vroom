@@ -65,6 +65,11 @@ class ModuleImports
     {
         return following != Following::Nothing || t.token.len == 21;
     }
+    /* whether the next one is, whatever it is */
+    bool in_declaration() const
+    {
+        return following != Following::Nothing;
+    }
     /* such a token of the source, the `index`th, `after_export` the keyword;
        what comes next may be a module unit's text */
     void follow(pp::Context &p, const pp::CxxToken &t, uint32_t index,

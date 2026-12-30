@@ -45,7 +45,9 @@ struct FileStat;
 namespace pp
 {
 struct Context;
+struct CxxFileToken;
 struct CxxToken;
+struct Ptok;
 } // namespace pp
 
 namespace cplusplus
@@ -812,8 +814,10 @@ class Lexer
        kind EndOfFile.  (OPTIMIZATION: by value, in two registers: it was
        written by fields and read whole, for which the reader waited) */
     Token convert_plain(const pp::CxxToken &c, IdentifierTable &table);
+    Token convert_plain(const pp::CxxFileToken &c, IdentifierTable &table);
 
   private:
+    Token convert_written(const pp::Ptok &t, IdentifierTable &table);
     Token convert_from(const PreprocessingToken &pp,
                        const SpellingSource &source);
     void convert_from_into(Token &out, const PreprocessingToken &pp,
@@ -940,6 +944,8 @@ class Lexer
     /* a new value for a literal being converted, all zeros */
     LiteralValue &add_value(Token &out);
     OwnedArray<LiteralValue> values;
+    /* the value_index of the small integers met so far, 0: not yet */
+    std::array<uint32_t, 256> small_values = {};
     uint32_t position = 0;
     bool at_start_of_line = true, after_white_space = false;
     /* where the previous preprocessing token ended, and whether it was an
@@ -1232,6 +1238,10 @@ class SourceFiles
         return conversion.lex.convert(pieces, count, identifiers);
     }
     Token convert_plain(const pp::CxxToken &c)
+    {
+        return conversion.lex.convert_plain(c, identifiers);
+    }
+    Token convert_plain(const pp::CxxFileToken &c)
     {
         return conversion.lex.convert_plain(c, identifiers);
     }

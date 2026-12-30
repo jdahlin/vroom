@@ -249,17 +249,12 @@ static void c_token_fields(const pp::CxxToken &c, IdentifierTable &table,
 
 /* OPTIMIZATION: nine tokens of ten are an operator, a punctuator or a name met
    before, whose conversion needs neither its spelling nor a
-   PreprocessingToken in between */
-Token Lexer::convert_plain(const pp::CxxToken &c, IdentifierTable &table)
+   PreprocessingToken in between.  t is a name with a number, or what its kind
+   says */
+inline Token Lexer::convert_written(const pp::Ptok &t, IdentifierTable &table)
 {
-    const pp::Ptok &t = c.token;
-    if (t.flags & lex::LexTokenFlagSpliced)
-        return {};
     Token made;
     if (t.kind == lex::LexTokenIdentifier) {
-        if (!t.id ||
-            pp::cxx_directive_keyword(c) != pp::CxxDirectiveKeyword::None)
-            return {};
         uint32_t number = table.intern_written(t.id, t.s, t.len);
         if (number >= keyword_by_identifier.size())
             return {};
@@ -282,8 +277,34 @@ Token Lexer::convert_plain(const pp::CxxToken &c, IdentifierTable &table)
             made.kind = TokenKind::Keyword;
             made.keyword = static_cast<int16_t>(k);
         }
+    } else if (t.kind == lex::LexTokenNumber) {
+        /* [lex.icon]: a decimal-literal that every int holds */
+        if (t.len > 9 || (t.s[0] == '0' && t.len > 1))
+            return {};
+        uint32_t value = 0;
+        for (uint32_t i = 0; i < t.len; i++) {
+            auto digit = static_cast<unsigned>(t.s[i] - '0');
+            if (digit > 9)
+                return {};
+            value = value * 10 + digit;
+        }
+        made.preprocessing_kind = PreprocessingTokenKind::PpNumber;
+        made.kind = TokenKind::Literal;
+        made.literal = LiteralKind::IntegerLiteral;
+        made.set_type(FundamentalType::Int);
+        made.value_known = true;
+        /* (a program's numbers are mostly the same few) */
+        if (value < small_values.size()) {
+            if (!small_values[value]) {
+                add_value(made).value = value;
+                small_values[value] = made.value_index;
+            }
+            made.value_index = small_values[value];
+        } else {
+            add_value(made).value = value;
+        }
     } else {
-        if (c.punct != pp::CxxPunct::None || t.kind >= punctuator_tokens.size())
+        if (t.kind >= punctuator_tokens.size())
             return {};
         made = punctuator_tokens[t.kind];
         if (made.op_or_punc == PreprocessingOpOrPunc::Count)
@@ -294,6 +315,29 @@ Token Lexer::convert_plain(const pp::CxxToken &c, IdentifierTable &table)
     made.location = t.loc;
     made.extent = t.len;
     return made;
+}
+
+Token Lexer::convert_plain(const pp::CxxToken &c, IdentifierTable &table)
+{
+    const pp::Ptok &t = c.token;
+    if ((t.flags & lex::LexTokenFlagSpliced) || c.punct != pp::CxxPunct::None ||
+        (t.kind == lex::LexTokenIdentifier &&
+         (!t.id ||
+          pp::cxx_directive_keyword(c) != pp::CxxDirectiveKeyword::None)))
+        return {};
+    return convert_written(t, table);
+}
+
+Token Lexer::convert_plain(const pp::CxxFileToken &c, IdentifierTable &table)
+{
+    return convert_written({.s = c.spelling,
+                            .len = c.token->len,
+                            .id = c.token->id,
+                            .loc = c.location,
+                            .kind = c.token->kind,
+                            .flags = c.token->flags,
+                            .ctr = 0},
+                           table);
 }
 
 Token Lexer::convert(const pp::CxxToken *pieces, size_t count,

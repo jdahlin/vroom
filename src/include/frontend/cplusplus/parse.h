@@ -258,7 +258,7 @@ class TokenStream
     void make_more(TokenIndex i);
     /* token i, made if it was not; past the end, the last */
     const Token &made_through(TokenIndex i);
-    void make_more_c(TokenIndex i);
+    [[gnu::noinline]] void make_more_c(TokenIndex i);
     bool is_revertible(int keyword) const
     {
         return keyword >= 0 &&
@@ -266,20 +266,21 @@ class TokenStream
                revertible_keywords[static_cast<size_t>(keyword)];
     }
     /* the last token made is at its macro's invocation (expansion()) */
-    void note_expansion(const pp::CxxToken &made)
+    void note_expansion(SourceLocation expansion, SourceLocation end)
     {
-        if (made.expansion == last_expansion)
+        if (expansion == last_expansion)
             return;
         expansion_runs.append({.first = TokenIndex{(tokens.size() - 1)},
-                               .expansion = made.expansion,
-                               .end = made.expansion_end});
-        last_expansion = made.expansion;
+                               .expansion = expansion,
+                               .end = end});
+        last_expansion = expansion;
     }
     void note_pragma_changes();
     /* a pragma ran since note_pragma_changes (or this is the first token, for
        what the command line set) */
     bool pragma_ran = true;
     void read_c(pp::CxxToken &t);
+    bool add_file_token();
     void add_c_spelling(const pp::CxxToken *pieces, size_t count);
     Optional<pp::Context &> c_source;
     /* the spellings, a space between a token's pieces: token i's ends at

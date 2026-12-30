@@ -278,6 +278,34 @@ void TokenStream::note_pragma_changes()
         symbol_pragma_at.append(TokenIndex{tokens.size()});
 }
 
+/* OPTIMIZATION: the next token, where it is a name, a keyword or a punctuator
+   that stands in a file as it is: most are, and none of what make_more_c does
+   for the others concerns them */
+bool TokenStream::add_file_token()
+{
+    if (c_has_ahead || pragma_ran ||
+        (follows_modules && modules.in_declaration()))
+        return false;
+    pp::CxxFileToken next = pp::cxx_file_token(&*c_source);
+    if (!next.token)
+        return false;
+    Token made = files.convert_plain(next);
+    if (made.kind == TokenKind::EndOfFile ||
+        (made.kind == TokenKind::Keyword && is_revertible(made.keyword)))
+        return false;
+    pp::cxx_file_token_take(&*c_source);
+    if (next.token->kind == lex::LexTokenLeftParen &&
+        pp::location_is_in_system_header(&*c_source, next.location))
+        system_spelled.append(TokenIndex{tokens.size()});
+    size_t length = next.token->len;
+    char *to = c_spellings.extend(length);
+    copy_short(to, next.spelling, length);
+    c_token_end.append(c_spellings.size());
+    tokens.append(made);
+    note_expansion(0, 0);
+    return true;
+}
+
 void TokenStream::make_more_c(TokenIndex i)
 {
     OwnedArray<pp::CxxToken> &pieces = c_pieces;
@@ -314,7 +342,7 @@ void TokenStream::make_more_c(TokenIndex i)
                   is_revertible(plain.keyword))) {
                 add_c_spelling(pieces.data(), 1);
                 tokens.append(plain);
-                note_expansion(pieces[0]);
+                note_expansion(pieces[0].expansion, pieces[0].expansion_end);
                 continue;
             }
         }
@@ -339,7 +367,7 @@ void TokenStream::make_more_c(TokenIndex i)
         files.convert_into(made, pieces.data(), pieces.size());
         if (made.kind == TokenKind::Invalid && kind == lex::LexTokenNumber)
             files.diagnostics.discard_since(issued);
-        note_expansion(pieces[0]);
+        note_expansion(pieces[0].expansion, pieces[0].expansion_end);
         if (pieces.size() > 1) {
             /* pieces() counts them; their text is piece_spelling's */
             PreprocessingToken piece = rebuild(TokenIndex{tokens.size() - 1});
@@ -382,6 +410,8 @@ void TokenStream::make_more_c(TokenIndex i)
 
 void TokenStream::make_more(TokenIndex i)
 {
+    if (add_file_token() && tokens.size() > i.index()) [[likely]]
+        return;
     make_more_c(i);
 }
 
