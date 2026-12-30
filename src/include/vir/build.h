@@ -230,8 +230,12 @@ inline uint32_t operand_word(vir::TypedValue v)
 {
     return v.id;
 }
+/* an immediate is 32 bits, signed or not by its opcode: a wider value is a
+   constant's (loud here, where cutting it would compute with another) */
 inline uint32_t operand_word(std::integral auto immediate)
 {
+    VCHECK(std::in_range<uint32_t>(+immediate) ||
+           std::in_range<int32_t>(+immediate));
     return static_cast<uint32_t>(immediate);
 }
 inline uint32_t operand_word(vir::BlockId b)

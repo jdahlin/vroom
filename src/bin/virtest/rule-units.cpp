@@ -7,14 +7,17 @@
  */
 #include <algorithm>
 #include <array>
+#include <setjmp.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "common/buffer.h"
+#include "common/fail.h"
 #include "common/span.h"
 #include "rule-shape.h"
 #include "rule-units.h"
+#include "vir/build.h"
 #include "virtest.h"
 
 import vir;
@@ -1147,9 +1150,55 @@ static int shapes_write(FILE *out, FILE *err, const Shape *table,
     return bad;
 }
 
+/* whether making the word of an immediate ends in an internal error */
+static bool immediate_refused(int64_t immediate)
+{
+    jmp_buf jump;
+    if (setjmp(jump)) {
+        common::job_jb = nullptr;
+        common::job_fail_fd = 2;
+        return common::job_failure_status() == common::internal_error_status;
+    }
+    common::job_jb = &jump;
+    common::job_fail_fd = -1; /* (the expected error, unprinted) */
+    (void)vir::detail::operand_word(immediate);
+    common::job_jb = nullptr;
+    common::job_fail_fd = 2;
+    return false;
+}
+
+/* an immediate has 32 bits, read signed or not: a wider one is refused, never cut */
+static int immediates_check(FILE *err)
+{
+    struct Row {
+        int64_t immediate;
+        bool refused;
+    };
+    static constexpr std::array<Row, 8> rows = {{
+        {.immediate = 0, .refused = false},
+        {.immediate = -1, .refused = false},
+        {.immediate = INT32_MIN, .refused = false},
+        {.immediate = UINT32_MAX, .refused = false},
+        {.immediate = int64_t{INT32_MIN} - 1, .refused = true},
+        {.immediate = int64_t{UINT32_MAX} + 1, .refused = true},
+        {.immediate = INT64_MIN, .refused = true},
+        {.immediate = INT64_MAX, .refused = true},
+    }};
+    int bad = 0;
+    for (const Row &row : rows)
+        if (immediate_refused(row.immediate) != row.refused) {
+            fprintf(err, "virtest: the immediate %lld: wrongly %s\n",
+                    static_cast<long long>(row.immediate),
+                    row.refused ? "accepted" : "refused");
+            bad++;
+        }
+    return bad;
+}
+
 int rule_units_write(FILE *out, FILE *err)
 {
-    return shapes_write(out, err, shapes.data(), shapes.size(), false);
+    return immediates_check(err) +
+           shapes_write(out, err, shapes.data(), shapes.size(), false);
 }
 
 int loop_units_write(FILE *out, FILE *err)
