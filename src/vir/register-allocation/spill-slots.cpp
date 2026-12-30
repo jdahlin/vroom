@@ -33,7 +33,8 @@ struct AllocSlotShare {
     /* per slot: the slots it meets (bits; one of two may alone have the
        other's until alloc_slot_meets_complete) */
     uint64_t *meet = nullptr;
-    uint64_t *taken = nullptr; /* the new slots a slot cannot share (bits) */
+    uint64_t *taken = nullptr;   /* the new slots a slot cannot share (bits) */
+    uint32_t *entered = nullptr; /* the blocks alloc_slot_live_into has left */
     uint32_t kw = 0, sw = 0;
 
     ~AllocSlotShare()
@@ -48,6 +49,7 @@ struct AllocSlotShare {
         free(live_count);
         free(meet);
         free(taken);
+        free(entered);
     }
 };
 
@@ -173,9 +175,41 @@ static uint32_t alloc_slot_colour(const vir::Allocator *a, AllocSlotShare *x,
     return colours;
 }
 
+/* value v, index k, is live into block b: and so out of each predecessor, and
+ * into it, back to the block that defines v.  A block is entered once for each
+ * value, whatever the order of the blocks and however long the path */
+static void alloc_slot_live_into(vir::Allocator *a, AllocSlotShare *x,
+                                 uint32_t v, uint32_t k, uint32_t b)
+{
+    const vir::Function *f = a->function;
+    const uint64_t bit = 1ull << (k % 64);
+    uint64_t *in = &x->live_in[static_cast<size_t>(b) * x->kw + k / 64];
+    uint32_t count = 0;
+
+    if (*in & bit)
+        return;
+    *in |= bit;
+    x->entered[count++] = b;
+    while (count) {
+        const vir::Block *to = &f->blocks[x->entered[--count]];
+
+        for (uint32_t j = 0; j < to->predecessor_count; j++) {
+            uint32_t p = f->extra[to->predecessor_first + j];
+            const vir::Block *from = &f->blocks[p];
+            size_t word = static_cast<size_t>(p) * x->kw + k / 64;
+
+            x->live_out[word] |= bit;
+            if (v - from->first < from->insn_count || x->live_in[word] & bit)
+                continue;
+            x->live_in[word] |= bit;
+            x->entered[count++] = p;
+        }
+    }
+}
+
 enum class SlotUse : uint8_t {
-    Live,      /* set in x->live alone */
-    LiveSlots, /* and its slot in x->live_slots */
+    LiveIn,    /* live into block s, unless s has defined it before i */
+    LiveSlots, /* set in x->live, its slot in x->live_slots */
     Meet       /* its slot meets s */
 };
 
@@ -191,9 +225,12 @@ static void alloc_slot_uses(vir::Allocator *a, AllocSlotShare *x, uint32_t i,
     while ((p = vir::operand_iterator_next(&it))) {
         if (*p >= f->insn_count || x->key[*p] == vir::BLOCK_NONE)
             continue;
-        if (what == SlotUse::Live)
-            x->live[x->key[*p] / 64] |= 1ull << (x->key[*p] % 64);
-        else if (what == SlotUse::LiveSlots)
+        if (what == SlotUse::LiveIn) {
+            uint32_t first = f->blocks[s].first;
+
+            if (*p < first || *p >= i)
+                vir::alloc_slot_live_into(a, x, *p, x->key[*p], s);
+        } else if (what == SlotUse::LiveSlots)
             vir::alloc_slot_live_add(a, x, x->key[*p]);
         else
             vir::alloc_slot_meet(x, s, ax.slot[*p]);
@@ -206,7 +243,6 @@ void alloc_spill_slots_share(vir::Allocator *a)
     uint32_t ns = a->spill_count, nb = f->block_count, ni = f->insn_count,
              nk = 0, colours = 0;
     AllocSlotShare x;
-    bool changed = false;
 
     if (ns < 2 || (a->options && a->options->private_spills))
         return;
@@ -240,39 +276,21 @@ void alloc_spill_slots_share(vir::Allocator *a)
     x.live_slots = static_cast<uint64_t *>(calloc(x.sw, 8));
     x.live_count = static_cast<uint32_t *>(calloc(ns, 4));
     x.taken = static_cast<uint64_t *>(calloc(x.sw, 8));
+    x.entered = static_cast<uint32_t *>(malloc(static_cast<size_t>(nb) * 4));
     if (!x.live_in || !x.live_out || !x.live || !x.meet || !x.live_slots ||
-        !x.live_count || !x.taken)
+        !x.live_count || !x.taken || !x.entered)
         return;
 
-    /* liveness: live_in = uses before a definition | (live_out - definitions) */
-    do {
-        changed = false;
-        for (uint32_t b = nb; b-- > 0;) {
-            const vir::Block *k = &f->blocks[b];
-            uint64_t *out = &x.live_out[static_cast<size_t>(b) * x.kw];
+    /* liveness, from each use back to the definition */
+    for (uint32_t b = 0; b < nb; b++) {
+        const vir::Block *k = &f->blocks[b];
 
-            for (uint32_t e = ax.soff[b]; e < ax.soff[b + 1]; e++)
-                for (uint32_t q = 0; q < x.kw; q++)
-                    out[q] |=
-                        x.live_in[static_cast<size_t>(ax.succ[e]) * x.kw + q];
-            memcpy(x.live, out, x.kw * 8);
-            for (uint32_t i = k->first + k->insn_count; i-- > k->first;) {
-                if (x.key[i] != vir::BLOCK_NONE)
-                    x.live[x.key[i] / 64] &= ~(1ull << (x.key[i] % 64));
-                if (i >= k->first + k->parameter_count)
-                    vir::alloc_slot_uses(a, &x, i, SlotUse::Live, 0);
-            }
-            for (uint32_t q = 0; q < x.kw; q++) {
-                uint64_t *in = &x.live_in[static_cast<size_t>(b) * x.kw + q];
-
-                changed = changed || (*in | x.live[q]) != *in;
-                *in |= x.live[q];
-            }
-        }
-    } while (changed);
+        for (uint32_t i = k->first + k->parameter_count;
+             i < k->first + k->insn_count; i++)
+            vir::alloc_slot_uses(a, &x, i, SlotUse::LiveIn, b);
+    }
 
     /* where slots meet */
-    memset(x.live, 0, x.kw * 8);
     for (uint32_t b = 0; b < nb; b++) {
         const vir::Block *k = &f->blocks[b];
         uint32_t term = 0;
