@@ -522,6 +522,13 @@ Analysed<Expression> InitializationRules::reference_list_initialize(
             referred.as_function_type() ||
             context.unqualified(referred) == context.unqualified(from) ||
             derived_to_base(from, referred);
+        /* [dcl.init.ref]/4: reference-related to an array of known bound,
+           similar types ([conv.qual]/2) */
+        auto unbounded = referred.as_array();
+        auto bounded = from.as_array();
+        related = related || (referred.is_array_of_unknown_bound() && bounded &&
+                              context.unqualified(unbounded->element()) ==
+                                  context.unqualified(bounded->element()));
         if (related)
             return bind_reference(reference, *single);
     }

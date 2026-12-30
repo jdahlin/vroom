@@ -77,10 +77,10 @@ static int arrangement(const char *s, size_t n)
         b[i] = static_cast<char>(
             as::char_to_lower(static_cast<unsigned char>(s[i])));
     b[n] = 0;
-    static auto t = std::to_array<const char *>({"", "8b", "16b", "4h", "8h",
-                                                 "2s", "4s", "1d", "2d", "1q",
-                                                 "b", "h", "s", "d", "q"});
-    for (int i = 1; i < 15; i++)
+    static auto t = std::to_array<const char *>(
+        {"", "8b", "16b", "4h", "8h", "2s", "4s", "1d", "2d", "1q", "b", "h",
+         "s", "d", "q", "4b", "2h"});
+    for (int i = 1; i < static_cast<int>(t.size()); i++)
         if (!strcmp(b.data(), t[static_cast<size_t>(i)]))
             return i;
     return -1;

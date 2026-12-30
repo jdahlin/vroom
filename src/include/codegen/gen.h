@@ -167,9 +167,13 @@ struct Passing {
     bool x87 = false;
     /* one v128 of WebAssembly's simd128 (vir::GROUP_SIMD) */
     bool simd = false;
-    /* on the stack it takes its size, not whole words: a _Float16 and
-       AAPCS64's homogeneous aggregates (Apple's arm64 packs them) */
-    bool exact_size = false;
+    /* on the stack it takes its size rounded up to this many bytes: whole
+       words, or 1 for what Apple's arm64 packs, a _Float16 and AAPCS64's
+       homogeneous aggregates, and 4 for its vectors of at most 4 bytes */
+    uint8_t stack_unit = 8;
+    /* AAPCS64's result of two or four integers of this many bytes each, in
+       all at most 4, widened to fill the 8 of its one piece; else 0 */
+    uint8_t widened_lane = 0;
 };
 
 /* [ext:gnu_asm_statements] the register a clobber or a register variable
@@ -229,6 +233,7 @@ struct VectorShape {
     };
     uint64_t size = 0;
     uint32_t align = 1;
+    uint32_t lanes = 1;
     Lane lane = Lane::Integer;
 };
 
@@ -779,6 +784,8 @@ class FunctionBuilder
                      Value *pieces);
     void store_pieces(const Passing &p, Value address, uint32_t align,
                       const Value *pieces);
+    void copy_widened(const Passing &p, Value to, Value from, uint32_t align,
+                      bool widens);
     /* a return of an aggregate's pieces; of an sret result (nothing) */
     void return_pieces(const Passing &p, const Value *pieces);
 

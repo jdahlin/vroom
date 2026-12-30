@@ -29,6 +29,10 @@ class FunctionDefinitionRules
     /* [dcl.fct.def.general]/2: a definition's parameters are complete */
     Checked parameters_complete(Function function);
     Checked assembly_alone(Statement body);
+    /* `= default` after its first declaration */
+    Analysed<Function>
+    defaulted_after_declaration(syntax::FunctionBody written, Function function,
+                                FunctionParameters parameters, Location at);
     /* [dcl.fct.def.delete]/1: `function` defined as deleted */
     Analysed<Function> deleted_definition(syntax::FunctionBody written,
                                           Function function, bool redeclared);
@@ -71,9 +75,6 @@ class FunctionDefinitionRules
                                                 FunctionParameters parameters,
                                                 Optional<Function> defined,
                                                 Location at);
-    Analysed<Function>
-    defaulted_after_declaration(syntax::FunctionBody written, Function function,
-                                FunctionParameters parameters, Location at);
     DeclarationRules &rules;
     Context &context;
     const DeclarationPlace place;

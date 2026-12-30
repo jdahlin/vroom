@@ -395,6 +395,7 @@ void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
         a->is_record = true;
         a->eightbyte_count = 1;
         a->classes[0] = a->classes[1] = WalkArgumentInteger;
+        a->is_stacked_as_word = size <= 4 && target_is_darwin(c);
         if (size > 4) {
             a->piece_bytes = static_cast<uint8_t>(size);
             a->classes[0] = a->classes[1] = WalkArgumentSse;
@@ -430,6 +431,7 @@ void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
             a->is_record = true;
             a->eightbyte_count = 1;
             a->classes[0] = a->classes[1] = WalkArgumentInteger;
+            a->is_stacked_as_word = target_is_darwin(c);
             return;
         }
         if (size > 16 && codegen_type_alignment(c, t) <= 16) {
@@ -584,7 +586,7 @@ void virbuild_variadic_argument(const CodegenContext *e, WalkArgument *a)
 
 /* AAPCS64 (clang): a vector result of up to 4 bytes is in v0 the way LLVM
    legalizes it, each of its n lanes (es bytes) widened to stride = 8 / n
-   bytes of d0; a single lane is in s0 as it is (arch/a64/codegen/abi.cpp) */
+   bytes of d0; a single lane, or halves, in s0 as they are (arch/a64/codegen/abi.cpp) */
 bool virbuild_small_vector_result(CodegenContext *e, cc::AstQualifiedType t,
                                   uint32_t *n, uint32_t *es, uint32_t *stride)
 {
@@ -598,6 +600,10 @@ bool virbuild_small_vector_result(CodegenContext *e, cc::AstQualifiedType t,
     *n = ast_type(c, t)->n;
     *es = size;
     *stride = 0;
+    /* (halves are not widened: their bits as one lane's) */
+    const auto lane = ast_type_kind(c, ast_type(c, t)->base);
+    if (lane == cc::AstTypeFloat16 || lane == cc::AstTypeBfloat16)
+        *n = 1;
     if (*n > 1) {
         *es = size / *n;
         *stride = 8 / *n;
@@ -973,7 +979,9 @@ static uint32_t virbuild_call_group_pack(const WalkArgument *a, uint32_t *w,
        another record's is rounded up to its words, which go on the stack
        whole */
     uint64_t size = a->size;
-    if (a->is_record && !a->piece_bytes && !a->is_single_element)
+    if (a->is_stacked_as_word)
+        size = 4;
+    else if (a->is_record && !a->piece_bytes && !a->is_single_element)
         size = (size + 7) & ~static_cast<uint64_t>(7);
     w[1] = vir::group_word1(static_cast<uint32_t>(size),
                             virbuild_integer_log2(a->align));

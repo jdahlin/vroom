@@ -1,0 +1,9 @@
+vtest-expect exit=0
+Reference
+acquire 1
+1
+release 1
+Reference
+acquire 1
+release 1
+11

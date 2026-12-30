@@ -119,4 +119,4 @@ The same commands work with `cl` from any prompt (`src/msvc-environment.cmake` l
 cmake --workflow --preset windows
 ```
 
-See [PLAN-msvc-host.md](PLAN-msvc-host.md) for the status of the Windows host port.
+See [PLAN-msvc-host.md](https://github.com/jdahlin/vroom/blob/main/doc/PLAN-msvc-host.md) for the status of the Windows host port.

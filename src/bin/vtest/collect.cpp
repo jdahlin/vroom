@@ -67,7 +67,7 @@ Case &case_add(Collected *c, const char *suite, const char *name,
         k.expect_path =
             text_format("%.*s.expect", static_cast<int>(stem), path);
         /* NAME.aarch64.expect: what an arm64 run prints where it differs from x86-64's (long double, NaN signs);
-           NAME.darwin.expect: a macOS run where it differs from both */
+           NAME.darwin.expect, NAME.windows.expect: a macOS or Windows run where it differs from both */
         for (const char *tag : {expect_arch, expect_os}) {
             if (!tag)
                 continue;
@@ -222,14 +222,6 @@ void c_native_flags(const Host &h, const Options &o,
     if (arm64) { /* vcc's own <arm_neon.h>, <arm_sve.h>, <arm_acle.h> */
         flags->push_back(text_dup("-isystem"));
         flags->push_back(text_dup(h.headers));
-    }
-    if (arm64 &&
-        h.libgcc) { /* gcc's <unwind.h> (x86-64's default directories have it), last in the search */
-        char *include = text_dup(h.libgcc);
-        *strrchr(include, '/') = 0;
-        flags->push_back(text_dup("-idirafter"));
-        flags->push_back(text_format("%s/include", include));
-        free(include);
     }
     if (arm64 &&
         hosted) { /* the target's glibc headers (host.cpp: the sysroot's, else this system's) */

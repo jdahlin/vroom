@@ -239,12 +239,16 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root,
         h->triple = "aarch64-linux-gnu";
         h->dynamic_linker = "/lib/ld-linux-aarch64.so.1";
     }
+    h->loader_file = h->dynamic_linker;
+    if (h->sysroot)
+        h->loader_file = text_format("%s%s", h->sysroot, h->dynamic_linker);
     h->native_triple = h->triple;
     if (!strcmp(
             h->os,
             "windows")) { /* COFF objects, linked by vlink's PE mode against the MSVC libraries (LIB) */
         h->native_triple = "x86_64-pc-windows-msvc";
         h->dynamic_linker = nullptr;
+        expect_os = "windows";
     }
     static constexpr std::array<const char *, 5> x86_lib_dirs = {
         "/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib64",

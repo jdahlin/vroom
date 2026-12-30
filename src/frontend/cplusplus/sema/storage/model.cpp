@@ -517,6 +517,13 @@ Optional<SpecializationIndex> Expression::overload_arguments() const
         .overloads.arguments;
 }
 
+bool Expression::overloads_of_object() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::OverloadSet)
+        .overloads.of_object;
+}
+
 bool Expression::overload_address() const
 {
     return home->expressions[slot]
@@ -2717,6 +2724,15 @@ Optional<uint32_t> Template::first_pack() const
     return none_value;
 }
 
+ClassKey Template::declared_key() const
+{
+    Template first = origin();
+    if (auto declared = first.pattern())
+        if (auto c = declared->as_class())
+            return c->key();
+    return template_record(*home, first.slot).key;
+}
+
 bool Template::is_concept() const
 {
     return template_record(*home, slot).concept_;
@@ -4832,15 +4848,30 @@ uint32_t Type::matrix_columns() const
     return home->compound_types[*stored_.compound_record()].bound;
 }
 
+/* the form of a vector type whose size is known */
+static constexpr CompoundKind compound_kind(VectorKind kind)
+{
+    switch (kind) {
+    case VectorKind::Extended:
+        return CompoundKind::ExtendedVector;
+    case VectorKind::Neon:
+        return CompoundKind::NeonVector;
+    case VectorKind::NeonPolynomial:
+        return CompoundKind::NeonPolynomialVector;
+    case VectorKind::Gnu:
+        break;
+    }
+    return CompoundKind::Vector;
+}
+
 Type Type::vector_of(Storage &storage, Type element, uint32_t lanes,
-                     bool extended)
+                     VectorKind kind)
 {
     VCHECK(!element.home || element.home == &storage);
-    CompoundKind kind = CompoundKind::Vector;
-    if (extended)
-        kind = CompoundKind::ExtendedVector;
-    CompoundTypeIndex made = storage.compound_types.intern(CompoundTypeRecord{
-        .kind = kind, .element = element.stored_, .bound = lanes});
+    CompoundTypeIndex made = storage.compound_types.intern(
+        CompoundTypeRecord{.kind = compound_kind(kind),
+                           .element = element.stored_,
+                           .bound = lanes});
     return bound(storage, StoredType::compound(made));
 }
 
@@ -4898,6 +4929,8 @@ Optional<VectorType> Type::compound_as_vector() const
         return none_value;
     CompoundKind kind = home->compound_types[*record].kind;
     if (kind != CompoundKind::Vector && kind != CompoundKind::ExtendedVector &&
+        kind != CompoundKind::NeonVector &&
+        kind != CompoundKind::NeonPolynomialVector &&
         kind != CompoundKind::DependentVector &&
         kind != CompoundKind::DependentExtendedVector)
         return none_value;
@@ -4919,12 +4952,25 @@ uint32_t VectorType::lanes() const
     return vector.home->compound_types[*vector.stored_.compound_record()].bound;
 }
 
+VectorKind VectorType::kind() const
+{
+    switch (
+        vector.home->compound_types[*vector.stored_.compound_record()].kind) {
+    case CompoundKind::ExtendedVector:
+    case CompoundKind::DependentExtendedVector:
+        return VectorKind::Extended;
+    case CompoundKind::NeonVector:
+        return VectorKind::Neon;
+    case CompoundKind::NeonPolynomialVector:
+        return VectorKind::NeonPolynomial;
+    default:
+        return VectorKind::Gnu;
+    }
+}
+
 bool VectorType::is_extended() const
 {
-    CompoundKind kind =
-        vector.home->compound_types[*vector.stored_.compound_record()].kind;
-    return kind == CompoundKind::ExtendedVector ||
-           kind == CompoundKind::DependentExtendedVector;
+    return kind() == VectorKind::Extended;
 }
 
 bool VectorType::has_dependent_size() const

@@ -237,7 +237,13 @@ static Analysed<LookupResult> object_class_name(Context &context, Type object,
                                                 Name name, SyntaxElement at)
 {
     auto c = object.as_class();
-    if (!c || !c->is_defined())
+    if (!c)
+        return LookupResult();
+    if (Checked made = TemplateRules(context).complete(Type::of_class(*c),
+                                                       context.location(at));
+        !made)
+        return made.failure();
+    if (!c->is_defined())
         return LookupResult();
     auto member = MemberLookupRules(context).lookup(*c, name, at);
     if (!member)
@@ -608,7 +614,11 @@ Analysed<bool> QualifierNames::in_object_class(const Component &c,
        instantiation */
     bool template_ =
         c.template_id && !(found.first() && injected_template(*found.first()));
-    if (!object->is_dependent() || !(found.empty() || template_))
+    /* (or finds as a class template, whose injected-class-name it is to be
+       there: [temp.local]/1) */
+    bool injected =
+        !c.template_id && found.first() && found.first()->as_template();
+    if (!object->is_dependent() || !(found.empty() || template_ || injected))
         return false;
     auto given = arguments(c);
     if (!given)
@@ -626,11 +636,20 @@ Checked QualifierNames::not_found(const Component &c)
     /* [temp.dep.type]/6: "a member of an unknown specialization": a
        dependent base of the current instantiation may have the name, as
        its own injected-class-name */
-    if (result.region && !c.template_id && !declarator)
+    if (result.region && !declarator)
         if (auto owner = result.region->owner())
             if (auto of = owner->as_class(); of && of->dependent_base_count()) {
+                if (c.template_id)
+                    if (Checked keyword =
+                            TemplateArgumentRules::after_template_keyword(
+                                context, c.id);
+                        !keyword)
+                        return keyword;
+                auto given = arguments(c);
+                if (!given)
+                    return given.failure();
                 result.dependent = context.dependent_name_type(
-                    Type::of_class(*of), c.name, none_value);
+                    Type::of_class(*of), c.name, *given);
                 result.region = none_value;
                 return done;
             }

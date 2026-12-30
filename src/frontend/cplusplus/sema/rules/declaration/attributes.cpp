@@ -359,6 +359,8 @@ static constexpr auto rules = std::to_array<AttributeRule>({
          "ext:gnu_attributes", true),
     rule("preserve_all", AttributeMeaning::Convention, vendor, anything, "",
          "ext:gnu_attributes", true),
+    rule("aarch64_vector_pcs", AttributeMeaning::Convention, vendor, anything,
+         "", "ext:gnu_attributes", true),
     rule("musttail", AttributeMeaning::Musttail, vendor,
          subject_bit(AttributeSubject::Statement), "return statements",
          "ext:clang_musttail"),
@@ -454,6 +456,10 @@ static constexpr auto rules = std::to_array<AttributeRule>({
          "ext:gnu_vector_size", true),
     rule("ext_vector_type", AttributeMeaning::Vector, vendor, anything, "",
          "ext:clang_ext_vector_type", true),
+    rule("neon_vector_type", AttributeMeaning::Vector, vendor, anything, "",
+         "impl.clang", true),
+    rule("neon_polyvector_type", AttributeMeaning::Vector, vendor, anything, "",
+         "impl.clang", true),
     rule("matrix_type", AttributeMeaning::Matrix, vendor, anything, "",
          "ext:clang_matrix_type", true),
     rule("address_space", AttributeMeaning::AddressSpace, vendor, anything, "",
@@ -985,11 +991,20 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         CallingConvention asked = CallingConvention::PreserveMost;
         if (context.attribute_token(a).names("preserve_all"))
             asked = CallingConvention::PreserveAll;
+        else if (context.attribute_token(a).names("aarch64_vector_pcs"))
+            asked = CallingConvention::Arm64Vector;
+        if (asked == CallingConvention::Arm64Vector && !context.is_arm64()) {
+            context.warning(context.location(a.name), "ignored-attributes",
+                            "'aarch64_vector_pcs' calling convention is not "
+                            "supported for this target");
+            return done;
+        }
         if (effects.convention != CallingConvention::Standard &&
             effects.convention != asked)
             return context.ill_formed(a.name, "ext:gnu_attributes",
-                                      "preserve_most and preserve_all "
-                                      "attributes are not compatible");
+                                      "{} and {} attributes are not compatible",
+                                      convention_attribute(effects.convention),
+                                      convention_attribute(asked));
         effects.convention = asked;
         return done;
     }
@@ -1142,10 +1157,14 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
             return context.not_yet(a.name, "ext:gnu_vector_size",
                                    "a vector attribute without one argument, "
                                    "or a second one");
-        effects.vector = {
-            .at = a.name,
-            .size = size,
-            .extended = context.attribute_token(a).names("ext_vector_type")};
+        VectorKind kind = VectorKind::Gnu;
+        if (context.attribute_token(a).names("ext_vector_type"))
+            kind = VectorKind::Extended;
+        else if (context.attribute_token(a).names("neon_vector_type"))
+            kind = VectorKind::Neon;
+        else if (context.attribute_token(a).names("neon_polyvector_type"))
+            kind = VectorKind::NeonPolynomial;
+        effects.vector = {.at = a.name, .size = size, .kind = kind};
         return done;
     }
     case AttributeMeaning::Matrix: {
@@ -1680,9 +1699,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             effects->symbol.signs_vtable = context.location(a.name);
         }
         return vtable_signing(context, a);
-    /* (Microsoft's calls destroy every parameter where they are defined) */
     case AttributeMeaning::TrivialAbi:
-        if (effects && !context.is_windows())
+        if (effects)
             return effect(context, a, r, *effects);
         break;
     /* [impl.clang]: "unknown attribute 'no_unique_address' ignored" with

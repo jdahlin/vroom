@@ -837,6 +837,7 @@ class ExpressionRules
     Analysed<Type> second_type_name(syntax::DestructorName name,
                                     const QualifyingScalar &first);
     /* [basic.lookup.qual]/6: the class of a qualified destructor's name */
+    Checked destroyed_name_visible(SyntaxElement name, Class of);
     Analysed<Type> destroyed_qualified(const Qualifier &qualifier,
                                        SyntaxElement last,
                                        Optional<QualifiedRegion> searched,

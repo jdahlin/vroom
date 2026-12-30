@@ -2356,3 +2356,20 @@ mode -c
 expect error:-mfpmath=387
 ---
 double twice(double x){return x+x;}
+
+@@ compare-predicate-without-avx
+flags -O2
+mode -S
+expect error:needs target feature avx
+---
+typedef double doubles __attribute__((vector_size(16)));
+doubles compare(doubles a, doubles b) { return __builtin_ia32_cmpsd(a, b, 13); }
+
+@@ compare-predicate-avx
+flags -O2
+mode -S
+expect ok
+asm-has vcmpsd
+---
+typedef double doubles __attribute__((vector_size(16)));
+__attribute__((target("avx"))) doubles compare(doubles a, doubles b) { return __builtin_ia32_cmpsd(a, b, 13); }

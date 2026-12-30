@@ -142,6 +142,9 @@ struct RefusedBindings {
     void ellipsis(SyntaxElement)
     {
     }
+    void attributed(SyntaxElement)
+    {
+    }
     void append(SyntaxElement identifier)
     {
         context.declarator_refused(identifier);

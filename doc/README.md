@@ -76,11 +76,13 @@ What is open is in the [GitHub issues](https://github.com/jdahlin/vroom/issues);
 
 ## Standards and other compilers
 
+- [PLAN-user-manual.md](PLAN-user-manual.md): what the website documents and lacks, next to the GCC and Clang manuals
 - [STANDARDS.md](STANDARDS.md): Standards vroom implements
 - [UPSTREAM-BUGS.md](UPSTREAM-BUGS.md): Upstream compiler bugs found
 
 ## Directories
 
+- [manual/](manual/README.md): the documentation website, made from these files with Zensical
 - [audit/](audit/): conformance audits, by subclause
 - [diag/](diag/): the pages of `vcc --explain`
 - [logos/](logos/): logos

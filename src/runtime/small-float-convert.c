@@ -74,7 +74,7 @@ static vccrt_u16 narrow_double(double a, vccrt_format f)
                   f, 1);
 }
 
-#ifndef VCCRT_NO_WIDE_FLOAT
+#ifndef VCCRT_NO_X87
 static vccrt_u16 narrow_x87(const long double *a, vccrt_format f)
 {
     vccrt_unpacked u;
@@ -84,8 +84,8 @@ static vccrt_u16 narrow_x87(const long double *a, vccrt_format f)
 }
 #endif
 
-#ifndef VCCRT_NO_WIDE_FLOAT
-static vccrt_u16 narrow_quad(__float128 a, vccrt_format f)
+#ifndef VCCRT_NO_QUAD
+static vccrt_u16 narrow_quad(vccrt_quad a, vccrt_format f)
 {
     vccrt_unpacked u;
     int kind = __vccrt_quad_unpack(a, &u);
@@ -116,15 +116,15 @@ _Float16 __truncdfhf2(double a)
     return half_from(narrow_double(a, VCCRT_HALF));
 }
 
-#ifndef VCCRT_NO_WIDE_FLOAT
+#ifndef VCCRT_NO_X87
 _Float16 __truncxfhf2(long double a)
 {
     return half_from(narrow_x87(&a, VCCRT_HALF));
 }
 #endif
 
-#ifndef VCCRT_NO_WIDE_FLOAT
-_Float16 __trunctfhf2(__float128 a)
+#ifndef VCCRT_NO_QUAD
+_Float16 __trunctfhf2(vccrt_quad a)
 {
     return half_from(narrow_quad(a, VCCRT_HALF));
 }
@@ -142,15 +142,15 @@ __bf16 __truncdfbf2(double a)
     return bfloat_from(narrow_double(a, VCCRT_BFLOAT));
 }
 
-#ifndef VCCRT_NO_WIDE_FLOAT
+#ifndef VCCRT_NO_X87
 __bf16 __truncxfbf2(long double a)
 {
     return bfloat_from(narrow_x87(&a, VCCRT_BFLOAT));
 }
 #endif
 
-#ifndef VCCRT_NO_WIDE_FLOAT
-__bf16 __trunctfbf2(__float128 a)
+#ifndef VCCRT_NO_QUAD
+__bf16 __trunctfbf2(vccrt_quad a)
 {
     return bfloat_from(narrow_quad(a, VCCRT_BFLOAT));
 }

@@ -872,6 +872,13 @@ void Lowering::function(Function f, Optional<Symbol> as,
         naked_function(f, *body);
         return;
     }
+    /* (its callee would have to keep all of v8 to v23) */
+    if (f.parameters().declared().convention ==
+        CallingConvention::Arm64Vector) {
+        refuse(f.where(), "ext:gnu_attributes",
+               "lowering a function that has aarch64_vector_pcs");
+        return;
+    }
     AbiSignature abi;
     abi_signature(shape, abi);
     if (abi.described == Described::Nothing) {
@@ -2527,8 +2534,12 @@ void Lowering::discarded(Expression e, FunctionBuilder &b)
        named, though nothing of it is read */
     case ExpressionKind::Name:
         if (auto variable = e.named().as_variable();
-            variable && !variable->binding())
+            variable && !variable->binding()) {
             variable_named(*variable);
+            /* ([basic.start.dynamic]/7: initialized before the thread's first
+               odr-use, which naming it is) */
+            (void)thread_object(*variable, b);
+        }
         /* ([basic.def.odr]/10: an odr-use, as [impl.clang] has it) */
         if (auto function = e.named().as_function())
             back_end.named(function_symbol(*function));
@@ -2826,7 +2837,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         arguments.append(hidden_argument(shape.hidden, base, b));
     if (sets_jump)
         arguments.append(b.to_piece(b.jump_frame(), Scalar::Ptr));
-    hand_over(mark);
+    hand_over(mark, b);
     /* [except.spec]/6.1: the function called, or the pointer's type */
     bool may_throw = true;
     if (named)
@@ -2883,11 +2894,18 @@ bool Lowering::destroyed_by_callee(Type type) const
     return context.destroyed_by_callee(type);
 }
 
-void Lowering::hand_over(uint32_t mark)
+void Lowering::hand_over(uint32_t mark, FunctionBuilder &b)
 {
-    for (uint32_t i = mark; i < live.size(); i++)
-        if (live[i].argument && live[i].kind == LiveObject::Kind::Object)
-            retire(i);
+    bool left = false;
+    for (uint32_t i = mark; i < live.size(); i++) {
+        if (!live[i].argument || live[i].kind != LiveObject::Kind::Object)
+            continue;
+        /* (the jumps out of the arguments, which destroy them) */
+        if (!left)
+            leave_by_gotos(mark, b);
+        left = true;
+        retire(i);
+    }
 }
 
 void Lowering::pass_parameter(Expression argument, const CallShape &shape,
@@ -4557,10 +4575,13 @@ Value Lowering::address(Expression e, FunctionBuilder &b)
     /* [except.throw]/3 */
     case ExpressionKind::Caught:
         return *caught_object;
+    /* ([expr.cond]/2.1: an operand of a conditional glvalue) */
+    case ExpressionKind::Throw:
+        discarded(e, b);
+        return b.integer(vir::Type::Ptr, 0);
     case ExpressionKind::New:
     case ExpressionKind::Delete:
     case ExpressionKind::Destroy:
-    case ExpressionKind::Throw:
     case ExpressionKind::BracedList:
     case ExpressionKind::Designated:
     case ExpressionKind::BitCast:

@@ -102,6 +102,71 @@ Failed matrix_of_no_typedef(Context &context, SyntaxElement attribute)
                               "typedefs");
 }
 
+/* [impl.clang]: whether T may be the element of a vector of ACLE's <arm_neon.h> */
+static bool is_neon_lane(Type type, VectorKind kind)
+{
+    if (type.form() != TypeForm::Fundamental)
+        return false;
+    switch (type.fundamental_type()) {
+    case FundamentalType::UnsignedChar:
+    case FundamentalType::UnsignedShortInt:
+    case FundamentalType::UnsignedLongInt:
+    case FundamentalType::UnsignedLongLongInt:
+        return true;
+    case FundamentalType::SignedChar:
+    case FundamentalType::ShortInt:
+    case FundamentalType::Int:
+    case FundamentalType::UnsignedInt:
+    case FundamentalType::LongInt:
+    case FundamentalType::LongLongInt:
+    case FundamentalType::Float:
+    case FundamentalType::Double:
+    case FundamentalType::Float16:
+    case FundamentalType::Fp16:
+    case FundamentalType::Bfloat16:
+        return kind == VectorKind::Neon;
+    default:
+        return false;
+    }
+}
+
+/* [impl.clang] neon_vector_type(N), neon_polyvector_type(N): N lanes, in a
+   register of 64 or 128 bits (ACLE, "Vector data types") */
+static Analysed<Type> neon_vector_type(Context &context,
+                                       AttributeEffects::VectorSize asked,
+                                       Type type)
+{
+    Location at = context.location(asked.at);
+    Type element = context.unqualified(type);
+    if (!context.is_arm64())
+        return context.ill_formed(at, "impl.clang",
+                                  "'neon_vector_type' attribute is not "
+                                  "supported on targets missing 'neon'");
+    if (type.is_dependent())
+        return context.not_yet(asked.at, "impl.clang",
+                               "a NEON vector of a dependent type");
+    if (!is_neon_lane(element, asked.kind))
+        return context.ill_formed(at, "impl.clang",
+                                  "invalid vector element type '{}'", type);
+    auto written = ExpressionRules(context).expression(asked.size);
+    if (!written)
+        return written.failure();
+    /* (clang has none of a dependent size either) */
+    if (written->is_value_dependent())
+        return context.ill_formed(at, "impl.clang",
+                                  "'neon_vector_type' attribute requires an "
+                                  "integer constant");
+    auto lanes = vector_lanes(context, at, element, *written, true);
+    if (!lanes)
+        return lanes.failure();
+    uint64_t bits = uint64_t{context.layout(element)->size} * *lanes * 8;
+    if (bits != 64 && bits != 128)
+        return context.ill_formed(at, "impl.clang",
+                                  "Neon vector size must be 64 or 128 bits");
+    return context.vector_of(element, *lanes, asked.kind)
+        .qualified(type.qualifiers());
+}
+
 Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
                            Type type)
 {
@@ -110,8 +175,12 @@ Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
         return type;
     if (asked.columns)
         return matrix_type(context, asked, type);
+    if (asked.kind == VectorKind::Neon ||
+        asked.kind == VectorKind::NeonPolynomial)
+        return neon_vector_type(context, asked, type);
     const char *subclause = "ext:gnu_vector_size";
-    if (asked.extended)
+    const bool extended = asked.kind == VectorKind::Extended;
+    if (extended)
         subclause = "ext:clang_ext_vector_type";
     Type element = context.unqualified(type);
     CvQualifiers cv = type.qualifiers();
@@ -119,7 +188,7 @@ Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
         return context.not_yet(asked.at, subclause,
                                "a vector of a placeholder type");
     if (type.as_array() ||
-        (!type.is_dependent() && !is_lane_type(element, asked.extended))) {
+        (!type.is_dependent() && !is_lane_type(element, extended))) {
         Failed failed = context.ill_formed(
             asked.at, subclause, "invalid vector element type '{}'", type);
         if (context.is_trapping())
@@ -131,19 +200,18 @@ Analysed<Type> vector_type(Context &context, AttributeEffects::VectorSize asked,
         return written.failure();
     /* [temp.dep.type]/9: known at instantiation; an extended vector's lanes
        are, whatever its element */
-    if (written->is_value_dependent() ||
-        (type.is_dependent() && !asked.extended))
-        return context.dependent_vector_of(element, *written, asked.extended)
+    if (written->is_value_dependent() || (type.is_dependent() && !extended))
+        return context.dependent_vector_of(element, *written, extended)
             .qualified(cv);
     auto lanes = vector_lanes(context, context.location(asked.at), element,
-                              *written, asked.extended);
+                              *written, extended);
     /* ([impl.clang]: an ill-formed attribute, reported, makes no vector) */
     if (!lanes && lanes.failure().why == Failure::Diagnosed &&
         !context.is_trapping())
         return type;
     if (!lanes)
         return lanes.failure();
-    return context.vector_of(element, *lanes, asked.extended).qualified(cv);
+    return context.vector_of(element, *lanes, extended).qualified(cv);
 }
 
 Analysed<Type> in_address_space(Context &context,

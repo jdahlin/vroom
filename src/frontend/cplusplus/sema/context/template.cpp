@@ -63,6 +63,11 @@ void Template::specialize_by(Context &context, Template head) const
         {.of = index(), .head = head.index()});
 }
 
+void Template::declare_key(Context &context, ClassKey key) const
+{
+    mutable_record(context).key = key;
+}
+
 void Template::mark_concept(Context &context) const
 {
     auto &record = mutable_record(context);

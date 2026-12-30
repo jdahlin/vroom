@@ -446,8 +446,11 @@ void ClassCompletion::complete(Class defined)
         defined.mark_aggregate_despite_constructors(context);
     ClassProperties found{
         .standard_layout = standard_layout(defined),
-        .abstract =
-            defined.is_polymorphic() && contains_pure_overrider(defined),
+        /* (a dependent base may override what another base leaves pure: each
+           instantiation's own) */
+        .abstract = defined.is_polymorphic() &&
+                    !(defined.is_pattern() && defined.dependent_base_count()) &&
+                    contains_pure_overrider(defined),
         .nontrivial_default_constructor =
             nontrivial_default_constructor(defined),
         .nontrivial_copy = nontrivial_copy(defined),

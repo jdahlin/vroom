@@ -123,6 +123,16 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
                          tokens.files.identifiers.intern("__externref_t", 13) +
                              1,
                          NameKind::TypeName);
+    /* ... and the vectors of Arm's scalable extension */
+    if (!behavior.x86_64 && !behavior.wasm)
+        for (auto which = static_cast<size_t>(FundamentalType::SveInt8);
+             which <= static_cast<size_t>(FundamentalType::SveCount); which++) {
+            const char *name = fundamental_types[which].spelling;
+            names.declare_in(
+                DeclaredNames::global_namespace,
+                tokens.files.identifiers.intern(name, strlen(name)) + 1,
+                NameKind::TypeName);
+        }
     /* ... and of -fms-compatibility, as MSVC's */
     if (behavior.microsoft_compatibility)
         names.declare_in(DeclaredNames::global_namespace,

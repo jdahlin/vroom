@@ -1,3 +1,4 @@
+//% skip when=os:windows why=it defines the type information of the Itanium C++ ABI itself, by symbol
 /* [impl.clang] the type information of a type no other translation unit has,
    and of a type made of one, is local: an unnamed enumeration, a type of an
    unnamed namespace, one local to a function that is not inline; of one local

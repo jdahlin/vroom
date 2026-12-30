@@ -109,7 +109,8 @@ bool Parser::spelled(const char *word)
  */
 bool Parser::at_virt_specifier(unsigned ahead)
 {
-    if (at_word("override", ahead) || at_word("final", ahead))
+    if (at_word("override", ahead) || at_word("final", ahead) ||
+        at_word("__final", ahead)) /* ([impl.clang]: GCC's final) */
         return true;
     /* [impl.clang] Microsoft's sealed, final's spelling there */
     const ImplementationDefinedBehavior &b = tokens.files.behavior;

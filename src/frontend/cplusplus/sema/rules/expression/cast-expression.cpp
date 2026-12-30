@@ -191,8 +191,9 @@ Analysed<Expression> ExpressionRules::complex_cast(Location at, Type to,
 }
 
 /* [temp.dep]/3: a cast between pointers or to a reference of classes one of
-   which, of the current instantiation, has dependent bases that may make it
-   the other's derived class: related or not in each specialization */
+   which is the current instantiation, which a dependent base, or a class with
+   one of its specializations as a base, may relate to the other: related or
+   not in each specialization */
 bool ExpressionRules::related_at_instantiation(Expression operand, Type to)
 {
     Type source = operand.type();
@@ -208,8 +209,7 @@ bool ExpressionRules::related_at_instantiation(Expression operand, Type to)
     if (!from || !target || *from == *target || from->derives_from(*target) ||
         target->derives_from(*from))
         return false;
-    return (from->is_pattern() && from->dependent_base_count()) ||
-           (target->is_pattern() && target->dependent_base_count());
+    return from->is_pattern() || target->is_pattern();
 }
 
 /* [dcl.enum]/6: an enumeration whose underlying type is not fixed is
@@ -547,7 +547,10 @@ Analysed<Expression> ExpressionRules::class_cast(Location at, Type to, Class c,
                   .place = at,
                   .cast = cast_spelling(kinds)});
     initialization.direct = true;
-    auto made = initialization.construct({}, at, c, arguments);
+    /* (a prvalue of class type keeps the cv-qualifiers written,
+       [expr.type]/2) */
+    auto made = initialization.of_type(
+        initialization.construct({}, at, c, arguments), to);
     if (made)
         context.constructed(*made, kinds, arguments.span());
     return made;

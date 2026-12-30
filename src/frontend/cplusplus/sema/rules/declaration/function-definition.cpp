@@ -424,7 +424,8 @@ Checked DeclarationRules::parameter_not_redeclared(SyntaxElement id)
    in the outermost block (or, for the if statement, any of the outermost
    blocks) of the controlled statement": the controlled statement's block
    scope, or the compound statement's directly in it (clang's message) */
-Checked DeclarationRules::controlling_not_redeclared(SyntaxElement id)
+Checked DeclarationRules::controlling_not_redeclared(SyntaxElement id,
+                                                     bool automatic)
 {
     Optional<Scope> controlled = context.nesting.controlled;
     if (!controlled)
@@ -433,8 +434,13 @@ Checked DeclarationRules::controlling_not_redeclared(SyntaxElement id)
     if (!(block == *controlled) &&
         !(block.kind() == ScopeKind::Block && block.enclosing() == controlled))
         return done;
-    auto previous = controlled->enclosing()->find(context.name(id));
+    Scope head = *controlled->enclosing();
+    auto previous = head.find(context.name(id));
     if (!previous)
+        return done;
+    if (automatic && head.kind() == ScopeKind::Block &&
+        NameLookup::placeholder_again(context, context.name(id),
+                                      context.location(id), *previous))
         return done;
     Failed failed = context.ill_formed(
         id, "basic.scope.block", "redefinition of '{}'", context.name(id));

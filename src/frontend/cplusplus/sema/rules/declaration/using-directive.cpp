@@ -40,6 +40,9 @@ static Analysed<Namespace> namespace_name(Context &context,
     }
     if (!found)
         return found.failure();
+    /* [impl.clang]: `using namespace std;` before any declaration of it */
+    if (found->empty() && !qualifier && name == context.name_of("std"))
+        return context.std_namespace(context.location(identifier));
     if (found->empty())
         return context.ill_formed(identifier, "namespace.udir",
                                   "expected namespace name");
@@ -61,6 +64,12 @@ Checked UsingRules::using_directive(UsingDirective written)
     if (!attributes(context, written.attribute_specifier_seq(),
                     AttributeSubject::Namespace))
         return context.refused_quietly();
+    /* ([ext:gnu_attributes]: those after the name) */
+    ScratchFrame<SyntaxElement> specifiers(context.scratch);
+    syntax::gnu_attribute_specifiers(written, &specifiers);
+    for (SyntaxElement e : specifiers)
+        if (!attributes(context, e, AttributeSubject::Namespace))
+            return context.refused_quietly();
     auto nominated = namespace_name(context, written.nested_name_specifier(),
                                     written.identifier());
     if (!nominated)

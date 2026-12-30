@@ -429,6 +429,11 @@ Analysed<Expression> InitializationRules::value_initialize(Type destination,
     }
     /* /8.2: "if T is an array type, then each element is
        value-initialized" */
+    /* [expr.type.conv]/2: "for an expression of the form T(), T shall not be an
+       array type" (clang's words) */
+    if (destination.as_array() && *entity.cast)
+        return context.ill_formed(at, "expr.type.conv",
+                                  "array types cannot be value-initialized");
     if (auto array = destination.as_array()) {
         /* [ext:gnu_zero_length_array]: of a flexible array member, no
            element */
@@ -845,6 +850,8 @@ InitializationRules::elements_copied(Location at, Type type, Expression source,
 {
     Expression from = element_at_depth(context, source, level, loops);
     if (level == loops) {
+        if (!from.type().as_class())
+            return copy_initialize(type, from);
         ScratchFrame<Expression> one(context.scratch);
         one.append(from);
         return construct(SyntaxElement(), at, *from.type().as_class(), one);

@@ -266,8 +266,7 @@ char *native_link_shared(const Host &h, const char *directory,
     for (int i = 0; i < object_count; i++)
         a.push_back(objects[i]);
     a.push_back(h.libc);
-    a.push_back(
-        text_dup(h.dynamic_linker)); /* __tls_get_addr is the loader's */
+    a.push_back(text_dup(h.loader_file)); /* __tls_get_addr is the loader's */
     a.push_back(nullptr);
     if (link_run(a, directory, log))
         return nullptr;

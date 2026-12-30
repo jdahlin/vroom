@@ -1454,7 +1454,7 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
     /* [dcl.type]/1: a type-specifier-seq (a type-id's) has no
        class-specifier: a '{' after its elaborated-type-specifier is the
        next production's */
-    bool final_ = name && at_word("final") &&
+    bool final_ = name && (at_word("final") || at_word("__final")) &&
                   (at(PreprocessingOpOrPunc::LeftBrace, 1) ||
                    at(PreprocessingOpOrPunc::Colon, 1));
     bool definition = (!facts.type_specifier_seq || facts.definitions_parsed) &&

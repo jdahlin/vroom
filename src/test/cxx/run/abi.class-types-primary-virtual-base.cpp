@@ -2,6 +2,15 @@
 // [abi:class-types] I: a nearly empty virtual base is the primary base of
 // the class and shares its virtual table pointer: sizes, offsets, calls
 // through the virtual base and the vtables of classes derived from it.
+// (Microsoft's: a virtual base is behind the class, which points to a table of
+// where it is.)
+#ifdef _WIN32
+constexpr int size_b = 24, size_c = 32, size_f = 32, size_n = 24;
+constexpr int a_in_b = 16, c_in_c = 16, a_in_m = 40;
+#else
+constexpr int size_b = 16, size_c = 16, size_f = 16, size_n = 16;
+constexpr int a_in_b = 0, c_in_c = 12, a_in_m = 16;
+#endif
 struct A {
     virtual int f() { return 1; }
 };
@@ -38,10 +47,10 @@ static int call(A *a) { return a->f(); }
 
 int main()
 {
-    static_assert(sizeof(B) == 16, "B");
-    static_assert(sizeof(C) == 16, "C");
-    static_assert(sizeof(F) == 16, "F");
-    static_assert(sizeof(N) == 16, "N");
+    static_assert(sizeof(B) == size_b, "B");
+    static_assert(sizeof(C) == size_c, "C");
+    static_assert(sizeof(F) == size_f, "F");
+    static_assert(sizeof(N) == size_n, "N");
     B b;
     C c;
     F f;
@@ -66,13 +75,13 @@ int main()
     if (static_cast<A *>(pb) != pa)
         return 8;
     if (reinterpret_cast<char *>(static_cast<A *>(&b)) !=
-        reinterpret_cast<char *>(&b))
+        reinterpret_cast<char *>(&b) + a_in_b)
         return 9;
     if (b.b != 20 || c.c != 30 || c.b != 20 || n.n != 50)
         return 10;
     if (reinterpret_cast<char *>(&b.b) - reinterpret_cast<char *>(&b) != 8)
         return 11;
-    if (reinterpret_cast<char *>(&c.c) - reinterpret_cast<char *>(&c) != 12)
+    if (reinterpret_cast<char *>(&c.c) - reinterpret_cast<char *>(&c) != c_in_c)
         return 12;
     M mm;
     A *am = &mm;
@@ -80,7 +89,7 @@ int main()
     P *pm = &mm;
     if (am->f() != 22 || bm->f() != 22 || pm->g() != 8)
         return 13;
-    if (reinterpret_cast<char *>(am) - reinterpret_cast<char *>(&mm) != 16)
+    if (reinterpret_cast<char *>(am) - reinterpret_cast<char *>(&mm) != a_in_m)
         return 14;
     return 0;
 }

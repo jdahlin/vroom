@@ -8,7 +8,6 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
-#include <string_view>
 
 module cplusplus;
 
@@ -62,14 +61,14 @@ void MicrosoftMangler::template_argument(Specialization of, uint32_t i,
         return;
     case TemplateArgumentKind::Template: {
         Template named = of.argument_template(i);
-        auto pattern = named.pattern();
-        if (auto c = pattern->as_class()) {
-            std::string_view letter = "V";
-            if (c->key() == ClassKey::Union)
-                letter = "T";
-            else if (c->key() == ClassKey::Struct)
-                letter = "U";
-            text(letter);
+        if (named.templated() == DeclarationKind::Class) {
+            ClassKey key = named.declared_key();
+            if (key == ClassKey::Union)
+                text("T");
+            else if (key == ClassKey::Struct)
+                text("U");
+            else
+                text("V");
         } else {
             text("$$Y");
         }
@@ -169,7 +168,7 @@ void MicrosoftMangler::value_argument(Type of, ConstantValue held,
         return;
     }
     if (member) {
-        member_address(*member, context.member_of_value(held.low));
+        member_address(*member, held.low);
         return;
     }
     bool pointer = of.as_reference() || (of.as_pointer() && held.low);
@@ -185,28 +184,34 @@ void MicrosoftMangler::value_argument(Type of, ConstantValue held,
         number_of(of, held);
 }
 
-/* 1? and what has the address: a function or a whole variable (an array by
-   its first element) */
+/* a function or a whole variable has the address, no subobject that begins
+   where it does: by the type it is used as, `of` (an array by its first
+   element) */
+bool MicrosoftMangler::is_whole_object(ConstantAddress address, Type of) const
+{
+    if (address.offset() || address.is_past_end() || address.union_path())
+        return false;
+    auto variable = context.declaration(address.declaration()).as_variable();
+    if (!variable)
+        return true;
+    Type referred = of.without_reference();
+    if (auto pointer = of.as_pointer())
+        referred = pointer->pointee();
+    Type object = variable->type().without_reference();
+    auto array = object.as_array();
+    if (array && of.as_pointer() && !referred.as_array())
+        object = array->element();
+    return context.unqualified(object) == context.unqualified(referred) ||
+           referred.is_array_of_unknown_bound() ||
+           object.is_array_of_unknown_bound();
+}
+
+/* 1? and what has the address */
 void MicrosoftMangler::address(ConstantAddress address, Type of)
 {
     Declaration named = context.declaration(address.declaration());
-    bool whole =
-        !address.offset() && !address.is_past_end() && !address.union_path();
-    if (auto variable = named.as_variable(); variable && whole) {
-        Type referred = of.without_reference();
-        if (auto pointer = of.as_pointer())
-            referred = pointer->pointee();
-        Type object = variable->type().without_reference();
-        auto array = object.as_array();
-        if (array && of.as_pointer() && !referred.as_array())
-            object = array->element();
-        whole = context.unqualified(object) == context.unqualified(referred) ||
-                referred.is_array_of_unknown_bound() ||
-                object.is_array_of_unknown_bound();
-    }
-    if (!whole) {
-        refuse("msvc.template",
-               "the address of a subobject in a Microsoft name");
+    if (!is_whole_object(address, of)) {
+        subobject_address(address, of, false);
         return;
     }
     if (auto object = named.as_variable();
@@ -232,14 +237,73 @@ void MicrosoftMangler::address(ConstantAddress address, Type of)
         variable_encoding(*named.as_variable());
 }
 
+/* [impl.clang]: C for each step to an array's element and 6 for each other,
+   the last one first, the variable, and what each step names */
+void MicrosoftMangler::subobject_address(ConstantAddress address, Type of,
+                                         bool in_object)
+{
+    auto variable = context.declaration(address.declaration()).as_variable();
+    auto pointer = of.as_pointer();
+    Type referred = of.without_reference();
+    if (pointer)
+        referred = pointer->pointee();
+    bool past_end = address.is_past_end();
+    OwnedArray<DesignatorStep> steps;
+    if (!variable || variable->parameter_object() || referred.is_void() ||
+        !designator_steps(context, variable->type().without_reference(),
+                          {.offset = address.offset(), .type = referred},
+                          past_end, address.union_path(), steps)) {
+        refuse("msvc.template",
+               "the address of a subobject in a Microsoft name");
+        return;
+    }
+    /* (past the end of what is no array's element: the variable's name) */
+    if (past_end)
+        steps.resize(0);
+    bool closed = past_end || (in_object && pointer);
+    if (closed)
+        text("5");
+    for (uint32_t i = steps.size(); i-- > 0;) {
+        if (steps[i].member || steps[i].base)
+            text("6");
+        else
+            text("C");
+    }
+    if (closed || in_object)
+        text("E");
+    else
+        text("1");
+    decorated(*variable);
+    for (const DesignatorStep &step : steps) {
+        if (step.base) {
+            name(*step.base);
+            continue;
+        }
+        if (step.member) {
+            unqualified_name(*step.member);
+        } else {
+            text("0");
+            number(step.element);
+        }
+        text("@");
+    }
+    if (closed)
+        text("@");
+}
+
 /* [msvc.template]: of a class of the single or multiple inheritance model;
-   the wider models and a virtual function are refused */
-void MicrosoftMangler::member_address(MemberPointerType of, Declaration member)
+   the wider models and a virtual function are refused.  Of a member of a base
+   class that `of` has more than once, where the base is too: two arguments
+   (neither cl nor clang tells them apart) */
+void MicrosoftMangler::member_address(MemberPointerType of, uint64_t held)
 {
     Class c = *of.class_type().as_class();
+    Declaration member = context.member_of_value(held);
+    auto base = static_cast<uint64_t>(
+        Context::member_offset_of_value(held).value_or(0));
     if (auto data = member.as_data_member(); data && !c.has_virtual_bases()) {
         text("0");
-        number(data->offset());
+        number(base + data->offset());
         return;
     }
     auto function = member.as_function();
@@ -255,7 +319,7 @@ void MicrosoftMangler::member_address(MemberPointerType of, Declaration member)
     name(*function);
     function_encoding(*function, true);
     if (multiple)
-        number(0);
+        number(base);
 }
 
 /* (a function template's argument is one number, whatever the class) */
@@ -321,6 +385,11 @@ void MicrosoftMangler::scalar_value(Type of, ConstantValue held, bool typed)
             text("N");
             return;
         }
+        if (Context::member_offset_of_value(held.low)) {
+            refuse("msvc.template", "a pointer to a member of a repeated base "
+                                    "class in a Microsoft name");
+            return;
+        }
         Declaration named = context.member_of_value(held.low);
         auto function = named.as_function();
         if (function && !function->is_virtual()) {
@@ -343,9 +412,8 @@ void MicrosoftMangler::scalar_value(Type of, ConstantValue held, bool typed)
     }
     if (of.as_reference() || (of.as_pointer() && held.low)) {
         ConstantAddress address = ConstantAddress::from_value(held.low);
-        if (address.offset() || address.is_past_end() || address.union_path()) {
-            refuse("msvc.template",
-                   "the address of a subobject in a Microsoft name");
+        if (!is_whole_object(address, of)) {
+            subobject_address(address, of, true);
             return;
         }
         text("E");

@@ -1,4 +1,3 @@
-//% xfail kind=max_align_t bug=#2064
 #include <iostream>
 #include <map>
 #include <sstream>

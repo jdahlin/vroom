@@ -140,7 +140,7 @@ struct FunctionQualifiers {
     bool non_throwing : 1 = false;
     /* [temp.dep.type]/7: a value-dependent one, of a template's type */
     bool dependent_noexcept : 1 = false;
-    CallingConvention convention : 2 = CallingConvention::Standard;
+    CallingConvention convention : 3 = CallingConvention::Standard;
     /* it has a cv-qualifier-seq or a ref-qualifier */
     constexpr bool of_object() const
     {
@@ -316,6 +316,11 @@ constexpr const char *type_transformation_name(TypeTransformation which)
     return type_transformation_names[static_cast<size_t>(which)];
 }
 
+/* what made a vector type: vector_size, ext_vector_type, or Arm's ACLE's
+   attributes of <arm_neon.h>'s types, whose names in the ABI are their own
+   (AAPCS64, "Support for Advanced SIMD Extensions") */
+enum class VectorKind : uint8_t { Gnu, Extended, Neon, NeonPolynomial };
+
 /* [basic.compound]/1: the kinds of compound type interned so far */
 enum class CompoundKind : uint8_t {
     /* [dcl.ptr]: "pointer to T" */
@@ -351,6 +356,9 @@ enum class CompoundKind : uint8_t {
        [ext:clang_ext_vector_type] ext_vector_type: likewise */
     Vector,
     ExtendedVector,
+    /* [impl.clang] neon_vector_type and neon_polyvector_type: likewise */
+    NeonVector,
+    NeonPolynomialVector,
     /* [ext:clang_matrix_type] matrix_type(R, C): `bound` C columns, each the
        element, an array of R elements */
     Matrix,
@@ -499,7 +507,7 @@ class Type
        `element` (cv-unqualified) */
     static Type matrix_of(Storage &storage, Type column, uint32_t columns);
     static Type vector_of(Storage &storage, Type element, uint32_t lanes,
-                          bool extended);
+                          VectorKind kind);
     /* ... of the value-dependent `size`: a GNU vector's bytes, an extended
        one's lanes */
     static Type dependent_vector_of(Storage &storage, Type element,
@@ -667,6 +675,17 @@ class Type
     {
         return stored_.form == TypeForm::Fundamental &&
                stored_.which() == FundamentalType::Externref;
+    }
+    /* [impl.clang]: a vector of Arm's scalable extension, __SVInt8_t */
+    constexpr bool is_scalable() const
+    {
+        return stored_.form == TypeForm::Fundamental &&
+               stored_.which() >= FundamentalType::SveInt8 &&
+               stored_.which() <= FundamentalType::SveCount;
+    }
+    constexpr bool is_sizeless() const
+    {
+        return is_externref() || is_scalable();
     }
     constexpr bool is_void() const
     {
@@ -920,6 +939,13 @@ class ComplexType
 class VectorType
 {
   public:
+    VectorKind kind() const;
+    /* one of <arm_neon.h>'s */
+    bool is_neon() const
+    {
+        return kind() == VectorKind::Neon ||
+               kind() == VectorKind::NeonPolynomial;
+    }
     /* the type of each lane (cv-unqualified) */
     Type element() const;
     /* how many (of a dependent size: none yet) */

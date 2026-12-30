@@ -110,6 +110,7 @@ Checked VariableRules::deduced_alias(Variable variable)
         context.carry_alignment(type, Context::Carried::Pointee);
         return done;
     }
+    // TODO: #2213 a member declared without the typedef-name is refused too
     if (!alias)
         return context.not_yet(variable.where(), "ext:gnu_attributes",
                                "a type deduced from an expression that may "
@@ -463,7 +464,10 @@ Analysed<Variable> VariableRules::variable_defined(
         return checked.failure();
     if (Checked checked = rules.parameter_not_redeclared(id); !checked)
         return checked.failure();
-    if (Checked checked = rules.controlling_not_redeclared(id); !checked)
+    bool automatic = object.block && !object.static_ && !object.extern_ &&
+                     !object.specifiers.thread_;
+    if (Checked checked = rules.controlling_not_redeclared(id, automatic);
+        !checked)
         return checked.failure();
     auto earlier = earlier_variable(object);
     if (!earlier)
@@ -750,6 +754,10 @@ Checked VariableRules::object_type(const ObjectDeclaration &object, Type type)
     /* [basic.types]/8: void is no object type, of a declaration either */
     if (type.is_void())
         return incomplete_variable(id, type);
+    if (type.is_scalable() && (!object.block || object.static_))
+        return context.ill_formed(id, "impl.clang",
+                                  "non-local variable with sizeless type '{}'",
+                                  type);
     if (Checked checked = not_abstract(context, context.location(id), type,
                                        AbstractUse::Variable);
         !checked)
@@ -758,8 +766,9 @@ Checked VariableRules::object_type(const ObjectDeclaration &object, Type type)
        initializer ... except when the declaration contains an explicit
        extern specifier ..., is a class member ... declaration within a
        class definition" */
-    bool excepted =
-        object.extern_ || (place.in_class && !object.has_constexpr());
+    bool excepted = object.extern_ ||
+                    (place.in_class && !object.has_constexpr()) ||
+                    object.in_class;
     return reference_initialized(id, type, object.initializer || excepted);
 }
 
@@ -841,10 +850,24 @@ VariableRules::earlier_variable(const ObjectDeclaration &object)
     }
     if (introduced && introduced->kind() == DeclarationKind::Using &&
         !LookupEntry(*introduced).target().as_data_member()) {
-        if (object.block && LookupEntry(*introduced).is_block_declaration())
+        if (object.block && LookupEntry(*introduced).is_block_declaration()) {
+            if (!object.static_ && !object.extern_ &&
+                !object.specifiers.thread_ &&
+                NameLookup::placeholder_again(
+                    context, object.name, context.location(id),
+                    LookupEntry(*introduced).target()))
+                return Optional<Variable>();
             return redefinition(context, id, introduced->where());
-        return using_conflict(context, context.location(id),
-                              LookupEntry(*introduced));
+        }
+        /* [dcl.link]/7: "Two declarations for a variable with C language
+           linkage with the same name ... that appear in different namespace
+           scopes refer to the same variable" */
+        Declaration target = LookupEntry(*introduced).target();
+        if (object.block || !context.c_linkage() || !target.as_variable() ||
+            !target.has_c_language_linkage())
+            return using_conflict(context, context.location(id),
+                                  LookupEntry(*introduced));
+        previous = target;
     }
     /* [basic.link]/6: a variable a block-scope declaration first
        declared: this declaration introduces its name */

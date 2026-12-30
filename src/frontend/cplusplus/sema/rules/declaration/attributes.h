@@ -144,12 +144,13 @@ struct AttributeEffects {
        `at`) */
     bool if_exists = false;
     bool of_using_declarator = false;
-    /* vector_size or ext_vector_type: its argument */
+    /* vector_size, ext_vector_type, neon_vector_type or
+       neon_polyvector_type: its argument */
     struct VectorSize {
         /* (of matrix_type(size, columns)) */
         SyntaxElement columns;
         SyntaxElement at, size;
-        bool extended = false;
+        VectorKind kind = VectorKind::Gnu;
     };
     VectorSize vector;
     /* address_space(N): its N */

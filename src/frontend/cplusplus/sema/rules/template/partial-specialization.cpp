@@ -876,6 +876,10 @@ TemplateRules::partial_matches(Template of, Template partial,
         }
         deduced.append(found[i].argument);
     }
+    /* [temp.class.spec.match]: what its arguments name is accessible where it
+       is declared, or not */
+    OutsideFunction outside(context);
+    EnteredScope declared_in(context, partial.scope());
     Substitution substitution(context, partial.where(), partial.depth(),
                               arguments_of(deduced));
     (void)enclose(of, substitution);

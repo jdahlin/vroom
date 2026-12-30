@@ -98,16 +98,23 @@ enum class MemberAccess : uint8_t {
     Private = 4,
 };
 
-/* [ext:gnu_attributes] preserve_most and preserve_all: a function type's
+/* [ext:gnu_attributes] preserve_most, preserve_all and arm64's
+   aarch64_vector_pcs (AAPCS64's variant for vector functions, whose callee
+   keeps all of v8 to v23): a function type's
    calling convention (the callee keeps more registers), which clang makes
    part of the type ([abi:mangling]: the Itanium ABI does not encode it) */
-enum class CallingConvention : uint8_t { Standard, PreserveMost, PreserveAll };
+enum class CallingConvention : uint8_t {
+    Standard,
+    PreserveMost,
+    PreserveAll,
+    Arm64Vector,
+};
 
 /* the attribute clang spells it with (none for the standard one) */
 constexpr const char *convention_attribute(CallingConvention convention)
 {
-    constexpr std::array<const char *, 3> spellings = {"", "preserve_most",
-                                                       "preserve_all"};
+    constexpr std::array<const char *, 4> spellings = {
+        "", "preserve_most", "preserve_all", "aarch64_vector_pcs"};
     return spellings[static_cast<size_t>(convention)];
 }
 

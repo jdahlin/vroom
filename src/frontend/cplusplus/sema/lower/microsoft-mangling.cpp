@@ -829,6 +829,9 @@ void MicrosoftMangler::convention(CallingConvention of)
     case CallingConvention::PreserveMost:
         text("U");
         return;
+    case CallingConvention::Arm64Vector:
+        refuse("msvc.function", "a vector function in a Microsoft name");
+        return;
     case CallingConvention::PreserveAll:
         refuse("msvc.function", "a preserve_all function in a Microsoft name");
         return;
@@ -891,7 +894,7 @@ void MicrosoftMangler::return_type(Function function)
                                .as_pointer()
                                ->pointee()
                                .as_function_type(),
-                          false, declared);
+                          false, declared.declared_return_type());
             return;
         }
         if (declared.declared_return_type().has_placeholder()) {
@@ -907,7 +910,7 @@ void MicrosoftMangler::return_type(Function function)
     if (function.deduces_return()) {
         if (function.specialization())
             placeholder_return(declared.declared_return_type(),
-                               Qualified::Result);
+                               function.return_type(), Qualified::Result);
         else
             text("@");
         return;
@@ -918,7 +921,8 @@ void MicrosoftMangler::return_type(Function function)
     type(returned, Qualified::Result);
 }
 
-void MicrosoftMangler::placeholder_return(Type written, Qualified qualified)
+void MicrosoftMangler::placeholder_return(Type written, Type deduced,
+                                          Qualified qualified)
 {
     if (written.is_placeholder() || written.is_decltype_auto()) {
         if (qualified == Qualified::Result)
@@ -931,15 +935,19 @@ void MicrosoftMangler::placeholder_return(Type written, Qualified qualified)
             text("_P");
         return;
     }
+    if (function_placeholder_return(written, deduced))
+        return;
     CvQualifiers cv = written.qualifiers();
     if (qualified == Qualified::Keep)
         qualifiers(cv, false);
     Type referred = written;
     if (auto pointer = written.as_pointer()) {
         referred = pointer->pointee();
+        deduced = deduced.as_pointer()->pointee();
         pointer_letter(cv);
     } else if (auto reference = written.as_reference()) {
         referred = reference->referred();
+        deduced = deduced.as_reference()->referred();
         if (reference->is_lvalue())
             text("A");
         else
@@ -951,14 +959,46 @@ void MicrosoftMangler::placeholder_return(Type written, Qualified qualified)
         pointer_extension(cv, referred);
         qualifiers(referred.qualifiers(), true);
         name(*member->class_type().as_class());
-        placeholder_return(referred, Qualified::Drop);
+        placeholder_return(referred, deduced.as_member_pointer()->member_type(),
+                           Qualified::Drop);
         return;
     } else {
         refuse("msvc.function", "this deduced return type in a Microsoft name");
         return;
     }
     pointer_extension(cv, referred);
-    placeholder_return(referred, Qualified::Keep);
+    placeholder_return(referred, deduced, Qualified::Keep);
+}
+
+/* ... a pointer to a function or member function that returns a placeholder:
+   the type `deduced` is, with that placeholder */
+bool MicrosoftMangler::function_placeholder_return(Type written, Type deduced)
+{
+    CvQualifiers cv = written.qualifiers();
+    if (auto pointer = written.as_pointer()) {
+        auto function = pointer->pointee().as_function_type();
+        if (!function)
+            return false;
+        Type pointee = deduced.as_pointer()->pointee();
+        pointer_letter(cv);
+        pointer_extension(cv, pointee);
+        text("6");
+        function_type(*pointee.as_function_type(), false,
+                      function->return_type());
+        return true;
+    }
+    auto member = written.as_member_pointer();
+    if (!member || !member->to_function())
+        return false;
+    auto made = *deduced.as_member_pointer();
+    Type designated = made.member_type();
+    pointer_letter(cv);
+    pointer_extension(cv, designated);
+    text("8");
+    name(*made.class_type().as_class());
+    function_type(*designated.as_function_type(), true,
+                  member->member_type().as_function_type()->return_type());
+    return true;
 }
 
 bool MicrosoftMangler::referenced(const References::Parameter &wanted)

@@ -2109,17 +2109,16 @@ Analysed<Class> TemplateRules::class_specialization(
     }
     if (Checked checked = constraints_hold(of, arguments, at); !checked)
         return checked.failure();
-    /* (its class-key a definition's: the primary's, else a partial
-       specialization's) */
+    /* (its class-key a definition's, the primary's, else a partial
+       specialization's, else a declaration's) */
     Optional<Declaration> declared = of.pattern();
     for (Optional<Template> partial = origin(of).first_partial();
          partial && (!declared || !declared->as_class());
          partial = partial->next_partial())
         declared = partial->pattern();
-    /* (a template only declared: an incomplete type, its class-key not
-       kept and a definition's when one comes) */
+    /* (a template only declared: an incomplete type) */
     Name name = of.name();
-    ClassKey key = ClassKey::Class;
+    ClassKey key = of.declared_key();
     if (declared && declared->as_class()) {
         name = declared->as_class()->name();
         key = declared->as_class()->key();
@@ -3692,7 +3691,7 @@ Checked TemplateRules::instantiate_data_member(Substitution &substitution,
     if (!type->is_complete() && !type->is_instantiation_dependent() &&
         !type->as_array())
         return context.ill_formed(at, "class.mem",
-                                  "a data member of an incomplete type");
+                                  "field has incomplete type '{}'", *type);
     if (Checked checked =
             not_abstract(context, at, *type, AbstractUse::DataMember);
         !checked)
@@ -3762,6 +3761,7 @@ Checked TemplateRules::instantiate_using(Substitution &substitution, Class made,
     /* (a member its qualifier names that the class may not is the
        using-declaration's error) */
     Restore<Location> naming(substitution.point, at);
+    Restore<bool> of_member(substitution.names_class, true);
     auto valid = expanded(substitution, written, qualifiers);
     if (!valid)
         return valid.failure();

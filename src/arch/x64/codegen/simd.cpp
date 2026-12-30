@@ -683,6 +683,13 @@ static bool x64_instruction_has_control(const X64Instruction *in)
            in->form == X64Form::UnaryControl;
 }
 
+/* a comparison's predicate past 7: only the VEX form of the instruction has it, the other reads three bits */
+static bool x64_predicate_needs_avx(const X64Instruction *in,
+                                    uint64_t immediate)
+{
+    return !strncmp(in->mnemonic, "cmp", 3) && (immediate & 0xff) > 7;
+}
+
 /* the instruction of builtin call n on the block at rdi (the result at 0,
    operand k at 16 * (k + 1)): the operands in xmm1, xmm2 and xmm0 (a
    pointer in rax), the result from xmm1 or eax/rax */
@@ -706,6 +713,14 @@ static void x64_instruction_append(CodegenContext *e, common::Buffer *rb,
                                  "argument to '%s' must be a constant integer",
                                  in->name);
         immediate = static_cast<unsigned>(value.i & 0xff);
+        uint32_t function = e->walk_state->function_symbol;
+        if (e->walk_state->inline_call)
+            function = e->walk_state->inline_call->function;
+        if (x64_predicate_needs_avx(in, immediate) &&
+            !x86_feature_has(cc::x86_features_get(c, function),
+                             X86_FEATURE_AVX))
+            codegen_fatal_report(e, x->loc, "'%s' needs target feature %s",
+                                 in->name, "avx");
     }
     if (in->form == X64Form::Load) {
         snprintf(text.data(), sizeof text,
@@ -1256,6 +1271,9 @@ static bool x64_table_code(cc::Unit *c, CodegenContext *e, uint32_t n,
                    value.kind != cc::CcValueInteger) {
             return false;
         }
+        if (x64_predicate_needs_avx(in, static_cast<uint64_t>(value.i)) &&
+            !x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX))
+            return false; /* (as above) */
         *code |= X64X86Immediate | static_cast<uint32_t>(value.i & 0xff) << 16;
         if (in->form == X64Form::UnaryControl)
             *code |= X64X86Unary;

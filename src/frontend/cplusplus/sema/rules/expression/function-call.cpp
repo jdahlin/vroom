@@ -990,7 +990,8 @@ Analysed<Expression> ExpressionRules::waiting_call(const WrittenCall &call,
 {
     /* [class.mfct.non-static]/3: (*this).name in a signature, whose
        symbol says so ([impl.clang]: of the one function there is) */
-    if (names_one_member(found) && !context.enclosing_function() &&
+    bool signature = !context.enclosing_function() || context.lambda_declarator;
+    if (names_one_member(found) && signature &&
         implies_object(*found.first())) {
         Location at = context.location(call.name);
         auto object = implicit_object(at, *found.first());

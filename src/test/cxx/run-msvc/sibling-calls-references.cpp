@@ -5,8 +5,8 @@ extern "C" int printf(const char *, ...);
 extern "C" void *memcpy(void *, const void *, decltype(sizeof 0));
 
 // Microsoft x64 passes a vector by a pointer to a copy in the caller's frame, so no stage can be a jump
-// (clang makes no sibling call there either): the chain stays short at every level
-constexpr long depth = 3000;
+// (clang makes no sibling call there either): the chain is one that a stack of 1 MB holds at -O0
+constexpr long depth = 1000;
 #define NOINLINE __attribute__((noinline))
 #define SI __attribute__((always_inline)) static inline
 

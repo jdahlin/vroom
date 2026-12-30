@@ -143,6 +143,7 @@ class TemplateDeclarationRules
     Checked
     static_overload_allowed(const DeclaratorMeaning &meaning,
                             const ScratchFrame<TemplateParameter> &parameters,
+                            const TemplateConstraints &constraints,
                             bool is_static);
     Checked template_overloads_by_object(
         SyntaxElement id, Template earlier, const DeclaratorMeaning &meaning,
