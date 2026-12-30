@@ -46,7 +46,8 @@ static void vx_target_block_begin(void *ctx, uint32_t b)
     l->fsetcc_value = 0;
     l->memory_value = l->memory_skip = l->scaled_value = l->scaled_skip =
         l->test_value = l->compare_memory_value = l->vector_load =
-            l->vector_skip = l->rmw_value = l->rmw_skip = l->rmw_skip_store = 0;
+            l->vector_skip = l->rmw_value = l->rmw_skip = l->rmw_skip_store =
+                l->rmw_compare = 0;
     l->carry_value = l->carry_bit = 0;
     l->select_run.condition = 0;
     if (l->function->blocks[b].flags & vir::VirBlockFlagLpad)

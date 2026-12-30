@@ -259,6 +259,34 @@ static void carry_flag_set(X64VirContext *context, uint32_t b, uint32_t v,
         ->condition = carry;
 }
 
+/* compare v, of the result of the operation on memory before it with 0: its flags say it */
+static void zero_flags_set(X64VirContext *context, uint32_t b, uint32_t v,
+                           int d)
+{
+    CodegenContext *e = context->context;
+    uint8_t condition = X64ConditionE;
+
+    switch (vir::int_condition(&context->function->insns[v])) {
+    case vir::IntCondition::Ne:
+        condition = X64ConditionNe;
+        break;
+    case vir::IntCondition::Slt:
+        condition = X64ConditionS;
+        break;
+    case vir::IntCondition::Sge:
+        condition = X64ConditionNs;
+        break;
+    default:
+        break;
+    }
+    context->compare_condition = v;
+    context->compare_block = b;
+    context->setcc_record = e->x64_context->record_count;
+    x64_record_emit_three_registers(e, X64OpSetcc, 4, d, X64RegisterNone,
+                                    X64RegisterNone)
+        ->condition = condition;
+}
+
 /* the bit `value`, in register `bit`, is the flags' carry; false: it is 0, whatever they are */
 static bool carry_flag_make(X64VirContext *context, uint32_t value, int bit)
 {
@@ -1175,6 +1203,11 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
         context->scaled_skip = 0;
         return;
     }
+    if (context->rmw_compare == v) {
+        context->rmw_compare = 0;
+        zero_flags_set(context, b, v, d);
+        return;
+    }
     if (context->rmw_skip && v >= context->rmw_skip &&
         v <= context->rmw_skip_store) {
         if (v == context->rmw_skip_store)
@@ -1248,9 +1281,9 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     /* `x = *p; x op= y; *p = x` with the load and the result used once: one add, sub, and, or or
      * xor on memory (zlib's `s->strstart++`, `s->dyn_ltree[lc].Freq++`).  The op does it; the
      * store after it emits nothing. */
-    uint32_t store = 0;
+    uint32_t store = 0, compare = 0;
     if (!global || (foldable && context->context->unit->options->opt))
-        store = x64::vir_rmw_match(context, b, v);
+        store = x64::vir_rmw_match(context, b, v, &compare);
     if (int64_t k = 0;
         store && global &&
         x64_vir_value_immediate(context->function,
@@ -1269,6 +1302,7 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             context->rmw_value = v + 1;
             context->rmw_skip = v + 2;
             context->rmw_skip_store = store;
+            context->rmw_compare = compare;
             context->rmw_size = static_cast<uint8_t>(
                 1 << vir::insn_width_log2(
                     context->function->insns[store].flags));
