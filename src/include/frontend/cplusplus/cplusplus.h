@@ -389,11 +389,24 @@ struct DiagnosticMessage {
     DiagnosticMessage &operator<<(const char *text);
 };
 
+/* a -W group named by an option, a pragma or a diagnostic */
+struct WarningGroup {
+    std::string_view name;
+    /* its row of diagnostic_groups; none: "everything", or no group of
+       clang's */
+    Optional<uint16_t> row;
+};
+
 /* how the command line maps diagnostics to severities (clang's -W, -pedantic) */
 struct DiagnosticOptions {
     bool pedantic = false, pedantic_errors = false, warnings_as_errors = false,
          no_warnings = false;
-    OwnedArray<diag::WarningChoice> group_settings; /* in order */
+    /* a diag::WarningChoice, its group looked up */
+    struct GroupSetting {
+        WarningGroup group;
+        diag::WarningState state;
+    };
+    OwnedArray<GroupSetting> group_settings; /* in order */
     /* the next of the command's choices */
     void add(const diag::WarningChoice &choice);
     DiagnosticSeverity severity(DiagnosticId id) const;
@@ -475,7 +488,7 @@ class DiagnosticConsumer
   private:
     DiagnosticMessage discarded;
     struct GroupMapping {
-        char group[64];
+        WarningGroup group;
         DiagnosticSeverity severity;
     };
     OwnedArray<GroupMapping> mappings;
