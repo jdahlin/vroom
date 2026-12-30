@@ -300,8 +300,8 @@ static void language_set(const CompileJob &job, const CompileTarget &target,
         options.cxx = cxx_standard_number(cxx->standard);
         options.no_operator_names = !cxx->operator_names;
         options.ms_pragma = target.is_microsoft();
-        cplusplus_feature_checks(&options, cxx->gnu_extensions,
-                                 setup.front_end);
+        cplusplus::feature_queries_set(&options, cxx->gnu_extensions,
+                                       setup.front_end);
         if (!cxx->exceptions)
             options.cxx_dialect |= pp::CxxDialectNoExceptions;
         if (!cxx->rtti)
@@ -397,14 +397,14 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
 
 /* ---- the front ends ---- */
 
-CplusplusCompileOptions cxx_options(const CompileJob &job,
-                                    const PreprocessorSetup &setup,
-                                    const SourceText &source,
-                                    const LayerOutputs &outputs,
-                                    Storage &storage)
+cplusplus::CompileOptions cxx_options(const CompileJob &job,
+                                      const PreprocessorSetup &setup,
+                                      const SourceText &source,
+                                      const LayerOutputs &outputs,
+                                      Storage &storage)
 {
     const auto *cxx = std::get_if<CxxOptions>(&job.source.language);
-    CplusplusCompileOptions options = {};
+    cplusplus::CompileOptions options = {};
     options.path = source_name(job, storage);
     options.text = source.text;
     options.text_length = source.size;

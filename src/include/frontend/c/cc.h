@@ -701,7 +701,7 @@ struct
     int unsigned_char;
     int emscripten; /* a wasm target whose OS is emscripten (long double is 8-byte aligned) */
     uint32_t wasm_features; /* wasm::Feature bits (arch/wasm/features.h) */
-    int hole_before_object = 0;
+    int hole_before_object;
     /* a wasm target's -c: where the code generator leaves the object's bytes
        (malloc'ed; the driver writes and frees them) */
     uint8_t **wasm_object;
@@ -720,7 +720,7 @@ struct
     int instrument; /* -finstrument-functions */
     int vcc_kernel; /* -fvcc-kernel (or -D__KERNEL__): error() calls left after folding are dropped */
     int lse;        /* target has LSE atomics (else ldaxr/stlxr loops) */
-    int hole_before_features = 0;
+    int hole_before_features;
     X86Features x86_features, x86_disabled, x86_raw, x86_override_on,
         x86_override_off;
     x64::Tuning x86_tuning; /* -mtune=, else -march=: arch/x64/tuning.h */
@@ -736,7 +736,7 @@ struct
     int no_fp_contract; /* -ffp-contract=off: a * b + c is two operations (default on, as clang: fused within an expression) */
     int no_jump_tables; /* -fno-jump-tables: switches are compare trees */
     int no_builtin; /* -ffreestanding / -fno-builtin: abs() etc. are plain calls */
-    int hole_before_builtins = 0;
+    int hole_before_builtins;
     uint64_t
         disabled_builtins[cc::CcDisabledBuiltinWords]; /* -fno-builtin-NAME */
     int implicit_fn; /* implicit function declarations allowed (... implicit-function-declaration) */

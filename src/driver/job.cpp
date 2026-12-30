@@ -28,6 +28,7 @@ module;
 #include <stdlib.h>
 #include <string.h>
 #include "common/attributes.h"
+#include "frontend/cplusplus/compile.h"
 
 module driver;
 
@@ -304,8 +305,8 @@ static void job_pp_options_finish(driver::Job *job,
         for (const char *word :
              common::vspan(job->cxx_arguments, job->cxx_argument_count))
             cplusplus::language_word_read(word, options);
-        cplusplus_feature_checks(&job->pp_options, !job->strict_standard,
-                                 options);
+        cplusplus::feature_queries_set(&job->pp_options, !job->strict_standard,
+                                       options);
         if (job->no_exceptions)
             job->pp_options.cxx_dialect |= pp::CxxDialectNoExceptions;
         if (job->no_rtti)
@@ -418,7 +419,7 @@ struct CxxBoundary {
     const common::vector<const char *> &absent; /* BoundaryFiles::absent */
 };
 
-/* CplusplusCompileOptions::boundary: Environment::cxx_boundary, and the
+/* cplusplus::CompileOptions::boundary: Environment::cxx_boundary, and the
    names it gave in the job */
 static void cxx_boundary_reached(void *context, const char **path,
                                  const char **definitions)
@@ -469,7 +470,7 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     /* (stdin_src also holds a named pipe's bytes, which keeps its name) */
     if (!strcmp(main, "-"))
         main = "<stdin>";
-    CplusplusCompileOptions o = {};
+    cplusplus::CompileOptions o = {};
     o.text = job->stdin_src;
     o.text_length = job->stdin_len;
     o.path = main;

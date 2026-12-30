@@ -58,9 +58,7 @@ struct FrontEndOptions {
    false: it says none */
 bool language_word_read(const char *word, FrontEndOptions &options);
 
-} // namespace cplusplus
-
-struct CplusplusCompileOptions {
+struct CompileOptions {
     const char *path; /* the main file, as the command line names it */
     /* the main file's bytes when it is not read from path (standard input,
        path "<stdin>"), or NULL */
@@ -127,19 +125,7 @@ struct CplusplusCompileOptions {
 
 /* the C preprocessor's __has_* queries of a C++ unit answered as the front
    end has them, with -std=gnu++NN and its options */
-void cplusplus_feature_checks(pp::Opts *o, bool gnu,
-                              const cplusplus::FrontEndOptions &options);
-
-/* 0 if the translation unit compiled; 1 after an error, a diagnostic on
-   errfd (also for a construct lowering has no rule for yet).  With
-   -fcxx-dump= the outputs asked for go to co->outfd, the translation unit
-   is taken only as far as they need, and code is generated only when -S or
-   -c asks for it too */
-int cplusplus_compile(const struct CplusplusCompileOptions *o, pp::Context *p,
-                      const cc::Options *co);
-
-namespace cplusplus
-{
+void feature_queries_set(pp::Opts *o, bool gnu, const FrontEndOptions &options);
 
 /* -ftemplate-depth=N (or GCC's -ftemplate-depth-N), -fconstexpr-depth=N,
    -fconstexpr-steps=N, the limits a program may ask for: how long the
@@ -151,8 +137,10 @@ bool limit_value(const char *argument, uint32_t &limit);
 
 /* Run the C++ compilation pipeline (lex -> pp -> parse -> sema -> lower/mangle
    -> codegen/emit), stopping early when requested by -fsyntax-only or
-   -fcxx-dump=.  Returns 0 on success, 1 on error. */
-int compile_pipeline(const CplusplusCompileOptions *o, pp::Context *p,
+   -fcxx-dump=: its outputs go to co->outfd, and code is generated only when -S
+   or -c asks for it too.  0 on success; 1 after an error, a diagnostic on errfd
+   (also for a construct lowering has no rule for yet) */
+int compile_pipeline(const CompileOptions *o, pp::Context *p,
                      const cc::Options *co);
 
 } // namespace cplusplus

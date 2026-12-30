@@ -41,8 +41,8 @@ namespace cplusplus
 static bool compile_write(int fd, const OwnedBuffer &b);
 
 /* the implementation's choices for the target the driver compiles for */
-static void message_say(const CplusplusCompileOptions *o,
-                        common::MessageLevel level, const char *text)
+static void message_say(const CompileOptions *o, common::MessageLevel level,
+                        const char *text)
 {
     if (o->messages)
         o->messages->take(o->messages->context, {.level = level, .text = text});
@@ -51,13 +51,13 @@ static void message_say(const CplusplusCompileOptions *o,
                 level == common::MessageLevel::Note ? "note" : "error", text);
 }
 
-static void error_say(const CplusplusCompileOptions *o, const char *text)
+static void error_say(const CompileOptions *o, const char *text)
 {
     message_say(o, common::MessageLevel::Error, text);
 }
 
-static ImplementationDefinedBehavior
-compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
+static ImplementationDefinedBehavior compile_behavior(const CompileOptions *o,
+                                                      const cc::Options *co)
 {
     StandardEdition edition = StandardEdition::Cplusplus17;
     switch (o->edition) {
@@ -169,8 +169,7 @@ static void compile_search_path(const pp::Opts *s, PreprocessorOptions &pp)
    those it defines itself without its predefined ones ([cpp.predefined]/1:
    __cplusplus, __STDC* ...), which would be redefinitions; the rest as the
    command line */
-static void compile_predefines(const CplusplusCompileOptions *o,
-                               PreprocessorOptions &pp)
+static void compile_predefines(const CompileOptions *o, PreprocessorOptions &pp)
 {
     const char *s = o->predefines, *end = s + o->predefines_length;
     const char *builtin_end = s + o->search->predef_cmdl;
@@ -377,7 +376,7 @@ struct LeadingPart {
    preprocessor, what the front end has in effect at an #include, of the unit
    or of an -include file (pp::PrefixWithin) */
 struct PrefixReached {
-    const CplusplusCompileOptions *options;
+    const CompileOptions *options;
     TokenStream &tokens;
     /* the braces open after the tokens below `counted`: each as what a
        declaration in them has of it */
@@ -610,7 +609,7 @@ struct PrefixReached {
    main file it names entered behind them.  After an error in them nothing
    is analysed here, and the translation unit's analysis does all of it, as
    without a boundary.  false: the main file cannot be read (reported) */
-static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
+static bool leading_part(const CompileOptions *o, pp::Context *p,
                          TokenStream &tokens, DiagnosticConsumer &diagnostics,
                          Parse &parse, Reporter &reporter,
                          sema::Analysis &analysis, LeadingPart &part,
@@ -707,7 +706,7 @@ static bool older_than_cplusplus20(int edition)
    there after an error); the developer outputs of the parse or of the
    analysis on out */
 static int
-analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
+analyse_translation_unit(const CompileOptions *o, pp::Context *p,
                          const cc::Options *co, const DumpRequest &request,
                          TokenStream &tokens, DiagnosticConsumer &diagnostics,
                          common::Buffer *out, Optional<cc::Unit &> &lowered)
@@ -942,8 +941,8 @@ bool language_word_read(const char *word, FrontEndOptions &options)
 }
 
 /* the outputs named in `list`; false after an error, or the help */
-static bool outputs_read(const CplusplusCompileOptions *o,
-                         std::string_view list, DumpRequest &request)
+static bool outputs_read(const CompileOptions *o, std::string_view list,
+                         DumpRequest &request)
 {
     if (list == "help") {
         OwnedBuffer help;
@@ -967,8 +966,7 @@ static bool outputs_read(const CplusplusCompileOptions *o,
 /* a command's words in `options` and `warnings`, which the options then name;
    the outputs, which several words can add to, in `request`.  False after an
    error */
-static bool words_read(const CplusplusCompileOptions *o,
-                       FrontEndOptions &options,
+static bool words_read(const CompileOptions *o, FrontEndOptions &options,
                        OwnedArray<diag::WarningChoice> &warnings,
                        DumpRequest &request)
 {
@@ -1057,7 +1055,7 @@ static void language_apply(const FrontEndOptions &options,
 
 /* the front end's own options (compile.h), given or as words: what they change
    in behavior and settings, the outputs they ask for; false after an error.  `warnings` holds what was read of the words */
-static bool options_apply(const CplusplusCompileOptions *o,
+static bool options_apply(const CompileOptions *o,
                           OwnedArray<diag::WarningChoice> &warnings,
                           ImplementationDefinedBehavior &behavior,
                           DiagnosticOptions &settings, DumpRequest &r)
@@ -1120,7 +1118,7 @@ static bool compile_write(int fd, const OwnedBuffer &b)
 }
 
 /* the main file's bytes, when the driver read them already */
-static void compile_main_text(const CplusplusCompileOptions *o,
+static void compile_main_text(const CompileOptions *o,
                               PreprocessorOptions &options)
 {
     options.main_from_memory = false;
@@ -1132,8 +1130,7 @@ static void compile_main_text(const CplusplusCompileOptions *o,
 }
 
 /* Pass: configure preprocessor options (predefines, search path). */
-static void pass_preprocess_configure(const CplusplusCompileOptions *o,
-                                      pp::Context *p,
+static void pass_preprocess_configure(const CompileOptions *o, pp::Context *p,
                                       PreprocessorOptions &options)
 {
     options.predefined_macros = false;
@@ -1147,7 +1144,7 @@ static void pass_preprocess_configure(const CplusplusCompileOptions *o,
         options.embed_directories.append(embed_directory);
 }
 
-static int compile(const CplusplusCompileOptions *o, pp::Context *p,
+static int compile(const CompileOptions *o, pp::Context *p,
                    const cc::Options *co)
 {
     if (co->target != pp::PpLinuxAarch64 && co->target != pp::PpDarwin &&
@@ -1231,18 +1228,12 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     return status;
 }
 
-int compile_pipeline(const CplusplusCompileOptions *o, pp::Context *p,
+int compile_pipeline(const CompileOptions *o, pp::Context *p,
                      const cc::Options *co)
 {
     return compile(o, p, co);
 }
 
 } // namespace cplusplus
-
-int cplusplus_compile(const CplusplusCompileOptions *o, pp::Context *p,
-                      const cc::Options *co)
-{
-    return cplusplus::compile_pipeline(o, p, co);
-}
 
 } // extern "C++"

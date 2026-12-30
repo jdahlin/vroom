@@ -416,7 +416,7 @@ static void compile_code(Compile &compile)
                          compile.layer_outputs, compile.storage);
         compile.failed = rust::compile(rust, compile.unit, &options) != 0;
     } else if (compile.setup.options.cxx) {
-        const CplusplusCompileOptions cxx =
+        const cplusplus::CompileOptions cxx =
             cxx_options(job, compile.setup, compile.source,
                         compile.layer_outputs, compile.storage);
         compile.failed =
