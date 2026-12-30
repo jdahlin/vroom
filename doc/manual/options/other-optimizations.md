@@ -16,6 +16,8 @@ These turn off one step of the optimizer. They're all on from `-O1`, except `-fs
 | `-fno-redundant-extensions` | removing conversions that change nothing |
 | `-fno-sorted-tables` | searching a sorted table by halves |
 
+[Optimization passes](../passes.md) shows what each step does to an example.
+
 They only exist in `v++`, apart from the first two, which GCC or clang also know. Don't leave them in a build that other compilers have to understand.
 
 `-fmerge-all-constants` lets equal constants share one address. `v++` accepts it, but it has no visible effect yet.

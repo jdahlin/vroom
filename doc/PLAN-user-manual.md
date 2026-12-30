@@ -6,7 +6,7 @@ What the website (`doc/manual/`) has to document, worked out on 2026-12-30 from 
 | --- | --- | --- | --- | --- |
 | Building and first program | (installation manual) | Getting started | `getting-started` | done |
 | Options by purpose | 3.1-3.20 | Users Manual; Command line reference | `options`, `option-support` | done |
-| Optimization | 3.12 | Users Manual, Controlling Code Generation | `OPTIMIZATION` | complete, but written for developers (step 12) |
+| Optimization | 3.12 | Users Manual, Controlling Code Generation | `OPTIMIZATION`, `passes` | a page per pass; the levels are written for developers (step 12) |
 | Diagnostics, warnings | 3.8, 3.9 | Users Manual; Diagnostic flags | `diagnostics`, `warnings`, `diag/` | the look, 12 explanations, a page per warning |
 | Language standards | 2 | C++ status | `language-standards` | done |
 | Platforms, cross-compiling | 3.20 | Cross-compilation; Target-Specific Features | `platforms` | what works; not how to cross-compile (steps 6 and 7) |
@@ -39,7 +39,7 @@ Every page follows [STYLE-docs.md](STYLE-docs.md). Take the facts from the sourc
 9. **Extensions and built-in functions**: which of GCC's and clang's are there. `[ext:NAME]` in the C++ front end names them; C has no such list.
 10. **Implementation-defined behaviour and ABI**: the choices per target. `[impl.NAME]` marks them in the C++ front end.
 11. **Environment variables** that a user may set. The `VCC_*` ones for developers stay out.
-12. **Optimization for users**: what each level does and which options to use, without file names; today's text moves to "Working on vroom".
+12. **Optimization for users**: which options to use, without file names; today's `OPTIMIZATION.md` moves to "Working on vroom". Done on 2026-12-30: the passes each level runs (`options/optimization-level`), and a page per pass in `manual/passes/` with VIR before and after. A new pass, or a changed row in `pass-table.cpp`, changes its page, `passes.md` and the lists on the level's page.
 
 ## Diagrams not placed yet
 
@@ -48,4 +48,3 @@ Every page follows [STYLE-docs.md](STYLE-docs.md). Take the facts from the sourc
 - Step 4: `architecture`, `compared-with-clang`, `stages`, `lexer`, `parser`.
 - Step 5: `vir-function`, `vir-instruction`, `vir-control-flow`, `vir-memory`, `vir-lowering`.
 - Step 10, where the ABI can have pages of its own: `normal-call`, `argument-passing`, `argument-passing-targets`, `return-values`, `stack-frame`, `virtual-call`, `multiple-inheritance`, `name-mangling`, `exceptions`.
-- Step 12: `optimization-passes`, `if-conversion`.
