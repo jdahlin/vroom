@@ -128,7 +128,8 @@ Access x64_access(const char *mnemonic, const char *operands, bool frame_counts)
     const char *memory = strchr(operands, '(');
     if (!memory || !strncmp(mnemonic, "lea", 3) ||
         !strncmp(mnemonic, "call", 4) || !strncmp(mnemonic, "jmp", 3) ||
-        strstr(operands, "@GOT"))
+        strstr(operands, "@GOT") ||
+        strstr(operands, ".LCPI")) /* (a constant, no object) */
         return {};
     if (!frame_counts &&
         (!strncmp(memory, "(%rbp", 5) || !strncmp(memory, "(%rsp", 5)))
