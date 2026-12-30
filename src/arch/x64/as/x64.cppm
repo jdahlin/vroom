@@ -40,6 +40,7 @@ struct XForm {
     int immsym, immsgn, immmod;
     int gotx;
     int oreg; /* a register in the last opcode byte, + 1 (0: none) */
+    int needs_sib; /* memory: a SIB byte also without an index (AMX) */
     int tuple, mask, zero; /* EVEX disp8 scale (0 for legacy/VEX), writemask */
     int broadcast;         /* EVEX.b: the memory operand is one element */
     int evex_length;       /* EVEX L'L: 0 128-bit, 1 256-bit, 2 512-bit */
@@ -123,6 +124,7 @@ int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops);
 int x64_i_ssepk(as::Context *a, char *mn, as::XOp *o, int nops);
 int x64_i_bits(as::Context *a, char *mn, as::XOp *o, int nops);
 int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops);
+int x64_i_tile(as::Context *a, char *mn, as::XOp *o, int nops);
 int x64_i_x87ar(as::Context *a, char *mn, as::XOp *o, int nops);
 int x64_scalar_sized(as::Context *a, const char *mn, as::XOp *o,
                            int nops);

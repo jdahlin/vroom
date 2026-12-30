@@ -433,6 +433,20 @@ enum {
     VirInsnFlagContracted = 4
 };
 /* load store atomics: bits 0-1 log2 width, 4-7 log2 alignment (param has the alignment too) */
+/* a load's operand c (SPEC-vir 7.2): how many low bits of the value are 0, and
+   how many low bits it is of, those above being 0 (0: not said) */
+struct LoadFacts {
+    uint32_t zeros = 0, bits = 0;
+};
+constexpr LoadFacts load_facts(uint32_t c)
+{
+    return {.zeros = c & 0xff, .bits = c >> 8};
+}
+constexpr uint32_t load_operand(LoadFacts facts)
+{
+    return facts.zeros | facts.bits << 8;
+}
+
 constexpr uint8_t insn_width_log2(uint32_t flags)
 {
     return flags & 3;

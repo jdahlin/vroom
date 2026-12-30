@@ -159,8 +159,7 @@ static void tokens_hash(pp::Context &unit, bool only_counts, int listing)
 {
     uint64_t hash = common::fnv1a_seed;
     unsigned long count = 0;
-    static constexpr uint32_t longest = 1 << 16; /* others count as empty */
-    List<char> spelled;
+    std::array<char, 1 << 16> spelled;
     pp::Ptok token{};
     for (pp::token_next(&unit, &token); token.kind != lex::LexTokenEof;
          pp::token_next(&unit, &token)) {
@@ -175,10 +174,8 @@ static void tokens_hash(pp::Context &unit, bool only_counts, int listing)
         hash = common::hash_fnv1a(&token.loc, sizeof(token.loc), hash);
         size_t size = 0;
         const char *spelling = "";
-        if (token.len < longest) {
-            spelled.resize_for_overwrite(token.len + 1);
+        if (token.len < spelled.size())
             spelling = pp::token_spell(&token, spelled.data(), &size);
-        }
         hash = common::hash_fnv1a(spelling, size, hash);
         if (token.kind == lex::LexTokenIdentifier)
             hash = common::hash_fnv1a(port::intern_ents[token.id].s,

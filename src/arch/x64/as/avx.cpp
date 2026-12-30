@@ -3544,6 +3544,14 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .w = 0,
      .tuple = 64,
      .decorations = as::X64EvexDecorations::MaskOnly},
+    {.name = "vptestmw",
+     .form = as::Test,
+     .map = 2,
+     .opcode = 0x26,
+     .prefix = 1,
+     .w = 1,
+     .tuple = 64,
+     .decorations = as::X64EvexDecorations::MaskOnly},
     {.name = "vpcmpeqb",
      .form = as::Test,
      .map = 1,
@@ -4683,6 +4691,73 @@ static int x64_evex_word_move(as::Context *a, const char *mn, as::XOp *o, int n)
                                           .vex = 1});
 }
 
+/* vpinsr{b,w,d,q} $lane, r/m, xmm, xmm and vpextr{b,w,d,q} $lane, xmm, r/m with
+   xmm16-xmm31 (AVX512BW, AVX512DQ) */
+static int x64_evex_lane_move(as::Context *a, const char *mn, as::XOp *o, int n)
+{
+    const bool inserts = !strncmp(mn, "vpinsr", 6);
+    if ((!inserts && strncmp(mn, "vpextr", 6)) || !mn[6] || mn[7])
+        return as::X64Next;
+    const char element = mn[6];
+    if (n != 3 + int{inserts} || o[0].kind != as::XkImm)
+        return as::x64_operands_refused(a);
+    as::XOp *general = &o[2];
+    const as::XOp *vector = &o[1];
+    if (inserts)
+        general = &o[1], vector = &o[3];
+    int width = 4; /* the general register's */
+    if (element == 'q')
+        width = 8;
+    /* (a 64-bit register for a byte or a word is its 32-bit one, MC) */
+    const bool is_narrow = element == 'b' || element == 'w';
+    if (!x64_is_plain_vector(vector, 16) ||
+        (inserts && !x64_is_plain_vector(&o[2], 16)) || vector->mask ||
+        (!as::x64_general_or_memory(general, width) &&
+         (!is_narrow || !as::x64_is_general(general, 8))))
+        return as::x64_operands_refused(a);
+
+    std::array<uint8_t, 3> bytes = {0x0f, 0x3a, 0};
+    auto f = as::XForm{.w = element == 'q',
+                       .opsz16 = 1,
+                       .op = bytes.data(),
+                       .nop = 3,
+                       .reg = vector->reg,
+                       .rm = general,
+                       .isz = 1,
+                       .tuple = width,
+                       .vex = 1};
+    if (inserts)
+        f.vvvv = o[2].reg;
+    switch (element) {
+    case 'b':
+        bytes[2] = inserts ? 0x20 : 0x14;
+        f.tuple = 1;
+        break;
+    case 'w':
+        bytes[2] = 0x15;
+        f.tuple = 2;
+        if (inserts) {
+            bytes[1] = 0xc4, f.nop = 2;
+        } else if (general->kind ==
+                   as::XkReg) { /* (the older form is shorter) */
+            bytes[1] = 0xc5, f.nop = 2;
+            f.reg = general->reg;
+            f.rm = vector;
+        }
+        break;
+    case 'd':
+    case 'q':
+        bytes[2] = inserts ? 0x22 : 0x16;
+        break;
+    default:
+        return as::X64Next;
+    }
+    int64_t lane = 0;
+    as::x64_imm(a, &o[0], &f, &lane);
+    f.imm = lane;
+    return as::x64_emit(a, &f);
+}
+
 /* the instruction `in` of these operands; X64Next when they are not its form's */
 static int x64_evex_row(as::Context *a, const struct X64Evex &in, as::XOp *o,
                         int n)
@@ -4784,6 +4859,9 @@ int x64_i_avx512(as::Context *a, char *mn, as::XOp *o, int n)
 
     if (mask != as::X64Next)
         return mask;
+    mask = as::x64_i_tile(a, mn, o, n); /* (a tile's row to a zmm register) */
+    if (mask != as::X64Next)
+        return mask;
     mask = x64_gather(a, mn, o, n);
     if (mask != as::X64Next)
         return mask;
@@ -4791,6 +4869,9 @@ int x64_i_avx512(as::Context *a, char *mn, as::XOp *o, int n)
     if (mask != as::X64Next)
         return mask;
     mask = x64_evex_word_move(a, mn, o, n);
+    if (mask != as::X64Next)
+        return mask;
+    mask = x64_evex_lane_move(a, mn, o, n);
     if (mask != as::X64Next)
         return mask;
     return x64_evex_table(a, mn, o, n);

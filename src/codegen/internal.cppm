@@ -828,6 +828,7 @@ struct CodegenContext {
         access_alias_class; /* the typed load or store being lowered: its alias class
                                     (walk_alias_class_t; 0: it may alias anything) */
     bool access_is_pointer; /* ... and whether it is of a pointer type */
+    bool access_is_boolean; /* ... or of _Bool: 0 or 1 */
     cc::AstQualifiedType
         copied_vector; /* the 16-byte vector type a copy moves, or 0 */
     uint32_t copied_from_align,

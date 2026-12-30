@@ -395,7 +395,31 @@ void live_variables(FILE *f, int n)
     fputs("    return s;\n}\n", f);
 }
 
-constexpr std::array<Shape, 33> shapes = {{
+/* templates of one long expression each, instantiated: `first`, then `next`
+   n times.  What is asked of a whole expression is asked at each level */
+void instantiated(FILE *f, int n, const char *first, const char *next)
+{
+    fputs("struct B { int v; B &self(); };\n", f);
+    for (int i = 0; i < 20; i++) {
+        fprintf(f, "template <class T> void f%d(T, int a, B b) { (void)(%s", i,
+                first);
+        for (int k = 0; k < n; k++)
+            fputs(next, f);
+        fprintf(f, "); }\ntemplate void f%d<int>(int, int, B);\n", i);
+    }
+}
+
+void instantiated_operators(FILE *f, int n)
+{
+    instantiated(f, n, "a", " + a");
+}
+
+void instantiated_calls(FILE *f, int n)
+{
+    instantiated(f, n, "b", ".self()");
+}
+
+constexpr std::array<Shape, 35> shapes = {{
     {.name = "nested-braces", .size = 5, .most = 8, .write = nested_braces},
     {.name = "throwing-construction",
      .size = 5,
@@ -516,6 +540,14 @@ constexpr std::array<Shape, 33> shapes = {{
      .emitted = true,
      .level = "-O2",
      .debug = true},
+    {.name = "instantiated-operators",
+     .size = 60,
+     .most = 8,
+     .write = instantiated_operators},
+    {.name = "instantiated-calls",
+     .size = 60,
+     .most = 8,
+     .write = instantiated_calls},
 }};
 
 /* what this thread has spent: its counters, and its processor time in

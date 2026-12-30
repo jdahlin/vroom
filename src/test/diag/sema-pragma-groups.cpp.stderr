@@ -1,0 +1,19 @@
+sema-pragma-groups.cpp:25:34: warning: unknown warning group '-Wsuch-group', ignored [-Wunknown-warning-option]
+   25 | #pragma clang diagnostic ignored "-Wsuch-group"
+      |                                  ^
+sema-pragma-groups.cpp:8:20: warning: unused variable 'warned1' [-Wunused-variable]
+    8 | void given() { int warned1; }
+      |                    ^
+sema-pragma-groups.cpp:13:21: warning: unused variable 'warned2' [-Wunused-variable]
+   13 | void itself() { int warned2; }
+      |                     ^
+sema-pragma-groups.cpp:18:21: warning: unused variable 'warned3' [-Wunused-variable]
+   18 | void beside() { int warned3; }
+      |                     ^
+sema-pragma-groups.cpp:23:27: error: unused variable 'error' [-Werror,-Wunused-variable]
+   23 | void three_levels() { int error; }
+      |                           ^
+sema-pragma-groups.cpp:26:21: warning: unused variable 'warned4' [-Wunused-variable]
+   26 | void popped() { int warned4; }
+      |                     ^
+5 warnings and 1 error generated.

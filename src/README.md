@@ -169,7 +169,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
 - `arch/x64/as/`: the x86-64 assembler, AT&T syntax with MC's encodings:
   operands, the encoder (REX, VEX and EVEX) and the dispatcher in `asm.cpp`
   (shared header `x64.cppm`), one file per instruction family (`sys.cpp`,
-  `gpr.cpp`, `x87.cpp`, `sse.cpp`, `avx.cpp`), `intel.cpp` for `.intel_syntax noprefix`; `vtest vas-obj` checks `x86-*.s` (ELF) and `win64-*.s` (COFF).  The
+  `gpr.cpp`, `x87.cpp`, `sse.cpp`, `avx.cpp`, `tile.cpp`), `intel.cpp` for `.intel_syntax noprefix`; `vtest vas-obj` checks `x86-*.s` (ELF) and `win64-*.s` (COFF).  The
   x86-64 target's feature table is `include/arch/x64/x86features.h`.
 - `platform/linux/`: the ELF writer (`elf.cpp`: relocations, string table,
   file layout as LLVM MC).
