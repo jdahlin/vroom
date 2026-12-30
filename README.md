@@ -53,7 +53,6 @@ Where `v++` does not link, compile with `-c` and use the platform's linker.
 
 - **MSVC ABI:** the Windows SDK's `<windows.h>` compiles. Microsoft's own `<vector>`, `<string>`, `<memory>` and `<type_traits>` do not yet; CI uses libc++'s headers.
 - **Windows arm64:** new. Compiled code runs under Wine as well, and calls clang's and is called by it. `vlink` links the programs; see [PLAN-win-arm64.md](https://github.com/jdahlin/vroom/blob/main/doc/PLAN-win-arm64.md) for the ABI and what is left.
-- **Linux arm64:** `v++` links programs, but not shared libraries (`-shared`) yet.
 - **macOS:** `v++` links against the installed SDK with vroom's own linker: libraries, frameworks, static archives and `-rpath`. It makes programs, dynamic libraries (`-dynamiclib`) and bundles (`-bundle`), with `-g` for lldb and `dsymutil`. It builds itself, and the result builds identical objects. Not yet: `-r`, and `-dead_strip` removes nothing.
 - **WebAssembly:** for Emscripten, with `v++` in clang's place and `vlink`, which links WebAssembly, in `wasm-ld`'s. That way Emscripten's C and C++ libraries build, and small programs with iostreams, exceptions and threads run on both targets.
     - `v++` links a module itself where a C library, or none (`-nostdlib`), is given; for Emscripten's, run emcc.
@@ -106,7 +105,7 @@ Many options are accepted so that build systems keep working, without doing anyt
 | `-g`, `-gdwarf-4`, `-gdwarf-5` | ✅ | gdb shows lines, variables, types and backtraces |
 | `-g1`, `-gline-tables-only` | 🟡 | the same full debug info as `-g` |
 | `-gsplit-dwarf` | ⚠️ | no `.dwo` file |
-| `-gz` | ❌ | nothing is compressed |
+| `-gz` | ⚠️ | nothing is compressed |
 | **Sanitizers and hardening** | | |
 | `-fsanitize=address`, `thread`, `memory`, `leak` | ⚠️ | no checks |
 | `-fsanitize=undefined` | ⚠️ | no checks; only `array-bounds` works, in C++ and with `-fsanitize-trap=array-bounds` |
@@ -121,7 +120,7 @@ Many options are accepted so that build systems keep working, without doing anyt
 | `-march=`, `-mavx2` and similar | ✅ | `-mtune=` changed nothing in the samples tried |
 | `-ffast-math` | 🟡 | defines the macros; no faster code in the samples tried |
 | `-Ofast` | 🟡 | the same as `-O3`, without `-ffast-math` |
-| `-flto`, `-flto=thin` | ⚠️ | writes ordinary objects |
+| `-flto`, `-flto=thin` | ✅ | on Linux; elsewhere it writes ordinary objects, with a warning |
 | `-fprofile-generate`, `-fprofile-use=` | ⚠️ | no profile is written or read |
 | `-fwrapv`, `-fno-strict-aliasing`, `-fno-builtin` | ✅ | |
 | **Instrumentation** | | |
@@ -138,19 +137,19 @@ Many options are accepted so that build systems keep working, without doing anyt
 | the same in C++ | ❌ | a few warnings that are on by default, and no more with these options |
 | `-Werror`, `-Werror=NAME`, `-w` | ✅ | for the warnings there are |
 | **Objects and linking** | | |
-| `-fPIC`, `-fPIE`, `-shared`, `-static`, `-no-pie` | ✅ | no `-shared` on arm64 Linux |
-| `-static-pie` | ⚠️ | makes an ordinary dynamic program |
+| `-fPIC`, `-fPIE`, `-shared`, `-static`, `-no-pie` | ✅ | |
+| `-static-pie` | ❌ | an error |
 | `-fvisibility=`, `-ffunction-sections` with `-Wl,--gc-sections` | ✅ | |
 | `-fuse-ld=` | ❌ | always vroom's own linker |
 | `-fcommon` | ⚠️ | in C; C++ has nothing it applies to |
-| `-falign-functions=` | ❌ | |
+| `-falign-functions=` | ✅ | |
 | **Builds** | | |
 | `-MD`, `-MMD`, `-MP`, `-MF`, `@file` | ✅ | |
-| `-include-pch` | ✅ | with headers precompiled by `v++` |
-| `-MJ`, `-print-file-name=`, `-dumpmachine` | ❌ | the last two fail with an error |
+| `-include-pch` | 🟡 | with headers precompiled by `v++`; builds get no faster |
+| `-MJ`, `-print-file-name=`, `-dumpmachine` | ✅ | |
 
 - **The warnings** are clang's group `-Wunused-command-line-argument`: `-Werror` makes them errors, and `-Wno-unused-command-line-argument` or `-Qunused-arguments` turns them off.
-- **Unknown options:** most misspelled or unknown `-f` and `-W` options are accepted silently, where clang reports them. An unknown `-m` option is an error on x86-64.
+- **Unknown options:** an unknown `-f` or `-m` option is an error, and an unknown `-W` option a warning, as in clang.
 - **How this was checked:** 2026-12-28 on x86-64 Linux, by running small programs or comparing the generated code with and without the option, not by looking at which options the driver knows. arm64 was checked for a few code generation options only, and macOS and Windows not at all.
 
 <!-- --8<-- [end:options] -->
@@ -255,7 +254,7 @@ All code goes through VIR, vroom's own intermediate representation in SSA form. 
 | **Registers** | allocation with every result checked at compile time, at every level | `-O0` |
 
 - **Levels:** `-O3` does the same as `-O2`. `-Os` is close to `-O2`, and `-Oz` also turns the loop vectorizer off.
-- **Missing:** link-time and profile-guided optimization, and automatic vectorizing to 256 or 512 bits. AVX2 and AVX-512 work through intrinsics.
+- **Missing:** profile-guided optimization, and automatic vectorizing to 256 or 512 bits. AVX2 and AVX-512 work through intrinsics.
 - **Accepted but without effect:** see [Common options](#common-options).
 
 [doc/OPTIMIZATION.md](doc/OPTIMIZATION.md) lists every pass and its option.
@@ -277,7 +276,7 @@ v++ -O2 foo.c -o foo
 ./foo
 ```
 
-On arm64 Linux `v++` links programs but no shared libraries (`-shared`) yet. On the other platforms compile with `-c` and link with the system's linker. `v++ --help` lists the options, and `v++ --explain ID` explains many of the diagnostics. For benchmarks use the `release` preset, which makes a faster compiler. [doc/BUILDING.md](https://github.com/jdahlin/vroom/blob/main/doc/BUILDING.md) has the other presets and options.
+On the other platforms compile with `-c` and link with the system's linker. `v++ --help` lists the options, and `v++ --explain ID` explains many of the diagnostics. For benchmarks use the `release` preset, which makes a faster compiler. [doc/BUILDING.md](https://github.com/jdahlin/vroom/blob/main/doc/BUILDING.md) has the other presets and options.
 
 ### Building with vbuild
 

@@ -57,7 +57,7 @@ Much of our text is written with an AI's help, and readers notice. Wikipedia's e
 | "a robust, seamless, and comprehensive solution" | what it does |
 | "It's worth noting that `-g1` is the same as `-g`" | "`-g1` is the same as `-g`" |
 | "This makes builds faster, highlighting the value of sharing headers" | "This makes builds faster" |
-| "**Linux arm64:** links programs, no `-shared` yet" | "On arm64 Linux you can link programs, but not shared libraries." |
+| "**Windows:** compiles, no linking yet" | "On Windows you can compile, but you need Microsoft's linker to make a program." |
 | three adjectives or examples every time | as many as there are |
 | a closing paragraph that repeats the page | nothing |
 

@@ -4,3 +4,4 @@ vlink
 vbuild
 clang
 GNU
+WebAssembly

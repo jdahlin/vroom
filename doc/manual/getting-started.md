@@ -64,6 +64,4 @@ cmake --build build
 
 vroom isn't released yet, and a large project may well run into something that's missing. Usually you get an error that says what `v++` can't do. A few options are accepted and then do nothing, so if you depend on a particular one, look it up in [How far options are supported](option-support.md).
 
-On arm64 Linux you can't link shared libraries yet. Compile with `-c` there, and link the objects with another linker.
-
 If a program builds but gives the wrong answer, please report it. [Known problems and reporting bugs](problems.md) says what to include.
