@@ -1989,7 +1989,10 @@ bool Lowering::vector_passed_as(VectorType vector, bool atomic, bool result,
     else if (!scalar || scalar_is_float(*scalar))
         lane = Lane::Floating;
     const codegen::gen::VectorShape shape = {
-        .size = layout->size, .align = layout->alignment, .lane = lane};
+        .size = layout->size,
+        .align = layout->alignment,
+        .lanes = static_cast<uint32_t>(vector.lanes()),
+        .lane = lane};
     if (!atomic)
         return passing_rules().vector(shape, result, out);
     /* (one lane of integers is LLVM's integer: not yet) */

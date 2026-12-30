@@ -1,6 +1,6 @@
 /* vlink -shared: general-dynamic and local-dynamic TLS in a shared object (DTPMOD64/DTPOFF64 pairs in .got and the
    call to __tls_get_addr kept), each thread with its own variables; the object is built by the judge from
-   tls_shared.x86_64-lib.c and found beside this image */
+   tls_shared-lib.c and found beside this image */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <pthread.h>

@@ -1,4 +1,4 @@
-/* the shared object of tls_shared.x86_64.c: thread-local variables reached by general-dynamic TLS (an exported one
+/* the shared object of tls_shared.c: thread-local variables reached by general-dynamic TLS (an exported one
    and a hidden one, symbolic and local DTPMOD64/DTPOFF64 pairs) and by local dynamic */
 __thread int counter = 5;
 __thread int other;

@@ -46,7 +46,15 @@ else()
   get_filename_component(compiler_real "${CMAKE_C_COMPILER}" REALPATH)
   get_filename_component(llvm_bin "${compiler_real}" DIRECTORY)
   get_filename_component(llvm_root "${llvm_bin}" DIRECTORY)
-  set(host_defs -D_GNU_SOURCE "-DVCC_RESDIR=\"${resource_inc}\""
+  # laid out as an installed vroom has them (bin/v++/process-line.cpp): that compiler's headers in include/, vroom's
+  # own in headers/, which arm64 searches first
+  file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/resource")
+  file(CREATE_LINK "${SRC}/headers" "${CMAKE_BINARY_DIR}/resource/headers" SYMBOLIC)
+  file(CREATE_LINK "${resource_inc}" "${CMAKE_BINARY_DIR}/resource/include" SYMBOLIC)
+  if(EXISTS "${resource_dir}/lib") # (its libraries, by target)
+    file(CREATE_LINK "${resource_dir}/lib" "${CMAKE_BINARY_DIR}/resource/lib" SYMBOLIC)
+  endif()
+  set(host_defs -D_GNU_SOURCE "-DVCC_RESDIR=\"${CMAKE_BINARY_DIR}/resource/include\""
     "-DVROOM_LLVM_BIN=\"${llvm_root}/bin\"")
   set(host_libs m)
   if(host_arch STREQUAL "x86_64")

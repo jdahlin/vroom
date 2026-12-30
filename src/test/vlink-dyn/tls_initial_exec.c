@@ -1,6 +1,6 @@
 /* vlink -shared: initial-exec TLS of a shared object's own variables, as the sanitizers' runtimes have it: each keeps its
    .got slot, which the dynamic linker fills (it was refused); the object is built by the judge from
-   tls_initial_exec.x86_64-lib.c and found beside this image */
+   tls_initial_exec-lib.c and found beside this image */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <pthread.h>

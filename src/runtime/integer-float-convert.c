@@ -41,7 +41,7 @@ double __floattidf(vccrt_i128 a)
     return __vccrt_double_pack(u.negative, __vccrt_round(u, VCCRT_DOUBLE));
 }
 
-#ifndef VCCRT_NO_WIDE_FLOAT
+#ifndef VCCRT_NO_X87
 long double __floattixf(vccrt_i128 a)
 {
     vccrt_unpacked u;
@@ -68,7 +68,7 @@ double __floatuntidf(vccrt_u128 a)
         0, __vccrt_round(__vccrt_integer_unpack(0, a), VCCRT_DOUBLE));
 }
 
-#ifndef VCCRT_NO_WIDE_FLOAT
+#ifndef VCCRT_NO_X87
 long double __floatuntixf(vccrt_u128 a)
 {
     if (!a)
@@ -92,7 +92,7 @@ vccrt_i128 __fixdfti(double a)
     return (vccrt_i128)__vccrt_integer_from(kind, &u, 128, 1);
 }
 
-#ifndef VCCRT_NO_WIDE_FLOAT
+#ifndef VCCRT_NO_X87
 vccrt_i128 __fixxfti(long double a)
 {
     vccrt_unpacked u;
@@ -115,7 +115,7 @@ vccrt_u128 __fixunsdfti(double a)
     return __vccrt_integer_from(kind, &u, 128, 0);
 }
 
-#ifndef VCCRT_NO_WIDE_FLOAT
+#ifndef VCCRT_NO_X87
 vccrt_u128 __fixunsxfti(long double a)
 {
     vccrt_unpacked u;

@@ -148,6 +148,24 @@ void sysv_vector(const PassingRules &rules, const VectorShape &of, bool result,
     }
 }
 
+/* [impl.clang]: arm64's result of at most 4 bytes, as LLVM makes its lanes
+   legal: three in a general register each, two or four integers widened to
+   fill d0, one lane or halves in s0 as they are */
+void small_arm64_result(const VectorShape &of, Passing &out)
+{
+    if (of.lanes == 3) {
+        out.pieces = 3;
+        out.classes = {vir::VirClassInt, vir::VirClassInt, vir::VirClassInt};
+        out.offsets = {0, 1, 2};
+        return;
+    }
+    out.classes[0] = vir::VirClassF32;
+    if (of.lanes == 1 || of.lane != VectorShape::Lane::Integer)
+        return;
+    out.classes[0] = vir::VirClassF64;
+    out.widened_lane = static_cast<uint8_t>(of.size / of.lanes);
+}
+
 /* SysV 3.2.3, at most 16 bytes with vector members: a 16-byte vector is SSE
    and SSEUP, one of 8 bytes SSE; an eightbyte where fields overlap or meet is
    INTEGER if one of them is, else SSE, and SSEUP only if all are.  SSE with
@@ -444,6 +462,15 @@ bool PassingRules::vector(const VectorShape &of, bool result,
     }
     if (of.lane == Lane::Bit && (arm64(*this) || of.size > 8))
         return false;
+    if (arm64(*this) && of.size <= 4) {
+        /* (Apple packs one on the stack: of fewer bytes not yet) */
+        const bool packs = target == vir::Target::A64Darwin && !result;
+        out = one_register(vir::VirClassInt, of.size, of.align);
+        out.exact_size = packs;
+        if (result)
+            small_arm64_result(of, out);
+        return !packs || of.size == 4;
+    }
     /* AAPCS64 C.3, C.4 and SysV: one vector or floating-point register (a
        <1 x double> argument of SysV in memory, clang's) */
     bool lone_double =
