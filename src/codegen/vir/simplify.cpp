@@ -27,8 +27,8 @@ static bool virbuild_symbol_is_library(const CodegenUnit *unit,
     uint64_t disabled = 0;
     for (auto disabled_builtin : unit->options->disabled_builtins)
         disabled |= disabled_builtin;
-    return y.kind == cc::AstSymbolFunction && y.name_id &&
-           y.storage != cc::AstStorageStatic &&
+    return y.kind == cc::AstSymbolKind::Function && y.name_id &&
+           y.storage != cc::AstStorageClass::Static &&
            (y.flags & cc::AstSymbolFlagGlobal) &&
            !codegen_symbol_attributes(c, index)->asmname &&
            !unit->options->no_builtin && !disabled;
@@ -107,8 +107,8 @@ static bool virbuild_memcmp_callee(CodegenContext *e, const vir::Insn *fn)
     uint32_t symid = reference_index(fn->a);
     SymbolInfo y = SymbolInfo::of(c, symid, false);
     if (!codegen_identifier_is(y.name_id, "memcmp") ||
-        y.kind != cc::AstSymbolFunction || y.has_body ||
-        y.storage == cc::AstStorageStatic ||
+        y.kind != cc::AstSymbolKind::Function || y.has_body ||
+        y.storage == cc::AstStorageClass::Static ||
         !(y.flags & cc::AstSymbolFlagGlobal) ||
         codegen_symbol_attributes(c, symid)->asmname ||
         e->unit->options->no_builtin)
@@ -117,20 +117,20 @@ static bool virbuild_memcmp_callee(CodegenContext *e, const vir::Insn *fn)
         if (disabled_builtin)
             return false;
     const cc::Ctype *ft = ast_type(c, y.type);
-    auto size_kind = cc::AstTypeUnsignedLong;
+    auto size_kind = cc::AstTypeKind::UnsignedLong;
 
     if (target_is_windows(c))
-        size_kind = cc::AstTypeUnsignedLongLong;
-    return ft->kind == cc::AstTypeFunction && ft->n == 3 &&
+        size_kind = cc::AstTypeKind::UnsignedLongLong;
+    return ft->kind == cc::AstTypeKind::Function && ft->n == 3 &&
            !(ft->flags &
              (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) &&
-           ast_type_kind(c, ft->base) == cc::AstTypeInt &&
+           ast_type_kind(c, ft->base) == cc::AstTypeKind::Int &&
            codegen_type_is_pointer(c, c->types.params[ft->aux]) &&
            codegen_type_is_pointer(c, c->types.params[ft->aux + 1]) &&
            ast_type_kind(c, ast_type(c, c->types.params[ft->aux])->base) ==
-               cc::AstTypeVoid &&
+               cc::AstTypeKind::Void &&
            ast_type_kind(c, ast_type(c, c->types.params[ft->aux + 1])->base) ==
-               cc::AstTypeVoid &&
+               cc::AstTypeKind::Void &&
            ast_type_kind(c, c->types.params[ft->aux + 2]) == size_kind;
 }
 
@@ -189,7 +189,7 @@ static uint16_t virbuild_call_purity(const CodegenContext *e,
         return 0;
     const uint32_t index = reference_index(callee->a);
     const SymbolInfo y = SymbolInfo::of(c, index, false);
-    if (y.kind != cc::AstSymbolFunction)
+    if (y.kind != cc::AstSymbolKind::Function)
         return 0;
     if (y.attributes->pure == 2)
         return vir::VirInsnFlagCallConst;
@@ -251,7 +251,8 @@ uint64_t virbuild_symbol_size(const void *data, uint32_t ref)
     if (reference_kind(ref) != CodegenReferenceSymbol)
         return 0;
     SymbolInfo y = SymbolInfo::of(c, reference_index(ref), false);
-    if (y.kind != cc::AstSymbolVariable || codegen_type_is_aggregate(c, y.type))
+    if (y.kind != cc::AstSymbolKind::Variable ||
+        codegen_type_is_aggregate(c, y.type))
         return 0;
     return codegen_type_size(c, y.type);
 }
@@ -272,7 +273,8 @@ static bool virbuild_host_symbol_owns_storage(const void *host,
     SymbolInfo y =
         SymbolInfo::of(e->compile_context, reference_index(reference), false);
 
-    if (y.kind != cc::AstSymbolVariable || (y.flags & cc::AstSymbolFlagWeak) ||
+    if (y.kind != cc::AstSymbolKind::Variable ||
+        (y.flags & cc::AstSymbolFlagWeak) ||
         !(y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
         return false;
     return !y.attributes->alias;
@@ -338,9 +340,10 @@ bool virbuild_is_constant_object(const cc::Unit *c, uint32_t reference)
     if (reference_kind(reference) != CodegenReferenceSymbol)
         return false;
     SymbolInfo y = SymbolInfo::of(c, reference_index(reference), false);
-    return y.kind == cc::AstSymbolVariable && y.raw && !y.attributes->alias &&
-           !y.attributes->section && !(y.flags & cc::AstSymbolFlagThread) &&
-           !y.replaceable() && codegen_type_is_all_const(c, y.type);
+    return y.kind == cc::AstSymbolKind::Variable && y.raw &&
+           !y.attributes->alias && !y.attributes->section &&
+           !(y.flags & cc::AstSymbolFlagThread) && !y.replaceable() &&
+           codegen_type_is_all_const(c, y.type);
 }
 
 /* the initial value of static variable s, an expression of C's: the whole variable */
@@ -358,13 +361,14 @@ static bool virbuild_initial_value(CodegenContext *e, const SymbolInfo &y,
                (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative);
     if (!cc::eval(c, y.body, &value))
         return false;
-    if (value.kind == cc::CcValueInteger && !codegen_type_is_float(c, y.type)) {
+    if (value.kind == cc::ValueKind::Integer &&
+        !codegen_type_is_float(c, y.type)) {
         data->value = static_cast<int64_t>(value.i);
         if (width < 8)
             data->value &= (int64_t{1} << (8 * width)) - 1;
         return true;
     }
-    if (value.kind == cc::CcValueFloat && !value.ld &&
+    if (value.kind == cc::ValueKind::Float && !value.ld &&
         codegen_type_is_float(c, y.type)) {
         if (width == 4)
             data->value = std::bit_cast<uint32_t>(static_cast<float>(value.f));
@@ -372,9 +376,9 @@ static bool virbuild_initial_value(CodegenContext *e, const SymbolInfo &y,
             data->value = std::bit_cast<int64_t>(value.f);
         return true;
     }
-    if (value.kind != cc::CcValueAddress || !value.sym || value.str ||
+    if (value.kind != cc::ValueKind::Address || !value.sym || value.str ||
         value.label || width != 8 || !codegen_type_is_pointer(c, y.type) ||
-        SymbolInfo::of(c, value.sym, false).kind != cc::AstSymbolVariable)
+        SymbolInfo::of(c, value.sym, false).kind != cc::AstSymbolKind::Variable)
         return false;
     *data = {.is_address = true,
              .reference =
@@ -419,7 +423,7 @@ static bool virbuild_host_constant_data(const void *host, uint32_t reference,
         *data = {
             .is_address = true, .reference = r.reference, .value = r.addend};
         if (SymbolInfo::of(c, reference_index(r.reference), false).kind ==
-            cc::AstSymbolFunction)
+            cc::AstSymbolKind::Function)
             e->callee_found = true;
         return true;
     }

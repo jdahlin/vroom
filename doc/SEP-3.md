@@ -304,7 +304,7 @@ the reason, a program that needs a process of its own (thread-local storage), ne
 (`"program":"inprocess|process"`); `s1-acceptance` program-modes checks the three modes, the
 machine state only the loader's run keeps, the refusal and a bad mode.  `vcc`, `cxx-run`, `gcc` and
 `atomic` pass in both modes.  A refused forced-inprocess case is a FAIL at stage `load` for now, not
-UNSUPPORTED.  Named runs: `vtest --run NAME [-j N] [-O L] [--record DIR] [--explain]`, `vtest --list-runs [--all]` (`named-run.h`, runs in `run-definitions.cpp`: `cache-replay`, `cxx-run`, `vcc`; `probe-env-ab/ba` are test children).  A run is a list of steps, one `vtest suite` process each; a step starts from the parent's environment minus the managed names (`VCC_DR`, `VCC_DR_GAIN`, `VCC_VMREG_CHECK`, even when set to 0) plus its own values; archives go to `DIR/NN-STEP/`.  `s1-acceptance` named-runs checks a contaminated parent in both orders, `--explain`, `--list-runs`, an unknown run.  CTest's `c2y-cache-replay` is now `vtest --run cache-replay`; the other `ENVIRONMENT` property (cxx-run-O0's `VCC_VMREG_CHECK`) and the CI jobs are not migrated yet.  Terminal output: `--progress=dots` (one symbol per outcome, a failure ends the line and its block follows) and `-v` (one line per case with outcome, id, duration and reason), through `run_record_result` so that every suite path reports; `--progress=dots` is the default (`.` pass, `F` fail, `s` skip, `u` unsupported, `x` xfail, `X` xpass, `E` error, `C` crash, `T` timeout), `-v` one line per case over it, `--progress=none` the old output, `live` is refused as not built, `--summary` and the errors-only default are not built (the existing summary lines are what other tests read).  `s1-acceptance` progress checks both and that the archives agree.  `--compiler auto|inprocess|process`: `process` builds each case in a `vtest build` process of its own (a manifest and results file each, merged into `build.tsv` in order, the shared runtime object private to the process; 558 `vcc` cases 4.7 s against 3.1 s) and gives each case of a check suite a forked worker (the `probe-leak` state leak goes); the header records the request.  `s1-acceptance` also covers vtest's selection (`-k` OR, `collect` counts), `--failed` and `--order seed:N`, so that each flag has a test of its own.  Per-case requirement: `/* vcc-require: program=process */` in a test of a `vcc`-style suite links the case for the system's loader and runs it in a process of its own under `--program auto`; a forced `--program inprocess` reports UNSUPPORTED with the reason (the outcome label of the `unsupported` stage); any other requirement ends collection with exit 2.  `s1-acceptance` require-process covers both.  Collectors for check suites (`collector.h`): `Collector::test(name)` with `parametrize(axis, values)` (independent axes: a product, last axis fastest), `row(name, bindings)` (correlated values), `exclude(bindings, why)` (dropped with the reason); case ids are `test[axis=value,...]` or `test[row]`; the judge gets an `Instance` and reads `value(axis)`; an unbound, repeated or undeclared axis ends collection with exit 2; `vtest SUITE --collect-only` prints each test's expansion (`2 x 2 + 1 row = 5 cases, 1 exclusion`).  A check judge returns `unsupported("reason")` to report UNSUPPORTED.  Pilots: the probe-params suite and `interrupt` (24 cases, ids like `return[level=O1,state=gregs,mode=s]`; the judge reads axes instead of parsing its own name); no other suite is migrated and the `//% parametrize` source directive is not built.  Not built: fixtures, options and `--set`, `--compiler`, per-case
+UNSUPPORTED.  Named runs: `vtest --run NAME [-j N] [-O L] [--record DIR] [--explain]`, `vtest --list-runs [--all]` (`named-run.h`, runs in `run-definitions.cpp`: `cxx-run`, `vcc`; `probe-env-ab/ba` are test children).  A run is a list of steps, one `vtest suite` process each; a step starts from the parent's environment minus the managed names (`VCC_VMREG_CHECK`, `VCC_SYNTAX_RELEASE_CHECK`, even when set to 0) plus its own values; archives go to `DIR/NN-STEP/`.  `s1-acceptance` named-runs checks a contaminated parent in both orders, `--explain`, `--list-runs`, an unknown run.  The `ENVIRONMENT` property (cxx-run-O0's `VCC_VMREG_CHECK`) and the CI jobs are not migrated yet.  Terminal output: `--progress=dots` (one symbol per outcome, a failure ends the line and its block follows) and `-v` (one line per case with outcome, id, duration and reason), through `run_record_result` so that every suite path reports; `--progress=dots` is the default (`.` pass, `F` fail, `s` skip, `u` unsupported, `x` xfail, `X` xpass, `E` error, `C` crash, `T` timeout), `-v` one line per case over it, `--progress=none` the old output, `live` is refused as not built, `--summary` and the errors-only default are not built (the existing summary lines are what other tests read).  `s1-acceptance` progress checks both and that the archives agree.  `--compiler auto|inprocess|process`: `process` builds each case in a `vtest build` process of its own (a manifest and results file each, merged into `build.tsv` in order, the shared runtime object private to the process; 558 `vcc` cases 4.7 s against 3.1 s) and gives each case of a check suite a forked worker (the `probe-leak` state leak goes); the header records the request.  `s1-acceptance` also covers vtest's selection (`-k` OR, `collect` counts), `--failed` and `--order seed:N`, so that each flag has a test of its own.  Per-case requirement: `/* vcc-require: program=process */` in a test of a `vcc`-style suite links the case for the system's loader and runs it in a process of its own under `--program auto`; a forced `--program inprocess` reports UNSUPPORTED with the reason (the outcome label of the `unsupported` stage); any other requirement ends collection with exit 2.  `s1-acceptance` require-process covers both.  Collectors for check suites (`collector.h`): `Collector::test(name)` with `parametrize(axis, values)` (independent axes: a product, last axis fastest), `row(name, bindings)` (correlated values), `exclude(bindings, why)` (dropped with the reason); case ids are `test[axis=value,...]` or `test[row]`; the judge gets an `Instance` and reads `value(axis)`; an unbound, repeated or undeclared axis ends collection with exit 2; `vtest SUITE --collect-only` prints each test's expansion (`2 x 2 + 1 row = 5 cases, 1 exclusion`).  A check judge returns `unsupported("reason")` to report UNSUPPORTED.  Pilots: the probe-params suite and `interrupt` (24 cases, ids like `return[level=O1,state=gregs,mode=s]`; the judge reads axes instead of parsing its own name); no other suite is migrated and the `//% parametrize` source directive is not built.  Not built: fixtures, options and `--set`, `--compiler`, per-case
 requirements, `--explain`, the selection and terminal sections.
 
 One invocation chooses one named run and resolves one immutable context.
@@ -317,7 +317,7 @@ CI launches separate named invocations for incompatible contexts. Within
 one run partition work by process settings before spawning workers. Preserve
 `VCC_VMREG_CHECK=1` for the existing non-MSVC O0 cxx-run jobs in a separate
 pool. Explicitly unset inherited presence switches in ordinary workers.
-`VCC_DR=0` still enables replay. Test both launch orders with a contaminated
+A switch set to `0` is still on. Test both launch orders with a contaminated
 parent environment.
 
 A suite may define its run, collection hook, fixtures and tests in one C++
@@ -325,13 +325,12 @@ file. Shared runs such as `pr` and `full` live in a common translation unit.
 The following sketches show the intended interface.
 
 ```cpp
-void cache_replay(RunBuilder &run)
+void cxx_run_checked(RunBuilder &run)
 {
-    run.select_suite("c2y-cache");
-    run.environment("VCC_DR", "1");
-    run.environment("VCC_DR_GAIN", "0");
+    run.select_suite("cxx-run");
+    run.environment("VCC_VMREG_CHECK", "1");
 }
-VTEST_RUN("cache-replay", cache_replay);
+VTEST_RUN("cxx-run-checked", cxx_run_checked);
 
 VTEST_COLLECT
 void collect(Collector &c)
@@ -584,7 +583,7 @@ after abnormal unwinding. Test teardown failures and setup that fails halfway.
 vtest --run pr -j 6
 vtest --run verify --collect --group-by pass
 vtest --run full --select 'overflow and not vector' --param opt=2
-vtest --run cache-replay --explain <id>
+vtest --run cxx-run --explain <id>
 vtest --fixtures-per-test <id>
 vtest --setup-plan <id>
 vtest --failed --durations 20

@@ -2,7 +2,7 @@
  * The tail-controls suite: sibling-call flags and attributes survive mixed shared-header batch jobs.  Twelve
  * compiles of one source that includes a shared header, with different -O and -f[no-]optimize-sibling-calls
  * flags, run one after the other in one process (as `v++ --batch` does; the header's declarations are
- * cached between them, with VCC_DR=0 and with =1, the replay of the declaration cache); the assembly of each
+ * cached between them); the assembly of each
  * must show a tail call (or not) as its flags say, and the attributes not_tail_called, disable_tail_calls and
  * returns_twice must not be lost across redeclarations or the cache.  x86-64 and arm64, no runner needed.
  */
@@ -153,7 +153,6 @@ char *judge_tail(void *, const Instance &instance)
 {
     const TailContext *c = &instance.get(workspace);
     char *name = text_dup(instance.value("target"));
-    bool replay = !strcmp(instance.value("replay"), "1");
     std::array<char, 4096> directory = {};
     snprintf(directory.data(), directory.size(), "%s/build/vtest-tail-XXXXXX",
              c->root);
@@ -178,10 +177,6 @@ char *judge_tail(void *, const Instance &instance)
         fputs("#include \"shared.h\"\n", f);
         fclose(f);
     }
-    setenv("VCC_DR", "0", 1);
-    if (replay)
-        setenv("VCC_DR", "1", 1);
-    setenv("VCC_DR_GAIN", "0", 1);
     char *problem = nullptr;
     for (int i = 0; i < 12 && !problem; i++) {
         const Variant &v = variants[static_cast<size_t>(i)];
@@ -201,14 +196,12 @@ char *judge_tail(void *, const Instance &instance)
             compile_capture(made, args.data(), static_cast<int>(args.size()),
                             &diagnostics, &assembly);
         if (status) {
-            problem = text_format("%s, replay=%d, job=%d: %s", name, replay, i,
-                                  diagnostics);
+            problem = text_format("%s, job=%d: %s", name, i, diagnostics);
             break;
         }
         char *why = check_assembly(assembly, v.tail);
         if (why)
-            problem =
-                text_format("%s, replay=%d, job=%d: %s", name, replay, i, why);
+            problem = text_format("%s, job=%d: %s", name, i, why);
     }
     if (!port::tree_remove(made))
         fprintf(stderr, "cannot remove %s\n", made);
@@ -223,7 +216,6 @@ int run_tail(const Host &h, const Options &o)
         "workspace", FixtureSuite);
     collector.test("tail")
         .parametrize("target", {"x86_64-linux-gnu", "aarch64-linux-gnu"})
-        .parametrize("replay", {"0", "1"})
         .uses({workspace});
     /* (the environment and the declaration cache are the child's: each case is forked) */
     return collector_run("tail-controls", collector, judge_tail, nullptr, o,

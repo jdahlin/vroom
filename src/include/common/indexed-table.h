@@ -13,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <initializer_list>
+#include <type_traits>
 
 namespace common
 {
@@ -29,6 +30,20 @@ template <class T> struct TableEntry {
         : first(from), last(to), value(v)
     {
     }
+    /* an enum class's enumerator */
+    template <class E>
+        requires std::is_enum_v<E>
+    constexpr TableEntry(E index, T v)
+        : first(static_cast<size_t>(index)), last(static_cast<size_t>(index)),
+          value(v)
+    {
+    }
+    template <class E>
+        requires std::is_enum_v<E>
+    constexpr TableEntry(E from, E to, T v)
+        : TableEntry(static_cast<size_t>(from), static_cast<size_t>(to), v)
+    {
+    }
 };
 
 /* std::array that any integer or enumerator indexes, and that converts to a
@@ -39,7 +54,15 @@ template <class T, size_t N> struct IndexedTable {
     {
         return items[static_cast<size_t>(i)];
     }
+    template <class I> constexpr T &operator[](I i)
+    {
+        return items[static_cast<size_t>(i)];
+    }
     constexpr const T *data() const
+    {
+        return items.data();
+    }
+    constexpr T *data()
     {
         return items.data();
     }
@@ -47,11 +70,19 @@ template <class T, size_t N> struct IndexedTable {
     {
         return N;
     }
-    constexpr const T *begin() const
+    constexpr auto begin() const
     {
         return items.begin();
     }
-    constexpr const T *end() const
+    constexpr auto end() const
+    {
+        return items.end();
+    }
+    constexpr auto begin()
+    {
+        return items.begin();
+    }
+    constexpr auto end()
     {
         return items.end();
     }

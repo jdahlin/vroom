@@ -301,7 +301,7 @@ void x64_begin(CodegenContext *e, uint32_t s)
     context->record_count = 0;
     context->msfn =
         cc::func_abi(e->compile_context, e->compile_context->syms[s].ty) ==
-        cc::CcFnabiMs;
+        cc::FunctionAbi::Ms;
     /* (a naked function's assembly makes its frame, if it has one) */
     context->winframe =
         (target_is_win64(e->compile_context) || context->msfn) &&
@@ -364,7 +364,7 @@ static void x64_preserved_registers_save(CodegenContext *e, uint32_t s,
     X64LoweringContext *context = e->x64_context;
     AstPreserve preserve = codegen_symbol_attributes(c, s)->preserve;
 
-    if (preserve == AstPreserveNothing)
+    if (preserve == AstPreserve::Nothing)
         return;
     if (context->interrupt)
         codegen_fatal_report(e, c->syms[s].loc,
@@ -376,7 +376,7 @@ static void x64_preserved_registers_save(CodegenContext *e, uint32_t s,
     for (uint8_t r : general)
         if (!(result >> r & 1))
             context->callee_save_slots[r] = walk_slot_permanent(e, 8, 8);
-    if (preserve != AstPreserveAll || x64_target_has_no_simd(e))
+    if (preserve != AstPreserve::All || x64_target_has_no_simd(e))
         return;
     context->vector_save_bytes = 16;
     if (x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_AVX))

@@ -4,7 +4,7 @@
    significand) is held in the same layout with the low 49 fraction bits
    zero: the ...p functions round to p fraction bits, 112 or 63 (VSOFTFLOAT_X87_80).
    Integer arithmetic only, round to nearest even, no exception flags (the
-   tf soft float in test/rt is the same algorithm).  Header-only: frontend/c/ and
+   tf soft float in test/rt is the same algorithm).  Header-only: frontend/cplusplus/c/ and
    codegen/ each include it. */
 #ifndef VCC_COMMON_SOFTFLOAT_H
 #define VCC_COMMON_SOFTFLOAT_H

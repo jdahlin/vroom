@@ -55,7 +55,7 @@ extern "C++" {
 #include "common/hash-table.h"
 #include "common/attributes.h"
 #include "port/stack-guard.h"
-#include "frontend/c/ast-builder.h"
+#include "frontend/cplusplus/c/ast-builder.h"
 #include "features.h"
 #include "intrinsics.h"
 #include "syntax.h"

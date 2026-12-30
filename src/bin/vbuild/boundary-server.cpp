@@ -59,7 +59,7 @@
 #include <vector>
 
 #include "driver/driver.h"
-#include "frontend/c/cc.h"
+#include "frontend/cplusplus/c/cc.h"
 #include "frontend/cplusplus/owned.h"
 
 extern char **environ;

@@ -57,14 +57,7 @@ void macro_note_at(pp::Context *p, const pp::Macro *m, uint32_t before,
                 src = f->src + q[k].off;
     }
     if (src) {
-        diag::Info d = {.what = "note",
-                        .loc = loc,
-                        .r = nullptr,
-                        .nr = 0,
-                        .fx = nullptr,
-                        .nfx = 0,
-                        .ms = nullptr,
-                        .mlen = 0};
+        diag::Info d = {.what = "note", .loc = loc};
 
         diag::report_extended(&p->diagnostics, &d, msg, static_cast<int>(len),
                               src);

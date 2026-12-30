@@ -131,7 +131,7 @@ def integer_rows(reader):
             if (row['alias_of'] or row['features'] or row['header'] or row['languages'] or
                     set(row['attributes']) != {'Const', 'Constexpr', 'NoThrow'}):
                 raise ValueError(f'{name}: unexpected availability or attributes')
-            id_ = f'CcBuiltin{camel(family.id_prefix + suffix.upper())}'
+            id_ = f'BuiltinId::{camel(family.id_prefix + suffix.upper())}'
             made.append((name, id_, family.flags, signature(row),
                          camel(family.fold)))
     return made
@@ -144,11 +144,11 @@ def generate_integer(reader):
          '   C front end\'s node id and flags, the ABI-relative signature and the',
          '   operation a constant expression folds it with (builtin-fold.h maps it',
          '   to its own). */'],
-        ['<array>', '<cstdint>', '"frontend/c/builtin-ids.h"'], 'frontend')
+        ['<array>', '<cstdint>', '"frontend/cplusplus/c/builtin-ids.h"'], 'frontend')
     lines += enum_class('IntegerFold', unique(row[4] for row in rows))
     lines += ['', 'struct IntegerBuiltin {',
               '    const char *name;',
-              '    uint8_t id; /* cc::CcBuiltin... */',
+              '    cc::BuiltinId id;',
               '    uint8_t flags;',
               '    const char *signature;',
               '    IntegerFold fold;',
@@ -183,8 +183,8 @@ STDC_RECORDS = (
     ('StdcBitWidth', 'bit_width', None),
     ('StdcBitFloor', 'bit_floor', None),
     ('StdcBitCeil', 'bit_ceil', None),
-    ('StdcRotateLeft', 'rotate_left', ('node', 'CcBuiltinStdcRotl', 0, 'u..')),
-    ('StdcRotateRight', 'rotate_right', ('node', 'CcBuiltinStdcRotr', 0, 'u..')),
+    ('StdcRotateLeft', 'rotate_left', ('node', 'BuiltinId::StdcRotl', 0, 'u..')),
+    ('StdcRotateRight', 'rotate_right', ('node', 'BuiltinId::StdcRotr', 0, 'u..')),
     ('Bitreverseg', 'bitreverse', None),
 )
 
@@ -196,9 +196,9 @@ def generate_stdc(reader):
     lines = table_header(
         ['/* C23\'s stdc_* bit builtins and __builtin_bitreverseg: the spelling, the',
          '   operation, and what the C front end has for it: a node (its id, flags',
-         '   and signature), a library body (CcBuiltinBody, flags and signature) or',
+         '   and signature), a library body (BuiltinId::Body, flags and signature) or',
          '   nothing.  Row i is operation i. */'],
-        ['<array>', '<cstdint>', '"frontend/c/builtin-ids.h"'], 'frontend')
+        ['<array>', '<cstdint>', '"frontend/cplusplus/c/builtin-ids.h"'], 'frontend')
     lines += enum_class('StdcOperation',
                         [camel(op) for _, op, _ in STDC_RECORDS])
     lines += ['']
@@ -210,7 +210,7 @@ def generate_stdc(reader):
               '    const char *name;',
               '    StdcOperation operation;',
               '    StdcLowering lowering;',
-              '    uint8_t id; /* cc::CcBuiltin... */',
+              '    cc::BuiltinId id;',
               '    uint8_t flags;',
               '    const char *signature;',
               '};', '',
@@ -229,11 +229,11 @@ def generate_stdc(reader):
                 not row['prototype_template'].endswith('(...)')):
             raise ValueError(f'{name}: unexpected availability, attributes or prototype')
         if lowering is None:
-            fields = ('None', 'CcBuiltinNone', 0, 'nullptr')
+            fields = ('None', 'BuiltinId::None', 0, 'nullptr')
         elif lowering[0] == 'node':
             fields = ('Node', lowering[1], lowering[2], f'"{lowering[3]}"')
         else:
-            fields = ('Body', 'CcBuiltinBody', lowering[2], f'"{lowering[3]}"')
+            fields = ('Body', 'BuiltinId::Body', lowering[2], f'"{lowering[3]}"')
         lines.append(f'    {{.name = "{name}", .operation = StdcOperation::{camel(op)}, '
                      f'.lowering = StdcLowering::{fields[0]}, .id = cc::{fields[1]}, '
                      f'.flags = {fields[2]}, .signature = {fields[3]}}},')
@@ -966,7 +966,7 @@ def sema_x86_rows(reader):
     names = (SRC / 'include/frontend/x86-stencil-names.h').read_text()
     signatures |= dict(re.findall(
         r'\{\.name="(__builtin_\w+)",\.signature="([^"]*)"\}', names))
-    registry = (SRC / 'frontend/c/builtins-registry.cpp').read_text()
+    registry = (SRC / 'frontend/cplusplus/c/builtins-registry.cpp').read_text()
     signatures |= dict(re.findall(
         r'\.name = "(__builtin_ia32_\w+)",[^{}]*?\.sig = "([^"]*)"', registry))
     signatures |= {'__builtin_ia32_' + name: signature_
@@ -1043,10 +1043,10 @@ def generate_targets(reader):
     lines = table_header(
         ['/* The target builtins the C front end has a node for: the spelling, the',
          '   node id, the flags and the ABI-relative signature. */'],
-        ['<array>', '<cstdint>', '"frontend/c/builtin-ids.h"'], 'cc')
+        ['<array>', '<cstdint>', '"frontend/cplusplus/c/builtin-ids.h"'], 'cc')
     lines += ['struct TargetBuiltin {',
               '    const char *name;',
-              '    uint8_t id; /* CcBuiltin... */',
+              '    BuiltinId id;',
               '    uint8_t flags;',
               '    const char *signature;',
               '};', '',
@@ -1067,7 +1067,7 @@ def generate_targets(reader):
                     row['features'] != features or set(row['attributes']) != required):
                 raise ValueError(f'{filename}: unexpected availability or attributes for {name}')
             flags = int('Const' in required)
-            lines.append(f'    {{.name = "{name}", .id = CcBuiltin{camel(id_)}, '
+            lines.append(f'    {{.name = "{name}", .id = BuiltinId::{camel(id_)}, '
                          f'.flags = {flags}, .signature = "{signature(row)}"}},')
     fp16 = read_table(reader, 'arm_fp16.td')
     for operation, id_ in (('vaddh_f16', 'ARM_FP16_ADD'), ('vsubh_f16', 'ARM_FP16_SUB')):
@@ -1082,7 +1082,7 @@ def generate_targets(reader):
             raise ValueError(f'arm_fp16.td: unexpected scalar FP16 form for {name}')
         # "1" is a scalar operand of the record's base type (half).
         prototype = row['prototype_template'].replace('1', 'e')
-        lines.append(f'    {{.name = "{name}", .id = CcBuiltin{camel(id_)}, '
+        lines.append(f'    {{.name = "{name}", .id = BuiltinId::{camel(id_)}, '
                      f'.flags = 0, .signature = "{prototype}"}},')
     lines += ['});', '} // namespace cc']
     return '\n'.join(lines) + '\n'
@@ -1204,7 +1204,7 @@ X86_LANE_OPERATIONS = ('pminub', 'pmaxub', 'pminsw', 'pmaxsw',
 def x86_instruction_rows(reader):
     """the (spelling, signature, mnemonic, form, feature) rows, and a comment
     for each builtin that is not generated"""
-    registry = (SRC / 'frontend/c/builtins-registry.cpp').read_text()
+    registry = (SRC / 'frontend/cplusplus/c/builtins-registry.cpp').read_text()
     wired = set(re.findall(r'"(__builtin_ia32_\w+)"', registry))
     rows = []
     skipped = []
@@ -1320,8 +1320,8 @@ def main():
             args.output_root / 'frontend/sema-builtins.h': generate_sema(args.reader),
             args.output_root / 'frontend/sema-x86-builtins.h':
                 generate_sema_x86(args.reader),
-            args.output_root / 'frontend/c/target-builtins.h': generate_targets(args.reader),
-            args.output_root / 'frontend/c/builtin-stubs.h': generate_stubs(args.reader),
+            args.output_root / 'frontend/cplusplus/c/target-builtins.h': generate_targets(args.reader),
+            args.output_root / 'frontend/cplusplus/c/builtin-stubs.h': generate_stubs(args.reader),
             args.output_root / 'frontend/x86-instructions.h': generate_x86(args.reader),
         }
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

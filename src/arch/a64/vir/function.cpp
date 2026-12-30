@@ -396,9 +396,10 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
                                                                  1);
         a64_vir_thread_state_instance.needs_fallthrough.resize_for_overwrite(
             f->insn_count + 1);
-        a64_vir_context.ret32 = ast_type_kind(c, ft->base) != cc::AstTypeVoid &&
-                                codegen_type_is_integer(c, ft->base) &&
-                                codegen_type_size(c, ft->base) <= 4;
+        a64_vir_context.ret32 =
+            ast_type_kind(c, ft->base) != cc::AstTypeKind::Void &&
+            codegen_type_is_integer(c, ft->base) &&
+            codegen_type_size(c, ft->base) <= 4;
         a64_vir_context.tail =
             !(f->flags & vir::VirFunctionFlagVariadic) &&
             em_tail_caller_ok(e, s) &&
@@ -499,9 +500,10 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     codegen::debug_points_lower(e, &a64_vir_context.drv, a64_vir_debug_mark,
                                 &e->record_count);
     a64_vir_context.drv.low32 = a64_vir_context.low32;
-    a64_vir_context.ret32 = ast_type_kind(c, ft->base) != cc::AstTypeVoid &&
-                            codegen_type_is_integer(c, ft->base) &&
-                            codegen_type_size(c, ft->base) <= 4;
+    a64_vir_context.ret32 =
+        ast_type_kind(c, ft->base) != cc::AstTypeKind::Void &&
+        codegen_type_is_integer(c, ft->base) &&
+        codegen_type_size(c, ft->base) <= 4;
     a64_vir_context.tail =
         !(f->flags & vir::VirFunctionFlagVariadic) && em_tail_caller_ok(e, s) &&
         !virbuild_tail_call_reason(

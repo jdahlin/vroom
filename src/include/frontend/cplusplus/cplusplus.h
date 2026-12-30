@@ -21,8 +21,10 @@
 #define VCC_FRONTEND_CPLUSPLUS_H
 
 #include "arch/x64/x86features.h"
+#include "common/print.h"
 #include "common/int128.h"
 #include "diag/warning-choice.h"
+#include "frontend/lex/literal.h"
 #include "frontend/vector-conversions.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -54,6 +56,9 @@ struct Ptok;
 
 namespace cplusplus
 {
+
+using common::print;
+using common::Text;
 
 class SourceFiles;
 
@@ -199,6 +204,8 @@ struct ImplementationDefinedBehavior {
     uint8_t int_width = 32, long_width = 64, long_long_width = 64;
     /* The pointer width is independent of long (Windows x64 is LLP64). */
     uint8_t pointer_width = 64;
+    /* the target, of pp.h's enumeration (0: arm64 Linux) */
+    int target = 0;
     bool x86_64 = false;
     bool wasm = false;
     /* its features by the command line (-maes, -march), none elsewhere */
@@ -907,15 +914,9 @@ class Lexer
                                    SourceLocation at);
     /* the meaning of one c-char or s-char: a code unit (an escape-sequence) or a
    code point the encoding turns into code units */
-    struct CChar {
-        uint32_t value = 0;
-        bool is_code_point = false;
-        /* bytes that are not UTF-8: value is the byte */
-        bool invalid_encoding = false;
-        bool error = false;
-    };
-    CChar evaluate_c_char(const char *spelling, size_t n, size_t *i,
-                          SourceLocation at, EncodingPrefix prefix);
+    lex::LiteralCharacter evaluate_c_char(const char *spelling, size_t n,
+                                          size_t *i, SourceLocation at,
+                                          EncodingPrefix prefix);
     void convert_character_literal(const char *spelling, size_t length,
                                    Token &out);
     /* the token's literal value, added if it has none */
@@ -950,30 +951,15 @@ class Lexer
         values.clone_from(base.values);
     }
     /* a pp-number read by the grammars of [lex.icon] and [lex.fcon] */
-    struct PpNumberAnalysis {
-        const char *spelling = "";
-        size_t length = 0;
-        /* [lex.icon]/1 Table 7: the base N of the digits (10 for a decimal
-       floating-point-literal, 16 for a hexadecimal one) */
-        unsigned base = 10;
-        /* the digits without the prefix: [digits_begin, suffix_begin) */
-        size_t digits_begin = 0, suffix_begin = 0;
-        bool period = false, exponent = false, floating = false;
-        /* integer-suffix and floating-point-suffix, and clang's extensions */
-        bool unsigned_suffix = false, long_suffix = false,
-             long_long_suffix = false;
-        bool size_suffix = false, float_suffix = false, float16_suffix = false;
-        bool quad_suffix = false; /* [ext:gnu_float128] q or Q: __float128 */
-        bool imaginary = false, bit_precise_suffix = false;
-        uint8_t microsoft_integer_bits = 0;
-        /* [lex.ext]: the suffix is a ud-suffix */
-        bool ud_suffix = false;
-        bool error = false;
-    };
-    bool analyze_pp_number(const char *spelling, size_t n, SourceLocation at,
-                           PpNumberAnalysis &a);
-    void convert_integer_literal(const PpNumberAnalysis &a, Token &out);
-    void convert_floating_point_literal(const PpNumberAnalysis &a, Token &out);
+    /* the parts of the number at `at`, spelled `spelling`; false: it is none,
+       which is diagnosed */
+    bool read_number(const OwnedBuffer &spelling, SourceLocation at,
+                     lex::NumberSpelling &number);
+    /* what is wrong with the literal at `at` */
+    void report(const lex::LiteralFindings &findings, SourceLocation at);
+    void convert_integer_literal(const lex::NumberSpelling &a, Token &out);
+    void convert_floating_point_literal(const lex::NumberSpelling &a,
+                                        Token &out);
 
   private:
     PreprocessingToken lex(bool header_name_permitted);
@@ -1287,6 +1273,11 @@ class SourceFiles
     void convert_into(Token &out, const pp::CxxToken *pieces, size_t count)
     {
         conversion.lex.convert_into(out, pieces, count, identifiers);
+    }
+    /* Lexer::report */
+    void report(const lex::LiteralFindings &findings, SourceLocation at)
+    {
+        conversion.lex.report(findings, at);
     }
     const Lexer &phase7() const
     {

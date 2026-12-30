@@ -105,7 +105,8 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
     if (!init)
         return;
     x = ast_node(c, init);
-    if (x->op == cc::AstNodeCast && x->aux == cc::AstCastBitCast) {
+    if (x->op == cc::AstNodeKind::Cast &&
+        x->cast_kind() == cc::AstCastKind::BitCast) {
         for (uint64_t pos = 0, size = codegen_type_size(c, ty); pos < size;) {
             std::array<unsigned char, 16> bytes;
             std::array<unsigned char, 16> known;
@@ -124,11 +125,11 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
         }
         return;
     }
-    if (x->op == cc::AstNodeZero)
+    if (x->op == cc::AstNodeKind::Zero)
         return;
-    if (codegen_type_is_bool_vector(c, ty) && x->op == cc::AstNodeCast &&
-        x->aux == cc::AstCastSplat) {
-        if (!cc::eval(c, x->a, &cv) || cv.kind != cc::CcValueInteger)
+    if (codegen_type_is_bool_vector(c, ty) && x->op == cc::AstNodeKind::Cast &&
+        x->cast_kind() == cc::AstCastKind::Splat) {
+        if (!cc::eval(c, x->a, &cv) || cv.kind != cc::ValueKind::Integer)
             not_constant();
         for (uint64_t k = 0; k < ast_type(c, ty)->n; k++)
             if (cv.i)
@@ -136,7 +137,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                                      static_cast<uint8_t>(1u << (k % 8)));
         return;
     }
-    if (x->op == cc::AstNodeInitializer) {
+    if (x->op == cc::AstNodeKind::Initializer) {
         const uint32_t *v = &c->lists[x->b];
 
         if (x->aux == 1) {
@@ -148,7 +149,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
             if (codegen_type_is_bool_vector(c, ty)) {
                 for (uint32_t i = 0; i < x->c; i++) {
                     if (!cc::eval(c, v[3 * i + 2], &cv) ||
-                        cv.kind != cc::CcValueInteger)
+                        cv.kind != cc::ValueKind::Integer)
                         not_constant();
                     for (uint64_t k = v[3 * i]; k <= v[3 * i + 1]; k++) {
                         uint64_t at = off + k / 8;
@@ -190,8 +191,8 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                     U128 bits = 0;
 
                     if (!cc::eval(c, v[i], &cv) ||
-                        (cv.kind != cc::CcValueInteger &&
-                         cv.kind != cc::CcValueBitint))
+                        (cv.kind != cc::ValueKind::Integer &&
+                         cv.kind != cc::ValueKind::Bitint))
                         not_constant();
                     /* The per-bit loop truncates to the field width. Keep the
 					   full constant so shifts through bit 127 remain defined. */
@@ -203,7 +204,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                         codegen_data_bits_or(e, at, 0);
                         e->data.p[at] = static_cast<char>(
                             (e->data.p[at] & ~m) |
-                            ((cv.kind == cc::CcValueBitint
+                            ((cv.kind == cc::ValueKind::Bitint
                                   ? (k / 32 < cv.nbig &&
                                      ((c->lists[cv.big + k / 32] >> (k % 32)) &
                                       1))
@@ -220,7 +221,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
         }
         return;
     }
-    if (x->op == cc::AstNodeComma) {
+    if (x->op == cc::AstNodeKind::Comma) {
         codegen_data_initializer_store(e, off, ty, x->b);
         return;
     }
@@ -232,7 +233,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
             return;
         }
     }
-    if (x->op == cc::AstNodeString && codegen_type_is_array(c, ty)) {
+    if (x->op == cc::AstNodeKind::String && codegen_type_is_array(c, ty)) {
         const Cstr *s = &c->strs[x->a];
         uint64_t n = static_cast<uint64_t>(s->n) * s->esz,
                  cap = codegen_type_size(c, ty);
@@ -244,11 +245,11 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
             codegen_data_store(e, off + i, static_cast<uint8_t>(s->s[i]), 1);
         return;
     }
-    if (x->op == cc::AstNodeCompoundLiteral) {
+    if (x->op == cc::AstNodeKind::CompoundLiteral) {
         codegen_data_initializer_store(e, off, ty, x->a);
         return;
     }
-    if (x->op == cc::AstNodeComplex) {
+    if (x->op == cc::AstNodeKind::Complex) {
         cc::AstQualifiedType et =
             c->types.tags[ast_type(c, x->ty)->aux].f[0].ty;
 
@@ -257,7 +258,8 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                                        x->b);
         return;
     }
-    if (x->op == cc::AstNodeCast && x->aux == cc::AstCastNop &&
+    if (x->op == cc::AstNodeKind::Cast &&
+        x->cast_kind() == cc::AstCastKind::Nop &&
         codegen_type_is_aggregate(c, ty) &&
         !codegen_type_is_bitint_big(c, ty)) {
         codegen_data_initializer_store(e, off, ty, x->a);
@@ -268,7 +270,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
         /* a const aggregate object as the initializer (clang extension) */
         uint32_t m = codegen_expression_casts_strip(c, init);
 
-        if (ast_node(c, m)->op == cc::AstNodeVariable &&
+        if (ast_node(c, m)->op == cc::AstNodeKind::Variable &&
             SymbolInfo::of(c, ast_node(c, m)->a, false).body) {
             codegen_data_initializer_store(
                 e, off, ty, SymbolInfo::of(c, ast_node(c, m)->a, false).body);
@@ -282,11 +284,11 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
         int n = static_cast<int>(codegen_type_size(c, ty));
 
         switch (cv.kind) {
-        case cc::CcValueBitint:
+        case cc::ValueKind::Bitint:
             for (unsigned i = 0; i < cv.nbig; i++)
                 codegen_data_store(e, off + 4 * i, c->lists[cv.big + i], 4);
             return;
-        case cc::CcValueInteger:
+        case cc::ValueKind::Integer:
             if (codegen_type_is_bitint_big(c, ty)) {
                 for (int i = 0; i < n; i += 8)
                     codegen_data_store(
@@ -308,27 +310,27 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                 codegen_data_store(e, off, static_cast<uint64_t>(cv.i), n);
             }
             return;
-        case cc::CcValueFloat:
+        case cc::ValueKind::Float:
             if (n <= 8 && cv.ld && common::softfloat_is_nan(cv.q)) {
                 codegen_data_store(
                     e, off,
                     common::softfloat_nan_storage(
                         cv.q,
-                        ast_type_kind(c, ty) == cc::AstTypeBfloat16 ? 7
-                        : n == 2                                    ? 10
-                        : n == 4                                    ? 23
-                                                                    : 52,
-                        ast_type_kind(c, ty) == cc::AstTypeBfloat16 ? 8
-                        : n == 2                                    ? 5
-                        : n == 4                                    ? 8
-                                                                    : 11),
+                        ast_type_kind(c, ty) == cc::AstTypeKind::Bfloat16 ? 7
+                        : n == 2                                          ? 10
+                        : n == 4                                          ? 23
+                                                                          : 52,
+                        ast_type_kind(c, ty) == cc::AstTypeKind::Bfloat16 ? 8
+                        : n == 2                                          ? 5
+                        : n == 4                                          ? 8
+                                                                          : 11),
                     n);
                 return;
             }
             if (n == 2) {
                 codegen_data_store(
                     e, off,
-                    (ast_type_kind(c, ty) == cc::AstTypeBfloat16
+                    (ast_type_kind(c, ty) == cc::AstTypeKind::Bfloat16
                          ? common::softfloat_to_bfloat16(
                                cv.ld ? cv.q : common::softfloat_of_double(cv.f))
                          : common::softfloat_to_half(
@@ -346,7 +348,8 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
 
                 if (n == 16 && target_is_x64(c) &&
                     ast_type_kind(c, ty) ==
-                        cc::AstTypeLongDouble) { /* x87: 10 bytes, 6 of padding */
+                        cc::AstTypeKind::
+                            LongDouble) { /* x87: 10 bytes, 6 of padding */
                     U128 q = 0;
                     if (cv.ld) {
                         q = cv.q;
@@ -382,7 +385,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                 codegen_data_store(e, off, u, 8);
             }
             return;
-        case cc::CcValueAddress:
+        case cc::ValueKind::Address:
             if (cv.sublabel && (n == 4 || n == 8)) {
                 /* label difference: ref - sub, resolved by the assembler */
                 codegen_data_store(e, off, 0, n);
@@ -605,7 +608,7 @@ bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
     cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
 
-    if (y.kind != cc::AstSymbolVariable ||
+    if (y.kind != cc::AstSymbolKind::Variable ||
         !(y.flags & cc::AstSymbolFlagDefined) ||
         (y.flags & (cc::AstSymbolFlagWeak | cc::AstSymbolFlagThread)) ||
         y.attributes->alias || !codegen_type_is_array(c, y.type) ||
@@ -655,7 +658,7 @@ bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
         return false;
     const cc::Node *x = ast_node(c, y.body);
 
-    if (x->op != cc::AstNodeInitializer || x->aux != 1)
+    if (x->op != cc::AstNodeKind::Initializer || x->aux != 1)
         return false;
     const uint32_t *v = &c->lists[x->b];
 
@@ -669,9 +672,9 @@ bool codegen_constant_integers_read(CodegenContext *e, uint32_t s,
         if (high < first || low >= first + count)
             continue;
         if (!v[3 * i + 2] ||
-            ast_node(c, v[3 * i + 2])->op == cc::AstNodeInitializer ||
+            ast_node(c, v[3 * i + 2])->op == cc::AstNodeKind::Initializer ||
             !cc::eval(c, v[3 * i + 2], &value) ||
-            value.kind != cc::CcValueInteger)
+            value.kind != cc::ValueKind::Integer)
             return false;
         for (uint64_t k = std::max(low, first); k <= high && k < first + count;
              k++)
@@ -822,7 +825,8 @@ void codegen_data_object_emit(CodegenContext *e, uint32_t s)
     if (!codegen_context_is_direct(e) && target_is_darwin(e->compile_context) &&
         (y.flags & cc::AstSymbolFlagThread)) {
         /* the same TLV layout as text; a64_darwin_text_translate names the sections */
-        bool global = y.storage != cc::AstStorageStatic && !y.local && y.name;
+        bool global =
+            y.storage != cc::AstStorageClass::Static && !y.local && y.name;
 
         const char *selected_7 = nullptr;
         if (zero) {
@@ -885,7 +889,8 @@ void codegen_data_object_emit(CodegenContext *e, uint32_t s)
 		 * __thread_vars: { __tlv_bootstrap, 0, initial value }.
 		 */
         size_t h = 0;
-        bool global = y.storage != cc::AstStorageStatic && !y.local && y.name;
+        bool global =
+            y.storage != cc::AstStorageClass::Static && !y.local && y.name;
 
         b->n = (b->n + 7) & ~static_cast<size_t>(7);
         start = b->n;

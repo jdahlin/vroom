@@ -53,7 +53,8 @@ static void sym_header_coff(CodegenContext *e, common::Buffer *b, uint32_t s,
     cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
-    bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
+    bool global =
+        y.storage != cc::AstStorageClass::Static && !y.local && y.name_id;
     /* vague linkage (an inline function, a template's, a selectany
        variable): a COMDAT of its own that any copy of satisfies, as MSVC's
        and clang's COFF objects (a weak external would have each object
@@ -190,7 +191,8 @@ static void sym_section_comdat(cc::Unit *c, common::Buffer *b, uint32_t s,
 /* ELF: whether s's section is in a COMDAT group: a global symbol's own, or the one it is given */
 static bool symbol_is_grouped(cc::Unit *c, uint32_t s, const SymbolInfo &y)
 {
-    bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
+    bool global =
+        y.storage != cc::AstStorageClass::Static && !y.local && y.name_id;
     return (global && (y.flags & cc::AstSymbolFlagComdat)) ||
            codegen_symbol_attributes(c, s)->comdat;
 }
@@ -306,7 +308,8 @@ static void sym_header_wasm(CodegenContext *e, common::Buffer *b, uint32_t s,
     cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
-    bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
+    bool global =
+        y.storage != cc::AstStorageClass::Static && !y.local && y.name_id;
 
     const size_t directive = b->n;
 
@@ -363,7 +366,8 @@ void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
     cc::Unit *c = e->compile_context;
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
-    bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
+    bool global =
+        y.storage != cc::AstStorageClass::Static && !y.local && y.name_id;
     if (target_is_wasm(c)) {
         sym_header_wasm(e, b, s, fn, defsec, align);
         return;

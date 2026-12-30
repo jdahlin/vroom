@@ -23,7 +23,7 @@ module;
 #include <string_view>
 #include <utility>
 #include "common/hash.h"
-#include "diagnostic-groups.h"
+#include "frontend/diagnostic-groups.h"
 
 module cplusplus;
 
@@ -48,12 +48,12 @@ constexpr std::string_view every_group = "everything";
 /* the group with this name, its row found */
 WarningGroup warning_group(std::string_view name)
 {
-    size_t first = 0, end = diagnostic_groups.size();
+    size_t first = 0, end = frontend::diagnostic_groups.size();
     while (first < end) {
         size_t middle = (first + end) / 2;
-        int order = name.compare(diagnostic_groups[middle].name);
+        int order = name.compare(frontend::diagnostic_groups[middle].name);
         if (!order)
-            return {.name = diagnostic_groups[middle].name,
+            return {.name = frontend::diagnostic_groups[middle].name,
                     .row = static_cast<uint16_t>(middle)};
         if (order < 0)
             end = middle;
@@ -74,9 +74,11 @@ bool group_reaches(const WarningGroup &setting, const WarningGroup &group)
         return false;
     if (*setting.row == *group.row)
         return true;
-    const DiagnosticGroupDescription &g = diagnostic_groups[*setting.row];
+    const frontend::DiagnosticGroupDescription &g =
+        frontend::diagnostic_groups[*setting.row];
     for (uint32_t i = 0; i < g.member_count; i++)
-        if (diagnostic_group_members[g.first_member + i] == *group.row)
+        if (frontend::diagnostic_group_members[g.first_member + i] ==
+            *group.row)
             return true;
     return false;
 }

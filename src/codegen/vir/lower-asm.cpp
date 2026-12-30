@@ -219,10 +219,10 @@ uint8_t asm_register_pair_take(CodegenContext *e, uint32_t *used)
 /* an expression the builder can take the address of */
 bool asm_is_lvalue(cc::Unit *c, uint32_t en)
 {
-    return ast_node(c, en)->op == cc::AstNodeVariable ||
-           ast_node(c, en)->op == cc::AstNodeIndex ||
-           ast_node(c, en)->op == cc::AstNodeMember ||
-           ast_node(c, en)->op == cc::AstNodeDereference;
+    return ast_node(c, en)->op == cc::AstNodeKind::Variable ||
+           ast_node(c, en)->op == cc::AstNodeKind::Index ||
+           ast_node(c, en)->op == cc::AstNodeKind::Member ||
+           ast_node(c, en)->op == cc::AstNodeKind::Dereference;
 }
 
 /* x86-64: the address of an x87 input's value: an lvalue's own, else a
@@ -234,7 +234,7 @@ uint32_t asm_x87_address(CodegenContext *e, uint32_t en)
     CodegenLvalue l{};
 
     if (codegen_type_size(c, t) > 8 &&
-        ast_node(c, en)->op == cc::AstNodeFloatNumber) {
+        ast_node(c, en)->op == cc::AstNodeKind::FloatNumber) {
         /* a long double constant: its x87 bytes in a slot */
         U128 q = 0;
         std::array<uint8_t, 10> bytes;
@@ -438,12 +438,12 @@ int asm_vector_register_variable(CodegenContext *e, uint32_t en)
 {
     cc::Unit *c = e->compile_context;
 
-    if (ast_node(c, en)->op != cc::AstNodeVariable ||
+    if (ast_node(c, en)->op != cc::AstNodeKind::Variable ||
         !codegen_symbol_is_local_variable(c, ast_node(c, en)->a))
         return -1;
     const Attrs *at = codegen_symbol_attributes(c, ast_node(c, en)->a);
     if (SymbolInfo::of(c, ast_node(c, en)->a, false).storage !=
-            cc::AstStorageRegister ||
+            cc::AstStorageClass::Register ||
         !at->asmname)
         return -1;
     vir::Target target = vir::Target::A64Linux;
@@ -490,10 +490,10 @@ char asm_bound_letter(CodegenContext *e, const AstAsmStatement *a, uint32_t k)
             return 'x';
         return 'w';
     }
-    if (ast_node(c, en)->op != cc::AstNodeVariable ||
+    if (ast_node(c, en)->op != cc::AstNodeKind::Variable ||
         !codegen_symbol_is_local_variable(c, ast_node(c, en)->a) ||
         SymbolInfo::of(c, ast_node(c, en)->a, false).storage !=
-            cc::AstStorageRegister ||
+            cc::AstStorageClass::Register ||
         !codegen_symbol_attributes(c, ast_node(c, en)->a)->asmname ||
         !asm_constraint_has(written, "wxyv"))
         return 0;
@@ -947,14 +947,14 @@ int asm_register_variable(CodegenContext *e, uint32_t en)
     cc::Unit *c = e->compile_context;
 
     if (asm_vector_register_variable(e, en) >= 0 ||
-        ast_node(c, en)->op != cc::AstNodeVariable ||
+        ast_node(c, en)->op != cc::AstNodeKind::Variable ||
         !codegen_symbol_is_local_variable(c, ast_node(c, en)->a))
         return -1;
     if (target_is_x64(c)) {
         const Attrs *at = codegen_symbol_attributes(c, ast_node(c, en)->a);
 
         if (SymbolInfo::of(c, ast_node(c, en)->a, false).storage !=
-                cc::AstStorageRegister ||
+                cc::AstStorageClass::Register ||
             !at->asmname)
             return -1;
         int r = x64_asm_register_lookup(c->strs[at->asmname - 1].s);
@@ -1316,7 +1316,7 @@ bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
     std::array<CodegenValue, 64> bound;
     uint64_t bound_mask = 0;
     for (uint32_t i = a->nout; i < nops && i < 64; i++)
-        if (ast_node(c, a->ops[i].expr)->op == cc::AstNodeVariable &&
+        if (ast_node(c, a->ops[i].expr)->op == cc::AstNodeKind::Variable &&
             strpbrk(written[i], "in") &&
             virbuild_walk_parameter_constant_get(
                 e, ast_node(c, a->ops[i].expr)->a, &bound[i]))
@@ -1646,10 +1646,10 @@ bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             if (vector_budget > 0)
                 vector_budget--;
             else
-                spill = ast_node(c, en)->op == cc::AstNodeVariable ||
-                        ast_node(c, en)->op == cc::AstNodeIndex ||
-                        ast_node(c, en)->op == cc::AstNodeMember ||
-                        ast_node(c, en)->op == cc::AstNodeDereference;
+                spill = ast_node(c, en)->op == cc::AstNodeKind::Variable ||
+                        ast_node(c, en)->op == cc::AstNodeKind::Index ||
+                        ast_node(c, en)->op == cc::AstNodeKind::Member ||
+                        ast_node(c, en)->op == cc::AstNodeKind::Dereference;
         }
         if (strpbrk(cs, letters.vector) && !reg_ok && !spill) {
             vir::Type vt = asm_vector_type(e, o->ast_type, &o->lane);
@@ -1667,8 +1667,8 @@ bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             continue;
         }
         if (mem_ok && !reg_ok && !strpbrk(cs, "inIJKLMNZ")) {
-            if (ast_node(c, en)->op == cc::AstNodeCast &&
-                ast_node(c, en)->aux == cc::AstCastArrayDecay &&
+            if (ast_node(c, en)->op == cc::AstNodeKind::Cast &&
+                ast_node(c, en)->cast_kind() == cc::AstCastKind::ArrayDecay &&
                 !(i < 64 && (force_memory >> i & 1)))
                 en = ast_node(c, en)
                          ->a; /* an array as a memory operand: the array
@@ -1738,7 +1738,7 @@ bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
         cc::Value number = {};
         if (v.kind == CodegenValueRegister && !reg_ok &&
             codegen_type_is_pointer(c, o->ast_type) &&
-            cc::eval(c, en, &number) && number.kind == cc::CcValueInteger) {
+            cc::eval(c, en, &number) && number.kind == cc::ValueKind::Integer) {
             /* (an address that is a number, as offsetof's idiom) */
             virbuild_tfree(e, v.register_number);
             v = codegen_value_constant(number.i);
@@ -1758,7 +1758,7 @@ bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             immediate = asm_address_fits(x64, cs);
         } else if (v.kind == CodegenValueConstant) {
             uint64_t bits = codegen_type_size(c, o->ast_type) * 8;
-            if (ast_type_kind(c, o->ast_type) == cc::AstTypeBool)
+            if (ast_type_kind(c, o->ast_type) == cc::AstTypeKind::Bool)
                 bits = 1;
             int64_t printed = 0;
             immediate =

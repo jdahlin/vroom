@@ -1,0 +1,155 @@
+/* vcc front end: scopes, binding and lookup of symbols and tags */
+module;
+
+#include <stdint.h>
+#include <string.h>
+#include "common/attributes.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
+
+namespace cc
+{
+
+/* ---------------- scopes and symbols ---------------- */
+
+uint32_t *scope_slot(Context *c, uint32_t **dir, uint32_t id)
+{
+    uint32_t **pg = &dir[id >> CC_DIRECTORY_BITS];
+
+    if (!*pg) [[unlikely]] {
+        *pg = static_cast<uint32_t *>(
+            heap_allocate(c, CC_DIRECTORY_PAGE * sizeof(uint32_t)));
+        memset(*pg, 0, CC_DIRECTORY_PAGE * sizeof(uint32_t));
+    }
+    return &(*pg)[id & (CC_DIRECTORY_PAGE - 1)];
+}
+
+void scope_open(Context *c)
+{
+    if (c->depth >= 4095)
+        report_fatal(c, tok(c)->loc, "scopes nested too deeply");
+    c->smark[++c->depth] = c->nsstack;
+}
+
+/* the scope's bindings undone; chk: warn of its unused variables */
+static inline VALWAYS_INLINE void scope_pop(Context *c, bool chk)
+{
+    uint32_t m = c->smark[c->depth];
+
+    /* (clang: none after an uncompilable error in the function, DefaultError warnings aside) */
+    if (chk && c->depth > 0 && c->nsstack > m &&
+        static_cast<uint32_t>(c->errors - c->fnerr) <= c->nconv - c->fnconv)
+        unused_variables_report(c, m);
+
+    while (c->nsstack > m) {
+        uint32_t s = c->sstack[--c->nsstack];
+        Sym *y = &c->syms[s];
+
+        /* (bind allocated the page) */
+        (y->kind == AstSymbolKind::NamespaceTag
+             ? c->tdir.data()
+             : c->odir.data())[y->name >> CC_DIRECTORY_BITS]
+                              [y->name & (CC_DIRECTORY_PAGE - 1)] = y->shadow;
+    }
+    c->depth--;
+}
+
+void scope_close(Context *c)
+{
+    scope_pop(c, true);
+}
+
+/* a prototype's scope: parameters and tags, nothing to warn of */
+void scope_close_prototype(Context *c)
+{
+    scope_pop(c, false);
+}
+
+/* Save bindings from the defining parameter list for its function body. */
+void scope_prototype_bindings_save(Context *c, uint32_t s)
+{
+    if (c->in_proto != 1)
+        return;
+    c->prototype_tags.push_back(s);
+}
+
+uint32_t symbol_new(Context *c, AstSymbolKind kind, uint32_t name,
+                    AstQualifiedType ty, uint32_t loc)
+{
+    uint32_t i = c->nsym++;
+    Sym *s = &c->syms[i];
+
+    memset(s, 0, sizeof(*s));
+    s->kind = kind;
+    s->name = name;
+    s->ty = ty;
+    s->loc = loc;
+    s->depth = c->depth;
+    return i;
+}
+
+/* bind s in the current scope */
+void symbol_bind(Context *c, uint32_t s)
+{
+    Sym *y = &c->syms[s];
+
+    if (!y->name)
+        return;
+    uint32_t *slot =
+        scope_slot(c,
+                   y->kind == AstSymbolKind::NamespaceTag ? c->tdir.data()
+                                                          : c->odir.data(),
+                   y->name);
+    y->shadow = *slot;
+    y->depth = c->depth;
+    *slot = s;
+    c->sstack[c->nsstack++] = s;
+}
+
+/* in a lazy body (lazy.c): the file-scope binding visible at its definition */
+static VNOINLINE uint32_t lazy_body_visible_symbol(Context *c, uint32_t s)
+{
+    while (s >= c->lz_wm && c->syms[s].depth == 0)
+        s = c->syms[s].shadow;
+    return s;
+}
+
+uint32_t symbol_lookup(Context *c, uint32_t id)
+{
+    uint32_t s = scope_get(c->odir.data(), id);
+
+    return c->lz_wm ? lazy_body_visible_symbol(c, s) : s;
+}
+
+uint32_t tag_lookup(Context *c, uint32_t id)
+{
+    uint32_t s = scope_get(c->tdir.data(), id);
+
+    return c->lz_wm ? lazy_body_visible_symbol(c, s) : s;
+}
+
+/*
+ * x86-64 Linux: __builtin_ms_va_list, the Microsoft va_list (char *) of ms_abi functions, declared
+ * where it is first named (cc_symbol_is_typedef_identifier) rather than with the TU's other builtin types, so that the
+ * symbol numbers of a TU without it, and with them the code generator's local names, stay as they
+ * were.  Windows declares it with __builtin_va_list (translation-unit.c).
+ */
+VNOINLINE VCOLD bool ms_valist_typedef(Context *c, uint32_t id)
+{
+
+    if (c->o->target != pp::PpLinuxX8664 ||
+        memcmp(port::intern_ents[id].s, "__builtin_ms_va_list", 20))
+        return false;
+    uint32_t s = symbol_new(c, AstSymbolKind::Typedef, id,
+                            type_pointer(c, type_basic(AstTypeKind::Char)), 0);
+    symbol_bind(c, s);
+    return true;
+}
+
+} // namespace cc
+
+} // extern "C++"

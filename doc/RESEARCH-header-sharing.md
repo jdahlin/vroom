@@ -71,7 +71,7 @@ budget of 8.6 G (`PLAN-cxx-snapshot.md` at `8d82917fa0`, section 5).  Ten times 
 |---|---|---|---|---|---|
 | 1 | 2026-10/11 | C: header cache | a header's tokens recorded with what it read, replayed | exact; kernel `-E` at memory bandwidth | **in use**, serves C++ too |
 | 2 | 2026-11 | C: declaration cache | snapshot of the parser's state after a file's leading headers, in a trie | 834 of 879 kernel files hit, 16 % of tokens skipped | **in use**, C only |
-| 3 | 2026-11 | C: declaration replay | per header: what its parse read and made, validated and copied in | kernel -4 % instructions, 0 % time; PostgreSQL -14 %, -6 % time | off by default; decision open |
+| 3 | 2026-11 | C: declaration replay | per header: what its parse read and made, validated and copied in | kernel -4 % instructions, 0 % time; PostgreSQL -14 %, -6 % time | removed 2026-12-31 |
 | 4 | before 2026-11 | First C++ front end: `cxx_fork_tus` | fork per file | nlohmann/json's 70 files 31.5 s to 12.4 s CPU | went with that front end |
 | 5 | 2026-11-27 | `-fcxx-prefix=`, vccd's prefix workers | a worker analyses the prefix, forks per file | Stockfish 82.4 G to 33.1 G instructions, about 4 times clang's CPU | vccd removed 2026-12-14 |
 | 6 | 2026-11-30 | Header units by replay | preprocessed units in a decision tree; parsed declarations replayed | preprocessing 3.0 times less (Stockfish); with parsing 1.76 times (Skia) | abandoned the same day for 7 |
@@ -95,24 +95,25 @@ one process (`v++ --batch`, vbuild's threads) already share it (`cxx-token.cpp`:
 `cxx_replayed`).  Its limit is the size of the win: preprocessing is 19-35 % of a C++ file.
 It costs a lone compile a quarter to a third of its instructions on small files (#2157).
 
-### 3.2 C: the declaration cache (in use) and declaration replay (off)
+### 3.2 C: the declaration cache (in use) and declaration replay (removed)
 
-`src/frontend/c/declaration-cache.cpp` (769 lines) snapshots the C parser's whole state at the
+`src/frontend/cplusplus/c/declaration-cache.cpp` (769 lines) snapshots the C parser's whole state at the
 declaration boundary after each of a file's leading top-level headers, in a trie keyed by
 (header-cache entry, `__COUNTER__`).  It is exact because it demands an identical prefix.  The
 C front end's state is 21 arrays and one heap with pointers stored as offsets, so a restore is
 a page copy and one pass over locations.  Kernel files share long prefixes, so 834 of 879 hit,
 yet only 16 % of tokens are skipped.
 
-`src/frontend/c/replay.cpp` (4,105 lines, `VCC_DR=1`) goes further: per header-cache hit at
-file scope it records what parsing the region read (older names, deep) and created, and in a
-later file validates the entry against that file's bindings and copies the records in.  It is
+`replay.cpp` (4,105 lines, on with `VCC_DR=1`; removed 2026-12-31) went further: per header-cache hit at
+file scope it recorded what parsing the region read (older names, deep) and created, and in a
+later file validated the entry against that file's bindings and copied the records in.  It is
 Tromey's "hunks" with the dependency check he never built.  Measured 2026-11-13
 (`MEASURE-replay.md` at `43a9c0ea3d^`): kernel -3 to -4 % instructions and no time,
 PostgreSQL -14 % instructions and -5 to -6 % time, 514 MB of entries on a kernel build.  Its
 cost is the lesson: every record is described a second time as a field schema, 17 hook sites,
 and a review found about 30 fields missing from the schemas with the checker reading the same
-schemas (`quality-cc-cache.md`, same commit).  Whether it stays is open (STATUS.md).
+schemas (`quality-cc-cache.md`, same commit).  It was
+removed for that.
 
 For C++ the two carry over only as ideas: the exact prefix is worth 0.4 % on Stockfish, and
 per-declaration replay with a per-call check lost in attempt 6.
@@ -287,7 +288,7 @@ described in [PLAN-cxx-prefix.md](PLAN-cxx-prefix.md), the code is at `289b103f2
 
 In use:
 - The header cache (3.1), shared by C and C++ files of one process.
-- C's declaration cache; declaration replay behind `VCC_DR=1`.
+- C's declaration cache.
 - Precompiled headers as recipes: correct, no faster, and no suite runs `src/test/pch`
   (#2115).
 - vbuild compiles on threads of its own process (`bin/vbuild/build.cpp`), so there is one
@@ -407,9 +408,9 @@ A plus deleting the leftovers, not B.
 - **D4. Threads or processes.**  Recommended: threads, since vbuild is one process and a
   fork of it deadlocked; measure again above load 8 before the forked path is refused for
   good.
-- **D5. Declaration replay in C and PCH recipes** (STATUS.md's open decision).  This research
-  gives no reason to keep replay: its design lost twice (3.2, 3.4).  PCH recipes cost little
-  and are the command line an image or a shared prefix would hang on.
+- **D5. PCH recipes** (STATUS.md's open decision).  They cost little and are the command line
+  an image or a shared prefix would hang on.  (Declaration replay in C was the other half: its
+  design lost twice, 3.2 and 3.4, and it is removed.)
 
 ## Sources
 

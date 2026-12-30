@@ -136,7 +136,7 @@ void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t, WalkArgument *a,
         t = element;
         a->is_single_element = true;
     }
-    int k = ast_type_kind(c, t);
+    cc::AstTypeKind k = ast_type_kind(c, t);
     if (codegen_type_is_array(c, t) || codegen_type_is_bitint_big(c, t) ||
         (codegen_type_is_vector(c, t) && size != 16) || size > 16) {
         /* (a _BitInt over 128 bits, as clang where it has them; a vector that
@@ -162,7 +162,7 @@ void wasm_abi_classify(cc::Unit *c, cc::AstQualifiedType t, WalkArgument *a,
         a->classes[0] = a->classes[1] = WalkArgumentSse;
         return;
     }
-    if (k == cc::AstTypeLongDouble || k == cc::AstTypeFloat128) {
+    if (k == cc::AstTypeKind::LongDouble || k == cc::AstTypeKind::Float128) {
         /* (binary128's value is a vector of 16 bytes, SPEC-vir.md 7.6; its
            alignment is the type's: 8 for emscripten, where an unnamed one
            follows a double without padding) */
@@ -236,7 +236,7 @@ void wasm_abi_function_signature(cc::Unit *c, cc::AstQualifiedType type,
 
     parameters->clear();
     *result = 0;
-    if (ast_type_kind(c, function->base) != cc::AstTypeVoid) {
+    if (ast_type_kind(c, function->base) != cc::AstTypeKind::Void) {
         wasm_abi_classify(c, function->base, &a, false);
         if (a.is_simd)
             *result = 'v';

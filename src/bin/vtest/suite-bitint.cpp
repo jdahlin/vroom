@@ -185,7 +185,7 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
 
 Suite bitint_suite = {
     .name = "bitint",
-    .covers = "src/frontend/c src/test/bitint src/test/bitint-abi "
+    .covers = "src/frontend/cplusplus/c src/test/bitint src/test/bitint-abi "
               "src/test/bitint/generated src/test/c90 src/test/extint",
     .about = "wide _BitInt operations, float conversions, "
              "static values and calling convention",

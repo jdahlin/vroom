@@ -70,10 +70,10 @@ class DebugInformation
               codegen::gen::FunctionBuilder &b);
     void name_and_scope(Symbol made, Declaration entity);
     void debug_type(uint32_t symbol, Type type);
-    /* a base class subobject or data member; `kind`: cc::AstDebug* */
+    /* a base class subobject or data member; `kind`: what it is to -g */
     struct Member {
         RecordedType type = 0;
-        int kind = 0;
+        cc::AstDebugKind kind = cc::AstDebugKind::Plain;
         const char *name = "";
         size_t length = 0;
         uint64_t bit_offset = 0;

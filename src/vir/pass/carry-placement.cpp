@@ -11,7 +11,7 @@
  * The lowerings read such a compare from the flags of the instruction in front of it (adds and
  * cset on arm64, add and setb on x86-64: arch/<cpu>/vir), which takes the two to be neighbours.
  * A multi-word addition written in C, and the C bodies of __builtin_addc and __builtin_subc
- * (frontend/c/builtin-body.cpp), compute the sums first and the carries after.
+ * (frontend/cplusplus/c/builtin-body.cpp), compute the sums first and the carries after.
  *
  * The carry of s = add x, y is `s <u x` or `s <u y` (and the same turned around or negated);
  * the borrow of d = sub x, y is `x <u y` (vir::carry_compare_kind, which the lowerings use too).

@@ -361,6 +361,7 @@ void TokenStream::make_more_c(TokenIndex i)
             }
         }
         add_c_spelling(pieces.data(), pieces.size());
+        /* (a number that is none may be nobody's: diagnose_number) */
         size_t issued = files.diagnostics.messages.size();
         tokens.append(Token());
         Token &made = tokens.back();
@@ -630,6 +631,28 @@ size_t TokenStream::spelling(TokenIndex i, common::Buffer *out)
     CheckedSpan<const char> characters = kept_spelling(i);
     common::buffer_append(out, characters.data(), characters.size());
     return characters.size();
+}
+
+bool TokenStream::diagnose_number(TokenIndex i)
+{
+    const Token &t = (*this)[i];
+    if (t.kind != TokenKind::Invalid ||
+        t.preprocessing_kind != PreprocessingTokenKind::PpNumber)
+        return false;
+    OwnedBuffer text;
+    size_t n = spelling(i, text.get());
+    common::buffer_append(text.get(), "", 1);
+    lex::NumberSpelling number;
+    lex::LiteralFindings findings;
+    if (lex::read_number(text.data(), n, literal_dialect(files.behavior),
+                         number, findings))
+        return false;
+    /* (the place of a macro's token is the invocation) */
+    if (expansion(i))
+        for (uint32_t k = 0; k < findings.count; k++)
+            findings.list[k].at = 0;
+    files.report(findings, location(i));
+    return true;
 }
 
 bool TokenStream::spells(TokenIndex i, const char *text)

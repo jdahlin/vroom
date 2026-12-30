@@ -26,6 +26,7 @@
 module;
 
 #include <array>
+#include <string_view>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -133,379 +134,126 @@ uint32_t Lexer::scan_pp_number(uint32_t at, bool *spelling_differs)
     }
 }
 
-/*
- * [lex.ext]/1: "If a token matches both user-defined-literal and another
- * literal kind, it is treated as the latter."  So a suffix is first tried as
- * an integer-suffix or floating-point-suffix, and only then as a ud-suffix.
- * [over.literal]/1 reserves the ud-suffixes that do not begin with an
- * underscore for the standard library; as clang, only those the library uses
- * are taken, any other is an invalid suffix.
- */
 bool is_valid_ud_suffix(const ImplementationDefinedBehavior &b, const char *s,
                         size_t n)
 {
-    if (!b.has(LanguageFeature::UserDefinedLiterals) || !n)
-        return false;
-    if (s[0] == '_')
-        return n < 2 || s[1] != '_';
-    if (!b.has(LanguageFeature::LibraryUdSuffixes))
-        return false;
-    static constexpr auto library_suffixes = std::to_array<const char *>(
-        {"h", "min", "s", "ms", "us", "ns", "il", "i", "if"});
-    for (const char *l : library_suffixes)
-        if (strlen(l) == n && !memcmp(l, s, n))
-            return true;
-    /* C++20's chrono literals d and y */
-    return b.has(LanguageFeature::ChronoUdSuffixes) && n == 1 &&
-           (s[0] == 'd' || s[0] == 'y');
+    return lex::is_user_defined_suffix(literal_dialect(b), s, n);
 }
 
-/*
- * The parts of a pp-number by the grammars of [lex.icon] and [lex.fcon]:
- * prefix, digits, fractional part, exponent, suffix, left to right.  Returns
- * false after a diagnostic if the pp-number is neither literal
- * ([lex.pptoken]/1).
- */
-bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
-                              PpNumberAnalysis &a)
+lex::LiteralDialect literal_dialect(const ImplementationDefinedBehavior &b)
 {
-    a = PpNumberAnalysis{};
-    a.spelling = s;
-    a.length = n;
-    size_t i = 0;
+    return {.cplusplus = true,
+            .microsoft_suffixes = b.microsoft_extensions,
+            .user_defined_suffixes =
+                b.has(LanguageFeature::UserDefinedLiterals),
+            .library_suffixes = b.has(LanguageFeature::LibraryUdSuffixes),
+            .chrono_suffixes = b.has(LanguageFeature::ChronoUdSuffixes),
+            .universal_names_of_basic_characters =
+                b.has(LanguageFeature::
+                          UniversalCharacterNamesForBasicCharactersInLiterals)};
+}
 
-    /* "'''_opt digit": a digit separator follows a digit and is followed by
-       one; reported where a sequence of digits starts or ends with one */
-    auto check_separator = [&](size_t where, bool after_digits) {
-        size_t q = where;
-        if (after_digits) {
-            if (where == 0)
-                return;
-            q = where - 1;
-        } else if (where >= n)
-            return;
-        if (s[q] != '\'')
-            return;
-        diagnostics.issue(DiagnosticId::ErrDigitSeparatorNotBetweenDigits,
-                          at + static_cast<uint32_t>(q))
-            << static_cast<int64_t>(after_digits);
-        a.error = true;
-    };
-    auto skip_digits = [&](size_t j, unsigned base) {
-        for (; j < n; j++) {
-            auto c = static_cast<unsigned char>(s[j]);
-            bool digit = false;
-            if (base == 16)
-                digit = is_hexadecimal_digit(c);
-            else
-                digit = is_digit(c) && static_cast<unsigned>(c - '0') < base;
-            if (!digit && c != '\'')
-                break;
-        }
-        return j;
-    };
-    auto contains_digits = [&](size_t from, size_t to) {
-        for (size_t j = from; j < to; j++)
-            if (s[j] != '\'')
-                return true;
-        return false;
-    };
-    auto invalid_digit = [&](size_t j, int form) {
-        char digit = s[j];
-        diagnostics
-                .issue(DiagnosticId::ErrInvalidDigit,
-                       at + static_cast<uint32_t>(j))
-                .text(&digit, 1)
-            << form;
-        a.error = true;
-    };
-    /*
-     *     exponent-part:
-     *         'e' sign_opt digit-sequence
-     *         'E' sign_opt digit-sequence
-     *
-     *     binary-exponent-part:
-     *         'p' sign_opt digit-sequence
-     *         'P' sign_opt digit-sequence
-     */
-    auto exponent_part = [&](size_t j) {
-        check_separator(j, true);
-        size_t exponent = j++;
-        a.exponent = true;
-        if (j < n && (s[j] == '+' || s[j] == '-'))
-            j++;
-        size_t end = skip_digits(j, 10);
-        if (!contains_digits(j, end)) {
-            if (!a.error)
-                diagnostics.issue(DiagnosticId::ErrExponentHasNoDigits,
-                                  at + static_cast<uint32_t>(exponent));
-            a.error = true;
-            return j;
-        }
-        check_separator(j, false);
-        return end;
-    };
-    /* what follows the digits of a decimal-literal or octal-literal: a
-       fractional-constant's period and an exponent-part make it a
-       decimal-floating-point-literal */
-    auto decimal_or_octal_rest = [&](size_t j) {
-        if (j < n && is_hexadecimal_digit(static_cast<unsigned char>(s[j])) &&
-            s[j] != 'e' && s[j] != 'E' &&
-            !is_valid_ud_suffix(behavior, s + j, n - j)) {
-            invalid_digit(j, a.base == 8);
-            return j;
-        }
-        if (j < n && s[j] == '.') {
-            check_separator(j, true);
-            j++;
-            a.base = 10;
-            a.period = true;
-            check_separator(j, false);
-            j = skip_digits(j, 10);
-        }
-        if (j < n && (s[j] == 'e' || s[j] == 'E')) {
-            a.base = 10;
-            j = exponent_part(j);
-        }
-        return j;
-    };
+/* the diagnostic of a finding in a literal; Count: none in this edition */
+static DiagnosticId diagnostic_of(const ImplementationDefinedBehavior &b,
+                                  const lex::LiteralFinding &finding)
+{
+    using lex::LiteralProblem;
 
-    if (s[0] != '0') {
-        /*
-         * decimal-literal:
-         *     nonzero-digit
-         *     decimal-literal '''_opt digit
-         */
-        a.base = 10;
-        i = skip_digits(0, 10);
-        if (i < n)
-            i = decimal_or_octal_rest(i);
-    } else if ((s[1] == 'x' || s[1] == 'X') &&
-               (is_hexadecimal_digit(static_cast<unsigned char>(s[2])) ||
-                s[2] == '.')) {
-        /*
-         * hexadecimal-literal:
-         *     hexadecimal-prefix hexadecimal-digit-sequence
-         *
-         * hexadecimal-floating-point-literal:
-         *     hexadecimal-prefix hexadecimal-fractional-constant binary-exponent-part floating-point-suffix_opt
-         *     hexadecimal-prefix hexadecimal-digit-sequence binary-exponent-part floating-point-suffix_opt
-         */
-        a.base = 16;
-        a.digits_begin = i = 2;
-        i = skip_digits(i, 16);
-        bool significand_digits = contains_digits(2, i);
-        if (i < n && s[i] == '.') {
-            a.period = true;
-            size_t fraction = ++i;
-            i = skip_digits(i, 16);
-            significand_digits |= contains_digits(fraction, i);
-            if (significand_digits)
-                check_separator(fraction, false);
-        }
-        if (!significand_digits) {
-            /* [lex.fcon]: the significand needs a hexadecimal-digit */
-            diagnostics.issue(DiagnosticId::ErrHexConstantRequires,
-                              at + static_cast<uint32_t>(i))
-                << 1 << 1;
-            return false;
-        }
-        if (i < n && (s[i] == 'p' || s[i] == 'P')) {
-            i = exponent_part(i);
-            if (a.error)
-                return false;
-            /* hexadecimal floating-point literals are C++17's (P0245R1);
-               clang takes them as an extension in the GNU modes */
-            if (!behavior.has(
-                    LanguageFeature::HexadecimalFloatingPointLiterals) &&
-                !behavior.gnu_extensions)
-                diagnostics.issue(DiagnosticId::ExtHexLiteralInvalid, at);
-            else if (behavior.has(
-                         LanguageFeature::HexadecimalFloatingPointLiterals))
-                diagnostics.issue(DiagnosticId::WarnCxx17HexLiteral, at);
-        } else if (a.period) {
-            /* "hexadecimal-prefix hexadecimal-fractional-constant
-               binary-exponent-part": the exponent is not optional */
-            diagnostics.issue(DiagnosticId::ErrHexConstantRequires,
-                              at + static_cast<uint32_t>(i))
-                << 1 << 0;
-            a.error = true;
-        }
-    } else if ((s[1] == 'b' || s[1] == 'B') && (s[2] == '0' || s[2] == '1')) {
-        /*
-         * binary-literal:
-         *     '0b' binary-digit
-         *     '0B' binary-digit
-         *     binary-literal '''_opt binary-digit
-         *
-         * C++14's (N3472), an extension before.
-         */
-        if (behavior.has(LanguageFeature::BinaryLiterals))
-            diagnostics.issue(DiagnosticId::WarnCxx11CompatBinaryLiteral, at);
-        else
-            diagnostics.issue(DiagnosticId::ExtBinaryLiteralCxx14, at);
-        a.base = 2;
-        a.digits_begin = i = 2;
-        i = skip_digits(i, 2);
-        if (i < n && is_hexadecimal_digit(static_cast<unsigned char>(s[i])) &&
-            !is_valid_ud_suffix(behavior, s + i, n - i))
-            invalid_digit(i, 2);
-    } else {
-        /*
-         * octal-literal:
-         *     '0'
-         *     octal-literal '''_opt octal-digit
-         *
-         * or a decimal-floating-point-literal that starts with 0: 0.5, 09e1.
-         */
-        a.base = 8;
-        i = skip_digits(1, 8);
-        a.digits_begin = i != 1;
-        if (i < n && is_digit(static_cast<unsigned char>(s[i]))) {
-            size_t end = skip_digits(i, 10);
-            if (end < n && (s[end] == '.' || s[end] == 'e' || s[end] == 'E')) {
-                i = end;
-                a.base = 10;
-            }
-        }
-        if (i < n)
-            i = decimal_or_octal_rest(i);
-    }
-    if (a.error)
-        return false;
-
-    a.suffix_begin = i;
-    check_separator(i, true);
-    if (a.error)
-        return false;
-    a.floating = a.period || a.exponent;
-
-    /*
-     *     integer-suffix:
-     *         unsigned-suffix long-suffix_opt
-     *         unsigned-suffix long-long-suffix_opt
-     *         long-suffix unsigned-suffix_opt
-     *         long-long-suffix unsigned-suffix_opt
-     *
-     *     floating-point-suffix: one of
-     *         'f l F L'
-     *
-     * with clang's extensions: z for size_t (P0330R8, C++23), f16 for
-     * _Float16, the Microsoft integer suffixes i8 to Int128, and i and j for
-     * GNU imaginary constants.
-     */
-    bool has_size = false;
-    for (; i < n; i++) {
-        char c = s[i];
-        if ((c == 'f' || c == 'F') && a.floating && !has_size) {
-            has_size = true;
-            if (i + 2 < n && s[i + 1] == '1' && s[i + 2] == '6') {
-                i += 2;
-                a.float16_suffix = true;
-            } else
-                a.float_suffix = true;
-            continue;
-        }
-        /* GNU's q and Q: a __float128 literal (no imaginary one: __complex
-           __float128 is not implemented, so 1.0Qi stays an invalid suffix) */
-        if ((c == 'q' || c == 'Q') && a.floating && !has_size && !a.imaginary) {
-            has_size = true;
-            a.quad_suffix = true;
-            continue;
-        }
-        if ((c == 'u' || c == 'U') && !a.floating && !a.unsigned_suffix) {
-            a.unsigned_suffix = true;
-            continue;
-        }
-        if ((c == 'l' || c == 'L') && !has_size) {
-            has_size = true;
-            if (i + 1 < n && s[i + 1] == c) {
-                if (a.floating)
-                    break;
-                a.long_long_suffix = true;
-                i++;
-            } else
-                a.long_suffix = true;
-            continue;
-        }
-        if ((c == 'z' || c == 'Z') && !a.floating && !has_size) {
-            has_size = true;
-            a.size_suffix = true;
-            continue;
-        }
-        /* __wb and __uwb: clang's bit-precise integer literals in C++, C23's
-           wb and uwb behind the implementation's reserved prefix */
-        if (c == '_' && !a.floating && !has_size && i + 2 < n &&
-            s[i + 1] == '_') {
-            size_t j = i + 2;
-            bool is_unsigned = false;
-            if (j + 1 < n && (s[j] == 'u' || s[j] == 'U'))
-                is_unsigned = true, j++;
-            if (j + 1 < n && ((s[j] == 'w' && s[j + 1] == 'b') ||
-                              (s[j] == 'W' && s[j + 1] == 'B'))) {
-                has_size = a.bit_precise_suffix = true;
-                a.unsigned_suffix |= is_unsigned;
-                i = j + 1;
-                continue;
-            }
-            break;
-        }
-        if ((c == 'i' || c == 'I') && behavior.microsoft_extensions &&
-            !a.floating && i + 1 < n) {
-            static constexpr struct {
-                const char *digits;
-                uint8_t bits;
-            } microsoft[] = {{.digits = "8", .bits = 8},
-                             {.digits = "16", .bits = 16},
-                             {.digits = "32", .bits = 32},
-                             {.digits = "64", .bits = 64},
-                             {.digits = "128", .bits = 128}};
-            bool matched = false;
-            for (const auto &m : microsoft) {
-                size_t k = strlen(m.digits);
-                if (i + k < n + 1 && !memcmp(s + i + 1, m.digits, k)) {
-                    if (has_size)
-                        break;
-                    has_size = matched = true;
-                    a.microsoft_integer_bits = m.bits;
-                    i += k + 1;
-                    break;
-                }
-            }
-            if (matched)
-                break;
-        }
-        if ((c == 'i' || c == 'I' || c == 'j' || c == 'J') && !a.imaginary &&
-            !a.quad_suffix) {
-            a.imaginary = true;
-            continue;
-        }
+    switch (finding.problem) {
+    case LiteralProblem::SeparatorNotBetweenDigits:
+        return DiagnosticId::ErrDigitSeparatorNotBetweenDigits;
+    case LiteralProblem::InvalidDigit:
+        return DiagnosticId::ErrInvalidDigit;
+    case LiteralProblem::ExponentHasNoDigits:
+        return DiagnosticId::ErrExponentHasNoDigits;
+    case LiteralProblem::HexadecimalRequires:
+        return DiagnosticId::ErrHexConstantRequires;
+    case LiteralProblem::HexadecimalFloating:
+        /* C++17's (P0245R1); clang takes them as an extension in the GNU
+           modes */
+        if (b.has(LanguageFeature::HexadecimalFloatingPointLiterals))
+            return DiagnosticId::WarnCxx17HexLiteral;
+        if (!b.gnu_extensions)
+            return DiagnosticId::ExtHexLiteralInvalid;
         break;
+    case LiteralProblem::BinaryLiteral:
+        if (b.has(LanguageFeature::BinaryLiterals))
+            return DiagnosticId::WarnCxx11CompatBinaryLiteral;
+        return DiagnosticId::ExtBinaryLiteralCxx14;
+    case LiteralProblem::OctalPrefix:
+        return DiagnosticId::ExtCppOctalLiteral;
+    case LiteralProblem::InvalidSuffix:
+        return DiagnosticId::ErrInvalidSuffixConstant;
+    case LiteralProblem::UniversalNameInvalid:
+        return DiagnosticId::ErrUcnEscapeInvalid;
+    case LiteralProblem::UniversalNameBasic:
+        if (finding.error)
+            return DiagnosticId::ErrUcnEscapeBasicScs;
+        return DiagnosticId::WarnCxx98CompatLiteralUcnEscapeBasicScs;
+    case LiteralProblem::UniversalNameControl:
+        if (finding.error)
+            return DiagnosticId::ErrUcnControlCharacter;
+        return DiagnosticId::WarnCxx98CompatLiteralUcnControlCharacter;
+    case LiteralProblem::UniversalNameIncomplete:
+        return DiagnosticId::ErrUcnEscapeIncomplete;
+    case LiteralProblem::NoHexadecimalDigits:
+        return DiagnosticId::ErrHexEscapeNoDigits;
+    case LiteralProblem::NonstandardEscape:
+        return DiagnosticId::ExtNonstandardEscape;
+    case LiteralProblem::UnknownEscape:
+        return DiagnosticId::ExtUnknownEscape;
+    case LiteralProblem::MissingBrace:
+        return DiagnosticId::ErrDelimitedEscapeMissingBrace;
+    case LiteralProblem::UnclosedEscape:
+        return DiagnosticId::ErrExpected;
+    case LiteralProblem::EmptyEscape:
+        return DiagnosticId::ErrDelimitedEscapeEmpty;
+    case LiteralProblem::InvalidEscapeDigit:
+        return DiagnosticId::ErrDelimitedEscapeInvalid;
+    case LiteralProblem::DelimitedEscape:
+        if (!b.has(finding.choice
+                       ? LanguageFeature::NamedUniversalCharacterNames
+                       : LanguageFeature::DelimitedEscapeSequences))
+            return DiagnosticId::ExtDelimitedEscapeSequence;
+        break;
+    case LiteralProblem::UnknownName:
+        return DiagnosticId::ErrInvalidUcnName;
+    case LiteralProblem::EscapeTooLarge:
+        return DiagnosticId::ErrEscapeTooLarge;
     }
+    return DiagnosticId::Count;
+}
 
-    if (i != n || a.imaginary) {
-        if (is_valid_ud_suffix(behavior, s + a.suffix_begin,
-                               n - a.suffix_begin)) {
-            if (!a.imaginary) {
-                a.unsigned_suffix = a.long_suffix = a.long_long_suffix =
-                    a.size_suffix = false;
-                a.float_suffix = a.float16_suffix = a.bit_precise_suffix =
-                    a.quad_suffix = false;
-                a.microsoft_integer_bits = 0;
-            }
-            a.ud_suffix = true;
-            return true;
-        }
-        if (i != n) {
-            diagnostics
-                    .issue(DiagnosticId::ErrInvalidSuffixConstant,
-                           at + static_cast<uint32_t>(a.suffix_begin))
-                    .text(s + a.suffix_begin, n - a.suffix_begin)
-                << static_cast<int64_t>(a.floating);
-            return false;
-        }
+/* the findings in the literal at `at`, as clang words them */
+void Lexer::report(const lex::LiteralFindings &findings, SourceLocation at)
+{
+    for (const lex::LiteralFinding &finding : findings) {
+        DiagnosticId id = diagnostic_of(behavior, finding);
+        if (id == DiagnosticId::Count)
+            continue;
+        DiagnosticMessage &issued = diagnostics.issue(id, at + finding.at);
+        std::string_view text = finding.text();
+        if (finding.problem == lex::LiteralProblem::UnclosedEscape)
+            text = "'}'";
+        if (!text.empty())
+            issued.text(text.data(), text.size());
+        /* (%select{constant|literal}: C++'s word) */
+        if (finding.problem == lex::LiteralProblem::HexadecimalRequires)
+            issued << 1;
+        issued << static_cast<int>(finding.choice);
+        if (finding.problem == lex::LiteralProblem::DelimitedEscape)
+            issued << 0;
     }
-    return true;
+}
+
+bool Lexer::read_number(const OwnedBuffer &spelling, SourceLocation at,
+                        lex::NumberSpelling &number)
+{
+    lex::LiteralFindings findings;
+    bool read = lex::read_number(spelling.data(), spelling.size(),
+                                 literal_dialect(behavior), number, findings);
+    report(findings, at);
+    return read;
 }
 
 } // namespace cplusplus

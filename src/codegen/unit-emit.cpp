@@ -2,7 +2,7 @@
  * unit-emit.c: generate code for one translation unit (codegen_unit_emit): the emitter state, the work queue and
  * worker threads, and putting the chunks together.
  *
- * codegen_unit_emit is called by the front end (frontend/c/translation-unit.cpp) once the AST is complete.  It
+ * codegen_unit_emit is called by the front end (frontend/cplusplus/c/translation-unit.cpp) once the AST is complete.  It
  * runs codegen_unit_round_emit up to 8 rounds: a round that finds a function that must be inlined to fold an
  * error() call (need_fold) marks it and the unit is generated again, reusing the functions whose
  * inputs did not change (codegen_keep_make, reuse).  In a round the roots (non-static functions and objects)
@@ -296,7 +296,8 @@ static void codegen_work_item_run(CodegenContext *e, uint32_t it)
         codegen_string_literal_emit(e, it & 0x7fffffffu);
         return;
     }
-    bool function = SymbolInfo::of(c, it, false).kind == cc::AstSymbolFunction;
+    bool function =
+        SymbolInfo::of(c, it, false).kind == cc::AstSymbolKind::Function;
     if (function && target_is_x64(c)) {
         codegen::virbuild_function_compile(e, it);
     } else if (function) {
@@ -515,8 +516,8 @@ bool codegen_symbol_is_root(cc::Unit *c, uint32_t s)
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = y.attributes;
 
-    if (y.local && !(y.kind == cc::AstSymbolVariable &&
-                     y.storage == cc::AstStorageStatic && a->used))
+    if (y.local && !(y.kind == cc::AstSymbolKind::Variable &&
+                     y.storage == cc::AstStorageClass::Static && a->used))
         return false;
     /* a static local is emitted with its function, referred to or not: a
        function that is no root (an inline or internal one nothing uses) has
@@ -525,29 +526,29 @@ bool codegen_symbol_is_root(cc::Unit *c, uint32_t s)
         return false; /* claimed with its function (codegen_claim_owned) */
     if (a->alias)
         return false; /* .set in the tail; its target is a root (codegen_unit_emit) */
-    if (y.kind == cc::AstSymbolFunction) {
+    if (y.kind == cc::AstSymbolKind::Function) {
         if (!(y.flags & cc::AstSymbolFlagDefined) || !y.has_body)
             return false;
         if ((y.flags & cc::AstSymbolFlagGnuInline) &&
             !(y.flags & cc::AstSymbolFlagInlineWithoutExtern))
             return false; /* GNU 'extern inline': clang's isInlineDefinitionExternallyVisible */
-        if (y.storage == cc::AstStorageStatic ||
+        if (y.storage == cc::AstStorageClass::Static ||
             (y.flags & cc::AstSymbolFlagLinkonce))
             return a->used || a->constructor || a->destructor;
         if ((y.flags & cc::AstSymbolFlagInline) &&
             !(y.flags & (cc::AstSymbolFlagGnuInline |
                          cc::AstSymbolFlagExternalDeclaration)) &&
-            y.storage != cc::AstStorageExtern)
+            y.storage != cc::AstStorageClass::Extern)
             return false; /* C99 inline definition */
         return true;
     }
-    if (y.kind == cc::AstSymbolVariable) {
+    if (y.kind == cc::AstSymbolKind::Variable) {
         if (!(y.flags &
               (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
             return false;
-        if (!y.name || y.storage == cc::AstStorageRegister)
+        if (!y.name || y.storage == cc::AstStorageClass::Register)
             return false; /* global register variables have no storage */
-        if (y.storage == cc::AstStorageStatic ||
+        if (y.storage == cc::AstStorageClass::Static ||
             (y.flags & cc::AstSymbolFlagLinkonce))
             return a->used;
         return true;
@@ -897,7 +898,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
 	   emitted here); publish conservative immutable facts before workers start.
 	   In particular, never infer a TU-wide constant from one function's writes. */
     for (uint32_t s = 1; s < codegen_symbol_count(c); s++)
-        if (SymbolInfo::of(c, s, false).kind == cc::AstSymbolVariable &&
+        if (SymbolInfo::of(c, s, false).kind == cc::AstSymbolKind::Variable &&
             !codegen_symbol_is_local_variable(c, s)) {
             unit.symbol_flags[s] =
                 CodegenSymbolWritten | CodegenSymbolArrayEscapes;
@@ -948,7 +949,8 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
             if (t && !unit.claimed[t] &&
                 (target.flags &
                  (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)) &&
-                (target.kind != cc::AstSymbolFunction || target.has_body)) {
+                (target.kind != cc::AstSymbolKind::Function ||
+                 target.has_body)) {
                 unit.claimed[t] = 1;
                 unit.queue[unit.queue_tail++] = t;
             }
@@ -1163,13 +1165,14 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                 /* Darwin: clang's (#pragma weak) aliases are local, .weak_reference on a definition */
                 /* clang: an ifunc is global even when static */
                 common::vtext_string_append(
-                    &tail, target_is_darwin(c)                 ? ""
-                           : (y.flags & cc::AstSymbolFlagWeak) ? "\t.weak\t"
-                           : y.storage == cc::AstStorageStatic && !a->ifunc
-                               ? ""
-                               : "\t.globl\t");
+                    &tail,
+                    target_is_darwin(c)                 ? ""
+                    : (y.flags & cc::AstSymbolFlagWeak) ? "\t.weak\t"
+                    : y.storage == cc::AstStorageClass::Static && !a->ifunc
+                        ? ""
+                        : "\t.globl\t");
                 if (!target_is_darwin(c) &&
-                    (y.storage != cc::AstStorageStatic ||
+                    (y.storage != cc::AstStorageClass::Static ||
                      (y.flags & cc::AstSymbolFlagWeak) || a->ifunc)) {
                     codegen_symbol_name_append(c, &tail, s);
                     common::vtext_char_append(&tail, '\n');
@@ -1180,7 +1183,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                     const char *selected_3 = nullptr;
                     if (a->ifunc) {
                         selected_3 = ",@gnu_indirect_function\n";
-                    } else if (y.kind == cc::AstSymbolFunction) {
+                    } else if (y.kind == cc::AstSymbolKind::Function) {
                         selected_3 = ",@function\n";
                     } else {
                         selected_3 = ",@object\n";

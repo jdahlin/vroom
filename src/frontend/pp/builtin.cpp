@@ -9,11 +9,9 @@ module;
 #include <string.h>
 #include "common/attributes.h"
 #include "frontend/pp/pp.h"
-#include "frontend/warning-group-names.h"
-#include "ppdata.h"
-#include "ppdata-x86.h"
-#include "ppdata-win64.h"
-#include "ppdata-wasm.h"
+#include "frontend/diagnostic-groups.h"
+#include "frontend/attribute-names.h"
+#include "feature-answers.h"
 
 module pp;
 
@@ -23,35 +21,6 @@ extern "C++" {
 
 namespace pp
 {
-
-/* strcmp's sign, in a constant expression */
-constexpr int has_name_order(const char *a, const char *b)
-{
-    while (*a && *a == *b) {
-        a++;
-        b++;
-    }
-    return static_cast<unsigned char>(*a) - static_cast<unsigned char>(*b);
-}
-
-/* the answer tables are bisected: each sorted by (q, name), no pair twice */
-template <typename Row, size_t N>
-constexpr bool has_table_sorted(const std::array<Row, N> &table)
-{
-    for (size_t i = 1; i < N; i++) {
-        int order = has_name_order(table[i - 1].q, table[i].q);
-
-        if (!order)
-            order = has_name_order(table[i - 1].name, table[i].name);
-        if (order >= 0)
-            return false;
-    }
-    return true;
-}
-static_assert(has_table_sorted(pp::has_table));
-static_assert(has_table_sorted(pp::has_table_x86));
-static_assert(has_table_sorted(pp::has_table_win64));
-static_assert(has_table_sorted(pp::has_table_wasm));
 
 /* ---------------- builtin macros ---------------- */
 
@@ -299,10 +268,41 @@ static int warning_answer(pp::Context *p, const char *operand, uint32_t loc)
             option[n++] = *operand;
     if (option[0] != '-' || option[1] != 'W')
         return 0;
-    for (const char *group : frontend::warning_group_names)
-        if (!strcmp(group, option.data() + 2))
+    std::string_view name(option.data() + 2);
+    for (const auto &group : frontend::diagnostic_groups)
+        if (!name.empty() && group.name == name)
             return 1;
     return 0;
+}
+
+/* clang's answer to query `b`, by the table */
+static int reference_answer(int b, std::string_view name, int target)
+{
+    auto at = static_cast<size_t>(
+        std::ranges::lower_bound(pp::feature_answers, name, {},
+                                 &pp::FeatureAnswer::name) -
+        pp::feature_answers.begin());
+    if (at == pp::feature_answers.size() ||
+        pp::feature_answers[at].name != name)
+        return 0;
+    const pp::FeatureAnswer &row = pp::feature_answers[at];
+    uint8_t targets = 0;
+    if (b == pp::PpBuiltinHasBuiltin)
+        targets = row.builtin;
+    else if (b == pp::PpBuiltinHasConstexprBuiltin)
+        targets = row.constexpr_builtin;
+    else if (b == pp::PpBuiltinHasFeature)
+        targets = row.feature;
+    else if (b == pp::PpBuiltinHasExtension)
+        targets = row.extension;
+    if (!(targets >> target & 1))
+        return 0;
+    /* [ext:clang_builtins]: the version that takes the usual allocation
+       functions of every kind */
+    if (b == pp::PpBuiltinHasBuiltin && (name == "__builtin_operator_new" ||
+                                         name == "__builtin_operator_delete"))
+        return 201802;
+    return 1;
 }
 
 static int feature_query_answer(pp::Context *p, int b, const char *name,
@@ -329,18 +329,22 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
               "__is_target_variant_environment"},
              {pp::PpBuiltinBuildingModule, "__building_module"}});
 
-    size_t lo = 0, hi = pp::has_table.size();
-
     /* C++: what the front end implements, not C's tables */
     if (p->options->cxx && p->options->cxx_feature &&
         b >= pp::PpBuiltinHasAttribute &&
         b <= pp::PpBuiltinHasConstexprBuiltin && b != pp::PpBuiltinHasWarning)
         return static_cast<int>(
             p->options->cxx_feature(p->options, q[b], name));
-    if ((b == pp::PpBuiltinHasAttribute || b == pp::PpBuiltinHasCAttribute ||
-         b == pp::PpBuiltinHasCppAttribute) &&
-        pp::convention_not_had(p, name))
-        return 0;
+    if (b == pp::PpBuiltinHasAttribute || b == pp::PpBuiltinHasCAttribute ||
+        b == pp::PpBuiltinHasCppAttribute) {
+        if (pp::convention_not_had(p, name))
+            return 0;
+        auto query = frontend::AttributeQuery::C;
+        if (b == pp::PpBuiltinHasAttribute)
+            query = frontend::AttributeQuery::Gnu;
+        return static_cast<int>(
+            frontend::attribute_answer(query, name, p->options->target));
+    }
     if (b == pp::PpBuiltinBuildingModule)
         return 0; /* no modules */
     if (b == pp::PpBuiltinHasWarning)
@@ -354,54 +358,9 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         if (answer >= 0)
             return answer;
     }
-    if (pp::target_is_x86_64(p->options->target) ||
-        pp::target_is_wasm(
-            p->options
-                ->target)) { /* its own table (gen-x86data.sh, gen-win64data.sh, gen-wasmdata.sh) */
-        const pp::HasTargetAnswer *table = pp::has_table_x86.data();
-        size_t xl = 0, xh = pp::has_table_x86.size();
-        if (p->options->target == pp::PpWin64) {
-            table = pp::has_table_win64.data();
-            xh = pp::has_table_win64.size();
-        } else if (pp::target_is_wasm(p->options->target)) {
-            table = pp::has_table_wasm.data();
-            xh = pp::has_table_wasm.size();
-        }
-
-        while (xl < xh) {
-            size_t mid = (xl + xh) / 2;
-            int c = strcmp(table[mid].q, q[b]);
-
-            if (!c)
-                c = strcmp(table[mid].name, name);
-            if (!c)
-                return table[mid].v;
-            if (c < 0)
-                xl = mid + 1;
-            else
-                xh = mid;
-        }
-        lo = hi; /* not in the shared table either */
-    }
-    /* (Windows on arm64: arm64 Linux's column, the nearest of those the table has) */
-    auto column = static_cast<size_t>(p->options->target);
-    if (p->options->target == pp::PpWinArm64)
-        column = pp::PpLinuxAarch64;
-    /* the table holds the nonzero answers, sorted by (query, name) */
-    while (lo < hi) {
-        size_t mid = (lo + hi) / 2;
-        int c = strcmp(pp::has_table[mid].q, q[b]);
-
-        if (!c)
-            c = strcmp(pp::has_table[mid].name, name);
-        if (!c) {
-            return pp::has_table[mid].v[column];
-        }
-        if (c < 0)
-            lo = mid + 1;
-        else
-            hi = mid;
-    }
+    int answer = pp::reference_answer(b, name, p->options->target);
+    if (answer)
+        return answer;
     /* clang: the __is_target_* macros answer 1 too (AvailabilityInternal.h asks) */
     if (b == pp::PpBuiltinHasBuiltin && !strncmp(name, "__is_target_", 12))
         for (int k = pp::PpBuiltinIsTargetArchitecture;
@@ -429,19 +388,12 @@ int (*builtin_known)(const char *name);
 /* -Wc2y-extensions (-pedantic): __COUNTER__; out of line, pp_builtin_macro_expand() is hot */
 static VNOINLINE VCOLD void counter_extension_warn(pp::Context *p, uint32_t loc)
 {
-    static const auto g =
-        std::to_array<const char *const>({"pedantic", nullptr});
-    diag::Info d = {.what = "warning",
-                    .loc = loc,
-                    .r = nullptr,
-                    .nr = 0,
-                    .fx = nullptr,
-                    .nfx = 0,
-                    .ms = "__COUNTER__",
-                    .mlen = 11};
+    static const auto g = std::to_array<const char *const>({"pedantic"});
+    diag::Info d = {
+        .what = "warning", .loc = loc, .macro_token = {"__COUNTER__", 11}};
 
-    if (diag::warning_report(&p->diagnostics, "c2y-extensions", false, g.data(),
-                             &d, "'__COUNTER__' is a C2y extension"))
+    if (diag::warning_report(&p->diagnostics, "c2y-extensions", false, g, &d,
+                             "'__COUNTER__' is a C2y extension"))
         pp::header_cache_region_reject(p, __LINE__);
 }
 

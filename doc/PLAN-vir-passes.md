@@ -34,7 +34,7 @@ on VIR, one file each (`src/vir/pass/`, target-specific ones in
 - **A pass reports a change only when it made one**: rows marked "if changed"
   depend on it, and so does compile time.
 - **Off switches**: a pass clang always runs has none; one of our own gets a row
-  in `CC_OPTIMIZATIONS`.
+  in `src/vroom/codegen-options.cpp`.
 - **Target opcodes**: a pass about one target's opcodes lives in
   `arch/<cpu>/vir/` and is a row of that target alone
   (`VirbuildPassFlagTargetX64`).  The shared passes never interpret a target's

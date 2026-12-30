@@ -2,7 +2,7 @@
 // `vcc-builtins.py --check-stubs` and `vcc-builtin-bodies.py`).
 //   stub/N    a generated stub builtin of a target is refused with its diagnostic naming the builtin
 //             ("is not implemented"), and a name of another target or no target "undeclared function"
-//   body/FILE the builtins with a C body (src/frontend/c/builtin-body.cpp) leave no out-of-line helper
+//   body/FILE the builtins with a C body (src/frontend/cplusplus/c/builtin-body.cpp) leave no out-of-line helper
 //             call: each src/test/vcc/builtin_body_*.c compiled with -S for aarch64 and x86-64 at -O0..-O3
 //             may call only functions the program defines itself (the binary128 comparisons of aarch64's
 //             long double, __eqtf2 ..., excepted: vcc has no inline one yet)

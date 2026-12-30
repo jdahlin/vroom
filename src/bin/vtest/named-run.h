@@ -2,9 +2,9 @@
  * Named runs (SEP-3 S2): a run is a list of steps, each one suite with its arguments and the environment that
  * suite needs, registered in C++ beside the suites.  `vtest --run NAME` resolves the steps before anything starts,
  * then starts one `vtest suite` process per step, so that a step's process settings (a presence switch such as
- * VCC_DR, which the caches read once per process) exist before its workers and never change under them.  Every
+ * VCC_VMREG_CHECK, which the caches read once per process) exist before its workers and never change under them.  Every
  * step starts from the parent's environment with the managed names removed, then the step's own values; a
- * contaminated parent cannot turn a switch on, and VCC_DR=0 is still a presence.
+ * contaminated parent cannot turn a switch on, and VCC_VMREG_CHECK=0 is still a presence.
  */
 #ifndef VTEST_NAMED_RUN_H
 #define VTEST_NAMED_RUN_H
@@ -49,8 +49,8 @@ NamedRun *named_run_first();
 int named_run_main(int argc, char **argv);
 
 /* the environment variables a step controls: removed from every step's process before its own values go in */
-constexpr std::array<const char *, 4> managed_environment = {
-    "VCC_DR", "VCC_DR_GAIN", "VCC_VMREG_CHECK", "VCC_SYNTAX_RELEASE_CHECK"};
+constexpr std::array<const char *, 2> managed_environment = {
+    "VCC_VMREG_CHECK", "VCC_SYNTAX_RELEASE_CHECK"};
 
 } // namespace vtest_suite
 

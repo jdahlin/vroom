@@ -1,0 +1,105 @@
+# Plan: one front end for C and C++
+
+Decided by the owner 2026-12-30: there is one C and C++ front end,
+`src/frontend/cplusplus`.  The old C front end's code moved into it, as
+`frontend/cplusplus/c/`: C's one pass over the tokens.  From there each file is
+adopted, adjusted, or replaced by a routine that C++ has too.
+
+## Steps
+
+| Step | What | Status |
+|---|---|---|
+| 1 | `frontend/c` moved to `frontend/cplusplus/c/`, with its headers | done |
+| 2 | One entry point: `cplusplus::compile`, for both languages | done |
+| 2b | C's files in the C++ side's style, before more is replaced (section "Style") | done |
+| 3 | C's routines replaced by common ones (table "Left") | attributes, feature queries, warning groups, literals and complex constants done |
+| 4 | One set of options and one way to report a diagnostic | to do |
+| 5 | What the code generator asks of the AST (`unit.h`, `ast-builder.h`, constant evaluation) apart from the parser, so that C's parser and analysis become part of the module `cplusplus` instead of `cc`, which is below the code generator | to do |
+
+## Style
+
+Decided by the owner 2026-12-30: C's files get the C++ side's style before more
+of their routines are replaced.  Each row changes no behaviour, and SQLite is
+measured after it.
+
+| What | At the move | Status |
+|---|---|---|
+| `cc::` inside `namespace cc` | 16,551 | done |
+| unnamed, unscoped `enum`s to `enum class` or `constexpr` | 43 | done, and checked |
+| `malloc`, `free` and the like to the containers of `common/` | 87 | done, and checked |
+| `reinterpret_cast` | 57 | done: gone, or explained, and checked |
+| C arrays to `std::array` | 139 | done, and checked |
+| macros that a function or a constant can replace | 65 | done, and checked |
+| `nullptr` (the C++ side has none) | 738 | done, and checked |
+| pointer-and-count and null-terminated arguments of the diagnostics to lists | 90 calls | done |
+| locals declared empty and set later | 470 | done |
+| `goto` | 32 | done, and checked |
+
+No source check leaves `c/` out any more, and the lint baselines have no row for
+it: new code there is held to what the C++ side's is.
+
+## Benchmark at each replacement
+
+A C routine is replaced only with SQLite measured before and after, in C and in
+C++ (`-fsyntax-only -w`): user-mode instructions, and milliseconds beside them
+(the best of ten runs on one core), in the table "Done".  C stays at or below
+358 M instructions and 33 ms; the instructions decide, as the time varies on a
+shared machine.  A replacement that makes C
+slower is changed until it does not, or is left out.
+
+## Why C keeps its own pass
+
+SQLite's amalgamation, `-fsyntax-only -w`, user-mode instructions:
+
+| Front end | Instructions | Time |
+|---|---|---|
+| C (`-x c`) | 358 M | 32 ms |
+| C++ (`-x c++`) | 1,479 M | 112 ms |
+
+C makes typed 24-byte nodes in one pass over the tokens; C++ makes a syntax
+tree, analyses it and lowers the result.  Doing the C++ front end's work in one
+pass was estimated to save about 400 M instructions: closer, but not parity.
+
+## What is shared, what is not
+
+- **Hot, stays in C:** expressions, statements, declarators, declarations,
+  conversions, types, the common cases of literals and constants.
+- **Shared:** facts (tables of names, answers, signatures) and arithmetic that
+  needs neither front end's types.  They go to `src/include/frontend/`, or to
+  `common/` when nothing in them is a language's.
+- **Not worth it:** rules that are mostly questions to one front end's type
+  system.  An abstraction over both would cost more lines than it saves.
+
+A merge is done when the old copies are gone, the answers are compared before
+and after (a change is a fixed bug, with a test), and the benchmark holds.
+
+## Done
+
+| What | Net lines | SQLite, C (M) | C++ (M) |
+|---|---|---|---|
+| Complex constants (`common/complex-arithmetic.h`) | -184 | | |
+| Attribute names, nine lists (`frontend/attribute-names.h`) | -4,709 | | |
+| Feature queries, four tables (`frontend/pp/feature-answers.h`), and warning groups, two lists (`frontend/diagnostic-groups.h`) | -6,050 | 358.2 to 358.0 (first three rows) | 1,479.1 to 1,478.6 |
+| Literals: the parts of a number and the characters of a literal (`frontend/lex/literal.h`) | +185 | 358.0 to 358.1 | 1,478.6 to 1,479.6 |
+| The move to `frontend/cplusplus/c/` and the one entry point | about 0 | 358.1 to 358.2 (32.6 ms, 32.6 ms) | 1,479.6 to 1,479.5 (113 ms, 114 ms) |
+| Style: typed kinds (four `enum class` steps) | | 358.0 to 358.1 (32.6 ms, 31.9 ms) | 1,479.7 to 1,479.8 (111 ms, 111 ms) |
+| Style: arrays, macros, `goto`, casts | +10 | 358.1 to 358.5 (32.0 ms, 32.0 ms) | 1,479.8 to 1,479.8 (111 ms, 110 ms) |
+| Style: `replay.cpp`, the arrays of `Context` | +5 | 358.5 to 358.5 (32.1 ms, 32.1 ms) | 1,479.7 to 1,479.8 (110 ms, 110 ms) |
+| Declaration replay removed (off unless `VCC_DR=1`), with its hooks and its coverage counters | -4,480 | 358.6 to 357.8 | 1,479.8 to 1,479.8 |
+
+Of 101 literals, C answered 49 differently from clang before the literal step
+and one after it: no error for `1.0lf`, `'\x'` or `'\777'`, and `0o17`,
+`'\x{41}'` and `'\N{...}'` refused.  The plain integer and the plain bytes of a
+string stay inline in C.
+
+## Left
+
+Sizes are the lines of C / C++ on the subject, not what a merge saves.
+
+| What | C / C++ | How |
+|---|---|---|
+| C++'s own `__has_builtin` rows | 0 / 773 | into `feature-answers.h`, where the answer does not depend on the mode |
+| Constant evaluation | 4,742 / 13,369 | the arithmetic below the values, after `builtin-fold.h`: conversions, floating-point folds |
+| Builtin rules | 9,597 / 10,176 | names and signatures already have one generator; memory orders and operand classes as columns of it |
+| Record layout | 474 / 1,704 | C's structs and bit-fields are the C++ layout without bases; measure first |
+| Initializers | 1,299 / 6,042 | probably not: mostly each front end's types |

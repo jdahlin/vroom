@@ -82,20 +82,20 @@ void collect_alias(const Host &h, const Options &o, Collected *out)
 }
 
 Suite gcc_suite = {.name = "gcc",
-                   .covers = "src/codegen src/frontend/c",
+                   .covers = "src/codegen src/frontend/cplusplus/c",
                    .about = "GCC torture execute tests (src/test/gcc-torture)",
                    .collect = collect_gcc,
                    .native_c = true};
 SuiteRegistration gcc_registration(&gcc_suite);
 Suite inline_suite = {
     .name = "inline",
-    .covers = "src/codegen src/frontend/c",
+    .covers = "src/codegen src/frontend/cplusplus/c",
     .about = "gcc/llvm inlining and IPA run tests (src/test/inline)",
     .collect = collect_inline,
     .native_c = true};
 SuiteRegistration inline_registration(&inline_suite);
 Suite alias_suite = {.name = "alias",
-                     .covers = "src/codegen src/frontend/c",
+                     .covers = "src/codegen src/frontend/cplusplus/c",
                      .about = "GCC strict-aliasing run tests (src/test/alias)",
                      .collect = collect_alias,
                      .native_c = true};

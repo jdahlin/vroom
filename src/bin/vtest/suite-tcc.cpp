@@ -62,11 +62,12 @@ void collect_tcc(const Host &h, const Options &o, Collected *out)
     collector_cases("tcc", collector, h, o, out);
 }
 
-Suite tcc_suite = {.name = "tcc",
-                   .covers = "src/codegen src/frontend/c src/test/tcc-tests2",
-                   .about = "tcc's tests2 (src/test/tcc-tests2)",
-                   .collect = collect_tcc,
-                   .native_c = true};
+Suite tcc_suite = {
+    .name = "tcc",
+    .covers = "src/codegen src/frontend/cplusplus/c src/test/tcc-tests2",
+    .about = "tcc's tests2 (src/test/tcc-tests2)",
+    .collect = collect_tcc,
+    .native_c = true};
 SuiteRegistration tcc_registration(&tcc_suite);
 
 } // namespace

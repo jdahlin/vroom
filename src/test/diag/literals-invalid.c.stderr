@@ -1,0 +1,94 @@
+literals-invalid.c:4:20: error: invalid suffix 'lf' on floating constant
+    4 | int n0 = sizeof(1.0lf);
+      |                    ^
+literals-invalid.c:5:20: error: invalid suffix 'fF' on floating constant
+    5 | int n1 = sizeof(1.0fF);
+      |                    ^
+literals-invalid.c:6:20: error: invalid suffix 'bf16' on floating constant
+    6 | int n2 = sizeof(1.0bf16);
+      |                    ^
+literals-invalid.c:7:22: error: hexadecimal floating constant requires an exponent
+    7 | int n3 = sizeof(0x1.0);
+      |                      ^
+literals-invalid.c:8:20: error: hexadecimal floating constant requires a significand
+    8 | int n4 = sizeof(0x.);
+      |                    ^
+literals-invalid.c:9:18: error: exponent has no digits
+    9 | int n5 = sizeof(1e);
+      |                  ^
+literals-invalid.c:10:18: error: invalid suffix 'x' on integer constant
+   10 | int n6 = sizeof(0x);
+      |                  ^
+literals-invalid.c:11:18: error: invalid digit 'b' in octal constant
+   11 | int n7 = sizeof(0b);
+      |                  ^
+literals-invalid.c:12:18: error: invalid digit 'b' in octal constant
+   12 | int n8 = sizeof(0b2);
+      |                  ^
+literals-invalid.c:13:18: error: invalid digit '9' in octal constant
+   13 | int n9 = sizeof(09);
+      |                  ^
+literals-invalid.c:14:19: error: invalid suffix 'ulu' on integer constant
+   14 | int n10 = sizeof(1ulu);
+      |                   ^
+literals-invalid.c:15:19: error: invalid suffix 'lul' on integer constant
+   15 | int n11 = sizeof(1lul);
+      |                   ^
+literals-invalid.c:16:19: error: invalid suffix 'lL' on integer constant
+   16 | int n12 = sizeof(1lL);
+      |                   ^
+literals-invalid.c:17:19: error: invalid suffix 'u8' on integer constant
+   17 | int n13 = sizeof(1u8);
+      |                   ^
+literals-invalid.c:18:19: error: \x used with no following hex digits
+   18 | int n14 = sizeof('\x');
+      |                   ^
+literals-invalid.c:19:19: error: delimited escape sequence cannot be empty
+   19 | int n15 = sizeof('\x{}');
+      |                   ^
+literals-invalid.c:20:19: error: expected '}'
+   20 | int n16 = sizeof('\x{41');
+      |                   ^
+literals-invalid.c:21:19: error: invalid digit 'g' in escape sequence
+   21 | int n17 = sizeof('\x{4g}');
+      |                   ^
+literals-invalid.c:22:19: error: expected '{' after '\o' escape sequence
+   22 | int n18 = sizeof('\o');
+      |                   ^
+literals-invalid.c:23:19: error: expected '{' after '\N' escape sequence
+   23 | int n19 = sizeof('\N');
+      |                   ^
+literals-invalid.c:24:22: error: 'nope' is not a valid Unicode character name
+   24 | int n20 = sizeof('\N{nope}');
+      |                      ^
+literals-invalid.c:25:19: error: incomplete universal character name
+   25 | int n21 = sizeof('\N{A');
+      |                   ^
+literals-invalid.c:26:19: error: octal escape sequence out of range
+   26 | int n22 = sizeof('\777');
+      |                   ^
+literals-invalid.c:27:19: error: incomplete universal character name
+   27 | int n23 = sizeof('\u12');
+      |                   ^
+literals-invalid.c:28:19: error: \u used with no following hex digits
+   28 | int n24 = sizeof('\u');
+      |                   ^
+literals-invalid.c:29:19: error: invalid universal character
+   29 | int n25 = sizeof('\ud800');
+      |                   ^
+literals-invalid.c:30:19: error: hex escape sequence out of range
+   30 | int n26 = sizeof('\x100');
+      |                   ^
+literals-invalid.c:31:18: error: character too large for enclosing character literal type
+   31 | int n27 = sizeof(u'\U0001F600');
+      |                  ^
+literals-invalid.c:32:17: warning: integer literal is too large to be represented in a signed integer type, interpreting as unsigned [-Wimplicitly-unsigned-literal]
+   32 | int m0 = sizeof(18446744073709551615);
+      |                 ^
+literals-invalid.c:33:20: error: octal escape sequence out of range
+   33 | const char s0[] = "\400\q";
+      |                    ^
+literals-invalid.c:33:24: warning: unknown escape sequence '\q' [-Wunknown-escape-sequence]
+   33 | const char s0[] = "\400\q";
+      |                        ^
+2 warnings and 29 errors generated.

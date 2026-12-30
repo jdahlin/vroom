@@ -11,7 +11,8 @@ the function and the reason (`vcc_cannot_compile_function`; the reasons are
 
 The levels are resolved by the library (`src/vroom/generator-options.cpp`) into
 `cc_opts.opt` (0-3) and `cc_opts.optimize`.  The options a level turns on are
-one table, `CC_OPTIMIZATIONS` in `src/include/frontend/c/cc.h`.
+one table, in `src/vroom/codegen-options.cpp`; the code generator reads them as
+`cc::Optimizations` (`src/include/frontend/cplusplus/c/cc.h`).
 
 ## The levels
 
@@ -70,7 +71,7 @@ no general register (`movss (%rsi), %xmm0`).
 Most passes start here ("The passes" below).  Besides them:
 
 - **Front end** (C): constant folding across a function body
-  (`frontend/c/function-body-fold.cpp`), library calls known by their arguments.
+  (`frontend/cplusplus/c/function-body-fold.cpp`), library calls known by their arguments.
 - **The C walker's choices on the AST** (`codegen/opt/`): division by
   powers of two as shifts (`divpow2.cpp`), comparisons against known bounds, repeated subexpressions,
   unused initializers; `switch` as a jump table, a bit set or a balanced
@@ -340,7 +341,7 @@ Measurements and what is missing: `RESEARCH-x86-tuning.md`.
 
 ## Options for one optimization
 
-Each row of `CC_OPTIMIZATIONS` is `-fNAME` and `-fno-NAME`, on from its level
+Each `vroom::Optimization` is `-fNAME` and `-fno-NAME`, on from its level
 up.  An option overrides the level whatever their order.
 
 | Option | From | What it does |

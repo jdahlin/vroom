@@ -86,11 +86,11 @@ void virbuild_sysv_wide_classify(CodegenContext *e, cc::AstQualifiedType t,
     x64_abi_classify_named(e, t, a);
     a->is_unnamed = unnamed;
     uint64_t width = virbuild_register_bytes(e);
-    int element = ast_type_kind(c, ast_type(c, t)->base);
+    cc::AstTypeKind element = ast_type_kind(c, ast_type(c, t)->base);
     bool wide_vector = codegen_type_is_vector(c, t) &&
                        !codegen_type_is_bool_vector(c, t) && a->size > 16 &&
-                       element != cc::AstTypeInt128 &&
-                       element != cc::AstTypeUint128;
+                       element != cc::AstTypeKind::Int128 &&
+                       element != cc::AstTypeKind::Uint128;
     if (!unnamed && (wide_vector || a->is_wide_record) &&
         (a->size == 32 || a->size == 64) && a->size <= width) {
         a->is_in_memory = false;
@@ -130,7 +130,7 @@ void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
 {
     cc::Unit *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
-    int k = ast_type_kind(c, t);
+    cc::AstTypeKind k = ast_type_kind(c, t);
 
     if (target_is_wasm(c)) {
         wasm_abi_classify(c, t, a, unnamed);
@@ -154,11 +154,12 @@ void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
        x64w_classify.  A vector and __int128 go by reference too, and come back in
        xmm0 (is_sse_up); long double, __float128 and a large _BitInt by reference both ways. */
     bool win64_wide =
-        (k == cc::AstTypeLongDouble && size > 8) || /* (MSVC's is a double) */
-        k == cc::AstTypeFloat128 || codegen_type_is_bitint_big(c, t) ||
-        k == cc::AstTypeInt128 ||
-        k ==
-            cc::AstTypeUint128; /* (_BitInt(65..128): by reference both ways) */
+        (k == cc::AstTypeKind::LongDouble &&
+         size > 8) || /* (MSVC's is a double) */
+        k == cc::AstTypeKind::Float128 ||
+        codegen_type_is_bitint_big(c, t) || k == cc::AstTypeKind::Int128 ||
+        k == cc::AstTypeKind::
+                 Uint128; /* (_BitInt(65..128): by reference both ways) */
     /* a vector of one lane: its element's register; one past 64 bytes: by reference both
        ways */
     bool win64_vector =
@@ -217,8 +218,8 @@ void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
         return;
     }
     if (target_is_x64(c) && !target_is_win64(c) && !e->msabi &&
-        (codegen_type_is_record(c, t) || k == cc::AstTypeInt128 ||
-         k == cc::AstTypeUint128 || codegen_type_is_bitint_big(c, t) ||
+        (codegen_type_is_record(c, t) || k == cc::AstTypeKind::Int128 ||
+         k == cc::AstTypeKind::Uint128 || codegen_type_is_bitint_big(c, t) ||
          sysv_vector_bytes)) {
         /* (an empty C record, of size 0: no register and no stack, as clang) */
         if (!size) {
@@ -334,7 +335,7 @@ void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
     /* SysV: x87 long double in memory (X87, X87UP: an argument's class is
        MEMORY), a result in st(0) (virbuild_register_result) */
     if (target_is_x64(c) && !target_is_win64(c) && !e->msabi &&
-        k == cc::AstTypeLongDouble && size == 16) {
+        k == cc::AstTypeKind::LongDouble && size == 16) {
         memset(a, 0, sizeof *a);
         a->size = 16;
         a->align = 16;
@@ -347,8 +348,9 @@ void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
     /* AAPCS64: IEEE binary128 (long double on Linux, __float128) in one q
        register, as a 16-byte vector (C.3-C.4): its value is a 16-byte object
        (SPEC-vir.md 7.6).  SysV's __float128 is SSE+SSEUP: one xmm register */
-    if (((!target_is_x64(c) && k == cc::AstTypeLongDouble) ||
-         (k == cc::AstTypeFloat128 && !target_is_win64(c) && !e->msabi)) &&
+    if (((!target_is_x64(c) && k == cc::AstTypeKind::LongDouble) ||
+         (k == cc::AstTypeKind::Float128 && !target_is_win64(c) &&
+          !e->msabi)) &&
         size == 16) {
         memset(a, 0, sizeof *a);
         a->size = 16;
@@ -534,7 +536,7 @@ void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
        16-aligned on the stack (C.8-C.9); a result in x0:x1.  The pieces are
        those of x86-64's SysV classification, two INTEGER eightbytes. */
     if (!target_is_x64(c) &&
-        (k == cc::AstTypeInt128 || k == cc::AstTypeUint128)) {
+        (k == cc::AstTypeKind::Int128 || k == cc::AstTypeKind::Uint128)) {
         memset(a, 0, sizeof *a);
         a->size = size;
         a->align = 16;
@@ -553,11 +555,11 @@ void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
     a->is_unnamed = unnamed;
     if (codegen_type_is_record(c, t) || codegen_type_is_array(c, t) ||
         codegen_type_is_vector(c, t) || codegen_type_is_wide(c, t) ||
-        (k == cc::AstTypeLongDouble && size > 8) || k == cc::AstTypeFloat128 ||
-        size > 8) {
+        (k == cc::AstTypeKind::LongDouble && size > 8) ||
+        k == cc::AstTypeKind::Float128 || size > 8) {
         snprintf(e->vir_builder->failure_detail,
-                 sizeof e->vir_builder->failure_detail, "kind=%d sz=%llu", k,
-                 static_cast<unsigned long long>(size));
+                 sizeof e->vir_builder->failure_detail, "kind=%d sz=%llu",
+                 static_cast<int>(k), static_cast<unsigned long long>(size));
         virbuild_fail(e,
                       virbuild_failure(VirbuildFailureRecordArgumentOrResult));
     }
@@ -603,7 +605,7 @@ bool virbuild_small_vector_result(CodegenContext *e, cc::AstQualifiedType t,
     *stride = 0;
     /* (halves are not widened: their bits as one lane's) */
     const auto lane = ast_type_kind(c, ast_type(c, t)->base);
-    if (lane == cc::AstTypeFloat16 || lane == cc::AstTypeBfloat16)
+    if (lane == cc::AstTypeKind::Float16 || lane == cc::AstTypeKind::Bfloat16)
         *n = 1;
     if (*n > 1) {
         *es = size / *n;
@@ -1161,7 +1163,7 @@ static uint32_t virbuild_call_signature_make(CodegenContext *e,
     if (target_is_x64(c) && e->msabi)
         context->f.extra[o] |= vir::SIGNATURE_MS;
     WalkArgument r{};
-    bool none = ast_type_kind(c, rt) == cc::AstTypeVoid;
+    bool none = ast_type_kind(c, rt) == cc::AstTypeKind::Void;
     if (!none) {
         virbuild_classify(e, rt, &r, false);
         /* (an empty record: nothing, as clang; Microsoft's convention returns
@@ -2094,14 +2096,14 @@ void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
     }
     if (target_is_windows(c) && !c->o->microsoft_abi &&
         SymbolInfo::of(c, e->walk_state->function_symbol, false).storage !=
-            cc::AstStorageStatic &&
+            cc::AstStorageClass::Static &&
         codegen_identifier_is(
             SymbolInfo::of(c, e->walk_state->function_symbol, false).name_id,
             "main")) {
         /* MinGW: main calls __main first (the constructors), as clang; MSVC's CRT runs them */
         e->has_calls = true;
         virbuild_call(e, fixed_reference(FnMain), nullptr, nullptr, 0, false,
-                      nullptr, codegen_type_primitive(cc::AstTypeVoid));
+                      nullptr, codegen_type_primitive(cc::AstTypeKind::Void));
     }
 }
 

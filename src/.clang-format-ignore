@@ -13,7 +13,7 @@ include/driver/clang-options.h
 driver/explain-pages.h
 diag/diagnostic-ids.h
 frontend/cplusplus/ext/clang/feature-checks.h
-frontend/cplusplus/intro/diagnostic-groups.h
+include/frontend/diagnostic-groups.h
 frontend/cplusplus/lexer/identifier.h
 frontend/cplusplus/lexer/keyword.h
 frontend/cplusplus/dump/syntax-conformance-tables.h
@@ -21,9 +21,7 @@ include/frontend/cplusplus/syntax-view-declarations.h
 include/frontend/cplusplus/syntax-views.h
 frontend/lex/character-name-table.h
 include/frontend/pp/predef-data*.h
-frontend/pp/ppdata*.h
-frontend/c/attrnames*.h
-frontend/c/fmttab.h
+frontend/cplusplus/c/fmttab.h
 include/arch/x64/x86features-data.h
 include/port/x86native-data.h
 include/frontend/pp/x86macros-data.h

@@ -50,16 +50,16 @@ static uint32_t em_sibling_value(cc::Unit *c, EmSiblingState *s, uint32_t n)
         codegen_type_is_bitint(c, x->ty) ||
         (codegen_type_size(c, x->ty) != 4 && codegen_type_size(c, x->ty) != 8))
         return 0;
-    if (x->op == cc::AstNodeVariable) {
+    if (x->op == cc::AstNodeKind::Variable) {
         if (s->check_killed)
             for (auto entry : common::vspan(s->killed, s->nkilled))
                 if (entry == x->a)
                     return 0;
         sym = &c->syms[x->a];
         if (!codegen_symbol_is_local_variable(c, x->a) ||
-            sym->kind != cc::AstSymbolVariable ||
-            sym->sc == cc::AstStorageStatic ||
-            sym->sc == cc::AstStorageExtern ||
+            sym->kind != cc::AstSymbolKind::Variable ||
+            sym->sc == cc::AstStorageClass::Static ||
+            sym->sc == cc::AstStorageClass::Extern ||
             (sym->flags & cc::AstSymbolFlagAddressTaken) ||
             (cc::ast_type_qualifiers(sym->ty) & cc::AstQualifierVolatile) ||
             (ast_type(c, sym->ty)->flags & cc::AstTypeFlagAtomic) ||
@@ -70,19 +70,20 @@ static uint32_t em_sibling_value(cc::Unit *c, EmSiblingState *s, uint32_t n)
         return x->a + 1;
     }
     key.type = cc::ast_type_unqualified(x->ty);
-    if (x->op == cc::AstNodeNumber) {
+    if (x->op == cc::AstNodeKind::Number) {
         key.operation = 1;
         key.immediate = static_cast<uint64_t>(
             codegen_integer_truncate(c, c->ipool[x->a], x->ty));
-    } else if (x->op == cc::AstNodeCast &&
-               (x->aux == cc::AstCastInteger || x->aux == cc::AstCastNop ||
-                x->aux == cc::AstCastBool)) {
+    } else if (x->op == cc::AstNodeKind::Cast &&
+               (x->cast_kind() == cc::AstCastKind::Integer ||
+                x->cast_kind() == cc::AstCastKind::Nop ||
+                x->cast_kind() == cc::AstCastKind::Bool)) {
         left = em_sibling_value(c, s, x->a);
         if (!left)
             return 0;
         key.operation = UINT32_C(0x80000000) | x->aux;
         key.left = left;
-    } else if (x->op == cc::AstNodeBinary &&
+    } else if (x->op == cc::AstNodeKind::Binary &&
                (x->aux == lex::LexTokenPlus || x->aux == lex::LexTokenMinus ||
                 x->aux == lex::LexTokenStar ||
                 x->aux == lex::LexTokenAmpersand ||
@@ -111,12 +112,12 @@ static uint32_t em_sibling_value(cc::Unit *c, EmSiblingState *s, uint32_t n)
         key.type == s->target_key.type && key.left == s->target_key.left &&
         key.right == s->target_key.right &&
         key.immediate == s->target_key.immediate) {
-        if (x->op == cc::AstNodeBinary)
+        if (x->op == cc::AstNodeKind::Binary)
             s->match = n;
         return s->target;
     }
     if (value) {
-        if (s->target && value == s->target && x->op == cc::AstNodeBinary)
+        if (s->target && value == s->target && x->op == cc::AstNodeKind::Binary)
             s->match = n;
         return value;
     }
@@ -142,14 +143,14 @@ bool em_sibling_values(CodegenContext *e, uint32_t n)
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n), *a = nullptr, *b = nullptr;
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
-        x->op != cc::AstNodeBinary ||
+        x->op != cc::AstNodeKind::Binary ||
         (x->aux != lex::LexTokenPlus && x->aux != lex::LexTokenMinus &&
          x->aux != lex::LexTokenStar && x->aux != lex::LexTokenAmpersand &&
          x->aux != lex::LexTokenPipe && x->aux != lex::LexTokenCaret))
         return false;
     a = ast_node(c, x->a);
     b = ast_node(c, x->b);
-    if (a->op != cc::AstNodeBinary || b->op != cc::AstNodeBinary ||
+    if (a->op != cc::AstNodeKind::Binary || b->op != cc::AstNodeKind::Binary ||
         cc::ast_type_unqualified(a->ty) != cc::ast_type_unqualified(x->ty) ||
         cc::ast_type_unqualified(b->ty) != cc::ast_type_unqualified(x->ty) ||
         codegen_symbol_count(c) >= UINT32_MAX - 32)
@@ -201,8 +202,8 @@ bool em_decl_reuse_values(CodegenContext *e, uint32_t decl, uint32_t consumer,
         return false;
     d = ast_node(c, decl);
     r = ast_node(c, consumer);
-    if (d->op != cc::AstNodeDeclaration || !d->b ||
-        ast_node(c, d->b)->op != cc::AstNodeBinary ||
+    if (d->op != cc::AstNodeKind::Declaration || !d->b ||
+        ast_node(c, d->b)->op != cc::AstNodeKind::Binary ||
         codegen_symbol_count(c) >= UINT32_MAX - 32)
         return false;
     s = &c->syms[d->a];
@@ -210,8 +211,9 @@ bool em_decl_reuse_values(CodegenContext *e, uint32_t decl, uint32_t consumer,
         if (entry == d->a)
             return false;
     if (!codegen_symbol_is_local_variable(c, d->a) ||
-        s->kind != cc::AstSymbolVariable || s->sc == cc::AstStorageStatic ||
-        s->sc == cc::AstStorageExtern ||
+        s->kind != cc::AstSymbolKind::Variable ||
+        s->sc == cc::AstStorageClass::Static ||
+        s->sc == cc::AstStorageClass::Extern ||
         (s->flags & cc::AstSymbolFlagAddressTaken) ||
         (cc::ast_type_qualifiers(s->ty) & cc::AstQualifierVolatile) ||
         (ast_type(c, s->ty)->flags & cc::AstTypeFlagAtomic) ||
@@ -220,14 +222,14 @@ bool em_decl_reuse_values(CodegenContext *e, uint32_t decl, uint32_t consumer,
         cc::ast_type_unqualified(s->ty) !=
             cc::ast_type_unqualified(ast_node(c, d->b)->ty))
         return false;
-    if (r->op == cc::AstNodeReturn) {
+    if (r->op == cc::AstNodeKind::Return) {
         expr = r->a;
-    } else if (r->op == cc::AstNodeDeclaration && r->a != d->a) {
+    } else if (r->op == cc::AstNodeKind::Declaration && r->a != d->a) {
         const cc::Sym *out = &c->syms[r->a];
         if (!codegen_symbol_is_local_variable(c, r->a) ||
-            out->kind != cc::AstSymbolVariable ||
-            out->sc == cc::AstStorageStatic ||
-            out->sc == cc::AstStorageExtern ||
+            out->kind != cc::AstSymbolKind::Variable ||
+            out->sc == cc::AstStorageClass::Static ||
+            out->sc == cc::AstStorageClass::Extern ||
             (out->flags & cc::AstSymbolFlagAddressTaken) ||
             (cc::ast_type_qualifiers(out->ty) & cc::AstQualifierVolatile) ||
             (ast_type(c, out->ty)->flags & cc::AstTypeFlagAtomic) ||
@@ -237,10 +239,10 @@ bool em_decl_reuse_values(CodegenContext *e, uint32_t decl, uint32_t consumer,
                 cc::ast_type_unqualified(ast_node(c, r->b)->ty))
             return false;
         expr = r->b;
-    } else if (r->op == cc::AstNodeExpression && r->a) {
+    } else if (r->op == cc::AstNodeKind::Expression && r->a) {
         const cc::Node *assign = ast_node(c, r->a), *lhs = nullptr;
         const cc::Sym *out = nullptr;
-        if (assign->op != cc::AstNodeAssign || !assign->a || !assign->b ||
+        if (assign->op != cc::AstNodeKind::Assign || !assign->a || !assign->b ||
             (assign->aux && assign->aux != lex::LexTokenPlus &&
              assign->aux != lex::LexTokenMinus &&
              assign->aux != lex::LexTokenStar &&
@@ -249,13 +251,13 @@ bool em_decl_reuse_values(CodegenContext *e, uint32_t decl, uint32_t consumer,
              assign->aux != lex::LexTokenCaret))
             return false;
         lhs = ast_node(c, assign->a);
-        if (lhs->op != cc::AstNodeVariable)
+        if (lhs->op != cc::AstNodeKind::Variable)
             return false;
         out = &c->syms[lhs->a];
         if (!codegen_symbol_is_local_variable(c, lhs->a) ||
-            out->kind != cc::AstSymbolVariable ||
-            out->sc == cc::AstStorageStatic ||
-            out->sc == cc::AstStorageExtern ||
+            out->kind != cc::AstSymbolKind::Variable ||
+            out->sc == cc::AstStorageClass::Static ||
+            out->sc == cc::AstStorageClass::Extern ||
             (out->flags & cc::AstSymbolFlagAddressTaken) ||
             (cc::ast_type_qualifiers(out->ty) & cc::AstQualifierVolatile) ||
             (ast_type(c, out->ty)->flags & cc::AstTypeFlagAtomic) ||
@@ -266,15 +268,15 @@ bool em_decl_reuse_values(CodegenContext *e, uint32_t decl, uint32_t consumer,
         expr = assign->b;
     } else
         return false;
-    if (!expr || ast_node(c, expr)->op != cc::AstNodeBinary)
+    if (!expr || ast_node(c, expr)->op != cc::AstNodeKind::Binary)
         return false;
     /* Common two-variable expressions need no table when an operand was written. */
     if (nkilled) {
         const cc::Node *init = ast_node(c, d->b), *a = ast_node(c, init->a),
                        *b = ast_node(c, init->b);
         for (auto entry : common::vspan(killed, nkilled))
-            if ((a->op == cc::AstNodeVariable && a->a == entry) ||
-                (b->op == cc::AstNodeVariable && b->a == entry))
+            if ((a->op == cc::AstNodeKind::Variable && a->a == entry) ||
+                (b->op == cc::AstNodeKind::Variable && b->a == entry))
                 return false;
     }
     return em_decl_reuse_match(c, d->b, expr, d->a, killed, nkilled, from, to);
@@ -288,12 +290,13 @@ static VNOINLINE bool em_value_pure_decl(CodegenContext *e, uint32_t n)
     const cc::Node *d = ast_node(c, n);
     const cc::Sym *y = nullptr;
     EmSiblingState s{};
-    if (d->op != cc::AstNodeDeclaration)
+    if (d->op != cc::AstNodeKind::Declaration)
         return false;
     y = &c->syms[d->a];
     if (!codegen_symbol_is_local_variable(c, d->a) ||
-        y->kind != cc::AstSymbolVariable || y->sc == cc::AstStorageStatic ||
-        y->sc == cc::AstStorageExtern ||
+        y->kind != cc::AstSymbolKind::Variable ||
+        y->sc == cc::AstStorageClass::Static ||
+        y->sc == cc::AstStorageClass::Extern ||
         (y->flags & cc::AstSymbolFlagAddressTaken) ||
         (cc::ast_type_qualifiers(y->ty) & cc::AstQualifierVolatile) ||
         (ast_type(c, y->ty)->flags & cc::AstTypeFlagAtomic) ||
@@ -324,14 +327,15 @@ static bool em_value_local_write(CodegenContext *e, uint32_t n,
     const cc::Node *stmt = ast_node(c, n), *a = nullptr, *lhs = nullptr;
     const cc::Sym *y = nullptr;
     bool increment = false;
-    if (stmt->op != cc::AstNodeExpression || !stmt->a)
+    if (stmt->op != cc::AstNodeKind::Expression || !stmt->a)
         return false;
     a = ast_node(c, stmt->a);
-    increment =
-        a->op == cc::AstNodePreIncrement || a->op == cc::AstNodePreDecrement ||
-        a->op == cc::AstNodePostIncrement || a->op == cc::AstNodePostDecrement;
+    increment = a->op == cc::AstNodeKind::PreIncrement ||
+                a->op == cc::AstNodeKind::PreDecrement ||
+                a->op == cc::AstNodeKind::PostIncrement ||
+                a->op == cc::AstNodeKind::PostDecrement;
     if (!increment &&
-        (a->op != cc::AstNodeAssign || !a->b ||
+        (a->op != cc::AstNodeKind::Assign || !a->b ||
          (a->aux && a->aux != lex::LexTokenPlus &&
           a->aux != lex::LexTokenMinus && a->aux != lex::LexTokenStar &&
           a->aux != lex::LexTokenAmpersand && a->aux != lex::LexTokenPipe &&
@@ -340,12 +344,13 @@ static bool em_value_local_write(CodegenContext *e, uint32_t n,
     if (!a->a)
         return false;
     lhs = ast_node(c, a->a);
-    if (lhs->op != cc::AstNodeVariable)
+    if (lhs->op != cc::AstNodeKind::Variable)
         return false;
     y = &c->syms[lhs->a];
     if (!codegen_symbol_is_local_variable(c, lhs->a) ||
-        y->kind != cc::AstSymbolVariable || y->sc == cc::AstStorageStatic ||
-        y->sc == cc::AstStorageExtern ||
+        y->kind != cc::AstSymbolKind::Variable ||
+        y->sc == cc::AstStorageClass::Static ||
+        y->sc == cc::AstStorageClass::Extern ||
         (y->flags & cc::AstSymbolFlagAddressTaken) ||
         (cc::ast_type_qualifiers(y->ty) & cc::AstQualifierVolatile) ||
         (ast_type(c, y->ty)->flags & cc::AstTypeFlagAtomic) ||
@@ -368,7 +373,7 @@ static VNOINLINE bool em_value_local_assignment(CodegenContext *e, uint32_t n)
     cc::Unit *c = e->compile_context;
     const cc::Node *a = ast_node(c, ast_node(c, n)->a);
     EmSiblingState s{};
-    if (a->op != cc::AstNodeAssign)
+    if (a->op != cc::AstNodeKind::Assign)
         return true; /* preflight accepted an increment */
     s.next = codegen_symbol_count(c) + 1;
     s.nodes = 32;
@@ -391,24 +396,24 @@ bool em_block_value_reuse(CodegenContext *e, const cc::Node *block,
     if (!e->unit->options->opt || e->unit->cleanups_disabled || i <= first)
         return false;
     consumer = c->lists[block->b + i];
-    if (ast_node(c, consumer)->op == cc::AstNodeExpression) {
+    if (ast_node(c, consumer)->op == cc::AstNodeKind::Expression) {
         const cc::Node *stmt = ast_node(c, consumer), *assign = nullptr,
                        *rhs = nullptr;
-        if (!stmt->a || ast_node(c, stmt->a)->op != cc::AstNodeAssign)
+        if (!stmt->a || ast_node(c, stmt->a)->op != cc::AstNodeKind::Assign)
             return false;
         assign = ast_node(c, stmt->a);
-        if (!assign->b || ast_node(c, assign->b)->op != cc::AstNodeBinary)
+        if (!assign->b || ast_node(c, assign->b)->op != cc::AstNodeKind::Binary)
             return false;
         rhs = ast_node(c, assign->b);
-        if (ast_node(c, rhs->a)->op != cc::AstNodeBinary &&
-            ast_node(c, rhs->b)->op != cc::AstNodeBinary)
+        if (ast_node(c, rhs->a)->op != cc::AstNodeKind::Binary &&
+            ast_node(c, rhs->b)->op != cc::AstNodeKind::Binary)
             return false;
-    } else if (ast_node(c, consumer)->op != cc::AstNodeReturn &&
-               ast_node(c, consumer)->op != cc::AstNodeDeclaration)
+    } else if (ast_node(c, consumer)->op != cc::AstNodeKind::Return &&
+               ast_node(c, consumer)->op != cc::AstNodeKind::Declaration)
         return false;
     while (i > first && count++ < 8) {
         uint32_t prev = c->lists[block->b + --i];
-        if (ast_node(c, prev)->op == cc::AstNodeExpression) {
+        if (ast_node(c, prev)->op == cc::AstNodeKind::Expression) {
             uint32_t written = 0;
             if (!em_value_local_write(e, prev, &written))
                 break;
@@ -416,7 +421,7 @@ bool em_block_value_reuse(CodegenContext *e, const cc::Node *block,
             killed[nkilled++] = written;
             continue;
         }
-        if (ast_node(c, prev)->op != cc::AstNodeDeclaration)
+        if (ast_node(c, prev)->op != cc::AstNodeKind::Declaration)
             break;
         if (em_decl_reuse_values(e, prev, consumer, killed.data(), nkilled,
                                  from, to)) {

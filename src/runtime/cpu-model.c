@@ -1,7 +1,7 @@
 /*
  * __cpu_model, __cpu_features2 and __cpu_indicator_init: what code that
  * asks __builtin_cpu_supports reads (the layout the front ends' table,
- * include/frontend/c/cpu-supports.h, indexes: four words in __cpu_model,
+ * include/frontend/cplusplus/c/cpu-supports.h, indexes: four words in __cpu_model,
  * the last of them features; three words in __cpu_features2).  Filled from
  * CPUID (Intel SDM vol. 2, CPUID; AMD APM vol. 3, CPUID) and XCR0: a feature
  * whose registers the operating system does not save is not there.
