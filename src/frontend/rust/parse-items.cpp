@@ -158,6 +158,23 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "sqrtf16", .is = Intrinsic::SquareRoot},
     {.name = "sqrtf32", .is = Intrinsic::SquareRoot},
     {.name = "sqrtf64", .is = Intrinsic::SquareRoot},
+    {.name = "sqrt", .is = Intrinsic::SquareRoot},
+    {.name = "floor", .is = Intrinsic::OfFloat},
+    {.name = "ceil", .is = Intrinsic::OfFloat},
+    {.name = "trunc", .is = Intrinsic::OfFloat},
+    {.name = "round", .is = Intrinsic::OfFloat},
+    {.name = "round_ties_even", .is = Intrinsic::OfFloat},
+    {.name = "fma", .is = Intrinsic::OfFloat},
+    {.name = "fmuladd", .is = Intrinsic::OfFloat},
+    {.name = "sin", .is = Intrinsic::OfFloat},
+    {.name = "cos", .is = Intrinsic::OfFloat},
+    {.name = "exp", .is = Intrinsic::OfFloat},
+    {.name = "exp2", .is = Intrinsic::OfFloat},
+    {.name = "log", .is = Intrinsic::OfFloat},
+    {.name = "log2", .is = Intrinsic::OfFloat},
+    {.name = "log10", .is = Intrinsic::OfFloat},
+    {.name = "powf", .is = Intrinsic::OfFloat},
+    {.name = "powi", .is = Intrinsic::OfFloat},
     {.name = "discriminant_value", .is = Intrinsic::Discriminant},
     {.name = "assume", .is = Intrinsic::Nothing},
     {.name = "assert_inhabited", .is = Intrinsic::AssertInhabited},
@@ -171,6 +188,7 @@ static constexpr auto intrinsic_names = std::to_array<IntrinsicRow>({
     {.name = "unlikely", .is = Intrinsic::Same},
     {.name = "unreachable", .is = Intrinsic::Trap},
     {.name = "abort", .is = Intrinsic::Trap},
+    {.name = "abort_immediate", .is = Intrinsic::Trap},
 });
 
 /* ... and its atomics', whose names go on with the order: atomic_or_acq */
@@ -211,10 +229,9 @@ static std::string_view library_function(std::string_view intrinsic,
         return "fmaf";
     if (intrinsic == "fmuladdf64" || intrinsic == "fmuladdf16")
         return "fma";
-    if (intrinsic == "round_ties_even_f32")
+    if (intrinsic == "round_ties_evenf32")
         return "rintf";
-    if (intrinsic == "round_ties_even_f64" ||
-        intrinsic == "round_ties_even_f16")
+    if (intrinsic == "round_ties_evenf64" || intrinsic == "round_ties_evenf16")
         return "rint";
     constexpr std::string_view quad = "f128";
     constexpr size_t digits = 3;
@@ -295,45 +312,46 @@ static constexpr auto hints = std::to_array<const char *>(
      "coroutine"});
 
 /* ... of the compiler's own that a program may have: its tests do */
-static constexpr auto own_hints =
-    std::to_array<const char *>({"rustc_const_stable",
-                                 "rustc_const_unstable",
-                                 "rustc_dummy",
-                                 "rustc_error",
-                                 "rustc_strict_coherence",
-                                 "rustc_never_type_options",
-                                 "rustc_regions",
-                                 "rustc_coinductive",
-                                 "rustc_do_not_const_check",
-                                 "rustc_default_body_unstable",
-                                 "rustc_diagnostic_item",
-                                 "prelude_import",
-                                 "pattern_complexity_limit",
-                                 "sanitize",
-                                 "pin_v2",
-                                 "cfg_eval",
-                                 "rustc_macro_transparency",
-                                 "rustc_insignificant_dtor",
-                                 "rustc_on_unimplemented",
-                                 "rustc_allow_const_fn_unstable",
-                                 "rustc_allow_incoherent_impl",
-                                 "rustc_has_incoherent_inherent_impls",
+static constexpr auto own_hints = std::to_array<const char *>(
+    {"rustc_const_stable",
+     "rustc_const_unstable",
+     "rustc_dummy",
+     "rustc_error",
+     "rustc_strict_coherence",
+     "rustc_unchecked_type_alias",
+     "rustc_never_type_options",
+     "rustc_regions",
+     "rustc_coinductive",
+     "rustc_do_not_const_check",
+     "rustc_default_body_unstable",
+     "rustc_diagnostic_item",
+     "prelude_import",
+     "pattern_complexity_limit",
+     "sanitize",
+     "pin_v2",
+     "cfg_eval",
+     "rustc_macro_transparency",
+     "rustc_insignificant_dtor",
+     "rustc_on_unimplemented",
+     "rustc_allow_const_fn_unstable",
+     "rustc_allow_incoherent_impl",
+     "rustc_has_incoherent_inherent_impls",
 
-                                 "rustc_conversion_suggestion",
-                                 "rustc_layout_scalar_valid_range_start",
-                                 "rustc_layout_scalar_valid_range_end",
-                                 "rustc_nonnull_optimization",
-                                 "rustc_no_implicit_autorefs",
-                                 "rustc_specialization_trait",
-                                 "rustc_unsafe_specialization_marker",
-                                 "rustc_promotable",
-                                 "rustc_must_implement_one_of",
-                                 "rustc_lint",
-                                 "rustc_confusables",
-                                 "rustc_pass_indirectly_in_non_rustic_abis",
-                                 "rustc_no_mir_inline",
-                                 "rustc_doc_primitive",
-                                 "rustc_partition"});
+     "rustc_conversion_suggestion",
+     "rustc_layout_scalar_valid_range_start",
+     "rustc_layout_scalar_valid_range_end",
+     "rustc_nonnull_optimization",
+     "rustc_no_implicit_autorefs",
+     "rustc_specialization_trait",
+     "rustc_allow_lifetime_dependent_specialization",
+     "rustc_promotable",
+     "rustc_must_implement_one_of",
+     "rustc_lint",
+     "rustc_confusables",
+     "rustc_pass_indirectly_in_non_rustic_abis",
+     "rustc_no_mir_inline",
+     "rustc_doc_primitive",
+     "rustc_partition"});
 
 /* ... and of core's, by its beginning */
 static constexpr auto core_hints =
@@ -925,6 +943,16 @@ void Parser::attribute(Attributes &given)
     Location where = current.at;
     skip_library_path();
     Name name = identifier();
+    /* #[tool::a], of what #![register_tool(tool)] names; core's are `lint` */
+    bool is_of_tool = scope->in_core && unit.is_named(name, "lint");
+    for (const Name tool : scope->root()->tools)
+        is_of_tool = is_of_tool || tool == name;
+    if (is_of_tool && at(TokenKind::PathSeparator)) {
+        while (take(TokenKind::PathSeparator))
+            identifier();
+        skip_attribute_arguments();
+        return;
+    }
     /* #[must_use::skip] */
     if (at(TokenKind::PathSeparator) && !scope->in_core && !given.unknown &&
         (is_known_attribute(std::string_view(
@@ -982,6 +1010,8 @@ void Parser::attribute(Attributes &given)
         given.has_minor_destructor = true;
     } else if (unit.is_named(name, "rustc_nounwind")) {
         given.never_panics = true;
+    } else if (unit.is_named(name, "rustc_comptime")) {
+        given.is_compile_time = true;
     } else if (unit.is_named(name, "rustc_do_not_const_check")) {
         given.is_unchecked = true;
     } else if (unit.is_named(name, "rustc_allow_const_fn_unstable")) {
@@ -1124,8 +1154,8 @@ void Parser::attribute(Attributes &given)
                 if (at_word(feature))
                     scope->root()->has_structural_constants = true;
             for (const char *feature :
-                 {"generic_const_exprs", "generic_const_args",
-                  "min_generic_const_args", "generic_const_items",
+                 {"generic_const_exprs", "gca_const_items",
+                  "gca_min_const_items", "generic_const_items",
                   "generic_const_parameter_types"})
                 if (at_word(feature))
                     scope->root()->has_generic_constants = true;
@@ -1142,7 +1172,11 @@ void Parser::attribute(Attributes &given)
             unit.has_feature(*scope->root(), "portable_simd"))
             read_portable_simd(unit);
         expect(TokenKind::RightParenthesis);
-    } else if (unit.is_named(name, "register_tool")) {
+    } else if (unit.is_named(name, "rustc_always_gca")) {
+        given.is_of_type = true;
+    } else if (unit.is_named(name, "register_tool") ||
+               unit.is_named(name, "register_attribute_tool") ||
+               unit.is_named(name, "register_lint_tool")) {
         OwnedArray<Name> tools;
         for (const Name before : scope->root()->tools)
             tools.push_back(before);
@@ -1151,8 +1185,8 @@ void Parser::attribute(Attributes &given)
             if (tokens[n].kind == TokenKind::Identifier)
                 tools.push_back(tokens[n].name);
             else if (tokens[n].kind != TokenKind::Comma)
-                refuse(where, "E0539",
-                       "malformed `register_tool` attribute input");
+                unit.error(where, "E0539", "malformed `%.*s` attribute input",
+                           unit.length_of(name), unit.text_of(name));
         scope->root()->tools = unit.pool.list(tools);
         skip_attribute_arguments();
     } else if (unit.is_named(name, "crate_type")) {
@@ -1545,6 +1579,7 @@ static bool target_has(const Unit &unit, Name name, std::string_view value,
     if (unit.is_named(name, "target_pointer_width"))
         return value == "64";
     if (unit.is_named(name, "target_has_atomic") ||
+        unit.is_named(name, "target_has_atomic_primitive_alignment") ||
         unit.is_named(name, "target_has_atomic_load_store"))
         return value == "8" || value == "16" || value == "32" ||
                value == "64" || value == "ptr" ||
@@ -1553,7 +1588,7 @@ static bool target_has(const Unit &unit, Name name, std::string_view value,
     const std::string_view arch = unit.architecture();
     std::string_view os = "linux", family = "unix", vendor = "unknown",
                      env = "gnu";
-    /* (1.97's own would use its core::arch and core::simd) */
+    /* (1.101's own would use its core::arch and core::simd) */
     if (unit.is_named(name, "target_feature") && in_core &&
         unit.has_newer_library)
         return false;
@@ -1607,13 +1642,10 @@ static bool library_has(const Unit &unit, const Module &scope, Name name,
 {
     if (unit.is_named(name, "__on_broken_pipe"))
         return is_given(*unit.root, name, value, true);
-    const Module *in = &scope;
-    while (in->is_block && in->parent)
-        in = in->parent;
-    /* (std has little of what miri has not, and says more to it; core's checks
-       of what unsafe functions ask for are off in miri) */
+    /* (the vendored crates have less to them with it) */
     if (unit.has_newer_library && unit.is_named(name, "miri") &&
-        (scope.root() == unit.standard || unit.is_named(in->name, "ub_checks")))
+        (scope.root() == unit.standard || scope.root() == unit.core ||
+         scope.root() == unit.alloc))
         return false;
     if (unit.is_named(name, "feature") && value == "backtrace")
         return unit.has_newer_library && scope.root() == unit.standard;
@@ -1631,7 +1663,7 @@ static bool library_has(const Unit &unit, const Module &scope, Name name,
 /* whether the Rust that is read is that or a later one: "1.50" */
 bool Parser::is_version_since(std::string_view wanted) const
 {
-    constexpr uint32_t ten = 10, minor = 97, older_minor = 49;
+    constexpr uint32_t ten = 10, minor = 101, older_minor = 49;
     std::array<uint32_t, 3> own{1, older_minor, 0}, given{};
     if (unit.has_newer_library || !unit.standard)
         own[1] = minor;
@@ -1787,7 +1819,9 @@ void Parser::skip_item()
         at(TokenKind::Use) || at(TokenKind::Static) || at(TokenKind::Type) ||
         (at(TokenKind::Const) && after != TokenKind::Fn &&
          after != TokenKind::LeftBrace && after != TokenKind::Unsafe &&
-         after != TokenKind::Extern);
+         after != TokenKind::Extern && after != TokenKind::Impl &&
+         after != TokenKind::Trait && ahead(2).kind != TokenKind::Trait &&
+         ahead(2).kind != TokenKind::Fn && ahead(2).kind != TokenKind::Unsafe);
     uint32_t open = 0, fragments = 0;
     while (!at(TokenKind::End)) {
         bool closes = at(TokenKind::RightBrace);
@@ -2529,7 +2563,6 @@ void Parser::function_parameters(Function *f)
 void Parser::refuse_rest(Function &f, Location where, Name convention)
 {
     const uint32_t errors = unit.errors;
-    gate(f.at, "c_variadic", "C-variadic functions are unstable");
     if (f.coroutine != Coroutine::None)
         unit.error(f.at, nullptr,
                    "functions cannot be both `async` and C-variadic");
@@ -2638,7 +2671,7 @@ Convention Parser::calling_convention()
         (name == "Rust" && !is_unwinding) || name.starts_with("rust-");
     const bool is_windows = unit.target == pp::PpWin64;
     const bool is_own =
-        name == "C" || name == "cdecl" || name == "unadjusted" ||
+        name == "C" || name == "cdecl" || name == "llvm-intrinsic" ||
         (name == "system" && !is_windows) ||
         (name == "sysv64" && !is_windows && unit.architecture() == "x86_64");
     if (!is_rust && !is_own)
@@ -2688,7 +2721,6 @@ Function *Parser::function(bool in_block)
     f->coroutine = coroutine_next;
     coroutine_next = Coroutine::None;
     if (take(TokenKind::Arrow)) {
-        may_be_never = true;
         f->result = type_in(in_foreign("`extern fn` return types"));
     }
     if (f->rest && !is_foreign)
@@ -2773,8 +2805,7 @@ void Parser::value_of(Constant *c)
         const uint32_t start = position;
         c->value = expression();
         check_parentheses(start, c->value, Enclosed::Assigned);
-        if (c->is_of_type && !scope->in_core && !failed)
-            c->value->is_complex = !require_direct(*c->value);
+        c->is_of_type = c->value->is_of_type;
         return;
     }
     read_later({.kind = UnreadBody::Kind::Constant, .constant = c});
@@ -2841,6 +2872,16 @@ void Parser::make_intrinsic(Function &f)
         f.body = unit.pool.make<Block>();
         f.body->refused = "this intrinsic";
     }
+}
+
+/* `const`, or #[rustc_comptime] */
+void Parser::make_compile_time(Function &f, bool is_only, bool is_constant)
+{
+    f.is_compile_time = is_only;
+    f.is_constant = is_constant || is_only;
+    if (is_constant && is_only)
+        refuse(f.at, nullptr,
+               "a function cannot be both `comptime` and `const`");
 }
 
 /* extern "C" { fn f(...); static X: T; } */
@@ -3172,11 +3213,9 @@ TypeSyntax *Parser::constant_type(bool is_static)
     return made;
 }
 
-void Parser::constant(Visibility visible, const Attributes &given,
-                      bool is_of_type)
+void Parser::constant(Visibility visible, const Attributes &given)
 {
     auto *c = unit.pool.make<Constant>();
-    c->is_of_type = is_of_type;
     c->is_static = tokens[position - 1].kind == TokenKind::Static;
     c->is_mutable = c->is_static && take(TokenKind::Mut);
     c->visibility = visible;
@@ -3746,26 +3785,28 @@ void Parser::module(Visibility visible, const Attributes &given)
     }
     expect(TokenKind::LeftBrace);
     const char *around = inside;
-    if (given.path.empty()) {
-        inside =
-            unit.pool.text(inside, strlen(inside), unit.text_of(m->name),
-                           static_cast<size_t>(unit.length_of(m->name)), "/");
-    } else {
-        const char *said = static_cast<const char *>(
-            static_cast<const void *>(given.path.items));
-        const char *from = inside;
-        if (!inline_modules)
-            from = beside;
-        if (Unit::is_absolute({said, given.path.count}))
-            from = "";
-        inside =
-            unit.pool.text(from, strlen(from), said, given.path.count, "/");
-    }
-    inline_modules++;
     scope = m;
     const MacroRules *outside = textual;
     Attributes own;
     inner_attributes(own, Around::InnerModule);
+    List<uint8_t> path = given.path;
+    if (path.empty())
+        path = own.path;
+    if (path.empty()) {
+        inside =
+            unit.pool.text(inside, strlen(inside), unit.text_of(m->name),
+                           static_cast<size_t>(unit.length_of(m->name)), "/");
+    } else {
+        const char *said =
+            static_cast<const char *>(static_cast<const void *>(path.items));
+        const char *from = inside;
+        if (!inline_modules)
+            from = beside;
+        if (Unit::is_absolute({said, path.count}))
+            from = "";
+        inside = unit.pool.text(from, strlen(from), said, path.count, "/");
+    }
+    inline_modules++;
     allows_overflow = allows_overflow || own.allows_overflow;
     m->no_prelude = given.no_prelude || own.no_prelude;
     if (!own.is_left_out)
@@ -3940,6 +3981,7 @@ void Parser::trait(Visibility visible, const Attributes &given)
     t->constants = unit.pool.list(members.constants);
     t->may_overlap = given.may_overlap;
     t->is_built_in = given.is_built_in;
+    t->is_fundamental = given.is_fundamental;
     unit.traits.push_back(t);
     if (given.lang && scope->root()->has_own_core)
         t->stands_for = unit.lang_trait(given.lang);
@@ -4035,14 +4077,6 @@ void Parser::trait_members(Trait *t, Members &out)
             delegations({.at = current.at, .trait = t}, out.functions);
             continue;
         }
-        /* type const N: usize; */
-        const bool is_of_type =
-            at(TokenKind::Type) && ahead(1).kind == TokenKind::Const;
-        if (is_of_type) {
-            gate(current.at, "min_generic_const_args",
-                 "associated `type const` are unstable");
-            advance();
-        }
         if (take(TokenKind::Type)) {
             Alias *a = associated_alias(true);
             if (!end_item(start))
@@ -4056,7 +4090,7 @@ void Parser::trait_members(Trait *t, Members &out)
             allows_conditional = false;
             Constant *c = associated_constant(f);
             allows_conditional = are_constant;
-            c->is_of_type = is_of_type;
+            c->is_of_type = given.is_of_type;
             if (!end_item(start))
                 out.constants.push_back(c);
             continue;
@@ -4103,8 +4137,9 @@ void Parser::trait_members(Trait *t, Members &out)
         /* (an impl may say more) */
         if (!f->opaques.empty() && !scope->in_core)
             unit.has_opaque_items = true;
-        if (given.lang && unit.is_named(given.lang, "fn_ptr_addr"))
-            f->intrinsic = Intrinsic::FunctionAddress;
+        if (given.lang && (unit.is_named(given.lang, "fn_ptr_as_ptr") ||
+                           unit.is_named(given.lang, "fn_ptr_from_ptr")))
+            f->intrinsic = Intrinsic::SameBytes;
         defined_by(given, f, nullptr);
         if (!end_item(start) && has_header)
             out.functions.push_back(f);
@@ -4123,7 +4158,8 @@ bool Parser::starts_generics()
            first == TokenKind::Lifetime || first == TokenKind::Const;
 }
 
-void Parser::implementation(bool is_partial, bool is_reserved)
+void Parser::implementation(const Attributes &given, bool is_partial,
+                            bool is_reserved)
 {
     auto *i = unit.pool.make<Impl>();
     i->is_default = i->is_partial = is_partial;
@@ -4145,6 +4181,7 @@ void Parser::implementation(bool is_partial, bool is_reserved)
     if (take(TokenKind::Const))
         are_constant = true;
     i->is_constant = allows_conditional = are_constant;
+    i->is_compile_time = given.is_compile_time;
     if (are_constant)
         conditional.resize(first);
     i->self_type = type_in("impl headers");
@@ -4281,14 +4318,6 @@ void Parser::implementation_members(Impl *i, Members &out)
                                          out.functions[n]->at);
             continue;
         }
-        /* type const N: usize; */
-        const bool is_of_type =
-            at(TokenKind::Type) && ahead(1).kind == TokenKind::Const;
-        if (is_of_type) {
-            gate(current.at, "min_generic_const_args",
-                 "associated `type const` are unstable");
-            advance();
-        }
         if (take(TokenKind::Type)) {
             Alias *a = associated_alias(false);
             a->is_default = is_default;
@@ -4313,7 +4342,6 @@ void Parser::implementation_members(Impl *i, Members &out)
             allows_conditional = false;
             Constant *c = associated_constant(f);
             allows_conditional = are_constant;
-            c->is_of_type = is_of_type;
             c->is_default = is_default;
             if (end_item(start))
                 continue;
@@ -4344,7 +4372,8 @@ void Parser::implementation_members(Impl *i, Members &out)
         f->visibility = visible;
         f->is_unsafe = qualified.is_unsafe;
         check_unsafe_code(given, *f, starts, true);
-        f->is_constant = qualified.is_constant || are_constant;
+        make_compile_time(*f, given.is_compile_time || i->is_compile_time,
+                          qualified.is_constant || are_constant);
         f->is_c = qualified.is_c;
         f->link_name = given.symbol_of(f->name);
         f->is_promotable = given.is_promotable;
@@ -4546,6 +4575,15 @@ void Parser::known_item(const Attributes &given)
         reuses_impl = current.at;
         begin_delegation();
     }
+    /* impl(crate) const trait A: where it may be implemented
+       (impl_restriction) */
+    if (at(TokenKind::Impl) && ahead(1).kind == TokenKind::LeftParenthesis &&
+        restricts_impls()) {
+        gate(current.at, "impl_restriction",
+             "`impl` restrictions are experimental");
+        advance();
+        skip_tree();
+    }
     const TokenKind after = ahead(1).kind;
     if (at(TokenKind::Const) && after == TokenKind::LeftBrace) {
         /* const { }: `const _: () = { };` (const_block_items) */
@@ -4564,32 +4602,26 @@ void Parser::known_item(const Attributes &given)
         unit.constants.push_back(c);
         return;
     }
-    const bool is_constant =
-        at(TokenKind::Const) &&
-        (after == TokenKind::Fn || after == TokenKind::Unsafe ||
-         after == TokenKind::Extern);
+    /* what is there behind `const unsafe auto` */
+    uint32_t behind = 1;
+    if (after == TokenKind::Unsafe)
+        behind++;
+    if (ahead(behind).kind == TokenKind::Identifier &&
+        ahead(behind + 1).kind == TokenKind::Trait)
+        behind++;
+    const TokenKind of = ahead(behind).kind;
+    const bool is_constant = at(TokenKind::Const) &&
+                             (of == TokenKind::Fn || of == TokenKind::Extern);
     if (is_constant)
         advance();
     /* (a trait or an impl whose functions constants may call) */
-    are_constant =
-        at(TokenKind::Const) &&
-        (after == TokenKind::Trait || after == TokenKind::Impl ||
-         after == TokenKind::Unsafe ||
-         (after == TokenKind::Identifier && ahead(2).kind == TokenKind::Trait));
-    if (are_constant &&
-        (after == TokenKind::Trait || ahead(2).kind == TokenKind::Trait))
+    are_constant = at(TokenKind::Const) &&
+                   (of == TokenKind::Trait || of == TokenKind::Impl);
+    if (are_constant && of != TokenKind::Impl)
         gate(current.at, "const_trait_impl",
              "const trait impls are experimental");
     if (are_constant)
         advance();
-    /* impl(crate) trait A: where it may be implemented (impl_restriction) */
-    if (at(TokenKind::Impl) && after == TokenKind::LeftParenthesis &&
-        restricts_impls()) {
-        gate(current.at, "impl_restriction",
-             "`impl` restrictions are experimental");
-        advance();
-        skip_tree();
-    }
     if (at_word("macro")) {
         gate(starts, "decl_macro", "`macro` is experimental");
         item_macro(visible, given);
@@ -4642,7 +4674,7 @@ void Parser::known_item(const Attributes &given)
         f->visibility = visible;
         f->is_unsafe = is_unsafe;
         check_unsafe_code(given, *f, starts, false);
-        f->is_constant = is_constant;
+        make_compile_time(*f, given.is_compile_time, is_constant);
         if (f->rest && is_constant)
             gate(f->at, "const_c_variadic",
                  "c-variadic const function definitions are unstable");
@@ -4728,10 +4760,6 @@ void Parser::known_item(const Attributes &given)
         return;
     case TokenKind::Type:
         advance();
-        if (take(TokenKind::Const)) { /* type const N: usize = 3; */
-            constant(visible, given, true);
-            return;
-        }
         unit.aliases.push_back(alias(false, visible));
         if (at(TokenKind::Where))
             unit.error(current.at, nullptr,
@@ -4762,7 +4790,7 @@ void Parser::known_item(const Attributes &given)
         if (is_unsafe)
             unit.lint(Lint::UnsafeCode, starts,
                       "implementation of an `unsafe` trait");
-        implementation(is_partial, given.is_reserved);
+        implementation(given, is_partial, given.is_reserved);
         return;
     case TokenKind::Mod:
         advance();

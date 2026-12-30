@@ -12,4 +12,4 @@ dyn: function.rs:79:5
 &f(): tracked-references.rs:52:15
 &&f(): function.rs:263:22
 &mut f(): tracked-references.rs:54:19
-box: boxed.rs:2289:9
+box: boxed.rs:2480:9

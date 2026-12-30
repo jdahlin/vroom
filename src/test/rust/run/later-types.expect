@@ -1,6 +1,6 @@
 vtest-expect exit=0
-("unit", true)
-("unit", true)
+("never", true)
+("never", true)
 ("i32", true)
 a b a
 3 1

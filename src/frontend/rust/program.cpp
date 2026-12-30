@@ -35,6 +35,7 @@ static constexpr auto lang_markers = std::to_array<MarkerRow>({
     {.name = "freeze", .marker = Marker::Always},
     {.name = "destruct", .marker = Marker::Always},
     {.name = "pointee_trait", .marker = Marker::Always},
+    {.name = "try_as_dyn", .marker = Marker::Reflected},
     {.name = "tuple_trait", .marker = Marker::Tuple},
     {.name = "unsize", .marker = Marker::Unsize},
     {.name = "field", .marker = Marker::Field},
@@ -88,7 +89,7 @@ const Definitions &Program::library_item(const char *name) const
     return *d;
 }
 
-/* what 1.97 calls some of 1.49's */
+/* what 1.101 calls some of 1.49's */
 struct NewerName {
     const char *name, *newer;
 };

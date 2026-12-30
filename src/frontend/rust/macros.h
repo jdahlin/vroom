@@ -52,6 +52,7 @@ struct MacroNode {
         RoundCount,  /* ${len()} */
         TimesCount,  /* ${count($a)} */
         Joined,      /* ${concat(a, $b)}: parts */
+        JoinedText,  /* ${concat_str(a, $b)} */
     };
     Kind kind = Kind::Token;
     Fragment fragment = Fragment::TokenTree;

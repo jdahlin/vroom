@@ -256,7 +256,7 @@ class Unit
     OwnedArray<MacroProgram *> macro_programs; /* that run (macro-server.h) */
     DebugFormat debug_format = DebugFormat::Full;
     bool is_msvc = false;
-    /* the library is 1.97's, not 1.49's or the stand-in */
+    /* the library is 1.101's, not 1.49's or the stand-in */
     bool has_newer_library = false;
     /* --sysroot gives one; else core is prelude.cpp's own */
     bool has_library = false;
@@ -265,6 +265,7 @@ class Unit
     bool unwinds = false;
     /* where the library's files are; null: there are none */
     const char *library_directory = nullptr;
+    std::string_view library_lock;          /* its Cargo.lock */
     bool has_standard_files = false;        /* std's own, not the stand-in */
     bool has_portable_simd = false;         /* core::simd has been read */
     Constant *allocator = nullptr;          /* #[global_allocator] */
@@ -326,6 +327,7 @@ class Unit
     void gate(const Module &in, Location at, std::string_view feature,
               std::string_view what);
     /* ... once the crate is read: the error, if it has not */
+    OwnedArray<Location> forced_keywords; /* k#fn */
     void require_feature(const Module &in, Location at,
                          std::string_view feature, std::string_view what);
     bool has_feature(const Module &crate, std::string_view feature) const;

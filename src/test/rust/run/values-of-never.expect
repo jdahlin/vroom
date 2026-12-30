@@ -1,0 +1,8 @@
+vtest-expect exit=0
+8
+Err("fails")
+true
+1 2 3 
+4
+5
+dropped [4, 5]

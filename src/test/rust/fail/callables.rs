@@ -9,11 +9,15 @@ fn main() {
     f(a);
     g(a);
     f(3);
-    f(c);
+    f(c); // (one of another convention is callable so too)
     f(c as extern "C" fn(u8) -> i32);
+    f(u);
     f(r as fn(u8) -> i32);
 }
 extern "C" fn c(_: u8) -> i32 {
+    1
+}
+unsafe extern "C" fn u(_: u8) -> i32 {
     1
 }
 fn r(_: u8) -> i32 {

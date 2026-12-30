@@ -7,7 +7,7 @@
 use std::panic::{catch_unwind, set_hook};
 
 trait Named { fn name() -> &'static str; }
-impl Named for () { fn name() -> &'static str { "unit" } }
+impl Named for ! { fn name() -> &'static str { "never" } }
 impl Named for i32 { fn name() -> &'static str { "i32" } }
 fn any<T: Named>(f: impl FnOnce() -> T) -> (&'static str, bool) {
     let _ = &f;

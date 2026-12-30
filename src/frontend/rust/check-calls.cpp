@@ -691,8 +691,13 @@ void Checker::check_argument(Expression *e, Type *parameter, Type *hint)
         if (!coerce(e, parameter))
             mismatch(e->at, parameter, e->type);
     } else {
+        /* (the arguments before it may have said more than the hint has) */
+        const size_t mark = types.mark();
+        const bool is_one = types.unify(parameter, hint);
+        if (!is_one)
+            types.undo(mark);
         demand(e, hint);
-        if (!types.unify(parameter, hint))
+        if (!is_one && !types.unify(parameter, hint))
             mismatch(e->at, parameter, hint);
     }
 }
@@ -1248,6 +1253,8 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
     if (of->is(Type::Kind::Unknown)) {
         settle();
         of = peel(written, count = 0);
+        if (of->is(Type::Kind::Unknown) && of->unknown == Type::Unknown::Any)
+            of = said_by_never(of);
     }
     /* (`tyvar_behind_raw_pointer`, in the edition 2015) */
     if (of->is(Type::Kind::Pointer) &&

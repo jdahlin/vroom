@@ -1,6 +1,69 @@
-foreign-types.rs:40:37: error: cannot find type `Box` in this scope [E0425]
-   40 | extern "C" fn defined(p: &Plain, q: Box<Plain>, r: &str, s: Box<[u8]>) -> Three {
+foreign-types.rs:52:18: error: `extern` fn uses type `str`, which is not FFI-safe
+   52 |     call: Option<extern "C" fn(&str)>,
+      |                  ^
+foreign-types.rs:34:17: error: `extern` block uses type `Plain`, which is not FFI-safe
+   34 |     fn plain(p: Plain) -> Plain;
+      |                 ^
+foreign-types.rs:34:27: error: `extern` block uses type `Plain`, which is not FFI-safe
+   34 |     fn plain(p: Plain) -> Plain;
+      |                           ^
+foreign-types.rs:35:20: error: `extern` block uses type `Plain`, which is not FFI-safe
+   35 |     fn pointers(p: *const Plain, q: &Three, r: *mut (), s: *const Good);
+      |                    ^
+foreign-types.rs:35:37: error: `extern` block uses type `Three`, which is not FFI-safe
+   35 |     fn pointers(p: *const Plain, q: &Three, r: *mut (), s: *const Good);
       |                                     ^
-foreign-types.rs:40:61: error: cannot find type `Box` in this scope [E0425]
-   40 | extern "C" fn defined(p: &Plain, q: Box<Plain>, r: &str, s: Box<[u8]>) -> Three {
-      |                                                             ^
+foreign-types.rs:36:24: error: `extern` block uses type `[u8]`, which is not FFI-safe
+   36 |     fn unsized_ones(p: &[u8], q: &str, r: &dyn Named);
+      |                        ^
+foreign-types.rs:36:34: error: `extern` block uses type `str`, which is not FFI-safe
+   36 |     fn unsized_ones(p: &[u8], q: &str, r: &dyn Named);
+      |                                  ^
+foreign-types.rs:36:43: error: `extern` block uses type `dyn Named`, which is not FFI-safe
+   36 |     fn unsized_ones(p: &[u8], q: &str, r: &dyn Named);
+      |                                           ^
+foreign-types.rs:37:18: error: `extern` block uses type `char`, which is not FFI-safe
+   37 |     fn values(p: char, q: (u8, u8), r: [u8; 2], s: Empty, t: Holds, u: Text);
+      |                  ^
+foreign-types.rs:37:27: error: `extern` block uses type `(u8, u8)`, which is not FFI-safe
+   37 |     fn values(p: char, q: (u8, u8), r: [u8; 2], s: Empty, t: Holds, u: Text);
+      |                           ^
+foreign-types.rs:37:40: error: `extern` block uses type `[u8; 2]`, which is not FFI-safe
+   37 |     fn values(p: char, q: (u8, u8), r: [u8; 2], s: Empty, t: Holds, u: Text);
+      |                                        ^
+foreign-types.rs:37:52: error: `extern` block uses type `Empty`, which is not FFI-safe
+   37 |     fn values(p: char, q: (u8, u8), r: [u8; 2], s: Empty, t: Holds, u: Text);
+      |                                                    ^
+foreign-types.rs:37:62: error: `extern` block uses type `Plain`, which is not FFI-safe
+   37 |     fn values(p: char, q: (u8, u8), r: [u8; 2], s: Empty, t: Holds, u: Text);
+      |                                                              ^
+foreign-types.rs:37:72: error: `extern` block uses type `str`, which is not FFI-safe
+   37 |     fn values(p: char, q: (u8, u8), r: [u8; 2], s: Empty, t: Holds, u: Text);
+      |                                                                        ^
+foreign-types.rs:38:19: error: `extern` block uses type `Nothing`, which is not FFI-safe
+   38 |     fn phantom(p: Nothing, q: *const PhantomData<u8>);
+      |                   ^
+foreign-types.rs:38:31: error: `extern` block uses type `PhantomData<u8>`, which is not FFI-safe
+   38 |     fn phantom(p: Nothing, q: *const PhantomData<u8>);
+      |                               ^
+foreign-types.rs:39:17: error: `extern` block uses type `fn()`, which is not FFI-safe
+   39 |     fn calls(f: fn(), g: extern "C" fn(char), h: Option<fn()>);
+      |                 ^
+foreign-types.rs:39:26: error: `extern` block uses type `char`, which is not FFI-safe
+   39 |     fn calls(f: fn(), g: extern "C" fn(char), h: Option<fn()>);
+      |                          ^
+foreign-types.rs:39:50: error: `extern` block uses type `fn()`, which is not FFI-safe
+   39 |     fn calls(f: fn(), g: extern "C" fn(char), h: Option<fn()>);
+      |                                                  ^
+foreign-types.rs:46:37: error: `extern` fn uses type `str`, which is not FFI-safe
+   46 | extern "C" fn defined(p: &Plain, q: &str) -> Three {
+      |                                     ^
+foreign-types.rs:46:46: error: `extern` fn uses type `Three`, which is not FFI-safe
+   46 | extern "C" fn defined(p: &Plain, q: &str) -> Three {
+      |                                              ^
+foreign-types.rs:50:17: error: `extern` fn uses type `Plain`, which is not FFI-safe
+   50 | type Callback = extern "C" fn(Plain) -> (u8, u8);
+      |                 ^
+foreign-types.rs:42:18: error: `extern` block uses type `str`, which is not FFI-safe
+   42 |     static TEXT: &'static str;
+      |                  ^

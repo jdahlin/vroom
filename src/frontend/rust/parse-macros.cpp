@@ -188,9 +188,13 @@ void Parser::macro_expression_of_variables(MacroNodes &out,
         made.kind = MacroNode::Kind::TimesCount;
     else if (at_word("concat"))
         made.kind = MacroNode::Kind::Joined;
+    else if (at_word("concat_str"))
+        made.kind = MacroNode::Kind::JoinedText;
     else
         unsupported("a macro metavariable expression");
-    if (made.kind == MacroNode::Kind::Joined)
+    const bool is_joined = made.kind == MacroNode::Kind::Joined ||
+                           made.kind == MacroNode::Kind::JoinedText;
+    if (is_joined)
         gate(current.at, "macro_metavar_expr_concat",
              "the `concat` meta-variable expression is unstable");
     else
@@ -213,7 +217,7 @@ void Parser::macro_expression_of_variables(MacroNodes &out,
             n.token.kind != TokenKind::Comma)
             parts.push_back(n);
     /* (a level is last) */
-    if (made.kind != MacroNode::Kind::Joined && !parts.empty() &&
+    if (!is_joined && !parts.empty() &&
         parts[parts.size() - 1].token.kind == TokenKind::Integer) {
         made.level = static_cast<uint32_t>(parts[parts.size() - 1].token.value);
         parts.pop_back();
@@ -227,7 +231,7 @@ void Parser::macro_expression_of_variables(MacroNodes &out,
         }
         made.variable = parts[0].variable;
         made.token = parts[0].token;
-    } else if (made.kind == MacroNode::Kind::Joined) {
+    } else if (is_joined) {
         made.parts = unit.pool.list(parts);
     } else if (!parts.empty()) {
         fail(")");
@@ -392,7 +396,11 @@ void Parser::macro_definition(const Attributes &given)
     if (!braces)
         expect(TokenKind::Semicolon);
     m->rules = unit.pool.list(rules);
-    if (given.is_built_in)
+    /* (core's gca!, which says that it is the compiler's) */
+    bool is_built_in = given.is_built_in;
+    for (const MacroRules &one : unit.built_in_macros)
+        is_built_in = is_built_in || (scope->in_core && one.name == m->name);
+    if (is_built_in)
         return;
     textual = m;
     if (!scope->in_core && !matching)
@@ -425,7 +433,7 @@ void Parser::item_macro(Visibility visible, const Attributes &given)
     m->is_exported = visible.is_public();
     m->allowed = given.allowed;
     m->name = identifier();
-    /* (`{ builtin # name(...) }`: the compiler's own, found as one that nothing
+    /* (`{ k#name(...) }`: the compiler's own, found as one that nothing
        defines) */
     uint32_t body = position;
     if (given.implementable.declared) {
@@ -448,9 +456,9 @@ void Parser::item_macro(Visibility visible, const Attributes &given)
         return;
     }
     for (uint32_t i = body; i < body_end; i++)
-        if (tokens[i].kind == TokenKind::Hash &&
-            unit.is_named(tokens[i - 1].name, "builtin") &&
-            !unit.is_named(tokens[i + 1].name, "field_of")) {
+        if (scope->in_core && tokens[i].kind == TokenKind::Identifier &&
+            is_forced(tokens[i].name) &&
+            !unit.is_named(tokens[i].name, "k#field_of")) {
             go_to(body_end);
             advance();
             return;
@@ -986,6 +994,7 @@ bool Parser::match_rule(const MacroRule &rule, uint32_t end,
             case MacroNode::Kind::RoundCount:
             case MacroNode::Kind::TimesCount:
             case MacroNode::Kind::Joined:
+            case MacroNode::Kind::JoinedText:
                 break; /* (no matcher has one) */
             case MacroNode::Kind::RepeatEnd: {
                 const MacroNode &start = nodes[n.other];
@@ -1135,8 +1144,10 @@ bool Parser::enter_selection(const Path &name, Stream &outside)
             take(TokenKind::Comma);
             continue;
         }
-        while (position < end && !at(TokenKind::Comma))
-            skip_tree();
+        /* (where the expression ends: what is chosen is parsed by the caller) */
+        const bool was_matching = std::exchange(matching, true);
+        expression();
+        matching = was_matching;
         if (holds && !from) {
             from = start;
             to = position;
@@ -1269,11 +1280,22 @@ bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
 {
     /* (edition-guide: panic macro consistency) */
     const MacroRules *used = &called;
-    if (scope->edition < 2021 && called.scope == unit.core &&
-        unit.is_named(called.name, "panic"))
-        used = before_2021(unit, "__panic_2015");
+    const bool is_cores = called.scope == unit.core;
+    const bool is_of_library =
+        is_cores || (unit.standard && called.scope == unit.standard);
+    if (scope->edition < 2021 && is_of_library &&
+        unit.is_named(called.name, "panic")) {
+        const Name library = name.segments[0].name;
+        const char *before = "__panic_2015";
+        if (is_cores && name.segments.count > 1 &&
+            unit.is_named(library, "core"))
+            before = "__core_panic_2015";
+        if (name.segments.count == 1 && scope->root()->has_no_standard)
+            before = "__core_panic_2015";
+        used = before_2021(unit, before);
+    }
     /* (`unreachable!("{}")`, `unreachable!(a)`) */
-    if (scope->edition < 2021 && called.scope == unit.core &&
+    if (scope->edition < 2021 && is_cores &&
         unit.is_named(called.name, "unreachable"))
         used = before_2021(unit, "__unreachable_2015");
     const uint32_t end = closing(position);

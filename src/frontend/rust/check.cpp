@@ -60,9 +60,8 @@ void Checker::mismatch(Location at, Type *expected, Type *found)
                    wanted.c_str());
         return;
     }
-    if (checked_constant &&
-        (checked_constant->is_of_type ||
-         program.is_direct(*checked_constant->value, checked_constant->module)))
+    if (checked_constant && (checked_constant->is_of_type ||
+                             Program::is_direct(*checked_constant->value)))
         unit.error(at, nullptr, "the constant is not of type `%s`",
                    wanted.c_str());
     else
@@ -308,7 +307,7 @@ bool Checker::check_body(Type *of)
     called_from = Constness::Never;
     if (f.is_unchecked)
         called_from = Constness::Never;
-    else if (f.constant)
+    else if (f.constant || f.is_compile_time)
         called_from = Constness::Always;
     else if (f.is_constant)
         called_from = Constness::Maybe;
@@ -1783,6 +1782,8 @@ void Checker::finish_cast(Expression *e)
                from.element->is(Type::Kind::Array) &&
                from.element->element == to.element &&
                (from.is_mutable || !to.is_mutable);
+    /* (what never is is of any type) */
+    good = good || from.is(Type::Kind::Never);
     if (good || is_undispatched(to))
         return;
     Spelled source(types, used_type(e->left)), target(types, e->type);

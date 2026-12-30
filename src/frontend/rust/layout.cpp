@@ -910,7 +910,11 @@ Layout *Program::laid_out(Type *t)
         uint64_t tag_size = 0;
         made->packed = t->adt->representation.packed;
         if (t->adt->is_enum && !t->adt->variants.empty()) {
-            number_variants(*t->adt);
+            /* (the only one's number may be of the size of all, and is not
+               a part of it) */
+            if (t->adt->variants.count > 1 || t->adt->representation.number ||
+                t->adt->representation.is_c)
+                number_variants(*t->adt);
             made->is_single = is_single(t, made->largest);
             if (!made->is_single && fill_niche(t, *made, variants))
                 break;
@@ -1126,6 +1130,8 @@ const Layout &Program::layout_of(Type *t)
     }
     if (!t->layout)
         t->layout = made;
+    if (t->is(Type::Kind::Adt) && t->adt->is_enum && !has_infinite_type)
+        number_variants(*t->adt);
     if (!open_coroutines.empty())
         laid.push_back(t);
     meets_packed = meets_packed || t->layout->packed != 0;

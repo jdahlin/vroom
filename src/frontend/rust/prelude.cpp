@@ -84,6 +84,13 @@ macro_rules! __panic_2015 {
     ($message:expr $(,)?) => ($crate::__library::__panic_value($message, $crate::__library::__location()));
     ($($arg:tt)+) => ($crate::__library::__panic($crate::format_args!($($arg)+), $crate::__library::__location()))
 }
+/* (core's own: what is alone is a string) */
+#[macro_export]
+macro_rules! __core_panic_2015 {
+    ($message:literal $(,)?) => ($crate::__library::__panic_text(concat!($message), $crate::__library::__location()));
+    ($message:expr $(,)?) => ($crate::panic!("{}", $crate::convert::identity::<&str>($message)));
+    ($($arg:tt)*) => ($crate::__panic_2015!($($arg)*))
+}
 #[macro_export]
 macro_rules! __unreachable_2015 {
     () => ($crate::__library::__panic_text("internal error: entered unreachable code", $crate::__library::__location()));
@@ -2177,12 +2184,35 @@ impl<T, const N: usize> IntoIterator for [T; N] {
 }
 )rust";
 
-/* the same for the library since 1.97, whose num, prelude and error differ */
+/* the same for the library since 1.101, whose num, prelude and error differ */
 static constexpr std::string_view newer_core_modules = R"rust(
 use crate::panic::Location;
 /* Arguments::new, which is unsafe and of each number of bytes */
 pub const fn __format<'a, T>(template: &'a [u8], args: &'a [T]) -> Arguments<'a> {
     unsafe { Arguments::new::<0, 0>(&*(template.as_ptr() as *const _), &*(args.as_ptr() as *const _)) }
+}
+/* the functions behind floor<T> and the like (Intrinsic::OfFloat) */
+macro_rules! float_functions {
+    ($($t:ident: $($one:ident)*; $two:ident $power:ident $($three:ident)*;)*) => { $(
+        $( #[rustc_intrinsic] pub fn $one(x: $t) -> $t; )*
+        #[rustc_intrinsic] pub fn $two(x: $t, y: $t) -> $t;
+        #[rustc_intrinsic] pub fn $power(x: $t, n: i32) -> $t;
+        $( #[rustc_intrinsic] pub fn $three(x: $t, y: $t, z: $t) -> $t; )*
+    )* }
+}
+float_functions! {
+    f16: floorf16 ceilf16 truncf16 roundf16 round_ties_evenf16 sinf16
+        cosf16 expf16 exp2f16 logf16 log2f16 log10f16;
+        powf16 powif16 fmaf16 fmuladdf16;
+    f32: floorf32 ceilf32 truncf32 roundf32 round_ties_evenf32 sinf32
+        cosf32 expf32 exp2f32 logf32 log2f32 log10f32;
+        powf32 powif32 fmaf32 fmuladdf32;
+    f64: floorf64 ceilf64 truncf64 roundf64 round_ties_evenf64 sinf64
+        cosf64 expf64 exp2f64 logf64 log2f64 log10f64;
+        powf64 powif64 fmaf64 fmuladdf64;
+    f128: floorf128 ceilf128 truncf128 roundf128 round_ties_evenf128 sinf128
+        cosf128 expf128 exp2f128 logf128 log2f128 log10f128;
+        powf128 powif128 fmaf128 fmuladdf128;
 }
 /* what a `for await` waits for */
 pub struct __Next<'a, S>(&'a mut S);
@@ -2210,6 +2240,8 @@ pub use crate::iter::FromIterator;
 }
 #[macro_use]
 mod internal_macros;
+#[macro_use]
+pub mod num;
 #[path = "num/shells/legacy_int_modules.rs"] mod legacy_int_modules;
 pub use legacy_int_modules::{i8, i16, i32, i64, isize, u8, u16, u32, u64, usize};
 pub use legacy_int_modules::{i128, u128};
@@ -2217,8 +2249,6 @@ pub use legacy_int_modules::{i128, u128};
 #[path = "num/f32.rs"] pub mod f32;
 #[path = "num/f64.rs"] pub mod f64;
 #[path = "num/f128.rs"] pub mod f128;
-#[macro_use]
-pub mod num;
 pub mod prelude;
 pub mod hint;
 pub mod intrinsics;
@@ -2241,7 +2271,7 @@ pub mod array;
 pub mod ascii;
 pub mod asserting;
 pub mod async_iter;
-pub mod bstr;
+pub mod byte_str;
 pub mod cell;
 pub mod char;
 pub mod contracts;
@@ -2259,6 +2289,7 @@ pub mod primitive;
 pub mod random;
 pub mod range;
 pub mod result;
+pub mod view;
 pub mod sync;
 pub mod fmt;
 pub mod hash;
@@ -2268,6 +2299,7 @@ pub mod time;
 pub mod wtf8;
 pub mod unicode;
 pub mod future;
+pub mod process;
 pub mod task;
 pub mod alloc;
 mod bool;
@@ -2278,6 +2310,7 @@ mod unit;
 
 /* panic!(a) before 2021, with the library's files */
 static constexpr std::string_view any_values = R"rust(
+pub mod process { pub use crate::__library::exit; }
 mod __values {
     use crate::any::Any;
     use crate::__library::__panic_text;
@@ -2304,6 +2337,7 @@ mod __values {
 )rust";
 
 static constexpr std::string_view own_facade = R"rust(
+pub mod process { pub use crate::__library::exit; }
 mod __values { pub fn __panic_value(message: &str, place: &'static crate::__library::Location<'static>) -> ! { crate::__library::__panic_text(message, place) } }
 pub mod slice { pub use crate::__library::{Iter, IterMut, Windows, Chunks}; }
 pub mod str { pub use crate::__library::{Chars, CharIndices, Bytes}; }
@@ -2325,7 +2359,6 @@ static constexpr std::string_view facade = R"rust(
 impl<T: ?Sized + crate::__library::__DebugParts> crate::fmt::Debug for T {
     fn fmt(&self, f: &mut crate::fmt::Formatter) -> crate::fmt::Result { crate::__library::__format_parts(self, f) }
 }
-pub mod process { pub use crate::__library::exit; }
 )rust";
 
 /* (a string literal has a limit of its own) */

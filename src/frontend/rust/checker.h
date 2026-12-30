@@ -512,6 +512,8 @@ class Checker
     Type *call_async(Expression *e, uint32_t count, Type *t);
     Type *check_yield(Expression *e);
     void settle_results();
+    Type *said_by_never(Type *t);
+    Type *said_before_object(Type *from, Type *to);
     void find_captures();
     void finish_closure_use(Expression *e);
 

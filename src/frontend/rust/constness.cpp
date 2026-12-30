@@ -370,6 +370,10 @@ void Checker::check_constant_comparison(const Expression &e)
 void Checker::check_constant_use(const Expression &e)
 {
     using Kind = Expression::Kind;
+    if (e.callee && e.callee->function && e.callee->function->is_compile_time &&
+        e.called_from != Constness::Always)
+        unit.error(e.at, nullptr,
+                   "comptime functions can only be called at compile time");
     if (e.called_from == Constness::Never || environment.module->in_core)
         return;
     for (const DereferenceStep &step : e.steps)

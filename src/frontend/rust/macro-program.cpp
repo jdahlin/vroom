@@ -32,11 +32,19 @@ namespace rust
 static constexpr std::string_view serving = R"rust(
 pub mod serving {
     use super::buffer::Buffer;
-    use super::client::ProcMacro;
+    use super::client::Client;
     use super::BridgeConfig;
     use std::fs::File;
     use std::io::{Read, Write};
     use std::os::fd::FromRawFd;
+
+    /* kind: list()'s letter for it */
+    pub struct Macro {
+        pub kind: u8,
+        pub name: &'static str,
+        pub helpers: &'static [&'static str],
+        pub client: Client,
+    }
 
     unsafe extern "C" {
         fn dup(from: i32) -> i32;
@@ -65,7 +73,7 @@ pub mod serving {
         if to.write_all(&whole).is_err() { std::process::exit(1) }
     }
 
-    fn list(macros: &[ProcMacro], allowed: &[&[&str]]) -> Vec<u8> {
+    fn list(macros: &[Macro], allowed: &[&[&str]]) -> Vec<u8> {
         let mut out = Vec::new();
         let mut add = |kind, name: &str| {
             out.push(kind);
@@ -73,20 +81,14 @@ pub mod serving {
             out.push(0);
         };
         for (one, allowed) in macros.iter().zip(allowed) {
-            match one {
-                ProcMacro::Bang { name, .. } => add(b'b', name),
-                ProcMacro::Attr { name, .. } => add(b'a', name),
-                ProcMacro::CustomDerive { trait_name, attributes, .. } => {
-                    add(b'd', trait_name);
-                    for name in *attributes { add(b'h', name) }
-                }
-            }
+            add(one.kind, one.name);
+            for name in one.helpers { add(b'h', name) }
             for name in *allowed { add(b'u', name) }
         }
         out
     }
 
-    pub fn serve(macros: &[ProcMacro], allowed: &[&[&str]]) {
+    pub fn serve(macros: &[Macro], allowed: &[&[&str]]) {
         /* (what a macro prints is not for the compiler) */
         let (mut from, mut to) = unsafe {
             let ends = (File::from_raw_fd(dup(0)), File::from_raw_fd(dup(1)));
@@ -99,11 +101,7 @@ pub mod serving {
         send(&mut to, None, &list(macros, allowed));
         while let Some(which) = number(&mut from) {
             let Some(input) = receive(&mut from) else { return };
-            let run = match &macros[which as usize] {
-                ProcMacro::Bang { client, .. } => client.run,
-                ProcMacro::Attr { client, .. } => client.run,
-                ProcMacro::CustomDerive { client, .. } => client.run,
-            };
+            let run = macros[which as usize].client.run;
             let mut dispatch = |request: Buffer| {
                 send(&mut to, Some(0), &request);
                 receive(&mut from).unwrap_or_else(|| std::process::exit(1))
@@ -140,26 +138,28 @@ static void write_name(OwnedArray<char> &out, const Unit &unit, Name name)
 /* a module of the crate: its main */
 std::string_view macro_program_source(Unit &unit)
 {
-    static constexpr auto makers =
-        std::to_array<std::string_view>({"bang(", "attr(", "custom_derive("});
+    static constexpr auto kinds =
+        std::to_array<std::string_view>({"b'b'", "b'a'", "b'd'"});
     OwnedArray<char> out;
     write(out, "extern crate proc_macro as library;\n"
-               "use self::library::bridge::{client::ProcMacro, serving};\n"
+               "use self::library::bridge::{client::Client, serving};\n"
                "pub fn main() { serving::serve(&[\n");
     for (const MacroFunction &m : unit.macro_functions) {
-        write(out, "ProcMacro::");
-        write(out, makers[static_cast<size_t>(m.use)]);
+        write(out, "serving::Macro { kind: ");
+        write(out, kinds[static_cast<size_t>(m.use)]);
+        write(out, ", name: ");
         write_name(out, unit, m.name);
-        if (m.use == MacroUse::Derive) {
-            write(out, "&[");
-            for (const Name helper : m.helpers)
-                write_name(out, unit, helper);
-            write(out, "], ");
-        }
-        write(out, "super::r#");
+        write(out, "helpers: &[");
+        for (const Name helper : m.helpers)
+            write_name(out, unit, helper);
+        write(out, "], client: Client::expand");
+        if (m.use == MacroUse::Attribute)
+            write(out, "2(super::r#");
+        else
+            write(out, "1(super::r#");
         write(out, {unit.text_of(m.function->name),
                     static_cast<size_t>(unit.length_of(m.function->name))});
-        write(out, "),\n");
+        write(out, ") },\n");
     }
     write(out, "], &[");
     for (const MacroFunction &m : unit.macro_functions) {

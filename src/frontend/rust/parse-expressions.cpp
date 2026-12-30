@@ -1069,7 +1069,6 @@ Expression *Parser::closure()
     MovedIn moved{.outer = moved_in, .made = {}};
     moved_in = &moved;
     if (take(TokenKind::Arrow)) {
-        may_be_never = true;
         e->annotation = type_in("closure return types", false);
         e->left = block_expression();
     } else {

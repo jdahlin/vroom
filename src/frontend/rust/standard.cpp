@@ -80,7 +80,7 @@ unsafe fn __rust_alloc_error_handler(size: usize, align: usize) -> ! {
 }
 )rust";
 
-/* what 1.97's asks for */
+/* what 1.101's asks for */
 static constexpr std::string_view newer_allocation = R"rust(
 use core::ptr::{Alignment, NonNull};
 extern "C" {
@@ -262,7 +262,7 @@ fn __start<T: crate::process::Termination + 'static>(main: fn() -> T, argc: isiz
 fn __call_test<T: crate::process::Termination + 'static>(function: fn() -> T) -> i32 { function().report() }
 )rust";
 
-/* ... those of 1.97 */
+/* ... those of 1.101 */
 static constexpr std::string_view newer_full = R"rust(
 use ::alloc as alloc_crate;
 pub use alloc_crate::{borrow, boxed, fmt, format, rc, slice, str, string, vec};
@@ -294,7 +294,7 @@ pub mod f128;
 pub mod thread;
 pub mod ascii;
 pub mod backtrace;
-pub mod bstr;
+pub mod byte_str;
 pub mod collections;
 pub mod env;
 pub mod error;
@@ -594,18 +594,26 @@ mod backtrace_rs {
     }
     pub unsafe fn trace_unsynchronized<F: FnMut(&Frame) -> bool>(mut each: F) {
         use ::unwind as uw;
+        unsafe extern "C" {
+            fn _Unwind_Backtrace(
+                next: extern "C" fn(*mut uw::_Unwind_Context, *mut c_void) -> uw::_Unwind_Reason_Code,
+                each: *mut c_void,
+            ) -> uw::_Unwind_Reason_Code;
+            fn _Unwind_GetIP(of: *mut uw::_Unwind_Context) -> usize;
+            fn _Unwind_FindEnclosingFunction(at: *mut c_void) -> *mut c_void;
+        }
         extern "C" fn next(context: *mut uw::_Unwind_Context, each: *mut c_void) -> uw::_Unwind_Reason_Code {
             unsafe {
-                let ip = uw::_Unwind_GetIP(context);
+                let ip = _Unwind_GetIP(context);
                 let frame = Frame {
-                    ip: crate::ptr::with_exposed_provenance_mut(ip as usize),
-                    symbol_address: uw::_Unwind_FindEnclosingFunction(crate::ptr::with_exposed_provenance_mut(ip as usize)) as *mut c_void,
+                    ip: crate::ptr::with_exposed_provenance_mut(ip),
+                    symbol_address: _Unwind_FindEnclosingFunction(crate::ptr::with_exposed_provenance_mut(ip)),
                 };
                 if (*(each as *mut &mut dyn FnMut(&Frame) -> bool))(&frame) { uw::_URC_NO_REASON } else { uw::_URC_FAILURE }
             }
         }
         let mut each: &mut dyn FnMut(&Frame) -> bool = &mut each;
-        unsafe { uw::_Unwind_Backtrace(next, &raw mut each as *mut _); }
+        unsafe { _Unwind_Backtrace(next, &raw mut each as *mut _); }
     }
     pub struct BacktraceFmt<'a, 'b> {
         formatter: &'a mut Formatter<'b>,

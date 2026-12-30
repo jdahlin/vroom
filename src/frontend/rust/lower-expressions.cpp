@@ -760,7 +760,8 @@ Value FunctionLowering::evaluate_repeat(Expression *e, Value into)
     return into;
 }
 
-/* Range { start, end }, RangeInclusive { start, end, exhausted: false } */
+/* Range { start, end }, RangeInclusive { start, end, exhausted: false }; the
+   Copy ones have no `exhausted` */
 Value FunctionLowering::evaluate_range(Expression *e, Value into)
 {
     if (form_of(e->type) == Form::Nothing)
@@ -777,7 +778,7 @@ Value FunctionLowering::evaluate_range(Expression *e, Value into)
               evaluate(end));
         i++;
     }
-    if (e->is_inclusive && e->left)
+    if (i < fields.count)
         store_scalar(Scalar::Bool,
                      b.offset(into, static_cast<int64_t>(fields[i].offset)),
                      b.integer(vir::Type::I32, 0));

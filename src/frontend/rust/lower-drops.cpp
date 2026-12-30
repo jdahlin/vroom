@@ -1158,7 +1158,7 @@ void FunctionLowering::free_box(Type *t, Value address)
     if (b.is_terminated())
         return;
     const List<FieldLayout> &fields = program.layout_of(t).variants[0];
-    /* (1.97's has a Drop that only gives the memory back) */
+    /* (1.101's has a Drop that only gives the memory back) */
     if (!program.box_free) {
         call_function(program.method_named(*program.drop_trait, "drop", t),
                       &address, {});

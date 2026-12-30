@@ -413,6 +413,14 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
         stop();
         return call;
     }
+    if (unit.is_named(macro, "gca")) {
+        Expression *of_type = expression();
+        expect(end);
+        of_type->is_of_type = true;
+        if (!failed && !matching)
+            of_type->is_complex = !require_direct(*of_type);
+        return of_type;
+    }
     if (!unit.is_named(macro, "file") && !unit.is_named(macro, "line") &&
         !unit.is_named(macro, "column"))
         return nullptr;

@@ -1603,7 +1603,8 @@ bool is_own_type(const Type &t, const Module &root)
 bool Program::is_knowable(const TraitRef &wanted) const
 {
     const Trait &trait = *wanted.trait;
-    if (&trait == sized_trait || trait.marker == Marker::Callable)
+    if (&trait == sized_trait || trait.marker == Marker::Callable ||
+        trait.is_fundamental)
         return true;
     bool is_own = trait.module->root() == coherent_in;
     for (Type *argument : wanted.arguments) {
@@ -2102,7 +2103,7 @@ Match Program::is_callable(const TraitRef &wanted, bool commits)
     List<Type *> parameters = f->arguments;
     if (f->is(Type::Kind::Definition)) {
         if (f->function->is_unsafe || f->function->is_variadic ||
-            f->function->is_c || f->function->features)
+            f->function->features)
             return Match::None;
         parameters = signature_of(f).parameters;
     } else if (f->is_coroutine()) {
@@ -2118,7 +2119,7 @@ Match Program::is_callable(const TraitRef &wanted, bool commits)
             return Match::None;
         parameters = c.parameters;
     } else if (!f->is(Type::Kind::Function) || f->convention.is_unsafe ||
-               f->convention.is_c || f->convention.is_variadic) {
+               f->convention.is_variadic) {
         FoundImpl found;
         return find_impl(wanted, commits, found);
     }
@@ -2327,6 +2328,9 @@ Match Program::satisfies_itself(const TraitRef &wanted, bool commits)
         return is_callable(wanted, commits);
     case Marker::AsyncCallable:
         return is_async_callable(wanted, commits);
+    case Marker::Reflected:
+        return match_if(t->is(Type::Kind::Object) &&
+                        object_types(*t->trait).empty());
     case Marker::Tuple:
         return match_if(t->is(Type::Kind::Tuple));
     case Marker::Unsize:

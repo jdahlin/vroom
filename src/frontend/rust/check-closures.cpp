@@ -321,13 +321,10 @@ Type *Checker::check_closure(Expression *e, Type *expected)
 }
 
 /* what nothing says the type of, but that it would be what never is: that is
-   (), and from 2024 on the never type
-   (edition-guide.rust-2024.never-type-fallback) */
+   the never type (since 1.100 in every edition) */
 void Checker::settle_results()
 {
-    Type *otherwise = types.unit_type;
-    if (environment.module->root()->edition >= 2024)
-        otherwise = types.never;
+    Type *otherwise = types.never;
     for (const Expression *e : expressions)
         if (e->adjustment == Adjustment::Diverges &&
             TypeTable::known(e->adjusted)->is_open())
@@ -345,6 +342,24 @@ void Checker::settle_results()
             TypeTable::known(c.expression->left->type)->is(Type::Kind::Never))
             static_cast<void>(types.unify(c.result, otherwise));
     }
+}
+
+/* a type t that a method is asked of and that nothing has said: `!`, if it is
+   that of what never is */
+Type *Checker::said_by_never(Type *t)
+{
+    for (const Expression *e : expressions) {
+        Type *of = e->type;
+        if (e->adjustment == Adjustment::Diverges)
+            of = e->adjusted;
+        else if (e->kind != Expression::Kind::Try)
+            continue;
+        if (TypeTable::known(of) != t)
+            continue;
+        static_cast<void>(types.unify(t, types.never));
+        return types.never;
+    }
+    return t;
 }
 
 /* ---- what it captures ---- */

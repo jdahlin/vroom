@@ -28,6 +28,17 @@ void Checker::adjust(Expression *e, Adjustment how, Type *to)
     e->adjusted = to;
 }
 
+/* from, which is to be made the object `to`: `!`, if it is an unknown type that
+   only one says (Box::new(x) as a Box<dyn Error>, where x is a `!`) */
+Type *Checker::said_before_object(Type *from, Type *to)
+{
+    from = TypeTable::known(from);
+    if (from->is(Type::Kind::Unknown) && from->unknown == Type::Unknown::Any &&
+        TypeTable::known(to)->is(Type::Kind::Object))
+        return said_by_never(from);
+    return from;
+}
+
 /* e, a struct around a pointer, as `to`, the same around one to an array's
    slice or to an object: Box<[T; 2]> as Box<[T]>, Pin<Box<T>> as
    Pin<Box<dyn A>> */
@@ -67,6 +78,7 @@ bool Checker::unsizes(Expression *e, Type *from, Type *to, Type *whole)
 {
     from = settled(from);
     to = settled(to);
+    from = said_before_object(from, to);
     const size_t mark = types.mark();
     /* (a parameter: where T: Unsize<U>) */
     if (program.unsize_trait && to->is(Type::Kind::Parameter) && from != to) {
@@ -310,8 +322,10 @@ bool Checker::coerce(Expression *e, Type *to)
         to->is(Type::Kind::Adt) && from->adt == to->adt &&
         !to->arguments.empty() &&
         TypeTable::known(to->arguments[0])->is_unsized() &&
-        program.is_coercible(*from))
+        program.is_coercible(*from)) {
         settle();
+        said_before_object(from->arguments[0], to->arguments[0]);
+    }
     if (from->is(Type::Kind::Reference) && to->is(Type::Kind::Reference))
         return coerce_reference(e, from, to);
     if ((from->is(Type::Kind::Reference) || from->is(Type::Kind::Pointer)) &&
@@ -563,6 +577,11 @@ static bool has_operators(const Type &t)
 {
     return t.is_number() || t.is(Type::Kind::Bool) || t.is(Type::Kind::Never) ||
            t.is(Type::Kind::Unknown);
+}
+
+static bool is_open_operand(const Type &t)
+{
+    return t.is(Type::Kind::Unknown) && t.unknown == Type::Unknown::Any;
 }
 
 /* the type of an operator that an impl of t for the left operand defines, by
@@ -1141,6 +1160,10 @@ Type *Checker::check_range(Expression *e, Type *expected)
         name = "RangeInclusive";
     else if (e->is_inclusive)
         name = "RangeToInclusive";
+    /* (core::range's, which are Copy and no iterators) */
+    if (unit.has_newer_library && (e->left || e->is_inclusive) &&
+        unit.has_feature(*environment.module->root(), "new_range"))
+        name = unit.pool.text(name, strlen(name), "Copy", 4, "");
     return types.adt(program.lang_adt(name), {.items = &element, .count = 1});
 }
 
@@ -1626,7 +1649,9 @@ Type *Checker::check_kind(Expression *e, Type *expected)
             const Trait *t = program.not_trait;
             if (e->kind == Expression::Kind::Negate)
                 t = program.negate_trait;
-            if (!has_operators(*peel(e->left->type, count)))
+            const Type *of_what = peel(e->left->type, count);
+            /* (what is not known yet may turn out to have an impl) */
+            if (!has_operators(*of_what) || is_open_operand(*of_what))
                 return operator_result(e, *t);
             read_operand(e->left);
             Type *of = used_type(e->left);

@@ -214,7 +214,7 @@ void LifetimeCheck::report_uses(const List<LifetimeParameter> &all)
         const char *text = unit.text_of(p.name);
         if (!p.uses)
             unused(p);
-        else if (p.uses == 1)
+        else if (p.uses == 1 && p.bounds.empty())
             unit.lint(Lint::SingleUseLifetimes, p.at,
                       "lifetime parameter `'%.*s` only used once", length,
                       text);
@@ -1009,7 +1009,7 @@ void LifetimeCheck::in_constant(const Expression &e, const Declared *in)
     const Module *root = module->root();
     const bool sees_all = unit.has_feature(*root, "generic_const_exprs");
     const bool sees_some =
-        sees_all || unit.has_feature(*root, "min_generic_const_args");
+        sees_all || unit.has_feature(*root, "gca_min_const_items");
     for (const Lifetime &one : all) {
         bool is_found = false, is_of_call = false;
         for (const Declared *around = in; around && !is_found;

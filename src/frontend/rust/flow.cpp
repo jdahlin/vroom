@@ -2207,7 +2207,7 @@ FlowValue FlowBuilder::value(Expression *e)
         stop();
     }
     v = adjusted(e, v);
-    if (e->ends_temporaries)
+    if (e->ends_temporaries || e->kind == Kind::For)
         end_scope(first);
     return v;
 }

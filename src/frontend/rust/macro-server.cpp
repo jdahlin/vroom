@@ -33,7 +33,6 @@ namespace rust
 {
 
 enum class Method : uint8_t {
-    EnvironmentVariable,
     TrackVariable,
     TrackPath,
     LiteralFromText,
@@ -67,6 +66,9 @@ enum class Method : uint8_t {
     IdentifierFromText,
     Count,
 };
+
+/* how an identifier is written: a, r#a, k#a */
+enum class Written : uint8_t { Plain, Raw, Forced };
 
 enum class Tree : uint8_t { Group, Punctuation, Identifier, Literal };
 
@@ -291,6 +293,7 @@ class Server
     /* ---- tokens as trees ---- */
     uint32_t write_tree(const List<Token> &of, uint32_t at, Writer &out);
     void write_trees(const List<Token> &of, Writer &out);
+    static void write_word(std::string_view name, bool is_raw, Writer &out);
     void write_literal(const Token &t, Writer &out);
     void write_punctuation(const List<Token> &of, uint32_t at, Writer &out);
 
@@ -405,6 +408,19 @@ void Server::write_punctuation(const List<Token> &of, uint32_t at, Writer &out)
     }
 }
 
+void Server::write_word(std::string_view name, bool is_raw, Writer &out)
+{
+    Written as = Written::Plain;
+    if (is_raw)
+        as = Written::Raw;
+    if (name.starts_with("k#")) {
+        as = Written::Forced;
+        name.remove_prefix(2);
+    }
+    out.text(name);
+    out.variant(as);
+}
+
 void Server::write_literal(const Token &t, Writer &out)
 {
     std::string_view text = unit.text_at(t);
@@ -486,8 +502,7 @@ uint32_t Server::write_tree(const List<Token> &of, uint32_t at, Writer &out)
         out.byte(1);
         out.number(number_of(span_of(t)));
         out.variant(Tree::Identifier);
-        out.text(name);
-        out.byte(static_cast<uint8_t>(t.is_raw));
+        write_word(name, t.is_raw, out);
         out.number(number_of(span_of(t)));
         return at + 1;
     }
@@ -499,10 +514,9 @@ uint32_t Server::write_tree(const List<Token> &of, uint32_t at, Writer &out)
     }
     out.variant(Tree::Identifier);
     if (is_word)
-        out.text(unit.written(word_of(unit, t)));
+        write_word(unit.written(word_of(unit, t)), t.is_raw, out);
     else
-        out.text("$crate");
-    out.byte(static_cast<uint8_t>(t.is_raw));
+        write_word("$crate", false, out);
     out.number(number_of(span_of(t)));
     return at + 1;
 }
@@ -691,7 +705,7 @@ void Server::read_tree(Reader &asked, OwnedArray<Token> &out)
     }
     case Tree::Identifier: {
         const std::string_view name = asked.text();
-        const bool is_raw = asked.byte() != 0;
+        const auto written = static_cast<Written>(asked.byte());
         const Span at = span(asked);
         if (name == "$crate") {
             finish(out);
@@ -706,8 +720,10 @@ void Server::read_tree(Reader &asked, OwnedArray<Token> &out)
         if (!pending.empty() && pending[pending.size() - 1] != '\'')
             is_joint = false;
         note(at);
-        if (is_raw)
+        if (written == Written::Raw)
             add("r#");
+        else if (written == Written::Forced)
+            add("k#");
         add(name);
         return;
     }
@@ -979,10 +995,6 @@ void Server::answer(Reader &asked, Writer &out)
         return;
     }
     switch (method) {
-    case Method::EnvironmentVariable:
-        asked.text();
-        out.none();
-        return;
     case Method::TrackVariable:
         asked.text();
         if (asked.is_some())

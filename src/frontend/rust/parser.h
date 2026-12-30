@@ -179,11 +179,13 @@ struct Attributes {
     /* #[rustc_layout_scalar_valid_range_start(1)] */
     bool is_never_null = false;
     bool is_promotable = false;
-    bool is_tracked = false;   /* #[track_caller] */
-    Location tracked_at;       /* ... where that is */
-    bool is_internal = false;  /* #[rustc_std_internal_symbol] */
-    bool never_panics = false; /* #[rustc_nounwind] */
-    bool is_unchecked = false; /* #[rustc_do_not_const_check] */
+    bool is_tracked = false;      /* #[track_caller] */
+    Location tracked_at;          /* ... where that is */
+    bool is_internal = false;     /* #[rustc_std_internal_symbol] */
+    bool never_panics = false;    /* #[rustc_nounwind] */
+    bool is_unchecked = false;    /* #[rustc_do_not_const_check] */
+    bool is_compile_time = false; /* #[rustc_comptime] */
+    bool is_of_type = false;      /* #[rustc_always_gca] */
     Features features = 0;
     uint32_t constant_arguments = 0;
     bool is_test = false;
@@ -340,6 +342,7 @@ class Parser
     bool is_reserved() const;
     bool is_reserved(Name name, uint32_t edition) const;
     Name identifier();
+    bool is_forced(Name name) const;
     bool at_word(const char *word) const;
     bool at_box() const;
 
@@ -472,6 +475,7 @@ class Parser
     void find_macro_crates();
     Function *function(bool in_block);
     void refuse_bodiless(Function *f, const char *text);
+    void make_compile_time(Function &f, bool is_only, bool is_constant);
     void make_intrinsic(Function &f);
     std::string_view attribute_text();
     struct ExternalItems {
@@ -486,8 +490,7 @@ class Parser
     void structure(Visibility visible, const Attributes &given, bool is_union);
     void enumeration(Visibility visible, const Attributes &given);
     void variant_fields(Variant &v);
-    void constant(Visibility visible, const Attributes &given,
-                  bool is_of_type = false);
+    void constant(Visibility visible, const Attributes &given);
     /* without the `;`, or a where clause before it */
     Alias *alias(bool declared_only, Visibility visible);
     Alias *associated_alias(bool declared_only);
@@ -508,7 +511,8 @@ class Parser
     void check_auto_trait(const Trait &t);
     void alias_impl(const Trait &t);
     bool starts_generics();
-    void implementation(bool is_partial, bool is_reserved);
+    void implementation(const Attributes &given, bool is_partial,
+                        bool is_reserved);
     void implementation_members(Impl *i, Members &out);
     void trait_members(Trait *t, Members &out);
     Constant *associated_constant(Function *f);
@@ -710,13 +714,15 @@ class Parser
     void gate_condition(Location at, Name name);
     void gate_convention(Location at, Name name);
     void gate_macro(Location at, Name name);
-    /* the type() that is next may be `!`: a function's result */
-    bool may_be_never = false;
     bool is_of_impl = false; /* the alias() that is next */
     bool enter_attribute(const Attributes &given, const AttributeMacro &by,
                          Stream &outside);
     void attributed_item();
     void item_with(const Attributes &given);
+    /* the attributes that derive before a macro's own: not for that */
+    OwnedArray<Token> *derives_before = nullptr;
+    void restore_derives(const List<Token> &item, const List<Token> &given,
+                         OwnedArray<Token> &made);
     bool configure_attribute(uint32_t from, uint32_t end, uint32_t derived,
                              const Token &hash, OwnedArray<Token> &out);
     void skip_configured();

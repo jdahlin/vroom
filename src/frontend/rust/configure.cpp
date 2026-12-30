@@ -54,21 +54,24 @@ bool Parser::configure_attribute(uint32_t from, uint32_t end, uint32_t derived,
         }
         return is_there;
     }
+    OwnedArray<Token> *to = &out;
     if (is_word && name < derived &&
         (unit.is_named(t.name, "derive") ||
          unit.is_named(t.name, "derive_const")))
+        to = derives_before;
+    if (!to)
         return true;
     Token around = hash;
     around.kind = TokenKind::Hash;
-    out.push_back(around);
+    to->push_back(around);
     around.at.at += around.length;
     around.kind = TokenKind::LeftBracket;
-    out.push_back(around);
+    to->push_back(around);
     for (uint32_t i = from; i < end; i++)
-        out.push_back(tokens[i]);
+        to->push_back(tokens[i]);
     around = tokens[end];
     around.kind = TokenKind::RightBracket;
-    out.push_back(around);
+    to->push_back(around);
     return true;
 }
 
@@ -125,7 +128,7 @@ void Parser::configure(uint32_t end, const AttributeMacro &by,
                        OwnedArray<Token> &out)
 {
     const bool is_whole = by.use == MacroRule::Use::Derive;
-    uint32_t derived = 0;
+    uint32_t derived = by.from;
     if (is_whole)
         derived = by.to;
     unit.quiet++;

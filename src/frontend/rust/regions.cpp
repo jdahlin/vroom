@@ -828,6 +828,19 @@ RegionType RegionTable::convert(const TypeSyntax &syntax, Type *actual,
     return {.type = actual, .regions = unit.pool.list(made)};
 }
 
+RegionType RegionTable::convert_argument(const Trait &of, uint32_t which,
+                                         const OwnedArray<uint32_t> &lifetimes,
+                                         const TypeSyntax &syntax, Type *actual,
+                                         const RegionScope &in)
+{
+    if (which >= of.generics.count)
+        return convert(syntax, actual, in);
+    OwnedArray<uint32_t> made;
+    next_object = object_of(of.generics, which, lifetimes.data(), in);
+    fill(syntax, actual, in, made);
+    return {.type = actual, .regions = unit.pool.list(made)};
+}
+
 void RegionTable::fill(const TypeSyntax &s, Type *actual, const RegionScope &in,
                        OwnedArray<uint32_t> &out)
 {
@@ -868,9 +881,10 @@ bool RegionTable::filled(const TypeSyntax &s, Type *actual,
             return false;
         const uint32_t region = lifetime(s.lifetime, in);
         out.push_back(region);
-        /* (in a body the one of `&dyn A` is found) */
+        /* (in a body the one of `&dyn A` is found, but for a closure's of any
+           lifetime) */
         next_object = region;
-        if (in.is_body &&
+        if (in.is_body && !(region & bound_region) &&
             (!s.lifetime.name || unit.is_named(s.lifetime.name, "_")))
             next_object = 0;
         fill(*s.element, actual->element, in, out);
@@ -1140,12 +1154,26 @@ bool RegionTable::fill_function(const TypeSyntax &s, Type *actual,
 }
 
 /* trait A<'a>: 'a: how long a `dyn A<'b>` is there that does not say so */
+/* whether what implements it outlives 'static: `trait A: Any` */
+bool RegionTable::is_endless(const Trait &of, uint32_t nested) const
+{
+    constexpr uint32_t deepest = 20;
+    for (const Lifetime &one : of.outlives)
+        if (unit.is_named(one.name, "static"))
+            return true;
+    if (nested == deepest)
+        return false;
+    for (const Path *super : of.supertraits)
+        if (const Trait *t = unit.trait_of_path(*super))
+            if (is_endless(*t, nested + 1))
+                return true;
+    return false;
+}
+
 uint32_t RegionTable::bound_of_trait(const Trait &of, const TypeSyntax &s,
                                      const RegionScope &in)
 {
     const Name name = of.outlives[0].name;
-    if (unit.is_named(name, "static"))
-        return static_region;
     const List<LifetimeParameter> &all = of.generics.lifetimes;
     for (const Path *bound : s.bounds)
         for (uint32_t i = 0; i < bound->last().lifetimes.count; i++)
@@ -1164,6 +1192,8 @@ bool RegionTable::fill_object(const TypeSyntax &s, Type *actual,
         return false;
     if (!s.outlives.empty())
         out.push_back(lifetime(s.outlives[0], in));
+    else if (actual->trait && is_endless(*actual->trait, 0))
+        out.push_back(static_region);
     else if (actual->trait && !actual->trait->outlives.empty())
         out.push_back(bound_of_trait(*actual->trait, s, in));
     else if (standard)
@@ -1190,6 +1220,7 @@ bool RegionTable::fill_object(const TypeSyntax &s, Type *actual,
     add_binder(principal->binder, binder, names);
     inner.names = {.items = names.data(), .count = names.size()};
     const Trait &t = *actual->trait;
+    const uint32_t first = out.size();
     fill_lifetimes(last, t.generics.lifetimes.count, inner, out);
     /* dyn Fn(A) -> B */
     if (last.is_parenthesized && actual->arguments.count == 2 &&
@@ -1208,6 +1239,8 @@ bool RegionTable::fill_object(const TypeSyntax &s, Type *actual,
         const TypeSyntax *found = nullptr;
         if (i < t.generics.count && i < last.arguments.count)
             found = last.arguments[i];
+        if (found)
+            next_object = object_of(t.generics, i, out.data() + first, inner);
         for (const TypeBinding &b : last.bindings)
             if (i >= t.generics.count &&
                 all[i - t.generics.count].name == b.name)
@@ -2616,8 +2649,9 @@ RegionTrait RegionTable::trait_as(const RegionType &t, const PathSegment &s,
     OwnedArray<RegionType> arguments;
     for (uint32_t i = 0; i + 1 < wanted.arguments.count; i++) {
         if (i < s.arguments.count && !s.is_parenthesized)
-            arguments.push_back(
-                convert(*s.arguments[i], wanted.arguments[i + 1], in));
+            arguments.push_back(convert_argument(*wanted.trait, i, lifetimes,
+                                                 *s.arguments[i],
+                                                 wanted.arguments[i + 1], in));
         else
             arguments.push_back(argument_left_out(
                 t, *wanted.trait, wanted.arguments[i + 1], arguments));
@@ -2640,8 +2674,9 @@ void RegionTable::prove_impl(const RegionType &t, const RegionTrait &asked,
     OwnedArray<RegionType> all;
     for (uint32_t n = 0; n < asked.arguments.count; n++) {
         if (n < header.arguments.count)
-            all.push_back(
-                convert(*header.arguments[n], asked.arguments[n].type, in));
+            all.push_back(convert_argument(*asked.of, n, lifetimes,
+                                           *header.arguments[n],
+                                           asked.arguments[n].type, in));
         else
             all.push_back(
                 argument_left_out(t, *asked.of, asked.arguments[n].type, all));

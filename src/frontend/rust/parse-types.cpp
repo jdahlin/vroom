@@ -150,6 +150,13 @@ bool Parser::is_reserved() const
            is_reserved(current.name, unit.edition_at(current.at, *scope));
 }
 
+/* k#name that is no keyword */
+bool Parser::is_forced(Name name) const
+{
+    return unit.length_of(name) > 2 &&
+           std::string_view(unit.text_of(name), 2) == "k#";
+}
+
 Name Parser::identifier()
 {
     Name name = current.name;
@@ -160,7 +167,7 @@ Name Parser::identifier()
         stop();
         return {};
     }
-    if (!at(TokenKind::Identifier)) {
+    if (!at(TokenKind::Identifier) || is_forced(name)) {
         fail("an identifier");
         return {};
     }
@@ -195,13 +202,9 @@ static bool field_names(Expression *e, OwnedArray<Expression *> &out)
     return true;
 }
 
-/* builtin # field_of(T, Variant.a), which core's field_of! writes */
+/* k#field_of(T, Variant.a), which core's field_of! writes */
 void Parser::field_type(TypeSyntax &t)
 {
-    advance();
-    advance();
-    if (!at_word("field_of"))
-        fail("field_of");
     advance();
     expect(TokenKind::LeftParenthesis);
     t.kind = TypeSyntax::Kind::Field;
@@ -231,8 +234,6 @@ TypeSyntax *Parser::type()
         return t;
     }
     inner_depth++;
-    const bool may_not_return = may_be_never;
-    may_be_never = false;
     /* for<'a> fn(&'a T) */
     const bool is_higher_ranked = at(TokenKind::For);
     higher_ranked();
@@ -261,11 +262,9 @@ TypeSyntax *Parser::type()
         if (!t->is_mutable)
             expect(TokenKind::Const);
         t->element = type();
-    } else if (at_word("builtin") && ahead(1).kind == TokenKind::Hash) {
+    } else if (at_word("k#field_of")) {
         field_type(*t);
     } else if (at(TokenKind::Not)) {
-        if (!may_not_return)
-            gate(t->at, "never_type", "the `!` type is experimental");
         advance();
         t->kind = TypeSyntax::Kind::Never;
     } else if (take(TokenKind::LeftBracket)) {
@@ -337,7 +336,6 @@ TypeSyntax *Parser::type()
                        "convention are not supported");
         t->elements = unit.pool.list(parameters);
         if (take(TokenKind::Arrow)) {
-            may_be_never = true;
             t->element = type_in("`fn` pointer return types", false);
         }
     } else if (at(TokenKind::Impl)) {
@@ -566,7 +564,35 @@ void Parser::function_arguments(PathSegment &s)
     s.bindings = unit.pool.list(&binding, 1);
 }
 
-/* min_generic_const_args: what a type may have without a `const {}` around it,
+/* what e is, without the braces around it */
+static Expression *in_braces(Expression *e)
+{
+    while (e->kind == Expression::Kind::Block && e->block &&
+           e->block->statements.empty() && e->block->tail)
+        e = e->block->tail;
+    return e;
+}
+
+/* gca_macroless_args: whether a type's constant is made of its parts though no
+   gca!() says so; what computes one is evaluated as ever */
+static bool is_made_of_parts(const Expression &e)
+{
+    switch (e.kind) {
+    case Expression::Kind::Integer:
+    case Expression::Kind::Bool:
+    case Expression::Kind::Character:
+    case Expression::Kind::Path:
+    case Expression::Kind::Call:
+    case Expression::Kind::Tuple:
+    case Expression::Kind::Array:
+    case Expression::Kind::Struct:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* gca_min_const_items: what a type may have without a `const {}` around it,
    as it is made of it and not evaluated (rustc's
    lower_expr_to_const_arg_direct); false: refused */
 bool Parser::require_direct(const Expression &e)
@@ -618,8 +644,11 @@ Expression *Parser::constant_argument(bool is_operand)
 {
     Expression *e = expression_with_tokens(is_operand);
     if (!scope->in_core && !matching && !failed &&
-        unit.has_feature(*scope->root(), "min_generic_const_args"))
+        unit.has_feature(*scope->root(), "gca_macroless_args") &&
+        is_made_of_parts(*in_braces(e))) {
+        in_braces(e)->is_of_type = true;
         e->is_complex = !require_direct(*e);
+    }
     return e;
 }
 
@@ -657,8 +686,9 @@ void Parser::bare_object(TypeSyntax &t)
    (reference.items.generics.const.argument) */
 TypeSyntax *Parser::generic_argument()
 {
+    const bool is_direct = at_word("gca") && ahead(1).kind == TokenKind::Not;
     if (!at_pattern_literal() && !at(TokenKind::LeftBrace) &&
-        !at(TokenKind::Const)) {
+        !at(TokenKind::Const) && !is_direct) {
         TypeSyntax *made = type();
         bare_object(*made);
         return made;
@@ -710,7 +740,7 @@ void Parser::generic_arguments(PathSegment &s)
             binding.type = generic_argument();
             is_nested_impl = was_nested;
             if (binding.type->kind == TypeSyntax::Kind::Constant)
-                gate(binding.at, "min_generic_const_args",
+                gate(binding.at, "gca_min_const_items",
                      "associated const equality is incomplete");
             bindings.push_back(binding);
         } else if (at_associated(TokenKind::Colon)) {

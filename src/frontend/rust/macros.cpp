@@ -281,8 +281,7 @@ void Transcriber::enter_round(const MacroNode &n, uint32_t number,
     if (names_variable(n) && values[n.variable].repeats)
         inside[n.variable] = values[n.variable].each[number];
     for (const MacroNode &part : n.parts)
-        if (n.kind == MacroNode::Kind::Joined)
-            enter_round(part, number, values, inside);
+        enter_round(part, number, values, inside);
 }
 
 void Transcriber::repeat(const MacroNode &start, uint32_t from,
@@ -293,9 +292,8 @@ void Transcriber::repeat(const MacroNode &start, uint32_t from,
     OwnedArray<const MacroNode *> named;
     for (uint32_t i = from + 1; i < start.other; i++) {
         named.push_back(&rule.body[i]);
-        if (rule.body[i].kind == MacroNode::Kind::Joined)
-            for (const MacroNode &part : rule.body[i].parts)
-                named.push_back(&part);
+        for (const MacroNode &part : rule.body[i].parts)
+            named.push_back(&part);
     }
     for (const MacroNode *n : named) {
         if (failed || !names_variable(*n) || !values[n->variable].repeats)
@@ -348,10 +346,10 @@ void Transcriber::number(const MacroNode &n, uint32_t value)
     append(t);
 }
 
-/* ${concat(a, $b, "c")} */
+/* ${concat(a, $b, "c")}: an identifier; ${concat_str(...)}: a string */
 void Transcriber::join(const MacroNode &n, List<Match> values)
 {
-    OwnedArray<char> joined;
+    OwnedArray<uint8_t> joined;
     for (const MacroNode &part : n.parts) {
         List<Token> tokens = unit.pool.list(&part.token, 1);
         if (part.kind == MacroNode::Kind::Variable)
@@ -367,14 +365,19 @@ void Transcriber::join(const MacroNode &n, List<Match> values)
                 text = {unit.text_of(word),
                         static_cast<size_t>(unit.length_of(word))};
             for (const char c : text)
-                joined.push_back(c);
+                joined.push_back(static_cast<uint8_t>(c));
         }
     }
     Token t = n.token;
-    t.kind = TokenKind::Identifier;
     /* (a name is not copied) */
-    const List<char> kept = unit.pool.list(joined);
-    t.name = unit.intern(kept.items, kept.count);
+    t.text = unit.pool.list(joined);
+    t.kind = TokenKind::String;
+    if (n.kind == MacroNode::Kind::Joined) {
+        const std::string_view name = Unit::string_of(t);
+        t.kind = TokenKind::Identifier;
+        t.name = unit.intern(name);
+        t.text = {};
+    }
     t.at = written(n.at);
     append(t);
 }
@@ -408,7 +411,8 @@ void Transcriber::write(uint32_t from, uint32_t to, List<Match> values)
             number(n, value);
         } else if (n.kind == MacroNode::Kind::TimesCount) {
             number(n, times_of(values[n.variable], n.level));
-        } else if (n.kind == MacroNode::Kind::Joined) {
+        } else if (n.kind == MacroNode::Kind::Joined ||
+                   n.kind == MacroNode::Kind::JoinedText) {
             join(n, values);
         } else if (values[n.variable].repeats) {
             unit.error(written(n.at), nullptr,
@@ -815,12 +819,12 @@ void define_built_in_macros(Unit &unit)
 {
     OwnedArray<MacroRules> made;
     for (const char *name :
-         {"asm",           "cfg",         "cfg_select",   "column",
-          "compile_error", "concat",      "concat_bytes", "env",
-          "file",          "format_args", "global_asm",   "include",
-          "include_bytes", "include_str", "line",         "log_syntax",
-          "module_path",   "naked_asm",   "option_env",   "stringify",
-          "trace_macros"})
+         {"asm",           "cfg",           "cfg_select",   "column",
+          "compile_error", "concat",        "concat_bytes", "env",
+          "file",          "format_args",   "gca",          "global_asm",
+          "include",       "include_bytes", "include_str",  "line",
+          "log_syntax",    "module_path",   "naked_asm",    "option_env",
+          "stringify",     "trace_macros"})
         made.push_back({.name = unit.intern(name),
                         .scope = unit.core,
                         .is_exported = true,

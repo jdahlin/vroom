@@ -31,7 +31,8 @@ static constexpr auto implied = std::to_array<FeaturePair>({
     {.asked = "yield_expr", .given = "coroutines"},
     {.asked = "yield_expr", .given = "gen_blocks"},
     {.asked = "try_blocks_heterogeneous", .given = "try_blocks"},
-    {.asked = "min_generic_const_args", .given = "generic_const_args"},
+    {.asked = "gca_min_const_items", .given = "gca_const_items"},
+    {.asked = "gca_min_const_items", .given = "gca_adts"},
 });
 
 /* a name that only a feature gives, and what is said without */
@@ -95,7 +96,6 @@ static constexpr auto attribute_gates = std::to_array<Gate>({
      .feature = "needs_panic_runtime",
      .what = {}},
     {.name = "no_core", .feature = "no_core", .what = {}},
-    {.name = "optimize", .feature = "optimize_attribute", .what = {}},
     {.name = "panic_runtime", .feature = "panic_runtime", .what = {}},
     {.name = "patchable_function_entry",
      .feature = "patchable_function_entry",
@@ -109,7 +109,10 @@ static constexpr auto attribute_gates = std::to_array<Gate>({
      .what = "the `#[profiler_runtime]` attribute is used to identify the "
              "`profiler_builtins` crate which contains the profiler runtime "
              "and will never be stable"},
+    {.name = "register_attribute_tool", .feature = "register_tool", .what = {}},
+    {.name = "register_lint_tool", .feature = "register_tool", .what = {}},
     {.name = "register_tool", .feature = "register_tool", .what = {}},
+    {.name = "rustc_always_gca", .feature = "gca_min_const_items", .what = {}},
     {.name = "reexport_test_harness_main",
      .feature = "custom_test_frameworks",
      .what = "custom test frameworks are an unstable feature"},
@@ -119,6 +122,9 @@ static constexpr auto attribute_gates = std::to_array<Gate>({
      .feature = "intrinsics",
      .what = "the `#[rustc_intrinsic]` attribute is used to declare "
              "intrinsics as function items"},
+    {.name = "rustc_unchecked_type_alias",
+     .feature = "marked_unchecked_type_aliases",
+     .what = {}},
     {.name = "sanitize", .feature = "sanitize", .what = {}},
     {.name = "test_case",
      .feature = "custom_test_frameworks",
@@ -147,9 +153,6 @@ static constexpr auto condition_gates = std::to_array<Gate>({
      .what = {}},
     {.name = "sanitizer_cfi_normalize_integers",
      .feature = "cfg_sanitizer_cfi",
-     .what = {}},
-    {.name = "target_has_atomic_equal_alignment",
-     .feature = "cfg_target_has_atomic_equal_alignment",
      .what = {}},
     {.name = "target_has_atomic_load_store",
      .feature = "cfg_target_has_atomic",
@@ -188,7 +191,6 @@ static constexpr auto convention_gates = std::to_array<Gate>({
     {.name = "cmse-nonsecure-entry",
      .feature = "cmse_nonsecure_entry",
      .what = {}},
-    {.name = "custom", .feature = "abi_custom", .what = {}},
     {.name = "gpu-kernel", .feature = "abi_gpu_kernel", .what = {}},
     {.name = "msp430-interrupt", .feature = "abi_msp430_interrupt", .what = {}},
     {.name = "ptx-kernel", .feature = "abi_ptx", .what = {}},
@@ -200,7 +202,7 @@ static constexpr auto convention_gates = std::to_array<Gate>({
      .feature = "rust_preserve_none_cc",
      .what = {}},
     {.name = "swift", .feature = "abi_swift", .what = {}},
-    {.name = "unadjusted", .feature = "abi_unadjusted", .what = {}},
+    {.name = "llvm-intrinsic", .feature = "link_llvm_intrinsics", .what = {}},
     {.name = "vectorcall", .feature = "abi_vectorcall", .what = {}},
     {.name = "x86-interrupt", .feature = "abi_x86_interrupt", .what = {}},
 });
@@ -216,6 +218,7 @@ static constexpr auto macro_gates = std::to_array<Gate>({
      .feature = "format_args_nl",
      .what = "`format_args_nl` is only for internal language use and is "
              "subject to change"},
+    {.name = "gca", .feature = "gca_min_const_items", .what = {}},
     {.name = "log_syntax",
      .feature = "log_syntax",
      .what = "`log_syntax!` is not stable enough for use and is subject to "
@@ -339,7 +342,7 @@ void Parser::gate_attribute(Location at, Name name)
                  "stability attributes may not be used outside of the "
                  "standard library");
             if (unit.gated.size() > before)
-                unit.gated.back().code = "E0734";
+                unit.gated.back().code = "E0658";
             return;
         }
     if (text.starts_with("rustc_"))
@@ -374,7 +377,7 @@ void Parser::gate_convention(Location at, Name name)
     if (!g)
         return;
     std::string_view after = "\" ABI is experimental and subject to change";
-    if (g->name == "unadjusted")
+    if (g->name == "llvm-intrinsic")
         after = "\" ABI is an implementation detail and perma-unstable";
     gate(at, g->feature, unit.joined("the extern \"", g->name, after));
 }

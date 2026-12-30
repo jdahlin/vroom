@@ -476,7 +476,7 @@ pub unsafe fn _mm_prefetch<const STRATEGY: i32>(p: *const i8) {}
 }
 )rust";
 
-/* since 1.97 it is core's own (stdarch), whose functions are over
+/* since 1.101 it is core's own (stdarch), whose functions are over
    core::intrinsics::simd and LLVM's names (lower-vectors.cpp) */
 static constexpr std::string_view newer = R"rust(
 /* std_detect's, from the table that the C runtime fills before main */
@@ -549,11 +549,12 @@ macro_rules! is_x86_feature_detected {
     ("xsaveopt") => { $crate::arch::__features::__has_more(1, 19) };
     ("xsaves") => { $crate::arch::__features::__has_more(1, 20) };
     ("xsavec") => { $crate::arch::__features::__has_more(1, 18) };
-    ("cmpxchg16b") => { false };
+    ("cmpxchg16b") => { $crate::arch::__features::__has_more(0, 14) };
     ("kl") => { $crate::arch::__features::__has_more(1, 26) };
     ("widekl") => { $crate::arch::__features::__has_more(1, 28) };
     ("adx") => { $crate::arch::__features::__has_more(0, 8) };
     ("rtm") => { $crate::arch::__features::__has_more(1, 7) };
+    ("clflushopt") => { $crate::arch::__features::__has_more(0, 11) };
     ("movbe") => { $crate::arch::__features::__has_more(0, 26) };
     ("movrs") => { false };
     ("ermsb") => { false };
@@ -609,6 +610,7 @@ macro_rules! at_address {
     )* };
 }
 at_address!(llvm_x86_sse2_clflush *const u8, "clflush [{}]"
+    llvm_x86_clflushopt *const u8, "clflushopt [{}]"
     llvm_x86_sse_ldmxcsr *const i8, "ldmxcsr [{}]"
     llvm_x86_sse_stmxcsr *mut i8, "stmxcsr [{}]"
     llvm_x86_fxsave *mut u8, "fxsave [{}]"
@@ -820,6 +822,27 @@ vector!(llvm_x86_sse2_cvtpd2dq __m128d, i32x4, xmm_reg "cvtpd2dq {}, {}"
     llvm_x86_sse2_cvttsd2si __m128d, i32, reg "cvttsd2si {:e}, {}"
     llvm_x86_sse2_cvtsd2si64 __m128d, i64, reg "cvtsd2si {:r}, {}"
     llvm_x86_sse2_cvttsd2si64 __m128d, i64, reg "cvttsd2si {:r}, {}");
+macro_rules! by_lanes {
+    ($($name:ident $vector:ty, $register:ident $text:literal)*) => { $(
+        #[inline(always)]
+        unsafe fn $name(a: $vector, by: $vector) -> $vector {
+            let made: $vector;
+            asm!($text, out($register) made, in($register) a, in($register) by,
+                 options(pure, nomem, nostack, preserves_flags));
+            made
+        }
+    )* };
+}
+by_lanes!(llvm_x86_avx2_psllv_d i32x4, xmm_reg "vpsllvd {}, {}, {}"
+    llvm_x86_avx2_psllv_d_256 i32x8, ymm_reg "vpsllvd {}, {}, {}"
+    llvm_x86_avx2_psllv_q i64x2, xmm_reg "vpsllvq {}, {}, {}"
+    llvm_x86_avx2_psllv_q_256 i64x4, ymm_reg "vpsllvq {}, {}, {}"
+    llvm_x86_avx2_psrlv_d i32x4, xmm_reg "vpsrlvd {}, {}, {}"
+    llvm_x86_avx2_psrlv_d_256 i32x8, ymm_reg "vpsrlvd {}, {}, {}"
+    llvm_x86_avx2_psrlv_q i64x2, xmm_reg "vpsrlvq {}, {}, {}"
+    llvm_x86_avx2_psrlv_q_256 i64x4, ymm_reg "vpsrlvq {}, {}, {}"
+    llvm_x86_avx2_psrav_d i32x4, xmm_reg "vpsravd {}, {}, {}"
+    llvm_x86_avx2_psrav_d_256 i32x8, ymm_reg "vpsravd {}, {}, {}");
 #[inline(always)]
 unsafe fn llvm_x86_sse_rcp_ss(mut a: __m128) -> __m128 {
     asm!("rcpss {0}, {0}", inout(xmm_reg) a, options(pure, nomem, nostack, preserves_flags));
@@ -949,7 +972,7 @@ unsafe fn llvm_x86_xabort<const CODE: i8>() {
     asm!("xabort {}", const CODE as u8, options(nostack));
 }
 #[inline(always)]
-unsafe fn llvm_prefetch(p: *const i8, writes: i32, near: i32, _data: i32) {
+unsafe fn llvm_prefetch_p0(p: *const i8, writes: i32, near: i32, _data: i32) {
     match (writes, near) {
         (0, 3) => asm!("prefetcht0 [{}]", in(reg) p, options(readonly, nostack, preserves_flags)),
         (0, 2) => asm!("prefetcht1 [{}]", in(reg) p, options(readonly, nostack, preserves_flags)),
@@ -985,7 +1008,13 @@ macro_rules! is_aarch64_feature_detected {
 pub mod arch {
 pub use crate::{asm, global_asm, naked_asm};
     pub use crate::is_aarch64_feature_detected;
-    pub mod aarch64 { pub unsafe fn __yield() {} }
+    pub mod aarch64 {
+        pub struct SY;
+        pub unsafe fn __yield() {}
+        pub unsafe fn __isb(_: SY) {
+            unsafe { super::asm!("isb sy", options(nostack, preserves_flags)) }
+        }
+    }
 }
 )rust";
 

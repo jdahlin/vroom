@@ -42,6 +42,20 @@ same! {
     PLAIN_ITEM, "#[inline] fn plain(a: u8) -> u8 { a }";
 }
 
+/* ... and is not shown the derives before it, which are of what it makes */
+#[derive(Clone, Copy)]
+#[described(derived)]
+#[derive(PartialEq)]
+struct Later(u8);
+same! {
+    LATER_GIVEN, "derived";
+    LATER_ITEM, "#[derive(PartialEq)] struct Later(u8);";
+}
+const fn is_copied<T: Copy + PartialEq>(_: &T) -> bool {
+    true
+}
+const _: () = assert!(is_copied(&Later(1)));
+
 /* a derive is given what #[cfg] leaves, an attribute the item as it is */
 #[derive(Clone, Described)]
 #[cfg_attr(true, note(whole))]

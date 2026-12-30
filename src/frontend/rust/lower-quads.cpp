@@ -25,7 +25,7 @@ static constexpr auto quad_functions = std::to_array<QuadRow>({
     {.name = "ceilf128", .function = "__quad_ceiling"},
     {.name = "truncf128", .function = "__quad_truncated"},
     {.name = "roundf128", .function = "__quad_nearest"},
-    {.name = "round_ties_even_f128", .function = "__quad_nearest_even"},
+    {.name = "round_ties_evenf128", .function = "__quad_nearest_even"},
     {.name = "copysignf128", .function = "__quad_signed"},
 });
 

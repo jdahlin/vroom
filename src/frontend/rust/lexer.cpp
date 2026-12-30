@@ -279,6 +279,8 @@ class Lexer
        behind it yet */
     Location documented;
     uint32_t in_macro = 0; /* the delimiters open since a macro's first */
+    bool has_parameters =
+        false; /* ... which is `macro name(`: a body follows */
     OwnedArray<Token> &out;
     const Tokenizing &how;
     OwnedArray<uint8_t> bytes;
@@ -384,6 +386,7 @@ void Lexer::follow_macro(const Token &t)
     case TokenKind::RightBracket:
         if (in_macro)
             in_macro--;
+        has_parameters = has_parameters && t.kind != TokenKind::RightBrace;
         return;
     default:
         return;
@@ -398,6 +401,11 @@ void Lexer::follow_macro(const Token &t)
         is_definition =
             word.kind == TokenKind::Not || unit.is_named(word.name, "macro");
     }
+    if (is_definition && !in_macro)
+        has_parameters = t.kind == TokenKind::LeftParenthesis;
+    else if (!in_macro && has_parameters)
+        is_definition =
+            before && out[before - 1].kind == TokenKind::RightParenthesis;
     if (in_macro || is_call || is_definition)
         in_macro++;
 }
@@ -442,7 +450,12 @@ void Lexer::word(Token &made)
 {
     /* r#name: an identifier though it spells a keyword */
     bool raw = text[at] == 'r' && next() == '#' && is_name_start(next(2));
-    if (raw)
+    /* k#name: a keyword, whatever it spells (forced_keywords); one that is none
+       keeps its k# */
+    const bool is_forced = has_prefixes() && text[at] == 'k' && next() == '#' &&
+                           is_name_start(next(2));
+    const uint32_t first = at;
+    if (raw || is_forced)
         at += 2;
     uint32_t start = at;
     while (at_name_part())
@@ -466,6 +479,10 @@ void Lexer::word(Token &made)
     if (keyword < keyword_count)
         made.kind = static_cast<TokenKind>(
             static_cast<uint32_t>(TokenKind::As) + keyword);
+    else if (is_forced)
+        made.name = unit.intern(text + first, at - first);
+    if (is_forced)
+        unit.forced_keywords.push_back({.at = base + first});
 }
 
 /* reference.tokens.literal: the digits at `at`, and the _ between them; whether

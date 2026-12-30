@@ -77,6 +77,7 @@ static constexpr auto x86_features = std::to_array<FeatureRow>({
     {.name = "avxifma", .on = "avx2"},
     {.name = "avxneconvert", .on = "avx2"},
     {.name = "rtm"},
+    {.name = "clflushopt"},
 });
 
 /* ....aarch64: the code generator is not told of them */

@@ -1,10 +1,10 @@
 /* rust-run-needs: newer std */
 /* rust-run-edition: 2024 */
 /* forms of the unstable features never_patterns, closure_lifetime_binder,
-   unsafe_binders, mut_ref, min_generic_const_args, generic_const_items,
+   unsafe_binders, mut_ref, gca_min_const_items, generic_const_items,
    try_blocks_heterogeneous, impl_restriction and non_lifetime_binders */
 #![feature(never_patterns, closure_lifetime_binder, unsafe_binders, mut_ref)]
-#![feature(min_generic_const_args, generic_const_items, impl_restriction)]
+#![feature(gca_min_const_items, generic_const_items, impl_restriction)]
 #![feature(try_blocks, try_blocks_heterogeneous, non_lifetime_binders)]
 #![feature(exhaustive_patterns)]
 #![allow(incomplete_features, dead_code, unused)]
@@ -31,15 +31,16 @@ fn value_of(r: Result<u8, Void>) -> u8 {
 }
 
 pub impl(crate) trait Sized2 {
-    type const SIZE: usize;
+    #[rustc_always_gca]
+    const SIZE: usize;
     const DOUBLE: usize = 2
     where
         Self: Copy;
 }
 impl Sized2 for u16 {
-    type const SIZE: usize = 2;
+    const SIZE: usize = core::gca!(2);
 }
-type const FOUR: usize = 4;
+const FOUR: usize = core::gca!(4);
 
 fn accepts() where for<T> T: {}
 

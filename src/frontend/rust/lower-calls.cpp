@@ -1198,6 +1198,23 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::SquareRoot:
         return square_root(program.signature_of(definition).result,
                            arguments[0]);
+    case Intrinsic::OfFloat: {
+        std::string_view name{
+            unit.text_of(definition->function->name),
+            static_cast<size_t>(unit.length_of(definition->function->name))};
+        if (name == "powf")
+            name = "pow";
+        const char *of = "f64";
+        if (t == types.f16)
+            of = "f16";
+        else if (t == types.f32)
+            of = "f32";
+        else if (t == types.f128)
+            of = "f128";
+        return call_prelude(
+            unit.pool.text(name.data(), name.size(), of, strlen(of), ""),
+            arguments, into);
+    }
     case Intrinsic::OfQuad:
         return call_prelude(
             quad_function({unit.text_of(definition->function->name),
@@ -1223,8 +1240,11 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
             return anything(to, into);
         return load(to, spill(t, arguments[0]));
     }
-    case Intrinsic::FunctionAddress:
-        return arguments[0];
+    case Intrinsic::SameBytes: {
+        const SignatureTypes signature = program.lowered_signature(definition);
+        return load(signature.result,
+                    spill(signature.parameters[0], arguments[0]));
+    }
     case Intrinsic::Transmute: {
         Type *to = definition->arguments[1];
         if (program.layout_of(to).size != layout.size) {
@@ -1371,7 +1391,7 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::TypeNumber: {
         const Value number = b.integer(
             vir::Type::I64, std::bit_cast<int64_t>(type_number(program, t)));
-        /* (1.97's is a struct of 128 bits) */
+        /* (1.101's is a struct of 128 bits) */
         if (!signature_types.result->is(Type::Kind::Adt))
             return number;
         if (!into.id)

@@ -32,7 +32,8 @@
 # compiles core's files (doc/PLAN-rust.md): the pinned tarball, checked the
 # same way, as the sysroot work/rust-src/rust-src-$RUST_REL/rust-src, with the
 # three crates that std uses (at the versions its Cargo.lock names) in vendor/
-# there.
+# there; and that of $RUST_NEWER, the release that the front end follows, which
+# has its crates with it.
 #
 # emscripten and node are the WebAssembly targets' test runtime
 # (doc/PLAN-wasm.md W3; `vtest SUITE --target wasm32|wasm64`), not suites:
@@ -66,6 +67,9 @@ RUST_SHA256=474a0fd0c1da720eb9fa701c73ced702a7599eb265333a18c1b25feeb9566f8e
 RUST_CRATES='hashbrown 0.9.0 00d63df3d41950fb462ed38308eea019113ad1508da725bbedcd0fa5a85ef5f7
 libc 0.2.79 2448f6066e80e3bfc792e9c98bf705b4b0fc6e8ef5b43e5889aff0eaa9c58743
 cfg-if 0.1.10 4785bdd1c96b2a846b2bd7cc02e86b6b3dbf14e7e53446c4f54c92a361040822'
+
+RUST_NEWER=1.101.0
+RUST_NEWER_SHA256=3b07a7dead424a5f21ed8a09e5b6547180db934f1236b89ad3cd72a2df677256
 
 # The release whose libc++abi and libunwind speak the protocol of the reference compiler's (clang 23)
 # -fwasm-exceptions code: _Unwind_CallPersonality, which 6.0.6 and later replace.
@@ -207,12 +211,17 @@ if [ "$*" = rust-src ]; then
       mv "$d/$1.part" "$d/$1"
     fi
   }
-  if [ ! -f "$d/$n/rust-src/lib/rustlib/src/rust/library/core/src/lib.rs" ]; then
-    fetch_rust "$n.tar.gz" "https://static.rust-lang.org/dist/$n.tar.gz" "$RUST_SHA256"
+  # $1 the release, $2 how its archive is compressed, $3 the archive's SHA-256
+  fetch_library() {
+    n="rust-src-$1"
+    [ -f "$d/$n/rust-src/lib/rustlib/src/rust/library/core/src/lib.rs" ] && return
+    fetch_rust "$n.tar.$2" "https://static.rust-lang.org/dist/$n.tar.$2" "$3"
     rm -rf "$d/$n.tmp" && mkdir "$d/$n.tmp"
-    tar -xzf "$d/$n.tar.gz" -C "$d/$n.tmp"
+    tar -xf "$d/$n.tar.$2" -C "$d/$n.tmp"
     mv "$d/$n.tmp/$n" "$d/$n" && rmdir "$d/$n.tmp"
-  fi
+  }
+  fetch_library "$RUST_NEWER" xz "$RUST_NEWER_SHA256"
+  fetch_library "$RUST_REL" gz "$RUST_SHA256"
   v="$d/$n/rust-src/lib/rustlib/src/rust/vendor"
   mkdir -p "$v"
   echo "$RUST_CRATES" | while read -r crate version sha; do
@@ -222,6 +231,7 @@ if [ "$*" = rust-src ]; then
     mv "$v/$crate-$version" "$v/$crate"
   done
   echo "rust-src $RUST_REL: $d/$n/rust-src"
+  echo "rust-src $RUST_NEWER: $d/rust-src-$RUST_NEWER/rust-src"
   exit 0
 fi
 

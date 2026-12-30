@@ -30,16 +30,17 @@ namespace rust
 struct Sources {
     bool has_core = false; /* and alloc */
     bool has_standard = false;
-    bool is_newer = false; /* 1.97's, not 1.49's */
+    bool is_newer = false; /* 1.101's, not 1.49's */
     /* where `library/core` and the like are, ended by a slash */
     const char *directory = "";
+    std::string_view lock; /* the newer one's Cargo.lock */
 };
 
 /* the crates that std is made of, beside core and alloc: rust-src leaves them
    out (src/scripts/fetch-testsuites.sh rust-src) */
 struct Vendored {
     const char *name;
-    std::string_view path;
+    std::string_view path; /* `*`: the version that Cargo.lock has */
     uint32_t edition = 2018;
     const char *needs = nullptr; /* another one that is read on demand */
 };
@@ -52,10 +53,10 @@ static constexpr auto vendored = std::to_array<Vendored>({
 static constexpr const char *unwinding = "panic_unwind";
 static constexpr auto newer_vendored = std::to_array<Vendored>({
     {.name = "libc",
-     .path = "library/vendor/libc-0.2.185/src/lib.rs",
+     .path = "library/vendor/libc-*/src/lib.rs",
      .edition = 2021},
     {.name = "hashbrown",
-     .path = "library/vendor/hashbrown-0.17.1/src/lib.rs",
+     .path = "library/vendor/hashbrown-*/src/lib.rs",
      .edition = 2024},
     {.name = "unwind", .path = "library/unwind/src/lib.rs", .edition = 2021},
     {.name = unwinding,
@@ -69,14 +70,14 @@ static constexpr Vendored aborting = {.name = "panic_abort",
 /* those that are read if the program names them */
 static constexpr auto on_demand = std::to_array<Vendored>({
     {.name = "getopts",
-     .path = "library/vendor/getopts-0.2.24/src/lib.rs",
+     .path = "library/vendor/getopts-*/src/lib.rs",
      .edition = 2021},
     {.name = "test",
      .path = "library/test/src/lib.rs",
      .edition = 2024,
      .needs = "getopts"},
     {.name = "rustc_literal_escaper",
-     .path = "library/vendor/rustc-literal-escaper-0.0.7/src/lib.rs",
+     .path = "library/vendor/rustc-literal-escaper-*/src/lib.rs",
      .edition = 2021},
     {.name = "proc_macro",
      .path = "library/proc_macro/src/lib.rs",
@@ -98,6 +99,47 @@ static const char *file_of(Unit &unit, const Sources &sources,
                           path.data(), path.size(), "");
 }
 
+/* what sources.lock says behind `version = ` of the package */
+static std::string_view version_of(const Sources &sources,
+                                   std::string_view package)
+{
+    constexpr std::string_view of_name = "name = \"",
+                               of_version = "\"\nversion = \"";
+    std::string_view rest = sources.lock;
+    size_t at = 0;
+    while ((at = rest.find(of_name)) != std::string_view::npos) {
+        rest.remove_prefix(at + of_name.size());
+        if (!rest.starts_with(package))
+            continue;
+        rest.remove_prefix(package.size());
+        if (!rest.starts_with(of_version))
+            continue;
+        rest.remove_prefix(of_version.size());
+        return {rest.data(), rest.find('"')};
+    }
+    return {};
+}
+
+static const char *file_of(Unit &unit, const Sources &sources,
+                           const Vendored &crate)
+{
+    const size_t star = crate.path.find('*');
+    if (star == std::string_view::npos)
+        return file_of(unit, sources, crate.path);
+    /* (library/vendor/NAME-*) */
+    std::string_view before{crate.path.data(), star}, behind = crate.path;
+    behind.remove_prefix(star + 1);
+    std::string_view package = before;
+    package.remove_prefix(before.rfind('/') + 1);
+    package.remove_suffix(1);
+    const std::string_view version = version_of(sources, package);
+    const std::string_view path = unit.pool.text(
+        before.data(), before.size(), version.data(), version.size(), "");
+    return file_of(unit, sources,
+                   unit.pool.text(path.data(), path.size(), behind.data(),
+                                  behind.size(), ""));
+}
+
 static Sources find_library(Unit &unit, const CompileOptions &options)
 {
     constexpr std::string_view directory = "/lib/rustlib/src/rust/";
@@ -111,9 +153,13 @@ static Sources find_library(Unit &unit, const CompileOptions &options)
     found.is_newer =
         unit.is_readable(file_of(unit, found, "library/core/src/range.rs"));
     found.has_standard = found.has_core;
+    uint32_t lock = 0;
+    if (found.is_newer &&
+        unit.load(file_of(unit, found, "library/Cargo.lock"), lock))
+        found.lock = {unit.sources[lock].text, unit.sources[lock].length};
     for (const Vendored &crate : crates_of(found))
-        found.has_standard = found.has_standard &&
-                             unit.is_readable(file_of(unit, found, crate.path));
+        found.has_standard =
+            found.has_standard && unit.is_readable(file_of(unit, found, crate));
     return found;
 }
 
@@ -140,6 +186,15 @@ static void define_crate(Unit &unit, Module *among, const char *name,
     unit.define(among, unit.intern(name))->submodule = root;
 }
 
+/* the k#fn that the crate's text has */
+static void gate_keywords(Unit &unit, const Module &crate)
+{
+    for (const Location at : unit.forced_keywords)
+        unit.gate(crate, at, "forced_keywords",
+                  "forced keywords are experimental");
+    unit.forced_keywords.clear();
+}
+
 static bool parse_file(Unit &unit, const CompileOptions &options,
                        const char *path, Module *root, uint32_t &source)
 {
@@ -148,6 +203,7 @@ static bool parse_file(Unit &unit, const CompileOptions &options,
         return false;
     }
     parse_crate(unit, source, root);
+    gate_keywords(unit, *root);
     return true;
 }
 
@@ -204,8 +260,8 @@ static bool read_library(Unit &unit, const CompileOptions &options,
                 crate = aborting;
             Module *root = library_crate(unit, crate.edition);
             define_crate(unit, unit.library_externs, crate.name, root);
-            if (!parse_file(unit, options, file_of(unit, sources, crate.path),
-                            root, source))
+            if (!parse_file(unit, options, file_of(unit, sources, crate), root,
+                            source))
                 return false;
         }
     const StandardSource standard =
@@ -233,11 +289,12 @@ Module *crate_on_demand(Unit &unit, Name name)
         return nullptr;
     if (wanted->needs && !crate_on_demand(unit, unit.intern(wanted->needs)))
         return nullptr;
-    const Sources sources{.directory = unit.library_directory};
+    const Sources sources{.directory = unit.library_directory,
+                          .lock = unit.library_lock};
     Module *root = library_crate(unit, wanted->edition);
     define_crate(unit, unit.library_externs, wanted->name, root);
     uint32_t source = 0;
-    if (!unit.load(file_of(unit, sources, wanted->path), source))
+    if (!unit.load(file_of(unit, sources, *wanted), source))
         return nullptr;
     parse_crate(unit, source, root);
     const SourceText &last = unit.sources[unit.sources.size() - 1];
@@ -678,8 +735,10 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     unit.has_newer_library = sources.is_newer;
     unit.unwinds =
         sources.is_newer && sources.has_standard && !options.panic_aborts;
-    if (unit.has_newer_library)
+    if (unit.has_newer_library) {
         unit.library_directory = sources.directory;
+        unit.library_lock = sources.lock;
+    }
     const std::string_view text =
         prelude_source(unit.pool, sources.has_core, sources.is_newer);
     parse_crate(unit, unit.add_source(path, text.data(), text.size()),
@@ -735,7 +794,9 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     } else if (options.text) {
         source =
             unit.add_source(options.path, options.text, options.text_length);
+        unit.forced_keywords.clear();
         parse_crate(unit, source, unit.root);
+        gate_keywords(unit, *unit.root);
     } else if (!parse_file(unit, options, options.path, unit.root, source)) {
         return false;
     }

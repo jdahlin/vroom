@@ -1,13 +1,13 @@
-// min_generic_const_args: a type's constant is part of it, or is in a `const {}`
-#![feature(min_generic_const_args, adt_const_params)]
+// gca_macroless_args: a type's constant is part of it, or is in a `const {}`
+#![feature(gca_min_const_items, gca_macroless_args, adt_const_params)]
 #![allow(incomplete_features)]
 
 struct Sized<const N: usize>;
 struct Pair<const P: (u8, bool)>;
 
-type const THREE: usize = 3;
-type const WRONG: usize = 1_i32;
-type const COMPLEX: usize = 1 + 2;
+const THREE: usize = core::gca!(3);
+const WRONG: usize = core::gca!(1_i32);
+const COMPLEX: usize = core::gca!(1 + 2);
 
 type A = Sized<THREE>;
 type B = Sized<{ 1 + 1 }>;

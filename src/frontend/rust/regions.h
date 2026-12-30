@@ -167,6 +167,11 @@ class RegionTable
     /* syntax, which is known to be `actual` */
     RegionType convert(const TypeSyntax &syntax, Type *actual,
                        const RegionScope &in);
+    /* ... an argument of a trait: which is it for */
+    RegionType convert_argument(const Trait &of, uint32_t which,
+                                const OwnedArray<uint32_t> &lifetimes,
+                                const TypeSyntax &syntax, Type *actual,
+                                const RegionScope &in);
     /* ... the i-th field of of's variant v, which is a t */
     RegionType field(const RegionType &of, const Variant &v, uint32_t i,
                      Type *t);
@@ -287,6 +292,7 @@ class RegionTable
                    OwnedArray<uint32_t> &out);
     bool fill_object(const TypeSyntax &s, Type *actual, const RegionScope &in,
                      OwnedArray<uint32_t> &out);
+    bool is_endless(const Trait &of, uint32_t nested) const;
     uint32_t bound_of_trait(const Trait &of, const TypeSyntax &s,
                             const RegionScope &in);
     uint32_t object_of(const Generics &all, uint32_t which, const uint32_t *own,

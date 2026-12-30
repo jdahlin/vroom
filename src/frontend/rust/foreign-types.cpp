@@ -271,6 +271,10 @@ ForeignTypes::Answer ForeignTypes::type(Type *t)
     for (const Type *before : seen)
         if (before == t)
             return Answer::Safe;
+    /* (struct A<T> { a: *const A<A<T>> } has no end) */
+    constexpr uint32_t most = 500;
+    if (seen.size() == most)
+        return Answer::Safe;
     seen.push_back(t);
     switch (t->kind) {
     case Type::Kind::Character:

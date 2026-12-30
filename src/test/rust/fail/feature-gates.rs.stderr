@@ -4,7 +4,7 @@ feature-gates.rs:48:18: error: the precise format of `Fn`-family traits' type pa
 feature-gates.rs:8:3: error: use of an internal attribute [E0658]
     8 | #[rustc_dummy]
       |   ^
-feature-gates.rs:11:3: error: stability attributes may not be used outside of the standard library [E0734]
+feature-gates.rs:11:3: error: stability attributes may not be used outside of the standard library [E0658]
    11 | #[unstable(feature = "a", issue = "none")]
       |   ^
 feature-gates.rs:18:10: error: associated type defaults are unstable [E0658]
@@ -16,9 +16,9 @@ feature-gates.rs:19:5: error: `final` on trait functions is experimental [E0658]
 feature-gates.rs:22:1: error: const trait impls are experimental [E0658]
    22 | const trait Called {
       | ^
-feature-gates.rs:28:6: error: const trait impls are experimental [E0658]
-   28 | impl const Called for S {
-      |      ^
+feature-gates.rs:28:12: error: const trait impls are experimental [E0658]
+   28 | const impl Called for S {
+      |            ^
 feature-gates.rs:32:6: error: negative impls are experimental [E0658]
    32 | impl !Send for S {}
       |      ^
@@ -40,30 +40,27 @@ feature-gates.rs:43:5: error: extern types are experimental [E0658]
 feature-gates.rs:46:8: error: the extern "rust-call" ABI is experimental and subject to change [E0658]
    46 | extern "rust-call" fn convention(_: ()) {}
       |        ^
-feature-gates.rs:50:16: error: the `!` type is experimental [E0658]
-   50 | fn never(_: fn(!)) {}
-      |                ^
-feature-gates.rs:83:5: error: attributes in `where` clause are unstable [E0658]
-   83 |     #[cfg(true)]
+feature-gates.rs:81:5: error: attributes in `where` clause are unstable [E0658]
+   81 |     #[cfg(true)]
       |     ^
-feature-gates.rs:91:9: error: meta-variable expressions are unstable [E0658]
-   91 |         ${count($e)}
+feature-gates.rs:89:9: error: meta-variable expressions are unstable [E0658]
+   89 |         ${count($e)}
       |         ^
-feature-gates.rs:57:13: error: attributes on expressions are experimental [E0658]
-   57 |     let _ = #[allow(unused)]
+feature-gates.rs:55:13: error: attributes on expressions are experimental [E0658]
+   55 |     let _ = #[allow(unused)]
       |             ^
-feature-gates.rs:61:7: error: postfix match is experimental [E0658]
-   61 |     v.match {
+feature-gates.rs:59:7: error: postfix match is experimental [E0658]
+   59 |     v.match {
       |       ^
-feature-gates.rs:64:13: error: `for<...>` binders for closures are experimental [E0658]
-   64 |     let _ = for<'a> |x: &'a u8| -> u8 { *x };
+feature-gates.rs:62:13: error: `for<...>` binders for closures are experimental [E0658]
+   62 |     let _ = for<'a> |x: &'a u8| -> u8 { *x };
       |             ^
-feature-gates.rs:65:5: error: `super let` is experimental [E0658]
-   65 |     super let x = 5;
+feature-gates.rs:63:5: error: `super let` is experimental [E0658]
+   63 |     super let x = 5;
       |     ^
-feature-gates.rs:69:5: error: `become` expression is experimental [E0658]
-   69 |     become internal();
+feature-gates.rs:67:5: error: `become` expression is experimental [E0658]
+   67 |     become internal();
       |     ^
-feature-gates.rs:73:9: error: mutable by-reference bindings are experimental [E0658]
-   73 |     let mut ref x = 5;
+feature-gates.rs:71:9: error: mutable by-reference bindings are experimental [E0658]
+   71 |     let mut ref x = 5;
       |         ^

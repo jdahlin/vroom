@@ -25,7 +25,7 @@ const trait Called {
 
 struct S;
 
-impl const Called for S {
+const impl Called for S {
     fn f(&self) {}
 }
 
@@ -46,8 +46,6 @@ unsafe extern "C" {
 extern "rust-call" fn convention(_: ()) {}
 
 fn takes(f: impl Fn<(u8,)>) {}
-
-fn never(_: fn(!)) {}
 
 fn returns_never() -> ! {
     loop {}

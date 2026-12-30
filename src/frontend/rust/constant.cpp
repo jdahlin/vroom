@@ -888,16 +888,15 @@ Type *Program::repeat_of(Expression &e, const Environment &asked)
     return types.unknown();
 }
 
-/* rustc's direct constants (min_generic_const_args): what a type's constant is
+/* rustc's direct constants (gca_min_const_items): what a type's constant is
    made of is part of the type, not the value of a body, but for a `const {}` */
-bool Program::is_direct(const Expression &e, const Module *in) const
+bool Program::is_direct(const Expression &e)
 {
     const Expression *whole = &e;
     while (whole->kind == Expression::Kind::Block &&
            whole->block->statements.empty() && whole->block->tail)
         whole = whole->block->tail;
-    return !e.written.empty() && whole->kind != Expression::Kind::Constant &&
-           in && unit.has_feature(*in->root(), "min_generic_const_args");
+    return whole->is_of_type;
 }
 
 /* e says no other type than `of`; reported otherwise */
@@ -907,7 +906,7 @@ bool Program::is_stated_as(const Expression &e, Type *of, const Environment &in)
     if (!stated || stated == of || stated->is(Type::Kind::Never))
         return true;
     Spelled wanted(types, of), given(types, stated);
-    if (is_direct(e, in.module))
+    if (is_direct(e))
         unit.error(e.at, nullptr, "the constant is not of type `%s`",
                    wanted.c_str());
     else
@@ -978,9 +977,9 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
     const Module &root = *where->root();
     const bool sees_none = !root.has_generic_constants ||
                            (named->kind == Expression::Kind::Constant &&
-                            unit.has_feature(root, "min_generic_const_args") &&
+                            unit.has_feature(root, "gca_min_const_items") &&
                             !unit.has_feature(root, "generic_const_exprs") &&
-                            !unit.has_feature(root, "generic_const_args"));
+                            !unit.has_feature(root, "gca_const_items"));
     if (sees_none) {
         if (is_generic(e, in, false)) {
             unit.error(e.at, nullptr,

@@ -75,14 +75,82 @@ bool Parser::item_attribute(Attributes &given)
     return true;
 }
 
+/* the name of the struct, enum or union that is an item of the tokens, and
+   where it begins, behind its attributes */
+struct TypeItem {
+    Name name;
+    uint32_t begins = 0;
+};
+
+/* the next one from `at` on, which it goes past */
+static TypeItem next_type(const Unit &unit, const List<Token> &of, uint32_t &at)
+{
+    uint32_t nested = 0, visible = 0;
+    bool is_visible = false;
+    for (; at < of.count; at++) {
+        const Token &t = of[at];
+        if (opens(t.kind))
+            nested++;
+        else if (closes(t.kind) && nested)
+            nested--;
+        else if (nested)
+            continue;
+        if (t.kind == TokenKind::Pub) {
+            is_visible = true;
+            visible = at;
+            continue;
+        }
+        const bool is_type =
+            t.kind == TokenKind::Struct || t.kind == TokenKind::Enum ||
+            (t.kind == TokenKind::Identifier && unit.is_named(t.name, "union"));
+        if (!nested && is_type && at + 1 < of.count &&
+            of[at + 1].kind == TokenKind::Identifier) {
+            TypeItem found{.name = of[at + 1].name, .begins = at};
+            if (is_visible)
+                found.begins = visible;
+            at += 2;
+            return found;
+        }
+        if (t.kind == TokenKind::Semicolon || t.kind == TokenKind::RightBrace)
+            is_visible = false;
+    }
+    return {};
+}
+
+/* what derives is expanded before the macros behind it, which are not shown it.
+   Here it is put back on the type that the macro made of the item */
+void Parser::restore_derives(const List<Token> &item, const List<Token> &given,
+                             OwnedArray<Token> &made)
+{
+    /* (the delimiter that begins a call is not closed) */
+    uint32_t at = 1;
+    const TypeItem of = next_type(unit, item, at);
+    if (!of.name || given.empty())
+        return;
+    const List<Token> all = unit.pool.list(made);
+    at = 0;
+    TypeItem found = next_type(unit, all, at);
+    while (found.name && found.name != of.name)
+        found = next_type(unit, all, at);
+    if (!found.name)
+        return;
+    made.clear();
+    for (uint32_t i = 0; i < all.count; i++) {
+        if (i == found.begins)
+            for (const Token &t : given)
+                made.push_back(t);
+        made.push_back(all[i]);
+    }
+}
+
 /* at an item with an attribute that is a macro's, or behind one that derives
    by it: at the first token the call becomes.  outside: what follows the
    item.  false: it cannot be expanded, which is reported */
 bool Parser::enter_attribute(const Attributes &given, const AttributeMacro &by,
                              Stream &outside)
 {
-    const bool derives = by.use == MacroRule::Use::Derive;
-    if (!derives) {
+    const bool is_derive = by.use == MacroRule::Use::Derive;
+    if (!is_derive) {
         const bool was_matching = matching;
         matching = true;
         skip_item();
@@ -93,7 +161,7 @@ bool Parser::enter_attribute(const Attributes &given, const AttributeMacro &by,
     delimiter.at = by.at;
     delimiter.kind = TokenKind::LeftParenthesis;
     call.push_back(delimiter); /* (expand_rules() begins behind one) */
-    if (!derives) {
+    if (!is_derive) {
         call.push_back(delimiter);
         for (const Token &t : by.arguments)
             call.push_back(t);
@@ -103,7 +171,11 @@ bool Parser::enter_attribute(const Attributes &given, const AttributeMacro &by,
     outside = here();
     const uint32_t end = position;
     go_to(given.begins);
+    OwnedArray<Token> before;
+    if (!is_derive)
+        derives_before = &before;
     configure(end, by, call);
+    derives_before = nullptr;
     go_back(outside);
     delimiter.kind = TokenKind::End;
     call.push_back(delimiter);
@@ -114,6 +186,7 @@ bool Parser::enter_attribute(const Attributes &given, const AttributeMacro &by,
         go_back(outside);
         return false;
     }
+    restore_derives(tokens, unit.pool.list(before), made);
     tokens = unit.pool.list(made);
     go_to(0);
     nest();

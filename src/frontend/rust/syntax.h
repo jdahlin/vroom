@@ -417,7 +417,7 @@ struct TypeSyntax {
         Object, /* dyn A + B: bounds */
         Inferred,
         Constant, /* a const generic's argument that is no path: length */
-        Field,    /* core's `builtin # field_of(T, a)`: the type of a field */
+        Field,    /* core's `k#field_of(T, a)`: the type of a field */
         Primitive /* `use u32;`: the language's, whatever has its name */
     };
     Kind kind = Kind::Inferred;
@@ -934,6 +934,7 @@ struct Expression {
     Type *known = nullptr;
     bool is_complex =
         false; /* a type's constant: require_direct() refused it */
+    bool is_of_type = false; /* gca!'s: a direct constant */
     /* a type's constant: how it is written */
     List<Token> written;
 
@@ -1086,6 +1087,8 @@ struct Function {
     bool must_use = false;      /* #[must_use] */
     bool is_live = false;       /* it is used somewhere (dead-code.cpp) */
     bool never_panics = false; /* #[rustc_nounwind]: a panic ends the process */
+    /* #[rustc_comptime]: only what is evaluated by the compiler calls it */
+    bool is_compile_time = false;
     /* #[rustc_do_not_const_check]: it calls what a constant may not */
     bool is_unchecked = false;
     /* a panic goes from it to its caller */
@@ -1266,7 +1269,7 @@ struct Constant {
     Name name;
     Location at;
     bool is_block = false;   /* const { } among items */
-    bool is_of_type = false; /* `type const` */
+    bool is_of_type = false; /* #[rustc_always_gca], = gca!(...) */
     bool is_static = false, is_mutable = false, is_external = false;
     bool is_safe = false; /* `safe static`, in an `unsafe extern` */
     /* an external one whose value is the address of what has its name */
@@ -1327,6 +1330,7 @@ enum class Marker : uint8_t {
     Copy,
     Callable,      /* Fn, FnMut, FnOnce */
     AsyncCallable, /* AsyncFn, AsyncFnMut, AsyncFnOnce */
+    Reflected,     /* TryAsDynCompatible */
     Tuple,
     Unsize,
     Field, /* core::field::Field */
@@ -1364,9 +1368,10 @@ struct Trait {
     Trait *stands_for = nullptr; /* the library's (Module::has_own_core) */
     bool must_use = false;       /* #[must_use] */
     bool must_not_suspend = false;
-    bool may_overlap = false;   /* #[marker]: a type may have several impls */
-    bool is_built_in = false;   /* only the compiler says what has it */
-    bool is_incoherent = false; /* its impls may not all be there */
+    bool may_overlap = false;    /* #[marker]: a type may have several impls */
+    bool is_built_in = false;    /* only the compiler says what has it */
+    bool is_fundamental = false; /* what has it says so for good */
+    bool is_incoherent = false;  /* its impls may not all be there */
     /* that it is open which of two impls is meant has been reported */
     bool is_twin_refused = false;
     /* one of its impls is general (Impl::is_default) */
@@ -1382,6 +1387,7 @@ struct Trait {
 
 struct Impl {
     Location at;
+    bool is_compile_time = false; /* its functions are */
     Generics generics;
     TypeSyntax *self_type = nullptr;
     Path *trait_path = nullptr;

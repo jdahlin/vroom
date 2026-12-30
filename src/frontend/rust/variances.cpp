@@ -417,7 +417,8 @@ static void add_constrained(Unit &unit, const Generics &all,
    generic_const_exprs a constant in it is of all of them) */
 void check_alias_used(Unit &unit, const Alias &a)
 {
-    if (a.module->root()->has_generic_constants || a.generics.is_wrong)
+    if (a.module->root()->has_generic_constants || a.generics.is_wrong ||
+        unit.has_feature(*a.module->root(), "checked_type_aliases"))
         return;
     List<uint8_t> written = none_used(unit, a.generics);
     VarianceWalk walk(unit, a.generics, written);

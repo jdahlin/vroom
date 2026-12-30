@@ -21,7 +21,9 @@ enum class Intrinsic : uint8_t {
     LeadingZeros,
     TrailingZeros,
     SquareRoot,
-    OfQuad, /* one of an f128 that the prelude has: quad_function */
+    OfFloat,   /* floor<T>: the prelude has one for each T, floorf32 */
+    SameBytes, /* what is given as the result's type */
+    OfQuad,    /* one of an f128 that the prelude has: quad_function */
     SizeOf,
     AlignOf,
     Length,      /* a slice's or str's */
@@ -40,9 +42,8 @@ enum class Intrinsic : uint8_t {
     ElementPointer, /* a slice's, by its number */
     Select,         /* the call for a run, not the one for a constant */
     CompareBytes,
-    BytesEqual,      /* of two values */
-    ThreeWay,        /* an Ordering */
-    FunctionAddress, /* FnPtr::addr */
+    BytesEqual, /* of two values */
+    ThreeWay,   /* an Ordering */
     ChecksOn,
     ChecksOverflow,
     /* a panic, if a T may not be: at all, of zeros, and of bytes that are 1 */
