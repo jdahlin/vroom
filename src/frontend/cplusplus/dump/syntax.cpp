@@ -5,6 +5,8 @@
  */
 module;
 
+#include <string_view>
+
 #include <array>
 #include <stddef.h>
 #include <stdint.h>

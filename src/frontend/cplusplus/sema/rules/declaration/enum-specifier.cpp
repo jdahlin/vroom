@@ -778,7 +778,7 @@ EnumerationDefinition::initialized(Expression analysed,
 
 bool EnumerationDefinition::is_packed() const
 {
-    if (enumeration.symbol_attributes().packed)
+    if (context.short_enumerations() || enumeration.symbol_attributes().packed)
         return true;
     auto from = Declaration(enumeration).instantiated_from();
     return from && from->symbol_attributes().packed;

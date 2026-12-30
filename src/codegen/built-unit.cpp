@@ -23,7 +23,7 @@ namespace codegen
 
 int codegen_built_unit_emit(cc::Unit *c)
 {
-    if (c->o->link_command)
+    if (c->o->link_job)
         return link_unit_emit(c);
     if (setjmp(c->bail))
         return c->errors + 1;

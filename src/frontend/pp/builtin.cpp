@@ -488,8 +488,8 @@ int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
                               p->base_file_name_length);
         break;
     case pp::PpBuiltinCounter:
-        if (p->options->nwargs && pp::warning_is_possible(p, pp::PpWarningC2y))
-            [[unlikely]]
+        if (!p->options->warnings.empty() &&
+            pp::warning_is_possible(p, pp::PpWarningC2y)) [[unlikely]]
             pp::counter_extension_warn(
                 p,
                 t->loc); /* (the kernel's __UNIQUE_ID: keep the common case one test) */

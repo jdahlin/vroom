@@ -1,5 +1,5 @@
 //% flags -ftrivial-auto-var-init=zero
-//% flags -fvir-cxx=only -fvir-verify
+//% flags -fvir-verify
 /* locals without an initializer start as zeros, on arm64 too */
 extern "C" int printf(const char *, ...);
 

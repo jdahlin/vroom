@@ -65,7 +65,7 @@ struct AllocArrays {
     uint64_t *
         uw; /* per value: its uses outside cold blocks by loop depth 0..3 (a byte each, saturating); in the upper four bytes those in blocks that run on every round of their loop */
     uint32_t *nu, *lend, *endp, *hint, *lastpos, *slot, *mark, *estamp, *dmark,
-        *wi, *wd;
+        *wi, *wd, *block_of; /* block_of: alloc_value_block */
     uint8_t *reg, *vfl, *treg, *eloc, *sdef, *epst;
     uint32_t *sst,
         *tmk; /* sst: stored on the current path when == bgen; tmk: conform's mark */
@@ -189,8 +189,13 @@ static inline bool alloc_register_may_hold(const vir::Allocator *a, uint32_t r,
 
 /* the thread's arrays, made on first use */
 AllocArrays *alloc_thread_arrays();
-/* the block holding instruction v */
-uint32_t alloc_value_block(const vir::Function *f, uint32_t v);
+/* the block holding instruction v, vir::BLOCK_NONE for a constant: a table, for the liveness sweep
+   asks it of each value live at each block */
+void alloc_value_blocks_build(vir::Allocator *a);
+static inline uint32_t alloc_value_block(const vir::Allocator *a, uint32_t v)
+{
+    return ax.block_of[v];
+}
 
 /* state.cpp */
 VFORMAT(2, 3) bool alloc_failure_set(vir::Allocator *a, const char *fmt, ...);

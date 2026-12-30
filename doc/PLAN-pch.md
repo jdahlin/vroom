@@ -1,5 +1,7 @@
 # Precompiled headers with clang's command line
 
+Open steps with an issue: [#2115](https://github.com/jdahlin/vroom/issues/2115).
+
 Status (2026-12-24): a vcc PCH is a *recipe*, not analysed state.  A use checks the
 recipe and then reads and analyses the header again, so a build with PCH works but is
 no faster.  The two things that made it faster are gone: vccd's workers (2026-12-14)
@@ -7,13 +9,14 @@ and a memory image, which never reached the tree.  Sharing a header's analysis w
 what `vbuild --shared-prefix` did, until 2026-12-25 ([PLAN-cxx-prefix.md](PLAN-cxx-prefix.md)).
 
 No test covers PCH: `src/test/pch` holds cases that no suite reads.  Either a vtest
-suite runs them or the feature goes (TODO.md, R24-32).
+suite runs them or the feature goes (#2115).
 
 clang's `.pch` format is neither read nor written.
 
 ## What exists
 
-`src/driver/pch.cpp`; options in `cmdline.cpp`; the calls in `job.cpp`.
+`src/vroom/precompiled-header.cpp`; options in `src/command/clang-options.h`; the calls in
+`src/vroom/compile.cpp`.
 
 - **Build**: `-x c-header|c++-header` or `-emit-pch`: the header is analysed
   (`-fsyntax-only`, errors fail the build), and the recipe is written to `-o`

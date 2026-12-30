@@ -1,4 +1,3 @@
-//% flags -fvir-cxx=only
 /* [stmt.goto], [stmt.dcl]/3: labels and static variables in one function,
    built directly: the static is initialized once however it is reached */
 extern "C" int printf(const char *, ...);

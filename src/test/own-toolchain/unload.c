@@ -1,4 +1,4 @@
-//% xfail kind=__cxa_finalize bug=T-own-toolchain
+//% xfail kind=__cxa_finalize bug=#2064
 //% units unload-library.cpp
 /* A shared object runs its destructors when it is closed, not at the program's end. */
 #include <dlfcn.h>

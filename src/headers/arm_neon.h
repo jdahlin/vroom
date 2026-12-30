@@ -3,6 +3,7 @@
  * written as GNU vector types plus inline asm.  Each intrinsic is a macro
  * around a statement expression so immediates stay constant expressions.
  */
+/* TODO: #2140 no floating-point vectors */
 #ifndef __VCC_ARM_NEON_H
 #define __VCC_ARM_NEON_H
 

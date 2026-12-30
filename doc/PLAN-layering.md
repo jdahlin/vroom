@@ -1,5 +1,7 @@
 # Modules in layers
 
+Open steps with an issue: [#2192](https://github.com/jdahlin/vroom/issues/2192), [#2193](https://github.com/jdahlin/vroom/issues/2193).
+
 Steps LY0-LY8; all are done but for one move of LY7 (mangling out of `lower`) and what
 LY6 names as left.  Update a step's status in the last section when it changes.
 
@@ -78,7 +80,7 @@ two differ.
 | `as` | `as/`, `arch/*/as/`, `apple-dialect-translate.cpp` | obj, a64-encoder |
 | `c` | `frontend/c/`, `include/frontend/ast.h` | lex, frontend-tables, diag, pp |
 | `codegen` | `codegen/`, `arch/*/codegen/`, `arch/*/vir/` | vir, obj, frontend-tables, a64-encoder, diag, pp, as, c |
-| `cplusplus-headers` | `include/frontend/cplusplus/`, `frontend/cplusplus/internal.cppm` | lex, frontend-tables, pp, c |
+| `cplusplus-headers` | `include/frontend/cplusplus/`, `frontend/cplusplus/internal.cppm` | lex, frontend-tables, diag, pp, c |
 | `cplusplus-lexer` | `lexer/` | those of `cplusplus-headers`, and it: so every row below |
 | `cplusplus-parser` | `parser/`, `intro/`, `ext/`, `pragmas/`, `diff/` | the lexer |
 | `sema/syntax` | `sema/syntax/` | |
@@ -132,7 +134,7 @@ Done.
 
 **LY4. C no longer calls code generation.**
 - `translation_unit_run` takes the generator as a function argument, which
-  `driver/job.cpp` passes.  The call stays at the same point, between the last
+  `vroom/compile.cpp` passes.  The call stays at the same point, between the last
   check and the end of the replay region, so no state changes lifetime.
 - What the C++ and the Rust front end asked of code generation through the AST
   builder (emit, the prebuilt functions, close) is `codegen/built-unit.cpp`, once
@@ -152,8 +154,7 @@ namespace `diag`.
   `frontend/pp/source-map.cpp` has the preprocessor's.
 - `pp::Opts` begins with `diag::Options`, so no option is stored twice.
 
-The assembler, the linker and the driver do not report through it yet: TODO.md,
-R24-64.  Done.
+The assembler, the linker and the driver do not report through it yet: #2155.  Done.
 
 **LY6. `codegen` off the C parser's state.**  Done.  `cc::Unit`
 (`include/frontend/c/unit.h`) is what code generation is given: the AST, 17 fields
@@ -232,4 +233,4 @@ LY8 done 2026-12-25: 6 includes left, all `internal`: `driver` on 5 `ppdata-*.in
 `codegen` on the assembler's `operand.h`.
 
 2026-12-26: 1 line left.  The predefine tables the driver read out of `frontend/pp/` are its
-own headers now (`driver/predef-data*.h`); `frontend/pp/ppdata*.h` keeps the `__has_*` answers.
+own headers now (`include/frontend/pp/predef-data*.h`); `frontend/pp/ppdata*.h` keeps the `__has_*` answers.

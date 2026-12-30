@@ -1,7 +1,6 @@
 /* an array member in an implicit assignment ([class.copy.assign]/13.2),
    parameters handed on by an inheriting constructor and a closure's
    function pointer, discarded class prvalues, a base of a temporary */
-//% flags -fvir-cxx=only
 struct Count {
     int n = 0;
     Count &operator=(const Count &o)

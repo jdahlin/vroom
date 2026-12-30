@@ -4,9 +4,9 @@
 #include "port/fd.h"
 #include "ld/options-help.h"
 #include "common/cmdlib.h"
-#include "driver/link-time.h"
 #include "ld/ld.h"
 #include "port/resources.h"
+#include "vroom/link-time.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -35,7 +35,7 @@ int main(int argc, char **argv)
     if (strstr(b, "nm") && !strstr(b, "link"))
         return ld::nm_main(argc, argv, port::CURRENT_DIR, stdout, stderr);
     ld::standalone = true;
-    ld::units_compile = driver::link_units_compile;
+    ld::units_compiler.compile = vroom::link_units_compile;
     port::stack_limit_raise(16u << 20); /* (as v++: compiles recurse) */
     /* VLD_REPEAT=N: link N times in one process (for profilers) */
     const char *rep = getenv("VLD_REPEAT");

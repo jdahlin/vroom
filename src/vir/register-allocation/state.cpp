@@ -25,7 +25,7 @@ static void arrays_reserve(AllocArrays &x)
          {&x.nu,   &x.lend,   &x.endp,  &x.hint, &x.lastpos, &x.slot,
           &x.mark, &x.estamp, &x.dmark, &x.wi,   &x.wd,      &x.sst,
           &x.tmk,  &x.pool,   &x.send,  &x.wpar, &x.wslot,   &x.wlive,
-          &x.wlst, &x.wnext,  &x.whead, &x.wcnt, &x.rhead})
+          &x.wlst, &x.wnext,  &x.whead, &x.wcnt, &x.rhead,   &x.block_of})
         reserve(*array, values);
     for (uint8_t **array : {&x.reg, &x.vfl, &x.treg, &x.eloc, &x.sdef, &x.epst,
                             &x.ssz, &x.wbad, &x.wout, &x.wreg})
@@ -93,20 +93,14 @@ AllocArrays *alloc_thread_arrays()
     return &x;
 }
 
-uint32_t alloc_value_block(const vir::Function *f, uint32_t v)
+void alloc_value_blocks_build(vir::Allocator *a)
 {
-    uint32_t lo = 0, hi = f->block_count;
+    const vir::Function *f = a->function;
 
-    while (lo < hi) {
-        uint32_t m = lo + (hi - lo) / 2;
-
-        if (f->blocks[m].first + f->blocks[m].insn_count <= v)
-            lo = m + 1;
-        else
-            hi = m;
-    }
-    return lo < f->block_count && f->blocks[lo].first <= v ? lo
-                                                           : vir::BLOCK_NONE;
+    memset(ax.block_of, 0xff, static_cast<size_t>(f->insn_count) * 4);
+    for (uint32_t b = 0; b < f->block_count; b++)
+        for (uint32_t i = 0; i < f->blocks[b].insn_count; i++)
+            ax.block_of[f->blocks[b].first + i] = b;
 }
 
 VFORMAT(2, 3) bool alloc_failure_set(vir::Allocator *a, const char *fmt, ...)

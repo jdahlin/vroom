@@ -1,5 +1,5 @@
 /*
- * The stress suite: pathological inputs must fail cleanly, never crash (TODO.md).  Every case is generated
+ * The stress suite: pathological inputs must fail cleanly, never crash.  Every case is generated
  * into a directory of its own and compiled by v++ (v++/NAME)).  What a case expects:
  *   ok        valid input: exit 0
  *   error     invalid or unreasonable input: exit 1..127, a diagnostic and the case's pattern
@@ -476,7 +476,7 @@ constexpr std::array<StressCase, 55> table = {{
      .main_file = "a.cpp"},
     {.name = "cxx-asm-clobber-x99-only",
      .expect = Expect::Error,
-     .args = "-x c++ -O2 -fvir-cxx=only",
+     .args = "-x c++ -O2",
      .pattern = "unknown register name 'x99' in asm",
      .budget_seconds = 0,
      .closed_stdout = false,
@@ -484,7 +484,7 @@ constexpr std::array<StressCase, 55> table = {{
      .main_file = "a.cpp"},
     {.name = "cxx-asm-clobber-v99-only",
      .expect = Expect::Error,
-     .args = "-x c++ -O2 -fvir-cxx=only",
+     .args = "-x c++ -O2",
      .pattern = "unknown register name 'v99' in asm",
      .budget_seconds = 0,
      .closed_stdout = false,
@@ -1085,7 +1085,10 @@ char *judge_stress(void *, const Instance &instance)
     }
     const char *dir = directory.data();
     generate(c, dir, ctx->root);
-    char *vxx = text_format("%s/v++", ctx->build);
+    /* (to v++ a .c is C++, as to clang++) */
+    const bool is_c = std::string_view(c.main_file).ends_with(".c") &&
+                      !strstr(c.args, "-x c++") && !is_batch(c);
+    char *vxx = text_format("%s/%s", ctx->build, is_c ? "vcc" : "v++");
     char *problem = nullptr;
     int status = 0;
     char *err = nullptr;

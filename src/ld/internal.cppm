@@ -113,6 +113,7 @@ struct InputArgument {
     bool whole;
     bool as_needed;
     bool static_only; /* named under -static or -Bstatic */
+    bool binary;      /* named under -b binary: its content is data */
     const uint8_t *buf;
     size_t size;
 };
@@ -126,6 +127,10 @@ struct Options {
     ld::Vector<const char *> dynamic_symbols;
     /* --exclude-libs: lists of archives, whose definitions are not exported */
     ld::Vector<const char *> excluded_archives;
+    /* --wrap, in order */
+    ld::Vector<const char *> wrapped;
+    uint16_t machine;     /* -m's e_machine, or 0 */
+    bool inputs_are_data; /* -b binary, for the inputs behind it */
     /* --sysroot: where the absolute names of a script below it are */
     const char *sysroot;
     const char *soname;
@@ -786,7 +791,7 @@ struct Symbols {
     ld::Vector<uint32_t> order; /* ids in symbol table order */
     uint64_t script_order;
     ld::Vector<uint32_t>
-        script_inserted; /* slots first inserted by the script, in order */
+        script_inserted; /* slots first inserted by the script, in order (and by --wrap) */
     const char **stub_names;
     uint32_t stub_count;
     ld::Vector<uint32_t>
@@ -1174,6 +1179,8 @@ bool name_pattern_match(const ld::NamePattern &pattern,
                               ld::PatternSubject *subject);
 bool pattern_match(const ld::Pattern *p, const char *name);
 /* input-mapping.c */
+/* the one ELF link's host (ld/link-host.h), null for vlink */
+extern const LinkHost *files_given;
 uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size);
 void file_map_record(const void *p, size_t n);
 void archive_add(ld::Context *ctx, const char *path, const uint8_t *b,
@@ -1298,9 +1305,24 @@ ld::Object *stub_object_create(ld::Context *ctx, const char **names,
                                      uint32_t n);
 /* option-parse.c */
 bool arguments_parse(ld::Context *ctx, int argc, char **argv);
+/* request.c */
+void request_apply(ld::Context *ctx, const LinkRequest &request);
+/* what both share: the defaults; an input, a -l library or a -rpath behind those
+   before it; what follows when all are read */
+void options_reset(ld::Context *ctx);
+void input_add(ld::Context *ctx, const char *path, bool whole);
+void library_add(ld::Context *ctx, const char *name, bool whole);
+void run_path_add(ld::Context *ctx, const char *path);
+void options_finish(ld::Context *ctx);
 /* lazy-archive.c */
 void lazy_object_add(ld::Context *ctx, ld::PendingMember p);
 void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1);
+void lazy_name_reference(ld::Context *ctx, const char *name);
+/* symbol-wrap.cpp */
+void wrapped_symbols_extract(ld::Context *ctx);
+void wrapped_symbols_redirect(ld::Context *ctx);
+/* binary-input.cpp */
+void binary_inputs_wrap(ld::Context *ctx);
 /* input-load.c */
 void lazy_dso_add(ld::Context *ctx, uint32_t d);
 void inputs_load(ld::Context *ctx);
@@ -1375,6 +1397,7 @@ void global_symbol_finish_task(void *arg, size_t i);
 void start_stop_symbols_define(ld::Context *ctx);
 /* link-run.c */
 int link_run(ld::Context *ctx, int argc, char **argv);
+int link_run(ld::Context *ctx, const LinkRequest &request);
 /* link-units.cpp: the units among the resolved objects compiled into made_units; false: none, or an error */
 bool units_replace(ld::Context *ctx);
 /* the ordinals of what input `input` added to `pending` from `from` on, and the native objects made of its units */

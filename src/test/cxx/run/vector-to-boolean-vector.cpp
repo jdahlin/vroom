@@ -1,6 +1,6 @@
 /* [ext:clang_convertvector] _Float16 and __int128 lanes to and from a boolean
    vector: a bit per lane that is not zero (-0.0 is) */
-/* (WebAssembly has no _Float16; the parameters are not built for Apple: TODO.md) */
+/* (WebAssembly has no _Float16; the parameters are not built for Apple: #2136) */
 #if !defined(__FLT16_MANT_DIG__) || defined(__APPLE__)
 int main() {}
 #else

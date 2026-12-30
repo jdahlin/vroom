@@ -73,7 +73,7 @@ L2 is in `frontend/c/unit-records.cpp` (the unit's tables), `codegen/gen/functio
 tells a location's file and line are handed over, not written, and only the VIR part is checked for damage.
 
 L3 is `codegen/link-unit.cpp` (the object: a symbol table for `ar`, `nm` and the linker, and `.vroom.unit`),
-`driver/link-time.cpp` (the unit's compile run again from the words of its command line, with the unit in place of the source) and
+`vroom/link-time.cpp` (the unit's compile run again: the object has its typed `CompileJob`, written and read by `vroom/serialize.cpp`, and the unit stands in place of the source) and
 `ld/link-units.cpp`.  The linker links twice: once to see which objects are in the link, then, with those that held units
 compiled, from the start, until none is left; so what the made code refers to (`memcpy`) takes its archive member as ever.
 Only functions and symbols something reaches are written, and zeros are squeezed out (`common/zero-squeeze.h`): Stockfish's
@@ -82,7 +82,7 @@ and reread ones are the same bytes as direct ones) and `driver-link-time` (progr
 is refused).
 
 L4 is `codegen/link-exports.cpp` (what a unit offers, and the copies in the units that take it) and `TakesDecision` in
-`driver/link-time.cpp`.  `v++ -c -flto` does the first half of the inliner's work (`virbuild_functions_reduce`) and
+`vroom/link-time.cpp`.  `v++ -c -flto` does the first half of the inliner's work (`virbuild_functions_reduce`) and
 writes the functions as they are then, so the link does not do it again; beside the unit is a table of its functions
 of a cost up to 90, readable without the unit.  From these tables, on one thread, the link decides who takes what; a
 function reached only through a taken one has to be smaller at each step.  A `static` that a copy names gets a hidden

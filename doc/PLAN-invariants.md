@@ -1,5 +1,7 @@
 # Plan: invariants in the structure, not in conventions
 
+Open steps with an issue: [#2105](https://github.com/jdahlin/vroom/issues/2105), [#2194](https://github.com/jdahlin/vroom/issues/2194), [#2195](https://github.com/jdahlin/vroom/issues/2195).
+
 Status (2026-12-24): IV0, IV1, IV2, IV4 and IV9 done, IV8 in part; IV3, IV5,
 IV6 and IV7 open.  The last section has the details.
 
@@ -33,7 +35,7 @@ falls in one of six classes:
 | B. **Parallel code that drifts** | that guard on x86-64 only; returns-twice names listed three times; eight store-forwarding and dead-store mechanisms (fewer now) |
 | C. **A check that shares the checked code's view** | `-fvir-check` silent on liblzma |
 | D. **Weak types at interfaces** | a block passed as a span length; a 16-element buffer overrun; upper bits of a register assumed |
-| E. **State saved by hand** | 35 members of the analysis saved, others not; refusals cut off in trials; a list grown inside its own loop; sema's on-demand definitions inheriting the state of their use (2026-12-24, TODO.md) |
+| E. **State saved by hand** | 35 members of the analysis saved, others not; refusals cut off in trials; a list grown inside its own loop; sema's on-demand definitions inheriting the state of their use (2026-12-24) |
 | F. **Unbounded resources** | recursion without a bound (robustness R3) |
 
 ## Rules
@@ -327,8 +329,7 @@ IV2 done 2026-12-15 (Audits: 4 bugs fixed, 2 sites suspected and closed).
 IV4 done 2026-12-15: with ae7b7f245's allocator change reverted, the default
 48 programs (C only, the first version) had 34 failures at each of `-O1` to
 `-O3` on x86-64; of 1000 programs 707 failed on x86-64 and 198 on arm64.
-With the fixes, runs are clean on both targets.  Refusals left:
-TODO.md, "Inline asm limits".
+With the fixes, runs are clean on both targets.  Refusals left: #1947, #2151.
 IV8 partly, 2026-12-15: the allocation checker is on in every compile, a failure
 an internal error (PLAN-robustness.md R6); CI's `checks` job runs the verifier
 after every pass over the C and C++ suites.

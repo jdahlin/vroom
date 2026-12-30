@@ -789,7 +789,7 @@ int run_eh_lsda(const Host &h, const Options &o)
 {
     if (!strcmp(
             h.os,
-            "darwin")) { /* (T-darwin-vtest: the ELF .gcc_except_table of clang++'s object) */
+            "darwin")) { /* (#2182: the ELF .gcc_except_table of clang++'s object) */
         fprintf(stderr, "eh-lsda: needs a Linux host (ELF exception tables)\n");
         return 0;
     }

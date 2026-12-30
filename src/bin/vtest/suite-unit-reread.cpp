@@ -7,7 +7,7 @@
  */
 #include "check.h"
 #include "collector.h"
-#include "driver/link-time.h"
+#include "vroom/link-time.h"
 #include <elf.h>
 #include <stdio.h>
 #include <string.h>
@@ -84,7 +84,12 @@ char *compile_unit(const char *path)
         }
     if (!unit.bytes)
         return text_dup("-flto gives an object without a unit");
-    if (!driver::link_units_compile(&unit, 1, stderr))
+    const common::MessageSink messages = {
+        .take = [](void *, const common::Message &message) {
+            fprintf(stderr, "%.*s\n", static_cast<int>(message.text.size()),
+                    message.text.data());
+        }};
+    if (!vroom::link_units_compile(nullptr, &unit, 1, messages))
         return text_dup("the unit of -flto does not compile");
     FILE *file = fopen(path, "wb");
     const bool is_written = file && fwrite(unit.object, 1, unit.object_size,
@@ -153,16 +158,19 @@ char *judge(void *context, const Instance &instance)
     return nullptr;
 }
 
-/* options or conditions of its own (cxx-run-flags:, //% flags and the like) */
-bool has_directives(const char *path)
+/* options or conditions of its own (cxx-run-flags:, //% flags and the like), or x86-64's intrinsic headers, which are
+   clang's, on a host without them */
+bool is_left_out(const char *path, bool has_intrinsics)
 {
     size_t size = 0;
     char *text = file_text(path, &size);
     if (!text)
         return true;
-    const bool has = strstr(text, "cxx-run-") || strstr(text, "//%");
+    const bool is_out = strstr(text, "cxx-run-") || strstr(text, "//%") ||
+                        (!has_intrinsics && (strstr(text, "mmintrin.h>") ||
+                                             strstr(text, "x86intrin.h>")));
     free(text);
-    return has;
+    return is_out;
 }
 
 int run_suite(const Host &h, const Options &o)
@@ -178,8 +186,9 @@ int run_suite(const Host &h, const Options &o)
         text_format("%s/src/test/cxx/run", c.root), ".cpp", &names);
     common::vector<const char *> programs;
     for (int i = 0; i < count; i++)
-        if (!has_directives(
-                text_format("%s/src/test/cxx/run/%s", c.root, names[i])))
+        if (!is_left_out(
+                text_format("%s/src/test/cxx/run/%s", c.root, names[i]),
+                c.intrinsics != nullptr))
             programs.push_back(names[i]);
     Collector collector;
     collector.test("same")

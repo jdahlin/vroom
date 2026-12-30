@@ -7,7 +7,7 @@
 // TARGETS: x64 a64
 // LEVEL: -O1
 // STAGE: redundant-extensions
-// FLAGS: -fvir-cxx=only
+// FLAGS:
 // CHECK-NOT: _Z6unusedi: call
 // CHECK-NOT: _Z7builtini: call
 // COUNT: _Z7writteni: call @_Znwm.*: 1

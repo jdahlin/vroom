@@ -525,10 +525,11 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     e->saves_d8_d15 = false;
     /* exceptions: the call sites and landing pads of the table (arch/a64/codegen/eh.cpp) */
     e->eh_site_count = e->eh_node_count = e->eh_terminate_pad = 0;
-    memset(&e->eh_lsda, 0, sizeof e->eh_lsda);
+    e->eh_lsda.clear();
     e->eh_cleanup_limit = INT32_MAX;
     e->eh_function = (f->flags & vir::VirFunctionFlagEh) &&
                      (e->unit->options->cfi || e->compile_context->o->ms_eh);
+    // TODO: #2062 test switches are read from the environment in many places
     /* (vtest: what a refusal does, before anything is lowered) */
     if ((f->flags & vir::VirFunctionFlagEh) &&
         (!e->eh_function || getenv("VCC_TEST_EXCEPTIONS_LOWERING") != nullptr))

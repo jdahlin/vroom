@@ -274,7 +274,8 @@ inline int path_stat_at(Dir dir, const char *path, FileStat *out)
 }
 inline int path_access(const char *path, int mode)
 {
-    return _access(path, mode);
+    /* (the file system says there is no NUL, which opens) */
+    return strcmp(path, NULL_DEVICE) ? _access(path, mode) : 0;
 }
 inline int path_access_at(Dir dir, const char *path, int mode)
 {

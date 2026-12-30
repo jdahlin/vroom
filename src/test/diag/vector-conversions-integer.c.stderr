@@ -1,0 +1,4 @@
+vector-conversions-integer.c:8:35: error: returning 'ints' (vector of 4 'int' values) from a function with incompatible result type 'floats' (vector of 4 'float' values)
+    8 | floats mixed(ints value) { return value; }
+      |                                   ^~~~~
+1 error generated.

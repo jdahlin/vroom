@@ -250,6 +250,7 @@ Analysed<Expression> ExpressionRules::measure(Location at, Location written,
     /* [ext:clang_datasizeof] a class's data size ([abi:layout]) */
     if (auto c = type.as_class(); c && data_size)
         value = c->data_size();
+    // TODO: #1858 the node has too few bits for a very large size
     if (value >= SizeOf::limit)
         return context.not_yet(at, "expr.sizeof", "a size this large");
     return new (context) SizeOf(written, Type::fundamental(context.size_type()),

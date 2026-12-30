@@ -1,5 +1,7 @@
 # VIR's optimizer: rules for a pass, and compile time
 
+Open steps with an issue: [#2196](https://github.com/jdahlin/vroom/issues/2196).
+
 Status (2026-12-24): steps V0 and P0-P9 are done: every optimization is a pass
 on VIR, one file each (`src/vir/pass/`, target-specific ones in
 `src/arch/*/vir/`), in the order of `codegen/vir/pass-table.cpp`
@@ -70,7 +72,7 @@ fact decides.
 
 The 2026-12-24 review found the same cost as a real slowdown:
 `delete-loops` canonicalizes after each loop it deletes, so 1000 empty loops
-take 0.6 s and 2000 take 3.4 s (TODO.md).
+took 0.6 s and 2000 took 3.4 s.  Fixed since.
 
 ## Open questions
 

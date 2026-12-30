@@ -1,5 +1,5 @@
 /* Right-nested expressions deeper than the temporary registers need
-   spilling (TODO.md tier 3, "Register spilling"). */
+   spilling. */
 #include <stdio.h>
 
 volatile long a[64];

@@ -13,7 +13,7 @@ R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 T = f'{R}/src/test'
 RT = f'{T}/rt'
 CL = LLVM_BIN + '/clang'
-VXX = os.path.join(os.environ.get('VCC_BIN') or BUILD, 'v++')
+VXX = os.path.join(os.environ.get('VCC_BIN') or BUILD, 'vcc')
 OBJCOPY = LLVM_BIN + '/llvm-objcopy'
 LLD = os.environ.get('VCC_LD') or shutil.which('ld.lld') or LLVM_BIN + '/ld.lld'	# VCC_LD=build/src/vlink: link with vlink
 QEMU = shutil.which('qemu-system-aarch64') or '/opt/homebrew/bin/qemu-system-aarch64'
@@ -41,9 +41,9 @@ INLINE_SKIP = {
     'gcc/gcc.dg-torture-matrix-6': 'reads a dead local through a pointer (*vel[1] = &d)',
     'gcc/gcc.dg-ipa-ipa-pta-19': 'ifunc: rt applies no IRELATIVE (clang -O2 folds the resolver)',
 }
-# inline suite: known vcc gaps (TODO.md), counted as xfail; a pass is an XPASS error
+# inline suite: known vcc gaps, counted as xfail; a pass is an XPASS error
 INLINE_XFAIL = {
-    'gcc/gcc.dg-ipa-pr92497-1': 'TODO.md "IPA constant propagation": __builtin_constant_p of a noinline static function\'s constant argument',
+    'gcc/gcc.dg-ipa-pr92497-1': '#2001: __builtin_constant_p of a noinline static function\'s constant argument',
 }
 
 TCC_SKIP = {

@@ -1,4 +1,4 @@
-/*% xfail stage=compile bug=T-gcc-dg-xfail */
+/*% xfail stage=compile bug=#2055 */
 /* Test miscellaneous uses of UCNs in identifiers compile and run OK,
    with debug info enabled.  */
 /* { dg-do run } */

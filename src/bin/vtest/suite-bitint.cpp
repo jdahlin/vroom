@@ -79,7 +79,7 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
             for (char *f : flags)
                 test.native_flag(f);
             if (!x86 && !strcmp(format, "long double"))
-                test.xfail("TODO.md arm64 under vtest: _BitInt <-> "
+                test.xfail("#2188 arm64 under vtest: _BitInt <-> "
                            "binary128 long double conversions");
             common::vector<char *> more = flags;
             more.push_back(text_format("-DWIDTH=%s", width));
@@ -177,8 +177,7 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
                     test.native_flag(f);
                 test.native_source(flags, callee);
                 if (align == 32 && !strcmp(h.cpu, "x86_64"))
-                    test.xfail("TODO.md: _BitInt remaining operations: "
-                               "a 32-aligned _BitInt(500) argument on "
+                    test.xfail("#2189: a 32-aligned _BitInt(500) argument on "
                                "the stack is not 32-aligned");
             }
     collector_cases("bitint", collector, h, o, out);

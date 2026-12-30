@@ -42,6 +42,8 @@
 #include "port/file.h"
 #include "common/literal.h"
 #include "ld/ld.h"
+#include "ld/link-host.h"
+#include "ld/link-options.h"
 #include "macho-debug-map.h"
 #include "macho-exports.h"
 #include "macho-library.h"
@@ -242,6 +244,7 @@ struct MachoUnwindEntry {
 struct MachoContext {
     ld::Diagnostics
         diagnostics; /* at most 20 errors, without lld's announcement */
+    const ld::LinkHost *host;
     common::BlockArena<size_t{1} << 20> memory;
     MachoObject *objects;
     uint32_t object_count;
@@ -380,8 +383,10 @@ static bool macho_library_add(MachoContext *ctx, const char *path)
         ld::macho_library_open(ctx->sdk_root, path, &why);
     if (!library) {
         macho_error_report(ctx, "cannot read %s: %s", path, why);
+        ld::input_note(ctx->host, port::CURRENT_DIR, path);
         return false;
     }
+    ld::input_note(ctx->host, port::CURRENT_DIR, path);
     for (const MachoLibrary *one : ctx->libraries)
         if (!strcmp(one->install, library->install))
             return true;
@@ -398,7 +403,7 @@ static const char *macho_file_in(MachoContext *ctx, const char *directory,
         strlen(directory) + strlen(prefix) + strlen(name) + strlen(suffix) + 2;
     char *path = static_cast<char *>(ctx->memory.allocate_zeroed(size));
     snprintf(path, size, "%s/%s%s%s", directory, prefix, name, suffix);
-    if (port::path_access(path, port::ACCESS_READ))
+    if (!ld::input_is_there(ctx->host, port::CURRENT_DIR, path))
         return nullptr;
     return path;
 }
@@ -2047,10 +2052,18 @@ static bool macho_file_load(MachoContext *ctx, port::Dir dirfd,
                             const char *path, uint8_t **bytes, size_t *size,
                             int64_t *modified)
 {
+    if (const ld::GivenInput *given = ld::input_take(ctx->host, path)) {
+        *size = given->size;
+        *modified = 0;
+        *bytes = static_cast<uint8_t *>(ctx->memory.allocate_zeroed(*size + 8));
+        memcpy(*bytes, given->bytes, *size);
+        return true;
+    }
     int fd = port::file_open_read_at(dirfd, path);
     port::FileStat st{};
     if (fd < 0 || port::file_stat(fd, &st)) {
         macho_error_report(ctx, "cannot open %s: %s", path, strerror(errno));
+        ld::input_seen(ctx->host, path, nullptr, 0);
         if (fd >= 0)
             port::file_close(fd);
         return false;
@@ -2066,6 +2079,8 @@ static bool macho_file_load(MachoContext *ctx, port::Dir dirfd,
         got += static_cast<size_t>(r);
     }
     port::file_close(fd);
+    if (got == *size)
+        ld::input_seen(ctx->host, path, *bytes, *size);
     return got == *size;
 }
 
@@ -2195,43 +2210,59 @@ static const char *macho_runtime_archive(MachoContext *ctx)
     return path;
 }
 
-int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
+/* what a command line or a request asks for beside the context's own options */
+struct MachoAsked {
+    const char *output = "a.out";
+    const char *bundle_loader = nullptr;
+    bool is_verbose = false;
+    common::vector<const char *> inputs, library_names, framework_names;
+
+    MachoAsked() = default;
+    MachoAsked(const MachoAsked &) = delete;
+    MachoAsked &operator=(const MachoAsked &) = delete;
+    ~MachoAsked()
+    {
+        inputs.release();
+        library_names.release();
+        framework_names.release();
+    }
+};
+
+/* a link with ld64's defaults; null: no memory, which is said */
+static MachoContext *macho_context_new(FILE *err, const LinkHost *host)
 {
     auto *ctx = static_cast<MachoContext *>(calloc(1, sizeof(MachoContext)));
     if (!ctx) {
-        fputs("vld: out of memory\n", err ? err : stderr);
-        return 1;
+        if (host)
+            host->messages->take(host->messages->context,
+                                 {.text = "out of memory"});
+        else
+            fputs("vld: out of memory\n", err ? err : stderr);
+        return nullptr;
     }
     ctx->diagnostics.reset(err, "vld", 20);
+    ctx->host = ctx->diagnostics.host = host;
     ctx->text_section = ctx->stubs_section = ctx->got_section =
         ctx->unwind_section = MACHO_NONE;
-    ctx->sdk_root = macho_sdk_root_find();
-    const char *out = "a.out";
-    const char **inputs =
-        static_cast<const char **>(ctx->memory.allocate_zeroed(
-            static_cast<size_t>(argc) * sizeof(char *)));
-    uint32_t ninputs = 0;
-    bool verbose = false;
-    const char *bundle_loader = nullptr;
     ctx->file_type = ld::MhExecute;
     ctx->library_version = ctx->compatibility_version = 0;
-    common::vector<const char *> library_names, framework_names, found;
-    auto name_lists_release = [&] {
-        library_names.release();
-        framework_names.release();
-        found.release();
-    };
+    return ctx;
+}
+
+static void macho_arguments_parse(MachoContext *ctx, int argc, char **argv,
+                                  MachoAsked *asked)
+{
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         if (!strcmp(a, "-o") && i + 1 < argc) {
-            out = argv[++i];
+            asked->output = argv[++i];
             continue;
         }
         if (!strncmp(a, "-l", 2)) {
             const char *name = a + 2;
             if (!*name && i + 1 < argc)
                 name = argv[++i];
-            library_names.push_back(name);
+            asked->library_names.push_back(name);
             continue;
         }
         if (!strcmp(a, "-arch") && i + 1 < argc) {
@@ -2254,11 +2285,11 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             continue;
         }
         if (!strcmp(a, "-v")) {
-            verbose = true;
+            asked->is_verbose = true;
             continue;
         }
         if (!strcmp(a, "-framework") && i + 1 < argc) {
-            framework_names.push_back(argv[++i]);
+            asked->framework_names.push_back(argv[++i]);
             continue;
         }
         if (!strcmp(a, "-rpath") && i + 1 < argc) {
@@ -2277,10 +2308,11 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             ctx->file_type = ld::MhBundle;
             continue;
         }
-        if (macho_image_option(ctx, argc, argv, &i, &bundle_loader))
+        if (macho_image_option(ctx, argc, argv, &i, &asked->bundle_loader))
             continue;
         if (!strcmp(a, "--vroom-stubs"))
             continue;
+        // TODO: #2080 -dead_strip is accepted and removes nothing
         if (!strcmp(a, "-dead_strip") || !strcmp(a, "-no_dead_strip") ||
             !strcmp(a, "-pie") || !strcmp(a, "-dynamic") ||
             !strcmp(a, "-execute") || !strcmp(a, "-demangle") ||
@@ -2298,8 +2330,114 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             macho_error_report(ctx, "unknown argument: %s", a);
             continue;
         }
-        inputs[ninputs++] = a;
+        asked->inputs.push_back(a);
     }
+}
+
+/* the options are read: the link, and the end of `ctx` */
+static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
+                          port::Dir dirfd);
+
+int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
+{
+    MachoContext *ctx = macho_context_new(err, nullptr);
+    if (!ctx)
+        return 1;
+    ctx->sdk_root = macho_sdk_root_find();
+    MachoAsked asked;
+    macho_arguments_parse(ctx, argc, argv, &asked);
+    return macho_link_run(ctx, asked, dirfd);
+}
+
+/* `text` as the linker keeps it */
+static const char *macho_text_keep(MachoContext *ctx, std::string_view text)
+{
+    auto *copy =
+        static_cast<char *>(ctx->memory.allocate_zeroed(text.size() + 1));
+    if (!text.empty())
+        memcpy(copy, text.data(), text.size());
+    return copy;
+}
+
+static void macho_texts_keep(MachoContext *ctx,
+                             common::VspanRange<const std::string_view> texts,
+                             common::vector<const char *> *to)
+{
+    for (const std::string_view text : texts)
+        to->push_back(macho_text_keep(ctx, text));
+}
+
+static void macho_options_apply(MachoContext *ctx, const MachLinkOptions &from,
+                                MachoAsked *asked)
+{
+    if (!from.install_name.empty())
+        ctx->install_name = macho_text_keep(ctx, from.install_name);
+    if (!from.current_version.empty())
+        ctx->library_version =
+            ld::macho_version_parse(macho_text_keep(ctx, from.current_version));
+    if (!from.compatibility_version.empty())
+        ctx->compatibility_version = ld::macho_version_parse(
+            macho_text_keep(ctx, from.compatibility_version));
+    if (!from.bundle_loader.empty())
+        asked->bundle_loader = macho_text_keep(ctx, from.bundle_loader);
+    macho_texts_keep(ctx, from.framework_directories,
+                     &ctx->framework_directories);
+    macho_texts_keep(ctx, from.exported_symbols, &ctx->exported_names);
+    macho_texts_keep(ctx, from.hidden_symbols, &ctx->unexported_names);
+    macho_texts_keep(ctx, from.dynamic_symbols, &ctx->dynamic_names);
+    for (const std::string_view list : from.exported_symbol_lists)
+        macho_name_list_read(ctx, macho_text_keep(ctx, list),
+                             &ctx->exported_names);
+    for (const std::string_view list : from.hidden_symbol_lists)
+        macho_name_list_read(ctx, macho_text_keep(ctx, list),
+                             &ctx->unexported_names);
+    ctx->dynamic_lookup = from.undefined_is_dynamic;
+    ctx->pads_install_names = from.install_names_padded;
+}
+
+int macho_link(const LinkRequest &request, port::Dir dirfd,
+               const LinkHost &host)
+{
+    MachoContext *ctx = macho_context_new(nullptr, &host);
+    if (!ctx)
+        return 1;
+    MachoAsked asked;
+    const LinkOptions &from = request.options;
+    ctx->sdk_root = from.sysroot.empty() ? macho_sdk_root_find()
+                                         : macho_text_keep(ctx, from.sysroot);
+    if (!from.output.empty())
+        asked.output = macho_text_keep(ctx, from.output);
+    const auto *mach = std::get_if<MachLinkOptions>(&from.format);
+    if (from.kind == LinkOutput::SharedLibrary)
+        ctx->file_type = mach && mach->bundle ? uint32_t{ld::MhBundle}
+                                              : uint32_t{ld::MhDylib};
+    if (mach)
+        macho_options_apply(ctx, *mach, &asked);
+    ctx->strip_debug = from.stripped != Stripped::Nothing;
+    for (const std::string_view directory : from.run_directories)
+        ctx->rpaths.push_back(macho_text_keep(ctx, directory));
+    for (const auto &list :
+         {from.library_directories, request.system_library_directories})
+        for (const std::string_view directory : list)
+            ctx->library_directories.push_back(macho_text_keep(ctx, directory));
+    /* (the states between them change nothing for ld64) */
+    for (const LinkInput &input : request.inputs)
+        if (input.kind == LinkInputKind::File)
+            asked.inputs.push_back(macho_text_keep(ctx, input.text));
+        else if (input.kind == LinkInputKind::Library)
+            asked.library_names.push_back(macho_text_keep(ctx, input.text));
+        else if (input.kind == LinkInputKind::Framework)
+            asked.framework_names.push_back(macho_text_keep(ctx, input.text));
+    return macho_link_run(ctx, asked, dirfd);
+}
+
+static int macho_link_run(MachoContext *ctx, const MachoAsked &asked,
+                          port::Dir dirfd)
+{
+    const LinkHost *host = ctx->host;
+    const char *out = asked.output, *bundle_loader = asked.bundle_loader;
+    uint32_t ninputs = asked.inputs.size();
+    common::vector<const char *> found;
     if (!ninputs)
         macho_error_report(ctx, "no input files");
     const bool is_program = ctx->file_type == ld::MhExecute;
@@ -2310,13 +2448,17 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         ctx->install_name = out;
     if (bundle_loader && ctx->file_type != ld::MhBundle)
         macho_error_report(ctx, "-bundle_loader is for a -bundle");
-    if (std::atomic_load(&ctx->diagnostics.error_count)) {
-        name_lists_release();
+    if (std::atomic_load(&ctx->diagnostics.error_count))
         return macho_link_finish(ctx, 1);
-    }
     if (!strcmp(ctx->sdk_root, "/"))
         ctx->sdk_root = "";
     ctx->sdk_version = ld::macho_sdk_version_read(ctx->sdk_root);
+    if (host) {
+        const size_t size = strlen(ctx->sdk_root) + sizeof "/SDKSettings.json";
+        char *path = static_cast<char *>(ctx->memory.allocate_zeroed(size));
+        snprintf(path, size, "%s/SDKSettings.json", ctx->sdk_root);
+        ld::input_note(host, port::CURRENT_DIR, path);
+    }
 
     /* the libraries, each with its ordinal by its place here */
     auto in_sdk = [&](const char *directory) -> const char * {
@@ -2336,7 +2478,7 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     ctx->library_directories.push_back(in_sdk("/usr/lib"));
     ctx->framework_directories.push_back(in_sdk("/System/Library/Frameworks"));
     /* (ld64's lines, which CMake reads the implicit directories from) */
-    if (verbose) {
+    if (asked.is_verbose) {
         FILE *to = ctx->diagnostics.error_stream;
         fputs("Library search paths:\n", to);
         for (const char *directory : ctx->library_directories)
@@ -2345,17 +2487,16 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         for (const char *directory : ctx->framework_directories)
             fprintf(to, "\t%s\n", directory);
     }
-    for (const char *name : library_names)
+    for (const char *name : asked.library_names)
         macho_library_find(ctx, name, &found);
-    for (const char *name : framework_names)
+    for (const char *name : asked.framework_names)
         macho_framework_find(ctx, name);
-    const char **named = inputs;
-    inputs = static_cast<const char **>(
+    auto **inputs = static_cast<const char **>(
         ctx->memory.allocate_zeroed((ninputs + found.size()) * sizeof(char *)));
-    memcpy(inputs, named, ninputs * sizeof(char *));
+    memcpy(inputs, asked.inputs.data(), ninputs * sizeof(char *));
     for (const char *archive : found)
         inputs[ninputs++] = archive;
-    name_lists_release();
+    found.release();
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return macho_link_finish(ctx, 1);
 

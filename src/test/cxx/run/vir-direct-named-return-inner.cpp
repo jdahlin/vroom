@@ -1,6 +1,5 @@
 // [class.copy.elision]/1.1: a returned variable declared in an inner block,
 // built in the result object, of a class without a destructor
-//% flags -fvir-cxx=only
 struct Head {
     long first, second;
     Head(long a, long b) : first(a), second(b) {}

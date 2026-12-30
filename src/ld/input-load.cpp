@@ -23,9 +23,10 @@ void inputs_load(ld::Context *ctx)
     for (uint32_t i = 0; i < ctx->options.inputs.size(); i++)
         ld::input_expand(ctx, &ex, ctx->options.inputs[i], 0);
     ctx->options.inputs = ex;
+    ld::binary_inputs_wrap(ctx);
 
     for (const auto &input : ctx->options.inputs)
-        if (!input.whole) {
+        if (!input.whole && !input.binary) {
             const char *p = input.path;
             size_t l = strlen(p);
 
@@ -95,6 +96,7 @@ void inputs_load(ld::Context *ctx)
                     ctx, static_cast<uint32_t>(ctx->inputs.pending[i].size),
                     static_cast<uint32_t>(reinterpret_cast<uintptr_t>(
                         ctx->inputs.pending[i].file_bytes)));
+        ld::wrapped_symbols_extract(ctx);
         ctx->inputs.pending = ctx->inputs.lazy_order;
     }
     for (const auto &entry : ctx->inputs.pending) {

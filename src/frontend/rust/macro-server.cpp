@@ -1183,15 +1183,14 @@ bool start_macros(Unit &unit, const char *path, Module *root)
         run = unit.pool.text("./", 2, path, strlen(path), "");
     if (!port::process_start_connected(run, unit.directory, &program->process,
                                        &program->connection)) {
-        dprintf(unit.errfd, "error: couldn't run `%s`\n", path);
+        unit.say("couldn't run `%s`", path);
         return false;
     }
     unit.macro_programs.push_back(program);
     if (!receive_list(*program, list)) {
-        dprintf(unit.errfd,
-                "error: `%s` is no program of procedural macros "
-                "(--crate-type=proc-macro makes one)\n",
-                path);
+        unit.say("`%s` is no program of procedural macros "
+                 "(--crate-type=proc-macro makes one)",
+                 path);
         return false;
     }
     const List<uint8_t> all = unit.pool.list(list);

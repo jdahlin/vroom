@@ -74,4 +74,21 @@ char *stream_text(FILE *f, size_t *length)
     return text.p;
 }
 
+/* the word in single quotes for a shell */
+char *shell_quote(const char *w)
+{
+    common::vector<char> out;
+    out.push_back('\'');
+    for (; *w; w++) {
+        if (*w == '\'') {
+            for (const char *e = "'\\''"; *e; e++)
+                out.push_back(*e);
+        } else
+            out.push_back(*w);
+    }
+    out.push_back('\'');
+    out.push_back(0);
+    return text_dup(out.data());
+}
+
 } // namespace vtest_suite

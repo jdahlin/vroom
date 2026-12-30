@@ -1,0 +1,7 @@
+vector-conversions-none.cpp:8:38: error: cannot initialize return object of type '__attribute__((__vector_size__(8 * sizeof(short)))) short' with an lvalue of type '__attribute__((__vector_size__(4 * sizeof(int)))) int' [dcl.init]
+    8 | shorts integers(ints value) { return value; }
+      |                                      ^
+vector-conversions-none.cpp:10:35: error: cannot initialize return object of type '__attribute__((__vector_size__(4 * sizeof(float)))) float' with an lvalue of type '__attribute__((__vector_size__(4 * sizeof(int)))) int' [dcl.init]
+   10 | floats mixed(ints value) { return value; }
+      |                                   ^
+2 errors generated.

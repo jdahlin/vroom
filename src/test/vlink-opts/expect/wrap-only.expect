@@ -1,0 +1,6 @@
+.rela.eh_frame of .eh_frame
+200178 type 2 .text 0
+200190 type 2 .text 24
+.rela.text of .text
+2011b2 type 4 __wrap_foo -4
+2011b9 type 42 data -4

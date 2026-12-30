@@ -20,12 +20,26 @@ extern "C++" {
 namespace ld
 {
 
+static int passes_run(ld::Context *ctx);
+
 int link_run(ld::Context *ctx, int argc, char **argv)
 {
     ld::thread_count = ld::parallel_default_width();
     ld::arguments_parse(ctx, argc, argv);
     if (ctx->finished)
         return 0;
+    return ld::passes_run(ctx);
+}
+
+int link_run(ld::Context *ctx, const LinkRequest &request)
+{
+    ld::thread_count = ld::parallel_default_width();
+    ld::request_apply(ctx, request);
+    return ld::passes_run(ctx);
+}
+
+static int passes_run(ld::Context *ctx)
+{
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
     /* the standalone tool: the process is this link, so --threads is the budget */
@@ -72,6 +86,19 @@ int link_run(ld::Context *ctx, int argc, char **argv)
         ctx->dyn.dynexe = !ctx->options.shared && !ctx->options.relocatable &&
                           !ctx->dso.dsos.empty();
     }
+    ld::global_table_init(ctx);
+    if (ctx->options.script) {
+        size_t n = 0;
+        uint8_t *b = ld::file_map(ctx, ctx->options.script, &n);
+        if (!b)
+            return 1;
+        ld::script_parse(ctx, reinterpret_cast<const char *>(b), n);
+        if (std::atomic_load(&ctx->diagnostics.error_count))
+            return 1;
+        /* one that lays nothing out: the file is as without it (lld) */
+        if (ctx->script.commands.empty() && !ctx->script.has_phdrs)
+            ctx->options.script = nullptr;
+    }
     ctx->dyn.shlib = ctx->inputs.x86 && ctx->options.shared &&
                      !ctx->options.script && !ctx->options.relocatable;
     if (ctx->dyn.shlib)
@@ -82,16 +109,6 @@ int link_run(ld::Context *ctx, int argc, char **argv)
         ctx->dyn.image_base = 0;
     } else {
         ctx->dyn.image_base = 0x200000;
-    }
-    ld::global_table_init(ctx);
-    if (ctx->options.script) {
-        size_t n = 0;
-        uint8_t *b = ld::file_map(ctx, ctx->options.script, &n);
-        if (!b)
-            return 1;
-        ld::script_parse(ctx, reinterpret_cast<const char *>(b), n);
-        if (std::atomic_load(&ctx->diagnostics.error_count))
-            return 1;
     }
     for (uint32_t i = 0; i < ctx->options.version_scripts.size(); i++) {
         size_t n = 0;
@@ -133,6 +150,7 @@ int link_run(ld::Context *ctx, int argc, char **argv)
     }
     ld::parallel_for(ctx->inputs.objects.size(), ld::duplicate_symbols_check,
                      ctx);
+    ld::wrapped_symbols_redirect(ctx);
     ld::phase_time_report(ctx, "resolve symbols");
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;

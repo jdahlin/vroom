@@ -232,28 +232,33 @@ SymbolInfo SymbolInfo::of(const cc::Unit *c, uint32_t s, bool canonical)
     return info;
 }
 
+/* a name as the program gives it to the assembler: quoted, as LLVM writes it, where the
+   assembler would read an expression (clang's _GLOBAL__sub_I_a-b.cpp, Microsoft's ?f@@YAHXZ) */
+void codegen_assembler_name_append(common::Buffer *b, const char *name,
+                                   const char *prefix)
+{
+    bool plain = true;
+
+    for (const char *p = name; *p; p++)
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+              (*p >= '0' && *p <= '9') || *p == '_' || *p == '.' || *p == '$'))
+            plain = false;
+    if (!plain)
+        common::vtext_char_append(b, '"');
+    common::vtext_string_append(b, prefix);
+    common::vtext_string_append(b, name);
+    if (!plain)
+        common::vtext_char_append(b, '"');
+}
+
 void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b, uint32_t s,
                                 const char *prefix)
 {
     SymbolInfo y = SymbolInfo::of(c, s);
     s = y.index;
     if (y.attributes->asmname) {
-        const char *name = c->strs[y.attributes->asmname - 1].s;
-        bool plain = true;
-
-        for (const char *p = name; *p; p++)
-            if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
-                  (*p >= '0' && *p <= '9') || *p == '_' || *p == '.' ||
-                  *p == '$'))
-                plain = false;
-        /* a name the assembler would read as an expression (clang's
-           _GLOBAL__sub_I_a-b.cpp): quoted, as LLVM writes it */
-        if (!plain)
-            common::vtext_char_append(b, '"');
-        common::vtext_string_append(b, prefix);
-        common::vtext_string_append(b, name);
-        if (!plain)
-            common::vtext_char_append(b, '"');
+        codegen_assembler_name_append(b, c->strs[y.attributes->asmname - 1].s,
+                                      prefix);
         return;
     }
     if (!y.name) {

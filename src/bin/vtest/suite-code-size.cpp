@@ -8,7 +8,7 @@
 // instructions, a ratchet as in the speed suite.  The other kinds are printed: they say where the difference is.
 //
 // clang's side is suite-code-size-references.h; `--bless` writes it, the one mode that runs clang.  Not in CI: the
-// suite needs work/, and fails without it.
+// suite needs work/, and is skipped without it when every suite runs.
 #include "check.h"
 #include "collector.h"
 #include "suite-code-size-references.h"
@@ -355,6 +355,13 @@ int run_code_size(const Host &h, const Options &o)
     code_size_run.scratch = text_format("%s/code-size", scratch);
     if (system(text_format("mkdir -p '%s'", code_size_run.scratch)))
         return 1;
+    struct stat st = {};
+    if (stat(code_size_run.sources, &st)) {
+        /* ("needs": `vtest` counts the suite as skipped) */
+        fprintf(stderr, "code-size: needs %s (doc/TESTING.md)\n",
+                code_size_run.sources);
+        return 1;
+    }
     if (o.bless)
         return references_write(h);
 

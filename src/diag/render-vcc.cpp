@@ -156,6 +156,8 @@ static void gutter_render(diag::Engine *engine, common::Buffer *b,
 {
     auto nd = static_cast<uint32_t>(strlen(num));
 
+    if (engine->options->diag_nolinenumbers)
+        return;
     diag::text_char_repeat(b, ' ', static_cast<int>(width - nd + 1));
     common::buffer_string_append(b, num);
     const char *selected = nullptr;
@@ -169,6 +171,8 @@ static void gutter_render(diag::Engine *engine, common::Buffer *b,
 
 static void bar(diag::Engine *engine, common::Buffer *b, uint32_t width)
 {
+    if (engine->options->diag_nolinenumbers)
+        return;
     diag::text_char_repeat(b, ' ', static_cast<int>(width) + 2);
     const char *selected = nullptr;
     if (engine->options->diag_unicode) {
@@ -268,7 +272,7 @@ static void vcc_snippet_line_render(diag::Engine *engine, common::Buffer *b,
     while (rn > 0 && row[rn - 1] == ' ')
         rn--;
     /* fix-its with text get a line; an insertion widens the caret line as clang's (snippet_is_padded_at) */
-    for (uint32_t i = 0; i < d->nfix; i++) {
+    for (uint32_t i = 0; i < diag::fixits_drawn(engine, d); i++) {
         uint32_t fb = d->fix[i].b, c0 = 0;
 
         if (fb < e->location_base || fb - e->location_base < ls ||
@@ -346,7 +350,7 @@ static void vcc_snippet_line_render(diag::Engine *engine, common::Buffer *b,
         }
     }
     /* fix-it hints on this line (as clang) */
-    for (uint32_t i = 0; i < d->nfix; i++) {
+    for (uint32_t i = 0; i < diag::fixits_drawn(engine, d); i++) {
         uint32_t fb = d->fix[i].b, c0 = 0, have = 0;
 
         if (fb < e->location_base || fb - e->location_base < ls ||
@@ -391,7 +395,8 @@ static void vcc_snippet_render(diag::Engine *engine, common::Buffer *b,
         if (mk(e, d->span[i].b, d->span[i].e, '~', d->span[i].label,
                &m[static_cast<size_t>(nm)]))
             nm++;
-    for (uint32_t i = 0; i < d->nfix && nm < diag::MarksMax;
+    for (uint32_t i = 0;
+         i < diag::fixits_drawn(engine, d) && nm < diag::MarksMax;
          i++) { /* a fix-it's replaced range, blanks trimmed */
         uint32_t rb = d->fix[i].b, re = d->fix[i].e;
 
@@ -491,7 +496,7 @@ static void vcc_snippet_render(diag::Engine *engine, common::Buffer *b,
     }
     /* whole lines a fix-it inserts away from the shown ones (an #include): as a patch line,
 	   "  2 + #include <stddef.h>" (rustc's "consider importing") */
-    for (uint32_t i = 0; i < d->nfix; i++) {
+    for (uint32_t i = 0; i < diag::fixits_drawn(engine, d); i++) {
         const diag::RecordFixit *f = &d->fix[i];
         uint32_t fo = 0, fl = 0;
         bool shown = false;
@@ -507,8 +512,10 @@ static void vcc_snippet_render(diag::Engine *engine, common::Buffer *b,
             shown |= ln[static_cast<size_t>(j)] == fo;
         if (shown)
             continue;
-        snprintf(num.data(), sizeof(num), "%u",
-                 diag::location_line(engine, f->b));
+        num[0] = 0;
+        if (!engine->options->diag_nolinenumbers)
+            snprintf(num.data(), sizeof(num), "%u",
+                     diag::location_line(engine, f->b));
         diag::text_char_repeat(b, ' ',
                                static_cast<int>(width) -
                                    static_cast<int>(strlen(num.data())));
@@ -613,12 +620,6 @@ static void vcc_record_render(diag::Engine *engine, common::Buffer *b,
 
 void pending_text_flush(diag::Engine *engine)
 {
-    int fd = 0;
-    if (engine->options->errfd) {
-        fd = engine->options->errfd;
-    } else {
-        fd = 2;
-    }
     diag::Record *d = engine->pending_text;
     common::Buffer b = {.p = nullptr};
 
@@ -626,8 +627,7 @@ void pending_text_flush(diag::Engine *engine)
         return;
     engine->pending_text = nullptr;
     vcc_record_render(engine, &b, d);
-    (void)port::file_write_all(fd, b.p, b.n);
-    free(b.p);
+    diag::text_write(engine, &b);
 }
 
 /* d and its notes as the text output prints them, for JSON's "rendered" (nothing is

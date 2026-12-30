@@ -26,7 +26,7 @@ extern "C++" {
 namespace ld
 {
 
-UnitsCompile *units_compile = nullptr;
+UnitsCompiler units_compiler;
 
 namespace
 {
@@ -79,6 +79,22 @@ const LinkUnitSymbol *unit_symbols(ld::Context *ctx, const ld::Object *o,
     return made;
 }
 
+/* a compile's message, for a link without a host */
+void message_print(void *context, const common::Message &message)
+{
+    auto *stream = static_cast<FILE *>(context);
+    if (!message.path.empty())
+        fprintf(stream, "%.*s:%u:%u: ", static_cast<int>(message.path.size()),
+                message.path.data(), message.line, message.column);
+    const char *level = "error";
+    if (message.level == common::MessageLevel::Note)
+        level = "note";
+    else if (message.level <= common::MessageLevel::Warning)
+        level = "warning";
+    fprintf(stream, "%s: %.*s\n", level, static_cast<int>(message.text.size()),
+            message.text.data());
+}
+
 } // namespace
 
 bool units_replace(ld::Context *ctx)
@@ -96,7 +112,10 @@ bool units_replace(ld::Context *ctx)
             units++;
     if (!units)
         return false;
-    if (!units_compile) {
+    const LinkHost *host = ctx->diagnostics.host;
+    const UnitsCompiler &compiler =
+        host ? host->units_compiler : ld::units_compiler;
+    if (!compiler.compile) {
         ld::error_report(ctx, "this linker has no compiler for the objects of "
                               "-flto among the inputs");
         return false;
@@ -117,7 +136,10 @@ bool units_replace(ld::Context *ctx)
                 .size = found[i]->sh_size};
         unit.symbols = unit_symbols(ctx, o, &unit.symbol_count);
     }
-    if (!units_compile(list, units, ctx->diagnostics.error_stream)) {
+    const common::MessageSink printer = {
+        .context = ctx->diagnostics.error_stream, .take = message_print};
+    if (!compiler.compile(compiler.context, list, units,
+                          host ? *host->messages : printer)) {
         ld::error_report(ctx, "the objects of -flto were not compiled");
         for (uint32_t i = 0; i < units; i++)
             free(list[i].object);

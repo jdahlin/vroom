@@ -1,7 +1,6 @@
 // [stmt.switch] through the direct VIR builder: fallthrough, a default in
 // the middle, a GNU case range, nested switches, continue of the
 // enclosing loop, a constant condition, no default.
-//% flags -fvir-cxx=only
 enum class Color : unsigned char { red, green, blue };
 
 int classify(int x)

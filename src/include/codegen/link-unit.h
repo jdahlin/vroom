@@ -3,9 +3,9 @@
  * the unit's code, in the section .vroom.unit, and what the link reads.
  *
  * It is for the compiler that wrote it: a header refuses any other's, and what is damaged.  Behind the header are
- * the words the driver runs the unit's compile with again; what it offers other units (codegen/link-exports.h); and
+ * the job that the unit's compile is run by again; what it offers other units (codegen/link-exports.h); and
  * the file, line and column of each source location the unit names (-g), and the unit (codegen_built_unit_write).
- * All but the words are squeezed (common/zero-squeeze.h).
+ * All but the job are squeezed (common/zero-squeeze.h).
  */
 #ifndef VCC_CODEGEN_LINK_UNIT_H
 #define VCC_CODEGEN_LINK_UNIT_H
@@ -46,10 +46,10 @@ class LinkUnit
     /* ... which goes when that is done; the exports stay for the others */
     void shrink();
     void close();
-    /* the driver's words, each with its NUL (Options::link_command) */
-    std::string_view command() const
+    /* the compile's job, as the driver wrote it (Options::link_job) */
+    std::string_view job() const
     {
-        return words;
+        return job_bytes;
     }
     const LinkExports &exports() const
     {
@@ -63,13 +63,13 @@ class LinkUnit
     /* the link's decisions, which read carries out */
     common::vector<LinkTake> takes;
     common::vector<uint8_t> given; /* by the numbers of exports() */
-    /* the unit for the code generator, opened with the options its command gives; null, or what is wrong */
+    /* the unit for the code generator, opened with the options its job gives; null, or what is wrong */
     const char *read(pp::Context *p, const cc::Options *o, cc::Unit **unit);
 
   private:
     static bool describe(void *context, uint32_t location, const char **name,
                          uint32_t *line, uint32_t *column);
-    std::string_view words, squeezed, image;
+    std::string_view job_bytes, squeezed, image;
     uint64_t options_hash = 0;
     size_t places_size = 0, unit_size = 0;
     LinkExports offered;
@@ -78,7 +78,7 @@ class LinkUnit
     common::vector<const char *> files;
 };
 
-/* c, which the front end has built, as an object for the link (Options::link_command) in place of its code: the
+/* c, which the front end has built, as an object for the link (Options::link_job) in place of its code: the
    errors */
 int link_unit_emit(cc::Unit *c);
 /* ... of a unit that codegen_unit_reduce is done with */

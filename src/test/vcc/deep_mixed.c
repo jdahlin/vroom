@@ -1,6 +1,6 @@
 /* Generated: right-nested expressions of depth 10, 40, 200 in long, calls,
    __int128, double and long double; deeper than the temporaries, so vcc
-   spills (TODO.md tier 3, "Register spilling"). */
+   spills. */
 #include <stdio.h>
 volatile long a[64]; volatile double fa[64]; volatile __int128 wa[64]; volatile long double la[64];
 __attribute__((noinline)) long g(long x){return x+1;}

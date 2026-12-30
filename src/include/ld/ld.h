@@ -16,6 +16,7 @@
 #define VCC_LD_H
 #include "port/fd.h"
 #include "common/attributes.h"
+#include "common/message.h"
 #include <stdarg.h>
 #include <atomic>
 #include <stdbool.h>
@@ -23,6 +24,9 @@
 
 namespace ld
 {
+
+struct LinkHost;    /* ld/link-host.h */
+struct LinkRequest; /* ld/link-options.h */
 
 /*
  * Where a linker tool's errors and warnings go (ld/diagnostics.cpp): lines of
@@ -41,6 +45,7 @@ struct Diagnostics {
     bool
         blank_line_after_multiline; /* lld: a blank line after a multi-line diagnostic */
     bool last_was_multiline;
+    const LinkHost *host; /* its messages go there; null: to the stream */
 
     /* a fresh run of PROGRAM writing to STREAM (stderr when null) */
     void reset(FILE *stream, const char *name, int limit)
@@ -54,6 +59,7 @@ struct Diagnostics {
         limit_is_announced = false;
         blank_line_after_multiline = false;
         last_was_multiline = false;
+        host = nullptr;
     }
 };
 VFORMAT(3, 0)
@@ -91,18 +97,32 @@ struct LinkUnit {
                            link though nothing else may */
 };
 
-/* the compiler for a link's units, set by a program that has one (null: such an object is an error);
-   false: an error, reported on err */
-using UnitsCompile = bool(ld::LinkUnit *units, uint32_t count, FILE *err);
-extern UnitsCompile *units_compile;
+/* the compiler for a link's units; false: an error, which `messages` was given */
+using UnitsCompile = bool(void *context, ld::LinkUnit *units, uint32_t count,
+                          const common::MessageSink &messages);
+struct UnitsCompiler {
+    UnitsCompile *compile = nullptr; /* null: such an object is an error */
+    void *context = nullptr;
+};
+/* ... of ld_main's links, set by a program that has one; link's has it in its host (ld/link-host.h) */
+extern UnitsCompiler units_compiler;
+
+/* One link for a caller inside the process, by the linker of the options' format
+   (ld/link-options.h).  `out` as ld_main's, only what an
+   option lists (garbage_listed) is written there */
+int link(const LinkRequest &request, port::Dir dirfd, FILE *out,
+         const LinkHost &host);
 
 /* arm64 Mach-O executables from MH_OBJECTs (platform/darwin/macho-linker.cpp);
    ld_main dispatches here when the first input is Mach-O */
 int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err);
+int macho_link(const LinkRequest &request, port::Dir dirfd,
+               const LinkHost &host);
 
 /* x86-64 PE32+ executables and DLLs from COFF objects (platform/win/pe-linker.cpp);
    ld_main dispatches here when the first input is COFF x86-64 or -m i386pep is given */
 int pe_link(int argc, char **argv, port::Dir dirfd, FILE *err);
+int pe_link(const LinkRequest &request, port::Dir dirfd, const LinkHost &host);
 } // namespace ld
 #include <stdbool.h>
 namespace ld
@@ -114,6 +134,8 @@ bool pe_link_wanted(int argc, char **argv, port::Dir dirfd);
    wasm-ld, -m wasm32 or -m wasm64 is given, or the first input is a wasm
    object */
 int wasm_link(int argc, char **argv, port::Dir dirfd, FILE *err);
+int wasm_link(const LinkRequest &request, port::Dir dirfd,
+              const LinkHost &host);
 bool wasm_link_wanted(int argc, char **argv, port::Dir dirfd);
 int wasm_ld_main(int argc, char **argv);
 

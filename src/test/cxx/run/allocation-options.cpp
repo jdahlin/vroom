@@ -1,5 +1,7 @@
 /* [expr.delete]/10 with -fsized-deallocation and -faligned-allocation in C++11,
    which has neither: the size and the alignment are passed */
+/* cxx-run-requires: os!=windows */
+/* (its C library has no aligned_alloc) */
 /* cxx-run-flags: -std=c++11 -fsized-deallocation -faligned-allocation */
 #include <stddef.h>
 extern "C" void *malloc(size_t);

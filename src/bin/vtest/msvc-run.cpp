@@ -1,5 +1,6 @@
 #include "msvc-run.h"
 #include "collect.h"
+#include "directive.h"
 #include <algorithm>
 #include <array>
 #include <stdio.h>
@@ -7,6 +8,7 @@
 #include <string.h>
 #include <host/posix.h>
 #include "port/fd.h"
+#include "port/sync.h"
 
 namespace vtest_suite
 {
@@ -36,6 +38,23 @@ bool target_meets(const char *source, const char *cpu)
     if (!strncmp(needs, "os=", 3))
         return !strcmp(needs + 3, "windows");
     return strcmp(needs, "os!=windows") != 0;
+}
+
+/* why the program is not for the Windows target, by its `//% requires` and `//% skip` (null: it is).
+   Both runners compile at -O1 */
+char *target_unmet(const char *source, const char *path, const char *cpu)
+{
+    DirectiveSpec spec;
+    char *error = nullptr;
+    if (!directives_parse(source, path, &spec, &error))
+        return nullptr; /* (an error is the cxx-run suite's to report) */
+    Host host = {};
+    host.cpu = cpu;
+    host.os = "windows";
+    host.native_triple = text_format("%s-pc-windows-msvc", cpu);
+    Options options = {};
+    options.level = "1";
+    return directive_unmet(spec, host, options);
 }
 
 struct Program {
@@ -88,6 +107,10 @@ MsvcSelection msvc_run_select(const char *root, int count, const char *cpu)
         const Program &p = kept[i];
         char *path = text_format("%s/%s.cpp", p.directory, p.stem);
         char *source = file_text(text_format("%s/%s", root, path), nullptr);
+        /* (left out here and not of `kept`: the sample stays the same
+           programs when one of them gets a skip) */
+        if (target_unmet(source, path, cpu))
+            continue;
         common::vector<char *> flags;
         run_flag_words(source, path, &flags);
         s.sources = text_format("%s%s %s", s.sources, p.stem, path);
@@ -286,15 +309,17 @@ static int programs_run(const char *directory, const char *linker,
 
 /* the headers a program is compiled with (src/ci-tests.cmake, msvc.archives), as
    msvc-run-tests.ps1's: libc++'s, clang's, then the runner's */
-static char *arm64_header_flags()
+static void arm64_header_flags(common::vector<char *> *argv)
 {
-    char *flags = text_dup("-isystem build/msvc-libcxx/v1 "
-                           "-isystem build/msvc-clang-include");
+    for (const char *flag : {"-isystem", "build/msvc-libcxx/v1", "-isystem",
+                             "build/msvc-clang-include"})
+        argv->push_back(text_dup(flag));
     for (int i = 0;; i++) {
-        const char *directory = text_format("build/msvc-win/%d", i);
+        char *directory = text_format("build/msvc-win/%d", i);
         if (!file_exists(directory))
-            return flags;
-        flags = text_format("%s -isystem %s", flags, directory);
+            return;
+        argv->push_back(text_dup("-isystem"));
+        argv->push_back(directory);
     }
 }
 
@@ -302,28 +327,41 @@ static char *arm64_header_flags()
 static bool arm64_objects_write(const char *compiler, const char *sources,
                                 const char *directory)
 {
-    const char *headers = arm64_header_flags();
-    char *refused = text_dup("");
+    common::vector<PoolJob> compiles;
+    common::vector<char *> names;
     char *copy = text_dup(sources);
     for (char *rest = copy, *line = nullptr; (line = strsep(&rest, "\n"));) {
         char *path = strchr(line, ' ');
         if (!path)
             continue;
         *path++ = 0;
-        const char *log = text_format("%s/%s.log", directory, line);
-        /* (the source, then its own flags) */
-        const char *command = text_format(
-            "'%s' --target=aarch64-pc-windows-msvc -std=c++20 -w -O1 %s -c %s "
-            "-o '%s/%s.obj' 2> '%s'",
-            compiler, headers, path, directory, line, log);
-        if (system(command)) {
-            char *said = file_text(log, nullptr);
-            if (!said)
-                return false;
-            said[strcspn(said, "\n")] = 0;
-            refused = text_format("%sCOMPILE  %s %s\n", refused, line, said);
-        }
-        remove(log);
+        names.push_back(line);
+        PoolJob &job = compiles.emplace_back();
+        job.log = text_format("%s/%s.log", directory, line);
+        for (const char *word : {compiler, "--target=aarch64-pc-windows-msvc",
+                                 "-std=c++20", "-w", "-O1"})
+            job.argv.push_back(text_dup(word));
+        arm64_header_flags(&job.argv);
+        job.argv.push_back(text_dup("-c"));
+        /* (the source, then its own flags: no shell reads them, one has a digit separator's quote) */
+        for (char *word = nullptr; (word = strsep(&path, " "));)
+            if (*word)
+                job.argv.push_back(word);
+        job.argv.push_back(text_dup("-o"));
+        job.argv.push_back(text_format("%s/%s.obj", directory, line));
+        job.argv.push_back(nullptr);
+    }
+    pool_run(&compiles, static_cast<int>(port::online_cpus()));
+    char *refused = text_dup("");
+    for (int i = 0; i < std::ssize(compiles); i++) {
+        const PoolJob &job = compiles[i];
+        if (!job.ended)
+            refused = text_format("%sCOMPILE  %s did not start or end\n",
+                                  refused, names[i]);
+        else if (job.how.code || job.how.signal)
+            refused = text_format("%sCOMPILE  %s %s\n", refused, names[i],
+                                  error_line(job.log));
+        remove(job.log);
     }
     fputs(refused, stdout);
     return text_write(text_format("%s/compile.txt", directory), refused);

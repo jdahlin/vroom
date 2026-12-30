@@ -238,8 +238,8 @@ static void fixit_patch_format(common::Buffer *b, const lex::File *f,
 }
 
 /* --fix: each file's machine-applicable edits written back (a new file renamed over it) */
-static void fixit_file_write(diag::Engine *engine, int fd, const lex::File *f,
-                             const FixitEdit *v, uint32_t n)
+static void fixit_file_write(diag::Engine *engine, common::Buffer *said,
+                             const lex::File *f, const FixitEdit *v, uint32_t n)
 {
     std::array<char, 4096> path{};
     std::array<char, 4200> tmp{};
@@ -254,8 +254,9 @@ static void fixit_file_write(diag::Engine *engine, int fd, const lex::File *f,
     fix_apply(&o, f->src, 0, f->size, v, n);
     snprintf(tmp.data(), sizeof(tmp), "%s.vcc-fix.%d", fp, port::process_id());
     if ((out = port::file_create_exclusive(tmp.data(), 0644)) < 0) {
-        dprintf(fd, "vcc: error: cannot write '%s': %s\n", tmp.data(),
-                strerror(errno));
+        common::buffer_format_append(said,
+                                     "vcc: error: cannot write '%s': %s\n",
+                                     tmp.data(), strerror(errno));
         free(o.p);
         return;
     }
@@ -263,7 +264,8 @@ static void fixit_file_write(diag::Engine *engine, int fd, const lex::File *f,
         (void)port::file_set_mode(out, st.st_mode & 07777);
     if (!port::file_write_all(out, o.p ? o.p : "", o.n) ||
         port::file_close(out) || port::path_rename(tmp.data(), fp)) {
-        dprintf(fd, "vcc: error: cannot write '%s': %s\n", fp, strerror(errno));
+        common::buffer_format_append(
+            said, "vcc: error: cannot write '%s': %s\n", fp, strerror(errno));
         port::path_remove(tmp.data());
     } else {
         const char *selected = nullptr;
@@ -272,20 +274,14 @@ static void fixit_file_write(diag::Engine *engine, int fd, const lex::File *f,
         } else {
             selected = "";
         }
-        dprintf(fd, "%s: note: applied %u fix-it%s\n", f->path, n, selected);
+        common::buffer_format_append(said, "%s: note: applied %u fix-it%s\n",
+                                     f->path, n, selected);
     }
     free(o.p);
 }
 
 void fixit_output(diag::Engine *engine)
 {
-    int fd = 0;
-    if (engine->options->errfd) {
-        fd = engine->options->errfd;
-    } else {
-        fd = 2;
-    }
-
     for (int machine = 0; machine < 2; machine++) {
         FixitEditList x;
         common::Buffer b = {.p = nullptr};
@@ -300,14 +296,13 @@ void fixit_output(diag::Engine *engine)
             while (j < x.size() && x[j].f == x[i].f)
                 j++;
             if (machine)
-                fixit_file_write(engine, fd, x[i].f, x.data() + i, j - i);
+                fixit_file_write(engine, &b, x[i].f, x.data() + i, j - i);
             else
                 fixit_patch_format(&b, x[i].f, x.data() + i, j - i);
             i = j;
         }
-        if (b.n)
-            (void)port::file_write_all(fd, b.p, b.n);
-        free(b.p), x.release();
+        diag::text_write(engine, &b);
+        x.release();
     }
 }
 

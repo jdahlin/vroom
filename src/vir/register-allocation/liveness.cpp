@@ -20,7 +20,7 @@ static bool alloc_definition_dominates(vir::Allocator *a, uint32_t v,
                                        uint32_t b)
 {
     const vir::Function *f = a->function;
-    uint32_t d = vir::alloc_value_block(f, v);
+    uint32_t d = vir::alloc_value_block(a, v);
 
     return d == vir::BLOCK_NONE ||
            f->blocks[d].immediate_dominator == vir::BLOCK_NONE ||
@@ -238,8 +238,8 @@ static bool alloc_goes_round_deeper(const vir::Allocator *a, uint32_t v,
     if (!q || (q & VIR_ALLOC_HINT_REGISTER) ||
         f->insns[q].op != vir::Op::Bparam)
         return false;
-    const uint32_t header = vir::alloc_value_block(f, q);
-    if (header == vir::BLOCK_NONE || header > vir::alloc_value_block(f, v))
+    const uint32_t header = vir::alloc_value_block(a, q);
+    if (header == vir::BLOCK_NONE || header > vir::alloc_value_block(a, v))
         return false;
     const uint32_t inner = a->loops->inner[header];
     if (inner == vir::BLOCK_NONE || a->loops->loops[inner].head != header)
@@ -512,7 +512,7 @@ bool alloc_liveness_sweep(vir::Allocator *a)
                 /* one whose definition does not dominate the loop's head (one defined in the
 				 * loop): a path from the head to b passes the definition, so it is live only to
 				 * the end of the back edges that reach b without passing the head */
-                uint32_t d = vir::alloc_value_block(f, v);
+                uint32_t d = vir::alloc_value_block(a, v);
                 bool in = d != vir::BLOCK_NONE &&
                           f->blocks[h].immediate_dominator != vir::BLOCK_NONE &&
                           f->blocks[d].immediate_dominator != vir::BLOCK_NONE &&

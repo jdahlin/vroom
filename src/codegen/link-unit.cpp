@@ -32,13 +32,13 @@ namespace
 {
 
 constexpr uint32_t MAGIC = 0x4c55524fU; /* "ORUL" */
-constexpr uint32_t FORMAT = 3;
+constexpr uint32_t FORMAT = 4;
 
 struct Header {
     uint32_t magic, format;
     uint64_t records; /* records_fingerprint */
     uint64_t options; /* cc::Options::link_options */
-    uint64_t command_size;
+    uint64_t job_size;
     uint64_t exports_squeezed; /* their size here */
     uint64_t exports_size, places_size,
         unit_size; /* before they are squeezed */
@@ -598,9 +598,9 @@ int link_unit_write(cc::Unit *c)
                      .format = FORMAT,
                      .records = records_fingerprint(),
                      .options = o->link_options,
-                     .command_size = o->link_command->n};
+                     .job_size = o->link_job->n};
     common::buffer_value_append(&bytes, header);
-    common::buffer_append(&bytes, o->link_command->p, o->link_command->n);
+    common::buffer_append(&bytes, o->link_job->p, o->link_job->n);
     places_write(c, &records);
     header.places_size = records.n;
     /* (the errors and the symbol table are the whole unit's) */
@@ -664,14 +664,14 @@ const char *LinkUnit::open(const char *bytes, size_t size)
         return "an object of -flto from another version of the compiler";
     const size_t left = size - sizeof header;
     const char *at = bytes + sizeof header;
-    if (header.command_size > left ||
-        header.exports_squeezed > left - header.command_size ||
+    if (header.job_size > left ||
+        header.exports_squeezed > left - header.job_size ||
         header.hash != common::hash_fnv1a(at, left))
         return "a damaged object of -flto";
-    words = {at, header.command_size};
-    at += header.command_size;
+    job_bytes = {at, header.job_size};
+    at += header.job_size;
     squeezed = {at + header.exports_squeezed,
-                left - header.command_size - header.exports_squeezed};
+                left - header.job_size - header.exports_squeezed};
     options_hash = header.options;
     places_size = header.places_size;
     unit_size = header.unit_size;

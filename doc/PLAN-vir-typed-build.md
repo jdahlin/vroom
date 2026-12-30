@@ -1,5 +1,7 @@
 # VIR built through typed interfaces: what is left
 
+Open steps with an issue: [#2197](https://github.com/jdahlin/vroom/issues/2197).
+
 Goal: an instruction that the verifier (`vir/verify.cpp`, SPEC-vir.md 12) would
 reject cannot be written in a builder's source, wherever the source knows
 enough to tell; where it cannot, the error is reported where the instruction is

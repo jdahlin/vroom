@@ -3987,7 +3987,19 @@ bool Context::vector_bits_convert(Type from, Type to) const
         return false;
     auto a = layout(x->element());
     auto b = layout(y->element());
-    return a && b && a->size * x->lanes() == b->size * y->lanes();
+    if (!a || !b || a->size * x->lanes() != b->size * y->lanes())
+        return false;
+    if (x->element() == y->element() && x->lanes() == y->lanes())
+        return true;
+    switch (vector_conversions()) {
+    case frontend::VectorConversions::All:
+        return true;
+    case frontend::VectorConversions::Integer:
+        return x->element().is_integral() && y->element().is_integral();
+    case frontend::VectorConversions::None:
+        return false;
+    }
+    return false;
 }
 
 /* [impl.clang] Microsoft's inheritance model of a class without virtual

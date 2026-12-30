@@ -22,6 +22,8 @@
 
 #include "arch/x64/x86features.h"
 #include "common/int128.h"
+#include "diag/warning-choice.h"
+#include "frontend/vector-conversions.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <array>
@@ -103,6 +105,25 @@ struct ImplementationDefinedBehavior {
        analysed where it is defined.  Off: on its first instantiation, and
        never without one ([temp.res]/8: "no diagnostic required") */
     bool check_uninstantiated_templates = false;
+    /* [ext:gnu_check_new] -fcheck-new: a new-expression tests what every
+       allocation function returns, also one that says it throws */
+    bool new_checked = false;
+    /* [class.access]: -fno-access-control, every member is accessible */
+    bool access_checked = true;
+    /* [class.copy.elision]/1: -fno-elide-constructors, a returned variable is
+       copied or moved to the result */
+    bool copies_elided = true;
+    /* [stmt.dcl]/3: -fno-threadsafe-statics, no other thread initializes a
+       block's static variable */
+    bool statics_thread_safe = true;
+    /* [basic.start.term]: -fno-use-cxa-atexit, destructors are registered with
+       atexit */
+    bool exit_destructors_by_library = true;
+    /* [dcl.enum]/7: -fshort-enums, the underlying type is the smallest that
+       has the values */
+    bool short_enumerations = false;
+    /* -fpack-struct=N: what #pragma pack has where there is none; 0: none */
+    uint8_t packing = 0;
     /* [temp.inst]/16, [implimits]: -ftemplate-depth=N, how deep
        instantiations nest (clang's 1024) */
     uint32_t template_depth = 1024;
@@ -158,6 +179,9 @@ struct ImplementationDefinedBehavior {
        delete-expression passes the size ([expr.delete]/10); the edition's
        rule when neither is given */
     Optional<bool> sized_deallocation;
+    /* [impl.clang] -flax-vector-conversions=: Context::vector_bits_convert */
+    frontend::VectorConversions vector_conversions =
+        frontend::VectorConversions::All;
     /* [lex.phases]/1.1: trigraphs are part of the phase 1 mapping before C++17 */
     bool trigraphs = false;
     /* [lex.digraph]/2: and, or, ... are alternative tokens (clang's
@@ -369,24 +393,16 @@ struct DiagnosticMessage {
 struct DiagnosticOptions {
     bool pedantic = false, pedantic_errors = false, warnings_as_errors = false,
          no_warnings = false;
-    /* -W<group> (true) and -Wno-<group> (false), in command line order */
-    /* -W<group>, -Wno-<group>, -Werror=<group> (error 1), -Wno-error=<group>
-       (error -1) */
-    struct GroupSetting {
-        const char *group;
-        bool enabled;
-        int8_t error;
-    };
-    OwnedArray<GroupSetting> group_settings;
-    /* one command line argument; false if it is not a diagnostic option */
-    bool parse(const char *argument);
+    OwnedArray<diag::WarningChoice> group_settings; /* in order */
+    /* the next of the command's choices */
+    void add(const diag::WarningChoice &choice);
     DiagnosticSeverity severity(DiagnosticId id) const;
     /* outcome: what group_outcome keeps of it */
     DiagnosticSeverity severity(const DiagnosticNature &d,
                                 uint8_t &outcome) const;
 
     /* per diagnostic, what group_settings make of its default severity
-       (0: not computed yet); parse clears it.  severity runs for every
+       (0: not computed yet); add clears it.  severity runs for every
        diagnostic checked, and walking the group graph for each -W option
        was half of V8's compile time */
     mutable EnumArray<DiagnosticId, uint8_t> group_outcome = {};
@@ -1290,6 +1306,7 @@ template <typename... Arguments> struct PreprocessorHook {
     }
 };
 
+// TODO: #2159 several fields are filled in and never read
 struct PreprocessorOptions {
     struct IncludeDirectory {
         const char *path;

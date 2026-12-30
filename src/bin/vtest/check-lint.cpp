@@ -310,6 +310,42 @@ void database_files(const char *text, common::vector<char *> *files)
     }
 }
 
+/* writes the commands from FROM to END without the module maps (" @X.modmap") that were never made: a target that was
+   not built has none, and clang refuses a command that names it.  DIRECTORY is where the commands run. */
+void commands_write(const char *from, const char *end, const char *directory,
+                    FILE *f)
+{
+    while (from < end) {
+        const char *at = static_cast<const char *>(
+            memmem(from, static_cast<size_t>(end - from), " @", 2));
+        if (!at)
+            break;
+        const size_t length = strcspn(at + 2, " \"");
+        char *map = vtest_suite::text_format("%s/%.*s", directory,
+                                             static_cast<int>(length), at + 2);
+        const bool missing = ends_with(map, ".modmap") && access(map, F_OK);
+        free(map);
+        fwrite(from, 1, static_cast<size_t>(at - from), f);
+        from = at + 2 + length;
+        if (!missing)
+            fwrite(at, 1, 2 + length, f);
+    }
+    if (from < end)
+        fwrite(from, 1, static_cast<size_t>(end - from), f);
+}
+
+/* the "directory" of the database's commands: they all have CMake's own */
+char *database_directory(const char *database)
+{
+    static constexpr std::string_view key = R"("directory": ")";
+    const char *at = strstr(database, key.data());
+    if (!at)
+        return vtest_suite::text_dup(".");
+    at += key.size();
+    return vtest_suite::text_format("%.*s", static_cast<int>(strcspn(at, "\"")),
+                                    at);
+}
+
 /* the database DATABASE without its precompiled headers, as a file of DIRECTORY; the header each stands for is
    still included as text (-Xclang -include).  clang-tidy refuses the .pch of another clang (Apple's), and one that
    came from another job of CI, whose files' dates are not those it was made from. */
@@ -323,12 +359,14 @@ bool database_without_pch(const char *database, const char *directory)
         return false;
     static constexpr std::string_view option = "-Xclang -include-pch -Xclang ";
     const char *from = database;
+    char *directory_of_commands = database_directory(database);
     while (const char *at = strstr(from, option.data())) {
-        fwrite(from, 1, static_cast<size_t>(at - from), f);
+        commands_write(from, at, directory_of_commands, f);
         from = at + option.size();
         from += strcspn(from, " \"");
     }
-    fputs(from, f);
+    commands_write(from, from + strlen(from), directory_of_commands, f);
+    free(directory_of_commands);
     return fclose(f) == 0;
 }
 

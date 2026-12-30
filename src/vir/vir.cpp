@@ -614,6 +614,42 @@ bool cfg_build(vir::Function *f)
     return true;
 }
 
+uint32_t blocks_postorder(const vir::Function *f, const uint32_t *off,
+                          const uint32_t *succ, uint32_t *order,
+                          uint32_t *stack, uint32_t *left)
+{
+    uint32_t n = f->block_count, sp = 0, np = 0, unreached = 0;
+
+    if (!n)
+        return 0;
+    for (uint32_t b = 0; b < n; b++)
+        left[b] = vir::BLOCK_NONE;
+    /* left doubles as the visited mark (1 on the stack) while the DFS runs */
+    stack[sp++] = 0;
+    left[0] = off[1] - off[0]; /* successors left to visit */
+    while (sp) {
+        uint32_t b = stack[sp - 1];
+
+        if (left[b]) {
+            uint32_t s = succ[off[b] + --left[b]];
+
+            if (left[s] == vir::BLOCK_NONE) {
+                left[s] = off[s + 1] - off[s];
+                stack[sp++] = s;
+            }
+        } else {
+            order[np++] = b;
+            left[b] = 0;
+            sp--;
+        }
+    }
+    unreached = np;
+    for (uint32_t b = 0; b < n; b++)
+        if (left[b] == vir::BLOCK_NONE)
+            order[unreached++] = b;
+    return np;
+}
+
 /* reverse postorder from block 0 into rpo (successors visited last to first, so that
  * the first successor comes first); returns the count of reachable blocks */
 static uint32_t blocks_reverse_postorder(const vir::Function *f,
@@ -621,31 +657,9 @@ static uint32_t blocks_reverse_postorder(const vir::Function *f,
                                          const uint32_t *succ, uint32_t *rpo,
                                          uint32_t *stk, uint32_t *pos)
 {
-    uint32_t n = f->block_count, sp = 0, np = 0;
+    uint32_t n = f->block_count,
+             np = vir::blocks_postorder(f, off, succ, rpo, stk, pos);
 
-    if (!n)
-        return 0;
-    for (uint32_t b = 0; b < n; b++)
-        pos[b] = vir::BLOCK_NONE;
-    /* pos[] doubles as the visited mark (1 on the stack) while the DFS runs */
-    stk[sp++] = 0;
-    pos[0] = off[1] - off[0]; /* successors left to visit */
-    while (sp) {
-        uint32_t b = stk[sp - 1];
-
-        if (pos[b]) {
-            uint32_t s = succ[off[b] + --pos[b]];
-
-            if (pos[s] == vir::BLOCK_NONE) {
-                pos[s] = off[s + 1] - off[s];
-                stk[sp++] = s;
-            }
-        } else {
-            rpo[np++] = b; /* postorder for now */
-            pos[b] = 0;
-            sp--;
-        }
-    }
     for (uint32_t i = 0; i < np / 2; i++) {
         uint32_t t = rpo[i];
 

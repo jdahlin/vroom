@@ -20,7 +20,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
 | [obj/](obj/) | in-memory object and layout |
 | [ld/](ld/) | the linker |
 | [platform/](platform/) | ELF, Mach-O, COFF/PE |
-| [driver/](driver/) | one compile job from a clang command line |
+| [vroom/](vroom/) | the toolchain as a library: typed jobs in place of command lines |
+| [command/](command/) | the front ends of the library: clang's and GNU ld's command lines (cl's is a stub) |
 | [diag/](diag/) | diagnostics |
 | [common/](common/) | shared data structures |
 | [port/](port/) | host-dependent code |
@@ -44,7 +45,8 @@ The layout follows PostgreSQL's: generic code in the component directories, code
 - `common/`: the shared library, portable C (headers in `include/common/`;
   `include/common/common.h` is its overview and invariants; unit tests in
   `test/common/`, `vtest --tests -R unit-common`).  One failure path (`fail.h`:
-  `vjob_fail`, `vout_of_memory`, `VBUG`); regions over reserved
+  `vjob_fail`, `vout_of_memory`, `VBUG`); how a layer without a diagnostic
+  engine says something to a caller (`message.h`); regions over reserved
   address space (`region.h`), arenas (`block-arena.h`), the byte buffer
   `vbuffer` (`buffer.h`) and the emitter's text buffer
   (`text-buffer.h`), growable arrays (`vector.h`; `owned-array.h`, checked and by typed indexes; `stable-array.h`, whose
@@ -130,16 +132,12 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   main in `bin/vlink/`) and `vobjcopy`/`vnm`;
   `dso.cpp` reads x86-64 shared objects and GNU input scripts;
   `dynamic-executable.cpp` emits PLT/GOT, versions and default executable layout.
-- `driver/`: `link-darwin.cpp`: `v++ x.cpp -o x` on macOS (compile each
-  source, then the vlink beside v++, against the SDK).
-  `link-mingw.cpp`: `vcc x.c -o x.exe` for Windows x64 (compile
-  each source, then vlink with clang's MinGW link line, libvccrt.a in place
-  of compiler-rt; v++ spawns the vlink beside it).
-  One compile job from a clang command line (`job.cpp` calls the
-  pieces: `cmdline.cpp`, `searchpath.cpp`, `predef.cpp`, `depfile.cpp`, `output.cpp`, ...;
-  `internal.cppm`), `--explain` pages (`explain-pages.h`).
-- `bin/<prog>/`: one directory per program's main: `v++/` (the driver for parity
-  tests), `vasm/`, `lextest/` (with `lexpmc.sh`), `virtest/`,
+- `vroom/`: a compile, a link or an archive from a typed request: where a system's
+  parts are (`toolchain-*.cpp`), which jobs a command is (`plan.cpp`), and each job
+  (`compile.cpp`, `link.cpp`, `archive.cpp`).
+- `command/`: a command line to such a request (`clang.cpp` and its option tables,
+  `gnu-linker.cpp`), the answers to its questions, and messages as text.
+- `bin/<prog>/`: one directory per program's main: `v++/` (the compiler), `vasm/`, `lextest/` (with `lexpmc.sh`), `virtest/`,
   `viralloc/`, `vtest/` (the test runner, doc/TESTING.md).
 - `arch/a64/`: arm64: instructions in GNU as syntax (`as/parse.cpp`:
   registers, `.req`, operands, literal pools), the encoder (`as/enc.cpp`, the SVE

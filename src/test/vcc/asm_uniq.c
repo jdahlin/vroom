@@ -1,7 +1,6 @@
 /* vcc-requires: cpu=aarch64 */
 /* inline asm %=: a number unique per asm instance in the object (inlined
-   copies included) and independent of the emitter's threads (TODO.md tier 1,
-   "Inline asm %= depends on thread scheduling").  Clang rejects %= on
+   copies included) and independent of the emitter's threads.  Clang rejects %= on
    AArch64, so the test checks only what GCC promises: the labels do not
    clash and each instance branches to its own. */
 /* vcc-noref: clang rejects %= on AArch64 */

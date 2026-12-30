@@ -1,5 +1,7 @@
 # WebAssembly as a target: wasm32 and wasm64, C and C++ (steps W0-W12)
 
+Open steps with an issue: [#2123](https://github.com/jdahlin/vroom/issues/2123), [#2203](https://github.com/jdahlin/vroom/issues/2203), [#2204](https://github.com/jdahlin/vroom/issues/2204).
+
 **Goal.** `v++ --target=wasm32-unknown-emscripten` and
 `--target=wasm64-unknown-emscripten` compile C and C++ to wasm objects, `vlink`
 links them, and the module runs under node with the result the native targets
@@ -244,7 +246,7 @@ that needs what the target lacks is filtered with what exists:
   cpu=`/`os!=` in the source (inline asm for one CPU, `fork`, signals,
   `mmap`, native TLS models);
 - a known bug: `vcc-xfail`/`cxx-run-xfail` or an `xfail` line in
-  `skip-wasm32.tsv`/`skip-wasm64.tsv` with its TODO.md item, so the fix is an
+  `skip-wasm32.tsv`/`skip-wasm64.tsv` with its issue, so the fix is an
   XPASS error;
 - a different right answer: `NAME.wasm32.expect`, `NAME.wasm64.expect`
   (`sizeof(long)` printed, layouts) and `.symbols` twins.
@@ -325,7 +327,7 @@ out and a `throw` calls the library, as with clang.
 - 2026-12-27: plan written.  clang 23.1.8, wasm-ld and compiler-rt for both
   widths installed on the development machine; the tree builds and nothing
   of wasm exists in it beyond the "unsupported target" errors
-  (`driver/cmdline.cpp:524`, `bin/vasm/vasm.cpp:212`).  No step started.
+  (`command/target-triple.cpp`, `bin/vasm/vasm.cpp:212`).  No step started.
 - 2026-12-27, **W3: done except for vlink** (it links with `--linker
   wasm-ld` until W2's `-m wasm32|wasm64`).
   - **Runtime decided: emscripten's standalone mode covers both widths**;
@@ -504,7 +506,7 @@ out and a `throw` calls the library, as with clang.
   test build.  `Python/emscripten_syscalls.c` was compiled by clang: it needs
   `__externref_t`, which `v++` has not.  FFmpeg with threads and `-msimd128`:
   2,320 of FATE's 3,059 tests started and none failed, then stopped.  `v++`
-  links a module itself (`driver/link-wasm.cpp`), and has `-mgc`'s
+  links a module itself (`vroom/toolchain-wasm.cpp`), and has `-mgc`'s
   `__builtin_wasm_test_function_pointer_signature` in C, not in C++.
   Left then: the two ports, `__externref_t`, `vlink -shared` (loadable modules).
 - 2026-12-27, **W15: Skia for wasm32.**  `packages/ports/skia` takes the

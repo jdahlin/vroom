@@ -40,7 +40,7 @@ if(VCPKG AND NOT MSVC)
       get_filename_component(tool_name "${tool}" NAME)
       file(CREATE_LINK "${tool}" "${tools}/${tool_name}" SYMBOLIC)
     endforeach()
-    file(CREATE_LINK "${OUT}/v++" "${tools}/clang" SYMBOLIC)
+    file(CREATE_LINK "${OUT}/vcc" "${tools}/clang" SYMBOLIC)
     file(CREATE_LINK "${OUT}/v++" "${tools}/clang++" SYMBOLIC)
     file(CREATE_LINK "${OUT}/vlink" "${tools}/wasm-ld" SYMBOLIC)
     file(CONFIGURE OUTPUT "${PKG_BUILD}/emscripten/config" CONTENT "LLVM_ROOT = '${tools}'
@@ -97,7 +97,7 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
       foreach(l ${ARGN})
         list(APPEND libs ${inst}/lib/${l})
       endforeach()
-      vcc_add_test(NAME packages.${name}.smoke.${t} COMMAND ${OUT}/v++ ${PKG}/tests/${source} -I${inst}/include ${libs}
+      vcc_add_test(NAME packages.${name}.smoke.${t} COMMAND ${OUT}/vcc ${PKG}/tests/${source} -I${inst}/include ${libs}
         -lm -ldl -lpthread -o ${PKG_BUILD}/${name}-smoke-${t})
       vcc_add_test(NAME packages.${name}.smoke-run.${t} COMMAND ${PKG_BUILD}/${name}-smoke-${t})
       vcc_test_properties(packages.${name}.smoke.${t} PROPERTIES LABELS "packages" FIXTURES_SETUP ${name}-smoke-${t}

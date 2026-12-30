@@ -85,6 +85,20 @@ const OwnedBuffer &Lowering::temporary_name()
     return static_temporary_name;
 }
 
+/* -fno-use-cxa-atexit: a destructor is registered with atexit, which tells it
+   nothing.  A thread's has __cxa_thread_atexit alone */
+bool Lowering::at_exit_alone(bool thread) const
+{
+    return !thread && !context.exit_destructors_by_library();
+}
+
+/* [impl.clang]: the function that destroys the object `name` for atexit */
+static void exit_symbol(const OwnedBuffer &name, OwnedBuffer &symbol)
+{
+    common::buffer_string_append(symbol.get(), "__dtor_");
+    common::buffer_append(symbol.get(), name.data(), name.size());
+}
+
 /* [class.temporary]/6: a temporary a reference of static storage duration
    extends, initialized by code: its object, destroyed at exit */
 Value Lowering::static_temporary(Expression materialized, FunctionBuilder &b)
@@ -101,16 +115,18 @@ Value Lowering::static_temporary(Expression materialized, FunctionBuilder &b)
         MicrosoftMangler(context, exit.get())
             .temporary_exit_symbol({name.data(), name.size()});
     initialize(type, materialized.operand(), at, true, b);
-    if (context.microsoft_layout())
+    const bool per_thread = is_per_thread(naming_linkage);
+    if (!context.microsoft_layout() && at_exit_alone(per_thread))
+        exit_symbol(name, exit);
+    if (exit.size())
         destroy_at_exit({.symbol = object,
                          .type = type,
                          .at = materialized.where(),
                          .object = object,
-                         .thread = is_per_thread(naming_linkage)},
+                         .thread = per_thread},
                         exit, b);
     else
-        register_destruction(type, materialized.where(), at,
-                             is_per_thread(naming_linkage), b);
+        register_destruction(type, materialized.where(), at, per_thread, b);
     return at;
 }
 
@@ -431,12 +447,15 @@ void Lowering::initialize_static(Variable v, Symbol object, bool initialize_it,
     }
     if (asked_of(v).asks(SymbolRequest::NoDestroy))
         return;
-    if (!context.microsoft_layout()) {
+    OwnedBuffer exit;
+    if (context.microsoft_layout()) {
+        MicrosoftMangler(context, exit.get()).initializer_symbol(v, true);
+    } else if (at_exit_alone(v.is_thread_local())) {
+        exit_symbol(*naming, exit);
+    } else {
         register_destruction(v.type(), v.where(), at, v.is_thread_local(), b);
         return;
     }
-    OwnedBuffer exit;
-    MicrosoftMangler(context, exit.get()).initializer_symbol(v, true);
     destroy_at_exit({.symbol = object,
                      .type = v.type(),
                      .at = v.where(),
@@ -888,6 +907,21 @@ void Lowering::initialize_by_priority(
     }
 }
 
+/* -fno-threadsafe-statics: to `mine` the first time, else to `made`.  [impl.clang]:
+   the guard is set before the initialization, which so runs once whatever
+   comes of it */
+void Lowering::guard_first(Value guard, BlockLabel mine, BlockLabel made,
+                           FunctionBuilder &b)
+{
+    const codegen::gen::Place first = {
+        .address = guard, .scalar = Scalar::U8, .align = 1};
+    BlockLabel unmade = b.label();
+    b.branch_if(b.load(first), made, unmade);
+    b.place(unmade);
+    b.store(first, b.integer(vir::Type::I32, 1));
+    b.branch(mine);
+}
+
 /* [abi:guards]: to `mine` with the guard acquired, else to `made` */
 void Lowering::guard_acquire(Value guard, BlockLabel mine, BlockLabel made,
                              FunctionBuilder &b)
@@ -984,15 +1018,19 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
     BlockLabel mine = b.label();
     BlockLabel done_ = b.label();
     bool microsoft = context.microsoft_layout();
+    /* (Microsoft's guards are always safe) */
+    const bool locks = microsoft || context.statics_thread_safe();
     if (microsoft)
         microsoft_guard_acquire(guard, mine, done_, b);
+    else if (!locks)
+        guard_first(guard, mine, done_, b);
     else
         guard_acquire(guard, mine, done_, b);
     b.place(mine);
     uint32_t mark = live.size();
     /* [stmt.dcl]/3: "If the initialization exits by throwing an exception,
        the initialization is not complete" */
-    if (back_end.exceptions())
+    if (locks && back_end.exceptions())
         live.append({.of = none_value,
                      .at = guard,
                      .kind = LiveObject::Kind::Guard,
@@ -1010,7 +1048,8 @@ void Lowering::static_local(Variable v, FunctionBuilder &b)
     const char *release = "__cxa_guard_release";
     if (microsoft)
         release = "_Init_thread_footer";
-    runtime_call(release, {&guard, 1}, none_value, false, b);
+    if (locks)
+        runtime_call(release, {&guard, 1}, none_value, false, b);
     b.branch(done_);
     b.place(done_);
 }

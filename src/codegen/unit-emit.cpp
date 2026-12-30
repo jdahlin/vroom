@@ -218,6 +218,7 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
 static void ecx_free(CodegenContext *e, port::JobRegion *r)
 {
     e->function_data.release();
+    e->eh_lsda.release();
     cc::Unit *c = e->compile_context;
 
     /* written before read (put, newlabel, the case collection, ...): handed back as is */
@@ -1197,12 +1198,10 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                 }
                 common::vtext_string_append(&tail, "\t.set\t");
                 codegen_symbol_name_append(c, &tail, s);
-                common::vtext_string_append(
-                    &tail,
-                    target_is_darwin(c)
-                        ? ", _"
-                        : ", "); /* (an assembler name: Mach-O's prefix) */
-                common::vtext_string_append(&tail, c->strs[a->alias - 1].s);
+                common::vtext_string_append(&tail, ", ");
+                /* (an assembler name: Mach-O's prefix) */
+                codegen_assembler_name_append(&tail, c->strs[a->alias - 1].s,
+                                              target_is_darwin(c) ? "_" : "");
                 common::vtext_char_append(&tail, '\n');
             }
         }
@@ -1407,7 +1406,7 @@ int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
     if (!codegen_target_supports_sve(c) || !codegen_target_supports_bitint(c))
         return 1;
     /* (C's, whose front end comes here; where a function cannot be saved the object has the unit's code) */
-    if (o->link_command && o->opt >= 1 && o->optimize.inlining) {
+    if (o->link_job && o->opt >= 1 && o->optimize.inlining) {
         const int link_errors = codegen_unit_reduce(c);
         if (link_errors || c->has_all_functions)
             return link_errors ? link_errors : link_unit_write(c);

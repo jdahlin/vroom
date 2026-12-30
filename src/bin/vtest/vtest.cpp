@@ -13,7 +13,7 @@
  * MANIFEST has one test per line: ID, the working directory and the compiler's
  * arguments, separated by \x1f.  ID names the files in OUTDIR, so it has no '/'.
  *
- *   compile  driver::job_run on the pool (-c -o OUTDIR/ID.o), diagnostics in ID.err
+ *   compile  words_run on the pool (-c -o OUTDIR/ID.o), diagnostics in ID.err
  *   link     ld::ld_main (vlink in this process) as -pie: the object, every --link
  *            FILE (runtime objects, libc.so.6, libm.so.6), into OUTDIR/ID.exe
  *            --msvc: the objects are x86_64-pc-windows-msvc's (the test's own
@@ -35,7 +35,7 @@
 #include <atomic>
 #include <bit>
 #include <stddef.h>
-#include "driver/driver.h"
+#include "../v++/in-process.h"
 #include "ld/ld.h"
 #include "port/job-regions.h"
 #include "port/fault.h"
@@ -53,7 +53,7 @@
 #include "suite.h"
 #include "cli.h"
 #include "option.h"
-#include "driver/link-time.h"
+#include "vroom/link-time.h"
 #include "fpu-state.h"
 #include "named-run.h"
 #include "test-list.h"
@@ -177,18 +177,17 @@ void shared_objects_precompile()
                     char **av = static_cast<char **>(
                         calloc(static_cast<size_t>(len) + 6, sizeof(char *)));
                     int n = 0;
-                    av[n++] = t->argv[0];
+                    av[n++] = const_cast<char *>("vcc");
                     for (int k = 0; k < len; k++)
                         av[n++] = so.argv[k];
                     av[n++] = const_cast<char *>("-c");
                     av[n++] = const_cast<char *>("-o");
                     av[n++] = so.object_path.data();
                     av[n] = nullptr;
-                    driver::Environment e = {.cwd = t->cwd,
-                                             .outfd = shared_devnull,
-                                             .errfd = shared_devnull,
-                                             .direct_output = true};
-                    so.ok = driver::job_run(n, av, &e) == 0;
+                    so.ok = !vxx::words_run(n, av,
+                                            {.directory = t->cwd,
+                                             .output = shared_devnull,
+                                             .error = shared_devnull});
                     free(av);
                     shared_object_count++;
                 }
@@ -391,7 +390,7 @@ void test_build_one(Test *t)
     long long t0 = 0;
     /* "--vtest-native" in the arguments: a program for the system's loader (C++ exceptions need libstdc++'s
        and the unwinder's run time); "--vtest-link FILE": a library it is linked with.  Both are ours: the
-       driver does not see them */
+       compiler does not see them */
     std::array<char *, 8> extra_links{};
     int extra_link_count = 0;
     int kept = 0;
@@ -451,20 +450,16 @@ void test_build_one(Test *t)
         char **av = static_cast<char **>(
             calloc(static_cast<size_t>(last - first) + 7, sizeof(char *)));
         int n = 0;
-        if (first > 0) /* (the driver skips argv[0]: each source gets one) */
-            av[n++] = t->argv[0];
-        for (int i = first; i < last; i++)
+        av[n++] = const_cast<char *>("vcc"); /* (a .c file is C) */
+        for (int i = first ? first : 1; i < last; i++)
             av[n++] = t->argv[i];
         av[n++] = const_cast<char *>("-c");
         av[n++] = const_cast<char *>("-o");
         av[n++] = path;
         av[n] = nullptr;
-        driver::Environment e = {.cwd = t->cwd,
-                                 .outfd = devnull,
-                                 .errfd = errfd,
-                                 .direct_output = true};
         t0 = clock_nanoseconds();
-        status = driver::job_run(n, av, &e);
+        status = vxx::words_run(
+            n, av, {.directory = t->cwd, .output = devnull, .error = errfd});
         compile_nanoseconds += clock_nanoseconds() - t0;
         free(av);
         t0 = clock_nanoseconds();
@@ -1892,7 +1887,7 @@ int main(int argc, char **argv)
     saved_argv = argv;
     /* (as v++: a compile here nests as deep as there, on the pool's threads too) */
     port::stack_limit_raise(16u << 20);
-    ld::units_compile = driver::link_units_compile;
+    ld::units_compiler.compile = vroom::link_units_compile;
     {
         int exit_code = 0;
         int translated_argc = 0;

@@ -10,13 +10,13 @@
 #include <string_view>
 
 #include "common/vector.h"
-#include "driver/driver.h"
-#include "driver/link-time.h"
 #include "ld/ld.h"
 #include "port/fd.h"
 #include "port/path.h"
 #include "port/process.h"
 #include "port/task.h"
+#include "vroom/link-time.h"
+#include "../../bin/v++/in-process.h"
 #include "../common/check.h"
 
 namespace
@@ -80,9 +80,12 @@ void arguments(common::vector<char *> *argv, const char *program, Words words)
 int compile(Words words)
 {
     common::Owned<common::vector<char *>> argv;
-    arguments(&argv, "v++", words);
-    driver::Environment environment = {.cwd = directory, .outfd = 1, .errfd = 2};
-    return driver::job_run(static_cast<int>(argv.size()) - 1, argv.data(), &environment);
+    const char *program = "v++";
+    for (const char *word : words)
+        if (std::string_view(word).ends_with(".c")) /* (C++ to v++) */
+            program = "vcc";
+    arguments(&argv, program, words);
+    return vxx::words_run(static_cast<int>(argv.size()) - 1, argv.data(), {.directory = directory});
 }
 
 /* the link's status; what it says goes to the file `messages` */
@@ -189,6 +192,9 @@ void programs(const char *level)
     CHECK(link_here({"start.o", "main.o", "other.o", "plain.o", "-o", "all1"}) == 0);
     port::task_budget_set(0);
     CHECK(same_bytes("all", "all1"));
+    /* ... and by the compiler's own link, whose linker has them from the library */
+    CHECK(compile({"-flto", "-nostdlib", "-static", "start.o", "main.o", "other.o", "plain.o", "-o", "by-driver"}) == 0);
+    CHECK(run("by-driver") == expected);
     /* and -ld -r */
     CHECK(link_here({"-r", "main.o", "other.o", "-o", "both.o"}) == 0);
     CHECK(link_here({"start.o", "both.o", "plain.o", "-o", "relinked"}) == 0);
@@ -589,11 +595,11 @@ void refused()
         CHECK(said(offset == 8 ? "from another version of the compiler" : "a damaged object of -flto"));
     }
     /* a program without the compiler */
-    ld::UnitsCompile *const compiler = ld::units_compile;
-    ld::units_compile = nullptr;
+    const ld::UnitsCompiler compiler = ld::units_compiler;
+    ld::units_compiler = {};
     CHECK(link_here({"start.o", "main.o", "other.o", "plain.o", "-o", "none"}) != 0);
     CHECK(said("this linker has no compiler"));
-    ld::units_compile = compiler;
+    ld::units_compiler = compiler;
 }
 
 } // namespace
@@ -603,7 +609,7 @@ int main(int argc, char **argv)
     CHECK(argc == 2);
     directory = argv[1];
     port::path_make_directory(directory); /* (it may be there) */
-    ld::units_compile = driver::link_units_compile;
+    ld::units_compiler.compile = vroom::link_units_compile;
     sources();
     for (const char *level : {"-O0", "-O1", "-O2", "-O3"}) {
         programs(level);
