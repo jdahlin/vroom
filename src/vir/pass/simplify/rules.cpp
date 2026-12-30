@@ -754,6 +754,83 @@ bool ext_simplify(State *state, uint32_t q, uint32_t *r)
     return false;
 }
 
+/* x, a load of 4 bytes or fewer whose low half alone is read, and once, loads an i32 */
+static bool load_narrow(State *state, uint32_t x)
+{
+    vir::Insn &load = state->f->insns[x];
+
+    if (load.op != vir::Op::Load || load.flags & vir::VirInsnFlagVol ||
+        state->use_counts[x] != 1 || vir::insn_width_log2(load.flags) > 2)
+        return false;
+    /* (a long with its upper half gone is not that long) */
+    if (load.type != vir::Type::I32)
+        debug_values_narrow(state, x);
+    load.type = vir::Type::I32;
+    if (vir::insn_width_log2(load.flags) == 2)
+        load.flags &= static_cast<uint16_t>(~vir::VirInsnFlagMs);
+    return true;
+}
+
+/* q, the low half of x & k, x >> k or (x >> j) & k, where nothing else reads those: the operations on the low half of x
+   (for a shift, of an x with nothing above it).  C's bit-fields are read as 64-bit numbers, and a branch or a compare
+   asks for an int.  x is narrowed itself (*r is q's value), or the instructions move up by one, q the last of them */
+static bool trunc_of_field(State *state, uint32_t q, uint32_t outer,
+                           uint32_t *r)
+{
+    vir::Function *f = state->f;
+    std::array<uint32_t, 2> chain{};   /* outermost first */
+    std::array<uint32_t, 2> numbers{}; /* k, as i32 */
+    uint32_t count = 0;
+    uint32_t x = outer;
+
+    while (count < chain.size() && !state->is_constant(x)) {
+        const vir::Insn &in = f->insns[x];
+        const bool shift = in.op == vir::Op::Lshr;
+        int64_t k = 0;
+        if ((!shift && in.op != vir::Op::And) || in.type != vir::Type::I64 ||
+            state->use_counts[x] != 1 ||
+            !value_integer_constant(state, state->resolve(in.b), &k))
+            break;
+        const uint32_t under = state->resolve(in.a);
+        if (shift &&
+            (k < 0 || k > 31 || value_zero_extended_bytes(state, under) > 4))
+            break;
+        numbers[count] =
+            constant_integer(state, vir::Type::I32,
+                             static_cast<int64_t>(static_cast<uint32_t>(k)));
+        if (!numbers[count])
+            return false;
+        chain[count++] = x;
+        x = under;
+    }
+    if (!count)
+        return false;
+    std::array<vir::Insn, 2> narrow{};
+    for (uint32_t i = 0; i < count; i++) {
+        const vir::Insn &in = f->insns[chain[i]];
+        use_count_decrement(state, in.b),
+            use_count_increment(state, numbers[i]);
+        debug_values_forget(state, chain[i]);
+        narrow[i] = vir::Insn{
+            .op = in.op, .type = vir::Type::I32, .a = in.a, .b = numbers[i]};
+    }
+    if (!state->is_constant(x) && load_narrow(state, x)) {
+        for (uint32_t i = 0; i < count; i++)
+            f->insns[chain[i]] = narrow[i];
+        *r = outer;
+        return false;
+    }
+    uint32_t to = q;
+    for (uint32_t i = 0; i < count; i++) {
+        narrow[i].a = chain[i];
+        f->insns[to] = narrow[i];
+        to = chain[i];
+    }
+    f->insns[to] =
+        vir::Insn{.op = vir::Op::Trunc, .type = vir::Type::I32, .a = x};
+    return true;
+}
+
 bool trunc_simplify(State *state, uint32_t q, uint32_t *r)
 {
     vir::Function *f = state->f;
@@ -819,17 +896,11 @@ bool trunc_simplify(State *state, uint32_t q, uint32_t *r)
             return true;
         }
     }
-    if (xi.op == vir::Op::Load && !(xi.flags & vir::VirInsnFlagVol) &&
-        state->use_counts[x] == 1 && vir::insn_width_log2(xi.flags) <= 2) {
-        /* (a long with its upper half gone is not that long) */
-        if (xi.type != vir::Type::I32)
-            debug_values_narrow(state, x);
-        f->insns[x].type = vir::Type::I32;
-        if (vir::insn_width_log2(xi.flags) == 2)
-            f->insns[x].flags &= static_cast<uint16_t>(~vir::VirInsnFlagMs);
+    if (load_narrow(state, x)) {
         *r = x;
+        return false;
     }
-    return false;
+    return trunc_of_field(state, q, x, r);
 }
 
 /* the value that x == k ? k : x, or x != k ? x : k, always is: x (k an integer, or a null pointer); 0 if
@@ -1646,6 +1717,44 @@ static int parameter_compare(const State *state, uint32_t x, uint32_t cc,
     return found;
 }
 
+/* q, ((x >> down) & mask) == k or != k where nothing else reads the field: the field compared where it lies, without the
+   shift, (x & mask << down) == k << down.  The numbers are immediates of either target */
+static bool field_compared_in_place(State *state, uint32_t q,
+                                    const vir::Insn &in, uint32_t cc, int64_t k)
+{
+    vir::Function *f = state->f;
+    int64_t mask = 0, down = 0;
+
+    if (cc > 1 || state->is_constant(in.a) || state->use_counts[in.a] != 1)
+        return false;
+    const vir::Insn field = f->insns[in.a];
+    if (field.op != vir::Op::And ||
+        !value_integer_constant(state, state->resolve(field.b), &mask))
+        return false;
+    const uint32_t shifted = state->resolve(field.a);
+    if (state->is_constant(shifted) || state->use_counts[shifted] != 1)
+        return false;
+    const vir::Insn shift = f->insns[shifted];
+    if (shift.op != vir::Op::Lshr || shift.type != field.type ||
+        !value_integer_constant(state, state->resolve(shift.b), &down) ||
+        down <= 0 || down > 11 || mask <= 0 || mask & (mask + 1) ||
+        mask << down > 4095 || k < 0 || k > mask)
+        return false;
+    const uint32_t mask_there =
+        constant_integer(state, field.type, mask << down);
+    const uint32_t k_there = constant_integer(state, field.type, k << down);
+    if (!mask_there || !k_there)
+        return false;
+    use_count_decrement(state, field.a), use_count_decrement(state, field.b);
+    use_count_increment(state, shift.a), use_count_increment(state, mask_there);
+    use_count_decrement(state, in.b), use_count_increment(state, k_there);
+    debug_values_forget(state, in.a);
+    f->insns[in.a].a = shift.a;
+    f->insns[in.a].b = mask_there;
+    f->insns[q].b = k_there;
+    return true;
+}
+
 bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
 {
     const vir::Function *f = state->f;
@@ -1801,8 +1910,9 @@ bool icmp_simplify(State *state, uint32_t q, uint32_t *r)
     int decided = -1;
     if (q < state->value_count)
         decided = dominating_comparison(state, state->block_of[q], x, cc, k);
-    if (decided >= 0)
-        *r = constant_integer(state, vir::Type::I32, decided);
+    if (decided < 0)
+        return field_compared_in_place(state, q, in, cc, k);
+    *r = constant_integer(state, vir::Type::I32, decided);
     return false;
 }
 
