@@ -1743,6 +1743,7 @@ uint32_t statement_parse(cc::Context *c)
         Attrs a = {};
 
         cc::attribute_list_parse(c, &a);
+        cc::musttail_attribute_note(c, &a);
         if (cc::token_accept(c, lex::LexTokenSemicolon))
             return cc::statement_new(c, cc::AstNodeExpression, loc, 0, 0,
                                      0); /* fallthrough etc. */

@@ -560,7 +560,8 @@ static void snapshot_restore(cc::Context *c, const cc::Snapshot *s,
 static uint64_t snapshot_options_signature(const cc::Options *o)
 {
     return common::hash_combine(
-        common::hash_fnv1a(o, offsetof(cc::Options, outfd)),
+        common::hash_fnv1a(static_cast<const cc::ParseOptions *>(o),
+                           sizeof(cc::ParseOptions)),
         static_cast<uint64_t>(o->emit));
 }
 

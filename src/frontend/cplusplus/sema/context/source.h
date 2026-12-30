@@ -114,6 +114,41 @@ class SourceReader
     {
         return tokens.files.behavior.check_uninstantiated_templates;
     }
+    /* -fcheck-new */
+    bool checks_new() const
+    {
+        return tokens.files.behavior.new_checked;
+    }
+    /* -fno-access-control: not */
+    bool checks_access() const
+    {
+        return tokens.files.behavior.access_checked;
+    }
+    /* -fno-elide-constructors: not */
+    bool elides_copies() const
+    {
+        return tokens.files.behavior.copies_elided;
+    }
+    /* -fno-threadsafe-statics: not */
+    bool statics_thread_safe() const
+    {
+        return tokens.files.behavior.statics_thread_safe;
+    }
+    /* -fno-use-cxa-atexit: not */
+    bool exit_destructors_by_library() const
+    {
+        return tokens.files.behavior.exit_destructors_by_library;
+    }
+    /* -fshort-enums */
+    bool short_enumerations() const
+    {
+        return tokens.files.behavior.short_enumerations;
+    }
+    /* -fpack-struct=N */
+    uint8_t packing() const
+    {
+        return tokens.files.behavior.packing;
+    }
     /* [temp.inst]/16: -ftemplate-depth, how deep instantiations nest */
     uint32_t template_depth() const
     {
@@ -155,6 +190,10 @@ class SourceReader
     {
         return tokens.files.behavior.sized_deallocation.value_or(
             has(LanguageFeature::SizedDeallocation));
+    }
+    frontend::VectorConversions vector_conversions() const
+    {
+        return tokens.files.behavior.vector_conversions;
     }
     void severities_from(DiagnosticConsumer &consumer)
     {

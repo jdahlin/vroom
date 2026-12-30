@@ -779,10 +779,13 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
             return member_pointer_conversion(destination, initializer);
         return converted_value(destination, initializer);
     }
+    if (auto c = initializer.type().as_class()) {
+        if (initializer.is_prvalue())
+            return from_prvalue(*c, initializer);
+        return class_copy(*c, initializer);
+    }
     if (initializer.is_prvalue())
         return initializer;
-    if (auto c = initializer.type().as_class())
-        return class_copy(*c, initializer);
     /* (only these two are read through; asked here, the common conversion
        costs one call less) */
     ExpressionKind kind = initializer.kind();
@@ -859,6 +862,22 @@ Analysed<Expression> InitializationRules::class_copy(Class c, Expression from)
     auto made = construct(entity.written, at, c, arguments);
     context.parameter_copies.truncate(context.parameter_copies.size() - 1);
     return made;
+}
+
+/* [dcl.init]/17.6.1: "the initializer expression is used to initialize the
+   destination object".  Before C++17 `made` is a temporary that is copied or
+   moved, which an implementation may leave out (C++14's text of
+   [class.copy.elision]/1): -fno-elide-constructors says not to.  CWG2403: what
+   makes a complete object may not make a base, whose tail others' members are
+   in: clang copies */
+Analysed<Expression> InitializationRules::from_prvalue(Class c, Expression made)
+{
+    const bool in_place = entity.kind != InitializedEntity::Kind::Base &&
+                          (context.elides_copies() ||
+                           context.has(LanguageFeature::GuaranteedCopyElision));
+    if (in_place || SpecialMemberRules(context).is_plain(c))
+        return made;
+    return class_copy(c, new (context) Materialize(made));
 }
 
 /* the variable of automatic storage duration that the operand of a return

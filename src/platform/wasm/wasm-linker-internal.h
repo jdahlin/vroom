@@ -30,6 +30,8 @@
 #include "common/hash-table.h"
 #include "common/leb128.h"
 #include "common/vector.h"
+#include "ld/link-host.h"
+#include "ld/link-options.h"
 #include "platform/wasm/wasm-format.h"
 #include "port/fd.h"
 #include "port/file.h"
@@ -369,6 +371,7 @@ struct Link {
     Options options;
     FILE *err{};
     port::Dir directory{};
+    const LinkHost *host{};
     const char *program{};
     uint32_t errors{};
     bool fatal{}; /* a fatal error was reported: the rest is silent */

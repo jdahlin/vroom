@@ -1,4 +1,3 @@
-/* abi-vflags: -fvir-cxx=only */
 #include "shared.h"
 
 long take_empty(long a, Pair_of_empty, long c, Many_empty, long e)

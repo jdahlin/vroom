@@ -4,7 +4,6 @@
 // ([class.cdtor]/4), pointer conversions to a base and back ([conv.ptr]/3,
 // [expr.static.cast]/11) and between pointers and integers
 // ([expr.reinterpret.cast]/4, /5).
-//% flags -fvir-cxx=only
 int destroyed = 0;
 struct Guard {
     int v;

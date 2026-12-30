@@ -25,7 +25,8 @@ vcpkg_execute_required_process(
     LOGNAME configure-${TARGET_TRIPLET})
 vcpkg_execute_required_process(COMMAND make -j${VCPKG_CONCURRENCY} world-bin
     WORKING_DIRECTORY "${build}" LOGNAME build-${TARGET_TRIPLET})
-vcpkg_execute_required_process(COMMAND make check-world
+# (the servers' sockets are in a directory of TMPDIR, and a socket's path has at most 107 bytes; pg_regress removes it)
+vcpkg_execute_required_process(COMMAND "${CMAKE_COMMAND}" -E env TMPDIR=/tmp make check-world
     WORKING_DIRECTORY "${build}" LOGNAME test-${TARGET_TRIPLET})
 vcpkg_execute_required_process(COMMAND make install-world-bin
     WORKING_DIRECTORY "${build}" LOGNAME install-${TARGET_TRIPLET})

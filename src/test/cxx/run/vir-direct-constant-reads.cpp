@@ -1,7 +1,6 @@
 /* reads of constants: members of const objects, constexpr pointers and
    pointers to members ([expr.const]), a value-initialized pointer to member
    ([expr.type.conv]/2) */
-//% flags -fvir-cxx=only
 struct S {
     int x;
     const char *p;

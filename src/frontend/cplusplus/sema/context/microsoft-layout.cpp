@@ -23,19 +23,35 @@ namespace cplusplus::sema
 {
 
 /* [class.virtual]/2: whether a base class of `c`, direct or not, declares the
-   virtual function `f`; into `first` go those that override no other */
-static bool declared_in_base(Class c, Function f,
+   virtual function `f`; into `first` go those that override no other.  Each
+   class is asked once, however many paths lead to it: `walked` are those
+   that were, `have` those of them that declare or inherit it */
+struct BaseWalk {
+    IndexSet<DeclarationIndex> walked, have;
+};
+static bool declared_in_base(Class c, Function f, BaseWalk &walk,
                              IndexSet<DeclarationIndex> &first)
 {
     bool found = false;
     for (BaseClass base : c.bases()) {
-        bool earlier = declared_in_base(base.base, f, first);
-        bool here = same_virtual_function(base.base, f).has_value();
-        if (here && !earlier)
-            first.insert(base.base.index());
-        found = found || here || earlier;
+        const DeclarationIndex index = base.base.index();
+        if (walk.walked.insert(index)) {
+            const bool earlier = declared_in_base(base.base, f, walk, first);
+            const bool here = same_virtual_function(base.base, f).has_value();
+            if (here && !earlier)
+                first.insert(index);
+            if (here || earlier)
+                walk.have.insert(index);
+        }
+        found = found || walk.have.contains(index);
     }
     return found;
+}
+static bool declared_in_base(Class c, Function f,
+                             IndexSet<DeclarationIndex> &first)
+{
+    BaseWalk walk;
+    return declared_in_base(c, f, walk, first);
 }
 
 /* `c` or a base class subobject in its non-virtual part is among `classes` */

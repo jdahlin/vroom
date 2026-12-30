@@ -152,8 +152,9 @@ template <typename T, typename Allocator = HeapAllocator> class vector
     template <typename Range> void append_range(const Range &range)
     {
         auto n = static_cast<size_t>(range.end() - range.begin());
+        /* (an iterator of MSVC's string_view is no pointer) */
         if (n)
-            memcpy(static_cast<void *>(extend(n)), range.begin(),
+            memcpy(static_cast<void *>(extend(n)), &*range.begin(),
                    n * sizeof(T));
     }
     /* value before the element at `at`; it may not be an element of this vector */
@@ -225,6 +226,19 @@ template <typename T, typename Allocator = HeapAllocator> class vector
     {
         if (n > room) [[unlikely]]
             grow(n);
+    }
+    /* no more room than for the elements, which may move: of an array that is
+       kept and grows no more */
+    void shrink_to_fit()
+        requires requires(Allocator &from) { from.reallocate(nullptr, 1); }
+    {
+        if (!count) {
+            release();
+        } else if (count < room) {
+            elements = static_cast<T *>(memory.reallocate(
+                static_cast<void *>(elements), count * sizeof(T)));
+            room = count;
+        }
     }
     void clear()
     {

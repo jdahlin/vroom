@@ -246,8 +246,11 @@ void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
                           .align = 8,
                           .unpacked_align = 8};
 
+    auto pack = static_cast<uint64_t>(c->o->packing);
     if (c->npack && c->pack[c->npack - 1])
-        l.max_field_align = static_cast<uint64_t>(c->pack[c->npack - 1]) * 8;
+        pack = c->pack[c->npack - 1];
+    if (pack)
+        l.max_field_align = pack * 8;
     for (uint32_t i = 0; i < r->nfield; i++)
         cc::layout_field_place(c, &l, &r->f[i], fa ? fa[i] : 0,
                                fp ? fp[i] : false);

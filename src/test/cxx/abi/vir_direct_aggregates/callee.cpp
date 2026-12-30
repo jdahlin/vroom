@@ -1,4 +1,3 @@
-/* abi-vflags: -fvir-cxx=only */
 #include "shared.h"
 
 double take_floatunion(FloatUnion v)

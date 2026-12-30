@@ -1,5 +1,4 @@
 //% skip when=os:emscripten why=WebAssembly has no _Float16 or __bf16 (clang refuses them)
-//% flags -fvir-cxx=only
 //% skip when=os:darwin why=long double is a double
 // the direct VIR builder's operators and conversions of __int128, long
 // double (binary128 or x87) and _Float16

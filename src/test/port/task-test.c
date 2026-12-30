@@ -2,7 +2,7 @@
  * Unit test of port/task.c (vtask.h): every index once, nested loops, loops
  * from many outside threads at once, width and budget limits, budget
  * changes at run time, the small-items probe, spawn order and wait, the
- * blocking hand-off, the cpu probe.  Exits 0 and prints "task-test: ok".
+ * blocking hand-off, the cpu probe, a small stack.  Exits 0 and prints "task-test: ok".
  *
  *   cmake --build --preset vcc --target task-test && build/linux/src/task-test
  */
@@ -441,6 +441,33 @@ static void test_failure(void)
 	}
 }
 
+/* a thread has the stack it asked for beside the program's thread-local data,
+   which glibc puts in it: here there is more of that than stack */
+static thread_local volatile char thread_data[512 << 10];
+
+static void *small_stack_run(void *arg)
+{
+	volatile char used[128 << 10];
+
+	for (size_t i = 0; i < sizeof(used); i += 1024)
+		used[i] = 1;
+	thread_data[sizeof(thread_data) - 1] = used[0];
+	*static_cast<int *>(arg) = thread_data[sizeof(thread_data) - 1];
+	return nullptr;
+}
+
+static void test_small_stack()
+{
+	port::Thread t{};
+	int ran = 0;
+	bool started = port::thread_start(&t, static_cast<size_t>(256) << 10, false, small_stack_run, &ran);
+
+	CHECK(started);
+	if (started)
+		CHECK(port::thread_join(t));
+	CHECK(ran == 1);
+}
+
 int main(void)
 {
 	port::TaskCpus c = port::task_cpus_probe();
@@ -456,6 +483,7 @@ int main(void)
 	unsetenv("VCC_JOBS");
 	CHECK(port::task_jobs_from_environment(7) == 7);
 
+	test_small_stack();
 	test_once();
 	test_limits();
 	test_small_items();

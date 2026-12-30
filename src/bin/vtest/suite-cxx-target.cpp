@@ -548,7 +548,8 @@ char *msvc_refused_judge()
                      "-fasync-exceptions", "-S", "-o", "-"},
                     "src/test/cxx/target/msvc-refused.cpp");
     if (r.status != 1 || *r.out ||
-        !strstr(r.err, "-fasync-exceptions is not supported"))
+        !strstr(r.err,
+                "running destructors for a fault is not implemented yet"))
         return text_format("-fasync-exceptions: exit %d: %s", r.status, r.err);
     return nullptr;
 }

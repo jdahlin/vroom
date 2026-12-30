@@ -2269,7 +2269,7 @@ class Context : public Diagnostics
     bool carries_alignment(Type type, Carried by) const;
     /* how often a typedef-name of another alignment has been named */
     uint32_t aligned_names = 0;
-    /* [impl.clang] -flax-vector-conversions=all: a value of the vector type
+    /* [impl.clang] -flax-vector-conversions=: a value of the vector type
        `from` initializes the other vector type `to`, its bytes: of as many
        bytes, and not both extended */
     bool vector_bits_convert(Type from, Type to) const;

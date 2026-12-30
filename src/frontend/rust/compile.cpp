@@ -143,8 +143,7 @@ static bool parse_file(Unit &unit, const CompileOptions &options,
                        const char *path, Module *root, uint32_t &source)
 {
     if (!unit.load(path, source)) {
-        dprintf(options.errfd, "error: couldn't read `%s`: %s\n", path,
-                strerror(errno));
+        unit.say("couldn't read `%s`: %s", path, strerror(errno));
         return false;
     }
     parse_crate(unit, source, root);
@@ -364,8 +363,7 @@ static bool read_levels(Unit &unit, std::string_view rest)
             else if (names == "warn")
                 unit.highest_level = LintLevel::Warn;
             else if (names != "deny" && names != "forbid") {
-                dprintf(unit.errfd, "error: unknown lint level: `%s`\n",
-                        names.data());
+                unit.say("unknown lint level: `%s`", names.data());
                 return false;
             }
             continue;
@@ -458,10 +456,8 @@ static bool find_externals(Unit &unit, const CompileOptions &options,
             break;
         }
         if (problem) {
-            dprintf(options.errfd,
-                    "error: invalid `--extern` argument: `%.*s` "
-                    "(%s)\n",
-                    static_cast<int>(text.size()), text.data(), problem);
+            unit.say("invalid `--extern` argument: `%.*s` (%s)",
+                     static_cast<int>(text.size()), text.data(), problem);
             unit.errors++;
         }
     }
@@ -614,6 +610,7 @@ int compile(const CompileOptions &options, pp::Context *p,
     unit.checks_contracts = options.checks_contracts;
     unit.has_ub_checks = options.has_ub_checks;
     unit.debug_format = options.debug_format;
+    unit.messages = options.messages;
     unit.errfd = options.errfd;
     if (!read_levels(unit, options.levels))
         return 1;

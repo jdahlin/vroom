@@ -1028,7 +1028,7 @@ struct Context {
     const void *warning_cache_options; /* the options wc[] was computed for */
     bool warning_cache
         [pp::PpWarningCount]; /* -pedantic warnings on hot paths: on (command line) */
-    lex::File builtin_file;
+    const lex::File *builtin_file; /* "<built-in>", shared (text_file_share) */
     const char *base_file_name;
     uint32_t base_file_name_length;
     /* pp::names_time_or_main */
@@ -1036,6 +1036,7 @@ struct Context {
     pp::LineMark *line_marks;
     uint32_t line_mark_count;
     pp::PermanentVector<pp::SkippedGroup> verify_skipped; /* -verify */
+    bool open_failed; /* the main file could not be entered */
     int in_directive; /* evaluating a directive's tokens (#if, #include, #line) */
     int collecting_arguments; /* in pp_macro_arguments_collect(): directives are inside macro arguments */
     uint32_t collecting_location,
@@ -1400,6 +1401,14 @@ VCOLD void verify_skip(pp::Context *p, const pp::PpContext *c,
                              uint32_t after, uint32_t before);
 /* directive.c */
 /* translation-unit.cpp: a text of the TU's own, lexed */
+uint32_t lexing_dialect(const pp::Opts *o);
+const lex::File *lexing_convert(const pp::Opts *o, const lex::File *f);
+const lex::File *file_convert(const pp::Opts *o, const lex::File *f);
+/* A text that many TUs of the process have (the predefines, the command line's
+   macros): lexed once for its bytes and the options that lexing depends on, and
+   kept, as a file of the disk is.  `name` is a literal */
+const lex::File *text_file_share(pp::Context *p, const char *name,
+                                       const char *text, size_t n);
 void text_file_lex(pp::Context *p, lex::File *f, const char *name,
                          const char *text, size_t n);
 int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,

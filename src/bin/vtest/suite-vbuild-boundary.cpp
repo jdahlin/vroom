@@ -1012,7 +1012,7 @@ int run_vbuild_boundary(const Host &h, const Options &o)
 
 Suite vbuild_boundary_suite = {
     .name = "vbuild-boundary",
-    .covers = "src/bin/vbuild src/driver src/frontend/cplusplus",
+    .covers = "src/bin/vbuild src/vroom src/frontend/cplusplus",
     .about = "vbuild's compiles forked at the boundary after their -include "
              "files = each compile alone (src/test/cxx/run, "
              "src/test/vbuild/boundary)",

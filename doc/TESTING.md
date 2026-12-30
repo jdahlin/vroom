@@ -91,7 +91,7 @@ build/linux/src/vtest code-size -j 3          # -k scanner: one file
 build/linux/src/vtest code-size --bless       # count clang's code again (the only mode that runs clang)
 ```
 A file fails when it has more instructions than its limit times clang's; lower the limit in the change that makes
-the code smaller.  The other kinds are printed and not judged.  It is not in CI: the files are in
+the code smaller.  The other kinds are printed and not judged.  It is not in CI, where it is skipped: the files are in
 `work/testsuites/v8-units`, made from the V8 port's build tree (`packages/`): take a file's command from
 `ninja -t commands obj/v8_base_without_compiler/NAME.o` (`v8_compiler/` for `block-instrumentation-phase`) and run it with `-E -o NAME.ii` for `-c -o NAME.o`.  Keep the
 line markers (no `-P`): they say which code is a system header's.
@@ -354,13 +354,13 @@ src/scripts/fetch-testsuites.sh [NAME]    # external suites -> work/testsuites (
 src/scripts/vcc-builtins.py [-v]          # clang builtins unknown to vcc, __has_builtin differences (<1 s)
 build/linux/src/vtest builtin-consistency # vcc only: per builtin in the C table, __has_builtin, a typed call, -c at -O0..2 and constant folding in C and C++ on arm64 and x86-64; no violation beyond the suite's `known_gaps` (~1.5 s)
 src/scripts/clangdiag.py fetch|stats      # clang's Diagnostic*.td -> work/clang-td/VER/ (once); counts per language
-src/tools/gen-explain.py [--check]      # driver/explain-pages.h from doc/diag/*.md (vcc --explain ID)
+src/tools/gen-explain.py [--check]      # command/clang-explain-pages.h from doc/diag/*.md (vcc --explain ID)
 build/linux/src/viralloc --sweep F.vir # VIR register allocation (vir/register-allocation.cpp) on a synthetic target: dump + counters, checker at every register count
 build/linux/src/vtest bflayout   # bit-field record layouts: v++'s --vcc-layout-checks claims (clang-verified once, checked in: src/test/bflayout, <0.1 s)
 build/linux/src/vtest ldconst    # long double literals and folds: the arrays' bytes = clang's (checked in: src/test/ldconst; aarch64 and x86-64 Linux, <0.1 s; the mingw -S text variant is gone)
 src/scripts/vcc-diff.py MODE -j 6 --win64 # any mode on one TU per MinGW-w64 header (+ flag variants) for x86_64-w64-mingw32 (cmp ~15 s; ref once ~1 min)
 src/scripts/vcc-sema.py run|layout -j 6 --win64   # the same TUs: -fsyntax-only, layout claims checked by clang (layout ~5 min)
-src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order, __has_* and attribute names from clang (driver/predef-data-win64.h, frontend/pp/ppdata-win64.h, frontend/c/attrnames-win64.h)
+src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order, __has_* and attribute names from clang (include/frontend/pp/predef-data-win64.h, frontend/pp/ppdata-win64.h, frontend/c/attrnames-win64.h)
 build/linux/src/vtest x86-intrinsics[-cxx] [-O L] [-k PAT] [--cpu-mask F,G] [--cpu-claim F] [--break trap|hang]   # features come from cpuid/xgetbv (host-cpu.h): a builtin whose feature the host lacks is only compiled and counted in the summary; a signal or hang fails that builtin by name; --cpu-mask pretends features absent, --cpu-claim present, --break tests the watchdog; every builtin of the x86 instruction and stencil tables, v++'s result vs clang's hash (src/test/x86intrinsics/clang-hashes.txt, taken once; VTEST_STRIDE=N: every Nth; -cxx: as C++, every 10th; ~5-10 s; builtins the host cannot run are only compiled).  A builtin that is one instruction: add its feature to X86_FEATURES (tools/gen-builtin-registrations.py); a mnemonic or form it lacks: arch/x64/as, arch/x64/codegen/simd.cpp; a new row needs a line in the hashes file (VTEST_DUMP=DIR writes the programs for clang)
 src/tools/gen-x86stencils.py        # the x86 builtins as clang's machine code (frontend/x86-stencil-names.h, arch/x64/codegen/x86-stencils.h; needs clang 23, llvm-objdump-23 and `cmake --build --preset vcc` for the .td reader; ~20 s)
 src/scripts/vcc-f80.sh [N]                # x87 long double folding (include/common/softfloat.h) vs this x86-64 host's FPU (~3 s)

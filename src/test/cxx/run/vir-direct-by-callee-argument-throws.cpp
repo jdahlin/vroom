@@ -3,7 +3,6 @@
 // an argument the callee destroys, then a later argument that throws: the
 // caller destroys the first one
 //% flags -fexceptions
-//% flags -fvir-cxx=only
 static int destroyed;
 struct __attribute__((trivial_abi)) Owner {
     int *p;

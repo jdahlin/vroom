@@ -1,4 +1,3 @@
-/* abi-vflags: -fvir-cxx=only */
 #include "shared.h"
 
 _Complex double twice(_Complex double z)

@@ -1,5 +1,4 @@
 //% flags -fwrapv
-//% flags -fvir-cxx=only
 // -fwrapv: the comparison of a sum that overflows is not folded
 extern "C" int printf(const char *, ...);
 

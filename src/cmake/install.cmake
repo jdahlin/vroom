@@ -1,11 +1,11 @@
 # `cmake --install build/cmake/vcc --prefix DIR`: what a release holds (.github/workflows/nightly.yml).  DIR may be
-# moved: v++ finds its headers from where it is (driver/searchpath.cpp).
-#   bin/              v++, vlink, vasm, the built files as they are
+# moved: v++ finds its headers from where it is (bin/v++/process-line.cpp).
+#   bin/              v++, vcc, vlink, vasm, the built files as they are
 #   lib/vcc/headers/  vcc's own headers
 #   lib/vcc/include/  Linux: the resource headers it was configured with (clang's: stddef.h, the intrinsics)
 #   share/doc/vcc/    the licences
 if(NOT MSVC)
-  install(PROGRAMS "${OUT}/v++" "${OUT}/vlink" "${OUT}/vasm" DESTINATION bin)
+  install(PROGRAMS "${OUT}/v++" "${OUT}/vcc" "${OUT}/vlink" "${OUT}/vasm" DESTINATION bin)
   install(DIRECTORY "${SRC}/headers/" DESTINATION lib/vcc/headers)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(DIRECTORY "${resource_inc}/" DESTINATION lib/vcc/include)

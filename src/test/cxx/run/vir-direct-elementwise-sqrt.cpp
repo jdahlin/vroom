@@ -1,5 +1,4 @@
 // [ext:clang_builtin_functions] __builtin_elementwise_sqrt of a float and a double
-//% flags -fvir-cxx=only
 #ifdef __x86_64__
 __attribute__((noinline)) double root(double x)
 {

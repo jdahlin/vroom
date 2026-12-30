@@ -1,4 +1,3 @@
-//% flags -fvir-cxx=only
 /* [dcl.init.list]/6, [class.temporary]/6: initializer_list backing arrays
    and local static references' temporaries of static storage */
 namespace std {

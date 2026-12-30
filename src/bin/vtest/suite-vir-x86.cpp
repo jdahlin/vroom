@@ -5,7 +5,7 @@
  * from v++'s own object prints what clang -O2's build printed (FILE.expected, taken once).  Also: the allocator
  * diagnostics (-fvir-map, -fvir-probe) change no code, VIR's options change nothing below -O2, and the C++ direct
  * builder's regressions (src/test/cxx/vir-direct).  Not kept from the Python: the 55 programs of cxx/run built with
- * -fvir-cxx=only and compared with clang++ (the cxx-run suite runs them), llvm tools.
+ * its own object and compared with clang++ (the cxx-run suite runs them), llvm tools.
  */
 #include "check.h"
 #include "collector.h"
@@ -411,9 +411,9 @@ char *judge_low_levels(Context *c)
 void cxx_flags(common::vector<char *> *a)
 {
     for (const char *f :
-         {"-x", "c++", "-std=c++20", "-w", "-fvir-cxx=only", "-fvir-report",
-          "-fvir-verify", "-fvir-check", "--target=x86_64-linux-gnu",
-          "-fno-pie", "-fexceptions", "-fno-builtin-memcpy"})
+         {"-x", "c++", "-std=c++20", "-w", "-fvir-report", "-fvir-verify",
+          "-fvir-check", "--target=x86_64-linux-gnu", "-fno-pie",
+          "-fexceptions", "-fno-builtin-memcpy"})
         a->push_back(text_dup(f));
 }
 
@@ -492,9 +492,8 @@ char *judge_cxx_direct(Context *c)
         return text_format("own-function.cpp (x86-64): %.400s", report);
     /* the arm64 half: the same without the x86 flags */
     common::vector<char *> a;
-    for (const char *f :
-         {"-x", "c++", "-std=c++20", "-w", "-fvir-cxx=only", "-fvir-verify",
-          "-fvir-check", "--target=aarch64-linux-gnu", "-c"})
+    for (const char *f : {"-x", "c++", "-std=c++20", "-w", "-fvir-verify",
+                          "-fvir-check", "--target=aarch64-linux-gnu", "-c"})
         a.push_back(text_dup(f));
     a.push_back(
         text_format("%s/src/test/cxx/vir-direct/own-function.cpp", c->root));
@@ -507,8 +506,8 @@ char *judge_cxx_direct(Context *c)
                            text_or_empty(err));
     common::vector<char *> b;
     for (const char *f :
-         {"-x", "c++", "-std=c++20", "-w", "-fvir-cxx=only", "-fvir-verify",
-          "-fvir-check", "--target=aarch64-linux-gnu", "-O2", "-S"})
+         {"-x", "c++", "-std=c++20", "-w", "-fvir-verify", "-fvir-check",
+          "--target=aarch64-linux-gnu", "-O2", "-S"})
         b.push_back(text_dup(f));
     b.push_back(
         text_format("%s/src/test/cxx/vir-direct/separator.cpp", c->root));

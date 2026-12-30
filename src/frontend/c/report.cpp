@@ -338,29 +338,22 @@ bool extension_enabled_slow(cc::Context *c, const char *flag,
 
     if (c->ext_off <
         0) { /* off unless an option names one of them ("-Wx", "-Werror=x") */
-        int nw = 0;
-        const char *const *wa =
-            diag::warning_arguments(pp::diagnostics(c->p), &nw);
-
         c->nenable =
             diag::warning_enabled_count_reference(pp::diagnostics(c->p));
         c->ext_off = 1;
-        for (int k = 0; k < nw && c->ext_off; k++) {
-            const char *a = wa[k];
-
-            if (a[1] != 'W' || !strncmp(a, "-Wno-", 5))
+        for (const diag::WarningChoice &choice :
+             diag::warning_choices(pp::diagnostics(c->p))) {
+            const bool turns_on = choice.state == diag::WarningState::On ||
+                                  (choice.state == diag::WarningState::Error &&
+                                   !choice.group.empty());
+            if (!turns_on)
                 continue;
-            if (strncmp(a, "-Werror=", 8)) {
-                a += 2;
-            } else {
-                a += 8;
-            }
-            if (!strcmp(a, "everything"))
+            if (choice.group.empty() || choice.group == "everything")
                 c->ext_off = 0;
             for (i = 0; cc::extension_flags[i] && c->ext_off; i++)
-                c->ext_off = strcmp(a, cc::extension_flags[i]) != 0;
+                c->ext_off = choice.group != cc::extension_flags[i];
             for (i = 0; cc::extension_groups[i] && c->ext_off; i++)
-                c->ext_off = strcmp(a, cc::extension_groups[i]) != 0;
+                c->ext_off = choice.group != cc::extension_groups[i];
         }
     }
     if (c->ext_off >
