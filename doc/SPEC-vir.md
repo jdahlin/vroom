@@ -1393,7 +1393,7 @@ a sparse set (a list and a per-value index that validate each other).
   (strict SSA: such a value cannot be live at `b`); taking them in made a value
   of one inner loop live across the whole enclosing loop.
 - A value live at the top of a block that starts with everything in its slot
-  (`VB_ADDR`, or a block with no earlier predecessor, 15.8) gets a slot when
+  (one with no earlier predecessor, 15.8) gets a slot when
   it is defined. That includes a value live around a loop that contains such
   a block, before or after the back-edge target (it is live there by `lend`
   without being in the block's list).

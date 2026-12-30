@@ -19,6 +19,9 @@
  * As LLVM's loop-simplify (separateNestedLoop).  The new header is no instruction where its values
  * keep their registers.  A header at a time, up to SEPARATE_LOOPS_MAX, each again until its back
  * edges agree: three loops of one header are two edits.
+ *
+ * A header that ends in `ibr` is left: it is where an interpreter's operations come back to, and
+ * each has a copy of that jump (layout.cpp) as long as it is the block's only instruction.
  */
 #include <array>
 
@@ -81,7 +84,8 @@ bool shared_header_find(const vir::Function *f, SharedHeader *out)
         const vir::Block &k = f->blocks[h];
 
         if (k.predecessor_count < 3 ||
-            k.parameter_count > SEPARATE_PARAMETERS_MAX)
+            k.parameter_count > SEPARATE_PARAMETERS_MAX ||
+            f->insns[vir::block_terminator(f, h)].op == vir::Op::Ibr)
             continue;
         for (uint32_t i = 0; i < k.parameter_count; i++)
             if (split_by(f, h, i, out))

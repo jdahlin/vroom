@@ -3956,6 +3956,8 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     case vir::Op::Ibr:
         x64_record_emit_three_registers(e, X64OpJmpr, 8, X64RegisterNone, a,
                                         X64RegisterNone);
+        if (context->dup) /* (the names are the block's own, not a copy's) */
+            return;
         /* Static initializers and &&label name these entry points. A normal
 		 * branch to the same C label has its own parallel copies. */
         for (uint32_t k = 0; k < context->function->extra[i->c]; k++) {

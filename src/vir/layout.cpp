@@ -307,8 +307,11 @@ bool layout_duplicate(const vir::Function *f, const vir::Loops *lp,
     uint32_t n = k->insn_count - k->parameter_count;
     vir::Op op = f->insns[k->first + k->insn_count - 1].op;
 
+    /* (a function has one `ibr`, whose block every computed goto jumps to: a copy at each is shorter than the
+       jump, and gives the processor a branch to predict for each) */
     if (!(k->flags & vir::VirBlockFlagAddr) && n == 1 &&
-        (op == vir::Op::Ret || (optimize && op == vir::Op::Br && depth < 8)))
+        (op == vir::Op::Ret || op == vir::Op::Ibr ||
+         (optimize && op == vir::Op::Br && depth < 8)))
         return true;
     return optimize && to > from && depth < 2 && n <= 2 &&
            !(f->blocks[from].flags & vir::VirBlockFlagCold) &&

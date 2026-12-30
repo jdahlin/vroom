@@ -302,7 +302,7 @@ void alloc_block_enter(vir::Allocator *a, uint32_t b)
     if (!a->linear)
         for (uint32_t j = 0; j < ax.lin_n[b]; j++)
             ax.mark[ax.pool[ax.lin_off[b] + j]] = a->move_base + b;
-    if (b && !(k->flags & vir::VirBlockFlagAddr)) {
+    if (b) {
         for (uint32_t j = 0; j < k->predecessor_count; j++) {
             uint32_t p = f->extra[k->predecessor_first + j], s = 0;
 
@@ -393,8 +393,7 @@ void alloc_block_enter(vir::Allocator *a, uint32_t b)
         ax.lastpos[q] = q;
         ax.dmark[q] =
             0; /* (not an earlier function's: it is read for any value in a register) */
-        if (!(ax.vfl[q] & vir::VirAllocFlagDead) &&
-            !(k->flags & vir::VirBlockFlagAddr)) {
+        if (!(ax.vfl[q] & vir::VirAllocFlagDead)) {
             uint32_t h = ax.treg[q];
 
             /* an argument a predecessor already passes in a register that this parameter may
