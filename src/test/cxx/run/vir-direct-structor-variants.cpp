@@ -1,4 +1,3 @@
-//% flags -fvir-cxx=only
 // [abi:mangling-special-ctor-dtor], [abi:vtable-ctor-vtt]: the complete and
 // base object constructors and destructors of classes with virtual bases,
 // built straight to VIR: each virtual base constructed and destroyed once,

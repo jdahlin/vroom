@@ -1,4 +1,3 @@
-//% flags -fvir-cxx=only
 /* [abi:member-function-pointers] a negative `this` adjustment: on AArch64 the
    stored word is twice the adjustment, and halving it keeps the sign. */
 extern "C" int printf(const char *, ...);

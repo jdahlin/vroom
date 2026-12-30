@@ -199,7 +199,8 @@ static std::string_view library_function(std::string_view intrinsic,
     constexpr size_t digits = 3;
     if (intrinsic.size() <= digits)
         return {};
-    const std::string_view of = intrinsic.substr(intrinsic.size() - digits);
+    std::string_view of = intrinsic;
+    of.remove_prefix(of.size() - digits);
     intrinsic.remove_suffix(digits);
     if (of == "f32")
         suffix = "f";

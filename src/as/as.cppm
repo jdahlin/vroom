@@ -14,6 +14,7 @@ module;
 #include <string.h>
 #include <type_traits>
 #include <utility>
+#include "common/message.h"
 #include "obj/obj.h"
 
 export module as;

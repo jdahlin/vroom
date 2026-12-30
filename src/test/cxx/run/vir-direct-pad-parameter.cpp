@@ -1,7 +1,6 @@
 // a cleanup of a parameter's object, reached by landing pads in several
 // branches: the pad reads the value from where it was stored
 //% flags -fexceptions
-//% flags -fvir-cxx=only
 static int destroyed;
 struct D {
     int *where;

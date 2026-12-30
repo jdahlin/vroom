@@ -37,8 +37,7 @@ void type_diff_render(common::Buffer *b, const diag::Record *d,
             }
             q[nq++] = x;
         }
-    if (nq != 4 || !d->fmt || !strstr(d->fmt, "'%s'") ||
-        (!strstr(d->fmt, "type") && !strstr(d->fmt, "incompatible"))) {
+    if (nq != 4 || !d->compares_types) {
         common::buffer_string_append(b, m);
         return;
     }

@@ -221,7 +221,12 @@ void cache_flush(); /* only with no lookups in flight */
    make them again, and so do a macro's body and parameter list
    (frontend/pp), which nothing restores. */
 void cache_contents_release();
+/* after a job that ended by a jump: a file it was reading can be read by
+   another job (which would wait for it) */
+void file_load_abandon();
 extern std::atomic<bool> contents_given_back;
+/* bytes that lasting files and their tokens take in this thread's memory */
+size_t memory_kept();
 /* f's tokens, lexed again (on any thread) when they were given back; the
    caller lets no other thread read f->tok meanwhile */
 void file_tokens_restore(const lex::File *f);

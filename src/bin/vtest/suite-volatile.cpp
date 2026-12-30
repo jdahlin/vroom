@@ -80,12 +80,6 @@ bool callee_save(const char *operands)
     return saved && strstr(operands, "[x29");
 }
 
-bool is_cpp(const char *file)
-{
-    size_t n = strlen(file);
-    return n > 4 && !strcmp(file + n - 4, ".cpp");
-}
-
 /* the label of a function: [_]NAME: at the start of a line, not .L or L */
 bool function_label(const char *line, size_t length, char *name, size_t cap)
 {
@@ -253,8 +247,6 @@ char *judge(void *, const Instance &instance)
     const bool frame_counts = strcmp(level, "-O0") != 0;
     a.push_back(text_format("--target=%s-linux-gnu", instance.value("target")));
     a.push_back(text_dup(level));
-    if (is_cpp(file))
-        a.push_back(text_dup("-fvir-cxx=only"));
     a.push_back(text_dup("-S"));
     a.push_back(path);
     a.push_back(text_dup("-o"));

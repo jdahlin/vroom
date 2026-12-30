@@ -9,7 +9,7 @@ clean-ups on those records.  A function VIR cannot compile is an error naming
 the function and the reason (`vcc_cannot_compile_function`; the reasons are
 `codegen/vir/failure.h`).  No environment variable selects an optimization.
 
-The levels are resolved in the driver (`src/driver/optimization.cpp`) into
+The levels are resolved by the library (`src/vroom/generator-options.cpp`) into
 `cc_opts.opt` (0-3) and `cc_opts.optimize`.  The options a level turns on are
 one table, `CC_OPTIMIZATIONS` in `src/include/frontend/c/cc.h`.
 

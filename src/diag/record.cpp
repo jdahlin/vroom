@@ -141,6 +141,8 @@ diag::Record *record_begin_va(diag::Engine *engine, int level, uint32_t loc,
     d->level = static_cast<uint8_t>(level);
     d->loc = loc;
     d->fmt = fmt;
+    d->compares_types = strstr(fmt, "'%s'") &&
+                        (strstr(fmt, "type") || strstr(fmt, "incompatible"));
     if (diag::next_id) {
         d->id = diag::next_id;
     } else {

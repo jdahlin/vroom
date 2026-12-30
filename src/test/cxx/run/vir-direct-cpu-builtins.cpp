@@ -1,7 +1,6 @@
 //% skip when=os:emscripten why=prints what only x86-64 has
 // [ext:clang_builtin_functions] __builtin_cpu_supports and __builtin_cpu_is
 // (x86-64; elsewhere nothing to check)
-//% flags -fvir-cxx=only
 #ifdef __x86_64__
 __attribute__((noinline)) int query()
 {

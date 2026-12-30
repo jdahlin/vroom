@@ -2,7 +2,6 @@
 // target's jump table, bit set or search), over every selector width and
 // sign, GNU case ranges (also across the sign), labels that share a block and
 // a fallthrough.
-//% flags -fvir-cxx=only
 int narrow_signed(signed char c)
 {
     switch (c) {

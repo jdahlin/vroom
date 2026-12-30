@@ -227,10 +227,13 @@ class Verification
     bool matches(const Directive &directive, std::string_view text) const;
     bool is_at(const Directive &directive, const Seen &one) const;
     int compare(Severity severity);
-    void heading(common::Buffer *out, Severity severity, bool unexpected);
+    void heading(common::Buffer *out, Severity severity, bool unexpected) const;
     std::string_view keep(std::string_view text);
     VFORMAT(4, 5)
     void problem(Severity severity, uint32_t at, const char *format, ...);
+    void say(std::string_view text) const;
+    void list_say(Severity severity, bool unexpected,
+                  const common::Buffer &places) const;
 
     pp::Context *p;
     Status status = Status::NoDirectives;
@@ -308,7 +311,7 @@ void Verification::records_read()
 void Verification::file_read(uint32_t index)
 {
     const pp::FileEntry e = p->files[index];
-    if (!e.lex_file || e.lex_file == &p->builtin_file)
+    if (!e.lex_file || e.lex_file == p->builtin_file)
         return;
     pp::file_text_need(&e);
     const lex::File &file = *e.lex_file;
@@ -727,13 +730,13 @@ bool Verification::is_at(const Directive &directive, const Seen &one) const
     if (directive.any_file || directive.place.file == one.place.file)
         return true;
     /* (one in no file, the command line's, is the main file's) */
-    const bool in_file = one.place.file && one.place.file != &p->builtin_file;
+    const bool in_file = one.place.file && one.place.file != p->builtin_file;
     return !in_file &&
            directive.place.file == p->files[p->main_file_index].lex_file;
 }
 
 void Verification::heading(common::Buffer *out, Severity severity,
-                           bool unexpected)
+                           bool unexpected) const
 {
     const char *name = severity_names[static_cast<uint8_t>(severity)];
     common::buffer_string_append(out, "error: ");
@@ -803,7 +806,7 @@ int Verification::compare(Severity severity)
         if (one.taken || ignored || one.severity != severity)
             continue;
         unexpected_count++;
-        if (one.place.file == &p->builtin_file || !one.place.file)
+        if (one.place.file == p->builtin_file || !one.place.file)
             common::buffer_string_append(&unexpected, "\n  (frontend)");
         else
             common::buffer_format_append(&unexpected, "\n  File %s Line %u",
@@ -811,24 +814,39 @@ int Verification::compare(Severity severity)
         common::buffer_string_append(&unexpected, ": ");
         common::buffer_append(&unexpected, one.text.data(), one.text.size());
     }
-    common::Buffer out = {};
-    if (missing_count) {
-        heading(&out, severity, false);
-        common::buffer_append(&out, missing.p, missing.n);
-        common::buffer_string_append(&out, "\n");
-    }
-    if (unexpected_count) {
-        heading(&out, severity, true);
-        common::buffer_append(&out, unexpected.p, unexpected.n);
-        common::buffer_string_append(&out, "\n");
-    }
-    const int fd = p->options->errfd ? p->options->errfd : 2;
-    if (out.n)
-        (void)port::file_write_all(fd, out.p, out.n);
-    common::buffer_release(&out);
+    if (missing_count)
+        list_say(severity, false, missing);
+    if (unexpected_count)
+        list_say(severity, true, unexpected);
     common::buffer_release(&missing);
     common::buffer_release(&unexpected);
     return missing_count + unexpected_count;
+}
+
+/* "error: " and each error of its kind on a line of its own */
+void Verification::say(std::string_view text) const
+{
+    if (text.empty())
+        return;
+    if (const common::MessageSink *sink = p->options->verify_messages) {
+        text.remove_prefix(std::string_view("error: ").size());
+        text.remove_suffix(1); /* the line's end */
+        sink->take(sink->context, {.id = "expected-diagnostics", .text = text});
+        return;
+    }
+    const int fd = p->options->errfd ? p->options->errfd : 2;
+    (void)port::file_write_all(fd, text.data(), text.size());
+}
+
+void Verification::list_say(Severity severity, bool unexpected,
+                            const common::Buffer &places) const
+{
+    common::Buffer out = {};
+    heading(&out, severity, unexpected);
+    common::buffer_append(&out, places.p, places.n);
+    common::buffer_string_append(&out, "\n");
+    say({out.p, out.n});
+    common::buffer_release(&out);
 }
 
 int Verification::run()
@@ -837,20 +855,26 @@ int Verification::run()
     for (uint32_t i = 0; i < p->file_count; i++)
         file_read(i);
     markers_resolve();
-    const int fd = p->options->errfd ? p->options->errfd : 2;
     int problems = 0;
+    common::Buffer text = {};
     if (status == Status::NoDirectives) {
-        dprintf(fd,
-                "error: no expected directives found: consider use of "
-                "'%s-no-diagnostics'\n",
-                p->options->verify_prefixes[0]);
+        common::buffer_format_append(
+            &text,
+            "error: no expected directives found: consider use of "
+            "'%s-no-diagnostics'\n",
+            p->options->verify_prefixes[0]);
+        say({text.p, text.n});
         problems++;
     }
     for (size_t i = 0; i < std::size(severity_names); i++)
         problems += compare(static_cast<Severity>(i));
-    if (problems)
-        dprintf(fd, "%d error%s generated.\n", problems,
-                problems == 1 ? "" : "s");
+    text.n = 0;
+    common::buffer_format_append(&text, "%d error%s generated.\n", problems,
+                                 problems == 1 ? "" : "s");
+    /* (who takes the messages counts them) */
+    if (problems && !p->options->verify_messages)
+        say({text.p, text.n});
+    common::buffer_release(&text);
     return problems;
 }
 

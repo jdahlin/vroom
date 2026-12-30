@@ -1,6 +1,12 @@
 /* vcc preprocessor: include search, entering files, #include */
 module;
 
+#include <bit>
+
+#include "port/sync.h"
+
+#include "common/hash-table.h"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -117,29 +123,80 @@ static const lex::File *path_try_inner(const char *cwd, const char *path,
     return f;
 }
 
-/* trigraph mode reads a private, translated copy (lex_file_trigraphs_replace) */
+/* what of the options decides how text is lexed */
+uint32_t lexing_dialect(const pp::Opts *o)
+{
+    const lex::IdentifierCharacters allowed = pp::identifier_characters(o);
+    return uint32_t{o->no_digraphs != 0} |
+           uint32_t{allowed.universal_names} << 1 |
+           uint32_t{allowed.mathematical} << 2 |
+           uint32_t{pp::digit_separators(o)} << 3 |
+           uint32_t{o->split_dollars != 0} << 4 |
+           uint32_t{o->trigraphs != 0} << 5 | uint32_t{o->c89 != 0} << 6 |
+           uint32_t{o->cxx != 0} << 7;
+}
+
+/* `f` with the tokens that the options' dialect has; itself, when these are
+   the same */
+const lex::File *lexing_convert(const pp::Opts *o, const lex::File *f)
+{
+    if (o->no_digraphs)
+        f = lex::file_without_digraphs(f);
+    f = lex::file_identifier_characters(f, pp::identifier_characters(o),
+                                        !o->no_digraphs);
+    /* (after those that lex the file's own bytes, where the separators are) */
+    if (pp::digit_separators(o))
+        f = lex::file_digit_separators_join(f, pp::identifier_characters(o));
+    /* (last: what is before it lexes the text again) */
+    if (o->split_dollars)
+        f = lex::file_dollars_split(f);
+    return f;
+}
+
+/* a source file in the dialect: its trigraphs and C89's comments too */
+const lex::File *file_convert(const pp::Opts *o, const lex::File *f)
+{
+    if (o->trigraphs)
+        f = lex::file_trigraphs_replace(f, o->cxx != 0);
+    if (o->c89)
+        f = lex::file_c89_convert(f);
+    return pp::lexing_convert(o, f);
+}
+
+/* the copies that file_convert made of the lexer's cached files, which are as
+   lasting as those: one for each dialect, not for each time it is included */
+static port::Mutex dialect_files_lock = PORT_MUTEX_INIT;
+static common::Owned<common::unordered_map<uint64_t, const lex::File *>>
+    dialect_files;
+
+static const lex::File *file_in_dialect(const pp::Opts *o, const lex::File *f)
+{
+    /* (a fuzzer's files come and go, and their addresses with them) */
+    if (lex::file_get_hook) [[unlikely]]
+        return pp::file_convert(o, f);
+    /* (an address has 56 bits at most) */
+    const uint64_t key = static_cast<uint64_t>(std::bit_cast<uintptr_t>(f))
+                             << 8 |
+                         pp::lexing_dialect(o);
+    {
+        const port::Lock lock(dialect_files_lock);
+        const auto found = dialect_files.find(key);
+        if (found != dialect_files.end())
+            return found->second;
+    }
+    /* (also that there is nothing to convert: it takes a scan of the file) */
+    const lex::File *made = pp::file_convert(o, f);
+    const port::Lock lock(dialect_files_lock);
+    return dialect_files.try_emplace(key, made).first->second;
+}
+
 const lex::File *path_try(const pp::Opts *o, const char *path, size_t len)
 {
     const lex::File *f = pp::path_try_inner(o->cwd, path, len);
 
     if (!f && o->absent) [[unlikely]]
         o->absent->push_back(strdup(path));
-    if (f && o->trigraphs)
-        f = lex::file_trigraphs_replace(f, o->cxx != 0);
-    if (f && o->c89)
-        f = lex::file_c89_convert(f);
-    if (f && o->no_digraphs)
-        f = lex::file_without_digraphs(f);
-    if (f)
-        f = lex::file_identifier_characters(f, pp::identifier_characters(o),
-                                            !o->no_digraphs);
-    /* (after those that lex the file's own bytes, where the separators are) */
-    if (f && pp::digit_separators(o))
-        f = lex::file_digit_separators_join(f, pp::identifier_characters(o));
-    /* (last: what is before it lexes the text again) */
-    if (f && o->split_dollars)
-        f = lex::file_dollars_split(f);
-    return f;
+    return f ? pp::file_in_dialect(o, f) : nullptr;
 }
 
 static const lex::File *
@@ -166,7 +223,7 @@ include_find_inner(pp::Context *p, const pp::PpContext *from, const char *name,
             false; /* #include_next outside the search path: a normal search */
     if (!angled && !next) {
         const char *fp = nullptr;
-        if (from && from->lex_file != &p->builtin_file) {
+        if (from && from->lex_file != p->builtin_file) {
             fp = from->spelled_path;
         } else {
             fp = "./";
@@ -294,10 +351,9 @@ static inline int32_t include_lookup_mode(const pp::Context *p,
 
     *fp = "", *dl = 0;
     if (!angled && !lex_character_next) {
-        *fp = from->lex_file != &p->builtin_file ? from->spelled_path : "",
-        *dl = from->lex_file != &p->builtin_file
-                  ? from->spelled_directory_length
-                  : 0;
+        *fp = from->lex_file != p->builtin_file ? from->spelled_path : "",
+        *dl = from->lex_file != p->builtin_file ? from->spelled_directory_length
+                                                : 0;
         if (!*dl)
             *fp = "./",
             *dl = 2; /* as pp_include_find_inner spells it (-include's too) */
@@ -332,7 +388,7 @@ static void include_lookup_record(pp::Context *p, const pp::PpContext *from,
         from ? from->spelled_path : nullptr, f ? path : nullptr, f,
         from ? from->search_directory : -1, f ? sdir : -1, (uint32_t)nlen,
         from ? from->spelled_directory_length : 0, angled, next,
-        from && from->lex_file == &p->builtin_file,
+        from && from->lex_file == p->builtin_file,
         (uint8_t)(f ? pp::include_directory_is_system(p, sdir) : 0));
 }
 
@@ -373,7 +429,7 @@ bool header_cache_lookups_match(pp::Context *p, const pp::HeaderCacheEntry *e)
         if (l->from) {
             memset(&fc, 0, sizeof(fc));
             if (l->from_builtin) {
-                fc.lex_file = &p->builtin_file;
+                fc.lex_file = p->builtin_file;
             } else {
                 fc.lex_file = nullptr;
             }
@@ -513,30 +569,33 @@ done:
     return f;
 }
 
+/* `name` as __FILE__ has it ([ext] -fmacro-prefix-map): itself, or a copy with
+   another start */
+static const char *shown_path(pp::Context *p, const char *name)
+{
+    for (int i = p->options->nshown_prefixes - 1; i >= 0; i--) {
+        const pp::PathPrefix &prefix = p->options->shown_prefixes[i];
+        const size_t from = strlen(prefix.from), to = strlen(prefix.to);
+        if (strncmp(name, prefix.from, from) != 0)
+            continue;
+        const size_t rest = strlen(name + from) + 1;
+        char *shown = static_cast<char *>(
+            common::region_alloc(&p->permanent_region, to + rest));
+        memcpy(shown, prefix.to, to);
+        memcpy(shown + to, name + from, rest);
+        return shown;
+    }
+    return name;
+}
+
 static void file_entry_add(pp::Context *p, pp::PpContext *c, const lex::File *f,
                            const char *name)
 {
-    size_t nl = strlen(name);
-    const char *from = p->options->prefix_from;
     pp::FileEntry *e = &p->files[p->file_count];
 
     e->spelled_path = name;
-    if (from && !strncmp(name, from, strlen(from))) {
-        const char *to = nullptr;
-        if (p->options->prefix_to) {
-            to = p->options->prefix_to;
-        } else {
-            to = "";
-        }
-        size_t fl = strlen(from), tl = strlen(to);
-        char *d = static_cast<char *>(
-            common::region_alloc(&p->permanent_region, tl + nl - fl + 1));
-
-        memcpy(d, to, tl);
-        memcpy(d + tl, name + fl, nl - fl + 1);
-        name = d;
-        nl = tl + nl - fl;
-    }
+    name = shown_path(p, name);
+    const size_t nl = strlen(name);
     e->location_base = p->next_location_base;
     e->diagnostic_state = p->diagnostics.pragma_state;
     e->lex_file = f;
@@ -615,17 +674,14 @@ static void include_show(pp::Context *p, const char *path, bool skipped)
 
     for (int i = 0; i < p->context_depth; i++) {
         if (p->contexts[i].type == pp::PpContextFile &&
-            p->contexts[i].lex_file == &p->builtin_file && i + 1 < depth - 1)
+            p->contexts[i].lex_file == p->builtin_file && i + 1 < depth - 1)
             return; /* inside an -include'd file */
         d += p->contexts[i].type == pp::PpContextFile &&
-             p->contexts[i].lex_file != &p->builtin_file;
+             p->contexts[i].lex_file != p->builtin_file;
     }
-    int __fd = 0;
-    if (p->options->errfd) {
-        __fd = p->options->errfd;
-    } else {
-        __fd = 2;
-    }
+    int fd = p->options->listing_fd;
+    if (fd < 0)
+        fd = p->options->errfd ? p->options->errfd : 2;
     int selected = 0;
     if (d > 1) {
         selected = static_cast<int>(d - 1);
@@ -640,7 +696,7 @@ static void include_show(pp::Context *p, const char *path, bool skipped)
 
     if (len > 0)
         port::file_write_bytes(
-            __fd, line.data(),
+            fd, line.data(),
             std::min(static_cast<size_t>(len), line.size() - 1));
 }
 
@@ -649,7 +705,7 @@ static void skipped_include_show(pp::Context *p, const pp::PpContext *from,
                                  const char *path)
 {
     if (p->options->show_includes && p->options->show_skipped_includes &&
-        from && from->lex_file != &p->builtin_file)
+        from && from->lex_file != p->builtin_file)
         pp::include_show(p, path, true);
 }
 
@@ -689,7 +745,7 @@ void dependency_add(pp::Context *p, const char *path, uint8_t sys)
 void dependency_main_set(pp::Context *p, const char *path)
 {
     for (uint32_t i = 0; i < p->file_count; i++)
-        if (p->files[i].lex_file != &p->builtin_file) {
+        if (p->files[i].lex_file != p->builtin_file) {
             p->files[i].spelled_path = pp::string_copy(p, path, strlen(path));
             return;
         }
@@ -822,7 +878,7 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
     pp::PpContext *c = nullptr;
 
     sys = pp::include_system_kind(p, sdir);
-    if (p->prefix && from && f != &p->builtin_file) [[unlikely]]
+    if (p->prefix && from && f != p->builtin_file) [[unlikely]]
         pp::prefix_included(p, from, f, path, sys, sdir);
     /* (the main file is entered whatever a prefix has defined or marked) */
     if (p->file_context_count && fi->guard_macro &&
@@ -859,10 +915,9 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
         pp::skipped_include_show(p, from, path);
         return;
     }
-    if (p->output_text_mode && f != &p->builtin_file) [[unlikely]]
+    if (p->output_text_mode && f != p->builtin_file) [[unlikely]]
         pp::output_file_change(p, from, 1);
-    if (f != &p->builtin_file && from &&
-        pp::header_cache_region_is_allowed(p)) {
+    if (f != p->builtin_file && from && pp::header_cache_region_is_allowed(p)) {
         int d0 = p->context_depth;
         uint32_t b0 = p->next_location_base;
         unsigned c0 = p->counter_value;
@@ -872,9 +927,9 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
                                      f, sdir, 0, path, sys, true);
         /* top-level: included from the main file or <built-in> (-include) */
         bool top =
-            p->output_mode == 2 && (p->file_context_count == 1 ||
-                                    (p->file_context_count == 2 &&
-                                     from->lex_file == &p->builtin_file));
+            p->output_mode == 2 &&
+            (p->file_context_count == 1 ||
+             (p->file_context_count == 2 && from->lex_file == p->builtin_file));
 
         if (k && pp::header_cache_entry_serve(p, k)) {
             if (pp::coverage_enabled && p->output_mode == 2) [[unlikely]]
@@ -916,11 +971,11 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
         }
     }
     p->file_context_count++;
-    if (p->options->show_includes && from && f != &p->builtin_file &&
-        from->lex_file != &p->builtin_file) [[unlikely]]
+    if (p->options->show_includes && from && f != p->builtin_file &&
+        from->lex_file != p->builtin_file) [[unlikely]]
         pp::include_show(p, path, false);
     pp::file_entry_add(p, c, f, path);
-    if (p->prefix && from && f != &p->builtin_file) [[unlikely]] {
+    if (p->prefix && from && f != p->builtin_file) [[unlikely]] {
         pp::prefix_entered(p, c);
         pp::prefix_reached(p, f, path, sys, sdir, false);
     }
@@ -929,9 +984,9 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
     p->files[c->file_index].is_system = sys;
     p->files[c->file_index].guard_open =
         fi->guard_macro && !pp::macro_guard_is_defined(p, fi->guard_macro);
-    if (p->markers_on && f != &p->builtin_file) [[unlikely]]
+    if (p->markers_on && f != p->builtin_file) [[unlikely]]
         pp::line_marker_file_enter(p, &p->files[c->file_index]);
-    if (from && from->lex_file != &p->builtin_file && from->index) {
+    if (from && from->lex_file != p->builtin_file && from->index) {
         p->files[c->file_index].included_from =
             from->location + from->lexed_tokens[from->index - 1].off;
     } else {

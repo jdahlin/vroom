@@ -1,6 +1,5 @@
 // [stmt.goto] labels in an always_inline function, each inlining with its
 // own, beside a caller's of the same name
-//% flags -fvir-cxx=only
 __attribute__((always_inline)) inline int sum(int n)
 {
     int i = 0, total = 0;

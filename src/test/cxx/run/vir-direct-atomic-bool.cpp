@@ -1,4 +1,3 @@
-//% flags -fvir-cxx=only
 /* An integer operand of an _Atomic(bool) operation is converted by
    [conv.bool], not cut to its low byte. */
 extern "C" int printf(const char *, ...);

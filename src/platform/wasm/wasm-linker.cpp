@@ -23,7 +23,11 @@ static void report(Link *l, const char *kind, const char *format, va_list ap)
 {
     /* lld's: a message of several lines stands apart from its neighbours */
     bool multiline = strchr(format, '\n') != nullptr;
-    if (l->fatal)
+    if (l->fatal ||
+        message_say(l->host,
+                    strcmp(kind, "warning") ? common::MessageLevel::Error
+                                            : common::MessageLevel::Warning,
+                    format, ap))
         return;
     if (l->reported && (multiline || l->last_multiline))
         fputc('\n', l->err);
@@ -37,11 +41,15 @@ static void report(Link *l, const char *kind, const char *format, va_list ap)
 static void error_count(Link *l)
 {
     l->errors++;
-    if (l->errors == error_limit)
-        fprintf(l->err,
-                "%s: error: too many errors emitted, stopping now (use "
-                "--error-limit=0 to see all errors)\n",
-                l->program);
+    if (l->errors != error_limit)
+        return;
+    static constexpr const char *text = "too many errors emitted, stopping now "
+                                        "(use --error-limit=0 to see all "
+                                        "errors)";
+    if (l->host)
+        l->host->messages->take(l->host->messages->context, {.text = text});
+    else
+        fprintf(l->err, "%s: error: %s\n", l->program, text);
 }
 
 void error(Link *l, const char *format, ...)
@@ -272,6 +280,24 @@ const std::array<const char *, 6> ignored_joined_values = {
     "thinlto-jobs", "why-extract",    "page-size",
 };
 
+/* the file at `path`, from the caller or mapped until the link's end; false:
+   errno says why there is none */
+bool input_map(Link *l, const char *path, port::FileMapping *m)
+{
+    if (const GivenInput *given = input_take(l->host, path)) {
+        *m = {.p = given->bytes, .n = given->size};
+        return true;
+    }
+    if (!port::file_map_at(l->directory, path, m)) {
+        input_seen(l->host, path, nullptr, 0);
+        return false;
+    }
+    static constexpr uint8_t nothing = 0;
+    input_seen(l->host, path, m->n ? m->p : &nothing, m->n);
+    l->mappings.push_back(*m);
+    return true;
+}
+
 bool option_parse(Link *l, Arguments *a, common::vector<Input> *inputs)
 {
     Options *o = &l->options;
@@ -397,10 +423,9 @@ bool option_parse(Link *l, Arguments *a, common::vector<Input> *inputs)
             error(l, "unknown --unresolved-symbols value: %s", v);
     } else if ((v = value_of(l, a, "allow-undefined-file"))) {
         port::FileMapping m = {};
-        if (!port::file_map_at(l->directory, v, &m)) {
+        if (!input_map(l, v, &m)) {
             error(l, "cannot open %s: %s", v, strerror(errno));
         } else {
-            l->mappings.push_back(m);
             const char *p =
                 static_cast<const char *>(static_cast<const void *>(m.p));
             const char *end = p + m.n;
@@ -544,13 +569,13 @@ bool library_find(Link *l, const char *name, bool dynamic, port::FileMapping *m,
         l->options.search_paths, [&](const char *directory) {
             if (dynamic) {
                 Text shared = text_format(l, "%s/lib%s.so", directory, name);
-                if (port::file_map_at(l->directory, shared.p, m)) {
+                if (input_map(l, shared.p, m)) {
                     *path = shared.p;
                     return true;
                 }
             }
             Text candidate = text_format(l, "%s/lib%s.a", directory, name);
-            if (!port::file_map_at(l->directory, candidate.p, m))
+            if (!input_map(l, candidate.p, m))
                 return false;
             *path = candidate.p;
             return true;
@@ -587,13 +612,12 @@ void inputs_load(Link *l, const common::vector<Input> &inputs,
             break;
         case InputKind::File:
             file.path = input.text;
-            if (!port::file_map_at(l->directory, input.text, &file.mapping)) {
+            if (!input_map(l, input.text, &file.mapping)) {
                 error(l, "cannot open %s: %s", input.text, strerror(errno));
                 continue;
             }
             break;
         }
-        l->mappings.push_back(file.mapping);
         if (!dynamic && is_shared_module(file.mapping.p, file.mapping.n)) {
             error(l, "attempted static link of dynamic object %s", file.path);
             continue;
@@ -1031,15 +1055,17 @@ void position_independent_options(Link *l)
         error(l, "--table-base may not be used with -shared/-pie");
 }
 
-int link_run(int argc, char **argv, port::Dir dirfd, FILE *err)
+/* a link with wasm-ld's defaults; null: no memory */
+Link *link_new(port::Dir dirfd, FILE *err, const LinkHost *host)
 {
     auto *l = static_cast<Link *>(calloc(1, sizeof(Link)));
     if (!l)
-        return 1;
+        return nullptr;
     l->err = err;
     if (!l->err)
         l->err = stderr;
     l->directory = dirfd;
+    l->host = host;
     l->program = "wasm-ld";
     known_reset(&l->known);
     Options *o = &l->options;
@@ -1055,20 +1081,14 @@ int link_run(int argc, char **argv, port::Dir dirfd, FILE *err)
     o->memory_import_module = text_of("env");
     o->memory_import_name = text_of("memory");
     o->memory_export_name = text_of("memory");
-    common::vector<Input> inputs = {};
-    common::vector<Loaded> loaded = {};
-    Arguments a = {.argc = argc, .argv = argv, .at = 1};
-    bool version = false;
-    for (; a.at < argc; a.at++) {
-        if (flag_is(argv[a.at], "version") || !strcmp(argv[a.at], "-v")) {
-            version = true;
-            continue;
-        }
-        if (!option_parse(l, &a, &inputs))
-            break;
-    }
-    if (version)
-        fprintf(l->err, "vlink (compatible with wasm-ld)\n");
+    return l;
+}
+
+/* the options are read: the link, and the end of `l`.  `may_be_empty`: no
+   input is no error */
+int link_finish(Link *l, common::vector<Input> &inputs, bool may_be_empty)
+{
+    Options *o = &l->options;
     position_independent_options(l);
     if (!o->has_export_memory)
         o->export_memory = !o->import_memory;
@@ -1076,8 +1096,9 @@ int link_run(int argc, char **argv, port::Dir dirfd, FILE *err)
         o->global_base = 1024;
     if (o->export_table && o->import_table)
         error(l, "--import-table and --export-table may not be used together");
-    if (!l->errors && inputs.empty() && !version)
+    if (!l->errors && inputs.empty() && !may_be_empty)
         error(l, "no input files");
+    common::vector<Loaded> loaded = {};
     if (!l->errors && !inputs.empty()) {
         inputs_load(l, inputs, &loaded);
         if (!l->errors)
@@ -1093,6 +1114,156 @@ int link_run(int argc, char **argv, port::Dir dirfd, FILE *err)
     return result;
 }
 
+int link_run(int argc, char **argv, port::Dir dirfd, FILE *err)
+{
+    Link *l = link_new(dirfd, err, nullptr);
+    if (!l)
+        return 1;
+    common::vector<Input> inputs = {};
+    Arguments a = {.argc = argc, .argv = argv, .at = 1};
+    bool version = false;
+    for (; a.at < argc; a.at++) {
+        if (flag_is(argv[a.at], "version") || !strcmp(argv[a.at], "-v")) {
+            version = true;
+            continue;
+        }
+        if (!option_parse(l, &a, &inputs))
+            break;
+    }
+    if (version)
+        fprintf(l->err, "vlink (compatible with wasm-ld)\n");
+    return link_finish(l, inputs, version);
+}
+
+/* ---------------- the library's request, in place of a command line ---------------- */
+
+const char *text_keep(Link *l, std::string_view text)
+{
+    return text_copy(l, text.data(), text.size()).p;
+}
+
+void texts_keep(Link *l, common::VspanRange<const std::string_view> texts,
+                common::vector<Text> *to)
+{
+    for (const std::string_view text : texts)
+        to->push_back(text_copy(l, text.data(), text.size()));
+}
+
+void request_inputs(Link *l, const LinkRequest &request,
+                    common::vector<Input> *inputs)
+{
+    for (const LinkInput &input : request.inputs) {
+        InputKind kind = InputKind::File;
+        switch (input.kind) {
+        case LinkInputKind::File:
+            break;
+        case LinkInputKind::Library:
+            kind = InputKind::Library;
+            break;
+        case LinkInputKind::WholeArchiveOn:
+            kind = InputKind::WholeArchive;
+            break;
+        case LinkInputKind::WholeArchiveOff:
+            kind = InputKind::NoWholeArchive;
+            break;
+        case LinkInputKind::PreferStatic:
+            kind = InputKind::Static;
+            break;
+        case LinkInputKind::PreferShared:
+            kind = InputKind::Dynamic;
+            break;
+        case LinkInputKind::Framework:  /* (macOS's) */
+        case LinkInputKind::GroupBegin: /* (as wasm-ld: they change nothing) */
+        case LinkInputKind::DataOn:     /* (ELF's alone) */
+        case LinkInputKind::DataOff:
+        case LinkInputKind::GroupEnd:
+        case LinkInputKind::AsNeededOn:
+        case LinkInputKind::AsNeededOff:
+            continue;
+        }
+        inputs->push_back({.kind = kind, .text = text_keep(l, input.text)});
+    }
+}
+
+/* what is not said stays as link_new has it */
+static void options_take(Options *to, const WasmLinkOptions &from)
+{
+    to->no_entry = !from.has_entry;
+    to->export_all = from.all_exported;
+    if (from.dynamic_exported) {
+        to->export_dynamic = *from.dynamic_exported;
+        to->has_export_dynamic = true;
+    }
+    switch (from.undefined) {
+    case WasmUndefined::Refuse:
+        break;
+    case WasmUndefined::Warn:
+        to->unresolved = Unresolved::Warn;
+        break;
+    case WasmUndefined::Import:
+        to->import_undefined = true;
+        to->unresolved = Unresolved::Ignore;
+        break;
+    case WasmUndefined::ImportDynamic:
+        to->unresolved = Unresolved::ImportDynamic;
+        break;
+    }
+    to->shared_memory = from.shared_memory;
+    to->import_memory = from.memory_imported;
+    to->no_growable_memory = !from.memory_grows;
+    to->stack_first = from.stack_first;
+    if (from.initial_memory)
+        to->initial_memory = from.initial_memory;
+    if (from.largest_memory)
+        to->max_memory = from.largest_memory;
+    if (from.stack_size)
+        to->stack_size = from.stack_size;
+    if (from.data_address) {
+        to->global_base = *from.data_address;
+        to->has_global_base = true;
+    }
+    if (from.data_merged)
+        to->merge_data_segments = *from.data_merged;
+    to->export_table = from.table_exported;
+    to->import_table = from.table_imported;
+    to->growable_table = from.table_grows;
+}
+
+int link_run(const LinkRequest &request, port::Dir dirfd, const LinkHost &host)
+{
+    Link *l = link_new(dirfd, nullptr, &host);
+    if (!l)
+        return 1;
+    Options *o = &l->options;
+    const LinkOptions &from = request.options;
+    o->is_64 = request.is_64;
+    o->has_width = true;
+    o->shared = from.kind == LinkOutput::SharedLibrary;
+    o->pie = from.kind == LinkOutput::PositionIndependentExecutable;
+    o->gc_sections = from.collect_garbage.value_or(true);
+    o->fatal_warnings = from.warnings_are_errors;
+    o->strip_all = from.stripped == Stripped::AllSymbols;
+    o->strip_debug = from.stripped == Stripped::DebugInfo;
+    if (!from.output.empty())
+        o->output = text_keep(l, from.output);
+    if (!from.entry.empty())
+        o->entry = text_keep(l, from.entry);
+    if (const auto *wasm = std::get_if<WasmLinkOptions>(&from.format)) {
+        options_take(o, *wasm);
+        texts_keep(l, wasm->exports, &o->required_exports);
+        texts_keep(l, wasm->optional_exports, &o->optional_exports);
+    }
+    texts_keep(l, from.required_symbols, &o->undefined);
+    texts_keep(l, from.run_directories, &o->runtime_paths);
+    for (const auto &list :
+         {from.library_directories, request.system_library_directories})
+        for (const std::string_view directory : list)
+            o->search_paths.push_back(text_keep(l, directory));
+    common::vector<Input> inputs = {};
+    request_inputs(l, request, &inputs);
+    return link_finish(l, inputs, false);
+}
+
 } // namespace
 
 } // namespace ld::wasmlink
@@ -1103,6 +1274,11 @@ namespace ld
 int wasm_link(int argc, char **argv, port::Dir dirfd, FILE *err)
 {
     return wasmlink::link_run(argc, argv, dirfd, err);
+}
+
+int wasm_link(const LinkRequest &request, port::Dir dirfd, const LinkHost &host)
+{
+    return wasmlink::link_run(request, dirfd, host);
 }
 
 static bool names_wasm_ld(const char *program)

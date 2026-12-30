@@ -1,4 +1,3 @@
-//% flags -fvir-cxx=only
 /* pointers to member functions built directly in VIR
    ([abi:member-function-pointers]): constants, virtual ones, this
    adjustments, comparisons, passing and returning, calls */

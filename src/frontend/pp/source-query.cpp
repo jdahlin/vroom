@@ -15,6 +15,11 @@ extern "C++" {
 namespace pp
 {
 
+bool open_failed(const pp::Context *p)
+{
+    return p->open_failed;
+}
+
 int option_error_limit(const pp::Context *p)
 {
     return p->options->error_limit;

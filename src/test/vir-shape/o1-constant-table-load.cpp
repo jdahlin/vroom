@@ -1,7 +1,7 @@
 // A load of a constant table at a known place is its value, a function's address too, so the call
 // through it is direct.
 // ROW: simplify
-// FLAGS: -fvir-cxx=only
+// FLAGS:
 // LEVEL: -O1
 // STAGE: simplify
 // CHECK-NOT: _Z6numberv: load

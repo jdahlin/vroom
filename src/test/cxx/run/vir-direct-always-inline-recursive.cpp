@@ -1,6 +1,5 @@
 // [ext:gnu_attributes] an always_inline function that reaches itself is
 // inlined until the cycle and called from there
-//% flags -fvir-cxx=only
 /* cxx-run-symbols-differ: which function of a mutual cycle stays a call (clang calls odd) */
 __attribute__((always_inline)) inline int factorial(int n)
 {
