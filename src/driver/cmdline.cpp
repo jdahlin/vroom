@@ -1287,10 +1287,12 @@ constexpr auto option_defs = std::to_array<OptionDef>({
            "Set a condition, as --cfg does, of the crate that --extern named.",
            ArgKind::EqualsOrSeparate, handle_extern),
     opt_fn(OptionGroup::Language, "--extern-option", "NAME=OPTION",
-           "Give the crate that --extern named an option of its own: "
+           "Give the crate that --extern named, or `crate` for the program's, "
+           "an option of its own: --crate-name=, what it is called in the "
+           "program and in messages where NAME is another, "
            "-Coverflow-checks=, -Cdebug-assertions=, -Zcontract-checks=, "
-           "-Zub-checks=, --remap-path-prefix= or --remap-path-scope=.  The "
-           "first four are the program's else.",
+           "-Zub-checks=, --remap-path-prefix= or --remap-path-scope=.  Those "
+           "of -C and -Z are the program's else.",
            ArgKind::EqualsOrSeparate, handle_extern),
     opt_fn(OptionGroup::Language, "--extern-use", "USER=NAME=CRATE",
            "Let the crate USER, one that --extern named or `crate` for the "

@@ -415,13 +415,22 @@ struct External {
     SaidChecks checks;
 };
 
-/* --remap-path-prefix=FROM=TO and --remap-path-scope=SCOPES; what is wrong with
-   it, or null */
-static const char *read_path_option(Unit &unit, std::string_view text,
-                                    Module &root)
+/* --crate-name=NAME, --remap-path-prefix=FROM=TO and --remap-path-scope=SCOPES;
+   what is wrong with it, or null */
+static const char *read_own_option(Unit &unit, std::string_view text,
+                                   Module &root)
 {
     constexpr std::string_view prefix = "--remap-path-prefix=",
-                               scope = "--remap-path-scope=";
+                               scope = "--remap-path-scope=",
+                               given = "--crate-name=";
+    if (text.starts_with(given)) {
+        text.remove_prefix(given.size());
+        if (!is_crate_name(text))
+            return "that is not a name for a crate";
+        root.crate_name =
+            unit.intern(unit.pool.text(text.data(), text.size(), "", 0, ""));
+        return nullptr;
+    }
     if (text.starts_with(prefix)) {
         text.remove_prefix(prefix.size());
         const size_t end = text.rfind('=');
@@ -643,10 +652,12 @@ static bool find_externals(Unit &unit, const CompileOptions &options,
             known->root->conditions = unit.pool.list(conditions);
             break;
         case ExternalOption::Option:
-            if (!known)
+            if (name == "crate")
+                problem = read_own_option(unit, value, *unit.root);
+            else if (!known)
                 problem = "no `--extern` before it names the crate";
             else if (!read_check(value, known->checks))
-                problem = read_path_option(unit, value, *known->root);
+                problem = read_own_option(unit, value, *known->root);
             break;
         case ExternalOption::Use:
             if (name == "crate")
@@ -701,7 +712,7 @@ static bool read_crates(Unit &unit, const CompileOptions &options)
     unit.root->order = std::numeric_limits<uint32_t>::max();
     for (std::string_view rest = options.paths; !rest.empty();)
         if (const char *problem =
-                read_path_option(unit, next_text(rest), *unit.root)) {
+                read_own_option(unit, next_text(rest), *unit.root)) {
             dprintf(options.errfd, "error: %s\n", problem);
             return false;
         }

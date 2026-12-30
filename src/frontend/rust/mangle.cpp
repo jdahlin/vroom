@@ -75,6 +75,12 @@ void Mangler::crate(const Module &root)
     /* (a disambiguator: the crate itself may have the same name) */
     if (!root.in_core && root.name)
         write("s_");
+    if (root.name && root.crate_name) {
+        /* (several may have the one name: two versions of a crate) */
+        identifier(program.unit.text_of(root.name),
+                   static_cast<uint32_t>(program.unit.length_of(root.name)));
+        return;
+    }
     OwnedArray<char> name;
     program.unit.write_crate(root, name);
     identifier(name.data(), name.size());

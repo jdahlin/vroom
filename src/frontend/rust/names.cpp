@@ -148,9 +148,12 @@ void Unit::write_crate(const Module &of, OwnedArray<char> &out) const
             out.push_back(c);
         return;
     }
-    if (of.name) {
-        for (int i = 0; i < length_of(of.name); i++)
-            out.push_back(text_of(of.name)[i]);
+    Name name = of.crate_name;
+    if (!name)
+        name = of.name;
+    if (name) {
+        for (int i = 0; i < length_of(name); i++)
+            out.push_back(text_of(name)[i]);
         return;
     }
     const char *path = sources[main_source].path;

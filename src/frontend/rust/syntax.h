@@ -346,6 +346,9 @@ struct Module {
     /* ... its #[macro_use] extern crates, the last first */
     const MacroCrate *macro_crates = nullptr;
     bool allows_overflow = false; /* overflowing_literals, everywhere in it */
+    /* a crate's, for the program and in messages, where `name` is only its among
+       those of --extern; or none */
+    Name crate_name;
     bool no_prelude = false; /* #![no_implicit_prelude], in its modules too */
     /* a crate with #![no_core]: it says itself what the language's items are.
        The library is there all the same, and the crate's `#[lang]` traits are

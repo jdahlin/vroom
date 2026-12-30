@@ -12,3 +12,9 @@ pub fn told() -> String {
     format!("{} {}", ::dice::version(), name())
 }
 pub const NONE: Option<&str> = option_env!("CARGO_PKG_VERSION");
+pub fn place() -> String {
+    format!("{} {}", dice::place(), module_path!())
+}
+pub fn kind() -> &'static str {
+    dice::kind()
+}
