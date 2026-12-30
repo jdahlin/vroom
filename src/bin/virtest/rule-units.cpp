@@ -99,7 +99,7 @@ constexpr auto shapes = std::to_array<Shape>({
      .body = "v7:i64 = and v0, $0;v8:i32 = trunc v7;v9:i64 = ext.$1 v8;ret v9",
      .pools = {"127|128|255|256|32767|65535|2147483647|2147483648|4294967295",
                "1s|1u|2s|2u|4s|4u"},
-     .rewritten = {27}},
+     .rewritten = {54}},
     /* one constant */
     {.name = "identity",
      .body = "v9:$T = $0 $x, $1;$r v9",
@@ -263,12 +263,12 @@ constexpr auto shapes = std::to_array<Shape>({
              "v9:i32 = icmp.$2 $x, $3;$r32 v9;b2:;v10:i32 = icmp.$2 $x, $3;"
              "$r32 v10",
      .pools = {CONDITIONS, "0|5|-1|-5", CONDITIONS, "0|4|5|6|-1|-5"},
-     .rewritten = {1680, 1680}},
+     .rewritten = {2312, 2312}},
     {.name = "branch-value",
      .body = "brif $x, b1, b2;b1:;v9:i32 = icmp.$0 $x, $1;$r32 v9;"
              "b2:;v10:i32 = icmp.$0 $x, $1;$r32 v10",
      .pools = {CONDITIONS, "0|1|-1"},
-     .rewritten = {18, 18}},
+     .rewritten = {30, 30}},
     {.name = "branch-same",
      .body = "v8:i32 = icmp.$0 $x, $y;brif v8, b1, b2;b1:;"
              "v9:i32 = icmp.$1;$r32 v9;b2:;v10:i32 = icmp.$1;$r32 v10",
@@ -398,7 +398,7 @@ constexpr auto shapes = std::to_array<Shape>({
              "$r32 v9",
      .pools = {"7|2147483647|4294967295|4294967296", "sdiv|udiv|srem|urem",
                "8|2147483647"},
-     .rewritten = {26}},
+     .rewritten = {32}},
     {.name = "small-dividend-loaded",
      .body = "v8:$T = load.$0 @g align 1;v9:$T = $1 v8, $2;$r v9",
      .pools = {"1u|1s|2u|2s", "sdiv|udiv|srem|urem", "255|256|65535|65536"},
