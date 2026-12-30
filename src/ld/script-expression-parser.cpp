@@ -1,12 +1,23 @@
 /* The linker script's expression parser (precedence climbing) and its primaries. */
+module;
 
 #include <array>
-#include "ld-internal.h"
+#include <ctype.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
-VPRIV ld::Expression *script_expression_create(uint8_t op)
+ld::Expression *script_expression_create(uint8_t op)
 {
     auto *e =
         static_cast<ld::Expression *>(ld::region_alloc(sizeof(ld::Expression)));
@@ -96,7 +107,7 @@ static int script_operator_precedence(const char *op)
 }
 /* peek an operator token (longest match of << >> <= >= == != && || op= and
  * the single-character operators); returns length or 0 */
-VPRIV int script_operator_peek(ld::Context *ctx, char out[4])
+int script_operator_peek(ld::Context *ctx, char out[4])
 {
     ld::script_whitespace_skip(ctx);
     auto left = static_cast<size_t>(ctx->script.end - ctx->script.cursor);
@@ -214,13 +225,13 @@ static ld::Expression *script_expression_climb(ld::Context *ctx,
     }
     return lhs;
 }
-VPRIV ld::Expression *script_expression_parse(ld::Context *ctx)
+ld::Expression *script_expression_parse(ld::Context *ctx)
 {
     return ld::script_expression_climb(
         ctx, ld::script_primary_expression_parse(ctx), 0);
 }
 
-VPRIV ld::Expression *script_parenthesized_expression_parse(ld::Context *ctx)
+ld::Expression *script_parenthesized_expression_parse(ld::Context *ctx)
 {
     ld::script_character_expect(ctx, '(');
     ld::Expression *e = ld::script_expression_parse(ctx);
@@ -235,7 +246,7 @@ static uint32_t script_parenthesized_output_section_parse(ld::Context *ctx)
     return ld::output_section_find(ctx, n);
 }
 
-VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
+ld::Expression *script_primary_expression_parse(ld::Context *ctx)
 {
     ld::script_whitespace_skip(ctx);
     if (ld::script_character_peek(ctx, '('))
@@ -412,3 +423,5 @@ VPRIV ld::Expression *script_primary_expression_parse(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

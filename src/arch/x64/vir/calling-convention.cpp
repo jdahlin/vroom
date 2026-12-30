@@ -1,21 +1,27 @@
 /* x86-64 lowering of VIR: the SysV argument registers and the fixed operands of calls, parameters, switches and block copies.
  * ms: the Microsoft convention (Windows x64; PLAN-win64.md WIN2): argument g in its position's register (rcx rdx r8 r9 or
  * xmm0-xmm3), else at 16 + 8g above the frame base (the caller's 32 bytes of shadow space below it). */
+module;
 
-#include <algorithm>
 #include <bit>
 #include <utility>
-#include "common/bytes.h"
+#include <stdint.h>
+#include "common/fail.h"
 #include "common/literal.h"
-#include "common/keep-extremum.h"
 
-#include "lowering-internal.h"
+module codegen;
+
+import :internal;
+import :x64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
 X64Arguments::X64Arguments(const vir::Function *f, uint32_t signature, bool ms)
     : signature(&f->extra[signature]), ms(ms),
-      result_address(VIR_GROUP_KIND(f->extra[signature + 1]) ==
+      result_address(vir::group_kind(f->extra[signature + 1]) ==
                      vir::VirGroupSret)
 {
     at.word = result_address;
@@ -33,13 +39,13 @@ X64Arguments::X64Arguments(const vir::Function *f, uint32_t signature, bool ms,
 bool X64Arguments::group_is_stacked()
 {
     uint32_t w0 = signature[3 + 2 * group], w1 = signature[4 + 2 * group];
-    uint32_t pieces = VIR_GROUP_PIECE_COUNT(w0), general = 0;
+    uint32_t pieces = vir::group_piece_count(w0), general = 0;
     for (uint32_t j = 0; j < pieces; j++)
-        general += VIR_GROUP_CLASS(w0, j) == vir::VirClassInt;
-    if (VIR_GROUP_KIND(w0) != vir::VirGroupMem && at.general + general <= 6 &&
+        general += vir::group_class(w0, j) == vir::VirClassInt;
+    if (vir::group_kind(w0) != vir::VirGroupMem && at.general + general <= 6 &&
         at.vector + pieces - general <= 8)
         return false;
-    int align = 1 << VIR_GROUP_ALIGN_LOG2(w1);
+    int align = 1 << vir::group_align_log2(w1);
     common::keep_max(stack_alignment, static_cast<uint32_t>(align));
     /* (from the area's start) */
     at.stack = common::align_up_power(at.stack - 16, align) + 16;
@@ -48,9 +54,10 @@ bool X64Arguments::group_is_stacked()
 
 bool X64Arguments::skip_empty_groups()
 {
-    while (group < VIR_SIGNATURE_GROUP_COUNT(signature[0])) {
+    while (group < vir::signature_group_count(signature[0])) {
         uint32_t w0 = signature[3 + 2 * group];
-        if (VIR_GROUP_KIND(w0) == vir::VirGroupMem || VIR_GROUP_PIECE_COUNT(w0))
+        if (vir::group_kind(w0) == vir::VirGroupMem ||
+            vir::group_piece_count(w0))
             return true;
         group++;
     }
@@ -68,8 +75,8 @@ X64Argument X64Arguments::next()
     if (!skip_empty_groups())
         VBUG("an argument word past its signature's last");
     uint32_t w0 = signature[3 + 2 * group], w1 = signature[4 + 2 * group];
-    bool memory = VIR_GROUP_KIND(w0) == vir::VirGroupMem;
-    bool general = memory || VIR_GROUP_CLASS(w0, piece) == vir::VirClassInt;
+    bool memory = vir::group_kind(w0) == vir::VirGroupMem;
+    bool general = memory || vir::group_class(w0, piece) == vir::VirClassInt;
     X64Argument out;
     if (ms) {
         /* (each piece a word: a record by reference its address, a vector of
@@ -79,39 +86,38 @@ X64Argument X64Arguments::next()
         if (word < 4 && general)
             out.reg = static_cast<uint8_t>(x64w_argreg(static_cast<int>(word)));
         else if (word < 4)
-            out.reg = VIR_REGISTER_MAKE(1, word);
+            out.reg = vir::register_make(1, word);
     } else {
         if (!piece)
             stacked = group_is_stacked();
         if (stacked) {
             out.stack = at.stack + 8 * static_cast<int>(piece);
-            if (VIR_GROUP_FLAGS(w0) & vir::GROUP_SECOND_WORD)
+            if (vir::group_flags(w0) & vir::GROUP_SECOND_WORD)
                 out.stack += 8;
             if (memory)
-                out.object_size = VIR_GROUP_SIZE(w1);
+                out.object_size = vir::group_size(w1);
         } else if (general) {
             out.reg = static_cast<uint8_t>(
                 x64_argument_register(static_cast<int>(at.general++)));
         } else {
-            out.reg = VIR_REGISTER_MAKE(1, at.vector++);
+            out.reg = vir::register_make(1, at.vector++);
         }
     }
     piece++;
-    if (memory || piece == VIR_GROUP_PIECE_COUNT(w0)) {
+    if (memory || piece == vir::group_piece_count(w0)) {
         if (stacked)
-            at.stack += static_cast<int>((VIR_GROUP_SIZE(w1) + 7) & ~7u);
+            at.stack += static_cast<int>((vir::group_size(w1) + 7) & ~7u);
         group++;
         piece = 0;
     }
     return out;
 }
 
-VPRIV void x64_vir_parameters_place(VirbuildContext *builder,
-                                    X64VirContext *context)
+void x64_vir_parameters_place(VirbuildContext *builder, X64VirContext *context)
 {
     const vir::Function *f = context->function;
     builder->lowering_parameters.resize_for_overwrite(
-        VIR_SIGNATURE_GROUP_COUNT(f->extra[f->signature]) + 1);
+        vir::signature_group_count(f->extra[f->signature]) + 1);
     context->parameters = builder->lowering_parameters.data();
     X64Arguments arguments(f, f->signature, context->ms);
     while (arguments.more()) {
@@ -122,12 +128,11 @@ VPRIV void x64_vir_parameters_place(VirbuildContext *builder,
     }
 }
 
-VPRIV X64Argument x64_vir_parameter(const X64VirContext *context,
-                                    const vir::Insn *i)
+X64Argument x64_vir_parameter(const X64VirContext *context, const vir::Insn *i)
 {
     const vir::Function *f = context->function;
-    if (i->a == VIR_GROUP_RESULT) {
-        if (VIR_GROUP_KIND(f->extra[f->signature + 1]) != vir::VirGroupSret)
+    if (i->a == vir::GROUP_RESULT) {
+        if (vir::group_kind(f->extra[f->signature + 1]) != vir::VirGroupSret)
             VBUG("the address of a result that is not in memory");
         return X64Arguments(f, f->signature, context->ms).next();
     }
@@ -140,17 +145,17 @@ VPRIV X64Argument x64_vir_parameter(const X64VirContext *context,
 
 static uint8_t x64_vir_return_register(uint32_t group, uint32_t piece)
 {
-    bool fp = VIR_GROUP_CLASS(group, piece) != vir::VirClassInt;
+    bool fp = vir::group_class(group, piece) != vir::VirClassInt;
     bool second =
-        piece && (VIR_GROUP_CLASS(group, 0) != vir::VirClassInt) == fp;
-    if (fp && VIR_GROUP_CLASS(group, piece) >= vir::VirClassV128 && piece) {
+        piece && (vir::group_class(group, 0) != vir::VirClassInt) == fp;
+    if (fp && vir::group_class(group, piece) >= vir::VirClassV128 && piece) {
         /* (a vector of 32 or more bytes split into xmm, ymm or zmm registers:
            xmm0 and on, the piece's register; Windows x64's of 32 or 64 bytes
            too) */
-        return VIR_REGISTER_MAKE(1, piece);
+        return vir::register_make(1, piece);
     }
     if (fp) {
-        return VIR_REGISTER_MAKE(1, second);
+        return vir::register_make(1, second);
     }
     if (second) {
         return Rdx;
@@ -160,16 +165,16 @@ static uint8_t x64_vir_return_register(uint32_t group, uint32_t piece)
 
 /* the registers, as bits of the save masks, that hold the result: of
    preserve_most and preserve_all, which give back every other one */
-VPRIV uint32_t x64_vir_result_registers(const vir::Function *f)
+uint32_t x64_vir_result_registers(const vir::Function *f)
 {
     uint32_t group = f->extra[f->signature + 1];
-    if (VIR_GROUP_KIND(group) != vir::VirGroupReg)
+    if (vir::group_kind(group) != vir::VirGroupReg)
         return 0;
     uint32_t registers = 0;
-    for (uint32_t i = 0; i < VIR_GROUP_PIECE_COUNT(group); i++) {
+    for (uint32_t i = 0; i < vir::group_piece_count(group); i++) {
         uint8_t r = x64_vir_return_register(group, i);
         uint32_t number = r;
-        if (VIR_REGISTER_CLASS(r))
+        if (vir::register_class_of(r))
             number = Xmm0 + (r & 63u);
         registers |= UINT32_C(1) << number;
     }
@@ -180,9 +185,8 @@ VPRIV uint32_t x64_vir_result_registers(const vir::Function *f)
    256- or 512-bit value in one of them would come back with its upper half
    undefined.  A function with such values and a call is not offered them (a
    128-bit one still is; the call's clobbers are below) */
-VPRIV void x64_vir_ms_wide_registers_restrict(const vir::Function *f,
-                                              int vector_size, bool ms,
-                                              vir::TargetRegisters *regs)
+void x64_vir_ms_wide_registers_restrict(const vir::Function *f, int vector_size,
+                                        bool ms, vir::TargetRegisters *regs)
 {
     if (vector_size <= 16)
         return;
@@ -215,7 +219,7 @@ static void unwound_registers_clobber(vir::RegisterConstraint *x, bool windows)
    additions of integers, which are lea and have a destination of their own.) */
 /* in adds an index to a local array's address, which an access has as its operand's base
    (slot_index_fold) */
-VPRIV bool x64_vir_indexes_slot(const vir::Function *f, const vir::Insn &in)
+bool x64_vir_indexes_slot(const vir::Function *f, const vir::Insn &in)
 {
     int64_t k = 0;
 
@@ -227,9 +231,8 @@ VPRIV bool x64_vir_indexes_slot(const vir::Function *f, const vir::Insn &in)
 /* in is arithmetic on a scalar float and a constant, or a compare with one, that can read the
    constant from memory: its second operand, and of a compare the one that ucomiss reads there.
    Not 0.0, which is made with one instruction and no load */
-VPRIV bool x64_vir_reads_float_constant(const X64VirContext *target,
-                                        const vir::Function *f,
-                                        const vir::Insn &in)
+bool x64_vir_reads_float_constant(const X64VirContext *target,
+                                  const vir::Function *f, const vir::Insn &in)
 {
     constexpr uint32_t GREATER = 4, GREATER_EQUAL = 5; /* (fcmp's conditions) */
 
@@ -247,7 +250,7 @@ VPRIV bool x64_vir_reads_float_constant(const X64VirContext *target,
         return false;
     }
     /* (Windows' functions have no pool: x64_vir_constant_materialize) */
-    if (target && CODEGEN_IS_WIN64(target->context->compile_context))
+    if (target && target_is_win64(target->context->compile_context))
         return false;
     const vir::Insn &constant = f->insns[in.b];
     return f->target == vir::Target::X8664linux &&
@@ -288,13 +291,13 @@ static bool vir_is_loaded_once(const X64VirContext *context,
 
     return in.op == vir::Op::Load && !(in.flags & vir::VirInsnFlagVol) &&
            context->uses[v] == 1 &&
-           vir::type_size(in.type) == 1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+           vir::type_size(in.type) == 1u << vir::insn_width_log2(in.flags);
 }
 
 /* a value loaded right in front of the one operation that reads it is its second operand where the
    two commute: that one may stay in memory, and the first one's register is the result's */
-VPRIV void x64_vir_loaded_operands_exchange(const X64VirContext *context,
-                                            vir::Function *f)
+void x64_vir_loaded_operands_exchange(const X64VirContext *context,
+                                      vir::Function *f)
 {
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
         vir::Insn &in = f->insns[i];
@@ -309,13 +312,13 @@ VPRIV void x64_vir_loaded_operands_exchange(const X64VirContext *context,
     }
 }
 
-VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
-                                       vir::RegisterConstraint *x, void *ctx)
+void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
+                                 vir::RegisterConstraint *x, void *ctx)
 {
     const vir::Insn *i = &f->insns[v];
     const auto *target = static_cast<const X64VirContext *>(ctx);
     bool r10 = target && target->scratch_register10;
-    bool windows = target && CODEGEN_IS_WIN64(target->context->compile_context);
+    bool windows = target && target_is_win64(target->context->compile_context);
     if (i->op == vir::Op::Param) {
         x->result = x64_vir_parameter(target, i).reg;
     } else if (i->op == vir::Op::Setjmp) {
@@ -381,8 +384,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         bool callms = vir::signature_is_ms(f->extra[i->b]);
         /* (arguments past the constraint's operands are in memory: the call's
            lowering loads one that has a register) */
-        if (n + 1 > VIR_REGISTER_CONSTRAINT_MAX) {
-            n = VIR_REGISTER_CONSTRAINT_MAX - 1;
+        if (n + 1 > vir::REGISTER_CONSTRAINT_MAX) {
+            n = vir::REGISTER_CONSTRAINT_MAX - 1;
             x->flags |= vir::VirConstraintFlagRestMemory;
         }
         x->operand_count = static_cast<uint8_t>(n + 1);
@@ -399,8 +402,8 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         }
         const vir::Insn *callee = &f->insns[i->a];
         if (callee->op == vir::Op::Symaddr &&
-            (CODEGEN_REFERENCE_KIND(callee->a) < CodegenReferenceTlsLe ||
-             CODEGEN_REFERENCE_KIND(callee->a) == CodegenReferenceTlsGd) &&
+            (reference_kind(callee->a) < CodegenReferenceTlsLe ||
+             reference_kind(callee->a) == CodegenReferenceTlsGd) &&
             !callee->b && !callee->c)
             x->mem |= 1;
         if (r10) {
@@ -427,7 +430,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         if (i->type != vir::Type::Void && i->type != vir::Type::Multi &&
             i->op == vir::Op::Call) {
             if (vir::register_class(i->type)) {
-                x->result = VIR_REGISTER_MAKE(1, 0);
+                x->result = vir::register_make(1, 0);
             } else {
                 x->result = Rax;
             }
@@ -605,8 +608,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
 
 namespace x64
 {
-VPRIV bool vir_call_has_stack_arguments(const vir::Function *f,
-                                        const vir::Insn &call)
+bool vir_call_has_stack_arguments(const vir::Function *f, const vir::Insn &call)
 {
     X64Arguments arguments(f, call.b, vir::signature_is_ms(f->extra[call.b]));
     bool stacked = false;
@@ -616,8 +618,7 @@ VPRIV bool vir_call_has_stack_arguments(const vir::Function *f,
     return stacked;
 }
 
-VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
-                                            uint32_t sig)
+uint32_t vir_stack_argument_alignment(const vir::Function *f, uint32_t sig)
 {
     X64Arguments arguments(f, sig, false);
     while (arguments.more())
@@ -627,7 +628,7 @@ VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
 
 /* rdi..r9 past the named ones, then xmm0-xmm7 past them when al says vector registers
    were used (as x64_params) */
-VPRIV void vir_variadic_save_area_store(X64VirContext *context)
+void vir_variadic_save_area_store(X64VirContext *context)
 {
     CodegenContext *e = context->context;
     X64LoweringContext *x64_lowering_context = e->x64_context;
@@ -673,7 +674,7 @@ VPRIV void vir_variadic_save_area_store(X64VirContext *context)
 }
 
 /* the va_list at ap: gp_offset, fp_offset, overflow_arg_area, reg_save_area (as x64_va_start) */
-VPRIV void vir_va_start_lower(X64VirContext *context, int ap)
+void vir_va_start_lower(X64VirContext *context, int ap)
 {
     CodegenContext *e = context->context;
     X64LoweringContext *x64_lowering_context = e->x64_context;
@@ -703,3 +704,5 @@ VPRIV void vir_va_start_lower(X64VirContext *context, int ap)
 }
 } // namespace x64
 } // namespace codegen
+
+} // extern "C++"

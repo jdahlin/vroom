@@ -1,7 +1,21 @@
 /*
  * lower-expressions.cpp: values and places (lower.h).
  */
-#include "lower.h"
+module;
+
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include "common/fail.h"
+
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -1091,3 +1105,5 @@ Value FunctionLowering::evaluate_kind(Expression *e, Value into)
 }
 
 } // namespace rust
+
+} // extern "C++"

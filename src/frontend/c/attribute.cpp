@@ -1,19 +1,27 @@
 /* vcc front end: attribute tables, parsing, merging, typo correction and asm labels */
-#include "common/indexed-table.h"
-#include "common/int128.h"
+module;
+
 #include <algorithm>
-#include "common/keep-extremum.h"
+#include <array>
 #include <atomic>
 #include <bit>
-#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string_view>
 #include "common/attributes.h"
-#include "cc-internal.h"
 #include "attrnames.h"
 #include "attrnames-x86.h"
 #include "attrnames-win64.h"
 #include "attrnames-wasm.h"
-#include <string_view>
-#include "frontend/c/ast-builder.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -93,6 +101,7 @@ enum {
     CcAttributeRegcall,
     CcAttributeMusttail,
     CcAttributeNodebug,
+    CcAttributeNoStackProtector,
     CcAttributeAddressSpace,
     CcAttributeCount
 };
@@ -128,6 +137,7 @@ static constexpr auto attribute_names =
          {cc::CcAttributeWeakref, "weakref"},
          {cc::CcAttributeNoinstr, "no_instrument_function"},
          {cc::CcAttributeNodebug, "nodebug"},
+         {cc::CcAttributeNoStackProtector, "no_stack_protector"},
          {cc::CcAttributeAddressSpace, "address_space"},
          {cc::CcAttributeNaked, "naked"},
          {cc::CcAttributeNocf, "nocf_check"},
@@ -174,7 +184,7 @@ static constexpr auto attribute_names =
 
 static std::array<uint32_t *, CC_DIRECTORY_COUNT> attribute_directory;
 
-CC_PRIVATE void attribute_table_init()
+void attribute_table_init()
 {
     static bool done;
 
@@ -220,7 +230,7 @@ static int attribute_lookup(uint32_t id)
     return 0;
 }
 
-CC_PRIVATE uint32_t token_skip_balanced(cc::Context *c)
+uint32_t token_skip_balanced(cc::Context *c)
 {
     int depth = 0;
     uint32_t last = 0;
@@ -245,7 +255,7 @@ CC_PRIVATE uint32_t token_skip_balanced(cc::Context *c)
 
 /* a string literal argument; attr: the attribute's name (0: none).  On an error the
    argument is skipped up to its ')', so the caller's cc_token_expect() does not report again */
-CC_PRIVATE uint32_t attribute_string_parse(cc::Context *c, uint32_t attr)
+uint32_t attribute_string_parse(cc::Context *c, uint32_t attr)
 {
     uint32_t n = 0;
 
@@ -271,10 +281,10 @@ CC_PRIVATE uint32_t attribute_string_parse(cc::Context *c, uint32_t attr)
         return 0;
     }
     n = cc::literal_string_parse(c);
-    return AST_NODE(n)->a + 1;
+    return cc::node_at(c, n)->a + 1;
 }
 
-CC_PRIVATE int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn)
+int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn)
 {
     int l = 0;
     const char *s = cc::identifier_name(id, &l);
@@ -309,9 +319,9 @@ CC_PRIVATE int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn)
         return cc::AstTypeUnsignedInt;
     }
     if (!strcmp(b.data(), "DI"))
-        return CC_I64(c, !sgn);
+        return cc::integer_64_kind(c, !sgn);
     if (!strcmp(b.data(), "word") || !strcmp(b.data(), "pointer"))
-        return CC_INTPTR(c, !sgn); /* the pointer's width */
+        return cc::integer_pointer_kind(c, !sgn); /* the pointer's width */
     if (!strcmp(b.data(), "TI")) {
         if (sgn) {
             return cc::AstTypeInt128;
@@ -404,16 +414,16 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
 
         if (l < 0 || static_cast<size_t>(l) >= sizeof(k))
             return false;
-        if (CC_WASM(c))
+        if (cc::target_is_wasm(c))
             return cc::attribute_x86_is_known(cc::attribute_c_wasm_names.data(),
                                               cc::attribute_c_wasm_names.size(),
                                               k.data(), static_cast<size_t>(l));
-        if (CC_WINDOWS(c))
+        if (cc::target_is_windows(c))
             return cc::attribute_x86_is_known(
                 cc::attribute_c_win64_names.data(),
                 cc::attribute_c_win64_names.size(), k.data(),
                 static_cast<size_t>(l));
-        if (CC_X86_64(c))
+        if (cc::target_is_x86_64(c))
             return cc::attribute_x86_is_known(cc::attribute_c_x86_names.data(),
                                               cc::attribute_c_x86_names.size(),
                                               k.data(), static_cast<size_t>(l));
@@ -430,15 +440,15 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
         }
         return false;
     }
-    if (CC_WASM(c))
+    if (cc::target_is_wasm(c))
         return cc::attribute_x86_is_known(cc::attribute_gnu_wasm_names.data(),
                                           cc::attribute_gnu_wasm_names.size(),
                                           s, n);
-    if (CC_WINDOWS(c))
+    if (cc::target_is_windows(c))
         return cc::attribute_x86_is_known(cc::attribute_gnu_win64_names.data(),
                                           cc::attribute_gnu_win64_names.size(),
                                           s, n);
-    if (CC_X86_64(c))
+    if (cc::target_is_x86_64(c))
         return cc::attribute_x86_is_known(cc::attribute_gnu_x86_names.data(),
                                           cc::attribute_gnu_x86_names.size(), s,
                                           n);
@@ -514,7 +524,7 @@ static const char *attribute_name_correction(cc::Context *c, int scope,
 }
 
 /* GNU __attribute__((...)) and C23 [[...]] (gnu::name is the GNU attribute) */
-VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
+VNOINLINE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
 {
     for (;;) {
         bool std = cc::token_at_standard_attribute(c);
@@ -855,8 +865,9 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 cc::token_expect(c, lex::LexTokenRightParen, "')'");
                 /* x86's segments (%gs, %fs, %ss) and pointer sizes: another access,
                    not one to drop; any other number is as no attribute */
-                if (CC_X86_64(c) && ((space >= 256 && space <= 258) ||
-                                     (space >= 270 && space <= 272)))
+                if (cc::target_is_x86_64(c) &&
+                    ((space >= 256 && space <= 258) ||
+                     (space >= 270 && space <= 272)))
                     cc::report_error(c, loc,
                                      "address space %d is not supported yet",
                                      static_cast<int>(space));
@@ -1016,7 +1027,7 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             case cc::CcAttributeThiscall:
             case cc::CcAttributePascal:
                 /* x86-64: 32-bit conventions; Windows ignores all but pascal silently (clang) */
-                if (an == cc::CcAttributePascal || !CC_WINDOWS(c)) {
+                if (an == cc::CcAttributePascal || !cc::target_is_windows(c)) {
                     const port::Vident *nm = &port::intern_ents[tid];
                     diag::Span r = {.b = loc,
                                     .e = pp::token_end_find(c->p, loc)};
@@ -1060,7 +1071,7 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 break;
             case cc::CcAttributePreserveMost:
             case cc::CcAttributePreserveAll:
-                if (CC_WINDOWS(c)) {
+                if (cc::target_is_windows(c)) {
                     cc::report_error(
                         c, loc, "'%s' is not supported for this target",
                         cc::attribute_names[static_cast<size_t>(an)]);
@@ -1080,6 +1091,9 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 break;
             case cc::CcAttributeNodebug:
                 a->flags |= CcAttributeFlagNodebug;
+                break;
+            case cc::CcAttributeNoStackProtector:
+                a->flags |= CcAttributeFlagNoStackProtector;
                 break;
             case cc::CcAttributeReturnsTwice:
                 a->flags |= CcAttributeFlagTailReturnsTwice;
@@ -1219,7 +1233,7 @@ static_assert(offsetof(Attrs, packed) % sizeof(uint32_t) == 0 &&
                   offsetof(Attrs, unavail) == offsetof(Attrs, pure) + 1,
               "attrs layout");
 
-CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from)
+void attribute_merge(Attrs *to, const Attrs *from)
 {
     if (cc::attribute_is_empty(from))
         return;
@@ -1300,16 +1314,16 @@ CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from)
 
 /* GNU asm("label") after a declarator: the location of the label's string,
    0 none */
-CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, Attrs *a)
+uint32_t asm_label_parse(cc::Context *c, Attrs *a)
 {
     int kw = cc::token_keyword(cc::tok(c));
 
     if (kw != cc::KW_asm && kw != cc::KW___asm__ && kw != cc::KW___asm)
         return 0;
     if (kw == cc::KW_asm)
-        CC_REPORT_EXTENSION_MICROSOFT(c, "asm", "language-extension-token",
-                                      cc::warning_group_pedantic,
-                                      cc::tok(c)->loc, "extension used");
+        cc::report_extension(cc::at_token(c, "asm"), "language-extension-token",
+                             cc::warning_group_pedantic, cc::tok(c)->loc,
+                             "extension used");
     cc::next(c);
     cc::token_expect(c, lex::LexTokenLeftParen, "'('");
     uint32_t loc = cc::tok(c)->loc;
@@ -1327,3 +1341,5 @@ CC_PRIVATE uint32_t asm_label_parse(cc::Context *c, Attrs *a)
 }
 
 } // namespace cc
+
+} // extern "C++"

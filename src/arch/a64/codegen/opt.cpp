@@ -1,15 +1,24 @@
 /* vcc code generator: record-level clean-ups once a function is generated */
-#include "common/indexed-table.h"
+module;
+
 #include <algorithm>
-#include "common/keep-extremum.h"
 #include <array>
+#include <atomic>
 #include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "common/startup.h"
 #include "common/literal.h"
-#include "../../../codegen/codegen-internal.h"
-#include "common/span.h"
-#include "common/fail.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -38,7 +47,7 @@ using RecordRegisterMask = uint64_t;
 #define TEMPS ((RB(16) - RB(9)) | (RB(29) - RB(19))) /* x9-x15, x19-x28 */
 #define COPYOK ((RB(16) - 1) | (RB(29) - RB(19)))    /* x0-x15, x19-x28 */
 #define CALLW ((RB(19) - 1) | RB(30))                /* x0-x18, lr */
-constexpr auto DELETED = 0xff;
+static constexpr auto DELETED = 0xff;
 
 /* operand roles */
 enum {
@@ -568,7 +577,7 @@ static bool backward(CodegenContext *e, uint32_t k)
 
 /*
  * A cell is a frame range [off, off+size) of one slot() allocation (the
- * records' CODEGEN_SLOT_TAG) that every access reaches with an A64_OP_LD/A64_OP_ST of exactly
+ * records' slot_tag) that every access reaches with an A64_OP_LD/A64_OP_ST of exactly
  * that range: no other access of the allocation overlaps it, nor does an
  * untagged one (volatile accesses stay untagged).  Another allocation at the
  * same offsets lives at another time.  Per block:
@@ -579,7 +588,7 @@ static bool backward(CodegenContext *e, uint32_t k)
  *   - a store overwritten in the block before any load goes;
  *
  * and a cell that is never loaded loses all its stores.  If an address
- * points into the allocation (or just past its end: CODEGEN_SLOT_TAG_SECOND) the cell is
+ * points into the allocation (or just past its end: slot_tag_second) the cell is
  * escaped: a call, inline asm or a store elsewhere may write it (forwarding
  * stops there) and anything may read it (no store goes).  An untagged
  * address turns the pass off for the function.
@@ -638,7 +647,7 @@ static void slots(CodegenContext *e)
 
         if (i->rn != A64RegisterFrame || i->opcode == DELETED)
             continue;
-        id = CODEGEN_SLOT_TAG(i);
+        id = slot_tag(i);
         if (i->opcode == A64OpLd || i->opcode == A64OpSt) {
             record_slot_collect(cells, id, i->immediate, 1u << i->size);
         } else if (i->opcode == A64OpLdf || i->opcode == A64OpStf) {
@@ -650,8 +659,8 @@ static void slots(CodegenContext *e)
             if (!id)
                 return; /* an address vcc cannot place */
             record_slot_escape(cells, id);
-            if (CODEGEN_SLOT_TAG_SECOND(i) < na)
-                record_slot_escape(cells, CODEGEN_SLOT_TAG_SECOND(i));
+            if (slot_tag_second(i) < na)
+                record_slot_escape(cells, slot_tag_second(i));
         }
     }
     if (!record_slot_finish(cells))
@@ -665,7 +674,7 @@ static void slots(CodegenContext *e)
         sl.rc[k] = -1;
         if (i->rn != A64RegisterFrame ||
             (i->opcode != A64OpLd && i->opcode != A64OpSt) ||
-            !(id = CODEGEN_SLOT_TAG(i)))
+            !(id = slot_tag(i)))
             continue;
         cell = record_slot_find(cells, id, i->immediate, 1u << i->size);
         if (!(cells->flags[cell] & RecordSlotBad))
@@ -750,7 +759,7 @@ static void slots(CodegenContext *e)
     /* a cell no load reads: its stores go */
     for (uint32_t q = 0; q < nst; q++) {
         A64Record *i = &in[sl.rc[q]];
-        uint32_t cell = CODEGEN_SLOT_TAG(i);
+        uint32_t cell = slot_tag(i);
 
         if (i->opcode != A64OpSt)
             continue; /* (deleted meanwhile) */
@@ -777,7 +786,7 @@ static void slots(CodegenContext *e)
  * label that inline asm or a label address may reach (CODEGEN_LABEL_EXTERNAL) start
  * with nothing known.
  */
-constexpr auto XU = 64;
+static constexpr auto XU = 64;
 struct Xf {
     uint8_t z[64];
 }; /* z[r], then s[r] at z[32 + r] */
@@ -1282,7 +1291,7 @@ static bool pure(const A64Record *i)
     case A64OpAdr:
         return true;
     case A64OpLd: /* a stack slot vcc placed (volatile ones are untagged) */
-        return i->rn == A64RegisterFrame && CODEGEN_SLOT_TAG(i);
+        return i->rn == A64RegisterFrame && slot_tag(i);
     default:
         return false;
     }
@@ -1357,7 +1366,7 @@ static bool a64_word_registers(uint32_t w, RecordRegisterMask *m)
     return true;
 }
 
-VPRIV uint64_t a64_registers_used(CodegenContext *e, unsigned *fl)
+uint64_t a64_registers_used(CodegenContext *e, unsigned *fl)
 {
     const A64Record *in = e->records;
     RecordRegisterMask u = 0;
@@ -1405,7 +1414,7 @@ VPRIV uint64_t a64_registers_used(CodegenContext *e, unsigned *fl)
  * would be written before it is saved, lr and the frame pointer are the caller's).  Their
  * returns and sibling calls are marked (A64_OP_TAIL.sh).
  */
-VPRIV bool a64_function_is_frameless(CodegenContext *e, uint32_t n)
+bool a64_function_is_frameless(CodegenContext *e, uint32_t n)
 {
     const A64Record *in = e->records;
 
@@ -2135,8 +2144,8 @@ struct Fbyte {
     int64_t off;
     int sh, sgn;
 }; /* sgn: ldrsb's cond */
-constexpr auto FB_MAX = 8;
-constexpr auto FB_CHAIN = 24;
+static constexpr auto FB_MAX = 8;
+static constexpr auto FB_CHAIN = 24;
 
 static bool fbytes(CodegenContext *e, uint32_t j, int r, int s, int sz,
                    Fbyte *b, int *nb, uint32_t *ch, int *nch)
@@ -2536,7 +2545,7 @@ static thread_local A64Record *rp_buf;
 static thread_local uint32_t rp_cap, rp_n;
 
 /* the records before a pass (only with VCC_REC_STATS) */
-VPRIV void rp_snap(CodegenContext *e)
+void rp_snap(CodegenContext *e)
 {
     if (e->record_count > rp_cap) {
         free(rp_buf);
@@ -2557,7 +2566,7 @@ VPRIV void rp_snap(CodegenContext *e)
  * inserted (the count grew) is added.  rp_count without a snapshot of the pass (A64_RECORD_PASS_FUNCTION)
  * counts the run only: callers pass rp_n = nin first.
  */
-VPRIV void rp_count(CodegenContext *e, int pass)
+void rp_count(CodegenContext *e, int pass)
 {
     std::atomic<uint64_t> *c = e->unit->record_pass_counts[pass];
     uint64_t ch = 0, rm = 0, ad = 0;
@@ -2585,7 +2594,7 @@ VPRIV void rp_count(CodegenContext *e, int pass)
 }
 
 /* one line per pass: "vcc rec-pass: path=vir pass=copies_1 runs=N changed=N removed=N added=N" */
-VPRIV void rp_print(CodegenUnit *unit)
+void rp_print(CodegenUnit *unit)
 {
     for (int p = 0; p < A64RecordPassCount; p++) {
         unsigned long long r = unit->record_pass_counts[p][0],
@@ -2601,41 +2610,41 @@ VPRIV void rp_print(CodegenUnit *unit)
     }
 }
 
-VPRIV void opt_function(CodegenContext *e)
+void opt_function(CodegenContext *e)
 {
     A64Record *in = e->records;
     uint32_t n = 0;
 
     rawp = e->raw.p;
     retreads = e->result_registers;
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_begin(e);
     bool lv = liveness(e);
 
-    A64_RECORD_PASS_END(e, A64RecordPassLiveness);
+    record_pass_end(e, A64RecordPassLiveness);
     if (!lv)
         return;
     /* copies first, so slots sees the registers values really stay in */
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_begin(e);
     copies(e);
-    A64_RECORD_PASS_END(e, A64RecordPassCopiesFirst);
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_end(e, A64RecordPassCopiesFirst);
+    record_pass_begin(e);
     slots(e);
-    A64_RECORD_PASS_END(e, A64RecordPassSlots);
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_end(e, A64RecordPassSlots);
+    record_pass_begin(e);
     exts(e);
-    A64_RECORD_PASS_END(e, A64RecordPassExtensions);
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_end(e, A64RecordPassExtensions);
+    record_pass_begin(e);
     copies(e);
-    A64_RECORD_PASS_END(e, A64RecordPassCopiesSecond);
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_end(e, A64RecordPassCopiesSecond);
+    record_pass_begin(e);
     dead(e);
-    A64_RECORD_PASS_END(e, A64RecordPassDead);
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_end(e, A64RecordPassDead);
+    record_pass_begin(e);
     fold(e);
-    A64_RECORD_PASS_END(e, A64RecordPassFold);
-    A64_RECORD_PASS_BEGIN(e);
+    record_pass_end(e, A64RecordPassFold);
+    record_pass_begin(e);
     flags(e);
-    A64_RECORD_PASS_END(e, A64RecordPassFlags);
+    record_pass_end(e, A64RecordPassFlags);
     uint32_t dj = 0;
 
     for (uint32_t k = 0; k < e->record_count; k++) {
@@ -2649,3 +2658,5 @@ VPRIV void opt_function(CodegenContext *e)
     e->record_count = n;
 }
 } // namespace codegen
+
+} // extern "C++"

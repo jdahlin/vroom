@@ -16,8 +16,16 @@
  * Phases 5 and 6 (the execution character set, concatenating string
  * literals) are not done yet: a character or string literal keeps no value.
  */
-#include "../cplusplus-internal.h"
-#include "frontend/pp/cxx.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -265,3 +273,5 @@ const char *clang_token_name(const Lexer &l, const Token &t)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

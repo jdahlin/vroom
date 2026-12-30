@@ -6,7 +6,16 @@
  * What is compared is what is written, for types whose lifetimes are left out
  * of a Type.  Where it is not the same in form, nothing is said.
  */
-#include "checker.h"
+module;
+
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -235,3 +244,5 @@ void Checker::check_conflicts(const Generics &generics, uint32_t first,
 }
 
 } // namespace rust
+
+} // extern "C++"

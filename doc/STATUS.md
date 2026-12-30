@@ -18,8 +18,8 @@ no clang needed when it runs.  Clang is the reference for behaviour.
 and links x86-64 Linux and MinGW-w64 programs itself.  V8, PostgreSQL, SQLite, FFmpeg,
 Stockfish and OpenTTD build with it.  Every function goes through one SSA form (VIR)
 with its own optimizer, vectorizer and register allocator.  The largest piece of
-unfinished work is the C++ semantic analysis: a second one, `sema2`, replaced the
-first for C++20 on Linux (2026-12-24); the first still does the other editions and targets.
+unfinished work is the C++ semantic analysis, `sema`, which replaced the first one on
+2026-12-25.
 
 ## Modules
 
@@ -31,7 +31,7 @@ Lines are source lines without tests.
 | `frontend/pp` | 25,100 | preprocessor for C and C++, header cache | in use |
 | `frontend/c` | 50,300 | C89 to C23, GNU extensions | maintained |
 | `frontend/cplusplus/parser`, `lexer` | 30,800 | C++ parser written against the standard's grammar | in use |
-| `frontend/cplusplus/sema2` | 180,500 | C++ analysis and its lowering to VIR; written for C++20 and later | in use |
+| `frontend/cplusplus/sema` | 180,500 | C++ analysis and its lowering to VIR; written for C++20 and later | in use |
 | `codegen/walk`, `codegen/vir` | 26,900 | C's walker; the VIR builder and pass pipeline | in use |
 | `vir` | 48,400 | VIR: format, verifier, interpreter, passes, register allocator | in use |
 | `arch/x64`, `arch/a64` | 33,300 / 23,200 | lowering, assembler, relocations | in use |
@@ -66,10 +66,10 @@ same tag (C23), `_Decimal*`, nested functions, `_Float32/64/128`, blocks.
 runs 1,015 agree with clang and 2, both of `SemaCXX/coroutines.cpp`, meet something not
 written yet; none is wrong.  An older `-std=` is accepted and mostly analysed by C++20's rules.
 What the first analysis did and this one does not is in
-[PLAN-sema2-migration.md](PLAN-sema2-migration.md).
+[PLAN-sema-migration.md](PLAN-sema-migration.md).
 
-**Missing:** importing a module or header unit and code for a module unit,
-contracts, reflection, and all C++ code for MinGW (only
+**Missing:** header units (`import <vector>;`; named modules are there,
+[PLAN-modules.md](PLAN-modules.md)), contracts, reflection, and all C++ code for MinGW (only
 `-fsyntax-only` works there).
 
 **Sizes.**  A translation unit's object data, its assembly text and the C front end's heap are
@@ -83,7 +83,9 @@ branch it is the register allocator that refuses the function.
 `-O0` to `-O3` all go through VIR; [OPTIMIZATION.md](OPTIMIZATION.md) lists what runs at
 each.  C and C++ inline on VIR.  Link-time optimization (`-flto`,
 [PLAN-lto.md](PLAN-lto.md)) inlines across files for C, C++ and Rust on ELF targets; there is no
-profile-guided optimization, and `-fsanitize=` is accepted and ignored.
+profile-guided optimization, and no sanitizer but
+array bounds with a trap.  An option of clang's that would change the result and is not
+implemented is a warning (`driver/unimplemented-options.cpp`), an error under `-Werror`.
 
 ## Test results
 
@@ -151,9 +153,9 @@ TODO.md says "by reading".  The tree is about 680,000 lines, and most of it was 
 |---|---|---|
 | VIR format, verifier, alias analysis, inliner, slot colouring, pass pipeline, about half the passes | yes | vectorizer, unrolling, slot promotion, vector elements, aggregate copies: headers only |
 | register allocator, C's walker, `codegen/opt` and `rec`, arm64 and x86-64 lowering | function lists; x86-64's `function.cpp` | the rest |
-| `sema2`, C front end, preprocessor, driver, diagnostics | the core files and what findings led to | the rest of each module |
+| `sema`, C front end, preprocessor, driver, diagnostics | the core files and what findings led to | the rest of each module |
 | C++: driver, pragmas, lexer, parser core | yes | parser for expressions, classes and templates |
-| C++: `sema`, `vir-build`, `abi/itanium`, `emit` | little | refusals, callers and behaviour on small programs |
+| C++: the first analysis (`vir-build`, `abi/itanium`, `emit`), since deleted | little | refusals, callers and behaviour on small programs |
 | ELF linker input, symbols, relocations; ELF and Mach-O writers; `port`; test registration | yes | linker scripts, section GC, layout, thunks |
 | PE and Mach-O linkers, COFF writer, `vbuild`, `vtest`, CI workflows | in part | the rest |
 | assemblers | no | 42 small inputs on x86-64 |

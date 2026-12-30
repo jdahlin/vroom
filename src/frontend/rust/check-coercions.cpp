@@ -2,9 +2,16 @@
  * check-coercions.cpp: what CoerceUnsized and DispatchFromDyn may be
  * implemented for.
  */
-#include "checker.h"
-#include "program.h"
-#include "unit.h"
+module;
+
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -97,3 +104,5 @@ bool Checker::check_coercion(const Impl &i, Type *self, const TraitRef &from)
 }
 
 } // namespace rust
+
+} // extern "C++"

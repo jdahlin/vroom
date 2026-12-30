@@ -57,7 +57,7 @@ everything again after each change; native code beside the VIR (gcc's fat object
 
 | Step | What | Done when | Status |
 |---|---|---|---|
-| L0 | Measure what link-time optimization gives CPython with clang and gcc | the table is here | open; needs the native CPython port (TODO.md, "CPython 3.13 on x86-64 Linux") |
+| L0 | Measure what link-time optimization gives CPython with clang and gcc | the table is here | open: [#1847](https://github.com/jdahlin/vroom/issues/1847); needs the native CPython port |
 | L1 | The binary form of VIR | every unit of `vtest vir` goes through it; damaged input is refused | done |
 | L2 | A compiled unit as bytes, and read back; code generated from it is the same as without | `vtest unit-reread`: the objects of the C++ run programs are the same bytes | done for C++ and Rust (`-fvir-reread`); C's units go through bytes with `-flto` alone |
 | L3 | `v++ -flto` and `vlink`: the unit in an object file with a header that refuses another compiler's and damaged ones, the options it was compiled with, and source locations for `-g`; VIR objects, also in archives, compiled at link time, nothing taken across files; mixed with native objects | zlib and Stockfish build and pass; output the same for every `-j` | done: Stockfish through its port is the same bytes as without `-flto`; zlib through its port, with L5 |
@@ -65,8 +65,8 @@ everything again after each change; native code beside the VIR (gcc's fat object
 | L5 | C's functions inlined on VIR | PLAN-vir-inline's I4 | done: SQLite's text is 16% smaller and its compile 8% cheaper, and C takes part in L2 to L4 |
 | L6 | Functions and variables that nothing reaches are dropped | a link test; zlib and Stockfish measured | done: `driver-link-time`; zlib's text is a third smaller |
 | L6b | What else only the whole program shows: functions nothing outside sees, dead parameters, one implementation of a virtual function | measured each | measured, and not built: under 1.5% each ("What L6b would give" below) |
-| L7 | A cache of generated units, and `vbuild` | a build after one changed file is within clang's ThinLTO's time | open |
-| L8 | Windows x64: COFF objects and the PE linker, `/GL` and `/LTCG` | the MSVC table | open |
+| L7 | A cache of generated units, and `vbuild` | a build after one changed file is within clang's ThinLTO's time | open: [#1840](https://github.com/jdahlin/vroom/issues/1840) |
+| L8 | Windows x64: COFF objects and the PE linker, `/GL` and `/LTCG` | the MSVC table | open: [#1841](https://github.com/jdahlin/vroom/issues/1841); Mach-O [#1842](https://github.com/jdahlin/vroom/issues/1842), WebAssembly [#1843](https://github.com/jdahlin/vroom/issues/1843) |
 
 L2 is in `frontend/c/unit-records.cpp` (the unit's tables), `codegen/gen/function-builder.cpp` (the function store) and
 `codegen/built-unit.cpp` (both, and `-fvir-reread`).  It is read in the process that wrote it: the options and what
@@ -119,7 +119,7 @@ different.  Tests: `driver-link-time` (C and C++ taking from each other) and the
 L6: at link time each function and variable of a unit gets a section of its own (`Options::sections`), and
 `ld/section-gc.cpp` runs without `--gc-sections` too, with everything as a root but those sections: native objects,
 assembly and sections named in the source stay whole.  A symbol with the source's `used` stays (`CcAttributeFlagUsed`, a retained
-section), as do a shared object's exports.  Dropped functions are still compiled: code generation comes before the collection.
+section), as do a shared object's exports.  Dropped functions are still compiled: code generation comes before the collection ([#1845](https://github.com/jdahlin/vroom/issues/1845)).
 
 #### What L6b would give 2026-12-30
 
@@ -132,7 +132,7 @@ section), as do a shared object's exports.  Dropped functions are still compiled
 - **Dead and constant parameters.**  From gcc's `-flto` with and without `-fno-ipa-sra -fno-ipa-cp`, not built: Stockfish
   runs 1.2% fewer instructions with them for 2.7% more `.text`, SQLite 0.3% fewer for 1.1% more, zlib the same for 2% more.
 - **One implementation of a virtual function.**  gcc's `-fno-devirtualize -fno-devirtualize-speculatively` changes
-  nothing in Stockfish; zlib and SQLite have no virtual functions.  A program of many classes has not been measured (V8 or Skia, through its port).
+  nothing in Stockfish; zlib and SQLite have no virtual functions.  A program of many classes has not been measured (V8 or Skia, through its port): [#1846](https://github.com/jdahlin/vroom/issues/1846).
 
 #### zlib 2026-12-29
 
@@ -152,7 +152,7 @@ and linked through its vcpkg port with each compiler too.
 No compiler makes zlib faster at link time; all three drop what the program does not call (v++'s text was 74 KB before L6).
 What is left:
 
-- **Size of the objects**: 3.4 times clang's.  A small file's is 35 KB, most of it types, tags, attributes and constants of headers
+- **Size of the objects** ([#1844](https://github.com/jdahlin/vroom/issues/1844)): 3.4 times clang's.  A small file's is 35 KB, most of it types, tags, attributes and constants of headers
   that nothing kept names.
 
 Deflate takes 50% more instructions than clang's in 3% more cycles, with and without `-flto`.

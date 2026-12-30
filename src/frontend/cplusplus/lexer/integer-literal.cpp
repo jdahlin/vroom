@@ -8,13 +8,19 @@
  *         decimal-literal integer-suffix_opt
  *         hexadecimal-literal integer-suffix_opt
  */
-#include "common/format.h"
-#include "common/int128.h"
+module;
+
 #include <algorithm>
-#include "common/keep-extremum.h"
-#include <array>
 #include <bit>
-#include "../cplusplus-internal.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -179,3 +185,5 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

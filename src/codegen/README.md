@@ -1,6 +1,6 @@
 # codegen: code generation
 
-From a front end to VIR, and from allocated VIR to machine records. C comes as an AST through `walk/`, which at `-O1` and up makes VIR of all functions first (`codegen_functions_save`); C++ builds VIR with `gen/`. Shared state is in `codegen-internal.h`; the work queue in `unit-emit.cpp`; the tables that passes made in `function-data.cpp`; the C++ and Rust front ends enter through `built-unit.cpp`, which also writes such a unit as bytes and reads it (`-fvir-reread`, doc/PLAN-lto.md).
+From a front end to VIR, and from allocated VIR to machine records. C comes as an AST through `walk/`, which at `-O1` and up makes VIR of all functions first (`codegen_functions_save`); C++ builds VIR with `gen/`. Shared state is in `internal.cppm`; the work queue in `unit-emit.cpp`; the tables that passes made in `function-data.cpp`; the C++ and Rust front ends enter through `built-unit.cpp`; `-Wframe-larger-than=` is `frame-size-warnings.cpp`, which a target tells each frame's size.
 
 | Path | What |
 |---|---|

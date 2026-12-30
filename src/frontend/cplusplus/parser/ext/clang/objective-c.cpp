@@ -11,7 +11,17 @@
  * A class with a superclass, protocols, instance variables, properties or
  * methods is not parsed: an error that says so.
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -46,3 +56,4 @@ NodeIndex Parser::clang_objective_c_interface()
 }
 
 } // namespace cplusplus
+} // extern "C++"

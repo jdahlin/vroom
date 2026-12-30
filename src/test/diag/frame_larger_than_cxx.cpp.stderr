@@ -1,0 +1,7 @@
+frame_larger_than_cxx.cpp:8:18: warning: stack frame size (4008) exceeds limit (1024) in 'S::member' [-Wframe-larger-than]
+    8 | void S::member() { char a[4000]; use(a); }
+      |                  ^
+frame_larger_than_cxx.cpp:9:66: warning: stack frame size (2008) exceeds limit (1024) in 'specialized' [-Wframe-larger-than]
+    9 | template <class T> __attribute__((noinline)) void specialized(T) { char a[2000]; use(a); }
+      |                                                                  ^
+2 warnings generated.

@@ -32,13 +32,13 @@ static void loops_thread_init()
     if (vir::loops_thread_arrays.l)
         return;
     vir::loops_thread_arrays.l = static_cast<vir::Loop *>(port::vreserve(
-        static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Loop), "vir: loops"));
+        static_cast<size_t>(vir::MAX_BLK) * sizeof(vir::Loop), "vir: loops"));
     vir::loops_thread_arrays.inner = static_cast<uint32_t *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_BLK) * 4, "vir: loops"));
+        port::vreserve(static_cast<size_t>(vir::MAX_BLK) * 4, "vir: loops"));
     vir::loops_thread_arrays.stk = static_cast<uint32_t *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_BLK) * 4, "vir: loops"));
+        port::vreserve(static_cast<size_t>(vir::MAX_BLK) * 4, "vir: loops"));
     vir::loops_thread_arrays.rng = static_cast<uint32_t (*)[2]>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_BLK) * 8, "vir: loops"));
+        port::vreserve(static_cast<size_t>(vir::MAX_BLK) * 8, "vir: loops"));
 }
 
 bool loops_build(vir::Function *f, vir::Loops *lp)
@@ -58,20 +58,20 @@ bool loops_build(vir::Function *f, vir::Loops *lp)
 	 * it overlaps partially and is merged, which can make the top overlap its parent */
     for (uint32_t b = 0; b < n; b++) {
         const vir::Block *k = &f->blocks[b];
-        uint32_t e = VIR_BLOCK_NONE;
+        uint32_t e = vir::BLOCK_NONE;
 
         for (uint32_t j = 0; j < k->predecessor_count; j++) {
             uint32_t p = f->extra[k->predecessor_first + j];
 
-            if (p >= b && (e == VIR_BLOCK_NONE || p > e))
+            if (p >= b && (e == vir::BLOCK_NONE || p > e))
                 e = p;
         }
-        if (e == VIR_BLOCK_NONE)
+        if (e == vir::BLOCK_NONE)
             continue;
         while (sp && st[sp - 1][1] < b) {
             sp--;
-            vir::loops_thread_arrays.l[nl++] =
-                VCC_LITERAL(vir::Loop, st[sp][0], st[sp][1], VIR_BLOCK_NONE, 0);
+            vir::loops_thread_arrays.l[nl++] = VCC_LITERAL(
+                vir::Loop, st[sp][0], st[sp][1], vir::BLOCK_NONE, 0);
         }
         if (sp && st[sp - 1][1] < e) {
             st[sp - 1][1] = e;
@@ -88,7 +88,7 @@ bool loops_build(vir::Function *f, vir::Loops *lp)
     while (sp) {
         sp--;
         vir::loops_thread_arrays.l[nl++] =
-            VCC_LITERAL(vir::Loop, st[sp][0], st[sp][1], VIR_BLOCK_NONE, 0);
+            VCC_LITERAL(vir::Loop, st[sp][0], st[sp][1], vir::BLOCK_NONE, 0);
     }
     std::sort(
         vir::loops_thread_arrays.l, vir::loops_thread_arrays.l + nl,
@@ -102,12 +102,12 @@ bool loops_build(vir::Function *f, vir::Loops *lp)
             sp--;
         while (i < nl && vir::loops_thread_arrays.l[i].head == b) {
             vir::loops_thread_arrays.l[i].parent =
-                sp ? vir::loops_thread_arrays.stk[sp - 1] : VIR_BLOCK_NONE;
+                sp ? vir::loops_thread_arrays.stk[sp - 1] : vir::BLOCK_NONE;
             vir::loops_thread_arrays.l[i].depth = sp + 1;
             vir::loops_thread_arrays.stk[sp++] = i++;
         }
         vir::loops_thread_arrays.inner[b] =
-            sp ? vir::loops_thread_arrays.stk[sp - 1] : VIR_BLOCK_NONE;
+            sp ? vir::loops_thread_arrays.stk[sp - 1] : vir::BLOCK_NONE;
     }
     lp->count = nl;
     return true;

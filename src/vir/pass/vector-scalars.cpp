@@ -84,7 +84,7 @@ uint32_t reader_of(const vir::Function *f, const vir::Insn &in, uint32_t v)
         return READER_OTHER;
     case vir::Op::Store:
         if (in.b == v && in.a != v && !(in.flags & vir::VirInsnFlagVol) &&
-            1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == size)
+            1u << vir::insn_width_log2(in.flags) == size)
             return READER_STORE;
         return READER_OTHER;
     default:
@@ -102,8 +102,7 @@ bool becomes_float(const vir::Function *f, uint32_t v, uint32_t readers)
         return false;
     if (in.op == vir::Op::Load)
         return (readers & READER_VECTOR) && !(in.flags & vir::VirInsnFlagVol) &&
-               1u << VIR_INSN_FLAG_WIDTH_LOG2(in.flags) ==
-                   vir::type_size(in.type);
+               1u << vir::insn_width_log2(in.flags) == vir::type_size(in.type);
     return in.op == vir::Op::Vextract &&
            vir::type_size(f->insns[in.a].type) == 16 &&
            vir::type_size(vir::type_element(f->insns[in.a].type)) ==

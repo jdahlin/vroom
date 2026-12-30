@@ -7,7 +7,16 @@
  * is dropped, borrowed or used after it.  The operands of what is not
  * evaluated to its end are, and so is the future that is waited for.
  */
-#include "flow.h"
+module;
+
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -280,3 +289,5 @@ void find_held(Program &program, const Flow &flow, const Type *closure,
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -29,7 +29,7 @@ constexpr uint64_t FREQUENCY_MAX = uint64_t{1} << 56;
 uint64_t rounds_left(const vir::Loops &loops, uint32_t inner, uint32_t to)
 {
     uint64_t rounds = 1;
-    while (inner != VIR_BLOCK_NONE &&
+    while (inner != vir::BLOCK_NONE &&
            (to < loops.loops[inner].head || to > loops.loops[inner].end)) {
         rounds = std::min(rounds * LOOP_ROUNDS, FREQUENCY_MAX);
         inner = loops.loops[inner].parent;
@@ -62,7 +62,7 @@ bool block_frequencies(vir::Function *f, uint64_t *frequency)
     frequency[0] = BLOCK_FREQUENCY_ENTRY;
     for (uint32_t b = 0; b < f->block_count; b++) {
         const uint32_t inner = loops.inner[b];
-        if (inner != VIR_BLOCK_NONE && loops.loops[inner].head == b)
+        if (inner != vir::BLOCK_NONE && loops.loops[inner].head == b)
             frequency[b] = std::min(frequency[b] * LOOP_ROUNDS, FREQUENCY_MAX);
         const uint32_t first = offsets[b], end = offsets[b + 1];
         if (first == end)

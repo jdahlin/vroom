@@ -1,4 +1,4 @@
-/* sema2, Apple's arm64: homogeneous aggregates that no vector register is
+/* sema, Apple's arm64: homogeneous aggregates that no vector register is
  * left for take their own size on the stack, each behind the one before, as
  * scalars do (the frame's two words are below them: x29 + 16 is the first).
  *

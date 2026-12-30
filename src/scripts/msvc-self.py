@@ -17,6 +17,7 @@ happen in the VM.
 import argparse
 import concurrent.futures
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,7 +44,7 @@ SCP = ['-P', '2222', '-o', 'UserKnownHostsFile=run/known_hosts', '-o', 'LogLevel
 def sources():
     """v++'s sources, as the build lists them"""
     listing = subprocess.run(['cmake', '-P', f'{SRC}/print-sources.cmake'], capture_output=True, text=True, check=True).stderr  # (message() writes to stderr)
-    return [l.strip() for l in listing.splitlines() if l.strip().endswith('.cpp')]
+    return [l.strip() for l in listing.splitlines() if l.strip().endswith(('.cpp', '.cppm'))]
 
 
 LEVEL = '-O1'
@@ -53,13 +54,18 @@ LOW = {}  # source -> flags added for it alone (bisecting a miscompile: -O0, -fv
 
 def compile_command(vxx, source, out, extra):
     headers = system_includes(R)
-    cmd = [vxx, '--target=x86_64-pc-windows-msvc', '-resource-dir=/usr/lib/llvm-23/lib/clang/23', '-x', 'c++',
+    cmd = [vxx, '--target=x86_64-pc-windows-msvc', '-resource-dir=/usr/lib/llvm-23/lib/clang/23', '-x',
+           'c++-module' if source.endswith('.cppm') else 'c++',
            '-std=gnu++23', '-fno-exceptions', '-fno-rtti', LEVEL, '-I', 'include', '-I', 'include/host-vcc', '-I',
-           'include/host-windows', '-include', 'host/posix.h', '-I', f'{R}/build/linux/src/generated/include', '-I', '.',
+           'include/host-windows', '-I', f'{R}/build/linux/src/generated/include', '-I', '.',
            '-DVLEX_SCALAR=1', '-DVCC_INCDIR="/x"', '-DNOMINMAX', '-DWIN32_LEAN_AND_MEAN', '-D_CRT_SECURE_NO_WARNINGS',
            '-D_LIBCPP_VERBOSE_ABORT(...)=__builtin_abort()']  # (libc++'s own is in its library, which is not linked)
     for h in headers:
         cmd += ['-isystem', h]
+    # (nothing may come before a module unit's `module;`: its own #includes read host/posix.h)
+    with open(f'{SRC}/{source}', encoding='utf-8') as text:
+        if not re.search(r'^(export )?module\b', text.read(), re.M):
+            cmd += ['-include', 'host/posix.h']
     return cmd + extra + ['-c', source, '-o', out]
 
 
@@ -68,11 +74,19 @@ def compile_all(vxx, sources, directory, jobs, extra=()):
         out = f'{directory}/{source.replace("/", "_")}.obj'
         flags = list(extra)
         flags += LOW.get(source, [])
+        flags += [f'-fprebuilt-module-path={directory}']
+        if source.endswith('.cppm'):
+            with open(f'{SRC}/{source}') as unit:
+                name = re.search(r'^(?:export )?module ([\w.:]+);', unit.read(), re.M)[1].replace(':', '-')
+            flags += [f'-fmodule-output={directory}/{name}.pcm']
         p = subprocess.run(compile_command(vxx, source, out, flags), cwd=SRC, capture_output=True, text=True)
         return source, p.returncode, p.stderr
     failed = 0
+    # the interface units, in the list's order, before what imports them
+    interfaces = [s for s in sources if s.endswith('.cppm')]
+    others = [s for s in sources if not s.endswith('.cppm')]
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-        for source, rc, err in pool.map(one, sources):
+        for source, rc, err in [*map(one, interfaces), *pool.map(one, others)]:
             if rc:
                 failed += 1
                 print(f'compile failed: {source}\n  ' + next((l for l in err.splitlines() if 'error' in l), '')[:200])

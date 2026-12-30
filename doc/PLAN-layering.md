@@ -78,16 +78,16 @@ two differ.
 | `as` | `as/`, `arch/*/as/`, `apple-dialect-translate.cpp` | obj, a64-encoder |
 | `c` | `frontend/c/`, `include/frontend/ast.h` | lex, frontend-tables, diag, pp |
 | `codegen` | `codegen/`, `arch/*/codegen/`, `arch/*/vir/` | vir, obj, frontend-tables, a64-encoder, diag, pp, as, c |
-| `cplusplus-headers` | `include/frontend/cplusplus/`, `cplusplus-internal.h` | lex, frontend-tables, pp, c |
+| `cplusplus-headers` | `include/frontend/cplusplus/`, `frontend/cplusplus/internal.cppm` | lex, frontend-tables, pp, c |
 | `cplusplus-lexer` | `lexer/` | those of `cplusplus-headers`, and it: so every row below |
 | `cplusplus-parser` | `parser/`, `intro/`, `ext/`, `pragmas/`, `diff/` | the lexer |
-| `sema2/syntax` | `sema2/syntax/` | |
-| `sema2/model` | `sema2/model/` | |
-| `sema2/storage` | `sema2/storage/` | model |
-| `sema2/context` | `sema2/context/`, `sema2/diagnostic-sink.h` | syntax, model, storage |
-| `sema2/rules` | `sema2/rules/` | syntax, model, context |
-| `sema2/lower` | `sema2/lower/` | model, storage, context; vir, obj, codegen |
-| `cplusplus` | `driver/`, `dump/`, `sema2.cpp` | all above |
+| `sema/syntax` | `sema/syntax/` | |
+| `sema/model` | `sema/model/` | |
+| `sema/storage` | `sema/storage/` | model |
+| `sema/context` | `sema/context/`, `sema/diagnostic-sink.h` | syntax, model, storage |
+| `sema/rules` | `sema/rules/` | syntax, model, context |
+| `sema/lower` | `sema/lower/` | model, storage, context; vir, obj, codegen |
+| `cplusplus` | `driver/`, `dump/`, `sema.cpp` | all above |
 | `rust` | `frontend/rust/` | vir, lex, frontend-tables, pp, c, codegen |
 | `driver` | `driver/` | all above |
 | `programs` | `bin/` | all |
@@ -184,7 +184,7 @@ before `main`; a failure before that ends with its status and no message.
 
 ## C++20 modules afterwards
 
-Not a step.  What was measured (clang 18, x86-64, 2026-12-25): `sema.h` as a
+Their own plan: [PLAN-modules.md](PLAN-modules.md).  What was measured (clang 18, x86-64, 2026-12-25): `sema.h` as a
 header unit compiles as fast as the precompiled header (10 `sema/` files at
 `-O2`: 4.45 s and 4.43 s of CPU), so build time is no reason for them.  Named
 modules were not measured.  What they would add is that a name not exported

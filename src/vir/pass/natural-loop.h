@@ -50,7 +50,7 @@ struct LoopFinder {
     uint32_t find(uint32_t h, uint32_t *pre)
     {
         const vir::Block *hb = &f->blocks[h];
-        uint32_t n = 1, latches = 0, outside = VIR_BLOCK_NONE,
+        uint32_t n = 1, latches = 0, outside = vir::BLOCK_NONE,
                  outside_count = 0;
 
         stamp++;

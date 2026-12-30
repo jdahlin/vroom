@@ -33,80 +33,30 @@ struct Call {
     int format; /* the index of the format argument */
     const char *
         kind; /* the class of the diagnostic it reports: "?" when the call says */
-    bool pp_only; /* PP_ERROR and friends: only in frontend/pp and diag */
 };
 
-/* the diagnostic calls of today's sources (VFORMAT(n, m) of each declaration: format index n - 1),
-   and PP_ERROR and friends (frontend/pp/pp-internal.h) */
-constexpr std::array<Call, 26> calls = {{
-    {.name = "report_fatal", .format = 2, .kind = "error", .pp_only = false},
-    {.name = "report_note", .format = 2, .kind = "note", .pp_only = false},
-    {.name = "report_error", .format = 2, .kind = "error", .pp_only = false},
-    {.name = "report_flag_error",
-     .format = 6,
-     .kind = "error",
-     .pp_only = false},
-    {.name = "report", .format = 7, .kind = "?", .pp_only = false},
-    {.name = "report_warning",
-     .format = 9,
-     .kind = "warning",
-     .pp_only = false},
-    {.name = "report_runtime_defer",
-     .format = 8,
-     .kind = "warning",
-     .pp_only = false},
-    {.name = "report_extension",
-     .format = 4,
-     .kind = "warning",
-     .pp_only = false},
-    {.name = "report_warning_begin",
-     .format = 5,
-     .kind = "warning",
-     .pp_only = false},
-    {.name = "format_check_report",
-     .format = 7,
-     .kind = "warning",
-     .pp_only = false},
-    {.name = "CC_REPORT_EXTENSION",
-     .format = 4,
-     .kind = "warning",
-     .pp_only = false},
-    {.name = "CC_REPORT_EXTENSION_MICROSOFT",
-     .format = 5,
-     .kind = "warning",
-     .pp_only = false},
-    {.name = "CC_REPORT_EXTENSION_DELETE",
-     .format = 6,
-     .kind = "warning",
-     .pp_only = false},
-    {.name = "codegen_diagnostic_report",
-     .format = 2,
-     .kind = "?",
-     .pp_only = false},
-    {.name = "codegen_error_report",
-     .format = 2,
-     .kind = "error",
-     .pp_only = false},
-    {.name = "codegen_fatal_report",
-     .format = 2,
-     .kind = "error",
-     .pp_only = false},
-    {.name = "codegen_assembler_error_report",
-     .format = 1,
-     .kind = "error",
-     .pp_only = false},
-    {.name = "report_at", .format = 3, .kind = "?", .pp_only = false},
-    {.name = "report_extended", .format = 2, .kind = "?", .pp_only = false},
-    {.name = "warning_report",
-     .format = 5,
-     .kind = "warning",
-     .pp_only = false},
-    {.name = "record_begin", .format = 3, .kind = "?", .pp_only = false},
-    {.name = "record_note_add", .format = 3, .kind = "note", .pp_only = false},
-    {.name = "macro_note_at", .format = 3, .kind = "note", .pp_only = false},
-    {.name = "PP_ERROR", .format = 2, .kind = "error", .pp_only = true},
-    {.name = "PP_FATAL", .format = 2, .kind = "error", .pp_only = true},
-    {.name = "PP_WARN", .format = 2, .kind = "warning", .pp_only = true},
+/* the diagnostic calls of today's sources (VFORMAT(n, m) of each declaration: format index n - 1) */
+constexpr std::array<Call, 20> calls = {{
+    {.name = "report_fatal", .format = 2, .kind = "error"},
+    {.name = "report_note", .format = 2, .kind = "note"},
+    {.name = "report_error", .format = 2, .kind = "error"},
+    {.name = "report_flag_error", .format = 6, .kind = "error"},
+    {.name = "report", .format = 7, .kind = "?"},
+    {.name = "report_warning", .format = 9, .kind = "warning"},
+    {.name = "report_runtime_defer", .format = 8, .kind = "warning"},
+    {.name = "report_extension", .format = 4, .kind = "warning"},
+    {.name = "report_warning_begin", .format = 5, .kind = "warning"},
+    {.name = "format_check_report", .format = 7, .kind = "warning"},
+    {.name = "codegen_diagnostic_report", .format = 2, .kind = "?"},
+    {.name = "codegen_error_report", .format = 2, .kind = "error"},
+    {.name = "codegen_fatal_report", .format = 2, .kind = "error"},
+    {.name = "codegen_assembler_error_report", .format = 1, .kind = "error"},
+    {.name = "report_at", .format = 3, .kind = "?"},
+    {.name = "report_extended", .format = 2, .kind = "?"},
+    {.name = "warning_report", .format = 5, .kind = "warning"},
+    {.name = "record_begin", .format = 3, .kind = "?"},
+    {.name = "record_note_add", .format = 3, .kind = "note"},
+    {.name = "macro_note_at", .format = 3, .kind = "note"},
 }};
 
 constexpr std::array<const char *, 7> directories = {
@@ -385,13 +335,11 @@ void sites_collect(Context &c, common::vector<Site> *sites)
     for (int i = 0; i < std::ssize(c.tree); i++) {
         const SourceFile &f = c.tree[i];
         bool wanted = ends_with(f.path, ".cpp");
-        bool in_pp = false;
         const char *dir = nullptr;
         if (wanted)
             wanted = directory_of(f.path, &dir);
         if (!wanted)
             continue;
-        in_pp = !strcmp(dir, "src/frontend/pp/") || !strcmp(dir, "src/diag/");
         const char *end = f.text + f.size;
         for (const char *p = f.text; p < end;) {
             if (!is_word(*p) || (p > f.text && is_word(p[-1]))) {
@@ -407,7 +355,7 @@ void sites_collect(Context &c, common::vector<Site> *sites)
                 const char *from = f.text;
                 if (p - f.text > 40)
                     from = p - 40;
-                if (!is_definition(from, pre) && (!call->pp_only || in_pp)) {
+                if (!is_definition(from, pre)) {
                     common::vector<Span> args;
                     split_args(end, after, &args);
                     if (std::ssize(args) > call->format) {

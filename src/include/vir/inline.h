@@ -20,6 +20,8 @@ struct CallSite {
     /* the call is in a block that is seldom reached: marked cold, or run on fewer than every fiftieth call
        of f (block_frequencies), as an arm of a large switch is */
     bool cold = false;
+    /* it runs sixty times and more for each call of f: in a loop of a loop */
+    bool hot = false;
 };
 
 /* the source locations of a copy's instructions: a debugger shows the call as one the callee is in */

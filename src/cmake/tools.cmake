@@ -16,13 +16,13 @@ list(FILTER vtest_check_files EXCLUDE REGEX "check-forked-") # (the two ways to 
 set(vtest_files bin/vtest/vtest.cpp bin/vtest/fpu-state.cpp bin/vtest/asm-shapes.cpp bin/vtest/suite.cpp bin/vtest/run-record.cpp
     bin/vtest/named-run.cpp bin/vtest/test-list.cpp bin/vtest/text.cpp bin/vtest/cli.cpp bin/vtest/option.cpp bin/vtest/fixture.cpp bin/vtest/collector.cpp bin/vtest/directive.cpp bin/vtest/vir-diff.cpp bin/vtest/vir-functions.cpp bin/vtest/virtest-text.cpp
     bin/vtest/run-definitions.cpp bin/vtest/collect.cpp bin/vtest/host.cpp bin/vtest/wasm-target.cpp bin/vtest/wasm-module.cpp bin/vtest/host-cpu.cpp
-  bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/verify-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/object-check.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema2-inventory.cpp
+  bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/verify-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/object-check.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema-inventory.cpp
   ${vtest_suite_files} ${vtest_check_files})
 if(MSVC)
   # (vtest reads ELF objects and images through include/host-elf/elf.h; the suites of Linux's process model are left out)
   set(vtest_windows_files ${vtest_files})
-  set(vtest_unavailable host-dispatch stress vlink-dyn vir-run-check vir-roundtrip vir-equiv vir-equiv-a64 vir-slots vir-random check-accounting interrupt probe-barrier probe-crash probe-outcomes s1-acceptance vbuild-boundary)
-  list(FILTER vtest_windows_files EXCLUDE REGEX "suite-(check-accounting|host-dispatch|stress|vlink-dyn|vir-run-check|vir-roundtrip|vir-equiv|vir-slots|vir-random|interrupt|probe-barrier|probe-crash|probe-outcomes|s1-acceptance|vbuild-boundary)\\.cpp$")
+  set(vtest_unavailable host-dispatch stress vlink-dyn vir-run-check vir-roundtrip vir-equiv vir-equiv-a64 vir-slots vir-random check-accounting interrupt probe-barrier probe-crash probe-outcomes s1-acceptance vbuild-boundary vbuild-modules)
+  list(FILTER vtest_windows_files EXCLUDE REGEX "suite-(check-accounting|host-dispatch|stress|vlink-dyn|vir-run-check|vir-roundtrip|vir-equiv|vir-slots|vir-random|interrupt|probe-barrier|probe-crash|probe-outcomes|s1-acceptance|vbuild-boundary|vbuild-modules)\\.cpp$")
   list(FILTER vtest_windows_files EXCLUDE REGEX "(vir-functions|virtest-text)\\.cpp$") # (of the vir-slots and vir-random suites)
   set(vtest_files ${vtest_windows_files} bin/vtest/check-forked-windows.cpp bin/vtest/image-windows.cpp)
   set(vtest_link "")
@@ -58,12 +58,18 @@ else()
     list(APPEND vtest_link -pie) # (position independent: the images it runs map at their own addresses, 0x200000 for a fixed one)
   endif()
 endif()
+# (the suites that import vir, a group of their own)
+set(vtest_vir_files ${vtest_files})
+list(FILTER vtest_vir_files INCLUDE REGEX "suite-vir(-diff|-mutate|-random|-roundtrip|-run-check)?\\.cpp$|vir-coverage\\.cpp$")
+list(REMOVE_ITEM vtest_files ${vtest_vir_files})
+vcc_objects(vtest_vir SOURCES ${vtest_vir_files})
+target_include_directories(vtest_vir PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 vcc_objects(vtest_main SOURCES ${vtest_files})
 # (nearly all include it: parsed once, and the C library's headers in one order,
 # which their declarations go by, so that vbuild --share-headers can share)
 target_precompile_headers(vtest_main PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${SRC}/bin/vtest/suite.h>")
 target_include_directories(vtest_main PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-vcc_tool(vtest HOST_LIBS OBJECTS vtest_main virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
+vcc_tool(vtest HOST_LIBS OBJECTS vtest_main vtest_vir virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
   LINK_FLAGS ${vcc_ldflags} ${vtest_link})
   set(vtest_dep vtest)
 else()
@@ -75,12 +81,26 @@ vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
 vcc_tool(vasm OBJECTS vasm_main lib ${AS_OBJ}
   LINK_FLAGS ${vcc_ldflags})
 vcc_objects(virtest_main SOURCES bin/virtest/virtest-main.cpp)
-vcc_tool(virtest HOST_LIBS OBJECTS virtest_main virtest_files lib mod_vir mod_gen
+vcc_tool(virtest HOST_LIBS OBJECTS virtest_main virtest_files lib mod_vir mod_gen vir_interface
   LINK_FLAGS ${vcc_ldflags})
 vcc_objects(viralloc_main SOURCES bin/viralloc/viralloc.cpp)
 vcc_objects(synthetic_target SOURCES vir/synthetic-target.cpp)
-vcc_tool(viralloc HOST_LIBS OBJECTS viralloc_main vira synthetic_target lib mod_vir
+vcc_tool(viralloc HOST_LIBS OBJECTS viralloc_main vira synthetic_target lib mod_vir vir_interface
   LINK_FLAGS ${vcc_ldflags})
+vcc_cxx_module(diag USERS mod_diag)
+vcc_cxx_module(obj USERS mod_obj)
+vcc_cxx_module(as USERS mod_as)
+vcc_cxx_module(pp USERS mod_pp)
+vcc_cxx_module(driver USERS mod_driver)
+vcc_cxx_module(ld USERS ld_parts)
+vcc_cxx_module(cc USERS mod_cc)
+vcc_cxx_module(codegen USERS mod_codegen)
+vcc_cxx_module(cplusplus USERS mod_cplusplus)
+vcc_cxx_module(rust USERS mod_rust)
+vcc_cxx_module(vir USERS virtest_files viralloc_main mod_gen mod_codegen_importers)
+if(TARGET vtest_vir)
+  vcc_cxx_module_users(vir vtest_vir)
+endif()
 # (with the compiler, for the objects of v++ -flto)
 vcc_objects(vlink_main SOURCES bin/vlink/vlink.cpp)
 vcc_tool(vlink HOST_LIBS OBJECTS vlink_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
@@ -136,9 +156,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     ${LD_LIB} ld_files LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
   set(link_time_test_dep link-time-test)
 endif()
-# sema2-model-test: sema2's storage checks that only a failing program reaches
-vcc_objects(sema2_model_test_main SOURCES test/cxx/sema2-model-test.cpp FLAGS -fno-rtti)
-vcc_tool(sema2-model-test HOST_LIBS OBJECTS sema2_model_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+# sema-model-test: sema's storage checks that only a failing program reaches
+vcc_objects(sema_model_test_main SOURCES test/cxx/sema-model-test.cpp
+  test/cxx/sema-model-test-main.cpp)
+vcc_cxx_module_users(cplusplus sema_model_test_main)
+vcc_tool(sema-model-test HOST_LIBS OBJECTS sema_model_test_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 # task-test: the unit test of port/task.cpp
 set_source_files_properties(test/port/task-test.c PROPERTIES LANGUAGE CXX)

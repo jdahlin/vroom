@@ -1,10 +1,19 @@
 /* vcc preprocessor: macro expansion: arguments, stringizing, token pasting, substitution */
+module;
+
 #include "port/cpu.h"
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "pp-internal.h"
-#include <ctype.h>
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -23,8 +32,8 @@ struct MacroArguments {
 };
 
 /* "macro 'X' defined here": the #define's name, found from the body's file (errors only) */
-VPRIV void macro_note_at(pp::Context *p, const pp::Macro *m, uint32_t before,
-                         const char *msg)
+void macro_note_at(pp::Context *p, const pp::Macro *m, uint32_t before,
+                   const char *msg)
 {
     uint32_t loc = 0, len = 0;
     const char *src = nullptr;
@@ -199,7 +208,8 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
                     }
                     if (p->scratch_token_count == PP_SCRATCH_TOKENS_MAX)
                         [[unlikely]] {
-                        PP_FATAL(p, 0, "macro expansion too large");
+                        diag::report_at(&p->diagnostics, 0, "fatal error",
+                                        "macro expansion too large");
                     }
                     pp::token_fill_from_lexer(
                         &p->scratch_tokens[p->scratch_token_count++], v,
@@ -212,8 +222,8 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
         }
         pp::token_raw_fast_next(p, &t);
         if (t.kind == lex::LexTokenEof) [[unlikely]] {
-            PP_ERROR(p, name->loc,
-                     "unterminated function-like macro invocation");
+            diag::report_at(&p->diagnostics, name->loc, "error",
+                            "unterminated function-like macro invocation");
             p->scratch_token_count = base;
             *rp =
                 t; /* the end of the file: clang drops the invocation, its name too */
@@ -240,7 +250,8 @@ static bool macro_arguments_collect_inner(pp::Context *p, const pp::Macro *m,
                 static_cast<uint32_t>(p->scratch_token_count - base);
             continue;
         } else if (t.kind == pp::PpTokenKindDirectiveLine) [[unlikely]] {
-            PP_WARN(p, t.loc, "directive in macro arguments ignored");
+            diag::report_at(&p->diagnostics, t.loc, "warning",
+                            "directive in macro arguments ignored");
             continue;
         }
         pp::scratch_token_push(p, &t);
@@ -255,8 +266,8 @@ done:
 
         if (end > excess)
             at = tok[excess].loc; /* (tok: the collected or the slice) */
-        PP_ERROR(
-            p, at,
+        diag::report_at(
+            &p->diagnostics, at, "error",
             "too many arguments provided to function-like macro invocation");
         p->scratch_token_count = base;
         return false;
@@ -269,8 +280,8 @@ done:
             a->lengths[k + 1] = 0;
             a->variadic_elided = true;
         } else {
-            PP_ERROR(
-                p, t.loc,
+            diag::report_at(
+                &p->diagnostics, t.loc, "error",
                 "too few arguments provided to function-like macro invocation");
             pp::macro_note(p, m);
             p->scratch_token_count = base;
@@ -279,8 +290,8 @@ done:
     } else if (np == 1 && va && !a->lengths[0]) {
         a->variadic_elided = true; /* F() for F(...): no arguments at all */
     } else if (np == 0 && a->lengths[0]) {
-        PP_ERROR(
-            p, tok[0].loc,
+        diag::report_at(
+            &p->diagnostics, tok[0].loc, "error",
             "too many arguments provided to function-like macro invocation");
         p->scratch_token_count = base;
         return false;
@@ -358,7 +369,8 @@ macro_argument_preexpand_run(pp::Context *p, pp::MacroArguments *a, uint32_t k,
     pp::Ptok t{};
 
     if (port::stack_guard_low())
-        PP_FATAL(p, at->loc, "macro arguments nested too deeply");
+        diag::report_at(&p->diagnostics, at->loc, "fatal error",
+                        "macro arguments nested too deeply");
     pp::context_tokens_push(p, at, n, 0, 0, 1);
     p->owed_spacing = 0;
     p->argument_preexpansion++;
@@ -426,7 +438,7 @@ static inline void macro_argument_preexpand(pp::Context *p,
     pp::macro_argument_preexpand_run(p, a, k, keep, at, n);
 }
 
-VPRIV bool kind_is_string_literal(int k)
+bool kind_is_string_literal(int k)
 {
     return k >= lex::LexTokenCharacter && k <= lex::LexTokenUtf32String;
 }
@@ -474,7 +486,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
                         runs[nr] = rc;
                         roff[nr++] = static_cast<uint32_t>(w - b);
                     } else {
-                        PP_HEADER_CACHE_REGION_REJECT(p);
+                        pp::header_cache_region_reject(p, __LINE__);
                     }
                     rc = p->recording.counter_provenance[rc].next_run;
                 }
@@ -488,7 +500,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
                 *w++ = s[j];
             }
             if (rc)
-                PP_HEADER_CACHE_REGION_REJECT(p);
+                pp::header_cache_region_reject(p, __LINE__);
         } else {
             for (; rc; rc = p->recording.counter_provenance[rc].next_run) {
                 if (nr < 64) {
@@ -496,7 +508,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
                     roff[nr++] = static_cast<uint32_t>(w - b) +
                                  p->recording.counter_provenance[rc].offset;
                 } else {
-                    PP_HEADER_CACHE_REGION_REJECT(p);
+                    pp::header_cache_region_reject(p, __LINE__);
                 }
             }
             w = pp::token_spell_to_padded(w, &t[i]); /* (cap has 16 to spare) */
@@ -738,9 +750,9 @@ static pp::Ptok paste_tokens(pp::Context *p, uint32_t eloc, const pp::Ptok *l,
     if (literal)
         k = l->kind;
     if (k < 0) {
-        PP_ERROR(p, eloc,
-                 "pasting formed '%.*s', an invalid preprocessing token",
-                 (int)(w - b), b);
+        diag::report_at(&p->diagnostics, eloc, "error",
+                        "pasting formed '%.*s', an invalid preprocessing token",
+                        (int)(w - b), b);
         return *l;
     }
     t.s = b;
@@ -800,7 +812,8 @@ static size_t tokens_append_unpasted(pp::Context *p, const pp::Ptok *t,
     pp::Ptok *w = p->scratch_tokens + first;
 
     if (n > PP_SCRATCH_TOKENS_MAX - p->scratch_token_count) [[unlikely]] {
-        PP_FATAL(p, 0, "macro expansion too large");
+        diag::report_at(&p->diagnostics, 0, "fatal error",
+                        "macro expansion too large");
     }
     for (uint32_t i = 0; i < n; i++) {
         w[i] = t[i];
@@ -877,7 +890,8 @@ static void macro_body_substitute_range(pp::Context *p, const pp::Macro *m,
             pp::Ptok *w = nullptr;
 
             if (p->scratch_token_count == PP_SCRATCH_TOKENS_MAX) [[unlikely]] {
-                PP_FATAL(p, 0, "macro expansion too large");
+                diag::report_at(&p->diagnostics, 0, "fatal error",
+                                "macro expansion too large");
             }
             w = &p->scratch_tokens[p->scratch_token_count++];
             pp::token_fill_from_lexer(w, cur, m->source, eloc);
@@ -1042,8 +1056,8 @@ static uint32_t va_opt_expand(pp::Context *p, const pp::Macro *m,
             break;
     }
     if (i + 1 >= to || body[i + 1].kind != lex::LexTokenLeftParen || e >= to) {
-        PP_ERROR(p, eloc,
-                 "__VA_OPT__ must be followed by a parenthesized list");
+        diag::report_at(&p->diagnostics, eloc, "error",
+                        "__VA_OPT__ must be followed by a parenthesized list");
         return to;
     }
     if (!a->preexpanded_state[k])
@@ -1323,7 +1337,7 @@ static VNOINLINE VCOLD void macro_text_position_note(pp::Context *p,
 }
 
 /* expand macro m named by t; 1 if t now holds the result token, 2 if the next raw one */
-VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
+int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
 {
     pp::MacroArguments a{};
     pp::Ptok rp{};
@@ -1411,3 +1425,5 @@ VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
 }
 
 } // namespace pp
+
+} // extern "C++"

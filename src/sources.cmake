@@ -33,10 +33,42 @@ endif()
 set(LIB_SRC ${common_SRC} ${port_SRC})
 set(LEX_SRC frontend/lex/character-names.cpp frontend/lex/lex.cpp frontend/lex/keywords.cpp)
 set(PP_SRC frontend/pp/dircache.cpp)
-vcc_glob(vir_pass vir/pass/*.cpp)
+# the C++ modules: DIR/NAME.cppm, the interface unit of the module NAME, and its partitions DIR/PARTITION.cppm,
+# what is imported before what imports it
+set(diag_interface_SRC diag/diag.cppm diag/internal.cppm)
+set(vir_interface_SRC vir/vir.cppm)
+set(obj_interface_SRC obj/obj.cppm obj/internal.cppm)
+set(as_interface_SRC as/as.cppm as/internal.cppm arch/x64/as/x64.cppm)
+set(ld_interface_SRC ld/ld.cppm ld/internal.cppm)
+set(pp_interface_SRC frontend/pp/pp.cppm frontend/pp/internal.cppm)
+set(driver_interface_SRC driver/driver.cppm driver/internal.cppm)
+set(cc_interface_SRC frontend/c/cc.cppm frontend/c/internal.cppm)
+set(codegen_interface_SRC codegen/codegen.cppm codegen/internal.cppm codegen/walk/walk.cppm codegen/vir/builder.cppm
+  arch/x64/codegen/x64.cppm arch/a64/vir/a64_lowering.cppm arch/x64/vir/x64_lowering.cppm
+  arch/wasm/vir/wasm_lowering.cppm)
+set(rust_interface_SRC frontend/rust/rust.cppm frontend/rust/internal.cppm frontend/rust/check.cppm
+  frontend/rust/lower.cppm)
+set(cplusplus_interface_SRC frontend/cplusplus/cplusplus.cppm frontend/cplusplus/internal.cppm
+  frontend/cplusplus/sema/syntax/syntax.cppm frontend/cplusplus/sema/model.cppm frontend/cplusplus/sema/context/context.cppm
+  frontend/cplusplus/sema/rules/basic/rules_basic.cppm
+  frontend/cplusplus/sema/rules/declaration/rules_declaration.cppm
+  frontend/cplusplus/sema/rules/expression/rules_expression.cppm
+  frontend/cplusplus/sema/rules/conversion/rules_conversion.cppm
+  frontend/cplusplus/sema/rules/template/rules_template.cppm frontend/cplusplus/sema/rules/class/rules_class.cppm
+  frontend/cplusplus/sema/rules/overload/rules_overload.cppm
+  frontend/cplusplus/sema/rules/initialization/rules_initialization.cppm
+  frontend/cplusplus/sema/rules/module/rules_module.cppm
+  frontend/cplusplus/sema/rules/statement/rules_statement.cppm frontend/cplusplus/sema/lower/lower.cppm
+  frontend/cplusplus/sema/sema.cppm)
+set(interface_SRC ${rust_interface_SRC} ${cplusplus_interface_SRC} ${cc_interface_SRC} ${codegen_interface_SRC} ${driver_interface_SRC} ${diag_interface_SRC} ${pp_interface_SRC} ${obj_interface_SRC} ${as_interface_SRC} ${ld_interface_SRC} ${vir_interface_SRC})
+vcc_glob(vir_pass vir/pass/*.cpp vir/pass/slot-promotion/*.cpp vir/pass/slp/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/binary.cpp vir/verify.cpp
-  vir/slot-colouring.cpp vir/coroutine.cpp vir/facts.cpp vir/layout.cpp vir/loops.cpp vir/block-frequency.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/byte-shuffle.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
-set(VIRA_SRC vir/dying-reloads.cpp vir/register-allocation.cpp vir/register-allocation-check.cpp vir/debug-locations.cpp
+  vir/slot-colouring.cpp vir/stack-protector.cpp vir/coroutine.cpp vir/facts.cpp vir/layout.cpp vir/loops.cpp vir/block-frequency.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/byte-shuffle.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
+set(VIRA_SRC vir/dying-reloads.cpp vir/register-allocation.cpp
+  vir/register-allocation/state.cpp vir/register-allocation/webs.cpp vir/register-allocation/liveness.cpp vir/register-allocation/registers.cpp
+  vir/register-allocation/edge-moves.cpp vir/register-allocation/block-entry.cpp vir/register-allocation/loop-entry.cpp
+  vir/register-allocation/assignment.cpp vir/register-allocation/save-point.cpp vir/register-allocation/spill-slots.cpp vir/register-allocation/stores.cpp vir/register-allocation/early-moves.cpp
+  vir/register-allocation-check.cpp vir/debug-locations.cpp
   vir/register-allocation-print.cpp)
 set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/linux/elf.cpp
   platform/win/coff.cpp platform/win/unwind.cpp platform/win/unwind-arm64.cpp)
@@ -59,9 +91,12 @@ foreach(g IN LISTS codegen_globs)
   list(APPEND codegen_SRC ${part})
 endforeach()
 vcc_glob(gen_SRC codegen/gen/*.cpp)
+# what includes codegen/gen.h, which imports vir: object groups of their own (functions.cmake, vcc_cxx_module)
+set(codegen_importers_SRC arch/wasm/codegen/lane-operations.cpp arch/x64/codegen/lane-operations.cpp
+  arch/x64/codegen/lane-shuffles.cpp)
 set(cplusplus_SRC "")
 foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
-          frontend/cplusplus/sema2/*/*.cpp frontend/cplusplus/sema2/*/*/*.cpp
+          frontend/cplusplus/sema/*/*.cpp frontend/cplusplus/sema/*/*/*.cpp
           frontend/cplusplus/ext/*/*.cpp frontend/cplusplus/parser/ext/*/*.cpp)
   vcc_glob(part ${g})
   list(APPEND cplusplus_SRC ${part})

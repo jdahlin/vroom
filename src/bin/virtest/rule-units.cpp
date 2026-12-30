@@ -15,10 +15,9 @@
 #include "common/span.h"
 #include "rule-shape.h"
 #include "rule-units.h"
-#include "vir/interpret.h"
-#include "vir/pass.h"
-#include "vir/vir.h"
 #include "virtest.h"
+
+import vir;
 
 namespace virtest
 {

@@ -1,10 +1,16 @@
 /* vcc front end: initializers */
-#include <algorithm>
-#include "common/keep-extremum.h"
+module;
+
 #include <array>
-#include "common/literal.h"
-#include "cc-internal.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -57,17 +63,18 @@ static cc::InitializerList *initializer_list_new(cc::Context *c,
     *l = {.ty = ty, .runs = decltype(l->runs)(cc::HeapTableAllocator{c})};
     if (cc::type_is_vector(c, ty)) {
         l->array = true;
-        l->n = AST_TYPE(c, ty)->n;
+        l->n = cc::type_at(c, ty)->n;
     } else if (cc::type_is_array(c, ty)) {
         l->array = true;
-        l->unknown = (AST_TYPE(c, ty)->flags & cc::AstTypeFlagIncomplete) != 0;
+        l->unknown =
+            (cc::type_at(c, ty)->flags & cc::AstTypeFlagIncomplete) != 0;
         if (l->unknown) {
             l->n = 0;
         } else {
             l->n = cc::type_array_length(c, ty);
         }
     } else {
-        const cc::Tag *r = &c->types.tags[AST_TYPE(c, ty)->aux];
+        const cc::Tag *r = &c->types.tags[cc::type_at(c, ty)->aux];
 
         l->isunion = (r->flags & cc::AstRecordFlagUnion) != 0;
         l->n = r->nfield;
@@ -115,8 +122,8 @@ initializer_list_element_type(cc::Context *c, const cc::InitializerList *l,
                               uint64_t i)
 {
     if (l->array)
-        return AST_TYPE(c, l->ty)->base;
-    return c->types.tags[AST_TYPE(c, l->ty)->aux].f[i].ty;
+        return cc::type_at(c, l->ty)->base;
+    return c->types.tags[cc::type_at(c, l->ty)->aux].f[i].ty;
 }
 
 static void initializer_list_run_set(cc::Context *c, cc::InitializerList *l,
@@ -173,11 +180,12 @@ static void initializer_list_expand(cc::Context *c, cc::InitializerList *s,
 static void initializer_list_put(cc::Context *c, cc::InitializerList *s,
                                  uint64_t k, uint32_t m)
 {
-    cc::AstQualifiedType ft = AST_NODE(m)->ty;
+    cc::AstQualifiedType ft = cc::node_at(c, m)->ty;
 
-    if (cc::type_is_array(c, ft) && AST_NODE(m)->op != cc::AstNodeString) {
+    if (cc::type_is_array(c, ft) &&
+        cc::node_at(c, m)->op != cc::AstNodeString) {
         cc::InitializerList *t =
-            cc::initializer_list_new(c, AST_QUALIFIED_TYPE_UNQUALIFIED(ft));
+            cc::initializer_list_new(c, cc::ast_type_unqualified(ft));
 
         cc::initializer_list_expand(c, t, m);
         cc::initializer_list_set(c, s, k, 0, t);
@@ -189,11 +197,11 @@ static void initializer_list_put(cc::Context *c, cc::InitializerList *s,
 static void initializer_list_expand(cc::Context *c, cc::InitializerList *s,
                                     uint32_t v)
 {
-    uint32_t loc = AST_NODE(v)->loc;
+    uint32_t loc = cc::node_at(c, v)->loc;
 
-    if (s->array && AST_NODE(v)->op == cc::AstNodeString) {
-        const Cstr *str = &c->strs[AST_NODE(v)->a];
-        cc::AstQualifiedType et = AST_TYPE(c, s->ty)->base;
+    if (s->array && cc::node_at(c, v)->op == cc::AstNodeString) {
+        const Cstr *str = &c->strs[cc::node_at(c, v)->a];
+        cc::AstQualifiedType et = cc::type_at(c, s->ty)->base;
 
         for (uint32_t k = 0; k < str->n && (s->unknown || k < s->n); k++) {
             I128 x = 0;
@@ -220,7 +228,7 @@ static void initializer_list_expand(cc::Context *c, cc::InitializerList *s,
         return;
     }
     if (s->array) {
-        cc::AstQualifiedType et = AST_TYPE(c, s->ty)->base;
+        cc::AstQualifiedType et = cc::type_at(c, s->ty)->base;
 
         if (s->unknown || cc::type_is_vector(c, s->ty)) {
             cc::report_error(
@@ -234,14 +242,14 @@ static void initializer_list_expand(cc::Context *c, cc::InitializerList *s,
                 cc::node_integer_new(c, static_cast<I128>(k), c->t_ptrdiff,
                                      loc));
 
-            AST_NODE(e)->flags = cc::AstNodeFlagLvalue;
+            cc::node_at(c, e)->flags = cc::AstNodeFlagLvalue;
             cc::initializer_list_put(c, s, k, e);
         }
         return;
     }
     {
-        cc::AstQualifiedType bt = AST_NODE(v)->ty;
-        const cc::Tag *r = &c->types.tags[AST_TYPE(c, bt)->aux];
+        cc::AstQualifiedType bt = cc::node_at(c, v)->ty;
+        const cc::Tag *r = &c->types.tags[cc::type_at(c, bt)->aux];
 
         for (uint32_t k = 0; k < r->nfield; k++) {
             const cc::Field *f = &r->f[k];
@@ -251,12 +259,12 @@ static void initializer_list_expand(cc::Context *c, cc::InitializerList *s,
                 continue;
             m = cc::node_new(
                 c, cc::AstNodeMember,
-                cc::type_qualify(c, f->ty, AST_QUALIFIED_TYPE_QUALIFIERS(bt)),
-                loc);
-            AST_NODE(m)->a = v, AST_NODE(m)->b = AST_TYPE(c, bt)->aux,
-            AST_NODE(m)->c = k;
-            AST_NODE(m)->flags = static_cast<uint8_t>(
-                (AST_NODE(v)->flags & cc::AstNodeFlagLvalue) |
+                cc::type_qualify(c, f->ty, cc::ast_type_qualifiers(bt)), loc);
+            cc::node_at(c, m)->a = v,
+                           cc::node_at(c, m)->b = cc::type_at(c, bt)->aux,
+                           cc::node_at(c, m)->c = k;
+            cc::node_at(c, m)->flags = static_cast<uint8_t>(
+                (cc::node_at(c, v)->flags & cc::AstNodeFlagLvalue) |
                 (f->bitfield ? cc::AstNodeFlagBitfield : 0));
             cc::initializer_list_put(c, s, k, m);
             if (s->isunion)
@@ -301,17 +309,18 @@ initializer_list_child(cc::Context *c, cc::InitializerList *l, uint64_t i)
     } else if (
         l->ubase) { /* the same bytes through the member the designator picks */
         uint32_t v = l->ubase;
-        cc::AstQualifiedType bt = AST_NODE(v)->ty;
+        cc::AstQualifiedType bt = cc::node_at(c, v)->ty;
 
         old = cc::node_new(
             c, cc::AstNodeMember,
-            cc::type_qualify(c, c->types.tags[AST_TYPE(c, bt)->aux].f[i].ty,
-                             AST_QUALIFIED_TYPE_QUALIFIERS(bt)),
-            AST_NODE(v)->loc);
-        AST_NODE(old)->a = v, AST_NODE(old)->b = AST_TYPE(c, bt)->aux,
-        AST_NODE(old)->c = static_cast<uint32_t>(i);
-        AST_NODE(old)->flags =
-            static_cast<uint8_t>(AST_NODE(v)->flags & cc::AstNodeFlagLvalue);
+            cc::type_qualify(c, c->types.tags[cc::type_at(c, bt)->aux].f[i].ty,
+                             cc::ast_type_qualifiers(bt)),
+            cc::node_at(c, v)->loc);
+        cc::node_at(c, old)->a = v,
+                       cc::node_at(c, old)->b = cc::type_at(c, bt)->aux,
+                       cc::node_at(c, old)->c = static_cast<uint32_t>(i);
+        cc::node_at(c, old)->flags = static_cast<uint8_t>(
+            cc::node_at(c, v)->flags & cc::AstNodeFlagLvalue);
     }
     {
         cc::InitializerList *s = cc::initializer_list_new(c, et);
@@ -339,7 +348,7 @@ static uint64_t initializer_list_next_position(cc::Context *c,
                                                uint64_t pos)
 {
     if (!l->array) {
-        const cc::Tag *r = &c->types.tags[AST_TYPE(c, l->ty)->aux];
+        const cc::Tag *r = &c->types.tags[cc::type_at(c, l->ty)->aux];
 
         while (pos < r->nfield && r->f[pos].bitfield && !r->f[pos].name)
             pos++;
@@ -383,13 +392,13 @@ static void initializer_string_fit_check(cc::Context *c,
                                          cc::AstQualifiedType arr, uint32_t s)
 {
     if (c->constexpr_init && cc::type_is_array(c, arr) &&
-        AST_NODE(s)->op == cc::AstNodeString) [[unlikely]] {
-        const Cstr *str = &c->strs[AST_NODE(s)->a];
-        cc::AstQualifiedType from = AST_TYPE(c, AST_NODE(s)->ty)->base,
-                             to = AST_TYPE(c, arr)->base;
+        cc::node_at(c, s)->op == cc::AstNodeString) [[unlikely]] {
+        const Cstr *str = &c->strs[cc::node_at(c, s)->a];
+        cc::AstQualifiedType from = cc::type_at(c, cc::node_at(c, s)->ty)->base,
+                             to = cc::type_at(c, arr)->base;
         uint64_t count = str->n;
 
-        if (!(AST_TYPE(c, arr)->flags & cc::AstTypeFlagIncomplete) &&
+        if (!(cc::type_at(c, arr)->flags & cc::AstTypeFlagIncomplete) &&
             count > cc::type_array_length(c, arr))
             count = cc::type_array_length(c, arr);
         for (uint64_t i = 0; i < count; i++) {
@@ -404,7 +413,7 @@ static void initializer_string_fit_check(cc::Context *c,
                 std::array<char, 48> text;
 
                 cc::format_i128(text.data(), sizeof text, value);
-                cc::report_error(c, AST_NODE(s)->loc,
+                cc::report_error(c, cc::node_at(c, s)->loc,
                                  "constexpr initializer evaluates to %s which "
                                  "is not exactly representable in type '%s'",
                                  text.data(), cc::tyname(c, to));
@@ -413,11 +422,11 @@ static void initializer_string_fit_check(cc::Context *c,
         }
     }
     if (cc::type_is_array(c, arr) &&
-        !(AST_TYPE(c, arr)->flags &
+        !(cc::type_at(c, arr)->flags &
           (cc::AstTypeFlagIncomplete | cc::AstTypeFlagVla)) &&
-        AST_NODE(s)->op == cc::AstNodeString &&
-        c->strs[AST_NODE(s)->a].esz == 1 &&
-        c->strs[AST_NODE(s)->a].n - 1 > AST_TYPE(c, arr)->n) {
+        cc::node_at(c, s)->op == cc::AstNodeString &&
+        c->strs[cc::node_at(c, s)->a].esz == 1 &&
+        c->strs[cc::node_at(c, s)->a].n - 1 > cc::type_at(c, arr)->n) {
         diag::Span r = cc::node_range(c, s);
 
         cc::report_warning(c, "excess-initializers", true, nullptr, r.b, &r, 1,
@@ -435,7 +444,7 @@ static void initializer_excess_warn(cc::Context *c, cc::AstQualifiedType ty,
         k = "array";
     } else if (cc::type_is_vector(c, ty)) {
         k = "vector";
-    } else if (AST_TYPE_KIND(c, ty) == cc::AstTypeUnion) {
+    } else if (cc::type_kind(c, ty) == cc::AstTypeUnion) {
         k = "union";
     } else if (cc::type_is_record(c, ty)) {
         k = "struct";
@@ -454,11 +463,11 @@ static bool type_is_char_array(cc::Context *c, cc::AstQualifiedType t)
 {
     if (!cc::type_is_array(c, t))
         return false;
-    t = AST_TYPE(c, t)->base;
+    t = cc::type_at(c, t)->base;
     return cc::type_is_integer(c, t) &&
            (cc::type_size(c, t) == 1 || cc::type_size(c, t) == 2 ||
             cc::type_size(c, t) == 4) &&
-           AST_TYPE_KIND(c, t) != cc::AstTypeBool;
+           cc::type_kind(c, t) != cc::AstTypeBool;
 }
 
 static bool initializer_string_initializes(cc::Context *c,
@@ -466,13 +475,13 @@ static bool initializer_string_initializes(cc::Context *c,
 {
     uint32_t s = v;
 
-    while (AST_NODE(s)->flags & cc::AstNodeFlagParenthesized &&
-           AST_NODE(s)->op != cc::AstNodeString)
+    while (cc::node_at(c, s)->flags & cc::AstNodeFlagParenthesized &&
+           cc::node_at(c, s)->op != cc::AstNodeString)
         break;
-    return AST_NODE(s)->op == cc::AstNodeString &&
+    return cc::node_at(c, s)->op == cc::AstNodeString &&
            cc::type_is_char_array(c, arr) &&
-           c->strs[AST_NODE(s)->a].esz ==
-               cc::type_size(c, AST_TYPE(c, arr)->base);
+           c->strs[cc::node_at(c, s)->a].esz ==
+               cc::type_size(c, cc::type_at(c, arr)->base);
 }
 
 /*
@@ -534,7 +543,7 @@ static void initializer_list_element_parse(cc::Context *c,
     if ((cc::type_is_initializer_aggregate(c, et)) &&
         !cc::initializer_string_initializes(c, et, v) &&
         !((cc::type_is_record(c, et) || cc::type_is_vector(c, et)) &&
-          cc::type_is_compatible(c, cc::type_unatomic(c, AST_NODE(v)->ty),
+          cc::type_is_compatible(c, cc::type_unatomic(c, cc::node_at(c, v)->ty),
                                  cc::type_unatomic(c, et)))) {
         /* Brace elision writes the first subobjects; unlike an explicit
 		 * braced initializer it does not discard earlier sibling values. */
@@ -549,9 +558,9 @@ static void initializer_list_element_parse(cc::Context *c,
         return;
     }
     if (!l->array && cc::type_is_record(c, l->ty) &&
-        c->types.tags[AST_TYPE(c, l->ty)->aux].f[pos].bitfield)
+        c->types.tags[cc::type_at(c, l->ty)->aux].f[pos].bitfield)
         cc::conversion_bitfield_constant_check(
-            c, &c->types.tags[AST_TYPE(c, l->ty)->aux].f[pos],
+            c, &c->types.tags[cc::type_at(c, l->ty)->aux].f[pos],
             cc::conversion_decay(c, v), 0);
     if (c->constexpr_init) [[unlikely]]
         cc::constexpr_conversion_check(c, cc::conversion_decay(c, v), et);
@@ -618,12 +627,14 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
             cc::next(c);
             return 0;
         }
-        d = cc::member_find(c, AST_TYPE(c, l->ty)->aux, name, path.data(), 0);
+        d = cc::member_find(c, cc::type_at(c, l->ty)->aux, name, path.data(),
+                            0);
         if (d < 0) {
             cc::report_error(c, cc::tok(c)->loc,
                              "field designator '%.*s' does not refer to any "
                              "field in type '%s'",
-                             CC_IDENTIFIER(name), cc::tyname(c, l->ty));
+                             cc::identifier_length(name),
+                             cc::identifier_string(name), cc::tyname(c, l->ty));
             cc::next(c);
             cc::token_skip_balanced(c);
             return l->n;
@@ -740,9 +751,9 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
             if ((cc::type_is_initializer_aggregate(c, et)) &&
                 !cc::initializer_string_initializes(c, et, v) &&
                 !((cc::type_is_record(c, et) || cc::type_is_vector(c, et)) &&
-                  cc::type_is_compatible(c,
-                                         cc::type_unatomic(c, AST_NODE(v)->ty),
-                                         cc::type_unatomic(c, et)))) {
+                  cc::type_is_compatible(
+                      c, cc::type_unatomic(c, cc::node_at(c, v)->ty),
+                      cc::type_unatomic(c, et)))) {
                 cc::InitializerList *s = cc::initializer_list_new(c, et);
 
                 cc::initializer_list_fill(c, s, 0, false, v, st);
@@ -757,7 +768,7 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
                 }
                 cc::initializer_list_run_set(
                     c, l, lo, hi,
-                    (AST_TYPE(c, AST_NODE(v)->ty)->flags &
+                    (cc::type_at(c, cc::node_at(c, v)->ty)->flags &
                      cc::AstTypeFlagAtomic)
                         ? cc::conversion_decay(c, v)
                         : v,
@@ -827,7 +838,7 @@ static void initializer_list_fill(cc::Context *c, cc::InitializerList *l,
     pos = cc::initializer_list_next_position(c, l, pos);
     if (first) {
         if (cc::initializer_list_is_full(l, pos)) {
-            cc::initializer_list_excess(c, l, AST_NODE(first)->loc);
+            cc::initializer_list_excess(c, l, cc::node_at(c, first)->loc);
             return;
         }
         cc::initializer_list_element_parse(c, l, pos, first, st);
@@ -894,7 +905,7 @@ static uint32_t initializer_list_finish(cc::Context *c, cc::InitializerList *l,
 
     cc::id_list_init(c, &v);
     if (l->array && l->unknown)
-        ty = cc::type_array(c, AST_TYPE(c, ty)->base, l->max, 0);
+        ty = cc::type_array(c, cc::type_at(c, ty)->base, l->max, 0);
     n = cc::node_new(c, cc::AstNodeInitializer, ty, loc);
     if (l->array) {
         for (auto &run : l->runs) {
@@ -910,18 +921,18 @@ static uint32_t initializer_list_finish(cc::Context *c, cc::InitializerList *l,
             cc::id_list_append(&v, r->hi);
             cc::id_list_append(&v, x);
         }
-        AST_NODE(n)->aux = 1;
-        AST_NODE(n)->c = v.size() / 3;
+        cc::node_at(c, n)->aux = 1;
+        cc::node_at(c, n)->c = v.size() / 3;
     } else {
         for (uint64_t i = 0; i < l->n; i++)
             cc::id_list_append(
                 &v, l->sub[i] ? cc::initializer_list_finish(c, l->sub[i], loc)
                               : l->slot[i]);
-        AST_NODE(n)->aux = l->isunion ? 2 : 0;
-        AST_NODE(n)->c = v.size();
-        AST_NODE(n)->a = l->ufield;
+        cc::node_at(c, n)->aux = l->isunion ? 2 : 0;
+        cc::node_at(c, n)->c = v.size();
+        cc::node_at(c, n)->a = l->ufield;
     }
-    AST_NODE(n)->b = cc::id_list_freeze(c, &v);
+    cc::node_at(c, n)->b = cc::id_list_freeze(c, &v);
     return n;
 }
 
@@ -936,8 +947,8 @@ static uint32_t initializer_braced_scalar_parse(cc::Context *c,
     cc::token_expect(c, lex::LexTokenLeftBrace, "'{'");
     if (cc::token_is(c, lex::LexTokenRightBrace)) {
         cc::next(c);
-        return cc::node_new(c, cc::AstNodeZero,
-                            AST_QUALIFIED_TYPE_UNQUALIFIED(ty), loc);
+        return cc::node_new(c, cc::AstNodeZero, cc::ast_type_unqualified(ty),
+                            loc);
     }
     c->ibr++;
     if (cc::token_is(c, lex::LexTokenLeftBrace))
@@ -976,9 +987,9 @@ static bool initializer_array_copy_has_effects(cc::Context *c, uint32_t n,
         return false;
     if (depth > 128)
         return true;
-    const cc::Node *x = AST_NODE(n);
+    const cc::Node *x = cc::node_at(c, n);
     if (load && (x->flags & cc::AstNodeFlagLvalue) &&
-        (AST_QUALIFIED_TYPE_QUALIFIERS(x->ty) & cc::AstQualifierVolatile))
+        (cc::ast_type_qualifiers(x->ty) & cc::AstQualifierVolatile))
         return true;
     switch (x->op) {
     case cc::AstNodeInitializer:
@@ -1004,11 +1015,11 @@ static bool initializer_array_copy_has_effects(cc::Context *c, uint32_t n,
             depth + 1);
     case cc::AstNodeCall: {
         uint32_t fn = x->a;
-        while (AST_NODE(fn)->op == cc::AstNodeCast)
-            fn = AST_NODE(fn)->a;
-        if (AST_NODE(fn)->op != cc::AstNodeVariable)
+        while (cc::node_at(c, fn)->op == cc::AstNodeCast)
+            fn = cc::node_at(c, fn)->a;
+        if (cc::node_at(c, fn)->op != cc::AstNodeVariable)
             return true;
-        const cc::Sym *f = &c->syms[AST_NODE(fn)->a];
+        const cc::Sym *f = &c->syms[cc::node_at(c, fn)->a];
         if (!f->attrs || !c->attr[f->attrs].pure)
             return true;
         for (uint32_t i = 0; i < x->c; i++)
@@ -1041,8 +1052,7 @@ static bool initializer_array_copy_has_effects(cc::Context *c, uint32_t n,
     }
 }
 
-CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
-                                      bool st)
+uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty, bool st)
 {
     uint32_t loc = cc::tok(c)->loc;
     cc::AstQualifiedType t = *ty;
@@ -1057,11 +1067,12 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
             cc::token_accept(c, lex::LexTokenComma);
             cc::token_expect(c, lex::LexTokenRightBrace, "'}'"), c->ibr--;
             cc::initializer_string_fit_check(c, t, s);
-            if (AST_TYPE(c, t)->flags & cc::AstTypeFlagIncomplete)
-                *ty = AST_QUALIFIED_TYPE(
-                    AST_QUALIFIED_TYPE_INDEX(cc::type_array(
-                        c, AST_TYPE(c, t)->base, c->strs[AST_NODE(s)->a].n, 0)),
-                    AST_QUALIFIED_TYPE_QUALIFIERS(t));
+            if (cc::type_at(c, t)->flags & cc::AstTypeFlagIncomplete)
+                *ty = cc::ast_qualified_type(
+                    cc::ast_type_index(
+                        cc::type_array(c, cc::type_at(c, t)->base,
+                                       c->strs[cc::node_at(c, s)->a].n, 0)),
+                    cc::ast_type_qualifiers(t));
             return s;
         }
         if (cc::type_is_initializer_aggregate(c, t)) {
@@ -1078,7 +1089,7 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
                 cc::token_skip_balanced(c);
                 return cc::node_new(c, cc::AstNodeZero, t, loc);
             }
-            l = cc::initializer_list_new(c, AST_QUALIFIED_TYPE_UNQUALIFIED(t));
+            l = cc::initializer_list_new(c, cc::ast_type_unqualified(t));
             uint32_t ob = cc::tok(c)->loc;
 
             cc::initializer_empty_extension_check(c);
@@ -1086,8 +1097,9 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
             cc::initializer_list_fill(c, l, 0, true, 0, st);
             cc::token_expect_match(c, lex::LexTokenRightBrace, ob), c->ibr--;
             n = cc::initializer_list_finish(c, l, loc);
-            *ty = AST_QUALIFIED_TYPE(AST_QUALIFIED_TYPE_INDEX(AST_NODE(n)->ty),
-                                     AST_QUALIFIED_TYPE_QUALIFIERS(t));
+            *ty = cc::ast_qualified_type(
+                cc::ast_type_index(cc::node_at(c, n)->ty),
+                cc::ast_type_qualifiers(t));
             return n;
         }
         return cc::initializer_braced_scalar_parse(c, t, st);
@@ -1096,41 +1108,41 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
         uint32_t v = cc::assignment_parse(c);
 
         if (cc::type_is_array(c, t)) {
-            if (AST_NODE(v)->op == cc::AstNodeCompoundLiteral &&
-                cc::type_is_array(c, AST_NODE(v)->ty)) {
+            if (cc::node_at(c, v)->op == cc::AstNodeCompoundLiteral &&
+                cc::type_is_array(c, cc::node_at(c, v)->ty)) {
                 uint32_t at = 0;
                 if (c->cv_what == cc::CcConversionContextInitializer) {
                     at = c->cv_loc;
                 } else {
                     at = loc;
                 }
-                if (!cc::type_is_compatible(c, t, AST_NODE(v)->ty)) {
+                if (!cc::type_is_compatible(c, t, cc::node_at(c, v)->ty)) {
                     cc::report_error(
                         c, at,
                         "cannot initialize array of type '%s' with "
                         "array of type '%s'",
-                        cc::tyname(c, t), cc::tyname(c, AST_NODE(v)->ty));
+                        cc::tyname(c, t), cc::tyname(c, cc::node_at(c, v)->ty));
                     return v;
                 }
-                if (cc::initializer_array_copy_has_effects(c, AST_NODE(v)->a,
-                                                           true, 0)) {
+                if (cc::initializer_array_copy_has_effects(
+                        c, cc::node_at(c, v)->a, true, 0)) {
                     cc::report_error(
                         c, at,
                         "cannot initialize array of type '%s' with "
                         "non-constant array of type '%s'",
-                        cc::tyname(c, t), cc::tyname(c, AST_NODE(v)->ty));
+                        cc::tyname(c, t), cc::tyname(c, cc::node_at(c, v)->ty));
                     return v;
                 }
-                CC_REPORT_EXTENSION(
+                cc::report_extension(
                     c, "gnu-compound-literal-initializer",
                     cc::warning_group_gnu, at,
                     "initialization of an array of type '%s' from a compound "
                     "literal of type '%s' is a GNU extension",
-                    cc::tyname(c, t), cc::tyname(c, AST_NODE(v)->ty));
-                if (AST_TYPE(c, t)->flags & cc::AstTypeFlagIncomplete)
-                    *ty = AST_QUALIFIED_TYPE(
-                        AST_QUALIFIED_TYPE_INDEX(AST_NODE(v)->ty),
-                        AST_QUALIFIED_TYPE_QUALIFIERS(t));
+                    cc::tyname(c, t), cc::tyname(c, cc::node_at(c, v)->ty));
+                if (cc::type_at(c, t)->flags & cc::AstTypeFlagIncomplete)
+                    *ty = cc::ast_qualified_type(
+                        cc::ast_type_index(cc::node_at(c, v)->ty),
+                        cc::ast_type_qualifiers(t));
                 return v;
             }
             if (!cc::initializer_string_initializes(c, t, v)) {
@@ -1146,17 +1158,18 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
                 return v;
             }
             cc::initializer_string_fit_check(c, t, v);
-            if (AST_TYPE(c, t)->flags & cc::AstTypeFlagIncomplete)
-                *ty = AST_QUALIFIED_TYPE(
-                    AST_QUALIFIED_TYPE_INDEX(cc::type_array(
-                        c, AST_TYPE(c, t)->base, c->strs[AST_NODE(v)->a].n, 0)),
-                    AST_QUALIFIED_TYPE_QUALIFIERS(t));
+            if (cc::type_at(c, t)->flags & cc::AstTypeFlagIncomplete)
+                *ty = cc::ast_qualified_type(
+                    cc::ast_type_index(
+                        cc::type_array(c, cc::type_at(c, t)->base,
+                                       c->strs[cc::node_at(c, v)->a].n, 0)),
+                    cc::ast_type_qualifiers(t));
             return v;
         }
         if (cc::type_is_record(c, t) && !cc::type_is_complex(c, t)) {
-            if (!cc::type_is_compatible(c,
-                                        cc::type_unatomic(c, AST_NODE(v)->ty),
-                                        cc::type_unatomic(c, t)))
+            if (!cc::type_is_compatible(
+                    c, cc::type_unatomic(c, cc::node_at(c, v)->ty),
+                    cc::type_unatomic(c, t)))
                 cc::report_error(
                     c, loc,
                     "initializing with an expression of incompatible type");
@@ -1172,14 +1185,14 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
 }
 
 /* clang's location for a diagnostic about expression n (getExprLoc: a call's callee) */
-CC_PRIVATE uint32_t expression_location(cc::Context *c, uint32_t n)
+uint32_t expression_location(cc::Context *c, uint32_t n)
 {
-    while (AST_NODE(n)->op == cc::AstNodeCast && AST_NODE(n)->a &&
+    while (cc::node_at(c, n)->op == cc::AstNodeCast && cc::node_at(c, n)->a &&
            !c->span[n].e)
-        n = AST_NODE(n)->a;
-    if (AST_NODE(n)->op == cc::AstNodeCall && AST_NODE(n)->a)
-        return cc::node_range(c, AST_NODE(n)->a).b;
-    return AST_NODE(n)->loc;
+        n = cc::node_at(c, n)->a;
+    if (cc::node_at(c, n)->op == cc::AstNodeCall && cc::node_at(c, n)->a)
+        return cc::node_range(c, cc::node_at(c, n)->a).b;
+    return cc::node_at(c, n)->loc;
 }
 
 /*
@@ -1188,16 +1201,15 @@ CC_PRIVATE uint32_t expression_location(cc::Context *c, uint32_t n)
  * comes from the front end, also for an object never emitted (clang Sema).
  * *bad: the first element that is not a constant.
  */
-CC_PRIVATE bool initializer_static_is_ok(cc::Context *c,
-                                         cc::AstQualifiedType ty, uint32_t init,
-                                         uint32_t *bad)
+bool initializer_static_is_ok(cc::Context *c, cc::AstQualifiedType ty,
+                              uint32_t init, uint32_t *bad)
 {
     const cc::Node *x = nullptr;
     cc::Value cv{};
 
     if (!init)
         return true;
-    x = AST_NODE(init);
+    x = cc::node_at(c, init);
     if (x->op == cc::AstNodeZero ||
         ((x->flags & cc::AstNodeFlagError) && !c->sie))
         return true;
@@ -1206,12 +1218,12 @@ CC_PRIVATE bool initializer_static_is_ok(cc::Context *c,
 
         if (x->aux == 1) {
             for (uint32_t i = 0; i < x->c; i++)
-                if (!cc::initializer_static_is_ok(c, AST_TYPE(c, ty)->base,
+                if (!cc::initializer_static_is_ok(c, cc::type_at(c, ty)->base,
                                                   v[3 * i + 2], bad))
                     return false;
             return true;
         }
-        const cc::Tag *r = &c->types.tags[AST_TYPE(c, ty)->aux];
+        const cc::Tag *r = &c->types.tags[cc::type_at(c, ty)->aux];
 
         for (uint32_t i = 0; i < x->c && i < r->nfield; i++) {
             const cc::Field *f = &r->f[i];
@@ -1233,7 +1245,8 @@ CC_PRIVATE bool initializer_static_is_ok(cc::Context *c,
         return true;
     }
     if (x->op == cc::AstNodeComma) {
-        if (cc::initializer_static_is_ok(c, AST_NODE(x->a)->ty, x->a, bad) &&
+        if (cc::initializer_static_is_ok(c, cc::node_at(c, x->a)->ty, x->a,
+                                         bad) &&
             cc::initializer_static_is_ok(c, ty, x->b, bad))
             return true;
         *bad = init;
@@ -1251,7 +1264,7 @@ CC_PRIVATE bool initializer_static_is_ok(cc::Context *c,
         return cc::initializer_static_is_ok(c, ty, x->a, bad);
     if (x->op == cc::AstNodeComplex) {
         cc::AstQualifiedType et =
-            c->types.tags[AST_TYPE(c, x->ty)->aux].f[0].ty;
+            c->types.tags[cc::type_at(c, x->ty)->aux].f[0].ty;
 
         return cc::initializer_static_is_ok(c, et, x->a, bad) &&
                cc::initializer_static_is_ok(c, et, x->b, bad);
@@ -1264,10 +1277,10 @@ CC_PRIVATE bool initializer_static_is_ok(cc::Context *c,
          cc::type_is_vector(c, ty))) {
         uint32_t m = init;
 
-        while (AST_NODE(m)->op == cc::AstNodeCast)
-            m = AST_NODE(m)->a;
-        if (AST_NODE(m)->op == cc::AstNodeVariable &&
-            c->syms[AST_NODE(m)->a].body)
+        while (cc::node_at(c, m)->op == cc::AstNodeCast)
+            m = cc::node_at(c, m)->a;
+        if (cc::node_at(c, m)->op == cc::AstNodeVariable &&
+            c->syms[cc::node_at(c, m)->a].body)
             return true;
         *bad = init;
         return false;
@@ -1282,3 +1295,5 @@ CC_PRIVATE bool initializer_static_is_ok(cc::Context *c,
 }
 
 } // namespace cc
+
+} // extern "C++"

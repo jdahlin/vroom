@@ -11,9 +11,16 @@
  *     clang-bit-cast-expression:
  *         __builtin_bit_cast ( type-id , assignment-expression )
  */
-#include <bit>
+module;
+
 #include <math.h>
-#include "../../../cplusplus-internal.h"
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -40,3 +47,5 @@ NodeIndex Parser::clang_bit_cast_expression()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

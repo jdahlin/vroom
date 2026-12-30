@@ -1,8 +1,16 @@
 /* The second half of the symbol table: sizing, layout of globals and locals, and filling it in parallel. */
+module;
 
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "ld-internal.h"
-#include "common/span.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -110,7 +118,7 @@ static void global_symbols_write(void *arg, size_t c)
             ctx->symbol_table.globals[i].is_local);
 }
 
-VPRIV bool global_symbol_is_in_symbol_table(ld::Context *ctx, uint32_t g)
+bool global_symbol_is_in_symbol_table(ld::Context *ctx, uint32_t g)
 {
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
     /* lld's includeInSymtab: --gc-sections removed its section, and nothing
@@ -122,7 +130,7 @@ VPRIV bool global_symbol_is_in_symbol_table(ld::Context *ctx, uint32_t g)
            (ld::key_load(&s->first_occurrence) != UINT64_MAX &&
             !s->reference_dropped);
 }
-VPRIV bool global_symbol_is_local(ld::Context *ctx, uint32_t g)
+bool global_symbol_is_local(ld::Context *ctx, uint32_t g)
 {
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
     if (s->version == 0 && s->state != ld::LdSymbolStateUndefined &&
@@ -139,7 +147,7 @@ VPRIV bool global_symbol_is_local(ld::Context *ctx, uint32_t g)
  * table insertion order.  Strings are appended in the order symbols were
  * added: file locals, all globals, thunk symbols.
  */
-VPRIV void symbol_table_build(ld::Context *ctx)
+void symbol_table_build(ld::Context *ctx)
 {
     ld::parallel_for(ctx->inputs.objects.size(), ld::local_symbols_count, ctx);
     /* per-file hidden counts */
@@ -248,7 +256,7 @@ VPRIV void symbol_table_build(ld::Context *ctx)
 }
 
 /* .symtab and .strtab are written in place in the output image */
-VPRIV void symbol_table_fill(ld::Context *ctx)
+void symbol_table_fill(ld::Context *ctx)
 {
     ctx->symbol_table.symtab =
         ctx->output.image +
@@ -287,3 +295,5 @@ VPRIV void symbol_table_fill(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

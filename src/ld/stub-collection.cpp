@@ -1,9 +1,16 @@
 /* Collecting the undefined symbols the stub object is to define. */
+module;
 
 #include <algorithm>
-#include "port/fd.h"
-#include "ld-internal.h"
-#include "common/span.h"
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -16,7 +23,7 @@ static void stub_target_mark(ld::Context *ctx, ld::Assignment *a)
             1; /* reused as "assigned by the script" */
 }
 
-VPRIV void stubs_collect(ld::Context *ctx)
+void stubs_collect(ld::Context *ctx)
 {
     ld::script_assignments_for_each(ctx, ld::stub_target_mark);
     ld::Vector<const char *> names;
@@ -48,7 +55,7 @@ VPRIV void stubs_collect(ld::Context *ctx)
             .duplicate = 0;
 }
 
-VPRIV void stub_list_write(ld::Context *ctx)
+void stub_list_write(ld::Context *ctx)
 {
     char *p = static_cast<char *>(
         ld::region_alloc(strlen(ctx->options.output_path) + 16));
@@ -68,3 +75,5 @@ VPRIV void stub_list_write(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

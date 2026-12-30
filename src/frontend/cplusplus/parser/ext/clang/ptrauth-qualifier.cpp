@@ -14,7 +14,15 @@
  *
  * The number of the expressions, 1 to 3, is analysis's to check.
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -43,3 +51,5 @@ NodeIndex Parser::clang_ptrauth_qualifier()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

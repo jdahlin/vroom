@@ -1,14 +1,14 @@
 # Style for semantic analysis
 
 Use this guide when writing or reviewing
-[sema2](../src/frontend/cplusplus/sema2/). [STYLE.md](STYLE.md) covers
+[sema](../src/frontend/cplusplus/sema/). [STYLE.md](STYLE.md) covers
 names, formatting, language features and library policy. The
-[sema2 plan](PLAN-sema2.md) records implementation status and measurements.
+[sema plan](PLAN-sema.md) records implementation status and measurements.
 This guide describes what new code should do. Some existing code still
 needs to catch up.
 
 The first section is specific to C++ analysis. The remaining sections use
-sema2 examples for design choices that other modules can adopt independently.
+sema examples for design choices that other modules can adopt independently.
 When another module needs the same rule, move the common guidance to
 [STYLE.md](STYLE.md) and keep the semantic examples here.
 
@@ -30,7 +30,7 @@ changes survive failure and where the first diagnostic belongs.
   and token decoding out of semantic decisions: `rules/` reads no child by
   its position and no node's raw `elements()`; a list is a named reader of
   its items, a child a named reader of it (`vtest --check syntax-audit`,
-  check `vcc-sema2-raw-syntax`, no baseline).
+  check `vcc-sema-raw-syntax`, no baseline).
 - Consume a node's heterogeneous children in `syntax/` as soon as the
   production is known: a reader returns typed views, a `Location` for a
   diagnostic, or the semantic value, never a bare `SyntaxElement` that its
@@ -42,7 +42,7 @@ changes survive failure and where the first diagnostic belongs.
   that recurs.
 - Use `Name` for identity and `Location` for where something was written.
   Keep both when a later diagnostic needs the original declaration.
-- Keep sema2 independent of legacy analysis. A proven corner case belongs
+- Keep sema independent of legacy analysis. A proven corner case belongs
   in a regression test. Implement its rule against the new model.
   Unsupported cases get an explicit refusal with the subclause.
 
@@ -53,9 +53,9 @@ accept the argument without using an ellipsis conversion. Neither wins.
 Reversing the declarations must leave the call ambiguous. Repeating the
 same declaration twice must still yield one candidate.
 
-The [call rule](../src/frontend/cplusplus/sema2/rules/expression/function-call.cpp)
+The [call rule](../src/frontend/cplusplus/sema/rules/expression/function-call.cpp)
 controls the order. Lookup supplies declarations, the rule checks which
-can participate, [overload resolution](../src/frontend/cplusplus/sema2/rules/overload/overload-resolution.cpp)
+can participate, [overload resolution](../src/frontend/cplusplus/sema/rules/overload/overload-resolution.cpp)
 chooses a unique best viable function, and initialization converts the
 arguments for that function. See `[over.call.func]/3`, `[over.match.best]/3`
 and `[expr.call]/7`. If ranking needs an unimplemented conversion, refuse
@@ -63,7 +63,7 @@ that case. Picking the last candidate would make source order decide meaning.
 
 ## Give each decision an owner
 
-| Question | Where it belongs in sema2 |
+| Question | Where it belongs in sema |
 | --- | --- |
 | What did the parser recognize? | Grammar views and `syntax/` |
 | What is permitted and in what order? | The clause in `rules/` |
@@ -158,12 +158,12 @@ algorithm of its own:
 Whether something is allowed stays in the clause's rule; the entity or
 operation only records it, and keeps the records that depend on it in
 step. The
-[layering check](../src/bin/vtest/check-layering.cpp) holds each owned
+[layering check](../src/bin/vtest/check-modules.cpp) holds each owned
 field to its owner's file; a new owner adds its fields there.
 
-Only `sema2.cpp` coordinates analysis and lowering. A lowerer that needs
+Only `sema.cpp` coordinates analysis and lowering. A lowerer that needs
 to repeat lookup or inspect the original declarator is a sign that the
-model is missing a fact. The [layering check](../src/bin/vtest/check-layering.cpp)
+model is missing a fact. The [layering check](../src/bin/vtest/check-modules.cpp)
 checks direct includes. Reviewers also check what a file reaches through
 those headers.
 
@@ -263,7 +263,7 @@ Run leak detection when changing this boundary.
   Check the kind before reading a union member. Exercise wrong-kind access
   and round-trip the largest supported payload.
 - Keep records that move with `realloc` trivially copyable and destructible.
-  Put representation contracts in [invariants.cpp](../src/frontend/cplusplus/sema2/storage/invariants.cpp).
+  Put representation contracts in [invariants.cpp](../src/frontend/cplusplus/sema/storage/invariants.cpp).
   Assert intentional contracts such as a four-byte nullable index. Measure
   ordinary record sizes so a layout change can be reviewed on its merits.
 
@@ -288,7 +288,7 @@ the work at every level otherwise.  Record the answer in the class when it is
 stable at completion (`is_empty`, `is_structural`); where it is not, as with an
 exception specification that may not be instantiated yet, keep an `IndexSet`
 (`model/index-set.h`) of the classes met and record nothing.  A walk over base
-classes enters a virtual base once.  `vtest sema2-growth` holds each program shape
+classes enters a virtual base once.  `vtest sema-growth` holds each program shape
 to linear or quadratic growth: add the shape a new question walks.
 
 ## Use modern C++ where it enforces a contract
@@ -323,7 +323,7 @@ queries usable with ordinary arguments. Leave interning, lookup and
 diagnostics at runtime. A `constexpr` query may consult storage on a
 runtime path, as `Type::is_scalar()` does for compound types. Keep tests
 for those paths with real storage in the
-[model test](../src/test/cxx/sema2-model-test.cpp).
+[model test](../src/test/cxx/sema-model-test.cpp).
 
 Check the [header allowlist](../src/bin/vtest/check-std-headers.cpp).
 When evaluating a library facility, compare the actual alternatives with
@@ -343,11 +343,11 @@ built tools on PATH, typical checks are
 vtest --check layering --check
 vtest --check cxx-record-writers
 vtest --check std-headers
-sema2-model-test
-vtest diag -k sema2
-vtest sema2
-vtest cxx-run -k sema2 -j 6 -O 2
-vtest sema2-model
+sema-model-test
+vtest diag -k sema
+vtest sema
+vtest cxx-run -k sema -j 6 -O 2
+vtest sema-model
 ```
 
 - **Rule changes** — Check acceptance, the diagnostic and its location,
@@ -369,7 +369,7 @@ vtest sema2-model
   allocated once the stack has grown to the longest list met.  A frame
   appends only while it is the top one (two lists filled in turn are one
   frame of pairs), and reads its elements by value, since an inner frame
-  may move the stack.  `vtest sema2-model` fails when the analysis's heap
+  may move the stack.  `vtest sema-model` fails when the analysis's heap
   calls, less the tables' and the scratch's growths, rise with N.
 
 In the commit message, explain the old failure or cost, why the change

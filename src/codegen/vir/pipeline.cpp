@@ -1,11 +1,17 @@
 /* The builder's pipeline: the pass table run in order (pass-table.c), and the end of the walk. */
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "builder.h"
-#include "pass-table.h"
-#include "simplify.h"
-#include "common/span.h"
+module;
+
 #include <algorithm>
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -55,7 +61,7 @@ static void virbuild_empty_blocks_thread(CodegenContext *e)
 
 /* what the walk left, made a VIR function: its signature, the blocks no
    one filled, the address-taken labels, the joins */
-VPRIV bool virbuild_function_finish(CodegenContext *e)
+bool virbuild_function_finish(CodegenContext *e)
 {
     VirbuildContext *context = e->vir_builder;
     cc::Unit *c = e->compile_context;
@@ -64,8 +70,8 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
     if (context
             ->eh_used) { /* exceptions: the personality routine (frontend/c ast_builder_exceptions_ready) */
         f->flags |= vir::VirFunctionFlagEh;
-        f->personality = CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
-                                                c->eh_personality_sym);
+        f->personality =
+            reference_make(CodegenReferenceSymbol, c->eh_personality_sym);
     }
     f->signature = context->function_signature;
     codegen::debug_locals_in_memory(e);
@@ -89,7 +95,8 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
         if (k.first != VIRBUILD_BLOCK_NONE && k.insn_count) {
             if (!vir::opcode_is_terminator(
                     f->insns[k.first + k.insn_count - 1].op))
-                virbuild_fail(e, VIRBUILD_FAILURE(block_without_terminator));
+                virbuild_fail(
+                    e, virbuild_failure(VirbuildFailureBlockWithoutTerminator));
             continue;
         }
         k.first = VIRBUILD_BLOCK_NONE;
@@ -112,13 +119,14 @@ VPRIV bool virbuild_function_finish(CodegenContext *e)
     if (check)
         for (uint32_t b = 0; b < f->block_count; b++) {
             const vir::Block &k = f->blocks[b];
-            bool reached = k.immediate_dominator != VIR_BLOCK_NONE;
+            bool reached = k.immediate_dominator != vir::BLOCK_NONE;
 
             if (reached && (k.pad & VIRBUILD_BLOCK_UNFILLED))
-                virbuild_fail(e, VIRBUILD_FAILURE(block_without_terminator));
+                virbuild_fail(
+                    e, virbuild_failure(VirbuildFailureBlockWithoutTerminator));
             if (!reached && !context->indirect_targets.empty() &&
                 b == context->indirect_dispatch)
-                virbuild_fail(e, VIRBUILD_FAILURE(label_address));
+                virbuild_fail(e, virbuild_failure(VirbuildFailureLabelAddress));
         }
     for (auto &block : common::vspan(f->blocks, f->block_count))
         block.pad = 0;
@@ -131,7 +139,7 @@ static bool virbuild_pass_is_of_target(const CodegenContext *e,
                                        const struct VirbuildPass *p)
 {
     if ((p->flags & VirbuildPassFlagTargetX64) &&
-        CODEGEN_IS_X64(e->compile_context))
+        target_is_x64(e->compile_context))
         return true;
     return (p->flags & VirbuildPassFlagTargetWasmSimd) &&
            virbuild_has_wasm_simd(e);
@@ -184,21 +192,21 @@ static void virbuild_data_place(CodegenContext *e)
             }
             ed.replace(v, ed.insert({.op = vir::Op::Symaddr,
                                      .type = vir::Type::Ptr,
-                                     .a = CODEGEN_REFERENCE_MAKE(
-                                         CodegenReferenceTable, symbol),
+                                     .a = reference_make(CodegenReferenceTable,
+                                                         symbol),
                                      .b = at * 4},
                                     v));
         }
     }
     function_data_queue(e, symbol, words.data(), words.size());
     if (!ed.finish())
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
 }
 
 /* the rows of the table (pass-table.c) from first_row up to end_row in order; with -fvir-passes given, through the instrumented
    step (timing, leaving out, checking); false: the function cannot go through VIR (V->why) */
-VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
-                                  uint32_t end_row)
+bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
+                            uint32_t end_row)
 {
     const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
     uint32_t n = 0;
@@ -285,3 +293,5 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row,
     return true;
 }
 } // namespace codegen
+
+} // extern "C++"

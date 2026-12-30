@@ -2,13 +2,22 @@
  * lower-statics.cpp: the bytes of statics and of constants in memory
  * (reference.items.static, .destructors.scope.const-promotion).
  */
-#include <stdio.h>
+module;
 
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 
-#include "lower.h"
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -841,3 +850,5 @@ Symbol CrateLowering::static_symbol(Constant &c)
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -6,10 +6,21 @@
  * Tarjan's algorithm over the calls that name their callee, without recursion.  A function that only calls itself is in
  * no circle: vir/inline.cpp has a rule for it.
  */
-#include "../codegen-internal.h"
-#include "codegen/gen.h"
-#include "vir/vir.h"
+module;
+
 #include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -112,8 +123,7 @@ class GroupSearch
 
 } // namespace
 
-VPRIV void virbuild_circles_find(const cc::Unit *c,
-                                 common::vector<uint8_t> *circles)
+void virbuild_circles_find(const cc::Unit *c, common::vector<uint8_t> *circles)
 {
     circles->clear();
     circles->resize(c->prebuilt_functions->symbol_span());
@@ -121,3 +131,5 @@ VPRIV void virbuild_circles_find(const cc::Unit *c,
 }
 
 } // namespace codegen
+
+} // extern "C++"

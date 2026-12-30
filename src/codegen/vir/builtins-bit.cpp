@@ -1,8 +1,17 @@
 /* Lower integer bit builtins to VIR. */
+module;
+
+#include <stdint.h>
 #include "common/literal.h"
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "builder.h"
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -70,8 +79,7 @@ static uint32_t virbuild_find_first_set(CodegenContext *e, vir::Type ty,
     return virbuild_insn_append(e, vir::Op::Select, ty, 0, nz, t, zero);
 }
 
-VPRIV CodegenValue virbuild_bitop(CodegenContext *e, int bi, int size,
-                                  CodegenValue a)
+CodegenValue virbuild_bitop(CodegenContext *e, int bi, int size, CodegenValue a)
 {
     using LowerBitBuiltin = uint32_t (*)(CodegenContext *, vir::Type, uint32_t);
     static const struct {
@@ -105,7 +113,7 @@ VPRIV CodegenValue virbuild_bitop(CodegenContext *e, int bi, int size,
         }
     }
     if (!lower)
-        virbuild_fail(e, VIRBUILD_FAILURE(unsupported_builtin));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureUnsupportedBuiltin));
 
     vir::Type ty = virbuild_integer_type(size);
     uint32_t x = virbuild_walker_value_get(e, &a, ty);
@@ -115,3 +123,5 @@ VPRIV CodegenValue virbuild_bitop(CodegenContext *e, int bi, int size,
                        .register_number = (uint8_t)r);
 }
 } // namespace codegen
+
+} // extern "C++"

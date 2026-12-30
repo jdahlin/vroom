@@ -19,7 +19,15 @@
  *
  * && followed by an identifier is otherwise no expression's beginning.
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -61,7 +69,7 @@ NodeIndex Parser::gnu_computed_goto(size_t mark, TokenIndex first)
  *         gnu-local-label-list , identifier
  *
  * The names are labels of the block; a nested block's declaration of the
- * same name hides them (sema: SemanticAnalysis::label_name).
+ * same name hides them.
  */
 NodeIndex Parser::gnu_local_label_declaration()
 {
@@ -79,3 +87,5 @@ NodeIndex Parser::gnu_local_label_declaration()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -17,7 +17,7 @@ inline void blocks_save(const vir::Function *f)
 {
     if (!blocks)
         blocks = static_cast<vir::Block *>(port::vreserve(
-            static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block),
+            static_cast<size_t>(vir::MAX_BLK) * sizeof(vir::Block),
             "vir: block snapshot"));
     memcpy(blocks, f->blocks,
            static_cast<size_t>(f->block_count) * sizeof(vir::Block));
@@ -80,7 +80,7 @@ inline uint32_t behind(const vir::Function *f, uint32_t x)
     return x;
 }
 
-/* per value: its block (VIR_BLOCK_NONE: a constant), in the function's scratch, and how often it is read */
+/* per value: its block (vir::BLOCK_NONE: a constant), in the function's scratch, and how often it is read */
 struct ValueUses {
     uint32_t *block_of, *uses;
 };
@@ -92,12 +92,12 @@ inline ValueUses value_uses_count(vir::Function *f)
 {
     if (!use_counts)
         use_counts = static_cast<uint32_t *>(
-            port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(uint32_t),
+            port::vreserve(static_cast<size_t>(vir::MAX_INS) * sizeof(uint32_t),
                            "vir: uses of a value"));
     const ValueUses of = {.block_of = f->scratch, .uses = use_counts};
 
     for (uint32_t v = 0; v < f->insn_count; v++)
-        of.uses[v] = 0, of.block_of[v] = VIR_BLOCK_NONE;
+        of.uses[v] = 0, of.block_of[v] = vir::BLOCK_NONE;
     for (uint32_t b = 0; b < f->block_count; b++)
         for (uint32_t i = blocks[b].first;
              i < blocks[b].first + blocks[b].insn_count; i++) {

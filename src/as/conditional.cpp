@@ -6,15 +6,24 @@
  * statement except the conditional directives themselves, which it hands to as_directive_conditional
  * first, so an ignored branch is never parsed and cannot report errors.  A misplaced .else or .endif
  * fails the assembly with MC's message. */
+module;
+
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "as-internal.h"
+
+module as;
+
+import :internal;
+
+extern "C++" {
 
 namespace as
 {
 
 /* ---------------------------------------------------------------- conditionals */
 
-VPRIV int condition_is_ignored(as::Context *a)
+int condition_is_ignored(as::Context *a)
 {
     return a->condition_count &&
            a->conditions[a->condition_count - 1].is_ignored;
@@ -32,7 +41,7 @@ static int condition_push(as::Context *a, int met)
     return 0;
 }
 
-VPRIV as::Text text_trim(const char *p, const char *e)
+as::Text text_trim(const char *p, const char *e)
 {
     p = as::whitespace_skip(p, e);
     while (e > p && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r'))
@@ -64,8 +73,8 @@ static as::Text condition_string_parse(const char **pp, const char *e)
 }
 
 /* conditional directives; returns 1 if w was one */
-VPRIV int directive_conditional(as::Context *a, as::Text w, const char *p,
-                                const char *e, int *rc)
+int directive_conditional(as::Context *a, as::Text w, const char *p,
+                          const char *e, int *rc)
 {
     if (w.length < 3 || w.text[0] != '.' ||
         (w.text[1] != 'e' && w.text[1] != 'i'))
@@ -214,3 +223,5 @@ VPRIV int directive_conditional(as::Context *a, as::Text w, const char *p,
 }
 
 } // namespace as
+
+} // extern "C++"

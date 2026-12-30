@@ -95,14 +95,14 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   - `c/`: parser + sema (GNU C11, clang's layout and constant rules).  Objective-C would go
     next to it.
 - `codegen/`: code generator (AST, walker, VIR, machine records): the shared part, state
-  and types (`codegen-internal.h`), the work queue and threads (`unit-emit.cpp`), data
+  and types (`internal.cppm`), the work queue and threads (`unit-emit.cpp`), data
   objects, the prepass; the arm64 part is `arch/a64/codegen/`.
 - `as/`: GNU as syntax (`as.cpp`: statements, directives, macros,
-  conditionals, expressions; internal header `as-internal.h`; one module with
+  conditionals, expressions; internal header `internal.cppm`; one module with
   `arch/<cpu>/as/parse.cpp`, `as_SRC`).
 - `obj/`: the in-memory object (`obj.h`: sections, frags, symbols, fixups)
   and its layout; with `arch/<cpu>/obj/fixup.cpp` and `platform/linux/elf.cpp`
-  one module (`obj_SRC`, internal header `objimpl.h`).
+  one module (`obj_SRC`, a C++ module: `obj.cppm`, and `internal.cppm` for its own files).
 - `vir/inline.cpp` (`include/vir/inline.h`): inlining on VIR, today of the
   directly built C++ functions (doc/PLAN-vir-inline.md).
 - `vir/`: VIR, the SSA IR every level goes through (doc/SPEC-vir.md; one module `vir_SRC`): `vir.h` the public format
@@ -126,7 +126,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   (`virtest FILE`; `--no-verify`, `--bless`, `--selftest` for the builder API and, in `edit-test.cpp`, the editing layer).
   Tests: `test/vir/` (`bad/RULE-name.vir`, `canon/`, `dom/`).
 - `ld/`: the linker `vlink` (`ld.cpp` includes its parts, files by topic
-  sharing `ld-internal.h`, as one TU, a split module like `as`; `ld_SRC`,
+  sharing `internal.cppm`, as one TU, a split module like `as`; `ld_SRC`,
   main in `bin/vlink/`) and `vobjcopy`/`vnm`;
   `dso.cpp` reads x86-64 shared objects and GNU input scripts;
   `dynamic-executable.cpp` emits PLT/GOT, versions and default executable layout.
@@ -137,7 +137,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   of compiler-rt; v++ spawns the vlink beside it).
   One compile job from a clang command line (`job.cpp` calls the
   pieces: `cmdline.cpp`, `searchpath.cpp`, `predef.cpp`, `depfile.cpp`, `output.cpp`, ...;
-  `driver-internal.h`), `--explain` pages (`explain-pages.h`).
+  `internal.cppm`), `--explain` pages (`explain-pages.h`).
 - `bin/<prog>/`: one directory per program's main: `v++/` (the driver for parity
   tests), `vasm/`, `lextest/` (with `lexpmc.sh`), `virtest/`,
   `viralloc/`, `vtest/` (the test runner, doc/TESTING.md).
@@ -150,15 +150,15 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   application and range-extension thunks (`ld/*.cpp`, parts of the
   linker's module);
   `codegen/`: instruction records and register names (`instruction.h`, `a64-internal.h`,
-  included by `codegen/codegen-internal.h`), the calling conventions (`abi.cpp`:
+  included by `codegen/internal.cppm`), the calling conventions (`abi.cpp`:
   AAPCS64 and Apple's), inline asm, the record optimizer (`opt.cpp`), the
   printer (`print.cpp`) and the encoder of records (`obj.cpp`).  It is compiled
   in the `codegen` module (`codegen_SRC`).
-- `codegen/walk/` and `codegen/rec/`: the shared AST walker (`walk.h`: folding,
+- `codegen/walk/` and `codegen/rec/`: the shared AST walker (`walk.cppm`: folding,
   frame slots, labels, the call sequence; it calls a CPU only through
   `LO()`) and the machine records with their per-CPU op table (`record.h`),
    `arch/x64/codegen/`: x86-64's lowering
-  (`x64-internal.h`, `lower.cpp`), two-address pass and AT&T printer (`print.cpp`;
+  (`x64.cppm`, `lower.cpp`), two-address pass and AT&T printer (`print.cpp`;
   also the Windows frame and its `.seh_*`), calls by System V's rules
   (`abi.cpp`) and Microsoft's (`abi-win64.cpp`, chosen per call by `e->msabi`).
   Both CPUs go through the walker and VIR.
@@ -170,7 +170,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   VIR builder), compiled once;
 - `arch/x64/as/`: the x86-64 assembler, AT&T syntax with MC's encodings:
   operands, the encoder (REX, VEX and EVEX) and the dispatcher in `asm.cpp`
-  (shared header `x64as.h`), one file per instruction family (`sys.cpp`,
+  (shared header `x64.cppm`), one file per instruction family (`sys.cpp`,
   `gpr.cpp`, `x87.cpp`, `sse.cpp`, `avx.cpp`), `intel.cpp` for `.intel_syntax noprefix`; `vtest vas-obj` checks `x86-*.s` (ELF) and `win64-*.s` (COFF).  The
   x86-64 target's feature table is `include/arch/x64/x86features.h`.
 - `platform/linux/`: the ELF writer (`elf.cpp`: relocations, string table,
@@ -224,10 +224,9 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   every format, internal names `__vccrt_*`, no libc or libm.  Rules that
   keep it buildable by vcc are in `runtime-internal.h`.
 - `frontend/pp/`, `frontend/c/` and `codegen/` (with `arch/<cpu>/codegen/`) are directories of
-  files by topic, one internal header each (`pp-internal.h`, `cc-internal.h`, `codegen-internal.h`) with the types, macros
-  and prototypes the files share; a shared function is `VPRIV` (extern).  Every file
-  compiles alone (no unity build: it made the C++ front end one 35 s TU), and each
-  module's internal header is precompiled.
+  files by topic, one internal partition each (`internal.cppm`) with the types
+  and prototypes the files share.  Every file compiles alone (no unity build: it made
+  the C++ front end one 35 s TU).
   What code generation is given of a C unit is `cc::Unit`
   (`include/frontend/c/unit.h`); the parser's `cc::Context` stays in `frontend/c/`.
 - `test/`: the test inputs (`test/vcc/` our regression tests, `diag/`,

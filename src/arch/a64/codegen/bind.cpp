@@ -1,11 +1,22 @@
 /* vcc code generator: reference logging and symbol bindings */
-#include "../../../codegen/codegen-internal.h"
+module;
+
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* ---------------- bindings ---------------- */
 
-VPRIV int regvar_reg(cc::Unit *c, uint32_t s)
+int regvar_reg(cc::Unit *c, uint32_t s)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
     const char *n = nullptr;
@@ -20,3 +31,5 @@ VPRIV int regvar_reg(cc::Unit *c, uint32_t s)
     return -1;
 }
 } // namespace codegen
+
+} // extern "C++"

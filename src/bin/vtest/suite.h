@@ -298,7 +298,7 @@ struct Options {
         -1; /* --case-timeout overrides the test marker, 0 disables */
     bool why = false, list = false, bless = false, keep = false, quiet = false;
     const char *inventory =
-        nullptr; /* --inventory DIR: sema2's refusals (sema2-inventory.h) */
+        nullptr; /* --inventory DIR: sema's refusals (sema-inventory.h) */
     const char *junit = nullptr;
     const char *record =
         nullptr; /* --record DIR: the run archive, DIR/run.jsonl (run-record.h) */
@@ -433,6 +433,9 @@ Case &case_add(Collected *c, const char *suite, const char *name,
                bool read_expect = true);
 void compile_add(Case *c, const char *const *argv, int argc);
 
+/* whether the file `path` holds `got`, which --bless makes it; where not, *detail says so */
+bool snapshot_compare(const Options &o, const char *path, const char *got,
+                      char **detail);
 /* run a snapshot suite's probes in this process on the pool and judge them */
 int snapshot_run(const Suite &suite, const Options &o,
                  common::vector<Case> &cases, int dropped, double started);

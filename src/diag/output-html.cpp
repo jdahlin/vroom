@@ -1,5 +1,15 @@
 /* The standalone HTML page of a TU's diagnostics. */
-#include "diag-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
+
+module diag;
+
+import :internal;
+
+extern "C++" {
 
 namespace diag
 {
@@ -79,7 +89,7 @@ static void html_text_escape(common::Buffer *b, const char *s, size_t n)
 
 /* the TU's records as one standalone page: a summary, then each record as the vcc style
    shows it (source lines, labels, notes, help, diagrams), in colour */
-VPRIV void html_page_write(diag::Engine *engine, common::Buffer *b)
+void html_page_write(diag::Engine *engine, common::Buffer *b)
 {
     unsigned ne = 0, nw = 0;
     const char *main = nullptr;
@@ -175,3 +185,5 @@ VPRIV void html_page_write(diag::Engine *engine, common::Buffer *b)
 }
 
 } // namespace diag
+
+} // extern "C++"

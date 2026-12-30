@@ -14,7 +14,15 @@
  *         type-id : assignment-expression
  *         default : assignment-expression
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -74,3 +82,5 @@ NodeIndex Parser::clang_generic_selection()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

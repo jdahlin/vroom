@@ -6,9 +6,9 @@
 
 Module: `src/frontend/cplusplus/sema2/rules/{declaration,class,template,basic,exception,module}`,
 60,830 lines (declaration 19,057; class 11,613; template 26,019; basic 3,602; exception 307;
-module 232).  Read by eye, nothing built or run.  Plans read: `doc/PLAN-sema2.md` (head, Layers,
-"How the code reads", Measurements, "One authority"), `doc/PLAN-sema2-declarations.md`,
-`doc/STYLE-sema.md`; `doc/PLAN-sema2-migration.md` only by its headings.
+module 232).  Read by eye, nothing built or run.  Plans read: `doc/PLAN-sema.md` (head, Layers,
+"How the code reads", Measurements, "One authority"), `doc/PLAN-sema-declarations.md`,
+`doc/STYLE-sema.md`; `doc/PLAN-sema-migration.md` only by its headings.
 
 - Read in full (4,650 lines): `template/instantiation.cpp` (3,328), `template/instance-bindings.cpp`
   (293), `basic/name-lookup.cpp` (400) and `.h`, `class/member-lookup.cpp` (233).
@@ -131,7 +131,7 @@ outer entity's access.  Fix: the guard's constructor takes the entity and region
 | 1,173 | `class/defaulted-comparison.cpp` | | 155 | `DeclarationRules::member_function` (`class/class-specifier.cpp:2416`) |
 
 ### [medium] [KNOWN] `DeclarationRules` is the god class the plan says it is, and still growing
-`doc/PLAN-sema2-declarations.md` (D2-D7 not started).  One line of fact for it: the plan's own
+`doc/PLAN-sema-declarations.md` (D2-D7 not started).  One line of fact for it: the plan's own
 status says `declarations.h` "has 1,436 again" on 2026-12-24; at this commit it has 1,791, and its
 methods are defined in `declaration/`, `class/`, `template/` and `module/`.
 
@@ -143,7 +143,7 @@ attributes) and `:887-1426` (`Substitution`, ~540).  `TemplateRules` has little 
 constructed afresh at most call sites (`TemplateRules(context).complete(...)`), so `needed_at`,
 which decides whether "in instantiation of template class … requested here" is noted
 (`instantiation.cpp:1711`, `:1753`, `:2261`, `:2357`), is set only for the callers that keep an
-object and call the setter (`templates.h:425`).  PLAN-sema2-declarations.md's test ("which parts
+object and call the setter (`templates.h:425`).  PLAN-sema-declarations.md's test ("which parts
 should the inner one inherit?") applies here unchanged.  Smallest step: split instantiation
 (`Instantiator`, owning `needed_at` and the life-cycle guard) from deduction/ordering.
 
@@ -185,7 +185,7 @@ of the `TemplateRules` object, as `needed_at` already is).
   `Context::UsedInstantiation::within` and `context.defining_use` are "1 more than the entry … (0:
   none)" (`context/context.h:694`, read at `instantiation.cpp:362-366`): an `Optional` index.
 - `AGENTS.md` describes the C++ front end as `parser/` + `sema/` + `lower/` and does not mention
-  `sema2/` at all, though it is where new analysis work goes (`doc/PLAN-sema2.md` status).
+  `sema2/` at all, though it is where new analysis work goes (`doc/PLAN-sema.md` status).
 - `instantiation.cpp:1625-1627` and `argument-deduction.cpp:1848-1849` justify heap copies by a
   scratch behaviour `owned.h:634` no longer has (see PERF).
 
@@ -277,7 +277,7 @@ caller's span first; drop the copies.
   using-directives and inline namespaces, with `common_namespace`, a depth x depth walk per
   nominated namespace, `:23-30`) at every enclosing scope that has a directive or an inline
   namespace, for every lookup that reaches it.  The plan's table ("Lookup … the inline namespace
-  relation is found by scanning … not measured", `doc/PLAN-sema2.md` "One authority") knows the
+  relation is found by scanning … not measured", `doc/PLAN-sema.md` "One authority") knows the
   inline half; the directive closure is the same shape.  KNOWN in part.
 - `basic/name-lookup.cpp:212-221`, `:363-372`: a lookup in a namespace with an inline namespace
   (`std` with libc++'s `__1`: every `std::name`) goes through `collect` + `together`, and

@@ -66,8 +66,9 @@ enum {
         << 5, /* ELF: in a section of its own, SHF_GNU_RETAIN */
     CcAttributeFlagNaked = 1u
         << 6, /* its body is assembly alone: no prologue, no epilogue */
+    CcAttributeFlagNoStackProtector = 1u << 7,
     /* the source says `used` (Attrs::used is also what a front end emits unread): a link of -flto's units keeps it */
-    CcAttributeFlagUsed = 1u << 7,
+    CcAttributeFlagUsed = 1u << 8,
 };
 
 /*
@@ -88,7 +89,7 @@ enum {
 using AstPreserve = uint8_t; /* an AST_PRESERVE_* (C has no enum base) */
 
 /* a catch scope's handler type that is a filter (attrs::catch_list) */
-constexpr uint32_t AST_CATCH_FILTER = 0x80000000u;
+inline constexpr uint32_t AST_CATCH_FILTER = 0x80000000u;
 
 struct Attrs { /* the attributes of one declaration */
     X86Features x86_features;

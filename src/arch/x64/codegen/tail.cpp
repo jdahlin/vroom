@@ -1,10 +1,20 @@
 /* Direct register-only sibling calls. The shared proof limits this to exact
    forwarding wrappers; a terminal marker keeps ABI arguments live to exit. */
-#include "x64-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV uint32_t x64_tail_ref(const CodegenContext *e)
+uint32_t x64_tail_ref(const CodegenContext *e)
 {
     const X64LoweringContext *context = e->x64_context;
 
@@ -19,3 +29,5 @@ VPRIV uint32_t x64_tail_ref(const CodegenContext *e)
     return 0;
 }
 } // namespace codegen
+
+} // extern "C++"

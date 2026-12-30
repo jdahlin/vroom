@@ -1,8 +1,17 @@
 /* vcc front end: overloadable: Itanium mangling as clang does it for C */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "cc-internal.h"
-#include "frontend/itanium/writer.h"
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -102,11 +111,11 @@ static itanium::Builtin mangle_builtin(int k)
 static void mangle_type(cc::Context *c, cc::Mangler *m, cc::AstQualifiedType t)
 {
     using itanium::Terminal;
-    int q = AST_QUALIFIED_TYPE_QUALIFIERS(t), k = 0;
+    int q = cc::ast_type_qualifiers(t), k = 0;
     const cc::Ctype *x = nullptr;
 
     t = cc::canon(c, t); /* keeps the qualifiers */
-    k = AST_TYPE_KIND(c, t);
+    k = cc::type_kind(c, t);
     if (!q && k < cc::AstTypePointer) {
         m->out.write(cc::mangle_builtin(k));
         return;
@@ -121,11 +130,11 @@ static void mangle_type(cc::Context *c, cc::Mangler *m, cc::AstQualifiedType t)
             m->out.write(Terminal::VVolatileQualifier);
         if (q & cc::AstQualifierConst)
             m->out.write(Terminal::KConstQualifier);
-        cc::mangle_type(c, m, AST_QUALIFIED_TYPE_UNQUALIFIED(t));
+        cc::mangle_type(c, m, cc::ast_type_unqualified(t));
         cc::mangle_substitution_add(m, t);
         return;
     }
-    x = AST_TYPE(c, t);
+    x = cc::type_at(c, t);
     switch (k) {
     case cc::AstTypePointer:
         m->out.write(Terminal::PPointer);
@@ -145,8 +154,7 @@ static void mangle_type(cc::Context *c, cc::Mangler *m, cc::AstQualifiedType t)
             m->out.write(itanium::Builtin::Void);
         for (uint32_t i = 0; i < x->n; i++)
             cc::mangle_type(
-                c, m,
-                AST_QUALIFIED_TYPE_UNQUALIFIED(c->types.params[x->aux + i]));
+                c, m, cc::ast_type_unqualified(c->types.params[x->aux + i]));
         if (x->flags & cc::AstTypeFlagVariadic)
             m->out.write(Terminal::ZEllipsis);
         m->out.write(Terminal::EEnd);
@@ -177,7 +185,7 @@ static uint32_t mangle_overload(cc::Context *c, uint32_t s)
 {
     using itanium::Terminal;
     const cc::Sym *y = &c->syms[s];
-    const cc::Ctype *f = AST_TYPE(c, y->ty);
+    const cc::Ctype *f = cc::type_at(c, y->ty);
     std::array<char, 512> storage;
     common::Buffer b{};
     uint32_t si = 0;
@@ -193,8 +201,8 @@ static uint32_t mangle_overload(cc::Context *c, uint32_t s)
     if (!f->n && !(f->flags & cc::AstTypeFlagVariadic))
         m.out.write(itanium::Builtin::Void);
     for (uint32_t i = 0; i < f->n; i++)
-        cc::mangle_type(
-            c, &m, AST_QUALIFIED_TYPE_UNQUALIFIED(c->types.params[f->aux + i]));
+        cc::mangle_type(c, &m,
+                        cc::ast_type_unqualified(c->types.params[f->aux + i]));
     if (f->flags & cc::AstTypeFlagVariadic)
         m.out.write(Terminal::ZEllipsis);
     if (b.failed)
@@ -209,7 +217,7 @@ static uint32_t mangle_overload(cc::Context *c, uint32_t s)
 }
 
 /* give an overloadable function its mangled name (unless it has an asm label) */
-CC_PRIVATE void mangle_overload_name_set(cc::Context *c, uint32_t s)
+void mangle_overload_name_set(cc::Context *c, uint32_t s)
 {
     cc::Sym *y = &c->syms[s];
     Attrs a{};
@@ -223,3 +231,5 @@ CC_PRIVATE void mangle_overload_name_set(cc::Context *c, uint32_t s)
 }
 
 } // namespace cc
+
+} // extern "C++"

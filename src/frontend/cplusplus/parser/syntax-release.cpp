@@ -2,11 +2,19 @@
  * syntax-release.cpp: the parsed syntax a reader is past, given back to the
  * host (SyntaxRelease, parse.h).
  */
-#include "frontend/cplusplus/parse.h"
-#include "port/memory.h"
+module;
+
 #include <bit>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -176,3 +184,5 @@ void SyntaxRelease::release_through(NodeIndex last)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -2,11 +2,23 @@
  * program.cpp: the types that syntax means and the functions that names
  * stand for (program.h).
  */
-#include "program.h"
+module;
 
+#include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+#include <utility>
+#include "common/fail.h"
 
-#include "intrinsics.h"
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -1218,3 +1230,5 @@ Type *Program::implementation_of(Type *definition)
 }
 
 } // namespace rust
+
+} // extern "C++"

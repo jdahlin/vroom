@@ -2,9 +2,17 @@
  * dump.cpp: -fcxx-dump=WHAT[,WHAT...], the developer outputs of dump.h:
  * their names, the phase each needs, and the selftest.
  */
+module;
+
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
-#include "../cplusplus-internal.h"
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 #include "dump.h"
 
 namespace cplusplus
@@ -19,13 +27,13 @@ struct DumpDescription {
     const char *what;
 };
 
-constexpr DumpDescription dump_descriptions[] = {
+static constexpr DumpDescription dump_descriptions[] = {
 #define X(identifier, name, phase, what) {name, DumpPhase::phase, what},
     CPLUSPLUS_DUMPS(X)
 #undef X
 };
 
-constexpr size_t dump_description_count =
+static constexpr size_t dump_description_count =
     sizeof dump_descriptions / sizeof *dump_descriptions;
 
 } // namespace
@@ -93,3 +101,5 @@ bool dump_selftest(common::Buffer *out)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

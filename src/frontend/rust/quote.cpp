@@ -4,9 +4,18 @@
  * library/proc_macro/src/quote.rs has it.  $a is a's tokens, $( )* and
  * $( ),* repeat, and $$ is a $.
  */
-#include <algorithm>
+module;
 
-#include "macro-server.h"
+#include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -346,3 +355,5 @@ bool quote(Unit &unit, const MacroRules &macro, List<Token> given,
 }
 
 } // namespace rust
+
+} // extern "C++"

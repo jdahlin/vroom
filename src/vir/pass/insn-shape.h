@@ -80,7 +80,7 @@ struct InsnShape {
         return !signature ||
                std::equal(signature,
                           signature + 3 +
-                              2 * VIR_SIGNATURE_GROUP_COUNT(signature[0]),
+                              2 * vir::signature_group_count(signature[0]),
                           other.signature);
     }
 

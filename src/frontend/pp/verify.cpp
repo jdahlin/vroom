@@ -1,13 +1,26 @@
 /* clang's -verify: the unit's diagnostics against what the comments of its
  * files expect, `expected-error@+1 2 {{text}}` and its like, as clang's
  * VerifyDiagnosticConsumer reads them. */
+module;
+
+#include <algorithm>
 #include <array>
 #include <ctype.h>
 #include <string_view>
-#include "pp-internal.h"
-#include "common/buffer.h"
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include "common/attributes.h"
 #include "common/regular-expression.h"
 #include "port/file.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -845,8 +858,8 @@ int Verification::run()
 
 /* a group [from, to) of the file being read is skipped: its comments say
    nothing */
-VPRIV void verify_skip(pp::Context *p, const pp::PpContext *c, uint32_t after,
-                       uint32_t before)
+void verify_skip(pp::Context *p, const pp::PpContext *c, uint32_t after,
+                 uint32_t before)
 {
     const lex::Token &last = c->lexed_tokens[after];
     const char *from = pp::comment_line_end(c->source + last.off + last.len);
@@ -867,3 +880,4 @@ void diagnostics_finish(pp::Context *p)
 }
 
 } // namespace pp
+} // extern "C++"

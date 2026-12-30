@@ -4,10 +4,16 @@
  * `renamed_and_removed_lints` go by.  Taken from `rustc -W help` once.  (The
  * old names of rustdoc's own count as known.)
  */
-#include "common/span.h"
-#include "lints.h"
+module;
 
 #include <array>
+#include <string_view>
+
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -549,3 +555,5 @@ bool is_lint_known(std::string_view name)
 }
 
 } // namespace rust
+
+} // extern "C++"

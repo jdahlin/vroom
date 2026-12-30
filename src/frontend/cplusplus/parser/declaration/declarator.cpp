@@ -11,7 +11,16 @@
  * its declarator-id, and the first derivation applied to it
  * ([dcl.meaning]/1).
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -849,3 +858,5 @@ NodeIndex Parser::trailing_return_type()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -1,13 +1,25 @@
 /* Remove an unconditional jump when its destination labels the next instruction.
  * Records remain opaque: arm64's ins and x86's rec are distinct C types.
  */
-#include "../codegen-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
 namespace
 {
-constexpr uint32_t dropped_jump = UINT32_MAX; /* the label of one that goes */
+static constexpr uint32_t dropped_jump =
+    UINT32_MAX; /* the label of one that goes */
 
 struct RecordView {
     unsigned char *base;
@@ -35,9 +47,10 @@ struct RecordView {
 };
 } // namespace
 
-VPRIV uint32_t record_fallthrough_drop(
-    void *records, uint32_t count, const RecordLayout *layout,
-    void (*remap)(void *, uint32_t, uint32_t), void *ctx)
+uint32_t record_fallthrough_drop(void *records, uint32_t count,
+                                 const RecordLayout *layout,
+                                 void (*remap)(void *, uint32_t, uint32_t),
+                                 void *ctx)
 {
     const RecordView view{.base = static_cast<unsigned char *>(records),
                           .layout = layout};
@@ -78,3 +91,5 @@ VPRIV uint32_t record_fallthrough_drop(
     return n;
 }
 } // namespace codegen
+
+} // extern "C++"

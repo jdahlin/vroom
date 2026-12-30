@@ -3,15 +3,18 @@
  * argument whose type has the parameter that the bound is of, as rustc's
  * adjust_fulfillment_error_for_expr_obligation finds it.
  */
+module;
+
 #include <array>
+#include <stdint.h>
 #include <utility>
 
-#include "checker.h"
-#include "flow.h"
-#include "program.h"
-#include "syntax.h"
-#include "types.h"
-#include "unit.h"
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -154,3 +157,5 @@ Location Checker::blamed(const Expression &e, const Function &f,
 }
 
 } // namespace rust
+
+} // extern "C++"

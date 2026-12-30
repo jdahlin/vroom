@@ -6,10 +6,12 @@
 #   docker build -f .github/ci/Dockerfile .                          base (arm64 or amd64)
 #   docker build -f .github/ci/Dockerfile --build-arg VARIANT=win64 .   + Wine, llvm-mingw (amd64)
 #   docker build -f .github/ci/Dockerfile --build-arg VARIANT=wasm .    + node, emscripten's sysroot (amd64)
+#   docker build -f .github/ci/Dockerfile --build-arg BASE=gcc:15-trixie .   Debian 13 with GCC 15 as gcc and g++ (amd64)
 #
 # In the image setup-debian.sh finds /etc/vroom-ci-image and only does its
 # per-job part (exports, work/llvm-mingw link, toolfp).
-FROM debian:trixie
+ARG BASE=debian:trixie
+FROM ${BASE}
 ARG VARIANT=base
 COPY .github/ci/setup-debian.sh /opt/vroom-ci/.github/ci/setup-debian.sh
 COPY src/scripts/fetch-testsuites.sh /opt/vroom-ci/src/scripts/fetch-testsuites.sh

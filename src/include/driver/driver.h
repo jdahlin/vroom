@@ -66,6 +66,10 @@ struct Environment {
        compile: -S, -fcxx-dump=) fails, and writes nothing */
     void (*cxx_boundary)(void *context, BoundaryFiles *files);
     void *cxx_boundary_context;
+    /* with cxx_boundary, or null: lines read behind the -include files, before the
+       boundary: the module-declaration and the import-declarations every main
+       file has, for the units they import.  The main file is read whole */
+    const char *cxx_first_lines;
     /* with cxx_boundary, and not null then: set when the job is not that of the same command
        line without a boundary, and is to be run again without one.  Before
        the callback when that is so whatever the main file (the -include
@@ -84,6 +88,8 @@ struct Environment {
     cplusplus::PrefixWatch *cxx_prefix_watch;
     /* the job compiles this unit, at link time, and gives its object there; else null (driver/link-time.h) */
     driver::LinkTimeJob *link_time;
+    /* write the modules each source provides and needs, as P1689 (driver/module-scan.cpp) */
+    bool module_scan;
 };
 
 /* the compile a command line asks for, one job for each input; argv[0] is ignored.  Returns the exit status. */
@@ -96,6 +102,9 @@ void depfile_target_add(char *targets, size_t size, const char *target,
    so that a job with no thread stays so (a process that forks in
    Environment::cxx_boundary); on, the default, also after it was off */
 void read_ahead_set(bool on);
+/* clang-scan-deps' command line, `-format=p1689 -- COMPILER ARGUMENTS`: where the compiler's begins (for job_run, with
+ * Environment::module_scan), or 0 (driver/module-scan.cpp) */
+int module_scan_command(int argc, char **argv);
 /* x86_64-w64-mingw32 without -c/-S/-E: compile the sources (driver_job_run) and link them with the
  * MinGW-w64 CRT and libvccrt.a (driver/link-mingw.cpp); LINK runs the linker on the vlink argv it is given */
 using LinkerFunction = int(int argc, char **argv, void *ctx);

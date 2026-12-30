@@ -24,8 +24,16 @@
  * the attributes and the alternative; without, the alternative passes
  * through.  try-block is try-block.cpp's.
  */
-#include <bit>
-#include "frontend/cplusplus/syntax.h"
+module;
+
+#include <stddef.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 #include "ambiguity-resolution.h"
 
 namespace cplusplus
@@ -105,7 +113,7 @@ bool type_specifiers_or_constexpr(Parser &p, TokenIndex first, TokenIndex end,
 }
 } // namespace
 
-VPRIV ParenthesizedParts scan_parenthesized(Parser &p)
+ParenthesizedParts scan_parenthesized(Parser &p)
 {
     ParenthesizedParts parts;
     unsigned depth = 0, conditionals = 0;
@@ -507,3 +515,5 @@ NodeIndex Parser::substatement()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

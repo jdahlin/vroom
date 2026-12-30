@@ -253,8 +253,8 @@ bool math_call_fits(const vir::Function *f, const vir::Insn &call,
        the signature gives a size of at most 4 bytes */
     const bool is_int =
         m.operation == vir::MathFunction::Operation::MagnitudeOfInt;
-    const uint32_t result = VIR_GROUP_SIZE(f->extra[call.b + 2]),
-                   argument = VIR_GROUP_SIZE(f->extra[call.b + 4]);
+    const uint32_t result = vir::group_size(f->extra[call.b + 2]),
+                   argument = vir::group_size(f->extra[call.b + 4]);
     if (is_int)
         return result == 4 && argument == 4;
     return (!result || result > 4) && (!argument || argument > 4);

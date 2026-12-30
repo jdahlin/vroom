@@ -6,7 +6,7 @@
  *
  * clang-tidy's query-based custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy) over
  * every file of the front end: an element's index() as a condition, and a child read by its
- * position or a node's raw elements in sema2's rules/.
+ * position or a node's raw elements in sema's rules/.
  * And, without clang-tidy too, every reinterpret_cast and const_cast says why it is safe: a
  * comment starting with the cast's name ("reinterpret_cast: ...") on its line or the four above.
  * --casts runs only that.
@@ -17,6 +17,7 @@
 #include <host/posix.h>
 #include "port/sync.h"
 #include "port/task.h"
+#include "include-lines.h"
 #include "source-check.h"
 
 namespace vtest_check
@@ -173,6 +174,54 @@ char *find_tidy()
     return nullptr;
 }
 
+/* the module files that the front end's files import, in a directory of their own, by the clang++
+   beside clang-tidy: it reads no other's */
+struct ModuleFiles {
+    ModuleUnits units;
+    common::vector<const Unit *> built;
+    const char *root = nullptr;
+    const char *compiler = nullptr;
+    const char *directory = nullptr;
+    const char *flags = nullptr;
+
+    /* the unit's module file, after those of what it imports; false: it did not compile */
+    bool build(Context &c, const Unit &unit)
+    {
+        for (const Unit *done : built)
+            if (done == &unit)
+                return true;
+        built.push_back(&unit);
+        Include inc;
+        IncludeLines lines(*unit.file);
+        while (lines.next(&inc)) {
+            if (inc.open != import_mark)
+                continue;
+            const Unit *imported = units.named_by(*unit.file, inc);
+            if (imported && !build(c, *imported))
+                return false;
+        }
+        /* where -fprebuilt-module-path looks: NAME.pcm, NAME-PARTITION.pcm */
+        char *file = vtest_suite::text_format(
+            "%s/%.*s.pcm", directory, static_cast<int>(unit.name.size()),
+            unit.name.data());
+        if (char *colon = strrchr(file, ':'))
+            *colon = '-';
+        unlink(file);
+        char *command = vtest_suite::text_format(
+            "'%s' -x c++-module %s '%s/%s' --precompile -o '%s' 2>&1", compiler,
+            flags, root, unit.file->path, file);
+        char *out = vtest_suite::command_output(command);
+        bool compiled = access(file, 0) == 0;
+        if (!compiled)
+            c.print("cxx-syntax-audit: %s did not compile\n%s", unit.file->path,
+                    out ? out : "");
+        free(out);
+        free(command);
+        free(file);
+        return compiled;
+    }
+};
+
 bool string_less(char *a, char *b)
 {
     return strcmp(a, b) < 0;
@@ -223,7 +272,7 @@ int run_audit(Context &c)
         return verdict(true);
     }
     char *flags = vtest_suite::text_format(
-        "-x c++ -std=gnu++23 -fno-exceptions -fno-rtti -D_GNU_SOURCE "
+        "-std=gnu++23 -fno-exceptions -fno-rtti -D_GNU_SOURCE "
         "-I'%s/src/include' "
         "-I'%s/src/include/host-posix' '-DVCC_INCDIR=\"/x\"' -Wno-everything",
         root, root);
@@ -234,7 +283,24 @@ int run_audit(Context &c)
         if (access(dir, 0) == 0)
             flags = vtest_suite::text_format("%s -I'%s'", flags, dir);
     }
-    settings.flags = flags;
+    char *beside = realpath(settings.tidy, nullptr);
+    if (beside)
+        if (char *slash = strrchr(beside, '/'))
+            *slash = 0;
+    char *directory = vtest_suite::text_format("%s/build/syntax-audit", root);
+    mkdir(directory, 0777);
+    flags = vtest_suite::text_format("%s -fprebuilt-module-path='%s'", flags,
+                                     directory);
+    ModuleFiles modules = {.units = ModuleUnits(c),
+                           .root = root,
+                           .compiler = vtest_suite::text_format(
+                               "%s/clang++", beside ? beside : ""),
+                           .directory = directory,
+                           .flags = flags};
+    for (const Unit &unit : modules.units.units)
+        if (starts_with(unit.file->path, front) && !modules.build(c, unit))
+            return verdict(true);
+    settings.flags = vtest_suite::text_format("-x c++ %s", flags);
     /* the files: not the parser's infrastructure (its own .cpp files) */
     common::vector<char *> paths;
     if (!named.empty()) {

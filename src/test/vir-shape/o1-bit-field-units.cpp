@@ -1,4 +1,4 @@
-// A volatile bit-field is one access of clang's unit (sema2's lowering, bit-field-units.cpp).
+// A volatile bit-field is one access of clang's unit (sema's lowering, bit-field-units.cpp).
 // Why: `int a : 24` was stored by a two-byte and a one-byte store, and a field in the middle of a
 // word read by an unaligned load of two bytes: a device register sees other accesses than clang's.
 // ROW: none

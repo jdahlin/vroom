@@ -8,10 +8,20 @@
  * memcpy that the code generator made takes its archive member, and only what is really referred to is undefined.
  * That may take a member with a unit the first link did not: then once more.
  */
+module;
+
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "ld-internal.h"
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -71,7 +81,7 @@ const LinkUnitSymbol *unit_symbols(ld::Context *ctx, const ld::Object *o,
 
 } // namespace
 
-VPRIV bool units_replace(ld::Context *ctx)
+bool units_replace(ld::Context *ctx)
 {
     const uint32_t count = ctx->inputs.objects.size();
     if (!count)
@@ -122,7 +132,7 @@ VPRIV bool units_replace(ld::Context *ctx)
     return true;
 }
 
-VPRIV void pending_number(ld::Context *ctx, uint32_t input, uint32_t from)
+void pending_number(ld::Context *ctx, uint32_t input, uint32_t from)
 {
     for (uint32_t k = from; k < ctx->inputs.pending.size(); k++) {
         ld::PendingMember &member = ctx->inputs.pending[k];
@@ -138,3 +148,5 @@ VPRIV void pending_number(ld::Context *ctx, uint32_t input, uint32_t from)
 }
 
 } // namespace ld
+
+} // extern "C++"

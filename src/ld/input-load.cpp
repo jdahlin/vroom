@@ -1,13 +1,22 @@
 /* Loading all inputs, allocating their sections, and setting up and freeing the global table. */
+module;
 
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "ld-internal.h"
-#include "common/span.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
-VPRIV void inputs_load(ld::Context *ctx)
+void inputs_load(ld::Context *ctx)
 {
     bool lazy = false;
     ld::InputVector ex;
@@ -110,7 +119,7 @@ VPRIV void inputs_load(ld::Context *ctx)
     }
 }
 
-VPRIV void input_sections_alloc(ld::Context *ctx, uint32_t from)
+void input_sections_alloc(ld::Context *ctx, uint32_t from)
 {
     uint32_t total = ctx->inputs.sections.size();
     for (uint32_t i = from; i < ctx->inputs.objects.size(); i++) {
@@ -122,7 +131,7 @@ VPRIV void input_sections_alloc(ld::Context *ctx, uint32_t from)
     ctx->inputs.sections.resize(total);
 }
 
-VPRIV void global_table_init(ld::Context *ctx)
+void global_table_init(ld::Context *ctx)
 {
     uint64_t total = 1024;
     for (auto *object : ctx->inputs.objects)
@@ -146,7 +155,7 @@ VPRIV void global_table_init(ld::Context *ctx)
     std::atomic_store(&ctx->symbols.count, 0);
 }
 
-VPRIV void global_table_free(ld::Context *ctx)
+void global_table_free(ld::Context *ctx)
 {
     ld::region_unmap(static_cast<void *>(ctx->symbols.slot_names),
                      static_cast<size_t>(ctx->symbols.slot_mask + 1) *
@@ -164,3 +173,5 @@ VPRIV void global_table_free(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

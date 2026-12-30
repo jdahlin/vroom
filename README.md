@@ -227,7 +227,7 @@ All code goes through VIR, vroom's own intermediate representation in SSA form. 
 | **Control flow** | branches into conditional moves, jump threading, merged conditions, tail recursion into loops, cold code moved away | `-O1` |
 | **Loops** | full unrolling, moving constants, values and loads out, simpler counters, rotation, removing loops without effect | `-O1` |
 | **Partial unrolling** | several rounds at a time | `-O2` |
-| **Vectorizing** | loops in 128-bit vectors (SSE2, NEON), and pairs of floats | `-O2` |
+| **Vectorizing** | loops in 128-bit vectors (SSE2, NEON), in 256- and 512-bit ones for 32- and 64-bit elements where `-march=` has them, and pairs of floats | `-O2` |
 | **Registers** | allocation with every result checked at compile time, at every level | `-O0` |
 
 - **Levels:** `-O3` does the same as `-O2`. `-Os` is close to `-O2`, and `-Oz` also turns the loop vectorizer off.
@@ -238,7 +238,7 @@ All code goes through VIR, vroom's own intermediate representation in SSA form. 
 
 ## Build and try it
 
-You need CMake 3.25 or later, Ninja, Python 3 and a C++23 compiler; clang 23 is what CI mostly uses.
+You need CMake 3.28 or later, Ninja, Python 3 and a C++23 compiler; clang 23 is what CI mostly uses.
 
 ```sh
 (cd src && cmake --preset vcc && cmake --build --preset vcc)
@@ -302,7 +302,7 @@ What has to be installed, each on `PATH` (CI's `windows-2025` runner has all fou
 | Tool | Version | Why |
 | --- | --- | --- |
 | Visual Studio or Build Tools with the C++ x64 tools (`Microsoft.VisualStudio.Component.VC.Tools.x86.x64`) | VS 2022 or later; 14.52 (VS 18) is what we test | `cl`, `link`, the Windows SDK; found through `vswhere` |
-| CMake | 3.25 or later | the build (presets, workflow presets) |
+| CMake | 3.28 or later | the build (presets, workflow presets) |
 | Ninja | any recent | the generator the presets name |
 | Python 3 | 3.9 or later | generates the builtin tables (`tools/gen-builtin-registrations.py`) |
 
@@ -400,7 +400,7 @@ notes) is in English.
 
 - [STATUS.md](doc/STATUS.md): what is implemented, and what is not
 - [PLAN-release.md](doc/PLAN-release.md): what vcc 1.0 is and its release gates
-- [PLAN-sema2-migration.md](doc/PLAN-sema2-migration.md): the rewrite of the C++ analysis
+- [PLAN-sema-migration.md](doc/PLAN-sema-migration.md): the rewrite of the C++ analysis
 - [SPEC-vir.md](doc/SPEC-vir.md), [OPTIMIZATION.md](doc/OPTIMIZATION.md): the SSA IR and the optimizer
 - [doc/README.md](doc/README.md): every document
 - [TODO.md](TODO.md): what is left before a production compiler, each item with its validation

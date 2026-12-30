@@ -659,15 +659,15 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
     *w1 = 0;
     if (vir::parse_token_is_identifier(t, "none")) {
         p->position++;
-        return VIR_GROUP_WORD0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0);
+        return vir::group_word0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0);
     }
     if (vir::parse_token_is_identifier(t, "sret")) {
         p->position++;
-        return VIR_GROUP_WORD0(vir::VirGroupSret, 0, 0, 0, 0, 0, 0);
+        return vir::group_word0(vir::VirGroupSret, 0, 0, 0, 0, 0, 0);
     }
     if (vir::parse_token_is_identifier(t, "empty")) {
         p->position++;
-        return VIR_GROUP_WORD0(vir::VirGroupReg, 0, 0, 0, 0, 0, 0);
+        return vir::group_word0(vir::VirGroupReg, 0, 0, 0, 0, 0, 0);
     }
     if (vir::parse_token_is_identifier(t, "mem")) {
         uint64_t sz = 0, al = 0;
@@ -681,8 +681,9 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
         vir::parse_keyword_expect(p, "align");
         at = vir::parse_token_current(p);
         al = vir::parse_integer_expect(p, false, nullptr);
-        *w1 = VIR_GROUP_WORD1(sz, vir::parse_alignment_log2(p, at, al, 15));
-        return VIR_GROUP_WORD0(vir::VirGroupMem, 0, 0, 0, 0, 0, 0);
+        *w1 = vir::group_word1(static_cast<uint32_t>(sz),
+                               vir::parse_alignment_log2(p, at, al, 15));
+        return vir::group_word0(vir::VirGroupMem, 0, 0, 0, 0, 0, 0);
     }
     {
         std::array<uint32_t, 8> cl = {0, 0, 0, 0, 0, 0, 0, 0};
@@ -743,8 +744,8 @@ static uint32_t parse_group(vir::ParseState *p, uint32_t *w1)
         if (n == 1 && !flags && cl[0] == vir::VirClassInt &&
             t->kind == vir::VirParseTokenInt)
             *w1 = vir::parse_unsigned_expect(p, "the bytes of the group", 4);
-        return VIR_GROUP_WORD0(vir::VirGroupReg, n, cl[0], cl[1], cl[2], cl[3],
-                               flags);
+        return vir::group_word0(vir::VirGroupReg, n, cl[0], cl[1], cl[2], cl[3],
+                                flags);
     }
 }
 
@@ -794,7 +795,7 @@ static void parse_signature_declaration(vir::ParseState *p)
 
         if (!all)
             common::out_of_memory();
-        all[0] = VIR_SIGNATURE_HEADER(ng, var);
+        all[0] = vir::signature_header(ng, var);
         all[1] = res0;
         all[2] = res1;
         if (!w.empty())
@@ -1965,7 +1966,8 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
                 c.line = ct->line;
                 c.column = ct->column;
                 c.block = vir::parse_block_reference(p);
-                if (p->switch_cases.size() - pos.column_start >= VIR_MAX_SWITCH)
+                if (p->switch_cases.size() - pos.column_start >=
+                    vir::MAX_SWITCH)
                     VIR_PARSE_ERROR(p, ct, "too many switch cases");
                 p->switch_cases.push_back(c);
                 if (!vir::parse_punctuation_accept(p, ','))
@@ -2157,7 +2159,7 @@ static void parse_block_header(vir::ParseState *p)
 
             vir::parse_value_name_check(p, vt);
             if (p->parsed_block[p->parsed_block.size() - 1].parameter_count >=
-                VIR_MAX_BPARAM)
+                vir::MAX_BPARAM)
                 VIR_PARSE_ERROR(p, vt, "too many block parameters");
             p->position++;
             vir::parse_punctuation_expect(p, ':');
@@ -2192,6 +2194,9 @@ static void parse_block_header(vir::ParseState *p)
         else if (vir::parse_token_is_identifier(t, "short"))
             p->parsed_block[p->parsed_block.size() - 1].flags |=
                 vir::VirBlockFlagShort;
+        else if (vir::parse_token_is_identifier(t, "widerest"))
+            p->parsed_block[p->parsed_block.size() - 1].flags |=
+                vir::VirBlockFlagWideRest;
         else
             break;
         p->position++;
@@ -2539,7 +2544,7 @@ static void parse_function_finish(vir::ParseState *p,
             free(w);
         }
     }
-    if (vir::is_failed() || nconst + p->blocks.size() > VIR_MAX_INS)
+    if (vir::is_failed() || nconst + p->blocks.size() > vir::MAX_INS)
         vir::parse_error_at(p, close->line, close->column,
                             "function too large");
     if (!p->blocks.empty())
@@ -2641,7 +2646,7 @@ static void parse_function(vir::ParseState *p)
     p->in_function = true;
     si = vir::parse_function_signature(p, gt);
     p->function.signature = p->signature_offset[si];
-    if (VIR_SIGNATURE_IS_VARIADIC(
+    if (vir::signature_is_variadic(
             p->unit->signature_words[p->unit->signatures[si].offset]))
         p->function.flags |= vir::VirFunctionFlagVariadic;
     for (;;) {
@@ -2709,6 +2714,14 @@ static void parse_function(vir::ParseState *p)
                                vir::parse_token_current(p), "early")) {
                     p->position++;
                     sfl |= vir::VirSlotFlagEarly;
+                } else if (vir::parse_token_is_identifier(
+                               vir::parse_token_current(p), "buffer")) {
+                    p->position++;
+                    sfl |= vir::VirSlotFlagBuffer;
+                } else if (vir::parse_token_is_identifier(
+                               vir::parse_token_current(p), "array")) {
+                    p->position++;
+                    sfl |= vir::VirSlotFlagArray;
                 } else {
                     break;
                 }

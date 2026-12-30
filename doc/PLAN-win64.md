@@ -50,7 +50,7 @@ Left:
 ### WIN1 (2026-11-13): front end done
 
 - **Target.** `PP_WIN64` (`--target=x86_64-w64-mingw32`, `x86_64-w64-windows-gnu`,
-  `x86_64-pc-windows-gnu`; `*-windows-msvc` is an error).  `PP_IS_X86_64(t)`,
+  `x86_64-pc-windows-gnu`; `*-windows-msvc` is an error).  `pp::target_is_x86_64(t)`,
   `X86(c)` and `CC_X86_64(c)` mean the CPU (builtins, target attributes, x87,
   feature macros, the x86 code generator); `WIN64(c)` (codegen), `CC_WIN64(c)`,
   `CC_LLP64(c)`, `CC_LONG32(c)` the OS and data model.  The driver sets
@@ -105,7 +105,7 @@ Left:
 
 - **One interface, two classifiers.** The walker sets `e->msabi` from
   `cc_func_abi` right before every `LO(classify/call/params/va_*)` (`em_abi`
-  in `walk/walk.h`; argument evaluation may make other calls in between), so
+  in `walk/walk.cppm`; argument evaluation may make other calls in between), so
   `ms_abi` on Linux and `sysv_abi` on Windows choose per call and per
   function.  `arch/x64/codegen/abi.cpp` stays System V's and dispatches to
   `abi-win64.cpp` (`x64w_*`); the result tail is shared (`x64_call_park`,

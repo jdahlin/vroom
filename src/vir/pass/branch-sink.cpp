@@ -88,7 +88,7 @@ struct BranchSink {
         const uint32_t around = loops.inner[to];
         uint32_t loop = loops.inner[from];
 
-        while (loop != around && loop != VIR_BLOCK_NONE)
+        while (loop != around && loop != vir::BLOCK_NONE)
             loop = loops.loops[loop].parent;
         return loop == around;
     }
@@ -129,12 +129,12 @@ uint32_t BranchSink::choose()
 
     for (uint32_t b = f->block_count; b-- > 0;) {
         const vir::Block &k = f->blocks[b];
-        const bool reached = k.immediate_dominator != VIR_BLOCK_NONE;
+        const bool reached = k.immediate_dominator != vir::BLOCK_NONE;
 
         for (uint32_t v = k.first + k.insn_count; v-- > k.first;) {
             const uint32_t readers = block[v];
             block[v] = b;
-            if (reached && readers != VIR_BLOCK_NONE && readers != b &&
+            if (reached && readers != vir::BLOCK_NONE && readers != b &&
                 is_movable(f->insns[v]))
                 block[v] = place(b, readers);
             if (block[v] != b)
@@ -144,7 +144,7 @@ uint32_t BranchSink::choose()
             while (const uint32_t *o = vir::operand_iterator_next(&it)) {
                 if (*o < f->constant_count)
                     continue;
-                if (block[*o] == VIR_BLOCK_NONE || !reached)
+                if (block[*o] == vir::BLOCK_NONE || !reached)
                     block[*o] = block[v];
                 else
                     block[*o] = dominator_of_both(block[*o], block[v]);
@@ -218,7 +218,7 @@ bool branch_sink_run(vir::Function *f, vir::PassContext *ctx)
     sink.reader = sink.block + count;
     sink.next = sink.reader + count;
     sink.first = sink.next + count;
-    std::fill(sink.block, sink.block + count, VIR_BLOCK_NONE);
+    std::fill(sink.block, sink.block + count, vir::BLOCK_NONE);
     if (!sink.choose())
         return false;
     vir::Editor ed(f);

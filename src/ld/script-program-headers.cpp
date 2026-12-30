@@ -1,16 +1,20 @@
 /* Segments declared by the script's PHDRS command. */
+module;
 
-#include <algorithm>
-#include "common/keep-extremum.h"
+#include <stdint.h>
+#include <string.h>
 
-#include "ld-internal.h"
-#include "common/span.h"
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
 /* PHDRS: segments from the script, sections assigned by their :phdr lists */
-VPRIV void script_program_headers_create(ld::Context *ctx)
+void script_program_headers_create(ld::Context *ctx)
 {
     ctx->layout.program_headers.clear();
     ctx->layout.program_header_sections.clear();
@@ -67,3 +71,5 @@ VPRIV void script_program_headers_create(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

@@ -1,0 +1,4 @@
+sema-later-edition-features-cxx26.cpp:19:15: warning: braces around scalar initializer [-Wbraced-scalar-init]
+   19 | Pair two = {.a{1}, .b = 2};
+      |               ^
+1 warning generated.

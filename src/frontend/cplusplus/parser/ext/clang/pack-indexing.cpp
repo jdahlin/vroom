@@ -20,7 +20,15 @@
  * identifier denotes in the pattern of an expansion of the pack
  * ([temp.variadic]/5) analysed for that element.
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -63,3 +71,5 @@ NodeIndex Parser::clang_pack_index(SyntaxKind kind)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

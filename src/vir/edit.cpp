@@ -94,7 +94,7 @@ uint32_t Editor::block_add(uint16_t fl)
     old_terminator = 0;
     uint32_t b = vir::block_add(f, fl);
 
-    if (b == VIR_BLOCK_NONE) {
+    if (b == vir::BLOCK_NONE) {
         failed = true;
         return b;
     }
@@ -126,12 +126,12 @@ uint32_t Editor::append(vir::Insn y, uint32_t location)
     vir::Block *k = nullptr;
     uint32_t v = f->insn_count;
 
-    if (open == VIR_BLOCK_NONE || v >= VIR_MAX_INS) {
+    if (open == vir::BLOCK_NONE || v >= vir::MAX_INS) {
         failed = true;
         return 0;
     }
     k = &f->blocks[open];
-    if (y.op == vir::Op::Bparam && k->parameter_count == VIR_MAX_BPARAM) {
+    if (y.op == vir::Op::Bparam && k->parameter_count == vir::MAX_BPARAM) {
         failed = true;
         return 0;
     }
@@ -149,7 +149,7 @@ uint32_t Editor::append(vir::Insn y, uint32_t location)
     if (location != EDIT_NO_LOCATION &&
         (!f->location_count ||
          f->locations[f->location_count - 1].source_location != location)) {
-        if (f->location_count >= VIR_MAX_LOC) {
+        if (f->location_count >= vir::MAX_LOC) {
             failed = true;
             return v;
         }
@@ -256,7 +256,7 @@ bool Editor::dominators_kept() const
     if (edges_changed || old_terminator || !(f->valid & vir::VirValidDom))
         return false;
     for (uint32_t b = 1; b < f->block_count; b++)
-        if (f->blocks[b].immediate_dominator != VIR_BLOCK_NONE &&
+        if (f->blocks[b].immediate_dominator != vir::BLOCK_NONE &&
             f->blocks[b].immediate_dominator > b)
             return false;
     return true;
@@ -362,7 +362,7 @@ void Editor::debug_values_move()
         if (!end) {
             /* (a copy elsewhere carries a copy: cloned code assigns the variable too, and the
                original's block may go) */
-            if (q < old_insn_count && anchor[q] != VIR_BLOCK_NONE) {
+            if (q < old_insn_count && anchor[q] != vir::BLOCK_NONE) {
                 vir::DebugValue copy = d;
 
                 copy.before = anchor[q];
@@ -373,7 +373,7 @@ void Editor::debug_values_move()
         const vir::Block &k = f->blocks[restart[2]];
         uint32_t k_end = k.first + k.insn_count;
         auto here = [&](uint32_t x) {
-            return anchor[x] != VIR_BLOCK_NONE && anchor[x] >= k.first &&
+            return anchor[x] != vir::BLOCK_NONE && anchor[x] >= k.first &&
                    anchor[x] < k_end;
         };
 

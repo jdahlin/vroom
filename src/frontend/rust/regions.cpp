@@ -3,8 +3,17 @@
  * those of what it is a part of, and what a use of one type as another asks of
  * them.
  */
-#include "regions.h"
+module;
+
+#include <stdint.h>
 #include <utility>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -3181,3 +3190,5 @@ void RegionTable::dropped(const RegionType &of, OwnedArray<uint32_t> &out,
 }
 
 } // namespace rust
+
+} // extern "C++"

@@ -1,12 +1,21 @@
 /* Demoting symbols to local, and the __start_X/__stop_X symbols. */
+module;
 
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "ld-internal.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
-VPRIV void symbols_demote(void *arg, size_t i)
+void symbols_demote(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
     ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order[i]];
@@ -19,14 +28,14 @@ VPRIV void symbols_demote(void *arg, size_t i)
     }
 }
 
-VPRIV void global_symbol_finish_task(void *arg, size_t i)
+void global_symbol_finish_task(void *arg, size_t i)
 {
     ld::global_symbol_finish(arg, i);
 }
 
 /* lld addStartStopSymbols: a referenced, undefined __start_X/__stop_X is the
  * start/end of output section X (X a C identifier), protected, global */
-VPRIV void start_stop_symbols_define(ld::Context *ctx)
+void start_stop_symbols_define(ld::Context *ctx)
 {
     for (uint32_t i = 0; i < ctx->symbols.order.size(); i++) {
         ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order[i]];
@@ -57,3 +66,5 @@ VPRIV void start_stop_symbols_define(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

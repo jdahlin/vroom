@@ -2,8 +2,21 @@
  * check-calls.cpp: what a path stands for, and calls
  * (reference.expressions.path, .call, .method-call; .names.preludes).
  */
-#include "checker.h"
-#include "macros.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string_view>
+#include <utility>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -1257,3 +1270,5 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
 }
 
 } // namespace rust
+
+} // extern "C++"

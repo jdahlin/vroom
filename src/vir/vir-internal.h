@@ -5,7 +5,7 @@
  * It holds the thread's context (struct vir_context: the arrays every function of the thread lives in,
  * and the constant table with its generation), and the few functions that cross a file (the
  * terminator of a block, successor lists, the constant table, unit allocation).  A shared function
- * is VPRIV (extern, every file compiles alone).  vir_context is per thread and not locked: a function and its context are
+ * is (extern, every file compiles alone).  vir_context is per thread and not locked: a function and its context are
  * used by one thread.  loops.c, register-allocation.c, register-allocation-check.c and register-allocation-print.c are separate translation units
  * (own statics) and include this too.
  */
@@ -43,7 +43,7 @@ struct Context {
     int block_current{}, location_current{};
     std::array<vir::DebugValue *, 2> debug_values{};
     int debug_value_current{};
-    /* the editor's, when debug values exist (D5a): per value, its copy (VIR_BLOCK_NONE none); per
+    /* the editor's, when debug values exist (D5a): per value, its copy (vir::BLOCK_NONE none); per
        debug value, 3 words: the old range of the block it was in when that block was restarted
        (start, end) and the block (all 0: not in a restarted block) */
     uint32_t *debug_anchor{}, *debug_restart{};
@@ -62,31 +62,31 @@ struct Context {
     vir::Context *inner{}; /* ContextScope's, kept for the next; or null */
 };
 
-VPRIV uint32_t block_terminator(
+uint32_t block_terminator(
     const vir::Function *f,
     uint32_t
         b); /* index of block b's terminator (its last real instruction), or 0 */
-VPRIV bool successors_build(
+bool successors_build(
     vir::Function *f, uint32_t *off,
     uint32_t *succ); /* successor lists; false if a target is out of range */
 /* the name of the first valid analysis of `which` that a fresh computation does not reproduce, or
    null; f is as it was */
-VPRIV const char *analyses_stale(vir::Function *f, uint32_t which);
+const char *analyses_stale(vir::Function *f, uint32_t which);
 /* 6.4: how operand pos of instruction ins (x) uses a pointer: an access or
  * comparison (SAFE), an exposure (SINK) or a value derived from it (FLOW:
  * *out, the derived value or the branch's block parameter) */
 enum { VirVerifyExposureSafe, VirVerifyExposureSink, VirVerifyExposureFlow };
-VPRIV int verify_exposure_use(vir::Function *f, const vir::Insn *x,
-                              uint32_t ins, uint32_t pos, uint32_t *out);
+int verify_exposure_use(vir::Function *f, const vir::Insn *x, uint32_t ins,
+                        uint32_t pos, uint32_t *out);
 /* the first debug value at or after instruction q (D5a: sorted by before) */
-VPRIV uint32_t debug_value_first(const vir::Function *f, uint32_t q);
-VPRIV void constant_table_rebuild(vir::Function *f);
-VPRIV uint32_t constant_find(const vir::Context *x, const vir::Function *f,
-                             vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
-                             uint32_t c);
-VPRIV void constant_enter(vir::Context *x, const vir::Insn &k, uint32_t v);
-VPRIV const char *unit_string_copy(vir::Unit *u, const char *s,
-                                   size_t n); /* a copy owned by the unit */
+uint32_t debug_value_first(const vir::Function *f, uint32_t q);
+void constant_table_rebuild(vir::Function *f);
+uint32_t constant_find(const vir::Context *x, const vir::Function *f,
+                       vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
+                       uint32_t c);
+void constant_enter(vir::Context *x, const vir::Insn &k, uint32_t v);
+const char *unit_string_copy(vir::Unit *u, const char *s,
+                             size_t n); /* a copy owned by the unit */
 
 /* a printf into a vbuffer, and a one-line error for the verifier and the parser */
 #define VIR_FORMAT_PRINTF VFORMAT(2, 3)

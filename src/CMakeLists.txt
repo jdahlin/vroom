@@ -10,7 +10,7 @@
 # Targets: vcc (every tool, the default), vbuild, vccrt,
 # builtin-registrations, clang-builtin-reader-check, compile-commands,
 # vcc-cxx-check, fuzz, fuzz-regress, fuzz-diff.
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.28) # (3.28: C++ modules)
 if(CMAKE_HOST_WIN32)
   include(msvc-environment.cmake) # cl's developer environment, so no developer prompt is needed
   project(vcc LANGUAGES C CXX)
@@ -24,11 +24,19 @@ else()
   if(NOT DEFINED CMAKE_CXX_COMPILER AND NOT DEFINED ENV{CXX})
     set(CMAKE_CXX_COMPILER clang++)
   endif()
+  # v++ scans for C++ modules itself (built by v++: self-hosting)
+  if("${CMAKE_CXX_COMPILER}" MATCHES "/v\\+\\+$")
+    set(CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS "${CMAKE_CXX_COMPILER}" CACHE FILEPATH "The module scanner")
+  endif()
   project(vcc LANGUAGES C CXX ASM)
   # vcc links with the C driver and no C++ library, as the Makefile does
   set(CMAKE_CXX_IMPLICIT_LINK_LIBRARIES "")
   set(CMAKE_CXX_IMPLICIT_LINK_DIRECTORIES "")
 endif()
+
+# CMake 4.5 gives every target that scans for modules the C++ library's, built with the target's own flags; none here
+# imports it.  (Empty: there is none.)
+set(CMAKE_CXX_STDLIB_MODULES_JSON "")
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   set(vcc_clang ON)
@@ -36,6 +44,9 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR MSVC)
   set(vcc_clang OFF)
 else()
   message(FATAL_ERROR "vcc builds with clang, g++ or cl; got ${CMAKE_CXX_COMPILER_ID}")
+endif()
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 15)
+  message(FATAL_ERROR "vcc needs GCC 15 or later (an earlier one miscompiles C++ modules); got ${CMAKE_CXX_COMPILER_VERSION}")
 endif()
 
 # ---- options ----
@@ -113,7 +124,7 @@ include(cmake/tools.cmake)
 include(cmake/virprove.cmake)
 include(cmake/runtime.cmake)
 
-set(vcc_all ${libvcc_dep} ${vccrt_msvc_dep} compile-commands ${vtest_dep} v++ vlink vasm virtest viralloc task-test process-test ${seh_handler_test_dep} pp-cxx-token-test lex-tokens-release-test command-lines-test windows-arm64-image-test ${link_time_test_dep} sema2-model-test)
+set(vcc_all ${libvcc_dep} ${vccrt_msvc_dep} compile-commands ${vtest_dep} v++ vlink vasm virtest viralloc task-test process-test ${seh_handler_test_dep} pp-cxx-token-test lex-tokens-release-test command-lines-test windows-arm64-image-test ${link_time_test_dep} sema-model-test)
 if(NOT MSVC)
   list(APPEND vcc_all lextest)
 endif()

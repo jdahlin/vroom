@@ -14,10 +14,17 @@
  * built as VIR, where anything but the address of a plain load counts as a write.  Nodes of functions
  * never emitted count too: that only errs towards "written".
  */
-#include "codegen-internal.h"
-#include "codegen/gen.h"
-#include "common/span.h"
-#include "vir/vir.h"
+module;
+
+#include <stdint.h>
+#include <stdlib.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -105,8 +112,8 @@ void Scan::function(vir::Function *f) const
             const vir::Insn &from = f->insns[*o];
 
             if (from.op == vir::Op::Symaddr && !(reads && *o == in.a) &&
-                CODEGEN_REFERENCE_KIND(from.a) == CodegenReferenceSymbol)
-                symbol(CODEGEN_REFERENCE_INDEX(from.a));
+                reference_kind(from.a) == CodegenReferenceSymbol)
+                symbol(reference_index(from.a));
         }
     }
 }
@@ -114,15 +121,14 @@ void Scan::function(vir::Function *f) const
 /* a scalar variable whose initial value the simplifier can give */
 bool is_plain_scalar(cc::Unit *c, const SymbolInfo &y)
 {
-    const uint32_t kind = KIND(c, y.type);
+    const uint32_t kind = ast_type_kind(c, y.type);
 
     return y.kind == cc::AstSymbolVariable &&
            !(y.flags & (cc::AstSymbolFlagThread | cc::AstSymbolFlagWeak |
                         cc::AstSymbolFlagLinkonce)) &&
            !y.attributes->section && !y.attributes->alias &&
-           !(AST_QUALIFIED_TYPE_QUALIFIERS(y.type) &
-             cc::AstQualifierVolatile) &&
-           !(T(c, y.type)->flags & cc::AstTypeFlagAtomic) &&
+           !(cc::ast_type_qualifiers(y.type) & cc::AstQualifierVolatile) &&
+           !(ast_type(c, y.type)->flags & cc::AstTypeFlagAtomic) &&
            (codegen_type_is_integer(c, y.type) ||
             codegen_type_is_pointer(c, y.type) || kind == cc::AstTypeFloat ||
             kind == cc::AstTypeDouble) &&
@@ -148,13 +154,13 @@ bool is_constant(cc::Unit *c, uint32_t s)
 
     return y.body && !y.raw && !c->from_ast_builder && is_plain_scalar(c, y) &&
            !codegen_symbol_is_local_variable(c, s) &&
-           (AST_QUALIFIED_TYPE_QUALIFIERS(y.type) & cc::AstQualifierConst);
+           (cc::ast_type_qualifiers(y.type) & cc::AstQualifierConst);
 }
 
 } // namespace
 
 /* per symbol, whether its loads are its initial value; null: none is (or no memory) */
-VPRIV uint8_t *codegen_unwritten_statics(cc::Unit *c, const uint8_t *reached)
+uint8_t *codegen_unwritten_statics(cc::Unit *c, const uint8_t *reached)
 {
     const uint32_t count = codegen_symbol_count(c);
     uint32_t candidates = 0;
@@ -186,9 +192,8 @@ VPRIV uint8_t *codegen_unwritten_statics(cc::Unit *c, const uint8_t *reached)
         if (y.raw)
             for (const cc::RawRelocation &r :
                  common::vspan(y.raw->relocations, y.raw->relocation_count))
-                if (CODEGEN_REFERENCE_KIND(r.reference) ==
-                    CodegenReferenceSymbol)
-                    scan.symbol(CODEGEN_REFERENCE_INDEX(r.reference));
+                if (reference_kind(r.reference) == CodegenReferenceSymbol)
+                    scan.symbol(reference_index(r.reference));
     }
     /* now the opposite (the first declaration, canonical, has the lowest number) */
     for (uint32_t s = count; s-- > 1;)
@@ -200,3 +205,5 @@ VPRIV uint8_t *codegen_unwritten_statics(cc::Unit *c, const uint8_t *reached)
 }
 
 } // namespace codegen
+
+} // extern "C++"

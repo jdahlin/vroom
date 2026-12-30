@@ -18,6 +18,7 @@
 #include "collector.h"
 #include "directive.h"
 #include "host-cpu.h"
+#include "port/tree.h"
 #include <host/posix.h>
 #include <algorithm>
 #include <array>
@@ -432,7 +433,7 @@ void collect_cxx_run(const Host &h, const Options &o, Collected *out)
 Suite cxx_run_suite = {
     .name = "cxx-run",
     .covers = "src/codegen src/frontend/cplusplus "
-              "src/frontend/cplusplus/parser src/frontend/cplusplus/sema2",
+              "src/frontend/cplusplus/parser src/frontend/cplusplus/sema",
     .about = "the C++ front end's programs "
              "(src/test/cxx/run), built and run natively",
     .collect = collect_cxx_run,
@@ -585,6 +586,155 @@ Suite eh_suite = {.name = "eh",
                   .native_c = true};
 SuiteRegistration eh_registration(&eh_suite);
 
+/* the module that a unit's module-declaration names, M or M:part (null: none); a unit that begins with the
+   global module fragment has it after that */
+char *module_declared(const char *source)
+{
+    for (const char *line = source; line && *line;) {
+        const char *end = strchr(line, '\n');
+        const char *at = line;
+        if (!strncmp(at, "export ", 7))
+            at += 7;
+        const char *semicolon = strchr(at, ';');
+        if (!strncmp(at, "module ", 7) && at[7] != ':' && semicolon)
+            return text_format("%.*s", static_cast<int>(semicolon - at - 7),
+                               at + 7);
+        if (!end)
+            break;
+        line = end + 1;
+    }
+    return nullptr;
+}
+
+/* src/test/cxx/modules/NAME: a program of module units and the units that import them, compiled in the order of
+   their names: the .cppm files (1-NAME.cppm, ...) with -fmodule-output, then the .cpp ones, each finding the module
+   files of those before it with -fprebuilt-module-path */
+void collect_cxx_modules(const Host &h, const Options &o, Collected *out)
+{
+    Collector collector;
+    char *dir = text_format("%s/src/test/cxx/modules", h.source_root);
+    const char *scratch = o.out_directory;
+    if (!scratch)
+        scratch = text_format("%s/build/vtest-generated", h.source_root);
+    common::vector<char *> tests;
+    const std::array<const char *, 1> mains = {"main.cpp"};
+    files_below(dir, mains.data(), 1, &tests);
+    for (char *file : tests) {
+        char *name = text_dup(file);
+        name[strlen(name) - strlen("/main.cpp")] = 0;
+        char *files = text_format("%s/modules%s/%s", scratch, o.level, name);
+        port::tree_make(files);
+        Test &test =
+            collector.test(name).source(text_format("%s/%s", dir, file));
+        for (const char *suffix : {".cppm", ".cpp"}) {
+            char *units = text_format("%s/%s", dir, name);
+            char **names = nullptr;
+            int n = directory_names(units, suffix, &names);
+            for (int i = 0; i < n; i++) {
+                char *path = text_format("%s/%s", units, names[i]);
+                size_t length = 0;
+                char *source = file_text(path, &length);
+                common::vector<char *> flags;
+                common_flags(h, o, false, &flags);
+                for (char *f : o.vflags)
+                    flags.push_back(text_dup(f));
+                line_words(source, "modules-flags", &flags);
+                flags.push_back(
+                    text_format("-fprebuilt-module-path=%s", files));
+                char *module = module_declared(source);
+                if (module && !strcmp(suffix, ".cppm")) {
+                    flags.push_back(text_dup("-xc++-module"));
+                    if (char *colon = strchr(module, ':'))
+                        *colon = '-';
+                    flags.push_back(text_format("-fmodule-output=%s/%s.pcm",
+                                                files, module));
+                }
+                flags.push_back(path);
+                test.compile(flags);
+            }
+        }
+        test.with_runtime().with_cxx_runtime();
+    }
+    collector_cases("cxx-modules", collector, h, o, out);
+}
+
+Suite cxx_modules_suite = {
+    .name = "cxx-modules",
+    .covers = "src/frontend/cplusplus src/driver/module-interface.cpp "
+              "src/test/cxx/modules",
+    .about = "programs of C++20 module units "
+             "(src/test/cxx/modules), built and run natively",
+    .collect = collect_cxx_modules,
+    .native_c = true};
+SuiteRegistration cxx_modules_registration(&cxx_modules_suite);
+
+/* src/test/cxx/modules-refused/NAME: what importing refuses: the .cppm files' module files are written, in the order
+   of their names, without a word, and main.cpp's diagnostics are main.cpp.stderr.  A `modules-flags` line of
+   main.cpp adds options, which may name a module file that is checked in (a damaged one) */
+void collect_cxx_modules_refused(const Host &h, const Options &o,
+                                 Collected *out)
+{
+    Collector collector;
+    char *dir = text_format("%s/src/test/cxx/modules-refused", h.source_root);
+    const char *scratch = o.out_directory;
+    if (!scratch)
+        scratch = text_format("%s/build/vtest-generated", h.source_root);
+    common::vector<char *> tests;
+    const std::array<const char *, 1> mains = {"main.cpp"};
+    files_below(dir, mains.data(), 1, &tests);
+    for (char *file : tests) {
+        char *name = text_dup(file);
+        name[strlen(name) - strlen("/main.cpp")] = 0;
+        char *units = text_format("%s/%s", dir, name);
+        char *files = text_format("%s/modules-refused/%s", scratch, name);
+        port::tree_make(files);
+        char *path = text_format("-fprebuilt-module-path=%s", files);
+        Test &test = collector.test(name)
+                         .source(text_format("%s/main.cpp", units))
+                         .directory(units);
+        char **names = nullptr;
+        int n = directory_names(units, ".cppm", &names);
+        for (int i = 0; i < n; i++) {
+            size_t length = 0;
+            char *module = module_declared(
+                file_text(text_format("%s/%s", units, names[i]), &length));
+            if (!module)
+                continue;
+            if (char *colon = strchr(module, ':'))
+                *colon = '-';
+            test.probe({.argv = {"v++", "-std=c++20", "-nostdinc", "-x",
+                                 "c++-module", "--precompile"},
+                        .expectation = "",
+                        .checks = check_silent});
+            test.probe_argument(path);
+            test.probe_argument(names[i]);
+            test.probe_argument("-o");
+            test.probe_argument(text_format("%s/%s.pcm", files, module));
+        }
+        test.probe({.argv = {"v++", "-std=c++20", "-nostdinc", "-fsyntax-only"},
+                    .expectation = text_format("%s/main.cpp.stderr", units),
+                    .checks = check_exit_matches_errors});
+        test.probe_argument(path);
+        size_t length = 0;
+        common::vector<char *> flags;
+        line_words(file_text(text_format("%s/main.cpp", units), &length),
+                   "modules-flags", &flags);
+        for (char *flag : flags)
+            test.probe_argument(flag);
+        test.probe_argument("main.cpp");
+    }
+    collector_cases("cxx-modules-refused", collector, h, o, out);
+}
+
+Suite cxx_modules_refused_suite = {
+    .name = "cxx-modules-refused",
+    .covers = "src/frontend/cplusplus src/test/cxx/modules-refused",
+    .about = "the diagnostics of units that import modules "
+             "(src/test/cxx/modules-refused)",
+    .collect = collect_cxx_modules_refused,
+    .snapshot = true};
+SuiteRegistration cxx_modules_refused_registration(&cxx_modules_refused_suite);
+
 struct AbiContext {
     const Host *h;
     const Options *o;
@@ -672,13 +822,13 @@ void collect_cxx_abi(const Host &h, const Options &o, Collected *out)
     collector_cases("cxx-abi", collector, h, o, out);
 }
 
-Suite cxx_abi_suite = {
-    .name = "cxx-abi",
-    .covers = "src/frontend/cplusplus src/frontend/cplusplus/sema2",
-    .about = "C++ calling-convention tests "
-             "(src/test/cxx/abi), caller and callee by vcc",
-    .collect = collect_cxx_abi,
-    .native_c = true};
+Suite cxx_abi_suite = {.name = "cxx-abi",
+                       .covers =
+                           "src/frontend/cplusplus src/frontend/cplusplus/sema",
+                       .about = "C++ calling-convention tests "
+                                "(src/test/cxx/abi), caller and callee by vcc",
+                       .collect = collect_cxx_abi,
+                       .native_c = true};
 SuiteRegistration cxx_abi_registration(&cxx_abi_suite);
 
 } // namespace

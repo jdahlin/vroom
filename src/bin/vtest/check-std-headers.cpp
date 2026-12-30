@@ -30,8 +30,8 @@ constexpr std::array<const char *, 6> exempt = {
     "src/runtime/",    "src/tools/clang-builtins/",
     "src/bin/vbuild/", "src/bin/virprove/"};
 
-constexpr std::array<const char *, 5> suffixes = {".c", ".cpp", ".h", ".hpp",
-                                                  ".inc"};
+constexpr std::array<const char *, 6> suffixes = {".c", ".cpp", ".cppm",
+                                                  ".h", ".hpp", ".inc"};
 
 constexpr std::array<const char *, 3> builtin_wrappers = {
     "src/include/port/cpu.h", "src/include/host-posix/host/cpu.h",

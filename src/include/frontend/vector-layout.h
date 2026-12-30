@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-static inline uint32_t vector_alignment(uint32_t size, bool uncapped)
+inline uint32_t vector_alignment(uint32_t size, bool uncapped)
 {
     if (size > 16 && !uncapped)
         return 16;
@@ -20,7 +20,7 @@ static inline uint32_t vector_alignment(uint32_t size, bool uncapped)
 /* clang's rule for vector_size(size) of an element of element_size bytes:
    the element is an integer or floating-point type (not bool, the caller
    checks), the size a multiple of the element's */
-static inline bool vector_size_fits(uint64_t size, uint64_t element_size)
+inline bool vector_size_fits(uint64_t size, uint64_t element_size)
 {
     return element_size && element_size <= size && size % element_size == 0;
 }

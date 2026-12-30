@@ -70,7 +70,7 @@ void reset()
     types[AstTypeLongLong].size=8; types[AstTypeInt128].size=16;
     types[AstTypeKindCount]=Ctype{.kind=AstTypeInt,.size=4,.flags=AstTypeFlagAtomic,.canon=AstTypeKindCount};
     types[AstTypeKindCount+1]=Ctype{.kind=AstTypeInt,.size=4,.n=24,.canon=AstTypeKindCount+1};
-    for(unsigned s=1;s<5;s++) symbols[s]=Sym{.kind=AstSymbolVariable,.sc=AstStorageAuto,.depth=1,.ty=AST_QUALIFIED_TYPE(AstTypeInt,0),.attrs=s};
+    for(unsigned s=1;s<5;s++) symbols[s]=Sym{.kind=AstSymbolVariable,.sc=AstStorageAuto,.depth=1,.ty=cc::ast_qualified_type(AstTypeInt,0),.attrs=s};
     options=Options{.opt=1};
     context=Unit{}; context.o=&options; context.types.ty=types.data(); context.syms=symbols.data(); context.nodes=nodes.data(); context.attr=attributes.data();
     /* CodegenUnit holds std::atomic counters: cleared, not assigned */
@@ -89,7 +89,7 @@ unsigned recipe(unsigned initializer, unsigned budget)
     return em_unused_init(&state,&decl,3,budget);
 }
 } // namespace
-#define INT AST_QUALIFIED_TYPE(AstTypeInt,0)
+#define INT cc::ast_qualified_type(AstTypeInt,0)
 int test_main()
 {
     reset();
@@ -112,13 +112,13 @@ int test_main()
     unsigned call=make(AstNodeCall,0,0,0,0,INT);
     unsigned unknown=make(AstNodeKindCount,0,0,0,0,INT);
     assert(recipe(call,64)==EmUnusedEval && recipe(unknown,64)==EmUnusedEval);
-    unsigned fp=make(AstNodeFloatNumber,0,0,0,0,AST_QUALIFIED_TYPE(AstTypeDouble,0));
+    unsigned fp=make(AstNodeFloatNumber,0,0,0,0,cc::ast_qualified_type(AstTypeDouble,0));
     unsigned conversion=make(AstNodeCast,AstCastInteger,fp,0,0,INT);
     assert(recipe(fp,64)==EmUnusedKeep && recipe(conversion,64)==EmUnusedEval);
     const std::array<unsigned, 3> initforms={AstNodeInitializer,AstNodeZero,AstNodeString};
     for(unsigned int initform : initforms) assert(recipe(make(initform,0,0,0,0,INT),64)==EmUnusedKeep);
-    symbols[2].ty=AST_QUALIFIED_TYPE(AstTypeInt,AstQualifierVolatile); assert(recipe(source,64)==EmUnusedEval);
-    symbols[2].ty=AST_QUALIFIED_TYPE(AstTypeKindCount,0); assert(recipe(source,64)==EmUnusedEval);
+    symbols[2].ty=cc::ast_qualified_type(AstTypeInt,AstQualifierVolatile); assert(recipe(source,64)==EmUnusedEval);
+    symbols[2].ty=cc::ast_qualified_type(AstTypeKindCount,0); assert(recipe(source,64)==EmUnusedEval);
     symbols[2].ty=INT; attributes[2].asmname=1; assert(recipe(source,64)==EmUnusedEval);
     attributes[2].asmname=0; symbols[2].sc=AstStorageStatic; assert(recipe(source,64)==EmUnusedEval);
     symbols[2].sc=AstStorageAuto;
@@ -135,8 +135,8 @@ int test_main()
     const std::array<unsigned, 3> storage={AstStorageStatic,AstStorageExtern,AstStorageTypedef};
     for(unsigned int k : storage){symbols[1].sc=k;assert(recipe(literal,64)==EmUnusedKeep);}
     symbols[1].sc=AstStorageAuto;
-    const std::array<AstQualifiedType, 6> excluded={{AST_QUALIFIED_TYPE(AstTypeInt,AstQualifierVolatile),AST_QUALIFIED_TYPE(AstTypeKindCount,0),AST_QUALIFIED_TYPE(AstTypeKindCount+1,0),
-        AST_QUALIFIED_TYPE(AstTypeInt128,0),AST_QUALIFIED_TYPE(AstTypeDouble,0),AST_QUALIFIED_TYPE(AstTypePointer,0)}};
+    const std::array<AstQualifiedType, 6> excluded={{cc::ast_qualified_type(AstTypeInt,AstQualifierVolatile),cc::ast_qualified_type(AstTypeKindCount,0),cc::ast_qualified_type(AstTypeKindCount+1,0),
+        cc::ast_qualified_type(AstTypeInt128,0),cc::ast_qualified_type(AstTypeDouble,0),cc::ast_qualified_type(AstTypePointer,0)}};
     for(unsigned int k : excluded) {
         symbols[1].ty=k; assert(recipe(literal,64)==EmUnusedKeep);
     }

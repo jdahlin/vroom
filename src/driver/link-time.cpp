@@ -2,17 +2,23 @@
  * link-time.cpp: -flto (doc/PLAN-lto.md).  A unit's object has the words of the command line that made it, and the
  * link runs that job again with the unit in place of the source: every option means what it meant.
  */
-#include <algorithm>
-#include <string_view>
+module;
 
-#include "driver-internal.h"
-#include "codegen/emit.h"
-#include "codegen/link-unit.h"
-#include "common/hash.h"
-#include "common/hash-table.h"
-#include "driver/link-time.h"
-#include "port/fd.h"
-#include "port/task.h"
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <string_view>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -219,8 +225,8 @@ void unit_compile(void *arg, size_t i)
 
 } // namespace
 
-VPRIV void link_command_make(const Job *job, const Environment *env,
-                             common::Buffer *out)
+void link_command_make(const Job *job, const Environment *env,
+                       common::Buffer *out)
 {
     /* (nothing else in the object depends on where it was compiled) */
     if (job->debug && env->cwd)
@@ -246,7 +252,7 @@ VPRIV void link_command_make(const Job *job, const Environment *env,
 
 /* the words but the source's name, where headers are, macros, warnings and the language's edition: two units may differ
    in those, and one be C and the other C++, and still take each other's functions */
-VPRIV uint64_t link_options_hash(const Job *job)
+uint64_t link_options_hash(const Job *job)
 {
     uint64_t hash = common::fnv1a_seed;
     for (int i = 1; i < job->pp_options.argc; i++) {
@@ -273,7 +279,7 @@ VPRIV uint64_t link_options_hash(const Job *job)
     return common::hash_combine(hash, job->rust != 0);
 }
 
-VPRIV void link_time_job_set(Job *job)
+void link_time_job_set(Job *job)
 {
     job->stdin_src = "";
     job->stdin_len = 0;
@@ -286,8 +292,8 @@ VPRIV void link_time_job_set(Job *job)
     job->include_macros_text.n = 0;
 }
 
-VPRIV int job_compile_link_unit(const Job *job, pp::Context *p,
-                                const Environment *env, const cc::Options *co)
+int job_compile_link_unit(const Job *job, pp::Context *p,
+                          const Environment *env, const cc::Options *co)
 {
     cc::Unit *unit = nullptr;
     int failed = 1;
@@ -322,3 +328,5 @@ bool link_units_compile(ld::LinkUnit *units, uint32_t count, FILE *err)
 }
 
 } // namespace driver
+
+} // extern "C++"

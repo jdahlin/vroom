@@ -432,6 +432,11 @@ int main(int argc, char **argv)
         return run_batch_command(argc, argv);
 
     driver::Environment e = {.outfd = 1, .errfd = 2};
+    if (int first = driver::module_scan_command(argc, argv)) {
+        e.module_scan = true;
+        cplusplus::process_ends_after_job = true;
+        return driver::job_run(argc - first, argv + first, &e);
+    }
     /* before asking whether to link: a -c may be in a response file */
     common::Owned<common::BlockArena<>> response_words;
     port::response_files_expand(&argc, &argv, port::CURRENT_DIR,

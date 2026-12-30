@@ -3,11 +3,20 @@
  * (frontend/c/ast-builder.h): the C++ and the Rust front end's entries
  * (codegen/emit.h).
  */
-#include "codegen-internal.h"
-#include "codegen/gen.h"
-#include "codegen/link-unit.h"
-#include "common/record-stream.h"
-#include "frontend/c/ast-builder.h"
+module;
+
+#include <setjmp.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/fail.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
 
 namespace codegen
 {
@@ -95,3 +104,5 @@ gen::PrebuiltFunctions *codegen_prebuilt_functions(cc::Unit *c,
 }
 
 } // namespace codegen
+
+} // extern "C++"

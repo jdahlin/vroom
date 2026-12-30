@@ -1,0 +1,4 @@
+main.cpp:3:11: error: error in loading module 'cut' from prebuilt module path [module.import]
+    3 | import cut;
+      |           ^
+1 error generated.

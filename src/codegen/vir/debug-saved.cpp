@@ -7,10 +7,24 @@
  * The words of a function (PrebuiltFunctions::debug_state): how many of each there are, then the inlined calls, the
  * locations inside them, the variables, the blocks and the statements.
  */
-#include "../codegen-internal.h"
-#include "codegen/gen.h"
-#include "vir/edit.h"
-#include "debug-saved.h"
+module;
+
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -46,7 +60,7 @@ DebugInlineLocation location_at(const uint32_t *state, uint32_t k)
 
 } // namespace
 
-VPRIV void debug_function_save(CodegenContext *e, uint32_t function)
+void debug_function_save(CodegenContext *e, uint32_t function)
 {
     if (!e->unit->options->debug)
         return;
@@ -79,7 +93,7 @@ VPRIV void debug_function_save(CodegenContext *e, uint32_t function)
     e->compile_context->prebuilt_functions->debug_state_set(function, words);
 }
 
-VPRIV bool debug_function_load(CodegenContext *e, uint32_t function)
+bool debug_function_load(CodegenContext *e, uint32_t function)
 {
     const uint32_t *state =
         e->compile_context->prebuilt_functions->debug_state(function);
@@ -115,8 +129,8 @@ VPRIV bool debug_function_load(CodegenContext *e, uint32_t function)
     return true;
 }
 
-VPRIV void debug_saved_locations_append(const cc::Unit *c,
-                                        common::vector<uint32_t> *out)
+void debug_saved_locations_append(const cc::Unit *c,
+                                  common::vector<uint32_t> *out)
 {
     const gen::PrebuiltFunctions *functions = c->prebuilt_functions;
     if (!functions)
@@ -162,10 +176,9 @@ uint32_t DebugCopy::location(uint32_t of_callee)
         return call;
     uint32_t place = of_callee == vir::EDIT_NO_LOCATION ? 0 : of_callee;
     uint32_t inside = node;
-    const uint32_t k = of_callee & ~CODEGEN_DEBUG_INLINE_LOCATION;
-    if ((of_callee & CODEGEN_DEBUG_INLINE_LOCATION) ==
-            CODEGEN_DEBUG_INLINE_LOCATION &&
-        saved && k < saved[Locations]) {
+    const uint32_t k = of_callee & ~debug_inline_location;
+    if ((of_callee & debug_inline_location) == debug_inline_location && saved &&
+        k < saved[Locations]) {
         const DebugInlineLocation at = location_at(saved, k);
         place = at.location;
         inside += at.inline_call;
@@ -180,3 +193,5 @@ uint32_t DebugCopy::location(uint32_t of_callee)
 }
 
 } // namespace codegen
+
+} // extern "C++"

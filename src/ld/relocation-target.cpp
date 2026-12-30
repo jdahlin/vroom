@@ -1,15 +1,26 @@
 /* Where a relocation points: the target symbol or section, merge-aware, before and after final addresses. */
+module;
 
-#include "ld-internal.h"
+#include <optional>
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
 /* ---------------- relocation targets ---------------- */
 
-VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
-                                  uint32_t symidx, int64_t addend,
-                                  ld::RelocationTarget *t)
+void relocation_target_find(ld::Context *ctx, const ld::Object *o,
+                            uint32_t symidx, int64_t addend,
+                            ld::RelocationTarget *t)
 {
     t->is_undefined = t->discarded = false;
     if (symidx >= o->first_global_index) {
@@ -92,8 +103,8 @@ VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
    it refers to was dropped, without the addend, so that no debugger takes it for
    something at a low address.  A 0 would end the lists of .debug_loc and
    .debug_ranges */
-VPRIV std::optional<uint64_t>
-dropped_target_value(const ld::InputSection *is, const ld::RelocationTarget &t)
+std::optional<uint64_t> dropped_target_value(const ld::InputSection *is,
+                                             const ld::RelocationTarget &t)
 {
     if ((is->flags & ld::ShfAlloc) || !(t.discarded || t.is_undefined) ||
         strncmp(is->name, ".debug", 6) != 0)
@@ -141,7 +152,7 @@ static void global_symbol_final_address_set(void *arg, size_t g)
             ld::global_symbol_address(ctx, static_cast<uint32_t>(g));
     }
 }
-VPRIV void final_addresses_compute(ld::Context *ctx)
+void final_addresses_compute(ld::Context *ctx)
 {
     ctx->relocations.final_section_addresses = static_cast<uint64_t *>(
         ld::region_alloc(static_cast<size_t>(ctx->inputs.sections.size()) *
@@ -153,3 +164,5 @@ VPRIV void final_addresses_compute(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

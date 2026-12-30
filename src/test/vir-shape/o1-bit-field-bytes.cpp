@@ -1,4 +1,4 @@
-// A bit-field is read and written in the bytes its bits are in (sema2's lowering, bit_field_place).
+// A bit-field is read and written in the bytes its bits are in (sema's lowering, bit_field_place).
 // Why: the bytes after them are another memory location ([intro.memory]/3), which another thread
 // may write; and a run of bit-fields that is an integer's size is one access, not two.
 // ROW: none

@@ -16,7 +16,15 @@
  *         gnu-offsetof-member-designator . identifier
  *         gnu-offsetof-member-designator [ expression ]
  */
-#include "../../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -59,3 +67,5 @@ NodeIndex Parser::gnu_offsetof_expression()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -54,7 +54,7 @@ inline uint32_t hoist_access_bytes(const vir::Function *f, const vir::Insn *in)
     if (in->op == vir::Op::Store)
         t = f->insns[in->b].type;
     if (t == vir::Type::I32 || t == vir::Type::I64)
-        return 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+        return 1u << vir::insn_width_log2(in->flags);
     return vir::type_size(t);
 }
 
@@ -197,13 +197,13 @@ inline bool hoist_chain(const LoopAccesses *hoist, uint32_t v,
 
 /* marks the blocks of the loop that every round runs, to its end or out of the loop; the exit of block
    `without` not counted (the header's, of a loop whose test is about to go to its bottom;
-   VIR_BLOCK_NONE: none).  *inner_cycle: a cycle in the loop that is not its own */
+   vir::BLOCK_NONE: none).  *inner_cycle: a cycle in the loop that is not its own */
 inline bool hoist_runs_mark(LoopAccesses *hoist, uint32_t header,
                             uint32_t count, uint32_t without,
                             bool *inner_cycle_found)
 {
     vir::Function *f = hoist->f;
-    uint32_t ncd = VIR_BLOCK_NONE;
+    uint32_t ncd = vir::BLOCK_NONE;
     bool inner_cycle = false;
 
     /* the blocks that dominate every block with a back edge, an exit edge or no successor: the
@@ -229,7 +229,7 @@ inline bool hoist_runs_mark(LoopAccesses *hoist, uint32_t header,
         }
         if (!leaves && successors)
             continue;
-        if (ncd == VIR_BLOCK_NONE) {
+        if (ncd == vir::BLOCK_NONE) {
             ncd = b;
             continue;
         }
@@ -241,7 +241,7 @@ inline bool hoist_runs_mark(LoopAccesses *hoist, uint32_t header,
             }
         }
     }
-    if (ncd == VIR_BLOCK_NONE)
+    if (ncd == vir::BLOCK_NONE)
         return false;
     for (uint32_t x = ncd;; x = f->blocks[x].immediate_dominator) {
         hoist->runs[x] = hoist->stamp;

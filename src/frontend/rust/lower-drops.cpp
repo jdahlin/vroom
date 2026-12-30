@@ -11,8 +11,20 @@
  * known before it is scheduled (plan_moves).  Each such place has a flag in
  * memory, set while the value is there; a place without one is always whole.
  */
-#include "flow.h"
-#include "lower.h"
+module;
+
+#include <algorithm>
+#include <stddef.h>
+#include <stdint.h>
+#include "common/fail.h"
+
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -965,3 +977,5 @@ void CrateLowering::make_drop(Type *of)
 }
 
 } // namespace rust
+
+} // extern "C++"

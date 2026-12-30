@@ -6,21 +6,24 @@
  * archive members by it.  It may name more than the code will (a function that is inlined everywhere): the link
  * goes by the code in the end (ld/link-units.cpp).
  */
-#include "codegen/link-unit.h"
+module;
 
 #include <algorithm>
+#include <array>
+#include <string_view>
+#include <setjmp.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-#include "codegen-internal.h"
-#include "vir/builder.h"
-#include "codegen/emit.h"
-#include "codegen/gen.h"
-#include "common/hash.h"
-#include "common/record-stream.h"
-#include "common/scoped-cleanup.h"
-#include "common/zero-squeeze.h"
-#include "frontend/c/ast-builder.h"
-#include "vir/vir.h"
+module codegen;
+
+import :internal;
+import :builder;
+
+extern "C++" {
 
 namespace codegen
 {
@@ -113,8 +116,7 @@ void places_write(const cc::Unit *c, common::Buffer *out)
         const char *name = nullptr;
         uint32_t length = 0, line = 0, column = 0;
         if (location == last ||
-            (location & CODEGEN_DEBUG_INLINE_LOCATION) ==
-                CODEGEN_DEBUG_INLINE_LOCATION ||
+            (location & debug_inline_location) == debug_inline_location ||
             !location_describe(c, location, &name, &length, &line, &column))
             continue;
         last = location;
@@ -218,12 +220,12 @@ class LinkSymbols
     }
     void reference(uint32_t of)
     {
-        switch (CODEGEN_REFERENCE_KIND(of)) {
+        switch (reference_kind(of)) {
         case CodegenReferenceSymbol:
         case CodegenReferenceTlsLe:
         case CodegenReferenceTlsOffset:
         case CodegenReferenceTlsGd:
-            refer(CODEGEN_REFERENCE_INDEX(of));
+            refer(reference_index(of));
             break;
         default:
             break;
@@ -408,8 +410,7 @@ void LinkSymbols::print(common::Buffer *out)
 
 } // namespace
 
-VPRIV bool codegen_functions_save(CodegenContext *e,
-                                  common::vector<uint8_t> *in_data)
+bool codegen_functions_save(CodegenContext *e, common::vector<uint8_t> *in_data)
 {
     LinkSymbols symbols(e->compile_context, e);
     in_data->resize(codegen_symbol_count(e->compile_context) + 1);
@@ -418,7 +419,7 @@ VPRIV bool codegen_functions_save(CodegenContext *e,
     return symbols.is_saved;
 }
 
-VPRIV void codegen_symbols_reached(cc::Unit *c, common::vector<uint8_t> *out)
+void codegen_symbols_reached(cc::Unit *c, common::vector<uint8_t> *out)
 {
     LinkSymbols symbols(c);
     symbols.find();
@@ -755,3 +756,5 @@ const char *LinkUnit::read(pp::Context *p, const cc::Options *o,
 }
 
 } // namespace codegen
+
+} // extern "C++"

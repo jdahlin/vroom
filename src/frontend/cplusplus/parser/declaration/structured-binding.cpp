@@ -38,7 +38,15 @@
  * lambda-expression ([expr.prim.lambda.capture]); /5's classes with
  * anonymous union members or virtual bases; C++26's constexpr.
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -122,3 +130,5 @@ NodeIndex Parser::structured_binding_identifiers()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

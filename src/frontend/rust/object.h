@@ -5,10 +5,6 @@
 #ifndef VCC_FRONTEND_RUST_OBJECT_H
 #define VCC_FRONTEND_RUST_OBJECT_H
 
-#include "codegen/gen.h"
-#include "frontend/c/ast-builder.h"
-#include "syntax.h"
-
 namespace rust
 {
 

@@ -14,8 +14,15 @@
  * including the initialization of a function parameter, the initialization
  * of a return value, or when an initializer follows a declarator."
  */
-#include "../../cplusplus-internal.h"
-#include "common/span.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -257,3 +264,5 @@ NodeIndex Parser::designated_initializer_list()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -1,9 +1,21 @@
 /* arm64 lowering of VIR: one instruction. */
+module;
 
-#include "common/indexed-table.h"
+#include <stddef.h>
+#include <string_view>
 #include <array>
+#include <stdint.h>
+#include <stdio.h>
+#include <utility>
 #include "common/literal.h"
-#include "lowering-internal.h"
+
+module codegen;
+
+import :internal;
+import :a64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -46,7 +58,7 @@ static int a64_vir_integer_compare_flags(A64VirContext *context,
                                          const vir::Insn *in, uint32_t i)
 {
     if (context->carry_value == i) {
-        context->carry_value = VIR_BLOCK_NONE;
+        context->carry_value = vir::BLOCK_NONE;
         return context->carry_condition;
     }
     return a64_vir_integer_condition_codes[a64_vir_integer_compare_lower(
@@ -60,7 +72,7 @@ static void a64_vir_exchange_lower(A64VirContext *context, const vir::Insn *in,
                                    uint8_t res)
 {
     CodegenContext *e = context->context;
-    auto sz = static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
+    auto sz = static_cast<unsigned>(vir::insn_width_log2(in->flags));
     int p = a64_vir_operand_general_register(context, 0, 14),
         v = a64_vir_operand_general_register(context, 1, 15), rd = 0;
     bool add = in->op == vir::Op::Axadd;
@@ -107,7 +119,7 @@ static void a64_vir_compare_and_swap_lower(A64VirContext *context,
                                            const vir::Insn *in, uint8_t res)
 {
     CodegenContext *e = context->context;
-    auto sz = static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags));
+    auto sz = static_cast<unsigned>(vir::insn_width_log2(in->flags));
     std::array<int, 3> r;
     static std::array<const int, 3> scratch = {14, 15, 13};
 
@@ -182,8 +194,8 @@ static void a64_vir_indirect_branch_lower(A64VirContext *context, uint32_t b,
     }
 }
 
-VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
-                              uint8_t res)
+void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
+                        uint8_t res)
 {
     CodegenContext *e = context->context;
     vir::Function *f = context->function;
@@ -321,7 +333,8 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             c = a64_vir_operand_general_register(context, 1, RX17);
 
         if (a == RX16 || c == RX16)
-            a64_vir_fail(context, VIRBUILD_FAILURE(constant_remainder));
+            a64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureConstantRemainder));
         int selected = 0;
         if (in->op == vir::Op::Srem) {
             selected = A64OpSdiv;
@@ -411,7 +424,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
     case vir::Op::Ext: {
         if (a64_vir_chain_fold(context, b, i, res))
             return;
-        int w = VIR_INSN_FLAG_WIDTH_LOG2(in->flags),
+        int w = vir::insn_width_log2(in->flags),
             a = a64_vir_operand_general_register(context, 0, RX16);
 
         if (w == 3 || (w == 2 && (!x || context->low32[i])))
@@ -457,7 +470,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             return;
         }
         bool fuse = context->uses[i] == 1 &&
-                    context->allocation->slot[i] == VIR_BLOCK_NONE &&
+                    context->allocation->slot[i] == vir::BLOCK_NONE &&
                     i + 1 < f->blocks[b].first + f->blocks[b].insn_count &&
                     (f->insns[i + 1].op == vir::Op::Brif ||
                      f->insns[i + 1].op == vir::Op::Select) &&
@@ -713,8 +726,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
         a64_record_emit_word(
             e,
             (in->flags & vir::VirInsnFlagRelaxed ? 0x39400000u : 0x08dffc00u) |
-                static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags))
-                    << 30 |
+                static_cast<unsigned>(vir::insn_width_log2(in->flags)) << 30 |
                 static_cast<unsigned>(
                     a64_vir_operand_general_register(context, 0, RX16))
                     << 5 |
@@ -728,8 +740,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
         a64_record_emit_word(
             e,
             (in->flags & vir::VirInsnFlagRelaxed ? 0x39000000u : 0x089ffc00u) |
-                static_cast<unsigned>(VIR_INSN_FLAG_WIDTH_LOG2(in->flags))
-                    << 30 |
+                static_cast<unsigned>(vir::insn_width_log2(in->flags)) << 30 |
                 static_cast<unsigned>(p) << 5 | static_cast<unsigned>(v));
         return;
     }
@@ -840,7 +851,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
         if (p != RX16)
             a64_record_emit_memory(e, A64OpLd, 3, 0, RFp, p, 0);
         else
-            a64_vir_fail(context, VIRBUILD_FAILURE(longjmp));
+            a64_vir_fail(context, virbuild_failure(VirbuildFailureLongjmp));
         a64_record_emit_move(e, 1, Sp, RX16);
         a64_record_emit(e, A64OpBr)->rn = RX17;
         e->is_reachable = false;
@@ -927,7 +938,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                          ->edge_indices[context->allocation->slot_offsets[b]],
                  t = a64_vir_block_chase(context, in->a);
 
-        if (g != VIR_BLOCK_NONE && context->allocation->edge[g].count)
+        if (g != vir::BLOCK_NONE && context->allocation->edge[g].count)
             a64_vir_edge_moves_emit(context, g);
         a64_vir_goto_emit(context, b, t);
         return;
@@ -1002,7 +1013,8 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             snprintf(context->context->vir_builder->failure_detail,
                      sizeof context->context->vir_builder->failure_detail,
                      "moves on the unwind edge of b%u", b);
-            a64_vir_fail(context, VIRBUILD_FAILURE(exceptions_lowering));
+            a64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureExceptionsLowering));
         }
         uint32_t site = a64_eh_call_site_begin(
             e, a64_eh_pad_node(
@@ -1020,7 +1032,8 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                      "moves on the normal edge of b%u, a result in several "
                      "registers",
                      b);
-            a64_vir_fail(context, VIRBUILD_FAILURE(exceptions_lowering));
+            a64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureExceptionsLowering));
         }
         if (res !=
             vir::
@@ -1036,7 +1049,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
         }
         /* (spilled at its definition: stored here, on the normal path, not after the branch) */
         if (res != vir::VirRegisterNone &&
-            context->allocation->slot[i] != VIR_BLOCK_NONE &&
+            context->allocation->slot[i] != vir::BLOCK_NONE &&
             context->allocation->spill_defined[i])
             a64_vir_register_spill(context, res, context->allocation->slot[i],
                                    RX16);
@@ -1074,7 +1087,8 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
             return;
         }
         if (f->insns[in->a].op != vir::Op::Landingpad || in->b > 1)
-            a64_vir_fail(context, VIRBUILD_FAILURE(exceptions_lowering));
+            a64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureExceptionsLowering));
         /* (the allocator put it in x0, the exception, or x1, the selector) */
         if (res != vir::VirRegisterNone && rd != static_cast<int>(in->b))
             a64_record_emit_move(e, 1, rd, static_cast<int>(in->b));
@@ -1083,16 +1097,16 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
         a64_record_emit_move_immediate(
             e, 0, rd,
             static_cast<int64_t>(codegen_eh_ttype_index(
-                e, &e->eh_lsda, CODEGEN_REFERENCE_INDEX(in->a))));
+                e, &e->eh_lsda, reference_index(in->a))));
         return;
     case vir::Op::Resume: { /* _Unwind_Resume(exception) */
         cc::Unit *c = e->compile_context;
         int r = a64_vir_operand_general_register(context, 0, RX16);
-        uint32_t ref =
-            CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, c->eh_resume_sym);
+        uint32_t ref = reference_make(CodegenReferenceSymbol, c->eh_resume_sym);
 
         if (!c->eh_resume_sym)
-            a64_vir_fail(context, VIRBUILD_FAILURE(exceptions_lowering));
+            a64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureExceptionsLowering));
         if (r != 0)
             a64_record_emit_move(e, 1, 0, r);
         e->has_calls = true;
@@ -1122,8 +1136,11 @@ VPRIV void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
         snprintf(context->context->vir_builder->failure_detail,
                  sizeof context->context->vir_builder->failure_detail, "%s",
                  selected_2);
-        a64_vir_fail(context, VIRBUILD_FAILURE(unsupported_instruction));
+        a64_vir_fail(context,
+                     virbuild_failure(VirbuildFailureUnsupportedInstruction));
     }
     }
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -19,7 +19,7 @@ struct Vscratch {
     size_t cap;
 };
 
-static inline void *vscratch_get(common::Vscratch *s, size_t bytes)
+inline void *vscratch_get(common::Vscratch *s, size_t bytes)
 {
     if (bytes > s->cap) {
         void *p = realloc(s->p, bytes);
@@ -32,7 +32,7 @@ static inline void *vscratch_get(common::Vscratch *s, size_t bytes)
     return s->p;
 }
 
-static inline void vscratch_destroy(common::Vscratch *s)
+inline void vscratch_destroy(common::Vscratch *s)
 {
     free(s->p);
     *s = VCC_LITERAL(common::Vscratch, 0);

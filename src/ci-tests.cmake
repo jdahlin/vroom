@@ -21,8 +21,12 @@ function(ci_test job name guard)
   endif()
   vcc_test_properties(${job}.${name} PROPERTIES LABELS "${labels}" TIMEOUT 3600 SKIP_RETURN_CODE 77
     ENVIRONMENT "VCC_BUILD=${OUT};ASAN_OPTIONS=detect_leaks=0;UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1;SEED=${OUT}/../self-seed;J=${JOBS};BUILD=${OUT};B=${OUT};LOGS=${CI_LOGS};CXX_RUN_LEVELS=${CXX_RUN_LEVELS}")
-  if(body MATCHES "-j \"\\$J\"" OR body MATCHES "vtest\" sema2" OR body MATCHES "vtest\" cfi" OR body MATCHES "vtest\" dwarf" OR body MATCHES "--check syntax-audit")
+  if(body MATCHES "-j \"\\$J\"" OR body MATCHES "vtest\" sema" OR body MATCHES "vtest\" cfi" OR body MATCHES "vtest\" dwarf" OR body MATCHES "--check syntax-audit")
     vcc_test_properties(${job}.${name} PROPERTIES PROCESSORS ${JOBS})
+  endif()
+  # (ninja does not lock its tree: two builds in it at once take each other's temporary files)
+  if(body MATCHES "cmake --build")
+    vcc_test_properties(${job}.${name} PROPERTIES RESOURCE_LOCK build-tree)
   endif()
 endfunction()
 
@@ -86,7 +90,7 @@ ci_test(generic bitint "" [=["$BUILD/vtest" bitint -j "$J"]=])
 ci_test(generic bitint-O3 "" [=["$BUILD/vtest" bitint -j "$J" -O 3]=])
 ci_test(generic contracts "" [=["$BUILD/vtest" contracts -j "$J"]=])
 ci_test(generic cxx-libcxx-apps [=[-d "${LIBCXX_INC:-/usr/lib/llvm-23/include/c++/v1}"]=] [=["$BUILD/vtest" cxx-libcxx-apps -j "$J"]=])
-ci_test(generic sema2-model "" [=["$BUILD/vtest" sema2-model]=])
+ci_test(generic sema-model "" [=["$BUILD/vtest" sema-model]=])
 ci_test(generic atomic "" [=["$BUILD/vtest" atomic]=])
 ci_test(generic vir-alloc "" [=[for F in src/test/vir-alloc/*.vir; do "$BUILD/viralloc" "$F" > /dev/null || exit 1; done]=])
 ci_test(arm64 stress "" [=["$BUILD/vtest" stress -j "$J" -k v++/]=])
@@ -150,7 +154,7 @@ ci_test(generic onboarding "" [=["$BUILD/vtest" onboarding]=])
 ci_test(generic cxx-depfile "" [=["$BUILD/vtest" cxx-depfile]=])
 ci_test(generic cxx-boundary "" [=["$BUILD/vtest" cxx-boundary -j "$J"]=])
 ci_test(generic vbuild-boundary "" [=[sh -c '(cd src && cmake --build --preset vcc --target vbuild) && "$1/vtest" vbuild-boundary -j "$2"' sh "$BUILD" "$J"]=])
-ci_test(generic sema2 "" [=[sh -c 'sh src/scripts/fetch-testsuites.sh llvm && "$1/vtest" sema2' sh "$BUILD"]=])
+ci_test(generic sema "" [=[sh -c 'sh src/scripts/fetch-testsuites.sh llvm && "$1/vtest" sema' sh "$BUILD"]=])
 ci_test(generic vir-tests "" [=[    "$BUILD/vtest" vir -j "$J"]=])
 ci_test(generic vir-roundtrip "" [=["$BUILD/vtest" vir-roundtrip -j "$J"]=])
 ci_test(generic vir-shape "" [=[    "$BUILD/vtest" vir-shape -j "$J"]=])
@@ -191,6 +195,8 @@ ci_test(tsan task-test "" [=[   "$B/task-test"]=])
 ci_test(gcc task-test "" [=["$BUILD/task-test"]=])
 ci_test(gcc virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
 ci_test(gcc vtest-vcc "" [=["$BUILD/vtest" vcc -j "$J"]=])
+# (what GCC makes of the C++ front end)
+ci_test(gcc vtest-cxx "" [=["$BUILD/vtest" diag -j "$J" && for L in $(echo "$CXX_RUN_LEVELS" | sed 's/./& /g'); do "$BUILD/vtest" cxx-run -j "$J" -O "$L" || exit 1; done]=])
 ci_test(macos task-test "" [=["$BUILD/task-test"]=])
 # our own regression tests, natively on the Mac: vtest links with vlink (Mach-O, libSystem) and runs each image;
 # what does not apply to the target says `skip when=os:darwin` in its source
@@ -207,9 +213,6 @@ ci_test(macos self-host "" [=[D="$BUILD/../self-host" && rm -rf "$D" && mkdir -p
 # (the whole `vtest` is not here: it passes on the Mac, in five minutes on ten cores)
 # (no sanitizer builds or runs on the Mac: they are the x86 job's asan and tsan, Linux only)
 ci_test(macos vlink-macho "" [=[python3 src/scripts/vlink-macho.py --base "$BUILD"]=])
-ci_test(apple-clang task-test "" [=["$BUILD/task-test"]=])
-ci_test(apple-clang virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
-ci_test(apple-clang vtest-vcc "" [=["$BUILD/vtest" vcc -j "$J"]=])
 # x86_64-pc-windows-msvc, the Linux half (.github/workflows/msvc.yml): the headers of the Windows
 # runner are in build/msvc-win (the workflow unpacks its artifact); the archives the Windows job takes go to build/msvc-out
 # (one test: the steps depend on each other's files)
@@ -224,7 +227,7 @@ ci_test(musl compile-link "" [=[sh -c 'D=$(mktemp -d) && trap "rm -rf \"$D\"" EX
 
 # work/spec is made by generic.spec, and the examples rendered into it by generic.cxx-spec-render
 vcc_test_properties(generic.spec PROPERTIES FIXTURES_SETUP spec)
-vcc_test_properties(generic.spec generic.cxx-mangle-clang generic.sema2 PROPERTIES RESOURCE_LOCK fetch-testsuites)
+vcc_test_properties(generic.spec generic.cxx-mangle-clang generic.sema PROPERTIES RESOURCE_LOCK fetch-testsuites)
 vcc_test_properties(generic.spec-examples generic.cxx-spec-refs generic.cxx-spec-render generic.cxx-spec-conformance
   generic.cxx-syntax-conformance generic.cxx-syntax-views PROPERTIES FIXTURES_REQUIRED spec)
 vcc_test_properties(generic.cxx-spec-render PROPERTIES FIXTURES_SETUP spec-render)
@@ -235,7 +238,7 @@ ci_test(x86 x86-suites "" [=[for S in interrupt host-dispatch vlink-dyn x86featu
 ci_test(tsan vir-x86-tsan [=["$(uname -s)/$(uname -m)" = Linux/x86_64]=] [=["$B/vtest" vir-x86 -j "$J"]=])
 
 # LPT ordering: start the heaviest CI tests first so the tail is only fast <1 s tests
-foreach(heavy arm64.cxx-run arm64.stress asan.cxx-run asan.stress generic.sema2 generic.cxx-spec-conformance tsan.vtest-vcc)
+foreach(heavy arm64.cxx-run arm64.stress asan.cxx-run asan.stress generic.sema generic.cxx-spec-conformance tsan.vtest-vcc)
   if(TEST ${heavy})
     vcc_test_properties(${heavy} PROPERTIES COST 100)
   endif()

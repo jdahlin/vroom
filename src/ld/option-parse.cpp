@@ -1,10 +1,17 @@
 /* Command-line parsing (ld_arguments_parse) and library search. */
+module;
 
-#include "port/fd.h"
-#include "common/cmdlib.h"
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "ld-internal.h"
-#include "common/span.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -24,7 +31,7 @@ static void path_append(ld::Vector<const char *> &paths, const char *path)
     paths.push_back(path);
 }
 
-VPRIV const char *library_find(ld::Context *ctx, const char *name)
+const char *library_find(ld::Context *ctx, const char *name)
 {
     for (const auto *library_directory : ctx->options.library_directories) {
         const char *d = library_directory;
@@ -48,7 +55,7 @@ VPRIV const char *library_find(ld::Context *ctx, const char *name)
     return nullptr;
 }
 
-VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
+bool arguments_parse(ld::Context *ctx, int argc, char **argv)
 {
     bool whole = false;
     const char *single = nullptr; /* the option last given a second dash */
@@ -490,3 +497,5 @@ VPRIV bool arguments_parse(ld::Context *ctx, int argc, char **argv)
 }
 
 } // namespace ld
+
+} // extern "C++"

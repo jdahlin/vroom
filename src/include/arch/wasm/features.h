@@ -18,26 +18,27 @@
 namespace wasm
 {
 
-/* the features, a bit each */ constexpr uint32_t FeatureAtomics = 1u << 0;
-constexpr uint32_t FeatureBulkMemory = 1u << 1;
-constexpr uint32_t FeatureBulkMemoryOpt = 1u << 2;
-constexpr uint32_t FeatureCallIndirectOverlong = 1u << 3;
-constexpr uint32_t FeatureExceptionHandling = 1u << 4;
-constexpr uint32_t FeatureExtendedConst = 1u << 5;
-constexpr uint32_t FeatureFp16 = 1u << 6;
-constexpr uint32_t FeatureGc = 1u << 7;
-constexpr uint32_t FeatureMultimemory = 1u << 8;
-constexpr uint32_t FeatureMultivalue = 1u << 9;
-constexpr uint32_t FeatureMutableGlobals = 1u << 10;
-constexpr uint32_t FeatureNontrappingFptoint = 1u << 11;
-constexpr uint32_t FeatureReferenceTypes = 1u << 12;
-constexpr uint32_t FeatureRelaxedSimd = 1u << 13;
-constexpr uint32_t FeatureSignExt = 1u << 14;
-constexpr uint32_t FeatureSimd128 = 1u << 15;
-constexpr uint32_t FeatureTailCall = 1u << 16;
-constexpr uint32_t FeatureWideArithmetic = 1u << 17;
-constexpr uint32_t FeatureRelaxedAtomics = 1u << 18;
-constexpr uint32_t FeatureCompactImports = 1u << 19;
+/* the features, a bit each */
+inline constexpr uint32_t FeatureAtomics = 1u << 0;
+inline constexpr uint32_t FeatureBulkMemory = 1u << 1;
+inline constexpr uint32_t FeatureBulkMemoryOpt = 1u << 2;
+inline constexpr uint32_t FeatureCallIndirectOverlong = 1u << 3;
+inline constexpr uint32_t FeatureExceptionHandling = 1u << 4;
+inline constexpr uint32_t FeatureExtendedConst = 1u << 5;
+inline constexpr uint32_t FeatureFp16 = 1u << 6;
+inline constexpr uint32_t FeatureGc = 1u << 7;
+inline constexpr uint32_t FeatureMultimemory = 1u << 8;
+inline constexpr uint32_t FeatureMultivalue = 1u << 9;
+inline constexpr uint32_t FeatureMutableGlobals = 1u << 10;
+inline constexpr uint32_t FeatureNontrappingFptoint = 1u << 11;
+inline constexpr uint32_t FeatureReferenceTypes = 1u << 12;
+inline constexpr uint32_t FeatureRelaxedSimd = 1u << 13;
+inline constexpr uint32_t FeatureSignExt = 1u << 14;
+inline constexpr uint32_t FeatureSimd128 = 1u << 15;
+inline constexpr uint32_t FeatureTailCall = 1u << 16;
+inline constexpr uint32_t FeatureWideArithmetic = 1u << 17;
+inline constexpr uint32_t FeatureRelaxedAtomics = 1u << 18;
+inline constexpr uint32_t FeatureCompactImports = 1u << 19;
 
 struct FeatureName {
     const char *name;  /* as in -mNAME and the target_features section */

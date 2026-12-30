@@ -1,12 +1,25 @@
 /* x86-64 lowering of VIR: inline assembly (SPEC-vir.md 8.6, 15.10).  The
    builder fixed every register operand (codegen/vir/lower-asm.cpp, the
-   descriptors in builder.h); the allocator put the values there, and the
+   descriptors in builder.cppm); the allocator put the values there, and the
    template is printed as the direct emitter's (x64_asm_template_append). */
+module;
 
-#include <array>
 #include <utility>
-#include "lowering-internal.h"
-#include "port/cpu.h"
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "port/stack-guard.h"
+
+module codegen;
+
+import :internal;
+import :x64_lowering;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -66,12 +79,13 @@ void x64_vir_asm_operand_set(X64VirContext *context, X64AsmOperand *o,
         } else if (k->op == vir::Op::Iconst) {
             o->value = codegen_value_constant(x64_vir_constant_bits(k));
         } else {
-            x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+            x64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureInlineAssembly));
         }
         return;
     }
     default:
-        x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+        x64_vir_fail(context, virbuild_failure(VirbuildFailureInlineAssembly));
     }
 }
 
@@ -89,7 +103,7 @@ const char *x64_vir_asm_register_name(uint32_t r)
 void x64_vir_pair_access(common::Buffer *rb, bool load, uint32_t d)
 {
     const char *base = x64_vir_asm_register_name(
-        VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d)));
+        vir::register_number(vir_asm_descriptor_register(d)));
     std::array<char, 64> line;
 
     for (int half = 0; half < 2; half++) {
@@ -125,7 +139,7 @@ void x64_vir_x87_access(common::Buffer *rb, bool load, uint32_t d)
     common::vtext_string_append(rb, "\t(%");
     common::vtext_string_append(
         rb, x64_vir_asm_register_name(
-                VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d))));
+                vir::register_number(vir_asm_descriptor_register(d))));
     common::vtext_string_append(rb, ")\n");
 }
 
@@ -133,7 +147,7 @@ void x64_vir_x87_access(common::Buffer *rb, bool load, uint32_t d)
 void x64_vir_stand_in_move(common::Buffer *rb, bool load, uint32_t d)
 {
     uint32_t from = vir_asm_template_register(d),
-             to = VIR_REGISTER_NUMBER(vir_asm_descriptor_register(d));
+             to = vir::register_number(vir_asm_descriptor_register(d));
     std::array<char, 32> line = {};
 
     if (load)
@@ -167,9 +181,8 @@ static void x64_vir_flag_outputs(cc::Unit *c, common::Buffer *rb,
 /* an asm or asmgoto (block b's terminator: its labels the successors', the
    fallthrough a jump, as an invoke's normal edge); p: the operands'
    registers */
-VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
-                             const vir::Insn *in, const uint8_t *p, uint32_t n,
-                             uint8_t res)
+void x64_vir_asm_lower(X64VirContext *context, uint32_t b, const vir::Insn *in,
+                       const uint8_t *p, uint32_t n, uint8_t res)
 {
     CodegenContext *e = context->context;
     const vir::Function *f = context->function;
@@ -179,7 +192,8 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
         common::Buffer *rb = &e->raw;
         size_t start = rb->n;
         if (n < 1 || p[0] != Rdi)
-            x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+            x64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureInlineAssembly));
         x64_x86_stencil_append(e, rb, in->a & ~VIR_ASM_STENCIL);
         Record *ri = x64_record_emit(e, X64OpRaw);
         ri->offset = static_cast<int32_t>(start);
@@ -195,14 +209,14 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
     auto *op = VALLOCA(X64AsmOperand, nops + 1);
     auto *labels = VALLOCA(uint32_t, a->nlabel + 1);
     bool go = in->op == vir::Op::Asmgoto;
-    uint8_t slot_outputs[VIR_REGISTER_CONSTRAINT_MAX],
-        slot_registers[VIR_REGISTER_CONSTRAINT_MAX];
+    uint8_t slot_outputs[vir::REGISTER_CONSTRAINT_MAX],
+        slot_registers[vir::REGISTER_CONSTRAINT_MAX];
     uint32_t nslot = 0;
-    std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> x87;
+    std::array<uint32_t, vir::REGISTER_CONSTRAINT_MAX> x87;
     uint32_t nx87 = 0;
-    std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> pairs;
+    std::array<uint32_t, vir::REGISTER_CONSTRAINT_MAX> pairs;
     uint32_t npairs = 0;
-    std::array<uint32_t, VIR_REGISTER_CONSTRAINT_MAX> stand_ins = {};
+    std::array<uint32_t, vir::REGISTER_CONSTRAINT_MAX> stand_ins = {};
     uint32_t nstand = 0;
     /* r12, the base a realigned frame's locals are addressed from: kept on
        the stack around a template that writes it */
@@ -210,7 +224,7 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
                       (f->extra[in->b + 2 + no + 2 * ni] >> R12 & 1);
 
     if (go && f->extra[in->c] != a->nlabel)
-        x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+        x64_vir_fail(context, virbuild_failure(VirbuildFailureInlineAssembly));
     for (uint32_t k = 0; go && k < a->nlabel; k++)
         labels[k] =
             x64_vir_edge_target(context, b, 1 + k, f->extra[in->c + 2 + k]);
@@ -218,7 +232,7 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
     for (uint32_t k = 0; k < nops; k++) {
         op[k].type = a->ops[k].type;
         if (a->ops[k].expr)
-            op[k].type = N(a->ops[k].expr)->ty;
+            op[k].type = ast_node(c, a->ops[k].expr)->ty;
         op[k].name = a->ops[k].name;
         op[k].is_output = k < a->nout;
         op[k].tied_output = -1;
@@ -249,7 +263,8 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
         base_taken |= r == R12 && !vir_asm_has_stand_in(d);
 
         if (r != vir::VirRegisterNone && (j >= n || p[j] != r))
-            x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+            x64_vir_fail(context,
+                         virbuild_failure(VirbuildFailureInlineAssembly));
         if (vir_asm_descriptor_kind(d) == A64AsmOperandOutputSlot) {
             slot_outputs[nslot] = o->register_number;
             slot_registers[nslot++] = x64_vir_asm_register(r);
@@ -264,7 +279,7 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
         x64_vir_asm_operand_set(context, o, d, v);
     }
     if (base_taken && e->walk_state->frame_alignment > 16)
-        x64_vir_fail(context, VIRBUILD_FAILURE(inline_assembly));
+        x64_vir_fail(context, virbuild_failure(VirbuildFailureInlineAssembly));
     common::Buffer *rb = &e->raw;
     size_t start = rb->n;
     uint32_t serial = e->asm_statement_count++;
@@ -413,3 +428,5 @@ VPRIV void x64_vir_asm_lower(X64VirContext *context, uint32_t b,
     }
 }
 } // namespace codegen
+
+} // extern "C++"

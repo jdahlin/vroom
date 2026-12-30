@@ -1,7 +1,25 @@
 /* compile.cpp: one C++ translation unit for the driver (parse, analyse, lower, write). */
+module;
+
 #include <array>
-#include <string_view>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <string_view>
+#include "codegen/emit.h"
+#include "port/fd.h"
+
+module cplusplus;
+
+import :internal;
+import :context;
+import :sema;
+
+extern "C++" {
+#include "../dump/dump.h"
+
 /*
  * compile.cpp: one C++ translation unit for the driver
  * (include/frontend/cplusplus/compile.h).
@@ -15,15 +33,6 @@
  * front end reads the file, and its developer outputs (-fcxx-dump=,
  * dump/dump.h), it reads itself from o->arguments.
  */
-#include "common/format.h"
-#include "../cplusplus-internal.h"
-#include "../dump/dump.h"
-#include "codegen/emit.h"
-#include "frontend/cplusplus/compile.h"
-#include "../sema2/sema2.h"
-#include "common/span.h"
-#include "frontend/cplusplus/print.h"
-#include "port/reserve.h"
 
 namespace cplusplus
 {
@@ -176,7 +185,7 @@ static void compile_predefines(const CplusplusCompileOptions *o,
 
 /* the unit's messages in the toolchain's own diagnostic engine (diag/), which
    quotes the source line under each in the style and colours asked for */
-class Reporter final : public sema2::DiagnosticSink
+class Reporter final : public sema::DiagnosticSink
 {
   public:
     Reporter(pp::Context *p, const SourceFiles &files) : p(p), files(files)
@@ -208,7 +217,7 @@ class Reporter final : public sema2::DiagnosticSink
         diagnostics.messages.clear();
     }
 
-    /* sema2's, as each is made */
+    /* sema's, as each is made */
     void report(const Report &made) override
     {
         diag::Record *d = diag::record_text_begin(
@@ -589,7 +598,7 @@ struct PrefixReached {
 static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
                          TokenStream &tokens, DiagnosticConsumer &diagnostics,
                          Parse &parse, Reporter &reporter,
-                         sema2::Analysis &analysis, LeadingPart &part,
+                         sema::Analysis &analysis, LeadingPart &part,
                          PrefixReached &reached)
 {
     if (o->prefix_watch) {
@@ -600,14 +609,20 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
         analysis.watched_by(*o->prefix_watch);
     }
     OwnedArray<NodeIndex> leading;
-    (*parse.parser).prefix_declarations(&leading);
+    if (o->units_ahead)
+        (*parse.parser).units_ahead(&leading);
+    else
+        (*parse.parser).prefix_declarations(&leading);
     if (!diagnostics.error_count && !diagnostics.fatal_count &&
         !pp::error_count(p)) {
         diag::fatal_returns_set(pp::diagnostics(p));
         /* (the parser's messages so far before the analysis's; those of
            the main file's parse come after these, not before) */
         reporter.messages(diagnostics);
-        analysis.leading_declarations(leading);
+        if (o->units_ahead)
+            analysis.units_ahead(leading);
+        else
+            analysis.leading_declarations(leading);
         diag::fatal_returns_set(pp::diagnostics(p), false);
         part.kept = SyntaxRelease::so_far(*parse.tree);
         part.analysis_errors = static_cast<unsigned>(pp::error_count(p));
@@ -616,6 +631,11 @@ static bool leading_part(const CplusplusCompileOptions *o, pp::Context *p,
             part.missed = true;
             *o->boundary_missed = true;
         }
+    }
+    /* (the unit's own import finds a unit read, whose analysis is here) */
+    if (o->units_ahead && !part.analysed) {
+        part.missed = true;
+        *o->boundary_missed = true;
     }
     /* (what a file leaves in effect would be in effect in a unit that does
        not include that file) */
@@ -680,7 +700,7 @@ analyse_translation_unit(const CplusplusCompileOptions *o, pp::Context *p,
        the parse is over, but for what the boundary has it analyse) */
     Reporter reporter(p, tokens.files);
     diag::fatal_returns_set(pp::diagnostics(p), false);
-    sema2::Analysis analysis(
+    sema::Analysis analysis(
         *parse.parser, reporter,
         {.statistics = tokens.files.behavior.analysis_statistics,
          .errfd = o->errfd});
@@ -1060,6 +1080,10 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
             OwnedObject<TokenStream> tokens_object(pp);
             TokenStream &tokens = *tokens_object;
             tokens.read_c_preprocessor(*p);
+            tokens.follows_modules = behavior.has(LanguageFeature::Modules);
+            tokens.modules.configure(
+                {o->arguments, static_cast<size_t>(o->argument_count)},
+                o->directory, o->edition);
             if (request.has(DumpOutput::ParserTokens))
                 dump_parser_tokens(request, files, tokens, diagnostics,
                                    out.get());
@@ -1089,3 +1113,5 @@ int cplusplus_compile(const CplusplusCompileOptions *o, pp::Context *p,
 {
     return cplusplus::compile_pipeline(o, p, co);
 }
+
+} // extern "C++"

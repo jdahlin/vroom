@@ -33,10 +33,10 @@ extern std::atomic<unsigned long long> compile_nanoseconds, emit_nanoseconds,
 
 /* instructions and cycles of the jobs this thread ran, by phase; an emit
    worker's are not counted */
-extern thread_local PhaseCounters phase_counters;
+extern thread_local constinit PhaseCounters phase_counters;
 
 /* adds what this thread did since START to PHASE */
-static inline void phase_add(Phase phase, Perf start)
+inline void phase_add(Phase phase, Perf start)
 {
     Perf spent = performance_subtract(performance_now(), start);
 

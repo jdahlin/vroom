@@ -5,7 +5,6 @@
  * is a function of its number and the seed, so a failure names a case that reruns.
  */
 #include "../virtest/virtest.h"
-#include "vir/diff-form.h"
 #include "port/fd.h"
 #include "check.h"
 #include "collector.h"
@@ -15,6 +14,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <host/posix.h>
+
+import vir;
 
 namespace vtest_suite
 {

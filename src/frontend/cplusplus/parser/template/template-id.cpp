@@ -26,7 +26,16 @@
  * ...), by [temp.names]/2 and /4 through names_template(); this file is the
  * argument list and its end.
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -514,3 +523,5 @@ NodeIndex Parser::template_argument()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

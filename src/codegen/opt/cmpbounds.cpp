@@ -9,7 +9,16 @@
  * so enumerators and casts of them fold but nothing with a call or a volatile read is traversed.
  * Called by the shared walker (walk/expression.c), arm64's emitter.
  */
-#include "../codegen-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -23,7 +32,7 @@ static bool em_bound_pure(cc::Unit *c, uint32_t n, unsigned *budget)
     if (!n || !*budget)
         return false;
     --*budget;
-    x = N(n);
+    x = ast_node(c, n);
     if (!codegen_type_is_integer(c, x->ty) ||
         codegen_type_is_bitint(c, x->ty) || codegen_type_size(c, x->ty) > 8)
         return false;
@@ -55,9 +64,9 @@ static bool em_bound_pure(cc::Unit *c, uint32_t n, unsigned *budget)
     }
 }
 
-VPRIV bool em_bound_constant(cc::Unit *c, uint32_t n, I128 *value)
+bool em_bound_constant(cc::Unit *c, uint32_t n, I128 *value)
 {
-    const cc::Node *x = N(n);
+    const cc::Node *x = ast_node(c, n);
     unsigned budget = 16;
     cc::Value cv{};
 
@@ -79,10 +88,10 @@ VPRIV bool em_bound_constant(cc::Unit *c, uint32_t n, I128 *value)
     return true;
 }
 
-VPRIV int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand)
+int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand)
 {
     cc::Unit *c = e->compile_context;
-    const cc::Node *x = N(n), *a = nullptr, *b = nullptr;
+    const cc::Node *x = ast_node(c, n), *a = nullptr, *b = nullptr;
     int op = 0;
     I128 v = 0, min = 0, max = 0;
     uint64_t sz = 0;
@@ -94,10 +103,9 @@ VPRIV int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand)
     if (op != lex::LexTokenLess && op != lex::LexTokenLessEqual &&
         op != lex::LexTokenGreater && op != lex::LexTokenGreaterEqual)
         return -1;
-    a = N(x->a);
-    b = N(x->b);
-    if (AST_QUALIFIED_TYPE_UNQUALIFIED(a->ty) !=
-            AST_QUALIFIED_TYPE_UNQUALIFIED(b->ty) ||
+    a = ast_node(c, x->a);
+    b = ast_node(c, x->b);
+    if (cc::ast_type_unqualified(a->ty) != cc::ast_type_unqualified(b->ty) ||
         !codegen_type_is_integer(c, a->ty) || codegen_type_is_bitint(c, a->ty))
         return -1;
     sz = codegen_type_size(c, a->ty);
@@ -136,3 +144,5 @@ VPRIV int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand)
     return -1;
 }
 } // namespace codegen
+
+} // extern "C++"

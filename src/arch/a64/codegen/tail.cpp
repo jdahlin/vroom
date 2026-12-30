@@ -1,12 +1,21 @@
 /* Bounded direct sibling calls. Park arguments before assigning ABI registers
  * so permutations never overwrite another argument's incoming value.
  */
-#include "../../../codegen/codegen-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
 /* Keep the zero-code terminal marker to preserve debug record indices. */
-VPRIV uint32_t a64_tail_ref(const CodegenContext *e)
+uint32_t a64_tail_ref(const CodegenContext *e)
 {
     uint32_t k = e->record_count;
 
@@ -19,3 +28,5 @@ VPRIV uint32_t a64_tail_ref(const CodegenContext *e)
     return 0;
 }
 } // namespace codegen
+
+} // extern "C++"

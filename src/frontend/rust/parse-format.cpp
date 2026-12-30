@@ -2,11 +2,21 @@
  * parse-format.cpp: format_args! (std::fmt's grammar): the format string's
  * pieces, and the fmt::Arguments they and the arguments are.
  */
-#include <stdio.h>
+module;
 
+#include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string_view>
+#include "common/fail.h"
 
-#include "parser.h"
+module rust;
+
+import :internal;
+
+extern "C++" {
 
 namespace rust
 {
@@ -41,8 +51,8 @@ struct FormatPiece {
 
 namespace format_flag
 {
-constexpr uint32_t Plus = 1, Minus = 2, Alternate = 4, Zero = 8,
-                   DebugLower = 16, DebugUpper = 32;
+static constexpr uint32_t Plus = 1, Minus = 2, Alternate = 4, Zero = 8,
+                          DebugLower = 16, DebugUpper = 32;
 } // namespace format_flag
 
 struct TraitRow {
@@ -50,7 +60,7 @@ struct TraitRow {
     const char *trait;
     uint32_t flags = 0;
 };
-constexpr auto traits = std::to_array<TraitRow>({
+static constexpr auto traits = std::to_array<TraitRow>({
     {.name = "", .trait = "Display"},
     {.name = "?", .trait = "Debug"},
     {.name = "x?", .trait = "Debug", .flags = format_flag::DebugLower},
@@ -822,3 +832,5 @@ Expression *Parser::format_arguments(Location call, bool ends_line)
 }
 
 } // namespace rust
+
+} // extern "C++"

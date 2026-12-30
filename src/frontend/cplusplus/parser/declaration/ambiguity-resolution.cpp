@@ -9,7 +9,13 @@
  * that could possibly be a type-id in its syntactic context shall be
  * considered a type-id."
  */
-#include "../../cplusplus-internal.h"
+module;
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -183,3 +189,5 @@ bool Parser::parenthesized_type_id(bool cast, bool sized_operand)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

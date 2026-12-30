@@ -1,0 +1,16 @@
+== build 
+vbuild: error: 'two' not mentioned in its dyndep file 'graph'
+status 1
+== build 
+vbuild: error: dependency cycle: one.more -> two
+status 1
+== build 
+vbuild: error: graph:1: expected 'ninja_dyndep_version = ...'
+status 1
+== build 
+vbuild: error: loading 'graph': No such file or directory
+status 1
+== build 
+[1/2] COPY two
+[2/2] COPY one
+status 0

@@ -16,7 +16,18 @@
  * are made when first asked for, so what the parser does can still reach the
  * preprocessor before a later token is read.
  */
-#include "../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -313,8 +324,25 @@ void TokenStream::make_more_c(TokenIndex i)
             if (c_ahead.token.kind != lex::LexTokenLeftParen)
                 made.kind = TokenKind::Identifier;
         }
-        if (kind == lex::LexTokenEof)
-            complete = true;
+        if (kind == lex::LexTokenEof) {
+            if (modules.in_imported_unit()) {
+                /* the source goes on after the import */
+                unit_ends++;
+                modules.leave(*c_source);
+            } else {
+                complete = true;
+            }
+        } else if (modules.follows(pieces[0]) && follows_modules) [[unlikely]] {
+            uint32_t index = tokens.size() - 1;
+            bool after_export = false;
+            if (index) {
+                CheckedSpan<const char> before =
+                    kept_spelling(TokenIndex{index - 1});
+                after_export =
+                    std::string_view(before.data(), before.size()) == "export";
+            }
+            modules.follow(*c_source, pieces[0], index, after_export);
+        }
     }
     pp::temporary_hold(&*c_source, 0);
 }
@@ -616,3 +644,5 @@ void TokenStream::share_from(const TokenStream &base)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

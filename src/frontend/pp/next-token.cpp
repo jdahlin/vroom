@@ -1,9 +1,19 @@
 /* vcc preprocessor: pp_token_next, the pull interface that returns one expanded token */
+module;
+
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/attributes.h"
 #include "port/sync.h"
-#include "pp-internal.h"
-#include "frontend/pp/cxx.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -27,7 +37,7 @@ static void header_cache_environment_read()
         getenv("VCC_DRCOV") || getenv("VCC_DRREC") || getenv("VCC_DR");
 }
 
-VPRIV void header_cache_mode_set(pp::Context *p, int mode)
+void header_cache_mode_set(pp::Context *p, int mode)
 {
     static port::Once once = PORT_ONCE_INIT;
 
@@ -212,3 +222,5 @@ void token_next(pp::Context *p, pp::Ptok *t)
 }
 
 } // namespace pp
+
+} // extern "C++"

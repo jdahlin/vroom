@@ -30,17 +30,18 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 
 - [PLAN-cxx-spec.md](PLAN-cxx-spec.md): C++ front end: conventions
 - [PLAN-cxx-parse.md](PLAN-cxx-parse.md): The C++ parser
-- [PLAN-sema2.md](PLAN-sema2.md): The C++ semantic rules (`sema2/`): the design
-- [PLAN-sema2-migration.md](PLAN-sema2-migration.md): How the first analysis was replaced by sema2, and what was lost
-- [PLAN-sema2-constexpr.md](PLAN-sema2-constexpr.md): Sema2 constant evaluation: [expr.const]
-- [PLAN-sema2-declarations.md](PLAN-sema2-declarations.md): Split DeclarationRules by ownership
-- [PLAN-sema2-recovery.md](PLAN-sema2-recovery.md): Sema2 semantic recovery and poison propagation
+- [PLAN-sema.md](PLAN-sema.md): The C++ semantic rules (`sema/`): the design
+- [PLAN-sema-migration.md](PLAN-sema-migration.md): How the first analysis was replaced by sema, and what was lost
+- [PLAN-sema-constexpr.md](PLAN-sema-constexpr.md): Sema constant evaluation: [expr.const]
+- [PLAN-sema-declarations.md](PLAN-sema-declarations.md): Split DeclarationRules by ownership
+- [PLAN-sema-recovery.md](PLAN-sema-recovery.md): Sema semantic recovery and poison propagation
 - [PLAN-spec-examples.md](PLAN-spec-examples.md): The standard's examples as a conformance suite
 - [PLAN-builtins.md](PLAN-builtins.md): Builtin coverage for C and C++
 - [PLAN-cxx-prefix.md](PLAN-cxx-prefix.md): Sharing a header prefix between C++ files
 - [RESEARCH-header-sharing.md](RESEARCH-header-sharing.md): Sharing header work between C++ files: every attempt, and the next one
-- [PLAN-header-sharing.md](PLAN-header-sharing.md): Header sharing on sema2 (steps HS0-HS6)
+- [PLAN-header-sharing.md](PLAN-header-sharing.md): Header sharing on sema (steps HS0-HS6)
 - [PLAN-pch.md](PLAN-pch.md): Precompiled headers with clang's command line
+- [PLAN-modules.md](PLAN-modules.md): C++20 modules: in v++, then for vcc's own components (steps MO1-MO9)
 
 ## Rust front end
 
@@ -60,6 +61,7 @@ What is open is in [TODO.md](../TODO.md); the source tree is described in [src/R
 - [PLAN-vir-eh.md](PLAN-vir-eh.md): Exceptions in VIR and the back ends
 - [PLAN-x86-vir.md](PLAN-x86-vir.md): X86 intrinsics through VIR: what is left
 - [CODEGEN-miscompiles.md](CODEGEN-miscompiles.md): Miscompiles: what went wrong, and what structure would have prevented it
+- [PLAN-own-toolchain.md](PLAN-own-toolchain.md): No GCC and no clang on the machine: headers, startup, helpers, unwinder (steps OT0-OT8)
 - [PLAN-debuginfo.md](PLAN-debuginfo.md): Debug information: functions, types, variables
 
 ## Windows

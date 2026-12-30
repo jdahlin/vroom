@@ -22,6 +22,15 @@
  * second for-range-declaration is P5's (structured-binding.cpp analyses it);
  * for-range-initializer passes its operand on.
  */
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 #include "ambiguity-resolution.h"
 
 namespace cplusplus
@@ -154,3 +163,5 @@ NodeIndex Parser::for_range_declaration()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -1,10 +1,18 @@
 /*
  * object.cpp: ObjectUnit (object.h) over the code generator's unit.
  */
-#include "codegen/emit.h"
-#include "object.h"
+module;
 
-#include "frontend/lex/lex.h"
+#include <stdint.h>
+#include <string_view>
+
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -215,3 +223,5 @@ int ObjectUnit::thread_model(bool is_defined) const
 }
 
 } // namespace rust
+
+} // extern "C++"

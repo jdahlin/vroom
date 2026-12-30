@@ -1,5 +1,5 @@
 /*
- * The VIR builder's pass table and -fvir-passes (pass-table.h).
+ * The VIR builder's pass table and -fvir-passes (builder.cppm).
  *
  * -fvir-passes=ITEM[,ITEM...], read once per TU (a test aid, not an optimization option):
  *   -NAME          leave pass NAME out (a required one: error)
@@ -23,19 +23,28 @@
  * A row with a `vir` entry runs that pass of the registry (vir/pass.h) on V->f.
  * An unknown pass or item fails the job with the list of passes.
  */
-#include "common/attributes.h"
-#include "port/sync.h"
+module;
+
 #include <algorithm>
-#include "common/keep-extremum.h"
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "common/attributes.h"
+#include "common/fail.h"
 #include "common/literal.h"
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "builder.h"
-#include "simplify.h"
-#include "pass-table.h"
-#include "codegen/pass-order.h"
-#include "port/performance-counters.h"
+#include "port/sync.h"
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -52,7 +61,7 @@ static bool virbuild_pass_x86_operators(CodegenContext *e)
 
     /* (a rebuild that failed leaves f partly rebuilt: no later row may see it) */
     if (vir::is_failed())
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     return changed;
 }
 
@@ -63,7 +72,7 @@ static bool virbuild_pass_wasm_operators(CodegenContext *e)
     const bool changed =
         codegen::wasm_vir_operators_combine(&e->vir_builder->f, &changes);
     if (vir::is_failed())
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     return changed;
 }
 
@@ -75,7 +84,7 @@ static bool virbuild_pass_x86_population(CodegenContext *e)
         return false;
     const bool changed = codegen::x64_vir_population_expand(&e->vir_builder->f);
     if (vir::is_failed())
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     return changed;
 }
 
@@ -140,7 +149,7 @@ static bool virbuild_pass_canon(CodegenContext *e)
     if (!vir::canon(&context->f, context->is_walked))
         virbuild_fail(e, context->failure_reason
                              ? context->failure_reason
-                             : VIRBUILD_FAILURE(build_failed));
+                             : virbuild_failure(VirbuildFailureBuildFailed));
     if (context->is_walked) /* (a slot only unreachable code named) */
         virbuild_pass_slots_drop_unused(e);
     context->is_walked = false;
@@ -187,12 +196,6 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("memory-calls", 12)},
-    /* a memcpy of one register's bytes into or out of a slot is a load and a store, which
-       promotion can take (vir/pass/slot-copies.cpp) */
-    {.name = "slot-copies",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("slot-copies", 11)},
     /* a slot whose address does not escape becomes SSA values, then a block parameter whose
        operands are all one value is that value (vir/pass/slot-promotion.cpp) */
     {.name = "promote",
@@ -318,31 +321,32 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("join-blocks", 11)},
-    {.name =
-         "slot-copies-simplified", /* (the copies whose slots it would read as words) */
-     .run = nullptr,
+    /* (the rows from here to promote-again keep its answer for simplify-again: what it forwarded of
+       C's inlined functions is simplified there) */
+    {.name = "promote-simplified",
+     .run = virbuild_pass_slots_drop_unused,
      .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("slot-copies", 11)},
+     .vir = vir::pass_find("promote", 7)},
     /* records copied no further than needed (a temporary's stores retargeted to the copy's
        destination, a callee's memory result written in place, a zeroed record's fields
        stored at the copy's destination): more slots promotable.  A temporary it empties is
        dropped */
     {.name = "aggregate-copy",
      .run = virbuild_pass_slots_drop_unused,
-     .flags = VirbuildPassFlagOwnForm,
+     .flags = VirbuildPassFlagOwnForm | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("aggregate-copy",
                            14)}, /* vir/pass/aggregate-copy.cpp */
     /* ... from constants: loaded from read-only data (vir/pass/vector-constants.cpp) */
     {.name = "vector-constants",
      .run = nullptr,
      .flags = VirbuildPassFlagTargetX64 | VirbuildPassFlagTargetWasmSimd |
-              VirbuildPassFlagFromO1,
+              VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("vector-constants", 16)},
     /* a vector loaded from a slot its element stores have just filled is built from the values
        (the set intrinsics): the slot is then only stored to, for promote-again */
     {.name = "vector-elements",
      .run = nullptr,
-     .flags = VirbuildPassFlagOwnForm,
+     .flags = VirbuildPassFlagOwnForm | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("vector-elements",
                            15)}, /* vir/pass/vector-elements.cpp */
     /* -O0, -O1, x86-64: the same pass on the unoptimized VIR, where the lanes of a set intrinsic
@@ -362,21 +366,9 @@ static const VirbuildPass virbuild_passes[] = {
        the value: the addresses then go no further, for promote-again */
     {.name = "slot-address-loads",
      .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious,
      .vir = vir::pass_find("slot-address-loads",
                            18)}, /* vir/pass/slot-address-loads.cpp */
-    /* the stores that the blocks joined since bring to their loads (a pointer kept in a
-       std::initializer_list, behind its size's assertion) */
-    {.name = "slot-forwarding-joined",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1,
-     .vir = vir::pass_find("slot-forwarding", 15)},
-    /* and the slots those loads were the only readers of: an address kept there escapes no
-       more, so the rows below see what the slot it is of holds */
-    {.name = "dead-stores-joined",
-     .run = virbuild_pass_slots_drop_unused,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
-     .vir = vir::pass_find("dead-stores", 11)},
     /* a constructor's stores that the copy assigned over the object overwrites: the slot has
        one width then (vir/pass/overwritten-stores.cpp) */
     {.name = "overwritten-stores-early",
@@ -389,12 +381,6 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagWithPrevious |
               VirbuildPassFlagOwnForm,
      .vir = vir::pass_find("merge-slot-stores", 17)},
-    /* ... and copied whole: the elements it was filled by were too many to copy one by one, the
-       vectors they are now are not; also copies whose addresses the simplifier found to be slots (a pattern of sixteen 16-bit lanes stored in a loop) */
-    {.name = "slot-copies-merged",
-     .run = nullptr,
-     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagIfPreviousChanged,
-     .vir = vir::pass_find("slot-copies", 11)},
     /* a virtual call whose table the simplifier found is a call of a known function: inlined, the
        table runs again on what it brought (build-attempt.cpp) */
     {.name = "inline-found",
@@ -1108,7 +1094,7 @@ static_assert(sizeof virbuild_passes / sizeof *virbuild_passes <
                   VirbuildRowSet::ROWS,
               "VirbuildRowSet keeps a bit per row");
 
-VPRIV const VirbuildPass *virbuild_pass_list(uint32_t *n)
+const VirbuildPass *virbuild_pass_list(uint32_t *n)
 {
     *n = VIRBUILD_PASS_COUNT;
     return virbuild_passes;
@@ -1212,8 +1198,8 @@ static void virbuild_dump_after_read(VirbuildPassSwitch *w, const char *s)
     w->dump_after = i + 1;
 }
 
-VPRIV void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s,
-                                     const char *dump_after)
+void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s,
+                               const char *dump_after)
 {
     VirbuildRowSet req = {}, only = {}, plus = {}, off = {};
     char msg[200];
@@ -1305,9 +1291,9 @@ static bool virbuild_symbol_owns_storage(const void *data, uint32_t ref)
 {
     const auto *c = static_cast<const cc::Unit *>(data);
 
-    if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
+    if (reference_kind(ref) != CodegenReferenceSymbol)
         return false;
-    SymbolInfo y = SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(ref), false);
+    SymbolInfo y = SymbolInfo::of(c, reference_index(ref), false);
     if (y.kind != cc::AstSymbolVariable || (y.flags & cc::AstSymbolFlagWeak) ||
         !(y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
         return false;
@@ -1343,8 +1329,8 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     }
     ctx.no_vectorize = !on->vectorize; /* (unroll asks too) */
     ctx.no_vectors = e->unit->options->general_regs_only;
-    ctx.shuffles_any_bytes = CODEGEN_IS_WASM(e->compile_context);
-    if (CODEGEN_IS_WASM(e->compile_context))
+    ctx.shuffles_any_bytes = target_is_wasm(e->compile_context);
+    if (target_is_wasm(e->compile_context))
         ctx.table_cases_min = 4;
     ctx.no_math_errno = e->unit->options->no_math_errno;
     ctx.calls_sqrt = !e->unit->options->opt && !ctx.no_math_errno;
@@ -1366,6 +1352,17 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
                                      e->walk_state->function_symbol),
                 X86_FEATURE_AVX))
             ctx.vector_bytes = 32;
+        ctx.compares_long_lanes = x86_feature_has(
+            cc::x86_features_get(e->compile_context,
+                                 e->walk_state->function_symbol),
+            X86_FEATURE_SSE4_2);
+        const auto wanted = static_cast<uint32_t>(
+            e->unit->options->x86_tuning.loop_vector_bytes);
+        ctx.wide_operation = x64_wide_operation;
+        for (const uint32_t bytes : {uint32_t{32}, uint32_t{64}})
+            if (bytes <= wanted &&
+                virbuild_wide_type(e, bytes) != vir::Type::Void)
+                ctx.loop_vector_bytes = bytes;
     }
     /* -fvectorize, -fhoist-loop-constants; neither with -mgeneral-regs-only */
     if (p->flags & VirbuildPassFlagVectorGate) {
@@ -1382,13 +1379,13 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
         vir::pass_run(&e->vir_builder->f, p->vir, &ctx, err.data(), sizeof err);
 
     if (vir::is_failed())
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     if (err[0]) {
         std::array<char, 130> nm;
 
         fprintf(stderr, "vcc vir-verify: pass=%s function=%s: %s\n", p->name,
                 virbuild_function_name(e, nm.data(), sizeof nm), err.data());
-        virbuild_fail(e, VIRBUILD_FAILURE(verifier_rejected));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureVerifierRejected));
     }
     if (ctx.changes && e->unit->vir_statistics)
         vir_count_changes(e->unit, static_cast<uint32_t>(p - virbuild_passes),
@@ -1411,7 +1408,7 @@ static bool virbuild_pass_call(CodegenContext *e, const VirbuildPass *p)
 }
 
 /* one row: its pass, to a fixed point if it says so; whether it changed anything */
-VPRIV bool virbuild_pass_step(CodegenContext *e, const VirbuildPass *p)
+bool virbuild_pass_step(CodegenContext *e, const VirbuildPass *p)
 {
     bool changed = virbuild_pass_call(e, p);
 
@@ -1421,7 +1418,7 @@ VPRIV bool virbuild_pass_step(CodegenContext *e, const VirbuildPass *p)
     return changed;
 }
 
-/* per TU (keyed by its emitter, so codegen-internal.h gains no field): counters per row, plus @build and @lower */
+/* per TU (keyed by its emitter, so internal.cppm gains no field): counters per row, plus @build and @lower */
 struct VirbuildPassCount {
     uint64_t runs, changed, instructions, checked, changes;
 };
@@ -1472,8 +1469,7 @@ static void vir_count_changes(CodegenUnit *unit, uint32_t row, uint64_t changes)
 }
 
 /* row @build or @lower ran `instructions`, of which the timing of the passes inside it is taken off */
-VPRIV void virbuild_pass_note(CodegenUnit *unit, uint32_t row,
-                              uint64_t instructions)
+void virbuild_pass_note(CodegenUnit *unit, uint32_t row, uint64_t instructions)
 {
     uint64_t o = virbuild_pass_overhead + virbuild_pass_read_cost;
 
@@ -1499,7 +1495,7 @@ static const char *virbuild_function_name(CodegenContext *e, char *buf,
     return buf;
 }
 
-/* the name of a symbol reference of the builder's VIR (CODEGEN_REFERENCE_MAKE): the assembler's,
+/* the name of a symbol reference of the builder's VIR (reference_make): the assembler's,
    kind.N for the TLS forms */
 static void virbuild_reference_name(void *context, uint32_t reference,
                                     char *buffer, size_t n)
@@ -1507,8 +1503,7 @@ static void virbuild_reference_name(void *context, uint32_t reference,
     static const std::array<const char *, 9> kinds = {
         "", "", "", "", "", "tlsle", "tlsbase", "tlsoffset", "tlsgd"};
     auto *e = static_cast<CodegenContext *>(context);
-    uint32_t k = CODEGEN_REFERENCE_KIND(reference),
-             i = CODEGEN_REFERENCE_INDEX(reference);
+    uint32_t k = reference_kind(reference), i = reference_index(reference);
     std::array<char, 4096> text;
     common::Buffer t = {};
     common::buffer_fixed(&t, text.data(), text.size());
@@ -1569,7 +1564,7 @@ static void virbuild_asm_template(void *context, uint32_t id, vir::Unit *u,
 
 /* -fvir-dump-after=all: a slot keeps its number from one dump to the next, in the upper bits of its flags
    (the passes drop slots, which renumbers the others); the new ones are numbered here */
-constexpr uint32_t DUMP_SLOT_SHIFT = 8;
+static constexpr uint32_t DUMP_SLOT_SHIFT = 8;
 
 static void virbuild_dump_slots_number(vir::Function *f, common::Buffer *line)
 {
@@ -1594,7 +1589,7 @@ static bool virbuild_reference_is_constant(void *context, uint32_t reference)
                                    reference);
 }
 
-VPRIV void virbuild_dump_slots_unnumber(CodegenContext *e)
+void virbuild_dump_slots_unnumber(CodegenContext *e)
 {
     vir::Function *f = &e->vir_builder->f;
 
@@ -1603,7 +1598,7 @@ VPRIV void virbuild_dump_slots_unnumber(CodegenContext *e)
 }
 
 /* -fvir-dump-after: the function after row i, as a unit of its own, on stderr */
-VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
+void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
 {
     const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
     std::array<char, 130> nm;
@@ -1657,7 +1652,7 @@ VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
 }
 
 /* row i with what the switch asks for around it: timing, the check after it */
-VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i)
+bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i)
 {
     const VirbuildPass *p = &virbuild_passes[i];
     const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
@@ -1709,7 +1704,7 @@ VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i)
         if (bad) {
             fprintf(stderr, "vcc vir-verify: pass=%s function=%s: %s\n",
                     p->name, virbuild_function_name(e, nm, sizeof nm), bad);
-            virbuild_fail(e, VIRBUILD_FAILURE(verifier_rejected));
+            virbuild_fail(e, virbuild_failure(VirbuildFailureVerifierRejected));
         }
     }
     if (count) /* (the counting and the check are not the build's) */
@@ -1720,7 +1715,7 @@ VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i)
 }
 
 /* -fvir-passes=time or verify with -fvir-stats: the TU's lines (virbuild_statistics_print), then its counters go */
-VPRIV void virbuild_pass_stats_print(CodegenUnit *unit)
+void virbuild_pass_stats_print(CodegenUnit *unit)
 {
     const VirbuildPassSwitch *w = &unit->vir_pass_switch;
     VirbuildPassTu *t = nullptr;
@@ -1735,7 +1730,7 @@ VPRIV void virbuild_pass_stats_print(CodegenUnit *unit)
             const char *name = nullptr;
             if (i < VIRBUILD_PASS_COUNT) {
                 name = virbuild_passes[i].name;
-            } else if (i == VIRBUILD_PASS_ROW_BUILD(VIRBUILD_PASS_COUNT)) {
+            } else if (i == virbuild_pass_row_build(VIRBUILD_PASS_COUNT)) {
                 name = "@build";
             } else {
                 name = "@lower";
@@ -1767,3 +1762,5 @@ VPRIV void virbuild_pass_stats_print(CodegenUnit *unit)
     port::mutex_unlock(&virbuild_pass_count_mutex);
 }
 } // namespace codegen
+
+} // extern "C++"

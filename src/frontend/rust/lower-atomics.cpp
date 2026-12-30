@@ -1,7 +1,18 @@
 /* core's atomic intrinsics.  Each is sequentially consistent, whatever order
    its name asks for: that is no weaker than any of them */
-#include "intrinsics.h"
-#include "lower.h"
+module;
+
+#include <utility>
+#include <algorithm>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+import :lower;
+
+extern "C++" {
 
 namespace rust
 {
@@ -121,3 +132,5 @@ Value FunctionLowering::atomic(Type *definition, const Value *arguments,
 }
 
 } // namespace rust
+
+} // extern "C++"

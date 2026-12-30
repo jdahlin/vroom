@@ -10,7 +10,6 @@
 #include "codegen/pass-order.h"
 #include "collector.h"
 #include "random.h"
-#include "vir/pass.h"
 #include "vir-functions.h"
 #include "virtest-text.h"
 #include <algorithm>
@@ -19,6 +18,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <string_view>
+
+import vir;
 
 namespace vtest_suite
 {
@@ -177,8 +178,7 @@ char *judge_pass(void *, const Instance &instance)
     if (vir::pass_find(pass, strlen(pass))->flags & vir::VirPassLate)
         alone = "canon";
     char *list = text_format(
-        "canon,%s,slot-copies,promote,join-blocks,simplify,vectorize,%s", alone,
-        pass);
+        "canon,%s,promote,join-blocks,simplify,vectorize,%s", alone, pass);
     char *failure = nullptr;
     int changed = 0;
 

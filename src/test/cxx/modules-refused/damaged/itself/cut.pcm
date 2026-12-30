@@ -1,0 +1,6 @@
+VCCPCM 1
+language 20 1
+module cut
+text 75
+export __preprocessed_module cut;
+export __preprocessed_import cut; int a;

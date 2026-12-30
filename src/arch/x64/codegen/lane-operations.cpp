@@ -4,10 +4,9 @@
 #include <array>
 #include <bit>
 
-#include "codegen/lane-operations.h"
 #include "codegen/x86-stencil.h"
 #include "common/fail.h"
-#include "vir/word-division.h"
+#include "codegen/lane-operations.h"
 
 namespace codegen::gen
 {

@@ -1,0 +1,4 @@
+sema-member-pointer-named-ill-formed.cpp:4:22: error: type 'short' cannot be used prior to '::' because it has no members [basic.lookup.qual]
+    4 |     typename T::none y;
+      |                      ^
+1 error generated.

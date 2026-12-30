@@ -11,15 +11,23 @@
  * 32-bit argument is computed in 32 bits (low_push), which has the low half
  * the 64-bit operations would give.
  */
-#include "arch/wasm/vector-operators.h"
-#include "lowering-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+import :wasm_lowering;
+
+extern "C++" {
 
 namespace codegen::wasm
 {
 
 /* whether the value is a parameter of the function in one piece: it is read
    from there, nothing writes it */
-VPRIV bool is_parameter(const Lowering *lowering, const vir::Insn *in)
+bool is_parameter(const Lowering *lowering, const vir::Insn *in)
 {
     if (in->op != vir::Op::Param || !vir::type_is_vector(in->type))
         return in->op == vir::Op::Param;
@@ -135,7 +143,7 @@ static bool type_is_scalar(const Lowering *lowering, vir::Type type)
     return type_letter(lowering, type) != 0;
 }
 
-VPRIV void expressions_find(Lowering *lowering)
+void expressions_find(Lowering *lowering)
 {
     vir::Function *f = lowering->function;
     common::vector<uint32_t> reader;
@@ -237,7 +245,7 @@ static bool constant_of(const Lowering *lowering, uint32_t value,
 }
 
 /* how the value of 64 bits follows from its low half (Fit, a mask) */
-VPRIV uint8_t value_fit(const Lowering *lowering, uint32_t value)
+uint8_t value_fit(const Lowering *lowering, uint32_t value)
 {
     const vir::Insn *in = &lowering->function->insns[value];
     constexpr uint8_t both = FitUnsigned | FitSigned;
@@ -277,7 +285,7 @@ VPRIV uint8_t value_fit(const Lowering *lowering, uint32_t value)
     }
 }
 
-VPRIV void short_values_find(Lowering *lowering)
+void short_values_find(Lowering *lowering)
 {
     vir::Function *f = lowering->function;
     static thread_local common::vector<uint32_t> low, all;
@@ -312,7 +320,7 @@ VPRIV void short_values_find(Lowering *lowering)
 
 /* the low half of instruction `in`'s value, computed in 32 bits; false:
    that takes more than the operands' low halves */
-VPRIV bool low_compute(Lowering *lowering, const vir::Insn *in)
+bool low_compute(Lowering *lowering, const vir::Insn *in)
 {
     int64_t count = 0;
     const char *operation = nullptr;
@@ -379,7 +387,7 @@ VPRIV bool low_compute(Lowering *lowering, const vir::Insn *in)
     return true;
 }
 
-VPRIV void low_push(Lowering *lowering, uint32_t value)
+void low_push(Lowering *lowering, uint32_t value)
 {
     const vir::Insn *in = &lowering->function->insns[value];
     int64_t constant = 0;
@@ -418,7 +426,7 @@ VPRIV void low_push(Lowering *lowering, uint32_t value)
    WebAssembly does not.  A pointer the program has as such is in its object;
    one a pass computed may be below it, and below 0, but not by a constant
    the size of the page at 0 that has no object in it. */
-VPRIV uint32_t access_address_push(Lowering *lowering, uint32_t value)
+uint32_t access_address_push(Lowering *lowering, uint32_t value)
 {
     const vir::Function *f = lowering->function;
     const vir::Insn *in = &f->insns[value];
@@ -460,3 +468,5 @@ VPRIV uint32_t access_address_push(Lowering *lowering, uint32_t value)
 }
 
 } // namespace codegen::wasm
+
+} // extern "C++"

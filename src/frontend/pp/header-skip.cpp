@@ -1,6 +1,14 @@
 /* vcc preprocessor: what the C front end asks of header-cache hits: top-level events, hit regions, skipping a hit */
+module;
+
+#include <stdint.h>
 #include "common/literal.h"
-#include "pp-internal.h"
+
+module pp;
+
+import :internal;
+
+extern "C++" {
 
 namespace pp
 {
@@ -53,7 +61,7 @@ const pp::Hitreg *hit_regions(const pp::Context *p, uint32_t *n)
 }
 
 /* VCC_DRCOV: a header-cache hit just applied; its replay (if any) is the context at depth d */
-VPRIV void coverage_hit_begin(pp::Context *p, int d0)
+void coverage_hit_begin(pp::Context *p, int d0)
 {
     if (!p->hit_regions)
         p->hit_regions = static_cast<pp::Hitreg *>(common::region_alloc(
@@ -71,7 +79,7 @@ VPRIV void coverage_hit_begin(pp::Context *p, int d0)
 }
 
 /* VCC_DRCOV: the replay context at the top of the stack is done */
-VPRIV void coverage_hit_end(pp::Context *p)
+void coverage_hit_end(pp::Context *p)
 {
     if (p->open_hit_count &&
         p->open_hits[p->open_hit_count - 1].depth == p->context_depth) {
@@ -168,3 +176,5 @@ int hit_skip(pp::Context *p, int dry)
 }
 
 } // namespace pp
+
+} // extern "C++"

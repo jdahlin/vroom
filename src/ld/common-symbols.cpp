@@ -1,8 +1,15 @@
 /* lld's replaceCommonSymbols: a NOBITS section per common symbol. */
+module;
 
 #include <algorithm>
+#include <atomic>
+#include <stdint.h>
 
-#include "ld-internal.h"
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -13,7 +20,7 @@ namespace ld
  * that have commons, each file's globals in order, at the first mention.
  * A shared object's definition of the name counts for the size: the loader
  * gives the object the executable's */
-VPRIV void common_symbols_replace(ld::Context *ctx)
+void common_symbols_replace(ld::Context *ctx)
 {
     bool any = false;
 
@@ -93,3 +100,5 @@ VPRIV void common_symbols_replace(ld::Context *ctx)
 }
 
 } // namespace ld
+
+} // extern "C++"

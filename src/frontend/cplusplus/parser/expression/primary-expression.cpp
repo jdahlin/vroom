@@ -12,10 +12,15 @@
  *         fold-expression
  *         requires-expression
  */
-#include <bit>
-#include "../../cplusplus-internal.h"
+module;
 
-#include <string.h>
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -118,3 +123,5 @@ NodeIndex Parser::primary_expression()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

@@ -12,8 +12,18 @@
  * phases (pack, STDC, clang diagnostic, ...) are recognized and left here.
  * [impl.clang] Clang warns of the others with -Wunknown-pragmas.
  */
+module;
+
 #include <array>
-#include "../cplusplus-internal.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -737,3 +747,5 @@ void Preprocessor::pragma_text(const char *text, size_t length,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

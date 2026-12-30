@@ -3,15 +3,11 @@
 /*
  * compile.h: one C++ translation unit compiled for the driver
  * (driver/job.cpp): preprocessed, parsed and analysed by
- * frontend/cplusplus, lowered to VIR (sema2/lower/) and compiled by the
+ * frontend/cplusplus, lowered to VIR (sema/lower/) and compiled by the
  * code generator.
  */
 #include "frontend/cplusplus/prefix-fact.h"
 #include "frontend/cplusplus/c-front-end.h"
-
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 struct CplusplusCompileOptions {
     const char *path; /* the main file, as the command line names it */
@@ -66,6 +62,12 @@ struct CplusplusCompileOptions {
        (frontend/cplusplus/prefix-fact.h).  The files it does not reach are no
        dependencies of the compile */
     cplusplus::PrefixWatch *prefix_watch;
+    /* with boundary: what `text` has before it are the module- and
+       import-declarations the main file has too (doc/PLAN-modules.md, MO6).
+       The units they import are analysed; the main file is read from its
+       first line, and sees of them what it imports */
+    int units_ahead;
+    int module_unit; /* -x c++-module: it must have a module-declaration */
 };
 
 /* the C preprocessor's __has_* queries of a C++ unit answered as the front
@@ -80,9 +82,6 @@ void cplusplus_feature_checks(pp::Opts *o, bool gnu,
    -c asks for it too */
 int cplusplus_compile(const struct CplusplusCompileOptions *o, pp::Context *p,
                       const cc::Options *co);
-
-#ifdef __cplusplus
-}
 
 namespace cplusplus
 {
@@ -102,6 +101,5 @@ int compile_pipeline(const CplusplusCompileOptions *o, pp::Context *p,
                      const cc::Options *co);
 
 } // namespace cplusplus
-#endif
 
 #endif

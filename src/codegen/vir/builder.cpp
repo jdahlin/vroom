@@ -1,16 +1,28 @@
 /* The function as the walker builds it, straight in VIR: instructions, constants, blocks and
    terminators. */
+module;
+
 #include "port/jump.h"
+#include <algorithm>
+#include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
 #include "common/attributes.h"
-#include "common/literal.h"
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "vir/edit.h"
-#include "builder.h"
+#include "common/fail.h"
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV VirbuildContext *virbuild_context_get(CodegenContext *e)
+VirbuildContext *virbuild_context_get(CodegenContext *e)
 {
     if (!e->vir_builder) {
         e->vir_builder =
@@ -21,7 +33,7 @@ VPRIV VirbuildContext *virbuild_context_get(CodegenContext *e)
     return e->vir_builder;
 }
 
-VPRIV VNORETURN VCOLD void virbuild_fail(CodegenContext *e, const char *why)
+VNORETURN VCOLD void virbuild_fail(CodegenContext *e, const char *why)
 {
     if (!e->vir_failure_reason)
         e->vir_failure_reason = why;
@@ -29,7 +41,7 @@ VPRIV VNORETURN VCOLD void virbuild_fail(CodegenContext *e, const char *why)
 }
 
 /* Each request invalidates earlier views into this worker's scratch storage. */
-VPRIV void *virbuild_pass_scratch_get(CodegenContext *e, uint64_t bytes)
+void *virbuild_pass_scratch_get(CodegenContext *e, uint64_t bytes)
 {
     void *buf = nullptr;
     if (bytes <= SIZE_MAX) {
@@ -39,19 +51,19 @@ VPRIV void *virbuild_pass_scratch_get(CodegenContext *e, uint64_t bytes)
         buf = nullptr;
     }
     if (!buf)
-        virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureOutOfMemory));
     return buf;
 }
 
 /* a new function in V->f; a walker block is a VIR block from the start */
-VPRIV void virbuild_function_start(CodegenContext *e)
+void virbuild_function_start(CodegenContext *e)
 {
     VirbuildContext *context = e->vir_builder;
     cc::Unit *c = e->compile_context;
     uint32_t flags = 0;
     uint32_t symbol = e->walk_state->function_symbol;
 
-    if (T(c, SymbolInfo::of(c, symbol, false).type)->flags &
+    if (ast_type(c, SymbolInfo::of(c, symbol, false).type)->flags &
         cc::AstTypeFlagVariadic)
         flags = vir::VirFunctionFlagVariadic;
     if (codegen_body_flags(c, symbol) & cc::AstBodyFlagFenvAccess)
@@ -59,25 +71,24 @@ VPRIV void virbuild_function_start(CodegenContext *e)
     /* (a failure's longjmp can leave the last function's) */
     context->editor = nullptr;
     vir::Target target = vir::Target::A64Linux;
-    if (CODEGEN_IS_X64(c))
+    if (target_is_x64(c))
         target = vir::Target::X8664linux;
-    else if (CODEGEN_IS_DARWIN(c))
+    else if (target_is_darwin(c))
         target = vir::Target::A64Darwin;
-    else if (CODEGEN_IS_WINARM64(c))
+    else if (target_is_winarm64(c))
         target = vir::Target::A64Windows;
-    else if (CODEGEN_IS_WASM(c))
+    else if (target_is_wasm(c))
         target = c->o->target == pp::PpWasm32 ? vir::Target::Wasm32
                                               : vir::Target::Wasm64;
     vir::function_begin(&context->f, target,
-                        CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, symbol),
-                        flags);
+                        reference_make(CodegenReferenceSymbol, symbol), flags);
 }
 
 /* an instruction at the end of block b.  The walker appends to one block after the other; a
    block's range holds the constants made meanwhile, which canon moves out */
-VPRIV uint32_t virbuild_block_insn_append(CodegenContext *e, uint32_t b,
-                                          vir::Op op, vir::Type ty, uint32_t fl,
-                                          uint32_t a, uint32_t bb, uint32_t c)
+uint32_t virbuild_block_insn_append(CodegenContext *e, uint32_t b, vir::Op op,
+                                    vir::Type ty, uint32_t fl, uint32_t a,
+                                    uint32_t bb, uint32_t c)
 {
     VirbuildContext *context = e->vir_builder;
     vir::Function *f = &context->f;
@@ -99,7 +110,7 @@ VPRIV uint32_t virbuild_block_insn_append(CodegenContext *e, uint32_t b,
 
     last.insn_count = count;
     if (!v)
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     vir::Block &k = f->blocks[b];
 
     if (k.first != VIRBUILD_BLOCK_NONE && k.insn_count) {
@@ -117,9 +128,8 @@ VPRIV uint32_t virbuild_block_insn_append(CodegenContext *e, uint32_t b,
     return v;
 }
 
-VPRIV uint32_t virbuild_insn_append(CodegenContext *e, vir::Op op, vir::Type ty,
-                                    uint32_t fl, uint32_t a, uint32_t b,
-                                    uint32_t c)
+uint32_t virbuild_insn_append(CodegenContext *e, vir::Op op, vir::Type ty,
+                              uint32_t fl, uint32_t a, uint32_t b, uint32_t c)
 {
     return virbuild_block_insn_append(e, e->vir_builder->current_block, op, ty,
                                       fl, a, b, c);
@@ -132,21 +142,21 @@ static uint32_t virbuild_slot_final(CodegenContext *e, uint32_t s)
     VirbuildSlot &k = context->slots[s];
 
     if (k.final_slot == VIRBUILD_BLOCK_NONE) {
-        uint32_t flags = 0;
+        uint32_t flags = k.holds;
 
         if (k.is_pinned)
-            flags = vir::VirSlotFlagPinned;
+            flags |= vir::VirSlotFlagPinned;
         k.final_slot =
             vir::slot_add(&context->f, k.size, k.align, flags, k.off);
         if (k.final_slot == VIRBUILD_BLOCK_NONE)
-            virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+            virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
         context->slot_of.resize_for_overwrite(k.final_slot + 1);
         context->slot_of[k.final_slot] = s;
     }
     return k.final_slot;
 }
 
-VPRIV void virbuild_slots_note(CodegenContext *e, uint32_t first)
+void virbuild_slots_note(CodegenContext *e, uint32_t first)
 {
     VirbuildContext *context = e->vir_builder;
 
@@ -156,9 +166,8 @@ VPRIV void virbuild_slots_note(CodegenContext *e, uint32_t first)
 }
 
 /* (a Slotaddr's a: the walker's slot here, the VIR slot in the constant) */
-VPRIV uint32_t virbuild_constant_make(CodegenContext *e, vir::Op op,
-                                      vir::Type ty, uint32_t a, uint32_t b,
-                                      uint32_t c)
+uint32_t virbuild_constant_make(CodegenContext *e, vir::Op op, vir::Type ty,
+                                uint32_t a, uint32_t b, uint32_t c)
 {
     VirbuildContext *context = e->vir_builder;
     vir::Function *f = &context->f;
@@ -184,14 +193,13 @@ VPRIV uint32_t virbuild_constant_make(CodegenContext *e, vir::Op op,
 
     last.insn_count = count;
     if (!v)
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     if (context->editor)
         context->editor->map[v] = v;
     return v;
 }
 
-VPRIV uint32_t virbuild_constant_integer(CodegenContext *e, vir::Type ty,
-                                         int64_t v)
+uint32_t virbuild_constant_integer(CodegenContext *e, vir::Type ty, int64_t v)
 {
     if (ty == vir::Type::I32)
         return virbuild_constant_make(e, vir::Op::Iconst, vir::Type::I32, 0,
@@ -202,8 +210,7 @@ VPRIV uint32_t virbuild_constant_integer(CodegenContext *e, vir::Type ty,
 }
 
 /* n extra words, w's or zeros */
-VPRIV uint32_t virbuild_extra_append(CodegenContext *e, const uint32_t *w,
-                                     uint32_t n)
+uint32_t virbuild_extra_append(CodegenContext *e, const uint32_t *w, uint32_t n)
 {
     vir::Function *f = &e->vir_builder->f;
     uint32_t o = f->extra_count;
@@ -218,22 +225,22 @@ VPRIV uint32_t virbuild_extra_append(CodegenContext *e, const uint32_t *w,
         }
     }
     if (vir::is_failed())
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     return o;
 }
 
-VPRIV uint32_t virbuild_block_new(CodegenContext *e)
+uint32_t virbuild_block_new(CodegenContext *e)
 {
     vir::Function *f = &e->vir_builder->f;
     uint32_t b = vir::block_add(f, 0);
 
-    if (b == VIR_BLOCK_NONE)
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+    if (b == vir::BLOCK_NONE)
+        virbuild_fail(e, virbuild_failure(VirbuildFailureBuildFailed));
     f->blocks[b].first = VIRBUILD_BLOCK_NONE; /* (no instruction yet) */
     return b;
 }
 
-VPRIV uint32_t virbuild_label_block(CodegenContext *e, uint32_t l)
+uint32_t virbuild_label_block(CodegenContext *e, uint32_t l)
 {
     VirbuildContext *context = e->vir_builder;
 
@@ -249,8 +256,8 @@ VPRIV uint32_t virbuild_label_block(CodegenContext *e, uint32_t l)
 }
 
 /* ends the current block with terminator t; code after it goes to a block nothing reaches */
-VPRIV void virbuild_block_terminate(CodegenContext *e, vir::Op op, uint32_t a,
-                                    uint32_t b, uint32_t c, uint32_t fl)
+void virbuild_block_terminate(CodegenContext *e, vir::Op op, uint32_t a,
+                              uint32_t b, uint32_t c, uint32_t fl)
 {
     VirbuildContext *context = e->vir_builder;
 
@@ -258,7 +265,7 @@ VPRIV void virbuild_block_terminate(CodegenContext *e, vir::Op op, uint32_t a,
     context->current_block = virbuild_block_new(e);
 }
 
-VPRIV void virbuild_branch_emit(CodegenContext *e, uint32_t blk)
+void virbuild_branch_emit(CodegenContext *e, uint32_t blk)
 {
     uint32_t flags = 0;
 
@@ -267,3 +274,5 @@ VPRIV void virbuild_branch_emit(CodegenContext *e, uint32_t blk)
     virbuild_block_terminate(e, vir::Op::Br, blk, 0, 0, flags);
 }
 } // namespace codegen
+
+} // extern "C++"

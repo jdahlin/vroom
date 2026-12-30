@@ -2,9 +2,19 @@
  * check-patterns.cpp: patterns against the type of what they match, and the
  * variables they make (reference.patterns).
  */
-#include <bit>
+module;
 
-#include "checker.h"
+#include <bit>
+#include <initializer_list>
+#include <stddef.h>
+#include <stdint.h>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -975,3 +985,5 @@ void Checker::finish_pattern(Pattern *p)
 }
 
 } // namespace rust
+
+} // extern "C++"

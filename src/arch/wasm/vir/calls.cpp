@@ -9,19 +9,28 @@
  * in that area, each at its alignment (a memory group as its copy's
  * address), and passes the buffer's address last.
  */
-#include "lowering-internal.h"
+module;
 
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include <string_view>
-#include "codegen/gen.h"
-#include "common/bytes.h"
-#include "port/buffer-regions.h"
+
+module codegen;
+
+import :internal;
+import :wasm_lowering;
+
+extern "C++" {
 
 namespace codegen
 {
 namespace wasm
 {
 
-VPRIV char type_letter(const Lowering *lowering, vir::Type type)
+char type_letter(const Lowering *lowering, vir::Type type)
 {
     switch (type) {
     case vir::Type::I32:
@@ -46,7 +55,7 @@ VPRIV char type_letter(const Lowering *lowering, vir::Type type)
     return 0;
 }
 
-VPRIV const char *letter_name(char letter)
+const char *letter_name(char letter)
 {
     switch (letter) {
     case 'i':
@@ -67,10 +76,10 @@ VPRIV const char *letter_name(char letter)
 /* a piece's letter; 0: a piece wider than 128 bits */
 static char piece_letter_of(const uint32_t *group, uint32_t piece)
 {
-    switch (VIR_GROUP_CLASS(group[0], piece)) {
+    switch (vir::group_class(group[0], piece)) {
     case vir::VirClassInt:
-        if (VIR_GROUP_PIECE_COUNT(group[0]) == 1 &&
-            VIR_GROUP_SIZE(group[1]) <= 4)
+        if (vir::group_piece_count(group[0]) == 1 &&
+            vir::group_size(group[1]) <= 4)
             return 'i';
         return 'l';
     case vir::VirClassExternref:
@@ -80,7 +89,7 @@ static char piece_letter_of(const uint32_t *group, uint32_t piece)
     case vir::VirClassF64:
         return 'd';
     case vir::VirClassV128:
-        if (VIR_GROUP_FLAGS(group[0]) & vir::GROUP_SIMD)
+        if (vir::group_flags(group[0]) & vir::GROUP_SIMD)
             return 'v';
         return 'W';
     default:
@@ -89,8 +98,8 @@ static char piece_letter_of(const uint32_t *group, uint32_t piece)
     return 0;
 }
 
-VPRIV char group_piece_letter(const Lowering *lowering, const uint32_t *group,
-                              uint32_t piece)
+char group_piece_letter(const Lowering *lowering, const uint32_t *group,
+                        uint32_t piece)
 {
     if (char letter = piece_letter_of(group, piece))
         return letter;
@@ -100,7 +109,7 @@ VPRIV char group_piece_letter(const Lowering *lowering, const uint32_t *group,
 
 static bool group_is_unnamed(const uint32_t *group)
 {
-    return (VIR_GROUP_FLAGS(group[0]) & VIR_GROUP_UNNAMED) != 0;
+    return (vir::group_flags(group[0]) & vir::GROUP_UNNAMED) != 0;
 }
 
 /* the function type of VIR signature `words`; false: it has a piece no
@@ -108,18 +117,18 @@ static bool group_is_unnamed(const uint32_t *group)
 static bool signature_letters(const uint32_t *words, bool is_32,
                               Signature *signature)
 {
-    const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
-    const bool variadic = VIR_SIGNATURE_IS_VARIADIC(words[0]);
+    const uint32_t count = vir::signature_group_count(words[0]);
+    const bool variadic = vir::signature_is_variadic(words[0]);
     const char address = address_letter(is_32);
     const uint32_t *result = words + 1;
 
     signature->parameters.clear();
     signature->result = 0;
-    if (VIR_GROUP_KIND(result[0]) == vir::VirGroupSret ||
+    if (vir::group_kind(result[0]) == vir::VirGroupSret ||
         result_is_by_address(words)) {
         signature->parameters.push_back(address);
-    } else if (VIR_GROUP_KIND(result[0]) == vir::VirGroupReg &&
-               VIR_GROUP_PIECE_COUNT(result[0])) {
+    } else if (vir::group_kind(result[0]) == vir::VirGroupReg &&
+               vir::group_piece_count(result[0])) {
         signature->result = piece_letter_of(result, 0);
         if (!signature->result)
             return false;
@@ -129,11 +138,11 @@ static bool signature_letters(const uint32_t *words, bool is_32,
 
         if (variadic && group_is_unnamed(group))
             continue;
-        if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem) {
+        if (vir::group_kind(group[0]) == vir::VirGroupMem) {
             signature->parameters.push_back(address);
             continue;
         }
-        for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]);
+        for (uint32_t piece = 0; piece < vir::group_piece_count(group[0]);
              piece++) {
             char letter = piece_letter_of(group, piece);
 
@@ -151,26 +160,26 @@ static bool signature_letters(const uint32_t *words, bool is_32,
     return true;
 }
 
-VPRIV void signature_of_vir(Lowering *lowering, const uint32_t *words,
-                            Signature *signature)
+void signature_of_vir(Lowering *lowering, const uint32_t *words,
+                      Signature *signature)
 {
     if (!signature_letters(words, lowering->is_32, signature))
         fail(lowering, "a piece wider than 128 bits");
 }
 
-VPRIV bool result_is_by_address(const uint32_t *words)
+bool result_is_by_address(const uint32_t *words)
 {
     const uint32_t *result = words + 1;
 
-    if (VIR_GROUP_KIND(result[0]) != vir::VirGroupReg)
+    if (vir::group_kind(result[0]) != vir::VirGroupReg)
         return false;
-    return VIR_GROUP_PIECE_COUNT(result[0]) > 1 ||
-           (VIR_GROUP_PIECE_COUNT(result[0]) == 1 &&
-            VIR_GROUP_CLASS(result[0], 0) == vir::VirClassV128 &&
-            !(VIR_GROUP_FLAGS(result[0]) & vir::GROUP_SIMD));
+    return vir::group_piece_count(result[0]) > 1 ||
+           (vir::group_piece_count(result[0]) == 1 &&
+            vir::group_class(result[0], 0) == vir::VirClassV128 &&
+            !(vir::group_flags(result[0]) & vir::GROUP_SIMD));
 }
 
-VPRIV void signature_append(common::Buffer *out, const Signature &signature)
+void signature_append(common::Buffer *out, const Signature &signature)
 {
     common::vtext_char_append(out, '(');
     for (uint32_t i = 0; i < signature.parameters.size(); i++) {
@@ -184,7 +193,7 @@ VPRIV void signature_append(common::Buffer *out, const Signature &signature)
     common::vtext_char_append(out, ')');
 }
 
-VPRIV bool signatures_equal(const Signature &a, const Signature &b)
+bool signatures_equal(const Signature &a, const Signature &b)
 {
     if (a.result != b.result || a.parameters.size() != b.parameters.size())
         return false;
@@ -196,13 +205,11 @@ VPRIV bool signatures_equal(const Signature &a, const Signature &b)
 
 /* a function's names outside the module, where it has attributes for them:
    import_module, import_name, export_name */
-VPRIV void outside_names_append(cc::Unit *c, common::Buffer *b,
-                                uint32_t reference)
+void outside_names_append(cc::Unit *c, common::Buffer *b, uint32_t reference)
 {
-    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+    if (reference_kind(reference) != CodegenReferenceSymbol)
         return;
-    const Attrs *a =
-        codegen_symbol_attributes(c, CODEGEN_REFERENCE_INDEX(reference));
+    const Attrs *a = codegen_symbol_attributes(c, reference_index(reference));
     struct Named {
         const char *directive;
         uint32_t string;
@@ -224,8 +231,8 @@ VPRIV void outside_names_append(cc::Unit *c, common::Buffer *b,
 }
 
 /* the .functype line of a function the body names, once */
-VPRIV void function_declare(Lowering *lowering, uint32_t reference,
-                            const Signature &signature)
+void function_declare(Lowering *lowering, uint32_t reference,
+                      const Signature &signature)
 {
     for (uint32_t known : lowering->declared)
         if (known == reference)
@@ -245,8 +252,8 @@ VPRIV void function_declare(Lowering *lowering, uint32_t reference,
         lowering->declarations.push_back(text.p[i]);
 }
 
-VPRIV void library_call(Lowering *lowering, const char *name,
-                        const char *parameters, char result)
+void library_call(Lowering *lowering, const char *name, const char *parameters,
+                  char result)
 {
     bool known = false;
 
@@ -297,43 +304,41 @@ static bool unit_symbol_signature(cc::Unit *c, uint32_t reference,
 {
     const bool is_32 = c->o->target == pp::PpWasm32;
 
-    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+    if (reference_kind(reference) != CodegenReferenceSymbol)
         return false;
-    SymbolInfo symbol =
-        SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(reference), false);
+    SymbolInfo symbol = SymbolInfo::of(c, reference_index(reference), false);
     if (symbol.kind != cc::AstSymbolFunction ||
-        KIND(c, symbol.type) != cc::AstTypeFunction)
+        ast_type_kind(c, symbol.type) != cc::AstTypeFunction)
         return false;
     /* a front end that builds VIR gives no C type: the function's own
        signature, or the one it noted for a function it only names */
     if (c->from_ast_builder && c->prebuilt_functions) {
         const uint32_t *words = c->prebuilt_functions->signature(
-            codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(reference)));
+            codegen_symbol_canonical(c, reference_index(reference)));
 
         return words && signature_letters(words, is_32, signature);
     }
     wasm_abi_function_signature(c, symbol.type, &signature->parameters,
                                 &signature->result);
-    if (!(T(c, symbol.type)->flags & cc::AstTypeFlagNoPrototype))
+    if (!(ast_type(c, symbol.type)->flags & cc::AstTypeFlagNoPrototype))
         return true;
     /* without a prototype: a definition here has its parameters' types (a
        float one arrives as the double the caller promoted it to); a
        function only declared has the type its first call gives it */
-    SymbolInfo definition =
-        function_definition(c, CODEGEN_REFERENCE_INDEX(reference));
+    SymbolInfo definition = function_definition(c, reference_index(reference));
     if (!definition.body)
         return false;
     const bool variadic =
-        (T(c, symbol.type)->flags & cc::AstTypeFlagVariadic) != 0;
+        (ast_type(c, symbol.type)->flags & cc::AstTypeFlagVariadic) != 0;
     if (variadic)
         signature->parameters.pop_back();
-    for (uint32_t i = 0; i < N(definition.body)->aux; i++) {
+    for (uint32_t i = 0; i < ast_node(c, definition.body)->aux; i++) {
         cc::AstQualifiedType type =
-            c->syms[c->lists[N(definition.body)->a + i]].ty;
+            c->syms[c->lists[ast_node(c, definition.body)->a + i]].ty;
         common::vector<char> one;
         char none = 0;
 
-        if (KIND(c, type) == cc::AstTypeFloat)
+        if (ast_type_kind(c, type) == cc::AstTypeFloat)
             type = codegen_type_primitive(cc::AstTypeDouble);
         wasm_abi_parameter_letters(c, type, &one);
         (void)none;
@@ -355,21 +360,21 @@ static bool symbol_signature(Lowering *lowering, uint32_t reference,
 
 /* the .functype line of function `reference`, where data names it: an
    undefined function is an import, which has a type */
-VPRIV void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
-                                     uint32_t reference)
+void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
+                               uint32_t reference)
 {
     wasm::Signature signature;
 
     /* (one without a prototype, or, as clang, of a class not complete in this
        unit, in a virtual table: no parameters) */
     if (!wasm::unit_symbol_signature(c, reference, &signature)) {
-        if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+        if (reference_kind(reference) != CodegenReferenceSymbol)
             return;
         SymbolInfo symbol =
-            SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(reference), false);
+            SymbolInfo::of(c, reference_index(reference), false);
         if (symbol.kind != cc::AstSymbolFunction ||
             (!c->from_ast_builder &&
-             KIND(c, symbol.type) != cc::AstTypeFunction))
+             ast_type_kind(c, symbol.type) != cc::AstTypeFunction))
             return;
     }
     common::vtext_string_append(b, "\t.functype\t");
@@ -384,7 +389,7 @@ namespace wasm
 {
 
 /* a function's address in the body: declared with the unit's type for it */
-VPRIV void function_reference_declare(Lowering *lowering, uint32_t reference)
+void function_reference_declare(Lowering *lowering, uint32_t reference)
 {
     Signature signature;
 
@@ -425,7 +430,8 @@ static uint64_t unnamed_place(const Lowering *lowering, const uint32_t *group,
     uint64_t bytes = 0;
     uint32_t alignment = 1;
 
-    for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]); piece++) {
+    for (uint32_t piece = 0; piece < vir::group_piece_count(group[0]);
+         piece++) {
         uint32_t size =
             letter_bytes(group_piece_letter(lowering, group, piece));
         bytes += size;
@@ -434,29 +440,29 @@ static uint64_t unnamed_place(const Lowering *lowering, const uint32_t *group,
     /* (16 bytes: an __int128, a binary128 or a vector, aligned as its
        type is) */
     if (bytes == 16)
-        alignment = uint32_t{1} << VIR_GROUP_ALIGN_LOG2(group[1]);
+        alignment = uint32_t{1} << vir::group_align_log2(group[1]);
     uint64_t at = common::align_up_power(*cursor, alignment);
     *cursor = at + bytes;
     return at;
 }
 
-VPRIV uint64_t call_outgoing_bytes(Lowering *lowering, const vir::Insn *call)
+uint64_t call_outgoing_bytes(Lowering *lowering, const vir::Insn *call)
 {
     const vir::Function *f = lowering->function;
     const uint32_t *words = &f->extra[call->b];
-    const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
-    const bool variadic = VIR_SIGNATURE_IS_VARIADIC(words[0]);
+    const uint32_t count = vir::signature_group_count(words[0]);
+    const bool variadic = vir::signature_is_variadic(words[0]);
     const uint64_t word = address_bytes(lowering);
     uint64_t cursor = 0;
 
     for (uint32_t g = 0; g < count; g++) {
         const uint32_t *group = words + 3 + 2 * g;
 
-        if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem)
+        if (vir::group_kind(group[0]) == vir::VirGroupMem)
             cursor =
                 common::align_up_power(
-                    cursor, uint64_t{1} << VIR_GROUP_ALIGN_LOG2(group[1])) +
-                VIR_GROUP_SIZE(group[1]);
+                    cursor, uint64_t{1} << vir::group_align_log2(group[1])) +
+                vir::group_size(group[1]);
     }
     if (!variadic)
         return cursor;
@@ -466,7 +472,7 @@ VPRIV uint64_t call_outgoing_bytes(Lowering *lowering, const vir::Insn *call)
 
         if (!group_is_unnamed(group))
             continue;
-        if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem)
+        if (vir::group_kind(group[0]) == vir::VirGroupMem)
             cursor = common::align_up_power(cursor, word) + word;
         else
             unnamed_place(lowering, group, &cursor);
@@ -535,7 +541,7 @@ static void memory_copy(Lowering *lowering)
     memcpy_type.parameters.push_back(address);
     memcpy_type.parameters.push_back(address);
     memcpy_type.result = address;
-    function_declare(lowering, CODEGEN_FIXED_REFERENCE(CodegenLibraryMemcpy),
+    function_declare(lowering, fixed_reference(CodegenLibraryMemcpy),
                      memcpy_type);
     line(lowering, "call\tmemcpy");
     line(lowering, "drop");
@@ -574,24 +580,23 @@ static void copy_to_frame(Lowering *lowering, uint64_t offset, uint32_t source,
  */
 
 /* 1: `call` is of setjmp; 2: of longjmp; 0: of another function */
-VPRIV int call_jump_kind(Lowering *lowering, const vir::Insn *call)
+int call_jump_kind(Lowering *lowering, const vir::Insn *call)
 {
     cc::Unit *c = lowering->unit;
     const vir::Insn *callee = &lowering->function->insns[call->a];
 
     if ((call->op != vir::Op::Call && call->op != vir::Op::Invoke) ||
         callee->op != vir::Op::Symaddr || callee->b || callee->c ||
-        CODEGEN_REFERENCE_KIND(callee->a) != CodegenReferenceSymbol)
+        reference_kind(callee->a) != CodegenReferenceSymbol)
         return 0;
-    uint32_t symbol =
-        codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(callee->a));
+    uint32_t symbol = codegen_symbol_canonical(c, reference_index(callee->a));
     uint32_t name = SymbolInfo::of(c, symbol, false).name_id;
 
-    if (CODEGEN_IDENTIFIER_IS(name, "setjmp") ||
-        CODEGEN_IDENTIFIER_IS(name, "_setjmp"))
+    if (codegen_identifier_is(name, "setjmp") ||
+        codegen_identifier_is(name, "_setjmp"))
         return 1;
-    if (CODEGEN_IDENTIFIER_IS(name, "longjmp") ||
-        CODEGEN_IDENTIFIER_IS(name, "_longjmp"))
+    if (codegen_identifier_is(name, "longjmp") ||
+        codegen_identifier_is(name, "_longjmp"))
         return 2;
     return 0;
 }
@@ -605,7 +610,7 @@ static void jump_feature_check(Lowering *lowering)
 
 /* the block a setjmp's second return skips: up to the next setjmp of the
    block being lowered */
-VPRIV void setjmp_region_open(Lowering *lowering)
+void setjmp_region_open(Lowering *lowering)
 {
     line(lowering, "block");
     line_unsigned(lowering, "local.get", lowering->resume_local);
@@ -684,8 +689,8 @@ static void longjmp_lower(Lowering *lowering, uint32_t value)
 
 /* a line in front of the function, once: the directive, the name and the
    rest of the line */
-VPRIV void declaration_add(Lowering *lowering, const char *directive,
-                           const char *name, std::string_view rest)
+void declaration_add(Lowering *lowering, const char *directive,
+                     const char *name, std::string_view rest)
 {
     for (const char *have : lowering->library_declared)
         if (!strcmp(have, name))
@@ -699,7 +704,7 @@ VPRIV void declaration_add(Lowering *lowering, const char *directive,
 }
 
 /* an exception's tag, whose value is an address */
-VPRIV void tag_declare(Lowering *lowering, const char *tag)
+void tag_declare(Lowering *lowering, const char *tag)
 {
     const char *type = " i64";
     if (lowering->is_32)
@@ -709,7 +714,7 @@ VPRIV void tag_declare(Lowering *lowering, const char *tag)
 
 /* what follows the body's try: a longjmp to one of this activation's
    setjmps runs the function again from that call, another's goes on */
-VPRIV void setjmp_catch_lower(Lowering *lowering)
+void setjmp_catch_lower(Lowering *lowering)
 {
     const char *type = address_type(lowering);
     const char letter = address_letter(lowering);
@@ -763,7 +768,7 @@ static bool call_is_tail(Lowering *lowering, uint32_t value,
     if (!(lowering->features & ::wasm::FeatureTailCall) ||
         call->op != vir::Op::Call ||
         signature.result != lowering->signature.result ||
-        VIR_SIGNATURE_IS_VARIADIC(words[0]) ||
+        vir::signature_is_variadic(words[0]) ||
         result_is_by_address(words) != lowering->result_by_address)
         return false;
     if (call->flags & vir::VirInsnFlagCallMusttail)
@@ -783,26 +788,26 @@ static void tail_copies_move(Lowering *lowering, const uint32_t *words)
 {
     const vir::Function *f = lowering->function;
     const uint32_t *own = &f->extra[f->signature];
-    const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
+    const uint32_t count = vir::signature_group_count(words[0]);
     uint64_t cursor = 0;
 
     for (uint32_t g = 0; g < count; g++) {
         const uint32_t *group = words + 3 + 2 * g;
 
-        if (VIR_GROUP_KIND(group[0]) != vir::VirGroupMem)
+        if (vir::group_kind(group[0]) != vir::VirGroupMem)
             continue;
-        if (g >= VIR_SIGNATURE_GROUP_COUNT(own[0]) ||
-            VIR_GROUP_KIND(own[3 + 2 * g]) != vir::VirGroupMem ||
-            VIR_GROUP_SIZE(own[4 + 2 * g]) != VIR_GROUP_SIZE(group[1]))
+        if (g >= vir::signature_group_count(own[0]) ||
+            vir::group_kind(own[3 + 2 * g]) != vir::VirGroupMem ||
+            vir::group_size(own[4 + 2 * g]) != vir::group_size(group[1]))
             fail(lowering, "a tail call with other arguments in memory");
         cursor = common::align_up_power(
-            cursor, uint64_t{1} << VIR_GROUP_ALIGN_LOG2(group[1]));
+            cursor, uint64_t{1} << vir::group_align_log2(group[1]));
         line_unsigned(lowering, "local.get", lowering->group_parameters[g]);
         frame_address_push(lowering, cursor);
         address_constant(lowering,
-                         static_cast<int64_t>(VIR_GROUP_SIZE(group[1])));
+                         static_cast<int64_t>(vir::group_size(group[1])));
         memory_copy(lowering);
-        cursor += VIR_GROUP_SIZE(group[1]);
+        cursor += vir::group_size(group[1]);
     }
 }
 
@@ -810,15 +815,15 @@ static void tail_copies_move(Lowering *lowering, const uint32_t *words)
 static bool symbol_is_named(const Lowering *lowering, uint32_t reference,
                             std::string_view name)
 {
-    if (CODEGEN_REFERENCE_KIND(reference) == CodegenReferenceName) {
+    if (reference_kind(reference) == CodegenReferenceName) {
         if (const char *runtime = gen::runtime_name(reference))
             return name == runtime;
-        return name == cc::builtin_name_get(CODEGEN_REFERENCE_INDEX(reference));
+        return name == cc::builtin_name_get(reference_index(reference));
     }
-    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+    if (reference_kind(reference) != CodegenReferenceSymbol)
         return false;
     const SymbolInfo symbol =
-        SymbolInfo::of(lowering->unit, CODEGEN_REFERENCE_INDEX(reference));
+        SymbolInfo::of(lowering->unit, reference_index(reference));
     return symbol.name && symbol.storage != cc::AstStorageStatic &&
            name == std::string_view(symbol.name, symbol.name_length);
 }
@@ -857,9 +862,9 @@ static const char *math_instruction(const Lowering *lowering,
         if (parameter != letter)
             return nullptr;
     constexpr std::string_view prefix = "__builtin_";
-    const uint32_t index = CODEGEN_REFERENCE_INDEX(reference);
+    const uint32_t index = reference_index(reference);
     std::string_view name;
-    if (CODEGEN_REFERENCE_KIND(reference) == CodegenReferenceName) {
+    if (reference_kind(reference) == CodegenReferenceName) {
         /* (one the code generator names, or a builtin) */
         if (const char *runtime = gen::runtime_name(reference))
             name = runtime;
@@ -867,7 +872,7 @@ static const char *math_instruction(const Lowering *lowering,
             name = cc::builtin_name_get(index);
         if (name.starts_with(prefix))
             name.remove_prefix(prefix.size());
-    } else if (CODEGEN_REFERENCE_KIND(reference) == CodegenReferenceSymbol) {
+    } else if (reference_kind(reference) == CodegenReferenceSymbol) {
         const SymbolInfo symbol = SymbolInfo::of(lowering->unit, index);
         if (!symbol.name)
             return nullptr;
@@ -891,13 +896,13 @@ static const char *math_instruction(const Lowering *lowering,
     return nullptr;
 }
 
-VPRIV void call_lower(Lowering *lowering, uint32_t value)
+void call_lower(Lowering *lowering, uint32_t value)
 {
     vir::Function *f = lowering->function;
     const vir::Insn *call = &f->insns[value];
     const uint32_t *words = &f->extra[call->b];
-    const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(words[0]);
-    const bool variadic = VIR_SIGNATURE_IS_VARIADIC(words[0]);
+    const uint32_t count = vir::signature_group_count(words[0]);
+    const bool variadic = vir::signature_is_variadic(words[0]);
     const uint64_t pointer = address_bytes(lowering);
     const uint32_t *operands = &f->extra[call->c + 1];
     const vir::Insn *callee = &f->insns[call->a];
@@ -918,18 +923,18 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
     signature_of_vir(lowering, words, &signature);
     /* (the library's copies and fill, called by a pass or the walker with
        VIR's types: the C library's are taken in their place) */
-    const bool is_copy =
-        callee->op == vir::Op::Symaddr && !callee->b && !callee->c &&
-        (callee->a == CODEGEN_FIXED_REFERENCE(CodegenLibraryMemcpy) ||
-         callee->a == CODEGEN_FIXED_REFERENCE(CodegenLibraryMemmove) ||
-         callee->a == CODEGEN_FIXED_REFERENCE(CodegenLibraryMemset)) &&
-        signature.parameters.size() == 3;
+    const bool is_copy = callee->op == vir::Op::Symaddr && !callee->b &&
+                         !callee->c &&
+                         (callee->a == fixed_reference(CodegenLibraryMemcpy) ||
+                          callee->a == fixed_reference(CodegenLibraryMemmove) ||
+                          callee->a == fixed_reference(CodegenLibraryMemset)) &&
+                         signature.parameters.size() == 3;
     if (is_copy) {
         const char address = address_letter(lowering);
         signature.result = address;
         for (char &parameter : signature.parameters)
             parameter = address;
-        if (callee->a == CODEGEN_FIXED_REFERENCE(CodegenLibraryMemset))
+        if (callee->a == fixed_reference(CodegenLibraryMemset))
             signature.parameters[1] = 'i';
     }
     /* a direct call: of a function whose type here is the call's (a call of
@@ -944,11 +949,11 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
     bool adapted = false;
     if (direct && symbol_signature(lowering, callee->a, &declared) &&
         !signatures_equal(signature, declared)) {
-        adapted = function_definition(lowering->unit,
-                                      CODEGEN_REFERENCE_INDEX(callee->a))
-                      .has_body &&
-                  VIR_GROUP_KIND(words[1]) != vir::VirGroupSret &&
-                  !result_is_by_address(words) && !variadic;
+        adapted =
+            function_definition(lowering->unit, reference_index(callee->a))
+                .has_body &&
+            vir::group_kind(words[1]) != vir::VirGroupSret &&
+            !result_is_by_address(words) && !variadic;
         direct = adapted;
     }
     /* (__builtin_memcpy_inline has no result, and memcpy, called for it, has) */
@@ -961,7 +966,7 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
     const bool tail = !adapted && !is_copy && !instruction &&
                       call_is_tail(lowering, value, signature);
     uint32_t pushed = 0;
-    if (VIR_GROUP_KIND(words[1]) == vir::VirGroupSret) {
+    if (vir::group_kind(words[1]) == vir::VirGroupSret) {
         address_push(lowering, operands[next++]);
     } else if (tail && result_is_by_address(words)) {
         line_unsigned(lowering, "local.get", 0);
@@ -976,20 +981,20 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
 
         if (variadic && group_is_unnamed(group))
             break;
-        if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem) {
+        if (vir::group_kind(group[0]) == vir::VirGroupMem) {
             cursor = common::align_up_power(
-                cursor, uint64_t{1} << VIR_GROUP_ALIGN_LOG2(group[1]));
+                cursor, uint64_t{1} << vir::group_align_log2(group[1]));
             copy_to_frame(lowering, cursor, operands[next++],
-                          VIR_GROUP_SIZE(group[1]));
+                          vir::group_size(group[1]));
             if (tail)
                 line_unsigned(lowering, "local.get",
                               lowering->group_parameters[g]);
             else
                 frame_address_push(lowering, cursor);
-            cursor += VIR_GROUP_SIZE(group[1]);
+            cursor += vir::group_size(group[1]);
             continue;
         }
-        for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]);
+        for (uint32_t piece = 0; piece < vir::group_piece_count(group[0]);
              piece++) {
             char letter = group_piece_letter(lowering, group, piece);
             if (is_copy)
@@ -1007,15 +1012,15 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
 
             if (!group_is_unnamed(group))
                 continue;
-            if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem) {
+            if (vir::group_kind(group[0]) == vir::VirGroupMem) {
                 cursor = common::align_up_power(
-                    cursor, uint64_t{1} << VIR_GROUP_ALIGN_LOG2(group[1]));
+                    cursor, uint64_t{1} << vir::group_align_log2(group[1]));
                 copy_to_frame(lowering, cursor, operands[operand++],
-                              VIR_GROUP_SIZE(group[1]));
+                              vir::group_size(group[1]));
                 copies.push_back(cursor);
-                cursor += VIR_GROUP_SIZE(group[1]);
+                cursor += vir::group_size(group[1]);
             } else {
-                operand += VIR_GROUP_PIECE_COUNT(group[0]);
+                operand += vir::group_piece_count(group[0]);
             }
         }
         buffer = common::align_up_power(cursor, 16);
@@ -1028,7 +1033,7 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
             if (!group_is_unnamed(group))
                 continue;
             any = true;
-            if (VIR_GROUP_KIND(group[0]) == vir::VirGroupMem) {
+            if (vir::group_kind(group[0]) == vir::VirGroupMem) {
                 cursor = common::align_up_power(cursor, pointer);
                 line_unsigned(lowering, "local.get", lowering->frame_local);
                 frame_address_push(lowering, copies[copy++]);
@@ -1038,7 +1043,7 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
                 continue;
             }
             uint64_t at = unnamed_place(lowering, group, &cursor);
-            for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]);
+            for (uint32_t piece = 0; piece < vir::group_piece_count(group[0]);
                  piece++) {
                 char letter = group_piece_letter(lowering, group, piece);
 
@@ -1164,14 +1169,14 @@ VPRIV void call_lower(Lowering *lowering, uint32_t value)
 
 /* va_arg: the address of the next unnamed argument of the group at extra[b],
    and the list past it */
-VPRIV void variadic_argument_lower(Lowering *lowering, uint32_t value)
+void variadic_argument_lower(Lowering *lowering, uint32_t value)
 {
     const vir::Function *f = lowering->function;
     const vir::Insn *in = &f->insns[value];
     const uint32_t *group = &f->extra[in->b];
     const char *type = address_type(lowering);
     const uint64_t word = address_bytes(lowering);
-    const bool by_address = VIR_GROUP_KIND(group[0]) == vir::VirGroupMem;
+    const bool by_address = vir::group_kind(group[0]) == vir::VirGroupMem;
     uint64_t bytes = word, zero = 0;
     auto alignment = static_cast<uint32_t>(word);
     common::Buffer *out = lowering->out;
@@ -1182,11 +1187,11 @@ VPRIV void variadic_argument_lower(Lowering *lowering, uint32_t value)
         (void)at;
         bytes = end;
         alignment = 1;
-        for (uint32_t piece = 0; piece < VIR_GROUP_PIECE_COUNT(group[0]);
+        for (uint32_t piece = 0; piece < vir::group_piece_count(group[0]);
              piece++)
             alignment = std::max(alignment, letter_bytes(group_piece_letter(
                                                 lowering, group, piece)));
-        if (VIR_GROUP_PIECE_COUNT(group[0]) == 2)
+        if (vir::group_piece_count(group[0]) == 2)
             alignment = 16;
         (void)zero;
     }
@@ -1215,3 +1220,5 @@ VPRIV void variadic_argument_lower(Lowering *lowering, uint32_t value)
 
 } // namespace wasm
 } // namespace codegen
+
+} // extern "C++"

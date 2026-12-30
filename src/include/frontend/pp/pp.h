@@ -128,13 +128,13 @@ enum CxxDialect : unsigned {
 };
 
 /* digit separators (1'000): C23 and C++14 on (98 is C++98) */
-static inline bool digit_separators(const pp::Opts *o)
+inline bool digit_separators(const pp::Opts *o)
 {
     return o->c23 || (o->cxx >= 14 && o->cxx < 98);
 }
 
 /* what an identifier has in the dialect of `o` */
-static inline lex::IdentifierCharacters identifier_characters(const pp::Opts *o)
+inline lex::IdentifierCharacters identifier_characters(const pp::Opts *o)
 {
     return {.mathematical = o->c23 || o->cxx != 0,
             .universal_names = !o->no_universal_names};
@@ -156,7 +156,10 @@ constexpr bool target_is_wasm(int target)
 }
 /* the x86-64 CPU, any OS: x86-64 Linux, or Windows x64 through MinGW-w64
    (PP_WIN64: x86_64-w64-mingw32, LLP64; PLAN-win64.md) */
-#define PP_IS_X86_64(t) ((t) == pp::PpLinuxX8664 || (t) == pp::PpWin64)
+constexpr bool target_is_x86_64(int target)
+{
+    return target == PpLinuxX8664 || target == PpWin64;
+}
 /* the arm64 CPU, any OS */
 constexpr bool target_is_arm64(int target)
 {

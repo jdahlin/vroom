@@ -19,10 +19,13 @@
 #include "vir/block-frequency.h"
 #include "vir/edit.h"
 #include "vir/inline.h"
+#include "pass/integer-fold.h"
 
 #include <algorithm>
 #include "common/keep-extremum.h"
+#include "common/hash-table.h"
 #include "common/scoped-cleanup.h"
+#include "common/vector.h"
 #include "common/span.h"
 #include <array>
 #include <optional>
@@ -116,7 +119,7 @@ Shape shape_of(const vir::Function *g)
 /* the words of the signature at extra offset at */
 uint32_t signature_length(const uint32_t *extra, uint32_t at)
 {
-    return 3 + 2 * VIR_SIGNATURE_GROUP_COUNT(extra[at]);
+    return 3 + 2 * vir::signature_group_count(extra[at]);
 }
 
 /* the value of a call's list that parameter (group, piece) of its callee
@@ -127,17 +130,17 @@ uint32_t argument_of(const vir::Function *f, const vir::Insn &call,
     const uint32_t *sig = &f->extra[call.b];
     const uint32_t *values = &f->extra[call.c + 1];
     uint32_t at = 0;
-    if (VIR_GROUP_KIND(sig[1]) == vir::VirGroupSret) {
-        if (group == VIR_GROUP_RESULT)
+    if (vir::group_kind(sig[1]) == vir::VirGroupSret) {
+        if (group == vir::GROUP_RESULT)
             return values[0];
         at = 1;
     }
     for (uint32_t k = 0; k < group; k++) {
         uint32_t w = sig[3 + 2 * k];
-        if (VIR_GROUP_KIND(w) == vir::VirGroupMem)
+        if (vir::group_kind(w) == vir::VirGroupMem)
             at++;
-        else if (VIR_GROUP_KIND(w) == vir::VirGroupReg)
-            at += VIR_GROUP_PIECE_COUNT(w);
+        else if (vir::group_kind(w) == vir::VirGroupReg)
+            at += vir::group_piece_count(w);
     }
     return values[at + piece];
 }
@@ -224,12 +227,12 @@ bool signature_fits(const uint32_t *call, const uint32_t *callee,
         /* (the header, then two words of each group, the result's first) */
         const bool is_size = k >= 2 && k % 2 == 0;
         if (!is_size || call[k - 1] != callee[k - 1] ||
-            VIR_GROUP_KIND(call[k - 1]) != vir::VirGroupReg ||
-            VIR_GROUP_PIECE_COUNT(call[k - 1]) != 1 ||
-            VIR_GROUP_CLASS(call[k - 1], 0) != vir::VirClassInt)
+            vir::group_kind(call[k - 1]) != vir::VirGroupReg ||
+            vir::group_piece_count(call[k - 1]) != 1 ||
+            vir::group_class(call[k - 1], 0) != vir::VirClassInt)
             return false;
-        const uint32_t given = VIR_GROUP_SIZE(call[k]);
-        const uint32_t expected = VIR_GROUP_SIZE(callee[k]);
+        const uint32_t given = vir::group_size(call[k]);
+        const uint32_t expected = vir::group_size(callee[k]);
         const bool is_result = k == 2;
         if (given < expected || (is_result && given != expected))
             return false;
@@ -256,8 +259,9 @@ bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
         if (in.op == vir::Op::Param) {
             uint32_t value = argument_of(f, call, in.a, in.b);
             const uint32_t *sig = &f->extra[call.b];
-            bool memory = in.a == VIR_GROUP_RESULT ||
-                          VIR_GROUP_KIND(sig[3 + 2 * in.a]) == vir::VirGroupMem;
+            bool memory =
+                in.a == vir::GROUP_RESULT ||
+                vir::group_kind(sig[3 + 2 * in.a]) == vir::VirGroupMem;
             if (!memory && !is_same_word(f->insns[value].type, in.type))
                 return false;
         }
@@ -268,9 +272,10 @@ bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
             return false;
         for (uint32_t p = 0; p < n; p++) {
             vir::Type t = g->insns[g->extra[in.c + 1 + p]].type;
-            if (returns && returned[p] != t)
+            if (returns && !is_same_word(returned[p], t))
                 return false;
-            returned[p] = t;
+            if (!returns)
+                returned[p] = t;
         }
         returns = true;
         returned_count = n;
@@ -303,8 +308,9 @@ bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
 bool group_in_memory(const vir::Function *f, const vir::Insn &call,
                      uint32_t group)
 {
-    return group != VIR_GROUP_RESULT &&
-           VIR_GROUP_KIND(f->extra[call.b + 3 + 2 * group]) == vir::VirGroupMem;
+    return group != vir::GROUP_RESULT &&
+           vir::group_kind(f->extra[call.b + 3 + 2 * group]) ==
+               vir::VirGroupMem;
 }
 
 /* the end of the places f's slots propose (SPEC-vir.md 6.8) */
@@ -386,13 +392,18 @@ void site_prepare(vir::Function *f, Site &s, int64_t base)
             continue;
         }
         uint32_t w1 = f->extra[call.b + 4 + 2 * in.a];
+        const vir::Insn &passed = f->insns[argument_of(f, call, in.a, 0)];
+        uint32_t holds = 0;
+        if (passed.op == vir::Op::Slotaddr)
+            holds = f->slot[passed.a].flags &
+                    (vir::VirSlotFlagBuffer | vir::VirSlotFlagArray);
         uint32_t slot = vir::slot_add(
-            f, VIR_GROUP_SIZE(w1), 1u << VIR_GROUP_ALIGN_LOG2(w1), 0,
-            places.place(VIR_GROUP_SIZE(w1), 1u << VIR_GROUP_ALIGN_LOG2(w1)));
+            f, vir::group_size(w1), 1u << vir::group_align_log2(w1), holds,
+            places.place(vir::group_size(w1), 1u << vir::group_align_log2(w1)));
         s.values[k] =
             vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, slot, 0, 0);
         s.values[g->insn_count + k] = vir::constant_add(
-            f, vir::Op::Iconst, vir::Type::I64, 0, VIR_GROUP_SIZE(w1), 0);
+            f, vir::Op::Iconst, vir::Type::I64, 0, vir::group_size(w1), 0);
     }
 }
 
@@ -413,7 +424,7 @@ uint32_t invoke_pad(const vir::Function *f, const vir::Insn &invoke)
 struct OuterPad {
     uint32_t clauses = 0; /* the landingpad's list */
     uint32_t goes_on =
-        VIR_BLOCK_NONE; /* the block behind it; none: not of this form */
+        vir::BLOCK_NONE; /* the block behind it; none: not of this form */
 };
 
 OuterPad outer_pad_of(const vir::Function *f, uint32_t b)
@@ -469,10 +480,61 @@ bool may_unwind(const vir::Insn &in)
            !(in.flags & (vir::VirInsnFlagCallPure | vir::VirInsnFlagCallConst));
 }
 
+/* which functions' copies a call is from, one inside the other: a call that is from a copy of g has none of g made for
+   it, or two functions that call each other would be copied in turn until the caller is full (LLVM's inline history).
+   A copied call is known by its signature's list, which it alone has and canon leaves where it is */
+class Histories
+{
+  public:
+    /* the calls copied for call `from` of symbol are from this */
+    uint32_t add(const vir::Insn &from, uint32_t symbol)
+    {
+        copies.push_back({.symbol = symbol, .outer = of(from)});
+        return copies.size();
+    }
+    void note(const vir::Insn &call, uint32_t history)
+    {
+        calls[call.b] = history;
+    }
+    bool has(const vir::Insn &call, uint32_t symbol) const
+    {
+        for (uint32_t at = of(call); at; at = copies[at - 1].outer)
+            if (copies[at - 1].symbol == symbol)
+                return true;
+        return false;
+    }
+
+    Histories() = default;
+    Histories(const Histories &) = delete;
+    Histories &operator=(const Histories &) = delete;
+    ~Histories()
+    {
+        copies.release();
+        calls.release();
+    }
+
+  private:
+    struct Copy {
+        uint32_t symbol = 0;
+        uint32_t outer = 0; /* the copy that it is in (+1), 0 none */
+    };
+    uint32_t of(const vir::Insn &call) const
+    {
+        const auto found = calls.find(call.b);
+        if (found == calls.end())
+            return 0;
+        return found->second;
+    }
+
+    common::vector<Copy> copies;
+    common::unordered_map<uint32_t, uint32_t> calls;
+};
+
 struct Splicer {
     vir::Function *f;
     vir::Editor &edit;
     CopyLocations *locations;
+    Histories &histories;
 
     uint32_t extra(const uint32_t *w, uint32_t n)
     {
@@ -516,6 +578,7 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
 {
     const vir::Function *g = s.callee;
     const vir::Insn call = f->insns[s.insn];
+    const uint32_t history = histories.add(call, f->insns[call.a].a);
     bool invoke = call.op == vir::Op::Invoke;
     uint32_t normal = 0, unwind = 0;
     if (invoke) {
@@ -537,7 +600,7 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
             s.values[k] = converted(s.values[k], given, in.type, s.insn);
             continue;
         }
-        uint32_t align = VIR_GROUP_ALIGN_LOG2(f->extra[call.b + 4 + 2 * in.a]);
+        uint32_t align = vir::group_align_log2(f->extra[call.b + 4 + 2 * in.a]);
         edit.insert({.op = vir::Op::Memcpy,
                      .type = vir::Type::Void,
                      .flags = static_cast<uint16_t>(align << 4 | align << 8),
@@ -589,8 +652,11 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                 continue;
             if (from.op == vir::Op::Ret) {
                 std::array<uint32_t, RESULT_PIECE_MAX> values = {};
-                for (uint32_t p = 0; p < s.result_count; p++)
-                    values[p] = s.values[g->extra[from.c + 1 + p]];
+                for (uint32_t p = 0; p < s.result_count; p++) {
+                    const uint32_t v = g->extra[from.c + 1 + p];
+                    values[p] = converted(s.values[v], g->insns[v].type,
+                                          s.result_types[p], s.insn);
+                }
                 branch(after, values.data(), s.result_count, s.insn);
                 continue;
             }
@@ -668,6 +734,7 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                         static_cast<uint16_t>(~vir::VirInsnFlagCallMusttail);
                 in.b = extra(&g->extra[from.b],
                              signature_length(g->extra, from.b));
+                histories.note(in, history);
                 uint32_t n = g->extra[from.c];
                 in.c = extra(&g->extra[from.c], n + 1);
                 for (uint32_t p = 0; !vir::is_failed() && p < n; p++)
@@ -713,8 +780,7 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
 }
 
 /* the calls of f to replace, in block order */
-/* g calls the function it was asked for by symbol: expanding it again in
-   its own copy would unroll the recursion until the caller is full */
+/* g calls symbol */
 bool calls_symbol(const vir::Function *g, uint32_t symbol)
 {
     for (uint32_t i = g->constant_count; i < g->insn_count; i++) {
@@ -865,10 +931,12 @@ class RecursiveFrame
    cold-callsite-rel-freq of 2 percent.  V8's HeapVisitor::Visit is a switch over 200 kinds of object whose
    arms each call a loop over its slots */
 constexpr uint64_t COLD_SITE_FACTOR = 50;
+/* ... and one that runs this many times for each is hot, as its hot-callsite-rel-freq */
+constexpr uint64_t HOT_SITE_FACTOR = 60;
 
 uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
-                    ExpandedSizes &sizes, RecursiveFrame &frame, Site *sites,
-                    uint32_t max, bool first)
+                    ExpandedSizes &sizes, RecursiveFrame &frame,
+                    const Histories &histories, Site *sites, uint32_t max)
 {
     CallResults projections(f);
     /* (the instructions the function has once canon has dropped the dead
@@ -903,7 +971,9 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                 .insn = i,
                 .cold = (f->blocks[b].flags & vir::VirBlockFlagCold) != 0 ||
                         frequency[b] <
-                            vir::BLOCK_FREQUENCY_ENTRY / COLD_SITE_FACTOR};
+                            vir::BLOCK_FREQUENCY_ENTRY / COLD_SITE_FACTOR,
+                .hot = frequency[b] >=
+                       vir::BLOCK_FREQUENCY_ENTRY * HOT_SITE_FACTOR};
             const vir::Function *g =
                 host.callee(host.context, f->insns[in.a].a, &asked);
             if (!g)
@@ -919,9 +989,7 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                 (size > SMALL_CALLER_FACTOR * host.caller_max ||
                  !is_small_leaf(g)))
                 continue;
-            /* (a recursive callee is copied into f once: the calls its copy
-               holds stay calls, as LLVM's inliner leaves them) */
-            if (!first && calls_symbol(g, f->insns[in.a].a))
+            if (histories.has(in, f->insns[in.a].a))
                 continue;
             Shape shape = shape_of(g);
             /* (a filter is the last clause of its pad: none of the pad
@@ -930,7 +998,7 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host,
                 ((shape.resumes || shape.filters) &&
                  in.op == vir::Op::Invoke) ||
                 (shape.pads && in.op == vir::Op::Invoke &&
-                 outer_pad_of(f, invoke_pad(f, in)).goes_on == VIR_BLOCK_NONE))
+                 outer_pad_of(f, invoke_pad(f, in)).goes_on == vir::BLOCK_NONE))
                 continue;
             if ((shape.tails || (in.flags & vir::VirInsnFlagCallMusttail)) &&
                 !(host.always && host.always(host.context, f->insns[in.a].a)))
@@ -974,7 +1042,7 @@ void single_stores_find(vir::Function *f, uint32_t *stored)
                 if (!vir::alias::slot_address(f, *p, &slot, &offset))
                     continue;
                 const bool whole =
-                    !offset && VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 3 &&
+                    !offset && vir::insn_width_log2(in.flags) == 3 &&
                     !(in.flags & vir::VirInsnFlagVol) && p == &in.a;
                 if (whole && in.op == vir::Op::Load)
                     continue;
@@ -1046,7 +1114,7 @@ void outer_pads_split(vir::Function *f, const vir::InlineHost &host)
                 f->insns[in.a].op != vir::Op::Symaddr)
                 continue;
             const uint32_t pad = invoke_pad(f, in);
-            if (asked[pad] || outer_pad_of(f, pad).goes_on != VIR_BLOCK_NONE)
+            if (asked[pad] || outer_pad_of(f, pad).goes_on != vir::BLOCK_NONE)
                 continue;
             const vir::CallSite site = {.f = f, .insn = i};
             const vir::Function *g =
@@ -1152,7 +1220,8 @@ bool has_site(const vir::Function *f, const vir::InlineHost &host)
 
 /* one round: the calls it inlined */
 uint32_t round_run(vir::Function *f, const vir::InlineHost &host,
-                   ExpandedSizes &sizes, RecursiveFrame &frame, bool first)
+                   ExpandedSizes &sizes, RecursiveFrame &frame,
+                   Histories &histories)
 {
     constexpr uint32_t SITE_MAX = 512;
     auto *sites = static_cast<Site *>(malloc(SITE_MAX * sizeof(Site)));
@@ -1160,7 +1229,8 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host,
         common::out_of_memory();
     called_variables_resolve(f);
     outer_pads_split(f, host);
-    uint32_t count = sites_find(f, host, sizes, frame, sites, SITE_MAX, first);
+    uint32_t count =
+        sites_find(f, host, sizes, frame, histories, sites, SITE_MAX);
     if (!count) {
         free(sites);
         return 0;
@@ -1200,7 +1270,10 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host,
     f->flags &= ~static_cast<uint32_t>(vir::VirFunctionFlagExposure);
     {
         vir::Editor edit(f);
-        Splicer splicer = {.f = f, .edit = edit, .locations = host.locations};
+        Splicer splicer = {.f = f,
+                           .edit = edit,
+                           .locations = host.locations,
+                           .histories = histories};
         uint32_t next = 0;
         for (uint32_t b = 0; b < old_blocks && next < count; b++) {
             vir::Block block = f->blocks[b];
@@ -1321,6 +1394,27 @@ bool is_free(const vir::Function *g, const vir::Insn &in)
 
 constexpr uint32_t CALL_COST = 5;
 
+/* what a switch is besides one instruction: its table's entries and the jump through it, or the compares of a
+   search (LLVM's CallAnalyzer::visitSwitchInst).  Neighbours that go to one block are one case */
+uint32_t switch_cost(const vir::Function *g, const vir::Insn &in)
+{
+    constexpr uint32_t TABLE_JUMP_COST = 4, COMPARED_IN_ROW_MAX = 3;
+    uint64_t low = 0, span = 0;
+    if (vir::switch_is_dense(g, &in, &low, &span))
+        return static_cast<uint32_t>(span) + TABLE_JUMP_COST;
+    uint32_t groups = 0;
+    vir::SwitchCase before = {};
+    for (uint32_t k = 0; k < vir::switch_count(g, &in); k++) {
+        const vir::SwitchCase one = vir::switch_case_get(g, &in, k);
+        if (!k || one.block != before.block || one.lo != before.hi + 1)
+            groups++;
+        before = one;
+    }
+    if (groups <= COMPARED_IN_ROW_MAX)
+        return 2 * groups - 1;
+    return 2 * (groups + groups / 2 - 1);
+}
+
 /* the loads and stores in g of the caller's variables whose addresses the call passes, values in a
    copy; none of an address that g uses for more */
 uint32_t site_accesses(const vir::CallSite &site, const vir::Function *g)
@@ -1389,41 +1483,173 @@ uint32_t inline_cost(const vir::Function *g)
         cost++;
         if (vir::op_is_call(g->insns[i].op))
             cost += CALL_COST - 1;
+        if (g->insns[i].op == vir::Op::Switch)
+            cost += switch_cost(g, g->insns[i]);
     }
     return cost;
 }
 
-uint32_t inline_optimized_cost(const vir::Function *g,
-                               const vir::CallSite *site)
+namespace
 {
-    uint32_t cost = 0, count = 0, vectors = 0;
-    for (uint32_t i = g->constant_count; i < g->insn_count; i++) {
-        const vir::Insn &in = g->insns[i];
-        if (leaves_nothing(g, i) || is_free(g, in))
-            continue;
-        cost++;
-        count++;
-        if (vir::op_is_call(in.op))
-            cost += CALL_COST - 1 + g->extra[in.c];
-        if (vir::type_is_vector(in.type) || in.op == vir::Op::Vextract)
-            vectors++;
+
+/* what the constants a call passes leave of its callee (LLVM's CallAnalyzer): the values they make known, and
+   the blocks that are still reached.  One walk over the blocks in their order: a loop's parameters and a join's
+   are not known */
+class SiteConstants
+{
+  public:
+    SiteConstants(const vir::CallSite &site, const vir::Function *g) : g(g)
+    {
+        const vir::Function *f = site.f;
+        const vir::Insn &call = f->insns[site.insn];
+
+        if (signature_length(f->extra, call.b) !=
+            signature_length(g->extra, g->signature))
+            return;
+        const vir::Block &entry = g->blocks[0];
+        for (uint32_t i = entry.first; i < entry.first + entry.insn_count;
+             i++) {
+            const vir::Insn &in = g->insns[i];
+            int64_t value = 0;
+            if (in.op != vir::Op::Param || in.a == vir::GROUP_RESULT ||
+                group_in_memory(f, call, in.a) ||
+                !vir::alias::signed_constant(
+                    f, argument_of(f, call, in.a, in.b), &value))
+                continue;
+            if (!known) {
+                known = static_cast<uint8_t *>(calloc(g->insn_count, 1));
+                values = static_cast<int64_t *>(
+                    malloc(g->insn_count * sizeof(int64_t)));
+                reached = static_cast<uint8_t *>(calloc(g->block_count, 1));
+                if (!known || !values || !reached)
+                    common::out_of_memory();
+            }
+            known[i] = 1;
+            values[i] = value;
+        }
+        if (!known)
+            return;
+        reached[0] = 1;
+        for (uint32_t b = 0; b < g->block_count; b++)
+            if (reached[b])
+                walk(b);
     }
-    /* what the copy saves: the call and its arguments' moves */
-    uint32_t saved = CALL_COST;
-    for (uint32_t i = 1; i < g->insn_count; i++)
-        if (g->insns[i].op == vir::Op::Param || is_displacement(g, g->insns[i]))
-            saved++;
+    bool reaches(uint32_t block) const
+    {
+        return !reached || reached[block];
+    }
+    /* insn i is a constant in the copy, or a branch that goes one way */
+    bool is_known(uint32_t i) const
+    {
+        return known && known[i];
+    }
+
+  private:
+    bool constant(uint32_t v, int64_t *value) const
+    {
+        if (!known[v])
+            return vir::alias::signed_constant(g, v, value);
+        *value = values[v];
+        return true;
+    }
+    void walk(uint32_t b)
+    {
+        const vir::Block &block = g->blocks[b];
+        for (uint32_t i = block.first; i < block.first + block.insn_count;
+             i++) {
+            const vir::Insn &in = g->insns[i];
+            const uint32_t operands = vir::integer_operands(in);
+            int64_t a = 0, k = 0;
+            if (in.op == vir::Op::Select) {
+                if (constant(in.a, &a) &&
+                    constant(static_cast<int32_t>(a) ? in.b : in.c, &values[i]))
+                    known[i] = 1;
+            } else if ((operands || in.op == vir::Op::Icmp ||
+                        in.op == vir::Op::Ext || in.op == vir::Op::Trunc) &&
+                       constant(in.a, &a) &&
+                       ((operands != 2 && in.op != vir::Op::Icmp) ||
+                        constant(in.b, &k)) &&
+                       vir::constant_fold(g, in, a, k, &values[i])) {
+                known[i] = 1;
+            }
+        }
+        const uint32_t last = vir::block_terminator(g, b);
+        const vir::Insn &out = g->insns[last];
+        int64_t value = 0;
+        if (out.op == vir::Op::Brif && constant(out.a, &value)) {
+            known[last] = 1;
+            reached[static_cast<int32_t>(value) ? out.b : out.c] = 1;
+            return;
+        }
+        if (out.op == vir::Op::Switch && constant(out.a, &value)) {
+            known[last] = 1;
+            reached[vir::switch_target(g, &out, static_cast<uint64_t>(value))] =
+                1;
+            return;
+        }
+        vir::Insn copy = out;
+        vir::OperandIterator it =
+            vir::operand_iterator(const_cast<vir::Function *>(g), &copy, true);
+        while (const uint32_t *to = vir::operand_iterator_next(&it))
+            reached[*to] = 1;
+    }
+
+    const vir::Function *g;
+    common::AutoFree<uint8_t> known = nullptr, reached = nullptr;
+    common::AutoFree<int64_t> values = nullptr;
+};
+
+uint32_t optimized_cost(const vir::Function *g, const vir::CallSite *site,
+                        const SiteConstants *constants)
+{
+    /* (what the copy saves: the call and its arguments' moves) */
+    uint32_t cost = 0, count = 0, vectors = 0, saved = CALL_COST;
+    uint32_t blocks = 0;
+    for (uint32_t b = 0; b < g->block_count; b++) {
+        const vir::Block &block = g->blocks[b];
+        if (constants && !constants->reaches(b))
+            continue;
+        blocks++;
+        for (uint32_t i = block.first; i < block.first + block.insn_count;
+             i++) {
+            const vir::Insn &in = g->insns[i];
+            if (in.op == vir::Op::Param || is_displacement(g, in))
+                saved++;
+            if (leaves_nothing(g, i) || is_free(g, in) ||
+                (constants && constants->is_known(i)))
+                continue;
+            cost++;
+            count++;
+            if (vir::op_is_call(in.op))
+                cost += CALL_COST - 1 + g->extra[in.c];
+            if (in.op == vir::Op::Switch)
+                cost += switch_cost(g, in);
+            if (vir::type_is_vector(in.type) || in.op == vir::Op::Vextract)
+                vectors++;
+        }
+    }
     if (site)
         saved += site_accesses(*site, g);
     cost -= std::min(cost, saved);
     uint32_t threshold = 100;
-    if (g->block_count == 1)
+    if (blocks == 1)
         threshold += 50;
     if (vectors > count / 2)
         threshold += 150;
     else if (vectors > count / 10)
         threshold += 75;
     return static_cast<uint32_t>(uint64_t{cost} * 100 / threshold);
+}
+
+} // namespace
+
+uint32_t inline_optimized_cost(const vir::Function *g,
+                               const vir::CallSite *site)
+{
+    if (!site)
+        return optimized_cost(g, nullptr, nullptr);
+    const SiteConstants constants(*site, g);
+    return optimized_cost(g, site, &constants);
 }
 
 void unwinds_resume(vir::Function *f)
@@ -1515,6 +1741,7 @@ uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
     uint32_t made = 0;
     ExpandedSizes sizes(host);
     RecursiveFrame frame(host);
+    Histories histories;
     slot_places_pack(f);
     for (uint32_t r = 0; r < host.rounds && !vir::is_failed(); r++) {
         frame.round_begin();
@@ -1522,7 +1749,7 @@ uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
             vir::context_get()->fail = true;
             break;
         }
-        uint32_t n = round_run(f, host, sizes, frame, r == 0);
+        uint32_t n = round_run(f, host, sizes, frame, histories);
         if (!n)
             break;
         made += n;

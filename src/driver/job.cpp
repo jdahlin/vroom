@@ -16,22 +16,24 @@
  *
  *   VXX_TIME=1   report the preprocessing time on the error fd
  */
-#include "port/file.h"
-#include "port/path.h"
-#include "port/clock.h"
-#include "port/phase-times.h"
+module;
+
 #include <array>
-#include "port/fd.h"
-#include "arch/wasm/as/wasmas.h"
-#include "arch/wasm/features.h"
-#include "port/response-files.h"
+#include <atomic>
+#include <errno.h>
+#include <setjmp.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/attributes.h"
-#include "codegen/emit.h"
-#include "driver-internal.h"
-#include "frontend/cplusplus/compile.h"
-#include "frontend/cplusplus/owned.h"
-#include "frontend/pp/dircache.h"
-#include "frontend/rust/compile.h"
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -50,8 +52,7 @@ static const char *debug_directory(const driver::Job *job,
 }
 
 /* a variable of the job's environment: the job's own */
-VPRIV const char *environment_get(const driver::Environment *env,
-                                  const char *name)
+const char *environment_get(const driver::Environment *env, const char *name)
 {
     size_t l = strlen(name);
 
@@ -273,6 +274,8 @@ static void job_pp_options_finish(driver::Job *job,
     if (job->include_text.n)
         common::buffer_append(&job->predefines, job->include_text.p,
                               job->include_text.n);
+    if (env->cxx_first_lines && driver::stops_at_boundary(job, env))
+        common::buffer_string_append(&job->predefines, env->cxx_first_lines);
     job->pp_options.imacros = job->include_macros_text.n != 0;
     job->pp_options.no_header_cache = job->cxx && !job->preprocess_explicit;
     if (job->cxx) {
@@ -459,7 +462,8 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     o.embed_directory_count = job->embed_count;
     {
         size_t l = strlen(main);
-        o.preprocessed_input = (l > 2 && !strcmp(main + l - 2, ".i")) ||
+        o.preprocessed_input = job->module_file_input ||
+                               (l > 2 && !strcmp(main + l - 2, ".i")) ||
                                (l > 3 && !strcmp(main + l - 3, ".ii"));
     }
     driver::CxxBoundary boundary = {
@@ -468,8 +472,10 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
         o.boundary = driver::cxx_boundary_reached;
         o.boundary_context = &boundary;
         o.boundary_missed = env->cxx_boundary_missed;
+        o.units_ahead = env->cxx_first_lines != nullptr;
         o.prefix_watch = env->cxx_prefix_watch;
     }
+    o.module_unit = job->module_unit;
     int failed = cplusplus::compile_pipeline(&o, p, co) || pp::error_count(p);
     pp::options_restore(p, &job->pp_options);
     return failed;
@@ -577,6 +583,8 @@ static cc::Options job_build_cc_options(const driver::Job *job,
         .ms_anon = job->ms_anonymous_structs || ms_extensions,
         .ms_extensions = ms_extensions,
         .strict_flex_arrays = job->strict_flex_arrays,
+        .frame_size_limited = job->frame_size_limited,
+        .frame_size_limit = job->frame_size_limit,
         .trap_array_bounds =
             job->sanitize_array_bounds && job->sanitize_trap_array_bounds,
         .short_wchar = job->short_wchar || job->target_windows,
@@ -834,13 +842,20 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
     }
     if (pp::error_count(p)) {
         /* clang: -E to stdout still prints the text; with -o it writes no file */
-        if (!job->compare_file && !job->object_mode &&
+        if (!job->compare_file && !job->object_mode && !job->module_scan &&
             !job->dependency_print_mode &&
             (!job->output_file ||
              !strcmp(job->output_file, "-"))) /* -M: nothing */
             driver::output_write(env->cwd, job->output_file, env->outfd, text,
                                  length, job->errfd);
         job->status = 1;
+    } else if (job->module_scan) {
+        job->status = driver::module_scan_write(job, env, {text, length});
+        if (!job->status && job->depfile)
+            job->status = driver::depfile_write(
+                p, env->cwd, job->depfile, job->depfile_target,
+                job->depfile_omit_system, job->dependency_phony,
+                job->depfile_first_input, nullptr, -1, job->errfd);
     } else if (job->compare_file) {
         job->status = driver::tokens_compare(text, length, job->compare_file,
                                              !job->compare_no_cache);
@@ -1094,6 +1109,24 @@ static bool job_resolve_mode_and_outputs(driver::Job *job,
         job->status = 1;
         return false;
     }
+    if (env->module_scan) {
+        job->module_scan = true;
+        job->preprocess_explicit = 1;
+    }
+    /* (the unit is preprocessed again for it, from the files the lexer keeps) */
+    if (cplusplus::process_ends_after_job && job->module_unit &&
+        (job->precompile || job->module_output))
+        cplusplus::process_ends_after_job = false;
+    if (job->precompile && job->module_file_input) { /* (as clang) */
+        dprintf(job->errfd, "vcc: warning: %s: 'compiler' input unused\n",
+                job->main_file);
+        return false;
+    }
+    if (job->precompile) {
+        job->object_mode = 0;
+        job->emit_assembly = 0;
+        job->syntax_only = 1;
+    }
     if (job->preprocess_explicit) { /* clang: -E wins over -c, -S, -fsyntax-only */
         job->object_mode = 0;
         job->emit_assembly = 0;
@@ -1116,6 +1149,9 @@ static bool job_resolve_mode_and_outputs(driver::Job *job,
         if (job->asm_mode) /* a .S is preprocessed, as in clang */
             job->syntax_only = 0;
     }
+    if (job->emit_assembly == 1 &&
+        job->raw_assembler != 1) /* (and -S over -c) */
+        job->object_mode = 0;
     if (job->target_without_code &&
         (job->object_mode || job->emit_assembly == 1)) {
         dprintf(job->errfd, "vcc: error: unsupported target '%s'\n",
@@ -1198,6 +1234,10 @@ static void job_execute(driver::Job *job, pp::Context *p,
     }
     if (job->syntax_only) {
         driver::job_compile(job, p, env);
+        /* ([impl.clang]: -fmodule-output is of module units alone) */
+        if (!job->status && job->module_unit &&
+            (job->precompile || job->module_output))
+            job->status = driver::module_file_write(job, env);
         if (job->pch_build && !job->status)
             job->status = driver::pch_write(job, p, env->cwd, job->output_file,
                                             argc, argv);
@@ -1309,3 +1349,5 @@ static VNOINLINE int job_run_one(int argc, char **argv,
 }
 
 } // namespace driver
+
+} // extern "C++"

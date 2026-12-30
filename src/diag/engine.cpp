@@ -1,6 +1,14 @@
 /* The engine of a unit, opened, and what it asks of the source map. */
-#include "diag-internal.h"
-#include "port/fd.h"
+module;
+
+#include <stdint.h>
+#include <stdlib.h>
+
+module diag;
+
+import :internal;
+
+extern "C++" {
 
 namespace diag
 {
@@ -23,16 +31,16 @@ void engine_open(diag::Engine *engine, const diag::Options *options,
                     (options->diag_color == 0 && port::file_is_terminal(fd));
 }
 
-VPRIV bool location_is_valid(const diag::Engine *engine, uint32_t loc,
-                             diag::SourceFile *file)
+bool location_is_valid(const diag::Engine *engine, uint32_t loc,
+                       diag::SourceFile *file)
 {
     return engine->source->file(engine->source_context, loc, file) &&
            loc >= file->location_base &&
            loc - file->location_base <= file->lex_file->size;
 }
 
-VPRIV int include_chain(const diag::Engine *engine,
-                        const diag::SourceFile &file, uint32_t *at)
+int include_chain(const diag::Engine *engine, const diag::SourceFile &file,
+                  uint32_t *at)
 {
     diag::SourceFile x = file;
     int n = 0;
@@ -48,3 +56,5 @@ VPRIV int include_chain(const diag::Engine *engine,
 }
 
 } // namespace diag
+
+} // extern "C++"

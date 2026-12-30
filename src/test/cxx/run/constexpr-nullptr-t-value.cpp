@@ -1,7 +1,7 @@
 /* [basic.fundamental]/15: a value of type std::nullptr_t is a null pointer
    constant, in a constant expression too: nullptr passed to a
    decltype(nullptr) parameter, and a member initialized from nullptr
-   through such a constructor (vcc's own table_index in sema.h) */
+   through such a constructor */
 struct Index {
     constexpr Index() = default;
     constexpr Index(decltype(nullptr))

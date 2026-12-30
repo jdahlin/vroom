@@ -11,9 +11,21 @@
  * Not here: the options, which the reader's unit is opened with, and what a describer of locations or a reporter
  * says (-g, -Wpsabi), which the caller hands on.
  */
-#include "cc-internal.h"
-#include "common/record-stream.h"
-#include "frontend/c/ast-builder.h"
+module;
+
+#include <algorithm>
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+module cc;
+
+import :internal;
+
+extern "C++" {
 
 namespace cc
 {
@@ -370,3 +382,5 @@ void ast_builder_unit_read(cc::Unit *unit, common::RecordReader &stream)
 }
 
 } // namespace cc
+
+} // extern "C++"

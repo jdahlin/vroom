@@ -2,12 +2,23 @@
  * check.cpp: a function's instance or a constant checked, and what is
  * checked once every type in it is known (checker.h).
  */
-#include "checker.h"
-#include "regions.h"
-#include "flow.h"
-#include "intrinsics.h"
-#include "lifetimes.h"
+module;
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
 #include <utility>
+
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -3263,3 +3274,5 @@ bool Checker::finish(uint32_t errors_before)
 }
 
 } // namespace rust
+
+} // extern "C++"

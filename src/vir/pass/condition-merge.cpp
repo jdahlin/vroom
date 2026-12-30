@@ -38,7 +38,7 @@ namespace vir::condition_merge
 namespace
 {
 
-constexpr uint32_t NONE = VIR_BLOCK_NONE;
+constexpr uint32_t NONE = vir::BLOCK_NONE;
 
 using vir::snapshot::behind;
 using vir::snapshot::block_body;

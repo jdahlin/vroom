@@ -1,14 +1,19 @@
 /* What the simplifier on VIR (vir/pass/simplify.cpp) asks the compiler: vir::SimplifyHost. */
-#include "codegen/gen.h"
-#include "common/literal.h"
-#include "../walk/walk.h"
-#include "../walk/proto.h"
-#include "builder.h"
-#include "simplify.h"
-#include "lowering-driver.h"
-#include "common/span.h"
+module;
+
+#include <array>
 #include <bit>
-#include "common/checked-arithmetic.h"
+#include <stdint.h>
+#include <string.h>
+
+module codegen;
+
+import :internal;
+import :walk;
+import :builder;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -31,9 +36,9 @@ static bool virbuild_symbol_is_library(const CodegenUnit *unit,
 
 /* the function that math-calls computes for a call of symbol index, NULL if none.  The name means
    the library's also where the unit defines it, as clang, but for sqrt */
-VPRIV const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
-                                                     const cc::Unit *c,
-                                                     uint32_t index)
+const vir::MathFunction *codegen_math_function(const CodegenUnit *unit,
+                                               const cc::Unit *c,
+                                               uint32_t index)
 {
     const SymbolInfo y = SymbolInfo::of(c, index, false);
     if (!y.name_id)
@@ -57,9 +62,9 @@ static vir::LibraryFunction virbuild_library_callee(const CodegenContext *e,
 
     if (fn->op != vir::Op::Symaddr || fn->b || fn->c)
         return vir::LibraryFunction::None;
-    const uint32_t index = CODEGEN_REFERENCE_INDEX(fn->a);
+    const uint32_t index = reference_index(fn->a);
 
-    if (CODEGEN_REFERENCE_KIND(fn->a) == CodegenReferenceName) {
+    if (reference_kind(fn->a) == CodegenReferenceName) {
         /* (behind those, the functions that the compiler calls by itself) */
         const char *name = codegen::gen::runtime_name(fn->a);
         if (!name)
@@ -69,16 +74,16 @@ static vir::LibraryFunction virbuild_library_callee(const CodegenContext *e,
             name += 10;
         return vir::library_function_find(name, strlen(name));
     }
-    if (CODEGEN_REFERENCE_KIND(fn->a) != CodegenReferenceSymbol)
+    if (reference_kind(fn->a) != CodegenReferenceSymbol)
         return vir::LibraryFunction::None;
     const SymbolInfo y = SymbolInfo::of(c, index, false);
 
     if (const vir::MathFunction *m = codegen_math_function(e->unit, c, index))
         return m->function;
     /* (C's builtins, which name the run-time library's: library-function.cpp) */
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "__builtin_powi"))
+    if (codegen_identifier_is(y.name_id, "__builtin_powi"))
         return vir::LibraryFunction::Powi;
-    if (CODEGEN_IDENTIFIER_IS(y.name_id, "__builtin_powif"))
+    if (codegen_identifier_is(y.name_id, "__builtin_powif"))
         return vir::LibraryFunction::Powif;
     /* (a definition in this unit is what runs after inlining, as clang) */
     if ((y.flags & cc::AstSymbolFlagDefined) || y.body ||
@@ -97,12 +102,11 @@ static bool virbuild_memcmp_callee(CodegenContext *e, const vir::Insn *fn)
     cc::Unit *c = e->compile_context;
 
     if (fn->op != vir::Op::Symaddr ||
-        CODEGEN_REFERENCE_KIND(fn->a) != CodegenReferenceSymbol || fn->b ||
-        fn->c)
+        reference_kind(fn->a) != CodegenReferenceSymbol || fn->b || fn->c)
         return false;
-    uint32_t symid = CODEGEN_REFERENCE_INDEX(fn->a);
+    uint32_t symid = reference_index(fn->a);
     SymbolInfo y = SymbolInfo::of(c, symid, false);
-    if (!CODEGEN_IDENTIFIER_IS(y.name_id, "memcmp") ||
+    if (!codegen_identifier_is(y.name_id, "memcmp") ||
         y.kind != cc::AstSymbolFunction || y.has_body ||
         y.storage == cc::AstStorageStatic ||
         !(y.flags & cc::AstSymbolFlagGlobal) ||
@@ -112,21 +116,22 @@ static bool virbuild_memcmp_callee(CodegenContext *e, const vir::Insn *fn)
     for (auto disabled_builtin : e->unit->options->disabled_builtins)
         if (disabled_builtin)
             return false;
-    const cc::Ctype *ft = T(c, y.type);
+    const cc::Ctype *ft = ast_type(c, y.type);
     auto size_kind = cc::AstTypeUnsignedLong;
 
-    if (CODEGEN_IS_WINDOWS(c))
+    if (target_is_windows(c))
         size_kind = cc::AstTypeUnsignedLongLong;
     return ft->kind == cc::AstTypeFunction && ft->n == 3 &&
            !(ft->flags &
              (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) &&
-           KIND(c, ft->base) == cc::AstTypeInt &&
+           ast_type_kind(c, ft->base) == cc::AstTypeInt &&
            codegen_type_is_pointer(c, c->types.params[ft->aux]) &&
            codegen_type_is_pointer(c, c->types.params[ft->aux + 1]) &&
-           KIND(c, T(c, c->types.params[ft->aux])->base) == cc::AstTypeVoid &&
-           KIND(c, T(c, c->types.params[ft->aux + 1])->base) ==
+           ast_type_kind(c, ast_type(c, c->types.params[ft->aux])->base) ==
                cc::AstTypeVoid &&
-           KIND(c, c->types.params[ft->aux + 2]) == size_kind;
+           ast_type_kind(c, ast_type(c, c->types.params[ft->aux + 1])->base) ==
+               cc::AstTypeVoid &&
+           ast_type_kind(c, c->types.params[ft->aux + 2]) == size_kind;
 }
 
 static vir::LibraryFunction virbuild_host_library_function(const void *host,
@@ -144,12 +149,11 @@ static bool virbuild_host_named_memcmp(const void *host, const vir::Insn *fn)
     const auto *e = static_cast<const CodegenContext *>(host);
 
     return fn->op == vir::Op::Symaddr &&
-           CODEGEN_REFERENCE_KIND(fn->a) == CodegenReferenceSymbol &&
-           CODEGEN_IDENTIFIER_IS(SymbolInfo::of(e->compile_context,
-                                                CODEGEN_REFERENCE_INDEX(fn->a),
-                                                false)
-                                     .name_id,
-                                 "memcmp");
+           reference_kind(fn->a) == CodegenReferenceSymbol &&
+           codegen_identifier_is(
+               SymbolInfo::of(e->compile_context, reference_index(fn->a), false)
+                   .name_id,
+               "memcmp");
 }
 
 static const char *
@@ -157,10 +161,9 @@ virbuild_host_string_bytes(const void *host, uint32_t reference, uint64_t *size)
 {
     const auto *e = static_cast<const CodegenContext *>(host);
 
-    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceString)
+    if (reference_kind(reference) != CodegenReferenceString)
         return nullptr;
-    const Cstr *str =
-        &e->compile_context->strs[CODEGEN_REFERENCE_INDEX(reference)];
+    const Cstr *str = &e->compile_context->strs[reference_index(reference)];
 
     if (str->esz != 1)
         return nullptr;
@@ -182,9 +185,9 @@ static uint16_t virbuild_call_purity(const CodegenContext *e,
     const cc::Unit *c = e->compile_context;
 
     if (callee->op != vir::Op::Symaddr || callee->b || callee->c ||
-        CODEGEN_REFERENCE_KIND(callee->a) != CodegenReferenceSymbol)
+        reference_kind(callee->a) != CodegenReferenceSymbol)
         return 0;
-    const uint32_t index = CODEGEN_REFERENCE_INDEX(callee->a);
+    const uint32_t index = reference_index(callee->a);
     const SymbolInfo y = SymbolInfo::of(c, index, false);
     if (y.kind != cc::AstSymbolFunction)
         return 0;
@@ -207,18 +210,18 @@ static bool virbuild_call_passes_memory(const vir::Function *f,
                                         const vir::Insn &call)
 {
     const uint32_t *signature = &f->extra[call.b];
-    const uint32_t count = VIR_SIGNATURE_GROUP_COUNT(signature[0]);
+    const uint32_t count = vir::signature_group_count(signature[0]);
 
     /* (the result's group, then each argument's) */
     for (uint32_t i = 0; i <= count; i++) {
-        const uint32_t kind = VIR_GROUP_KIND(signature[1 + 2 * i]);
+        const uint32_t kind = vir::group_kind(signature[1 + 2 * i]);
         if (kind == vir::VirGroupSret || kind == vir::VirGroupMem)
             return true;
     }
     return false;
 }
 
-VPRIV void virbuild_calls_note_purity(CodegenContext *e)
+void virbuild_calls_note_purity(CodegenContext *e)
 {
     vir::Function *f = &e->vir_builder->f;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
@@ -241,13 +244,13 @@ static bool virbuild_host_returns_twice(const void *host,
 /* the bytes of the scalar global a symaddr names (0: not a scalar variable: an array or record
    may be declared with a size its definition does not have) */
 /* vir::PassContext::symbol_size */
-VPRIV uint64_t virbuild_symbol_size(const void *data, uint32_t ref)
+uint64_t virbuild_symbol_size(const void *data, uint32_t ref)
 {
     const auto *c = static_cast<const cc::Unit *>(data);
 
-    if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
+    if (reference_kind(ref) != CodegenReferenceSymbol)
         return 0;
-    SymbolInfo y = SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(ref), false);
+    SymbolInfo y = SymbolInfo::of(c, reference_index(ref), false);
     if (y.kind != cc::AstSymbolVariable || codegen_type_is_aggregate(c, y.type))
         return 0;
     return codegen_type_size(c, y.type);
@@ -264,10 +267,10 @@ static bool virbuild_host_symbol_owns_storage(const void *host,
 {
     const auto *e = static_cast<const CodegenContext *>(host);
 
-    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+    if (reference_kind(reference) != CodegenReferenceSymbol)
         return false;
-    SymbolInfo y = SymbolInfo::of(e->compile_context,
-                                  CODEGEN_REFERENCE_INDEX(reference), false);
+    SymbolInfo y =
+        SymbolInfo::of(e->compile_context, reference_index(reference), false);
 
     if (y.kind != cc::AstSymbolVariable || (y.flags & cc::AstSymbolFlagWeak) ||
         !(y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
@@ -275,23 +278,16 @@ static bool virbuild_host_symbol_owns_storage(const void *host,
     return !y.attributes->alias;
 }
 
-/* a weak definition may be replaced at link time, unless it is one of the one definition's
-   copies (the inliner's rule) */
 static bool virbuild_host_function_replaceable(const void *host,
                                                uint32_t reference)
 {
     const auto *e = static_cast<const CodegenContext *>(host);
 
-    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+    if (reference_kind(reference) != CodegenReferenceSymbol)
         return true;
-    SymbolInfo y = SymbolInfo::of(e->compile_context,
-                                  CODEGEN_REFERENCE_INDEX(reference), false);
-    bool copies =
-        y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
-
-    if (y.attributes->alias)
-        return true;
-    return (y.flags & cc::AstSymbolFlagWeak) && !copies;
+    SymbolInfo y =
+        SymbolInfo::of(e->compile_context, reference_index(reference), false);
+    return y.attributes->alias || y.replaceable();
 }
 
 static bool virbuild_host_constant_integers(const void *host,
@@ -302,9 +298,9 @@ static bool virbuild_host_constant_integers(const void *host,
 {
     auto *e = static_cast<CodegenContext *>(const_cast<void *>(host));
 
-    return CODEGEN_REFERENCE_KIND(reference) == CodegenReferenceSymbol &&
-           codegen_constant_integers_read(e, CODEGEN_REFERENCE_INDEX(reference),
-                                          first, count, element_size, out);
+    return reference_kind(reference) == CodegenReferenceSymbol &&
+           codegen_constant_integers_read(e, reference_index(reference), first,
+                                          count, element_size, out);
 }
 
 /* (the C library's own memset is not a call of memset) */
@@ -318,35 +314,32 @@ static uint32_t virbuild_host_library_symbol(const void *host,
         disabled |= disabled_builtin;
     /* (Windows x64: such a call needs the other convention's signature) */
     if (e->unit->options->no_builtin || disabled ||
-        CODEGEN_IS_WIN64(e->compile_context))
+        target_is_win64(e->compile_context))
         return vir::NO_LIBRARY_SYMBOL;
     const uint32_t name = SymbolInfo::of(e->compile_context,
                                          e->walk_state->function_symbol, false)
                               .name_id;
-    if (CODEGEN_IDENTIFIER_IS(name, "memset") ||
-        CODEGEN_IDENTIFIER_IS(name, "memcpy") ||
-        CODEGEN_IDENTIFIER_IS(name, "memmove"))
+    if (codegen_identifier_is(name, "memset") ||
+        codegen_identifier_is(name, "memcpy") ||
+        codegen_identifier_is(name, "memmove"))
         return vir::NO_LIBRARY_SYMBOL;
     if (function == vir::LibraryFunction::Memset)
-        return CODEGEN_FIXED_REFERENCE(CodegenLibraryMemset);
+        return fixed_reference(CodegenLibraryMemset);
     if (function == vir::LibraryFunction::Memcpy)
-        return CODEGEN_FIXED_REFERENCE(CodegenLibraryMemcpy);
+        return fixed_reference(CodegenLibraryMemcpy);
     if (function == vir::LibraryFunction::Memmove)
-        return CODEGEN_FIXED_REFERENCE(CodegenLibraryMemmove);
+        return fixed_reference(CodegenLibraryMemmove);
     return vir::NO_LIBRARY_SYMBOL;
 }
 
-VPRIV bool virbuild_is_constant_object(const cc::Unit *c, uint32_t reference)
+bool virbuild_is_constant_object(const cc::Unit *c, uint32_t reference)
 {
-    if (CODEGEN_REFERENCE_KIND(reference) != CodegenReferenceSymbol)
+    if (reference_kind(reference) != CodegenReferenceSymbol)
         return false;
-    SymbolInfo y = SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(reference), false);
-    const bool copies =
-        y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
+    SymbolInfo y = SymbolInfo::of(c, reference_index(reference), false);
     return y.kind == cc::AstSymbolVariable && y.raw && !y.attributes->alias &&
            !y.attributes->section && !(y.flags & cc::AstSymbolFlagThread) &&
-           (!(y.flags & cc::AstSymbolFlagWeak) || copies) &&
-           codegen_type_is_all_const(c, y.type);
+           !y.replaceable() && codegen_type_is_all_const(c, y.type);
 }
 
 /* the initial value of static variable s, an expression of C's: the whole variable */
@@ -384,19 +377,19 @@ static bool virbuild_initial_value(CodegenContext *e, const SymbolInfo &y,
         return false;
     *data = {.is_address = true,
              .reference =
-                 CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
-                                        codegen_symbol_canonical(c, value.sym)),
+                 reference_make(CodegenReferenceSymbol,
+                                codegen_symbol_canonical(c, value.sym)),
              .value = static_cast<int64_t>(value.i)};
     return true;
 }
 
 /* the simplifier may ask for the bytes that reference has all through the program's run */
-VPRIV bool virbuild_has_known_data(const CodegenContext *e, uint32_t reference)
+bool virbuild_has_known_data(const CodegenContext *e, uint32_t reference)
 {
     const uint8_t *unwritten = e->unit->unwritten_statics;
 
-    return (CODEGEN_REFERENCE_KIND(reference) == CodegenReferenceSymbol &&
-            unwritten && unwritten[CODEGEN_REFERENCE_INDEX(reference)]) ||
+    return (reference_kind(reference) == CodegenReferenceSymbol && unwritten &&
+            unwritten[reference_index(reference)]) ||
            virbuild_is_constant_object(e->compile_context, reference);
 }
 
@@ -409,7 +402,7 @@ static bool virbuild_host_constant_data(const void *host, uint32_t reference,
 
     if (!virbuild_has_known_data(e, reference) || offset < 0)
         return false;
-    SymbolInfo y = SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(reference), false);
+    SymbolInfo y = SymbolInfo::of(c, reference_index(reference), false);
     if (!y.raw)
         return !offset && virbuild_initial_value(e, y, width, data);
     if (static_cast<uint64_t>(offset) + width > y.raw->size)
@@ -420,12 +413,12 @@ static bool virbuild_host_constant_data(const void *host, uint32_t reference,
         if (r.offset >= at + width || r.offset + r.size <= at)
             continue;
         if (r.offset != at || r.size != 8 || width != 8 || r.image_relative ||
-            CODEGEN_REFERENCE_KIND(r.reference) != CodegenReferenceSymbol)
+            reference_kind(r.reference) != CodegenReferenceSymbol)
             return false;
         *data = {
             .is_address = true, .reference = r.reference, .value = r.addend};
-        if (SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(r.reference), false)
-                .kind == cc::AstSymbolFunction)
+        if (SymbolInfo::of(c, reference_index(r.reference), false).kind ==
+            cc::AstSymbolFunction)
             e->callee_found = true;
         return true;
     }
@@ -437,7 +430,7 @@ static bool virbuild_host_constant_data(const void *host, uint32_t reference,
     return true;
 }
 
-VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
+vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
 {
     return vir::SimplifyHost{
         .host = e,
@@ -453,3 +446,5 @@ VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
         .library_symbol = virbuild_host_library_symbol};
 }
 } // namespace codegen
+
+} // extern "C++"

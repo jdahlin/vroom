@@ -28,18 +28,18 @@ struct Registers {
     void add(uint32_t r)
     {
         if (r < 128)
-            bits[VIR_REGISTER_CLASS(r)] |= uint64_t{1}
-                                           << VIR_REGISTER_NUMBER(r);
+            bits[vir::register_class_of(r)] |= uint64_t{1}
+                                               << vir::register_number(r);
     }
     void drop(uint32_t r)
     {
         if (r < 128)
-            bits[VIR_REGISTER_CLASS(r)] &=
-                ~(uint64_t{1} << VIR_REGISTER_NUMBER(r));
+            bits[vir::register_class_of(r)] &=
+                ~(uint64_t{1} << vir::register_number(r));
     }
     [[nodiscard]] bool holds(uint32_t r) const
     {
-        return bits[VIR_REGISTER_CLASS(r)] >> VIR_REGISTER_NUMBER(r) & 1;
+        return bits[vir::register_class_of(r)] >> vir::register_number(r) & 1;
     }
 };
 
@@ -87,7 +87,7 @@ uint32_t edits_walk(Walk *walk, uint32_t e, uint32_t end, uint32_t i)
 
         /* (an edit's own read is not the instruction's: a position that no instruction has) */
         if (edit.kind == vir::VirEditMove || edit.kind == vir::VirEditStore)
-            walk->read(edit.src, VIR_BLOCK_NONE);
+            walk->read(edit.src, vir::BLOCK_NONE);
         if (edit.kind == vir::VirEditStore || edit.kind == vir::VirEditSwap)
             continue;
         walk->write(edit.dst);
@@ -120,8 +120,8 @@ void block_walk(Walk *walk, uint32_t b)
        One with a slot may be stored from it) */
     for (uint32_t j = 0; j < block.parameter_count; j++) {
         const uint8_t r = out->operand_registers[at++];
-        if (out->slot[block.first + j] != VIR_BLOCK_NONE)
-            walk->read(r, VIR_BLOCK_NONE);
+        if (out->slot[block.first + j] != vir::BLOCK_NONE)
+            walk->read(r, vir::BLOCK_NONE);
     }
     for (uint32_t i = block.first + block.parameter_count;
          i < block.first + block.insn_count; i++) {
@@ -135,7 +135,7 @@ void block_walk(Walk *walk, uint32_t b)
             const uint8_t r = out->operand_registers[at++];
             /* (a switch reads its selector once per case, or again behind a branch) */
             if (in.op == vir::Op::Switch)
-                walk->read(r, VIR_BLOCK_NONE);
+                walk->read(r, vir::BLOCK_NONE);
             else if (in.op != vir::Op::Br) /* (the edge's moves read those) */
                 walk->read(r, i);
         }
@@ -158,7 +158,7 @@ Registers edge_live(const Walk &walk, const BlockRegisters *blocks, uint32_t b,
     Registers live = blocks[to].live_in;
     const uint32_t number = out->edge_indices[out->slot_offsets[b] + k];
 
-    if (number == VIR_BLOCK_NONE)
+    if (number == vir::BLOCK_NONE)
         return live;
     const vir::AllocEdge &edge = out->edge[number];
     for (uint32_t m = edge.count; m-- > 0;) {
@@ -216,7 +216,7 @@ void dying_reloads_mark(vir::Function *f, vir::AllocOut *out)
         for (uint32_t c = 0; c < 2; c++)
             for (uint64_t m = walk.open.bits[c]; m; m &= m - 1)
                 open[open_count++] =
-                    walk.reloaded[VIR_REGISTER_MAKE(c, std::countr_zero(m))]
+                    walk.reloaded[vir::register_make(c, std::countr_zero(m))]
                         .edit;
     }
     if (!open_count)

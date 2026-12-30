@@ -1,0 +1,25 @@
+sema-template-member-uninitialized.cpp:10:24: error: constexpr variable 'x' must be initialized by a constant expression [dcl.constexpr]
+   10 |     static constexpr T x;
+      |                        ^
+sema-template-member-uninitialized.cpp:10:24: error: default initialization of an object of const type 'const N' without a user-provided default constructor [dcl.init]
+   10 |     static constexpr T x;
+      |                        ^
+sema-template-member-uninitialized.cpp:13:27: error: default initialization of an object of const type 'const int' [dcl.init]
+   13 |     static inline const T x;
+      |                           ^
+sema-template-member-uninitialized.cpp:16:20: error: constexpr variable 'x' must be initialized by a constant expression [dcl.constexpr]
+   16 |     static const T x;
+      |                    ^
+sema-template-member-uninitialized.cpp:56:17: error: reference subobject of member 'h' binds to a temporary object whose lifetime would be shorter than the lifetime of the constructed object [class.base.init]
+   55 |     Holds h;
+      |           - member with reference subobject declared here
+   56 |     Braces() : h{'a'} {}
+      |                 ^
+sema-template-member-uninitialized.cpp:55:11: note: member with reference subobject declared here
+sema-template-member-uninitialized.cpp:13:27: error: default initialization of an object of const type 'const N' without a user-provided default constructor [dcl.init]
+   13 |     static inline const T x;
+      |                           ^
+sema-template-member-uninitialized.cpp:30:20: error: default initialization of an object of const type 'const int' [dcl.init]
+   30 |     static const T x;
+      |                    ^
+7 errors generated.

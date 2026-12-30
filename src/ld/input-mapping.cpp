@@ -1,17 +1,25 @@
 /* Mapping input files and reading archives into the list of pending members. */
+module;
 
-#include "port/fd.h"
-#include "common/attributes.h"
-#include "common/bytes.h"
+#include <stdio.h>
+#include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include "common/literal.h"
-#include "ld-internal.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
 /* ---------------- loading ---------------- */
 
-VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size)
+uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size)
 {
     port::File fd = port::file_open_read_at(ctx->options.directory_fd, path);
     if (fd < 0) {
@@ -34,8 +42,7 @@ VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size)
 
 /* the members of the archive at path into the pending list: by path for a thin archive, else as
    "path(member)" with their bytes in the mapping */
-VPRIV void archive_add(ld::Context *ctx, const char *path, const uint8_t *b,
-                       size_t n)
+void archive_add(ld::Context *ctx, const char *path, const uint8_t *b, size_t n)
 {
     common::ArchiveCursor cursor{};
     common::archive_cursor_init(&cursor, b, n);
@@ -99,3 +106,5 @@ VPRIV void archive_add(ld::Context *ctx, const char *path, const uint8_t *b,
 }
 
 } // namespace ld
+
+} // extern "C++"

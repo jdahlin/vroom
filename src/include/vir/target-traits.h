@@ -48,6 +48,8 @@ struct TargetTraits {
     uint32_t vector_bytes_max = 16;
     /* 8-byte integers are compared as lanes */
     bool compares_long_lanes = true;
+    /* ... and shifted right with the sign coming in */
+    bool shifts_long_lanes_signed = true;
     /* any bytes of two vectors are one Vshuffle */
     bool shuffles_bytes = false;
     /* the fields of records are taken apart in lanes */
@@ -71,6 +73,7 @@ inline constexpr TargetTraits x64_traits = {.scaled_addresses = true,
                                             .loop_values_over_calls = {5, 0},
                                             .vector_bytes_max = 64,
                                             .compares_long_lanes = false,
+                                            .shifts_long_lanes_signed = false,
                                             .shuffles_bytes = true,
                                             .record_lanes = true,
                                             .ordered_lanes_pay = true,
@@ -94,7 +97,7 @@ static_assert(all_target_traits[std::to_underlying(vir::Target::A64Windows)]
               all_target_traits[std::to_underlying(vir::Target::Wasm32)]
                       .pointer_bytes == 4);
 
-constexpr const TargetTraits &target_traits(const vir::Function *f)
+inline constexpr const TargetTraits &target_traits(const vir::Function *f)
 {
     return all_target_traits[std::to_underlying(f->target)];
 }

@@ -5,10 +5,22 @@
  * Returns X64_NEXT for a mnemonic it does not know (asm.c tries it after the SSE family and before
  * SSE4); a known mnemonic with operands of the wrong shape fails the assembly through
  * as_error_report.  The bytes must equal LLVM MC's: src/scripts/vas-enc.py checks them. */
+module;
+
+#include <utility>
+#include <algorithm>
 #include <array>
-#include "common/attributes.h"
-#include "x64as.h"
-#include "common/span.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+
+module as;
+
+import :internal;
+import :x64;
+
+extern "C++" {
 
 namespace as
 {
@@ -36,50 +48,72 @@ static bool x64_vector_or_memory(as::XOp *o, int bytes)
     return x64_is_plain_vector(o, bytes);
 }
 
-/* FMA: vf[n]m{add,sub}{132,213,231}{ps,pd,ss,sd}, whose name says the opcode: 66 0f38 9x, ax or bx
-   by the order of the operands; x is 8, two more for a subtraction, four for a negated product, one
-   for a scalar */
-static int x64_fused(as::Context *a, const char *mn, as::XOp *o, int nops)
+/* an FMA instruction by its name, vf[n]m{add,sub}{132,213,231}{ps,pd,ss,sd}: 66 0f38 and an opcode
+   of 9x, ax or bx by the order of the operands; x is 8, two more for a subtraction, four for a
+   negated product, one for a scalar */
+struct X64Fused {
+    uint8_t opcode;
+    bool is_scalar, is_double;
+};
+
+static bool x64_fused_name(const char *mn, X64Fused *out)
 {
     static constexpr auto orders =
         std::to_array<uint8_t>({1, 3, 2, 2, 1, 3, 2, 3, 1});
     if (strncmp(mn, "vf", 2) != 0)
-        return as::X64Next;
+        return false;
     const char *rest = mn + 2;
-    auto opcode = std::to_array<uint8_t>({0x0f, 0x38, 0x98});
+    uint8_t opcode = 0x98;
 
     if (*rest == 'n')
-        rest++, opcode[2] += 4;
+        rest++, opcode += 4;
     if (!strncmp(rest, "msub", 4))
-        opcode[2] += 2;
+        opcode += 2;
     else if (strncmp(rest, "madd", 4) != 0)
-        return as::X64Next;
+        return false;
     rest += 4;
     if (strlen(rest) != 5 || (rest[3] != 'p' && rest[3] != 's') ||
         (rest[4] != 's' && rest[4] != 'd'))
-        return as::X64Next;
+        return false;
     size_t order = 0;
     while (order < orders.size() && (rest[0] != '0' + orders[order] ||
                                      rest[1] != '0' + orders[order + 1] ||
                                      rest[2] != '0' + orders[order + 2]))
         order += 3;
     if (order == orders.size())
+        return false;
+    *out = {.opcode = static_cast<uint8_t>(opcode + 16 * (order / 3) +
+                                           (rest[3] == 's')),
+            .is_scalar = rest[3] == 's',
+            .is_double = rest[4] == 'd'};
+    return true;
+}
+
+/* ... in VEX */
+static int x64_fused(as::Context *a, const char *mn, as::XOp *o, int nops)
+{
+    X64Fused fused = {};
+
+    if (!x64_fused_name(mn, &fused))
         return as::X64Next;
-    opcode[2] = static_cast<uint8_t>(opcode[2] + 16 * (order / 3));
-    const bool is_scalar = rest[3] == 's';
-    if (is_scalar)
-        opcode[2]++;
+    const auto opcode = std::to_array<uint8_t>({0x0f, 0x38, fused.opcode});
     int width = 16;
-    if (nops == 3 && !is_scalar && o[2].kind == as::XkReg && o[2].size == 32)
+    if (nops == 3 && !fused.is_scalar && o[2].kind == as::XkReg &&
+        o[2].size == 32)
         width = 32;
     if (nops != 3 || !x64_vector_or_memory(&o[0], width) ||
         !x64_is_plain_vector(&o[1], width) ||
         !x64_is_plain_vector(&o[2], width))
         return as::x64_operands_refused(a);
-    return as::x64_emit_form(a, F(.w = rest[4] == 'd', .opsz16 = 1,
-                                  .op = opcode.data(), .nop = 3,
-                                  .reg = o[2].reg, .rm = &o[0], .vex = 1,
-                                  .vvvv = o[1].reg, .vl = width == 32));
+    return as::x64_emit_form(a, as::XForm{.w = fused.is_double,
+                                          .opsz16 = 1,
+                                          .op = opcode.data(),
+                                          .nop = 3,
+                                          .reg = o[2].reg,
+                                          .rm = &o[0],
+                                          .vex = 1,
+                                          .vvvv = o[1].reg,
+                                          .vl = width == 32});
 }
 
 /* the registers of a VEX instruction are of one width, but for shifts by the
@@ -128,7 +162,7 @@ static bool x64_vex_widths(const char *mn, const as::XOp *rm,
     return rm->kind != as::XkReg || rm->size == narrow;
 }
 
-VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
+int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
 {
     std::array<char, 32> stem;
     int sz = 0, cc = 0;
@@ -1046,32 +1080,16 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
              .w = 0,
              .imm = 0,
              .d = 0},
-            {.n = "vfmadd132ps",
-             .pp = 1,
-             .map = 2,
-             .op = 0x98,
-             .form = 0,
-             .w = 0,
-             .imm = 0,
-             .d = 0},
-            {.n = "vfmadd213ps",
-             .pp = 1,
-             .map = 2,
-             .op = 0xa8,
-             .form = 0,
-             .w = 0,
-             .imm = 0,
-             .d = 0},
-            {.n = "vfmadd231ps",
-             .pp = 1,
-             .map = 2,
-             .op = 0xb8,
-             .form = 0,
-             .w = 0,
-             .imm = 0,
-             .d = 0},
             {.n = "vsqrtps",
              .pp = 0,
+             .map = 1,
+             .op = 0x51,
+             .form = 1,
+             .w = 0,
+             .imm = 0,
+             .d = 0},
+            {.n = "vsqrtpd",
+             .pp = 1,
              .map = 1,
              .op = 0x51,
              .form = 1,
@@ -1385,13 +1403,15 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 uint8_t ops[3] = {0x0f, selected, vx[i].op};
                 uint8_t ops1[2] = {0x0f, vx[i].op};
                 int64_t c = 0;
-                as::XForm f = F(.w = vx[i].w == 1, .opsz16 = vx[i].pp == 1,
-                                .rep = vx[i].pp == 2   ? 0xf3
-                                       : vx[i].pp == 3 ? 0xf2
-                                                       : 0,
-                                .op = vx[i].map == 1 ? ops1 : ops,
-                                .nop = vx[i].map == 1 ? 2 : 3, .isz = vx[i].imm,
-                                .vex = 1);
+                auto f = as::XForm{.w = vx[i].w == 1,
+                                   .opsz16 = vx[i].pp == 1,
+                                   .rep = vx[i].pp == 2   ? 0xf3
+                                          : vx[i].pp == 3 ? 0xf2
+                                                          : 0,
+                                   .op = vx[i].map == 1 ? ops1 : ops,
+                                   .nop = vx[i].map == 1 ? 2 : 3,
+                                   .isz = vx[i].imm,
+                                   .vex = 1};
 
                 if (rm->kind == as::XkImm ||
                     (vx[i].form == 2 && rm->kind != as::XkReg))
@@ -1432,16 +1452,24 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
         if (!strcmp(mn, "vpmovmskb") && nops == 2 && o[0].kind == as::XkReg &&
             o[0].cls == as::XrXmm && dst->kind == as::XkReg &&
             dst->cls == as::XrGpr && dst->size == 4)
-            return as::x64_emit_form(a, F(.opsz16 = 1,
-                                          .op = common::text_bytes("\x0f\xd7"),
-                                          .nop = 2, .reg = dst->reg, .rm = o,
-                                          .vex = 1, .vl = o[0].size == 32));
+            return as::x64_emit_form(
+                a, as::XForm{.opsz16 = 1,
+                             .op = common::text_bytes("\x0f\xd7"),
+                             .nop = 2,
+                             .reg = dst->reg,
+                             .rm = o,
+                             .vex = 1,
+                             .vl = o[0].size == 32});
         if (!strcmp(mn, "vmovmskps") && nops == 2 && o[0].kind == as::XkReg &&
             o[0].cls == as::XrXmm && dst->kind == as::XkReg &&
             dst->cls == as::XrGpr && dst->size == 4)
-            return as::x64_emit_form(a, F(.op = common::text_bytes("\x0f\x50"),
-                                          .nop = 2, .reg = dst->reg, .rm = o,
-                                          .vex = 1, .vl = o[0].size == 32));
+            return as::x64_emit_form(
+                a, as::XForm{.op = common::text_bytes("\x0f\x50"),
+                             .nop = 2,
+                             .reg = dst->reg,
+                             .rm = o,
+                             .vex = 1,
+                             .vl = o[0].size == 32});
         /* vcvttpd2dq/vcvtpd2dq/vcvtpd2ps to %xmm: L from the source, which in
          * memory needs an x or y behind the name */
         const std::string_view narrowing = mn;
@@ -1478,9 +1506,14 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 op = 0x5a;
             }
             uint8_t ops[2] = {0x0f, op};
-            return as::x64_emit_form(
-                a, F(.opsz16 = opsz16, .rep = rep, .op = ops, .nop = 2,
-                     .reg = dst->reg, .rm = o, .vex = 1, .vl = source == 32));
+            return as::x64_emit_form(a, as::XForm{.opsz16 = opsz16,
+                                                  .rep = rep,
+                                                  .op = ops,
+                                                  .nop = 2,
+                                                  .reg = dst->reg,
+                                                  .rm = o,
+                                                  .vex = 1,
+                                                  .vl = source == 32});
         }
         /* moves: vmovdqa/vmovdqu/vmovaps/vmovups (load 6f/28/10, store 7f/29/11), vmovd/vmovq */
         if (nops == 2 && (!strcmp(mn, "vmovdqa") || !strcmp(mn, "vmovdqu") ||
@@ -1535,15 +1568,23 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                     selected_3 = 0x11;
                 }
                 ops[1] = selected_3;
-                return as::x64_emit_form(
-                    a, F(.opsz16 = pp == 1, .rep = pp == 2 ? 0xf3 : 0,
-                         .op = ops, .nop = 2, .reg = m->reg, .rm = r, .vex = 1,
-                         .vl = r->size == 32));
+                return as::x64_emit_form(a, as::XForm{.opsz16 = pp == 1,
+                                                      .rep = pp == 2 ? 0xf3 : 0,
+                                                      .op = ops,
+                                                      .nop = 2,
+                                                      .reg = m->reg,
+                                                      .rm = r,
+                                                      .vex = 1,
+                                                      .vl = r->size == 32});
             }
-            return as::x64_emit_form(a, F(.opsz16 = pp == 1,
-                                          .rep = pp == 2 ? 0xf3 : 0, .op = ops,
-                                          .nop = 2, .reg = r->reg, .rm = m,
-                                          .vex = 1, .vl = r->size == 32));
+            return as::x64_emit_form(a, as::XForm{.opsz16 = pp == 1,
+                                                  .rep = pp == 2 ? 0xf3 : 0,
+                                                  .op = ops,
+                                                  .nop = 2,
+                                                  .reg = r->reg,
+                                                  .rm = m,
+                                                  .vex = 1,
+                                                  .vl = r->size == 32});
         }
         if (nops == 2 && (!strcmp(mn, "vmovd") || !strcmp(mn, "vmovq"))) {
             bool q = mn[4] == 'q';
@@ -1575,27 +1616,40 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             if (q && g->kind != as::XkReg &&
                 tox) { /* vmovq m64, xmm: f3 0f 7e */
                 std::array<uint8_t, 2> o2 = {0x0f, 0x7e};
-                return as::x64_emit_form(a, F(.rep = 0xf3, .op = o2.data(),
-                                              .nop = 2, .reg = x->reg, .rm = g,
-                                              .vex = 1));
+                return as::x64_emit_form(a, as::XForm{.rep = 0xf3,
+                                                      .op = o2.data(),
+                                                      .nop = 2,
+                                                      .reg = x->reg,
+                                                      .rm = g,
+                                                      .vex = 1});
             }
             if (q && g->kind != as::XkReg &&
                 !tox) { /* vmovq xmm, m64: 66 0f d6 */
                 std::array<uint8_t, 2> o2 = {0x0f, 0xd6};
-                return as::x64_emit_form(a, F(.opsz16 = 1, .op = o2.data(),
-                                              .nop = 2, .reg = x->reg, .rm = g,
-                                              .vex = 1));
+                return as::x64_emit_form(a, as::XForm{.opsz16 = 1,
+                                                      .op = o2.data(),
+                                                      .nop = 2,
+                                                      .reg = x->reg,
+                                                      .rm = g,
+                                                      .vex = 1});
             }
             if (q && g->kind == as::XkReg &&
                 g->cls == as::XrXmm) { /* vmovq xmm, xmm: f3 0f 7e */
                 std::array<uint8_t, 2> o2 = {0x0f, 0x7e};
-                return as::x64_emit_form(a, F(.rep = 0xf3, .op = o2.data(),
-                                              .nop = 2, .reg = o[1].reg,
-                                              .rm = &o[0], .vex = 1));
+                return as::x64_emit_form(a, as::XForm{.rep = 0xf3,
+                                                      .op = o2.data(),
+                                                      .nop = 2,
+                                                      .reg = o[1].reg,
+                                                      .rm = &o[0],
+                                                      .vex = 1});
             }
-            return as::x64_emit_form(a,
-                                     F(.w = q, .opsz16 = 1, .op = ops, .nop = 2,
-                                       .reg = x->reg, .rm = g, .vex = 1));
+            return as::x64_emit_form(a, as::XForm{.w = q,
+                                                  .opsz16 = 1,
+                                                  .op = ops,
+                                                  .nop = 2,
+                                                  .reg = x->reg,
+                                                  .rm = g,
+                                                  .vex = 1});
         }
         /* vextracti128/vextractf128 $i, ymm, xmm/m: 66 0f3a 39/19 (reg = the ymm) */
         if (nops == 3 && o[0].kind == as::XkImm &&
@@ -1608,8 +1662,14 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             uint8_t ops[3] = {0x0f, 0x3a, selected_5};
             int64_t c = 0;
-            as::XForm f = F(.opsz16 = 1, .op = ops, .nop = 3, .reg = o[1].reg,
-                            .rm = &o[2], .isz = 1, .vex = 1, .vl = 1);
+            auto f = as::XForm{.opsz16 = 1,
+                               .op = ops,
+                               .nop = 3,
+                               .reg = o[1].reg,
+                               .rm = &o[2],
+                               .isz = 1,
+                               .vex = 1,
+                               .vl = 1};
 
             if (!x64_is_plain_vector(&o[1], 32) ||
                 !x64_vector_or_memory(&o[2], 16))
@@ -1638,8 +1698,12 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             uint8_t ops[3] = {0x0f, 0x3a, selected_6};
             int64_t c = 0;
-            as::XForm f = F(.w = k == 'q', .opsz16 = 1, .op = ops, .nop = 3,
-                            .isz = 1, .vex = 1);
+            auto f = as::XForm{.w = k == 'q',
+                               .opsz16 = 1,
+                               .op = ops,
+                               .nop = 3,
+                               .isz = 1,
+                               .vex = 1};
 
             if (nops != 3 + int{ins})
                 return as::x64_operands_refused(a);
@@ -1676,9 +1740,14 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             o[1].kind == as::XkReg && o[1].cls == as::XrXmm) {
             int64_t value = 0;
             uint8_t ops[3] = {0x0f, 0x3a, 0x1d};
-            as::XForm f =
-                F(.opsz16 = 1, .op = ops, .nop = 3, .reg = o[1].reg,
-                  .rm = &o[2], .isz = 1, .vex = 1, .vl = o[1].size == 32);
+            auto f = as::XForm{.opsz16 = 1,
+                               .op = ops,
+                               .nop = 3,
+                               .reg = o[1].reg,
+                               .rm = &o[2],
+                               .isz = 1,
+                               .vex = 1,
+                               .vl = o[1].size == 32};
 
             if (!as::isconst(a, &o[0].v, &value))
                 return as::error_report(a, "invalid operand for instruction");
@@ -1704,9 +1773,15 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 ops[2] = 0x4a;
             if (!strcmp(mn, "vblendvpd"))
                 ops[2] = 0x4b;
-            as::XForm f = F(.opsz16 = 1, .op = ops, .nop = 3, .reg = o[3].reg,
-                            .rm = &o[1], .isz = 1, .vex = 1, .vvvv = o[2].reg,
-                            .vl = o[3].size == 32);
+            auto f = as::XForm{.opsz16 = 1,
+                               .op = ops,
+                               .nop = 3,
+                               .reg = o[3].reg,
+                               .rm = &o[1],
+                               .isz = 1,
+                               .vex = 1,
+                               .vvvv = o[2].reg,
+                               .vl = o[3].size == 32};
 
             int width = o[3].size;
             if (!x64_is_plain_vector(&o[0], width) ||
@@ -2367,27 +2442,6 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .prefix = 0,
      .w = 0,
      .tuple = 64},
-    {.name = "vfmadd132ps",
-     .form = as::Binary,
-     .map = 2,
-     .opcode = 0x98,
-     .prefix = 1,
-     .w = 0,
-     .tuple = 64},
-    {.name = "vfmadd213ps",
-     .form = as::Binary,
-     .map = 2,
-     .opcode = 0xa8,
-     .prefix = 1,
-     .w = 0,
-     .tuple = 64},
-    {.name = "vfmadd231ps",
-     .form = as::Binary,
-     .map = 2,
-     .opcode = 0xb8,
-     .prefix = 1,
-     .w = 0,
-     .tuple = 64},
     {.name = "vsqrtps",
      .form = as::Load,
      .map = 1,
@@ -2490,6 +2544,14 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .form = as::Binary,
      .map = 2,
      .opcode = 0x36,
+     .prefix = 1,
+     .w = 1,
+     .tuple = 64,
+     .least = 32},
+    {.name = "vpermq",
+     .form = as::UnaryImmediate,
+     .map = 3,
+     .opcode = 0x00,
      .prefix = 1,
      .w = 1,
      .tuple = 64,
@@ -4352,7 +4414,7 @@ static bool x64_is_plain_mask(const as::XOp *o)
 static int x64_mask_move(as::Context *a, char letter, as::XOp *o)
 {
     std::array<uint8_t, 2> opcode = {0x0f, 0x90};
-    as::XForm f = F(.op = opcode.data(), .nop = 2, .vex = 1);
+    auto f = as::XForm{.op = opcode.data(), .nop = 2, .vex = 1};
     as::XOp *source = &o[0], *to = &o[1];
 
     if (!x64_mask_size(letter, &f))
@@ -4433,9 +4495,14 @@ static int x64_mask_shift(as::Context *a, const char *mn, as::XOp *o, int n)
             return as::error_report(a, "invalid operand for instruction");
         const std::array<uint8_t, 3> opcode = {0x0f, 0x3a, shift.opcode};
         int64_t count = 0;
-        as::XForm f =
-            F(.w = shift.w, .opsz16 = 1, .op = opcode.data(), .nop = 3,
-              .reg = o[2].reg, .rm = &o[1], .isz = 1, .vex = 1);
+        as::XForm f = {.w = shift.w,
+                       .opsz16 = 1,
+                       .op = opcode.data(),
+                       .nop = 3,
+                       .reg = o[2].reg,
+                       .rm = &o[1],
+                       .isz = 1,
+                       .vex = 1};
         as::x64_imm(a, &o[0], &f, &count);
         f.imm = count;
         return as::x64_emit(a, &f);
@@ -4475,7 +4542,7 @@ static int x64_mask_instruction(as::Context *a, const char *mn, as::XOp *o,
     if (int shifted = x64_mask_shift(a, mn, o, n); shifted != as::X64Next)
         return shifted;
     std::array<uint8_t, 2> opcode = {0x0f, 0};
-    as::XForm f = F(.op = opcode.data(), .nop = 2, .vex = 1);
+    auto f = as::XForm{.op = opcode.data(), .nop = 2, .vex = 1};
     int operands = 0;
 
     for (const auto &unpack : unpacks)
@@ -4542,8 +4609,13 @@ static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops)
             (mask && !vector_register(mask)))
             return as::error_report(a, "invalid operand for instruction");
         uint8_t ops[3] = {0x0f, 0x38, gather.op};
-        as::XForm f = F(.w = gather.w, .opsz16 = 1, .op = ops, .nop = 3,
-                        .reg = gdst->reg, .rm = mem, .vex = 1);
+        auto f = as::XForm{.w = gather.w,
+                           .opsz16 = 1,
+                           .op = ops,
+                           .nop = 3,
+                           .reg = gdst->reg,
+                           .rm = mem,
+                           .vex = 1};
 
         if (mask) {
             f.vvvv = mask->reg;
@@ -4600,32 +4672,67 @@ static int x64_evex_word_move(as::Context *a, const char *mn, as::XOp *o, int n)
         }
     }
     const std::array<uint8_t, 2> bytes = {0x0f, opcode};
-    return as::x64_emit_form(a, F(.w = q, .opsz16 = !prefix, .rep = prefix,
-                                  .op = bytes.data(), .nop = 2, .reg = x->reg,
-                                  .rm = other, .tuple = width, .vex = 1));
+    return as::x64_emit_form(a, as::XForm{.w = q,
+                                          .opsz16 = !prefix,
+                                          .rep = prefix,
+                                          .op = bytes.data(),
+                                          .nop = 2,
+                                          .reg = x->reg,
+                                          .rm = other,
+                                          .tuple = width,
+                                          .vex = 1});
+}
+
+/* the instruction `in` of these operands; X64Next when they are not its form's */
+static int x64_evex_row(as::Context *a, const struct X64Evex &in, as::XOp *o,
+                        int n)
+{
+    auto bytes = std::to_array<uint8_t>({0x0f, 0x38, in.opcode});
+    auto f = as::XForm{.w = in.w,
+                       .opsz16 = in.prefix == 1,
+                       .op = bytes.data(),
+                       .nop = 3,
+                       .tuple = in.tuple,
+                       .vex = 1};
+
+    if (in.map == 3)
+        bytes[1] = 0x3a;
+    if (in.map == 1)
+        bytes[1] = in.opcode, f.nop = 2;
+    if (in.prefix == 2)
+        f.rep = 0xf3;
+    if (in.prefix == 3)
+        f.rep = 0xf2;
+    if (!x64_evex_operands(a, &in, o, n, &f))
+        return as::X64Next;
+    return as::x64_emit(a, &f);
 }
 
 /* the EVEX table's instruction mn for these operands */
 static int x64_evex_table(as::Context *a, const char *mn, as::XOp *o, int n)
 {
+    X64Fused fused = {};
+
+    if (x64_fused_name(mn, &fused) && !fused.is_scalar) {
+        const int emitted = x64_evex_row(a,
+                                         X64Evex{.name = mn,
+                                                 .form = as::Binary,
+                                                 .map = 2,
+                                                 .opcode = fused.opcode,
+                                                 .prefix = 1,
+                                                 .w = fused.is_double,
+                                                 .tuple = 64},
+                                         o, n);
+        if (emitted != as::X64Next)
+            return emitted;
+    }
     for (const struct X64Evex &in : x64_evex_instructions) {
         if (strcmp(mn, in.name))
             continue;
-        auto bytes = std::to_array<uint8_t>({0x0f, 0x38, in.opcode});
-        as::XForm f = F(.w = in.w, .opsz16 = in.prefix == 1, .op = bytes.data(),
-                        .nop = 3, .tuple = in.tuple, .vex = 1);
-
-        if (in.map == 3)
-            bytes[1] = 0x3a;
-        if (in.map == 1)
-            bytes[1] = in.opcode, f.nop = 2;
-        if (in.prefix == 2)
-            f.rep = 0xf3;
-        if (in.prefix == 3)
-            f.rep = 0xf2;
         /* one mnemonic, several forms: take the one the operands have */
-        if (x64_evex_operands(a, &in, o, n, &f))
-            return as::x64_emit(a, &f);
+        const int emitted = x64_evex_row(a, in, o, n);
+        if (emitted != as::X64Next)
+            return emitted;
     }
     return as::error_report(a, "unsupported operands for '%s'", mn);
 }
@@ -4671,7 +4778,7 @@ static int x64_compare_alias(as::Context *a, const char *mn, as::XOp *o, int n)
     return as::X64Next;
 }
 
-VPRIV int x64_i_avx512(as::Context *a, char *mn, as::XOp *o, int n)
+int x64_i_avx512(as::Context *a, char *mn, as::XOp *o, int n)
 {
     int mask = x64_mask_instruction(a, mn, o, n);
 
@@ -4690,3 +4797,5 @@ VPRIV int x64_i_avx512(as::Context *a, char *mn, as::XOp *o, int n)
 }
 
 } // namespace as
+
+} // extern "C++"

@@ -43,13 +43,13 @@ void state_reserve()
 {
     if (!state.escaped)
         state.escaped = static_cast<uint8_t *>(
-            port::vreserve(VIR_MAX_SLOT, "vir: dead-stores"));
+            port::vreserve(vir::MAX_SLOT, "vir: dead-stores"));
     if (!state.read_low)
-        state.read_low = static_cast<int64_t *>(
-            port::vreserve(VIR_MAX_SLOT * sizeof(int64_t), "vir: dead-stores"));
+        state.read_low = static_cast<int64_t *>(port::vreserve(
+            vir::MAX_SLOT * sizeof(int64_t), "vir: dead-stores"));
     if (!state.read_high)
-        state.read_high = static_cast<int64_t *>(
-            port::vreserve(VIR_MAX_SLOT * sizeof(int64_t), "vir: dead-stores"));
+        state.read_high = static_cast<int64_t *>(port::vreserve(
+            vir::MAX_SLOT * sizeof(int64_t), "vir: dead-stores"));
 }
 
 /* a memcpy into a slot that nothing else names (no load, no call, not the source of a copy, no

@@ -1,11 +1,21 @@
 /* x86 GPR writes whose result is already zero-extended from 32 bits.
  * Inspect only the immediately preceding record: no scan, facts or allocation.
  */
-#include "x64-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+import :x64;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV bool x64_last_u32(const CodegenContext *e, int r)
+bool x64_last_u32(const CodegenContext *e, int r)
 {
     const X64LoweringContext *x = e->x64_context;
     if (r < 0 || r >= Xmm0 || !x->record_count)
@@ -56,3 +66,5 @@ VPRIV bool x64_last_u32(const CodegenContext *e, int r)
     }
 }
 } // namespace codegen
+
+} // extern "C++"

@@ -5,11 +5,20 @@
  * multiplication unless their machine has a profitable shifted-operand add (arm64 and x86-64's lea
  * use it).  Used by arch/a64/codegen and arch/x64/codegen.
  */
-#include "../codegen-internal.h"
+module;
+
+#include <stdint.h>
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
-VPRIV unsigned em_mulconst(unsigned bits, I128 rhs)
+unsigned em_mulconst(unsigned bits, I128 rhs)
 {
     if (bits != 32 && bits != 64)
         return 0;
@@ -31,3 +40,5 @@ VPRIV unsigned em_mulconst(unsigned bits, I128 rhs)
     }
 }
 } // namespace codegen
+
+} // extern "C++"

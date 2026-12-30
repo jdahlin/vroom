@@ -3,13 +3,18 @@
  * spells the character it designates, [lex.charset]/2) and the numbers the
  * pragma and feature handlers give a name.
  */
-#include <array>
-#include <stdio.h>
+module;
 
-#include "common/format.h"
-#include "../cplusplus-internal.h"
-#include "common/hash.h"
-#include "common/span.h"
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -71,8 +76,7 @@ uint32_t hexadecimal_value(char c)
 
 /* the code point of the universal-character-name at s[i] ('\' 'u' or 'U'
    or 'N'), and its length; 0 if there is none */
-VPRIV size_t universal_character_name(const char *s, size_t n, size_t i,
-                                      uint32_t *c)
+size_t universal_character_name(const char *s, size_t n, size_t i, uint32_t *c)
 {
     if (i + 1 >= n || s[i] != '\\')
         return 0;
@@ -86,7 +90,7 @@ VPRIV size_t universal_character_name(const char *s, size_t n, size_t i,
         if (close >= n)
             return 0;
         if (kind == 'N')
-            v = code_point_of_unicode_name(s + j + 1, close - j - 1);
+            v = lex::code_point_of_unicode_name(s + j + 1, close - j - 1);
         else
             for (size_t k = j + 1; k < close; k++) {
                 if (!is_hexadecimal_digit(static_cast<unsigned char>(s[k])))
@@ -135,3 +139,5 @@ uint32_t IdentifierTable::intern_written(const char *s, size_t n)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

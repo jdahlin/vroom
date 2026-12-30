@@ -91,7 +91,7 @@ bool is_integer_reader(const vir::Function *f, uint32_t v,
     const vir::Insn &load = f->insns[v];
 
     if ((load.type != vir::Type::I32 && load.type != vir::Type::I64) ||
-        uint32_t{1} << VIR_INSN_FLAG_WIDTH_LOG2(load.flags) !=
+        uint32_t{1} << vir::insn_width_log2(load.flags) !=
             vir::type_size(load.type) ||
         reads.a == reads.b)
         return false;

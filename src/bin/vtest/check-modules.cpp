@@ -8,6 +8,8 @@
  *   above      an #include of a module that this one may not use
  *   internal   an #include of another module's own header, one outside src/include/; the
  *              C++ front end's modules share theirs
+ *   import     `import NAME;` counts as an #include of the module's interface unit, and
+ *              `import :PARTITION;` as one of the partition, or of what it stands for
  *   io         I/O in common/: a stdio stream or a header of the system's I/O (port/ does it)
  *   target     a pass of src/vir/pass/ that asks which target it is for: it asks for a fact of
  *              vir/target-traits.h
@@ -48,12 +50,12 @@ enum class Module : uint8_t {
     CplusplusHeaders,
     CplusplusLexer,
     CplusplusParser,
-    Sema2Syntax,
-    Sema2Model,
-    Sema2Storage,
-    Sema2Context,
-    Sema2Rules,
-    Sema2Lower,
+    SemaSyntax,
+    SemaModel,
+    SemaStorage,
+    SemaContext,
+    SemaRules,
+    SemaLower,
     Cplusplus,
     Rust,
     Driver,
@@ -128,33 +130,31 @@ constexpr std::array<ModuleRow, module_count> modules = {{
     {.module = Module::CplusplusParser,
      .name = "cplusplus-parser",
      .uses = cplusplus_base | set(Module::CplusplusLexer)},
-    {.module = Module::Sema2Syntax,
-     .name = "sema2/syntax",
+    {.module = Module::SemaSyntax,
+     .name = "sema/syntax",
      .uses = cplusplus_base},
     /* a handle's header names no record: not storage */
-    {.module = Module::Sema2Model,
-     .name = "sema2/model",
-     .uses = cplusplus_base},
-    {.module = Module::Sema2Storage,
-     .name = "sema2/storage",
-     .uses = cplusplus_base | set(Module::Sema2Model)},
-    {.module = Module::Sema2Context,
-     .name = "sema2/context",
-     .uses = cplusplus_base | set(Module::Sema2Syntax, Module::Sema2Model,
-                                  Module::Sema2Storage)},
+    {.module = Module::SemaModel, .name = "sema/model", .uses = cplusplus_base},
+    {.module = Module::SemaStorage,
+     .name = "sema/storage",
+     .uses = cplusplus_base | set(Module::SemaModel)},
+    {.module = Module::SemaContext,
+     .name = "sema/context",
+     .uses = cplusplus_base |
+             set(Module::SemaSyntax, Module::SemaModel, Module::SemaStorage)},
     /* a rule sees the context and the model, never storage */
-    {.module = Module::Sema2Rules,
-     .name = "sema2/rules",
-     .uses = cplusplus_base | set(Module::Sema2Syntax, Module::Sema2Model,
-                                  Module::Sema2Context)},
+    {.module = Module::SemaRules,
+     .name = "sema/rules",
+     .uses = cplusplus_base |
+             set(Module::SemaSyntax, Module::SemaModel, Module::SemaContext)},
     /* lowering reads the model, not the syntax; it and the rules know nothing of each other:
-       sema2.cpp joins them */
-    {.module = Module::Sema2Lower,
-     .name = "sema2/lower",
+       sema.cpp joins them */
+    {.module = Module::SemaLower,
+     .name = "sema/lower",
      .uses = cplusplus_base | set(Module::Vir, Module::Object, Module::Codegen,
-                                  Module::Sema2Model, Module::Sema2Storage,
-                                  Module::Sema2Context)},
-    /* the driver, the dumps and sema2.cpp */
+                                  Module::SemaModel, Module::SemaStorage,
+                                  Module::SemaContext)},
+    /* the driver, the dumps and sema.cpp */
     {.module = Module::Cplusplus,
      .name = "cplusplus",
      .uses = bit(Module::Cplusplus) - 1},
@@ -284,7 +284,7 @@ constexpr auto places = std::to_array<Place>({
 
     {.start = "src/include/frontend/cplusplus/",
      .module = Module::CplusplusHeaders},
-    {.start = "src/frontend/cplusplus/cplusplus-internal.h",
+    {.start = "src/frontend/cplusplus/internal.cppm",
      .module = Module::CplusplusHeaders},
     {.start = "src/frontend/cplusplus/lexer/",
      .module = Module::CplusplusLexer},
@@ -297,20 +297,20 @@ constexpr auto places = std::to_array<Place>({
      .module = Module::CplusplusParser},
     {.start = "src/frontend/cplusplus/pragmas/",
      .module = Module::CplusplusParser},
-    {.start = "src/frontend/cplusplus/sema2/syntax/",
-     .module = Module::Sema2Syntax},
-    {.start = "src/frontend/cplusplus/sema2/model/",
-     .module = Module::Sema2Model},
-    {.start = "src/frontend/cplusplus/sema2/storage/",
-     .module = Module::Sema2Storage},
-    {.start = "src/frontend/cplusplus/sema2/context/",
-     .module = Module::Sema2Context},
-    {.start = "src/frontend/cplusplus/sema2/diagnostic-sink.h",
-     .module = Module::Sema2Context},
-    {.start = "src/frontend/cplusplus/sema2/rules/",
-     .module = Module::Sema2Rules},
-    {.start = "src/frontend/cplusplus/sema2/lower/",
-     .module = Module::Sema2Lower},
+    {.start = "src/frontend/cplusplus/sema/syntax/",
+     .module = Module::SemaSyntax},
+    {.start = "src/frontend/cplusplus/sema/model/",
+     .module = Module::SemaModel},
+    {.start = "src/frontend/cplusplus/sema/storage/",
+     .module = Module::SemaStorage},
+    {.start = "src/frontend/cplusplus/sema/context/",
+     .module = Module::SemaContext},
+    {.start = "src/frontend/cplusplus/sema/diagnostic-sink.h",
+     .module = Module::SemaContext},
+    {.start = "src/frontend/cplusplus/sema/rules/",
+     .module = Module::SemaRules},
+    {.start = "src/frontend/cplusplus/sema/lower/",
+     .module = Module::SemaLower},
     {.start = "src/frontend/cplusplus/", .module = Module::Cplusplus},
 
     {.start = "src/frontend/rust/", .module = Module::Rust},
@@ -327,7 +327,7 @@ constexpr auto outside = std::to_array<const char *>(
     {"src/cmake/", "src/headers/", "src/runtime/", "src/scripts/", "src/test/",
      "src/third_party/", "src/tools/"});
 constexpr auto suffixes =
-    std::to_array<const char *>({".cpp", ".h", ".inc", ".c"});
+    std::to_array<const char *>({".cpp", ".cppm", ".h", ".inc", ".c"});
 
 /* the streams of <stdio.h>, and its functions that use one unnamed; the header itself is
    allowed, for snprintf */
@@ -404,11 +404,21 @@ bool path_less(const char *a, const char *b)
     return strcmp(a, b) < 0;
 }
 
-/* the paths of the tree, to tell which file an #include means */
+/* what an import of the unit counts as an #include of.  sema's model and its storage are one
+   partition, above both; importers get it for the model */
+const char *stands_for(const char *unit)
+{
+    if (!strcmp(unit, "src/frontend/cplusplus/sema/model.cppm"))
+        return "src/frontend/cplusplus/sema/model/";
+    return unit;
+}
+
+/* the paths of the tree, to tell which file an #include or import means */
 struct Paths {
     common::vector<const char *> sorted;
+    ModuleUnits units;
 
-    explicit Paths(const Context &c)
+    explicit Paths(const Context &c) : units(c)
     {
         for (const SourceFile &f : c.tree)
             sorted.push_back(f.path);
@@ -494,7 +504,7 @@ struct Scan {
         }
         if (in_cplusplus(from) && in_cplusplus(to))
             return;
-        if (!starts_with(target, "src/include/"))
+        if (!starts_with(target, "src/include/") && !ends_with(target, ".cppm"))
             add("internal", f.path, target,
                 vtest_suite::text_format(
                     "%s:%d: %s is %s's own (a header others use is in "
@@ -618,8 +628,15 @@ struct Scan {
         Include inc;
         IncludeLines lines(f);
         while (lines.next(&inc)) {
-            char *target = paths.resolve(f.path, inc);
             size_t before = found.size();
+            if (inc.open == import_mark) {
+                if (const Unit *unit = paths.units.named_by(f, inc))
+                    include(f, from, stands_for(unit->file->path),
+                            lines.number);
+                excuse(c, f, inc, lines.number, before);
+                continue;
+            }
+            char *target = paths.resolve(f.path, inc);
             if (target)
                 include(f, from, target, lines.number);
             else if (from == Module::Common)

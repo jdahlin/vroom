@@ -8,10 +8,10 @@
 #include <string.h>
 
 #include "codegen/gen.h"
-#include "vir/inline.h"
-#include "vir/pass.h"
 #include "common/fail.h"
 #include "common/record-stream.h"
+
+import vir;
 
 namespace codegen::gen
 {
@@ -104,11 +104,11 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out, Scalar s,
         piece = vir::VirClassF64;
     else if (s == Scalar::Externref)
         piece = vir::VirClassExternref;
-    out.push_back(VIR_GROUP_WORD0(vir::VirGroupReg, 1, piece, 0, 0, 0, flags));
+    out.push_back(vir::group_word0(vir::VirGroupReg, 1, piece, 0, 0, 0, flags));
     /* (the size and alignment its stack slot takes when the registers run
        out: Apple's arm64 packs scalars by them) */
     uint32_t size = scalar_size(s);
-    out.push_back(VIR_GROUP_WORD1(size, log2_of(size)));
+    out.push_back(vir::group_word1(size, log2_of(size)));
 }
 
 void Signature::group(common::Owned<common::vector<uint32_t>> &out,
@@ -122,19 +122,20 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out,
             flags |= vir::GROUP_SIMD;
         if (p.pieces == 1 && p.offsets[0])
             flags |= vir::GROUP_SECOND_WORD;
-        out.push_back(VIR_GROUP_WORD0(vir::VirGroupReg, p.pieces, p.classes[0],
-                                      p.classes[1], p.classes[2], p.classes[3],
-                                      flags));
+        out.push_back(vir::group_word0(vir::VirGroupReg, p.pieces, p.classes[0],
+                                       p.classes[1], p.classes[2], p.classes[3],
+                                       flags));
         /* (no pieces: an empty group, which has no size) */
         if (!p.pieces) {
-            out.push_back(VIR_GROUP_WORD1(0, 0));
+            out.push_back(vir::group_word1(0, 0));
             return;
         }
         /* (a record on the stack takes whole words) */
         uint64_t size = (p.size + 7) & ~static_cast<uint64_t>(7);
         if (p.exact_size)
             size = p.size;
-        out.push_back(VIR_GROUP_WORD1(size, log2_of(p.align)));
+        out.push_back(
+            vir::group_word1(static_cast<uint32_t>(size), log2_of(p.align)));
         return;
     }
     case Passing::Kind::Memory:
@@ -142,8 +143,9 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out,
         uint32_t kind = vir::VirGroupMem;
         if (result)
             kind = vir::VirGroupSret;
-        out.push_back(VIR_GROUP_WORD0(kind, 0, 0, 0, 0, 0, flags));
-        out.push_back(VIR_GROUP_WORD1(p.size, log2_of(p.align)));
+        out.push_back(vir::group_word0(kind, 0, 0, 0, 0, 0, flags));
+        out.push_back(
+            vir::group_word1(static_cast<uint32_t>(p.size), log2_of(p.align)));
         return;
     }
     }
@@ -170,7 +172,7 @@ void Signature::parameter(const Passing &p, bool unnamed)
 {
     uint32_t flags = 0;
     if (unnamed)
-        flags = VIR_GROUP_UNNAMED;
+        flags = vir::GROUP_UNNAMED;
     group(argument_words, p, false, flags);
     groups++;
 }
@@ -179,7 +181,7 @@ void Signature::parameter(Scalar s, bool unnamed)
 {
     uint32_t flags = 0;
     if (unnamed)
-        flags = VIR_GROUP_UNNAMED;
+        flags = vir::GROUP_UNNAMED;
     group(argument_words, s, flags);
     if (s == Scalar::Ptr)
         pointers.push_back(groups);
@@ -189,21 +191,21 @@ void Signature::parameter(Scalar s, bool unnamed)
 const uint32_t *Signature::words(uint32_t *count, uint32_t pointer_bytes)
 {
     built.clear();
-    built.push_back(VIR_SIGNATURE_HEADER(groups, is_variadic));
+    built.push_back(vir::signature_header(groups, is_variadic));
     if (is_microsoft)
-        built[0] |= vir::VIR_SIGNATURE_MS;
+        built[0] |= vir::SIGNATURE_MS;
     if (has_result) {
         built.push_back(result_words[0]);
         built.push_back(result_words[1]);
     } else {
-        built.push_back(VIR_GROUP_WORD0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0));
+        built.push_back(vir::group_word0(vir::VirGroupNone, 0, 0, 0, 0, 0, 0));
         built.push_back(0);
     }
     for (unsigned int argument_word : argument_words)
         built.push_back(argument_word);
     if (pointer_bytes != 8) {
         const uint32_t size =
-            VIR_GROUP_WORD1(pointer_bytes, log2_of(pointer_bytes));
+            vir::group_word1(pointer_bytes, log2_of(pointer_bytes));
 
         /* (after the header two words of the result, two a parameter) */
         if (has_result && result_is_pointer)
@@ -743,9 +745,10 @@ void FunctionBuilder::describe_value(Value value, uint32_t symbol)
     vir::debug_value_add(f, symbol, value.id);
 }
 
-Value FunctionBuilder::slot(uint64_t size, uint32_t align, int64_t hint)
+Value FunctionBuilder::slot(uint64_t size, uint32_t align, int64_t hint,
+                            uint32_t flags)
 {
-    uint32_t s = vir::slot_add(f, size, align, 0, hint);
+    uint32_t s = vir::slot_add(f, size, align, flags, hint);
     if (on_stack)
         stack_slots.push_back(s);
     return {vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, s, 0, 0),
@@ -1796,7 +1799,7 @@ Value FunctionBuilder::thread_address(uint32_t symbol, int model)
         return emit<vir::Op::Tlsaddr>(0, vir::SymbolRef{symbol}, m);
     }
     /* x86-64: the walker's references to a symbol's TLS forms
-       (CodegenReferenceTls*, codegen-internal.h), the kind in the top bits,
+       (CodegenReferenceTls*, internal.cppm), the kind in the top bits,
        as virbuild_tlsaddr makes them */
     auto reference = [](uint32_t kind, uint32_t s) {
         return (kind << 28) | (s & 0x0fffffffU);
@@ -2334,7 +2337,7 @@ void PrebuiltFunctions::destroy(PrebuiltFunctions *p)
 template <class Stream> void PrebuiltFunctions::records(Stream &stream)
 {
     stream(always_inline, are_reduced);
-    stream.elements(stack_objects);
+    stream.elements(written);
     stream.elements(by_symbol);
     stream.elements(inline_costs);
     stream.elements(optimized_costs);
@@ -2493,11 +2496,10 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
     }
     while (by_symbol.size() <= s)
         by_symbol.push_back(0);
-    while (stack_objects.size() <= s)
-        stack_objects.push_back(0);
-    stack_objects[s] = static_cast<uint8_t>(
-        (stack_objects[s] & 4U) | static_cast<unsigned>(named.stack_object) |
-        static_cast<unsigned>(named.unprotected) << 1 |
+    while (written.size() <= s)
+        written.push_back(0);
+    written[s] = static_cast<uint8_t>(
+        (written[s] & 4U) | static_cast<unsigned>(named.unprotected) << 1 |
         static_cast<unsigned>(named.stays) << 3);
     vir::function_save(&unit, f, s);
     by_symbol[s] = unit.functions.size();
@@ -2537,26 +2539,21 @@ void PrebuiltFunctions::reduced_set(uint32_t s, const vir::Function *f,
     inline_costs[at] = vir::inline_cost(&unit.functions[at]);
 }
 
-bool PrebuiltFunctions::stack_object(uint32_t s) const
-{
-    return s < stack_objects.size() && (stack_objects[s] & 1);
-}
-
 bool PrebuiltFunctions::unprotected(uint32_t s) const
 {
-    return s < stack_objects.size() && (stack_objects[s] & 2);
+    return s < written.size() && (written[s] & 2);
 }
 
 void PrebuiltFunctions::inline_written_note(uint32_t s)
 {
-    while (stack_objects.size() <= s)
-        stack_objects.push_back(0);
-    stack_objects[s] |= 4;
+    while (written.size() <= s)
+        written.push_back(0);
+    written[s] |= 4;
 }
 
 bool PrebuiltFunctions::inline_written(uint32_t s) const
 {
-    return s < stack_objects.size() && (stack_objects[s] & 4);
+    return s < written.size() && (written[s] & 4);
 }
 
 bool PrebuiltFunctions::load(uint32_t s, vir::Function *f) const

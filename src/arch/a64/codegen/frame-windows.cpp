@@ -20,8 +20,20 @@
  * sub and the saves.  Windows commits a stack a page at a time through a guard
  * page, so a frame of a page or more touches each in turn.
  */
-#include "../../../codegen/codegen-internal.h"
+module;
+
+#include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include "common/fail.h"
+#include "common/literal.h"
 #include "frame-windows.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
 
 namespace codegen
 {
@@ -134,8 +146,8 @@ void locals_append(common::Buffer *b, const A64WindowsFrame &frame)
 }
 } // namespace
 
-VPRIV void a64_windows_prologue_append(common::Buffer *b,
-                                       const A64WindowsFrame &frame)
+void a64_windows_prologue_append(common::Buffer *b,
+                                 const A64WindowsFrame &frame)
 {
     if (frame.is_stack_pointer_leaf) {
         common::buffer_format_append(
@@ -167,8 +179,8 @@ VPRIV void a64_windows_prologue_append(common::Buffer *b,
     locals_append(b, frame);
 }
 
-VPRIV void a64_windows_epilogue_append(common::Buffer *b,
-                                       const A64WindowsFrame &frame)
+void a64_windows_epilogue_append(common::Buffer *b,
+                                 const A64WindowsFrame &frame)
 {
     common::vtext_string_append(b, "\t.seh_startepilogue\n");
     if (frame.is_stack_pointer_leaf) {
@@ -202,3 +214,5 @@ VPRIV void a64_windows_epilogue_append(common::Buffer *b,
 }
 
 } // namespace codegen
+
+} // extern "C++"

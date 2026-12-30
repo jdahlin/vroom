@@ -13,10 +13,6 @@
 #ifndef VCC_CPLUSPLUS_DUMP_H
 #define VCC_CPLUSPLUS_DUMP_H
 
-#include <stdint.h>
-
-#include "frontend/cplusplus/parse.h"
-
 namespace cplusplus
 {
 

@@ -1,12 +1,18 @@
 /* Exact allocation ranges for load forwarding and dead-store elimination.
  * No instruction decoding, liveness, or target operand policy lives here.
  */
+module;
+
 #include <algorithm>
-#include "common/keep-extremum.h"
+#include <stdint.h>
 #include "common/literal.h"
-#include "../codegen-internal.h"
-#include "common/span.h"
-#include "common/fail.h"
+
+module codegen;
+
+import :internal;
+
+extern "C++" {
+
 namespace codegen
 {
 
@@ -38,7 +44,7 @@ static bool record_slot_hits(const RecordSlotCells *s, int64_t off,
     return lo > 0 && s->write_ends[lo - 1] > off;
 }
 
-VPRIV bool record_slot_begin(RecordSlotCells *s, uint32_t allocations)
+bool record_slot_begin(RecordSlotCells *s, uint32_t allocations)
 {
     s->allocations.clear();
     s->cells.clear();
@@ -52,8 +58,8 @@ VPRIV bool record_slot_begin(RecordSlotCells *s, uint32_t allocations)
     return true;
 }
 
-VPRIV void record_slot_access(RecordSlotCells *s, uint32_t id, int64_t off,
-                              uint32_t size)
+void record_slot_access(RecordSlotCells *s, uint32_t id, int64_t off,
+                        uint32_t size)
 {
     if (!s->valid)
         return;
@@ -79,7 +85,7 @@ VPRIV void record_slot_access(RecordSlotCells *s, uint32_t id, int64_t off,
     }
 }
 
-VPRIV void record_slot_escape(RecordSlotCells *s, uint32_t id)
+void record_slot_escape(RecordSlotCells *s, uint32_t id)
 {
     if (!s->valid)
         return;
@@ -89,8 +95,8 @@ VPRIV void record_slot_escape(RecordSlotCells *s, uint32_t id)
         s->allocations[id].escaped = true;
 }
 
-VPRIV void record_slot_detail(RecordSlotCells *s, uint32_t id, int64_t off,
-                              uint32_t size)
+void record_slot_detail(RecordSlotCells *s, uint32_t id, int64_t off,
+                        uint32_t size)
 {
     if (!s->valid)
         return;
@@ -107,8 +113,8 @@ VPRIV void record_slot_detail(RecordSlotCells *s, uint32_t id, int64_t off,
 /* Retain the first exact range only when a distinct second range appears.
  * Repeated first-range accesses need no duplicate details: finish deduplicates
  * them anyway. Unknown physical ranges still use the ordinary poison path. */
-VPRIV void record_slot_collect(RecordSlotCells *s, uint32_t id, int64_t off,
-                               uint32_t size)
+void record_slot_collect(RecordSlotCells *s, uint32_t id, int64_t off,
+                         uint32_t size)
 {
     if (!id) {
         record_slot_access(s, id, off, size);
@@ -135,7 +141,7 @@ VPRIV void record_slot_collect(RecordSlotCells *s, uint32_t id, int64_t off,
     record_slot_detail(s, id, off, size);
 }
 
-VPRIV bool record_slot_finish(RecordSlotCells *s)
+bool record_slot_finish(RecordSlotCells *s)
 {
     uint32_t na = s->allocations.size(), nm = s->cells.size();
     bool any = false;
@@ -208,8 +214,8 @@ VPRIV bool record_slot_finish(RecordSlotCells *s)
     return true;
 }
 
-VPRIV uint32_t record_slot_find(const RecordSlotCells *s, uint32_t id,
-                                int64_t off, uint32_t size)
+uint32_t record_slot_find(const RecordSlotCells *s, uint32_t id, int64_t off,
+                          uint32_t size)
 {
     if (!id || id >= s->allocations.size())
         return 0;
@@ -232,3 +238,5 @@ VPRIV uint32_t record_slot_find(const RecordSlotCells *s, uint32_t id,
     return 0;
 }
 } // namespace codegen
+
+} // extern "C++"

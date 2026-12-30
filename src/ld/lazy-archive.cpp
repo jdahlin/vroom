@@ -1,8 +1,14 @@
 /* Lazy archive members: which are extracted and in which order, as lld. */
+module;
 
-#include "common/literal.h"
-#include "ld-internal.h"
-#include "common/span.h"
+#include <stdint.h>
+#include <string.h>
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
@@ -84,7 +90,7 @@ static void lazy_object_reference(ld::Context *ctx, ld::LazySymbol *l,
 }
 
 /* the definitions first, as lld: a member that a reference extracts may need them */
-VPRIV void lazy_object_add(ld::Context *ctx, ld::PendingMember p)
+void lazy_object_add(ld::Context *ctx, ld::PendingMember p)
 {
     uint32_t n = 0;
     const char *str = nullptr;
@@ -117,7 +123,7 @@ static void lazy_member_extract(ld::Context *ctx, uint32_t c)
     ld::lazy_object_add(ctx, ctx->inputs.lazy_candidates[c]);
 }
 
-VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1)
+void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1)
 {
     for (uint32_t c = c0; c < c1; c++)
         if (ctx->inputs.lazy_candidates[c].is_needed)
@@ -145,7 +151,7 @@ VPRIV void lazy_archive_process(ld::Context *ctx, uint32_t c0, uint32_t c1)
     }
 }
 
-VPRIV void lazy_dso_add(ld::Context *ctx, uint32_t d)
+void lazy_dso_add(ld::Context *ctx, uint32_t d)
 {
     const ld::Dso *so = ctx->dso.dsos[d];
     for (uint32_t k = 1; k < so->ndsym; k++) {
@@ -172,3 +178,5 @@ VPRIV void lazy_dso_add(ld::Context *ctx, uint32_t d)
 }
 
 } // namespace ld
+
+} // extern "C++"

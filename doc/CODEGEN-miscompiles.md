@@ -46,7 +46,7 @@ Template:
 | Random programs of the shape a pass edits, run in VIR's interpreter before and after it | 2026-12-24 (lost store, splat's lane, store behind a load) | slots: `vtest vir-slots`, with loops and late writes; branches, loops and vectors, every pass alone and in random orders: `vtest vir-random`, new functions every night, x86-64's and arm64's; calls and x86 operations open |
 | A pass asks what a block holds of a record that editing does not empty | 2026-12-24 (store behind a load) | open |
 | The interpreter runs the target's operations, so that `vir-equiv` covers the target's own rows | 2026-12-24 (masks of a blend) | open |
-| Whether a class's default-initialization calls a constructor is one question with one answer, asked by every form that makes an object | 2026-12-24 (new without an initializer) | sema2 has it (`InitializationRules::default_initialize`); the old analysis not |
+| Whether a class's default-initialization calls a constructor is one question with one answer, asked by every form that makes an object | 2026-12-24 (new without an initializer) | sema has it (`InitializationRules::default_initialize`); the old analysis not |
 | The virtual table is laid out of all the class's members, the implicitly declared among them | 2026-12-24 (implicit assignment) | open; refused meanwhile |
 | What stands between two blocks is part of the block order that branches are lowered from: nothing is emitted between blocks that the order does not have | 2026-12-24 (return instead of a throw) | open |
 | The shape of the frame is decided once, from the final records and the final slots; giving out a slot after that is an internal error | 2026-12-24 (saves in the caller's frame) | open |
@@ -69,6 +69,18 @@ Template:
 | The layout of an instruction's data is said by the instruction, not by the type of an operand that a rewrite may replace | 2026-12-29 (switch over a pointer) | one function answers for a switch; the width in the switch itself is open |
 
 ## Entries
+
+### 2026-12-29 A vector loop that carries its counter starts each trip from the wrong round
+- **Symptom**: `d[i] = before; before = i;` stored 3 where 7 belongs, once every eight elements.  `-O2` and up, every target
+  whose loops hold two vectors a trip.
+- **Reduced**: `test/cxx/run/vectorized-previous-counter.cpp`; found by random loops compared with `-O0`.
+- **Root cause**: a carried value's lanes are renamed for each copy of the unrolled body, looked for among the copied
+  instructions only.  Since counters have lanes of their own (`series_make`), what is carried can be a parameter of the body, which
+  is among the names in front of those.  The next trip took the first round's lanes.
+- **Why nothing caught it**: the tests of carried values carry a load.
+- **Fix and test**: all of the round's names are searched.  The test fails without it.
+- **Class**: a list of renamed values searched in one part, by what could be in it when it was written.
+- **Structure**: one map from a value to its copy in a round, which every reader asks.
 
 ### 2026-12-29 x86-64: a pointer that is tested and then read through is never loaded
 - **Symptom**: `if (p && p->x)` in a loop over a static array crashes, `-O1` to `-O3`: `cmpq $0, items(%rip)`, then
@@ -238,7 +250,7 @@ Template:
 ### 2026-12-27 C++: `inner::g(x)` in a template calls a function of the namespace around `inner`
 - **Symptom**: a qualified call with a dependent argument, of a function that the named namespace has through a
   using-directive, called a function of the same name in an enclosing namespace, or was refused where that one does not
-  take the arguments; sema2, every level and target.
+  take the arguments; sema, every level and target.
 - **Reduced**: `namespace o { int g(...); } namespace b { template <class T> int g(T); } namespace o { namespace i { using
   namespace b; template <class U> int f() { return i::g(U()); } } }`: `f<int>()` calls `b::g<int>`.  Seen as a refusal in
   Boost.Log, where Boost.Assert and Boost.MPL each have an `assertion_failed`.
@@ -379,7 +391,7 @@ Template:
 ### 2026-12-27 C++: a class only a reference has named is not assignable
 - **Symptom**: `std::is_assignable<X<int> &, X<int>>`, `is_nothrow_assignable` and `is_trivially_assignable` were false when
   nothing had made `X<int>` complete, true after something had; a program chose the wrong overload.  All levels and targets.
-- **Reduced**: `cxx/run/sema2-assignable-by-reference.cpp`; found by Boost.Histogram's axis tests.
+- **Reduced**: `cxx/run/sema-assignable-by-reference.cpp`; found by Boost.Histogram's axis tests.
 - **Root cause**: the trait completes its argument types, but looked through arrays only, not references; the assignment then
   took an incomplete class for one that is not assignable.
 - **Why nothing caught it**: the tests' classes had been used before the trait asked.
@@ -390,7 +402,7 @@ Template:
 ### 2026-12-27 C++: `(x, &T::f)` of overloaded functions is a valid expression
 - **Symptom**: SFINAE on `decltype((t.size(), &T::index), 0)` chose the overload for a `T` whose `index` is overloaded or a
   template.  All levels and targets.
-- **Reduced**: `cxx/run/sema2-comma-overloaded-operand.cpp`; found by Boost.Histogram's detail_detect_test.
+- **Reduced**: `cxx/run/sema-comma-overloaded-operand.cpp`; found by Boost.Histogram's detail_detect_test.
 - **Root cause**: the written comma resolves an overload set of its operands, the one of an instantiation (`comma_values`) did not.
 - **Why nothing caught it**: no test had the operand depend on a template parameter.
 - **Fix and test**: `comma_values` resolves both operands without a target.  The test fails before.
@@ -715,7 +727,7 @@ Template:
   called it since the first C++ analysis went, so `struct { v4 a; }` through `...` was read back as its first 8 bytes.
 - **Why nothing caught it**: the abi suites build both sides with vcc.
 - **Fix and test**: the commits of #1690; `asm-shape/x86-record-classes.{c,cpp}`,
-  `cxx/run/wide-vector-arguments-v3.cpp`, `diag/sema2-atomic-vector-arguments-not-yet.cpp`.  By hand some 60 types were compared
+  `cxx/run/wide-vector-arguments-v3.cpp`, `diag/sema-atomic-vector-arguments-not-yet.cpp`.  By hand some 60 types were compared
   with clang's code at x86-64, v3 and v4, and run with clang on either side.
 - **Class**: an ABI rule of clang's that the psABI does not state.
 - **Structure**: two classifiers for one ABI, C's and C++'s.
@@ -734,7 +746,7 @@ Template:
 ### 2026-12-26 A goto out of a conditional operand leaves its temporaries undestroyed
 - **Symptom**: `c ? f(X(), ({ if (n) goto out; 1; })) : 0`, `c && f(...)`: `X()` was not destroyed when the goto was taken; every
   level and target.  Found by the review of PR 1694.
-- **Reduced**: `cxx/run/sema2-goto-out-of-conditional-operand.cpp`.
+- **Reduced**: `cxx/run/sema-goto-out-of-conditional-operand.cpp`.
 - **Root cause**: whether an operand's temporaries were made is a flag stored at the operand's end, which the goto never reaches; its own
   path read the flag before anything had stored it.
 - **Why nothing caught it**: no test left a conditional operand by a goto with a temporary alive.
@@ -745,7 +757,7 @@ Template:
 ### 2026-12-25 C++23: the temporaries of a for-range-initializer end before the loop
 - **Symptom**: `for (auto &c : range(X()))`, where `range` returns something that refers to its argument, read a destroyed object in
   C++23 and later; every level and target.
-- **Reduced**: `cxx/run/sema2-range-for-temporaries.cpp`.
+- **Reduced**: `cxx/run/sema-range-for-temporaries.cpp`.
 - **Root cause**: P2718R0 ([class.temporary]/7) was not implemented, though `__cpp_range_based_for` had its value.
 - **Why nothing caught it**: the values of the feature macros are clang's, and no test compares them with what is implemented.
 - **Fix and test**: the range's variable keeps every temporary of its initializer, in lowering and in the constant evaluator; not a
@@ -756,7 +768,7 @@ Template:
 ### 2026-12-25 The temporaries of a default member initializer's list end before the constructor's body
 - **Symptom**: with `H h = {'a'};`, `H` an aggregate with a reference member, the body of a constructor the user wrote read a destroyed
   temporary; every level and target.
-- **Reduced**: `cxx/run/sema2-default-member-initializer-temporaries.cpp`; found by the review of PR 1685, whose refusal of the form hid it.
+- **Reduced**: `cxx/run/sema-default-member-initializer-temporaries.cpp`; found by the review of PR 1685, whose refusal of the form hid it.
 - **Root cause**: each member's initialization ended its temporaries as a full-expression, as a mem-initializer's does.  clang and GCC
   keep those of a default member initializer's own list, and of the default member initializers of what any list of a member lacks
   (`a{}`), until the constructor is left.
@@ -768,7 +780,7 @@ Template:
 ### 2026-12-25 The temporaries of `T({x})` live too long
 - **Symptom**: `H h({'a'});` and `H h = H({'a'});` of an aggregate with a reference member destroyed the temporary at the end of `h`'s scope,
   not of the declaration; every level and target.
-- **Reduced**: `cxx/run/sema2-parenthesized-list-temporaries.cpp`; found by the review of PR 1685 (as a constant that clang refuses).
+- **Reduced**: `cxx/run/sema-parenthesized-list-temporaries.cpp`; found by the review of PR 1685 (as a constant that clang refuses).
 - **Root cause**: the copy that the constructor's parameter stands for was left out, and `T({x})` was made as if it were `T{x}`; the lifetime
   rules of the parameter ([class.temporary]/6.9) went with it.
 - **Why nothing caught it**: no test had a temporary with a destructor in such a list; GCC does the same.
@@ -803,7 +815,7 @@ Template:
 - **Class**: two walks over the same structure that disagree on who goes on.
 - **Structure**: one walk follows the constructors that are used; done for defaulted ones.
 
-### 2026-12-25 memcpy between whole arrays copies their first element alone in a constant expression (sema2)
+### 2026-12-25 memcpy between whole arrays copies their first element alone in a constant expression (sema)
 - **Symptom**: `__builtin_memcpy(&b, &a, sizeof a)` of `int a[4]` gave `b` the values 1, 2, 0, 0 for 1, 2, 3, 4 in a constant; the
   same function called at run time was right.  Every level and target.  Found by clang's `SemaCXX/constexpr-string.cpp`.
 - **Reduced**: `constexpr int f() { int a[4] = {1, 2, 3, 4}, b[4] = {}; __builtin_memcpy(&b, &a, sizeof a); return b[3]; }`,
@@ -811,12 +823,12 @@ Template:
 - **Root cause**: the evaluator copied one object of the type pointed to at a time, as a class or as a scalar; an array was taken for a
   scalar, and one load of 64 bits was all that moved.
 - **Why nothing caught it**: the tests copied through pointers to elements, never through a pointer to the array.
-- **Fix and test**: `Evaluator::copied_bytes` copies the innermost elements.  `cxx/run/sema2-constant-memory-copies.cpp`, whose first
+- **Fix and test**: `Evaluator::copied_bytes` copies the innermost elements.  `cxx/run/sema-constant-memory-copies.cpp`, whose first
   number was 1200 without the fix.
 - **Class**: a type asked about where the type inside it was meant.
 - **Structure**: a load of a type without a representation is an internal error, not a copy of the bits.
 
-### 2026-12-25 A constant object's _Atomic member reads as unsigned, or as another format (sema2)
+### 2026-12-25 A constant object's _Atomic member reads as unsigned, or as another format (sema)
 - **Symptom**: a constant made from an `_Atomic(int)` member of value -1 was 4294967295 where a wider type was asked for, and an
   `_Atomic(float)` one was no number near its own; every level and target.  Read at run time they were right.  Found by clang's
   `SemaCXX/constant-expression-cxx11.cpp` (PR16056).
@@ -824,12 +836,12 @@ Template:
 - **Root cause**: the evaluator's loads and stores asked `Type::representation()` of the `_Atomic` type itself, which has none, and took
   that for "the bits as they are".  A whole `_Atomic` variable is read by another way, which asked the type inside.
 - **Why nothing caught it**: the tests of `_Atomic` in constants had variables, and values that are not negative.
-- **Fix and test**: `load_bytes` and `store` take the type inside.  `cxx/run/sema2-constexpr-atomic-members.cpp`, whose static assertion
+- **Fix and test**: `load_bytes` and `store` take the type inside.  `cxx/run/sema-constexpr-atomic-members.cpp`, whose static assertion
   fails without the fix.
 - **Class**: a type asked about where the type inside it was meant.
 - **Structure**: a load of a type without a representation is an internal error, not a copy of the bits.
 
-### 2026-12-25 A new array given a string literal is zeros in a constant expression (sema2)
+### 2026-12-25 A new array given a string literal is zeros in a constant expression (sema)
 - **Symptom**: a constant made through `new char[5]{"fox"}` was 0 at every level and target; the same function called at run time was
   right.  Found by clang's `SemaCXX/constant-expression-cxx2a.cpp`, whose static assertions of it failed.
 - **Reduced**: `constexpr char f(int i) { char *p = new char[5]{"fox"}; char r = p[i]; delete[] p; return r; }`,
@@ -837,12 +849,12 @@ Template:
 - **Root cause**: evaluation gave each clause of the list to one element.  A string literal initializes as many as it has characters:
   lowering knew it, the evaluator did not, and the store of an array into a `char` said nothing.
 - **Why nothing caught it**: the tests of `new` with a string ran the program; none asked for a constant.
-- **Fix and test**: `Evaluator::allocate` advances by the bytes a clause initializes.  `cxx/run/sema2-constexpr-new-and-temporaries.cpp`,
+- **Fix and test**: `Evaluator::allocate` advances by the bytes a clause initializes.  `cxx/run/sema-constexpr-new-and-temporaries.cpp`,
   which prints zeros without the fix.
 - **Class**: two readers of one tree that disagree on its form.
 - **Structure**: evaluation and lowering ask one function which elements a clause of a new-initializer is for.
 
-### 2026-12-25 A mem-initializer's temporaries live until the constructor returns in a constant expression (sema2)
+### 2026-12-25 A mem-initializer's temporaries live until the constructor returns in a constant expression (sema)
 - **Symptom**: a constant object whose constructor's mem-initializers make temporaries with destructors had their effects in the wrong
   order; run-time code was right.
 - **Reduced**: `struct B { A &&d; A e; constexpr B(Log &l) : d(ref(A(l, 'd'))), e(l, 'e') {} };`, with `A` logging its construction and
@@ -886,7 +898,7 @@ Template:
 
 ### 2026-12-25 A default member initializer lost when a member template is used in its own class
 - **Symptom**: a member of a specialization of a member template was left uninitialized, its default member initializer
-  forgotten; sema2, every level and target.  With a union or a const member the constructor was refused instead.
+  forgotten; sema, every level and target.  With a union or a const member the constructor was refused instead.
 - **Reduced**: `struct I { template <int k> struct B { int v = 5 + k; }; B<1> c; };`: `I().c.v` is whatever was there.
 - **Root cause**: `B<1>` is defined while `I` is not complete, before `B`'s initializers are analysed.  The instance copied
   the initializers its template had at that moment, and "none analysed yet" was read as "none written".
@@ -903,7 +915,7 @@ Template:
 ### 2026-12-25 An operator declared after a template is called by its signature
 - **Symptom**: a function template whose return type, alias or constraint has an operator of dependent operands
   (`decltype(o << t)`) chose, for a pointer, an operator that is only visible where the template is named: another
-  overload, another type and another function's symbol; sema2, every level and target.
+  overload, another type and another function's symbol; sema, every level and target.
 - **Reduced**: `long operator<<(S &, const void *); template <class T> auto f(S &o, T t) -> decltype(o << t); char
   operator<<(S &, const void *);` in a namespace that calls `f(o, p)`: `char`, clang has `long`.
 - **Root cause**: the unqualified lookup of a dependent operator was made from the scope of the use.  A body's was cut off at
@@ -919,7 +931,7 @@ Template:
 
 ### 2026-12-25 `T{}` calls an inherited initializer-list constructor
 - **Symptom**: `T{}`, `T x = {}` and an argument `{}` of a class that inherits its base's constructors called the base's
-  `std::initializer_list` constructor with an empty list, not `T`'s default constructor; sema2, every level and target.
+  `std::initializer_list` constructor with an empty list, not `T`'s default constructor; sema, every level and target.
 - **Reduced**: `struct B { B(); B(std::initializer_list<int>); }; struct D : B { using B::B; }; D d{};`: clang calls `B()`.
 - **Root cause**: [dcl.init.list]/3.4 asks whether the class has a default constructor; the question was answered from the
   constructors it declares, and an implicit one beside inherited ones was not among them.
@@ -933,7 +945,7 @@ Template:
 
 ### 2026-12-25 A coroutine destroyed inside an object being made leaks its parts
 - **Symptom**: `destroy()` of a coroutine suspended between two elements of an aggregate, an array, a braced list, a
-  lambda's captures or a `new T[2]{...}` did not call the destructors of the elements already made; sema2, at every
+  lambda's captures or a `new T[2]{...}` did not call the destructors of the elements already made; sema, at every
   level and target, with and without exceptions.
 - **Reduced**: `Task f() { T a[2] = {T(1), T(co_await x)}; }`, destroyed at the `co_await`: `~T` never ran.
 - **Root cause**: the parts of an object not whole yet are recorded for unwinding only, and the destroy path skipped
@@ -946,7 +958,7 @@ Template:
 - **Class**: a new one: a way out of a region that the list of live objects does not know.
 - **Structure**: one list of what is alive, recorded whatever the ways out are; each way out names what it skips.
 
-### 2026-12-25 A virtual base on top of a member's empty base of the same type (sema2)
+### 2026-12-25 A virtual base on top of a member's empty base of the same type (sema)
 - **Symptom**: found in review: two subobjects of one type at one address, and `sizeof(X)` 32 where clang and GCC have 64:
   another layout than an object file of theirs has.
 - **Reduced**: `struct alignas(16) E {}; struct F : E {}; struct G : E, F {}; struct H : virtual G {}; struct X : H {
@@ -959,7 +971,7 @@ Template:
 - **Class**: as the entry below, an empty subobject not recorded where it matters.
 - **Structure**: record every empty subobject always, and leave out by the ABI's rule in one place, not by who may ask.
 
-### 2026-12-25 An empty member one byte too far behind a base's virtual empty base (sema2)
+### 2026-12-25 An empty member one byte too far behind a base's virtual empty base (sema)
 - **Symptom**: found in review: `offsetof(D, e)` was 9, clang's 8: another layout than an object file of clang's has.
 - **Reduced**: `struct E1 {}; struct A : virtual E1 { [[no_unique_address]] E1 m; }; struct B : virtual A {}; struct C {
   [[no_unique_address]] B b; }; struct D : C { E1 e; };`
@@ -1151,28 +1163,28 @@ Template:
 - **Class**: a scope that begins too early.
 - **Structure**: `open_loop` takes its mark when it is called; what is evaluated once comes first.
 
-### 2026-12-25 sema2 called `f(A &&)` for a C where `f(const B &)` is better
+### 2026-12-25 sema called `f(A &&)` for a C where `f(const B &)` is better
 - **Symptom**: found in review: another overload is called, silently; also `f(int &&)` for an enumeration whose underlying type is
   `short` where `f(const short &)` is better.
 - **Reduced**: `struct A {}; struct B : A {}; struct C : B {}; int f(A &&); int f(const B &); int r = f(C());`
 - **Root cause**: `compare_standard` asked whether a reference binds an rvalue ([over.ics.rank]/3.2.3) before the rules of
   paragraph 4, which /3.2.2 puts first.
 - **Why nothing caught it**: the ranking tests had one rule decide each call, never two that disagree.
-- **Fix and test**: paragraph 4's rules follow the ranks.  `cxx/run/sema2-ranking-derived-before-references.cpp`: a program without
+- **Fix and test**: paragraph 4's rules follow the ranks.  `cxx/run/sema-ranking-derived-before-references.cpp`: a program without
   the fix returns 1.
 - **Structure**: none: the order is the standard's text, now also the order of the code.
 
-### 2026-12-25 sema2 took a member template's partial specialization for a value of another type
+### 2026-12-25 sema took a member template's partial specialization for a value of another type
 - **Symptom**: found in review: `M<long>::I<i2>` was the specialization for `auto (*P)(T, U)`, with `int i2(int, long)`.
 - **Reduced**: `template<class T> struct M { template<auto> struct I { static const int v = 0; }; template<class U, auto (*P)(T, U)>
   struct I<P> { static const int v = 1; }; }; int i2(int, long); int r = M<long>::I<i2>::v;` was 1, clang's is 0.
 - **Root cause**: a value's type was matched against the parameter's declared type with the enclosing `T` still open.
 - **Why nothing caught it**: the tests had the partial specializations of namespace-scope templates, or values that fit.
 - **Fix and test**: the declared type with every argument in it must be the value's.
-  `cxx/run/sema2-partial-specialization-enclosing-type.cpp`: a program without the fix returns 2.
+  `cxx/run/sema-partial-specialization-enclosing-type.cpp`: a program without the fix returns 2.
 - **Structure**: none.
 
-### 2026-12-25 One specialization for every `this + x` of a template (sema2)
+### 2026-12-25 One specialization for every `this + x` of a template (sema)
 - **Symptom**: HarfBuzz does not assemble ("invalid symbol redefinition"): `operator+<gvar_GVAR<T, T0> const *>`, a template's own
   parameters in the symbol, once per use; internal error where the operator's body uses the type.
 - **Reduced**: `template <int N> struct O { template <class B> friend int operator+(const B &, const O &) { return N; } };` and
@@ -1388,16 +1400,16 @@ Template:
 - **Class**: a new one: a length kept somewhere else than the list.
 - **Structure**: the list has its length, and the verifier compares it with the target's.
 
-### 2026-12-24 `-fwrapv` is ignored by sema2's lowering
+### 2026-12-24 `-fwrapv` is ignored by sema's lowering
 - **Symptom**: with `-fsema2 -fwrapv` (or `-fno-strict-overflow`), `-O1` and up, a signed sum that
   wraps is taken for one that cannot: `p[i + 1]` with `i` the greatest int reads four bytes past
   2^31 elements up instead of as many down, and crashes.  On main; not in a project.
 - **Reduced**: `int indexed(const int *p, int i) { return p[i + 1]; }`
 - **Root cause**: `nsw` on an instruction is a promise that the front end makes.  The old
-  lowering asks the option each time it makes it, sema2's read the type alone ([expr.pre]/4) in
+  lowering asks the option each time it makes it, sema's read the type alone ([expr.pre]/4) in
   two places, and the builder that both go through wrote down what it was told.
 - **Why nothing caught it**: the one test of the option (`cxx/run/vir-direct-wrapv`) runs under
-  sema2 too, but compares `x + 1 > x`, which nothing folded.  It failed when the simplifier learnt
+  sema too, but compares `x + 1 > x`, which nothing folded.  It failed when the simplifier learnt
   `x + 1 > y`.
 - **Fix and test**: the builder knows the option (`FunctionBuilder`, `signed_wraps`) and drops the
   promise; `cxx/run/signed-sum-wraps.cpp` (without the fix: a crash at `-O1` and `-O2`).
@@ -1794,15 +1806,15 @@ Template:
 - **Class**: new: a rule of the language that was not known.
 - **Structure**: none known.
 
-### 2026-12-24 A returned structured binding is moved out of its object (sema2)
+### 2026-12-24 A returned structured binding is moved out of its object (sema)
 - **Symptom**: `for (auto &[k, v] : map) if (k == key) return v;` leaves an empty string in the map; the
   same for `return a;` and `throw a;` after `auto &[a, b] = object;`.  Every level and target; only
-  sema2, the default analysis copies.
+  sema, the default analysis copies.
 - **Reduced**:
   ```cpp
   std::string first(Pair &p) { auto &[a, b] = p; return a; }   // p.a is empty afterwards
   ```
-- **Root cause**: sema2 holds a structured binding as a variable with a `binding()`.
+- **Root cause**: sema holds a structured binding as a variable with a `binding()`.
   `is_implicitly_movable` asked for a variable of automatic storage duration and got one; the name is of
   a part of an object, which may be anyone's ([class.copy.elision]/3 has variables only).
 - **Why nothing caught it**: the tests of structured bindings return scalars or look at the binding, not
@@ -1812,9 +1824,9 @@ Template:
 - **Structure**: a structured binding as a declaration kind of its own, so that `as_variable()` gives
   none and each rule for variables has to say whether it takes one.
 
-### 2026-12-24 A condition of unsigned lanes never chooses (sema2)
+### 2026-12-24 A condition of unsigned lanes never chooses (sema)
 - **Symptom**: `m ? a : b` with an `ext_vector_type` condition of unsigned lanes gave `b` in every lane.
-  In whole registers at every width, lane by lane for lanes of 8 and 16 bits; only sema2.
+  In whole registers at every width, lane by lane for lanes of 8 and 16 bits; only sema.
 - **Root cause**: the sign bit was asked for as "less than zero" in the lane's own, unsigned type; lane
   by lane, a narrow lane was loaded zero-extended and then compared as signed.
 - **Why nothing caught it**: the tests' conditions were results of comparisons, whose lanes are signed.
@@ -1835,7 +1847,7 @@ Template:
 
 ### 2026-12-24 A vector condition chose bits, and was evaluated twice (default C++ analysis)
 - **Symptom**: `m ? a : b` with vectors mixed the bits of `a` and `b` unless every lane of `m` was 0
-  or -1, and a call in `m` ran twice.  Every level, x86-64 and arm64; not sema2.
+  or -1, and a call in `m` ran twice.  Every level, x86-64 and arm64; not sema.
 - **Reduced**:
   ```cpp
   typedef int I4 __attribute__((ext_vector_type(4)));
@@ -1850,7 +1862,7 @@ Template:
   wrong lanes, and the integer condition of `float` operands is refused).
 - **Class**: a new one, an operator lowered by an identity that needs a fact about its operand which
   nothing checks.
-- **Structure**: one operation for the select, as sema2 has (`VectorOperator::Select`), with the
+- **Structure**: one operation for the select, as sema has (`VectorOperator::Select`), with the
   meaning of the condition decided where it is lowered; a check that no node of the tree has two
   parents would have made the second evaluation loud.
 
@@ -1995,15 +2007,15 @@ Template:
 - **Class**: new: three rules of the language that were not known.
 - **Structure**: none known.
 
-### 2026-12-24 A class with a `<1 x double>` is passed in registers (sema2)
-- **Symptom**: none in a project; found while moving a test of what sema2 refuses.  x86-64
+### 2026-12-24 A class with a `<1 x double>` is passed in registers (sema)
+- **Symptom**: none in a project; found while moving a test of what sema refuses.  x86-64
   Linux, `-fsema2`, every level: the callee read the arguments after the class from the wrong
   registers when clang or GCC compiled the other side.
 - **Reduced**: `typedef double D __attribute__((vector_size(8))); struct S { D d; long n; };
   int h(S, int k) { return k; }` read `k` from `esi`; clang passes `S` in memory, `k` in `edi`.
 - **Root cause**: the shared rules refused such a field by its lane's type, but both front ends
   describe every vector as lanes of 64-bit integers.  The first front end had a check of its own
-  before that; sema2 had none, so the rules' refusal could not be reached.
+  before that; sema had none, so the rules' refusal could not be reached.
 - **Why nothing caught it**: the ABI tests are built with the default analysis, and no class in
   them had this vector.
 - **Fix and test**: the commit that adds this entry; the field is of class MEMORY in both front
@@ -2080,7 +2092,7 @@ Template:
 - **Structure**: the second new row of the table.
 
 ### 2026-12-24 new without an initializer does not call a constructor template
-- **Symptom**: none in a project; a test written for sema2 returned the wrong value with the
+- **Symptom**: none in a project; a test written for sema returned the wrong value with the
   old analysis.  Every level and target.
 - **Reduced**: `struct P { int one = 1; template <class T = int> P(T = 0) {} };`, then
   `(new P)->one` is what the memory held; `new P[2]` too.  `new P()` and `P p;` were right.
@@ -2100,7 +2112,7 @@ Template:
   With `-fsema2`, `struct K { V v; K() {} }` where V has only `template <class... A> V(A...)`
   did not construct `v`.
 - **Root cause**: as the entry above: the initializer asked for a declared constructor, which a
-  template is not.  sema2 counted a parameter pack as an argument the constructor needs.
+  template is not.  sema counted a parameter pack as an argument the constructor needs.
 - **Why nothing caught it**: the entry above was fixed where it was seen, without asking which
   other forms make an object.
 - **Fix and test**: `cxx/run/dcl.init.aggr-default-constructor-template.cpp` (without the fix:
@@ -2110,7 +2122,7 @@ Template:
   An empty base's constructor template (`struct BE : Em { int k; }; BE b{};`), which was left
   out too, is refused as not implemented, as an ordinary one that does something was already.
 
-### 2026-12-24 An implicit assignment operator that overrides is not in the virtual table (sema2)
+### 2026-12-24 An implicit assignment operator that overrides is not in the virtual table (sema)
 - **Symptom**: none in a project; found in the review of #1581.  With `-fsema2` alone.
 - **Reduced**: `struct S; struct A { virtual A &operator=(const S &); }; struct S : A {};`:
   assigning an S through an `A &` ran A's operator.
@@ -2118,7 +2130,7 @@ Template:
   table is laid out, and were never marked virtual.
 - **Why nothing caught it**: no test had such a class.  The old analysis refuses it.
 - **Fix and test**: refused until it is laid out (#1581),
-  `diag/sema2-implicit-assignment-overrides.cpp`.
+  `diag/sema-implicit-assignment-overrides.cpp`.
 - **Class**: A (that the class has another virtual function was recorded nowhere).
 - **Structure**: the table is laid out of all members, the implicit ones declared first.
 
@@ -2175,7 +2187,7 @@ Template:
   Since then the pass is gone: `promote` makes such a vector an SSA value, whose lanes need no
   search for the other half.
 
-### 2026-12-24 The stack of a variable length array is not released in a handler (sema2)
+### 2026-12-24 The stack of a variable length array is not released in a handler (sema)
 - **Symptom**: a loop that catches an exception thrown out of a block with a variable
   length array ran out of stack.
 - **Reduced**:
@@ -2188,13 +2200,13 @@ Template:
   is right only when the exception leaves the function.
 - **Why nothing caught it**: one pass through the handler works, the stack is merely
   deeper.  `vir-shape/vla-catch-direct.cpp` had the rule, but ran the old analysis alone
-  until sema2 became the default.
+  until sema became the default.
 - **Fix and test**: `Lowering::handler_around`, `cxx/run/except.throw-vla-stack-released.cpp`
   (without the fix: a segmentation fault).
 - **Class**: B (a second lowering of what the first had right).
 - **Structure**: shape and run suites run on both analyses while both exist.
 
-### 2026-12-24 Each unit has its own copy of a template's closure variable (sema2)
+### 2026-12-24 Each unit has its own copy of a template's closure variable (sema)
 - **Symptom**: a variable whose type is a closure type written in a template was local to
   the object file, so two units that count in it count apart.
 - **Reduced**:
@@ -2206,7 +2218,7 @@ Template:
   when that function only asked for the instantiation of a class or variable.  A closure
   type of an ordinary function is of one unit, and so is a variable of that type.
 - **Why nothing caught it**: one unit runs the same either way, and the two symbol lists
-  that showed it had been written from sema2's own output.
+  that showed it had been written from sema's own output.
 - **Fix and test**: `Context::closure_function` asks the scope,
   `cxx/run/expr.prim.lambda-closure-owner.cpp` (its symbols are clang's; without the fix
   the variables are local).
@@ -2227,7 +2239,7 @@ Template:
 - **Why nothing caught it**: the tests had literals and plain packs (`I...`), whose nodes are
   literals.  A node without a value reads as the value 0, so nothing could tell.
 - **Fix and test**: the list holds literals of the values that were checked;
-  `cxx/run/vector-shuffle-sizes.cpp` (without the fix: 7518 failures).  sema2 did not have it.
+  `cxx/run/vector-shuffle-sizes.cpp` (without the fix: 7518 failures).  sema did not have it.
 - **Class**: A (whether a node has a value is recorded nowhere).
 - **Structure**: a node's constant is read through an accessor that knows which kinds have one.
 
@@ -2252,7 +2264,7 @@ Template:
   initialized" from "never defined" and writes `.zero` for both.  Skia's differing hashes
   were known before they were explained.
 - **Fix and test**: b9f6f1b81c, `cxx/run/always-inline-static-local.cpp` (without the fix:
-  zeros, a null pointer, a counter that starts at 0).  sema2's lowering did not have it.
+  zeros, a null pointer, a counter that starts at 0).  sema's lowering did not have it.
 - **Class**: A (whether a static has been defined is recorded nowhere) and B (two paths
   lower a function's body, one of them only part of it).
 - **Structure**: the first two rows of the table.  Either is enough: the first makes the
@@ -2270,12 +2282,12 @@ Template:
 - **Class**: A and C.
 - **Structure**: PLAN-invariants.md rules 1 and 3.
 
-### 2026-12-24 A bit-field's store rewrote the member after it (sema2)
+### 2026-12-24 A bit-field's store rewrote the member after it (sema)
 - **Symptom**: `src/test/cxx/vir-direct/separator.cpp` in `vir-x86`, hidden until the check
   before it was corrected: a volatile bit-field written with four bytes instead of one.
 - **Reduced**: `struct { int field : 8; unsigned char neighbour; }`, one thread storing to each:
   the neighbour's stores were lost ([intro.memory]/3: two memory locations).
-- **Root cause**: sema2's lowering read and wrote a bit-field in the whole unit of its declared
+- **Root cause**: sema's lowering read and wrote a bit-field in the whole unit of its declared
   type, plain ones too.  The old analysis used the bytes that hold the bits (`bit_field_place`).
 - **Why nothing caught it**: every program with bit-fields ran in one thread, where rewriting
   the same bytes is invisible.  The one test of the width was behind an outdated refusal.
@@ -2284,7 +2296,7 @@ Template:
 - **Class**: B (a rule the old lowering had was not carried over).
 - **Structure**: the access width is the shared builder's `Place` now, for both lowerings.
 
-### 2026-12-24 A surrogate call function called instead of a static operator() (sema2)
+### 2026-12-24 A surrogate call function called instead of a static operator() (sema)
 - **Symptom**: clang's `over.best.ics/p6.cpp`: another symbol was emitted.
 - **Reduced**: a class with `static int operator()()` and a conversion to `int (*)()`: `u()`
   called what the conversion returned.
@@ -2296,34 +2308,34 @@ Template:
 - **Class**: B.
 - **Structure**: none; a rule of [over.match.funcs]/4 missed.
 
-### 2026-12-24 A volatile bit-field accessed in pieces (sema2)
+### 2026-12-24 A volatile bit-field accessed in pieces (sema)
 - **Symptom**: found in review: a store to a volatile `int a : 24` was a two-byte and a one-byte
   store, a read of `{int a : 3; int b : 10; int c : 7;}`'s c an unaligned load of two bytes.
 - **Reduced**: `struct F { int a : 24; }; void f(volatile F *p, int v) { p->a = v; }` on x86-64.
 - **Root cause**: the fix of the entry above took a field's own bytes, and a wider unit only where
   the run of bit-fields was itself an integer's size: the padding after it was not used.
 - **Why nothing caught it**: the values were right; no test counted a volatile access's pieces.
-- **Fix and test**: `sema2/lower/bit-field-units.cpp` divides a class's bit-fields as clang's
+- **Fix and test**: `sema/lower/bit-field-units.cpp` divides a class's bit-fields as clang's
   accumulateBitFields does; compared with clang's -fdump-record-layouts on random classes (20,000
   fields on x86-64: no difference; arm64: only where clang's container holds a base's member).
   `vir-shape/o1-bit-field-units.cpp`.
 - **Class**: A (the width of an access).
 - **Structure**: the units have a file of their own, computed once for a class.
 
-### 2026-12-24 A call through *&f<T> named no function there is (sema2)
+### 2026-12-24 A call through *&f<T> named no function there is (sema)
 - **Symptom**: found while testing: `(*&s<T>)(t)` in a template called `_Z1sIT_EiS0_`, which no unit
   defines; `(*s<T>)(t)` was an internal error; `*&s<int>` was the pointer, not the function.
 - **Reduced**: `template<class T> int s(T); template<class T> int g(T t) { return (*&s<T>)(t); }`.
 - **Root cause**: the unary * took the function out of the set of a template-id at once, though its
   arguments were still the template's, and returned what the set named without the indirection.
 - **Why nothing caught it**: the spelling is rare; only clang's syntax tests have it.
-- **Fix and test**: `sema2/rules/expression/expression.cpp`: a dependent set waits as any dependent
+- **Fix and test**: `sema/rules/expression/expression.cpp`: a dependent set waits as any dependent
   operand, another is resolved in `address_or_indirection`, which then applies the *.
   `cxx/run/indirection-of-template-id.cpp`.
 - **Class**: a dependent entity lowered.
 - **Structure**: one place resolves the operand of *, as written and as substituted.
 
-### 2026-12-24 A requires-expression with a generic lambda was false in a template (sema2)
+### 2026-12-24 A requires-expression with a generic lambda was false in a template (sema)
 - **Symptom**: found in review: "is a specialization of", written as a requires-expression that calls
   a generic lambda, chose the other type: `sizeof` was 2 for clang's 16.
 - **Reduced**: `template<class F> using G = Choose<requires(F f) { [](auto x) { return x; }(f); }, long,
@@ -2334,11 +2346,11 @@ Template:
 - **Why nothing caught it**: a failed substitution is an answer there, not an error; the tests named such
   an alias with known arguments only.
 - **Fix and test**: `LambdaRules::instantiated` makes the body too, `TemplateRules::enclose`
-  (`rules/expression/closure-type.cpp`).  `cxx/run/sema2-lambda-in-rebuilt-expression.cpp`.
+  (`rules/expression/closure-type.cpp`).  `cxx/run/sema-lambda-in-rebuilt-expression.cpp`.
 - **Class**: a dependent entity lowered.
 - **Structure**: none.
 
-### 2026-12-24 Closures of an inline function that are not one in the program (sema2)
+### 2026-12-24 Closures of an inline function that are not one in the program (sema)
 - **Symptom**: found in review: two units that call an inline function counted 1 1 2 2 for clang's 1 2 3
   4 at -O2; with clang's objects, a lambda and the one in its init-capture had each other's symbol.
 - **Reduced**: `inline int k() { auto l = [](int x = [] { static int n; return ++n; }()) { return x; };
@@ -2347,11 +2359,11 @@ Template:
   it was the unit's own; a lambda-expression was numbered before what its captures and parameters hold.
 - **Why nothing caught it**: only two units together show it, and the two numberings are each consistent.
 - **Fix and test**: `Context::closures_before`.  `cxx/abi/shared_entities`,
-  `cxx/mangle/closure-order-in-inline-function.cpp`, `cxx/run/sema2-closures-of-default-arguments.cpp`.
+  `cxx/mangle/closure-order-in-inline-function.cpp`, `cxx/run/sema-closures-of-default-arguments.cpp`.
 - **Class**: linkage.
 - **Structure**: the numbering is one list a function, in clang's order.
 
-### 2026-12-24 A generic lambda of an alias named in a nested template, and a concept with a member's access (sema2)
+### 2026-12-24 A generic lambda of an alias named in a nested template, and a concept with a member's access (sema)
 - **Symptom**: found in review: `O<int>::I<int>::a`, whose type is an alias's requires-expression that
   calls a generic lambda, was the type for false; and `Hx<R>`, which asks for a private member, was true
   in a member of R and from then on everywhere.
@@ -2365,12 +2377,12 @@ Template:
   are silent, a requirement that is false or true.
 - **Fix and test**: `Substitution::move_parameters`, `own_pattern` and `Closure::first_level`
   (`rules/expression/closure-type.cpp`); `ConceptScope` (`context/context.h`).
-  `cxx/run/sema2-generic-lambda-in-alias-of-nested-template.cpp`,
-  `cxx/run/sema2-concept-has-its-own-access.cpp`.
+  `cxx/run/sema-generic-lambda-in-alias-of-nested-template.cpp`,
+  `cxx/run/sema-concept-has-its-own-access.cpp`.
 - **Class**: a dependent entity lowered; an answer that depends on who asks first.
 - **Structure**: a closure made in an instantiation keeps the arguments of every template around it.
 
-### 2026-12-24 Lambdas of an alias template: default arguments and `sizeof...` in a nested template (sema2)
+### 2026-12-24 Lambdas of an alias template: default arguments and `sizeof...` in a nested template (sema)
 - **Symptom**: found in review of the fix above: `decltype(O<int>::H<E0>::a)::v` was false where the alias's lambda has a
   default function argument; with known arguments, a capture or a default template argument the compiler stopped with
   "a template's dependent expression lowered".
@@ -2379,12 +2391,12 @@ Template:
 - **Root cause**: the rebuilt closure counted as a template's by where it was named, not by what it names, and its default
   arguments, `noexcept`, init-captures and `sizeof...(parameters)` were still the alias's, in the alias's depths.
 - **Why nothing caught it**: the tests had one shape at a time and were checked with `-fsyntax-only`.
-- **Fix and test**: `Closure::pattern_levels`, `Closure::is_known`, `Substitution::levels_left`, `own_defaults`.  `cxx/run/sema2-lambda-forms-in-alias.cpp` (every form, argument order and place),
-  `cxx/run/sema2-lambda-in-alias-named-in-templates.cpp`, `cxx/mangle/lambda-in-signature.cpp`.
+- **Fix and test**: `Closure::pattern_levels`, `Closure::is_known`, `Substitution::levels_left`, `own_defaults`.  `cxx/run/sema-lambda-forms-in-alias.cpp` (every form, argument order and place),
+  `cxx/run/sema-lambda-in-alias-named-in-templates.cpp`, `cxx/mangle/lambda-in-signature.cpp`.
 - **Class**: a dependent entity lowered.
 - **Structure**: a rebuilt closure is instantiated from nothing: all it needs is remade with it.
 
-### 2026-12-25 A generic lambda in a class template's initializer, friend or default argument (sema2)
+### 2026-12-25 A generic lambda in a class template's initializer, friend or default argument (sema)
 - **Symptom**: found in review: internal error, "a template's dependent expression lowered", on ordinary code.
 - **Reduced**: `template<class T> struct A { T t{1}; int k = [this](auto v) { return t + v; }(3); };`; the same in a friend
   defined in the class, a default argument, and a local class of a friend.
@@ -2392,10 +2404,10 @@ Template:
   members its body names, was entered only for a member function's.  A friend's befriending class was never asked for.
 - **Why nothing caught it**: the tests had them in member functions, in non-templates, or naming `T` alone.
 - **Fix and test**: `TemplateRules::enclose(Closure)`, `Function::class_of_instance`.
-  `cxx/run/sema2-lambda-in-class-template.cpp`.
+  `cxx/run/sema-lambda-in-class-template.cpp`.
 - **Class**: a dependent entity lowered.
 
-### 2026-12-25 A default initializer's or default argument's lambda made again by each use in a template (sema2)
+### 2026-12-25 A default initializer's or default argument's lambda made again by each use in a template (sema)
 - **Symptom**: found in review: "no matching function for call" for `[this](auto w)` in a member initializer of a local class of a
   template; silent: a static variable of such a lambda was one per use, and its symbol that of a lambda of the function's body, which
   another unit's lambda may have.
@@ -2405,7 +2417,7 @@ Template:
   arguments as operands; substituting the body made their lambda-expressions again, in the function.
 - **Why nothing caught it**: a lambda without state gives the same value each time; no symbol test had an object or call in a template.
 - **Fix and test**: `InitializationRules::awaits_initializer` leaves such an object to the instantiation;
-  `Substitution::default_argument` takes the called instance's.  `cxx/run/sema2-lambda-default-in-template.cpp` counts and compares
+  `Substitution::default_argument` takes the called instance's.  `cxx/run/sema-lambda-default-in-template.cpp` counts and compares
   the symbols.
 - **Class**: a pattern's expression used for the instance's own.
 
@@ -2420,7 +2432,7 @@ Template:
   (`vir-alloc/call-rest-in-memory.vir`).
 - **Class**: a scratch register of the lowering that holds a value.
 
-### 2026-12-25 Empty subobjects of a virtual base that shares its place (sema2)
+### 2026-12-25 Empty subobjects of a virtual base that shares its place (sema)
 - **Symptom**: found in review: `sizeof` 8 where clang and GCC have 16, and two `E`s at one address; another class 32, not 24.
 - **Reduced**: `cxx/run/class.derived-empty-base-of-shared-virtual-base.cpp`.
 - **Root cause**: a virtual base that is the primary base of a non-virtual one comes with it, but its empty subobjects were known
@@ -2432,7 +2444,7 @@ Template:
 - **Class**: ABI layout.
 - **Structure**: none known; random class layouts compared with clang's by hand found the second one.
 
-### 2026-12-25 A final function called through a destroyed object's table (sema2)
+### 2026-12-25 A final function called through a destroyed object's table (sema)
 - **Symptom**: WebKit's UI process jumps to address 0 when its first web process object is deleted.
 - **Reduced**: `cxx/run/class.virtual-known-overrider-called-directly.cpp`: a destroying `operator delete` of a final class runs the
   destructor, then calls a function of the object, whose table is by then a base class's with a pure function in it.
@@ -2812,7 +2824,7 @@ Template:
 - **Symptom**: the clang built by v++ corrupted its heap on nearly every input.  `auto [Tokens, N] = std::move(v.back())` of a
   `std::pair<SmallVector, size_t>` copied the pair's bytes, so the binding pointed into the element that was then removed.
   Every level.
-- **Reduced**: `test/cxx/run/sema2-copy-completes-class.cpp`; found by building compiler-rt with that clang.
+- **Reduced**: `test/cxx/run/sema-copy-completes-class.cpp`; found by building compiler-rt with that clang.
 - **Root cause**: a conversion between one class and itself completes no class ([temp.inst]/2: a glvalue does not need it), and
   `class_copy` then asked a class without members whether it is plain.
 - **Why nothing caught it**: anything that names the class's object first completes it, as `std::vector`'s own use mostly does.
@@ -2823,7 +2835,7 @@ Template:
 ### 2026-12-28 A default member initializer in a nested class is not run
 - **Symptom**: the clang built by v++ failed an assertion in `DIExpressionCursor` on inputs with debug information: its two
   iterators, null by their initializers, were never set.  Every level and target.
-- **Reduced**: `test/cxx/run/sema2-nested-default-member-initializer.cpp`; found by building compiler-rt with that clang.
+- **Reduced**: `test/cxx/run/sema-nested-default-member-initializer.cpp`; found by building compiler-rt with that clang.
 - **Root cause**: `A() = default` cleared the class's "default constructor is not trivial", which the initializer written before it
   had set.  Analysing the initializer set it again, but in a nested class that is after the classes with an `A` in them are
   complete, and they had copied the wrong answer.
@@ -2880,3 +2892,25 @@ Template:
 - **Class**: data whose layout depends on the type of an operand, which a rewrite of that operand changes.
 - **Structure**: the width of the cases belongs to the switch, not to its selector.
 
+
+### 2026-12-29 An inline function written weak is inlined
+- **Symptom**: none seen in a program; read in the code.  `inline __attribute__((weak)) int f()` was copied into its
+  callers, though another file may define `f` otherwise and the linker takes that one.
+- **Reduced**: `test/asm-shape/inline-explicit-instantiation.cpp`; found by asking why V8's getters are calls.
+- **Root cause**: "may another definition replace this one" was asked in three places by the flags `inline` and
+  `linkonce`, which say when a function is emitted.  So a weak `inline` was a copy of one definition, and an explicit
+  instantiation's member, which is one, was not (that half was only slow).
+- **Why nothing caught it**: no test had a weak function that is `inline`.
+- **Fix and test**: `SymbolInfo::replaceable`, by the COMDAT flag and the attribute as written.  The test fails without it.
+- **Class**: a property derived from flags that mean something else.
+- **Structure**: one predicate on the symbol, which the front end's facts decide.
+
+### 2026-12-29 C's no_stack_protector is ignored
+- **Symptom**: none seen in a program.  A C function with the attribute got a canary under `-fstack-protector`, which one that
+  sets the guard must not have.  Every level and target.
+- **Reduced**: `test/asm-shape/{a64,x64}-stack-protector-buffers-c.c`; found by comparing with clang function by function.
+- **Root cause**: the C front end knew the attribute's name and kept nothing of it.
+- **Why nothing caught it**: only C++ had a test of the attribute.
+- **Fix and test**: `CcAttributeFlagNoStackProtector`.  The tests fail without it.
+- **Class**: an attribute accepted without a word and not carried out.
+- **Structure**: an attribute's table row says who reads it, or that nobody does.

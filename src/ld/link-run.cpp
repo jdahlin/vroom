@@ -1,13 +1,26 @@
 /* ld_link_run(): the passes of one ELF link, in order. */
+module;
 
+#include <utility>
+#include <algorithm>
+#include <atomic>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "common/literal.h"
-#include "ld-internal.h"
-#include "common/span.h"
+
+module ld;
+
+import :internal;
+
+extern "C++" {
 
 namespace ld
 {
 
-VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
+int link_run(ld::Context *ctx, int argc, char **argv)
 {
     ld::thread_count = ld::parallel_default_width();
     ld::arguments_parse(ctx, argc, argv);
@@ -529,3 +542,5 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
 }
 
 } // namespace ld
+
+} // extern "C++"

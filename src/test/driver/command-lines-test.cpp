@@ -144,6 +144,10 @@ void several_inputs()
     /* -fsyntax-only wins over -c and -S */
     CHECK(run({LINUX, "-c", "-fsyntax-only", "a.c", "b.c", "-o", "x.o"}) == 0);
     CHECK(run({LINUX, "-S", "-fsyntax-only", "a.c", "-o", "x.o"}) == 0);
+    /* -S over -c, in either order */
+    CHECK(run({LINUX, "-c", "-S", "a.c", "-o", "both.s"}) == 0);
+    CHECK(!object_machine("both.s") && contains("both.s", ".globl"));
+    remove_here("both.s");
     CHECK(!contains("x.o", "in_"));
     CHECK(run({LINUX, "-c", "-fsyntax-only", "-MD", "-MF", "x.d", "a.c"}) == 0);
     CHECK(contains("x.d", "a.c"));
@@ -634,6 +638,10 @@ void unimplemented_options()
         {"--coverage", "-w", "warning: --coverage is not implemented yet"},
         {"-gsplit-dwarf", "-gno-split-dwarf",
          "warning: -gsplit-dwarf is not implemented yet"},
+        {"-fsanitize-coverage=trace-pc", "-fno-sanitize-coverage=trace-pc",
+         "warning: -fsanitize-coverage=trace-pc is not implemented yet"},
+        {"-fsanitize=alloc-token", "-fno-sanitize=alloc-token",
+         "warning: -fsanitize=alloc-token is not implemented yet"},
     });
 
     for (const Case &c : cases) {
@@ -660,6 +668,16 @@ void unimplemented_options()
         CHECK(!contains("messages", "warning"));
     }
     CHECK(run({LINUX, "-c", "-Werror=unused-command-line-argument", "-fopenmp", "a.c"}) != 0);
+    /* C's alone: C++ has no randomize_layout, and its projects ask for the
+       analysis of locks with -Werror */
+    for (const char *option : {"-frandomize-layout-seed=1", "-frandomize-layout-seed-file=x", "-Wthread-safety", "-Wthread-safety-analysis"}) {
+        CHECK(run({LINUX, "-c", "-Werror", option, "a.c"}) != 0);
+        CHECK(contains("messages", "is not implemented yet"));
+        CHECK(run({LINUX, "-x", "c++", "-c", "-Werror", option, "a.c"}) == 0);
+    }
+    CHECK(run({LINUX, "-c", "-Werror", "-Wthread-safety", "-Wno-thread-safety", "a.c"}) == 0);
+    for (const char *option : {"-Wframe-larger-than=", "-Wframe-larger-than=x", "-Wframe-larger-than=-1"})
+        CHECK(run({LINUX, "-c", option, "a.c"}) != 0);
     /* C++ has no tentative definitions */
     CHECK(run({LINUX, "-c", "-Werror", "-fcommon", "a.c"}) != 0);
     CHECK(run({LINUX, "-x", "c++", "-c", "-Werror", "-fcommon", "a.c"}) == 0);
@@ -753,7 +771,7 @@ static void diagnostics_page()
     CHECK(contains("page.html", "<p>No diagnostics.</p>\n"));
 }
 
-/* a unit with a precompiled header goes to the analysis it has without one: sema2 from C++20, whose
+/* a unit with a precompiled header goes to the analysis it has without one: sema from C++20, whose
    messages end in the rule */
 static void precompiled_header()
 {

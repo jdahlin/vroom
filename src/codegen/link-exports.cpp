@@ -1,17 +1,22 @@
 /*
  * link-exports.cpp: functions taken across the units of a link (codegen/link-exports.h).
  */
-#include "codegen/link-exports.h"
+module;
 
+#include <algorithm>
+#include <array>
+#include <string_view>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-#include "codegen-internal.h"
-#include "codegen/gen.h"
-#include "common/hash-table.h"
-#include "common/record-stream.h"
-#include "frontend/c/ast-builder.h"
-#include "vir/vir.h"
+module codegen;
+
+import :internal;
+
+extern "C++" {
 
 namespace codegen
 {
@@ -42,22 +47,22 @@ template <class Map> bool references_renumber(vir::Function *f, Map &map)
             return false;
         case vir::Op::Symaddr:
         case vir::Op::Tlsaddr: {
-            const uint32_t kind = CODEGEN_REFERENCE_KIND(in.a);
+            const uint32_t kind = reference_kind(in.a);
             uint32_t to = 0;
             if (kind == CodegenReferenceName)
                 break; /* (the compiler's own numbers) */
             if (kind == CodegenReferenceString)
-                to = map.string(CODEGEN_REFERENCE_INDEX(in.a));
+                to = map.string(reference_index(in.a));
             else if (kind == CodegenReferenceSymbol ||
                      kind == CodegenReferenceTlsLe ||
                      kind == CodegenReferenceTlsOffset ||
                      kind == CodegenReferenceTlsGd)
-                to = map.symbol(CODEGEN_REFERENCE_INDEX(in.a));
+                to = map.symbol(reference_index(in.a));
             else
                 return false;
             if (to == NONE)
                 return false;
-            in.a = CODEGEN_REFERENCE_MAKE(kind, to);
+            in.a = reference_make(kind, to);
             break;
         }
         case vir::Op::Landingpad: {
@@ -66,7 +71,7 @@ template <class Map> bool references_renumber(vir::Function *f, Map &map)
                 uint32_t &word = clauses[2 + k];
                 if (!word || (word & vir::LANDINGPAD_FILTER))
                     continue;
-                if (CODEGEN_REFERENCE_KIND(word - 1) != CodegenReferenceSymbol)
+                if (reference_kind(word - 1) != CodegenReferenceSymbol)
                     return false;
                 const uint32_t to = map.symbol(word - 1);
                 if (to == NONE)
@@ -245,7 +250,6 @@ void LinkExports::Collector::function(uint32_t place)
     f.debug_value_count = 0;
     f.personality = 0;
     gen::NamedBlocks named;
-    named.stack_object = from.stack_object(s);
     named.unprotected = from.unprotected(s);
     out.functions->add(place, &f, named);
     out.functions->optimized_cost_set(place, from.optimized_cost(s));
@@ -335,9 +339,9 @@ void LinkExports::references(uint32_t i, common::vector<uint32_t> *out) const
     for (uint32_t k = 0; k < f.insn_count; k++) {
         const vir::Insn &in = f.insns[k];
         if (in.op == vir::Op::Symaddr || in.op == vir::Op::Tlsaddr) {
-            const uint32_t kind = CODEGEN_REFERENCE_KIND(in.a);
+            const uint32_t kind = reference_kind(in.a);
             if (kind != CodegenReferenceName && kind != CodegenReferenceString)
-                out->push_back(CODEGEN_REFERENCE_INDEX(in.a));
+                out->push_back(reference_index(in.a));
         } else if (in.op == vir::Op::Landingpad) {
             const uint32_t *clauses = &f.extra[in.a];
             for (uint32_t c = 0; c < clauses[1]; c++)
@@ -458,7 +462,6 @@ void LinkTaker::take(const LinkTake &taken)
         f.personality = c->eh_personality_sym;
     }
     gen::NamedBlocks named;
-    named.stack_object = functions.stack_object(taken.symbol);
     named.unprotected = functions.unprotected(taken.symbol);
     gen::PrebuiltFunctions *own =
         codegen_prebuilt_functions(c, functions.target());
@@ -498,3 +501,5 @@ void link_symbols_give(cc::Unit *c, const LinkExports &exports,
 }
 
 } // namespace codegen
+
+} // extern "C++"

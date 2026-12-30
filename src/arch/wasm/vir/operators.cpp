@@ -17,16 +17,20 @@
  *
  * What the rewrites leave unused goes through vir::dead_values_remove.
  */
+module;
+
 #include <array>
-#include <cstdint>
+#include <stddef.h>
+#include <stdint.h>
 #include <string_view>
 
-#include "arch/wasm/vector-operators.h"
-#include "lowering-internal.h"
-#include "vir/alias.h"
-#include "vir/edit.h"
-#include "vir/pass.h"
-#include "../../../codegen/vir/pass-table.h"
+module codegen;
+
+import :internal;
+import :wasm_lowering;
+import :builder;
+
+extern "C++" {
 
 namespace codegen
 {
@@ -292,8 +296,7 @@ bool byte_everywhere(vir::Function *f, uint32_t q)
         if (!vir::alias::integer_constant(f, byte.b, &mask) || mask != 0xff)
             return false;
         whole = byte.a;
-    } else if (byte.op != vir::Op::Load ||
-               VIR_INSN_FLAG_WIDTH_LOG2(byte.flags) ||
+    } else if (byte.op != vir::Op::Load || vir::insn_width_log2(byte.flags) ||
                (byte.flags & vir::VirInsnFlagMs)) {
         return false;
     }
@@ -344,7 +347,7 @@ uint32_t same_value(const vir::Function *f, uint32_t q)
 } // namespace
 
 /* the pass (pass-table.cpp's wasm-operators row); whether it changed f */
-VPRIV bool wasm_vir_operators_combine(vir::Function *f, uint64_t *changes)
+bool wasm_vir_operators_combine(vir::Function *f, uint64_t *changes)
 {
     uint64_t changed = 0;
     bool replaces = false;
@@ -380,3 +383,5 @@ VPRIV bool wasm_vir_operators_combine(vir::Function *f, uint64_t *changes)
     return true;
 }
 } // namespace codegen
+
+} // extern "C++"

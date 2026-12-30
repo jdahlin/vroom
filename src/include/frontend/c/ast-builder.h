@@ -87,6 +87,13 @@ void ast_builder_psabi_reporter(cc::Unit *unit,
                                                const char *text),
                                 void *context);
 
+/* whether -Wframe-larger-than= is given */
+bool ast_builder_warns_of_frames(const cc::Unit *unit);
+/* -Wframe-larger-than= (codegen/frame-size-warnings.cpp): where the warning of
+   function s is, a location of pp's, and its name there */
+void ast_builder_frame_site(cc::Unit *unit, uint32_t s, uint32_t location,
+                            std::string_view name);
+
 /* -g: the other front end's source locations, in its own terms, as the nodes
    hold them for codegen's line table, and how codegen reads one (false:
    none).  Without a describer the two setters below do nothing. */
@@ -283,6 +290,8 @@ void ast_builder_symbol_priority(cc::Unit *unit, uint32_t s, uint32_t priority);
    function is called with the variable's address when its scope ends */
 void ast_builder_symbol_cleanup(cc::Unit *unit, uint32_t s, uint32_t function);
 void ast_builder_symbol_flags_add(cc::Unit *unit, uint32_t s, uint32_t flags);
+/* written weak: another definition may replace this one, also one that would else be a copy of it */
+void ast_builder_symbol_weak(cc::Unit *unit, uint32_t s);
 /* GNU C's __attribute__((pure)) on a function, or __attribute__((const)) */
 void ast_builder_symbol_purity(cc::Unit *unit, uint32_t s, bool is_const);
 /* clang's preserve_most or preserve_all on a function */

@@ -7,7 +7,17 @@
  *         unqualified-id
  *         qualified-id
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -896,3 +906,5 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

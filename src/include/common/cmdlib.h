@@ -21,8 +21,8 @@ struct CmdlibOption {
     bool attached;
 };
 
-static inline int cmdlib_match(const common::CmdlibOption *options, int argc,
-                               char **argv, const char **value)
+inline int cmdlib_match(const common::CmdlibOption *options, int argc,
+                        char **argv, const char **value)
 {
     if (value)
         *value = nullptr;
@@ -47,8 +47,7 @@ static inline int cmdlib_match(const common::CmdlibOption *options, int argc,
 }
 
 /* Return the operand of NAME=VALUE or NAME VALUE, advancing only for the latter. */
-static inline const char *cmdlib_value(const char *name, int argc, char **argv,
-                                       int *i)
+inline const char *cmdlib_value(const char *name, int argc, char **argv, int *i)
 {
     const char *arg = argv[*i];
     size_t n = strlen(name);
@@ -62,7 +61,7 @@ static inline const char *cmdlib_value(const char *name, int argc, char **argv,
 }
 
 /* Forwarding drivers handle their own help only when it is the entire request. */
-static inline bool cmdlib_wants_help(int argc, char **argv)
+inline bool cmdlib_wants_help(int argc, char **argv)
 {
     return argc == 2 && !strcmp(argv[1], "--help");
 }

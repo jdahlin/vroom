@@ -60,7 +60,7 @@ void zero_bits_keep(vir::Function *f, uint32_t b, uint32_t t, uint32_t to)
     const vir::Insn &low = f->insns[compare.a];
     uint32_t bits = 0;
     if (low.op == vir::Op::Ext && !(low.flags & vir::VirInsnFlagMs)) {
-        bits = 8U << VIR_INSN_FLAG_WIDTH_LOG2(low.flags);
+        bits = 8U << vir::insn_width_log2(low.flags);
     } else if (low.op == vir::Op::And &&
                vir::alias::integer_constant(f, low.b, &mask) && mask > 0) {
         bits =
@@ -91,13 +91,13 @@ bool assumptions_run(vir::Function *f, vir::PassContext *ctx)
         if (!t || f->insns[t].op != vir::Op::Brif)
             continue;
         vir::Insn &out = f->insns[t];
-        uint32_t to = VIR_BLOCK_NONE;
+        uint32_t to = vir::BLOCK_NONE;
 
         if (block_is_unreachable(f, out.c))
             to = out.b;
         else if (block_is_unreachable(f, out.b))
             to = out.c;
-        if (to == VIR_BLOCK_NONE)
+        if (to == vir::BLOCK_NONE)
             continue;
         zero_bits_keep(f, b, t, to);
         out = vir::Insn{.op = vir::Op::Br, .type = vir::Type::Void, .a = to};

@@ -7,7 +7,7 @@
 namespace port
 {
 
-thread_local uintptr_t stack_guard_limit;
+constinit thread_local uintptr_t stack_guard_limit;
 
 void stack_guard_init()
 {

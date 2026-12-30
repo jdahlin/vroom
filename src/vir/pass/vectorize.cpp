@@ -23,6 +23,12 @@
  * both halves of a pair (`t[i]`, `t[i + 1]`, i += 2).  x86-64's alone: it is made of its
  * punpcklwd, packssdw and pmaddwd.
  *
+ * Registers of 256 and 512 bits (PassContext::loop_vector_bytes, what the CPU does best): the loop is made
+ * as for 128 bits, of vectors of f32x4 and so on that only say what the lanes are; insn_append writes
+ * each as the target's instruction on the wide register, whose VIR types have no lanes.  Only loops of 32-
+ * and 64-bit lanes side by side in memory; one with an operation that the target does not have wide is
+ * done again at half the width (too_wide).  vectorize-rest then takes what it leaves 128 bits a time, once.
+ *
  * A reduction of integers (Join) starts in each lane from what changes nothing and is joined at the
  * exit: a sum; one of 8 bytes of 4-byte elements, widened two lanes at a time; and, or, xor; the
  * smallest or largest.  Sums and and, or, xor may have up to four terms a round (`r = r ^ i ^ a[i]`).
@@ -197,21 +203,21 @@ void vectorize_arrays_init()
     if (a->variables) /* (the last reservation: a failed one is tried again) */
         return;
     a->infos = static_cast<Info *>(port::vreserve(
-        static_cast<size_t>(VIR_MAX_INS) * sizeof(Info), "vir: vectorize"));
-    a->touched = static_cast<uint32_t *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_INS) * 4, "vir: vectorize"));
+        static_cast<size_t>(vir::MAX_INS) * sizeof(Info), "vir: vectorize"));
+    a->touched = static_cast<uint32_t *>(port::vreserve(
+        static_cast<size_t>(vir::MAX_INS) * 4, "vir: vectorize"));
     a->in_loop = static_cast<uint8_t *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_BLK), "vir: vectorize"));
-    a->candidates = static_cast<uint32_t *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_BLK) * 4, "vir: vectorize"));
-    a->order = static_cast<uint32_t *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_INS) * 4, "vir: vectorize"));
+        port::vreserve(static_cast<size_t>(vir::MAX_BLK), "vir: vectorize"));
+    a->candidates = static_cast<uint32_t *>(port::vreserve(
+        static_cast<size_t>(vir::MAX_BLK) * 4, "vir: vectorize"));
+    a->order = static_cast<uint32_t *>(port::vreserve(
+        static_cast<size_t>(vir::MAX_INS) * 4, "vir: vectorize"));
     a->replacement = static_cast<uint32_t *>(port::vreserve(
         static_cast<size_t>(MAX_REPLACEMENTS) * 8, "vir: vectorize"));
-    a->block_order = static_cast<uint32_t *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_BLK) * 4, "vir: vectorize"));
+    a->block_order = static_cast<uint32_t *>(port::vreserve(
+        static_cast<size_t>(vir::MAX_BLK) * 4, "vir: vectorize"));
     a->variables = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t>(VIR_MAX_DEBUG_VALUE) * 4, "vir: vectorize"));
+        static_cast<size_t>(vir::MAX_DEBUG_VALUE) * 4, "vir: vectorize"));
 }
 
 /* an instruction's operands a, b, c and their records */
@@ -226,7 +232,7 @@ struct State {
     uint32_t
         value_count{}; /* the function's values before the pass: the records' range */
     uint32_t *
-        block_of{}; /* per value (f->scratch): its block; VIR_BLOCK_NONE a constant */
+        block_of{}; /* per value (f->scratch): its block; vir::BLOCK_NONE a constant */
     uint32_t *touched{};
     uint32_t touched_count{};
     bool out_of_memory{};
@@ -330,6 +336,9 @@ struct State {
         lg{};      /* lanes; an element's bytes in memory, their log2 */
     bool words{};  /* 32-bit lanes, of elements of 2 bytes */
     bool halves{}; /* 16-bit lanes, of elements of 2 bytes or 1 */
+    uint32_t vector_bytes{}; /* of the registers: 16, 32 or 64 */
+    bool too_wide{};         /* the loop may do on narrower ones */
+    bool wide_rest{};        /* the rest of a loop on wide registers */
     bool
         rest{}; /* what a loop of eight bytes a time left, now four (vectorize-rest) */
     vir::Type ity{}, fty{}; /* ... its integer and float types */
@@ -348,7 +357,7 @@ struct State {
         terminator_override{}; /* per old block (context bs): a staged terminator, 0 none */
     uint32_t *loop_first{},
         *loop_end{}; /* per old block (context bs): a vectorized loop's header:
-                                        its new blocks [first, end), VIR_BLOCK_NONE none */
+                                        its new blocks [first, end), vir::BLOCK_NONE none */
     uint32_t *
         edge_source{}; /* per new block (context bs): an edge's block: the block it leaves */
 
@@ -414,16 +423,16 @@ uint32_t incoming(const State *state, uint32_t p, uint32_t q)
 }
 
 /* b is an edge's own block: no parameters, a br alone, one predecessor; its target, or
-   VIR_BLOCK_NONE */
+   vir::BLOCK_NONE */
 uint32_t edge_block_target(const vir::Function *f, uint32_t b)
 {
     const vir::Block *k = &f->blocks[b];
 
     if (k->parameter_count || k->insn_count != 1 || k->predecessor_count != 1)
-        return VIR_BLOCK_NONE;
+        return vir::BLOCK_NONE;
     const vir::Insn *t = &f->insns[k->first];
     if (t->op != vir::Op::Br)
-        return VIR_BLOCK_NONE;
+        return vir::BLOCK_NONE;
     return t->a;
 }
 
@@ -457,7 +466,7 @@ Info *info_get(State *state, uint32_t v)
         return x;
     uint32_t b = state->block_of[v];
     const vir::Insn *q = &f->insns[v];
-    if (b != VIR_BLOCK_NONE &&
+    if (b != vir::BLOCK_NONE &&
         state->in_loop
             [b]) { /* (used before it was classified: not in the chain's order) */
         bad = Info{.kind = Kind::Bad};
@@ -465,7 +474,7 @@ Info *info_get(State *state, uint32_t v)
     }
     info_touch(state, v);
     *x = Info{.kind = Kind::Inv, .is_exact = 1};
-    if (b == VIR_BLOCK_NONE && q->op == vir::Op::Iconst) {
+    if (b == vir::BLOCK_NONE && q->op == vir::Op::Iconst) {
         if (q->type == vir::Type::I32) {
             x->constant = static_cast<int64_t>(static_cast<int32_t>(q->b));
         } else {
@@ -473,7 +482,7 @@ Info *info_get(State *state, uint32_t v)
                 static_cast<int64_t>(static_cast<uint64_t>(q->b) |
                                      static_cast<uint64_t>(q->c) << 32);
         }
-    } else if (b == VIR_BLOCK_NONE && q->op == vir::Op::Symaddr) {
+    } else if (b == vir::BLOCK_NONE && q->op == vir::Op::Symaddr) {
         x->has_object = Object::Sym, x->object_value = q->a;
         x->constant = static_cast<int64_t>(static_cast<uint64_t>(q->b) |
                                            static_cast<uint64_t>(q->c) << 32);
@@ -598,7 +607,7 @@ bool clamped_sub_match(State *state, uint32_t q, uint32_t *m, uint32_t *w)
     vir::Insn difference = f->insns[difference_arm];
     /* an extension from 8 bits narrows the 16-bit lane: not this shape */
     if ((difference.op == vir::Op::Ext &&
-         VIR_INSN_FLAG_WIDTH_LOG2(difference.flags) >= 1) ||
+         vir::insn_width_log2(difference.flags) >= 1) ||
         difference.op == vir::Op::Trunc)
         difference = f->insns[difference.a];
     if (difference.op != vir::Op::Sub)
@@ -608,7 +617,7 @@ bool clamped_sub_match(State *state, uint32_t q, uint32_t *m, uint32_t *w)
     vir::Insn load = f->insns[*m];
     return difference.a == *m && difference.b == *w &&
            load.op == vir::Op::Load && load.type == vir::Type::I32 &&
-           VIR_INSN_FLAG_WIDTH_LOG2(load.flags) == 1 &&
+           vir::insn_width_log2(load.flags) == 1 &&
            !(load.flags & vir::VirInsnFlagMs) &&
            f->insns[*w].type == vir::Type::I32 &&
            info_get(state, *w)->kind == Kind::Inv;
@@ -617,7 +626,7 @@ bool clamped_sub_match(State *state, uint32_t q, uint32_t *m, uint32_t *w)
 bool defined_in_loop(const State *state, uint32_t v)
 {
     const uint32_t b = state->block_of[v];
-    return b != VIR_BLOCK_NONE && state->in_loop[b];
+    return b != vir::BLOCK_NONE && state->in_loop[b];
 }
 
 /* the kind of an add, sub or ptradd */
@@ -676,7 +685,7 @@ uint32_t unwidened(const State *state, uint32_t x)
 {
     for (const vir::Insn *in = &state->insn(x);
          in->op == vir::Op::Trunc ||
-         (in->op == vir::Op::Ext && VIR_INSN_FLAG_WIDTH_LOG2(in->flags) == 2);
+         (in->op == vir::Op::Ext && vir::insn_width_log2(in->flags) == 2);
          in = &state->insn(x))
         x = in->a;
     return x;
@@ -772,7 +781,7 @@ uint64_t maximum_find(const State *state, uint32_t v, uint32_t budget)
     }
     if (!budget)
         return NO_MAXIMUM;
-    const uint32_t bytes = 1U << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+    const uint32_t bytes = 1U << vir::insn_width_log2(in.flags);
     uint64_t width = NO_MAXIMUM;
     if (bytes < 4)
         width = (uint64_t{1} << (8 * bytes)) - 1;
@@ -870,8 +879,8 @@ DivisionBy255 division_by_255(const State *state, const vir::Insn &in)
     return r;
 }
 
-/* the kind of a shift of lanes: 32-bit ones, all by one constant (a count of its own per lane is
-   an instruction SSE2 has not) */
+/* the kind of a shift of lanes, all by one constant (a count of its own per lane is an instruction
+   SSE2 has not) */
 void classify_shift(const State *state, const vir::Insn &in, const Operands &o,
                     Info *r)
 {
@@ -887,9 +896,9 @@ void classify_shift(const State *state, const vir::Insn &in, const Operands &o,
             r->kind = Kind::Vec;
         return;
     }
-    if (in.type == vir::Type::I32 && state->ity == vir::Type::I32 &&
-        (state->lg == 2 || state->words) && info_is_lane(o[0]) &&
-        info_is_constant(o[1]) && o[1]->constant >= 0 && o[1]->constant < 32)
+    if (in.type == state->ity && info_is_lane(o[0]) && info_is_constant(o[1]) &&
+        o[1]->constant >= 0 &&
+        o[1]->constant < 8 * int64_t{vir::type_size(state->ity)})
         r->kind = Kind::Vec;
 }
 
@@ -900,7 +909,7 @@ bool value_counts_rounds(const State *state, uint32_t v)
     const vir::Function *f = state->f;
     const uint32_t b = state->block_of[v];
 
-    if (f->insns[v].op != vir::Op::Bparam || b == VIR_BLOCK_NONE)
+    if (f->insns[v].op != vir::Op::Bparam || b == vir::BLOCK_NONE)
         return false;
     const vir::Block &header = f->blocks[b];
     for (uint32_t i = 0; i < header.predecessor_count; i++) {
@@ -1033,7 +1042,7 @@ void classify_extension(State *state, const vir::Insn &in, uint32_t q,
                         Info *r)
 {
     const vir::Function *f = state->f;
-    bool from_i32 = VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 2 &&
+    bool from_i32 = vir::insn_width_log2(in.flags) == 2 &&
                     in.type == vir::Type::I64 &&
                     f->insns[w[0]].type == vir::Type::I32;
     bool keeps_form = false; /* (the extension that keeps its form's value) */
@@ -1067,7 +1076,7 @@ void classify_extension(State *state, const vir::Insn &in, uint32_t q,
                (((state->lg == 2 || state->words) &&
                  in.type == vir::Type::I32 &&
                  f->insns[w[0]].type == vir::Type::I32) ||
-                (state->halves && (VIR_INSN_FLAG_WIDTH_LOG2(in.flags) >= 1 ||
+                (state->halves && (vir::insn_width_log2(in.flags) >= 1 ||
                                    !(in.flags & vir::VirInsnFlagMs))))) {
         r->kind = Kind::
             Vec; /* (a mask or two shifts; 16-bit lanes: the low half is kept) */
@@ -1096,7 +1105,7 @@ bool classify_load(State *state, const vir::Insn &in, uint32_t q, Operands &o,
             return vectorize_reject(state, "too many invariant loads");
         state->invariant_loads[state->invariant_load_count++] = q;
         info_opaque_set(state, q, r);
-    } else if (state->lg == 2 && VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 2 &&
+    } else if (state->lg == 2 && vir::insn_width_log2(in.flags) == 2 &&
                in.type == vir::Type::I64 &&
                (o[0]->step == 4 || o[0]->step == -4)) {
         if (state->access_count == 64)
@@ -1104,7 +1113,7 @@ bool classify_load(State *state, const vir::Insn &in, uint32_t q, Operands &o,
         state->accesses[state->access_count++] =
             Access{.insn = q, .position = state->pos, .store = false};
         r->kind = Kind::W32;
-    } else if (VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == state->lg &&
+    } else if (vir::insn_width_log2(in.flags) == state->lg &&
                (in.type == state->fty || is_integer_lane(state, in.type)) &&
                (o[0]->step && o[0]->step % state->esz == 0 &&
                 o[0]->step >= -(1 << 20) && o[0]->step <= (1 << 20))) {
@@ -1140,7 +1149,7 @@ bool classify_store(State *state, const vir::Insn &in, uint32_t q,
                 state, "a store with a stride other than its size");
         return vectorize_reject(state, "a store to one address");
     }
-    if (VIR_INSN_FLAG_WIDTH_LOG2(in.flags) != state->lg ||
+    if (vir::insn_width_log2(in.flags) != state->lg ||
         (vt != state->fty && !is_integer_lane(state, vt)))
         return vectorize_reject(
             state, "a store of another width than the loop's lanes");
@@ -1185,6 +1194,13 @@ const Term *earlier_term(const State *state, uint32_t q)
             if (term.update == q)
                 return &term;
     return nullptr;
+}
+
+/* whether the target orders integer lanes of this size: SSE2 does those of 32 bits alone */
+bool compares_lanes(const State *state)
+{
+    return state->traits->compares_long_lanes || state->ity != vir::Type::I64 ||
+           state->ctx->compares_long_lanes;
 }
 
 /* instruction q of the loop: its kind.  false: the loop is not vectorized */
@@ -1323,14 +1339,11 @@ bool insn_classify(State *state, uint32_t q)
                 r.kind = Kind::Bad;
             break;
         case vir::Op::Icmp: {
-            /* (x86-64's lowering compares 4-byte lanes only: SSE2 has no pcmpeqq or pcmpgtq) */
-            const bool is_long = !state->traits->compares_long_lanes &&
-                                 state->ity == vir::Type::I64;
-
             if (allinv)
                 info_opaque_set(state, q, &r);
-            else if (f->insns[w[0]].type == state->ity && !is_long &&
-                     info_is_lane(o[0]) && info_is_lane(o[1]))
+            else if (f->insns[w[0]].type == state->ity &&
+                     compares_lanes(state) && info_is_lane(o[0]) &&
+                     info_is_lane(o[1]))
                 r.kind = Kind::Mask;
             else
                 r.kind = Kind::Bad;
@@ -1479,7 +1492,7 @@ bool insn_classify(State *state, uint32_t q)
         }
         if (in.op == vir::Op::Load && r.kind == Kind::Bad &&
             o[0]->kind == Kind::Scalar && o[0]->has_object != Object::None &&
-            VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == state->lg &&
+            vir::insn_width_log2(in.flags) == state->lg &&
             (in.type == state->fty || in.type == state->ity)) {
             if (state->gather_count == 64)
                 return vectorize_reject(state, "too many indexed reads");
@@ -1901,7 +1914,7 @@ uint32_t insn_make(State *state, uint32_t b, vir::Op op, vir::Type ty,
     vir::Function *f = state->f;
     uint32_t v = f->insn_count;
 
-    if (v >= VIR_MAX_INS) {
+    if (v >= vir::MAX_INS) {
         state->out_of_memory = true;
         return vectorize_reject_value(state, "the function is too large");
     }
@@ -1928,6 +1941,158 @@ uint32_t constant_integer(State *state, uint32_t b, vir::Type ty, int64_t k)
                      static_cast<uint32_t>(u), hi);
 }
 
+/* the loop's 256 or 512 bits */
+vir::Type wide_type(const State *state)
+{
+    if (state->vector_bytes == 64)
+        return vir::Type::I64x8;
+    return vir::Type::I64x4;
+}
+
+bool is_wide(vir::Type ty)
+{
+    return ty == vir::Type::I64x4 || ty == vir::Type::I64x8;
+}
+
+/* the loop is tried again on registers of half the width */
+uint32_t wide_refuse(State *state)
+{
+    state->too_wide = true;
+    return vectorize_reject_value(state,
+                                  "an operation the wide registers lack");
+}
+
+/* 64 bits in every 64 of a wide register; known here, so made in front of the loop */
+uint32_t wide_constant(State *state, uint32_t b, uint64_t pattern)
+{
+    return insn_make(state, b, vir::Op::Vsplat, wide_type(state), 0,
+                     constant_integer(state, b, vir::Type::I64,
+                                      static_cast<int64_t>(pattern)),
+                     0, 0);
+}
+
+/* bit 31 or 63 of each lane */
+uint64_t lane_signs(vir::Type lanes)
+{
+    if (vir::type_lane_size(lanes) == 4)
+        return 0x8000000080000000ull;
+    return 1ull << 63;
+}
+
+/* the scalar a in every lane */
+uint32_t wide_splat(State *state, uint32_t b, vir::Type lanes, uint32_t a)
+{
+    const vir::Insn &in = state->insn(a);
+
+    if (in.op == vir::Op::Iconst || in.op == vir::Op::Fconst) {
+        uint64_t pattern = in.b;
+        if (vir::type_lane_size(lanes) == 4)
+            pattern |= pattern << 32;
+        else
+            pattern |= uint64_t{in.c} << 32;
+        return wide_constant(state, b, pattern);
+    }
+    if (lanes == vir::Type::I64x2)
+        return insn_make(state, b, vir::Op::Vsplat, wide_type(state), 0, a, 0,
+                         0);
+    vir::WideOperation operation;
+    if (!state->ctx->wide_operation({.op = vir::Op::Vsplat,
+                                     .lanes = lanes,
+                                     .bytes = state->vector_bytes},
+                                    &operation))
+        return wide_refuse(state);
+    return insn_make(state, b, vir::Op::X86, wide_type(state), 0, a, a,
+                     operation.code);
+}
+
+/* the operation the target has for op on lanes, of x, y and z */
+uint32_t wide_operation(State *state, uint32_t b, const LaneRequest &request,
+                        uint32_t x, uint32_t y, uint32_t z)
+{
+    const vir::Type ty = wide_type(state);
+    vir::WideOperation operation;
+
+    if (!state->ctx->wide_operation(request, &operation))
+        return wide_refuse(state);
+    if (operation.is_fused)
+        return insn_make(state, b, vir::Op::X86Dot, ty, operation.code, z, x,
+                         y);
+    const uint32_t exclusive = state->ctx->x86_operator_code("pxor");
+    if (operation.swaps)
+        std::swap(x, y);
+    if (operation.turns_signs) {
+        const uint32_t signs = wide_constant(state, state->vector_header_block,
+                                             lane_signs(request.lanes));
+        x = insn_make(state, b, vir::Op::X86, ty, 0, x, signs, exclusive);
+        y = insn_make(state, b, vir::Op::X86, ty, 0, y, signs, exclusive);
+    }
+    uint32_t v = insn_make(state, b, vir::Op::X86, ty, 0, x, y, operation.code);
+    if (operation.then)
+        v = insn_make(state, b, vir::Op::X86, ty, 0, v, v, operation.then);
+    if (operation.inverts)
+        v = insn_make(state, b, vir::Op::X86, ty, 0, v,
+                      wide_constant(state, state->vector_header_block, ~0ull),
+                      exclusive);
+    return v;
+}
+
+/* the instruction op of lanes on the loop's wide registers */
+uint32_t wide_append(State *state, uint32_t b, vir::Op op, vir::Type lanes,
+                     uint32_t fl, uint32_t x, uint32_t y, uint32_t z)
+{
+    const vir::Type ty = wide_type(state);
+    const uint32_t header = state->vector_header_block;
+    LaneRequest request = {
+        .op = op, .lanes = lanes, .bytes = state->vector_bytes, .detail = fl};
+
+    switch (op) {
+    case vir::Op::Bparam:
+    case vir::Op::Vbitsel:
+        return insn_make(state, b, op, ty, 0, x, y, z);
+    case vir::Op::Load:
+        return insn_make(state, b, op, ty, fl | 3, x, 0, 0);
+    case vir::Op::Bitcast: /* (the register has no lanes) */
+        return x;
+    case vir::Op::Vsplat:
+        return wide_splat(state, b, lanes, x);
+    case vir::Op::Neg:
+        request.op = vir::Op::Sub;
+        return wide_operation(state, b, request,
+                              wide_constant(state, header, 0), x, 0);
+    case vir::Op::Not:
+    case vir::Op::Fneg:
+    case vir::Op::Fabs: {
+        uint64_t pattern = lane_signs(lanes);
+        const char *name = "pxor";
+        if (op == vir::Op::Not)
+            pattern = ~0ull;
+        if (op == vir::Op::Fabs) {
+            pattern = ~pattern;
+            name = "pand";
+        }
+        return insn_make(state, b, vir::Op::X86, ty, 0, x,
+                         wide_constant(state, header, pattern),
+                         state->ctx->x86_operator_code(name));
+    }
+    case vir::Op::Shl:
+    case vir::Op::Lshr:
+    case vir::Op::Ashr: {
+        int64_t count = 0;
+        if (!vir::alias::signed_constant(state->f, y, &count))
+            return wide_refuse(state);
+        request.detail = static_cast<uint32_t>(count);
+        return wide_operation(state, b, request, x, x, 0);
+    }
+    case vir::Op::Vrev:
+    case vir::Op::Vs2f:
+    case vir::Op::Vf2s:
+    case vir::Op::Fsqrt:
+        return wide_operation(state, b, request, x, x, 0);
+    default:
+        return wide_operation(state, b, request, x, y, z);
+    }
+}
+
 /* the same, or the value it is known to be: a loop that starts at 0 and steps by one element of
    one byte would else compute with both on each way in */
 uint32_t insn_append(State *state, uint32_t b, vir::Op op, vir::Type ty,
@@ -1936,8 +2101,13 @@ uint32_t insn_append(State *state, uint32_t b, vir::Op op, vir::Type ty,
     const vir::Function *f = state->f;
     int64_t left = 0, right = 0;
 
-    if (vir::type_is_vector(ty))
+    if (vir::type_is_vector(ty)) {
+        if (state->vector_bytes > 16 && !is_wide(ty))
+            return wide_append(state, b, op, ty, fl, a, bb, c);
         return insn_make(state, b, op, ty, fl, a, bb, c);
+    }
+    if (op == vir::Op::Store && is_wide(f->insns[bb].type))
+        fl |= 3; /* (its width is that of a wide register's lane) */
     if (op == vir::Op::Ext && vir::alias::signed_constant(f, a, &left) && !left)
         return constant_integer(state, b, ty, 0);
     if (op == vir::Op::Mul || op == vir::Op::Shl) {
@@ -1988,7 +2158,7 @@ uint32_t block_new(State *state)
     return state->next_block++;
 }
 
-/* the edge from block from to new block to: the arguments of a br, or VIR_BLOCK_NONE when
+/* the edge from block from to new block to: the arguments of a br, or vir::BLOCK_NONE when
    to has no parameters */
 uint32_t arguments_make(State *state, uint32_t from, uint32_t to)
 {
@@ -2042,7 +2212,7 @@ bool block_terminate(State *state, uint32_t b, const NewTerminator &t)
         uint32_t edge = block_new(state);
 
         if (edge + 1 >=
-            VIR_MAX_BLK) /* (staging_commit counts to next_block inclusive) */
+            vir::MAX_BLK) /* (staging_commit counts to next_block inclusive) */
             return vectorize_reject(state, "too many blocks");
         state->edge_source[edge] = b;
         if (!insn_append(state, edge, vir::Op::Br, vir::Type::Void, 0, entry, 0,
@@ -2083,7 +2253,7 @@ uint32_t scalar_make(State *state, uint32_t v, Mode mode)
         return vectorize_reject_value(
             state, "a value that is neither invariant nor linear, as a scalar");
     uint32_t vb = state->block_of[v];
-    if (vb == VIR_BLOCK_NONE || !state->in_loop[vb])
+    if (vb == vir::BLOCK_NONE || !state->in_loop[vb])
         return v;
     /* (VPRE dominates the rest; a linear value's snapshot is only its value at the entry) */
     if (x->entry_value && (mode == Mode::Entry || x->kind == Kind::Inv))
@@ -2198,6 +2368,23 @@ uint32_t address_advance(State *state, uint32_t block, uint32_t number_block,
                        0);
 }
 
+/* lanes 0, c, 2c, ... of a wide register */
+uint32_t wide_steps(State *state, int64_t c)
+{
+    std::array<uint32_t, 16> words = {};
+
+    for (uint32_t lane = 0; lane < state->vf; lane++) {
+        const uint64_t value = static_cast<uint64_t>(c) * lane;
+        const uint32_t at = lane * state->esz / 4;
+        words[at] = static_cast<uint32_t>(value);
+        if (state->esz == 8)
+            words[at + 1] = static_cast<uint32_t>(value >> 32);
+    }
+    return insn_make(
+        state, state->vector_header_block, vir::Op::Vconst, wide_type(state), 0,
+        vir::extra_add(state->f, words.data(), state->vector_bytes / 4), 0, 0);
+}
+
 /* lanes 0, c, 2c, 3c */
 uint32_t step_vector(State *state, int64_t c)
 {
@@ -2206,6 +2393,12 @@ uint32_t step_vector(State *state, int64_t c)
     for (uint32_t i = 0; i < state->nstep; i++)
         if (state->stepc[i] == c)
             return state->stepv[i];
+    if (state->vector_bytes > 16) {
+        s = wide_steps(state, c);
+        if (state->nstep < 4)
+            state->stepc[state->nstep] = c, state->stepv[state->nstep++] = s;
+        return s;
+    }
     s = insn_append(state, vph, vir::Op::Vseries,
                     vector_type(state, state->ity), 0, 0, 0, 0);
     if (state->ity == vir::Type::I64 &&
@@ -2272,6 +2465,22 @@ uint32_t address_make(State *state, uint32_t q, bool *rev);
 uint32_t vector_make(State *s, uint32_t v);
 uint32_t constant_lanes(State *state, vir::Type lanes, int64_t k);
 
+/* the lanes of a that stand in order cc to b's.  pcmpgtq knows signed ones: the signs of others are
+   turned over first, by lanes made in front of the loop, where the lowering would make them each time */
+uint32_t lanes_compare(State *state, uint32_t block, vir::Type lanes,
+                       uint32_t cc, uint32_t a, uint32_t b)
+{
+    if (!state->traits->compares_long_lanes && lanes == vir::Type::I64x2 &&
+        state->vector_bytes == 16 && cc >= 6) {
+        const uint32_t signs =
+            constant_lanes(state, lanes, std::numeric_limits<int64_t>::min());
+        a = insn_append(state, block, vir::Op::Xor, lanes, 0, a, signs, 0);
+        b = insn_append(state, block, vir::Op::Xor, lanes, 0, b, signs, 0);
+        cc -= 4;
+    }
+    return insn_append(state, block, vir::Op::Vicmp, lanes, cc, a, b, 0);
+}
+
 uint32_t mask_make(State *s_state, uint32_t v)
 {
     Info *x = info_get(s_state, v);
@@ -2288,11 +2497,12 @@ uint32_t mask_make(State *s_state, uint32_t v)
         if (!(a = vector_make(s_state, in.a)) ||
             !(b = vector_make(s_state, in.b)))
             return 0;
-        vir::Op op = vir::Op::Vfcmp;
         if (in.op == vir::Op::Icmp)
-            op = vir::Op::Vicmp;
-        r = insn_append(s_state, s_state->vector_body_block, op, lanes,
-                        in.flags & 15, a, b, 0);
+            r = lanes_compare(s_state, s_state->vector_body_block, lanes,
+                              in.flags & 15, a, b);
+        else
+            r = insn_append(s_state, s_state->vector_body_block, vir::Op::Vfcmp,
+                            lanes, in.flags & 15, a, b, 0);
     } else { /* (of two comparisons) */
         vir::Op op = in.op;
         uint32_t other = in.b;
@@ -3010,6 +3220,31 @@ bool words_store(State *state, uint32_t v, uint32_t a, bool rev)
     return !state->why;
 }
 
+/* the lanes a shifted right by count, the sign coming in.  x86-64 has that for 64-bit lanes in
+   AVX-512 alone; elsewhere they are shifted without it, and the bit the sign is at then, turned over and
+   taken away again, borrows from all above it */
+uint32_t long_lanes_ashr(State *state, uint32_t a, int64_t count)
+{
+    constexpr vir::Type lanes = vir::Type::I64x2;
+    const uint32_t vb = state->vector_body_block,
+                   k = constant_integer(state, vb, vir::Type::I32, count);
+    vir::WideOperation whole;
+
+    if (state->traits->shifts_long_lanes_signed ||
+        (state->vector_bytes > 16 &&
+         state->ctx->wide_operation({.op = vir::Op::Ashr,
+                                     .lanes = lanes,
+                                     .bytes = state->vector_bytes,
+                                     .detail = static_cast<uint32_t>(count)},
+                                    &whole)))
+        return insn_append(state, vb, vir::Op::Ashr, lanes, 0, a, k, 0);
+    const uint32_t sign = constant_lanes(
+        state, lanes, static_cast<int64_t>((uint64_t{1} << 63) >> count));
+    a = insn_append(state, vb, vir::Op::Lshr, lanes, 0, a, k, 0);
+    a = insn_append(state, vb, vir::Op::Xor, lanes, 0, a, sign, 0);
+    return insn_append(state, vb, vir::Op::Sub, lanes, 0, a, sign, 0);
+}
+
 /* the lanes of a Kind::Vec value */
 uint32_t vec_lanes(State *state, uint32_t v, vir::Type vt)
 {
@@ -3019,7 +3254,7 @@ uint32_t vec_lanes(State *state, uint32_t v, vir::Type vt)
 
     if (state->halves &&
         (in.op == vir::Op::Trunc ||
-         (in.op == vir::Op::Ext && (VIR_INSN_FLAG_WIDTH_LOG2(in.flags) ||
+         (in.op == vir::Op::Ext && (vir::insn_width_log2(in.flags) ||
                                     lane_maximum(state, in.a) <= 0xff))))
         return vector_make(state, in.a); /* the same lanes */
     if (state->words)
@@ -3067,12 +3302,14 @@ uint32_t vec_lanes(State *state, uint32_t v, vir::Type vt)
             return 0;
         if (state->halves)
             in.op = vir::Op::Lshr;
+        if (in.op == vir::Op::Ashr && vt == vir::Type::I64x2)
+            return long_lanes_ashr(state, a, info_get(state, in.b)->constant);
         return insn_append(state, vb, in.op, vt, 0, a,
                            constant_integer(state, vb, vir::Type::I32,
                                             info_get(state, in.b)->constant),
                            0);
     case vir::Op::Ext: { /* (from the low bits of an i32 lane) */
-        const int64_t width = 8 << VIR_INSN_FLAG_WIDTH_LOG2(in.flags);
+        const int64_t width = 8 << vir::insn_width_log2(in.flags);
 
         if (!(a = vector_make(state, in.a)) || width >= 32)
             return a;
@@ -3313,11 +3550,11 @@ bool range_compute(State *state, const State::Side &side, uint32_t span,
     }
     if (x >= 64) {
         *lo = s,
-        *hi = insn_append(state, vph, vir::Op::Ptradd, vir::Type::Ptr, 0, s,
-                          constant_integer(state, vph, vir::Type::I64,
-                                           1 << VIR_INSN_FLAG_WIDTH_LOG2(
-                                               state->insn(q).flags)),
-                          0);
+        *hi = insn_append(
+            state, vph, vir::Op::Ptradd, vir::Type::Ptr, 0, s,
+            constant_integer(state, vph, vir::Type::I64,
+                             1 << vir::insn_width_log2(state->insn(q).flags)),
+            0);
     } else if (info_get(state, a)->step > 0) {
         if (side.from != side.to) { /* (the lowest field to the highest) */
             s = insn_append(
@@ -3358,7 +3595,7 @@ bool step_chain_find(State *state, uint32_t p, uint32_t nx, int64_t *k_value,
         int64_t k = 0;
 
         if (n == 8 || v >= state->value_count ||
-            state->block_of[v] == VIR_BLOCK_NONE ||
+            state->block_of[v] == vir::BLOCK_NONE ||
             !state->in_loop[state->block_of[v]]) {
             state->none = none0;
             return false;
@@ -3378,7 +3615,7 @@ bool step_chain_find(State *state, uint32_t p, uint32_t nx, int64_t *k_value,
             }
         } else if (insn.op == vir::Op::Add && b < state->value_count &&
                    f->insns[b].op != vir::Op::Iconst &&
-                   (state->block_of[b] == VIR_BLOCK_NONE ||
+                   (state->block_of[b] == vir::BLOCK_NONE ||
                     !state->in_loop[state->block_of[b]]) &&
                    state->none < 8 && !value_counts_rounds(state, b)) {
             state->one[state->none++] = b;
@@ -3431,7 +3668,7 @@ bool update_depends_on_parameter(const State *state, uint32_t v, uint32_t p,
         return true;
     --*budget;
     vir::Insn in = state->insn(v);
-    if (state->block_of[v] == VIR_BLOCK_NONE || in.op == vir::Op::Bparam)
+    if (state->block_of[v] == vir::BLOCK_NONE || in.op == vir::Op::Bparam)
         return false;
     OperandValues w = {in.a, in.b, in.c};
     for (size_t k = 0; k < 3; k++)
@@ -3460,7 +3697,7 @@ bool half_value(State *state, uint32_t v, uint32_t *budget)
         return false;
     switch (in.op) {
     case vir::Op::Load:
-        return VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == state->lg &&
+        return vir::insn_width_log2(in.flags) == state->lg &&
                (state->lg || !(in.flags & vir::VirInsnFlagMs));
     case vir::Op::Ext:
     case vir::Op::Trunc:
@@ -3511,8 +3748,8 @@ bool halves_check(State *state)
         if (!direction)
             direction = step;
         const auto size = static_cast<int64_t>(state->esz);
-        if (VIR_INSN_FLAG_WIDTH_LOG2(in.flags) != state->lg ||
-            step != direction || (step != size && step != -size))
+        if (vir::insn_width_log2(in.flags) != state->lg || step != direction ||
+            (step != size && step != -size))
             return vectorize_reject(
                 state, "16-bit lanes: an access that is not the next element");
         if (state->accesses[i].store && !half_value(state, in.b, &budget))
@@ -3624,7 +3861,7 @@ bool is_byte_read(const State *state, uint32_t v)
     const vir::Insn &in = state->insn(v);
 
     return in.op == vir::Op::Load && defined_in_loop(state, v) &&
-           !VIR_INSN_FLAG_WIDTH_LOG2(in.flags) &&
+           !vir::insn_width_log2(in.flags) &&
            !(in.flags & (vir::VirInsnFlagMs | vir::VirInsnFlagVol));
 }
 
@@ -3645,7 +3882,7 @@ bool byte_sum_match(const State *state, uint32_t p, uint32_t nx,
     if (x == p)
         x = in.b;
     if (f->insns[x].op == vir::Op::Ext &&
-        VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2)
+        vir::insn_width_log2(f->insns[x].flags) == 2)
         x = f->insns[x].a;
     if (!is_byte_read(state, x) &&
         !(byte_distance_match(state, x, &x, &y) && is_byte_read(state, x) &&
@@ -3699,7 +3936,7 @@ bool lanes_choose(State *state)
             BodyRange r = block_body(f, state->loop_blocks[i]);
 
             for (uint32_t q = r.first; q < r.end && !found; q++) {
-                const uint32_t w = VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags);
+                const uint32_t w = vir::insn_width_log2(f->insns[q].flags);
                 uint32_t budget = 64;
                 reads_words =
                     reads_words || (f->insns[q].op == vir::Op::Load && w == 1);
@@ -3725,7 +3962,11 @@ bool lanes_choose(State *state)
         state->lg = 0;
     state->halves = state->lg < 2;
     state->esz = 1u << state->lg, state->vf = 16 / state->esz;
-    if (state->rest)
+    if (state->lg < 2) /* (bytes and 16-bit lanes are done 128 bits a time) */
+        state->vector_bytes = 16;
+    else
+        state->vf = state->vector_bytes / state->esz;
+    if (state->rest && !state->lg)
         state->vf = 4;
     else if (state->byte_sums && state->ctx->x86_operator_code)
         state->vf = 16;
@@ -3778,9 +4019,8 @@ bool extremum_reduction_match(const State *state, uint32_t p, uint32_t nx,
     const vir::Function *f = state->f;
     const vir::Insn &in = f->insns[nx];
 
-    /* (x86-64's lowering compares 4-byte lanes only) */
     if (in.op != vir::Op::Select || in.type != state->ity || state->halves ||
-        (!state->traits->compares_long_lanes && state->ity == vir::Type::I64))
+        !compares_lanes(state))
         return false;
     const vir::Insn &test = f->insns[in.a];
     const uint32_t cc = test.flags & 15;
@@ -3892,7 +4132,7 @@ bool integer_reduction_match(const State *state, uint32_t p, uint32_t nx,
     /* (a lane widened by an ext or by its load) */
     const vir::Insn &wide = f->insns[x];
     if ((wide.op != vir::Op::Ext && wide.op != vir::Op::Load) ||
-        VIR_INSN_FLAG_WIDTH_LOG2(wide.flags) != 2)
+        vir::insn_width_log2(wide.flags) != 2)
         return false;
     reduction->join = Join::WideSum;
     reduction->is_signed = (wide.flags & vir::VirInsnFlagMs) != 0;
@@ -3911,12 +4151,12 @@ bool header_parameter_classify(State *state, uint32_t p)
     bool kb = false;
 
     if (init >= state->value_count || nx >= state->value_count ||
-        state->block_of[nx] == VIR_BLOCK_NONE ||
+        state->block_of[nx] == vir::BLOCK_NONE ||
         !state->in_loop[state->block_of[nx]])
         return vectorize_reject(state,
                                 "a value carried around the loop that is "
                                 "neither an induction nor a sum");
-    if (state->block_of[init] != VIR_BLOCK_NONE &&
+    if (state->block_of[init] != vir::BLOCK_NONE &&
         state->in_loop[state->block_of[init]])
         return vectorize_reject(state, "an initial value from inside the loop");
     vir::Insn insn = f->insns[nx];
@@ -4096,6 +4336,29 @@ void condition_and(State *state, uint32_t b, uint32_t *more, uint32_t m)
     }
 }
 
+/* A count that is known here: no more rounds of the wide vector a trip than there are, and
+   narrower registers where not even one is full */
+bool rounds_fit(State *state, const ExitTest &test, uint32_t from, uint32_t to)
+{
+    int64_t first = 0, last = 0;
+
+    if (!vir::alias::signed_constant(state->f, from, &first) ||
+        !vir::alias::signed_constant(state->f, to, &last))
+        return true;
+    uint64_t span = static_cast<uint64_t>(last) - static_cast<uint64_t>(first);
+    if (test.c < 0)
+        span = 0 - span;
+    const uint64_t rounds = (span + test.incl) / static_cast<uint64_t>(test.ac);
+    while (state->unroll > 1 && rounds < state->chunk) {
+        state->unroll /= 2;
+        state->chunk /= 2;
+    }
+    if (rounds >= state->chunk)
+        return true;
+    wide_refuse(state);
+    return false;
+}
+
 /* VPRE: the span, and the test that enters the vector loop; d gets the span */
 bool preheader_build(State *state, const ExitTest &test, uint32_t *d,
                      NewTerminator *terminator)
@@ -4111,6 +4374,8 @@ bool preheader_build(State *state, const ExitTest &test, uint32_t *d,
         n0 = scalar_make(state, test.n, Mode::Entry);
     }
     if (!u0 || !n0)
+        return false;
+    if (state->vector_bytes > 16 && !rounds_fit(state, test, u0, n0))
         return false;
     vir::Type ut = f->insns[test.u].type;
     bool ptr = ut == vir::Type::Ptr;
@@ -4326,13 +4591,25 @@ bool ordered_load_direct(State *state, uint32_t operand)
 uint32_t reduction_join(State *state, uint32_t b, const Reduction &reduction,
                         uint32_t x, uint32_t y)
 {
-    const vir::Type ty = state->insn(x).type;
+    vir::Type ty = state->insn(x).type;
     vir::Op op = vir::Op::Add;
+
+    if (is_wide(ty)) {
+        const LaneRequest request = {.op = vir::Op::Select,
+                                     .lanes = reduction.lanes,
+                                     .bytes = state->vector_bytes,
+                                     .detail = reduction.picks};
+        vir::WideOperation chosen;
+        ty = reduction.lanes;
+        if (reduction.join == Join::Extremum &&
+            state->ctx->wide_operation(request, &chosen))
+            return wide_operation(state, b, request, x, y, 0);
+    }
 
     if (reduction.join == Join::Extremum) {
         if (vir::type_is_vector(ty)) {
-            const uint32_t mask = insn_append(state, b, vir::Op::Vicmp, ty,
-                                              reduction.picks, x, y, 0);
+            const uint32_t mask =
+                lanes_compare(state, b, ty, reduction.picks, x, y);
             return insn_append(state, b, vir::Op::Vbitsel, ty, 0, mask, x, y);
         }
         const uint32_t test = insn_append(
@@ -4355,7 +4632,12 @@ uint32_t wide_pairs(State *state, uint32_t x, bool is_signed)
         x = insn_append(state, vb, vir::Op::Xor, narrow, 0, x,
                         constant_lanes(state, narrow, INT32_MIN), 0);
     const uint32_t low_half = constant_lanes(state, wide, UINT32_MAX);
-    uint32_t odd = insn_append(state, vb, vir::Op::Vrev, narrow, 0, x, 0, 0);
+    uint32_t odd = 0;
+    if (state->vector_bytes > 16)
+        odd = insn_append(state, vb, vir::Op::Lshr, wide, 0, x,
+                          constant_integer(state, vb, vir::Type::I32, 32), 0);
+    else
+        odd = insn_append(state, vb, vir::Op::Vrev, narrow, 0, x, 0, 0);
     uint32_t even = insn_append(state, vb, vir::Op::Bitcast, wide, 0, x, 0, 0);
     odd = insn_append(state, vb, vir::Op::Bitcast, wide, 0, odd, 0, 0);
     even = insn_append(state, vb, vir::Op::And, wide, 0, even, low_half, 0);
@@ -4417,18 +4699,34 @@ uint32_t byte_sum_lanes(State *state, const Reduction &reduction)
     return insn_append(state, vb, vir::Op::Add, words, 0, even, odd, 0);
 }
 
-/* the scalar an integer reduction is behind the vector loop (in VX), init in front of it */
-uint32_t reduction_final(State *state, const Reduction &reduction,
-                         uint32_t init)
+/* the accumulators' halves joined until they are 128 bits (vector_bytes is 16 then) */
+uint32_t reduction_narrow(State *state, const Reduction &reduction, uint32_t v)
+{
+    const uint32_t vx = state->vector_exit_block;
+
+    while (state->vector_bytes > 16) {
+        vir::Type half = reduction.lanes;
+        state->vector_bytes /= 2;
+        if (state->vector_bytes > 16)
+            half = wide_type(state);
+        const uint32_t low = insn_make(state, vx, vir::Op::Vhalf, half, 0, v, 0,
+                                       0),
+                       high = insn_make(state, vx, vir::Op::Vhalf, half, 0, v,
+                                        1, 0);
+        v = reduction_join(state, vx, reduction, low, high);
+    }
+    return v;
+}
+
+/* the scalar an integer reduction is: init, its value in front of the vector loop, and what the 128
+   bits of accumulators fin hold */
+uint32_t reduction_scalar(State *state, const Reduction &reduction,
+                          uint32_t init, uint32_t fin)
 {
     const uint32_t vx = state->vector_exit_block;
     const vir::Type ty = state->insn(reduction.parameter).type;
     const vir::Type lane = vir::type_element(reduction.lanes);
-    uint32_t fin = reduction.accumulator_next;
 
-    for (uint32_t next : reduction.more_next)
-        if (next)
-            fin = reduction_join(state, vx, reduction, fin, next);
     if (reduction.join == Join::Bits || reduction.join == Join::Extremum) {
         const uint32_t reversed = insn_append(state, vx, vir::Op::Vrev,
                                               reduction.lanes, 0, fin, 0, 0);
@@ -4436,7 +4734,7 @@ uint32_t reduction_final(State *state, const Reduction &reduction,
         fin = reduction_join(state, vx, reduction, fin, reversed);
         uint32_t one =
             insn_append(state, vx, vir::Op::Vextract, lane, 0, fin, 0, 0);
-        if (state->vf == 4) {
+        if (vir::type_lane_size(reduction.lanes) == 4) {
             const uint32_t two =
                 insn_append(state, vx, vir::Op::Vextract, lane, 0, fin, 1, 0);
             one = reduction_join(state, vx, reduction, one, two);
@@ -4475,6 +4773,23 @@ uint32_t terms_build(State *state, const Reduction &reduction)
                              joined, x, 0);
     }
     return joined;
+}
+
+/* the scalar an integer reduction is behind the vector loop (in VX), init in front of it */
+uint32_t reduction_final(State *state, const Reduction &reduction,
+                         uint32_t init)
+{
+    const uint32_t vx = state->vector_exit_block;
+    uint32_t fin = reduction.accumulator_next;
+
+    for (uint32_t next : reduction.more_next)
+        if (next)
+            fin = reduction_join(state, vx, reduction, fin, next);
+    const uint32_t vector_bytes = state->vector_bytes;
+    fin = reduction_narrow(state, reduction, fin);
+    fin = reduction_scalar(state, reduction, init, fin);
+    state->vector_bytes = vector_bytes;
+    return fin;
 }
 
 /* a reduction's update on lanes: a float's lanes consumed in order, an integer's joined */
@@ -4667,8 +4982,8 @@ bool store_build(State *state, uint32_t q, const vir::Insn &in)
         !(a = address_make(state, q, &rev)))
         return false;
     if (rev && !state->halves)
-        x = insn_append(state, vb, vir::Op::Vrev, state->insn(x).type, 0, x, 0,
-                        0);
+        x = insn_append(state, vb, vir::Op::Vrev,
+                        vector_type(state, state->insn(in.b).type), 0, x, 0, 0);
     int64_t stride = info_get(state, in.a)->step;
     if (stride != static_cast<int64_t>(state->esz) &&
         stride != -static_cast<int64_t>(state->esz)) {
@@ -4881,8 +5196,9 @@ void body_unroll(State *state)
                         reduction.accumulator_next = to[m];
                     break;
                 }
+        /* (what is carried may be a parameter itself: the lanes of a counter) */
         for (uint32_t k = 0; k < state->ncarry; k++)
-            for (uint32_t m = params; m < n; m++)
+            for (uint32_t m = 0; m < n; m++)
                 if (from[m] == first_lanes[k])
                     state->carry[k].lanes = to[m];
     }
@@ -5178,7 +5494,7 @@ bool terminator_redirect(State *state, uint32_t b, uint32_t old, uint32_t to,
     } else {
         return false;
     }
-    uint32_t v = insn_append(state, VIR_BLOCK_NONE, t.op, t.type, t.flags, t.a,
+    uint32_t v = insn_append(state, vir::BLOCK_NONE, t.op, t.type, t.flags, t.a,
                              t.b, t.c);
     if (!v)
         return false;
@@ -5214,8 +5530,8 @@ uint32_t rounds_choose(State *state)
          common::vspan(state->accesses.data(), state->access_count))
         stores += entry.store;
     if (state->sum_accumulators < MAX_ROUNDS || stores ||
-        sums != state->reduction_count || size > SHORT_LOOP ||
-        MAX_ROUNDS * sums > SUM_REGISTERS)
+        state->vector_bytes == 64 || sums != state->reduction_count ||
+        size > SHORT_LOOP || MAX_ROUNDS * sums > SUM_REGISTERS)
         return 2;
     return MAX_ROUNDS;
 }
@@ -5269,6 +5585,28 @@ bool strided_lanes_pay(State *state)
     return saved >= taken_apart;
 }
 
+/* whether the loop can be done on registers of more than 128 bits, as far as its shape says: each
+   vector is one load or store, and nothing takes its lanes apart */
+bool wide_loop_check(State *state)
+{
+    const vir::Function *f = state->f;
+    const auto element = static_cast<int64_t>(state->esz);
+    bool fits = !state->ncarry && !state->nfold && !state->gather_count;
+
+    for (const Access &access :
+         common::vspan(state->accesses.data(), state->access_count)) {
+        const Info *address = info_get(state, f->insns[access.insn].a);
+        fits = fits && address->kind != Kind::Scalar &&
+               (address->step == element || address->step == -element);
+    }
+    for (const Reduction &reduction :
+         common::vspan(state->reductions.data(), state->reduction_count))
+        fits = fits && f->insns[reduction.parameter].type != state->fty;
+    if (!fits)
+        wide_refuse(state);
+    return fits;
+}
+
 /* the loop headed by S->header (its blocks, P, the latch and the exit set): analysed and, when
    it can be, vectorized */
 bool loop_vectorize(State *state)
@@ -5292,7 +5630,7 @@ bool loop_vectorize(State *state)
         return vectorize_reject(state, "words: accesses of another width");
     if (state->lg == 0 && state->ctx->aligned_accesses)
         return vectorize_reject(state, "bytes at an address of any alignment");
-    if (state->rest && state->lg)
+    if (state->rest && state->lg && !state->wide_rest)
         return vectorize_reject(state, "the rest of a loop, and not of bytes");
     /* H's parameters */
     const vir::Block *h = &f->blocks[h_value];
@@ -5355,13 +5693,19 @@ bool loop_vectorize(State *state)
         return false;
     if (state->words && !words_check(state))
         return false;
-    if (!dependences_check(state) || !forwards_check(state))
+    if (state->vector_bytes > 16 && !wide_loop_check(state))
+        return false;
+    if (!dependences_check(state)) {
+        state->too_wide = true; /* (fewer rounds at once may be apart) */
+        return false;
+    }
+    if (!forwards_check(state))
         return false;
     records_find(state);
     if (!strided_lanes_pay(state))
         return vectorize_reject(
             state, "more work to take the lanes apart than they save");
-    if (state->rest && state->nchk)
+    if (state->rest && !state->wide_rest && state->nchk)
         return vectorize_reject(state,
                                 "the rest of a loop whose accesses may meet");
     ExitTest test{};
@@ -5375,7 +5719,7 @@ bool loop_vectorize(State *state)
 
     /* (the five blocks and every edge block a brif to a block with parameters makes, all
        indices of the per-block scratch: room for them before any is made) */
-    if (state->next_block + 32 > VIR_MAX_BLK)
+    if (state->next_block + 32 > vir::MAX_BLK)
         return vectorize_reject(state, "too many blocks");
 
     /* ---- build ---- */
@@ -5502,7 +5846,7 @@ bool byte_or_reduce(State *state)
         return false;
     uint32_t base = ptr.a;
     if (base >= state->value_count ||
-        (state->block_of[base] != VIR_BLOCK_NONE &&
+        (state->block_of[base] != vir::BLOCK_NONE &&
          state->in_loop[state->block_of[base]]))
         return false;
     /* Only the header test may execute on the final (empty) iteration.
@@ -5521,7 +5865,7 @@ bool byte_or_reduce(State *state)
                 return false;
         }
     }
-    if (state->block_of[load] == VIR_BLOCK_NONE ||
+    if (state->block_of[load] == vir::BLOCK_NONE ||
         !state->in_loop[state->block_of[load]])
         return false;
     /* (what replaces the loop takes its test's location) */
@@ -5643,7 +5987,7 @@ void loop_constants_pin(State *state, uint32_t pre)
             vir::Insn in = f->insns[q];
 
             if (in.op == vir::Op::Vsplat &&
-                state->block_of[in.a] == VIR_BLOCK_NONE) {
+                state->block_of[in.a] == vir::BLOCK_NONE) {
                 uint32_t operand = in.a, j = 0;
                 for (; j < splats; j++)
                     if (splat_from[j] == operand &&
@@ -5678,7 +6022,7 @@ void loop_constants_pin(State *state, uint32_t pre)
                     continue;
                 uint32_t *w = &(&f->insns[q].a)[k], v = *w, j = 0;
 
-                if (state->block_of[v] != VIR_BLOCK_NONE ||
+                if (state->block_of[v] != vir::BLOCK_NONE ||
                     !vir::constant_is_pinned(state->f, in, f->insns[v]))
                     continue;
                 for (j = 0; j < n && from[j] != v; j++)
@@ -5802,7 +6146,7 @@ void blocks_place(State *state)
     for (uint32_t b = 0; b < state->old_block_count; b++) {
         uint32_t first = state->loop_first[b];
 
-        if (first != VIR_BLOCK_NONE)
+        if (first != vir::BLOCK_NONE)
             for (uint32_t main = first; main < first + 5; main++) {
                 order[m++] = main;
                 for (uint32_t e = first + 5; e < state->loop_end[b]; e++)
@@ -5844,7 +6188,7 @@ void debug_values_cleared(State *state, uint32_t first_insn,
     uint32_t *variables = vectorize_arrays.variables;
     for (const auto &d : common::vspan(f->debug_values, f->debug_value_count))
         if (d.before < first_insn &&
-            state->block_of[d.before] != VIR_BLOCK_NONE &&
+            state->block_of[d.before] != vir::BLOCK_NONE &&
             state->in_loop[state->block_of[d.before]])
             variables[n++] = d.variable;
     std::sort(variables, variables + n,
@@ -5880,14 +6224,14 @@ bool staging_commit(State *state, uint32_t staged_first)
     for (uint32_t b = 0; b <= nb; b++)
         count[b] = 0;
     for (uint32_t v = staged_first; v < staged_end; v++)
-        if (state->block_of[v] != VIR_BLOCK_NONE)
+        if (state->block_of[v] != vir::BLOCK_NONE)
             count[state->block_of[v] + 1]++;
     for (uint32_t b = 1; b <= nb; b++)
         count[b] += count[b - 1];
     for (int phase = 0; phase < 3;
          phase++) /* parameters, the rest, the terminator */
         for (uint32_t v = staged_first; v < staged_end; v++)
-            if (state->block_of[v] != VIR_BLOCK_NONE &&
+            if (state->block_of[v] != vir::BLOCK_NONE &&
                 staged_phase(f->insns[v].op) == phase)
                 order[count[state->block_of[v]]++] = v;
     /* (count[b] is now where block b's run ends) */
@@ -5966,6 +6310,35 @@ struct StagingMark {
     }
 };
 
+/* the bytes of the registers that a loop is tried on first.  A wide loop's rest is up to two of its
+   registers less a lane: half the width does it in fewer trips than 128 bits */
+uint32_t vector_bytes_first(const State &state)
+{
+    uint32_t bytes = state.ctx->loop_vector_bytes;
+
+    if (!state.ctx->wide_operation || (state.rest && !state.wide_rest))
+        return 16;
+    if (state.rest)
+        bytes /= 2;
+    return std::max<uint32_t>(bytes, 16);
+}
+
+/* the loop on the widest registers that have what it needs */
+bool loop_vectorize_widest(State *state, const StagingMark &mark)
+{
+    state->vector_bytes = vector_bytes_first(*state);
+    for (;;) {
+        state->too_wide = false, state->why = nullptr;
+        if (loop_vectorize(state))
+            return true;
+        if (!state->too_wide || state->vector_bytes == 16 ||
+            state->out_of_memory)
+            return false;
+        mark.restore(state);
+        state->vector_bytes /= 2;
+    }
+}
+
 bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
 {
     const bool hoists = !ctx->no_hoist_loop_constants;
@@ -5997,12 +6370,12 @@ bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
     uint32_t *candidates = vectorize_arrays.candidates, nh = 0;
 
     for (uint32_t v = 0; v < f->insn_count; v++)
-        state.block_of[v] = VIR_BLOCK_NONE;
+        state.block_of[v] = vir::BLOCK_NONE;
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *k = &f->blocks[b];
 
         state.terminator_override[b] = 0;
-        state.loop_first[b] = VIR_BLOCK_NONE;
+        state.loop_first[b] = vir::BLOCK_NONE;
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++)
             state.block_of[i] = b;
         uint32_t t = vir::block_terminator(f, b);
@@ -6046,13 +6419,16 @@ bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
             loop_report(&state, h, "vectorized byte OR");
         } else {
             const StagingMark mark(state);
-            done = !ctx->no_vectorize && loop_vectorize(&state);
+            state.wide_rest =
+                rest && (f->blocks[h].flags & vir::VirBlockFlagWideRest);
+            done = !ctx->no_vectorize && loop_vectorize_widest(&state, mark);
             /* (what the 16-bit lanes refused: once more on 32-bit ones) */
             if (!done && !ctx->no_vectorize && !rest &&
                 ctx->x86_operator_code) {
                 const char *refused = state.why;
                 mark.restore(&state);
                 state.why = nullptr, state.words = true;
+                state.vector_bytes = 16;
                 done = loop_vectorize(&state);
                 state.words = false;
                 if (!done)
@@ -6066,6 +6442,10 @@ bool loops_vectorize(vir::Function *f, vir::PassContext *ctx, bool rest)
             if (done) {
                 debug_values_cleared(&state, mark.insns, mark.blocks);
                 f->blocks[h].flags |= vir::VirBlockFlagShort;
+                f->blocks[h].flags &=
+                    static_cast<uint16_t>(~uint32_t{vir::VirBlockFlagWideRest});
+                if (state.vector_bytes > 16)
+                    f->blocks[h].flags |= vir::VirBlockFlagWideRest;
             }
             if (!ctx->no_vectorize) {
                 if (done) {

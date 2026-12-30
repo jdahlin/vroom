@@ -10,11 +10,20 @@
  * values, enough for the other variants: Option<&T>, Option<bool>
  * (core's Option documentation, "Representation").
  */
+module;
+
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <stddef.h>
+#include <stdint.h>
 
-#include "common/bytes.h"
-#include "program.h"
+module rust;
+
+import :internal;
+import :check;
+
+extern "C++" {
 
 namespace rust
 {
@@ -143,7 +152,7 @@ Program::Placed Program::place_fields(OwnedArray<FieldLayout> &fields,
     return second;
 }
 
-constexpr uint32_t widest_tag = 16;
+static constexpr uint32_t widest_tag = 16;
 
 /* the tag where no field is before first_align: it takes that room (of 16 bytes
    the first half) */
@@ -1137,3 +1146,5 @@ uint64_t Program::offset_of(const FieldOffset &e, const Environment &in,
 }
 
 } // namespace rust
+
+} // extern "C++"

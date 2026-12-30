@@ -12,7 +12,15 @@
  *         ( expression-list_opt )
  *         braced-init-list
  */
-#include "../../cplusplus-internal.h"
+module;
+
+#include <stddef.h>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -176,3 +184,5 @@ NodeIndex Parser::new_declarator()
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

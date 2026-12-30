@@ -1,6 +1,6 @@
 // aggregate-copy: a record copied from a slot whose bytes are known is not
 // copied: the zero fill and the field are written where the copy goes, and both
-// slots go.  (Of more than 64 bytes: slot-copies takes a smaller one by its fields.)
+// slots go.  (Of more than 64 bytes: promotion takes a smaller one by its fields.)
 // ROW: aggregate-copy
 // AFTER: promote-again
 // CHECK-NOT: foo: memcpy

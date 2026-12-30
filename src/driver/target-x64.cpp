@@ -11,10 +11,19 @@
  * clang, except -msse4 and -msse4.2 which clang only calls unused.  Called once per job, after the
  * option loop and before anything reads the feature fields.
  */
+module;
+
+#include <string_view>
 #include <array>
-#include "driver-internal.h"
-#include "port/x86native.h"
-#include "port/fd.h"
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+module driver;
+
+import :internal;
+
+extern "C++" {
 
 namespace driver
 {
@@ -52,8 +61,7 @@ static const char *target_features_parse(int argc, char **argv,
             i++;
             continue;
         }
-        /* -mprefer-vector-width=N: a tuning hint (clang: the vectorizer's width), no feature;
-           Skia's SkOpts_ml4.cpp with -march=x86-64-v4 */
+        /* -mprefer-vector-width=N: the vectorizer's width, no feature (tuning_find) */
         if (!strncmp(a, "-mprefer-vector-width=", 22))
             continue;
         /* These driver switches control generated entry/return sequences. */
@@ -162,7 +170,7 @@ static const char *target_features_parse(int argc, char **argv,
 
 /* the CPU to tune for: the last -mtune= (`native`: this host's), else the -march= CPU, whose
    names target_features_parse has checked */
-static x64::Tuning tuning_find(int argc, char **argv, const char *cpu)
+static x64::Tuning cpu_tuning_find(int argc, char **argv, const char *cpu)
 {
     for (int i = 1; i < argc; i++)
         if (!strncmp(argv[i], "-mtune=", 7))
@@ -176,8 +184,29 @@ static x64::Tuning tuning_find(int argc, char **argv, const char *cpu)
     return x64::tuning_of(cpu);
 }
 
+/* ... with the vectorizer's width as the last -mprefer-vector-width= has it (`none`: any) */
+static x64::Tuning tuning_find(int argc, char **argv, const char *cpu)
+{
+    constexpr std::string_view option = "-mprefer-vector-width=";
+    x64::Tuning tuning = cpu_tuning_find(argc, argv, cpu);
+
+    for (int i = 1; i < argc; i++) {
+        const std::string_view argument = argv[i];
+        if (!argument.starts_with(option))
+            continue;
+        const std::string_view width = argument.substr(option.size());
+        if (width == "128")
+            tuning.loop_vector_bytes = 16;
+        else if (width == "256")
+            tuning.loop_vector_bytes = 32;
+        else if (width == "512" || width == "none")
+            tuning.loop_vector_bytes = 64;
+    }
+    return tuning;
+}
+
 /* 0 to go on; 1: the job ends (status and message set) */
-VPRIV int target_features_check(driver::Job *job, int argc, char **argv)
+int target_features_check(driver::Job *job, int argc, char **argv)
 {
     if (job->target_wasm)
         return driver::target_wasm_features_check(job, argc, argv);
@@ -251,3 +280,5 @@ VPRIV int target_features_check(driver::Job *job, int argc, char **argv)
 }
 
 } // namespace driver
+
+} // extern "C++"

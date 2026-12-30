@@ -1,8 +1,18 @@
 /*
  * cpp-attribute.cpp: __has_cpp_attribute's values ([cpp.cond]/6).
  */
-#include "../../cplusplus-internal.h"
-#include "frontend/cplusplus/print.h"
+module;
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <string_view>
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -70,3 +80,5 @@ int64_t cpp_attribute_value(const ImplementationDefinedBehavior &b,
 }
 
 } // namespace cplusplus
+
+} // extern "C++"

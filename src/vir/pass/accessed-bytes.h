@@ -110,7 +110,7 @@ inline Address address_split(const vir::Function *f, uint32_t v)
                    in.type == vir::Type::I64 &&
                    f->insns[in.a].type == vir::Type::I32 &&
                    (in.flags & vir::VirInsnFlagMs) &&
-                   VIR_INSN_FLAG_WIDTH_LOG2(in.flags) == 2) {
+                   vir::insn_width_log2(in.flags) == 2) {
             address.extension = 1;
         } else {
             break;

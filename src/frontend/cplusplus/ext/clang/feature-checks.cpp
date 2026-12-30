@@ -24,20 +24,21 @@
  * presumed file name without its directory).  As [cpp.cond]/7 says of
  * __has_include, #ifdef sees each as a defined macro.
  */
+module;
+
 #include <algorithm>
 #include <array>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include <string_view>
-#include <stdio.h>
-
-#include "arch/x64/x86-builtins.h"
-#include "../../cplusplus-internal.h"
 #include "feature-checks.h"
-#include "frontend/cplusplus/c-builtin-fold.h"
-#include "frontend/cplusplus/c-front-end.h"
-#include "frontend/cplusplus/print.h"
-#include "frontend/cplusplus/compile.h"
-#include "frontend/sema2-x86-builtins.h"
-#include "frontend/wasm-builtins.h"
+
+module cplusplus;
+
+import :internal;
+
+extern "C++" {
 
 namespace cplusplus
 {
@@ -238,9 +239,9 @@ static bool x86_builtin_is_implemented(const char *name, size_t length)
 {
     std::string_view asked(name, length);
     return std::ranges::any_of(
-        sema2::x86_builtin_table,
+        sema::x86_builtin_table,
         [&](std::string_view spelling) { return spelling == asked; },
-        &sema2::BuiltinDescriptor::spelling);
+        &sema::BuiltinDescriptor::spelling);
 }
 
 /* <arm_acle.h>'s functions that clang has as library builtins, on arm only */
@@ -463,3 +464,5 @@ void cplusplus_feature_checks(pp::Opts *o, bool gnu,
     o->cxx_dialect = dialect;
     o->cxx_feature = cplusplus::preprocessor_feature;
 }
+
+} // extern "C++"
