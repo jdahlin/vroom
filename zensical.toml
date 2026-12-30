@@ -16,10 +16,6 @@ extra_css = ["manual/assets/vroom.css", "manual/assets/diagrams.css"]
 exclude_docs = """
 /*
 !/index.md
-!/BUILDING.md
-!/OPTIMIZATION.md
-!/STATUS.md
-!/STANDARDS.md
 !/diag/
 /diag/README.md
 !/manual/
@@ -166,7 +162,6 @@ nav = [
       ] },
     ] },
     { "How far options are supported" = "manual/option-support.md" },
-    { "Optimization" = "OPTIMIZATION.md" },
     { "Optimization passes" = [
       { "All passes" = "manual/passes.md" },
       { "Memory" = [
@@ -465,6 +460,13 @@ nav = [
   ] },
   { "How it works" = [
     { "From source to program" = "manual/architecture.md" },
+    { "What vroom shares with clang and GCC" = "manual/compared-with-clang.md" },
+    { "Optimization" = [
+      { "How v++ optimizes" = "manual/optimization/index.md" },
+      { "Functions and calls" = "manual/optimization/functions.md" },
+      { "Variables and memory" = "manual/optimization/memory.md" },
+      { "Loops" = "manual/optimization/loops.md" },
+    ] },
     { "The VIR format" = [
       { "VIR" = "manual/vir/index.md" },
       { "Structure of a file" = "manual/vir/structure.md" },
@@ -495,9 +497,12 @@ nav = [
     ] },
   ] },
   { "Working on vroom" = [
-    { "Building and testing" = "BUILDING.md" },
-    { "What is implemented" = "STATUS.md" },
-    { "Specifications vroom follows" = "STANDARDS.md" },
+    { "Overview" = "manual/development/index.md" },
+    { "Build vroom" = "manual/development/building.md" },
+    { "Run the tests" = "manual/development/testing.md" },
+    { "Write a test" = "manual/development/writing-tests.md" },
+    { "The source tree" = "manual/development/source.md" },
+    { "Specifications" = "manual/development/specifications.md" },
   ] },
 ]
 
