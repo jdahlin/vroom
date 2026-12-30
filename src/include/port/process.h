@@ -16,6 +16,7 @@
  *   process_kill(&child)            end it (and process_wait it)
  *   process_executable(out, cap)    the running program's own path (separators
  *                                   "/"): its length, -1 if unknown
+ *   process_environment()           "NAME=value" each, then a null
  *   host_machine(&machine)          the CPU and OS names the tools use
  */
 #ifndef VCC_PORT_PROCESS_H

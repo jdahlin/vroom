@@ -32,6 +32,7 @@ struct Shape {
     void (*write)(FILE *f, int n) = nullptr;
     /* compiled to an object: its cost is of the symbols */
     bool emitted = false;
+    const char *target = "--target=x86_64-linux-gnu";
     /* compiled to an object at -O2 -g: its cost is of the variables' locations */
     bool debug = false;
 };
@@ -374,7 +375,7 @@ void live_variables(FILE *f, int n)
     fputs("    return s;\n}\n", f);
 }
 
-constexpr std::array<Shape, 27> shapes = {{
+constexpr std::array<Shape, 28> shapes = {{
     {.name = "nested-braces", .size = 5, .most = 8, .write = nested_braces},
     {.name = "throwing-construction",
      .size = 5,
@@ -394,6 +395,11 @@ constexpr std::array<Shape, 27> shapes = {{
      .size = 5,
      .most = 32,
      .write = virtual_overriders},
+    {.name = "virtual-overriders-msvc",
+     .size = 5,
+     .most = 32,
+     .write = virtual_overriders,
+     .target = "--target=x86_64-pc-windows-msvc"},
     {.name = "using-declarations",
      .size = 150,
      .most = 32,
@@ -509,10 +515,11 @@ Cost cost_of(const Shape &shape, int n, const char *directory)
     const char *output = "-fsyntax-only";
     if (shape.emitted || shape.debug)
         output = "-c";
-    std::array<char *, 7> argv = {text_dup("-std=c++20"),
+    std::array<char *, 8> argv = {text_dup("-std=c++20"),
                                   text_dup(output),
                                   text_dup("-ftemplate-depth=1000"),
                                   text_dup("-w"),
+                                  text_dup(shape.target),
                                   file,
                                   text_dup("-O2"),
                                   text_dup("-g")};

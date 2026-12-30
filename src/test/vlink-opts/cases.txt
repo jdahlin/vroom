@@ -127,3 +127,16 @@ dyn-as-needed-library-twice|dyn|-pie dyn/start.o --as-needed dyn/lib.so --no-as-
 emit-relocs|rela|--emit-relocs er1.o er2.o
 q|rela|-q --gc-sections er1.o er2.o
 emit-relocs-a64|rela|--emit-relocs a.o x.o
+wrap-objects|rela|--emit-relocs --wrap=foo wrap/start.o wrap/def.o wrap/wrap.o wrap/real.o
+wrap-archives|rela|--emit-relocs --wrap foo wrap/start.o wrap/libdef.a wrap/libwrap.a
+wrap-only|rela|--emit-relocs -wrap=foo wrap/start.o wrap/wraponly.o
+wrap-relocatable|nm|-r --wrap=foo wrap/start.o wrap/def.o wrap/wrap.o
+wrap-relocatable-undefined|nm|-r --wrap=foo wrap/start.o wrap/wraponly.o
+wrap-undefined|err|--wrap=foo wrap/start.o wrap/def.o
+wrap-exported|dyn|-pie -E --wrap=foo wrap/start.o wrap/def.o wrap/wrap.o
+format-binary|nm|-r -m elf_x86_64 -b binary wrap/a-file.txt
+format-binary-then-elf|nm|-r -m elf_x86_64 --format=binary wrap/a-file.txt --format=elf wrap/start.o
+format-binary-exported|dyn|-pie -E -b binary wrap/a-file.txt -b elf wrap/start.o wrap/def.o
+format-binary-image|img|a.o x.o -b binary inner.rsp
+format-binary-no-machine|err|-r -b binary wrap/a-file.txt
+format-unknown|err|-r -b text wrap/a-file.txt

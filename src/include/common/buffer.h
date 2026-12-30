@@ -43,6 +43,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string_view>
 
 #include <type_traits>
 
@@ -165,6 +166,11 @@ inline VNONNULL(1) bool buffer_append(common::Buffer *b, const void *s,
 }
 
 /* the bytes of a value, in the host's order */
+inline VNONNULL(1) bool buffer_append(common::Buffer *b, std::string_view text)
+{
+    return common::buffer_append(b, text.data(), text.size());
+}
+
 template <typename T>
 inline bool buffer_value_append(common::Buffer *b, const T &value)
 {

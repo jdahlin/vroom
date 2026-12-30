@@ -613,12 +613,6 @@ static void vcc_record_render(diag::Engine *engine, common::Buffer *b,
 
 void pending_text_flush(diag::Engine *engine)
 {
-    int fd = 0;
-    if (engine->options->errfd) {
-        fd = engine->options->errfd;
-    } else {
-        fd = 2;
-    }
     diag::Record *d = engine->pending_text;
     common::Buffer b = {.p = nullptr};
 
@@ -626,8 +620,7 @@ void pending_text_flush(diag::Engine *engine)
         return;
     engine->pending_text = nullptr;
     vcc_record_render(engine, &b, d);
-    (void)port::file_write_all(fd, b.p, b.n);
-    free(b.p);
+    diag::text_write(engine, &b);
 }
 
 /* d and its notes as the text output prints them, for JSON's "rendered" (nothing is

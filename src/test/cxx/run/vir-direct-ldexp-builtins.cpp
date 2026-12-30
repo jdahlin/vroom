@@ -1,6 +1,5 @@
 // [ext:clang_builtin_functions] __builtin_ldexp and __builtin_frexp of every
 // width are calls of the C library's functions
-//% flags -fvir-cxx=only
 /* (the test program's own libm: the runtime has none) */
 #define LIBRARY(name, type)                                                     \
     extern "C" type ldexp##name(type x, int e)                                  \

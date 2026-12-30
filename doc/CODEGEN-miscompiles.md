@@ -70,6 +70,17 @@ Template:
 
 ## Entries
 
+### 2026-12-30 `musttail` behind an `if` is an ordinary call: C
+- **Symptom**: `if (!n) __attribute__((musttail)) return g(1);` compiled to a call and a return, at every level and target, without
+  a word.  A long chain of them overflows the stack.
+- **Reduced**: the line above.  With braces around the statement, as `[[clang::musttail]]`, or as C++ it was a jump.
+- **Root cause**: a statement's attributes are read in four places; the one for a statement that is not in a block's list read
+  `__attribute__` and did not pass `musttail` on.
+- **Why nothing caught it**: `vcc/musttail` has the statement, on a path that each chain takes once.
+- **Fix and test**: `statement_parse` notes it.  `vcc/musttail-stack-guard` and `asm-shape/a64-musttail-stack-guard` fail without it.
+- **Class**: an attribute that is accepted and dropped.
+- **Structure**: one function that reads a statement's attributes and says what they mean, for all the places.
+
 ### 2026-12-30 A pure function's call is deleted though it makes the result object: Windows' ABI
 - **Symptom**: `cxx/run/pure-function-objects-in-memory` returned 1 on arm64 Windows at `-O1`: the object a function declared
   `pure` returns was never made.  On x64 Windows the same for a member function.

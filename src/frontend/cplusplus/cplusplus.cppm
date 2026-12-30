@@ -2,6 +2,7 @@
    and the programs (doc/PLAN-modules.md, MO9) */
 module;
 
+#include <optional>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -41,6 +42,8 @@ module;
 #include "common/asan.h"
 #include "common/attributes.h"
 #include "common/fail.h"
+#include "common/message.h"
+#include "diag/warning-choice.h"
 #include "common/hash-table.h"
 #include "common/stable-array.h"
 #include "common/span.h"

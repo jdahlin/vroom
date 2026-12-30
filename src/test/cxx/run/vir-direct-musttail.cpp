@@ -1,6 +1,5 @@
 // The direct builder's musttail returns: recursion deep enough to overflow
 // the stack unless every call is a jump.
-//% flags -fvir-cxx=only
 extern "C" int printf(const char *, ...);
 
 long count(long n, long total)

@@ -28,8 +28,10 @@
 #include <stdint.h>
 
 #include <array>
+#include <type_traits>
 
 #include "frontend/pp/pp.h"
+#include "frontend/vector-conversions.h"
 #include "arch/x64/tuning.h"
 #include "arch/x64/x86features.h"
 #include "common/span.h"
@@ -692,13 +694,16 @@ struct Buffer;
 } // namespace common
 namespace cc
 {
-struct
-    Options { /* fields before outfd: parse options, all in the decl cache key */
+/* What the parse depends on: the declaration cache's key, which is made of these
+   bytes.  So no hole is between two fields (the ones named hole_ fill them):
+   what a hole holds nobody says, and equal options would differ */
+struct ParseOptions {
     int target; /* PP_LINUX_AARCH64 / PP_DARWIN / PP_LINUX_X86_64 / PP_WIN64 */
     int microsoft_abi; /* Microsoft x64 environment, distinct from MinGW */
     int unsigned_char;
     int emscripten; /* a wasm target whose OS is emscripten (long double is 8-byte aligned) */
     uint32_t wasm_features; /* wasm::Feature bits (arch/wasm/features.h) */
+    int hole_before_object;
     /* a wasm target's -c: where the code generator leaves the object's bytes
        (malloc'ed; the driver writes and frees them) */
     uint8_t **wasm_object;
@@ -709,6 +714,8 @@ struct
     int frame_size_limited; /* -Wframe-larger-than=N: a frame over frame_size_limit bytes is warned of */
     uint64_t frame_size_limit;
     int trap_array_bounds; /* -fsanitize=array-bounds -fsanitize-trap=array-bounds */
+    frontend::VectorConversions
+        vector_conversions; /* -flax-vector-conversions= */
     int short_wchar; /* -fshort-wchar (always on for Windows: wchar_t is unsigned short) */
     int ms_bitfields; /* -mms-bitfields (the default for Windows): records without gcc_struct get the MS layout */
     int std;          /* -std=: 89, 99, 11, 17, 23 (0: gnu17) */
@@ -727,22 +734,25 @@ struct
     int fast_math; /* full fast-math permits finite, unsigned-zero root transforms */
     /* -frounding-math, -ftrapping-math: the rounding mode may be another one, or the
        exceptions raised are looked at */
-    bool fp_environment;
+    int fp_environment;
     int no_math_errno;  /* -fno-math-errno: sqrt of a negative sets no errno */
     int no_fp_contract; /* -ffp-contract=off: a * b + c is two operations (default on, as clang: fused within an expression) */
     int no_jump_tables; /* -fno-jump-tables: switches are compare trees */
     int no_builtin; /* -ffreestanding / -fno-builtin: abs() etc. are plain calls */
+    int implicit_fn; /* implicit function declarations allowed (... implicit-function-declaration) */
     uint64_t
         disabled_builtins[cc::CcDisabledBuiltinWords]; /* -fno-builtin-NAME */
-    int implicit_fn; /* implicit function declarations allowed (... implicit-function-declaration) */
     int c2y; /* C2y additions, with the C23 keyword set */
     int strict_std; /* -std=cNN (not gnuNN): clang's GNU-only library functions are not known */
     int conv_warn; /* -Wno-error= (or -Wno-) of: 1 int-conversion, 2 incompatible-pointer-types,
 				   4 incompatible-function-pointer-types: a warning, not an error */
     int dump_layouts; /* append static_assert checks for clang to verify */
-    /* Before outfd so declaration-cache identity includes the frame policy. */
     int omit_frame_pointer; /* x86: permit frame-free leaf omission; explicit flags win */
     int sibling_calls; /* 0: optimization-level default, 1: explicit enable, -1: explicit disable */
+};
+static_assert(std::has_unique_object_representations_v<cc::ParseOptions>);
+
+struct Options : cc::ParseOptions {
     int outfd;
     int lint; /* v++ --lint: the style checks (frontend/c/naming-lint.cpp); not in the decl cache key */
     int emit; /* generate code (codegen/): 1 = assembly text to outfd, 2 = object into obj */
@@ -753,6 +763,7 @@ struct
         optimize; /* what the level and the -f options turn on (CC_OPTIMIZATIONS) */
     cc::VirAids vir_aid; /* -fvir-*: the developer's aids */
     int wrapv; /* -fwrapv, -fno-strict-overflow: signed overflow wraps (VIR sets no nsw) */
+    int pointers_wrap; /* -fwrapv-pointer, -fwrapv: so does an address */
     /* a loop whose condition is not constant may be taken to end (C11, C++; -f[no-]finite-loops) */
     int finite_loops;
     int sections; /* 1 -ffunction-sections, 2 -fdata-sections (ELF) */

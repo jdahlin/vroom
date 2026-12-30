@@ -234,20 +234,13 @@ static void json_record_append(diag::Engine *engine, common::Buffer *b,
 /* write the pending JSON record */
 void json_record_flush(diag::Engine *engine)
 {
-    int fd = 0;
-    if (engine->options->errfd) {
-        fd = engine->options->errfd;
-    } else {
-        fd = 2;
-    }
     common::Buffer b = {.p = nullptr};
 
     if (!engine->pending_structured)
         return;
     json_record_append(engine, &b, engine->pending_structured, true);
     common::buffer_string_append(&b, "\n");
-    (void)port::file_write_all(fd, b.p, b.n);
-    free(b.p);
+    diag::text_write(engine, &b);
     engine->pending_structured = nullptr;
 }
 

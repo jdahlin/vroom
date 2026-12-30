@@ -88,7 +88,8 @@ void source_color_switch(common::Buffer *b, const uint8_t *color,
 /* ---------------- records ---------------- */
 
 int level_from_name(const char *what);
-void record_note_append(Record *d, Record *k);
+/* text to where the diagnostics go; frees it */
+void text_write(const Engine *engine, common::Buffer *text);
 void report_site_text(common::Buffer *b, const void *pc);
 
 /* ---------------- text styles ---------------- */

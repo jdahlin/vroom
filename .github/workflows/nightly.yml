@@ -92,7 +92,7 @@ jobs:
         run: |
           name=vcc-linux-${{ matrix.cpu }}
           cmake --install build/cmake/vcc --prefix "$PWD/build/$name"
-          for f in v++ vlink vasm; do cmp build/linux/src/$f build/$name/bin/$f; done
+          for f in v++ vcc vlink vasm; do cmp build/linux/src/$f build/$name/bin/$f; done
           tar -C build --owner=0 --group=0 -cJf build/$name.tar.xz $name
           ls -l build/$name.tar.xz
       - uses: actions/upload-artifact@v7
@@ -145,9 +145,10 @@ jobs:
           }
           EOF
           for f in hello.c hello.cpp; do
-            /opt/moved/bin/v++ -O2 -c $f -o hello.o
+            case $f in *.c) compiler=vcc ;; *) compiler=v++ ;; esac
+            /opt/moved/bin/$compiler -O2 -c $f -o hello.o
             g++ hello.o -o hello && ./hello
-            /opt/moved/bin/v++ -O2 $f -o hello && ./hello
+            /opt/moved/bin/$compiler -O2 $f -o hello && ./hello
           done
 
   # src/ci-tests.cmake holds the commands.  Locally: cd src && cmake --workflow --preset nightly
@@ -484,7 +485,7 @@ jobs:
           cat > notes.md <<EOF
           Built from $GITHUB_SHA, after [this run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) passed. Replaced every night that passes.
 
-          Needs glibc 2.41 or newer (Debian 13), and the system's libc and GCC C++ library headers. Unpack anywhere and run \`bin/v++\`. On arm64 Linux it links programs, not shared libraries yet.
+          Needs glibc 2.41 or newer (Debian 13), and the system's libc and GCC C++ library headers. Unpack anywhere and run \`bin/vcc\` or \`bin/v++\`. On arm64 Linux it links programs, not shared libraries yet.
           EOF
           title="Nightly $(date -u +%F) (${GITHUB_SHA%"${GITHUB_SHA#??????????}"})"
           if gh release view nightly > /dev/null 2>&1; then

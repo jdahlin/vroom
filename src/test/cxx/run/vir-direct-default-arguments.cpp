@@ -1,4 +1,3 @@
-//% flags -fvir-cxx=only
 /* [dcl.fct.default]: a default argument outside any aggregate, which the
    direct VIR builder took for a default member initializer; and an
    aggregate's default member initializer using `this` */

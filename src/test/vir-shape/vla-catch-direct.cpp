@@ -3,7 +3,7 @@
 // block's normal end does.
 // ROW: none
 // TARGETS: x64 a64
-// FLAGS: -fvir-cxx=only -fexceptions
+// FLAGS: -fexceptions
 // COUNT: _Z7handledi: stackrestore: 2
 void use(char *);
 void handled(int n)

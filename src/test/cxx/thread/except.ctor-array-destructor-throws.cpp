@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=only -fvir-verify */
+/* cxx-run-vflags: -fvir-verify */
 /* [except.ctor]/3: when an element's destructor throws, the elements before
    it are destroyed, and the objects made before the array; an array of
    static storage with such elements is destroyed without throwing here */

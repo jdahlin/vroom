@@ -1,4 +1,3 @@
-//% flags -fvir-cxx=only
 // [ext:clang_builtin_functions] a builtin of a fixed type converts its
 // arguments to that type.
 extern "C" int printf(const char *, ...);

@@ -18,7 +18,8 @@
       "inherits": "vcc",
       "displayName": "vbuild with ThinLTO: the compiler inside it inlines across files",
       "cacheVariables": {
-        "VCC_LTO": "-flto=thin"
+        "VCC_LTO": "-flto=thin",
+        "VCC_VBUILD": "ON"
       }
     },
     {

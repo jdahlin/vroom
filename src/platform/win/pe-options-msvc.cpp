@@ -116,6 +116,8 @@ static const char *pe_msvc_lookup(const char *name)
    vcvars would set them: port/msvc-toolchain.h) */
 static void pe_msvc_env_read()
 {
+    if (pe_host)
+        return; /* (who has the job says where the libraries are) */
     const char *lib = getenv("LIB");
     if (!lib || !*lib) {
         static port::MsvcPaths found;
