@@ -1514,7 +1514,8 @@ class SiteConstants
             if (in.op != vir::Op::Param || in.a == vir::GROUP_RESULT ||
                 group_in_memory(f, call, in.a) ||
                 !vir::alias::signed_constant(
-                    f, argument_of(f, call, in.a, in.b), &value))
+                    f, parked_value(f, argument_of(f, call, in.a, in.b)),
+                    &value))
                 continue;
             if (!known) {
                 known = static_cast<uint8_t *>(calloc(g->insn_count, 1));
@@ -1545,6 +1546,26 @@ class SiteConstants
     }
 
   private:
+    /* What v, an argument, was stored as: C's walker parks each argument in a slot until the call, and the
+       caller is not optimized yet.  Read for an estimate alone, so nothing is asked of what is between */
+    static uint32_t parked_value(const vir::Function *f, uint32_t v)
+    {
+        constexpr uint32_t DISTANCE_MAX = 64;
+        const vir::Insn &load = f->insns[v];
+        if (load.op != vir::Op::Load ||
+            f->insns[load.a].op != vir::Op::Slotaddr)
+            return v;
+        const uint32_t end =
+            std::max(f->constant_count, v - std::min(v, DISTANCE_MAX));
+        for (uint32_t i = v; i-- > end;) {
+            const vir::Insn &in = f->insns[i];
+            if (in.op == vir::Op::Store && in.a == load.a &&
+                vir::insn_width_log2(in.flags) ==
+                    vir::insn_width_log2(load.flags))
+                return in.b;
+        }
+        return v;
+    }
     bool constant(uint32_t v, int64_t *value) const
     {
         if (!known[v])
@@ -1671,9 +1692,18 @@ void unwinds_resume(vir::Function *f)
     }
 }
 
+/* what the places of f's slots are moved by a multiple of: each slot stays as aligned as it was */
+static uint64_t places_align(const vir::Function *f)
+{
+    uint64_t align = 64;
+    for (uint32_t k = 0; k < f->slot_count; k++)
+        common::keep_max(align, uint64_t{f->slot[k].align});
+    return align;
+}
+
 void slot_places_share(vir::Function *f)
 {
-    constexpr uint64_t place_align = 64;
+    const uint64_t place_align = places_align(f);
     int64_t lowest = 0;
     for (uint32_t k = 0; k < f->slot_count; k++)
         if (f->slot[k].hint != INT64_MIN)
@@ -1688,7 +1718,7 @@ void slot_places_share(vir::Function *f)
 
 void slot_places_pack(vir::Function *f)
 {
-    constexpr uint32_t place_align = 64;
+    const auto place_align = static_cast<int64_t>(places_align(f));
     common::Owned<common::vector<uint32_t>> placed;
     common::Owned<common::vector<uint8_t>> used;
     used.resize(f->slot_count);
@@ -1717,7 +1747,8 @@ void slot_places_pack(vir::Function *f)
         if (hint >= end) { /* overlaps none before it */
             /* (at the same distance from an aligned address) */
             const auto start = static_cast<int64_t>(
-                valign_up(static_cast<uint64_t>(new_end), place_align));
+                valign_up(static_cast<uint64_t>(new_end),
+                          static_cast<uint64_t>(place_align)));
             moved = start + hint % place_align - hint;
         }
         slot.hint = hint + moved;

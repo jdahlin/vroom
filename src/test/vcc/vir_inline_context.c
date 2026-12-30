@@ -1,4 +1,5 @@
-/* Constant-specialized copies, ignored arguments, and nested once-only cost. */
+/* A constant argument that leaves little of the callee has it inlined, one that leaves most does not (as clang);
+   ignored arguments, and nested once-only cost. */
 #define NI __attribute__((noinline))
 static unsigned long single_use(unsigned long x) {
  x=(x*33)^(x>>3)^91UL;

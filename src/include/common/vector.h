@@ -153,8 +153,7 @@ template <typename T, typename Allocator = HeapAllocator> class vector
     {
         auto n = static_cast<size_t>(range.end() - range.begin());
         if (n)
-            memcpy(static_cast<void *>(extend(n)), range.begin(),
-                   n * sizeof(T));
+            memcpy(static_cast<void *>(extend(n)), range.data(), n * sizeof(T));
     }
     /* value before the element at `at`; it may not be an element of this vector */
     iterator insert(const_iterator at, const T &value)

@@ -1,4 +1,3 @@
-/*% xfail stage=signal why=__builtin_setjmp around a variable that is not volatile: clang aborts too when it optimizes */
 /* { dg-do run } */
 /* { dg-options "-O" } */
 /* { dg-require-effective-target indirect_jumps } */

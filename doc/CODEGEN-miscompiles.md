@@ -70,6 +70,17 @@ Template:
 
 ## Entries
 
+### 2026-12-30 A local aligned past 64 bytes is not, on WebAssembly
+- **Symptom**: `_Alignas(128)` and more on a C local, or a record parameter in memory: its address was only a multiple of 64.
+  Seen on wasm32, `-O1` and up.  Never on main: it came with C's functions inlined on VIR.
+- **Reduced**: `test/vcc/align_local.c`, `test/vcc/vir_overaligned_memory_arg.c`; found by CI's wasm job.
+- **Root cause**: `slot_places_share` and `slot_places_pack` move the places of a saved function's slots by a multiple of 64,
+  taken as the most any slot is aligned to.  The frame's layout trusts a place to be a multiple of the slot's alignment.
+- **Why nothing caught it**: the tests run on x86-64 and passed; the wasm run tests need a sysroot that only CI has.
+- **Fix and test**: the multiple is the largest alignment of the function's slots.  Both tests failed in CI without it.
+- **Class**: a constant that stands for the largest of something nobody asked about.
+- **Structure**: the layout checks that a place is a multiple of the alignment, and says so where it is not.
+
 ### 2026-12-29 A vector loop that carries its counter starts each trip from the wrong round
 - **Symptom**: `d[i] = before; before = i;` stored 3 where 7 belongs, once every eight elements.  `-O2` and up, every target
   whose loops hold two vectors a trip.
