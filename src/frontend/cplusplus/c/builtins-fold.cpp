@@ -17,21 +17,21 @@ namespace cc
 static int builtin_classify_type(Context *c, AstQualifiedType t)
 {
     switch (type_kind(c, t)) {
-    case AstTypeVoid:
+    case AstTypeKind::Void:
         return 0;
-    case AstTypeBool:
+    case AstTypeKind::Bool:
         return 4;
-    case AstTypeEnum:
+    case AstTypeKind::Enum:
         return 3;
-    case AstTypePointer:
+    case AstTypeKind::Pointer:
         return 5;
-    case AstTypeStruct:
+    case AstTypeKind::Struct:
         return 12;
-    case AstTypeUnion:
+    case AstTypeKind::Union:
         return 13;
-    case AstTypeArray:
+    case AstTypeKind::Array:
         return 5;
-    case AstTypeFunction:
+    case AstTypeKind::Function:
         return 5;
     default:
         if (type_is_float(c, t))
@@ -223,11 +223,11 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         const char *text = c->strs[node_at(c, n)->a].s;
         /* (the payload's bits: a long double that is a double has double's) */
         int p = 112;
-        if (type_kind(c, x->ty) == AstTypeFloat16)
+        if (type_kind(c, x->ty) == AstTypeKind::Float16)
             p = 10;
-        else if (type_kind(c, x->ty) == AstTypeFloat)
+        else if (type_kind(c, x->ty) == AstTypeKind::Float)
             p = 23;
-        else if (type_kind(c, x->ty) == AstTypeDouble ||
+        else if (type_kind(c, x->ty) == AstTypeKind::Double ||
                  c->o->target == pp::PpDarwin || c->o->microsoft_abi)
             p = 52;
         else if (target_is_x86_64(c))
@@ -250,14 +250,16 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
             return false;
         U128 q = a.ld ? a.q : common::softfloat_of_double(a.f);
         unsigned exponent = static_cast<unsigned>(q >> 112) & 0x7fff;
-        int kind = type_kind(c, node_at(c, arg[0])->ty);
+        AstTypeKind kind = type_kind(c, node_at(c, arg[0])->ty);
         unsigned minimum = 0;
-        if (kind == AstTypeFloat16) {
+        if (kind == AstTypeKind::Float16) {
             minimum = static_cast<unsigned int>(16383 - 14);
-        } else if (kind == AstTypeFloat || kind == AstTypeBfloat16) {
+        } else if (kind == AstTypeKind::Float ||
+                   kind == AstTypeKind::Bfloat16) {
             minimum = static_cast<unsigned int>(16383 - 126);
-        } else if (kind == AstTypeDouble || c->o->target == pp::PpDarwin ||
-                   (c->o->microsoft_abi && kind != AstTypeFloat128)) {
+        } else if (kind == AstTypeKind::Double ||
+                   c->o->target == pp::PpDarwin ||
+                   (c->o->microsoft_abi && kind != AstTypeKind::Float128)) {
             minimum = static_cast<unsigned int>(16383 - 1022);
         } else {
             minimum = 1;
@@ -309,17 +311,18 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         int p = 0;
         for (unsigned i = 0; i < 2; i++)
             if (type_is_float(c, node_at(c, arg[i])->ty)) {
-                int kind = type_kind(c, node_at(c, arg[i])->ty);
+                AstTypeKind kind = type_kind(c, node_at(c, arg[i])->ty);
                 int bits = 0;
-                if (kind == AstTypeBfloat16) {
+                if (kind == AstTypeKind::Bfloat16) {
                     bits = 7;
-                } else if (kind == AstTypeFloat16) {
+                } else if (kind == AstTypeKind::Float16) {
                     bits = 10;
-                } else if (kind == AstTypeFloat) {
+                } else if (kind == AstTypeKind::Float) {
                     bits = 23;
-                } else if (kind == AstTypeDouble ||
+                } else if (kind == AstTypeKind::Double ||
                            c->o->target == pp::PpDarwin ||
-                           (c->o->microsoft_abi && kind != AstTypeFloat128)) {
+                           (c->o->microsoft_abi &&
+                            kind != AstTypeKind::Float128)) {
                     bits = 52;
                 } else {
                     bits = float_precision_bits(c, node_at(c, arg[i])->ty);

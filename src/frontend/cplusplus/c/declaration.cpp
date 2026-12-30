@@ -111,10 +111,10 @@ void attribute_apply_symbol(Context *c, Sym *s, const Attrs *a)
                          "interrupt calling convention is supported only "
                          "for x86-64 Linux");
         else if (s->kind != AstSymbolKind::Function ||
-                 ft->kind != AstTypeFunction)
+                 ft->kind != AstTypeKind::Function)
             report_error(c, s->loc,
                          "'interrupt' attribute only applies to functions");
-        else if (type_kind(c, ft->base) != AstTypeVoid)
+        else if (type_kind(c, ft->base) != AstTypeKind::Void)
             report_error(c, s->loc, "interrupt function must return void");
         else if ((ft->flags & AstTypeFlagNoPrototype) || ft->n < 1 ||
                  ft->n > 2 || !type_is_pointer(c, c->types.params[ft->aux]))
@@ -123,9 +123,9 @@ void attribute_apply_symbol(Context *c, Sym *s, const Attrs *a)
                          "optionally followed by an unsigned long");
         else if (ft->n == 2 &&
                  type_kind(c, c->types.params[ft->aux + 1]) !=
-                     AstTypeUnsignedLong &&
+                     AstTypeKind::UnsignedLong &&
                  type_kind(c, c->types.params[ft->aux + 1]) !=
-                     AstTypeUnsignedLongLong)
+                     AstTypeKind::UnsignedLongLong)
             report_error(c, s->loc,
                          "interrupt function second parameter must have "
                          "unsigned long type");
@@ -275,9 +275,10 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
     }
     common::keep_max(at.aligned, ds->align);
     if (d->at.mode && type_is_arithmetic(c, t)) {
-        int k = attribute_mode_kind(c, d->at.mode, type_is_signed(c, t));
+        const AstTypeKind k =
+            attribute_mode_kind(c, d->at.mode, type_is_signed(c, t));
 
-        if (k)
+        if (k != AstTypeKind::Void)
             t = ast_qualified_type(k, ast_type_qualifiers(t));
     }
     if (at.vecsize)
@@ -307,7 +308,7 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
     else if (at.extvec && ds->sc == AstStorageClass::Typedef &&
              type_is_arithmetic(c, t) && !type_is_complex(c, t)) {
         /* clang: n elements, the size rounded up to a power of 2 (float3: 16) */
-        uint64_t sz = type_kind(c, t) == AstTypeBool
+        uint64_t sz = type_kind(c, t) == AstTypeKind::Bool
                           ? (at.extvec + 7) / 8
                           : static_cast<uint64_t>(at.extvec) * type_size(c, t),
                  p = 1;
@@ -318,7 +319,7 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
             Ctype v = *type_at(c, type_vector(c, t, static_cast<uint32_t>(p)));
 
             v.ext = static_cast<uint16_t>(at.extvec);
-            if (type_kind(c, t) == AstTypeBool) {
+            if (type_kind(c, t) == AstTypeKind::Bool) {
                 v.n = at.extvec;
                 if (target_is_x86_64(c))
                     v.align = static_cast<uint32_t>(p);
@@ -331,7 +332,7 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
     if (ds->sc == AstStorageClass::Typedef) {
         if (at.aligned)
             t = type_aligned(c, t, at.aligned);
-        if (at.transparent && type_kind(c, t) == AstTypeUnion) {
+        if (at.transparent && type_kind(c, t) == AstTypeKind::Union) {
             replay_tag_write(c, type_at(c, t)->aux);
             c->types.ty[ast_type_index(t)].flags |= AstTypeFlagTransparent;
         }
@@ -361,7 +362,7 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
             attribute_apply_symbol(c, &c->syms[s], &da);
         }
         symbol_bind(c, s);
-        if (type_is_record(c, t) || type_kind(c, t) == AstTypeEnum) {
+        if (type_is_record(c, t) || type_kind(c, t) == AstTypeKind::Enum) {
             Tag *r = &c->types.tags[type_at(c, t)->aux];
 
             if (!r->name && !r->typedef_name && file) {
@@ -710,7 +711,7 @@ void declaration_parse(Context *c, IdList *out, bool file)
              token_is(c, lex::LexTokenStar))) {
             /* C89 implicit int: "f(x) { ... }", "x;" at file scope */
             memset(&ds, 0, sizeof(ds));
-            ds.ty = type_basic(AstTypeInt);
+            ds.ty = type_basic(AstTypeKind::Int);
             ds.loc = tok(c)->loc;
             if (!c->o->implicit_int) {
                 uint32_t i = 0;
@@ -754,7 +755,8 @@ void declaration_parse(Context *c, IdList *out, bool file)
         if (file) {
             AstQualifiedType vm = t;
 
-            while (type_is_array(c, vm) || type_kind(c, vm) == AstTypePointer) {
+            while (type_is_array(c, vm) ||
+                   type_kind(c, vm) == AstTypeKind::Pointer) {
                 if (type_at(c, vm)->flags & AstTypeFlagVla) {
                     report_error(c, d.loc,
                                  "variably modified type declaration not "
@@ -799,7 +801,7 @@ void declaration_parse(Context *c, IdList *out, bool file)
                              identifier_length(d.name),
                              identifier_string(d.name));
                 d2.auto_type = false, d2.invalid = true,
-                d2.ty = type_basic(AstTypeInt);
+                d2.ty = type_basic(AstTypeKind::Int);
                 declaration_bind(
                     c, &d2, &d, d2.ty,
                     file); /* (invalid: its uses say nothing more) */
@@ -838,9 +840,9 @@ void declaration_parse(Context *c, IdList *out, bool file)
             c->syms[s].body = v;
             c->syms[s].flags |= AstSymbolFlagDefined;
             if (out) {
-                uint32_t n =
-                    node_new_operands(c, AstNodeDeclaration,
-                                      type_basic(AstTypeVoid), d.loc, s, v);
+                uint32_t n = node_new_operands(c, AstNodeDeclaration,
+                                               type_basic(AstTypeKind::Void),
+                                               d.loc, s, v);
 
                 node_at(c, n)->aux =
                     1; /* inferred type: its bounds are evaluated by the initializer */
@@ -862,7 +864,7 @@ void declaration_parse(Context *c, IdList *out, bool file)
             report_error(c, d.plb,
                          "a parameter list without types is only allowed in "
                          "a function definition");
-        if (type_kind(c, t) == AstTypeSveBuiltin &&
+        if (type_kind(c, t) == AstTypeKind::SveBuiltin &&
             ds.sc != AstStorageClass::Typedef &&
             (file || ds.sc == AstStorageClass::Static ||
              ds.sc == AstStorageClass::Extern || ds.thread)) {
@@ -1014,7 +1016,8 @@ void declaration_parse(Context *c, IdList *out, bool file)
                 report_error(c, d.loc, "variable has incomplete type '%s'",
                              tyname(c, t));
                 c->syms[s].flags |= AstSymbolFlagInvalid;
-                if (type_is_record(c, t) || type_kind(c, t) == AstTypeEnum)
+                if (type_is_record(c, t) ||
+                    type_kind(c, t) == AstTypeKind::Enum)
                     report_note(c, c->types.tags[type_at(c, t)->aux].loc,
                                 "forward declaration of '%s'", tyname(c, t));
                 if (token_is(c, lex::LexTokenLeftBrace))
@@ -1105,9 +1108,9 @@ void declaration_parse(Context *c, IdList *out, bool file)
             }
             y = &c->syms[s];
             if (out && !st) {
-                uint32_t n =
-                    node_new_operands(c, AstNodeDeclaration,
-                                      type_basic(AstTypeVoid), d.loc, s, v);
+                uint32_t n = node_new_operands(c, AstNodeDeclaration,
+                                               type_basic(AstTypeKind::Void),
+                                               d.loc, s, v);
 
                 id_list_append(out, n);
             }
@@ -1149,9 +1152,9 @@ void declaration_parse(Context *c, IdList *out, bool file)
                 }
                 if (out && (y->sc == AstStorageClass::Auto ||
                             y->sc == AstStorageClass::Register)) {
-                    uint32_t n =
-                        node_new_operands(c, AstNodeDeclaration,
-                                          type_basic(AstTypeVoid), d.loc, s, 0);
+                    uint32_t n = node_new_operands(
+                        c, AstNodeDeclaration, type_basic(AstTypeKind::Void),
+                        d.loc, s, 0);
 
                     id_list_append(out, n);
                     if (uninitialized_is_tracked(c, y->ty)) {
@@ -1168,10 +1171,10 @@ void declaration_parse(Context *c, IdList *out, bool file)
                  type_is_array(c, vm) || type_is_pointer(c, vm);
                  vm = type_at(c, vm)->base)
                 if (type_at(c, vm)->flags & AstTypeFlagVla) {
-                    id_list_append(out,
-                                   node_new_operands(c, AstNodeDeclaration,
-                                                     type_basic(AstTypeVoid),
-                                                     d.loc, s, 0));
+                    id_list_append(
+                        out, node_new_operands(c, AstNodeDeclaration,
+                                               type_basic(AstTypeKind::Void),
+                                               d.loc, s, 0));
                     break;
                 }
         }

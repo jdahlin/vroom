@@ -117,20 +117,20 @@ static bool virbuild_memcmp_callee(CodegenContext *e, const vir::Insn *fn)
         if (disabled_builtin)
             return false;
     const cc::Ctype *ft = ast_type(c, y.type);
-    auto size_kind = cc::AstTypeUnsignedLong;
+    auto size_kind = cc::AstTypeKind::UnsignedLong;
 
     if (target_is_windows(c))
-        size_kind = cc::AstTypeUnsignedLongLong;
-    return ft->kind == cc::AstTypeFunction && ft->n == 3 &&
+        size_kind = cc::AstTypeKind::UnsignedLongLong;
+    return ft->kind == cc::AstTypeKind::Function && ft->n == 3 &&
            !(ft->flags &
              (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) &&
-           ast_type_kind(c, ft->base) == cc::AstTypeInt &&
+           ast_type_kind(c, ft->base) == cc::AstTypeKind::Int &&
            codegen_type_is_pointer(c, c->types.params[ft->aux]) &&
            codegen_type_is_pointer(c, c->types.params[ft->aux + 1]) &&
            ast_type_kind(c, ast_type(c, c->types.params[ft->aux])->base) ==
-               cc::AstTypeVoid &&
+               cc::AstTypeKind::Void &&
            ast_type_kind(c, ast_type(c, c->types.params[ft->aux + 1])->base) ==
-               cc::AstTypeVoid &&
+               cc::AstTypeKind::Void &&
            ast_type_kind(c, c->types.params[ft->aux + 2]) == size_kind;
 }
 

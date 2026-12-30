@@ -44,7 +44,7 @@ bool ObjectUnit::verifies() const
 static cc::AstQualifiedType function_type(cc::Unit &unit)
 {
     return cc::ast_builder_type_function(
-        &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
+        &unit, cc::ast_builder_type_basic(cc::AstTypeKind::Void));
 }
 
 struct Linkage {
@@ -250,7 +250,8 @@ Symbol ObjectUnit::string(List<uint8_t> text)
 static cc::AstQualifiedType bytes_type(cc::Unit &unit, uint64_t size)
 {
     return cc::ast_builder_type_array(
-        &unit, cc::ast_builder_type_basic(cc::AstTypeUnsignedChar), size, true);
+        &unit, cc::ast_builder_type_basic(cc::AstTypeKind::UnsignedChar), size,
+        true);
 }
 
 Symbol ObjectUnit::define_data(const OwnedArray<char> &name,

@@ -36,16 +36,16 @@ static inline AstQualifiedType literal_integer_type(Context *c, uint64_t v,
              ulmax = long_is_4_bytes(c) ? UINT32_MAX : UINT64_MAX;
 
     if (l == 0 && !u && v <= INT32_MAX)
-        return type_basic(AstTypeInt);
+        return type_basic(AstTypeKind::Int);
     if (l == 0 && (u || !dec) && v <= UINT32_MAX)
-        return type_basic(AstTypeUnsignedInt);
+        return type_basic(AstTypeKind::UnsignedInt);
     if (l <= 1 && !u && v <= lmax)
-        return type_basic(AstTypeLong);
+        return type_basic(AstTypeKind::Long);
     if (l <= 1 && (u || !dec) && v <= ulmax)
-        return type_basic(AstTypeUnsignedLong);
+        return type_basic(AstTypeKind::UnsignedLong);
     if (!u && v <= INT64_MAX)
-        return type_basic(AstTypeLongLong);
-    return type_basic(AstTypeUnsignedLongLong);
+        return type_basic(AstTypeKind::LongLong);
+    return type_basic(AstTypeKind::UnsignedLongLong);
 }
 
 static lex::LiteralDialect literal_dialect(const Context *c)
@@ -215,7 +215,7 @@ static VNOINLINE uint32_t literal_number_parse_slow(Context *c,
     if (findings.count)
         literal_findings_report(c, t, findings);
     if (!read)
-        return node_integer_new(c, 0, type_basic(AstTypeInt), t->loc);
+        return node_integer_new(c, 0, type_basic(AstTypeKind::Int), t->loc);
     uint32_t v = number.floating ? literal_floating_build(c, t, number)
                                  : literal_integer_build(c, t, number);
     if (!number.imaginary)
@@ -233,7 +233,7 @@ static VNOINLINE VCOLD void literal_range_warn(Context *c, const pp::Ptok *t,
                                                AstQualifiedType ty, bool big)
 {
     bool hex = k > 1 && s[0] == '0' && (s[1] | 32) == 'x';
-    int kd = type_kind(c, ty);
+    AstTypeKind kd = type_kind(c, ty);
     bool q = type_is_float128(c, ty);
     const char *lim = {};
 
@@ -247,9 +247,9 @@ static VNOINLINE VCOLD void literal_range_warn(Context *c, const pp::Ptok *t,
         if (!nz)
             return;
     }
-    if (kd == AstTypeFloat16)
+    if (kd == AstTypeKind::Float16)
         lim = big ? "65504" : "5.9605E-8";
-    else if (kd == AstTypeFloat)
+    else if (kd == AstTypeKind::Float)
         lim = big ? "3.40282347E+38" : "1.40129846E-45";
     else if (q && float_precision_bits(c, ty) == VSOFTFLOAT_X87_80)
         lim = big ? "1.18973149535723176502E+4932"
@@ -268,7 +268,7 @@ static VNOINLINE VCOLD void literal_range_warn(Context *c, const pp::Ptok *t,
         return;
     diag::record_label_add(pp::diagnostics(c->p), d, t->loc,
                            pp::token_end_find(c->p, t->loc));
-    if (kd == AstTypeLongDouble &&
+    if (kd == AstTypeKind::LongDouble &&
         !q) { /* a constant binary128 holds: written for Arm Linux */
         U128 v = common::softfloat_parse(s, k);
         unsigned ex = static_cast<unsigned>(v >> 112) & 0x7fff;
@@ -296,19 +296,19 @@ static uint32_t literal_floating_build(Context *c, const pp::Ptok *t,
 
     if (number.float16_suffix) {
         uint16_t h = common::softfloat_to_half(common::softfloat_parse(s, k));
-        AstQualifiedType ty = type_basic(AstTypeFloat16);
+        AstQualifiedType ty = type_basic(AstTypeKind::Float16);
 
         if ((h & 0x7fff) == 0x7c00 || !(h & 0x7fff))
             literal_range_warn(c, t, s, k, ty, (h & 0x7fff) == 0x7c00);
         return node_float_new(c, common::h_to_d(h), ty, t->loc);
     }
-    int kind = AstTypeDouble;
+    AstTypeKind kind = AstTypeKind::Double;
     if (number.float_suffix)
-        kind = AstTypeFloat;
+        kind = AstTypeKind::Float;
     else if (number.quad_suffix && target_is_x86_64(c))
-        kind = AstTypeFloat128; /* binary128 long double elsewhere */
+        kind = AstTypeKind::Float128; /* binary128 long double elsewhere */
     else if (number.quad_suffix || number.long_suffix)
-        kind = AstTypeLongDouble;
+        kind = AstTypeKind::LongDouble;
     AstQualifiedType ty = type_basic(kind);
     if (type_is_float128(c, ty)) {
         U128 q = common::softfloat_parse_with_precision(
@@ -320,7 +320,7 @@ static uint32_t literal_floating_build(Context *c, const pp::Ptok *t,
         return node_float128_new(c, q, ty, t->loc);
     }
     double d = 0.0; /* one rounding */
-    if (kind == AstTypeFloat)
+    if (kind == AstTypeKind::Float)
         d = static_cast<double>(strtof(s, {}));
     else
         d = strtod(s, {});
@@ -434,7 +434,7 @@ uint32_t literal_number_parse(Context *c, const pp::Ptok *t)
     {
         AstQualifiedType ty = 0;
         if (!l && !u && v <= INT32_MAX) {
-            ty = type_basic(AstTypeInt);
+            ty = type_basic(AstTypeKind::Int);
         } else {
             if (dec && !u && v > INT64_MAX) [[unlikely]]
                 return literal_number_parse_slow(c, t);
@@ -660,8 +660,8 @@ uint32_t literal_string_build(Context *c,
         AstQualifiedType et =
             esz == 1 ? type_basic(kind == lex::LexTokenUtf8String &&
                                           keyword_map == keyword_map_c23
-                                      ? AstTypeUnsignedChar
-                                      : AstTypeChar)
+                                      ? AstTypeKind::UnsignedChar
+                                      : AstTypeKind::Char)
             : kind == lex::LexTokenWideString  ? c->t_wchar
             : kind == lex::LexTokenUtf16String ? c->t_char16
                                                : c->t_char32;
@@ -688,7 +688,7 @@ I128 literal_character_value(Context *c, const pp::Ptok *t,
     I128 v = 0;
     int nch = 0;
     bool wrong = false;
-    AstQualifiedType ty = type_basic(AstTypeInt);
+    AstQualifiedType ty = type_basic(AstTypeKind::Int);
     const int size = literal_element_size(kind, c->o->short_wchar);
     /* the largest character: one code unit, of ASCII for UTF-8 */
     uint32_t largest = 0x7f;
@@ -759,11 +759,11 @@ I128 literal_character_value(Context *c, const pp::Ptok *t,
         ty = c->t_char32;
     } else if (kind == lex::LexTokenUtf8Character) {
         if (c->o->unsigned_char) {
-            ty = type_basic(AstTypeUnsignedChar);
+            ty = type_basic(AstTypeKind::UnsignedChar);
         } else {
-            ty = type_basic(AstTypeChar);
+            ty = type_basic(AstTypeKind::Char);
         }
-        ty = type_basic(AstTypeUnsignedChar);
+        ty = type_basic(AstTypeKind::UnsignedChar);
     }
     *out_ty = ty;
     return v;

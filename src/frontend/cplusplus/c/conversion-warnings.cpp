@@ -215,25 +215,23 @@ static bool conversion_pointer_target_is_ok_nested(Context *c,
                                                    AstQualifiedType a,
                                                    AstQualifiedType b, bool top)
 {
-    int ka = 0, kb = 0;
-
     a = ast_type_unqualified(a), b = ast_type_unqualified(b);
-    ka = type_kind(c, a), kb = type_kind(c, b);
+    const AstTypeKind ka = type_kind(c, a), kb = type_kind(c, b);
     if (type_is_compatible(c, a, b) ||
-        (top && (ka == AstTypeVoid || kb == AstTypeVoid)))
+        (top && (ka == AstTypeKind::Void || kb == AstTypeKind::Void)))
         return true;
     if ((type_at(c, a)->flags ^ type_at(c, b)->flags) & AstTypeFlagAtomic)
         return false;
-    if (ka == AstTypePointer && kb == AstTypePointer)
+    if (ka == AstTypeKind::Pointer && kb == AstTypeKind::Pointer)
         return conversion_pointer_target_is_ok_nested(
             c, type_at(c, a)->base, type_at(c, b)->base, false);
-    if (top && (type_is_integer(c, a) || ka == AstTypeEnum) &&
-        (type_is_integer(c, b) || kb == AstTypeEnum))
+    if (top && (type_is_integer(c, a) || ka == AstTypeKind::Enum) &&
+        (type_is_integer(c, b) || kb == AstTypeKind::Enum))
         return type_size(c, a) ==
                type_size(
                    c,
                    b); /* -Wpointer-sign (a warning; only the pointee itself) */
-    if (ka == AstTypeArray && kb == AstTypeArray)
+    if (ka == AstTypeKind::Array && kb == AstTypeKind::Array)
         return conversion_pointer_target_is_ok_nested(
             c, type_at(c, a)->base, type_at(c, b)->base, false);
     return false;
@@ -320,14 +318,16 @@ uint32_t conversion_check(Context *c, uint32_t n, AstQualifiedType to)
     if (node_at(c, n)->flags & AstNodeFlagError)
         return n;
     if (type_is_pointer(c, to) &&
-        (type_is_integer(c, from) || type_kind(c, from) == AstTypeEnum) &&
+        (type_is_integer(c, from) || type_kind(c, from) == AstTypeKind::Enum) &&
         !expression_is_null_pointer_constant(c, n) &&
-        type_kind(c, from) != AstTypeBool) {
+        type_kind(c, from) != AstTypeKind::Bool) {
         conversion_error_report(
             c, n, to, "incompatible integer to pointer conversion",
             "-Wint-conversion", "ext_typecheck_convert_int_pointer");
-    } else if ((type_is_integer(c, to) || type_kind(c, to) == AstTypeEnum) &&
-               type_kind(c, to) != AstTypeBool && type_is_pointer(c, from)) {
+    } else if ((type_is_integer(c, to) ||
+                type_kind(c, to) == AstTypeKind::Enum) &&
+               type_kind(c, to) != AstTypeKind::Bool &&
+               type_is_pointer(c, from)) {
         conversion_error_report(
             c, n, to, "incompatible pointer to integer conversion",
             "-Wint-conversion", "ext_typecheck_convert_pointer_int");
@@ -464,7 +464,7 @@ static void conversion_literal_check(Context *c, uint32_t n,
     if (lit != e)
         v = -v;
     t = trunc(v);
-    if (type_kind(c, to) == AstTypeBool) {
+    if (type_kind(c, to) == AstTypeKind::Bool) {
         if (v == 0 || v == 1)
             return;
         snprintf(ts, sizeof ts, "%s", v != 0 ? "true" : "false");
@@ -588,8 +588,9 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
         return;
     }
     if (!type_is_integer(c, to) || !type_is_integer(c, from) ||
-        type_kind(c, to) == AstTypeBool || type_kind(c, from) == AstTypeBool ||
-        c->unevaluated || !eval(c, n, &cv) || cv.kind != ValueKind::Integer)
+        type_kind(c, to) == AstTypeKind::Bool ||
+        type_kind(c, from) == AstTypeKind::Bool || c->unevaluated ||
+        !eval(c, n, &cv) || cv.kind != ValueKind::Integer)
         return;
     tw = static_cast<int>(type_integer_bits(c, to)),
     sw = static_cast<int>(type_integer_bits(c, from));
@@ -628,8 +629,8 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
         if ((node_at(c, e)->op == AstNodeNumber
                  ? (node_at(c, e)->aux & AstNumberRadix)
                  : ch == '0') ||
-            ((type_kind(c, to) == AstTypeChar ||
-              type_kind(c, to) == AstTypeSignedChar) &&
+            ((type_kind(c, to) == AstTypeKind::Char ||
+              type_kind(c, to) == AstTypeKind::SignedChar) &&
              pp::location_char(c->p, c->cv_loc) == '{'))
             return;
         deferred = false;
@@ -706,10 +707,11 @@ void conversion_bitfield_constant_check(Context *c, const Field *f, uint32_t v,
     bool sg = type_is_signed(c, f->ty);
     I128 x = 0, t = 0;
 
-    if (type_kind(c, f->ty) == AstTypeBool ||
+    if (type_kind(c, f->ty) == AstTypeKind::Bool ||
         !type_is_integer(c, node_at(c, v)->ty) ||
-        type_kind(c, node_at(c, v)->ty) == AstTypeBool || w <= 0 || w > 64 ||
-        c->unevaluated || !eval(c, v, &cv) || cv.kind != ValueKind::Integer)
+        type_kind(c, node_at(c, v)->ty) == AstTypeKind::Bool || w <= 0 ||
+        w > 64 || c->unevaluated || !eval(c, v, &cv) ||
+        cv.kind != ValueKind::Integer)
         return;
     x = cv.i;
     if (!type_is_signed(c, node_at(c, v)->ty) &&
@@ -790,7 +792,7 @@ void format_i128(char *b, size_t n, I128 v)
 /* plain 'char' in a range help: its sign is the target's, so the warning may be one target's only */
 const char *conversion_char_signedness(Context *c, AstQualifiedType t)
 {
-    if (type_kind(c, t) != AstTypeChar)
+    if (type_kind(c, t) != AstTypeKind::Char)
         return "";
     if (c->o->target == pp::PpDarwin) {
         return " (plain 'char' is signed on Apple and "

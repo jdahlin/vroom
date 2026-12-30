@@ -245,7 +245,7 @@ void recovery_restore(Context *c, RecoveryPoint *r, RecoveryPlace mode)
 
         if (!s || c->syms[s].depth != c->depth) {
             s = symbol_new(c, AstSymbolKind::Variable, c->decl_name,
-                           type_basic(AstTypeInt), c->decl_loc);
+                           type_basic(AstTypeKind::Int), c->decl_loc);
             c->syms[s].flags |= AstSymbolFlagInvalid;
             report_delayed_bug(c, c->decl_loc,
                                "an invalid declaration without an error");

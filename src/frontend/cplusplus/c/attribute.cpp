@@ -277,7 +277,7 @@ uint32_t attribute_string_parse(Context *c, uint32_t attr)
 }
 
 /* TODO: #2215 the complex and wide floating modes (DC, TC, TF ...) are ignored */
-int attribute_mode_kind(Context *c, uint32_t id, bool sgn)
+AstTypeKind attribute_mode_kind(Context *c, uint32_t id, bool sgn)
 {
     int l = 0;
     const char *s = identifier_name(id, &l);
@@ -286,30 +286,30 @@ int attribute_mode_kind(Context *c, uint32_t id, bool sgn)
     if (l > 2 && s[0] == '_' && s[1] == '_')
         s += 2, l -= 4;
     if (l <= 0 || l >= 15)
-        return 0;
+        return AstTypeKind::Void;
     memcpy(b.data(), s, static_cast<size_t>(l));
     (void)c;
     if (!strcmp(b.data(), "SF"))
-        return AstTypeFloat;
+        return AstTypeKind::Float;
     if (!strcmp(b.data(), "DF"))
-        return AstTypeDouble;
+        return AstTypeKind::Double;
     if (!strcmp(b.data(), "QI")) {
         if (sgn) {
-            return AstTypeSignedChar;
+            return AstTypeKind::SignedChar;
         }
-        return AstTypeUnsignedChar;
+        return AstTypeKind::UnsignedChar;
     }
     if (!strcmp(b.data(), "HI")) {
         if (sgn) {
-            return AstTypeShort;
+            return AstTypeKind::Short;
         }
-        return AstTypeUnsignedShort;
+        return AstTypeKind::UnsignedShort;
     }
     if (!strcmp(b.data(), "SI")) {
         if (sgn) {
-            return AstTypeInt;
+            return AstTypeKind::Int;
         }
-        return AstTypeUnsignedInt;
+        return AstTypeKind::UnsignedInt;
     }
     if (!strcmp(b.data(), "DI"))
         return integer_64_kind(c, !sgn);
@@ -317,11 +317,11 @@ int attribute_mode_kind(Context *c, uint32_t id, bool sgn)
         return integer_pointer_kind(c, !sgn); /* the pointer's width */
     if (!strcmp(b.data(), "TI")) {
         if (sgn) {
-            return AstTypeInt128;
+            return AstTypeKind::Int128;
         }
-        return AstTypeUint128;
+        return AstTypeKind::Uint128;
     }
-    return 0;
+    return AstTypeKind::Void;
 }
 
 /* scope of a [[...]] attribute as clang prints it: "" (none), "gnu::", "clang::" */

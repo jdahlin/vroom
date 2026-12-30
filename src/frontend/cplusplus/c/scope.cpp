@@ -157,7 +157,7 @@ VNOINLINE VCOLD bool ms_valist_typedef(Context *c, uint32_t id)
         replay_pragma_log(
             c, 2); /* (a declaration-cache region does not replay this) */
     uint32_t s = symbol_new(c, AstSymbolKind::Typedef, id,
-                            type_pointer(c, type_basic(AstTypeChar)), 0);
+                            type_pointer(c, type_basic(AstTypeKind::Char)), 0);
     symbol_bind(c, s);
     return true;
 }

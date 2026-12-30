@@ -154,7 +154,7 @@ void ast_builder_symbol_debug_name(Unit *unit, uint32_t s, const char *name,
                                    size_t length);
 
 /* ---- types ---- */
-AstQualifiedType ast_builder_type_basic(int kind); /* AST_TYPE_VOID .. */
+AstQualifiedType ast_builder_type_basic(AstTypeKind kind);
 AstQualifiedType ast_builder_type_qualified(Unit *unit, AstQualifiedType t,
                                             int qualifiers);
 AstQualifiedType ast_builder_type_pointer(Unit *unit, AstQualifiedType to);

@@ -38,7 +38,7 @@ static uint32_t builtin_bit_count_fixed(Context *c, int id, uint32_t x,
     }
     id_list_init(c, &args);
     id_list_append(&args, x);
-    return builtin_node_new(c, fid, type_basic(AstTypeInt), loc, &args);
+    return builtin_node_new(c, fid, type_basic(AstTypeKind::Int), loc, &args);
 }
 
 /* A compact limb loop keeps the AST independent of the integer precision.
@@ -51,9 +51,9 @@ uint32_t lowering_local_new(Context *c, IdList *body, AstQualifiedType t,
     uint32_t var = node_new(c, AstNodeVariable, t, loc);
     node_at(c, var)->a = sym;
     node_at(c, var)->flags = AstNodeFlagLvalue;
-    id_list_append(body,
-                   node_new_operands(c, AstNodeDeclaration,
-                                     type_basic(AstTypeVoid), loc, sym, init));
+    id_list_append(body, node_new_operands(c, AstNodeDeclaration,
+                                           type_basic(AstTypeKind::Void), loc,
+                                           sym, init));
     return var;
 }
 
@@ -94,7 +94,7 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
             count -= words * 32 - bits;
         return lowering_sequence(
             c, fallback,
-            node_integer_new(c, count, type_basic(AstTypeInt), loc));
+            node_integer_new(c, count, type_basic(AstTypeKind::Int), loc));
     }
     IdList body, loop, found;
     id_list_init(c, &body);
@@ -102,24 +102,24 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
     id_list_init(c, &found);
     uint32_t value = lowering_local_new(
         c, &body, ast_type_unqualified(node_at(c, x)->ty), x, loc);
-    uint32_t fb = fallback
-                      ? lowering_local_new(c, &body, type_basic(AstTypeInt),
-                                           fallback, loc)
-                      : 0;
+    uint32_t fb =
+        fallback ? lowering_local_new(c, &body, type_basic(AstTypeKind::Int),
+                                      fallback, loc)
+                 : 0;
     uint32_t result = lowering_local_new(
-        c, &body, type_basic(AstTypeInt),
-        node_integer_new(c, 0, type_basic(AstTypeInt), loc), loc);
+        c, &body, type_basic(AstTypeKind::Int),
+        node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc), loc);
     uint32_t index = lowering_local_new(
-        c, &body, type_basic(AstTypeInt),
+        c, &body, type_basic(AstTypeKind::Int),
         node_integer_new(c, id == CcBuiltinClzg ? limbs - 1 : 0,
-                         type_basic(AstTypeInt), loc),
+                         type_basic(AstTypeKind::Int), loc),
         loc);
     uint32_t address = node_new(c, AstNodeAddress,
                                 type_pointer(c, node_at(c, value)->ty), loc);
     node_at(c, address)->a = value;
-    address = cast_insert(c, address,
-                          type_pointer(c, type_basic(AstTypeUnsignedLongLong)),
-                          AstCastKind::Nop);
+    address = cast_insert(
+        c, address, type_pointer(c, type_basic(AstTypeKind::UnsignedLongLong)),
+        AstCastKind::Nop);
     uint32_t word = node_rvalue(
         c, dereference_build(c,
                              binary_build(c, lex::LexTokenPlus, address,
@@ -128,16 +128,17 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
     if (bits & 63) {
         uint32_t top = binary_build(
             c, lex::LexTokenEqualEqual, node_rvalue(c, index),
-            node_integer_new(c, limbs - 1, type_basic(AstTypeInt), loc), loc);
+            node_integer_new(c, limbs - 1, type_basic(AstTypeKind::Int), loc),
+            loc);
         uint32_t mask = node_integer_new(
             c, static_cast<I128>(UINT64_MAX >> (64 - (bits & 63))),
-            type_basic(AstTypeUnsignedLongLong), loc);
+            type_basic(AstTypeKind::UnsignedLongLong), loc);
         word = conditional_build(
             c, top, binary_build(c, lex::LexTokenAmpersand, word, mask, loc),
             word, loc);
     }
-    word = lowering_local_new(c, &loop, type_basic(AstTypeUnsignedLongLong),
-                              word, loc);
+    word = lowering_local_new(
+        c, &loop, type_basic(AstTypeKind::UnsignedLongLong), word, loc);
     uint32_t count =
         builtin_bit_count_fixed(c, id, node_rvalue(c, word), true, loc);
     if (id == CcBuiltinPopcountg) {
@@ -157,40 +158,44 @@ uint32_t builtin_bit_count_bitint(Context *c, int id, uint32_t x,
             c, &loop,
             assignment_build(
                 c, lex::LexTokenPlus, result,
-                node_integer_new(c, 64, type_basic(AstTypeInt), loc), loc),
+                node_integer_new(c, 64, type_basic(AstTypeKind::Int), loc),
+                loc),
             loc);
     }
     lowering_statement_append(
         c, &loop,
         assignment_build(
             c, id == CcBuiltinClzg ? lex::LexTokenMinus : lex::LexTokenPlus,
-            index, node_integer_new(c, 1, type_basic(AstTypeInt), loc), loc),
+            index, node_integer_new(c, 1, type_basic(AstTypeKind::Int), loc),
+            loc),
         loc);
     uint32_t cond = binary_build(
         c, id == CcBuiltinClzg ? lex::LexTokenGreaterEqual : lex::LexTokenLess,
         node_rvalue(c, index),
         node_integer_new(c, id == CcBuiltinClzg ? 0 : limbs,
-                         type_basic(AstTypeInt), loc),
+                         type_basic(AstTypeKind::Int), loc),
         loc);
     uint32_t block = statement_new(c, AstNodeBlock, loc, 0,
                                    id_list_freeze(c, &loop), loop.size());
     id_list_append(&body, statement_new(c, AstNodeWhile, loc, cond, block, 0));
     uint32_t out = node_rvalue(c, result);
     if (id == CcBuiltinClzg && (bits & 63))
-        out = binary_build(
-            c, lex::LexTokenMinus, out,
-            node_integer_new(c, limbs * 64 - bits, type_basic(AstTypeInt), loc),
-            loc);
+        out = binary_build(c, lex::LexTokenMinus, out,
+                           node_integer_new(c, limbs * 64 - bits,
+                                            type_basic(AstTypeKind::Int), loc),
+                           loc);
     if (fb) {
         uint32_t zero = binary_build(
             c, lex::LexTokenEqualEqual, node_rvalue(c, result),
-            node_integer_new(c, limbs * 64, type_basic(AstTypeInt), loc), loc);
+            node_integer_new(c, limbs * 64, type_basic(AstTypeKind::Int), loc),
+            loc);
         out = conditional_build(c, zero, node_rvalue(c, fb), out, loc);
     }
     lowering_statement_append(c, &body, out, loc);
     block = statement_new(c, AstNodeBlock, loc, 0, id_list_freeze(c, &body),
                           body.size());
-    out = node_new(c, AstNodeStatementExpression, type_basic(AstTypeInt), loc);
+    out = node_new(c, AstNodeStatementExpression, type_basic(AstTypeKind::Int),
+                   loc);
     node_at(c, out)->a = block;
     return out;
 }
@@ -210,25 +215,25 @@ uint32_t builtin_bit_count_generic(Context *c, int id, uint32_t loc)
     if (args.empty() || args.size() > maxargs) {
         unsigned int want = !args.empty() ? maxargs : 1;
         builtin_arity_check(c, loc, want, &args);
-        return node_integer_new(c, 0, type_basic(AstTypeInt), loc);
+        return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
     }
     x = conversion_decay(c, args[0]);
     AstQualifiedType xt = ast_type_unqualified(node_at(c, x)->ty);
     if (!type_is_integer(c, xt) || type_is_signed(c, xt)) {
         report_error(c, node_at(c, x)->loc,
                      "1st argument must be a scalar unsigned integer type");
-        return node_integer_new(c, 0, type_basic(AstTypeInt), loc);
+        return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
     }
     if (args.size() == 2) {
         uint32_t y = conversion_decay(c, args[1]);
         AstQualifiedType ft = node_promoted_type(c, y);
-        if (type_kind(c, ft) != AstTypeInt || type_at(c, ft)->n) {
+        if (type_kind(c, ft) != AstTypeKind::Int || type_at(c, ft)->n) {
             report_error(
                 c, node_at(c, y)->loc,
                 "2nd argument must have type int after integer promotion");
-            return node_integer_new(c, 0, type_basic(AstTypeInt), loc);
+            return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
         }
-        fb = conversion_apply(c, y, type_basic(AstTypeInt));
+        fb = conversion_apply(c, y, type_basic(AstTypeKind::Int));
     }
     return builtin_bit_count_lower(c, id, x, fb, loc);
 }
@@ -239,8 +244,9 @@ uint32_t builtin_bit_count_lower(Context *c, int id, uint32_t x, uint32_t fb,
                                  uint32_t loc)
 {
     AstQualifiedType xt = ast_type_unqualified(node_at(c, x)->ty);
-    unsigned bits =
-                 type_kind(c, xt) == AstTypeBool ? 1 : type_integer_bits(c, xt),
+    unsigned bits = type_kind(c, xt) == AstTypeKind::Bool
+                        ? 1
+                        : type_integer_bits(c, xt),
              width = bits > 64   ? 128
                      : bits > 32 ? 64
                                  : 32;
@@ -253,15 +259,16 @@ uint32_t builtin_bit_count_lower(Context *c, int id, uint32_t x, uint32_t fb,
     if (fb)
         fb = lowering_once(c, fb, &fbpre);
     if (width == 128) {
-        uint32_t w = conversion_apply(c, x, type_basic(AstTypeUint128));
+        uint32_t w = conversion_apply(c, x, type_basic(AstTypeKind::Uint128));
         uint32_t lo =
-            conversion_apply(c, w, type_basic(AstTypeUnsignedLongLong));
+            conversion_apply(c, w, type_basic(AstTypeKind::UnsignedLongLong));
         uint32_t hi = conversion_apply(
             c,
-            binary_build(c, lex::LexTokenGreaterGreater, w,
-                         node_integer_new(c, 64, type_basic(AstTypeInt), loc),
-                         loc),
-            type_basic(AstTypeUnsignedLongLong));
+            binary_build(
+                c, lex::LexTokenGreaterGreater, w,
+                node_integer_new(c, 64, type_basic(AstTypeKind::Int), loc),
+                loc),
+            type_basic(AstTypeKind::UnsignedLongLong));
         uint32_t low = builtin_bit_count_fixed(c, id, lo, true, loc);
         uint32_t high = builtin_bit_count_fixed(c, id, hi, true, loc);
         if (id == CcBuiltinPopcountg)
@@ -272,29 +279,29 @@ uint32_t builtin_bit_count_lower(Context *c, int id, uint32_t x, uint32_t fb,
             uint32_t other = id == CcBuiltinClzg ? low : high;
             uint32_t cond = binary_build(
                 c, lex::LexTokenExclamationEqual, first,
-                node_integer_new(c, 0, type_basic(AstTypeUnsignedLongLong),
-                                 loc),
+                node_integer_new(
+                    c, 0, type_basic(AstTypeKind::UnsignedLongLong), loc),
                 loc);
             r = conditional_build(
                 c, cond, count,
                 binary_build(
                     c, lex::LexTokenPlus,
-                    node_integer_new(c, 64, type_basic(AstTypeInt), loc), other,
-                    loc),
+                    node_integer_new(c, 64, type_basic(AstTypeKind::Int), loc),
+                    other, loc),
                 loc);
         }
     } else {
-        uint32_t w =
-            conversion_apply(c, x,
-                             type_basic(width == 64 ? AstTypeUnsignedLongLong
-                                                    : AstTypeUnsignedInt));
+        uint32_t w = conversion_apply(
+            c, x,
+            type_basic(width == 64 ? AstTypeKind::UnsignedLongLong
+                                   : AstTypeKind::UnsignedInt));
         r = builtin_bit_count_fixed(c, id, w, width == 64, loc);
     }
     if (id == CcBuiltinClzg && bits < width)
-        r = binary_build(
-            c, lex::LexTokenMinus, r,
-            node_integer_new(c, width - bits, type_basic(AstTypeInt), loc),
-            loc);
+        r = binary_build(c, lex::LexTokenMinus, r,
+                         node_integer_new(c, width - bits,
+                                          type_basic(AstTypeKind::Int), loc),
+                         loc);
     if (fb)
         r = conditional_build(c,
                               binary_build(c, lex::LexTokenExclamationEqual, x,
@@ -332,19 +339,19 @@ uint32_t builtin_rotate_build(Context *c, const Builtin *b, uint32_t loc)
         return node_error_new(c, loc);
     }
     unsigned bits =
-        type_kind(c, t) == AstTypeBool ? 1 : type_integer_bits(c, t);
+        type_kind(c, t) == AstTypeKind::Bool ? 1 : type_integer_bits(c, t);
     AstQualifiedType work =
         bits > 128 ? t
-                   : type_basic(bits <= 32   ? AstTypeUnsignedInt
-                                : bits <= 64 ? AstTypeUnsignedLongLong
-                                             : AstTypeUint128);
+                   : type_basic(bits <= 32   ? AstTypeKind::UnsignedInt
+                                : bits <= 64 ? AstTypeKind::UnsignedLongLong
+                                             : AstTypeKind::Uint128);
     unsigned countbits = type_integer_bits(c, ct);
     if (countbits > 128) {
         ct = type_unsigned(c, ct);
     } else {
-        ct = type_basic(countbits <= 32   ? AstTypeUnsignedInt
-                        : countbits <= 64 ? AstTypeUnsignedLongLong
-                                          : AstTypeUint128);
+        ct = type_basic(countbits <= 32   ? AstTypeKind::UnsignedInt
+                        : countbits <= 64 ? AstTypeKind::UnsignedLongLong
+                                          : AstTypeKind::Uint128);
     }
     uint32_t x = lowering_once(
         c, conversion_apply(c, node_rvalue(c, args[0]), work), &prex);
@@ -352,15 +359,16 @@ uint32_t builtin_rotate_build(Context *c, const Builtin *b, uint32_t loc)
         c, conversion_apply(c, node_rvalue(c, args[1]), ct), &precount);
     uint32_t n = binary_build(c, lex::LexTokenPercent, node_rvalue(c, count),
                               node_integer_new(c, bits, ct, loc), loc);
-    n = lowering_once(c, conversion_apply(c, n, type_basic(AstTypeUnsignedInt)),
-                      &pren);
+    n = lowering_once(
+        c, conversion_apply(c, n, type_basic(AstTypeKind::UnsignedInt)), &pren);
     uint32_t reverse = binary_build(
         c, lex::LexTokenMinus,
-        node_integer_new(c, bits, type_basic(AstTypeUnsignedInt), loc),
+        node_integer_new(c, bits, type_basic(AstTypeKind::UnsignedInt), loc),
         node_rvalue(c, n), loc);
     reverse = binary_build(
         c, lex::LexTokenPercent, reverse,
-        node_integer_new(c, bits, type_basic(AstTypeUnsignedInt), loc), loc);
+        node_integer_new(c, bits, type_basic(AstTypeKind::UnsignedInt), loc),
+        loc);
     bool left = b->id == CcBuiltinStdcRotl;
     uint32_t a = binary_build(
         c, left ? lex::LexTokenLessLess : lex::LexTokenGreaterGreater,

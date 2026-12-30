@@ -38,13 +38,13 @@ static common::IntegerType constant_integer_type(Context *c, AstQualifiedType t)
 
 I128 constant_truncate(Context *c, I128 v, AstQualifiedType t)
 {
-    int k = type_kind(c, t);
+    AstTypeKind k = type_kind(c, t);
 
-    if (k == AstTypeBool)
+    if (k == AstTypeKind::Bool)
         return v != 0;
-    if (k == AstTypePointer && type_size(c, t) == 4)
+    if (k == AstTypeKind::Pointer && type_size(c, t) == 4)
         return static_cast<I128>(static_cast<uint32_t>(v));
-    if (k == AstTypePointer)
+    if (k == AstTypeKind::Pointer)
         return static_cast<I128>(static_cast<uint64_t>(v));
     return common::integer_extend(constant_integer_type(c, t),
                                   static_cast<U128>(v));
@@ -54,9 +54,9 @@ I128 constant_truncate(Context *c, I128 v, AstQualifiedType t)
 uint64_t pointer_element_size(Context *c, AstQualifiedType ptr)
 {
     AstQualifiedType b = type_at(c, ptr)->base;
-    int k = type_kind(c, b);
+    AstTypeKind k = type_kind(c, b);
 
-    if (k == AstTypeVoid || k == AstTypeFunction)
+    if (k == AstTypeKind::Void || k == AstTypeKind::Function)
         return 1;
     return type_size(c, b);
 }
@@ -185,11 +185,11 @@ common::FloatFormat constant_float_format(Context *c, AstQualifiedType t)
         return common::FloatFormat::Binary128;
     }
     switch (type_kind(c, t)) {
-    case AstTypeFloat16:
+    case AstTypeKind::Float16:
         return common::FloatFormat::Binary16;
-    case AstTypeBfloat16:
+    case AstTypeKind::Bfloat16:
         return common::FloatFormat::BFloat16;
-    case AstTypeFloat:
+    case AstTypeKind::Float:
         return common::FloatFormat::Binary32;
     default:
         return common::FloatFormat::Binary64;
@@ -481,8 +481,8 @@ static bool constexpr_subobject(Context *c, uint32_t n, ConstexprObject *out,
         if (obj.raw) {
             const Field *f = node_member_field(c, x);
 
-            if (type_at(c, obj.ty)->kind != AstTypeStruct || f->bitfield ||
-                (f->off & 7))
+            if (type_at(c, obj.ty)->kind != AstTypeKind::Struct ||
+                f->bitfield || (f->off & 7))
                 return false;
             *out = obj;
             out->raw_at += f->off / 8;
@@ -824,10 +824,10 @@ void constexpr_conversion_check(Context *c, uint32_t n, AstQualifiedType to)
             unsigned bits = 128u - static_cast<unsigned>(
                                        count_leading_zeros_128(magnitude, 128));
             unsigned precision =
-                type_kind(c, to) == AstTypeFloat16    ? 11
-                : type_kind(c, to) == AstTypeBfloat16 ? 8
-                : type_kind(c, to) == AstTypeFloat    ? 24
-                : type_kind(c, to) == AstTypeDouble
+                type_kind(c, to) == AstTypeKind::Float16    ? 11
+                : type_kind(c, to) == AstTypeKind::Bfloat16 ? 8
+                : type_kind(c, to) == AstTypeKind::Float    ? 24
+                : type_kind(c, to) == AstTypeKind::Double
                     ? 53
                     : static_cast<unsigned>(float_precision_bits(c, to)) + 1;
 
@@ -1132,15 +1132,15 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
             } else {
                 v->f = static_cast<double>(static_cast<U128>(a.i));
             }
-            if (type_kind(c, to) == AstTypeBfloat16)
+            if (type_kind(c, to) == AstTypeKind::Bfloat16)
                 v->f = common::bf_to_d(
                     common::softfloat_to_bfloat16(common::softfloat_of_integer(
                         a.i, type_is_signed(c, node_at(c, x->a)->ty))));
-            else if (type_kind(c, to) == AstTypeFloat16)
+            else if (type_kind(c, to) == AstTypeKind::Float16)
                 v->f = common::h_to_d(
                     common::softfloat_to_half(common::softfloat_of_integer(
                         a.i, type_is_signed(c, node_at(c, x->a)->ty))));
-            else if (type_kind(c, to) == AstTypeFloat) {
+            else if (type_kind(c, to) == AstTypeKind::Float) {
                 if (type_is_signed(c, node_at(c, x->a)->ty)) {
                     v->f = static_cast<double>(static_cast<float>(a.i));
                 } else {
@@ -1173,18 +1173,18 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
                 constant_float128_set(v, common::softfloat_to_precision(
                                              constant_float128_get(&a, true),
                                              float_precision_bits(c, to)));
-            else if (type_kind(c, to) == AstTypeBfloat16)
+            else if (type_kind(c, to) == AstTypeKind::Bfloat16)
                 v->f = common::bf_to_d(common::softfloat_to_bfloat16(
                     constant_float128_get(&a, true))),
                 v->ld = false;
-            else if (type_kind(c, to) == AstTypeFloat16)
+            else if (type_kind(c, to) == AstTypeKind::Float16)
                 v->f = common::h_to_d(
                     common::softfloat_to_half(constant_float128_get(&a, true))),
                 v->ld = false;
-            else if (a.ld && type_kind(c, to) == AstTypeFloat)
+            else if (a.ld && type_kind(c, to) == AstTypeKind::Float)
                 v->f = common::softfloat_to_float(a.q),
                 v->ld = false; /* one rounding */
-            else if (type_kind(c, to) == AstTypeFloat)
+            else if (type_kind(c, to) == AstTypeKind::Float)
                 v->f = static_cast<float>(a.f);
             else
                 v->ld = false; /* f already holds the nearest double */
@@ -1512,7 +1512,7 @@ bool expression_is_null_pointer_constant(Context *c, uint32_t n)
          x->cast_kind() == AstCastKind::PointerToPointer)) {
         AstQualifiedType pt = type_at(c, x->ty)->base;
 
-        if (type_kind(c, pt) != AstTypeVoid || ast_type_qualifiers(pt))
+        if (type_kind(c, pt) != AstTypeKind::Void || ast_type_qualifiers(pt))
             return false;
         if (x->cast_kind() == AstCastKind::PointerToPointer)
             return expression_is_null_pointer_constant(c, x->a);

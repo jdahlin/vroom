@@ -201,7 +201,7 @@ static uint32_t body_parse(Context *c, const char *text, uint32_t loc)
         /* the C++ front end lowers with no function being parsed; a statement
            expression wants one */
         c->fn = symbol_new(c, AstSymbolKind::Function, 0,
-                           type_basic(AstTypeVoid), loc);
+                           type_basic(AstTypeKind::Void), loc);
     }
     c->in_body++;
     c->lz_on = true;
@@ -301,8 +301,8 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
         case 'U':
             if (!type_is_integer(c, node_at(c, a)->ty) ||
                 type_is_signed(c, node_at(c, a)->ty) ||
-                type_kind(c, node_at(c, a)->ty) == AstTypeBool ||
-                type_kind(c, node_at(c, a)->ty) == AstTypeEnum) {
+                type_kind(c, node_at(c, a)->ty) == AstTypeKind::Bool ||
+                type_kind(c, node_at(c, a)->ty) == AstTypeKind::Enum) {
                 report_error(
                     c, node_at(c, a)->loc,
                     "%s argument must be a scalar unsigned integer type",
@@ -343,10 +343,10 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
     if (k->type == BodyTypeSource::Argument && type_is_integer(c, t)) {
         uint32_t s =
             symbol_new(c, AstSymbolKind::BodyArgument, port::intern_cstr("__N"),
-                       type_basic(AstTypeInt), loc);
+                       type_basic(AstTypeKind::Int), loc);
 
         c->syms[s].body = node_integer_new(c, type_integer_bits(c, t),
-                                           type_basic(AstTypeInt), loc);
+                                           type_basic(AstTypeKind::Int), loc);
         symbol_bind(c, s);
     }
     for (uint32_t i = 0; i < n; i++) {

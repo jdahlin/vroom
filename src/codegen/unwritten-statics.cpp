@@ -122,7 +122,7 @@ void Scan::function(vir::Function *f) const
 /* a scalar variable whose initial value the simplifier can give */
 bool is_plain_scalar(cc::Unit *c, const SymbolInfo &y)
 {
-    const uint32_t kind = ast_type_kind(c, y.type);
+    const cc::AstTypeKind kind = ast_type_kind(c, y.type);
 
     return y.kind == cc::AstSymbolKind::Variable &&
            !(y.flags & (cc::AstSymbolFlagThread | cc::AstSymbolFlagWeak |
@@ -131,8 +131,9 @@ bool is_plain_scalar(cc::Unit *c, const SymbolInfo &y)
            !(cc::ast_type_qualifiers(y.type) & cc::AstQualifierVolatile) &&
            !(ast_type(c, y.type)->flags & cc::AstTypeFlagAtomic) &&
            (codegen_type_is_integer(c, y.type) ||
-            codegen_type_is_pointer(c, y.type) || kind == cc::AstTypeFloat ||
-            kind == cc::AstTypeDouble) &&
+            codegen_type_is_pointer(c, y.type) ||
+            kind == cc::AstTypeKind::Float ||
+            kind == cc::AstTypeKind::Double) &&
            codegen_type_size(c, y.type) <= 8;
 }
 

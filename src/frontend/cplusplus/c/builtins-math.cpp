@@ -25,7 +25,7 @@ uint32_t fpclassify_build(Context *c, const uint32_t *v, uint32_t loc)
     for (int i = 0; i < 6; i++) {
         uint32_t a = node_rvalue(c, v[i]);
         if (i < 5)
-            a = conversion_apply(c, a, type_basic(AstTypeInt));
+            a = conversion_apply(c, a, type_basic(AstTypeKind::Int));
         saved[static_cast<size_t>(i)] = lowering_once(c, a, &pre[i]);
     }
     /* Match clang's classification tree: save the operand once, test zero,
@@ -34,11 +34,11 @@ uint32_t fpclassify_build(Context *c, const uint32_t *v, uint32_t loc)
     IdList unary;
     id_list_init(c, &unary);
     id_list_append(&unary, node_rvalue(c, saved[5]));
-    uint32_t n =
-        conditional_build(c,
-                          builtin_node_new(c, CcBuiltinIsnormal,
-                                           type_basic(AstTypeInt), loc, &unary),
-                          saved[2], saved[3], loc);
+    uint32_t n = conditional_build(
+        c,
+        builtin_node_new(c, CcBuiltinIsnormal, type_basic(AstTypeKind::Int),
+                         loc, &unary),
+        saved[2], saved[3], loc);
     n = lowering_sequence(c, pre[2], lowering_sequence(c, pre[3], n));
     const auto ids = std::to_array<const int>({CcBuiltinIsnan, CcBuiltinIsinf});
     for (int i = 1; i >= 0; i--)
@@ -46,8 +46,8 @@ uint32_t fpclassify_build(Context *c, const uint32_t *v, uint32_t loc)
             c, pre[static_cast<size_t>(i)],
             conditional_build(c,
                               builtin_node_new(c, ids[static_cast<size_t>(i)],
-                                               type_basic(AstTypeInt), loc,
-                                               &unary),
+                                               type_basic(AstTypeKind::Int),
+                                               loc, &unary),
                               saved[static_cast<size_t>(i)], n, loc));
     n = lowering_sequence(c, pre[4],
                           conditional_build(c, saved[5], n, saved[4], loc));
@@ -88,7 +88,7 @@ uint32_t builtin_isfpclass_build(Context *c, const Builtin *b,
     id_list_init(c, &unary);
     id_list_append(&unary, node_rvalue(c, a));
     uint32_t sign = builtin_node_new(c, CcBuiltinSignbit,
-                                     type_basic(AstTypeInt), loc, &unary);
+                                     type_basic(AstTypeKind::Int), loc, &unary);
     /* Each pair is the negative/positive membership bit, except NaNs,
 		 * whose class is determined by the quiet bit rather than their sign. */
     const int bits[5][2] = {{0, 1}, {2, 9}, {3, 8}, {4, 7}, {5, 6}};
@@ -96,14 +96,14 @@ uint32_t builtin_isfpclass_build(Context *c, const Builtin *b,
     for (int i = 0; i < 5; i++) {
         uint32_t neg =
             node_integer_new(c, !!(mask & (static_cast<I128>(1) << bits[i][0])),
-                             type_basic(AstTypeInt), loc);
+                             type_basic(AstTypeKind::Int), loc);
         uint32_t pos =
             node_integer_new(c, !!(mask & (static_cast<I128>(1) << bits[i][1])),
-                             type_basic(AstTypeInt), loc);
+                             type_basic(AstTypeKind::Int), loc);
         uint32_t cond =
             i ? sign
               : builtin_node_new(c, CcBuiltinIssignaling,
-                                 type_basic(AstTypeInt), loc, &unary);
+                                 type_basic(AstTypeKind::Int), loc, &unary);
         member[static_cast<size_t>(i)] =
             conditional_build(c, cond, neg, pos, loc);
     }
@@ -113,8 +113,8 @@ uint32_t builtin_isfpclass_build(Context *c, const Builtin *b,
     for (int i = 2; i >= 0; i--)
         n = conditional_build(c,
                               builtin_node_new(c, ids[static_cast<size_t>(i)],
-                                               type_basic(AstTypeInt), loc,
-                                               &unary),
+                                               type_basic(AstTypeKind::Int),
+                                               loc, &unary),
                               member[static_cast<size_t>(i)], n, loc);
     return lowering_sequence(c, pre, n);
 }
@@ -164,10 +164,10 @@ uint32_t builtin_abs_build(Context *c, const char *name, size_t length,
 {
     static const struct {
         const char *name;
-        int kind;
-    } functions[] = {{.name = "abs", .kind = AstTypeInt},
-                     {.name = "labs", .kind = AstTypeLong},
-                     {.name = "llabs", .kind = AstTypeLongLong}};
+        AstTypeKind kind;
+    } functions[] = {{.name = "abs", .kind = AstTypeKind::Int},
+                     {.name = "labs", .kind = AstTypeKind::Long},
+                     {.name = "llabs", .kind = AstTypeKind::LongLong}};
 
     for (const auto &f : functions) {
         if (strlen(f.name) != length || memcmp(f.name, name, length) ||
@@ -178,8 +178,8 @@ uint32_t builtin_abs_build(Context *c, const char *name, size_t length,
         uint32_t neg = node_binary_new(c, lex::LexTokenMinus, t,
                                        node_integer_new(c, 0, t, loc), x, loc);
         uint32_t lt =
-            node_binary_new(c, lex::LexTokenLess, type_basic(AstTypeInt), x,
-                            node_integer_new(c, 0, t, loc), loc);
+            node_binary_new(c, lex::LexTokenLess, type_basic(AstTypeKind::Int),
+                            x, node_integer_new(c, 0, t, loc), loc);
 
         return lowering_sequence(c, pre, conditional_build(c, lt, neg, x, loc));
     }

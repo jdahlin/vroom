@@ -41,7 +41,7 @@ uint32_t label_reference(Context *c, uint32_t name, uint32_t loc)
 uint32_t statement_new(Context *c, int op, uint32_t loc, uint32_t a, uint32_t b,
                        uint32_t cc_)
 {
-    uint32_t n = node_new(c, op, type_basic(AstTypeVoid), loc);
+    uint32_t n = node_new(c, op, type_basic(AstTypeKind::Void), loc);
 
     node_at(c, n)->a = a, node_at(c, n)->b = b, node_at(c, n)->c = cc_;
     return n;
@@ -1032,7 +1032,7 @@ uint32_t compound_statement_parse(Context *c, AstQualifiedType *last)
         c->fp_state_block &= static_cast<uint8_t>(~AstBodyFlagContraction);
     next(c);
     if (last) {
-        *last = type_basic(AstTypeVoid);
+        *last = type_basic(AstTypeKind::Void);
         uint32_t ls = !items.empty() ? items[items.size() - 1] : 0;
 
         while (
@@ -1455,7 +1455,8 @@ uint32_t statement_parse(Context *c)
         AstQualifiedType et = node_at(c, cnd)->ty;
         while (node_at(c, cnd)->op == AstNodeCast && node_at(c, cnd)->a &&
                !c->span[cnd].e &&
-               type_kind(c, node_at(c, node_at(c, cnd)->a)->ty) == AstTypeEnum)
+               type_kind(c, node_at(c, node_at(c, cnd)->a)->ty) ==
+                   AstTypeKind::Enum)
             cnd = node_at(c, cnd)->a,
             et = node_at(c, cnd)
                      ->ty; /* -Wswitch looks at the enum before promotion */
@@ -1478,7 +1479,7 @@ uint32_t statement_parse(Context *c)
             c->case_base = c->cases.size();
             c->sw_default = false;
             c->cnd++, body = statement_sub_parse(c), c->cnd--;
-            if (!c->sw_default && type_kind(c, et) == AstTypeEnum)
+            if (!c->sw_default && type_kind(c, et) == AstTypeKind::Enum)
                 statement_switch_enum_warn(c, et, cnd);
             if (!c->sw_default) {
                 Value cv{};
@@ -1532,7 +1533,7 @@ uint32_t statement_parse(Context *c)
         static constexpr const char *const return_group[] = {"return-type"};
         uint32_t e = 0;
         AstQualifiedType rt = c->fn ? type_at(c, c->syms[c->fn].ty)->base
-                                    : type_basic(AstTypeInt);
+                                    : type_basic(AstTypeKind::Int);
 
         uint32_t musttail = c->musttail_loc;
 

@@ -193,7 +193,7 @@ bool builtin_object_size_pointer_bound(Context *c, uint32_t n, ObjectBound *b,
             return false;
         const Ctype *ft = type_at(c, s->ty);
         uint32_t nargs = multiply || ai ? 2 : 1;
-        if (ft->kind != AstTypeFunction ||
+        if (ft->kind != AstTypeKind::Function ||
             (ft->flags & (AstTypeFlagNoPrototype | AstTypeFlagVariadic)) ||
             ft->n != nargs || x->c != nargs || !type_is_pointer(c, ft->base) ||
             !type_is_void(c, type_at(c, ft->base)->base))

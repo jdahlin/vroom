@@ -161,11 +161,11 @@ inline FunctionAbi func_abi(const Unit *c, AstQualifiedType t)
 {
     const Ctype *f = &c->types.ty[ast_type_index(t)];
 
-    if (f->kind == AstTypePointer)
+    if (f->kind == AstTypeKind::Pointer)
         f = &c->types.ty[ast_type_index(f->base)];
     if (!pp::target_is_x86_64(c->o->target))
         return FunctionAbi::Default;
-    if (f->kind == AstTypeFunction && f->ext)
+    if (f->kind == AstTypeKind::Function && f->ext)
         return static_cast<FunctionAbi>(f->ext);
     if (c->o->target == pp::PpWin64) {
         return FunctionAbi::Ms;
@@ -182,10 +182,11 @@ inline bool valist_is_ms(const Unit *c, AstQualifiedType t)
     if (!pp::target_is_x86_64(c->o->target))
         return false;
     if (p->kind ==
-        AstTypeArray) /* (System V's struct __va_list_tag[1], not decayed) */
+        AstTypeKind::
+            Array) /* (System V's struct __va_list_tag[1], not decayed) */
         return false;
-    return p->kind == AstTypePointer &&
-           c->types.ty[ast_type_index(p->base)].kind != AstTypeStruct;
+    return p->kind == AstTypeKind::Pointer &&
+           c->types.ty[ast_type_index(p->base)].kind != AstTypeKind::Struct;
 }
 
 } // namespace cc

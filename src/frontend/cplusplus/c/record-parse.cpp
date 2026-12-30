@@ -113,7 +113,7 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
                 report_error(c, tok(c)->loc,
                              "type name requires a specifier or qualifier");
                 memset(&ds, 0, sizeof(ds));
-                ds.ty = type_basic(AstTypeInt);
+                ds.ty = type_basic(AstTypeKind::Int);
                 ds.loc = tok(c)->loc;
                 ds.invalid = true;
             } else {
@@ -163,7 +163,7 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
             if (token_accept(c, lex::LexTokenColon)) {
                 I128 w = 0;
                 uint32_t wn = 0;
-                uint64_t bits = type_kind(c, t) == AstTypeBool
+                uint64_t bits = type_kind(c, t) == AstTypeKind::Bool
                                     ? 1
                                     : type_integer_bits(c, t);
 
@@ -214,9 +214,10 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
             attribute_list_parse(c, &d.at);
             attribute_merge(&d.at, &ds.at);
             if (d.at.mode) {
-                int k = attribute_mode_kind(c, d.at.mode, type_is_signed(c, t));
+                const AstTypeKind k =
+                    attribute_mode_kind(c, d.at.mode, type_is_signed(c, t));
 
-                if (k)
+                if (k != AstTypeKind::Void)
                     t = type_basic(k);
             }
             if (d.at.vecsize)
@@ -230,7 +231,7 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
                 report_error(c, d.loc, "field '%.*s' declared as a function",
                              identifier_length(d.name),
                              identifier_string(d.name));
-            else if (type_kind(c, t) == AstTypeSveBuiltin) {
+            else if (type_kind(c, t) == AstTypeKind::SveBuiltin) {
                 report_error(c, d.loc, "field has sizeless type '%s'",
                              tyname(c, t));
                 f.invalid = 1;
@@ -243,7 +244,7 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
                 f.invalid = 1;
                 /* a record that contains itself would send initializers
                  * into infinite brace elision */
-                f.ty = type_basic(AstTypeInt);
+                f.ty = type_basic(AstTypeKind::Int);
             }
             if (ds.invalid)
                 f.invalid = 1;
@@ -339,12 +340,13 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
             fixed = ast_qualified_type(type_at(c, fixed)->n,
                                        ast_type_qualifiers(fixed));
         }
-        if (!type_is_integer(c, fixed) || type_kind(c, fixed) == AstTypeEnum ||
+        if (!type_is_integer(c, fixed) ||
+            type_kind(c, fixed) == AstTypeKind::Enum ||
             (type_kind_is_integer(type_kind(c, fixed)) &&
              type_at(c, fixed)->n)) {
             report_error(c, baseloc, "'%s' is an invalid underlying type",
                          tyname(c, fixed));
-            fixed = type_basic(AstTypeInt);
+            fixed = type_basic(AstTypeKind::Int);
         }
         if (ast_type_qualifiers(fixed))
             report_warning(
@@ -419,7 +421,7 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
             v++;
         if (fixed) {
             unsigned bits =
-                type_kind(c, fixed) == AstTypeBool
+                type_kind(c, fixed) == AstTypeKind::Bool
                     ? 1
                     : static_cast<unsigned>(type_size(c, fixed)) * 8;
             bool sign = type_is_signed(c, fixed);
@@ -481,8 +483,8 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
         s = symbol_new(
             c, AstSymbolKind::Enumerator, name,
             fixed ? ast_qualified_type(c->types.tags[ti].ty, 0)
-            : v >= INT32_MIN && v <= INT32_MAX ? type_basic(AstTypeInt)
-            : v >= 0 && v <= UINT32_MAX        ? type_basic(AstTypeUnsignedInt)
+            : v >= INT32_MIN && v <= INT32_MAX ? type_basic(AstTypeKind::Int)
+            : v >= 0 && v <= UINT32_MAX ? type_basic(AstTypeKind::UnsignedInt)
             : v >= INT64_MIN && v <= INT64_MAX
                 ? type_basic(integer_64_kind(c, false))
                 : type_basic(integer_64_kind(c, true)),
@@ -507,34 +509,34 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
         } else if (after->packed || c->o->short_enums) {
             if (mn < 0) {
                 if (mn >= INT8_MIN && mx <= INT8_MAX) {
-                    best = type_basic(AstTypeSignedChar);
+                    best = type_basic(AstTypeKind::SignedChar);
                 } else if (mn >= INT16_MIN && mx <= INT16_MAX) {
-                    best = type_basic(AstTypeShort);
+                    best = type_basic(AstTypeKind::Short);
                 } else if (mn >= INT32_MIN && mx <= INT32_MAX) {
-                    best = type_basic(AstTypeInt);
+                    best = type_basic(AstTypeKind::Int);
                 } else {
                     best = type_basic(integer_64_kind(c, false));
                 }
             } else {
                 if (mx <= UINT8_MAX) {
-                    best = type_basic(AstTypeUnsignedChar);
+                    best = type_basic(AstTypeKind::UnsignedChar);
                 } else if (mx <= UINT16_MAX) {
-                    best = type_basic(AstTypeUnsignedShort);
+                    best = type_basic(AstTypeKind::UnsignedShort);
                 } else if (mx <= UINT32_MAX) {
-                    best = type_basic(AstTypeUnsignedInt);
+                    best = type_basic(AstTypeKind::UnsignedInt);
                 } else {
                     best = type_basic(integer_64_kind(c, true));
                 }
             }
         } else if (mn < 0) {
             if (mn >= INT32_MIN && mx <= INT32_MAX) {
-                best = type_basic(AstTypeInt);
+                best = type_basic(AstTypeKind::Int);
             } else {
                 best = type_basic(integer_64_kind(c, false));
             }
         } else {
             if (mx <= UINT32_MAX) {
-                best = type_basic(AstTypeUnsignedInt);
+                best = type_basic(AstTypeKind::UnsignedInt);
             } else {
                 best = type_basic(integer_64_kind(c, true));
             }
@@ -556,7 +558,7 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
             if (fixed || mn < INT32_MIN || mx > INT32_MAX)
                 y->ty = ast_qualified_type(c->types.tags[ti].ty, 0);
             else
-                y->ty = type_basic(AstTypeInt);
+                y->ty = type_basic(AstTypeKind::Int);
         }
         c->types.tags[ti].enums = id_list_freeze(c, &cs);
         c->types.tags[ti].nenum = cs.size();

@@ -17,8 +17,8 @@ namespace cc
 static uint32_t builtin_os_log_argument(Context *c, uint32_t a)
 {
     a = node_rvalue(c, conversion_decay(c, a));
-    if (type_kind(c, node_at(c, a)->ty) == AstTypeFloat)
-        return cast_insert(c, a, type_basic(AstTypeDouble),
+    if (type_kind(c, node_at(c, a)->ty) == AstTypeKind::Float)
+        return cast_insert(c, a, type_basic(AstTypeKind::Double),
                            AstCastKind::FloatToFloat);
     if (type_is_integer(c, node_at(c, a)->ty))
         return conversion_apply(c, a, type_promote(c, node_at(c, a)->ty));
@@ -67,7 +67,8 @@ uint32_t builtin_os_log_build(Context *c, int id, uint32_t loc)
     /* ({ unsigned char *p = buf; p[0] = summary; ...; *(T *)(p + k) = arg; ...; (void *)p; }) */
     IdList body;
     id_list_init(c, &body);
-    AstQualifiedType u8p = type_pointer(c, type_basic(AstTypeUnsignedChar));
+    AstQualifiedType u8p =
+        type_pointer(c, type_basic(AstTypeKind::UnsignedChar));
     uint32_t buf = node_rvalue(c, conversion_decay(c, args[0]));
     if (!type_is_pointer(c, node_at(c, buf)->ty)) {
         report_error(c, node_at(c, args[0])->loc,
@@ -79,10 +80,11 @@ uint32_t builtin_os_log_build(Context *c, int id, uint32_t loc)
 #define CC_BUILTIN_OS_LOG_AT(OFF)                                              \
     cc::dereference_build(                                                     \
         c,                                                                     \
-        cc::binary_build(c, lex::LexTokenPlus, cc::node_rvalue(c, p),          \
-                         cc::node_integer_new(                                 \
-                             c, (OFF), cc::type_basic(cc::AstTypeLong), loc),  \
-                         loc),                                                 \
+        cc::binary_build(                                                      \
+            c, lex::LexTokenPlus, cc::node_rvalue(c, p),                       \
+            cc::node_integer_new(c, (OFF),                                     \
+                                 cc::type_basic(cc::AstTypeKind::Long), loc),  \
+            loc),                                                              \
         loc)
 #define CC_BUILTIN_OS_LOG_BYTE(OFF, V)                                         \
     cc::lowering_statement_append(                                             \
@@ -90,7 +92,7 @@ uint32_t builtin_os_log_build(Context *c, int id, uint32_t loc)
         cc::assignment_build(                                                  \
             c, 0, CC_BUILTIN_OS_LOG_AT(OFF),                                   \
             cc::node_integer_new(                                              \
-                c, (V), cc::type_basic(cc::AstTypeUnsignedChar), loc),         \
+                c, (V), cc::type_basic(cc::AstTypeKind::UnsignedChar), loc),   \
             loc),                                                              \
         loc)
     CC_BUILTIN_OS_LOG_BYTE(0, layout.summary());
@@ -106,16 +108,16 @@ uint32_t builtin_os_log_build(Context *c, int id, uint32_t loc)
         if (item.argument >= 0) {
             v = va[item.argument];
         } else {
-            AstQualifiedType of = type_basic(AstTypeUnsignedInt);
+            AstQualifiedType of = type_basic(AstTypeKind::UnsignedInt);
             if (item.size == 8)
-                of = type_basic(AstTypeUnsignedLongLong);
+                of = type_basic(AstTypeKind::UnsignedLongLong);
             v = node_integer_new(c, static_cast<I128>(item.value), of, loc);
         }
         AstQualifiedType t = node_at(c, v)->ty;
         uint32_t at =
             binary_build(c, lex::LexTokenPlus, node_rvalue(c, p),
                          node_integer_new(c, static_cast<I128>(off),
-                                          type_basic(AstTypeLong), loc),
+                                          type_basic(AstTypeKind::Long), loc),
                          loc);
         uint32_t dst = dereference_build(
             c,
@@ -129,7 +131,7 @@ uint32_t builtin_os_log_build(Context *c, int id, uint32_t loc)
     /* an argument without a conversion is not evaluated (clang) */
 #undef CC_BUILTIN_OS_LOG_BYTE
 #undef CC_BUILTIN_OS_LOG_AT
-    AstQualifiedType vp = type_pointer(c, type_basic(AstTypeVoid));
+    AstQualifiedType vp = type_pointer(c, type_basic(AstTypeKind::Void));
     lowering_statement_append(
         c, &body, cast_insert(c, node_rvalue(c, p), vp, AstCastKind::Nop), loc);
     uint32_t block = statement_new(c, AstNodeBlock, loc, 0,

@@ -1758,7 +1758,7 @@ bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             immediate = asm_address_fits(x64, cs);
         } else if (v.kind == CodegenValueConstant) {
             uint64_t bits = codegen_type_size(c, o->ast_type) * 8;
-            if (ast_type_kind(c, o->ast_type) == cc::AstTypeBool)
+            if (ast_type_kind(c, o->ast_type) == cc::AstTypeKind::Bool)
                 bits = 1;
             int64_t printed = 0;
             immediate =

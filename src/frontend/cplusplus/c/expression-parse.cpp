@@ -21,26 +21,26 @@ namespace cc
 static uint32_t sizeof_type_build(Context *c, AstQualifiedType t, uint32_t loc,
                                   uint32_t e, diag::Span r)
 {
-    int k = type_kind(c, t);
+    AstTypeKind k = type_kind(c, t);
 
-    if (k == AstTypeSveBuiltin) {
+    if (k == AstTypeKind::SveBuiltin) {
         report_error(c, loc,
                      "invalid application of 'sizeof' to sizeless type '%s'",
                      tyname(c, t));
         return node_integer_new(c, 0, c->t_size, loc);
     }
-    if (k == AstTypeArray && (type_at(c, t)->flags & AstTypeFlagVla)) {
+    if (k == AstTypeKind::Array && (type_at(c, t)->flags & AstTypeFlagVla)) {
         uint32_t n = node_new(c, AstNodeSizeofVla, c->t_size, loc);
 
         node_at(c, n)->a = e;
         node_at(c, n)->b = t;
         return n;
     }
-    if (k == AstTypeVoid || k == AstTypeFunction) {
+    if (k == AstTypeKind::Void || k == AstTypeKind::Function) {
         report_extension(at_token(c, "sizeof"), "pointer-arith",
                          warning_group_pedantic, loc,
                          "invalid application of 'sizeof' to a %s type",
-                         k == AstTypeVoid ? "void" : "function");
+                         k == AstTypeKind::Void ? "void" : "function");
         return node_integer_new(c, 1, c->t_size, loc);
     }
     if (!type_complete(c, t)) {
@@ -49,7 +49,7 @@ static uint32_t sizeof_type_build(Context *c, AstQualifiedType t, uint32_t loc,
         report(c, "error", loc, common::vspan(&r, 1), {},
                "invalid application of 'sizeof' to an incomplete type '%s'",
                tyname(c, t));
-        if (type_is_record(c, t) || k == AstTypeEnum)
+        if (type_is_record(c, t) || k == AstTypeKind::Enum)
             report_note(c, c->types.tags[type_at(c, t)->aux].loc,
                         "forward declaration of '%s'", tyname(c, t));
     }
@@ -67,7 +67,7 @@ static uint32_t countof_build(Context *c, AstQualifiedType t, uint32_t loc,
         r = node_range(c, e);
         at = r.b;
     }
-    if (type_kind(c, t) == AstTypeFunction) {
+    if (type_kind(c, t) == AstTypeKind::Function) {
         report(c, "error", at, common::vspan(&r, 1), {},
                "invalid application of '_Countof' to a function type");
         return node_integer_new(c, 1, c->t_size, loc);
@@ -100,7 +100,7 @@ static uint32_t countof_build(Context *c, AstQualifiedType t, uint32_t loc,
     if (e && node_at(c, e)->op == AstNodeVariable)
         e = 0;
     return node_new_operands(c, AstNodeSizeofVla, c->t_size, loc, e,
-                             type_vla(c, type_basic(AstTypeChar), bound));
+                             type_vla(c, type_basic(AstTypeKind::Char), bound));
 }
 
 static uint32_t alignof_expression_build(Context *c, uint32_t e)
@@ -200,7 +200,7 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
         node_require_scalar(c, n, "increment");
         if (type_is_pointer(c, node_at(c, n)->ty) &&
             type_kind(c, type_at(c, node_at(c, n)->ty)->base) ==
-                AstTypeSveBuiltin)
+                AstTypeKind::SveBuiltin)
             report_error(c, loc,
                          "arithmetic on a pointer to sizeless type '%s'",
                          tyname(c, type_at(c, node_at(c, n)->ty)->base));
@@ -228,13 +228,13 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
         c->after_amp = false;
         next(c);
         n = cast_expression_parse(c);
-        if (type_kind(c, node_at(c, n)->ty) == AstTypeFunction ||
+        if (type_kind(c, node_at(c, n)->ty) == AstTypeKind::Function ||
             node_is_error(c, n))
             return n;
         n = dereference_build(c, n, loc);
         if (!amp && !c->unevaluated &&
             node_at(c, n)->op == AstNodeDereference &&
-            type_kind(c, node_at(c, n)->ty) == AstTypeVoid) {
+            type_kind(c, node_at(c, n)->ty) == AstTypeKind::Void) {
             diag::Span r = node_range(c, node_at(c, n)->a);
 
             report_warning(
@@ -296,7 +296,7 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
             return r;
         }
         n = condition_scalar(c, node_rvalue(c, n), "'!'");
-        r = node_new(c, AstNodeUnary, type_basic(AstTypeInt), loc);
+        r = node_new(c, AstNodeUnary, type_basic(AstTypeKind::Int), loc);
         node_at(c, r)->aux = lex::LexTokenExclamation;
         node_at(c, r)->a = n;
         return bitint_node_fold(c, r);
@@ -309,8 +309,9 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
         report_extension(at_token(c, "&&"), "gnu-label-as-value",
                          warning_group_gnu, loc,
                          "use of GNU address-of-label extension");
-        uint32_t r = node_new(c, AstNodeLabelAddress,
-                              type_pointer(c, type_basic(AstTypeVoid)), loc);
+        uint32_t r =
+            node_new(c, AstNodeLabelAddress,
+                     type_pointer(c, type_basic(AstTypeKind::Void)), loc);
         node_at(c, r)->a = label_reference(c, tok(c)->id, tok(c)->loc);
         c->labels[node_at(c, r)->a].addr_taken = 1;
         next(c);
@@ -370,20 +371,21 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
         if (n == UINT32_MAX) {
             while (type_is_array(c, ty))
                 ty = type_at(c, ty)->base;
-            if (type_kind(c, ty) == AstTypeVoid ||
-                type_kind(c, ty) == AstTypeFunction)
+            if (type_kind(c, ty) == AstTypeKind::Void ||
+                type_kind(c, ty) == AstTypeKind::Function)
                 report_extension(
                     c, "pointer-arith", warning_group_pedantic, loc,
                     "invalid application of 'alignof' to a %s type",
-                    type_kind(c, ty) == AstTypeVoid ? "void" : "function");
-            if (type_kind(c, ty) == AstTypeSveBuiltin)
+                    type_kind(c, ty) == AstTypeKind::Void ? "void"
+                                                          : "function");
+            if (type_kind(c, ty) == AstTypeKind::SveBuiltin)
                 report_error(
                     c, loc,
                     "invalid application of 'alignof' to sizeless type '%s'",
                     tyname(c, ty));
             return node_integer_new(c, type_alignment(c, ty), c->t_size, loc);
         }
-        if (type_kind(c, node_at(c, n)->ty) == AstTypeSveBuiltin)
+        if (type_kind(c, node_at(c, n)->ty) == AstTypeKind::SveBuiltin)
             report_error(
                 c, loc,
                 "invalid application of 'alignof' to sizeless type '%s'",
@@ -486,11 +488,11 @@ static void pointer_integer_cast_check(Context *c, uint32_t n,
                            integer = to_pointer ? from : to;
     if (c->in_body || to_pointer == type_is_pointer(c, from) ||
         !type_is_pointer(c, pointer) || !type_is_integer(c, integer) ||
-        type_kind(c, integer) == AstTypeBool ||
+        type_kind(c, integer) == AstTypeKind::Bool ||
         type_size(c, integer) >= type_size(c, pointer))
         return;
     const bool of_void = type_is_void(c, type_at(c, pointer)->base),
-               of_enum = type_kind(c, integer) == AstTypeEnum;
+               of_enum = type_kind(c, integer) == AstTypeKind::Enum;
     I128 value = 0;
     if (to_pointer && (of_enum || constant_integer(c, n, &value)))
         return;
@@ -538,7 +540,7 @@ static uint32_t explicit_cast_build(Context *c, uint32_t n, AstQualifiedType to,
     n = conversion_decay(c, n);
     if (type_is_void(c, to))
         return cast_insert(c, n, ast_type_unqualified(to), AstCastKind::Void);
-    if (type_kind(c, to) == AstTypeUnion &&
+    if (type_kind(c, to) == AstTypeKind::Union &&
         !type_is_compatible(c, to, node_at(c, n)->ty)) {
         if (!conversion_is_union_target(c, to, n)) {
             diag::Span sp = node_range(c, n);
@@ -654,10 +656,11 @@ uint32_t vla_bounds_capture(Context *c, AstQualifiedType ty, uint32_t first,
     for (AstQualifiedType t = ty; type_is_pointer(c, t) || type_is_array(c, t);
          t = type_at(c, t)->base) {
         const Ctype *a = type_at(c, t);
-        if (a->kind == AstTypeArray && (a->flags & AstTypeFlagVla) &&
+        if (a->kind == AstTypeKind::Array && (a->flags & AstTypeFlagVla) &&
             a->n >= first && a->n) {
             uint32_t bound = a->n;
-            AstQualifiedType bt = type_vla(c, type_basic(AstTypeChar), bound);
+            AstQualifiedType bt =
+                type_vla(c, type_basic(AstTypeKind::Char), bound);
             uint32_t fix = node_new(c, AstNodeSizeofVla, c->t_size, loc);
 
             node_at(c, fix)->a = bound;
@@ -862,10 +865,12 @@ static inline void binary_range_compare_check(Context *c, uint32_t n,
         uint64_t cw = type_size(c, node_at(c, x->a)->ty);
         AstQualifiedType ta = node_at(c, node_without_implicit(c, x->a))->ty,
                          tb = node_at(c, node_without_implicit(c, x->b))->ty;
-        bool na = type_is_integer(c, ta) &&
-                  (type_size(c, ta) < cw || type_kind(c, ta) == AstTypeBool);
-        bool nb = type_is_integer(c, tb) &&
-                  (type_size(c, tb) < cw || type_kind(c, tb) == AstTypeBool);
+        bool na =
+            type_is_integer(c, ta) &&
+            (type_size(c, ta) < cw || type_kind(c, ta) == AstTypeKind::Bool);
+        bool nb =
+            type_is_integer(c, tb) &&
+            (type_size(c, tb) < cw || type_kind(c, tb) == AstTypeKind::Bool);
 
         if (!na && !nb) [[likely]]
             return;
@@ -1126,8 +1131,9 @@ bool constant_expression_parse(Context *c, I128 *v, uint32_t *np)
     Value wide{};
     if (type_is_bitint(c, node_at(c, n)->ty) && constant_eval(c, n, &wide) &&
         wide.kind == ValueKind::Bitint) {
-        if (wide.ice && bitint_conversion_is_exact(c, &wide, node_at(c, n)->ty,
-                                                   type_basic(AstTypeInt128))) {
+        if (wide.ice &&
+            bitint_conversion_is_exact(c, &wide, node_at(c, n)->ty,
+                                       type_basic(AstTypeKind::Int128))) {
             *v = wide.i;
             return true;
         }

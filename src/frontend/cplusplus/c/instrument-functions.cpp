@@ -19,7 +19,7 @@ static uint32_t instrument_call_new(Context *c, const char *name, uint32_t fn,
 {
     /* a literal is not padded as intern_find reads it: intern_cstr copies it */
     uint32_t id = port::intern_cstr(name), f = 0, v = 0, n = 0;
-    AstQualifiedType vp = type_pointer(c, type_basic(AstTypeVoid));
+    AstQualifiedType vp = type_pointer(c, type_basic(AstTypeKind::Void));
     IdList args;
 
     f = symbol_file_scope_find(c, id);
@@ -28,7 +28,8 @@ static uint32_t instrument_call_new(Context *c, const char *name, uint32_t fn,
 
         f = symbol_new(
             c, AstSymbolKind::Function, id,
-            type_function(c, type_basic(AstTypeVoid), pt.data(), 2, 0), loc);
+            type_function(c, type_basic(AstTypeKind::Void), pt.data(), 2, 0),
+            loc);
         c->syms[f].sc = AstStorageClass::Extern;
         c->syms[f].flags |= AstSymbolFlagGlobal;
     }
@@ -44,13 +45,14 @@ static uint32_t instrument_call_new(Context *c, const char *name, uint32_t fn,
 
         id_list_init(c, &ra);
         id_list_append(
-            &ra, node_integer_new(c, 0, type_basic(AstTypeUnsignedInt), loc));
+            &ra,
+            node_integer_new(c, 0, type_basic(AstTypeKind::UnsignedInt), loc));
         id_list_append(
             &args, builtin_node_new(c, CcBuiltinReturnAddress, vp, loc, &ra));
     }
     v = node_new(c, AstNodeVariable, c->syms[f].ty, loc);
     node_at(c, v)->a = f;
-    n = node_new(c, AstNodeCall, type_basic(AstTypeVoid), loc);
+    n = node_new(c, AstNodeCall, type_basic(AstTypeKind::Void), loc);
     node_at(c, n)->a = node_rvalue(c, v);
     node_at(c, n)->b = id_list_freeze(c, &args);
     node_at(c, n)->c = args.size();
@@ -93,8 +95,9 @@ static void instrument_returns(Context *c, uint32_t fn, uint32_t st)
 
         if (!e || type_is_void(c, node_at(c, e)->ty)) {
             node_at(c, st)->a =
-                e ? node_new_operands(c, AstNodeComma, type_basic(AstTypeVoid),
-                                      x->loc, e, ex)
+                e ? node_new_operands(c, AstNodeComma,
+                                      type_basic(AstTypeKind::Void), x->loc, e,
+                                      ex)
                   : ex;
         } else {
             uint32_t pre = 0, t = 0;

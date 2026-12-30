@@ -30,7 +30,7 @@ static VNOINLINE uint32_t conversion_float_to_integer_fold(Context *c,
 
         /* in range only: out of range is undefined, and eval saturates as clang */
         if (i == common::softfloat_to_integer_saturating(q, bits, sg) ||
-            type_kind(c, to) == AstTypeBool)
+            type_kind(c, to) == AstTypeKind::Bool)
             return node_integer_new(c, constant_truncate(c, i, to), to,
                                     node_at(c, n)->loc);
     }
@@ -71,7 +71,7 @@ uint32_t cast_insert(Context *c, uint32_t n, AstQualifiedType to,
 }
 
 VNOINLINE uint32_t conversion_decay_slow(Context *c, uint32_t n,
-                                         AstQualifiedType t, int k)
+                                         AstQualifiedType t, AstTypeKind k)
 {
     if (type_at(c, t)->flags & AstTypeFlagAtomic) {
         if ((node_at(c, n)->flags & AstNodeFlagLvalue) &&
@@ -80,7 +80,7 @@ VNOINLINE uint32_t conversion_decay_slow(Context *c, uint32_t n,
         return cast_insert(c, n, ast_type_unqualified(type_unatomic(c, t)),
                            AstCastKind::Nop);
     }
-    if (k == AstTypeArray)
+    if (k == AstTypeKind::Array)
         return cast_insert(c, n, type_pointer(c, type_at(c, t)->base),
                            AstCastKind::ArrayDecay);
     return cast_insert(c, n, type_pointer(c, ast_type_unqualified(t)),
@@ -120,15 +120,15 @@ AstQualifiedType node_promoted_type(Context *c, uint32_t n)
     AstQualifiedType t = ast_type_unqualified(node_at(c, n)->ty);
     const Field *f = conversion_promotion_bitfield(c, n);
 
-    if (f && type_is_integer(c, t) && type_kind(c, t) != AstTypeBool &&
+    if (f && type_is_integer(c, t) && type_kind(c, t) != AstTypeKind::Bool &&
         !type_at(c, t)->n) {
         if (f->width < 32)
-            return type_basic(AstTypeInt);
+            return type_basic(AstTypeKind::Int);
         if (f->width == 32 && type_rank(c, t) <= 4) {
             if (type_is_signed(c, t)) {
-                return type_basic(AstTypeInt);
+                return type_basic(AstTypeKind::Int);
             }
-            return type_basic(AstTypeUnsignedInt);
+            return type_basic(AstTypeKind::UnsignedInt);
         }
         return ast_qualified_type(type_at(c, t)->canon, 0);
     }
@@ -161,18 +161,18 @@ static bool vector_bits_convert(Context *c, AstQualifiedType from,
 AstCastKind conversion_cast_kind(Context *c, AstQualifiedType from,
                                  AstQualifiedType to, uint32_t n)
 {
-    int fk = type_kind(c, from), tk = type_kind(c, to);
+    AstTypeKind fk = type_kind(c, from), tk = type_kind(c, to);
 
-    if (tk == AstTypeVoid)
+    if (tk == AstTypeKind::Void)
         return AstCastKind::Void;
-    if (tk == AstTypeBool) {
-        if (fk == AstTypeBool) {
+    if (tk == AstTypeKind::Bool) {
+        if (fk == AstTypeKind::Bool) {
             return AstCastKind::Nop;
         }
         return AstCastKind::Bool;
     }
-    if (type_kind_is_integer(tk) || tk == AstTypeEnum) {
-        if (type_kind_is_integer(fk) || fk == AstTypeEnum) {
+    if (type_kind_is_integer(tk) || tk == AstTypeKind::Enum) {
+        if (type_kind_is_integer(fk) || fk == AstTypeKind::Enum) {
             if (type_size(c, from) == type_size(c, to)) {
                 return AstCastKind::Nop;
             }
@@ -180,21 +180,21 @@ AstCastKind conversion_cast_kind(Context *c, AstQualifiedType from,
         }
         if (type_kind_is_float(fk))
             return AstCastKind::FloatToInteger;
-        if (fk == AstTypePointer)
+        if (fk == AstTypeKind::Pointer)
             return AstCastKind::PointerToInteger;
         return AstCastKind::None;
     }
     if (type_kind_is_float(tk)) {
-        if (type_kind_is_integer(fk) || fk == AstTypeEnum)
+        if (type_kind_is_integer(fk) || fk == AstTypeKind::Enum)
             return AstCastKind::IntegerToFloat;
         if (type_kind_is_float(fk))
             return AstCastKind::FloatToFloat;
         return AstCastKind::None;
     }
-    if (tk == AstTypePointer) {
-        if (fk == AstTypePointer)
+    if (tk == AstTypeKind::Pointer) {
+        if (fk == AstTypeKind::Pointer)
             return AstCastKind::PointerToPointer;
-        if (type_kind_is_integer(fk) || fk == AstTypeEnum) {
+        if (type_kind_is_integer(fk) || fk == AstTypeKind::Enum) {
             if (n && expression_is_null_pointer_constant(c, n)) {
                 return AstCastKind::NullPointer;
             }
@@ -202,11 +202,11 @@ AstCastKind conversion_cast_kind(Context *c, AstQualifiedType from,
         }
         return AstCastKind::None;
     }
-    if ((tk == AstTypeStruct || tk == AstTypeUnion) &&
+    if ((tk == AstTypeKind::Struct || tk == AstTypeKind::Union) &&
         type_is_compatible(c, type_unatomic(c, from), type_unatomic(c, to)))
         return AstCastKind::Nop;
     /* vectors of one size convert lane-agnostically (clang's lax integer vector conversions) */
-    if (tk == AstTypeVector && fk == AstTypeVector &&
+    if (tk == AstTypeKind::Vector && fk == AstTypeKind::Vector &&
         type_at(c, to)->size == type_at(c, from)->size) {
         if ((type_is_bool_vector(c, to) || type_is_bool_vector(c, from)) &&
             !type_is_compatible(c, to, from))
@@ -314,7 +314,7 @@ VNOINLINE uint32_t conversion_apply_slow(Context *c, uint32_t n,
     if (type_is_complex(c, to) &&
         (type_is_arithmetic(c, from) || type_is_complex(c, from)))
         return complex_convert(c, n, to);
-    if (type_is_complex(c, from) && type_kind(c, to) == AstTypeBool)
+    if (type_is_complex(c, from) && type_kind(c, to) == AstTypeKind::Bool)
         return complex_to_bool(c, n);
     if (type_is_complex(c, from) &&
         type_is_arithmetic(c, to)) /* the real part */
@@ -327,7 +327,7 @@ VNOINLINE uint32_t conversion_apply_slow(Context *c, uint32_t n,
         return cast_insert(c, conversion_apply(c, n, type_at(c, to)->base),
                            ast_type_unqualified(to), AstCastKind::Splat);
     if (k == AstCastKind::None) {
-        if (type_kind(c, to) == AstTypeUnion &&
+        if (type_kind(c, to) == AstTypeKind::Union &&
             conversion_is_union_target(c, to, n))
             return cast_insert(c, n, to, AstCastKind::Union);
         conversion_invalid_report(c, n, to);
@@ -360,11 +360,11 @@ uint32_t node_rvalue(Context *c, uint32_t n)
     const Node *x = node_at(c, n);
     const Ctype *t = type_at(c, x->ty);
     /* int and wider, not a bit-field: already promoted */
-    if (t->kind >= AstTypeInt && t->kind <= AstTypeUint128 &&
+    if (t->kind >= AstTypeKind::Int && t->kind <= AstTypeKind::Uint128 &&
         t->canon == ast_type_index(x->ty) &&
         !conversion_promotion_bitfield(c, n))
         return n;
-    if (!type_kind_is_integer(t->kind) && t->kind != AstTypeEnum)
+    if (!type_kind_is_integer(t->kind) && t->kind != AstTypeKind::Enum)
         return n;
     return node_rvalue_promote(c, n);
 }

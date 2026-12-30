@@ -543,7 +543,7 @@ inline const Ctype *type_at(const Unit *c, AstQualifiedType t)
 {
     return &c->types.ty[ast_type_index(t)];
 }
-inline int type_kind(const Unit *c, AstQualifiedType t)
+inline AstTypeKind type_kind(const Unit *c, AstQualifiedType t)
 {
     return type_at(c, t)->kind;
 }
@@ -819,9 +819,10 @@ inline const char *identifier_string(int keyword)
     return identifier_string(static_cast<uint32_t>(keyword));
 }
 /* type.c */
-extern const common::IndexedTable<BasicTypeLayout, AstTypePointer> basic_types;
-inline bool type_kind_is_integer(int k);
-inline bool type_kind_is_float(int k);
+extern const common::IndexedTable<BasicTypeLayout, AstBasicTypeCount>
+    basic_types;
+inline bool type_kind_is_integer(AstTypeKind k);
+inline bool type_kind_is_float(AstTypeKind k);
 bool type_is_integer(Context *c, AstQualifiedType t);
 bool type_is_bitint(Context *c, AstQualifiedType t);
 uint32_t bitint_float_cast_build(Context *, uint32_t, AstQualifiedType);
@@ -862,7 +863,7 @@ bool type_is_function(const Context *c, uint32_t x, AstQualifiedType ret,
 uint32_t type_function_hash(AstQualifiedType ret, const AstQualifiedType *par,
                             uint32_t n, int flags);
 uint32_t type_intern(Context *c, const Ctype *t);
-uint32_t type_new(Context *c, int kind);
+uint32_t type_new(Context *c, AstTypeKind kind);
 AstQualifiedType type_bitint(Context *c, unsigned bits, bool unsign);
 unsigned type_integer_bits(Context *c, AstQualifiedType t);
 AstQualifiedType type_pointer(Context *c, AstQualifiedType base);
@@ -889,7 +890,7 @@ uint64_t pointer_element_size(Context *c, AstQualifiedType ptr);
 uint32_t type_alignment(Context *c, AstQualifiedType t);
 bool type_complete(Context *c, AstQualifiedType t);
 int type_rank(Context *c, AstQualifiedType t);
-AstQualifiedType type_basic(int k);
+AstQualifiedType type_basic(AstTypeKind k);
 AstQualifiedType type_unsigned(Context *c, AstQualifiedType t);
 AstQualifiedType type_vector_mask(Context *c, AstQualifiedType v);
 AstQualifiedType type_promote(Context *c, AstQualifiedType t);
@@ -1046,7 +1047,7 @@ bool constant_integer(Context *c, uint32_t n, I128 *out);
 uint32_t cast_insert(Context *c, uint32_t n, AstQualifiedType to,
                      AstCastKind kind);
 VNOINLINE uint32_t conversion_decay_slow(Context *c, uint32_t n,
-                                         AstQualifiedType t, int k);
+                                         AstQualifiedType t, AstTypeKind k);
 inline uint32_t conversion_decay(Context *c, uint32_t n);
 const Field *node_bitfield(Context *c, uint32_t n);
 void conversion_bitfield_constant_check(Context *c, const Field *f, uint32_t v,
@@ -1231,7 +1232,8 @@ void expression_self_assign_warn(Context *c, uint32_t l, uint32_t r,
 void attribute_table_init();
 uint32_t token_skip_balanced(Context *c);
 uint32_t attribute_string_parse(Context *c, uint32_t attr);
-int attribute_mode_kind(Context *c, uint32_t id, bool sgn);
+/* Void: no kind of that mode */
+AstTypeKind attribute_mode_kind(Context *c, uint32_t id, bool sgn);
 inline bool token_at_attribute(Context *c);
 inline bool token_at_standard_attribute(Context *c);
 VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a);
@@ -1261,18 +1263,20 @@ inline bool target_is_wasm(const Unit *c)
     return pp::target_is_wasm(c->o->target);
 }
 /* the 64-bit integer type: long, or long long where long is 32 bits */
-inline int integer_64_kind(const Unit *c, bool is_unsigned)
+inline AstTypeKind integer_64_kind(const Unit *c, bool is_unsigned)
 {
     if (long_is_4_bytes(c))
-        return is_unsigned ? AstTypeUnsignedLongLong : AstTypeLongLong;
-    return is_unsigned ? AstTypeUnsignedLong : AstTypeLong;
+        return is_unsigned ? AstTypeKind::UnsignedLongLong
+                           : AstTypeKind::LongLong;
+    return is_unsigned ? AstTypeKind::UnsignedLong : AstTypeKind::Long;
 }
 /* the integer type as wide as a pointer (intptr_t; size_t and ptrdiff_t are c->t_size, c->t_ptrdiff) */
-inline int integer_pointer_kind(const Unit *c, bool is_unsigned)
+inline AstTypeKind integer_pointer_kind(const Unit *c, bool is_unsigned)
 {
     if (target_is_llp64(c))
-        return is_unsigned ? AstTypeUnsignedLongLong : AstTypeLongLong;
-    return is_unsigned ? AstTypeUnsignedLong : AstTypeLong;
+        return is_unsigned ? AstTypeKind::UnsignedLongLong
+                           : AstTypeKind::LongLong;
+    return is_unsigned ? AstTypeKind::UnsignedLong : AstTypeKind::Long;
 }
 /* the x86-64 CPU (x86-64 Linux or Windows x64): builtins, target attributes, x87 long double */
 inline bool target_is_x86_64(const Unit *c)
@@ -1322,7 +1326,7 @@ void declaration_specifiers_unknown_type_report(Context *c,
                                                 bool allow_sc);
 bool token_is_type_start(Context *c, const pp::Ptok *t);
 bool token_is_declaration_start(Context *c, const pp::Ptok *t);
-uint32_t tag_new(Context *c, int kind, uint32_t name, uint32_t loc);
+uint32_t tag_new(Context *c, AstTypeKind kind, uint32_t name, uint32_t loc);
 void static_assert_parse(Context *c);
 bool declaration_specifiers_parse(Context *c, DeclarationSpecifiers *ds,
                                   bool allow_sc);
@@ -1400,7 +1404,7 @@ bool switch_is_enum_covered(Context *c, const Node *sw);
 /* type-name.c, layout-check.c */
 const char *tyname(Context *c, AstQualifiedType t);
 void layout_check(Context *c);
-const char *type_integer_name(int k);
+const char *type_integer_name(AstTypeKind k);
 } // namespace cc
 namespace common
 {
@@ -1411,31 +1415,36 @@ namespace cc
 void type_spell(Context *c, AstQualifiedType t, const char *inner,
                 common::Buffer *out, bool *ok);
 
-inline bool type_kind_is_integer(int k)
+/* a signed integer kind's unsigned one, which follows it */
+constexpr AstTypeKind type_kind_unsigned(AstTypeKind k)
 {
-    return (k >= AstTypeBool && k <= AstTypeUint128) || k == AstTypeBitint ||
-           k == AstTypeUnsignedBitint;
+    return static_cast<AstTypeKind>(static_cast<int>(k) + 1);
 }
-inline bool type_kind_is_float(int k)
+inline bool type_kind_is_integer(AstTypeKind k)
 {
-    return k >= AstTypeBfloat16 && k <= AstTypeFloat128;
+    return (k >= AstTypeKind::Bool && k <= AstTypeKind::Uint128) ||
+           k == AstTypeKind::Bitint || k == AstTypeKind::UnsignedBitint;
+}
+inline bool type_kind_is_float(AstTypeKind k)
+{
+    return k >= AstTypeKind::Bfloat16 && k <= AstTypeKind::Float128;
 }
 /* long double as binary128 (aarch64 Linux; Apple's is double) or x87 extended (x86-64), in
    binary128's layout (include/common/softfloat.h) */
 inline bool type_is_float128(Context *c, AstQualifiedType t)
 {
-    return (type_kind(c, t) == AstTypeLongDouble &&
+    return (type_kind(c, t) == AstTypeKind::LongDouble &&
             c->types.ty[ast_type_index(t)].size == 16) ||
-           type_kind(c, t) == AstTypeFloat128;
+           type_kind(c, t) == AstTypeKind::Float128;
 }
 /* Fraction bits for long double: binary64 on Darwin and MSVC, x87 on
    x86-64 MinGW and Linux, binary128 on arm64 Linux. */
 inline int float_precision_bits(Context *c, AstQualifiedType t)
 {
-    if (type_kind(c, t) == AstTypeLongDouble &&
+    if (type_kind(c, t) == AstTypeKind::LongDouble &&
         c->types.ty[ast_type_index(t)].size == 8)
         return 52;
-    return target_is_x86_64(c) && type_kind(c, t) == AstTypeLongDouble
+    return target_is_x86_64(c) && type_kind(c, t) == AstTypeKind::LongDouble
                ? VSOFTFLOAT_X87_80
                : 112;
 }
@@ -1626,19 +1635,19 @@ inline bool uninitialized_is_tracked(Context *c, AstQualifiedType t)
     if (type_at(c, t)->flags & AstTypeFlagAtomic)
         return false;
     /* (records: clang tracks them in C, not an empty one) */
-    return type_is_scalar(c, t) || type_kind(c, t) == AstTypeVector ||
+    return type_is_scalar(c, t) || type_kind(c, t) == AstTypeKind::Vector ||
            (type_is_record(c, t) && type_complete(c, t) && type_size(c, t) > 0);
 }
 
 inline uint32_t conversion_decay(Context *c, uint32_t n)
 {
     AstQualifiedType t = node_at(c, n)->ty;
-    int k = type_kind(c, t);
+    AstTypeKind k = type_kind(c, t);
 
     if (node_at(c, n)->op == AstNodeIndex) [[unlikely]]
         array_bounds_warn(c, n, false); /* returns at once for anything else */
 
-    if (k != AstTypeArray && k != AstTypeFunction &&
+    if (k != AstTypeKind::Array && k != AstTypeKind::Function &&
         !(type_at(c, t)->flags & AstTypeFlagAtomic)) [[likely]]
         return n;
     return conversion_decay_slow(c, n, t, k);
@@ -1718,12 +1727,11 @@ inline uint32_t typedef_sugar_declared(Context *c, uint32_t td,
                                        AstQualifiedType dsty,
                                        AstQualifiedType t)
 {
-    int k = 0;
-
     if (!td || ast_type_unqualified(t) == ast_type_unqualified(dsty))
         return td;
-    k = type_kind(c, t);
-    if ((k == AstTypeFunction || k == AstTypeArray || k == AstTypePointer) &&
+    const AstTypeKind k = type_kind(c, t);
+    if ((k == AstTypeKind::Function || k == AstTypeKind::Array ||
+         k == AstTypeKind::Pointer) &&
         ast_type_unqualified(type_at(c, t)->base) == ast_type_unqualified(dsty))
         return td;
     return 0;

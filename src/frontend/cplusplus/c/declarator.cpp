@@ -26,13 +26,13 @@ AstQualifiedType declarator_vector_attribute_apply(Context *c,
                                                    AstQualifiedType t,
                                                    uint32_t size, uint32_t loc)
 {
-    int kind = type_kind(c, t);
-    if (kind == AstTypePointer || kind == AstTypeArray ||
-        kind == AstTypeFunction) {
+    AstTypeKind kind = type_kind(c, t);
+    if (kind == AstTypeKind::Pointer || kind == AstTypeKind::Array ||
+        kind == AstTypeKind::Function) {
         Ctype outer = *type_at(c, t);
         outer.base =
             declarator_vector_attribute_apply(c, outer.base, size, loc);
-        if (kind == AstTypeArray) {
+        if (kind == AstTypeKind::Array) {
             outer.align = type_alignment(c, outer.base);
             if (!(outer.flags & (AstTypeFlagVla | AstTypeFlagIncomplete)))
                 outer.size = type_size(c, outer.base) * outer.n;
@@ -46,7 +46,7 @@ AstQualifiedType declarator_vector_attribute_apply(Context *c,
             "vector integer elements wider than 128 bits are not supported");
         return t;
     }
-    if (kind == AstTypeBool || !type_is_arithmetic(c, t) ||
+    if (kind == AstTypeKind::Bool || !type_is_arithmetic(c, t) ||
         type_is_complex(c, t) || !type_size(c, t) ||
         !vector_size_fits(size, type_size(c, t))) {
         report_error(c, loc, "invalid vector element type '%s'", tyname(c, t));
@@ -94,7 +94,7 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
             if (!token_is(c, lex::LexTokenIdentifier) || token_keyword(tok(c)))
                 report_fatal(c, tok(c)->loc, "expected identifier");
             uint32_t s = symbol_new(c, AstSymbolKind::Variable, tok(c)->id,
-                                    type_basic(AstTypeInt), tok(c)->loc);
+                                    type_basic(AstTypeKind::Int), tok(c)->loc);
             c->syms[s].flags |= AstSymbolFlagParameter;
             c->syms[s].sc = AstStorageClass::Auto;
             id_list_append(&psyms, s);
@@ -121,7 +121,7 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
                     !token_keyword(tok(c)) &&
                     pp::location_is_in_system_header(c->p, tok(c)->loc)) {
                     memset(&ds, 0, sizeof(ds));
-                    ds.ty = type_basic(AstTypeInt);
+                    ds.ty = type_basic(AstTypeKind::Int);
                     ds.loc = tok(c)->loc;
                 } else if (token_is(c, lex::LexTokenIdentifier)) {
                     declaration_specifiers_unknown_type_report(c, &ds, true);
@@ -133,9 +133,9 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
             if (leading && ptys.empty()) {
                 attribute_merge(&ds.at, leading);
                 if (leading->mode) {
-                    int kind = attribute_mode_kind(c, leading->mode,
-                                                   type_is_signed(c, ds.ty));
-                    if (kind)
+                    const AstTypeKind kind = attribute_mode_kind(
+                        c, leading->mode, type_is_signed(c, ds.ty));
+                    if (kind != AstTypeKind::Void)
                         ds.ty = type_basic(kind);
                 }
             }
@@ -179,9 +179,9 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
             /* adjustments (C11 6.7.6.3p7-8) */
             uint32_t vsize = 0;
 
-            int pk = type_kind(c, t);
+            AstTypeKind pk = type_kind(c, t);
 
-            if (pk == AstTypeArray) {
+            if (pk == AstTypeKind::Array) {
                 const DeclaratorOperation *ad{};
                 if (nops)
                     ad = &c->dops[first + nops - 1];
@@ -194,9 +194,9 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
                     vsize = type_at(c, t)->n;
                 t = ast_qualified_type(
                     ast_type_index(type_pointer(c, type_at(c, t)->base)), q);
-            } else if (pk == AstTypeFunction) {
+            } else if (pk == AstTypeKind::Function) {
                 t = type_pointer(c, t);
-            } else if (pk == AstTypeVoid) [[unlikely]] {
+            } else if (pk == AstTypeKind::Void) [[unlikely]] {
                 if (!d.name && ptys.empty() &&
                     !token_is(c, lex::LexTokenComma) && !ast_type_qualifiers(t))
                     break; /* "(void void)" after its error, "(void;": still no parameters */
@@ -623,7 +623,7 @@ AstQualifiedType declarator_apply(Context *c, AstQualifiedType t,
                              "pointer to WebAssembly reference type is "
                              "not allowed");
             if (o->fl & AstTypeFlagBlock) {
-                Ctype b = {.kind = AstTypePointer,
+                Ctype b = {.kind = AstTypeKind::Pointer,
                            .flags = AstTypeFlagBlock,
                            .align = pointer_size(c),
                            .size = pointer_size(c),
@@ -645,7 +645,7 @@ AstQualifiedType declarator_apply(Context *c, AstQualifiedType t,
                              tyname(c, t));
                 report_forward_note(c, t);
             }
-            if (type_kind(c, t) == AstTypeSveBuiltin)
+            if (type_kind(c, t) == AstTypeKind::SveBuiltin)
                 report_error(c, o->np, "array has sizeless element type '%s'",
                              tyname(c, t));
             if (type_is_function(c, t))

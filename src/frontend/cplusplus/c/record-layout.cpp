@@ -170,9 +170,9 @@ static void layout_field_place(Context *c, RecordLayout *l, Field *f,
 
         while (type_is_array(c, b))
             b = type_at(c, b)->base;
-        int k = type_kind(c, b);
-        if (k >= AstTypeBool && k <= AstTypeFloat128 && !type_at(c, b)->n &&
-            !(type_at(c, b)->flags & AstTypeFlagAtomic)) {
+        AstTypeKind k = type_kind(c, b);
+        if (k >= AstTypeKind::Bool && k <= AstTypeKind::Float128 &&
+            !type_at(c, b)->n && !(type_at(c, b)->flags & AstTypeFlagAtomic)) {
             uint64_t sz = type_size(c, b) * 8u;
 
             if (sz > falign && std::has_single_bit(sz))

@@ -114,7 +114,7 @@ static bool codegen_type_range(cc::Unit *c, cc::AstQualifiedType t, I128 *lo,
     uint64_t sz = 0;
 
     if (!codegen_type_is_integer(c, t) || codegen_type_is_wide(c, t) ||
-        ast_type_kind(c, t) == cc::AstTypeBool)
+        ast_type_kind(c, t) == cc::AstTypeKind::Bool)
         return false;
     sz = codegen_type_size(c, t) * 8;
     if (codegen_type_is_signed(c, t))

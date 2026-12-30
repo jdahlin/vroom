@@ -42,7 +42,8 @@ static bool musttail_types_similar(Context *c, AstQualifiedType a,
     b = ast_type_unqualified(b);
     if (a == b)
         return true;
-    if (type_kind(c, a) == AstTypePointer && type_kind(c, b) == AstTypePointer)
+    if (type_kind(c, a) == AstTypeKind::Pointer &&
+        type_kind(c, b) == AstTypeKind::Pointer)
         return musttail_types_similar(c, type_at(c, a)->base,
                                       type_at(c, b)->base);
     return type_is_compatible(c, a, b);
@@ -148,9 +149,9 @@ void musttail_return_check(Context *c, uint32_t e, uint32_t loc,
     AstQualifiedType callee = node_at(c, function)->ty;
     AstQualifiedType caller = c->syms[c->fn].ty;
 
-    if (type_kind(c, callee) == AstTypePointer)
+    if (type_kind(c, callee) == AstTypeKind::Pointer)
         callee = type_at(c, callee)->base;
-    if (type_kind(c, callee) != AstTypeFunction)
+    if (type_kind(c, callee) != AstTypeKind::Function)
         return;
 
     uint32_t flags = type_at(c, caller)->flags | type_at(c, callee)->flags;

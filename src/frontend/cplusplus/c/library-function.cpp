@@ -62,56 +62,56 @@ static bool library_signature_type(Context *c, const char **p,
     }
     switch (*s++) {
     case 'v':
-        t = type_basic(AstTypeVoid);
+        t = type_basic(AstTypeKind::Void);
         break;
     case 'b':
-        t = type_basic(AstTypeBool);
+        t = type_basic(AstTypeKind::Bool);
         break;
     case 'c': {
-        t = type_basic(uns   ? AstTypeUnsignedChar
-                       : sgn ? AstTypeSignedChar
-                             : AstTypeChar);
+        t = type_basic(uns   ? AstTypeKind::UnsignedChar
+                       : sgn ? AstTypeKind::SignedChar
+                             : AstTypeKind::Char);
     } break;
     case 's': {
-        t = type_basic(uns ? AstTypeUnsignedShort : AstTypeShort);
+        t = type_basic(uns ? AstTypeKind::UnsignedShort : AstTypeKind::Short);
     } break;
     case 'i': {
-        int selected_3 = 0;
+        AstTypeKind selected_3{};
         if (lng == 0) {
             if (uns) {
-                selected_3 = AstTypeUnsignedInt;
+                selected_3 = AstTypeKind::UnsignedInt;
             } else {
-                selected_3 = AstTypeInt;
+                selected_3 = AstTypeKind::Int;
             }
         } else if (lng == 1) {
             if (uns) {
-                selected_3 = AstTypeUnsignedLong;
+                selected_3 = AstTypeKind::UnsignedLong;
             } else {
-                selected_3 = AstTypeLong;
+                selected_3 = AstTypeKind::Long;
             }
         } else if (lng == 2) {
             if (uns) {
-                selected_3 = AstTypeUnsignedLongLong;
+                selected_3 = AstTypeKind::UnsignedLongLong;
             } else {
-                selected_3 = AstTypeLongLong;
+                selected_3 = AstTypeKind::LongLong;
             }
         } else if (uns) {
-            selected_3 = AstTypeUint128;
+            selected_3 = AstTypeKind::Uint128;
         } else {
-            selected_3 = AstTypeInt128;
+            selected_3 = AstTypeKind::Int128;
         }
         t = type_basic(selected_3);
     }
         lng = 0;
         break;
     case 'f':
-        t = type_basic(AstTypeFloat);
+        t = type_basic(AstTypeKind::Float);
         break;
     case 'd':
         if (lng > 1)
             return false; /* __float128 */
         {
-            t = type_basic(lng ? AstTypeLongDouble : AstTypeDouble);
+            t = type_basic(lng ? AstTypeKind::LongDouble : AstTypeKind::Double);
             lng = 0;
             break;
         }
@@ -125,13 +125,13 @@ static bool library_signature_type(Context *c, const char **p,
         t = c->t_wchar;
         break;
     case 'P':
-        t = type_basic(AstTypeVoid);
+        t = type_basic(AstTypeKind::Void);
         break; /* FILE: only ever as P*, a void * */
     case 'W':
         t = type_basic(integer_64_kind(c, false));
         break; /* int64_t */
     case 'Z':
-        t = type_basic(AstTypeInt);
+        t = type_basic(AstTypeKind::Int);
         break; /* int32_t */
     default:
         return false;
@@ -392,15 +392,15 @@ uint32_t library_implicit_declare(Context *c, uint32_t id, uint32_t loc,
 
 uint32_t implicit_function_declare(Context *c, uint32_t id, uint32_t loc)
 {
-    DeclarationSpecifiers ds = {.ty = type_basic(AstTypeInt),
+    DeclarationSpecifiers ds = {.ty = type_basic(AstTypeKind::Int),
                                 .sc = AstStorageClass::Extern,
                                 .loc = loc};
     Declarator d = {.name = id, .loc = loc};
 
-    return declaration_bind(
-        c, &ds, &d,
-        type_function(c, type_basic(AstTypeInt), {}, 0, AstTypeFlagNoPrototype),
-        c->depth == 0);
+    return declaration_bind(c, &ds, &d,
+                            type_function(c, type_basic(AstTypeKind::Int), {},
+                                          0, AstTypeFlagNoPrototype),
+                            c->depth == 0);
 }
 
 /* ---------------- library functions and names with a header (D5.4) ---------------- */

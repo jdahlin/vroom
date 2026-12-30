@@ -83,7 +83,7 @@ static uint32_t builtin_vector_mask_shuffle(Context *c, uint32_t a,
         report_error(c, loc,
                      "__builtin_shufflevector with two arguments needs a "
                      "vector and an integer vector of as many elements");
-        return node_integer_new(c, 0, type_basic(AstTypeInt), loc);
+        return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
     }
     AstQualifiedType et = type_at(c, at)->base, mask_et = type_at(c, mt)->base;
     auto lanes = static_cast<uint32_t>(
@@ -144,7 +144,7 @@ uint32_t builtin_vector_build(Context *c, bool shuffle, uint32_t loc)
             report_error(c, loc,
                          "first two arguments to __builtin_convertvector "
                          "must have the same number of elements");
-            return node_integer_new(c, 0, type_basic(AstTypeInt), loc);
+            return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
         }
         return vector_convert_node(c, rt, a, loc);
     }
@@ -162,7 +162,7 @@ uint32_t builtin_vector_build(Context *c, bool shuffle, uint32_t loc)
         while (token_accept(c, lex::LexTokenComma))
             assignment_parse(c);
         token_expect_here(c, lex::LexTokenRightParen, "')'");
-        return node_integer_new(c, 0, type_basic(AstTypeInt), loc);
+        return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
     }
     {
         AstQualifiedType et = type_at(c, at)->base;
@@ -179,8 +179,9 @@ uint32_t builtin_vector_build(Context *c, bool shuffle, uint32_t loc)
                 report_error(c, node_at(c, ix)->loc,
                              "index for __builtin_shufflevector must be a "
                              "constant integer in range");
-            id_list_append(&args, node_integer_new(c, v, type_basic(AstTypeInt),
-                                                   node_at(c, ix)->loc));
+            id_list_append(&args,
+                           node_integer_new(c, v, type_basic(AstTypeKind::Int),
+                                            node_at(c, ix)->loc));
             k++;
         }
         token_expect_here(c, lex::LexTokenRightParen, "')'");
@@ -193,7 +194,7 @@ uint32_t builtin_vector_build(Context *c, bool shuffle, uint32_t loc)
             report_error(c, loc,
                          "__builtin_shufflevector: the number of indices "
                          "must be a power of two");
-            return node_integer_new(c, 0, type_basic(AstTypeInt), loc);
+            return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
         }
         if (type_is_bool_vector(c, at)) {
             uint32_t size = 1;
@@ -237,8 +238,8 @@ static uint32_t builtin_elementwise_abs_lane(Context *c, uint32_t a,
                                              conversion_apply(c, a, u), loc),
                              et);
         uint32_t cond =
-            node_binary_new(c, lex::LexTokenLess, type_basic(AstTypeInt), a,
-                            node_integer_new(c, 0, et, loc), loc);
+            node_binary_new(c, lex::LexTokenLess, type_basic(AstTypeKind::Int),
+                            a, node_integer_new(c, 0, et, loc), loc);
         return conversion_apply(c, conditional_build(c, cond, neg, a, loc), et);
     }
     if (type_size(c, et) == 2) {
@@ -251,27 +252,29 @@ static uint32_t builtin_elementwise_abs_lane(Context *c, uint32_t a,
         node_at(c, tmp)->flags = AstNodeFlagLvalue;
         uint32_t p =
             cast_insert(c, address_of_build(c, tmp, loc),
-                        type_pointer(c, type_basic(AstTypeUnsignedShort)),
+                        type_pointer(c, type_basic(AstTypeKind::UnsignedShort)),
                         AstCastKind::PointerToPointer);
         uint32_t bits = node_new(c, AstNodeDereference,
-                                 type_basic(AstTypeUnsignedShort), loc);
+                                 type_basic(AstTypeKind::UnsignedShort), loc);
         node_at(c, bits)->a = p;
         node_at(c, bits)->flags = AstNodeFlagLvalue;
         uint32_t masked = node_binary_new(
-            c, lex::LexTokenAmpersand, type_basic(AstTypeUnsignedShort),
+            c, lex::LexTokenAmpersand, type_basic(AstTypeKind::UnsignedShort),
             node_rvalue(c, bits),
-            node_integer_new(c, 0x7fff, type_basic(AstTypeUnsignedShort), loc),
+            node_integer_new(c, 0x7fff, type_basic(AstTypeKind::UnsignedShort),
+                             loc),
             loc);
-        uint32_t write = node_new_operands(c, AstNodeAssign,
-                                           type_basic(AstTypeUnsignedShort),
-                                           loc, bits, masked);
+        uint32_t write = node_new_operands(
+            c, AstNodeAssign, type_basic(AstTypeKind::UnsignedShort), loc, bits,
+            masked);
         return lowering_sequence(
             c, node_new_operands(c, AstNodeAssign, et, loc, tmp, a),
             lowering_sequence(c, write, node_rvalue(c, tmp)));
     }
-    const char *name = type_kind(c, et) == AstTypeFloat    ? "__builtin_fabsf"
-                       : type_kind(c, et) == AstTypeDouble ? "__builtin_fabs"
-                                                           : "__builtin_fabsl";
+    const char *name =
+        type_kind(c, et) == AstTypeKind::Float    ? "__builtin_fabsf"
+        : type_kind(c, et) == AstTypeKind::Double ? "__builtin_fabs"
+                                                  : "__builtin_fabsl";
     const Builtin *b = builtin_table_get();
     while (strcmp(b->name, name))
         b++;
@@ -385,10 +388,10 @@ uint32_t vector_abs(Context *c, uint32_t arg, uint32_t loc)
 {
     AstQualifiedType t = ast_type_unqualified(node_at(c, arg)->ty),
                      et = type_is_vector(c, t) ? type_at(c, t)->base : t;
-    int k = type_kind(c, et);
+    AstTypeKind k = type_kind(c, et);
     if ((!type_is_float(c, et) &&
          (!type_is_integer(c, et) || !type_is_signed(c, et))) ||
-        k == AstTypeEnum || k == AstTypeBool) {
+        k == AstTypeKind::Enum || k == AstTypeKind::Bool) {
         report_error(c, loc,
                      "argument to '__builtin_elementwise_abs' must be a "
                      "scalar or vector of signed integer or floating-point "
@@ -588,7 +591,8 @@ uint32_t vector_reduce(Context *c, int op, uint32_t arg, uint32_t loc)
     node_at(c, acc)->a = acc_sym;
     node_at(c, acc)->flags = AstNodeFlagLvalue;
     for (uint32_t i = 0; i < n; i++) {
-        uint32_t idx = node_integer_new(c, i, type_basic(AstTypeInt), loc);
+        uint32_t idx =
+            node_integer_new(c, i, type_basic(AstTypeKind::Int), loc);
         uint32_t lane = node_new_operands(c, AstNodeIndex, et, loc, saved, idx);
         node_at(c, lane)->flags = AstNodeFlagLvalue;
         /* (the vector's type, as a subscript has it: a vector of bool's
@@ -606,7 +610,7 @@ uint32_t vector_reduce(Context *c, int op, uint32_t arg, uint32_t loc)
                 int cmp_tok =
                     op == 1 ? lex::LexTokenGreater : lex::LexTokenLess;
                 uint32_t cond = node_binary_new(
-                    c, cmp_tok, type_basic(AstTypeInt), cur, val, loc);
+                    c, cmp_tok, type_basic(AstTypeKind::Int), cur, val, loc);
                 next = conversion_apply(
                     c, conditional_build(c, cond, cur, val, loc), et);
             } else if (op == 3)
@@ -689,7 +693,7 @@ uint32_t vector_wasm_operator(Context *c, const char *name,
         id_list_append(&args, value);
     id_list_append(&args,
                    node_integer_new(c, found - frontend::wasm_builtins.data(),
-                                    type_basic(AstTypeInt), loc));
+                                    type_basic(AstTypeKind::Int), loc));
     return builtin_node_new(c, CcBuiltinWasm, vt, loc, &args);
 }
 
@@ -728,7 +732,8 @@ static uint32_t vector_pick(Context *c, AstQualifiedType rt, uint32_t a,
     id_list_append(&list, b);
     for (auto indice : indices)
         id_list_append(
-            &list, node_integer_new(c, indice, type_basic(AstTypeInt), loc));
+            &list,
+            node_integer_new(c, indice, type_basic(AstTypeKind::Int), loc));
     return builtin_node_new(c, CcBuiltinShufflevector, rt, loc, &list);
 }
 
@@ -782,12 +787,12 @@ static uint32_t vector_widen_half_build(Context *c, AstQualifiedType rt,
     uint32_t mixed = vector_pick(c, from, node_rvalue(c, held), other,
                                  common::vspan(picked.data(), 2 * lanes), loc);
     if (!zero) { /* each wide lane holds its narrow one twice: shift one out */
-        AstQualifiedType shorts = type_basic(AstTypeShort);
+        AstQualifiedType shorts = type_basic(AstTypeKind::Short);
 
         if (width == 2)
-            shorts = type_basic(AstTypeInt);
+            shorts = type_basic(AstTypeKind::Int);
         if (width == 4)
-            shorts = type_basic(AstTypeLongLong);
+            shorts = type_basic(AstTypeKind::LongLong);
         AstQualifiedType work = type_vector(c, shorts, 16);
 
         mixed = vector_op(c, lex::LexTokenGreaterGreater, work,
@@ -986,13 +991,13 @@ static bool x86_constant(Context *c, uint32_t n, const char *name, uint32_t loc,
 bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
                             AstQualifiedType rt, uint32_t loc, uint32_t *out)
 {
-    AstQualifiedType bytes = type_vector(c, type_basic(AstTypeChar), 16);
-    AstQualifiedType it = type_basic(AstTypeInt);
+    AstQualifiedType bytes = type_vector(c, type_basic(AstTypeKind::Char), 16);
+    AstQualifiedType it = type_basic(AstTypeKind::Int);
     I128 imm = 0;
     std::array<int, 16> idx;
     if (!strcmp(name, "emms")) {
         *out = cast_insert(c, node_integer_new(c, 0, it, loc),
-                           type_basic(AstTypeVoid), AstCastKind::Void);
+                           type_basic(AstTypeKind::Void), AstCastKind::Void);
         return true;
     }
     if (!strcmp(name, "minps") || !strcmp(name, "maxps")) {
@@ -1002,7 +1007,8 @@ bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
             *out = node_error_new(c, loc);
             return true;
         }
-        AstQualifiedType ft = type_vector(c, type_basic(AstTypeFloat), 16);
+        AstQualifiedType ft =
+            type_vector(c, type_basic(AstTypeKind::Float), 16);
         AstQualifiedType wt = type_vector(c, it, 16);
         uint32_t pre = 0;
         uint32_t a = vector_hold(
@@ -1184,11 +1190,11 @@ bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
             cast_insert(c, node_rvalue(c, (*args)[0]), work, AstCastKind::Nop),
             work, &pre, loc);
         uint32_t count = conversion_apply(c, node_rvalue(c, (*args)[1]),
-                                          type_basic(AstTypeUnsignedInt));
-        uint32_t held =
-            vector_hold(c, count, type_basic(AstTypeUnsignedInt), &pre, loc);
+                                          type_basic(AstTypeKind::UnsignedInt));
+        uint32_t held = vector_hold(
+            c, count, type_basic(AstTypeKind::UnsignedInt), &pre, loc);
         uint32_t cnt = node_rvalue(c, held);
-        AstQualifiedType ut = type_basic(AstTypeUnsignedInt);
+        AstQualifiedType ut = type_basic(AstTypeKind::UnsignedInt);
         uint32_t valid =
             node_binary_new(c, lex::LexTokenLess, it, cnt,
                             node_integer_new(c, bits, ut, loc), loc);

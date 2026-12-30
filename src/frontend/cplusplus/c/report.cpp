@@ -182,11 +182,12 @@ void report_note(Context *c, uint32_t loc, const char *fmt, ...)
 /* clang's note on an incomplete struct, union or enum: where it was declared */
 void report_forward_note(Context *c, AstQualifiedType t)
 {
-    int k = type_kind(c, t);
+    AstTypeKind k = type_kind(c, t);
 
-    while (k == AstTypeArray)
+    while (k == AstTypeKind::Array)
         t = type_at(c, t)->base, k = type_kind(c, t);
-    if ((k == AstTypeStruct || k == AstTypeUnion || k == AstTypeEnum) &&
+    if ((k == AstTypeKind::Struct || k == AstTypeKind::Union ||
+         k == AstTypeKind::Enum) &&
         c->types.tags[type_at(c, t)->aux].loc)
         report_note(c, c->types.tags[type_at(c, t)->aux].loc,
                     "forward declaration of '%s'", tyname(c, t));

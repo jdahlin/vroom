@@ -26,11 +26,12 @@ AstQualifiedType type_complex(Context *c, AstQualifiedType et)
 {
 
     et = ast_type_unqualified(canon(c, et));
-    if (type_kind(c, et) == AstTypeEnum)
+    if (type_kind(c, et) == AstTypeKind::Enum)
         et = ast_type_unqualified(type_at(c, et)->base);
-    int k = type_kind(c, et);
-    if (!c->cplx[k]) {
-        uint32_t ti = tag_new(c, AstTypeStruct, 0, 0);
+    AstTypeKind k = type_kind(c, et);
+    AstQualifiedType &made = c->cplx[static_cast<size_t>(k)];
+    if (!made) {
+        uint32_t ti = tag_new(c, AstTypeKind::Struct, 0, 0);
         Tag *r = &c->types.tags[ti];
 
         r->nfield = 2;
@@ -40,9 +41,9 @@ AstQualifiedType type_complex(Context *c, AstQualifiedType et)
         r->f[1].off = 8 * type_size(c, type_basic(k));
         r->flags |= AstRecordFlagComplete | AstRecordFlagComplex;
         layout_record(c, r);
-        c->cplx[k] = r->ty;
+        made = r->ty;
     }
-    return ast_qualified_type(c->cplx[k], 0);
+    return ast_qualified_type(made, 0);
 }
 
 uint32_t complex_node_new(Context *c, AstQualifiedType t, uint32_t re,
@@ -163,15 +164,15 @@ uint32_t complex_to_bool(Context *c, uint32_t n)
 
     complex_parts(c, n, &re, &im, &pre);
     re = node_binary_new(c, lex::LexTokenExclamationEqual,
-                         type_basic(AstTypeInt), re, lowering_zero(c, et, loc),
-                         loc);
+                         type_basic(AstTypeKind::Int), re,
+                         lowering_zero(c, et, loc), loc);
     im = node_binary_new(c, lex::LexTokenExclamationEqual,
-                         type_basic(AstTypeInt), im, lowering_zero(c, et, loc),
-                         loc);
+                         type_basic(AstTypeKind::Int), im,
+                         lowering_zero(c, et, loc), loc);
     return lowering_sequence(c, pre,
                              node_new_operands(c, AstNodeLogicalOr,
-                                               type_basic(AstTypeInt), loc, re,
-                                               im));
+                                               type_basic(AstTypeKind::Int),
+                                               loc, re, im));
 }
 
 /* a * b or a / b (op) of the constant parts args: a's real and imaginary one,
@@ -213,8 +214,8 @@ static uint32_t complex_helper_call(Context *c, int op, AstQualifiedType ct,
                                     uint32_t loc)
 {
     AstQualifiedType result_ty = ct;
-    if (type_kind(c, et) == AstTypeFloat16) {
-        et = type_basic(AstTypeFloat);
+    if (type_kind(c, et) == AstTypeKind::Float16) {
+        et = type_basic(AstTypeKind::Float);
         ct = type_complex(c, et);
     }
     /* by operation, then float, double, x87 long double, binary128 */
@@ -222,7 +223,7 @@ static uint32_t complex_helper_call(Context *c, int op, AstQualifiedType ct,
         {"__mulsc3", "__muldc3", "__mulxc3", "__multc3"},
         {"__divsc3", "__divdc3", "__divxc3", "__divtc3"}};
     int format = 3;
-    if (type_kind(c, et) == AstTypeFloat)
+    if (type_kind(c, et) == AstTypeKind::Float)
         format = 0;
     else if (!type_is_float128(c, et))
         format = 1;
@@ -282,9 +283,9 @@ static uint32_t complex_multiply(Context *c, AstQualifiedType ct,
                         node_rvalue(c, products[3]), loc),
         &save_y);
     uint32_t x_nan = node_binary_new(c, lex::LexTokenExclamationEqual,
-                                     type_basic(AstTypeInt), x, x, loc);
+                                     type_basic(AstTypeKind::Int), x, x, loc);
     uint32_t y_nan = node_binary_new(c, lex::LexTokenExclamationEqual,
-                                     type_basic(AstTypeInt), y, y, loc);
+                                     type_basic(AstTypeKind::Int), y, y, loc);
     /* (x_nan && y_nan ? (t = helper, x = real t, y = imag t) : 0), then the complex of x
        and y: the parts stay scalars, as clang's, where a conditional of the complex type
        picked one of two temporaries by address and copied it */
@@ -297,13 +298,14 @@ static uint32_t complex_multiply(Context *c, AstQualifiedType ct,
     uint32_t imaginary =
         node_new_operands(c, AstNodeAssign, node_at(c, y)->ty, loc, y,
                           node_rvalue(c, complex_part(c, t, 1)));
-    AstQualifiedType void_type = type_basic(AstTypeVoid);
+    AstQualifiedType void_type = type_basic(AstTypeKind::Void);
     uint32_t n = node_new(c, AstNodeConditional, void_type, loc);
     node_at(c, n)->a = node_new_operands(
-        c, AstNodeLogicalAnd, type_basic(AstTypeInt), loc, x_nan, y_nan);
+        c, AstNodeLogicalAnd, type_basic(AstTypeKind::Int), loc, x_nan, y_nan);
     node_at(c, n)->b =
         lowering_sequence(c, save_t, lowering_sequence(c, real, imaginary));
-    node_at(c, n)->c = node_integer_new(c, 0, type_basic(AstTypeInt), loc);
+    node_at(c, n)->c =
+        node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
     uint32_t result = node_new_operands(c, AstNodeComma, ct, loc, n,
                                         complex_node_new(c, ct, x, y, loc));
     result = lowering_sequence(c, save_x, lowering_sequence(c, save_y, result));
@@ -346,7 +348,7 @@ uint32_t complex_binary(Context *c, int op, uint32_t l, uint32_t r,
           op == lex::LexTokenEqualEqual ||
           op == lex::LexTokenExclamationEqual)) {
         operands_invalid_report(c, op, l, r, loc);
-        return node_integer_new(c, 0, type_basic(AstTypeInt), loc);
+        return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
     }
     et =
         type_arithmetic_conversion(c, type_promote(c, ast_type_unqualified(le)),
@@ -378,7 +380,7 @@ uint32_t complex_binary(Context *c, int op, uint32_t l, uint32_t r,
         /* _Float16 products are exact enough in the plain formula's wider
          * evaluation and have no helper here */
         if (lc && rc && type_is_float(c, et) && !c->o->fast_math &&
-            type_kind(c, et) != AstTypeFloat16) {
+            type_kind(c, et) != AstTypeKind::Float16) {
             std::array<uint32_t, 4> args = {a, b, cr, d};
             uint32_t result = complex_multiply(c, ct, et, args.data(), loc);
 
@@ -449,14 +451,15 @@ uint32_t complex_binary(Context *c, int op, uint32_t l, uint32_t r,
                                                 : AstNodeLogicalOr;
         uint32_t z = lowering_zero(c, et, loc);
 
-        x = node_binary_new(c, op, type_basic(AstTypeInt), a, cr, loc);
-        y = node_binary_new(c, op, type_basic(AstTypeInt), lc ? b : z,
+        x = node_binary_new(c, op, type_basic(AstTypeKind::Int), a, cr, loc);
+        y = node_binary_new(c, op, type_basic(AstTypeKind::Int), lc ? b : z,
                             rc ? d : z, loc);
         return lowering_sequence(
             c, p1,
-            lowering_sequence(
-                c, p2,
-                node_new_operands(c, lop, type_basic(AstTypeInt), loc, x, y)));
+            lowering_sequence(c, p2,
+                              node_new_operands(c, lop,
+                                                type_basic(AstTypeKind::Int),
+                                                loc, x, y)));
     }
     }
 #undef CC_COMPLEX_BINARY
@@ -511,25 +514,26 @@ static uint32_t complex_atomic_increment(Context *c, uint32_t n, int op,
     if (pre) {
         id_list_append(&body,
                        node_new_operands(c, AstNodeDeclaration,
-                                         type_basic(AstTypeVoid), loc,
+                                         type_basic(AstTypeKind::Void), loc,
                                          node_at(c, node_at(c, pre)->a)->a, 0));
         id_list_append(&body,
                        statement_new(c, AstNodeExpression, loc, pre, 0, 0));
     }
     for (auto var : vars)
         id_list_append(&body, node_new_operands(c, AstNodeDeclaration,
-                                                type_basic(AstTypeVoid), loc,
-                                                node_at(c, var)->a, 0));
+                                                type_basic(AstTypeKind::Void),
+                                                loc, node_at(c, var)->a, 0));
     id_list_append(&args, address);
     id_list_append(&args, pointers[0]);
-    id_list_append(&args, node_integer_new(c, 5, type_basic(AstTypeInt), loc));
+    id_list_append(&args,
+                   node_integer_new(c, 5, type_basic(AstTypeKind::Int), loc));
     uint32_t load = builtin_node_new(c, CcBuiltinAtomicLoad,
-                                     type_basic(AstTypeVoid), loc, &args);
+                                     type_basic(AstTypeKind::Void), loc, &args);
     id_list_append(&body, statement_new(c, AstNodeExpression, loc, load, 0, 0));
-    uint32_t re =
-        binary_build(c, inc ? lex::LexTokenPlus : lex::LexTokenMinus,
-                     node_rvalue(c, complex_part(c, vars[0], 0)),
-                     node_integer_new(c, 1, type_basic(AstTypeInt), loc), loc);
+    uint32_t re = binary_build(
+        c, inc ? lex::LexTokenPlus : lex::LexTokenMinus,
+        node_rvalue(c, complex_part(c, vars[0], 0)),
+        node_integer_new(c, 1, type_basic(AstTypeKind::Int), loc), loc);
     uint32_t desired =
         complex_node_new(c, t, conversion_apply(c, re, et),
                          node_rvalue(c, complex_part(c, vars[0], 1)), loc);
@@ -538,14 +542,17 @@ static uint32_t complex_atomic_increment(Context *c, uint32_t n, int op,
     id_list_append(&args, address);
     id_list_append(&args, pointers[0]);
     id_list_append(&args, pointers[1]);
-    id_list_append(&args, node_integer_new(c, 0, type_basic(AstTypeInt), loc));
-    id_list_append(&args, node_integer_new(c, 5, type_basic(AstTypeInt), loc));
-    id_list_append(&args, node_integer_new(c, 5, type_basic(AstTypeInt), loc));
+    id_list_append(&args,
+                   node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc));
+    id_list_append(&args,
+                   node_integer_new(c, 5, type_basic(AstTypeKind::Int), loc));
+    id_list_append(&args,
+                   node_integer_new(c, 5, type_basic(AstTypeKind::Int), loc));
     uint32_t cas = builtin_node_new(c, CcBuiltinAtomicCmpxchg,
-                                    type_basic(AstTypeBool), loc, &args);
+                                    type_basic(AstTypeKind::Bool), loc, &args);
     uint32_t retry = node_binary_new(
-        c, lex::LexTokenEqualEqual, type_basic(AstTypeInt), cas,
-        node_integer_new(c, 0, type_basic(AstTypeInt), loc), loc);
+        c, lex::LexTokenEqualEqual, type_basic(AstTypeKind::Int), cas,
+        node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc), loc);
     id_list_append(&body, statement_new(c, AstNodeDo, loc, retry,
                                         statement_new(c, AstNodeExpression, loc,
                                                       update, 0, 0),
@@ -607,10 +614,10 @@ uint32_t complex_increment(Context *c, uint32_t n, int op, uint32_t loc)
     node_at(c, tmp)->a = sym;
     node_at(c, tmp)->flags = AstNodeFlagLvalue;
     save = node_new_operands(c, AstNodeAssign, t, loc, tmp, node_rvalue(c, n));
-    value =
-        binary_build(c, inc ? lex::LexTokenPlus : lex::LexTokenMinus,
-                     node_rvalue(c, complex_part(c, tmp, 0)),
-                     node_integer_new(c, 1, type_basic(AstTypeInt), loc), loc);
+    value = binary_build(
+        c, inc ? lex::LexTokenPlus : lex::LexTokenMinus,
+        node_rvalue(c, complex_part(c, tmp, 0)),
+        node_integer_new(c, 1, type_basic(AstTypeKind::Int), loc), loc);
     value = conversion_apply(c, value, et);
     /* Materialize the arithmetic once: storing the updated real component
 	 * and producing a prefix result must not repeat a trapping FP operation. */

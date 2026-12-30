@@ -42,40 +42,44 @@ namespace cc
 
 /* ---------------- types ---------------- */
 
-enum {
-    AstTypeVoid,
-    AstTypeBool,
-    AstTypeChar,
-    AstTypeSignedChar,
-    AstTypeUnsignedChar,
-    AstTypeShort,
-    AstTypeUnsignedShort,
-    AstTypeInt,
-    AstTypeUnsignedInt,
-    AstTypeLong,
-    AstTypeUnsignedLong,
-    AstTypeLongLong,
-    AstTypeUnsignedLongLong,
-    AstTypeInt128,
-    AstTypeUint128,
-    AstTypeBfloat16,
-    AstTypeFloat16,
-    AstTypeFloat,
-    AstTypeDouble,
-    AstTypeLongDouble,
-    AstTypeFloat128, /* __float128 (x86-64): binary128 */
-    AstTypePointer,
-    AstTypeArray,
-    AstTypeFunction,
-    AstTypeStruct,
-    AstTypeUnion,
-    AstTypeEnum,
-    AstTypeVector, /* GNU vector_size: base element, n lanes */
-    AstTypeSveBuiltin, /* AArch64 builtin scalable type: sizeless; aux is its interned name */
-    AstTypeBitint,
-    AstTypeUnsignedBitint, /* bit-precise integers wider than 128 bits */
-    AstTypeKindCount
+enum class AstTypeKind : uint8_t {
+    Void,
+    Bool,
+    Char,
+    SignedChar,
+    UnsignedChar,
+    Short,
+    UnsignedShort,
+    Int,
+    UnsignedInt,
+    Long,
+    UnsignedLong,
+    LongLong,
+    UnsignedLongLong,
+    Int128,
+    Uint128,
+    Bfloat16,
+    Float16,
+    Float,
+    Double,
+    LongDouble,
+    Float128, /* __float128 (x86-64): binary128 */
+    Pointer,
+    Array,
+    Function,
+    Struct,
+    Union,
+    Enum,
+    Vector, /* GNU vector_size: base element, n lanes */
+    SveBuiltin, /* AArch64 builtin scalable type: sizeless; aux is its interned name */
+    Bitint,
+    UnsignedBitint, /* bit-precise integers wider than 128 bits */
 };
+inline constexpr int AstTypeKindCount =
+    static_cast<int>(AstTypeKind::UnsignedBitint) + 1;
+/* the kinds before it are the basic types, each at the index of its kind */
+inline constexpr uint32_t AstBasicTypeCount =
+    static_cast<uint32_t>(AstTypeKind::Pointer);
 
 inline constexpr int AstQualifierConst = 1;
 inline constexpr int AstQualifierVolatile = 2;
@@ -116,7 +120,8 @@ inline constexpr int AstTypeFlagBlock = 64;
 inline constexpr int AstTypeFlagAtomic = 128;
 
 struct Ctype {
-    uint8_t kind, flags;
+    AstTypeKind kind;
+    uint8_t flags;
     uint16_t
         ext; /* vector: ext_vector_type's element count (a distinct type, as clang), 0: GNU */
     uint32_t align;        /* bytes */

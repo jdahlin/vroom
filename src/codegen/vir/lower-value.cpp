@@ -1845,8 +1845,8 @@ bool virbuild_vector_convert(CodegenContext *e, int ra,
     uint64_t bytes = codegen_type_size(c, from);
 
     if (codegen_type_is_float(c, fe) && codegen_type_is_float(c, te) &&
-        ast_type_kind(c, fe) != cc::AstTypeBfloat16 &&
-        ast_type_kind(c, te) != cc::AstTypeBfloat16 &&
+        ast_type_kind(c, fe) != cc::AstTypeKind::Bfloat16 &&
+        ast_type_kind(c, te) != cc::AstTypeKind::Bfloat16 &&
         ((codegen_type_size(c, fe) == 2 && codegen_type_size(c, te) == 4) ||
          (codegen_type_size(c, fe) == 4 && codegen_type_size(c, te) == 2))) {
         /* half floats: vcvtph2ps and vcvtps2ph (round to nearest), 8 or 16
@@ -2824,7 +2824,7 @@ static CodegenValue virbuild_x86_stencil(CodegenContext *e, uint32_t n)
 
     x64_x86_stencil_check(e, n);
     uint64_t result_size = 0;
-    if (ast_type_kind(c, x->ty) != cc::AstTypeVoid)
+    if (ast_type_kind(c, x->ty) != cc::AstTypeKind::Void)
         result_size =
             (codegen_type_size(c, x->ty) + 15) & ~static_cast<uint64_t>(15);
     uint64_t size = result_size;
@@ -3278,10 +3278,10 @@ CodegenValue virbuild_bigcvt(CodegenContext *e, CodegenValue v,
     cc::Unit *c = e->compile_context;
     bool fb = codegen_type_is_bitint_big(c, from),
          tb = codegen_type_is_bitint_big(c, to);
-    int fk = ast_type_kind(c, from), tk = ast_type_kind(c, to);
-    bool fw = fk == cc::AstTypeInt128 || fk == cc::AstTypeUint128;
-    bool tw = tk == cc::AstTypeInt128 || tk == cc::AstTypeUint128;
-    if (tk == cc::AstTypeVoid) {
+    cc::AstTypeKind fk = ast_type_kind(c, from), tk = ast_type_kind(c, to);
+    bool fw = fk == cc::AstTypeKind::Int128 || fk == cc::AstTypeKind::Uint128;
+    bool tw = tk == cc::AstTypeKind::Int128 || tk == cc::AstTypeKind::Uint128;
+    if (tk == cc::AstTypeKind::Void) {
         if (v.kind == CodegenValueRegister)
             virbuild_tfree(e, v.register_number);
         return codegen_value_constant(0);
@@ -3319,7 +3319,7 @@ CodegenValue virbuild_bigcvt(CodegenContext *e, CodegenValue v,
     if (tw || codegen_type_is_wide(c, to))
         return virbuild_wide_pack(e, w[0], w[1]);
     int q = virbuild_treg(e);
-    if (tk == cc::AstTypeBool) {
+    if (tk == cc::AstTypeKind::Bool) {
         uint32_t bits = w[0];
         for (unsigned i = 1; i < src; i++)
             bits = virbuild_insn_append(e, vir::Op::Or, vir::Type::I64, 0, bits,
@@ -3355,13 +3355,8 @@ static CodegenValue virbuild_wide_divrem(CodegenContext *e, int op, bool sgn,
         helper = CodegenLibraryUmodti3;
     }
     uint32_t words[] = {x[0], x[1], y[0], y[1]};
-    int selected = 0;
-    if (sgn) {
-        selected = cc::AstTypeInt128;
-    } else {
-        selected = cc::AstTypeUint128;
-    }
-    cc::AstQualifiedType ty = codegen_type_primitive(selected);
+    cc::AstQualifiedType ty = codegen_type_primitive(
+        sgn ? cc::AstTypeKind::Int128 : cc::AstTypeKind::Uint128);
     return virbuild_wide_helper_call(e, helper, ty, ty, 2, words);
 }
 
@@ -3613,8 +3608,10 @@ static CodegenValue virbuild_wide_float_convert(CodegenContext *e,
                                                 bool to_wide)
 {
     cc::Unit *c = e->compile_context;
-    bool single = ast_type_kind(c, to_wide ? from : to) == cc::AstTypeFloat;
-    bool sign = ast_type_kind(c, to_wide ? to : from) == cc::AstTypeInt128;
+    bool single =
+        ast_type_kind(c, to_wide ? from : to) == cc::AstTypeKind::Float;
+    bool sign =
+        ast_type_kind(c, to_wide ? to : from) == cc::AstTypeKind::Int128;
     int helper = 0;
     if (to_wide) {
         if (sign) {
@@ -3663,25 +3660,26 @@ CodegenValue virbuild_wcvt(CodegenContext *e, CodegenValue v,
                            cc::AstQualifiedType from, cc::AstQualifiedType to)
 {
     cc::Unit *c = e->compile_context;
-    bool fw = ast_type_kind(c, from) == cc::AstTypeInt128 ||
-              ast_type_kind(c, from) == cc::AstTypeUint128;
-    bool tw = ast_type_kind(c, to) == cc::AstTypeInt128 ||
-              ast_type_kind(c, to) == cc::AstTypeUint128;
+    bool fw = ast_type_kind(c, from) == cc::AstTypeKind::Int128 ||
+              ast_type_kind(c, from) == cc::AstTypeKind::Uint128;
+    bool tw = ast_type_kind(c, to) == cc::AstTypeKind::Int128 ||
+              ast_type_kind(c, to) == cc::AstTypeKind::Uint128;
     if (fw && tw)
         return v;
     cc::AstQualifiedType other_type = from;
     if (fw)
         other_type = to;
-    int other = ast_type_kind(c, other_type);
+    cc::AstTypeKind other = ast_type_kind(c, other_type);
     if ((fw || tw) &&
-        (other == cc::AstTypeFloat || other == cc::AstTypeDouble ||
-         (other == cc::AstTypeLongDouble && /* (Apple's and MSVC's) */
+        (other == cc::AstTypeKind::Float || other == cc::AstTypeKind::Double ||
+         (other == cc::AstTypeKind::LongDouble && /* (Apple's and MSVC's) */
           codegen_type_size(c, other_type) == 8)))
         return virbuild_wide_float_convert(e, v, from, to, tw);
-    if ((fw || tw) && other == cc::AstTypeLongDouble && target_is_x64(c))
+    if ((fw || tw) && other == cc::AstTypeKind::LongDouble && target_is_x64(c))
         return codegen::virbuild_soft_cvt(e, v, from, to); /* (x87) */
-    if ((fw || tw) && (other == cc::AstTypeFloat128 ||
-                       (other == cc::AstTypeLongDouble && !target_is_x64(c))))
+    if ((fw || tw) &&
+        (other == cc::AstTypeKind::Float128 ||
+         (other == cc::AstTypeKind::LongDouble && !target_is_x64(c))))
         return codegen::virbuild_quad_wide_convert(e, v, from, to);
     if (codegen_type_is_float(c, from) || codegen_type_is_float(c, to) ||
         (!fw && !tw))
@@ -3706,7 +3704,7 @@ CodegenValue virbuild_wcvt(CodegenContext *e, CodegenValue v,
     uint32_t w[2];
     virbuild_wide_unpack(e, v, w);
     int q = virbuild_treg(e);
-    if (ast_type_kind(c, to) == cc::AstTypeBool) {
+    if (ast_type_kind(c, to) == cc::AstTypeKind::Bool) {
         uint32_t bits = virbuild_insn_append(e, vir::Op::Or, vir::Type::I64, 0,
                                              w[0], w[1], 0);
         virbuild_register_write(
@@ -3727,12 +3725,12 @@ CodegenValue virbuild_wcvt(CodegenContext *e, CodegenValue v,
 
 vir::Type virbuild_float_type(CodegenContext *e, cc::AstQualifiedType t)
 {
-    int k = ast_type_kind(e->compile_context, t);
+    cc::AstTypeKind k = ast_type_kind(e->compile_context, t);
 
-    if (k == cc::AstTypeFloat)
+    if (k == cc::AstTypeKind::Float)
         return vir::Type::F32;
-    if (k == cc::AstTypeDouble ||
-        (k == cc::AstTypeLongDouble &&
+    if (k == cc::AstTypeKind::Double ||
+        (k == cc::AstTypeKind::LongDouble &&
          codegen_type_size(e->compile_context, t) == 8))
         return vir::Type::F64;
     virbuild_fail(e, virbuild_failure(VirbuildFailureUnsupportedFloatingType));
@@ -4222,7 +4220,7 @@ CodegenValue virbuild_cvt(CodegenContext *e, CodegenValue v,
         return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
                            .register_number = (uint8_t)r);
     }
-    if (ast_type_kind(c, to) == cc::AstTypeBool) {
+    if (ast_type_kind(c, to) == cc::AstTypeKind::Bool) {
         vir::Type a = virbuild_float_type(e, from);
 
         x = virbuild_walker_value_get(e, &v, a);

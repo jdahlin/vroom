@@ -308,7 +308,7 @@ static bool unit_symbol_signature(cc::Unit *c, uint32_t reference,
         return false;
     SymbolInfo symbol = SymbolInfo::of(c, reference_index(reference), false);
     if (symbol.kind != cc::AstSymbolKind::Function ||
-        ast_type_kind(c, symbol.type) != cc::AstTypeFunction)
+        ast_type_kind(c, symbol.type) != cc::AstTypeKind::Function)
         return false;
     /* a front end that builds VIR gives no C type: the function's own
        signature, or the one it noted for a function it only names */
@@ -338,8 +338,8 @@ static bool unit_symbol_signature(cc::Unit *c, uint32_t reference,
         common::vector<char> one;
         char none = 0;
 
-        if (ast_type_kind(c, type) == cc::AstTypeFloat)
-            type = codegen_type_primitive(cc::AstTypeDouble);
+        if (ast_type_kind(c, type) == cc::AstTypeKind::Float)
+            type = codegen_type_primitive(cc::AstTypeKind::Double);
         wasm_abi_parameter_letters(c, type, &one);
         (void)none;
         for (char letter : one)
@@ -374,7 +374,7 @@ void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
             SymbolInfo::of(c, reference_index(reference), false);
         if (symbol.kind != cc::AstSymbolKind::Function ||
             (!c->from_ast_builder &&
-             ast_type_kind(c, symbol.type) != cc::AstTypeFunction))
+             ast_type_kind(c, symbol.type) != cc::AstTypeKind::Function))
             return;
     }
     common::vtext_string_append(b, "\t.functype\t");

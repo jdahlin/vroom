@@ -212,17 +212,17 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
 
         f = type_at(c, ft);
         if (fmt) {
-            int k = type_kind(c, node_at(c, a)->ty);
+            AstTypeKind k = type_kind(c, node_at(c, a)->ty);
 
-            if (k == AstTypeArray) {
+            if (k == AstTypeKind::Array) {
                 atd[i] = 0;
             } else {
                 atd[i] = typedef_sugar_expression(c, a);
             }
             aty[i] = node_bitfield(c, a) ? 0
-                     : k == AstTypeArray
+                     : k == AstTypeKind::Array
                          ? type_pointer(c, type_at(c, node_at(c, a)->ty)->base)
-                     : k == AstTypeFunction
+                     : k == AstTypeKind::Function
                          ? 0
                          : ast_type_unqualified(node_at(c, a)->ty);
         }
@@ -253,8 +253,8 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
                 report_forward_note(c, node_at(c, a)->ty);
                 a = node_error_new(c, node_at(c, a)->loc);
             }
-            if (type_kind(c, node_at(c, a)->ty) == AstTypeFloat)
-                a = cast_insert(c, a, type_basic(AstTypeDouble),
+            if (type_kind(c, node_at(c, a)->ty) == AstTypeKind::Float)
+                a = cast_insert(c, a, type_basic(AstTypeKind::Double),
                                 AstCastKind::FloatToFloat);
         }
         args[i] = a;
@@ -322,7 +322,8 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
             static_cast<size_t>(
                 identifier_length(c->syms[node_at(c, callee)->a].name)))) {
         /* clang: abs, labs and llabs declared with their library types are builtins (inline) */
-        int nl = 0, k = type_kind(c, type_at(c, ft)->base);
+        int nl = 0;
+        const AstTypeKind k = type_kind(c, type_at(c, ft)->base);
         const char *nm =
             identifier_name(c->syms[node_at(c, callee)->a].name, &nl);
 
@@ -332,9 +333,9 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
             if (absolute)
                 return absolute;
         }
-        if (k == AstTypeDouble && f->n == 1 &&
+        if (k == AstTypeKind::Double && f->n == 1 &&
             !(f->flags & (AstTypeFlagNoPrototype | AstTypeFlagVariadic)) &&
-            type_kind(c, c->types.params[f->aux]) == AstTypeDouble &&
+            type_kind(c, c->types.params[f->aux]) == AstTypeKind::Double &&
             c->syms[node_at(c, callee)->a].sc != AstStorageClass::Static) {
             uint32_t narrowed = builtin_narrow_math_build(
                 c, nm, static_cast<size_t>(nl), args[0], loc);
@@ -355,8 +356,8 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
         };
         Value cv{};
 
-        if (k == AstTypeDouble && f->n == 1 &&
-            type_kind(c, c->types.params[f->aux]) == AstTypeDouble &&
+        if (k == AstTypeKind::Double && f->n == 1 &&
+            type_kind(c, c->types.params[f->aux]) == AstTypeKind::Double &&
             eval(c, args[0], &cv) && cv.kind == ValueKind::Float)
             for (size_t q = 0; q < std::size(mf); q++)
                 if (static_cast<size_t>(nl) == strlen(mf[q].s) &&
@@ -365,8 +366,8 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
 
                     if (r == r && (q != 5 || cv.f >= 0) &&
                         (q != 4 && q != 9 ? 1 : cv.f > 0))
-                        return node_float_new(c, r, type_basic(AstTypeDouble),
-                                              loc);
+                        return node_float_new(
+                            c, r, type_basic(AstTypeKind::Double), loc);
                 }
     }
     if (node_at(c, callee)->op == AstNodeVariable) {

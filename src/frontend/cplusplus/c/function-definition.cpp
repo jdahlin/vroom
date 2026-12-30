@@ -89,7 +89,7 @@ void function_definition_parse(Context *c, uint32_t s, const Declarator *d)
         }
         if (!y->name) { /* C23: unnamed parameters in definitions */
             if (keyword_map != keyword_map_c23 &&
-                type_kind(c, y->ty) != AstTypeVoid)
+                type_kind(c, y->ty) != AstTypeKind::Void)
                 report_warning(c, "c23-extensions", true, {}, y->loc, {}, {},
                                "omitting the parameter name in a function "
                                "definition is a C23 extension");

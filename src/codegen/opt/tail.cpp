@@ -121,7 +121,7 @@ static void em_tail_statement(CodegenContext *e, uint32_t n,
 {
     cc::Unit *c = e->compile_context;
     const cc::Node *x = nullptr;
-    bool is_void = ast_type_kind(c, rt) == cc::AstTypeVoid;
+    bool is_void = ast_type_kind(c, rt) == cc::AstTypeKind::Void;
 
     if (!n)
         return;
@@ -167,7 +167,7 @@ static void em_tail_statement(CodegenContext *e, uint32_t n,
         /* the callee leaves the result where this function's caller wants it */
         if (cc::ast_type_unqualified(t) == cc::ast_type_unqualified(rt) ||
             (codegen_type_is_pointer(c, t) && codegen_type_is_pointer(c, rt)) ||
-            (is_void && ast_type_kind(c, t) == cc::AstTypeVoid))
+            (is_void && ast_type_kind(c, t) == cc::AstTypeKind::Void))
             em_tail_site_add(e, call);
         return;
     }
@@ -184,7 +184,7 @@ static void em_tail_statement(CodegenContext *e, uint32_t n,
         cc::AstQualifiedType t = ast_node(c, call)->ty;
 
         /* a dropped result: not one left on the x87 stack or in memory */
-        if (ast_type_kind(c, t) == cc::AstTypeVoid ||
+        if (ast_type_kind(c, t) == cc::AstTypeKind::Void ||
             codegen_type_is_pointer(c, t) ||
             (codegen_type_is_integer(c, t) && codegen_type_size(c, t) <= 8))
             em_tail_site_add(e, call);

@@ -181,9 +181,10 @@ static int field_fd(Fd *o)
 #define TY_W ((sizeof(Ctype) + 7) / 8)
 static uint64_t vm_sym[2][SYM_W], vm_field[FIELD_W], vm_ty[32][TY_W];
 
-static bool is_tagkind(int k)
+static bool is_tagkind(AstTypeKind k)
 {
-    return k == AstTypeStruct || k == AstTypeUnion || k == AstTypeEnum;
+    return k == AstTypeKind::Struct || k == AstTypeKind::Union ||
+           k == AstTypeKind::Enum;
 }
 
 static int ty_fd(const Ctype *t, Fd *o)
@@ -199,9 +200,9 @@ static int ty_fd(const Ctype *t, Fd *o)
                 : t->flags & AstTypeFlagAtomic ? KTidx
                                                : KImm);
     o[n++] = FD(Ctype, aux,
-                is_tagkind(t->kind)          ? KTag
-                : t->kind == AstTypeFunction ? KParams
-                                             : KImm);
+                is_tagkind(t->kind)                ? KTag
+                : t->kind == AstTypeKind::Function ? KParams
+                                                   : KImm);
     o[n++] = FD(Ctype, canon, t->flags & AstTypeFlagAligned ? KTidx : KSelf);
     return n;
 }
@@ -1035,7 +1036,7 @@ static void w_ty(Context *c, uint32_t i, bool intern)
         return;
     }
     w.a = i, w.t = *t, w.intern = intern, w.po = r->wp.size();
-    if (t->kind == AstTypeFunction && t->n)
+    if (t->kind == AstTypeKind::Function && t->n)
         memcpy(r->wp.extend(t->n), &c->types.params[t->aux],
                t->n * sizeof(AstQualifiedType));
     r->wy.push_back(w);
@@ -1065,7 +1066,7 @@ static void w_drain(Context *c)
             if (s.psyms) {
                 const Ctype *t = &c->types.ty[ast_type_index(s.ty)];
 
-                if (t->kind != AstTypeFunction)
+                if (t->kind != AstTypeKind::Function)
                     r->fail |= 1u << FUnmapped;
                 else
                     w_list(c, s.psyms - 1, t->n);
@@ -1094,7 +1095,7 @@ static void w_drain(Context *c)
             w_refs(c, &w.t, common::vspan(f, n));
             if (w.t.flags & AstTypeFlagVla)
                 r->fail |= 1u << FUnmapped;
-            if (w.t.kind == AstTypeFunction)
+            if (w.t.kind == AstTypeKind::Function)
                 for (uint32_t i = 0; i < w.t.n; i++)
                     w_ty(c, ast_type_index(r->wp[w.po + i]), false);
             break;
@@ -1187,7 +1188,7 @@ VNOINLINE AstQualifiedType replay_type_function(Context *c,
     uint32_t known = r->function_types.find(hash, [&](uint32_t e) {
         return type_is_function(c, e, ret, par, n, flags);
     });
-    Drop o = {.op = OpFunc, .a = 0, .po = r->opar.size(), .t = {.kind = 0}};
+    Drop o = {.op = OpFunc, .a = 0, .po = r->opar.size(), .t = {}};
 
     if (known != common::no_index)
         return ast_qualified_type(known, 0);
@@ -1196,7 +1197,7 @@ VNOINLINE AstQualifiedType replay_type_function(Context *c,
     c->dr_on = 1;
     r->function_types.insert(hash, ast_type_index(q));
     o.a = ast_type_index(q);
-    o.t.kind = AstTypeFunction, o.t.flags = static_cast<uint8_t>(flags),
+    o.t.kind = AstTypeKind::Function, o.t.flags = static_cast<uint8_t>(flags),
     o.t.ext = static_cast<uint16_t>(flags >> 8), o.t.base = ret, o.t.n = n;
     if (n) /* par may be NULL (implicit, unprototyped): memcpy(_, NULL, 0) is UB */
         memcpy(r->opar.extend(n), par, n * sizeof(AstQualifiedType));
@@ -2392,7 +2393,7 @@ static void rec_close(Context *c, uint64_t endpos)
         if (o->a >= e->y0)
             ownty++;
         if (o->op == OpNew) {
-            if (o->a < e->y0 || now->kind == AstTypeFunction)
+            if (o->a < e->y0 || now->kind == AstTypeKind::Function)
                 fail |= 1u << FOps;
             n = ty_fd(now, f);
             tr_rec(&x, &e->fin[i], common::vspan(f, n), o->a);
@@ -2401,14 +2402,14 @@ static void rec_close(Context *c, uint64_t endpos)
             for (uint32_t k = 0; k < o->t.n; k++)
                 tr(&x, KType, e->opar[o->po + k]);
             if (o->a >= e->y0 &&
-                (now->kind != AstTypeFunction || now->flags != o->t.flags ||
-                 now->base != o->t.base || now->n != o->t.n || now->size != 1 ||
-                 now->align != 4))
+                (now->kind != AstTypeKind::Function ||
+                 now->flags != o->t.flags || now->base != o->t.base ||
+                 now->n != o->t.n || now->size != 1 || now->align != 4))
                 fail |= 1u << FTymut;
         } else {
             Ctype t = o->t;
 
-            if (t.kind == AstTypeFunction)
+            if (t.kind == AstTypeKind::Function)
                 fail |= 1u << FOps;
             n = ty_fd(&t, f);
             tr_rec(&x, &t, common::vspan(f, n), o->a);
@@ -2503,7 +2504,7 @@ static void rec_close(Context *c, uint64_t endpos)
         if (s->psyms) {
             const Ctype *t = &c->types.ty[ast_type_index(s->ty)];
 
-            if (t->kind != AstTypeFunction)
+            if (t->kind != AstTypeKind::Function)
                 x.bad = true;
             else
                 MARK(s->psyms - 1, t->n, KSym, true);
@@ -2529,7 +2530,7 @@ static void rec_close(Context *c, uint64_t endpos)
         if (s->psyms && s->psyms - 1 >= e->l0) {
             const Ctype *t = &c->types.ty[ast_type_index(s->ty)];
 
-            if (t->kind != AstTypeFunction)
+            if (t->kind != AstTypeKind::Function)
                 x.bad = true;
             else
                 MARK(s->psyms - 1, t->n, KSym, true);
@@ -2983,7 +2984,7 @@ static int ty_vx(const Ctype *t)
     return (t->flags & AstTypeFlagVla ? 1 : 0) |
            (t->flags & AstTypeFlagAtomic ? 2 : 0) |
            (is_tagkind(t->kind) ? 4 : 0) |
-           (t->kind == AstTypeFunction ? 8 : 0) |
+           (t->kind == AstTypeKind::Function ? 8 : 0) |
            (t->flags & AstTypeFlagAligned ? 16 : 0);
 }
 
@@ -3012,15 +3013,15 @@ static void vm_init()
     }
     n = field_fd(f);
     vm_build(common::vspan(f, n), vm_field);
-    for (int v = 0; v < 32; v++) {
-        Ctype y = {.kind = 0};
+    for (uint32_t v = 0; v < 32; v++) {
+        Ctype y{};
 
         if (v & 4) {
-            y.kind = AstTypeStruct;
+            y.kind = AstTypeKind::Struct;
         } else if (v & 8) {
-            y.kind = AstTypeFunction;
+            y.kind = AstTypeKind::Function;
         } else {
-            y.kind = AstTypeArray;
+            y.kind = AstTypeKind::Array;
         }
         y.flags = (v & 1 ? AstTypeFlagVla : 0) |
                   (v & 2 ? AstTypeFlagAtomic : 0) |
@@ -3150,7 +3151,7 @@ static bool unify_one(Un *u, int k, uint32_t p)
         if (!(w->t.flags & AstTypeFlagAligned) &&
             (w->t.canon != w->a || bt->canon != b))
             return false;
-        if (w->t.kind == AstTypeFunction)
+        if (w->t.kind == AstTypeKind::Function)
             for (uint32_t i = 0; i < w->t.n; i++)
                 if (!pair(u, KType, e->wp[w->po + i],
                           c->types.params[bt->aux + i]))
@@ -3876,7 +3877,7 @@ static void schema_check()
     int n = 0, bad = 0;
     Sym s = {.name = 0};
     Tag t = {.nenum = 1};
-    Ctype y = {.kind = 0};
+    Ctype y{};
     Node x = {.op = 0};
 
     for (int pass = 0; pass < 5; pass++) {

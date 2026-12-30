@@ -36,11 +36,11 @@ static bool x86_header_builtin(Context *c, uint32_t name)
     return false;
 }
 
-static const char *tag_keyword(int kind)
+static const char *tag_keyword(AstTypeKind kind)
 {
-    if (kind == AstTypeStruct)
+    if (kind == AstTypeKind::Struct)
         return "struct ";
-    if (kind == AstTypeUnion)
+    if (kind == AstTypeKind::Union)
         return "union ";
     return "enum ";
 }
@@ -75,7 +75,7 @@ static void layout_check_tags(Context *c, common::Buffer *o)
     std::array<char, 512> name_bytes;
     for (uint32_t i = 0; i < c->types.ntag; i++) {
         const Tag &tag = c->types.tags[i];
-        const int kind = c->types.ty[tag.ty].kind;
+        const AstTypeKind kind = c->types.ty[tag.ty].kind;
 
         if (!(tag.flags & AstRecordFlagComplete))
             continue;
@@ -97,7 +97,7 @@ static void layout_check_tags(Context *c, common::Buffer *o)
         }
         const std::string_view text = {name.p, name.n};
         size_check(o, text, tag.size, tag.align);
-        if (kind != AstTypeEnum) {
+        if (kind != AstTypeKind::Enum) {
             layout_check_fields(c, o, text, i, 0);
         } else if (const char *integer = type_integer_name(
                        type_kind(c, c->types.ty[tag.ty].base))) {
@@ -153,7 +153,7 @@ static void layout_check_enumerators(Context *c, common::Buffer *o)
             symbol_lookup(c, s.name) != i)
             continue;
         AstQualifiedType type = s.ty;
-        if (type_kind(c, type) == AstTypeEnum)
+        if (type_kind(c, type) == AstTypeKind::Enum)
             type = type_at(c, type)->base;
         const char *integer = type_integer_name(type_kind(c, type));
         if (!integer)

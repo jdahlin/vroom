@@ -69,11 +69,11 @@ bool codegen_target_supports_sve(cc::Unit *c)
         if (s->kind != cc::AstSymbolKind::Function ||
             !(s->body || s->definition.defined))
             continue;
-        if (ast_type_kind(c, t->base) == cc::AstTypeSveBuiltin)
+        if (ast_type_kind(c, t->base) == cc::AstTypeKind::SveBuiltin)
             loc = s->loc;
         for (uint32_t j = 0; j < t->n && !loc; j++)
             if (ast_type_kind(c, c->types.params[t->aux + j]) ==
-                cc::AstTypeSveBuiltin)
+                cc::AstTypeKind::SveBuiltin)
                 loc = s->loc;
     }
     for (uint32_t i = 1; i < c->nnode && !loc; i++) {
@@ -82,9 +82,9 @@ bool codegen_target_supports_sve(cc::Unit *c)
         if (n->op == cc::AstNodeCall)
             for (uint32_t j = 0; j < n->c && !loc; j++)
                 if (ast_type_kind(c, ast_node(c, c->lists[n->b + j])->ty) ==
-                    cc::AstTypeSveBuiltin)
+                    cc::AstTypeKind::SveBuiltin)
                     loc = n->loc;
-        if (ast_type_kind(c, n->ty) != cc::AstTypeSveBuiltin)
+        if (ast_type_kind(c, n->ty) != cc::AstTypeKind::SveBuiltin)
             continue;
         if (n->op == cc::AstNodeCall || n->op == cc::AstNodeVaArg)
             loc = n->loc;
@@ -208,7 +208,7 @@ uint32_t codegen_expression_constant_index(cc::Unit *c, uint32_t n)
 /* va_list is a pointer (Apple), not an array of one record (AAPCS64): it can be a register variable */
 static bool codegen_valist_is_scalar(cc::Unit *c)
 {
-    return ast_type(c, c->t_valist)->kind != cc::AstTypeArray;
+    return ast_type(c, c->t_valist)->kind != cc::AstTypeKind::Array;
 }
 
 /* va_list operand n is a scalar: the target's va_list is one, or n is
@@ -328,19 +328,21 @@ static void codegen_prepass_float_write_note(CodegenPrepassState *state,
                     codegen_call_direct_callee(c, ast_node(c, rhs)->a, &ref))) {
         const cc::Sym *fn = &c->syms[callee];
         const cc::Ctype *ft = ast_type(c, fn->ty);
-        int want = codegen_identifier_is(fn->name, "fabs") ? cc::AstTypeDouble
-                   : codegen_identifier_is(fn->name, "fabsf") ? cc::AstTypeFloat
-                                                              : -1;
+        const bool is_double = codegen_identifier_is(fn->name, "fabs");
+        const cc::AstTypeKind want =
+            is_double ? cc::AstTypeKind::Double : cc::AstTypeKind::Float;
         bool enabled = !state->unit->options->no_builtin;
         /* The per-name option table belongs to the front end; conservatively
 		   avoid library facts whenever any named builtin was disabled. */
         for (auto disabled_builtin : state->unit->options->disabled_builtins)
             if (disabled_builtin)
                 enabled = false;
-        if (enabled && want >= 0 && (fn->flags & cc::AstSymbolFlagGlobal) &&
+        if (enabled &&
+            (is_double || codegen_identifier_is(fn->name, "fabsf")) &&
+            (fn->flags & cc::AstSymbolFlagGlobal) &&
             fn->sc != cc::AstStorageClass::Static &&
             !codegen_symbol_attributes(c, callee)->asmname &&
-            ft->kind == cc::AstTypeFunction &&
+            ft->kind == cc::AstTypeKind::Function &&
             ast_type_kind(c, ft->base) == want && ft->n == 1 &&
             ast_type_kind(c, c->types.params[ft->aux]) == want)
             k = CodegenFloatFactNonnegative;
@@ -1060,7 +1062,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *state, uint32_t n)
             n != state->indexed && n != state->borrowed)
             codegen_prepass_address_note(state, x->a);
         bool saved = state->discard_param;
-        if (ast_type_kind(c, x->ty) == cc::AstTypeVoid) {
+        if (ast_type_kind(c, x->ty) == cc::AstTypeKind::Void) {
             uint32_t a = x->a;
             while (ast_node(c, a)->op == cc::AstNodeCast)
                 a = ast_node(c, a)->a;

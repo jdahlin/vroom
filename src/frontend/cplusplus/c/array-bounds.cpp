@@ -170,7 +170,7 @@ void array_bounds_warn(Context *c, uint32_t n, bool addr)
         return;
     a = node_at(c, a)->a;
     const Ctype *at = type_at(c, node_at(c, a)->ty);
-    if (at->kind != AstTypeArray ||
+    if (at->kind != AstTypeKind::Array ||
         (at->flags & (AstTypeFlagVla | AstTypeFlagIncomplete)) || at->n < 2 ||
         !eval(c, x->b, &cv) || cv.kind != ValueKind::Integer)
         return;

@@ -315,21 +315,21 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                     e, off,
                     common::softfloat_nan_storage(
                         cv.q,
-                        ast_type_kind(c, ty) == cc::AstTypeBfloat16 ? 7
-                        : n == 2                                    ? 10
-                        : n == 4                                    ? 23
-                                                                    : 52,
-                        ast_type_kind(c, ty) == cc::AstTypeBfloat16 ? 8
-                        : n == 2                                    ? 5
-                        : n == 4                                    ? 8
-                                                                    : 11),
+                        ast_type_kind(c, ty) == cc::AstTypeKind::Bfloat16 ? 7
+                        : n == 2                                          ? 10
+                        : n == 4                                          ? 23
+                                                                          : 52,
+                        ast_type_kind(c, ty) == cc::AstTypeKind::Bfloat16 ? 8
+                        : n == 2                                          ? 5
+                        : n == 4                                          ? 8
+                                                                          : 11),
                     n);
                 return;
             }
             if (n == 2) {
                 codegen_data_store(
                     e, off,
-                    (ast_type_kind(c, ty) == cc::AstTypeBfloat16
+                    (ast_type_kind(c, ty) == cc::AstTypeKind::Bfloat16
                          ? common::softfloat_to_bfloat16(
                                cv.ld ? cv.q : common::softfloat_of_double(cv.f))
                          : common::softfloat_to_half(
@@ -347,7 +347,8 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
 
                 if (n == 16 && target_is_x64(c) &&
                     ast_type_kind(c, ty) ==
-                        cc::AstTypeLongDouble) { /* x87: 10 bytes, 6 of padding */
+                        cc::AstTypeKind::
+                            LongDouble) { /* x87: 10 bytes, 6 of padding */
                     U128 q = 0;
                     if (cv.ld) {
                         q = cv.q;

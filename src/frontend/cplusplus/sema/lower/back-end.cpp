@@ -172,7 +172,7 @@ static void object_linkage(ObjectLinkage linkage, cc::AstStorageClass &storage,
 static cc::AstQualifiedType untold_function_type(cc::Unit &unit)
 {
     return cc::ast_builder_type_function(
-        &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
+        &unit, cc::ast_builder_type_basic(cc::AstTypeKind::Void));
 }
 
 void BackEnd::returns_int32(Symbol function)
@@ -180,7 +180,7 @@ void BackEnd::returns_int32(Symbol function)
     cc::ast_builder_symbol_retype(
         &unit, function.reference(),
         cc::ast_builder_type_function(
-            &unit, cc::ast_builder_type_basic(cc::AstTypeInt)));
+            &unit, cc::ast_builder_type_basic(cc::AstTypeKind::Int)));
 }
 
 BackEnd::VectorRegisters BackEnd::vector_registers(Symbol function)
@@ -203,7 +203,7 @@ uint32_t BackEnd::constant_words(const uint32_t *words, uint32_t count)
     cc::AstQualifiedType type = cc::ast_builder_type_array(
         &unit,
         cc::ast_builder_type_qualified(
-            &unit, cc::ast_builder_type_basic(cc::AstTypeUnsignedInt),
+            &unit, cc::ast_builder_type_basic(cc::AstTypeKind::UnsignedInt),
             cc::AstQualifierConst),
         count, true);
     OwnedBuffer name;
@@ -378,7 +378,8 @@ uint32_t BackEnd::assembly(const AssemblyText &text,
         made.type = object_type(unit, operand.scalar);
         if (operand.vector)
             made.type = cc::ast_builder_type_vector(
-                &unit, cc::ast_builder_type_basic(cc::AstTypeLongLong), 2);
+                &unit, cc::ast_builder_type_basic(cc::AstTypeKind::LongLong),
+                2);
         operand_texts.append(made);
     }
     OwnedArray<cc::AstBuilderAsmText> clobber_texts;
@@ -424,45 +425,45 @@ static cc::AstQualifiedType object_type(cc::Unit &unit,
                                         codegen::gen::Scalar scalar)
 {
     using codegen::gen::Scalar;
-    int basic = cc::AstTypeInt;
+    cc::AstTypeKind basic = cc::AstTypeKind::Int;
     switch (scalar) {
     case Scalar::Ptr:
         return cc::ast_builder_type_pointer(
-            &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
+            &unit, cc::ast_builder_type_basic(cc::AstTypeKind::Void));
     case Scalar::Bool:
-        basic = cc::AstTypeBool;
+        basic = cc::AstTypeKind::Bool;
         break;
     case Scalar::I8:
-        basic = cc::AstTypeSignedChar;
+        basic = cc::AstTypeKind::SignedChar;
         break;
     case Scalar::U8:
-        basic = cc::AstTypeUnsignedChar;
+        basic = cc::AstTypeKind::UnsignedChar;
         break;
     case Scalar::I16:
-        basic = cc::AstTypeShort;
+        basic = cc::AstTypeKind::Short;
         break;
     case Scalar::U16:
-        basic = cc::AstTypeUnsignedShort;
+        basic = cc::AstTypeKind::UnsignedShort;
         break;
     case Scalar::I32:
-        basic = cc::AstTypeInt;
+        basic = cc::AstTypeKind::Int;
         break;
     case Scalar::U32:
-        basic = cc::AstTypeUnsignedInt;
+        basic = cc::AstTypeKind::UnsignedInt;
         break;
     /* (a local's slot: static storage has none) */
     case Scalar::Externref:
     case Scalar::I64:
-        basic = cc::AstTypeLongLong;
+        basic = cc::AstTypeKind::LongLong;
         break;
     case Scalar::U64:
-        basic = cc::AstTypeUnsignedLongLong;
+        basic = cc::AstTypeKind::UnsignedLongLong;
         break;
     case Scalar::F32:
-        basic = cc::AstTypeFloat;
+        basic = cc::AstTypeKind::Float;
         break;
     case Scalar::F64:
-        basic = cc::AstTypeDouble;
+        basic = cc::AstTypeKind::Double;
         break;
     }
     return cc::ast_builder_type_basic(basic);
@@ -503,10 +504,10 @@ static cc::AstQualifiedType instruction_type(cc::Unit &unit,
                                              BackEnd::InstructionType type)
 {
     if (!type.lane)
-        return cc::ast_builder_type_basic(cc::AstTypeVoid);
+        return cc::ast_builder_type_basic(cc::AstTypeKind::Void);
     cc::AstQualifiedType lane = object_type(unit, *type.lane);
     if (type.half)
-        lane = cc::ast_builder_type_basic(cc::AstTypeFloat16);
+        lane = cc::ast_builder_type_basic(cc::AstTypeKind::Float16);
     if (!type.lanes)
         return lane;
     return cc::ast_builder_type_vector(&unit, lane, type.lanes);
@@ -845,7 +846,8 @@ Symbol BackEnd::defined_object(const char *name, size_t length,
 static cc::AstQualifiedType bytes_type(cc::Unit &unit, uint64_t size)
 {
     return cc::ast_builder_type_array(
-        &unit, cc::ast_builder_type_basic(cc::AstTypeUnsignedChar), size, true);
+        &unit, cc::ast_builder_type_basic(cc::AstTypeKind::UnsignedChar), size,
+        true);
 }
 
 Symbol BackEnd::object(const char *name, size_t length, uint64_t size,

@@ -16,36 +16,36 @@ extern "C++" {
 namespace cc
 {
 
-const char *type_integer_name(int k)
+const char *type_integer_name(AstTypeKind k)
 {
     switch (k) {
-    case AstTypeBool:
+    case AstTypeKind::Bool:
         return "_Bool";
-    case AstTypeChar:
+    case AstTypeKind::Char:
         return "char";
-    case AstTypeSignedChar:
+    case AstTypeKind::SignedChar:
         return "signed char";
-    case AstTypeUnsignedChar:
+    case AstTypeKind::UnsignedChar:
         return "unsigned char";
-    case AstTypeShort:
+    case AstTypeKind::Short:
         return "short";
-    case AstTypeUnsignedShort:
+    case AstTypeKind::UnsignedShort:
         return "unsigned short";
-    case AstTypeInt:
+    case AstTypeKind::Int:
         return "int";
-    case AstTypeUnsignedInt:
+    case AstTypeKind::UnsignedInt:
         return "unsigned int";
-    case AstTypeLong:
+    case AstTypeKind::Long:
         return "long";
-    case AstTypeUnsignedLong:
+    case AstTypeKind::UnsignedLong:
         return "unsigned long";
-    case AstTypeLongLong:
+    case AstTypeKind::LongLong:
         return "long long";
-    case AstTypeUnsignedLongLong:
+    case AstTypeKind::UnsignedLongLong:
         return "unsigned long long";
-    case AstTypeInt128:
+    case AstTypeKind::Int128:
         return "__int128";
-    case AstTypeUint128:
+    case AstTypeKind::Uint128:
         return "unsigned __int128";
     default:
         return {};
@@ -79,7 +79,7 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
     if (port::
             stack_guard_low()) /* int ******...*x spells one pointer per frame */
         report_fatal(c, tok(c)->loc, "type nested too deeply");
-    if (x->kind == AstTypeArray && c->valist_tag &&
+    if (x->kind == AstTypeKind::Array && c->valist_tag &&
         type_at(c, c->t_valist)->canon == x->canon) {
         /* x86-64's __va_list_tag[1] is spelled by its typedef, the struct as itself */
         type_qualifiers_spell(&b, ast_type_qualifiers(t));
@@ -92,7 +92,7 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
         return;
     }
     switch (x->kind) {
-    case AstTypeSveBuiltin:
+    case AstTypeKind::SveBuiltin:
         type_qualifiers_spell(&b, ast_type_qualifiers(t));
         common::buffer_append(&b, identifier_string(x->aux),
                               static_cast<size_t>(identifier_length(x->aux)));
@@ -102,14 +102,14 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
         }
         common::buffer_append(out, b.p, b.n);
         return;
-    case AstTypePointer: {
+    case AstTypeKind::Pointer: {
         SPELLING(in);
         const Ctype *bt = type_at(c, x->base);
         /* __builtin_va_list * (x86-64: an array spelled by its typedef) */
         bool wrap =
-            (bt->kind == AstTypeArray &&
+            (bt->kind == AstTypeKind::Array &&
              !(c->valist_tag && type_at(c, c->t_valist)->canon == bt->canon)) ||
-            bt->kind == AstTypeFunction;
+            bt->kind == AstTypeKind::Function;
 
         if (wrap)
             common::buffer_string_append(
@@ -129,7 +129,7 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
         type_spell(c, x->base, in.p, out, ok);
         return;
     }
-    case AstTypeArray: {
+    case AstTypeKind::Array: {
         SPELLING(in);
         std::array<char, 32> n;
 
@@ -148,7 +148,7 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
                    in.p, out, ok);
         return;
     }
-    case AstTypeFunction: {
+    case AstTypeKind::Function: {
         SPELLING(in);
 
         common::buffer_string_append(&in, inner);
@@ -178,7 +178,7 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
         type_spell(c, x->base, in.p, out, ok);
         return;
     }
-    case AstTypeVector: {
+    case AstTypeKind::Vector: {
         /* clang without the typedef: __attribute__((__vector_size__(4 * sizeof(int)))) int */
         SPELLING(el);
         std::array<char, 96> n;
@@ -230,36 +230,36 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
     }
     type_qualifiers_spell(&b, ast_type_qualifiers(t));
     switch (x->kind) {
-    case AstTypeVoid:
+    case AstTypeKind::Void:
         common::buffer_string_append(&b, "void");
         break;
-    case AstTypeBfloat16:
+    case AstTypeKind::Bfloat16:
         common::buffer_string_append(&b, "__bf16");
         break;
-    case AstTypeFloat16:
+    case AstTypeKind::Float16:
         common::buffer_string_append(&b, "_Float16");
         break;
-    case AstTypeFloat:
+    case AstTypeKind::Float:
         common::buffer_string_append(&b, "float");
         break;
-    case AstTypeDouble:
+    case AstTypeKind::Double:
         common::buffer_string_append(&b, "double");
         break;
-    case AstTypeLongDouble:
+    case AstTypeKind::LongDouble:
         common::buffer_string_append(&b, "long double");
         break;
-    case AstTypeFloat128:
+    case AstTypeKind::Float128:
         common::buffer_string_append(&b, "__float128");
         break;
-    case AstTypeStruct:
-    case AstTypeUnion:
-    case AstTypeEnum: {
+    case AstTypeKind::Struct:
+    case AstTypeKind::Union:
+    case AstTypeKind::Enum: {
         const Tag *r = &c->types.tags[x->aux];
         std::array<char, 256> nb;
 
         if (x->aux == c->valist_tag && c->valist_tag) {
             common::buffer_string_append(&b, type_kind(c, c->t_valist) ==
-                                                     AstTypeArray
+                                                     AstTypeKind::Array
                                                  ? "struct __va_list_tag"
                                                  : "__builtin_va_list");
         } else if (r->name) {
@@ -268,9 +268,9 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
             if (!s || static_cast<uint32_t>(c->syms[s].val) != x->aux)
                 *ok = false;
             snprintf(nb.data(), sizeof(nb), "%s %.*s",
-                     x->kind == AstTypeStruct  ? "struct"
-                     : x->kind == AstTypeUnion ? "union"
-                                               : "enum",
+                     x->kind == AstTypeKind::Struct  ? "struct"
+                     : x->kind == AstTypeKind::Union ? "union"
+                                                     : "enum",
                      identifier_length(r->name), identifier_string(r->name));
             common::buffer_string_append(&b, nb.data());
         } else if (r->typedef_name) {

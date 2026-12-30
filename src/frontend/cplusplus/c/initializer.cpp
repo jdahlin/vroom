@@ -428,7 +428,7 @@ static void initializer_excess_warn(Context *c, AstQualifiedType ty, bool *done,
         k = "array";
     } else if (type_is_vector(c, ty)) {
         k = "vector";
-    } else if (type_kind(c, ty) == AstTypeUnion) {
+    } else if (type_kind(c, ty) == AstTypeKind::Union) {
         k = "union";
     } else if (type_is_record(c, ty)) {
         k = "struct";
@@ -452,7 +452,7 @@ static bool type_is_char_array(Context *c, AstQualifiedType t)
     return type_is_integer(c, t) &&
            (type_size(c, t) == 1 || type_size(c, t) == 2 ||
             type_size(c, t) == 4) &&
-           type_kind(c, t) != AstTypeBool;
+           type_kind(c, t) != AstTypeKind::Bool;
 }
 
 static bool initializer_string_initializes(Context *c, AstQualifiedType arr,

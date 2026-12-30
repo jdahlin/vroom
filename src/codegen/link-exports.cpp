@@ -405,11 +405,11 @@ uint32_t LinkTaker::symbol(uint32_t i)
         return known->second;
     }
     cc::AstQualifiedType type = cc::ast_builder_type_function(
-        c, cc::ast_builder_type_basic(cc::AstTypeVoid));
+        c, cc::ast_builder_type_basic(cc::AstTypeKind::Void));
     /* (of a size that is not known) */
     if (y.kind == cc::AstSymbolKind::Variable)
         type = cc::ast_builder_type_array(
-            c, cc::ast_builder_type_basic(cc::AstTypeChar), 0, false);
+            c, cc::ast_builder_type_basic(cc::AstTypeKind::Char), 0, false);
     const uint32_t s = cc::ast_builder_symbol(
         c, y.kind, name.data(), name.size(), type, cc::AstStorageClass::Extern,
         y.flags | cc::AstSymbolFlagReferenced | cc::AstSymbolFlagUsed |

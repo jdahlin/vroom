@@ -18,8 +18,7 @@ using cc::AstNodeZero;
 using cc::AstQualifierVolatile;
 using cc::AstStorageClass;
 using cc::AstSymbolFlagAddressTaken;
-using cc::AstTypeDouble;
-using cc::AstTypePointer;
+using cc::AstTypeKind;
 using cc::AstNodeBinary;
 using cc::AstNodeCall;
 using cc::AstNodeCast;
@@ -36,10 +35,7 @@ using lex::LexTokenPlus;
 using lex::LexTokenSlash;
 using lex::LexTokenStar;
 using cc::AstTypeFlagAtomic;
-using cc::AstTypeInt;
-using cc::AstTypeInt128;
 using cc::AstTypeKindCount;
-using cc::AstTypeLongLong;
 using cc::Unit;
 using cc::Ctype;
 using cc::Node;
@@ -62,11 +58,11 @@ void reset()
     types.fill({}); symbols.fill({});
     attributes.fill({}); nodes.fill({});
     flags.fill(0); count=0;
-    for(unsigned k=0;k<AstTypeKindCount;k++) types[k]=Ctype{.kind=k,.size=4,.canon=k};
-    types[AstTypeLongLong].size=8; types[AstTypeInt128].size=16;
-    types[AstTypeKindCount]=Ctype{.kind=AstTypeInt,.size=4,.flags=AstTypeFlagAtomic,.canon=AstTypeKindCount};
-    types[AstTypeKindCount+1]=Ctype{.kind=AstTypeInt,.size=4,.n=24,.canon=AstTypeKindCount+1};
-    for(unsigned s=1;s<5;s++) symbols[s]=Sym{.kind=AstSymbolKind::Variable,.sc=AstStorageClass::Auto,.depth=1,.ty=cc::ast_qualified_type(AstTypeInt,0),.attrs=s};
+    for(unsigned k=0;k<AstTypeKindCount;k++) types[k]=Ctype{.kind=static_cast<AstTypeKind>(k),.size=4,.canon=k};
+    types[static_cast<size_t>(AstTypeKind::LongLong)].size=8; types[static_cast<size_t>(AstTypeKind::Int128)].size=16;
+    types[AstTypeKindCount]=Ctype{.kind=AstTypeKind::Int,.size=4,.flags=AstTypeFlagAtomic,.canon=AstTypeKindCount};
+    types[AstTypeKindCount+1]=Ctype{.kind=AstTypeKind::Int,.size=4,.n=24,.canon=AstTypeKindCount+1};
+    for(unsigned s=1;s<5;s++) symbols[s]=Sym{.kind=AstSymbolKind::Variable,.sc=AstStorageClass::Auto,.depth=1,.ty=cc::ast_qualified_type(AstTypeKind::Int,0),.attrs=s};
     options=Options{.opt=1};
     context=Unit{}; context.o=&options; context.types.ty=types.data(); context.syms=symbols.data(); context.nodes=nodes.data(); context.attr=attributes.data();
     /* CodegenUnit holds std::atomic counters: cleared, not assigned */
@@ -89,7 +85,7 @@ unsigned recipe(unsigned initializer, unsigned budget)
     return em_unused_init(&state,&decl,3,budget);
 }
 } // namespace
-#define INT cc::ast_qualified_type(AstTypeInt,0)
+#define INT cc::ast_qualified_type(AstTypeKind::Int,0)
 int test_main()
 {
     reset();
@@ -112,12 +108,12 @@ int test_main()
     unsigned call=make(AstNodeCall,0,0,0,0,INT);
     unsigned unknown=make(AstNodeKindCount,0,0,0,0,INT);
     assert(recipe(call,64)==EmUnusedEval && recipe(unknown,64)==EmUnusedEval);
-    unsigned fp=make(AstNodeFloatNumber,0,0,0,0,cc::ast_qualified_type(AstTypeDouble,0));
+    unsigned fp=make(AstNodeFloatNumber,0,0,0,0,cc::ast_qualified_type(AstTypeKind::Double,0));
     unsigned conversion=cast(AstCastKind::Integer,fp,0,0,INT);
     assert(recipe(fp,64)==EmUnusedKeep && recipe(conversion,64)==EmUnusedEval);
     const std::array<unsigned, 3> initforms={AstNodeInitializer,AstNodeZero,AstNodeString};
     for(unsigned int initform : initforms) assert(recipe(make(initform,0,0,0,0,INT),64)==EmUnusedKeep);
-    symbols[2].ty=cc::ast_qualified_type(AstTypeInt,AstQualifierVolatile); assert(recipe(source,64)==EmUnusedEval);
+    symbols[2].ty=cc::ast_qualified_type(AstTypeKind::Int,AstQualifierVolatile); assert(recipe(source,64)==EmUnusedEval);
     symbols[2].ty=cc::ast_qualified_type(AstTypeKindCount,0); assert(recipe(source,64)==EmUnusedEval);
     symbols[2].ty=INT; attributes[2].asmname=1; assert(recipe(source,64)==EmUnusedEval);
     attributes[2].asmname=0; symbols[2].sc=AstStorageClass::Static; assert(recipe(source,64)==EmUnusedEval);
@@ -135,8 +131,8 @@ int test_main()
     const std::array<AstStorageClass, 3> storage={AstStorageClass::Static,AstStorageClass::Extern,AstStorageClass::Typedef};
     for(const AstStorageClass k : storage){symbols[1].sc=k;assert(recipe(literal,64)==EmUnusedKeep);}
     symbols[1].sc=AstStorageClass::Auto;
-    const std::array<AstQualifiedType, 6> excluded={{cc::ast_qualified_type(AstTypeInt,AstQualifierVolatile),cc::ast_qualified_type(AstTypeKindCount,0),cc::ast_qualified_type(AstTypeKindCount+1,0),
-        cc::ast_qualified_type(AstTypeInt128,0),cc::ast_qualified_type(AstTypeDouble,0),cc::ast_qualified_type(AstTypePointer,0)}};
+    const std::array<AstQualifiedType, 6> excluded={{cc::ast_qualified_type(AstTypeKind::Int,AstQualifierVolatile),cc::ast_qualified_type(AstTypeKindCount,0),cc::ast_qualified_type(AstTypeKindCount+1,0),
+        cc::ast_qualified_type(AstTypeKind::Int128,0),cc::ast_qualified_type(AstTypeKind::Double,0),cc::ast_qualified_type(AstTypeKind::Pointer,0)}};
     for(unsigned int k : excluded) {
         symbols[1].ty=k; assert(recipe(literal,64)==EmUnusedKeep);
     }

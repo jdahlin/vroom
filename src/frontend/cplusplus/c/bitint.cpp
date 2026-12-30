@@ -207,24 +207,25 @@ static bool bitint_to_float(Context *c, const Value *a, AstQualifiedType from,
         v->f = common::softfloat_to_double(v->q);
         return true;
     }
-    int k = type_kind(c, to), p = k == AstTypeFloat      ? 23
-                                  : k == AstTypeFloat16  ? 10
-                                  : k == AstTypeBfloat16 ? 7
-                                                         : 52;
-    int bias = k == AstTypeFloat16                         ? 15
-               : k == AstTypeFloat || k == AstTypeBfloat16 ? 127
-                                                           : 1023;
+    const AstTypeKind k = type_kind(c, to);
+    int p = k == AstTypeKind::Float      ? 23
+            : k == AstTypeKind::Float16  ? 10
+            : k == AstTypeKind::Bfloat16 ? 7
+                                         : 52;
+    int bias = k == AstTypeKind::Float16                               ? 15
+               : k == AstTypeKind::Float || k == AstTypeKind::Bfloat16 ? 127
+                                                                       : 1023;
     auto raw = static_cast<uint64_t>(common::softfloat_round_to_integral(
         neg, bias + static_cast<int>(bits) - 1 - (112 - p), m, p,
         2 * bias + 1));
-    if (k == AstTypeFloat) {
+    if (k == AstTypeKind::Float) {
         auto u = static_cast<uint32_t>(raw);
         float f = 0.0;
         memcpy(&f, &u, 4);
         v->f = f;
-    } else if (k == AstTypeFloat16)
+    } else if (k == AstTypeKind::Float16)
         v->f = common::h_to_d(static_cast<uint16_t>(raw));
-    else if (k == AstTypeBfloat16)
+    else if (k == AstTypeKind::Bfloat16)
         v->f = common::bf_to_d(static_cast<uint16_t>(raw));
     else
         memcpy(&v->f, &raw, 8);
@@ -288,7 +289,7 @@ bool bitint_conversion_is_exact(Context *c, const Value *v,
     if (type_is_integer(c, to)) {
         unsigned limit = type_integer_bits(c, to);
         bool sign = type_is_signed(c, to);
-        if (type_kind(c, to) == AstTypeBool)
+        if (type_kind(c, to) == AstTypeKind::Bool)
             exact = bits <= 1;
         else if (neg && !sign)
             exact = false;
@@ -302,26 +303,26 @@ bool bitint_conversion_is_exact(Context *c, const Value *v,
         } else
             exact = bits <= limit;
     } else if (type_is_float(c, to)) {
-        int k = type_kind(c, to);
+        AstTypeKind k = type_kind(c, to);
         unsigned precision = 0;
-        if (k == AstTypeFloat16) {
+        if (k == AstTypeKind::Float16) {
             precision = 11;
-        } else if (k == AstTypeBfloat16) {
+        } else if (k == AstTypeKind::Bfloat16) {
             precision = 8;
-        } else if (k == AstTypeFloat) {
+        } else if (k == AstTypeKind::Float) {
             precision = 24;
-        } else if (k == AstTypeDouble) {
+        } else if (k == AstTypeKind::Double) {
             precision = 53;
         } else {
             precision = static_cast<unsigned>(float_precision_bits(c, to)) + 1;
         }
         unsigned maximum = 0;
-        if (k == AstTypeFloat16) {
+        if (k == AstTypeKind::Float16) {
             maximum = 16;
-        } else if (k == AstTypeBfloat16 || k == AstTypeFloat) {
+        } else if (k == AstTypeKind::Bfloat16 || k == AstTypeKind::Float) {
             maximum = 128;
-        } else if (k == AstTypeDouble ||
-                   (k == AstTypeLongDouble && type_size(c, to) == 8)) {
+        } else if (k == AstTypeKind::Double ||
+                   (k == AstTypeKind::LongDouble && type_size(c, to) == 8)) {
             maximum = 1024;
         } else {
             maximum = 16384;

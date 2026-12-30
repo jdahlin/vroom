@@ -65,70 +65,72 @@ static_assert(format_table_linux.size() == format_table_darwin.size());
 /* t's class, None if the table has none for it */
 static FormatArgument format_check_class(Context *c, AstQualifiedType t)
 {
-    int k = type_kind(c, t);
+    AstTypeKind k = type_kind(c, t);
 
     switch (k) {
-    case AstTypeBool:
+    case AstTypeKind::Bool:
         return FormatArgument::Bool;
-    case AstTypeChar:
+    case AstTypeKind::Char:
         return FormatArgument::Char;
-    case AstTypeSignedChar:
+    case AstTypeKind::SignedChar:
         return FormatArgument::Schar;
-    case AstTypeUnsignedChar:
+    case AstTypeKind::UnsignedChar:
         return FormatArgument::Uchar;
-    case AstTypeShort:
+    case AstTypeKind::Short:
         return FormatArgument::Short;
-    case AstTypeUnsignedShort:
+    case AstTypeKind::UnsignedShort:
         return FormatArgument::Ushort;
-    case AstTypeInt:
+    case AstTypeKind::Int:
         return FormatArgument::Int;
-    case AstTypeUnsignedInt:
+    case AstTypeKind::UnsignedInt:
         return FormatArgument::Uint;
-    case AstTypeLong:
+    case AstTypeKind::Long:
         return FormatArgument::Long;
-    case AstTypeUnsignedLong:
+    case AstTypeKind::UnsignedLong:
         return FormatArgument::Ulong;
-    case AstTypeLongLong:
+    case AstTypeKind::LongLong:
         return FormatArgument::Llong;
-    case AstTypeUnsignedLongLong:
+    case AstTypeKind::UnsignedLongLong:
         return FormatArgument::Ullong;
-    case AstTypeInt128:
+    case AstTypeKind::Int128:
         return FormatArgument::I128;
-    case AstTypeUint128:
+    case AstTypeKind::Uint128:
         return FormatArgument::U128;
-    case AstTypeFloat:
+    case AstTypeKind::Float:
         return FormatArgument::Float;
-    case AstTypeDouble:
+    case AstTypeKind::Double:
         return FormatArgument::Double;
-    case AstTypeLongDouble:
+    case AstTypeKind::LongDouble:
         return FormatArgument::Ldouble;
-    case AstTypeEnum: {
-        int b = type_kind(c, type_at(c, t)->base);
+    case AstTypeKind::Enum: {
+        AstTypeKind b = type_kind(c, type_at(c, t)->base);
 
-        if (b == AstTypeUnsignedInt) {
+        if (b == AstTypeKind::UnsignedInt) {
             return FormatArgument::EnumUnsigned;
         }
-        if (b == AstTypeInt) {
+        if (b == AstTypeKind::Int) {
             return FormatArgument::EnumInt;
         }
         return FormatArgument::None;
     }
-    case AstTypePointer: {
+    case AstTypeKind::Pointer: {
         AstQualifiedType p = type_at(c, t)->base;
-        int pk = type_kind(c, p), q = ast_type_qualifiers(p);
+        const AstTypeKind pk = type_kind(c, p);
+        const int q = ast_type_qualifiers(p);
 
         if (type_at(c, t)->flags & AstTypeFlagBlock)
             return FormatArgument::None;
-        if (pk == AstTypePointer)
+        if (pk == AstTypeKind::Pointer)
             return FormatArgument::PointerPointer;
-        if (pk == AstTypeStruct || pk == AstTypeUnion ||
-            pk == AstTypeFunction || pk == AstTypeFloat || pk == AstTypeDouble)
+        if (pk == AstTypeKind::Struct || pk == AstTypeKind::Union ||
+            pk == AstTypeKind::Function || pk == AstTypeKind::Float ||
+            pk == AstTypeKind::Double)
             return FormatArgument::PointerObject;
         if (q == AstQualifierConst) {
-            if (pk == AstTypeChar) {
+            if (pk == AstTypeKind::Char) {
                 return FormatArgument::PointerConstChar;
             }
-            if (pk == AstTypeVoid) {
+            if (pk == AstTypeKind::Void) {
                 return FormatArgument::PointerConstVoid;
             }
             return FormatArgument::None;
@@ -136,27 +138,30 @@ static FormatArgument format_check_class(Context *c, AstQualifiedType t)
         if (q)
             return FormatArgument::None;
         switch (pk) {
-        case AstTypeChar:
+        case AstTypeKind::Char:
             return FormatArgument::PointerChar;
-        case AstTypeSignedChar:
+        case AstTypeKind::SignedChar:
             return FormatArgument::PointerSignedChar;
-        case AstTypeUnsignedChar:
+        case AstTypeKind::UnsignedChar:
             return FormatArgument::PointerUnsignedChar;
-        case AstTypeVoid:
+        case AstTypeKind::Void:
             return FormatArgument::PointerVoid;
-        case AstTypeInt:
+        case AstTypeKind::Int:
             return FormatArgument::PointerInt;
-        case AstTypeLong:
+        case AstTypeKind::Long:
             return FormatArgument::PointerLong;
-        case AstTypeLongLong:
+        case AstTypeKind::LongLong:
             return FormatArgument::PointerLongLong;
-        case AstTypeShort:
+        case AstTypeKind::Short:
             return FormatArgument::PointerShort;
-        case AstTypeUnsignedInt:
+        case AstTypeKind::UnsignedInt:
             return FormatArgument::PointerUnsignedInt;
+        default:
+            return FormatArgument::None;
         }
-        return FormatArgument::None;
     }
+    default:
+        break;
     }
     return FormatArgument::None;
 }
@@ -501,26 +506,27 @@ uint32_t format_check_attribute(Context *c, uint32_t fs)
             continue;
         f = type_at(c, canon(c, y->ty));
         if ((f->flags & AstTypeFlagNoPrototype) ||
-            type_kind(c, canon(c, f->base)) != AstTypeInt ||
+            type_kind(c, canon(c, f->base)) != AstTypeKind::Int ||
             f->n != static_cast<uint32_t>(entry.fi + (entry.first ? 0 : 1)) ||
             !(f->flags & AstTypeFlagVariadic) != !entry.first)
             return 0;
         /* the format: const char * */
         pt = canon(c, c->types.params[f->aux + entry.fi - 1]);
-        if (type_kind(c, pt) != AstTypePointer ||
-            type_kind(c, canon(c, type_at(c, pt)->base)) != AstTypeChar ||
+        if (type_kind(c, pt) != AstTypeKind::Pointer ||
+            type_kind(c, canon(c, type_at(c, pt)->base)) != AstTypeKind::Char ||
             !(ast_type_qualifiers(type_at(c, pt)->base) & AstQualifierConst))
             return 0;
         /* before it: pointers (char *, char **, FILE *), snprintf's size */
         for (uint32_t k = 0; k + 1 < entry.fi; k++) {
             AstQualifiedType a = canon(c, c->types.params[f->aux + k]);
 
-            if (type_kind(c, a) != AstTypePointer &&
+            if (type_kind(c, a) != AstTypeKind::Pointer &&
                 !(k == 1 && entry.fi == 3 && type_is_integer(c, a)))
                 return 0;
             /* fprintf/vfprintf: FILE *, a struct */
             if ((entry.n[0] == 'f' || !strcmp(entry.n, "vfprintf")) &&
-                type_kind(c, canon(c, type_at(c, a)->base)) != AstTypeStruct)
+                type_kind(c, canon(c, type_at(c, a)->base)) !=
+                    AstTypeKind::Struct)
                 return 0;
         }
         return 1u << 16 | static_cast<uint32_t>(entry.fi) << 8 | entry.first;
@@ -858,14 +864,15 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
                 uint32_t td = atd[first - 1 + ai];
                 std::array<char, 256> tn;
 
-                if (td && type_kind(c, t) != AstTypeFloat)
+                if (td && type_kind(c, t) != AstTypeKind::Float)
                     snprintf(tn.data(), sizeof(tn), "'%.*s' (aka '%s')",
                              identifier_length(c->syms[td].name),
                              identifier_string(c->syms[td].name), tyname(c, t));
                 else
                     snprintf(tn.data(), sizeof(tn), "'%s'",
-                             type_kind(c, t) == AstTypeFloat ? "double"
-                                                             : tyname(c, t));
+                             type_kind(c, t) == AstTypeKind::Float
+                                 ? "double"
+                                 : tyname(c, t));
                 if (l)
                     format_check_report(&x, "format", l, r, {},
                                         "field %s should have type 'int', "
@@ -1025,7 +1032,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
             {
                 std::array<char, 64> ft;
                 diag::Fixit fx{};
-                bool en = type_kind(c, t) == AstTypeEnum;
+                bool en = type_kind(c, t) == AstTypeKind::Enum;
 
                 std::array<char, 8> lcb;
                 std::array<char, 256> tn;

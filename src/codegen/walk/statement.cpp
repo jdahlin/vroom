@@ -514,7 +514,7 @@ static void walk_call_slot_argument_t(CodegenContext *e, uint32_t fn,
     em_abi(e, c->syms[fn].ty);
     r = Target::op_call(e, reference_make(CodegenReferenceSymbol, fn), nullptr,
                         &a, 1, false, nullptr,
-                        codegen_type_primitive(cc::AstTypeVoid));
+                        codegen_type_primitive(cc::AstTypeKind::Void));
     walk_value_free_t<Target>(e, &r);
 }
 
@@ -704,8 +704,8 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
           ast_node(c, x->b)->op == cc::AstNodeCast &&
           ast_node(c, x->b)->cast_kind() == cc::AstCastKind::IntegerToFloat &&
           codegen_type_is_integer(c, ast_node(c, ast_node(c, x->b)->a)->ty))) &&
-        ast_type_kind(c, ast_node(c, x->b)->ty) != cc::AstTypeBool &&
-        ast_type_kind(c, y->ty) != cc::AstTypeBool) {
+        ast_type_kind(c, ast_node(c, x->b)->ty) != cc::AstTypeKind::Bool &&
+        ast_type_kind(c, y->ty) != cc::AstTypeKind::Bool) {
         /* a local never written: its initializer generated first; a constant (a call inlined to one, int k =
            move(2)) is the local's value, stored nowhere, and a float's (float a = move(1)) is known constant */
         uint32_t init = x->b;
@@ -717,7 +717,7 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
             !walk_type_is_wide_t<Target>(
                 c, ast_node(c, ast_node(c, init)->a)->ty) &&
             ast_type_kind(c, ast_node(c, ast_node(c, init)->a)->ty) !=
-                cc::AstTypeBool)
+                cc::AstTypeKind::Bool)
             init =
                 ast_node(c, init)
                     ->a; /* (float a = move(1): the integer converted, its constant seen) */
@@ -776,7 +776,7 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
             } else {
                 CodegenValue z = walk_value_convert_t<Target>(
                     e, codegen_value_constant(0),
-                    codegen_type_primitive(cc::AstTypeInt), y->ty);
+                    codegen_type_primitive(cc::AstTypeKind::Int), y->ty);
 
                 walk_lvalue_store_t<Target>(e, &l, y->ty, &z);
             }
@@ -1713,7 +1713,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
             Target::op_brz(e,
                            walk_value_convert_t<Target>(
                                e, test, ast_node(c, x->a)->ty,
-                               codegen_type_primitive(cc::AstTypeBool)),
+                               codegen_type_primitive(cc::AstTypeKind::Bool)),
                            4, false, lelse);
         }
         walk_statement_emit_t<Target>(e, x->b);
@@ -1868,7 +1868,7 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
             bool cleaned = false;
 
             if (x->a &&
-                ast_type_kind(c, call->return_type) != cc::AstTypeVoid) {
+                ast_type_kind(c, call->return_type) != cc::AstTypeKind::Void) {
                 const cc::Node *result = ast_node(c, x->a);
                 CodegenLvalue t = {.kind = CodegenLvalueFrame,
                                    .align = call->return_slot_align,
@@ -2001,8 +2001,8 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                                           16);
             Target::op_retrec(e, r, &state->return_record, state->return_label);
             e->copied_vector = 0;
-        } else if (x->a &&
-                   ast_type_kind(c, state->return_type) != cc::AstTypeVoid) {
+        } else if (x->a && ast_type_kind(c, state->return_type) !=
+                               cc::AstTypeKind::Void) {
             CodegenValue v = walk_value_emit_t<Target>(e, x->a);
 
             if (!state->cleanups.empty()) {
@@ -2032,7 +2032,8 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                 walk_value_free_t<Target>(e, &v);
             }
             walk_cleanups_run_t<Target>(e, 0);
-            Target::op_ret(e, nullptr, codegen_type_primitive(cc::AstTypeVoid),
+            Target::op_ret(e, nullptr,
+                           codegen_type_primitive(cc::AstTypeKind::Void),
                            state->return_label);
         }
         e->is_reachable = false;
@@ -2341,7 +2342,7 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
            sizeof call.caller_array_elements),
         call.caller_array_element_count = state->array_element_count;
     codegen_function_prepass_request(e, s);
-    if (ast_type_kind(c, call.return_type) != cc::AstTypeVoid) {
+    if (ast_type_kind(c, call.return_type) != cc::AstTypeKind::Void) {
         uint64_t size = codegen_type_size(c, call.return_type);
         if (!size)
             size = 8;
@@ -2553,7 +2554,7 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
     memcpy(state->array_elements, call.caller_array_elements,
            sizeof call.caller_array_elements),
         state->array_element_count = call.caller_array_element_count;
-    if (ast_type_kind(c, call.return_type) == cc::AstTypeVoid)
+    if (ast_type_kind(c, call.return_type) == cc::AstTypeKind::Void)
         return codegen_value_constant(0);
     if (call.any_return && call.constant_is_ok)
         return call.constant;
@@ -2643,10 +2644,10 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     state->canary =
         e->unit->options->sprot && !(codegen_symbol_attributes(c, s)->flags &
                                      CcAttributeFlagNoStackProtector);
-    if (ast_type_kind(c, state->return_type) != cc::AstTypeVoid) {
-        int k = ast_type_kind(c, state->return_type);
+    if (ast_type_kind(c, state->return_type) != cc::AstTypeKind::Void) {
+        cc::AstTypeKind k = ast_type_kind(c, state->return_type);
 
-        if (((k == cc::AstTypeInt128 || k == cc::AstTypeUint128) &&
+        if (((k == cc::AstTypeKind::Int128 || k == cc::AstTypeKind::Uint128) &&
              !Target::op_i128mem()))
             codegen_fatal_report(e, y->loc,
                                  "x86-64: this return type is not supported "
@@ -2667,16 +2668,18 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     for (uint32_t i = 0; i < parameter_count; i++) {
         uint32_t p = c->lists[body->a + i];
         cc::AstQualifiedType pt = c->syms[p].ty;
-        int k = ast_type_kind(c, pt);
+        cc::AstTypeKind k = ast_type_kind(c, pt);
 
-        if (((k == cc::AstTypeInt128 || k == cc::AstTypeUint128) &&
+        if (((k == cc::AstTypeKind::Int128 || k == cc::AstTypeKind::Uint128) &&
              !Target::op_i128mem()))
             codegen_fatal_report(e, c->syms[p].loc,
                                  "x86-64: this parameter type is not supported "
                                  "yet");
-        if ((ft->flags & cc::AstTypeFlagNoPrototype) && k == cc::AstTypeFloat)
+        if ((ft->flags & cc::AstTypeFlagNoPrototype) &&
+            k == cc::AstTypeKind::Float)
             pt = codegen_type_primitive(
-                cc::AstTypeDouble); /* K&R: received as the caller promoted it */
+                cc::AstTypeKind::
+                    Double); /* K&R: received as the caller promoted it */
         Target::op_classify(e, pt, &pa[i], false);
         if (ft->flags & cc::AstTypeFlagVariadic)
             virbuild_variadic_argument(e, &pa[i]);
@@ -2711,7 +2714,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
         }
         /* (a parameter in a lowering's variable, VIR's: op_params narrowed it) */
         if ((ft->flags & cc::AstTypeFlagNoPrototype) && pa[i].slot &&
-            ast_type_kind(c, c->syms[p].ty) == cc::AstTypeFloat) {
+            ast_type_kind(c, c->syms[p].ty) == cc::AstTypeKind::Float) {
             /* the double narrowed to the float the parameter is, in place */
             CodegenLvalue l = {
                 .kind = CodegenLvalueFrame, .align = 8, .offset = pa[i].slot};
@@ -2721,8 +2724,9 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
             int r = 0;
 
             Target::op_load(e, v.register_number, &l, 8, false);
-            v = Target::op_cvt(e, v, codegen_type_primitive(cc::AstTypeDouble),
-                               codegen_type_primitive(cc::AstTypeFloat));
+            v = Target::op_cvt(e, v,
+                               codegen_type_primitive(cc::AstTypeKind::Double),
+                               codegen_type_primitive(cc::AstTypeKind::Float));
             r = v.register_number;
             Target::op_store(e, r, &l, 4);
             Target::op_tfree(e, r);
@@ -2758,11 +2762,11 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     if (naked) /* (the assembly has returned) */
         Target::op_trap(e);
     else if (walk_function_is_main_t<Target>(c, s) &&
-             ast_type_kind(c, state->return_type) == cc::AstTypeInt) {
+             ast_type_kind(c, state->return_type) == cc::AstTypeKind::Int) {
         CodegenValue z = codegen_value_constant(0);
 
         Target::op_ret(
-            e, &z, codegen_type_primitive(cc::AstTypeInt),
+            e, &z, codegen_type_primitive(cc::AstTypeKind::Int),
             state->return_label); /* falling off the end of main returns 0 */
     }
     if (state->eh_fn)

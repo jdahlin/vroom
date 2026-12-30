@@ -46,7 +46,7 @@ void x64w_classify(CodegenContext *e, cc::AstQualifiedType t, WalkArgument *a,
 {
     cc::Unit *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
-    int k = ast_type_kind(c, t);
+    cc::AstTypeKind k = ast_type_kind(c, t);
 
     *a = VCC_LITERAL(WalkArgument, .is_vector = codegen_type_is_vector(c, t),
                      .is_unnamed = unnamed,
@@ -95,19 +95,20 @@ void x64w_classify(CodegenContext *e, cc::AstQualifiedType t, WalkArgument *a,
         a->is_in_memory = true;
         return;
     }
-    if ((k == cc::AstTypeInt128 || k == cc::AstTypeUint128) &&
+    if ((k == cc::AstTypeKind::Int128 || k == cc::AstTypeKind::Uint128) &&
         !codegen_type_is_bitint(
             c, t)) { /* (_BitInt(65..128): by reference both ways) */
         a->eightbyte_count = 1, a->classes[0] = WalkArgumentSse,
         a->is_sse_up = true; /* MinGW: returned in xmm0 */
         return;
     }
-    if (k == cc::AstTypeLongDouble && !target_is_win64(c)) {
+    if (k == cc::AstTypeKind::LongDouble && !target_is_win64(c)) {
         a->is_in_memory = a->is_x87 =
             true; /* ms_abi elsewhere (no MinGW rule): by reference, returned in st(0) */
         return;
     }
-    if (k == cc::AstTypeLongDouble || k == cc::AstTypeFloat128 || size > 8) {
+    if (k == cc::AstTypeKind::LongDouble || k == cc::AstTypeKind::Float128 ||
+        size > 8) {
         a->is_in_memory = true;
         return;
     }

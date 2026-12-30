@@ -142,7 +142,7 @@ void unused_statics_report(Context *c)
                                                 identifier_length(y->name))}};
 
             if (!fn) {
-                while (type_kind(c, t) == AstTypeArray)
+                while (type_kind(c, t) == AstTypeKind::Array)
                     t = ast_qualified_type(
                         ast_type_index(type_at(c, t)->base),
                         ast_type_qualifiers(type_at(c, t)->base) |

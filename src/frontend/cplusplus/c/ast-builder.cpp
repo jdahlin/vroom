@@ -161,7 +161,7 @@ static uint32_t ast_builder_identifier(Context *c, const char *name,
 
 /* ---- types ---- */
 
-AstQualifiedType ast_builder_type_basic(int kind)
+AstQualifiedType ast_builder_type_basic(AstTypeKind kind)
 {
     return type_basic(kind);
 }
@@ -197,7 +197,7 @@ AstQualifiedType ast_builder_type_ext_vector(Unit *unit,
 {
     Context *c = context_of(unit);
     /* clang: a vector of bool holds a bit per element (as declaration.cpp) */
-    bool bits = type_kind(c, element) == AstTypeBool;
+    bool bits = type_kind(c, element) == AstTypeKind::Bool;
     uint64_t bytes = count * type_size(c, element);
     if (bits)
         bytes = (count + 7) / 8;
@@ -276,8 +276,9 @@ AstQualifiedType ast_builder_type_record(Unit *unit, const char *name,
                                          size_t length, bool is_union)
 {
     Context *c = context_of(unit);
-    uint32_t ti = tag_new(c, is_union ? AstTypeUnion : AstTypeStruct,
-                          ast_builder_identifier(c, name, length), 0);
+    uint32_t ti =
+        tag_new(c, is_union ? AstTypeKind::Union : AstTypeKind::Struct,
+                ast_builder_identifier(c, name, length), 0);
 
     return ast_qualified_type(c->types.tags[ti].ty, 0);
 }
@@ -528,7 +529,7 @@ AstQualifiedType ast_builder_type_debug_enum(Unit *unit, const char *name,
                                              uint32_t count, bool scoped)
 {
     Context *c = context_of(unit);
-    uint32_t ti = tag_new(c, AstTypeEnum, 0, 0);
+    uint32_t ti = tag_new(c, AstTypeKind::Enum, 0, 0);
     Tag *r = &c->types.tags[ti];
     AstQualifiedType t = ast_qualified_type(r->ty, 0);
 
@@ -740,8 +741,8 @@ static uint32_t ast_builder_runtime_function(Context *c, const char *name,
                                              bool returns_pointer = false)
 {
     AstQualifiedType p =
-        ast_builder_type_pointer(c, ast_builder_type_basic(AstTypeVoid));
-    AstQualifiedType result = ast_builder_type_basic(AstTypeVoid);
+        ast_builder_type_pointer(c, ast_builder_type_basic(AstTypeKind::Void));
+    AstQualifiedType result = ast_builder_type_basic(AstTypeKind::Void);
     uint32_t count = 0;
 
     if (pointer_parameter)
@@ -1133,7 +1134,8 @@ uint32_t ast_builder_builtin_call(Unit *unit, const char *name, size_t length,
         count >= 1 && count <= 2) {
         uint32_t fallback = 0;
         if (count == 2)
-            fallback = conversion_apply(c, args[1], type_basic(AstTypeInt));
+            fallback =
+                conversion_apply(c, args[1], type_basic(AstTypeKind::Int));
         return builtin_bit_count_lower(c, b->id, conversion_decay(c, args[0]),
                                        fallback, 0);
     }
@@ -1278,9 +1280,9 @@ uint32_t ast_builder_integer(Unit *unit, AstQualifiedType t, int64_t value)
     Context *c = context_of(unit);
     /* the constant's value as C keeps it, in 128 bits: an unsigned type's
        is the 64 bits zero-extended */
-    int k = type_kind(c, t);
-    if (k == AstTypeUnsignedLong || k == AstTypeUnsignedLongLong ||
-        k == AstTypeUint128)
+    AstTypeKind k = type_kind(c, t);
+    if (k == AstTypeKind::UnsignedLong || k == AstTypeKind::UnsignedLongLong ||
+        k == AstTypeKind::Uint128)
         return node_integer_new(
             c, static_cast<I128>(static_cast<uint64_t>(value)), t, 0);
     return node_integer_new(c, static_cast<I128>(value), t, 0);

@@ -21,12 +21,12 @@ struct BitintCastBuilder {
 };
 static uint32_t bitint_cast_int_node(BitintCastBuilder *b, I128 v)
 {
-    return node_integer_new(b->c, v, type_basic(AstTypeInt), b->loc);
+    return node_integer_new(b->c, v, type_basic(AstTypeKind::Int), b->loc);
 }
 static uint32_t bitint_cast_u128_node(BitintCastBuilder *b, U128 v)
 {
     return node_integer_new(b->c, static_cast<I128>(v),
-                            type_basic(AstTypeUint128), b->loc);
+                            type_basic(AstTypeKind::Uint128), b->loc);
 }
 static uint32_t bitint_cast_rvalue(BitintCastBuilder *b, uint32_t v)
 {
@@ -59,9 +59,9 @@ static uint32_t bitint_cast_local_new(BitintCastBuilder *b, AstQualifiedType t,
     uint32_t n = node_new(c, AstNodeVariable, t, b->loc);
     node_at(c, n)->a = s;
     node_at(c, n)->flags = AstNodeFlagLvalue;
-    id_list_append(&b->body,
-                   node_new_operands(c, AstNodeDeclaration,
-                                     type_basic(AstTypeVoid), b->loc, s, init));
+    id_list_append(&b->body, node_new_operands(c, AstNodeDeclaration,
+                                               type_basic(AstTypeKind::Void),
+                                               b->loc, s, init));
     return n;
 }
 static void bitint_cast_assignment_append(BitintCastBuilder *b, uint32_t v,
@@ -102,38 +102,39 @@ uint32_t bitint_float_cast_build(Context *c, uint32_t input,
     AstQualifiedType from = ast_type_unqualified(node_at(c, input)->ty),
                      fp = type_is_float(c, to) ? to : from;
     bool into = type_is_float(c, to),
-         x87 = type_kind(c, fp) == AstTypeLongDouble && target_is_x86_64(c) &&
-               type_size(c, fp) == 16,
+         x87 = type_kind(c, fp) == AstTypeKind::LongDouble &&
+               target_is_x86_64(c) && type_size(c, fp) == 16,
          binary64 = type_size(c, fp) == 8;
-    int k = type_kind(c, fp), p = k == AstTypeFloat16    ? 10
-                                  : k == AstTypeBfloat16 ? 7
-                                  : k == AstTypeFloat    ? 23
-                                  : binary64             ? 52
-                                  : x87                  ? 63
-                                                         : 112;
-    int bias = k == AstTypeFloat16                         ? 15
-               : k == AstTypeBfloat16 || k == AstTypeFloat ? 127
-               : binary64                                  ? 1023
-                                                           : 16383;
-    int eb = k == AstTypeFloat16                         ? 5
-             : k == AstTypeBfloat16 || k == AstTypeFloat ? 8
-             : binary64                                  ? 11
-                                                         : 15;
+    const AstTypeKind k = type_kind(c, fp);
+    int p = k == AstTypeKind::Float16    ? 10
+            : k == AstTypeKind::Bfloat16 ? 7
+            : k == AstTypeKind::Float    ? 23
+            : binary64                   ? 52
+            : x87                        ? 63
+                                         : 112;
+    int bias = k == AstTypeKind::Float16                               ? 15
+               : k == AstTypeKind::Bfloat16 || k == AstTypeKind::Float ? 127
+               : binary64                                              ? 1023
+                                                                       : 16383;
+    int eb = k == AstTypeKind::Float16                               ? 5
+             : k == AstTypeKind::Bfloat16 || k == AstTypeKind::Float ? 8
+             : binary64                                              ? 11
+                                                                     : 15;
     unsigned bits = type_integer_bits(c, into ? from : to);
     AstQualifiedType ut = type_bitint(c, bits, true),
                      rawty = type_size(c, fp) == 2
-                                 ? type_basic(AstTypeUnsignedShort)
+                                 ? type_basic(AstTypeKind::UnsignedShort)
                              : type_size(c, fp) == 4
-                                 ? type_basic(AstTypeUnsignedInt)
+                                 ? type_basic(AstTypeKind::UnsignedInt)
                              : type_size(c, fp) == 8
-                                 ? type_basic(AstTypeUnsignedLongLong)
-                                 : type_basic(AstTypeUint128);
+                                 ? type_basic(AstTypeKind::UnsignedLongLong)
+                                 : type_basic(AstTypeKind::Uint128);
     BitintCastBuilder b = {.c = c, .loc = node_at(c, input)->loc};
     id_list_init(c, &b.body);
     uint32_t saved = bitint_cast_local_new(&b, from, input);
     if (into) {
         uint32_t neg = bitint_cast_local_new(
-            &b, type_basic(AstTypeInt),
+            &b, type_basic(AstTypeKind::Int),
             type_is_signed(c, from)
                 ? bitint_cast_binary(&b, lex::LexTokenLess, saved,
                                      node_integer_new(c, 0, from, b.loc))
@@ -153,13 +154,13 @@ uint32_t bitint_float_cast_build(Context *c, uint32_t input,
             c, CcBuiltinClzg, bitint_cast_rvalue(&b, magnitude),
             bitint_cast_int_node(&b, bits), bits, b.loc);
         uint32_t length = bitint_cast_local_new(
-            &b, type_basic(AstTypeInt),
+            &b, type_basic(AstTypeKind::Int),
             bitint_cast_binary(&b, lex::LexTokenMinus,
                                bitint_cast_int_node(&b, bits), count));
         /* Keep the leading significand and two rounding bits. Any lower limb
    * contributes to sticky; no floating intermediate can double-round. */
         uint32_t shift = bitint_cast_local_new(
-            &b, type_basic(AstTypeInt),
+            &b, type_basic(AstTypeKind::Int),
             bitint_cast_conditional(
                 &b,
                 bitint_cast_binary(&b, lex::LexTokenGreater, length,
@@ -168,12 +169,12 @@ uint32_t bitint_float_cast_build(Context *c, uint32_t input,
                                    bitint_cast_int_node(&b, p + 3)),
                 bitint_cast_int_node(&b, 0)));
         uint32_t sig = bitint_cast_local_new(
-            &b, type_basic(AstTypeUint128),
+            &b, type_basic(AstTypeKind::Uint128),
             bitint_cast_convert(&b,
                                 bitint_cast_binary(&b,
                                                    lex::LexTokenGreaterGreater,
                                                    magnitude, shift),
-                                type_basic(AstTypeUint128)));
+                                type_basic(AstTypeKind::Uint128)));
         uint32_t sticky = bitint_cast_binary(
             &b, lex::LexTokenExclamationEqual, magnitude,
             bitint_cast_binary(&b, lex::LexTokenLessLess,
@@ -182,7 +183,8 @@ uint32_t bitint_float_cast_build(Context *c, uint32_t input,
             &b, sig,
             bitint_cast_binary(
                 &b, lex::LexTokenPipe, sig,
-                bitint_cast_convert(&b, sticky, type_basic(AstTypeUint128))));
+                bitint_cast_convert(&b, sticky,
+                                    type_basic(AstTypeKind::Uint128))));
         bitint_cast_assignment_append(
             &b, sig,
             bitint_cast_conditional(
@@ -196,12 +198,12 @@ uint32_t bitint_float_cast_build(Context *c, uint32_t input,
                                        length)),
                 sig));
         uint32_t guard = bitint_cast_local_new(
-            &b, type_basic(AstTypeInt),
+            &b, type_basic(AstTypeKind::Int),
             bitint_cast_convert(
                 &b,
                 bitint_cast_binary(&b, lex::LexTokenAmpersand, sig,
                                    bitint_cast_u128_node(&b, 3)),
-                type_basic(AstTypeInt)));
+                type_basic(AstTypeKind::Int)));
         bitint_cast_assignment_append(
             &b, sig,
             bitint_cast_binary(&b, lex::LexTokenGreaterGreater, sig,
@@ -218,32 +220,32 @@ uint32_t bitint_float_cast_build(Context *c, uint32_t input,
                     &b,
                     bitint_cast_binary(&b, lex::LexTokenAmpersand, sig,
                                        bitint_cast_u128_node(&b, 1)),
-                    type_basic(AstTypeInt))));
+                    type_basic(AstTypeKind::Int))));
         bitint_cast_assignment_append(
             &b, sig,
             bitint_cast_binary(
                 &b, lex::LexTokenPlus, sig,
-                bitint_cast_convert(&b, up, type_basic(AstTypeUint128))));
+                bitint_cast_convert(&b, up, type_basic(AstTypeKind::Uint128))));
         /* Rounding may carry into a new exponent, including overflow to infinity. */
         uint32_t carry = bitint_cast_local_new(
-            &b, type_basic(AstTypeInt),
+            &b, type_basic(AstTypeKind::Int),
             bitint_cast_convert(
                 &b,
                 bitint_cast_binary(&b, lex::LexTokenGreaterGreater, sig,
                                    bitint_cast_int_node(&b, p + 1)),
-                type_basic(AstTypeInt)));
+                type_basic(AstTypeKind::Int)));
         bitint_cast_assignment_append(
             &b, sig,
             bitint_cast_binary(&b, lex::LexTokenGreaterGreater, sig, carry));
         uint32_t exp = bitint_cast_local_new(
-            &b, type_basic(AstTypeInt),
+            &b, type_basic(AstTypeKind::Int),
             bitint_cast_binary(
                 &b, lex::LexTokenPlus,
                 bitint_cast_binary(&b, lex::LexTokenPlus, length,
                                    bitint_cast_int_node(&b, bias - 1)),
                 carry));
         uint32_t overflow = bitint_cast_local_new(
-            &b, type_basic(AstTypeInt),
+            &b, type_basic(AstTypeKind::Int),
             bitint_cast_binary(&b, lex::LexTokenGreaterEqual, exp,
                                bitint_cast_int_node(&b, 2 * bias + 1)));
         bitint_cast_assignment_append(
@@ -271,13 +273,13 @@ uint32_t bitint_float_cast_build(Context *c, uint32_t input,
             &b, lex::LexTokenPipe, fraction,
             bitint_cast_binary(
                 &b, lex::LexTokenLessLess,
-                bitint_cast_convert(&b, exp, type_basic(AstTypeUint128)),
+                bitint_cast_convert(&b, exp, type_basic(AstTypeKind::Uint128)),
                 bitint_cast_int_node(&b, x87 ? 64 : p)));
         raw = bitint_cast_binary(
             &b, lex::LexTokenPipe, raw,
             bitint_cast_binary(
                 &b, lex::LexTokenLessLess,
-                bitint_cast_convert(&b, neg, type_basic(AstTypeUint128)),
+                bitint_cast_convert(&b, neg, type_basic(AstTypeKind::Uint128)),
                 bitint_cast_int_node(&b, x87 ? 79 : p + eb)));
         uint32_t storage = bitint_cast_local_new(
             &b, rawty, bitint_cast_convert(&b, raw, rawty));
@@ -286,11 +288,11 @@ uint32_t bitint_float_cast_build(Context *c, uint32_t input,
     /* Interpret the actual target format: x87 has an explicit integer bit,
   * while every IEEE format has an implicit one for normal values. */
     uint32_t raw = bitint_cast_local_new(
-        &b, type_basic(AstTypeUint128),
+        &b, type_basic(AstTypeKind::Uint128),
         bitint_cast_convert(&b, bitint_cast_view(&b, saved, rawty),
-                            type_basic(AstTypeUint128)));
+                            type_basic(AstTypeKind::Uint128)));
     uint32_t neg = bitint_cast_local_new(
-        &b, type_basic(AstTypeInt),
+        &b, type_basic(AstTypeKind::Int),
         bitint_cast_convert(
             &b,
             bitint_cast_binary(
@@ -298,9 +300,9 @@ uint32_t bitint_float_cast_build(Context *c, uint32_t input,
                 bitint_cast_binary(&b, lex::LexTokenGreaterGreater, raw,
                                    bitint_cast_int_node(&b, x87 ? 79 : p + eb)),
                 bitint_cast_u128_node(&b, 1)),
-            type_basic(AstTypeInt)));
+            type_basic(AstTypeKind::Int)));
     uint32_t encoded = bitint_cast_local_new(
-        &b, type_basic(AstTypeInt),
+        &b, type_basic(AstTypeKind::Int),
         bitint_cast_convert(
             &b,
             bitint_cast_binary(
@@ -308,13 +310,13 @@ uint32_t bitint_float_cast_build(Context *c, uint32_t input,
                 bitint_cast_binary(&b, lex::LexTokenGreaterGreater, raw,
                                    bitint_cast_int_node(&b, x87 ? 64 : p)),
                 bitint_cast_u128_node(&b, static_cast<U128>(2 * bias + 1))),
-            type_basic(AstTypeInt)));
+            type_basic(AstTypeKind::Int)));
     uint32_t exp = bitint_cast_local_new(
-        &b, type_basic(AstTypeInt),
+        &b, type_basic(AstTypeKind::Int),
         bitint_cast_binary(&b, lex::LexTokenMinus, encoded,
                            bitint_cast_int_node(&b, bias)));
     uint32_t sig = bitint_cast_local_new(
-        &b, type_basic(AstTypeUint128),
+        &b, type_basic(AstTypeKind::Uint128),
         bitint_cast_binary(
             &b, lex::LexTokenAmpersand, raw,
             bitint_cast_u128_node(&b, (static_cast<U128>(1) << (x87 ? 64 : p)) -

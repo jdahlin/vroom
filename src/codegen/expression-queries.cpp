@@ -24,7 +24,7 @@ bool codegen_type_is_pointer_to_vla(cc::Unit *c, cc::AstQualifiedType ptr)
 {
     const cc::Ctype *b = ast_type(c, ast_type(c, ptr)->base);
 
-    return b->kind == cc::AstTypeArray && (b->flags & cc::AstTypeFlagVla);
+    return b->kind == cc::AstTypeKind::Array && (b->flags & cc::AstTypeFlagVla);
 }
 
 /* the callee sym of a direct call, or 0 */

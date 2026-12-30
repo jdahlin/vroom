@@ -108,7 +108,7 @@ uint32_t node_integer_new(Context *c, I128 v, AstQualifiedType ty, uint32_t loc)
    (clang's invalid expressions); an int 0 lvalue, so a constant and assignable */
 uint32_t node_error_new(Context *c, uint32_t loc)
 {
-    uint32_t n = node_integer_new(c, 0, type_basic(AstTypeInt), loc);
+    uint32_t n = node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
 
     c->nodes[n].flags |= AstNodeFlagError | AstNodeFlagLvalue;
     report_delayed_bug(c, loc, "an error node without an error");

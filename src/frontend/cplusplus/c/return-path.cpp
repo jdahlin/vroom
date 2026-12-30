@@ -238,7 +238,7 @@ bool switch_is_enum_covered(Context *c, const Node *sw)
 
     while (x->op == AstNodeCast)
         x = node_at(c, x->a);
-    if (type_kind(c, x->ty) != AstTypeEnum)
+    if (type_kind(c, x->ty) != AstTypeKind::Enum)
         return false;
     const Tag *g = &c->types.tags[type_at(c, x->ty)->aux];
     if (!g->nenum)

@@ -120,8 +120,8 @@ static bool uninitialized_condition_may_be_constant(Context *c, uint32_t n)
         return true;
     case AstNodeVariable:
         return (ast_type_qualifiers(c->syms[x->a].ty) & AstQualifierConst) ||
-               type_kind(c, x->ty) == AstTypeArray ||
-               type_kind(c, x->ty) == AstTypeFunction;
+               type_kind(c, x->ty) == AstTypeKind::Array ||
+               type_kind(c, x->ty) == AstTypeKind::Function;
     case AstNodeAddress:
         return true; /* (&global, &x->f) */
     case AstNodeCast:
@@ -427,7 +427,7 @@ static void uninitialized_expression(UninitializedWalk *w, uint32_t e,
                 node_at(c, node_at(c, a)->a)->op == AstNodeAddress &&
                 node_at(c, node_at(c, node_at(c, a)->a)->a)->op ==
                     AstNodeVariable &&
-                type_kind(c, node_at(c, a)->ty) == AstTypePointer &&
+                type_kind(c, node_at(c, a)->ty) == AstTypeKind::Pointer &&
                 (ast_type_qualifiers(type_at(c, node_at(c, a)->ty)->base) &
                  AstQualifierConst))
                 continue;
@@ -1201,20 +1201,22 @@ static bool uninitialized_sometimes_report(Context *c, UninitializedWalk *w,
 static const char *uninitialized_zero_initializer_text(Context *c,
                                                        AstQualifiedType t)
 {
-    int k = type_kind(c, canon(c, t));
+    AstTypeKind k = type_kind(c, canon(c, t));
 
-    if (k == AstTypeEnum ||
-        ((k == AstTypeStruct || k == AstTypeUnion) && !type_is_complex(c, t)))
+    if (k == AstTypeKind::Enum ||
+        ((k == AstTypeKind::Struct || k == AstTypeKind::Union) &&
+         !type_is_complex(c, t)))
         return {};
-    if (k >= AstTypeBfloat16 && k <= AstTypeFloat128)
+    if (k >= AstTypeKind::Bfloat16 && k <= AstTypeKind::Float128)
         return " = 0.0";
-    if (k == AstTypeBool &&
+    if (k == AstTypeKind::Bool &&
         pp::macro_id_is_defined(c->p, port::intern_cstr("false")))
         return " = false";
-    if (k == AstTypePointer &&
+    if (k == AstTypeKind::Pointer &&
         pp::macro_id_is_defined(c->p, port::intern_cstr("NULL")))
         return " = NULL";
-    if (k == AstTypeChar || k == AstTypeSignedChar || k == AstTypeUnsignedChar)
+    if (k == AstTypeKind::Char || k == AstTypeKind::SignedChar ||
+        k == AstTypeKind::UnsignedChar)
         return " = '\\0'";
     return " = 0";
 }
@@ -1306,9 +1308,9 @@ void uninitialized_check(Context *c, uint32_t body, uint32_t first_label)
         if (z) {
             /* the declarator's end: the name, or ')' of a function pointer (not an asm label or attributes) */
             bool fp =
-                type_kind(c, canon(c, y->ty)) == AstTypePointer &&
+                type_kind(c, canon(c, y->ty)) == AstTypeKind::Pointer &&
                 type_kind(c, canon(c, type_at(c, canon(c, y->ty))->base)) ==
-                    AstTypeFunction;
+                    AstTypeKind::Function;
             uint32_t e = pp::token_end_find(
                 c->p,
                 fp && y->ple && !y->asmname && !y->attrs ? y->ple : y->loc);

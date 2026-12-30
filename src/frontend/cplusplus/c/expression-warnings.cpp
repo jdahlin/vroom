@@ -352,9 +352,9 @@ VCOLD VNOINLINE void expression_range_compare_warn(Context *c, uint32_t n,
         return;
     uint64_t w = type_size(c, ot) * 8;
     if (type_is_signed(c, ot) && !type_is_signed(c, node_at(c, k)->ty) &&
-        type_kind(c, ot) != AstTypeBool)
+        type_kind(c, ot) != AstTypeKind::Bool)
         return; /* a signed operand in an unsigned comparison: not one interval (clang) */
-    if (type_kind(c, ot) == AstTypeBool)
+    if (type_kind(c, ot) == AstTypeKind::Bool)
         lo = 0, hi = 1;
     else if (w >= 64 || w >= type_size(c, node_at(c, k)->ty) * 8)
         return; /* as wide as the comparison: every converted constant fits */
@@ -427,8 +427,8 @@ void expression_logical_constant_check(Context *c, int op, uint32_t l,
 
     if (!type_is_integer(c, node_at(c, r)->ty) ||
         !type_is_integer(c, node_at(c, l)->ty) ||
-        type_kind(c, node_at(c, l)->ty) == AstTypeBool || !eval(c, r, &v) ||
-        v.kind != ValueKind::Integer || v.i == 0 || v.i == 1)
+        type_kind(c, node_at(c, l)->ty) == AstTypeKind::Bool ||
+        !eval(c, r, &v) || v.kind != ValueKind::Integer || v.i == 0 || v.i == 1)
         return;
     if (node_at(c, r)->op == AstNodeNumber &&
         (node_at(c, r)->aux & AstNumberEnumerator))

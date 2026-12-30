@@ -57,50 +57,50 @@ static void mangle_substitution_add(Mangler *m, AstQualifiedType t)
 }
 
 /* [abi:mangling-builtin]'s row of a basic type; none for another */
-static itanium::Builtin mangle_builtin(int k)
+static itanium::Builtin mangle_builtin(AstTypeKind k)
 {
     switch (k) {
-    case AstTypeVoid:
+    case AstTypeKind::Void:
         return itanium::Builtin::Void;
-    case AstTypeBool:
+    case AstTypeKind::Bool:
         return itanium::Builtin::Bool;
-    case AstTypeChar:
+    case AstTypeKind::Char:
         return itanium::Builtin::Char;
-    case AstTypeSignedChar:
+    case AstTypeKind::SignedChar:
         return itanium::Builtin::SignedChar;
-    case AstTypeUnsignedChar:
+    case AstTypeKind::UnsignedChar:
         return itanium::Builtin::UnsignedChar;
-    case AstTypeShort:
+    case AstTypeKind::Short:
         return itanium::Builtin::ShortInt;
-    case AstTypeUnsignedShort:
+    case AstTypeKind::UnsignedShort:
         return itanium::Builtin::UnsignedShortInt;
-    case AstTypeInt:
+    case AstTypeKind::Int:
         return itanium::Builtin::Int;
-    case AstTypeUnsignedInt:
+    case AstTypeKind::UnsignedInt:
         return itanium::Builtin::UnsignedInt;
-    case AstTypeLong:
+    case AstTypeKind::Long:
         return itanium::Builtin::LongInt;
-    case AstTypeUnsignedLong:
+    case AstTypeKind::UnsignedLong:
         return itanium::Builtin::UnsignedLongInt;
-    case AstTypeLongLong:
+    case AstTypeKind::LongLong:
         return itanium::Builtin::LongLongInt;
-    case AstTypeUnsignedLongLong:
+    case AstTypeKind::UnsignedLongLong:
         return itanium::Builtin::UnsignedLongLongInt;
-    case AstTypeInt128:
+    case AstTypeKind::Int128:
         return itanium::Builtin::Int128;
-    case AstTypeUint128:
+    case AstTypeKind::Uint128:
         return itanium::Builtin::UnsignedInt128;
-    case AstTypeBfloat16:
+    case AstTypeKind::Bfloat16:
         return itanium::Builtin::Bfloat16;
-    case AstTypeFloat16:
+    case AstTypeKind::Float16:
         return itanium::Builtin::Float16;
-    case AstTypeFloat:
+    case AstTypeKind::Float:
         return itanium::Builtin::Float;
-    case AstTypeDouble:
+    case AstTypeKind::Double:
         return itanium::Builtin::Double;
-    case AstTypeLongDouble:
+    case AstTypeKind::LongDouble:
         return itanium::Builtin::LongDouble;
-    case AstTypeFloat128:
+    case AstTypeKind::Float128:
         return itanium::Builtin::Float128;
     default:
         return itanium::Builtin::None;
@@ -111,11 +111,11 @@ static itanium::Builtin mangle_builtin(int k)
 static void mangle_type(Context *c, Mangler *m, AstQualifiedType t)
 {
     using itanium::Terminal;
-    int q = ast_type_qualifiers(t), k = 0;
+    int q = ast_type_qualifiers(t);
 
     t = canon(c, t); /* keeps the qualifiers */
-    k = type_kind(c, t);
-    if (!q && k < AstTypePointer) {
+    const AstTypeKind k = type_kind(c, t);
+    if (!q && k < AstTypeKind::Pointer) {
         m->out.write(mangle_builtin(k));
         return;
     }
@@ -135,18 +135,18 @@ static void mangle_type(Context *c, Mangler *m, AstQualifiedType t)
     }
     const Ctype *x = type_at(c, t);
     switch (k) {
-    case AstTypePointer:
+    case AstTypeKind::Pointer:
         m->out.write(Terminal::PPointer);
         mangle_type(c, m, x->base);
         break;
-    case AstTypeArray:
+    case AstTypeKind::Array:
         m->out.write(Terminal::AArrayType);
         if (!(x->flags & (AstTypeFlagIncomplete | AstTypeFlagVla)))
             m->out.number(x->n);
         m->out.write(Terminal::Underscore);
         mangle_type(c, m, x->base);
         break;
-    case AstTypeFunction:
+    case AstTypeKind::Function:
         m->out.write(Terminal::FFunctionType);
         mangle_type(c, m, x->base);
         if (!x->n && !(x->flags & AstTypeFlagVariadic))

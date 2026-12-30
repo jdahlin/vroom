@@ -29,12 +29,13 @@ static inline void pointer_void_arithmetic_check(Context *c,
     static constexpr const char *const g[] = {"pointer-arith", "gnu",
                                               "pedantic"};
 
-    if (type_kind(c, type_at(c, pt)->base) == AstTypeSveBuiltin) [[unlikely]] {
+    if (type_kind(c, type_at(c, pt)->base) == AstTypeKind::SveBuiltin)
+        [[unlikely]] {
         report_error(c, loc, "arithmetic on a pointer to sizeless type '%s'",
                      tyname(c, type_at(c, pt)->base));
         return;
     }
-    if (type_kind(c, type_at(c, pt)->base) == AstTypeVoid) [[unlikely]]
+    if (type_kind(c, type_at(c, pt)->base) == AstTypeKind::Void) [[unlikely]]
         report_extension(
             c, "gnu-pointer-arith", g, loc,
             two ? "arithmetic on pointers to void is a GNU extension"
@@ -45,7 +46,7 @@ static inline void pointer_void_arithmetic_check(Context *c,
 static bool vector_scalar_is_ok(Context *c, uint32_t s, AstQualifiedType et)
 {
     AstQualifiedType st = ast_type_unqualified(node_at(c, s)->ty);
-    if (type_kind(c, et) == AstTypeBool)
+    if (type_kind(c, et) == AstTypeKind::Bool)
         return type_is_integer(c, st);
     Value v{};
 
@@ -54,7 +55,7 @@ static bool vector_scalar_is_ok(Context *c, uint32_t s, AstQualifiedType et)
         node_at(c, s)->cast_kind() == AstCastKind::Integer && !c->span[s].e &&
         type_is_integer(c, node_at(c, node_at(c, s)->a)->ty))
         st = ast_type_unqualified(node_at(c, node_at(c, s)->a)->ty);
-    if (type_kind(c, st) == AstTypeEnum)
+    if (type_kind(c, st) == AstTypeKind::Enum)
         st = type_at(c, st)->base;
     memset(&v, 0, sizeof v);
     bool k = constant_eval(c, s, &v) &&
@@ -233,7 +234,7 @@ static uint32_t vector_swizzle_build(Context *c, uint32_t n, uint32_t id,
             id_list_append(
                 &args,
                 node_integer_new(c, i < static_cast<uint64_t>(k) ? ix[i] : -1,
-                                 type_basic(AstTypeInt), loc));
+                                 type_basic(AstTypeKind::Int), loc));
         return builtin_node_new(c, CcBuiltinShufflevector, rt, loc, &args);
     }
 }
@@ -249,7 +250,7 @@ uint32_t binary_build(Context *c, int op, uint32_t l, uint32_t r, uint32_t loc)
                                  op == lex::LexTokenAmpersandAmpersand
                                      ? AstNodeLogicalAnd
                                      : AstNodeLogicalOr,
-                                 type_basic(AstTypeInt), loc, l, r);
+                                 type_basic(AstTypeKind::Int), loc, l, r);
     }
     l = node_rvalue(c, l), r = node_rvalue(c, r);
     lt = node_at(c, l)->ty, rt = node_at(c, r)->ty;
@@ -312,8 +313,9 @@ uint32_t binary_build(Context *c, int op, uint32_t l, uint32_t r, uint32_t loc)
         AstQualifiedType ct = type_arithmetic_conversion(c, lt, rt);
         l = conversion_apply(c, l, ct), r = conversion_apply(c, r, ct);
         return node_binary_new(
-            c, op, lex::token_is_comparison(op) ? type_basic(AstTypeInt) : ct,
-            l, r, loc);
+            c, op,
+            lex::token_is_comparison(op) ? type_basic(AstTypeKind::Int) : ct, l,
+            r, loc);
     }
     if (op == lex::LexTokenPlus && type_is_pointer(c, rt) &&
         type_is_integer(c, lt)) {
@@ -338,7 +340,7 @@ uint32_t binary_build(Context *c, int op, uint32_t l, uint32_t r, uint32_t loc)
         AstQualifiedType ot = type_is_pointer(c, lt) ? rt : lt;
 
         if (!type_is_pointer(c, ot) && !type_is_integer(c, ot) &&
-            type_kind(c, ot) != AstTypeEnum) { /* (p == 0.5) */
+            type_kind(c, ot) != AstTypeKind::Enum) { /* (p == 0.5) */
             operands_invalid_report(c, op, l, r, loc);
             return node_error_new(c, loc);
         }
@@ -346,7 +348,7 @@ uint32_t binary_build(Context *c, int op, uint32_t l, uint32_t r, uint32_t loc)
             l = conversion_apply(c, l, rt);
         else if (!type_is_pointer(c, rt))
             r = conversion_apply(c, r, lt);
-        return node_binary_new(c, op, type_basic(AstTypeInt), l, r, loc);
+        return node_binary_new(c, op, type_basic(AstTypeKind::Int), l, r, loc);
     }
     operands_invalid_report(c, op, l, r, loc);
     return node_error_new(c, loc);
@@ -475,7 +477,7 @@ uint32_t conditional_build(Context *c, uint32_t cond, uint32_t a, uint32_t b,
         t = type_arithmetic_conversion(c, at, bt);
         ra = conversion_apply(c, ra, t), rb = conversion_apply(c, rb, t);
     } else if (type_is_void(c, at) || type_is_void(c, bt)) {
-        t = type_basic(AstTypeVoid);
+        t = type_basic(AstTypeKind::Void);
     } else if (type_is_pointer(c, at) && type_is_pointer(c, bt)) {
         AstQualifiedType pa = type_at(c, at)->base, pb = type_at(c, bt)->base;
         int q = ast_type_qualifiers(pa) | ast_type_qualifiers(pb);
@@ -487,14 +489,14 @@ uint32_t conditional_build(Context *c, uint32_t cond, uint32_t a, uint32_t b,
                  !expression_is_null_pointer_constant(c, rb))
             t = bt;
         else if (type_is_void(c, pa) || type_is_void(c, pb))
-            t = type_pointer(c, ast_qualified_type(AstTypeVoid, q));
+            t = type_pointer(c, ast_qualified_type(AstTypeKind::Void, q));
         else if (type_is_compatible(c, pa, pb))
             t = type_pointer(
                 c, ast_qualified_type(ast_type_index(type_composite(c, pa, pb)),
                                       q));
         else
             t = type_pointer(
-                c, ast_qualified_type(AstTypeVoid,
+                c, ast_qualified_type(AstTypeKind::Void,
                                       q)); /* clang: warning, void * */
         ra = conversion_apply(c, ra, t), rb = conversion_apply(c, rb, t);
     } else if ((type_is_pointer(c, at) && type_is_integer(c, bt)) ||
@@ -524,7 +526,7 @@ uint32_t conditional_build(Context *c, uint32_t cond, uint32_t a, uint32_t b,
         else
             ra = conversion_apply(c, ra, t);
     } else if ((type_is_record(c, at) || type_is_vector(c, at) ||
-                type_kind(c, at) == AstTypeSveBuiltin) &&
+                type_kind(c, at) == AstTypeKind::SveBuiltin) &&
                type_is_compatible(c, at, bt)) {
         t = ast_type_unqualified(at);
     } else {
@@ -642,7 +644,7 @@ uint32_t member(Context *c, uint32_t base, uint32_t name, uint32_t loc)
     AstQualifiedType bt = node_at(c, base)->ty;
     const Ctype *t = type_at(c, bt);
 
-    if ((t->kind == AstTypeStruct || t->kind == AstTypeUnion) &&
+    if ((t->kind == AstTypeKind::Struct || t->kind == AstTypeKind::Union) &&
         (c->types.tags[t->aux].flags & AstRecordFlagComplete)) [[likely]] {
         const Tag *r = &c->types.tags[t->aux];
 
@@ -691,7 +693,7 @@ uint32_t dereference_build(Context *c, uint32_t p, uint32_t loc)
     uint32_t n = node_new(c, AstNodeDereference, t, loc);
     node_at(c, n)->a = p;
     node_at(c, n)->flags =
-        type_kind(c, t) == AstTypeFunction ? 0 : AstNodeFlagLvalue;
+        type_kind(c, t) == AstTypeKind::Function ? 0 : AstNodeFlagLvalue;
     return n;
 }
 
@@ -714,7 +716,7 @@ uint32_t address_of_build(Context *c, uint32_t n, uint32_t loc)
     if (type_is_externref(c, t))
         report_error(c, loc, "cannot take address of WebAssembly reference");
     if (!(node_at(c, n)->flags & AstNodeFlagLvalue) &&
-        type_kind(c, t) != AstTypeFunction &&
+        type_kind(c, t) != AstTypeKind::Function &&
         node_at(c, n)->op != AstNodeCompoundLiteral) {
         diag::Span sp = node_range(c, n);
 
@@ -785,7 +787,7 @@ static uint32_t generic_selection_parse(Context *c, uint32_t loc)
             token_expect(c, lex::LexTokenColon, "':'");
             def_builtin = generic_builtin_name_take(c);
             if (def_builtin) {
-                e = node_integer_new(c, 0, type_basic(AstTypeInt), loc);
+                e = node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
             } else {
                 e = assignment_parse(c);
             }
@@ -796,7 +798,7 @@ static uint32_t generic_selection_parse(Context *c, uint32_t loc)
             token_expect(c, lex::LexTokenColon, "':'");
             const Builtin *named = generic_builtin_name_take(c);
             if (named) {
-                e = node_integer_new(c, 0, type_basic(AstTypeInt), loc);
+                e = node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
             } else {
                 e = assignment_parse(c);
             }
@@ -848,11 +850,11 @@ static uint32_t function_name_build(Context *c, uint32_t loc)
     buf[len] = 0;
     c->strs[si] =
         VCC_LITERAL(Cstr, buf, (uint32_t)len + 1, 1, lex::LexTokenString);
-    n = node_new(c, AstNodeString,
-                 type_array(c,
-                            ast_qualified_type(AstTypeChar, AstQualifierConst),
-                            static_cast<uint64_t>(len) + 1, 0),
-                 loc);
+    n = node_new(
+        c, AstNodeString,
+        type_array(c, ast_qualified_type(AstTypeKind::Char, AstQualifierConst),
+                   static_cast<uint64_t>(len) + 1, 0),
+        loc);
     node_at(c, n)->a = si;
     node_at(c, n)->flags = AstNodeFlagLvalue;
     return n;
@@ -967,14 +969,16 @@ static VNOINLINE uint32_t primary_keyword_parse(Context *c, int kw,
     }
     if (kw == KW_true || kw == KW_false) { /* C23: constants of type bool */
         next(c);
-        return node_integer_new(c, kw == KW_true, type_basic(AstTypeBool), loc);
+        return node_integer_new(c, kw == KW_true, type_basic(AstTypeKind::Bool),
+                                loc);
     }
     if (kw ==
         KW_nullptr) { /* C23: a null pointer constant (nullptr_t is void * here) */
         next(c);
         return cast_insert(
-            c, node_integer_new(c, 0, type_basic(AstTypeInt), loc),
-            type_pointer(c, type_basic(AstTypeVoid)), AstCastKind::NullPointer);
+            c, node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc),
+            type_pointer(c, type_basic(AstTypeKind::Void)),
+            AstCastKind::NullPointer);
     }
     if (kw == KW___builtin_shufflevector || kw == KW___builtin_convertvector) {
         next(c);
@@ -1143,7 +1147,7 @@ static VNOINLINE uint32_t primary_unbound_parse(Context *c, uint32_t id,
                 c, s, id, loc); /* clang recovers with the correction */
     }
     {
-        uint32_t n = node_integer_new(c, 0, type_basic(AstTypeInt), loc);
+        uint32_t n = node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
 
         node_at(c, n)->flags |= AstNodeFlagError | AstNodeFlagLvalue;
         return n;
@@ -1152,7 +1156,7 @@ static VNOINLINE uint32_t primary_unbound_parse(Context *c, uint32_t id,
 
 static VNOINLINE uint32_t statement_expression_parse(Context *c, uint32_t loc)
 {
-    AstQualifiedType last = type_basic(AstTypeVoid);
+    AstQualifiedType last = type_basic(AstTypeKind::Void);
     uint32_t b = 0, n = 0;
 
     if (!c->fn)
@@ -1297,7 +1301,6 @@ uint32_t primary_postfix_parse(Context *c, uint32_t begin)
 static int overload_rank(Context *c, uint32_t n, AstQualifiedType p)
 {
     AstQualifiedType a = ast_type_unqualified(canon(c, node_at(c, n)->ty));
-    int ak = 0, pk = 0;
 
     p = ast_type_unqualified(canon(c, p));
     if (type_is_array(c, a))
@@ -1306,8 +1309,8 @@ static int overload_rank(Context *c, uint32_t n, AstQualifiedType p)
         a = type_pointer(c, a);
     if (type_is_compatible(c, a, p))
         return 0;
-    ak = type_kind(c, a), pk = type_kind(c, p);
-    if (ak == AstTypePointer && pk == AstTypePointer) {
+    const AstTypeKind ak = type_kind(c, a), pk = type_kind(c, p);
+    if (ak == AstTypeKind::Pointer && pk == AstTypeKind::Pointer) {
         AstQualifiedType ea = type_at(c, a)->base, ep = type_at(c, p)->base;
 
         if (type_is_compatible(c, ast_type_unqualified(ea),
@@ -1326,13 +1329,13 @@ static int overload_rank(Context *c, uint32_t n, AstQualifiedType p)
     }
     if (type_is_arithmetic(c, a) && type_is_arithmetic(c, p)) {
         if (ast_type_unqualified(type_promote(c, a)) == p ||
-            (ak == AstTypeFloat && pk == AstTypeDouble))
+            (ak == AstTypeKind::Float && pk == AstTypeKind::Double))
             return 2;
         return 3;
     }
-    if (pk == AstTypePointer && expression_is_null_pointer_constant(c, n))
+    if (pk == AstTypeKind::Pointer && expression_is_null_pointer_constant(c, n))
         return 3;
-    if (pk == AstTypeBool && ak == AstTypePointer)
+    if (pk == AstTypeKind::Bool && ak == AstTypeKind::Pointer)
         return 3;
     return -1;
 }
@@ -1513,7 +1516,7 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
                 n = node_error_new(c, loc);
                 continue;
             }
-            if (type_kind(c, type_at(c, at)->base) == AstTypeSveBuiltin)
+            if (type_kind(c, type_at(c, at)->base) == AstTypeKind::SveBuiltin)
                 pointer_void_arithmetic_check(c, at, loc, false);
             r = node_new_operands(c, AstNodeIndex, type_at(c, at)->base, loc, n,
                                   conversion_apply(c, ix, c->t_ptrdiff));
@@ -1625,7 +1628,7 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
             node_require_scalar(c, n, "increment");
             if (type_is_pointer(c, node_at(c, n)->ty) &&
                 type_kind(c, type_at(c, node_at(c, n)->ty)->base) ==
-                    AstTypeSveBuiltin)
+                    AstTypeKind::SveBuiltin)
                 pointer_void_arithmetic_check(c, node_at(c, n)->ty, loc, false);
             uint32_t r = node_new(
                 c, op,

@@ -261,7 +261,7 @@ template <class Stream> struct UnitRecords {
     void type_names()
     {
         for (uint32_t i = 0; i < c->types.nty && stream.ok; i++) {
-            if (c->types.ty[i].kind != AstTypeSveBuiltin)
+            if (c->types.ty[i].kind != AstTypeKind::SveBuiltin)
                 continue;
             uint32_t name = c->types.ty[i].aux;
             identifier(name);

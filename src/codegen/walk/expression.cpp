@@ -43,8 +43,9 @@ namespace codegen
 template <class Target>
 int walk_type_size_t(cc::Unit *c, cc::AstQualifiedType t)
 {
-    uint64_t n =
-        ast_type_kind(c, t) == cc::AstTypeVoid ? 0 : codegen_type_size(c, t);
+    uint64_t n = ast_type_kind(c, t) == cc::AstTypeKind::Void
+                     ? 0
+                     : codegen_type_size(c, t);
 
     if (n > 8) {
         return 16;
@@ -147,9 +148,9 @@ static void walk_scalar_check_t(CodegenContext *e, uint32_t n,
                                 cc::AstQualifiedType t)
 {
     cc::Unit *c = e->compile_context;
-    int k = ast_type_kind(c, t);
+    cc::AstTypeKind k = ast_type_kind(c, t);
 
-    if ((k == cc::AstTypeInt128 || k == cc::AstTypeUint128) &&
+    if ((k == cc::AstTypeKind::Int128 || k == cc::AstTypeKind::Uint128) &&
         !Target::op_i128mem())
         walk_unsupported_fail(e, n, "__int128");
 }
@@ -157,8 +158,8 @@ static void walk_scalar_check_t(CodegenContext *e, uint32_t n,
 template <class Target>
 bool walk_type_is_wide_t(cc::Unit *c, cc::AstQualifiedType t)
 {
-    return ast_type_kind(c, t) == cc::AstTypeInt128 ||
-           ast_type_kind(c, t) == cc::AstTypeUint128;
+    return ast_type_kind(c, t) == cc::AstTypeKind::Int128 ||
+           ast_type_kind(c, t) == cc::AstTypeKind::Uint128;
 }
 
 template <class Target>
@@ -167,22 +168,22 @@ bool walk_type_is_in_memory_t(CodegenContext *e, cc::AstQualifiedType t)
     cc::Unit *c = e->compile_context;
 
     switch (ast_type_kind(c, t)) {
-    case cc::AstTypeBitint:
-    case cc::AstTypeUnsignedBitint:
-    case cc::AstTypeStruct:
-    case cc::AstTypeUnion:
-    case cc::AstTypeArray:
-    case cc::AstTypeVector:
-    case cc::AstTypeFloat128:
+    case cc::AstTypeKind::Bitint:
+    case cc::AstTypeKind::UnsignedBitint:
+    case cc::AstTypeKind::Struct:
+    case cc::AstTypeKind::Union:
+    case cc::AstTypeKind::Array:
+    case cc::AstTypeKind::Vector:
+    case cc::AstTypeKind::Float128:
         return true;
-    case cc::AstTypeSveBuiltin:
+    case cc::AstTypeKind::SveBuiltin:
         return codegen_type_is_sve(c, t);
-    case cc::AstTypeLongDouble:
+    case cc::AstTypeKind::LongDouble:
         if (codegen_type_size(c, t) == 8) /* (MSVC's is a double) */
             return false;
         return Target::op_ldmem();
-    case cc::AstTypeInt128:
-    case cc::AstTypeUint128:
+    case cc::AstTypeKind::Int128:
+    case cc::AstTypeKind::Uint128:
         return Target::op_i128mem();
     default:
         return false;
@@ -193,9 +194,9 @@ bool walk_type_is_in_memory_t(CodegenContext *e, cc::AstQualifiedType t)
 template <class Target>
 static bool walk_type_is_quad_t(cc::Unit *c, cc::AstQualifiedType t)
 {
-    return ast_type_kind(c, t) == cc::AstTypeFloat128 ||
-           (ast_type_kind(c, t) == cc::AstTypeLongDouble && !target_is_x64(c) &&
-            walk_type_size_t<Target>(c, t) == 16);
+    return ast_type_kind(c, t) == cc::AstTypeKind::Float128 ||
+           (ast_type_kind(c, t) == cc::AstTypeKind::LongDouble &&
+            !target_is_x64(c) && walk_type_size_t<Target>(c, t) == 16);
 }
 
 /* a float value's register (float/double: the CPU's float registers) */
@@ -313,7 +314,7 @@ static CodegenLvalue walk_lvalue_from_value_t(CodegenContext *e, CodegenValue v,
         l.register_number =
             static_cast<uint8_t>(walk_value_to_register_t<Target>(e, &v));
     }
-    l.align = ast_type_kind(c, t) == cc::AstTypeVoid
+    l.align = ast_type_kind(c, t) == cc::AstTypeKind::Void
                   ? 1
                   : codegen_type_alignment(c, t);
     return l;
@@ -419,7 +420,7 @@ static bool walk_array_element_of_t(CodegenContext *e, uint32_t n, uint32_t *s,
         (e->unit->symbol_flags[a] & CodegenSymbolArrayEscapes) ||
         (cc::ast_type_qualifiers(c->syms[a].ty) & cc::AstQualifierVolatile) ||
         codegen_symbol_attributes(c, a)->cleanup ||
-        at->kind != cc::AstTypeArray ||
+        at->kind != cc::AstTypeKind::Array ||
         (at->flags & (cc::AstTypeFlagVla | cc::AstTypeFlagIncomplete)) ||
         codegen_expression_constant_index(c, n) >= at->n)
         return false;
@@ -604,7 +605,7 @@ static CodegenLvalue walk_lvalue_emit_node_t(CodegenContext *e, uint32_t n)
         else /* a record rvalue is its address */
             l = walk_lvalue_from_value_t<Target>(
                 e, walk_record_value_t<Target>(e, x->a), b->ty);
-        if (ast_type_kind(c, b->ty) == cc::AstTypeUnion)
+        if (ast_type_kind(c, b->ty) == cc::AstTypeKind::Union)
             l.may_alias = 1;
         codegen_lvalue_advance(&l, f->off / 8);
         if (f->bitfield) {
@@ -1181,38 +1182,38 @@ static gen::AliasTag walk_type_alias_class(cc::Unit *c, cc::AstQualifiedType t)
         if (y->flags & cc::AstTypeFlagAtomic)
             return gen::AliasTag::Anything;
         switch (y->kind) {
-        case cc::AstTypeBool:
+        case cc::AstTypeKind::Bool:
             return gen::AliasTag::Bool;
-        case cc::AstTypeShort:
-        case cc::AstTypeUnsignedShort:
+        case cc::AstTypeKind::Short:
+        case cc::AstTypeKind::UnsignedShort:
             return gen::AliasTag::Short;
-        case cc::AstTypeInt:
-        case cc::AstTypeUnsignedInt:
+        case cc::AstTypeKind::Int:
+        case cc::AstTypeKind::UnsignedInt:
             return gen::AliasTag::Int;
-        case cc::AstTypeLong:
-        case cc::AstTypeUnsignedLong:
+        case cc::AstTypeKind::Long:
+        case cc::AstTypeKind::UnsignedLong:
             return gen::AliasTag::Long;
-        case cc::AstTypeLongLong:
-        case cc::AstTypeUnsignedLongLong:
+        case cc::AstTypeKind::LongLong:
+        case cc::AstTypeKind::UnsignedLongLong:
             return gen::AliasTag::LongLong;
-        case cc::AstTypeInt128:
-        case cc::AstTypeUint128:
+        case cc::AstTypeKind::Int128:
+        case cc::AstTypeKind::Uint128:
             return gen::AliasTag::Int128;
-        case cc::AstTypeBfloat16:
+        case cc::AstTypeKind::Bfloat16:
             return gen::AliasTag::Bfloat16;
-        case cc::AstTypeFloat16:
+        case cc::AstTypeKind::Float16:
             return gen::AliasTag::Float16;
-        case cc::AstTypeFloat:
+        case cc::AstTypeKind::Float:
             return gen::AliasTag::Float;
-        case cc::AstTypeDouble:
+        case cc::AstTypeKind::Double:
             return gen::AliasTag::Double;
-        case cc::AstTypeLongDouble:
+        case cc::AstTypeKind::LongDouble:
             return gen::AliasTag::LongDouble;
-        case cc::AstTypeFloat128:
+        case cc::AstTypeKind::Float128:
             return gen::AliasTag::Float128;
-        case cc::AstTypePointer:
+        case cc::AstTypeKind::Pointer:
             return gen::AliasTag::Pointer;
-        case cc::AstTypeEnum:
+        case cc::AstTypeKind::Enum:
             if (!y->base)
                 return gen::AliasTag::Anything;
             t = y->base;
@@ -1246,7 +1247,8 @@ static bool walk_reaches_union_member(cc::Unit *c, uint32_t n)
         const cc::Node *x = ast_node(c, n);
 
         if (x->op == cc::AstNodeMember) {
-            if (ast_type_kind(c, ast_node(c, x->a)->ty) == cc::AstTypeUnion)
+            if (ast_type_kind(c, ast_node(c, x->a)->ty) ==
+                cc::AstTypeKind::Union)
                 return true;
         } else if (x->op == cc::AstNodeCast) {
             if (x->cast_kind() != cc::AstCastKind::ArrayDecay &&
@@ -1271,9 +1273,9 @@ class WalkAliasAccess
     {
         e->access_alias_class = walk_alias_class(e, l, t);
         e->access_is_pointer =
-            ast_type_kind(e->compile_context, t) == cc::AstTypePointer;
+            ast_type_kind(e->compile_context, t) == cc::AstTypeKind::Pointer;
         e->access_is_boolean =
-            ast_type_kind(e->compile_context, t) == cc::AstTypeBool;
+            ast_type_kind(e->compile_context, t) == cc::AstTypeKind::Bool;
     }
     ~WalkAliasAccess()
     {
@@ -1378,7 +1380,7 @@ static CodegenValue walk_lvalue_load_t(CodegenContext *e,
 
     /* GNU void lvalues evaluate their address, but have no value to load,
 	   including when qualified volatile. */
-    if (ast_type_kind(c, t) == cc::AstTypeVoid) {
+    if (ast_type_kind(c, t) == cc::AstTypeKind::Void) {
         walk_lvalue_free_t<Target>(e, l);
         return codegen_value_constant(0);
     }
@@ -1513,7 +1515,7 @@ CodegenValue walk_value_convert_t(CodegenContext *e, CodegenValue v,
         codegen_type_is_bitint_big(c, to))
         return Target::op_bigcvt(e, v, from, to);
 
-    if (ast_type_kind(c, to) == cc::AstTypeVoid) {
+    if (ast_type_kind(c, to) == cc::AstTypeKind::Void) {
         walk_value_free_t<Target>(e, &v);
         return codegen_value_constant(0);
     }
@@ -1529,7 +1531,7 @@ CodegenValue walk_value_convert_t(CodegenContext *e, CodegenValue v,
             return v;
         return Target::op_cvt(e, v, from, to);
     }
-    if (ast_type_kind(c, to) == cc::AstTypeBool) {
+    if (ast_type_kind(c, to) == cc::AstTypeKind::Bool) {
         if (v.kind == CodegenValueConstant)
             return codegen_value_constant(v.integer != 0);
         if (v.kind == CodegenValueAddress &&
@@ -1841,7 +1843,7 @@ static CodegenValue walk_cast_emit_t(CodegenContext *e, uint32_t n)
         if (x->cast_kind() == cc::AstCastKind::IntegerToPointer &&
             c->o->target == pp::PpWasm32) {
             const cc::AstQualifiedType low =
-                codegen_type_primitive(cc::AstTypeUnsignedInt);
+                codegen_type_primitive(cc::AstTypeKind::UnsignedInt);
 
             return walk_value_convert_t<Target>(
                 e,
@@ -2096,11 +2098,11 @@ void walk_vla_sizes_evaluate_t(CodegenContext *e, cc::AstQualifiedType t,
     for (;;) {
         const cc::Ctype *a = ast_type(c, t);
 
-        if (a->kind == cc::AstTypePointer) {
+        if (a->kind == cc::AstTypeKind::Pointer) {
             t = a->base;
             continue;
         }
-        if (a->kind != cc::AstTypeArray)
+        if (a->kind != cc::AstTypeKind::Array)
             return;
         if ((a->flags & cc::AstTypeFlagVla) && a->n &&
             ast_node(c, a->n)->op != cc::AstNodeNumber &&
@@ -2138,7 +2140,7 @@ static CodegenValue walk_vla_bytes_t(CodegenContext *e, cc::AstQualifiedType t)
     const cc::Ctype *a = ast_type(c, t);
     CodegenValue n{}, b{};
 
-    if (a->kind != cc::AstTypeArray || !(a->flags & cc::AstTypeFlagVla))
+    if (a->kind != cc::AstTypeKind::Array || !(a->flags & cc::AstTypeFlagVla))
         return codegen_value_constant(codegen_type_size(c, t));
     n = walk_vla_length_t<Target>(e, a->n);
     b = walk_vla_bytes_t<Target>(e, a->base);
@@ -2384,7 +2386,7 @@ walk_vector_lanes_emit_t(CodegenContext *e, int op, cc::AstQualifiedType at,
      : codegen_type_is_float(c, t)                                             \
          ? walk_value_convert_t<Target>(                                       \
                e, codegen_value_constant(k),                                   \
-               codegen_type_primitive(cc::AstTypeInt), t)                      \
+               codegen_type_primitive(cc::AstTypeKind::Int), t)                \
          : codegen_value_constant(k))
 
     ra = walk_value_to_register_t<Target>(e, &a);
@@ -2406,7 +2408,7 @@ walk_vector_lanes_emit_t(CodegenContext *e, int op, cc::AstQualifiedType at,
                         walk_comparison_value_t<Target>(
                             e, lex::LexTokenEqualEqual, et, x,
                             WALK_LOWER_KIND(et, 0)),
-                        codegen_type_primitive(cc::AstTypeInt), re));
+                        codegen_type_primitive(cc::AstTypeKind::Int), re));
             else if (op == lex::LexTokenMinus)
                 r = codegen_type_is_float(c, et)
                         ? Target::op_fneg(e, et, x)
@@ -2424,7 +2426,7 @@ walk_vector_lanes_emit_t(CodegenContext *e, int op, cc::AstQualifiedType at,
                     e, lex::LexTokenMinus, re, WALK_LOWER_KIND(re, 0),
                     walk_value_convert_t<Target>(
                         e, walk_comparison_value_t<Target>(e, op, et, x, y),
-                        codegen_type_primitive(cc::AstTypeInt), re));
+                        codegen_type_primitive(cc::AstTypeKind::Int), re));
             else if ((op == lex::LexTokenLessLess ||
                       op == lex::LexTokenGreaterGreater) &&
                      walk_type_is_wide_t<Target>(
@@ -2435,7 +2437,7 @@ walk_vector_lanes_emit_t(CodegenContext *e, int op, cc::AstQualifiedType at,
                         e, y,
                         codegen_type_is_vector(c, bt) ? ast_type(c, bt)->base
                                                       : bt,
-                        codegen_type_primitive(cc::AstTypeInt)));
+                        codegen_type_primitive(cc::AstTypeKind::Int)));
             else
                 r = walk_arithmetic_emit_t<Target>(e, op, et, x, y);
         }
@@ -2708,7 +2710,7 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
         (walk_type_is_wide_t<Target>(c, rt) ||
          codegen_type_is_bitint_big(c, rt)))
         b = walk_value_convert_t<Target>(
-            e, b, rt, codegen_type_primitive(cc::AstTypeInt));
+            e, b, rt, codegen_type_primitive(cc::AstTypeKind::Int));
     return walk_arithmetic_emit_t<Target>(e, op, x->ty, a, b);
 }
 
@@ -2732,12 +2734,12 @@ static CodegenValue walk_condition_value_t(CodegenContext *e, uint32_t n)
         Target::op_label(e, lf);
         return codegen_value_constant(0);
     }
-    walk_lvalue_store_t<Target>(e, &l, codegen_type_primitive(cc::AstTypeInt),
-                                &one);
+    walk_lvalue_store_t<Target>(
+        e, &l, codegen_type_primitive(cc::AstTypeKind::Int), &one);
     Target::op_jump(e, lj);
     walk_label_place_t<Target>(e, lf);
-    walk_lvalue_store_t<Target>(e, &l, codegen_type_primitive(cc::AstTypeInt),
-                                &zero);
+    walk_lvalue_store_t<Target>(
+        e, &l, codegen_type_primitive(cc::AstTypeKind::Int), &zero);
     walk_label_place_t<Target>(e, lj);
     r = Target::op_treg(e);
     Target::op_load(e, r, &l, 4, false);
@@ -2751,7 +2753,7 @@ static CodegenValue walk_ternary_emit_t(CodegenContext *e, uint32_t n)
     cc::Unit *c = e->compile_context;
     const cc::Node *x = ast_node(c, n);
     cc::AstQualifiedType t = x->ty;
-    bool vd = ast_type_kind(c, t) == cc::AstTypeVoid;
+    bool vd = ast_type_kind(c, t) == cc::AstTypeKind::Void;
     int64_t sl = 0;
     if (vd) {
         sl = 0;
@@ -2792,7 +2794,7 @@ static CodegenValue walk_ternary_emit_t(CodegenContext *e, uint32_t n)
         Target::op_store(e, ra, &l, 8);
         a = walk_value_convert_t<Target>(
             e, a, ast_node(c, x->a)->ty,
-            codegen_type_primitive(cc::AstTypeBool));
+            codegen_type_primitive(cc::AstTypeKind::Bool));
         Target::op_brz(e, a, 4, false, lf);
         Target::op_jump(e, lj);
     } else {
@@ -2814,7 +2816,7 @@ static CodegenValue walk_ternary_emit_t(CodegenContext *e, uint32_t n)
                 CodegenValue kv = walk_value_convert_t<Target>(
                     e, walk_value_emit_t<Target>(e, x->a),
                     ast_node(c, x->a)->ty,
-                    codegen_type_primitive(cc::AstTypeBool));
+                    codegen_type_primitive(cc::AstTypeKind::Bool));
 
                 if (kv.kind == CodegenValueConstant) {
                     k = static_cast<int>(kv.integer != 0);
@@ -3001,7 +3003,7 @@ static cc::AstQualifiedType walk_operation_type_t(cc::Unit *c, int op,
     if (walk_type_size_t<Target>(c, lt) >= 4) {
         pl = lt;
     } else {
-        pl = codegen_type_primitive(cc::AstTypeInt);
+        pl = codegen_type_primitive(cc::AstTypeKind::Int);
     }
 
     if (codegen_type_is_bitint_big(c, lt) ||
@@ -3146,8 +3148,8 @@ static CodegenValue walk_assignment_emit_inner_t(CodegenContext *e, uint32_t n)
             (walk_type_is_wide_t<Target>(c, rt) ||
              codegen_type_is_bitint_big(c, rt))) {
             b = walk_value_convert_t<Target>(
-                e, b, rt, codegen_type_primitive(cc::AstTypeInt));
-            rt = codegen_type_primitive(cc::AstTypeInt);
+                e, b, rt, codegen_type_primitive(cc::AstTypeKind::Int));
+            rt = codegen_type_primitive(cc::AstTypeKind::Int);
         }
         if (b.kind == CodegenValueRegister &&
             walk_temporaries_are_short_t<Target>(e, rt)) {
@@ -3221,7 +3223,7 @@ static CodegenValue walk_increment_value_t(CodegenContext *e,
 {
     cc::Unit *c = e->compile_context;
 
-    if (ast_type_kind(c, t) == cc::AstTypeBool) {
+    if (ast_type_kind(c, t) == cc::AstTypeKind::Bool) {
         /* ++ gives 1; -- gives a - 1 != 0, which is !a */
         if (!dec) {
             walk_value_free_t<Target>(e, &a);
@@ -3247,7 +3249,7 @@ static CodegenValue walk_increment_value_t(CodegenContext *e,
         codegen_type_is_float(c, t)
             ? walk_value_convert_t<Target>(
                   e, codegen_value_constant(1),
-                  codegen_type_primitive(cc::AstTypeInt), t)
+                  codegen_type_primitive(cc::AstTypeKind::Int), t)
             : codegen_value_constant(1));
 }
 
@@ -3507,12 +3509,13 @@ static CodegenValue walk_unary_emit_t(CodegenContext *e, uint32_t n)
                        codegen_value_constant(0);
             v = walk_value_convert_t<Target>(
                 e, v, ast_node(c, x->a)->ty,
-                codegen_type_primitive(cc::AstTypeBool));
+                codegen_type_primitive(cc::AstTypeKind::Bool));
             return walk_arithmetic_emit_t<Target>(
-                e, lex::LexTokenCaret, codegen_type_primitive(cc::AstTypeInt),
+                e, lex::LexTokenCaret,
+                codegen_type_primitive(cc::AstTypeKind::Int),
                 walk_value_convert_t<Target>(
-                    e, v, codegen_type_primitive(cc::AstTypeBool),
-                    codegen_type_primitive(cc::AstTypeInt)),
+                    e, v, codegen_type_primitive(cc::AstTypeKind::Bool),
+                    codegen_type_primitive(cc::AstTypeKind::Int)),
                 codegen_value_constant(1));
         }
         return walk_condition_value_t<Target>(e, n);
@@ -3624,10 +3627,10 @@ static bool walk_fabs_call_t(CodegenContext *e, uint32_t n, uint32_t s,
 
         if (!single && !codegen_identifier_is(id, "fabs"))
             return false;
-        int wanted = cc::AstTypeDouble;
+        cc::AstTypeKind wanted = cc::AstTypeKind::Double;
 
         if (single)
-            wanted = cc::AstTypeFloat;
+            wanted = cc::AstTypeKind::Float;
         if (ast_type_kind(c, at) != wanted || ast_type_kind(c, x->ty) != wanted)
             return false;
         *out = Target::op_fabs(e, x->ty,
@@ -3646,14 +3649,14 @@ static int walk_library_call_shrink_t(CodegenContext *e, uint32_t n, uint32_t s)
     uint32_t id = c->syms[s].name;
 
     if (x->c != 1 || c->syms[s].sc == cc::AstStorageClass::Static ||
-        ast_type_kind(c, ast_node(c, n)->ty) != cc::AstTypeDouble ||
+        ast_type_kind(c, ast_node(c, n)->ty) != cc::AstTypeKind::Double ||
         !e->unit->options->opt || codegen_symbol_attributes(c, s)->asmname ||
         e->unit->options->no_builtin)
         return 0; /* (an asm-renamed floor is not the library's) */
     a = ast_node(c, c->lists[x->b]);
     if (a->op != cc::AstNodeCast ||
-        ast_type_kind(c, a->ty) != cc::AstTypeDouble ||
-        ast_type_kind(c, ast_node(c, a->a)->ty) != cc::AstTypeFloat)
+        ast_type_kind(c, a->ty) != cc::AstTypeKind::Double ||
+        ast_type_kind(c, ast_node(c, a->a)->ty) != cc::AstTypeKind::Float)
         return 0;
     /* (CodegenLibraryFloorf and those behind it) */
     constexpr std::array<std::string_view, 7> names = {
@@ -3878,7 +3881,7 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
         if (!e->walk_state->cleanups.empty())
             codegen_musttail_refuse(e, "an object to destroy after the call");
     }
-    if (ast_type_kind(c, f->base) != cc::AstTypeVoid)
+    if (ast_type_kind(c, f->base) != cc::AstTypeKind::Void)
         walk_scalar_check_t<Target>(e, n, f->base);
     uint32_t direct_sym = 0;
     if ((fx->op == cc::AstNodeCast &&
@@ -4045,10 +4048,10 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
             em_abi(e, 0);
             v = Target::op_call(e, fixed_reference(k), nullptr, &fa, 1, false,
                                 nullptr,
-                                codegen_type_primitive(cc::AstTypeFloat));
+                                codegen_type_primitive(cc::AstTypeKind::Float));
             return walk_value_convert_t<Target>(
-                e, v, codegen_type_primitive(cc::AstTypeFloat),
-                codegen_type_primitive(cc::AstTypeDouble));
+                e, v, codegen_type_primitive(cc::AstTypeKind::Float),
+                codegen_type_primitive(cc::AstTypeKind::Double));
         } else {
             codegen_reference_note(e,
                                    reference_make(CodegenReferenceSymbol, s));
@@ -4730,15 +4733,16 @@ static CodegenValue walk_float_pattern_t(CodegenContext *e,
     cc::Unit *c = e->compile_context;
     CodegenLvalue l = {.kind = CodegenLvalueFrame, .align = 16, .offset = sl},
                   h = l;
-    int k = ast_type_kind(c, t), r = Target::op_treg(e);
+    cc::AstTypeKind k = ast_type_kind(c, t);
+    int r = Target::op_treg(e);
     cc::AstQualifiedType u = codegen_word_type(e->compile_context);
 
-    if (k == cc::AstTypeLongDouble && walk_type_size_t<Target>(c, t) == 8)
-        k = cc::AstTypeDouble; /* (MSVC's long double is a double) */
+    if (k == cc::AstTypeKind::LongDouble && walk_type_size_t<Target>(c, t) == 8)
+        k = cc::AstTypeKind::Double; /* (MSVC's long double is a double) */
     codegen_lvalue_advance(&h, 8);
-    if (k == cc::AstTypeFloat16 || k == cc::AstTypeBfloat16) {
+    if (k == cc::AstTypeKind::Float16 || k == cc::AstTypeKind::Bfloat16) {
         Target::op_load(e, r, &l, 2, false);
-        if (k == cc::AstTypeBfloat16) {
+        if (k == cc::AstTypeKind::Bfloat16) {
             *eb = 8;
         } else {
             *eb = 5;
@@ -4747,22 +4751,22 @@ static CodegenValue walk_float_pattern_t(CodegenContext *e,
             e, lex::LexTokenLessLess, u, walk_value_from_register_t<Target>(r),
             codegen_value_constant(49));
     }
-    if (k == cc::AstTypeFloat || k == cc::AstTypeDouble) {
+    if (k == cc::AstTypeKind::Float || k == cc::AstTypeKind::Double) {
         int selected = 0;
-        if (k == cc::AstTypeFloat) {
+        if (k == cc::AstTypeKind::Float) {
             selected = 4;
         } else {
             selected = 8;
         }
         Target::op_load(e, r, &l, selected, false);
-        if (k == cc::AstTypeFloat) {
+        if (k == cc::AstTypeKind::Float) {
             *eb = 8;
         } else {
             *eb = 11;
         }
         return walk_arithmetic_emit_t<Target>(
             e, lex::LexTokenLessLess, u, walk_value_from_register_t<Target>(r),
-            codegen_value_constant(k == cc::AstTypeFloat ? 33 : 1));
+            codegen_value_constant(k == cc::AstTypeKind::Float ? 33 : 1));
     }
     {
         int m = Target::op_treg(e);
@@ -4770,7 +4774,7 @@ static CodegenValue walk_float_pattern_t(CodegenContext *e,
 
         *eb = 15;
         Target::op_load(e, m, &l, 8, false);
-        if (k == cc::AstTypeLongDouble &&
+        if (k == cc::AstTypeKind::LongDouble &&
             !walk_type_is_quad_t<Target>(c, t)) { /* x87 */
             Target::op_load(e, r, &h, 2, false);
             s = walk_arithmetic_emit_t<Target>(
@@ -4872,7 +4876,7 @@ static CodegenValue walk_float_class_emit_t(CodegenContext *e, uint32_t n)
             CodegenValue a = walk_value_convert_t<Target>(
                 e, walk_value_emit_t<Target>(e, arg[k]),
                 ast_node(c, arg[k])->ty,
-                codegen_type_primitive(cc::AstTypeInt));
+                codegen_type_primitive(cc::AstTypeKind::Int));
             int r = walk_value_to_register_t<Target>(e, &a);
 
             Target::op_store(e, r, &d, 4);
@@ -4918,17 +4922,18 @@ static CodegenValue walk_float_class_emit_t(CodegenContext *e, uint32_t n)
         /* isinf(x) ? (signbit(x) ? -1 : 1) : 0 */
         CodegenLvalue l = {
             .kind = CodegenLvalueFrame, .align = 16, .offset = sl};
-        int k = ast_type_kind(c, t), r = 0;
+        cc::AstTypeKind k = ast_type_kind(c, t);
+        int r = 0;
         CodegenValue inf = walk_float_class_test_t<Target>(
                          e, cc::CcBuiltinIsinf, t, sl),
                      sg{};
 
-        if (k == cc::AstTypeFloat16 || k == cc::AstTypeBfloat16) {
+        if (k == cc::AstTypeKind::Float16 || k == cc::AstTypeKind::Bfloat16) {
             codegen_lvalue_advance(&l, 1);
-        } else if (k == cc::AstTypeFloat) {
+        } else if (k == cc::AstTypeKind::Float) {
             codegen_lvalue_advance(&l, 3);
-        } else if (k == cc::AstTypeDouble ||
-                   (k == cc::AstTypeLongDouble &&
+        } else if (k == cc::AstTypeKind::Double ||
+                   (k == cc::AstTypeKind::LongDouble &&
                     walk_type_size_t<Target>(c, t) == 8)) {
             codegen_lvalue_advance(&l, 7);
         } else if (walk_type_is_quad_t<Target>(c, t)) {
@@ -4993,7 +4998,7 @@ static CodegenValue walk_float_constant_t(CodegenContext *e,
         if (common::softfloat_is_nan(q)) {
             int sz = walk_type_size_t<Target>(c, t);
             int fraction = 52, exponent = 11;
-            if (ast_type_kind(c, t) == cc::AstTypeBfloat16)
+            if (ast_type_kind(c, t) == cc::AstTypeKind::Bfloat16)
                 fraction = 7, exponent = 8;
             else if (sz == 2)
                 fraction = 10, exponent = 5;
@@ -5003,21 +5008,21 @@ static CodegenValue walk_float_constant_t(CodegenContext *e,
                 e, common::softfloat_nan_storage(q, fraction, exponent), sz);
         }
 
-        if (ast_type_kind(c, t) == cc::AstTypeBfloat16)
+        if (ast_type_kind(c, t) == cc::AstTypeKind::Bfloat16)
             return Target::op_fconst(
                 e,
                 common::softfloat_to_bfloat16(common::softfloat_of_double(d)),
                 2);
-        if (ast_type_kind(c, t) == cc::AstTypeFloat16)
+        if (ast_type_kind(c, t) == cc::AstTypeKind::Float16)
             return Target::op_fconst(
                 e, common::softfloat_to_half(common::softfloat_of_double(d)),
                 2);
-        if (ast_type_kind(c, t) == cc::AstTypeFloat)
+        if (ast_type_kind(c, t) == cc::AstTypeKind::Float)
             memcpy(&bits, &f, 4);
         else
             memcpy(&bits, &d, 8);
         return Target::op_fconst(
-            e, bits, ast_type_kind(c, t) == cc::AstTypeFloat ? 4 : 8);
+            e, bits, ast_type_kind(c, t) == cc::AstTypeKind::Float ? 4 : 8);
     }
 }
 
@@ -5054,9 +5059,9 @@ static int64_t walk_overflow_extend_t(CodegenContext *e, CodegenValue v,
     CodegenLvalue lo = {
         .kind = CodegenLvalueFrame, .align = 16, .offset = slot};
     CodegenValue wide = walk_value_convert_t<Target>(
-        e, v, t, codegen_type_primitive(cc::AstTypeInt128));
+        e, v, t, codegen_type_primitive(cc::AstTypeKind::Int128));
     wide = walk_lvalue_store_memory_t<Target>(
-        e, &lo, codegen_type_primitive(cc::AstTypeInt128), wide);
+        e, &lo, codegen_type_primitive(cc::AstTypeKind::Int128), wide);
     walk_value_free_t<Target>(e, &wide);
     for (int i = 4; i < 8; i++) {
         CodegenValue sign =
@@ -5143,7 +5148,7 @@ static CodegenValue walk_overflow_wide_emit_t(CodegenContext *e,
         .kind = CodegenLvalueFrame, .align = 16, .offset = rs};
     CodegenValue v = walk_value_convert_t<Target>(
         e, walk_value_from_register_t<Target>(Target::op_laddr(e, &result)),
-        codegen_type_primitive(cc::AstTypeInt128), tr);
+        codegen_type_primitive(cc::AstTypeKind::Int128), tr);
     if (codegen_type_is_bitint(c, tr)) {
         unsigned bits = ast_type(c, tr)->n;
         if (bits > 64 && bits < 128)
@@ -5164,7 +5169,7 @@ static CodegenValue walk_overflow_wide_emit_t(CodegenContext *e,
         .kind = CodegenLvalueFrame, .align = 16, .offset = back};
     v = walk_value_convert_t<Target>(
         e, walk_value_from_register_t<Target>(Target::op_laddr(e, &converted)),
-        codegen_type_primitive(cc::AstTypeInt128), tr);
+        codegen_type_primitive(cc::AstTypeKind::Int128), tr);
     if (walk_type_size_t<Target>(c, tr) > 8) {
         v = walk_lvalue_store_memory_t<Target>(e, &dst, tr, v);
         walk_value_free_t<Target>(e, &v);
@@ -5294,7 +5299,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         em_abi(e, 0);
         Target::op_call(e, fixed_reference(CodegenLibraryClearCache), nullptr,
                         passed.data(), 2, false, nullptr,
-                        codegen_type_primitive(cc::AstTypeVoid));
+                        codegen_type_primitive(cc::AstTypeKind::Void));
         return codegen_value_none();
     }
     case cc::CcBuiltinPrefetch: {
@@ -5622,7 +5627,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
 
         if (walk_type_size_t<Target>(c, at) < 4)
             v = walk_value_convert_t<Target>(
-                e, v, at, codegen_type_primitive(cc::AstTypeUnsignedInt));
+                e, v, at, codegen_type_primitive(cc::AstTypeKind::UnsignedInt));
         return Target::op_bitop(e, x->aux, sz, v);
     }
     case cc::CcBuiltinClrsb:
@@ -5638,8 +5643,9 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         }
         CodegenValue v = walk_value_convert_t<Target>(
                          e, walk_value_emit_t<Target>(e, arg[0]), at,
-                         sz == 8 ? codegen_type_primitive(cc::AstTypeLongLong)
-                                 : codegen_type_primitive(cc::AstTypeInt)),
+                         sz == 8
+                             ? codegen_type_primitive(cc::AstTypeKind::LongLong)
+                             : codegen_type_primitive(cc::AstTypeKind::Int)),
                      t{};
         int r = walk_value_to_register_t<Target>(e, &v);
 
@@ -5767,7 +5773,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         cc::AstQualifiedType ty = x->ty,
                              tc = ast_type(c, ast_node(c, arg[3])->ty)->base,
                              wide = codegen_type_primitive(
-                                 cc::AstTypeUnsignedLongLong);
+                                 cc::AstTypeKind::UnsignedLongLong);
         int bits = walk_type_size_t<Target>(c, ty) * 8;
         bool add = x->aux == cc::CcBuiltinAddc;
         int op = 0;
@@ -5852,7 +5858,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
             sum = walk_value_from_register_t<Target>(rs);
         }
         carry = walk_value_convert_t<Target>(
-            e, carry, codegen_type_primitive(cc::AstTypeInt), tc);
+            e, carry, codegen_type_primitive(cc::AstTypeKind::Int), tc);
         int rc = walk_value_to_register_t<Target>(e, &carry);
         Target::op_store(e, rc, &l, walk_type_size_t<Target>(c, tc));
         Target::op_tfree(e, rc);
@@ -5882,9 +5888,9 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         if (walk_type_size_t<Target>(c, ast_node(c, arg[0])->ty) <= 8 &&
             walk_type_size_t<Target>(c, ast_node(c, arg[1])->ty) <= 8 &&
             (ast_type_kind(c, ast_type(c, ast_node(c, arg[2])->ty)->base) ==
-                 cc::AstTypeInt128 ||
+                 cc::AstTypeKind::Int128 ||
              ast_type_kind(c, ast_type(c, ast_node(c, arg[2])->ty)->base) ==
-                 cc::AstTypeUint128) &&
+                 cc::AstTypeKind::Uint128) &&
             !codegen_type_is_bitint(
                 c, ast_type(c, ast_node(c, arg[2])->ty)->base) &&
             Target::op_i128mem()) {
@@ -5897,7 +5903,8 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
                                  tb = ast_node(c, arg[1])->ty,
                                  tr =
                                      ast_type(c, ast_node(c, arg[2])->ty)->base,
-                                 w = codegen_type_primitive(cc::AstTypeInt128);
+                                 w = codegen_type_primitive(
+                                     cc::AstTypeKind::Int128);
             int op = 0;
             if (x->aux == cc::CcBuiltinAddOverflow) {
                 op = lex::LexTokenPlus;
@@ -5945,7 +5952,8 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         cc::AstQualifiedType ta = ast_node(c, arg[0])->ty,
                              tb = ast_node(c, arg[1])->ty,
                              tr = ast_type(c, ast_node(c, arg[2])->ty)->base,
-                             w = codegen_type_primitive(cc::AstTypeInt128);
+                             w = codegen_type_primitive(
+                                 cc::AstTypeKind::Int128);
         int op = 0;
         if (x->aux == cc::CcBuiltinAddOverflow) {
             op = lex::LexTokenPlus;
@@ -6142,38 +6150,39 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         v = Target::op_bin(e, lex::LexTokenAmpersand, 8, false, v,
                            codegen_value_constant(selected_5));
         if (x->aux == cc::CcBuiltinIssignaling) {
-            v = Target::op_bin(e, lex::LexTokenMinus, 8, false, v,
-                               codegen_value_constant(
-                                   ast_type_kind(c, at) == cc::AstTypeBfloat16
-                                       ? 0x7f81ULL
-                                   : sz == 2 ? 0x7c01ULL
-                                   : sz == 4 ? 0x7f800001ULL
-                                             : 0x7ff0000000000001ULL));
+            v = Target::op_bin(
+                e, lex::LexTokenMinus, 8, false, v,
+                codegen_value_constant(ast_type_kind(c, at) ==
+                                               cc::AstTypeKind::Bfloat16
+                                           ? 0x7f81ULL
+                                       : sz == 2 ? 0x7c01ULL
+                                       : sz == 4 ? 0x7f800001ULL
+                                                 : 0x7ff0000000000001ULL));
             return Target::op_cmp(
                 e, lex::LexTokenLess, 8, false, v,
                 codegen_value_constant(
-                    ast_type_kind(c, at) == cc::AstTypeBfloat16 ? 0x3fULL
-                    : sz == 2                                   ? 0x1ffULL
+                    ast_type_kind(c, at) == cc::AstTypeKind::Bfloat16 ? 0x3fULL
+                    : sz == 2                                         ? 0x1ffULL
                     : sz == 4 ? 0x3fffffULL
                               : 0x7ffffffffffffULL));
         }
         if (x->aux == cc::CcBuiltinIsnormal) {
-            v = Target::op_bin(e, lex::LexTokenGreaterGreater, 8, false, v,
-                               codegen_value_constant(
-                                   ast_type_kind(c, at) == cc::AstTypeBfloat16
-                                       ? 7
-                                   : sz == 2 ? 10
-                                   : sz == 4 ? 23
-                                             : 52));
+            v = Target::op_bin(
+                e, lex::LexTokenGreaterGreater, 8, false, v,
+                codegen_value_constant(
+                    ast_type_kind(c, at) == cc::AstTypeKind::Bfloat16 ? 7
+                    : sz == 2                                         ? 10
+                    : sz == 4                                         ? 23
+                                                                      : 52));
             v = Target::op_bin(e, lex::LexTokenMinus, 8, false, v,
                                codegen_value_constant(1));
             return Target::op_cmp(
                 e, lex::LexTokenLess, 8, false, v,
                 codegen_value_constant(
-                    ast_type_kind(c, at) == cc::AstTypeBfloat16 ? 0xfe
-                    : sz == 2                                   ? 0x1e
-                    : sz == 4                                   ? 0xfe
-                                                                : 0x7fe));
+                    ast_type_kind(c, at) == cc::AstTypeKind::Bfloat16 ? 0xfe
+                    : sz == 2                                         ? 0x1e
+                    : sz == 4                                         ? 0xfe
+                                                                      : 0x7fe));
         }
         return Target::op_cmp(
             e,
@@ -6181,11 +6190,11 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
             : x->aux == cc::CcBuiltinIsinf ? lex::LexTokenEqualEqual
                                            : lex::LexTokenLess,
             8, false, v,
-            codegen_value_constant(ast_type_kind(c, at) == cc::AstTypeBfloat16
-                                       ? 0x7f80ULL
-                                   : sz == 2 ? 0x7c00ULL
-                                   : sz == 4 ? 0x7f800000ULL
-                                             : 0x7ff0000000000000ULL));
+            codegen_value_constant(
+                ast_type_kind(c, at) == cc::AstTypeKind::Bfloat16 ? 0x7f80ULL
+                : sz == 2                                         ? 0x7c00ULL
+                : sz == 4 ? 0x7f800000ULL
+                          : 0x7ff0000000000000ULL));
     }
     case cc::CcBuiltinSignbit: {
         cc::AstQualifiedType at = ast_node(c, arg[0])->ty;
@@ -6260,7 +6269,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
             cc::valist_is_ms(c, ast_node(c, arg[0])->ty)
                 ? 8
                 : codegen_type_size(c, ast_type(c, c->t_valist)->kind ==
-                                               cc::AstTypeArray
+                                               cc::AstTypeKind::Array
                                            ? ast_type(c, c->t_valist)->base
                                            : c->t_valist));
         Target::op_tfree(e, rd);
@@ -6500,7 +6509,7 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
     case cc::AstNodeCast: {
         if (x->c)
             return walk_value_emit_t<Target>(e, x->c);
-        if (ast_type_kind(c, x->ty) == cc::AstTypeVoid) {
+        if (ast_type_kind(c, x->ty) == cc::AstTypeKind::Void) {
             walk_discarded_emit_t<Target>(e, x->a);
             return codegen_value_constant(0);
         }
@@ -6509,7 +6518,7 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
         /* (int)k for a const double k = 1.0: folded, as clang -O2 */
         if (codegen_type_is_integer(c, x->ty) &&
             !walk_type_is_wide_t<Target>(c, x->ty) &&
-            ast_type_kind(c, x->ty) != cc::AstTypeBool &&
+            ast_type_kind(c, x->ty) != cc::AstTypeKind::Bool &&
             ast_node(c, x->a)->op == cc::AstNodeVariable &&
             codegen_type_is_float(c, ast_node(c, x->a)->ty) &&
             !codegen_type_is_long_double(c, ast_node(c, x->a)->ty) &&
@@ -7064,7 +7073,7 @@ void walk_condition_emit_t(CodegenContext *e, uint32_t n, bool jump_if,
             v = walk_value_convert_t<Target>(
                 e, v, x->ty,
                 codegen_type_primitive(
-                    cc::AstTypeBool)); /* != 0.0 (NaN is true) */
+                    cc::AstTypeKind::Bool)); /* != 0.0 (NaN is true) */
             Target::op_brz(e, v, 4, jump_if, lbl);
             return;
         }

@@ -155,44 +155,46 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
     memset(c->cplx, 0, sizeof(c->cplx));
     c->nlist = 1;
     /* basic types: index == kind */
-    for (int k = 0; k < AstTypePointer; k++) {
-        Ctype t = {.kind = static_cast<uint8_t>(k),
+    for (uint32_t i = 0; i < AstBasicTypeCount; i++) {
+        const auto k = static_cast<AstTypeKind>(i);
+        Ctype t = {.kind = k,
                    .align = basic_types[k].align,
                    .size = basic_types[k].size};
 
         /* Microsoft x64 represents long double as binary64, like Darwin;
            MinGW x64 keeps x87's extended representation. */
-        if (k == AstTypeLongDouble &&
+        if (k == AstTypeKind::LongDouble &&
             (o->target == pp::PpDarwin || o->microsoft_abi))
             t.size = 8, t.align = 8;
-        if (k == AstTypeLongDouble && pp::target_is_wasm(o->target) &&
+        if (k == AstTypeKind::LongDouble && pp::target_is_wasm(o->target) &&
             o->emscripten)
             t.align = 8; /* emscripten: binary128, 8-byte aligned */
-        if ((k == AstTypeLong || k == AstTypeUnsignedLong) &&
+        if ((k == AstTypeKind::Long || k == AstTypeKind::UnsignedLong) &&
             (pp::target_is_windows(o->target) || o->target == pp::PpWasm32))
             t.size = 4, t.align = 4; /* LLP64, ILP32 */
-        c->types.ty[k] = t;
-        c->types.ty[k].canon = static_cast<uint32_t>(k);
+        c->types.ty[i] = t;
+        c->types.ty[i].canon = i;
         c->types.nty++;
     }
-    for (uint32_t k = 1; k < AstTypePointer;
+    for (uint32_t k = 1; k < AstBasicTypeCount;
          k++) /* make them findable by cc_type_intern */
         c->type_index.insert(type_hash(&c->types.ty[k]), k);
-    c->t_size =
-        type_basic(pp::target_is_windows(o->target)
-                       ? AstTypeUnsignedLongLong
-                       : AstTypeUnsignedLong); /* LLP64: unsigned long long */
-    c->t_ptrdiff = type_basic(pp::target_is_windows(o->target) ? AstTypeLongLong
-                                                               : AstTypeLong);
+    c->t_size = type_basic(
+        pp::target_is_windows(o->target)
+            ? AstTypeKind::UnsignedLongLong
+            : AstTypeKind::UnsignedLong); /* LLP64: unsigned long long */
+    c->t_ptrdiff =
+        type_basic(pp::target_is_windows(o->target) ? AstTypeKind::LongLong
+                                                    : AstTypeKind::Long);
     if (o->short_wchar || pp::target_is_windows(o->target)) {
-        c->t_wchar = type_basic(AstTypeUnsignedShort);
+        c->t_wchar = type_basic(AstTypeKind::UnsignedShort);
     } else if (o->target != pp::PpLinuxAarch64) {
-        c->t_wchar = type_basic(AstTypeInt);
+        c->t_wchar = type_basic(AstTypeKind::Int);
     } else {
-        c->t_wchar = type_basic(AstTypeUnsignedInt);
+        c->t_wchar = type_basic(AstTypeKind::UnsignedInt);
     }
-    c->t_char16 = type_basic(AstTypeUnsignedShort);
-    c->t_char32 = type_basic(AstTypeUnsignedInt);
+    c->t_char16 = type_basic(AstTypeKind::UnsignedShort);
+    c->t_char32 = type_basic(AstTypeKind::UnsignedInt);
     c->id_func =
         port::intern_copy("__func__\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 8);
     c->id_ms_va_start =
@@ -216,25 +218,27 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
 
         if (o->target == pp::PpDarwin || pp::target_is_windows(o->target)) {
             vl = type_pointer(
-                c, type_basic(
-                       AstTypeChar)); /* Windows x64: the Microsoft va_list */
+                c,
+                type_basic(AstTypeKind::
+                               Char)); /* Windows x64: the Microsoft va_list */
         } else if (pp::target_is_wasm(o->target)) {
-            vl = type_pointer(c, type_basic(AstTypeVoid));
+            vl = type_pointer(c, type_basic(AstTypeKind::Void));
         } else if (o->target == pp::PpLinuxX8664) {
             /* System V: struct __va_list_tag { unsigned gp_offset, fp_offset; void *overflow_arg_area,
 			   *reg_save_area; } __builtin_va_list[1] */
             uint32_t ti = tag_new(
-                c, AstTypeStruct,
+                c, AstTypeKind::Struct,
                 port::intern_copy(
                     "__va_list_tag\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 13),
                 0);
             Tag *r = &c->types.tags[ti];
-            AstQualifiedType vp = type_pointer(c, type_basic(AstTypeVoid));
+            AstQualifiedType vp =
+                type_pointer(c, type_basic(AstTypeKind::Void));
 
             r->f = static_cast<Field *>(heap_allocate(c, 4 * sizeof(Field)));
             memset(r->f, 0, 4 * sizeof(Field));
             r->nfield = 4;
-            r->f[0].ty = r->f[1].ty = type_basic(AstTypeUnsignedInt);
+            r->f[0].ty = r->f[1].ty = type_basic(AstTypeKind::UnsignedInt);
             r->f[2].ty = r->f[3].ty = vp;
             layout_record(c, r);
             r->flags |= AstRecordFlagComplete;
@@ -243,18 +247,19 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
         } else {
             /* struct __va_list { void *__stack, *__gr_top, *__vr_top; int __gr_offs, __vr_offs; } */
             uint32_t ti =
-                tag_new(c, AstTypeStruct,
+                tag_new(c, AstTypeKind::Struct,
                         port::intern_copy(
                             "__va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 9),
                         0);
             Tag *r = &c->types.tags[ti];
-            AstQualifiedType vp = type_pointer(c, type_basic(AstTypeVoid));
+            AstQualifiedType vp =
+                type_pointer(c, type_basic(AstTypeKind::Void));
 
             r->f = static_cast<Field *>(heap_allocate(c, 5 * sizeof(Field)));
             memset(r->f, 0, 5 * sizeof(Field));
             r->nfield = 5;
             r->f[0].ty = r->f[1].ty = r->f[2].ty = vp;
-            r->f[3].ty = r->f[4].ty = type_basic(AstTypeInt);
+            r->f[3].ty = r->f[4].ty = type_basic(AstTypeKind::Int);
             layout_record(c, r);
             r->flags |= AstRecordFlagComplete;
             c->valist_tag = ti;
@@ -273,18 +278,18 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
                 c, AstSymbolKind::Typedef,
                 port::intern_copy(
                     "__builtin_ms_va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 20),
-                type_pointer(c, type_basic(AstTypeChar)), 0);
+                type_pointer(c, type_basic(AstTypeKind::Char)), 0);
             symbol_bind(c, s);
         }
         s = symbol_new(
             c, AstSymbolKind::Typedef,
             port::intern_copy("__int128_t\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 10),
-            type_basic(AstTypeInt128), 0);
+            type_basic(AstTypeKind::Int128), 0);
         symbol_bind(c, s);
         s = symbol_new(c, AstSymbolKind::Typedef,
                        port::intern_copy(
                            "__uint128_t\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 11),
-                       type_basic(AstTypeUint128), 0);
+                       type_basic(AstTypeKind::Uint128), 0);
         symbol_bind(c, s);
         /* WebAssembly's reference to a value of the host's: sizeless too */
         if (pp::target_is_wasm(o->target)) {
@@ -309,7 +314,7 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
 				   register or its 256-bit predicate. */
                 bool pred = i >= 13;
                 unsigned int selected_3 = pred ? 2u : 16u;
-                Ctype t = {.kind = AstTypeSveBuiltin,
+                Ctype t = {.kind = AstTypeKind::SveBuiltin,
                            .align = selected_3,
                            .size = pred ? 32u : 256u,
                            .aux = name};
@@ -478,7 +483,7 @@ int translation_unit_run(pp::Context *p, const Options *o, UnitEmit *emit)
                              AstSymbolFlagInvalid)) == AstSymbolFlagTentative &&
                 y->kind == AstSymbolKind::Variable &&
                 (type_is_record(c, y->ty) ||
-                 type_kind(c, y->ty) == AstTypeEnum) &&
+                 type_kind(c, y->ty) == AstTypeKind::Enum) &&
                 !type_complete(c, y->ty) && symbol_lookup(c, y->name) == i) {
                 report_error(c, y->loc,
                              "tentative definition has type '%s' that is "

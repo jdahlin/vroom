@@ -51,7 +51,7 @@ void declaration_specifiers_unknown_type_report(Context *c,
     if (s) {
         ds->ty = c->syms[s].ty;
     } else {
-        ds->ty = type_basic(AstTypeInt);
+        ds->ty = type_basic(AstTypeKind::Int);
     }
     ds->loc = loc;
     ds->has_type = true;
@@ -77,7 +77,7 @@ bool token_is_declaration_start(Context *c, const pp::Ptok *t)
     return symbol_is_typedef_identifier(c, t->id);
 }
 
-uint32_t tag_new(Context *c, int kind, uint32_t name, uint32_t loc)
+uint32_t tag_new(Context *c, AstTypeKind kind, uint32_t name, uint32_t loc)
 {
     uint32_t ti = c->types.ntag++, t = 0;
     Tag *r = &c->types.tags[ti];
@@ -88,13 +88,13 @@ uint32_t tag_new(Context *c, int kind, uint32_t name, uint32_t loc)
     t = type_new(c, kind);
     c->types.ty[t].aux = ti;
     c->types.ty[t].align = 1;
-    if (kind == AstTypeEnum) {
-        c->types.ty[t].base = type_basic(AstTypeUnsignedInt);
+    if (kind == AstTypeKind::Enum) {
+        c->types.ty[t].base = type_basic(AstTypeKind::UnsignedInt);
         c->types.ty[t].size = 4;
         c->types.ty[t].align = 4;
         r->flags |= AstRecordFlagEnum;
     }
-    if (kind == AstTypeUnion)
+    if (kind == AstTypeKind::Union)
         r->flags |= AstRecordFlagUnion;
     r->ty = t;
     return ti;
@@ -110,7 +110,7 @@ static bool tag_is_open(const Context *c, uint32_t ti)
 }
 
 /* tag binding for "struct S" (define: in the current scope only) */
-static uint32_t tag_lookup_or_new(Context *c, int kind, uint32_t name,
+static uint32_t tag_lookup_or_new(Context *c, AstTypeKind kind, uint32_t name,
                                   uint32_t loc, bool define, bool bare_decl)
 {
     uint32_t s = name ? tag_lookup(c, name) : 0;
@@ -118,7 +118,7 @@ static uint32_t tag_lookup_or_new(Context *c, int kind, uint32_t name,
     if (s) {
         Sym *y = &c->syms[s];
         auto ti = static_cast<uint32_t>(y->val);
-        int k = c->types.ty[c->types.tags[ti].ty].kind;
+        AstTypeKind k = c->types.ty[c->types.tags[ti].ty].kind;
 
         if ((define || bare_decl) && y->depth != c->depth)
             s = 0; /* a new tag in this scope shadows the outer one */
@@ -134,7 +134,7 @@ static uint32_t tag_lookup_or_new(Context *c, int kind, uint32_t name,
     {
         uint32_t ti = tag_new(c, kind, name, loc);
 
-        if (kind == AstTypeEnum && !define) /* (clang -pedantic) */
+        if (kind == AstTypeKind::Enum && !define) /* (clang -pedantic) */
             report_extension(
                 c, "pedantic", {}, loc,
                 "ISO C forbids forward references to 'enum' types");
@@ -142,9 +142,9 @@ static uint32_t tag_lookup_or_new(Context *c, int kind, uint32_t name,
             report_warning(c, "visibility", true, {}, loc, {}, {},
                            "declaration of '%s %.*s' will not be visible "
                            "outside of this function",
-                           kind == AstTypeStruct  ? "struct"
-                           : kind == AstTypeUnion ? "union"
-                                                  : "enum",
+                           kind == AstTypeKind::Struct  ? "struct"
+                           : kind == AstTypeKind::Union ? "union"
+                                                        : "enum",
                            identifier_length(name), identifier_string(name));
         if (name) {
             uint32_t ns =
@@ -167,27 +167,30 @@ static AstQualifiedType declaration_specifiers_integer_type(Context *c,
     (void)c;
     switch (base) {
     case KW_char: {
-        return type_basic(sgn == 0  ? AstTypeChar
-                          : sgn > 0 ? AstTypeSignedChar
-                                    : AstTypeUnsignedChar);
+        return type_basic(sgn == 0  ? AstTypeKind::Char
+                          : sgn > 0 ? AstTypeKind::SignedChar
+                                    : AstTypeKind::UnsignedChar);
     }
     case KW_short: {
-        return type_basic(sgn < 0 ? AstTypeUnsignedShort : AstTypeShort);
+        return type_basic(sgn < 0 ? AstTypeKind::UnsignedShort
+                                  : AstTypeKind::Short);
     }
     case KW___int128: {
-        return type_basic(sgn < 0 ? AstTypeUint128 : AstTypeInt128);
+        return type_basic(sgn < 0 ? AstTypeKind::Uint128 : AstTypeKind::Int128);
     }
     default:
         if (nlong == 1) {
-            return type_basic(sgn < 0 ? AstTypeUnsignedLong : AstTypeLong);
+            return type_basic(sgn < 0 ? AstTypeKind::UnsignedLong
+                                      : AstTypeKind::Long);
         }
         if (nlong >= 2) {
             if (nlong > 2)
                 report_error(c, loc, "'long long long' is invalid");
-            return type_basic(sgn < 0 ? AstTypeUnsignedLongLong
-                                      : AstTypeLongLong);
+            return type_basic(sgn < 0 ? AstTypeKind::UnsignedLongLong
+                                      : AstTypeKind::LongLong);
         }
-        return type_basic(sgn < 0 ? AstTypeUnsignedInt : AstTypeInt);
+        return type_basic(sgn < 0 ? AstTypeKind::UnsignedInt
+                                  : AstTypeKind::Int);
     }
 }
 
@@ -201,10 +204,11 @@ declaration_specifiers_typeof_evaluated(Context *c, AstQualifiedType ty,
     Ctype t = *type_at(c, ty);
     bool changed = false;
 
-    if (t.kind != AstTypePointer && t.kind != AstTypeArray)
+    if (t.kind != AstTypeKind::Pointer && t.kind != AstTypeKind::Array)
         return ty;
-    if (t.kind == AstTypeArray && (t.flags & AstTypeFlagVla) && t.n) {
-        AstQualifiedType dimension = type_vla(c, type_basic(AstTypeChar), t.n);
+    if (t.kind == AstTypeKind::Array && (t.flags & AstTypeFlagVla) && t.n) {
+        AstQualifiedType dimension =
+            type_vla(c, type_basic(AstTypeKind::Char), t.n);
 
         t.n = node_new_operands(c, AstNodeSizeofVla, c->t_size, loc, *operand,
                                 dimension);
@@ -329,7 +333,8 @@ declaration_specifiers_late_width_sign(Context *c, int base, int nlong,
 
 /* long/short/signed/unsigned after a struct, union or enum specifier: clang's error,
    the word dropped, the declaration invalid */
-static void declaration_specifiers_tag_semicolon_recover(Context *c, int kind);
+static void declaration_specifiers_tag_semicolon_recover(Context *c,
+                                                         AstTypeKind kind);
 
 /* "struct S" ending its line and a type specifier starting the next: clang's
    missing ';' (a forward declaration), checked here, where vcc's own error would
@@ -350,10 +355,11 @@ static VNOINLINE VCOLD void
 declaration_specifiers_tag_width_report(Context *c, DeclarationSpecifiers *ds,
                                         int kw)
 {
-    int k = type_kind(c, ast_qualified_type(c->types.tags[ds->tagdecl].ty, 0));
-    const char *tn = k == AstTypeEnum    ? "enum"
-                     : k == AstTypeUnion ? "union"
-                                         : "struct";
+    AstTypeKind k =
+        type_kind(c, ast_qualified_type(c->types.tags[ds->tagdecl].ty, 0));
+    const char *tn = k == AstTypeKind::Enum    ? "enum"
+                     : k == AstTypeKind::Union ? "union"
+                                               : "struct";
 
     if (declaration_specifiers_tag_ends_line(c, ds))
         return;
@@ -473,7 +479,7 @@ declaration_specifiers_is_valid_after_tag(Context *c)
    cannot follow a type specifier is a missing ';': reported at the end of the
    previous token, with the insertion, and parsing goes on as if it were there */
 static VNOINLINE VCOLD void
-declaration_specifiers_tag_semicolon_recover(Context *c, int kind)
+declaration_specifiers_tag_semicolon_recover(Context *c, AstTypeKind kind)
 {
     uint32_t e = c->previous.flags & pp::PpTokenFlagFromMacro
                      ? tok(c)->loc
@@ -489,9 +495,9 @@ declaration_specifiers_tag_semicolon_recover(Context *c, int kind)
     report(c, "error", e, {},
            common::vspan(&fx, !(c->previous.flags & pp::PpTokenFlagFromMacro)),
            "expected ';' after %s",
-           kind == AstTypeEnum    ? "enum"
-           : kind == AstTypeUnion ? "union"
-                                  : "struct");
+           kind == AstTypeKind::Enum    ? "enum"
+           : kind == AstTypeKind::Union ? "union"
+                                        : "struct");
     token_peek(c, 0);
     if (c->ntk >= 4)
         return;
@@ -504,7 +510,8 @@ declaration_specifiers_tag_semicolon_recover(Context *c, int kind)
 
 /* after a struct, union or enum body: clang's missing ';' when what follows cannot
    follow a type specifier (out of cc_declaration_specifiers_parse' loop, which it would cost registers) */
-static VNOINLINE void declaration_specifiers_tag_body_end(Context *c, int kind)
+static VNOINLINE void declaration_specifiers_tag_body_end(Context *c,
+                                                          AstTypeKind kind)
 {
     if (token_is(c, lex::LexTokenSemicolon) || c->in_tyname ||
         declaration_specifiers_is_valid_after_tag(c)) [[likely]]
@@ -533,10 +540,10 @@ declaration_specifiers_clash_report(Context *c, const DeclarationSpecifiers *ds,
             c, t->loc,
             "cannot combine with previous '%s' declaration specifier",
             type_kind(c, ast_qualified_type(c->types.tags[ds->tagdecl].ty,
-                                            0)) == AstTypeEnum
+                                            0)) == AstTypeKind::Enum
                 ? "enum"
             : type_kind(c, ast_qualified_type(c->types.tags[ds->tagdecl].ty,
-                                              0)) == AstTypeUnion
+                                              0)) == AstTypeKind::Union
                 ? "union"
                 : "struct");
     next(c);
@@ -575,7 +582,7 @@ declaration_specifiers_implicit_int_name(Context *c, DeclarationSpecifiers *ds)
     if (s) {
         return c->syms[s].ty;
     }
-    return type_basic(AstTypeInt);
+    return type_basic(AstTypeKind::Int);
 }
 
 /* no type specifier: clang reports it at the declarator's name ("static *p", "volatile (v)") */
@@ -922,14 +929,14 @@ again:
             ds->auto_type = true;
             any = true;
             have_named = true;
-            named = type_basic(AstTypeInt);
+            named = type_basic(AstTypeKind::Int);
             break;
         case KW_struct:
         case KW_union:
         case KW_enum: {
-            int kind = kw == KW_struct  ? AstTypeStruct
-                       : kw == KW_union ? AstTypeUnion
-                                        : AstTypeEnum;
+            AstTypeKind kind = kw == KW_struct  ? AstTypeKind::Struct
+                               : kw == KW_union ? AstTypeKind::Union
+                                                : AstTypeKind::Enum;
             uint32_t loc = t->loc, name = 0, ti = 0;
             Attrs pre = {}, post = {};
 
@@ -953,7 +960,7 @@ again:
             }
             bool body =
                 token_is(c, lex::LexTokenLeftBrace) ||
-                (kind == AstTypeEnum && token_is(c, lex::LexTokenColon));
+                (kind == AstTypeKind::Enum && token_is(c, lex::LexTokenColon));
             ti = tag_lookup_or_new(
                 c, kind, name, loc, body,
                 !body && token_is(c, lex::LexTokenSemicolon) && !c->in_struct);
@@ -972,7 +979,7 @@ again:
                     report_note(c, r->loc, "previous definition is here");
                     ti = tag_lookup_or_new(c, kind, 0, loc, true, false);
                 } else if ((r->flags & AstRecordFlagComplete) &&
-                           kind != AstTypeEnum) {
+                           kind != AstTypeKind::Enum) {
                     report_error(c, loc, "redefinition of '%.*s'",
                                  identifier_length(name),
                                  identifier_string(name));
@@ -984,7 +991,7 @@ again:
                 }
                 OpenTag open = {.tag = ti, .outer = c->open_tags};
                 c->open_tags = &open;
-                if (kind == AstTypeEnum) {
+                if (kind == AstTypeKind::Enum) {
                     attribute_merge(&post, &pre);
                     enum_body_parse(c, ti, &post, loc);
                     c->open_tags = open.outer;
@@ -999,7 +1006,7 @@ again:
                     c->types.tags[ti].maxalign = pre.aligned;
                     record_body_parse(c, ti);
                     c->open_tags = open.outer;
-                    if (kind == AstTypeUnion && pre.transparent)
+                    if (kind == AstTypeKind::Union && pre.transparent)
                         c->types.ty[c->types.tags[ti].ty].flags |=
                             AstTypeFlagTransparent;
                     declaration_specifiers_tag_body_end(c, kind);
@@ -1019,13 +1026,14 @@ again:
                                     ? "%s without named members is a GNU "
                                       "extension"
                                     : "empty %s is a GNU extension",
-                                kind == AstTypeUnion ? "union" : "struct");
+                                kind == AstTypeKind::Union ? "union"
+                                                           : "struct");
                     }
                 }
             } else {
                 ds->tag_bare = true;
             }
-            if (kind == AstTypeEnum)
+            if (kind == AstTypeKind::Enum)
                 c->types.tags[ti].flags |= AstRecordFlagEnumDeclared;
             ds->tagdecl = ti;
             named = ast_qualified_type(c->types.tags[ti].ty, 0);
@@ -1093,31 +1101,32 @@ done:
         }
         ds->ty = type_bitint(c, bitwidth, sgn < 0);
     } else if (base == KW_void) {
-        ds->ty = type_basic(AstTypeVoid);
+        ds->ty = type_basic(AstTypeKind::Void);
     } else if (base == KW__Bool) {
-        ds->ty = type_basic(AstTypeBool);
+        ds->ty = type_basic(AstTypeKind::Bool);
     } else if (base == KW_float) {
-        ds->ty = type_basic(AstTypeFloat);
+        ds->ty = type_basic(AstTypeKind::Float);
     } else if (base == KW___bf16) {
         /* (clang: WebAssembly has neither __bf16 nor _Float16; __fp16, which
            is only stored, it has) */
         if (pp::target_is_wasm(c->o->target))
             report_error(c, ds->loc, "__bf16 is not supported on this target");
-        ds->ty = type_basic(AstTypeBfloat16);
+        ds->ty = type_basic(AstTypeKind::Bfloat16);
     } else if (base == KW__Float16 || base == KW___fp16) {
         if (base == KW__Float16 && pp::target_is_wasm(c->o->target))
             report_error(c, ds->loc,
                          "_Float16 is not supported on this target");
-        ds->ty = type_basic(AstTypeFloat16);
+        ds->ty = type_basic(AstTypeKind::Float16);
     } else if (base == KW_double) {
-        ds->ty = type_basic(nlong ? AstTypeLongDouble : AstTypeDouble);
+        ds->ty =
+            type_basic(nlong ? AstTypeKind::LongDouble : AstTypeKind::Double);
     } else if (base == KW___float128) {
         /* (WebAssembly's long double has the same format: taken for one) */
         if (!target_is_x86_64(c) && !target_is_wasm(c))
             report_error(c, ds->loc,
                          "__float128 is not supported on this target");
-        ds->ty = type_basic(target_is_x86_64(c) ? AstTypeFloat128
-                                                : AstTypeLongDouble);
+        ds->ty = type_basic(target_is_x86_64(c) ? AstTypeKind::Float128
+                                                : AstTypeKind::LongDouble);
     } else {
         if (!any) [[unlikely]] {
             if (c23auto && !nlong && !sgn && !cplx) {
@@ -1135,11 +1144,11 @@ done:
         ds->sc = AstStorageClass::Auto, ds->sckw = KW_auto;
     if (cplx) {
         if (!base && !nlong && !sgn && !have_named)
-            ds->ty =
-                type_basic(AstTypeDouble); /* plain _Complex: double (GNU) */
+            ds->ty = type_basic(
+                AstTypeKind::Double); /* plain _Complex: double (GNU) */
         if (type_is_integer(c, ds->ty) && type_at(c, ds->ty)->n)
             report_error(c, ds->loc, "'_Complex _BitInt' is invalid");
-        else if (type_kind(c, ds->ty) == AstTypeBfloat16)
+        else if (type_kind(c, ds->ty) == AstTypeKind::Bfloat16)
             report_error(c, ds->loc, "_Complex __bf16 is invalid");
         else if (!type_is_arithmetic(c, ds->ty))
             report_error(c, ds->loc,
@@ -1148,9 +1157,10 @@ done:
             ds->ty = type_complex(c, ds->ty);
     }
     if (ds->at.mode) {
-        int k = attribute_mode_kind(c, ds->at.mode, type_is_signed(c, ds->ty));
+        const AstTypeKind k =
+            attribute_mode_kind(c, ds->at.mode, type_is_signed(c, ds->ty));
 
-        if (k)
+        if (k != AstTypeKind::Void)
             ds->ty = type_basic(k);
     }
     if (atomic)

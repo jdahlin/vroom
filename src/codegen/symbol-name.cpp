@@ -29,9 +29,9 @@ namespace codegen
 
 common::IntegerType integer_type(cc::Unit *c, cc::AstQualifiedType t)
 {
-    int k = ast_type_kind(c, t);
+    cc::AstTypeKind k = ast_type_kind(c, t);
 
-    if (k == cc::AstTypePointer)
+    if (k == cc::AstTypeKind::Pointer)
         return {.bits = static_cast<unsigned>(codegen_type_size(c, t)) * 8,
                 .is_signed = false};
     unsigned bits = 0;
@@ -51,7 +51,7 @@ uint32_t codegen_label_reference(uint32_t l)
 
 I128 codegen_integer_truncate(cc::Unit *c, I128 v, cc::AstQualifiedType t)
 {
-    if (ast_type_kind(c, t) == cc::AstTypeBool)
+    if (ast_type_kind(c, t) == cc::AstTypeKind::Bool)
         return v != 0;
     return common::integer_extend(codegen::integer_type(c, t),
                                   static_cast<U128>(v));

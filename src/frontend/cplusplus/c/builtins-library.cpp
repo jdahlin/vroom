@@ -25,7 +25,7 @@ uint32_t builtin_strncmp_zero_fold(Context *c, const IdList *args, uint32_t loc)
     if (args->size() != 3 || !eval(c, (*args)[2], &cv) ||
         cv.kind != ValueKind::Integer || cv.i)
         return 0;
-    uint32_t n = node_integer_new(c, 0, type_basic(AstTypeInt), loc);
+    uint32_t n = node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
     for (int i = 2; i >= 0; i--)
         n = lowering_sequence(c, (*args)[i], n);
     return n;
@@ -38,8 +38,8 @@ uint32_t builtin_narrow_math_build(Context *c, const char *name, size_t len,
 {
     if (!c->o->opt || node_at(c, arg)->op != AstNodeCast ||
         node_at(c, arg)->cast_kind() != AstCastKind::FloatToFloat ||
-        type_kind(c, node_at(c, arg)->ty) != AstTypeDouble ||
-        type_kind(c, node_at(c, node_at(c, arg)->a)->ty) != AstTypeFloat)
+        type_kind(c, node_at(c, arg)->ty) != AstTypeKind::Double ||
+        type_kind(c, node_at(c, node_at(c, arg)->a)->ty) != AstTypeKind::Float)
         return 0;
     if (!((len == 5 &&
            (!memcmp(name, "floor", 5) || !memcmp(name, "trunc", 5) ||
@@ -64,11 +64,12 @@ uint32_t builtin_narrow_math_build(Context *c, const char *name, size_t len,
         IdList args;
         id_list_init(c, &args);
         id_list_append(&args, node_at(c, arg)->a);
-        uint32_t n = node_new(c, AstNodeCall, type_basic(AstTypeFloat), loc);
+        uint32_t n =
+            node_new(c, AstNodeCall, type_basic(AstTypeKind::Float), loc);
         node_at(c, n)->a = conversion_decay(c, fn);
         node_at(c, n)->b = id_list_freeze(c, &args);
         node_at(c, n)->c = 1;
-        return conversion_apply(c, n, type_basic(AstTypeDouble));
+        return conversion_apply(c, n, type_basic(AstTypeKind::Double));
     }
     return 0;
 }
@@ -88,19 +89,19 @@ uint32_t builtin_fp_sign_build(Context *c, const char *name, size_t len,
     std::string_view width = function;
     width.remove_prefix(copy ? 8 : 4);
     char letter = 0;
-    int selected = 0;
+    AstTypeKind selected{};
     if (width.empty()) {
         letter = 'd';
-        selected = AstTypeDouble;
+        selected = AstTypeKind::Double;
     } else if (width == "f") {
         letter = 'f';
-        selected = AstTypeFloat;
+        selected = AstTypeKind::Float;
     } else if (width == "l") {
         letter = 'D';
-        selected = AstTypeLongDouble;
+        selected = AstTypeKind::LongDouble;
     } else if (width == "f128" && target_is_x86_64(c)) {
         letter = 'q';
-        selected = AstTypeFloat128;
+        selected = AstTypeKind::Float128;
     } else {
         return 0;
     }
@@ -142,9 +143,9 @@ uint32_t builtin_fp_sign_build(Context *c, const char *name, size_t len,
                      "-mgeneral-regs-only:");
         return node_error_new(c, loc);
     }
-    AstQualifiedType bits = type_basic(single ? AstTypeUnsignedInt
-                                       : quad ? AstTypeUint128
-                                              : AstTypeUnsignedLongLong);
+    AstQualifiedType bits = type_basic(single ? AstTypeKind::UnsignedInt
+                                       : quad ? AstTypeKind::Uint128
+                                              : AstTypeKind::UnsignedLongLong);
     const unsigned sign_bit = single ? 31 : quad ? 127 : 63;
     const U128 sign = static_cast<U128>(1) << sign_bit;
     std::array<uint32_t, 2> tmp;
@@ -204,7 +205,8 @@ uint32_t builtin_fast_math_build(Context *c, const char *name, size_t len,
     if (!power && !root)
         return 0;
     bool single = !power && len == 5;
-    AstQualifiedType t = type_basic(single ? AstTypeFloat : AstTypeDouble);
+    AstQualifiedType t =
+        type_basic(single ? AstTypeKind::Float : AstTypeKind::Double);
     if ((type_at(c, ft)->flags &
          (AstTypeFlagNoPrototype | AstTypeFlagVariadic)) ||
         args->size() != (power ? 2 : 1) ||
@@ -317,9 +319,9 @@ uint32_t library_forward_build(Context *c, const char *name, size_t length,
             continue;
         for (uint32_t i = 0; i < n; i++) {
             AstQualifiedType t = node_at(c, args[i])->ty;
-            int kind = type_kind(c, t);
+            AstTypeKind kind = type_kind(c, t);
 
-            bool fits = f.kinds[i] == 'p'   ? kind == AstTypePointer
+            bool fits = f.kinds[i] == 'p'   ? kind == AstTypeKind::Pointer
                         : f.kinds[i] == 'z' ? type_is_integer(c, t)
                                             : type_is_complex(c, t);
             if (!fits)
@@ -368,7 +370,8 @@ uint32_t library_forward_build(Context *c, const char *name, size_t length,
         }
         if (!strcmp(f.name, "bzero")) {
             uint32_t set[3] = {
-                args[0], node_integer_new(c, 0, type_basic(AstTypeInt), loc),
+                args[0],
+                node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc),
                 args[1]};
 
             return library_call_build(c, "__builtin_memset", set, loc);
@@ -382,7 +385,8 @@ uint32_t library_forward_build(Context *c, const char *name, size_t length,
             uint32_t pre = 0, count = lowering_once(c, args[2], &pre);
             uint32_t copy[3] = {args[0], args[1], count};
             uint32_t end = library_call_build(c, "__builtin_memcpy", copy, loc);
-            AstQualifiedType bytes = type_pointer(c, type_basic(AstTypeChar));
+            AstQualifiedType bytes =
+                type_pointer(c, type_basic(AstTypeKind::Char));
 
             if (!end)
                 return 0;

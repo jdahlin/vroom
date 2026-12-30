@@ -104,7 +104,7 @@ static bool function_local_is_constant(Context *c, uint32_t n,
                                    (v->kind == ValueKind::Float && !v->ld));
     }
     case AstNodeCall: {
-        if (!c->o->fast_math || type_kind(c, x.ty) != AstTypeDouble)
+        if (!c->o->fast_math || type_kind(c, x.ty) != AstTypeKind::Double)
             return false;
         uint32_t f = x.a;
         while (node_at(c, f)->op == AstNodeCast)
@@ -178,8 +178,8 @@ void function_body_fold(Context *c, uint32_t sym0, uint32_t node0)
         const Sym *s = &c->syms[i];
         if (s->kind == AstSymbolKind::Variable &&
             (type_is_integer(c, s->ty) ||
-             type_kind(c, s->ty) == AstTypeDouble ||
-             type_kind(c, s->ty) == AstTypeFloat) &&
+             type_kind(c, s->ty) == AstTypeKind::Double ||
+             type_kind(c, s->ty) == AstTypeKind::Float) &&
             s->body &&
             !(s->flags & (AstSymbolFlagGlobal | AstSymbolFlagParameter |
                           AstSymbolFlagAddressTaken | AstSymbolFlagInvalid)) &&

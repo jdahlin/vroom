@@ -373,7 +373,7 @@ static void codegen_psabi_walk(CodegenPsabi *psabi, uint32_t n)
 static bool codegen_psabi_has_wide_vector(cc::Unit *c)
 {
     for (uint32_t i = 1; i < c->types.nty; i++)
-        if (c->types.ty[i].kind == cc::AstTypeVector &&
+        if (c->types.ty[i].kind == cc::AstTypeKind::Vector &&
             c->types.ty[i].size > 16)
             return true;
     return false;

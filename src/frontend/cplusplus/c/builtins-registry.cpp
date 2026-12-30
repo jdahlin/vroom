@@ -1626,82 +1626,82 @@ AstQualifiedType builtin_signature_type(Context *c, char ch)
 {
     switch (ch) {
     case 'v':
-        return type_basic(AstTypeVoid);
+        return type_basic(AstTypeKind::Void);
     case 'b':
-        return type_basic(AstTypeBool);
+        return type_basic(AstTypeKind::Bool);
     case 'a':
-        return type_basic(AstTypeSignedChar);
+        return type_basic(AstTypeKind::SignedChar);
     case 'C':
-        return type_basic(AstTypeUnsignedChar);
+        return type_basic(AstTypeKind::UnsignedChar);
     case 'h':
-        return type_basic(AstTypeUnsignedShort);
+        return type_basic(AstTypeKind::UnsignedShort);
     case 'i':
-        return type_basic(AstTypeInt);
+        return type_basic(AstTypeKind::Int);
     case 'u':
-        return type_basic(AstTypeUnsignedInt);
+        return type_basic(AstTypeKind::UnsignedInt);
     case 'l':
-        return type_basic(AstTypeLong);
+        return type_basic(AstTypeKind::Long);
     case 'L':
-        return type_basic(AstTypeUnsignedLong);
+        return type_basic(AstTypeKind::UnsignedLong);
     case 'w':
-        return type_basic(AstTypeLongLong);
+        return type_basic(AstTypeKind::LongLong);
     case 'W':
-        return type_basic(AstTypeUnsignedLongLong);
+        return type_basic(AstTypeKind::UnsignedLongLong);
     case 'z':
         return c->t_size;
     case 'd':
-        return type_basic(AstTypeDouble);
+        return type_basic(AstTypeKind::Double);
     case 'f':
-        return type_basic(AstTypeFloat);
+        return type_basic(AstTypeKind::Float);
     case 'e':
-        return type_basic(AstTypeFloat16);
+        return type_basic(AstTypeKind::Float16);
     case 'F':
-        return type_vector(c, type_basic(AstTypeFloat), 16);
+        return type_vector(c, type_basic(AstTypeKind::Float), 16);
     case 'c':
-        return type_basic(AstTypeChar);
+        return type_basic(AstTypeKind::Char);
     case 'B':
-        return type_vector(c, type_basic(AstTypeChar), 16);
+        return type_vector(c, type_basic(AstTypeKind::Char), 16);
     case 'I':
-        return type_vector(c, type_basic(AstTypeInt), 16);
+        return type_vector(c, type_basic(AstTypeKind::Int), 16);
     case 'Q':
-        return type_vector(c, type_basic(AstTypeLongLong), 16);
+        return type_vector(c, type_basic(AstTypeKind::LongLong), 16);
     case 'E':
-        return type_vector(c, type_basic(AstTypeDouble), 16);
+        return type_vector(c, type_basic(AstTypeKind::Double), 16);
     case 'N':
-        return type_basic(AstTypeShort);
+        return type_basic(AstTypeKind::Short);
     case 'H':
-        return type_vector(c, type_basic(AstTypeShort), 16);
+        return type_vector(c, type_basic(AstTypeKind::Short), 16);
     case 'U':
-        return type_vector(c, type_basic(AstTypeUnsignedChar), 16);
+        return type_vector(c, type_basic(AstTypeKind::UnsignedChar), 16);
     case 'G':
-        return type_vector(c, type_basic(AstTypeUnsignedShort), 16);
+        return type_vector(c, type_basic(AstTypeKind::UnsignedShort), 16);
     case 'D':
-        return type_basic(AstTypeLongDouble);
+        return type_basic(AstTypeKind::LongDouble);
     case 'q': /* x86-64's, a long double elsewhere (float128_builtin_name) */
-        return type_basic(AstTypeFloat128);
+        return type_basic(AstTypeKind::Float128);
     case 'r': /* __externref_t */
         return type_externref(c);
     case 'y': /* __fp16 in frontend/wasm-builtins.h */
     case 'x': /* _Float16 in the stencils' signatures */
-        return type_basic(AstTypeFloat16);
+        return type_basic(AstTypeKind::Float16);
     case 'g':
-        return type_basic(AstTypeBfloat16);
+        return type_basic(AstTypeKind::Bfloat16);
     case 'p':
-        return type_pointer(c, type_basic(AstTypeVoid));
+        return type_pointer(c, type_basic(AstTypeKind::Void));
     case 'P':
-        return type_pointer(c,
-                            ast_qualified_type(AstTypeVoid, AstQualifierConst));
+        return type_pointer(
+            c, ast_qualified_type(AstTypeKind::Void, AstQualifierConst));
     case 'R':
-        return type_pointer(c, type_basic(AstTypeUnsignedLongLong));
+        return type_pointer(c, type_basic(AstTypeKind::UnsignedLongLong));
     case 's':
-        return type_pointer(c, type_basic(AstTypeChar));
+        return type_pointer(c, type_basic(AstTypeKind::Char));
     case 'S':
-        return type_pointer(c,
-                            ast_qualified_type(AstTypeChar, AstQualifierConst));
+        return type_pointer(
+            c, ast_qualified_type(AstTypeKind::Char, AstQualifierConst));
     case 'M': /* x86-64: __builtin_ms_va_list, a char * (as Darwin's va_list: the emitter takes the operand's address) */
-        return type_pointer(c, type_basic(AstTypeChar));
+        return type_pointer(c, type_basic(AstTypeKind::Char));
     case 'V': /* a parameter: x86-64's array type is adjusted to the element pointer */
-        return type_kind(c, c->t_valist) == AstTypeArray
+        return type_kind(c, c->t_valist) == AstTypeKind::Array
                    ? type_pointer(c, type_at(c, c->t_valist)->base)
                    : c->t_valist;
     default:

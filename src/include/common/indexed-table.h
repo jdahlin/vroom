@@ -38,6 +38,12 @@ template <class T> struct TableEntry {
           value(v)
     {
     }
+    template <class E>
+        requires std::is_enum_v<E>
+    constexpr TableEntry(E from, E to, T v)
+        : TableEntry(static_cast<size_t>(from), static_cast<size_t>(to), v)
+    {
+    }
 };
 
 /* std::array that any integer or enumerator indexes, and that converts to a

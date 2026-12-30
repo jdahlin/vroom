@@ -295,7 +295,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
                                           ast_type_unqualified(t));
         return conversion_apply(
             c, node_new_operands(c, AstNodeAssign, t, loc, object, value),
-            type_basic(AstTypeVoid));
+            type_basic(AstTypeKind::Void));
     }
     case CcBuiltinReduceAdd:
     case CcBuiltinReduceMax:
@@ -351,7 +351,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             c,
             type_is_compatible(c, type_unqualified_array(c, a),
                                type_unqualified_array(c, t)),
-            type_basic(AstTypeInt), loc);
+            type_basic(AstTypeKind::Int), loc);
     }
     case CcBuiltinOffsetof:
         return builtin_offsetof_build(c, loc);
@@ -377,8 +377,8 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             builtin_arity_check(c, loc, 1, &args);
         for (auto &arg : args)
             arg = conversion_decay(c, arg);
-        uint32_t n =
-            builtin_node_new(c, b->id, type_basic(AstTypeInt), loc, &args);
+        uint32_t n = builtin_node_new(c, b->id, type_basic(AstTypeKind::Int),
+                                      loc, &args);
         return n;
     }
     case CcBuiltinAtomicLoadN:
@@ -455,7 +455,7 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         builtin_arguments_parse(c, &args);
         if (args.size() != 1) {
             builtin_arity_check(c, loc, 1, &args);
-            return node_integer_new(c, 0, type_basic(AstTypeInt), loc);
+            return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
         }
         uint32_t a = conversion_apply(c, node_rvalue(c, args[0]), ct);
         if (b->id == CcBuiltinConj)
@@ -479,8 +479,9 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             return address_of_build(c, cnt, loc);
         }
         return cast_insert(
-            c, node_integer_new(c, 0, type_basic(AstTypeInt), loc),
-            type_pointer(c, type_basic(AstTypeVoid)), AstCastKind::NullPointer);
+            c, node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc),
+            type_pointer(c, type_basic(AstTypeKind::Void)),
+            AstCastKind::NullPointer);
     }
     default:
         break;
@@ -526,8 +527,8 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
                 /* the variable part of __builtin_printf and the _chk
 				   forms: default argument promotions, as a call */
                 a = node_rvalue(c, a);
-                if (type_kind(c, node_at(c, a)->ty) == AstTypeFloat)
-                    a = cast_insert(c, a, type_basic(AstTypeDouble),
+                if (type_kind(c, node_at(c, a)->ty) == AstTypeKind::Float)
+                    a = cast_insert(c, a, type_basic(AstTypeKind::Double),
                                     AstCastKind::FloatToFloat);
             }
             args[i] = a;

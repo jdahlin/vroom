@@ -1271,16 +1271,16 @@ void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj);
 VFORMAT(2, 3) void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...);
 /* type.c */
 
-inline cc::AstQualifiedType codegen_type_primitive(int k);
+inline cc::AstQualifiedType codegen_type_primitive(cc::AstTypeKind k);
 /* the integer a register and an address are computed in: size_t, but on
    wasm32, whose addresses are 64-bit values in VIR (arch/wasm/vir) */
 inline cc::AstQualifiedType codegen_word_type(const cc::Unit *c)
 {
     return c->o->target == pp::PpWasm32
-               ? codegen_type_primitive(cc::AstTypeUnsignedLongLong)
+               ? codegen_type_primitive(cc::AstTypeKind::UnsignedLongLong)
                : c->t_size;
 }
-inline bool codegen_kind_is_integer(int k);
+inline bool codegen_kind_is_integer(cc::AstTypeKind k);
 inline bool codegen_type_is_integer(codegen::TypeView c,
                                            cc::AstQualifiedType t);
 inline bool codegen_type_is_pointer(codegen::TypeView c,
@@ -2087,21 +2087,21 @@ void codegen_work_enqueue(CodegenUnit *unit, uint32_t item);
 
 /* ---------------- types (the few predicates the emitter needs) ---------------- */
 
-inline cc::AstQualifiedType codegen_type_primitive(int k)
+inline cc::AstQualifiedType codegen_type_primitive(cc::AstTypeKind k)
 {
     return cc::ast_qualified_type(k, 0);
 }
-inline bool codegen_kind_is_integer(int k)
+inline bool codegen_kind_is_integer(cc::AstTypeKind k)
 {
-    return (k >= cc::AstTypeBool && k <= cc::AstTypeUint128) ||
-           k == cc::AstTypeBitint || k == cc::AstTypeUnsignedBitint ||
-           k == cc::AstTypeEnum;
+    return (k >= cc::AstTypeKind::Bool && k <= cc::AstTypeKind::Uint128) ||
+           k == cc::AstTypeKind::Bitint || k == cc::AstTypeKind::UnsignedBitint ||
+           k == cc::AstTypeKind::Enum;
 }
 inline bool codegen_type_is_bitint_big(codegen::TypeView c,
                                               cc::AstQualifiedType t)
 {
-    int k = ast_type_kind(c, t);
-    return k == cc::AstTypeBitint || k == cc::AstTypeUnsignedBitint;
+    cc::AstTypeKind k = ast_type_kind(c, t);
+    return k == cc::AstTypeKind::Bitint || k == cc::AstTypeKind::UnsignedBitint;
 }
 inline bool codegen_type_is_integer(codegen::TypeView c,
                                            cc::AstQualifiedType t)
@@ -2111,8 +2111,8 @@ inline bool codegen_type_is_integer(codegen::TypeView c,
 inline bool codegen_type_is_bitint(codegen::TypeView c,
                                           cc::AstQualifiedType t)
 {
-    return ((ast_type_kind(c, t) >= cc::AstTypeChar &&
-             ast_type_kind(c, t) <= cc::AstTypeUint128) ||
+    return ((ast_type_kind(c, t) >= cc::AstTypeKind::Char &&
+             ast_type_kind(c, t) <= cc::AstTypeKind::Uint128) ||
             codegen_type_is_bitint_big(c, t)) &&
            !(ast_type(c, t)->flags & cc::AstTypeFlagAtomic) &&
            ast_type(c, t)->n;
@@ -2120,45 +2120,45 @@ inline bool codegen_type_is_bitint(codegen::TypeView c,
 inline bool codegen_type_is_pointer(codegen::TypeView c,
                                            cc::AstQualifiedType t)
 {
-    return ast_type_kind(c, t) == cc::AstTypePointer;
+    return ast_type_kind(c, t) == cc::AstTypeKind::Pointer;
 }
 inline bool codegen_type_is_float(codegen::TypeView c,
                                          cc::AstQualifiedType t)
 {
-    int k = ast_type_kind(c, t);
-    return k >= cc::AstTypeBfloat16 && k <= cc::AstTypeFloat128;
+    cc::AstTypeKind k = ast_type_kind(c, t);
+    return k >= cc::AstTypeKind::Bfloat16 && k <= cc::AstTypeKind::Float128;
 }
 inline bool codegen_type_is_record(codegen::TypeView c,
                                           cc::AstQualifiedType t)
 {
-    int k = ast_type_kind(c, t);
-    return k == cc::AstTypeStruct || k == cc::AstTypeUnion;
+    cc::AstTypeKind k = ast_type_kind(c, t);
+    return k == cc::AstTypeKind::Struct || k == cc::AstTypeKind::Union;
 }
 inline bool codegen_type_is_array(codegen::TypeView c,
                                          cc::AstQualifiedType t)
 {
-    return ast_type_kind(c, t) == cc::AstTypeArray;
+    return ast_type_kind(c, t) == cc::AstTypeKind::Array;
 }
 inline bool codegen_type_is_function(codegen::TypeView c,
                                             cc::AstQualifiedType t)
 {
-    return ast_type_kind(c, t) == cc::AstTypeFunction;
+    return ast_type_kind(c, t) == cc::AstTypeKind::Function;
 }
 inline bool codegen_type_is_void(codegen::TypeView c,
                                         cc::AstQualifiedType t)
 {
-    return ast_type_kind(c, t) == cc::AstTypeVoid;
+    return ast_type_kind(c, t) == cc::AstTypeKind::Void;
 }
 inline bool codegen_type_is_vector(codegen::TypeView c,
                                           cc::AstQualifiedType t)
 {
-    return ast_type_kind(c, t) == cc::AstTypeVector;
+    return ast_type_kind(c, t) == cc::AstTypeKind::Vector;
 }
 inline bool codegen_type_is_bool_vector(codegen::TypeView c,
                                                cc::AstQualifiedType t)
 {
     return codegen_type_is_vector(c, t) &&
-           ast_type_kind(c, ast_type(c, t)->base) == cc::AstTypeBool;
+           ast_type_kind(c, ast_type(c, t)->base) == cc::AstTypeKind::Bool;
 }
 /* passed and returned like a record (vcc's own convention for vectors) */
 inline bool codegen_type_is_record_like(codegen::TypeView c,
@@ -2171,14 +2171,14 @@ inline bool codegen_type_is_record_like(codegen::TypeView c,
 inline bool codegen_type_is_sve(codegen::TypeView c,
                                        cc::AstQualifiedType t)
 {
-    return ast_type_kind(c, t) == cc::AstTypeSveBuiltin &&
+    return ast_type_kind(c, t) == cc::AstTypeKind::SveBuiltin &&
            ast_type(c, t)->size != 8;
 }
 /* WebAssembly's __externref_t: a value no memory holds, sizeless as SVE's */
 inline bool codegen_type_is_externref(codegen::TypeView c,
                                              cc::AstQualifiedType t)
 {
-    return ast_type_kind(c, t) == cc::AstTypeSveBuiltin &&
+    return ast_type_kind(c, t) == cc::AstTypeKind::SveBuiltin &&
            ast_type(c, t)->size == 8;
 }
 inline bool codegen_type_is_sve_predicate(codegen::TypeView c,
@@ -2206,9 +2206,9 @@ inline bool codegen_type_is_variably_modified(codegen::TypeView c,
     for (;;) {
         const cc::Ctype *a = ast_type(c, t);
 
-        if (a->kind == cc::AstTypeArray && (a->flags & cc::AstTypeFlagVla))
+        if (a->kind == cc::AstTypeKind::Array && (a->flags & cc::AstTypeFlagVla))
             return true;
-        if (a->kind != cc::AstTypeArray && a->kind != cc::AstTypePointer)
+        if (a->kind != cc::AstTypeKind::Array && a->kind != cc::AstTypeKind::Pointer)
             return false;
         t = a->base;
     }
