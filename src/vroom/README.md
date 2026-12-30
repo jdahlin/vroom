@@ -174,8 +174,6 @@ and of 32-bit ELF and Mach-O files.  Arm64EC's table of its own symbols is not w
   clang's directory with `-resource-dir`.
 - A C library without its headers (Debian without `libc6-dev`) is not said to be missing when
   another directory of its kind is there; the link then says that `crt1.o` is.
-- macOS: `-g` writes no `.dSYM`: the objects of a command that links are never files, and `dsymutil`
-  reads files.
 - `-fms-runtime-lib` is not read: a link for MSVC takes the static C library, as clang's default.
 - Keeping a toolchain from one run of `vbuild` to the next: its `dependencies` say when it is stale.
 

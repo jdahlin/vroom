@@ -2,7 +2,8 @@
 # ---- the tools (make vcc) ----
 # vcc and v++: clang's and clang++'s command line on the library (vroom/).  One program: its name says which.
 # What runs one command is vtest's too
-vcc_objects(vxx_program SOURCES bin/v++/program.cpp bin/v++/process-line.cpp)
+vcc_objects(vxx_program SOURCES bin/v++/program.cpp bin/v++/process-line.cpp
+  bin/v++/debug-bundle.cpp)
 vcc_objects(vxx_in_process SOURCES bin/v++/in-process.cpp)
 vcc_objects(vxx_main SOURCES bin/v++/v++.cpp bin/v++/batch.cpp)
 set(vxx_ld ${vcc_ldflags} ${pthread_flag})

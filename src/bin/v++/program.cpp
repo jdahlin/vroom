@@ -11,6 +11,7 @@
 
 #include "command/clang.h"
 #include "command/response-file.h"
+#include "debug-bundle.h"
 #include "frontend/cplusplus/compile.h"
 #include "ld/usage.h"
 #include "port/clock.h"
@@ -316,7 +317,7 @@ void standard_input_give(vroom::Invocation &invocation, int stream)
 }
 
 Status command_run(command::ParsedCommand &parsed, vroom::Session &session,
-                   int input, Console &console)
+                   const vxx::Streams &streams, Console &console)
 {
     vroom::Invocation &invocation = *parsed.invocation();
     /* (-working-directory may have changed it) */
@@ -329,8 +330,9 @@ Status command_run(command::ParsedCommand &parsed, vroom::Session &session,
     console.say(absent);
     if (inputs != Status::Ok)
         return inputs;
-    standard_input_give(invocation, input);
-    const vroom::Result<vroom::PreparedCommand> prepared =
+    standard_input_give(invocation, streams.input);
+    vxx::DebugBundle bundle; /* (the plan points to its names) */
+    vroom::Result<vroom::PreparedCommand> prepared =
         session.prepare(std::move(invocation));
     console.say(prepared.diagnostics);
     if (prepared.status != Status::Ok)
@@ -343,11 +345,17 @@ Status command_run(command::ParsedCommand &parsed, vroom::Session &session,
         return Status::SystemFailed;
     if (!parsed.run_jobs)
         return Status::Ok;
-    return session.run(
+    vroom::Diagnostics about_bundle;
+    bundle.objects_place(prepared.value.plan, about_bundle);
+    const Status status = session.run(
         prepared.value,
         {.context = &console,
          .compiled = prepared.value.plan.link ? compiled : compiled_to_output,
          .linked = linked});
+    if (status == Status::Ok)
+        bundle.collect(prepared.value.plan, streams.error, about_bundle);
+    console.say(about_bundle);
+    return status;
 }
 
 int exit_status(Status status)
@@ -393,11 +401,11 @@ int program_run(const command::CommandLine &line, const Runner &runner)
     if (status == Status::Ok && parsed.query()) {
         status = answer(*parsed.query(), line.directory, console);
     } else if (status == Status::Ok && runner.shared && !parsed.threads) {
-        status = command_run(parsed, *runner.shared, streams.input, console);
+        status = command_run(parsed, *runner.shared, streams, console);
     } else if (status == Status::Ok) {
         vroom::Session session({.one_command = runner.process_ends,
                                 .job_threads = parsed.threads});
-        status = command_run(parsed, session, streams.input, console);
+        status = command_run(parsed, session, streams, console);
     }
     if (parsed.show_time)
         console.time_say(port::clock_seconds() - start);
