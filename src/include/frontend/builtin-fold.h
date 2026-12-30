@@ -1,7 +1,9 @@
 /* builtin-fold.h: does a builtin fold in a constant expression, and how. */
 #ifndef VCC_FRONTEND_BUILTIN_FOLD_H
 #define VCC_FRONTEND_BUILTIN_FOLD_H
+#include "common/constant-arithmetic.h"
 #include "common/int128.h"
+#include "common/softfloat.h"
 #include "frontend/integer-builtins.h"
 #include <array>
 #include <bit>
@@ -594,6 +596,82 @@ inline unsigned vfold_trailing_zeros(common::UInt128 value)
         return static_cast<unsigned>(std::countr_zero(low));
     return 64 + static_cast<unsigned>(
                     std::countr_zero(static_cast<uint64_t>(value >> 64)));
+}
+
+/*
+ * The classification op of value, a value of format.  False when op is none.
+ */
+inline bool vfold_float_class(int op, common::FloatFormat format,
+                              common::UInt128 value, int *result)
+{
+    const uint32_t is = common::float_class(format, value);
+    uint32_t wanted = 0;
+
+    switch (op) {
+    case VfoldIsnan:
+        wanted = common::FloatClassNan;
+        break;
+    case VfoldIsinf:
+        wanted = common::FloatClassInfinity;
+        break;
+    case VfoldIsinfSign:
+        *result = (is == common::FloatClassPositiveInfinity) -
+                  (is == common::FloatClassNegativeInfinity);
+        return true;
+    case VfoldIsfinite:
+        wanted = common::FloatClassFinite;
+        break;
+    case VfoldIsnormal:
+        wanted = common::FloatClassNormal;
+        break;
+    case VfoldIssubnormal:
+        wanted = common::FloatClassSubnormal;
+        break;
+    case VfoldIszero:
+        wanted = common::FloatClassZero;
+        break;
+    case VfoldIssignaling:
+        wanted = common::FloatClassSignalingNan;
+        break;
+    case VfoldSignbit: /* (a NaN's too, which its class does not say) */
+        *result = static_cast<int>(value >> 127);
+        return true;
+    default:
+        return false;
+    }
+    *result = (is & wanted) != 0;
+    return true;
+}
+
+/* the comparison op of two values of one format; false when op is none */
+inline bool vfold_float_compare(int op, common::UInt128 a, common::UInt128 b,
+                                int *result)
+{
+    /* (-1, 0, 1; 2 unordered) */
+    const int order = common::softfloat_compare(a, b);
+
+    switch (op) {
+    case VfoldIsgreater:
+        *result = order == 1;
+        return true;
+    case VfoldIsgreaterequal:
+        *result = order == 1 || order == 0;
+        return true;
+    case VfoldIsless:
+        *result = order == -1;
+        return true;
+    case VfoldIslessequal:
+        *result = order == -1 || order == 0;
+        return true;
+    case VfoldIslessgreater:
+        *result = order == -1 || order == 1;
+        return true;
+    case VfoldIsunordered:
+        *result = order == 2;
+        return true;
+    default:
+        return false;
+    }
 }
 
 /*
