@@ -49,19 +49,21 @@ namespace vir
 {
 
 struct AllocChecker {
-    vir::Function *function;
-    const vir::TargetRegisters *registers;
-    const vir::AllocOut *out;
-    common::Buffer *message;
-    uint32_t location_count, error_count, *names;
+    vir::Function *function{};
+    const vir::TargetRegisters *registers{};
+    const vir::AllocOut *out{};
+    common::Buffer *message{};
+    uint32_t location_count{}, error_count{}, *names{};
     /* the `proj`s of each multi-result instruction: the first one per producer,
        the next one per `proj`, 0 the end */
-    uint32_t *result_first, *result_next;
-    std::array<uint64_t, 2> written_count;
-    bool in_worklist; /* report (the last round) */
-    bool failed;      /* a check failed before the last round */
+    uint32_t *result_first{}, *result_next{};
+    std::array<uint64_t, 2> written_count{};
+    bool in_worklist{}; /* report (the last round) */
+    bool failed{};      /* a check failed before the last round */
     const vir::AllocObserver
-        *observer; /* alloc_observe's, told the last round's states */
+        *observer{}; /* alloc_observe's, told the last round's states */
+    common::vector<vir::AllocWrite>
+        writes; /* the observer's: since the last point */
 };
 
 #define VIR_ALLOC_CHECK_SLOT_LOCATION(s) (256u + (s))
@@ -86,12 +88,23 @@ static void alloc_check_value_name(const vir::AllocChecker *c, char *o,
 }
 
 /* the last round's state at point k of instruction i (AllocObserver) */
-static void alloc_check_observe(const vir::AllocChecker *c, uint32_t b,
-                                uint32_t i, vir::ObservePoint k,
-                                const uint32_t *st)
+static void alloc_check_observe(vir::AllocChecker *c, uint32_t b, uint32_t i,
+                                vir::ObservePoint k, const uint32_t *st)
 {
-    if (c->observer && c->in_worklist)
-        c->observer->point(c->observer->context, b, i, k, st);
+    if (c->observer && c->in_worklist) {
+        c->observer->point(c->observer->context, b, i, k, st, c->writes);
+        c->writes.clear();
+    }
+}
+
+/* location l holds value v from here on: every change to a block's state between its points
+   goes through here, so that the observer need not look for them */
+static void alloc_check_location_set(vir::AllocChecker *c, uint32_t *st,
+                                     uint32_t l, uint32_t v)
+{
+    if (c->observer && c->in_worklist && st[l] != v)
+        c->writes.push_back({.location = l, .before = st[l]});
+    st[l] = v;
 }
 
 static void alloc_check_location_name(char *o, uint32_t l)
@@ -193,10 +206,11 @@ static void alloc_check_slot_store(vir::AllocChecker *c, uint32_t b, uint32_t i,
     std::array<char, 40> t;
 
     if (held != v) {
-        st[VIR_ALLOC_CHECK_SLOT_LOCATION(s)] = 0;
+        vir::alloc_check_location_set(c, st, VIR_ALLOC_CHECK_SLOT_LOCATION(s),
+                                      0);
         return;
     }
-    st[VIR_ALLOC_CHECK_SLOT_LOCATION(s)] = v;
+    vir::alloc_check_location_set(c, st, VIR_ALLOC_CHECK_SLOT_LOCATION(s), v);
     if (vir::type_size(c->function->insns[v].type) <= c->out->slot_sizes[s])
         return;
     vir::alloc_check_value_name(c, t.data(), v);
@@ -224,7 +238,7 @@ static void alloc_check_pending_define(vir::AllocChecker *c, uint32_t v,
     c->registers->fixed(c->function, v, &fx, c->registers->context);
     if (fx.result == vir::VirRegisterNone)
         return; /* (a parameter on the stack; a `proj` without one fails there) */
-    st[fx.result] = v;
+    vir::alloc_check_location_set(c, st, fx.result, v);
     vir::alloc_check_register_written_mark(c, fx.result);
 }
 
@@ -246,7 +260,7 @@ static void alloc_check_clobbers_apply(vir::AllocChecker *c,
             uint32_t r = vir::register_make(cl, std::countr_zero(m));
 
             m &= m - 1;
-            st[r] = 0;
+            vir::alloc_check_location_set(c, st, r, 0);
             vir::alloc_check_register_written_mark(c, r);
         }
     }
@@ -394,12 +408,12 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                     vir::alloc_check_value_name(c, t1.data(), d->value);
                     vir::alloc_check_failure_add(
                         c, b, i, "reload of %s, which has no slot", t1.data());
-                    st[d->dst] = 0;
+                    vir::alloc_check_location_set(c, st, d->dst, 0);
                 } else {
-                    st[d->dst] = 0;
+                    vir::alloc_check_location_set(c, st, d->dst, 0);
                     if (st[VIR_ALLOC_CHECK_SLOT_LOCATION(o->slot[d->value])] ==
                         d->value)
-                        st[d->dst] = d->value;
+                        vir::alloc_check_location_set(c, st, d->dst, d->value);
                 }
                 vir::alloc_check_register_written_mark(c, d->dst);
                 vir::alloc_check_register_fits(c, b, i, d->dst, st[d->dst]);
@@ -408,7 +422,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                 if (!d->value || d->value >= f->constant_count)
                     vir::alloc_check_failure_add(
                         c, b, i, "rematerializes a non-constant");
-                st[d->dst] = d->value;
+                vir::alloc_check_location_set(c, st, d->dst, d->value);
                 vir::alloc_check_register_written_mark(c, d->dst);
                 vir::alloc_check_register_fits(c, b, i, d->dst, st[d->dst]);
                 break;
@@ -416,11 +430,11 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                 if (!vir::alloc_check_register_is_valid(c, d->src, false)) {
                     vir::alloc_check_failure_add(
                         c, b, i, "move from register byte %u", d->src);
-                    st[d->dst] = 0;
+                    vir::alloc_check_location_set(c, st, d->dst, 0);
                 } else if (st[d->src] == d->value) {
-                    st[d->dst] = d->value;
+                    vir::alloc_check_location_set(c, st, d->dst, d->value);
                 } else {
-                    st[d->dst] = 0;
+                    vir::alloc_check_location_set(c, st, d->dst, 0);
                 }
                 vir::alloc_check_register_written_mark(c, d->dst);
                 vir::alloc_check_register_fits(c, b, i, d->dst, st[d->dst]);
@@ -569,7 +583,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                                         j);
                     }
                     if (!pending || alloc_check_piece_is_same(f, st[r], i))
-                        st[r] = i;
+                        vir::alloc_check_location_set(c, st, r, i);
                     vir::alloc_check_register_written_mark(c, r);
                 }
             }
@@ -708,7 +722,8 @@ static uint32_t alloc_check_run(vir::Function *f,
                            .written_count = {0, 0},
                            .in_worklist = false,
                            .failed = false,
-                           .observer = observer};
+                           .observer = observer,
+                           .writes = {}};
     uint32_t nb = f->block_count, *wl = nullptr, nwl = 0, *st = nullptr,
              *tmp = nullptr, **ent = nullptr, n = 0;
     bool *seen = nullptr, *inwl = nullptr;
@@ -805,6 +820,7 @@ static uint32_t alloc_check_run(vir::Function *f,
     free(c.names);
     free(c.result_first);
     free(c.result_next);
+    c.writes.release();
     return c.error_count;
 }
 

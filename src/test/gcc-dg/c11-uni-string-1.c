@@ -1,4 +1,4 @@
-/*% xfail stage=compile bug=T-gcc-dg-xfail */
+/*% xfail stage=compile bug=#2055 */
 /* Test Unicode strings in C11.  Test valid code.  */
 /* { dg-do run } */
 /* { dg-options "-std=c11 -pedantic-errors" } */

@@ -23,6 +23,7 @@
 
 #include <concepts>
 #include "common/literal.h"
+#include "common/span.h"
 #include "common/vector.h"
 #include "vir/loops.h"
 #include "vir/vir.h"
@@ -243,11 +244,18 @@ uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
  * of each instruction i that is not a parameter: before its edits, at the instruction itself
  * (after them) and after it (its clobbers and result; for a terminator, before the edges'
  * moves).  Blocks in index order, each block's points in order, from the fixed point's entry
- * states (PLAN-debuginfo D5c) */
+ * states (PLAN-debuginfo D5c).  `writes` are the changes to the state since the block's last
+ * point, in order, one location perhaps more than once; at a block's first point they say
+ * nothing, and the state is to be read as a whole */
 enum class ObservePoint : uint32_t { BeforeEdits, Instruction, After };
+struct AllocWrite {
+    uint32_t location;
+    uint32_t before; /* the value it held until this write */
+};
 struct AllocObserver {
     void (*point)(void *context, uint32_t block, uint32_t insn,
-                  vir::ObservePoint k, const uint32_t *state);
+                  vir::ObservePoint k, const uint32_t *state,
+                  common::VspanRange<const vir::AllocWrite> writes);
     void *context;
 };
 void alloc_observe(vir::Function *f, const vir::TargetRegisters *rg,

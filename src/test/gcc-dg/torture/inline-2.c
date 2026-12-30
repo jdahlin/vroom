@@ -1,4 +1,4 @@
-/*% xfail stage=link bug=T-gcc-dg-xfail */
+/*% xfail stage=link bug=#2055 */
 /* { dg-do link } */
 
 extern inline void foo2 (void) __attribute__((always_inline,gnu_inline));

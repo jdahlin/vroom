@@ -6,7 +6,7 @@
  *   diag-vxx-flags: F...   the same (the clang runs this replaced took only diag-flags)
  *   diag-mode: -c          compile instead of -fsyntax-only (errors from code generation)
  *   diag-formats           also NAME.json, .sarif and .narrated: the renderers' text
- *   diag-xfail: ITEM       a known failure (TODO.md): a pass is an error
+ *   diag-xfail: #ISSUE     a known failure: a pass is an error
  *   diag-fix               --fix on a copy, repeated, gives NAME.fixed and settles
  * Every diagnostic of a C case also carries an id (-fdiagnostics-show-id), and the exit status
  * is non-zero exactly when an error is reported.

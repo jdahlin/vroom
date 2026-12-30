@@ -1,5 +1,7 @@
 # Windows on arm64
 
+Open steps with an issue: [#2114](https://github.com/jdahlin/vroom/issues/2114).
+
 `aarch64-pc-windows-msvc` (also spelled `arm64-pc-windows-msvc`) as a target of `v++`, `vasm` and `vlink`, for C and C++,
 from any host.  It shares what [PLAN-msvc.md](PLAN-msvc.md) describes for x64: Microsoft's names, class layout, virtual
 tables, RTTI and exceptions.  This document has what differs, and what is left.
@@ -58,7 +60,7 @@ wine hello.exe        # a Wine built for arm64
 ## Left to do
 
 - **Functions over 1 MB** need several `.pdata` rows; `vasm` refuses them.
-- **Branches over 128 MB**: vlink makes no range thunks and refuses the image (`TODO.md`, T-win-arm64-thunks).
+- **Branches over 128 MB**: vlink makes no range thunks and refuses the image (#2146).
 - **Size**: packed `.pdata` rows and the single-epilogue form of `.xdata` are not used; clang uses both.
-- **Refused**: what is refused for x64 (`TODO.md`, R24-167), a pointer to a data member of a class with virtual bases among it.
+- **Refused**: what is refused for x64 (#2082, #2083), a pointer to a data member of a class with virtual bases among it.
 - **Not tried**: Microsoft's own headers on arm64 (`<intrin.h>`, `<arm64_neon.h>`), arm64EC, exceptions between DLLs.

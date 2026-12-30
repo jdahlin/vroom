@@ -1830,6 +1830,7 @@ static constexpr auto option_defs = std::to_array<OptionDef>({
     opt_fn(OptionGroup::Debug, "-gdwarf", nullptr,
            "Generate DWARF debug information (-gdwarf-2..5).", ArgKind::Prefix,
            handle_debug_flag),
+    // TODO: #2128 has no effect on the debug information of C and C++
     opt_str(OptionGroup::Debug, "-fdebug-compilation-dir=", "DIR",
             "Set the compilation directory recorded in debug info.",
             ArgKind::Equals, &Job::debug_compilation_dir),

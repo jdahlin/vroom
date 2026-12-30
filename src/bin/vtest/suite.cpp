@@ -815,6 +815,8 @@ int all_main(int argc, char **argv)
                 last = end;
                 while (last > text && last[-1] != '\n')
                     last--;
+                // TODO: #2164 a suite that failed counts as skipped if its log
+                // has these words
                 needs = strstr(text, "fetch-testsuites") ||
                         strstr(last, "needs ") ||
                         strstr(text, ": no case collected (");

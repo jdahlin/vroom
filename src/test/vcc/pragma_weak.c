@@ -1,4 +1,4 @@
-/* #pragma weak, both forms (TODO.md tier 1, "#pragma weak ignored").  An
+/* #pragma weak, both forms.  An
    undefined weak symbol has address 0 at run time; the compiler may not fold
    &ext != 0 to 1, whatever the form of the test and whether the symbol is
    weak by pragma or by attribute.  Bindings: tests/abi/pragma_weak. */

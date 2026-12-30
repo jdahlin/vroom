@@ -1,5 +1,5 @@
 /* The loop counter in optimized code (PLAN-debuginfo D5d).  -O1 strength-reduces the counter to a
-   byte offset and has no value for it (TODO.md), so this one runs at -O2. */
+   byte offset and has no value for it (#2044), so this one runs at -O2. */
 /* LEVELS -O2 */
 /* PRINT i */
 __attribute__((noinline)) int g(int x) { return x + 1; }
