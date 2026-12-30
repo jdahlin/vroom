@@ -12,6 +12,7 @@
 #include <bit>
 #include <stdlib.h>
 #include "common/scoped-cleanup.h"
+#include "common/span.h"
 #include "vir-internal.h"
 #include "vir/register-allocation.h"
 
@@ -221,9 +222,19 @@ void dying_reloads_mark(vir::Function *f, vir::AllocOut *out)
     }
     if (!open_count)
         return;
+    const size_t n = f->block_count;
+    const common::AutoFree order = static_cast<uint32_t *>(
+        malloc((n * 4 + 1 + out->slot_offsets[n]) * sizeof(uint32_t)));
+    if (!order)
+        return;
+    uint32_t *offsets = order + n * 3, *successors = offsets + n + 1;
+    if (!vir::successors_build(f, offsets, successors))
+        return;
+    vir::blocks_postorder(f, offsets, successors, order, order + n,
+                          order + n * 2);
     for (bool changed = true; changed;) {
         changed = false;
-        for (uint32_t b = f->block_count; b-- > 0;) {
+        for (const uint32_t b : common::vspan(+order, n)) {
             const Registers live = live_out(walk, blocks, b);
 
             for (uint32_t c = 0; c < 2; c++) {
@@ -235,8 +246,8 @@ void dying_reloads_mark(vir::Function *f, vir::AllocOut *out)
         }
     }
     uint32_t b = 0;
-    for (uint32_t n = 0; n < open_count; n++) {
-        vir::Edit &edit = out->edit[open[n]];
+    for (uint32_t j = 0; j < open_count; j++) {
+        vir::Edit &edit = out->edit[open[j]];
 
         while (edit.pos >= f->blocks[b].first + f->blocks[b].insn_count)
             b++;

@@ -26,6 +26,7 @@
 #include <bit>
 
 #include "../vir-internal.h"
+#include "common/span.h"
 #include "vir/alias.h"
 #include "vir/pass.h"
 
@@ -177,17 +178,25 @@ struct Demand {
             raise(*p, EveryByte);
     }
 
-    void compute()
+    /* false: the blocks have no order (a bad function) */
+    bool compute()
     {
+        vir::Context *x = vir::context_get();
+        uint32_t *off = x->bs[0], *order = x->bs[1];
+
+        if (!vir::successors_build(f, off, x->sc))
+            return false;
+        vir::blocks_postorder(f, off, x->sc, order, x->bs[2], x->bs[3]);
         memset(bytes, 0, f->insn_count * sizeof *bytes);
         do {
             raised = false;
-            for (uint32_t b = f->block_count; b-- > 0;) {
+            for (const uint32_t b : common::vspan(order, f->block_count)) {
                 const vir::Block &k = f->blocks[b];
                 for (uint32_t i = k.first + k.insn_count; i-- > k.first;)
                     of(i);
             }
         } while (raised);
+        return true;
     }
 
     /* the operand that i, an extension or a mask, equals in the bytes that are read, or i */
@@ -237,7 +246,8 @@ bool demanded_bytes_run(vir::Function *f, vir::PassContext *ctx)
     Demand demand = {.f = f, .bytes = f->scratch};
     uint64_t changes = 0;
 
-    demand.compute();
+    if (!demand.compute())
+        return false;
     for (uint32_t i = 0; i < f->constant_count; i++)
         same[i] = i;
     for (uint32_t i = f->constant_count; i < f->insn_count; i++) {

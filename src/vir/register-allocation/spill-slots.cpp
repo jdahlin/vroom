@@ -26,6 +26,8 @@ struct AllocSlotShare {
         nullptr; /* per value: its index among the values with a slot */
     uint32_t *value = nullptr;  /* per index: the value */
     uint32_t *colour = nullptr; /* per slot: its new slot */
+    uint32_t *postorder =
+        nullptr; /* the blocks, each after its successors; and scratch */
     uint64_t *live_in = nullptr, *live_out = nullptr, *live = nullptr;
     /* the slots of the values in live, and per slot how many of them it has */
     uint64_t *live_slots = nullptr;
@@ -41,6 +43,7 @@ struct AllocSlotShare {
         free(key);
         free(value);
         free(colour);
+        free(postorder);
         free(live_in);
         free(live_out);
         free(live);
@@ -179,6 +182,21 @@ enum class SlotUse : uint8_t {
     Meet       /* its slot meets s */
 };
 
+/* the values that block b defines leave x->live: b's instructions are numbered in a row, and so
+   are the values with a slot among them */
+static void alloc_slot_live_drop_defined(const vir::Function *f,
+                                         AllocSlotShare *x, uint32_t nk,
+                                         uint32_t b)
+{
+    const vir::Block &block = f->blocks[b];
+    const uint32_t *k = std::lower_bound(x->value, x->value + nk, block.first);
+
+    for (; k < x->value + nk && *k < block.first + block.insn_count; k++) {
+        const uint32_t key = x->key[*k];
+        x->live[key / 64] &= ~(1ull << (key % 64));
+    }
+}
+
 /* the values with a slot that instruction i uses */
 static void alloc_slot_uses(vir::Allocator *a, AllocSlotShare *x, uint32_t i,
                             SlotUse what, uint32_t s)
@@ -213,7 +231,9 @@ void alloc_spill_slots_share(vir::Allocator *a)
     x.key = static_cast<uint32_t *>(malloc(static_cast<size_t>(ni) * 4));
     x.value = static_cast<uint32_t *>(malloc(static_cast<size_t>(ni) * 4));
     x.colour = static_cast<uint32_t *>(malloc(static_cast<size_t>(ns) * 4));
-    if (!x.key || !x.value || !x.colour)
+    x.postorder =
+        static_cast<uint32_t *>(malloc(static_cast<size_t>(nb) * 3 * 4));
+    if (!x.key || !x.value || !x.colour || !x.postorder)
         return;
     for (uint32_t v = 0; v < ni; v++) {
         x.key[v] = vir::BLOCK_NONE;
@@ -244,11 +264,23 @@ void alloc_spill_slots_share(vir::Allocator *a)
         !x.live_count || !x.taken)
         return;
 
-    /* liveness: live_in = uses before a definition | (live_out - definitions) */
+    /* liveness: live_in = uses before a definition | (live_out - definitions).  The uses are read
+       once: a block that defines a value uses it only behind that */
+    for (uint32_t b = 0; b < nb; b++) {
+        const vir::Block *k = &f->blocks[b];
+
+        memset(x.live, 0, x.kw * 8);
+        for (uint32_t i = k->first + k->parameter_count;
+             i < k->first + k->insn_count; i++)
+            vir::alloc_slot_uses(a, &x, i, SlotUse::Live, 0);
+        vir::alloc_slot_live_drop_defined(f, &x, nk, b);
+        memcpy(&x.live_in[static_cast<size_t>(b) * x.kw], x.live, x.kw * 8);
+    }
+    vir::blocks_postorder(f, ax.soff, ax.succ, x.postorder, x.postorder + nb,
+                          x.postorder + 2 * static_cast<size_t>(nb));
     do {
         changed = false;
-        for (uint32_t b = nb; b-- > 0;) {
-            const vir::Block *k = &f->blocks[b];
+        for (const uint32_t b : common::vspan(x.postorder, nb)) {
             uint64_t *out = &x.live_out[static_cast<size_t>(b) * x.kw];
 
             for (uint32_t e = ax.soff[b]; e < ax.soff[b + 1]; e++)
@@ -256,12 +288,7 @@ void alloc_spill_slots_share(vir::Allocator *a)
                     out[q] |=
                         x.live_in[static_cast<size_t>(ax.succ[e]) * x.kw + q];
             memcpy(x.live, out, x.kw * 8);
-            for (uint32_t i = k->first + k->insn_count; i-- > k->first;) {
-                if (x.key[i] != vir::BLOCK_NONE)
-                    x.live[x.key[i] / 64] &= ~(1ull << (x.key[i] % 64));
-                if (i >= k->first + k->parameter_count)
-                    vir::alloc_slot_uses(a, &x, i, SlotUse::Live, 0);
-            }
+            vir::alloc_slot_live_drop_defined(f, &x, nk, b);
             for (uint32_t q = 0; q < x.kw; q++) {
                 uint64_t *in = &x.live_in[static_cast<size_t>(b) * x.kw + q];
 
