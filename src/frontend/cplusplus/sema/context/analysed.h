@@ -33,7 +33,7 @@ template <class T> class [[nodiscard]] Analysed
 {
   public:
     // NOLINTNEXTLINE(google-explicit-constructor): a rule returns its value
-    constexpr Analysed(T value) : result(value)
+    constexpr Analysed(const T &value) : result(value)
     {
     }
     // NOLINTNEXTLINE(google-explicit-constructor): or how it failed
@@ -51,7 +51,13 @@ template <class T> class [[nodiscard]] Analysed
     {
         return bool(result);
     }
-    constexpr T operator*() const
+    /* (as T's Optional has it: a reference into this one, or a small value;
+       a temporary's is a value) */
+    constexpr decltype(auto) operator*() const &
+    {
+        return *result;
+    }
+    constexpr T operator*() const &&
     {
         return *result;
     }

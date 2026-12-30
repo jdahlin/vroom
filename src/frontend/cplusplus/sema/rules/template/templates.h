@@ -765,7 +765,8 @@ class TemplateRules
   private:
     /* [temp.deduct.type]/9: the arguments of the specialization `pattern`
        against `actual`, a trailing `T...` taking the rest as its pack */
-    void flatten(Specialization list, OwnedArray<TemplateArgument> &out) const;
+    void flatten(Specialization list,
+                 ScratchFrame<TemplateArgument> &out) const;
     bool same(const TemplateArgument &a, const TemplateArgument &b) const;
     /* [temp.deduct]/7: a pack's declaration is substituted into though it
        has no element: whether `of`'s parameter `i` is valid with the

@@ -1430,11 +1430,11 @@ bool TemplateRules::deduce_argument(TemplateArgument p, TemplateArgument a,
     }
     if (a.kind != TemplateArgumentKind::Pack)
         return false;
-    OwnedArray<TemplateArgument> ps;
-    OwnedArray<TemplateArgument> as;
+    ScratchFrame<TemplateArgument> ps(context.scratch);
     flatten(context.elements(p), ps);
+    ScratchFrame<TemplateArgument> as(context.scratch);
     flatten(context.elements(a), as);
-    return deduce_list({ps.data(), ps.size()}, {as.data(), as.size()}, deduced);
+    return deduce_list(ps.span(), as.span(), deduced);
 }
 
 /* /8, TT<T>, TT<i>, TT<TT>, TT<>: P's template-id against A, a
@@ -1455,8 +1455,6 @@ bool TemplateRules::deduce_specialization(Specialization pattern, Type argument,
         actual = c->specialization();
     if (!actual)
         return false;
-    OwnedArray<TemplateArgument> ps;
-    OwnedArray<TemplateArgument> as;
     auto parameter = pattern.of().parameter_position();
     if (parameter && parameter->depth == depth) {
         /* ([temp.arg.template]/3: A's template matches P's parameters:
@@ -1476,7 +1474,9 @@ bool TemplateRules::deduce_specialization(Specialization pattern, Type argument,
                 *parameter, TemplateArgument::of_template(actual->of().index()),
                 deduced))
             return false;
+        ScratchFrame<TemplateArgument> ps(context.scratch);
         flatten(pattern, ps);
+        ScratchFrame<TemplateArgument> as(context.scratch);
         flatten(*actual, as);
         /* ([impl.clang], P0522: A's further arguments are its template's
            defaults; P3310: in partial ordering those written in A are the
@@ -1494,8 +1494,7 @@ bool TemplateRules::deduce_specialization(Specialization pattern, Type argument,
                 context.uses_default(actual->of().parameter(as.size() - 1));
                 as.truncate(as.size() - 1);
             }
-        return deduce_list({ps.data(), ps.size()}, {as.data(), as.size()},
-                           deduced);
+        return deduce_list(ps.span(), as.span(), deduced);
     }
     Template p_template = origin(pattern.of());
     Template a_template = origin(actual->of());
@@ -1506,16 +1505,19 @@ bool TemplateRules::deduce_specialization(Specialization pattern, Type argument,
     bool arranged_list = pattern.argument_count() == actual->argument_count();
     for (TemplateArgument p : pattern.arguments())
         arranged_list = arranged_list && !p.expansion;
-    if (!arranged_list) {
-        flatten(pattern, ps);
-        flatten(*actual, as);
-    } else {
+    ScratchFrame<TemplateArgument> ps(context.scratch);
+    if (arranged_list)
         for (TemplateArgument p : pattern.arguments())
             ps.append(p);
+    else
+        flatten(pattern, ps);
+    ScratchFrame<TemplateArgument> as(context.scratch);
+    if (arranged_list)
         for (TemplateArgument a : actual->arguments())
             as.append(a);
-    }
-    return deduce_list({ps.data(), ps.size()}, {as.data(), as.size()}, deduced);
+    else
+        flatten(*actual, as);
+    return deduce_list(ps.span(), as.span(), deduced);
 }
 
 /* a function parameter's type as an argument of a list: a pack's an
@@ -1893,31 +1895,27 @@ bool TemplateRules::at_least_as_specialized(Template a, Template b,
     Restore<uint16_t> of_b(depth, b.depth());
     Restore<bool> partial(ordering, true);
     /* (the parameters of `count` arguments, a pack one of them) */
-    OwnedArray<Type> theirs;
-    for (Type parameter : as)
-        if (theirs.size() < count)
-            theirs.append(parameter);
+    const uint32_t theirs = std::min(as.size(), count);
     /* [temp.deduct.partial]/3.3: "In other contexts the function template's
        function type is used" */
     if (count == whole_type &&
         !type_as_specialized(pa->as_function()->return_type(),
                              pb->as_function()->return_type(), deduced))
         return false;
-    OwnedArray<Type> compared;
-    if (count == whole_type)
-        compared.append(pb->as_function()->return_type());
+    /* (of `bs`, from the first) */
+    uint32_t compared = 0;
     uint32_t i = 0;
     for (Type parameter : bs) {
         auto repeated = parameter.as_pack_expansion();
         if (!repeated) {
-            if (i == theirs.size())
+            if (i == theirs)
                 break;
-            compared.append(parameter);
+            compared++;
             /* [temp.deduct.partial]/8: "if A was transformed from a
                function parameter pack and P is not a parameter pack, type
                deduction fails" */
-            if (theirs[i].as_pack_expansion() ||
-                !type_as_specialized(theirs[i], parameter, deduced))
+            if (as[i].as_pack_expansion() ||
+                !type_as_specialized(as[i], parameter, deduced))
                 return false;
             i++;
             continue;
@@ -1929,8 +1927,8 @@ bool TemplateRules::at_least_as_specialized(Template a, Template b,
            declarator-id of the function parameter pack." */
         PackDeduction pack(*this, TemplateArgument::of_type(*repeated),
                            deduced);
-        for (; i < theirs.size(); i++) {
-            Type argument = theirs[i];
+        for (; i < theirs; i++) {
+            Type argument = as[i];
             auto also = argument.as_pack_expansion();
             if (also)
                 argument = *also;
@@ -1941,10 +1939,15 @@ bool TemplateRules::at_least_as_specialized(Template a, Template b,
         }
         if (!pack.finish())
             return false;
-        compared.append(parameter);
+        compared++;
         break;
     }
-    return !used_without_value({compared.data(), compared.size()}, deduced);
+    ScratchFrame<Type> used(context.scratch);
+    if (count == whole_type)
+        used.append(pb->as_function()->return_type());
+    for (uint32_t k = 0; k < compared; k++)
+        used.append(bs[k]);
+    return !used_without_value(used.span(), deduced);
 }
 
 /* [temp.deduct.partial]/11: "if G has a trailing function parameter pack

@@ -55,7 +55,7 @@ template <typename T> class Optional
     constexpr Optional(NoneT)
     {
     }
-    constexpr Optional(T v) : stored(v), present(true)
+    constexpr Optional(const T &v) : stored(v), present(true)
     {
     }
     explicit constexpr operator bool() const
@@ -66,14 +66,30 @@ template <typename T> class Optional
     {
         return present;
     }
-    constexpr T value() const
+    /* OPTIMIZATION: a named optional's value is read where it is when two
+       registers do not hold it: some of the analysis's results are 800
+       bytes, and *result is passed on by reference.  A temporary's value is
+       a value */
+    using Read =
+        std::conditional_t<(sizeof(T) > 2 * sizeof(void *)), const T &, T>;
+    constexpr Read value() const &
     {
         check_present(present);
         return stored;
     }
-    constexpr T operator*() const
+    constexpr T value() const &&
+    {
+        check_present(present);
+        return stored;
+    }
+    constexpr Read operator*() const &
     {
         return value();
+    }
+    constexpr T operator*() const &&
+    {
+        check_present(present);
+        return stored;
     }
     constexpr T value_or(T otherwise) const
     {

@@ -18,6 +18,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <string_view>
 #include <utility>
 #include "diagnostic-groups.h"
 
@@ -38,12 +39,34 @@ const DiagnosticDescription &description(DiagnosticId id)
     return diagnostic_descriptions[std::to_underlying(id)];
 }
 
+/* (find_group's order: gen-cplusplus-data.py writes them sorted) */
+constexpr bool groups_are_sorted()
+{
+    for (size_t i = 1; i < diagnostic_groups.size(); i++)
+        if (std::string_view(diagnostic_groups[i - 1].name) >=
+            std::string_view(diagnostic_groups[i].name))
+            return false;
+    return true;
+}
+static_assert(groups_are_sorted());
+
 Optional<const DiagnosticGroupDescription &> find_group(const char *name,
                                                         size_t length)
 {
-    for (const auto &g : diagnostic_groups)
-        if (strlen(g.name) == length && !memcmp(g.name, name, length))
-            return g;
+    /* OPTIMIZATION: every -W option and pragma in force is searched for each
+       diagnostic named by its group: not from the first of 1,200 groups */
+    const std::string_view wanted(name, length);
+    size_t low = 0, high = diagnostic_groups.size();
+    while (low < high) {
+        size_t middle = low + (high - low) / 2;
+        if (std::string_view(diagnostic_groups[middle].name) < wanted)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    if (low < diagnostic_groups.size() &&
+        std::string_view(diagnostic_groups[low].name) == wanted)
+        return diagnostic_groups[low];
     return none_value;
 }
 

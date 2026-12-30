@@ -24,7 +24,7 @@ namespace cplusplus::sema
 
 /* `list`, an argument list, with its Packs' elements in place */
 void TemplateRules::flatten(Specialization list,
-                            OwnedArray<TemplateArgument> &out) const
+                            ScratchFrame<TemplateArgument> &out) const
 {
     for (TemplateArgument argument : list.arguments()) {
         if (argument.kind == TemplateArgumentKind::Pack)
