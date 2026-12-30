@@ -204,4 +204,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   vcc_tool(seh-handler-test OBJECTS seh_handler_test_main)
   set(seh_handler_test_dep seh-handler-test)
 endif()
+# windows-unwind-tables-test: every C file of vccrt.lib has unwind tables
+vcc_objects(windows_unwind_tables_test_main SOURCES test/runtime/windows-unwind-tables-test.cpp common/archive-reader.cpp)
+vcc_tool(windows-unwind-tables-test OBJECTS windows_unwind_tables_test_main)
 # vcc: every tool, the default target
