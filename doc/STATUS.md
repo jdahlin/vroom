@@ -73,7 +73,7 @@ What the first analysis did and this one does not is in
 `-fsyntax-only` works there).
 
 **Sizes.**  A translation unit's object data, its assembly text and the C front end's heap are
-each limited to 2 GB, and a function to the limits of [SPEC-vir.md](SPEC-vir.md), section 18;
+each limited to 2 GB, and a function to the limits of [VIR](manual/vir/verifier.md#limits);
 beyond, the compile ends with an error.  An interpreter loop of 20,000 cases and 500 live
 variables at `-O2` uses 60% of the nearest one (extra words); from 512 live variables across a
 branch it is the register allocator that refuses the function.

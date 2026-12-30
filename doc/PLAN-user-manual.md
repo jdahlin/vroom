@@ -22,7 +22,7 @@ What the website (`doc/manual/`) has to document, worked out on 2026-12-30 from 
 | Modules | 3.23 | Standard C++ Modules | none | when they work ([PLAN-modules.md](PLAN-modules.md)) |
 | Sanitizers, coverage, profiles, LTO | 3.13, 11-14 | one page each | `option-support` says they do nothing | when they work |
 
-vroom has two things neither manual has: `vbuild` with header sharing (`vbuild`), and the VIR format (`SPEC-vir`, step 5).
+vroom has two things neither manual has: `vbuild` with header sharing (`vbuild`), and the VIR format (`manual/vir/`).
 
 ## Steps
 
@@ -32,7 +32,7 @@ Every page follows [STYLE-docs.md](STYLE-docs.md). Take the facts from the sourc
 2. **A page per warning**, in `manual/warnings/`: done on 2026-12-30, closely related warnings together. A warning that `v++` starts to give gets a page, or a place on one, and a row in `warnings.md`; so does one that starts to work in the other language.
 3. **The pages that included parts of the top `README.md`** (`platforms`, `language-standards`, `option-support`, `vbuild`, `comparison`, `programs`): rewritten on 2026-12-30. The README keeps its own tables, so a change in support goes in both.
 4. **Architecture** (`architecture`): done on 2026-12-31. It changes when a stage moves, when Linux gets vroom's own headers and `libvcc.a` by default ([PLAN-own-toolchain.md](PLAN-own-toolchain.md), OT7), and when `-flto` works on another system.
-5. **VIR**: a page that explains it (what it is for, types, control flow, memory, how a function looks), and **a separate page with every instruction**. Both replace `SPEC-vir.md` on the website.
+5. **VIR**: done. `manual/vir/` has the language on ten pages and the instructions on fourteen, in the order of LLVM's LangRef. `SPEC-vir.md` stays in the repository, since the code cites its sections, but is no longer on the website. A new instruction gets a section on its group's page and a line in `manual/vir/instructions.md`.
 6. **A page per target** (Linux, macOS, Windows with the MSVC ABI, Windows with MinGW, WebAssembly): what works, how to compile and link for it, cross-compiling, the options only it has, and which headers, start files and libraries come from where.
 7. **A page per architecture** (x86-64, arm64, wasm32 and wasm64): its `-m` options, the processors and features `-march=` knows, built-in functions, vectorizing, and what runs natively and what under an emulator.
 8. **Precompiled headers**: a guide with a measured example, once they save time (`options/precompiled-header`).
@@ -45,5 +45,4 @@ Every page follows [STYLE-docs.md](STYLE-docs.md). Take the facts from the sourc
 
 `manual/diagrams/` has drawings for pages that are still to be written. Check each against the source when you use it.
 
-- Step 5: `vir-function`, `vir-instruction`, `vir-control-flow`, `vir-memory`, `vir-lowering`.
 - Step 10, where the ABI can have pages of its own: `normal-call`, `argument-passing`, `argument-passing-targets`, `return-values`, `stack-frame`, `virtual-call`, `multiple-inheritance`, `name-mangling`, `exceptions`.

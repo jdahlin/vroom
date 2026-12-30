@@ -20,7 +20,6 @@ exclude_docs = """
 !/OPTIMIZATION.md
 !/STATUS.md
 !/STANDARDS.md
-!/SPEC-vir.md
 !/diag/
 /diag/README.md
 !/manual/
@@ -466,7 +465,34 @@ nav = [
   ] },
   { "How it works" = [
     { "From source to program" = "manual/architecture.md" },
-    { "The VIR format" = "SPEC-vir.md" },
+    { "The VIR format" = [
+      { "VIR" = "manual/vir/index.md" },
+      { "Structure of a file" = "manual/vir/structure.md" },
+      { "Types and constants" = "manual/vir/types.md" },
+      { "Blocks and control flow" = "manual/vir/control-flow.md" },
+      { "Signatures and calls" = "manual/vir/calls.md" },
+      { "Memory and pointers" = "manual/vir/memory.md" },
+      { "Floating point" = "manual/vir/floating-point.md" },
+      { "Undefined behavior and optimization" = "manual/vir/semantics.md" },
+      { "Rules for a valid function" = "manual/vir/verifier.md" },
+      { "Print, run, and test VIR" = "manual/vir/tools.md" },
+      { "Instructions" = [
+        { "All instructions" = "manual/vir/instructions.md" },
+        { "Terminators" = "manual/vir/instructions/terminators.md" },
+        { "Integer arithmetic" = "manual/vir/instructions/integer.md" },
+        { "Bits and shifts" = "manual/vir/instructions/bits.md" },
+        { "Floating-point arithmetic" = "manual/vir/instructions/floating-point.md" },
+        { "Comparison and selection" = "manual/vir/instructions/comparison.md" },
+        { "Conversions" = "manual/vir/instructions/conversions.md" },
+        { "Memory" = "manual/vir/instructions/memory.md" },
+        { "Atomic operations" = "manual/vir/instructions/atomics.md" },
+        { "Calls and arguments" = "manual/vir/instructions/calls.md" },
+        { "Stack and system" = "manual/vir/instructions/system.md" },
+        { "Vectors" = "manual/vir/instructions/vectors.md" },
+        { "Exceptions and coroutines" = "manual/vir/instructions/exceptions.md" },
+        { "Instructions for one target" = "manual/vir/instructions/targets.md" },
+      ] },
+    ] },
   ] },
   { "Working on vroom" = [
     { "Building and testing" = "BUILDING.md" },
@@ -486,7 +512,6 @@ features = [
   "content.code.copy",
   "navigation.footer",
   "navigation.instant",
-  "navigation.tabs",
   "navigation.top",
   "navigation.tracking",
   "search.highlight",
