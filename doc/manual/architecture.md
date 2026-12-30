@@ -73,7 +73,7 @@ C has a parser and an analysis of its own, since the languages differ more than 
 
 ### Optimize
 
-Each language ends in the same form, called VIR. It's a simple language with typed values, blocks, and jumps, and it's nearly the same for every processor. From here on, `v++` doesn't care which language you wrote.
+Each language ends in the same form, called [VIR](vir/index.md). It's a simple language with typed values, blocks, and jumps, and it's nearly the same for every processor. From here on, `v++` doesn't care which language you wrote.
 
 The [optimization passes](passes.md) work on VIR, and [`-O`](options/optimization-level.md) decides which of them run. The same page says [how to print it](passes.md#see-the-passes-at-work). This is `area` after the last pass:
 

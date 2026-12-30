@@ -40,7 +40,7 @@ b2:
 | `ext.4s`, `trunc` | make a 32-bit number wider, or a 64-bit one narrower |
 | `align`, `tag`, `nsw`, `finite` | what the compiler knows about an access, an addition, or a loop |
 
-Values are numbered again after each pass, so `v5` before and `v5` after can be different values. [The VIR specification](../SPEC-vir.md) has every detail.
+Values are numbered again after each pass, so `v5` before and `v5` after can be different values. [VIR](vir/index.md) explains the whole language, with [every instruction](vir/instructions.md).
 
 ## See the passes at work
 
