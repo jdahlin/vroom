@@ -23,7 +23,7 @@ namespace cc
 
 /* pack[npack-1] is the current value (bytes, 0: default), the entries below
    are saved ones, packid[i] the label of pack[i] (0: none) */
-static void pragma_pack_set(cc::Context *c, uint32_t v)
+static void pragma_pack_set(Context *c, uint32_t v)
 {
     if (!c->npack)
         c->pack[0] = 0, c->packid[0] = 0, c->npack = 1;
@@ -179,7 +179,7 @@ static std::string_view pragma_token_take(const char **s, const char *e,
     return {b, static_cast<size_t>(p - b)};
 }
 
-static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
+static void pragma_pack_parse(Context *c, const char *s, const char *e)
 {
     std::array<std::string_view, PragmaPack::most_tokens> tokens;
     size_t count = 0;
@@ -217,7 +217,7 @@ static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
         c->packid[c->npack - 1] = 0;
     }
     if (asked.sets)
-        cc::pragma_pack_set(c, asked.value);
+        pragma_pack_set(c, asked.value);
 }
 
 /* the code after this pragma reads the floating-point environment, its rounding mode or its
@@ -258,7 +258,7 @@ static std::string_view pragma_word_take(const char **s, const char *e)
 
 /* #pragma STDC FP_CONTRACT and FENV_ACCESS (C11 6.10.6p2): in force to the end of the compound
    statement, or of the file; compound_statement_parse puts the outer state back */
-static void pragma_stdc_parse(cc::Context *c, const char *s, const char *e)
+static void pragma_stdc_parse(Context *c, const char *s, const char *e)
 {
     std::string_view name = pragma_word_take(&s, e),
                      value = pragma_word_take(&s, e);
@@ -267,30 +267,30 @@ static void pragma_stdc_parse(cc::Context *c, const char *s, const char *e)
     if (value != "ON" && value != "OFF" && value != "DEFAULT")
         return;
     if (name == "FP_CONTRACT") {
-        state &= ~static_cast<unsigned>(cc::AstBodyFlagNoContraction |
-                                        cc::AstBodyFlagContraction);
+        state &= ~static_cast<unsigned>(AstBodyFlagNoContraction |
+                                        AstBodyFlagContraction);
         if (value == "OFF")
-            state |= cc::AstBodyFlagNoContraction;
+            state |= AstBodyFlagNoContraction;
         else if (value == "ON")
-            state |= cc::AstBodyFlagContraction;
+            state |= AstBodyFlagContraction;
     } else if (name == "FENV_ACCESS") {
-        state &= ~static_cast<unsigned>(cc::AstBodyFlagFenvAccess);
+        state &= ~static_cast<unsigned>(AstBodyFlagFenvAccess);
         if (value == "ON")
-            state |= cc::AstBodyFlagFenvAccess;
+            state |= AstBodyFlagFenvAccess;
     } else {
         return;
     }
     if (c->dr_on) [[unlikely]]
-        cc::replay_pragma_log(c, 2);
+        replay_pragma_log(c, 2);
     c->fp_state = static_cast<uint8_t>(state);
     c->fp_state_seen |= c->fp_state;
 }
 
 /* the string literals of a pragma's text, one behind the other, joined to one string of the unit:
    its index + 1, as an attribute's */
-static uint32_t pragma_strings_join(cc::Context *c, std::string_view text)
+static uint32_t pragma_strings_join(Context *c, std::string_view text)
 {
-    char *keep = static_cast<char *>(cc::heap_allocate(c, text.size() + 1));
+    char *keep = static_cast<char *>(heap_allocate(c, text.size() + 1));
     size_t size = 0;
 
     while (text.starts_with('"')) {
@@ -330,7 +330,7 @@ static std::string_view pragma_target_strings(std::string_view pushed)
 
 /* #pragma clang attribute [NAME.]push(attribute, apply_to = ...) and [NAME.]pop (clang's Language
    Extensions): of the attributes only target has an effect here */
-static void pragma_attribute_parse(cc::Context *c, std::string_view text,
+static void pragma_attribute_parse(Context *c, std::string_view text,
                                    uint32_t loc)
 {
     std::string_view verb = text;
@@ -357,8 +357,8 @@ static void pragma_attribute_parse(cc::Context *c, std::string_view text,
     if (features.empty())
         return;
     Attrs parsed = {};
-    cc::x86_target_attribute_parse(c, &parsed,
-                                   cc::pragma_strings_join(c, features), loc);
+    x86_target_attribute_parse(c, &parsed, pragma_strings_join(c, features),
+                               loc);
     if (!parsed.x86_target)
         return;
     c->target_region = c->attribute_regions;
@@ -366,7 +366,7 @@ static void pragma_attribute_parse(cc::Context *c, std::string_view text,
 }
 
 /* #pragma: STDC, pack, weak and clang attribute change semantics; the rest is ignored here */
-void pragma_parse(cc::Context *c, const pp::Ptok *t)
+void pragma_parse(Context *c, const pp::Ptok *t)
 {
     const char *s = t->s, *e = t->s + t->len;
 
@@ -376,14 +376,14 @@ void pragma_parse(cc::Context *c, const pp::Ptok *t)
     while (s < e && (*s == ' ' || *s == '\t'))
         s++;
     if (e - s > 5 && !memcmp(s, "STDC", 4) && (s[4] == ' ' || s[4] == '\t')) {
-        cc::pragma_stdc_parse(c, s + 4, e);
+        pragma_stdc_parse(c, s + 4, e);
         return;
     }
     if (e - s >= 4 && !memcmp(s, "weak", 4) &&
         (e - s == 4 || s[4] == ' ' || s[4] == '\t')) {
         if (c->dr_on) [[unlikely]]
-            cc::replay_pragma_log(c, 1);
-        cc::pragma_weak_parse(c, s + 4, e, t->s, t->loc, false);
+            replay_pragma_log(c, 1);
+        pragma_weak_parse(c, s + 4, e, t->s, t->loc, false);
         return;
     }
     constexpr std::string_view rename = "redefine_extname";
@@ -392,16 +392,16 @@ void pragma_parse(cc::Context *c, const pp::Ptok *t)
         (text.size() == rename.size() || text[rename.size()] == ' ' ||
          text[rename.size()] == '\t')) {
         if (c->dr_on) [[unlikely]]
-            cc::replay_pragma_log(c, 1);
-        cc::pragma_weak_parse(c, s + rename.size(), e, t->s, t->loc, true);
+            replay_pragma_log(c, 1);
+        pragma_weak_parse(c, s + rename.size(), e, t->s, t->loc, true);
         return;
     }
     constexpr std::string_view attribute = "clang attribute";
     if (text.starts_with(attribute)) {
         if (c->dr_on) [[unlikely]]
-            cc::replay_pragma_log(c, 2);
+            replay_pragma_log(c, 2);
         text.remove_prefix(attribute.size());
-        cc::pragma_attribute_parse(c, text, t->loc);
+        pragma_attribute_parse(c, text, t->loc);
         return;
     }
     if (e - s > 14 && !memcmp(s, "GCC visibility", 14)) {
@@ -429,7 +429,7 @@ void pragma_parse(cc::Context *c, const pp::Ptok *t)
                 while (b > a && (b[-1] == ' ' || b[-1] == '\t'))
                     b--;
                 n = static_cast<size_t>(b - a);
-                keep = static_cast<char *>(cc::heap_allocate(c, n + 1));
+                keep = static_cast<char *>(heap_allocate(c, n + 1));
                 memcpy(keep, a, n);
                 keep[n] = 0;
                 c->strs[c->nstr] = VCC_LITERAL(Cstr, keep, (uint32_t)(n + 1), 1,
@@ -441,12 +441,12 @@ void pragma_parse(cc::Context *c, const pp::Ptok *t)
         return;
     }
     /* (off is the default, and does not take back what a function before it was) */
-    if (cc::pragma_reads_environment(s, e))
+    if (pragma_reads_environment(s, e))
         c->floating_environment = true;
     if (e - s >= 9 && !memcmp(s, "ms_struct", 9) &&
         (e - s == 9 || s[9] == ' ' || s[9] == '\t')) {
         if (c->dr_on) [[unlikely]]
-            cc::replay_pragma_log(c, 2);
+            replay_pragma_log(c, 2);
         s += 9;
         while (s < e && (*s == ' ' || *s == '\t'))
             s++;
@@ -456,8 +456,8 @@ void pragma_parse(cc::Context *c, const pp::Ptok *t)
     if (static_cast<size_t>(e - s) < 4 || memcmp(s, "pack", 4))
         return;
     if (c->dr_on) [[unlikely]]
-        cc::replay_pragma_log(c, 2);
-    cc::pragma_pack_parse(c, s + 4, e);
+        replay_pragma_log(c, 2);
+    pragma_pack_parse(c, s + 4, e);
 }
 
 } // namespace cc

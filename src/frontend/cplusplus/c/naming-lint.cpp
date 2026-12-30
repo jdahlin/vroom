@@ -103,26 +103,26 @@ static bool lint_name_ok(const LintModule *m, const char *name, uint32_t len)
     return false;
 }
 
-void lint_naming_report(cc::Context *c)
+void lint_naming_report(Context *c)
 {
     static constexpr const char *const g[] = {"vcc-lint", nullptr};
 
     for (uint32_t i = 1; i < c->nsym; i++) {
-        const cc::Sym *y = &c->syms[i];
+        const Sym *y = &c->syms[i];
         const LintModule *m = nullptr;
         const char *file = nullptr, *name = nullptr;
         uint32_t flen = 0, line = 0, col = 0, nlen = 0, at = 0;
-        bool fn = y->kind == cc::AstSymbolFunction, defined = false;
+        bool fn = y->kind == AstSymbolFunction, defined = false;
 
-        if ((y->kind != cc::AstSymbolVariable && !fn) || y->depth || !y->name ||
-            cc::symbol_lookup(c, y->name) != i ||
-            (y->flags & cc::AstSymbolFlagOverload))
+        if ((y->kind != AstSymbolVariable && !fn) || y->depth || !y->name ||
+            symbol_lookup(c, y->name) != i ||
+            (y->flags & AstSymbolFlagOverload))
             continue;
         for (uint32_t s = i; s; s = c->syms[s].next)
             defined |=
-                (c->syms[s].flags & (fn ? cc::AstSymbolFlagDefined
-                                        : (cc::AstSymbolFlagDefined |
-                                           cc::AstSymbolFlagTentative))) != 0;
+                (c->syms[s].flags &
+                 (fn ? AstSymbolFlagDefined
+                     : (AstSymbolFlagDefined | AstSymbolFlagTentative))) != 0;
         if (y->defloc) {
             at = y->defloc;
         } else {
@@ -132,8 +132,8 @@ void lint_naming_report(cc::Context *c)
             continue;
         pp::location_describe(c->p, at, &file, &flen, &line, &col);
         m = lint_module_of(file, flen);
-        name = cc::identifier_string(y->name);
-        nlen = static_cast<uint32_t>(cc::identifier_length(y->name));
+        name = identifier_string(y->name);
+        nlen = static_cast<uint32_t>(identifier_length(y->name));
         if (!m || lint_name_ok(m, name, nlen))
             continue;
         {

@@ -16,475 +16,422 @@ extern "C++" {
 namespace cc
 {
 
-bool atomic_wide_type_is_wide(cc::Context *c, cc::AstQualifiedType t)
+bool atomic_wide_type_is_wide(Context *c, AstQualifiedType t)
 {
-    uint64_t n = cc::type_size(c, t);
+    uint64_t n = type_size(c, t);
     return (c->o->target == pp::PpLinuxAarch64 ||
-            c->o->target == pp::PpWinArm64 || cc::target_is_x86_64(c) ||
+            c->o->target == pp::PpWinArm64 || target_is_x86_64(c) ||
             pp::target_is_wasm(c->o->target)) &&
            n && (n != 1 && n != 2 && n != 4 && n != 8);
 }
 
-static uint32_t atomic_wide_address_build(cc::Context *c, uint32_t n,
-                                          uint32_t loc)
+static uint32_t atomic_wide_address_build(Context *c, uint32_t n, uint32_t loc)
 {
-    uint32_t a = cc::node_new(c, cc::AstNodeAddress,
-                              cc::type_pointer(c, cc::node_at(c, n)->ty), loc);
-    cc::node_at(c, a)->a = n;
+    uint32_t a =
+        node_new(c, AstNodeAddress, type_pointer(c, node_at(c, n)->ty), loc);
+    node_at(c, a)->a = n;
     return a;
 }
 
-static uint32_t atomic_wide_call_new(cc::Context *c, const char *name,
-                                     cc::AstQualifiedType result,
-                                     cc::IdList *args, uint32_t loc)
+static uint32_t atomic_wide_call_new(Context *c, const char *name,
+                                     AstQualifiedType result, IdList *args,
+                                     uint32_t loc)
 {
-    std::array<cc::AstQualifiedType, 6> params;
+    std::array<AstQualifiedType, 6> params;
     for (uint32_t i = 0; i < args->size(); i++)
-        params[i] = cc::node_at(c, (*args)[i])->ty;
-    cc::AstQualifiedType ft =
-        cc::type_function(c, result, params.data(), args->size(), 0);
-    uint32_t s = cc::symbol_new(c, cc::AstSymbolFunction,
-                                port::intern_cstr(name), ft, loc);
-    c->syms[s].sc = cc::AstStorageExtern;
-    c->syms[s].flags |= cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed;
-    uint32_t fn = cc::node_new(c, cc::AstNodeVariable, ft, loc),
-             call = cc::node_new(c, cc::AstNodeCall, result, loc);
-    cc::node_at(c, fn)->a = s;
-    cc::node_at(c, call)->a = cc::conversion_decay(c, fn);
-    cc::node_at(c, call)->b = cc::id_list_freeze(c, args);
-    cc::node_at(c, call)->c = args->size();
+        params[i] = node_at(c, (*args)[i])->ty;
+    AstQualifiedType ft =
+        type_function(c, result, params.data(), args->size(), 0);
+    uint32_t s =
+        symbol_new(c, AstSymbolFunction, port::intern_cstr(name), ft, loc);
+    c->syms[s].sc = AstStorageExtern;
+    c->syms[s].flags |= AstSymbolFlagGlobal | AstSymbolFlagUsed;
+    uint32_t fn = node_new(c, AstNodeVariable, ft, loc),
+             call = node_new(c, AstNodeCall, result, loc);
+    node_at(c, fn)->a = s;
+    node_at(c, call)->a = conversion_decay(c, fn);
+    node_at(c, call)->b = id_list_freeze(c, args);
+    node_at(c, call)->c = args->size();
     return call;
 }
 
-uint32_t atomic_wide_lock_free_runtime_build(cc::Context *c, cc::IdList *args,
+uint32_t atomic_wide_lock_free_runtime_build(Context *c, IdList *args,
                                              uint32_t loc)
 {
-    return cc::atomic_wide_call_new(c, "__atomic_is_lock_free",
-                                    cc::type_basic(cc::AstTypeBool), args, loc);
+    return atomic_wide_call_new(c, "__atomic_is_lock_free",
+                                type_basic(AstTypeBool), args, loc);
 }
 
-static void atomic_wide_statement_append(cc::Context *c, cc::IdList *body,
+static void atomic_wide_statement_append(Context *c, IdList *body,
                                          uint32_t expr, uint32_t loc)
 {
-    cc::id_list_append(
-        body, cc::statement_new(c, cc::AstNodeExpression, loc, expr, 0, 0));
+    id_list_append(body, statement_new(c, AstNodeExpression, loc, expr, 0, 0));
 }
 
-static uint32_t atomic_wide_statement_expression_finish(cc::Context *c,
-                                                        cc::IdList *body,
-                                                        cc::AstQualifiedType t,
-                                                        uint32_t result,
-                                                        uint32_t loc)
+static uint32_t atomic_wide_statement_expression_finish(
+    Context *c, IdList *body, AstQualifiedType t, uint32_t result, uint32_t loc)
 {
-    cc::atomic_wide_statement_append(c, body, result, loc);
-    uint32_t block = cc::statement_new(
-        c, cc::AstNodeBlock, loc, 0, cc::id_list_freeze(c, body), body->size());
-    uint32_t n = cc::node_new(c, cc::AstNodeStatementExpression, t, loc);
-    cc::node_at(c, n)->a = block;
-    cc::node_at(c, n)->aux = cc::
+    atomic_wide_statement_append(c, body, result, loc);
+    uint32_t block = statement_new(c, AstNodeBlock, loc, 0,
+                                   id_list_freeze(c, body), body->size());
+    uint32_t n = node_new(c, AstNodeStatementExpression, t, loc);
+    node_at(c, n)->a = block;
+    node_at(c, n)->aux = cc::
         AstNodeAssign; /* a lowered operation, not an unused-value warning */
     return n;
 }
 
 /* Materialize an operand once, with a declaration so its lifetime spans
  * statements and retry iterations in both backend frame allocators. */
-static uint32_t atomic_wide_value_save(cc::Context *c, cc::IdList *body,
-                                       uint32_t n, uint32_t loc)
+static uint32_t atomic_wide_value_save(Context *c, IdList *body, uint32_t n,
+                                       uint32_t loc)
 {
-    cc::AstQualifiedType t =
-        cc::ast_type_unqualified(cc::type_unatomic(c, cc::node_at(c, n)->ty));
-    uint32_t s = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
-    c->syms[s].sc = cc::AstStorageAuto;
-    uint32_t v = cc::node_new(c, cc::AstNodeVariable, t, loc);
-    cc::node_at(c, v)->a = s;
-    cc::node_at(c, v)->flags = cc::AstNodeFlagLvalue;
-    cc::id_list_append(body, cc::node_new_operands(
-                                 c, cc::AstNodeDeclaration,
-                                 cc::type_basic(cc::AstTypeVoid), loc, s, n));
+    AstQualifiedType t =
+        ast_type_unqualified(type_unatomic(c, node_at(c, n)->ty));
+    uint32_t s = symbol_new(c, AstSymbolVariable, 0, t, loc);
+    c->syms[s].sc = AstStorageAuto;
+    uint32_t v = node_new(c, AstNodeVariable, t, loc);
+    node_at(c, v)->a = s;
+    node_at(c, v)->flags = AstNodeFlagLvalue;
+    id_list_append(body, node_new_operands(c, AstNodeDeclaration,
+                                           type_basic(AstTypeVoid), loc, s, n));
     return v;
 }
 
 /* A plain-type view of aligned storage large enough for the atomic layout. */
-static uint32_t atomic_wide_buffer_new(cc::Context *c, cc::IdList *body,
-                                       cc::AstQualifiedType t, uint32_t loc)
+static uint32_t atomic_wide_buffer_new(Context *c, IdList *body,
+                                       AstQualifiedType t, uint32_t loc)
 {
-    cc::AstQualifiedType plain =
-        cc::ast_type_unqualified(cc::type_unatomic(c, t));
-    cc::AstQualifiedType storage =
-        cc::type_array(c, cc::type_basic(cc::AstTypeUint128),
-                       (cc::type_size(c, t) + 15) / 16, 0);
-    uint32_t s = cc::symbol_new(c, cc::AstSymbolVariable, 0, storage, loc);
-    c->syms[s].sc = cc::AstStorageAuto;
-    uint32_t v = cc::node_new(c, cc::AstNodeVariable, storage, loc);
-    cc::node_at(c, v)->a = s;
-    cc::node_at(c, v)->flags = cc::AstNodeFlagLvalue;
-    cc::id_list_append(
-        body, cc::node_new_operands(
-                  c, cc::AstNodeDeclaration, cc::type_basic(cc::AstTypeVoid),
-                  loc, s, cc::node_new(c, cc::AstNodeZero, storage, loc)));
-    return cc::dereference_build(
-        c,
-        cc::cast_insert(c, cc::atomic_wide_address_build(c, v, loc),
-                        cc::type_pointer(c, plain), cc::AstCastNop),
-        loc);
+    AstQualifiedType plain = ast_type_unqualified(type_unatomic(c, t));
+    AstQualifiedType storage = type_array(c, type_basic(AstTypeUint128),
+                                          (type_size(c, t) + 15) / 16, 0);
+    uint32_t s = symbol_new(c, AstSymbolVariable, 0, storage, loc);
+    c->syms[s].sc = AstStorageAuto;
+    uint32_t v = node_new(c, AstNodeVariable, storage, loc);
+    node_at(c, v)->a = s;
+    node_at(c, v)->flags = AstNodeFlagLvalue;
+    id_list_append(body, node_new_operands(
+                             c, AstNodeDeclaration, type_basic(AstTypeVoid),
+                             loc, s, node_new(c, AstNodeZero, storage, loc)));
+    return dereference_build(c,
+                             cast_insert(c,
+                                         atomic_wide_address_build(c, v, loc),
+                                         type_pointer(c, plain), AstCastNop),
+                             loc);
 }
 
 /* Normalized pointer-based forms; use native atomics where possible. */
-static uint32_t atomic_wide_memory_build(cc::Context *c, int id,
-                                         cc::AstQualifiedType t,
-                                         cc::IdList *args, uint32_t loc)
+static uint32_t atomic_wide_memory_build(Context *c, int id, AstQualifiedType t,
+                                         IdList *args, uint32_t loc)
 {
-    cc::AstQualifiedType result = 0;
-    if (id == cc::CcBuiltinAtomicCmpxchg) {
-        result = cc::type_basic(cc::AstTypeBool);
+    AstQualifiedType result = 0;
+    if (id == CcBuiltinAtomicCmpxchg) {
+        result = type_basic(AstTypeBool);
     } else {
-        result = cc::type_basic(cc::AstTypeVoid);
+        result = type_basic(AstTypeVoid);
     }
-    if (!cc::atomic_wide_type_is_wide(c, t))
-        return cc::builtin_node_new(c, id, result, loc, args);
-    cc::IdList call;
-    cc::id_list_init(c, &call);
-    cc::id_list_append(
-        &call, cc::node_integer_new(c, cc::type_size(c, t), c->t_size, loc));
+    if (!atomic_wide_type_is_wide(c, t))
+        return builtin_node_new(c, id, result, loc, args);
+    IdList call;
+    id_list_init(c, &call);
+    id_list_append(&call, node_integer_new(c, type_size(c, t), c->t_size, loc));
     for (uint32_t i = 0; i < args->size(); i++) {
-        if (id == cc::CcBuiltinAtomicCmpxchg && i == 3)
+        if (id == CcBuiltinAtomicCmpxchg && i == 3)
             continue; /* generic ABI is strong; weak has already been evaluated */
-        cc::id_list_append(&call, (*args)[i]);
+        id_list_append(&call, (*args)[i]);
     }
     const char *name = nullptr;
-    if (id == cc::CcBuiltinAtomicLoad) {
+    if (id == CcBuiltinAtomicLoad) {
         name = "__atomic_load";
-    } else if (id == cc::CcBuiltinAtomicStore) {
+    } else if (id == CcBuiltinAtomicStore) {
         name = "__atomic_store";
-    } else if (id == cc::CcBuiltinAtomicExchange) {
+    } else if (id == CcBuiltinAtomicExchange) {
         name = "__atomic_exchange";
     } else {
         name = "__atomic_compare_exchange";
     }
-    return cc::atomic_wide_call_new(c, name, result, &call, loc);
+    return atomic_wide_call_new(c, name, result, &call, loc);
 }
 
-uint32_t atomic_wide_load_build(cc::Context *c, uint32_t n)
+uint32_t atomic_wide_load_build(Context *c, uint32_t n)
 {
-    uint32_t loc = cc::node_at(c, n)->loc;
-    cc::AstQualifiedType t = cc::node_at(c, n)->ty,
-                         plain =
-                             cc::ast_type_unqualified(cc::type_unatomic(c, t));
-    cc::IdList body, args;
-    cc::id_list_init(c, &body);
-    cc::id_list_init(c, &args);
-    uint32_t ptr = cc::atomic_wide_value_save(
-        c, &body, cc::atomic_wide_address_build(c, n, loc), loc);
-    uint32_t tmp = cc::atomic_wide_buffer_new(c, &body, t, loc);
-    cc::id_list_append(&args, ptr);
-    cc::id_list_append(&args, cc::atomic_wide_address_build(c, tmp, loc));
-    cc::id_list_append(
-        &args, cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
-    cc::atomic_wide_statement_append(
+    uint32_t loc = node_at(c, n)->loc;
+    AstQualifiedType t = node_at(c, n)->ty,
+                     plain = ast_type_unqualified(type_unatomic(c, t));
+    IdList body, args;
+    id_list_init(c, &body);
+    id_list_init(c, &args);
+    uint32_t ptr = atomic_wide_value_save(
+        c, &body, atomic_wide_address_build(c, n, loc), loc);
+    uint32_t tmp = atomic_wide_buffer_new(c, &body, t, loc);
+    id_list_append(&args, ptr);
+    id_list_append(&args, atomic_wide_address_build(c, tmp, loc));
+    id_list_append(&args, node_integer_new(c, 5, type_basic(AstTypeInt), loc));
+    atomic_wide_statement_append(
         c, &body,
-        cc::atomic_wide_memory_build(c, cc::CcBuiltinAtomicLoad, t, &args, loc),
-        loc);
-    return cc::atomic_wide_statement_expression_finish(
-        c, &body, plain, cc::node_rvalue(c, tmp), loc);
+        atomic_wide_memory_build(c, CcBuiltinAtomicLoad, t, &args, loc), loc);
+    return atomic_wide_statement_expression_finish(c, &body, plain,
+                                                   node_rvalue(c, tmp), loc);
 }
 
 /* op==0: assignment; rhs==0: ++/-- (post selects the old snapshot).
  * Otherwise a compound assignment. The RHS and object address are saved
  * outside the loop, while a failed CAS refreshes the entire expected value. */
-uint32_t atomic_wide_assignment_build(cc::Context *c, uint32_t lhs,
-                                      uint32_t rhs, int op, bool post,
-                                      uint32_t loc)
+uint32_t atomic_wide_assignment_build(Context *c, uint32_t lhs, uint32_t rhs,
+                                      int op, bool post, uint32_t loc)
 {
-    cc::AstQualifiedType t = cc::node_at(c, lhs)->ty,
-                         plain =
-                             cc::ast_type_unqualified(cc::type_unatomic(c, t));
+    AstQualifiedType t = node_at(c, lhs)->ty,
+                     plain = ast_type_unqualified(type_unatomic(c, t));
     bool incdec = !rhs;
-    cc::IdList body, args;
-    cc::id_list_init(c, &body);
-    cc::id_list_init(c, &args);
-    uint32_t ptr = cc::atomic_wide_value_save(
-        c, &body, cc::atomic_wide_address_build(c, lhs, loc), loc);
+    IdList body, args;
+    id_list_init(c, &body);
+    id_list_init(c, &args);
+    uint32_t ptr = atomic_wide_value_save(
+        c, &body, atomic_wide_address_build(c, lhs, loc), loc);
     if (rhs)
-        rhs =
-            cc::atomic_wide_value_save(c, &body, cc::node_rvalue(c, rhs), loc);
-    uint32_t desired = cc::atomic_wide_buffer_new(c, &body, t, loc);
+        rhs = atomic_wide_value_save(c, &body, node_rvalue(c, rhs), loc);
+    uint32_t desired = atomic_wide_buffer_new(c, &body, t, loc);
     if (!op) {
-        cc::atomic_wide_statement_append(
-            c, &body, cc::assignment_build(c, 0, desired, rhs, loc), loc);
-        cc::id_list_append(&args, ptr);
-        cc::id_list_append(&args,
-                           cc::atomic_wide_address_build(c, desired, loc));
-        cc::id_list_append(
-            &args,
-            cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
-        cc::atomic_wide_statement_append(
+        atomic_wide_statement_append(
+            c, &body, assignment_build(c, 0, desired, rhs, loc), loc);
+        id_list_append(&args, ptr);
+        id_list_append(&args, atomic_wide_address_build(c, desired, loc));
+        id_list_append(&args,
+                       node_integer_new(c, 5, type_basic(AstTypeInt), loc));
+        atomic_wide_statement_append(
             c, &body,
-            cc::atomic_wide_memory_build(c, cc::CcBuiltinAtomicStore, t, &args,
-                                         loc),
+            atomic_wide_memory_build(c, CcBuiltinAtomicStore, t, &args, loc),
             loc);
-        return cc::atomic_wide_statement_expression_finish(
-            c, &body, plain, cc::node_rvalue(c, desired), loc);
+        return atomic_wide_statement_expression_finish(
+            c, &body, plain, node_rvalue(c, desired), loc);
     }
-    uint32_t expected = cc::atomic_wide_buffer_new(c, &body, t, loc);
-    cc::id_list_append(&args, ptr);
-    cc::id_list_append(&args, cc::atomic_wide_address_build(c, expected, loc));
-    cc::id_list_append(
-        &args, cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
-    cc::atomic_wide_statement_append(
+    uint32_t expected = atomic_wide_buffer_new(c, &body, t, loc);
+    id_list_append(&args, ptr);
+    id_list_append(&args, atomic_wide_address_build(c, expected, loc));
+    id_list_append(&args, node_integer_new(c, 5, type_basic(AstTypeInt), loc));
+    atomic_wide_statement_append(
         c, &body,
-        cc::atomic_wide_memory_build(c, cc::CcBuiltinAtomicLoad, t, &args, loc),
-        loc);
+        atomic_wide_memory_build(c, CcBuiltinAtomicLoad, t, &args, loc), loc);
     uint32_t value = 0;
-    if (incdec && cc::type_is_complex(c, plain)) {
-        cc::AstQualifiedType et = cc::complex_element_type(c, plain);
-        uint32_t re = cc::binary_build(
-            c, op, cc::node_rvalue(c, cc::complex_part(c, expected, 0)),
-            cc::node_integer_new(c, 1, cc::type_basic(cc::AstTypeInt), loc),
-            loc);
-        value = cc::complex_node_new(
-            c, plain, cc::conversion_apply(c, re, et),
-            cc::node_rvalue(c, cc::complex_part(c, expected, 1)), loc);
+    if (incdec && type_is_complex(c, plain)) {
+        AstQualifiedType et = complex_element_type(c, plain);
+        uint32_t re = binary_build(
+            c, op, node_rvalue(c, complex_part(c, expected, 0)),
+            node_integer_new(c, 1, type_basic(AstTypeInt), loc), loc);
+        value =
+            complex_node_new(c, plain, conversion_apply(c, re, et),
+                             node_rvalue(c, complex_part(c, expected, 1)), loc);
     } else {
-        value = cc::binary_build(
-            c, op, cc::node_rvalue(c, expected),
-            incdec ? cc::node_integer_new(c, 1, cc::type_basic(cc::AstTypeInt),
-                                          loc)
-                   : cc::node_rvalue(c, rhs),
+        value = binary_build(
+            c, op, node_rvalue(c, expected),
+            incdec ? node_integer_new(c, 1, type_basic(AstTypeInt), loc)
+                   : node_rvalue(c, rhs),
             loc);
     }
-    uint32_t update = cc::assignment_build(c, 0, desired, value, loc);
+    uint32_t update = assignment_build(c, 0, desired, value, loc);
     args.clear();
-    cc::id_list_append(&args, ptr);
-    cc::id_list_append(&args, cc::atomic_wide_address_build(c, expected, loc));
-    cc::id_list_append(&args, cc::atomic_wide_address_build(c, desired, loc));
-    cc::id_list_append(
-        &args, cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc));
-    cc::id_list_append(
-        &args, cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
-    cc::id_list_append(
-        &args, cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
-    uint32_t cas = cc::atomic_wide_memory_build(c, cc::CcBuiltinAtomicCmpxchg,
-                                                t, &args, loc);
-    uint32_t retry = cc::node_binary_new(
-        c, lex::LexTokenEqualEqual, cc::type_basic(cc::AstTypeInt), cas,
-        cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc), loc);
-    cc::id_list_append(
-        &body,
-        cc::statement_new(
-            c, cc::AstNodeDo, loc, retry,
-            cc::statement_new(c, cc::AstNodeExpression, loc, update, 0, 0), 0));
+    id_list_append(&args, ptr);
+    id_list_append(&args, atomic_wide_address_build(c, expected, loc));
+    id_list_append(&args, atomic_wide_address_build(c, desired, loc));
+    id_list_append(&args, node_integer_new(c, 0, type_basic(AstTypeInt), loc));
+    id_list_append(&args, node_integer_new(c, 5, type_basic(AstTypeInt), loc));
+    id_list_append(&args, node_integer_new(c, 5, type_basic(AstTypeInt), loc));
+    uint32_t cas =
+        atomic_wide_memory_build(c, CcBuiltinAtomicCmpxchg, t, &args, loc);
+    uint32_t retry = node_binary_new(
+        c, lex::LexTokenEqualEqual, type_basic(AstTypeInt), cas,
+        node_integer_new(c, 0, type_basic(AstTypeInt), loc), loc);
+    id_list_append(&body, statement_new(c, AstNodeDo, loc, retry,
+                                        statement_new(c, AstNodeExpression, loc,
+                                                      update, 0, 0),
+                                        0));
     uint32_t selected = 0;
     if (post) {
         selected = expected;
     } else {
         selected = desired;
     }
-    return cc::atomic_wide_statement_expression_finish(
-        c, &body, plain, cc::node_rvalue(c, selected), loc);
+    return atomic_wide_statement_expression_finish(
+        c, &body, plain, node_rvalue(c, selected), loc);
 }
 
 /* Wider generic and _n load/store/exchange/CAS builtins. */
-uint32_t atomic_wide_builtin_build(cc::Context *c, int id,
-                                   cc::AstQualifiedType t,
-                                   const cc::IdList *input, uint32_t loc)
+uint32_t atomic_wide_builtin_build(Context *c, int id, AstQualifiedType t,
+                                   const IdList *input, uint32_t loc)
 {
-    cc::IdList body, args;
-    cc::id_list_init(c, &body);
-    cc::id_list_init(c, &args);
+    IdList body, args;
+    id_list_init(c, &body);
+    id_list_init(c, &args);
     std::array<uint32_t, 6> a;
     for (uint32_t i = 0; i < input->size(); i++)
-        a[i] = cc::atomic_wide_value_save(c, &body,
-                                          cc::node_rvalue(c, (*input)[i]), loc);
-    if (id == cc::CcBuiltinSyncValCas || id == cc::CcBuiltinSyncBoolCas) {
-        uint32_t expected = cc::atomic_wide_buffer_new(c, &body, t, loc),
-                 desired = cc::atomic_wide_buffer_new(c, &body, t, loc);
-        cc::atomic_wide_statement_append(
-            c, &body, cc::assignment_build(c, 0, expected, a[1], loc), loc);
-        cc::atomic_wide_statement_append(
-            c, &body, cc::assignment_build(c, 0, desired, a[2], loc), loc);
-        cc::id_list_append(&args, a[0]);
-        cc::id_list_append(&args,
-                           cc::atomic_wide_address_build(c, expected, loc));
-        cc::id_list_append(&args,
-                           cc::atomic_wide_address_build(c, desired, loc));
-        cc::id_list_append(
-            &args,
-            cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc));
-        cc::id_list_append(
-            &args,
-            cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
-        cc::id_list_append(
-            &args,
-            cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
-        uint32_t cas = cc::atomic_wide_memory_build(
-            c, cc::CcBuiltinAtomicCmpxchg, t, &args, loc);
-        if (id == cc::CcBuiltinSyncBoolCas)
-            return cc::atomic_wide_statement_expression_finish(
-                c, &body, cc::type_basic(cc::AstTypeBool), cas, loc);
-        cc::atomic_wide_statement_append(c, &body, cas, loc);
-        return cc::atomic_wide_statement_expression_finish(
-            c, &body, cc::ast_type_unqualified(cc::type_unatomic(c, t)),
-            cc::node_rvalue(c, expected), loc);
+        a[i] =
+            atomic_wide_value_save(c, &body, node_rvalue(c, (*input)[i]), loc);
+    if (id == CcBuiltinSyncValCas || id == CcBuiltinSyncBoolCas) {
+        uint32_t expected = atomic_wide_buffer_new(c, &body, t, loc),
+                 desired = atomic_wide_buffer_new(c, &body, t, loc);
+        atomic_wide_statement_append(
+            c, &body, assignment_build(c, 0, expected, a[1], loc), loc);
+        atomic_wide_statement_append(
+            c, &body, assignment_build(c, 0, desired, a[2], loc), loc);
+        id_list_append(&args, a[0]);
+        id_list_append(&args, atomic_wide_address_build(c, expected, loc));
+        id_list_append(&args, atomic_wide_address_build(c, desired, loc));
+        id_list_append(&args,
+                       node_integer_new(c, 0, type_basic(AstTypeInt), loc));
+        id_list_append(&args,
+                       node_integer_new(c, 5, type_basic(AstTypeInt), loc));
+        id_list_append(&args,
+                       node_integer_new(c, 5, type_basic(AstTypeInt), loc));
+        uint32_t cas =
+            atomic_wide_memory_build(c, CcBuiltinAtomicCmpxchg, t, &args, loc);
+        if (id == CcBuiltinSyncBoolCas)
+            return atomic_wide_statement_expression_finish(
+                c, &body, type_basic(AstTypeBool), cas, loc);
+        atomic_wide_statement_append(c, &body, cas, loc);
+        return atomic_wide_statement_expression_finish(
+            c, &body, ast_type_unqualified(type_unatomic(c, t)),
+            node_rvalue(c, expected), loc);
     }
-    if (id >= cc::CcBuiltinAtomicFetchAdd &&
-        id <= cc::CcBuiltinAtomicMinFetch) {
-        bool post = id < cc::CcBuiltinAtomicAddFetch;
-        int k = id - (post ? cc::CcBuiltinAtomicFetchAdd
-                           : cc::CcBuiltinAtomicAddFetch);
+    if (id >= CcBuiltinAtomicFetchAdd && id <= CcBuiltinAtomicMinFetch) {
+        bool post = id < CcBuiltinAtomicAddFetch;
+        int k = id - (post ? CcBuiltinAtomicFetchAdd : CcBuiltinAtomicAddFetch);
         static const auto ops = std::to_array<const int>(
             {lex::LexTokenPlus, lex::LexTokenMinus, lex::LexTokenAmpersand,
              lex::LexTokenPipe, lex::LexTokenCaret, lex::LexTokenAmpersand});
-        uint32_t old = cc::atomic_wide_buffer_new(c, &body, t, loc),
-                 desired = cc::atomic_wide_buffer_new(c, &body, t, loc);
-        cc::id_list_append(&args, a[0]);
-        cc::id_list_append(&args, cc::atomic_wide_address_build(c, old, loc));
-        cc::id_list_append(
-            &args,
-            cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
-        cc::atomic_wide_statement_append(
+        uint32_t old = atomic_wide_buffer_new(c, &body, t, loc),
+                 desired = atomic_wide_buffer_new(c, &body, t, loc);
+        id_list_append(&args, a[0]);
+        id_list_append(&args, atomic_wide_address_build(c, old, loc));
+        id_list_append(&args,
+                       node_integer_new(c, 5, type_basic(AstTypeInt), loc));
+        atomic_wide_statement_append(
             c, &body,
-            cc::atomic_wide_memory_build(c, cc::CcBuiltinAtomicLoad, t, &args,
-                                         loc),
+            atomic_wide_memory_build(c, CcBuiltinAtomicLoad, t, &args, loc),
             loc);
         uint32_t value = 0;
         if (k < 6) {
-            value = cc::binary_build(c, ops[static_cast<size_t>(k)],
-                                     cc::node_rvalue(c, old),
-                                     cc::node_rvalue(c, a[1]), loc);
+            value =
+                binary_build(c, ops[static_cast<size_t>(k)],
+                             node_rvalue(c, old), node_rvalue(c, a[1]), loc);
             if (k == 5)
-                value =
-                    cc::binary_build(c, lex::LexTokenCaret, value,
-                                     cc::node_integer_new(c, -1, t, loc), loc);
+                value = binary_build(c, lex::LexTokenCaret, value,
+                                     node_integer_new(c, -1, t, loc), loc);
         } else {
-            uint32_t cond = cc::binary_build(
+            uint32_t cond = binary_build(
                 c, k == 6 ? lex::LexTokenGreater : lex::LexTokenLess,
-                cc::node_rvalue(c, old), cc::node_rvalue(c, a[1]), loc);
-            value = cc::node_new(c, cc::AstNodeConditional, t, loc);
-            cc::node_at(c, value)->a = cond;
-            cc::node_at(c, value)->b = cc::node_rvalue(c, old);
-            cc::node_at(c, value)->c = cc::node_rvalue(c, a[1]);
+                node_rvalue(c, old), node_rvalue(c, a[1]), loc);
+            value = node_new(c, AstNodeConditional, t, loc);
+            node_at(c, value)->a = cond;
+            node_at(c, value)->b = node_rvalue(c, old);
+            node_at(c, value)->c = node_rvalue(c, a[1]);
         }
-        uint32_t update = cc::assignment_build(c, 0, desired, value, loc);
+        uint32_t update = assignment_build(c, 0, desired, value, loc);
         args.clear();
-        cc::id_list_append(&args, a[0]);
-        cc::id_list_append(&args, cc::atomic_wide_address_build(c, old, loc));
-        cc::id_list_append(&args,
-                           cc::atomic_wide_address_build(c, desired, loc));
-        cc::id_list_append(
-            &args,
-            cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc));
-        cc::id_list_append(
-            &args,
-            cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
-        cc::id_list_append(
-            &args,
-            cc::node_integer_new(c, 5, cc::type_basic(cc::AstTypeInt), loc));
-        uint32_t cas = cc::atomic_wide_memory_build(
-            c, cc::CcBuiltinAtomicCmpxchg, t, &args, loc);
-        uint32_t retry = cc::node_binary_new(
-            c, lex::LexTokenEqualEqual, cc::type_basic(cc::AstTypeInt), cas,
-            cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc),
-            loc);
-        cc::id_list_append(
-            &body, cc::statement_new(c, cc::AstNodeDo, loc, retry,
-                                     cc::statement_new(c, cc::AstNodeExpression,
-                                                       loc, update, 0, 0),
-                                     0));
-        return cc::atomic_wide_statement_expression_finish(
-            c, &body, cc::ast_type_unqualified(cc::type_unatomic(c, t)),
-            cc::node_rvalue(c, post ? old : desired), loc);
+        id_list_append(&args, a[0]);
+        id_list_append(&args, atomic_wide_address_build(c, old, loc));
+        id_list_append(&args, atomic_wide_address_build(c, desired, loc));
+        id_list_append(&args,
+                       node_integer_new(c, 0, type_basic(AstTypeInt), loc));
+        id_list_append(&args,
+                       node_integer_new(c, 5, type_basic(AstTypeInt), loc));
+        id_list_append(&args,
+                       node_integer_new(c, 5, type_basic(AstTypeInt), loc));
+        uint32_t cas =
+            atomic_wide_memory_build(c, CcBuiltinAtomicCmpxchg, t, &args, loc);
+        uint32_t retry = node_binary_new(
+            c, lex::LexTokenEqualEqual, type_basic(AstTypeInt), cas,
+            node_integer_new(c, 0, type_basic(AstTypeInt), loc), loc);
+        id_list_append(&body, statement_new(c, AstNodeDo, loc, retry,
+                                            statement_new(c, AstNodeExpression,
+                                                          loc, update, 0, 0),
+                                            0));
+        return atomic_wide_statement_expression_finish(
+            c, &body, ast_type_unqualified(type_unatomic(c, t)),
+            node_rvalue(c, post ? old : desired), loc);
     }
     uint32_t tmp = 0, result = 0, expected = 0, expected_lvalue = 0;
     int normalized = id;
-    if (id <= cc::CcBuiltinAtomicCmpxchgN) {
-        if (id == cc::CcBuiltinAtomicLoadN) {
-            normalized = cc::CcBuiltinAtomicLoad;
-        } else if (id == cc::CcBuiltinAtomicStoreN) {
-            normalized = cc::CcBuiltinAtomicStore;
-        } else if (id == cc::CcBuiltinAtomicExchangeN) {
-            normalized = cc::CcBuiltinAtomicExchange;
+    if (id <= CcBuiltinAtomicCmpxchgN) {
+        if (id == CcBuiltinAtomicLoadN) {
+            normalized = CcBuiltinAtomicLoad;
+        } else if (id == CcBuiltinAtomicStoreN) {
+            normalized = CcBuiltinAtomicStore;
+        } else if (id == CcBuiltinAtomicExchangeN) {
+            normalized = CcBuiltinAtomicExchange;
         } else {
-            normalized = cc::CcBuiltinAtomicCmpxchg;
+            normalized = CcBuiltinAtomicCmpxchg;
         }
-        if (id != cc::CcBuiltinAtomicLoadN) {
-            tmp = cc::atomic_wide_buffer_new(c, &body, t, loc);
+        if (id != CcBuiltinAtomicLoadN) {
+            tmp = atomic_wide_buffer_new(c, &body, t, loc);
             int selected = 0;
-            if (id == cc::CcBuiltinAtomicCmpxchgN) {
+            if (id == CcBuiltinAtomicCmpxchgN) {
                 selected = 2;
             } else {
                 selected = 1;
             }
-            cc::atomic_wide_statement_append(
+            atomic_wide_statement_append(
                 c, &body,
-                cc::assignment_build(c, 0, tmp,
-                                     a[static_cast<size_t>(selected)], loc),
+                assignment_build(c, 0, tmp, a[static_cast<size_t>(selected)],
+                                 loc),
                 loc);
         }
-        if (id == cc::CcBuiltinAtomicLoadN ||
-            id == cc::CcBuiltinAtomicExchangeN)
-            result = cc::atomic_wide_buffer_new(c, &body, t, loc);
+        if (id == CcBuiltinAtomicLoadN || id == CcBuiltinAtomicExchangeN)
+            result = atomic_wide_buffer_new(c, &body, t, loc);
     }
-    cc::id_list_append(&args, a[0]);
-    if (id == cc::CcBuiltinAtomicLoadN) {
-        cc::id_list_append(&args,
-                           cc::atomic_wide_address_build(c, result, loc));
-        cc::id_list_append(&args, a[1]);
-    } else if (id == cc::CcBuiltinAtomicStoreN ||
-               id == cc::CcBuiltinAtomicExchangeN) {
-        cc::id_list_append(&args, cc::atomic_wide_address_build(c, tmp, loc));
+    id_list_append(&args, a[0]);
+    if (id == CcBuiltinAtomicLoadN) {
+        id_list_append(&args, atomic_wide_address_build(c, result, loc));
+        id_list_append(&args, a[1]);
+    } else if (id == CcBuiltinAtomicStoreN || id == CcBuiltinAtomicExchangeN) {
+        id_list_append(&args, atomic_wide_address_build(c, tmp, loc));
         if (result)
-            cc::id_list_append(&args,
-                               cc::atomic_wide_address_build(c, result, loc));
-        cc::id_list_append(&args, a[2]);
-    } else if (id == cc::CcBuiltinAtomicCmpxchgN) {
-        expected = cc::atomic_wide_buffer_new(c, &body, t, loc);
-        expected_lvalue = cc::dereference_build(
+            id_list_append(&args, atomic_wide_address_build(c, result, loc));
+        id_list_append(&args, a[2]);
+    } else if (id == CcBuiltinAtomicCmpxchgN) {
+        expected = atomic_wide_buffer_new(c, &body, t, loc);
+        expected_lvalue = dereference_build(
             c,
-            cc::cast_insert(c, a[1],
-                            cc::type_pointer(c, cc::ast_type_unqualified(
-                                                    cc::type_unatomic(c, t))),
-                            cc::AstCastNop),
+            cast_insert(
+                c, a[1],
+                type_pointer(c, ast_type_unqualified(type_unatomic(c, t))),
+                AstCastNop),
             loc);
-        cc::atomic_wide_statement_append(
+        atomic_wide_statement_append(
             c, &body,
-            cc::assignment_build(c, 0, expected,
-                                 cc::node_rvalue(c, expected_lvalue), loc),
+            assignment_build(c, 0, expected, node_rvalue(c, expected_lvalue),
+                             loc),
             loc);
-        cc::id_list_append(&args,
-                           cc::atomic_wide_address_build(c, expected, loc));
-        cc::id_list_append(&args, cc::atomic_wide_address_build(c, tmp, loc));
+        id_list_append(&args, atomic_wide_address_build(c, expected, loc));
+        id_list_append(&args, atomic_wide_address_build(c, tmp, loc));
         for (int i = 3; i < 6; i++)
-            cc::id_list_append(&args, a[static_cast<size_t>(i)]);
+            id_list_append(&args, a[static_cast<size_t>(i)]);
     } else {
         for (uint32_t i = 1; i < input->size(); i++)
-            cc::id_list_append(&args, a[i]);
+            id_list_append(&args, a[i]);
     }
-    uint32_t call = cc::atomic_wide_memory_build(c, normalized, t, &args, loc);
+    uint32_t call = atomic_wide_memory_build(c, normalized, t, &args, loc);
     if (expected) {
-        uint32_t ok = cc::atomic_wide_value_save(c, &body, call, loc);
-        uint32_t failed = cc::node_binary_new(
-            c, lex::LexTokenEqualEqual, cc::type_basic(cc::AstTypeInt),
-            cc::node_rvalue(c, ok),
-            cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc),
-            loc);
-        uint32_t copy = cc::assignment_build(c, 0, expected_lvalue,
-                                             cc::node_rvalue(c, expected), loc);
-        cc::id_list_append(
-            &body, cc::statement_new(c, cc::AstNodeIf, loc, failed,
-                                     cc::statement_new(c, cc::AstNodeExpression,
-                                                       loc, copy, 0, 0),
-                                     0));
-        return cc::atomic_wide_statement_expression_finish(
-            c, &body, cc::type_basic(cc::AstTypeBool), cc::node_rvalue(c, ok),
-            loc);
+        uint32_t ok = atomic_wide_value_save(c, &body, call, loc);
+        uint32_t failed = node_binary_new(
+            c, lex::LexTokenEqualEqual, type_basic(AstTypeInt),
+            node_rvalue(c, ok),
+            node_integer_new(c, 0, type_basic(AstTypeInt), loc), loc);
+        uint32_t copy = assignment_build(c, 0, expected_lvalue,
+                                         node_rvalue(c, expected), loc);
+        id_list_append(&body, statement_new(c, AstNodeIf, loc, failed,
+                                            statement_new(c, AstNodeExpression,
+                                                          loc, copy, 0, 0),
+                                            0));
+        return atomic_wide_statement_expression_finish(
+            c, &body, type_basic(AstTypeBool), node_rvalue(c, ok), loc);
     }
     if (!result)
-        return cc::atomic_wide_statement_expression_finish(
-            c, &body, cc::node_at(c, call)->ty, call, loc);
-    cc::atomic_wide_statement_append(c, &body, call, loc);
-    return cc::atomic_wide_statement_expression_finish(
-        c, &body, cc::ast_type_unqualified(cc::type_unatomic(c, t)),
-        cc::node_rvalue(c, result), loc);
+        return atomic_wide_statement_expression_finish(
+            c, &body, node_at(c, call)->ty, call, loc);
+    atomic_wide_statement_append(c, &body, call, loc);
+    return atomic_wide_statement_expression_finish(
+        c, &body, ast_type_unqualified(type_unatomic(c, t)),
+        node_rvalue(c, result), loc);
 }
 
 } // namespace cc

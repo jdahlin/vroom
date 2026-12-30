@@ -106,77 +106,75 @@ static size_t return_stack_address_compound_literal_text(const char *t,
 }
 
 /* clang's -Wreturn-stack-address: the address of a local or parameter returned (addr: e's address is taken) */
-void return_stack_address_check(cc::Context *c, uint32_t e, bool addr)
+void return_stack_address_check(Context *c, uint32_t e, bool addr)
 {
     while (e) {
-        const cc::Node *x = cc::node_at(c, e);
+        const Node *x = node_at(c, e);
 
         switch (x->op) {
-        case cc::AstNodeCast:
-            if (x->aux == cc::AstCastArrayDecay) {
+        case AstNodeCast:
+            if (x->aux == AstCastArrayDecay) {
                 e = x->a, addr = true; /* an array's address */
                 continue;
             }
-            if (addr && x->aux != cc::AstCastNop)
+            if (addr && x->aux != AstCastNop)
                 return;
             e = x->a;
             continue;
-        case cc::AstNodeConditional:
+        case AstNodeConditional:
             if (x->b)
-                cc::return_stack_address_check(c, x->b, addr);
+                return_stack_address_check(c, x->b, addr);
             e = x->c;
             continue;
-        case cc::AstNodeAddress:
+        case AstNodeAddress:
             if (addr)
                 return;
             e = x->a, addr = true;
             continue;
-        case cc::AstNodeMember:
+        case AstNodeMember:
             if (!addr)
                 return;
             e = x->a; /* s.m: s's storage */
             continue;
-        case cc::AstNodeIndex:
+        case AstNodeIndex:
             if (!addr)
                 return;
             e = x->a, addr = false; /* x[i]: the address x is */
             continue;
-        case cc::AstNodeCompoundLiteral: {
-            const cc::Sym *y = &c->syms[x->b];
-            diag::Span r = cc::node_range(c, e);
+        case AstNodeCompoundLiteral: {
+            const Sym *y = &c->syms[x->b];
+            diag::Span r = node_range(c, e);
             size_t len = 0;
             const char *t = nullptr;
             std::array<char, 256> buf;
             size_t k = 0;
 
-            if (!addr || !x->b || y->depth == 0 ||
-                y->sc == cc::AstStorageStatic)
+            if (!addr || !x->b || y->depth == 0 || y->sc == AstStorageStatic)
                 return;
             t = pp::source_text(c->p, r.b, r.e, &len);
-            k = cc::return_stack_address_compound_literal_text(
-                t, len, buf.data(), sizeof buf);
-            cc::report_warning(c, "return-stack-address", true, nullptr, r.b,
-                               &r, 1, nullptr, 0,
-                               "address of stack memory associated with "
-                               "compound literal '%.*s' returned",
-                               static_cast<int>(k), buf.data());
+            k = return_stack_address_compound_literal_text(t, len, buf.data(),
+                                                           sizeof buf);
+            report_warning(c, "return-stack-address", true, nullptr, r.b, &r, 1,
+                           nullptr, 0,
+                           "address of stack memory associated with "
+                           "compound literal '%.*s' returned",
+                           static_cast<int>(k), buf.data());
             return;
         }
-        case cc::AstNodeVariable: {
-            const cc::Sym *y = &c->syms[x->a];
-            diag::Span r = cc::node_range(c, e);
+        case AstNodeVariable: {
+            const Sym *y = &c->syms[x->a];
+            diag::Span r = node_range(c, e);
 
-            if (!addr || y->kind != cc::AstSymbolVariable || y->depth == 0 ||
-                y->sc == cc::AstStorageStatic ||
-                y->sc == cc::AstStorageExtern ||
-                (y->flags & cc::AstSymbolFlagGlobal))
+            if (!addr || y->kind != AstSymbolVariable || y->depth == 0 ||
+                y->sc == AstStorageStatic || y->sc == AstStorageExtern ||
+                (y->flags & AstSymbolFlagGlobal))
                 return;
-            cc::report_warning(
+            report_warning(
                 c, "return-stack-address", true, nullptr, r.b, &r, 1, nullptr,
                 0, "address of stack memory associated with %s '%.*s' returned",
-                y->flags & cc::AstSymbolFlagParameter ? "parameter"
-                                                      : "local variable",
-                cc::identifier_length(y->name), cc::identifier_string(y->name));
+                y->flags & AstSymbolFlagParameter ? "parameter"
+                                                  : "local variable",
+                identifier_length(y->name), identifier_string(y->name));
             return;
         }
         default:

@@ -27,7 +27,7 @@ struct PsabiSite {
        function), the type that needs the feature and whether it is the
        result */
     uint32_t callee, type, result;
-    cc::PsabiSite *next;
+    PsabiSite *next;
 };
 /* -Wframe-larger-than=: a function's frame in bytes, and whether the code
    written has the function (one inlined everywhere is dropped again) */
@@ -40,7 +40,7 @@ struct FrameSize {
 struct FrameSite {
     uint32_t symbol, location;
     const char *name;
-    cc::FrameSite *next;
+    FrameSite *next;
 };
 /* the AST is its base, so first: the per-node tables stay in reach of a scaled
    load and of ldp */
@@ -71,10 +71,10 @@ struct Unit : Ast {
                               const char **name, uint32_t *line,
                               uint32_t *column){};
     void *describe_location_context{};
-    cc::PsabiSite *psabi_sites{};
-    cc::FrameSite *frame_sites{}; /* newest first */
+    PsabiSite *psabi_sites{};
+    FrameSite *frame_sites{}; /* newest first */
     /* per symbol, while code is generated; null without the option */
-    cc::FrameSize *frame_sizes{};
+    FrameSize *frame_sizes{};
     /* may_alias attributes parsed so far: the type does not keep the attribute, so a
        TU with one has no type-based aliasing (codegen/walk, walk_alias_class_t) */
     uint32_t may_alias_count{};
@@ -114,17 +114,16 @@ struct Value {
 #define AST_TYPE_KIND_OF(c, t) ((c)->types.ty[cc::ast_type_index(t)].kind)
 #define AST_NODE_OF(c, i) (&(c)->nodes[i])
 
-bool eval(cc::Unit *unit, uint32_t n, cc::Value *v);
-bool initializer_subobject_find(cc::Unit *unit, uint32_t n, uint32_t *init);
+bool eval(Unit *unit, uint32_t n, Value *v);
+bool initializer_subobject_find(Unit *unit, uint32_t n, uint32_t *init);
 /* Constant object representation, little-endian bytes plus a known-bit mask. */
-bool bit_cast_object_read(cc::Unit *unit, uint32_t n, uint64_t off,
-                          unsigned len, unsigned char *data,
-                          unsigned char *known);
-bool builtin_object_size(cc::Unit *unit, uint32_t pointer, unsigned mode,
+bool bit_cast_object_read(Unit *unit, uint32_t n, uint64_t off, unsigned len,
+                          unsigned char *data, unsigned char *known);
+bool builtin_object_size(Unit *unit, uint32_t pointer, unsigned mode,
                          I128 *size);
-bool cc_is_signed(cc::Unit *unit, cc::AstQualifiedType t);
+bool cc_is_signed(Unit *unit, AstQualifiedType t);
 /* t as clang spells it in diagnostics (a buffer in rotation) */
-const char *type_diagnostic_name(cc::Unit *unit, cc::AstQualifiedType t);
+const char *type_diagnostic_name(Unit *unit, AstQualifiedType t);
 /* Kinds for library builtins that the emitter treats specially. Other
  * builtins retain their normal call path. */
 enum {
@@ -144,10 +143,10 @@ const char *builtin_name_get(int64_t i);
 /* of all their names, in order: an id in an object means the same to a compiler with the same */
 uint64_t builtin_names_fingerprint();
 const char *builtin_library_signature(const char *name, int *clang_enc);
-uint32_t symbol_global_find(cc::Unit *unit, const char *s);
+uint32_t symbol_global_find(Unit *unit, const char *s);
 
 /* A declaration's target state overrides the translation-unit default. */
-inline X86Features x86_features_get(const cc::Unit *c, uint32_t fn)
+inline X86Features x86_features_get(const Unit *c, uint32_t fn)
 {
     if (fn && c->syms[fn].attrs && c->attr[c->syms[fn].attrs].x86_target)
         return c->attr[c->syms[fn].attrs].x86_features;
@@ -163,35 +162,35 @@ inline X86Features x86_features_get(const cc::Unit *c, uint32_t fn)
  * CC_FNABI_MS (Microsoft x64) or CC_FNABI_SYSV: the target's own unless ms_abi/sysv_abi said
  * otherwise (PLAN-win64.md WIN2).  Other targets: CC_FNABI_DEFAULT.
  */
-inline int func_abi(const cc::Unit *c, cc::AstQualifiedType t)
+inline int func_abi(const Unit *c, AstQualifiedType t)
 {
-    const cc::Ctype *f = &c->types.ty[cc::ast_type_index(t)];
+    const Ctype *f = &c->types.ty[ast_type_index(t)];
 
-    if (f->kind == cc::AstTypePointer)
-        f = &c->types.ty[cc::ast_type_index(f->base)];
+    if (f->kind == AstTypePointer)
+        f = &c->types.ty[ast_type_index(f->base)];
     if (!pp::target_is_x86_64(c->o->target))
-        return cc::CcFnabiDefault;
-    if (f->kind == cc::AstTypeFunction && f->ext)
+        return CcFnabiDefault;
+    if (f->kind == AstTypeFunction && f->ext)
         return f->ext;
     if (c->o->target == pp::PpWin64) {
-        return cc::CcFnabiMs;
+        return CcFnabiMs;
     }
-    return cc::CcFnabiSysv;
+    return CcFnabiSysv;
 }
 
 /* x86-64: a va_list operand of type t (the va_start/va_copy/va_end argument, or va_arg's) is the
    Microsoft one (a char *: Windows' __builtin_va_list, or __builtin_ms_va_list), not System V's */
-inline bool valist_is_ms(const cc::Unit *c, cc::AstQualifiedType t)
+inline bool valist_is_ms(const Unit *c, AstQualifiedType t)
 {
-    const cc::Ctype *p = &c->types.ty[cc::ast_type_index(t)];
+    const Ctype *p = &c->types.ty[ast_type_index(t)];
 
     if (!pp::target_is_x86_64(c->o->target))
         return false;
     if (p->kind ==
-        cc::AstTypeArray) /* (System V's struct __va_list_tag[1], not decayed) */
+        AstTypeArray) /* (System V's struct __va_list_tag[1], not decayed) */
         return false;
-    return p->kind == cc::AstTypePointer &&
-           c->types.ty[cc::ast_type_index(p->base)].kind != cc::AstTypeStruct;
+    return p->kind == AstTypePointer &&
+           c->types.ty[ast_type_index(p->base)].kind != AstTypeStruct;
 }
 
 } // namespace cc

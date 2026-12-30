@@ -17,7 +17,7 @@ namespace cc
 {
 
 /* after a parse error was reported: to the innermost recovery point, or out of the TU */
-void recovery_jump(cc::Context *c)
+void recovery_jump(Context *c)
 {
     if (c->rec)
         VLONGJMP(c->rec->jb, 1);
@@ -25,7 +25,7 @@ void recovery_jump(cc::Context *c)
 }
 
 /* clang's "expected ')'" with "to match this '('" at open */
-void recovery_expect_match_fail(cc::Context *c, int kind, uint32_t open)
+void recovery_expect_match_fail(Context *c, int kind, uint32_t open)
 {
     const char *cl = nullptr;
     if (kind == lex::LexTokenRightParen) {
@@ -45,26 +45,25 @@ void recovery_expect_match_fail(cc::Context *c, int kind, uint32_t open)
     }
 
     if (c->miss_loc !=
-        cc::tok(c)->loc) { /* nested ones missing at the same token: once */
-        c->miss_loc = cc::tok(c)->loc;
-        cc::report(c, "error",
-                   cc::tok(c)->kind == lex::LexTokenEof
-                       ? pp::main_file_end(c->p)
-                       : cc::tok(c)->loc,
-                   nullptr, 0, nullptr, 0, "expected '%s'", cl);
-        cc::report_note(c, open, "to match this '%s'", op);
+        tok(c)->loc) { /* nested ones missing at the same token: once */
+        c->miss_loc = tok(c)->loc;
+        report(c, "error",
+               tok(c)->kind == lex::LexTokenEof ? pp::main_file_end(c->p)
+                                                : tok(c)->loc,
+               nullptr, 0, nullptr, 0, "expected '%s'", cl);
+        report_note(c, open, "to match this '%s'", op);
     }
-    cc::recovery_skip_close(c, kind);
+    recovery_skip_close(c, kind);
 }
 
 /* clang's BalancedDelimiterTracker: on as if the closer were there, after skipping up
    to it (balanced, stopping before a ';' or a stray closer) */
-void recovery_skip_close(cc::Context *c, int kind)
+void recovery_skip_close(Context *c, int kind)
 {
     int k = 0, depth = 0;
 
-    for (;; cc::next(c)) {
-        k = cc::tok(c)->kind;
+    for (;; next(c)) {
+        k = tok(c)->kind;
         if (k == lex::LexTokenEof || (!depth && k == lex::LexTokenSemicolon))
             return;
         if (k == lex::LexTokenLeftParen || k == lex::LexTokenLeftSquare ||
@@ -76,7 +75,7 @@ void recovery_skip_close(cc::Context *c, int kind)
             if (depth--)
                 continue;
             if (k == kind)
-                cc::next(c);
+                next(c);
             return;
         }
     }
@@ -84,14 +83,14 @@ void recovery_skip_close(cc::Context *c, int kind)
 
 /* ---------------- delayed bugs (D2.1) ---------------- */
 
-void report_delayed_bug(cc::Context *c, uint32_t loc, const char *what)
+void report_delayed_bug(Context *c, uint32_t loc, const char *what)
 {
     if (!c->dbug)
         c->dbug = what, c->dbug_loc = loc;
 }
 
 /* at the end of the TU: a delayed bug with no error reported is vcc's bug */
-void report_delayed_bug_check(cc::Context *c)
+void report_delayed_bug_check(Context *c)
 {
     diag::Record *d = nullptr;
 
@@ -111,7 +110,7 @@ void report_delayed_bug_check(cc::Context *c)
 
 /* ---------------- parser recovery ---------------- */
 
-void recovery_save(cc::Context *c, cc::RecoveryPoint *r)
+void recovery_save(Context *c, RecoveryPoint *r)
 {
     r->prev = c->rec;
     r->depth = c->depth, r->ndops = c->ndops, r->ncase = c->cases.size(),
@@ -134,13 +133,13 @@ void recovery_save(cc::Context *c, cc::RecoveryPoint *r)
    or up to a '}' that closes the enclosing one (top: at file scope, past it) */
 /* blk: a block closed at nest 0 ends the skip (GCC); else it goes on to a ';' (clang's
    SkipUntil(r_brace, StopAtSemi), as for a member: "int f() { ... } int x;") */
-static void recovery_skip_nested(cc::Context *c, bool top, int nest, bool blk)
+static void recovery_skip_nested(Context *c, bool top, int nest, bool blk)
 {
     int par =
         0; /* braces; parentheses and brackets (a ';' in them is skipped, as clang's SkipUntil) */
 
     for (;;) {
-        switch (cc::tok(c)->kind) {
+        switch (tok(c)->kind) {
         case lex::LexTokenEof:
             return;
         case lex::LexTokenLeftParen:
@@ -153,7 +152,7 @@ static void recovery_skip_nested(cc::Context *c, bool top, int nest, bool blk)
             break;
         case lex::LexTokenSemicolon:
             if (!nest && !par) {
-                cc::next(c);
+                next(c);
                 return;
             }
             break;
@@ -163,38 +162,38 @@ static void recovery_skip_nested(cc::Context *c, bool top, int nest, bool blk)
         case lex::LexTokenRightBrace:
             if (!nest) {
                 if (top)
-                    cc::next(c);
+                    next(c);
                 return;
             }
             if (!--nest && blk) {
-                cc::next(c);
+                next(c);
                 return;
             }
             break;
         default:
             break;
         }
-        cc::next(c);
+        next(c);
     }
 }
 
-void recovery_skip_statement(cc::Context *c, bool top)
+void recovery_skip_statement(Context *c, bool top)
 {
-    cc::recovery_skip_nested(c, top, 0, true);
+    recovery_skip_nested(c, top, 0, true);
 }
-void recovery_skip_semicolon(cc::Context *c)
+void recovery_skip_semicolon(Context *c)
 {
-    cc::recovery_skip_nested(c, false, 0, false);
+    recovery_skip_nested(c, false, 0, false);
 }
 
 /* the rest of a for header: balanced, through a ')' that closes nothing (the header's,
    or a nested one's when the error was deeper), or up to a brace */
-static void recovery_skip_for_head(cc::Context *c)
+static void recovery_skip_for_head(Context *c)
 {
     int depth = 0;
 
-    for (;; cc::next(c)) {
-        int k = cc::tok(c)->kind;
+    for (;; next(c)) {
+        int k = tok(c)->kind;
 
         if (k == lex::LexTokenEof || k == lex::LexTokenLeftBrace ||
             k == lex::LexTokenRightBrace)
@@ -204,7 +203,7 @@ static void recovery_skip_for_head(cc::Context *c)
         else if ((k == lex::LexTokenRightParen ||
                   k == lex::LexTokenRightSquare) &&
                  !depth--) {
-            cc::next(c);
+            next(c);
             return;
         }
     }
@@ -212,7 +211,7 @@ static void recovery_skip_for_head(cc::Context *c)
 
 /* the '}' an error stopped at closes nothing: it follows neither a statement (';',
    '}'), a '{', a ',' nor a label ("abort (});", "if }(x)"); skipped like clang's SkipUntil */
-static bool recovery_is_stray_right_brace(cc::Context *c)
+static bool recovery_is_stray_right_brace(Context *c)
 {
     size_t n = 0;
     const char *s =
@@ -225,12 +224,12 @@ static bool recovery_is_stray_right_brace(cc::Context *c)
    skipped: through a ';' or a block ('{ ... }') it opened, or up to a '}' that closes
    the one r is in (CC_RECOVERY_TOP_LEVEL: at file scope that '}' is skipped too; CC_RECOVERY_FOR_HEAD: in a for
    header, through its ')': the body is parsed) */
-void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
+void recovery_restore(Context *c, RecoveryPoint *r, int mode)
 {
-    bool top = mode == cc::CcRecoveryTopLevel;
+    bool top = mode == CcRecoveryTopLevel;
 
     while (c->depth > r->depth)
-        cc::scope_close(c);
+        scope_close(c);
     c->ndops = r->ndops, c->cases.resize(r->ncase), c->case_base = r->case_base;
     c->dead = r->dead, c->fn = r->fn, c->constexpr_init = r->constexpr_init;
     c->in_loop = r->in_loop, c->in_switch = r->in_switch,
@@ -240,7 +239,7 @@ void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
     c->in_extension = r->in_extension;
     c->fp_state = r->fp_state, c->open_tags = r->open_tags;
     int open = 0;
-    if (cc::token_is(c, lex::LexTokenSemicolon)) {
+    if (token_is(c, lex::LexTokenSemicolon)) {
         open = 0;
     } else {
         open = c->ibr - r->ibr;
@@ -254,37 +253,37 @@ void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
     if (c->decl_name && c->decl_depth == c->depth && !c->in_struct) {
         /* clang: a declaration that failed after its name still declares it, invalid,
 		   so its uses say nothing more */
-        uint32_t s = cc::symbol_lookup(c, c->decl_name);
+        uint32_t s = symbol_lookup(c, c->decl_name);
 
         if (!s || c->syms[s].depth != c->depth) {
-            s = cc::symbol_new(c, cc::AstSymbolVariable, c->decl_name,
-                               cc::type_basic(cc::AstTypeInt), c->decl_loc);
-            c->syms[s].flags |= cc::AstSymbolFlagInvalid;
-            cc::report_delayed_bug(c, c->decl_loc,
-                                   "an invalid declaration without an error");
-            cc::symbol_bind(c, s);
+            s = symbol_new(c, AstSymbolVariable, c->decl_name,
+                           type_basic(AstTypeInt), c->decl_loc);
+            c->syms[s].flags |= AstSymbolFlagInvalid;
+            report_delayed_bug(c, c->decl_loc,
+                               "an invalid declaration without an error");
+            symbol_bind(c, s);
         }
     }
     c->decl_name = 0;
-    cc::declaration_cache_kill(c); /* no declaration snapshots after an error */
-    if (cc::tok(c)->loc ==
+    declaration_cache_kill(c); /* no declaration snapshots after an error */
+    if (tok(c)->loc ==
         r->again) { /* no progress since the last one: past this token */
-        if (cc::token_is(c, lex::LexTokenEof))
+        if (token_is(c, lex::LexTokenEof))
             longjmp(c->bail, 1);
-        cc::next(c);
+        next(c);
     }
-    if (mode == cc::CcRecoveryForHead)
-        cc::recovery_skip_for_head(c);
+    if (mode == CcRecoveryForHead)
+        recovery_skip_for_head(c);
     else {
-        if (cc::token_is(c, lex::LexTokenRightBrace) && !top &&
-            cc::recovery_is_stray_right_brace(c))
-            cc::next(c);
-        cc::recovery_skip_nested(c, top, open, true);
-        if (!top && cc::token_is_keyword(c, cc::KW_else))
-            cc::next(
+        if (token_is(c, lex::LexTokenRightBrace) && !top &&
+            recovery_is_stray_right_brace(c))
+            next(c);
+        recovery_skip_nested(c, top, open, true);
+        if (!top && token_is_keyword(c, KW_else))
+            next(
                 c); /* the skipped statement was an if (or its body): on with its else branch */
     }
-    r->again = cc::tok(c)->loc; /* where parsing resumes */
+    r->again = tok(c)->loc; /* where parsing resumes */
 }
 
 } // namespace cc

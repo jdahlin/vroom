@@ -30,7 +30,8 @@ module;
 
 export module cc;
 
-export extern "C++" {
+export extern "C++"
+{
 #include "frontend/cplusplus/c/cc.h"
 #include "frontend/cplusplus/c/unit.h"
 #include "frontend/cplusplus/c/ast-builder.h"

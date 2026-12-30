@@ -80,25 +80,25 @@ struct SnapshotArray {
 };
 
 struct Snapshot {
-    cc::Context state; /* the scalar state; pointers into the heap as offsets */
-    std::array<cc::SnapshotArray, cc::SnapshotArrayCount> arrays{};
+    Context state; /* the scalar state; pointers into the heap as offsets */
+    std::array<SnapshotArray, SnapshotArrayCount> arrays{};
 };
 
 struct SnapshotNode {
     const void *element;
     unsigned counter;
-    std::atomic<cc::SnapshotNode *> children;
-    cc::SnapshotNode *sibling;
-    cc::SnapshotNode *parent;
+    std::atomic<SnapshotNode *> children;
+    SnapshotNode *sibling;
+    SnapshotNode *parent;
     std::atomic<uint32_t> visits;
-    std::atomic<cc::Snapshot *> snapshot;
+    std::atomic<Snapshot *> snapshot;
 };
 
 struct SnapshotRoot;
 struct SnapshotRoot {
     uint64_t signature;
-    cc::SnapshotNode node;
-    cc::SnapshotRoot *next;
+    SnapshotNode node;
+    SnapshotRoot *next;
 };
 static std::atomic<SnapshotRoot *> snapshot_roots;
 
@@ -110,67 +110,67 @@ static std::atomic<uint64_t> snapshot_tokens_skipped;
 
 /* ---------------- the arrays of a cc ---------------- */
 
-static char *snapshot_array_base(const cc::Context *c, int k, size_t *n)
+static char *snapshot_array_base(const Context *c, int k, size_t *n)
 {
     switch (k) {
-    case cc::SnapshotArrayTypes:
-        *n = c->types.nty * sizeof(cc::Ctype);
+    case SnapshotArrayTypes:
+        *n = c->types.nty * sizeof(Ctype);
         return reinterpret_cast<char *>(c->types.ty);
-    case cc::SnapshotArrayParameters:
-        *n = c->types.nparams * sizeof(cc::AstQualifiedType);
+    case SnapshotArrayParameters:
+        *n = c->types.nparams * sizeof(AstQualifiedType);
         return reinterpret_cast<char *>(c->types.params);
-    case cc::SnapshotArrayTags:
-        *n = c->types.ntag * sizeof(cc::Tag);
+    case SnapshotArrayTags:
+        *n = c->types.ntag * sizeof(Tag);
         return reinterpret_cast<char *>(c->types.tags);
-    case cc::SnapshotArraySymbols:
-        *n = c->nsym * sizeof(cc::Sym);
+    case SnapshotArraySymbols:
+        *n = c->nsym * sizeof(Sym);
         return reinterpret_cast<char *>(c->syms);
-    case cc::SnapshotArrayNodes:
-        *n = c->nnode * sizeof(cc::Node);
+    case SnapshotArrayNodes:
+        *n = c->nnode * sizeof(Node);
         return reinterpret_cast<char *>(c->nodes);
-    case cc::SnapshotArrayLists:
+    case SnapshotArrayLists:
         *n = c->nlist * sizeof(uint32_t);
         return reinterpret_cast<char *>(c->lists);
-    case cc::SnapshotArrayIntegerPool:
+    case SnapshotArrayIntegerPool:
         *n = c->nipool * sizeof(I128);
         return reinterpret_cast<char *>(c->ipool);
-    case cc::SnapshotArrayFloatPool:
+    case SnapshotArrayFloatPool:
         *n = c->nfpool * sizeof(double);
         return reinterpret_cast<char *>(c->fpool);
-    case cc::SnapshotArrayStrings:
+    case SnapshotArrayStrings:
         *n = c->nstr * sizeof(Cstr);
         return reinterpret_cast<char *>(c->strs);
-    case cc::SnapshotArrayLabels:
+    case SnapshotArrayLabels:
         *n = c->nlabel * sizeof(Label);
         return reinterpret_cast<char *>(c->labels);
-    case cc::SnapshotArrayAttributes:
+    case SnapshotArrayAttributes:
         *n = c->nattr * sizeof(Attrs);
         return reinterpret_cast<char *>(c->attr);
-    case cc::SnapshotArrayAsmStatements:
+    case SnapshotArrayAsmStatements:
         *n = c->nasm * sizeof(AstAsmStatement);
         return reinterpret_cast<char *>(c->asms);
-    case cc::SnapshotArrayScopeStack:
+    case SnapshotArrayScopeStack:
         *n = c->nsstack * sizeof(uint32_t);
         return reinterpret_cast<char *>(c->sstack);
-    case cc::SnapshotArrayTopLevel:
+    case SnapshotArrayTopLevel:
         *n = c->ntoplevel * sizeof(uint32_t);
         return reinterpret_cast<char *>(c->toplevel);
-    case cc::SnapshotArrayTopLevelAsm:
+    case SnapshotArrayTopLevelAsm:
         *n = c->ntlasm * sizeof(uint32_t);
         return reinterpret_cast<char *>(c->tlasm);
-    case cc::SnapshotArraySpans:
+    case SnapshotArraySpans:
         *n = c->nnode * sizeof(diag::Span);
         return reinterpret_cast<char *>(c->span);
-    case cc::SnapshotArrayLazyTypes:
-        *n = c->nlzt * sizeof(cc::LazyToken);
+    case SnapshotArrayLazyTypes:
+        *n = c->nlzt * sizeof(LazyToken);
         return reinterpret_cast<char *>(c->lzt);
-    case cc::SnapshotArrayLazyFunctions:
-        *n = c->nlzf * sizeof(cc::LazyFunction);
+    case SnapshotArrayLazyFunctions:
+        *n = c->nlzf * sizeof(LazyFunction);
         return reinterpret_cast<char *>(c->lzf);
-    case cc::SnapshotArrayLazySymbols:
+    case SnapshotArrayLazySymbols:
         *n = c->nlzs;
         return c->lzs;
-    case cc::SnapshotArrayParentheses:
+    case SnapshotArrayParentheses:
         *n = c->nnode * sizeof(*c->paren);
         return reinterpret_cast<char *>(c->paren);
     default:
@@ -189,7 +189,7 @@ struct SnapshotCoder {
     bool failed;
 };
 
-static void *snapshot_pointer_encode(cc::SnapshotCoder *k, const void *p)
+static void *snapshot_pointer_encode(SnapshotCoder *k, const void *p)
 {
     if (!p)
         return nullptr;
@@ -202,7 +202,7 @@ static void *snapshot_pointer_encode(cc::SnapshotCoder *k, const void *p)
         static_cast<uintptr_t>(static_cast<const char *>(p) - k->heap) + 1);
 }
 
-static void *snapshot_pointer_decode(const cc::SnapshotCoder *k, const void *p)
+static void *snapshot_pointer_decode(const SnapshotCoder *k, const void *p)
 {
     if (p) {
         return k->target_heap + (reinterpret_cast<uintptr_t>(p) - 1);
@@ -210,8 +210,7 @@ static void *snapshot_pointer_decode(const cc::SnapshotCoder *k, const void *p)
     return nullptr;
 }
 
-static inline uint32_t snapshot_location_encode(cc::SnapshotCoder *k,
-                                                uint32_t l)
+static inline uint32_t snapshot_location_encode(SnapshotCoder *k, uint32_t l)
 {
     if (l < k->location_base)
         return l;
@@ -220,7 +219,7 @@ static inline uint32_t snapshot_location_encode(cc::SnapshotCoder *k,
     return CC_SNAPSHOT_LOCATION_RELATIVE + (l - k->location_base);
 }
 
-static inline uint32_t snapshot_location_decode(const cc::SnapshotCoder *k,
+static inline uint32_t snapshot_location_decode(const SnapshotCoder *k,
                                                 uint32_t l)
 {
     if (l >= CC_SNAPSHOT_LOCATION_RELATIVE) {
@@ -274,13 +273,13 @@ static inline uint32_t snapshot_location_decode(const cc::SnapshotCoder *k,
     } while (0)
 
 /* the pointer fields of the arrays (in place) */
-static void snapshot_pointers_translate(cc::SnapshotCoder *k, char **img,
-                                        const cc::Context *c, bool enc)
+static void snapshot_pointers_translate(SnapshotCoder *k, char **img,
+                                        const Context *c, bool enc)
 {
-    auto *tg = reinterpret_cast<cc::Tag *>(img[cc::SnapshotArrayTags]);
-    Cstr *st = reinterpret_cast<Cstr *>(img[cc::SnapshotArrayStrings]);
-    auto *as = reinterpret_cast<AstAsmStatement *>(
-        img[cc::SnapshotArrayAsmStatements]);
+    auto *tg = reinterpret_cast<Tag *>(img[SnapshotArrayTags]);
+    Cstr *st = reinterpret_cast<Cstr *>(img[SnapshotArrayStrings]);
+    auto *as =
+        reinterpret_cast<AstAsmStatement *>(img[SnapshotArrayAsmStatements]);
 
 #define P(x)                                                                   \
     ((x) = (std::remove_reference_t<                                           \
@@ -299,14 +298,13 @@ static void snapshot_pointers_translate(cc::SnapshotCoder *k, char **img,
 }
 
 /* the scalar state's heap pointers (in place) */
-static void snapshot_state_translate(cc::SnapshotCoder *k, cc::Context *s,
-                                     bool enc)
+static void snapshot_state_translate(SnapshotCoder *k, Context *s, bool enc)
 {
 #define P(x)                                                                   \
     ((x) = (std::remove_reference_t<                                           \
             decltype(x)>)(enc ? cc::snapshot_pointer_encode(k, (x))            \
                               : cc::snapshot_pointer_decode(k, (x))))
-    cc::HeapTableAllocator heap{nullptr};
+    HeapTableAllocator heap{nullptr};
     if (!enc)
         heap.context = s;
     auto translated = [&]<typename Slot>(Slot *slots) {
@@ -330,10 +328,10 @@ static void snapshot_state_translate(cc::SnapshotCoder *k, cc::Context *s,
 
 static bool snapshot_memory_reserve(size_t n)
 {
-    uint64_t m = std::atomic_fetch_add_explicit(&cc::snapshot_memory_used, n,
+    uint64_t m = std::atomic_fetch_add_explicit(&snapshot_memory_used, n,
                                                 std::memory_order_relaxed);
 
-    return m + n <= std::atomic_load_explicit(&cc::snapshot_memory_limit,
+    return m + n <= std::atomic_load_explicit(&snapshot_memory_limit,
                                               std::memory_order_relaxed);
 }
 
@@ -347,10 +345,10 @@ static void *snapshot_allocate(size_t n)
     return p;
 }
 
-static const cc::Snapshot *snapshot_ancestor_find(const cc::SnapshotNode *n)
+static const Snapshot *snapshot_ancestor_find(const SnapshotNode *n)
 {
     for (n = n->parent; n; n = n->parent) {
-        const cc::Snapshot *s =
+        const Snapshot *s =
             std::atomic_load_explicit(&n->snapshot, std::memory_order_acquire);
 
         if (s)
@@ -362,58 +360,56 @@ static const cc::Snapshot *snapshot_ancestor_find(const cc::SnapshotNode *n)
 static thread_local char *snapshot_image_buffer;
 static thread_local size_t snapshot_image_capacity;
 
-static cc::Snapshot *snapshot_take(const cc::Context *c,
-                                   const cc::SnapshotNode *n, uint32_t base)
+static Snapshot *snapshot_take(const Context *c, const SnapshotNode *n,
+                               uint32_t base)
 {
-    const cc::Snapshot *par = cc::snapshot_ancestor_find(n);
-    size_t sz[cc::SnapshotArrayCount], tot = 0, off[cc::SnapshotArrayCount];
-    std::array<char *, cc::SnapshotArrayCount> img{};
-    cc::SnapshotCoder k = {.heap = c->heap,
-                           .heap_size = static_cast<size_t>(c->hp - c->heap),
-                           .target_heap = nullptr,
-                           .location_base = base,
-                           .failed = false};
-    cc::Snapshot *s = nullptr;
+    const Snapshot *par = snapshot_ancestor_find(n);
+    size_t sz[SnapshotArrayCount], tot = 0, off[SnapshotArrayCount];
+    std::array<char *, SnapshotArrayCount> img{};
+    SnapshotCoder k = {.heap = c->heap,
+                       .heap_size = static_cast<size_t>(c->hp - c->heap),
+                       .target_heap = nullptr,
+                       .location_base = base,
+                       .failed = false};
+    Snapshot *s = nullptr;
 
-    for (int a = 0; a < cc::SnapshotArrayCount; a++) {
-        cc::snapshot_array_base(c, a, &sz[a]);
+    for (int a = 0; a < SnapshotArrayCount; a++) {
+        snapshot_array_base(c, a, &sz[a]);
         off[a] = tot;
         tot += (sz[a] + 15) & ~static_cast<size_t>(15);
     }
-    if (tot > cc::snapshot_image_capacity) {
-        if (cc::snapshot_image_buffer)
-            port::memory_unmap(cc::snapshot_image_buffer,
-                               cc::snapshot_image_capacity);
-        cc::snapshot_image_capacity = (tot + (static_cast<size_t>(1) << 24)) &
-                                      ~((static_cast<size_t>(1) << 24) - 1);
-        cc::snapshot_image_buffer =
-            static_cast<char *>(port::memory_map(cc::snapshot_image_capacity));
-        if (cc::snapshot_image_buffer == nullptr) {
-            cc::snapshot_image_buffer = nullptr,
-            cc::snapshot_image_capacity = 0;
+    if (tot > snapshot_image_capacity) {
+        if (snapshot_image_buffer)
+            port::memory_unmap(snapshot_image_buffer, snapshot_image_capacity);
+        snapshot_image_capacity = (tot + (static_cast<size_t>(1) << 24)) &
+                                  ~((static_cast<size_t>(1) << 24) - 1);
+        snapshot_image_buffer =
+            static_cast<char *>(port::memory_map(snapshot_image_capacity));
+        if (snapshot_image_buffer == nullptr) {
+            snapshot_image_buffer = nullptr, snapshot_image_capacity = 0;
             return nullptr;
         }
     }
     /* (ASan: the heap is copied whole, with what was released in it) */
-    common::asan_unpoison(c->heap, sz[cc::SnapshotArrayHeap]);
-    for (int a = 0; a < cc::SnapshotArrayCount; a++) {
+    common::asan_unpoison(c->heap, sz[SnapshotArrayHeap]);
+    for (int a = 0; a < SnapshotArrayCount; a++) {
         size_t m = 0;
 
         img[static_cast<size_t>(a)] =
-            cc::snapshot_image_buffer + off[static_cast<size_t>(a)];
-        memcpy(img[static_cast<size_t>(a)], cc::snapshot_array_base(c, a, &m),
+            snapshot_image_buffer + off[static_cast<size_t>(a)];
+        memcpy(img[static_cast<size_t>(a)], snapshot_array_base(c, a, &m),
                sz[static_cast<size_t>(a)]);
     }
-    cc::snapshot_pointers_translate(&k, img.data(), c, true);
+    snapshot_pointers_translate(&k, img.data(), c, true);
 #define ENC(l) cc::snapshot_location_encode(&k, (l))
     CC_SNAPSHOT_LOCATIONS(img, c, ENC);
 #undef ENC
     if (k.failed)
         return nullptr;
-    s = static_cast<cc::Snapshot *>(cc::snapshot_allocate(sizeof(*s)));
+    s = static_cast<Snapshot *>(snapshot_allocate(sizeof(*s)));
     s->state = *c;
-    cc::snapshot_state_translate(&k, &s->state, true);
-    s->state.previous.loc = cc::snapshot_location_encode(&k, c->previous.loc);
+    snapshot_state_translate(&k, &s->state, true);
+    s->state.previous.loc = snapshot_location_encode(&k, c->previous.loc);
     if (k.failed) {
         free(s);
         return nullptr;
@@ -421,7 +417,7 @@ static cc::Snapshot *snapshot_take(const cc::Context *c,
     {
         size_t own = sizeof(*s);
 
-        for (int a = 0; a < cc::SnapshotArrayCount; a++) {
+        for (int a = 0; a < SnapshotArrayCount; a++) {
             size_t np =
                 (sz[a] + CC_SNAPSHOT_PAGE_SIZE - 1) / CC_SNAPSHOT_PAGE_SIZE;
 
@@ -429,7 +425,7 @@ static cc::Snapshot *snapshot_take(const cc::Context *c,
                 sz[static_cast<size_t>(a)];
             s->arrays[static_cast<size_t>(a)].pages =
                 static_cast<const char **>(
-                    cc::snapshot_allocate((np ? np : 1) * sizeof(char *)));
+                    snapshot_allocate((np ? np : 1) * sizeof(char *)));
             own += np * sizeof(char *);
             for (size_t i = 0; i < np; i++) {
                 size_t len =
@@ -450,38 +446,37 @@ static cc::Snapshot *snapshot_take(const cc::Context *c,
                     continue;
                 }
                 pg = static_cast<char *>(
-                    cc::snapshot_allocate(CC_SNAPSHOT_PAGE_SIZE));
+                    snapshot_allocate(CC_SNAPSHOT_PAGE_SIZE));
                 memcpy(pg, src, len);
                 s->arrays[static_cast<size_t>(a)].pages[i] = pg;
                 own += CC_SNAPSHOT_PAGE_SIZE;
             }
         }
-        if (!cc::snapshot_memory_reserve(own))
+        if (!snapshot_memory_reserve(own))
             return s; /* (published anyway: the cap stops the next ones) */
     }
     return s;
 }
 
-static void snapshot_restore(cc::Context *c, const cc::Snapshot *s,
-                             uint32_t base)
+static void snapshot_restore(Context *c, const Snapshot *s, uint32_t base)
 {
-    cc::Context keep = *c;
-    cc::SnapshotCoder k = {.heap = nullptr,
-                           .heap_size = 0,
-                           .target_heap = c->heap,
-                           .location_base = base,
-                           .failed = false};
-    std::array<char *, cc::SnapshotArrayCount> img{};
+    Context keep = *c;
+    SnapshotCoder k = {.heap = nullptr,
+                       .heap_size = 0,
+                       .target_heap = c->heap,
+                       .location_base = base,
+                       .failed = false};
+    std::array<char *, SnapshotArrayCount> img{};
 
     /* ASan: the heap past this TU's first allocations is poisoned */
-    common::asan_unpoison(c->heap, s->arrays[cc::SnapshotArrayHeap].bytes);
-    for (int a = 0; a < cc::SnapshotArrayCount; a++) {
+    common::asan_unpoison(c->heap, s->arrays[SnapshotArrayHeap].bytes);
+    for (int a = 0; a < SnapshotArrayCount; a++) {
         size_t n = 0;
         char *to = nullptr;
-        if (a == cc::SnapshotArrayHeap) {
+        if (a == SnapshotArrayHeap) {
             to = c->heap;
         } else {
-            to = cc::snapshot_array_base(c, a, &n);
+            to = snapshot_array_base(c, a, &n);
         }
 
         for (size_t i = 0; i * CC_SNAPSHOT_PAGE_SIZE <
@@ -520,7 +515,7 @@ static void snapshot_restore(cc::Context *c, const cc::Snapshot *s,
     /* malloc'd and per TU: the snapshot's would be shared (and realloc'ed) by every TU restoring it */
     c->cases = keep.cases, c->case_base = keep.case_base;
     c->heap = keep.heap, c->hend = keep.hend, c->ptrc = keep.ptrc;
-    c->hp = c->heap + s->arrays[cc::SnapshotArrayHeap].bytes;
+    c->hp = c->heap + s->arrays[SnapshotArrayHeap].bytes;
 #if VCC_ASAN
     /* (the snapshot's own heap_poisoned came with the state) */
     if ((size_t)(c->hend - c->hp) > VASAN_WINDOW)
@@ -535,7 +530,7 @@ static void snapshot_restore(cc::Context *c, const cc::Snapshot *s,
     /* (a list in the recording TU's heap, not translated: -Wpsabi reports a
        prefix definition's result at its name) */
     c->psabi_sites = keep.psabi_sites;
-    const cc::HeapTableAllocator heap{c};
+    const HeapTableAllocator heap{c};
     c->psabi_calls = decltype(c->psabi_calls)(heap);
     c->prototype_tags = decltype(c->prototype_tags)(heap);
     c->psabi_calls_seen = nullptr;
@@ -543,53 +538,53 @@ static void snapshot_restore(cc::Context *c, const cc::Snapshot *s,
     c->ndops = keep.ndops; /* (scratch in this TU's heap) */
     c->next_n = 0,
     c->ext_off = -1; /* (ext_on's caches: the snapshot TU's options and pp) */
-    cc::snapshot_state_translate(&k, c, false);
-    c->previous.loc = cc::snapshot_location_decode(&k, s->state.previous.loc);
+    snapshot_state_translate(&k, c, false);
+    c->previous.loc = snapshot_location_decode(&k, s->state.previous.loc);
 #define DEC(l) cc::snapshot_location_decode(&k, (l))
     CC_SNAPSHOT_LOCATIONS(img, c,
                           DEC); /* (first: the tags' f is still coded) */
 #undef DEC
-    cc::snapshot_pointers_translate(&k, img.data(), c, false);
-    cc::replay_restored(c);
+    snapshot_pointers_translate(&k, img.data(), c, false);
+    replay_restored(c);
 }
 
 /* ---------------- the trie ---------------- */
 
 /* every option before outfd can change what a header parses to (cc.h), so all
    of them key the trie, plus emit (code generation keeps more per decl) */
-static uint64_t snapshot_options_signature(const cc::Options *o)
+static uint64_t snapshot_options_signature(const Options *o)
 {
     return common::hash_combine(
-        common::hash_fnv1a(static_cast<const cc::ParseOptions *>(o),
-                           sizeof(cc::ParseOptions)),
+        common::hash_fnv1a(static_cast<const ParseOptions *>(o),
+                           sizeof(ParseOptions)),
         static_cast<uint64_t>(o->emit));
 }
 
-static cc::SnapshotNode *snapshot_root_get(uint64_t sig)
+static SnapshotNode *snapshot_root_get(uint64_t sig)
 {
-    cc::SnapshotRoot *r = nullptr, *h = nullptr;
+    SnapshotRoot *r = nullptr, *h = nullptr;
 
     for (;;) {
-        h = std::atomic_load_explicit(&cc::snapshot_roots,
+        h = std::atomic_load_explicit(&snapshot_roots,
                                       std::memory_order_acquire);
         for (r = h; r; r = r->next)
             if (r->signature == sig)
                 return &r->node;
-        r = static_cast<cc::SnapshotRoot *>(calloc(1, sizeof(*r)));
+        r = static_cast<SnapshotRoot *>(calloc(1, sizeof(*r)));
         r->signature = sig;
         r->next = h;
         if (std::atomic_compare_exchange_strong_explicit(
-                &cc::snapshot_roots, &h, r, std::memory_order_acq_rel,
+                &snapshot_roots, &h, r, std::memory_order_acq_rel,
                 std::memory_order_acquire))
             return &r->node;
         free(r);
     }
 }
 
-static cc::SnapshotNode *snapshot_node_child(cc::SnapshotNode *n, const void *e,
-                                             unsigned ctr, bool make)
+static SnapshotNode *snapshot_node_child(SnapshotNode *n, const void *e,
+                                         unsigned ctr, bool make)
 {
-    cc::SnapshotNode *h = nullptr, *x = nullptr;
+    SnapshotNode *h = nullptr, *x = nullptr;
 
     for (;;) {
         h = std::atomic_load_explicit(&n->children, std::memory_order_acquire);
@@ -598,7 +593,7 @@ static cc::SnapshotNode *snapshot_node_child(cc::SnapshotNode *n, const void *e,
                 return x;
         if (!make)
             return nullptr;
-        x = static_cast<cc::SnapshotNode *>(calloc(1, sizeof(*x)));
+        x = static_cast<SnapshotNode *>(calloc(1, sizeof(*x)));
         x->element = e;
         x->counter = ctr;
         x->parent = n;
@@ -617,65 +612,65 @@ static void snapshot_environment_read()
 {
     const char *m = getenv("VCC_DC_MAX_MB");
 
-    std::atomic_store(&cc::snapshot_memory_limit,
+    std::atomic_store(&snapshot_memory_limit,
                       static_cast<uint64_t>(m ? atoll(m) : 256) << 20);
-    cc::snapshot_disabled = getenv("VCC_NODC") != nullptr;
+    snapshot_disabled = getenv("VCC_NODC") != nullptr;
 }
 
-void declaration_cache_begin(cc::Context *c)
+void declaration_cache_begin(Context *c)
 {
     static port::Once once = PORT_ONCE_INIT;
 
     port::once(
         &once,
-        cc::snapshot_environment_read); /* worker threads race to the first TU */
+        snapshot_environment_read); /* worker threads race to the first TU */
     c->dc = nullptr;
-    if (cc::snapshot_disabled)
+    if (snapshot_disabled)
         return;
-    c->dc = static_cast<cc::DeclarationCacheState *>(
-        calloc(1, sizeof(cc::DeclarationCacheState)));
-    c->dc->node = cc::snapshot_root_get(cc::snapshot_options_signature(c->o));
+    c->dc = static_cast<DeclarationCacheState *>(
+        calloc(1, sizeof(DeclarationCacheState)));
+    c->dc->node = snapshot_root_get(snapshot_options_signature(c->o));
 }
 
-void declaration_cache_end(cc::Context *c)
+void declaration_cache_end(Context *c)
 {
     if (c->dc)
-        std::atomic_fetch_add_explicit(&cc::snapshot_tokens_skipped,
+        std::atomic_fetch_add_explicit(&snapshot_tokens_skipped,
                                        pp::skipped_token_count(c->p),
                                        std::memory_order_relaxed);
     free(c->dc);
     c->dc = nullptr;
 }
 
-void declaration_cache_materialize(cc::Context *c)
+void declaration_cache_materialize(Context *c)
 {
-    cc::DeclarationCacheState *d = c->dc;
-    const cc::Snapshot *s = std::atomic_load_explicit(
-        &d->target->snapshot, std::memory_order_acquire);
+    DeclarationCacheState *d = c->dc;
+    const Snapshot *s = std::atomic_load_explicit(&d->target->snapshot,
+                                                  std::memory_order_acquire);
 
     d->stale = false;
-    cc::snapshot_restore(c, s, d->location_base);
-    std::atomic_fetch_add_explicit(&cc::snapshot_restore_count, 1,
+    snapshot_restore(c, s, d->location_base);
+    std::atomic_fetch_add_explicit(&snapshot_restore_count, 1,
                                    std::memory_order_relaxed);
 }
 
-static void snapshot_mark_dead(cc::Context *c)
+static void snapshot_mark_dead(Context *c)
 {
     if (c->dc->stale)
-        cc::declaration_cache_materialize(c);
+        declaration_cache_materialize(c);
     c->dc->dead = true;
 }
 
 /* no snapshot from here on: state the snapshots do not hold (#pragma weak) */
-void declaration_cache_kill(cc::Context *c)
+void declaration_cache_kill(Context *c)
 {
     if (c->dc && !c->dc->dead)
-        cc::snapshot_mark_dead(c);
+        snapshot_mark_dead(c);
 }
 
-void declaration_cache_boundary_slow(cc::Context *c)
+void declaration_cache_boundary_slow(Context *c)
 {
-    cc::DeclarationCacheState *d = c->dc;
+    DeclarationCacheState *d = c->dc;
 
     for (;;) {
         uint32_t n = 0;
@@ -683,7 +678,7 @@ void declaration_cache_boundary_slow(cc::Context *c)
         uint64_t n_value = pp::token_count(c->p);
 
         if (!ev || c->ntk != 1) {
-            cc::snapshot_mark_dead(c);
+            snapshot_mark_dead(c);
             return;
         }
         for (; d->events < n; d->events++) {
@@ -691,7 +686,7 @@ void declaration_cache_boundary_slow(cc::Context *c)
 
             if (!topev->end) {
                 if (d->is_open || topev->pos != d->position) {
-                    cc::snapshot_mark_dead(c);
+                    snapshot_mark_dead(c);
                     return;
                 }
                 if (!d->node->parent)
@@ -702,13 +697,13 @@ void declaration_cache_boundary_slow(cc::Context *c)
             }
             /* a region ended: right before tk[0], or the chain is over */
             if (!d->is_open || !topev->e || topev->pos + 1 != n_value) {
-                cc::snapshot_mark_dead(c);
+                snapshot_mark_dead(c);
                 return;
             }
             d->is_open = false;
             d->position = topev->pos;
-            d->node = cc::snapshot_node_child(d->node, topev->e,
-                                              d->open_event.ctr, true);
+            d->node =
+                snapshot_node_child(d->node, topev->e, d->open_event.ctr, true);
             std::atomic_fetch_add_explicit(&d->node->visits, 1,
                                            std::memory_order_relaxed);
             if (!d->stale && !c->dr_on &&
@@ -717,27 +712,26 @@ void declaration_cache_boundary_slow(cc::Context *c)
                 !std::atomic_load_explicit(&d->node->snapshot,
                                            std::memory_order_acquire) &&
                 !c->errors && !c->ndiag && !pp::error_count(c->p) &&
-                std::atomic_load_explicit(&cc::snapshot_memory_used,
+                std::atomic_load_explicit(&snapshot_memory_used,
                                           std::memory_order_relaxed) <
-                    std::atomic_load_explicit(&cc::snapshot_memory_limit,
+                    std::atomic_load_explicit(&snapshot_memory_limit,
                                               std::memory_order_relaxed)) {
-                cc::Snapshot *s = cc::snapshot_take(c, d->node,
-                                                    d->location_base),
-                             *z = nullptr;
+                Snapshot *s = snapshot_take(c, d->node, d->location_base),
+                         *z = nullptr;
 
                 if (s &&
                     std::atomic_compare_exchange_strong_explicit(
                         &d->node->snapshot, &z, s, std::memory_order_release,
                         std::memory_order_relaxed))
-                    std::atomic_fetch_add_explicit(&cc::snapshot_take_count, 1,
+                    std::atomic_fetch_add_explicit(&snapshot_take_count, 1,
                                                    std::memory_order_relaxed);
             }
         }
         /* tk[0] is the first token of a replayed region whose state is known: skip it */
         if (d->is_open && d->open_event.hit &&
             d->open_event.pos + 1 == n_value) {
-            cc::SnapshotNode *x = cc::snapshot_node_child(
-                d->node, d->open_event.e, d->open_event.ctr, false);
+            SnapshotNode *x = snapshot_node_child(d->node, d->open_event.e,
+                                                  d->open_event.ctr, false);
 
             if (x &&
                 std::atomic_load_explicit(&x->snapshot,
@@ -745,32 +739,31 @@ void declaration_cache_boundary_slow(cc::Context *c)
                 pp::top_region_skip(c->p)) {
                 d->stale = true;
                 d->target = x;
-                std::atomic_fetch_add_explicit(&cc::snapshot_region_count, 1,
+                std::atomic_fetch_add_explicit(&snapshot_region_count, 1,
                                                std::memory_order_relaxed);
-                cc::token_fetch_out_of_line(
+                token_fetch_out_of_line(
                     c, &c->tk[0]); /* (a pragma restores first) */
                 continue;
             }
         }
         if (d->stale)
-            cc::declaration_cache_materialize(c);
+            declaration_cache_materialize(c);
         return;
     }
 }
 
 void declaration_cache_statistics_format(char *buf, size_t n)
 {
-    snprintf(
-        buf, n,
-        "decl cache: %lu restores, %lu regions (%.1f M tokens) skipped, "
-        "%lu snapshots, %.1f MB",
-        std::atomic_load(&cc::snapshot_restore_count),
-        std::atomic_load(&cc::snapshot_region_count),
-        static_cast<double>(std::atomic_load(&cc::snapshot_tokens_skipped)) /
-            1e6,
-        std::atomic_load(&cc::snapshot_take_count),
-        static_cast<double>(std::atomic_load(&cc::snapshot_memory_used)) /
-            (1 << 20));
+    snprintf(buf, n,
+             "decl cache: %lu restores, %lu regions (%.1f M tokens) skipped, "
+             "%lu snapshots, %.1f MB",
+             std::atomic_load(&snapshot_restore_count),
+             std::atomic_load(&snapshot_region_count),
+             static_cast<double>(std::atomic_load(&snapshot_tokens_skipped)) /
+                 1e6,
+             std::atomic_load(&snapshot_take_count),
+             static_cast<double>(std::atomic_load(&snapshot_memory_used)) /
+                 (1 << 20));
 }
 
 } // namespace cc

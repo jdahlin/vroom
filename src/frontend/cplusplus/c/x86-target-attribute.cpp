@@ -16,14 +16,14 @@ namespace cc
 {
 
 /* Preserve effective function features; parse arch before feature overrides. */
-void x86_target_attribute_parse(cc::Context *c, Attrs *a, uint32_t str,
+void x86_target_attribute_parse(Context *c, Attrs *a, uint32_t str,
                                 uint32_t loc)
 {
-    if (!str || !cc::target_is_x86_64(c))
+    if (!str || !target_is_x86_64(c))
         return;
     const char *text = c->strs[str - 1].s;
     X86Features features = c->o->x86_features_set ? c->o->x86_raw
-                                                  : cc::x86_features_get(c, 0),
+                                                  : x86_features_get(c, 0),
                 disabled = c->o->x86_disabled;
     char *copy = strdup(text), *save = nullptr, *part = nullptr;
     bool valid = true;

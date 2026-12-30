@@ -16,10 +16,10 @@ namespace cc
 
 /* ---------------- nodes ---------------- */
 
-uint32_t node_new(cc::Context *c, int op, cc::AstQualifiedType ty, uint32_t loc)
+uint32_t node_new(Context *c, int op, AstQualifiedType ty, uint32_t loc)
 {
     uint32_t i = c->nnode++;
-    cc::Node *n = &c->nodes[i];
+    Node *n = &c->nodes[i];
 
     memset(n, 0, sizeof(*n));
     n->op = static_cast<uint8_t>(op);
@@ -29,60 +29,60 @@ uint32_t node_new(cc::Context *c, int op, cc::AstQualifiedType ty, uint32_t loc)
 }
 
 /* the character range of n for a diagnostic (implicit conversions: their operand's) */
-diag::Span node_range_bare(cc::Context *c, uint32_t n)
+diag::Span node_range_bare(Context *c, uint32_t n)
 {
-    while (n && !c->span[n].e && cc::node_at(c, n)->op == cc::AstNodeCast &&
-           cc::node_at(c, n)->a)
-        n = cc::node_at(c, n)->a;
+    while (n && !c->span[n].e && node_at(c, n)->op == AstNodeCast &&
+           node_at(c, n)->a)
+        n = node_at(c, n)->a;
     if (!n)
         return VCC_LITERAL(diag::Span, 0, 0);
     if (!c->span[n].e)
-        return VCC_LITERAL(diag::Span, cc::node_at(c, n)->loc,
-                           pp::token_end_find(c->p, cc::node_at(c, n)->loc));
+        return VCC_LITERAL(diag::Span, node_at(c, n)->loc,
+                           pp::token_end_find(c->p, node_at(c, n)->loc));
     return VCC_LITERAL(diag::Span, c->span[n].b,
                        pp::token_end_find(c->p, c->span[n].e));
 }
 
 /* ... with its outermost parentheses (clang's ParenExpr) */
-diag::Span node_range(cc::Context *c, uint32_t n)
+diag::Span node_range(Context *c, uint32_t n)
 {
     diag::Span r{};
 
-    while (n && !c->span[n].e && cc::node_at(c, n)->op == cc::AstNodeCast &&
-           cc::node_at(c, n)->a)
-        n = cc::node_at(c, n)->a;
-    r = cc::node_range_bare(c, n);
+    while (n && !c->span[n].e && node_at(c, n)->op == AstNodeCast &&
+           node_at(c, n)->a)
+        n = node_at(c, n)->a;
+    r = node_range_bare(c, n);
     if (n && (c->paren[n].l || c->paren[n].r)) {
-        uint32_t e = (c->span[n].e ? c->span[n].e : cc::node_at(c, n)->loc) +
-                     c->paren[n].r;
+        uint32_t e =
+            (c->span[n].e ? c->span[n].e : node_at(c, n)->loc) + c->paren[n].r;
 
         r.b -= c->paren[n].l, r.e = pp::token_end_find(c->p, e);
     }
     return r;
 }
 
-uint32_t node_new_operands(cc::Context *c, int op, cc::AstQualifiedType ty,
+uint32_t node_new_operands(Context *c, int op, AstQualifiedType ty,
                            uint32_t loc, uint32_t a, uint32_t b)
 {
-    uint32_t i = cc::node_new(c, op, ty, loc);
+    uint32_t i = node_new(c, op, ty, loc);
 
     c->nodes[i].a = a;
     c->nodes[i].b = b;
     return i;
 }
 
-void id_list_init(cc::Context *c, cc::IdList *v)
+void id_list_init(Context *c, IdList *v)
 {
-    *v = cc::IdList(common::InlineAllocator<64, cc::HeapTableAllocator>(
-        cc::HeapTableAllocator{c}));
+    *v = IdList(
+        common::InlineAllocator<64, HeapTableAllocator>(HeapTableAllocator{c}));
 }
 
-void id_list_append(cc::IdList *v, uint32_t x)
+void id_list_append(IdList *v, uint32_t x)
 {
     v->push_back(x);
 }
 
-uint32_t id_list_freeze(cc::Context *c, const cc::IdList *v)
+uint32_t id_list_freeze(Context *c, const IdList *v)
 {
     uint32_t at = c->nlist, *d = &c->lists[at];
 
@@ -94,12 +94,11 @@ uint32_t id_list_freeze(cc::Context *c, const cc::IdList *v)
     return at;
 }
 
-uint32_t node_integer_new(cc::Context *c, I128 v, cc::AstQualifiedType ty,
-                          uint32_t loc)
+uint32_t node_integer_new(Context *c, I128 v, AstQualifiedType ty, uint32_t loc)
 {
-    if (cc::type_is_bitint(c, ty))
-        return cc::bitint_node_new_integer(c, v, ty, loc);
-    uint32_t n = cc::node_new(c, cc::AstNodeNumber, ty, loc);
+    if (type_is_bitint(c, ty))
+        return bitint_node_new_integer(c, v, ty, loc);
+    uint32_t n = node_new(c, AstNodeNumber, ty, loc);
 
     c->ipool[c->nipool] = v;
     c->nodes[n].a = c->nipool++;
@@ -108,46 +107,44 @@ uint32_t node_integer_new(cc::Context *c, I128 v, cc::AstQualifiedType ty,
 
 /* stands in for an expression already diagnosed: operators on it say nothing more
    (clang's invalid expressions); an int 0 lvalue, so a constant and assignable */
-uint32_t node_error_new(cc::Context *c, uint32_t loc)
+uint32_t node_error_new(Context *c, uint32_t loc)
 {
-    uint32_t n =
-        cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc);
+    uint32_t n = node_integer_new(c, 0, type_basic(AstTypeInt), loc);
 
-    c->nodes[n].flags |= cc::AstNodeFlagError | cc::AstNodeFlagLvalue;
-    cc::report_delayed_bug(c, loc, "an error node without an error");
+    c->nodes[n].flags |= AstNodeFlagError | AstNodeFlagLvalue;
+    report_delayed_bug(c, loc, "an error node without an error");
     return n;
 }
 
-uint32_t node_float_new(cc::Context *c, double v, cc::AstQualifiedType ty,
-                        uint32_t loc)
+uint32_t node_float_new(Context *c, double v, AstQualifiedType ty, uint32_t loc)
 {
-    uint32_t n = cc::node_new(c, cc::AstNodeFloatNumber, ty, loc);
+    uint32_t n = node_new(c, AstNodeFloatNumber, ty, loc);
 
     c->fpool[c->nfpool] = v;
     c->nodes[n].a = c->nfpool++;
-    if (cc::type_is_float128(c, ty))
-        cc::float_pool_append_float128(c, common::softfloat_of_double(v));
+    if (type_is_float128(c, ty))
+        float_pool_append_float128(c, common::softfloat_of_double(v));
     return n;
 }
 
 /* a 16-byte long double constant from its bits */
-uint32_t node_float128_new(cc::Context *c, U128 q, cc::AstQualifiedType ty,
+uint32_t node_float128_new(Context *c, U128 q, AstQualifiedType ty,
                            uint32_t loc)
 {
-    uint32_t n = cc::node_new(c, cc::AstNodeFloatNumber, ty, loc);
+    uint32_t n = node_new(c, AstNodeFloatNumber, ty, loc);
 
     c->fpool[c->nfpool] = common::softfloat_to_double(q);
     c->nodes[n].a = c->nfpool++;
-    cc::float_pool_append_float128(c, q);
+    float_pool_append_float128(c, q);
     return n;
 }
 
-uint32_t node_binary_new(cc::Context *c, int op, cc::AstQualifiedType ty,
-                         uint32_t a, uint32_t b, uint32_t loc)
+uint32_t node_binary_new(Context *c, int op, AstQualifiedType ty, uint32_t a,
+                         uint32_t b, uint32_t loc)
 {
-    uint32_t r = cc::node_new_operands(c, cc::AstNodeBinary, ty, loc, a, b);
+    uint32_t r = node_new_operands(c, AstNodeBinary, ty, loc, a, b);
 
-    cc::node_at(c, r)->aux = static_cast<uint16_t>(op);
+    node_at(c, r)->aux = static_cast<uint16_t>(op);
     return r;
 }
 

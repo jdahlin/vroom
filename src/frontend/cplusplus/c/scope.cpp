@@ -16,42 +16,42 @@ namespace cc
 
 /* ---------------- scopes and symbols ---------------- */
 
-uint32_t *scope_slot(cc::Context *c, uint32_t **dir, uint32_t id)
+uint32_t *scope_slot(Context *c, uint32_t **dir, uint32_t id)
 {
     uint32_t **pg = &dir[id >> CC_DIRECTORY_BITS];
 
     if (!*pg) [[unlikely]] {
         *pg = static_cast<uint32_t *>(
-            cc::heap_allocate(c, CC_DIRECTORY_PAGE * sizeof(uint32_t)));
+            heap_allocate(c, CC_DIRECTORY_PAGE * sizeof(uint32_t)));
         memset(*pg, 0, CC_DIRECTORY_PAGE * sizeof(uint32_t));
     }
     return &(*pg)[id & (CC_DIRECTORY_PAGE - 1)];
 }
 
-void scope_open(cc::Context *c)
+void scope_open(Context *c)
 {
     if (c->depth >= 4095)
-        cc::report_fatal(c, cc::tok(c)->loc, "scopes nested too deeply");
+        report_fatal(c, tok(c)->loc, "scopes nested too deeply");
     c->smark[++c->depth] = c->nsstack;
 }
 
 /* the scope's bindings undone; chk: warn of its unused variables */
-static inline VALWAYS_INLINE void scope_pop(cc::Context *c, bool chk)
+static inline VALWAYS_INLINE void scope_pop(Context *c, bool chk)
 {
     uint32_t m = c->smark[c->depth];
 
     /* (clang: none after an uncompilable error in the function, DefaultError warnings aside) */
     if (chk && c->depth > 0 && c->nsstack > m &&
         static_cast<uint32_t>(c->errors - c->fnerr) <= c->nconv - c->fnconv)
-        cc::unused_variables_report(c, m);
+        unused_variables_report(c, m);
 
     while (c->nsstack > m) {
         uint32_t s = c->sstack[--c->nsstack];
-        cc::Sym *y = &c->syms[s];
+        Sym *y = &c->syms[s];
 
         /* (bind allocated the page) */
         uint32_t **selected = nullptr;
-        if (y->kind == cc::CcSymbolNamespaceTag) {
+        if (y->kind == CcSymbolNamespaceTag) {
             selected = c->tdir;
         } else {
             selected = c->odir;
@@ -62,30 +62,30 @@ static inline VALWAYS_INLINE void scope_pop(cc::Context *c, bool chk)
     c->depth--;
 }
 
-void scope_close(cc::Context *c)
+void scope_close(Context *c)
 {
-    cc::scope_pop(c, true);
+    scope_pop(c, true);
 }
 
 /* a prototype's scope: parameters and tags, nothing to warn of */
-void scope_close_prototype(cc::Context *c)
+void scope_close_prototype(Context *c)
 {
-    cc::scope_pop(c, false);
+    scope_pop(c, false);
 }
 
 /* Save bindings from the defining parameter list for its function body. */
-void scope_prototype_bindings_save(cc::Context *c, uint32_t s)
+void scope_prototype_bindings_save(Context *c, uint32_t s)
 {
     if (c->in_proto != 1)
         return;
     c->prototype_tags.push_back(s);
 }
 
-uint32_t symbol_new(cc::Context *c, int kind, uint32_t name,
-                    cc::AstQualifiedType ty, uint32_t loc)
+uint32_t symbol_new(Context *c, int kind, uint32_t name, AstQualifiedType ty,
+                    uint32_t loc)
 {
     uint32_t i = c->nsym++;
-    cc::Sym *s = &c->syms[i];
+    Sym *s = &c->syms[i];
 
     memset(s, 0, sizeof(*s));
     s->kind = static_cast<uint8_t>(kind);
@@ -97,20 +97,20 @@ uint32_t symbol_new(cc::Context *c, int kind, uint32_t name,
 }
 
 /* bind s in the current scope */
-void symbol_bind(cc::Context *c, uint32_t s)
+void symbol_bind(Context *c, uint32_t s)
 {
-    cc::Sym *y = &c->syms[s];
+    Sym *y = &c->syms[s];
     uint32_t *slot = nullptr;
 
     if (!y->name)
         return;
     uint32_t **selected = nullptr;
-    if (y->kind == cc::CcSymbolNamespaceTag) {
+    if (y->kind == CcSymbolNamespaceTag) {
         selected = c->tdir;
     } else {
         selected = c->odir;
     }
-    slot = cc::scope_slot(c, selected, y->name);
+    slot = scope_slot(c, selected, y->name);
     y->shadow = *slot;
     y->depth = c->depth;
     *slot = s;
@@ -118,7 +118,7 @@ void symbol_bind(cc::Context *c, uint32_t s)
 }
 
 /* in a lazy body (lazy.c): the file-scope binding visible at its definition */
-static VNOINLINE uint32_t lazy_body_visible_symbol(cc::Context *c, uint32_t s)
+static VNOINLINE uint32_t lazy_body_visible_symbol(Context *c, uint32_t s)
 {
     while (s >= c->lz_wm && c->syms[s].depth == 0)
         s = c->syms[s].shadow;
@@ -126,29 +126,29 @@ static VNOINLINE uint32_t lazy_body_visible_symbol(cc::Context *c, uint32_t s)
 }
 
 /* a lookup in a lazy body or while recording a region (frontend/cplusplus/c/replay.cpp) */
-static VNOINLINE uint32_t symbol_lookup_slow(cc::Context *c, int ns,
-                                             uint32_t id, uint32_t s)
+static VNOINLINE uint32_t symbol_lookup_slow(Context *c, int ns, uint32_t id,
+                                             uint32_t s)
 {
     if (c->dr_on)
-        cc::replay_symbol_read(c, ns, id, s);
+        replay_symbol_read(c, ns, id, s);
     if (c->lz_wm && s >= c->lz_wm) {
-        return cc::lazy_body_visible_symbol(c, s);
+        return lazy_body_visible_symbol(c, s);
     }
     return s;
 }
 
-uint32_t symbol_lookup(cc::Context *c, uint32_t id)
+uint32_t symbol_lookup(Context *c, uint32_t id)
 {
-    uint32_t s = cc::scope_get(c->odir, id);
+    uint32_t s = scope_get(c->odir, id);
 
-    return (c->lz_wm | c->dr_on) ? cc::symbol_lookup_slow(c, 0, id, s) : s;
+    return (c->lz_wm | c->dr_on) ? symbol_lookup_slow(c, 0, id, s) : s;
 }
 
-uint32_t tag_lookup(cc::Context *c, uint32_t id)
+uint32_t tag_lookup(Context *c, uint32_t id)
 {
-    uint32_t s = cc::scope_get(c->tdir, id);
+    uint32_t s = scope_get(c->tdir, id);
 
-    return (c->lz_wm | c->dr_on) ? cc::symbol_lookup_slow(c, 1, id, s) : s;
+    return (c->lz_wm | c->dr_on) ? symbol_lookup_slow(c, 1, id, s) : s;
 }
 
 /*
@@ -157,7 +157,7 @@ uint32_t tag_lookup(cc::Context *c, uint32_t id)
  * symbol numbers of a TU without it, and with them the code generator's local names, stay as they
  * were.  Windows declares it with __builtin_va_list (translation-unit.c).
  */
-VNOINLINE VCOLD bool ms_valist_typedef(cc::Context *c, uint32_t id)
+VNOINLINE VCOLD bool ms_valist_typedef(Context *c, uint32_t id)
 {
     uint32_t s = 0;
 
@@ -165,11 +165,11 @@ VNOINLINE VCOLD bool ms_valist_typedef(cc::Context *c, uint32_t id)
         memcmp(port::intern_ents[id].s, "__builtin_ms_va_list", 20))
         return false;
     if (c->dr_on) [[unlikely]]
-        cc::replay_pragma_log(
+        replay_pragma_log(
             c, 2); /* (a declaration-cache region does not replay this) */
-    s = cc::symbol_new(c, cc::AstSymbolTypedef, id,
-                       cc::type_pointer(c, cc::type_basic(cc::AstTypeChar)), 0);
-    cc::symbol_bind(c, s);
+    s = symbol_new(c, AstSymbolTypedef, id,
+                   type_pointer(c, type_basic(AstTypeChar)), 0);
+    symbol_bind(c, s);
     return true;
 }
 

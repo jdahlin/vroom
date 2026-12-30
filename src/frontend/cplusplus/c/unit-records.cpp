@@ -34,7 +34,7 @@ namespace
 
 template <class Stream> struct UnitRecords {
     Stream &stream;
-    cc::Context *c;
+    Context *c;
 
     /* n plain elements, from the unit's heap when read */
     template <class T> void array(T *&p, uint32_t &n)
@@ -42,7 +42,7 @@ template <class Stream> struct UnitRecords {
         if constexpr (Stream::is_reading) {
             n = stream.count(sizeof(T));
             const size_t size = size_t{n} * sizeof(T);
-            p = static_cast<T *>(cc::heap_allocate(c, size + 1));
+            p = static_cast<T *>(heap_allocate(c, size + 1));
             if (const char *bytes = stream.take(size))
                 memcpy(static_cast<void *>(p), bytes, size);
         } else {
@@ -90,7 +90,7 @@ template <class Stream> struct UnitRecords {
                 return;
             /* (interning reads up to 16 bytes behind a spelling) */
             auto *copy =
-                static_cast<char *>(cc::heap_allocate(c, size_t{length} + 24));
+                static_cast<char *>(heap_allocate(c, size_t{length} + 24));
             memset(copy, 0, size_t{length} + 24);
             memcpy(copy, spelling, length);
             id = port::intern_copy(copy, length);
@@ -130,7 +130,7 @@ template <class Stream> struct UnitRecords {
                debug_class, debug_owner, emit_owner);
     }
 
-    void record(cc::Field &field)
+    void record(Field &field)
     {
         auto &[name, ty, off, align, width, bitfield, invalid, debug_kind,
                debug_base, debug_type, loc, counted_by, tdef, depr] = field;
@@ -141,7 +141,7 @@ template <class Stream> struct UnitRecords {
         stream(tdef, depr);
     }
 
-    void record(cc::Tag &tag)
+    void record(Tag &tag)
     {
         auto &[name, loc, ty, flags, nfield, f, size, align, maxalign, ualign,
                typedef_name, enums, nenum, depr, debug_name, debug_scope,
@@ -154,8 +154,8 @@ template <class Stream> struct UnitRecords {
                debug_virtual_base_count, debug_children, debug_child_count);
         if constexpr (Stream::is_reading) {
             nfield = stream.count(1);
-            f = static_cast<cc::Field *>(
-                cc::heap_allocate(c, (size_t{nfield} + 1) * sizeof(cc::Field)));
+            f = static_cast<Field *>(
+                heap_allocate(c, (size_t{nfield} + 1) * sizeof(Field)));
         } else {
             stream(nfield);
         }
@@ -204,13 +204,13 @@ template <class Stream> struct UnitRecords {
         array(labels, nlabel);
     }
 
-    void record(const cc::RawData *&raw)
+    void record(const RawData *&raw)
     {
         uint8_t exists = raw != nullptr;
         stream(exists);
         if (!exists)
             return;
-        cc::RawData data{};
+        RawData data{};
         if constexpr (!Stream::is_reading)
             data = *raw;
         auto &[bytes, size, relocations, relocation_count, before] = data;
@@ -218,11 +218,11 @@ template <class Stream> struct UnitRecords {
         array(writable, size);
         bytes = writable;
         stream(before);
-        auto *relocation = const_cast<cc::RawRelocation *>(relocations);
+        auto *relocation = const_cast<RawRelocation *>(relocations);
         if constexpr (Stream::is_reading) {
             relocation_count = stream.count(1);
-            relocation = static_cast<cc::RawRelocation *>(cc::heap_allocate(
-                c, (size_t{relocation_count} + 1) * sizeof(cc::RawRelocation)));
+            relocation = static_cast<RawRelocation *>(heap_allocate(
+                c, (size_t{relocation_count} + 1) * sizeof(RawRelocation)));
             relocations = relocation;
         } else {
             stream(relocation_count);
@@ -233,14 +233,14 @@ template <class Stream> struct UnitRecords {
             stream(offset, reference, addend, width, image_relative);
         }
         if constexpr (Stream::is_reading) {
-            auto *kept = static_cast<cc::RawData *>(
-                cc::heap_allocate(c, sizeof(cc::RawData)));
+            auto *kept =
+                static_cast<RawData *>(heap_allocate(c, sizeof(RawData)));
             *kept = data;
             raw = kept;
         }
     }
 
-    void record(cc::Sym &symbol)
+    void record(Sym &symbol)
     {
         auto &[name, loc, kind, sc, nref, flags, ty, align, val, body, asmname,
                attrs, shadow, depth, next, ovl, plb, ple, psyms, tdef, defloc,
@@ -257,7 +257,7 @@ template <class Stream> struct UnitRecords {
     void type_names()
     {
         for (uint32_t i = 0; i < c->types.nty && stream.ok; i++) {
-            if (c->types.ty[i].kind != cc::AstTypeSveBuiltin)
+            if (c->types.ty[i].kind != AstTypeSveBuiltin)
                 continue;
             uint32_t name = c->types.ty[i].aux;
             identifier(name);
@@ -273,13 +273,13 @@ template <class Stream> struct UnitRecords {
         if constexpr (!Stream::is_reading)
             for (uint32_t s = 1; s < c->nsym; s++)
                 if (c->syms[s].name &&
-                    *cc::scope_slot(c, c->odir, c->syms[s].name) == s)
+                    *scope_slot(c, c->odir, c->syms[s].name) == s)
                     bound.push_back(s);
         stream.elements(bound);
         if constexpr (Stream::is_reading)
             for (uint32_t s : bound) {
                 if (s < c->nsym && c->syms[s].name)
-                    *cc::scope_slot(c, c->odir, c->syms[s].name) = s;
+                    *scope_slot(c, c->odir, c->syms[s].name) = s;
                 else
                     stream.ok = false;
             }
@@ -290,14 +290,14 @@ template <class Stream> struct UnitRecords {
     {
         uint32_t n = 0;
         if constexpr (!Stream::is_reading)
-            for (const cc::PsabiSite *s = c->psabi_sites; s; s = s->next)
+            for (const PsabiSite *s = c->psabi_sites; s; s = s->next)
                 n++;
         stream(n);
-        cc::PsabiSite **link = &c->psabi_sites;
+        PsabiSite **link = &c->psabi_sites;
         for (; n && stream.ok; n--) {
             if constexpr (Stream::is_reading)
-                *link = static_cast<cc::PsabiSite *>(
-                    cc::heap_allocate(c, sizeof(cc::PsabiSite)));
+                *link = static_cast<PsabiSite *>(
+                    heap_allocate(c, sizeof(PsabiSite)));
             auto &[kind, key, loc, callee, type, result, next] = **link;
             stream(kind, key, loc, callee, type, result);
             link = &next;
@@ -367,17 +367,15 @@ template <class Stream> struct UnitRecords {
 
 } // namespace
 
-void ast_builder_unit_write(cc::Unit *unit, common::RecordWriter &stream)
+void ast_builder_unit_write(Unit *unit, common::RecordWriter &stream)
 {
-    UnitRecords<common::RecordWriter>{.stream = stream,
-                                      .c = cc::context_of(unit)}
+    UnitRecords<common::RecordWriter>{.stream = stream, .c = context_of(unit)}
         .unit();
 }
 
-void ast_builder_unit_read(cc::Unit *unit, common::RecordReader &stream)
+void ast_builder_unit_read(Unit *unit, common::RecordReader &stream)
 {
-    UnitRecords<common::RecordReader>{.stream = stream,
-                                      .c = cc::context_of(unit)}
+    UnitRecords<common::RecordReader>{.stream = stream, .c = context_of(unit)}
         .unit();
 }
 

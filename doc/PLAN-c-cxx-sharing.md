@@ -11,10 +11,30 @@ adopted, adjusted, or replaced by a routine that C++ has too.
 |---|---|---|
 | 1 | `frontend/c` moved to `frontend/cplusplus/c/`, with its headers | done |
 | 2 | One entry point: `cplusplus::compile`, for both languages | done |
+| 2b | C's files in the C++ side's style, before more is replaced (section "Style") | in progress |
 | 3 | C's routines replaced by common ones (table "Left") | attributes, feature queries, warning groups, literals and complex constants done |
 | 4 | One set of options and one way to report a diagnostic | to do |
 | 5 | What the code generator asks of the AST (`unit.h`, `ast-builder.h`, constant evaluation) apart from the parser, so that C's parser and analysis become part of the module `cplusplus` instead of `cc`, which is below the code generator | to do |
-| 6 | The front end's source checks (`nullptr`, casts, owned memory) hold for `c/` too; they leave it out until then | to do |
+
+## Style
+
+Decided by the owner 2026-12-30: C's files get the C++ side's style before more
+of their routines are replaced.  Each row changes no behaviour, and SQLite is
+measured after it.
+
+| What | At the move | Status |
+|---|---|---|
+| `cc::` inside `namespace cc` | 16,551 | done |
+| unnamed, unscoped `enum`s to `enum class` or `constexpr` | 43 | to do |
+| `malloc`, `free` and the like to the containers of `common/` | 87 | to do |
+| `reinterpret_cast` | 57 | to do |
+| C arrays to `std::array` | 139 | to do |
+| macros that a function or a constant can replace | 65 | to do |
+| `nullptr` (the C++ side has none) | 738 | to do |
+| `goto` | 32 | to do |
+
+The checks of `nullptr`, casts and owned memory leave `c/` out; each takes it in
+when its row is done.
 
 ## Benchmark at each replacement
 

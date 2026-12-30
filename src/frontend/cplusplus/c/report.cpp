@@ -23,7 +23,7 @@ namespace cc
 
 /* Clang's implicit limit permits 19 errors plus the fatal record; an explicit
  * -ferror-limit=AST_NODE permits AST_NODE errors before the fatal (0 means unlimited). */
-void report_error_limit(cc::Context *c)
+void report_error_limit(Context *c)
 {
     int lim = pp::option_error_limit(c->p);
 
@@ -46,7 +46,7 @@ void report_error_limit(cc::Context *c)
     }
 }
 
-void diag(cc::Context *c, uint32_t loc, const char *what, const char *fmt,
+void diag(Context *c, uint32_t loc, const char *what, const char *fmt,
           va_list ap)
 {
     c->ndiag++;
@@ -64,7 +64,7 @@ void diag(cc::Context *c, uint32_t loc, const char *what, const char *fmt,
 }
 
 /* -Winvalid-pp-token for the unknown tokens read ahead (they always end in an error: here, not per token) */
-static void report_unknown_tokens(cc::Context *c)
+static void report_unknown_tokens(Context *c)
 {
     for (const auto &entry : common::vspan(c->tk, c->ntk)) {
         const pp::Ptok *t = &entry;
@@ -78,38 +78,38 @@ static void report_unknown_tokens(cc::Context *c)
 }
 
 VFORMAT(3, 4)
-void report_error(cc::Context *c, uint32_t loc, const char *fmt, ...)
+void report_error(Context *c, uint32_t loc, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
     va_list ap;
 
-    cc::report_unknown_tokens(c);
-    cc::report_error_limit(c);
+    report_unknown_tokens(c);
+    report_error_limit(c);
     va_start(ap, fmt);
-    cc::diag(c, loc, "error", fmt, ap);
+    diag(c, loc, "error", fmt, ap);
     va_end(ap);
     c->errors++;
 }
 
 VFORMAT(3, 4)
-VNORETURN void report_fatal(cc::Context *c, uint32_t loc, const char *fmt, ...)
+VNORETURN void report_fatal(Context *c, uint32_t loc, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
     va_list ap;
 
-    cc::report_unknown_tokens(c);
-    cc::report_error_limit(c);
+    report_unknown_tokens(c);
+    report_error_limit(c);
     va_start(ap, fmt);
-    cc::diag(c, loc, "error", fmt, ap);
+    diag(c, loc, "error", fmt, ap);
     va_end(ap);
     c->errors++;
-    cc::recovery_jump(c);
+    recovery_jump(c);
 }
 
 /* a record with clang's ranges and fix-its */
 /* c->dms to the record (pp moves the location to the macro invocation and adds the
    "expanded from macro" notes at the body token so spelled) */
-static void report_macro_notes_take(cc::Context *c, diag::Record *d)
+static void report_macro_notes_take(Context *c, diag::Record *d)
 {
     if (c->dms != nullptr) [[unlikely]] {
         if (*c->dms)
@@ -143,14 +143,14 @@ const char *punctuator_spelling(int k)
     return "";
 }
 
-static diag::Record *rec(cc::Context *c, int level, uint32_t loc,
+static diag::Record *rec(Context *c, int level, uint32_t loc,
                          const diag::Span *r, int nr, const diag::Fixit *fx,
                          int nfx, const char *fmt, va_list ap)
 {
     diag::Record *d =
         diag::record_begin_va(pp::diagnostics(c->p), level, loc, fmt, ap);
 
-    cc::report_macro_notes_take(c, d);
+    report_macro_notes_take(c, d);
     for (const auto &span : common::vspan(r, nr))
         diag::record_label_add(pp::diagnostics(c->p), d, span.b, span.e,
                                nullptr);
@@ -162,7 +162,7 @@ static diag::Record *rec(cc::Context *c, int level, uint32_t loc,
 
 /* a diagnostic with ranges and fix-its (clang's rendering, pp.c) */
 VFORMAT(8, 9)
-void report(cc::Context *c, const char *what, uint32_t loc, const diag::Span *r,
+void report(Context *c, const char *what, uint32_t loc, const diag::Span *r,
             int nr, const diag::Fixit *fx, int nfx, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
@@ -177,7 +177,7 @@ void report(cc::Context *c, const char *what, uint32_t loc, const diag::Span *r,
     va_list ap;
 
     if (lv == diag::LevelError)
-        cc::report_unknown_tokens(c), cc::report_error_limit(c), c->errors++;
+        report_unknown_tokens(c), report_error_limit(c), c->errors++;
     if (lv != diag::LevelNote)
         c->ndiag++;
     va_start(ap, fmt);
@@ -187,7 +187,7 @@ void report(cc::Context *c, const char *what, uint32_t loc, const diag::Span *r,
 }
 
 VFORMAT(3, 4)
-void report_note(cc::Context *c, uint32_t loc, const char *fmt, ...)
+void report_note(Context *c, uint32_t loc, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
     va_list ap;
@@ -200,17 +200,16 @@ void report_note(cc::Context *c, uint32_t loc, const char *fmt, ...)
 }
 
 /* clang's note on an incomplete struct, union or enum: where it was declared */
-void report_forward_note(cc::Context *c, cc::AstQualifiedType t)
+void report_forward_note(Context *c, AstQualifiedType t)
 {
-    int k = cc::type_kind(c, t);
+    int k = type_kind(c, t);
 
-    while (k == cc::AstTypeArray)
-        t = cc::type_at(c, t)->base, k = cc::type_kind(c, t);
-    if ((k == cc::AstTypeStruct || k == cc::AstTypeUnion ||
-         k == cc::AstTypeEnum) &&
-        c->types.tags[cc::type_at(c, t)->aux].loc)
-        cc::report_note(c, c->types.tags[cc::type_at(c, t)->aux].loc,
-                        "forward declaration of '%s'", cc::tyname(c, t));
+    while (k == AstTypeArray)
+        t = type_at(c, t)->base, k = type_kind(c, t);
+    if ((k == AstTypeStruct || k == AstTypeUnion || k == AstTypeEnum) &&
+        c->types.tags[type_at(c, t)->aux].loc)
+        report_note(c, c->types.tags[type_at(c, t)->aux].loc,
+                    "forward declaration of '%s'", tyname(c, t));
 }
 
 const char *const warning_group_all[] = {"all", "most", nullptr};
@@ -219,7 +218,7 @@ const char *const warning_group_self_assign[] = {"all", "most", nullptr};
 
 /* a warning clang gives through DiagRuntimeBehavior: inside a function it waits for the
    end of the body (clang's PossiblyUnreachableDiags), elsewhere it goes out now */
-void report_runtime(cc::Context *c, diag::Record *d)
+void report_runtime(Context *c, diag::Record *d)
 {
     if (!c->fn) {
         diag::record_emit(pp::diagnostics(c->p), d);
@@ -229,7 +228,7 @@ void report_runtime(cc::Context *c, diag::Record *d)
 }
 
 /* the function's body is done */
-void report_runtime_flush(cc::Context *c)
+void report_runtime_flush(Context *c)
 {
     for (auto *entry : c->rtq)
         diag::record_emit(pp::diagnostics(c->p), entry);
@@ -238,7 +237,7 @@ void report_runtime_flush(cc::Context *c)
 
 /* a warning of clang's flag (on: on by default); false if it is off */
 VFORMAT(10, 11)
-bool report_warning(cc::Context *c, const char *flag, bool on,
+bool report_warning(Context *c, const char *flag, bool on,
                     const char *const *groups, uint32_t loc,
                     const diag::Span *r, int nr, const diag::Fixit *fx, int nfx,
                     const char *fmt, ...)
@@ -263,9 +262,9 @@ bool report_warning(cc::Context *c, const char *flag, bool on,
 
 /* A default error that participates in named -W controls and pragmas. */
 VFORMAT(7, 8)
-void report_flag_error(cc::Context *c, const char *flag,
-                       const char *const *groups, uint32_t loc,
-                       const diag::Span *r, int nr, const char *fmt, ...)
+void report_flag_error(Context *c, const char *flag, const char *const *groups,
+                       uint32_t loc, const diag::Span *r, int nr,
+                       const char *fmt, ...)
 {
     int lv = diag::error_level(pp::diagnostics(c->p), flag, groups, loc);
     va_list ap;
@@ -276,7 +275,7 @@ void report_flag_error(cc::Context *c, const char *flag,
     }
     diag::report_site_pc = port::return_address();
     if (lv == diag::LevelError)
-        cc::report_unknown_tokens(c), cc::report_error_limit(c), c->errors++;
+        report_unknown_tokens(c), report_error_limit(c), c->errors++;
     c->ndiag++;
     va_start(ap, fmt);
     diag::Record *d = rec(c, lv, loc, r, nr, nullptr, 0, fmt, ap);
@@ -290,7 +289,7 @@ void report_flag_error(cc::Context *c, const char *flag,
 
 /* a warning record of clang's flag to fill in (labels, help) and diag::record_emit; NULL if off */
 VFORMAT(6, 7)
-diag::Record *report_warning_begin(cc::Context *c, const char *flag, bool on,
+diag::Record *report_warning_begin(Context *c, const char *flag, bool on,
                                    const char *const *groups, uint32_t loc,
                                    const char *fmt, ...)
 {
@@ -303,12 +302,12 @@ diag::Record *report_warning_begin(cc::Context *c, const char *flag, bool on,
         return nullptr;
     }
     if (lv == diag::LevelError)
-        cc::report_error_limit(c), c->errors++;
+        report_error_limit(c), c->errors++;
     c->ndiag++;
     va_start(ap, fmt);
     d = diag::record_begin_va(pp::diagnostics(c->p), lv, loc, fmt, ap);
     va_end(ap);
-    cc::report_macro_notes_take(c, d);
+    report_macro_notes_take(c, d);
     diag::record_flag_set(d, flag);
     d->werror = lv == diag::LevelError;
     return d;
@@ -331,7 +330,7 @@ static const auto extension_flags = std::to_array<const char *const>(
 static const auto extension_groups = std::to_array<const char *const>(
     {"pedantic", "gnu", "pointer-arith", "gnu-statement-expression", nullptr});
 
-bool extension_enabled_slow(cc::Context *c, const char *flag,
+bool extension_enabled_slow(Context *c, const char *flag,
                             const char *const *groups)
 {
     uint32_t i = 0;
@@ -350,10 +349,10 @@ bool extension_enabled_slow(cc::Context *c, const char *flag,
                 continue;
             if (choice.group.empty() || choice.group == "everything")
                 c->ext_off = 0;
-            for (i = 0; cc::extension_flags[i] && c->ext_off; i++)
-                c->ext_off = choice.group != cc::extension_flags[i];
-            for (i = 0; cc::extension_groups[i] && c->ext_off; i++)
-                c->ext_off = choice.group != cc::extension_groups[i];
+            for (i = 0; extension_flags[i] && c->ext_off; i++)
+                c->ext_off = choice.group != extension_flags[i];
+            for (i = 0; extension_groups[i] && c->ext_off; i++)
+                c->ext_off = choice.group != extension_groups[i];
         }
     }
     if (c->ext_off >
@@ -368,9 +367,9 @@ bool extension_enabled_slow(cc::Context *c, const char *flag,
     if (i < std::size(c->next_k)) {
         uint32_t k = 0;
 
-        while (cc::extension_flags[k] && strcmp(cc::extension_flags[k], flag))
+        while (extension_flags[k] && strcmp(extension_flags[k], flag))
             k++;
-        if (!cc::extension_flags[k]) { /* (ext_off would hide it) */
+        if (!extension_flags[k]) { /* (ext_off would hide it) */
             VBUG("ext_on: flag is not in ext_flags");
         }
         c->next_k[i] = flag;
@@ -382,28 +381,27 @@ bool extension_enabled_slow(cc::Context *c, const char *flag,
     return true;
 }
 
-void report_extension(cc::Context *c, const char *flag,
-                      const char *const *groups, uint32_t loc, const char *fmt,
-                      ...)
+void report_extension(Context *c, const char *flag, const char *const *groups,
+                      uint32_t loc, const char *fmt, ...)
 {
     int lv = 0;
     diag::Record *d = nullptr;
     va_list ap;
 
     diag::report_site_pc = port::return_address();
-    if (!cc::extension_is_enabled(c, flag, groups) ||
+    if (!extension_is_enabled(c, flag, groups) ||
         (lv = diag::warning_level(pp::diagnostics(c->p), flag, false, groups,
                                   loc)) < 0) {
         c->dms = nullptr, c->dfx.s = nullptr;
         return;
     }
     if (lv == diag::LevelError)
-        cc::report_error_limit(c), c->errors++;
+        report_error_limit(c), c->errors++;
     c->ndiag++;
     va_start(ap, fmt);
     d = diag::record_begin_va(pp::diagnostics(c->p), lv, loc, fmt, ap);
     va_end(ap);
-    cc::report_macro_notes_take(c, d);
+    report_macro_notes_take(c, d);
     diag::record_flag_set(d, flag);
     d->werror = lv == diag::LevelError;
     diag::record_emit(pp::diagnostics(c->p), d);
@@ -411,7 +409,7 @@ void report_extension(cc::Context *c, const char *flag,
 
 /* a warning for the end of the function body (clang's DiagRuntimeBehavior); ms: the macro note's spelling */
 VFORMAT(9, 10)
-void report_runtime_defer(cc::Context *c, const char *flag,
+void report_runtime_defer(Context *c, const char *flag,
                           const char *const *groups, uint32_t loc,
                           const diag::Span *r, int nr, const char *ms,
                           uint32_t mlen, const char *fmt, ...)
@@ -431,12 +429,12 @@ void report_runtime_defer(cc::Context *c, const char *flag,
     diag::record_flag_set(d, flag);
     d->werror = lv == diag::LevelError;
     if (ms) { /* (a copy: the record waits for the body's end) */
-        char *m = static_cast<char *>(cc::heap_allocate(c, mlen + 1));
+        char *m = static_cast<char *>(heap_allocate(c, mlen + 1));
 
         memcpy(m, ms, mlen), m[mlen] = 0;
         diag::record_macro_set(d, m, mlen);
     }
-    cc::report_runtime(c, d);
+    report_runtime(c, d);
 }
 
 } // namespace cc

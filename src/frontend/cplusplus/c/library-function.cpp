@@ -39,12 +39,12 @@ static_assert(library_table_sorted(library_functions));
 static_assert(library_table_sorted(library_names));
 
 /* one type of a clang builtin type string at *p (Builtins.def's encoding); false: not one vcc reads */
-static bool library_signature_type(cc::Context *c, const char **p,
-                                   cc::AstQualifiedType *out)
+static bool library_signature_type(Context *c, const char **p,
+                                   AstQualifiedType *out)
 {
     const char *s = *p;
     int lng = 0, sgn = 0, uns = 0, cplx = 0;
-    cc::AstQualifiedType t = 0;
+    AstQualifiedType t = 0;
 
     for (;; s++) {
         if (*s == 'L')
@@ -62,62 +62,62 @@ static bool library_signature_type(cc::Context *c, const char **p,
     }
     switch (*s++) {
     case 'v':
-        t = cc::type_basic(cc::AstTypeVoid);
+        t = type_basic(AstTypeVoid);
         break;
     case 'b':
-        t = cc::type_basic(cc::AstTypeBool);
+        t = type_basic(AstTypeBool);
         break;
     case 'c': {
         int selected = 0;
         if (uns) {
-            selected = cc::AstTypeUnsignedChar;
+            selected = AstTypeUnsignedChar;
         } else if (sgn) {
-            selected = cc::AstTypeSignedChar;
+            selected = AstTypeSignedChar;
         } else {
-            selected = cc::AstTypeChar;
+            selected = AstTypeChar;
         }
-        t = cc::type_basic(selected);
+        t = type_basic(selected);
     } break;
     case 's': {
         int selected_2 = 0;
         if (uns) {
-            selected_2 = cc::AstTypeUnsignedShort;
+            selected_2 = AstTypeUnsignedShort;
         } else {
-            selected_2 = cc::AstTypeShort;
+            selected_2 = AstTypeShort;
         }
-        t = cc::type_basic(selected_2);
+        t = type_basic(selected_2);
     } break;
     case 'i': {
         int selected_3 = 0;
         if (lng == 0) {
             if (uns) {
-                selected_3 = cc::AstTypeUnsignedInt;
+                selected_3 = AstTypeUnsignedInt;
             } else {
-                selected_3 = cc::AstTypeInt;
+                selected_3 = AstTypeInt;
             }
         } else if (lng == 1) {
             if (uns) {
-                selected_3 = cc::AstTypeUnsignedLong;
+                selected_3 = AstTypeUnsignedLong;
             } else {
-                selected_3 = cc::AstTypeLong;
+                selected_3 = AstTypeLong;
             }
         } else if (lng == 2) {
             if (uns) {
-                selected_3 = cc::AstTypeUnsignedLongLong;
+                selected_3 = AstTypeUnsignedLongLong;
             } else {
-                selected_3 = cc::AstTypeLongLong;
+                selected_3 = AstTypeLongLong;
             }
         } else if (uns) {
-            selected_3 = cc::AstTypeUint128;
+            selected_3 = AstTypeUint128;
         } else {
-            selected_3 = cc::AstTypeInt128;
+            selected_3 = AstTypeInt128;
         }
-        t = cc::type_basic(selected_3);
+        t = type_basic(selected_3);
     }
         lng = 0;
         break;
     case 'f':
-        t = cc::type_basic(cc::AstTypeFloat);
+        t = type_basic(AstTypeFloat);
         break;
     case 'd':
         if (lng > 1)
@@ -125,11 +125,11 @@ static bool library_signature_type(cc::Context *c, const char **p,
         {
             int selected_4 = 0;
             if (lng) {
-                selected_4 = cc::AstTypeLongDouble;
+                selected_4 = AstTypeLongDouble;
             } else {
-                selected_4 = cc::AstTypeDouble;
+                selected_4 = AstTypeDouble;
             }
-            t = cc::type_basic(selected_4);
+            t = type_basic(selected_4);
             lng = 0;
             break;
         }
@@ -143,13 +143,13 @@ static bool library_signature_type(cc::Context *c, const char **p,
         t = c->t_wchar;
         break;
     case 'P':
-        t = cc::type_basic(cc::AstTypeVoid);
+        t = type_basic(AstTypeVoid);
         break; /* FILE: only ever as P*, a void * */
     case 'W':
-        t = cc::type_basic(cc::integer_64_kind(c, false));
+        t = type_basic(integer_64_kind(c, false));
         break; /* int64_t */
     case 'Z':
-        t = cc::type_basic(cc::AstTypeInt);
+        t = type_basic(AstTypeInt);
         break; /* int32_t */
     default:
         return false;
@@ -157,20 +157,19 @@ static bool library_signature_type(cc::Context *c, const char **p,
     if (lng)
         return false;
     if (cplx)
-        t = cc::type_complex(c, t);
+        t = type_complex(c, t);
     for (;;) {
         if (*s == '*') {
-            t = cc::type_pointer(c, t);
+            t = type_pointer(c, t);
             s++;
             while (*s >= '0' && *s <= '9')
                 s++; /* address space */
         } else if (*s == 'C' || *s == 'D' || *s == 'R') {
-            t = cc::ast_qualified_type(cc::ast_type_index(t),
-                                       cc::ast_type_qualifiers(t) |
-                                           (*s == 'C' ? cc::AstQualifierConst
-                                            : *s == 'D'
-                                                ? cc::AstQualifierVolatile
-                                                : cc::AstQualifierRestrict));
+            t = ast_qualified_type(ast_type_index(t),
+                                   ast_type_qualifiers(t) |
+                                       (*s == 'C'   ? AstQualifierConst
+                                        : *s == 'D' ? AstQualifierVolatile
+                                                    : AstQualifierRestrict));
             s++;
         } else if (*s == '&') {
             return false;
@@ -184,26 +183,26 @@ static bool library_signature_type(cc::Context *c, const char **p,
 }
 
 /* a function type from a clang builtin type string (its result in *ret); false: not readable */
-static bool library_signature_function_type(cc::Context *c, const char *p,
-                                            cc::AstQualifiedType *fty,
-                                            cc::AstQualifiedType *ret)
+static bool library_signature_function_type(Context *c, const char *p,
+                                            AstQualifiedType *fty,
+                                            AstQualifiedType *ret)
 {
-    std::array<cc::AstQualifiedType, 16> par;
+    std::array<AstQualifiedType, 16> par;
     uint32_t np = 0;
     int fl = 0;
 
-    if (!cc::library_signature_type(c, &p, ret))
+    if (!library_signature_type(c, &p, ret))
         return false;
     while (*p) {
         if (*p == '.') {
-            fl |= cc::AstTypeFlagVariadic;
+            fl |= AstTypeFlagVariadic;
             break;
         }
-        if (np == 16 || !cc::library_signature_type(c, &p, &par[np]))
+        if (np == 16 || !library_signature_type(c, &p, &par[np]))
             return false;
         np++;
     }
-    *fty = cc::type_function(c, *ret, par.data(), np, fl);
+    *fty = type_function(c, *ret, par.data(), np, fl);
     return true;
 }
 
@@ -212,21 +211,21 @@ static bool library_signature_function_type(cc::Context *c, const char *p,
  * first use with clang's prototype, its symbol X (clang calls X unless it
  * folds or inlines it).  0: not a library builtin, or a type vcc cannot read.
  */
-static const struct cc::LibraryBuiltinEntry *library_builtin_find(const char *n,
-                                                                  size_t nl)
+static const struct LibraryBuiltinEntry *library_builtin_find(const char *n,
+                                                              size_t nl)
 {
-    size_t lo = 0, hi = std::size(cc::library_builtins);
+    size_t lo = 0, hi = std::size(library_builtins);
 
     if (nl < 11 || memcmp(n, "__builtin_", 10))
         return nullptr;
     while (lo < hi) {
         size_t m = (lo + hi) / 2;
-        int r = strncmp(cc::library_builtins[m].name, n, nl);
+        int r = strncmp(library_builtins[m].name, n, nl);
 
-        if (r == 0 && cc::library_builtins[m].name[nl])
+        if (r == 0 && library_builtins[m].name[nl])
             r = 1;
         if (r == 0)
-            return &cc::library_builtins[m];
+            return &library_builtins[m];
         if (r < 0)
             lo = m + 1;
         else
@@ -237,12 +236,11 @@ static const struct cc::LibraryBuiltinEntry *library_builtin_find(const char *n,
 
 /* The generated table gives disable flags stable indices within this binary.
  * Unknown names have no builtin semantics to disable. */
-static_assert(std::size(cc::library_builtins) <=
-                  cc::CcDisabledBuiltinWords * 64,
+static_assert(std::size(library_builtins) <= CcDisabledBuiltinWords * 64,
               "increase the disabled-builtin bitset for libbuiltins.h");
 
-static const struct cc::LibraryBuiltinEntry *
-library_disabled_find(const char *name, size_t len)
+static const struct LibraryBuiltinEntry *library_disabled_find(const char *name,
+                                                               size_t len)
 {
     std::array<char, 128> full;
     if (len + 11 > sizeof full)
@@ -250,36 +248,34 @@ library_disabled_find(const char *name, size_t len)
     memcpy(full.data(), "__builtin_", 10);
     memcpy(full.data() + 10, name, len);
     full[len + 10] = 0;
-    return cc::library_builtin_find(full.data(), len + 10);
+    return library_builtin_find(full.data(), len + 10);
 }
 
 void builtin_disable(uint64_t *bits, const char *name)
 {
-    const struct cc::LibraryBuiltinEntry *b =
-        cc::library_disabled_find(name, strlen(name));
+    const struct LibraryBuiltinEntry *b =
+        library_disabled_find(name, strlen(name));
     if (b) {
-        auto i = static_cast<size_t>(b - cc::library_builtins.data());
+        auto i = static_cast<size_t>(b - library_builtins.data());
         bits[i / 64] |= UINT64_C(1) << (i % 64);
     }
 }
 
-bool library_builtin_is_disabled(const cc::Options *o, const char *name,
-                                 size_t len)
+bool library_builtin_is_disabled(const Options *o, const char *name, size_t len)
 {
     uint64_t any = 0;
     for (auto disabled_builtin : o->disabled_builtins)
         any |= disabled_builtin;
     if (!any)
         return false;
-    const struct cc::LibraryBuiltinEntry *b =
-        cc::library_disabled_find(name, len);
+    const struct LibraryBuiltinEntry *b = library_disabled_find(name, len);
     if (!b)
         return false;
-    auto i = static_cast<size_t>(b - cc::library_builtins.data());
+    auto i = static_cast<size_t>(b - library_builtins.data());
     return (o->disabled_builtins[i / 64] >> (i % 64)) & 1;
 }
 
-bool builtin_is_enabled(const cc::Options *o, const char *name, size_t length)
+bool builtin_is_enabled(const Options *o, const char *name, size_t length)
 {
     return !o->no_builtin && !library_builtin_is_disabled(o, name, length);
 }
@@ -287,13 +283,12 @@ bool builtin_is_enabled(const cc::Options *o, const char *name, size_t length)
 /* __has_builtin: a library builtin vcc declares (the table holds only the readable ones) */
 bool library_builtin_is_known(const char *n)
 {
-    return cc::library_builtin_find(n, strlen(n)) != nullptr;
+    return library_builtin_find(n, strlen(n)) != nullptr;
 }
 
 const char *library_builtin_signature(const char *n)
 {
-    const struct cc::LibraryBuiltinEntry *b =
-        cc::library_builtin_find(n, strlen(n));
+    const struct LibraryBuiltinEntry *b = library_builtin_find(n, strlen(n));
 
     if (b) {
         return b->sig;
@@ -305,8 +300,7 @@ const char *library_builtin_signature(const char *n)
    generated table has none of that name */
 const char *library_builtin_symbol(const char *n, size_t length)
 {
-    const struct cc::LibraryBuiltinEntry *b =
-        cc::library_builtin_find(n, length);
+    const struct LibraryBuiltinEntry *b = library_builtin_find(n, length);
 
     if (!b)
         return nullptr;
@@ -318,24 +312,23 @@ const char *library_builtin_symbol(const char *n, size_t length)
     return b->lib;
 }
 
-uint32_t library_builtin_declare(cc::Context *c, uint32_t id, uint32_t loc)
+uint32_t library_builtin_declare(Context *c, uint32_t id, uint32_t loc)
 {
-    const struct cc::LibraryBuiltinEntry *b = cc::library_builtin_find(
-        cc::identifier_string(id),
-        static_cast<size_t>(cc::identifier_length(id)));
+    const struct LibraryBuiltinEntry *b = library_builtin_find(
+        identifier_string(id), static_cast<size_t>(identifier_length(id)));
 
     if (!b)
         return 0;
     {
-        cc::AstQualifiedType fty = 0, ret = 0;
+        AstQualifiedType fty = 0, ret = 0;
 
-        if (!cc::library_signature_function_type(c, b->sig, &fty, &ret))
+        if (!library_signature_function_type(c, b->sig, &fty, &ret))
             return 0;
         {
-            cc::DeclarationSpecifiers ds = {
-                .ty = ret, .sc = cc::AstStorageExtern, .loc = loc};
-            cc::Declarator d = {.name = id, .loc = loc};
-            uint32_t s = cc::declaration_bind(c, &ds, &d, fty, true);
+            DeclarationSpecifiers ds = {
+                .ty = ret, .sc = AstStorageExtern, .loc = loc};
+            Declarator d = {.name = id, .loc = loc};
+            uint32_t s = declaration_bind(c, &ds, &d, fty, true);
             /* Integer-power builtins name compiler-runtime helpers, not C
 			 * library functions named powi (which may be the caller itself). */
             const char *lib = b->lib;
@@ -344,14 +337,13 @@ uint32_t library_builtin_declare(cc::Context *c, uint32_t id, uint32_t loc)
             else if (!strcmp(b->name, "__builtin_powif"))
                 lib = "__powisf2";
             else if (!strcmp(b->name, "__builtin_powil"))
-                lib = cc::target_is_x86_64(c)      ? "__powixf2"
-                      : cc::type_size(c, ret) == 8 ? "__powidf2"
-                                                   : "__powitf2";
+                lib = target_is_x86_64(c)      ? "__powixf2"
+                      : type_size(c, ret) == 8 ? "__powidf2"
+                                               : "__powitf2";
             if (c->o->microsoft_abi)
                 lib = frontend::microsoft_library_function(lib);
             size_t ll = strlen(lib), pre = c->o->target == pp::PpDarwin ? 1 : 0;
-            char *keep =
-                static_cast<char *>(cc::heap_allocate(c, ll + pre + 1));
+            char *keep = static_cast<char *>(heap_allocate(c, ll + pre + 1));
             Attrs a{};
 
             keep[0] = '_';
@@ -360,7 +352,7 @@ uint32_t library_builtin_declare(cc::Context *c, uint32_t id, uint32_t loc)
             a.asmname = c->nstr + 1;
             c->strs[c->nstr++] = VCC_LITERAL(
                 Cstr, keep, (uint32_t)(ll + pre + 1), 1, lex::LexTokenString);
-            cc::attribute_apply_symbol(c, &c->syms[s], &a);
+            attribute_apply_symbol(c, &c->syms[s], &a);
             return s;
         }
     }
@@ -368,66 +360,64 @@ uint32_t library_builtin_declare(cc::Context *c, uint32_t id, uint32_t loc)
 
 /* the type clang gives an implicitly declared library function (asin: double
    (double)), 0: not one (or -fno-builtin) */
-cc::AstQualifiedType library_implicit_type(cc::Context *c, uint32_t id)
+AstQualifiedType library_implicit_type(Context *c, uint32_t id)
 {
     std::array<char, 128> nm;
     const char *p = nullptr;
-    cc::AstQualifiedType ret = 0;
-    std::array<cc::AstQualifiedType, 16> par;
+    AstQualifiedType ret = 0;
+    std::array<AstQualifiedType, 16> par;
     uint32_t np = 0;
     int fl = 0, enc = 0;
 
     if (c->o->no_builtin ||
-        cc::library_builtin_is_disabled(
-            c->o, cc::identifier_string(id),
-            static_cast<size_t>(cc::identifier_length(id))) ||
-        static_cast<size_t>(cc::identifier_length(id)) >= sizeof nm)
+        library_builtin_is_disabled(
+            c->o, identifier_string(id),
+            static_cast<size_t>(identifier_length(id))) ||
+        static_cast<size_t>(identifier_length(id)) >= sizeof nm)
         return 0;
-    memcpy(nm.data(), cc::identifier_string(id),
-           static_cast<size_t>(cc::identifier_length(id)));
-    nm[static_cast<size_t>(cc::identifier_length(id))] = 0;
-    if (!(p = cc::builtin_library_signature(nm.data(), &enc)))
+    memcpy(nm.data(), identifier_string(id),
+           static_cast<size_t>(identifier_length(id)));
+    nm[static_cast<size_t>(identifier_length(id))] = 0;
+    if (!(p = builtin_library_signature(nm.data(), &enc)))
         return 0;
     if (!enc)
-        return cc::builtin_signature_function_type(c, p);
-    if (!cc::library_signature_type(c, &p, &ret))
+        return builtin_signature_function_type(c, p);
+    if (!library_signature_type(c, &p, &ret))
         return 0;
     while (*p) {
         if (*p == '.') {
-            fl |= cc::AstTypeFlagVariadic;
+            fl |= AstTypeFlagVariadic;
             break;
         }
-        if (np == 16 || !cc::library_signature_type(c, &p, &par[np]))
+        if (np == 16 || !library_signature_type(c, &p, &par[np]))
             return 0;
         np++;
     }
-    return cc::type_function(c, ret, par.data(), np, fl);
+    return type_function(c, ret, par.data(), np, fl);
 }
 
-uint32_t library_implicit_declare(cc::Context *c, uint32_t id, uint32_t loc,
-                                  cc::AstQualifiedType t)
+uint32_t library_implicit_declare(Context *c, uint32_t id, uint32_t loc,
+                                  AstQualifiedType t)
 {
-    cc::DeclarationSpecifiers ds = {
-        .ty = cc::type_at(c, t)->base, .sc = cc::AstStorageExtern, .loc = loc};
-    cc::Declarator d = {.name = id, .loc = loc};
+    DeclarationSpecifiers ds = {
+        .ty = type_at(c, t)->base, .sc = AstStorageExtern, .loc = loc};
+    Declarator d = {.name = id, .loc = loc};
 
-    return cc::declaration_bind(c, &ds, &d, t, c->depth == 0);
+    return declaration_bind(c, &ds, &d, t, c->depth == 0);
 }
 
 /* C89: a call to an undeclared id declares "extern int id();" in this scope */
 
-uint32_t implicit_function_declare(cc::Context *c, uint32_t id, uint32_t loc)
+uint32_t implicit_function_declare(Context *c, uint32_t id, uint32_t loc)
 {
-    cc::DeclarationSpecifiers ds = {.ty = cc::type_basic(cc::AstTypeInt),
-                                    .sc = cc::AstStorageExtern,
-                                    .loc = loc};
-    cc::Declarator d = {.name = id, .loc = loc};
+    DeclarationSpecifiers ds = {
+        .ty = type_basic(AstTypeInt), .sc = AstStorageExtern, .loc = loc};
+    Declarator d = {.name = id, .loc = loc};
 
-    return cc::declaration_bind(
-        c, &ds, &d,
-        cc::type_function(c, cc::type_basic(cc::AstTypeInt), nullptr, 0,
-                          cc::AstTypeFlagNoPrototype),
-        c->depth == 0);
+    return declaration_bind(c, &ds, &d,
+                            type_function(c, type_basic(AstTypeInt), nullptr, 0,
+                                          AstTypeFlagNoPrototype),
+                            c->depth == 0);
 }
 
 /* ---------------- library functions and names with a header (D5.4) ---------------- */
@@ -455,17 +445,17 @@ uint32_t implicit_function_declare(cc::Context *c, uint32_t id, uint32_t loc)
         }                                                                      \
     } while (0)
 
-static const struct cc::LibraryFunctionEntry *
-library_function_find(cc::Context *c, uint32_t id)
+static const struct LibraryFunctionEntry *library_function_find(Context *c,
+                                                                uint32_t id)
 {
-    const struct cc::LibraryFunctionEntry *f = nullptr;
+    const struct LibraryFunctionEntry *f = nullptr;
 
-    if (c->o->no_builtin || cc::library_builtin_is_disabled(
-                                c->o, cc::identifier_string(id),
-                                static_cast<size_t>(cc::identifier_length(id))))
+    if (c->o->no_builtin ||
+        library_builtin_is_disabled(c->o, identifier_string(id),
+                                    static_cast<size_t>(identifier_length(id))))
         return nullptr; /* disabled builtins have no implicit library declaration */
-    CC_LIBRARY_BSEARCH(cc::library_functions, cc::identifier_string(id),
-                       (size_t)cc::identifier_length(id), f);
+    CC_LIBRARY_BSEARCH(library_functions, identifier_string(id),
+                       (size_t)identifier_length(id), f);
     if (f && f->gnu && c->o->strict_std) {
         return nullptr;
     }
@@ -473,15 +463,15 @@ library_function_find(cc::Context *c, uint32_t id)
 }
 
 /* the standard header that declares id, or NULL */
-const char *library_header(cc::Context *c, uint32_t id)
+const char *library_header(Context *c, uint32_t id)
 {
-    const struct cc::LibraryFunctionEntry *f = cc::library_function_find(c, id);
-    const struct cc::LibraryNameEntry *n = nullptr;
+    const struct LibraryFunctionEntry *f = library_function_find(c, id);
+    const struct LibraryNameEntry *n = nullptr;
 
     if (f)
         return f->hdr;
-    CC_LIBRARY_BSEARCH(cc::library_names, cc::identifier_string(id),
-                       (size_t)cc::identifier_length(id), n);
+    CC_LIBRARY_BSEARCH(library_names, identifier_string(id),
+                       (size_t)identifier_length(id), n);
     if (n) {
         return n->hdr;
     }
@@ -489,7 +479,7 @@ const char *library_header(cc::Context *c, uint32_t id)
 }
 
 /* "#include <hdr>" as a fix-it on d, where the file's includes are (or at its top) */
-void library_include_fixit(cc::Context *c, diag::Record *d, uint32_t loc,
+void library_include_fixit(Context *c, diag::Record *d, uint32_t loc,
                            const char *hdr)
 {
     uint32_t at = pp::include_point_find(c->p, loc);
@@ -509,15 +499,15 @@ void library_include_fixit(cc::Context *c, diag::Record *d, uint32_t loc,
  * warning) and the note naming the header.  0: not one (or a prototype vcc
  * cannot read): the caller declares "int id()".
  */
-uint32_t library_function_declare(cc::Context *c, uint32_t id, uint32_t loc)
+uint32_t library_function_declare(Context *c, uint32_t id, uint32_t loc)
 {
     static constexpr const char *const none[] = {nullptr};
-    const struct cc::LibraryFunctionEntry *f = cc::library_function_find(c, id);
-    cc::AstQualifiedType fty = 0, ret = 0;
+    const struct LibraryFunctionEntry *f = library_function_find(c, id);
+    AstQualifiedType fty = 0, ret = 0;
     int lv = 0;
 
     if (!f || strchr(f->sig, 'P') ||
-        !cc::library_signature_function_type(c, f->sig, &fty, &ret) ||
+        !library_signature_function_type(c, f->sig, &fty, &ret) ||
         !strcmp(f->name, "alloca"))
         return 0; /* FILE * parameters: vcc has no FILE; alloca is the builtin */
     /* C89, or -Wno-error=implicit-function-declaration: clang's warning; else an error */
@@ -529,42 +519,41 @@ uint32_t library_function_declare(cc::Context *c, uint32_t id, uint32_t loc)
         lv = diag::LevelError;
     }
     if (lv >= 0) {
-        const char *t = cc::tyname(c, fty);
+        const char *t = tyname(c, fty);
         diag::Record *d = nullptr;
 
         diag::report_site_pc = port::return_address();
         if (lv == diag::LevelError)
-            cc::report_error_limit(c), c->errors++;
+            report_error_limit(c), c->errors++;
         c->ndiag++;
         if (c->o->std == 89)
             d = diag::record_begin(
                 pp::diagnostics(c->p), lv, loc,
                 "implicitly declaring library function '%.*s' with type '%s'",
-                cc::identifier_length(id), cc::identifier_string(id), t);
+                identifier_length(id), identifier_string(id), t);
         else
             d = diag::record_begin(
                 pp::diagnostics(c->p), lv, loc,
                 "call to undeclared library function '%.*s' with type '%s'; "
                 "ISO C99 and "
                 "later do not support implicit function declarations",
-                cc::identifier_length(id), cc::identifier_string(id), t);
+                identifier_length(id), identifier_string(id), t);
         diag::record_flag_set(d, "implicit-function-declaration");
         d->werror =
             lv == diag::LevelError && (c->o->std == 89 || c->o->implicit_fn);
-        cc::library_include_fixit(c, d, loc, f->hdr);
+        library_include_fixit(c, d, loc, f->hdr);
         diag::record_emit(pp::diagnostics(c->p), d);
-        cc::report_note(c, loc,
-                        "include the header <%s> or explicitly provide a "
-                        "declaration for '%.*s'",
-                        f->hdr, cc::identifier_length(id),
-                        cc::identifier_string(id));
+        report_note(c, loc,
+                    "include the header <%s> or explicitly provide a "
+                    "declaration for '%.*s'",
+                    f->hdr, identifier_length(id), identifier_string(id));
     }
     {
-        cc::DeclarationSpecifiers ds = {
-            .ty = ret, .sc = cc::AstStorageExtern, .loc = loc};
-        cc::Declarator d = {.name = id, .loc = loc};
+        DeclarationSpecifiers ds = {
+            .ty = ret, .sc = AstStorageExtern, .loc = loc};
+        Declarator d = {.name = id, .loc = loc};
 
-        return cc::declaration_bind(c, &ds, &d, fty, c->depth == 0);
+        return declaration_bind(c, &ds, &d, fty, c->depth == 0);
     }
 }
 

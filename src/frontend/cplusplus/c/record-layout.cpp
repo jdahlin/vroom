@@ -29,21 +29,20 @@ struct RecordLayout {
 /* clang's limit: a record is smaller than 2^60 bytes (here in bits) */
 inline constexpr uint64_t record_size_limit = uint64_t{1} << 63;
 
-static void layout_update(cc::RecordLayout *l, uint64_t a, uint64_t ua)
+static void layout_update(RecordLayout *l, uint64_t a, uint64_t ua)
 {
     common::keep_max(l->align, a);
     common::keep_max(l->unpacked_align, ua);
 }
 
 /* field attrs: aligned (bytes), packed */
-static void layout_bitfield_place(cc::Context *c, cc::RecordLayout *l,
-                                  cc::Field *f, uint32_t fattr_align,
-                                  bool fpacked)
+static void layout_bitfield_place(Context *c, RecordLayout *l, Field *f,
+                                  uint32_t fattr_align, bool fpacked)
 {
     bool packed = l->packed || fpacked;
     uint64_t fsize = f->width;
-    uint64_t unit = cc::type_size(c, f->ty) * 8;
-    uint64_t falign = static_cast<uint64_t>(cc::type_alignment(c, f->ty)) * 8;
+    uint64_t unit = type_size(c, f->ty) * 8;
+    uint64_t falign = static_cast<uint64_t>(type_alignment(c, f->ty)) * 8;
     uint64_t off = 0, ufalign = 0,
              explicit_align = static_cast<uint64_t>(fattr_align) * 8;
     uint64_t ufoff = 0;
@@ -144,17 +143,17 @@ static void layout_bitfield_place(cc::Context *c, cc::RecordLayout *l,
         c->o->target != pp::PpWinArm64 && !f->name)
         falign = ufalign =
             8; /* Apple (no useZeroLengthBitfieldAlignment): unnamed bit-fields leave the record's alignment */
-    cc::layout_update(l, falign, ufalign);
+    layout_update(l, falign, ufalign);
 }
 
-static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
-                               cc::Field *f, uint32_t fattr_align, bool fpacked)
+static void layout_field_place(Context *c, RecordLayout *l, Field *f,
+                               uint32_t fattr_align, bool fpacked)
 {
     uint64_t off = 0, fsize = 0, falign = 0, ualign = 0, palign = 8;
     bool packed = false;
 
     if (f->bitfield) {
-        cc::layout_bitfield_place(c, l, f, fattr_align, fpacked);
+        layout_bitfield_place(c, l, f, fattr_align, fpacked);
         return;
     }
     if (l->is_union) {
@@ -164,31 +163,30 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
     }
     l->unfilled = 0;
     l->last_unit = 0;
-    falign = static_cast<uint64_t>(cc::type_alignment(c, f->ty)) * 8;
+    falign = static_cast<uint64_t>(type_alignment(c, f->ty)) * 8;
     if (l->ms_struct) {
         /* ms_struct (MinGW's default): a builtin scalar type, arrays and typedefs resolved, is
 		   aligned to its size when that is a power of 2, whatever a typedef says (clang: not an
 		   enum, pointer, _BitInt, _Atomic or record) */
-        cc::AstQualifiedType b = f->ty;
+        AstQualifiedType b = f->ty;
         int k = 0;
 
-        while (cc::type_is_array(c, b))
-            b = cc::type_at(c, b)->base;
-        k = cc::type_kind(c, b);
-        if (k >= cc::AstTypeBool && k <= cc::AstTypeFloat128 &&
-            !cc::type_at(c, b)->n &&
-            !(cc::type_at(c, b)->flags & cc::AstTypeFlagAtomic)) {
-            uint64_t sz = cc::type_size(c, b) * 8u;
+        while (type_is_array(c, b))
+            b = type_at(c, b)->base;
+        k = type_kind(c, b);
+        if (k >= AstTypeBool && k <= AstTypeFloat128 && !type_at(c, b)->n &&
+            !(type_at(c, b)->flags & AstTypeFlagAtomic)) {
+            uint64_t sz = type_size(c, b) * 8u;
 
             if (sz > falign && std::has_single_bit(sz))
                 falign = sz;
         }
     }
-    if (cc::type_is_array(c, f->ty) &&
-        (cc::type_at(c, f->ty)->flags & cc::AstTypeFlagIncomplete)) {
+    if (type_is_array(c, f->ty) &&
+        (type_at(c, f->ty)->flags & AstTypeFlagIncomplete)) {
         fsize = 0;
     } else {
-        fsize = cc::type_size(c, f->ty) * 8;
+        fsize = type_size(c, f->ty) * 8;
     }
     packed = l->packed || fpacked;
     ualign = falign;
@@ -229,22 +227,21 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
     }
     common::keep_max(l->padded_field_size, off + fsize);
     common::keep_max(l->size, l->data_size);
-    cc::layout_update(l, falign, ualign);
+    layout_update(l, falign, ualign);
 }
 
 /* fa[i]/fp[i]: per-field aligned() and packed attributes */
-void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
-                   const uint8_t *fp)
+void layout_record(Context *c, Tag *r, const uint32_t *fa, const uint8_t *fp)
 {
     /* clang's RecordDecl::isMsStruct: ms_struct, #pragma ms_struct on or -mms-bitfields (Windows'
 	   default), unless gcc_struct */
-    bool ms = !(r->flags & cc::AstRecordFlagGccStruct) &&
-              ((r->flags & cc::AstRecordFlagMsStruct) || c->o->ms_bitfields);
-    cc::RecordLayout l = {.is_union = (r->flags & cc::AstRecordFlagUnion) != 0,
-                          .packed = (r->flags & cc::AstRecordFlagPacked) != 0,
-                          .ms_struct = ms,
-                          .align = 8,
-                          .unpacked_align = 8};
+    bool ms = !(r->flags & AstRecordFlagGccStruct) &&
+              ((r->flags & AstRecordFlagMsStruct) || c->o->ms_bitfields);
+    RecordLayout l = {.is_union = (r->flags & AstRecordFlagUnion) != 0,
+                      .packed = (r->flags & AstRecordFlagPacked) != 0,
+                      .ms_struct = ms,
+                      .align = 8,
+                      .unpacked_align = 8};
 
     auto pack = static_cast<uint64_t>(c->o->packing);
     if (c->npack && c->pack[c->npack - 1])
@@ -252,21 +249,19 @@ void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
     if (pack)
         l.max_field_align = pack * 8;
     for (uint32_t i = 0; i < r->nfield; i++)
-        cc::layout_field_place(c, &l, &r->f[i], fa ? fa[i] : 0,
-                               fp ? fp[i] : false);
+        layout_field_place(c, &l, &r->f[i], fa ? fa[i] : 0, fp ? fp[i] : false);
     r->ualign = static_cast<uint32_t>(l.align / 8);
     if (r->maxalign)
-        cc::layout_update(&l, static_cast<uint64_t>(r->maxalign) * 8,
-                          static_cast<uint64_t>(r->maxalign) * 8);
+        layout_update(&l, static_cast<uint64_t>(r->maxalign) * 8,
+                      static_cast<uint64_t>(r->maxalign) * 8);
     common::keep_max(l.size, l.padded_field_size);
     l.size = valign_up(l.size, l.align);
     if (l.too_large || l.size >= record_size_limit) {
-        cc::report_error(
-            c, r->loc,
-            "structure '%.*s' is too large, which exceeds "
-            "maximum allowed size of %llu bytes",
-            cc::identifier_length(r->name), cc::identifier_string(r->name),
-            static_cast<unsigned long long>(record_size_limit / 8));
+        report_error(c, r->loc,
+                     "structure '%.*s' is too large, which exceeds "
+                     "maximum allowed size of %llu bytes",
+                     identifier_length(r->name), identifier_string(r->name),
+                     static_cast<unsigned long long>(record_size_limit / 8));
         l.size = l.align;
     }
     r->size = l.size / 8;

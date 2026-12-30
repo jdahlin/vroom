@@ -22,123 +22,119 @@ namespace cc
 
 /* an integer of type T holds a relocated address (clang: a wider one of a
    32-bit target is no constant) */
-static bool holds_address(cc::Context *c, cc::AstQualifiedType t)
+static bool holds_address(Context *c, AstQualifiedType t)
 {
-    const uint64_t size = cc::type_size(c, t);
+    const uint64_t size = type_size(c, t);
 
-    if (cc::target_is_ilp32(c))
-        return size == cc::pointer_size(c);
-    return size >= cc::pointer_size(c);
+    if (target_is_ilp32(c))
+        return size == pointer_size(c);
+    return size >= pointer_size(c);
 }
 
-static common::IntegerType constant_integer_type(cc::Context *c,
-                                                 cc::AstQualifiedType t)
+static common::IntegerType constant_integer_type(Context *c, AstQualifiedType t)
 {
-    return {.bits = cc::type_integer_bits(c, t),
-            .is_signed = cc::type_is_signed(c, t)};
+    return {.bits = type_integer_bits(c, t), .is_signed = type_is_signed(c, t)};
 }
 
-I128 constant_truncate(cc::Context *c, I128 v, cc::AstQualifiedType t)
+I128 constant_truncate(Context *c, I128 v, AstQualifiedType t)
 {
-    int k = cc::type_kind(c, t);
+    int k = type_kind(c, t);
 
-    if (k == cc::AstTypeBool)
+    if (k == AstTypeBool)
         return v != 0;
-    if (k == cc::AstTypePointer && cc::type_size(c, t) == 4)
+    if (k == AstTypePointer && type_size(c, t) == 4)
         return static_cast<I128>(static_cast<uint32_t>(v));
-    if (k == cc::AstTypePointer)
+    if (k == AstTypePointer)
         return static_cast<I128>(static_cast<uint64_t>(v));
-    return common::integer_extend(cc::constant_integer_type(c, t),
+    return common::integer_extend(constant_integer_type(c, t),
                                   static_cast<U128>(v));
 }
 
 /* the size pointer arithmetic on `ptr` steps by: 1 for void and function pointers (GNU) */
-uint64_t pointer_element_size(cc::Context *c, cc::AstQualifiedType ptr)
+uint64_t pointer_element_size(Context *c, AstQualifiedType ptr)
 {
-    cc::AstQualifiedType b = cc::type_at(c, ptr)->base;
-    int k = cc::type_kind(c, b);
+    AstQualifiedType b = type_at(c, ptr)->base;
+    int k = type_kind(c, b);
 
-    if (k == cc::AstTypeVoid || k == cc::AstTypeFunction)
+    if (k == AstTypeVoid || k == AstTypeFunction)
         return 1;
-    return cc::type_size(c, b);
+    return type_size(c, b);
 }
 
-static bool constant_eval_address(cc::Context *c, uint32_t n, cc::Value *v);
+static bool constant_eval_address(Context *c, uint32_t n, Value *v);
 
-const cc::Field *node_member_field(cc::Context *c, const cc::Node *x)
+const Field *node_member_field(Context *c, const Node *x)
 {
     return &c->types.tags[x->b].f[x->c];
 }
 
-static bool constant_eval_address(cc::Context *c, uint32_t n, cc::Value *v)
+static bool constant_eval_address(Context *c, uint32_t n, Value *v)
 {
-    const cc::Node *x = cc::node_at(c, n);
+    const Node *x = node_at(c, n);
 
     memset(v, 0, sizeof(*v));
     switch (x->op) {
-    case cc::AstNodeVariable: {
-        const cc::Sym *s = &c->syms[x->a];
+    case AstNodeVariable: {
+        const Sym *s = &c->syms[x->a];
 
-        if (s->kind == cc::AstSymbolFunction ||
-            (s->kind == cc::AstSymbolVariable &&
-             (s->flags & cc::AstSymbolFlagGlobal ||
-              s->sc == cc::AstStorageStatic))) {
-            v->kind = cc::CcValueAddress;
+        if (s->kind == AstSymbolFunction ||
+            (s->kind == AstSymbolVariable &&
+             (s->flags & AstSymbolFlagGlobal || s->sc == AstStorageStatic))) {
+            v->kind = CcValueAddress;
             v->sym = x->a;
             return true;
         }
         return false;
     }
-    case cc::AstNodeString:
-        v->kind = cc::CcValueAddress;
+    case AstNodeString:
+        v->kind = CcValueAddress;
         v->str = x->a + 1;
         return true;
-    case cc::AstNodeCompoundLiteral:
-        if (c->syms[x->b].flags & cc::AstSymbolFlagGlobal ||
-            c->syms[x->b].sc == cc::AstStorageStatic) {
-            v->kind = cc::CcValueAddress;
+    case AstNodeCompoundLiteral:
+        if (c->syms[x->b].flags & AstSymbolFlagGlobal ||
+            c->syms[x->b].sc == AstStorageStatic) {
+            v->kind = CcValueAddress;
             v->sym = x->b;
             return true;
         }
         return false;
-    case cc::AstNodeMember: {
-        const cc::Field *f = cc::node_member_field(c, x);
+    case AstNodeMember: {
+        const Field *f = node_member_field(c, x);
 
-        if (f->bitfield || !cc::constant_eval_address(c, x->a, v))
+        if (f->bitfield || !constant_eval_address(c, x->a, v))
             return false;
         v->i += static_cast<I128>(f->off / 8);
         v->ice = false;
         return true;
     }
-    case cc::AstNodeIndex: {
-        cc::Value b{};
+    case AstNodeIndex: {
+        Value b{};
 
-        if (!cc::constant_eval(c, x->a, v) || !cc::constant_eval(c, x->b, &b) ||
-            b.kind != cc::CcValueInteger)
+        if (!constant_eval(c, x->a, v) || !constant_eval(c, x->b, &b) ||
+            b.kind != CcValueInteger)
             return false;
-        if (v->kind != cc::CcValueAddress && v->kind != cc::CcValueInteger)
+        if (v->kind != CcValueAddress && v->kind != CcValueInteger)
             return false;
-        v->i += b.i * static_cast<I128>(cc::pointer_element_size(
-                          c, cc::node_at(c, x->a)->ty));
+        v->i += b.i * static_cast<I128>(
+                          pointer_element_size(c, node_at(c, x->a)->ty));
         v->ice = false;
         return true;
     }
-    case cc::AstNodeDereference:
-        if (!cc::constant_eval(c, x->a, v))
+    case AstNodeDereference:
+        if (!constant_eval(c, x->a, v))
             return false;
         v->ice = false;
-        return v->kind == cc::CcValueAddress || v->kind == cc::CcValueInteger;
+        return v->kind == CcValueAddress || v->kind == CcValueInteger;
     default:
         return false;
     }
 }
 
-static bool constant_is_float_literal(cc::Context *c, uint32_t n)
+static bool constant_is_float_literal(Context *c, uint32_t n)
 {
-    while (cc::node_at(c, n)->op == cc::AstNodeCast &&
-           cc::node_at(c, n)->aux == cc::AstCastNop)
-        n = cc::node_at(c, n)->a;
-    return cc::node_at(c, n)->op == cc::AstNodeFloatNumber;
+    while (node_at(c, n)->op == AstNodeCast && node_at(c, n)->aux == AstCastNop)
+        n = node_at(c, n)->a;
+    return node_at(c, n)->op == AstNodeFloatNumber;
 }
 
 /* v as a double, a NaN's payload kept */
@@ -150,16 +146,16 @@ static double constant_double_of(U128 q)
 }
 
 /* binary128 folding: a value is exact at that precision (ld) or a double or an integer */
-static void constant_float128_set(cc::Value *v, U128 q)
+static void constant_float128_set(Value *v, U128 q)
 {
-    v->kind = cc::CcValueFloat;
+    v->kind = CcValueFloat;
     v->ld = true;
     v->q = q;
-    v->f = cc::constant_double_of(q);
+    v->f = constant_double_of(q);
 }
-static U128 constant_float128_get(const cc::Value *v, bool sgn)
+static U128 constant_float128_get(const Value *v, bool sgn)
 {
-    if (v->kind == cc::CcValueInteger) {
+    if (v->kind == CcValueInteger) {
         return common::softfloat_of_integer(v->i, sgn);
     }
     if (v->ld) {
@@ -168,10 +164,10 @@ static U128 constant_float128_get(const cc::Value *v, bool sgn)
     return common::softfloat_of_double(v->f);
 }
 /* nonzero, as a condition */
-static bool value_is_nonzero(cc::Context *c, const cc::Value *v)
+static bool value_is_nonzero(Context *c, const Value *v)
 {
-    if (v->kind == cc::CcValueBitint) {
-        return cc::bitint_value_is_nonzero(c, v);
+    if (v->kind == CcValueBitint) {
+        return bitint_value_is_nonzero(c, v);
     }
     if (v->ld) {
         return common::softfloat_is_nonzero(v->q);
@@ -179,20 +175,19 @@ static bool value_is_nonzero(cc::Context *c, const cc::Value *v)
     return v->f != 0;
 }
 
-common::FloatFormat constant_float_format(cc::Context *c,
-                                          cc::AstQualifiedType t)
+common::FloatFormat constant_float_format(Context *c, AstQualifiedType t)
 {
-    if (cc::type_is_float128(c, t)) {
-        if (cc::float_precision_bits(c, t) == VSOFTFLOAT_X87_80)
+    if (type_is_float128(c, t)) {
+        if (float_precision_bits(c, t) == VSOFTFLOAT_X87_80)
             return common::FloatFormat::X87Extended;
         return common::FloatFormat::Binary128;
     }
-    switch (cc::type_kind(c, t)) {
-    case cc::AstTypeFloat16:
+    switch (type_kind(c, t)) {
+    case AstTypeFloat16:
         return common::FloatFormat::Binary16;
-    case cc::AstTypeBfloat16:
+    case AstTypeBfloat16:
         return common::FloatFormat::BFloat16;
-    case cc::AstTypeFloat:
+    case AstTypeFloat:
         return common::FloatFormat::Binary32;
     default:
         return common::FloatFormat::Binary64;
@@ -200,72 +195,70 @@ common::FloatFormat constant_float_format(cc::Context *c,
 }
 
 /* x = a op b, one operand floating */
-static bool constant_float_binary(cc::Context *c, const cc::Node *x,
-                                  const cc::Value *a, const cc::Value *b,
-                                  cc::Value *v)
+static bool constant_float_binary(Context *c, const Node *x, const Value *a,
+                                  const Value *b, Value *v)
 {
-    cc::AstQualifiedType lt = cc::node_at(c, x->a)->ty,
-                         rt = cc::node_at(c, x->b)->ty;
-    bool wide = a->ld || b->ld || cc::type_is_float128(c, x->ty) ||
-                cc::type_is_float128(c, lt) || cc::type_is_float128(c, rt);
-    common::FloatFormat format = cc::constant_float_format(c, x->ty);
+    AstQualifiedType lt = node_at(c, x->a)->ty, rt = node_at(c, x->b)->ty;
+    bool wide = a->ld || b->ld || type_is_float128(c, x->ty) ||
+                type_is_float128(c, lt) || type_is_float128(c, rt);
+    common::FloatFormat format = constant_float_format(c, x->ty);
     U128 l = 0, r = 0;
 
     if (wide) {
-        int p = cc::float_precision_bits(c, lt);
-        common::keep_min(p, cc::float_precision_bits(c, rt));
+        int p = float_precision_bits(c, lt);
+        common::keep_min(p, float_precision_bits(c, rt));
         format = common::FloatFormat::Binary128;
         if (p == VSOFTFLOAT_X87_80)
             format = common::FloatFormat::X87Extended;
         l = common::softfloat_to_precision(
-            cc::constant_float128_get(a, cc::type_is_signed(c, lt)), p);
+            constant_float128_get(a, type_is_signed(c, lt)), p);
         r = common::softfloat_to_precision(
-            cc::constant_float128_get(b, cc::type_is_signed(c, rt)), p);
+            constant_float128_get(b, type_is_signed(c, rt)), p);
     } else {
-        auto operand = [](const cc::Value *o) {
-            if (o->kind == cc::CcValueFloat)
+        auto operand = [](const Value *o) {
+            if (o->kind == CcValueFloat)
                 return common::softfloat_of_double(o->f);
             return common::softfloat_of_double(static_cast<double>(o->i));
         };
         l = operand(a);
         r = operand(b);
     }
-    v->kind = cc::CcValueInteger;
+    v->kind = CcValueInteger;
     v->ld = false;
     common::Comparison comparison{};
-    if (cc::comparison_of(x->aux, &comparison)) {
+    if (comparison_of(x->aux, &comparison)) {
         v->i = common::float_compare(comparison, l, r);
         return true;
     }
     common::FloatOperation operation{};
-    if (!cc::float_operation_of(x->aux, &operation))
+    if (!float_operation_of(x->aux, &operation))
         return false;
     U128 q = common::float_operate(operation, format,
                                    common::FloatRounding::NearestEven, l, r)
                  .value;
     if (wide) {
-        cc::constant_float128_set(v, q);
+        constant_float128_set(v, q);
     } else {
-        v->kind = cc::CcValueFloat;
-        v->f = cc::constant_double_of(q);
+        v->kind = CcValueFloat;
+        v->f = constant_double_of(q);
     }
     return true;
 }
 
 /* x = l op r on integers: signed overflow wraps (-Winteger-overflow warns
    elsewhere), a division by zero is not constant */
-static bool constant_integer_binary(cc::Context *c, const cc::Node *x, I128 l,
-                                    I128 r, cc::Value *v)
+static bool constant_integer_binary(Context *c, const Node *x, I128 l, I128 r,
+                                    Value *v)
 {
     /* the operands are converted to the common type, the left one's */
-    cc::AstQualifiedType ot = cc::node_at(c, x->a)->ty;
+    AstQualifiedType ot = node_at(c, x->a)->ty;
     common::Comparison comparison{};
     common::IntegerOperation operation{};
 
-    v->kind = cc::CcValueInteger;
-    if (cc::comparison_of(x->aux, &comparison)) {
-        common::IntegerType type = cc::constant_integer_type(c, ot);
-        v->i = cc::constant_truncate(
+    v->kind = CcValueInteger;
+    if (comparison_of(x->aux, &comparison)) {
+        common::IntegerType type = constant_integer_type(c, ot);
+        v->i = constant_truncate(
             c,
             common::integer_compare(
                 comparison, type.is_signed,
@@ -274,9 +267,9 @@ static bool constant_integer_binary(cc::Context *c, const cc::Node *x, I128 l,
             x->ty);
         return true;
     }
-    if (!cc::integer_operation_of(x->aux, &operation))
+    if (!integer_operation_of(x->aux, &operation))
         return false;
-    common::IntegerType type = cc::constant_integer_type(c, x->ty);
+    common::IntegerType type = constant_integer_type(c, x->ty);
     if (operation == common::IntegerOperation::ShiftLeft ||
         operation == common::IntegerOperation::ShiftRight) {
         /* as clang's C folding (shift-count-overflow warns): a count over
@@ -297,15 +290,15 @@ static bool constant_integer_binary(cc::Context *c, const cc::Node *x, I128 l,
     /* the least value divided by -1 wraps; shift counts are clamped above */
     if (result.trapped && !r)
         return false;
-    v->i = cc::constant_truncate(c, result.value, x->ty);
+    v->i = constant_truncate(c, result.value, x->ty);
     return true;
 }
 
 /* an address that may be null: a weak symbol's (clang: Decl::isWeak) */
-static bool value_is_weak(const cc::Context *c, const cc::Value *v)
+static bool value_is_weak(const Context *c, const Value *v)
 {
-    return v->kind == cc::CcValueAddress && v->sym &&
-           (c->syms[v->sym].flags & cc::AstSymbolFlagWeak);
+    return v->kind == CcValueAddress && v->sym &&
+           (c->syms[v->sym].flags & AstSymbolFlagWeak);
 }
 
 int count_leading_zeros_128(U128 x, unsigned bits)
@@ -321,42 +314,41 @@ int count_leading_zeros_128(U128 x, unsigned bits)
    Emit workers evaluate the same immutable cc concurrently: keep each recursion
    path thread-local, and distinguish symbols from different translation units. */
 struct ConstantEvalGuard {
-    cc::ConstantEvalGuard *prev;
+    ConstantEvalGuard *prev;
     uint32_t sym;
-    cc::Context *owner;
+    Context *owner;
 };
-static thread_local cc::ConstantEvalGuard *constant_eval_path;
+static thread_local ConstantEvalGuard *constant_eval_path;
 
 /* Aggregate copies keep a reference to the source object in the AST. Follow
    only certified constant objects, with the same cycle guard as evaluation. */
-static bool constexpr_unwrap(cc::Context *c, uint32_t n, uint32_t *out,
-                             bool *ice)
+static bool constexpr_unwrap(Context *c, uint32_t n, uint32_t *out, bool *ice)
 {
-    const cc::Node *x = cc::node_at(c, n);
+    const Node *x = node_at(c, n);
 
     if (port::stack_guard_low())
         return false;
-    if (x->op == cc::AstNodeCast && x->aux == cc::AstCastNop)
-        return cc::constexpr_unwrap(c, x->a, out, ice);
-    if (x->op == cc::AstNodeCompoundLiteral) {
+    if (x->op == AstNodeCast && x->aux == AstCastNop)
+        return constexpr_unwrap(c, x->a, out, ice);
+    if (x->op == AstNodeCompoundLiteral) {
         *ice = false;
-        return cc::constexpr_unwrap(c, x->a, out, ice);
+        return constexpr_unwrap(c, x->a, out, ice);
     }
-    if (x->op == cc::AstNodeVariable) {
-        const cc::Sym *s = &c->syms[x->a];
+    if (x->op == AstNodeVariable) {
+        const Sym *s = &c->syms[x->a];
 
-        if (!(s->flags & cc::AstSymbolFlagConstexpr) || !s->body ||
-            (s->flags & cc::AstSymbolFlagInvalid))
+        if (!(s->flags & AstSymbolFlagConstexpr) || !s->body ||
+            (s->flags & AstSymbolFlagInvalid))
             return false;
-        for (cc::ConstantEvalGuard *p = cc::constant_eval_path; p; p = p->prev)
+        for (ConstantEvalGuard *p = constant_eval_path; p; p = p->prev)
             if (p->owner == c && p->sym == x->a)
                 return false;
-        cc::ConstantEvalGuard frame = {
-            .prev = cc::constant_eval_path, .sym = x->a, .owner = c};
+        ConstantEvalGuard frame = {
+            .prev = constant_eval_path, .sym = x->a, .owner = c};
 
-        cc::constant_eval_path = &frame;
-        bool ok = cc::constexpr_unwrap(c, s->body, out, ice);
-        cc::constant_eval_path = frame.prev;
+        constant_eval_path = &frame;
+        bool ok = constexpr_unwrap(c, s->body, out, ice);
+        constant_eval_path = frame.prev;
         return ok;
     }
     *out = n;
@@ -368,21 +360,20 @@ static bool constexpr_unwrap(cc::Context *c, uint32_t n, uint32_t *out,
    workers are traversing the already parsed translation unit. */
 struct ConstexprObject {
     uint32_t init; /* 0: implicit zero or the integer value below */
-    cc::AstQualifiedType ty;
+    AstQualifiedType ty;
     I128 integer;
-    const cc::RawData *raw; /* the object's bytes (a const static, no tree) */
-    uint64_t raw_at;        /* byte offset of this subobject in raw */
+    const RawData *raw; /* the object's bytes (a const static, no tree) */
+    uint64_t raw_at;    /* byte offset of this subobject in raw */
 };
 
 /* The scalar a raw subobject holds; false for what bytes cannot say
    (relocations, bit-fields, pointers, long double). */
-static bool constexpr_raw_scalar(cc::Context *c, const cc::ConstexprObject &o,
-                                 cc::Value *v)
+static bool constexpr_raw_scalar(Context *c, const ConstexprObject &o, Value *v)
 {
-    uint64_t size = cc::type_size(c, o.ty);
+    uint64_t size = type_size(c, o.ty);
 
-    if (!cc::type_is_scalar(c, o.ty) || cc::type_is_pointer(c, o.ty) ||
-        size == 0 || size > 8 || o.raw_at + size > o.raw->size)
+    if (!type_is_scalar(c, o.ty) || type_is_pointer(c, o.ty) || size == 0 ||
+        size > 8 || o.raw_at + size > o.raw->size)
         return false;
     for (uint32_t i = 0; i < o.raw->relocation_count; i++)
         if (o.raw->relocations[i].offset < o.raw_at + size &&
@@ -393,58 +384,55 @@ static bool constexpr_raw_scalar(cc::Context *c, const cc::ConstexprObject &o,
     for (uint64_t i = 0; i < size; i++)
         bits |= static_cast<uint64_t>(o.raw->bytes[o.raw_at + i]) << (8 * i);
     memset(v, 0, sizeof *v);
-    if (cc::type_is_float(c, o.ty))
+    if (type_is_float(c, o.ty))
         return false;
-    v->kind = cc::CcValueInteger;
-    v->i = cc::constant_truncate(c, static_cast<I128>(bits), o.ty);
+    v->kind = CcValueInteger;
+    v->i = constant_truncate(c, static_cast<I128>(bits), o.ty);
     return true;
 }
 
-static bool constexpr_object_unwrap(cc::Context *c, cc::ConstexprObject *obj,
-                                    bool *ice)
+static bool constexpr_object_unwrap(Context *c, ConstexprObject *obj, bool *ice)
 {
     if (!obj->init)
         return true;
     if (obj->raw)
         return true;
-    if (!cc::constexpr_unwrap(c, obj->init, &obj->init, ice))
+    if (!constexpr_unwrap(c, obj->init, &obj->init, ice))
         return false;
-    obj->ty = cc::node_at(c, obj->init)->ty;
+    obj->ty = node_at(c, obj->init)->ty;
     return true;
 }
 
 /* Resolve a constant aggregate subobject to the initializer which supplies it.
    Identity matters: a const object is not a C23 constexpr object. */
-static bool constexpr_subobject(cc::Context *c, uint32_t n,
-                                cc::ConstexprObject *out, bool *ice,
-                                bool static_fold)
+static bool constexpr_subobject(Context *c, uint32_t n, ConstexprObject *out,
+                                bool *ice, bool static_fold)
 {
-    const cc::Node *x = cc::node_at(c, n);
-    cc::ConstexprObject obj{};
+    const Node *x = node_at(c, n);
+    ConstexprObject obj{};
 
-    *out = VCC_LITERAL(cc::ConstexprObject, .ty = x->ty);
+    *out = VCC_LITERAL(ConstexprObject, .ty = x->ty);
     switch (x->op) {
-    case cc::AstNodeVariable: {
-        const cc::Sym *s = &c->syms[x->a];
+    case AstNodeVariable: {
+        const Sym *s = &c->syms[x->a];
 
-        if ((!s->body && !s->raw) || (s->flags & cc::AstSymbolFlagInvalid) ||
-            s->kind != cc::AstSymbolVariable)
+        if ((!s->body && !s->raw) || (s->flags & AstSymbolFlagInvalid) ||
+            s->kind != AstSymbolVariable)
             return false;
-        if (!s->body &&
-            (!static_fold || (s->flags & cc::AstSymbolFlagConstexpr)))
+        if (!s->body && (!static_fold || (s->flags & AstSymbolFlagConstexpr)))
             return false;
-        if (!(s->flags & cc::AstSymbolFlagConstexpr)) {
+        if (!(s->flags & AstSymbolFlagConstexpr)) {
             /* clang, static data only: a read of a const, non-volatile object with an
 			   initializer (clk_main[0], ca[1].index), not an ICE (int e[ci[0]] is a
 			   folded VLA), not for a constexpr definition (cc_constexpr_initializer_is_ok) */
-            cc::AstQualifiedType t = s->ty;
-            int q = cc::ast_type_qualifiers(t);
+            AstQualifiedType t = s->ty;
+            int q = ast_type_qualifiers(t);
 
-            while (cc::type_is_array(c, t))
-                t = cc::type_at(c, t)->base, q |= cc::ast_type_qualifiers(t);
+            while (type_is_array(c, t))
+                t = type_at(c, t)->base, q |= ast_type_qualifiers(t);
             if (!static_fold ||
-                (q & (cc::AstQualifierConst | cc::AstQualifierVolatile)) !=
-                    cc::AstQualifierConst)
+                (q & (AstQualifierConst | AstQualifierVolatile)) !=
+                    AstQualifierConst)
                 return false;
             *ice = false;
         }
@@ -455,43 +443,43 @@ static bool constexpr_subobject(cc::Context *c, uint32_t n,
         }
         return true;
     }
-    case cc::AstNodeComplex:
+    case AstNodeComplex:
         out->init = n;
         *ice = false;
         return true;
-    case cc::AstNodeCompoundLiteral: {
+    case AstNodeCompoundLiteral: {
         uint32_t bad = 0;
 
         /* Static folding must validate the complete literal, including
 		   unselected members and literals reached through comma operands. */
-        if (static_fold && !cc::initializer_static_is_ok(c, x->ty, x->a, &bad))
+        if (static_fold && !initializer_static_is_ok(c, x->ty, x->a, &bad))
             return false;
         out->init = x->a;
         *ice = false;
         return x->a != 0;
     }
-    case cc::AstNodeCast:
-        if (x->aux != cc::AstCastNop && x->aux != cc::AstCastArrayDecay)
+    case AstNodeCast:
+        if (x->aux != AstCastNop && x->aux != AstCastArrayDecay)
             return false;
-        return cc::constexpr_subobject(c, x->a, out, ice, static_fold);
-    case cc::AstNodeComma: {
+        return constexpr_subobject(c, x->a, out, ice, static_fold);
+    case AstNodeComma: {
         uint32_t bad = 0;
 
-        if (!static_fold || !cc::initializer_static_is_ok(
-                                c, cc::node_at(c, x->a)->ty, x->a, &bad))
+        if (!static_fold ||
+            !initializer_static_is_ok(c, node_at(c, x->a)->ty, x->a, &bad))
             return false;
         *ice = false;
-        return cc::constexpr_subobject(c, x->b, out, ice, static_fold);
+        return constexpr_subobject(c, x->b, out, ice, static_fold);
     }
-    case cc::AstNodeMember: {
-        if (!cc::constexpr_subobject(c, x->a, &obj, ice, static_fold) ||
-            !cc::constexpr_object_unwrap(c, &obj, ice))
+    case AstNodeMember: {
+        if (!constexpr_subobject(c, x->a, &obj, ice, static_fold) ||
+            !constexpr_object_unwrap(c, &obj, ice))
             return false;
         if (obj.raw) {
-            const cc::Field *f = cc::node_member_field(c, x);
+            const Field *f = node_member_field(c, x);
 
-            if (cc::type_at(c, obj.ty)->kind != cc::AstTypeStruct ||
-                f->bitfield || (f->off & 7))
+            if (type_at(c, obj.ty)->kind != AstTypeStruct || f->bitfield ||
+                (f->off & 7))
                 return false;
             *out = obj;
             out->raw_at += f->off / 8;
@@ -499,46 +487,46 @@ static bool constexpr_subobject(cc::Context *c, uint32_t n,
             return true;
         }
         uint32_t init = obj.init;
-        if (!init || cc::node_at(c, init)->op == cc::AstNodeZero)
+        if (!init || node_at(c, init)->op == AstNodeZero)
             return true;
-        if (cc::node_at(c, init)->op == cc::AstNodeComplex && x->c < 2) {
+        if (node_at(c, init)->op == AstNodeComplex && x->c < 2) {
             if (x->c) {
-                out->init = cc::node_at(c, init)->b;
+                out->init = node_at(c, init)->b;
             } else {
-                out->init = cc::node_at(c, init)->a;
+                out->init = node_at(c, init)->a;
             }
             return true;
         }
-        if (cc::node_at(c, init)->op != cc::AstNodeInitializer ||
-            cc::node_at(c, init)->aux == 1 || x->c >= cc::node_at(c, init)->c ||
-            (cc::node_at(c, init)->aux == 2 && cc::node_at(c, init)->a != x->c))
+        if (node_at(c, init)->op != AstNodeInitializer ||
+            node_at(c, init)->aux == 1 || x->c >= node_at(c, init)->c ||
+            (node_at(c, init)->aux == 2 && node_at(c, init)->a != x->c))
             return false;
-        out->init = c->lists[cc::node_at(c, init)->b + x->c];
+        out->init = c->lists[node_at(c, init)->b + x->c];
         return true;
     }
-    case cc::AstNodeIndex: {
-        cc::Value v{};
+    case AstNodeIndex: {
+        Value v{};
 
-        if (!cc::constexpr_subobject(c, x->a, &obj, ice, static_fold) ||
-            !cc::constexpr_object_unwrap(c, &obj, ice) ||
-            !cc::constant_eval(c, x->b, &v) || v.kind != cc::CcValueInteger ||
+        if (!constexpr_subobject(c, x->a, &obj, ice, static_fold) ||
+            !constexpr_object_unwrap(c, &obj, ice) ||
+            !constant_eval(c, x->b, &v) || v.kind != CcValueInteger ||
             v.i < 0 ||
             static_cast<U128>(v.i) >=
-                static_cast<U128>(cc::type_array_length(c, obj.ty)))
+                static_cast<U128>(type_array_length(c, obj.ty)))
             return false;
         if (obj.raw) {
-            cc::AstQualifiedType elem = cc::type_at(c, obj.ty)->base;
+            AstQualifiedType elem = type_at(c, obj.ty)->base;
 
             *out = obj;
-            out->raw_at += static_cast<uint64_t>(v.i) * cc::type_size(c, elem);
+            out->raw_at += static_cast<uint64_t>(v.i) * type_size(c, elem);
             out->ty = elem;
             return true;
         }
         uint32_t init = obj.init;
-        if (!init || cc::node_at(c, init)->op == cc::AstNodeZero)
+        if (!init || node_at(c, init)->op == AstNodeZero)
             return true;
-        if (cc::node_at(c, init)->op == cc::AstNodeString) {
-            const Cstr *str = &c->strs[cc::node_at(c, init)->a];
+        if (node_at(c, init)->op == AstNodeString) {
+            const Cstr *str = &c->strs[node_at(c, init)->a];
             I128 value = 0;
 
             if (static_cast<U128>(v.i) >= str->n)
@@ -547,15 +535,15 @@ static bool constexpr_subobject(cc::Context *c, uint32_t n,
                 value |= static_cast<I128>(static_cast<unsigned char>(
                              str->s[static_cast<size_t>(v.i) * str->esz + k]))
                          << (8 * k);
-            out->integer = cc::constant_truncate(c, value, x->ty);
+            out->integer = constant_truncate(c, value, x->ty);
             return true;
         }
-        if (cc::node_at(c, init)->op != cc::AstNodeInitializer ||
-            cc::node_at(c, init)->aux != 1)
+        if (node_at(c, init)->op != AstNodeInitializer ||
+            node_at(c, init)->aux != 1)
             return false;
-        const uint32_t *a = &c->lists[cc::node_at(c, init)->b];
+        const uint32_t *a = &c->lists[node_at(c, init)->b];
 
-        for (uint32_t i = 0; i < cc::node_at(c, init)->c; i++)
+        for (uint32_t i = 0; i < node_at(c, init)->c; i++)
             if (static_cast<U128>(v.i) >= a[3 * i] &&
                 static_cast<U128>(v.i) <= a[3 * i + 1]) {
                 out->init = a[3 * i + 2];
@@ -570,104 +558,100 @@ static bool constexpr_subobject(cc::Context *c, uint32_t n,
 
 /* Read-only aggregate initializer selection for static data. This does not
    certify an ordinary const variable as constexpr or permit inactive unions. */
-bool initializer_subobject_find(cc::Unit *unit, uint32_t n, uint32_t *init)
+bool initializer_subobject_find(Unit *unit, uint32_t n, uint32_t *init)
 {
-    cc::Context *c = cc::context_of(unit);
-    cc::ConstexprObject obj{};
+    Context *c = context_of(unit);
+    ConstexprObject obj{};
     bool ice = true, indexed = false;
     uint32_t root = n;
 
-    if (port::stack_guard_low() ||
-        (cc::node_at(c, n)->op != cc::AstNodeMember &&
-         cc::node_at(c, n)->op != cc::AstNodeIndex))
+    if (port::stack_guard_low() || (node_at(c, n)->op != AstNodeMember &&
+                                    node_at(c, n)->op != AstNodeIndex))
         return false;
-    while (cc::node_at(c, root)->op == cc::AstNodeMember ||
-           cc::node_at(c, root)->op == cc::AstNodeIndex ||
-           cc::node_at(c, root)->op == cc::AstNodeCast) {
-        indexed |= cc::node_at(c, root)->op == cc::AstNodeIndex;
-        root = cc::node_at(c, root)->a;
+    while (node_at(c, root)->op == AstNodeMember ||
+           node_at(c, root)->op == AstNodeIndex ||
+           node_at(c, root)->op == AstNodeCast) {
+        indexed |= node_at(c, root)->op == AstNodeIndex;
+        root = node_at(c, root)->a;
     }
     /* Clang accepts compound-literal member selection here, but not an
 	   indexed array compound literal. C23 constexpr arrays stay separate. */
-    if (indexed && cc::node_at(c, root)->op == cc::AstNodeCompoundLiteral)
+    if (indexed && node_at(c, root)->op == AstNodeCompoundLiteral)
         return false;
-    if (!cc::constexpr_subobject(c, n, &obj, &ice, true) || obj.init == n ||
+    if (!constexpr_subobject(c, n, &obj, &ice, true) || obj.init == n ||
         obj.raw || (!obj.init && obj.integer))
         return false;
     *init = obj.init;
     return true;
 }
 
-static bool constexpr_value(cc::Context *c, uint32_t n, cc::Value *v)
+static bool constexpr_value(Context *c, uint32_t n, Value *v)
 {
-    cc::ConstexprObject obj{};
+    ConstexprObject obj{};
     uint32_t root = n;
     bool ice = true;
 
-    while (cc::node_at(c, root)->op == cc::AstNodeMember ||
-           cc::node_at(c, root)->op == cc::AstNodeIndex ||
-           cc::node_at(c, root)->op == cc::AstNodeCast)
-        root = cc::node_at(c, root)->a;
-    uint32_t sym = cc::node_at(c, root)->op == cc::AstNodeVariable
-                       ? cc::node_at(c, root)->a
-                       : 0;
-    for (cc::ConstantEvalGuard *p = cc::constant_eval_path; sym && p;
-         p = p->prev)
+    while (node_at(c, root)->op == AstNodeMember ||
+           node_at(c, root)->op == AstNodeIndex ||
+           node_at(c, root)->op == AstNodeCast)
+        root = node_at(c, root)->a;
+    uint32_t sym =
+        node_at(c, root)->op == AstNodeVariable ? node_at(c, root)->a : 0;
+    for (ConstantEvalGuard *p = constant_eval_path; sym && p; p = p->prev)
         if (p->owner == c && p->sym == sym)
             return false;
-    cc::ConstantEvalGuard frame = {
-        .prev = cc::constant_eval_path, .sym = sym, .owner = c};
+    ConstantEvalGuard frame = {
+        .prev = constant_eval_path, .sym = sym, .owner = c};
 
-    cc::constant_eval_path = &frame;
-    bool ok = cc::constexpr_subobject(c, n, &obj, &ice, true) && obj.init != n;
+    constant_eval_path = &frame;
+    bool ok = constexpr_subobject(c, n, &obj, &ice, true) && obj.init != n;
     if (ok) {
         if (obj.raw)
-            ok = cc::constexpr_raw_scalar(c, obj, v);
+            ok = constexpr_raw_scalar(c, obj, v);
         else if (obj.init)
-            ok = cc::constant_eval(c, obj.init, v);
+            ok = constant_eval(c, obj.init, v);
         else {
             memset(v, 0, sizeof *v);
-            if (cc::type_is_float(c, obj.ty)) {
-                v->kind = cc::CcValueFloat;
+            if (type_is_float(c, obj.ty)) {
+                v->kind = CcValueFloat;
             } else {
-                v->kind = cc::CcValueInteger;
+                v->kind = CcValueInteger;
             }
             v->i = obj.integer;
-            ok = cc::type_is_scalar(c, obj.ty);
+            ok = type_is_scalar(c, obj.ty);
         }
     }
-    cc::constant_eval_path = frame.prev;
+    constant_eval_path = frame.prev;
     if (ok)
-        v->ice = ice && (v->kind == cc::CcValueInteger ||
-                         v->kind == cc::CcValueBitint);
+        v->ice = ice && (v->kind == CcValueInteger || v->kind == CcValueBitint);
     return ok;
 }
 
 /* Constant-initializer grammar. Ordinary const variables can be folded as an
    extension elsewhere, but cannot make a constexpr definition valid. */
-bool constexpr_initializer_is_ok(cc::Context *c, uint32_t n)
+bool constexpr_initializer_is_ok(Context *c, uint32_t n)
 {
-    const cc::Node *x = nullptr;
-    cc::Value v{};
-    cc::ConstexprObject obj{};
+    const Node *x = nullptr;
+    Value v{};
+    ConstexprObject obj{};
     bool ice = true;
 
     if (!n)
         return true;
-    x = cc::node_at(c, n);
-    if (cc::node_is_error(c, n))
+    x = node_at(c, n);
+    if (node_is_error(c, n))
         return true;
-    if (cc::bit_cast_vector_is_constant(c, n))
+    if (bit_cast_vector_is_constant(c, n))
         return true;
     switch (x->op) {
-    case cc::AstNodeNumber:
-    case cc::AstNodeBitintNumber:
-        return !(x->aux & cc::AstNumberNotConstexpr);
-    case cc::AstNodeFloatNumber:
-    case cc::AstNodeZero:
-    case cc::AstNodeString:
+    case AstNodeNumber:
+    case AstNodeBitintNumber:
+        return !(x->aux & AstNumberNotConstexpr);
+    case AstNodeFloatNumber:
+    case AstNodeZero:
+    case AstNodeString:
         return true;
-    case cc::AstNodeInitializer: {
+    case AstNodeInitializer: {
         const uint32_t *a = &c->lists[x->b];
 
         for (uint32_t i = 0; i < x->c; i++) {
@@ -679,107 +663,102 @@ bool constexpr_initializer_is_ok(cc::Context *c, uint32_t n)
             } else {
                 selected = i;
             }
-            if (!cc::constexpr_initializer_is_ok(c, a[selected]))
+            if (!constexpr_initializer_is_ok(c, a[selected]))
                 return false;
         }
         return true;
     }
-    case cc::AstNodeVariable: {
-        for (cc::ConstantEvalGuard *p = cc::constant_eval_path; p; p = p->prev)
+    case AstNodeVariable: {
+        for (ConstantEvalGuard *p = constant_eval_path; p; p = p->prev)
             if (p->owner == c && p->sym == x->a)
                 return false;
-        cc::ConstantEvalGuard frame = {
-            .prev = cc::constant_eval_path, .sym = x->a, .owner = c};
+        ConstantEvalGuard frame = {
+            .prev = constant_eval_path, .sym = x->a, .owner = c};
 
-        cc::constant_eval_path = &frame;
-        bool ok = cc::constexpr_subobject(c, n, &obj, &ice, false) &&
-                  obj.init != n && cc::constexpr_initializer_is_ok(c, obj.init);
-        cc::constant_eval_path = frame.prev;
+        constant_eval_path = &frame;
+        bool ok = constexpr_subobject(c, n, &obj, &ice, false) &&
+                  obj.init != n && constexpr_initializer_is_ok(c, obj.init);
+        constant_eval_path = frame.prev;
         return ok;
     }
-    case cc::AstNodeMember:
-    case cc::AstNodeIndex:
-        if (cc::bit_cast_is_constant(c, n))
+    case AstNodeMember:
+    case AstNodeIndex:
+        if (bit_cast_is_constant(c, n))
             return true;
-        return cc::constant_eval(c, n, &v) &&
-               cc::constexpr_subobject(c, n, &obj, &ice, false) &&
-               obj.init != n && cc::constexpr_initializer_is_ok(c, obj.init);
-    case cc::AstNodeCompoundLiteral:
-        return cc::constexpr_initializer_is_ok(c, x->a);
-    case cc::AstNodeCast:
-    case cc::AstNodeUnary:
-        if (x->op == cc::AstNodeCast && x->aux == cc::AstCastBitCast)
-            return cc::bit_cast_is_constant(c, n);
-        return cc::constexpr_initializer_is_ok(c, x->a) &&
-               cc::constant_eval(c, n, &v);
-    case cc::AstNodeBinary:
-        return cc::constexpr_initializer_is_ok(c, x->a) &&
-               cc::constexpr_initializer_is_ok(c, x->b) &&
-               cc::constant_eval(c, n, &v);
-    case cc::AstNodeLogicalAnd:
-    case cc::AstNodeLogicalOr:
-        if (!cc::constexpr_initializer_is_ok(c, x->a) ||
-            !cc::constant_eval(c, x->a, &v))
+        return constant_eval(c, n, &v) &&
+               constexpr_subobject(c, n, &obj, &ice, false) && obj.init != n &&
+               constexpr_initializer_is_ok(c, obj.init);
+    case AstNodeCompoundLiteral:
+        return constexpr_initializer_is_ok(c, x->a);
+    case AstNodeCast:
+    case AstNodeUnary:
+        if (x->op == AstNodeCast && x->aux == AstCastBitCast)
+            return bit_cast_is_constant(c, n);
+        return constexpr_initializer_is_ok(c, x->a) && constant_eval(c, n, &v);
+    case AstNodeBinary:
+        return constexpr_initializer_is_ok(c, x->a) &&
+               constexpr_initializer_is_ok(c, x->b) && constant_eval(c, n, &v);
+    case AstNodeLogicalAnd:
+    case AstNodeLogicalOr:
+        if (!constexpr_initializer_is_ok(c, x->a) ||
+            !constant_eval(c, x->a, &v))
             return false;
-        if ((v.kind == cc::CcValueInteger &&
-             (v.i != 0) == (x->op == cc::AstNodeLogicalOr)) ||
-            ((v.kind == cc::CcValueFloat || v.kind == cc::CcValueBitint) &&
-             cc::value_is_nonzero(c, &v) == (x->op == cc::AstNodeLogicalOr)))
+        if ((v.kind == CcValueInteger &&
+             (v.i != 0) == (x->op == AstNodeLogicalOr)) ||
+            ((v.kind == CcValueFloat || v.kind == CcValueBitint) &&
+             value_is_nonzero(c, &v) == (x->op == AstNodeLogicalOr)))
             return true;
-        return cc::constexpr_initializer_is_ok(c, x->b) &&
-               cc::constant_eval(c, n, &v);
-    case cc::AstNodeConditional:
-        if (!cc::constexpr_initializer_is_ok(c, x->a) ||
-            !cc::constant_eval(c, x->a, &v))
+        return constexpr_initializer_is_ok(c, x->b) && constant_eval(c, n, &v);
+    case AstNodeConditional:
+        if (!constexpr_initializer_is_ok(c, x->a) ||
+            !constant_eval(c, x->a, &v))
             return false;
-        return cc::constexpr_initializer_is_ok(
-                   c,
-                   (v.kind == cc::CcValueInteger ? v.i != 0
-                                                 : cc::value_is_nonzero(c, &v))
-                       ? (x->b ? x->b : x->a)
-                       : x->c) &&
-               cc::constant_eval(c, n, &v);
-    case cc::AstNodeComplex:
-        return cc::constexpr_initializer_is_ok(c, x->a) &&
-               cc::constexpr_initializer_is_ok(c, x->b);
-    case cc::AstNodeBuiltin:
-        return cc::constant_eval(c, n, &v) &&
-               (v.ice || x->aux == cc::CcBuiltinInf ||
-                x->aux == cc::CcBuiltinInff || x->aux == cc::CcBuiltinHugeVal ||
-                x->aux == cc::CcBuiltinHugeValf || x->aux == cc::CcBuiltinNan ||
-                x->aux == cc::CcBuiltinNanf || x->aux == cc::CcBuiltinNans);
+        return constexpr_initializer_is_ok(c, (v.kind == CcValueInteger
+                                                   ? v.i != 0
+                                                   : value_is_nonzero(c, &v))
+                                                  ? (x->b ? x->b : x->a)
+                                                  : x->c) &&
+               constant_eval(c, n, &v);
+    case AstNodeComplex:
+        return constexpr_initializer_is_ok(c, x->a) &&
+               constexpr_initializer_is_ok(c, x->b);
+    case AstNodeBuiltin:
+        return constant_eval(c, n, &v) &&
+               (v.ice || x->aux == CcBuiltinInf || x->aux == CcBuiltinInff ||
+                x->aux == CcBuiltinHugeVal || x->aux == CcBuiltinHugeValf ||
+                x->aux == CcBuiltinNan || x->aux == CcBuiltinNanf ||
+                x->aux == CcBuiltinNans);
     default:
         return false;
     }
 }
 
-static bool constexpr_type_is_variably_modified(cc::Context *c,
-                                                cc::AstQualifiedType t)
+static bool constexpr_type_is_variably_modified(Context *c, AstQualifiedType t)
 {
-    while (cc::type_is_array(c, t) || cc::type_is_pointer(c, t)) {
-        if (cc::type_at(c, t)->flags & cc::AstTypeFlagVla)
+    while (type_is_array(c, t) || type_is_pointer(c, t)) {
+        if (type_at(c, t)->flags & AstTypeFlagVla)
             return true;
-        t = cc::type_at(c, t)->base;
+        t = type_at(c, t)->base;
     }
     return false;
 }
 
 /* Constraints apply recursively to array elements and aggregate members, but
    not through pointers: pointer-to-volatile is a valid constexpr null pointer. */
-bool constexpr_type_is_valid(cc::Context *c, cc::AstQualifiedType t)
+bool constexpr_type_is_valid(Context *c, AstQualifiedType t)
 {
-    if ((cc::ast_type_qualifiers(t) &
-         (cc::AstQualifierVolatile | cc::AstQualifierRestrict)) ||
-        (cc::type_at(c, t)->flags & cc::AstTypeFlagAtomic) ||
-        cc::constexpr_type_is_variably_modified(c, t))
+    if ((ast_type_qualifiers(t) &
+         (AstQualifierVolatile | AstQualifierRestrict)) ||
+        (type_at(c, t)->flags & AstTypeFlagAtomic) ||
+        constexpr_type_is_variably_modified(c, t))
         return false;
-    if (cc::type_is_array(c, t))
-        return cc::constexpr_type_is_valid(c, cc::type_at(c, t)->base);
-    if (cc::type_is_record(c, t)) {
-        const cc::Tag *r = &c->types.tags[cc::type_at(c, t)->aux];
+    if (type_is_array(c, t))
+        return constexpr_type_is_valid(c, type_at(c, t)->base);
+    if (type_is_record(c, t)) {
+        const Tag *r = &c->types.tags[type_at(c, t)->aux];
 
         for (const auto &entry : r->fields_range())
-            if (!cc::constexpr_type_is_valid(c, entry.ty))
+            if (!constexpr_type_is_valid(c, entry.ty))
                 return false;
     }
     return true;
@@ -787,78 +766,74 @@ bool constexpr_type_is_valid(cc::Context *c, cc::AstQualifiedType t)
 
 /* Called before the implicit initialization conversion, so an explicit cast
    remains a deliberate rounding/truncation in the source expression. */
-void constexpr_conversion_check(cc::Context *c, uint32_t n,
-                                cc::AstQualifiedType to)
+void constexpr_conversion_check(Context *c, uint32_t n, AstQualifiedType to)
 {
-    cc::AstQualifiedType from = cc::node_at(c, n)->ty;
-    cc::Value a{}, b{};
+    AstQualifiedType from = node_at(c, n)->ty;
+    Value a{}, b{};
     bool exact = true;
 
-    if (cc::type_is_pointer(c, to)) {
-        if (cc::constant_eval(c, n, &a) &&
-            (a.kind == cc::CcValueAddress ||
-             (a.kind == cc::CcValueInteger && a.i != 0)))
-            cc::report_error(c, cc::expression_location(c, n),
-                             "constexpr pointer initializer is not null");
+    if (type_is_pointer(c, to)) {
+        if (constant_eval(c, n, &a) && (a.kind == CcValueAddress ||
+                                        (a.kind == CcValueInteger && a.i != 0)))
+            report_error(c, expression_location(c, n),
+                         "constexpr pointer initializer is not null");
         return;
     }
-    if (cc::type_is_complex(c, from) && !cc::type_is_complex(c, to)) {
-        cc::report_error(c, cc::expression_location(c, n),
-                         "constexpr initializer for type '%s' is of type '%s'",
-                         cc::tyname(c, to), cc::tyname(c, from));
+    if (type_is_complex(c, from) && !type_is_complex(c, to)) {
+        report_error(c, expression_location(c, n),
+                     "constexpr initializer for type '%s' is of type '%s'",
+                     tyname(c, to), tyname(c, from));
         return;
     }
-    if (!cc::type_is_arithmetic(c, to) || !cc::constant_eval(c, n, &a))
+    if (!type_is_arithmetic(c, to) || !constant_eval(c, n, &a))
         return;
-    if (cc::type_is_integer(c, to) && a.kind == cc::CcValueFloat) {
-        cc::report_error(c, cc::expression_location(c, n),
-                         "constexpr initializer for type '%s' is of type '%s'",
-                         cc::tyname(c, to), cc::tyname(c, from));
+    if (type_is_integer(c, to) && a.kind == CcValueFloat) {
+        report_error(c, expression_location(c, n),
+                     "constexpr initializer for type '%s' is of type '%s'",
+                     tyname(c, to), tyname(c, from));
         return;
     }
-    if (a.kind == cc::CcValueBitint)
-        exact = cc::bitint_conversion_is_exact(c, &a, from, to);
-    else if (cc::type_is_integer(c, to) && a.kind == cc::CcValueInteger) {
-        if (cc::type_is_bitint(c, to)) {
-            exact = (cc::type_is_signed(c, to) ||
-                     !cc::type_is_signed(c, from) || a.i >= 0);
+    if (a.kind == CcValueBitint)
+        exact = bitint_conversion_is_exact(c, &a, from, to);
+    else if (type_is_integer(c, to) && a.kind == CcValueInteger) {
+        if (type_is_bitint(c, to)) {
+            exact =
+                (type_is_signed(c, to) || !type_is_signed(c, from) || a.i >= 0);
         } else {
-            exact = cc::constant_truncate(c, a.i, to) == a.i;
+            exact = constant_truncate(c, a.i, to) == a.i;
         }
-    } else if (cc::type_is_float(c, to) &&
-               (a.kind == cc::CcValueInteger || a.kind == cc::CcValueFloat)) {
-        uint32_t converted = cc::conversion_apply(c, n, to);
+    } else if (type_is_float(c, to) &&
+               (a.kind == CcValueInteger || a.kind == CcValueFloat)) {
+        uint32_t converted = conversion_apply(c, n, to);
 
-        if (!cc::constant_eval(c, converted, &b) || b.kind != cc::CcValueFloat)
+        if (!constant_eval(c, converted, &b) || b.kind != CcValueFloat)
             return;
-        U128 aq = cc::constant_float128_get(&a, cc::type_is_signed(c, from)),
-             bq = cc::constant_float128_get(&b, true);
+        U128 aq = constant_float128_get(&a, type_is_signed(c, from)),
+             bq = constant_float128_get(&b, true);
 
         exact =
             (common::softfloat_is_nan(aq) && common::softfloat_is_nan(bq)) ||
             common::softfloat_compare(aq, bq) == 0;
         if (common::softfloat_is_nan(aq) &&
             !(aq & (static_cast<U128>(1) << 111)) &&
-            cc::type_kind(c, from) != cc::type_kind(c, to))
+            type_kind(c, from) != type_kind(c, to))
             exact = false;
-        if (a.kind == cc::CcValueInteger) {
+        if (a.kind == CcValueInteger) {
             U128 magnitude = 0;
-            if (cc::type_is_signed(c, from) && a.i < 0) {
+            if (type_is_signed(c, from) && a.i < 0) {
                 magnitude = static_cast<U128>(0) - static_cast<U128>(a.i);
             } else {
                 magnitude = static_cast<U128>(a.i);
             }
-            unsigned bits =
-                128u - static_cast<unsigned>(
-                           cc::count_leading_zeros_128(magnitude, 128));
+            unsigned bits = 128u - static_cast<unsigned>(
+                                       count_leading_zeros_128(magnitude, 128));
             unsigned precision =
-                cc::type_kind(c, to) == cc::AstTypeFloat16    ? 11
-                : cc::type_kind(c, to) == cc::AstTypeBfloat16 ? 8
-                : cc::type_kind(c, to) == cc::AstTypeFloat    ? 24
-                : cc::type_kind(c, to) == cc::AstTypeDouble
+                type_kind(c, to) == AstTypeFloat16    ? 11
+                : type_kind(c, to) == AstTypeBfloat16 ? 8
+                : type_kind(c, to) == AstTypeFloat    ? 24
+                : type_kind(c, to) == AstTypeDouble
                     ? 53
-                    : static_cast<unsigned>(cc::float_precision_bits(c, to)) +
-                          1;
+                    : static_cast<unsigned>(float_precision_bits(c, to)) + 1;
 
             /* Converting back can saturate at an integer endpoint and conceal rounding. */
             if (bits > precision &&
@@ -870,37 +845,36 @@ void constexpr_conversion_check(cc::Context *c, uint32_t n,
     if (!exact) {
         char value[96];
         char *wide = nullptr;
-        if (a.kind == cc::CcValueBitint) {
-            wide = cc::bitint_value_format(c, &a, from);
+        if (a.kind == CcValueBitint) {
+            wide = bitint_value_format(c, &a, from);
         } else {
             wide = nullptr;
         }
 
-        if (a.kind == cc::CcValueInteger)
-            cc::format_i128(value, sizeof value, a.i);
+        if (a.kind == CcValueInteger)
+            format_i128(value, sizeof value, a.i);
         else
             snprintf(value, sizeof value, "%.9g", a.f);
-        cc::report_error(c, cc::expression_location(c, n),
-                         "constexpr initializer evaluates to %s which is not "
-                         "exactly representable in type '%s'",
-                         wide ? wide : value, cc::tyname(c, to));
+        report_error(c, expression_location(c, n),
+                     "constexpr initializer evaluates to %s which is not "
+                     "exactly representable in type '%s'",
+                     wide ? wide : value, tyname(c, to));
         free(wide);
     }
 }
 
 /* the bytes of a narrow string literal n is (through its conversions) and
    how many, the terminator included; false: n is something else */
-static bool string_literal_bytes(cc::Context *c, uint32_t n,
+static bool string_literal_bytes(Context *c, uint32_t n,
                                  const unsigned char **s, uint32_t *count)
 {
-    while (cc::node_at(c, n)->op == cc::AstNodeCast)
-        n = cc::node_at(c, n)->a;
-    if (cc::node_at(c, n)->op != cc::AstNodeString ||
-        c->strs[cc::node_at(c, n)->a].esz != 1)
+    while (node_at(c, n)->op == AstNodeCast)
+        n = node_at(c, n)->a;
+    if (node_at(c, n)->op != AstNodeString ||
+        c->strs[node_at(c, n)->a].esz != 1)
         return false;
-    *s = reinterpret_cast<const unsigned char *>(
-        c->strs[cc::node_at(c, n)->a].s);
-    *count = c->strs[cc::node_at(c, n)->a].n;
+    *s = reinterpret_cast<const unsigned char *>(c->strs[node_at(c, n)->a].s);
+    *count = c->strs[node_at(c, n)->a].n;
     return true;
 }
 
@@ -911,29 +885,29 @@ static bool string_literal_bytes(cc::Context *c, uint32_t n,
  * the library's own extern function counts, as the declared one is not
  * known to be the library's.
  */
-static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
+static bool library_call_fold(Context *c, const Node *x, Value *v)
 {
     const uint32_t *arg = &c->lists[x->b];
     uint32_t f = x->a;
     std::array<char, 64> spelling;
     const VfoldRow *row = nullptr;
-    cc::Value a{};
+    Value a{};
     const char *nm = nullptr;
     int l = 0;
 
-    while (cc::node_at(c, f)->op == cc::AstNodeCast ||
-           cc::node_at(c, f)->op == cc::AstNodeAddress)
-        f = cc::node_at(c, f)->a;
-    if (cc::node_at(c, f)->op != cc::AstNodeVariable ||
-        (c->syms[cc::node_at(c, f)->a].kind != cc::AstSymbolFunction &&
-         c->syms[cc::node_at(c, f)->a].kind != cc::AstSymbolBuiltin) ||
-        c->syms[cc::node_at(c, f)->a].sc == cc::AstStorageStatic)
+    while (node_at(c, f)->op == AstNodeCast ||
+           node_at(c, f)->op == AstNodeAddress)
+        f = node_at(c, f)->a;
+    if (node_at(c, f)->op != AstNodeVariable ||
+        (c->syms[node_at(c, f)->a].kind != AstSymbolFunction &&
+         c->syms[node_at(c, f)->a].kind != AstSymbolBuiltin) ||
+        c->syms[node_at(c, f)->a].sc == AstStorageStatic)
         return false;
-    if (c->syms[cc::node_at(c, f)->a].kind == cc::AstSymbolBuiltin) {
-        nm = cc::builtin_table_get()[c->syms[cc::node_at(c, f)->a].val].name;
+    if (c->syms[node_at(c, f)->a].kind == AstSymbolBuiltin) {
+        nm = builtin_table_get()[c->syms[node_at(c, f)->a].val].name;
         l = static_cast<int>(strlen(nm));
     } else {
-        nm = cc::identifier_name(c->syms[cc::node_at(c, f)->a].name, &l);
+        nm = identifier_name(c->syms[node_at(c, f)->a].name, &l);
     }
     if (l < 2 || l > 40)
         return false;
@@ -954,14 +928,14 @@ static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
         if (x->c != 1)
             return false;
         s = arg[0];
-        while (cc::node_at(c, s)->op == cc::AstNodeCast)
-            s = cc::node_at(c, s)->a;
-        if (cc::node_at(c, s)->op != cc::AstNodeString ||
-            c->strs[cc::node_at(c, s)->a].esz != 1)
+        while (node_at(c, s)->op == AstNodeCast)
+            s = node_at(c, s)->a;
+        if (node_at(c, s)->op != AstNodeString ||
+            c->strs[node_at(c, s)->a].esz != 1)
             return false;
-        v->kind = cc::CcValueInteger;
+        v->kind = CcValueInteger;
         v->ice = false;
-        v->i = static_cast<I128>(strlen(c->strs[cc::node_at(c, s)->a].s));
+        v->i = static_cast<I128>(strlen(c->strs[node_at(c, s)->a].s));
         return true;
     }
     case VfoldStrcmp:
@@ -973,17 +947,16 @@ static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
         bool ice = true;
 
         if (x->c != 2 + (row->op != VfoldStrcmp) ||
-            !cc::string_literal_bytes(c, arg[0], &p, &np) ||
-            !cc::string_literal_bytes(c, arg[1], &q, &nq))
+            !string_literal_bytes(c, arg[0], &p, &np) ||
+            !string_literal_bytes(c, arg[1], &q, &nq))
             return false;
         if (row->op != VfoldStrcmp) {
-            if (!cc::constant_eval(c, arg[2], &a) ||
-                a.kind != cc::CcValueInteger)
+            if (!constant_eval(c, arg[2], &a) || a.kind != CcValueInteger)
                 return false;
             limit = static_cast<U128>(a.i);
             ice = a.ice;
         }
-        v->kind = cc::CcValueInteger;
+        v->kind = CcValueInteger;
         v->ice = ice;
         v->i = 0;
         for (U128 wide = 0; wide < limit; wide++) {
@@ -1004,17 +977,16 @@ static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
     case VfoldAbsolute: {
         U128 magnitude = 0;
 
-        if (x->c != 1 || !cc::constant_eval(c, arg[0], &a) ||
-            a.kind != cc::CcValueInteger ||
-            !vfold_integer(VfoldAbsolute, static_cast<U128>(a.i),
-                           static_cast<unsigned>(
-                               cc::type_size(c, cc::node_at(c, arg[0])->ty)) *
-                               8,
-                           &magnitude))
+        if (x->c != 1 || !constant_eval(c, arg[0], &a) ||
+            a.kind != CcValueInteger ||
+            !vfold_integer(
+                VfoldAbsolute, static_cast<U128>(a.i),
+                static_cast<unsigned>(type_size(c, node_at(c, arg[0])->ty)) * 8,
+                &magnitude))
             return false;
-        v->kind = cc::CcValueInteger;
+        v->kind = CcValueInteger;
         v->ice = a.ice;
-        v->i = cc::constant_truncate(c, static_cast<I128>(magnitude), x->ty);
+        v->i = constant_truncate(c, static_cast<I128>(magnitude), x->ty);
         return true;
     }
     default:
@@ -1022,20 +994,19 @@ static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
     }
 }
 
-bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
+bool constant_eval(Context *c, uint32_t n, Value *v)
 {
-    const cc::Node *x = cc::node_at(c, n);
-    cc::Value a{}, b{};
+    const Node *x = node_at(c, n);
+    Value a{}, b{};
 
     memset(v, 0, sizeof(*v));
-    if (x->op == cc::AstNodeBitintNumber ||
-        ((x->op == cc::AstNodeCast || x->op == cc::AstNodeUnary) &&
-         (cc::type_is_bitint(c, x->ty) ||
-          cc::type_is_bitint(c, cc::node_at(c, x->a)->ty))) ||
-        (x->op == cc::AstNodeBinary &&
-         (cc::type_is_bitint(c, cc::node_at(c, x->a)->ty) ||
-          cc::type_is_bitint(c, cc::node_at(c, x->b)->ty))))
-        return cc::bitint_read_eval(c, n, v);
+    if (x->op == AstNodeBitintNumber ||
+        ((x->op == AstNodeCast || x->op == AstNodeUnary) &&
+         (type_is_bitint(c, x->ty) ||
+          type_is_bitint(c, node_at(c, x->a)->ty))) ||
+        (x->op == AstNodeBinary && (type_is_bitint(c, node_at(c, x->a)->ty) ||
+                                    type_is_bitint(c, node_at(c, x->b)->ty))))
+        return bitint_read_eval(c, n, v);
 #if defined(__has_feature)
 #if __has_feature(address_sanitizer)
     /* the parser's stack check bounds the nesting (cc_cast_expression_parse); ASan's frames make
@@ -1045,138 +1016,134 @@ bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
 #endif
 #endif
     switch (x->op) {
-    case cc::AstNodeNumber:
-        v->kind = cc::CcValueInteger;
+    case AstNodeNumber:
+        v->kind = CcValueInteger;
         v->i = c->ipool[x->a];
-        v->ice = !(x->aux & cc::AstNumberNotIce);
+        v->ice = !(x->aux & AstNumberNotIce);
         return true;
-    case cc::AstNodeFloatNumber:
-        v->kind = cc::CcValueFloat;
+    case AstNodeFloatNumber:
+        v->kind = CcValueFloat;
         v->f = c->fpool[x->a];
-        if (cc::type_is_float128(c, x->ty))
-            v->q = cc::float_pool_float128(c, x->a), v->ld = true;
+        if (type_is_float128(c, x->ty))
+            v->q = float_pool_float128(c, x->a), v->ld = true;
         v->ice = true; /* only as the operand of a cast; arithmetic clears it */
         return true;
-    case cc::AstNodeZero: {
-        if (cc::type_is_float(c, x->ty)) {
-            v->kind = cc::CcValueFloat;
+    case AstNodeZero: {
+        if (type_is_float(c, x->ty)) {
+            v->kind = CcValueFloat;
         } else {
-            v->kind = cc::CcValueInteger;
+            v->kind = CcValueInteger;
         }
     }
         v->ice = true;
-        return cc::type_is_scalar(c, x->ty);
-    case cc::AstNodeMember:
-        return cc::constexpr_value(c, n, v) || cc::bit_cast_value(c, n, v);
-    case cc::AstNodeVariable: {
+        return type_is_scalar(c, x->ty);
+    case AstNodeMember:
+        return constexpr_value(c, n, v) || bit_cast_value(c, n, v);
+    case AstNodeVariable: {
         /* a const integer variable with a constant initializer folds (not an ICE) */
-        const cc::Sym *s = &c->syms[x->a];
+        const Sym *s = &c->syms[x->a];
 
-        if (s->kind == cc::AstSymbolVariable &&
-            (cc::ast_type_qualifiers(s->ty) &
-             (cc::AstQualifierConst | cc::AstQualifierVolatile)) ==
-                cc::AstQualifierConst &&
-            (cc::type_is_integer(c, s->ty) ||
-             (s->flags & cc::AstSymbolFlagConstexpr)) &&
-            s->body && !(s->flags & cc::AstSymbolFlagInvalid)) {
-            for (cc::ConstantEvalGuard *p = cc::constant_eval_path; p;
-                 p = p->prev)
+        if (s->kind == AstSymbolVariable &&
+            (ast_type_qualifiers(s->ty) &
+             (AstQualifierConst | AstQualifierVolatile)) == AstQualifierConst &&
+            (type_is_integer(c, s->ty) ||
+             (s->flags & AstSymbolFlagConstexpr)) &&
+            s->body && !(s->flags & AstSymbolFlagInvalid)) {
+            for (ConstantEvalGuard *p = constant_eval_path; p; p = p->prev)
                 if (p->owner == c && p->sym == x->a)
                     return false;
-            cc::ConstantEvalGuard frame = {
-                .prev = cc::constant_eval_path, .sym = x->a, .owner = c};
+            ConstantEvalGuard frame = {
+                .prev = constant_eval_path, .sym = x->a, .owner = c};
 
-            cc::constant_eval_path = &frame;
-            bool ok = cc::constant_eval(c, s->body, v) &&
-                      (v->kind == cc::CcValueInteger ||
-                       v->kind == cc::CcValueBitint ||
-                       (s->flags & cc::AstSymbolFlagConstexpr));
-            cc::constant_eval_path = frame.prev;
+            constant_eval_path = &frame;
+            bool ok = constant_eval(c, s->body, v) &&
+                      (v->kind == CcValueInteger || v->kind == CcValueBitint ||
+                       (s->flags & AstSymbolFlagConstexpr));
+            constant_eval_path = frame.prev;
             if (ok) {
-                v->ice = (s->flags & cc::AstSymbolFlagConstexpr) &&
-                         (v->kind == cc::CcValueInteger ||
-                          v->kind == cc::CcValueBitint);
+                v->ice =
+                    (s->flags & AstSymbolFlagConstexpr) &&
+                    (v->kind == CcValueInteger || v->kind == CcValueBitint);
                 return true;
             }
         }
         return false;
     }
-    case cc::AstNodeCast: {
-        cc::AstQualifiedType to = x->ty;
+    case AstNodeCast: {
+        AstQualifiedType to = x->ty;
 
         switch (x->aux) {
-        case cc::AstCastArrayDecay:
-        case cc::AstCastFunctionDecay:
-            return cc::constant_eval_address(c, x->a, v);
-        case cc::AstCastVoid:
+        case AstCastArrayDecay:
+        case AstCastFunctionDecay:
+            return constant_eval_address(c, x->a, v);
+        case AstCastVoid:
             return false;
-        case cc::AstCastNullPointer:
-            v->kind = cc::CcValueInteger;
-            v->ice = cc::constant_eval(c, x->a, &a) && a.ice;
+        case AstCastNullPointer:
+            v->kind = CcValueInteger;
+            v->ice = constant_eval(c, x->a, &a) && a.ice;
             return true;
-        case cc::AstCastBitCast:
-            return cc::bit_cast_value(c, n, v);
-        case cc::AstCastUnion:
-        case cc::AstCastSplat:
+        case AstCastBitCast:
+            return bit_cast_value(c, n, v);
+        case AstCastUnion:
+        case AstCastSplat:
             return false;
         }
-        if (!cc::constant_eval(c, x->a, &a))
+        if (!constant_eval(c, x->a, &a))
             return false;
         *v = a;
         switch (x->aux) {
-        case cc::AstCastNop:
-            if (a.kind == cc::CcValueInteger && !cc::type_is_pointer(c, to))
-                v->i = cc::constant_truncate(c, a.i, to);
+        case AstCastNop:
+            if (a.kind == CcValueInteger && !type_is_pointer(c, to))
+                v->i = constant_truncate(c, a.i, to);
             return true;
-        case cc::AstCastInteger:
-            if (a.kind == cc::CcValueAddress && a.sublabel &&
-                cc::type_size(c, to) >= 4)
+        case AstCastInteger:
+            if (a.kind == CcValueAddress && a.sublabel && type_size(c, to) >= 4)
                 return true; /* a label difference, as a 4- or 8-byte word */
-            if (a.kind != cc::CcValueInteger)
+            if (a.kind != CcValueInteger)
                 return false;
-            v->i = cc::constant_truncate(c, a.i, to);
+            v->i = constant_truncate(c, a.i, to);
             return true;
-        case cc::AstCastBool:
-            v->kind = cc::CcValueInteger;
-            if (a.kind == cc::CcValueInteger)
+        case AstCastBool:
+            v->kind = CcValueInteger;
+            if (a.kind == CcValueInteger)
                 v->i = a.i != 0;
-            else if (a.kind == cc::CcValueFloat)
-                v->i = cc::value_is_nonzero(c, &a),
-                v->ice = cc::constant_is_float_literal(c, x->a);
-            else if (cc::value_is_weak(c, &a))
+            else if (a.kind == CcValueFloat)
+                v->i = value_is_nonzero(c, &a),
+                v->ice = constant_is_float_literal(c, x->a);
+            else if (value_is_weak(c, &a))
                 return false;
             else
                 v->i = 1,
                 v->ice = false; /* address of an object is never null */
             v->sym = v->str = v->label = 0;
             return true;
-        case cc::AstCastIntegerToFloat:
-            if (a.kind != cc::CcValueInteger)
+        case AstCastIntegerToFloat:
+            if (a.kind != CcValueInteger)
                 return false;
-            v->kind = cc::CcValueFloat;
+            v->kind = CcValueFloat;
             v->ice = false;
-            if (cc::type_is_float128(c, to)) {
-                cc::constant_float128_set(
+            if (type_is_float128(c, to)) {
+                constant_float128_set(
                     v, common::softfloat_of_integer_with_precision(
-                           a.i, cc::type_is_signed(c, cc::node_at(c, x->a)->ty),
-                           cc::float_precision_bits(c, to)));
+                           a.i, type_is_signed(c, node_at(c, x->a)->ty),
+                           float_precision_bits(c, to)));
                 return true;
             }
-            if (cc::type_is_signed(c, cc::node_at(c, x->a)->ty)) {
+            if (type_is_signed(c, node_at(c, x->a)->ty)) {
                 v->f = static_cast<double>(a.i);
             } else {
                 v->f = static_cast<double>(static_cast<U128>(a.i));
             }
-            if (cc::type_kind(c, to) == cc::AstTypeBfloat16)
+            if (type_kind(c, to) == AstTypeBfloat16)
                 v->f = common::bf_to_d(
                     common::softfloat_to_bfloat16(common::softfloat_of_integer(
-                        a.i, cc::type_is_signed(c, cc::node_at(c, x->a)->ty))));
-            else if (cc::type_kind(c, to) == cc::AstTypeFloat16)
+                        a.i, type_is_signed(c, node_at(c, x->a)->ty))));
+            else if (type_kind(c, to) == AstTypeFloat16)
                 v->f = common::h_to_d(
                     common::softfloat_to_half(common::softfloat_of_integer(
-                        a.i, cc::type_is_signed(c, cc::node_at(c, x->a)->ty))));
-            else if (cc::type_kind(c, to) == cc::AstTypeFloat) {
-                if (cc::type_is_signed(c, cc::node_at(c, x->a)->ty)) {
+                        a.i, type_is_signed(c, node_at(c, x->a)->ty))));
+            else if (type_kind(c, to) == AstTypeFloat) {
+                if (type_is_signed(c, node_at(c, x->a)->ty)) {
                     v->f = static_cast<double>(static_cast<float>(a.i));
                 } else {
                     v->f = static_cast<double>(
@@ -1184,81 +1151,79 @@ bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
                 }
             } /* one rounding */
             return true;
-        case cc::AstCastFloatToInteger:
-            if (a.kind != cc::CcValueFloat)
+        case AstCastFloatToInteger:
+            if (a.kind != CcValueFloat)
                 return false;
-            v->kind = cc::CcValueInteger;
-            v->i = cc::constant_truncate(
+            v->kind = CcValueInteger;
+            v->i = constant_truncate(
                 c,
                 common::softfloat_to_integer_saturating(
-                    cc::constant_float128_get(&a, true),
-                    static_cast<int>(cc::type_integer_bits(c, to)),
-                    cc::type_is_signed(c, to)),
+                    constant_float128_get(&a, true),
+                    static_cast<int>(type_integer_bits(c, to)),
+                    type_is_signed(c, to)),
                 to);
             v->ld = false;
-            v->ice = cc::constant_is_float_literal(c, x->a);
+            v->ice = constant_is_float_literal(c, x->a);
             return true;
-        case cc::AstCastFloatToFloat:
-            if (a.kind != cc::CcValueFloat)
+        case AstCastFloatToFloat:
+            if (a.kind != CcValueFloat)
                 return false;
             if (a.ld && common::softfloat_is_nan(a.q))
                 a.q |= static_cast<U128>(1) << 111;
             v->ice = false;
-            if (cc::type_is_float128(c, to))
-                cc::constant_float128_set(
-                    v, common::softfloat_to_precision(
-                           cc::constant_float128_get(&a, true),
-                           cc::float_precision_bits(c, to)));
-            else if (cc::type_kind(c, to) == cc::AstTypeBfloat16)
+            if (type_is_float128(c, to))
+                constant_float128_set(v, common::softfloat_to_precision(
+                                             constant_float128_get(&a, true),
+                                             float_precision_bits(c, to)));
+            else if (type_kind(c, to) == AstTypeBfloat16)
                 v->f = common::bf_to_d(common::softfloat_to_bfloat16(
-                    cc::constant_float128_get(&a, true))),
+                    constant_float128_get(&a, true))),
                 v->ld = false;
-            else if (cc::type_kind(c, to) == cc::AstTypeFloat16)
-                v->f = common::h_to_d(common::softfloat_to_half(
-                    cc::constant_float128_get(&a, true))),
+            else if (type_kind(c, to) == AstTypeFloat16)
+                v->f = common::h_to_d(
+                    common::softfloat_to_half(constant_float128_get(&a, true))),
                 v->ld = false;
-            else if (a.ld && cc::type_kind(c, to) == cc::AstTypeFloat)
+            else if (a.ld && type_kind(c, to) == AstTypeFloat)
                 v->f = common::softfloat_to_float(a.q),
                 v->ld = false; /* one rounding */
-            else if (cc::type_kind(c, to) == cc::AstTypeFloat)
+            else if (type_kind(c, to) == AstTypeFloat)
                 v->f = static_cast<float>(a.f);
             else
                 v->ld = false; /* f already holds the nearest double */
             return true;
-        case cc::AstCastPointerToInteger:
+        case AstCastPointerToInteger:
             v->ice = false;
-            if (a.kind == cc::CcValueInteger)
-                v->i = cc::constant_truncate(c, a.i, to);
+            if (a.kind == CcValueInteger)
+                v->i = constant_truncate(c, a.i, to);
             else if (!holds_address(c, to))
                 return false;
             return true;
-        case cc::AstCastIntegerToPointer:
-            if (a.kind == cc::CcValueInteger)
+        case AstCastIntegerToPointer:
+            if (a.kind == CcValueInteger)
                 v->i = static_cast<I128>(static_cast<uint64_t>(a.i));
             /* (void *)ICE stays an ICE for null pointer constant purposes */
             return true;
-        case cc::AstCastPointerToPointer:
+        case AstCastPointerToPointer:
             return true;
         }
         return false;
     }
-    case cc::AstNodeUnary:
-        if (!cc::constant_eval(c, x->a, &a))
+    case AstNodeUnary:
+        if (!constant_eval(c, x->a, &a))
             return false;
         *v = a;
-        if (a.kind == cc::CcValueFloat) {
+        if (a.kind == CcValueFloat) {
             v->ice = false;
             if (x->aux == lex::LexTokenMinus)
                 v->f = -a.f, v->q = a.q ^ Q_SIGN;
             else if (x->aux == lex::LexTokenExclamation)
-                v->kind = cc::CcValueInteger,
-                v->i = !cc::value_is_nonzero(c, &a), v->ld = false;
+                v->kind = CcValueInteger, v->i = !value_is_nonzero(c, &a),
+                v->ld = false;
             return true;
         }
-        if (a.kind == cc::CcValueAddress) {
-            if (x->aux == lex::LexTokenExclamation &&
-                !cc::value_is_weak(c, &a)) {
-                v->kind = cc::CcValueInteger, v->i = 0, v->ice = false,
+        if (a.kind == CcValueAddress) {
+            if (x->aux == lex::LexTokenExclamation && !value_is_weak(c, &a)) {
+                v->kind = CcValueInteger, v->i = 0, v->ice = false,
                 v->sym = v->str = v->label = 0;
                 return true;
             }
@@ -1271,10 +1236,10 @@ bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
                 common::IntegerOperation::Complement;
             if (x->aux == lex::LexTokenMinus)
                 operation = common::IntegerOperation::Negate;
-            v->i = cc::constant_truncate(
+            v->i = constant_truncate(
                 c,
-                common::integer_operate(
-                    operation, cc::constant_integer_type(c, x->ty), a.i, 0)
+                common::integer_operate(operation,
+                                        constant_integer_type(c, x->ty), a.i, 0)
                     .value,
                 x->ty);
             break;
@@ -1284,38 +1249,38 @@ bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
             break;
         }
         return true;
-    case cc::AstNodeCompoundLiteral: /* (T){ v } of scalar type: its value */
-        if (!cc::type_is_scalar(c, x->ty) || !x->a)
+    case AstNodeCompoundLiteral: /* (T){ v } of scalar type: its value */
+        if (!type_is_scalar(c, x->ty) || !x->a)
             return false;
-        if (cc::node_at(c, x->a)->op == cc::AstNodeInitializer)
+        if (node_at(c, x->a)->op == AstNodeInitializer)
             return false;
-        if (!cc::constant_eval(c, x->a, v))
+        if (!constant_eval(c, x->a, v))
             return false;
         v->ice = false;
         return true;
     case cc::
         AstNodeCall: /* abs(-3), strlen("literal"): clang folds the library builtin */
-        return cc::library_call_fold(c, x, v);
-    case cc::AstNodeBinary: {
+        return library_call_fold(c, x, v);
+    case AstNodeBinary: {
         int op = x->aux;
-        cc::AstQualifiedType lt = cc::node_at(c, x->a)->ty, rt = 0;
+        AstQualifiedType lt = node_at(c, x->a)->ty, rt = 0;
 
-        if (!cc::constant_eval(c, x->a, &a) || !cc::constant_eval(c, x->b, &b))
+        if (!constant_eval(c, x->a, &a) || !constant_eval(c, x->b, &b))
             return false;
-        rt = cc::node_at(c, x->b)->ty;
-        v->kind = cc::CcValueInteger;
+        rt = node_at(c, x->b)->ty;
+        v->kind = CcValueInteger;
         v->ice = a.ice && b.ice;
         /* pointer arithmetic and comparisons */
-        if (cc::type_is_pointer(c, lt) || cc::type_is_pointer(c, rt) ||
-            a.kind == cc::CcValueAddress || b.kind == cc::CcValueAddress) {
+        if (type_is_pointer(c, lt) || type_is_pointer(c, rt) ||
+            a.kind == CcValueAddress || b.kind == CcValueAddress) {
             v->ice = false;
-            if (cc::type_is_pointer(c, x->ty)) { /* ptr +- int */
-                const cc::Value *pv = cc::type_is_pointer(c, lt) ? &a : &b,
-                                *iv = cc::type_is_pointer(c, lt) ? &b : &a;
-                uint64_t es = cc::pointer_element_size(
-                    c, cc::type_is_pointer(c, lt) ? lt : rt);
+            if (type_is_pointer(c, x->ty)) { /* ptr +- int */
+                const Value *pv = type_is_pointer(c, lt) ? &a : &b,
+                            *iv = type_is_pointer(c, lt) ? &b : &a;
+                uint64_t es =
+                    pointer_element_size(c, type_is_pointer(c, lt) ? lt : rt);
 
-                if (iv->kind != cc::CcValueInteger)
+                if (iv->kind != CcValueInteger)
                     return false;
                 *v = *pv;
                 v->ice = false;
@@ -1323,9 +1288,9 @@ bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
                         static_cast<I128>(es);
                 return true;
             }
-            if (op == lex::LexTokenMinus && cc::type_is_pointer(c, lt) &&
-                cc::type_is_pointer(c, rt) && a.kind == cc::CcValueAddress &&
-                b.kind == cc::CcValueAddress && a.label && b.label &&
+            if (op == lex::LexTokenMinus && type_is_pointer(c, lt) &&
+                type_is_pointer(c, rt) && a.kind == CcValueAddress &&
+                b.kind == CcValueAddress && a.label && b.label &&
                 a.label != b.label && !a.sublabel && !b.sublabel) {
                 /* &&l1 - &&l0 */
                 *v = a;
@@ -1334,24 +1299,23 @@ bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
                 v->i = a.i - b.i;
                 return true;
             }
-            if (op == lex::LexTokenMinus && cc::type_is_pointer(c, lt) &&
-                cc::type_is_pointer(c, rt)) {
+            if (op == lex::LexTokenMinus && type_is_pointer(c, lt) &&
+                type_is_pointer(c, rt)) {
                 if (a.kind != b.kind || a.sym != b.sym || a.str != b.str ||
                     a.label != b.label)
                     return false;
                 v->i = (a.i - b.i) /
-                       static_cast<I128>(cc::pointer_element_size(c, lt));
+                       static_cast<I128>(pointer_element_size(c, lt));
                 return true;
             }
             /* an address cast to an integer of its size, plus or minus an integer: a relocation */
             if ((op == lex::LexTokenPlus || op == lex::LexTokenMinus) &&
-                cc::type_size(c, x->ty) == cc::pointer_size(c) &&
-                ((a.kind == cc::CcValueAddress &&
-                  b.kind == cc::CcValueInteger) ||
-                 (op == lex::LexTokenPlus && a.kind == cc::CcValueInteger &&
-                  b.kind == cc::CcValueAddress))) {
-                const cc::Value *pv = a.kind == cc::CcValueAddress ? &a : &b,
-                                *iv = a.kind == cc::CcValueAddress ? &b : &a;
+                type_size(c, x->ty) == pointer_size(c) &&
+                ((a.kind == CcValueAddress && b.kind == CcValueInteger) ||
+                 (op == lex::LexTokenPlus && a.kind == CcValueInteger &&
+                  b.kind == CcValueAddress))) {
+                const Value *pv = a.kind == CcValueAddress ? &a : &b,
+                            *iv = a.kind == CcValueAddress ? &b : &a;
                 I128 d = 0;
                 if (op == lex::LexTokenMinus) {
                     d = -iv->i;
@@ -1365,16 +1329,15 @@ bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
                 return true;
             }
             /* comparison */
-            if (a.kind == cc::CcValueAddress || b.kind == cc::CcValueAddress) {
+            if (a.kind == CcValueAddress || b.kind == CcValueAddress) {
                 bool same = a.kind == b.kind && a.sym == b.sym &&
                             a.str == b.str && a.label == b.label;
 
                 if (!same) {
                     /* &obj vs null */
-                    if (((a.kind == cc::CcValueInteger && a.i == 0) ||
-                         (b.kind == cc::CcValueInteger && b.i == 0)) &&
-                        !cc::value_is_weak(c, &a) &&
-                        !cc::value_is_weak(c, &b)) {
+                    if (((a.kind == CcValueInteger && a.i == 0) ||
+                         (b.kind == CcValueInteger && b.i == 0)) &&
+                        !value_is_weak(c, &a) && !value_is_weak(c, &b)) {
                         if (op == lex::LexTokenEqualEqual) {
                             v->i = 0;
                             return true;
@@ -1411,77 +1374,76 @@ bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
             case lex::LexTokenCaret:
             case lex::LexTokenPlus:
             case lex::LexTokenMinus:
-                if (a.kind == cc::CcValueInteger &&
-                    b.kind == cc::CcValueInteger)
+                if (a.kind == CcValueInteger && b.kind == CcValueInteger)
                     break; /* integers cast from pointers */
                 return false;
             default:
                 return false;
             }
         }
-        if (a.kind == cc::CcValueFloat || b.kind == cc::CcValueFloat) {
+        if (a.kind == CcValueFloat || b.kind == CcValueFloat) {
             v->ice = false;
-            return cc::constant_float_binary(c, x, &a, &b, v);
+            return constant_float_binary(c, x, &a, &b, v);
         }
-        return cc::constant_integer_binary(c, x, a.i, b.i, v);
+        return constant_integer_binary(c, x, a.i, b.i, v);
     }
-    case cc::AstNodeLogicalAnd:
-    case cc::AstNodeLogicalOr: {
+    case AstNodeLogicalAnd:
+    case AstNodeLogicalOr: {
         bool t = false;
 
-        if (!cc::constant_eval(c, x->a, &a))
+        if (!constant_eval(c, x->a, &a))
             return false;
-        if (cc::value_is_weak(c, &a))
+        if (value_is_weak(c, &a))
             return false;
-        if (a.kind == cc::CcValueInteger) {
+        if (a.kind == CcValueInteger) {
             t = a.i != 0;
-        } else if (a.kind == cc::CcValueFloat || a.kind == cc::CcValueBitint) {
-            t = cc::value_is_nonzero(c, &a);
+        } else if (a.kind == CcValueFloat || a.kind == CcValueBitint) {
+            t = value_is_nonzero(c, &a);
         } else {
             t = true;
         }
-        v->kind = cc::CcValueInteger;
-        if (a.kind == cc::CcValueAddress)
+        v->kind = CcValueInteger;
+        if (a.kind == CcValueAddress)
             a.ice = false;
-        if ((x->op == cc::AstNodeLogicalAnd && !t) ||
-            (x->op == cc::AstNodeLogicalOr && t)) {
-            v->i = x->op == cc::AstNodeLogicalOr;
+        if ((x->op == AstNodeLogicalAnd && !t) ||
+            (x->op == AstNodeLogicalOr && t)) {
+            v->i = x->op == AstNodeLogicalOr;
             v->ice = a.ice;
             return true;
         }
-        if (!cc::constant_eval(c, x->b, &b) || cc::value_is_weak(c, &b))
+        if (!constant_eval(c, x->b, &b) || value_is_weak(c, &b))
             return false;
-        if (b.kind == cc::CcValueInteger) {
+        if (b.kind == CcValueInteger) {
             v->i = static_cast<I128>(b.i != 0);
-        } else if (b.kind == cc::CcValueFloat || b.kind == cc::CcValueBitint) {
-            v->i = static_cast<I128>(cc::value_is_nonzero(c, &b));
+        } else if (b.kind == CcValueFloat || b.kind == CcValueBitint) {
+            v->i = static_cast<I128>(value_is_nonzero(c, &b));
         } else {
             v->i = 1;
         }
-        v->ice = a.ice && b.ice && b.kind != cc::CcValueAddress;
+        v->ice = a.ice && b.ice && b.kind != CcValueAddress;
         return true;
     }
-    case cc::AstNodeConditional: {
+    case AstNodeConditional: {
         bool t = false, ice = false;
 
-        if (!cc::constant_eval(c, x->a, &a))
+        if (!constant_eval(c, x->a, &a))
             return false;
-        if (cc::value_is_weak(c, &a))
+        if (value_is_weak(c, &a))
             return false;
-        if (a.kind == cc::CcValueInteger) {
+        if (a.kind == CcValueInteger) {
             t = a.i != 0;
-        } else if (a.kind == cc::CcValueFloat || a.kind == cc::CcValueBitint) {
-            t = cc::value_is_nonzero(c, &a);
+        } else if (a.kind == CcValueFloat || a.kind == CcValueBitint) {
+            t = value_is_nonzero(c, &a);
         } else {
             t = true;
         }
-        ice = a.ice && a.kind != cc::CcValueAddress;
+        ice = a.ice && a.kind != CcValueAddress;
         if (!x->b) { /* a ?: c */
             if (t) {
                 *v = a;
                 return true;
             }
-            if (!cc::constant_eval(c, x->c, v))
+            if (!constant_eval(c, x->c, v))
                 return false;
             v->ice = v->ice && ice;
             return true;
@@ -1492,41 +1454,41 @@ bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
         } else {
             selected = x->c;
         }
-        if (!cc::constant_eval(c, selected, v))
+        if (!constant_eval(c, selected, v))
             return false;
         v->ice = v->ice && ice;
         return true;
     }
-    case cc::AstNodeComma:
-        if (!cc::constant_eval(c, x->b, v))
+    case AstNodeComma:
+        if (!constant_eval(c, x->b, v))
             return false;
         v->ice = false;
         return true;
-    case cc::AstNodeAddress:
-        if (cc::node_at(c, x->a)->op == cc::AstNodeLabelAddress)
-            return cc::constant_eval(c, x->a, v);
-        return cc::constant_eval_address(c, x->a, v);
-    case cc::AstNodeLabelAddress:
-        v->kind = cc::CcValueAddress;
+    case AstNodeAddress:
+        if (node_at(c, x->a)->op == AstNodeLabelAddress)
+            return constant_eval(c, x->a, v);
+        return constant_eval_address(c, x->a, v);
+    case AstNodeLabelAddress:
+        v->kind = CcValueAddress;
         v->label = x->a + 1;
         return true;
-    case cc::AstNodeIndex:
-    case cc::AstNodeDereference: {
-        if (x->op == cc::AstNodeIndex &&
-            (cc::constexpr_value(c, n, v) || cc::bit_cast_value(c, n, v)))
+    case AstNodeIndex:
+    case AstNodeDereference: {
+        if (x->op == AstNodeIndex &&
+            (constexpr_value(c, n, v) || bit_cast_value(c, n, v)))
             return true;
         /* "abc"[1], *"abc": an element of a string literal folds (clang) */
         const Cstr *st = nullptr;
         size_t sz = 0;
-        if (cc::type_is_integer(c, x->ty)) {
-            sz = cc::type_size(c, x->ty);
+        if (type_is_integer(c, x->ty)) {
+            sz = type_size(c, x->ty);
         } else {
             sz = 0;
         }
         int64_t e = 0;
 
-        if (!sz || !cc::constant_eval_address(c, n, &a) ||
-            a.kind != cc::CcValueAddress || !a.str || a.sym || a.label ||
+        if (!sz || !constant_eval_address(c, n, &a) ||
+            a.kind != CcValueAddress || !a.str || a.sym || a.label ||
             a.sublabel)
             return false;
         st = &c->strs[a.str - 1];
@@ -1538,54 +1500,52 @@ bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
             e |= static_cast<int64_t>(
                      static_cast<uint8_t>(st->s[static_cast<size_t>(a.i) + k]))
                  << (8 * k);
-        if (cc::type_is_signed(c, x->ty) && sz < 8)
+        if (type_is_signed(c, x->ty) && sz < 8)
             e = static_cast<int64_t>(static_cast<uint64_t>(e)
                                      << (64 - 8 * sz)) >>
                 (64 - 8 * sz);
-        v->kind = cc::CcValueInteger;
+        v->kind = CcValueInteger;
         v->i = e;
         v->ice = false;
         return true;
     }
-    case cc::AstNodeBuiltin:
-        return cc::builtin_fold(c, x, v);
+    case AstNodeBuiltin:
+        return builtin_fold(c, x, v);
     default:
         return false;
     }
 }
 
 /* is n a null pointer constant (C11 6.3.2.3p3, clang: ICE or (void *)ICE) */
-bool expression_is_null_pointer_constant(cc::Context *c, uint32_t n)
+bool expression_is_null_pointer_constant(Context *c, uint32_t n)
 {
-    const cc::Node *x = cc::node_at(c, n);
-    cc::Value v{};
+    const Node *x = node_at(c, n);
+    Value v{};
 
-    if (cc::type_is_integer(c, x->ty))
-        return cc::constant_eval(c, n, &v) && v.kind == cc::CcValueInteger &&
-               v.ice && v.i == 0;
-    if (cc::type_is_pointer(c, x->ty) && x->op == cc::AstNodeCast &&
-        (x->aux == cc::AstCastIntegerToPointer ||
-         x->aux == cc::AstCastNullPointer ||
-         x->aux == cc::AstCastPointerToPointer)) {
-        cc::AstQualifiedType pt = cc::type_at(c, x->ty)->base;
+    if (type_is_integer(c, x->ty))
+        return constant_eval(c, n, &v) && v.kind == CcValueInteger && v.ice &&
+               v.i == 0;
+    if (type_is_pointer(c, x->ty) && x->op == AstNodeCast &&
+        (x->aux == AstCastIntegerToPointer || x->aux == AstCastNullPointer ||
+         x->aux == AstCastPointerToPointer)) {
+        AstQualifiedType pt = type_at(c, x->ty)->base;
 
-        if (cc::type_kind(c, pt) != cc::AstTypeVoid ||
-            cc::ast_type_qualifiers(pt))
+        if (type_kind(c, pt) != AstTypeVoid || ast_type_qualifiers(pt))
             return false;
-        if (x->aux == cc::AstCastPointerToPointer)
-            return cc::expression_is_null_pointer_constant(c, x->a);
-        return cc::constant_eval(c, n, &v) && v.kind == cc::CcValueInteger &&
-               v.ice && v.i == 0;
+        if (x->aux == AstCastPointerToPointer)
+            return expression_is_null_pointer_constant(c, x->a);
+        return constant_eval(c, n, &v) && v.kind == CcValueInteger && v.ice &&
+               v.i == 0;
     }
     return false;
 }
 
 /* int value of a constant expression (array sizes, widths, cases, enums) */
-bool constant_integer(cc::Context *c, uint32_t n, I128 *out)
+bool constant_integer(Context *c, uint32_t n, I128 *out)
 {
-    cc::Value v{};
+    Value v{};
 
-    if (!cc::constant_eval(c, n, &v) || v.kind != cc::CcValueInteger)
+    if (!constant_eval(c, n, &v) || v.kind != CcValueInteger)
         return false;
     *out = v.i;
     return true;
