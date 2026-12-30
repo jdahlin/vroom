@@ -5,6 +5,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "common/complex-arithmetic.h"
 #include "common/softfloat.h"
 
 module cc;
@@ -182,239 +183,40 @@ uint32_t complex_to_bool(cc::Context *c, uint32_t n)
                               cc::type_basic(cc::AstTypeInt), loc, re, im));
 }
 
-/* Scale without first constructing a power outside binary128's range. */
-static U128 complex_float128_scale(U128 q, int shift)
-{
-    int sign = 0, exp = 0;
-    U128 mant = 0;
-
-    if (!common::softfloat_is_nonzero(q) || common::softfloat_is_infinity(q) ||
-        common::softfloat_is_nan(q))
-        return q;
-    common::softfloat_unpack(q, &sign, &exp, &mant);
-    return common::softfloat_round_with_precision(sign, exp + shift, mant << 3,
-                                                  112);
-}
-
-static U128 complex_float_round(cc::Context *c, cc::AstQualifiedType t, U128 q)
-{
-    if (cc::type_is_float128(c, t))
-        return common::softfloat_to_precision(q,
-                                              cc::float_precision_bits(c, t));
-    if (cc::type_kind(c, t) == cc::AstTypeFloat16)
-        return common::softfloat_of_double(
-            common::h_to_d(common::softfloat_to_half(q)));
-    return common::softfloat_of_double(
-        cc::type_kind(c, t) == cc::AstTypeFloat
-            ? static_cast<double>(common::softfloat_to_float(q))
-            : common::softfloat_to_double(q));
-}
-
-/* the complex constant re + im*i, rounded to element type et */
-static uint32_t complex_constant_node(cc::Context *c, cc::AstQualifiedType ct,
-                                      cc::AstQualifiedType et, U128 re, U128 im,
-                                      uint32_t loc)
-{
-    if (cc::type_is_float128(c, et))
-        return cc::complex_node_new(
-            c, ct,
-            cc::node_float128_new(c,
-                                  common::softfloat_to_precision(
-                                      re, cc::float_precision_bits(c, et)),
-                                  et, loc),
-            cc::node_float128_new(c,
-                                  common::softfloat_to_precision(
-                                      im, cc::float_precision_bits(c, et)),
-                                  et, loc),
-            loc);
-    if (cc::type_kind(c, et) == cc::AstTypeFloat16)
-        return cc::complex_node_new(
-            c, ct,
-            cc::node_float_new(c, common::h_to_d(common::softfloat_to_half(re)),
-                               et, loc),
-            cc::node_float_new(c, common::h_to_d(common::softfloat_to_half(im)),
-                               et, loc),
-            loc);
-    return cc::complex_node_new(
-        c, ct,
-        cc::node_float_new(c,
-                           cc::type_kind(c, et) == cc::AstTypeFloat
-                               ? common::softfloat_to_float(re)
-                               : common::softfloat_to_double(re),
-                           et, loc),
-        cc::node_float_new(c,
-                           cc::type_kind(c, et) == cc::AstTypeFloat
-                               ? common::softfloat_to_float(im)
-                               : common::softfloat_to_double(im),
-                           et, loc),
-        loc);
-}
-
-/* Annex G multiplication of constants whose plain product is NaN + NaN*i:
- * an infinite operand or partial product still gives an infinite result
- * (the same recovery as __muldc3 and its siblings). */
-static uint32_t complex_multiply_constant(cc::Context *c,
-                                          cc::AstQualifiedType ct,
-                                          cc::AstQualifiedType et, U128 *q,
-                                          uint32_t loc)
-{
-    const U128 inf = static_cast<U128>(0x7fff) << 112,
-               one = static_cast<U128>(16383) << 112;
-    auto round = [c, et](U128 x) { return cc::complex_float_round(c, et, x); };
-    auto times = [&round](U128 a, U128 b) {
-        return round(common::softfloat_multiply(a, b));
-    };
-    U128 partial[4] = {times(q[0], q[2]), times(q[1], q[3]), times(q[0], q[3]),
-                       times(q[1], q[2])};
-    U128 re = round(common::softfloat_subtract(partial[0], partial[1]));
-    U128 im = round(common::softfloat_add(partial[2], partial[3]));
-
-    if (!common::softfloat_is_nan(re) || !common::softfloat_is_nan(im))
-        return cc::complex_constant_node(c, ct, et, re, im, loc);
-    bool recalculate = false;
-    auto zero_nan = [q](int i) {
-        if (common::softfloat_is_nan(q[i]))
-            q[i] &= Q_SIGN;
-    };
-    for (int first = 0; first < 4; first += 2) {
-        if (!common::softfloat_is_infinity(q[first]) &&
-            !common::softfloat_is_infinity(q[first + 1]))
-            continue;
-        for (int i = first; i < first + 2; i++) {
-            U128 magnitude = 0;
-            if (common::softfloat_is_infinity(q[i]))
-                magnitude = one;
-            q[i] = (q[i] & Q_SIGN) | magnitude;
-        }
-        zero_nan((first + 2) % 4);
-        zero_nan((first + 3) % 4);
-        recalculate = true;
-    }
-    if (!recalculate) {
-        for (U128 product : partial)
-            if (common::softfloat_is_infinity(product))
-                recalculate = true;
-        if (recalculate)
-            for (int i = 0; i < 4; i++)
-                zero_nan(i);
-    }
-    if (recalculate) {
-        re = times(inf, round(common::softfloat_subtract(times(q[0], q[2]),
-                                                         times(q[1], q[3]))));
-        im = times(inf, round(common::softfloat_add(times(q[0], q[3]),
-                                                    times(q[1], q[2]))));
-    }
-    return cc::complex_constant_node(c, ct, et, re, im, loc);
-}
-
-/* Clang's Annex G constant division: scale the denominator, rounding every
- * operation at the target precision, including static initializers. */
-static uint32_t complex_divide_constant(cc::Context *c, cc::AstQualifiedType ct,
-                                        cc::AstQualifiedType et, uint32_t *args,
-                                        uint32_t loc)
+/* a * b or a / b (op) of the constant parts args: a's real and imaginary one,
+   then b's, all of type et; 0 when one is not constant */
+static uint32_t complex_constant(cc::Context *c, int op,
+                                 cc::AstQualifiedType ct,
+                                 cc::AstQualifiedType et, const uint32_t *args,
+                                 uint32_t loc)
 {
     std::array<U128, 4> q;
-    U128 den = 0;
-    U128 re = 0;
-    U128 im = 0;
-    int be = 0;
-
-    for (int i = 0; i < 4; i++) {
+    for (size_t i = 0; i < q.size(); i++) {
         cc::Value v{};
-
         if (!cc::eval(c, args[i], &v) || v.kind != cc::CcValueFloat)
             return 0;
-        if (v.ld) {
-            q[static_cast<size_t>(i)] = v.q;
-        } else {
-            q[static_cast<size_t>(i)] = common::softfloat_of_double(v.f);
-        }
+        if (v.ld)
+            q[i] = v.q;
+        else
+            q[i] = common::softfloat_of_double(v.f);
     }
-    U128 max = q[2] & ~Q_SIGN, other = q[3] & ~Q_SIGN;
-    if (common::softfloat_is_nan(max) ||
-        (!common::softfloat_is_nan(other) && other > max))
-        max = other;
-    if (common::softfloat_is_nonzero(max) && !common::softfloat_is_nan(max) &&
-        !common::softfloat_is_infinity(max)) {
-        int sign = 0, exp = 0;
-        U128 mant = 0;
-
-        common::softfloat_unpack(max, &sign, &exp, &mant);
-        common::softfloat_normalize(&exp, &mant);
-        be = exp - 16383;
-    }
-#define CC_COMPLEX_ROUND(x) cc::complex_float_round(c, et, (x))
-#define CC_COMPLEX_MULTIPLY(a, b)                                              \
-    CC_COMPLEX_ROUND(common::softfloat_multiply((a), (b)))
-#define CC_COMPLEX_ADD(a, b) CC_COMPLEX_ROUND(common::softfloat_add((a), (b)))
-#define CC_COMPLEX_SUBTRACT(a, b)                                              \
-    CC_COMPLEX_ROUND(common::softfloat_subtract((a), (b)))
-#define CC_COMPLEX_DIVIDE(a, b)                                                \
-    CC_COMPLEX_ROUND(common::softfloat_divide((a), (b)))
-    q[2] = CC_COMPLEX_ROUND(cc::complex_float128_scale(q[2], -be));
-    q[3] = CC_COMPLEX_ROUND(cc::complex_float128_scale(q[3], -be));
-    den = CC_COMPLEX_ADD(CC_COMPLEX_MULTIPLY(q[2], q[2]),
-                         CC_COMPLEX_MULTIPLY(q[3], q[3]));
-    re = CC_COMPLEX_ROUND(cc::complex_float128_scale(
-        CC_COMPLEX_DIVIDE(CC_COMPLEX_ADD(CC_COMPLEX_MULTIPLY(q[0], q[2]),
-                                         CC_COMPLEX_MULTIPLY(q[1], q[3])),
-                          den),
-        -be));
-    im = CC_COMPLEX_ROUND(cc::complex_float128_scale(
-        CC_COMPLEX_DIVIDE(CC_COMPLEX_SUBTRACT(CC_COMPLEX_MULTIPLY(q[1], q[2]),
-                                              CC_COMPLEX_MULTIPLY(q[0], q[3])),
-                          den),
-        -be));
-    /* Annex G recovery, matching the helpers for zero and infinite operands. */
-    if (common::softfloat_is_nan(re) && common::softfloat_is_nan(im)) {
-        U128 inf = static_cast<U128>(0x7fff) << 112,
-             one = static_cast<U128>(16383) << 112;
-        if (!common::softfloat_is_nonzero(den) &&
-            (!common::softfloat_is_nan(q[0]) ||
-             !common::softfloat_is_nan(q[1]))) {
-            inf |= q[2] & Q_SIGN;
-            re = CC_COMPLEX_MULTIPLY(inf, q[0]);
-            im = CC_COMPLEX_MULTIPLY(inf, q[1]);
-        } else if ((common::softfloat_is_infinity(q[0]) ||
-                    common::softfloat_is_infinity(q[1])) &&
-                   !common::softfloat_is_infinity(q[2]) &&
-                   !common::softfloat_is_nan(q[2]) &&
-                   !common::softfloat_is_infinity(q[3]) &&
-                   !common::softfloat_is_nan(q[3])) {
-            q[0] = (q[0] & Q_SIGN) |
-                   (common::softfloat_is_infinity(q[0]) ? one : 0);
-            q[1] = (q[1] & Q_SIGN) |
-                   (common::softfloat_is_infinity(q[1]) ? one : 0);
-            re = CC_COMPLEX_MULTIPLY(
-                inf, CC_COMPLEX_ADD(CC_COMPLEX_MULTIPLY(q[0], q[2]),
-                                    CC_COMPLEX_MULTIPLY(q[1], q[3])));
-            im = CC_COMPLEX_MULTIPLY(
-                inf, CC_COMPLEX_SUBTRACT(CC_COMPLEX_MULTIPLY(q[1], q[2]),
-                                         CC_COMPLEX_MULTIPLY(q[0], q[3])));
-        } else if ((common::softfloat_is_infinity(q[2]) ||
-                    common::softfloat_is_infinity(q[3])) &&
-                   !common::softfloat_is_infinity(q[0]) &&
-                   !common::softfloat_is_nan(q[0]) &&
-                   !common::softfloat_is_infinity(q[1]) &&
-                   !common::softfloat_is_nan(q[1])) {
-            q[2] = (q[2] & Q_SIGN) |
-                   (common::softfloat_is_infinity(q[2]) ? one : 0);
-            q[3] = (q[3] & Q_SIGN) |
-                   (common::softfloat_is_infinity(q[3]) ? one : 0);
-            re = CC_COMPLEX_MULTIPLY(
-                0, CC_COMPLEX_ADD(CC_COMPLEX_MULTIPLY(q[0], q[2]),
-                                  CC_COMPLEX_MULTIPLY(q[1], q[3])));
-            im = CC_COMPLEX_MULTIPLY(
-                0, CC_COMPLEX_SUBTRACT(CC_COMPLEX_MULTIPLY(q[1], q[2]),
-                                       CC_COMPLEX_MULTIPLY(q[0], q[3])));
-        }
-    }
-#undef CC_COMPLEX_ROUND
-#undef CC_COMPLEX_MULTIPLY
-#undef CC_COMPLEX_ADD
-#undef CC_COMPLEX_SUBTRACT
-#undef CC_COMPLEX_DIVIDE
-    return cc::complex_constant_node(c, ct, et, re, im, loc);
+    common::ComplexArithmetic in_format(cc::constant_float_format(c, et));
+    const common::ComplexArithmetic::Value a{.real = q[0], .imag = q[1]};
+    const common::ComplexArithmetic::Value b{.real = q[2], .imag = q[3]};
+    common::ComplexArithmetic::Value made{};
+    if (op == lex::LexTokenSlash)
+        made = in_format.quotient(a, b);
+    else
+        made = in_format.product(a, b);
+    if (cc::type_is_float128(c, et))
+        return cc::complex_node_new(
+            c, ct, cc::node_float128_new(c, made.real, et, loc),
+            cc::node_float128_new(c, made.imag, et, loc), loc);
+    return cc::complex_node_new(
+        c, ct,
+        cc::node_float_new(c, common::softfloat_to_double(made.real), et, loc),
+        cc::node_float_new(c, common::softfloat_to_double(made.imag), et, loc),
+        loc);
 }
 
 /* The runtime helper owns overflow/underflow scaling and IEEE special cases.
@@ -471,22 +273,9 @@ static uint32_t complex_multiply(cc::Context *c, cc::AstQualifiedType ct,
                                  cc::AstQualifiedType et, uint32_t *args,
                                  uint32_t loc)
 {
-    std::array<U128, 4> q;
-    int constants = 0;
-
-    for (int i = 0; i < 4; i++) {
-        cc::Value v{};
-
-        if (!cc::eval(c, args[i], &v) || v.kind != cc::CcValueFloat)
-            break;
-        if (v.ld)
-            q[static_cast<size_t>(i)] = v.q;
-        else
-            q[static_cast<size_t>(i)] = common::softfloat_of_double(v.f);
-        constants++;
-    }
-    if (constants == 4)
-        return cc::complex_multiply_constant(c, ct, et, q.data(), loc);
+    if (uint32_t constant =
+            cc::complex_constant(c, lex::LexTokenStar, ct, et, args, loc))
+        return constant;
 
     static constexpr std::array<uint8_t, 8> factors = {0, 2, 1, 3, 0, 3, 1, 2};
     std::array<uint32_t, 4> products = {}, saves = {};
@@ -646,7 +435,7 @@ uint32_t complex_binary(cc::Context *c, int op, uint32_t l, uint32_t r,
                 std::array<uint32_t, 4> args = {
                     a, lc ? b : cc::lowering_zero(c, et, loc), cr, d};
                 uint32_t result =
-                    cc::complex_divide_constant(c, ct, et, args.data(), loc);
+                    cc::complex_constant(c, op, ct, et, args.data(), loc);
 
                 if (!result)
                     result = cc::complex_helper_call(c, op, ct, et, args.data(),

@@ -178,9 +178,15 @@ static bool value_is_nonzero(cc::Context *c, const cc::Value *v)
     }
     return v->f != 0;
 }
-static common::FloatFormat constant_float_format(cc::Context *c,
-                                                 cc::AstQualifiedType t)
+
+common::FloatFormat constant_float_format(cc::Context *c,
+                                          cc::AstQualifiedType t)
 {
+    if (cc::type_is_float128(c, t)) {
+        if (cc::float_precision_bits(c, t) == VSOFTFLOAT_X87_80)
+            return common::FloatFormat::X87Extended;
+        return common::FloatFormat::Binary128;
+    }
     switch (cc::type_kind(c, t)) {
     case cc::AstTypeFloat16:
         return common::FloatFormat::Binary16;

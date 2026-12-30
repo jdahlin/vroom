@@ -1071,6 +1071,9 @@ const cc::Field *node_member_field(cc::Context *c,
                                               const cc::Node *x);
 int count_leading_zeros_128(U128 x, unsigned bits);
 bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v);
+/* the format of the floating type t */
+common::FloatFormat constant_float_format(cc::Context *c,
+                                          cc::AstQualifiedType t);
 uint32_t bit_cast_build(cc::Context *c, uint32_t loc);
 bool bit_cast_value(cc::Context *c, uint32_t n, cc::Value *v);
 bool bit_cast_is_constant(cc::Context *c, uint32_t n);

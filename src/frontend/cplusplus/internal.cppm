@@ -43,6 +43,7 @@ extern "C++" {
 #include "common/fail.h"
 #include "frontend/cplusplus/optional.h"
 #include "frontend/cplusplus/owned.h"
+#include "common/complex-arithmetic.h"
 #include "common/constant-arithmetic.h"
 #include "frontend/wasm-builtins.h"
 #include "common/int128.h"
