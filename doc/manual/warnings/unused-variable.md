@@ -42,4 +42,4 @@ Some variables are unused on purpose, such as one that's only read in debug buil
 
 `-Wall` includes this warning, and so does `-Wunused`. To get it alone, use `-Wunused-variable`. To turn it off, put `-Wno-unused-variable` after `-Wall`.
 
-In C, a variable that you assign to and never read gives a warning of its own, `-Wunused-but-set-variable`. `v++` doesn't have that one for C++ yet.
+In C, a variable that you assign to and never read gives a warning of its own, [`-Wunused-but-set-variable`](unused-but-set-variable.md). `v++` doesn't have that one for C++ yet.

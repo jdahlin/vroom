@@ -20,4 +20,4 @@ f.c:1:23: warning: use of GNU statement expression extension [-Wgnu-statement-ex
 
 ## Limits
 
-This works in C. In C++, `v++` warns about some extensions with or without the option and doesn't know the rest, so `-pedantic` finds nothing more. `-pedantic-errors` does turn the ones it knows into errors.
+This is mostly for C. In C++, `v++` warns about some extensions with or without the option, and `-pedantic` adds only a few, such as [named variadic macros](../warnings/variadic-macros.md). `-pedantic-errors` turns those that it knows into errors.

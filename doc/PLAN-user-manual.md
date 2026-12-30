@@ -7,7 +7,7 @@ What the website (`doc/manual/`) has to document, worked out on 2026-12-30 from 
 | Building and first program | (installation manual) | Getting started | `getting-started` | done |
 | Options by purpose | 3.1-3.20 | Users Manual; Command line reference | `options`, `option-support` | done |
 | Optimization | 3.12 | Users Manual, Controlling Code Generation | `OPTIMIZATION` | complete, but written for developers (step 12) |
-| Diagnostics, warnings | 3.8, 3.9 | Users Manual; Diagnostic flags | `diagnostics`, `warnings`, `diag/` | the look, 12 explanations and four warnings (step 2) |
+| Diagnostics, warnings | 3.8, 3.9 | Users Manual; Diagnostic flags | `diagnostics`, `warnings`, `diag/` | the look, 12 explanations, a page per warning |
 | Language standards | 2 | C++ status | `language-standards` | done |
 | Platforms, cross-compiling | 3.20 | Cross-compilation; Target-Specific Features | `platforms` | what works; not how to cross-compile (steps 6 and 7) |
 | Headers, libraries and tools used | 3.17 | Assembling a Complete Toolchain | none | step 6 |
@@ -29,7 +29,7 @@ vroom has two things neither manual has: `vbuild` with header sharing (`vbuild`)
 Every page follows [STYLE-docs.md](STYLE-docs.md). Take the facts from the source and from running the tools; several of the older documents are out of date.
 
 1. **A page per option**, in `manual/options/`, with an example and its limits: done on 2026-12-30, closely related options together. A new option in `src/command/` gets a page, or a place on one, and a row in `options.md`.
-2. **A page per warning**, in `manual/warnings/`. Done: `-Wconstant-conversion`, `-Wparentheses`, `-Wreturn-type`, `-Wunused-variable`. The list in `warnings.md` has to name every warning `v++` gives, for C and for C++.
+2. **A page per warning**, in `manual/warnings/`: done on 2026-12-30, closely related warnings together. A warning that `v++` starts to give gets a page, or a place on one, and a row in `warnings.md`; so does one that starts to work in the other language.
 3. **The pages that still include a part of the top `README.md`** (`platforms`, `language-standards`, `option-support`, `vbuild`, `comparison`, `programs`), written for the manual's readers.
 4. **Architecture**: how a file goes through vroom, from source to program, and what is shared with clang and GCC (command line, ABI, message format, headers and libraries) and what is not (no LLVM; `vbuild` compiles in its own process).
 5. **VIR**: a page that explains it (what it is for, types, control flow, memory, how a function looks), and **a separate page with every instruction**. Both replace `SPEC-vir.md` on the website.
