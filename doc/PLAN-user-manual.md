@@ -1,6 +1,6 @@
 # Plan: the user manual
 
-What the website (`doc/site/`) has to document, worked out on 2026-12-30 from the contents of the [GCC manual](https://gcc.gnu.org/onlinedocs/gcc/) and [Clang's documentation](https://clang.llvm.org/docs/). Only their outline is used, not their text. Left out: languages vroom does not have (Objective-C, OpenCL, ...), and clang's libraries and tools.
+What the website (`doc/manual/`) has to document, worked out on 2026-12-30 from the contents of the [GCC manual](https://gcc.gnu.org/onlinedocs/gcc/) and [Clang's documentation](https://clang.llvm.org/docs/). Only their outline is used, not their text. Left out: languages vroom does not have (Objective-C, OpenCL, ...), and clang's libraries and tools.
 
 | Topic | GCC chapter | Clang page | Here | State |
 | --- | --- | --- | --- | --- |

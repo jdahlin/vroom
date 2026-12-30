@@ -51,7 +51,7 @@ An option listed here is not always complete. [How far options are supported](op
 
 | Option | What |
 | --- | --- |
-| `-OLEVEL` | 0, 1, 2, 3, g, s or z; see [Optimization](OPTIMIZATION.md) |
+| `-OLEVEL` | 0, 1, 2, 3, g, s or z; see [Optimization](../OPTIMIZATION.md) |
 | `-fwrapv` | signed overflow wraps |
 | `-fno-strict-aliasing` | an access of one type may write another |
 | `-ffp-contract=HOW` | whether `a * b + c` is one operation: `off`, `on`, `fast`, `fast-honor-pragmas` |

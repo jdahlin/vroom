@@ -7,4 +7,4 @@ git clone https://github.com/jdahlin/vroom
 cd vroom
 ```
 
-{{#include ../../../README.md:build}}
+--8<-- "README.md:build"

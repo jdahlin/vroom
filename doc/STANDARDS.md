@@ -39,7 +39,7 @@ for any other standard below.
 | Microsoft C++ layout (no mangling or code now) | `frontend/cplusplus/sema/context/microsoft-layout.cpp` | `doc/SPEC-msvc-mangling.md`, `doc/SPEC-msvc-layout.md` are our own write-ups, not a vendor spec | `src/test/cxx/layout-ms` |
 | AAPCS64 and Apple arm64 | `arch/a64/codegen/` (`calls`), `arch/a64/vir/calling-convention.cpp` | 33 files mention AAPCS | `vtest abi` (vcc caller and callee, arm64 with `VTEST_QEMU=1`), `vtest bitint` |
 | System V x86-64 | `arch/x64/codegen/abi.cpp`, `arch/x64/vir/` | 46 files mention SysV | `vtest abi`, `vtest cxx-abi` |
-| Microsoft ARM64 ABI and exception handling | `arch/a64/vir/calling-convention.cpp`, `arch/a64/codegen/frame-windows.cpp`, `platform/win/unwind-arm64.cpp` | by document title ([PLAN-win-arm64.md](PLAN-win-arm64.md)) | `asm-shape/arm64-windows-*`, `vas-obj` `winarm64-*`, `driver-windows-arm64-image` |
+| Microsoft ARM64 ABI and exception handling | `arch/a64/vir/calling-convention.cpp`, `arch/a64/codegen/frame-windows.cpp`, `platform/win/unwind-arm64.cpp` | by document title ([PLAN-win-arm64.md](https://github.com/jdahlin/vroom/blob/main/doc/PLAN-win-arm64.md)) | `asm-shape/arm64-windows-*`, `vas-obj` `winarm64-*`, `driver-windows-arm64-image` |
 | Microsoft x64 (MinGW-w64) | `arch/x64/codegen/abi-win64.cpp` | MinGW CI manual-only | `src/test/win64`, `vtest msvc-run` (Microsoft ABI, x86_64-pc-windows-msvc) |
 
 ## Binary formats, unwind and debug data

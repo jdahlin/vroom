@@ -82,7 +82,7 @@ What is open is in the [GitHub issues](https://github.com/jdahlin/vroom/issues);
 
 ## Directories
 
-- [site/](site/README.md): the documentation website, made from these files with mdBook
+- [manual/](manual/README.md): the documentation website, made from these files with Zensical
 - [audit/](audit/): conformance audits, by subclause
 - [diag/](diag/): the pages of `vcc --explain`
 - [logos/](logos/): logos

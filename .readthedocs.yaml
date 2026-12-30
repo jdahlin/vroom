@@ -1,16 +1,15 @@
-# The documentation website (doc/site/README.md), built by Read the Docs.
+# The documentation website (doc/manual/README.md), built by Read the Docs.
 version: 2
 
 build:
   os: ubuntu-24.04
   tools:
-    python: "3"  # not used; Read the Docs requires one tool
+    python: "3.13"
   jobs:
     install:
-      - curl -fsSL -o "$HOME/mdbook.tar.gz" https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-unknown-linux-musl.tar.gz
-      - echo "5222beabd3e37dc5be0d18ff99b79058469354db5c220153a1b92db5ba12be89  $HOME/mdbook.tar.gz" | sha256sum -c -
-      - tar -xzf "$HOME/mdbook.tar.gz" -C "$HOME" mdbook
+      - pip install --require-hashes -r doc/manual/requirements.txt
     build:
       html:
+        - zensical build --strict
         - mkdir -p "$READTHEDOCS_OUTPUT/html"
-        - '"$HOME/mdbook" build doc/site --dest-dir "$READTHEDOCS_OUTPUT/html"'
+        - cp -r build/site/. "$READTHEDOCS_OUTPUT/html/"
