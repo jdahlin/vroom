@@ -34,7 +34,7 @@ static void alloc_web_single_set(
 
     if (ax.wpar[v] != VIR_ALLOC_NO_WEB)
         return;
-    d = vir::alloc_value_block(f, v);
+    d = vir::alloc_value_block(a, v);
     ax.wpar[v] = v;
     ax.wnext[v] = VIR_ALLOC_NO_WEB;
     ax.wcnt[v] = d != vir::BLOCK_NONE &&
@@ -47,8 +47,6 @@ static void alloc_web_single_set(
 static void alloc_web_union(vir::Allocator *a, uint32_t x, uint32_t y,
                             uint32_t *gen)
 {
-    const vir::Function *f = a->function;
-
     vir::alloc_web_single_set(a, x);
     vir::alloc_web_single_set(a, y);
     x = vir::alloc_web_root(a, x);
@@ -58,9 +56,9 @@ static void alloc_web_union(vir::Allocator *a, uint32_t x, uint32_t y,
     if (ax.wcnt[x] && ax.wcnt[y] && ax.wcnt[x] + ax.wcnt[y] <= 512) {
         ++*gen;
         for (uint32_t p = ax.whead[x]; p != VIR_ALLOC_NO_WEB; p = ax.wnext[p])
-            ax.wlive[vir::alloc_value_block(f, p)] = *gen;
+            ax.wlive[vir::alloc_value_block(a, p)] = *gen;
         for (uint32_t p = ax.whead[y]; p != VIR_ALLOC_NO_WEB; p = ax.wnext[p])
-            if (ax.wlive[vir::alloc_value_block(f, p)] == *gen)
+            if (ax.wlive[vir::alloc_value_block(a, p)] == *gen)
                 return;
     }
     if (x > y) {

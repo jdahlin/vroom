@@ -1,9 +1,9 @@
 /*
  * The sema-growth suite: what the analysis of a program shape costs at a size and at four
- * times that size.  A walk that asks each path instead of each class, or compares each declaration
+ * times that size, and what the code generation of a function with many cleanups does.  A walk that asks each path instead of each class, or compares each declaration
  * with all the others, passes every other suite and never ends on a large program.  Each shape is
- * written here, compiled with -fsyntax-only (or, for what only the symbols ask, to an object, and
- * for the variables' locations at -O2 -g) in this thread, and its cost read from the thread's
+ * written here, compiled with -fsyntax-only (or, for what only the symbols or the code ask, to an
+ * object, and for the variables' locations at -O2 -g) in this thread, and its cost read from the thread's
  * counter: instructions, else cycles, else processor time.  `most` is the largest quotient
  * of the two costs: 8 for a shape that is to be linear (4), 32 for one that is quadratic (16; clang
  * is too), where a cubic one is 64 and one that doubles with each level 2^15 and more.
@@ -30,10 +30,11 @@ struct Shape {
     int size = 0;
     int most = 0;
     void (*write)(FILE *f, int n) = nullptr;
-    /* compiled to an object: its cost is of the symbols */
+    /* compiled to an object: its cost is of the symbols, or of the code at `level` */
     bool emitted = false;
+    const char *level = "-O0";
     const char *target = "--target=x86_64-linux-gnu";
-    /* compiled to an object at -O2 -g: its cost is of the variables' locations */
+    /* with -g: its cost is of the variables' locations too */
     bool debug = false;
 };
 
@@ -363,6 +364,25 @@ void parameters(FILE *f, int n)
     fprintf(f, ") { return a%d; }\n", n - 1);
 }
 
+/* each object's constructor has an unwind path of its own, into a chain of cleanups as long as the
+   objects before it */
+void local_cleanups(FILE *f, int n)
+{
+    fputs("struct D { D(); ~D(); };\nvoid h();\nvoid f()\n{\n", f);
+    for (int i = 0; i < n; i++)
+        fprintf(f, "    D d%d; h();\n", i);
+    fputs("}\n", f);
+}
+
+/* ... and the pointer to each member is live until the last constructor returns */
+void member_cleanups(FILE *f, int n)
+{
+    fputs("struct M { M(); M(const M &); ~M(); };\nstruct S {\n", f);
+    for (int i = 0; i < n; i++)
+        fprintf(f, "    M m%d;\n", i);
+    fputs("};\nvoid f() { S s; S t = s; }\n", f);
+}
+
 /* N variables of one function, all live at once and most of them spilled */
 void live_variables(FILE *f, int n)
 {
@@ -375,7 +395,7 @@ void live_variables(FILE *f, int n)
     fputs("    return s;\n}\n", f);
 }
 
-constexpr std::array<Shape, 28> shapes = {{
+constexpr std::array<Shape, 33> shapes = {{
     {.name = "nested-braces", .size = 5, .most = 8, .write = nested_braces},
     {.name = "throwing-construction",
      .size = 5,
@@ -460,10 +480,41 @@ constexpr std::array<Shape, 28> shapes = {{
      .most = 32,
      .write = nested_initializer_lists},
     {.name = "parameters", .size = 8000, .most = 8, .write = parameters},
+    {.name = "local-cleanups",
+     .size = 200,
+     .most = 8,
+     .write = local_cleanups,
+     .emitted = true},
+    {.name = "local-cleanups-optimized",
+     .size = 200,
+     .most = 8,
+     .write = local_cleanups,
+     .emitted = true,
+     .level = "-O2"},
+    {.name = "member-cleanups",
+     .size = 250,
+     .most = 8,
+     .write = member_cleanups,
+     .emitted = true},
+    {.name = "member-cleanups-optimized",
+     .size = 250,
+     .most = 8,
+     .write = member_cleanups,
+     .emitted = true,
+     .level = "-O2"},
+    {.name = "member-cleanups-optimized-arm64",
+     .size = 250,
+     .most = 8,
+     .write = member_cleanups,
+     .emitted = true,
+     .level = "-O2",
+     .target = "--target=aarch64-linux-gnu"},
     {.name = "live-variables",
      .size = 1500,
      .most = 8,
      .write = live_variables,
+     .emitted = true,
+     .level = "-O2",
      .debug = true},
 }};
 
@@ -513,20 +564,20 @@ Cost cost_of(const Shape &shape, int n, const char *directory)
     shape.write(f, n);
     fclose(f);
     const char *output = "-fsyntax-only";
-    if (shape.emitted || shape.debug)
+    if (shape.emitted)
         output = "-c";
     std::array<char *, 8> argv = {text_dup("-std=c++20"),
                                   text_dup(output),
                                   text_dup("-ftemplate-depth=1000"),
                                   text_dup("-w"),
+                                  text_dup(shape.level),
                                   text_dup(shape.target),
                                   file,
-                                  text_dup("-O2"),
                                   text_dup("-g")};
-    /* (the two options last are the debug shapes') */
+    /* (the last option is the debug shapes') */
     int argc = static_cast<int>(argv.size());
     if (!shape.debug)
-        argc -= 2;
+        argc--;
     Cost cost;
     for (int i = 0; i < 3; i++) {
         char *err = nullptr;

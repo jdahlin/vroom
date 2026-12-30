@@ -69,6 +69,16 @@ uint32_t block_terminator(
 bool successors_build(
     vir::Function *f, uint32_t *off,
     uint32_t *succ); /* successor lists; false if a target is out of range */
+/* every block after the blocks it goes to, but for the back edges of loops, into order (postorder,
+   then what block 0 does not reach); returns how many are reached.  off and succ are
+   successors_build's lists, stack and left scratch, a word per block.
+   A backward dataflow that walks its blocks so is done after one round where there is no loop, a
+   forward one in the opposite order.  The blocks' own order is no substitute: a function's cleanups
+   are a chain from the last object to the first, which may stand against it, and a round would
+   then take the answer one block further */
+uint32_t blocks_postorder(const vir::Function *f, const uint32_t *off,
+                          const uint32_t *succ, uint32_t *order,
+                          uint32_t *stack, uint32_t *left);
 /* the name of the first valid analysis of `which` that a fresh computation does not reproduce, or
    null; f is as it was */
 const char *analyses_stale(vir::Function *f, uint32_t which);
