@@ -23,10 +23,8 @@ namespace vtest_check
 namespace
 {
 
-constexpr std::array<const char *, 9> skipped = {
+constexpr std::array<const char *, 7> skipped = {
     "src/include/frontend/lex/keywords.h",
-    "src/frontend/cplusplus/c/token.cpp",
-    "src/frontend/cplusplus/c/declaration-specifiers.cpp",
     "src/test/",
     "src/headers/",
     "src/runtime/",

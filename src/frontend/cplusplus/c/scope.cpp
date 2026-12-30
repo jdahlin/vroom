@@ -51,9 +51,9 @@ static inline VALWAYS_INLINE void scope_pop(Context *c, bool chk)
 
         /* (bind allocated the page) */
         (y->kind == AstSymbolKind::NamespaceTag
-             ? c->tdir
-             : c->odir)[y->name >> CC_DIRECTORY_BITS]
-                       [y->name & (CC_DIRECTORY_PAGE - 1)] = y->shadow;
+             ? c->tdir.data()
+             : c->odir.data())[y->name >> CC_DIRECTORY_BITS]
+                              [y->name & (CC_DIRECTORY_PAGE - 1)] = y->shadow;
     }
     c->depth--;
 }
@@ -99,8 +99,11 @@ void symbol_bind(Context *c, uint32_t s)
 
     if (!y->name)
         return;
-    uint32_t *slot = scope_slot(
-        c, y->kind == AstSymbolKind::NamespaceTag ? c->tdir : c->odir, y->name);
+    uint32_t *slot =
+        scope_slot(c,
+                   y->kind == AstSymbolKind::NamespaceTag ? c->tdir.data()
+                                                          : c->odir.data(),
+                   y->name);
     y->shadow = *slot;
     y->depth = c->depth;
     *slot = s;
@@ -129,14 +132,14 @@ static VNOINLINE uint32_t symbol_lookup_slow(Context *c, int ns, uint32_t id,
 
 uint32_t symbol_lookup(Context *c, uint32_t id)
 {
-    uint32_t s = scope_get(c->odir, id);
+    uint32_t s = scope_get(c->odir.data(), id);
 
     return (c->lz_wm | c->dr_on) ? symbol_lookup_slow(c, 0, id, s) : s;
 }
 
 uint32_t tag_lookup(Context *c, uint32_t id)
 {
-    uint32_t s = scope_get(c->tdir, id);
+    uint32_t s = scope_get(c->tdir.data(), id);
 
     return (c->lz_wm | c->dr_on) ? symbol_lookup_slow(c, 1, id, s) : s;
 }

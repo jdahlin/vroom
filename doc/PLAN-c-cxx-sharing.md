@@ -11,7 +11,7 @@ adopted, adjusted, or replaced by a routine that C++ has too.
 |---|---|---|
 | 1 | `frontend/c` moved to `frontend/cplusplus/c/`, with its headers | done |
 | 2 | One entry point: `cplusplus::compile`, for both languages | done |
-| 2b | C's files in the C++ side's style, before more is replaced (section "Style") | in progress |
+| 2b | C's files in the C++ side's style, before more is replaced (section "Style") | done |
 | 3 | C's routines replaced by common ones (table "Left") | attributes, feature queries, warning groups, literals and complex constants done |
 | 4 | One set of options and one way to report a diagnostic | to do |
 | 5 | What the code generator asks of the AST (`unit.h`, `ast-builder.h`, constant evaluation) apart from the parser, so that C's parser and analysis become part of the module `cplusplus` instead of `cc`, which is below the code generator | to do |
@@ -25,18 +25,18 @@ measured after it.
 | What | At the move | Status |
 |---|---|---|
 | `cc::` inside `namespace cc` | 16,551 | done |
-| unnamed, unscoped `enum`s to `enum class` or `constexpr` | 43 | done but for `replay.cpp` |
+| unnamed, unscoped `enum`s to `enum class` or `constexpr` | 43 | done, and checked |
 | `malloc`, `free` and the like to the containers of `common/` | 87 | done, and checked |
 | `reinterpret_cast` | 57 | done: gone, or explained, and checked |
-| C arrays to `std::array` | 139 | done but for `replay.cpp` |
-| macros that a function or a constant can replace | 65 | done but for `replay.cpp` |
+| C arrays to `std::array` | 139 | done, and checked |
+| macros that a function or a constant can replace | 65 | done, and checked |
 | `nullptr` (the C++ side has none) | 738 | done, and checked |
 | pointer-and-count and null-terminated arguments of the diagnostics to lists | 90 calls | done |
 | locals declared empty and set later | 470 | done |
-| `goto` | 32 | done but for `replay.cpp` |
+| `goto` | 32 | done, and checked |
 
-No source check leaves `c/` out any more.  What is left is counted in the lint
-baseline, which falls to 0 for `c/` with the last rows.
+No source check leaves `c/` out any more, and the lint baselines have no row for
+it: new code there is held to what the C++ side's is.
 
 ## Benchmark at each replacement
 
@@ -84,6 +84,7 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 | The move to `frontend/cplusplus/c/` and the one entry point | about 0 | 358.1 to 358.2 (32.6 ms, 32.6 ms) | 1,479.6 to 1,479.5 (113 ms, 114 ms) |
 | Style: typed kinds (four `enum class` steps) | | 358.0 to 358.1 (32.6 ms, 31.9 ms) | 1,479.7 to 1,479.8 (111 ms, 111 ms) |
 | Style: arrays, macros, `goto`, casts | +10 | 358.1 to 358.5 (32.0 ms, 32.0 ms) | 1,479.8 to 1,479.8 (111 ms, 110 ms) |
+| Style: `replay.cpp`, the arrays of `Context` | +5 | 358.5 to 358.5 (32.1 ms, 32.1 ms) | 1,479.7 to 1,479.8 (110 ms, 110 ms) |
 
 Of 101 literals, C answered 49 differently from clang before the literal step
 and one after it: no error for `1.0lf`, `'\x'` or `'\777'`, and `0o17`,

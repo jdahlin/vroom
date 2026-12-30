@@ -25,7 +25,7 @@ namespace cc
 
 uint32_t label_reference(Context *c, uint32_t name, uint32_t loc)
 {
-    uint32_t l = scope_get(c->ldir, name);
+    uint32_t l = scope_get(c->ldir.data(), name);
 
     if (l)
         return l;
@@ -34,7 +34,7 @@ uint32_t label_reference(Context *c, uint32_t name, uint32_t loc)
     c->labels[l].name = name;
     c->labels[l].loc = loc;
     c->labels[l].shadow = 0;
-    *scope_slot(c, c->ldir, name) = l;
+    *scope_slot(c, c->ldir.data(), name) = l;
     return l;
 }
 
@@ -1003,8 +1003,8 @@ uint32_t compound_statement_parse(Context *c, AstQualifiedType *last)
             c->labels[l].name = tok(c)->id;
             c->labels[l].loc = tok(c)->loc;
             c->labels[l].local = 1;
-            c->labels[l].shadow = scope_get(c->ldir, tok(c)->id);
-            *scope_slot(c, c->ldir, tok(c)->id) = l;
+            c->labels[l].shadow = scope_get(c->ldir.data(), tok(c)->id);
+            *scope_slot(c, c->ldir.data(), tok(c)->id) = l;
             id_list_append(&locals, l);
             next(c);
         } while (token_accept(c, lex::LexTokenComma));
@@ -1053,7 +1053,7 @@ uint32_t compound_statement_parse(Context *c, AstQualifiedType *last)
     for (uint32_t i = locals.size(); i-- > 0;) {
         Label *l = &c->labels[locals[i]];
 
-        *scope_slot(c, c->ldir, l->name) = l->shadow;
+        *scope_slot(c, c->ldir.data(), l->name) = l->shadow;
     }
     scope_close(c);
     n = statement_new(c, AstNodeKind::Block, loc, 0, id_list_freeze(c, &items),

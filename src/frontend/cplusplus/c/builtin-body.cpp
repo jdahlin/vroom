@@ -194,7 +194,7 @@ static uint32_t body_parse(Context *c, const char *text, uint32_t loc)
     uint32_t fn = c->fn;
 
     body_tokens_append(c, text, loc, &first);
-    memcpy(saved.data(), c->tk, sizeof saved);
+    memcpy(saved.data(), c->tk.data(), sizeof saved);
     if (!fn) {
         /* the C++ front end lowers with no function being parsed; a statement
            expression wants one */
@@ -222,7 +222,7 @@ static uint32_t body_parse(Context *c, const char *text, uint32_t loc)
     c->lzc = lzc;
     c->lze = lze;
     c->lzz = lzz;
-    memcpy(c->tk, saved.data(), sizeof saved);
+    memcpy(c->tk.data(), saved.data(), sizeof saved);
     c->ntk = ntk;
     c->previous.loc = prevloc;
     c->previous.flags = prevflags;

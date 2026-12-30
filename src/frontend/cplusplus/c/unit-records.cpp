@@ -277,13 +277,13 @@ template <class Stream> struct UnitRecords {
         if constexpr (!Stream::is_reading)
             for (uint32_t s = 1; s < c->nsym; s++)
                 if (c->syms[s].name &&
-                    *scope_slot(c, c->odir, c->syms[s].name) == s)
+                    *scope_slot(c, c->odir.data(), c->syms[s].name) == s)
                     bound.push_back(s);
         stream.elements(bound);
         if constexpr (Stream::is_reading)
             for (uint32_t s : bound) {
                 if (s < c->nsym && c->syms[s].name)
-                    *scope_slot(c, c->odir, c->syms[s].name) = s;
+                    *scope_slot(c, c->odir.data(), c->syms[s].name) = s;
                 else
                     stream.ok = false;
             }

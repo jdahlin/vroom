@@ -12,9 +12,9 @@
  *   - the types it interned or created, in order (the type log);
  *   - what it created (own records, index-addressed, in A's index space) and
  *     the writes to W (records whose post state differs).
- * Replaying it in TU CC_COMPLEX_BINARY unifies W with CC_COMPLEX_BINARY's state from the same names
- * (structurally, building the A -> CC_COMPLEX_BINARY maps), replays the type log through CC_COMPLEX_BINARY's
- * interning, appends the own records translated into CC_COMPLEX_BINARY's index space and
+ * Replaying it in TU B unifies W with B's state from the same names
+ * (structurally, building the A -> B maps), replays the type log through B's
+ * interning, appends the own records translated into B's index space and
  * applies the writes; the preprocessor then drops the region's tokens
  * (pp_hit_skip).  Anything not covered (diagnostics, #pragma weak/pack, lazy
  * bodies, labels, asm, _Complex, a reference that does not map) is not
@@ -40,6 +40,7 @@ module;
 #include <string.h>
 #include "common/attributes.h"
 #include "common/fail.h"
+#include "common/indexed-table.h"
 #include "common/literal.h"
 #include "frontend/lex/keywords.h"
 #include "port/sync.h"
@@ -65,121 +66,147 @@ static void *xdup(const void *p, size_t n)
 /* ---------------- record schemas ---------------- */
 
 /* what a field holds */
-enum {
-    KImm, /* a value */
-    KLoc, /* a location (ext records: not compared) */
-    KShadow, /* sym.shadow (not compared; unmappable: 0, rebound by cc_symbol_bind) */
-    KSym,
-    KTag,
-    KType,  /* qty */
-    KTidx,  /* type index */
-    KSelf,  /* ctype.canon of a type that is not an aligned variant: itself */
-    KNode,  /* (ext records: compared as zero / non-zero) */
-    KList,  /* list index */
-    KList1, /* list index + 1, 0: none */
-    KListo, /* a list index if the region's, else kept */
-    KIpool,
-    KFpool,
-    KStr,  /* string index */
-    KStr1, /* string index + 1, 0: none */
-    KAttr,
-    KParams, /* function type's aux (by cc_type_function) */
-    KBad,    /* not supported */
+enum class FieldKind : uint8_t {
+    Imm, /* a value */
+    Loc, /* a location (ext records: not compared) */
+    Shadow, /* sym.shadow (not compared; unmappable: 0, rebound by cc_symbol_bind) */
+    Sym,
+    Tag,
+    Type,  /* qty */
+    Tidx,  /* type index */
+    Self,  /* ctype.canon of a type that is not an aligned variant: itself */
+    Node,  /* (ext records: compared as zero / non-zero) */
+    List,  /* list index */
+    List1, /* list index + 1, 0: none */
+    Listo, /* a list index if the region's, else kept */
+    Ipool,
+    Fpool,
+    Str,  /* string index */
+    Str1, /* string index + 1, 0: none */
+    Attr,
+    Params, /* function type's aux (by cc_type_function) */
+    Bad,    /* not supported */
+    /* (list element marks) */
+    Dead, /* in a list nothing in the state refers to (declarator scratch): copied as is */
+    Marked /* a value, explicitly */
 };
-
-static constexpr auto LK_IMM =
-    0xff; /* (list element marks: a value, explicitly) */
-#define LK_DEAD                                                                \
-    0xfe /* a list nothing in the state refers to (declarator scratch): copied as is */
 
 struct Fd {
     uint16_t off, size;
-    uint8_t kind;
+    FieldKind kind;
 };
-#define FD(AST_TYPE, f, k)                                                     \
-    VCC_LITERAL(Fd, offsetof(AST_TYPE, f), sizeof(((AST_TYPE *)0)->f),         \
-                (uint8_t)(k))
-#define FDR(AST_TYPE, f0, f1, k)                                               \
-    VCC_LITERAL(Fd, offsetof(AST_TYPE, f0),                                    \
-                offsetof(AST_TYPE, f1) + sizeof(((AST_TYPE *)0)->f1) -         \
-                    offsetof(AST_TYPE, f0),                                    \
-                (uint8_t)(k))
 
-static int sym_fd(const Sym *s, Fd *o)
+/* a record's fields, in order */
+struct Schema {
+    std::array<Fd, 24> fields{};
+    uint32_t count = 0;
+
+    void add(Fd field)
+    {
+        fields[count++] = field;
+    }
+    const Fd &operator[](uint32_t i) const
+    {
+        return fields[i];
+    }
+    common::VspanRange<const Fd> range() const
+    {
+        return common::vspan(fields.data(), count);
+    }
+};
+
+/* the fields first to last of a record, taken as one (kind: what they hold) */
+template <typename Record, typename First, typename Last>
+static Fd fields_of(First Record::*first, Last Record::*last, FieldKind kind)
 {
-    int n = 0;
+    static const Record record{};
+    const auto *start =
+        static_cast<const char *>(static_cast<const void *>(&record));
+    const auto *from =
+        static_cast<const char *>(static_cast<const void *>(&(record.*first)));
+    const auto *to =
+        static_cast<const char *>(static_cast<const void *>(&(record.*last)));
+    return {.off = static_cast<uint16_t>(from - start),
+            .size = static_cast<uint16_t>(to - from +
+                                          static_cast<ptrdiff_t>(sizeof(Last))),
+            .kind = kind};
+}
+template <typename Record, typename Field>
+static Fd field_of(Field Record::*field, FieldKind kind)
+{
+    return fields_of(field, field, kind);
+}
 
-    o[n++] = FD(Sym, name, KImm);
-    o[n++] = FD(Sym, loc, KLoc);
-    o[n++] = FDR(Sym, kind, sc, KImm);
-    o[n++] = FD(Sym, flags, KImm);
-    o[n++] = FD(Sym, ty, KType);
-    o[n++] = FD(Sym, align, KImm);
-    o[n++] = FD(Sym, val, s->kind == AstSymbolKind::NamespaceTag ? KTag : KImm);
-    o[n++] = FD(Sym, body, KNode);
-    o[n++] = FD(Sym, asmname, KImm);
-    o[n++] = FD(Sym, attrs, KAttr);
-    o[n++] = FD(Sym, shadow, KShadow);
-    o[n++] = FD(Sym, depth, KImm);
-    o[n++] = FD(Sym, next, KSym);
-    o[n++] = FD(Sym, ovl, KSym);
-    o[n++] = FD(Sym, plb, KLoc);
-    o[n++] = FD(Sym, ple, KLoc);
-    o[n++] = FD(Sym, psyms, KList1);
-    return n;
+static Schema sym_schema(const Sym *y)
+{
+    Schema s;
+
+    s.add(field_of(&Sym::name, FieldKind::Imm));
+    s.add(field_of(&Sym::loc, FieldKind::Loc));
+    s.add(fields_of(&Sym::kind, &Sym::sc, FieldKind::Imm));
+    s.add(field_of(&Sym::flags, FieldKind::Imm));
+    s.add(field_of(&Sym::ty, FieldKind::Type));
+    s.add(field_of(&Sym::align, FieldKind::Imm));
+    s.add(field_of(&Sym::val, y->kind == AstSymbolKind::NamespaceTag
+                                  ? FieldKind::Tag
+                                  : FieldKind::Imm));
+    s.add(field_of(&Sym::body, FieldKind::Node));
+    s.add(field_of(&Sym::asmname, FieldKind::Imm));
+    s.add(field_of(&Sym::attrs, FieldKind::Attr));
+    s.add(field_of(&Sym::shadow, FieldKind::Shadow));
+    s.add(field_of(&Sym::depth, FieldKind::Imm));
+    s.add(field_of(&Sym::next, FieldKind::Sym));
+    s.add(field_of(&Sym::ovl, FieldKind::Sym));
+    s.add(field_of(&Sym::plb, FieldKind::Loc));
+    s.add(field_of(&Sym::ple, FieldKind::Loc));
+    s.add(field_of(&Sym::psyms, FieldKind::List1));
+    return s;
 }
 
 /* (f: separately) */
-static int tag_fd(const Tag *t, Fd *o)
+static Schema tag_schema(const Tag *t)
 {
-    int n = 0;
+    Schema s;
 
-    o[n++] = FD(Tag, name, KImm);
-    o[n++] = FD(Tag, loc, KLoc);
-    o[n++] = FD(Tag, ty, KTidx);
-    o[n++] = FDR(Tag, flags, nfield, KImm);
-    o[n++] = FD(Tag, size, KImm);
-    o[n++] = FDR(Tag, align, maxalign, KImm);
-    o[n++] = FD(Tag, typedef_name, KImm);
-    o[n++] = FD(Tag, enums, t->nenum ? KList : KImm);
-    o[n++] = FD(Tag, nenum, KImm);
-    return n;
+    s.add(field_of(&Tag::name, FieldKind::Imm));
+    s.add(field_of(&Tag::loc, FieldKind::Loc));
+    s.add(field_of(&Tag::ty, FieldKind::Tidx));
+    s.add(fields_of(&Tag::flags, &Tag::nfield, FieldKind::Imm));
+    s.add(field_of(&Tag::size, FieldKind::Imm));
+    s.add(fields_of(&Tag::align, &Tag::maxalign, FieldKind::Imm));
+    s.add(field_of(&Tag::typedef_name, FieldKind::Imm));
+    s.add(field_of(&Tag::enums, t->nenum ? FieldKind::List : FieldKind::Imm));
+    s.add(field_of(&Tag::nenum, FieldKind::Imm));
+    return s;
 }
 
-static int field_fd(Fd *o)
+static Schema field_schema()
 {
-    int n = 0;
+    Schema s;
 
-    o[n++] = FD(Field, name, KImm);
-    o[n++] = FD(Field, ty, KType);
-    o[n++] = FD(Field, off, KImm);
-    o[n++] = FDR(Field, width, bitfield, KImm);
-    o[n++] = FD(Field, loc, KLoc);
-    o[n++] = FD(Field, counted_by, KImm);
-    return n;
+    s.add(field_of(&Field::name, FieldKind::Imm));
+    s.add(field_of(&Field::ty, FieldKind::Type));
+    s.add(field_of(&Field::off, FieldKind::Imm));
+    s.add(fields_of(&Field::width, &Field::bitfield, FieldKind::Imm));
+    s.add(field_of(&Field::loc, FieldKind::Loc));
+    s.add(field_of(&Field::counted_by, FieldKind::Imm));
+    return s;
 }
-
-/* the fields of sym_fd and field_fd that are not values, in order (rel_build; schema_check: in sync) */
-#define SYM_REFS(X)                                                            \
-    X(loc, cc::KLoc)                                                           \
-    X(ty, cc::KType)                                                           \
-    X(val, cc::KTag)                                                           \
-    X(body, cc::KNode)                                                         \
-    X(attrs, cc::KAttr)                                                        \
-    X(shadow, cc::KShadow)                                                     \
-    X(next, cc::KSym)                                                          \
-    X(ovl, cc::KSym) X(plb, cc::KLoc) X(ple, cc::KLoc) X(psyms, cc::KList1)
-#define FIELD_REFS(X) X(ty, cc::KType) X(loc, cc::KLoc)
 
 /*
- * Value masks: the bytes of a record's K_IMM fields, per schema variant, so
+ * Value masks: the bytes of a record's values, per schema variant, so
  * a record's values are compared (validation) or keyed (tag contents) at
- * once and only its references one by one (set by vm_init from the schemas).
+ * once and only its references one by one (both set by vm_init from the schemas).
  */
-#define SYM_W ((sizeof(cc::Sym) + 7) / 8)
-#define FIELD_W ((sizeof(cc::Field) + 7) / 8)
-#define TY_W ((sizeof(Ctype) + 7) / 8)
-static uint64_t vm_sym[2][SYM_W], vm_field[FIELD_W], vm_ty[32][TY_W];
+template <typename Record>
+using ValueMask = std::array<uint64_t, (sizeof(Record) + 7) / 8>;
+static constexpr size_t TyVariants = 32;
+/* [1]: a tag's name */
+static std::array<ValueMask<Sym>, 2> vm_sym;
+static ValueMask<Field> vm_field;
+static std::array<ValueMask<Ctype>, TyVariants> vm_ty;
+static std::array<Schema, 2> sym_refs;
+static std::array<Schema, TyVariants> ty_refs;
 
 static bool is_tagkind(AstTypeKind k)
 {
@@ -187,50 +214,52 @@ static bool is_tagkind(AstTypeKind k)
            k == AstTypeKind::Enum;
 }
 
-static int ty_fd(const Ctype *t, Fd *o)
+static Schema ty_schema(const Ctype *t)
 {
-    int n = 0;
+    Schema s;
 
-    o[n++] = FDR(Ctype, kind, flags, KImm);
-    o[n++] = FD(Ctype, align, KImm);
-    o[n++] = FD(Ctype, size, KImm);
-    o[n++] = FD(Ctype, base, KType);
-    o[n++] = FD(Ctype, n,
-                t->flags & AstTypeFlagVla      ? KNode
-                : t->flags & AstTypeFlagAtomic ? KTidx
-                                               : KImm);
-    o[n++] = FD(Ctype, aux,
-                is_tagkind(t->kind)                ? KTag
-                : t->kind == AstTypeKind::Function ? KParams
-                                                   : KImm);
-    o[n++] = FD(Ctype, canon, t->flags & AstTypeFlagAligned ? KTidx : KSelf);
-    return n;
+    s.add(fields_of(&Ctype::kind, &Ctype::flags, FieldKind::Imm));
+    s.add(field_of(&Ctype::align, FieldKind::Imm));
+    s.add(field_of(&Ctype::size, FieldKind::Imm));
+    s.add(field_of(&Ctype::base, FieldKind::Type));
+    s.add(field_of(&Ctype::n, t->flags & AstTypeFlagVla      ? FieldKind::Node
+                              : t->flags & AstTypeFlagAtomic ? FieldKind::Tidx
+                                                             : FieldKind::Imm));
+    s.add(field_of(&Ctype::aux, is_tagkind(t->kind) ? FieldKind::Tag
+                                : t->kind == AstTypeKind::Function
+                                    ? FieldKind::Params
+                                    : FieldKind::Imm));
+    s.add(field_of(&Ctype::canon, t->flags & AstTypeFlagAligned
+                                      ? FieldKind::Tidx
+                                      : FieldKind::Self));
+    return s;
 }
 
-static int attr_fd(Fd *o)
+static Schema attr_schema()
 {
-    int n = 0;
+    Schema s;
 
-    o[n++] = FD(Attrs, aligned, KImm);
-    o[n++] = FD(Attrs, section, KStr1);
-    o[n++] = FD(Attrs, alias, KStr1);
-    o[n++] = FD(Attrs, asmname, KStr1);
-    o[n++] = FD(Attrs, cleanup, KSym);
-    o[n++] = FDR(Attrs, mode, vecsize, KImm);
-    o[n++] = FD(Attrs, counted_by, KImm);
-    o[n++] = FD(Attrs, visibility, KStr1);
-    o[n++] = FD(Attrs, flags, KImm);
-    o[n++] = FDR(Attrs, packed, destructor, KImm);
-    o[n++] = FDR(Attrs, nonstring, error_fn, KImm);
-    o[n++] = FDR(Attrs, overloadable, noinstr, KImm);
-    o[n++] = FD(Attrs, enable_if, KImm);
-    return n;
+    s.add(field_of(&Attrs::aligned, FieldKind::Imm));
+    s.add(field_of(&Attrs::section, FieldKind::Str1));
+    s.add(field_of(&Attrs::alias, FieldKind::Str1));
+    s.add(field_of(&Attrs::asmname, FieldKind::Str1));
+    s.add(field_of(&Attrs::cleanup, FieldKind::Sym));
+    s.add(fields_of(&Attrs::mode, &Attrs::vecsize, FieldKind::Imm));
+    s.add(field_of(&Attrs::counted_by, FieldKind::Imm));
+    s.add(field_of(&Attrs::visibility, FieldKind::Str1));
+    s.add(field_of(&Attrs::flags, FieldKind::Imm));
+    s.add(fields_of(&Attrs::packed, &Attrs::destructor, FieldKind::Imm));
+    s.add(fields_of(&Attrs::nonstring, &Attrs::error_fn, FieldKind::Imm));
+    s.add(fields_of(&Attrs::overloadable, &Attrs::noinstr, FieldKind::Imm));
+    s.add(field_of(&Attrs::enable_if, FieldKind::Imm));
+    return s;
 }
 
 /* a node's operands */
-static void node_kinds(const Node *x, uint8_t k[3])
+static std::array<FieldKind, 3> node_kinds(const Node *x)
 {
-    k[0] = k[1] = k[2] = KImm;
+    std::array<FieldKind, 3> k = {FieldKind::Imm, FieldKind::Imm,
+                                  FieldKind::Imm};
     switch (x->op) {
     case AstNodeKind::None:
     case AstNodeKind::Zero:
@@ -238,22 +267,22 @@ static void node_kinds(const Node *x, uint8_t k[3])
     case AstNodeKind::Continue:
         break;
     case AstNodeKind::Number:
-        k[0] = KIpool;
+        k[0] = FieldKind::Ipool;
         break;
     case AstNodeKind::BitintNumber:
-        k[0] = KList;
+        k[0] = FieldKind::List;
         break;
     case AstNodeKind::FloatNumber:
-        k[0] = KFpool;
+        k[0] = FieldKind::Fpool;
         break;
     case AstNodeKind::String:
-        k[0] = KStr;
+        k[0] = FieldKind::Str;
         break;
     case AstNodeKind::Variable:
-        k[0] = KSym;
+        k[0] = FieldKind::Sym;
         break;
     case AstNodeKind::Member:
-        k[0] = KNode, k[1] = KTag;
+        k[0] = FieldKind::Node, k[1] = FieldKind::Tag;
         break;
     case AstNodeKind::Index:
     case AstNodeKind::Binary:
@@ -265,21 +294,21 @@ static void node_kinds(const Node *x, uint8_t k[3])
     case AstNodeKind::While:
     case AstNodeKind::Do:
     case AstNodeKind::Switch:
-        k[0] = k[1] = KNode;
+        k[0] = k[1] = FieldKind::Node;
         break;
     case AstNodeKind::Conditional:
     case AstNodeKind::If:
-        k[0] = k[1] = k[2] = KNode;
+        k[0] = k[1] = k[2] = FieldKind::Node;
         break;
     case AstNodeKind::Call:
-        k[0] = KNode, k[1] = KList;
+        k[0] = FieldKind::Node, k[1] = FieldKind::List;
         break;
     case AstNodeKind::Builtin:
     case AstNodeKind::Initializer:
-        k[1] = KList;
+        k[1] = FieldKind::List;
         break;
     case AstNodeKind::Cast:
-        k[0] = k[2] = KNode;
+        k[0] = k[2] = FieldKind::Node;
         break;
     case AstNodeKind::Unary:
     case AstNodeKind::Address:
@@ -293,48 +322,49 @@ static void node_kinds(const Node *x, uint8_t k[3])
     case AstNodeKind::Expression:
     case AstNodeKind::GotoIndirect:
     case AstNodeKind::Return:
-        k[0] = KNode;
+        k[0] = FieldKind::Node;
         break;
     case AstNodeKind::SizeofVla:
-        k[0] = KNode, k[1] = KType;
+        k[0] = FieldKind::Node, k[1] = FieldKind::Type;
         break;
     case AstNodeKind::CompoundLiteral:
-        k[0] = KNode, k[1] = KSym;
+        k[0] = FieldKind::Node, k[1] = FieldKind::Sym;
         break;
     case AstNodeKind::Block:
-        k[0] = x->aux ? KList : KListo, k[1] = KList;
+        k[0] = x->aux ? FieldKind::List : FieldKind::Listo,
+        k[1] = FieldKind::List;
         break;
     case AstNodeKind::Declaration:
-        k[0] = KSym, k[1] = KNode;
+        k[0] = FieldKind::Sym, k[1] = FieldKind::Node;
         break;
     case AstNodeKind::For:
-        k[0] = k[1] = KNode, k[2] = KList;
+        k[0] = k[1] = FieldKind::Node, k[2] = FieldKind::List;
         break;
     case AstNodeKind::Case:
-        k[0] = k[1] = KIpool, k[2] = KNode;
+        k[0] = k[1] = FieldKind::Ipool, k[2] = FieldKind::Node;
         break;
     case AstNodeKind::Default:
-        k[2] = KNode;
+        k[2] = FieldKind::Node;
         break;
     default:
-        k[0] = KBad;
+        k[0] = FieldKind::Bad;
         break; /* labels, asm, designators */
     }
+    return k;
 }
 
-static int node_fd(const Node *x, Fd *o)
+static Schema node_schema(const Node *x)
 {
-    uint8_t k[3];
-    int n = 0;
+    const std::array<FieldKind, 3> k = node_kinds(x);
+    Schema s;
 
-    node_kinds(x, k);
-    o[n++] = FDR(Node, op, aux, KImm);
-    o[n++] = FD(Node, ty, KType);
-    o[n++] = FD(Node, loc, KLoc);
-    o[n++] = FD(Node, a, k[0]);
-    o[n++] = FD(Node, b, k[1]);
-    o[n++] = FD(Node, c, k[2]);
-    return n;
+    s.add(fields_of(&Node::op, &Node::aux, FieldKind::Imm));
+    s.add(field_of(&Node::ty, FieldKind::Type));
+    s.add(field_of(&Node::loc, FieldKind::Loc));
+    s.add(field_of(&Node::a, k[0]));
+    s.add(field_of(&Node::b, k[1]));
+    s.add(field_of(&Node::c, k[2]));
+    return s;
 }
 
 /* a field of up to 8 bytes, little-endian (schema_check: no wider ones) */
@@ -419,7 +449,8 @@ static inline void wr(void *r, Fd f, uint64_t v)
 
 /* ---------------- entries ---------------- */
 
-enum { WSym, WTag, WTy, WAttr, WStr, WList, WnCount };
+enum class WorldKind : uint8_t { Sym, Tag, Ty, Attr, Str, List };
+static constexpr uint32_t WnCount = static_cast<uint32_t>(WorldKind::List) + 1;
 
 struct Wsym {
     uint32_t a;
@@ -449,9 +480,9 @@ struct Wlist {
     uint32_t a, n, vo;
 }; /* syms at wv[vo] */
 
-enum { OpIntern, OpNew, OpFunc };
+enum class LogOp : uint8_t { Intern, New, Func };
 struct Drop {
-    uint8_t op;
+    LogOp op;
     uint32_t a, po;
     Ctype t;
 }; /* FUNC: params at opar[po], t.n of them */
@@ -478,27 +509,34 @@ static constexpr auto XF_F = 1u << 31; /* tag.f changed */
  * offset into the array, an op, and for a W reference its W position or for
  * an own type its index in the region.
  */
-enum { RaSym, RaTag, RaNode, RaSpan, RaList, RaAttr, RaHeap, RaN };
-enum {
-    RoDs,
-    RoDt,
-    RoDn,
-    RoDl,
-    RoDi,
-    RoDf,
-    RoDr,
-    RoDa, /* own: + (CC_COMPLEX_BINARY start - A start) */
-    RoZero,
-    RoW,
-    RoW1,
-    RoTyown,
-    RoTyw,
-    RoTiown,
-    RoTiw
+enum class OwnArray : uint8_t { Sym, Tag, Node, Span, List, Attr, Heap };
+static constexpr uint32_t RaN = static_cast<uint32_t>(OwnArray::Heap) + 1;
+enum class RelocationOp : uint8_t {
+    Ds,
+    Dt,
+    Dn,
+    Dl,
+    Di,
+    Df,
+    Dr,
+    Da, /* own: + (B start - A start) */
+    Zero,
+    W,
+    W1,
+    Tyown,
+    Tyw,
+    Tiown,
+    Tiw
 };
+/* the ops that add the distance between the arrays, one list per op */
+static constexpr uint32_t OwnDeltas =
+    static_cast<uint32_t>(RelocationOp::Da) + 1;
 struct Drrel {
     uint32_t off;
-    uint8_t op, size, wk, _pad;
+    RelocationOp op;
+    uint8_t size;
+    WorldKind wk;
+    uint8_t _pad;
     uint32_t arg;
 };
 
@@ -520,8 +558,9 @@ struct Drent {
     Drread *rd;
     uint32_t nrd;
     /* W, per kind: A index -> position, and the records by position */
-    std::array<common::unordered_map<uint32_t, uint32_t>, WnCount> positions;
-    uint32_t nw[WnCount];
+    common::IndexedTable<common::unordered_map<uint32_t, uint32_t>, WnCount>
+        positions;
+    common::IndexedTable<uint32_t, WnCount> nw;
     Wsym *ws;
     Wtag *wt;
     Wty *wy;
@@ -546,7 +585,7 @@ struct Drent {
     diag::Span *spans;
     NodeParentheses *parens;
     uint32_t *lists;
-    uint8_t *lk; /* per list element: K_* */
+    FieldKind *lk; /* per list element */
     I128 *ip;
     double *fp;
     Cstr *strs;
@@ -554,11 +593,12 @@ struct Drent {
     char *heap;
     size_t nheap;
     uint32_t *fpc, nfpc; /* field pieces in heap: (offset, count) */
-    Drrel *rel[RaN]; /* the own records' references, per array (rel_build) */
-    uint32_t nrel[RaN];
-    uint32_t *dof
-        [RaN]; /* 4-byte own deltas, per array: offsets by op, op RO_DS + k at [dn[k], dn[k + 1]) */
-    uint32_t dn[RaN][RoDa + 2];
+    common::IndexedTable<Drrel *, RaN>
+        rel; /* the own records' references, per array (rel_build) */
+    common::IndexedTable<uint32_t, RaN> nrel;
+    common::IndexedTable<uint32_t *, RaN>
+        dof; /* 4-byte own deltas, per array: offsets by op, op RO_DS + k at [dn[k], dn[k + 1]) */
+    common::IndexedTable<std::array<uint32_t, OwnDeltas + 1>, RaN> dn;
     uint32_t *bind, nbind; /* syms bound at file scope, in order */
     uint32_t *tl, ntl;     /* toplevel */
     LazyFunction
@@ -620,113 +660,112 @@ static uint32_t pack_key(const Context *c)
  * not again after NEVER_AFTER failures (or abandoned recordings), as what
  * stops it (a lazy body, a pragma, asm ...) is mostly the region's own.
  */
-enum {
-    SOpen,
-    SPub,
-    SNopub,
-    SAbandon,
-    STry,
-    SHit,
-    SMiss,
-    SNoent,
-    SNoskip,
-    SNever,
-    SFirst,
-    SFull,
-    SnCount
+enum class ReplayEvent : uint8_t {
+    Open,
+    Pub,
+    Nopub,
+    Abandon,
+    Try,
+    Hit,
+    Miss,
+    Noent,
+    Noskip,
+    Never,
+    First,
+    Full
 };
-static constexpr auto NEVER_N = 65536;
+static constexpr uint32_t SnCount =
+    static_cast<uint32_t>(ReplayEvent::Full) + 1;
+static constexpr uint32_t NEVER_BITS = 16;
 static constexpr auto NEVER_AFTER = 2;
 static constexpr auto DR_SEEN = 2;
-static struct Never {
-    std::atomic<uint64_t> key;
+struct Never {
+    uint64_t key;
     std::atomic<uint32_t> n, seen;
-} never_tab[NEVER_N];
+};
+static std::array<std::atomic<Never *>, size_t{1} << NEVER_BITS> never_tab;
 
-static uint64_t never_key(const void *he, unsigned ctr, uint32_t pack,
-                          uint64_t sig)
+static Never *never_slot(uint64_t k)
 {
-    return region_hash(he, ctr, pack, sig) | 1;
-}
+    Never *mine = {};
+    Never *found = common::atomic_table_get(
+        never_tab.data(), NEVER_BITS, k, 16,
+        [&](const Never *entry) { return entry->key == k; },
+        [&] {
+            mine = static_cast<Never *>(
+                common::HeapAllocator::allocate_zeroed(sizeof(Never)));
+            mine->key = k;
+            return mine;
+        });
 
-static Never *never_slot(uint64_t k, bool make)
-{
-    for (uint32_t i = 0, j = static_cast<uint32_t>(k >> 40) & (NEVER_N - 1);
-         i < 16; i++, j = (j + 1) & (NEVER_N - 1)) {
-        uint64_t x = std::atomic_load_explicit(&never_tab[j].key,
-                                               std::memory_order_acquire),
-                 z = 0;
-
-        if (x == k)
-            return &never_tab[j];
-        if (x)
-            continue;
-        if (!make)
-            return {};
-        if (std::atomic_compare_exchange_strong(&never_tab[j].key, &z, k) ||
-            z == k)
-            return &never_tab[j];
-    }
-    return {};
+    if (mine && mine != found)
+        common::HeapAllocator::release(mine);
+    return found;
 }
 
 static void never_note(const void *he, unsigned ctr, uint32_t pack,
                        uint64_t sig, uint32_t n)
 {
-    Never *v = never_slot(never_key(he, ctr, pack, sig), true);
+    Never *v = never_slot(region_hash(he, ctr, pack, sig));
 
     if (v)
         std::atomic_fetch_add_explicit(&v->n, n, std::memory_order_relaxed);
 }
 
-/* 0: record; S_NEVER: failed too often; S_FIRST: not seen often enough yet (this sight counted) */
-static int never_record(const void *he, unsigned ctr, uint32_t pack,
-                        uint64_t sig)
+/* S_OPEN: record; S_NEVER: failed too often; S_FIRST: not seen often enough yet (this sight counted) */
+static ReplayEvent never_record(const void *he, unsigned ctr, uint32_t pack,
+                                uint64_t sig)
 {
-    Never *v = never_slot(never_key(he, ctr, pack, sig), true);
+    Never *v = never_slot(region_hash(he, ctr, pack, sig));
 
     if (!v)
-        return 0; /* (table full here: record) */
+        return ReplayEvent::Open; /* (table full here: record) */
     if (std::atomic_load_explicit(&v->n, std::memory_order_relaxed) >=
         NEVER_AFTER)
-        return SNever;
+        return ReplayEvent::Never;
     return std::atomic_fetch_add_explicit(&v->seen, 1,
                                           std::memory_order_relaxed) +
                        1 <
                    DR_SEEN
-               ? SFirst
-               : 0;
+               ? ReplayEvent::First
+               : ReplayEvent::Open;
 }
 
 /* ---------------- per-TU state ---------------- */
 
-enum {
-    FDiag,
-    FPragma,
-    FLazy,
-    FLabel,
-    FAsm,
-    FCplx,
-    FWeak,
-    FBody,
-    FTywrite,
-    FListwrite,
-    FUnhooked,
-    FExtbind,
-    FUnmapped,
-    FTymut,
-    FOps,
-    FHeap,
-    FBudget,
-    FVariants,
-    FGain,
-    FnCount
+enum class ReplayFailure : uint8_t {
+    Diag,
+    Pragma,
+    Lazy,
+    Label,
+    Asm,
+    Cplx,
+    Weak,
+    Body,
+    Tywrite,
+    Listwrite,
+    Unhooked,
+    Extbind,
+    Unmapped,
+    Tymut,
+    Ops,
+    Heap,
+    Budget,
+    Variants,
+    Gain
 };
+static constexpr uint32_t FnCount =
+    static_cast<uint32_t>(ReplayFailure::Gain) + 1;
+static constexpr uint32_t fail_bit(ReplayFailure failure)
+{
+    return 1u << static_cast<uint32_t>(failure);
+}
 /* failures from the region's own tokens: the key is not recorded again */
-#define F_OWN                                                                  \
-    (1u << cc::FPragma | 1u << cc::FWeak | 1u << cc::FLazy |                   \
-     1u << cc::FLabel | 1u << cc::FAsm | 1u << cc::FCplx)
-static std::array<const char *const, FnCount> fname = {
+static constexpr uint32_t F_OWN =
+    fail_bit(ReplayFailure::Pragma) | fail_bit(ReplayFailure::Weak) |
+    fail_bit(ReplayFailure::Lazy) | fail_bit(ReplayFailure::Label) |
+    fail_bit(ReplayFailure::Asm) | fail_bit(ReplayFailure::Cplx);
+static constexpr std::array<const char *, FnCount> fname = {
     "diag",           "pragma",   "lazy",         "label",        "asm",
     "complex",        "pweak",    "ext-var-body", "type-write",   "list-write",
     "unhooked-write", "ext-bind", "unmapped",     "type-mutated", "type-log",
@@ -745,7 +784,7 @@ struct Drrec {
     uint64_t ntot{};   /* the region's tokens (pp) */
     int npack0{}, errors0{}, pperr0{};
     uint32_t ndiag0{};
-    uint32_t cplx0[AstTypeKindCount]{};
+    std::array<uint32_t, AstTypeKindCount> cplx0{};
     uint32_t fail{}; /* F_* bits */
     size_t heap0{};  /* heap used at the start */
     /* reads */
@@ -776,8 +815,8 @@ struct Drrec {
     common::vector<Ctype> sty;
     common::vector<Attrs> sattr;
     /* replay scratch */
-    common::vector<uint32_t> slot[WnCount];
-    common::vector<uint32_t> stamp[3];
+    common::IndexedTable<common::vector<uint32_t>, WnCount> slot;
+    common::IndexedTable<common::vector<uint32_t>, 3> stamp; /* W_SYM to W_TY */
     uint32_t gen{};
     common::vector<uint32_t> tymap;
     common::vector<uint64_t> uw;
@@ -786,18 +825,21 @@ struct Drrec {
 	   since (tag_memo) */
     common::vector<const void *> tk;
     common::vector<uint64_t>
-        tdone; /* this try's fully compared tags: (W position << 32 | CC_COMPLEX_BINARY index) */
+        tdone; /* this try's fully compared tags: (W position << 32 | B index) */
     /* VCC_DR + VCC_DRCHECK: the region is parsed and compared with what this entry's replay would do */
     const struct Drent *chk{};
     uint32_t chk_base{};
 };
 
 /* stats */
-static std::atomic<uint64_t> st_n[SnCount], st_tok[SnCount], st_fail[FnCount],
-    st_failtok[FnCount], st_bytes, st_ents;
+static common::IndexedTable<std::atomic<uint64_t>, SnCount> st_n, st_tok;
+static std::array<std::atomic<uint64_t>, FnCount> st_fail, st_failtok;
+static std::atomic<uint64_t> st_bytes, st_ents;
 
-#define ADD(x, v)                                                              \
-    std::atomic_fetch_add_explicit(&(x), (v), std::memory_order_relaxed)
+static void stat_add(std::atomic<uint64_t> &x, uint64_t v)
+{
+    std::atomic_fetch_add_explicit(&x, v, std::memory_order_relaxed);
+}
 
 static std::atomic<uint64_t> tk_val, tk_apply, tk_close, tk_w;
 static inline uint64_t ticks()
@@ -812,10 +854,10 @@ static inline uint64_t ticks()
     return v;
 }
 
-static void count(int k, uint64_t tok)
+static void count(ReplayEvent k, uint64_t tok)
 {
-    ADD(st_n[k], 1);
-    ADD(st_tok[k], tok);
+    stat_add(st_n[k], 1);
+    stat_add(st_tok[k], tok);
 }
 
 /* ---------------- tag memo ---------------- */
@@ -869,8 +911,8 @@ static const void *tc_intern(const char *b, uint32_t n)
         x->next =
             std::atomic_load_explicit(&tc_tab[j], std::memory_order_relaxed);
         std::atomic_store_explicit(&tc_tab[j], x, std::memory_order_release);
-        ADD(tc_bytes, sizeof(*x) + n);
-        ADD(tc_n, 1);
+        stat_add(tc_bytes, sizeof(*x) + n);
+        stat_add(tc_n, 1);
     }
     port::mutex_unlock(&tc_mu);
     return x;
@@ -888,13 +930,13 @@ static void tk_set(Drrec *r, uint32_t t, const void *k)
 
 /* ---------------- the records of W by A index ---------------- */
 
-static uint64_t world_key(int kind, uint32_t a)
+static uint64_t world_key(WorldKind kind, uint32_t a)
 {
     return static_cast<uint64_t>(kind) << 32 | a;
 }
 
 /* the position of the record of the kind's entry a, UINT32_MAX without one */
-static uint32_t world_position(const Drrec *r, int kind, uint32_t a)
+static uint32_t world_position(const Drrec *r, WorldKind kind, uint32_t a)
 {
     auto at = r->world.find(world_key(kind, a));
     if (at == r->world.end())
@@ -906,7 +948,7 @@ static uint32_t world_position(const Drrec *r, int kind, uint32_t a)
 
 static void w_ty(Context *c, uint32_t i, bool intern);
 
-static void w_push(Drrec *r, int kind, uint32_t pos)
+static void w_push(Drrec *r, WorldKind kind, uint32_t pos)
 {
     r->work.push_back(static_cast<uint64_t>(kind) << 32 | pos);
 }
@@ -916,10 +958,11 @@ static void w_sym(Context *c, uint32_t s)
     Drrec *r = c->dr;
 
     if (!s || s >= r->s0 ||
-        !r->world.try_emplace(world_key(WSym, s), r->ws.size()).second)
+        !r->world.try_emplace(world_key(WorldKind::Sym, s), r->ws.size())
+             .second)
         return;
     r->ws.push_back(VCC_LITERAL(Wsym, s, c->syms[s]));
-    w_push(r, WSym, r->ws.size() - 1);
+    w_push(r, WorldKind::Sym, r->ws.size() - 1);
 }
 
 static void w_tag(Context *c, uint32_t t)
@@ -929,7 +972,8 @@ static void w_tag(Context *c, uint32_t t)
     Wtag w{};
 
     if (!t || t >= r->t0 ||
-        !r->world.try_emplace(world_key(WTag, t), r->wt.size()).second)
+        !r->world.try_emplace(world_key(WorldKind::Tag, t), r->wt.size())
+             .second)
         return;
     w.a = t, w.t = *g, w.fo = r->wf.size();
     w.k = {};
@@ -937,7 +981,7 @@ static void w_tag(Context *c, uint32_t t)
         memcpy(r->wf.extend(g->nfield), g->f, g->nfield * sizeof(Field));
     }
     r->wt.push_back(w);
-    w_push(r, WTag, r->wt.size() - 1);
+    w_push(r, WorldKind::Tag, r->wt.size() - 1);
 }
 
 static void w_attr(Context *c, uint32_t a)
@@ -945,10 +989,11 @@ static void w_attr(Context *c, uint32_t a)
     Drrec *r = c->dr;
 
     if (!a || a >= r->a0 ||
-        !r->world.try_emplace(world_key(WAttr, a), r->wa.size()).second)
+        !r->world.try_emplace(world_key(WorldKind::Attr, a), r->wa.size())
+             .second)
         return;
     r->wa.push_back(VCC_LITERAL(Wattr, a, c->attr[a]));
-    w_push(r, WAttr, r->wa.size() - 1);
+    w_push(r, WorldKind::Attr, r->wa.size() - 1);
 }
 
 static void w_str(Context *c, uint32_t s)
@@ -958,7 +1003,8 @@ static void w_str(Context *c, uint32_t s)
     size_t n = static_cast<size_t>(x->n) * x->esz;
 
     if (!s || s >= r->st0 ||
-        !r->world.try_emplace(world_key(WStr, s), r->wst.size()).second)
+        !r->world.try_emplace(world_key(WorldKind::Str, s), r->wst.size())
+             .second)
         return;
     r->wst.push_back(VCC_LITERAL(Wstr, s, r->wb.size(), *x));
     if (n)
@@ -970,7 +1016,8 @@ static void w_list(Context *c, uint32_t l, uint32_t n)
     Drrec *r = c->dr;
 
     if (l >= r->l0 ||
-        !r->world.try_emplace(world_key(WList, l), r->wl.size()).second)
+        !r->world.try_emplace(world_key(WorldKind::List, l), r->wl.size())
+             .second)
         return;
     r->wl.push_back(VCC_LITERAL(Wlist, l, n, r->wv.size()));
     if (n)
@@ -986,30 +1033,30 @@ static void w_refs(Context *c, const void *rec, common::VspanRange<const Fd> f)
         uint64_t v = rd(rec, entry);
 
         switch (entry.kind) {
-        case KSym:
+        case FieldKind::Sym:
             w_sym(c, static_cast<uint32_t>(v));
             break;
-        case KTag:
+        case FieldKind::Tag:
             w_tag(c, static_cast<uint32_t>(v));
             break;
-        case KType:
+        case FieldKind::Type:
             w_ty(c, ast_type_index(static_cast<uint32_t>(v)), false);
             break;
-        case KTidx:
+        case FieldKind::Tidx:
             w_ty(c, static_cast<uint32_t>(v), false);
             break;
-        case KAttr:
+        case FieldKind::Attr:
             w_attr(c, static_cast<uint32_t>(v));
             break;
-        case KStr:
+        case FieldKind::Str:
             w_str(c, static_cast<uint32_t>(v));
             break;
-        case KStr1:
+        case FieldKind::Str1:
             if (v)
                 w_str(c, static_cast<uint32_t>(v) - 1);
             break;
-        case KBad:
-            c->dr->fail |= 1u << FUnmapped;
+        case FieldKind::Bad:
+            c->dr->fail |= fail_bit(ReplayFailure::Unmapped);
             break;
         default:
             break;
@@ -1026,12 +1073,12 @@ static void w_ty(Context *c, uint32_t i, bool intern)
     if (i < r->nty_bi || i >= r->y0)
         return;
     if (auto [at, added] =
-            r->world.try_emplace(world_key(WTy, i), r->wy.size());
+            r->world.try_emplace(world_key(WorldKind::Ty, i), r->wy.size());
         !added) {
         uint32_t p = at->second;
         if (!intern && r->wy[p].intern) {
             r->wy[p].intern = 0; /* reached from a read after all: compared */
-            w_push(r, WTy, p);
+            w_push(r, WorldKind::Ty, p);
         }
         return;
     }
@@ -1041,72 +1088,74 @@ static void w_ty(Context *c, uint32_t i, bool intern)
                t->n * sizeof(AstQualifiedType));
     r->wy.push_back(w);
     if (!intern)
-        w_push(r, WTy, r->wy.size() - 1);
+        w_push(r, WorldKind::Ty, r->wy.size() - 1);
 }
 
 static void w_drain(Context *c)
 {
     Drrec *r = c->dr;
-    Fd f[24];
-    int n = 0;
+    Schema f;
 
     while (!r->work.empty()) {
         uint64_t x = r->work.back();
         r->work.pop_back();
         auto p = static_cast<uint32_t>(x);
 
-        switch (static_cast<int>(x >> 32)) {
-        case WSym: {
+        switch (static_cast<WorldKind>(x >> 32)) {
+        case WorldKind::Sym: {
             Sym s = r->ws[p].s;
 
-            n = sym_fd(&s, f);
-            w_refs(c, &s, common::vspan(f, n));
+            f = sym_schema(&s);
+            w_refs(c, &s, f.range());
             if (s.body && s.kind == AstSymbolKind::Variable)
-                r->fail |= 1u << FBody;
+                r->fail |= fail_bit(ReplayFailure::Body);
             if (s.psyms) {
                 const Ctype *t = &c->types.ty[ast_type_index(s.ty)];
 
                 if (t->kind != AstTypeKind::Function)
-                    r->fail |= 1u << FUnmapped;
+                    r->fail |= fail_bit(ReplayFailure::Unmapped);
                 else
                     w_list(c, s.psyms - 1, t->n);
             }
             break;
         }
-        case WTag: {
+        case WorldKind::Tag: {
             Wtag w = r->wt[p];
 
-            n = tag_fd(&w.t, f);
-            w_refs(c, &w.t, common::vspan(f, n));
+            f = tag_schema(&w.t);
+            w_refs(c, &w.t, f.range());
             if (w.t.nenum)
                 w_list(c, w.t.enums, w.t.nenum);
-            n = field_fd(f);
+            f = field_schema();
             for (uint32_t i = 0; i < w.t.nfield && w.t.f; i++) {
                 Field q = r->wf[w.fo + i];
 
-                w_refs(c, &q, common::vspan(f, n));
+                w_refs(c, &q, f.range());
             }
             break;
         }
-        case WTy: {
+        case WorldKind::Ty: {
             Wty w = r->wy[p];
 
-            n = ty_fd(&w.t, f);
-            w_refs(c, &w.t, common::vspan(f, n));
+            f = ty_schema(&w.t);
+            w_refs(c, &w.t, f.range());
             if (w.t.flags & AstTypeFlagVla)
-                r->fail |= 1u << FUnmapped;
+                r->fail |= fail_bit(ReplayFailure::Unmapped);
             if (w.t.kind == AstTypeKind::Function)
                 for (uint32_t i = 0; i < w.t.n; i++)
                     w_ty(c, ast_type_index(r->wp[w.po + i]), false);
             break;
         }
-        case WAttr: {
+        case WorldKind::Attr: {
             Attrs a = r->wa[p].r;
 
-            n = attr_fd(f);
-            w_refs(c, &a, common::vspan(f, n));
+            f = attr_schema();
+            w_refs(c, &a, f.range());
             break;
         }
+        case WorldKind::Str:
+        case WorldKind::List:
+            break;
         }
     }
 }
@@ -1139,12 +1188,13 @@ VNOINLINE void replay_symbol_read(Context *c, int ns, uint32_t id, uint32_t s)
 
         w_sym(c, s);
         w_drain(c);
-        ADD(tk_w, ticks() - t0);
+        stat_add(tk_w, ticks() - t0);
         if (!r->chk && !dr_pays(r->ntot, 0, w_count(r), 0)) {
             rec_doomed(
                 c,
-                1u << cc::
-                        FGain); /* (W alone outweighs all of the region's tokens) */
+                fail_bit(
+                    ReplayFailure::
+                        Gain)); /* (W alone outweighs all of the region's tokens) */
             return;
         }
     }
@@ -1172,7 +1222,7 @@ VNOINLINE uint32_t replay_type_intern(Context *c, const Ctype *t)
     i = type_intern(c, t);
     c->dr_on = 1;
     r->types.insert(hash, i);
-    r->ops.push_back(VCC_LITERAL(Drop, OpIntern, i, 0, *t));
+    r->ops.push_back(VCC_LITERAL(Drop, LogOp::Intern, i, 0, *t));
     if (i < r->y0)
         w_ty(c, i, true);
     return i;
@@ -1188,7 +1238,7 @@ VNOINLINE AstQualifiedType replay_type_function(Context *c,
     uint32_t known = r->function_types.find(hash, [&](uint32_t e) {
         return type_is_function(c, e, ret, par, n, flags);
     });
-    Drop o = {.op = OpFunc, .a = 0, .po = r->opar.size(), .t = {}};
+    Drop o = {.op = LogOp::Func, .a = 0, .po = r->opar.size(), .t = {}};
 
     if (known != common::no_index)
         return ast_qualified_type(known, 0);
@@ -1209,7 +1259,8 @@ VNOINLINE AstQualifiedType replay_type_function(Context *c,
 
 VNOINLINE void replay_type_new_log(Context *c, uint32_t idx)
 {
-    c->dr->ops.push_back(VCC_LITERAL(Drop, OpNew, idx, 0, c->types.ty[idx]));
+    c->dr->ops.push_back(
+        VCC_LITERAL(Drop, LogOp::New, idx, 0, c->types.ty[idx]));
 }
 
 VNOINLINE void replay_pragma_log(Context *c, int kind)
@@ -1218,7 +1269,8 @@ VNOINLINE void replay_pragma_log(Context *c, int kind)
 
     if (!r->open)
         return;
-    r->fail |= 1u << (kind == 1 ? FWeak : FPragma);
+    r->fail |=
+        fail_bit(kind == 1 ? ReplayFailure::Weak : ReplayFailure::Pragma);
 }
 
 /* CC_REPLAY_TAG_WRITE_LOG: tag ti is written by the code being parsed */
@@ -1228,10 +1280,10 @@ VNOINLINE void replay_tag_write_log(Context *c, uint32_t ti)
 
     tk_set(r, ti, {});
     if (r->open && ti < r->t0 && ti >= r->ntag_bi &&
-        !r->world.contains(world_key(WTag, ti)))
-        r->fail |=
-            1u << cc::
-                FUnhooked; /* (an older tag the reads did not reach: the entry would miss the write) */
+        !r->world.contains(world_key(WorldKind::Tag, ti)))
+        r->fail |= fail_bit(
+            ReplayFailure::
+                Unhooked); /* (an older tag the reads did not reach: the entry would miss the write) */
 }
 
 /* ---------------- opening and closing ---------------- */
@@ -1276,7 +1328,7 @@ static void rec_open(Context *c, uint64_t b, const void *he, uint32_t base,
     r->ma0 = c->may_alias_count;
     r->npack0 = c->npack, r->errors0 = c->errors, r->ndiag0 = c->ndiag,
     r->pperr0 = pp::error_count(c->p);
-    memcpy(r->cplx0, c->cplx, sizeof(r->cplx0));
+    r->cplx0 = c->cplx.items;
     r->fail = 0;
     r->names.clear();
     r->rds.clear();
@@ -1304,25 +1356,24 @@ static void rec_open(Context *c, uint64_t b, const void *he, uint32_t base,
     r->function_types.clear();
     c->ptr_lo = c->types.nty;
     c->dr_on = 1;
-    count(SOpen, 0);
+    count(ReplayEvent::Open, 0);
 }
 
-/* ---------------- translation (A's indices to CC_COMPLEX_BINARY's) ---------------- */
+/* ---------------- translation (A's indices to B's) ---------------- */
 
 struct Trx {
-    Context *c; /* CC_COMPLEX_BINARY (check: A) */
+    Context *c; /* B (check: A) */
     const Drent *e;
     Drrec *r;
     bool check, bad;
-    int64_t ds, dt, dn, dl, di, df, dr,
-        da; /* own records: CC_COMPLEX_BINARY start - A start */
+    int64_t ds, dt, dn, dl, di, df, dr, da; /* own records: B start - A start */
     uint32_t base_b;
     char *heap_b;
 };
 
-static int64_t wfind(const Drent *e, int k, uint32_t a)
+static int64_t wfind(const Drent *e, WorldKind k, uint32_t a)
 {
-    const auto &positions = e->positions[static_cast<size_t>(k)];
+    const auto &positions = e->positions[k];
     auto at = positions.find(a);
 
     if (at == positions.end())
@@ -1330,8 +1381,8 @@ static int64_t wfind(const Drent *e, int k, uint32_t a)
     return at->second;
 }
 
-/* a W member's CC_COMPLEX_BINARY index (check: present) */
-static uint32_t tr_w(Trx *x, int k, uint32_t a, bool *ok)
+/* a W member's B index (check: present) */
+static uint32_t tr_w(Trx *x, WorldKind k, uint32_t a, bool *ok)
 {
     int64_t p = wfind(x->e, k, a);
 
@@ -1358,24 +1409,24 @@ static uint32_t tr_ty(Trx *x, uint32_t a)
         }
         return x->r->tymap[a - e->y0];
     }
-    uint32_t b = tr_w(x, WTy, a, &ok);
+    uint32_t b = tr_w(x, WorldKind::Ty, a, &ok);
     if (!ok)
         x->bad = true;
     return b;
 }
 
-static uint64_t tr(Trx *x, int k, uint64_t v64)
+static uint64_t tr(Trx *x, FieldKind k, uint64_t v64)
 {
     const Drent *e = x->e;
     uint32_t v = static_cast<uint32_t>(v64), b = 0;
     bool ok = false;
 
     switch (k) {
-    case KImm:
-    case KParams:
-    case KSelf:
+    case FieldKind::Imm:
+    case FieldKind::Params:
+    case FieldKind::Self:
         return v64;
-    case KLoc:
+    case FieldKind::Loc:
         if (!v)
             return 0;
         if (v - e->base < e->span) {
@@ -1386,8 +1437,8 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
         }
         x->bad = true;
         return 0;
-    case KShadow:
-    case KSym:
+    case FieldKind::Shadow:
+    case FieldKind::Sym:
         if (!v)
             return 0;
         if (v >= e->s0 && v < e->s1) {
@@ -1396,15 +1447,15 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
             }
             return static_cast<uint32_t>(v + x->ds);
         }
-        b = tr_w(x, WSym, v, &ok);
+        b = tr_w(x, WorldKind::Sym, v, &ok);
         if (ok)
             return b;
         if (v < e->nsym_bi)
             return v;
-        if (k == KSym)
+        if (k == FieldKind::Sym)
             x->bad = true;
         return 0;
-    case KTag:
+    case FieldKind::Tag:
         if (!v)
             return 0;
         if (v >= e->t0 && v < e->t1) {
@@ -1413,19 +1464,19 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
             }
             return static_cast<uint32_t>(v + x->dt);
         }
-        b = tr_w(x, WTag, v, &ok);
+        b = tr_w(x, WorldKind::Tag, v, &ok);
         if (ok)
             return b;
         if (v < e->ntag_bi)
             return v;
         x->bad = true;
         return 0;
-    case KType:
+    case FieldKind::Type:
         return ast_qualified_type(tr_ty(x, ast_type_index(v)),
                                   ast_type_qualifiers(v));
-    case KTidx:
+    case FieldKind::Tidx:
         return tr_ty(x, v);
-    case KNode:
+    case FieldKind::Node:
         if (!v)
             return 0;
         if (v >= e->n0 && v < e->n1) {
@@ -1436,7 +1487,7 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
         }
         x->bad = true;
         return 0;
-    case KList:
+    case FieldKind::List:
         if (v >= e->l0 && v <= e->l1) /* (as rel_one) */
         {
             if (x->check) {
@@ -1446,23 +1497,23 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
         }
         if (!v)
             return 0;
-        b = tr_w(x, WList, v, &ok);
+        b = tr_w(x, WorldKind::List, v, &ok);
         if (!ok)
             x->bad = true;
         return b;
-    case KList1: {
+    case FieldKind::List1: {
         if (v) {
-            return tr(x, KList, v - 1) + 1;
+            return tr(x, FieldKind::List, v - 1) + 1;
         }
         return 0;
     }
-    case KListo: {
+    case FieldKind::Listo: {
         if (v >= e->l0 && v <= e->l1 && !x->check) {
             return static_cast<uint32_t>(v + x->dl);
         }
         return v;
     }
-    case KIpool:
+    case FieldKind::Ipool:
         if (v >= e->i0 && v < e->i1) {
             if (x->check) {
                 return v;
@@ -1471,7 +1522,7 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
         }
         x->bad = true;
         return 0;
-    case KFpool:
+    case FieldKind::Fpool:
         if (v >= e->f0 && v < e->f1) {
             if (x->check) {
                 return v;
@@ -1480,7 +1531,7 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
         }
         x->bad = true;
         return 0;
-    case KStr:
+    case FieldKind::Str:
         if (!v)
             return 0;
         if (v >= e->r0 && v < e->r1) {
@@ -1489,17 +1540,17 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
             }
             return static_cast<uint32_t>(v + x->dr);
         }
-        b = tr_w(x, WStr, v, &ok);
+        b = tr_w(x, WorldKind::Str, v, &ok);
         if (!ok)
             x->bad = true;
         return b;
-    case KStr1: {
+    case FieldKind::Str1: {
         if (v) {
-            return tr(x, KStr, v - 1) + 1;
+            return tr(x, FieldKind::Str, v - 1) + 1;
         }
         return 0;
     }
-    case KAttr:
+    case FieldKind::Attr:
         if (!v)
             return 0;
         if (v >= e->a0 && v < e->a1) {
@@ -1508,7 +1559,7 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
             }
             return static_cast<uint32_t>(v + x->da);
         }
-        b = tr_w(x, WAttr, v, &ok);
+        b = tr_w(x, WorldKind::Attr, v, &ok);
         if (!ok)
             x->bad = true;
         return b;
@@ -1523,9 +1574,9 @@ static void tr_rec(Trx *x, void *rec, common::VspanRange<const Fd> f,
                    uint32_t self)
 {
     for (const auto &entry : f) {
-        if (entry.kind == KImm)
+        if (entry.kind == FieldKind::Imm)
             continue;
-        if (entry.kind == KSelf) {
+        if (entry.kind == FieldKind::Self) {
             if (!x->check)
                 wr(rec, entry, self);
             continue;
@@ -1543,10 +1594,10 @@ static void tr_rec(Trx *x, void *rec, common::VspanRange<const Fd> f,
 
 static void fail_count(uint32_t fail, uint64_t tok)
 {
-    for (int i = 0; i < FnCount; i++)
+    for (uint32_t i = 0; i < FnCount; i++)
         if (fail & (1u << i)) {
-            ADD(st_fail[i], 1);
-            ADD(st_failtok[i], tok);
+            stat_add(st_fail[i], 1);
+            stat_add(st_failtok[i], tok);
             return; /* (the first reason) */
         }
 }
@@ -1607,7 +1658,7 @@ static uint32_t heap_piece(common::vector<char> *h, const Context *c,
 
 struct Relset {
     common::vector<Drrel> g;
-    common::vector<uint32_t> d[RoDa + 1];
+    std::array<common::vector<uint32_t>, OwnDeltas> d;
 };
 
 /* the relocation of field f (value v64) of an own record at byte offset off; false: unmapped */
@@ -1617,52 +1668,54 @@ static inline VALWAYS_INLINE bool rel_one(const Drent *e, Relset *rl,
     uint32_t v = static_cast<uint32_t>(v64), ix = 0;
     int64_t p = 0;
     Drrel x = {.off = off + f.off,
-               .op = 0,
+               .op = RelocationOp::Ds,
                .size = static_cast<uint8_t>(f.size),
-               .wk = 0,
+               .wk = WorldKind::Sym,
                ._pad = 0,
                .arg = 0};
-    int k = f.kind;
+    const FieldKind k = f.kind;
 
     switch (k) {
-    case KImm:
-    case KParams:
+    case FieldKind::Imm:
+    case FieldKind::Params:
         return true;
-    case KLoc: /* (rel_locs: every one in the region) */
+    case FieldKind::Loc: /* (rel_locs: every one in the region) */
         return !v || v - e->base < e->span;
-    case KShadow:
-    case KSym:
+    case FieldKind::Shadow:
+    case FieldKind::Sym:
         if (!v)
             return true;
         if (v >= e->s0 && v < e->s1) {
-            x.op = RoDs;
+            x.op = RelocationOp::Ds;
             break;
         }
-        if ((p = wfind(e, WSym, v)) >= 0) {
-            x.op = RoW, x.wk = WSym, x.arg = static_cast<uint32_t>(p);
+        if ((p = wfind(e, WorldKind::Sym, v)) >= 0) {
+            x.op = RelocationOp::W, x.wk = WorldKind::Sym,
+            x.arg = static_cast<uint32_t>(p);
             break;
         }
         if (v < e->nsym_bi)
             return true;
-        if (k == KSym)
+        if (k == FieldKind::Sym)
             return false;
-        x.op = RoZero;
+        x.op = RelocationOp::Zero;
         break;
-    case KTag:
+    case FieldKind::Tag:
         if (!v)
             return true;
         if (v >= e->t0 && v < e->t1) {
-            x.op = RoDt;
+            x.op = RelocationOp::Dt;
             break;
         }
-        if ((p = wfind(e, WTag, v)) >= 0) {
-            x.op = RoW, x.wk = WTag, x.arg = static_cast<uint32_t>(p);
+        if ((p = wfind(e, WorldKind::Tag, v)) >= 0) {
+            x.op = RelocationOp::W, x.wk = WorldKind::Tag,
+            x.arg = static_cast<uint32_t>(p);
             break;
         }
         return v < e->ntag_bi;
-    case KType:
-    case KTidx: {
-        if (k == KType) {
+    case FieldKind::Type:
+    case FieldKind::Tidx: {
+        if (k == FieldKind::Type) {
             ix = ast_type_index(v);
         } else {
             ix = v;
@@ -1671,24 +1724,27 @@ static inline VALWAYS_INLINE bool rel_one(const Drent *e, Relset *rl,
         if (ix < e->nty_bi)
             return true;
         if (ix >= e->y0 && ix < e->y1) {
-            x.op = k == KType ? RoTyown : RoTiown, x.arg = ix - e->y0;
+            x.op = k == FieldKind::Type ? RelocationOp::Tyown
+                                        : RelocationOp::Tiown,
+            x.arg = ix - e->y0;
             break;
         }
-        if ((p = wfind(e, WTy, ix)) < 0)
+        if ((p = wfind(e, WorldKind::Ty, ix)) < 0)
             return false;
-        x.op = k == KType ? RoTyw : RoTiw, x.arg = static_cast<uint32_t>(p);
+        x.op = k == FieldKind::Type ? RelocationOp::Tyw : RelocationOp::Tiw,
+        x.arg = static_cast<uint32_t>(p);
         break;
-    case KNode:
+    case FieldKind::Node:
         if (!v)
             return true;
         if (v < e->n0 || v >= e->n1)
             return false;
-        x.op = RoDn;
+        x.op = RelocationOp::Dn;
         break;
-    case KList:
-    case KList1:
-    case KListo:
-        if (k == KList1) {
+    case FieldKind::List:
+    case FieldKind::List1:
+    case FieldKind::Listo:
+        if (k == FieldKind::List1) {
             if (!v)
                 return true;
             v--;
@@ -1696,57 +1752,59 @@ static inline VALWAYS_INLINE bool rel_one(const Drent *e, Relset *rl,
         if (v >= e->l0 &&
             v <=
                 e->l1) { /* (l1: an empty list at the end, e.g. f(void)'s parameters) */
-            x.op = RoDl;
+            x.op = RelocationOp::Dl;
             break;
         }
-        if (!v || k == KListo)
+        if (!v || k == FieldKind::Listo)
             return true;
-        if ((p = wfind(e, WList, v)) < 0)
+        if ((p = wfind(e, WorldKind::List, v)) < 0)
             return false;
-        x.op = k == KList1 ? RoW1 : RoW, x.wk = WList,
-        x.arg = static_cast<uint32_t>(p);
+        x.op = k == FieldKind::List1 ? RelocationOp::W1 : RelocationOp::W,
+        x.wk = WorldKind::List, x.arg = static_cast<uint32_t>(p);
         break;
-    case KIpool:
-    case KFpool:
-        if (k == KIpool ? v < e->i0 || v >= e->i1 : v < e->f0 || v >= e->f1)
+    case FieldKind::Ipool:
+    case FieldKind::Fpool:
+        if (k == FieldKind::Ipool ? v < e->i0 || v >= e->i1
+                                  : v < e->f0 || v >= e->f1)
             return false;
-        if (k == KIpool) {
-            x.op = RoDi;
+        if (k == FieldKind::Ipool) {
+            x.op = RelocationOp::Di;
         } else {
-            x.op = RoDf;
+            x.op = RelocationOp::Df;
         }
         break;
-    case KStr:
-    case KStr1:
+    case FieldKind::Str:
+    case FieldKind::Str1:
         if (!v)
             return true;
-        if (k == KStr1 && !--v)
+        if (k == FieldKind::Str1 && !--v)
             return true;
         if (v >= e->r0 && v < e->r1) {
-            x.op = RoDr;
+            x.op = RelocationOp::Dr;
             break;
         }
-        if ((p = wfind(e, WStr, v)) < 0)
+        if ((p = wfind(e, WorldKind::Str, v)) < 0)
             return false;
-        x.op = k == KStr1 ? RoW1 : RoW, x.wk = WStr,
-        x.arg = static_cast<uint32_t>(p);
+        x.op = k == FieldKind::Str1 ? RelocationOp::W1 : RelocationOp::W,
+        x.wk = WorldKind::Str, x.arg = static_cast<uint32_t>(p);
         break;
-    case KAttr:
+    case FieldKind::Attr:
         if (!v)
             return true;
         if (v >= e->a0 && v < e->a1) {
-            x.op = RoDa;
+            x.op = RelocationOp::Da;
             break;
         }
-        if ((p = wfind(e, WAttr, v)) < 0)
+        if ((p = wfind(e, WorldKind::Attr, v)) < 0)
             return false;
-        x.op = RoW, x.wk = WAttr, x.arg = static_cast<uint32_t>(p);
+        x.op = RelocationOp::W, x.wk = WorldKind::Attr,
+        x.arg = static_cast<uint32_t>(p);
         break;
     default:
         return false;
     }
-    if (x.op <= RoDa && x.size == 4)
-        rl->d[x.op].push_back(x.off);
+    if (x.op <= RelocationOp::Da && x.size == 4)
+        rl->d[static_cast<size_t>(x.op)].push_back(x.off);
     else
         rl->g.push_back(x);
     return true;
@@ -1767,81 +1825,56 @@ static inline bool rel_rec(const Drent *e, Relset *rl, uint32_t off,
 static bool rel_build(Drent *e)
 {
     const char *h = e->heap;
-    Relset rl[RaN];
-    Fd f[24], sf[2] = {FD(diag::Span, b, KLoc), FD(diag::Span, e, KLoc)};
-    int n = 0;
+    common::IndexedTable<Relset, RaN> rl;
+    const std::array<Fd, 2> sf = {field_of(&diag::Span::b, FieldKind::Loc),
+                                  field_of(&diag::Span::e, FieldKind::Loc)};
     bool ok = true;
 
-#define R1(AST_TYPE, rec, fl, k)                                               \
-    (ok &=                                                                     \
-     rel_one(e, rs, off, FD(AST_TYPE, fl, k), rd(rec, FD(AST_TYPE, fl, k))))
-    for (uint32_t i = 0; i < e->s1 - e->s0; i++) {
-        const Sym *y = &e->syms[i];
-        uint32_t off = i * static_cast<uint32_t>(sizeof(Sym));
-        Relset *rs = &rl[RaSym];
-
-#define X(fl, k)                                                               \
-    if (offsetof(cc::Sym, fl) != offsetof(cc::Sym, val) ||                     \
-        y->kind == cc::AstSymbolKind::NamespaceTag)                            \
-        R1(cc::Sym, y, fl, k);
-        SYM_REFS(X)
-#undef X
-    }
-    for (uint32_t i = 0; i < e->t1 - e->t0; i++) {
-        n = tag_fd(&e->tags[i], f);
-        ok &= rel_rec(e, &rl[RaTag], i * static_cast<uint32_t>(sizeof(Tag)),
-                      &e->tags[i], common::vspan(f, n));
-    }
+    for (uint32_t i = 0; i < e->s1 - e->s0; i++)
+        ok &= rel_rec(e, &rl[OwnArray::Sym],
+                      i * static_cast<uint32_t>(sizeof(Sym)), &e->syms[i],
+                      sym_schema(&e->syms[i]).range());
+    for (uint32_t i = 0; i < e->t1 - e->t0; i++)
+        ok &= rel_rec(e, &rl[OwnArray::Tag],
+                      i * static_cast<uint32_t>(sizeof(Tag)), &e->tags[i],
+                      tag_schema(&e->tags[i]).range());
     for (uint32_t i = 0; i < e->n1 - e->n0; i++) {
-        const Node *y = &e->nodes[i];
-        uint32_t off = i * static_cast<uint32_t>(sizeof(Node));
-        Relset *rs = &rl[RaNode];
-        uint8_t k[3];
-
-        node_kinds(y, k); /* (node_fd: op..aux a value) */
-        R1(Node, y, ty, KType);
-        R1(Node, y, loc, KLoc);
-        ok &= rel_one(e, rs, off, FD(Node, a, k[0]), y->a);
-        ok &= rel_one(e, rs, off, FD(Node, b, k[1]), y->b);
-        ok &= rel_one(e, rs, off, FD(Node, c, k[2]), y->c);
-        ok &= rel_rec(e, &rl[RaSpan],
+        ok &= rel_rec(e, &rl[OwnArray::Node],
+                      i * static_cast<uint32_t>(sizeof(Node)), &e->nodes[i],
+                      node_schema(&e->nodes[i]).range());
+        ok &= rel_rec(e, &rl[OwnArray::Span],
                       i * static_cast<uint32_t>(sizeof(diag::Span)),
                       &e->spans[i], sf);
     }
     for (uint32_t i = 0; i < e->l1 - e->l0; i++)
-        if (e->lk[i] != KImm && e->lk[i] != LK_DEAD)
-            ok &= rel_one(e, &rl[RaList], i * 4,
-                          VCC_LITERAL(Fd, 0, 4, e->lk[i]), e->lists[i]);
-    n = attr_fd(f);
+        if (e->lk[i] != FieldKind::Imm && e->lk[i] != FieldKind::Dead)
+            ok &= rel_one(e, &rl[OwnArray::List], i * 4,
+                          {.off = 0, .size = 4, .kind = e->lk[i]}, e->lists[i]);
+    const Schema attributes = attr_schema(), fields = field_schema();
     for (uint32_t i = 0; i < e->a1 - e->a0; i++)
-        ok &= rel_rec(e, &rl[RaAttr], i * static_cast<uint32_t>(sizeof(Attrs)),
-                      &e->attr[i], common::vspan(f, n));
+        ok &= rel_rec(e, &rl[OwnArray::Attr],
+                      i * static_cast<uint32_t>(sizeof(Attrs)), &e->attr[i],
+                      attributes.range());
     for (uint32_t i = 0; i < e->nfpc; i += 2)
         for (uint32_t k = 0; k + 1 < e->fpc[i + 1]; k++) {
             uint32_t off = e->fpc[i] + k * static_cast<uint32_t>(sizeof(Field));
-            const auto *y = heap_object<Field>(h + off);
-            Relset *rs = &rl[RaHeap];
-
-#define X(fl, kk) R1(cc::Field, y, fl, kk);
-            FIELD_REFS(X)
-#undef X
+            ok &= rel_rec(e, &rl[OwnArray::Heap], off, h + off, fields.range());
         }
-#undef R1
-    for (int a = 0; a < RaN; a++) {
-        uint32_t t = 0;
+    for (uint32_t a = 0; a < RaN; a++) {
+        Relset &set = rl[a];
+        uint32_t total = 0;
 
-        e->rel[static_cast<size_t>(a)] = rl[a].g.data(),
-        e->nrel[a] = rl[a].g.size();
-        for (int k = 0; k <= RoDa; k++)
-            e->dn[static_cast<size_t>(a)][k] = t, t += rl[a].d[k].size();
-        e->dn[a][RoDa + 1] = t;
+        e->rel[a] = set.g.data(), e->nrel[a] = set.g.size();
+        for (uint32_t k = 0; k < OwnDeltas; k++)
+            e->dn[a][k] = total, total += set.d[k].size();
+        e->dn[a][OwnDeltas] = total;
         e->dof[a] = static_cast<uint32_t *>(
-            common::HeapAllocator::allocate((t + 1) * sizeof(uint32_t)));
-        for (int k = 0; k <= RoDa; k++) {
-            if (!rl[a].d[k].empty())
-                memcpy(e->dof[static_cast<size_t>(a)] + e->dn[a][k],
-                       rl[a].d[k].data(), rl[a].d[k].size() * sizeof(uint32_t));
-            rl[a].d[k].release();
+            common::HeapAllocator::allocate((total + 1) * sizeof(uint32_t)));
+        for (uint32_t k = 0; k < OwnDeltas; k++) {
+            if (!set.d[k].empty())
+                memcpy(e->dof[a] + e->dn[a][k], set.d[k].data(),
+                       set.d[k].size() * sizeof(uint32_t));
+            set.d[k].release();
         }
     }
     return ok;
@@ -1861,13 +1894,13 @@ static bool rel_ready(Drent *e)
         uint64_t t0 = ticks(), b = 0;
         bool ok = rel_build(e);
 
-        for (int k = 0; k < RaN; k++)
-            b += e->nrel[k] * sizeof(Drrel) + e->dn[k][RoDa + 1] * 4;
-        ADD(dr_mem, b);
-        ADD(st_bytes, b);
+        for (uint32_t k = 0; k < RaN; k++)
+            b += e->nrel[k] * sizeof(Drrel) + e->dn[k][OwnDeltas] * 4;
+        stat_add(dr_mem, b);
+        stat_add(st_bytes, b);
         if (!ok)
-            ADD(st_fail[FUnmapped], 1);
-        ADD(tk_close, ticks() - t0);
+            stat_add(st_fail[static_cast<size_t>(ReplayFailure::Unmapped)], 1);
+        stat_add(tk_close, ticks() - t0);
         uint8_t state = 3;
         if (ok)
             state = 2;
@@ -1878,18 +1911,19 @@ static bool rel_ready(Drent *e)
 }
 
 /* apply the relocations of array a to its copy at base */
-static void rel_apply(const Trx *x, void *records, int a)
+static void rel_apply(const Trx *x, void *records, OwnArray a)
 {
     char *base = static_cast<char *>(records);
     const struct Drrec *r = x->r;
     std::array<const int64_t, 8> d = {x->ds, x->dt, x->dn, x->dl,
                                       x->di, x->df, x->dr, x->da};
     const Drrel *rl = x->e->rel[a];
-    uint32_t n = x->e->nrel[static_cast<size_t>(a)];
-    const uint32_t *dof = x->e->dof[a], *dn = x->e->dn[a];
+    uint32_t n = x->e->nrel[a];
+    const uint32_t *dof = x->e->dof[a];
+    const auto &dn = x->e->dn[a];
 
-    for (int k = 0; k <= RoDa; k++) {
-        auto dk = static_cast<uint32_t>(d[static_cast<size_t>(k)]);
+    for (uint32_t k = 0; k < OwnDeltas; k++) {
+        auto dk = static_cast<uint32_t>(d[k]);
 
         if (!dk)
             continue;
@@ -1908,41 +1942,46 @@ static void rel_apply(const Trx *x, void *records, int a)
         uint64_t v = rdz(p, q->size);
 
         switch (q->op) {
-        case RoZero:
+        case RelocationOp::Zero:
             v = 0;
             break;
-        case RoW:
+        case RelocationOp::W:
             v = r->slot[q->wk][q->arg] - 1;
             break;
-        case RoW1:
+        case RelocationOp::W1:
             v = r->slot[q->wk][q->arg];
             break;
-        case RoTyown:
+        case RelocationOp::Tyown:
             v = ast_qualified_type(
                 r->tymap[q->arg],
                 ast_type_qualifiers(static_cast<uint32_t>(v)));
             break;
-        case RoTyw:
+        case RelocationOp::Tyw:
             v = ast_qualified_type(
-                r->slot[WTy][q->arg] - 1,
+                r->slot[WorldKind::Ty][q->arg] - 1,
                 ast_type_qualifiers(static_cast<uint32_t>(v)));
             break;
-        case RoTiown:
+        case RelocationOp::Tiown:
             v = r->tymap[q->arg];
             break;
-        case RoTiw:
-            v = r->slot[WTy][q->arg] - 1;
+        case RelocationOp::Tiw:
+            v = r->slot[WorldKind::Ty][q->arg] - 1;
             break;
         default:
-            v = static_cast<uint32_t>(v + static_cast<uint64_t>(d[q->op]));
+            v = static_cast<uint32_t>(
+                v + static_cast<uint64_t>(d[static_cast<size_t>(q->op)]));
             break;
         }
         wrz(p, q->size, v);
     }
 }
 
-/* the locations of copied own records: + (CC_COMPLEX_BINARY base - A base), 0 stays */
-#define REL_LOC(x_, lb_) ((x_) = (x_) ? (x_) + (lb_) : 0)
+/* the locations of copied own records: + (B base - A base), 0 stays */
+static void loc_move(uint32_t *loc, uint32_t by)
+{
+    if (*loc)
+        *loc += by;
+}
 
 static void drcheck(Context *c);
 
@@ -1964,7 +2003,7 @@ static uint64_t w_count(const struct Drrec *r)
 }
 
 /*
- * A lazy body the region kept, in CC_COMPLEX_BINARY: its tokens are in the header cache entry
+ * A lazy body the region kept, in B: its tokens are in the header cache entry
  * z.e, which is immutable and the same in every TU replaying the region, so
  * only its indices and locations move.
  */
@@ -1978,25 +2017,30 @@ static LazyFunction lz_tr(const Drent *e, const LazyFunction *a, int64_t ds,
     if (a->psyms >= e->l0 && a->psyms <= e->l1)
         b.psyms = static_cast<uint32_t>(a->psyms + dl);
     b.tk = nlzt;
-    REL_LOC(b.loc, lb);
-    REL_LOC(b.plb, lb);
-    REL_LOC(b.ple, lb);
-    REL_LOC(b.z.base, lb);
-    REL_LOC(b.z.rloc, lb);
+    loc_move(&b.loc, lb);
+    loc_move(&b.plb, lb);
+    loc_move(&b.ple, lb);
+    loc_move(&b.z.base, lb);
+    loc_move(&b.z.rloc, lb);
     return b;
+}
+
+/* a location of the region, or none */
+static bool loc_is_own(const Drent *e, uint32_t loc)
+{
+    return !loc || loc - e->base <= e->span;
 }
 
 /* a lazy body's indices and locations map (lz_tr) */
 static bool lz_ok(const Drent *e, const LazyFunction *a)
 {
-#define LOC_OK(v) (!(v) || (v) - e->base <= e->span)
     return a->hc && !a->done && !a->ntk && a->sym >= e->s0 && a->sym < e->s1 &&
            a->wm >= e->s0 && a->wm <= e->s1 &&
            (!a->npsyms ||
             (a->psyms >= e->l0 && a->psyms + a->npsyms <= e->l1)) &&
-           LOC_OK(a->loc) && LOC_OK(a->plb) && LOC_OK(a->ple) &&
-           LOC_OK(a->z.base) && LOC_OK(a->z.rloc);
-#undef LOC_OK
+           loc_is_own(e, a->loc) && loc_is_own(e, a->plb) &&
+           loc_is_own(e, a->ple) && loc_is_own(e, a->z.base) &&
+           loc_is_own(e, a->z.rloc);
 }
 
 static bool lz_eq(const LazyFunction *a, const LazyFunction *b)
@@ -2019,27 +2063,29 @@ static uint32_t own_fail(Context *c, Drrec *r, bool all)
 
     if (all && (c->errors != r->errors0 || c->ndiag != r->ndiag0 ||
                 pp::error_count(c->p) != r->pperr0))
-        fail |= 1u << FDiag;
+        fail |= fail_bit(ReplayFailure::Diag);
     if (c->npack != r->npack0)
-        fail |= 1u << FPragma;
+        fail |= fail_bit(ReplayFailure::Pragma);
     if (c->nlzt != r->lzt0 || c->nlzs != r->lzs0)
-        fail |=
-            1u << FLazy; /* (a body kept as tokens of its own: not replayed) */
+        fail |= fail_bit(
+            ReplayFailure::
+                Lazy); /* (a body kept as tokens of its own: not replayed) */
     for (uint32_t i = all ? r->lzf0 : r->lzseen; i < c->nlzf;
          i++) /* (early: only the new ones) */
         if (!c->lzf[i].hc || c->lzf[i].done)
-            fail |= 1u << FLazy;
+            fail |= fail_bit(ReplayFailure::Lazy);
     r->lzseen = c->nlzf;
     if (c->nlabel != r->lb0)
-        fail |= 1u << FLabel;
+        fail |= fail_bit(ReplayFailure::Label);
     if (c->nasm != r->as0 || c->ntlasm != r->tla0)
-        fail |= 1u << FAsm;
-    if (all && memcmp(r->cplx0, c->cplx, sizeof(r->cplx0)))
-        fail |= 1u << FCplx;
+        fail |= fail_bit(ReplayFailure::Asm);
+    if (all && r->cplx0 != c->cplx.items)
+        fail |= fail_bit(ReplayFailure::Cplx);
     if (c->pweak.size() != r->pw0)
-        fail |= 1u << FWeak;
+        fail |= fail_bit(ReplayFailure::Weak);
     if (c->may_alias_count != r->ma0)
-        fail |= 1u << FPragma; /* (may_alias: codegen reads the count) */
+        fail |= fail_bit(
+            ReplayFailure::Pragma); /* (may_alias: codegen reads the count) */
     return fail;
 }
 
@@ -2050,53 +2096,98 @@ static void rec_doomed(Context *c, uint32_t fail)
     uint64_t tok = pp::token_count(c->p) - 1 - r->b;
 
     rec_stop(c);
-    count(SNopub, tok);
+    count(ReplayEvent::Nopub, tok);
     fail_count(fail, tok);
     never_note(r->he, r->ctr, r->pack, opt_sig(c->o),
-               fail & (F_OWN | 1u << FGain) ? NEVER_AFTER : 1);
+               fail & (F_OWN | fail_bit(ReplayFailure::Gain)) ? NEVER_AFTER
+                                                              : 1);
 }
 
-static void rec_close(Context *c, uint64_t endpos)
+/* where each of a kind's W records is, by A index */
+template <typename Record>
+static void positions_fill(Drent *e, WorldKind kind,
+                           const common::vector<Record> &records)
+{
+    auto &positions = e->positions[kind];
+
+    e->nw[kind] = records.size();
+    positions.reserve(records.size());
+    for (uint32_t i = 0; i < records.size(); i++)
+        positions.try_emplace(records[i].a, i);
+}
+
+/* the values of a record, 0 elsewhere, into a tag's content */
+template <typename Record>
+static void content_values_add(common::vector<char> *content,
+                               const Record *record,
+                               const ValueMask<Record> &mask)
+{
+    ValueMask<Record> values = {};
+
+    memcpy(values.data(), record, sizeof(Record));
+    for (size_t i = 0; i < mask.size(); i++)
+        values[i] &= mask[i];
+    memcpy(content->extend(sizeof(values)), values.data(), sizeof(values));
+}
+
+/* a record's fields into a tag's content: values, and of a reference whether there is one
+   (a builtin type: which); locations are left out */
+static void content_add(common::vector<char> *content, const Drrec *r,
+                        const void *record, common::VspanRange<const Fd> fields)
+{
+    for (const auto &field : fields) {
+        uint64_t v = rd(record, field);
+        const auto narrow = static_cast<uint32_t>(v);
+
+        switch (field.kind) {
+        case FieldKind::Loc:
+        case FieldKind::Shadow:
+            continue;
+        case FieldKind::Imm:
+            break;
+        case FieldKind::Type:
+            if (ast_type_index(narrow) >= r->nty_bi)
+                v = static_cast<uint64_t>(ast_type_qualifiers(narrow)) |
+                    1ull << 40;
+            break;
+        case FieldKind::Tidx:
+            if (narrow >= r->nty_bi)
+                v = 1ull << 40;
+            break;
+        default:
+            v = v ? 1ull << 41 : 0;
+            break;
+        }
+        memcpy(content->extend(8), &v, 8);
+    }
+}
+
+/* n list elements from l on hold `kind` (ext_ok: the list may be from before the region) */
+static void list_mark(const Drent *e, bool *bad, uint32_t l, uint32_t n,
+                      FieldKind kind, bool ext_ok)
+{
+    if (l < e->l0 || l + n > e->l1) {
+        *bad |= n && l < e->l0 && !ext_ok;
+        return;
+    }
+    for (auto &mark : common::vspan(e->lk + (l - e->l0), n)) {
+        *bad |= mark != FieldKind::Imm && mark != kind;
+        mark = kind;
+    }
+}
+
+/* what stops an entry (0: the region is published) */
+static uint32_t rec_publish(Context *c, uint64_t tok)
 {
     Drrec *r = c->dr;
-    uint64_t tok = endpos - r->b;
-    uint32_t fail = r->fail;
-    Drent *e = {};
+    uint32_t fail = 0;
     Trx x{};
-    Fd f[24];
-    int n = 0;
+    Schema f;
     common::vector<char> hp;
     size_t heap0 = r->heap0;
     common::vector<uint32_t> fpc;
     common::vector<Xrec> xs, xt, xa, xy;
     uint32_t ownty = 0;
-
-    {
-        const Drent *chk = r->chk;
-
-        rec_stop(c);
-        if (chk) {
-            r->chk = chk;
-            drcheck(c);
-            r->chk = {};
-            return;
-        }
-    }
-    fail |= own_fail(c, r, true);
-    if (fail)
-        goto nopub;
-    if (!dr_check) { /* (before building the entry) */
-        uint64_t lzt = 0;
-
-        for (uint32_t i = r->lzf0; i < c->nlzf; i++)
-            lzt += c->lzf[i].z.close - c->lzf[i].z.open + 1;
-        if (!dr_pays(tok, lzt, w_count(r),
-                     (c->nsym - r->s0) + (c->types.ntag - r->t0) +
-                         (c->nnode - r->n0) + r->ops.size())) {
-            fail |= 1u << FGain;
-            goto nopub;
-        }
-    }
 
     /* writes to W (and, with VCC_DRCHECK, to anything else older) */
     for (uint32_t i = 0; i < r->ws.size(); i++) {
@@ -2105,8 +2196,8 @@ static void rec_close(Context *c, uint64_t endpos)
 
         if (!memcmp(a, b, sizeof(Sym)))
             continue;
-        n = sym_fd(a, f);
-        for (int k = 0; k < n; k++)
+        f = sym_schema(a);
+        for (uint32_t k = 0; k < f.count; k++)
             if (rd(a, f[k]) != rd(b, f[k]))
                 w.mask |= 1u << k;
         if (w.mask)
@@ -2117,8 +2208,8 @@ static void rec_close(Context *c, uint64_t endpos)
         const Tag *b = &c->types.tags[a->a];
         Xrec w = {.w = i, .mask = 0, .u = {.t = *b}};
 
-        n = tag_fd(&a->t, f);
-        for (int k = 0; k < n; k++)
+        f = tag_schema(&a->t);
+        for (uint32_t k = 0; k < f.count; k++)
             if (rd(&a->t, f[k]) != rd(b, f[k]))
                 w.mask |= 1u << k;
         if (a->t.f != b->f)
@@ -2126,7 +2217,7 @@ static void rec_close(Context *c, uint64_t endpos)
         else if (b->f && a->t.nfield &&
                  memcmp(r->wf.data() + a->fo, b->f,
                         a->t.nfield * sizeof(Field)))
-            fail |= 1u << FTywrite;
+            fail |= fail_bit(ReplayFailure::Tywrite);
         if (w.mask)
             xt.push_back(w);
     }
@@ -2138,12 +2229,13 @@ static void rec_close(Context *c, uint64_t endpos)
             continue;
         if (r->wy[i].intern || !is_tagkind(a->kind) ||
             (a->flags & (AstTypeFlagAligned | AstTypeFlagAtomic))) {
-            fail |=
-                1u << FTywrite; /* (an interned type: its hash would change) */
+            fail |= fail_bit(
+                ReplayFailure::
+                    Tywrite); /* (an interned type: its hash would change) */
             continue;
         }
-        n = ty_fd(a, f);
-        for (int k = 0; k < n; k++)
+        f = ty_schema(a);
+        for (uint32_t k = 0; k < f.count; k++)
             if (rd(a, f[k]) != rd(b, f[k]))
                 w.mask |= 1u << k;
         xy.push_back(w);
@@ -2152,8 +2244,8 @@ static void rec_close(Context *c, uint64_t endpos)
         const Attrs *a = &r->wa[i].r, *b = &c->attr[r->wa[i].a];
         Xrec w = {.w = i, .mask = 0, .u = {.r = *b}};
 
-        n = attr_fd(f);
-        for (int k = 0; k < n; k++)
+        f = attr_schema();
+        for (uint32_t k = 0; k < f.count; k++)
             if (rd(a, f[k]) != rd(b, f[k]))
                 w.mask |= 1u << k;
         if (w.mask)
@@ -2162,33 +2254,35 @@ static void rec_close(Context *c, uint64_t endpos)
     for (const auto &item : r->wl)
         if (memcmp(r->wv.data() + item.vo, &c->lists[item.a],
                    item.n * sizeof(uint32_t)))
-            fail |= 1u << FListwrite;
+            fail |= fail_bit(ReplayFailure::Listwrite);
     if (dr_check) {
         for (uint32_t i = 1; i < r->s0; i++)
             if (memcmp(&r->ssym[i], &c->syms[i], sizeof(Sym)) &&
-                !r->world.contains(world_key(WSym, i)))
-                fail |= 1u << FUnhooked;
+                !r->world.contains(world_key(WorldKind::Sym, i)))
+                fail |= fail_bit(ReplayFailure::Unhooked);
         for (uint32_t i = 1; i < r->t0; i++)
             if (memcmp(&r->stag[i], &c->types.tags[i], sizeof(Tag)) &&
-                !r->world.contains(world_key(WTag, i)))
-                fail |= 1u << FUnhooked;
+                !r->world.contains(world_key(WorldKind::Tag, i)))
+                fail |= fail_bit(ReplayFailure::Unhooked);
         for (uint32_t i = 0; i < r->y0; i++)
             if (memcmp(&r->sty[i], &c->types.ty[i], sizeof(Ctype)) &&
-                !r->world.contains(world_key(WTy, i)))
-                fail |= 1u << FUnhooked;
+                !r->world.contains(world_key(WorldKind::Ty, i)))
+                fail |= fail_bit(ReplayFailure::Unhooked);
         for (uint32_t i = 1; i < r->a0; i++)
             if (memcmp(&r->sattr[i], &c->attr[i], sizeof(Attrs)) &&
-                !r->world.contains(world_key(WAttr, i)))
-                fail |= 1u << FUnhooked;
+                !r->world.contains(world_key(WorldKind::Attr, i)))
+                fail |= fail_bit(ReplayFailure::Unhooked);
     }
     for (uint32_t i = r->tl0; i < c->ntoplevel; i++)
         if (c->toplevel[i] < r->s0)
-            fail |= 1u << FExtbind;
-    if (fail)
-        goto nopub;
+            fail |= fail_bit(ReplayFailure::Extbind);
+    if (fail) {
+        xs.release(), xt.release(), xa.release(), xy.release();
+        return fail;
+    }
 
     /* the entry */
-    e = static_cast<Drent *>(
+    auto *e = static_cast<Drent *>(
         common::HeapAllocator::allocate_zeroed(sizeof(Drent)));
     e->he = r->he, e->ctr = r->ctr, e->pack = r->pack, e->sig = opt_sig(c->o);
     e->nsym_bi = r->nsym_bi, e->nty_bi = r->nty_bi, e->ntag_bi = r->ntag_bi;
@@ -2204,27 +2298,12 @@ static void rec_close(Context *c, uint64_t endpos)
     e->rd = static_cast<Drread *>(
         xdup(r->rds.data(), r->rds.size() * sizeof(Drread))),
     e->nrd = r->rds.size();
-    {
-        uint32_t nw[WnCount] = {r->ws.size(), r->wt.size(),  r->wy.size(),
-                                r->wa.size(), r->wst.size(), r->wl.size()};
-
-        for (int k = 0; k < WnCount; k++) {
-            auto &positions = e->positions[static_cast<size_t>(k)];
-
-            e->nw[k] = nw[k];
-            positions.reserve(nw[k]);
-            for (uint32_t i = 0; i < nw[k]; i++) {
-                uint32_t a = k == WSym    ? r->ws[i].a
-                             : k == WTag  ? r->wt[i].a
-                             : k == WTy   ? r->wy[i].a
-                             : k == WAttr ? r->wa[i].a
-                             : k == WStr  ? r->wst[i].a
-                                          : r->wl[i].a;
-
-                positions.try_emplace(a, i);
-            }
-        }
-    }
+    positions_fill(e, WorldKind::Sym, r->ws);
+    positions_fill(e, WorldKind::Tag, r->wt);
+    positions_fill(e, WorldKind::Ty, r->wy);
+    positions_fill(e, WorldKind::Attr, r->wa);
+    positions_fill(e, WorldKind::Str, r->wst);
+    positions_fill(e, WorldKind::List, r->wl);
     /* the W tags' values (tag_known): the tag, its fields, its enumerators, as A had them before the region */
     {
         common::vector<char> cb;
@@ -2240,76 +2319,23 @@ static void rec_close(Context *c, uint64_t endpos)
                 continue;
             }
             cb.clear();
-#define PUTM(rec, m, nw)                                                       \
-    do {                                                                       \
-        for (size_t q_ = 0; q_ < (nw); q_++) {                                 \
-            uint64_t v_ = 0;                                                   \
-            size_t k_ =                                                        \
-                q_ * 8 + 8 <= sizeof(*(rec)) ? 8 : sizeof(*(rec)) - q_ * 8;    \
-            memcpy(&v_, (const char *)(rec) + q_ * 8, k_);                     \
-            v_ &= (m)[q_];                                                     \
-            memcpy(cb.extend(8), &v_, 8);                                      \
-        }                                                                      \
-    } while (0)
-#define PUTR(rec, fdx)                                                         \
-    do {                                                                       \
-        Fd f_ = (fdx);                                                         \
-        uint64_t v_ = rd((rec), f_);                                           \
-        if (f_.kind == cc::KType || f_.kind == cc::KTidx) {                    \
-            uint32_t ix_ = f_.kind == cc::KType                                \
-                               ? cc::ast_type_index(static_cast<uint32_t>(v_)) \
-                               : (uint32_t)v_;                                 \
-            if (ix_ >= r->nty_bi)                                              \
-                v_ = f_.kind == cc::KType                                      \
-                         ? static_cast<uint64_t>(cc::ast_type_qualifiers(      \
-                               static_cast<uint32_t>(v_))) |                   \
-                               1ull << 40                                      \
-                         : 1ull << 40;                                         \
-        } else {                                                               \
-            v_ = v_ ? 1ull << 41 : 0;                                          \
-        }                                                                      \
-        memcpy(cb.extend(8), &v_, 8);                                          \
-    } while (0)
-#define CC_EXPRESSION_OPERAND_NAME_APPEND(rec, fds, nf)                        \
-    do {                                                                       \
-        for (int q_ = 0; q_ < (nf); q_++) {                                    \
-            uint64_t v_ = rd((rec), (fds)[q_]);                                \
-            int k_ = (fds)[q_].kind;                                           \
-            if (k_ == cc::KLoc || k_ == cc::KShadow)                           \
-                continue;                                                      \
-            if (k_ == cc::KType || k_ == cc::KTidx) {                          \
-                uint32_t ix_ =                                                 \
-                    k_ == cc::KType                                            \
-                        ? cc::ast_type_index(static_cast<uint32_t>(v_))        \
-                        : (uint32_t)v_;                                        \
-                if (ix_ >= r->nty_bi)                                          \
-                    v_ = k_ == cc::KType                                       \
-                             ? static_cast<uint64_t>(cc::ast_type_qualifiers(  \
-                                   static_cast<uint32_t>(v_))) |               \
-                                   1ull << 40                                  \
-                             : 1ull << 40;                                     \
-            } else if (k_ != cc::KImm) {                                       \
-                v_ = v_ ? 1ull << 41 : 0;                                      \
-            }                                                                  \
-            memcpy(cb.extend(8), &v_, 8);                                      \
-        }                                                                      \
-    } while (0)
-            n = tag_fd(&w->t, f);
-            CC_EXPRESSION_OPERAND_NAME_APPEND(&w->t, f, n);
+            content_add(&cb, r, &w->t, tag_schema(&w->t).range());
             for (uint32_t j = 0; j < w->t.nfield && w->t.f; j++) {
                 const Field *y = &r->wf[w->fo + j];
 
-                PUTM(y, vm_field, FIELD_W);
-                PUTR(y, FD(Field, ty, KType));
+                content_values_add(&cb, y, vm_field);
+                const std::array<Fd, 1> type = {
+                    field_of(&Field::ty, FieldKind::Type)};
+                content_add(&cb, r, y, type);
             }
             if (w->t.nenum) {
-                uint32_t lp = world_position(r, WList, w->t.enums);
+                uint32_t lp = world_position(r, WorldKind::List, w->t.enums);
 
                 if (lp == UINT32_MAX)
                     ok = false;
                 for (uint32_t j = 0; ok && j < r->wl[lp].n; j++) {
-                    uint32_t sp =
-                        world_position(r, WSym, r->wv[r->wl[lp].vo + j]);
+                    uint32_t sp = world_position(r, WorldKind::Sym,
+                                                 r->wv[r->wl[lp].vo + j]);
 
                     if (sp == UINT32_MAX) {
                         ok = false;
@@ -2324,19 +2350,11 @@ static void rec_close(Context *c, uint64_t endpos)
                                 false; /* (tag_known pairs only an enumerator's type) */
                             break;
                         }
-                        PUTM(y, vm_sym[0], SYM_W); /* (AST_SYMBOL_ENUMERATOR) */
-#define X(fl, k)                                                               \
-    if ((k) != cc::KLoc && (k) != cc::KShadow &&                               \
-        offsetof(cc::Sym, fl) != offsetof(cc::Sym, val))                       \
-        PUTR(y, FD(cc::Sym, fl, k));
-                        SYM_REFS(X)
-#undef X
+                        content_values_add(&cb, y, vm_sym[0]);
+                        content_add(&cb, r, y, sym_refs[0].range());
                     }
                 }
             }
-#undef CC_EXPRESSION_OPERAND_NAME_APPEND
-#undef PUTM
-#undef PUTR
             if (ok) {
                 w->k = tc_intern(cb.data(), cb.size());
             } else {
@@ -2374,7 +2392,8 @@ static void rec_close(Context *c, uint64_t endpos)
     e->wvp = static_cast<uint32_t *>(
         common::HeapAllocator::allocate((r->wv.size() + 1) * sizeof(uint32_t)));
     for (uint32_t i = 0; i < r->wv.size(); i++)
-        e->wvp[i] = r->wv[i] ? world_position(r, WSym, r->wv[i]) : UINT32_MAX;
+        e->wvp[i] =
+            r->wv[i] ? world_position(r, WorldKind::Sym, r->wv[i]) : UINT32_MAX;
     e->ops =
         static_cast<Drop *>(xdup(r->ops.data(), r->ops.size() * sizeof(Drop))),
     e->nops = r->ops.size();
@@ -2392,39 +2411,39 @@ static void rec_close(Context *c, uint64_t endpos)
         e->fin[i] = *now;
         if (o->a >= e->y0)
             ownty++;
-        if (o->op == OpNew) {
+        if (o->op == LogOp::New) {
             if (o->a < e->y0 || now->kind == AstTypeKind::Function)
-                fail |= 1u << FOps;
-            n = ty_fd(now, f);
-            tr_rec(&x, &e->fin[i], common::vspan(f, n), o->a);
-        } else if (o->op == OpFunc) {
-            tr(&x, KType, o->t.base);
+                fail |= fail_bit(ReplayFailure::Ops);
+            f = ty_schema(now);
+            tr_rec(&x, &e->fin[i], f.range(), o->a);
+        } else if (o->op == LogOp::Func) {
+            tr(&x, FieldKind::Type, o->t.base);
             for (uint32_t k = 0; k < o->t.n; k++)
-                tr(&x, KType, e->opar[o->po + k]);
+                tr(&x, FieldKind::Type, e->opar[o->po + k]);
             if (o->a >= e->y0 &&
                 (now->kind != AstTypeKind::Function ||
                  now->flags != o->t.flags || now->base != o->t.base ||
                  now->n != o->t.n || now->size != 1 || now->align != 4))
-                fail |= 1u << FTymut;
+                fail |= fail_bit(ReplayFailure::Tymut);
         } else {
             Ctype t = o->t;
 
             if (t.kind == AstTypeKind::Function)
-                fail |= 1u << FOps;
-            n = ty_fd(&t, f);
-            tr_rec(&x, &t, common::vspan(f, n), o->a);
+                fail |= fail_bit(ReplayFailure::Ops);
+            f = ty_schema(&t);
+            tr_rec(&x, &t, f.range(), o->a);
             if (o->a >= e->y0) {
                 Ctype a = o->t, b = *now;
 
                 if (!(a.flags & AstTypeFlagAligned))
                     a.canon = b.canon = 0;
                 if (memcmp(&a, &b, sizeof(Ctype)))
-                    fail |= 1u << FTymut;
+                    fail |= fail_bit(ReplayFailure::Tymut);
             }
         }
     }
     if (ownty != e->y1 - e->y0)
-        fail |= 1u << FOps;
+        fail |= fail_bit(ReplayFailure::Ops);
 
     /* own records */
     /* (rel_build checks that their references map) */
@@ -2452,53 +2471,41 @@ static void rec_close(Context *c, uint64_t endpos)
         xdup(&c->paren[e->n0], (e->n1 - e->n0) * sizeof(*c->paren)));
     e->lists = static_cast<uint32_t *>(
         xdup(&c->lists[e->l0], (e->l1 - e->l0) * sizeof(uint32_t)));
-    e->lk = static_cast<uint8_t *>(
+    e->lk = static_cast<FieldKind *>(
         common::HeapAllocator::allocate_zeroed(e->l1 - e->l0 + 1));
-#define MARK(l, cnt, kk, ext_ok)                                               \
-    do {                                                                       \
-        uint32_t l_ = (l), n_ = (cnt);                                         \
-        if (l_ >= e->l0 && l_ + n_ <= e->l1) {                                 \
-            for (uint32_t j_ = 0; j_ < n_; j_++) {                             \
-                uint8_t want_ = (kk);                                          \
-                uint8_t *p_ = &e->lk[l_ - e->l0 + j_];                         \
-                if (*p_ && *p_ != want_)                                       \
-                    x.bad = true;                                              \
-                *p_ = want_;                                                   \
-            }                                                                  \
-        } else if (n_ && l_ < e->l0 && !ext_ok) {                              \
-            x.bad = true;                                                      \
-        }                                                                      \
-    } while (0)
     for (uint32_t i = 0; i < e->n1 - e->n0; i++) {
         Node *d = &e->nodes[i];
-        diag::Span *s = &e->spans[i];
 
         switch (d->op) {
         case AstNodeKind::Call:
         case AstNodeKind::Builtin:
-            MARK(d->b, d->c, KNode, false);
+            list_mark(e, &x.bad, d->b, d->c, FieldKind::Node, false);
             break;
         case AstNodeKind::Block:
-            MARK(d->b, d->c, KNode, false);
+            list_mark(e, &x.bad, d->b, d->c, FieldKind::Node, false);
             if (d->aux)
-                MARK(d->a, d->aux, KSym, false);
+                list_mark(e, &x.bad, d->a, d->aux, FieldKind::Sym, false);
             break;
         case AstNodeKind::BitintNumber:
-            MARK(d->a, d->b, LK_IMM, false);
+            list_mark(e, &x.bad, d->a, d->b, FieldKind::Marked, false);
             break;
         case AstNodeKind::Initializer:
             if (d->aux == 1)
-                MARK(d->b, d->c * 3, j_ % 3 == 2 ? KNode : LK_IMM, false);
+                for (uint32_t j = 0; j < d->c; j++) {
+                    list_mark(e, &x.bad, d->b + j * 3, 2, FieldKind::Marked,
+                              false);
+                    list_mark(e, &x.bad, d->b + j * 3 + 2, 1, FieldKind::Node,
+                              false);
+                }
             else
-                MARK(d->b, d->c, KNode, false);
+                list_mark(e, &x.bad, d->b, d->c, FieldKind::Node, false);
             break;
         case AstNodeKind::For:
-            MARK(d->c, 2, KNode, false);
+            list_mark(e, &x.bad, d->c, 2, FieldKind::Node, false);
             break;
         default:
             break;
         }
-        (void)s;
     }
     for (uint32_t i = 0; i < e->s1 - e->s0; i++) {
         const Sym *s = &c->syms[e->s0 + i];
@@ -2509,23 +2516,24 @@ static void rec_close(Context *c, uint64_t endpos)
             if (t->kind != AstTypeKind::Function)
                 x.bad = true;
             else
-                MARK(s->psyms - 1, t->n, KSym, true);
+                list_mark(e, &x.bad, s->psyms - 1, t->n, FieldKind::Sym, true);
         }
     }
     for (uint32_t i = 0; i < e->t1 - e->t0; i++) {
         const Tag *t = &c->types.tags[e->t0 + i];
 
         if (t->nenum)
-            MARK(t->enums, t->nenum, KSym, true);
+            list_mark(e, &x.bad, t->enums, t->nenum, FieldKind::Sym, true);
     }
     for (uint32_t i = r->lzf0; i < c->nlzf;
          i++) /* (the lazy bodies' parameters) */
         if (c->lzf[i].npsyms)
-            MARK(c->lzf[i].psyms, c->lzf[i].npsyms, KSym, false);
+            list_mark(e, &x.bad, c->lzf[i].psyms, c->lzf[i].npsyms,
+                      FieldKind::Sym, false);
     for (auto &i : r->wt) /* (written ext tags: their new enum lists) */
         if (c->types.tags[i.a].nenum)
-            MARK(c->types.tags[i.a].enums, c->types.tags[i.a].nenum, KSym,
-                 true);
+            list_mark(e, &x.bad, c->types.tags[i.a].enums,
+                      c->types.tags[i.a].nenum, FieldKind::Sym, true);
     for (const auto &item : r->ws) {
         const Sym *s = &c->syms[item.a];
 
@@ -2535,15 +2543,14 @@ static void rec_close(Context *c, uint64_t endpos)
             if (t->kind != AstTypeKind::Function)
                 x.bad = true;
             else
-                MARK(s->psyms - 1, t->n, KSym, true);
+                list_mark(e, &x.bad, s->psyms - 1, t->n, FieldKind::Sym, true);
         }
     }
-#undef MARK
     for (uint32_t i = 0; i < e->l1 - e->l0; i++) {
-        if (e->lk[i] == LK_IMM)
-            e->lk[i] = KImm;
-        else if (!e->lk[i])
-            e->lk[i] = LK_DEAD;
+        if (e->lk[i] == FieldKind::Marked)
+            e->lk[i] = FieldKind::Imm;
+        else if (e->lk[i] == FieldKind::Imm)
+            e->lk[i] = FieldKind::Dead;
     }
     e->ip = static_cast<I128 *>(
         xdup(&c->ipool[e->i0], (e->i1 - e->i0) * sizeof(I128)));
@@ -2562,31 +2569,29 @@ static void rec_close(Context *c, uint64_t endpos)
 
     /* writes: the changed fields must map */
     for (auto &item : xs) {
-        n = sym_fd(&item.u.s, f);
-        for (int k = 0; k < n; k++)
+        f = sym_schema(&item.u.s);
+        for (uint32_t k = 0; k < f.count; k++)
             if (item.mask & (1u << k))
                 tr(&x,
-                   f[k].kind == KShadow ? static_cast<uint32_t>(KBad)
-                                        : f[k].kind,
+                   f[k].kind == FieldKind::Shadow ? FieldKind::Bad : f[k].kind,
                    rd(&item.u.s, f[k]));
     }
     for (auto &item : xt) {
         Tag *t = &item.u.t;
 
-        n = tag_fd(t, f);
-        for (int k = 0; k < n; k++)
+        f = tag_schema(t);
+        for (uint32_t k = 0; k < f.count; k++)
             if (item.mask & (1u << k))
                 tr(&x, f[k].kind, rd(t, f[k]));
         if (item.mask & XF_F) {
-            Fd g[8];
-            int m = field_fd(g);
+            const Schema g = field_schema();
             uint32_t at = heap_piece(&hp, c, heap0, t->f,
                                      (t->nfield + 1) * sizeof(Field), &x.bad);
 
             for (uint32_t k = 0; k < t->nfield && t->f; k++) {
                 Field q = t->f[k];
 
-                tr_rec(&x, &q, common::vspan(g, m), 0);
+                tr_rec(&x, &q, g.range(), 0);
             }
             if (at) {
                 fpc.push_back(at - 1);
@@ -2596,16 +2601,16 @@ static void rec_close(Context *c, uint64_t endpos)
         }
     }
     for (auto &item : xy) {
-        n = ty_fd(&item.u.y, f);
-        for (int k = 0; k < n; k++)
+        f = ty_schema(&item.u.y);
+        for (uint32_t k = 0; k < f.count; k++)
             if (item.mask & (1u << k))
                 tr(&x,
-                   f[k].kind == KSelf ? static_cast<uint32_t>(KBad) : f[k].kind,
+                   f[k].kind == FieldKind::Self ? FieldKind::Bad : f[k].kind,
                    rd(&item.u.y, f[k]));
     }
     for (auto &item : xa) {
-        n = attr_fd(f);
-        for (int k = 0; k < n; k++)
+        f = attr_schema();
+        for (uint32_t k = 0; k < f.count; k++)
             if (item.mask & (1u << k))
                 tr(&x, f[k].kind, rd(&item.u.r, f[k]));
     }
@@ -2632,7 +2637,7 @@ static void rec_close(Context *c, uint64_t endpos)
     for (uint32_t i = 0; i < e->nlz; i++)
         if (!lz_ok(e, &e->lz[i]))
             x.bad = true;
-    tr(&x, KLoc, e->prevloc);
+    tr(&x, FieldKind::Loc, e->prevloc);
     e->heap = hp.data(), e->nheap = hp.size();
     e->fpc = fpc.data(), e->nfpc = fpc.size();
     if (dr_check) { /* (VCC_DRCHECK: the lists at publish, so that every recording checks they map) */
@@ -2645,7 +2650,7 @@ static void rec_close(Context *c, uint64_t endpos)
     e->xy = xy.data(), e->nxy = xy.size();
     xs = xt = xa = xy = {};
     if (x.bad)
-        fail |= 1u << FUnmapped;
+        fail |= fail_bit(ReplayFailure::Unmapped);
     e->bytes = sizeof(Drent) + e->nrd * sizeof(Drread) +
                r->ws.size() * sizeof(Wsym) + r->wt.size() * sizeof(Wtag) +
                r->wy.size() * sizeof(Wty) + r->wa.size() * sizeof(Wattr) +
@@ -2660,8 +2665,8 @@ static void rec_close(Context *c, uint64_t endpos)
                (e->a1 - e->a0) * sizeof(Attrs) + e->nheap + e->nfpc * 4 +
                e->nbind * 4 + e->ntl * 4 + e->nlz * sizeof(LazyFunction) +
                (e->nxs + e->nxt + e->nxa + e->nxy) * sizeof(Xrec);
-    for (int k = 0; k < RaN; k++)
-        e->bytes += e->nrel[k] * sizeof(Drrel) + e->dn[k][RoDa + 1] * 4;
+    for (uint32_t k = 0; k < RaN; k++)
+        e->bytes += e->nrel[k] * sizeof(Drrel) + e->dn[k][OwnDeltas] * 4;
     for (const auto &positions : e->positions)
         e->bytes += positions.bucket_count() * positions.slot_size();
     if (!fail) {
@@ -2670,7 +2675,7 @@ static void rec_close(Context *c, uint64_t endpos)
 
         if (m + e->bytes >
             std::atomic_load_explicit(&dr_max, std::memory_order_relaxed))
-            fail |= 1u << FBudget;
+            fail |= fail_bit(ReplayFailure::Budget);
     }
     if (!fail) {
         uint32_t h = key_hash(e->he, e->ctr, e->pack, e->sig), nv = 0;
@@ -2682,7 +2687,7 @@ static void rec_close(Context *c, uint64_t endpos)
             nv += q->he == e->he && q->ctr == e->ctr && q->pack == e->pack &&
                   q->sig == e->sig;
         if (nv >= DR_VARIANTS)
-            fail |= 1u << FVariants;
+            fail |= fail_bit(ReplayFailure::Variants);
         else {
             std::atomic_store_explicit(&e->next, head,
                                        std::memory_order_relaxed);
@@ -2691,10 +2696,10 @@ static void rec_close(Context *c, uint64_t endpos)
                 std::memory_order_acquire))
                 std::atomic_store_explicit(&e->next, head,
                                            std::memory_order_relaxed);
-            count(SPub, tok);
-            ADD(st_bytes, e->bytes);
-            ADD(st_ents, 1);
-            return;
+            count(ReplayEvent::Pub, tok);
+            stat_add(st_bytes, e->bytes);
+            stat_add(st_ents, 1);
+            return 0;
         }
     }
     /* not published */
@@ -2725,7 +2730,7 @@ static void rec_close(Context *c, uint64_t endpos)
         common::HeapAllocator::release(e->ip),
         common::HeapAllocator::release(e->fp),
         common::HeapAllocator::release(e->strs);
-    for (int k = 0; k < RaN; k++)
+    for (uint32_t k = 0; k < RaN; k++)
         common::HeapAllocator::release(e->rel[k]),
             common::HeapAllocator::release(e->dof[k]);
     common::HeapAllocator::release(e->attr),
@@ -2739,16 +2744,49 @@ static void rec_close(Context *c, uint64_t endpos)
         common::HeapAllocator::release(e->xa),
         common::HeapAllocator::release(e->xy);
     common::HeapAllocator::release(e);
-    hp = {}, fpc = {};
-nopub:
-    hp.release(), fpc.release(), xs.release(), xt.release(), xa.release(),
-        xy.release();
-    count(SNopub, tok);
+    return fail;
+}
+
+/* the region's tokens save more than an entry costs (asked before one is built) */
+static bool rec_pays(const Context *c, const Drrec *r, uint64_t tok)
+{
+    uint64_t lzt = 0;
+
+    for (uint32_t i = r->lzf0; i < c->nlzf; i++)
+        lzt += c->lzf[i].z.close - c->lzf[i].z.open + 1;
+    return dr_pays(tok, lzt, w_count(r),
+                   (c->nsym - r->s0) + (c->types.ntag - r->t0) +
+                       (c->nnode - r->n0) + r->ops.size());
+}
+
+static void rec_close(Context *c, uint64_t endpos)
+{
+    Drrec *r = c->dr;
+    const uint64_t tok = endpos - r->b;
+    const Drent *chk = r->chk;
+
+    rec_stop(c);
+    if (chk) {
+        r->chk = chk;
+        drcheck(c);
+        r->chk = {};
+        return;
+    }
+    uint32_t fail = r->fail | own_fail(c, r, true);
+    if (!fail && !dr_check && !rec_pays(c, r, tok))
+        fail = fail_bit(ReplayFailure::Gain);
+    if (!fail)
+        fail = rec_publish(c, tok);
+    if (!fail)
+        return;
+    count(ReplayEvent::Nopub, tok);
     fail_count(fail, tok);
     /* (what the region's own tokens do stops it every time: no second recording) */
-    if (!(fail & (1u << FBudget | 1u << FVariants)))
+    if (!(fail & (fail_bit(ReplayFailure::Budget) |
+                  fail_bit(ReplayFailure::Variants))))
         never_note(r->he, r->ctr, r->pack, opt_sig(c->o),
-                   fail & (F_OWN | 1u << FGain) ? NEVER_AFTER : 1);
+                   fail & (F_OWN | fail_bit(ReplayFailure::Gain)) ? NEVER_AFTER
+                                                                  : 1);
 }
 
 /* ---------------- replay: validation ---------------- */
@@ -2768,16 +2806,16 @@ static void ensure(common::vector<uint32_t> *a, uint32_t n, bool zero)
         memset(a->data(), 0, static_cast<size_t>(n) * sizeof(uint32_t));
 }
 
-/* map W member a (kind k) to CC_COMPLEX_BINARY's b; false on a conflict */
-static bool pair_wp(Un *u, int k, uint32_t a, uint32_t b, bool *found,
+/* map W member a (kind k) to B's b; false on a conflict */
+static bool pair_wp(Un *u, WorldKind k, uint32_t a, uint32_t b, bool *found,
                     bool push);
 
-static bool pair_w(Un *u, int k, uint32_t a, uint32_t b, bool *found)
+static bool pair_w(Un *u, WorldKind k, uint32_t a, uint32_t b, bool *found)
 {
     return pair_wp(u, k, a, b, found, true);
 }
 
-static bool pair_wp(Un *u, int k, uint32_t a, uint32_t b, bool *found,
+static bool pair_wp(Un *u, WorldKind k, uint32_t a, uint32_t b, bool *found,
                     bool push)
 {
     int64_t p = wfind(u->e, k, a);
@@ -2789,41 +2827,43 @@ static bool pair_wp(Un *u, int k, uint32_t a, uint32_t b, bool *found,
     if (*s)
         return *s - 1 == b;
     *s = b + 1;
-    if (k <= WTy) {
-        uint32_t lim = k == WSym   ? u->c->nsym
-                       : k == WTag ? u->c->types.ntag
-                                   : u->c->types.nty;
+    if (k <= WorldKind::Ty) {
+        uint32_t lim = k == WorldKind::Sym   ? u->c->nsym
+                       : k == WorldKind::Tag ? u->c->types.ntag
+                                             : u->c->types.nty;
         uint32_t *st = u->r->stamp[k].data(); /* (validate: sized) */
 
         if (b >= lim)
             return false;
         if (st[b] == u->r->gen)
-            return false; /* (two A records for one of CC_COMPLEX_BINARY's) */
+            return false; /* (two A records for one of B's) */
         st[b] = u->r->gen;
     }
-    if (push && (k != WTy || !u->e->wy[p].intern))
+    if (push && (k != WorldKind::Ty || !u->e->wy[p].intern))
         u->r->uw.push_back(static_cast<uint64_t>(k) << 32 |
                            static_cast<uint32_t>(p));
     return true;
 }
 
 static std::atomic<uint64_t> st_known;
-static bool pair(Un *u, int k, uint64_t a64, uint64_t b64);
+static bool pair(Un *u, FieldKind k, uint64_t a64, uint64_t b64);
 
 /* pair a record's references that tc_intern did not take as values (types not builtin, refs not 0) */
 static bool refs_rest(Un *u, const void *a, const void *b,
                       common::VspanRange<const Fd> f)
 {
     for (const auto &entry : f) {
-        int k = entry.kind;
+        const FieldKind k = entry.kind;
         uint64_t v = 0;
 
-        if (k == KImm || k == KLoc || k == KShadow)
+        if (k == FieldKind::Imm || k == FieldKind::Loc ||
+            k == FieldKind::Shadow)
             continue;
         v = rd(a, entry);
-        if (k == KType ? ast_type_index(static_cast<uint32_t>(v)) < u->e->nty_bi
-            : k == KTidx ? v < u->e->nty_bi
-                         : !v)
+        if (k == FieldKind::Type
+                ? ast_type_index(static_cast<uint32_t>(v)) < u->e->nty_bi
+            : k == FieldKind::Tidx ? v < u->e->nty_bi
+                                   : !v)
             continue;
         if (!pair(u, k, v, rd(b, entry)))
             return false;
@@ -2831,17 +2871,17 @@ static bool refs_rest(Un *u, const void *a, const void *b,
     return true;
 }
 
-/* map W member p (kind k) to CC_COMPLEX_BINARY's b without comparing it (pair_wp with the position known) */
-static bool slot_set(Un *u, int k, uint32_t p, uint32_t b)
+/* map W member p (kind k) to B's b without comparing it (pair_wp with the position known) */
+static bool slot_set(Un *u, WorldKind k, uint32_t p, uint32_t b)
 {
     uint32_t *s = &u->r->slot[k][p], lim = 0, *st = {};
 
     if (*s)
         return *s - 1 == b;
     *s = b + 1;
-    if (k == WSym) {
+    if (k == WorldKind::Sym) {
         lim = u->c->nsym;
-    } else if (k == WTag) {
+    } else if (k == WorldKind::Tag) {
         lim = u->c->types.ntag;
     } else {
         lim = u->c->types.nty;
@@ -2855,48 +2895,49 @@ static bool slot_set(Un *u, int k, uint32_t p, uint32_t b)
     return true;
 }
 
-/* a W tag that CC_COMPLEX_BINARY's tag b was already found equal to (tk): pair the references of it, its fields and enumerators */
+/* a W tag that B's tag b was already found equal to (tk): pair the references of it, its fields and enumerators */
 static bool tag_known(Un *u, const Wtag *w, uint32_t b, bool *ok)
 {
     Drrec *r = u->r;
     const Tag *bt = &u->c->types.tags[b];
     const Drent *e = u->e;
-    Fd f[24];
+    Schema f;
     bool found = false;
 
     if (!w->k || b >= r->tk.size() || r->tk[b] != w->k)
         return false;
-    ADD(st_known, 1);
+    stat_add(st_known, 1);
     *ok = false;
     if (bt->nfield != w->t.nfield || !bt->f != !w->t.f ||
         bt->nenum != w->t.nenum)
         return true; /* (cannot be: the same values) */
-    int n = tag_fd(&w->t, f);
-    if (!refs_rest(u, &w->t, bt, common::vspan(f, n)))
+    f = tag_schema(&w->t);
+    if (!refs_rest(u, &w->t, bt, f.range()))
         return true;
     for (uint32_t i = 0; i < w->t.nfield && w->t.f; i++) {
         AstQualifiedType a = e->wf[w->fo + i].ty;
 
-        if (ast_type_index(a) >= e->nty_bi && !pair(u, KType, a, bt->f[i].ty))
+        if (ast_type_index(a) >= e->nty_bi &&
+            !pair(u, FieldKind::Type, a, bt->f[i].ty))
             return true;
     }
     if (w->t.nenum) {
-        int64_t q = wfind(e, WList, w->t.enums);
+        int64_t q = wfind(e, WorldKind::List, w->t.enums);
         const uint32_t *bl = &u->c->lists[bt->enums];
 
         if (q < 0 || bt->enums + bt->nenum > u->c->nlist ||
-            !pair_wp(u, WList, w->t.enums, bt->enums, &found, false))
+            !pair_wp(u, WorldKind::List, w->t.enums, bt->enums, &found, false))
             return true;
         const Wlist *l = &e->wl[q];
         for (uint32_t i = 0; i < l->n; i++) {
             uint32_t sp = e->wvp[l->vo + i];
 
-            if (sp == UINT32_MAX || !slot_set(u, WSym, sp, bl[i]))
+            if (sp == UINT32_MAX || !slot_set(u, WorldKind::Sym, sp, bl[i]))
                 return true;
             AstQualifiedType a =
                 e->ws[sp].s.ty; /* (the rest of an enumerator: values, or 0) */
             if (ast_type_index(a) >= e->nty_bi &&
-                !pair(u, KType, a, u->c->syms[bl[i]].ty))
+                !pair(u, FieldKind::Type, a, u->c->syms[bl[i]].ty))
                 return true;
         }
     }
@@ -2904,61 +2945,61 @@ static bool tag_known(Un *u, const Wtag *w, uint32_t b, bool *ok)
     return true;
 }
 
-static bool pair(Un *u, int k, uint64_t a64, uint64_t b64)
+static bool pair(Un *u, FieldKind k, uint64_t a64, uint64_t b64)
 {
     const Drent *e = u->e;
     auto a = static_cast<uint32_t>(a64), b = static_cast<uint32_t>(b64);
     bool found = false;
 
     switch (k) {
-    case KImm:
+    case FieldKind::Imm:
         return a64 == b64;
-    case KLoc:
-    case KShadow:
-    case KParams:
-    case KSelf:
+    case FieldKind::Loc:
+    case FieldKind::Shadow:
+    case FieldKind::Params:
+    case FieldKind::Self:
         return true;
-    case KNode:
+    case FieldKind::Node:
         return !a == !b;
-    case KSym:
+    case FieldKind::Sym:
         if (!a || !b)
             return a == b;
-        if (!pair_w(u, WSym, a, b, &found))
+        if (!pair_w(u, WorldKind::Sym, a, b, &found))
             return false;
         return found || (a < e->nsym_bi && a == b);
-    case KTag:
+    case FieldKind::Tag:
         if (!a || !b)
             return a == b;
-        if (!pair_w(u, WTag, a, b, &found))
+        if (!pair_w(u, WorldKind::Tag, a, b, &found))
             return false;
         return found || (a < e->ntag_bi && a == b);
-    case KType:
+    case FieldKind::Type:
         if (ast_type_qualifiers(a) != ast_type_qualifiers(b))
             return false;
         a = ast_type_index(a), b = ast_type_index(b);
         [[fallthrough]];
-    case KTidx:
+    case FieldKind::Tidx:
         if (a < e->nty_bi || b < e->nty_bi)
             return a == b;
-        if (!pair_w(u, WTy, a, b, &found))
+        if (!pair_w(u, WorldKind::Ty, a, b, &found))
             return false;
         return found;
-    case KAttr:
+    case FieldKind::Attr:
         if (!a || !b)
             return a == b;
-        return pair_w(u, WAttr, a, b, &found) && found;
-    case KStr1:
+        return pair_w(u, WorldKind::Attr, a, b, &found) && found;
+    case FieldKind::Str1:
         if (!a || !b)
             return a == b;
         a--, b--;
         [[fallthrough]];
-    case KStr:
+    case FieldKind::Str:
         if (!a || !b)
             return a == b;
-        if (!pair_w(u, WStr, a, b, &found) || !found)
+        if (!pair_w(u, WorldKind::Str, a, b, &found) || !found)
             return false;
         {
-            const Wstr *w = &e->wst[wfind(e, WStr, a)];
+            const Wstr *w = &e->wst[wfind(e, WorldKind::Str, a)];
             const Cstr *s = &u->c->strs[b];
 
             return w->s.n == s->n && w->s.esz == s->esz &&
@@ -2966,22 +3007,19 @@ static bool pair(Un *u, int k, uint64_t a64, uint64_t b64)
                    !memcmp(e->wb + w->bo, s->s,
                            static_cast<size_t>(s->n) * s->esz);
         }
-    case KList1:
+    case FieldKind::List1:
         if (!a || !b)
             return a == b;
         a--, b--;
         [[fallthrough]];
-    case KList:
-        return pair_w(u, WList, a, b, &found) && found;
+    case FieldKind::List:
+        return pair_w(u, WorldKind::List, a, b, &found) && found;
     default:
         return false;
     }
 }
 
-static Fd ty_refs[32][8];
-static uint8_t nty_refs[32];
-
-static int ty_vx(const Ctype *t)
+static uint32_t ty_vx(const Ctype *t)
 {
     return (t->flags & AstTypeFlagVla ? 1 : 0) |
            (t->flags & AstTypeFlagAtomic ? 2 : 0) |
@@ -2990,34 +3028,38 @@ static int ty_vx(const Ctype *t)
            (t->flags & AstTypeFlagAligned ? 16 : 0);
 }
 
-static void vm_build(common::VspanRange<const Fd> f, uint64_t *m)
+/* the mask of a schema's values, and its fields that a comparison follows */
+template <typename Record>
+static void vm_build(const Schema &schema, ValueMask<Record> *mask,
+                     Schema *refs)
 {
-    for (const auto &entry : f)
-        if (entry.kind == KImm)
-            memset(static_cast<char *>(static_cast<void *>(m)) + entry.off,
-                   0xff, entry.size);
+    for (const auto &field : schema.range()) {
+        if (field.kind == FieldKind::Imm)
+            memset(static_cast<char *>(static_cast<void *>(mask->data())) +
+                       field.off,
+                   0xff, field.size);
+        else if (field.kind != FieldKind::Loc &&
+                 field.kind != FieldKind::Shadow &&
+                 field.kind != FieldKind::Params &&
+                 field.kind != FieldKind::Self)
+            refs->add(field);
+    }
 }
 
 static void vm_init()
 {
-    Fd f[24];
-    int n = 0;
     Sym s = {.name = 0};
+    Schema field_refs; /* (un_field: the type) */
 
-    for (int t = 0; t < 2; t++) {
-        if (t) {
-            s.kind = AstSymbolKind::NamespaceTag;
-        } else {
-            s.kind = AstSymbolKind::Variable;
-        }
-        n = sym_fd(&s, f);
-        vm_build(common::vspan(f, n), vm_sym[t]);
-    }
-    n = field_fd(f);
-    vm_build(common::vspan(f, n), vm_field);
-    for (uint32_t v = 0; v < 32; v++) {
+    vm_build<Sym>(sym_schema(&s), &vm_sym[0], &sym_refs[0]);
+    s.kind = AstSymbolKind::NamespaceTag;
+    vm_build<Sym>(sym_schema(&s), &vm_sym[1], &sym_refs[1]);
+    vm_build<Field>(field_schema(), &vm_field, &field_refs);
+    for (uint32_t v = 0; v < TyVariants; v++) {
         Ctype y{};
 
+        if ((v & 4) && (v & 8))
+            continue;
         if (v & 4) {
             y.kind = AstTypeKind::Struct;
         } else if (v & 8) {
@@ -3028,75 +3070,55 @@ static void vm_init()
         y.flags = (v & 1 ? AstTypeFlagVla : 0) |
                   (v & 2 ? AstTypeFlagAtomic : 0) |
                   (v & 16 ? AstTypeFlagAligned : 0);
-        if ((v & 4) && (v & 8))
-            continue;
-        n = ty_fd(&y, f);
-        vm_build(common::vspan(f, n), vm_ty[v]);
-        for (const auto &entry : common::vspan(f, n))
-            if (entry.kind != KImm && entry.kind != KLoc &&
-                entry.kind != KShadow && entry.kind != KParams &&
-                entry.kind != KSelf)
-                ty_refs[static_cast<size_t>(v)][nty_refs[v]++] = entry;
+        vm_build<Ctype>(ty_schema(&y), &vm_ty[v], &ty_refs[v]);
     }
 }
 
-/* a and b equal in the bytes of m */
-static inline bool vm_eq(const void *a, const void *b, const uint64_t *m,
-                         size_t nw, size_t size)
+/* a and b have the same values */
+template <typename Record>
+static bool vm_eq(const Record *a, const Record *b,
+                  const ValueMask<Record> &mask)
 {
+    ValueMask<Record> x = {}, y = {};
     uint64_t d = 0;
 
-    for (size_t i = 0; i < nw; i++) {
-        uint64_t x = 0, y = 0;
-        size_t k = i * 8 + 8 <= size ? 8 : size - i * 8;
-
-        memcpy(&x, static_cast<const char *>(a) + i * 8, k);
-        memcpy(&y, static_cast<const char *>(b) + i * 8, k);
-        d |= (x ^ y) & m[i];
-    }
+    memcpy(x.data(), a, sizeof(Record));
+    memcpy(y.data(), b, sizeof(Record));
+    for (size_t i = 0; i < mask.size(); i++)
+        d |= (x[i] ^ y[i]) & mask[i];
     return !d;
+}
+
+/* a's references pair with b's */
+static bool un_refs(Un *u, const void *a, const void *b, const Schema &refs)
+{
+    for (const auto &field : refs.range()) {
+        const uint64_t av = rd(a, field), bv = rd(b, field);
+
+        /* (0, 0: equal for every kind here) */
+        if ((av | bv) && !pair(u, field.kind, av, bv))
+            return false;
+    }
+    return true;
 }
 
 static bool un_sym(Un *u, const Sym *a, const Sym *b)
 {
-    if (!vm_eq(a, b, vm_sym[a->kind == AstSymbolKind::NamespaceTag], SYM_W,
-               sizeof(Sym)))
-        return false;
-#define X(fl, k)                                                               \
-    if ((k) != cc::KLoc && (k) != cc::KShadow &&                               \
-        (offsetof(cc::Sym, fl) != offsetof(cc::Sym, val) ||                    \
-         a->kind == cc::AstSymbolKind::NamespaceTag)) {                        \
-        uint64_t av_ = rd(a, FD(cc::Sym, fl, k)),                              \
-                 bv_ = rd(b, FD(cc::Sym, fl, k));                              \
-        if ((av_ | bv_) &&                                                     \
-            !pair(u, k, av_, bv_)) /* (0, 0: equal for every kind here) */     \
-            return false;                                                      \
-    }
-    SYM_REFS(X)
-#undef X
-    return true;
+    const size_t variant = a->kind == AstSymbolKind::NamespaceTag;
+
+    return vm_eq(a, b, vm_sym[variant]) && un_refs(u, a, b, sym_refs[variant]);
 }
 
 static bool un_field(Un *u, const Field *a, const Field *b)
 {
-    return vm_eq(a, b, vm_field, FIELD_W, sizeof(Field)) &&
-           pair(u, KType, a->ty, b->ty);
+    return vm_eq(a, b, vm_field) && pair(u, FieldKind::Type, a->ty, b->ty);
 }
 
 static bool un_ty(Un *u, const Ctype *a, const Ctype *b)
 {
-    int v = ty_vx(a);
+    const uint32_t variant = ty_vx(a);
 
-    if (!vm_eq(a, b, vm_ty[v], TY_W, sizeof(Ctype)))
-        return false;
-    for (int i = 0; i < nty_refs[static_cast<size_t>(v)]; i++) {
-        uint64_t av = rd(a, ty_refs[v][i]), bv = rd(b, ty_refs[v][i]);
-
-        if ((av | bv) &&
-            !pair(u, ty_refs[v][i].kind, av, bv)) /* (no K_LIST among them) */
-            return false;
-    }
-    return true;
+    return vm_eq(a, b, vm_ty[variant]) && un_refs(u, a, b, ty_refs[variant]);
 }
 
 static bool un_rec(Un *u, const void *a, const void *b,
@@ -3110,19 +3132,18 @@ static bool un_rec(Un *u, const void *a, const void *b,
     return true;
 }
 
-static bool unify_one(Un *u, int k, uint32_t p)
+static bool unify_one(Un *u, WorldKind k, uint32_t p)
 {
     const Drent *e = u->e;
     Context *c = u->c;
     uint32_t b = u->r->slot[k][p] - 1;
-    Fd f[24];
-    int n = 0;
+    Schema f;
 
     switch (k) {
-    case WSym: {
+    case WorldKind::Sym: {
         return un_sym(u, &e->ws[p].s, &c->syms[b]);
     }
-    case WTag: {
+    case WorldKind::Tag: {
         const Wtag *w = &e->wt[p];
         const Tag *bt = &c->types.tags[b];
         bool ok = false;
@@ -3134,8 +3155,8 @@ static bool unify_one(Un *u, int k, uint32_t p)
                 static_cast<uint64_t>(p) << 32 |
                 b); /* (compared in full: remembered if the try succeeds) */
 
-        n = tag_fd(&w->t, f);
-        if (!un_rec(u, &w->t, bt, common::vspan(f, n)))
+        f = tag_schema(&w->t);
+        if (!un_rec(u, &w->t, bt, f.range()))
             return false;
         if (!w->t.f != !bt->f)
             return false;
@@ -3144,7 +3165,7 @@ static bool unify_one(Un *u, int k, uint32_t p)
                 return false;
         return true;
     }
-    case WTy: {
+    case WorldKind::Ty: {
         const Wty *w = &e->wy[p];
         const Ctype *bt = &c->types.ty[b];
 
@@ -3155,24 +3176,26 @@ static bool unify_one(Un *u, int k, uint32_t p)
             return false;
         if (w->t.kind == AstTypeKind::Function)
             for (uint32_t i = 0; i < w->t.n; i++)
-                if (!pair(u, KType, e->wp[w->po + i],
+                if (!pair(u, FieldKind::Type, e->wp[w->po + i],
                           c->types.params[bt->aux + i]))
                     return false;
         return true;
     }
-    case WAttr:
-        n = attr_fd(f);
-        return un_rec(u, &e->wa[p].r, &c->attr[b], common::vspan(f, n));
-    case WList: {
+    case WorldKind::Attr:
+        f = attr_schema();
+        return un_rec(u, &e->wa[p].r, &c->attr[b], f.range());
+    case WorldKind::List: {
         const Wlist *w = &e->wl[p];
 
         if (b + w->n > c->nlist)
             return false;
         for (uint32_t i = 0; i < w->n; i++)
-            if (!pair(u, KSym, e->wv[w->vo + i], c->lists[b + i]))
+            if (!pair(u, FieldKind::Sym, e->wv[w->vo + i], c->lists[b + i]))
                 return false;
         return true;
     }
+    case WorldKind::Str: /* (compared where it is paired) */
+        break;
     }
     return true;
 }
@@ -3190,17 +3213,17 @@ static bool validate(Context *c, const Drent *e)
             k.assign(k.size(), 0);
         r->gen = 1;
     }
-    for (int k = 0; k < WnCount; k++)
+    for (uint32_t k = 0; k < WnCount; k++)
         ensure(&r->slot[k], e->nw[k] + 1, true);
-    ensure(&r->stamp[WSym], c->nsym + 1, false);
-    ensure(&r->stamp[WTag], c->types.ntag + 1, false);
-    ensure(&r->stamp[WTy], c->types.nty + 1, false);
+    ensure(&r->stamp[WorldKind::Sym], c->nsym + 1, false);
+    ensure(&r->stamp[WorldKind::Tag], c->types.ntag + 1, false);
+    ensure(&r->stamp[WorldKind::Ty], c->types.nty + 1, false);
     r->uw.clear();
     r->tdone.clear();
     /* first the bindings themselves (bound or not, kind, flags): most variants that fail, fail here */
     for (const auto &entry : common::vspan(e->rd, e->nrd)) {
         const Drread *d = &entry;
-        uint32_t b = scope_get(d->ns ? c->tdir : c->odir, d->id);
+        uint32_t b = scope_get(d->ns ? c->tdir.data() : c->odir.data(), d->id);
 
         if (!d->s != !b ||
             (b && (c->syms[b].kind != d->kind || c->syms[b].flags != d->flags)))
@@ -3208,23 +3231,24 @@ static bool validate(Context *c, const Drent *e)
     }
     for (const auto &entry : common::vspan(e->rd, e->nrd)) {
         const Drread *d = &entry;
-        uint32_t b = scope_get(d->ns ? c->tdir : c->odir, d->id);
+        uint32_t b = scope_get(d->ns ? c->tdir.data() : c->odir.data(), d->id);
 
-        if (!pair(&u, KSym, d->s, b))
+        if (!pair(&u, FieldKind::Sym, d->s, b))
             return false;
         while (!r->uw.empty()) {
             uint64_t x = r->uw.back();
             r->uw.pop_back();
 
-            if (!unify_one(&u, static_cast<int>(x >> 32),
+            if (!unify_one(&u, static_cast<WorldKind>(x >> 32),
                            static_cast<uint32_t>(x)))
                 return false;
         }
     }
     /* every member of W reached (types from interning: set by the log) */
-    for (int k = 0; k < WnCount; k++)
+    for (uint32_t k = 0; k < WnCount; k++)
         for (uint32_t i = 0; i < e->nw[k]; i++)
-            if (!r->slot[k][i] && !(k == WTy && e->wy[i].intern))
+            if (!r->slot[k][i] &&
+                !(k == static_cast<uint32_t>(WorldKind::Ty) && e->wy[i].intern))
                 return false;
     for (uint32_t i = 0; i < r->tdone.size(); i++)
         tk_set(r, static_cast<uint32_t>(r->tdone[i]),
@@ -3253,8 +3277,7 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
              .base_b = base_b,
              .heap_b = {}};
     uint32_t ty0 = c->types.nty, lb = base_b - e->base;
-    Fd f[24];
-    int n = 0;
+    Schema f;
 
     ensure(&r->tymap, e->y1 - e->y0 + 1, false);
     /* 1. the type log */
@@ -3262,21 +3285,23 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
         const Drop *o = &entry;
         uint32_t b = 0;
 
-        if (o->op == OpNew) {
+        if (o->op == LogOp::New) {
             b = type_new(c, o->t.kind);
-        } else if (o->op == OpFunc) {
+        } else if (o->op == LogOp::Func) {
             r->tpar.resize_for_overwrite(o->t.n);
             for (uint32_t k = 0; k < o->t.n; k++)
                 r->tpar[k] = static_cast<AstQualifiedType>(
-                    tr(&x, KType, e->opar[o->po + k]));
+                    tr(&x, FieldKind::Type, e->opar[o->po + k]));
             b = ast_type_index(type_function(
-                c, static_cast<AstQualifiedType>(tr(&x, KType, o->t.base)),
+                c,
+                static_cast<AstQualifiedType>(
+                    tr(&x, FieldKind::Type, o->t.base)),
                 r->tpar.data(), o->t.n, o->t.flags | o->t.ext << 8));
         } else {
             Ctype t = o->t;
 
-            n = ty_fd(&t, f);
-            tr_rec(&x, &t, common::vspan(f, n), 0);
+            f = ty_schema(&t);
+            tr_rec(&x, &t, f.range(), 0);
             b = type_intern(c, &t);
         }
         if (o->a >= e->y0) {
@@ -3286,8 +3311,8 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
                 VBUG("vcc: VCC_DR: type log gives another builtin type (bug)");
             }
         } else {
-            int64_t p = wfind(e, WTy, o->a);
-            uint32_t *s = &r->slot[WTy][p];
+            int64_t p = wfind(e, WorldKind::Ty, o->a);
+            uint32_t *s = &r->slot[WorldKind::Ty][p];
 
             if (*s && *s - 1 != b) {
                 VBUG("vcc: VCC_DR: type log disagrees with W (bug)");
@@ -3301,11 +3326,11 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
         Sym *to = &c->syms[c->nsym];
 
         memcpy(to, e->syms, ns * sizeof(Sym));
-        rel_apply(&x, to, RaSym);
+        rel_apply(&x, to, OwnArray::Sym);
         for (uint32_t i = 0; i < ns; i++) {
-            REL_LOC(to[i].loc, lb);
-            REL_LOC(to[i].plb, lb);
-            REL_LOC(to[i].ple, lb);
+            loc_move(&to[i].loc, lb);
+            loc_move(&to[i].plb, lb);
+            loc_move(&to[i].ple, lb);
         }
     }
     {
@@ -3316,18 +3341,18 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
             x.heap_b = static_cast<char *>(heap_allocate(c, e->nheap + 16));
             x.heap_b += -heap_offset_value(x.heap_b) & 15;
             memcpy(x.heap_b, e->heap, e->nheap);
-            rel_apply(&x, x.heap_b, RaHeap);
+            rel_apply(&x, x.heap_b, OwnArray::Heap);
             for (uint32_t i = 0; i < e->nfpc; i += 2) {
                 auto *ff = heap_object<Field>(x.heap_b + e->fpc[i]);
 
                 for (uint32_t k = 0; k + 1 < e->fpc[i + 1]; k++)
-                    REL_LOC(ff[k].loc, lb);
+                    loc_move(&ff[k].loc, lb);
             }
         }
         memcpy(to, e->tags, nt * sizeof(Tag));
-        rel_apply(&x, to, RaTag);
+        rel_apply(&x, to, OwnArray::Tag);
         for (uint32_t i = 0; i < nt; i++) {
-            REL_LOC(to[i].loc, lb);
+            loc_move(&to[i].loc, lb);
             if (to[i].f)
                 to[i].f = heap_object<Field>(x.heap_b +
                                              (heap_offset_value(to[i].f) - 1));
@@ -3341,18 +3366,18 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
         memcpy(to, e->nodes, nn * sizeof(Node));
         memcpy(sp, e->spans, nn * sizeof(diag::Span));
         memcpy(&c->paren[c->nnode], e->parens, nn * sizeof(*c->paren));
-        rel_apply(&x, to, RaNode);
+        rel_apply(&x, to, OwnArray::Node);
         for (uint32_t i = 0; i < nn; i++) {
-            REL_LOC(to[i].loc, lb);
-            REL_LOC(sp[i].b, lb);
-            REL_LOC(sp[i].e, lb);
+            loc_move(&to[i].loc, lb);
+            loc_move(&sp[i].b, lb);
+            loc_move(&sp[i].e, lb);
         }
     }
     {
         uint32_t nl = e->l1 - e->l0, *to = &c->lists[c->nlist];
 
         memcpy(to, e->lists, nl * sizeof(uint32_t));
-        rel_apply(&x, to, RaList);
+        rel_apply(&x, to, OwnArray::List);
     }
     memcpy(&c->ipool[c->nipool], e->ip, (e->i1 - e->i0) * sizeof(I128));
     memcpy(&c->fpool[c->nfpool], e->fp, (e->f1 - e->f0) * sizeof(double));
@@ -3370,16 +3395,16 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
         Attrs *to = &c->attr[c->nattr];
 
         memcpy(to, e->attr, na * sizeof(Attrs));
-        rel_apply(&x, to, RaAttr);
+        rel_apply(&x, to, OwnArray::Attr);
     }
     /* 3. the final content of the region's records and enums (and its other cc_type_new types) */
     for (uint32_t i = 0; i < e->nops; i++)
-        if (e->ops[i].op == OpNew) {
+        if (e->ops[i].op == LogOp::New) {
             uint32_t b = r->tymap[e->ops[i].a - e->y0];
             Ctype t = e->fin[i];
 
-            n = ty_fd(&t, f);
-            tr_rec(&x, &t, common::vspan(f, n), b);
+            f = ty_schema(&t);
+            tr_rec(&x, &t, f.range(), b);
             c->types.ty[b] = t;
         }
     (void)ty0;
@@ -3390,20 +3415,20 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
     /* 4. writes to older records: the fields the region changed */
     for (const auto &entry : common::vspan(e->xs, e->nxs)) {
         const Xrec *w = &entry;
-        Sym *b = &c->syms[r->slot[WSym][w->w] - 1];
+        Sym *b = &c->syms[r->slot[WorldKind::Sym][w->w] - 1];
 
-        n = sym_fd(&w->u.s, f);
-        for (int k = 0; k < n; k++)
+        f = sym_schema(&w->u.s);
+        for (uint32_t k = 0; k < f.count; k++)
             if (w->mask & (1u << k))
                 wr(b, f[k], tr(&x, f[k].kind, rd(&w->u.s, f[k])));
     }
     for (const auto &entry : common::vspan(e->xt, e->nxt)) {
         const Xrec *w = &entry;
-        Tag *b = &c->types.tags[r->slot[WTag][w->w] - 1];
+        Tag *b = &c->types.tags[r->slot[WorldKind::Tag][w->w] - 1];
 
-        tk_set(r, r->slot[WTag][w->w] - 1, {});
-        n = tag_fd(&w->u.t, f);
-        for (int k = 0; k < n; k++)
+        tk_set(r, r->slot[WorldKind::Tag][w->w] - 1, {});
+        f = tag_schema(&w->u.t);
+        for (uint32_t k = 0; k < f.count; k++)
             if (w->mask & (1u << k))
                 wr(b, f[k], tr(&x, f[k].kind, rd(&w->u.t, f[k])));
         if (w->mask & XF_F) {
@@ -3417,19 +3442,19 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
     }
     for (const auto &entry : common::vspan(e->xy, e->nxy)) {
         const Xrec *w = &entry;
-        Ctype *b = &c->types.ty[r->slot[WTy][w->w] - 1];
+        Ctype *b = &c->types.ty[r->slot[WorldKind::Ty][w->w] - 1];
 
-        n = ty_fd(&w->u.y, f);
-        for (int k = 0; k < n; k++)
+        f = ty_schema(&w->u.y);
+        for (uint32_t k = 0; k < f.count; k++)
             if (w->mask & (1u << k))
                 wr(b, f[k], tr(&x, f[k].kind, rd(&w->u.y, f[k])));
     }
     for (const auto &entry : common::vspan(e->xa, e->nxa)) {
         const Xrec *w = &entry;
-        Attrs *b = &c->attr[r->slot[WAttr][w->w] - 1];
+        Attrs *b = &c->attr[r->slot[WorldKind::Attr][w->w] - 1];
 
-        n = attr_fd(f);
-        for (int k = 0; k < n; k++)
+        f = attr_schema();
+        for (uint32_t k = 0; k < f.count; k++)
             if (w->mask & (1u << k))
                 wr(b, f[k], tr(&x, f[k].kind, rd(&w->u.r, f[k])));
     }
@@ -3438,12 +3463,12 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
         symbol_bind(c, static_cast<uint32_t>(entry + x.ds));
     for (auto entry : common::vspan(e->tl, e->ntl))
         c->toplevel[c->ntoplevel++] =
-            static_cast<uint32_t>(tr(&x, KSym, entry));
+            static_cast<uint32_t>(tr(&x, FieldKind::Sym, entry));
     for (const auto &function : common::vspan(e->lz, e->nlz))
         c->lzf[c->nlzf++] = lz_tr(e, &function, x.ds, x.dl, lb, c->nlzt);
     if (e->nlz)
         lazy_body_replayed(common::vspan(e->lz, e->nlz));
-    c->previous.loc = static_cast<uint32_t>(tr(&x, KLoc, e->prevloc));
+    c->previous.loc = static_cast<uint32_t>(tr(&x, FieldKind::Loc, e->prevloc));
     c->previous.flags = e->prevflags;
 }
 
@@ -3451,7 +3476,7 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
 
 static std::atomic<uint64_t> st_chk, st_chkbad;
 
-static void chk_report(Context *c, const char *what, uint32_t i, int field,
+static void chk_report(Context *c, const char *what, uint32_t i, uint32_t field,
                        uint64_t want, uint64_t got)
 {
     const char *nm = "?";
@@ -3461,33 +3486,41 @@ static void chk_report(Context *c, const char *what, uint32_t i, int field,
         return;
     pp::location_describe(c->p, c->previous.loc, &nm, &nl, &line, &col);
     fprintf(stderr,
-            "drcheck: %.*s:%u: %s %u field %d: replay %#llx, parse %#llx\n",
+            "drcheck: %.*s:%u: %s %u field %u: replay %#llx, parse %#llx\n",
             static_cast<int>(nl), nm, line, what, i, field,
             static_cast<unsigned long long>(want),
             static_cast<unsigned long long>(got));
 }
 
+static bool chk_count(Context *c, const char *what, uint64_t replay,
+                      uint64_t parse)
+{
+    if (replay != parse)
+        chk_report(c, what, 0, 0, replay, parse);
+    return replay == parse;
+}
+
 static bool chk_rec(Context *c, Trx *x, const char *what, uint32_t i,
-                    const void *a, const void *b, const Fd *f, int n,
+                    const void *a, const void *b, const Schema &f,
                     uint32_t self)
 {
-    for (int k = 0; k < n; k++) {
+    for (uint32_t k = 0; k < f.count; k++) {
         uint64_t want = 0, got = 0;
 
-        if (f[k].kind == KShadow)
+        if (f[k].kind == FieldKind::Shadow)
             continue;
-        if (f[k].kind == KSelf) {
+        if (f[k].kind == FieldKind::Self) {
             want = self;
         } else {
             want = tr(x, f[k].kind, rd(a, f[k]));
         }
         got = rd(b, f[k]);
         if (x->bad) {
-            char w[64];
+            std::array<char, 64> w;
 
-            snprintf(w, sizeof(w), "unmapped %s.%d(kind %d)", what, k,
-                     f[k].kind);
-            chk_report(c, w, i, 0, rd(a, f[k]), got);
+            snprintf(w.data(), w.size(), "unmapped %s.%u(kind %d)", what, k,
+                     static_cast<int>(f[k].kind));
+            chk_report(c, w.data(), i, 0, rd(a, f[k]), got);
             x->bad = false;
             return false;
         }
@@ -3518,37 +3551,30 @@ static void drcheck(Context *c)
              .da = static_cast<int64_t>(r->a0) - e->a0,
              .base_b = r->chk_base,
              .heap_b = {}};
-    Fd f[24];
-    int n = 0;
+    Schema f;
     bool ok = true;
 
-    ADD(st_chk, 1);
-#define CNT(what, a, b)                                                        \
-    do {                                                                       \
-        if ((uint64_t)(a) != (uint64_t)(b)) {                                  \
-            chk_report(c, "count " what, 0, 0, (a), (b));                      \
-            return;                                                            \
-        }                                                                      \
-    } while (0)
-    CNT("syms", e->s1 - e->s0, c->nsym - r->s0);
-    CNT("tags", e->t1 - e->t0, c->types.ntag - r->t0);
-    CNT("nodes", e->n1 - e->n0, c->nnode - r->n0);
-    CNT("lists", e->l1 - e->l0, c->nlist - r->l0);
-    CNT("ipool", e->i1 - e->i0, c->nipool - r->i0);
-    CNT("fpool", e->f1 - e->f0, c->nfpool - r->f0);
-    CNT("strs", e->r1 - e->r0, c->nstr - r->st0);
-    CNT("attrs", e->a1 - e->a0, c->nattr - r->a0);
-    CNT("ops", e->nops, r->ops.size());
-    CNT("toplevel", e->ntl, c->ntoplevel - r->tl0);
-    CNT("lazy bodies", e->nlz, c->nlzf - r->lzf0);
-#undef CNT
+    stat_add(st_chk, 1);
+    if (!chk_count(c, "count syms", e->s1 - e->s0, c->nsym - r->s0) ||
+        !chk_count(c, "count tags", e->t1 - e->t0, c->types.ntag - r->t0) ||
+        !chk_count(c, "count nodes", e->n1 - e->n0, c->nnode - r->n0) ||
+        !chk_count(c, "count lists", e->l1 - e->l0, c->nlist - r->l0) ||
+        !chk_count(c, "count ipool", e->i1 - e->i0, c->nipool - r->i0) ||
+        !chk_count(c, "count fpool", e->f1 - e->f0, c->nfpool - r->f0) ||
+        !chk_count(c, "count strs", e->r1 - e->r0, c->nstr - r->st0) ||
+        !chk_count(c, "count attrs", e->a1 - e->a0, c->nattr - r->a0) ||
+        !chk_count(c, "count ops", e->nops, r->ops.size()) ||
+        !chk_count(c, "count toplevel", e->ntl, c->ntoplevel - r->tl0) ||
+        !chk_count(c, "count lazy bodies", e->nlz, c->nlzf - r->lzf0))
+        return;
     ensure(&r->tymap, e->y1 - e->y0 + 1, false);
     for (uint32_t i = 0; i < e->nops; i++) {
         const Drop *o = &e->ops[i];
         uint32_t b = r->ops[i].a;
 
         if (o->op != r->ops[i].op) {
-            chk_report(c, "op kind", i, 0, o->op, r->ops[i].op);
+            chk_report(c, "op kind", i, 0, static_cast<uint64_t>(o->op),
+                       static_cast<uint64_t>(r->ops[i].op));
             return;
         }
         if (o->a >= e->y0)
@@ -3559,8 +3585,8 @@ static void drcheck(Context *c)
                 return;
             }
         } else {
-            int64_t p = wfind(e, WTy, o->a);
-            uint32_t *sl = &r->slot[WTy][p];
+            int64_t p = wfind(e, WorldKind::Ty, o->a);
+            uint32_t *sl = &r->slot[WorldKind::Ty][p];
 
             if (*sl && *sl - 1 != b) {
                 chk_report(c, "op ext type", i, 0, *sl - 1, b);
@@ -3570,15 +3596,15 @@ static void drcheck(Context *c)
         }
     }
     for (uint32_t i = 0; ok && i < e->s1 - e->s0; i++) {
-        n = sym_fd(&e->syms[i], f);
+        f = sym_schema(&e->syms[i]);
         ok = chk_rec(c, &x, "sym", r->s0 + i, &e->syms[i], &c->syms[r->s0 + i],
-                     f, n, 0);
+                     f, 0);
     }
     for (uint32_t i = 0; ok && i < e->t1 - e->t0; i++) {
         const Tag *a = &e->tags[i], *b = &c->types.tags[r->t0 + i];
 
-        n = tag_fd(a, f);
-        ok = chk_rec(c, &x, "tag", r->t0 + i, a, b, f, n, 0);
+        f = tag_schema(a);
+        ok = chk_rec(c, &x, "tag", r->t0 + i, a, b, f, 0);
         if (ok && !a->f != !b->f) {
             chk_report(c, "tag f", r->t0 + i, 0, !!a->f, !!b->f);
             ok = false;
@@ -3587,24 +3613,24 @@ static void drcheck(Context *c)
             const auto *af =
                 heap_object<Field>(e->heap + (heap_offset_value(a->f) - 1));
 
-            n = field_fd(f);
+            f = field_schema();
             for (uint32_t k = 0; ok && k < a->nfield; k++)
-                ok = chk_rec(c, &x, "field", k, &af[k], &b->f[k], f, n, 0);
+                ok = chk_rec(c, &x, "field", k, &af[k], &b->f[k], f, 0);
         }
     }
     for (uint32_t i = 0; ok && i < e->n1 - e->n0; i++) {
         diag::Span sp = e->spans[i];
 
-        n = node_fd(&e->nodes[i], f);
+        f = node_schema(&e->nodes[i]);
         ok = chk_rec(c, &x, "node", r->n0 + i, &e->nodes[i],
-                     &c->nodes[r->n0 + i], f, n, 0);
+                     &c->nodes[r->n0 + i], f, 0);
         if (ok && x.bad) {
             chk_report(c, "unmapped node", i, 0, 0, 0);
             ok = false;
         }
-        if (ok && (static_cast<uint32_t>(tr(&x, KLoc, sp.b)) !=
+        if (ok && (static_cast<uint32_t>(tr(&x, FieldKind::Loc, sp.b)) !=
                        c->span[r->n0 + i].b ||
-                   static_cast<uint32_t>(tr(&x, KLoc, sp.e)) !=
+                   static_cast<uint32_t>(tr(&x, FieldKind::Loc, sp.e)) !=
                        c->span[r->n0 + i].e)) {
             chk_report(c, "span", r->n0 + i, 0, 0, 0);
             ok = false;
@@ -3612,19 +3638,20 @@ static void drcheck(Context *c)
     }
     for (uint32_t i = 0; ok && i < e->l1 - e->l0; i++) {
         uint32_t want =
-            e->lk[i] == KImm || e->lk[i] == LK_DEAD
+            e->lk[i] == FieldKind::Imm || e->lk[i] == FieldKind::Dead
                 ? e->lists[i]
                 : static_cast<uint32_t>(tr(&x, e->lk[i], e->lists[i]));
 
         if (x.bad) {
-            chk_report(c, "unmapped list elem", i, e->lk[i], e->lists[i],
+            chk_report(c, "unmapped list elem", i,
+                       static_cast<uint32_t>(e->lk[i]), e->lists[i],
                        c->lists[r->l0 + i]);
             ok = false;
             break;
         }
-        if (e->lk[i] != LK_DEAD && want != c->lists[r->l0 + i]) {
-            chk_report(c, "list", r->l0 + i, e->lk[i], want,
-                       c->lists[r->l0 + i]);
+        if (e->lk[i] != FieldKind::Dead && want != c->lists[r->l0 + i]) {
+            chk_report(c, "list", r->l0 + i, static_cast<uint32_t>(e->lk[i]),
+                       want, c->lists[r->l0 + i]);
             ok = false;
         }
     }
@@ -3638,17 +3665,16 @@ static void drcheck(Context *c)
             ok = false;
         }
     }
-    n = attr_fd(f);
+    f = attr_schema();
     for (uint32_t i = 0; ok && i < e->a1 - e->a0; i++)
         ok = chk_rec(c, &x, "attr", r->a0 + i, &e->attr[i], &c->attr[r->a0 + i],
-                     f, n, 0);
+                     f, 0);
     for (uint32_t i = 0; ok && i < e->nops; i++)
-        if (e->ops[i].op == OpNew) {
+        if (e->ops[i].op == LogOp::New) {
             uint32_t b = r->tymap[e->ops[i].a - e->y0];
 
-            n = ty_fd(&e->fin[i], f);
-            ok =
-                chk_rec(c, &x, "type", b, &e->fin[i], &c->types.ty[b], f, n, b);
+            f = ty_schema(&e->fin[i]);
+            ok = chk_rec(c, &x, "type", b, &e->fin[i], &c->types.ty[b], f, b);
         }
     for (uint32_t i = 0; ok && i < e->nlz; i++) {
         LazyFunction want =
@@ -3661,23 +3687,24 @@ static void drcheck(Context *c)
         }
     }
     for (uint32_t i = 0; ok && i < e->ntl; i++)
-        if (static_cast<uint32_t>(tr(&x, KSym, e->tl[i])) !=
+        if (static_cast<uint32_t>(tr(&x, FieldKind::Sym, e->tl[i])) !=
             c->toplevel[r->tl0 + i]) {
-            chk_report(c, "toplevel", i, 0, tr(&x, KSym, e->tl[i]),
+            chk_report(c, "toplevel", i, 0, tr(&x, FieldKind::Sym, e->tl[i]),
                        c->toplevel[r->tl0 + i]);
             ok = false;
         }
     for (uint32_t i = 0; ok && i < e->nxs; i++) {
         const Xrec *w = &e->xs[i];
-        const Sym *b = &c->syms[r->slot[WSym][w->w] - 1];
+        const Sym *b = &c->syms[r->slot[WorldKind::Sym][w->w] - 1];
 
-        n = sym_fd(&w->u.s, f);
-        for (int k = 0; ok && k < n; k++)
+        f = sym_schema(&w->u.s);
+        for (uint32_t k = 0; ok && k < f.count; k++)
             if (w->mask & (1u << k)) {
                 uint64_t want = tr(&x, f[k].kind, rd(&w->u.s, f[k]));
 
                 if (want != rd(b, f[k])) {
-                    chk_report(c, "sym write", r->slot[WSym][w->w] - 1, k, want,
+                    chk_report(c, "sym write",
+                               r->slot[WorldKind::Sym][w->w] - 1, k, want,
                                rd(b, f[k]));
                     ok = false;
                 }
@@ -3685,15 +3712,16 @@ static void drcheck(Context *c)
     }
     for (uint32_t i = 0; ok && i < e->nxt; i++) {
         const Xrec *w = &e->xt[i];
-        const Tag *b = &c->types.tags[r->slot[WTag][w->w] - 1];
+        const Tag *b = &c->types.tags[r->slot[WorldKind::Tag][w->w] - 1];
 
-        n = tag_fd(&w->u.t, f);
-        for (int k = 0; ok && k < n; k++)
+        f = tag_schema(&w->u.t);
+        for (uint32_t k = 0; ok && k < f.count; k++)
             if (w->mask & (1u << k)) {
                 uint64_t want = tr(&x, f[k].kind, rd(&w->u.t, f[k]));
 
                 if (want != rd(b, f[k])) {
-                    chk_report(c, "tag write", r->slot[WTag][w->w] - 1, k, want,
+                    chk_report(c, "tag write",
+                               r->slot[WorldKind::Tag][w->w] - 1, k, want,
                                rd(b, f[k]));
                     ok = false;
                 }
@@ -3701,15 +3729,16 @@ static void drcheck(Context *c)
     }
     for (uint32_t i = 0; ok && i < e->nxy; i++) {
         const Xrec *w = &e->xy[i];
-        const Ctype *b = &c->types.ty[r->slot[WTy][w->w] - 1];
+        const Ctype *b = &c->types.ty[r->slot[WorldKind::Ty][w->w] - 1];
 
-        n = ty_fd(&w->u.y, f);
-        for (int k = 0; ok && k < n; k++)
+        f = ty_schema(&w->u.y);
+        for (uint32_t k = 0; ok && k < f.count; k++)
             if (w->mask & (1u << k)) {
                 uint64_t want = tr(&x, f[k].kind, rd(&w->u.y, f[k]));
 
                 if (want != rd(b, f[k])) {
-                    chk_report(c, "type write", r->slot[WTy][w->w] - 1, k, want,
+                    chk_report(c, "type write",
+                               r->slot[WorldKind::Ty][w->w] - 1, k, want,
                                rd(b, f[k]));
                     ok = false;
                 }
@@ -3733,7 +3762,7 @@ void replay_region_close(Context *c)
         return;
     if (c->ntk != 1) {
         rec_stop(c);
-        count(SAbandon, 0);
+        count(ReplayEvent::Abandon, 0);
         return;
     }
     pos = pp::token_count(c->p) - 1;
@@ -3744,19 +3773,19 @@ void replay_region_close(Context *c)
                 uint64_t t0 = ticks();
 
                 rec_close(c, pos);
-                ADD(tk_close, ticks() - t0);
+                stat_add(tk_close, ticks() - t0);
             } else {
                 if (!r->chk)
                     never_note(r->he, r->ctr, r->pack, opt_sig(c->o), 1);
                 rec_stop(c);
-                count(SAbandon, h[i].e - r->b);
+                count(ReplayEvent::Abandon, h[i].e - r->b);
             }
             return;
         }
     if (pp::hit_open_get(c->p, &b, &he, {}, {}, {}) && b == r->b)
         return; /* still in it */
     rec_stop(c);
-    count(SAbandon, 0);
+    count(ReplayEvent::Abandon, 0);
 }
 
 /* after the declaration cache: replay a region starting at tk[0], or record it; true if replayed */
@@ -3806,18 +3835,18 @@ bool replay_boundary(Context *c)
 
             any = true;
             nvar++;
-            count(STry, 0);
+            count(ReplayEvent::Try, 0);
             {
                 uint64_t t0 = ticks();
                 bool ok = validate(c, e);
 
-                ADD(tk_val, ticks() - t0);
+                stat_add(tk_val, ticks() - t0);
                 if (!ok)
                     continue;
             }
             if (dr_mode == 1 && !rel_ready(e)) [[unlikely]]
                 continue;
-            count(SHit, e->ntok);
+            count(ReplayEvent::Hit, e->ntok);
             std::atomic_fetch_add_explicit(&e->hits, 1,
                                            std::memory_order_relaxed);
             if (dr_mode == 2)
@@ -3832,35 +3861,35 @@ bool replay_boundary(Context *c)
                 uint64_t t0 = ticks();
 
                 apply(c, e, base);
-                ADD(tk_apply, ticks() - t0);
+                stat_add(tk_apply, ticks() - t0);
             }
             pp::hit_skip(c->p, 0);
             token_fetch_out_of_line(c, &c->tk[0]);
             return true;
         }
-        count(any ? SMiss : SNoent, 0);
+        count(any ? ReplayEvent::Miss : ReplayEvent::Noent, 0);
     } else {
         count(
-            SNoskip,
+            ReplayEvent::Noskip,
             0); /* (and not recorded: an enclosing header being recorded changes the parse,
 					   e.g. no lazy bodies from the header cache) */
         return false;
     }
     if (nvar >= DR_VARIANTS) {
-        count(SNever, 0);
+        count(ReplayEvent::Never, 0);
         return false;
     }
     if (std::atomic_load_explicit(&dr_mem, std::memory_order_relaxed) >=
         std::atomic_load_explicit(&dr_max, std::memory_order_relaxed)) {
         count(
-            SFull,
+            ReplayEvent::Full,
             0); /* (the entries' budget is spent: a recording could not publish) */
         return false;
     }
     {
-        int why = never_record(he, ctr, pack, opt_sig(c->o));
+        const ReplayEvent why = never_record(he, ctr, pack, opt_sig(c->o));
 
-        if (why) {
+        if (why != ReplayEvent::Open) {
             count(why, 0);
             return false;
         }
@@ -3875,78 +3904,18 @@ bool replay_boundary(Context *c)
 /* every schema field fits rd/wr: at most 8 bytes */
 static void schema_check()
 {
-    Fd f[24];
-    int n = 0, bad = 0;
-    Sym s = {.name = 0};
-    Tag t = {.nenum = 1};
-    Ctype y{};
-    Node x{};
+    const Sym s = {.name = 0};
+    const Tag t = {.nenum = 1};
+    const Ctype y{};
+    const Node x{};
+    const std::array<Schema, 6> schemas = {sym_schema(&s), tag_schema(&t),
+                                           field_schema(), ty_schema(&y),
+                                           attr_schema(),  node_schema(&x)};
 
-    for (int pass = 0; pass < 5; pass++) {
-        if (pass == 0) {
-            n = sym_fd(&s, f);
-        } else if (pass == 1) {
-            n = tag_fd(&t, f);
-        } else if (pass == 2) {
-            n = field_fd(f);
-        } else if (pass == 3) {
-            n = ty_fd(&y, f);
-        } else {
-            n = attr_fd(f);
-        }
-        for (const auto &entry : common::vspan(f, n))
-            bad |= entry.size > 8 || !entry.size;
-    }
-    n = node_fd(&x, f);
-    for (const auto &entry : common::vspan(f, n))
-        bad |= entry.size > 8 || !entry.size;
-    /* SYM_REFS, FIELD_REFS: sym_fd's and field_fd's non-value fields */
-    for (int pass = 0; pass < 3; pass++) {
-        Fd want[24];
-        int m = 0;
-
-        if (pass == 0) {
-            s.kind = AstSymbolKind::NamespaceTag;
-        } else {
-            s.kind = AstSymbolKind::Variable;
-        }
-        if (pass < 2) {
-            n = sym_fd(&s, f);
-        } else {
-            n = field_fd(f);
-        }
-#define X(fl, k)                                                               \
-    if (offsetof(cc::Sym, fl) != offsetof(cc::Sym, val) ||                     \
-        s.kind == cc::AstSymbolKind::NamespaceTag)                             \
-        want[m++] = FD(cc::Sym, fl, k);
-#define Y(fl, k) want[m++] = FD(cc::Field, fl, k);
-        if (pass < 2) {
-            SYM_REFS(X)
-        } else {
-            FIELD_REFS(Y)
-        }
-#undef X
-#undef Y
-        for (int i = 0, j = 0; i <= n; i++) {
-            if (i == n) {
-                bad |= j != m;
-                break;
-            }
-            if (f[static_cast<size_t>(i)].kind == KImm)
-                continue;
-            bad |= j >= m ||
-                   want[static_cast<size_t>(j)].off !=
-                       f[static_cast<size_t>(i)].off ||
-                   want[static_cast<size_t>(j)].size !=
-                       f[static_cast<size_t>(i)].size ||
-                   want[j].kind != f[i].kind;
-            j++;
-        }
-    }
-    if (bad) {
-        VBUG("vcc: VCC_DR: a schema field is wider than 8 bytes, or "
-             "SYM_REFS/FIELD_REFS out of sync (bug)");
-    }
+    for (const Schema &schema : schemas)
+        for (const auto &field : schema.range())
+            if (field.size > 8 || !field.size)
+                VBUG("vcc: VCC_DR: a schema field is wider than 8 bytes (bug)");
 }
 
 static void dr_env()
@@ -3996,7 +3965,7 @@ void replay_region_end(Context *c)
         return;
     if (r->open) {
         rec_stop(c);
-        count(SAbandon, 0);
+        count(ReplayEvent::Abandon, 0);
     }
     r->names.release(), r->world.release(), r->types.release(),
         r->function_types.release();
@@ -4028,12 +3997,18 @@ void replay_restored(Context *c)
         c->dr->chk = {};
         c->ptr_lo = 1;
         c->dr_on = 0;
-        count(SAbandon, 0);
+        count(ReplayEvent::Abandon, 0);
     }
 }
 
-#define M(x) ((double)std::atomic_load(&(x)) / 1e6)
-#define K(x) ((unsigned long long)std::atomic_load(&(x)))
+static unsigned long long stat_get(const std::atomic<uint64_t> &x)
+{
+    return x.load();
+}
+static double stat_millions(const std::atomic<uint64_t> &x)
+{
+    return static_cast<double>(x.load()) / 1e6;
+}
 
 void replay_statistics(char *buf, size_t n)
 {
@@ -4050,36 +4025,42 @@ void replay_statistics(char *buf, size_t n)
         "no valid variant %llu, no skip %llu,"
         " not recorded again %llu, first sight %llu, budget spent %llu",
         dr_mode == 1 ? "decl replay" : "decl replay (record only)",
-        K(st_n[SOpen]), K(st_n[SPub]), M(st_tok[SPub]), K(st_n[SNopub]),
-        M(st_tok[SNopub]), K(st_n[SAbandon]), K(st_ents),
-        static_cast<double>(K(st_bytes)) / (1 << 20), K(st_n[SNoent]),
-        K(st_n[STry]), dr_mode == 1 ? "replayed" : "valid", K(st_n[SHit]),
-        M(st_tok[SHit]), K(st_n[SMiss]), K(st_n[SNoskip]), K(st_n[SNever]),
-        K(st_n[SFirst]), K(st_n[SFull]));
+        stat_get(st_n[ReplayEvent::Open]), stat_get(st_n[ReplayEvent::Pub]),
+        stat_millions(st_tok[ReplayEvent::Pub]),
+        stat_get(st_n[ReplayEvent::Nopub]),
+        stat_millions(st_tok[ReplayEvent::Nopub]),
+        stat_get(st_n[ReplayEvent::Abandon]), stat_get(st_ents),
+        static_cast<double>(stat_get(st_bytes)) / (1 << 20),
+        stat_get(st_n[ReplayEvent::Noent]), stat_get(st_n[ReplayEvent::Try]),
+        dr_mode == 1 ? "replayed" : "valid", stat_get(st_n[ReplayEvent::Hit]),
+        stat_millions(st_tok[ReplayEvent::Hit]),
+        stat_get(st_n[ReplayEvent::Miss]), stat_get(st_n[ReplayEvent::Noskip]),
+        stat_get(st_n[ReplayEvent::Never]), stat_get(st_n[ReplayEvent::First]),
+        stat_get(st_n[ReplayEvent::Full]));
     if (k > 0 && static_cast<size_t>(k) + 96 < n)
         k += snprintf(buf + k, n - static_cast<size_t>(k),
                       "\n  tags known equal %llu; %llu tag contents, %.1f MB",
-                      K(st_known), K(tc_n),
-                      static_cast<double>(K(tc_bytes)) / (1 << 20));
+                      stat_get(st_known), stat_get(tc_n),
+                      static_cast<double>(stat_get(tc_bytes)) / (1 << 20));
     if (k > 0 && static_cast<size_t>(k) + 96 < n)
         k += snprintf(buf + k, n - static_cast<size_t>(k),
                       "\n  ms (24 MHz ticks, all threads): validate %.0f, "
                       "apply %.0f, publish %.0f, W %.0f",
-                      K(tk_val) / 24e3, K(tk_apply) / 24e3, K(tk_close) / 24e3,
-                      K(tk_w) / 24e3);
+                      stat_get(tk_val) / 24e3, stat_get(tk_apply) / 24e3,
+                      stat_get(tk_close) / 24e3, stat_get(tk_w) / 24e3);
     if (dr_check && dr_mode == 1 && k > 0 && static_cast<size_t>(k) + 64 < n)
         k += snprintf(buf + k, n - static_cast<size_t>(k),
                       "\n  drcheck: %llu regions compared, %llu mismatches",
-                      K(st_chk), K(st_chkbad));
+                      stat_get(st_chk), stat_get(st_chkbad));
     if (k > 0 && static_cast<size_t>(k) + 32 < n)
         k +=
             snprintf(buf + k, n - static_cast<size_t>(k), "\n  not published:");
-    for (int i = 0; i < FnCount && k > 0 && static_cast<size_t>(k) + 48 < n;
-         i++)
-        if (K(st_fail[i]))
+    for (uint32_t i = 0;
+         i < FnCount && k > 0 && static_cast<size_t>(k) + 48 < n; i++)
+        if (stat_get(st_fail[i]))
             k += snprintf(buf + k, n - static_cast<size_t>(k),
-                          " %s %llu (%.1f M)", fname[static_cast<size_t>(i)],
-                          K(st_fail[i]), M(st_failtok[i]));
+                          " %s %llu (%.1f M)", fname[i], stat_get(st_fail[i]),
+                          stat_millions(st_failtok[i]));
 }
 
 } // namespace cc

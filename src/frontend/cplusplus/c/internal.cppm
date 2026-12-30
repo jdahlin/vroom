@@ -228,7 +228,7 @@ struct Context : Unit {
         decl_depth; /* the last declarator's name, where, at which scope depth */
 
     /* tokens: tk[0] is the current one */
-    pp::Ptok tk[4];
+    common::IndexedTable<pp::Ptok, 4> tk;
     int ntk;
     PreviousToken previous;
     uint32_t
@@ -268,8 +268,9 @@ struct Context : Unit {
     /* tags declared in the outermost parameter list: a definition's body sees them */ /* parameter declarations being parsed: a new tag there is -Wvisibility */
     uint32_t uv_asg;
     /* the variable an '=' being parsed assigns */ /* if/loop/switch bodies being parsed */
-    uint32_t uv[64];
-    uint16_t uvc[64]; /* ... cnd at the declaration */ /* ... those variables */
+    common::IndexedTable<uint32_t, 64> uv;
+    common::IndexedTable<uint16_t, 64> uvc;
+    /* ... cnd at the declaration */ /* ... those variables */
     bool
         after_amp; /* the unary * being parsed is the operand of & (no -Wvoid-ptr-dereference) */
     /* the conversion being checked (diagnostics) */
@@ -285,8 +286,8 @@ struct Context : Unit {
     uint32_t
         ptr_lo; /* ptrc entries below are not used (1; a recorded region: its first type) */
 
-    uint32_t cplx
-        [AstTypeKindCount]; /* _Complex <kind>: its record type (0: not made yet) */
+    common::IndexedTable<uint32_t, AstTypeKindCount>
+        cplx; /* _Complex <kind>: its record type (0: not made yet) */
     diag::Span *
         span; /* per node: first and last token (start locations), 0: unknown */
     NodeParentheses *
@@ -301,11 +302,10 @@ struct Context : Unit {
     uint32_t ndops, capdops;
 
     /* scopes: identifier id -> innermost binding (sym index) */
-    uint32_t *odir[CC_DIRECTORY_COUNT], *tdir[CC_DIRECTORY_COUNT],
-        *ldir[CC_DIRECTORY_COUNT];
+    common::IndexedTable<uint32_t *, CC_DIRECTORY_COUNT> odir, tdir, ldir;
     uint32_t *sstack; /* syms bound in open scopes */
     uint32_t nsstack;
-    uint32_t smark[4096];
+    common::IndexedTable<uint32_t, 4096> smark;
     uint32_t depth;
 
     /* the function being parsed */
@@ -329,9 +329,9 @@ struct Context : Unit {
         rtq; /* clang's DiagRuntimeBehavior in a function: emitted at the body's end */
     bool has_depr_tag;
     uint32_t nnparam; /* parameters declared nonnull so far */
-    const char *next_k
-        [16]; /* cc_extension_is_enabled's cache: flag (a literal), whether it is on (this TU's options) */
-    bool next_v[16];
+    common::IndexedTable<const char *, 16>
+        next_k; /* cc_extension_is_enabled's cache: flag (a literal), whether it is on (this TU's options) */
+    common::IndexedTable<bool, 16> next_v;
     uint32_t next_n;
     const char *
         dms; /* the next record's diagnosed token, spelled, if a macro may hold it (set just before) */
@@ -350,8 +350,10 @@ struct Context : Unit {
     int in_tyname; /* parsing a type name (clang's DSC_type_specifier) */
     int undecl_ty; /* cc_declaration_specifiers_unknown_type_report: say clang's "use of undeclared identifier" (cc_compound_statement_item_parse's "size_t n = 1;") */
     bool has_pend;
-    uint32_t pack[64];   /* #pragma pack stack (bytes, 0: none) */
-    uint64_t packid[64]; /* labels (token.c cc_pragma_pack_parse) */
+    common::IndexedTable<uint32_t, 64>
+        pack; /* #pragma pack stack (bytes, 0: none) */
+    common::IndexedTable<uint64_t, 64>
+        packid; /* labels (token.c cc_pragma_pack_parse) */
     int npack;
     uint32_t visstk
         [16]; /* #pragma GCC visibility push: the visibilities (string + 1), innermost last */
@@ -375,8 +377,8 @@ struct Context : Unit {
     uint32_t
         id_ms_va_start; /* MSVC's __va_start intrinsic, which vadefs.h also declares */
     uint32_t id_int128_t, id_uint128_t, id_valist;
-    uint32_t
-        id_null[4]; /* _Nonnull _Nullable _Null_unspecified _Nullable_result */
+    common::IndexedTable<uint32_t, 4>
+        id_null; /* _Nonnull _Nullable _Null_unspecified _Nullable_result */
     uint32_t func_name_sym;
     uint32_t ndiag; /* diagnostics reported */
     struct DeclarationCacheState

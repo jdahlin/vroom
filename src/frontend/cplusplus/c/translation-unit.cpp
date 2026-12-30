@@ -152,7 +152,7 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
     c->function_type_index.reserve(1 << 11);
     /* index 0 of every table is "none" */
     c->nsym = c->nnode = c->types.ntag = c->nlabel = c->nattr = c->nstr = 1;
-    memset(c->cplx, 0, sizeof(c->cplx));
+    c->cplx = {};
     c->nlist = 1;
     /* basic types: index == kind */
     for (uint32_t i = 0; i < AstBasicTypeCount; i++) {

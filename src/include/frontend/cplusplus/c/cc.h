@@ -762,8 +762,9 @@ struct ParseOptions {
     int no_jump_tables; /* -fno-jump-tables: switches are compare trees */
     int no_builtin; /* -ffreestanding / -fno-builtin: abs() etc. are plain calls */
     int implicit_fn; /* implicit function declarations allowed (... implicit-function-declaration) */
-    uint64_t disabled_builtins[CcDisabledBuiltinWords]; /* -fno-builtin-NAME */
-    int c2y; /* C2y additions, with the C23 keyword set */
+    std::array<uint64_t, CcDisabledBuiltinWords>
+        disabled_builtins; /* -fno-builtin-NAME */
+    int c2y;               /* C2y additions, with the C23 keyword set */
     int strict_std; /* -std=cNN (not gnuNN): clang's GNU-only library functions are not known */
     int conv_warn; /* -Wno-error= (or -Wno-) of: 1 int-conversion, 2 incompatible-pointer-types,
 				   4 incompatible-function-pointer-types: a warning, not an error */

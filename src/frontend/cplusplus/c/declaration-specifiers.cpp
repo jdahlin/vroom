@@ -492,7 +492,7 @@ declaration_specifiers_tag_semicolon_recover(Context *c, AstTypeKind kind)
         .s = ";",
         .app =
             diag::ApplicabilityMaybe}; /* (a guess: often two names in a row) */
-    pp::Ptok *t = c->tk;
+    pp::Ptok *t = c->tk.data();
 
     report(c, "error", e, {},
            common::vspan(&fx, !(c->previous.flags & pp::PpTokenFlagFromMacro)),

@@ -10,8 +10,6 @@
   "src/diag/record.cpp": 10,
   "src/diag/report.cpp": 7,
   "src/diag/warning-state.cpp": 9,
-  "src/frontend/cplusplus/c/format-check.cpp": 1,
-  "src/frontend/cplusplus/c/report.cpp": 9,
   "src/frontend/rust/lints.cpp": 1,
   "src/frontend/rust/unit.cpp": 1,
   "src/include/common/buffer.h": 2,
@@ -45,7 +43,6 @@
  "cppcoreguidelines-pro-type-member-init": {
   "src/bin/vtest/macho-run.cpp": 3,
   "src/codegen/codegen-internal.h": 3,
-  "src/frontend/cplusplus/c/context.h": 1,
   "src/frontend/cplusplus/lexer/source-files.cpp": 2
  },
  "cppcoreguidelines-pro-type-reinterpret-cast": {

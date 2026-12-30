@@ -1265,7 +1265,7 @@ void uninitialized_check(Context *c, uint32_t body, uint32_t first_label)
     seen.resize(nl);
     w->lab = labels.data(), w->first = first_label, w->nlab = nl;
     w->seen = seen.data();
-    for (auto entry : common::vspan(c->uv, c->nuv))
+    for (auto entry : common::vspan(c->uv.data(), c->nuv))
         uninitialized_variable_add(w, entry);
     if (!w->nv && !(c->uv_any & 2))
         return;

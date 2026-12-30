@@ -196,7 +196,7 @@ static void lazy_body_parse(Context *c, uint32_t i)
     Declarator d{};
 
     function->done = 1;
-    memcpy(tk.data(), c->tk, sizeof(tk));
+    memcpy(tk.data(), c->tk.data(), sizeof(tk));
     memset(&d, 0, sizeof(d));
     d.name = function->name, d.loc = function->loc, d.psyms = function->psyms,
     d.npsyms = function->npsyms;
@@ -237,7 +237,7 @@ static void lazy_body_parse(Context *c, uint32_t i)
     c->npack = npack;
     c->pack[0] = pack0, c->packid[0] = packid0;
     c->fp_state = fp_state0;
-    memcpy(c->tk, tk.data(), sizeof(tk));
+    memcpy(c->tk.data(), tk.data(), sizeof(tk));
     c->ntk = ntk;
     c->previous.loc = prevloc;
     c->previous.flags = prevflags;

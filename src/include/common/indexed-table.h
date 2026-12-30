@@ -54,7 +54,15 @@ template <class T, size_t N> struct IndexedTable {
     {
         return items[static_cast<size_t>(i)];
     }
+    template <class I> constexpr T &operator[](I i)
+    {
+        return items[static_cast<size_t>(i)];
+    }
     constexpr const T *data() const
+    {
+        return items.data();
+    }
+    constexpr T *data()
     {
         return items.data();
     }
@@ -62,11 +70,19 @@ template <class T, size_t N> struct IndexedTable {
     {
         return N;
     }
-    constexpr const T *begin() const
+    constexpr auto begin() const
     {
         return items.begin();
     }
-    constexpr const T *end() const
+    constexpr auto end() const
+    {
+        return items.end();
+    }
+    constexpr auto begin()
+    {
+        return items.begin();
+    }
+    constexpr auto end()
     {
         return items.end();
     }

@@ -54,7 +54,7 @@ void diag(Context *c, uint32_t loc, const char *what, const char *fmt,
 /* -Winvalid-pp-token for the unknown tokens read ahead (they always end in an error: here, not per token) */
 static void report_unknown_tokens(Context *c)
 {
-    for (const auto &entry : common::vspan(c->tk, c->ntk)) {
+    for (const auto &entry : common::vspan(c->tk.data(), c->ntk)) {
         const pp::Ptok *t = &entry;
 
         if (t->kind == lex::LexTokenUnknown &&
@@ -69,7 +69,7 @@ VFORMAT(3, 4)
 void report_error(Context *c, uint32_t loc, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
-    va_list ap;
+    va_list ap{};
 
     report_unknown_tokens(c);
     report_error_limit(c);
@@ -83,7 +83,7 @@ VFORMAT(3, 4)
 VNORETURN void report_fatal(Context *c, uint32_t loc, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
-    va_list ap;
+    va_list ap{};
 
     report_unknown_tokens(c);
     report_error_limit(c);
@@ -155,7 +155,7 @@ void report(Context *c, const char *what, uint32_t loc, diag::Spans r,
     int lv = what[0] == 'e'   ? diag::LevelError
              : what[0] == 'w' ? diag::LevelWarning
                               : diag::LevelNote;
-    va_list ap;
+    va_list ap{};
 
     if (lv == diag::LevelError)
         report_unknown_tokens(c), report_error_limit(c), c->errors++;
@@ -170,7 +170,7 @@ VFORMAT(3, 4)
 void report_note(Context *c, uint32_t loc, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
-    va_list ap;
+    va_list ap{};
 
     va_start(ap, fmt);
     diag::record_emit(pp::diagnostics(c->p),
@@ -220,7 +220,7 @@ bool report_warning(Context *c, const char *flag, bool on,
 {
     diag::report_site_pc = port::return_address();
     int lv = diag::warning_level(pp::diagnostics(c->p), flag, on, groups, loc);
-    va_list ap;
+    va_list ap{};
 
     if (lv < 0) {
         c->dms = {};
@@ -241,7 +241,7 @@ void report_flag_error(Context *c, const char *flag, diag::WarningGroups groups,
                        uint32_t loc, diag::Spans r, const char *fmt, ...)
 {
     int lv = diag::error_level(pp::diagnostics(c->p), flag, groups, loc);
-    va_list ap;
+    va_list ap{};
 
     if (lv < 0) {
         c->dms = {};
@@ -268,7 +268,7 @@ diag::Record *report_warning_begin(Context *c, const char *flag, bool on,
                                    const char *fmt, ...)
 {
     int lv = diag::warning_level(pp::diagnostics(c->p), flag, on, groups, loc);
-    va_list ap;
+    va_list ap{};
 
     if (lv < 0) {
         c->dms = {};
@@ -355,7 +355,7 @@ void report_extension(Context *c, const char *flag, diag::WarningGroups groups,
                       uint32_t loc, const char *fmt, ...)
 {
     int lv = 0;
-    va_list ap;
+    va_list ap{};
 
     diag::report_site_pc = port::return_address();
     if (!extension_is_enabled(c, flag, groups) ||
@@ -384,7 +384,7 @@ void report_runtime_defer(Context *c, const char *flag,
                           diag::Spans r, std::string_view macro_token,
                           const char *fmt, ...)
 {
-    va_list ap;
+    va_list ap{};
     int lv = 0;
 
     diag::report_site_pc = port::return_address();

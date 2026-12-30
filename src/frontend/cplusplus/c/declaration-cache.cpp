@@ -511,7 +511,7 @@ static void snapshot_restore(Context *c, const Snapshot *s, uint32_t base)
     memcpy(c->bail, keep.bail, sizeof(c->bail));
     c->rec =
         keep.rec; /* (the snapshot's points into the recording TU's stack, maybe another thread's) */
-    memcpy(c->tk, keep.tk, sizeof(c->tk));
+    memcpy(c->tk.data(), keep.tk.data(), sizeof(c->tk));
     c->ntk = keep.ntk;
     c->types.ty = keep.types.ty, c->types.params = keep.types.params,
     c->types.tags = keep.types.tags, c->syms = keep.syms;

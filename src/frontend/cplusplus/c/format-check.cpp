@@ -273,7 +273,7 @@ static bool format_check_report(FormatCheckState *x, const char *flag,
                                 const char *fmt, ...)
 {
     std::array<char, 512> buf;
-    va_list ap;
+    va_list ap{};
 
     va_start(ap, fmt);
     vsnprintf(buf.data(), sizeof(buf), fmt, ap);

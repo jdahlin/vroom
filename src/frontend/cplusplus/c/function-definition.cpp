@@ -172,8 +172,8 @@ void function_definition_parse(Context *c, uint32_t s, const Declarator *d)
             report_error(c, lb->loc, "use of undeclared label '%.*s'",
                          identifier_length(lb->name),
                          identifier_string(lb->name));
-        if (!lb->local && scope_get(c->ldir, lb->name) == l)
-            *scope_slot(c, c->ldir, lb->name) = 0;
+        if (!lb->local && scope_get(c->ldir.data(), lb->name) == l)
+            *scope_slot(c, c->ldir.data(), lb->name) = 0;
     }
     if (c->o->instrument && !naked &&
         !(c->syms[s].flags &
