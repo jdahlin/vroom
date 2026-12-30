@@ -164,7 +164,8 @@ registers; D3 changes that and measures run time and compile time.
     another register, then the value's spill slot, when the old one stops
     holding the value; constants and memory records keep theirs.  Both
     lowerings build them with `-g` (`V->debug_locations`); nothing writes
-    them yet.  Cost: O(variables) per point, only with `-g`; not measured.
+    them yet.  Cost, only with `-g`: per point the locations the walk wrote and
+    the variables they move; O(variables + registers) per block.
     Test: `vir-alloc/debug-locations.vir` (viralloc prints `; dbg` runs).
     Verified: C suites at -O1/-O2/-O3 with `-g -fvir-passes=verify
     -fvir-check`, vcc-x86 with `-g`, the vcc suite under ASan with `-g`.

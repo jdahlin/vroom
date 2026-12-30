@@ -70,6 +70,20 @@ Template:
 
 ## Entries
 
+### 2026-12-30 A pure function's call is deleted though it makes the result object: Windows' ABI
+- **Symptom**: `cxx/run/pure-function-objects-in-memory` returned 1 on arm64 Windows at `-O1`: the object a function declared
+  `pure` returns was never made.  On x64 Windows the same for a member function.
+- **Reduced**: `test/asm-shape/arm64-windows-pure-calls-in-memory.cpp` and `x64-windows-`; found by the `windows-arm64` job, whose sample of `cxx/run`
+  had not had the program before.
+- **Root cause**: the fix of 2026-12-29 finds a result in memory by the signature's sret group.  Where Microsoft's ABI passes
+  the result's address as an ordinary parameter (a member function's; on arm64 also a class's that no register returns), the front
+  end lowers it as one, and VIR sees a pure call of pointers.
+- **Why nothing caught it**: the asm-shape test of the first fix is for x86-64 Linux, and the Windows jobs run a sample.
+- **Fix and test**: by Microsoft's ABI a function that returns a class gets neither flag from the front end.  The
+  tests lose their calls without it.
+- **Class**: as 2026-12-29's.
+- **Structure**: a parameter that is the result's address says so in the signature, whatever register it is in.
+
 ### 2026-12-29 A vector loop that carries its counter starts each trip from the wrong round
 - **Symptom**: `d[i] = before; before = i;` stored 3 where 7 belongs, once every eight elements.  `-O2` and up, every target
   whose loops hold two vectors a trip.

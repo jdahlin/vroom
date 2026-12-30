@@ -155,8 +155,9 @@ inline bool process_wait(ChildProcess *child, int milliseconds, ChildExit *how)
     child->process = nullptr;
     how->code = static_cast<int>(code);
     how->signal = 0;
-    if (code >=
-        0xC0000000u) { /* an exception ended it: the closest thing to a signal */
+    /* an NTSTATUS error: an exception ended it, the closest thing to a signal
+       (codes above are small negative exit statuses) */
+    if (code >= 0xC0000000u && code < 0xD0000000u) {
         how->code = 0;
         how->signal = static_cast<int>(code & 0xff);
     }

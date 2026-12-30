@@ -3122,8 +3122,12 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
     if (asked.used && entity.is_defined())
         back_end.keep(made);
     /* ([abi:non-trivial-parameters]: such a parameter is the caller's object,
-       which the function may change) */
-    if (auto f = entity.as_function(); f && has_parameter_of_caller(*f)) {
+       which the function may change.  By Microsoft's ABI the object a class is
+       returned in may be a parameter too (AbiSignature::result_is_parameter),
+       which nothing tells from another in VIR) */
+    if (auto f = entity.as_function();
+        f && (has_parameter_of_caller(*f) ||
+              (context.microsoft_layout() && f->return_type().as_class()))) {
         asked.pure = false;
         asked.const_ = false;
     }

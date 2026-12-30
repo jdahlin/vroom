@@ -12,9 +12,9 @@
  * has one location for as long as the record holds.  Runs end at their block's end; the
  * writer (D5d) joins runs that continue in the next block of the layout.
  *
- * Cost: per point, a comparison of the state with the last point's (O(locations)); only when
- * a location changed, a look at each variable whose value is a value, and a scan of the registers for
- * one whose value left its location.  Only with -g.
+ * Cost: per block, a look at each variable and each register; per point, only the locations
+ * the walk wrote since the last one, and of the variables those whose value left or came to
+ * one of them (kept in a list per value).  Only with -g.
  */
 #include <algorithm>
 #include <utility>
@@ -38,7 +38,8 @@ struct VariableState {
     uint32_t start;  /* the open run's first point; DEBUG_NO_RECORD none open */
     uint32_t number;
     vir::DebugLocation kind;
-    bool listed; /* in Tracker::moving */
+    /* the other variables with this one's value (Tracker::holders), DEBUG_NO_RECORD the end */
+    uint32_t next, previous;
 };
 
 struct Tracker {
@@ -50,13 +51,9 @@ struct Tracker {
         *entry{}; /* per block, per variable: the current record at its entry */
     VariableState *state{};
     uint32_t block{}, next_record{};
-    uint32_t *
-        previous{}; /* the state at the last point, and the locations that changed since */
-    uint32_t *changed{};
-    uint32_t location_count{};
-    uint32_t *
-        moving{}; /* the variables whose value is a value (constants and memory never move) */
-    uint32_t moving_count{};
+    /* per value, the first variable whose record it is (constants and memory never move,
+       and are in no list) */
+    uint32_t *holders{};
     common::vector<vir::DebugRun> runs;
 };
 
@@ -196,15 +193,76 @@ uint32_t debug_state_value(const Tracker *t, const VariableState &s)
     return 0;
 }
 
-/* variable v's value can move: list it for debug_point's look at each point */
-void debug_moving_note(Tracker *t, uint32_t v)
+/* variable v into the list of its record's value, when that is one that can move */
+void debug_holder_add(Tracker *t, uint32_t v)
 {
     VariableState &s = t->state[v];
 
-    if (!s.listed && s.record < DEBUG_CONFLICT && debug_state_value(t, s)) {
-        s.listed = true;
-        t->moving[t->moving_count++] = v;
+    if (s.record >= DEBUG_CONFLICT)
+        return;
+    uint32_t value = debug_state_value(t, s);
+
+    if (!value)
+        return;
+    s.previous = DEBUG_NO_RECORD;
+    s.next = t->holders[value];
+    if (s.next != DEBUG_NO_RECORD)
+        t->state[s.next].previous = v;
+    t->holders[value] = v;
+}
+
+void debug_holder_remove(Tracker *t, uint32_t v)
+{
+    const VariableState &s = t->state[v];
+
+    if (s.record >= DEBUG_CONFLICT)
+        return;
+    uint32_t value = debug_state_value(t, s);
+
+    if (!value)
+        return;
+    if (s.next != DEBUG_NO_RECORD)
+        t->state[s.next].previous = s.previous;
+    if (s.previous != DEBUG_NO_RECORD)
+        t->state[s.previous].next = s.next;
+    else
+        t->holders[value] = s.next;
+}
+
+/* opens a run for variable v, whose record is a constant or memory, at point */
+void debug_run_open_fixed(Tracker *t, uint32_t v, uint32_t point)
+{
+    VariableState &s = t->state[v];
+    const vir::DebugValue &d = t->function->debug_values[s.record];
+
+    s.kind = vir::DebugLocation::Constant;
+    s.number = d.value;
+    if (!d.value) {
+        if (d.constant.op == vir::Op::Nop)
+            return;
+        if (d.constant.flags & vir::VIR_DEBUG_VALUE_MEMORY) {
+            s.kind = vir::DebugLocation::Frame;
+            s.number = d.constant.a;
+        }
     }
+    s.start = point;
+}
+
+/* opens a run in the value's spill slot, if it is there.  (The slot where it holds the value
+   comes first: a reload's register may never be loaded, when its reader reads the slot itself) */
+bool debug_run_open_slot(Tracker *t, uint32_t v, uint32_t value, uint32_t point,
+                         const uint32_t *state)
+{
+    VariableState &s = t->state[v];
+    uint32_t slot = t->out->slot[value];
+
+    if (slot == vir::BLOCK_NONE ||
+        state[DEBUG_LOCATION_COUNT_REGISTERS + slot] != value)
+        return false;
+    s.kind = vir::DebugLocation::Spill;
+    s.number = slot;
+    s.start = point;
+    return true;
 }
 
 /* opens a run for variable v at point where its value is, if anywhere */
@@ -212,43 +270,17 @@ void debug_run_open(Tracker *t, uint32_t v, uint32_t point,
                     const uint32_t *state)
 {
     VariableState &s = t->state[v];
-    const vir::Function *f = t->function;
 
     if (s.record >= DEBUG_CONFLICT)
         return;
-    const vir::DebugValue &d = f->debug_values[s.record];
-    uint32_t value = d.value;
+    uint32_t value = debug_state_value(t, s);
 
-    if (value && value < f->constant_count) {
-        s.kind = vir::DebugLocation::Constant;
-        s.number = value;
-        s.start = point;
-        return;
-    }
     if (!value) {
-        if (d.constant.op == vir::Op::Nop)
-            return;
-        if (d.constant.flags & vir::VIR_DEBUG_VALUE_MEMORY) {
-            s.kind = vir::DebugLocation::Frame;
-            s.number = d.constant.a;
-        } else {
-            s.kind = vir::DebugLocation::Constant;
-            s.number = 0;
-        }
-        s.start = point;
+        debug_run_open_fixed(t, v, point);
         return;
     }
-    /* (the slot where it holds the value: a reload's register may never be loaded, when its
-       reader reads the slot itself) */
-    uint32_t slot = t->out->slot[value];
-
-    if (slot != vir::BLOCK_NONE &&
-        state[DEBUG_LOCATION_COUNT_REGISTERS + slot] == value) {
-        s.kind = vir::DebugLocation::Spill;
-        s.number = slot;
-        s.start = point;
+    if (debug_run_open_slot(t, v, value, point, state))
         return;
-    }
     for (uint32_t r = 0; r < DEBUG_LOCATION_COUNT_REGISTERS; r++)
         if (state[r] == value) {
             s.kind = vir::DebugLocation::Register;
@@ -258,60 +290,99 @@ void debug_run_open(Tracker *t, uint32_t v, uint32_t point,
         }
 }
 
-/* variable v's location still holds its value at this point */
-bool debug_location_holds(const Tracker *t, const VariableState &s,
-                          const uint32_t *state)
-{
-    uint32_t value = debug_state_value(t, s);
-
-    if (!value || s.kind == vir::DebugLocation::Constant ||
-        s.kind == vir::DebugLocation::Frame)
-        return true;
-    if (s.kind == vir::DebugLocation::Register)
-        return state[s.number] == value;
-    return state[DEBUG_LOCATION_COUNT_REGISTERS + s.number] == value;
-}
-
 void debug_block_begin(Tracker *t, uint32_t b, uint32_t point,
                        const uint32_t *state)
 {
     const uint32_t *en = t->entry + static_cast<size_t>(b) * t->variable_count;
 
+    for (uint32_t v = 0; v < t->variable_count; v++)
+        debug_holder_remove(t, v);
     t->block = b;
-    t->moving_count = 0;
-    std::copy_n(state, t->location_count, t->previous);
     t->next_record =
         debug_record_first(t->function, t->function->blocks[b].first);
     for (uint32_t v = 0; v < t->variable_count; v++) {
-        t->state[v] = VariableState{.record = en[v],
-                                    .start = DEBUG_NO_RECORD,
-                                    .number = 0,
-                                    .kind = vir::DebugLocation::Register,
-                                    .listed = false};
-        if (en[v] == DEBUG_CONFLICT)
-            t->state[v].record = DEBUG_NO_RECORD;
-        debug_run_open(t, v, point, state);
-        debug_moving_note(t, v);
+        VariableState &s = t->state[v];
+
+        s = VariableState{.record = en[v],
+                          .start = DEBUG_NO_RECORD,
+                          .number = 0,
+                          .kind = vir::DebugLocation::Register,
+                          .next = DEBUG_NO_RECORD,
+                          .previous = DEBUG_NO_RECORD};
+        if (en[v] >= DEBUG_CONFLICT) {
+            s.record = DEBUG_NO_RECORD;
+            continue;
+        }
+        uint32_t value = debug_state_value(t, s);
+
+        if (value)
+            debug_run_open_slot(t, v, value, point, state);
+        else
+            debug_run_open_fixed(t, v, point);
+        debug_holder_add(t, v);
+    }
+    /* the variables in no slot, each in the first register with its value */
+    for (uint32_t r = 0; r < DEBUG_LOCATION_COUNT_REGISTERS; r++) {
+        if (!state[r])
+            continue;
+        for (uint32_t v = t->holders[state[r]]; v != DEBUG_NO_RECORD;
+             v = t->state[v].next) {
+            VariableState &s = t->state[v];
+
+            if (s.start != DEBUG_NO_RECORD)
+                continue;
+            s.kind = vir::DebugLocation::Register;
+            s.number = r;
+            s.start = point;
+        }
     }
 }
 
+/* location l, which held value `before`, was written: a variable there moves to another place
+   with its value, if any, and one without a place whose value came gets one */
+void debug_location_written(Tracker *t, uint32_t l, uint32_t before,
+                            uint32_t point, const uint32_t *state)
+{
+    uint32_t now = state[l], number = l;
+    vir::DebugLocation kind = vir::DebugLocation::Register;
+
+    if (now == before)
+        return;
+    if (l >= DEBUG_LOCATION_COUNT_REGISTERS) {
+        kind = vir::DebugLocation::Spill;
+        number = l - DEBUG_LOCATION_COUNT_REGISTERS;
+    }
+    if (before)
+        for (uint32_t v = t->holders[before]; v != DEBUG_NO_RECORD;
+             v = t->state[v].next) {
+            const VariableState &s = t->state[v];
+
+            if (s.start == DEBUG_NO_RECORD || s.kind != kind ||
+                s.number != number)
+                continue;
+            debug_run_close(t, v, point);
+            debug_run_open(t, v, point, state);
+        }
+    if (now)
+        for (uint32_t v = t->holders[now]; v != DEBUG_NO_RECORD;
+             v = t->state[v].next)
+            if (t->state[v].start == DEBUG_NO_RECORD)
+                debug_run_open(t, v, point, state);
+}
+
 void debug_point(void *context, uint32_t b, uint32_t insn, vir::ObservePoint k,
-                 const uint32_t *state)
+                 const uint32_t *state,
+                 common::VspanRange<const vir::AllocWrite> writes)
 {
     auto *t = static_cast<Tracker *>(context);
     const vir::Function *f = t->function;
     const vir::Block &blk = f->blocks[b];
     uint32_t point = insn << 2 | std::to_underlying(k);
 
-    uint32_t changed = 0;
-
-    if (t->block != b)
+    if (t->block != b) {
         debug_block_begin(t, b, point, state);
-    for (uint32_t l = 0; l < t->location_count; l++)
-        if (state[l] != t->previous[l]) {
-            t->previous[l] = state[l];
-            t->changed[changed++] = l;
-        }
+        writes = {};
+    }
     if (k == vir::ObservePoint::BeforeEdits)
         for (; t->next_record < f->debug_value_count &&
                f->debug_values[t->next_record].before == insn;
@@ -320,37 +391,13 @@ void debug_point(void *context, uint32_t b, uint32_t insn, vir::ObservePoint k,
                 t, f->debug_values[t->next_record].variable);
 
             debug_run_close(t, v, point);
+            debug_holder_remove(t, v);
             t->state[v].record = t->next_record;
             debug_run_open(t, v, point, state);
-            debug_moving_note(t, v);
+            debug_holder_add(t, v);
         }
-    /* nothing moved: every location still holds what it held (only a change can end a run,
-       or put a value without one somewhere) */
-    for (uint32_t m = 0; changed && m < t->moving_count; m++) {
-        uint32_t v = t->moving[m];
-        VariableState &s = t->state[v];
-
-        if (s.record >= DEBUG_CONFLICT || !debug_state_value(t, s)) {
-            s.listed =
-                false; /* a later record made it a constant: off the list */
-            t->moving[m--] = t->moving[--t->moving_count];
-            continue;
-        }
-        if (s.start != DEBUG_NO_RECORD) {
-            if (debug_location_holds(t, s, state))
-                continue;
-            debug_run_close(t, v, point);
-            debug_run_open(t, v, point, state);
-            continue;
-        }
-        uint32_t value = debug_state_value(t, s);
-
-        for (uint32_t j = 0; value && j < changed; j++)
-            if (state[t->changed[j]] == value) {
-                debug_run_open(t, v, point, state);
-                break;
-            }
-    }
+    for (const vir::AllocWrite &w : writes)
+        debug_location_written(t, w.location, w.before, point, state);
     if (k == vir::ObservePoint::After &&
         insn + 1 == blk.first + blk.insn_count) {
         for (uint32_t v = 0; v < t->variable_count; v++)
@@ -386,12 +433,10 @@ void debug_locations_build(vir::Function *f, const vir::TargetRegisters *regs,
     }
     t.state = static_cast<VariableState *>(
         debug_allocate(t.variable_count * sizeof(VariableState)));
-    t.location_count = DEBUG_LOCATION_COUNT_REGISTERS + out->spill_count;
-    t.previous =
-        static_cast<uint32_t *>(debug_allocate(t.location_count * 4ull));
-    t.changed =
-        static_cast<uint32_t *>(debug_allocate(t.location_count * 4ull));
-    t.moving = static_cast<uint32_t *>(debug_allocate(t.variable_count * 4ull));
+    for (auto &s : common::vspan(t.state, t.variable_count))
+        s.record = DEBUG_NO_RECORD;
+    t.holders = static_cast<uint32_t *>(debug_allocate(f->insn_count * 4ull));
+    std::fill_n(t.holders, f->insn_count, DEBUG_NO_RECORD);
     debug_entries_compute(&t);
     vir::AllocObserver observer = {.point = debug_point, .context = &t};
 
@@ -407,9 +452,7 @@ void debug_locations_build(vir::Function *f, const vir::TargetRegisters *regs,
     free(t.symbols);
     free(t.state);
     free(t.entry);
-    free(t.previous);
-    free(t.changed);
-    free(t.moving);
+    free(t.holders);
 }
 
 void debug_locations_free(vir::DebugLocations *d)
