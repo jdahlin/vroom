@@ -454,6 +454,9 @@ class DeclarationRules
         bool decltype_auto = false;
     };
     Checked decl_specifier(SyntaxElement specifier, SpecifiersSoFar &seq);
+    bool plain_specifiers(SyntaxRef written,
+                          Optional<DeclSpecifiers &> specifiers,
+                          const SpecifiersPlace &place, Analysed<Type> &result);
     static void take_made_type(AttributeEffects &effects, SpecifiersSoFar &seq);
     Checked type_attributes(SyntaxElement specifier, SpecifiersSoFar &seq);
     Checked gnu_attributes(SyntaxElement specifier, SpecifiersSoFar &seq);

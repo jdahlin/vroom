@@ -174,6 +174,67 @@ static void declaration_specifier(Context &context, SyntaxElement specifier,
     }
 }
 
+/* OPTIMIZATION: [dcl.spec]/1 of the sequences the parser found plain, most of
+   a program's: a type and cv-qualifiers, for which none of the rest of
+   decl_specifier_seq has anything to do.  False: a combination of keywords that
+   it is to report */
+bool DeclarationRules::plain_specifiers(SyntaxRef written,
+                                        Optional<DeclSpecifiers &> specifiers,
+                                        const SpecifiersPlace &place,
+                                        Analysed<Type> &result)
+{
+    CvQualifiers cv;
+    SimpleTypeKeywords keywords;
+    SyntaxElement name;
+    for (SyntaxElement specifier : syntax::decl_specifiers(written)) {
+        if (specifier.is_identifier()) {
+            name = specifier;
+            continue;
+        }
+        StandardKeyword keyword = specifier.keyword();
+        if (keyword == StandardKeyword::Const)
+            cv.const_ = true;
+        else if (keyword == StandardKeyword::Volatile)
+            cv.volatile_ = true;
+        else if (*keywords.repeated(keyword) || !keywords.add(keyword))
+            return false;
+    }
+    AliasAlignment alias;
+    Type type = Type::placeholder();
+    if (name) {
+        if (!keywords.none())
+            return false;
+        bool deduces = specifiers && specifiers->class_template_allowed &&
+                       !specifiers->typedef_ && !specifiers->friend_;
+        auto named = type_name(name, alias, deduces, true);
+        if (!named) {
+            result = named;
+            return true;
+        }
+        type = *named;
+        if (type.as_deduced_class() && specifiers)
+            specifiers->placeholder = name;
+        /* [dcl.ref]/1: the cv-qualifiers of a reference are ignored */
+        if (!type.as_reference())
+            type = context.qualified(type, cv);
+    } else {
+        auto of = keywords.type();
+        if (!of)
+            return false;
+        type = Type::fundamental(*of).qualified(cv);
+    }
+    if (alias)
+        context.aligned_names++;
+    if (specifiers) {
+        specifiers->written = SyntaxElement(written);
+        specifiers->alias = alias;
+    }
+    if (place.alias)
+        *place.alias = alias;
+    result = type;
+    return true;
+}
+
 /* [dcl.spec]/1; [ext:gnu_vector_size]: a vector attribute among the
    specifiers is of the type they name (the cv-qualifiers the vector's) */
 Analysed<Type>
@@ -181,6 +242,12 @@ DeclarationRules::decl_specifier_seq(SyntaxRef written, bool declarators,
                                      Optional<DeclSpecifiers &> specifiers,
                                      SpecifiersPlace place)
 {
+    if (written.has(SyntaxFact::Plain) &&
+        !(specifiers && specifiers->attributes)) {
+        Analysed<Type> type = Type::placeholder();
+        if (plain_specifiers(written, specifiers, place, type))
+            return type;
+    }
     SpecifiersSoFar seq{.written = written,
                         .declarators = declarators,
                         .specifiers = specifiers,

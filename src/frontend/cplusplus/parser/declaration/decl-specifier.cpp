@@ -686,17 +686,24 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
        ([dcl.fct.spec]/4) */
     bool explicit_seen = false;
     uint64_t dependent_before = names.dependent_found;
+    /* the tokens that SyntaxFact::Plain allows, and whether const
+       and volatile are among them */
+    size_t plain = 0;
+    bool has_const = false, has_volatile = false;
     for (;;) {
+        /* OPTIMIZATION: a name begins none of the attributes and extensions
+           that the first tests are for */
+        bool at_name = peek().kind == TokenKind::Identifier;
         /* [ext.gnu] GCC manual 6.39: "An attribute specifier list may
            appear immediately before a declarator ... and among the
            declaration specifiers"; not a specifier of its own */
-        if (at_gnu_attribute()) {
+        if (!at_name && at_gnu_attribute()) {
             gnu_attribute_specifier();
             if (failed())
                 return 0;
             continue;
         }
-        if ((position != first || facts.leading_attributes) &&
+        if (!at_name && (position != first || facts.leading_attributes) &&
             !facts.has_defining_type_specifier &&
             at_ignored_attributes_before_name()) {
             attribute_specifier_seq(true);
@@ -713,7 +720,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
              accept(ExtensionKeyword::Nullability)))
             continue;
         /* [ext:clang_ptrauth_qualifier] */
-        if (at_ptrauth_qualifier()) {
+        if (!at_name && at_ptrauth_qualifier()) {
             clang_ptrauth_qualifier();
             if (failed())
                 return 0;
@@ -801,8 +808,13 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             }
         } else if (k == StandardKeyword::Const ||
                    k == StandardKeyword::Volatile) {
+            bool &seen = k == StandardKeyword::Const ? has_const : has_volatile;
+            if (!seen)
+                plain++;
+            seen = true;
             add_token();
         } else if (is_simple_type_keyword(k)) {
+            plain++;
             bool alone = !facts.has_defining_type_specifier &&
                          (k == StandardKeyword::Signed ||
                           k == StandardKeyword::Unsigned);
@@ -1022,6 +1034,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                     return 0;
                 facts.type_region = last_type_region;
                 facts.has_defining_type_specifier = true;
+                if (c == NameClass::Type && position == specifier + 1)
+                    plain++;
             } else if (c == NameClass::Unknown && unknown_names_are_types &&
                        !at(PreprocessingOpOrPunc::Less, length) &&
                        !at(PreprocessingOpOrPunc::ColonColon, length)) {
@@ -1216,7 +1230,10 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
         kind = SyntaxKind::DefiningTypeSpecifierSeq;
     if (facts.type_specifier_seq)
         kind = SyntaxKind::TypeSpecifierSeq;
-    facts.node = finish_node(kind, mark, first);
+    bool all_plain =
+        facts.has_defining_type_specifier && plain == pending.size() - mark;
+    facts.node = finish_node(kind, mark, first,
+                             SyntaxFacts().with(SyntaxFact::Plain, all_plain));
     return facts.node;
 }
 

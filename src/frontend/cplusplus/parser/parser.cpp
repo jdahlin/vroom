@@ -442,6 +442,21 @@ NodeIndex Parser::beyond_this_step(const char *where)
     return expected("grammar of a later step", "");
 }
 
+SyntaxFacts Parser::plain_since(size_t mark)
+{
+    size_t count = pending.size() - mark;
+    bool plain = count == 1 || count == 2;
+    for (size_t i = mark; i < pending.size() && plain; i++) {
+        SyntaxChild child = pending[i];
+        if (child.is_token())
+            plain = i != mark && tokens[TokenIndex{child.index()}].kind ==
+                                     TokenKind::Identifier;
+        else
+            plain = tree[child.node()].facts.has(SyntaxFact::Plain);
+    }
+    return SyntaxFacts().with(SyntaxFact::Plain, plain);
+}
+
 NodeIndex Parser::finish_node(SyntaxKind kind, size_t mark,
                               TokenIndex first_token, SyntaxFacts facts)
 {

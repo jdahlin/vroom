@@ -1148,6 +1148,15 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
                                Optional<AttributeEffects &> declared,
                                Optional<AttributeEffects &> parameter)
 {
+    /* OPTIMIZATION: `*` alone, of a type that any pointer may point to */
+    if (written.has(SyntaxFact::Plain) &&
+        (operand.as_pointer() || operand.as_class() ||
+         (operand.fundamental_type() != FundamentalType::None &&
+          !operand.is_externref()))) {
+        if (parameter)
+            parameter->nonnull_pointer = false;
+        return context.pointer_to(operand);
+    }
     /* [dcl.ptr]/1, [dcl.ref]/1: "The optional attribute-specifier-seq
        appertains to the pointer and not to the object pointed to" */
     AttributeEffects of_pointer;
@@ -2533,14 +2542,20 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     /* [dcl.fct]/3: "The optional attribute-specifier-seq in a
        parameter-declaration appertains to the parameter" */
     /* (GNU's among the specifiers and after a ptr-operator too) */
-    AttributeEffects taken;
-    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
-                                     AttributeSubject::Parameter, taken);
-        !checked)
-        return checked.failure();
+    AttributeEffects taken = no_attribute_effects;
+    /* OPTIMIZATION: most have none of what is asked of the others */
+    bool plain = SyntaxRef(written).has(SyntaxFact::Plain);
+    if (!plain)
+        if (Checked checked =
+                attributes(context, written.attribute_specifier_seq(),
+                           AttributeSubject::Parameter, taken);
+            !checked)
+            return checked.failure();
     /* (C++23's [dcl.fct]/6, no grammar of C++20: the parse keeps `this`,
        LanguageFeature::ExplicitObjectParameters) */
-    SyntaxElement object = syntax::explicit_object(written);
+    SyntaxElement object;
+    if (!plain)
+        object = syntax::explicit_object(written);
     if (object)
         if (Checked checked = explicit_object_parameter(object, written, list);
             !checked)
@@ -2552,15 +2567,17 @@ Analysed<bool> DeclarationRules::parameter_declaration(
        parameter-declaration ... designates a placeholder type" for an
        invented template parameter */
     SyntaxElement generic;
-    if (invented)
+    if (invented && !plain)
         generic = syntax::placeholder_parameter(written);
     /* [dcl.fct]/13 (clang's words) */
-    if (Checked checked = defines_no_type(written.decl_specifier_seq(),
-                                          "a parameter type", true);
-        !checked)
-        return checked.failure();
-    if (Checked named = names_parameter_type(written); !named)
-        return named.failure();
+    if (!SyntaxRef(written.decl_specifier_seq()).has(SyntaxFact::Plain)) {
+        if (Checked checked = defines_no_type(written.decl_specifier_seq(),
+                                              "a parameter type", true);
+            !checked)
+            return checked.failure();
+        if (Checked named = names_parameter_type(written); !named)
+            return named.failure();
+    }
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> type = Type::placeholder();
     specifiers.constrains = false;
@@ -2570,16 +2587,16 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                           .parameter = taken,
                           .without_placeholder = "in function prototype",
                           .deferred = of.deferred};
-    if (generic || syntax::has_trailing_return(written))
+    if (generic || (!plain && syntax::has_trailing_return(written)))
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
                                   specifiers, place);
     else
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
                                   none_value, place);
     /* (of the type specified, written before it) */
-    if (type)
+    if (type && !plain)
         type = vector_type(context, taken.take_vector(), *type);
-    if (type)
+    if (type && !plain)
         type = in_address_space(context, taken.take_space(), *type);
     if (generic)
         taken.merge(specifiers.effects);
@@ -2605,7 +2622,20 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                  .explicit_object = static_cast<bool>(object)}};
     p.id = p.parts.identifier;
     p.pack = static_cast<bool>(p.parts.ellipsis);
-    if (p.parts.declarator)
+    if (plain) {
+        SyntaxElement declarator = p.parts.declarator;
+        while (declarator && !declarator.is_token()) {
+            syntax::PlainPointer pointer = syntax::plain_pointer(declarator);
+            auto made = ptr_operator(pointer.ptr_operator, p.made.type, false,
+                                     none_value, taken);
+            if (!made)
+                return made.failure();
+            p.made.type = *made;
+            declarator = pointer.inner;
+        }
+        if (declarator)
+            p.id = declarator;
+    } else if (p.parts.declarator)
         if (Checked checked = declared_parameter(p, specifiers); !checked)
             return checked.failure();
     p.made.written_by_alias =

@@ -422,6 +422,16 @@ enum class SyntaxFact : uint16_t {
        is an identifier that names no type, so this is a call
        ([expr.call]), no conversion ([expr.type.conv]) */
     Call = 16,
+    /* Of these, one that is no more than:
+       - decl-specifier-seq, defining-type-specifier-seq, type-specifier-seq:
+         a type, the standard's simple-type-specifier keywords or an identifier
+         that names one, and const and volatile at most once each;
+       - ptr-operator: `*`;
+       - ptr-declarator, ptr-abstract-declarator: such a ptr-operator, and an
+         identifier, another such declarator or nothing;
+       - parameter-declaration: such a decl-specifier-seq, and an identifier,
+         such a declarator or nothing. */
+    Plain = 32,
 };
 template <> inline constexpr bool is_flag_enum<SyntaxFact> = true;
 using SyntaxFacts = Flags<SyntaxFact>;
@@ -1729,6 +1739,9 @@ class Parser
        in their place */
     NodeIndex finish_node(SyntaxKind kind, size_t mark, TokenIndex first_token,
                           SyntaxFacts facts = {});
+    /* SyntaxFact::Plain of a node of the children since `mark`: the first is
+       plain, and the second, if any, an identifier or plain; no others */
+    SyntaxFacts plain_since(size_t mark);
     /* item ..._opt , item ..._opt , ...: each item parsed by item(),
        then after(), which may fail the parse (both return false when
        failed()); the list is a node of kind list only if it has more than

@@ -713,6 +713,23 @@ inline SyntaxElement parenthesized_declarator(SuffixedDeclarator d)
     return d[1 + attributes];
 }
 
+/* SyntaxFact::Plain's ptr-declarator or ptr-abstract-declarator: its
+   ptr-operator and what is after it ({}: nothing) */
+struct PlainPointer {
+    PtrOperator ptr_operator;
+    SyntaxElement inner;
+};
+inline PlainPointer plain_pointer(SyntaxElement declarator)
+{
+    PlainPointer parts;
+    for (SyntaxElement e : declarator.elements())
+        if (!e.is_token() && PtrOperator::accepts(e.kind()))
+            parts.ptr_operator = PtrOperator(e);
+        else
+            parts.inner = e;
+    return parts;
+}
+
 /* [dcl.name]/1: ptr-operator ptr-abstract-declarator_opt: the
  * ptr-operator, and the abstract-declarator after it (none when absent) */
 inline PtrOperator abstract_ptr_operator(PointerAbstractDeclarator d)
