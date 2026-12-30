@@ -1043,7 +1043,7 @@ follows an instruction that has a location.
 ## 11a. Binary form
 
 11a.1 The binary form is a whole unit (2.5) as bytes, for objects compiled for
-link-time optimization ([PLAN-lto.md](PLAN-lto.md)). `vir::unit_write` and
+link-time optimization ([PLAN-lto.md](https://github.com/jdahlin/vroom/blob/main/doc/PLAN-lto.md)). `vir::unit_write` and
 `vir::unit_read` (`vir/binary.cpp`) are inverses: what is read and written again
 is the same bytes.
 
