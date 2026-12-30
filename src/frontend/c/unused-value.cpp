@@ -187,7 +187,8 @@ static bool unused_value_walk(cc::Context *c, uint32_t e,
         return true;
     }
     case cc::AstNodeCast: /* explicit */
-        if (x->aux == cc::AstCastVoid)
+        /* clang: nor one that comes from a macro, whatever its operand */
+        if (x->aux == cc::AstCastVoid || (x->flags & cc::AstNodeFlagFromMacro))
             return false;
         w->loc = c->span[e].b, w->r[0] = cc::node_range_bare(c, x->a),
         w->nr = 1;

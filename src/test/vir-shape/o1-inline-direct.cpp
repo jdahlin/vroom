@@ -5,7 +5,7 @@
 // TARGETS: x64 a64
 // LEVEL: -O1
 // STAGE: redundant-extensions
-// FLAGS: -fvir-cxx=only
+// FLAGS:
 // CHECK-NOT: _Z3usei: call
 // COUNT: _Z3usei: mul.*: 1
 template <typename T> T step(T x)

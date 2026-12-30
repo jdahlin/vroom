@@ -972,6 +972,12 @@ Variable Substitution::declared_instance(Variable pattern, Type type)
     if (pattern.keeps_temporaries())
         context.keep_temporaries(instance);
     context.local_declared(instance);
+    /* [class.union.anon]/1: the instance's class is anonymous too */
+    auto union_ = pattern.type().as_class();
+    auto made = type.as_class();
+    if (union_ && made && !made->anonymous_object() &&
+        union_->anonymous_object() == Optional<Declaration>(pattern))
+        made->become_anonymous(context, instance);
     rename(pattern, instance);
     named_as(pattern, instance);
     record_local(pattern, instance);

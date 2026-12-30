@@ -381,6 +381,8 @@ bool Parser::is_reserved(TokenIndex identifier) const
            (s[1] == '_' || (s[1] >= 'A' && s[1] <= 'Z'));
 }
 
+// TODO: #2022 looks through every declaration kept as tokens for each
+// undeclared name
 bool Parser::unparsed_may_declare(uint32_t name) const
 {
     /* (a few, as an erroneous translation unit has: each is looked

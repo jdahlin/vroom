@@ -361,8 +361,8 @@ struct SymbolAttributes {
        asked */
     bool alignas_ = false;
     uint32_t alignment = 0;
-    /* ... of a templated entity, the value-dependent one: its value is
-       each instantiation's */
+    /* ... of a templated entity, the value-dependent one (a BracedList of
+       several): its value is each instantiation's */
     Optional<ExpressionIndex> dependent_alignment;
     /* [temp.dep.constexpr]: of a template pattern's bit-field: the width
        it asks, where that depends on a template parameter */

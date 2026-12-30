@@ -1487,6 +1487,8 @@ class Substitution
     Analysed<Expression> folded(Expression pattern, FoldOperator operation,
                                 Expression left, Expression right);
     Analysed<Expression> pack_count(Expression pattern);
+    Analysed<Expression> captured_pack_count(Expression pattern,
+                                             SpecializationIndex captured);
     Analysed<Expression> dependent(Expression pattern,
                                    const ScratchFrame<Expression> &operands);
     Analysed<Optional<Expression>>

@@ -952,6 +952,10 @@ static Checked explicitly_instantiated_of(Context &context, Declaration member,
     auto f = member.as_function();
     if (!f || f->explicitly() == Explicitly::Specialized)
         return done;
+    /* ([basic.def.odr]/8: the class's virtual table has it) */
+    if (definition && f->is_virtual() && f->is_defaulted() &&
+        !f->is_deleted() && SpecialMemberRules::is_copy_member(*f))
+        return SpecialMemberRules(context).define_defaulted(*f);
     if (!from || !from->as_function() ||
         (definition && !from->as_function()->body() &&
          !from->as_function()->is_defaulted_later()))

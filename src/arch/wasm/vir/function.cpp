@@ -954,6 +954,7 @@ bool wasm_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     wasm::short_values_find(&lowering);
     wasm::locals_assign(&lowering);
     wasm::frame_lay_out(&lowering);
+    codegen_frame_size_note(e, s, lowering.frame_bytes);
     wasm::control_flow_analyse(&lowering);
     wasm::body_lower(&lowering);
     /* (a label whose address is taken and that no goto * reaches: any) */
@@ -969,8 +970,9 @@ bool wasm_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     /* the chunk: the header, the functions named, the locals, the body */
     common::Buffer *b = &e->out;
     size_t start = b->n;
-    common::vtext_append(b, lowering.declarations.data(),
-                         lowering.declarations.size());
+    if (!lowering.declarations.empty())
+        common::vtext_append(b, lowering.declarations.data(),
+                             lowering.declarations.size());
     codegen_symbol_header_append(e, b, s, true, "\t.text\n", 1);
     common::vtext_string_append(b, "\t.functype\t");
     codegen_symbol_name_append(c, b, s);

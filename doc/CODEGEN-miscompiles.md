@@ -47,7 +47,7 @@ Template:
 | A pass asks what a block holds of a record that editing does not empty | 2026-12-24 (store behind a load) | open |
 | The interpreter runs the target's operations, so that `vir-equiv` covers the target's own rows | 2026-12-24 (masks of a blend) | open |
 | Whether a class's default-initialization calls a constructor is one question with one answer, asked by every form that makes an object | 2026-12-24 (new without an initializer) | sema has it (`InitializationRules::default_initialize`); the old analysis not |
-| The virtual table is laid out of all the class's members, the implicitly declared among them | 2026-12-24 (implicit assignment) | open; refused meanwhile |
+| The virtual table is laid out of all the class's members, the implicitly declared among them | 2026-12-24 (implicit assignment), 2026-12-29 (implicit `operator==`) | done: `virtual_assignments_declared`, `assign_vtable_slots` |
 | What stands between two blocks is part of the block order that branches are lowered from: nothing is emitted between blocks that the order does not have | 2026-12-24 (return instead of a throw) | open |
 | The shape of the frame is decided once, from the final records and the final slots; giving out a slot after that is an internal error | 2026-12-24 (saves in the caller's frame) | open |
 | A lowering says which of its records reads an operand last; nothing after the allocator concludes it from the VIR instruction | 2026-12-24 (switch on a spilled value), 2026-12-29 (tested pointer) | open |
@@ -69,6 +69,31 @@ Template:
 | The layout of an instruction's data is said by the instruction, not by the type of an operand that a rewrite may replace | 2026-12-29 (switch over a pointer) | one function answers for a switch; the width in the switch itself is open |
 
 ## Entries
+
+### 2026-12-30 `musttail` behind an `if` is an ordinary call: C
+- **Symptom**: `if (!n) __attribute__((musttail)) return g(1);` compiled to a call and a return, at every level and target, without
+  a word.  A long chain of them overflows the stack.
+- **Reduced**: the line above.  With braces around the statement, as `[[clang::musttail]]`, or as C++ it was a jump.
+- **Root cause**: a statement's attributes are read in four places; the one for a statement that is not in a block's list read
+  `__attribute__` and did not pass `musttail` on.
+- **Why nothing caught it**: `vcc/musttail` has the statement, on a path that each chain takes once.
+- **Fix and test**: `statement_parse` notes it.  `vcc/musttail-stack-guard` and `asm-shape/a64-musttail-stack-guard` fail without it.
+- **Class**: an attribute that is accepted and dropped.
+- **Structure**: one function that reads a statement's attributes and says what they mean, for all the places.
+
+### 2026-12-30 A pure function's call is deleted though it makes the result object: Windows' ABI
+- **Symptom**: `cxx/run/pure-function-objects-in-memory` returned 1 on arm64 Windows at `-O1`: the object a function declared
+  `pure` returns was never made.  On x64 Windows the same for a member function.
+- **Reduced**: `test/asm-shape/arm64-windows-pure-calls-in-memory.cpp` and `x64-windows-`; found by the `windows-arm64` job, whose sample of `cxx/run`
+  had not had the program before.
+- **Root cause**: the fix of 2026-12-29 finds a result in memory by the signature's sret group.  Where Microsoft's ABI passes
+  the result's address as an ordinary parameter (a member function's; on arm64 also a class's that no register returns), the front
+  end lowers it as one, and VIR sees a pure call of pointers.
+- **Why nothing caught it**: the asm-shape test of the first fix is for x86-64 Linux, and the Windows jobs run a sample.
+- **Fix and test**: by Microsoft's ABI a function that returns a class gets neither flag from the front end.  The
+  tests lose their calls without it.
+- **Class**: as 2026-12-29's.
+- **Structure**: a parameter that is the result's address says so in the signature, whatever register it is in.
 
 ### 2026-12-29 A vector loop that carries its counter starts each trip from the wrong round
 - **Symptom**: `d[i] = before; before = i;` stored 3 where 7 belongs, once every eight elements.  `-O2` and up, every target
@@ -566,7 +591,7 @@ Template:
 - **Root cause**: `cc::valist_is_ms` is false for any target but x86-64, so the code generator took the size of the target's `va_list`.
 - **Why nothing caught it**: `vtest builtin-consistency` compiles the call for arm64 and does not run it; the assembly read by hand was of a
   copy that the optimizer had removed.
-- **Fix and test**: the `__builtin_ms_va_*` builtins are an error for arm64 (`TODO.md`, T-cxx-ms-abi).  The test fails without it.
+- **Fix and test**: the `__builtin_ms_va_*` builtins are an error for arm64 (#1942).  The test fails without it.
 - **Class**: a builtin accepted for a target whose code generation does not know its type.
 - **Structure**: none asked for.
 
@@ -1501,7 +1526,7 @@ Template:
   `src/test/asm-shape/a64-fp-contract-pragma.c` fail without it.
 - **Class**: new: a construct that is accepted and dropped.
 - **Structure**: a pragma that changes what a program means is to be handled or reported, not skipped.
-  C++ still skips FENV_ACCESS, in both analyses (TODO.md, R24-101).  The flags are a function's: OFF in
+  C++ still skips FENV_ACCESS, in both analyses.  The flags are a function's: OFF in
   one block counts for all of it, ON only when it holds at every statement.
 
 ### 2026-12-24 The tags of an inline namespace are missing from symbols
@@ -1656,7 +1681,7 @@ Template:
 - **Fix and test**: the commit that adds this entry; `asm-shape/a64-strict-align-lanes.cpp`.
 - **Class**: A (a rule about every access, asked by the passes that remember it).
 - **Structure**: the verifier refuses an access wider than its claimed alignment in a function
-  marked so.  The lowering ignores the option too, on every level (TODO.md).
+  marked so.  The lowering ignores the option too, on every level (#1999).
 
 ### 2026-12-24 Rust: the wrong constant, impl or operator, without a word
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
@@ -1703,7 +1728,7 @@ Template:
 - **Root cause**: an attribute that clang knows and vcc does not is skipped without a message, and
   `address_space` was one.
 - **Why nothing caught it**: the only user known is the x86-64 kernel, which is not built.
-- **Fix and test**: refused for now (TODO.md, R24-107); `diag/address_space_x86.c`.
+- **Fix and test**: refused for now (#1799); `diag/address_space_x86.c`.
 - **Class**: a construct that is accepted and dropped.
 - **Structure**: an attribute that changes what a program means is to be handled or reported.
 
@@ -1760,7 +1785,7 @@ Template:
 - **Root cause**: entries that the start-up code fills in (`R_*_IRELATIVE`) were written for arm64,
   in arm64's directory; x86-64's relocation code took the symbol's value as an address.
 - **Why nothing caught it**: the test was named `ifunc.aarch64.c` and the static mode excluded on
-  x86-64, for this gap.  The gap was in `TODO.md`, the link did not say so.
+  x86-64, for this gap.  The gap was known, the link did not say so.
 - **Fix and test**: the commit that adds this entry; the entries are the linker's for both CPUs
   (`ld/ifunc.cpp`).  `vlink-dyn/ifunc.c` in every link mode, and the static mode of all the
   suite's programs on x86-64.
@@ -2130,7 +2155,8 @@ Template:
   table is laid out, and were never marked virtual.
 - **Why nothing caught it**: no test had such a class.  The old analysis refuses it.
 - **Fix and test**: refused until it is laid out (#1581),
-  `diag/sema-implicit-assignment-overrides.cpp`.
+  `diag/sema-implicit-assignment-overrides.cpp`.  Laid out since 2026-12-29:
+  `cxx/run/implicit-assignment-overrides.cpp`.
 - **Class**: A (that the class has another virtual function was recorded nowhere).
 - **Structure**: the table is laid out of all members, the implicit ones declared first.
 
@@ -2818,7 +2844,7 @@ Template:
 - **Fix and test**: both are options of the front end, with the feature-test macros they define or take back.  The tests return 1
   or do not compile without it.
 - **Class**: an option that is accepted and does nothing.
-- **Structure**: an unknown option is an error, as clang's (TODO.md, "Unknown `-f` options are accepted").
+- **Structure**: an unknown option is an error, as clang's.
 
 ### 2026-12-28 A structured binding copies an object of a class not yet instantiated bytewise
 - **Symptom**: the clang built by v++ corrupted its heap on nearly every input.  `auto [Tokens, N] = std::move(v.back())` of a
@@ -2892,7 +2918,6 @@ Template:
 - **Class**: data whose layout depends on the type of an operand, which a rewrite of that operand changes.
 - **Structure**: the width of the cases belongs to the switch, not to its selector.
 
-
 ### 2026-12-29 An inline function written weak is inlined
 - **Symptom**: none seen in a program; read in the code.  `inline __attribute__((weak)) int f()` was copied into its
   callers, though another file may define `f` otherwise and the linker takes that one.
@@ -2914,3 +2939,18 @@ Template:
 - **Fix and test**: `CcAttributeFlagNoStackProtector`.  The tests fail without it.
 - **Class**: an attribute accepted without a word and not carried out.
 - **Structure**: an attribute's table row says who reads it, or that nobody does.
+
+### 2026-12-29 The implicit `operator==` of a virtual `<=>` has another place in the virtual table than clang's
+- **Symptom**: in a class with a virtual defaulted `<=>` whose implicit destructor overrides that of a base class other than
+  the primary one, `operator==` and the destructor had each other's places: `delete` through an object made by clang
+  or GCC would compare instead.  Every level; Itanium targets.
+- **Reduced**: `test/cxx/run/implicit-virtual-equality-last.cpp`; found comparing `CodeGenCXX/virtual-compare.cpp`'s
+  table with clang's.
+- **Root cause**: the implicit `operator==` is declared where the `<=>` is written, and the slots were given in the order of
+  the class's declarations.
+- **Why nothing caught it**: a program all of whose objects are v++'s agrees with itself, and the suites that compare
+  symbols do not compare what a table holds.
+- **Fix and test**: `assign_vtable_slots` gives it the last slot, behind the implicit destructor's.  The test calls
+  the deleted `operator==` without it.
+- **Class**: an order that the ABI fixes, taken from the order of the implementation.
+- **Structure**: clang's tests of virtual tables compared by the entries of the table, as `cxx-mangle` does symbols.

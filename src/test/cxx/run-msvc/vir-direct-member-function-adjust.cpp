@@ -1,4 +1,3 @@
-/* cxx-run-vflags: -fvir-cxx=only */
 // (MSVC ABI: a pointer to a member of A, single inheritance, is the function alone, so the adjustment is
 // dropped and get() reads A: 1, as clang says)
 /* [abi:member-function-pointers] a negative `this` adjustment: on AArch64 the

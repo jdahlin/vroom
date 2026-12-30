@@ -149,7 +149,7 @@ Most new tests are a source file in an existing suite's directory under
 //%   7
 //%   31
 //% flags -DWIDTH=${w}
-//% xfail bug=TODO-ITEM when=opt:0
+//% xfail bug=#1825 when=opt:0
 #include <stdio.h>
 int main(void) { printf("%d\n", WIDTH); return 0; }
 ```
@@ -172,7 +172,7 @@ build/linux/src/vtest src/test/vcc/my-test.c --bless
 
 Rules:
 
-- **An xfail names a bug.**  It points at its `TODO.md` item; when the bug is
+- **An xfail names a bug.**  It points at its issue (`bug=#1825`); when the bug is
   fixed the case XPASSes, which is an error, so the fix removes the marker in
   the same commit.  What vcc leaves out on purpose, as clang does, says so with
   `why=TEXT` instead of a bug.  With `stage=` it covers a failure there alone;
@@ -354,13 +354,13 @@ src/scripts/fetch-testsuites.sh [NAME]    # external suites -> work/testsuites (
 src/scripts/vcc-builtins.py [-v]          # clang builtins unknown to vcc, __has_builtin differences (<1 s)
 build/linux/src/vtest builtin-consistency # vcc only: per builtin in the C table, __has_builtin, a typed call, -c at -O0..2 and constant folding in C and C++ on arm64 and x86-64; no violation beyond the suite's `known_gaps` (~1.5 s)
 src/scripts/clangdiag.py fetch|stats      # clang's Diagnostic*.td -> work/clang-td/VER/ (once); counts per language
-src/tools/gen-explain.py [--check]      # driver/explain-pages.h from doc/diag/*.md (vcc --explain ID)
+src/tools/gen-explain.py [--check]      # command/clang-explain-pages.h from doc/diag/*.md (vcc --explain ID)
 build/linux/src/viralloc --sweep F.vir # VIR register allocation (vir/register-allocation.cpp) on a synthetic target: dump + counters, checker at every register count
 build/linux/src/vtest bflayout   # bit-field record layouts: v++'s --vcc-layout-checks claims (clang-verified once, checked in: src/test/bflayout, <0.1 s)
 build/linux/src/vtest ldconst    # long double literals and folds: the arrays' bytes = clang's (checked in: src/test/ldconst; aarch64 and x86-64 Linux, <0.1 s; the mingw -S text variant is gone)
 src/scripts/vcc-diff.py MODE -j 6 --win64 # any mode on one TU per MinGW-w64 header (+ flag variants) for x86_64-w64-mingw32 (cmp ~15 s; ref once ~1 min)
 src/scripts/vcc-sema.py run|layout -j 6 --win64   # the same TUs: -fsyntax-only, layout claims checked by clang (layout ~5 min)
-src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order, __has_* and attribute names from clang (driver/predef-data-win64.h, frontend/pp/ppdata-win64.h, frontend/c/attrnames-win64.h)
+src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order, __has_* and attribute names from clang (include/frontend/pp/predef-data-win64.h, frontend/pp/ppdata-win64.h, frontend/c/attrnames-win64.h)
 build/linux/src/vtest x86-intrinsics[-cxx] [-O L] [-k PAT] [--cpu-mask F,G] [--cpu-claim F] [--break trap|hang]   # features come from cpuid/xgetbv (host-cpu.h): a builtin whose feature the host lacks is only compiled and counted in the summary; a signal or hang fails that builtin by name; --cpu-mask pretends features absent, --cpu-claim present, --break tests the watchdog; every builtin of the x86 instruction and stencil tables, v++'s result vs clang's hash (src/test/x86intrinsics/clang-hashes.txt, taken once; VTEST_STRIDE=N: every Nth; -cxx: as C++, every 10th; ~5-10 s; builtins the host cannot run are only compiled).  A builtin that is one instruction: add its feature to X86_FEATURES (tools/gen-builtin-registrations.py); a mnemonic or form it lacks: arch/x64/as, arch/x64/codegen/simd.cpp; a new row needs a line in the hashes file (VTEST_DUMP=DIR writes the programs for clang)
 src/tools/gen-x86stencils.py        # the x86 builtins as clang's machine code (frontend/x86-stencil-names.h, arch/x64/codegen/x86-stencils.h; needs clang 23, llvm-objdump-23 and `cmake --build --preset vcc` for the .td reader; ~20 s)
 src/scripts/vcc-f80.sh [N]                # x87 long double folding (include/common/softfloat.h) vs this x86-64 host's FPU (~3 s)
@@ -393,9 +393,8 @@ so before a commit also run the per-process `cmp` and `run`.  The C
 suites run at `-O2`; a change to code generation also runs them at `-O0`,
 `-O1` and `-O3`, as CI does.  Every function goes through VIR: what VIR
 cannot compile is an error (there is no fallback).
-`TODO.md` lists what is left before vcc is a production compiler, each item
-with how it is validated.  The vcc suite and stress tests mark known bugs
-`xfail` with their TODO.md item; a fix that makes one pass turns it into an
+GitHub issues list what is left before vcc is a production compiler, each with when it is done.  The vcc suite and stress tests mark known bugs
+`xfail` with their issue; a fix that makes one pass turns it into an
 XPASS error, so the same commit removes the marker.
 Parity is a token-stream comparison (kind and spelling) of `clang -E -P`
 against `v++`, both lexed by vcc's lexer.  A change to `frontend/pp/` or `frontend/lex/` is

@@ -14,7 +14,7 @@
  *   // CHECK-NEXT: F: RE  the line right after the previous CHECK's (or CHECK-NEXT's) match
  *   // CHECK-NOT: F: RE   no line of F's VIR matches
  *   // COUNT: F: RE: N    exactly N lines of F's VIR match
- * The expressions are vtest's own subset (regex.h).  The compiles run in this process (driver::job_run).
+ * The expressions are vtest's own subset (regex.h).  The compiles run in this process (vxx::words_run).
  */
 #include "check.h"
 #include "collector.h"

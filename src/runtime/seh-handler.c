@@ -453,6 +453,8 @@ int __vccxx_handler(Record *record, void *frame, void *context,
         clean_up(record, dispatch);
         left(frame);
     } else if (record->code == LONGJUMP) {
+        /* TODO: #2147 cleanups of functions inlined into the target frame do
+           not run */
         jumped(record, frame);
     } else if (record->code == CXX_EXCEPTION && record->count == UNWIND_COUNT &&
                site_find(dispatch, &site)) {

@@ -1,5 +1,4 @@
 // [dcl.type.cv]/5 assignment to a volatile long double and __int128
-//% flags -fvir-cxx=only
 volatile long double ld;
 volatile __int128 wide;
 

@@ -7,7 +7,7 @@
 #include <stdio.h>
 
 #include "common/bytes.h"
-#include "driver/driver.h"
+#include "../../bin/v++/in-process.h"
 #include "ld/ld.h"
 #include "port/fd.h"
 #include "port/path.h"
@@ -51,11 +51,12 @@ std::array<char *, N + 2> arguments(char *program, const char *const (&words)[N]
 
 template <size_t N> int compile(const char *const (&words)[N])
 {
-    std::array<char, 5> name{"v++"};
-    auto argv = arguments(name.data(), words);
-    driver::Environment environment = {.cwd = directory, .outfd = 1, .errfd = 2};
+    std::array<const char *, N + 1> argv{"vcc"};
 
-    return driver::job_run(static_cast<int>(N) + 1, argv.data(), &environment);
+    for (size_t i = 0; i < N; i++)
+        argv[i + 1] = words[i];
+    return vxx::words_run(static_cast<int>(argv.size()), argv.data(),
+                          {.directory = directory});
 }
 
 template <size_t N> int link_here(const char *const (&words)[N])

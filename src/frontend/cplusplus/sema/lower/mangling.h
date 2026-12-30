@@ -180,6 +180,10 @@ class Mangler
     void operands(Expression e);
     void literal(Expression e);
     void floating(Type of, ConstantValue value);
+    void floating_digits(Type of, ConstantValue value);
+    void imaginary_literal(Expression e);
+    void written_as_list(Expression e, Expression list);
+    void listed(Expression made, Expression list);
     void entity_reference(Declaration named);
     bool requirement_parameter(Variable variable);
     void function_parameter(Variable variable);

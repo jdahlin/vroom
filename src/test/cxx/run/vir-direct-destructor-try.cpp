@@ -1,7 +1,6 @@
 // [except.handle]: a try block in the body of a destructor with members to
 // destroy, as libc++'s ~basic_filebuf has it
 //% flags -fexceptions
-//% flags -fvir-cxx=only
 extern "C" int printf(const char *, ...);
 
 __attribute__((noinline)) void may(int x)

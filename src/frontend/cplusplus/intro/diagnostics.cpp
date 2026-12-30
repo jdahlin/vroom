@@ -15,6 +15,7 @@
  */
 module;
 
+#include <string_view>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -112,35 +113,21 @@ const char *diagnostic_group(DiagnosticId id)
     return description(id).nature.group;
 }
 
-bool DiagnosticOptions::parse(const char *argument)
+void DiagnosticOptions::add(const diag::WarningChoice &choice)
 {
+    using diag::WarningState;
     group_outcome = {};
-    if (!strcmp(argument, "-pedantic") || !strcmp(argument, "-Wpedantic"))
+    const bool is_error = choice.state == WarningState::Error;
+    if (choice.group.empty() &&
+        (is_error || choice.state == WarningState::NotError))
+        warnings_as_errors = is_error;
+    else if (choice.group == "pedantic" && choice.state == WarningState::On)
         pedantic = true;
-    else if (!strcmp(argument, "-pedantic-errors"))
-        pedantic = pedantic_errors = true;
-    else if (!strcmp(argument, "-Werror"))
-        warnings_as_errors = true;
-    else if (!strcmp(argument, "-Wno-error"))
-        warnings_as_errors = false;
-    else if (!strcmp(argument, "-w"))
-        no_warnings = true;
-    else if (!strncmp(argument, "-Werror=", 8))
+    /* (-Wformat=2: a group with a value is none of these) */
+    else if (choice.state != WarningState::On || !choice.group.contains('='))
         group_settings.append(
-            {.group = argument + 8, .enabled = true, .error = 1});
-    else if (!strncmp(argument, "-Wno-error=", 11))
-        group_settings.append(
-            {.group = argument + 11, .enabled = true, .error = -1});
-    else if (!strncmp(argument, "-Wno-", 5))
-        group_settings.append(
-            {.group = argument + 5, .enabled = false, .error = 0});
-    else if (!strncmp(argument, "-W", 2) && argument[2] &&
-             !strchr(argument, '='))
-        group_settings.append(
-            {.group = argument + 2, .enabled = true, .error = 0});
-    else
-        return false;
-    return true;
+            {.group = choice.group.empty() ? "everything" : choice.group,
+             .state = choice.state});
 }
 
 DiagnosticSeverity DiagnosticOptions::severity(DiagnosticId id) const
@@ -181,18 +168,19 @@ DiagnosticSeverity DiagnosticOptions::severity(const DiagnosticNature &d,
         error = ((outcome >> 5) & 3) - 1;
     } else {
         /* (one of no group: -Wno-everything's too) */
-        for (const GroupSetting &setting : group_settings)
-            if (group_reaches(setting.group, strlen(setting.group), d.group,
-                              0)) {
-                if (setting.error) {
+        for (const diag::WarningChoice &setting : group_settings)
+            if (group_reaches(setting.group.data(), setting.group.size(),
+                              d.group, 0)) {
+                if (setting.state == diag::WarningState::Error ||
+                    setting.state == diag::WarningState::NotError) {
                     /* -Werror=x also enables x; -Wno-error=x only demotes */
-                    error = setting.error;
+                    error = setting.state == diag::WarningState::Error ? 1 : -1;
                     if (error > 0 && s == DiagnosticSeverity::Ignored)
                         s = DiagnosticSeverity::Warning;
                     continue;
                 }
                 explicit_setting = true;
-                if (!setting.enabled)
+                if (setting.state == diag::WarningState::Off)
                     s = DiagnosticSeverity::Ignored;
                 else if (s == DiagnosticSeverity::Ignored)
                     s = DiagnosticSeverity::Warning;

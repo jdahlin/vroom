@@ -227,7 +227,7 @@ Long options have one dash or two and take `=VALUE` or the next argument, as `wa
 not known is an error with the option.
 - Accepted and without effect: `--color-diagnostics`, `--threads`, `--lto-*`, `--thinlto-*`, `--mllvm`, `--save-temps`, `--experimental-pic`, `--error-limit` (it
   may limit), `--rsp-quoting`, `--compress-relocations`, `-O` above 2.
-- `--build-id` takes no separate argument; the section is not written yet (`TODO.md`).
+- `--build-id` takes no separate argument; the section is not written yet (#2087).
 - An error that says the option is not supported: `--wrap`, `--relocatable` (`-r`), `--emit-relocs`, `--reproduce`, `--cooperative-threading`.
 - `--fatal-warnings`: a warning is an error.  An unknown `-z` value: a warning.
 - `--version`, `-v`: a line that begins with `LLD ` and a version, which `emcc` and CMake read.

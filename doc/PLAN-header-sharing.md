@@ -1,5 +1,7 @@
 # Header sharing in vbuild
 
+Open steps with an issue: [#2103](https://github.com/jdahlin/vroom/issues/2103), [#2202](https://github.com/jdahlin/vroom/issues/2202).
+
 Status (2026-12-27): built (HS0-HS5).  The generic CI suite verifies shared compiles.  Why it is
 made this way and not another is [RESEARCH-header-sharing.md](RESEARCH-header-sharing.md); the
 design before it, deleted, is [PLAN-cxx-prefix.md](PLAN-cxx-prefix.md).
@@ -244,7 +246,7 @@ source has instead of those that ten have (495 shared for 513).
 |---|---|
 | `src/bin/vbuild/` | the server and the jobs, the choice, the rules; about 2,500 lines |
 | `src/frontend/pp/translation-unit.cpp` | the record and replay of macros and includes, 900 |
-| `src/frontend/cplusplus/`, `src/driver/` | the stop, and the calls that tell a fact, 2,100 |
+| `src/frontend/cplusplus/`, `src/vroom/` | the stop, and the calls that tell a fact, 2,100 |
 
 The front end's part is larger than was wanted.  What is in it has to be: the replay needs the
 preprocessor's tables, and only the analysis knows what it looked up.
@@ -263,6 +265,5 @@ preprocessor's tables, and only the analysis knows what it looked up.
   function says its linkage itself.
 - The order of messages with a stop differs from the plain compile's for the parser's warnings;
   vbuild does not see it, as a compile that prints is a miss.
-- `share_from` and the snapshots of `stable-array.h` are left of the first design (TODO.md,
-  R24-168).
+- `share_from` and the snapshots of `stable-array.h` are left of the first design (#2061).
 - Windows has no fork and shares nothing.

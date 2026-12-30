@@ -1337,7 +1337,7 @@ static bool virbuild_pass_vir_run(CodegenContext *e, const VirbuildPass *p)
     ctx.symbol_owns_storage = virbuild_symbol_owns_storage;
     ctx.symbol_size = virbuild_symbol_size;
     ctx.symbol_data = e->compile_context;
-    ctx.pointers_wrap = e->unit->options->wrapv;
+    ctx.pointers_wrap = e->unit->options->pointers_wrap;
     ctx.minimum_size = e->unit->options->minimum_size != 0;
     if (e->vir_builder->f.target == vir::Target::X8664linux) {
         ctx.x86_operator_code = x64_x86_operator_code;

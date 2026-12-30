@@ -1,7 +1,6 @@
 // [ext:clang_builtin_functions] __builtin_clear_padding takes the address of
 // a variable that is the whole object also when its class is not trivially
 // copyable, as clang.
-//% flags -fvir-cxx=only
 struct X {
     char c;
     int i;

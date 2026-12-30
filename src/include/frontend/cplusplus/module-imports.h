@@ -18,6 +18,12 @@
 namespace cplusplus
 {
 
+/* where the command says that module files are */
+struct ModuleSource {
+    std::string_view name; /* empty: `path` is a directory, of M.pcm for M */
+    const char *path;
+};
+
 /* a unit's number: the translation unit itself is 0, the imported ones
    follow in the order their text is entered */
 using ModuleUnitNumber = uint32_t;
@@ -55,9 +61,8 @@ inline std::string_view without_partition(std::string_view name)
 class ModuleImports
 {
   public:
-    /* the front end's options, -fmodule-file=NAME=FILE and
-       -fprebuilt-module-path=DIR among them; they outlive this */
-    void configure(CheckedSpan<const char *const> given,
+    /* `given`, in the command's order, outlives this */
+    void configure(common::VspanRange<const ModuleSource> given,
                    const char *relative_to, int standard);
     /* whether `t` is of a module- or import-declaration, whose keyword phase 4
        spells as nothing else is (OPTIMIZATION: asked of every token) */
@@ -121,7 +126,7 @@ class ModuleImports
         return entered.back();
     }
 
-    CheckedSpan<const char *const> options;
+    common::VspanRange<const ModuleSource> sources;
     const char *directory = ""; /* empty: the process's */
     int edition = 0;
     /* NUL-terminated strings, each named by where it starts */

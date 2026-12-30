@@ -1,0 +1,53 @@
+pointer_integer_cast.c:9:10: warning: cast to smaller integer type 'int' from 'void *' [-Wvoid-pointer-to-int-cast]
+    9 |         int i = (int)p;
+      |                 ^~~~~~
+pointer_integer_cast.c:10:6: warning: cast to smaller integer type 'int' from 'struct S *' [-Wpointer-to-int-cast]
+   10 |         i = (int)s;
+      |             ^~~~~~
+pointer_integer_cast.c:11:6: warning: cast to smaller integer type 'short' from 'char *' [-Wpointer-to-int-cast]
+   11 |         i = (short)a;
+      |             ^~~~~~~~
+pointer_integer_cast.c:12:6: warning: cast to smaller integer type 'int' from 'int (*)(void)' [-Wpointer-to-int-cast]
+   12 |         i = (int)fn;
+      |             ^~~~~~~
+pointer_integer_cast.c:13:6: warning: cast to smaller integer type 'int' from 'void *' [-Wvoid-pointer-to-int-cast]
+   13 |         i = INT(p);
+      |             ^~~~~~
+pointer_integer_cast.c:4:22: note: expanded from macro 'INT'
+    4 | #define INT(e) ((int)(e))
+      |                      ^
+      = help: the expansion of 'INT' here: `((int)(p))`
+pointer_integer_cast.c:16:6: warning: cast to smaller integer type 'enum E' from 'void *' [-Wvoid-pointer-to-enum-cast]
+   16 |         i = (enum E)p;
+      |             ^~~~~~~~~
+pointer_integer_cast.c:17:6: warning: cast to smaller integer type 'enum E' from 'struct S *' [-Wpointer-to-enum-cast]
+   17 |         i = (enum E)s;
+      |             ^~~~~~~~~
+pointer_integer_cast.c:20:6: warning: cast to smaller integer type 'int' from 'int *' [-Wpointer-to-int-cast]
+   20 |         i = (int)&i;
+      |             ^~~~~~~
+pointer_integer_cast.c:21:6: warning: cast to smaller integer type 'int' from 'char *' [-Wpointer-to-int-cast]
+   21 |         i = (int)"text";
+      |             ^~~~~~~~~~~
+pointer_integer_cast.c:22:6: warning: cast to smaller integer type 'int' from 'void *' [-Wvoid-pointer-to-int-cast]
+   22 |         i = (int)(void *)0;
+      |             ^~~~~~~~~~~~~~
+pointer_integer_cast.c:23:6: warning: cast to 'void *' from smaller integer type 'int' [-Wint-to-void-pointer-cast]
+   23 |         p = (void *)n;
+      |             ^~~~~~~~~
+pointer_integer_cast.c:24:6: warning: cast to 'void *' from smaller integer type 'short' [-Wint-to-void-pointer-cast]
+   24 |         p = (void *)h;
+      |             ^~~~~~~~~
+pointer_integer_cast.c:25:6: warning: cast to 'void *' from smaller integer type 'int' [-Wint-to-void-pointer-cast]
+   25 |         p = (void *)(n + u);
+      |             ^~~~~~~~~~~~~~~
+pointer_integer_cast.c:31:6: warning: cast to 'void *' from smaller integer type 'int' [-Wint-to-void-pointer-cast]
+   31 |         p = (void *)(n ? 1 : 2);
+      |             ^~~~~~~~~~~~~~~~~~~
+pointer_integer_cast.c:32:6: warning: cast to 'struct S *' from smaller integer type 'int' [-Wint-to-pointer-cast]
+   32 |         s = (struct S *)n;
+      |             ^~~~~~~~~~~~~
+pointer_integer_cast.c:33:6: warning: cast to 'struct S *' from smaller integer type 'unsigned char' [-Wint-to-pointer-cast]
+   33 |         s = (struct S *)u;
+      |             ^~~~~~~~~~~~~
+16 warnings generated.

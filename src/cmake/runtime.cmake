@@ -29,15 +29,17 @@ endif()
 
 # vccrt.lib for x86_64-pc-windows-msvc, vccrt-arm64.lib for aarch64-pc-windows-msvc: the helpers generated code calls,
 # compiled by v++, archived by lib.exe, found by vlink beside itself.  Also on Linux and macOS (hosts that build the
-# Windows targets' programs), where the archive is ar's
+# Windows targets' programs), where the archive is ar's.
+# -ffreestanding leaves the unwind tables out, as clang's does: they are asked for, since an exception passes frames
+# of the library's handler
 function(vccrt_library name triple out_target)
   set(objects "")
   foreach(helper ${ARGN})
     set(object "${CMAKE_BINARY_DIR}/${name}/${helper}.obj")
     add_custom_command(OUTPUT "${object}"
       COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/${name}"
-      COMMAND "${OUT}/v++${CMAKE_EXECUTABLE_SUFFIX}" --target=${triple} -O2 -ffreestanding -fno-builtin -c
-              "${SRC}/runtime/${helper}" -o "${object}"
+      COMMAND "${OUT}/vcc${CMAKE_EXECUTABLE_SUFFIX}" --target=${triple} -O2 -ffreestanding -fno-builtin
+              -fasynchronous-unwind-tables -c "${SRC}/runtime/${helper}" -o "${object}"
       DEPENDS v++ "${SRC}/runtime/${helper}" "${SRC}/runtime/runtime-internal.h" VERBATIM)
     list(APPEND objects "${object}")
   endforeach()

@@ -137,7 +137,7 @@ def main():
     p.add_argument('--low', action='append', default=[], metavar='SOURCE', help='SOURCE or SOURCE=FLAG: compile it at -O0, or with FLAG (bisecting)')
     p.add_argument('--vm', default=os.path.expanduser('~/vm/winmsvc/vm.sh'))
     p.add_argument('--out', metavar='DIR', help='write vccself-objs.tgz and vccut.tgz to DIR instead of linking in the VM (CI: msvc.yml)')
-    p.add_argument('--vxx', default=f'{R}/build/linux/src/v++')
+    p.add_argument('--vxx', default=f'{R}/build/linux/src/vcc')
     a = p.parse_args()
     global LEVEL, OUT
     if a.out:

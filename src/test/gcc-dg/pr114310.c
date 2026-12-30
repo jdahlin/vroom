@@ -1,4 +1,4 @@
-/*% xfail when=arch:aarch64 stage=link bug=A64-sync-16 */
+/*% xfail when=arch:aarch64 stage=link bug=#2004 */
 /* PR target/114310 */
 /* { dg-do run { target int128 } } */
 

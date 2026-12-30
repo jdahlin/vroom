@@ -1,0 +1,7 @@
+vector-conversions-none.c:7:38: error: returning 'ints' (vector of 4 'int' values) from a function with incompatible result type 'shorts' (vector of 8 'short' values)
+    7 | shorts integers(ints value) { return value; }
+      |                                      ^~~~~
+vector-conversions-none.c:8:35: error: returning 'ints' (vector of 4 'int' values) from a function with incompatible result type 'floats' (vector of 4 'float' values)
+    8 | floats mixed(ints value) { return value; }
+      |                                   ^~~~~
+2 errors generated.

@@ -386,6 +386,10 @@ attributes(Context &context, SyntaxElement seq, AttributeSubject subject,
    at `at` (0: alignas(0), "has no effect") */
 Analysed<uint32_t> alignment_value(Context &context, Location at,
                                    Expression asked, bool alignas_);
+/* [dcl.align]/4: `asked` with one more value-dependent alignment, of which
+   an instantiation takes the strictest */
+void add_dependent_alignment(Context &context, SymbolAttributes &asked,
+                             Expression value);
 /* [dcl.align]/5: "The combined effect of all alignment-specifiers in a
    declaration shall not specify an alignment that is less strict than the
    alignment that would be required for the entity being declared if all

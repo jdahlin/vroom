@@ -442,27 +442,21 @@ static long long preprocessor_feature(const pp::Opts *o, const char *query,
     return has_gnu_attribute(b, name, length);
 }
 
-} // namespace cplusplus
-
-// NOLINTNEXTLINE(custom-module-namespace-function): compile.h declares it, global as its API
-void cplusplus_feature_checks(pp::Opts *o, bool gnu,
-                              const char *const *arguments, int count)
+void feature_queries_set(pp::Opts *o, bool gnu, const FrontEndOptions &options)
 {
     unsigned dialect = 0;
 
     if (gnu)
         dialect |= pp::CxxDialectGnu;
-    if (o->ms_pragma)
+    if (o->ms_pragma || options.microsoft_extensions.value_or(false))
         dialect |= pp::CxxDialectMicrosoft;
-    for (int i = 0; i < count; i++)
-        if (!strcmp(arguments[i], "-fms-extensions"))
-            dialect |= pp::CxxDialectMicrosoft;
-        else if (!strcmp(arguments[i], "-fchar8_t"))
-            dialect |= pp::CxxDialectChar8;
-        else if (!strcmp(arguments[i], "-fno-char8_t"))
-            dialect |= pp::CxxDialectNoChar8;
+    if (options.char8_type)
+        dialect |=
+            *options.char8_type ? pp::CxxDialectChar8 : pp::CxxDialectNoChar8;
     o->cxx_dialect = dialect;
-    o->cxx_feature = cplusplus::preprocessor_feature;
+    o->cxx_feature = preprocessor_feature;
 }
+
+} // namespace cplusplus
 
 } // extern "C++"

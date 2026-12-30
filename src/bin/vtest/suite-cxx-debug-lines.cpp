@@ -1,7 +1,6 @@
 /*
  * The cxx-debug-lines suite: -g line tables of C++ (src/test/cxx/debug-lines, the old
- * src/scripts/cxx-debug-lines.py).  Each program is compiled by v++, also with -fvir-cxx=only (the
- * direct builder), at -O2 and at -O0: every line marked "// row", in the program and the headers
+ * src/scripts/cxx-debug-lines.py).  Each program is compiled by v++, at -O2 and at -O0: every line marked "// row", in the program and the headers
  * beside it, has a line-table row at -O0; a line marked "// norow" has none at -O0 or -O2 (the
  * body of a nodebug function inlined: its code is at the caller's line); llvm-dwarfdump verifies
  * the object and the object's functions are the ones its DW_TAG_subprogram entries name.  (The
@@ -292,13 +291,9 @@ void collect_cxx_debug_lines(const Host &h, const Options &o, Collected *out)
     Collector collector;
     for (int i = 0; i < n; i++) {
         char *path = text_format("%s/%s", directory, names[i]);
-        for (int direct = 0; direct < 2; direct++) {
+        {
             Test &test =
-                collector
-                    .test(text_format("%s%s", names[i],
-                                      choose_text(direct != 0, " direct", "")))
-                    .source(path)
-                    .directory(directory);
+                collector.test(names[i]).source(path).directory(directory);
             for (int level = 0; level < 2; level++) {
                 if (level)
                     test.probe({.argv = {},
@@ -308,8 +303,6 @@ void collect_cxx_debug_lines(const Host &h, const Options &o, Collected *out)
                 else
                     test.probe({.argv = {}, .expectation = ""});
                 test.probe_argument("v++");
-                if (direct)
-                    test.probe_argument("-fvir-cxx=only");
                 test.probe_argument("-g");
                 test.probe_argument(choose_text(level != 0, "-O0", "-O2"));
                 test.probe_argument("-c");
@@ -330,7 +323,7 @@ Suite cxx_debug_lines_suite = {
              "described (needs llvm-dwarfdump)",
     .collect = collect_cxx_debug_lines,
     .snapshot = true,
-    .darwin_gap = "T-darwin-vtest: line rows of the Mach-O object"};
+    .darwin_gap = "#2182: line rows of the Mach-O object"};
 SuiteRegistration cxx_debug_lines_registration(&cxx_debug_lines_suite);
 
 } // namespace

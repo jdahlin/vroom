@@ -130,6 +130,28 @@ void ast_builder_psabi_reporter(cc::Unit *unit,
     unit->psabi_context = context;
 }
 
+bool ast_builder_warns_of_frames(const cc::Unit *unit)
+{
+    return unit->o->frame_size_limited != 0;
+}
+
+void ast_builder_frame_site(cc::Unit *unit, uint32_t s, uint32_t location,
+                            std::string_view name)
+{
+    cc::Context *c = cc::context_of(unit);
+    auto *site = static_cast<cc::FrameSite *>(
+        cc::heap_allocate(c, sizeof(cc::FrameSite)));
+    auto *kept = static_cast<char *>(cc::heap_allocate(c, name.size() + 1));
+
+    memcpy(kept, name.data(), name.size());
+    kept[name.size()] = 0;
+    *site = {.symbol = s,
+             .location = location,
+             .name = kept,
+             .next = unit->frame_sites};
+    unit->frame_sites = site;
+}
+
 void ast_builder_close(cc::Unit *unit)
 {
     cc::Context *c = cc::context_of(unit);

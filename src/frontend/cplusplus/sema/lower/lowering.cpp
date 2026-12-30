@@ -485,6 +485,7 @@ void Lowering::begin_function(Symbol symbol, bool terminates)
     lowered = none_value;
     body_block = none_value;
     this_value = none_value;
+    lowered_through = none_value;
     returned_object = none_value;
     vtt_value = none_value;
     most_derived = none_value;
@@ -563,6 +564,20 @@ bool Lowering::finish_body(Location at, vir::Function &built,
     named.unprotected =
         lowered && asked_of(*lowered).asks(SymbolRequest::NoStackProtector);
     debug.finish(named);
+    if (back_end.warns_of_frames()) {
+        /* (one the lowering made up is of no declaration: an initializer) */
+        DiagnosticText name;
+        Location defined = at;
+        if (lowered) {
+            context.format(name, "{}", Declaration(*lowered));
+            /* (at is its first declaration) */
+            if (auto body = lowered->body())
+                defined = body->where();
+        } else
+            context.format(name, "a function made for the declaration");
+        back_end.frame_site(*building, context.engine_location(defined),
+                            name.text());
+    }
     back_end.function_body(*building, built, named);
     /* (no other body is this symbol's) */
     building = none_value;
@@ -693,6 +708,7 @@ void Lowering::alias(Declaration entity, Name target)
                "an alias of a constructor or destructor");
         return;
     }
+    // TODO: #1851 a static function cannot get an alias
     if (has_local_symbol(entity)) {
         refuse(entity.where(), "ext:gnu_attributes",
                "an alias with internal linkage");
@@ -802,7 +818,8 @@ void Lowering::number_closures(Function f)
 
 /* [dcl.fct.def.general]: a defined function's symbol and body; a function
    only declared needs no symbol until a call names it */
-void Lowering::function(Function f, Optional<Symbol> as)
+void Lowering::function(Function f, Optional<Symbol> as,
+                        Optional<Thunk> through)
 {
     auto body = f.body();
     if (!body)
@@ -825,7 +842,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
     /* [abi:mangling-special-ctor-dtor]: `as` is a complete object
        constructor's or destructor's symbol, f's own the base object one's */
     Optional<Class> of = f.object_class();
-    bool complete = as.has_value();
+    bool complete = as && !through;
     bool structor = f.is_constructor() || f.name().is_destructor();
     bool member = of.has_value();
     CallShape shape{.returns = returns,
@@ -848,6 +865,7 @@ void Lowering::function(Function f, Optional<Symbol> as)
     if (f.is_coroutine())
         suspending = coroutine;
     lowered = f;
+    lowered_through = through;
     parameters_as_written =
         !f.specialization() && f.instantiation() == Instantiation::NotBegun;
     if (asked_of(f).naked && !structor) {
@@ -886,6 +904,11 @@ void Lowering::function(Function f, Optional<Symbol> as)
     }
     if (member)
         this_value = incoming[object_group];
+    /* [abi:vcall.implementation]: a thunk that is a second copy of the body
+       is entered with the base class subobject */
+    if (through)
+        this_value = adjusted(*this_value, through->this_constant,
+                              through->this_entry, false, b);
     if (shape.returns_object)
         returned_object = this_value;
     if (shape.hidden != CallShape::Hidden::None)
@@ -993,8 +1016,11 @@ void Lowering::function(Function f, Optional<Symbol> as)
         return;
     if (structor)
         (void)deleting_destructor(*of);
-    VtableLayout layout(
-        {.of = *of, .within = *of, .at = 0, .is_virtual = false});
+    VtableLayout layout({.of = *of,
+                         .within = *of,
+                         .word = word_bytes(),
+                         .at = 0,
+                         .is_virtual = false});
     for (const VtableComponent &entry : layout.components)
         if (entry.thunk.any() && entry.function && *entry.function == f)
             (void)thunk_symbol(entry);
@@ -1546,7 +1572,17 @@ void Lowering::return_statement(Statement s, FunctionBuilder &b)
     }
     leave(b);
     if (!failed)
-        b.return_scalar(value, scalar);
+        return_scalar(value, scalar, b);
+}
+
+void Lowering::return_scalar(Value value, Scalar scalar, FunctionBuilder &b)
+{
+    if (lowered_through && lowered_through->adjusts_result()) {
+        return_null(lowered->return_type(), value, b);
+        value = adjusted(value, lowered_through->result_constant,
+                         lowered_through->result_entry, true, b);
+    }
+    b.return_scalar(value, scalar);
 }
 
 /* a return leaves by the way that the function's other returns take: there is
@@ -1613,9 +1649,9 @@ void Lowering::finish_returns(FunctionBuilder &b)
     }
     const Scalar scalar = *scalar_of(lowered->return_type());
     const uint32_t size = scalar_bytes(scalar);
-    b.return_scalar(
+    return_scalar(
         b.load({.address = *returned_in, .scalar = scalar, .align = size}),
-        scalar);
+        scalar, b);
 }
 
 /* -ftrivial-auto-var-init=zero: an automatic variable whose value is not a
@@ -3087,8 +3123,12 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
     if (asked.used && entity.is_defined())
         back_end.keep(made);
     /* ([abi:non-trivial-parameters]: such a parameter is the caller's object,
-       which the function may change) */
-    if (auto f = entity.as_function(); f && has_parameter_of_caller(*f)) {
+       which the function may change.  By Microsoft's ABI the object a class is
+       returned in may be a parameter too (AbiSignature::result_is_parameter),
+       which nothing tells from another in VIR) */
+    if (auto f = entity.as_function();
+        f && (has_parameter_of_caller(*f) ||
+              (context.microsoft_layout() && f->return_type().as_class()))) {
         asked.pure = false;
         asked.const_ = false;
     }

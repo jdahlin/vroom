@@ -56,8 +56,22 @@ void file_map_record(const void *p, size_t n)
     ld::file_maps.push_back({.p = p, .n = n});
 }
 
+const LinkHost *files_given;
+
+/* whether the bytes at `p` are the caller's */
+static bool is_given(const void *p)
+{
+    if (ld::files_given)
+        for (const auto &entry : ld::files_given->given)
+            if (entry.second.bytes == p)
+                return true;
+    return false;
+}
+
 void region_unmap(const void *p, size_t n)
 {
+    if (ld::is_given(p))
+        return;
     {
         VLOCK(ld::region_arenas_lock);
         for (ld::FileMap &map : ld::file_maps)

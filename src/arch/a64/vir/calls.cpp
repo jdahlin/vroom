@@ -57,6 +57,19 @@ static bool a64_vir_callee_load(A64VirContext *context, const vir::Insn *in)
     return true;
 }
 
+/* one of x9 to x15 that none of a tail call's arguments is in: what else was there is not read after the call */
+static int register_without_argument(common::VspanRange<const A64VirArgument> a)
+{
+    for (unsigned r = 9; r < 15; r++) {
+        bool is_taken = false;
+        for (const A64VirArgument &argument : a)
+            is_taken |= argument.reg == vir::register_make(0u, r);
+        if (!is_taken)
+            return static_cast<int>(r);
+    }
+    return 15;
+}
+
 void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
                         const vir::Insn *in)
 {
@@ -146,8 +159,7 @@ void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
     bool musttail =
         in->op == vir::Op::Call && (in->flags & vir::VirInsnFlagCallMusttail);
 
-    if (musttail &&
-        (stk || late || e->canary_needed)) /* the direct emitter says why */
+    if (musttail && (stk || late)) /* the direct emitter says why */
         a64_vir_fail(context, virbuild_failure(VirbuildFailureMusttail));
     if (musttail ||
         (!stk &&
@@ -169,8 +181,22 @@ void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
             selected = RX16;
         }
         a64_vir_callee_saved_float_save(context, true, selected);
-        if (e->canary_needed) /* (a direct callee: x16 and x17 are free) */
+        int callee = 0;
+        if (context->operand_registers[0] != vir::VirRegisterNone)
+            callee = a64_vir_general_register(context->operand_registers[0]);
+        if (e->canary_needed) {
+            /* (the check takes x16 and x17) */
+            if (callee == RX16 || callee == RX17) {
+                const int kept =
+                    register_without_argument(common::vspan(a, ng));
+                a64_vir_register_copy(
+                    context,
+                    vir::register_make(0u, static_cast<unsigned>(kept)),
+                    context->operand_registers[0]);
+                callee = kept;
+            }
             codegen::a64_canary_check_emit(e);
+        }
         const bool through_pointer = a64_vir_callee_load(context, in);
         t = a64_record_emit(e, A64OpTail);
         t->shift = context->is_before_save_point;
@@ -190,8 +216,7 @@ void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
             codegen_reference_note(e, t->reference);
         } else {
             t->condition = 3;
-            t->rn = static_cast<uint8_t>(
-                a64_vir_general_register(context->operand_registers[0]));
+            t->rn = static_cast<uint8_t>(callee);
         }
         e->is_reachable = false;
         context->skip = i + 1;

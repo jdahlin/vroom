@@ -1,5 +1,5 @@
 /* #pragma once is by file identity, as clang: ./, dir/../ and a symlink are
-   the same file (TODO.md tier 3) */
+   the same file */
 #include "once_inc.h"
 #include "once_inc.h"
 #include "once_inc.h"

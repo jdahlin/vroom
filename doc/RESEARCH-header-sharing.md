@@ -93,8 +93,7 @@ This is the one layer that is exact, has no fallback path that changes meaning, 
 every clean-up.  The C++ front end reads the same preprocessor now, so C++ files compiled in
 one process (`v++ --batch`, vbuild's threads) already share it (`cxx-token.cpp`:
 `cxx_replayed`).  Its limit is the size of the win: preprocessing is 19-35 % of a C++ file.
-It costs a lone compile a quarter to a third of its instructions on small files (TODO.md,
-R24-57).
+It costs a lone compile a quarter to a third of its instructions on small files (#2157).
 
 ### 3.2 C: the declaration cache (in use) and declaration replay (off)
 
@@ -290,11 +289,11 @@ In use:
 - The header cache (3.1), shared by C and C++ files of one process.
 - C's declaration cache; declaration replay behind `VCC_DR=1`.
 - Precompiled headers as recipes: correct, no faster, and no suite runs `src/test/pch`
-  (TODO.md, R24-32).
+  (#2115).
 - vbuild compiles on threads of its own process (`bin/vbuild/build.cpp`), so there is one
   process to share in.  `v++ --batch` does the same for tests.
 
-Left from attempt 10 with no caller (TODO.md, R24-168: "use it or delete it"):
+Left from attempt 10 with no caller (#2061):
 - Preprocessor: `pp::main_enter` (a main file entered in a context that has read a prefix),
   `prefix_share` (a unit takes the prefix's macro pages, files and pragma state),
   `prefix_hide` and the hooks in `include.cpp` and `expand.cpp` that show a hidden file when
@@ -351,7 +350,7 @@ The difference is that here they can be counted in one file.
 
 | | Option | Gain expected | Cost and risk | What it leaves |
 |---|---|---|---|---|
-| A | Nothing beyond the header cache | none; preprocessing is 19-35 % and already shared in one process | none | R24-168's leftovers to delete |
+| A | Nothing beyond the header cache | none; preprocessing is 19-35 % and already shared in one process | none | #2061's leftovers to delete |
 | B | Fork after a prefix (attempts 5, 7) | 8-10 times clang on Skia, proven | least code: the stop, the worker, the include check.  Linux only; a fork of a threaded vbuild deadlocked; 9-10 s of system time in 30 | no step toward sharing more than a prefix |
 | C | Threads over a frozen base (attempt 10) on sema | the same, 1.3-1.6 times better at the ceiling, and portable | rows 1-9 of section 6; lost to fork above load 8 | the storage every later step needs |
 | D | A trie of prefixes (HU5), on top of C | cold builds without a learning build; files that cannot take the common prefix take a shorter one | choosing the prefixes; memory per node | |
@@ -398,7 +397,7 @@ A plus deleting the leftovers, not B.
 
 - **D1. Whether header sharing is rebuilt now or after sema's gates.**  Steps 1 and 2 are
   worth doing either way.  Step 3 changes `Storage`, and costs less the earlier it is done.
-- **D2. The leftovers of R24-168.**  Recommended: keep the preprocessor's part (`main_enter`,
+- **D2. The leftovers (#2061).**  Recommended: keep the preprocessor's part (`main_enter`,
   `prefix_share`, `prefix_hide`: it is the include check and is complete), delete
   `share_from` in the lexer and parser and `copy_on_access` (they copy, which step 3
   replaces).

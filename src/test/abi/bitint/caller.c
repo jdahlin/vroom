@@ -1,4 +1,4 @@
-/* vcc-xfail-host: TODO.md _BitInt remaining targets: Darwin runtime ABI not implemented. */
+/* vcc-xfail-host: #2182: the Darwin runtime ABI not implemented. */
 #include "bitint.h"
 #define CALLBACK(N) S##N callback##N(S##N a) { return a; }
 CALLBACK(2) CALLBACK(7) CALLBACK(9) CALLBACK(17) CALLBACK(31) CALLBACK(32) CALLBACK(33)

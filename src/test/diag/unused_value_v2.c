@@ -1,4 +1,4 @@
-/* diag-differs: main's unused_value/unused_cmp differ in four cases (TODO.md: "Merged diagnostics: cases from the D8 branch") */
+/* diag-differs: main's unused_value/unused_cmp differ in four cases (#2173) */
 // -Wunused-value and -Wunused-comparison: clang's cases, locations and notes
 struct S { int f; int a[2]; };
 int g(int);

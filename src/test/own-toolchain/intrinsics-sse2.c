@@ -1,4 +1,4 @@
-//% xfail kind=_mm_add_epi32 bug=T-own-toolchain
+//% xfail kind=_mm_add_epi32 bug=#2064
 //% requires arch=x86_64
 #include <emmintrin.h>
 

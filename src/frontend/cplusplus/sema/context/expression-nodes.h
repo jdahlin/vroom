@@ -755,6 +755,14 @@ struct PackCount : SizeOf {
         record.payload.measured.pack = true;
         record.payload.measured.counted = true;
     }
+    /* of a pack of `elements`, expansions among them */
+    template <class At>
+    PackCount(At at, Type result, SpecializationIndex elements)
+        : PackCount(at, result, none_value, result)
+    {
+        record.payload.measured.of.elements = elements;
+        record.payload.measured.captured = true;
+    }
 };
 
 /* [class.ctor]/2, [dcl.init]/17.6.2: the constructor `constructor` of

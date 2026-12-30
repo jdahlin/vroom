@@ -69,7 +69,7 @@ for any other standard below.
 | Standard | Code | Tests |
 | --- | --- | --- |
 | SARIF 2.1.0 | `diag/` | `vtest diag` |
-| Makefile depfiles (`-M`, `-MD`) | `driver/depfile.cpp` | `vtest cxx-depfile` |
+| Makefile depfiles (`-M`, `-MD`) | `vroom/depfile.cpp` | `vtest cxx-depfile` |
 
 ## Where closer alignment comments are most needed
 

@@ -150,6 +150,9 @@ char *judge_msvc(void *, const Instance &instance)
             return text_format("%s: a run-msvc twin is not used", name);
         if (strstr(all.sources, "/ext-clang-builtin-thread-pointer.cpp"))
             return text_format("%s: an os!=windows program selected", name);
+        if (strstr(all.sources, "/typeid-null-pointer-behind-comma.cpp"))
+            return text_format("%s: a program that skips Windows selected",
+                               name);
         if (seen != selected)
             return text_format("%s: %d lines for %d programs", name, seen,
                                selected);

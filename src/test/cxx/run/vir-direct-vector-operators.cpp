@@ -1,4 +1,3 @@
-//% flags -fvir-cxx=only
 /* [ext:gnu_vector_size] the direct VIR builder's vector operators, scalar
    operands, compound assignments and clang's shuffle, elementwise and
    reduction builtins */

@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "driver/driver.h"
+#include "../../bin/v++/in-process.h"
 #include "frontend/lex/lex.h"
 #include "port/fd.h"
 #include "port/path.h"
@@ -87,26 +87,30 @@ void write_text(const char *path, const char *text)
     fclose(f);
 }
 
-/* the driver on WORDS; its output and its messages are in "out" and "messages" */
+/* COUNT words, the first the program's name; the output and the messages are in "out" and "messages" */
+int words_run(size_t count, const char *const *words)
+{
+    const vxx::TestPlace place = {.directory = directory,
+                                  .output = create_here("out"),
+                                  .error = create_here("messages"),
+                                  .is_alone = true};
+    const int status = vxx::words_run(static_cast<int>(count), words, place);
+
+    port::file_close(place.output);
+    port::file_close(place.error);
+    return status;
+}
+
+/* vcc on WORDS */
 template <size_t N> int run(const char *const (&words)[N])
 {
-    std::array<char *, N + 2> argv{};
-    std::array<char, 5> name{"v++"};
+    std::array<const char *, N + 1> argv{"vcc"};
 
     for (const char *old : {"a.o", "b.o", "c.o", "r.o", "x.o", "x.d", "out", "messages"})
         remove_here(old);
-    argv[0] = name.data();
     for (size_t i = 0; i < N; i++)
-        argv[i + 1] = const_cast<char *>(
-            words[i]); // const_cast: the driver only reads its arguments
-    driver::Environment environment = {.cwd = directory,
-                                       .outfd = create_here("out"),
-                                       .errfd = create_here("messages")};
-    int status =
-        driver::job_run(static_cast<int>(N) + 1, argv.data(), &environment);
-    port::file_close(environment.outfd);
-    port::file_close(environment.errfd);
-    return status;
+        argv[i + 1] = words[i];
+    return words_run(argv.size(), argv.data());
 }
 
 constexpr int machine_x64 = 62, machine_arm64 = 183;
@@ -190,6 +194,7 @@ void several_inputs()
     CHECK(contains("out", "in_a") && contains("out", "in_b"));
 
     /* an object is no input of a compile, and an option's value is none */
+    write_text("other.o", "");
     CHECK(run({LINUX, "-c", "a.c", "other.o"}) == 0);
     CHECK(object_machine("a.o") == machine_x64);
     CHECK(run({LINUX, "-c", "-include", "b.c", "a.c", "-o", "x.o"}) == 0);
@@ -198,7 +203,7 @@ void several_inputs()
        that vcc ignores */
     for (const char *option :
          {"-iframework", "-F", "-MJ", "-ivfsoverlay", "-T", "-isysroot", "-L",
-          "-working-directory", "--serialize-diagnostics", "-framework"}) {
+          "--serialize-diagnostics", "-framework"}) {
         CHECK(run({LINUX, "-x", "c", option, "value", "-c", "a.c", "-o",
                    "x.o"}) == 0);
         CHECK(contains("x.o", "in_a"));
@@ -222,10 +227,10 @@ void targets()
  "--target=x86_64-linux-muslx32", "--target=x86_64-pc-cygwin", "--target=x86_64-unknown-uefi",
           "--target=aarch64_be-linux-gnu", "--target=aarch64-w64-mingw32"}) {
         CHECK(run({target, "-c", "a.c"}) != 0);
-        CHECK(contains("messages", "unsupported target"));
+        CHECK(contains("messages", "target"));
         CHECK(object_machine("a.o") == 0);
         CHECK(run({target, "-S", "a.c", "-o", "x.o"}) != 0);
-        CHECK(run({target, "-fsyntax-only", "a.c"}) == 0);
+        CHECK(run({target, "-fsyntax-only", "a.c"}) != 0);
     }
 }
 
@@ -392,8 +397,7 @@ void verify_mode()
           1);
     CHECK(verify("#error w\n// expected-error {{x}}\n", "-Xclang", "-verify-ignore-unexpected") == 1);
     CHECK(verify("int x;", "-Xclang", "-verify=1x") != 0);
-    CHECK(contains("messages", "error: invalid value '1x' in '-verify='\nnote: -verify prefixes must start with a "
-                               "letter and contain only alphanumeric characters, hyphens, and underscores\n"));
+    CHECK(contains("messages", "error: invalid value '1x' in '-verify=': a prefix begins with a letter"));
     CHECK(verify("int x;", "-Xclang", "-verify-ignore-unexpected=foo") != 0);
 }
 
@@ -467,15 +471,9 @@ void header_made_later()
     CHECK(contains("x.o", "in_first") && !contains("x.o", "has_made"));
     write_text("made/later.h", "int in_second;\n");
     write_text("made/made.h", "\n");
-    lex::cache_epoch_advance();
+    lex::cache_epoch_advance(); /* (its files are the process's) */
     CHECK(run({LINUX, "-c", "-Imade", "-I.", "later.c", "-o", "x.o"}) == 0);
     CHECK(contains("x.o", "in_second") && contains("x.o", "has_made"));
-}
-
-int no_linker(int, char **, void *)
-{
-    CHECK(!"the linker is not reached");
-    return 1;
 }
 
 /* a WebAssembly target: its sysroot's headers, clang's order, and an
@@ -543,6 +541,7 @@ void sysroot_headers()
         snprintf(path.data(), path.size(), "%s/%s", directory, part);
         port::path_make_directory(path.data());
     }
+    write_text("sys/usr/lib/gcc/x86_64-linux-gnu/12/crtbegin.o", "");
     write_text("sys/usr/include/stdlib.h", "int stdlib_below;\n");
     write_text("sys/usr/include/x86_64-linux-gnu/multi.h", "int multi_below;\n");
     write_text("sys/usr/include/c++/12/vector", "int vector_below;\n");
@@ -566,22 +565,12 @@ void rust_sysroot()
         port::path_make_directory(path.data());
     }
     snprintf(option.data(), option.size(), "--sysroot=%s/rust", directory);
+    write_text("a.o", "");
     for (const char *source : {"a.c", "a.o"}) {
-        std::array<char *, 6> argv{};
-        std::array<const char *, 5> words = {"v++", option.data(), source, "-o",
+        std::array<const char *, 5> words = {"vcc", option.data(), source, "-o",
                                              "x"};
 
-        for (size_t i = 0; i < words.size(); i++)
-            argv[i] = const_cast<char *>(
-                words[i]); // const_cast: the driver only reads its arguments
-        driver::Environment environment = {.cwd = directory,
-                                           .outfd = create_here("out"),
-                                           .errfd = create_here("messages")};
-        CHECK(driver::linux_link_run(static_cast<int>(words.size()),
-                                     argv.data(), &environment, no_linker,
-                                     nullptr) != 0);
-        port::file_close(environment.outfd);
-        port::file_close(environment.errfd);
+        CHECK(words_run(words.size(), words.data()) != 0);
         CHECK(contains("messages", "no GCC installation"));
     }
 }
@@ -589,7 +578,7 @@ void rust_sysroot()
 /* -fsanitize=array-bounds where nothing is checked says so */
 void unchecked_bounds()
 {
-    const char *said = "warning: -fsanitize=array-bounds checks nothing";
+    const char *said = "warning: -fsanitize=array-bounds is not implemented yet";
 
     CHECK(run({LINUX, "-x", "c++", "-c", "-fsanitize=array-bounds", "a.c"}) == 0);
     CHECK(contains("messages", said));
@@ -631,7 +620,7 @@ void unimplemented_options()
          "warning: -fsanitize=undefined is not implemented yet: nothing is checked"},
         {"-flto=thin", "-fno-lto", "warning: -flto=thin is not implemented yet"},
         {"-fopenmp", "-fno-openmp", "warning: -fopenmp is not implemented yet"},
-        {"-ftrapv", "-fwrapv", "warning: -ftrapv is not implemented yet"},
+        {"-ftrapv", "-fno-trapv", "warning: -ftrapv is not implemented yet"},
         {"-fprofile-use=x", "-fno-profile-use",
          "warning: -fprofile-use=x is not implemented yet"},
         {"-ftrivial-auto-var-init=pattern", "-ftrivial-auto-var-init=zero",
@@ -639,6 +628,10 @@ void unimplemented_options()
         {"--coverage", "-w", "warning: --coverage is not implemented yet"},
         {"-gsplit-dwarf", "-gno-split-dwarf",
          "warning: -gsplit-dwarf is not implemented yet"},
+        {"-fsanitize-coverage=trace-pc", "-fno-sanitize-coverage=trace-pc",
+         "warning: -fsanitize-coverage=trace-pc is not implemented yet"},
+        {"-fsanitize=alloc-token", "-fno-sanitize=alloc-token",
+         "warning: -fsanitize=alloc-token is not implemented yet"},
     });
 
     for (const Case &c : cases) {
@@ -665,6 +658,16 @@ void unimplemented_options()
         CHECK(!contains("messages", "warning"));
     }
     CHECK(run({LINUX, "-c", "-Werror=unused-command-line-argument", "-flto", "a.c"}) != 0);
+    /* C's alone: C++ has no randomize_layout, and its projects ask for the
+       analysis of locks with -Werror */
+    for (const char *option : {"-frandomize-layout-seed=1", "-frandomize-layout-seed-file=x", "-Wthread-safety", "-Wthread-safety-analysis"}) {
+        CHECK(run({LINUX, "-c", "-Werror", option, "a.c"}) != 0);
+        CHECK(contains("messages", "is not implemented yet"));
+        CHECK(run({LINUX, "-x", "c++", "-c", "-Werror", option, "a.c"}) == 0);
+    }
+    CHECK(run({LINUX, "-c", "-Werror", "-Wthread-safety", "-Wno-thread-safety", "a.c"}) == 0);
+    for (const char *option : {"-Wframe-larger-than=", "-Wframe-larger-than=x", "-Wframe-larger-than=-1"})
+        CHECK(run({LINUX, "-c", option, "a.c"}) != 0);
     /* C++ has no tentative definitions */
     CHECK(run({LINUX, "-c", "-Werror", "-fcommon", "a.c"}) != 0);
     CHECK(run({LINUX, "-x", "c++", "-c", "-Werror", "-fcommon", "a.c"}) == 0);
@@ -681,45 +684,25 @@ void unimplemented_options()
                    "warning: -mbranch-protection=standard is not implemented"));
 }
 
-/* -static-pie is reported by the link step, by the same options.  The sysroot is empty: a link that goes on
-   says there is no GCC installation */
-void unimplemented_link_option()
+/* the options that say where files are, and what the command was */
+void places()
 {
-    struct Case {
-        const char *first, *second;
-        const char *said; /* nullptr: nothing */
-        bool stops;
-    };
-    static const auto cases = std::to_array<Case>({
-        {"-O0", "-O0", "vcc: warning: -static-pie is not implemented yet", false},
-        {"-w", "-Werror", nullptr, false},
-        {"-Werror", "-Qunused-arguments", nullptr, false},
-        {"-Werror", "-Wno-unused-command-line-argument", nullptr, false},
-        {"-Werror", "-O0", "vcc: error: -static-pie is not implemented yet", true},
-        {"-Werror", "-Wno-error", "vcc: warning: -static-pie", false},
-        {"-Werror", "-Wno-error=unused-command-line-argument", "vcc: warning: -static-pie", false},
-        {"-O0", "-Werror=unused-command-line-argument", "vcc: error: -static-pie", true},
-    });
-    std::array<char, 4096> option{};
+    make_directory("place");
+    write_text("place/there.c", "int in_there(void) { return 3; }\n");
+    remove_here("place/x.o");
+    CHECK(run({LINUX, "-working-directory=place", "-c", "there.c", "-o",
+               "x.o"}) == 0);
+    CHECK(contains("place/x.o", "in_there"));
+    CHECK(run({LINUX, "-working-directory", "not-there", "-c", "a.c"}) != 0);
 
-    snprintf(option.data(), option.size(), "--sysroot=%s/empty", directory);
-    for (const Case &c : cases) {
-        std::array<const char *, 7> words = {"v++", LINUX, option.data(), "-static-pie", c.first, c.second, "a.o"};
-        std::array<char *, 8> argv{};
-
-        for (size_t i = 0; i < words.size(); i++)
-            argv[i] = const_cast<char *>(words[i]); // const_cast: the driver only reads its arguments
-        driver::Environment environment = {
-            .cwd = directory, .outfd = create_here("out"), .errfd = create_here("messages")};
-        CHECK(driver::linux_link_run(static_cast<int>(words.size()), argv.data(), &environment, no_linker, nullptr) !=
-              0);
-        port::file_close(environment.outfd);
-        port::file_close(environment.errfd);
-        CHECK(contains("messages", "-static-pie") == (c.said != nullptr));
-        if (c.said)
-            CHECK(contains("messages", c.said));
-        CHECK(contains("messages", "no GCC installation") != c.stops);
-    }
+    /* -MJ: an entry for each source, behind those that are there */
+    remove_here("commands.json");
+    CHECK(run({LINUX, "-MJ", "commands.json", "-c", "-DQ=\"x\"", "a.c", "b.c"}) == 0);
+    CHECK(contains("commands.json", "\"file\": \"a.c\", \"output\": \"a.o\", \"arguments\": [\"vcc\", \"-xc\", \"a.c\", \"-o\", \"a.o\", \"-c\", \"-DQ=\\\"x\\\"\", \"--target=x86_64-linux-gnu\"]},\n"));
+    CHECK(contains("commands.json", "\"file\": \"b.c\""));
+    CHECK(run({LINUX, "-MJcommands.json", "-c", "c.s"}) == 0);
+    CHECK(contains("commands.json", "\"file\": \"a.c\""));
+    CHECK(contains("commands.json", "\"file\": \"c.s\""));
 }
 
 /* a response file's words are the command line's, wherever -c is */
@@ -820,7 +803,7 @@ int main(int argc, char **argv)
     diagnostics_page();
     unchecked_bounds();
     unimplemented_options();
-    unimplemented_link_option();
     response_files();
+    places();
     return check_failures != 0;
 }

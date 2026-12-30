@@ -1,4 +1,4 @@
-//% xfail kind=max_align_t bug=T-own-toolchain
+//% xfail kind=max_align_t bug=#2064
 /* An exception through three frames of a thread that has a thread-local object. */
 #include <stdexcept>
 #include <string>

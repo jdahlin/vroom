@@ -73,6 +73,11 @@ inline int file_create_at(Dir dir, const char *path, int mode = 0666)
     return file_open_at(
         dir, path, OPEN_WRITE | OPEN_CREATE | OPEN_TRUNC | OPEN_CLOEXEC, mode);
 }
+inline int file_append(const char *path, int mode = 0666)
+{
+    return file_open(
+        path, OPEN_WRITE | OPEN_CREATE | OPEN_APPEND | OPEN_CLOEXEC, mode);
+}
 /* `path` is there and is no regular file (/dev/null, a pipe, a link to one):
    an output is written to it, where a rename or a removal would replace it */
 inline bool path_is_special_at(Dir dir, const char *path)

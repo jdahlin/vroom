@@ -266,6 +266,7 @@ static void coff_arm64_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v,
     uint32_t word = 0;
     switch (x->type) {
     case RVccCoffWords18:
+        // TODO: #2114 a longer function needs several .pdata rows
         if (v & 3 || v < 0 || v >= int64_t{1} << 20) {
             obj::elf_error(o, "a function of over 1 MB has no unwind "
                               "information yet");

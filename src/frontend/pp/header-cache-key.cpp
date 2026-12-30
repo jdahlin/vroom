@@ -1,6 +1,7 @@
 /* vcc preprocessor: header cache: option signatures, the key table and the #pragma once set */
 module;
 
+#include <string_view>
 #include <array>
 #include <atomic>
 #include <stddef.h>
@@ -76,16 +77,22 @@ inline constexpr size_t signature_capacity = 1 << 17;
 
 /* text (a null one is empty) and its end, behind the n bytes at b; false if
    it does not fit */
-static bool signature_append(char *b, size_t *n, const char *text)
+static bool signature_append(char *b, size_t *n, std::string_view text)
 {
-    if (!text)
-        text = "";
-    size_t length = strlen(text);
+    const size_t length = text.size();
     if (*n + length + 8 >= signature_capacity)
         return false;
-    memcpy(b + *n, text, length + 1);
+    if (length)
+        memcpy(b + *n, text.data(), length);
+    b[*n + length] = 0;
     *n += length + 1;
     return true;
+}
+
+/* a text that may be missing */
+static std::string_view text_or_none(const char *text)
+{
+    return text ? std::string_view(text) : std::string_view();
 }
 
 /* base signature into *sig, prefix ids into psig[0..ndirs]; false if too long */
@@ -98,23 +105,30 @@ bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
     size_t n = 0;
     bool ok = true;
 
-    n += static_cast<size_t>(
-             snprintf(b, 64, "%d %d %d %d %d %d %d %d %d", o->nfwdirs,
-                      o->unsigned_char, o->asm_mode * 2 + o->split_dollars,
-                      o->target, o->nwargs, o->error_limit,
-                      o->trigraphs * 2 + o->no_universal_names, o->no_digraphs,
-                      o->deps * 8 + o->c89 * 4 + o->c23 * 2 +
-                          o->fatal_continue + o->cxx * 64)) +
+    n += static_cast<size_t>(snprintf(
+             b, 64, "%d %d %d %d %d %d %d %d %d", o->nfwdirs, o->unsigned_char,
+             o->asm_mode * 2 + o->split_dollars, o->target,
+             static_cast<int>(o->warnings.size()) * 2 + o->warnings_off,
+             o->error_limit, o->trigraphs * 2 + o->no_universal_names,
+             o->no_digraphs,
+             o->deps * 8 + o->c89 * 4 + o->c23 * 2 + o->fatal_continue +
+                 o->cxx * 64)) +
          1;
-    for (int i = 0; i < o->nwargs;
-         i++) /* -W/-Werror decide which replayed diagnostics are errors */
-        ok = signature_append(b, &n, o->wargs[i]) && ok;
+    /* -W/-Werror decide which replayed diagnostics are errors */
+    for (const diag::WarningChoice &choice : o->warnings) {
+        b[n++] = static_cast<char>('0' + static_cast<int>(choice.state));
+        ok = signature_append(b, &n, choice.group) && ok;
+    }
     for (int i = 0; i < o->nfwdirs; i++)
-        ok = signature_append(b, &n, o->fwdirs[i]) && ok;
-    ok = signature_append(b, &n, o->cwd) && ok;
-    ok = signature_append(b, &n, o->target_triple) && ok;
-    ok = signature_append(b, &n, o->prefix_from) && ok;
-    ok = signature_append(b, &n, o->prefix_to) && ok;
+        ok = signature_append(b, &n, text_or_none(o->fwdirs[i])) && ok;
+    ok = signature_append(b, &n, text_or_none(o->cwd)) && ok;
+    ok = signature_append(b, &n, text_or_none(o->target_triple)) && ok;
+    for (int i = 0; i < o->nshown_prefixes; i++) {
+        ok = signature_append(b, &n, text_or_none(o->shown_prefixes[i].from)) &&
+             ok;
+        ok = signature_append(b, &n, text_or_none(o->shown_prefixes[i].to)) &&
+             ok;
+    }
     *sig = pp::header_cache_signature_intern(b, n);
     n = 0;
     psig[0] = pp::header_cache_signature_intern(b, 0);
@@ -122,7 +136,7 @@ bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
         /* each directory with whether it is a quote-only and a system directory */
         b[n++] = static_cast<char>('0' + (i < o->nquote) +
                                    2 * (o->nsys1 && i >= o->nsys1 - 1));
-        ok = signature_append(b, &n, o->dirs[i]) && ok;
+        ok = signature_append(b, &n, text_or_none(o->dirs[i])) && ok;
         psig[i + 1] = pp::header_cache_signature_intern(b, n);
     }
     free(b);

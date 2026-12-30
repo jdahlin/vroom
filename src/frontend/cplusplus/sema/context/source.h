@@ -114,6 +114,11 @@ class SourceReader
     {
         return tokens.files.behavior.check_uninstantiated_templates;
     }
+    /* -fcheck-new */
+    bool checks_new() const
+    {
+        return tokens.files.behavior.new_checked;
+    }
     /* [temp.inst]/16: -ftemplate-depth, how deep instantiations nest */
     uint32_t template_depth() const
     {
@@ -155,6 +160,10 @@ class SourceReader
     {
         return tokens.files.behavior.sized_deallocation.value_or(
             has(LanguageFeature::SizedDeallocation));
+    }
+    frontend::VectorConversions vector_conversions() const
+    {
+        return tokens.files.behavior.vector_conversions;
     }
     void severities_from(DiagnosticConsumer &consumer)
     {
@@ -204,6 +213,8 @@ class SourceReader
     SourcePosition named_position(SourceLocation at) const;
     /* where the #include of the place's file is (0: it was not included) */
     SourceLocation source_location(Location at) const;
+    /* ... in the diagnostic engine's own terms (0: nowhere in its files) */
+    SourceLocation engine_location(Location at) const;
     /* [basic.pre]/4: the name an identifier is a use of */
     Name name(SyntaxElement identifier);
     /* [expr.sizeof]/5: T, of the sizeof...(T) at `at` */

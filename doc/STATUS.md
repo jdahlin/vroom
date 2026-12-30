@@ -37,7 +37,7 @@ Lines are source lines without tests.
 | `arch/x64`, `arch/a64` | 33,300 / 23,200 | lowering, assembler, relocations | in use |
 | `as`, `obj`, `ld` | 24,500 | GNU assembler syntax, objects, the ELF linker | in use |
 | `platform/win`, `platform/darwin` | 11,900 | COFF and PE; Mach-O | in use |
-| `driver`, `diag` | 15,000 | clang's command line; diagnostics | in use |
+| `vroom`, `command`, `diag` | 28,000 | the toolchain as a library; clang's command line; diagnostics | in use; `vbuild` is off until it uses them |
 | `bin/vtest` | 64,700 | every test | in use |
 | `bin/vbuild` | 4,300 | a ninja that compiles in its own process | prototype to daily use |
 | `runtime` | 4,300 | `libvccrt.a` for MinGW | builds only with `-DVCC_WIN64=ON` |
@@ -52,7 +52,7 @@ and no pre-IR: older notes and commit messages that name them describe the past.
 | x86-64 Linux | yes | yes, against glibc and the system's C++ library | CI, and this review |
 | arm64 Linux | yes | yes, programs; no `-shared` yet | CI |
 | arm64 macOS | yes | yes, programs, dylibs and bundles against the SDK | CI: C, C++ and Rust programs, and `v++` building itself |
-| x86-64 Windows, MSVC | yes (R24-167 lists what is refused) | no (`vlink` takes link.exe's command line) | CI: v++ compiles its own sources and runs there |
+| x86-64 Windows, MSVC | yes (#2082, #2083 and #2084 are what is refused) | no (`vlink` takes link.exe's command line) | CI: v++ compiles its own sources and runs there |
 | arm64 Windows, MSVC (2026-12-29) | yes, C and C++ with exceptions ([PLAN-win-arm64.md](PLAN-win-arm64.md)) | no (`vlink`) | CI: `cxx/run` programs run on Windows on arm64 |
 | x86-64 Windows, MinGW | C; no C++ | yes | by hand only |
 | WebAssembly, wasm32 and wasm64, Emscripten (2026-12-27) | yes; C++ exceptions with `-fwasm-exceptions` | no (`vlink` takes wasm-ld's command line, so emcc links with it) | CI: the C and C++ suites under node |
@@ -82,7 +82,9 @@ branch it is the register allocator that refuses the function.
 
 `-O0` to `-O3` all go through VIR; [OPTIMIZATION.md](OPTIMIZATION.md) lists what runs at
 each.  C inlines in its walker, C++ on VIR.  There is no link-time or profile-guided
-optimization of compiled programs, and `-fsanitize=` is accepted and ignored.
+optimization of compiled programs, and no sanitizer but
+array bounds with a trap.  An option of clang's that would change the result and is not
+implemented is a warning (`driver/unimplemented-options.cpp`), an error under `-Werror`.
 
 ## Test results
 
@@ -119,17 +121,14 @@ Always through vcpkg ports in `packages/` ([HOWTO-project-bringup.md](HOWTO-proj
 
 ## What is most wrong
 
-All in [TODO.md](../TODO.md), "Review of 2026-12-24", with where and how each was
-confirmed.  First the ones that give a wrong result without a message:
+The [issues labelled `bug`](https://github.com/jdahlin/vroom/issues?q=is%3Aopen+label%3Abug) have an example each.  Some that give a
+wrong result without a message:
 
-1. `vlink` on x86-64: a reference into a discarded COMDAT group becomes address 0, a relocation that overflows is cut,
-   and a mergeable section loses its relocations (R24-44).
-2. An object with 65,280 sections or more is wrong (R24-46).
-3. C++: a template can see private members that only its user may name (R24-108), and
-   `#pragma STDC FENV_ACCESS ON` is ignored (R24-101).
-4. C++ has no code for MinGW and gaps on Windows (R24-167); `v++` refuses these.
-
-Then valid programs that are refused, slow paths, and dead code.
+- `vlink` cuts off a value that does not fit in 8 bits (#1974).
+- C: a variable-length array in a struct is laid out wrongly (#1928).
+- Writes to a volatile bit-field of a local struct disappear (#1954), and so does a store that only
+  changes the type of the bytes (#2057).
+- `\x{42}` in a C string gives the wrong characters (#1926).
 
 ## Decisions that are open
 
@@ -143,8 +142,8 @@ Then valid programs that are refused, slow paths, and dead code.
 
 ## How much was read
 
-Five reviewers and the author of this page read the code; the findings above were reproduced with small inputs unless
-TODO.md says "by reading".  The tree is about 680,000 lines, and most of it was not read line by line:
+Five reviewers and the author of this page read the code; the findings were reproduced with small inputs unless
+the issue says "read in the source".  The tree is about 680,000 lines, and most of it was not read line by line:
 
 | Area | Read | Only searched or probed |
 |---|---|---|

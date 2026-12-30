@@ -1,7 +1,35 @@
-sema-implicit-assignment-overrides.cpp:5:8: error: vcc does not analyse an implicit assignment operator that overrides a virtual one of a base class yet [class.copy.assign]
-    5 | struct S;
+sema-implicit-assignment-overrides.cpp:4:8: error: declaration of 'operator=' overrides a 'final' function [class.virtual]
+    4 | struct F;
       |        ^
-sema-implicit-assignment-overrides.cpp:17:8: error: vcc does not analyse an implicit assignment operator that overrides a virtual one of a base class yet [class.copy.assign]
-   17 | struct Below;
+    5 | struct Final {
+    6 |     virtual F &operator=(const F &) final;
+      |                - overridden virtual function is here
+sema-implicit-assignment-overrides.cpp:6:16: note: overridden virtual function is here
+sema-implicit-assignment-overrides.cpp:9:8: error: non-deleted function 'operator=' cannot override a deleted function [class.virtual]
+    9 | struct G;
       |        ^
-2 errors generated.
+   10 | struct Gone {
+   11 |     virtual G &operator=(const G &) = delete;
+      |                - overridden virtual function is here
+sema-implicit-assignment-overrides.cpp:11:16: note: overridden virtual function is here
+sema-implicit-assignment-overrides.cpp:14:8: error: deleted function 'operator=' cannot override a non-deleted function [class.virtual]
+   14 | struct H;
+      |        ^
+   15 | struct Kept {
+   16 |     virtual H &operator=(const H &);
+      |                - overridden virtual function is here
+sema-implicit-assignment-overrides.cpp:16:16: note: overridden virtual function is here
+sema-implicit-assignment-overrides.cpp:21:8: error: virtual function 'operator=' has a different return type ('K &') than the function it overrides (which has return type 'int') [class.virtual]
+   21 | struct K;
+      |        ^
+   22 | struct Other {
+   23 |     virtual int operator=(const K &);
+      |                 - overridden virtual function is here
+sema-implicit-assignment-overrides.cpp:23:17: note: overridden virtual function is here
+sema-implicit-assignment-overrides.cpp:34:3: error: variable type 'I' is an abstract class [class.abstract]
+   34 | I i;
+      |   ^
+sema-implicit-assignment-overrides.cpp:48:8: error: redefinition of a class [basic.def.odr]
+   48 | struct Other {};
+      |        ^
+6 errors generated.

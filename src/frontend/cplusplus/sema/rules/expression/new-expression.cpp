@@ -465,7 +465,9 @@ Checked ExpressionRules::describe_allocation(Location at, Function function,
         return known;
     if (parameters.exception_state() != ExceptionState::Known)
         return exception_unknown(at, function);
-    form.may_be_null = !form.reserved && parameters.non_throwing();
+    /* [ext:gnu_check_new] */
+    form.may_be_null =
+        !form.reserved && (parameters.non_throwing() || context.checks_new());
     return done;
 }
 
@@ -821,10 +823,16 @@ ExpressionRules::new_initializer(const NewParts &parts,
         }
     } else if (parts.form == NewInitializerForm::Braced) {
         /* (an instantiation's, whose braces are its clauses) */
-        if (parts.braced)
-            made = initialization.list_initialize(parts.allocated,
-                                                  BracedInitList(parts.braced));
-        else
+        if (parts.braced) {
+            auto list =
+                initialization.braced_list(BracedInitList(parts.braced));
+            if (!list)
+                return list.failure();
+            made =
+                initialization.list_initialize(parts.allocated, *list, false);
+            if (made)
+                context.written_as_list(*made, *list);
+        } else
             made = initialization.list_initialize(
                 parts.allocated,
                 Expression(new (context) BracedListNode(at, clauses)), false);

@@ -5,7 +5,7 @@
  *   vcc-flags: F...        extra compiler flags
  *   vcc-stdin: TEXT        standard input (\n and \t escapes);  vcc-args: WORDS  argv[1...]
  *   vcc-timeout: SECONDS   a longer limit for compile and run (times VCC_TIMEOUT_SCALE)
- *   vcc-xfail: ITEM        a known bug (TODO.md): a failure counts as xfail, a pass is an error
+ *   vcc-xfail: #ISSUE      a known bug: a failure counts as xfail, a pass is an error
  *   vcc-xfail-darwin: ITEM the same on a macOS host only
  *   vcc-xfail-levels: 123  the xfail holds at those -O levels only
  *   vcc-skip-vflags: F     not collected when --vflags has F

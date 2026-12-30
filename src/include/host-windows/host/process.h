@@ -11,6 +11,12 @@
 namespace port
 {
 
+/* the process's environment: "NAME=value" each, then a null */
+inline char **process_environment()
+{
+    return _environ;
+}
+
 /* CreateProcess accepts at most 32767 characters including the NUL. The
    first pass counts and validates, the second writes the same encoding. */
 inline bool process_command_char(char *out, size_t *length, char c)
@@ -120,7 +126,7 @@ inline bool process_start(const char *path, char *const *argv,
     return true;
 }
 
-/* (not on this host yet) */
+// TODO: #2144 not on this host yet, so Rust has no procedural macros here
 inline bool process_start_connected(const char *, const char *, ChildProcess *,
                                     int *)
 {
@@ -155,8 +161,9 @@ inline bool process_wait(ChildProcess *child, int milliseconds, ChildExit *how)
     child->process = nullptr;
     how->code = static_cast<int>(code);
     how->signal = 0;
-    if (code >=
-        0xC0000000u) { /* an exception ended it: the closest thing to a signal */
+    /* an NTSTATUS error: an exception ended it, the closest thing to a signal
+       (codes above are small negative exit statuses) */
+    if (code >= 0xC0000000u && code < 0xD0000000u) {
         how->code = 0;
         how->signal = static_cast<int>(code & 0xff);
     }

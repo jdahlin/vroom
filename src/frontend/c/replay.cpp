@@ -60,6 +60,7 @@ static void *xdup(const void *p, size_t n)
     } else {
         __size = 1;
     }
+    // TODO: #2185 not checked; nor are other allocations of this file
     void *q = malloc(__size);
 
     if (n)
@@ -1581,7 +1582,8 @@ static uint64_t opt_sig(const cc::Options *o)
                    static_cast<uint64_t>(!!o->c2y) << 28 |
                    static_cast<uint64_t>(o->strict_flex_arrays) << 29 |
                    static_cast<uint64_t>(!!o->ms_bitfields) << 31 |
-                   static_cast<uint64_t>(!!o->ms_extensions) << 32;
+                   static_cast<uint64_t>(!!o->ms_extensions) << 32 |
+                   static_cast<uint64_t>(o->vector_conversions) << 33;
     for (auto disabled_builtin : o->disabled_builtins)
         sig = common::hash_combine(sig, disabled_builtin);
     if (pp::target_is_x86_64(o->target)) {
