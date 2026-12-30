@@ -6,3 +6,7 @@ build/
 /third_party/
 __pycache__/
 /src/build/
+
+# Google's rules, fetched by `vale sync` (.vale.ini)
+/.vale/styles/Google/
+/.vale/styles/.vale-config/

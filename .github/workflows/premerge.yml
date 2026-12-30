@@ -59,7 +59,7 @@ jobs:
             while IFS= read -r -d '' file; do
               case "$file" in
                 doc/diag/*) docs=true source=true ;;
-                doc/* | zensical.toml | .readthedocs.yaml) docs=true ;;
+                doc/* | .vale/* | .vale.ini | zensical.toml | .readthedocs.yaml) docs=true ;;
                 */*) source=true ;;
                 *.md) docs=true ;;
                 *) source=true ;;
@@ -83,6 +83,18 @@ jobs:
           python-version: "3.13"
       - run: pip install --require-hashes -r doc/manual/requirements.txt
       - run: zensical build --strict
+      # the prose of the manual (doc/STYLE-docs.md)
+      - name: vale
+        env:
+          VERSION: 3.33.2
+          SHA256: ef04b950da574cc8eda6bc51293e49efae84026a6a8df7928a7f8ca0333af706
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/vale.tar.gz" "https://github.com/vale-cli/vale/releases/download/v$VERSION/vale_${VERSION}_Linux_64-bit.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/vale.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/vale.tar.gz" -C "$RUNNER_TEMP" vale
+          "$RUNNER_TEMP/vale" sync
+          "$RUNNER_TEMP/vale" doc/manual doc/index.md doc/STYLE-docs.md
   # the jobs' container (.github/ci/Dockerfile), built only when its inputs change
   image:
     needs: changes

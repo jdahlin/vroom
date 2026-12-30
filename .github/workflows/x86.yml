@@ -163,6 +163,7 @@ jobs:
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BASE: ${{ github.event.before }}
+          SKIP: vale-sync,vale # premerge.yml's docs job
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           base=${PR_BASE:-origin/main}

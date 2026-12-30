@@ -20,6 +20,7 @@ What is open is in the [GitHub issues](https://github.com/jdahlin/vroom/issues);
 ## Style and quality
 
 - [STYLE.md](STYLE.md): Style: files, names, comments
+- [STYLE-docs.md](STYLE-docs.md): Style for the manual, and how Vale checks it
 - [STYLE-sema.md](STYLE-sema.md): Style for semantic analysis
 - [PLAN-layering.md](PLAN-layering.md): Modules in layers (steps LY0-LY7)
 - [PLAN-invariants.md](PLAN-invariants.md): Invariants in the structure, not in conventions

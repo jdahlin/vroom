@@ -2,10 +2,8 @@
 
 --8<-- "README.md:intro"
 
-- [Getting started](manual/getting-started.md): build vroom and compile a program with it.
-- [Command-line options](manual/options.md): by purpose, and how far each is supported.
-- [Platforms](manual/platforms.md) and [language standards](manual/language-standards.md): what works, and what does not yet.
-- [Known problems and reporting bugs](manual/problems.md).
-- [Building and testing](BUILDING.md): for work on vroom itself.
+If you're new here, [Getting started](manual/getting-started.md) shows you how to build vroom and compile a program with it. Then read [Platforms](manual/platforms.md) and [Language standards](manual/language-standards.md) to see whether it does what you need.
 
-The source is on [GitHub](https://github.com/jdahlin/vroom), and so are the [known defects](https://github.com/jdahlin/vroom/issues) and the [plans and research notes](https://github.com/jdahlin/vroom/blob/main/doc/README.md), which this site leaves out.
+To look something up, go to [Command-line options](manual/options.md) or [Warnings](manual/warnings.md). If something goes wrong, [Known problems and reporting bugs](manual/problems.md) helps you find out whether it's a known one.
+
+To work on vroom itself, start with [Building and testing](BUILDING.md). The [source](https://github.com/jdahlin/vroom) and the [plans and research notes](https://github.com/jdahlin/vroom/blob/main/doc/README.md) are on GitHub.

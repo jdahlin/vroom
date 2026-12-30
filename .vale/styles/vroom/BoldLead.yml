@@ -1,0 +1,7 @@
+extends: existence
+message: "A list item that starts in bold ('%s'): write a paragraph, or a heading with text under it."
+level: error
+scope: raw
+nonword: true
+tokens:
+  - '(?m)^[ \t]*(?:[-*]|\d+\.) +\*\*[^*\n]+\*\*'

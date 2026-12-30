@@ -33,7 +33,14 @@ nav = [
   { "Introduction" = "index.md" },
   { "Using vroom" = [
     { "Getting started" = "manual/getting-started.md" },
-    { "Command-line options" = "manual/options.md" },
+    { "Command-line options" = [
+      { "All options" = "manual/options.md" },
+      { "-std: language standard" = "manual/options/language-standard.md" },
+      { "-g: debug information" = "manual/options/debug-info.md" },
+      { "-Werror: warnings as errors" = "manual/options/werror.md" },
+      { "-fwrapv: wrapping arithmetic" = "manual/options/wrapv.md" },
+      { "-fstack-protector: stack protector" = "manual/options/stack-protector.md" },
+    ] },
     { "How far options are supported" = "manual/option-support.md" },
     { "Optimization" = "OPTIMIZATION.md" },
     { "Building projects with vbuild" = "manual/vbuild.md" },
@@ -41,6 +48,13 @@ nav = [
   ] },
   { "Diagnostics" = [
     { "Reading a message" = "manual/diagnostics.md" },
+    { "Warnings" = [
+      { "All warnings" = "manual/warnings.md" },
+      { "-Wconstant-conversion" = "manual/warnings/constant-conversion.md" },
+      { "-Wparentheses" = "manual/warnings/parentheses.md" },
+      { "-Wreturn-type" = "manual/warnings/return-type.md" },
+      { "-Wunused-variable" = "manual/warnings/unused-variable.md" },
+    ] },
     { "An expected token is missing" = "diag/err_expected.md" },
     { "An included file is not found" = "diag/err_pp_file_not_found.md" },
     { ". used on a pointer, or -> on a structure" = "diag/err_typecheck_member_reference_suggestion.md" },

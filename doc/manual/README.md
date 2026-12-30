@@ -1,15 +1,31 @@
 # The documentation website
 
-[Zensical](https://zensical.org) makes it from `doc/`, as [`zensical.toml`](../../zensical.toml) says, and Read the Docs publishes `main`, as [`.readthedocs.yaml`](../../.readthedocs.yaml) says. `requirements.txt` has Zensical's version.
+[Zensical](https://zensical.org) builds the site from `doc/`, and Read the Docs publishes it from `main`. [STYLE-docs.md](../STYLE-docs.md) says how to write a page.
+
+To see your changes as you make them, run this from the top of the repository and open the address it prints:
 
 ```bash
 uvx --from zensical --with-requirements doc/manual/requirements.txt zensical serve
 ```
 
-`zensical build --strict` writes `build/site/` and refuses a link to a page or heading that does not exist. CI runs it on every pull request that changes documentation, and nothing else when no source changes.
+CI builds the site with `zensical build --strict`, which refuses a link to a page or heading that doesn't exist, and checks the text with Vale.
 
-- **What is published** is a list in `zensical.toml`: `exclude_docs` leaves out the rest of `doc/`. A new page needs a line there and one in `nav`.
-- **The text is not copied.** Documents of `doc/` are pages as they are. Some pages here only include a part of the top `README.md`, between its `--8<--` comments, and name it as `source:` so that "Edit on GitHub" opens it.
-- **A link from a published document to one that is not** (a plan, mostly) is a full GitHub URL. So is every link in the shared parts of `README.md`.
-- **Lists** need a blank line before them, and four spaces for a list in a list. GitHub accepts less.
-- **The look** is `assets/vroom.css` and `theme/`, with the colors of the cartoon logo. `assets/logo.png` is a small copy of `doc/logos/hairpin-cartoon.png`.
+## Add a page
+
+Add the page to `nav` in [`zensical.toml`](../../zensical.toml). Everything in `doc/manual/` is published; a page elsewhere in `doc/` also needs a line in `exclude_docs`, which is a list of what to let through.
+
+An option gets a page in `options/` and a link from `options.md`. A warning gets one in `warnings/` and a row in `warnings.md`.
+
+If a published page links to a document that isn't published, such as a plan, use the full GitHub URL.
+
+## Text from the top README
+
+A few pages still include a part of the top `README.md`, marked there with `--8<--` comments. They name it as `source:`, so that "Edit on GitHub" opens the right file. New pages don't do this: a project's front page and its manual have different readers.
+
+## Markdown that only GitHub accepts
+
+Zensical is stricter than GitHub about lists. Put a blank line before a list, and indent a nested list by four spaces.
+
+## The look
+
+The colors come from the logo and are set in `assets/vroom.css`. `assets/logo.png` is a small copy of `doc/logos/hairpin-cartoon.png`.

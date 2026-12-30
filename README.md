@@ -262,8 +262,6 @@ All code goes through VIR, vroom's own intermediate representation in SSA form. 
 
 ## Build and try it
 
-<!-- --8<-- [start:build] -->
-
 You need CMake 3.28 or later, Ninja, Python 3 and a C++23 compiler; clang 23 is what CI mostly uses.
 
 ```sh
@@ -280,8 +278,6 @@ v++ -O2 foo.c -o foo
 ```
 
 On arm64 Linux `v++` links programs but no shared libraries (`-shared`) yet. On the other platforms compile with `-c` and link with the system's linker. `v++ --help` lists the options, and `v++ --explain ID` explains many of the diagnostics. For benchmarks use the `release` preset, which makes a faster compiler. [doc/BUILDING.md](https://github.com/jdahlin/vroom/blob/main/doc/BUILDING.md) has the other presets and options.
-
-<!-- --8<-- [end:build] -->
 
 ### Building with vbuild
 
