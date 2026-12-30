@@ -1082,6 +1082,11 @@ static const VirbuildPass virbuild_passes[] = {
      .run = nullptr,
      .flags = VirbuildPassFlagFromO1,
      .vir = vir::pass_find("merge-blocks", 12)}, /* vir/pass/merge-blocks.cpp */
+    /* behind the row that makes equal ways one (vir/pass/early-returns.cpp) */
+    {.name = "early-returns",
+     .run = nullptr,
+     .flags = VirbuildPassFlagFromO1,
+     .vir = vir::pass_find("early-returns", 13)},
     /* last, for the allocator and the layout: no block is made behind it */
     {.name = "cold-blocks",
      .run = nullptr,

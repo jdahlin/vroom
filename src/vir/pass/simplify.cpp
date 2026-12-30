@@ -916,7 +916,7 @@ void literal_memcmp_fold(State *state, uint32_t q)
     }
 }
 
-/* a branch on `icmp eq c, 0` of a compare c is one on c with its targets exchanged: what is left
+/* a branch on `icmp eq c, 0` or `icmp ne c, 1` of a compare c is one on c with its targets exchanged: what is left
    where compare_negate has no opposite condition (`<` of floats) or c has another reader */
 void negated_branches_swap(State *state)
 {
@@ -929,8 +929,9 @@ void negated_branches_swap(State *state)
         const uint32_t condition = state->resolve(f->insns[t].a);
         const vir::Insn &negated = f->insns[condition];
         int64_t k = 0;
-        if (negated.op != vir::Op::Icmp || (negated.flags & 15) != 0 ||
-            !value_integer_constant(state, negated.b, &k) || k)
+        const uint32_t against = negated.flags & 15; /* (0: eq, 1: ne) */
+        if (negated.op != vir::Op::Icmp || against > 1 ||
+            !value_integer_constant(state, negated.b, &k) || k != against)
             continue;
         const uint32_t compare = state->resolve(negated.a);
         if (f->insns[compare].op != vir::Op::Icmp &&
