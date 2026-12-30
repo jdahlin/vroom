@@ -8,8 +8,8 @@
 # macros for the targets vcc builds for (the kernel: aarch64-linux-gnu;
 # host tools: arm64 darwin), darwin's
 # system include directories, and the
-# answers to every feature-test query (__has_attribute(x), __has_builtin(x),
-# ...) that the kernel source, the macOS SDK and clang's own headers make.
+# answers to every feature-test query (__has_builtin(x), ...; attributes are in
+# frontend/attribute-names.h) that the kernel source, the macOS SDK and clang's own headers make.
 # vcc itself never runs clang.
 set -e
 L=${1:?linux source}
@@ -63,7 +63,7 @@ RESINC=$(echo "$SYS" | grep -v framework | sed 's/^ *//' | head -1)
 # clang's headers (they wrap queries in macros: __supports_builtin(x) ...),
 # and every __identifier in the kernel tree.  Each is asked of clang for
 # each name-taking query; only nonzero answers are kept (the rest are 0).
-Q='__has_(attribute|builtin|feature|extension|c_attribute|cpp_attribute|declspec_attribute|constexpr_builtin)'
+Q='__has_(builtin|feature|extension|declspec_attribute|constexpr_builtin)'
 grep -rhoE "($Q)[[:space:]]*\\([[:space:]]*[A-Za-z_0-9:-]+" --include='*.h' --include='*.c' --include='*.S' \
 	"$L" "$SDKINC" "$RESINC" $EXTRA_INC 2>/dev/null | tr -d ' \t' > $T/lit
 {
@@ -76,7 +76,7 @@ grep -rhoE "($Q)[[:space:]]*\\([[:space:]]*[A-Za-z_0-9:-]+" --include='*.h' --in
 # names that are macros themselves would expand (and may swallow lines)
 { $CL $FL -dM -E -x c /dev/null; $CL $FH -dM -E -x c /dev/null; } | awk '{ sub(/\(.*/, "", $2); print $2 }' | LC_ALL=C sort -u > $T/macros
 LC_ALL=C comm -23 $T/ids0 $T/macros | grep -vE '^(__has_|__is_target_|__building_module$|_Pragma$|defined$|__FILE__$|__LINE__$|__COUNTER__$|__DATE__$|__TIME__$|__TIMESTAMP__$|__BASE_FILE__$|__FILE_NAME__$|__INCLUDE_LEVEL__$|__is_identifier$)' > $T/ids
-for q in __has_builtin __has_attribute __has_feature __has_extension __has_c_attribute __has_declspec_attribute __has_constexpr_builtin; do
+for q in __has_builtin __has_feature __has_extension __has_declspec_attribute __has_constexpr_builtin; do
 	sed "s/.*/\"$q\" \"&\" $q(&)/" $T/ids
 done > $T/q.c
 sed -n 's/^\(__has_[a-z_]*\)(\(.*::.*\)$/"\1" "\2" \1(\2)/p' $T/lit | LC_ALL=C sort -u >> $T/q.c
@@ -91,7 +91,7 @@ cat <<EOF
 namespace pp
 {
 
-/* clang's nonzero answer to a feature-test query q(name), q one of __has_builtin, __has_attribute, ...;
+/* clang's nonzero answer to a feature-test query q(name), q one of __has_builtin, __has_feature, ...;
    v per target: aarch64-linux, darwin */
 struct HasAnswer {
     const char *q, *name;

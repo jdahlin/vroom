@@ -199,6 +199,8 @@ struct ImplementationDefinedBehavior {
     uint8_t int_width = 32, long_width = 64, long_long_width = 64;
     /* The pointer width is independent of long (Windows x64 is LLP64). */
     uint8_t pointer_width = 64;
+    /* the target, of pp.h's enumeration (0: arm64 Linux) */
+    int target = 0;
     bool x86_64 = false;
     bool wasm = false;
     /* its features by the command line (-maes, -march), none elsewhere */

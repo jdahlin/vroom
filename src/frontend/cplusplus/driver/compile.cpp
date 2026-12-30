@@ -85,6 +85,7 @@ static ImplementationDefinedBehavior compile_behavior(const CompileOptions *o,
     }
     ImplementationDefinedBehavior b =
         ImplementationDefinedBehavior::for_edition(edition, o->gnu != 0);
+    b.target = co->target;
     /* [basic.fundamental]/7, /8, /12: the target's char, wchar_t and long
        double, as clang's target info has them */
     b.plain_char_is_signed = !co->unsigned_char;

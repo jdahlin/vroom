@@ -12,10 +12,8 @@ module;
 #include <string.h>
 #include <string_view>
 #include "common/attributes.h"
-#include "attrnames.h"
-#include "attrnames-x86.h"
-#include "attrnames-win64.h"
-#include "attrnames-wasm.h"
+#include "frontend/edit-distance.h"
+#include "frontend/attribute-names.h"
 
 module cc;
 
@@ -332,196 +330,52 @@ int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn)
     return 0;
 }
 
-/* the name tables are bisected: each sorted by name, no name twice */
-constexpr std::string_view attribute_row_name(const char *row)
-{
-    return row;
-}
-
-constexpr std::string_view attribute_row_name(const cc::KnownAttribute &row)
-{
-    return row.name;
-}
-
-template <typename Row, size_t N>
-constexpr bool attribute_names_sorted(const std::array<Row, N> &table)
-{
-    for (size_t i = 1; i < N; i++)
-        if (!(attribute_row_name(table[i - 1]) < attribute_row_name(table[i])))
-            return false;
-    return true;
-}
-static_assert(attribute_names_sorted(cc::attribute_gnu_names));
-static_assert(attribute_names_sorted(cc::attribute_c_names));
-static_assert(attribute_names_sorted(cc::attribute_gnu_x86_names));
-static_assert(attribute_names_sorted(cc::attribute_c_x86_names));
-static_assert(attribute_names_sorted(cc::attribute_gnu_win64_names));
-static_assert(attribute_names_sorted(cc::attribute_c_win64_names));
-static_assert(attribute_names_sorted(cc::attribute_gnu_wasm_names));
-static_assert(attribute_names_sorted(cc::attribute_c_wasm_names));
-
-/* x86-64: name in one of its sorted lists (gen-x86data.sh, gen-win64data.sh) */
-static bool attribute_x86_is_known(const char *const *tab, size_t n,
-                                   const char *k, size_t kn)
-{
-    size_t lo = 0, hi = n;
-
-    while (lo < hi) {
-        size_t mid = (lo + hi) / 2;
-        int r = strncmp(tab[mid], k, kn);
-
-        if (!r && tab[mid][kn])
-            r = 1;
-        if (!r)
-            return true;
-        if (r < 0)
-            lo = mid + 1;
-        else
-            hi = mid;
-    }
-    return false;
-}
-
-/* name without __x__, as clang normalises it */
-static void attribute_name_normalize(const char **s, size_t *n)
-{
-    if (*n >= 4 && (*s)[0] == '_' && (*s)[1] == '_' && (*s)[*n - 2] == '_' &&
-        (*s)[*n - 1] == '_')
-        *s += 2, *n -= 4;
-}
-
 /* scope of a [[...]] attribute as clang prints it: "" (none), "gnu::", "clang::" */
 static const auto attribute_scopes =
     std::to_array<const char *const>({"", "gnu::", "clang::"});
 
-/*
- * whether clang knows attribute s for the target: GNU syntax (scope < 0, its
- * __has_attribute), or [[scope::s]] (__has_c_attribute)
- */
-static bool attribute_is_known(cc::Context *c, int scope, const char *s,
-                               size_t n)
+/* whether clang knows attribute s for the target: GNU syntax (scope < 0, its
+   __has_attribute), or [[scope::s]] (__has_c_attribute) */
+static bool attribute_is_known(cc::Context *c, int scope, std::string_view s)
 {
-    int bit = 1 << c->o->target;
-    size_t lo = 0, hi = cc::attribute_c_names.size();
-    if (scope < 0)
-        hi = cc::attribute_gnu_names.size();
-    std::array<char, 160> k;
-
-    cc::attribute_name_normalize(&s, &n);
-    if (scope >= 0) {
-        int l = snprintf(k.data(), sizeof(k), "%s%.*s",
-                         cc::attribute_scopes[static_cast<size_t>(scope)],
-                         static_cast<int>(n), s);
-
-        if (l < 0 || static_cast<size_t>(l) >= sizeof(k))
-            return false;
-        if (cc::target_is_wasm(c))
-            return cc::attribute_x86_is_known(cc::attribute_c_wasm_names.data(),
-                                              cc::attribute_c_wasm_names.size(),
-                                              k.data(), static_cast<size_t>(l));
-        if (cc::target_is_windows(c))
-            return cc::attribute_x86_is_known(
-                cc::attribute_c_win64_names.data(),
-                cc::attribute_c_win64_names.size(), k.data(),
-                static_cast<size_t>(l));
-        if (cc::target_is_x86_64(c))
-            return cc::attribute_x86_is_known(cc::attribute_c_x86_names.data(),
-                                              cc::attribute_c_x86_names.size(),
-                                              k.data(), static_cast<size_t>(l));
-        while (lo < hi) {
-            size_t mid = (lo + hi) / 2;
-            int r = strcmp(cc::attribute_c_names[mid].name, k.data());
-
-            if (!r)
-                return cc::attribute_c_names[mid].on & bit;
-            if (r < 0)
-                lo = mid + 1;
-            else
-                hi = mid;
-        }
-        return false;
-    }
-    if (cc::target_is_wasm(c))
-        return cc::attribute_x86_is_known(cc::attribute_gnu_wasm_names.data(),
-                                          cc::attribute_gnu_wasm_names.size(),
-                                          s, n);
-    if (cc::target_is_windows(c))
-        return cc::attribute_x86_is_known(cc::attribute_gnu_win64_names.data(),
-                                          cc::attribute_gnu_win64_names.size(),
-                                          s, n);
-    if (cc::target_is_x86_64(c))
-        return cc::attribute_x86_is_known(cc::attribute_gnu_x86_names.data(),
-                                          cc::attribute_gnu_x86_names.size(), s,
-                                          n);
-    while (lo < hi) {
-        size_t mid = (lo + hi) / 2;
-        int r = strncmp(cc::attribute_gnu_names[mid].name, s, n);
-
-        if (!r && cc::attribute_gnu_names[mid].name[n])
-            r = 1;
-        if (!r)
-            return cc::attribute_gnu_names[mid].on & bit;
-        if (r < 0)
-            lo = mid + 1;
-        else
-            hi = mid;
-    }
-    return false;
-}
-
-/* Levenshtein distance (clang's StringRef::cc_attribute_edit_distance with replacements) */
-static unsigned attribute_edit_distance(const char *a, size_t na, const char *b,
-                                        size_t nb)
-{
-    std::array<unsigned, 128> row;
-
-    if (nb >= 128)
-        return ~0u;
-    for (size_t j = 0; j <= nb; j++)
-        row[j] = static_cast<unsigned>(j);
-    for (size_t i = 1; i <= na; i++) {
-        unsigned prev = row[0];
-
-        row[0] = static_cast<unsigned>(i);
-        for (size_t j = 1; j <= nb; j++) {
-            unsigned old = row[j], v = prev + (a[i - 1] != b[j - 1]);
-
-            common::keep_min(v, row[j - 1] + 1);
-            common::keep_min(v, old + 1);
-            row[j] = v;
-            prev = old;
-        }
-    }
-    return row[nb];
+    s = frontend::attribute_normalized(s);
+    if (!scope)
+        return frontend::attribute_answer(frontend::AttributeQuery::C, s,
+                                          c->o->target) != 0;
+    auto spelling = frontend::AttributeSpelling::Gnu;
+    if (scope == 1)
+        spelling = frontend::AttributeSpelling::CGnu;
+    else if (scope == 2)
+        spelling = frontend::AttributeSpelling::CClang;
+    return frontend::attribute_is_known(spelling, s, c->o->target);
 }
 
 /*
  * clang's tryGetCorrectedAttrName with its SimpleTypoCorrection: the first
  * nearest spelling within (n + 2) / 3 edits, candidates whose length differs
- * by d skipped unless n / d >= 3; then only if clang knows it.
+ * by d skipped unless n / d >= 3; then only if clang knows it.  "": none
  */
-static const char *attribute_name_correction(cc::Context *c, int scope,
-                                             const char *s, size_t n)
+static std::string_view attribute_name_correction(cc::Context *c, int scope,
+                                                  std::string_view s)
 {
-    unsigned max = 0, best = 0;
-    const char *bn = nullptr;
-
-    cc::attribute_name_normalize(&s, &n);
-    max = static_cast<unsigned>(n + 2) / 3, best = max + 1;
-    for (const auto *cc_attribute_spelling : cc::attribute_spellings) {
-        size_t cn = strlen(cc_attribute_spelling),
-               ld = cn > n ? cn - n : n - cn;
-        unsigned d = 0;
-
-        if (ld && n / ld < 3)
+    s = frontend::attribute_normalized(s);
+    int best = static_cast<int>(s.size() + 2) / 3 + 1;
+    std::string_view found;
+    for (const frontend::AttributeName &row : frontend::attribute_names) {
+        if (!(row.spellings &
+              static_cast<uint8_t>(frontend::AttributeSpelling::Candidate)))
             continue;
-        d = cc::attribute_edit_distance(s, n, cc_attribute_spelling, cn);
+        size_t difference = std::max(row.name.size(), s.size()) -
+                            std::min(row.name.size(), s.size());
+        if (difference && s.size() / difference < 3)
+            continue;
+        int d = frontend::edit_distance(s, row.name, best - 1);
         if (d < best)
-            best = d, bn = cc_attribute_spelling;
+            best = d, found = row.name;
     }
-    if (!bn || !best || !cc::attribute_is_known(c, scope, bn, strlen(bn)))
-        return nullptr;
-    return bn;
+    if (!best || !cc::attribute_is_known(c, scope, found))
+        return {};
+    return found;
 }
 
 /* GNU __attribute__((...)) and C23 [[...]] (gnu::name is the GNU attribute) */
@@ -655,8 +509,9 @@ VNOINLINE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 t->id; /* t is the queue head: stale after next() */
 
             if (an >= cc::CcAttributeGccStruct &&
-                !cc::attribute_is_known(c, scope, port::intern_ents[tid].s,
-                                        port::intern_ents[tid].len))
+                !cc::attribute_is_known(
+                    c, scope,
+                    {port::intern_ents[tid].s, port::intern_ents[tid].len}))
                 an = cc::
                     CcAttributeNone; /* (dllimport on Linux, ms_abi on arm64: clang's unknown attribute) */
             cc::next(c);
@@ -1180,7 +1035,7 @@ VNOINLINE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 if (cc::token_is(c, lex::LexTokenLeftParen))
                     end = cc::token_skip_balanced(c);
                 if (an == cc::CcAttributeNone &&
-                    !cc::attribute_is_known(c, scope, nm->s, nm->len)) {
+                    !cc::attribute_is_known(c, scope, {nm->s, nm->len})) {
                     /* [[gnu::x]]: from the scope, printed as gnu:: (also for __gnu__::) */
                     const char *sp = nullptr;
                     if (scope > 0) {
@@ -1190,34 +1045,36 @@ VNOINLINE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                     }
                     diag::Span r = {.b = sloc,
                                     .e = pp::token_end_find(c->p, end)};
-                    const char *fix =
-                        cc::attribute_name_correction(c, scope, nm->s, nm->len);
-                    const char *ns = nm->s;
-                    size_t nn = nm->len;
+                    std::string_view written{nm->s, nm->len};
+                    std::string_view fix =
+                        cc::attribute_name_correction(c, scope, written);
 
                     if (scope >=
                         0) /* [[__x__]] prints as x, __attribute__((__x__)) as written */
-                        cc::attribute_name_normalize(&ns, &nn);
+                        written = frontend::attribute_normalized(written);
 
-                    if (fix) {
+                    if (!fix.empty()) {
                         std::array<char, 160> fb;
                         diag::Fixit fx = {.b = sloc,
                                           .e = pp::token_end_find(c->p, loc),
                                           .s = fb.data(),
                                           .app = 0};
 
-                        snprintf(fb.data(), sizeof(fb), "%s%s", sp, fix);
+                        snprintf(fb.data(), sizeof(fb), "%s%.*s", sp,
+                                 static_cast<int>(fix.size()), fix.data());
                         cc::report_warning(
                             c, "unknown-attributes", true, nullptr, sloc, &r, 1,
                             &fx, 1,
                             "unknown attribute '%s%.*s' ignored; "
                             "did you mean '%s'?",
-                            sp, static_cast<int>(nn), ns, fb.data());
+                            sp, static_cast<int>(written.size()),
+                            written.data(), fb.data());
                     } else {
                         cc::report_warning(c, "unknown-attributes", true,
                                            nullptr, sloc, &r, 1, nullptr, 0,
                                            "unknown attribute '%s%.*s' ignored",
-                                           sp, static_cast<int>(nn), ns);
+                                           sp, static_cast<int>(written.size()),
+                                           written.data());
                     }
                 }
             }

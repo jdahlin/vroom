@@ -22,7 +22,6 @@ include/frontend/cplusplus/syntax-views.h
 frontend/lex/character-name-table.h
 include/frontend/pp/predef-data*.h
 frontend/pp/ppdata*.h
-frontend/c/attrnames*.h
 frontend/c/fmttab.h
 include/arch/x64/x86features-data.h
 include/port/x86native-data.h

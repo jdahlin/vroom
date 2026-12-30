@@ -57,8 +57,8 @@ Left:
   `target_x64` and `target_win64`; no PIE and no DWARF CFI by default.
 - **Clang's data** from `src/tools/gen-win64data.sh` (clang 23.1.6, the
   llvm-mingw headers as query candidates): `include/frontend/pp/predef-data-win64.h`
-  (predefines, `-dD` order), `frontend/pp/ppdata-win64.h` (`__has_*`) and
-  `frontend/c/attrnames-win64.h`.
+  (predefines, `-dD` order) and `frontend/pp/ppdata-win64.h` (`__has_*`; attributes:
+  `include/frontend/attribute-names.h`).
   The driver's deltas for Windows: `__PIC__ 2` always (no `-fpic`/`-fpie`
   macros), no `_REENTRANT` (`-pthread`), no `__GCC_HAVE_DWARF2_CFI_ASM`, no
   `-fshort-wchar` change, strict modes drop `WIN32 WIN64 WINNT`, C23's `%b`

@@ -10,6 +10,7 @@ module;
 #include "common/attributes.h"
 #include "frontend/pp/pp.h"
 #include "frontend/warning-group-names.h"
+#include "frontend/attribute-names.h"
 #include "ppdata.h"
 #include "ppdata-x86.h"
 #include "ppdata-win64.h"
@@ -337,10 +338,16 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         b <= pp::PpBuiltinHasConstexprBuiltin && b != pp::PpBuiltinHasWarning)
         return static_cast<int>(
             p->options->cxx_feature(p->options, q[b], name));
-    if ((b == pp::PpBuiltinHasAttribute || b == pp::PpBuiltinHasCAttribute ||
-         b == pp::PpBuiltinHasCppAttribute) &&
-        pp::convention_not_had(p, name))
-        return 0;
+    if (b == pp::PpBuiltinHasAttribute || b == pp::PpBuiltinHasCAttribute ||
+        b == pp::PpBuiltinHasCppAttribute) {
+        if (pp::convention_not_had(p, name))
+            return 0;
+        auto query = frontend::AttributeQuery::C;
+        if (b == pp::PpBuiltinHasAttribute)
+            query = frontend::AttributeQuery::Gnu;
+        return static_cast<int>(
+            frontend::attribute_answer(query, name, p->options->target));
+    }
     if (b == pp::PpBuiltinBuildingModule)
         return 0; /* no modules */
     if (b == pp::PpBuiltinHasWarning)

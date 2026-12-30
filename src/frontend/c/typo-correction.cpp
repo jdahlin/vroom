@@ -5,6 +5,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include "frontend/edit-distance.h"
 #include "common/literal.h"
 #include "port/stack-guard.h"
 
@@ -16,34 +17,6 @@ extern "C++" {
 
 namespace cc
 {
-
-/* Levenshtein distance, giving up above max */
-static int typo_edit_distance(const char *a, int na, const char *b, int nb,
-                              int max)
-{
-    int *row = VALLOCA(int, static_cast<size_t>(nb) + 1);
-
-    if (na - nb > max || nb - na > max)
-        return max + 1;
-    for (int j = 0; j <= nb; j++)
-        row[j] = j;
-    for (int i = 1; i <= na; i++) {
-        int diag = row[0], best = 0;
-
-        row[0] = best = i;
-        for (int j = 1; j <= nb; j++) {
-            int up = row[j], v = diag + (a[i - 1] != b[j - 1]);
-
-            common::keep_min(v, up + 1);
-            common::keep_min(v, row[j - 1] + 1);
-            diag = up, row[j] = v;
-            common::keep_min(best, v);
-        }
-        if (best > max)
-            return max + 1;
-    }
-    return row[nb];
-}
 
 /* keywords clang offers as corrections (Sema's CTypeSpecs) where a type may stand,
    and at the start of a statement the statement keywords too */
@@ -108,7 +81,8 @@ static uint32_t typo_symbol_find(cc::Context *c, uint32_t id, bool types,
             continue;
         if (cc::symbol_lookup(c, y->name) != i)
             continue;
-        d = cc::typo_edit_distance(s, n, t, m, max);
+        d = frontend::edit_distance({s, static_cast<size_t>(n)},
+                                    {t, static_cast<size_t>(m)}, max);
         if (d <= max && (!pick || d < best))
             pick = i, best = d;
     }
@@ -135,7 +109,8 @@ static uint32_t typo_symbol_find(cc::Context *c, uint32_t id, bool types,
             if (!cc::typo_keyword_is_offered(c, entry))
                 continue;
             t = cc::identifier_name(entry, &m);
-            d = cc::typo_edit_distance(s, n, t, m, max);
+            d = frontend::edit_distance({s, static_cast<size_t>(n)},
+                                        {t, static_cast<size_t>(m)}, max);
             if (d <= max && (!(pick || kpick) || d < best))
                 kpick = entry, pick = 0, best = d;
         }
