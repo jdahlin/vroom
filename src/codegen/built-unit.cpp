@@ -1,6 +1,6 @@
 /*
  * built-unit.cpp: code generation for a unit that another front end built
- * (frontend/c/ast-builder.h): the C++ and the Rust front end's entries
+ * (frontend/cplusplus/c/ast-builder.h): the C++ and the Rust front end's entries
  * (codegen/emit.h).
  */
 module;

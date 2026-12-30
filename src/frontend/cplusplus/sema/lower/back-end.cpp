@@ -1,6 +1,6 @@
 /*
  * back-end.cpp: BackEnd over the C front end's symbol table, the code
- * generator's unit today (frontend/c/ast-builder.h).  No C AST node is made:
+ * generator's unit today (frontend/cplusplus/c/ast-builder.h).  No C AST node is made:
  * a function's body is VIR, a variable's value bytes.
  */
 module;

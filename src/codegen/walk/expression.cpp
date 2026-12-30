@@ -4439,7 +4439,7 @@ static int walk_register_duplicate_t(CodegenContext *e, int r)
 }
 
 /*
- * __atomic_* and __sync_* (frontend/c/builtin.c normalized them: the memory orders
+ * __atomic_* and __sync_* (frontend/cplusplus/c/builtin.c normalized them: the memory orders
  * are the last arguments, evaluated and then ignored, every access is
  * sequentially consistent).  Values travel as integers of the object's size
  * (the generic forms through their pointers); and/or/xor and the op_fetch

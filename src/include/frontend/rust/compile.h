@@ -15,7 +15,7 @@
 #include <stdint.h>
 
 #include "common/message.h"
-#include "frontend/c/cc.h"
+#include "frontend/cplusplus/c/cc.h"
 #include "frontend/pp/pp.h"
 
 namespace rust

@@ -920,7 +920,7 @@ static bool statement_keyword_typo(cc::Context *c, bool decls)
 /* "size_t n = 1;", "FILE *fp;" with the type's header missing: clang reports the
    undeclared identifier and then each declarator's uses; vcc parses a declaration of an
    invalid type, so the uses say nothing more.  Only where an expression cannot go on
-   (a name after a name), or "T *p" with T a standard type (frontend/c/libnames.h) */
+   (a name after a name), or "T *p" with T a standard type (frontend/cplusplus/c/libnames.h) */
 static VCOLD VNOINLINE bool
 statement_undeclared_type_declaration(cc::Context *c, cc::IdList *items)
 {

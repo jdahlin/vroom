@@ -39,7 +39,7 @@ void lazy_body_statistics(char *buf, size_t n)
         cc::lazy_body_parsed_tokens / 1e6);
 }
 
-/* n lazy bodies appended by a declaration replay (frontend/c/replay.cpp): counted as kept */
+/* n lazy bodies appended by a declaration replay (frontend/cplusplus/c/replay.cpp): counted as kept */
 void lazy_body_replayed(
     common::VspanRange<const cc::LazyFunction> lazy_function)
 {

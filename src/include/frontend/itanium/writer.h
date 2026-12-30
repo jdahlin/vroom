@@ -2,7 +2,7 @@
  * frontend/itanium/writer.h: the bytes of an Itanium C++ ABI mangled name,
  * shared by the C++ front end's mangler (frontend/cplusplus/abi/itanium/
  * mangling/) and the C front end's overloadable functions
- * (frontend/c/mangle.cpp).  The tables beside it are the one place each
+ * (frontend/cplusplus/c/mangle.cpp).  The tables beside it are the one place each
  * letter is spelled: operators.h ([abi:mangling-operator]),
  * builtin-types.h ([abi:mangling-builtin]) and productions.h (every
  * other terminal, by production), each an enumeration, its table of codes

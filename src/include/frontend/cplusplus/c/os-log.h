@@ -1,5 +1,5 @@
 /*
- * frontend/c/os-log.h: the buffer __builtin_os_log_format fills (Apple's
+ * frontend/cplusplus/c/os-log.h: the buffer __builtin_os_log_format fills (Apple's
  * os/trace_base.h; clang's OSLog.cpp, byte for byte), by its format; the one
  * reader of the format of both front ends.
  *

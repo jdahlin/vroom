@@ -97,14 +97,14 @@ It costs a lone compile a quarter to a third of its instructions on small files 
 
 ### 3.2 C: the declaration cache (in use) and declaration replay (off)
 
-`src/frontend/c/declaration-cache.cpp` (769 lines) snapshots the C parser's whole state at the
+`src/frontend/cplusplus/c/declaration-cache.cpp` (769 lines) snapshots the C parser's whole state at the
 declaration boundary after each of a file's leading top-level headers, in a trie keyed by
 (header-cache entry, `__COUNTER__`).  It is exact because it demands an identical prefix.  The
 C front end's state is 21 arrays and one heap with pointers stored as offsets, so a restore is
 a page copy and one pass over locations.  Kernel files share long prefixes, so 834 of 879 hit,
 yet only 16 % of tokens are skipped.
 
-`src/frontend/c/replay.cpp` (4,105 lines, `VCC_DR=1`) goes further: per header-cache hit at
+`src/frontend/cplusplus/c/replay.cpp` (4,105 lines, `VCC_DR=1`) goes further: per header-cache hit at
 file scope it records what parsing the region read (older names, deep) and created, and in a
 later file validates the entry against that file's bindings and copies the records in.  It is
 Tromey's "hunks" with the dependency check he never built.  Measured 2026-11-13

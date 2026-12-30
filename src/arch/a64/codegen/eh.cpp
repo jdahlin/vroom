@@ -1,5 +1,5 @@
 /*
- * eh.cpp: exceptions in arm64's direct emitter (frontend/c/cc.h's eh; doc/PLAN-vir-eh.md E2).  In a
+ * eh.cpp: exceptions in arm64's direct emitter (frontend/cplusplus/c/cc.h's eh; doc/PLAN-vir-eh.md E2).  In a
  * function where cleanup variables are live at a call, the call is bracketed by two labels and
  * notes the cleanups live there, as a node of a tree (the innermost variable and the node it was
  * declared in).  At the end of the body, one landing pad per node reached: it keeps the exception

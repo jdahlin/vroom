@@ -2,7 +2,7 @@
  * unit-emit.c: generate code for one translation unit (codegen_unit_emit): the emitter state, the work queue and
  * worker threads, and putting the chunks together.
  *
- * codegen_unit_emit is called by the front end (frontend/c/translation-unit.cpp) once the AST is complete.  It
+ * codegen_unit_emit is called by the front end (frontend/cplusplus/c/translation-unit.cpp) once the AST is complete.  It
  * runs codegen_unit_round_emit up to 8 rounds: a round that finds a function that must be inlined to fold an
  * error() call (need_fold) marks it and the unit is generated again, reusing the functions whose
  * inputs did not change (codegen_keep_make, reuse).  In a round the roots (non-static functions and objects)

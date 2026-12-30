@@ -1,7 +1,7 @@
 /*
- * os-log-layout.cpp: frontend/c/os-log.h's reader of a format.
+ * os-log-layout.cpp: frontend/cplusplus/c/os-log.h's reader of a format.
  */
-#include "frontend/c/os-log.h"
+#include "frontend/cplusplus/c/os-log.h"
 
 namespace cc
 {

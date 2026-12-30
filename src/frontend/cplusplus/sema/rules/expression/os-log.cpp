@@ -1,7 +1,7 @@
 /*
  * os-log.cpp: [ext:clang_builtin_functions] __builtin_os_log_format and
  * __builtin_os_log_format_buffer_size: a call that writes the arguments its
- * format names into a buffer, and that buffer's size (frontend/c/os-log.h).
+ * format names into a buffer, and that buffer's size (frontend/cplusplus/c/os-log.h).
  */
 module;
 

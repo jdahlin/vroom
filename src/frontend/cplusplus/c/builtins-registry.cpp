@@ -1,4 +1,4 @@
-/* vcc front end: the builtin table (name, id, signature), its name directory and the library-signature decoder. A new builtin's other facts: its id in frontend/c/builtin-ids.h, its typing in builtins-call.cpp or builtins-atomic.cpp, its folding in builtins-fold.cpp, and its code in codegen/walk/expression.cpp */
+/* vcc front end: the builtin table (name, id, signature), its name directory and the library-signature decoder. A new builtin's other facts: its id in frontend/cplusplus/c/builtin-ids.h, its typing in builtins-call.cpp or builtins-atomic.cpp, its folding in builtins-fold.cpp, and its code in codegen/walk/expression.cpp */
 module;
 
 #include <array>
@@ -1543,7 +1543,7 @@ static constexpr uint32_t builtin_stdc_count()
 
 /* the stencils' entries (frontend/x86-stencil-names.h) are together in the
    table, in their rows' order, after the target builtins
-   (frontend/c/target-builtins.h) and the instructions
+   (frontend/cplusplus/c/target-builtins.h) and the instructions
    (frontend/x86-instructions.h) */
 static constexpr uint32_t stencil_first =
     cc::target_builtins.size() + frontend::x86_instructions.size();

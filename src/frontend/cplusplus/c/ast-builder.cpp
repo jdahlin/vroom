@@ -1,5 +1,5 @@
 /* ast-builder.cpp: the AST of a translation unit built by another front end
-   (include/frontend/c/ast-builder.h), through C's own constructors */
+   (include/frontend/cplusplus/c/ast-builder.h), through C's own constructors */
 module;
 
 #include <bit>
@@ -815,7 +815,7 @@ void ast_builder_exceptions_ready(cc::Unit *unit, bool cxx)
     /* (a TU that began with C's cleanups and gets a try block: C++'s personality from here on, the one
        the unit's tail names; C's cannot match a catch type) */
     if (c->o->ms_eh) {
-        /* [ext:microsoft] the handler named by .seh_handler, and the resume
+        /* [ext:microsoft_seh] the handler named by .seh_handler, and the resume
            that ends a cleanup (vccrt); C++ calls its own of runtime/seh-handler.c */
         c->eh_terminate_sym = ast_builder_runtime_function(c, "abort", false);
         c->eh_personality = "__vccxx_handler";

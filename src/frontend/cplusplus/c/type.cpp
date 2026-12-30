@@ -168,7 +168,7 @@ uint32_t type_new(cc::Context *c, int kind)
     c->types.ty[idx].canon = idx;
     if (c->dr_on) [[unlikely]]
         cc::replay_type_new_log(
-            c, idx); /* (frontend/c/replay.cpp: the type log) */
+            c, idx); /* (frontend/cplusplus/c/replay.cpp: the type log) */
     return idx;
 }
 

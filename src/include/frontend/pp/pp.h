@@ -420,7 +420,7 @@ bool hit_open_get(const pp::Context *p, uint64_t *b, const void **he,
                   uint32_t *base, unsigned *ctr, uint32_t *span);
 /* the tokens of hit entry he, with its children's */
 uint64_t hit_token_count(const void *he);
-/* drop the rest of that hit, whose first token was the last one delivered (frontend/c/replay.cpp); 0 if not so
+/* drop the rest of that hit, whose first token was the last one delivered (frontend/cplusplus/c/replay.cpp); 0 if not so
    (dry: only whether it would) */
 int hit_skip(pp::Context *p, int dry);
 /*

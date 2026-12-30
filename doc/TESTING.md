@@ -404,7 +404,7 @@ GitHub issues list what is left before vcc is a production compiler, each with w
 XPASS error, so the same commit removes the marker.
 Parity is a token-stream comparison (kind and spelling) of `clang -E -P`
 against `v++`, both lexed by vcc's lexer.  A change to `frontend/pp/` or `frontend/lex/` is
-only done when the parity run is fully green; a change to `frontend/c/` when both
+only done when the parity run is fully green; a change to `frontend/cplusplus/c/` when both
 vcc-sema.py runs are green (878/879: modpost.c lacks a generated header).
 
 ## Sanitizers

@@ -60,9 +60,9 @@ constexpr std::array<Call, 20> calls = {{
 }};
 
 constexpr std::array directories = {
-    "src/frontend/pp/",      "src/diag/",
-    "src/frontend/c/",       "src/codegen/",
-    "src/arch/a64/codegen/", "src/frontend/lex/"};
+    "src/frontend/pp/",          "src/diag/",
+    "src/frontend/cplusplus/c/", "src/codegen/",
+    "src/arch/a64/codegen/",     "src/frontend/lex/"};
 
 struct Span {
     const char *begin = nullptr;

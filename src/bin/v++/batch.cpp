@@ -7,7 +7,7 @@
 #include <stdlib.h>
 
 #include "common/vector.h"
-#include "frontend/c/cc.h"
+#include "frontend/cplusplus/c/cc.h"
 #include "frontend/pp/pp.h"
 #include "port/clock.h"
 #include "port/fd.h"

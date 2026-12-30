@@ -436,7 +436,7 @@ void tables_ready()
 }
 
 /* a translation unit's tables for a front end that builds the AST itself
-   (frontend/c/ast-builder.cpp): no tokens, no parse */
+   (frontend/cplusplus/c/ast-builder.cpp): no tokens, no parse */
 cc::Context *translation_unit_open(pp::Context *p, const cc::Options *o)
 {
     auto *c = static_cast<cc::Context *>(malloc(sizeof(cc::Context)));

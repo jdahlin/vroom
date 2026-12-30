@@ -126,7 +126,7 @@ int top_region_skip(pp::Context *p)
     return 1;
 }
 /*
- * Per-region declaration replay (frontend/c/replay.cpp): drop the rest of the
+ * Per-region declaration replay (frontend/cplusplus/c/replay.cpp): drop the rest of the
  * innermost open hit, whose first token was the last one delivered, as
  * pp_top_region_skip does for a top-level region.  0 if that is not the case.
  */

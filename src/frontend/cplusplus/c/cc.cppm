@@ -1,4 +1,4 @@
-/* the module `cc`, the C front end: what src/include/frontend/c/ declares (doc/PLAN-modules.md, MO9) */
+/* the module `cc`, the C front end: what src/include/frontend/cplusplus/c/ declares (doc/PLAN-modules.md, MO9) */
 module;
 
 #include <algorithm>
@@ -24,16 +24,16 @@ module;
 #include "arch/x64/x86features.h"
 #include "common/span.h"
 #include "frontend/ast.h"
-#include "frontend/c/builtin-ids.h"
+#include "frontend/cplusplus/c/builtin-ids.h"
 #include "common/constant-arithmetic.h"
 #include "frontend/lex/lex.h"
 
 export module cc;
 
 export extern "C++" {
-#include "frontend/c/cc.h"
-#include "frontend/c/unit.h"
-#include "frontend/c/ast-builder.h"
-#include "frontend/c/constant-operations.h"
-#include "frontend/c/os-log.h"
+#include "frontend/cplusplus/c/cc.h"
+#include "frontend/cplusplus/c/unit.h"
+#include "frontend/cplusplus/c/ast-builder.h"
+#include "frontend/cplusplus/c/constant-operations.h"
+#include "frontend/cplusplus/c/os-log.h"
 }

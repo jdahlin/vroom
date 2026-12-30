@@ -13,7 +13,7 @@ repos:
         language: pygrep
         entry: '(^|[^_a-zA-Z0-9.>])(free|malloc|calloc|realloc|strdup|strndup)\s*\('
         files: ^src/(frontend/cplusplus|include/frontend/cplusplus)/.*\.(cpp|h|inc)$
-        exclude: ^src/include/frontend/cplusplus/owned\.h$
+        exclude: ^src/(include/frontend/cplusplus/owned\.h$|(include/)?frontend/cplusplus/c/)
       # The style checks of .clang-tidy (vtest --check lint) on the staged .cpp
       # files: no count above src/scripts/cxx-lint-baseline.json.  Only here,
       # not a test or CI unit (doc/PLAN-no-clang-in-tests.md); a header is
@@ -35,6 +35,7 @@ repos:
         language: system
         entry: .github/ci/pre-commit-vtest-check.sh syntax-audit
         files: ^src/frontend/cplusplus/.*\.cpp$
+        exclude: ^src/frontend/cplusplus/c/
         require_serial: true
       # One implementation of each data structure, in common/: arenas, arrays, buffers, hash
       # tables, hash functions, and the byte and LEB128 helpers (CI's steps of the same names).

@@ -29,7 +29,7 @@ module cc:internal;
 
 extern "C++" {
 // (what the files share of vcc's: an importer of the partition sees the names, not the macros)
-#include "frontend/c/unit.h"
+#include "frontend/cplusplus/c/unit.h"
 #include "common/asan.h"
 #include "port/intern.h"
 #include "common/vector.h"
@@ -45,7 +45,7 @@ extern "C++" {
 #include "common/keep-extremum.h"
 #include "common/buffer.h"
 #include "arch/wasm/features.h"
-#include "frontend/c/ast-builder.h"
+#include "frontend/cplusplus/c/ast-builder.h"
 #include "common/hash.h"
 #include "common/hash-table.h"
 #include "port/sync.h"
@@ -53,19 +53,19 @@ extern "C++" {
 #include "common/format.h"
 #include "common/bigint.h"
 #include "frontend/builtin-fold.h"
-#include "frontend/c/os-log.h"
+#include "frontend/cplusplus/c/os-log.h"
 #include "common/fail.h"
 #include "common/startup.h"
-#include "frontend/c/builtin-stubs.h"
-#include "frontend/c/target-builtins.h"
+#include "frontend/cplusplus/c/builtin-stubs.h"
+#include "frontend/cplusplus/c/target-builtins.h"
 #include "frontend/integer-builtins.h"
 #include "frontend/stdc-builtins.h"
 #include "frontend/wasm-builtins.h"
 #include "frontend/x86-instructions.h"
 #include "frontend/x86-stencil-names.h"
 #include "common/nonzero-or.h"
-#include "frontend/c/cpu-supports.h"
-#include "frontend/c/constant-operations.h"
+#include "frontend/cplusplus/c/cpu-supports.h"
+#include "frontend/cplusplus/c/constant-operations.h"
 #include "port/memory.h"
 #include "frontend/assembly-constraint.h"
 #include "frontend/vector-layout.h"
@@ -78,7 +78,7 @@ extern "C++" {
 
 /*
  * The C front end's state of one translation unit, the parser's and the analysis's.
- * No other module includes it: they have cc::Unit (frontend/c/unit.h).
+ * No other module includes it: they have cc::Unit (frontend/cplusplus/c/unit.h).
  */
 
 /* ---------------- per-TU state ---------------- */
@@ -168,7 +168,7 @@ struct DeclaratorOperation;
 struct RecoveryPoint;
 struct TypeName;
 /* the parser's and the analysis's state; what code generation is given of it is
-   its base (frontend/c/unit.h) */
+   its base (frontend/cplusplus/c/unit.h) */
 struct Context : cc::Unit {
     struct TypeName *
         tyb; /* tyname/tyname_sugar: 8 buffers in rotation (allocated at the first) */
@@ -258,7 +258,7 @@ struct Context : cc::Unit {
     char *heap_poisoned; /* [hp, heap_poisoned) is poisoned (common/asan.h) */
 #endif
     struct DeclaratorOperation
-        *dops; /* declarator op stack (frontend/c/declarator.cpp) */
+        *dops; /* declarator op stack (frontend/cplusplus/c/declarator.cpp) */
     uint32_t ndops, capdops;
 
     /* scopes: identifier id -> innermost binding (sym index) */
@@ -362,7 +362,7 @@ struct Context : cc::Unit {
 
     /* VCC_DRCOV: delivered positions of file-scope declaration starts (UINT64_MAX: lookahead) */
     common::vector<uint64_t> drb;
-    /* VCC_DR / VCC_DRREC: per-region declaration replay (frontend/c/replay.cpp) */
+    /* VCC_DR / VCC_DRREC: per-region declaration replay (frontend/cplusplus/c/replay.cpp) */
     struct Drrec *dr;
     uint8_t dr_on; /* a region is being recorded: the hooks log */
     /* ast-builder.cpp: the location its nodes get (0: none) */
@@ -384,9 +384,9 @@ void replay_restored(cc::Context *c);
 
 /*
  * declaration-cache.h: the declaration cache's interface: the parser's state after a TU's leading headers,
- * kept and restored (frontend/c/declaration-cache.cpp has the model).
+ * kept and restored (frontend/cplusplus/c/declaration-cache.cpp has the model).
  *
- * The front end calls declaration_cache_begin and declaration_cache_end once per TU (frontend/c/translation-unit.cpp) and
+ * The front end calls declaration_cache_begin and declaration_cache_end once per TU (frontend/cplusplus/c/translation-unit.cpp) and
  * declaration_cache_boundary at each file-scope declaration boundary; a boundary where the preprocessor has
  * reported a new top-level region is the slow path (declaration_cache_boundary_slow), which may restore a
  * snapshot instead of parsing the region again.  The state is "stale" while a restore is pending,
@@ -417,7 +417,7 @@ void declaration_cache_end(cc::Context *c);
 void declaration_cache_boundary_slow(cc::Context *c);
 void declaration_cache_materialize(cc::Context *c);
 void declaration_cache_kill(cc::Context *c);
-/* frontend/c/token.cpp: the next token, pragmas applied */
+/* frontend/cplusplus/c/token.cpp: the next token, pragmas applied */
 void token_fetch_out_of_line(cc::Context *c, pp::Ptok *t);
 
 /* at a file-scope declaration boundary (tk[0] fetched, nothing parsed of it) */
@@ -811,6 +811,11 @@ const char *identifier_name(uint32_t id, int *len);
 int identifier_length(uint32_t id);
 const char *identifier_string(uint32_t id);
 /* ... of a keyword, whose number is its identifier */
+inline std::string_view identifier_text(uint32_t id)
+{
+    return {cc::identifier_string(id),
+            static_cast<size_t>(cc::identifier_length(id))};
+}
 inline int identifier_length(int keyword)
 {
     return cc::identifier_length(static_cast<uint32_t>(keyword));

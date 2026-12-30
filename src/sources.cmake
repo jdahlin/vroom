@@ -41,7 +41,7 @@ set(obj_interface_SRC obj/obj.cppm obj/internal.cppm)
 set(as_interface_SRC as/as.cppm as/internal.cppm arch/x64/as/x64.cppm)
 set(ld_interface_SRC ld/ld.cppm ld/internal.cppm)
 set(pp_interface_SRC frontend/pp/pp.cppm frontend/pp/internal.cppm)
-set(cc_interface_SRC frontend/c/cc.cppm frontend/c/internal.cppm)
+set(cc_interface_SRC frontend/cplusplus/c/cc.cppm frontend/cplusplus/c/internal.cppm)
 set(codegen_interface_SRC codegen/codegen.cppm codegen/internal.cppm codegen/walk/walk.cppm codegen/vir/builder.cppm
   arch/x64/codegen/x64.cppm arch/a64/vir/a64_lowering.cppm arch/x64/vir/x64_lowering.cppm
   arch/wasm/vir/wasm_lowering.cppm)
@@ -71,9 +71,9 @@ set(VIRA_SRC vir/dying-reloads.cpp vir/register-allocation.cpp
   vir/register-allocation-print.cpp)
 set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/linux/elf.cpp
   platform/win/coff.cpp platform/win/unwind.cpp platform/win/unwind-arm64.cpp)
-vcc_glob(cc_SRC frontend/c/*.cpp)
-list(REMOVE_ITEM cc_SRC frontend/c/replay.cpp)
-list(APPEND cc_SRC frontend/c/replay.cpp)
+vcc_glob(cc_SRC frontend/cplusplus/c/*.cpp)
+list(REMOVE_ITEM cc_SRC frontend/cplusplus/c/replay.cpp)
+list(APPEND cc_SRC frontend/cplusplus/c/replay.cpp)
 vcc_glob(vroom_SRC vroom/*.cpp)
 vcc_glob(command_SRC command/*.cpp)
 vcc_glob(pp_files frontend/pp/*.cpp)
@@ -101,6 +101,8 @@ foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
   vcc_glob(part ${g})
   list(APPEND cplusplus_SRC ${part})
 endforeach()
+# (C's part is the module cc, below the code generator)
+list(FILTER cplusplus_SRC EXCLUDE REGEX "frontend/cplusplus/c/")
 vcc_glob(rust_SRC frontend/rust/*.cpp)
 # the ELF linker's parts, in the order ld/ld.cpp includes them
 file(STRINGS "${SRC}/ld/ld.cpp" ld_includes REGEX "^#include \"[^\"]*\\.cpp\"$")

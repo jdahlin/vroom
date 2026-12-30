@@ -177,7 +177,7 @@ bool builtin_is_noreturn(const cc::Context *c, const cc::Node *x)
 }
 
 /* __builtin_cpu_supports, __builtin_cpu_is and __builtin_cpu_init: as
-   clang, reads of the tables the C runtime fills (frontend/c/cpu-supports.h) */
+   clang, reads of the tables the C runtime fills (frontend/cplusplus/c/cpu-supports.h) */
 bool ast_builder_x86_cpu_query(const char *name, bool is, AstCpuQuery *out)
 {
     const X86CpuQuery *entry = x86_cpu_query(name, is);

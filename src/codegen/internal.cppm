@@ -35,8 +35,8 @@ extern "C++" {
 #include "codegen/x86-stencil.h"
 #include "port/sync.h"
 #include "common/span.h"
-#include "frontend/c/unit.h"
-#include "frontend/c/constant-operations.h"
+#include "frontend/cplusplus/c/unit.h"
+#include "frontend/cplusplus/c/constant-operations.h"
 #include "codegen/emit.h"
 #include "as/as.h"
 #include "obj/obj.h"
@@ -67,7 +67,7 @@ extern "C++" {
 #include "frontend/x86-instructions.h"
 #include "frontend/x86-stencil-names.h"
 #include "common/scoped-cleanup.h"
-#include "frontend/c/ast-builder.h"
+#include "frontend/cplusplus/c/ast-builder.h"
 #include "common/hash.h"
 #include "codegen/initializer-section.h"
 #include "port/clock.h"
@@ -104,7 +104,7 @@ extern "C++" {
  * arm64 emitter; the shared walker (walk/) and VIR (codegen/vir/) reuse its helpers and tables.
  */
 /*
- * vcc code generator: arm64 (AAPCS64, Linux ELF) straight from frontend/c/'s AST.
+ * vcc code generator: arm64 (AAPCS64, Linux ELF) straight from frontend/cplusplus/c/'s AST.
  *
  * No IR, no SSA, no optimisation passes.  What the kernel needs from an
  * -O0-class compiler, and nothing more:

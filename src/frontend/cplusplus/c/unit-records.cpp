@@ -1,5 +1,5 @@
 /*
- * unit-records.cpp: a unit another front end built (frontend/c/ast-builder.h) as bytes, and back, for an object
+ * unit-records.cpp: a unit another front end built (frontend/cplusplus/c/ast-builder.h) as bytes, and back, for an object
  * that is compiled at link time (doc/PLAN-lto.md): the tables code generation reads.
  *
  * Every table is addressed by index, so a unit read has the numbers of the one written, and VIR's references to its

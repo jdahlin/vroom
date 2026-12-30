@@ -1,5 +1,5 @@
 #include <assert.h>
-#include "frontend/c/builtins-registry.cpp"
+#include "frontend/cplusplus/c/builtins-registry.cpp"
 int (*pp::builtin_known)(const char *);
 bool cc::library_builtin_is_known(const char *name)
 {

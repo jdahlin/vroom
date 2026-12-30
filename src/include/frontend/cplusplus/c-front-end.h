@@ -8,8 +8,8 @@
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wold-style-cast"
-#include "frontend/c/ast-builder.h"
-#include "frontend/c/cc.h"
+#include "frontend/cplusplus/c/ast-builder.h"
+#include "frontend/cplusplus/c/cc.h"
 #include "frontend/pp/pp.h"
 
 namespace cplusplus

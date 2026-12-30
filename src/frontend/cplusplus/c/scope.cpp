@@ -125,7 +125,7 @@ static VNOINLINE uint32_t lazy_body_visible_symbol(cc::Context *c, uint32_t s)
     return s;
 }
 
-/* a lookup in a lazy body or while recording a region (frontend/c/replay.cpp) */
+/* a lookup in a lazy body or while recording a region (frontend/cplusplus/c/replay.cpp) */
 static VNOINLINE uint32_t symbol_lookup_slow(cc::Context *c, int ns,
                                              uint32_t id, uint32_t s)
 {

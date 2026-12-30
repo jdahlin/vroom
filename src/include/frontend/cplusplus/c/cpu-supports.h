@@ -1,5 +1,5 @@
 /*
- * frontend/c/cpu-supports.h: the names __builtin_cpu_supports and
+ * frontend/cplusplus/c/cpu-supports.h: the names __builtin_cpu_supports and
  * __builtin_cpu_is take, and what each reads of the tables the C runtime
  * fills (libgcc, compiler-rt); the one table of both front ends.
  */

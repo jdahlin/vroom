@@ -1,6 +1,6 @@
 /*
  * compile.cpp: one crate through the front end: read, parsed, checked and
- * lowered (lower.h), then compiled (frontend/c/ast-builder.h).
+ * lowered (lower.h), then compiled (frontend/cplusplus/c/ast-builder.h).
  */
 module;
 

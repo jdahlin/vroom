@@ -144,7 +144,7 @@ def generate_integer(reader):
          '   C front end\'s node id and flags, the ABI-relative signature and the',
          '   operation a constant expression folds it with (builtin-fold.h maps it',
          '   to its own). */'],
-        ['<array>', '<cstdint>', '"frontend/c/builtin-ids.h"'], 'frontend')
+        ['<array>', '<cstdint>', '"frontend/cplusplus/c/builtin-ids.h"'], 'frontend')
     lines += enum_class('IntegerFold', unique(row[4] for row in rows))
     lines += ['', 'struct IntegerBuiltin {',
               '    const char *name;',
@@ -198,7 +198,7 @@ def generate_stdc(reader):
          '   operation, and what the C front end has for it: a node (its id, flags',
          '   and signature), a library body (CcBuiltinBody, flags and signature) or',
          '   nothing.  Row i is operation i. */'],
-        ['<array>', '<cstdint>', '"frontend/c/builtin-ids.h"'], 'frontend')
+        ['<array>', '<cstdint>', '"frontend/cplusplus/c/builtin-ids.h"'], 'frontend')
     lines += enum_class('StdcOperation',
                         [camel(op) for _, op, _ in STDC_RECORDS])
     lines += ['']
@@ -966,7 +966,7 @@ def sema_x86_rows(reader):
     names = (SRC / 'include/frontend/x86-stencil-names.h').read_text()
     signatures |= dict(re.findall(
         r'\{\.name="(__builtin_\w+)",\.signature="([^"]*)"\}', names))
-    registry = (SRC / 'frontend/c/builtins-registry.cpp').read_text()
+    registry = (SRC / 'frontend/cplusplus/c/builtins-registry.cpp').read_text()
     signatures |= dict(re.findall(
         r'\.name = "(__builtin_ia32_\w+)",[^{}]*?\.sig = "([^"]*)"', registry))
     signatures |= {'__builtin_ia32_' + name: signature_
@@ -1043,7 +1043,7 @@ def generate_targets(reader):
     lines = table_header(
         ['/* The target builtins the C front end has a node for: the spelling, the',
          '   node id, the flags and the ABI-relative signature. */'],
-        ['<array>', '<cstdint>', '"frontend/c/builtin-ids.h"'], 'cc')
+        ['<array>', '<cstdint>', '"frontend/cplusplus/c/builtin-ids.h"'], 'cc')
     lines += ['struct TargetBuiltin {',
               '    const char *name;',
               '    uint8_t id; /* CcBuiltin... */',
@@ -1204,7 +1204,7 @@ X86_LANE_OPERATIONS = ('pminub', 'pmaxub', 'pminsw', 'pmaxsw',
 def x86_instruction_rows(reader):
     """the (spelling, signature, mnemonic, form, feature) rows, and a comment
     for each builtin that is not generated"""
-    registry = (SRC / 'frontend/c/builtins-registry.cpp').read_text()
+    registry = (SRC / 'frontend/cplusplus/c/builtins-registry.cpp').read_text()
     wired = set(re.findall(r'"(__builtin_ia32_\w+)"', registry))
     rows = []
     skipped = []
@@ -1320,8 +1320,8 @@ def main():
             args.output_root / 'frontend/sema-builtins.h': generate_sema(args.reader),
             args.output_root / 'frontend/sema-x86-builtins.h':
                 generate_sema_x86(args.reader),
-            args.output_root / 'frontend/c/target-builtins.h': generate_targets(args.reader),
-            args.output_root / 'frontend/c/builtin-stubs.h': generate_stubs(args.reader),
+            args.output_root / 'frontend/cplusplus/c/target-builtins.h': generate_targets(args.reader),
+            args.output_root / 'frontend/cplusplus/c/builtin-stubs.h': generate_stubs(args.reader),
             args.output_root / 'frontend/x86-instructions.h': generate_x86(args.reader),
         }
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

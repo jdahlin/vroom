@@ -41,7 +41,7 @@ static const auto lint_modules = std::to_array<const LintModule>({
     {.dir = "port/", .prefix = {"v"}},
     {.dir = "frontend/lex/", .prefix = {"lex_"}},
     {.dir = "frontend/pp/", .prefix = {"pp_"}},
-    {.dir = "frontend/c/", .prefix = {"cc_", "ast_"}},
+    {.dir = "frontend/cplusplus/c/", .prefix = {"cc_", "ast_"}},
     {.dir = "diag/", .prefix = {"diag_"}},
     {.dir = "codegen/walk/", .prefix = {"walk_"}},
     {.dir = "codegen/rec/", .prefix = {"record_"}},

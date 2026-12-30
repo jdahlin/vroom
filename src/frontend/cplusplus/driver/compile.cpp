@@ -1,4 +1,4 @@
-/* compile.cpp: one C++ translation unit for the driver (parse, analyse, lower, write). */
+/* compile.cpp: one C or C++ translation unit for the driver (parse, analyse, lower, write). */
 module;
 
 #include <optional>
@@ -985,6 +985,8 @@ static void pass_preprocess_configure(const CompileOptions *o, pp::Context *p,
 
 int compile(const CompileOptions *o, pp::Context *p, const cc::Options *co)
 {
+    if (!o->edition)
+        return cc::translation_unit_run(p, co, codegen_unit_emit) != 0;
     if (co->target != pp::PpLinuxAarch64 && co->target != pp::PpDarwin &&
         co->target != pp::PpLinuxX8664 && co->target != pp::PpWin64 &&
         co->target != pp::PpWasm32 && co->target != pp::PpWasm64 &&

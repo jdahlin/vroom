@@ -18,7 +18,7 @@
 
 #include "common/buffer.h"
 
-namespace cplusplus
+namespace common
 {
 
 /* length bytes at data, not NUL-terminated */
@@ -80,4 +80,4 @@ void print(common::Buffer *b, const Pieces &...pieces)
     (write_piece(b, pieces), ...);
 }
 
-} // namespace cplusplus
+} // namespace common

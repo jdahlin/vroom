@@ -546,7 +546,7 @@ bool x86_builtin_available(const char *name, size_t length,
         int bit = x86_feature_find(in.feature);
         return bit >= 0 && x86_feature_has(have, static_cast<unsigned>(bit));
     }
-    /* (the builtins of frontend/c/builtins-registry.cpp's own rows) */
+    /* (the builtins of frontend/cplusplus/c/builtins-registry.cpp's own rows) */
     struct FamilyFeature {
         const char *prefix;
         unsigned feature;

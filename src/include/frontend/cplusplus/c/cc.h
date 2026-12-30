@@ -758,7 +758,7 @@ static_assert(std::has_unique_object_representations_v<cc::ParseOptions>);
 
 struct Options : cc::ParseOptions {
     int outfd;
-    int lint; /* v++ --lint: the style checks (frontend/c/naming-lint.cpp); not in the decl cache key */
+    int lint; /* v++ --lint: the style checks (frontend/cplusplus/c/naming-lint.cpp); not in the decl cache key */
     int emit; /* generate code (codegen/): 1 = assembly text to outfd, 2 = object into obj */
     int opt; /* -O level for code generation: 0 (default, -O0), 1 (-O1, -Og, -O), 2 (-O2, -Os, -Oz),
 				   3 (-O3 and above, -Ofast); doc/OPTIMIZATION.md */
@@ -837,7 +837,7 @@ void declaration_cache_statistics_format(char *buf, size_t n);
 void lazy_body_statistics(char *buf, size_t n);
 /* VCC_DRCOV: header-cache hits that start and end at file-scope declaration boundaries */
 void replay_coverage_statistics(char *buf, size_t n);
-/* VCC_DR / VCC_DRREC: per-region declaration replay (frontend/c/replay.cpp) */
+/* VCC_DR / VCC_DRREC: per-region declaration replay (frontend/cplusplus/c/replay.cpp) */
 void replay_statistics(char *buf, size_t n);
 
 /* the tables of names that every compile of a process has are made, once: a

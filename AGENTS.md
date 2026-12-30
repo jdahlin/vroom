@@ -8,7 +8,9 @@ compile server may come back on `vbuild`.
 **What is implemented, with numbers and gaps: `doc/STATUS.md`.**  In short:
 - The C++ front end is the primary focus.  Its semantic analysis and lowering are
   `frontend/cplusplus/sema/`, written for C++20 and later; older editions work less well.
-- The C front end is legacy: it is kept working, new work goes into C++.
+- There is one front end for C and C++.  C's one pass over the tokens is
+  `frontend/cplusplus/c/`, the old C front end's code, whose routines are being replaced
+  by common ones: measure SQLite in C and C++ at each (`doc/PLAN-c-cxx-sharing.md`).
 - All code generation goes through VIR, at every level; what VIR cannot compile is an
   error, there is no fallback.
 
@@ -91,7 +93,7 @@ cd src && cmake --workflow --preset x86         # what one CI job runs
 - A change to code generation runs at `-O 0`, `1`, `2` and `3`, and gets a test that
   fails without it (`asm-shape`, `vir-shape` or a run test).
 - A change to `frontend/pp/` or `frontend/lex/` is done when token parity with clang is
-  green (`src/scripts/vcc-diff.py cmp`), one to `frontend/c/` when both
+  green (`src/scripts/vcc-diff.py cmp`), one to `frontend/cplusplus/c/` when both
   `src/scripts/vcc-sema.py` runs are.
 - An `xfail` names its issue (`bug=#1825`); the fix that makes it pass removes the marker.
 

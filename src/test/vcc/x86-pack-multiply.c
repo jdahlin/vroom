@@ -1,5 +1,5 @@
 /* SSE2's pmulhw, pmaddwd and packs, which vcc expands into vector operations
-   (frontend/c/builtins-vector.cpp), and SSSE3's pmaddubsw and SSE4.1's
+   (frontend/cplusplus/c/builtins-vector.cpp), and SSSE3's pmaddubsw and SSE4.1's
    packusdw: extremes and pseudo-random operands, one checksum per builtin */
 #include <stdio.h>
 #if defined(__x86_64__)

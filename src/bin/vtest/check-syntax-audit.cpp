@@ -249,6 +249,7 @@ int run_audit(Context &c)
         } else {
             wanted = (starts_with(f.path, "src/frontend/cplusplus/") ||
                       starts_with(f.path, "src/include/frontend/cplusplus/")) &&
+                     !strstr(f.path, "/cplusplus/c/") &&
                      (ends_with(f.path, ".cpp") || ends_with(f.path, ".h") ||
                       ends_with(f.path, ".inc"));
         }

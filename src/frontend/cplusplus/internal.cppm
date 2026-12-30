@@ -36,7 +36,7 @@ extern "C++" {
 #include "frontend/lex/character-names.h"
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/parse.h"
-#include "frontend/cplusplus/print.h"
+#include "common/print.h"
 #include "frontend/cplusplus/syntax.h"
 #include "frontend/cplusplus/flags.h"
 #include "frontend/cplusplus/extensions.h"
@@ -50,7 +50,7 @@ extern "C++" {
 #include "frontend/cplusplus/hash-table.h"
 #include "port/clock.h"
 #include "port/performance-counters.h"
-#include "frontend/c/os-log.h"
+#include "frontend/cplusplus/c/os-log.h"
 #include "common/bytes.h"
 #include "common/utf8.h"
 #include "common/buffer.h"
@@ -86,7 +86,7 @@ extern "C++" {
 #include "arch/wasm/vector-operators.h"
 #include "frontend/lex/lex.h"
 #include "common/digest.h"
-#include "frontend/c/cpu-supports.h"
+#include "frontend/cplusplus/c/cpu-supports.h"
 
 namespace cplusplus
 {

@@ -2,20 +2,20 @@
 #define VCC_FRONTEND_AST_H
 /*
  * The AST that code generation reads, shared by the C front end
- * (frontend/c/).
+ * (frontend/cplusplus/c/).
  *
  * The record types (ctype, field, tag, sym, node and their enumerators) are
- * in frontend/c/cc.h; here are the side tables and struct ast, the tables
+ * in frontend/cplusplus/c/cc.h; here are the side tables and struct ast, the tables
  * and the few TU-wide values codegen/ and arch/<cpu>/codegen/ read.  A
  * front end owns a struct ast and fills it; the C front end embeds it as the
- * base of cc::Unit (frontend/c/unit.h), which the layout measurement
+ * base of cc::Unit (frontend/cplusplus/c/unit.h), which the layout measurement
  * of 2026-11 requires: the per-node tables first, o
  * next to ty, under 504 bytes in all.
  */
 #include "common/hash-table.h"
 #include "common/int128.h"
 #include <stddef.h>
-#include "frontend/c/cc.h"
+#include "frontend/cplusplus/c/cc.h"
 #include "common/span.h"
 
 using I128 = common::Int128;
@@ -204,7 +204,7 @@ struct AstTypeTable {
 
 /*
  * The fields, in this order (the measurement's): the per-node tables first.
- * cc::Unit (frontend/c/unit.h), what code generation is given, derives from it.
+ * cc::Unit (frontend/cplusplus/c/unit.h), what code generation is given, derives from it.
  */
 struct Ast {
     pp::Context *p{}; /* diagnostics */

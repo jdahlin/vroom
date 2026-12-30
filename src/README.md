@@ -221,12 +221,12 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   (`float-rounding.c`) and one bit-layout module (`float-encoding.c`) for
   every format, internal names `__vccrt_*`, no libc or libm.  Rules that
   keep it buildable by vcc are in `runtime-internal.h`.
-- `frontend/pp/`, `frontend/c/` and `codegen/` (with `arch/<cpu>/codegen/`) are directories of
+- `frontend/pp/`, `frontend/cplusplus/c/` and `codegen/` (with `arch/<cpu>/codegen/`) are directories of
   files by topic, one internal partition each (`internal.cppm`) with the types
   and prototypes the files share.  Every file compiles alone (no unity build: it made
   the C++ front end one 35 s TU).
   What code generation is given of a C unit is `cc::Unit`
-  (`include/frontend/c/unit.h`); the parser's `cc::Context` stays in `frontend/c/`.
+  (`include/frontend/cplusplus/c/unit.h`); the parser's `cc::Context` stays in `frontend/cplusplus/c/`.
 - `test/`: the test inputs (`test/vcc/` our regression tests, `diag/`,
   `vir/`, `abi/`, `vas/`, the vendored `gcc-torture/`, `tcc-tests2/`,
   `c90/`, ...; the runtime in `rt/`) and `test/fuzz/` (doc/TESTING.md, "Fuzzing").

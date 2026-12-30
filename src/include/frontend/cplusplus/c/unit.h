@@ -2,14 +2,14 @@
 #define VCC_FRONTEND_C_UNIT_H
 /*
  * A translation unit as code generation is given it, by the C front end or by one that
- * builds its AST through frontend/c/ast-builder.h: the AST, what goes with it, and the
+ * builds its AST through frontend/cplusplus/c/ast-builder.h: the AST, what goes with it, and the
  * questions the C front end answers about its nodes.  The parser's own state is
- * frontend/c/internal.cppm, which only the C front end includes.
+ * frontend/cplusplus/c/internal.cppm, which only the C front end includes.
  */
 #include <setjmp.h>
 #include "frontend/ast.h"
-#include "frontend/c/builtin-ids.h"
-#include "frontend/c/cc.h"
+#include "frontend/cplusplus/c/builtin-ids.h"
+#include "frontend/cplusplus/c/cc.h"
 namespace codegen::gen
 {
 class PrebuiltFunctions;
@@ -20,7 +20,7 @@ namespace cc
 
 /* -Wpsabi: where a site with a vector over 16 bytes is written.  C notes a
    definition's result; C++'s lowering, whose AST has no locations, notes
-   every site (frontend/c/ast-builder.h). */
+   every site (frontend/cplusplus/c/ast-builder.h). */
 struct PsabiSite {
     uint32_t kind, key, loc;
     /* a direct call site (key: the caller): the callee (0: not a named

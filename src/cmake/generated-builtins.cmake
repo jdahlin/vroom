@@ -34,14 +34,14 @@ set(BUILTIN_GENERATED
   ${GEN}/frontend/integer-builtins.h ${GEN}/frontend/stdc-builtins.h
   ${GEN}/frontend/cxx-builtins.h ${GEN}/frontend/sema-builtins.h
   ${GEN}/frontend/sema-x86-builtins.h
-  ${GEN}/frontend/c/target-builtins.h
-  ${GEN}/frontend/c/builtin-stubs.h ${GEN}/frontend/x86-instructions.h)
+  ${GEN}/frontend/cplusplus/c/target-builtins.h
+  ${GEN}/frontend/cplusplus/c/builtin-stubs.h ${GEN}/frontend/x86-instructions.h)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_custom_command(OUTPUT ${BUILTIN_GENERATED}
   COMMAND Python3::Interpreter tools/gen-builtin-registrations.py
           --reader $<TARGET_FILE:${reader_target}> --output-root ${GEN}
   DEPENDS ${reader_target} tools/gen-builtin-registrations.py ${builtin_td}
-          frontend/c/builtins-registry.cpp
+          frontend/cplusplus/c/builtins-registry.cpp
           include/frontend/x86-stencil-names.h
           include/frontend/builtin-fold.h
   WORKING_DIRECTORY "${SRC}" COMMENT "Generating the builtin tables")

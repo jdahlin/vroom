@@ -21,6 +21,7 @@
 #define VCC_FRONTEND_CPLUSPLUS_H
 
 #include "arch/x64/x86features.h"
+#include "common/print.h"
 #include "common/int128.h"
 #include "diag/warning-choice.h"
 #include "frontend/lex/literal.h"
@@ -55,6 +56,9 @@ struct Ptok;
 
 namespace cplusplus
 {
+
+using common::print;
+using common::Text;
 
 class SourceFiles;
 

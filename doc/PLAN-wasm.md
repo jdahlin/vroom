@@ -79,7 +79,7 @@ sources or this linker's.
   write 8 as a literal (C walker: `op_bin(.., 8, ..)`; C++:
   `slot(8, 8)` in `vir-build/function.cpp`).  Nothing in the tree is ILP32;
   Windows' LLP64 is the only variation.
-- The C front end's types are one LP64 table (`frontend/c/type.cpp:12`)
+- The C front end's types are one LP64 table (`frontend/cplusplus/c/type.cpp:12`)
   patched per target (`translation-unit.cpp:130`); `CC_PTRSIZE(c)` is the
   constant 8 but already takes the context.  The C++ front end is better
   prepared: `ImplementationDefinedBehavior` carries `pointer_width` and

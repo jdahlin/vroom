@@ -29,7 +29,7 @@ Lines are source lines without tests.
 |---|---:|---|---|
 | `frontend/lex` | 3,000 | SIMD lexer for C and C++, shared token cache | in use |
 | `frontend/pp` | 25,100 | preprocessor for C and C++, header cache | in use |
-| `frontend/c` | 50,300 | C89 to C23, GNU extensions | maintained |
+| `frontend/cplusplus/c` | 50,300 | C89 to C23, GNU extensions | maintained |
 | `frontend/cplusplus/parser`, `lexer` | 30,800 | C++ parser written against the standard's grammar | in use |
 | `frontend/cplusplus/sema` | 180,500 | C++ analysis and its lowering to VIR; written for C++20 and later | in use |
 | `codegen/walk`, `codegen/vir` | 26,900 | C's walker; the VIR builder and pass pipeline | in use |

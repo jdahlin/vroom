@@ -13,7 +13,7 @@
 #include "common/buffer.h"
 #include "common/vector.h"
 #include "compile-target.h"
-#include "frontend/c/cc.h"
+#include "frontend/cplusplus/c/cc.h"
 #include "frontend/cplusplus/compile.h"
 #include "frontend/pp/pp.h"
 #include "frontend/rust/compile.h"

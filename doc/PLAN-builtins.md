@@ -276,7 +276,7 @@ backend at every -O level lowers what the body is made of.  Adding one is a
 row in `builtin-body.cpp` (its text, its parameters, the spellings it is bound
 to) and the `body` flag on the spelling's row in the builtin table.
 
-- **Where bodies live.**  As text in `src/frontend/c/builtin-body.cpp`,
+- **Where bodies live.**  As text in `src/frontend/cplusplus/c/builtin-body.cpp`,
   compiled into vcc as string literals.  Nothing is parsed at start-up and a
   translation unit that calls no such builtin pays nothing (one flag test per
   builtin call, none per identifier).  A call lexes the body (`lex_tokenize`

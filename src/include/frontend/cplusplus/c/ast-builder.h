@@ -2,7 +2,7 @@
 #define VCC_FRONTEND_C_AST_BUILDER_H
 /*
  * ast-builder.h: the AST that code generation reads (frontend/ast.h, the
- * records of frontend/c/cc.h), built by another front end: the C++ front
+ * records of frontend/cplusplus/c/cc.h), built by another front end: the C++ front
  * end's lowering (frontend/cplusplus/lower/).
  *
  * The builder is compiled in C's module and makes every record through

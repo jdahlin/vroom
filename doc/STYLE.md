@@ -79,7 +79,7 @@ For the modules still without a namespace, and the library's `v` names.
 | `frontend/pp/` | `pp_` | `as/` | `as_` |
 | `diag/` | `diag_` | `obj/` | `obj_` |
 | AST and types (language-neutral) | `ast_` | `ld/` | `ld_` |
-| `frontend/c/` (parser, sema) | `cc_` | `vroom/` | namespace `vroom` |
+| `frontend/cplusplus/c/` (parser, sema) | `cc_` | `vroom/` | namespace `vroom` |
 | `codegen/` shared | `codegen_` | `arch/a64/` | `a64_` |
 | `codegen/walk/` | `walk_` | `arch/x64/` | `x64_` |
 | `codegen/rec/` | `record_` | `platform/OS/` | the format: `elf_`, `macho_` |

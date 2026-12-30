@@ -22,7 +22,7 @@ extern "C++" {
 namespace cc
 {
 
-/* ---------------- library builtins (frontend/c/libbuiltins.h, from clang) ---------------- */
+/* ---------------- library builtins (frontend/cplusplus/c/libbuiltins.h, from clang) ---------------- */
 
 /* the tables are searched by bisection: each is in strcmp order of its names, none twice */
 template <typename Table>
@@ -432,8 +432,8 @@ uint32_t implicit_function_declare(cc::Context *c, uint32_t id, uint32_t loc)
 
 /* ---------------- library functions and names with a header (D5.4) ---------------- */
 
-/* clang's library functions with their header (frontend/c/libfuncs.h) and the
-   other names standard headers declare (frontend/c/libnames.h, by hand) */
+/* clang's library functions with their header (frontend/cplusplus/c/libfuncs.h) and the
+   other names standard headers declare (frontend/cplusplus/c/libnames.h, by hand) */
 
 #define CC_LIBRARY_BSEARCH(tab, n, nl, out)                                    \
     do {                                                                       \
