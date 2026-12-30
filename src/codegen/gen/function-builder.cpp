@@ -2362,6 +2362,11 @@ bool FunctionBuilder::finish()
 
 void FunctionBuilder::mark_cold_blocks()
 {
+    cold_blocks_mark(f);
+}
+
+void cold_blocks_mark(vir::Function *f)
+{
     bool any = false;
 
     for (const vir::Block &block : f->blocks_range()) {

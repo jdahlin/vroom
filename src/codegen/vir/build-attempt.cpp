@@ -684,6 +684,7 @@ bool virbuild_pass_inline_found(CodegenContext *e)
     for (uint32_t i = f->constant_count; i < f->insn_count && !any; i++) {
         const vir::CallSite site = {.f = f, .insn = i};
         any = vir::op_is_call(f->insns[i].op) &&
+              !(f->insns[i].flags & vir::VirInsnFlagCallNoreturn) &&
               f->insns[f->insns[i].a].op == vir::Op::Symaddr &&
               virbuild_inline_callee(e, f->insns[f->insns[i].a].a, &site);
     }
@@ -695,6 +696,25 @@ bool virbuild_pass_inline_found(CodegenContext *e)
     if (made && !e->measures_inline_cost)
         virbuild_references_note(e);
     return made != 0;
+}
+
+/* the walker ends the block of a call of a function declared noreturn with a trap: such a call is not inlined */
+static void noreturn_calls_mark(cc::Unit *c, vir::Function *f)
+{
+    for (const vir::Block &block : f->blocks_range()) {
+        if (block.insn_count < 2)
+            continue;
+        const uint32_t last = block.first + block.insn_count - 1;
+        vir::Insn &call = f->insns[last - 1];
+        if (f->insns[last].op != vir::Op::Trap || call.op != vir::Op::Call)
+            continue;
+        const vir::Insn &callee = f->insns[call.a];
+        if (callee.op == vir::Op::Symaddr &&
+            reference_kind(callee.a) == CodegenReferenceSymbol &&
+            (SymbolInfo::of(c, reference_index(callee.a), false).flags &
+             cc::AstSymbolFlagNoreturn))
+            call.flags |= vir::VirInsnFlagCallNoreturn;
+    }
 }
 
 /* the function the walker left: canonical, what a copy is made of, and what the state says of it that VIR does not */
@@ -710,6 +730,8 @@ static void virbuild_walked_keep(CodegenContext *e, uint32_t s)
     named.unprotected = codegen_function_is_naked(c, s);
     named.stays = codegen_function_stays(e->unit, c, s);
     vir::slot_places_share(&context->f);
+    noreturn_calls_mark(c, &context->f);
+    gen::cold_blocks_mark(&context->f);
     functions->add(s, &context->f, named);
     debug_function_save(e, s);
     if (SymbolInfo::of(c, s, false).flags & cc::AstSymbolFlagAlwaysInline)
