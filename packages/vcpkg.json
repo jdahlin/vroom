@@ -28,6 +28,7 @@
     "xor-singleheader-tests",
     "openttd",
     "postgresql",
+    "cpython",
     "boost-tests",
     "skia",
     "v8",

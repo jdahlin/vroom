@@ -79,6 +79,8 @@ CACHE = '${PKG_BUILD}/emscripten/cache'
   package_install(llvm llvm-tests ${pkg_arch}-linux-vcc)
   # (12,700 steps and the runtimes' 3,000, then every test)
   vcc_test_properties(packages.llvm.${pkg_arch}-linux-vcc PROPERTIES TIMEOUT 86400)
+  # the CPython interpreter; the install runs `make test`
+  package_install(cpython cpython ${pkg_arch}-linux-vcc)
   # the ffmpeg program is a feature (the default ones are the libraries)
   package_install(ffmpeg "ffmpeg[ffmpeg]" ${pkg_arch}-linux-vcc)
   # (hours on the nightly job's four processors: webkit-wpe is 2,900 files and its libraries)
