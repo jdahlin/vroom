@@ -192,12 +192,11 @@ static void outputs_name(Reading &reading, SourceInput &source,
         source.outputs.main =
             storage.text_join({base, output_extension(action)});
 
-    if (!reading.depfile_wanted) {
-        if (!reading.dependencies_only)
-            source.outputs.depfile = {};
+    if (!reading.depfile_wanted && !reading.dependencies_only) {
+        source.outputs.depfile = {};
         return;
     }
-    if (source.outputs.depfile.empty()) {
+    if (reading.depfile_wanted && source.outputs.depfile.empty()) {
         /* beside the output that -o names, or by the source's name */
         const bool by_output = names_file && sources == 1;
         source.outputs.depfile =
@@ -205,9 +204,10 @@ static void outputs_name(Reading &reading, SourceInput &source,
     }
     if (source.outputs.depfile_targets.empty()) {
         /* (-o is meant also when it names the program: make knows no object) */
+        const bool is_output = names_file && reading.depfile_wanted;
         const std::string_view target =
-            make_quote(storage, names_file ? *reading.output
-                                           : storage.text_join({base, ".o"}));
+            make_quote(storage, is_output ? *reading.output
+                                          : storage.text_join({base, ".o"}));
         source.outputs.depfile_targets =
             storage.array_copy<std::string_view>({&target, &target + 1});
     }

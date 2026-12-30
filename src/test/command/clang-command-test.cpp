@@ -742,6 +742,17 @@ void preprocessing()
               outputs.depfile_targets.size() == 1 &&
               outputs.depfile_targets[0] == "a\\ $$x",
           "-Wp,-MMD,FILE and -MQ");
+    for (const char *option : {"-M", "-MM"}) {
+        const command::ParsedCommand plain = parse({option, "m.c"});
+        check(plain.invocation() &&
+                  source(plain, 0)->outputs.depfile_targets.size() == 1 &&
+                  source(plain, 0)->outputs.depfile_targets[0] == "m.o",
+              "-M and -MM without -o name the object");
+    }
+    const command::ParsedCommand listing = parse({"-MM", "m.c", "-o", "x"});
+    check(source(listing, 0)->outputs.depfile_targets.size() == 1 &&
+              source(listing, 0)->outputs.depfile_targets[0] == "m.o",
+          "... and with -o too, which names the listing");
 
     const command::ParsedCommand header = parse({"a.h", "-MD"});
     check(source(header, 0)->is_header &&
