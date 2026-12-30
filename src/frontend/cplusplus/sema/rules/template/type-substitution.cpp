@@ -605,9 +605,15 @@ Substituted<Type> Substitution::decltype_type(Expression operand,
        declared, whatever class names it (that has it: not as its own class is
        instantiated) */
     Scope region = context.scope();
-    if (auto alias = context.alias_naming(context.dependent_decltype(operand)))
-        if (auto own = declaration(*alias); own && !(*own == *alias))
+    if (auto alias =
+            context.alias_naming(context.dependent_decltype(operand))) {
+        /* (a deduction guide's class is not known yet: it has the pattern's) */
+        if (outside_of && outside_of->named.is_dependent() &&
+            within_outside(*alias))
+            region = alias->scope();
+        else if (auto own = declaration(*alias); own && !(*own == *alias))
             region = own->scope();
+    }
     EnteredScope in_class(context, region);
     DecltypeOperand analysed(context);
     auto e = trapped(operand, analysed);
