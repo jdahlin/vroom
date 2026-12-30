@@ -212,7 +212,7 @@ class Text
 
 /* a place that a message names: what the lines around it are counted from */
 struct Known {
-    uint32_t text, location;
+    uint32_t text = 0, location = 0;
     SourceLocation at;
 };
 
@@ -246,8 +246,7 @@ class Texts
         SourceLocation shown = at;
         shown.line = std::max(at.line, 1u);
         shown.column = std::max(at.column, 1u);
-        known.push_back(
-            {.text = texts.size() - 1, .location = made, .at = shown});
+        known_add({.text = texts.size() - 1, .location = made, .at = shown});
         return made;
     }
     /* `offset` in the text of `at`; UINT32_MAX: it has none */
@@ -257,8 +256,7 @@ class Texts
             return UINT32_MAX;
         const uint32_t made = texts[at.source - 1]->base + offset;
         if (offset == at.offset)
-            known.push_back(
-                {.text = at.source - 1, .location = made, .at = at});
+            known_add({.text = at.source - 1, .location = made, .at = at});
         return made;
     }
 
@@ -277,12 +275,37 @@ class Texts
     /* the number of the text that `at` is in; as many as there are: none */
     uint32_t find(uint32_t at) const
     {
-        if (at == UINT32_MAX || at < first)
+        if (at == UINT32_MAX || at < first || texts.empty())
             return texts.size();
-        uint32_t found = texts.size();
-        for (uint32_t i = 0; i < texts.size() && texts[i]->base <= at; i++)
-            found = i;
-        return found;
+        uint32_t from = 0, to = texts.size(); /* from's base <= at < to's */
+        while (to - from > 1) {
+            const uint32_t middle = from + (to - from) / 2;
+            if (texts[middle]->base <= at)
+                from = middle;
+            else
+                to = middle;
+        }
+        return from;
+    }
+    /* the first known place behind `location` */
+    uint32_t known_after(uint32_t location) const
+    {
+        uint32_t from = 0, to = known.size();
+        while (from < to) {
+            const uint32_t middle = from + (to - from) / 2;
+            if (known[middle].location <= location)
+                from = middle + 1;
+            else
+                to = middle;
+        }
+        return from;
+    }
+    void known_add(const Known &one)
+    {
+        const uint32_t at = known_after(one.location);
+        if (at && known[at - 1].location == one.location)
+            return;
+        known.insert(known.begin() + at, one);
     }
 
     static const Texts &self(const void *context)
@@ -313,7 +336,7 @@ class Texts
     uint32_t next = first;
     vroom::Kept<Text> kept;
     List<Text *> texts; /* of them, by number */
-    List<Known> known;
+    List<Known> known;  /* by location, one of each */
 };
 } // namespace
 
@@ -369,27 +392,15 @@ bool Texts::place(const void *context, uint32_t location, const char **name,
     uint32_t end = offset;
     while (end < text.file.size && text.file.src[end] != '\n')
         end++;
+    const uint32_t after = all.known_after(location);
     const Known *nearest = nullptr;
-    for (const Known &one : all.known) {
-        if (one.text != number)
-            continue;
-        const uint32_t there = one.location - text.base;
-        if (there >= begin && there <= end) {
-            nearest = &one;
-            if (one.location == location)
-                break;
-            continue;
-        }
-        if (nearest && nearest->location - text.base >= begin &&
-            nearest->location - text.base <= end)
-            continue;
-        const bool is_above = one.location <= location;
-        const bool had_above = nearest && nearest->location <= location;
-        if (!nearest || (is_above && !had_above) ||
-            (is_above && one.location > nearest->location) ||
-            (!is_above && !had_above && one.location < nearest->location))
-            nearest = &one;
-    }
+    if (after && all.known[after - 1].text == number)
+        nearest = &all.known[after - 1];
+    const bool is_above_line = nearest && nearest->location - text.base < begin;
+    if (after < all.known.size() && all.known[after].text == number &&
+        (!nearest ||
+         (is_above_line && all.known[after].location - text.base <= end)))
+        nearest = &all.known[after];
     SourceLocation from = {
         .path = text.file.path, .line = 1, .column = 1, .offset = 0};
     if (nearest) {

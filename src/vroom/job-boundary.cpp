@@ -7,6 +7,7 @@
 
 #include "common/fail.h"
 #include "diagnostic-collect.h"
+#include "frontend/lex/lex.h"
 #include "port/sync.h"
 
 namespace vroom
@@ -47,6 +48,7 @@ JobEnd job_guarded(void (*work)(void *), void *context, const char *name,
             common::job_failure_status() == common::internal_error_status;
         const bool held_lock = port::mutexes_held() > held;
         port::mutexes_release(held);
+        lex::file_load_abandon();
         common::job_context_set(before);
         return {.how = is_bug ? Ended::ByBug : Ended::ByFailure,
                 .held_lock = held_lock};

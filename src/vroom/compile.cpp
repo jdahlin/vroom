@@ -170,6 +170,12 @@ static Status supported(Compile &compile)
             missing = "compiling with the contents of an included file given";
     if (compile.is_rust() && job.action == CompileAction::Preprocess)
         missing = "preprocessing Rust";
+    const auto *cxx = std::get_if<CxxOptions>(&job.source.language);
+    if (cxx && job.inspection.layouts_listed)
+        missing = "checking the layouts of C++ types";
+    if (cxx && cxx->asynchronous_exceptions &&
+        job.target.abi == Abi::Microsoft) /* (elsewhere it means nothing) */
+        missing = "running destructors for a fault";
     if (missing.empty())
         return Status::Ok;
     return unimplemented(compile.result.diagnostics, missing);
@@ -200,6 +206,7 @@ static bool stream_read(const char *path, List<char> &text)
 
 /* the assembler reads a .s itself, and reads ahead of its end */
 static constexpr size_t source_padding = 64;
+static constexpr int64_t largest_source = int64_t{1} << 31;
 
 static Status source_read(Compile &compile)
 {
@@ -227,6 +234,11 @@ static Status source_read(Compile &compile)
         /* (a missing one too: the message is made here) */
         const bool is_regular =
             is_there && port::mode_is_regular(information.st_mode);
+        /* (the lexer's places are 32 bits wide) */
+        if (is_regular && information.st_size >= largest_source)
+            return refuse(compile.result.diagnostics, Status::Failed,
+                          "source-too-large",
+                          {source.path, ": file too large (2 GB or more)"});
         if (is_regular && !is_whole)
             return Status::Ok;
         if (!is_there || port::mode_is_directory(information.st_mode) ||
@@ -260,9 +272,27 @@ static bool makes_text(const CompileJob &job)
            tokens_inspected(job.inspection.tokens);
 }
 
+static void workspace_set(Compile &compile)
+{
+    compile.workspace = workspace_take();
+}
+
 static void unit_open(Compile &compile)
 {
     compile.unit = pp::pp_open(&compile.setup.options);
+    if (!compile.unit) {
+        /* (why: said once more by opening it) */
+        const int file = port::file_open_read(
+            path_in(compile.job.place.directory, compile.job.source.path,
+                    compile.storage));
+        const int reason = errno;
+        if (file >= 0)
+            port::file_close(file);
+        refuse(compile.result.diagnostics, Status::SystemFailed,
+               "source-unreadable",
+               {"cannot read '", compile.job.source.path,
+                "': ", file < 0 ? strerror(reason) : "it changed"});
+    }
     compile.failed = !compile.unit || pp::open_failed(compile.unit);
 }
 
@@ -704,7 +734,8 @@ static Status status_of(const Compile &compile, Ended ended)
     return compile.result.diagnostics.has_error() ? Status::Failed : Status::Ok;
 }
 
-static Status unit_finish(Compile &compile, Ended ended, const StopFlag *stop)
+static Status unit_finish(Compile &compile, Ended ended, const StopFlag *stop,
+                          bool &shared_is_whole)
 {
     messages_collect(compile);
     const bool is_read =
@@ -714,9 +745,14 @@ static Status unit_finish(Compile &compile, Ended ended, const StopFlag *stop)
         status = refuse(compile.result.diagnostics, Status::SystemFailed,
                         "scratch-file",
                         {"cannot read a scratch file: ", strerror(errno)});
-    if (status == Status::InternalError)
+    /* (no memory, or a limit: the files say nothing of the result, and the
+       lexer may have no room to read them) */
+    if (status == Status::InternalError || status == Status::SystemFailed)
         return status;
-    dependencies_collect(compile);
+    ended = guarded(dependencies_collect, compile, shared_is_whole);
+    if (ended != Ended::ByReturn)
+        return ended == Ended::ByBug ? Status::InternalError
+                                     : Status::SystemFailed;
     if (status == Status::Ok && stop_requested(stop))
         return Status::Cancelled;
     if (status == Status::Ok && makes_text(compile.job) && !compile.has_main) {
@@ -779,11 +815,15 @@ static Status stages_run(Compile &compile, const StopFlag *stop,
                       {"cannot make a scratch file: ", strerror(errno)});
     compile.layer_outputs.assembly = compile.assembly.descriptor();
     compile.layer_outputs.listing = compile.result.listing.descriptor();
-    if (job.action == CompileAction::Object && !compile.target.is_wasm())
-        compile.workspace = workspace_take();
+    if (job.action == CompileAction::Object && !compile.target.is_wasm()) {
+        const Ended made = guarded(workspace_set, compile, shared_is_whole);
+        if (made != Ended::ByReturn)
+            return unit_finish(compile, made, stop, shared_is_whole);
+    }
     if (only_assembles)
-        return unit_finish(
-            compile, guarded(source_assemble, compile, shared_is_whole), stop);
+        return unit_finish(compile,
+                           guarded(source_assemble, compile, shared_is_whole),
+                           stop, shared_is_whole);
 
     if (const Status status = layers_read(compile); status != Status::Ok)
         return status;
@@ -808,7 +848,7 @@ static Status stages_run(Compile &compile, const StopFlag *stop,
         if (compile.compares_expected() && ended != Ended::ByBug)
             ended = guarded(expected_compare, compile, shared_is_whole);
     }
-    const Status status = unit_finish(compile, ended, stop);
+    const Status status = unit_finish(compile, ended, stop, shared_is_whole);
     if (compile.unit)
         pp::pp_close(compile.unit);
     return status;
@@ -823,8 +863,13 @@ CompileResult compile_run(const CompileJob &job, const CompileRun &how,
     compile.replays_headers = how.replays_headers;
     /* (the front end's word for it is the process's; only read where it is as
        it should be: other threads may compile then) */
-    if (cplusplus::process_ends_after_job != how.is_last)
-        cplusplus::process_ends_after_job = how.is_last;
+    /* (it then gives the tokens' memory back early, which a module unit's
+       second reading needs) */
+    const bool nothing_follows =
+        how.is_last &&
+        !(job.source.is_module_unit && !job.source.outputs.module_file.empty());
+    if (cplusplus::process_ends_after_job != nothing_follows)
+        cplusplus::process_ends_after_job = nothing_follows;
     result.status = stages_run(compile, how.stop, shared_is_whole);
     return result;
 }

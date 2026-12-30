@@ -198,6 +198,8 @@ vcc_test_properties(driver-cxx-stdin PROPERTIES LABELS "x86;fast" FIXTURES_SETUP
 vcc_test_properties(driver-cxx-stdin-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED cxx-stdin)
 # (-isystem DIR as two arguments: the PCH once kept only the option, and its use found no header)
 # words, a precompiled header and what stands on it
+vcc_add_test(NAME vroom-program-module COMMAND ${OUT}/v++ -std=c++20 -fmodule-output=${OUT}/reads-header.pcm -c ${SRC}/test/driver/module-reads-header.cppm -o ${OUT}/reads-header.o)
+vcc_test_properties(vroom-program-module PROPERTIES LABELS "x86;fast")
 vcc_add_test(NAME vroom-program-pch COMMAND ${OUT}/v++ -std=c++20 -x c++-header -isystem ${SRC}/test/driver/pch-system ${SRC}/test/driver/pch-separate-value.hh -o ${OUT}/vroom-program.pch)
 vcc_add_test(NAME vroom-program COMMAND ${OUT}/v++ -std=c++20 -include-pch ${OUT}/vroom-program.pch -isystem ${SRC}/test/driver/pch-system -c ${SRC}/test/driver/pch-separate-value.cpp -o ${OUT}/vroom-program.o)
 vcc_test_properties(vroom-program-pch PROPERTIES LABELS "x86;fast" FIXTURES_SETUP vroom-program)

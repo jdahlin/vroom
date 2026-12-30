@@ -19,6 +19,7 @@ int main(int count, char **arguments)
 {
     /* (a deep expression nests as deep in the compiler) */
     port::stack_limit_raise(16u << 20);
+    port::standard_streams_reserve();
     vxx::ProcessLine process;
     vxx::process_line_read(count, arguments, process);
     if (process.words.size() > 2 && process.words[1] == "--batch")

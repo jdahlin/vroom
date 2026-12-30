@@ -50,7 +50,7 @@ void text_write(const diag::Engine *engine, common::Buffer *text)
 
     if (options.output)
         common::buffer_append(options.output, text->p, text->n);
-    else
+    else if (text->n)
         (void)port::file_write_all(options.errfd ? options.errfd : 2, text->p,
                                    text->n);
     common::buffer_release(text);

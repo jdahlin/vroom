@@ -2635,8 +2635,23 @@ static uint64_t now_nanoseconds()
     return static_cast<uint64_t>(port::wall_seconds() * 1e9);
 }
 
+/* the entry that this thread reads the file for: a job that ends meanwhile
+   leaves it to the next that asks for the file */
+static thread_local lex::CacheEntry *entry_loading;
+
+void file_load_abandon()
+{
+    lex::CacheEntry *e = lex::entry_loading;
+
+    lex::entry_loading = nullptr;
+    if (e)
+        std::atomic_store_explicit(&e->state, lex::LexCacheQueued,
+                                   std::memory_order_release);
+}
+
 static void cache_entry_publish(lex::CacheEntry *e, bool ok)
 {
+    lex::entry_loading = nullptr;
     if (ok && e->sm[1] + LEX_RACY_NANOSECONDS > lex::now_nanoseconds())
         std::atomic_store_explicit(&e->racy, 1, std::memory_order_relaxed);
     std::atomic_store_explicit(&e->state,
@@ -2955,6 +2970,7 @@ const lex::File *file_get(const char *path, size_t len)
     e = lex::cache_entry_get(path, len, lex::LexCacheLoading, &ins);
 
     if (ins) {
+        lex::entry_loading = e;
         bool ok = lex::file_load(&e->f, lex::cache_path(e), e->sm);
 
         lex::cache_entry_publish(e, ok);
@@ -3001,6 +3017,7 @@ const lex::File *file_get(const char *path, size_t len)
             lex::cache_entry_claim(e, lex::LexCacheQueued,
                                    lex::LexCacheLoading)) {
             /* not reached by the I/O threads yet: do it here */
+            lex::entry_loading = e;
             bool ok = lex::file_load(&e->f, lex::cache_path(e), e->sm);
 
             lex::cache_entry_publish(e, ok);
@@ -3012,6 +3029,7 @@ const lex::File *file_get(const char *path, size_t len)
         if (st == lex::LexCacheRead &&
             lex::cache_entry_claim(e, lex::LexCacheRead,
                                    lex::LexCacheLoading)) {
+            lex::entry_loading = e;
             lex::source_tokenize_mode(&e->f, e->f.src, e->f.size, true, true);
             lex::cache_entry_publish(e, true);
             return &e->f;

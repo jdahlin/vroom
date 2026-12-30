@@ -1085,7 +1085,10 @@ char *judge_stress(void *, const Instance &instance)
     }
     const char *dir = directory.data();
     generate(c, dir, ctx->root);
-    char *vxx = text_format("%s/v++", ctx->build);
+    /* (to v++ a .c is C++, as to clang++) */
+    const bool is_c = std::string_view(c.main_file).ends_with(".c") &&
+                      !strstr(c.args, "-x c++") && !is_batch(c);
+    char *vxx = text_format("%s/%s", ctx->build, is_c ? "vcc" : "v++");
     char *problem = nullptr;
     int status = 0;
     char *err = nullptr;

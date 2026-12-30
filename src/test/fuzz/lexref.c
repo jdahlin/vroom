@@ -31,6 +31,7 @@
 #define cache_contents_release vlex_contents_release_ref
 #define contents_given_back vlex_contents_given_back_ref
 #define memory_kept vlex_memory_kept_ref
+#define file_load_abandon vlex_file_load_abandon_ref
 #define file_bytes_restore vlex_bytes_restore_ref
 #define file_tokens_restore vlex_tokens_restore_ref
 #include "../../frontend/lex/lex.cpp"

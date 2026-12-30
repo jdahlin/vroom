@@ -97,8 +97,17 @@ class Console
     }
     void write(int stream, const void *bytes, size_t size)
     {
-        if (size && !port::file_write_all(stream, bytes, size))
-            is_whole = false;
+        if (!size || port::file_write_all(stream, bytes, size))
+            return;
+        if (is_whole && stream != streams.error) {
+            vroom::Storage storage;
+            vroom::Diagnostics failure;
+            failure.add({.severity = vroom::Severity::Error,
+                         .message = storage.text_join(
+                             {"write error: ", strerror(errno)})});
+            say(failure);
+        }
+        is_whole = false;
     }
     void answer(common::Buffer &text)
     {
