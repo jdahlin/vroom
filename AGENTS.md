@@ -112,22 +112,24 @@ the Python package `pre-commit`. The hook formats staged vcc C sources and
 headers using the pinned clang-format version. Review and stage any formatting
 edits before retrying the commit. CI runs the same hook on changed files
 before promotion. Exclusions live in `src/.clang-format-ignore`.
-`.github/workflows/premerge.yml` runs one reusable workflow per target in
-parallel (`arm64.yml`: job arm64 on ubuntu-24.04-arm, only what depends on
-the target; `x86.yml` on ubuntu-24.04: generic (the target-independent steps,
-once), x86, checks (VIR's verifier over the C and C++ suites), passes (each pass against VIR's interpreter), wasm (both WebAssembly targets, linked by vlink with
-emscripten's sysroot and run by node), asan and the tsan jobs, and format-lint: every pre-commit hook on the changed files, clang-format and clang-tidy's cxx-lint and syntax-audit among them), after the `image` job.  Jobs
+`.github/workflows/premerge.yml` is what a pull request waits for: vcc built by clang and GCC with the
+GCC job's tests, the generic (target-independent) tests, format-lint (every pre-commit hook on the changed
+files), the arm64 tests without the longest, and the tree compiled by cl on Windows; a change under `vir/`,
+`arch/` or `codegen/` adds the x86 tests and `passes` (each pass against VIR's interpreter).
+`postmerge.yml` runs everything on what has landed on main: those in full, checks (VIR's verifier over the C and
+C++ suites), wasm, asan, tsan, musl and the Windows targets; `macos.yml` does so on its own.  main may break
+there: whoever landed the change fixes it forward, and looks at both after landing.  The Linux jobs
 run in the prebuilt image of `.github/ci/Dockerfile` (Debian 13, clang 23, qemu).
 `nightly.yml` runs every program at every level and code model on every target (`--preset nightly`, `nightly-wasm`), the projects of
 `packages/`, and `vtest asm-random` with new seeds (by hand: `gh workflow run nightly.yml -f only=tests|random|packages -f seed=N`).
+Read its run's summary in the morning: what is newly broken, still broken, or gave no result.
 The test set is `cmake --workflow --preset JOB`: the vendored C suites under qemu and
 the fast harnesses, no kernel, PostgreSQL or anything needing `work/`.
-Locally, as CI: `(cd src && cmake --workflow --preset arm64)`; the arm64 job then runs the `generic` and `vcc` presets too
+Locally, as CI: `(cd src && cmake --workflow --preset arm64)`; after landing the arm64 job runs the `generic` and `vcc` presets too
 (on a Mac: `src/scripts/env/linux/vm.sh`, an arm64 Debian VM at native speed).  main is
 protected: a pull request is required, and so is the check `required`, which asks for every job
 of `premerge.yml` that the change needs: the website for documentation, the image and the targets
-for source.  A new job goes in its `needs`.  It leaves out macOS and Windows on arm64: look at
-their results after landing.  Admins are held to it, and the branch
+for source.  A new job there goes in its `needs`.  Admins are held to it, and the branch
 need not be up to date.  Land with `gh pr merge N --merge` (`--auto` merges
 when it is green); there is no `premerge` branch.  A new harness belongs in
 `src/ci-tests.cmake` when it is fast and needs only the checkout.  The asan job also
@@ -135,7 +137,7 @@ builds the fuzz targets and replays `test/fuzz/regress` (`cmake --build --preset
 
 Windows x64 is no longer paused (2026-12-17).  The MSVC host build
 (`windows.yml`) and the x86_64-pc-windows-msvc target (`msvc.yml`) run in
-premerge, with `msvc.yml`'s self-hosting (`cross`, and `windows` and
+`postmerge.yml` (a pull request only compiles the tree with cl), with `msvc.yml`'s self-hosting (`cross`, and `windows` and
 `judge` after it: vcc's sources compiled by v++, linked and run), and
 `windows-arm64.yml` for aarch64-pc-windows-msvc (`doc/PLAN-win-arm64.md`).  The MinGW-w64 target's jobs in `win64.yml` are still `if: false`
 (manual only; VIR has no MinGW long double yet), its CI steps are gone from

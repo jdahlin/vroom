@@ -10,6 +10,7 @@
 #   asm-random   random programs, below
 #   packages     real projects through vcpkg (packages/tests.cmake), built by v++ and tested, a job each per CPU
 # Those are all the targets v++ makes programs for (doc/STATUS.md, Targets) but MinGW, whose workflow is switched off.
+#   summary      what is newly broken since the last night, what still is, what gave no result (.github/ci/nightly-summary.sh)
 #   release      when all of it passed, on main: the archives replace those of the one prerelease `nightly`
 #
 # Random programs with new seeds every night (doc/PLAN-invariants.md IV4): vtest's asm-random suite, inline asm
@@ -189,6 +190,11 @@ jobs:
       - name: the whole test list
         if: ${{ !cancelled() }}
         run: build/linux/src/vtest --tests --preset vcc -LE '^wasm$'
+      - name: arm64's own tests
+        if: ${{ !cancelled() && matrix.arch == 'arm64' }}
+        run: build/linux/src/vtest --tests --preset arm64
+        env:
+          CI_FULL: '1'
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -208,6 +214,9 @@ jobs:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-macos.sh
       - run: cd src && cmake --workflow --preset nightly
+      - name: macOS's own tests, vcc built by itself among them
+        if: ${{ !cancelled() }}
+        run: cd src && cmake --build --preset tests-macos
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -498,3 +507,21 @@ jobs:
             gh release create nightly --target "$GITHUB_SHA" --prerelease --title "$title" --notes-file notes.md \
               vcc-linux-*.tar.xz SHA256SUMS
           fi
+
+  # The page to read in the morning: this run's summary
+  summary:
+    needs: [build, installed, tests, macos, wasm, msvc, windows, windows-arm64, musl, host-builds, asm-random, packages]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/ci
+      - run: .github/ci/nightly-summary.sh "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

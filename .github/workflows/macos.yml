@@ -5,9 +5,15 @@
 # src/ci-tests.cmake holds the commands; .github/ci/setup-macos.sh installs
 # Homebrew llvm.  Locally: cd src && cmake --workflow --preset macos.
 name: macos
+# Not in a pull request, and not in postmerge.yml: a macOS runner can take longer to come than the tests of
+# every other target, and would hold them up.
 on:
-  workflow_call:
+  push:
+    branches: [main]
   workflow_dispatch:
+# A run that has begun finishes; of the landings that wait, the last one is tested.
+concurrency:
+  group: macos-${{ github.ref }}
 permissions:
   contents: read
 jobs:

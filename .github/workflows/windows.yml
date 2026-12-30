@@ -5,7 +5,17 @@
 name: windows
 on:
   workflow_call:
+    inputs:
+      full:
+        description: the optimized build and its tests; without it only that cl compiles the tree (premerge.yml)
+        type: boolean
+        default: true
   workflow_dispatch:
+    inputs:
+      full:
+        description: the optimized build and its tests; without it only that cl compiles the tree (premerge.yml)
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -21,13 +31,21 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}\ccache
-          key: ci-windows2025-x64-msvc19-${{ github.sha }}
-          restore-keys: ci-windows2025-x64-msvc19-
+          key: ci-windows2025-x64-msvc19-${{ inputs.full && 'O1' || 'Od' }}-${{ github.sha }}
+          restore-keys: ci-windows2025-x64-msvc19-${{ inputs.full && 'O1' || 'Od' }}-
+      # Most of what fails here is code cl does not take; without optimization it says so sooner.
+      - name: The tree compiles
+        if: ${{ !inputs.full }}
+        run: cd src && cmake --preset vcc -DMSVC_OPT=/Od && cmake --build --preset windows
+        env:
+          CCACHE_DIR: ${{ runner.temp }}\ccache
       - run: cd src && cmake --workflow --preset windows
+        if: ${{ inputs.full }}
         env:
           CCACHE_DIR: ${{ runner.temp }}\ccache
       # for windows-arm64.yml
       - uses: actions/upload-artifact@v7
+        if: ${{ inputs.full }}
         with:
           name: windows-vtest
           path: build/windows/src/vtest.exe

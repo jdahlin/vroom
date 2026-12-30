@@ -39,7 +39,7 @@ bit reverse); nothing is added for GCC alone.
 
 ## Measure
 
-The `windows` job of premerge builds the tree with `cl`.  When the port began (2026-12-11, 767 files): 8 compile with `cl`, 30 with `g++` (420 after the portable spellings above).
+The `windows` job of postmerge builds the tree with `cl`.  When the port began (2026-12-11, 767 files): 8 compile with `cl`, 30 with `g++` (420 after the portable spellings above).
 
 ## Steps
 
