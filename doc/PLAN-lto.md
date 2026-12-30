@@ -95,20 +95,21 @@ take nothing from each other, nor does a unit take a function with `asm`, a labe
 `--with-lto` (clang's is ThinLTO).  Speed: the time of 37 programs of pyperformance that need no other package, the best of 9
 values of 3 processes each on one idle core, as the geometric mean of the ratios to clang without LTO: smaller is faster.
 One program moves by up to 15% with where its code lies; two runs of the mean were within 0.2%.  Build: wall time of the
-port's install without its tests, configure among it, at `-j 6`, measured once.
+port's install without its tests, configure among it, at `-j 6`, measured once.  gcc's rows are from a run earlier that
+day, against the same clang build.
 
 | | time of the programs | `.text` and read-only data | build |
 |---|---|---|---|
-| v++ | 1.046 | 5.27 MB | 24 s |
-| v++ `-flto` | 1.014 | 6.45 MB | 30 s |
+| v++ | 1.043 | 5.23 MB | 24 s |
+| v++ `-flto` | 1.002 | 6.48 MB | 30 s |
 | clang 23 | 1.000 | 4.87 MB | 39 s |
-| clang `-flto=thin` | 0.983 | 5.44 MB | 91 s |
+| clang `-flto=thin` | 0.988 | 5.44 MB | 91 s |
 | gcc 15 | 0.950 | 5.56 MB | 42 s |
 | gcc `-flto` | 1.005 | 5.91 MB | 82 s |
 
-`make test` passes in the port's install (49,011 tests).  Link-time optimization gives v++ 3%, more than clang's 1.7%, for 22% more
-text to clang's 12%.  Furthest behind clang without it: `scimark_fft` and `scimark_sparse_mat_mult` (1.15), `json_dumps`
-and `json_loads` (1.15), `coroutines` (1.12); ahead: `regex_effbot` (0.79), `fannkuch` (0.94).
+`make test` passes in the port's install (49,011 tests).  Link-time optimization gives v++ 4%, more than clang's 1.2%, for 24% more
+text to clang's 12%.  Furthest behind clang without it: `scimark_sparse_mat_mult` (1.22), `scimark_fft` (1.18),
+`xml_etree_generate` and `xml_etree_process` (1.14); ahead: `regex_effbot` (0.78), `generators` (0.92), `nbody` (0.93).
 
 #### Stockfish 2026-12-29
 
