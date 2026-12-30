@@ -268,7 +268,7 @@ std::string_view Unit::joined(std::string_view before, std::string_view name,
     for (const std::string_view part : {before, name, after})
         for (const char c : part)
             text.push_back(c);
-    const List<char> kept = pool.list(text);
+    const List<char> kept = lasting().list(text);
     return {kept.items, kept.count};
 }
 

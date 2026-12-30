@@ -29,10 +29,13 @@ bool Program::is_endless(const TraitRef &wanted)
 /* how many impls have a header that is for wanted, their bounds aside */
 uint32_t Program::count_headers(const TraitRef &wanted)
 {
+    /* (a header names types of other traits, which are no steps on the way) */
+    Retrace *const outer = std::exchange(retraced, nullptr);
     uint32_t count = 0;
     for (Impl *i = wanted.trait->first_impl; i; i = i->next_of_trait)
         if (is_header_of(*i, wanted))
             count++;
+    retraced = outer;
     return count;
 }
 

@@ -41,6 +41,8 @@ Name Unit::intern(const char *text, uint32_t length)
     if (names.empty())
         names.push_back({.text = ""}); /* (Name 0: none) */
     /* (a name's text is a slice of a source text or a literal: it stays) */
+    if (is_matching && !index.contains(common::string_key(text, length)))
+        text = outside.text(text, length, "", 0, "");
     auto [at, added] =
         index.try_emplace(common::string_key(text, length), names.size());
     if (added)
@@ -169,7 +171,7 @@ bool Unit::load(const char *path, uint32_t &source, bool is_raw)
     if (!read)
         return false;
     /* (names are slices of it) */
-    auto *kept = static_cast<char *>(pool.allocate(length + 1));
+    auto *kept = static_cast<char *>(lasting().allocate(length + 1));
     memcpy(kept, read, length + 1);
     free(read);
     if (!is_raw && memchr(kept, '\r', length)) {
@@ -361,8 +363,8 @@ void Unit::report(Location at, const char *code, const char *format,
         hushed++;
         if (first_hushed && !*first_hushed) {
             vsnprintf(message.data(), message.size(), format, arguments);
-            const char *kept =
-                pool.text(message.data(), strlen(message.data()), "", 0, "");
+            const char *kept = lasting().text(
+                message.data(), strlen(message.data()), "", 0, "");
             *first_hushed = intern(kept);
         }
         return;
@@ -407,8 +409,9 @@ void Unit::warn(Location at, std::string_view message)
 
 std::string_view Unit::string_of(const Token &t)
 {
-    return {static_cast<const char *>(static_cast<const void *>(t.text.items)),
-            t.text.count};
+    return {static_cast<const char *>(
+                static_cast<const void *>(t.literal->text.items)),
+            t.literal->text.count};
 }
 
 std::string_view Unit::architecture() const

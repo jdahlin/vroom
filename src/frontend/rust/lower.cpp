@@ -1007,11 +1007,11 @@ void CrateLowering::evaluate_constants()
 {
     const Unit &unit = program.unit;
     for (Constant *c : unit.constants)
-        if (!c->module->in_core && !c->function && !c->is_refused)
+        if (c->module->is_compiled(unit.root) && !c->function && !c->is_refused)
             evaluate(*c);
     for (const Impl *i : unit.impls)
         for (Constant *c : i->constants)
-            if (!i->module->in_core && i->generics.empty() &&
+            if (i->module->is_compiled(unit.root) && i->generics.empty() &&
                 c->function->generics.empty() && !c->is_refused)
                 evaluate(*c);
 }
@@ -1021,36 +1021,36 @@ bool CrateLowering::run()
     Unit &unit = program.unit;
     check_lifetimes(program);
     for (Impl *i : unit.impls)
-        if (!i->module->in_core && i->trait) {
+        if (i->module->is_compiled(unit.root) && i->trait) {
             const uint32_t failures = unit.failures(), errors = unit.errors;
             static_cast<void>(checker.open_impl(*i));
             i->is_wrong = unit.failures() != failures;
             i->is_unsaid = i->is_wrong && unit.errors == errors;
         }
     for (Impl *i : unit.impls)
-        if (!i->module->in_core && i->trait && !i->is_wrong)
+        if (i->module->is_compiled(unit.root) && i->trait && !i->is_wrong)
             checker.check_coherence(*i);
     for (Impl *i : unit.impls)
-        if (!i->module->in_core && i->trait)
+        if (i->module->is_compiled(unit.root) && i->trait)
             checker.check_replaced(*i);
-        else if (!i->module->in_core && !i->trait_path)
+        else if (i->module->is_compiled(unit.root) && !i->trait_path)
             checker.check_duplicates(*i);
     for (Impl *i : unit.refusals)
-        if (!i->module->in_core && i->trait && !i->is_reserved)
+        if (i->module->is_compiled(unit.root) && i->trait && !i->is_reserved)
             checker.check_coherence(*i);
     for (Impl *i : unit.impls)
-        if (!i->module->in_core &&
+        if (i->module->is_compiled(unit.root) &&
             (i->is_unsaid || !(i->trait && i->trait->is_incoherent))) {
             checker.check_header(*i);
             checker.check_all_given(i);
             if (!i->trait || i->is_wrong || checker.check_endless(*i))
                 checker.check_impl(*i);
-        } else if (!i->module->in_core && !i->is_wrong) {
+        } else if (i->module->is_compiled(unit.root) && !i->is_wrong) {
             checker.check_parameters_used(*i);
         }
     unit.is_over = unit.is_over || checker.is_ending;
     for (const Alias *a : unit.aliases)
-        if (!a->module->in_core && a->type) {
+        if (a->module->is_compiled(unit.root) && a->type) {
             const uint32_t errors = unit.errors;
             checker.check_alias(*a);
             /* (an `impl A` has them all) */
@@ -1059,7 +1059,7 @@ bool CrateLowering::run()
         }
     program.wants_shapes = true;
     for (Adt *a : unit.adts)
-        if (!a->module->in_core && a->generics.empty()) {
+        if (a->module->is_compiled(unit.root) && a->generics.empty()) {
             Type *t = program.types.adt(a, {});
             if (!checker.is_impossible(
                     {.outer = a->generics, .self = t, .module = a->module},
@@ -1068,7 +1068,7 @@ bool CrateLowering::run()
         }
     program.wants_shapes = false;
     for (Adt *a : unit.adts)
-        if (!a->module->in_core) {
+        if (a->module->is_compiled(unit.root)) {
             const uint32_t errors = unit.errors;
             checker.check_fields(*a);
             if (unit.errors == errors)
@@ -1081,17 +1081,17 @@ bool CrateLowering::run()
         }
     for (const Impl *i : unit.impls)
         for (Function *f : i->functions)
-            if (!i->module->in_core) {
+            if (i->module->is_compiled(unit.root)) {
                 checker.check_generics(f->generics, *f->module);
                 checker.check_signature(*f);
             }
     for (Function *f : unit.functions)
-        if (!f->module->in_core) {
+        if (f->module->is_compiled(unit.root)) {
             checker.check_generics(f->generics, *f->module);
             checker.check_signature(*f);
         }
     for (Trait *t : unit.traits) {
-        if (t->module->in_core)
+        if (!t->module->is_compiled(unit.root))
             continue;
         checker.check_trait(*t);
         checker.check_constness(t->generics);
@@ -1107,7 +1107,7 @@ bool CrateLowering::run()
             checker.check_foreign_pointers(a->type, {.module = a->module});
     is_sound = !unit.errors;
     for (Constant *c : unit.constants)
-        if (!c->module->in_core && !c->function) {
+        if (c->module->is_compiled(unit.root) && !c->function) {
             checker.check_static(*c);
             program.has_refused_size = false;
             program.works_on_constant = true;
@@ -1116,7 +1116,7 @@ bool CrateLowering::run()
         }
     for (const Impl *i : unit.impls)
         for (Constant *c : i->constants)
-            if (!i->module->in_core && i->generics.empty() &&
+            if (i->module->is_compiled(unit.root) && i->generics.empty() &&
                 c->function->generics.empty()) {
                 program.has_refused_size = false;
                 program.works_on_constant = true;
@@ -1133,19 +1133,24 @@ bool CrateLowering::run()
     for (size_t n = unit.impls.size(); n-- > 0;) {
         const Impl &i = *unit.impls[n];
         for (Function *f : i.functions)
-            if (!i.module->in_core && i.generics.empty() && f->generics.empty())
+            if (i.module->is_compiled(unit.root) && i.generics.empty() &&
+                f->generics.empty())
                 make_later(*f);
     }
     for (size_t n = unit.functions.size(); n-- > 0;) {
         Function *f = unit.functions[n];
-        if (!f->module->in_core && f->body && f->generics.empty())
+        if (!f->module->in_core && f->body && f->generics.empty() &&
+            (f->module->is_compiled(unit.root) || f->link_name))
             make_later(*f);
     }
     /* (each check says that it is not so) */
     program.is_erased = true;
     lower_main();
     for (Constant *c : unit.constants)
-        if (is_sound && !c->module->in_core && c->is_static && !c->is_external)
+        if (is_sound && !c->module->in_core && c->is_static &&
+            !c->is_external &&
+            (c->module->is_compiled(unit.root) || c->link_name ||
+             c->placement.is_kept))
             static_symbol(*c);
     /* (a function made adds those it calls, the next ones made: a chain of
        instances without an end is found before all its branches are) */
@@ -1249,7 +1254,7 @@ void CrateLowering::check_unused(const Constant &c, bool is_generic)
 
 void CrateLowering::check_unused(Function &f)
 {
-    if (f.module->in_core || f.checked_for)
+    if (!f.module->is_compiled(program.unit.root) || f.checked_for)
         return;
     Type *any = program.any_instance(f);
     if (f.body) {
@@ -1768,7 +1773,7 @@ Value FunctionLowering::location()
     return b.symbol_address(crate.location_symbol(current));
 }
 
-Location FunctionLowering::referring() const
+Location FunctionLowering::referring()
 {
     const Trait &shared = *program.call_shared_trait;
     for (const Impl *i = shared.first_impl; i; i = i->next_of_trait) {
@@ -1776,6 +1781,7 @@ Location FunctionLowering::referring() const
             i->self_type->kind != TypeSyntax::Kind::Reference ||
             i->functions.empty())
             continue;
+        read_body(unit, *i->functions[0]);
         const Block *body = i->functions[0]->body;
         if (body && body->tail)
             return body->tail->at;

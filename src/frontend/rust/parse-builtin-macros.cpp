@@ -122,7 +122,7 @@ Expression *Parser::field_offset(Expression *call, TokenKind end)
             if (current.suffix)
                 unit.error(current.at, nullptr,
                            "suffixes on a tuple index are invalid");
-            part->value = current.value;
+            part->value = current.literal->value;
             advance();
         } else if (at(TokenKind::Float)) {
             /* 0.1: lexed as a number */

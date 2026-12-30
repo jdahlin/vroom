@@ -450,9 +450,11 @@ void Parser::name_in_passing(Name name)
 void Parser::derive_list(Attributes &given, bool is_constant)
 {
     expect(TokenKind::LeftParenthesis);
+    /* (a macro's $d:path, or $d:ty) */
+    bool is_fragment = take(TokenKind::OpenGroup);
     while (at(TokenKind::Identifier) || at(TokenKind::PathSeparator) ||
            at(TokenKind::Crate) || at(TokenKind::SelfValue) ||
-           at(TokenKind::Super)) {
+           at(TokenKind::DollarCrate) || at(TokenKind::Super)) {
         const Location where = current.at;
         if (const MacroRules *m = attribute_macro(MacroRule::Use::Derive)) {
             OwnedArray<AttributeMacro> named;
@@ -468,8 +470,11 @@ void Parser::derive_list(Attributes &given, bool is_constant)
                         known.push_back(one);
                 helpers = unit.pool.list(known);
             }
+            if (is_fragment)
+                expect(TokenKind::CloseGroup);
             if (!take(TokenKind::Comma))
                 break;
+            is_fragment = take(TokenKind::OpenGroup);
             continue;
         }
         if (at(TokenKind::Identifier))
@@ -493,8 +498,13 @@ void Parser::derive_list(Attributes &given, bool is_constant)
                                    unit.text_at(current), "` in this scope"));
         }
         advance();
+        while (take(TokenKind::PathSeparator))
+            advance();
+        if (is_fragment)
+            expect(TokenKind::CloseGroup);
         if (!take(TokenKind::Comma))
             break;
+        is_fragment = take(TokenKind::OpenGroup);
     }
     expect(TokenKind::RightParenthesis);
 }
@@ -598,7 +608,7 @@ List<uint8_t> Parser::test_text(const char *name)
     List<uint8_t> text;
     if (is_list || at(TokenKind::Equal)) {
         expect(TokenKind::Equal);
-        text = current.text;
+        text = current.literal->text;
         expect(TokenKind::String);
     }
     if (is_list) {
@@ -940,9 +950,13 @@ void Parser::attribute(Attributes &given)
             expect(TokenKind::RightParenthesis);
         return;
     }
+    /* (a macro's $name:path, or $name:ty) */
+    const bool is_fragment = take(TokenKind::OpenGroup);
     Location where = current.at;
     skip_library_path();
     Name name = identifier();
+    if (is_fragment)
+        take(TokenKind::CloseGroup);
     /* #[tool::a], of what #![register_tool(tool)] names; core's are `lint` */
     bool is_of_tool = scope->in_core && unit.is_named(name, "lint");
     for (const Name tool : scope->root()->tools)
@@ -1293,7 +1307,7 @@ void Parser::attribute(Attributes &given)
         expect(TokenKind::Equal);
         uint32_t limit = 0;
         constexpr uint32_t most = 100000, ten = 10;
-        for (uint8_t digit : current.text)
+        for (uint8_t digit : current.literal->text)
             if (digit >= '0' && digit <= '9' && limit < most)
                 limit = limit * ten + (digit - '0');
         scope->root()->recursion_limit = limit;
@@ -1313,7 +1327,8 @@ void Parser::attribute(Attributes &given)
     } else if (unit.is_named(name, "rustc_legacy_const_generics")) {
         expect(TokenKind::LeftParenthesis);
         while (!at(TokenKind::RightParenthesis)) {
-            given.constant_arguments |= uint32_t{1} << (current.value & 31);
+            given.constant_arguments |= uint32_t{1}
+                                        << (current.literal->value & 31);
             expect(TokenKind::Integer);
             if (!take(TokenKind::Comma))
                 break;
@@ -1324,7 +1339,7 @@ void Parser::attribute(Attributes &given)
         expect(TokenKind::RightParenthesis);
     } else if (scope->in_core && unit.is_named(name, "immediate_bits")) {
         expect(TokenKind::LeftParenthesis);
-        given.immediate_bits = static_cast<uint32_t>(current.value);
+        given.immediate_bits = static_cast<uint32_t>(current.literal->value);
         expect(TokenKind::Integer);
         expect(TokenKind::RightParenthesis);
     } else if (unit.is_named(name, "diagnostic") &&
@@ -1335,7 +1350,7 @@ void Parser::attribute(Attributes &given)
         expect(TokenKind::Equal);
         /* (the first one is it) */
         if (given.path.empty())
-            given.path = current.text;
+            given.path = current.literal->text;
         expect(TokenKind::String);
     } else if (unit.is_named(name, "repr")) {
         expect(TokenKind::LeftParenthesis);
@@ -1724,15 +1739,17 @@ bool Parser::configuration()
         /* (a macro's $value:literal) */
         const bool is_group = take(TokenKind::OpenGroup);
         const char *text = static_cast<const char *>(
-            static_cast<const void *>(current.text.items));
+            static_cast<const void *>(current.literal->text.items));
         bool holds =
             at(TokenKind::String) &&
-            (target_has(unit, name, {text, current.text.count},
+            (target_has(unit, name, {text, current.literal->text.count},
                         scope->in_core) ||
              (scope->in_core &&
-              library_has(unit, *scope, name, {text, current.text.count})) ||
-             (!scope->in_core && is_given(*scope->root(), name,
-                                          {text, current.text.count}, true)));
+              library_has(unit, *scope, name,
+                          {text, current.literal->text.count})) ||
+             (!scope->in_core &&
+              is_given(*scope->root(), name,
+                       {text, current.literal->text.count}, true)));
         expect(TokenKind::String);
         if (is_group)
             expect(TokenKind::CloseGroup);
@@ -1897,6 +1914,8 @@ Module *Parser::ancestor()
 
 Visibility Parser::visibility()
 {
+    if (at(TokenKind::OpenGroup) && ahead(1).kind == TokenKind::CloseGroup)
+        skip_tree();
     if (!take(TokenKind::Pub))
         return {.in = scope->nearest()};
     /* (`struct S(pub (A, B));`: a tuple's) */
@@ -2812,11 +2831,9 @@ void Parser::value_of(Constant *c)
     go_to(end);
 }
 
-/* a call whose macro is not there yet: past it */
-bool Parser::is_for_later()
+/* whether what is here calls a macro that is not there yet */
+bool Parser::calls_later_macro()
 {
-    if (is_last || matching)
-        return false;
     const Stream before = here();
     const Path *name = path(true);
     advance();
@@ -2824,20 +2841,108 @@ bool Parser::is_for_later()
                           is_selection(*name) ||
                           (is_inclusion(*name) && !closes(ahead(1).kind)) ||
                           unit.is_named(name->last().name, "compile_error");
-    if (!is_there) {
-        const bool needs_semicolon = !at(TokenKind::LeftBrace);
-        go_back(before);
-        read_later({.kind = UnreadBody::Kind::Items});
-        while (!at(TokenKind::Not))
-            advance();
+    go_back(before);
+    return !is_there;
+}
+
+/* whether an impl or a trait is here, and a call among its members is of a
+   macro that is not there yet */
+bool Parser::has_later_member()
+{
+    const Stream before = here();
+    visibility();
+    while (at(TokenKind::Unsafe) || at(TokenKind::Const) || at_word("auto"))
         advance();
+    if (!at(TokenKind::Impl) && !at(TokenKind::Trait)) {
+        go_back(before);
+        return false;
+    }
+    while (!at(TokenKind::LeftBrace) && !at(TokenKind::Semicolon) &&
+           !at(TokenKind::End))
         skip_tree();
-        if (needs_semicolon)
-            expect(TokenKind::Semicolon);
-        return true;
+    bool is_later = false;
+    if (at(TokenKind::LeftBrace)) {
+        const uint32_t end = closing(position);
+        advance();
+        bool begins = true;
+        while (position < end && !is_later) {
+            if (begins && at_macro_call())
+                is_later = calls_later_macro();
+            const TokenKind last = tokens[closing(position)].kind;
+            begins = last == TokenKind::Semicolon ||
+                     last == TokenKind::RightBrace ||
+                     last == TokenKind::RightBracket;
+            skip_tree();
+        }
     }
     go_back(before);
-    return false;
+    return is_later;
+}
+
+/* whether the name here of a derive(...) is of no macro yet */
+bool Parser::is_later_derive()
+{
+    const Stream before = here();
+    if (attribute_macro(MacroRule::Use::Derive)) {
+        go_back(before);
+        return false;
+    }
+    skip_library_path();
+    bool is_known = !at(TokenKind::Identifier);
+    for (const DeriveRow &row : derives)
+        is_known = is_known || unit.is_named(current.name, row.name);
+    go_back(before);
+    return !is_known;
+}
+
+/* whether the attributes here derive what may come later: a `use` behind this
+   module may name it, of which there is a `use super::*` here */
+bool Parser::has_later_derive()
+{
+    if (is_last || matching || scope->in_core || scope->is_block ||
+        !unit.has_attribute_macros || !at(TokenKind::Hash))
+        return false;
+    const Stream before = here();
+    bool is_later = false;
+    while (at(TokenKind::Hash) && ahead(1).kind == TokenKind::LeftBracket &&
+           !is_later) {
+        const uint32_t end = closing(position + 1);
+        while (position < end && !is_later) {
+            const bool is_derive = at_word("derive") &&
+                                   ahead(1).kind == TokenKind::LeftParenthesis;
+            advance();
+            if (!is_derive)
+                continue;
+            const uint32_t last = closing(position);
+            advance();
+            while (position < last && !is_later) {
+                is_later = is_later_derive();
+                while (position < last && !take(TokenKind::Comma))
+                    advance();
+            }
+        }
+        advance();
+    }
+    go_back(before);
+    return is_later;
+}
+
+/* a call whose macro is not there yet: past it */
+bool Parser::is_for_later()
+{
+    if (is_last || matching)
+        return false;
+    if (!calls_later_macro())
+        return false;
+    read_later({.kind = UnreadBody::Kind::Items});
+    while (!at(TokenKind::Not))
+        advance();
+    advance();
+    const bool needs_semicolon = !at(TokenKind::LeftBrace);
+    skip_tree();
+    if (needs_semicolon)
+        expect(TokenKind::Semicolon);
+    return true;
 }
 
 /* f, one of core's that the compiler makes: a function of C's library, or one
@@ -3752,7 +3857,7 @@ void Parser::file_module(Module *m, const Attributes &given)
     file.beside = directory_of(unit, path);
     file.inside = own;
     file.file();
-    if (given.keeps_macros)
+    if (given.keeps_macros || file.keeps_macros)
         textual = file.textual;
 }
 
@@ -3817,7 +3922,7 @@ void Parser::module(Visibility visible, const Attributes &given)
         attributed_item();
     expect(TokenKind::RightBrace);
     scope = m->parent;
-    if (!given.keeps_macros)
+    if (!given.keeps_macros && !own.keeps_macros)
         textual = outside;
     inline_modules--;
     inside = around;
@@ -3922,6 +4027,9 @@ void Parser::trait(Visibility visible, const Attributes &given)
     OwnedArray<Path *> supertraits;
     for (Path *super : t->supertraits)
         supertraits.push_back(super);
+    OwnedArray<Lifetime> outlives;
+    for (const Lifetime &one : t->outlives)
+        outlives.push_back(one);
     OwnedArray<Predicate> others;
     for (const Predicate &p : t->generics.predicates) {
         const Path *path = p.type->path;
@@ -3936,7 +4044,10 @@ void Parser::trait(Visibility visible, const Attributes &given)
         }
         for (Path *super : p.bounds)
             supertraits.push_back(super);
+        for (const Lifetime &one : p.outlives)
+            outlives.push_back(one);
     }
+    t->outlives = unit.pool.list(outlives);
     t->supertraits = unit.pool.list(supertraits);
     t->generics.predicates = unit.pool.list(others);
     if (is_alias) {
@@ -4557,6 +4668,14 @@ void Parser::known_item(const Attributes &given)
         leave_item_macro(call);
         return;
     }
+    if (!is_last && !matching && !scope->in_core && !scope->is_block &&
+        has_later_member()) {
+        auto *kept = unit.pool.make<Attributes>();
+        *kept = given;
+        read_later({.kind = UnreadBody::Kind::Items, .given = kept});
+        skip_item();
+        return;
+    }
     const Location starts = current.at;
     convention_name = {};
     const bool is_public = at(TokenKind::Pub);
@@ -4916,6 +5035,7 @@ void Parser::file()
     inner_attributes(given, around);
     allows_overflow = allows_overflow || given.allows_overflow;
     scope->no_prelude = scope->no_prelude || given.no_prelude;
+    keeps_macros = given.keeps_macros;
     /* #![cfg(...)]: the module is not there either */
     if (given.is_left_out)
         return;
@@ -4985,17 +5105,23 @@ void Parser::constant_value(Constant &of)
         expect(TokenKind::Semicolon);
 }
 
-bool Parser::late_items(bool last)
+bool Parser::late_items(bool last, const Attributes *given)
 {
     is_last = last;
-    const Path *name = nullptr;
-    const Stream before = here();
-    if (!last) {
-        name = path(true);
-        go_back(before);
-        if (!find_macro(unit, *name, textual))
+    if (given) {
+        if (!last && has_later_member())
             return false;
+        item(*given);
+        return true;
     }
+    if (at(TokenKind::Hash)) {
+        if (has_later_derive())
+            return false;
+        attributed_item();
+        return true;
+    }
+    if (!last && calls_later_macro())
+        return false;
     item({});
     return true;
 }
@@ -5011,7 +5137,7 @@ static void read_late_items(Unit &unit, OwnedArray<UnreadBody> &bodies)
         for (uint32_t i = 0; i < bodies.size(); i++) {
             const UnreadBody body = bodies[i];
             if (body.kind != UnreadBody::Kind::Items ||
-                !Parser(unit, bodies, body).late_items(is_last))
+                !Parser(unit, bodies, body).late_items(is_last, body.given))
                 continue;
             bodies[i].kind = UnreadBody::Kind::Read;
             is_new = true;
@@ -5045,34 +5171,6 @@ void parse_crate(Unit &unit, uint32_t source, Module *root)
     if (!unit.is_cut)
         read_late_items(unit, bodies);
     read_bodies(unit, bodies);
-}
-
-/* core::arch has thousands of functions, of which a program calls a few: only
-   those are read.  (what items are in a body has to be known with the crate's) */
-static bool is_read_late(const Unit &unit, const UnreadBody &body)
-{
-    const Module *in = body.scope;
-    if (!in->in_core || in->is_block)
-        return false;
-    while (in->parent && !unit.is_named(in->name, "core_arch") &&
-           !unit.is_named(in->name, "__llvm"))
-        in = in->parent;
-    if (!in->parent)
-        return false;
-    uint32_t depth = 0;
-    for (uint32_t i = body.position; i < body.tokens.count; i++) {
-        const TokenKind kind = body.tokens[i].kind;
-        if (opens(kind))
-            depth++;
-        else if (closes(kind) && !--depth)
-            return true;
-        if (kind == TokenKind::Use || kind == TokenKind::Fn ||
-            kind == TokenKind::Impl || kind == TokenKind::Struct ||
-            (kind == TokenKind::Const &&
-             body.tokens[i + 1].kind == TokenKind::Identifier))
-            return false;
-    }
-    return false;
 }
 
 void read_body(Unit &unit, Function &f)

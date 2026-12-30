@@ -71,9 +71,11 @@ struct Pool
           common::BlockArena<size_t{64} * 1024, common::HeapAllocator>> {
     template <class T> T *make()
     {
-        T *made = static_cast<T *>(allocate(sizeof(T)));
-        *made = T{};
-        return made;
+        return new (common::OwnedPlacement{}, allocate(sizeof(T))) T{};
+    }
+    template <class T> T *made(const T &from)
+    {
+        return new (common::OwnedPlacement{}, allocate(sizeof(T))) T{from};
     }
     template <class T> List<T> list(const T *from, uint32_t count)
     {
@@ -214,6 +216,17 @@ enum class Fragment : uint8_t;
    procedural macro does */
 enum class Spacing : uint8_t { OfPlace, Alone, Joint };
 
+/* what a literal is */
+struct Literal {
+    Bits value = 0; /* an integer's or character's */
+    double floating = 0;
+    float single = 0;   /* the same as an f32: rounded once */
+    List<uint8_t> text; /* a string's bytes */
+};
+
+inline constexpr Literal no_literal{};
+
+/* (there are more of them than of anything else) */
 struct Token {
     TokenKind kind = TokenKind::End;
     Fragment fragment{}; /* a group's */
@@ -228,10 +241,7 @@ struct Token {
     /* a literal that is one no more: that is said already */
     bool is_wrong = false;
     bool is_too_large = false; /* an integer that has too many bits */
-    Bits value = 0;            /* an integer's or character's */
-    double floating = 0;
-    float single = 0;   /* the same as an f32: rounded once */
-    List<uint8_t> text; /* a string's bytes */
+    const Literal *literal = &no_literal;
     /* all of a literal or r#name that a program wrote (macro-server.h), which is
        not what is at its place; none: it is */
     Name written;
@@ -373,6 +383,12 @@ struct Module {
         while (m->parent)
             m = m->parent;
         return m;
+    }
+    /* it is of the crate that is compiled: what another one has was checked
+       when that was, and is made as far as it is used */
+    bool is_compiled(const Module *crate) const
+    {
+        return !in_core && root() == crate;
     }
 };
 

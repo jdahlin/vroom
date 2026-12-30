@@ -163,6 +163,10 @@ struct NameEntry {
     Constant *first_constant = nullptr; /* Constant::same_name */
     /* a function of the name has a Function::constant_arguments */
     bool may_take_constant = false;
+    /* the macros of the name (MacroRules::same_name), and whether one of them
+       writes items (late-bodies.cpp), if that is known */
+    const MacroRules *last_macro = nullptr;
+    std::optional<bool> writes_items;
 };
 
 /* a macro's call, and in what it became the tokens that expansion `outside`
@@ -225,6 +229,16 @@ class Unit
     Unit &operator=(const Unit &) = delete;
 
     Pool pool;
+    /* while a macro's rule is matched, what is outside: the trees of its
+       fragments, which only say where they end, are in `pool` (MatchPool) */
+    Pool outside;
+    bool is_matching = false;
+    Pool &lasting()
+    {
+        if (is_matching)
+            return outside;
+        return pool;
+    }
     /* by their bases */
     OwnedArray<SourceText> sources;
     /* the crate's root file among them; before it the library's, then from
@@ -281,7 +295,7 @@ class Unit
     const Token *without_conflict = nullptr; /* the text it looked at last */
     /* where paths have names of imports that were refused: hush_unimported() */
     OwnedArray<Location> unimported;
-    bool has_refused_imports = false;
+    OwnedArray<const Import *> refused_imports;
     /* nothing more is said: Program::refuse_endless() */
     bool is_over = false;
 
@@ -438,6 +452,7 @@ class Unit
     /* a string literal's bytes */
     static std::string_view string_of(const Token &t);
     std::string_view architecture() const;
+    void add_macro(MacroRules *m);
     NameEntry &entry(Name name)
     {
         return names[name.id];

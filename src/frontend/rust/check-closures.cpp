@@ -687,6 +687,15 @@ void CaptureWalk::append_capture(const Capture &added,
     captures[at] = whole;
 }
 
+bool is_adjusted_to_shared(const Expression &e)
+{
+    if (!e.adjusted)
+        return false;
+    const Type &to = *TypeTable::known(e.adjusted);
+    return (to.is(Type::Kind::Reference) || to.is(Type::Kind::Pointer)) &&
+           !to.is_mutable;
+}
+
 Local *place_of(Program &program, const Expression &e, uint32_t peeled,
                 OwnedArray<PlaceStep> &steps)
 {
@@ -1008,14 +1017,19 @@ void CaptureWalk::value(Expression *e)
     if (is_place(e)) {
         note(e);
         const Adjustment how = e->adjustment;
+        Use lent = Use::Write;
+        if (is_adjusted_to_shared(*e))
+            lent = Use::Read;
         e->adjustment = Adjustment::None;
         if (e->is_reborrowed && TypeTable::known(e->type)->is(Type::Kind::Adt))
             place(e, Use::Write);
         else if (how != Adjustment::Read && e->is_reborrowed)
-            through(e, 1, Use::Write);
+            through(e, 1, lent);
         else if (how != Adjustment::Read && e->is_lent_again)
             through(e, 1, Use::Read);
-        else if (how == Adjustment::Read || is_copy(e->type))
+        else if (how == Adjustment::Read)
+            through(e, e->adjusted_count, Use::Read);
+        else if (is_copy(e->type))
             place(e, Use::Read);
         else
             place(e, Use::Move);

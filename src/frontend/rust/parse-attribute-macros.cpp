@@ -21,9 +21,9 @@ namespace rust
 const MacroRules *Parser::attribute_macro(MacroRule::Use use)
 {
     if (!unit.has_attribute_macros ||
-        (!at(TokenKind::Identifier) && !at(TokenKind::PathSeparator) &&
-         !at(TokenKind::Crate) && !at(TokenKind::SelfValue) &&
-         !at(TokenKind::Super)))
+        (!at(TokenKind::OpenGroup) && !at(TokenKind::Identifier) &&
+         !at(TokenKind::PathSeparator) && !at(TokenKind::Crate) &&
+         !at(TokenKind::SelfValue) && !at(TokenKind::Super)))
         return nullptr;
     const Stream before = here();
     const Path *name = path(true);
@@ -196,6 +196,13 @@ bool Parser::enter_attribute(const Attributes &given, const AttributeMacro &by,
 /* an item with its attributes, and what macros make of it */
 void Parser::attributed_item()
 {
+    if (has_later_derive()) {
+        read_later({.kind = UnreadBody::Kind::Items});
+        while (take(TokenKind::Hash))
+            skip_tree();
+        skip_item();
+        return;
+    }
     const List<Name> outside = helpers;
     item_with(attributes(Around::Module));
     helpers = outside;

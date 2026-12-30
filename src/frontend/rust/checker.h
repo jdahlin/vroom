@@ -378,6 +378,8 @@ class Checker
     void check_literal(const Expression &e);
     Type *wrong_literal(const Expression &e);
     Type *check_integer(Expression *e, Type *expected);
+    Type *compared_with(const Expression &e, Type *left);
+    void compare(Expression *e);
     Type *check_binary(Expression *e);
     Type *check_assignment(Expression *e);
     Type *check_compound(Expression *e);
@@ -408,7 +410,7 @@ class Checker
     void read_operand(Expression *e);
     Type *check_cast(Expression *e, Type *wanted);
     void coerce_cast(Expression *value, Type *to);
-    bool settle_casts();
+    bool settle_later();
     void settle_constants();
     bool has_field(const Type &t, const Expression &e) const;
     Type *check_field(Expression *e);
@@ -608,6 +610,8 @@ class Checker
     OwnedArray<Type *> open_adts;
     void bounds_decide(Type *of);
     OwnedArray<OpenCast> open_casts;
+    /* the comparisons whose left operand's type is not known yet */
+    OwnedArray<Expression *> open_comparisons;
     OwnedArray<Pattern *> patterns;
     OwnedArray<WrittenType> written_types;
     OwnedArray<Program::WrittenAlias> written_aliases;

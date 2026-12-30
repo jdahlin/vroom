@@ -830,6 +830,29 @@ static bool has_projected_field(Program &program, Type *t)
     return found;
 }
 
+/* the types A::B in t, where A is one of `all`: a derive asks its trait of them
+   too */
+static void projected_in(TypeSyntax &t, const Generics &all,
+                         OwnedArray<TypeSyntax *> &out)
+{
+    if (t.element)
+        projected_in(*t.element, all, out);
+    for (TypeSyntax *element : t.elements)
+        projected_in(*element, all, out);
+    if (t.kind != TypeSyntax::Kind::Path || !t.path)
+        return;
+    for (const PathSegment &segment : t.path->segments)
+        for (TypeSyntax *argument : segment.arguments)
+            projected_in(*argument, all, out);
+    if (t.path->of || t.path->segments.count < 2)
+        return;
+    for (const Generic &g : all)
+        if (g.name == t.path->segments[0].name && !g.constant) {
+            out.push_back(&t);
+            return;
+        }
+}
+
 /* struct A<T>, for any T that has the trait */
 void Checker::check_derived(Adt &a, uint32_t flag, const Trait &trait)
 {
@@ -853,6 +876,17 @@ void Checker::check_derived(Adt &a, uint32_t flag, const Trait &trait)
     }
     Generics all = a.generics;
     static_cast<List<Generic> &>(all) = unit.pool.list(generics);
+    OwnedArray<TypeSyntax *> projected;
+    for (const Variant &v : a.variants)
+        for (const FieldSyntax &f : v.fields)
+            projected_in(*f.type, a.generics, projected);
+    OwnedArray<Predicate> predicates;
+    for (const Predicate &p : a.generics.predicates)
+        predicates.push_back(p);
+    for (TypeSyntax *one : projected)
+        predicates.push_back(
+            {.type = one, .bounds = {.items = &bound, .count = 1}});
+    all.predicates = unit.pool.list(predicates);
     Environment in{.module = a.module};
     program.open_generics(all, in);
     Type *t = types.adt(&a, in.arguments);
@@ -2823,15 +2857,16 @@ Type *Checker::opened(Type *t)
 Type *Checker::required(Type *t)
 {
     t = settled(t);
-    if (t->is_open() && settle_casts())
+    if (t->is_open() && settle_later())
         t = TypeTable::known(t);
     return t;
 }
 
-/* the casts whose type nothing else has said: false: there were none */
-bool Checker::settle_casts()
+/* the casts and the comparisons whose types nothing else has said: false:
+   there were none */
+bool Checker::settle_later()
 {
-    if (open_casts.empty())
+    if (open_casts.empty() && open_comparisons.empty())
         return false;
     /* (the first first: b"a" as *const _ as *const i8.  A coercion asks for
        settled types again) */
@@ -2842,6 +2877,12 @@ bool Checker::settle_casts()
         open_casts.pop_back();
         coerce_cast(cast.value, cast.to);
     }
+    OwnedArray<Expression *> compared;
+    for (Expression *e : open_comparisons)
+        compared.push_back(e);
+    open_comparisons.clear();
+    for (Expression *e : compared)
+        compare(e);
     settle();
     return true;
 }
@@ -3118,7 +3159,7 @@ bool Checker::is_known(const Expression &e)
 void Checker::finish_known()
 {
     settle();
-    settle_casts();
+    settle_later();
     for (Expression *e : expressions) {
         if (e->type)
             e->type = revealed(e->type);
@@ -3278,7 +3319,7 @@ bool Checker::finish(uint32_t errors_before)
         return false;
     }
     settle();
-    settle_casts();
+    settle_later();
     settle_results();
     settle_repeats();
     if (!open_instances.empty() || !program.projections.empty() ||

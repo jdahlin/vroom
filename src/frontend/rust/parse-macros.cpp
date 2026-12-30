@@ -219,7 +219,8 @@ void Parser::macro_expression_of_variables(MacroNodes &out,
     /* (a level is last) */
     if (!is_joined && !parts.empty() &&
         parts[parts.size() - 1].token.kind == TokenKind::Integer) {
-        made.level = static_cast<uint32_t>(parts[parts.size() - 1].token.value);
+        made.level =
+            static_cast<uint32_t>(parts[parts.size() - 1].token.literal->value);
         parts.pop_back();
     }
     const bool is_of_variable = made.kind == MacroNode::Kind::Ignored ||
@@ -293,7 +294,8 @@ void Parser::macro_nodes(MacroNodes &out, uint32_t end)
         Name name = word_of(unit, current);
         if (name && position < end && macro_variable(out, token.at, name))
             continue;
-        if (out.is_matcher) {
+        /* (a `$` that ends what a delimiter holds is itself) */
+        if (out.is_matcher && !closes(current.kind)) {
             fail("a macro variable");
             return;
         }
@@ -383,6 +385,8 @@ void Parser::macro_definition(const Attributes &given)
     }
     bool braces = at(TokenKind::LeftBrace);
     uint32_t end = closing(position);
+    m->tokens = tokens_between(position, end);
+    unit.add_macro(m);
     advance();
     OwnedArray<MacroRule> rules;
     while (position < end && !failed) {
@@ -446,6 +450,8 @@ void Parser::item_macro(Visibility visible, const Attributes &given)
     if (at(TokenKind::LeftParenthesis))
         body = closing(position) + 1;
     const uint32_t body_end = closing(body);
+    m->tokens = tokens_between(position, body_end);
+    unit.add_macro(m);
     if ((scope->in_core || scope->root()->has_own_core) &&
         body_end == body + 1) {
         go_to(body_end);
@@ -1152,7 +1158,9 @@ bool Parser::enter_selection(const Path &name, Stream &outside)
             from = start;
             to = position;
         }
-        if (!take(TokenKind::Comma))
+        const bool was_block =
+            tokens[position - 1].kind == TokenKind::RightBrace;
+        if (!take(TokenKind::Comma) && !was_block)
             break;
     }
     if (!from && !failed)
@@ -1311,6 +1319,28 @@ bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
     return true;
 }
 
+MatchPool::MatchPool(Unit &of) : unit(of), is_outermost(!of.is_matching)
+{
+    if (!is_outermost)
+        return;
+    unit.is_matching = true;
+    unit.outside = std::exchange(unit.pool, Pool());
+}
+
+void MatchPool::end()
+{
+    if (!is_outermost)
+        return;
+    is_outermost = false;
+    unit.is_matching = false;
+    matched = std::exchange(unit.pool, std::move(unit.outside));
+}
+
+MatchPool::~MatchPool()
+{
+    end();
+}
+
 /* expand_rules() of a procedural macro */
 bool Parser::run_program(const MacroRules &m, uint32_t end, Location call,
                          OwnedArray<Token> &made)
@@ -1374,7 +1404,9 @@ bool Parser::expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
         go_to(open);
         advance();
         const MatchEvent *last = nullptr;
+        MatchPool pool(unit);
         bool matches = match_rule(rule, end, last);
+        pool.end();
         if (failed)
             return false;
         if (!matches) {
@@ -1440,6 +1472,47 @@ const MacroRules *Parser::called_macro(const Path &name)
     return m;
 }
 
+/* whether what is here has attributes, and they leave it out */
+bool Parser::is_left_out_here()
+{
+    if (!at(TokenKind::Hash))
+        return false;
+    const Stream before = here();
+    const bool was_matching = std::exchange(matching, true);
+    const Attributes given = attributes(Around::Expression);
+    matching = was_matching;
+    go_back(before);
+    return given.is_left_out;
+}
+
+/* a call that ends a block, whose value that is; nullptr: it becomes what a
+   #[cfg] leaves out, and there is none */
+Expression *Parser::last_call(Path *name)
+{
+    advance();
+    Stream outside;
+    if (!enter_call(*name, outside))
+        return make(Expression::Kind::Tuple, name->at);
+    Expression *made = nullptr;
+    if (is_left_out_here()) {
+        go_to(tokens.count - 1);
+        leave(outside);
+        return nullptr;
+    }
+    const Stream before = here();
+    Path *inner = nullptr;
+    if (at_macro_call())
+        inner = path(true);
+    if (inner && tokens[closing(position + 1) + 1].kind == TokenKind::End &&
+        find_macro(unit, *inner, textual)) {
+        made = last_call(inner);
+        leave(outside);
+        return made;
+    }
+    go_back(before);
+    return called_expression(*name, outside);
+}
+
 Expression *Parser::macro_expression(Path *name)
 {
     advance();
@@ -1462,18 +1535,24 @@ Expression *Parser::macro_expression(Path *name)
     Stream outside;
     if (!enter_call(*name, outside))
         return made;
-    made = expression();
+    return called_expression(*name, outside);
+}
+
+/* what the call of `name` that was entered became */
+Expression *Parser::called_expression(const Path &name, Stream &outside)
+{
+    Expression *made = expression();
     /* (`m!()` of a macro that writes `e;`) */
     take(TokenKind::Semicolon);
     if (failed && recovers()) {
         failed = false;
-        made = wrong_expression(name->at);
+        made = wrong_expression(name.at);
         go_to(tokens.count - 1);
     }
     /* (what else is in a file is said to be of no use) */
-    if (!failed && !at(TokenKind::End) && is_inclusion(*name) &&
-        !find_macro(unit, *name, textual)) {
-        unit.lint(Lint::IncompleteInclude, name->at,
+    if (!failed && !at(TokenKind::End) && is_inclusion(name) &&
+        !find_macro(unit, name, textual)) {
+        unit.lint(Lint::IncompleteInclude, name.at,
                   "include macro expected single expression in source");
         for (FoundLint &found : unit.found_lints)
             if (found.lint == Lint::IncompleteInclude && !found.shown.at)
@@ -1583,6 +1662,12 @@ bool Parser::macro_statement(OwnedArray<Statement> &out, Expression *&tail)
     }
     const bool becomes_tokens =
         find_macro(unit, *name, textual) || is_selection(*name);
+    if (!matching && after == TokenKind::RightBrace && !is_statement &&
+        find_macro(unit, *name, textual)) {
+        go_back(before);
+        tail = last_call(path(true));
+        return true;
+    }
     if (matching || !is_statement || (!becomes_tokens && !braces)) {
         go_back(before);
         return false;

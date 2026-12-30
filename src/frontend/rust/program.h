@@ -256,6 +256,14 @@ class Program
     bool may_declare(const Path &bound, Name name);
     /* how many predicates' types are being converted, one for another */
     uint32_t predicate_depth = 0;
+    /* the bounds of `self` whose traits are being converted */
+    struct ConvertedBound {
+        const Path *path;
+        const Type *self;
+        const ConvertedBound *outer;
+    };
+    const ConvertedBound *converted_bound = nullptr;
+    uint32_t bounds_skipped = 0; /* as they are around it */
     void ambiguous_type(const PathSegment &s, Name name);
     TraitRef trait_declaring(const PathSegment &s, Name name,
                              const Environment &in);
@@ -282,6 +290,7 @@ class Program
     bool extends(const Trait &t, const Trait &wanted);
     /* t is named where `in` is, or a bound there says that a type has it */
     bool is_in_scope(const Trait &t, const Environment &in);
+    bool is_named_in_scope(const Trait &t, const Environment &in);
     /* a unique type of a library's enum or struct */
     Type *prelude_type(const char *name, List<Type *> arguments);
     void require_type(const Type &t, const Module &in, Location at);
@@ -486,6 +495,7 @@ class Program
     /* from: Unsize<to>: an array as a slice, a value as an object, or a struct
        that ends in one as the same that ends in the other */
     Match unsizes(Type *from, Type *to, bool commits);
+    Match is_sized(Type *t);
     /* `where [u8]: Sized` */
     bool is_said_sized(Type *t)
     {
@@ -644,6 +654,8 @@ class Program
     bool constant_is(const TraitRef &of, const Constant &c,
                      const TypeBinding &binding, const Environment &in);
     void find_forms(Impl &i, const Environment &in);
+    static bool may_be_header(const Impl &i, const TraitRef &wanted);
+    bool may_forms_meet(Impl &a, Impl &b);
     bool match_header(Impl &i, const TraitRef &wanted, Environment &in);
     /* a type's constant was of a parameter that is not known yet */
     bool has_open_constants = false;
@@ -1027,6 +1039,9 @@ bool is_primitive(const Type &t);
 
 /* where e begins: its leftmost part's place */
 Location first_place(const Expression &e);
+
+/* a `&mut` that is wanted as a `&` or a `*const` */
+bool is_adjusted_to_shared(const Expression &e);
 
 } // namespace rust
 #endif

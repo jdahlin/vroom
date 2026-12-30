@@ -384,7 +384,7 @@ static void read_condition(Unit &unit, std::string_view words,
     }
     Condition made{.name = tokens[0].name, .has_value = has_value};
     if (has_value)
-        made.value = tokens[2].text;
+        made.value = tokens[2].literal->text;
     out.push_back(made);
 }
 

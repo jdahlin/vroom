@@ -378,6 +378,7 @@ class RegionTable
     uint32_t bounds_of(const Type &t, const Trait &of,
                        const Path *&found) const;
     void formed(const RegionType &of, uint32_t nested);
+    void formed_parts(const RegionType &of, Type *t, uint32_t nested);
     void formed_adt(const RegionType &of, uint32_t nested);
     /* whatever is an `of` outlives 'static, or a lifetime of the trait's */
     void outlive_trait(const RegionType &t, const Trait &of,
@@ -437,6 +438,7 @@ class RegionTable
     /* ... with a new region for each that it binds */
     List<uint32_t> opened(const uint32_t *all, uint32_t count,
                           Region::Kind kind);
+    uint32_t region_of_tail(const Type &t);
     void relate_opaque(const RegionType &from, const RegionType &to,
                        Location at, Cause cause);
     void dropped(const RegionType &of, OwnedArray<uint32_t> &out,
@@ -481,6 +483,8 @@ class RegionTable
     /* RegionScope::object of the next type, or of the reference around it */
     uint32_t drop_count = 0; /* the types dropped() has looked at */
     uint32_t formed_count = 0;
+    /* what formed() has asked for, and where it went no deeper */
+    uint32_t asked_count = 0, formed_cut = 0;
     OwnedArray<uint32_t> of_parameters;
     /* why require() asks */
     Cause called_for = Cause::Other;

@@ -95,6 +95,9 @@ struct MacroRules {
     const MacroRules *before = nullptr;
     List<MacroRule> rules;
     List<Name> allowed; /* unstable features its text may use */
+    /* its matchers' and bodies' */
+    List<Token> tokens;
+    const MacroRules *same_name = nullptr;
     bool is_exported = false;
     /* the macros that it calls by their names are of its own crate
        (reference.macros-by-example.hygiene.local_inner_macros) */
@@ -133,6 +136,24 @@ struct MatchEvent {
     Kind kind = Kind::Fragment;
     List<Token> tokens;
     const MatchEvent *before = nullptr;
+};
+
+/* while it is there, what the pool gives is given back when it goes.  What was
+   matched has been written by then */
+class MatchPool
+{
+  public:
+    explicit MatchPool(Unit &of);
+    ~MatchPool();
+    /* ... from now on, what it gives stays */
+    void end();
+    MatchPool(const MatchPool &) = delete;
+    MatchPool &operator=(const MatchPool &) = delete;
+
+  private:
+    Unit &unit;
+    bool is_outermost;
+    Pool matched;
 };
 
 bool opens(TokenKind kind);

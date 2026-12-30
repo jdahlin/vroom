@@ -97,6 +97,14 @@ uint32_t RegionTable::region_of(Type *parameter)
                             known.push_back(
                                 {.longer = made, .shorter = static_region});
                 }
+    /* (type B: C, where C: 'static) */
+    if (from)
+        for (const Path *bound : parameter->parameter->bounds)
+            if (const Trait *t = unit.trait_of_path(*bound);
+                t && is_endless(*t, 0)) {
+                known.push_back({.longer = made, .shorter = static_region});
+                break;
+            }
     /* (impl A<B: 'static>) */
     const Type *self = nullptr;
     if (from)
@@ -602,6 +610,7 @@ CalledTypes RegionTable::called(const RegionType &of)
 void RegionTable::call_as(const RegionType &t, const Path &bound,
                           const RegionScope &in)
 {
+    asked_count++;
     const PathSegment &last = bound.last();
     if (!last.is_parenthesized)
         return;
@@ -2300,6 +2309,7 @@ void RegionTable::outlive_trait(const RegionType &t, const Trait &of,
 void RegionTable::prove(const RegionType &t, const Trait &of, const Path &bound,
                         const RegionScope &in)
 {
+    asked_count++;
     const Trait *const around = proved;
     prove_bound(t, of, bound, in);
     proved = around;
@@ -2729,6 +2739,7 @@ void RegionTable::outlive_bound(const RegionType &t, const Path &bound,
                                 const RegionScope &in, uint32_t nested)
 {
     constexpr uint32_t deepest = 8;
+    asked_count += static_cast<uint32_t>(!is_known);
     const Trait *of = unit.trait_of_path(bound);
     if (!of || nested > deepest)
         return;
@@ -2789,11 +2800,29 @@ void RegionTable::know_trait(const RegionType &of, RegionScope &in)
 
 void RegionTable::formed(const RegionType &of, uint32_t nested)
 {
-    constexpr uint32_t deepest = 5, most = 1000;
-    if (!of.type || of.regions.empty() || nested > deepest ||
-        formed_count++ > most)
+    constexpr uint32_t deepest_asked = 5, deepest_known = 10, most = 1000;
+    uint32_t deepest = deepest_asked;
+    if (is_known)
+        deepest = deepest_known;
+    if (!of.type || of.regions.empty())
         return;
+    if (nested > deepest || formed_count > most) {
+        formed_cut++;
+        return;
+    }
     Type *t = TypeTable::known(of.type);
+    uint8_t &quietly = t->formed_quietly[static_cast<size_t>(is_known)];
+    if (quietly <= nested)
+        return;
+    formed_count++;
+    const uint32_t asked = asked_count, cut = formed_cut;
+    formed_parts(of, t, nested);
+    if (asked == asked_count && cut == formed_cut && !t->has_unknown)
+        quietly = static_cast<uint8_t>(nested);
+}
+
+void RegionTable::formed_parts(const RegionType &of, Type *t, uint32_t nested)
+{
     if (t->is(Type::Kind::Reference)) {
         const RegionType to = target(of, TypeTable::known(t->element));
         const Cause why = called_for;
@@ -2827,6 +2856,7 @@ void RegionTable::formed(const RegionType &of, uint32_t nested)
             know_trait(of, in);
         else if (!fields_around)
             outlive_trait(of, *t->trait, in, 0);
+        asked_count++;
         for (uint32_t i = 0; i < t->arguments.count; i++)
             formed(argument(of, i), nested + 1);
     } else if (t->is(Type::Kind::Adt)) {
@@ -2865,6 +2895,7 @@ void RegionTable::formed_adt(const RegionType &of, uint32_t nested)
 /* of the function's own signature: it is so; else it has to be */
 void RegionTable::require(uint32_t longer, uint32_t shorter, Location at)
 {
+    asked_count++;
     if (((longer | shorter) & bound_region) || !longer || !shorter)
         return;
     if (is_known)
@@ -2876,6 +2907,7 @@ void RegionTable::require(uint32_t longer, uint32_t shorter, Location at)
 void RegionTable::outlives(uint32_t longer, uint32_t shorter, Location at,
                            Cause cause)
 {
+    asked_count++;
     if (longer == shorter || !longer || !shorter ||
         ((longer | shorter) & bound_region) || longer == static_region)
         return;
@@ -2979,6 +3011,27 @@ void RegionTable::relate_opaque(const RegionType &from, const RegionType &to,
     }
 }
 
+/* t is a reference to a struct whose last argument is a `dyn A + 'a`, which only
+   its last field has: which of t's regions 'a is.  else 0 */
+uint32_t RegionTable::region_of_tail(const Type &t)
+{
+    if (!t.is(Type::Kind::Reference))
+        return 0;
+    const Type &of = *TypeTable::known(t.element);
+    if (!of.is(Type::Kind::Adt) || of.adt->is_enum || of.adt->is_union ||
+        of.arguments.empty())
+        return 0;
+    const uint32_t last = of.arguments.count - 1;
+    if (!TypeTable::known(of.arguments[last])->is(Type::Kind::Object) ||
+        of.adt->variants[0].fields.empty() || !program.only_in_tail(of, last) ||
+        !program.unsized_tail(TypeTable::known(t.element)))
+        return 0;
+    uint32_t which = 1 + of.adt->generics.lifetimes.count;
+    for (uint32_t i = 0; i < last; i++)
+        which += count_of(of.arguments[i]);
+    return which;
+}
+
 void RegionTable::relate(const RegionType &from, const RegionType &to,
                          Location at, Cause cause)
 {
@@ -2990,12 +3043,30 @@ void RegionTable::relate(const RegionType &from, const RegionType &to,
         relate_opaque(from, to, at, cause);
         return;
     }
-    /* (a `&mut (dyn A + 'a)` becomes one of `dyn A + 'b`: a coercion) */
+    /* (a `&mut (dyn A + 'a)` becomes one of `dyn A + 'b`: a coercion; and so
+       does a `*mut`) */
+    if (t->is(Type::Kind::Pointer) && t->is_mutable &&
+        TypeTable::known(t->element)->is(Type::Kind::Object)) {
+        relate(t->element, from.regions.items, to.regions.items,
+               variance::Covariant, at, cause);
+        return;
+    }
     if (t->is(Type::Kind::Reference) && t->is_mutable &&
         TypeTable::known(t->element)->is(Type::Kind::Object)) {
         outlives(from.regions[0], to.regions[0], at, cause);
         relate(t->element, from.regions.items + 1, to.regions.items + 1,
                variance::Covariant, at, cause);
+        return;
+    }
+    if (const uint32_t which = region_of_tail(*t)) {
+        /* (... and so does a `&A<dyn B + 'a>`, of a struct that ends in it) */
+        OwnedArray<uint32_t> own;
+        for (const uint32_t region : from.regions)
+            own.push_back(region);
+        own[which] = to.regions[which];
+        outlives(from.regions[which], to.regions[which], at, cause);
+        relate(to.type, own.data(), to.regions.items, variance::Covariant, at,
+               cause);
         return;
     }
     relate(to.type, from.regions.items, to.regions.items, variance::Covariant,

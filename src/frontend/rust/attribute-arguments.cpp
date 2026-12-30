@@ -398,7 +398,7 @@ uint64_t Parser::represented_bytes(Location where, bool is_align)
     }
     go_to(end + 1);
     constexpr uint64_t most = 1u << 29;
-    const auto bytes = static_cast<uint64_t>(value.value);
+    const auto bytes = static_cast<uint64_t>(value.literal->value);
     std::string_view why = ")` attribute: not a power of two";
     if (value.kind != TokenKind::Integer || value.suffix)
         why = ")` attribute: not an unsuffixed integer";
@@ -516,7 +516,7 @@ uint32_t Parser::alignment()
         expect(TokenKind::CloseGroup);
     expect(TokenKind::RightParenthesis);
     constexpr uint64_t most = 1u << 29;
-    const auto bytes = static_cast<uint64_t>(value.value);
+    const auto bytes = static_cast<uint64_t>(value.literal->value);
     std::string_view why = "not a power of two";
     if (value.kind != TokenKind::Integer || value.suffix)
         why = "not an unsuffixed integer";

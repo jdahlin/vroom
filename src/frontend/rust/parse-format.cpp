@@ -97,9 +97,9 @@ class FormatParser
     /* the byte n further on, 0 past the end */
     char peek(uint32_t n = 0) const
     {
-        if (at + n >= string.text.count)
+        if (at + n >= string.literal->text.count)
             return 0;
-        return static_cast<char>(string.text[at + n]);
+        return static_cast<char>(string.literal->text[at + n]);
     }
     bool take(char c)
     {
@@ -164,7 +164,8 @@ uint32_t FormatParser::number()
 {
     uint64_t value = 0;
     while (is_digit(peek())) {
-        value = value * 10 + static_cast<uint32_t>(string.text[at++] - '0');
+        value = value * 10 +
+                static_cast<uint32_t>(string.literal->text[at++] - '0');
         if (value > UINT16_MAX) {
             fail("integer is too large");
             return 0;
@@ -176,8 +177,8 @@ uint32_t FormatParser::number()
 /* the argument called so: name = value, or the variable of the name */
 uint32_t FormatParser::named(uint32_t start, uint32_t length)
 {
-    const char *spelled =
-        static_cast<const char *>(static_cast<const void *>(string.text.items));
+    const char *spelled = static_cast<const char *>(
+        static_cast<const void *>(string.literal->text.items));
     const Name name = unit.intern(spelled + start, length);
     for (uint32_t i = 0; i < names.size(); i++)
         if (names[i] == name)
@@ -250,8 +251,8 @@ void FormatParser::flags(FormatPiece &piece)
     const uint32_t start = at;
     while (is_name(peek()) || peek() == '?')
         at++;
-    const char *spelled =
-        static_cast<const char *>(static_cast<const void *>(string.text.items));
+    const char *spelled = static_cast<const char *>(
+        static_cast<const void *>(string.literal->text.items));
     const std::string_view name(spelled + start, at - start);
     for (const TraitRow &row : traits)
         if (row.name == name) {
@@ -294,7 +295,7 @@ void FormatParser::argument(FormatPiece &piece)
 bool FormatParser::run()
 {
     const uint32_t given = arguments.size();
-    while (at < string.text.count && !failed) {
+    while (at < string.literal->text.count && !failed) {
         const char c = peek();
         at++;
         if ((c == '{' || c == '}') && peek() == c) {
@@ -686,7 +687,7 @@ Expression *Parser::format_arguments(Location call, bool ends_line)
             stop();
             return failure;
         }
-        string.text = format->text;
+        string.literal = unit.pool.made(Literal{.text = format->text});
         string.at = format->at;
     }
     OwnedArray<Expression *> arguments;
@@ -695,8 +696,10 @@ Expression *Parser::format_arguments(Location call, bool ends_line)
            !at(TokenKind::RightBracket) && !at(TokenKind::RightBrace) &&
            !at(TokenKind::End)) {
         Name name;
-        if (at(TokenKind::Identifier) && ahead(1).kind == TokenKind::Equal) {
-            name = identifier();
+        if (ahead(1).kind == TokenKind::Equal)
+            name = word_of(unit, current);
+        if (name) {
+            advance();
             advance();
         }
         names.push_back(name);

@@ -1147,6 +1147,11 @@ bool FlowBuilder::is_promoted(const Expression *e) const
                             (is_constant && e->callee->function->is_constant))))
             return false;
         break;
+    case Kind::MethodCall:
+        if (!is_constant || !e->callee || !e->callee->function->is_constant ||
+            e->borrows_mutable)
+            return false;
+        break;
     case Kind::Binary:
     case Kind::Negate:
     case Kind::Not:
@@ -1256,11 +1261,8 @@ FlowValue FlowBuilder::used_place(Expression *e)
     if (use == Use::Write && TypeTable::known(e->type)->is(Type::Kind::Adt)) {
         found = lent_whole(place, how != Adjustment::Share, e->at);
     } else if (use == Use::Write) {
-        /* (a `&mut T` as a `&T`) */
-        const bool is_shared =
-            e->adjusted &&
-            TypeTable::known(e->adjusted)->is(Type::Kind::Reference) &&
-            !TypeTable::known(e->adjusted)->is_mutable;
+        /* (a `&mut T` as a `&T` or a `*const T`) */
+        const bool is_shared = is_adjusted_to_shared(*e);
         found = borrowed(dereferenced(place), !is_shared, e->at, false);
     } else if (how == Adjustment::Read || program.is_copy(e->type)) {
         found = used(Event::Copy, place, e->at);

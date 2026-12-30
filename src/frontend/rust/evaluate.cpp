@@ -855,7 +855,15 @@ class Program::Suspended
     explicit Suspended(Program &of)
         : program(of), scope(of.scope), projections(std::move(of.projections)),
           open_constants(std::move(of.open_constants)), depth(of.depth),
-          uses_parameter(of.uses_parameter)
+          uses_parameter(of.uses_parameter),
+          /* (a value is what it is, whatever another crate may have one day) */
+          coherent_in(std::exchange(of.coherent_in, nullptr)),
+          question_depth(std::exchange(of.question_depth, 0)),
+          matching(std::exchange(of.matching, 0)),
+          takes_concrete(std::exchange(of.takes_concrete, false)),
+          prefers_single(std::exchange(of.prefers_single, false)),
+          names_missing(std::exchange(of.names_missing, false)),
+          converted_bound(std::exchange(of.converted_bound, nullptr))
     {
         program.scope = nullptr;
         program.depth = 0;
@@ -867,6 +875,13 @@ class Program::Suspended
         program.open_constants = std::move(open_constants);
         program.depth = depth;
         program.uses_parameter = uses_parameter;
+        program.coherent_in = coherent_in;
+        program.question_depth = question_depth;
+        program.matching = matching;
+        program.takes_concrete = takes_concrete;
+        program.prefers_single = prefers_single;
+        program.names_missing = names_missing;
+        program.converted_bound = converted_bound;
     }
     Suspended(const Suspended &) = delete;
     Suspended &operator=(const Suspended &) = delete;
@@ -878,6 +893,10 @@ class Program::Suspended
     OwnedArray<OpenConstant> open_constants;
     uint32_t depth;
     bool uses_parameter;
+    const Module *coherent_in;
+    uint32_t question_depth, matching;
+    bool takes_concrete, prefers_single, names_missing;
+    const ConvertedBound *converted_bound;
 };
 
 bool is_number(const Type &t)

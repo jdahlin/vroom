@@ -323,6 +323,9 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
     Function *chosen = nullptr;
     TraitRef from;
     OwnedArray<const Trait *> found;
+    /* (`T: Display` is a bound of T, and says nothing of another type: its
+       items come after those of a trait that is there by its name) */
+    bool is_by_bound = false;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
         if (mode != SelfMode::Any &&
             (!f->has_self || mode_of(program, *f) != mode))
@@ -342,6 +345,14 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
             out_of_scope = f->trait;
             continue;
         }
+        const bool is_named = program.is_named_in_scope(*f->trait, environment);
+        if (chosen && !is_named && !is_by_bound)
+            continue;
+        if (chosen && is_named && is_by_bound) {
+            found.clear();
+            chosen = nullptr;
+        }
+        is_by_bound = !is_named;
         found.push_back(f->trait);
         if (chosen && program.nearest_of(found, environment) != f->trait)
             continue;
@@ -858,6 +869,11 @@ Type *Checker::call_through(Expression *e, uint32_t count, Type *t)
         }
         check_arguments(e, t->arguments, 0, t->convention.is_variadic);
         return t->element;
+    }
+    if (t != before && t->is(Type::Kind::Closure) && !t->is_coroutine()) {
+        const ClosureType c = *t->closure;
+        check_arguments(e, c.parameters, 0, false);
+        return c.result;
     }
     TraitRef callable = program.open_ref(*program.call_trait, t);
     const Bound *by = nullptr;

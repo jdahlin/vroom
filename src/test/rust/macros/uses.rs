@@ -91,6 +91,18 @@ const fn summed() -> u32 {
 }
 const _: () = assert!(summed() == 42);
 
+/* the derive that `use super::*` gives is imported only after it */
+mod outer {
+    pub mod inner {
+        use super::*;
+        #[derive(Clone, Described)]
+        pub struct Round(u8);
+        pub const LENGTH: usize = ROUND_DERIVED.len();
+    }
+    use makers::Described;
+}
+const _: () = assert!(outer::inner::LENGTH > 0);
+
 older_word!();
 const _: () = assert!(OLDER == 18);
 

@@ -1240,6 +1240,7 @@ bool start_macros(Unit &unit, const char *path, Module *root)
         else if (kind == 'd')
             last->use = MacroUse::Derive;
         unit.define(root, name)->macro = last;
+        unit.add_macro(last);
     }
     unit.has_attribute_macros = true;
     return true;

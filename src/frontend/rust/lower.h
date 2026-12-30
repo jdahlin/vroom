@@ -567,7 +567,7 @@ class FunctionLowering
     /* where the code being made is, for a panic: a Location */
     Value location();
     /* where core calls what is behind a reference that is called itself */
-    Location referring() const;
+    Location referring();
     /* the place of the expression being made; the function's own caller's */
     Location current;
     Value caller;

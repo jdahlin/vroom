@@ -1,0 +1,9 @@
+invariant-objects.rs:11:12: error: lifetime may not live long enough
+   11 |     F { a: x }
+      |            ^
+invariant-objects.rs:14:5: error: lifetime may not live long enough
+   14 |     x
+      |     ^
+invariant-objects.rs:17:5: error: lifetime may not live long enough
+   17 |     x
+      |     ^

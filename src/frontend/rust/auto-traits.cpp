@@ -24,7 +24,7 @@ namespace rust
 /* whether i's header is of wanted, whatever its bounds say */
 bool Program::is_header_of(Impl &i, const TraitRef &wanted)
 {
-    if (i.names_missing)
+    if (i.names_missing || !may_be_header(i, wanted))
         return false;
     OwnedArray<Type *> unknown;
     for (uint32_t n = 0; n < i.generics.count; n++)

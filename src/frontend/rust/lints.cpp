@@ -430,8 +430,9 @@ void Unit::lint(Lint lint, Location at, const char *format, ...)
     vsnprintf(message.data(), message.size(), format, arguments);
     va_end(arguments);
     const auto length = static_cast<uint32_t>(strlen(message.data())) + 1;
-    found_lints.push_back(
-        {.lint = lint, .at = at, .message = pool.list(message.data(), length)});
+    found_lints.push_back({.lint = lint,
+                           .at = at,
+                           .message = lasting().list(message.data(), length)});
 }
 
 bool Unit::is_of_late_crate(uint32_t at) const

@@ -363,11 +363,12 @@ void Lexer::documentation()
             continue;
         made.kind = kind;
         made.name = {};
-        made.text = {};
+        made.literal = &no_literal;
         if (kind == TokenKind::Identifier)
             made.name = unit.intern("doc");
         if (kind == TokenKind::String)
-            made.text = unit.pool.list(bytes);
+            made.literal =
+                unit.pool.made(Literal{.text = unit.pool.list(bytes)});
         out.push_back(made);
     }
 }
@@ -504,6 +505,7 @@ bool Lexer::digits(bool of_sixteen)
    has fewer */
 void Lexer::whole_number(Token &made, uint32_t start, uint32_t radix)
 {
+    Bits value = 0;
     for (uint32_t i = start; i < at; i++) {
         const uint32_t digit = digit_value(text[i]);
         if (text[i] == '_')
@@ -514,10 +516,11 @@ void Lexer::whole_number(Token &made, uint32_t start, uint32_t radix)
             made.is_wrong = true;
             continue;
         }
-        if (made.value > (~Bits{0} - digit) / radix)
+        if (value > (~Bits{0} - digit) / radix)
             made.is_too_large = true;
-        made.value = made.value * radix + digit;
+        value = value * radix + digit;
     }
+    made.literal = unit.pool.made(Literal{.value = value});
 }
 
 /* e10 at `at`: whether it has a digit */
@@ -593,8 +596,8 @@ void Lexer::number(Token &made)
     bytes.push_back(0);
     const char *spelled =
         static_cast<const char *>(static_cast<void *>(bytes.data()));
-    made.floating = strtod(spelled, nullptr);
-    made.single = strtof(spelled, nullptr);
+    made.literal = unit.pool.made(Literal{.floating = strtod(spelled, nullptr),
+                                          .single = strtof(spelled, nullptr)});
 }
 
 /* the name right behind a literal */
@@ -652,8 +655,9 @@ bool Lexer::one_character(Token &made, bool of_bytes)
     }
     if (at >= length || text[at] != '\'')
         return false;
-    made.value =
-        inside(made, start, at, {.is_one = true, .of_bytes = of_bytes});
+    made.literal = unit.pool.made(
+        Literal{.value = inside(made, start, at,
+                                {.is_one = true, .of_bytes = of_bytes})});
     at++;
     suffix(made);
     return true;
@@ -690,7 +694,8 @@ void Lexer::quote(Token &made)
         const uint32_t end = at++;
         made.kind = TokenKind::Character;
         made.is_raw = false;
-        made.value = inside(made, start.at - base + 1, end, {.is_one = true});
+        made.literal = unit.pool.made(Literal{
+            .value = inside(made, start.at - base + 1, end, {.is_one = true})});
     } else if (is_number) {
         unit.error(start, nullptr, "lifetimes cannot start with a number");
     } else if (at < length && text[at] == '#' && !made.is_raw) {
@@ -714,7 +719,7 @@ void Lexer::string_text(Token &made, uint32_t start, uint32_t end, bool is_raw)
                               .is_c = made.kind == TokenKind::CString}));
     if (made.kind == TokenKind::CString)
         bytes.push_back(0);
-    made.text = unit.pool.list(bytes);
+    made.literal = unit.pool.made(Literal{.text = unit.pool.list(bytes)});
     suffix(made);
 }
 

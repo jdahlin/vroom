@@ -242,8 +242,13 @@ Type *Program::stated_by_kind(const Expression &e, const Environment &in)
             return types.erase(signature_of(found.definition).result);
         return found.type;
     }
-    case Expression::Kind::Cast:
-        return convert(*e.annotation, in);
+    case Expression::Kind::Cast: {
+        Type *to = convert(*e.annotation, in);
+        /* (A as _) */
+        if (TypeTable::known(to)->is_open())
+            return nullptr;
+        return to;
+    }
     case Expression::Kind::Block:
         if (e.block->tail)
             return stated_type(*e.block->tail, in);

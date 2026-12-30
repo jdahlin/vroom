@@ -960,7 +960,8 @@ Path *Parser::path(bool in_expression)
     p->scope = scope;
     OwnedArray<PathSegment> segments;
     if (at(TokenKind::OpenGroup)) {
-        if (current.fragment != Fragment::Path)
+        if (current.fragment != Fragment::Path &&
+            current.fragment != Fragment::Type)
             fail("a path");
         advance();
         p = path(false);

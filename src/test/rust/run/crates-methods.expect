@@ -1,0 +1,17 @@
+vtest-expect exit=0
+named_before_bound
+(2, 1) (2, 1)
+bound_before_own
+1 2 2
+compared_before_known
+Ok((true, [("k", 2)]))
+function_in_struct
+10
+1 1
+converted
+20
+21
+112
+114
+pointer_wanted
+3

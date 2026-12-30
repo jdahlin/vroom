@@ -226,7 +226,7 @@ Location Transcriber::written(Location at)
 void Transcriber::append(const Token &t)
 {
     /* (one macro can double what it is given at each of its 128 levels) */
-    constexpr uint32_t most_tokens = 1U << 22;
+    constexpr uint32_t most_tokens = 1U << 26;
     if (failed)
         return;
     if (++unit.tokens_expanded > most_tokens) {
@@ -341,7 +341,7 @@ void Transcriber::number(const MacroNode &n, uint32_t value)
     Token t = n.token;
     t.kind = TokenKind::Integer;
     t.name = {};
-    t.value = value;
+    t.literal = unit.pool.made(Literal{.value = value});
     t.at = written(n.at);
     append(t);
 }
@@ -370,13 +370,13 @@ void Transcriber::join(const MacroNode &n, List<Match> values)
     }
     Token t = n.token;
     /* (a name is not copied) */
-    t.text = unit.pool.list(joined);
+    t.literal = unit.pool.made(Literal{.text = unit.pool.list(joined)});
     t.kind = TokenKind::String;
     if (n.kind == MacroNode::Kind::Joined) {
         const std::string_view name = Unit::string_of(t);
         t.kind = TokenKind::Identifier;
         t.name = unit.intern(name);
-        t.text = {};
+        t.literal = &no_literal;
     }
     t.at = written(n.at);
     append(t);
@@ -421,8 +421,24 @@ void Transcriber::write(uint32_t from, uint32_t to, List<Match> values)
                        unit.text_of(n.token.name));
             failed = true;
         } else {
-            for (const Token &t : values[n.variable].tokens)
+            List<Token> matched = values[n.variable].tokens;
+            /* (a `vis` that is empty: seen by the next macro's `vis`, where
+               nothing else says that one is there) */
+            if (matched.count == 2 && matched[1].kind == TokenKind::CloseGroup)
+                matched = {};
+            for (const Token &t : matched)
                 append(t);
+            if (matched.empty() && i + 1 < to &&
+                rule.body[i + 1].kind == MacroNode::Kind::Token &&
+                closes(rule.body[i + 1].token.kind)) {
+                Token t = n.token;
+                t.at = written(n.at);
+                t.fragment = Fragment::Visibility;
+                t.kind = TokenKind::OpenGroup;
+                append(t);
+                t.kind = TokenKind::CloseGroup;
+                append(t);
+            }
         }
     }
 }
@@ -690,6 +706,7 @@ const Module *MacroSearch::module(const Path &path, uint32_t segments)
     if (path.of || !segments)
         return nullptr;
     const Name first = path.segments[0].name;
+    const Module *const asking = path.scope->root();
     const Module *m = nullptr;
     uint32_t next = 1;
     if (path.is_crate) {
@@ -722,6 +739,10 @@ const Module *MacroSearch::module(const Path &path, uint32_t segments)
         const Module *outer = m;
         if (!unit.is_named(name, "super")) {
             m = submodule(m, name);
+            /* (`use l::a`, where l has a macro a and a module for itself) */
+            if (m && m->parent == outer && outer->root() != asking &&
+                !outer->in_core && !m->visibility.is_public())
+                m = nullptr;
             /* ($crate::core: what an `extern crate` would name) */
             if (!m && outer == outer->root() && !outer->in_core)
                 m = crate_named(outer, name);

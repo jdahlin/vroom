@@ -1,0 +1,31 @@
+vtest-expect exit=0
+error_source
+x
+4 77
+boxed_shorter
+3 true
+grouped
+Ch { p: Ic { inner: RefCell { value: 1 None None }, index: Cell { value: 2 } }, first: Some(1) }
+entries
+4 false 4
+two_borrows
+xn ["xn"]
+boxed_as_unknown
+Ok(1) Ok(2)
+components
+[Err("/a/b"), Ok("a"), Ok("b")] [Ok("a"), Ok("b")]
+reference_captured
+3 2 true;3 3 true;3 2 true;3 3 true;
+called_through_guard
+[(1, 2), (3, 4)] [(0, 1), (2, 3)]
+8
+indexed_by_wanted
+7 8 Unit(1)
+Unit(2)
+reborrowed_state
+Ok([1, 6])
+moved_action
+Ok(1) Ok(1) Err("3")
+["y"]
+boxed_once
+[7, 1]

@@ -240,7 +240,9 @@ struct UnreadBody {
     Function *function = nullptr; /* ... whose body it is */
     const Contract *contract = nullptr;
     Constant *constant = nullptr;
-    /* Items: Parser's */
+    /* Items: an impl or a trait, whose attributes were read */
+    const Attributes *given = nullptr;
+    /* ... Parser's */
     const char *beside = "", *inside = "";
     List<Token> tokens;
     uint32_t position = 0;
@@ -256,6 +258,8 @@ struct Delegation;
 struct GlobDelegation;
 
 void read_bodies(Unit &unit, OwnedArray<UnreadBody> &bodies);
+/* late-bodies.cpp */
+bool is_read_late(Unit &unit, const UnreadBody &body);
 
 class Parser
 {
@@ -292,7 +296,7 @@ class Parser
     void expand_delegation(const GlobDelegation &all, const Trait &t,
                            OwnedArray<Function *> &out);
     /* a call among items; false: its macro is not there yet, unless is_last */
-    bool late_items(bool is_last);
+    bool late_items(bool is_last, const Attributes *given);
     /* where the files of its modules are: the directory of the file, ended by
        a slash, and the one for its own modules', which a file m.rs has in m/
        (reference.items.mod.outlined) */
@@ -433,6 +437,14 @@ class Parser
     void delegate_all(const Delegates &of, const Path &prefix);
     void value_of(Constant *c);
     bool is_for_later();
+    bool calls_later_macro();
+    List<Token> tokens_between(uint32_t first, uint32_t last) const
+    {
+        return {.items = tokens.items + first, .count = last - first};
+    }
+    bool has_later_member();
+    bool has_later_derive();
+    bool is_later_derive();
     List<Derived> with_derived(List<Derived> before, Derived last);
     void derive_list(Attributes &given, bool is_constant);
     void inner_attributes(Attributes &given, Around around = Around::Unsaid);
@@ -739,6 +751,9 @@ class Parser
     bool enter_unwrapped(Stream &outside);
     bool enter_call(const Path &name, Stream &outside);
     Expression *macro_expression(Path *name);
+    Expression *called_expression(const Path &name, Stream &outside);
+    Expression *last_call(Path *name);
+    bool is_left_out_here();
     TypeSyntax *pattern_type();
     void field_type(TypeSyntax &t);
     TypeSyntax *macro_type(Path *name);
@@ -885,7 +900,8 @@ class Parser
     Expression *path_to(Name name, Location at);
     /* only to find where a fragment ends: blocks and calls are passed over,
        and nothing is defined */
-    bool is_last = false; /* no macro is defined any more */
+    bool keeps_macros = false; /* #![macro_use] */
+    bool is_last = false;      /* no macro is defined any more */
     bool matching = false;
     /* what is read is in an allow(overflowing_literals) */
     bool allows_overflow = false;

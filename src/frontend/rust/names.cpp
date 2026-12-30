@@ -277,13 +277,12 @@ bool Unit::asks_size(const Generics &of, Name name)
 void Unit::hush_unimported(const Path &path, const Module *in, Name name,
                            bool walks)
 {
-    if (!has_refused_imports)
+    if (refused_imports.empty())
         return;
     bool is_one = false;
     for (;;) {
-        for (const Import *i : imports)
-            is_one = is_one || (i->is_refused &&
-                                (i->all || (i->in == in && i->name == name)));
+        for (const Import *i : refused_imports)
+            is_one = is_one || i->all || (i->in == in && i->name == name);
         if (is_one || !walks || !in->is_block)
             break;
         in = in->parent;
@@ -550,6 +549,7 @@ class Collector
     void refuse_second(const Import &i, const Definitions &to, Namespace n);
     void bind(Import &i, Definitions &to, const Definitions &from, Namespace n);
     void report(Import &i);
+    bool names_compilers(const Import &i, uint32_t followed) const;
 
     Unit &unit;
     /* a round of the imports named something new */
@@ -965,8 +965,10 @@ void Collector::import_all(Import &i)
         unit.resolve(*i.path, i.path->segments.count, Namespace::Type, false);
     if (r.next != i.path->segments.count)
         return;
-    if (r.found && r.found->adt && r.found->adt->is_enum)
+    if (r.found && r.found->adt && r.found->adt->is_enum) {
+        i.is_resolved = i.is_resolved || r.found->adt->variants.empty();
         variants(i, *r.found->adt, r.found->type.visibility);
+    }
     if (r.found && r.found->trait) {
         i.is_resolved = true;
         trait_items(i, *r.found->trait, r.found->type.visibility);
@@ -1041,6 +1043,33 @@ void Collector::import(Import &i)
         trait_items(i, *r.found->trait, r.found->type.visibility);
 }
 
+/* whether i names a macro of core's that no module here defines, or another
+   `use` that does */
+bool Collector::names_compilers(const Import &i, uint32_t followed) const
+{
+    const Path &path = *i.path;
+    const Name last = path.last().name;
+    if (may_be_built_in(unit, path))
+        for (const char *name :
+             {"offset_of", "requires", "ensures", "iter", "wrap_binder",
+              "unwrap_binder", "ConstParamTy", "CoercePointee", "derive",
+              "derive_const", "test", "bench", "test_case", "global_allocator",
+              "cfg_eval", "cfg_accessible"})
+            if (unit.is_named(last, name))
+                return true;
+    constexpr uint32_t most = 16;
+    if (path.segments.count < 2 || followed > most)
+        return false;
+    const Module *from =
+        unit.resolve(path, path.segments.count - 1, Namespace::Type, false).in;
+    if (!from)
+        return false;
+    for (const Import *k = from->first_import; k; k = k->next_in_module)
+        if (!k->all && k->name == last && names_compilers(*k, followed + 1))
+            return true;
+    return false;
+}
+
 /* what is wrong with an import, once all are done */
 void Collector::report(Import &i)
 {
@@ -1066,13 +1095,8 @@ void Collector::report(Import &i)
     }
     if (imports_macro(unit, i))
         return;
-    /* (one that no module here defines) */
-    for (const char *name :
-         {"offset_of", "requires", "ensures", "iter", "wrap_binder",
-          "unwrap_binder", "ConstParamTy", "CoercePointee"})
-        if (unit.is_named(path.last().name, name) &&
-            may_be_built_in(unit, path))
-            return;
+    if (names_compilers(i, 0))
+        return;
     const uint32_t before = unit.errors;
     Resolved r = unit.resolve(path, segments, Namespace::Type, true);
     uint32_t at = r.next;
@@ -1106,13 +1130,14 @@ void Collector::resolve_imports()
     /* (what is private everywhere is so said, and bound after all) */
     takes_private = true;
     for (Import *i : unit.imports)
-        if (!i->all && !i->is_resolved)
+        if (!i->all && !i->is_resolved && !imports_macro(unit, *i))
             import(*i);
-    unit.has_refused_imports = false;
+    unit.refused_imports.clear();
     for (Import *i : unit.imports)
         report(*i);
     for (const Import *i : unit.imports)
-        unit.has_refused_imports = unit.has_refused_imports || i->is_refused;
+        if (i->is_refused)
+            unit.refused_imports.push_back(i);
 }
 
 /* the names of what was read since the last time */

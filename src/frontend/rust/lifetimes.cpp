@@ -1159,22 +1159,22 @@ void check_lifetimes(Program &program)
     const Unit &unit = program.unit;
     LifetimeCheck check(program.unit, false);
     for (const Adt *a : unit.adts)
-        if (!a->module->in_core)
+        if (a->module->is_compiled(unit.root))
             check.adt(*a);
     for (const Trait *t : unit.traits)
-        if (!t->module->in_core)
+        if (t->module->is_compiled(unit.root))
             check.trait(*t);
     for (const Impl *i : unit.impls)
-        if (!i->module->in_core)
+        if (i->module->is_compiled(unit.root))
             check.implementation(*i);
     for (const Function *f : unit.functions)
-        if (!f->module->in_core)
+        if (f->module->is_compiled(unit.root))
             check.function(*f, nullptr);
     for (const Constant *c : unit.constants)
-        if (!c->module->in_core)
+        if (c->module->is_compiled(unit.root))
             check.constant(*c, nullptr);
     for (const Alias *a : unit.aliases)
-        if (!a->module->in_core)
+        if (a->module->is_compiled(unit.root))
             check.alias(*a, nullptr, LeftOut::Missing);
 }
 

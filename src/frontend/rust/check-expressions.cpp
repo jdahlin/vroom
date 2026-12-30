@@ -458,7 +458,7 @@ Type *Checker::dereferenced(Type *t, bool is_mutable, Type *&callee)
     }
     if (!wanted ||
         (!t->is(Type::Kind::Adt) && !t->is(Type::Kind::Parameter) &&
-         !t->is(Type::Kind::Opaque)) ||
+         !t->is(Type::Kind::Opaque) && !t->is(Type::Kind::Object)) ||
         !program.satisfies(t, *wanted))
         return nullptr;
     callee = instance(program.method_named(*wanted, name, t));
@@ -703,6 +703,45 @@ bool Checker::check_right_operand(Expression *e, const Trait &t, Type *left)
     return true;
 }
 
+/* what is wanted on the right of a comparison with a left: what the one impl
+   there is compares it with (A<T> == A<U>), if left has arguments */
+Type *Checker::compared_with(const Expression &e, Type *left)
+{
+    uint32_t count = 0;
+    Type *of = peel(types.resolve(left, false), count);
+    const Trait *t = program.compare_trait;
+    if (e.op == Operator::Equal || e.op == Operator::NotEqual)
+        t = program.equal_trait;
+    if (!t || !of->is(Type::Kind::Adt) || of->arguments.empty() ||
+        of->has_unknown)
+        return left;
+    const TraitRef wanted = program.open_ref(*t, of);
+    if (program.satisfies(wanted, true) != Match::One)
+        return left;
+    Type *right = types.resolve(wanted.arguments[1], false);
+    if (right->is_open())
+        return left;
+    /* (&A == &B, by A == B) */
+    for (left = TypeTable::known(left); count--;
+         left = TypeTable::known(left->element))
+        right = types.reference(right, left->is_mutable);
+    return right;
+}
+
+/* e's operands, whose types are known */
+void Checker::compare(Expression *e)
+{
+    Type *left = e->left->type;
+    if (TypeTable::known(left)->is(Type::Kind::Never))
+        return;
+    const size_t mark = types.mark();
+    if (types.unify(e->right->type, left))
+        return;
+    types.undo(mark);
+    if (!check_comparison(e) && !coerce(e->right, left))
+        refuse_comparison(e, left);
+}
+
 Type *Checker::check_binary(Expression *e)
 {
     /* (p as *const _ == q: q says what it points to) */
@@ -714,17 +753,18 @@ Type *Checker::check_binary(Expression *e)
         /* (a call's associated type is known once its parameters are) */
         if (TypeTable::known(left)->is(Type::Kind::Unknown))
             left = settled(left);
-        check(e->right, left);
-        if (TypeTable::known(left)->is(Type::Kind::Never))
-            return types.boolean;
-        size_t mark = types.mark();
-        if (types.unify(e->right->type, left))
-            return types.boolean;
-        types.undo(mark);
-        if (check_comparison(e))
-            return types.boolean;
-        if (!coerce(e->right, left))
-            refuse_comparison(e, left);
+        /* (a.collect::<Vec<_>>() == b: b does not say what `_` is, a does) */
+        if (TypeTable::known(left)->is(Type::Kind::Adt) &&
+            types.resolve(left, false)->has_unknown)
+            settle();
+        check(e->right, compared_with(*e, left));
+        /* (what follows may say what the left one is: key == "a", and then
+           map.insert(key, value)) */
+        if (TypeTable::known(left)->is_open() &&
+            TypeTable::known(e->right->type)->is(Type::Kind::Reference))
+            open_comparisons.push_back(e);
+        else
+            compare(e);
         return types.boolean;
     }
     const Trait &t = *program.operators[static_cast<size_t>(e->op)];
@@ -841,6 +881,12 @@ Type *Checker::check_cast(Expression *e, Type *wanted)
         Type *from = TypeTable::known(check(e->left, nullptr));
         if (wanted && !wanted->is(Type::Kind::Never) && types.unify(to, wanted))
             to = wanted;
+        /* (a closure's result, which is wanted later) */
+        if (TypeTable::known(to)->is(Type::Kind::Unknown) &&
+            !from->is(Type::Kind::Unknown) && !from->is_number()) {
+            open_casts.push_back({.value = e->left, .to = to});
+            return to;
+        }
         if (!from->is(Type::Kind::Unknown) && !from->is_number())
             coerce_cast(e->left, to);
         return to;
@@ -856,6 +902,13 @@ Type *Checker::check_cast(Expression *e, Type *wanted)
             open_casts.push_back({.value = e->left, .to = to});
             return to;
         }
+    }
+    /* (Box::new(a) as Box<_>, of what uses it: a `dyn A`, or a's own) */
+    if (to->is(Type::Kind::Adt) && to->arguments.count &&
+        TypeTable::known(to->arguments[0])->is(Type::Kind::Unknown)) {
+        check(e->left, nullptr);
+        open_casts.push_back({.value = e->left, .to = to});
+        return to;
     }
     Type *expected = to;
     if (to->is(Type::Kind::Character))
@@ -1102,7 +1155,10 @@ Type *Checker::check_index(Expression *e)
             Type *expected = nullptr;
             if (has_elements)
                 expected = types.usize;
-            index = settled(check(e->right, expected));
+            index = check(e->right, expected);
+            if (types.resolve(index, false)->has_unknown)
+                settle();
+            index = settled(index);
         }
         if (has_elements &&
             (index->is(Type::Kind::Never) || index->is(Type::Kind::Integer) ||

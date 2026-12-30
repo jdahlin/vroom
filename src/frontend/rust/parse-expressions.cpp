@@ -452,7 +452,7 @@ Expression *Parser::postfix(Expression *e)
                 unit.error(current.at, nullptr,
                            "suffixes on a tuple index are invalid");
             if (at(TokenKind::Integer)) {
-                made->value = current.value;
+                made->value = current.literal->value;
                 advance();
             } else if (at(TokenKind::Float)) {
                 /* t.0.1: lexed as a number */
@@ -1274,10 +1274,10 @@ Expression *Parser::primary()
         fail("an expression");
         return e;
     }
-    e->value = current.value;
-    e->floating = current.floating;
-    e->single = current.single;
-    e->text = current.text;
+    e->value = current.literal->value;
+    e->floating = current.literal->floating;
+    e->single = current.literal->single;
+    e->text = current.literal->text;
     e->suffix = current.suffix;
     e->is_wrong = current.is_wrong;
     e->is_too_large = current.is_too_large;

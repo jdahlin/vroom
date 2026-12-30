@@ -1,0 +1,8 @@
+vtest-expect exit=0
+combinators
+Ok("nan")
+functions
+1
+slices
+slices_again
+free_function

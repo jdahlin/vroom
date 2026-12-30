@@ -268,6 +268,9 @@ struct Type {
     uint8_t bits = 0;
     Unknown unknown = Unknown::Any;
     bool has_unknown = false;
+    /* RegionTable::formed() asks nothing of it, as deep in another type as this
+       or deeper; 255: not known.  (the second: where it is known to be so) */
+    std::array<uint8_t, 2> formed_quietly = {255, 255};
     bool has_parameter = false;
     bool has_closure = false;
     /* how many types it is written with, at most most_parts */

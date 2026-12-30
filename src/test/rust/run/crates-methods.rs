@@ -1,0 +1,296 @@
+/* rust-run-needs: newer std */
+/* rust-run-edition: 2021 */
+// Which method is meant, and what a later use says of a type.
+#![allow(dead_code, unused)]
+mod named_before_bound {
+    trait Ext {
+        fn as_b(&self) -> u8;
+    }
+    impl Ext for [u8] {
+        fn as_b(&self) -> u8 {
+            1
+        }
+    }
+    mod o {
+        pub trait As {
+            fn as_b(&self) -> u8;
+        }
+        impl As for &[u8] {
+            fn as_b(&self) -> u8 {
+                2
+            }
+        }
+        impl As for str {
+            fn as_b(&self) -> u8 {
+                3
+            }
+        }
+        impl As for [u8] {
+            fn as_b(&self) -> u8 {
+                4
+            }
+        }
+    }
+    fn f(x: impl o::As, y: &[u8]) -> (u8, u8) {
+        (x.as_b(), y.as_b())
+    }
+    fn g<T>(x: T, y: &[u8]) -> (u8, u8)
+    where
+        T: o::As,
+    {
+        (x.as_b(), y.as_b())
+    }
+    pub fn main() {
+        println!("{:?} {:?}", f(&b"ab"[..], b"c"), g(&b"q"[..], b"c"));
+    }
+}
+mod bound_before_own {
+    struct A;
+    impl A {
+        fn n(&self) -> u8 {
+            1
+        }
+    }
+    trait T {
+        fn n(&self) -> u8;
+    }
+    impl T for A {
+        fn n(&self) -> u8 {
+            2
+        }
+    }
+    fn f<X: T>(x: X) -> u8 {
+        x.n()
+    }
+    fn g(x: impl T) -> u8 {
+        x.n()
+    }
+    pub fn main() {
+        println!("{} {} {}", A.n(), f(A), g(A));
+    }
+}
+mod compared_before_known {
+    struct It(Vec<&'static str>);
+    trait Get {
+        fn get(s: &str) -> Self;
+    }
+    impl Get for String {
+        fn get(s: &str) -> String {
+            s.to_string()
+        }
+    }
+    impl Get for u8 {
+        fn get(s: &str) -> u8 {
+            s.len() as u8
+        }
+    }
+    struct W;
+    impl Get for W {
+        fn get(_: &str) -> W {
+            W
+        }
+    }
+    impl It {
+        fn key<K: Get>(&mut self) -> Result<Option<K>, String> {
+            Ok(self.0.pop().map(|s| K::get(s)))
+        }
+        fn val<K: Get>(&mut self) -> Result<Option<K>, String> {
+            Ok(self.0.pop().map(|s| K::get(s)))
+        }
+    }
+    fn go(mut a: It) -> Result<(bool, Vec<(String, u8)>), String> {
+        let mut w = false;
+        let mut v = Vec::new();
+        let r: &mut Vec<(String, u8)> = &mut v;
+        while let Some(key) = a.key()? {
+            if key == "workspace" {
+                w = match a.val()? {
+                    Some(W) => true,
+                    None => false,
+                };
+            } else {
+                let x = a.val()?;
+                r.push((key, x.unwrap_or(9)));
+            }
+        }
+        Ok((w, v))
+    }
+    pub fn main() {
+        println!("{:?}", go(It(vec!["ab", "k", "x", "workspace"])));
+    }
+}
+mod function_in_struct {
+    struct Pk<'a>(&'a u8);
+    struct St<'a> {
+        d: &'a [Pk<'a>],
+        n: u8,
+    }
+    impl<'a> St<'a> {
+        fn reset(&mut self, d: &'static [Pk<'static>]) {
+            self.d = d;
+        }
+    }
+    struct Par<'a, F> {
+        p: &'a mut St<'static>,
+        h: Option<F>,
+    }
+    impl<F> Par<'_, F> {
+        fn reset_with(&mut self, d: &'static [Pk<'static>]) {
+            self.p.reset(d)
+        }
+    }
+    impl<'a, F> Par<'a, F>
+    where
+        F: FnMut(bool, &[u8]) -> u8,
+    {
+        fn read(&mut self) -> u8 {
+            let mut n = self.p.n;
+            if let Some(h) = self.h.as_mut() {
+                n += h(true, &[1, 2]);
+            }
+            n
+        }
+    }
+    type PR<'a> = Par<'a, fn(bool, &[u8]) -> u8>;
+    fn status(r: &mut PR<'_>) -> u8 {
+        let n = r.read();
+        r.reset_with(&[Pk(&1)]);
+        n
+    }
+    struct RP<'a> {
+        inner: PR<'a>,
+    }
+    impl RP<'_> {
+        fn go(&mut self) -> u8 {
+            let n = self.inner.read();
+            self.inner.reset_with(&[Pk(&1), Pk(&2)]);
+            n + status(&mut self.inner)
+        }
+    }
+    pub fn main() {
+        let mut s = St { d: &[], n: 3 };
+        let mut r = RP {
+            inner: Par {
+                p: &mut s,
+                h: Some(|b, d| if b { d.len() as u8 } else { 0 }),
+            },
+        };
+        println!("{}", r.go());
+        println!("{} {}", s.d.len(), s.d[0].0);
+    }
+}
+mod converted {
+    trait Convert<T> {
+        fn convert(&self) -> T;
+    }
+    impl<T: Copy> Convert<T> for T {
+        fn convert(&self) -> T {
+            *self
+        }
+    }
+    impl<'a, T> Convert<*const T> for &'a T {
+        fn convert(&self) -> *const T {
+            *self
+        }
+    }
+    impl<'a, T> Convert<*mut T> for &'a mut T {
+        fn convert(&self) -> *mut T {
+            &**self as *const T as *mut T
+        }
+    }
+    impl<T> Convert<*const T> for *mut T {
+        fn convert(&self) -> *const T {
+            *self
+        }
+    }
+    impl<T, U: Convert<*const T>> Convert<*const T> for Option<U> {
+        fn convert(&self) -> *const T {
+            self.as_ref()
+                .map(|s| s.convert())
+                .unwrap_or(std::ptr::null())
+        }
+    }
+    impl<T, U: Convert<*mut T>> Convert<*mut T> for Option<U> {
+        fn convert(&self) -> *mut T {
+            self.as_ref()
+                .map(|s| s.convert())
+                .unwrap_or(std::ptr::null_mut())
+        }
+    }
+    fn convert<T, U: Convert<T>>(u: &U) -> T {
+        u.convert()
+    }
+    extern "C" fn cb<T>(_: *const T) -> i32 {
+        5
+    }
+    type Cb = extern "C" fn(*const u8) -> i32;
+    unsafe fn raw(a: *const i32, b: *const u8, c: Option<Cb>, d: *mut i32) -> i32 {
+        let f = c.unwrap();
+        (if a.is_null() { 0 } else { *a })
+            + b as usize as i32 * 0
+            + f(b)
+            + if d.is_null() { 100 } else { *d }
+    }
+    macro_rules! call { ($p:ident ($($e:expr),*)) => ( $p($(convert(&$e)),*) ) }
+    pub fn main() {
+        let x = 7i32;
+        let mut y = 8i32;
+        let mut z = 9i32;
+        let o: Option<&i32> = Some(&x);
+        let c: Cb = cb::<u8>;
+        unsafe {
+            println!("{}", call!(raw(o, std::ptr::null::<u8>(), Some(c), &mut y)));
+            println!(
+                "{}",
+                call!(raw(
+                    Some(&x),
+                    std::ptr::null_mut::<u8>(),
+                    Some(c),
+                    Some(&mut z)
+                ))
+            );
+            println!("{}", call!(raw(&x, &1u8, Some(c), None::<&mut i32>)));
+            println!(
+                "{}",
+                call!(raw(
+                    Some(&mut z as &mut i32 as *mut i32 as *const i32),
+                    &1u8,
+                    Some(c),
+                    None::<&mut i32>
+                ))
+            );
+        }
+    }
+}
+mod pointer_wanted {
+    struct S {
+        v: i32,
+    }
+    struct St<'a> {
+        s: &'a mut S,
+    }
+    fn c(x: &St<'_>, to: *mut S) {
+        unsafe { std::ptr::copy_nonoverlapping(x.s, to, 1) }
+    }
+    pub fn main() {
+        let mut a = S { v: 3 };
+        let mut b = S { v: 0 };
+        let x = St { s: &mut a };
+        c(&x, &mut b);
+        println!("{}", b.v);
+    }
+}
+fn main() {
+    println!("named_before_bound");
+    named_before_bound::main();
+    println!("bound_before_own");
+    bound_before_own::main();
+    println!("compared_before_known");
+    compared_before_known::main();
+    println!("function_in_struct");
+    function_in_struct::main();
+    println!("converted");
+    converted::main();
+    println!("pointer_wanted");
+    pointer_wanted::main();
+}
