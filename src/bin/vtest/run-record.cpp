@@ -927,23 +927,6 @@ int run_record_report(int argc, char **argv)
 namespace
 {
 
-/* the word in single quotes for a shell */
-char *shell_quote(const char *w)
-{
-    common::vector<char> out;
-    out.push_back('\'');
-    for (; *w; w++) {
-        if (*w == '\'') {
-            for (const char *e = "'\\''"; *e; e++)
-                out.push_back(*e);
-        } else
-            out.push_back(*w);
-    }
-    out.push_back('\'');
-    out.push_back(0);
-    return text_dup(out.data());
-}
-
 const RunResult *result_of(const RunSummary &s, const char *id)
 {
     for (int i = 0; i < std::ssize(s.results_list); i++)

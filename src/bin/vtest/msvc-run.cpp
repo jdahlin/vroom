@@ -333,11 +333,14 @@ static bool arm64_objects_write(const char *compiler, const char *sources,
             continue;
         *path++ = 0;
         const char *log = text_format("%s/%s.log", directory, line);
-        /* (the source, then its own flags) */
+        /* (the source, then its own flags: -DDEFINED=5'000) */
+        char *words = text_dup("");
+        for (char *more = path, *word = nullptr; (word = strsep(&more, " "));)
+            words = text_format("%s %s", words, shell_quote(word));
         const char *command = text_format(
-            "'%s' --target=aarch64-pc-windows-msvc -std=c++20 -w -O1 %s -c %s "
+            "'%s' --target=aarch64-pc-windows-msvc -std=c++20 -w -O1 %s -c%s "
             "-o '%s/%s.obj' 2> '%s'",
-            compiler, headers, path, directory, line, log);
+            compiler, headers, words, directory, line, log);
         if (system(command)) {
             char *said = file_text(log, nullptr);
             if (!said)

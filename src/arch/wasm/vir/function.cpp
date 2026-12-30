@@ -299,11 +299,11 @@ static void exception_table_append(Lowering *lowering, common::Buffer *b)
         common::buffer_format_append(b, "\t.uleb128 %u\n\t.uleb128 %u\n", k,
                                      lowering->pad_actions[k]);
     common::buffer_format_append(b, ".Lvcccse%u:\n", id);
-    for (auto action : common::vspan(l->action_table, l->action_table_size))
+    for (auto action : l->action_table)
         common::buffer_format_append(b, "\t.int8\t%u\n", action);
     common::vtext_string_append(b, "\t.p2align\t2\n");
     /* entry i (1-based) is i words in front of the base: the last first */
-    for (uint32_t i = l->ttype_count; i > 0; i--) {
+    for (uint32_t i = l->ttype_entries.size(); i > 0; i--) {
         common::buffer_format_append(b, "\t%s\t", word);
         if (l->ttype_entries[i - 1])
             codegen_symbol_name_append(c, b, l->ttype_entries[i - 1]);
@@ -312,7 +312,7 @@ static void exception_table_append(Lowering *lowering, common::Buffer *b)
         common::vtext_char_append(b, '\n');
     }
     common::buffer_format_append(b, ".Lvccttb%u:\n", id);
-    for (auto spec : common::vspan(l->exception_specs, l->exception_specs_size))
+    for (auto spec : l->exception_specs)
         common::buffer_format_append(b, "\t.int8\t%u\n", spec);
     common::buffer_format_append(
         b,
@@ -914,7 +914,7 @@ bool wasm_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     lowering.pad_actions.clear();
     lowering.has_invoke = false;
     bool has_alloca = false;
-    memset(&lowering.tables, 0, sizeof lowering.tables);
+    lowering.tables.clear();
     e->top_symbol = s;
     wasm::parameters_assign(&lowering);
     lowering.frame_local =

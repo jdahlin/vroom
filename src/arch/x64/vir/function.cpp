@@ -775,7 +775,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         state->eh_sites.clear();
         state->eh_marks = state->eh_term = 0;
         state->eh_vir = 1;
-        memset(&state->eh_lsda, 0, sizeof state->eh_lsda);
+        state->eh_lsda.clear();
         state->eh_in_pads = 0;
         state->eh_fn = (f->flags & vir::VirFunctionFlagEh) != 0;
         /* (per block, no limit: a function of thousands of invokes) */
