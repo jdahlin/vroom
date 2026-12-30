@@ -5,6 +5,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <string_view>
 #include "common/attributes.h"
 
 module cc;
@@ -211,6 +212,14 @@ VCOLD VNOINLINE void expression_self_compare_warn(Context *c, int op,
     diag::record_emit(pp::diagnostics(c->p), d);
 }
 
+/* text behind the *k characters of b, unless it does not fit */
+static void operand_name_append(char *b, size_t sz, size_t *k,
+                                std::string_view text)
+{
+    if (*k + text.size() < sz)
+        memcpy(b + *k, text.data(), text.size()), *k += text.size();
+}
+
 /* an operand as clang prints it in these messages: v, s.f, p->f (appended at b[*k]) */
 static void expression_operand_name(Context *c, uint32_t n, char *b, size_t sz,
                                     size_t *k)
@@ -219,32 +228,25 @@ static void expression_operand_name(Context *c, uint32_t n, char *b, size_t sz,
     int l = 0;
     const char *nm = {};
 
-#define CC_EXPRESSION_OPERAND_NAME_APPEND(p, len)                              \
-    do {                                                                       \
-        size_t q_ = (size_t)(len);                                             \
-        if (*k + q_ < sz)                                                      \
-            memcpy(b + *k, (p), q_), *k += q_;                                 \
-    } while (0)
     if (x->op == AstNodeKind::Variable) {
         nm = identifier_name(c->syms[x->a].name, &l);
-        CC_EXPRESSION_OPERAND_NAME_APPEND(nm, l);
+        operand_name_append(b, sz, k, {nm, static_cast<size_t>(l)});
     } else if (x->op == AstNodeKind::Member) {
         const Field *f = &c->types.tags[x->b].f[x->c];
         uint32_t base = node_without_implicit(c, x->a);
 
         if (node_at(c, base)->op == AstNodeKind::Dereference) {
             expression_operand_name(c, node_at(c, base)->a, b, sz, k);
-            CC_EXPRESSION_OPERAND_NAME_APPEND("->", 2);
+            operand_name_append(b, sz, k, "->");
         } else {
             expression_operand_name(c, base, b, sz, k);
-            CC_EXPRESSION_OPERAND_NAME_APPEND(".", 1);
+            operand_name_append(b, sz, k, ".");
         }
         if (f->name) {
             nm = identifier_name(f->name, &l);
-            CC_EXPRESSION_OPERAND_NAME_APPEND(nm, l);
+            operand_name_append(b, sz, k, {nm, static_cast<size_t>(l)});
         }
     }
-#undef CC_EXPRESSION_OPERAND_NAME_APPEND
     b[*k < sz ? *k : sz - 1] = 0;
 }
 
@@ -545,15 +547,14 @@ void expression_self_assign_warn(Context *c, uint32_t l, uint32_t r,
             return; /* (clang: not from a macro) */
     }
     {
-        diag::Span rr[2] = {
-            {.b = node_at(c, l)->loc,
-             .e = pp::token_end_find(c->p, node_at(c, l)->loc)},
-            {.b = node_at(c, r)->loc,
-             .e = pp::token_end_find(c->p, node_at(c, r)->loc)}};
+        std::array<diag::Span, 2> rr = {
+            {{.b = node_at(c, l)->loc,
+              .e = pp::token_end_find(c->p, node_at(c, l)->loc)},
+             {.b = node_at(c, r)->loc,
+              .e = pp::token_end_find(c->p, node_at(c, r)->loc)}}};
 
         report_warning(
-            c, "self-assign", false, warning_group_all, loc,
-            common::vspan(rr, 2), {},
+            c, "self-assign", false, warning_group_all, loc, rr, {},
             "explicitly assigning value of variable of type '%s' to itself",
             tyname(c, node_at(c, l)->ty));
     }

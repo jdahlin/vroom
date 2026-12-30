@@ -903,12 +903,12 @@ AstQualifiedType type_composite(Context *c, AstQualifiedType a,
 void layout_record(Context *c, Tag *r, const uint32_t *fa = {},
                    const uint8_t *fp = {});
 /* token.c */
-extern uint8_t keyword_class[KwEnd];
+extern std::array<uint8_t, KwEnd> keyword_class;
 /* identifier id -> the keyword it is in this TU (0: none): C23 spellings map to the
  * GNU ones (bool -> _Bool...), so only -std=c23/gnu23 TUs see them (cc_translation_unit_run sets it) */
 extern thread_local constinit const uint16_t *keyword_map;
-extern uint16_t keyword_map_gnu[KwEnd], keyword_map_c23[KwEnd],
-    keyword_map_iso[KwEnd], keyword_map_gnu89[KwEnd], keyword_map_c89[KwEnd];
+extern std::array<uint16_t, KwEnd> keyword_map_gnu, keyword_map_c23,
+    keyword_map_iso, keyword_map_gnu89, keyword_map_c89;
 void keyword_table_init();
 inline int token_keyword(const pp::Ptok *t);
 VNOINLINE void token_fetch_directive(Context *c, pp::Ptok *t);
@@ -981,7 +981,8 @@ uint32_t symbol_new(Context *c, AstSymbolKind kind, uint32_t name,
 void symbol_bind(Context *c, uint32_t s);
 uint32_t symbol_lookup(Context *c, uint32_t id);
 uint32_t tag_lookup(Context *c, uint32_t id);
-inline bool symbol_is_typedef_identifier(Context *c, uint32_t id);
+inline VALWAYS_INLINE bool symbol_is_typedef_identifier(Context *c,
+                                                        uint32_t id);
 inline constexpr int CcTypoKeywordsType = 1;
 /* keywords offered as typo corrections */
 inline constexpr int CcTypoKeywordsStatement = 2;
@@ -1599,7 +1600,7 @@ inline uint32_t scope_get(uint32_t **dir, uint32_t id)
 bool ms_valist_typedef(Context *c, uint32_t id);
 
 /* an identifier (not a keyword) */
-inline bool symbol_is_typedef_identifier(Context *c, uint32_t id)
+inline VALWAYS_INLINE bool symbol_is_typedef_identifier(Context *c, uint32_t id)
 {
     uint32_t s = symbol_lookup(c, id);
 
@@ -1682,7 +1683,6 @@ inline uint32_t conversion_apply(Context *c, uint32_t n, AstQualifiedType to)
 
 inline bool token_starts_postfix(uint8_t kind)
 {
-    // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static constexpr auto starts =
         common::indexed_table<uint8_t, 256>({{lex::LexTokenLeftSquare, 1},
                                              {lex::LexTokenLeftParen, 1},

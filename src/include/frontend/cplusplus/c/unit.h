@@ -105,10 +105,6 @@ struct Value {
         sublabel; /* CC_VALUE_ADDRESS: minus &&sublabel (GNU label difference: a constant once laid out) */
 };
 
-#define AST_TYPE_OF(c, t) (&(c)->types.ty[cc::ast_type_index(t)])
-#define AST_TYPE_KIND_OF(c, t) ((c)->types.ty[cc::ast_type_index(t)].kind)
-#define AST_NODE_OF(c, i) (&(c)->nodes[i])
-
 bool eval(Unit *unit, uint32_t n, Value *v);
 bool initializer_subobject_find(Unit *unit, uint32_t n, uint32_t *init);
 /* Constant object representation, little-endian bytes plus a known-bit mask. */

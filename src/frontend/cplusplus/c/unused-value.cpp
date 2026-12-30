@@ -2,6 +2,7 @@
 module;
 
 #include <stdint.h>
+#include <array>
 
 module cc;
 
@@ -57,7 +58,7 @@ void unused_result_check(Context *c, uint32_t e, bool last)
 /* clang's Expr::isUnusedResultAWarning: does dropping e's value warn, where */
 struct UnusedValueState {
     uint32_t loc;
-    diag::Span r[2];
+    std::array<diag::Span, 2> r;
     int nr;
     uint32_t e;
 };
@@ -65,6 +66,20 @@ struct UnusedValueState {
 static bool vol(Context *c, uint32_t e)
 {
     return (ast_type_qualifiers(node_at(c, e)->ty) & AstQualifierVolatile) != 0;
+}
+
+/* e, an operator with one operand, is dropped */
+static bool unused_value_unary(Context *c, const Node *x, UnusedValueState *w)
+{
+    w->loc = x->loc, w->r[0] = node_range_bare(c, x->a), w->nr = 1;
+    return true;
+}
+
+/* e as a whole is dropped */
+static bool unused_value_whole(Context *c, uint32_t e, UnusedValueState *w)
+{
+    w->r[0] = node_range_bare(c, e), w->loc = w->r[0].b, w->nr = 1;
+    return true;
 }
 
 static bool unused_value_walk(Context *c, uint32_t e, UnusedValueState *w)
@@ -98,16 +113,14 @@ static bool unused_value_walk(Context *c, uint32_t e, UnusedValueState *w)
     case AstNodeKind::Unary:
         if (x->aux == lex::LexTokenPlus || x->aux == lex::LexTokenMinus ||
             x->aux == lex::LexTokenTilde || x->aux == lex::LexTokenExclamation)
-            goto unop;
+            return unused_value_unary(c, x, w);
         return false;
     case AstNodeKind::Dereference:
         if (vol(c, e))
             return false;
         [[fallthrough]];
     case AstNodeKind::Address:
-    unop:
-        w->loc = x->loc, w->r[0] = node_range_bare(c, x->a), w->nr = 1;
-        return true;
+        return unused_value_unary(c, x, w);
     case AstNodeKind::Comma: {
         if (x->is_lowered_increment())
             return false; /* lowered complex increment/decrement */
@@ -158,7 +171,7 @@ static bool unused_value_walk(Context *c, uint32_t e, UnusedValueState *w)
     case AstNodeKind::Variable:
         if (vol(c, e))
             return false; /* a volatile load */
-        goto plain;
+        return unused_value_whole(c, e, w);
     case AstNodeKind::StatementExpression: {
         if (x->lowered_from() == AstNodeKind::Assign ||
             x->is_lowered_increment())
@@ -184,10 +197,7 @@ static bool unused_value_walk(Context *c, uint32_t e, UnusedValueState *w)
         w->loc = c->span[e].b, w->r[0] = node_range_bare(c, x->a), w->nr = 1;
         return true;
     default:
-    plain:
-        w->loc = node_range_bare(c, e).b, w->r[0] = node_range_bare(c, e),
-        w->nr = 1;
-        return true;
+        return unused_value_whole(c, e, w);
     }
 }
 
@@ -256,7 +266,7 @@ void unused_set_only_check(Context *c, uint32_t e)
 /* -Wunused-value: e's value is dropped (a statement; comma: the left operand of a comma) */
 void unused_value_check(Context *c, uint32_t e, bool comma)
 {
-    static constexpr const char *const g[] = {"unused", "all", "most"};
+    static constexpr std::array g = {"unused", "all", "most"};
     UnusedValueState w{};
     const char *ms = {};
     uint32_t ml = 0;
@@ -278,8 +288,8 @@ void unused_value_check(Context *c, uint32_t e, bool comma)
         ms = identifier_string(c->syms[node_at(c, w.e)->a].name),
         ml = static_cast<uint32_t>(
             identifier_length(c->syms[node_at(c, w.e)->a].name));
-    report_runtime_defer(c, "unused-value", g, w.loc, common::vspan(w.r, w.nr),
-                         {ms, ml}, "%s",
+    report_runtime_defer(c, "unused-value", g, w.loc,
+                         common::vspan(w.r.data(), w.nr), {ms, ml}, "%s",
                          comma ? "left operand of comma operator has no effect"
                                : "expression result unused");
 }

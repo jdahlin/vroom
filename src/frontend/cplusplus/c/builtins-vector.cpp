@@ -549,8 +549,10 @@ uint32_t vector_minmax(Context *c, bool max, uint32_t a, uint32_t b,
     }
     if (const uint32_t made = vector_x86_operator(c, x86, a, b, vt, loc))
         return made;
-    uint32_t pre[2], saved[2], values[2] = {a, b};
-    for (int i = 0; i < 2; i++) {
+    std::array<uint32_t, 2> pre;
+    std::array<uint32_t, 2> saved;
+    std::array<uint32_t, 2> values = {a, b};
+    for (uint32_t i = 0; i < 2; i++) {
         uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, vt, loc);
         c->syms[sym].sc = AstStorageClass::Auto;
         saved[i] = node_new(c, AstNodeKind::Variable, vt, loc);
@@ -644,13 +646,13 @@ uint32_t builtin_elementwise_minmax_build(Context *c, const Builtin *b,
     }
     if (target_is_x86_64(c) && (b->id == BuiltinId::ElementwiseMin ||
                                 b->id == BuiltinId::ElementwiseMax)) {
-        uint32_t values[2] = {conversion_decay(c, args[0]),
-                              conversion_decay(c, args[1])};
+        std::array<uint32_t, 2> values = {conversion_decay(c, args[0]),
+                                          conversion_decay(c, args[1])};
         AstQualifiedType t = node_at(c, values[0])->ty;
         if (type_is_vector(c, t))
             t = type_at(c, t)->base;
         if (!type_is_integer(c, t))
-            return lane_generic_build(c, b->name, values, 2, loc);
+            return lane_generic_build(c, b->name, values.data(), 2, loc);
     }
     if (b->id == BuiltinId::ElementwiseAddSat ||
         b->id == BuiltinId::ElementwiseSubSat)

@@ -41,13 +41,12 @@ import :internal;
 
 extern "C++" {
 
-#define CC_SNAPSHOT_PAGE_SIZE ((size_t)16384)
-#define CC_SNAPSHOT_LOCATION_RELATIVE                                          \
-    (1u                                                                        \
-     << 31) /* encoded locations: CC_SNAPSHOT_LOCATION_RELATIVE + (loc - base) */
-
 namespace cc
 {
+
+static constexpr size_t snapshot_page_size = 16384;
+/* encoded locations: snapshot_location_relative + (loc - base) */
+static constexpr uint32_t snapshot_location_relative = 1u << 31;
 
 enum class SnapshotTable : uint8_t {
     Types,
@@ -77,7 +76,7 @@ static constexpr int SnapshotArrayCount =
 
 struct SnapshotArray {
     size_t bytes;       /* bytes */
-    const char **pages; /* ceil(n / CC_SNAPSHOT_PAGE_SIZE) pages */
+    const char **pages; /* ceil(n / snapshot_page_size) pages */
 };
 
 struct Snapshot {
@@ -215,16 +214,16 @@ static inline uint32_t snapshot_location_encode(SnapshotCoder *k, uint32_t l)
 {
     if (l < k->location_base)
         return l;
-    if (l - k->location_base >= CC_SNAPSHOT_LOCATION_RELATIVE)
+    if (l - k->location_base >= snapshot_location_relative)
         k->failed = true;
-    return CC_SNAPSHOT_LOCATION_RELATIVE + (l - k->location_base);
+    return snapshot_location_relative + (l - k->location_base);
 }
 
 static inline uint32_t snapshot_location_decode(const SnapshotCoder *k,
                                                 uint32_t l)
 {
-    if (l >= CC_SNAPSHOT_LOCATION_RELATIVE) {
-        return k->location_base + (l - CC_SNAPSHOT_LOCATION_RELATIVE);
+    if (l >= snapshot_location_relative) {
+        return k->location_base + (l - snapshot_location_relative);
     }
     return l;
 }
@@ -376,7 +375,9 @@ static Snapshot *snapshot_take(const Context *c, const SnapshotNode *n,
                                uint32_t base)
 {
     const Snapshot *par = snapshot_ancestor_find(n);
-    size_t sz[SnapshotArrayCount], tot = 0, off[SnapshotArrayCount];
+    std::array<size_t, SnapshotArrayCount> sz;
+    size_t tot = 0;
+    std::array<size_t, SnapshotArrayCount> off;
     SnapshotImage img{};
     SnapshotCoder k = {.heap = c->heap,
                        .heap_size = static_cast<size_t>(c->hp - c->heap),
@@ -385,7 +386,7 @@ static Snapshot *snapshot_take(const Context *c, const SnapshotNode *n,
                        .failed = false};
     Snapshot *s = {};
 
-    for (int a = 0; a < SnapshotArrayCount; a++) {
+    for (uint32_t a = 0; a < SnapshotArrayCount; a++) {
         snapshot_array_base(c, static_cast<SnapshotTable>(a), &sz[a]);
         off[a] = tot;
         tot += (sz[a] + 15) & ~static_cast<size_t>(15);
@@ -429,9 +430,8 @@ static Snapshot *snapshot_take(const Context *c, const SnapshotNode *n,
     {
         size_t own = sizeof(*s);
 
-        for (int a = 0; a < SnapshotArrayCount; a++) {
-            size_t np =
-                (sz[a] + CC_SNAPSHOT_PAGE_SIZE - 1) / CC_SNAPSHOT_PAGE_SIZE;
+        for (uint32_t a = 0; a < SnapshotArrayCount; a++) {
+            size_t np = (sz[a] + snapshot_page_size - 1) / snapshot_page_size;
 
             s->arrays[static_cast<size_t>(a)].bytes =
                 sz[static_cast<size_t>(a)];
@@ -440,16 +440,15 @@ static Snapshot *snapshot_take(const Context *c, const SnapshotNode *n,
                     snapshot_allocate((np ? np : 1) * sizeof(char *)));
             own += np * sizeof(char *);
             for (size_t i = 0; i < np; i++) {
-                size_t len =
-                    sz[a] - i * CC_SNAPSHOT_PAGE_SIZE < CC_SNAPSHOT_PAGE_SIZE
-                        ? sz[a] - i * CC_SNAPSHOT_PAGE_SIZE
-                        : CC_SNAPSHOT_PAGE_SIZE;
+                size_t len = sz[a] - i * snapshot_page_size < snapshot_page_size
+                                 ? sz[a] - i * snapshot_page_size
+                                 : snapshot_page_size;
                 const char *src =
                     static_cast<const char *>(img[static_cast<size_t>(a)]) +
-                    i * CC_SNAPSHOT_PAGE_SIZE;
+                    i * snapshot_page_size;
 
                 if (par &&
-                    i * CC_SNAPSHOT_PAGE_SIZE + len <=
+                    i * snapshot_page_size + len <=
                         par->arrays[static_cast<size_t>(a)].bytes &&
                     !memcmp(par->arrays[static_cast<size_t>(a)].pages[i], src,
                             len)) {
@@ -457,11 +456,11 @@ static Snapshot *snapshot_take(const Context *c, const SnapshotNode *n,
                         par->arrays[static_cast<size_t>(a)].pages[i];
                     continue;
                 }
-                char *pg = static_cast<char *>(
-                    snapshot_allocate(CC_SNAPSHOT_PAGE_SIZE));
+                char *pg =
+                    static_cast<char *>(snapshot_allocate(snapshot_page_size));
                 memcpy(pg, src, len);
                 s->arrays[static_cast<size_t>(a)].pages[i] = pg;
-                own += CC_SNAPSHOT_PAGE_SIZE;
+                own += snapshot_page_size;
             }
         }
         if (!snapshot_memory_reserve(own))
@@ -490,17 +489,17 @@ static void snapshot_restore(Context *c, const Snapshot *s, uint32_t base)
                        : static_cast<char *>(snapshot_array_base(
                              c, static_cast<SnapshotTable>(a), &n));
 
-        for (size_t i = 0; i * CC_SNAPSHOT_PAGE_SIZE <
-                           s->arrays[static_cast<size_t>(a)].bytes;
+        for (size_t i = 0;
+             i * snapshot_page_size < s->arrays[static_cast<size_t>(a)].bytes;
              i++) {
             size_t len = s->arrays[static_cast<size_t>(a)].bytes -
-                                     i * CC_SNAPSHOT_PAGE_SIZE <
-                                 CC_SNAPSHOT_PAGE_SIZE
+                                     i * snapshot_page_size <
+                                 snapshot_page_size
                              ? s->arrays[static_cast<size_t>(a)].bytes -
-                                   i * CC_SNAPSHOT_PAGE_SIZE
-                             : CC_SNAPSHOT_PAGE_SIZE;
+                                   i * snapshot_page_size
+                             : snapshot_page_size;
 
-            memcpy(to + i * CC_SNAPSHOT_PAGE_SIZE,
+            memcpy(to + i * snapshot_page_size,
                    s->arrays[static_cast<size_t>(a)].pages[i], len);
         }
         img[static_cast<size_t>(a)] = to;

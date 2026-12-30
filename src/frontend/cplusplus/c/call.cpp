@@ -343,17 +343,23 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
                 return narrowed;
         }
         /* clang folds the libm functions on a constant (double f(double)) */
-        static const struct {
+        struct Row {
             const char *s;
             double (*f)(double);
-        } mf[] = {
-            {.s = "sin", .f = sin},   {.s = "cos", .f = cos},
-            {.s = "tan", .f = tan},   {.s = "exp", .f = exp},
-            {.s = "log", .f = log},   {.s = "sqrt", .f = sqrt},
-            {.s = "fabs", .f = fabs}, {.s = "floor", .f = floor},
-            {.s = "ceil", .f = ceil}, {.s = "log10", .f = log10},
-            {.s = "atan", .f = atan},
         };
+        static constexpr auto mf = std::to_array<Row>({
+            {.s = "sin", .f = sin},
+            {.s = "cos", .f = cos},
+            {.s = "tan", .f = tan},
+            {.s = "exp", .f = exp},
+            {.s = "log", .f = log},
+            {.s = "sqrt", .f = sqrt},
+            {.s = "fabs", .f = fabs},
+            {.s = "floor", .f = floor},
+            {.s = "ceil", .f = ceil},
+            {.s = "log10", .f = log10},
+            {.s = "atan", .f = atan},
+        });
         Value cv{};
 
         if (k == AstTypeKind::Double && f->n == 1 &&

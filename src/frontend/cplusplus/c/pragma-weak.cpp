@@ -145,9 +145,8 @@ void pragma_weak_parse(Context *c, const char *s, const char *e,
     if (renames)
         kind = "redefine_extname";
 
-#define CC_PRAGMA_WEAK_LOCATION(p) (loc + 1 + (uint32_t)((p) - base))
     s = pragma_weak_space_skip(s, e);
-    nl = CC_PRAGMA_WEAK_LOCATION(s);
+    nl = loc + 1 + static_cast<uint32_t>(s - base);
     name = pragma_weak_identifier_parse(&s, e);
     s = pragma_weak_space_skip(s, e);
     bool second = name && renames;
@@ -159,19 +158,17 @@ void pragma_weak_parse(Context *c, const char *s, const char *e,
         target = pragma_weak_identifier_parse(&s, e);
         s = pragma_weak_space_skip(s, e);
     }
+    const uint32_t at = loc + 1 + static_cast<uint32_t>(s - base);
     if (!name || (second && !target)) {
-        report_warning(c, "ignored-pragmas", true, {},
-                       CC_PRAGMA_WEAK_LOCATION(s), {}, {},
+        report_warning(c, "ignored-pragmas", true, {}, at, {}, {},
                        "expected identifier in '#pragma %s' - ignored", kind);
         return;
     }
     if (s < e) {
-        report_warning(c, "ignored-pragmas", true, {},
-                       CC_PRAGMA_WEAK_LOCATION(s), {}, {},
+        report_warning(c, "ignored-pragmas", true, {}, at, {}, {},
                        "extra tokens at end of '#pragma %s' - ignored", kind);
         return;
     }
-#undef CC_PRAGMA_WEAK_LOCATION
     declaration_cache_kill(
         c); /* (the pending list is not in the declaration cache's snapshots) */
     if (renames) {

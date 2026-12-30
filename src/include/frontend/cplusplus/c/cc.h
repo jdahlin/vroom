@@ -607,60 +607,49 @@ inline TlsModel tls_model_parse(const char *m)
 inline constexpr int CcDisabledBuiltinWords = 6;
 
 /*
- * The optimizations an option turns on or off, one row each: X(field, "NAME", LEVEL) is
- * -fNAME and -fno-NAME, on by default at -O<LEVEL> and above.  The driver resolves the level
- * and the options into cc_options.optimize (driver/optimization.cpp); doc/OPTIMIZATION.md says
- * what each row does and what else a level contains.  Every function goes through VIR
- * (codegen/vir/) at every level.
+ * The optimizations an option turns on or off, as the code generator reads them; their options
+ * and levels are rows of src/vroom/codegen-options.cpp, and doc/OPTIMIZATION.md says what each
+ * does.  Every function goes through VIR (codegen/vir/) at every level.
  */
-#define CC_OPTIMIZATIONS(X)                                                     \
-    X(inlining, "inline",                                                       \
-      1) /* calls of functions that are not always_inline are inlined */        \
-    X(inline_functions, "inline-functions",                                     \
-      1) /* the same, where -f[no-]inline says nothing */                       \
-    X(rotate_loops, "rotate-loops",                                             \
-      1) /* the lowering puts a loop's test at its end */                       \
-    X(shrink_wrap, "shrink-wrap",                                               \
-      1) /* the prologue moves to the paths that need a frame */                \
-    X(vectorize, "vectorize",                                                   \
-      2) /* the loop vectorizer (vir/pass/vectorize.cpp) */                     \
-    X(slp_vectorize, "slp-vectorize",                                           \
-      2) /* VIR: straight code in lanes (vir/pass/slp.cpp) */                   \
-    X(unroll_loops, "unroll-loops",                                             \
-      2) /* VIR: small counted loops run several rounds at a time */            \
-    X(hoist_loop_constants, "hoist-loop-constants",                             \
-      1) /* a loop's constants are made once in front of it */                  \
-    X(address_clone, "address-clone",                                           \
-      1) /* x86-64: a constant offset several accesses use is added at each */  \
-    X(carry_flags, "carry-flags",                                               \
-      1) /* an unsigned carry or borrow test reads the addition's flags */      \
-    X(redundant_extensions, "redundant-extensions",                             \
-      1) /* VIR: an extension or mask of a value that already fits goes */      \
-    X(sink_increments, "sink-increments",                                       \
-      1) /* VIR: an addition of a constant moves behind its base's last use */  \
-    X(hoist_loop_loads, "hoist-loop-loads",                                     \
-      1) /* VIR: a load nothing in the loop writes moves in front of it */      \
-    X(hoist_loop_values, "hoist-loop-values",                                   \
-      1) /* VIR: what a loop computes from values it keeps is made before it */ \
-    X(hoist_loop_addresses, "hoist-loop-addresses",                             \
-      1) /* VIR: an invariant address addition of a loop is made before it */   \
-    X(delete_null_pointer_checks, "delete-null-pointer-checks",                 \
-      1) /* VIR: a pointer that was accessed is not null */                     \
-    X(sorted_tables, "sorted-tables",                                           \
-      2) /* VIR: a loop over a sorted constant table is a binary search */      \
-    X(strict_aliasing, "strict-aliasing",                                       \
-      1) /* type-based aliasing: an access of one type does not write another \
-            (codegen/walk alias classes, the tag of VIR's load and store) */
-
 struct Optimizations {
-#define X(field, name, level) bool field;
-    CC_OPTIMIZATIONS(X)
-#undef X
+    /* calls of functions that are not always_inline are inlined */
+    bool inlining;
+    /* the same, where -f[no-]inline says nothing */
+    bool inline_functions;
+    /* the lowering puts a loop's test at its end */
+    bool rotate_loops;
+    /* the prologue moves to the paths that need a frame */
+    bool shrink_wrap;
+    /* the loop vectorizer (vir/pass/vectorize.cpp) */
+    bool vectorize;
+    /* VIR: straight code in lanes (vir/pass/slp.cpp) */
+    bool slp_vectorize;
+    /* VIR: small counted loops run several rounds at a time */
+    bool unroll_loops;
+    /* a loop's constants are made once in front of it */
+    bool hoist_loop_constants;
+    /* x86-64: a constant offset several accesses use is added at each */
+    bool address_clone;
+    /* an unsigned carry or borrow test reads the addition's flags */
+    bool carry_flags;
+    /* VIR: an extension or mask of a value that already fits goes */
+    bool redundant_extensions;
+    /* VIR: an addition of a constant moves behind its base's last use */
+    bool sink_increments;
+    /* VIR: a load nothing in the loop writes moves in front of it */
+    bool hoist_loop_loads;
+    /* VIR: what a loop computes from values it keeps is made before it */
+    bool hoist_loop_values;
+    /* VIR: an invariant address addition of a loop is made before it */
+    bool hoist_loop_addresses;
+    /* VIR: a pointer that was accessed is not null */
+    bool delete_null_pointer_checks;
+    /* VIR: a loop over a sorted constant table is a binary search */
+    bool sorted_tables;
+    /* type-based aliasing: an access of one type does not write another (codegen/walk alias classes, the tag of VIR's load and store) */
+    bool strict_aliasing;
 };
-
-#define X(field, name, level) +1
-inline constexpr int CcOptimizationCount = 0 CC_OPTIMIZATIONS(X);
-#undef X
+inline constexpr size_t CcOptimizationCount = sizeof(Optimizations);
 
 /* -fvir-ccmp=: which pairs of compares the condition merge joins (codegen/vir/condition-merge.cpp) */
 enum class CompareMerge : uint8_t { Select, All, None };
@@ -792,7 +781,7 @@ struct Options : ParseOptions {
 				   3 (-O3 and above, -Ofast); doc/OPTIMIZATION.md */
     int minimum_size; /* -Oz: no instruction that only saves time */
     Optimizations
-        optimize; /* what the level and the -f options turn on (CC_OPTIMIZATIONS) */
+        optimize; /* what the level and the -f options turn on (cc::Optimizations) */
     VirAids vir_aid; /* -fvir-*: the developer's aids */
     int wrapv; /* -fwrapv, -fno-strict-overflow: signed overflow wraps (VIR sets no nsw) */
     int pointers_wrap; /* -fwrapv-pointer, -fwrapv: so does an address */

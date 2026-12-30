@@ -20,16 +20,26 @@ namespace cc
 
 /* keywords clang offers as corrections (Sema's CTypeSpecs) where a type may stand,
    and at the start of a statement the statement keywords too */
-static constexpr uint16_t typo_keywords_type[] = {
+static constexpr auto typo_keywords_type = std::to_array<uint16_t>({
     KW_char,    KW_const,    KW_double,   KW_enum,   KW_float,  KW_int,
     KW_long,    KW_short,    KW_signed,   KW_struct, KW_union,  KW_unsigned,
     KW_void,    KW_volatile, KW__Complex, KW_extern, KW_inline, KW_static,
     KW_typedef, KW_restrict, KW__Bool,    KW_bool,
-};
-static constexpr uint16_t typo_keywords_statement[] = {
-    KW_return, KW_goto,   KW_else,  KW_if,       KW_for,  KW_while,
-    KW_do,     KW_switch, KW_break, KW_continue, KW_case, KW_default,
-};
+});
+static constexpr auto typo_keywords_statement = std::to_array<uint16_t>({
+    KW_return,
+    KW_goto,
+    KW_else,
+    KW_if,
+    KW_for,
+    KW_while,
+    KW_do,
+    KW_switch,
+    KW_break,
+    KW_continue,
+    KW_case,
+    KW_default,
+});
 
 static bool typo_keyword_is_offered(Context *c, uint16_t k)
 {
@@ -84,7 +94,8 @@ static uint32_t typo_symbol_find(Context *c, uint32_t id, bool types, int kws,
             pick = i, best = d;
     }
     for (int l = 0; kws && l < 2; l++) {
-        const uint16_t *v = l ? typo_keywords_statement : typo_keywords_type;
+        const uint16_t *v =
+            l ? typo_keywords_statement.data() : typo_keywords_type.data();
         size_t nv = l ? std::size(typo_keywords_statement)
                       : std::size(typo_keywords_type);
 
@@ -125,9 +136,10 @@ uint32_t typo_keyword_find(Context *c, uint32_t id, int kws)
 /* id is a keyword in C23 (or in the GNU modes) but not in this -std: what to use instead */
 static const char *typo_c23_word(Context *c, uint32_t id)
 {
-    static const struct {
+    struct Row {
         const char *w, *h;
-    } t[] = {
+    };
+    static constexpr auto t = std::to_array<Row>({
         {.w = "alignas",
          .h = "'alignas' is a keyword in C23: before it, use '_Alignas' "
               "or include <stdalign.h>"},
@@ -159,7 +171,7 @@ static const char *typo_c23_word(Context *c, uint32_t id)
         {.w = "typeof_unqual",
          .h = "'typeof_unqual' is a keyword in C23: before it, use "
               "'__typeof_unqual__'"},
-    };
+    });
     int m = 0;
 
     if (c->o->std >= 23)

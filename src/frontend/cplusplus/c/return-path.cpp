@@ -408,7 +408,7 @@ struct ReturnPathStep {
 
 struct ReturnPath {
     ReturnPathReachState *f;
-    ReturnPathStep st[12];
+    std::array<ReturnPathStep, 12> st;
     int n;
     bool fail;       /* a goto or a label: no path given */
     const char *brk; /* what a break leaves: "loop", "switch" */
@@ -664,7 +664,7 @@ static void return_path_report(Context *c, uint32_t body,
     f->sw = false;
     if (!return_path_walk(c, body, true, false, &path) || path.fail || !path.n)
         return;
-    std::sort(path.st, path.st + path.n,
+    std::sort(path.st.begin(), path.st.begin() + path.n,
               [](const ReturnPathStep &left, const ReturnPathStep &right) {
                   return return_path_step_at(left) < return_path_step_at(right);
               });

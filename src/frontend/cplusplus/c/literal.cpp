@@ -384,9 +384,7 @@ static uint32_t literal_integer_build(Context *c, const pp::Ptok *t,
 /* the common case: a clean decimal or hex integer with an optional u/l suffix */
 uint32_t literal_number_parse(Context *c, const pp::Ptok *t)
 {
-    /* reinterpret_cast: characters read as bytes, which index tables */
-    const unsigned char *s = reinterpret_cast<const unsigned char *>(t->s),
-                        *e = s + t->len;
+    const unsigned char *s = common::text_bytes(t->s), *e = s + t->len;
     uint64_t v = 0;
     bool dec = true, u = false;
     int l = 0;
@@ -474,10 +472,10 @@ static size_t literal_character_encode(const lex::LiteralCharacter &character,
                                        int size, char *out)
 {
     if (size == 1) {
-        /* reinterpret_cast: UTF-8 written as characters */
         if (character.is_code_point)
-            return common::utf8_encode(character.value,
-                                       reinterpret_cast<unsigned char *>(out));
+            return common::utf8_encode(
+                character.value,
+                static_cast<unsigned char *>(static_cast<void *>(out)));
         *out = static_cast<char>(character.value);
         return 1;
     }
@@ -613,10 +611,9 @@ uint32_t literal_string_build(Context *c,
             while (b < end) {
                 lex::LiteralCharacter character = {
                     .value = static_cast<unsigned char>(*b)};
-                /* reinterpret_cast: characters read as bytes */
                 uint32_t length = common::utf8_decode(
-                    reinterpret_cast<const unsigned char *>(b),
-                    static_cast<uint32_t>(end - b), &character.value);
+                    common::text_bytes(b), static_cast<uint32_t>(end - b),
+                    &character.value);
                 if (!length) {
                     literal_encoding_report(c, t);
                     length = 1;
@@ -659,7 +656,7 @@ uint32_t literal_string_build(Context *c,
                                   (uint8_t)esz, (uint8_t)kind);
         AstQualifiedType et =
             esz == 1 ? type_basic(kind == lex::LexTokenUtf8String &&
-                                          keyword_map == keyword_map_c23
+                                          keyword_map == keyword_map_c23.data()
                                       ? AstTypeKind::UnsignedChar
                                       : AstTypeKind::Char)
             : kind == lex::LexTokenWideString  ? c->t_wchar

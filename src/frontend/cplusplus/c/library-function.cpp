@@ -1,6 +1,7 @@
 /* vcc front end: clang's library builtins and standard functions, and implicit declarations of them */
 module;
 
+#include <algorithm>
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
@@ -408,37 +409,27 @@ uint32_t implicit_function_declare(Context *c, uint32_t id, uint32_t loc)
 /* clang's library functions with their header (frontend/cplusplus/c/libfuncs.h) and the
    other names standard headers declare (frontend/cplusplus/c/libnames.h, by hand) */
 
-#define CC_LIBRARY_BSEARCH(tab, n, nl, out)                                    \
-    do {                                                                       \
-        size_t lo_ = 0, hi_ = std::size(tab);                                  \
-        (out) = NULL;                                                          \
-        while (lo_ < hi_) {                                                    \
-            size_t m_ = (lo_ + hi_) / 2;                                       \
-            int r_ = strncmp((tab)[m_].name, (n), (nl));                       \
-            if (r_ == 0 && (tab)[m_].name[nl])                                 \
-                r_ = 1;                                                        \
-            if (r_ == 0) {                                                     \
-                (out) = &(tab)[m_];                                            \
-                break;                                                         \
-            }                                                                  \
-            if (r_ < 0)                                                        \
-                lo_ = m_ + 1;                                                  \
-            else                                                               \
-                hi_ = m_;                                                      \
-        }                                                                      \
-    } while (0)
+template <typename Table>
+static const typename Table::value_type *
+library_entry_find(const Table &table, std::string_view name)
+{
+    const auto at =
+        std::ranges::lower_bound(table, name, {}, &Table::value_type::name);
+    if (at == table.end() || at->name != name)
+        return {};
+    return &*at;
+}
 
 static const struct LibraryFunctionEntry *library_function_find(Context *c,
                                                                 uint32_t id)
 {
-    const struct LibraryFunctionEntry *f = {};
-
     if (c->o->no_builtin ||
         library_builtin_is_disabled(c->o, identifier_string(id),
                                     static_cast<size_t>(identifier_length(id))))
         return {}; /* disabled builtins have no implicit library declaration */
-    CC_LIBRARY_BSEARCH(library_functions, identifier_string(id),
-                       (size_t)identifier_length(id), f);
+    const LibraryFunctionEntry *f = library_entry_find(
+        library_functions,
+        {identifier_string(id), static_cast<size_t>(identifier_length(id))});
     if (f && f->gnu && c->o->strict_std) {
         return {};
     }
@@ -449,12 +440,12 @@ static const struct LibraryFunctionEntry *library_function_find(Context *c,
 const char *library_header(Context *c, uint32_t id)
 {
     const struct LibraryFunctionEntry *f = library_function_find(c, id);
-    const struct LibraryNameEntry *n = {};
 
     if (f)
         return f->hdr;
-    CC_LIBRARY_BSEARCH(library_names, identifier_string(id),
-                       (size_t)identifier_length(id), n);
+    const LibraryNameEntry *n = library_entry_find(
+        library_names,
+        {identifier_string(id), static_cast<size_t>(identifier_length(id))});
     if (n) {
         return n->hdr;
     }

@@ -72,7 +72,7 @@ compile server may come back on `vbuild`.
   -fcxx-dump=WHAT FILE` (`-fcxx-dump=help` lists them), `-fvir-*` for VIR.
 - An optimization on VIR is one file in `vir/pass/` and one row in the pass table.  No
   environment variable selects an optimization; a new option gets a row in
-  `CC_OPTIMIZATIONS` and a line in `doc/OPTIMIZATION.md`.
+  `src/vroom/codegen-options.cpp` and a line in `doc/OPTIMIZATION.md`.
 - The passes in `vir/` may meet a target's instructions but never interpret them; a
   target's own passes are in `arch/<cpu>/vir/`.
 

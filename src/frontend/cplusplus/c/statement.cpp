@@ -54,15 +54,17 @@ static void statement_assignment_condition_warn(Context *c, uint32_t e)
         !(node_at(c, e)->flags & (AstNodeFlagParenthesized |
                                   AstNodeFlagFromMacro | AstNodeFlagError))) {
         uint32_t op = node_at(c, e)->loc;
-        diag::Span r[2] = {node_range(c, node_at(c, e)->a),
-                           node_range(c, node_at(c, e)->b)};
+        std::array<diag::Span, 2> r = {node_range(c, node_at(c, e)->a),
+                                       node_range(c, node_at(c, e)->b)};
         diag::Span all = {.b = r[0].b, .e = r[1].e};
-        diag::Fixit p2[2] = {
-            {.b = all.b, .e = all.b, .s = "(", .app = diag::ApplicabilityMaybe},
-            {.b = all.e,
-             .e = all.e,
-             .s = ")",
-             .app = diag::ApplicabilityMaybe}};
+        std::array<diag::Fixit, 2> p2 = {{{.b = all.b,
+                                           .e = all.b,
+                                           .s = "(",
+                                           .app = diag::ApplicabilityMaybe},
+                                          {.b = all.e,
+                                           .e = all.e,
+                                           .s = ")",
+                                           .app = diag::ApplicabilityMaybe}}};
         diag::Fixit eq = {
             .b = op, .e = op + 1, .s = "==", .app = diag::ApplicabilityMaybe};
 
@@ -70,9 +72,7 @@ static void statement_assignment_condition_warn(Context *c, uint32_t e)
                            common::vspan(&all, 1), {},
                            "using the result of an assignment as a "
                            "condition without parentheses")) {
-            diag::Info d1 = {.what = "note",
-                             .loc = op,
-                             .fx = common::vspan(p2, 2)},
+            diag::Info d1 = {.what = "note", .loc = op, .fx = p2},
                        d2 = {.what = "note",
                              .loc = op,
                              .fx = common::vspan(&eq, 1)};
@@ -129,15 +129,15 @@ static void statement_switch_duplicates_check(Context *c)
             SwitchCaseOrder *prior = later == cur ? high : cur;
 
             if (later->index >= 64) {
-                char b[48];
+                std::array<char, 48> b;
 
-                snprintf(b, sizeof b, "%lld",
+                snprintf(b.data(), sizeof b, "%lld",
                          static_cast<long long>(cur->v.lo));
                 report(c, "error", later->v.loc, {}, {},
                        later->v.lo == later->v.hi && prior->v.lo == prior->v.hi
                            ? "duplicate case value '%s'"
                            : "duplicate case value '%s' in case range",
-                       b);
+                       b.data());
                 report_note(c, prior->v.loc, "previous case defined here");
             }
         }
@@ -153,7 +153,7 @@ static void statement_switch_enum_warn(Context *c, AstQualifiedType et,
     const Tag *t = &c->types.tags[type_at(c, et)->aux];
     std::array<uint32_t, 3> miss{};
     uint32_t nmiss = 0;
-    char b[512];
+    std::array<char, 512> b;
     size_t k = 0;
 
     for (uint32_t i = 0; i < t->nenum; i++) {
@@ -180,20 +180,20 @@ static void statement_switch_enum_warn(Context *c, AstQualifiedType et,
                                                    : ", ";
 
         k += static_cast<size_t>(
-            snprintf(b + k, sizeof(b) - k, "%s'%.*s'", sep,
+            snprintf(b.data() + k, sizeof(b) - k, "%s'%.*s'", sep,
                      identifier_length(c->syms[miss[i]].name),
                      identifier_string(c->syms[miss[i]].name)));
         if (k >= sizeof(b))
             return;
     }
     if (nmiss > 3)
-        snprintf(b + k, sizeof(b) - k, ", and %u more", nmiss - 3);
+        snprintf(b.data() + k, sizeof(b) - k, ", and %u more", nmiss - 3);
     {
         diag::Span r = node_range(c, cnd);
 
         report_warning(c, "switch", true, warning_group_all, r.b, {}, {},
                        "enumeration value%s %s not handled in switch",
-                       nmiss > 1 ? "s" : "", b);
+                       nmiss > 1 ? "s" : "", b.data());
     }
 }
 
@@ -1102,7 +1102,7 @@ static uint32_t labeled_statement_body_parse(Context *c, uint32_t loc)
                    token_peek(c, 1)->kind == lex::LexTokenColon))) {
         IdList items{};
 
-        if (keyword_map != keyword_map_c23)
+        if (keyword_map != keyword_map_c23.data())
             report_warning(
                 c, "c23-extensions", true, {}, dl, {}, {},
                 "label followed by a declaration is a C23 extension");
@@ -1179,7 +1179,7 @@ static uint32_t labeled_statement_head_parse(Context *c)
         statement_case_constant(c, &lo);
         hi = lo;
         if (token_is(c, lex::LexTokenEllipsis)) {
-            static constexpr const char *const g[] = {"pedantic"};
+            static constexpr std::array g = {"pedantic"};
 
             if (!c->o->c2y)
                 report_extension(at_token(c, "..."), "c2y-extensions", g,
@@ -1197,15 +1197,16 @@ static uint32_t labeled_statement_head_parse(Context *c)
                  c->cases.size() - c->case_base < 64 && i < c->cases.size();
                  i++)
                 if (lo <= c->cases[i].hi && c->cases[i].lo <= hi) {
-                    char b[48];
+                    std::array<char, 48> b;
                     I128 d = lo > c->cases[i].lo ? lo : c->cases[i].lo;
 
-                    snprintf(b, sizeof(b), "%lld", static_cast<long long>(d));
+                    snprintf(b.data(), sizeof(b), "%lld",
+                             static_cast<long long>(d));
                     report(c, "error", vloc, {}, {},
                            lo == hi && c->cases[i].lo == c->cases[i].hi
                                ? "duplicate case value '%s'"
                                : "duplicate case value '%s' in case range",
-                           b);
+                           b.data());
                     report_note(c, c->cases[i].loc,
                                 "previous case defined here");
                     break;
@@ -1396,35 +1397,34 @@ uint32_t statement_parse(Context *c)
         if (VSETJMP(r.jb)) { /* an error in the header: on with the body */
             recovery_restore(c, &r, RecoveryPlace::ForHead);
             init = cnd = step = 0;
-            goto for_body;
-        }
-        c->for_head = true;
-        if (token_is_declaration_start(c, tok(c))) {
-            IdList items{};
-
-            id_list_init(c, &items);
-            declaration_parse(c, &items, false);
-            init = statement_new(c, AstNodeKind::Block, loc, 0,
-                                 id_list_freeze(c, &items), items.size());
         } else {
-            uint32_t e = 0;
+            c->for_head = true;
+            if (token_is_declaration_start(c, tok(c))) {
+                IdList items{};
 
-            if (!token_is(c, lex::LexTokenSemicolon))
-                init = statement_new(c, AstNodeKind::Expression, loc,
-                                     e = expr(c), 0, 0);
-            statement_for_semicolon_expect(c, e);
+                id_list_init(c, &items);
+                declaration_parse(c, &items, false);
+                init = statement_new(c, AstNodeKind::Block, loc, 0,
+                                     id_list_freeze(c, &items), items.size());
+            } else {
+                uint32_t e = 0;
+
+                if (!token_is(c, lex::LexTokenSemicolon))
+                    init = statement_new(c, AstNodeKind::Expression, loc,
+                                         e = expr(c), 0, 0);
+                statement_for_semicolon_expect(c, e);
+            }
+            if (!token_is(c, lex::LexTokenSemicolon)) {
+                cnd = conversion_decay(c, expr(c));
+                statement_assignment_condition_warn(c, cnd);
+                cnd = condition_scalar(c, cnd, "for");
+            }
+            statement_for_semicolon_expect(c, cnd);
+            c->for_head = false;
+            if (!token_is(c, lex::LexTokenRightParen))
+                step = expr(c);
+            token_expect_close(c, lex::LexTokenRightParen, open, step);
         }
-        if (!token_is(c, lex::LexTokenSemicolon)) {
-            cnd = conversion_decay(c, expr(c));
-            statement_assignment_condition_warn(c, cnd);
-            cnd = condition_scalar(c, cnd, "for");
-        }
-        statement_for_semicolon_expect(c, cnd);
-        c->for_head = false;
-        if (!token_is(c, lex::LexTokenRightParen))
-            step = expr(c);
-        token_expect_close(c, lex::LexTokenRightParen, open, step);
-    for_body:
         recovery_pop(c, &r);
         c->in_loop++;
         c->cnd++, body = statement_sub_parse(c), c->cnd--;
@@ -1535,7 +1535,7 @@ uint32_t statement_parse(Context *c)
         token_expect_semicolon(c, "after continue statement");
         return statement_new(c, AstNodeKind::Continue, loc, 0, 0, 0);
     case KW_return: {
-        static constexpr const char *const return_group[] = {"return-type"};
+        static constexpr std::array return_group = {"return-type"};
         uint32_t e = 0;
         AstQualifiedType rt = c->fn ? type_at(c, c->syms[c->fn].ty)->base
                                     : type_basic(AstTypeKind::Int);

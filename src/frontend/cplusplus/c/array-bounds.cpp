@@ -37,10 +37,11 @@ array_bounds_art_draw(Context *c, diag::Record *d, const char *nm, int nml,
 {
     bool u = diag::art_style(pp::diagnostics(c->p)) == 2;
     const char *h = u ? "\xe2\x94\x80" : "-", *v = u ? "\xe2\x94\x82" : "|";
-    const char *cn[2][3] = {{u ? "\xe2\x94\x8c" : "+", u ? "\xe2\x94\xac" : "+",
-                             u ? "\xe2\x94\x90" : "+"},
-                            {u ? "\xe2\x94\x94" : "+", u ? "\xe2\x94\xb4" : "+",
-                             u ? "\xe2\x94\x98" : "+"}};
+    const std::array<std::array<const char *, 3>, 2> cn = {
+        {{u ? "\xe2\x94\x8c" : "+", u ? "\xe2\x94\xac" : "+",
+          u ? "\xe2\x94\x90" : "+"},
+         {u ? "\xe2\x94\x94" : "+", u ? "\xe2\x94\xb4" : "+",
+          u ? "\xe2\x94\x98" : "+"}}};
     std::array<long long, 8> cell;
     std::array<bool, 8> dots = {false};
     int nc = 0, w = 5, oob = -1, gap = 0, col = 0, ab = -1, ae = 0, ob = 0,
@@ -103,9 +104,11 @@ array_bounds_art_draw(Context *c, diag::Record *d, const char *nm, int nml,
                 common::buffer_string_append(&a, v);
             } else {
                 if (first)
-                    common::buffer_string_append(&a, cn[row / 2][0]);
+                    common::buffer_string_append(
+                        &a, cn[static_cast<size_t>(row / 2)][0]);
                 array_bounds_art_repeat(&a, h, w);
-                common::buffer_string_append(&a, cn[row / 2][last ? 2 : 1]);
+                common::buffer_string_append(
+                    &a, cn[static_cast<size_t>(row / 2)][last ? 2 : 1]);
             }
             col += w + 1 + first;
             if (k != oob)

@@ -327,42 +327,37 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
     }
 }
 
+/* the bytes a table's count elements take, with room for one written past them */
+template <typename Count, typename T>
+static size_t used_bytes(Count count, const T *)
+{
+    return (static_cast<size_t>(count) + 2) * sizeof(T);
+}
+
 /* the tables back to the thread, zeroed up to what the TU used (+ one element) */
 void translation_unit_free(Context *c)
 {
-#define CC_TRANSLATION_UNIT_USED_BYTES(n, a) (((size_t)(n) + 2) * sizeof(*(a)))
-    port::job_region_release(
-        &regions[0], CC_TRANSLATION_UNIT_USED_BYTES(c->types.nty, c->types.ty));
-    port::job_region_release(
-        &regions[1],
-        CC_TRANSLATION_UNIT_USED_BYTES(c->types.nparams, c->types.params));
-    port::job_region_release(&regions[2], CC_TRANSLATION_UNIT_USED_BYTES(
-                                              c->types.ntag, c->types.tags));
-    port::job_region_release(&regions[3],
-                             CC_TRANSLATION_UNIT_USED_BYTES(c->nsym, c->syms));
-    port::job_region_release(
-        &regions[4], CC_TRANSLATION_UNIT_USED_BYTES(c->nnode, c->nodes));
+    port::job_region_release(&regions[0],
+                             used_bytes(c->types.nty, c->types.ty));
+    port::job_region_release(&regions[1],
+                             used_bytes(c->types.nparams, c->types.params));
+    port::job_region_release(&regions[2],
+                             used_bytes(c->types.ntag, c->types.tags));
+    port::job_region_release(&regions[3], used_bytes(c->nsym, c->syms));
+    port::job_region_release(&regions[4], used_bytes(c->nnode, c->nodes));
     /* cc_id_list_freeze copies 16-byte blocks: up to 3 words past nlist */
-    port::job_region_release(
-        &regions[5], CC_TRANSLATION_UNIT_USED_BYTES(c->nlist + 1, c->lists));
-    port::job_region_release(
-        &regions[6], CC_TRANSLATION_UNIT_USED_BYTES(c->nipool, c->ipool));
-    port::job_region_release(
-        &regions[7], CC_TRANSLATION_UNIT_USED_BYTES(c->nfpool, c->fpool));
-    port::job_region_release(&regions[8],
-                             CC_TRANSLATION_UNIT_USED_BYTES(c->nstr, c->strs));
-    port::job_region_release(
-        &regions[9], CC_TRANSLATION_UNIT_USED_BYTES(c->nlabel, c->labels));
-    port::job_region_release(&regions[10],
-                             CC_TRANSLATION_UNIT_USED_BYTES(c->nattr, c->attr));
-    port::job_region_release(&regions[11],
-                             CC_TRANSLATION_UNIT_USED_BYTES(c->nasm, c->asms));
+    port::job_region_release(&regions[5], used_bytes(c->nlist + 1, c->lists));
+    port::job_region_release(&regions[6], used_bytes(c->nipool, c->ipool));
+    port::job_region_release(&regions[7], used_bytes(c->nfpool, c->fpool));
+    port::job_region_release(&regions[8], used_bytes(c->nstr, c->strs));
+    port::job_region_release(&regions[9], used_bytes(c->nlabel, c->labels));
+    port::job_region_release(&regions[10], used_bytes(c->nattr, c->attr));
+    port::job_region_release(&regions[11], used_bytes(c->nasm, c->asms));
     port::job_region_release(
         &regions[12], VJOB_REGION_SCRATCH); /* a stack: written before read */
-    port::job_region_release(&regions[13], CC_TRANSLATION_UNIT_USED_BYTES(
-                                               c->ntoplevel, c->toplevel));
-    port::job_region_release(
-        &regions[14], CC_TRANSLATION_UNIT_USED_BYTES(c->ntlasm, c->tlasm));
+    port::job_region_release(&regions[13],
+                             used_bytes(c->ntoplevel, c->toplevel));
+    port::job_region_release(&regions[14], used_bytes(c->ntlasm, c->tlasm));
 #if VCC_ASAN
     common::asan_unpoison(c->heap, (size_t)(c->heap_poisoned - c->heap));
 #endif
@@ -371,21 +366,16 @@ void translation_unit_free(Context *c)
     port::job_region_release(&regions[16],
                              (static_cast<size_t>(c->types.nty) + 2) * 8 *
                                  sizeof(*c->ptrc)); /* indexed by qty */
-    port::job_region_release(&regions[17],
-                             CC_TRANSLATION_UNIT_USED_BYTES(
-                                 c->nnode, c->span)); /* indexed by node */
-    port::job_region_release(&regions[18],
-                             CC_TRANSLATION_UNIT_USED_BYTES(c->nlzt, c->lzt));
-    port::job_region_release(&regions[19],
-                             CC_TRANSLATION_UNIT_USED_BYTES(c->nlzf, c->lzf));
+    port::job_region_release(
+        &regions[17], used_bytes(c->nnode, c->span)); /* indexed by node */
+    port::job_region_release(&regions[18], used_bytes(c->nlzt, c->lzt));
+    port::job_region_release(&regions[19], used_bytes(c->nlzf, c->lzf));
     port::job_region_release(&regions[20], static_cast<size_t>(c->nlzs) + 64);
-    port::job_region_release(&regions[21],
-                             CC_TRANSLATION_UNIT_USED_BYTES(
-                                 c->nnode, c->paren)); /* indexed by node */
+    port::job_region_release(
+        &regions[21], used_bytes(c->nnode, c->paren)); /* indexed by node */
     c->cases.release();
     c->pweak.release();
     c->rtq.release();
-#undef CC_TRANSLATION_UNIT_USED_BYTES
     port::job_region_pool_give(&region_pool, regions);
     regions = {};
 }
@@ -431,7 +421,7 @@ static Context *translation_unit_new(pp::Context *p, const Options *o)
 Context *translation_unit_open(pp::Context *p, const Options *o)
 {
     tables_ready();
-    keyword_map = keyword_map_gnu;
+    keyword_map = keyword_map_gnu.data();
     return translation_unit_new(p, o);
 }
 
@@ -446,15 +436,15 @@ int translation_unit_run(pp::Context *p, const Options *o, UnitEmit *emit)
 
     tables_ready();
     if (o->std == 23) {
-        keyword_map = keyword_map_c23;
+        keyword_map = keyword_map_c23.data();
     } else if (o->std == 89 && o->strict_std) {
-        keyword_map = keyword_map_c89;
+        keyword_map = keyword_map_c89.data();
     } else if (o->std == 89) {
-        keyword_map = keyword_map_gnu89;
+        keyword_map = keyword_map_gnu89.data();
     } else if (o->strict_std) {
-        keyword_map = keyword_map_iso;
+        keyword_map = keyword_map_iso.data();
     } else {
-        keyword_map = keyword_map_gnu;
+        keyword_map = keyword_map_gnu.data();
     } /* the TU's keywords (this thread parses it) */
     Context *c = translation_unit_new(p, o);
     if (getenv("VCC_TEST_DELAYED_BUG"))

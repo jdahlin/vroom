@@ -26,7 +26,6 @@ namespace cc
 /* the number of arguments the builtin's node has (the orders included) */
 static int atomic_arguments(BuiltinId id)
 {
-    // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static constexpr auto nargs = common::indexed_table<
         uint8_t, (BuiltinId::AtomicCmpxchg - BuiltinId::AtomicLoadN) + 1>(
         {{BuiltinId::AtomicLoadN - BuiltinId::AtomicLoadN, 2},

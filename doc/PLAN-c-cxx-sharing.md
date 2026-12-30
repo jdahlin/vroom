@@ -25,15 +25,15 @@ measured after it.
 | What | At the move | Status |
 |---|---|---|
 | `cc::` inside `namespace cc` | 16,551 | done |
-| unnamed, unscoped `enum`s to `enum class` or `constexpr` | 43 | to do |
+| unnamed, unscoped `enum`s to `enum class` or `constexpr` | 43 | done but for `replay.cpp` |
 | `malloc`, `free` and the like to the containers of `common/` | 87 | done, and checked |
 | `reinterpret_cast` | 57 | done: gone, or explained, and checked |
-| C arrays to `std::array` | 139 | to do |
-| macros that a function or a constant can replace | 65 | to do |
+| C arrays to `std::array` | 139 | done but for `replay.cpp` |
+| macros that a function or a constant can replace | 65 | done but for `replay.cpp` |
 | `nullptr` (the C++ side has none) | 738 | done, and checked |
 | pointer-and-count and null-terminated arguments of the diagnostics to lists | 90 calls | done |
 | locals declared empty and set later | 470 | done |
-| `goto` | 32 | to do |
+| `goto` | 32 | done but for `replay.cpp` |
 
 No source check leaves `c/` out any more.  What is left is counted in the lint
 baseline, which falls to 0 for `c/` with the last rows.
@@ -82,6 +82,8 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 | Feature queries, four tables (`frontend/pp/feature-answers.h`), and warning groups, two lists (`frontend/diagnostic-groups.h`) | -6,050 | 358.2 to 358.0 (first three rows) | 1,479.1 to 1,478.6 |
 | Literals: the parts of a number and the characters of a literal (`frontend/lex/literal.h`) | +185 | 358.0 to 358.1 | 1,478.6 to 1,479.6 |
 | The move to `frontend/cplusplus/c/` and the one entry point | about 0 | 358.1 to 358.2 (32.6 ms, 32.6 ms) | 1,479.6 to 1,479.5 (113 ms, 114 ms) |
+| Style: typed kinds (four `enum class` steps) | | 358.0 to 358.1 (32.6 ms, 31.9 ms) | 1,479.7 to 1,479.8 (111 ms, 111 ms) |
+| Style: arrays, macros, `goto`, casts | +10 | 358.1 to 358.5 (32.0 ms, 32.0 ms) | 1,479.8 to 1,479.8 (111 ms, 110 ms) |
 
 Of 101 literals, C answered 49 differently from clang before the literal step
 and one after it: no error for `1.0lf`, `'\x'` or `'\777'`, and `0o17`,

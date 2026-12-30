@@ -109,18 +109,16 @@ static uint32_t bit_cast_index_base(Context *c, const Node *index)
                     ast_type_unqualified(type_at(c, x->ty)->base));
             if (!same && !lane)
                 break;
-            n = x->a;
-        } else if (x->op == AstNodeKind::Cast &&
-                   (x->cast_kind() == AstCastKind::ArrayDecay ||
-                    x->cast_kind() == AstCastKind::VectorAddress ||
-                    x->cast_kind() == AstCastKind::Nop))
-            n = x->a;
-        else if (x->op == AstNodeKind::Address &&
-                 (type_is_array(c, node_at(c, x->a)->ty) ||
-                  type_is_vector(c, node_at(c, x->a)->ty)))
-            n = x->a;
-        else
+        } else if (!(x->op == AstNodeKind::Cast &&
+                     (x->cast_kind() == AstCastKind::ArrayDecay ||
+                      x->cast_kind() == AstCastKind::VectorAddress ||
+                      x->cast_kind() == AstCastKind::Nop)) &&
+                   !(x->op == AstNodeKind::Address &&
+                     (type_is_array(c, node_at(c, x->a)->ty) ||
+                      type_is_vector(c, node_at(c, x->a)->ty)))) {
             break;
+        }
+        n = x->a;
     }
     return n;
 }
@@ -771,13 +769,12 @@ static bool bit_cast_value_read(BitCastState *state, Context *c, uint32_t n,
         uint32_t root = n;
         for (unsigned depth = 0; depth < 512; depth++) {
             const Node *x = node_at(c, root);
-            if (x->op == AstNodeKind::Member)
-                root = x->a;
-            else if (x->op == AstNodeKind::Index)
+            if (x->op == AstNodeKind::Index)
                 root = bit_cast_index_base(c, x);
-            else if (x->op == AstNodeKind::Cast &&
-                     (x->cast_kind() == AstCastKind::Nop ||
-                      x->cast_kind() == AstCastKind::ArrayDecay))
+            else if (x->op == AstNodeKind::Member ||
+                     (x->op == AstNodeKind::Cast &&
+                      (x->cast_kind() == AstCastKind::Nop ||
+                       x->cast_kind() == AstCastKind::ArrayDecay)))
                 root = x->a;
             else {
                 if (x->op == AstNodeKind::Variable &&

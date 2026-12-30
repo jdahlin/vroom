@@ -1,7 +1,9 @@
 /* vcc front end: the builtin table (name, id, signature), its name directory and the library-signature decoder. A new builtin's other facts: its id in frontend/cplusplus/c/builtin-ids.h, its typing in builtins-call.cpp or builtins-atomic.cpp, its folding in builtins-fold.cpp, and its code in codegen/walk/expression.cpp */
 module;
 
+#include <algorithm>
 #include <array>
+#include <string_view>
 #include <atomic>
 #include <stddef.h>
 #include <stdint.h>
@@ -406,7 +408,7 @@ static constexpr auto builtin_rows_after_stdc = std::to_array<Builtin>(
       .flags = 0,
       .sig = "s."}});
 
-/* ... and these follow frontend/integer-builtins.h's, with the end */
+/* ... and these follow frontend/integer-builtins.h's */
 static constexpr auto builtin_rows_after_integer = std::to_array<Builtin>(
     {{.name = "__builtin_ffs", .id = BuiltinId::Ffs, .flags = 1, .sig = "ii"},
      {.name = "__builtin_ffsl", .id = BuiltinId::Ffsl, .flags = 1, .sig = "il"},
@@ -1020,33 +1022,55 @@ static constexpr auto builtin_rows_after_integer = std::to_array<Builtin>(
      {.name = "__sync_synchronize",
       .id = BuiltinId::SyncSynchronize,
       .flags = 0,
-      .sig = "s."},
+      .sig = "s."}});
+
 /* the sized forms (clang: the size is the operand's; the generic form checks it) and __sync_swap */
-#define CC_BUILTIN_SYNC_SIZES(n, bi)                                           \
-    {n "_1", bi, 0, "s."}, {n "_2", bi, 0, "s."}, {n "_4", bi, 0, "s."},       \
-        {n "_8", bi, 0, "s."}, {n "_16", bi, 0, "s."}
-     CC_BUILTIN_SYNC_SIZES("__sync_fetch_and_add", BuiltinId::AtomicFetchAdd),
-     CC_BUILTIN_SYNC_SIZES("__sync_fetch_and_sub", BuiltinId::AtomicFetchSub),
-     CC_BUILTIN_SYNC_SIZES("__sync_fetch_and_and", BuiltinId::AtomicFetchAnd),
-     CC_BUILTIN_SYNC_SIZES("__sync_fetch_and_or", BuiltinId::AtomicFetchOr),
-     CC_BUILTIN_SYNC_SIZES("__sync_fetch_and_xor", BuiltinId::AtomicFetchXor),
-     CC_BUILTIN_SYNC_SIZES("__sync_add_and_fetch", BuiltinId::AtomicAddFetch),
-     CC_BUILTIN_SYNC_SIZES("__sync_sub_and_fetch", BuiltinId::AtomicSubFetch),
-     CC_BUILTIN_SYNC_SIZES("__sync_and_and_fetch", BuiltinId::AtomicAndFetch),
-     CC_BUILTIN_SYNC_SIZES("__sync_or_and_fetch", BuiltinId::AtomicOrFetch),
-     CC_BUILTIN_SYNC_SIZES("__sync_xor_and_fetch", BuiltinId::AtomicXorFetch),
-     CC_BUILTIN_SYNC_SIZES("__sync_fetch_and_nand", BuiltinId::AtomicFetchNand),
-     CC_BUILTIN_SYNC_SIZES("__sync_nand_and_fetch", BuiltinId::AtomicNandFetch),
-     CC_BUILTIN_SYNC_SIZES("__sync_lock_test_and_set",
-                           BuiltinId::AtomicExchangeN),
-     CC_BUILTIN_SYNC_SIZES("__sync_val_compare_and_swap",
-                           BuiltinId::SyncValCas),
-     CC_BUILTIN_SYNC_SIZES("__sync_bool_compare_and_swap",
-                           BuiltinId::SyncBoolCas),
-     CC_BUILTIN_SYNC_SIZES("__sync_lock_release", BuiltinId::SyncLockRelease),
-     CC_BUILTIN_SYNC_SIZES("__sync_swap", BuiltinId::AtomicExchangeN),
-#undef CC_BUILTIN_SYNC_SIZES
-     {.name = "__sync_swap",
+struct SyncFamily {
+    std::string_view name;
+    BuiltinId id;
+};
+static constexpr auto sync_families = std::to_array<SyncFamily>({
+    {.name = "__sync_fetch_and_add", .id = BuiltinId::AtomicFetchAdd},
+    {.name = "__sync_fetch_and_sub", .id = BuiltinId::AtomicFetchSub},
+    {.name = "__sync_fetch_and_and", .id = BuiltinId::AtomicFetchAnd},
+    {.name = "__sync_fetch_and_or", .id = BuiltinId::AtomicFetchOr},
+    {.name = "__sync_fetch_and_xor", .id = BuiltinId::AtomicFetchXor},
+    {.name = "__sync_add_and_fetch", .id = BuiltinId::AtomicAddFetch},
+    {.name = "__sync_sub_and_fetch", .id = BuiltinId::AtomicSubFetch},
+    {.name = "__sync_and_and_fetch", .id = BuiltinId::AtomicAndFetch},
+    {.name = "__sync_or_and_fetch", .id = BuiltinId::AtomicOrFetch},
+    {.name = "__sync_xor_and_fetch", .id = BuiltinId::AtomicXorFetch},
+    {.name = "__sync_fetch_and_nand", .id = BuiltinId::AtomicFetchNand},
+    {.name = "__sync_nand_and_fetch", .id = BuiltinId::AtomicNandFetch},
+    {.name = "__sync_lock_test_and_set", .id = BuiltinId::AtomicExchangeN},
+    {.name = "__sync_val_compare_and_swap", .id = BuiltinId::SyncValCas},
+    {.name = "__sync_bool_compare_and_swap", .id = BuiltinId::SyncBoolCas},
+    {.name = "__sync_lock_release", .id = BuiltinId::SyncLockRelease},
+    {.name = "__sync_swap", .id = BuiltinId::AtomicExchangeN},
+});
+static constexpr std::array<std::string_view, 5> sync_sizes = {"_1", "_2", "_4",
+                                                               "_8", "_16"};
+static constexpr size_t sync_sized_count =
+    sync_families.size() * sync_sizes.size();
+using SyncNames = std::array<std::array<char, 40>, sync_sized_count>;
+
+static consteval SyncNames sync_names_make()
+{
+    SyncNames names = {};
+    size_t n = 0;
+
+    for (const SyncFamily &family : sync_families)
+        for (const std::string_view size : sync_sizes) {
+            const auto end = std::ranges::copy(family.name, names[n++].begin());
+            std::ranges::copy(size, end.out);
+        }
+    return names;
+}
+static constexpr SyncNames sync_names = sync_names_make();
+
+/* ... and these follow the sized forms */
+static constexpr auto builtin_rows_after_sync = std::to_array<Builtin>(
+    {{.name = "__sync_swap",
       .id = BuiltinId::AtomicExchangeN,
       .flags = 0,
       .sig = "s."},
@@ -1516,7 +1540,8 @@ using BuiltinTable = std::array<
     stencil_first + stencil_count + builtin_rows_after_stencils.size() +
         builtin_stdc_count() + builtin_rows_after_stdc.size() +
         frontend::integer_builtins.size() + frontend::wasm_builtins.size() +
-        builtin_rows_after_integer.size()>;
+        builtin_rows_after_integer.size() + sync_sized_count +
+        builtin_rows_after_sync.size()>;
 
 static constexpr BuiltinTable builtin_table_make()
 {
@@ -1564,6 +1589,13 @@ static constexpr BuiltinTable builtin_table_make()
                       .flags = 0,
                       .sig = row.signature};
     for (const Builtin &row : builtin_rows_after_integer)
+        table[n++] = row;
+    for (size_t i = 0; i < sync_sized_count; i++)
+        table[n++] = {.name = sync_names[i].data(),
+                      .id = sync_families[i / sync_sizes.size()].id,
+                      .flags = 0,
+                      .sig = "s."};
+    for (const Builtin &row : builtin_rows_after_sync)
         table[n++] = row;
     return table;
 }
@@ -1920,14 +1952,14 @@ const Builtin *builtin_lookup(uint32_t id)
 /* Search only when a call failed the normal builtin and library lookup. */
 bool builtin_stub_known(Context *c, uint32_t id)
 {
-    static constexpr char prefix[] = "__builtin_";
+    static constexpr std::string_view prefix = "__builtin_";
     const char *name = identifier_string(id);
     auto length = static_cast<size_t>(identifier_length(id));
-    size_t skip = sizeof prefix - 1;
+    size_t skip = prefix.size();
     unsigned target = target_is_x86_64(c)                 ? 2u
                       : pp::target_is_arm64(c->o->target) ? 1u
                                                           : 0u;
-    if (!target || length <= skip || memcmp(name, prefix, skip))
+    if (!target || length <= skip || memcmp(name, prefix.data(), skip))
         return false;
     name += skip;
     length -= skip;

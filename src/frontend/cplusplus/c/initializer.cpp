@@ -752,12 +752,11 @@ static uint64_t initializer_list_designation(Context *c, InitializerList *l,
     id_list_init(c, &cursor);
     uint64_t pos = initializer_list_designation_path(c, l, st, &cursor);
     if (cursor.size() > 1) {
-        InitializerList *small[16],
-            **parents = static_cast<InitializerList **>(
-                cursor.size() <= 16
-                    ? small
-                    : heap_allocate(c,
-                                    cursor.size() * sizeof(InitializerList *)));
+        std::array<InitializerList *, 16> small;
+        auto **parents = static_cast<InitializerList **>(
+            cursor.size() <= 16
+                ? small.data()
+                : heap_allocate(c, cursor.size() * sizeof(InitializerList *)));
         parents[0] = l;
         for (uint32_t i = 1; i < cursor.size(); i++)
             parents[i] =

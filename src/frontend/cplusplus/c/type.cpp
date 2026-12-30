@@ -14,7 +14,6 @@ extern "C++" {
 namespace cc
 {
 
-// NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 extern constexpr common::IndexedTable<BasicTypeLayout, AstBasicTypeCount>
     basic_types = common::indexed_table<BasicTypeLayout, AstBasicTypeCount>(
         {{AstTypeKind::Void, {.size = 1, .align = 1}},

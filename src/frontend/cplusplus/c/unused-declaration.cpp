@@ -2,6 +2,7 @@
 module;
 
 #include <stdint.h>
+#include <array>
 #include "common/literal.h"
 
 module cc;
@@ -31,7 +32,7 @@ static uint32_t report_hard_error_count(Context *c)
    ActOnPopScope, in declaration order) */
 void unused_variables_report(Context *c, uint32_t m)
 {
-    static constexpr const char *const g[] = {"unused", "all", "most"};
+    static constexpr std::array g = {"unused", "all", "most"};
 
     for (uint32_t i = m; i < c->nsstack; i++) {
         Sym *y = &c->syms[c->sstack[i]];
@@ -53,8 +54,8 @@ void unused_variables_report(Context *c, uint32_t m)
                     .macro_token = {
                         identifier_string(y->name),
                         static_cast<uint32_t>(identifier_length(y->name))}};
-                static constexpr const char *const gb[] = {
-                    "unused-but-set", "unused", "all", "most"};
+                static constexpr std::array gb = {"unused-but-set", "unused",
+                                                  "all", "most"};
 
                 diag::warning_report(
                     pp::diagnostics(c->p), "unused-but-set-variable", false, gb,
@@ -84,9 +85,9 @@ void unused_variables_report(Context *c, uint32_t m)
    of the main file never named, at its definition (clang's end of TU) */
 void unused_statics_report(Context *c)
 {
-    static constexpr const char *const g[] = {"unused", "all", "most"};
-    static constexpr const char *const gc[] = {"unused-variable", "unused",
-                                               "all", "most"};
+    static constexpr std::array g = {"unused", "all", "most"};
+    static constexpr std::array gc = {"unused-variable", "unused", "all",
+                                      "most"};
 
     if (report_hard_error_count(c))
         return;
@@ -150,8 +151,8 @@ void unused_statics_report(Context *c)
                 k = (ast_type_qualifiers(t) & AstQualifierConst) != 0;
             }
             if (ref) { /* named only where it is not evaluated (sizeof, typeof) */
-                static constexpr const char *const gu[] = {
-                    "unused-function", "unused", "all", "most"};
+                static constexpr std::array gu = {"unused-function", "unused",
+                                                  "all", "most"};
 
                 diag::warning_report(
                     pp::diagnostics(c->p), "unneeded-internal-declaration",
@@ -178,8 +179,8 @@ void unused_statics_report(Context *c)
 /* -Wunused-local-typedef: a block-scope typedef never named (clang: at the end of the TU) */
 void unused_typedefs_report(Context *c)
 {
-    static constexpr const char *const g[] = {"unused-local-typedefs", "unused",
-                                              "all", "most"};
+    static constexpr std::array g = {"unused-local-typedefs", "unused", "all",
+                                     "most"};
 
     if (c->errors || pp::error_count(c->p))
         return;

@@ -24,15 +24,13 @@ static int builtin_classify_type(Context *c, AstQualifiedType t)
     case AstTypeKind::Enum:
         return 3;
     case AstTypeKind::Pointer:
+    case AstTypeKind::Array:
+    case AstTypeKind::Function:
         return 5;
     case AstTypeKind::Struct:
         return 12;
     case AstTypeKind::Union:
         return 13;
-    case AstTypeKind::Array:
-        return 5;
-    case AstTypeKind::Function:
-        return 5;
     default:
         if (type_is_float(c, t))
             return 8;

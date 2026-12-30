@@ -462,7 +462,9 @@ declaration_specifiers_is_valid_after_tag(Context *c)
         const pp::Ptok *n = token_peek(c, 1);
         int k = n->kind == lex::LexTokenIdentifier ? token_keyword(n) : 0;
 
-        return !(k && (keyword_class[k] & CcKeywordClassStartsType) &&
+        return !(k &&
+                 (keyword_class[static_cast<size_t>(k)] &
+                  CcKeywordClassStartsType) &&
                  !(k == KW_const || k == KW___const__ || k == KW___const ||
                    k == KW_volatile || k == KW___volatile__ ||
                    k == KW___volatile || k == KW_restrict ||
@@ -560,8 +562,8 @@ declaration_specifiers_clash_report(Context *c, const DeclarationSpecifiers *ds,
 
 /* clang's ParseImplicitInt: "static in f(void)", "const unsigne long *p": after
    specifiers without a type, an unknown name where only a type fits is an unknown
-   type name.  0: not one; CC_DECLARATION_SPECIFIERS_KEYWORD_ONLY: a keyword typo, rewritten; else the type */
-#define CC_DECLARATION_SPECIFIERS_KEYWORD_ONLY ((cc::AstQualifiedType)~0u)
+   type name.  0: not one; specifiers_keyword_only: a keyword typo, rewritten; else the type */
+static constexpr AstQualifiedType specifiers_keyword_only = ~0u;
 static VNOINLINE VCOLD AstQualifiedType
 declaration_specifiers_implicit_int_name(Context *c, DeclarationSpecifiers *ds)
 {
@@ -575,7 +577,7 @@ declaration_specifiers_implicit_int_name(Context *c, DeclarationSpecifiers *ds)
                           CcTypoKeywordsType, &kwc);
     if (kwc) {
         t->id = kwc; /* on as the keyword */
-        return CC_DECLARATION_SPECIFIERS_KEYWORD_ONLY;
+        return specifiers_keyword_only;
     }
     next(c);
     ds->invalid = !s;
@@ -628,8 +630,8 @@ bool declaration_specifiers_parse(Context *c, DeclarationSpecifiers *ds,
         ds->at = c->pend;
         c->has_pend = false;
     }
-again:
-    for (;;) {
+    bool more = true;
+    while (more) {
         pp::Ptok *t = tok(c);
         int kw = token_keyword(t);
 
@@ -661,7 +663,18 @@ again:
                 next(c);
                 continue;
             }
-            break;
+            /* any: also a base, width, sign, _Complex or named type */
+            if (any || t->kind != lex::LexTokenIdentifier ||
+                (!q && !atomic && ds->sc == AstStorageClass::None &&
+                 !ds->inline_ && !ds->noreturn && !ds->thread)) [[likely]]
+                break;
+            const AstQualifiedType it =
+                declaration_specifiers_implicit_int_name(c, ds);
+            if (!it)
+                break;
+            if (it != specifiers_keyword_only)
+                named = it, have_named = any = true;
+            continue;
         }
         switch (kw) {
         case KW_typedef:
@@ -850,7 +863,8 @@ again:
                     declaration_specifiers_clash_report(c, ds, 0);
                     continue;
                 }
-                goto done;
+                more = false;
+                continue;
             }
             if ((base || (kw == KW_short && nlong)) &&
                 declaration_specifiers_base_clash(
@@ -878,7 +892,8 @@ again:
                     declaration_specifiers_tag_width_report(c, ds, kw);
                     continue;
                 }
-                goto done;
+                more = false;
+                continue;
             }
             if (base && declaration_specifiers_late_width_sign(
                             c, base, nlong, true, t->loc, ds)) [[unlikely]]
@@ -895,7 +910,8 @@ again:
                     declaration_specifiers_tag_width_report(c, ds, kw);
                     continue;
                 }
-                goto done;
+                more = false;
+                continue;
             }
             if (base && declaration_specifiers_late_width_sign(
                             c, base, nlong, false, t->loc, ds)) [[unlikely]]
@@ -910,7 +926,8 @@ again:
                     declaration_specifiers_tag_width_report(c, ds, kw);
                     continue;
                 }
-                goto done;
+                more = false;
+                continue;
             }
             if (base && declaration_specifiers_late_width_sign(
                             c, base, nlong, false, t->loc, ds)) [[unlikely]]
@@ -944,8 +961,10 @@ again:
                 declaration_specifiers_clash_report(c, ds, base);
                 continue;
             }
-            if (have_named || base)
-                goto done;
+            if (have_named || base) {
+                more = false;
+                continue;
+            }
             if (sgn | nlong) [[unlikely]] {
                 declaration_specifiers_width_sign_report(c, sgn, nlong, kw, ds);
                 sgn = nlong = 0;
@@ -1045,8 +1064,10 @@ again:
         case KW___typeof__:
         case KW___typeof:
         case KW___typeof_unqual__:
-            if (have_named || base)
-                goto done;
+            if (have_named || base) {
+                more = false;
+                continue;
+            }
             if (kw == KW_typeof &&
                 c->o->std != 23) /* (clang -pedantic: the GNU spelling) */
                 report_extension(
@@ -1058,22 +1079,10 @@ again:
             any = true;
             continue;
         default:
-            goto done;
+            more = false;
+            continue;
         }
         next(c);
-    }
-done:
-    /* any: also a base, width, sign, _Complex or named type */
-    if (!any && token_is(c, lex::LexTokenIdentifier) &&
-        (q || atomic || ds->sc != AstStorageClass::None || ds->inline_ ||
-         ds->noreturn || ds->thread)) [[unlikely]] {
-        AstQualifiedType it = declaration_specifiers_implicit_int_name(c, ds);
-
-        if (it) {
-            if (it != CC_DECLARATION_SPECIFIERS_KEYWORD_ONLY)
-                named = it, have_named = any = true;
-            goto again;
-        }
     }
     ds->has_type = any;
     if (!any && !q && !atomic && ds->sc == AstStorageClass::None && !c23auto &&

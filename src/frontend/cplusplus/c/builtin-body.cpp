@@ -57,62 +57,60 @@ struct BodyBinding {
 };
 
 /* x + y + carry-in; the carry out is that of either addition (clang's two uadd.with.overflow) */
-#define BODY_ADDC                                                              \
-    "({ __T __r = (__T)(__x + __y); __T __s = (__T)(__r + __ci); "             \
-    "*__co = (__T)((__r < __x) | (__s < __r)); __s; })"
-#define BODY_SUBC                                                              \
-    "({ __T __r = (__T)(__x - __y); __T __s = (__T)(__r - __ci); "             \
-    "*__co = (__T)((__x < __y) | (__r < __ci)); __s; })"
-/* (a -Wfloat-equal, if vcc gets one, must stay quiet for the text of a body) */
-#define BODY_ISZERO "__x == 0"
-#define BODY_COUNT_ONES "(unsigned)__builtin_popcountg(__x)"
-#define BODY_TRAILING_ZEROS "(unsigned)__builtin_ctzg(__x, __N)"
-#define BODY_ISSUBNORMAL                                                       \
-    "__x != 0 && __builtin_isfinite(__x) && !__builtin_isnormal(__x)"
-
-#define ADDC(name)                                                             \
-    {name, "TTTP", "__x __y __ci __co", BODY_ADDC, BodyTypeSource::Result,     \
-     true, true}
-#define SUBC(name)                                                             \
-    {name, "TTTP", "__x __y __ci __co", BODY_SUBC, BodyTypeSource::Result,     \
-     true, true}
+static constexpr const char *body_addc =
+    "({ __T __r = (__T)(__x + __y); __T __s = (__T)(__r + __ci); "
+    "*__co = (__T)((__r < __x) | (__s < __r)); __s; })";
+static constexpr const char *body_subc =
+    "({ __T __r = (__T)(__x - __y); __T __s = (__T)(__r - __ci); "
+    "*__co = (__T)((__x < __y) | (__r < __ci)); __s; })";
+static constexpr BodyBinding body_carry(const char *spelling, const char *text)
+{
+    return {.spelling = spelling,
+            .params = "TTTP",
+            .names = "__x __y __ci __co",
+            .text = text,
+            .type = BodyTypeSource::Result,
+            .stores = true,
+            .a64_native = true};
+}
 
 static const auto body_bindings = std::to_array<const BodyBinding>({
-    ADDC("__builtin_addcb"),
-    ADDC("__builtin_addcs"),
-    ADDC("__builtin_addc"),
-    ADDC("__builtin_addcl"),
-    ADDC("__builtin_addcll"),
-    SUBC("__builtin_subcb"),
-    SUBC("__builtin_subcs"),
-    SUBC("__builtin_subc"),
-    SUBC("__builtin_subcl"),
-    SUBC("__builtin_subcll"),
+    body_carry("__builtin_addcb", body_addc),
+    body_carry("__builtin_addcs", body_addc),
+    body_carry("__builtin_addc", body_addc),
+    body_carry("__builtin_addcl", body_addc),
+    body_carry("__builtin_addcll", body_addc),
+    body_carry("__builtin_subcb", body_subc),
+    body_carry("__builtin_subcs", body_subc),
+    body_carry("__builtin_subc", body_subc),
+    body_carry("__builtin_subcl", body_subc),
+    body_carry("__builtin_subcll", body_subc),
+    /* (a -Wfloat-equal, if vcc gets one, must stay quiet for the text of a body) */
     {.spelling = "__builtin_iszero",
      .params = "F",
      .names = "__x",
-     .text = BODY_ISZERO,
+     .text = "__x == 0",
      .type = BodyTypeSource::Argument,
      .stores = false,
      .a64_native = false},
     {.spelling = "__builtin_stdc_count_ones",
      .params = "U",
      .names = "__x",
-     .text = BODY_COUNT_ONES,
+     .text = "(unsigned)__builtin_popcountg(__x)",
      .type = BodyTypeSource::Argument,
      .stores = false,
      .a64_native = false},
     {.spelling = "__builtin_stdc_trailing_zeros",
      .params = "U",
      .names = "__x",
-     .text = BODY_TRAILING_ZEROS,
+     .text = "(unsigned)__builtin_ctzg(__x, __N)",
      .type = BodyTypeSource::Argument,
      .stores = false,
      .a64_native = false},
     {.spelling = "__builtin_issubnormal",
      .params = "F",
      .names = "__x",
-     .text = BODY_ISSUBNORMAL,
+     .text = "__x != 0 && __builtin_isfinite(__x) && !__builtin_isnormal(__x)",
      .type = BodyTypeSource::Argument,
      .stores = false,
      .a64_native = false},
@@ -388,8 +386,6 @@ struct X86HeaderBody {
     uint8_t params;   /* 0 or 1 */
 };
 
-#define X86_ASM(text) "({ __asm__ __volatile__(\"" text "\" ::: \"memory\"); })"
-
 static const auto x86_header_bodies = std::to_array<const X86HeaderBody>({
     {.name = "__rdtsc",
      .text =
@@ -423,15 +419,15 @@ static const auto x86_header_bodies = std::to_array<const X86HeaderBody>({
      .result = 'u',
      .params = 0},
     {.name = "_mm_lfence",
-     .text = X86_ASM("lfence"),
+     .text = R"(({ __asm__ __volatile__("lfence" ::: "memory"); }))",
      .result = 'v',
      .params = 0},
     {.name = "_mm_mfence",
-     .text = X86_ASM("mfence"),
+     .text = R"(({ __asm__ __volatile__("mfence" ::: "memory"); }))",
      .result = 'v',
      .params = 0},
     {.name = "__builtin_ia32_pause",
-     .text = X86_ASM("pause"),
+     .text = R"(({ __asm__ __volatile__("pause" ::: "memory"); }))",
      .result = 'v',
      .params = 0},
     {.name = "__builtin_ia32_clflush",
@@ -445,18 +441,19 @@ static const auto x86_header_bodies = std::to_array<const X86HeaderBody>({
          "\"=d\"(__d)); ((unsigned long long)__d << 32) | __a; })",
      .result = 'W',
      .params = 0},
-    {.name = "_mm_pause", .text = X86_ASM("pause"), .result = 'v', .params = 0},
+    {.name = "_mm_pause",
+     .text = R"(({ __asm__ __volatile__("pause" ::: "memory"); }))",
+     .result = 'v',
+     .params = 0},
     {.name = "_mm_setcsr",
      .text = R"(({ __asm__ __volatile__("ldmxcsr %0" :: "m"(__x)); }))",
      .result = 'v',
      .params = 1},
     {.name = "_mm_sfence",
-     .text = X86_ASM("sfence"),
+     .text = R"(({ __asm__ __volatile__("sfence" ::: "memory"); }))",
      .result = 'v',
      .params = 0},
 });
-
-#undef X86_ASM
 
 int x86_header_body_params(const char *name, size_t length)
 {
@@ -532,7 +529,7 @@ uint32_t x86_pcmpstr_body_build(Context *c, unsigned kind, unsigned imm,
     const char *letter = "i";
     const char *lengths = "";
     std::array<uint32_t, 4> pre = {0, 0, 0, 0};
-    uint32_t bound[4] = {args[0], 0, args[1], 0};
+    std::array<uint32_t, 4> bound = {args[0], 0, args[1], 0};
 
     if (kind & 8) {
         letter = "e";
@@ -540,20 +537,20 @@ uint32_t x86_pcmpstr_body_build(Context *c, unsigned kind, unsigned imm,
         for (unsigned i = 0; i < 4; i++)
             bound[i] = args[i];
     }
-    char text[512];
+    std::array<char, 512> text;
     if (what == 0) {
-        snprintf(text, sizeof text,
+        snprintf(text.data(), sizeof text,
                  "({ int __r; __asm__(\"pcmp%sstri $%u, %%2, %%1\" : "
                  "\"=c\"(__r) : \"x\"(__a), \"x\"(__b)%s : \"cc\"); __r; })",
                  letter, imm, lengths);
     } else if (what == 1) {
-        snprintf(text, sizeof text,
+        snprintf(text.data(), sizeof text,
                  "({ __typeof__(__a) __r; __asm__(\"pcmp%sstrm $%u, %%2, "
                  "%%1\\n\\tmovdqa %%%%xmm0, %%0\" : \"=x\"(__r) : \"x\"(__a), "
                  "\"x\"(__b)%s : \"xmm0\", \"cc\"); __r; })",
                  letter, imm, lengths);
     } else {
-        snprintf(text, sizeof text,
+        snprintf(text.data(), sizeof text,
                  "({ unsigned char __r; __asm__(\"pcmp%sstri $%u, %%2, "
                  "%%1\\n\\t%s %%0\" : \"=q\"(__r) : \"x\"(__a), \"x\"(__b)%s "
                  ": \"ecx\", \"cc\"); (int)__r; })",
@@ -571,7 +568,7 @@ uint32_t x86_pcmpstr_body_build(Context *c, unsigned kind, unsigned imm,
         c->syms[s].body = value;
         symbol_bind(c, s);
     }
-    uint32_t e = body_parse(c, text, loc);
+    uint32_t e = body_parse(c, text.data(), loc);
     scope_close_prototype(c);
     if (!node_is_error(c, e))
         e = conversion_apply(c, node_rvalue(c, e), result);
@@ -760,12 +757,12 @@ uint32_t arm_rsr_body_build(Context *c, uint32_t arg, AstQualifiedType result,
         report_error(c, loc, "invalid special register for builtin");
         return node_error_new(c, loc);
     }
-    char text[160];
-    snprintf(text, sizeof text,
+    std::array<char, 160> text;
+    snprintf(text.data(), sizeof text,
              "({ unsigned long long __r; __asm__ __volatile__(\"mrs %%0, %s\" "
              ": \"=r\"(__r)); __r; })",
              name->s);
-    uint32_t e = body_parse(c, text, loc);
+    uint32_t e = body_parse(c, text.data(), loc);
     if (!node_is_error(c, e))
         e = conversion_apply(c, node_rvalue(c, e), result);
     return e;

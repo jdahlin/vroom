@@ -26,8 +26,7 @@ static inline void pointer_void_arithmetic_check(Context *c,
                                                  AstQualifiedType pt,
                                                  uint32_t loc, bool two)
 {
-    static constexpr const char *const g[] = {"pointer-arith", "gnu",
-                                              "pedantic"};
+    static constexpr std::array g = {"pointer-arith", "gnu", "pedantic"};
 
     if (type_kind(c, type_at(c, pt)->base) == AstTypeKind::SveBuiltin)
         [[unlikely]] {
@@ -488,9 +487,8 @@ uint32_t conditional_build(Context *c, uint32_t cond, uint32_t a, uint32_t b,
         else if (expression_is_null_pointer_constant(c, ra) &&
                  !expression_is_null_pointer_constant(c, rb))
             t = bt;
-        else if (type_is_void(c, pa) || type_is_void(c, pb))
-            t = type_pointer(c, ast_qualified_type(AstTypeKind::Void, q));
-        else if (type_is_compatible(c, pa, pb))
+        else if (!type_is_void(c, pa) && !type_is_void(c, pb) &&
+                 type_is_compatible(c, pa, pb))
             t = type_pointer(
                 c, ast_qualified_type(ast_type_index(type_composite(c, pa, pb)),
                                       q));
@@ -1187,8 +1185,8 @@ uint32_t parenthesized_parse(Context *c, uint32_t loc)
     uint32_t n = 0;
 
     if (token_is(c, lex::LexTokenLeftBrace)) {
-        static constexpr const char *const g[] = {"gnu-statement-expression",
-                                                  "gnu", "pedantic"};
+        static constexpr std::array g = {"gnu-statement-expression", "gnu",
+                                         "pedantic"};
         bool mac = tok(c)->flags & pp::PpTokenFlagFromMacro;
 
         if (c->in_body) [[unlikely]] {

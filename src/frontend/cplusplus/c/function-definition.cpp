@@ -88,7 +88,7 @@ void function_definition_parse(Context *c, uint32_t s, const Declarator *d)
             y->flags |= AstSymbolFlagInvalid;
         }
         if (!y->name) { /* C23: unnamed parameters in definitions */
-            if (keyword_map != keyword_map_c23 &&
+            if (keyword_map != keyword_map_c23.data() &&
                 type_kind(c, y->ty) != AstTypeKind::Void)
                 report_warning(c, "c23-extensions", true, {}, y->loc, {}, {},
                                "omitting the parameter name in a function "

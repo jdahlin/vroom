@@ -54,10 +54,13 @@ const char *type_integer_name(AstTypeKind k)
 
 /* C spelling of a type for the checks (*ok = false if it cannot be named) */
 /* a type spelling: 4096 bytes on the stack; a longer one fails the job */
-#define SPELLING(name)                                                         \
-    char name##_bytes[4096];                                                   \
-    common::Buffer name{};                                                     \
-    common::buffer_fixed(&name, name##_bytes, sizeof(name##_bytes))
+using SpellingBytes = std::array<char, 4096>;
+static common::Buffer spelling_buffer(SpellingBytes &bytes)
+{
+    common::Buffer b{};
+    common::buffer_fixed(&b, bytes.data(), bytes.size());
+    return b;
+}
 
 static void type_qualifiers_spell(common::Buffer *b, int q)
 {
@@ -74,7 +77,8 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
                 common::Buffer *out, bool *ok)
 {
     const Ctype *x = type_at(c, t);
-    SPELLING(b);
+    SpellingBytes b_bytes;
+    common::Buffer b = spelling_buffer(b_bytes);
 
     if (port::
             stack_guard_low()) /* int ******...*x spells one pointer per frame */
@@ -103,7 +107,8 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
         common::buffer_append(out, b.p, b.n);
         return;
     case AstTypeKind::Pointer: {
-        SPELLING(in);
+        SpellingBytes in_bytes;
+        common::Buffer in = spelling_buffer(in_bytes);
         const Ctype *bt = type_at(c, x->base);
         /* __builtin_va_list * (x86-64: an array spelled by its typedef) */
         bool wrap =
@@ -130,7 +135,8 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
         return;
     }
     case AstTypeKind::Array: {
-        SPELLING(in);
+        SpellingBytes in_bytes;
+        common::Buffer in = spelling_buffer(in_bytes);
         std::array<char, 32> n;
 
         common::buffer_string_append(&in, inner);
@@ -149,7 +155,8 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
         return;
     }
     case AstTypeKind::Function: {
-        SPELLING(in);
+        SpellingBytes in_bytes;
+        common::Buffer in = spelling_buffer(in_bytes);
 
         common::buffer_string_append(&in, inner);
         common::buffer_string_append(&in, "(");
@@ -158,7 +165,8 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
             common::buffer_string_append(&in, "void");
         } else {
             for (uint32_t i = 0; i < x->n; i++) {
-                SPELLING(p);
+                SpellingBytes p_bytes;
+                common::Buffer p = spelling_buffer(p_bytes);
 
                 if (i)
                     common::buffer_string_append(&in, ", ");
@@ -180,7 +188,8 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
     }
     case AstTypeKind::Vector: {
         /* clang without the typedef: __attribute__((__vector_size__(4 * sizeof(int)))) int */
-        SPELLING(el);
+        SpellingBytes el_bytes;
+        common::Buffer el = spelling_buffer(el_bytes);
         std::array<char, 96> n;
         uint32_t td = 0;
 

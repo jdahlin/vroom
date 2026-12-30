@@ -31,8 +31,8 @@ namespace cc
 
 struct LintModule {
     const char *dir; /* after src/, with the trailing slash */
-    const char *prefix
-        [3]; /* any of these (NULL ends); "v" is the common/ rule: v + facility + _ */
+    std::array<const char *, 3>
+        prefix; /* any of these (NULL ends); "v" is the common/ rule: v + facility + _ */
 };
 
 /* longest directory first within one parent (codegen/walk/ before codegen/) */
@@ -83,8 +83,8 @@ static bool lint_name_ok(const LintModule *m, const char *name, uint32_t len)
     if ((len == 4 && !memcmp(name, "main", 4)) ||
         (len >= 2 && name[0] == '_' && name[1] == '_'))
         return true;
-    for (int k = 0; k < 3 && m->prefix[k]; k++) {
-        size_t n = strlen(m->prefix[k]);
+    for (int k = 0; k < 3 && m->prefix[static_cast<size_t>(k)]; k++) {
+        size_t n = strlen(m->prefix[static_cast<size_t>(k)]);
 
         if (n == 1) { /* v + facility + _ */
             const char *u{};
@@ -93,7 +93,8 @@ static bool lint_name_ok(const LintModule *m, const char *name, uint32_t len)
 
             if (name[0] == 'v' && u && u > name + 1)
                 return true;
-        } else if (len > n && !memcmp(name, m->prefix[k], n))
+        } else if (len > n &&
+                   !memcmp(name, m->prefix[static_cast<size_t>(k)], n))
             return true;
     }
     return false;
@@ -101,7 +102,7 @@ static bool lint_name_ok(const LintModule *m, const char *name, uint32_t len)
 
 void lint_naming_report(Context *c)
 {
-    static constexpr const char *const g[] = {"vcc-lint"};
+    static constexpr std::array g = {"vcc-lint"};
 
     for (uint32_t i = 1; i < c->nsym; i++) {
         const Sym *y = &c->syms[i];
@@ -138,23 +139,26 @@ void lint_naming_report(Context *c)
                             .loc = at,
                             .r = common::vspan(&r, 1),
                             .macro_token = {name, nlen}};
-            char want[64] = "";
+            std::array<char, 64> want = {};
 
-            for (int k = 0; k < 3 && m->prefix[k]; k++)
-                snprintf(want + strlen(want), sizeof want - strlen(want),
-                         "%s%s", k ? "' or '" : "",
-                         m->prefix[k][1] ? m->prefix[k] : "v<facility>_");
+            for (int k = 0; k < 3 && m->prefix[static_cast<size_t>(k)]; k++)
+                snprintf(want.data() + strlen(want.data()),
+                         sizeof want - strlen(want.data()), "%s%s",
+                         k ? "' or '" : "",
+                         m->prefix[static_cast<size_t>(k)][1]
+                             ? m->prefix[static_cast<size_t>(k)]
+                             : "v<facility>_");
             if (fn)
                 diag::warning_report(
                     pp::diagnostics(c->p), "vcc-lint-naming", true, g, &d,
                     "function '%.*s' should be named '%s...' (module src/%s)",
-                    static_cast<int>(nlen), name, want, m->dir);
+                    static_cast<int>(nlen), name, want.data(), m->dir);
             else
                 diag::warning_report(
                     pp::diagnostics(c->p), "vcc-lint-naming", true, g, &d,
                     "global variable '%.*s' should be named "
                     "'%s...' (module src/%s)",
-                    static_cast<int>(nlen), name, want, m->dir);
+                    static_cast<int>(nlen), name, want.data(), m->dir);
         }
     }
 }

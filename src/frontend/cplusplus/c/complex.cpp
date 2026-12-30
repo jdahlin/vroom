@@ -221,9 +221,9 @@ static uint32_t complex_helper_call(Context *c, int op, AstQualifiedType ct,
         ct = type_complex(c, et);
     }
     /* by operation, then float, double, x87 long double, binary128 */
-    static constexpr const char *const names[2][4] = {
-        {"__mulsc3", "__muldc3", "__mulxc3", "__multc3"},
-        {"__divsc3", "__divdc3", "__divxc3", "__divtc3"}};
+    static constexpr std::array<std::array<const char *, 4>, 2> names = {
+        {{"__mulsc3", "__muldc3", "__mulxc3", "__multc3"},
+         {"__divsc3", "__divdc3", "__divxc3", "__divtc3"}}};
     int format = 3;
     if (type_kind(c, et) == AstTypeKind::Float)
         format = 0;
@@ -231,7 +231,8 @@ static uint32_t complex_helper_call(Context *c, int op, AstQualifiedType ct,
         format = 1;
     else if (float_precision_bits(c, et) == VSOFTFLOAT_X87_80)
         format = 2;
-    const char *name = names[op == lex::LexTokenSlash][format];
+    const char *name =
+        names[op == lex::LexTokenSlash][static_cast<size_t>(format)];
     uint32_t id = port::intern_cstr(name), s = 0, fn = 0, n = 0;
     std::array<AstQualifiedType, 4> params = {et, et, et, et};
     AstQualifiedType ft = type_function(c, ct, params.data(), 4, 0);
@@ -371,14 +372,13 @@ uint32_t complex_binary(Context *c, int op, uint32_t l, uint32_t r,
                           in_place);
     else
         cr = lowering_once(c, conversion_apply(c, r, et), &p2);
-#define CC_COMPLEX_BINARY(o, u, v) cc::node_binary_new(c, o, et, u, v, loc)
     switch (op) {
     case lex::LexTokenPlus:
     case lex::LexTokenMinus:
-        x = CC_COMPLEX_BINARY(op, a, cr);
+        x = node_binary_new(c, op, et, a, cr, loc);
         y = !lc   ? (op == lex::LexTokenMinus ? neg(c, d) : d)
             : !rc ? b
-                  : CC_COMPLEX_BINARY(op, b, d);
+                  : node_binary_new(c, op, et, b, d, loc);
         break;
     case lex::LexTokenStar:
         /* _Float16 products are exact enough in the plain formula's wider
@@ -397,17 +397,19 @@ uint32_t complex_binary(Context *c, int op, uint32_t l, uint32_t r,
             x = complex_product(c, et, a, cr, loc, &p2),
             y = complex_product(c, et, b, cr, loc, &p2);
         else
-            x = CC_COMPLEX_BINARY(lex::LexTokenMinus,
-                                  CC_COMPLEX_BINARY(lex::LexTokenStar, a, cr),
-                                  CC_COMPLEX_BINARY(lex::LexTokenStar, b, d)),
-            y = CC_COMPLEX_BINARY(lex::LexTokenPlus,
-                                  CC_COMPLEX_BINARY(lex::LexTokenStar, a, d),
-                                  CC_COMPLEX_BINARY(lex::LexTokenStar, b, cr));
+            x = node_binary_new(
+                c, lex::LexTokenMinus, et,
+                node_binary_new(c, lex::LexTokenStar, et, a, cr, loc),
+                node_binary_new(c, lex::LexTokenStar, et, b, d, loc), loc),
+            y = node_binary_new(
+                c, lex::LexTokenPlus, et,
+                node_binary_new(c, lex::LexTokenStar, et, a, d, loc),
+                node_binary_new(c, lex::LexTokenStar, et, b, cr, loc), loc);
         break;
     case lex::LexTokenSlash:
         if (!rc) {
-            x = CC_COMPLEX_BINARY(lex::LexTokenSlash, a, cr),
-            y = CC_COMPLEX_BINARY(lex::LexTokenSlash, b, cr);
+            x = node_binary_new(c, lex::LexTokenSlash, et, a, cr, loc),
+            y = node_binary_new(c, lex::LexTokenSlash, et, b, cr, loc);
         } else {
             if (type_is_float(c, et)) {
                 std::array<uint32_t, 4> args = {
@@ -421,32 +423,37 @@ uint32_t complex_binary(Context *c, int op, uint32_t l, uint32_t r,
                 return lowering_sequence(c, p1,
                                          lowering_sequence(c, p2, result));
             }
-            uint32_t den = CC_COMPLEX_BINARY(
-                lex::LexTokenPlus, CC_COMPLEX_BINARY(lex::LexTokenStar, cr, cr),
-                CC_COMPLEX_BINARY(lex::LexTokenStar, d, d));
+            uint32_t den = node_binary_new(
+                c, lex::LexTokenPlus, et,
+                node_binary_new(c, lex::LexTokenStar, et, cr, cr, loc),
+                node_binary_new(c, lex::LexTokenStar, et, d, d, loc), loc);
 
             if (!lc) {
-                x = CC_COMPLEX_BINARY(
-                    lex::LexTokenSlash,
-                    CC_COMPLEX_BINARY(lex::LexTokenStar, a, cr), den);
-                y = CC_COMPLEX_BINARY(
-                    lex::LexTokenSlash,
-                    neg(c, CC_COMPLEX_BINARY(lex::LexTokenStar, a, d)), den);
+                x = node_binary_new(
+                    c, lex::LexTokenSlash, et,
+                    node_binary_new(c, lex::LexTokenStar, et, a, cr, loc), den,
+                    loc);
+                y = node_binary_new(c, lex::LexTokenSlash, et,
+                                    neg(c, node_binary_new(c, lex::LexTokenStar,
+                                                           et, a, d, loc)),
+                                    den, loc);
             } else {
-                x = CC_COMPLEX_BINARY(
-                    lex::LexTokenSlash,
-                    CC_COMPLEX_BINARY(
-                        lex::LexTokenPlus,
-                        CC_COMPLEX_BINARY(lex::LexTokenStar, a, cr),
-                        CC_COMPLEX_BINARY(lex::LexTokenStar, b, d)),
-                    den);
-                y = CC_COMPLEX_BINARY(
-                    lex::LexTokenSlash,
-                    CC_COMPLEX_BINARY(
-                        lex::LexTokenMinus,
-                        CC_COMPLEX_BINARY(lex::LexTokenStar, b, cr),
-                        CC_COMPLEX_BINARY(lex::LexTokenStar, a, d)),
-                    den);
+                x = node_binary_new(
+                    c, lex::LexTokenSlash, et,
+                    node_binary_new(
+                        c, lex::LexTokenPlus, et,
+                        node_binary_new(c, lex::LexTokenStar, et, a, cr, loc),
+                        node_binary_new(c, lex::LexTokenStar, et, b, d, loc),
+                        loc),
+                    den, loc);
+                y = node_binary_new(
+                    c, lex::LexTokenSlash, et,
+                    node_binary_new(
+                        c, lex::LexTokenMinus, et,
+                        node_binary_new(c, lex::LexTokenStar, et, b, cr, loc),
+                        node_binary_new(c, lex::LexTokenStar, et, a, d, loc),
+                        loc),
+                    den, loc);
             }
         }
         break;
@@ -467,7 +474,6 @@ uint32_t complex_binary(Context *c, int op, uint32_t l, uint32_t r,
                                                 loc, x, y)));
     }
     }
-#undef CC_COMPLEX_BINARY
     return lowering_sequence(
         c, p1, lowering_sequence(c, p2, complex_node_new(c, ct, x, y, loc)));
 }
@@ -500,12 +506,14 @@ static uint32_t complex_atomic_increment(Context *c, uint32_t n, AstNodeKind op,
                op == AstNodeKind::PostIncrement,
          post = op == AstNodeKind::PostIncrement ||
                 op == AstNodeKind::PostDecrement;
-    uint32_t vars[2], pointers[2], pre = 0;
+    std::array<uint32_t, 2> vars;
+    std::array<uint32_t, 2> pointers;
+    uint32_t pre = 0;
     uint32_t address = node_new(c, AstNodeKind::Address,
                                 type_pointer(c, node_at(c, n)->ty), loc);
     node_at(c, address)->a = n;
     address = lowering_once(c, address, &pre);
-    for (int i = 0; i < 2; i++) {
+    for (uint32_t i = 0; i < 2; i++) {
         uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, t, loc);
         c->syms[sym].sc = AstStorageClass::Auto;
         vars[static_cast<size_t>(i)] =
@@ -593,7 +601,7 @@ uint32_t complex_increment(Context *c, uint32_t n, AstNodeKind op, uint32_t loc)
                      et = complex_element_type(c, t);
     uint32_t pre = 0, save = 0, tmp = 0, value = 0, put = 0;
     if (!c->o->c2y) {
-        static constexpr const char *const g[] = {"pedantic"};
+        static constexpr std::array g = {"pedantic"};
         report_extension(at_token(c, inc ? "++" : "--"), "c2y-extensions", g,
                          loc,
                          "'%s' on an object of complex type is a C2y extension",

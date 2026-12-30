@@ -181,11 +181,11 @@ inline const cc::Node *ast_node(const cc::Unit *c, uint32_t i)
 /* the type t without its qualifiers, and its kind */
 inline const auto *ast_type(TypeView c, cc::AstQualifiedType t)
 {
-    return AST_TYPE_OF(c, t);
+    return &c->types.ty[cc::ast_type_index(t)];
 }
 inline auto ast_type_kind(TypeView c, cc::AstQualifiedType t)
 {
-    return AST_TYPE_KIND_OF(c, t);
+    return c->types.ty[cc::ast_type_index(t)].kind;
 }
 /* Apple arm64 (Mach-O): '_' names, GOT for symbols outside the TU, variadic
  * arguments on the stack, va_list a char *, stack arguments packed */

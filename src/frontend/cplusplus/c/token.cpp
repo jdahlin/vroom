@@ -18,10 +18,10 @@ extern "C++" {
 namespace cc
 {
 
-uint8_t keyword_class[KwEnd];
-uint16_t keyword_map_gnu[KwEnd], keyword_map_c23[KwEnd], keyword_map_iso[KwEnd],
-    keyword_map_gnu89[KwEnd], keyword_map_c89[KwEnd];
-constinit thread_local const uint16_t *keyword_map = keyword_map_gnu;
+std::array<uint8_t, KwEnd> keyword_class;
+std::array<uint16_t, KwEnd> keyword_map_gnu, keyword_map_c23, keyword_map_iso,
+    keyword_map_gnu89, keyword_map_c89;
+constinit thread_local const uint16_t *keyword_map = keyword_map_gnu.data();
 
 void keyword_table_init()
 {
@@ -54,7 +54,7 @@ void keyword_table_init()
     });
 
     for (int i = KW_auto; i <= KW_thread_local; i++)
-        keyword_class[i] = CcKeywordClassKeyword;
+        keyword_class[static_cast<size_t>(i)] = CcKeywordClassKeyword;
     /* C23 keywords that are plain identifiers in gnu11 */
     keyword_class[KW_bool] = keyword_class[KW_true] = keyword_class[KW_false] =
         0;
@@ -67,7 +67,7 @@ void keyword_table_init()
             CcKeywordClassStartsType | CcKeywordClassStartsDeclaration;
     for (auto decl : decls)
         keyword_class[decl] |= CcKeywordClassStartsDeclaration;
-    for (int i = 0; i < KwEnd; i++)
+    for (uint32_t i = 0; i < KwEnd; i++)
         keyword_map_gnu[i] = keyword_map_c23[i] =
             (keyword_class[i] & CcKeywordClassKeyword)
                 ? static_cast<uint16_t>(i)
@@ -91,11 +91,11 @@ void keyword_table_init()
     keyword_class[KW_true] = keyword_class[KW_false] =
         keyword_class[KW_nullptr] = CcKeywordClassKeyword;
     /* -std=c89..c17: GNU's own spellings are identifiers (clang: typeof, asm) */
-    memcpy(keyword_map_iso, keyword_map_gnu, sizeof(keyword_map_iso));
+    keyword_map_iso = keyword_map_gnu;
     keyword_map_iso[KW_typeof] = keyword_map_iso[KW_asm] = 0;
     /* C99's keywords are identifiers in C90; `inline` is one of GNU C90's */
-    memcpy(keyword_map_gnu89, keyword_map_gnu, sizeof(keyword_map_gnu89));
-    memcpy(keyword_map_c89, keyword_map_iso, sizeof(keyword_map_c89));
+    keyword_map_gnu89 = keyword_map_gnu;
+    keyword_map_c89 = keyword_map_iso;
     keyword_map_gnu89[KW_restrict] = 0;
     keyword_map_c89[KW_restrict] = 0;
     keyword_map_c89[KW_inline] = 0;

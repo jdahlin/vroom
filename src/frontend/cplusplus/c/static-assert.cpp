@@ -235,7 +235,7 @@ void static_assert_parse(Context *c)
 {
     uint32_t loc = tok(c)->loc, n = 0, e = 0, open = 0;
     I128 v = 0;
-    char msg[256] = "";
+    std::array<char, 256> msg = {};
 
     next(c);
     open = token_expect_left_paren(c);
@@ -261,7 +261,7 @@ void static_assert_parse(Context *c)
 
                 l = static_cast<size_t>(b.data() + l - 1 - q);
                 if (k + l < sizeof(msg))
-                    memcpy(msg + k, q, l), k += l;
+                    memcpy(msg.data() + k, q, l), k += l;
             }
             next(c);
         }
@@ -269,7 +269,7 @@ void static_assert_parse(Context *c)
     }
     if (!v &&
         !node_is_error(c, e)) /* (clang: nothing for an invalid condition) */
-        static_assert_failure_report(c, e, msg);
+        static_assert_failure_report(c, e, msg.data());
     token_expect_match(c, lex::LexTokenRightParen, open);
     token_expect_semicolon(c, "after static_assert");
 }

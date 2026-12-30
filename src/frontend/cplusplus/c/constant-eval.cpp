@@ -871,8 +871,7 @@ static bool string_literal_bytes(Context *c, uint32_t n,
     if (node_at(c, n)->op != AstNodeKind::String ||
         c->strs[node_at(c, n)->a].esz != 1)
         return false;
-    /* reinterpret_cast: characters read as bytes */
-    *s = reinterpret_cast<const unsigned char *>(c->strs[node_at(c, n)->a].s);
+    *s = common::text_bytes(c->strs[node_at(c, n)->a].s);
     *count = c->strs[node_at(c, n)->a].n;
     return true;
 }

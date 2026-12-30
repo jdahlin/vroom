@@ -77,7 +77,7 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
     if (!c->in_proto)
         c->prototype_tags.clear();
     if (token_is(c, lex::LexTokenRightParen)) {
-        if (keyword_map != keyword_map_c23)
+        if (keyword_map != keyword_map_c23.data())
             fl |= AstTypeFlagNoPrototype;
     } else if (token_is_keyword(c, KW_void) &&
                token_peek(c, 1)->kind == lex::LexTokenRightParen) {
@@ -294,9 +294,7 @@ static void declarator_array_suffix_parse(Context *c, DeclaratorOperation *op,
     for (;;) {
         int kw = token_keyword(tok(c));
 
-        if (kw == KW_static) {
-            next(c);
-        } else if (kw == KW_const || kw == KW___const || kw == KW___const__) {
+        if (kw == KW_const || kw == KW___const || kw == KW___const__) {
             q |= AstQualifierConst, next(c);
         } else if (kw == KW_volatile || kw == KW___volatile__ ||
                    kw == KW___volatile) {
@@ -304,7 +302,7 @@ static void declarator_array_suffix_parse(Context *c, DeclaratorOperation *op,
         } else if (kw == KW_restrict || kw == KW___restrict ||
                    kw == KW___restrict__) {
             q |= AstQualifierRestrict, next(c);
-        } else if (token_is_nullability(c, tok(c))) {
+        } else if (kw == KW_static || token_is_nullability(c, tok(c))) {
             next(c);
         } else {
             break;
@@ -425,7 +423,9 @@ declarator_operations_grow(Context *c, DeclaratorOperation *old, uint32_t used,
 void declarator_parse(Context *c, Declarator *d, bool abstract_ok,
                       uint32_t *first, uint32_t *nops)
 {
-    DeclaratorOperation ptrbuf[16], sufbuf[8], *ptrs = ptrbuf, *sufs = sufbuf;
+    std::array<DeclaratorOperation, 16> ptrbuf;
+    std::array<DeclaratorOperation, 8> sufbuf;
+    DeclaratorOperation *ptrs = ptrbuf.data(), *sufs = sufbuf.data();
     uint32_t pcap = 16, scap = 8;
     int np = 0, ns = 0;
     uint32_t ifirst = 0, inops = 0;

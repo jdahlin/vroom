@@ -20,9 +20,10 @@ namespace cc
    through ast_builder_builtin_call) */
 uint32_t fpclassify_build(Context *c, const uint32_t *v, uint32_t loc)
 {
-    uint32_t saved[6], pre[6];
+    std::array<uint32_t, 6> saved;
+    std::array<uint32_t, 6> pre;
 
-    for (int i = 0; i < 6; i++) {
+    for (uint32_t i = 0; i < 6; i++) {
         uint32_t a = node_rvalue(c, v[i]);
         if (i < 5)
             a = conversion_apply(c, a, type_basic(AstTypeKind::Int));
@@ -92,9 +93,10 @@ uint32_t builtin_isfpclass_build(Context *c, const Builtin *b,
                                      type_basic(AstTypeKind::Int), loc, &unary);
     /* Each pair is the negative/positive membership bit, except NaNs,
 		 * whose class is determined by the quiet bit rather than their sign. */
-    const int bits[5][2] = {{0, 1}, {2, 9}, {3, 8}, {4, 7}, {5, 6}};
+    const std::array<std::array<int, 2>, 5> bits = {
+        {{0, 1}, {2, 9}, {3, 8}, {4, 7}, {5, 6}}};
     std::array<uint32_t, 5> member;
-    for (int i = 0; i < 5; i++) {
+    for (uint32_t i = 0; i < 5; i++) {
         uint32_t neg =
             node_integer_new(c, !!(mask & (static_cast<I128>(1) << bits[i][0])),
                              type_basic(AstTypeKind::Int), loc);
@@ -163,12 +165,14 @@ uint32_t builtin_math_call_build(Context *c, const Builtin *b, uint32_t loc,
 uint32_t builtin_abs_build(Context *c, const char *name, size_t length,
                            uint32_t arg, uint32_t loc)
 {
-    static const struct {
+    struct Row {
         const char *name;
         AstTypeKind kind;
-    } functions[] = {{.name = "abs", .kind = AstTypeKind::Int},
-                     {.name = "labs", .kind = AstTypeKind::Long},
-                     {.name = "llabs", .kind = AstTypeKind::LongLong}};
+    };
+    static constexpr auto functions =
+        std::to_array<Row>({{.name = "abs", .kind = AstTypeKind::Int},
+                            {.name = "labs", .kind = AstTypeKind::Long},
+                            {.name = "llabs", .kind = AstTypeKind::LongLong}});
 
     for (const auto &f : functions) {
         if (strlen(f.name) != length || memcmp(f.name, name, length) ||

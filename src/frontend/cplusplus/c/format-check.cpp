@@ -283,13 +283,14 @@ static bool format_check_report(FormatCheckState *x, const char *flag,
         diag::format_id_find(fmt); /* (the message is formatted here) */
     if (x->isvia) {
         /* clang: the warning at the argument (or the format argument), the specifier in a note */
-        diag::Span vr[2] = {x->via, x->via};
+        std::array<diag::Span, 2> vr = {x->via, x->via};
         uint32_t at = x->via.b, note_at = loc;
         if (r.size() >= 2)
             vr[1] = r[1], at = loc, note_at = r[0].b;
-        const bool on = report_warning(x->c, flag, true, {}, at,
-                                       common::vspan(vr, r.size() >= 2 ? 2 : 1),
-                                       {}, "%s", buf.data());
+        const bool on =
+            report_warning(x->c, flag, true, {}, at,
+                           common::vspan(vr.data(), r.size() >= 2 ? 2 : 1), {},
+                           "%s", buf.data());
         diag::next_id = {};
         if (on)
             report(x->c, "note", note_at,
@@ -334,13 +335,13 @@ static void format_check_fix_text(FormatCheckState *x,
     bool minus = f->fminus, plus = f->fplus, space = f->fspace, hash = f->fhash,
          zero = f->fzero, prec = true;
     size_t n = 0;
-    char nlc[6];
+    std::array<char, 6> nlc;
 
     if (plus && (oc == 'd' || oc == 'i') && nc == 'u') {
         /* clang: d/i turns u for an unsigned argument only without '+' */
-        snprintf(nlc, sizeof(nlc), "%s", lc);
-        nlc[strlen(nlc) - 1] = oc;
-        lc = nlc, nc = oc;
+        snprintf(nlc.data(), sizeof(nlc), "%s", lc);
+        nlc[strlen(nlc.data()) - 1] = oc;
+        lc = nlc.data(), nc = oc;
     }
     if (charp)
         hash = zero = false; /* (a char pointer: %s before anything else) */
@@ -418,13 +419,11 @@ static uint32_t typedef_sugar_expression_walk(Context *c, uint32_t n, int depth)
         if (x->b) /* (an explicit cast's typedef) */
             return x->b;
         return typedef_sugar_expression_walk(c, x->a, depth + 1);
-    case AstNodeKind::Index:
-    case AstNodeKind::Dereference:
-        return typedef_sugar_expression_walk(c, x->a, depth + 1);
-    case AstNodeKind::Call:
-        return typedef_sugar_expression_walk(c, x->a, depth + 1);
     case AstNodeKind::Comma:
         return typedef_sugar_expression_walk(c, x->b, depth + 1);
+    case AstNodeKind::Index:
+    case AstNodeKind::Dereference:
+    case AstNodeKind::Call:
     case AstNodeKind::Assign:
     case AstNodeKind::PreIncrement:
     case AstNodeKind::PreDecrement:
@@ -469,10 +468,11 @@ uint32_t typedef_sugar_expression(Context *c, uint32_t n)
    family declared with the builtin's type (not with -ffreestanding / -fno-builtin) */
 uint32_t format_check_attribute(Context *c, uint32_t fs)
 {
-    static const struct {
+    struct Row {
         const char *n;
         uint8_t fi, first;
-    } lib[] = {
+    };
+    static constexpr auto lib = std::to_array<Row>({
         {.n = "printf", .fi = 1, .first = 2},
         {.n = "sprintf", .fi = 2, .first = 3},
         {.n = "snprintf", .fi = 3, .first = 4},
@@ -483,7 +483,7 @@ uint32_t format_check_attribute(Context *c, uint32_t fs)
         {.n = "vsnprintf", .fi = 3, .first = 0},
         {.n = "vasprintf", .fi = 2, .first = 0},
         {.n = "vfprintf", .fi = 2, .first = 0},
-    };
+    });
     const Sym *y = &c->syms[fs];
     const Ctype *f = {};
     uint32_t len = 0;
@@ -655,7 +655,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
     n = x.n;
     for (uint32_t i = 0; i < n && !stopped;) {
         FormatSpecification f{};
-        char lc[6];
+        std::array<char, 6> lc;
         const FormatTableEntry *row = {};
         diag::Span sr{};
 
@@ -743,7 +743,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
             f.pe = p;
         }
         f.lb = p;
-        if (p < n && (x.s[p] == 'q' || x.s[p] == 'w')) {
+        if (p < n && strchr("qwjztL", x.s[p]) && x.s[p]) {
             p++; /* BSD quad (clang: long long); w (C23 wN: clang takes 'w' alone) */
         } else if (p < n && x.s[p] == 'I') {
             p++; /* MS: I, I32, I64 */
@@ -754,8 +754,6 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
             p++;
             if (p < n && x.s[p] == x.s[p - 1])
                 p++;
-        } else if (p < n && strchr("jztL", x.s[p]) && x.s[p]) {
-            p++;
         }
         f.le = p;
         if (p >= n) {
@@ -886,10 +884,10 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
             uint32_t ll = f.le - f.lb;
             char conv = static_cast<char>(cv);
 
-            memcpy(lc, x.s + f.lb, ll);
+            memcpy(lc.data(), x.s + f.lb, ll);
             lc[ll] = conv, lc[ll + 1] = 0;
             for (size_t k = 0; k < format_table_linux.size(); k++)
-                if (!strcmp(tab[k].spec.data(), lc)) {
+                if (!strcmp(tab[k].spec.data(), lc.data())) {
                     row = &tab[k];
                     break;
                 }

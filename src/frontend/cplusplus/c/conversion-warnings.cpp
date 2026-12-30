@@ -103,7 +103,7 @@ static void conversion_error_report(Context *c, uint32_t n, AstQualifiedType to,
     int bit = !strcmp(flag, "-Wint-conversion")               ? 1
               : !strcmp(flag, "-Wincompatible-pointer-types") ? 2
                                                               : 4;
-    char msg[1024];
+    std::array<char, 1024> msg;
     AstQualifiedType ft = node_at(c, n)->ty;
     AstNodeKind op = node_at(c, n)->op;
     /* clang: "; dereference with *" when *n has the target type (a fix-it; vcc: simple operands only) */
@@ -126,19 +126,19 @@ static void conversion_error_report(Context *c, uint32_t n, AstQualifiedType to,
               !(node_at(c, n)->flags & AstNodeFlagBitfield) &&
               !(op == AstNodeKind::Variable &&
                 c->syms[node_at(c, n)->a].sc == AstStorageClass::Register);
-    diag::Fixit fx[2] = {
-        {.b = r.b,
-         .e = r.b,
-         .s = wrap ? "*("
-              : dr ? "*"
-                   : "&",
-         .app = diag::ApplicabilityMaybe},
-        {.b = r.e, .e = r.e, .s = ")", .app = diag::ApplicabilityMaybe}};
+    std::array<diag::Fixit, 2> fx = {
+        {{.b = r.b,
+          .e = r.b,
+          .s = wrap ? "*("
+               : dr ? "*"
+                    : "&",
+          .app = diag::ApplicabilityMaybe},
+         {.b = r.e, .e = r.e, .s = ")", .app = diag::ApplicabilityMaybe}}};
     const char *h = dr   ? "; dereference with *"
                     : ad ? "; take the address with &"
                          : "";
     int nfx = wrap ? 2 : static_cast<int>(dr || ad);
-    char fl[64];
+    std::array<char, 64> fl;
 
     if (bit == 1 &&
         dr) { /* clang's tryToFixConversion: "; remove &" before "; dereference with *" */
@@ -157,54 +157,55 @@ static void conversion_error_report(Context *c, uint32_t n, AstQualifiedType to,
                                 diag::ApplicabilityMaybe),
             nfx = 1;
     }
-    snprintf(fl, sizeof fl, "%s [%s", h, flag);
+    snprintf(fl.data(), sizeof fl, "%s [%s", h, flag);
 
     switch (c->cv_what) {
     case ConversionContext::Initializer:
-        snprintf(msg, sizeof msg,
+        snprintf(msg.data(), sizeof msg,
                  "%s initializing '%s' with an expression of type '%s'%s]",
-                 what, t, f, fl);
+                 what, t, f, fl.data());
         break;
     case ConversionContext::Argument:
-        snprintf(msg, sizeof msg,
+        snprintf(msg.data(), sizeof msg,
                  "%s passing '%s' to parameter of type '%s'%s]", what, f, t,
-                 fl);
+                 fl.data());
         break;
     case ConversionContext::Return:
-        snprintf(msg, sizeof msg,
+        snprintf(msg.data(), sizeof msg,
                  "%s returning '%s' from a function with result type '%s'%s]",
-                 what, f, t, fl);
+                 what, f, t, fl.data());
         break;
     default:
-        snprintf(msg, sizeof msg, "%s assigning to '%s' from '%s'%s]", what, t,
-                 f, fl);
+        snprintf(msg.data(), sizeof msg, "%s assigning to '%s' from '%s'%s]",
+                 what, t, f, fl.data());
     }
-    static constexpr const char *const ipt[] = {"incompatible-pointer-types"};
+    static constexpr std::array ipt = {"incompatible-pointer-types"};
 
     if (c->o->conv_warn & bit) {
         /* -Wno-error=...: clang's warning (the message without its flag, which diag::warning_report adds) */
-        char *b = strrchr(msg, '[');
+        char *b = strrchr(msg.data(), '[');
 
         diag::WarningGroups groups;
         if (bit == 4)
             groups = ipt;
+        /* -Werror= again: clang's own error (no "-Werror,") */
         if (diag::warning_error_named(pp::diagnostics(c->p), flag + 2,
-                                      groups) == 1)
-            goto err; /* -Werror= again: clang's own error (no "-Werror,") */
-        if (b && b > msg)
-            b[-1] = 0;
-        diag::next_id = id;
-        if (report_warning(c, flag + 2, true, groups, loc, common::vspan(&r, 1),
-                           common::vspan(fx, nfx), "%s", msg) &&
-            c->cv_what == ConversionContext::Argument)
-            conversion_parameter_note(c);
-        diag::next_id = {};
-        return;
+                                      groups) != 1) {
+            if (b && b > msg.data())
+                b[-1] = 0;
+            diag::next_id = id;
+            if (report_warning(
+                    c, flag + 2, true, groups, loc, common::vspan(&r, 1),
+                    common::vspan(fx.data(), nfx), "%s", msg.data()) &&
+                c->cv_what == ConversionContext::Argument)
+                conversion_parameter_note(c);
+            diag::next_id = {};
+            return;
+        }
     }
-err:
     diag::next_id = id;
-    report(c, "error", loc, common::vspan(&r, 1), common::vspan(fx, nfx), "%s",
-           msg);
+    report(c, "error", loc, common::vspan(&r, 1), common::vspan(fx.data(), nfx),
+           "%s", msg.data());
     diag::next_id = {};
     c->nconv++;
     if (c->cv_what == ConversionContext::Argument)
@@ -304,7 +305,7 @@ static void conversion_qualifiers_discarded_report(Context *c, uint32_t n,
                                                    AstQualifiedType to,
                                                    bool nested)
 {
-    static constexpr const char *const g[] = {"incompatible-pointer-types"};
+    static constexpr std::array g = {"incompatible-pointer-types"};
 
     const char *what = nested ? "discards qualifiers in nested pointer types"
                               : "discards qualifiers";
@@ -366,7 +367,7 @@ uint32_t conversion_check(Context *c, uint32_t n, AstQualifiedType to)
                  !type_is_compatible(
                      c, ast_type_unqualified(type_at(c, to)->base),
                      ast_type_unqualified(type_at(c, from)->base))) {
-            static constexpr const char *const g[] = {"pointer-sign"};
+            static constexpr std::array g = {"pointer-sign"};
 
             conv_warn(c, n, to, "pointer-sign", g,
                       "converts between pointers to integer types with "
@@ -395,17 +396,18 @@ static int conversion_integer_range(I128 v, bool *nn)
 /* APFloat::toString(prec, padding 3, truncate zeros) of v */
 static void conversion_float_format(char *o, double v, int prec)
 {
-    char b[64], dg[32];
+    std::array<char, 64> b;
+    std::array<char, 32> dg;
     int nd = 0, e10 = 0, k = 0, exp = 0;
 
     if (v < 0)
         o[k++] = '-', v = -v;
-    snprintf(b, sizeof b, "%.*e", prec - 1, v);
-    for (const char *q = b; *q && *q != 'e'; q++)
+    snprintf(b.data(), sizeof b, "%.*e", prec - 1, v);
+    for (const char *q = b.data(); *q && *q != 'e'; q++)
         if (*q >= '0' && *q <= '9')
-            dg[nd++] = *q;
-    e10 = atoi(strchr(b, 'e') + 1);
-    while (nd > 1 && dg[nd - 1] == '0')
+            dg[static_cast<size_t>(nd++)] = *q;
+    e10 = atoi(strchr(b.data(), 'e') + 1);
+    while (nd > 1 && dg[static_cast<size_t>(nd - 1)] == '0')
         nd--;
     exp = e10 - (nd - 1); /* value = digits * 10^exp */
     {
@@ -417,11 +419,11 @@ static void conversion_float_format(char *o, double v, int prec)
             if (nd == 1)
                 o[k++] = '0';
             for (int i = 1; i < nd; i++)
-                o[k++] = dg[i];
+                o[k++] = dg[static_cast<size_t>(i)];
             int selected = msd < 0 ? -msd : msd;
             k += sprintf(o + k, "E%c%d", msd >= 0 ? '+' : '-', selected);
         } else if (exp >= 0) {
-            for (auto entry : common::vspan(dg, nd))
+            for (auto entry : common::vspan(dg.data(), nd))
                 o[k++] = entry;
             for (int i = 0; i < exp; i++)
                 o[k++] = '0';
@@ -429,13 +431,13 @@ static void conversion_float_format(char *o, double v, int prec)
             for (int i = 0; i < nd; i++) {
                 if (i == nd + exp)
                     o[k++] = '.';
-                o[k++] = dg[i];
+                o[k++] = dg[static_cast<size_t>(i)];
             }
         } else {
             o[k++] = '0', o[k++] = '.';
             for (int i = 0; i < -(nd + exp); i++)
                 o[k++] = '0';
-            for (auto entry : common::vspan(dg, nd))
+            for (auto entry : common::vspan(dg.data(), nd))
                 o[k++] = entry;
         }
     }
@@ -448,7 +450,8 @@ static void conversion_literal_check(Context *c, uint32_t n,
 {
     uint32_t e = n, lit = 0;
     double v = NAN, t = 0.0;
-    char vs[64], ts[48];
+    std::array<char, 64> vs;
+    std::array<char, 48> ts;
     const char *what = {};
 
     while (node_at(c, e)->op == AstNodeKind::Cast && !c->span[e].e &&
@@ -469,7 +472,7 @@ static void conversion_literal_check(Context *c, uint32_t n,
     if (type_kind(c, to) == AstTypeKind::Bool) {
         if (v == 0 || v == 1)
             return;
-        snprintf(ts, sizeof ts, "%s", v != 0 ? "true" : "false");
+        snprintf(ts.data(), sizeof ts, "%s", v != 0 ? "true" : "false");
     } else {
         int w = static_cast<int>(type_integer_bits(c, to));
         bool sg = type_is_signed(c, to);
@@ -481,33 +484,33 @@ static void conversion_literal_check(Context *c, uint32_t n,
         else if (t == v)
             return;
         else
-            snprintf(ts, sizeof ts, "%.0f", t == 0 ? 0.0 : t);
+            snprintf(ts.data(), sizeof ts, "%.0f", t == 0 ? 0.0 : t);
     }
     {
-        diag::Span r[2] = {
-            {.b = c->cv_what == ConversionContext::Argument ? c->cv_callee
-                                                            : c->cv_loc,
-             .e = 0},
-            {.b = node_at(c, e)->loc,
-             .e = pp::token_end_find(c->p, node_at(c, lit)->loc)}};
+        std::array<diag::Span, 2> r = {
+            {{.b = c->cv_what == ConversionContext::Argument ? c->cv_callee
+                                                             : c->cv_loc,
+              .e = 0},
+             {.b = node_at(c, e)->loc,
+              .e = pp::token_end_find(c->p, node_at(c, lit)->loc)}}};
 
         r[0].e = pp::token_end_find(c->p, r[0].b);
         if (what) {
             report_warning(c, "literal-conversion", true,
-                           warning_group_conversion, r[1].b,
-                           common::vspan(r, 2), {},
+                           warning_group_conversion, r[1].b, r, {},
                            "implicit conversion of out of range value from "
                            "'%s' to '%s' is undefined",
                            tyname(c, node_at(c, lit)->ty), tyname(c, to));
             return;
         }
         conversion_float_format(
-            vs, v, type_size(c, node_at(c, lit)->ty) == 4 ? 8 : 16);
+            vs.data(), v, type_size(c, node_at(c, lit)->ty) == 4 ? 8 : 16);
         report_warning(
-            c, "literal-conversion", true, warning_group_conversion, r[1].b,
-            common::vspan(r, 2), {},
+            c, "literal-conversion", true, warning_group_conversion, r[1].b, r,
+            {},
             "implicit conversion from '%s' to '%s' changes value from %s to %s",
-            tyname(c, node_at(c, lit)->ty), tyname(c, to), vs, ts);
+            tyname(c, node_at(c, lit)->ty), tyname(c, to), vs.data(),
+            ts.data());
     }
 }
 
@@ -647,16 +650,17 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
     {
         uint32_t cl = c->cv_what == ConversionContext::Argument ? c->cv_callee
                                                                 : c->cv_loc;
-        diag::Span r[2] = {{.b = cl, .e = pp::token_end_find(c->p, cl)},
-                           node_range_bare(c, n)};
+        std::array<diag::Span, 2> r = {
+            {{.b = cl, .e = pp::token_end_find(c->p, cl)},
+             node_range_bare(c, n)}};
         uint32_t at = r[1].b;
-        char msg[112];
+        std::array<char, 112> msg;
 
         while (pp::location_char(c->p, at) == '(' ||
                pp::location_char(c->p, at) == ' ') /* clang: (v) at v */
             at++;
 
-        snprintf(msg, sizeof msg,
+        snprintf(msg.data(), sizeof msg,
                  "implicit conversion from '%s' to '%s' changes value from "
                  "%lld to %lld",
                  tyname(c, from), tyname(c, to), static_cast<long long>(v),
@@ -669,19 +673,18 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
         if (deferred && c->fn && !c->defer_rt) {
             diag::next_id = "warn_impcast_integer_precision_constant";
             report_runtime_defer(
-                c, "constant-conversion", warning_group_conversion, at,
-                common::vspan(r, 2),
+                c, "constant-conversion", warning_group_conversion, at, r,
                 {vs.data(), static_cast<uint32_t>(strlen(vs.data()))}, "%s",
-                msg);
+                msg.data());
             diag::next_id = {};
             return;
         }
         {
 
             diag::next_id = "warn_impcast_integer_precision_constant";
-            diag::Record *d =
-                report_warning_begin(c, "constant-conversion", true,
-                                     warning_group_conversion, at, "%s", msg);
+            diag::Record *d = report_warning_begin(
+                c, "constant-conversion", true, warning_group_conversion, at,
+                "%s", msg.data());
             diag::next_id = {};
 
             if (d) {
@@ -702,8 +705,8 @@ void conversion_constant_check(Context *c, uint32_t n, AstQualifiedType to)
 void conversion_bitfield_constant_check(Context *c, const Field *f, uint32_t v,
                                         uint32_t op)
 {
-    static constexpr const char *const g[] = {
-        "bitfield-constant-conversion", "constant-conversion", "conversion"};
+    static constexpr std::array g = {"bitfield-constant-conversion",
+                                     "constant-conversion", "conversion"};
     Value cv{};
     int w = f->width;
     bool sg = type_is_signed(c, f->ty);
@@ -730,13 +733,13 @@ void conversion_bitfield_constant_check(Context *c, const Field *f, uint32_t v,
     if (t == x || (!sg && x < 0 && x >= -(static_cast<I128>(1) << (w - 1))))
         return;
     {
-        diag::Span r[1] = {node_range(c, v)};
+        std::array<diag::Span, 1> r = {node_range(c, v)};
         uint32_t at = op ? op : r[0].b;
         bool one = sg && w == 1 && x == 1;
 
         diag::Info d = {.what = "warning",
                         .loc = at,
-                        .r = common::vspan(r, op ? 1 : 0),
+                        .r = common::vspan(r.data(), op ? 1 : 0),
                         .macro_token = op ? "=" : ""};
 
         diag::warning_report(
@@ -774,7 +777,7 @@ bool report_runtime_is_quiet(const Context *c)
 
 void format_i128(char *b, size_t n, I128 v)
 {
-    char t[48];
+    std::array<char, 48> t;
     int k = 0;
     U128 u = v < 0 ? static_cast<U128>(0) - static_cast<U128>(v)
                    : static_cast<U128>(v);

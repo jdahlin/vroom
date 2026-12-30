@@ -49,12 +49,12 @@ uint32_t builtin_narrow_math_build(Context *c, const char *name, size_t len,
     Value cv{};
     if (eval(c, arg, &cv))
         return 0; /* leave constant arguments to the existing libm fold */
-    char target[32] = "__builtin_";
-    memcpy(target + 10, name, len);
+    std::array<char, 32> target = {"__builtin_"};
+    memcpy(target.data() + 10, name, len);
     target[10 + len] = 'f';
     target[11 + len] = 0;
     for (const Builtin *b = builtin_table_get(); b->name; b++) {
-        if (strcmp(b->name, target))
+        if (strcmp(b->name, target.data()))
             continue;
         AstQualifiedType ft = builtin_type(c, b);
         uint32_t s = symbol_new(c, AstSymbolKind::Builtin, 0, ft, loc);
@@ -245,8 +245,9 @@ uint32_t builtin_fast_math_build(Context *c, const char *name, size_t len,
             &one);
     }
     unsigned n = e < 0 ? static_cast<unsigned>(-e) : static_cast<unsigned>(e);
-    uint32_t pre[8], np = 0, value = (*args)[0],
-                     result = node_float_new(c, 1.0, t, loc);
+    std::array<uint32_t, 8> pre;
+    uint32_t np = 0, value = (*args)[0],
+             result = node_float_new(c, 1.0, t, loc);
     for (;;) {
         /* Every reusable factor is materialized, including the original base:
 		 * volatile reads and calls occur once even for a zero exponent. */
@@ -295,21 +296,23 @@ uint32_t library_forward_build(Context *c, const char *name, size_t length,
 {
     /* the arguments' kinds: p pointer, z integer, x _Complex;
        literal: only where every pointer argument is a string literal */
-    static const struct {
+    struct Row {
         const char *name, *kinds;
         bool literal;
-    } functions[] = {{.name = "alloca", .kinds = "z", .literal = false},
-                     {.name = "creal", .kinds = "x", .literal = false},
-                     {.name = "crealf", .kinds = "x", .literal = false},
-                     {.name = "cimag", .kinds = "x", .literal = false},
-                     {.name = "cimagf", .kinds = "x", .literal = false},
-                     {.name = "conj", .kinds = "x", .literal = false},
-                     {.name = "conjf", .kinds = "x", .literal = false},
-                     {.name = "strlen", .kinds = "p", .literal = true},
-                     {.name = "strcmp", .kinds = "pp", .literal = true},
-                     {.name = "bzero", .kinds = "pz", .literal = false},
-                     {.name = "bcopy", .kinds = "ppz", .literal = false},
-                     {.name = "mempcpy", .kinds = "ppz", .literal = false}};
+    };
+    static constexpr auto functions = std::to_array<Row>(
+        {{.name = "alloca", .kinds = "z", .literal = false},
+         {.name = "creal", .kinds = "x", .literal = false},
+         {.name = "crealf", .kinds = "x", .literal = false},
+         {.name = "cimag", .kinds = "x", .literal = false},
+         {.name = "cimagf", .kinds = "x", .literal = false},
+         {.name = "conj", .kinds = "x", .literal = false},
+         {.name = "conjf", .kinds = "x", .literal = false},
+         {.name = "strlen", .kinds = "p", .literal = true},
+         {.name = "strcmp", .kinds = "pp", .literal = true},
+         {.name = "bzero", .kinds = "pz", .literal = false},
+         {.name = "bcopy", .kinds = "ppz", .literal = false},
+         {.name = "mempcpy", .kinds = "ppz", .literal = false}});
 
     for (const auto &f : functions) {
         /* (alloca is no library function: computed at -O0 too, as clang) */
@@ -370,7 +373,7 @@ uint32_t library_forward_build(Context *c, const char *name, size_t length,
             return node_integer_new(c, (order > 0) - (order < 0), result, loc);
         }
         if (!strcmp(f.name, "bzero")) {
-            uint32_t set[3] = {
+            std::array<uint32_t, 3> set = {
                 args[0],
                 node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc),
                 args[1]};
@@ -378,13 +381,13 @@ uint32_t library_forward_build(Context *c, const char *name, size_t length,
             return library_call_build(c, "__builtin_memset", set, loc);
         }
         if (!strcmp(f.name, "bcopy")) {
-            uint32_t move[3] = {args[1], args[0], args[2]};
+            std::array<uint32_t, 3> move = {args[1], args[0], args[2]};
 
             return library_call_build(c, "__builtin_memmove", move, loc);
         }
         if (!strcmp(f.name, "mempcpy")) {
             uint32_t pre = 0, count = lowering_once(c, args[2], &pre);
-            uint32_t copy[3] = {args[0], args[1], count};
+            std::array<uint32_t, 3> copy = {args[0], args[1], count};
             uint32_t end = library_call_build(c, "__builtin_memcpy", copy, loc);
             AstQualifiedType bytes =
                 type_pointer(c, type_basic(AstTypeKind::Char));

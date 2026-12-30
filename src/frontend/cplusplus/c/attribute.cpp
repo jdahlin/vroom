@@ -106,7 +106,6 @@ enum class AttributeKind : uint8_t {
 static constexpr int CcAttributeCount =
     static_cast<int>(AttributeKind::AddressSpace) + 1;
 
-// NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 static constexpr auto attribute_names =
     common::indexed_table<const char *, CcAttributeCount>(
         {{AttributeKind::Interrupt, "interrupt"},
@@ -191,16 +190,15 @@ void attribute_table_init()
     if (std::atomic_ref(done).load(std::memory_order_acquire))
         return;
     for (int i = 1; i < CcAttributeCount; i++) {
-        char b[2][64];
+        std::array<std::array<char, 64>, 2> b{};
         size_t l = strlen(attribute_names[static_cast<size_t>(i)]);
 
-        memset(b, 0, sizeof(b));
-        memcpy(b[0], attribute_names[static_cast<size_t>(i)], l);
+        memcpy(b[0].data(), attribute_names[static_cast<size_t>(i)], l);
         b[1][0] = b[1][1] = '_';
-        memcpy(b[1] + 2, attribute_names[static_cast<size_t>(i)], l);
+        memcpy(b[1].data() + 2, attribute_names[static_cast<size_t>(i)], l);
         b[1][l + 2] = b[1][l + 3] = '_';
-        for (int k = 0; k < 2; k++) {
-            uint32_t id = port::intern_copy(b[k], k ? l + 4 : l);
+        for (uint32_t k = 0; k < 2; k++) {
+            uint32_t id = port::intern_copy(b[k].data(), k ? l + 4 : l);
 
             if (!attribute_directory[id >> CC_DIRECTORY_BITS])
                 attribute_directory[id >> CC_DIRECTORY_BITS] =
