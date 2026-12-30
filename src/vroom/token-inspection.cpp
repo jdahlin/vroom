@@ -159,7 +159,7 @@ static void tokens_hash(pp::Context &unit, bool only_counts, int listing)
 {
     uint64_t hash = common::fnv1a_seed;
     unsigned long count = 0;
-    static thread_local std::array<char, 1 << 16> spelled;
+    std::array<char, 1 << 16> spelled;
     pp::Ptok token{};
     for (pp::token_next(&unit, &token); token.kind != lex::LexTokenEof;
          pp::token_next(&unit, &token)) {

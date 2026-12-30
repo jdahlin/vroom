@@ -11,6 +11,9 @@
 #ifdef __APPLE__
 #include <pthread/qos.h>
 #endif
+#ifdef __GLIBC__
+#include <dlfcn.h>
+#endif
 #include <stddef.h>
 #include <unistd.h>
 
@@ -73,6 +76,22 @@ inline void once(Once *o, void (*fn)())
     pthread_once(o, fn);
 }
 
+/* What the C library takes of a thread's stack for itself.  glibc puts the
+   program's thread-local data there (256 KiB of it where the whole compiler is
+   linked in) and refuses a stack that is smaller; musl and macOS add it */
+inline size_t thread_stack_overhead(const pthread_attr_t *attributes)
+{
+#ifdef __GLIBC__
+    /* (exported, declared in no header) */
+    using MinimumStack = size_t (*)(const pthread_attr_t *);
+    if (auto minimum = reinterpret_cast<MinimumStack>(
+            dlsym(RTLD_DEFAULT, "__pthread_get_minstack")))
+        return minimum(attributes);
+#endif
+    (void)attributes;
+    return 0;
+}
+
 /* A thread running fn(arg) with a stack of stack_size bytes (0: the default);
    detached: nobody joins it.  False when it cannot be created. */
 inline bool thread_start(Thread *t, size_t stack_size, bool detached,
@@ -81,7 +100,7 @@ inline bool thread_start(Thread *t, size_t stack_size, bool detached,
     pthread_attr_t at;
     pthread_attr_init(&at);
     if (stack_size)
-        pthread_attr_setstacksize(&at, stack_size);
+        pthread_attr_setstacksize(&at, stack_size + thread_stack_overhead(&at));
     if (detached)
         pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
     int rc = pthread_create(t, &at, fn, arg);
