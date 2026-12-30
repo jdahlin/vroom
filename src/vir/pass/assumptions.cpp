@@ -77,7 +77,11 @@ void zero_bits_keep(vir::Function *f, uint32_t b, uint32_t t, uint32_t to)
     for (uint32_t i = v + 1; i < t; i++)
         if (!vir::value_removable(f, i) && f->insns[i].op != vir::Op::Store)
             return; /* (it may not return) */
-    load.c = std::max(load.c, bits);
+    vir::LoadFacts facts = vir::load_facts(load.c);
+    if (facts.bits && bits >= facts.bits)
+        return; /* (the value is 0: no number says so) */
+    facts.zeros = std::max(facts.zeros, bits);
+    load.c = vir::load_operand(facts);
 }
 
 } // namespace
