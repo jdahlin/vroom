@@ -1498,7 +1498,10 @@ namespace
 class SiteConstants
 {
   public:
-    SiteConstants(const vir::CallSite &site, const vir::Function *g) : g(g)
+    /* parked: the arguments that parked_value finds are constants too */
+    SiteConstants(const vir::CallSite &site, const vir::Function *g,
+                  bool parked)
+        : g(g)
     {
         const vir::Function *f = site.f;
         const vir::Insn &call = f->insns[site.insn];
@@ -1512,10 +1515,12 @@ class SiteConstants
             const vir::Insn &in = g->insns[i];
             int64_t value = 0;
             if (in.op != vir::Op::Param || in.a == vir::GROUP_RESULT ||
-                group_in_memory(f, call, in.a) ||
-                !vir::alias::signed_constant(
-                    f, parked_value(f, argument_of(f, call, in.a, in.b)),
-                    &value))
+                group_in_memory(f, call, in.a))
+                continue;
+            uint32_t argument = argument_of(f, call, in.a, in.b);
+            if (parked)
+                argument = parked_value(f, argument);
+            if (!vir::alias::signed_constant(f, argument, &value))
                 continue;
             if (!known) {
                 known = static_cast<uint8_t *>(calloc(g->insn_count, 1));
@@ -1669,7 +1674,14 @@ uint32_t inline_optimized_cost(const vir::Function *g,
 {
     if (!site)
         return optimized_cost(g, nullptr, nullptr);
-    const SiteConstants constants(*site, g);
+    /* (a parked constant counts where it leaves about what the call takes: counted everywhere, V8's largest files
+       grow by two percent) */
+    constexpr uint32_t PARKED_COST_MAX = 9;
+    const SiteConstants parked(*site, g, true);
+    const uint32_t cost = optimized_cost(g, site, &parked);
+    if (cost <= PARKED_COST_MAX)
+        return cost;
+    const SiteConstants constants(*site, g, false);
     return optimized_cost(g, site, &constants);
 }
 
