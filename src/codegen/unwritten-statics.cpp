@@ -5,7 +5,8 @@
  *     static float *a = g.a;                 every use of a is g.a: an address that alias analysis
  *     ... a[i] ... (nothing assigns a)       knows, where the pointer could have been anything
  *
- * As LLVM's GlobalOpt.  So is a const scalar defined with an initializer, static or not.  Another
+ * As LLVM's GlobalOpt.  So is a const scalar defined with an initializer, static or not, or a const record
+ * of one (codegen_sole_member_find).  Another
  * variable qualifies when it is internal to the unit, defined here, a scalar,
  * not volatile, atomic or thread-local, has no section (whose contents others may patch), alias or
  * `used` attribute, and everywhere in the unit is only read: no assignment, ++ or --, address taken,
@@ -118,10 +119,12 @@ void Scan::function(vir::Function *f) const
     }
 }
 
-/* a scalar variable whose initial value the simplifier can give */
-bool is_plain_scalar(cc::Unit *c, const SymbolInfo &y)
+/* a variable whose initial value the simplifier can give: a scalar, or a record of one that its initializer
+   says all of (`type`, the scalar's) */
+bool is_plain_scalar(cc::Unit *c, const SymbolInfo &y,
+                     cc::AstQualifiedType type)
 {
-    const uint32_t kind = ast_type_kind(c, y.type);
+    const uint32_t kind = ast_type_kind(c, type);
 
     return y.kind == cc::AstSymbolVariable &&
            !(y.flags & (cc::AstSymbolFlagThread | cc::AstSymbolFlagWeak |
@@ -129,8 +132,10 @@ bool is_plain_scalar(cc::Unit *c, const SymbolInfo &y)
            !y.attributes->section && !y.attributes->alias &&
            !(cc::ast_type_qualifiers(y.type) & cc::AstQualifierVolatile) &&
            !(ast_type(c, y.type)->flags & cc::AstTypeFlagAtomic) &&
-           (codegen_type_is_integer(c, y.type) ||
-            codegen_type_is_pointer(c, y.type) || kind == cc::AstTypeFloat ||
+           !(cc::ast_type_qualifiers(type) & cc::AstQualifierVolatile) &&
+           !(ast_type(c, type)->flags & cc::AstTypeFlagAtomic) &&
+           (codegen_type_is_integer(c, type) ||
+            codegen_type_is_pointer(c, type) || kind == cc::AstTypeFloat ||
             kind == cc::AstTypeDouble) &&
            codegen_type_size(c, y.type) <= 8;
 }
@@ -139,7 +144,7 @@ bool could_qualify(cc::Unit *c, uint32_t s)
 {
     const SymbolInfo y = SymbolInfo::of(c, s, false);
 
-    return y.storage == cc::AstStorageStatic && is_plain_scalar(c, y) &&
+    return y.storage == cc::AstStorageStatic && is_plain_scalar(c, y, y.type) &&
            (y.raw || !c->from_ast_builder) &&
            !(y.flags & (cc::AstSymbolFlagAddressTaken |
                         cc::AstSymbolFlagAttributeUsed)) &&
@@ -151,8 +156,13 @@ bool could_qualify(cc::Unit *c, uint32_t s)
 bool is_constant(cc::Unit *c, uint32_t s)
 {
     const SymbolInfo y = SymbolInfo::of(c, s, false);
+    cc::AstQualifiedType type = y.type;
+    uint32_t initializer = y.body;
 
-    return y.body && !y.raw && !c->from_ast_builder && is_plain_scalar(c, y) &&
+    if (!y.body || y.kind != cc::AstSymbolVariable)
+        return false;
+    codegen_sole_member_find(c, &type, &initializer);
+    return !y.raw && !c->from_ast_builder && is_plain_scalar(c, y, type) &&
            !codegen_symbol_is_local_variable(c, s) &&
            (cc::ast_type_qualifiers(y.type) & cc::AstQualifierConst);
 }

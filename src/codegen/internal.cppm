@@ -1768,6 +1768,10 @@ void codegen_claim_owned(CodegenUnit *unit, uint32_t s);
 int regvar_reg(cc::Unit *c, uint32_t s);
 /* const, or an array of const: in read-only data */
 bool codegen_type_is_all_const(const cc::Unit *c, cc::AstQualifiedType t);
+/* a C record's initializer that says all of the record in one member as large as it: *type and *initializer are
+   made the member's, again while that is such a record */
+void codegen_sole_member_find(const cc::Unit *c, cc::AstQualifiedType *type,
+                              uint32_t *initializer);
 uint32_t codegen_symbol_alignment(cc::Unit *c, uint32_t s);
 bool codegen_symbol_is_local_variable(cc::Unit *c, uint32_t s);
 /* lval.c */
