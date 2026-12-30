@@ -184,11 +184,12 @@ double of_half(uint16_t half)
     if (exponent == most && !fraction)
         made = HUGE_VAL;
     else if (!exponent)
-        made = std::ldexp(fraction, 1 - static_cast<int>(bias + fraction_bits));
+        made = ldexp(static_cast<double>(fraction),
+                     1 - static_cast<int>(bias + fraction_bits));
     else if (exponent < most)
-        made = std::ldexp(fraction | 0x400,
-                          static_cast<int>(exponent) -
-                              static_cast<int>(bias + fraction_bits));
+        made = ldexp(static_cast<double>(fraction | 0x400),
+                     static_cast<int>(exponent) -
+                         static_cast<int>(bias + fraction_bits));
     if (half & 0x8000)
         return -made;
     return made;
