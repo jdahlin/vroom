@@ -25,11 +25,22 @@ static constexpr OptionTable unseen_features(
         Row::toggle("integrated-cc1", nullptr),
         Row::toggle("temp-file", nullptr),
         Row::toggle("verbose-asm", nullptr),
+        /* no comment names the compiler, as with -Qn */
+        Row::toggle("ident", nullptr),
+        /* sections of one name are told apart by it or by their number: the
+           size of an object's string table */
+        Row::toggle("unique-section-names", nullptr),
         /* a crash is told where it happens, without files to send */
         Row::equals_or_alone("crash-diagnostics", nullptr).or_off(),
         Row::equals("crash-diagnostics-dir", nullptr),
         /* messages are not broken into lines */
         Row::equals("message-length", nullptr),
+        /* more words in warnings that only LLVM's back end gives */
+        Row::toggle("diagnostics-show-inlining-chain", nullptr),
+        /* refuses what is valid C++: the program means the same */
+        Row::toggle("complete-member-pointers", nullptr),
+        /* the name of a module map's module: headers are read as text */
+        Row::equals("module-name", nullptr),
         /* a trap that a handler throws from: clang does nothing with it */
         Row::toggle("non-call-exceptions", nullptr),
         /* LLVM's values, passes and link-time optimization */
@@ -49,6 +60,7 @@ static constexpr OptionTable unseen_features(
         Row::equals("sanitize-ignorelist", nullptr),
         Row::equals("sanitize-blacklist", nullptr),
         Row::toggle("sanitize-address-use-after-scope", nullptr),
+        Row::equals("sanitize-ignore-for-ubsan-feature", nullptr),
         Row::equals_or_alone("sanitize-memory-track-origins", nullptr).or_off(),
     }));
 
