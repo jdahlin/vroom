@@ -693,12 +693,15 @@ struct Buffer;
 namespace cc
 {
 struct
-    Options { /* fields before outfd: parse options, all in the decl cache key */
+    Options { /* fields before outfd: parse options, all in the decl cache key,
+                 which is made of their bytes: no hole is between them, since
+                 what is in one is not said (the fields named hole_) */
     int target; /* PP_LINUX_AARCH64 / PP_DARWIN / PP_LINUX_X86_64 / PP_WIN64 */
     int microsoft_abi; /* Microsoft x64 environment, distinct from MinGW */
     int unsigned_char;
     int emscripten; /* a wasm target whose OS is emscripten (long double is 8-byte aligned) */
     uint32_t wasm_features; /* wasm::Feature bits (arch/wasm/features.h) */
+    int hole_before_object = 0;
     /* a wasm target's -c: where the code generator leaves the object's bytes
        (malloc'ed; the driver writes and frees them) */
     uint8_t **wasm_object;
@@ -717,6 +720,7 @@ struct
     int instrument; /* -finstrument-functions */
     int vcc_kernel; /* -fvcc-kernel (or -D__KERNEL__): error() calls left after folding are dropped */
     int lse;        /* target has LSE atomics (else ldaxr/stlxr loops) */
+    int hole_before_features = 0;
     X86Features x86_features, x86_disabled, x86_raw, x86_override_on,
         x86_override_off;
     x64::Tuning x86_tuning; /* -mtune=, else -march=: arch/x64/tuning.h */
@@ -727,11 +731,12 @@ struct
     int fast_math; /* full fast-math permits finite, unsigned-zero root transforms */
     /* -frounding-math, -ftrapping-math: the rounding mode may be another one, or the
        exceptions raised are looked at */
-    bool fp_environment;
+    int fp_environment;
     int no_math_errno;  /* -fno-math-errno: sqrt of a negative sets no errno */
     int no_fp_contract; /* -ffp-contract=off: a * b + c is two operations (default on, as clang: fused within an expression) */
     int no_jump_tables; /* -fno-jump-tables: switches are compare trees */
     int no_builtin; /* -ffreestanding / -fno-builtin: abs() etc. are plain calls */
+    int hole_before_builtins = 0;
     uint64_t
         disabled_builtins[cc::CcDisabledBuiltinWords]; /* -fno-builtin-NAME */
     int implicit_fn; /* implicit function declarations allowed (... implicit-function-declaration) */
