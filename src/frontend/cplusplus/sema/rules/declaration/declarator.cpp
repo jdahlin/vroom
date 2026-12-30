@@ -1022,7 +1022,7 @@ Checked DeclarationRules::array_element(SyntaxElement bracket, Type element)
     if (element.as_function_type())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of functions");
-    if (element.is_externref())
+    if (element.is_sizeless())
         return context.ill_formed(bracket, "impl.clang",
                                   "array has sizeless element type '{}'",
                                   element);

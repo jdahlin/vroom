@@ -1,0 +1,13 @@
+cxx-thread-safety-range-for.cpp:14:39: warning: writing variable 'd' requires holding mutex 'm' exclusively [-Wthread-safety-analysis]
+   14 | void in_body() { for (int v : others) d += v; }
+      |                                       ^
+cxx-thread-safety-range-for.cpp:15:35: warning: reading variable 'd' requires holding mutex 'm' [-Wthread-safety-analysis]
+   15 | void in_init() { for (int first = d; int v : others) (void)(first + v); }
+      |                                   ^
+cxx-thread-safety-range-for.cpp:16:76: warning: mutex 'm' is not held on every path through here [-Wthread-safety-analysis]
+   16 | void kept() { for (int v : others) { m.lock(); if (v) break; m.unlock(); } }
+      |                                        -                                   ^
+      |                                        |
+      |                                        mutex acquired here
+cxx-thread-safety-range-for.cpp:16:40: note: mutex acquired here
+3 warnings generated.

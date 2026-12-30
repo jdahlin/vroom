@@ -408,7 +408,14 @@ class Context : public Diagnostics
        `element` */
     Type vector_of(Type element, uint32_t lanes, bool extended)
     {
-        return Type::vector_of(storage, element.unqualified(), lanes, extended);
+        VectorKind kind = VectorKind::Gnu;
+        if (extended)
+            kind = VectorKind::Extended;
+        return vector_of(element, lanes, kind);
+    }
+    Type vector_of(Type element, uint32_t lanes, VectorKind kind)
+    {
+        return Type::vector_of(storage, element.unqualified(), lanes, kind);
     }
     /* [ext:clang_bit_int]: _BitInt(`width`), value-dependent */
     Type dependent_bit_int(Expression width, bool is_unsigned)

@@ -127,7 +127,7 @@ do (`missing_of()`), and calls `ld::link`.  The linkers' command lines are vlink
   `vroom-link-test --command DIR clang++ a.o -o b` runs one real command.
 
 What a link does not do yet, and says (`unimplemented()`): `-u` for ELF and Mach-O; a static
-position-independent program; a shared library for arm64 Linux without a linker script; `-z execstack`;
+position-independent program; `-z execstack`;
 `-r` but for ELF; for macOS also `-e`, a map and whole archives.
 
 ... and does not say:

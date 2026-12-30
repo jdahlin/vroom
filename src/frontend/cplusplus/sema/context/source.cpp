@@ -1168,6 +1168,11 @@ bool SourceReader::is_wasm() const
     return tokens.files.behavior.wasm;
 }
 
+bool SourceReader::is_arm64() const
+{
+    return !is_x86_64() && !is_wasm();
+}
+
 bool SourceReader::is_x86_64() const
 {
     return tokens.files.behavior.x86_64;

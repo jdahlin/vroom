@@ -599,7 +599,7 @@ struct Layout {
     /* TLS: arm64 variant 1, tp = the PT_TLS start - alignup(16, p_align);
 	   x86-64 variant 2, tp at the block's end; tprel = va - tls_thread_pointer */
     bool has_tls;       /* the output has a PT_TLS */
-    uint64_t tls_start; /* x86: the PT_TLS start (dtpoff) */
+    uint64_t tls_start; /* the PT_TLS start (dtpoff) */
     uint64_t tls_thread_pointer;
 };
 
@@ -887,7 +887,7 @@ struct DynIfunc {
 /* Per-link x86-64 executable dynamic sections and import bookkeeping. */
 struct DynamicExecutable {
     bool dynexe, deflayout;
-    bool shlib; /* -shared without a script (x86-64): dynexe's machinery,
+    bool shlib; /* -shared without a script: dynexe's machinery,
                  * exported definitions preemptible */
     uint64_t image_base;
     uint32_t def_nph;
@@ -1066,7 +1066,9 @@ enum class DynRelocKind {
     Irelative,
     TpOffset, /* a TLS symbol's offset from the thread pointer */
     DtpMod,   /* a TLS module's id */
-    DtpOff    /* a TLS symbol's offset in its module's block */
+    DtpOff,   /* a TLS symbol's offset in its module's block */
+    TlsDesc   /* arm64: a function that gives a TLS symbol's offset from the
+                 thread pointer, and its argument (two slots) */
 };
 uint32_t dyn_reloc_type(ld::Context *ctx, ld::DynRelocKind kind);
 /* a general-dynamic TLS pair of global G is filled by name (two dynamic relocations) */
@@ -1258,6 +1260,27 @@ void a64_ld_relocation_target_classify(ld::Context *ctx,
                                              const ld::Object *o,
                                              uint32_t symidx,
                                              ld::RelocationTarget *t);
+/* how an arm64 relocation accesses a thread-local variable */
+enum class TlsAccess : uint8_t { None, LocalExec, InitialExec, Descriptor };
+inline TlsAccess a64_ld_tls_access(uint32_t type)
+{
+    switch (type) {
+    case ld::RAarch64TlsleAddTprelHi12:
+    case ld::RAarch64TlsleAddTprelLo12:
+    case ld::RAarch64TlsleAddTprelLo12Nc:
+        return TlsAccess::LocalExec;
+    case ld::RAarch64TlsieAdrGottprelPage21:
+    case ld::RAarch64TlsieLd64GottprelLo12Nc:
+        return TlsAccess::InitialExec;
+    case ld::RAarch64TlsdescAdrPage21:
+    case ld::RAarch64TlsdescLd64Lo12:
+    case ld::RAarch64TlsdescAddLo12:
+    case ld::RAarch64TlsdescCall:
+        return TlsAccess::Descriptor;
+    default:
+        return TlsAccess::None;
+    }
+}
 void a64_ld_relocation_scan(void *arg, size_t i);
 /* arch/a64/ld/thunk-creation.cpp */
 bool a64_ld_thunks_create(ld::Context *ctx, int pass);

@@ -157,7 +157,7 @@ class FieldReader
         failed = failed || size > left.size();
         if (failed)
             return {};
-        const std::string_view bytes = left.substr(0, size);
+        const std::string_view bytes(left.data(), size);
         left.remove_prefix(size);
         return bytes;
     }

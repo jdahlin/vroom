@@ -228,12 +228,6 @@ static std::string_view missing_of(const LinkJob &job)
     if (const auto *elf = std::get_if<ElfLinkOptions>(&options.format)) {
         if (options.kind == LinkOutput::StaticPositionIndependentExecutable)
             return "linking a static position-independent executable";
-        /* (without a script it would have no .dynsym, and nothing could load
-           it) */
-        if (options.kind == LinkOutput::SharedLibrary &&
-            job.target.architecture == Architecture::A64 &&
-            elf->linker_script.empty())
-            return "linking a shared library for arm64 Linux";
         if (elf->executable_stack)
             return "an executable stack (-z execstack)";
         if (!options.required_symbols.empty())

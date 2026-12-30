@@ -1168,8 +1168,8 @@ DeclarationRules::pack_index_specifier(ClangPackIndexSpecifier written)
 /* [impl.clang]: the typedef-names every translation unit starts with,
    reserved ([lex.name]/3) and so of no declaration: __builtin_va_list
    (x86-64 System V's array of one __va_list_tag, AAPCS64's struct
-   std::__va_list, Windows' char *), __int128's, and WebAssembly's
-   __externref_t */
+   std::__va_list, Windows' char *), __int128's, WebAssembly's __externref_t
+   and the vectors of Arm's scalable extension */
 static Optional<Type> predeclared_type(Context &context,
                                        SyntaxElement identifier)
 {
@@ -1179,14 +1179,19 @@ static Optional<Type> predeclared_type(Context &context,
         return Type::fundamental(FundamentalType::UnsignedInt128);
     if (context.is_wasm() && context.spells(identifier, "__externref_t"))
         return Type::fundamental(FundamentalType::Externref);
+    if (context.is_arm64())
+        for (auto which = static_cast<size_t>(FundamentalType::SveInt8);
+             which <= static_cast<size_t>(FundamentalType::SveCount); which++)
+            if (context.spells(identifier, fundamental_types[which].spelling))
+                return Type::fundamental(fundamental_types[which].type);
     if (!context.spells(identifier, "__builtin_va_list"))
         return none_value;
     return context.builtin_va_list(context.location(identifier));
 }
 
 /* [lex.name]/3, [impl.clang]: a reserved name clang declares a type of before
-   the program, which is not analysed: the vectors of Arm's scalable extension
-   and the others of a target */
+   the program, which is not analysed: tuples of vectors of Arm's scalable
+   extension and the others of a target */
 static bool is_type_of_clang(Context &context, SyntaxElement identifier)
 {
     size_t length = 0;

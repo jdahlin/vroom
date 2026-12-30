@@ -261,6 +261,21 @@ void MicrosoftMangler::fundamental_type(FundamentalType of)
     case FundamentalType::Float128:
     case FundamentalType::BuiltinVaListTag:
     case FundamentalType::Externref:
+    case FundamentalType::SveInt8:
+    case FundamentalType::SveInt16:
+    case FundamentalType::SveInt32:
+    case FundamentalType::SveInt64:
+    case FundamentalType::SveUint8:
+    case FundamentalType::SveUint16:
+    case FundamentalType::SveUint32:
+    case FundamentalType::SveUint64:
+    case FundamentalType::SveFloat16:
+    case FundamentalType::SveFloat32:
+    case FundamentalType::SveFloat64:
+    case FundamentalType::SveBfloat16:
+    case FundamentalType::SveMfloat8:
+    case FundamentalType::SveBool:
+    case FundamentalType::SveCount:
     case FundamentalType::Count:
         break;
     }

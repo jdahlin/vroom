@@ -1998,11 +1998,44 @@ static uint64_t piece_bytes(const Passing &p, uint32_t i)
     return bytes;
 }
 
+/* Passing::widened_lane: each lane from `from` to `to`, into its share of 8
+   bytes or out of it; `align` is the packed ones' */
+void FunctionBuilder::copy_widened(const Passing &p, Value to, Value from,
+                                   uint32_t align, bool widens)
+{
+    const auto lane = static_cast<uint32_t>(p.widened_lane);
+    const auto wide = static_cast<uint32_t>(8 * lane / p.size);
+    auto of_bytes = [](uint32_t bytes) {
+        if (bytes == 4)
+            return Scalar::U32;
+        return bytes == 2 ? Scalar::U16 : Scalar::U8;
+    };
+    for (uint32_t i = 0; i * lane < p.size; i++) {
+        const Place packed = {.address =
+                                  offset(widens ? from : to, int64_t{i} * lane),
+                              .scalar = of_bytes(lane),
+                              .align = std::min(align, lane)};
+        const Place widened = {
+            .address = offset(widens ? to : from, int64_t{i} * wide),
+            .scalar = of_bytes(wide),
+            .align = wide};
+        const Place &source = widens ? packed : widened;
+        const Place &target = widens ? widened : packed;
+        store(target, convert(load(source), source.scalar, target.scalar));
+    }
+}
+
 /* the integer piece's bytes, a load of 1, 2, 4 or 8 bytes each, zero
    extended and combined (an odd size reads no byte past the object) */
 void FunctionBuilder::load_pieces(const Passing &p, Value address,
                                   uint32_t align, Value *pieces)
 {
+    if (p.widened_lane) {
+        Value held = slot(8, 8);
+        copy_widened(p, held, address, align, true);
+        pieces[0] = load({.address = held, .scalar = Scalar::F64, .align = 8});
+        return;
+    }
     for (uint32_t i = 0; i < p.pieces; i++) {
         Value at = offset(address, static_cast<int64_t>(p.offsets[i]));
         uint32_t a = align;
@@ -2023,7 +2056,7 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
             /* (a half's piece is 4 bytes, its object 2) */
             if (p.size - p.offsets[i] < 4) {
                 Value held = slot(4, 4);
-                copy(held, 4, at, a, 2);
+                copy(held, 4, at, a, p.size - p.offsets[i]);
                 at = held;
                 a = 4;
             }
@@ -2074,6 +2107,12 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
 void FunctionBuilder::store_pieces(const Passing &p, Value address,
                                    uint32_t align, const Value *pieces)
 {
+    if (p.widened_lane) {
+        Value held = slot(8, 8);
+        store({.address = held, .scalar = Scalar::F64, .align = 8}, pieces[0]);
+        copy_widened(p, address, held, align, false);
+        return;
+    }
     for (uint32_t i = 0; i < p.pieces; i++) {
         Value at = offset(address, static_cast<int64_t>(p.offsets[i]));
         uint32_t a = align;
@@ -2094,7 +2133,7 @@ void FunctionBuilder::store_pieces(const Passing &p, Value address,
                 Value held = slot(4, 4);
                 store({.address = held, .scalar = Scalar::F32, .align = 4},
                       pieces[i]);
-                copy(at, a, held, 4, 2);
+                copy(at, a, held, 4, p.size - p.offsets[i]);
                 continue;
             }
             store({.address = at, .scalar = Scalar::F32, .align = a},

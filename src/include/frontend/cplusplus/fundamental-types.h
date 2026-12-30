@@ -48,6 +48,21 @@ enum class FundamentalType : uint32_t {
     BuiltinVaList,
     BuiltinVaListTag,
     Externref,
+    SveInt8,
+    SveInt16,
+    SveInt32,
+    SveInt64,
+    SveUint8,
+    SveUint16,
+    SveUint32,
+    SveUint64,
+    SveFloat16,
+    SveFloat32,
+    SveFloat64,
+    SveBfloat16,
+    SveMfloat8,
+    SveBool,
+    SveCount,
     Count
 };
 
@@ -113,6 +128,24 @@ inline constexpr auto fundamental_types = std::to_array<FundamentalTypeDescripti
     /* [impl.clang] WebAssembly's reference to a value of the host's: a value
        that no memory holds, with no size, address, pointer or reference */
     {.type = FundamentalType::Externref, .spelling = "__externref_t"},
+    /* [impl.clang] the vectors and predicates of Arm's Scalable Vector
+       Extension (ACLE, "Sizeless types"): glibc's <math.h> declares functions
+       of them.  They have no size; no value of one is analysed */
+    {.type = FundamentalType::SveInt8, .spelling = "__SVInt8_t"},
+    {.type = FundamentalType::SveInt16, .spelling = "__SVInt16_t"},
+    {.type = FundamentalType::SveInt32, .spelling = "__SVInt32_t"},
+    {.type = FundamentalType::SveInt64, .spelling = "__SVInt64_t"},
+    {.type = FundamentalType::SveUint8, .spelling = "__SVUint8_t"},
+    {.type = FundamentalType::SveUint16, .spelling = "__SVUint16_t"},
+    {.type = FundamentalType::SveUint32, .spelling = "__SVUint32_t"},
+    {.type = FundamentalType::SveUint64, .spelling = "__SVUint64_t"},
+    {.type = FundamentalType::SveFloat16, .spelling = "__SVFloat16_t"},
+    {.type = FundamentalType::SveFloat32, .spelling = "__SVFloat32_t"},
+    {.type = FundamentalType::SveFloat64, .spelling = "__SVFloat64_t"},
+    {.type = FundamentalType::SveBfloat16, .spelling = "__SVBfloat16_t"},
+    {.type = FundamentalType::SveMfloat8, .spelling = "__SVMfloat8_t"},
+    {.type = FundamentalType::SveBool, .spelling = "__SVBool_t"},
+    {.type = FundamentalType::SveCount, .spelling = "__SVCount_t"},
 });
 // clang-format on
 

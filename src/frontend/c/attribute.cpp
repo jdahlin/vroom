@@ -284,6 +284,7 @@ uint32_t attribute_string_parse(cc::Context *c, uint32_t attr)
     return cc::node_at(c, n)->a + 1;
 }
 
+/* TODO: #2215 the complex and wide floating modes (DC, TC, TF ...) are ignored */
 int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn)
 {
     int l = 0;

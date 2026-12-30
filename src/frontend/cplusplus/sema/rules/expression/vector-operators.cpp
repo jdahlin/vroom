@@ -407,6 +407,9 @@ ExpressionRules::vector_unary(Location at, UnaryOperator op, Expression operand)
     VectorType vector = *operand.type().unqualified().as_vector();
     if (Checked known = vector_lanes_known(at, vector); !known)
         return known.failure();
+    /* ([impl.clang]: ! of <arm_neon.h>'s is none) */
+    if (op == UnaryOperator::Not && vector.is_neon())
+        return invalid_argument(at, operand);
     if (op == UnaryOperator::Not)
         return new (context)
             BinaryExpression(at, BinaryOperator::Equal, operand,

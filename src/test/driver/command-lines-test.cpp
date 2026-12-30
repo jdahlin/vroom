@@ -127,6 +127,21 @@ void resource_directory()
     CHECK(!contains("messages", "error"));
 }
 
+/* arm64 Linux has our <arm_neon.h>, not an installed clang's, which is written for clang's own builtins */
+void arm_headers()
+{
+    FILE *source = open_here("neon.c", "w");
+    CHECK(source != nullptr);
+    if (!source)
+        return;
+    fputs("#include <arm_acle.h>\n", source);
+    fclose(source);
+    CHECK(run({"--target=aarch64-linux-gnu", "--sysroot=.", "-ffreestanding",
+               "-M", "neon.c"}) == 0);
+    CHECK(contains("out", "headers/arm_acle.h"));
+    remove_here("neon.c");
+}
+
 void several_inputs()
 {
     CHECK(run({LINUX, "-c", "a.c", "b.c"}) == 0);
@@ -816,6 +831,7 @@ int main(int argc, char **argv)
     write_text("c.s", "\t.globl in_c\nin_c:\n\tnop\n");
     write_text("wrong.c", "int wrong( {\n");
     resource_directory();
+    arm_headers();
     several_inputs();
     targets();
     missing_values();

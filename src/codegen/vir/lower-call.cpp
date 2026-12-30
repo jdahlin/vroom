@@ -584,7 +584,7 @@ void virbuild_variadic_argument(const CodegenContext *e, WalkArgument *a)
 
 /* AAPCS64 (clang): a vector result of up to 4 bytes is in v0 the way LLVM
    legalizes it, each of its n lanes (es bytes) widened to stride = 8 / n
-   bytes of d0; a single lane is in s0 as it is (arch/a64/codegen/abi.cpp) */
+   bytes of d0; a single lane, or halves, in s0 as they are (arch/a64/codegen/abi.cpp) */
 bool virbuild_small_vector_result(CodegenContext *e, cc::AstQualifiedType t,
                                   uint32_t *n, uint32_t *es, uint32_t *stride)
 {
@@ -598,6 +598,10 @@ bool virbuild_small_vector_result(CodegenContext *e, cc::AstQualifiedType t,
     *n = ast_type(c, t)->n;
     *es = size;
     *stride = 0;
+    /* (halves are not widened: their bits as one lane's) */
+    const auto lane = ast_type_kind(c, ast_type(c, t)->base);
+    if (lane == cc::AstTypeFloat16 || lane == cc::AstTypeBfloat16)
+        *n = 1;
     if (*n > 1) {
         *es = size / *n;
         *stride = 8 / *n;
