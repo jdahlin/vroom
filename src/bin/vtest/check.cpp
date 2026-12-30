@@ -260,13 +260,13 @@ int check_run(CheckCases *cases, const Options &o)
                 static_cast<int>(pool.picked.size()),
                 static_cast<int>(cases->skipped.size()));
         if (pool.picked.empty())
-            return 5; /* pytest's: no tests were collected */
+            return exit_nothing_run;
         return 0;
     }
     if (pool.picked.empty()) {
         fprintf(stderr, "%s: no case collected (%d dropped)\n", cases->suite,
                 static_cast<int>(cases->skipped.size()));
-        return 5; /* pytest's: no tests were collected */
+        return exit_nothing_run;
     }
     int width =
         std::max(1, std::min(o.jobs, static_cast<int>(pool.picked.size())));
@@ -393,7 +393,7 @@ int check_run(CheckCases *cases, const Options &o)
     if (archived && skipped == std::ssize(pool.picked)) {
         fprintf(stderr, "%s: every selected case is unsupported here\n",
                 cases->suite);
-        return 5;
+        return exit_nothing_run;
     }
     return failed != 0 || not_run != 0 || !archived;
 }

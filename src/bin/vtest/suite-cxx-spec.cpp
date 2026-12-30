@@ -474,7 +474,7 @@ int run_spec(const Host &h, const Options &o)
                 "no %s: src/scripts/fetch-testsuites.sh spec (or "
                 "vtest --gen spec-examples)\n",
                 spec.examples);
-        return 1;
+        return exit_nothing_run;
     }
     if (stat(spec.library, &st)) {
         fprintf(stderr, "no libc++ headers in %s (LIBCXX_INC)\n", spec.library);
