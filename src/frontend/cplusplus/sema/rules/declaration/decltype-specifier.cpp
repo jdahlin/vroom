@@ -65,6 +65,10 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
     if (context.scope().is_templated() &&
         e->kind() == ExpressionKind::StatementExpression)
         return context.dependent_decltype(*e);
+    /* (E1.E2 of a static member or enumerator, E1 evaluated first) */
+    if (e->kind() == ExpressionKind::Comma && e->parentheses() == 0 &&
+        !operand.is_token() && PostfixOperation::accepts(operand.kind()))
+        e = e->right();
     /* [temp.type]/4: "If an expression e is type-dependent, decltype(e)
        denotes a unique dependent type."; in a signature, one of any
        operand that involves a template parameter is kept to be substituted,
@@ -81,10 +85,6 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
         (context.collecting_obligations && e->involves_template_parameter()) ||
         (context.pack_named && has_unexpanded_pack(context, *e)))
         return context.dependent_decltype(*e);
-    /* (E1.E2 of a static member or enumerator, E1 evaluated first) */
-    if (e->kind() == ExpressionKind::Comma && e->parentheses() == 0 &&
-        !operand.is_token() && PostfixOperation::accepts(operand.kind()))
-        e = e->right();
     /* [impl.clang]: several components are an lvalue where the vector is */
     if (e->kind() == ExpressionKind::VectorOperation &&
         e->vector_operator() == VectorOperator::Swizzle)
@@ -100,6 +100,7 @@ DeclarationRules::decltype_specifier(DecltypeSpecifier written,
     }
     Type kept = decltype_of_operand(context, *e, e->parentheses() != 0);
     context.keeps_written_parameters(kept);
+    context.carry_pointer(kept);
     return kept;
 }
 

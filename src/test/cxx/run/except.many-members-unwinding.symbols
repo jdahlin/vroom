@@ -1,0 +1,10 @@
+_ZL12out_of_order local
+_ZL4made local
+_ZL9destroyed local
+_ZL9throws_at local
+_ZN4ManyC1Ev global
+_ZN4ManyC2Ev global
+_ZN4ManyD2Ev weak comdat
+_ZN6MemberC2Ev weak comdat
+_ZN6MemberD2Ev weak comdat
+main global

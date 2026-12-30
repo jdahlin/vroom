@@ -9,7 +9,14 @@ struct T { int p : 5; B b : 190; unsigned _BitInt(129) z : 129; unsigned q : 7; 
 struct L { unsigned _BitInt(1000) a : 700; unsigned _BitInt(1000) b : 9; };
 constexpr S k{((U)1 << 149) | 7, -9, -2};
 static_assert(k.a == (((U)1 << 149) | 7) && k.b == -9 && k.c == -2);
+#ifdef _WIN32
+/* (Microsoft's: one of another size begins its own unit) */
+static_assert(sizeof(S) == 72 && sizeof(T) == 80);
+constexpr int last_of_a = 0x20, in_b = 33, at_c = 64;
+#else
 static_assert(sizeof(S) == 40 && sizeof(T) == 48);
+constexpr int last_of_a = 0x60, in_b = 34, at_c = 35;
+#endif
 constexpr bool changed()
 {
     S s{};
@@ -29,7 +36,7 @@ int main()
     if (s.a != ((U)1 << 149) + 5 || s.b != -3 || s.c != 1)
         return 1;
     auto *bytes = (unsigned char *)&s;
-    if (bytes[0] != 5 || bytes[18] != 0x60 || bytes[34] != 0xff || (bytes[35] & 7) != 1)
+    if (bytes[0] != 5 || bytes[18] != last_of_a || bytes[in_b] != 0xff || (bytes[at_c] & 7) != 1)
         return 2;
     T t{};
     t.p = -7;

@@ -26,7 +26,9 @@
 
 INTEGER_POWER(__powisf2, float)
 INTEGER_POWER(__powidf2, double)
-#ifndef VCCRT_NO_WIDE_FLOAT
+#ifndef VCCRT_NO_X87
 INTEGER_POWER(__powixf2, long double)
-INTEGER_POWER(__powitf2, __float128)
+#endif
+#ifndef VCCRT_NO_QUAD
+INTEGER_POWER(__powitf2, vccrt_quad)
 #endif

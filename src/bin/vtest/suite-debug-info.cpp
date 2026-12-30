@@ -478,14 +478,22 @@ void collect_debug_info(const Host &h, const Options &o, Collected *out)
     if (!dwarfdump_command || !readelf_command)
         return;
     char *directory = text_format("%s/src/test/debug-info", h.source_root);
-    char **names = nullptr;
-    int n = directory_names(directory, ".c", &names);
+    common::vector<char *> names;
+    for (const char *suffix : {".c", ".cpp"}) {
+        char **found = nullptr;
+        const int n = directory_names(directory, suffix, &found);
+        for (int i = 0; i < n; i++)
+            names.push_back(found[i]);
+    }
     Collector collector;
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < std::ssize(names); i++) {
         char *path = text_format("%s/%s", directory, names[i]);
         size_t length = 0;
         char *source = file_text(path, &length);
         bool inlines = source && strstr(source, "inline-frames");
+        /* (the others in C++ are debug-info-cxx's) */
+        if (names[i][strlen(names[i]) - 1] == 'p' && !inlines)
+            continue;
         for (const char *target :
              {"x86_64-linux-gnu", "aarch64-linux-gnu",
               "wasm32-unknown-emscripten", "wasm64-unknown-emscripten"}) {

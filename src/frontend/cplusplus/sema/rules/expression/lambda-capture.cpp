@@ -142,7 +142,15 @@ Analysed<LambdaRules::Captured> LambdaRules::by_copy(Location at, Type declared,
     }
     InitializationRules initialization(
         context, {.kind = InitializedEntity::Kind::Variable, .place = at});
-    auto initial = initialization.copy_initialize(type, value);
+    Analysed<Expression> initial = Failed{Failure::Diagnosed};
+    if (auto c = type.as_class()) {
+        ScratchFrame<Expression> arguments(context.scratch);
+        arguments.append(value);
+        initialization.direct = true;
+        initial = initialization.construct({}, at, *c, arguments);
+    } else {
+        initial = initialization.copy_initialize(type, value);
+    }
     if (!initial)
         return initial.failure();
     return Captured{.type = type, .value = *initial};
@@ -306,6 +314,11 @@ Optional<Variable> LambdaRules::static_referent(Variable reference)
         for (Expression bound : initializer->operands())
             if (bound.type() == type->referred())
                 initializer = bound;
+    /* (int &&r = static_cast<int &&>(x)) */
+    while (initializer->kind() == ExpressionKind::Conversion &&
+           !initializer->is_prvalue() &&
+           initializer->conversion() == ConversionKind::Identity)
+        initializer = initializer->operand();
     if (initializer->kind() != ExpressionKind::Name)
         return none_value;
     auto object = initializer->named().as_variable();
@@ -327,10 +340,10 @@ bool LambdaRules::usable_in_constants(Variable variable, Location at)
     if (!type.is_const() || type.is_volatile() || !variable.initializer() ||
         !(type.is_integral() || type.is_enumeration()))
         return false;
-    /* (known in each instantiation: captured) */
+    /* (known in each instantiation, which captures it if it is none) */
     if (variable.initializer()->is_type_dependent() ||
         variable.initializer()->is_value_dependent())
-        return false;
+        return true;
     Expression name = new (context) VariableName(at, variable);
     auto value = InitializationRules(context).constant_value(
         new (context) LvalueToRvalue(name));
@@ -451,6 +464,13 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
     if (variable)
         if (auto object = static_referent(*variable))
             return new (context) VariableName(at, *object);
+    /* (of a dependent type, it may be such a reference: each instantiation's to
+       refuse) */
+    if (variable && variable->type().is_dependent() &&
+        variable->initializer() && lambda->in_template &&
+        lambda->capture_default == CaptureDefault::None &&
+        !find(*lambda->closure.closure(), entity))
+        return new (context) VariableName(at, *variable);
     /* [basic.def.odr]/4: the name of a variable usable in constant
        expressions is no odr-use where the lvalue-to-rvalue conversion is
        applied to it: known once the body is analysed */
@@ -599,7 +619,8 @@ Checked LambdaRules::constant_names_captured(LambdaBody &lambda,
                 context.name_captured(name, *as);
             continue;
         }
-        if (constant.value_read)
+        if (constant.value_read &&
+            usable_in_constants(*name.named().as_variable(), name.where()))
             continue;
         auto as = captured(name.where(), name.named(), lambda);
         failures.add(as);

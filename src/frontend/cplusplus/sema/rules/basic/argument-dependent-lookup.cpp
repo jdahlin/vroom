@@ -96,6 +96,38 @@ void ArgumentDependentLookup::associate_member(Declaration member)
     associate(function->return_type());
 }
 
+/* [basic.lookup.argdep]/2: whether the entities associated with `type` are
+   those of `region` at most, a class of it without friends or base classes
+   among them: the lookup by arguments finds there what unqualified lookup
+   found */
+bool ArgumentDependentLookup::associates_only(Type type, Scope region)
+{
+    for (;;) {
+        if (auto pointer = type.as_pointer())
+            type = pointer->pointee();
+        else if (auto array = type.as_array())
+            type = array->element();
+        else
+            break;
+    }
+    if (type.fundamental_type() != FundamentalType::None)
+        return true;
+    auto c = type.as_class();
+    if (!c || !(Declaration(*c).scope() == region) || !c->is_defined() ||
+        c->specialization() || c->is_closure() || c->first_friend())
+        return false;
+    /* /4: an inline namespace set is searched whole, unqualified lookup stops
+       at the first namespace of it with the name */
+    if (region.has_inline_namespaces())
+        return false;
+    if (auto owner = region.owner())
+        if (auto namespace_ = owner->as_namespace();
+            namespace_ && namespace_->is_inline())
+            return false;
+    BaseList bases = c->bases();
+    return bases.begin() == bases.end();
+}
+
 /* [basic.lookup.argdep]/2: "If T is a class type (including unions), its
    associated entities are: the class itself; the class of which it is a
    member, if any; and its direct and indirect base classes.  Its associated

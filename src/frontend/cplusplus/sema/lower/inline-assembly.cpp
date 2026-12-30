@@ -670,7 +670,8 @@ bool AssemblyLowering::register_operand(Operand &made)
     auto layout = lowering.context.layout(type);
     if (in_vector && !x64 && layout && layout->size == 16)
         return vector_operand(made);
-    if (type.as_class() || (!in_vector && floating))
+    if (type.as_class() || is_half(lowering.wide_kind(type)) ||
+        (!in_vector && floating))
         return bytes_operand(made) && (!in_vector || vector_bits(made));
     if (!scalar || (in_vector && !floating && layout->size > 8))
         return refuse("an asm register operand of this type");
@@ -697,7 +698,7 @@ bool AssemblyLowering::register_operand(Operand &made)
     return !in_vector || floating || vector_bits(made);
 }
 
-/* an integer's, a pointer's or a class's bits, in a general register so far,
+/* an integer's, a pointer's, a half's or a class's bits, in a general register so far,
    in a vector register: there they are a floating-point value's (on x86-64
    of 4 or 8 bytes, as [impl.clang]) */
 bool AssemblyLowering::vector_bits(Operand &made)

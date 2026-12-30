@@ -113,7 +113,7 @@ inline constexpr std::array<TextPair, 4> extra_members = {{
     {.first = "member-declaration", .second = "gnu_extension_declaration"},
     {.first = "unary-expression", .second = "gnu_extension_expression"},
 }};
-inline constexpr std::array<TextPair, 21> known_children = {{
+inline constexpr std::array<TextPair, 23> known_children = {{
     {.first = "lambda-declarator", .second = "dynamic-exception-specification"},
     {.first = "parameters-and-qualifiers", .second = "dynamic-exception-specification"},
     {.first = "template-declaration", .second = "member-declaration"},
@@ -124,6 +124,8 @@ inline constexpr std::array<TextPair, 21> known_children = {{
     {.first = "simple-declaration", .second = "gnu-declarator"},
     {.first = "simple-declaration", .second = "requires-clause"},
     {.first = "init-declarator", .second = "gnu-declarator"},
+    {.first = "init-declarator-list", .second = "gnu-declarator"},
+    {.first = "member-declarator-list", .second = "gnu-declarator"},
     {.first = "member-declaration", .second = "requires-clause"},
     {.first = "member-declarator-list", .second = "requires-clause"},
     {.first = "elaborated-type-specifier", .second = "attribute-specifier-seq"},

@@ -1194,56 +1194,56 @@ static void walk_bitfield_store_t(CodegenContext *e, const CodegenLvalue *l,
 /* the alias class of an access of type t (C11 6.5p7, as clang's TBAA for C): signed and
  * unsigned variants share one, an enum is its underlying type, all pointers are one class;
  * character types, records, unions, vectors, atomics and what is not listed alias
- * everything (0) */
-static uint32_t walk_type_alias_class(cc::Unit *c, cc::AstQualifiedType t)
+ * everything.  C++ has the same tags: -flto takes functions of one into the other */
+static gen::AliasTag walk_type_alias_class(cc::Unit *c, cc::AstQualifiedType t)
 {
     for (int hop = 0; hop < 8; hop++) {
         const cc::Ctype *y = ast_type(c, t);
 
         if (y->flags & cc::AstTypeFlagAtomic)
-            return 0;
+            return gen::AliasTag::Anything;
         switch (y->kind) {
         case cc::AstTypeBool:
-            return 1;
+            return gen::AliasTag::Bool;
         case cc::AstTypeShort:
         case cc::AstTypeUnsignedShort:
-            return 2;
+            return gen::AliasTag::Short;
         case cc::AstTypeInt:
         case cc::AstTypeUnsignedInt:
-            return 3;
+            return gen::AliasTag::Int;
         case cc::AstTypeLong:
         case cc::AstTypeUnsignedLong:
-            return 4;
+            return gen::AliasTag::Long;
         case cc::AstTypeLongLong:
         case cc::AstTypeUnsignedLongLong:
-            return 5;
+            return gen::AliasTag::LongLong;
         case cc::AstTypeInt128:
         case cc::AstTypeUint128:
-            return 6;
+            return gen::AliasTag::Int128;
         case cc::AstTypeBfloat16:
-            return 7;
+            return gen::AliasTag::Bfloat16;
         case cc::AstTypeFloat16:
-            return 8;
+            return gen::AliasTag::Float16;
         case cc::AstTypeFloat:
-            return 9;
+            return gen::AliasTag::Float;
         case cc::AstTypeDouble:
-            return 10;
+            return gen::AliasTag::Double;
         case cc::AstTypeLongDouble:
-            return 11;
+            return gen::AliasTag::LongDouble;
         case cc::AstTypeFloat128:
-            return 12;
+            return gen::AliasTag::Float128;
         case cc::AstTypePointer:
-            return 13;
+            return gen::AliasTag::Pointer;
         case cc::AstTypeEnum:
             if (!y->base)
-                return 0;
+                return gen::AliasTag::Anything;
             t = y->base;
             continue;
         default:
-            return 0;
+            return gen::AliasTag::Anything;
         }
     }
-    return 0;
+    return gen::AliasTag::Anything;
 }
 
 /* the alias class a load or store of l as type t carries: 0 without -fstrict-aliasing,
@@ -1258,7 +1258,7 @@ static uint32_t walk_alias_class(CodegenContext *e, const CodegenLvalue *l,
         c->may_alias_count || c->from_ast_builder || e->volatile_untag_depth ||
         (cc::ast_type_qualifiers(t) & cc::AstQualifierVolatile))
         return 0; /* (VIR's verifier, M2: a volatile access has no tag) */
-    return walk_type_alias_class(c, t);
+    return static_cast<uint32_t>(walk_type_alias_class(c, t));
 }
 
 /* expression n's object is (part of) a union member: an index into a member array */
@@ -1287,16 +1287,20 @@ class WalkAliasAccess
     WalkAliasAccess(CodegenContext *e, const CodegenLvalue *l,
                     cc::AstQualifiedType t)
         : context(e), saved(e->access_alias_class),
-          saved_pointer(e->access_is_pointer)
+          saved_pointer(e->access_is_pointer),
+          saved_boolean(e->access_is_boolean)
     {
         e->access_alias_class = walk_alias_class(e, l, t);
         e->access_is_pointer =
             ast_type_kind(e->compile_context, t) == cc::AstTypePointer;
+        e->access_is_boolean =
+            ast_type_kind(e->compile_context, t) == cc::AstTypeBool;
     }
     ~WalkAliasAccess()
     {
         context->access_alias_class = saved;
         context->access_is_pointer = saved_pointer;
+        context->access_is_boolean = saved_boolean;
     }
     WalkAliasAccess(const WalkAliasAccess &) = delete;
     WalkAliasAccess &operator=(const WalkAliasAccess &) = delete;
@@ -1305,6 +1309,7 @@ class WalkAliasAccess
     CodegenContext *context;
     uint32_t saved;
     bool saved_pointer;
+    bool saved_boolean;
 };
 
 template <class Target>
@@ -4135,9 +4140,15 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
         } else {
             selected_6 = nullptr;
         }
+        /* -g: the call is at the callee's name, as clang's, which is where a copy inlined on VIR is called from */
+        const uint32_t statement_location = e->current_location;
+        if (e->saves_functions && e->unit->options->debug &&
+            !e->walk_state->inline_call && x->a && ast_node(c, x->a)->loc)
+            e->current_location = ast_node(c, x->a)->loc;
         CodegenValue v =
             Target::op_call(e, ref, selected_5, args, static_cast<int>(na), var,
                             selected_6, f->base);
+        e->current_location = statement_location;
         /* a noreturn callee: what follows is dead until a label, not
            generated (as the direct emitter and clang, which then neither
            reference nor emit what only that code calls) */

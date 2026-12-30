@@ -617,9 +617,8 @@ TemplateDeclarationRules::member_function_template_declared(
         !specifiers.friend_ && !specifiers.virtual_ && !specifiers.explicit_) {
         if (named_as_class(meaning->id))
             return none_value;
-        meaning = entity_attributes(context, leading, specifiers.effects, gnu,
-                                    *meaning, AttributeSubject::Declared);
-        if (meaning)
+        if (entity_attributes(context, leading, specifiers.effects, gnu,
+                              meaning.in_place(), AttributeSubject::Declared))
             (void)VariableTemplateRules(rules, place)
                 .variable_template(*meaning, specifiers, initializer,
                                    parameters, constraints, true);
@@ -630,9 +629,8 @@ TemplateDeclarationRules::member_function_template_declared(
                         "an initializer of a function declarator");
         return none_value;
     }
-    meaning = entity_attributes(context, leading, specifiers.effects, gnu,
-                                *meaning, AttributeSubject::Function);
-    if (!meaning)
+    if (!entity_attributes(context, leading, specifiers.effects, gnu,
+                           meaning.in_place(), AttributeSubject::Function))
         return none_value;
     /* [class.ctor]/1: a declarator of the class's name and no
        type-specifier declares a constructor */
@@ -698,7 +696,7 @@ TemplateDeclarationRules::member_function_template_declared(
     }
     if (!rules.explicit_object_member(*meaning, static_, false))
         return none_value;
-    if (!static_overload_allowed(*meaning, parameters, static_))
+    if (!static_overload_allowed(*meaning, parameters, constraints, static_))
         return none_value;
     auto declared =
         function_template_named(*meaning, parameters, constraints, definition);
@@ -733,7 +731,7 @@ static void add_symbol_requests(Context &context, Declaration declared,
     asked.visibility = effects.symbol.visibility;
     if (effects.symbol.asks(SymbolRequest::Imported))
         asked.requests = static_cast<uint16_t>(SymbolRequest::Imported);
-    if (!(asked == SymbolAttributes()))
+    if (!asked.asks_nothing())
         declared.add_symbol_attributes(context, asked);
 }
 
@@ -807,7 +805,7 @@ TemplateDeclarationRules::explicit_instantiation(ExplicitInstantiation written)
             /* (of a class's, each member's: not analysed) */
             if (!definition && list)
                 others.take_back(SymbolRequest::Imported);
-            if (!(others == SymbolAttributes())) {
+            if (!others.asks_nothing()) {
                 result = no_effects(context, specifiers.effects);
                 if (!result)
                     return;
@@ -1769,13 +1767,12 @@ void TemplateDeclarationRules::templated_simple_declaration(
     if (!ConstraintRules(rules).trailing_constraint(parts.requires_clause,
                                                     *meaning, constraints))
         return;
-    meaning =
-        entity_attributes(context, leading.attributes, specifiers.effects,
-                          parts.gnu, *meaning, meaning->declared(false, false));
-    if (!meaning)
+    if (!entity_attributes(context, leading.attributes, specifiers.effects,
+                           parts.gnu, meaning.in_place(),
+                           meaning->declared(false, false)))
         return;
     /* [dcl.fct]/12: a typedef-name's function type declares one too */
-    meaning = FunctionRules(rules).through_function_type(*meaning);
+    FunctionRules(rules).through_function_type(meaning.in_place());
     if (meaning->function) {
         /* [temp.pre]/4: "In a function template declaration, the last
            component of the declarator-id shall not be a template-id" */
@@ -1866,11 +1863,11 @@ Checked TemplateDeclarationRules::static_member_definition(
                                   "out-of-line declaration of a member must "
                                   "be a definition");
     }
-    meaning =
-        entity_attributes(context, specifiers.attributes, specifiers.effects,
-                          parts.gnu, *meaning, meaning->declared(false, false));
-    if (!meaning)
-        return meaning.failure();
+    if (Checked taken = entity_attributes(
+            context, specifiers.attributes, specifiers.effects, parts.gnu,
+            meaning.in_place(), meaning->declared(false, false));
+        !taken)
+        return taken.failure();
     auto previous = nominated->find(context.name(meaning->id));
     if (!previous)
         return rules.no_previous_declaration(*meaning, false, true);
@@ -1980,6 +1977,21 @@ static Checked template_redeclared(Context &context, SyntaxElement id,
     return done;
 }
 
+/* [temp.param]/18: whether the template parameter pack `parameter` is a pack
+   expansion, of the packs that its type or its own parameters name */
+static bool is_expansion(Context &context, const TemplateParameter &parameter)
+{
+    if (parameter.kind == TemplateParameterKind::NonType)
+        return context.bound_type(parameter.type)
+            .as_pack_expansion()
+            .has_value();
+    if (parameter.kind != TemplateParameterKind::Template)
+        return false;
+    UnexpandedPacks named;
+    unexpanded_in_head(context, context.parameter_template(parameter), named);
+    return !named.empty();
+}
+
 /* [temp.param]/14: "If a template-parameter of a class template, variable
    template, or alias template has a default template-argument, each
    subsequent template-parameter shall either have a default
@@ -2011,8 +2023,10 @@ defaults_in_order(Context &context,
         defaulted = defaulted || parameter.default_argument;
         /* /14: "If a template-parameter of a primary class template ... is
            a template parameter pack, it shall be the last
-           template-parameter." */
-        if (parameter.pack && next != parameters.size()) {
+           template-parameter." (one that is the expansion of packs around
+           it, of as many parameters as those have, need not) */
+        if (parameter.pack && next != parameters.size() &&
+            !is_expansion(context, parameter)) {
             failed.add(
                 context.ill_formed(parameter.where, "temp.param",
                                    "a template parameter pack that is not "
@@ -2041,7 +2055,7 @@ Optional<SyntaxElement> TemplateDeclarationRules::sole_class_specifier(
             if (!attributes(context, specifier, AttributeSubject::Declared,
                             effects))
                 return none_value;
-            if (!(effects.symbol.without_alignment() == SymbolAttributes()) ||
+            if (!effects.symbol.without_alignment().asks_nothing() ||
                 effects.vector.at) {
                 (void)no_effects(context, effects);
                 return none_value;
@@ -2177,13 +2191,15 @@ void TemplateDeclarationRules::class_template(
                                parameters, constraints, false);
             if (!declared)
                 return;
+            if (auto key = class_key(syntax::class_key(s)))
+                declared->declare_key(context, *key);
             if (!same_abi_tag(context, *declared, effects.symbol,
                               context.location(s.identifier())) ||
                 !ClassRules(rules, place)
                      .template_attributes(s, s.identifier(), *declared, false,
                                           effects))
                 return;
-            if (!(effects.symbol == SymbolAttributes()))
+            if (!effects.symbol.asks_nothing())
                 (void)no_effects(context, effects);
             declared->add_pragma_visibility(context,
                                             context.location(s.identifier()));
@@ -2456,10 +2472,9 @@ void TemplateDeclarationRules::function_template_definition(
     if (!ConstraintRules(rules).trailing_constraint(written.requires_clause(),
                                                     *meaning, constraints))
         return;
-    meaning = entity_attributes(context, written.attribute_specifier_seq(),
-                                specifiers.effects, {}, *meaning,
-                                AttributeSubject::Function);
-    if (!meaning)
+    if (!entity_attributes(context, written.attribute_specifier_seq(),
+                           specifiers.effects, {}, meaning.in_place(),
+                           AttributeSubject::Function))
         return;
     if (specifiers.explicit_) {
         context.ill_formed(specifiers.explicit_, "dcl.fct.spec",
@@ -3019,10 +3034,12 @@ Analysed<Template> TemplateDeclarationRules::function_template_named(
 
 /* [over.load]/2.2: "member function template declarations with the same
    name, parameter-type-list, and template-head, cannot be overloaded if
-   any of them is a static member function" */
+   any of them is a static member function" (nor, [impl.clang], of another
+   trailing requires-clause or return type: another template) */
 Checked TemplateDeclarationRules::static_overload_allowed(
     const DeclaratorMeaning &meaning,
-    const ScratchFrame<TemplateParameter> &parameters, bool is_static)
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints, bool is_static)
 {
     Scope around = *context.scope().enclosing();
     for (Declaration d :
@@ -3035,6 +3052,17 @@ Checked TemplateDeclarationRules::static_overload_allowed(
             same_template_head(*t, parameters) != Equivalence::Same ||
             !same_parameter_types(context.parameter_list(meaning.parameters),
                                   other.parameters()))
+            continue;
+        TemplateConstraints there =
+            TemplateRules(context).enclosed_constraints(*t);
+        if (TemplateRules(context).equivalent(
+                FunctionSignature{.returns = other.declared_return_type(),
+                                  .parameters = other.parameters(),
+                                  .constraints = there},
+                FunctionSignature{.returns = meaning.type,
+                                  .parameters = other.parameters(),
+                                  .constraints = constraints}) ==
+            Equivalence::Different)
             continue;
         return context.ill_formed(meaning.id, "over.load",
                                   "static and non-static member functions "

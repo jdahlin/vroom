@@ -3,7 +3,7 @@
    literal-operator-id (Boost.Decimal's BOOST_DECIMAL_DETAIL_INT128_UINT128_C) */
 namespace n { namespace lit {
 constexpr unsigned long long operator""_u(unsigned long long v) { return v + 1; }
-constexpr unsigned long long operator""_s(const char *, unsigned long n) { return n; }
+constexpr unsigned long long operator""_s(const char *, decltype(sizeof 0) n) { return n; }
 } }
 constexpr unsigned long long a = n::lit::operator""_u(41);
 static_assert(a == 42);

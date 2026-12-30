@@ -12,6 +12,7 @@
 #include <bit>
 #include <stdlib.h>
 #include "common/scoped-cleanup.h"
+#include "block-worklist.h"
 #include "vir-internal.h"
 #include "vir/register-allocation.h"
 
@@ -221,18 +222,26 @@ void dying_reloads_mark(vir::Function *f, vir::AllocOut *out)
     }
     if (!open_count)
         return;
-    for (bool changed = true; changed;) {
-        changed = false;
-        for (uint32_t b = f->block_count; b-- > 0;) {
-            const Registers live = live_out(walk, blocks, b);
+    vir::BlockWorklist work(f->block_count);
+    if (!work.allocated())
+        return;
+    work.add_all_backward();
+    while (!work.empty()) {
+        const uint32_t b = work.take();
+        const Registers live = live_out(walk, blocks, b);
+        bool changed = false;
 
-            for (uint32_t c = 0; c < 2; c++) {
-                const uint64_t in = blocks[b].live_in.bits[c] |
-                                    (live.bits[c] & ~blocks[b].written.bits[c]);
-                changed |= in != blocks[b].live_in.bits[c];
-                blocks[b].live_in.bits[c] = in;
-            }
+        for (uint32_t c = 0; c < 2; c++) {
+            const uint64_t in = blocks[b].live_in.bits[c] |
+                                (live.bits[c] & ~blocks[b].written.bits[c]);
+            changed |= in != blocks[b].live_in.bits[c];
+            blocks[b].live_in.bits[c] = in;
         }
+        if (!changed)
+            continue;
+        const vir::Block &block = f->blocks[b];
+        for (uint32_t j = 0; j < block.predecessor_count; j++)
+            work.add(f->extra[block.predecessor_first + j]);
     }
     uint32_t b = 0;
     for (uint32_t n = 0; n < open_count; n++) {

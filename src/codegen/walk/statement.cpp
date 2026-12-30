@@ -200,6 +200,7 @@ template <class Target> static void walk_context_free_t(CodegenContext *e)
     port::memory_unmap(state->cases, WALK_CASE_MAX * sizeof(WalkCase));
     state->cleanups.release();
     state->cleanup_nodes.release();
+    state->eh_lsda.release();
     free(state);
     e->walk_state = nullptr;
 }
@@ -1988,7 +1989,13 @@ static void walk_statement_emit_inner_t(CodegenContext *e, uint32_t n)
                 Target::op_tfree(e, r);
                 r = rt;
             }
+            /* (r is v's own address still where v knows what it is aligned to) */
+            if (codegen_type_is_vector(c, state->return_type) &&
+                state->cleanups.empty() && !is_volatile)
+                codegen_copied_vector_set(e, state->return_type, v.align_log2,
+                                          16);
             Target::op_retrec(e, r, &state->return_record, state->return_label);
+            e->copied_vector = 0;
         } else if (x->a &&
                    ast_type_kind(c, state->return_type) != cc::AstTypeVoid) {
             CodegenValue v = walk_value_emit_t<Target>(e, x->a);
@@ -2194,6 +2201,13 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
         uint32_t lim = WALK_INLINE_NODE_MAX;
 
         if (!e->unit->options->opt)
+            return false;
+        /* (the others are inlined on VIR.  A function that needs its source may ask of what a call of it returns:
+           __builtin_constant_p(f(1))) */
+        if (e->saves_functions && !wide &&
+            !codegen_inline_needs_source(e->unit, c, s) &&
+            !codegen_inline_needs_source(e->unit, c,
+                                         e->walk_state->function_symbol))
             return false;
         if (codegen_is_noinline(e->unit, y->flags))
             return false;
@@ -2725,7 +2739,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
 	   landing pads (codegen/vir/exceptions.cpp) */
     state->eh_sites.clear();
     state->eh_marks = 0, state->eh_in_pads = 0;
-    memset(&state->eh_lsda, 0, sizeof state->eh_lsda);
+    state->eh_lsda.clear();
     state->eh_vir = 0;
     state->eh_cleanup_limit = INT32_MAX;
     state->eh_fn = e->unit->options->eh &&

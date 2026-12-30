@@ -62,7 +62,7 @@ int main()
 	/* an argument without a conversion is not evaluated (clang) */
 	{ static const unsigned char W[] = {0, 1, 0, 4, 1, 0, 0, 0}; T("%d", side(), side()); }
 	if (calls != 1) { printf("FAIL calls %d\n", calls); fails++; }
-	if (bytes(1) != 1804 || bytes(1L) != 2208 || bytes('a') != 1804) { printf("FAIL template\n"); fails++; }
+	if (bytes(1) != 1804 || bytes(1LL) != 2208 || bytes('a') != 1804) { printf("FAIL template\n"); fails++; }
 	printf("%s\n", fails ? "fail" : "ok");
 	return fails != 0;
 }

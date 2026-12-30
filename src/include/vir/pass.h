@@ -143,8 +143,9 @@ struct SimplifyHost {
                           uint32_t width, vir::ConstantData *data);
     /* the symbol to call the C library's memset, memcpy or memmove by; NO_LIBRARY_SYMBOL where the
        compiler may make no such call (-ffreestanding, -fno-builtin, or the function is itself
-       one of them) */
-    uint32_t (*library_symbol)(const void *host, vir::LibraryFunction function);
+       one of them; `new_call`, one whose signature the pass writes: Windows x64) */
+    uint32_t (*library_symbol)(const void *host, vir::LibraryFunction function,
+                               bool new_call);
 };
 
 /* an operation on lanes, wanted on a register of 32 or 64 bytes */

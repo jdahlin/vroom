@@ -134,7 +134,8 @@ enum class AttributeMeaning : uint8_t {
    decl-specifiers, after the declarator-id, after a function's parameters,
    after the declarator */
 struct AttributeEffects {
-    SymbolAttributes symbol;
+    /* (copied, so that SymbolAttributes::is_untouched sees the bytes) */
+    SymbolAttributes symbol = no_symbol_attributes;
     /* mode(NAME)'s NAME */
     SyntaxElement mode;
     /* ptrauth_vtable_pointer more than once, of a class */
@@ -143,12 +144,13 @@ struct AttributeEffects {
        `at`) */
     bool if_exists = false;
     bool of_using_declarator = false;
-    /* vector_size or ext_vector_type: its argument */
+    /* vector_size, ext_vector_type, neon_vector_type or
+       neon_polyvector_type: its argument */
     struct VectorSize {
         /* (of matrix_type(size, columns)) */
         SyntaxElement columns;
         SyntaxElement at, size;
-        bool extended = false;
+        VectorKind kind = VectorKind::Gnu;
     };
     VectorSize vector;
     /* address_space(N): its N */
@@ -236,8 +238,12 @@ struct AttributeEffects {
         if (diagnose_count <= most_diagnoses)
             diagnose_count++;
     }
+    /* as SymbolAttributes::is_untouched: false says nothing */
+    inline bool is_untouched() const;
     void merge(const AttributeEffects &other)
     {
+        if (other.is_untouched())
+            return;
         symbol.merge(other.symbol);
         if (other.object_size)
             object_size = other.object_size;
@@ -305,8 +311,8 @@ struct AttributeEffects {
     }
     bool asks_nothing_else() const
     {
-        return symbol == SymbolAttributes() && !mode && !vector.at &&
-               !space.at && !cleanup && !property.at && !thread &&
+        return symbol.asks_nothing() && !mode && !vector.at && !space.at &&
+               !cleanup && !property.at && !thread &&
                convention == CallingConvention::Standard;
     }
 
@@ -320,6 +326,14 @@ struct AttributeEffects {
         return taken;
     }
 };
+
+inline constexpr AttributeEffects no_attribute_effects{};
+
+inline bool AttributeEffects::is_untouched() const
+{
+    static_assert(std::is_trivially_copyable_v<AttributeEffects>);
+    return __builtin_memcmp(this, &no_attribute_effects, sizeof *this) == 0;
+}
 
 /* what the attributes gathered in `effects` ask of an entity that takes
    none of it, refused */

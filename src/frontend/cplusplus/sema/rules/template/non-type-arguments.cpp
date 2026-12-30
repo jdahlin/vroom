@@ -384,6 +384,14 @@ TemplateRules::non_type_argument(Type type, Expression value, Location at)
         if (Checked checked = dependent_value_converts(type, value, at);
             !checked)
             return checked.failure();
+        /* (what the parameter names is an object of the class) */
+        if (type.as_class() &&
+            !(context.unqualified(value.type()) == context.unqualified(type)))
+            value = ExpressionRules(context).made_dependent(
+                at, DependentForm::Cast,
+                static_cast<uint8_t>(WrittenCast::Implicit),
+                CheckedSpan<const Expression>(&value, 1),
+                context.unqualified(type));
         return TemplateArgument::of_expression(type, value.index());
     }
     if (OverloadedAddress::to_resolve(value, type)) {

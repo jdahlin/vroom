@@ -1,6 +1,7 @@
 /* ld_main: the entry point vlink calls for one link; link, the library's. */
 module;
 
+#include <stdlib.h>
 #include <variant>
 #include "ld/link-options.h"
 
@@ -37,25 +38,36 @@ static int elf_link(const ElfLink &asked, port::Dir dirfd, FILE *err, FILE *out,
     port::task_mutex_lock(
         &ld::link_lock); /* (a second link waits off the CPU budget) */
     ld::files_given = host;
-    ld::Context *ctx = ld::context_create(error_stream, dirfd);
-    if (ctx && out)
-        ctx->out = out;
-    if (ctx) {
+    common::vector<ld::MadeUnit> made_units{};
+    bool again = true;
+    while (again) {
+        again = false;
+        ld::Context *ctx = ld::context_create(error_stream, dirfd);
+        if (!ctx) {
+            if (host)
+                host->messages->take(host->messages->context,
+                                     {.text = "out of memory"});
+            else
+                fprintf(error_stream, "vld: error: out of memory\n");
+            rc = 1;
+            break;
+        }
+        if (out)
+            ctx->out = out;
         ctx->diagnostics.host = host;
+        ctx->made_units = &made_units;
         if (asked.request)
             rc = ld::link_run(ctx, *asked.request);
         else
             rc = ld::link_run(ctx, asked.argc, asked.argv);
+        again = ctx->restarts && !rc;
         ld::context_destroy(ctx);
-    } else {
-        if (host)
-            host->messages->take(host->messages->context,
-                                 {.text = "out of memory"});
-        else
-            fprintf(error_stream, "vld: error: out of memory\n");
-        rc = 1;
+        ld::regions_free();
     }
     ld::regions_free();
+    for (const ld::MadeUnit &made : made_units)
+        free(made.object);
+    made_units.release();
     ld::files_given = nullptr;
     port::mutex_unlock(&ld::link_lock);
     return rc;

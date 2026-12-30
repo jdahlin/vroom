@@ -205,6 +205,12 @@ Status answer(const command::Query &query, std::string_view directory,
     case command::Question::ResourceDirectory:
         line_add(text, query.toolchain.resource_directory);
         break;
+    case command::Question::RuntimeDirectory: {
+        vroom::Files files({.directory = directory});
+        command::clang::runtime_directory_print(query.toolchain, query.triple,
+                                                files, text);
+        break;
+    }
     case command::Question::ProgramPath:
         /* (clang's answer for a tool it does not find: vroom has none of its
            own to run) */

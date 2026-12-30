@@ -107,14 +107,11 @@ Most passes start here ("The passes" below).  Besides them:
 
 ### Inlining
 
-- **C**, in the walker, per call site, from `-O1`: a static function called
-  once up to 4000 AST nodes, other callees up to 150 nodes counting what they
-  inline themselves (600 when constant arguments fold them), in a loop or not, as
-  clang.  An external function of the unit is a candidate too, unless it is
-  `weak` or `noinline`.
-- **C++**, on VIR (`vir/inline.cpp`, limits in
-  `codegen/vir/build-attempt.cpp`); `PLAN-vir-inline.md` is the plan to do the
-  same for C.  Each function is optimized before those that call it
+- **C and C++**, on VIR (`vir/inline.cpp`, limits in `codegen/vir/build-attempt.cpp`), from `-O1`.  C's functions are walked to VIR
+  before any code is made (`codegen_functions_save`).  C's walker still inlines `always_inline` functions, those that pass
+  32-byte vectors, and those that need an argument as source (`__builtin_constant_p`, an asm's `i` operand,
+  `__builtin_object_size`).  Functions that call each other in a circle are never inlined (`vir/recursion-groups.cpp`).
+  Each function is optimized before those that call it
   (`virbuild_functions_reduce`), and they inline what is left of it, as with LLVM.
   A callee too large as the front end built it is weighed as optimized
   (`vir::inline_optimized_cost`), as the constants of the call leave it: 45 instructions (`-O3`: 50, and 105
@@ -159,7 +156,7 @@ last unmarked one changed the function.
 | `delete-loops`, `delete-loops-again`, `simplify-emptied` | `-O1` | a loop without effect that ends (`-f[no-]finite-loops`, or a counter that provably ends) goes; one that only adds the same number each round, also in a sum of 8 or 16 bits, is a product; a pointer that runs to `p != end` is `end` behind it |
 | `unroll`, `unroll-branches`, `simplify-peeled`* | `-O1` | full unrolling: straight-line loops, counted by a number or by a pointer against its end, of up to 16 rounds and 640 instructions (8 rounds for scalar loops the vectorizer may take); loops with branches or calls of up to 8 rounds and 480 instructions |
 | `loop-entry-fold` | `-O1` | a loop's test known on entry |
-| `simplify` | `-O1` | algebraic rules, value numbering over the dominator tree, loads forwarded from stores and earlier loads (`simplify/`).  A store of what was just loaded from the same bytes goes, a small number shifted out is 0, `x + 1 > y` is `x >= y`, and on x86-64 `x < y ? -1 : x > y` is `(x > y) - (x < y)`.  An unread call of a `pure` or `const` function goes, and of a C library function that only reads (`strlen`, `memcmp`).  A bit-field read is one shift or mask instead of two shifts, and one written whole with a constant loses the mask of its old value.  Behind a branch, what it decided is a constant: compares, and the 0 or 1 of a compare that is passed on.  x86-64 numbers every operation but a comparison across blocks, arm64 integers within one; floating point past calls too unless the function is `fenv` (`-frounding-math`, `FENV_ACCESS ON`) |
+| `simplify` | `-O1` | algebraic rules, value numbering over the dominator tree, loads forwarded from stores and earlier loads (`simplify/`).  A store of what was just loaded from the same bytes goes, a small number shifted out is 0, `x + 1 > y` is `x >= y`, and on x86-64 `x < y ? -1 : x > y` is `(x > y) - (x < y)`.  An unread call of a `pure` or `const` function goes, and of a C library function that only reads (`strlen`, `memcmp`).  A bit-field read is one shift or mask instead of two shifts, and one written whole with a constant loses the mask of its old value.  Behind a branch, what it decided is a constant: compares, and the 0 or 1 of a compare that is passed on.  Behind `n > 3`, `n - 3 > n` is false (the check in `string_view::substr`); a compare of a block parameter is decided when all the constants passed for it answer alike; a `bool` read from memory is 0 or 1 (`bits 1`, `SPEC-vir.md` 7.2), as with clang's `-fstrict-bool`.  x86-64 numbers every operation but a comparison across blocks, arm64 integers within one; floating point past calls too unless the function is `fenv` (`-frounding-math`, `FENV_ACCESS ON`) |
 | `scaled-tests` | `-O1` | a loop's test of a multiple of its counter (`4 * k < 128`) is of the counter, which the loop passes read |
 | `tested-values` | `-O1` | a number is the constant that a branch on the way found it equal to |
 | `unroll-branches-again`, `simplify-branches`* | `-O1` | the same again on what `simplify` made constant |
@@ -376,6 +373,7 @@ by v++ and vcc alike.  They work at every level.
 | Option | What it does |
 |---|---|
 | `-fvir-verify` | the verifier runs on every function built; a rejected one is an error, the verifier's messages on stderr |
+| `-fvir-reread` | C++ and Rust: the unit is written as bytes, as an object for link-time optimization has it (PLAN-lto.md), and code is generated from what is read back; the output is the same |
 | `-fvir-dump` | each function's VIR on stderr |
 | `-fvir-dump-after=PASS[@F]` | after row PASS (`canon` or a later VIR pass), each function (or F) on stderr as a unit of its own that `virtest` reads (`vtest vir-roundtrip` splits and checks them); `all`: after each row that ran, which `virtest --equiv-dump` compares row by row (`vtest vir-equiv`) |
 | `-fvir-report` | a line per function on stderr: `vir: F: lowered, N spills`, or why not |

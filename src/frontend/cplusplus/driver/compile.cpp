@@ -320,8 +320,9 @@ static bool pass_codegen_and_emit(Optional<cc::Unit &> lowered)
 {
     if (!lowered)
         return true;
-    bool emitted = !codegen::codegen_built_unit_emit(&*lowered);
-    codegen::codegen_built_unit_close(&*lowered);
+    cc::Unit *unit = codegen::codegen_built_unit_reread(&*lowered);
+    bool emitted = !codegen::codegen_built_unit_emit(unit);
+    codegen::codegen_built_unit_close(unit);
     return emitted;
 }
 
@@ -878,6 +879,12 @@ static void language_apply(const FrontEndOptions &options,
         behavior.enable_matrix = true;
     behavior.address_field_padding = options.address_field_padding;
     behavior.new_checked = options.new_checked;
+    behavior.access_checked = options.access_checked;
+    behavior.copies_elided = options.copies_elided;
+    behavior.statics_thread_safe = options.statics_thread_safe;
+    behavior.exit_destructors_by_library = options.exit_destructors_by_library;
+    behavior.short_enumerations = options.short_enumerations;
+    behavior.packing = options.packing;
     behavior.vector_conversions = options.vector_conversions;
     if (options.template_depth)
         behavior.template_depth = *options.template_depth;

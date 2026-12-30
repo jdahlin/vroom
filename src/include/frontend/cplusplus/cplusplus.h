@@ -47,7 +47,9 @@ struct FileStat;
 namespace pp
 {
 struct Context;
+struct CxxFileToken;
 struct CxxToken;
+struct Ptok;
 } // namespace pp
 
 namespace cplusplus
@@ -108,6 +110,22 @@ struct ImplementationDefinedBehavior {
     /* [ext:gnu_check_new] -fcheck-new: a new-expression tests what every
        allocation function returns, also one that says it throws */
     bool new_checked = false;
+    /* [class.access]: -fno-access-control, every member is accessible */
+    bool access_checked = true;
+    /* [class.copy.elision]/1: -fno-elide-constructors, a returned variable is
+       copied or moved to the result */
+    bool copies_elided = true;
+    /* [stmt.dcl]/3: -fno-threadsafe-statics, no other thread initializes a
+       block's static variable */
+    bool statics_thread_safe = true;
+    /* [basic.start.term]: -fno-use-cxa-atexit, destructors are registered with
+       atexit */
+    bool exit_destructors_by_library = true;
+    /* [dcl.enum]/7: -fshort-enums, the underlying type is the smallest that
+       has the values */
+    bool short_enumerations = false;
+    /* -fpack-struct=N: what #pragma pack has where there is none; 0: none */
+    uint8_t packing = 0;
     /* [temp.inst]/16, [implimits]: -ftemplate-depth=N, how deep
        instantiations nest (clang's 1024) */
     uint32_t template_depth = 1024;
@@ -373,11 +391,24 @@ struct DiagnosticMessage {
     DiagnosticMessage &operator<<(const char *text);
 };
 
+/* a -W group named by an option, a pragma or a diagnostic */
+struct WarningGroup {
+    std::string_view name;
+    /* its row of diagnostic_groups; none: "everything", or no group of
+       clang's */
+    Optional<uint16_t> row;
+};
+
 /* how the command line maps diagnostics to severities (clang's -W, -pedantic) */
 struct DiagnosticOptions {
     bool pedantic = false, pedantic_errors = false, warnings_as_errors = false,
          no_warnings = false;
-    OwnedArray<diag::WarningChoice> group_settings; /* in order */
+    /* a diag::WarningChoice, its group looked up */
+    struct GroupSetting {
+        WarningGroup group;
+        diag::WarningState state;
+    };
+    OwnedArray<GroupSetting> group_settings; /* in order */
     /* the next of the command's choices */
     void add(const diag::WarningChoice &choice);
     DiagnosticSeverity severity(DiagnosticId id) const;
@@ -459,7 +490,7 @@ class DiagnosticConsumer
   private:
     DiagnosticMessage discarded;
     struct GroupMapping {
-        char group[64];
+        WarningGroup group;
         DiagnosticSeverity severity;
     };
     OwnedArray<GroupMapping> mappings;
@@ -482,6 +513,8 @@ class DiagnosticConsumer
                     const OwnedArray<GroupMapping> &in_effect) const;
     /* whether a pragma was read after token `token` */
     bool mapped_after(uint32_t token) const;
+    /* how many of mapping_events came before token `token` */
+    uint32_t events_before(uint32_t token) const;
     /* the mappings in effect at it */
     void mappings_at(uint32_t token, OwnedArray<GroupMapping> &replayed) const;
     /* severity_now's answer per diagnostic, valid while mappings_version
@@ -492,6 +525,14 @@ class DiagnosticConsumer
     uint32_t mappings_version = 1;
     mutable EnumArray<DiagnosticId, uint32_t> severity_found_at = {};
     mutable EnumArray<DiagnosticId, DiagnosticSeverity> severity_found = {};
+    /* severity_at_token's last answers, by group: of a token after `events`
+       of the mapping_events (UINT32_MAX: no answer) */
+    struct SeverityAt {
+        DiagnosticNature nature{};
+        uint32_t events = UINT32_MAX;
+        DiagnosticSeverity severity{};
+    };
+    mutable std::array<SeverityAt, 64> severities_at = {};
 };
 
 const char *diagnostic_group(DiagnosticId id);
@@ -808,7 +849,14 @@ class Lexer
     void convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
                       IdentifierTable &table);
 
+    /* ... where c is a token whose kind alone says what it is; else one of
+       kind EndOfFile.  (OPTIMIZATION: by value, in two registers: it was
+       written by fields and read whole, for which the reader waited) */
+    Token convert_plain(const pp::CxxToken &c, IdentifierTable &table);
+    Token convert_plain(const pp::CxxFileToken &c, IdentifierTable &table);
+
   private:
+    Token convert_written(const pp::Ptok &t, IdentifierTable &table);
     Token convert_from(const PreprocessingToken &pp,
                        const SpellingSource &source);
     void convert_from_into(Token &out, const PreprocessingToken &pp,
@@ -935,6 +983,8 @@ class Lexer
     /* a new value for a literal being converted, all zeros */
     LiteralValue &add_value(Token &out);
     OwnedArray<LiteralValue> values;
+    /* the value_index of the small integers met so far, 0: not yet */
+    std::array<uint32_t, 256> small_values = {};
     uint32_t position = 0;
     bool at_start_of_line = true, after_white_space = false;
     /* where the previous preprocessing token ended, and whether it was an
@@ -1225,6 +1275,14 @@ class SourceFiles
     Token convert(const pp::CxxToken *pieces, size_t count)
     {
         return conversion.lex.convert(pieces, count, identifiers);
+    }
+    Token convert_plain(const pp::CxxToken &c)
+    {
+        return conversion.lex.convert_plain(c, identifiers);
+    }
+    Token convert_plain(const pp::CxxFileToken &c)
+    {
+        return conversion.lex.convert_plain(c, identifiers);
     }
     void convert_into(Token &out, const pp::CxxToken *pieces, size_t count)
     {

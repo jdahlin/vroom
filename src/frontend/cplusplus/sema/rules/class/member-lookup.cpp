@@ -148,13 +148,8 @@ static bool specializations_of_one_template(const LookupResult &a,
 }
 
 /* [class.member.lookup]/4: "If C contains a declaration of the name f,
-   the declaration set contains every declaration of f declared in C";
-   /5: "Otherwise (i.e., C does not contain a declaration of f or the
-   resulting declaration set is empty), S(f,C) is initially empty.
-   Calculate the lookup set for f in each direct base class subobject
-   Bi, and merge each such lookup set S(f,Bi) in turn into S(f,C)" */
-void MemberLookupRules::lookup_set(Class c, Name name, LookupSet &set,
-                                   IndexSet<DeclarationIndex> &shared)
+   the declaration set contains every declaration of f declared in C" */
+LookupResult MemberLookupRules::declared_in(Class c, Name name)
 {
     /* [class.copy.assign]/8: the implicit ones hide a base's */
     if (name == Name::operator_of(PreprocessingOpOrPunc::Equal))
@@ -166,6 +161,17 @@ void MemberLookupRules::lookup_set(Class c, Name name, LookupSet &set,
        class itself; this is known as the injected-class-name." */
     if (here.empty() && Declaration(c).name() == name)
         here = LookupResult::injected_class_name(c);
+    return here;
+}
+
+/* /5: "Otherwise (i.e., C does not contain a declaration of f or the
+   resulting declaration set is empty), S(f,C) is initially empty.
+   Calculate the lookup set for f in each direct base class subobject
+   Bi, and merge each such lookup set S(f,Bi) in turn into S(f,C)" */
+void MemberLookupRules::lookup_set(Class c, Name name, LookupSet &set,
+                                   IndexSet<DeclarationIndex> &shared)
+{
+    LookupResult here = declared_in(c, name);
     if (!here.empty()) {
         set.add({.in = c, .found = here, .shared = none_value});
         return;
@@ -203,10 +209,17 @@ Analysed<ClassLookup> MemberLookupRules::lookup(Class c, Name name, Location at)
 Analysed<ClassLookup> MemberLookupRules::introduced(Class c, Name name,
                                                     Location at)
 {
+    ClassLookup result;
+    /* OPTIMIZATION: /4: declared in C itself, that is the whole set: most
+       members named are, and no set of subobjects is made */
+    if (LookupResult own = declared_in(c, name); !own.empty()) {
+        result = {.found = own, .in = c, .shared = none_value};
+        result.found.named_in(c);
+        return result;
+    }
     LookupSet set;
     IndexSet<DeclarationIndex> searched;
     lookup_set(c, name, set, searched);
-    ClassLookup result;
     bool several = false;
     for (uint32_t i = 0; i < set.size(); i++) {
         if (is_hidden(set, i))

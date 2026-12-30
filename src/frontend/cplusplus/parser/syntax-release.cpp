@@ -162,7 +162,9 @@ void SyntaxRelease::release(void *base, Released &of, size_t end)
     size_t to = of.first_page;
     if (end > of.first_page)
         to += (end - of.first_page) / page_bytes * page_bytes;
-    if (to <= of.pages)
+    /* OPTIMIZATION: (a call to the host per page costs more than the page) */
+    constexpr size_t worth_a_call = size_t{1} << 20;
+    if (to < of.pages + (check ? 1 : worth_a_call))
         return;
     if (check)
         port::memory_accessible(bytes + of.pages, to - of.pages, false);

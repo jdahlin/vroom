@@ -224,7 +224,8 @@ struct Context {
     bool x64_intel_syntax;
     obj::ElfObj *object;
     const char
-        *incbin_directory; /* relative .incbin paths (NULL: process cwd) */
+        *incbin_directory;     /* relative .incbin paths (NULL: process cwd) */
+    bool omits_included_bytes; /* included_bytes_omit */
     as::Frame frames[AS_FRAMES_MAX];
     int frame_count;
     as::Condition conditions[AS_CONDITIONS_MAX];

@@ -127,6 +127,21 @@ void resource_directory()
     CHECK(!contains("messages", "error"));
 }
 
+/* arm64 Linux has our <arm_neon.h>, not an installed clang's, which is written for clang's own builtins */
+void arm_headers()
+{
+    FILE *source = open_here("neon.c", "w");
+    CHECK(source != nullptr);
+    if (!source)
+        return;
+    fputs("#include <arm_acle.h>\n", source);
+    fclose(source);
+    CHECK(run({"--target=aarch64-linux-gnu", "--sysroot=.", "-ffreestanding",
+               "-M", "neon.c"}) == 0);
+    CHECK(contains("out", "headers/arm_acle.h"));
+    remove_here("neon.c");
+}
+
 void several_inputs()
 {
     CHECK(run({LINUX, "-c", "a.c", "b.c"}) == 0);
@@ -618,7 +633,6 @@ void unimplemented_options()
          "warning: -fsanitize=thread is not implemented yet: nothing is checked"},
         {"-fsanitize=undefined", "-fno-sanitize=undefined,bounds",
          "warning: -fsanitize=undefined is not implemented yet: nothing is checked"},
-        {"-flto=thin", "-fno-lto", "warning: -flto=thin is not implemented yet"},
         {"-fopenmp", "-fno-openmp", "warning: -fopenmp is not implemented yet"},
         {"-ftrapv", "-fno-trapv", "warning: -ftrapv is not implemented yet"},
         {"-fprofile-use=x", "-fno-profile-use",
@@ -649,15 +663,15 @@ void unimplemented_options()
                "-fsanitize-trap", "a.c"}) == 0);
     CHECK(contains("messages", "only array bounds are checked"));
 
-    CHECK(run({LINUX, "-c", "-flto", "-Werror", "a.c"}) != 0);
-    CHECK(run({LINUX, "-c", "-flto", "-Werror",
+    CHECK(run({LINUX, "-c", "-fopenmp", "-Werror", "a.c"}) != 0);
+    CHECK(run({LINUX, "-c", "-fopenmp", "-Werror",
                "-Wno-unused-command-line-argument", "a.c"}) == 0);
     /* -Qunused-arguments is clang's way to have none of them, errors neither */
     for (const char *error : {"-Wall", "-Werror", "-Werror=unused-command-line-argument"}) {
-        CHECK(run({LINUX, "-c", error, "-Qunused-arguments", "-flto", "-fsanitize=address,bounds", "a.c"}) == 0);
+        CHECK(run({LINUX, "-c", error, "-Qunused-arguments", "-fopenmp", "-fsanitize=address,bounds", "a.c"}) == 0);
         CHECK(!contains("messages", "warning"));
     }
-    CHECK(run({LINUX, "-c", "-Werror=unused-command-line-argument", "-flto", "a.c"}) != 0);
+    CHECK(run({LINUX, "-c", "-Werror=unused-command-line-argument", "-fopenmp", "a.c"}) != 0);
     /* C's alone: C++ has no randomize_layout, and its projects ask for the
        analysis of locks with -Werror */
     for (const char *option : {"-frandomize-layout-seed=1", "-frandomize-layout-seed-file=x", "-Wthread-safety", "-Wthread-safety-analysis"}) {
@@ -741,6 +755,39 @@ static void diagnostics_page()
     CHECK(contains("page.html", "<p>No diagnostics.</p>\n"));
 }
 
+/* less of a place is shown, and a header that is not there is a dependency */
+static void parts_of_messages()
+{
+    write_text("d.cpp", "int f() { return 1 }\n");
+    CHECK(run({"-fsyntax-only", "-fdiagnostics-style=clang", "-fno-show-column", "d.cpp"}) != 0);
+    CHECK(contains("messages", "d.cpp:1: error: "));
+    CHECK(run({"-fsyntax-only", "-fdiagnostics-style=clang", "-fno-show-source-location", "d.cpp"}) != 0);
+    CHECK(!contains("messages", "d.cpp"));
+    CHECK(run({"-fsyntax-only", "-fdiagnostics-style=clang", "-fno-diagnostics-show-line-numbers", "d.cpp"}) != 0);
+    CHECK(contains("messages", "\nint f() { return 1 }\n"));
+    CHECK(run({"-fsyntax-only", "-fdiagnostics-style=clang", "-fdiagnostics-absolute-paths", "./d.cpp"}) != 0);
+    CHECK(contains("messages", "/d.cpp:1:"));
+    CHECK(!contains("messages", "/./d.cpp"));
+
+    write_text("g.c", "#include \"made/later.h\"\n#include <also.h>\nint g;\n");
+    CHECK(run({"-M", "-MG", "g.c", "-MF", "g.d"}) == 0);
+    CHECK(contains("g.d", "g.o: g.c made/later.h also.h"));
+    CHECK(run({"-M", "g.c", "-MF", "g.d"}) != 0);
+}
+
+/* C's layout under -fshort-enums and -fpack-struct */
+static void layout_options()
+{
+    write_text("e.c", "enum A { a, b = 200 }; enum B { c = -1, d = 300 }; enum C { e = 70000 };\n"
+                      "struct S { char c; long long l; short s; };\n"
+                      "_Static_assert(sizeof(enum A) == 1 && sizeof(enum B) == 2 && sizeof(enum C) == 4, \"\");\n"
+                      "_Static_assert(sizeof(struct S) == N, \"\");\n");
+    CHECK(run({LINUX, "-c", "-fshort-enums", "-DN=24", "e.c", "-o", "x.o"}) == 0);
+    CHECK(run({LINUX, "-c", "-fshort-enums", "-fpack-struct", "-DN=11", "e.c", "-o", "x.o"}) == 0);
+    CHECK(run({LINUX, "-c", "-fshort-enums", "-fpack-struct=4", "-DN=16", "e.c", "-o", "x.o"}) == 0);
+    CHECK(run({LINUX, "-c", "-fpack-struct=4", "-DN=16", "e.c", "-o", "x.o"}) != 0);
+}
+
 /* a unit with a precompiled header goes to the analysis it has without one: sema from C++20, whose
    messages end in the rule */
 static void precompiled_header()
@@ -784,6 +831,7 @@ int main(int argc, char **argv)
     write_text("c.s", "\t.globl in_c\nin_c:\n\tnop\n");
     write_text("wrong.c", "int wrong( {\n");
     resource_directory();
+    arm_headers();
     several_inputs();
     targets();
     missing_values();
@@ -801,6 +849,8 @@ int main(int argc, char **argv)
     webassembly();
     precompiled_header();
     diagnostics_page();
+    parts_of_messages();
+    layout_options();
     unchecked_bounds();
     unimplemented_options();
     response_files();

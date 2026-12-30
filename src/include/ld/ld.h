@@ -16,6 +16,7 @@
 #define VCC_LD_H
 #include "port/fd.h"
 #include "common/attributes.h"
+#include "common/message.h"
 #include <stdarg.h>
 #include <atomic>
 #include <stdbool.h>
@@ -68,6 +69,43 @@ void diagnostic_report(ld::Diagnostics *diagnostics, const char *kind,
 /* out: standard output of the link (--version, --print-gc-sections); null: stdout */
 int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err,
             FILE *out = nullptr);
+
+/* for vlink's main: this process is a link and nothing else (thread-pool.cpp), and its mappings are left to its end
+   (region.cpp) */
+extern bool standalone;
+extern bool keep_mappings;
+
+/* a global symbol of an object that holds a unit (ld/link-units.cpp) */
+struct LinkUnitSymbol {
+    const char *name;
+    bool is_defined; /* here */
+    bool is_kept;    /* ... and this is the definition the program gets */
+};
+
+/* a unit among a link's inputs: v++ -c -flto's section of it */
+struct LinkUnit {
+    const char *path; /* for diagnostics */
+    const uint8_t *bytes;
+    size_t size;
+    const LinkUnitSymbol *symbols;
+    uint32_t symbol_count;
+    /* what the compiler makes of it: a native object, malloc'ed */
+    uint8_t *object;
+    size_t object_size;
+    bool
+        is_taken_from; /* ... with functions of this one in others, which may name what is here: it stays in the
+                           link though nothing else may */
+};
+
+/* the compiler for a link's units; false: an error, which `messages` was given */
+using UnitsCompile = bool(void *context, ld::LinkUnit *units, uint32_t count,
+                          const common::MessageSink &messages);
+struct UnitsCompiler {
+    UnitsCompile *compile = nullptr; /* null: such an object is an error */
+    void *context = nullptr;
+};
+/* ... of ld_main's links, set by a program that has one; link's has it in its host (ld/link-host.h) */
+extern UnitsCompiler units_compiler;
 
 /* One link for a caller inside the process, by the linker of the options' format
    (ld/link-options.h).  `out` as ld_main's, only what an

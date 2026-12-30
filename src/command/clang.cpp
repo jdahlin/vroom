@@ -149,6 +149,23 @@ static void words_read(Reading &reading,
     }
 }
 
+/* clang puts those of -iwithprefix before -idirafter's and those of
+   -iwithprefixbefore behind -I's, whatever their order was */
+static void prefixed_directories_add(Reading &reading)
+{
+    if (reading.prefixed_directories.empty())
+        return;
+    List<vroom::IncludeDirectory> all;
+    for (const auto &directory : reading.prefixed_directories)
+        if (directory.kind == vroom::IncludeKind::SystemLast)
+            all.push_back(directory);
+    all.append_range(reading.directories);
+    for (const auto &directory : reading.prefixed_directories)
+        if (directory.kind != vroom::IncludeKind::SystemLast)
+            all.push_back(directory);
+    reading.directories = std::move(all);
+}
+
 /* ---- the environment ---- */
 
 static void environment_read(Reading &reading, const CommandLine &line)
@@ -247,6 +264,9 @@ static void machine_check(Reading &reading, std::string_view triple)
                            {"unsupported argument '", model.name,
                             "' to option '-mcmodel=' for target '", triple,
                             "'"});
+    if (vroom::link_time_possible(reading.toolchain().target))
+        reading.unimplemented.words[static_cast<size_t>(
+            Unimplemented::LinkTimeOptimization)] = {};
     /* (the entry's room is made on x86-64) */
     if (is_a64 && reading.settings().patchable_entry.count)
         reading.unimplemented
@@ -442,6 +462,12 @@ static void finish(Reading &reading, std::string_view triple,
         storage.array_copy<std::string_view>(reading.embed_directories);
     preprocessor.shown_prefixes =
         storage.array_copy<vroom::PathPrefix>(reading.shown_prefixes);
+    invocation.cxx_library_directories =
+        storage.array_copy<std::string_view>(reading.cxx_library_directories);
+    preprocessor.missing_headers_taken = reading.missing_headers;
+    if (reading.missing_headers && !reading.dependencies_only)
+        reading.report(Severity::Error, "err_drv_mg_requires_m_or_mm",
+                       {"option '-MG' requires '-M' or '-MM'"});
     invocation.codegen.settings.builtins_disabled =
         storage.array_copy<std::string_view>(reading.builtins_disabled);
     invocation.diagnostics.warnings =
@@ -513,6 +539,8 @@ ParsedCommand parse(const CommandLine &line)
         reading.cxx_program = is_cxx_program(words[0]);
     Given given;
     words_read(reading, words, given);
+    if (reading.quiet_part)
+        unused_quiet_end(reading, {});
     /* -Wl,--version, and nothing to link */
     if (reading.invocation.inputs.empty() && reading.linker.question)
         reading.question = *reading.linker.question == Question::Help
@@ -534,6 +562,7 @@ ParsedCommand parse(const CommandLine &line)
         if (auto *query = std::get_if<Query>(&command.request))
             query->is_told = is_told;
     } else {
+        prefixed_directories_add(reading);
         environment_read(reading, line);
         finish(reading, triple, given);
     }

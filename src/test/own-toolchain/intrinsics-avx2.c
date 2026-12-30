@@ -1,4 +1,3 @@
-//% xfail kind=immintrin.h bug=#2064
 //% requires arch=x86_64
 //% flags -mavx2
 #include <immintrin.h>

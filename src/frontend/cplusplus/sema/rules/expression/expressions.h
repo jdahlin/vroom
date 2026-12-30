@@ -50,6 +50,8 @@ struct MemberLookup {
     /* [temp.arg.explicit]: an instantiation's explicit arguments, a list
        of no template */
     Optional<SpecializationIndex> substituted;
+    /* the whole access, made without the rest of this (plain_member) */
+    Optional<Expression> made;
 };
 
 /* [expr.new]: a new-expression's analysed parts, as written or as an
@@ -386,6 +388,11 @@ class ExpressionRules
                   Optional<Class> naming = none_value);
 
   private:
+    Analysed<Expression>
+    chosen_call(SyntaxElement callee, Location place, Function f,
+                const ScratchFrame<Expression> &arguments,
+                const ScratchFrame<SyntaxElement> &written,
+                const ScratchFrame<ConversionSequence> &sequences);
     Checked builtin_name(BuiltinId id, Location at, Expression text);
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
     friend class ClassDeduction;
@@ -437,6 +444,7 @@ class ExpressionRules
     Checked specialization_not_being_deduced(
         SimpleTemplateId written, Template of,
         CheckedSpan<const TemplateArgument> arguments);
+    bool is_named_plainly(Variable variable) const;
     Checked not_being_deduced(SyntaxElement identifier, Name name,
                               Optional<Declaration> found);
     Analysed<Expression> unary_operation(UnaryOperation written);
@@ -829,6 +837,7 @@ class ExpressionRules
     Analysed<Type> second_type_name(syntax::DestructorName name,
                                     const QualifyingScalar &first);
     /* [basic.lookup.qual]/6: the class of a qualified destructor's name */
+    Checked destroyed_name_visible(SyntaxElement name, Class of);
     Analysed<Type> destroyed_qualified(const Qualifier &qualifier,
                                        SyntaxElement last,
                                        Optional<QualifiedRegion> searched,
@@ -994,6 +1003,11 @@ class ExpressionRules
     searched_by_template_id(const WrittenCall &call,
                             SyntaxElement template_id) const;
     Analysed<Expression> unqualified_call(const WrittenCall &call);
+    /* the function a call of `found` calls, when it is known without overload
+       resolution, and that call */
+    Optional<Function> alone_called(const LookupResult &found,
+                                    const ScratchFrame<Expression> &arguments);
+    Analysed<Expression> plain_call(const WrittenCall &call, Function f);
     Analysed<Expression> waiting_call(const WrittenCall &call, Name name,
                                       const LookupResult &found);
     Analysed<Expression> undeclared_call(const WrittenCall &call, Name name,
@@ -1024,10 +1038,17 @@ class ExpressionRules
     {
         return dependent_call(context.location(at), callee, arguments);
     }
-    Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written);
+    /* (`whole`: of an access that is no call's callee, which may be made at
+       once, MemberLookup::made) */
+    Analysed<MemberLookup> member_lookup(PostfixOperationMemberAccess written,
+                                         bool whole = false);
     Analysed<Qualifier> object_qualifier(NestedNameSpecifier written,
                                          Expression object);
     Analysed<Expression> member_access(PostfixOperationMemberAccess written);
+    /* `object`'s own non-static data member `name`, when nothing else is to be
+       asked of the class */
+    Analysed<Optional<Expression>>
+    plain_member(Location member, Expression object, Name name, bool arrow);
     Expression variable_name(Expression name, Variable variable);
     Expression data_member_access(Location at, Expression object,
                                   DataMember member, bool arrow);

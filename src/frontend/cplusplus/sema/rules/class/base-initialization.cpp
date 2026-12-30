@@ -196,9 +196,10 @@ Analysed<Declaration> ConstructorInitializerRules::initialized_subobject(
         if (of.dependent_base(i).type == context.unqualified(*named))
             return context.declare_type_alias(context.location(parts.id),
                                               Name(0), *named);
-    /* (a virtual base of a dependent base, or none: judged in each
-       specialization) */
-    if (named->is_dependent())
+    /* (a virtual base of a dependent base, what a dependent base is with
+       some arguments, or none: judged in each specialization) */
+    if (named->is_dependent() ||
+        (named->as_class() && of.dependent_base_count() > 0))
         return context.declare_type_alias(context.location(parts.id), Name(0),
                                           *named);
     if (parts.identifier && !named->as_class())

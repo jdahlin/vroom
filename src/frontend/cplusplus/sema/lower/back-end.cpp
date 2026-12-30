@@ -630,7 +630,10 @@ void BackEnd::inline_written(Symbol function)
 
 void BackEnd::preserve(Symbol function, CallingConvention convention)
 {
-    if (convention == CallingConvention::Standard)
+    /* (what AAPCS64's vector variant keeps besides, a caller here saves; no
+       such function is defined: Lowering refuses one) */
+    if (convention == CallingConvention::Standard ||
+        convention == CallingConvention::Arm64Vector)
         return;
     AstPreserve kept = AstPreserveMost;
     if (convention == CallingConvention::PreserveAll)
@@ -724,6 +727,8 @@ void BackEnd::requests(Symbol symbol, const SymbolAttributes &asked)
             flags |= row.flag;
     if (asked.naked)
         flags |= CcAttributeFlagNaked;
+    if (asked.used)
+        flags |= CcAttributeFlagUsed;
     if (flags)
         cc::ast_builder_symbol_attribute_flags_add(&unit, symbol.reference(),
                                                    flags);

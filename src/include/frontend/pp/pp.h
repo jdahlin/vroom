@@ -116,6 +116,7 @@ struct Opts : diag::Options {
     int ndd_order{};
     int comments{}; /* -C: comments in the -E text (not in directives or macro arguments) */
     int listing_fd{-1}; /* takes -H's lines; -1: errfd does */
+    int missing_taken{}; /* -MG: a header that is not there is a dependency, no error */
     int show_includes{}; /* -H: each file entered, dots for its depth, to errfd */
     int show_skipped_includes{}; /* ... and the files a guard or #pragma once skips */
     int deps{}; /* -M/-MD: files skipped by guard or #pragma once are dependencies too */
@@ -135,6 +136,14 @@ enum CxxDialect : unsigned {
     CxxDialectNoExceptions = 16,
     CxxDialectNoRtti = 32,
 };
+
+/* C++'s char8_t: from C++20 on unless an option says */
+inline bool char8_type(const pp::Opts *o)
+{
+    if (o->cxx_dialect & (pp::CxxDialectChar8 | pp::CxxDialectNoChar8))
+        return (o->cxx_dialect & pp::CxxDialectChar8) != 0;
+    return o->cxx >= 20 && o->cxx < 98;
+}
 
 /* digit separators (1'000): C23 and C++14 on (98 is C++98) */
 inline bool digit_separators(const pp::Opts *o)

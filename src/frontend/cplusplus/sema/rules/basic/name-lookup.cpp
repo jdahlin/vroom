@@ -206,8 +206,10 @@ Analysed<LookupResult> NameLookup::resolved(Context &context,
         if ((position && position->pack) || names_pack(*first))
             context.pack_named = true;
         auto second = found->begin();
-        ++second;
-        if (second != found->end() && is_name_independent(*first) &&
+        const bool independent = is_name_independent(*first);
+        if (independent)
+            ++second;
+        if (independent && second != found->end() &&
             is_name_independent(*second) && name == context.name_of("_")) {
             Failed failed = context.ill_formed(
                 at, "basic.lookup",
@@ -266,10 +268,39 @@ void NameLookup::tell_brought(const LookupResult &found, Name name) const
 
 Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
 {
+    Optional<Scope> start = context.scope();
+    /* OPTIMIZATION: most names are found in a block, a function's parameters
+       or a namespace that no using-directive or inline namespace adds to,
+       with only such scopes before it */
+    if (which == LookupFor::Any && !limited() && !outermost &&
+        !context.friend_declarator && !context.has_refused_names() &&
+        !context.watch())
+        while (start) {
+            Scope region = start->past_blocks_without(name);
+            start = region;
+            if ((!region.is_block() && region.kind() != ScopeKind::Namespace) ||
+                region.first_directive() || region.has_inline_namespaces())
+                break;
+            LookupResult found = LookupResult::in(region, name);
+            if (!found.empty()) {
+                /* (of a function, or of a variable alone of its name outside
+                   templates, resolved asks nothing) */
+                DeclarationKind kind = found.first()->kind();
+                if (kind == DeclarationKind::Function ||
+                    (kind == DeclarationKind::Variable &&
+                     ++found.begin() == found.end() && !context.may_depend()))
+                    return found;
+                return resolved(context, found, name, at);
+            }
+            start = region.enclosing();
+        }
     Nominations nominated(context.scratch);
     bool renamed = false;
-    for (Optional<Scope> region = context.scope(); region;
-         region = region->enclosing()) {
+    for (Optional<Scope> region = start; region; region = region->enclosing()) {
+        /* (each of these asks something of a block that lacks the name) */
+        if (!context.friend_declarator && !outermost &&
+            !context.has_refused_names())
+            region = region->past_blocks_without(name);
         if (region->is_template_parameters()) {
             if (renamed)
                 continue;
@@ -294,6 +325,14 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
             auto found = in_scope(*region, name, at);
             if (!found)
                 return found.failure();
+            /* [expr.prim.lambda.closure]/12: "for purposes of name lookup ...
+               the compound-statement is considered in the context of the
+               lambda-expression": of the closure type's members, the
+               init-captures alone are found */
+            if (!found->empty() && !found->first()->as_data_member() &&
+                region->owner() && region->owner()->as_class() &&
+                region->owner()->as_class()->closure())
+                continue;
             if (!found->empty()) {
                 context.uses_as_hiding(*found,
                                        {.region = region->index(),
@@ -421,6 +460,18 @@ struct Searched {
    not empty, S(X, m) is S'(X, m); otherwise, S(X, m) is the union of
    S(Ni, m) for all namespaces Ni nominated by using-directives in X and its
    inline namespace set." */
+/* S'(region, name) is not empty: no using-directive of theirs is followed */
+bool NameLookup::declared_inline(Scope region, Name name) const
+{
+    if (considered(region, name))
+        return true;
+    for (auto inner = region.first_inline_namespace(); inner;
+         inner = inner->next_inline())
+        if (declared_inline(inner->members(), name))
+            return true;
+    return false;
+}
+
 Analysed<LookupResult> NameLookup::in_namespace(Scope region, Name name,
                                                 Location at)
 {
@@ -440,7 +491,7 @@ Analysed<LookupResult> NameLookup::in_namespace(Scope region, Name name,
     known.insert(region.index());
     for (uint32_t i = 0; i < searched.size(); i++) {
         Scope in = searched[i].region;
-        if (considered(in, name)) {
+        if (declared_inline(in, name)) {
             Searched here = searched[i];
             here.declares = true;
             searched.set(i, here);

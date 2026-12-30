@@ -275,6 +275,8 @@ class Context : public Diagnostics
        T({...}) or that of a new-expression, does not say: a symbol has it as
        it is written ([abi:expressions]) */
     void written_as_list(Expression made, Expression list);
+    /* `set`, an overload set, is object.f */
+    void names_object(Expression set);
     Optional<Expression> written_list(Expression made) const;
     unordered_map<ExpressionIndex, ExpressionIndex> written_lists;
     /* [expr.type.conv], [expr.cast]: `made` is what the cast `written` makes of
@@ -408,7 +410,14 @@ class Context : public Diagnostics
        `element` */
     Type vector_of(Type element, uint32_t lanes, bool extended)
     {
-        return Type::vector_of(storage, element.unqualified(), lanes, extended);
+        VectorKind kind = VectorKind::Gnu;
+        if (extended)
+            kind = VectorKind::Extended;
+        return vector_of(element, lanes, kind);
+    }
+    Type vector_of(Type element, uint32_t lanes, VectorKind kind)
+    {
+        return Type::vector_of(storage, element.unqualified(), lanes, kind);
     }
     /* [ext:clang_bit_int]: _BitInt(`width`), value-dependent */
     Type dependent_bit_int(Expression width, bool is_unsigned)
@@ -970,6 +979,15 @@ class Context : public Diagnostics
     bool begin_implicit_guides(Template of);
     /* [temp.inst]/16: the instantiations being made, one inside another */
     uint32_t instantiation_depth = 0;
+    /* [temp.dep.constexpr]: whether an expression analysed now may be
+       value-dependent: one written outside every template is not */
+    bool may_depend() const
+    {
+        return instantiation_depth != 0 || scope().is_templated();
+    }
+    /* how many fallthrough statements were made: a block that made none has
+       none misplaced */
+    uint32_t fallthroughs = 0;
     /* where the class about to be instantiated is explicitly instantiated */
     Optional<Location> explicitly_instantiated_at;
     /* [temp.point]/7: the functions and variables used (Instantiation::Used) whose
@@ -1342,8 +1360,9 @@ class Context : public Diagnostics
     unordered_map<uint32_t, DefaultUses> uses_of_default;
     /* `value` is the default whose uses were recorded from the `first`th on */
     void uses_of(Expression value, uint32_t first);
-    /* [basic.scope.block]: the functions of a dependent type that blocks of
-       templates declare, which each specialization declares again */
+    /* [basic.scope.block]: the functions and variables of a dependent type
+       that blocks of templates declare, which each specialization declares
+       again */
     OwnedArray<DeclarationIndex> block_functions;
     /* ... one defaulted in its class, at `at`, that was declared before it;
        `implicit`: the operator== of a defaulted operator<=> there */
@@ -2055,8 +2074,11 @@ class Context : public Diagnostics
        body, which a lambda may name without capturing it, and the variable
        an instantiation's body has for it; the first of a function counts */
     void record_local_instance(Variable pattern, Variable instance);
-    Optional<Variable> local_instance(Variable pattern,
-                                      Function function) const;
+    /* ... the function that `body`'s block declares for the pattern's */
+    void record_local_instance(Function pattern, Function instance,
+                               Function body);
+    Optional<Declaration> local_instance(Declaration pattern,
+                                         Function function) const;
     /* [class.local], [dcl.enum]: the classes and enumerations declared in
        the blocks of `function`, in order */
     BlockEntities<BlockType>::Walk
@@ -2261,6 +2283,11 @@ class Context : public Diagnostics
     enum class Carried : uint8_t { Result, Pointee, Cast };
     void carry_alignment(Type type, Carried by);
     bool carries_alignment(Type type, Carried by) const;
+    /* whether a pointer of type `type` may be one to such a typedef-name's
+       objects without its declaration saying so */
+    bool pointer_carries_alignment(Type type) const;
+    /* ... `type` came from a decltype or typeof, which may be one */
+    void carry_pointer(Type type);
     /* how often a typedef-name of another alignment has been named */
     uint32_t aligned_names = 0;
     /* [impl.clang] -flax-vector-conversions=: a value of the vector type
@@ -2547,8 +2574,9 @@ class Context : public Diagnostics
     };
     unordered_map<uint32_t, KeptDeclaration> kept_declarations;
     /* [class.access]/4: a dependent name `type` that a member alias
-       template's type has, whose access is that of the class of `alias`, the
-       alias template, in whatever context it is substituted */
+       template's type has, or the decltype that is a member typedef-name's:
+       the access of what it names is that of the class of `alias`, in
+       whatever context it is substituted */
     void named_in_alias(Type type, Declaration alias)
     {
         alias_namings.insert_or_assign(type.stored(), alias.index());
@@ -3042,6 +3070,11 @@ class Context : public Diagnostics
             };
         }
         return library_names_made;
+    }
+
+    bool has_refused_names() const
+    {
+        return !refused_names.empty();
     }
 
   private:

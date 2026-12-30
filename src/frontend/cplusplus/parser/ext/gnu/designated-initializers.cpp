@@ -95,8 +95,14 @@ bool Parser::gnu_initializer_list_needed()
         }
         /* to the clause's end: a ',' or the '}' outside brackets */
         k += length;
-        while (!closed && !at(PreprocessingOpOrPunc::Comma, k)) {
-            if (tokens.at_end(position + k) ||
+        constexpr OperatorSet sought =
+            TokenStream::brackets |
+            operator_set({PreprocessingOpOrPunc::Comma});
+        while (!closed) {
+            k = tokens.next_of(position + k, sought).index() - position.index();
+            if (at(PreprocessingOpOrPunc::Comma, k))
+                break;
+            if (peek(k).kind == TokenKind::EndOfFile ||
                 at(PreprocessingOpOrPunc::RightBrace, k)) {
                 closed = true;
             } else {

@@ -198,6 +198,8 @@ class InitializationRules
        template argument") */
     Analysed<Optional<ConstantValue>>
     converted_constant(Type destination, Expression value, const char *what);
+    /* a T copy-initialized from { } */
+    Analysed<Expression> empty_list_initialize(Type type, Location at);
     Analysed<Expression> copy_initialize(Type destination,
                                          Expression initializer);
     /* an object of the type deduced from `value`: [dcl.init]/16, whether the
@@ -468,7 +470,6 @@ class InitializationRules
                       Expression earlier, Expression clause);
     Analysed<Expression> omitted_element(Declaration element, Location at);
     Analysed<Expression> omitted_value(Type type, Location at);
-    Analysed<Expression> empty_list_initialize(Type type, Location at);
     Analysed<Expression> aggregate_class(Class c, ListCursor &cursor,
                                          bool elided);
     Analysed<Expression> aggregate_union(Class c, ListCursor &cursor,
@@ -554,9 +555,13 @@ class InitializationRules
     Analysed<Expression> prvalue(Expression e);
     /* [class.copy.ctor]/14: a prvalue of class type copied from `glvalue` */
     Analysed<Expression> class_copy(Class c, Expression from);
+    Analysed<Expression> from_prvalue(Class c, Expression made);
     Analysed<Expression> elements_copied(Location at, Type type,
                                          Expression source, uint32_t level,
                                          uint32_t loops);
+    Analysed<Expression> value_read(Expression glvalue);
+    /* the initializer of an arithmetic type from another's value */
+    Analysed<Expression> scalar_value(Type destination, Expression initializer);
     Analysed<Expression> converted_value(Type destination,
                                          Expression initializer);
     Checked pointer_base_conversion(Expression value, Type destination);
@@ -586,7 +591,8 @@ class InitializationRules
     warn_literal_conversion(Type destination, Expression converted);
     /* the walk of check_full_expression: the value of `e` when it is
        known */
-    Optional<ConstantValue> warn_operations(Expression e);
+    /* ... (`wanted`: its value, if it is known, is asked for) */
+    Optional<ConstantValue> warn_operations(Expression e, bool wanted = true);
     [[gnu::cold, gnu::noinline]] void
     warn_fault(Expression binary, const OperationValue &value, bool known_left);
     Context &context;

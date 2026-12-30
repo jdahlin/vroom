@@ -156,6 +156,8 @@ struct BoundName {
     bool pack = false;
     /* [dcl.attr.unused]: said of the declaration */
     bool maybe_unused = false;
+    /* [ext:clang_structured_binding_attributes]: said of it alone */
+    UseAdvice advice = {};
 };
 
 /* the class template `name` of namespace std (none: it has none) */
@@ -338,7 +340,9 @@ class DeclarationRules
     /* [basic.scope.block]/2: an error when the name redeclares a
        parameter in the function's outermost block */
     Checked parameter_not_redeclared(SyntaxElement id);
-    Checked controlling_not_redeclared(SyntaxElement id);
+    /* (`automatic`: of automatic storage duration, which P2169R4 lets
+       declare _ again) */
+    Checked controlling_not_redeclared(SyntaxElement id, bool automatic);
     void dynamic_exceptions(SyntaxElement written, FunctionParameters &list);
     bool calls_unexpected(SyntaxElement written) const;
     [[nodiscard]] Checked explicit_specifier(ExplicitSpecifier written,
@@ -454,6 +458,9 @@ class DeclarationRules
         bool decltype_auto = false;
     };
     Checked decl_specifier(SyntaxElement specifier, SpecifiersSoFar &seq);
+    bool plain_specifiers(SyntaxRef written,
+                          Optional<DeclSpecifiers &> specifiers,
+                          const SpecifiersPlace &place, Analysed<Type> &result);
     static void take_made_type(AttributeEffects &effects, SpecifiersSoFar &seq);
     Checked type_attributes(SyntaxElement specifier, SpecifiersSoFar &seq);
     Checked gnu_attributes(SyntaxElement specifier, SpecifiersSoFar &seq);

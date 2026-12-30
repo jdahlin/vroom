@@ -19,7 +19,6 @@
  */
 module;
 
-#include <array>
 #include <stdint.h>
 #include <string.h>
 
@@ -38,45 +37,49 @@ uint32_t codegen_eh_ttype_index(CodegenContext *e, CodegenEhLsda *l,
 {
     if (symbol)
         symbol = codegen_symbol_canonical(e->compile_context, symbol);
-    for (uint32_t i = 0; i < l->ttype_count; i++)
+    for (uint32_t i = 0; i < l->ttype_entries.size(); i++)
         if (l->ttype_entries[i] == symbol)
             return i + 1;
-    if (l->ttype_count == 63 || l->ttype_count == eh_types_max)
-        codegen_fatal_report(e, 0, "too many exception types in one function");
-    l->ttype_entries[l->ttype_count++] = symbol;
+    l->ttype_entries.push_back(symbol);
     if (symbol) /* (the type_info object is emitted if it is this unit's) */
         codegen_reference_note(e,
                                reference_make(CodegenReferenceSymbol, symbol));
-    return l->ttype_count;
+    return l->ttype_entries.size();
+}
+
+static void codegen_eh_sleb128_append(common::vector<uint8_t> *to, int64_t v)
+{
+    const size_t n = common::leb128_signed_length(v);
+
+    common::leb128_signed_store(to->extend(n), v);
 }
 
 /* a filter's list in the exception specification table: the action record's ar_filter,
-   -(1 + offset), as one sleb128 byte
+   -(1 + offset)
    the exception specification table: a negative ar_filter is -(1 + offset) after TType;
    each list is uleb128 indices ended by 0 */
-static uint32_t codegen_eh_exception_spec_add(CodegenContext *e,
-                                              CodegenEhLsda *l,
-                                              const CodegenEhChain *k)
+static int32_t codegen_eh_exception_spec_add(CodegenContext *e,
+                                             CodegenEhLsda *l,
+                                             const CodegenEhChain *k)
 {
-    std::array<uint8_t, eh_chain_types_max + 1> list;
-    uint32_t n = 0;
+    common::vector<uint8_t> &specs = l->exception_specs;
+    const uint32_t start = specs.size();
 
-    for (uint32_t i = 0; i < k->filter_count; i++)
-        list[n++] =
-            static_cast<uint8_t>(codegen_eh_ttype_index(e, l, k->filter[i]));
-    list[n++] = 0;
-    for (uint32_t o = 0; o + n <= l->exception_specs_size; o++)
-        if (!memcmp(l->exception_specs + o, list.data(), n) &&
-            (o == 0 || !l->exception_specs[o - 1]))
-            return static_cast<uint8_t>(-static_cast<int32_t>(o + 1)) & 0x7f;
-    if (l->exception_specs_size + n > sizeof l->exception_specs)
-        codegen_fatal_report(e, 0,
-                             "too many exception specifications in one "
-                             "function");
-    uint32_t o = l->exception_specs_size;
-    memcpy(l->exception_specs + o, list.data(), n);
-    l->exception_specs_size += n;
-    return static_cast<uint8_t>(-static_cast<int32_t>(o + 1)) & 0x7f;
+    for (uint32_t type : k->filter) {
+        const uint32_t index = codegen_eh_ttype_index(e, l, type);
+
+        common::leb128_unsigned_store(
+            specs.extend(common::leb128_unsigned_length(index)), index);
+    }
+    specs.push_back(0);
+    /* (the same list, from the start of one: a 0 byte only ends a list) */
+    const uint32_t n = specs.size() - start;
+    for (uint32_t o = 0; o + n <= start; o++)
+        if (!memcmp(&specs[o], &specs[start], n) && (!o || !specs[o - 1])) {
+            specs.resize(start);
+            return -static_cast<int32_t>(o + 1);
+        }
+    return -static_cast<int32_t>(start + 1);
 }
 
 void codegen_eh_chain_node(CodegenEhChain *k, cc::Unit *c, uint32_t symbol)
@@ -96,83 +99,73 @@ void codegen_eh_chain_node(CodegenEhChain *k, cc::Unit *c, uint32_t symbol)
         if (t & AST_CATCH_FILTER) {
             /* a filter: its types, the chain's last entry (the function's outermost scope) */
             const uint32_t *list = c->lists + (t & ~AST_CATCH_FILTER);
-            if (k->count == eh_chain_types_max ||
-                list[0] > eh_chain_types_max) {
-                k->overflow = true;
-                return;
-            }
-            k->filter_count = list[0];
             for (uint32_t j = 0; j < list[0]; j++)
-                k->filter[j] = codegen_symbol_canonical(c, list[1 + j]);
-            k->types[k->count++] = CODEGEN_EH_FILTER;
+                k->filter.push_back(codegen_symbol_canonical(c, list[1 + j]));
+            k->types.push_back(CODEGEN_EH_FILTER);
             return; /* (not closed: a cleanup inside it still runs for a type it allows) */
         }
         if (t)
             t = codegen_symbol_canonical(c, t);
-        for (uint32_t j = 0; j < k->count && t; j++)
-            if (k->types[j] == t)
-                t = UINT32_MAX; /* (an inner handler of the type comes first: this one is never reached) */
-        if (t == UINT32_MAX)
+        bool reached = true;
+        for (uint32_t type : k->types)
+            if (t && type == t)
+                reached =
+                    false; /* (an inner handler of the type comes first) */
+        if (!reached)
             continue;
-        if (k->count == eh_chain_types_max) {
-            k->overflow = true;
-            return;
-        }
-        k->types[k->count++] = t;
+        k->types.push_back(t);
         if (!t)
             k->closed = true;
     }
 }
 
-/* the action table: records of (ar_filter, ar_disp), both sleb128; cs_action is 1 + the
-   offset of the first, 0: cleanup only (HP "Exception Handling Tables" 7.3.3) */
-uint32_t codegen_eh_action_record(CodegenContext *e, CodegenEhLsda *l,
-                                  const CodegenEhChain *k)
+/* the record of (ar_filter, the record at next - 1, 0: none), made if there is none: 1 + its offset */
+static uint32_t codegen_eh_action_add(CodegenEhLsda *l, int32_t ar_filter,
+                                      uint32_t next)
 {
-    uint32_t records = k->count + (k->cleanup && !k->closed);
+    for (const CodegenEhAction &action : l->actions)
+        if (action.ar_filter == ar_filter && action.next == next)
+            return action.offset + 1;
+    const uint32_t offset = l->action_table.size();
+    codegen_eh_sleb128_append(&l->action_table, ar_filter);
+    /* ar_disp: from its own place to the next record */
+    int64_t ar_disp = 0;
+    if (next)
+        ar_disp = int64_t{next} - 1 - l->action_table.size();
+    codegen_eh_sleb128_append(&l->action_table, ar_disp);
+    l->actions.push_back(
+        {.ar_filter = ar_filter, .next = next, .offset = offset});
+    return offset + 1;
+}
 
-    if (k->overflow)
-        codegen_fatal_report(e, 0,
-                             "too many exception handlers or allowed types");
+/* the action table: records of (ar_filter, ar_disp), both sleb128; cs_action is 1 + the
+   offset of the first, 0: cleanup only (HP "Exception Handling Tables" 7.3.3).  Of l->chain,
+   from its end, so that nested try blocks share the records of the handlers around them: the
+   table grows with the handlers, not with the handlers times the depth */
+uint32_t codegen_eh_action_record(CodegenContext *e, CodegenEhLsda *l)
+{
+    CodegenEhChain *k = &l->chain;
+    uint32_t next = 0;
 
-    if (!records)
-        return 0;
-    if (k->count == 0)
-        return 0; /* only a cleanup: action 0 */
-    for (const auto &chain : common::vspan(l->chains, l->chain_count)) {
-        const CodegenEhChain *o = &chain;
+    if (k->types.empty())
+        return 0; /* at most a cleanup: action 0 */
+    /* (the type table is in first-use order, the innermost handler's first) */
+    for (uint32_t type : k->types)
+        if (type != CODEGEN_EH_FILTER)
+            codegen_eh_ttype_index(e, l, type);
+    if (k->cleanup && !k->closed)
+        next = codegen_eh_action_add(l, 0, 0);
+    for (uint32_t i = k->types.size(); i-- > 0;) {
+        int32_t ar_filter = 0;
 
-        if (o->count == k->count && o->cleanup == k->cleanup &&
-            !memcmp(o->types, k->types, k->count * sizeof k->types[0]) &&
-            o->filter_count == k->filter_count &&
-            !memcmp(o->filter, k->filter,
-                    k->filter_count * sizeof k->filter[0]))
-            return o->offset + 1u;
+        if (k->types[i] == CODEGEN_EH_FILTER)
+            ar_filter = codegen_eh_exception_spec_add(e, l, k);
+        else
+            ar_filter =
+                static_cast<int32_t>(codegen_eh_ttype_index(e, l, k->types[i]));
+        next = codegen_eh_action_add(l, ar_filter, next);
     }
-    if (l->chain_count == eh_chains_max)
-        codegen_fatal_report(e, 0,
-                             "too many exception handlers in one function");
-    CodegenEhChain *o = &l->chains[l->chain_count++];
-
-    *o = *k;
-    o->offset = static_cast<uint16_t>(l->action_table_size);
-    for (uint32_t i = 0; i < records; i++) {
-        uint32_t ar_filter = 0;
-
-        if (i < k->count && k->types[i] == CODEGEN_EH_FILTER)
-            ar_filter = codegen::codegen_eh_exception_spec_add(e, l, k);
-        else if (i < k->count)
-            ar_filter = codegen_eh_ttype_index(e, l, k->types[i]);
-        l->action_table[l->action_table_size++] =
-            static_cast<uint8_t>(ar_filter); /* sleb128, below 64 */
-        /* ar_disp: from its own place to the next record */
-        if (i + 1 < records) {
-            l->action_table[l->action_table_size++] = 1;
-        } else {
-            l->action_table[l->action_table_size++] = 0;
-        } /* the next record follows, or none */
-    }
-    return o->offset + 1u;
+    return next;
 }
 
 /* the LSDA's header: the LPStart encoding, the ttype_encoding and (with a type table) TType's
@@ -189,7 +182,7 @@ void codegen_lsda_header_append(common::Buffer *b, const CodegenEhLsda *l,
     common::vtext_string_append(b, "\t.p2align\t2\n");
     if (darwin) /* (the symbol of the table's atom, as clang) */
         common::buffer_format_append(b, "GCC_except_table%u:\n", id);
-    if (l->ttype_count || l->exception_specs_size)
+    if (!l->ttype_entries.empty() || !l->exception_specs.empty())
         common::buffer_format_append(
             b,
             ".Lvcclsda%u:\n\t.byte\t%u\n\t.byte\t%u\n\t.uleb128 "
@@ -212,13 +205,13 @@ void codegen_lsda_tables_append(common::Buffer *b, cc::Unit *c,
                                 const CodegenEhLsda *l, uint32_t id)
 {
     common::buffer_format_append(b, ".Lvcccse%u:\n", id);
-    if (!l->ttype_count && !l->exception_specs_size)
+    if (l->ttype_entries.empty() && l->exception_specs.empty())
         return;
-    for (auto action : common::vspan(l->action_table, l->action_table_size))
+    for (auto action : l->action_table)
         common::buffer_format_append(b, "\t.byte\t%u\n", action);
     common::vtext_string_append(b, "\t.p2align\t2\n");
     /* entry i (1-based) is i words in front of the table's base: the last first */
-    for (uint32_t i = l->ttype_count; i > 0; i--) {
+    for (uint32_t i = l->ttype_entries.size(); i > 0; i--) {
         if (!l->ttype_entries[i - 1])
             common::vtext_string_append(b, "\t.long\t0\n");
         else if (target_is_darwin(c)) {
@@ -230,12 +223,12 @@ void codegen_lsda_tables_append(common::Buffer *b, cc::Unit *c,
     }
     common::buffer_format_append(b, ".Lvccttb%u:\n", id);
     /* the exception specifications follow the base */
-    for (auto spec : common::vspan(l->exception_specs, l->exception_specs_size))
+    for (auto spec : l->exception_specs)
         common::buffer_format_append(b, "\t.byte\t%u\n", spec);
     if (target_is_darwin(c))
         return; /* (the GOT holds the type_infos' addresses) */
     /* the indirect cells: the type_info's address, a data relocation */
-    for (uint32_t i = 1; i <= l->ttype_count; i++) {
+    for (uint32_t i = 1; i <= l->ttype_entries.size(); i++) {
         if (!l->ttype_entries[i - 1])
             continue;
         /* (COFF: a self-relative offset needs the cell in the table's own section) */
@@ -257,9 +250,9 @@ uint32_t codegen_eh_vir_action_record(CodegenContext *e, CodegenEhLsda *l,
                                       const vir::Function *f, uint32_t b)
 {
     const vir::Block *k = &f->blocks[b];
-    CodegenEhChain chain{};
+    CodegenEhChain &chain = l->chain;
 
-    memset(&chain, 0, sizeof chain);
+    chain.clear();
     for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
         const vir::Insn *x = &f->insns[i];
         uint32_t n = 0;
@@ -273,31 +266,24 @@ uint32_t codegen_eh_vir_action_record(CodegenContext *e, CodegenEhLsda *l,
         for (uint32_t c = 0; c < n && !chain.closed; c++) {
             uint32_t t = f->extra[x->a + 2 + c];
 
-            if (chain.count == eh_chain_types_max) {
-                chain.overflow = true;
-                break;
-            }
             if (t & vir::LANDINGPAD_FILTER) {
                 /* a filter: its count, then its types' references + 1 */
                 uint32_t m = t & ~vir::LANDINGPAD_FILTER;
-                if (m > eh_chain_types_max)
-                    chain.overflow = true;
-                for (uint32_t j = 0;
-                     j < m && j < eh_chain_types_max && c + 1 + j < n; j++)
-                    chain.filter[chain.filter_count++] =
-                        reference_index(f->extra[x->a + 3 + c + j] - 1);
-                chain.types[chain.count++] = CODEGEN_EH_FILTER;
+                for (uint32_t j = 0; j < m && c + 1 + j < n; j++)
+                    chain.filter.push_back(
+                        reference_index(f->extra[x->a + 3 + c + j] - 1));
+                chain.types.push_back(CODEGEN_EH_FILTER);
                 break;
             }
             if (!t)
                 chain.closed = true;
             else
                 t = reference_index(t - 1);
-            chain.types[chain.count++] = t;
+            chain.types.push_back(t);
         }
         break;
     }
-    return codegen_eh_action_record(e, l, &chain);
+    return codegen_eh_action_record(e, l);
 }
 } // namespace codegen
 

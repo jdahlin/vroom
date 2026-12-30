@@ -140,7 +140,7 @@ bool could_qualify(cc::Unit *c, uint32_t s)
     const SymbolInfo y = SymbolInfo::of(c, s, false);
 
     return y.storage == cc::AstStorageStatic && is_plain_scalar(c, y) &&
-           (y.raw || !c->prebuilt_functions) &&
+           (y.raw || !c->from_ast_builder) &&
            !(y.flags & (cc::AstSymbolFlagAddressTaken |
                         cc::AstSymbolFlagAttributeUsed)) &&
            !y.attributes->used;
@@ -152,15 +152,15 @@ bool is_constant(cc::Unit *c, uint32_t s)
 {
     const SymbolInfo y = SymbolInfo::of(c, s, false);
 
-    return y.body && !y.raw && !c->prebuilt_functions &&
-           is_plain_scalar(c, y) && !codegen_symbol_is_local_variable(c, s) &&
+    return y.body && !y.raw && !c->from_ast_builder && is_plain_scalar(c, y) &&
+           !codegen_symbol_is_local_variable(c, s) &&
            (cc::ast_type_qualifiers(y.type) & cc::AstQualifierConst);
 }
 
 } // namespace
 
 /* per symbol, whether its loads are its initial value; null: none is (or no memory) */
-uint8_t *codegen_unwritten_statics(cc::Unit *c)
+uint8_t *codegen_unwritten_statics(cc::Unit *c, const uint8_t *reached)
 {
     const uint32_t count = codegen_symbol_count(c);
     uint32_t candidates = 0;
@@ -177,7 +177,8 @@ uint8_t *codegen_unwritten_statics(cc::Unit *c)
         scan.node(c->nodes[n]);
     if (c->prebuilt_functions)
         for (uint32_t f = 0; f < c->prebuilt_functions->symbol_span(); f++)
-            if (const vir::Function *g = c->prebuilt_functions->find(f))
+            if (const vir::Function *g = c->prebuilt_functions->find(f);
+                g && (!reached || reached[f]))
                 scan.function(const_cast<vir::Function *>(g));
     for (uint32_t s = 1; s < count; s++) {
         const SymbolInfo y = SymbolInfo::of(c, s, false);

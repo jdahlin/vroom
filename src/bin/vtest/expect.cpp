@@ -81,8 +81,8 @@ char *expectation_own_path(char *path)
 bool expectation_write(const char *path, int exit_code, const char *out,
                        size_t length)
 {
-    /* an empty success needs no file, except as arm64's or macOS's override of an x86-64 expectation */
-    if (exit_code == 0 && length == 0 && !expect_arch)
+    /* an empty success needs no file, except as arm64's, macOS's or Windows's override of an x86-64 expectation */
+    if (exit_code == 0 && length == 0 && !expect_arch && !expect_os)
         return unlink(path) == 0 || access(path, F_OK) != 0;
     FILE *f = fopen(path, "wb");
     if (!f)

@@ -287,7 +287,7 @@ jobs:
       contents: read
       packages: read
     container:
-      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ needs.image.outputs.tag }}-${{ matrix.arch }}
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ needs.image.outputs.tag }}-${{ matrix.arch }}${{ matrix.preset == 'gcc' && '-gcc15' || '' }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -380,8 +380,8 @@ jobs:
 
   # One job per large project, so that a failure names it and stops no other; `libraries` is everything else in
   # packages/tests.cmake, also what is added there later.  Boost's tests, by the libraries' first letters, are four
-  # jobs: together they took more than a job's six hours.  Not here: chromium, 4.3 hours on six processors, which
-  # is too much for these runners' four.  By hand: vtest --tests --preset packages -R NAME
+  # jobs: together they took more than a job's six hours.  Not here: chromium, 4.3 hours on six processors, and
+  # llvm, longer still, which is too much for these runners' four.  By hand: vtest --tests --preset packages -R NAME
   packages:
     name: ${{ matrix.project }} ${{ matrix.arch }}
     needs: [image, build]
@@ -406,17 +406,18 @@ jobs:
     timeout-minutes: 350
     env:
       PROJECT: ${{ matrix.project }}
-      LARGE: ^packages[.](v8|skia|webkit-jsc|webkit-wpe|postgresql|openttd|ffmpeg|stockfish|nlohmann-json-tests|libreoffice|boost-tests|chromium)[.]
+      LARGE: ^packages[.](v8|skia|webkit-jsc|webkit-wpe|postgresql|openttd|ffmpeg|stockfish|nlohmann-json-tests|libreoffice|boost-tests|chromium|llvm)[.]
     steps:
       - uses: actions/checkout@v7
       - run: .github/ci/setup-debian.sh
       - name: what the ports take from the system
         run: |
           apt-get update -q
-          # (fonts-dejavu-core: Skia's tests draw text and need a font)
+          # (fonts-liberation: Skia's tests draw text and need a font with an italic; libarchive-zip-perl: LibreOffice's
+          # configure; libxkbcommon-dev: WebKit WPE, vcpkg's port of it is empty on Linux)
           apt-get install -y -q --no-install-recommends autoconf autoconf-archive automake bison flex \
-            fonts-dejavu-core gettext gperf \
-            libegl-dev libgl-dev libgles2-mesa-dev libltdl-dev libtool libx11-dev libxml2-utils nasm perl pkg-config python3-venv \
+            fonts-liberation gettext gperf libarchive-zip-perl \
+            libegl-dev libgl-dev libgles2-mesa-dev libltdl-dev libtool libx11-dev libxkbcommon-dev libxml2-utils nasm perl pkg-config python3-venv \
             tzdata unzip xsltproc zip
       - uses: actions/download-artifact@v8
         with:
@@ -452,8 +453,9 @@ jobs:
         run: |
           df -h .
           du -sh build/linux/vcpkg/buildtrees/* | sort -h | tail -n 20 || true
+      # (cancelled: a job that ran out of time, whose logs say on what)
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: failure() || cancelled()
         with:
           name: packages-logs-${{ matrix.project }}-${{ matrix.arch }}
           path: |

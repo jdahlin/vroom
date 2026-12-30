@@ -512,7 +512,9 @@ class OwnedArray
                 elements = nullptr;
                 return;
             }
-        Memory::release(elements);
+        /* OPTIMIZATION: most arrays that are destroyed never held anything */
+        if (elements)
+            Memory::release(elements);
         elements = nullptr;
     }
     void drop_snapshot()

@@ -23,6 +23,7 @@
 #include "path.h"
 #include "port/path.h"
 #include "port/sync.h"
+#include "vroom/link-time.h"
 
 namespace vroom
 {
@@ -227,12 +228,6 @@ static std::string_view missing_of(const LinkJob &job)
     if (const auto *elf = std::get_if<ElfLinkOptions>(&options.format)) {
         if (options.kind == LinkOutput::StaticPositionIndependentExecutable)
             return "linking a static position-independent executable";
-        /* (without a script it would have no .dynsym, and nothing could load
-           it) */
-        if (options.kind == LinkOutput::SharedLibrary &&
-            job.target.architecture == Architecture::A64 &&
-            elf->linker_script.empty())
-            return "linking a shared library for arm64 Linux";
         if (elf->executable_stack)
             return "an executable stack (-z execstack)";
         if (!options.required_symbols.empty())
@@ -373,9 +368,14 @@ static Status stages_run(Link &link,
     link.host.seen = Recorder::seen;
     link.host.time = link.job.time;
     link.host.messages = &link.messages.sink();
+    bool units_left_whole = true;
+    link.host.units_compiler = {.compile = link_units_compile,
+                                .context = &units_left_whole};
 
     const JobEnd end =
         job_guarded(linker_enter, &link, "the link", link.last_words);
+    if (!units_left_whole)
+        shared_is_whole = false;
     recorder.sort();
     link.messages.give(result.diagnostics);
     link.last_words.give(result.diagnostics);

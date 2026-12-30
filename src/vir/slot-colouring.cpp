@@ -44,6 +44,7 @@ struct SlotColourScratch {
     uint64_t *excluded, *exposed, *active, *reached;
     uint64_t *used; /* the slots an instruction accesses */
     uint32_t *succ_off, *succ, *order;
+    uint32_t *postorder; /* the blocks, each after its successors */
 };
 
 static bool slot_colour_or(uint64_t *dst, const uint64_t *src, uint32_t w)
@@ -164,7 +165,7 @@ SlotsPacked slots_pack(vir::Function *f, const uint8_t *apart,
             w;
     memory = static_cast<uint64_t *>(calloc(words, sizeof(uint64_t)));
     lists = static_cast<uint32_t *>(
-        calloc(static_cast<size_t>(nb) + 1 + nsucc + n, sizeof(uint32_t)));
+        calloc(static_cast<size_t>(nb) * 4 + 1 + nsucc + n, sizeof(uint32_t)));
     if (!memory || !lists) {
         free(memory);
         free(lists);
@@ -186,6 +187,7 @@ SlotsPacked slots_pack(vir::Function *f, const uint8_t *apart,
     x.succ_off = lists;
     x.succ = x.succ_off + nb + 1;
     x.order = x.succ + nsucc;
+    x.postorder = x.order + n;
 
     /* successors */
     nsucc = 0;
@@ -204,6 +206,8 @@ SlotsPacked slots_pack(vir::Function *f, const uint8_t *apart,
         }
     }
     x.succ_off[nb] = nsucc;
+    vir::blocks_postorder(f, x.succ_off, x.succ, x.postorder, x.postorder + nb,
+                          x.postorder + 2 * static_cast<size_t>(nb));
 
     /* based on (6.3): slotaddr, then ptradd, select and block parameters to a fixed point */
     for (uint32_t i = 1; i < f->constant_count && i < ni; i++)
@@ -283,11 +287,10 @@ SlotsPacked slots_pack(vir::Function *f, const uint8_t *apart,
                            &x.access[static_cast<size_t>(i) * w], w);
         }
     }
-    /* forward in block order, backward in reverse: each pass meets most
-       blocks after their predecessors (successors) changed */
     do {
         changed = false;
-        for (uint32_t b = 0; b < nb; b++)
+        for (uint32_t j = nb; j-- > 0;) {
+            const uint32_t b = x.postorder[j];
             for (uint32_t e = x.succ_off[b]; e < x.succ_off[b + 1]; e++) {
                 uint32_t s = x.succ[e];
 
@@ -299,10 +302,11 @@ SlotsPacked slots_pack(vir::Function *f, const uint8_t *apart,
                                    &x.reach_in[static_cast<size_t>(s) * w], w);
                 }
             }
+        }
     } while (changed);
     do {
         changed = false;
-        for (uint32_t b = nb; b-- > 0;)
+        for (const uint32_t b : common::vspan(x.postorder, nb))
             for (uint32_t e = x.succ_off[b]; e < x.succ_off[b + 1]; e++) {
                 uint32_t s = x.succ[e];
 

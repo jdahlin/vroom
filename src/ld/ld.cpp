@@ -1,7 +1,7 @@
 /*
  * vld: the ELF linker (vlink).  This file lists its
  * parts in order (CMake reads the list; each part compiles alone, internal.cppm
- * is what they share).  vlink-main.cpp is main() of vlink, vobjcopy and vnm.
+ * is what they share).  bin/vlink/vlink.cpp is main() of vlink, vobjcopy and vnm.
  *
  * It links ELF64 relocatable objects for arm64 and x86-64, from files and
  * archives (thin and regular), into executables, shared objects (-shared)
@@ -87,13 +87,13 @@
 #include "script-symbols.cpp"
 #include "stub-collection.cpp"
 #include "global-order.cpp"
+#include "link-units.cpp"
 #include "undefined-report.cpp"
 #include "symbol-demote.cpp"
 #include "link-run.cpp"
 #include "relocatable-link.cpp"
 #include "macho-probe.cpp"
 #include "link-entry.cpp"
-#include "vlink-main.cpp"
 
 namespace ld
 {

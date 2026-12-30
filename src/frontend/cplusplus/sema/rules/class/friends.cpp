@@ -157,11 +157,18 @@ static bool only_friend(Context &context, syntax::MemberSimpleDeclaration of,
                         const DeclSpecifiers &flags)
 {
     bool first = true;
+    bool seen = false;
     Failures failed;
     for (SyntaxElement specifier :
          syntax::decl_specifiers(of.decl_specifier_seq())) {
         StandardKeyword keyword = specifier.keyword();
-        if (keyword == StandardKeyword::Friend && !first)
+        bool again = keyword == StandardKeyword::Friend && seen;
+        seen = seen || keyword == StandardKeyword::Friend;
+        if (again)
+            context.extension_warning(
+                context.location(specifier), "duplicate-decl-specifier",
+                "duplicate '{}' declaration specifier", "friend");
+        else if (keyword == StandardKeyword::Friend && !first)
             failed.add(context.ill_formed(flags.friend_, "class.friend",
                                           "'friend' must appear first in a "
                                           "non-function declaration"));
@@ -244,9 +251,8 @@ void FriendRules::friend_declaration(
                                          .deferred = place.deferred});
         if (!meaning)
             continue;
-        meaning = entity_attributes(context, {}, flags.effects, gnu, *meaning,
-                                    AttributeSubject::Declared);
-        if (!meaning)
+        if (!entity_attributes(context, {}, flags.effects, gnu,
+                               meaning.in_place(), AttributeSubject::Declared))
             continue;
         /* [class.friend]/1: "A friend of a class is a function or class" */
         if (!meaning->function) {
@@ -380,10 +386,9 @@ void FriendRules::friend_member(SyntaxElement written, SyntaxElement id,
                                  .deferred = place.deferred});
     }();
     access.collected();
-    if (meaning)
-        meaning = entity_attributes(context, {}, flags.effects, gnu, *meaning,
-                                    AttributeSubject::Declared);
-    if (!meaning)
+    if (!meaning ||
+        !entity_attributes(context, {}, flags.effects, gnu, meaning.in_place(),
+                           AttributeSubject::Declared))
         return;
     if (!meaning->function) {
         context.ill_formed(meaning->id, "class.friend",
@@ -996,7 +1001,7 @@ FriendRules::friend_class(syntax::ElaboratedClassSpecifier written)
         return checked.failure();
     SymbolAttributes others = effects.symbol.without_visibility();
     others.guid = none_value;
-    if (!(others == SymbolAttributes()) ||
+    if (!others.asks_nothing() ||
         (written.attribute_specifier_seq() &&
          (written.nested_name_specifier() || written.simple_template_id())))
         return context.not_yet(written, "dcl.type.elab",

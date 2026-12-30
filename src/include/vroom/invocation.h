@@ -78,6 +78,8 @@ struct Invocation {
     InspectionOptions inspection;
     ToolchainRequest toolchain; /* with the target of the whole command */
     HeaderUse headers;
+    /* C++ sources search these in place of the C++ library's; empty: none */
+    common::VspanRange<const std::string_view> cxx_library_directories;
     std::optional<CxxLibrary> cxx_library; /* empty: the target's usual */
     LinkOptions link;                      /* for Action::Link */
     RuntimeUse runtime;                    /* ... from the toolchain */

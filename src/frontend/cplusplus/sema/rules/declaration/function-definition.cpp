@@ -145,8 +145,10 @@ Analysed<Function> FunctionDefinitionRules::function_defined(
                                            ConstexprKind::Consteval,
                               .specifiers = specifiers.written});
         if (declared)
-            declared = ConstraintRules(rules).constrained(
-                written.requires_clause(), *declared);
+            if (Checked checked = ConstraintRules(rules).constrained(
+                    written.requires_clause(), declared.in_place());
+                !checked)
+                declared = checked.failure();
         return declared;
     }();
     access.collected();
@@ -158,11 +160,11 @@ Analysed<Function> FunctionDefinitionRules::function_defined(
         return checked.failure();
     /* [dcl.fct.def.general]/1: "The optional attribute-specifier-seq in a
        function-definition appertains to the function" */
-    meaning = entity_attributes(context, written.attribute_specifier_seq(),
-                                specifiers.effects, {}, *meaning,
-                                AttributeSubject::Function);
-    if (!meaning)
-        return meaning.failure();
+    if (Checked taken = entity_attributes(
+            context, written.attribute_specifier_seq(), specifiers.effects, {},
+            meaning.in_place(), AttributeSubject::Function);
+        !taken)
+        return taken.failure();
     /* [class.dtor]/1: a destructor's class-name is its class's */
     if (!rules.names_typeless(specifiers.typeless, *meaning) && qualified_id &&
         syntax::destructor_declarator_id(qualified_id))
@@ -422,7 +424,8 @@ Checked DeclarationRules::parameter_not_redeclared(SyntaxElement id)
    in the outermost block (or, for the if statement, any of the outermost
    blocks) of the controlled statement": the controlled statement's block
    scope, or the compound statement's directly in it (clang's message) */
-Checked DeclarationRules::controlling_not_redeclared(SyntaxElement id)
+Checked DeclarationRules::controlling_not_redeclared(SyntaxElement id,
+                                                     bool automatic)
 {
     Optional<Scope> controlled = context.nesting.controlled;
     if (!controlled)
@@ -431,8 +434,13 @@ Checked DeclarationRules::controlling_not_redeclared(SyntaxElement id)
     if (!(block == *controlled) &&
         !(block.kind() == ScopeKind::Block && block.enclosing() == controlled))
         return done;
-    auto previous = controlled->enclosing()->find(context.name(id));
+    Scope head = *controlled->enclosing();
+    auto previous = head.find(context.name(id));
     if (!previous)
+        return done;
+    if (automatic && head.kind() == ScopeKind::Block &&
+        NameLookup::placeholder_again(context, context.name(id),
+                                      context.location(id), *previous))
         return done;
     Failed failed = context.ill_formed(
         id, "basic.scope.block", "redefinition of '{}'", context.name(id));

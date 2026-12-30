@@ -31,18 +31,15 @@ static bool is_memcpy(Context &context, Function declared);
 /* [dcl.fct]/12: a declarator that is no function declarator but gives its
    declarator-id a function type (a typedef-name's, `int (f)(int)`), as the
    function declarator of that type, its parameters unnamed */
-DeclaratorMeaning
-FunctionRules::through_function_type(const DeclaratorMeaning &meaning)
+void FunctionRules::through_function_type(DeclaratorMeaning &meaning)
 {
     auto function = meaning.type.as_function_type();
     if (meaning.function || !function)
-        return meaning;
-    DeclaratorMeaning made = meaning;
-    made.type = function->return_type();
-    made.function = true;
-    made.parameters =
+        return;
+    meaning.type = function->return_type();
+    meaning.function = true;
+    meaning.parameters =
         context.parameters_of(*function, context.location(meaning.id));
-    return made;
 }
 
 /* a function declarator's declaration */
@@ -656,8 +653,7 @@ Checked FunctionRules::alloca_declared(const DeclaratorMeaning &meaning,
     const char *spelled = context.spelling(declared.name(), &length);
     std::string_view name(spelled, length);
     bool microsoft = name == "_alloca" && context.microsoft_extensions();
-    if (!microsoft && !(name == "alloca" && c && context.builtin_alloca() &&
-                        !context.microsoft_layout()))
+    if (!microsoft && !(name == "alloca" && c && context.builtin_alloca()))
         return done;
     Type pointer = context.pointer_to(Type::fundamental(FundamentalType::Void));
     Type size = Type::fundamental(context.size_type());

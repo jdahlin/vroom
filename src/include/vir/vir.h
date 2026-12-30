@@ -433,6 +433,20 @@ enum {
     VirInsnFlagContracted = 4
 };
 /* load store atomics: bits 0-1 log2 width, 4-7 log2 alignment (param has the alignment too) */
+/* a load's operand c (SPEC-vir 7.2): how many low bits of the value are 0, and
+   how many low bits it is of, those above being 0 (0: not said) */
+struct LoadFacts {
+    uint32_t zeros = 0, bits = 0;
+};
+constexpr LoadFacts load_facts(uint32_t c)
+{
+    return {.zeros = c & 0xff, .bits = c >> 8};
+}
+constexpr uint32_t load_operand(LoadFacts facts)
+{
+    return facts.zeros | facts.bits << 8;
+}
+
 constexpr uint8_t insn_width_log2(uint32_t flags)
 {
     return flags & 3;
@@ -1425,6 +1439,8 @@ struct Unit {
 };
 void unit_init(vir::Unit *u);
 void unit_free(vir::Unit *u);
+/* only the functions with a nonzero byte in `kept` stay, in their order */
+void unit_functions_keep(vir::Unit *u, const common::vector<uint8_t> &kept);
 void function_save(vir::Unit *u, const vir::Function *f,
                    uint32_t sym); /* appends a malloc'ed copy */
 void function_load(
@@ -1472,6 +1488,11 @@ void print_signature(
     common::Buffer *b,
     const uint32_t *w); /* `(int, f64, ...) -> int` for the signature words w */
 void print_group(common::Buffer *b, uint32_t w0, uint32_t w1);
+
+/* ---- binary form (11a): the unit appended to b; and read into u, which unit_init made: null, or what is
+   wrong with the bytes (u is then only good for unit_free) ---- */
+void unit_write(common::Buffer *b, const vir::Unit *u);
+const char *unit_read(vir::Unit *u, const char *bytes, size_t n);
 
 /* ---- verifier (12) ---- */
 /* checks every rule of section 12; each failure is appended to out as

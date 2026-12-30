@@ -8,6 +8,8 @@ with vcc's driver and vlink in one process, runs the images and judges them
 against checked-in expectations.  No test runs clang: clang's answers are
 recorded once and checked in ([PLAN-no-clang-in-tests.md](PLAN-no-clang-in-tests.md)).
 
+A change to documentation alone needs none of this, only the website's build ([AGENTS.md](../AGENTS.md), "Which checks a change needs").
+
 ## Quick start
 
 ```sh
@@ -91,7 +93,7 @@ build/linux/src/vtest code-size -j 3          # -k scanner: one file
 build/linux/src/vtest code-size --bless       # count clang's code again (the only mode that runs clang)
 ```
 A file fails when it has more instructions than its limit times clang's; lower the limit in the change that makes
-the code smaller.  The other kinds are printed and not judged.  It is not in CI: the files are in
+the code smaller.  The other kinds are printed and not judged.  It is not in CI, where it is skipped: the files are in
 `work/testsuites/v8-units`, made from the V8 port's build tree (`packages/`): take a file's command from
 `ninja -t commands obj/v8_base_without_compiler/NAME.o` (`v8_compiler/` for `block-instrumentation-phase`) and run it with `-E -o NAME.ii` for `-c -o NAME.o`.  Keep the
 line markers (no `-P`): they say which code is a system header's.
@@ -123,6 +125,8 @@ A case passes when its result matches what is checked in next to it:
   (exit status and stdout); `cxx-run` at `-O0` also `NAME.symbols`, the
   object's defined symbols as clang `-O0` makes them.
 - macOS differences: `NAME.darwin.expect`, read before the arm64 one.
+- Windows differences: `NAME.windows.expect`, for a right answer that Microsoft's
+  ABI or library makes another one (`-O 1 --msvc-root DIR --bless` writes it).
 - arm64 differences: `NAME.aarch64.expect`, `.aarch64.symbols`, and
   `when=arch:aarch64` in an `xfail` or `skip`.
 - `diag`: `NAME.stderr` snapshots (text, JSON, SARIF).
@@ -236,9 +240,9 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 | C programs | `vcc` (ours), `gcc`, `gcc-dg`, `gcc-execute`, `tcc`, `inline`, `alias`, `bitint`, `atomic`, `volatile`, `stress` |
 | C++ | `cxx-run`, `sema`, `sema-growth`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-modules`, `cxx-modules-refused`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-target` |
 | ABI and exceptions | `abi`, `cxx-abi`, `eh`, `eh-lsda`, `bflayout`, `ldconst` |
-| Run-time library and headers | `own-toolchain` |
-| VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `vir-run-check`, `vir-mutate`, `vir-slots`, `vir-random`, `asm-shape`, `asm-random`, `opt-debug` |
-| x86-64 | `x86-intrinsics`, `x86-intrinsics-cxx`, `x86features`, `x86target`, `x86-leaf-frame`, `vir-x86`, `interrupt`, `host-dispatch` |
+| Run-time library and headers | `own-toolchain`, `arm-headers` (arm64), `x86-headers` (x86-64) |
+| VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `unit-reread`, `vir-run-check`, `vir-mutate`, `vir-slots`, `vir-random`, `asm-shape`, `asm-random`, `opt-debug` |
+| x86-64 | `x86-headers`, `x86-intrinsics`, `x86-intrinsics-cxx`, `x86features`, `x86target`, `x86-leaf-frame`, `vir-x86`, `interrupt`, `host-dispatch` |
 | Assembler and linker | `vas-obj`, `vas-obj-wasm`, `vlink-dyn`, `vlink-opts`, `vlink-bad`, `vlink-pe-bad`, `vlink-wasm`, `vlink-msvc-cmdline`, `pic` |
 | Debug info | `dwarf`, `cfi`, `debug-info`, `debug-values`, `debug-coverage` |
 | Diagnostics and driver | `diag`, `explain`, `onboarding`, `contracts`, `builtin-consistency` |
@@ -327,7 +331,7 @@ build/linux/src/vtest cxx-debug-lines   # C++ -g line tables: the marked lines o
 build/linux/src/vtest cxx-modules [-O 0123] [-k PAT]   # programs of C++20 module units (src/test/cxx/modules, a directory each: the .cppm files in name order, then the .cpp ones), built and run natively
 build/linux/src/vtest cxx-modules-refused [--bless]   # what importing refuses (src/test/cxx/modules-refused): main.cpp's diagnostics
 build/linux/src/vtest cxx-mangle-unit [-k PAT] # the mangler's unit tests (src/test/cxx/mangle, a file per ABI section): every `// MANGLE: SYMBOL` in v++ -c's object (<2 s)
-build/linux/src/vtest own-toolchain [-O L]   # a system without GCC and clang: programs compiled, linked and run with libc, libc++ and our own headers and libvcc.a alone; ends with what is not ours yet (x86-64 Linux; needs libc++.a; <1 s)
+build/linux/src/vtest own-toolchain [-O L]   # a system without GCC and clang: programs compiled, linked and run with libc, libc++ and our own headers and libvcc.a alone; ends with what is not ours yet (x86-64 and arm64 Linux, there also under VTEST_QEMU=1 with a sysroot that has libc++.a; each header of libc and libc++ alone; needs libc++.a; 10 s)
 build/linux/src/vtest cxx-mangle   # clang's Itanium mangling tests, the passing files, against clang's symbols (src/test/cxx/mangle-clang; needs fetch-testsuites.sh llvm)
 vtest --check syntax-audit [--casts]  # each reinterpret_cast/const_cast of the front end has a "name: why" comment (--casts: only that, as in CI); clang-tidy custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a condition, a view stored in a field, a child read by position (n[0]) in the mangler (~2 s; the net behind them is -DVCC_CHECK_SYNTAX_VIEWS in cxx-run)
 vtest --check spec-refs [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.h's productions; rules quoted per clause (<1 s)
@@ -361,6 +365,8 @@ build/linux/src/vtest ldconst    # long double literals and folds: the arrays' b
 src/scripts/vcc-diff.py MODE -j 6 --win64 # any mode on one TU per MinGW-w64 header (+ flag variants) for x86_64-w64-mingw32 (cmp ~15 s; ref once ~1 min)
 src/scripts/vcc-sema.py run|layout -j 6 --win64   # the same TUs: -fsyntax-only, layout claims checked by clang (layout ~5 min)
 src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order, __has_* and attribute names from clang (include/frontend/pp/predef-data-win64.h, frontend/pp/ppdata-win64.h, frontend/c/attrnames-win64.h)
+build/linux/src/vtest arm-headers [-O L]   # the same for src/headers/arm-intrinsics.txt (<arm_neon.h>, <arm_acle.h>), on an arm64 host or with VTEST_QEMU=1; digests: src/test/a64intrinsics/header-digests.txt (GCC's headers, taken once)
+build/linux/src/vtest x86-headers [-O L]   # the intrinsics of src/headers/x86-intrinsics.txt through our own headers, from C and C++, one program for each target feature: digests of the results against src/test/x86intrinsics/header-digests.txt (clang's and GCC's headers, taken once); the programs stay in build/vtest-x86-headers-O<L>
 build/linux/src/vtest x86-intrinsics[-cxx] [-O L] [-k PAT] [--cpu-mask F,G] [--cpu-claim F] [--break trap|hang]   # features come from cpuid/xgetbv (host-cpu.h): a builtin whose feature the host lacks is only compiled and counted in the summary; a signal or hang fails that builtin by name; --cpu-mask pretends features absent, --cpu-claim present, --break tests the watchdog; every builtin of the x86 instruction and stencil tables, v++'s result vs clang's hash (src/test/x86intrinsics/clang-hashes.txt, taken once; VTEST_STRIDE=N: every Nth; -cxx: as C++, every 10th; ~5-10 s; builtins the host cannot run are only compiled).  A builtin that is one instruction: add its feature to X86_FEATURES (tools/gen-builtin-registrations.py); a mnemonic or form it lacks: arch/x64/as, arch/x64/codegen/simd.cpp; a new row needs a line in the hashes file (VTEST_DUMP=DIR writes the programs for clang)
 src/tools/gen-x86stencils.py        # the x86 builtins as clang's machine code (frontend/x86-stencil-names.h, arch/x64/codegen/x86-stencils.h; needs clang 23, llvm-objdump-23 and `cmake --build --preset vcc` for the .td reader; ~20 s)
 src/scripts/vcc-f80.sh [N]                # x87 long double folding (include/common/softfloat.h) vs this x86-64 host's FPU (~3 s)
@@ -444,12 +450,14 @@ minus coverage feedback).
 - `fuzz-pp`: one in-memory TU served by `lex_file_get_hook`: main `\x01` a.h
   `\x01` b.h `\x01` sys/c.h, leading `\x02` for asm mode.
   `FUZZ_PP_PRINT=1` prints output and diagnostics.
+- `fuzz-unwind` (x86-64 Linux): the contents of a CIE and an FDE, through the unwinder's
+  reader of `.eh_frame` (`runtime/linux/unwind.c`).
 ```
 cmake --build --preset vcc --target fuzz             # build the targets
 mkdir -p build/linux/src/fuzz/corpus/pp   # seed it with a few headers; the corpus generator is gone
 cd build/linux/src/fuzz && ./fuzz-pp -fork=2 -max_total_time=180 -dict=../../../src/test/fuzz/c.dict \
     -max_len=4096 -timeout=5 -artifact_prefix=art/ run-pp corpus/pp   # same for fuzz-lex
-cmake --build --preset vcc --target fuzz-regress     # replay src/test/fuzz/regress/{lex,pp,diag}
+cmake --build --preset vcc --target fuzz-regress     # replay src/test/fuzz/regress/{lex,pp,diag,unwind}
 cmake --build --preset vcc --target fuzz-diff        # v++ vs clang -E -P on regress + seeds
 src/test/fuzz/pp-diff.py -j 4 --text DIR # ... byte for byte (spacing, indentation, blank lines)
 src/test/fuzz/pp-diff.py -j 4 DIR...     # ... on any corpus; mismatches -> build/linux/src/fuzz/diff/

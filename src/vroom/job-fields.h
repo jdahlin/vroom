@@ -45,8 +45,8 @@ template <class V> void fields_visit(V &visitor, const Target &target)
 template <class V> void fields_visit(V &visitor, const CFamilyOptions &options)
 {
     const auto &[signed_char, short_wchar, trigraphs, extensions, compatibility,
-                 bitfields, declspec, blocks, dollar, flexible_arrays,
-                 vector_conversions] = options;
+                 bitfields, declspec, blocks, dollar, short_enumerations,
+                 packing, flexible_arrays, vector_conversions] = options;
     visitor(Effect::Everything, signed_char);
     visitor(Effect::Everything, short_wchar);
     visitor(Effect::Everything, trigraphs);
@@ -56,6 +56,8 @@ template <class V> void fields_visit(V &visitor, const CFamilyOptions &options)
     visitor(Effect::Everything, declspec);
     visitor(Effect::Everything, blocks);
     visitor(Effect::Everything, dollar);
+    visitor(Effect::Everything, short_enumerations);
+    visitor(Effect::Everything, packing);
     visitor(Effect::Everything, flexible_arrays);
     visitor(Effect::Everything, vector_conversions);
 }
@@ -84,7 +86,8 @@ template <class V> void fields_visit(V &visitor, const CxxOptions &options)
     const auto &[family, standard, gnu, exceptions, handlers_ignored,
                  asynchronous_exceptions, rtti, char8_type, aligned_new,
                  sized_deallocation, objective, operator_names, matrix_types,
-                 modules, uninstantiated, padding, new_checked, template_depth,
+                 modules, uninstantiated, padding, new_checked, access_checked,
+                 copies_elided, thread_safe, by_library, template_depth,
                  constexpr_depth, constexpr_steps] = options;
     visitor(Effect::Everything, family);
     visitor(Effect::Everything, standard);
@@ -103,6 +106,10 @@ template <class V> void fields_visit(V &visitor, const CxxOptions &options)
     visitor(Effect::Everything, uninstantiated);
     visitor(Effect::Everything, padding);
     visitor(Effect::Everything, new_checked);
+    visitor(Effect::Everything, access_checked);
+    visitor(Effect::AfterHeaders, copies_elided);
+    visitor(Effect::Everything, thread_safe); /* a macro tells */
+    visitor(Effect::AfterHeaders, by_library);
     visitor(Effect::Everything, template_depth);
     visitor(Effect::Everything, constexpr_depth);
     visitor(Effect::Everything, constexpr_steps);
@@ -200,14 +207,16 @@ template <class V>
 void fields_visit(V &visitor, const PreprocessorOptions &options)
 {
     const auto &[actions, directories, embed_directories, shown_prefixes,
-                 precompiled, macro_listing, includes_listed, skipped_listed,
-                 predefined, threads, comments, markers] = options;
+                 precompiled, macro_listing, missing_taken, includes_listed,
+                 skipped_listed, predefined, threads, comments, markers] =
+        options;
     visitor(Effect::Everything, actions);
     visitor(Effect::Everything, directories);
     visitor(Effect::Everything, embed_directories);
     visitor(Effect::Everything, shown_prefixes);
     visitor(Effect::Everything, precompiled);
     visitor(Effect::AfterHeaders, macro_listing);
+    visitor(Effect::Everything, missing_taken);
     visitor(Effect::AfterHeaders, includes_listed);
     visitor(Effect::AfterHeaders, skipped_listed);
     visitor(Effect::Everything, predefined);
@@ -282,11 +291,12 @@ void fields_visit(V &visitor, const CodegenSettings &settings)
     const auto &[level, visibility, small_offset_table, inline_members_hidden,
                  code_model, thread_local_model, floating, debug, stack_guard,
                  branches, patchable_entry, frame_size_limit, freestanding,
-                 builtins, builtins_disabled, function_sections, data_sections,
-                 jump_tables, constants_merged, pointers_wrap,
-                 functions_instrumented, variables_zeroed, strict_alignment,
-                 general_registers_only, red_zone, array_bounds_checked,
-                 failed_check_traps, wasm_exceptions] = settings;
+                 builtins, builtins_disabled, function_alignment,
+                 function_sections, data_sections, at_link_time, jump_tables,
+                 constants_merged, pointers_wrap, functions_instrumented,
+                 variables_zeroed, strict_alignment, general_registers_only,
+                 red_zone, array_bounds_checked, failed_check_traps,
+                 wasm_exceptions] = settings;
     /* Everything: what a predefined macro or a builtin tells a header of, as
        __OPTIMIZE__ and __STDC_HOSTED__ do */
     visitor(Effect::Everything, level);
@@ -304,8 +314,10 @@ void fields_visit(V &visitor, const CodegenSettings &settings)
     visitor(Effect::Everything, freestanding);
     visitor(Effect::Everything, builtins);
     visitor(Effect::Everything, builtins_disabled);
+    visitor(Effect::AfterHeaders, function_alignment);
     visitor(Effect::AfterHeaders, function_sections);
     visitor(Effect::AfterHeaders, data_sections);
+    visitor(Effect::AfterHeaders, at_link_time);
     visitor(Effect::AfterHeaders, jump_tables);
     visitor(Effect::AfterHeaders, constants_merged);
     visitor(Effect::AfterHeaders, pointers_wrap);
@@ -397,11 +409,12 @@ template <class V> void fields_visit(V &visitor, const CxxInspection &options)
 
 template <class V> void fields_visit(V &visitor, const VirInspection &options)
 {
-    const auto &[verified, allocation_checked, dumped, dumped_after, stops,
-                 functions_reported, loops_reported, statistics, passes,
+    const auto &[verified, reread, allocation_checked, dumped, dumped_after,
+                 stops, functions_reported, loops_reported, statistics, passes,
                  pass_limit, limited_function, limited_listed, compares, probes,
                  edits_mapped, mapped_function] = options;
     visitor(Effect::Everything, verified);
+    visitor(Effect::Everything, reread);
     visitor(Effect::Everything, allocation_checked);
     visitor(Effect::Everything, dumped);
     visitor(Effect::Everything, dumped_after);
@@ -488,8 +501,8 @@ template <class V> void fields_visit(V &visitor, const WindowsPlaces &places)
 template <class V>
 void fields_visit(V &visitor, const ToolchainRequest &request)
 {
-    const auto &[target, sysroot, resource_directory, gcc_directory, prefixes,
-                 sdk_directory, windows] = request;
+    const auto &[target, sysroot, resource_directory, gcc_directory, gcc_root,
+                 prefixes, sdk_directory, windows] = request;
     /* (the same files serve every processor of an architecture) */
     visitor(Effect::Everything, target.architecture);
     visitor(Effect::Everything, target.system);
@@ -498,6 +511,7 @@ void fields_visit(V &visitor, const ToolchainRequest &request)
     visitor(Effect::Everything, sysroot);
     visitor(Effect::Everything, resource_directory);
     visitor(Effect::Everything, gcc_directory);
+    visitor(Effect::Everything, gcc_root);
     visitor(Effect::Everything, prefixes);
     visitor(Effect::Everything, sdk_directory);
     visitor(Effect::Everything, windows);

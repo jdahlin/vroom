@@ -89,13 +89,13 @@ lowered work
 notre work @T@
 @ vir_inline_context.c
 lowered wrapped layer1 layer2 constant0 constant1 general ignored0 ignored1
-notre constant0,constant1,wrapped @T@
+notre constant0,wrapped @T@
 re layer1,layer2 @T@wrapped\b
-re general @T@specialize\b
+re constant1,general @T@specialize\b
 re ignored0,ignored1 @T@unused\b
 @ vir_inline_large.c
-lowered helper large reference
-re large @T@helper\b
+lowered large reference
+notre large @T@helper\b
 @ vir_short_memcmp.c
 lowered word reversed ordered changed narrowed
 in ordered,narrowed memcmp

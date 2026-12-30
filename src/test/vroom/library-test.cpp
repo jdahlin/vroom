@@ -344,6 +344,52 @@ void diagnostics_keep_all()
           "ranges and notes are the record's own");
 }
 
+/* a job as bytes, and back: all of it, or none */
+void jobs_are_read_back()
+{
+    const std::array<std::string_view, 2> disabled = {"memcpy", ""};
+    const std::array<vroom::WarningChoice, 1> warnings = {
+        {{.group = "shadow", .state = vroom::WarningState::Error}}};
+    vroom::CompileJob job;
+    job.source.path = "a.cc";
+    job.source.language = vroom::CxxOptions{.exceptions = false};
+    job.codegen.settings.builtins_disabled = disabled;
+    job.codegen.settings.frame_size_limit = 77;
+    job.codegen.frame_pointer = false;
+    job.diagnostics.warnings = warnings;
+    common::Buffer bytes = {}, again = {};
+    vroom::job_write(job, bytes);
+    const std::string_view text(bytes.p, bytes.n);
+    vroom::Storage storage;
+    vroom::CompileJob read;
+    check(vroom::job_read(text, storage, read), "a job is read back");
+    vroom::job_write(read, again);
+    check(text == std::string_view(again.p, again.n) &&
+              read.codegen.settings.builtins_disabled.size() == 2 &&
+              read.codegen.settings.frame_size_limit == 77 &&
+              std::holds_alternative<vroom::CxxOptions>(read.source.language),
+          "... and is the same");
+    bool is_cut_read = false;
+    for (size_t size = 0; size < text.size(); size++) {
+        vroom::CompileJob cut;
+        is_cut_read =
+            vroom::job_read(text.substr(0, size), storage, cut) || is_cut_read;
+    }
+    check(!is_cut_read, "a job cut short is none");
+    common::buffer_release(&bytes);
+    common::buffer_release(&again);
+
+    /* what lets code move between units: how it is made, not where */
+    const uint64_t key = vroom::codegen_key(job);
+    vroom::CompileJob other = job;
+    other.source.path = "b.cc";
+    other.place.directory = "/elsewhere";
+    other.codegen.settings.debug.directory = "/elsewhere";
+    check(vroom::codegen_key(other) == key, "a unit's place is not in the key");
+    other.codegen.frame_pointer = true;
+    check(vroom::codegen_key(other) != key, "its code generation is");
+}
+
 /* a field that changes the output changes the key; one that does not, not */
 void keys()
 {
@@ -514,6 +560,7 @@ int main()
     codegen_defaults();
     diagnostics_own_their_text();
     diagnostics_keep_all();
+    jobs_are_read_back();
     keys();
     files_given();
     reads_the_disk();

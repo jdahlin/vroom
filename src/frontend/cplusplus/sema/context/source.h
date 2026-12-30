@@ -119,6 +119,36 @@ class SourceReader
     {
         return tokens.files.behavior.new_checked;
     }
+    /* -fno-access-control: not */
+    bool checks_access() const
+    {
+        return tokens.files.behavior.access_checked;
+    }
+    /* -fno-elide-constructors: not */
+    bool elides_copies() const
+    {
+        return tokens.files.behavior.copies_elided;
+    }
+    /* -fno-threadsafe-statics: not */
+    bool statics_thread_safe() const
+    {
+        return tokens.files.behavior.statics_thread_safe;
+    }
+    /* -fno-use-cxa-atexit: not */
+    bool exit_destructors_by_library() const
+    {
+        return tokens.files.behavior.exit_destructors_by_library;
+    }
+    /* -fshort-enums */
+    bool short_enumerations() const
+    {
+        return tokens.files.behavior.short_enumerations;
+    }
+    /* -fpack-struct=N */
+    uint8_t packing() const
+    {
+        return tokens.files.behavior.packing;
+    }
     /* [temp.inst]/16: -ftemplate-depth, how deep instantiations nest */
     uint32_t template_depth() const
     {
@@ -450,6 +480,7 @@ class SourceReader
     bool unnamed_bit_fields_align() const;
     bool is_x86_64() const;
     bool is_wasm() const;
+    bool is_arm64() const;
     /* [ext:clang_bit_int]: the target's widest _BitInt */
     uint32_t bit_int_maximum() const;
     bool is_windows() const;

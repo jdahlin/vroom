@@ -383,11 +383,14 @@ DeclarationRules::no_previous_declaration(const DeclaratorMeaning &meaning,
                               what, written.text());
 }
 
-Analysed<DeclaratorMeaning>
-entity_attributes(Context &context, SyntaxElement leading,
-                  const AttributeEffects &specified, SyntaxElement gnu,
-                  DeclaratorMeaning meaning, AttributeSubject subject)
+Checked entity_attributes(Context &context, SyntaxElement leading,
+                          const AttributeEffects &specified, SyntaxElement gnu,
+                          DeclaratorMeaning &meaning, AttributeSubject subject)
 {
+    /* OPTIMIZATION: most entities have no attributes */
+    if (!leading && !gnu && !meaning.attributes && specified.is_untouched() &&
+        meaning.effects.is_untouched())
+        return done;
     AttributeEffects effects = specified;
     if (Checked checked = attributes(context, leading, subject, effects);
         !checked)
@@ -481,7 +484,7 @@ entity_attributes(Context &context, SyntaxElement leading,
         meaning.type = *type;
     }
     if (!effects.mode)
-        return meaning;
+        return done;
     if (meaning.function)
         return context.not_yet(effects.mode, "ext:gnu_attributes",
                                "a mode attribute of a function");
@@ -489,7 +492,7 @@ entity_attributes(Context &context, SyntaxElement leading,
     if (!type)
         return type.failure();
     meaning.type = *type;
-    return meaning;
+    return done;
 }
 
 /* [dcl.fct]/21, [temp.param]/17: parameters alone are packs */
@@ -534,9 +537,7 @@ Analysed<DeclaratorMeaning> DeclarationRules::declarator(SyntaxElement written,
                              context.name(meaning->id));
     if (!meaning)
         return meaning;
-    DeclaratorMeaning placed = *meaning;
-    placed.place = place;
-    meaning = placed;
+    meaning.in_place().place = place;
     if (!context.pack_named)
         return meaning;
     const char *what = "declaration type";
@@ -610,7 +611,7 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
             ScratchFrame<syntax::DeclaratorSuffix> suffixes(context.scratch);
             syntax::declarator_suffixes(d, &suffixes);
             SyntaxElement entity;
-            AttributeEffects effects;
+            AttributeEffects effects = no_attribute_effects;
             if (Checked known =
                     declarator_suffixes(context, suffixes, entity, effects);
                 !known)
@@ -639,12 +640,12 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
                                         *array, true, place);
                 if (!meaning)
                     return meaning;
-                DeclaratorMeaning with = *meaning;
+                DeclaratorMeaning &with = meaning.in_place();
                 if (entity)
                     with.attributes = entity;
                 with.effects.merge(effects);
                 with.pack = with.pack || syntax::declares_pack(d);
-                return with;
+                return meaning;
             }
             SyntaxElement d1 = syntax::declarator_before_parameters(d);
             /* [dcl.fct]/11: "Functions shall not have a return type of
@@ -681,17 +682,17 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
                                   specified, *parameters, place);
             if (!meaning)
                 return meaning;
-            DeclaratorMeaning with = *meaning;
+            DeclaratorMeaning &with = meaning.in_place();
             with.names_constructor =
                 with.function && SyntaxRef(d).has(SyntaxFact::Constructor);
             with.effects.merge(effects);
-            return with;
+            return meaning;
         },
         [&](TrailingReturnDeclarator d) -> Analysed<DeclaratorMeaning> {
             return trailing_return_declarator(d, specified, composed, place);
         },
         [&](PointerDeclarator d) -> Analysed<DeclaratorMeaning> {
-            AttributeEffects passed;
+            AttributeEffects passed = no_attribute_effects;
             auto made = ptr_operator(d.ptr_operator(), specified, composed,
                                      passed, place.parameter);
             if (!made)
@@ -703,7 +704,7 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
             auto meaning = composed_declarator(inner, *made, true, place);
             if (!meaning)
                 return meaning;
-            DeclaratorMeaning with = *meaning;
+            DeclaratorMeaning &with = meaning.in_place();
             /* (they change nothing where a function is not declared) */
             if (!with.function) {
                 passed.symbol.always_inline = false;
@@ -711,7 +712,7 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
                 passed.settle();
             }
             with.effects.merge(passed);
-            return with;
+            return meaning;
         },
         [&](PackDeclaratorId d) -> Analysed<DeclaratorMeaning> {
             if (!place.pack)
@@ -763,6 +764,14 @@ DeclarationRules::composed_declarator(SyntaxElement written, Type specified,
             return context.not_yet(d, "class.dtor", "a destructor");
         },
         [&](OperatorFunctionId d) -> Analysed<DeclaratorMeaning> {
+            /* ([dcl.fct]/12: a typedef of function type declares one) */
+            if (specified.as_function_type() &&
+                place.of != DeclaratorOf::Typedef &&
+                place.of != DeclaratorOf::Parameter)
+                return DeclaratorMeaning{.id = d,
+                                         .type = specified,
+                                         .function = false,
+                                         .parameters = {}};
             return names_no_function(d, context.name(d), place.of);
         },
         [&](LiteralOperatorId d) -> Analysed<DeclaratorMeaning> {
@@ -1022,7 +1031,7 @@ Checked DeclarationRules::array_element(SyntaxElement bracket, Type element)
     if (element.as_function_type())
         return context.ill_formed(bracket, "dcl.array",
                                   "an array of functions");
-    if (element.is_externref())
+    if (element.is_sizeless())
         return context.ill_formed(bracket, "impl.clang",
                                   "array has sizeless element type '{}'",
                                   element);
@@ -1147,6 +1156,15 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
                                Optional<AttributeEffects &> declared,
                                Optional<AttributeEffects &> parameter)
 {
+    /* OPTIMIZATION: `*` alone, of a type that any pointer may point to */
+    if (written.has(SyntaxFact::Plain) &&
+        (operand.as_pointer() || operand.as_class() ||
+         (operand.fundamental_type() != FundamentalType::None &&
+          !operand.is_externref()))) {
+        if (parameter)
+            parameter->nonnull_pointer = false;
+        return context.pointer_to(operand);
+    }
     /* [dcl.ptr]/1, [dcl.ref]/1: "The optional attribute-specifier-seq
        appertains to the pointer and not to the object pointed to" */
     AttributeEffects of_pointer;
@@ -1170,7 +1188,7 @@ DeclarationRules::ptr_operator(syntax::PtrOperator written, Type operand,
         declared->symbol.merge(of_pointer.symbol);
         if (of_pointer.cleanup)
             declared->cleanup = of_pointer.cleanup;
-        if (of_pointer.cleanup || !(of_pointer.symbol == SymbolAttributes()))
+        if (of_pointer.cleanup || !of_pointer.symbol.asks_nothing())
             declared->at = of_pointer.at;
     }
     AttributeEffects::AddressSpace space = of_pointer.take_space();
@@ -1781,14 +1799,14 @@ DeclarationRules::trailing_return_declarator(TrailingReturnDeclarator written,
                           *returns, with_return, place);
     if (!meaning)
         return meaning;
-    DeclaratorMeaning trailing = *meaning;
+    DeclaratorMeaning &trailing = meaning.in_place();
     trailing.trailing_return = !conversion;
     if (conversion)
         trailing.conversion_return = *returns;
     trailing.names_constructor =
         SyntaxRef(function).has(SyntaxFact::Constructor);
     trailing.effects.merge(effects);
-    return trailing;
+    return meaning;
 }
 
 /* [dcl.fct]/2: a trailing-return-type with auto alone; [dcl.spec.auto]/3:
@@ -2443,8 +2461,8 @@ Checked DeclarationRules::parameter_attributes(WrittenParameter &p)
         (pointer && pointer->pointee() == p.specified) ||
         kept_alias(p.specified, p.made.type, p.alias).bytes)
         p.made.alias_alignment = p.alias.bytes;
-    if (!(p.taken.symbol == SymbolAttributes()) || p.taken.mode ||
-        p.taken.vector.at || p.taken.condition_count || p.taken.diagnose_count)
+    if (!p.taken.symbol.asks_nothing() || p.taken.mode || p.taken.vector.at ||
+        p.taken.condition_count || p.taken.diagnose_count)
         if (Checked checked = no_effects(context, p.taken); !checked)
             return checked;
     if (p.made.object_size && !p.made.type.is_dependent() &&
@@ -2532,14 +2550,20 @@ Analysed<bool> DeclarationRules::parameter_declaration(
     /* [dcl.fct]/3: "The optional attribute-specifier-seq in a
        parameter-declaration appertains to the parameter" */
     /* (GNU's among the specifiers and after a ptr-operator too) */
-    AttributeEffects taken;
-    if (Checked checked = attributes(context, written.attribute_specifier_seq(),
-                                     AttributeSubject::Parameter, taken);
-        !checked)
-        return checked.failure();
+    AttributeEffects taken = no_attribute_effects;
+    /* OPTIMIZATION: most have none of what is asked of the others */
+    bool plain = SyntaxRef(written).has(SyntaxFact::Plain);
+    if (!plain)
+        if (Checked checked =
+                attributes(context, written.attribute_specifier_seq(),
+                           AttributeSubject::Parameter, taken);
+            !checked)
+            return checked.failure();
     /* (C++23's [dcl.fct]/6, no grammar of C++20: the parse keeps `this`,
        LanguageFeature::ExplicitObjectParameters) */
-    SyntaxElement object = syntax::explicit_object(written);
+    SyntaxElement object;
+    if (!plain)
+        object = syntax::explicit_object(written);
     if (object)
         if (Checked checked = explicit_object_parameter(object, written, list);
             !checked)
@@ -2551,15 +2575,17 @@ Analysed<bool> DeclarationRules::parameter_declaration(
        parameter-declaration ... designates a placeholder type" for an
        invented template parameter */
     SyntaxElement generic;
-    if (invented)
+    if (invented && !plain)
         generic = syntax::placeholder_parameter(written);
     /* [dcl.fct]/13 (clang's words) */
-    if (Checked checked = defines_no_type(written.decl_specifier_seq(),
-                                          "a parameter type", true);
-        !checked)
-        return checked.failure();
-    if (Checked named = names_parameter_type(written); !named)
-        return named.failure();
+    if (!SyntaxRef(written.decl_specifier_seq()).has(SyntaxFact::Plain)) {
+        if (Checked checked = defines_no_type(written.decl_specifier_seq(),
+                                              "a parameter type", true);
+            !checked)
+            return checked.failure();
+        if (Checked named = names_parameter_type(written); !named)
+            return named.failure();
+    }
     DeclSpecifiers specifiers{.placeholder_allowed = true};
     Analysed<Type> type = Type::placeholder();
     specifiers.constrains = false;
@@ -2569,16 +2595,16 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                           .parameter = taken,
                           .without_placeholder = "in function prototype",
                           .deferred = of.deferred};
-    if (generic || syntax::has_trailing_return(written))
+    if (generic || (!plain && syntax::has_trailing_return(written)))
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
                                   specifiers, place);
     else
         type = decl_specifier_seq(written.decl_specifier_seq(), true,
                                   none_value, place);
     /* (of the type specified, written before it) */
-    if (type)
+    if (type && !plain)
         type = vector_type(context, taken.take_vector(), *type);
-    if (type)
+    if (type && !plain)
         type = in_address_space(context, taken.take_space(), *type);
     if (generic)
         taken.merge(specifiers.effects);
@@ -2604,7 +2630,20 @@ Analysed<bool> DeclarationRules::parameter_declaration(
                  .explicit_object = static_cast<bool>(object)}};
     p.id = p.parts.identifier;
     p.pack = static_cast<bool>(p.parts.ellipsis);
-    if (p.parts.declarator)
+    if (plain) {
+        SyntaxElement declarator = p.parts.declarator;
+        while (declarator && !declarator.is_token()) {
+            syntax::PlainPointer pointer = syntax::plain_pointer(declarator);
+            auto made = ptr_operator(pointer.ptr_operator, p.made.type, false,
+                                     none_value, taken);
+            if (!made)
+                return made.failure();
+            p.made.type = *made;
+            declarator = pointer.inner;
+        }
+        if (declarator)
+            p.id = declarator;
+    } else if (p.parts.declarator)
         if (Checked checked = declared_parameter(p, specifiers); !checked)
             return checked.failure();
     p.made.written_by_alias =

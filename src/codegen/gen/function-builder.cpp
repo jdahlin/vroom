@@ -8,7 +8,9 @@
 #include <string.h>
 
 #include "codegen/gen.h"
+#include "common/bytes.h"
 #include "common/fail.h"
+#include "common/record-stream.h"
 
 import vir;
 
@@ -130,9 +132,7 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out,
             return;
         }
         /* (a record on the stack takes whole words) */
-        uint64_t size = (p.size + 7) & ~static_cast<uint64_t>(7);
-        if (p.exact_size)
-            size = p.size;
+        const uint64_t size = valign_up(p.size, p.stack_unit);
         out.push_back(
             vir::group_word1(static_cast<uint32_t>(size), log2_of(p.align)));
         return;
@@ -937,8 +937,13 @@ Value FunctionBuilder::load(const Place &p)
         t == vir::Type::I32) {
         if (scalar_is_signed(p.scalar))
             flags |= vir::VirInsnFlagMs;
+        /* ([basic.fundamental]/10: a bool is false or true) */
+        vir::LoadFacts facts;
+        if (p.scalar == Scalar::Bool && !p.is_volatile)
+            facts.bits = 1;
         Value wide = emit<vir::Op::Load>(vir::Type::I64, flags, p.address,
-                                         static_cast<uint32_t>(p.tag), 0);
+                                         static_cast<uint32_t>(p.tag),
+                                         vir::load_operand(facts));
         return emit<vir::Op::Trunc>(0, wide);
     }
     return emit<vir::Op::Load>(t, flags, p.address,
@@ -2021,11 +2026,44 @@ static uint64_t piece_bytes(const Passing &p, uint32_t i)
     return bytes;
 }
 
+/* Passing::widened_lane: each lane from `from` to `to`, into its share of 8
+   bytes or out of it; `align` is the packed ones' */
+void FunctionBuilder::copy_widened(const Passing &p, Value to, Value from,
+                                   uint32_t align, bool widens)
+{
+    const auto lane = static_cast<uint32_t>(p.widened_lane);
+    const auto wide = static_cast<uint32_t>(8 * lane / p.size);
+    auto of_bytes = [](uint32_t bytes) {
+        if (bytes == 4)
+            return Scalar::U32;
+        return bytes == 2 ? Scalar::U16 : Scalar::U8;
+    };
+    for (uint32_t i = 0; i * lane < p.size; i++) {
+        const Place packed = {.address =
+                                  offset(widens ? from : to, int64_t{i} * lane),
+                              .scalar = of_bytes(lane),
+                              .align = std::min(align, lane)};
+        const Place widened = {
+            .address = offset(widens ? to : from, int64_t{i} * wide),
+            .scalar = of_bytes(wide),
+            .align = wide};
+        const Place &source = widens ? packed : widened;
+        const Place &target = widens ? widened : packed;
+        store(target, convert(load(source), source.scalar, target.scalar));
+    }
+}
+
 /* the integer piece's bytes, a load of 1, 2, 4 or 8 bytes each, zero
    extended and combined (an odd size reads no byte past the object) */
 void FunctionBuilder::load_pieces(const Passing &p, Value address,
                                   uint32_t align, Value *pieces)
 {
+    if (p.widened_lane) {
+        Value held = slot(8, 8);
+        copy_widened(p, held, address, align, true);
+        pieces[0] = load({.address = held, .scalar = Scalar::F64, .align = 8});
+        return;
+    }
     for (uint32_t i = 0; i < p.pieces; i++) {
         Value at = offset(address, static_cast<int64_t>(p.offsets[i]));
         uint32_t a = align;
@@ -2046,7 +2084,7 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
             /* (a half's piece is 4 bytes, its object 2) */
             if (p.size - p.offsets[i] < 4) {
                 Value held = slot(4, 4);
-                copy(held, 4, at, a, 2);
+                copy(held, 4, at, a, p.size - p.offsets[i]);
                 at = held;
                 a = 4;
             }
@@ -2097,6 +2135,12 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
 void FunctionBuilder::store_pieces(const Passing &p, Value address,
                                    uint32_t align, const Value *pieces)
 {
+    if (p.widened_lane) {
+        Value held = slot(8, 8);
+        store({.address = held, .scalar = Scalar::F64, .align = 8}, pieces[0]);
+        copy_widened(p, address, held, align, false);
+        return;
+    }
     for (uint32_t i = 0; i < p.pieces; i++) {
         Value at = offset(address, static_cast<int64_t>(p.offsets[i]));
         uint32_t a = align;
@@ -2117,7 +2161,7 @@ void FunctionBuilder::store_pieces(const Passing &p, Value address,
                 Value held = slot(4, 4);
                 store({.address = held, .scalar = Scalar::F32, .align = 4},
                       pieces[i]);
-                copy(at, a, held, 4, 2);
+                copy(at, a, held, 4, p.size - p.offsets[i]);
                 continue;
             }
             store({.address = at, .scalar = Scalar::F32, .align = a},
@@ -2332,7 +2376,7 @@ void FunctionBuilder::mark_cold_blocks()
             (end.op == vir::Op::Brif &&
              (end.flags & (vir::VirInsnFlagLikely | vir::VirInsnFlagUnlikely)));
     }
-    if (!any || !vir::cfg_build(f) || !vir::dominators_build(f))
+    if (!any)
         return;
     vir::PassContext pass = {};
     vir::cold_blocks_run(f, &pass);
@@ -2360,6 +2404,40 @@ void PrebuiltFunctions::destroy(PrebuiltFunctions *p)
     vir::unit_free(&p->unit);
     p->~PrebuiltFunctions();
     free(p);
+}
+
+template <class Stream> void PrebuiltFunctions::records(Stream &stream)
+{
+    stream(always_inline, are_reduced);
+    stream.elements(written);
+    stream.elements(by_symbol);
+    stream.elements(inline_costs);
+    stream.elements(optimized_costs);
+    stream.elements(returns_twice);
+    stream.elements(labels);
+    stream.elements(events);
+    stream.elements(signatures);
+    stream.elements(signature_starts);
+    stream.elements(debug_words);
+    stream.elements(debug_starts);
+}
+
+void PrebuiltFunctions::write(common::RecordWriter &stream)
+{
+    records(stream);
+    vir::unit_write(stream.out, &unit);
+}
+
+const char *PrebuiltFunctions::read(common::RecordReader &stream)
+{
+    records(stream);
+    if (!stream.ok)
+        return "a damaged unit";
+    vir::unit_free(&unit);
+    vir::unit_init(&unit);
+    const char *wrong = vir::unit_read(&unit, stream.at, stream.left);
+    stream.take(stream.left);
+    return wrong;
 }
 
 uint32_t PrebuiltFunctions::label_entry(uint32_t s) const
@@ -2401,6 +2479,77 @@ const uint32_t *PrebuiltFunctions::debug_events(uint32_t s,
     return nullptr;
 }
 
+void PrebuiltFunctions::prune_entries(common::vector<uint32_t> *entries,
+                                      uint32_t fixed,
+                                      const common::vector<uint8_t> &kept)
+{
+    uint32_t to = 0;
+    for (uint32_t i = 0; i < entries->size();) {
+        const uint32_t words = fixed + (*entries)[i + 1];
+        if (kept[(*entries)[i]]) {
+            memmove(&(*entries)[to], &(*entries)[i], words * sizeof(uint32_t));
+            to += words;
+        }
+        i += words;
+    }
+    entries->resize(to);
+}
+
+void PrebuiltFunctions::prune(const common::vector<uint8_t> &kept)
+{
+    common::Owned<common::vector<uint8_t>> kept_functions;
+    kept_functions.resize(unit.functions.size());
+    for (uint32_t s = 0; s < by_symbol.size(); s++)
+        if (by_symbol[s] && kept[s])
+            kept_functions[by_symbol[s] - 1] = 1;
+    /* the new places, plus 1 */
+    common::Owned<common::vector<uint32_t>> places;
+    places.resize(kept_functions.size());
+    uint32_t to = 0;
+    for (uint32_t i = 0; i < kept_functions.size(); i++) {
+        if (!kept_functions[i])
+            continue;
+        inline_costs[to] = inline_costs[i];
+        optimized_costs[to] = optimized_costs[i];
+        returns_twice[to] = returns_twice[i];
+        places[i] = ++to;
+    }
+    inline_costs.resize(to);
+    optimized_costs.resize(to);
+    returns_twice.resize(to);
+    for (uint32_t &function : by_symbol)
+        if (function)
+            function = places[function - 1];
+    vir::unit_functions_keep(&unit, kept_functions);
+    prune_entries(&labels, 3, kept);
+    prune_entries(&events, 2, kept);
+    for (uint32_t s = 0; s < debug_starts.size(); s++)
+        if (!kept[s])
+            debug_starts[s] = 0;
+}
+
+void PrebuiltFunctions::debug_state_set(uint32_t s,
+                                        const common::vector<uint32_t> &words)
+{
+    if (debug_starts.size() <= s)
+        debug_starts.resize(s + 1);
+    debug_starts[s] = debug_words.size() + 1;
+    debug_words.append_range(words);
+}
+
+void PrebuiltFunctions::locations_append(common::vector<uint32_t> *out) const
+{
+    for (const vir::Function &f : unit.functions)
+        for (uint32_t i = 0; i < f.location_count; i++)
+            out->push_back(f.locations[i].source_location);
+    for (uint32_t i = 0; i < events.size(); i += 2 + events[i + 1])
+        for (uint32_t k = 0; k < events[i + 1]; k++) {
+            const uint32_t event = events[i + 2 + k];
+            if (event >> 28 == debug_event::Position)
+                out->push_back(event & 0xfffffffU);
+        }
+}
+
 void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
                             const NamedBlocks &named)
 {
@@ -2422,7 +2571,8 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
     while (written.size() <= s)
         written.push_back(0);
     written[s] = static_cast<uint8_t>(
-        (written[s] & 4U) | static_cast<unsigned>(named.unprotected) << 1);
+        (written[s] & 4U) | static_cast<unsigned>(named.unprotected) << 1 |
+        static_cast<unsigned>(named.stays) << 3);
     vir::function_save(&unit, f, s);
     by_symbol[s] = unit.functions.size();
     returns_twice.push_back(0);

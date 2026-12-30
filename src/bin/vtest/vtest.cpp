@@ -53,6 +53,7 @@
 #include "suite.h"
 #include "cli.h"
 #include "option.h"
+#include "vroom/link-time.h"
 #include "fpu-state.h"
 #include "named-run.h"
 #include "test-list.h"
@@ -312,6 +313,9 @@ const char *object_unsupported(const char *path)
             const char *n = names + sh[i].sh_name;
             if (sh[i].sh_flags & SHF_TLS)
                 reason = "thread-local storage";
+            /* (the sections the link makes are not to be seen yet) */
+            if (!strcmp(n, ".vroom.unit"))
+                reason = "an object of -flto";
             if (!strncmp(n, ".ctors", 6) || !strncmp(n, ".dtors", 6))
                 reason = "constructor priorities (.ctors)";
         }
@@ -1092,50 +1096,31 @@ extern "C" void frame_register(void *) __asm__("__register_frame");
 extern "C" void frame_deregister(void *) __asm__("__deregister_frame");
 
 /* glibc's backtrace and pthread_cancel call libgcc_s's unwinder, loaded on
-   demand: it learns of the image's frames as well when this process's own
-   unwinder (libvcc's, in a tool vcc built) is another one */
-void (*system_frame_register)(void *);
-void (*system_frame_deregister)(void *);
-
-void system_unwinder_find()
+   demand: loaded before the first image, so that it knows the image's frames.
+   Where the calls above are not its own they are libvcc's, in a tool vcc
+   built or an image with that library, which pass the frames on to it. */
+void system_unwinder_load()
 {
     static bool done;
 
-    if (done)
-        return;
+    if (!done)
+        dlopen("libgcc_s.so.1", RTLD_NOW | RTLD_GLOBAL);
     done = true;
-    void *lib = dlopen("libgcc_s.so.1", RTLD_NOW | RTLD_GLOBAL);
-    if (!lib)
-        return;
-    system_frame_register =
-        std::bit_cast<void (*)(void *)>(dlsym(lib, "__register_frame"));
-    system_frame_deregister =
-        std::bit_cast<void (*)(void *)>(dlsym(lib, "__deregister_frame"));
 }
 
 /* where an image's frames are registered, as the pair of calls that undo each
    other: the unwinder the image carries (both its symbols, else neither) or
-   this process's, and libgcc_s's when that is another one */
+   this process's */
 struct FrameCalls {
     void (*add)(void *);
     void (*remove)(void *);
 };
-struct FrameRegistrations {
-    FrameCalls first, second;
-};
 
-void frame_registrations_make(const Image *img, FrameRegistrations *r)
+FrameCalls frame_calls(const Image *img)
 {
-    r->first = {.add = frame_register, .remove = frame_deregister};
     if (img->register_frame && img->deregister_frame)
-        r->first = {.add = img->register_frame,
-                    .remove = img->deregister_frame};
-    r->second = {};
-    if (system_frame_register && system_frame_deregister &&
-        system_frame_register != r->first.add &&
-        system_frame_deregister != r->first.remove)
-        r->second = {.add = system_frame_register,
-                     .remove = system_frame_deregister};
+        return {.add = img->register_frame, .remove = img->deregister_frame};
+    return {.add = frame_register, .remove = frame_deregister};
 }
 
 /* ID.program: where the program ran, which the suite puts in the archive's result */
@@ -1218,10 +1203,9 @@ void test_run(Test *t)
                      .tv_usec = (settings.timeout % 1000) * 1000}};
     std::array<char *, 64> &argv = settings.argv;
     int argc = run_settings_argc(settings);
-    system_unwinder_find();
-    FrameRegistrations registered{};
-    frame_registrations_make(
-        &img, &registered); /* (before sigsetjmp: read after the jump) */
+    system_unwinder_load();
+    const FrameCalls frames =
+        frame_calls(&img); /* (before sigsetjmp: read after the jump) */
     int jumped = sigsetjmp(test_exit, 1);
     if (!jumped) {
         test_running = 1;
@@ -1232,9 +1216,7 @@ void test_run(Test *t)
         current_fini = img.fini_array;
         current_fini_count = img.fini_count;
         if (img.eh_frame) {
-            registered.first.add(img.eh_frame);
-            if (registered.second.add)
-                registered.second.add(img.eh_frame);
+            frames.add(img.eh_frame);
         }
         setitimer(ITIMER_REAL, &timer, nullptr);
         for (size_t k = 0; k < img.init_count; k++)
@@ -1254,9 +1236,7 @@ void test_run(Test *t)
     if (vtest_fpu::dirty(fpu_left))
         vtest_fpu::print(saved2, t->id, "left behind", fpu_left);
     if (img.eh_frame) {
-        registered.first.remove(img.eh_frame);
-        if (registered.second.remove)
-            registered.second.remove(img.eh_frame);
+        frames.remove(img.eh_frame);
     }
     fflush(nullptr);
     dup2(saved0, 0);
@@ -1883,6 +1863,7 @@ int main(int argc, char **argv)
     saved_argv = argv;
     /* (as v++: a compile here nests as deep as there, on the pool's threads too) */
     port::stack_limit_raise(16u << 20);
+    ld::units_compiler.compile = vroom::link_units_compile;
     {
         int exit_code = 0;
         int translated_argc = 0;

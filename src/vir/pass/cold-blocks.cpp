@@ -80,7 +80,8 @@ bool cold_blocks_run(vir::Function *f, vir::PassContext *ctx)
     uint32_t *cold = x->bs[0], *offsets = x->bs[1], *successors = x->sc;
     const uint32_t n = f->block_count;
 
-    if (n < 2 || !vir::successors_build(f, offsets, successors))
+    if (n < 2 || !vir::dominators_build(f) ||
+        !vir::successors_build(f, offsets, successors))
         return false;
     for (uint32_t b = 0; b < n; b++)
         cold[b] = f->blocks[b].flags &

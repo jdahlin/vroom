@@ -84,6 +84,9 @@ ci_test(arm64 abi-cxx-vir "" [=["$BUILD/vtest" cxx-abi -j "$J"]=])
 ci_test(arm64 eh "" [=[for L in $(echo "$CXX_RUN_LEVELS" | sed 's/./& /g'); do "$BUILD/vtest" eh -j "$J" -O "$L" || exit 1; done]=])
 ci_test(arm64 atomic "" [=["$BUILD/vtest" atomic]=])
 ci_test(arm64 vlink-dyn "" [=["$BUILD/vtest" vlink-dyn]=])
+# the startup objects, helpers, unwinder and compiler headers of ours
+ci_test(arm64 own-toolchain "" [=[for L in 0 2; do "$BUILD/vtest" own-toolchain -j "$J" -O "$L" || exit 1; done]=])
+ci_test(arm64 arm-headers "" [=[for L in 0 1 2 3; do "$BUILD/vtest" arm-headers -j "$J" -O "$L" || exit 1; done]=])
 ci_test(arm64 bitint "" [=["$BUILD/vtest" bitint -j "$J" && "$BUILD/vtest" bitint -j "$J" -O 3]=])
 ci_test(generic tail-controls "" [=["$BUILD/vtest" tail-controls -j "$J"]=])
 ci_test(generic bitint "" [=["$BUILD/vtest" bitint -j "$J"]=])
@@ -103,6 +106,7 @@ ci_test(generic builtin-stubs "" [=["$BUILD/vtest" builtins -k stub/]=])
 ci_test(generic clang-builtin-reader "" [=[cd src && cmake --build --preset vcc --target clang-builtin-reader-check -j "$J"]=])
 ci_test(generic builtin-typed-samples "" [=["$BUILD/vtest" builtins -k sample/]=])
 ci_test(generic memory-cells-generated "" [=["$BUILD/vtest" --gen memory-cells --check]=])
+ci_test(generic intrinsics-generated "" [=["$BUILD/vtest" --gen intrinsics --check]=])
 ci_test(generic spec "" [=[VTEST="$BUILD/vtest" sh src/scripts/fetch-testsuites.sh spec]=])
 ci_test(generic spec-examples "" [=["$BUILD/vtest" --gen parse-examples --check]=])
 ci_test(generic cxx-spec-refs "" [=["$BUILD/vtest" --check spec-refs]=])
@@ -245,7 +249,7 @@ vcc_test_properties(generic.cxx-spec-render PROPERTIES FIXTURES_SETUP spec-rende
 vcc_test_properties(generic.cxx-spec-conformance PROPERTIES FIXTURES_REQUIRED "spec;spec-render")
 
 ci_test(generic asm-contracts "" [=[for S in switch-bitsets constant-control slot-observable opt-rules-compile; do "$BUILD/vtest" "$S" -j "$J" || exit 1; done]=])
-ci_test(x86 x86-suites "" [=[for S in interrupt host-dispatch vlink-dyn x86features x86target opt-debug x86-leaf-frame vir-x86; do "$BUILD/vtest" "$S" -j "$J" || exit 1; done]=])
+ci_test(x86 x86-suites "" [=[for S in interrupt host-dispatch vlink-dyn x86features x86target opt-debug x86-leaf-frame vir-x86 unit-reread; do "$BUILD/vtest" "$S" -j "$J" || exit 1; done]=])
 ci_test(tsan vir-x86-tsan [=["$(uname -s)/$(uname -m)" = Linux/x86_64]=] [=["$B/vtest" vir-x86 -j "$J"]=])
 
 # LPT ordering: start the heaviest CI tests first so the tail is only fast <1 s tests

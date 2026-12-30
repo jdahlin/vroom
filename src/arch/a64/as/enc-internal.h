@@ -1,5 +1,5 @@
-/* What the A64 encoder's files share: enc.cpp (the mnemonic table, the encoder classes and a64_asm) and
- * sve.cpp (the SVE forms).  Each file compiles alone, so a function one defines and the other calls is
+/* What the A64 encoder's files share: enc.cpp (the mnemonic table, the encoder classes and a64_asm),
+ * neon.cpp (the Advanced SIMD classes) and sve.cpp (the SVE forms).  Each file compiles alone, so a function one defines and the other calls is
  * (external). */
 #pragma once
 #include <stdint.h>
@@ -48,6 +48,10 @@ inline int gpr_nosp(const A64Op *o)
 
 /* enc.cpp.  fmov #imm: +-(16..31)/16 * 2^(-3..4) as abcdefgh; -1 when v is not one */
 int fp_imm8(double v, unsigned *imm8);
+
+/* neon.cpp.  The instruction of an Advanced SIMD form: 0, -1 with *c->err set, or 1 when the operands are of no
+   form of that name; `known`: the name has one */
+int neon_insn(Ctx *c, size_t n, bool *known);
 
 /* sve.cpp.  Whether the operands or the mnemonic are SVE's, and the instruction: 0, -1 with *c->err
    set, or 1 when it is not an SVE form sve.cpp knows */

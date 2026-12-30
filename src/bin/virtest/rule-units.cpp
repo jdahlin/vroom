@@ -182,7 +182,7 @@ constexpr auto shapes = std::to_array<Shape>({
                "mul v7, 2|mul v7, 3|mul v7, 2147483648|mul v7, 2147483649|"
                "shl v7, 1|shl v7, 31|shl v7, 32",
                CONDITIONS, PRODUCT_EDGES},
-     .rewritten = {3008}},
+     .rewritten = {3166}},
     {.name = "compare-product-of-long",
      .body = "v7:i64 = ext.$0 $a;v8:i64 = mul v7, $1;v9:i32 = icmp.$2 v8, $3;"
              "$r32 v9",

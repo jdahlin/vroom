@@ -12,9 +12,7 @@
  */
 module;
 
-#include <array>
 #include <stddef.h>
-#include <stdio.h>
 
 module cplusplus;
 
@@ -88,14 +86,13 @@ void Preprocessor::gnu_pragma_diagnostic(const PreprocessingToken *t,
                           t[2].location);
         return;
     }
-    std::array<char, 64> group;
-    snprintf(group.data(), sizeof group, "%.*s",
-             static_cast<int>(option.size()) - 2, option.data() + 2);
-    if (!diagnostics.map_group(group.data(), severity))
+    const size_t length = option.size();
+    common::buffer_append(option.get(), "", 1); /* (ended as a C string) */
+    if (!diagnostics.map_group(option.data() + 2, severity))
         diagnostics
             .issue(DiagnosticId::WarnPragmaDiagnosticUnknownWarning,
                    t[2].location)
-            .text(option.data(), option.size());
+            .text(option.data(), length);
 }
 
 } // namespace cplusplus

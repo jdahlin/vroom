@@ -347,6 +347,8 @@ static void cxx_append(Lines &lines, const CxxOptions &cxx,
         lines.undefine("__DEPRECATED");
     if (cxx.objective)
         lines.add(objective_macros);
+    if (!cxx.statics_thread_safe)
+        lines.undefine("__cpp_threadsafe_static_init");
 }
 
 /* ---- the target ---- */
@@ -365,7 +367,8 @@ static void wasm_append(Lines &lines, const Source &source)
     }
     if (source.cxx && (target.wasm_features & wasm::FeatureAtomics)) {
         lines.define("__STDCPP_THREADS__");
-        lines.define("__cpp_threadsafe_static_init", "200806L");
+        if (source.cxx->statics_thread_safe)
+            lines.define("__cpp_threadsafe_static_init", "200806L");
     }
     if (source.job.codegen.settings.wasm_exceptions)
         lines.define("__WASM_EXCEPTIONS__");
@@ -596,6 +599,8 @@ void predefined_macros_append(const CompileJob &job,
     if (is_freestanding)
         lines.redefine("__STDC_HOSTED__", "0");
     wchar_append(lines, source);
+    if (target.is_a64() && source.family && source.family->short_enumerations)
+        lines.redefine("__ARM_SIZEOF_MINIMAL_ENUM", "1");
     /* (A64's Linux table has it, and no other) */
     const bool is_unsigned = source.family && !*source.family->signed_char;
     if (source.family && is_unsigned != source.is_linux_a64())

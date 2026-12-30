@@ -210,6 +210,12 @@ class Lowering
                            OwnedArray<uint64_t> &out) const;
     void zero_initialize(Type type, uint64_t size, codegen::gen::Value at,
                          codegen::gen::FunctionBuilder &b);
+    void zero_initialize_base(Class c, codegen::gen::Value at,
+                              codegen::gen::FunctionBuilder &b);
+    /* the null pointers to data members among the first `size` bytes of an
+       object of `type`, which are not zeros */
+    void null_members_store(Type type, uint64_t size, codegen::gen::Value at,
+                            codegen::gen::FunctionBuilder &b);
     void zero_contents(Symbol symbol, Type type);
     void member_pointer_bytes(Type type, uint64_t value, ObjectData &data,
                               uint32_t offset);
@@ -275,7 +281,7 @@ class Lowering
     /* Context::destroyed_by_callee */
     bool destroyed_by_callee(Type type) const;
     /* ... which a call after the arguments made since `mark` does */
-    void hand_over(uint32_t mark);
+    void hand_over(uint32_t mark, codegen::gen::FunctionBuilder &b);
     void pass_argument(Expression argument, Type type, const Passed &p,
                        OwnedArray<codegen::gen::Value> &arguments,
                        codegen::gen::FunctionBuilder &b);
@@ -1195,6 +1201,10 @@ class Lowering
     OwnedArray<ThreadGuard> thread_guards;
     void initialize_static(Variable v, Symbol object, bool initialize_it,
                            codegen::gen::FunctionBuilder &b);
+    bool at_exit_alone(bool thread) const;
+    void guard_first(codegen::gen::Value guard, codegen::gen::Label mine,
+                     codegen::gen::Label made,
+                     codegen::gen::FunctionBuilder &b);
     void guard_acquire(codegen::gen::Value guard, codegen::gen::Label mine,
                        codegen::gen::Label made,
                        codegen::gen::FunctionBuilder &b);
@@ -1396,6 +1406,12 @@ class Lowering
         Optional<BaseSubobject> base;
         /* Cleanup's */
         Optional<Function> function;
+        /* no jump out of the scope undoes it: an argument is destroyed by
+           one that leaves before the call */
+        bool only_unwound() const
+        {
+            return unwinding_only && !argument;
+        }
         /* an object or a part of one, no storage or lock held for it */
         bool is_made() const
         {
@@ -1831,7 +1847,7 @@ class Lowering
     Symbol table_thunk_symbol(Function f, uint32_t slot);
     Symbol thunk_symbol(const VtableComponent &entry);
     void thunk_body(const ThunkBody &body);
-    void table_thunk_body(const ThunkBody &body);
+    void jump_thunk_body(const ThunkBody &body);
     codegen::gen::Value adjusted(codegen::gen::Value pointer, int64_t constant,
                                  int64_t entry, bool result,
                                  codegen::gen::FunctionBuilder &b);

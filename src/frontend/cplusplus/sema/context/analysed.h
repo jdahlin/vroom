@@ -25,15 +25,55 @@ struct Failed {
         : why(why), origin(origin)
     {
     }
+    /* (an AnalysedState keeps it in 31 bits) */
+    static constexpr uint32_t last_origin = UINT32_MAX >> 1;
     Failure why;
     uint32_t origin;
+};
+
+/* a value, or how there is none */
+template <class T> struct AnalysedState {
+    constexpr AnalysedState(const T &value) : result(value)
+    {
+    }
+    constexpr AnalysedState(Failed failed) : how(failed)
+    {
+    }
+    constexpr Failed failure() const
+    {
+        return how;
+    }
+    Optional<T> result;
+    Failed how{Failure::Diagnosed};
+};
+/* OPTIMIZATION: a handle's failure is in the handle, its kind the lowest bit
+   and its origin the 31 above: what nearly every rule on expressions returns is
+   two words, in registers */
+template <HasOwnNone T> struct AnalysedState<T> {
+    constexpr AnalysedState(const T &value) : result(value)
+    {
+    }
+    static_assert(static_cast<uint32_t>(Failure::Diagnosed) == 0 &&
+                  static_cast<uint32_t>(Failure::Unsupported) == 1);
+    constexpr AnalysedState(Failed failed)
+        : result(Optional<T>::none_with(failed.origin << 1 |
+                                        static_cast<uint32_t>(failed.why)))
+    {
+        VCHECK(failed.origin <= Failed::last_origin);
+    }
+    constexpr Failed failure() const
+    {
+        uint32_t number = result.none_number();
+        return {static_cast<Failure>(number & 1), number >> 1};
+    }
+    Optional<T> result;
 };
 
 template <class T> class [[nodiscard]] Analysed
 {
   public:
     // NOLINTNEXTLINE(google-explicit-constructor): a rule returns its value
-    constexpr Analysed(T value) : result(value)
+    constexpr Analysed(const T &value) : state(value)
     {
     }
     // NOLINTNEXTLINE(google-explicit-constructor): or how it failed
@@ -41,48 +81,58 @@ template <class T> class [[nodiscard]] Analysed
        which appends it */
     template <class Node>
         requires std::is_convertible_v<Node *, T>
-    Analysed(Node *made) : result(T(made))
+    Analysed(Node *made) : state(T(made))
     {
     }
-    constexpr Analysed(Failed failed) : how(failed)
+    constexpr Analysed(Failed failed) : state(failed)
     {
     }
     explicit constexpr operator bool() const
     {
-        return bool(result);
+        return bool(state.result);
     }
-    constexpr T operator*() const
+    /* (as T's Optional has it: a reference into this one, or a small value;
+       a temporary's is a value) */
+    constexpr decltype(auto) operator*() const &
     {
-        return *result;
+        return *state.result;
+    }
+    constexpr T operator*() const &&
+    {
+        return *state.result;
     }
     constexpr const T *operator->() const
     {
-        return result.operator->();
+        return state.result.operator->();
+    }
+    /* the value, changed where it is: for one too large to copy */
+    constexpr T &in_place()
+    {
+        return state.result.in_place();
     }
     /* (the value, as an Optional, for a consumer that only asks whether
        there is one) */
     constexpr Optional<T> value() const
     {
-        return result;
+        return state.result;
     }
     /* why there is no value */
     constexpr Failed failure() const
     {
-        VCHECK(!result);
-        return how;
+        VCHECK(!state.result);
+        return state.failure();
     }
     constexpr bool diagnosed() const
     {
-        return !result && how.why == Failure::Diagnosed;
+        return !state.result && state.failure().why == Failure::Diagnosed;
     }
     constexpr bool unsupported() const
     {
-        return !result && how.why == Failure::Unsupported;
+        return !state.result && state.failure().why == Failure::Unsupported;
     }
 
   private:
-    Optional<T> result;
-    Failed how{Failure::Diagnosed};
+    AnalysedState<T> state;
 };
 
 /* what a rule that only checks returns: done, or how it failed.
@@ -168,6 +218,18 @@ class Failures
     bool any = false;
     Failed how{Failure::Diagnosed};
 };
+
+/* (a handle's failure comes back as it was put in, at both ends) */
+constexpr bool keeps_failure(Failure why, uint32_t origin)
+{
+    const Failed kept = Analysed<Type>(Failed(why, origin)).failure();
+    return kept.why == why && kept.origin == origin;
+}
+static_assert(HasOwnNone<Type> || HasOwnNone<Expression>);
+static_assert(keeps_failure(Failure::Diagnosed, 0) &&
+              keeps_failure(Failure::Unsupported, 0) &&
+              keeps_failure(Failure::Diagnosed, Failed::last_origin) &&
+              keeps_failure(Failure::Unsupported, Failed::last_origin));
 
 /* an earlier failure and a part analysed after it, merged */
 template <class T> Failed worse(Failed so_far, const Analysed<T> &next)

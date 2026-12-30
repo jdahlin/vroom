@@ -155,9 +155,12 @@ void linux_find(const ToolchainRequest &request, Search &search,
         search.compiler_headers(request.resource_directory);
         return;
     }
-    const std::array roots = {search.below_sysroot({"/usr/lib64/gcc"}),
-                              search.below_sysroot({"/usr/lib/gcc"}),
-                              search.below_sysroot({"/usr/lib/gcc-cross"})};
+    const std::string_view above = request.gcc_root.empty()
+                                       ? search.below_sysroot({"/usr"})
+                                       : request.gcc_root;
+    const std::array roots = {search.join({above, "/lib64/gcc"}),
+                              search.join({above, "/lib/gcc"}),
+                              search.join({above, "/lib/gcc-cross"})};
     const GccInstallation gcc =
         gcc_find(request, search, roots, layout->gcc_triples);
     found.compiler_directory = gcc.directory;

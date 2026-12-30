@@ -218,6 +218,9 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
 static void ecx_free(CodegenContext *e, port::JobRegion *r)
 {
     e->function_data.release();
+    e->eh_lsda.release();
+    e->jump_tables.release();
+    e->jump_table_labels.release();
     cc::Unit *c = e->compile_context;
 
     /* written before read (put, newlabel, the case collection, ...): handed back as is */
@@ -365,6 +368,18 @@ struct CodegenMeasureSlot {
     CodegenMeasures *measures;
     CodegenContext *context;
 };
+
+struct CodegenSaves {
+    CodegenContext *context = nullptr;
+    common::vector<uint8_t> *in_data = nullptr;
+    bool all = false;
+};
+
+static void codegen_saves_run(void *arg)
+{
+    auto *saves = static_cast<CodegenSaves *>(arg);
+    saves->all = codegen_functions_save(saves->context, saves->in_data);
+}
 
 static void codegen_measures_run(void *arg)
 {
@@ -541,7 +556,7 @@ bool codegen_symbol_is_root(cc::Unit *c, uint32_t s)
 }
 
 VFORMAT(2, 3)
-static void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...)
+void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...)
 {
     va_list ap;
 
@@ -551,7 +566,7 @@ static void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...)
 }
 
 /* the object's machine and format: x86-64 COFF for Windows (PLAN-win64.md WIN5), Mach-O, else ELF */
-static void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj)
+void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj)
 {
     obj::elf_set_machine(obj, target_is_x64(c) ? obj::EmX8664 : obj::EmAarch64);
     if (target_is_windows(c))
@@ -756,7 +771,7 @@ static void win64_tail(cc::Unit *c, common::Buffer *b,
 static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                                    bool write_out, uint8_t *mf, bool *again,
                                    bool last, const CodegenKeep *keep,
-                                   CodegenKeep *next)
+                                   CodegenKeep *next, bool only_reduces = false)
 {
     CodegenUnit unit;
     int nthr = 0;
@@ -955,20 +970,51 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
 	 * a function nests as deep, and compiles the same, on any of them; their
 	 * thread-local scratch (optimizer, VIR) lives as long as they do instead of
 	 * being leaked by a thread per round. */
+    /* C's functions, which its front end left as the AST: built once, and inlined as C++'s and Rust's are */
+    common::Owned<common::vector<uint8_t>> in_data;
+    bool all_saved = false;
+    if (!c->from_ast_builder && o->opt >= 1 && o->optimize.inlining) {
+        codegen::CodegenSaves saves = {.context = &ctx[0], .in_data = &in_data};
+        codegen_slot_run(&unit, codegen_saves_run, &saves);
+        all_saved = saves.all;
+        c->has_all_functions = all_saved;
+        if (c->prebuilt_functions)
+            c->prebuilt_functions->reduce_note();
+        free(unit.once);
+        unit.once =
+            codegen_function_once_flags(c, all_saved ? &in_data : nullptr);
+    }
+    common::Owned<common::vector<uint8_t>> circles;
+    if (c->prebuilt_functions && o->opt >= 1 && o->optimize.inlining) {
+        virbuild_circles_find(c, &circles);
+        unit.circles = &circles;
+    }
     if (c->prebuilt_functions && c->prebuilt_functions->reduces() &&
         o->opt >= 1 && o->optimize.inlining) {
-        codegen::virbuild_functions_reduce(&ctx[0]);
+        /* (C++'s small functions gain from the passes a second time) */
+        codegen::virbuild_functions_reduce(&ctx[0],
+                                           only_reduces || c->from_ast_builder);
         /* (a function called once may be called from the copies of its caller) */
         free(unit.once);
-        unit.once = codegen_function_once_flags(c);
+        unit.once =
+            codegen_function_once_flags(c, all_saved ? &in_data : nullptr);
+        /* (and a static that only what is dead now wrote is a constant) */
+        if (unit.unwritten_statics && !only_reduces) {
+            common::Owned<common::vector<uint8_t>> reached;
+            codegen_symbols_reached(c, &reached);
+            free(unit.unwritten_statics);
+            unit.unwritten_statics =
+                codegen_unwritten_statics(c, reached.data());
+        }
     }
-    if (c->prebuilt_functions && o->opt >= 1) {
+    if (c->prebuilt_functions && o->opt >= 1 && !only_reduces) {
         CodegenMeasures measures = {.contexts = ctx, .next = 0};
         port::task_parallel_for(static_cast<size_t>(nthr), nthr,
                                 codegen_measure_slot_run, &measures, 0);
     }
-    port::task_parallel_for(static_cast<size_t>(nthr), nthr,
-                            codegen_drain_slot_run, ctx, 0);
+    if (!only_reduces)
+        port::task_parallel_for(static_cast<size_t>(nthr), nthr,
+                                codegen_drain_slot_run, ctx, 0);
     t2 = port::clock_seconds();
     if (unit.inline_sizes)
         port::job_region_release(
@@ -1004,7 +1050,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                                     "\t.globaltype\t__stack_pointer, i64\n");
     else
         common::vtext_string_append(&hdr, "\t.text\n");
-    bool dbg = o->debug;
+    const bool dbg = o->debug && !only_reduces;
     if (dbg) {
         /* DWARF 5: the main file is .file 0; below 5 it is .file 1 and the others follow, each named
 		   as clang does there: "compilation directory" "path relative to it" when it is under it */
@@ -1154,12 +1200,10 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                 }
                 common::vtext_string_append(&tail, "\t.set\t");
                 codegen_symbol_name_append(c, &tail, s);
-                common::vtext_string_append(
-                    &tail,
-                    target_is_darwin(c)
-                        ? ", _"
-                        : ", "); /* (an assembler name: Mach-O's prefix) */
-                common::vtext_string_append(&tail, c->strs[a->alias - 1].s);
+                common::vtext_string_append(&tail, ", ");
+                /* (an assembler name: Mach-O's prefix) */
+                codegen_assembler_name_append(&tail, c->strs[a->alias - 1].s,
+                                              target_is_darwin(c) ? "_" : "");
                 common::vtext_char_append(&tail, '\n');
             }
         }
@@ -1363,6 +1407,12 @@ int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
 {
     if (!codegen_target_supports_sve(c) || !codegen_target_supports_bitint(c))
         return 1;
+    /* (C's, whose front end comes here; where a function cannot be saved the object has the unit's code) */
+    if (o->link_job && o->opt >= 1 && o->optimize.inlining) {
+        const int link_errors = codegen_unit_reduce(c);
+        if (link_errors || c->has_all_functions)
+            return link_errors ? link_errors : link_unit_write(c);
+    }
     int psabi_errors = codegen_psabi_warn(c);
 
     if (psabi_errors)
@@ -1403,12 +1453,32 @@ int codegen_unit_emit(cc::Unit *c, const cc::Options *o)
     codegen_keep_free(keep.data());
     codegen_keep_free(&keep[1]);
     err += codegen_frame_sizes_warn(c);
+    /* (C's, made here; another front end's are its unit's: codegen_built_unit_close) */
+    if (!c->from_ast_builder) {
+        gen::PrebuiltFunctions::destroy(c->prebuilt_functions);
+        c->prebuilt_functions = nullptr;
+    }
     port::job_region_release(mfr, codegen_symbol_count(c) + 64);
     port::job_region_pool_give(&mfpool, mfr);
     port::emit_nanoseconds +=
         static_cast<unsigned long long>((port::clock_seconds() - t0) * 1e9);
     port::phase_add(port::Phase::Emit, v0);
     return err;
+}
+
+int codegen_unit_reduce(cc::Unit *c)
+{
+    const cc::Options *o = c->o;
+    const bool is_reduced =
+        c->prebuilt_functions && c->prebuilt_functions->reduces();
+    if ((c->from_ast_builder && !is_reduced) || o->opt < 1 ||
+        !o->optimize.inlining)
+        return 0;
+    common::Owned<common::vector<uint8_t>> marked;
+    marked.resize(codegen_symbol_count(c) + 64);
+    bool again = false;
+    return codegen_unit_round_emit(c, o, false, marked.data(), &again, true,
+                                   nullptr, nullptr, true);
 }
 } // namespace codegen
 

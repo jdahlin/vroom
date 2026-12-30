@@ -63,7 +63,12 @@ template <typename T, typename Index, typename Memory> class StableArray
     }
     T &append(const T &value)
     {
-        void *at = common::region_push(&region, sizeof(T), alignof(T));
+        /* OPTIMIZATION: `used` is a multiple of sizeof(T), so aligned, and
+           far from overflowing */
+        static_assert(Memory::bytes <= SIZE_MAX / 2);
+        if (region.used + sizeof(T) > region.cap) [[unlikely]]
+            common::job_fail(region.full);
+        void *at = common::region_take(&region, region.used, sizeof(T));
         count++;
         return *new (OwnedPlacement{}, at) T(value);
     }

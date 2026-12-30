@@ -293,7 +293,13 @@ void asm_output_store(CodegenContext *e, const AsmPlan *o, uint32_t v)
         return;
     }
     int name = 0;
-    if (o->kind == A64AsmOperandVectorRegister)
+    /* (a char's, a short's or a half's bits are an i32 to the walker) */
+    const bool narrow = o->type == vir::Type::F32 &&
+                        codegen_type_size(e->compile_context, o->ast_type) < 4;
+    if (narrow)
+        v = virbuild_insn_append(e, vir::Op::Bitcast, vir::Type::I32, 0, v, 0,
+                                 0);
+    if (o->kind == A64AsmOperandVectorRegister && !narrow)
         name = virbuild_ftreg(e);
     else
         name = virbuild_treg(e);
@@ -764,11 +770,24 @@ vir::Type asm_vector_type(CodegenContext *e, cc::AstQualifiedType t, int *lane)
     }
     if (!codegen_type_is_float(c, t))
         return vir::Type::Void;
-    if (size == 4)
+    /* (a half: its bits in the low 16; on x86-64 none, as clang) */
+    if (size == 4 || (size == 2 && !target_is_x64(c)))
         return vir::Type::F32;
     if (size == 8)
         return vir::Type::F64;
     return vir::Type::Void;
+}
+
+/* the scalar v of type t as the vt of a vector register */
+uint32_t asm_vector_scalar(CodegenContext *e, CodegenValue *v,
+                           cc::AstQualifiedType t, vir::Type vt)
+{
+    cc::Unit *c = e->compile_context;
+    if (!codegen_type_is_float(c, t) || codegen_type_size(c, t) != 2)
+        return virbuild_walker_value_get(e, v, vt);
+    /* (the walker's half is an i32) */
+    const uint32_t bits = virbuild_walker_value_get(e, v, vir::Type::I32);
+    return virbuild_insn_append(e, vir::Op::Bitcast, vt, 0, bits, 0, 0);
 }
 
 /* the value of operand expression en of vector type vt (a vector's from
@@ -800,7 +819,7 @@ uint32_t asm_vector_value(CodegenContext *e, uint32_t en, vir::Type vt,
         virbuild_tfree(e, r);
         return x;
     }
-    x = virbuild_walker_value_get(e, &v, vt);
+    x = asm_vector_scalar(e, &v, ast_node(c, en)->ty, vt);
     if (v.kind == CodegenValueRegister)
         virbuild_tfree(e, v.register_number);
     return x;
@@ -820,11 +839,11 @@ uint32_t asm_register_value(CodegenContext *e, CodegenValue *v,
         vir::Type ft = vir::Type::F64;
         if (size == 4)
             ft = vir::Type::F32;
-        else if (size != 8)
-            asm_fail(e, "a register input of a half");
         vir::Type raw = asm_raw_type(e, t);
         if (raw != ty)
             asm_fail(e, "a tied input of another size");
+        if (size == 2) /* (the walker's half is an i32) */
+            return virbuild_walker_value_get(e, v, ty);
         return virbuild_insn_append(e, vir::Op::Bitcast, raw, 0,
                                     virbuild_walker_value_get(e, v, ft), 0, 0);
     }
@@ -1443,7 +1462,7 @@ bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
                     CodegenValue v =
                         virbuild_walk_lvalue_reload(e, &l2, o->ast_type);
 
-                    o->value = virbuild_walker_value_get(e, &v, o->type);
+                    o->value = asm_vector_scalar(e, &v, o->ast_type, o->type);
                     if (v.kind == CodegenValueRegister)
                         virbuild_tfree(e, v.register_number);
                 }

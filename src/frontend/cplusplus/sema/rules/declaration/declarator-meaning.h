@@ -79,7 +79,7 @@ struct DeclaratorMeaning {
     SyntaxElement attributes;
     /* [ext:gnu_attributes]: what the declarator's attributes, and once
        entity_attributes has read them the declaration's, ask of it */
-    AttributeEffects effects;
+    AttributeEffects effects = no_attribute_effects;
 
     /* [dcl.attr.grammar]/5: what the declaration's leading attributes
        appertain to for this declarator: a function, or a variable (of a
@@ -107,12 +107,11 @@ struct DeclaratorMeaning {
 /* [dcl.attr.grammar]/5: the attributes of the entity a declarator
    declares: its declaration's `leading` ones, those among the
    decl-specifiers (`specified`), those after its declarator-id and those
-   after its declarator, `gnu`: `meaning` with what they ask for in its
-   effects, and a machine mode's type */
-Analysed<DeclaratorMeaning>
-entity_attributes(Context &context, SyntaxElement leading,
-                  const AttributeEffects &specified, SyntaxElement gnu,
-                  DeclaratorMeaning meaning, AttributeSubject subject);
+   after its declarator, `gnu`: what they ask for added to the effects of
+   `meaning`, and a machine mode's type */
+Checked entity_attributes(Context &context, SyntaxElement leading,
+                          const AttributeEffects &specified, SyntaxElement gnu,
+                          DeclaratorMeaning &meaning, AttributeSubject subject);
 
 /* [namespace.def]/7: `name`, which no function of the namespace
    `context.scope()` matches, is declared by an inline one of its set too,

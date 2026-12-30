@@ -44,6 +44,8 @@ class MemberLookupRules
   private:
     struct LookupSet;
     static bool is_hidden(const LookupSet &set, uint32_t hidden);
+    /* what `c` itself declares of the name */
+    LookupResult declared_in(Class c, Name name);
     /* `shared`: the virtual base classes searched, whose subobjects are in
        a set to be merged already ([class.mi]/4: each is one) */
     void lookup_set(Class c, Name name, LookupSet &set,

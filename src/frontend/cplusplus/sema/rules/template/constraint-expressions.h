@@ -44,10 +44,9 @@ class ConstraintRules
     Checked trailing_constraint(SyntaxElement written,
                                 const DeclaratorMeaning &meaning,
                                 TemplateConstraints &constraints);
-    /* `meaning` with the requires-clause `written` (or none) of a function
+    /* `meaning` given the requires-clause `written` (or none) of a function
        that is no template: [dcl.decl]/4 */
-    Analysed<DeclaratorMeaning> constrained(SyntaxElement written,
-                                            DeclaratorMeaning meaning);
+    Checked constrained(SyntaxElement written, DeclaratorMeaning &meaning);
     /* [over.dcl]/1: whether the declaration `meaning` has the trailing
        requires-clause of `earlier`, so that it may redeclare it */
     Analysed<bool> same_constraint(Function earlier,

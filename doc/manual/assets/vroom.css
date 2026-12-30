@@ -1,0 +1,92 @@
+/* The site's look, over Zensical's own.  Colors are those of
+   doc/logos/hairpin-cartoon.png: orange #ff3a00, cream #fde2b0, charcoal. */
+
+:root {
+  --md-primary-fg-color: #211d1b;
+  --md-primary-fg-color--light: #38312d;
+  --md-primary-fg-color--dark: #171413;
+  --md-primary-bg-color: #fdf3df;
+  --md-primary-bg-color--light: #d8cfc4;
+}
+
+[data-md-color-scheme="default"] {
+  --md-typeset-a-color: #c02b00;
+  --md-accent-fg-color: #e63400;
+  --md-accent-fg-color--transparent: #ff3a001a;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-hue: 20;
+  --md-default-bg-color: #1a1716;
+  --md-code-bg-color: #2a2422;
+  --md-typeset-a-color: #ff8a5c;
+  --md-accent-fg-color: #ffab87;
+  --md-accent-fg-color--transparent: #ff8a5c1a;
+}
+
+/* the logo is drawn for a dark ground, and names the site */
+.md-header {
+  background-color: #211d1b;
+  color: #fdf3df;
+  border-bottom: 3px solid #ff3a00;
+}
+
+.md-header__button.md-logo img {
+  height: 2rem;
+}
+
+.md-header__topic:first-child .md-ellipsis {
+  visibility: hidden;
+}
+
+.md-header .md-search__button {
+  color: #d8cfc4;
+  background-color: #38312d;
+}
+
+.md-header .md-search__button::before {
+  background-color: #d8cfc4;
+}
+
+.md-header .md-search__button::after {
+  color: #d8cfc4;
+  background-color: #211d1b;
+}
+
+.md-tabs {
+  background-color: #211d1b;
+  color: #fdf3df;
+}
+
+.md-typeset h1 {
+  color: inherit;
+  font-weight: 700;
+}
+
+.md-typeset .vroom-edit {
+  float: right;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0.4rem 0 0.4rem 0.8rem;
+  font-size: 0.65rem;
+}
+
+.md-typeset .vroom-edit svg {
+  width: 0.8rem;
+  fill: currentcolor;
+}
+
+/* "v++" and "C++" stay whole */
+@media (min-width: 45em) {
+  .md-typeset :not(pre) > code,
+  .md-typeset th {
+    white-space: nowrap;
+  }
+}
+
+@media print {
+  .md-typeset .vroom-edit {
+    display: none;
+  }
+}

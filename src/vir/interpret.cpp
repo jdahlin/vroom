@@ -2046,9 +2046,15 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             r.hi = 0;
             r.lo = truncate(r.lo, in->type);
         }
-        if (in->op == vir::Op::Load &&
-            in->c) /* (what they are otherwise is nobody's to read) */
-            r.lo &= ~uint64_t{0} << in->c;
+        if (in->op == vir::Op::Load && in->c) {
+            const vir::LoadFacts facts = vir::load_facts(in->c);
+            const uint64_t zeros = (uint64_t{1} << facts.zeros) - 1,
+                           above = ~uint64_t{0} << facts.bits;
+            if (r.lo & zeros || (facts.bits && r.lo & above)) {
+                fail(vir::RunStatus::Ub, "a load of a value it says it is not");
+                return false;
+            }
+        }
         if (in->flags & vir::VirInsnFlagVol) {
             common::buffer_string_append(log_, "volatile load.");
             log_decimal(log_, w);

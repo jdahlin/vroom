@@ -32,19 +32,19 @@ static unsigned note_digits(FundamentalType type)
 Analysed<Optional<ConstantValue>>
 ConstantExpressionRules::evaluate(Expression prvalue, Report report)
 {
-    return answered(prvalue, evaluator.evaluate(prvalue), report);
+    return answered(prvalue, evaluator().evaluate(prvalue), report);
 }
 
 Analysed<Optional<ConstantValue>>
 ConstantExpressionRules::evaluate_operand(Expression prvalue, Report report)
 {
-    return answered(prvalue, evaluator.evaluate_operand(prvalue), report);
+    return answered(prvalue, evaluator().evaluate_operand(prvalue), report);
 }
 
 Analysed<Optional<ConstantValue>> ConstantExpressionRules::result(Expression e,
                                                                   Report report)
 {
-    return answered(e, evaluator.evaluate_result(e), report);
+    return answered(e, evaluator().evaluate_result(e), report);
 }
 
 /* [impl.sema] the refusal that lost the initializer of the variable
@@ -94,7 +94,7 @@ ConstantExpressionRules::answered(Expression e, const EvaluationResult &result,
 bool ConstantExpressionRules::probe(Expression operand)
 {
     failed = none_value;
-    EvaluationResult result = evaluator.probe_operand(operand);
+    EvaluationResult result = evaluator().probe_operand(operand);
     refused = refused || result.status == EvaluationStatus::Unsupported;
     return result.status == EvaluationStatus::Value;
 }
@@ -103,13 +103,13 @@ void ConstantExpressionRules::explain(Expression prvalue,
                                       Optional<Type> declared)
 {
     if (!failed || *failed != prvalue) {
-        EvaluationResult result = evaluator.evaluate(prvalue);
+        EvaluationResult result = evaluator().evaluate(prvalue);
         if (result.status == EvaluationStatus::Value)
             return;
         failed = prvalue;
         failure = result;
     }
-    note(failure, declared);
+    note(*failure, declared);
 }
 
 /* the note of a failure where clang puts it, then the calls it is in */
@@ -144,7 +144,7 @@ static const char *access_words(ObjectAccess access)
 void ConstantExpressionRules::note_calls()
 {
     static constexpr uint32_t half = 5;
-    auto calls = evaluator.traced_calls();
+    auto calls = evaluator().traced_calls();
     uint32_t count = calls.size();
     for (uint32_t i = 0; i < count; i++) {
         const Evaluator::TracedCall &traced = calls[i];
@@ -166,7 +166,7 @@ void ConstantExpressionRules::note_calls()
             if (n)
                 text.append(", ");
             Type type = (*parameter).type;
-            ConstantValue value = evaluator.traced_value(traced.first + n);
+            ConstantValue value = evaluator().traced_value(traced.first + n);
             if (type.fundamental_type() != FundamentalType::Bool)
                 context.format(
                     text, "{}",
@@ -524,7 +524,7 @@ Checked ConstantExpressionRules::definition(Function f, Statement body)
         !context.is_error(DiagnosticId::SemaConstexprNeverConstant, f.where()))
         return done;
     failed = none_value;
-    EvaluationResult result = evaluator.definition(f, body);
+    EvaluationResult result = evaluator().definition(f, body);
     if (result.violation == Violation::None)
         return done;
     const char *kind = "function";
@@ -601,7 +601,7 @@ ConstantExpressionRules::invoked(Location place, Expression call, Function f)
     if (context.within.unevaluated)
         return call;
     failed = none_value;
-    EvaluationResult result = evaluator.evaluate_result(call);
+    EvaluationResult result = evaluator().evaluate_result(call);
     if (result.status == EvaluationStatus::Value) {
         Type type = call.type();
         if (!call.is_prvalue() ||
@@ -689,7 +689,7 @@ Checked ConstantExpressionRules::default_initialized(DataMember member,
             continue;
         }
         failed = none_value;
-        EvaluationResult result = evaluator.evaluate_result(call);
+        EvaluationResult result = evaluator().evaluate_result(call);
         /* (the object is initialized all the same, as clang goes on) */
         Failed never{};
         if (call.kind() == ExpressionKind::ValueInitialize)
@@ -703,6 +703,9 @@ Checked ConstantExpressionRules::default_initialized(DataMember member,
     return done;
 }
 
+/* (nothing is done for a value-dependent one, which is asked after what is
+   cheap to ask: it walks all of `e`, and this runs at each level of an
+   expression being instantiated) */
 Analysed<Expression> ConstantExpressionRules::used_again(Expression e,
                                                          bool same)
 {
@@ -711,17 +714,19 @@ Analysed<Expression> ConstantExpressionRules::used_again(Expression e,
     case ExpressionKind::MemberCall:
     case ExpressionKind::Construct: {
         Function called = e.called();
-        if (same && called.constexpr_kind() == ConstexprKind::Consteval)
+        if (same && called.constexpr_kind() == ConstexprKind::Consteval &&
+            !e.is_value_dependent())
             return immediate(e.where(), e, called);
         await_definition(e, called);
         return e;
     }
     /* (as the definition has it, no conversion or & around it is made) */
     case ExpressionKind::Name:
-        addressed(e);
+        if (!e.is_value_dependent())
+            addressed(e);
         return e;
     case ExpressionKind::ValueInitialize:
-        if (auto c = e.type().as_class())
+        if (auto c = e.type().as_class(); c && !e.is_value_dependent())
             if (Checked checked = immediate_default(e.where(), *c); !checked)
                 return checked.failure();
         return e;
@@ -736,10 +741,12 @@ void ConstantExpressionRules::await_definition(Expression use, Function called)
         context.within.unevaluated || context.within.constant_condition ||
         context.within.in_default_argument ||
         context.enclosing_initializer_class() || context.nesting.immediate ||
-        context.is_trapping() || use.is_value_dependent())
+        context.is_trapping())
         return;
     if (!called.specialization() && !called.instantiated_from() &&
         !called.inherited_from())
+        return;
+    if (use.is_value_dependent())
         return;
     context.awaited_immediates.append(
         {.use = use,
@@ -783,7 +790,7 @@ bool ConstantExpressionRules::check_awaited(Context::AwaitedImmediate awaited)
         return false;
     }
     failed = none_value;
-    EvaluationResult result = evaluator.evaluate_result(awaited.use);
+    EvaluationResult result = evaluator().evaluate_result(awaited.use);
     if (result.status == EvaluationStatus::Value)
         return false;
     if (result.status == EvaluationStatus::Unsupported) {
@@ -835,7 +842,7 @@ ConstantExpressionRules::default_argument_used(Expression value)
 Analysed<bool> ConstantExpressionRules::variable(Variable variable,
                                                  Expression init)
 {
-    EvaluationResult result = evaluator.initialize_variable(variable, init);
+    EvaluationResult result = evaluator().initialize_variable(variable, init);
     if (result.status == EvaluationStatus::Value)
         return true;
     if (result.status == EvaluationStatus::Unsupported)
@@ -894,7 +901,7 @@ ConstantExpressionRules::immediate_subobject(Location place, Class c)
             Expression made =
                 new (context) ValueInitialized(place, Type::of_class(of));
             failed = none_value;
-            EvaluationResult result = evaluator.evaluate_result(made);
+            EvaluationResult result = evaluator().evaluate_result(made);
             if (result.status != EvaluationStatus::Value)
                 return ImmediateDefault{.made = made, .result = result};
             context.set_default_construction(
@@ -1029,7 +1036,7 @@ void ConstantExpressionRules::initializes(Variable variable, Expression init)
         !variable.is_constexpr() && !variable.is_potentially_constant())
         return;
     failed = none_value;
-    if (evaluator.initialize_variable(variable, init).status ==
+    if (evaluator().initialize_variable(variable, init).status ==
         EvaluationStatus::Value)
         constant_evaluated(init);
 }
@@ -1090,7 +1097,7 @@ Checked ConstantExpressionRules::check_uses(Optional<Function> in, bool names)
             continue;
         }
         failed = none_value;
-        EvaluationResult result = evaluator.evaluate_result(use.use);
+        EvaluationResult result = evaluator().evaluate_result(use.use);
         if (result.status != EvaluationStatus::Value)
             failures.add(not_constant(use.use.where(), use.called, result));
     }

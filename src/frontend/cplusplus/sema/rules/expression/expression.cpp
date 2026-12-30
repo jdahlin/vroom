@@ -39,6 +39,10 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
    values is not */
 static Checked known_type(Context &context, SyntaxElement written, Expression e)
 {
+    /* (what a __ptr32 pointer points to has its address space) */
+    if (e.type().fundamental_type() != FundamentalType::None &&
+        !e.type().qualifiers().space)
+        return done;
     if (e.type().matrix_column())
         return context.not_yet(written, "ext:clang_matrix_type",
                                "an expression of matrix type");
@@ -418,7 +422,39 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
     }
     if (context.is_refused_parameter(*found))
         return context.refused_quietly(context.last_report());
+    if (auto variable = found->as_variable();
+        variable && is_named_plainly(*variable)) {
+        const Type type = variable->type();
+        if (!type.as_array() && !type.as_reference() &&
+            !type.as_pack_expansion()) {
+            auto class_ = type.as_class();
+            if (!class_ || !class_->specialization()) {
+                context.reference(*variable);
+                return new (context) VariableName(identifier, *variable, type);
+            }
+        }
+    }
     return named_entity(identifier, *looked_up, WrittenQualifier());
+}
+
+/* OPTIMIZATION: whether none of what named_entity asks of a variable can
+   apply to `variable`, named here: no lambda-expression or default argument
+   around the name, no class between it and the block that declares the
+   variable, and a declaration that nothing more is to be made of (its
+   type is the caller's to look at) */
+bool ExpressionRules::is_named_plainly(Variable variable) const
+{
+    if (context.lambda_body || context.lambda_declarator ||
+        context.within.in_default_argument ||
+        context.within.default_argument_of || context.watch() ||
+        !variable.is_plain_variable() ||
+        (variable.storage_duration() != StorageDuration::Automatic &&
+         !variable.is_defined()))
+        return false;
+    Scope home = variable.scope();
+    if (home.is_block())
+        return context.scope().is_in_blocks_of(home);
+    return home.kind() == ScopeKind::Namespace;
 }
 
 /* [impl.clang]: with -fms-compatibility, the undeclared `name` is a member of
@@ -520,8 +556,10 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                                                    WrittenQualifier before)
 {
     bool unqualified = before.levels == 0 && !before.global;
-    /* [temp.dep.type]/6: a using-declaration's of a dependent base */
-    if (found.base_using())
+    auto variable = found.first()->as_variable();
+    /* [temp.dep.type]/6: a using-declaration's of a dependent base (a
+       class's member: not beside a block's variable) */
+    if (!(variable && variable->scope().is_block()) && found.base_using())
         return dependent_base_member(identifier, found);
     /* [ext:microsoft_declspec]: a property named alone is (*this)'s */
     if (auto property = found.first()->as_property()) {
@@ -559,9 +597,9 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                     LocalClassRules(context).named(at, *holder->as_variable());
                 !checked)
                 return checked.failure();
-            Expression variable =
+            Expression object =
                 new (context) VariableName(at, *holder->as_variable());
-            return data_member_access(at, variable, *data_member, false);
+            return data_member_access(at, object, *data_member, false);
         }
         auto object =
             implicit_object(context.location(identifier), *data_member);
@@ -588,7 +626,6 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                 AccessRules(context).accessible_found(identifier, found);
             !checked)
             return checked.failure();
-    auto variable = found.first()->as_variable();
     if (variable) {
         /* [impl.clang]: a variable of a class that was not instantiated
            whole, which was reported, is invalid, and its uses are silent */
@@ -612,7 +649,7 @@ Analysed<Expression> ExpressionRules::named_entity(SyntaxElement identifier,
                 context.location(identifier), *variable);
             !checked)
             return checked.failure();
-        if (!context.within.unevaluated)
+        if (!context.within.unevaluated && variable->type().as_reference())
             if (auto object =
                     LocalClassRules(context).constant_reference(*variable))
                 return *object;
@@ -1487,6 +1524,8 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
 {
     if (token.is_identifier())
         return id_expression(token);
+    if (token.is_literal())
+        return literal(token);
     if (context.spells(token, "__FUNCSIG__"))
         return SourceLocationRules(context).predefined(
             SourceLocationKind::MicrosoftSignature, token);

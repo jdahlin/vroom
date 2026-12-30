@@ -271,7 +271,45 @@ static void commands_path(Reading &reading, const Argument &argument)
         reading.command.storage.text_copy(argument.value);
 }
 
+template <IncludeKind Kind>
+static void prefixed_directory(Reading &reading, const Argument &argument)
+{
+    reading.prefixed_directories.push_back(
+        {.kind = Kind,
+         .path = reading.invocation.storage.text_join(
+             {reading.include_prefix, argument.value})});
+}
+
+/* options between the two may be without effect: no word of it */
+static void unused_quiet_begin(Reading &reading, const Argument & /*argument*/)
+{
+    if (!reading.quiet_part)
+        reading.quiet_part = {.unimplemented = reading.unimplemented,
+                              .optimizations =
+                                  reading.ignored_optimizations.size(),
+                              .words = reading.unused_words.size()};
+}
+static void unused_quiet_end(Reading &reading, const Argument & /*argument*/)
+{
+    if (!reading.quiet_part)
+        return;
+    reading.unimplemented = reading.quiet_part->unimplemented;
+    reading.ignored_optimizations.resize(reading.quiet_part->optimizations);
+    reading.unused_words.resize(reading.quiet_part->words);
+    reading.quiet_part.reset();
+}
+
 /* ---- code generation ---- */
+
+static constexpr std::array<std::string_view, 3> debug_compressions = {
+    "zlib", "zstd", "none"};
+static void compressed_debug(Reading &reading, const Argument &argument)
+{
+    not_implemented_one_of<Unimplemented::CompressedDebug, debug_compressions>(
+        reading, {.word = argument.word,
+                  .value = argument.value,
+                  .on = argument.value != "none"});
+}
 
 static constexpr std::array optimization_levels = {
     ValueName{"", vroom::OptimizationLevel::O1},
@@ -489,6 +527,12 @@ static void no_standard_headers(Reading &reading, const Argument & /*argument*/)
         .compiler = false, .c_library = false, .cxx_library = false};
 }
 
+static void no_system_headers(Reading &reading, const Argument & /*argument*/)
+{
+    reading.headers().c_library = false;
+    reading.headers().cxx_library = false;
+}
+
 /* ---- the table ---- */
 
 static constexpr OptionTable options(
@@ -522,6 +566,8 @@ static constexpr OptionTable options(
         Row::flag("print-libgcc-file-name", ask_libgcc).either_dash(),
         Row::flag("print-resource-dir", ask<Question::ResourceDirectory>)
             .either_dash(),
+        Row::flag("print-runtime-dir", ask<Question::RuntimeDirectory>)
+            .either_dash(),
         Row::flag("print-targets", ask<Question::Targets>,
                   "Show the processors there is code for")
             .either_dash(),
@@ -536,6 +582,8 @@ static constexpr OptionTable options(
                   "Apply the fixes that messages suggest")
             .two_dashes(),
         Row::flag("print-target-triple", ask<Question::Target>).either_dash(),
+        Row::flag("print-effective-triple", ask<Question::Target>)
+            .either_dash(),
         Row::flag("dumpmachine", ask<Question::Target>),
         Row::flag("dumpversion", ask<Question::VersionNumber>),
         /* (no comment names the compiler; paths are as they were given) */
@@ -564,6 +612,10 @@ static constexpr OptionTable options(
         Row::equals("gcc-install-dir",
                     text<&R::toolchain, &ToolchainRequest::gcc_directory>,
                     "DIR", "Use the GCC in DIR: .../lib/gcc/TRIPLE/VERSION")
+            .two_dashes(),
+        Row::equals("gcc-toolchain",
+                    text<&R::toolchain, &ToolchainRequest::gcc_root>, "DIR",
+                    "Use the newest GCC in DIR/lib/gcc")
             .two_dashes(),
 
         Row::joined_or_separate("B", append<&R::prefixes>, "DIR",
@@ -607,6 +659,17 @@ static constexpr OptionTable options(
                                 "As -I, for headers without warnings"),
         Row::joined_or_separate("idirafter",
                                 include_directory<IncludeKind::SystemLast>),
+        Row::joined_or_separate("cxx-isystem",
+                                include_directory<IncludeKind::SystemCxx>,
+                                "DIR", "... for C++ alone"),
+        Row::joined_or_separate("iprefix", text<&R::include_prefix>),
+        Row::joined_or_separate("iwithprefix",
+                                prefixed_directory<IncludeKind::SystemLast>),
+        Row::joined_or_separate("iwithprefixbefore",
+                                prefixed_directory<IncludeKind::User>),
+        Row::joined_or_separate("stdlib++-isystem",
+                                append<&R::cxx_library_directories>, "DIR",
+                                "The C++ library's headers are in DIR"),
         Row::joined_or_separate("F", framework_directory, "DIR",
                                 "macOS: look for frameworks in DIR"),
         Row::joined_or_separate(
@@ -622,6 +685,7 @@ static constexpr OptionTable options(
             "P",
             set<&R::preprocessor, &PreprocessorOptions::line_markers, false>),
         Row::flag("nostdinc", no_standard_headers),
+        Row::flag("nostdlibinc", no_system_headers),
         Row::flag("nobuiltininc",
                   set<&R::headers, &HeaderUse::compiler, false>),
         Row::flag("nostdinc++",
@@ -674,6 +738,9 @@ static constexpr OptionTable options(
             "MP",
             set<&R::depfile, &OutputOptions::depfile_phony_targets, true>),
 
+        Row::flag("MG", set<&R::missing_headers, true>,
+                  "With -M: list headers that are not there too"),
+
         Row::joined_or_separate("MJ", commands_path, "FILE",
                                 "Add the command to FILE, as a part of a "
                                 "compile_commands.json"),
@@ -719,6 +786,7 @@ static constexpr OptionTable options(
         Row::equals_or_alone("gsplit-dwarf",
                              not_implemented<Unimplemented::SplitDwarf>),
         Row::flag("gno-split-dwarf", split_dwarf_off),
+        Row::equals_or_alone("gz", compressed_debug),
         Row::separate("dwarf-debug-producer",
                       text<&R::debug, &DebugOptions::producer>),
 
@@ -735,6 +803,12 @@ static constexpr OptionTable options(
         Row::separate("serialize-diagnostics",
                       not_implemented<Unimplemented::SerializedDiagnostics>)
             .two_dashes(),
+        Row::equals("Rpass",
+                    not_implemented<Unimplemented::OptimizationRemarks>),
+        Row::equals("Rpass-missed",
+                    not_implemented<Unimplemented::OptimizationRemarks>),
+        Row::equals("Rpass-analysis",
+                    not_implemented<Unimplemented::OptimizationRemarks>),
         Row::flag("emit-llvm", not_implemented<Unimplemented::LlvmOutput>),
 
         /* warnings */
@@ -748,6 +822,11 @@ static constexpr OptionTable options(
             "No warnings"),
         Row::flag("Qunused-arguments", set<&R::unused_quiet, true>,
                   "Do not warn of options without effect"),
+        Row::flag("start-no-unused-arguments", unused_quiet_begin,
+                  "... of those between this")
+            .two_dashes(),
+        Row::flag("end-no-unused-arguments", unused_quiet_end, "... and this")
+            .two_dashes(),
         Row::equals_or_alone("verify", expected_prefixes, "PREFIX,...",
                              "Compare the diagnostics with the comments of the "
                              "source that expect them"),

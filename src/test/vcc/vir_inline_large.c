@@ -1,4 +1,4 @@
-/* Outlining a once-used helper must remain possible in a large caller. */
+/* A helper called once is inlined in a large caller, as clang does. */
 #define NI __attribute__((noinline))
 #define STEP x=(x*33)^(x>>3)^91UL;
 #define FOUR(a) a a a a

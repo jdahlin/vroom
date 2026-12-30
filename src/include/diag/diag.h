@@ -34,8 +34,12 @@ struct Options {
     int cxx{};                /* C++ (its standard's year); 0: C */
     int c23{};                /* -std=c23/gnu23 */
     int diag_color{}; /* diagnostics: 1 colors, -1 none, 0 when errfd is a terminal */
-    int diag_noflag{};  /* -fno-diagnostics-show-option: no " [-Wflag]" */
-    int diag_nocaret{}; /* -fno-caret-diagnostics: no source lines */
+    int diag_noflag{};        /* -fno-diagnostics-show-option: no " [-Wflag]" */
+    int diag_nocaret{};       /* -fno-caret-diagnostics: no source lines */
+    int diag_nolocation{};    /* -fno-show-source-location: no "FILE:1:2: " */
+    int diag_nocolumn{};      /* -fno-show-column: "FILE:1: " */
+    int diag_nolinenumbers{}; /* -fno-diagnostics-show-line-numbers */
+    int diag_nofixits{};      /* -fno-diagnostics-fixit-info: none is drawn */
     int diag_show_id{}; /* -fdiagnostics-show-id: " [id]" after the flag */
     int diag_format{}; /* -fdiagnostics-format=: FormatText, FormatJson (a record per line), FormatSarif */
     int diag_style{}; /* -fdiagnostics-style=: StyleVcc (default), StyleClang, StyleNarrated */

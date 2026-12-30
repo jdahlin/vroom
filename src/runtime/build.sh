@@ -21,6 +21,8 @@
 # a compiler for the target lowers to one of these helpers (no 128-bit
 # division, no __int128 <-> floating conversion, no __float128 arithmetic),
 # and -ffreestanding -fno-builtin keeps memcpy/memset calls out.
+# -ffreestanding also leaves the unwind tables out, which an exception needs to
+# pass the frames of seh-handler.c: they are asked for.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 out=${1:?usage: build.sh OUTDIR}
@@ -40,7 +42,7 @@ objs=
 for f in $SRC; do
 	o="$out/obj/${f%.*}.o"
 	# shellcheck disable=SC2086
-	$CC -O2 -ffreestanding -fno-builtin -fno-stack-protector -ffp-contract=off -nostdinc -I "$here" \
+	$CC -O2 -ffreestanding -fasynchronous-unwind-tables -fno-builtin -fno-stack-protector -ffp-contract=off -nostdinc -I "$here" \
 		-Wall -Wextra -Werror $CFLAGS -c "$here/$f" -o "$o"
 	objs="$objs $o"
 done

@@ -78,6 +78,11 @@ void Context::braced(Expression e, uint32_t clauses)
     }
 }
 
+void Context::names_object(Expression set)
+{
+    storage.expressions[set.index()].payload.overloads.of_object = true;
+}
+
 void Context::written_as_list(Expression made, Expression list)
 {
     if (in_template())
@@ -931,15 +936,54 @@ void Context::hidings_settled() const
         tell_end(i);
 }
 
+/* whether something may know the value of `e`, an operand: not of a call, an
+   object or a variable that is not const ([expr.const]) */
+static bool may_have_value(Expression e)
+{
+    while (e.kind() == ExpressionKind::Conversion)
+        e = e.operand();
+    if (e.kind() == ExpressionKind::Call ||
+        e.kind() == ExpressionKind::MemberCall)
+        return false;
+    if (e.kind() != ExpressionKind::LvalueToRvalue)
+        return true;
+    Expression glvalue = e.operand();
+    if (glvalue.kind() != ExpressionKind::Name)
+        return false;
+    Type type = glvalue.type();
+    return type.is_const() || !(type.is_integral() || type.as_pointer());
+}
+
+/* whether the operation has a value, or a fault of its right operand's alone,
+   to warn of (InitializationRules::warn_operations) */
+static bool may_warn(const Storage &storage,
+                     const Storage::ExpressionRecord &record)
+{
+    if (record.kind == ExpressionKind::Unary)
+        return may_have_value(
+            {storage,
+             record.of(ExpressionKind::Unary).unary_operation.operand});
+    if (record.kind != ExpressionKind::Binary)
+        return false;
+    const auto &binary = record.of(ExpressionKind::Binary).binary;
+    if (!may_have_value({storage, binary.right}))
+        return false;
+    return binary.op == BinaryOperator::Divide ||
+           binary.op == BinaryOperator::Remainder ||
+           binary.op == BinaryOperator::ShiftLeft ||
+           binary.op == BinaryOperator::ShiftRight ||
+           may_have_value({storage, binary.left});
+}
+
 Expression Context::append(const Storage::ExpressionRecord &record)
 {
     if (storage.watch) [[unlikely]]
         if (auto named = expression_shape(record).declaration)
             uses(declaration(*named));
-    /* how many operators were applied (binary_count) */
-    if (record.kind == ExpressionKind::Binary ||
-        record.kind == ExpressionKind::Unary ||
-        record.kind == ExpressionKind::Assignment)
+    /* how many operators that may be warned of were applied (binary_count) */
+    if ((record.kind == ExpressionKind::Binary ||
+         record.kind == ExpressionKind::Unary) &&
+        may_warn(storage, record))
         binaries++;
     return {storage, storage.expressions.append(record)};
 }
@@ -1487,15 +1531,25 @@ void Context::record_local_instance(Variable pattern, Variable instance)
                                     Declaration(pattern).index());
 }
 
-Optional<Variable> Context::local_instance(Variable pattern,
-                                           Function function) const
+void Context::record_local_instance(Function pattern, Function instance,
+                                    Function body)
 {
     check_element(Declaration(pattern).stored_in(storage) &&
+                  Declaration(instance).stored_in(storage) &&
+                  Declaration(body).stored_in(storage));
+    storage.local_instances.try_emplace(
+        {Declaration(pattern).index(), Declaration(body).index()},
+        Declaration(instance).index());
+}
+
+Optional<Declaration> Context::local_instance(Declaration pattern,
+                                              Function function) const
+{
+    check_element(pattern.stored_in(storage) &&
                   Declaration(function).stored_in(storage));
-    if (auto found =
-            kept_in(storage.local_instances, {Declaration(pattern).index(),
-                                              Declaration(function).index()}))
-        return Declaration(storage, *found).as_variable();
+    if (auto found = kept_in(storage.local_instances,
+                             {pattern.index(), Declaration(function).index()}))
+        return Declaration(storage, *found);
     return none_value;
 }
 
@@ -3378,6 +3432,22 @@ void Context::carry_alignment(Type type, Carried by)
         carried.append({.type = ultimate_element(type).stored(), .by = by});
 }
 
+bool Context::pointer_carries_alignment(Type type) const
+{
+    auto pointer = type.as_pointer();
+    return pointer &&
+           (carries_alignment(pointer->pointee(), Carried::Pointee) ||
+            carries_alignment(type.unqualified(), Carried::Cast));
+}
+
+void Context::carry_pointer(Type type)
+{
+    type = type.without_reference();
+    if (auto pointer = type.as_pointer();
+        pointer && has_realigned(pointer->pointee()))
+        carry_alignment(pointer->pointee(), Carried::Pointee);
+}
+
 bool Context::carries_alignment(Type type, Carried by) const
 {
     Type element = ultimate_element(type);
@@ -3510,10 +3580,16 @@ Declaration Context::declare_type_alias(Location at, Name name, Type type)
 {
     VariableRecordIndex record = storage.variables.append(
         {.type = type.stored(), .initializer = none_value});
-    return {storage, declare(name, at,
-                             {.detail = DeclarationDetail::type_alias(record),
-                              .defined = true,
-                              .internal = false})};
+    Declaration alias{storage,
+                      declare(name, at,
+                              {.detail = DeclarationDetail::type_alias(record),
+                               .defined = true,
+                               .internal = false})};
+    /* (the first is the one the decltype is written in) */
+    if (scope().kind() == ScopeKind::Class && type.as_dependent_decltype() &&
+        !alias_naming(type))
+        named_in_alias(type, alias);
+    return alias;
 }
 
 Declaration Context::declare_unresolved_using(Location at, Name name)

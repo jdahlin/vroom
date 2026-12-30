@@ -52,6 +52,67 @@ static int64_t a64_ld_tls_offset(const ld::Context *ctx,
     return static_cast<int64_t>(t.address - ctx->layout.tls_thread_pointer);
 }
 
+/* a thread-local access by its slot in .got: a descriptor, or the variable's offset from the
+   thread pointer, to which an executable's TLSDESC sequence relaxes (lld's relaxTlsGdToIe) */
+static void a64_ld_tls_slot_relocate(ld::Context *ctx, const ld::Object *o,
+                                     const ld::InputSection *is,
+                                     const ld::ElfRela *rl, uint8_t *loc,
+                                     uint64_t p)
+{
+    const auto type = static_cast<uint32_t>(rl->r_info);
+    const uint32_t symi = rl->r_info >> 32;
+    const bool descriptor = a64_ld_tls_access(type) == TlsAccess::Descriptor;
+    const bool relaxed = descriptor && !ctx->dyn.shlib;
+    uint64_t index = 0;
+
+    if (symi < o->first_global_index) {
+        index =
+            descriptor ? o->local_tlsgd_index[symi] : o->local_got_index[symi];
+    } else {
+        const ld::GlobalSymbol &s =
+            ctx->symbols.globals[o->global_slots[symi - o->first_global_index]];
+        index = descriptor && !relaxed ? s.tlsgd_index : s.got_index;
+    }
+    const uint64_t slot =
+        ld::input_section_address(ctx, ctx->output.got_section, 8 * index);
+    switch (type) {
+    case ld::RAarch64TlsieAdrGottprelPage21:
+    case ld::RAarch64TlsdescAdrPage21: {
+        const auto v =
+            static_cast<int64_t>((slot & ~0xfffULL) - (p & ~0xfffULL));
+        if (!ld::value_fits_signed(v, 33))
+            ld::a64_ld_relocation_error_report(ctx, o, is, rl, "out of range",
+                                               v);
+        const uint64_t imm = static_cast<uint64_t>(v) >> 12;
+        a64_ld_instruction_immediate_store(
+            loc, (3u << 29) | (0x7ffffu << 5),
+            static_cast<uint32_t>((imm & 3) << 29 | ((imm >> 2) & 0x7ffff)
+                                                        << 5));
+        break;
+    }
+    case ld::RAarch64TlsdescLd64Lo12:
+        if (relaxed)
+            vbytes_store_u32(loc, 0xf9400000u); /* ldr x0, [x0, #slot] */
+        [[fallthrough]];
+    case ld::RAarch64TlsieLd64GottprelLo12Nc:
+        a64_ld_instruction_immediate_store(
+            loc, 0xfffu << 10,
+            static_cast<uint32_t>((slot & 0xfff) >> 3) << 10);
+        break;
+    case ld::RAarch64TlsdescAddLo12:
+        if (relaxed)
+            vbytes_store_u32(loc, 0xd503201fu);
+        else
+            a64_ld_instruction_immediate_store(
+                loc, 0xfffu << 10, static_cast<uint32_t>(slot & 0xfff) << 10);
+        break;
+    default: /* RAarch64TlsdescCall */
+        if (relaxed)
+            vbytes_store_u32(loc, 0xd503201fu);
+        break;
+    }
+}
+
 void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
 {
     ld::InputSection *is = &ctx->inputs.sections[si];
@@ -113,15 +174,24 @@ void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si, uint8_t *buf)
         }
         ld::ifunc_target_set(ctx, o, symi, alloc_, rl->r_addend, &t);
         ld::GlobalSymbol *imported = ld::dyn_imported(ctx, o, symi);
-        if (imported && imported->state == ld::LdSymbolStateUndefined &&
-            imported->needplt && type != ld::RAarch64AdrGotPage &&
-            type != ld::RAarch64Ld64GotLo12Nc) {
-            /* a call to a symbol of a shared object: its PLT entry */
+        const bool call =
+            type == ld::RAarch64Call26 || type == ld::RAarch64Jump26;
+        if (imported && imported->needplt &&
+            (call || (imported->state == ld::LdSymbolStateUndefined &&
+                      type != ld::RAarch64AdrGotPage &&
+                      type != ld::RAarch64Ld64GotLo12Nc))) {
+            /* a call to a symbol of another module, or one it may replace: its PLT entry */
             t.is_undefined = t.is_absolute = false;
             t.symbol_address = ld::dyn_plt_va(ctx, imported);
             t.address = t.symbol_address + static_cast<uint64_t>(rl->r_addend);
         }
         int64_t v = 0;
+        if (alloc_ && type != ld::RAarch64TlsDtprel64 &&
+            a64_ld_tls_access(type) != TlsAccess::None &&
+            (ctx->dyn.shlib || imported)) {
+            a64_ld_tls_slot_relocate(ctx, o, is, rl, loc, p);
+            continue;
+        }
         switch (type) {
         case ld::RAarch64None:
             break;

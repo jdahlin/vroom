@@ -68,6 +68,27 @@ void file_path_print(const vroom::Toolchain &toolchain, std::string_view name,
     add(text, {name, "\n"});
 }
 
+void runtime_directory_print(const vroom::ToolchainRequest &toolchain,
+                             std::string_view triple, vroom::Files &files,
+                             common::Buffer &text)
+{
+    vroom::Storage storage;
+    const std::string_view above =
+        storage.text_join({toolchain.resource_directory, "/lib/"});
+    const std::string_view own = storage.text_join({above, triple});
+    std::string_view system = "linux";
+    if (toolchain.target.system == vroom::System::Darwin)
+        system = "darwin";
+    else if (toolchain.target.system == vroom::System::Windows)
+        system = "windows";
+    else if (toolchain.target.system != vroom::System::Linux)
+        system = triple;
+    if (files.exists(own))
+        add(text, {own, "\n"});
+    else
+        add(text, {above, system, "\n"});
+}
+
 vroom::Status inputs_check(const vroom::Invocation &invocation,
                            vroom::Files &files, vroom::Diagnostics &diagnostics)
 {
@@ -238,8 +259,8 @@ void link_print(const vroom::Plan &plan, common::Buffer &text)
     add(text, {"\n"});
 }
 
-/* the four lists a search goes through, one after the other */
-enum class SearchList : uint8_t { Quote, User, System, Last };
+/* the lists a search goes through, one after the other */
+enum class SearchList : uint8_t { Quote, User, System, Cxx, Last };
 static SearchList list_of(vroom::IncludeKind kind)
 {
     switch (kind) {
@@ -252,6 +273,8 @@ static SearchList list_of(vroom::IncludeKind kind)
     case vroom::IncludeKind::SystemC:
     case vroom::IncludeKind::SystemFramework:
         return SearchList::System;
+    case vroom::IncludeKind::SystemCxx:
+        return SearchList::Cxx;
     case vroom::IncludeKind::SystemLast:
         break;
     }
@@ -276,12 +299,16 @@ list_print(common::VspanRange<const vroom::IncludeDirectory> directories,
 void include_directories_print(const vroom::CompileJob &job,
                                common::Buffer &text)
 {
+    const bool is_cxx =
+        std::holds_alternative<vroom::CxxOptions>(job.source.language);
     add(text, {"#include \"...\" search starts here:\n"});
     list_print(job.preprocessor.directories, SearchList::Quote, text);
     add(text, {"#include <...> search starts here:\n"});
     for (const SearchList list :
          {SearchList::User, SearchList::System, SearchList::Last}) {
         list_print(job.preprocessor.directories, list, text);
+        if (list == SearchList::System && is_cxx)
+            list_print(job.preprocessor.directories, SearchList::Cxx, text);
         list_print(job.system_directories, list, text);
     }
     add(text, {"End of search list.\n"});

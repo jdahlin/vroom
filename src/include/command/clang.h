@@ -82,6 +82,12 @@ void search_directories_print(const vroom::Toolchain &toolchain,
                               std::string_view resource_directory,
                               common::Buffer &text);
 
+/* the answer to -print-runtime-dir: the resource directory's lib/TRIPLE, or
+   where there is none lib/SYSTEM */
+void runtime_directory_print(const vroom::ToolchainRequest &toolchain,
+                             std::string_view triple, vroom::Files &files,
+                             common::Buffer &text);
+
 /* the answer to -print-file-name=NAME: its path in the first library directory
    that has it, or, as clang says it, the name alone */
 void file_path_print(const vroom::Toolchain &toolchain, std::string_view name,

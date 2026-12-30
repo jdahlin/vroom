@@ -76,17 +76,15 @@ VariableRules::condition_variable(ConditionDeclaration written)
                                     {.specifiers = specifiers.written});
     if (!meaning)
         return meaning.failure();
-    meaning =
-        entity_attributes(context, specifiers.attributes, specifiers.effects,
-                          {}, *meaning, meaning->declared(false, false));
-    if (!meaning)
-        return meaning.failure();
-    DeclaratorMeaning aligned = *meaning;
-    if (Checked taken =
-            rules.take_alias(aligned, *specified, specifiers.alias, true);
+    if (Checked taken = entity_attributes(
+            context, specifiers.attributes, specifiers.effects, {},
+            meaning.in_place(), meaning->declared(false, false));
         !taken)
         return taken.failure();
-    meaning = aligned;
+    if (Checked taken = rules.take_alias(meaning.in_place(), *specified,
+                                         specifiers.alias, true);
+        !taken)
+        return taken.failure();
     /* [ext:gnu_attributes] cleanup alone of a condition's */
     AttributeEffects others = meaning->effects;
     SyntaxElement cleanup = others.take_cleanup();
@@ -129,11 +127,11 @@ DeclarationRules::range_declaration(cplusplus::ForRangeDeclaration written)
         declarator(declared, *specified, {.specifiers = specifiers.written});
     if (!meaning)
         return meaning.failure();
-    meaning =
-        entity_attributes(context, specifiers.attributes, specifiers.effects,
-                          {}, *meaning, meaning->declared(false, false));
-    if (!meaning)
-        return meaning.failure();
+    if (Checked taken = entity_attributes(
+            context, specifiers.attributes, specifiers.effects, {},
+            meaning.in_place(), meaning->declared(false, false));
+        !taken)
+        return taken.failure();
     if (Checked checked = no_effects(context, meaning->effects); !checked)
         return checked.failure();
     if (kept_alias(*specified, meaning->type, specifiers.alias))

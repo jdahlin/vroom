@@ -49,6 +49,9 @@ template <typename I> class Handle
         return a.home == b.home && a.slot == b.slot;
     }
 
+    /* (HasOwnNone: a handle on no storage) */
+    using OwnNone = void;
+
   protected:
     /* (Optional's empty state alone: see SEMA_HANDLE_OPTIONAL) */
     Handle() = default;
@@ -58,6 +61,22 @@ template <typename I> class Handle
     /* the storage the record is in, and the record */
     const Storage *home{};
     I slot;
+
+  private:
+    template <typename T> friend class cplusplus::Optional;
+    bool is_none() const
+    {
+        return !home;
+    }
+    void become_none(uint32_t number)
+    {
+        home = {};
+        slot.number = number;
+    }
+    uint32_t none_number() const
+    {
+        return slot.number;
+    }
 };
 
 } // namespace cplusplus::sema

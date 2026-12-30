@@ -54,8 +54,10 @@ static void include_stack_render(diag::Engine *engine, common::Buffer *b,
         const char *name = nullptr;
         uint32_t nl = 0, line = 0, col = 0;
 
-        if (diag::location_presumed(engine, chain[static_cast<size_t>(i)],
-                                    &name, &nl, &line, &col))
+        if (engine->options->diag_nolocation)
+            common::buffer_string_append(b, "In included file:\n");
+        else if (diag::location_presumed(engine, chain[static_cast<size_t>(i)],
+                                         &name, &nl, &line, &col))
             common::buffer_format_append(b, "In file included from %.*s:%u:\n",
                                          static_cast<int>(nl), name, line);
     }
@@ -76,6 +78,16 @@ static uint32_t snippet_line_start(const char *s, uint32_t o)
     return o;
 }
 
+/* in front of what is under a source line */
+static void clang_gutter_render(const diag::Engine *engine, common::Buffer *b,
+                                uint32_t width)
+{
+    if (engine->options->diag_nolinenumbers)
+        return;
+    diag::text_char_repeat(b, ' ', static_cast<int>(width) + 2);
+    common::buffer_string_append(b, "| ");
+}
+
 /* one source line [ls, le) with its marker line: ~ under the ranges' parts on it, ^ at off if
    caret; the marker line only when it has a mark (clang) */
 static void snippet_line_render(diag::Engine *engine, common::Buffer *b,
@@ -89,9 +101,11 @@ static void snippet_line_render(diag::Engine *engine, common::Buffer *b,
     auto nd =
         static_cast<uint32_t>(snprintf(num.data(), sizeof(num), "%u", line));
 
-    diag::text_char_repeat(b, ' ', static_cast<int>(width - nd + 1));
-    common::buffer_string_append(b, num.data());
-    common::buffer_string_append(b, " | ");
+    if (!engine->options->diag_nolinenumbers) {
+        diag::text_char_repeat(b, ' ', static_cast<int>(width - nd + 1));
+        common::buffer_string_append(b, num.data());
+        common::buffer_string_append(b, " | ");
+    }
     uint8_t *color = diag::source_line_colors(engine, e, ls, le);
     for (uint32_t i = ls, col = 0; i < le; i++) {
         diag::source_color_switch(b, color, i - ls, le - ls);
@@ -167,7 +181,8 @@ static void snippet_line_render(diag::Engine *engine, common::Buffer *b,
             common::buffer_append(cl, m, n);
             /* clang highlights an insertion's empty range too: the caret line reaches its
 			   column unless a blank is next to it (highlightRange trims blanks) */
-            for (uint32_t i = 0; caret && i < d->nfix; i++) {
+            for (uint32_t i = 0; caret && i < diag::fixits_drawn(engine, d);
+                 i++) {
                 uint32_t fb = d->fix[i].b, c0 = 0;
 
                 if (fb < e->location_base || fb - e->location_base < ls ||
@@ -185,8 +200,7 @@ static void snippet_line_render(diag::Engine *engine, common::Buffer *b,
         free(m);
     }
     if (cl->n) {
-        diag::text_char_repeat(b, ' ', static_cast<int>(width) + 2);
-        common::buffer_string_append(b, "| ");
+        clang_gutter_render(engine, b, width);
         if (engine->color)
             common::buffer_string_append(b, DIAG_COLOR_CARET);
         common::buffer_append(b, cl->p, cl->n);
@@ -266,7 +280,7 @@ static void snippet_render(diag::Engine *engine, common::Buffer *b,
 
             snippet_line_render(engine, b, e, d, st, ee, k, width, k == line,
                                 off, &cl);
-            if (k == line && d->nfix)
+            if (k == line && d->nfix && !engine->options->diag_nofixits)
                 goto fixits;
         after_fix:
             if (en >= size)
@@ -291,8 +305,7 @@ static void snippet_render(diag::Engine *engine, common::Buffer *b,
                 anyfix = true;
             }
             if (anyfix) {
-                diag::text_char_repeat(b, ' ', static_cast<int>(width) + 2);
-                common::buffer_string_append(b, "| ");
+                clang_gutter_render(engine, b, width);
                 if (engine->color)
                     common::buffer_string_append(b, DIAG_COLOR_FIXIT);
                 common::buffer_append(b, fl.p, fl.n);
@@ -325,12 +338,16 @@ bool head_render(diag::Engine *engine, common::Buffer *b, const diag::Record *d,
         engine->last_file = e.index + 1;
     if (engine->color)
         common::buffer_string_append(b, DIAG_COLOR_BOLD);
-    if (has && diag::location_presumed(engine, d->loc, &name, &nl, &line, &col))
-        common::buffer_format_append(b, "%.*s:%u:%u: ", static_cast<int>(nl),
-                                     name, line, col);
-    else if (d->loc == UINT32_MAX)
+    if (engine->options->diag_nolocation || d->loc == UINT32_MAX)
         ; /* "fatal error: too many errors emitted" has no location */
-    else if (!has)
+    else if (has &&
+             diag::location_presumed(engine, d->loc, &name, &nl, &line, &col)) {
+        common::buffer_format_append(b, "%.*s:%u:", static_cast<int>(nl), name,
+                                     line);
+        if (!engine->options->diag_nocolumn)
+            common::buffer_format_append(b, "%u:", col);
+        common::buffer_string_append(b, " ");
+    } else if (!has)
         common::buffer_string_append(b, "vcc: ");
     if (engine->color)
         common::buffer_string_append(b, dcolor(what));

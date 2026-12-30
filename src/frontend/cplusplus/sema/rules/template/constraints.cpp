@@ -698,6 +698,10 @@ Analysed<Satisfaction>
 Substitution::requirements(Expression pattern,
                            Optional<RebuiltRequires &> rebuilt)
 {
+    /* [temp.deduct]/8: "Access checking is done as part of the substitution
+       process", also where the access of a declaration's names waits, a
+       base-specifier's say ([class.access]/6) */
+    ImmediateAccess immediate(context);
     /* [expr.prim.req]/4: its parameters, of the substituted types */
     BlockScope block(context);
     if (rebuilt)

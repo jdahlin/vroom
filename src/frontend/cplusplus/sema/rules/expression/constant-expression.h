@@ -11,8 +11,7 @@ namespace cplusplus::sema
 class ConstantExpressionRules
 {
   public:
-    explicit ConstantExpressionRules(Context &context)
-        : context(context), evaluator(context, EvaluationPurpose::Language)
+    explicit ConstantExpressionRules(Context &context) : context(context)
     {
     }
     /* what is reported of an expression with no value: what is not
@@ -88,16 +87,16 @@ class ConstantExpressionRules
        that alone is what clang says: a variably sized type's size */
     Optional<Location> variable_size() const
     {
-        if (!failed || failure.violation != Violation::None || !failure.at ||
-            failure.at->kind() != ExpressionKind::VariableSize)
+        if (!failed || failure->violation != Violation::None || !failure->at ||
+            failure->at->kind() != ExpressionKind::VariableSize)
             return none_value;
-        return failure.at->where();
+        return failure->at->where();
     }
     /* whether the variable last asked about is not constant for its
        destruction alone ([expr.const]/11) */
     bool not_destroyed() const
     {
-        return failed && failure.in_destruction;
+        return failed && failure->in_destruction;
     }
     void forget_refusals()
     {
@@ -150,13 +149,21 @@ class ConstantExpressionRules
        here" at the variable */
     [[gnu::cold, gnu::noinline]] void note_read(const EvaluationResult &result,
                                                 const char *pattern);
+    /* OPTIMIZATION: made where something is evaluated: most of these rules
+       are made to ask whether anything is to be */
+    Evaluator &evaluator()
+    {
+        if (!made_evaluator)
+            made_evaluator.emplace(context, EvaluationPurpose::Language);
+        return *made_evaluator;
+    }
     Context &context;
-    Evaluator evaluator;
+    std::optional<Evaluator> made_evaluator;
     bool refused = false;
     /* the last expression found to have no value and what was found, so
-       that explaining it evaluates nothing again */
+       that explaining it evaluates nothing again (there when `failed` is) */
     Optional<Expression> failed;
-    EvaluationResult failure;
+    std::optional<EvaluationResult> failure;
 };
 
 } // namespace cplusplus::sema

@@ -26,7 +26,13 @@ static void got_find(void *arg, size_t i)
         return;
     for (const auto &rela : is->rela_range()) {
         auto t = static_cast<uint32_t>(rela.r_info);
-        if (t == ld::RAarch64AdrGotPage || t == ld::RAarch64Ld64GotLo12Nc) {
+        bool needed =
+            t == ld::RAarch64AdrGotPage || t == ld::RAarch64Ld64GotLo12Nc;
+        if (a64_ld_tls_access(t) != TlsAccess::None)
+            needed = ctx->dyn.shlib ||
+                     ld::dyn_imported(ctx, ctx->inputs.objects[is->object],
+                                      rela.r_info >> 32);
+        if (needed) {
             std::atomic_store(&ctx->relocations.got_seen, true);
             return;
         }

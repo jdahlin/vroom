@@ -1,0 +1,12 @@
+{#- "Edit on GitHub", in words.  A page whose text is in another file names that
+    file as `source` in its front matter. -#}
+{% if page.edit_url %}
+  {% set target = page.edit_url %}
+  {% if page.meta and page.meta.source %}
+    {% set target = config.repo_url ~ "/edit/main/" ~ page.meta.source %}
+  {% endif %}
+  <a href="{{ target }}" class="vroom-edit" rel="edit">
+    {% include ".icons/material/file-edit-outline.svg" %}
+    Edit on GitHub
+  </a>
+{% endif %}

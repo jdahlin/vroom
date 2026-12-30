@@ -67,6 +67,8 @@ enum {
     CcAttributeFlagNaked = 1u
         << 6, /* its body is assembly alone: no prologue, no epilogue */
     CcAttributeFlagNoStackProtector = 1u << 7,
+    /* the source says `used` (Attrs::used is also what a front end emits unread): a link of -flto's units keeps it */
+    CcAttributeFlagUsed = 1u << 8,
 };
 
 /*
