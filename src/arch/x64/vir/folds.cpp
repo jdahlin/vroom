@@ -1354,6 +1354,22 @@ static bool may_be_no_instruction(const vir::Function *f, const vir::Insn &in)
     return x64_vir_value_immediate(f, in.b, &k) && k == identity;
 }
 
+/* br, which reads x, passes it to the `ibr` that is all of a block (its copy stands behind the br's moves: layout.cpp),
+   and passes it once */
+static bool vir_is_jump_target(const X64VirContext *context,
+                               const vir::Insn &br, uint32_t x)
+{
+    const vir::Function *f = context->function;
+    const vir::Block &to = f->blocks[br.a];
+    const vir::Insn &jump = f->insns[to.first + to.parameter_count];
+
+    if (to.insn_count != to.parameter_count + 1U || jump.op != vir::Op::Ibr ||
+        jump.a < to.first || jump.a >= to.first + to.parameter_count ||
+        !vir_value_read_once(context, jump.a))
+        return false;
+    return f->extra[br.c + (jump.a - to.first)] == x;
+}
+
 bool vir_value_dies_at_reader(X64VirContext *context, uint32_t b, uint32_t v)
 {
     vir::Function *f = context->function;
@@ -1377,6 +1393,9 @@ bool vir_value_dies_at_reader(X64VirContext *context, uint32_t b, uint32_t v)
             virbuild_call_is_sibling(context->context, f, context->ret32,
                                      context->tail, b, reader))
             return false;
+        if (op == vir::Op::Br &&
+            vir_is_jump_target(context, f->insns[reader], x))
+            return true;
         /* (a block argument: the edge's copy to the parameter's register reads v, and v's
            register stays live when the parameter lives in it: a loop's invariant) */
         if (op == vir::Op::Br || op == vir::Op::Invoke || op == vir::Op::Ibr ||

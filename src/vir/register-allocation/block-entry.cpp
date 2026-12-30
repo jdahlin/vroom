@@ -279,6 +279,16 @@ static bool alloc_passed_on_and_read(vir::Allocator *a, const vir::Insn &br,
     return false;
 }
 
+/* a call leaves register r as it is.  (A constant enters a loop that calls only in such a one: the
+   way back would else make it again each round, for the header, and whoever reads it can as well: an interpreter's
+   table of operations, made and moved in each of them) */
+static bool alloc_register_is_kept(const vir::Allocator *a, uint32_t r)
+{
+    return a->registers->callee[vir::register_class_of(r)] >>
+               vir::register_number(r) &
+           1;
+}
+
 void alloc_block_enter(vir::Allocator *a, uint32_t b)
 {
     vir::Function *f = a->function;
@@ -340,6 +350,10 @@ void alloc_block_enter(vir::Allocator *a, uint32_t b)
             for (uint32_t x = 0; x < ax.end_n[best]; x++) {
                 uint32_t v = ax.pv[ax.end_off[best] + x];
 
+                if (loop_header && ax.lcall[l] &&
+                    vir::alloc_value_is_constant(f, v) &&
+                    !alloc_register_is_kept(a, ax.pr[ax.end_off[best] + x]))
+                    continue;
                 if (alloc_value_is_live_in(a, v, b)) {
                     vir::alloc_register_set(a, v, ax.pr[ax.end_off[best] + x]);
                     if (ax.ps[ax.end_off[best] + x])

@@ -249,7 +249,7 @@ bool load_operand_dead_after(CodegenContext *e, uint32_t j, uint64_t dead,
 } // namespace
 
 /* A function's address loaded for one call: the call reads it itself (callq *16(%rax), every
- * virtual call), a tail call too where the epilogue leaves the address registers alone.  Only a
+ * virtual call), a computed goto (jmpq *(%rax,%rcx,8), an interpreter's dispatch), a tail call too where the epilogue leaves the address registers alone.  Only a
  * load the VIR lowering marked, as below.  The arguments' moves stand between: none may write
  * memory or an address register.  A mark of the exception table is no instruction.  Not where the
  * calls go through a thunk (-mretpoline-external-thunk). */
@@ -284,12 +284,15 @@ bool x64_load_call_fold_at(CodegenContext *e, uint32_t k)
         const bool call = reader->opcode == X64OpCallr && !reader->shift;
         const bool jump =
             reader->opcode == X64OpTailcall && reader->condition == 1;
-        if ((call || jump) && reader->registers[1] == r) {
+        const bool computed = reader->opcode == X64OpJmpr;
+        if ((call || jump || computed) && reader->registers[1] == r) {
             if (jump && (address & ~uint64_t{X64_TEMPORARIES}))
                 return false;
             *reader = load;
             reader->opcode = X64OpCallm;
             reader->registers[0] = reader->registers[2] = X64RegisterNone;
+            if (computed)
+                reader->opcode = X64OpJmpm;
             if (jump) {
                 reader->opcode = X64OpTailcall;
                 reader->condition = 2;

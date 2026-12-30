@@ -143,6 +143,7 @@ enum {
     X64OpMfence,
     X64OpBarrier, /* empty asm: a compiler memory/flags barrier, no machine instruction */
     X64OpJmpr,    /* jmp *r1 */
+    X64OpJmpm,    /* jump to the address at [r1 + (r3 << sh) + off (+ ref)], as X64OpCallm */
     X64OpLeal,    /* r0 = the address of local label `label` */
     X64OpBlendvb, /* SSE4.1: xmm1 = select(xmm1, xmm2, high bits of xmm0) */
     X64OpPcmpstr, /* SSE4.2: xmm0/xmm1, eax/edx lengths; cond selects opcode, imm control */

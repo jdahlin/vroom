@@ -302,7 +302,8 @@ static void x64_memory_operand_append(CodegenContext *e, common::Buffer *b,
         i->opcode == X64OpStxi ||
         ((i->opcode == X64OpTestm || i->opcode == X64OpCmpm ||
           i->opcode == X64OpRmw || i->opcode == X64OpAlum ||
-          i->opcode == X64OpCallm || i->opcode == X64OpTailcall) &&
+          i->opcode == X64OpCallm || i->opcode == X64OpJmpm ||
+          i->opcode == X64OpTailcall) &&
          i->registers[3] != X64RegisterNone)) {
         common::vtext_char_append(b, ',');
         x64_register_name_append(b, i->registers[3], 8);
@@ -1979,6 +1980,10 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             common::vtext_string_append(b, "\n#NO_APP");
             break;
         }
+        case X64OpJmpm:
+            common::vtext_string_append(b, "\tjmpq\t*");
+            x64_memory_operand_append(e, b, i);
+            break;
         case X64OpJmpr:
             if (e->unit->options->xcf & 4) {
                 const char *selected_18 = nullptr;
