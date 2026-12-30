@@ -559,6 +559,22 @@ void virbuild_retrec(CodegenContext *e, int raddr, const WalkArgument *r,
                 codegen::virbuild_bool_lane_load(e, raddr, i));
         q = -1;
     } else if (codegen::virbuild_small_vector_result(
+                   e, e->walk_state->return_type, &lanes, &es, &stride) &&
+               codegen::virbuild_result_lane_registers(
+                   e, e->walk_state->return_type)) {
+        q = virbuild_treg(e);
+        for (uint32_t i = 0; i < lanes; i++) {
+            at = {.kind = CodegenLvalueRegister,
+                  .register_number = static_cast<uint8_t>(raddr),
+                  .align = 1,
+                  .offset = static_cast<int64_t>(i * es)};
+            virbuild_load(e, q, &at, static_cast<int>(es), false);
+            virbuild_variable_write(
+                e, static_cast<uint32_t>(VIRBUILD_RESULT_VARIABLE) + i,
+                e->vir_builder->current_block,
+                virbuild_register_read(e, q, vir::Type::I64));
+        }
+    } else if (codegen::virbuild_small_vector_result(
                    e, e->walk_state->return_type, &lanes, &es, &stride)) {
         uint32_t v = codegen::virbuild_small_vector_result_pack(
             e, raddr, e->walk_state->return_type);
