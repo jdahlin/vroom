@@ -1,0 +1,1 @@
+{{#include ../../STANDARDS.md}}

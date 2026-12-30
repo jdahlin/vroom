@@ -23,15 +23,21 @@
   <a href="doc/PLAN-release.md">Road to 1.0</a>
 </p>
 
+<!-- ANCHOR: intro -->
+
 vroom has its own compiler, assembler and linker. It does not use LLVM's libraries, and needs no clang when it runs. The compiler driver is `v++`. It takes clang's command line, and clang is the reference for how it should behave.
 
-It is **not released yet**. On x86-64 Linux it builds large real programs, Chromium's `headless_shell`, V8, WebKit and PostgreSQL among them. Other platforms are further behind; the tables below say how far.
+It is **not released yet**. On x86-64 Linux it builds large real programs, Chromium's `headless_shell`, V8, WebKit and PostgreSQL among them. Other platforms are further behind; the platform table says how far.
+
+<!-- ANCHOR_END: intro -->
 
 ## Status
 
 As of 2026-12-27. Checked by compiling for each target with `main`, and against that day's [CI run](https://github.com/jdahlin/vroom/actions/runs/52112273960), where every job passed. Linux arm64 is from the [CI run](https://github.com/jdahlin/vroom/actions/runs/52175697247) of [#1760](https://github.com/jdahlin/vroom/pull/1760).
 
 ### Platforms
+
+<!-- ANCHOR: platforms -->
 
 | Target | C | C++ | Exceptions in C++ | `v++` links | Tested in CI |
 | --- | :---: | :---: | :---: | :---: | --- |
@@ -58,6 +64,10 @@ Where `v++` does not link, compile with `-c` and use the platform's linker.
 
 vroom itself builds on Linux (glibc and musl), macOS arm64 and Windows x86-64, with clang, GCC, Apple's clang or MSVC.
 
+<!-- ANCHOR_END: platforms -->
+
+<!-- ANCHOR: standards -->
+
 ### C++ standards
 
 Written for C++20, the default. ✅ compiles and runs, ❌ is refused with an error.
@@ -82,7 +92,11 @@ C89 to C23, with most GNU extensions.
 
 Code that `v++` does not handle is meant to be a compile error that says why. Known exceptions, where it gives wrong code or ignores something silently, are in the [issues labelled `bug`](https://github.com/jdahlin/vroom/issues?q=is%3Aopen+label%3Abug).
 
+<!-- ANCHOR_END: standards -->
+
 ### Common options
+
+<!-- ANCHOR: options -->
 
 Many options are accepted so that build systems keep working, without doing anything yet. ✅ has the effect it has in clang, 🟡 in part, ⚠️ does nothing and `v++` warns about it, ❌ does nothing and nothing says so.
 
@@ -139,7 +153,11 @@ Many options are accepted so that build systems keep working, without doing anyt
 - **Unknown options:** most misspelled or unknown `-f` and `-W` options are accepted silently, where clang reports them. An unknown `-m` option is an error on x86-64.
 - **How this was checked:** 2026-12-28 on x86-64 Linux, by running small programs or comparing the generated code with and without the option, not by looking at which options the driver knows. arm64 was checked for a few code generation options only, and macOS and Windows not at all.
 
+<!-- ANCHOR_END: options -->
+
 ### Programs it builds
+
+<!-- ANCHOR: programs -->
 
 Each is a [vcpkg](https://vcpkg.io) port built by `v++` on x86-64 Linux. The results are from the pull request that recorded them. These builds are slow, so CI does not run them.
 
@@ -162,6 +180,8 @@ The package tests also cover SQLite, Stockfish, OpenTTD, nlohmann/json's tests, 
 
 The arm64 Linux kernel compiled and booted Debian in November 2026. That has not been repeated with the current compiler.
 
+<!-- ANCHOR_END: programs -->
+
 ### In progress
 
 Open pull requests, not in `main`:
@@ -175,6 +195,8 @@ The [issues](https://github.com/jdahlin/vroom/issues) have the known defects, an
 ## Compared with clang
 
 Against clang 23.1.6 on x86-64 Linux.
+
+<!-- ANCHOR: comparison -->
 
 ### Compile time
 
@@ -215,6 +237,8 @@ The objects are not byte for byte clang's, but they behave the same and can be l
 
 <sub>Measured 2026-12-27 on a Ryzen 7 9700X shared with other work, with the `release` preset. Compile times are the best of 5 runs for SQLite and of 2 for Stockfish. Benchmarks are llvm-test-suite's `SingleSource/Benchmarks`, one run each, in CPU cycles: programs that clang's build finishes within 2 seconds, the average is geometric, and very short ones are not timed. Two C++ programs that `v++` refuses are left out; [#1736](https://github.com/jdahlin/vroom/pull/1736) fixes both.</sub>
 
+<!-- ANCHOR_END: comparison -->
+
 ## Optimization
 
 All code goes through VIR, vroom's own intermediate representation in SSA form. The optimizer has 72 passes. Some run more than once, and some only on x86-64.
@@ -238,6 +262,8 @@ All code goes through VIR, vroom's own intermediate representation in SSA form. 
 
 ## Build and try it
 
+<!-- ANCHOR: build -->
+
 You need CMake 3.28 or later, Ninja, Python 3 and a C++23 compiler; clang 23 is what CI mostly uses.
 
 ```sh
@@ -255,7 +281,11 @@ v++ -O2 foo.c -o foo
 
 On arm64 Linux `v++` links programs but no shared libraries (`-shared`) yet. On the other platforms compile with `-c` and link with the system's linker. `v++ --help` lists the options, and `v++ --explain ID` explains many of the diagnostics. For benchmarks use the `release` preset, which makes a faster compiler. [doc/BUILDING.md](doc/BUILDING.md) has the other presets and options.
 
+<!-- ANCHOR_END: build -->
+
 ### Building with vbuild
+
+<!-- ANCHOR: vbuild -->
 
 `vbuild` builds what Ninja builds, from the same `build.ninja`, with the compiler in its own process:
 
@@ -283,6 +313,8 @@ Cold builds with six jobs, on a loaded x86-64 machine (vcc at `-O2`, the others 
 | vcc itself | 3,504 G | 1,312 G | **2.7×** | 87 s → 41 s | 1,003 of 1,210 |
 
 Every object equals the plain compile's. [doc/PLAN-header-sharing.md](doc/PLAN-header-sharing.md) has the rules, more measurements and what is open.
+
+<!-- ANCHOR_END: vbuild -->
 
 ### Building on Windows
 
