@@ -71,7 +71,7 @@
 #if !defined(__STRICT_ANSI__) ||                                               \
     (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L) ||              \
     (defined(__cplusplus) && __cplusplus >= 201103L)
-/* clang has __FLT_EVAL_METHOD__ as a builtin macro, vcc not yet (TODO.md);
+/* clang has __FLT_EVAL_METHOD__ as a builtin macro;
    without it: x86-64 and arm64 evaluate each operation in its own type */
 #ifdef __FLT_EVAL_METHOD__
 #define FLT_EVAL_METHOD __FLT_EVAL_METHOD__

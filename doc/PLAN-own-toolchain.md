@@ -1,6 +1,6 @@
 # No GCC and no clang on the machine
 
-Open steps with an issue: [#2064](https://github.com/jdahlin/vroom/issues/2064), [#2117](https://github.com/jdahlin/vroom/issues/2117), [#2118](https://github.com/jdahlin/vroom/issues/2118).
+Open steps with an issue: [#2064](https://github.com/jdahlin/vroom/issues/2064), [#2117](https://github.com/jdahlin/vroom/issues/2117), [#2118](https://github.com/jdahlin/vroom/issues/2118), [#2212](https://github.com/jdahlin/vroom/issues/2212), [#2214](https://github.com/jdahlin/vroom/issues/2214).
 
 Status (2026-12-30): OT0 to OT6 are done (`vtest own-toolchain` on both processors, `vtest x86-headers`, `vtest arm-headers`);
 the default (OT7) and AVX-512 (OT8) are open.
@@ -150,7 +150,7 @@ For x86 the table is `src/headers/x86-intrinsics.txt`, which says its own format
 the later 256-bit families (OT8).  For arm64 it is `src/headers/arm-intrinsics.txt`, whose rows are patterns over types and vector lengths.  Names and
 types are from Arm's C Language Extensions and their database (Apache-2.0).  Most rows are the instruction
 in an asm statement and not a vector operator, against the rule above: on arm64 many of those are still split into
-scalars (TODO.md, T-arm64-vector-operators).  Left out: 8-bit floating point, `vluti`, `vldap1`/`vstl1`,
+scalars ([#2212](https://github.com/jdahlin/vroom/issues/2212)).  Left out: 8-bit floating point, `vluti`, `vldap1`/`vstl1`,
 `famin`/`famax` and big-endian.  A C++ file with `<arm_neon.h>` alone takes 0.04 s.
 
 `v++ -fsyntax-only` of `<immintrin.h>` takes 6 ms in C and 16 ms in C++; with clang's headers 22

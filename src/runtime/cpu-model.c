@@ -5,8 +5,8 @@
  * the last of them features; three words in __cpu_features2).  Filled from
  * CPUID (Intel SDM vol. 2, CPUID; AMD APM vol. 3, CPUID) and XCR0: a feature
  * whose registers the operating system does not save is not there.
- * The type and the subtype, which __builtin_cpu_is asks for, are not set: only
- * its vendors are answered (TODO.md, T-cpu-is).
+ * TODO: #2214 the type and the subtype, which __builtin_cpu_is asks for, are
+ * not set: only its vendors are answered.
  */
 #include "runtime-internal.h"
 

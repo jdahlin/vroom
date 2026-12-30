@@ -110,6 +110,7 @@ Checked VariableRules::deduced_alias(Variable variable)
         context.carry_alignment(type, Context::Carried::Pointee);
         return done;
     }
+    // TODO: #2213 a member declared without the typedef-name is refused too
     if (!alias)
         return context.not_yet(variable.where(), "ext:gnu_attributes",
                                "a type deduced from an expression that may "
