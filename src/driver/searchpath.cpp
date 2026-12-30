@@ -43,6 +43,7 @@ struct LibstdcxxDirectories {
 static bool libstdcxx_for_triple(const char *sysroot, const char *triple,
                                  LibstdcxxDirectories &found)
 {
+    // TODO: #2160 a directory named 11.2.1 is not found
     for (int version = 30; version >= 4; version--) {
         std::array<char, 4096> gcc{};
         std::array<char, 4200> probe{};

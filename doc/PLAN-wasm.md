@@ -1,5 +1,7 @@
 # WebAssembly as a target: wasm32 and wasm64, C and C++ (steps W0-W12)
 
+Open steps with an issue: [#2123](https://github.com/jdahlin/vroom/issues/2123), [#2203](https://github.com/jdahlin/vroom/issues/2203), [#2204](https://github.com/jdahlin/vroom/issues/2204).
+
 **Goal.** `v++ --target=wasm32-unknown-emscripten` and
 `--target=wasm64-unknown-emscripten` compile C and C++ to wasm objects, `vlink`
 links them, and the module runs under node with the result the native targets
@@ -244,7 +246,7 @@ that needs what the target lacks is filtered with what exists:
   cpu=`/`os!=` in the source (inline asm for one CPU, `fork`, signals,
   `mmap`, native TLS models);
 - a known bug: `vcc-xfail`/`cxx-run-xfail` or an `xfail` line in
-  `skip-wasm32.tsv`/`skip-wasm64.tsv` with its TODO.md item, so the fix is an
+  `skip-wasm32.tsv`/`skip-wasm64.tsv` with its issue, so the fix is an
   XPASS error;
 - a different right answer: `NAME.wasm32.expect`, `NAME.wasm64.expect`
   (`sizeof(long)` printed, layouts) and `.symbols` twins.

@@ -371,8 +371,6 @@ class Lowering
     };
     static constexpr uint32_t object_group = 0;
     static uint32_t piece_count(const Passed &p);
-    /* whether a function's result is AbiSignature::result_is_parameter */
-    bool result_is_parameter(Type type, bool member) const;
     void abi_signature(const CallShape &shape, AbiSignature &out) const;
     /* Apple's arm64 ABI ("C++ ABI: Constructors and destructors ... return
        this"): every one but a deleting destructor; Microsoft's: a

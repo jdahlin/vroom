@@ -1,5 +1,7 @@
 # No GCC and no clang on the machine
 
+Open steps with an issue: [#2064](https://github.com/jdahlin/vroom/issues/2064), [#2117](https://github.com/jdahlin/vroom/issues/2117), [#2118](https://github.com/jdahlin/vroom/issues/2118).
+
 Status (2026-12-29): OT0 is done for x86-64 (`vtest own-toolchain`); the others are open.
 
 A program built by vroom should need nothing of an installed GCC or clang.  The compiler's

@@ -1,5 +1,5 @@
 /*
- * The stress suite: pathological inputs must fail cleanly, never crash (TODO.md).  Every case is generated
+ * The stress suite: pathological inputs must fail cleanly, never crash.  Every case is generated
  * into a directory of its own and compiled by v++ (v++/NAME)).  What a case expects:
  *   ok        valid input: exit 0
  *   error     invalid or unreasonable input: exit 1..127, a diagnostic and the case's pattern

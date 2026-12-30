@@ -1,5 +1,7 @@
 # Building vcc with MSVC (host port)
 
+Open steps with an issue: [#2109](https://github.com/jdahlin/vroom/issues/2109).
+
 Goal: every vcc tool compiles and runs with MSVC (`cl`, Visual Studio 2026
 Build Tools) on Windows x64, in the same source tree, with no `#ifdef _WIN32`
 scattered through the code.  Why: native Windows hosting, and `cl` as a

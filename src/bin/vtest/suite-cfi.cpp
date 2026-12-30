@@ -1,5 +1,5 @@
 /*
- * The cfi suite: unwind tables (-fasynchronous-unwind-tables, TODO.md CFI), the old
+ * The cfi suite: unwind tables (-fasynchronous-unwind-tables), the old
  * src/scripts/vcc-cfi.py.  Every C file of src/test/vcc and src/test/gcc-torture/execute is compiled for
  * aarch64 Linux without and with the tables (a file that does not compile alone is dropped):
  *   - .text is byte for byte the same (but for far_branch_file);

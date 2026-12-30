@@ -1,5 +1,4 @@
-/* Designated initializers that override part of an earlier initializer
-   (TODO.md tier 1, "Designated-initializer overrides").  The output is
+/* Designated initializers that override part of an earlier initializer.  The output is
    compared with clang's build, which is the reference for what is kept. */
 /* vcc-flags: -Wno-initializer-overrides */
 #include <stdio.h>

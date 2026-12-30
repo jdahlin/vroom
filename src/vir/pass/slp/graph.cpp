@@ -10,6 +10,7 @@ namespace vir::slp
 
 bool Slp::access_add(uint32_t v)
 {
+    // TODO: #2149 the whole region is left alone instead of its first accesses
     if (access_count == ACCESSES_MAX)
         return false;
     const vir::Insn &in = f->insns[v];

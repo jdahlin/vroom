@@ -1,4 +1,4 @@
-//% xfail kind=__unordtf2 bug=T-own-toolchain
+//% xfail kind=__unordtf2 bug=#2064
 //% flags -static
 #include <stdio.h>
 #include <string.h>

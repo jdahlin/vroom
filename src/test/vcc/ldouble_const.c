@@ -1,6 +1,5 @@
 /* long double constants are binary128 on aarch64 Linux and must be parsed
-   and folded at that precision, not through double (TODO.md tier 1,
-   "long double constants folded with strtod").  Checked by bit pattern so
+   and folded at that precision, not through double.  Checked by bit pattern so
    no soft-float runtime is needed; bench/vcc-ldconst.py checks thousands
    more against clang. */
 #include <stdio.h>

@@ -708,6 +708,7 @@ void Lowering::alias(Declaration entity, Name target)
                "an alias of a constructor or destructor");
         return;
     }
+    // TODO: #1851 a static function cannot get an alias
     if (has_local_symbol(entity)) {
         refuse(entity.where(), "ext:gnu_attributes",
                "an alias with internal linkage");
@@ -3122,12 +3123,12 @@ void Lowering::symbol_attributes(Declaration entity, Symbol made)
     if (asked.used && entity.is_defined())
         back_end.keep(made);
     /* ([abi:non-trivial-parameters]: such a parameter is the caller's object,
-       which the function may change; the result whose address is a parameter
-       is one too, that it makes) */
+       which the function may change.  By Microsoft's ABI the object a class is
+       returned in may be a parameter too (AbiSignature::result_is_parameter),
+       which nothing tells from another in VIR) */
     if (auto f = entity.as_function();
         f && (has_parameter_of_caller(*f) ||
-              result_is_parameter(f->return_type(),
-                                  f->object_class().has_value()))) {
+              (context.microsoft_layout() && f->return_type().as_class()))) {
         asked.pure = false;
         asked.const_ = false;
     }

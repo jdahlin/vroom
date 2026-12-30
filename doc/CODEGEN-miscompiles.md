@@ -70,17 +70,19 @@ Template:
 
 ## Entries
 
-### 2026-12-30 Microsoft's ABI: a pure function's call is deleted though it makes the result object
-- **Symptom**: `windows-arm64` in CI: `cxx/run/pure-function-objects-in-memory.cpp` exits with 1, when a selection had it.  arm64 Windows
-  for any class returned in memory, x86-64 Windows for a member function that returns a class.
-- **Reduced**: `large(a).value` with `__attribute__((pure)) Number large(const Number &)`; `asm-shape/arm64-windows-pure-calls-in-memory.cpp`.
-- **Root cause**: the fix of 2026-12-29 (the same bug for the other ABIs) asks VIR's signature for a result in memory.  Microsoft's ABI
-  passes that address as an ordinary pointer parameter, which the signature does not tell from any other.
-- **Why nothing caught it**: the Windows jobs run every Nth program; the one that shows it was in no selection of the change's own CI run.
-- **Fix and test**: `symbol_attributes` in `sema/lower/lowering.cpp` drops the attribute where `result_is_parameter` holds, the question
-  that the signature is made from.  The test above and `asm-shape/x64-msvc-pure-member-in-memory.cpp` fail without it.
-- **Class**: A (the signature lost what the pointer is).
-- **Structure**: a group kind for a result's address that is a parameter, so that one question answers for every ABI.
+### 2026-12-30 A pure function's call is deleted though it makes the result object: Windows' ABI
+- **Symptom**: `cxx/run/pure-function-objects-in-memory` returned 1 on arm64 Windows at `-O1`: the object a function declared
+  `pure` returns was never made.  On x64 Windows the same for a member function.
+- **Reduced**: `test/asm-shape/arm64-windows-pure-calls-in-memory.cpp` and `x64-windows-`; found by the `windows-arm64` job, whose sample of `cxx/run`
+  had not had the program before.
+- **Root cause**: the fix of 2026-12-29 finds a result in memory by the signature's sret group.  Where Microsoft's ABI passes
+  the result's address as an ordinary parameter (a member function's; on arm64 also a class's that no register returns), the front
+  end lowers it as one, and VIR sees a pure call of pointers.
+- **Why nothing caught it**: the asm-shape test of the first fix is for x86-64 Linux, and the Windows jobs run a sample.
+- **Fix and test**: by Microsoft's ABI a function that returns a class gets neither flag from the front end.  The
+  tests lose their calls without it.
+- **Class**: as 2026-12-29's.
+- **Structure**: a parameter that is the result's address says so in the signature, whatever register it is in.
 
 ### 2026-12-29 A vector loop that carries its counter starts each trip from the wrong round
 - **Symptom**: `d[i] = before; before = i;` stored 3 where 7 belongs, once every eight elements.  `-O2` and up, every target
@@ -578,7 +580,7 @@ Template:
 - **Root cause**: `cc::valist_is_ms` is false for any target but x86-64, so the code generator took the size of the target's `va_list`.
 - **Why nothing caught it**: `vtest builtin-consistency` compiles the call for arm64 and does not run it; the assembly read by hand was of a
   copy that the optimizer had removed.
-- **Fix and test**: the `__builtin_ms_va_*` builtins are an error for arm64 (`TODO.md`, T-cxx-ms-abi).  The test fails without it.
+- **Fix and test**: the `__builtin_ms_va_*` builtins are an error for arm64 (#1942).  The test fails without it.
 - **Class**: a builtin accepted for a target whose code generation does not know its type.
 - **Structure**: none asked for.
 
@@ -1513,7 +1515,7 @@ Template:
   `src/test/asm-shape/a64-fp-contract-pragma.c` fail without it.
 - **Class**: new: a construct that is accepted and dropped.
 - **Structure**: a pragma that changes what a program means is to be handled or reported, not skipped.
-  C++ still skips FENV_ACCESS, in both analyses (TODO.md, R24-101).  The flags are a function's: OFF in
+  C++ still skips FENV_ACCESS, in both analyses.  The flags are a function's: OFF in
   one block counts for all of it, ON only when it holds at every statement.
 
 ### 2026-12-24 The tags of an inline namespace are missing from symbols
@@ -1668,7 +1670,7 @@ Template:
 - **Fix and test**: the commit that adds this entry; `asm-shape/a64-strict-align-lanes.cpp`.
 - **Class**: A (a rule about every access, asked by the passes that remember it).
 - **Structure**: the verifier refuses an access wider than its claimed alignment in a function
-  marked so.  The lowering ignores the option too, on every level (TODO.md).
+  marked so.  The lowering ignores the option too, on every level (#1999).
 
 ### 2026-12-24 Rust: the wrong constant, impl or operator, without a word
 - **Symptom**: none in a project; Rust only, found by a review before it reached main.
@@ -1715,7 +1717,7 @@ Template:
 - **Root cause**: an attribute that clang knows and vcc does not is skipped without a message, and
   `address_space` was one.
 - **Why nothing caught it**: the only user known is the x86-64 kernel, which is not built.
-- **Fix and test**: refused for now (TODO.md, R24-107); `diag/address_space_x86.c`.
+- **Fix and test**: refused for now (#1799); `diag/address_space_x86.c`.
 - **Class**: a construct that is accepted and dropped.
 - **Structure**: an attribute that changes what a program means is to be handled or reported.
 
@@ -1772,7 +1774,7 @@ Template:
 - **Root cause**: entries that the start-up code fills in (`R_*_IRELATIVE`) were written for arm64,
   in arm64's directory; x86-64's relocation code took the symbol's value as an address.
 - **Why nothing caught it**: the test was named `ifunc.aarch64.c` and the static mode excluded on
-  x86-64, for this gap.  The gap was in `TODO.md`, the link did not say so.
+  x86-64, for this gap.  The gap was known, the link did not say so.
 - **Fix and test**: the commit that adds this entry; the entries are the linker's for both CPUs
   (`ld/ifunc.cpp`).  `vlink-dyn/ifunc.c` in every link mode, and the static mode of all the
   suite's programs on x86-64.
@@ -2831,7 +2833,7 @@ Template:
 - **Fix and test**: both are options of the front end, with the feature-test macros they define or take back.  The tests return 1
   or do not compile without it.
 - **Class**: an option that is accepted and does nothing.
-- **Structure**: an unknown option is an error, as clang's (TODO.md, "Unknown `-f` options are accepted").
+- **Structure**: an unknown option is an error, as clang's.
 
 ### 2026-12-28 A structured binding copies an object of a class not yet instantiated bytewise
 - **Symptom**: the clang built by v++ corrupted its heap on nearly every input.  `auto [Tokens, N] = std::move(v.back())` of a

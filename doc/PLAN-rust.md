@@ -1,5 +1,7 @@
 # Rust front end
 
+Open steps with an issue: [#2124](https://github.com/jdahlin/vroom/issues/2124), [#2125](https://github.com/jdahlin/vroom/issues/2125), [#2126](https://github.com/jdahlin/vroom/issues/2126), [#2127](https://github.com/jdahlin/vroom/issues/2127), [#2205](https://github.com/jdahlin/vroom/issues/2205).
+
 `src/frontend/rust/` compiles Rust to VIR with the shared
 `codegen::gen::FunctionBuilder`, as `v++ x.rs -o x`, `-c` or `-S`.  It is a
 hobby project in the spirit of gccrs, not part of any release gate.

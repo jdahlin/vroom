@@ -120,7 +120,7 @@ inline bool process_start(const char *path, char *const *argv,
     return true;
 }
 
-/* (not on this host yet) */
+// TODO: #2144 not on this host yet, so Rust has no procedural macros here
 inline bool process_start_connected(const char *, const char *, ChildProcess *,
                                     int *)
 {
@@ -155,9 +155,9 @@ inline bool process_wait(ChildProcess *child, int milliseconds, ChildExit *how)
     child->process = nullptr;
     how->code = static_cast<int>(code);
     how->signal = 0;
-    /* an exception ended it, an NTSTATUS error or C++'s: the closest thing to a
-       signal (a negative exit status is above these) */
-    if ((code >= 0xC0000000u && code < 0xD0000000u) || code == 0xE06D7363u) {
+    /* an NTSTATUS error: an exception ended it, the closest thing to a signal
+       (codes above are small negative exit statuses) */
+    if (code >= 0xC0000000u && code < 0xD0000000u) {
         how->code = 0;
         how->signal = static_cast<int>(code & 0xff);
     }

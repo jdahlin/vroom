@@ -2281,6 +2281,7 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             continue;
         if (!strcmp(a, "--vroom-stubs"))
             continue;
+        // TODO: #2080 -dead_strip is accepted and removes nothing
         if (!strcmp(a, "-dead_strip") || !strcmp(a, "-no_dead_strip") ||
             !strcmp(a, "-pie") || !strcmp(a, "-dynamic") ||
             !strcmp(a, "-execute") || !strcmp(a, "-demangle") ||

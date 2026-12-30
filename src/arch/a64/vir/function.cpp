@@ -529,6 +529,7 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     e->eh_cleanup_limit = INT32_MAX;
     e->eh_function = (f->flags & vir::VirFunctionFlagEh) &&
                      (e->unit->options->cfi || e->compile_context->o->ms_eh);
+    // TODO: #2062 test switches are read from the environment in many places
     /* (vtest: what a refusal does, before anything is lowered) */
     if ((f->flags & vir::VirFunctionFlagEh) &&
         (!e->eh_function || getenv("VCC_TEST_EXCEPTIONS_LOWERING") != nullptr))

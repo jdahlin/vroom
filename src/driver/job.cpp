@@ -1287,6 +1287,7 @@ static VNOINLINE int job_run_one(int argc, char **argv,
         /* pp_open lexes the main file: a full identifier table ends the job. */
         static thread_local jmp_buf jo;
         const int held = port::mutexes_held();
+        // TODO: #2162 what pp_open took from the pools is not given back
         if (setjmp(jo)) {
             port::mutexes_release(held);
             common::job_jb = nullptr;

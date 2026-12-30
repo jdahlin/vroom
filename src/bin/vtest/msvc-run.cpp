@@ -26,20 +26,9 @@ bool program_selectable(const char *source)
     return selectable;
 }
 
-/* whether the Windows target has what the program needs (cxx-run-requires, `//% requires` and `//% skip`) */
-bool target_meets(const char *source, const char *path, const char *cpu)
+/* whether the Windows target has what the program needs (cxx-run-requires) */
+bool target_meets(const char *source, const char *cpu)
 {
-    DirectiveSpec spec;
-    char *error = nullptr;
-    Host windows{};
-    windows.os = "windows";
-    windows.cpu = cpu;
-    windows.native_triple = "x86_64-pc-windows-msvc";
-    Options options;
-    options.level = "1";
-    if (!directives_parse(source, path, &spec, &error) ||
-        directive_unmet(spec, windows, options))
-        return false;
     char *needs = directive_text(source, "cxx-run-requires");
     if (!needs)
         return true;
@@ -48,6 +37,23 @@ bool target_meets(const char *source, const char *path, const char *cpu)
     if (!strncmp(needs, "os=", 3))
         return !strcmp(needs + 3, "windows");
     return strcmp(needs, "os!=windows") != 0;
+}
+
+/* why the program is not for the Windows target, by its `//% requires` and `//% skip` (null: it is).
+   Both runners compile at -O1 */
+char *target_unmet(const char *source, const char *path, const char *cpu)
+{
+    DirectiveSpec spec;
+    char *error = nullptr;
+    if (!directives_parse(source, path, &spec, &error))
+        return nullptr; /* (an error is the cxx-run suite's to report) */
+    Host host = {};
+    host.cpu = cpu;
+    host.os = "windows";
+    host.native_triple = text_format("%s-pc-windows-msvc", cpu);
+    Options options = {};
+    options.level = "1";
+    return directive_unmet(spec, host, options);
 }
 
 struct Program {
@@ -70,7 +76,7 @@ void programs_add(const char *root, const char *directory, const char *cpu,
         char *source = file_text(
             text_format("%s/%s/%s", root, directory, names[i]), nullptr);
         if (shadowed || !source || !program_selectable(source) ||
-            !target_meets(source, names[i], cpu))
+            !target_meets(source, cpu))
             continue;
         Program &p = out->emplace_back();
         p.stem = text_dup(names[i]);
@@ -100,6 +106,10 @@ MsvcSelection msvc_run_select(const char *root, int count, const char *cpu)
         const Program &p = kept[i];
         char *path = text_format("%s/%s.cpp", p.directory, p.stem);
         char *source = file_text(text_format("%s/%s", root, path), nullptr);
+        /* (left out here and not of `kept`: the sample stays the same
+           programs when one of them gets a skip) */
+        if (target_unmet(source, path, cpu))
+            continue;
         common::vector<char *> flags;
         run_flag_words(source, path, &flags);
         s.sources = text_format("%s%s %s", s.sources, p.stem, path);

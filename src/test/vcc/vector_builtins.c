@@ -1,4 +1,4 @@
-/* __builtin_shufflevector and __builtin_convertvector (TODO.md tier 3, builtins) */
+/* __builtin_shufflevector and __builtin_convertvector */
 #include <stdio.h>
 
 typedef int v4si __attribute__((vector_size(16)));
