@@ -2990,3 +2990,13 @@ Template:
 - **Class**: an instruction whose two encodings do not mean the same, chosen as if they did.
 - **Structure**: an instruction with an operand only one encoding can hold names that encoding (open: the encoder reads the
   text and cannot refuse the predicate).
+
+### 2026-12-30 C returns two _Float16 lanes widened on arm64
+- **Symptom**: a C function returning `_Float16 __attribute__((vector_size(4)))` (or of `__bf16`) put the second lane in bits 32 to
+  47 of `d0`; clang's callers read it from bits 16 to 31.  Every level, arm64 only; two files of vcc's agreed with each other.
+- **Reduced**: `test/asm-shape/a64-small-vector-passing-c.c`; found by comparing with clang while C++ got the same rule, for Skia.
+- **Root cause**: the rule "LLVM widens the lanes of a small vector" was taken from integers, and applied to every lane type.
+- **Why nothing caught it**: the `abi` suite builds both halves with vcc, and its reference runs had no such vector.
+- **Fix and test**: halves are returned as one lane's bits.  The test fails without it.
+- **Class**: a calling convention checked only against itself.
+- **Structure**: one table of the conventions for both front ends (C has its own beside `PassingRules`).
