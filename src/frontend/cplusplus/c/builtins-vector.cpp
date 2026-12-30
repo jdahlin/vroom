@@ -91,7 +91,7 @@ static uint32_t builtin_vector_mask_shuffle(Context *c, uint32_t a,
     uint32_t init_a = 0, init_m = 0;
     uint32_t source = builtin_vector_temporary(c, a, at, &init_a, loc);
     uint32_t index = builtin_vector_temporary(c, mask, mt, &init_m, loc);
-    uint32_t result = builtin_vector_temporary(c, 0, at, nullptr, loc);
+    uint32_t result = builtin_vector_temporary(c, 0, at, {}, loc);
     uint32_t sequence = lowering_sequence(c, init_a, init_m);
 
     for (uint32_t i = 0; i < lanes; i++) {
@@ -347,13 +347,7 @@ bool builtin_has_effects(Context *c, uint32_t n, bool load)
                 truth = true;
             }
             if (x->op == AstNodeConditional) {
-                uint32_t selected = 0;
-                if (truth) {
-                    selected = x->b;
-                } else {
-                    selected = x->c;
-                }
-                return builtin_has_effects(c, selected, true);
+                return builtin_has_effects(c, truth ? x->b : x->c, true);
             }
             return (x->op == AstNodeLogicalAnd ? truth : !truth) &&
                    builtin_has_effects(c, x->b, true);
@@ -524,12 +518,7 @@ uint32_t vector_minmax(Context *c, bool max, uint32_t a, uint32_t b,
         if (!type_is_vector(c, st) && type_is_integer(c, st) &&
             type_is_compatible(c, st,
                                ast_type_unqualified(node_at(c, db)->ty))) {
-            int what = 0;
-            if (max) {
-                what = 1;
-            } else {
-                what = 0;
-            }
+            int what = max ? 1 : 0;
             return scalar_elementwise(c, what, da, db, loc);
         }
     }
@@ -538,16 +527,10 @@ uint32_t vector_minmax(Context *c, bool max, uint32_t a, uint32_t b,
     if (!type_is_vector(c, vt) ||
         !type_is_compatible(c, vt, ast_type_unqualified(node_at(c, b)->ty)) ||
         !type_is_integer(c, type_at(c, vt)->base)) {
-        const char *selected = nullptr;
-        if (max) {
-            selected = "max";
-        } else {
-            selected = "min";
-        }
         report_error(c, loc,
                      "arguments to '__builtin_elementwise_%s' must be "
                      "vectors of one integer type",
-                     selected);
+                     max ? "max" : "min");
         return node_error_new(c, loc);
     }
     X86LaneOperation x86 = {.signed_bytes = "",
@@ -619,12 +602,8 @@ uint32_t vector_reduce(Context *c, int op, uint32_t arg, uint32_t loc)
             if (op == 0)
                 next = node_binary_new(c, lex::LexTokenPlus, et, cur, val, loc);
             else if (op == 1 || op == 2) {
-                int cmp_tok = 0;
-                if (op == 1) {
-                    cmp_tok = lex::LexTokenGreater;
-                } else {
-                    cmp_tok = lex::LexTokenLess;
-                }
+                int cmp_tok =
+                    op == 1 ? lex::LexTokenGreater : lex::LexTokenLess;
                 uint32_t cond = node_binary_new(
                     c, cmp_tok, type_basic(AstTypeInt), cur, val, loc);
                 next = conversion_apply(
@@ -900,12 +879,7 @@ uint32_t vector_saturate(Context *c, bool sub, uint32_t a, uint32_t b,
         if (!type_is_vector(c, st) && type_is_integer(c, st) &&
             type_is_compatible(c, st,
                                ast_type_unqualified(node_at(c, db)->ty))) {
-            int what = 0;
-            if (sub) {
-                what = 3;
-            } else {
-                what = 2;
-            }
+            int what = sub ? 3 : 2;
             return scalar_elementwise(c, what, da, db, loc);
         }
     }
@@ -914,16 +888,10 @@ uint32_t vector_saturate(Context *c, bool sub, uint32_t a, uint32_t b,
     if (!type_is_vector(c, vt) ||
         !type_is_compatible(c, vt, ast_type_unqualified(node_at(c, b)->ty)) ||
         !type_is_integer(c, type_at(c, vt)->base)) {
-        const char *selected = nullptr;
-        if (sub) {
-            selected = "sub";
-        } else {
-            selected = "add";
-        }
         report_error(c, loc,
                      "arguments to '__builtin_elementwise_%s_sat' must be "
                      "vectors of one integer type",
-                     selected);
+                     sub ? "sub" : "add");
         return node_error_new(c, loc);
     }
     AstQualifiedType et = type_at(c, vt)->base;
@@ -950,48 +918,37 @@ uint32_t vector_saturate(Context *c, bool sub, uint32_t a, uint32_t b,
     uint32_t x = vector_hold(c, a, vt, &pre, loc);
     uint32_t y = vector_hold(c, b, vt, &pre, loc);
     uint32_t xr = node_rvalue(c, x), yr = node_rvalue(c, y);
-    int selected_2 = 0;
-    if (sub) {
-        selected_2 = lex::LexTokenMinus;
-    } else {
-        selected_2 = lex::LexTokenPlus;
-    }
-    uint32_t r = vector_op(c, selected_2, vt, xr, yr, loc);
+    uint32_t r = vector_op(c, sub ? lex::LexTokenMinus : lex::LexTokenPlus, vt,
+                           xr, yr, loc);
     AstQualifiedType mask_type = type_vector_mask(c, vt);
     uint32_t result = 0;
     if (!type_is_signed(c, et)) {
         uint32_t held = vector_hold(c, r, vt, &pre, loc);
-        uint32_t m = 0;
-        if (sub)
-            m = vector_op(c, lex::LexTokenGreaterEqual, mask_type,
-                          node_rvalue(c, x), node_rvalue(c, y), loc);
-        else
-            m = vector_op(c, lex::LexTokenLess, mask_type, node_rvalue(c, held),
-                          node_rvalue(c, x), loc);
+        uint32_t m =
+            sub ? vector_op(c, lex::LexTokenGreaterEqual, mask_type,
+                            node_rvalue(c, x), node_rvalue(c, y), loc)
+                : vector_op(c, lex::LexTokenLess, mask_type,
+                            node_rvalue(c, held), node_rvalue(c, x), loc);
         m = cast_insert(c, m, vt, AstCastNop);
         result = vector_op(c, sub ? lex::LexTokenAmpersand : lex::LexTokenPipe,
                            vt, node_rvalue(c, held), m, loc);
     } else {
-        uint32_t rr = 0;
         uint32_t held = vector_hold(c, r, vt, &pre, loc);
-        rr = node_rvalue(c, held);
-        uint32_t ovf = 0;
-        if (sub)
-            ovf =
-                vector_op(c, lex::LexTokenAmpersand, vt,
-                          vector_op(c, lex::LexTokenCaret, vt,
-                                    node_rvalue(c, x), node_rvalue(c, y), loc),
-                          vector_op(c, lex::LexTokenCaret, vt,
-                                    node_rvalue(c, x), rr, loc),
-                          loc);
-        else
-            ovf = vector_op(c, lex::LexTokenAmpersand, vt,
-                            vector_op(c, lex::LexTokenCaret, vt,
-                                      node_rvalue(c, x), rr, loc),
-                            vector_op(c, lex::LexTokenCaret, vt,
-                                      node_rvalue(c, y), node_rvalue(c, held),
-                                      loc),
-                            loc);
+        uint32_t rr = node_rvalue(c, held);
+        uint32_t ovf = sub ? vector_op(c, lex::LexTokenAmpersand, vt,
+                                       vector_op(c, lex::LexTokenCaret, vt,
+                                                 node_rvalue(c, x),
+                                                 node_rvalue(c, y), loc),
+                                       vector_op(c, lex::LexTokenCaret, vt,
+                                                 node_rvalue(c, x), rr, loc),
+                                       loc)
+                           : vector_op(c, lex::LexTokenAmpersand, vt,
+                                       vector_op(c, lex::LexTokenCaret, vt,
+                                                 node_rvalue(c, x), rr, loc),
+                                       vector_op(c, lex::LexTokenCaret, vt,
+                                                 node_rvalue(c, y),
+                                                 node_rvalue(c, held), loc),
+                                       loc);
         ovf = vector_op(c, lex::LexTokenGreaterGreater, vt, ovf,
                         node_integer_new(c, bits - 1, et, loc), loc);
         I128 top = (static_cast<I128>(1) << (bits - 1)) - 1;
@@ -1113,12 +1070,7 @@ bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
             return true;
         }
         bool left = name[2] == 'l';
-        long n = 0;
-        if (imm < 0 || imm > 16) {
-            n = 16;
-        } else {
-            n = static_cast<long>(imm);
-        }
+        long n = imm < 0 || imm > 16 ? 16 : static_cast<long>(imm);
         for (int i = 0; i < 16; i++) {
             long from = 0;
             if (left) {
@@ -1175,13 +1127,7 @@ bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
     }
     if (!strncmp(name, "vec_ext_v", 9) || !strncmp(name, "vec_set_v", 9)) {
         bool set = name[4] == 's';
-        int selected = 0;
-        if (set) {
-            selected = 2;
-        } else {
-            selected = 1;
-        }
-        uint32_t index = (*args)[selected];
+        uint32_t index = (*args)[set ? 2 : 1];
         AstQualifiedType vt = ast_type_unqualified(node_at(c, (*args)[0])->ty);
         AstQualifiedType et = type_at(c, vt)->base;
         /* clang takes the lane modulo the lanes' number */
@@ -1228,12 +1174,7 @@ bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
             work = type_vector(c, type_unsigned(c, et), 16);
         AstQualifiedType wet = type_at(c, work)->base;
         int bits = static_cast<int>(type_size(c, et)) * 8;
-        int op = 0;
-        if (left) {
-            op = lex::LexTokenLessLess;
-        } else {
-            op = lex::LexTokenGreaterGreater;
-        }
+        int op = left ? lex::LexTokenLessLess : lex::LexTokenGreaterGreater;
         uint32_t pre = 0;
         uint32_t v = vector_hold(
             c, cast_insert(c, node_rvalue(c, (*args)[0]), work, AstCastNop),

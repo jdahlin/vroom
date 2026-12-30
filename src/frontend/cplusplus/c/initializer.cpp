@@ -42,8 +42,8 @@ struct InitializerList {
         false;        /* range elements share this list until a later write */
     uint64_t n = 0;   /* fields, or array length (unknown: grows) */
     uint64_t max = 0; /* array: highest index initialized + 1 */
-    uint32_t *slot = nullptr;        /* struct/union: value per field */
-    InitializerList **sub = nullptr; /* struct/union: sub-list per field */
+    uint32_t *slot = {};        /* struct/union: value per field */
+    InitializerList **sub = {}; /* struct/union: sub-list per field */
     /* array: in order, later runs override earlier ones */
     common::vector<InitializerRun, HeapTableAllocator> runs;
     uint32_t ufield = 0; /* union: the initialized field */
@@ -147,7 +147,7 @@ static void initializer_list_run_set(Context *c, InitializerList *l,
 }
 
 static void initializer_list_set(Context *c, InitializerList *l, uint64_t i,
-                                 uint32_t node, InitializerList *sub)
+                                 uint32_t node, InitializerList *sub = {})
 {
     if (l->array) {
         initializer_list_run_set(c, l, i, i, node, sub);
@@ -156,7 +156,7 @@ static void initializer_list_set(Context *c, InitializerList *l, uint64_t i,
     if (l->isunion) {
         l->ubase = 0;
         for (uint64_t k = 0; k < l->n; k++)
-            l->slot[k] = 0, l->sub[k] = nullptr;
+            l->slot[k] = 0, l->sub[k] = {};
         l->ufield = static_cast<uint32_t>(i);
         l->uset = true;
     }
@@ -182,7 +182,7 @@ static void initializer_list_put(Context *c, InitializerList *s, uint64_t k,
         initializer_list_expand(c, t, m);
         initializer_list_set(c, s, k, 0, t);
     } else {
-        initializer_list_set(c, s, k, m, nullptr);
+        initializer_list_set(c, s, k, m);
     }
 }
 
@@ -208,7 +208,7 @@ static void initializer_list_expand(Context *c, InitializerList *s, uint32_t v)
                 }
             }
             initializer_list_run_set(c, s, k, k,
-                                     node_integer_new(c, x, et, loc), nullptr);
+                                     node_integer_new(c, x, et, loc), {});
         }
         return;
     }
@@ -423,7 +423,7 @@ static void initializer_string_fit_check(Context *c, AstQualifiedType arr,
 static void initializer_excess_warn(Context *c, AstQualifiedType ty, bool *done,
                                     diag::Span r)
 {
-    const char *k = nullptr;
+    const char *k = {};
     if (type_is_array(c, ty)) {
         k = "array";
     } else if (type_is_vector(c, ty)) {
@@ -473,11 +473,10 @@ static bool initializer_string_initializes(Context *c, AstQualifiedType arr,
  */
 static bool initializer_is_braced_string(Context *c)
 {
-    int k = 0;
 
     if (!token_kind_is_string(token_peek(c, 1)->kind))
         return false;
-    k = token_peek(c, 2)->kind;
+    int k = token_peek(c, 2)->kind;
     if (token_kind_is_string(k) || k == lex::LexTokenRightBrace)
         return true;
     return k == lex::LexTokenComma &&
@@ -493,14 +492,13 @@ static void initializer_list_element_parse(Context *c, InitializerList *l,
     if (!v && token_is(c, lex::LexTokenLeftBrace)) {
         if (type_is_char_array(c, et) &&
             initializer_is_braced_string(c)) { /* { "string" } */
-            uint32_t sv = 0;
 
             next(c), c->ibr++;
-            sv = literal_string_parse(c);
+            uint32_t sv = literal_string_parse(c);
             token_accept(c, lex::LexTokenComma);
             token_expect(c, lex::LexTokenRightBrace, "'}'"), c->ibr--;
             initializer_string_fit_check(c, et, sv);
-            initializer_list_set(c, l, pos, sv, nullptr);
+            initializer_list_set(c, l, pos, sv);
             return;
         }
         if (type_is_initializer_aggregate(c, et)) {
@@ -514,8 +512,8 @@ static void initializer_list_element_parse(Context *c, InitializerList *l,
             token_expect_match(c, lex::LexTokenRightBrace, ob), c->ibr--;
             initializer_list_set(c, l, pos, 0, s);
         } else {
-            initializer_list_set(
-                c, l, pos, initializer_braced_scalar_parse(c, et, st), nullptr);
+            initializer_list_set(c, l, pos,
+                                 initializer_braced_scalar_parse(c, et, st));
         }
         return;
     }
@@ -535,7 +533,7 @@ static void initializer_list_element_parse(Context *c, InitializerList *l,
     }
     if (type_is_array(c, et)) {
         initializer_string_fit_check(c, et, v);
-        initializer_list_set(c, l, pos, v, nullptr); /* string literal */
+        initializer_list_set(c, l, pos, v); /* string literal */
         return;
     }
     if (!l->array && type_is_record(c, l->ty) &&
@@ -548,8 +546,7 @@ static void initializer_list_element_parse(Context *c, InitializerList *l,
     initializer_list_set(c, l, pos,
                          type_is_record(c, et) && !type_is_complex(c, et)
                              ? conversion_decay(c, v)
-                             : conversion_apply(c, conversion_decay(c, v), et),
-                         nullptr);
+                             : conversion_apply(c, conversion_decay(c, v), et));
 }
 
 /* a designation starts here: ".f", "[i]" or the old GNU "f:" */
@@ -590,13 +587,11 @@ static uint64_t initializer_list_designation_path(Context *c,
     if (token_accept(c, lex::LexTokenPeriod) ||
         (token_is(c, lex::LexTokenIdentifier) &&
          token_peek(c, 1)->kind == lex::LexTokenColon)) {
-        uint32_t name = 0;
-        int d = 0;
 
         if (!token_is(c, lex::LexTokenIdentifier))
             report_fatal(c, tok(c)->loc,
                          "expected a field designator, such as '.field = 4'");
-        name = tok(c)->id;
+        uint32_t name = tok(c)->id;
         if (l->array) {
             report_error(c, tok(c)->loc,
                          "field designator cannot initialize a non-struct, "
@@ -605,7 +600,7 @@ static uint64_t initializer_list_designation_path(Context *c,
             next(c);
             return 0;
         }
-        d = member_find(c, type_at(c, l->ty)->aux, name, path.data(), 0);
+        int d = member_find(c, type_at(c, l->ty)->aux, name, path.data(), 0);
         if (d < 0) {
             report_error(c, tok(c)->loc,
                          "field designator '%.*s' does not refer to any "
@@ -623,10 +618,10 @@ static uint64_t initializer_list_designation_path(Context *c,
         I128 a = 0, b = 0;
 
         token_expect(c, lex::LexTokenLeftSquare, "'['");
-        constant_expression_parse(c, &a, nullptr);
+        constant_expression_parse(c, &a);
         b = a;
         if (token_accept(c, lex::LexTokenEllipsis))
-            constant_expression_parse(c, &b, nullptr);
+            constant_expression_parse(c, &b);
         token_expect(c, lex::LexTokenRightSquare, "']'");
         if (!l->array) {
             report_error(
@@ -647,13 +642,7 @@ static uint64_t initializer_list_designation_path(Context *c,
                     "array designator index (%lld) exceeds array bounds (%llu)",
                     static_cast<long long>(b < a ? a : b),
                     static_cast<unsigned long long>(l->n));
-            uint64_t selected_2 = 0;
-            if (b < 0) {
-                selected_2 = 0;
-            } else {
-                selected_2 = static_cast<uint64_t>(b);
-            }
-            return selected_2 + 1;
+            return (b < 0 ? 0 : static_cast<uint64_t>(b)) + 1;
         }
         lo = static_cast<uint64_t>(a), hi = static_cast<uint64_t>(b);
     }
@@ -720,7 +709,7 @@ static uint64_t initializer_list_designation_path(Context *c,
             } else {
                 initializer_list_run_set(
                     c, l, lo, hi, initializer_braced_scalar_parse(c, et, st),
-                    nullptr);
+                    {});
             }
         } else {
             v = assignment_parse(c);
@@ -746,7 +735,7 @@ static uint64_t initializer_list_designation_path(Context *c,
                     (type_at(c, node_at(c, v)->ty)->flags & AstTypeFlagAtomic)
                         ? conversion_decay(c, v)
                         : v,
-                    nullptr);
+                    {});
             }
         }
     }
@@ -783,7 +772,7 @@ static uint64_t initializer_list_designation(Context *c, InitializerList *l,
 static void initializer_list_excess(Context *c, InitializerList *l,
                                     uint32_t loc)
 {
-    const char *k = nullptr;
+    const char *k = {};
     if (l->array) {
         if (type_is_vector(c, l->ty)) {
             k = "vector";
@@ -872,23 +861,18 @@ static void initializer_list_fill(Context *c, InitializerList *l, uint64_t pos,
 static uint32_t initializer_list_finish(Context *c, InitializerList *l,
                                         uint32_t loc)
 {
-    uint32_t n = 0;
     AstQualifiedType ty = l->ty;
     IdList v;
 
     id_list_init(c, &v);
     if (l->array && l->unknown)
         ty = type_array(c, type_at(c, ty)->base, l->max, 0);
-    n = node_new(c, AstNodeInitializer, ty, loc);
+    uint32_t n = node_new(c, AstNodeInitializer, ty, loc);
     if (l->array) {
         for (auto &run : l->runs) {
             InitializerRun *r = &run;
-            uint32_t x = 0;
-            if (r->sub) {
-                x = initializer_list_finish(c, r->sub, loc);
-            } else {
-                x = r->node;
-            }
+            uint32_t x =
+                r->sub ? initializer_list_finish(c, r->sub, loc) : r->node;
 
             id_list_append(&v, r->lo);
             id_list_append(&v, r->hi);
@@ -1024,10 +1008,9 @@ uint32_t initializer_parse(Context *c, AstQualifiedType *ty, bool st)
 
     if (token_is(c, lex::LexTokenLeftBrace)) {
         if (type_is_char_array(c, t) && initializer_is_braced_string(c)) {
-            uint32_t s = 0;
 
             next(c), c->ibr++;
-            s = literal_string_parse(c);
+            uint32_t s = literal_string_parse(c);
             token_accept(c, lex::LexTokenComma);
             token_expect(c, lex::LexTokenRightBrace, "'}'"), c->ibr--;
             initializer_string_fit_check(c, t, s);
@@ -1039,8 +1022,6 @@ uint32_t initializer_parse(Context *c, AstQualifiedType *ty, bool st)
             return s;
         }
         if (type_is_initializer_aggregate(c, t)) {
-            InitializerList *l = nullptr;
-            uint32_t n = 0;
 
             if (type_is_record(c, t) && !type_complete(c, t)) {
                 report_error(c,
@@ -1052,14 +1033,15 @@ uint32_t initializer_parse(Context *c, AstQualifiedType *ty, bool st)
                 token_skip_balanced(c);
                 return node_new(c, AstNodeZero, t, loc);
             }
-            l = initializer_list_new(c, ast_type_unqualified(t));
+            InitializerList *l =
+                initializer_list_new(c, ast_type_unqualified(t));
             uint32_t ob = tok(c)->loc;
 
             initializer_empty_extension_check(c);
             next(c), c->ibr++;
             initializer_list_fill(c, l, 0, true, 0, st);
             token_expect_match(c, lex::LexTokenRightBrace, ob), c->ibr--;
-            n = initializer_list_finish(c, l, loc);
+            uint32_t n = initializer_list_finish(c, l, loc);
             *ty = ast_qualified_type(ast_type_index(node_at(c, n)->ty),
                                      ast_type_qualifiers(t));
             return n;
@@ -1072,12 +1054,9 @@ uint32_t initializer_parse(Context *c, AstQualifiedType *ty, bool st)
         if (type_is_array(c, t)) {
             if (node_at(c, v)->op == AstNodeCompoundLiteral &&
                 type_is_array(c, node_at(c, v)->ty)) {
-                uint32_t at = 0;
-                if (c->cv_what == CcConversionContextInitializer) {
-                    at = c->cv_loc;
-                } else {
-                    at = loc;
-                }
+                uint32_t at = c->cv_what == CcConversionContextInitializer
+                                  ? c->cv_loc
+                                  : loc;
                 if (!type_is_compatible(c, t, node_at(c, v)->ty)) {
                     report_error(c, at,
                                  "cannot initialize array of type '%s' with "
@@ -1105,13 +1084,10 @@ uint32_t initializer_parse(Context *c, AstQualifiedType *ty, bool st)
                 return v;
             }
             if (!initializer_string_initializes(c, t, v)) {
-                uint32_t selected = 0;
-                if (c->cv_what == CcConversionContextInitializer) {
-                    selected = c->cv_loc;
-                } else {
-                    selected = loc;
-                }
-                report_error(c, selected,
+                report_error(c,
+                             c->cv_what == CcConversionContextInitializer
+                                 ? c->cv_loc
+                                 : loc,
                              "array initializer must be an initializer list");
                 return v;
             }
@@ -1159,12 +1135,11 @@ uint32_t expression_location(Context *c, uint32_t n)
 bool initializer_static_is_ok(Context *c, AstQualifiedType ty, uint32_t init,
                               uint32_t *bad)
 {
-    const Node *x = nullptr;
     Value cv{};
 
     if (!init)
         return true;
-    x = node_at(c, init);
+    const Node *x = node_at(c, init);
     if (x->op == AstNodeZero || ((x->flags & AstNodeFlagError) && !c->sie))
         return true;
     if (x->op == AstNodeInitializer) {

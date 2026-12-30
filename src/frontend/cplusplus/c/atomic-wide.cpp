@@ -124,12 +124,9 @@ static uint32_t atomic_wide_buffer_new(Context *c, IdList *body,
 static uint32_t atomic_wide_memory_build(Context *c, int id, AstQualifiedType t,
                                          IdList *args, uint32_t loc)
 {
-    AstQualifiedType result = 0;
-    if (id == CcBuiltinAtomicCmpxchg) {
-        result = type_basic(AstTypeBool);
-    } else {
-        result = type_basic(AstTypeVoid);
-    }
+    AstQualifiedType result = id == CcBuiltinAtomicCmpxchg
+                                  ? type_basic(AstTypeBool)
+                                  : type_basic(AstTypeVoid);
     if (!atomic_wide_type_is_wide(c, t))
         return builtin_node_new(c, id, result, loc, args);
     IdList call;
@@ -140,16 +137,11 @@ static uint32_t atomic_wide_memory_build(Context *c, int id, AstQualifiedType t,
             continue; /* generic ABI is strong; weak has already been evaluated */
         id_list_append(&call, (*args)[i]);
     }
-    const char *name = nullptr;
-    if (id == CcBuiltinAtomicLoad) {
-        name = "__atomic_load";
-    } else if (id == CcBuiltinAtomicStore) {
-        name = "__atomic_store";
-    } else if (id == CcBuiltinAtomicExchange) {
-        name = "__atomic_exchange";
-    } else {
-        name = "__atomic_compare_exchange";
-    }
+    const char *name = id == CcBuiltinAtomicLoad    ? "__atomic_load"
+                       : id == CcBuiltinAtomicStore ? "__atomic_store"
+                       : id == CcBuiltinAtomicExchange
+                           ? "__atomic_exchange"
+                           : "__atomic_compare_exchange";
     return atomic_wide_call_new(c, name, result, &call, loc);
 }
 
@@ -245,14 +237,8 @@ uint32_t atomic_wide_assignment_build(Context *c, uint32_t lhs, uint32_t rhs,
                                         statement_new(c, AstNodeExpression, loc,
                                                       update, 0, 0),
                                         0));
-    uint32_t selected = 0;
-    if (post) {
-        selected = expected;
-    } else {
-        selected = desired;
-    }
     return atomic_wide_statement_expression_finish(
-        c, &body, plain, node_rvalue(c, selected), loc);
+        c, &body, plain, node_rvalue(c, post ? expected : desired), loc);
 }
 
 /* Wider generic and _n load/store/exchange/CAS builtins. */
@@ -363,15 +349,11 @@ uint32_t atomic_wide_builtin_build(Context *c, int id, AstQualifiedType t,
         }
         if (id != CcBuiltinAtomicLoadN) {
             tmp = atomic_wide_buffer_new(c, &body, t, loc);
-            int selected = 0;
-            if (id == CcBuiltinAtomicCmpxchgN) {
-                selected = 2;
-            } else {
-                selected = 1;
-            }
             atomic_wide_statement_append(
                 c, &body,
-                assignment_build(c, 0, tmp, a[static_cast<size_t>(selected)],
+                assignment_build(c, 0, tmp,
+                                 a[static_cast<size_t>(
+                                     id == CcBuiltinAtomicCmpxchgN ? 2 : 1)],
                                  loc),
                 loc);
         }

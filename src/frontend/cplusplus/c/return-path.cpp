@@ -53,10 +53,9 @@ static bool return_path_statement_expression(Context *c, uint32_t n, bool reach,
                                              ReturnPathReachState *f)
 {
     ReturnPathReachState g = *f;
-    bool end = false;
 
     g.brk = g.cont = false;
-    end = return_path_reach(c, n, reach, &g);
+    bool end = return_path_reach(c, n, reach, &g);
     f->ret |= g.ret, f->more |= g.more, f->unsure |= g.unsure;
     return end;
 }
@@ -66,11 +65,10 @@ static bool return_path_statement_expression(Context *c, uint32_t n, bool reach,
 static bool expression_is_noreturn(Context *c, uint32_t n, bool reach,
                                    ReturnPathReachState *f)
 {
-    const Node *x = nullptr;
 
     if (!n)
         return false;
-    x = node_at(c, n);
+    const Node *x = node_at(c, n);
     switch (x->op) {
     case AstNodeCast:
         return expression_is_noreturn(c, x->a, reach, f);
@@ -109,7 +107,6 @@ static bool expression_is_noreturn(Context *c, uint32_t n, bool reach,
    the branches of a constant condition) */
 static int condition_value(Context *c, uint32_t n)
 {
-    const Node *x = nullptr;
     Value v{};
 
     if (!n)
@@ -122,7 +119,7 @@ static int condition_value(Context *c, uint32_t n)
     }
     /* clang's CFG (tryEvaluateBool): one decided side of || / &&, and a const variable
 	   with a constant initializer ("static const bool f = false;") */
-    x = node_at(c, n);
+    const Node *x = node_at(c, n);
     while (x->op == AstNodeCast)
         x = node_at(c, x->a);
     switch (x->op) {
@@ -139,12 +136,8 @@ static int condition_value(Context *c, uint32_t n)
         return -1;
     }
     case AstNodeUnary: {
-        int a = 0;
-        if (x->aux == lex::LexTokenExclamation) {
-            a = condition_value(c, x->a);
-        } else {
-            a = -1;
-        }
+        int a =
+            x->aux == lex::LexTokenExclamation ? condition_value(c, x->a) : -1;
 
         if (a < 0) {
             return -1;
@@ -170,11 +163,10 @@ static int condition_value(Context *c, uint32_t n)
 static void switch_case_values(Context *c, uint32_t n, I128 *v, uint32_t *nv,
                                uint32_t max)
 {
-    const Node *x = nullptr;
 
     if (!n)
         return;
-    x = node_at(c, n);
+    const Node *x = node_at(c, n);
     switch (x->op) {
     case AstNodeCase:
         if (c->ipool[x->a] == c->ipool[x->b] && *nv < max)
@@ -210,11 +202,10 @@ static void switch_case_values(Context *c, uint32_t n, I128 *v, uint32_t *nv,
 /* a default label of this switch (not of a nested one) */
 static bool switch_has_default(Context *c, uint32_t n)
 {
-    const Node *x = nullptr;
 
     if (!n)
         return false;
-    x = node_at(c, n);
+    const Node *x = node_at(c, n);
     switch (x->op) {
     case AstNodeDefault:
         return true;
@@ -242,7 +233,6 @@ static bool switch_has_default(Context *c, uint32_t n)
 bool switch_is_enum_covered(Context *c, const Node *sw)
 {
     const Node *x = node_at(c, sw->a);
-    const Tag *g = nullptr;
     std::array<I128, 256> v;
     uint32_t nv = 0;
 
@@ -250,7 +240,7 @@ bool switch_is_enum_covered(Context *c, const Node *sw)
         x = node_at(c, x->a);
     if (type_kind(c, x->ty) != AstTypeEnum)
         return false;
-    g = &c->types.tags[type_at(c, x->ty)->aux];
+    const Tag *g = &c->types.tags[type_at(c, x->ty)->aux];
     if (!g->nenum)
         return false;
     switch_case_values(c, sw->b, v.data(), &nv, 256);
@@ -286,11 +276,10 @@ static bool return_path_loop_body(Context *c, uint32_t body, bool reach,
 static bool return_path_reach(Context *c, uint32_t n, bool reach,
                               ReturnPathReachState *f)
 {
-    const Node *x = nullptr;
 
     if (!n)
         return reach;
-    x = node_at(c, n);
+    const Node *x = node_at(c, n);
     switch (x->op) {
     case AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)
@@ -361,12 +350,9 @@ static bool return_path_reach(Context *c, uint32_t n, bool reach,
         return ((reach || end || cont) && k != 1) || brk;
     }
     case AstNodeFor: {
-        const Node *init = nullptr;
-        if (x->a) {
+        const Node *init{};
+        if (x->a)
             init = node_at(c, x->a);
-        } else {
-            init = nullptr;
-        }
         uint32_t body = c->lists[x->c + 1], step = c->lists[x->c];
         int k = condition_value(c, x->b);
         bool brk = false, cont = false, end = false, again = false;
@@ -431,13 +417,12 @@ struct ReturnPath {
 static void return_path_step_add(Context *c, ReturnPath *path, uint32_t b,
                                  uint32_t e, const char *what, uint32_t q)
 {
-    ReturnPathStep *s = nullptr;
 
     if (path->n == static_cast<int>(std::size(path->st))) {
         path->fail = true;
         return;
     }
-    s = &path->st[static_cast<size_t>(path->n++)];
+    ReturnPathStep *s = &path->st[static_cast<size_t>(path->n++)];
     s->b = b, s->e = e, s->what = what, s->tb = s->te = 0;
     if (q) {
         diag::Span r = node_range(c, q);
@@ -447,7 +432,7 @@ static void return_path_step_add(Context *c, ReturnPath *path, uint32_t b,
 }
 
 static bool return_path_end_of(Context *c, uint32_t n, bool reach,
-                               const ReturnPathReachState *f, bool *brk)
+                               const ReturnPathReachState *f, bool *brk = {})
 {
     ReturnPathReachState g = *f;
 
@@ -481,8 +466,7 @@ static bool return_path_sequence(Context *c, const Node *x, uint32_t i,
 
     end.resize_for_overwrite(i);
     for (uint32_t k = 0; k < i; k++) /* each statement's end, once */
-        end[k] = r =
-            return_path_end_of(c, c->lists[x->b + k], r, path->f, nullptr);
+        end[k] = r = return_path_end_of(c, c->lists[x->b + k], r, path->f);
     /* back through statements whose end falls into the next, to an entry */
     while (j > 0 && !return_path_self_entry(c, c->lists[x->b + j], path->f) &&
            end[j - 1])
@@ -503,14 +487,13 @@ static bool return_path_sequence(Context *c, const Node *x, uint32_t i,
 static bool return_path_walk(Context *c, uint32_t n, bool reach, bool brk,
                              ReturnPath *path)
 {
-    const Node *x = nullptr;
     int mark = path->n, k = 0;
 
     if (!n)
         return reach && !brk;
     if (path->fail)
         return false;
-    x = node_at(c, n);
+    const Node *x = node_at(c, n);
     switch (x->op) {
     case AstNodeBlock: {
         bool in = reach;
@@ -518,7 +501,7 @@ static bool return_path_walk(Context *c, uint32_t n, bool reach, bool brk,
         if (!x->c)
             return reach && !brk;
         if (!brk)
-            return return_path_end_of(c, n, reach, path->f, nullptr) &&
+            return return_path_end_of(c, n, reach, path->f) &&
                    return_path_sequence(c, x, x->c - 1, reach, false, path);
         for (uint32_t i = 0; i < x->c; i++) {
             uint32_t s = c->lists[x->b + i];
@@ -531,7 +514,7 @@ static bool return_path_walk(Context *c, uint32_t n, bool reach, bool brk,
                     return true;
                 path->n = mark;
             }
-            in = return_path_end_of(c, s, in, path->f, nullptr);
+            in = return_path_end_of(c, s, in, path->f);
         }
         return false;
     }
@@ -601,7 +584,7 @@ static bool return_path_walk(Context *c, uint32_t n, bool reach, bool brk,
         if (x->op == AstNodeFor && x->a &&
             (node_at(c, x->a)->op == AstNodeBlock ||
              node_at(c, x->a)->op == AstNodeDeclaration) &&
-            !return_path_end_of(c, x->a, true, path->f, nullptr))
+            !return_path_end_of(c, x->a, true, path->f))
             return false;
         if (k != 1 && x->op != AstNodeDo) { /* the first test fails */
             if (k < 0)
@@ -655,7 +638,7 @@ static bool return_path_walk(Context *c, uint32_t n, bool reach, bool brk,
     case AstNodeContinue:
         return false;
     default:
-        return !brk && return_path_end_of(c, n, reach, path->f, nullptr);
+        return !brk && return_path_end_of(c, n, reach, path->f);
     }
 }
 
@@ -720,9 +703,8 @@ VNOINLINE void return_type_check(Context *c, uint32_t s, uint32_t body,
     LocalArray<uint8_t, 64> labels;
     ReturnPathReachState f = {.brk = false};
     bool end = false;
-    diag::Record *d = nullptr;
 
-    d = report_warning_begin(
+    diag::Record *d = report_warning_begin(
         c, "return-type", true, {}, rbrace,
         k == 1
             ? "non-void function does not return a value in all control paths"

@@ -709,7 +709,7 @@ constexpr const X86CpuQuery *x86_cpu_query(std::string_view name, bool is)
     for (const X86CpuQuery &entry : x86_cpu_queries)
         if (entry.is == is && entry.name == name)
             return &entry;
-    return nullptr;
+    return {};
 }
 
 } // namespace cc

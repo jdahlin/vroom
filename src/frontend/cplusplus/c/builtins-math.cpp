@@ -100,13 +100,10 @@ uint32_t builtin_isfpclass_build(Context *c, const Builtin *b,
         uint32_t pos =
             node_integer_new(c, !!(mask & (static_cast<I128>(1) << bits[i][1])),
                              type_basic(AstTypeInt), loc);
-        uint32_t cond = 0;
-        if (i) {
-            cond = sign;
-        } else {
-            cond = builtin_node_new(c, CcBuiltinIssignaling,
-                                    type_basic(AstTypeInt), loc, &unary);
-        }
+        uint32_t cond =
+            i ? sign
+              : builtin_node_new(c, CcBuiltinIssignaling,
+                                 type_basic(AstTypeInt), loc, &unary);
         member[static_cast<size_t>(i)] =
             conditional_build(c, cond, neg, pos, loc);
     }

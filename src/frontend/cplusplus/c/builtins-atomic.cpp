@@ -174,13 +174,8 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
     if (b->sig[1] == 'i' ||
         b->sig[1] ==
             'u') { /* __sync_fetch_and_{,u}{max,min}: volatile int * / unsigned * */
-        int selected = 0;
-        if (b->sig[1] == 'i') {
-            selected = AstTypeInt;
-        } else {
-            selected = AstTypeUnsignedInt;
-        }
-        AstQualifiedType it = type_basic(selected);
+        AstQualifiedType it =
+            type_basic(b->sig[1] == 'i' ? AstTypeInt : AstTypeUnsignedInt);
 
         args[0] = conversion_apply(
             c, args[0], type_pointer(c, (it | AstQualifierVolatile)));
@@ -189,7 +184,6 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
     if (id == CcBuiltinAtomicTestAndSet || id == CcBuiltinAtomicClear) {
         /* (p, order) on the byte at p: __atomic_exchange_n(p, 1, o) != 0 / __atomic_store_n(p, 0, o) */
         AstQualifiedType bt = type_basic(AstTypeUnsignedChar);
-        uint32_t r = 0;
         IdList a;
 
         id_list_init(c, &a);
@@ -199,19 +193,14 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
                                                        type_at(c, pt)->base) &
                                                    AstQualifierVolatile))),
                             AstCastNop));
-        I128 selected_2 = 0;
-        if (id == CcBuiltinAtomicClear) {
-            selected_2 = 0;
-        } else {
-            selected_2 = 1;
-        }
-        id_list_append(&a, node_integer_new(c, selected_2, bt, loc));
+        id_list_append(&a, node_integer_new(
+                               c, id == CcBuiltinAtomicClear ? 0 : 1, bt, loc));
         id_list_append(&a,
                        conversion_apply(c, args[1], type_basic(AstTypeInt)));
         if (id == CcBuiltinAtomicClear)
             return builtin_node_new(c, CcBuiltinAtomicStoreN,
                                     type_basic(AstTypeVoid), loc, &a);
-        r = builtin_node_new(c, CcBuiltinAtomicExchangeN, bt, loc, &a);
+        uint32_t r = builtin_node_new(c, CcBuiltinAtomicExchangeN, bt, loc, &a);
         return conversion_apply(c, r, type_basic(AstTypeBool));
     }
     t = ast_type_unqualified(type_at(c, pt)->base);
@@ -360,19 +349,12 @@ uint32_t builtin_atomic_lock_free_apply(Context *c, const Builtin *b,
     bool always = !strcmp(b->name, "__atomic_always_lock_free");
     uint32_t size =
         conversion_apply(c, conversion_decay(c, args[0]), c->t_size);
-    uint32_t pointer = 0;
-    if (want == 2) {
-        pointer = conversion_decay(c, args[1]);
-    } else {
-        pointer = node_integer_new(c, 0, c->t_size, loc);
-    }
-    uint64_t alignment = 0;
-    if (type_is_pointer(c, node_at(c, pointer)->ty)) {
-        alignment =
-            type_alignment(c, type_at(c, node_at(c, pointer)->ty)->base);
-    } else {
-        alignment = 1;
-    }
+    uint32_t pointer = want == 2 ? conversion_decay(c, args[1])
+                                 : node_integer_new(c, 0, c->t_size, loc);
+    uint64_t alignment =
+        type_is_pointer(c, node_at(c, pointer)->ty)
+            ? type_alignment(c, type_at(c, node_at(c, pointer)->ty)->base)
+            : 1;
     Value cv{}, pv{};
     bool constant = constant_eval(c, size, &cv) && cv.kind == CcValueInteger &&
                     cv.ice && !builtin_has_effects(c, size, true);

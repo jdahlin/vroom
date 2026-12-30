@@ -21,7 +21,6 @@ void expression_runtime_warn(Context *c, int op, uint32_t l, uint32_t r,
                              uint32_t loc)
 {
     Value cv{};
-    diag::Span rr{};
 
     if (c->dead ||
         (op != lex::LexTokenSlash && op != lex::LexTokenPercent &&
@@ -36,7 +35,7 @@ void expression_runtime_warn(Context *c, int op, uint32_t l, uint32_t r,
                                       type_size(c, node_promoted_type(c, l))) *
                                       8)
         return; /* no warning: no range (pp_token_end_find) either */
-    rr = node_range(c, r);
+    diag::Span rr = node_range(c, r);
     if (op == lex::LexTokenSlash || op == lex::LexTokenPercent) {
         if (!cv.i && c->unevaluated)
             ; /* (sizeof, typeof: never runs) */
@@ -60,18 +59,16 @@ void expression_runtime_warn(Context *c, int op, uint32_t l, uint32_t r,
     {
         AstQualifiedType pt = node_promoted_type(c, l);
         uint64_t w = type_size(c, pt) * 8;
-        diag::Record *d = nullptr;
-        if (cv.i < 0) {
-            d = report_warning_begin(c, "shift-count-negative", true, {}, loc,
-                                     "shift count is negative");
-        } else {
-            d = report_warning_begin(c, "shift-count-overflow", true, {}, loc,
-                                     "shift count >= width of type");
-        }
+        diag::Record *d =
+            cv.i < 0
+                ? report_warning_begin(c, "shift-count-negative", true, {}, loc,
+                                       "shift count is negative")
+                : report_warning_begin(c, "shift-count-overflow", true, {}, loc,
+                                       "shift count >= width of type");
 
         if (!d)
             return;
-        diag::record_label_add(pp::diagnostics(c->p), d, rr.b, rr.e, nullptr);
+        diag::record_label_add(pp::diagnostics(c->p), d, rr.b, rr.e);
         if (cv.i < 0)
             diag::record_help_set(pp::diagnostics(c->p), d,
                                   "a shift by a negative count is undefined");
@@ -101,12 +98,12 @@ expression_logical_constant_warn(Context *c, int op, uint32_t l, uint32_t r,
     diag::Record *d = report_warning_begin(
                      c, "constant-logical-operand", true, {}, loc,
                      "use of logical '%s' with constant operand", o),
-                 *n = nullptr;
+                 *n = {};
 
     (void)v;
     if (!d)
         return;
-    diag::record_label_add(pp::diagnostics(c->p), d, rr.b, rr.e, nullptr);
+    diag::record_label_add(pp::diagnostics(c->p), d, rr.b, rr.e);
     n = diag::record_note_add(pp::diagnostics(c->p), d, loc,
                               "use '%s' for a bitwise operation", bo);
     if (n)
@@ -195,20 +192,13 @@ VCOLD VNOINLINE void expression_self_compare_warn(Context *c, int op,
 {
     bool t = op == lex::LexTokenEqualEqual || op == lex::LexTokenLessEqual ||
              op == lex::LexTokenGreaterEqual;
-    diag::Record *d = nullptr;
 
     (void)l, (void)r;
     if (c->dead && c->fn)
         return;
-    const char *selected = nullptr;
-    if (t) {
-        selected = "true";
-    } else {
-        selected = "false";
-    }
-    d = report_warning_begin(c, "tautological-compare", true, {}, loc,
-                             "self-comparison always evaluates to %s",
-                             selected);
+    diag::Record *d = report_warning_begin(
+        c, "tautological-compare", true, {}, loc,
+        "self-comparison always evaluates to %s", t ? "true" : "false");
     if (!d)
         return;
     diag::record_help_set(pp::diagnostics(c->p), d,
@@ -226,7 +216,7 @@ static void expression_operand_name(Context *c, uint32_t n, char *b, size_t sz,
 {
     const Node *x = node_at(c, n = node_without_implicit(c, n));
     int l = 0;
-    const char *nm = nullptr;
+    const char *nm = {};
 
 #define CC_EXPRESSION_OPERAND_NAME_APPEND(p, len)                              \
     do {                                                                       \
@@ -254,13 +244,7 @@ static void expression_operand_name(Context *c, uint32_t n, char *b, size_t sz,
         }
     }
 #undef CC_EXPRESSION_OPERAND_NAME_APPEND
-    size_t selected = 0;
-    if (*k < sz) {
-        selected = *k;
-    } else {
-        selected = sz - 1;
-    }
-    b[selected] = 0;
+    b[*k < sz ? *k : sz - 1] = 0;
 }
 
 /* clang's -Wtautological-pointer-compare: an array, a function or &object against null */
@@ -269,12 +253,11 @@ VCOLD VNOINLINE void expression_null_compare_warn(Context *c, int op,
 {
     uint32_t n = node_without_implicit(c, x), at = 0;
     const Node *y = node_at(c, n);
-    const char *what = nullptr;
+    const char *what = {};
     bool fn = false, eq = op == lex::LexTokenEqualEqual;
     std::array<char, 160> nm;
     size_t nl = 0;
     diag::Span xr{}, nr = node_range(c, nul);
-    diag::Record *d = nullptr;
 
     if (y->op == AstNodeAddress) {
         uint32_t in = node_without_implicit(c, y->a);
@@ -309,25 +292,14 @@ VCOLD VNOINLINE void expression_null_compare_warn(Context *c, int op,
                       AstNodeDereference
                   ? 2
                   : 1;
-    const char *selected = nullptr;
-    if (eq) {
-        selected = "equal";
-    } else {
-        selected = "not equal";
-    }
-    const char *selected_2 = nullptr;
-    if (eq) {
-        selected_2 = "false";
-    } else {
-        selected_2 = "true";
-    }
-    d = report_warning_begin(
+    const char *selected = eq ? "equal" : "not equal";
+    diag::Record *d = report_warning_begin(
         c, "tautological-pointer-compare", true, {}, at,
         "comparison of %s'%s' %s to a null pointer is always %s", what,
-        nm.data(), selected, selected_2);
+        nm.data(), selected, eq ? "false" : "true");
     if (d) {
-        diag::record_label_add(pp::diagnostics(c->p), d, xr.b, xr.e, nullptr);
-        diag::record_label_add(pp::diagnostics(c->p), d, nr.b, nr.e, nullptr);
+        diag::record_label_add(pp::diagnostics(c->p), d, xr.b, xr.e);
+        diag::record_label_add(pp::diagnostics(c->p), d, nr.b, nr.e);
         if (fn) {
             const Ctype *ft = type_at(c, y->ty);
             diag::Record *k = diag::record_note_add(
@@ -367,18 +339,17 @@ VCOLD VNOINLINE void expression_range_compare_warn(Context *c, uint32_t n,
     AstQualifiedType ot = node_at(c, os)->ty;
     Value v{}, ov{};
     I128 lo = 0, hi = 0;
-    uint64_t w = 0;
     bool above = false, res = false;
     std::array<char, 48> vs;
     diag::Span orr = node_range(c, os),
                kr = node_range(c, node_without_implicit(c, k));
-    diag::Record *d = nullptr;
+    diag::Record *d = {};
 
     if (!type_is_integer(c, ot) ||
         (eval(c, os, &ov) && ov.kind == CcValueInteger) || !eval(c, k, &v) ||
         v.kind != CcValueInteger)
         return;
-    w = type_size(c, ot) * 8;
+    uint64_t w = type_size(c, ot) * 8;
     if (type_is_signed(c, ot) && !type_is_signed(c, node_at(c, k)->ty) &&
         type_kind(c, ot) != AstTypeBool)
         return; /* a signed operand in an unsigned comparison: not one interval (clang) */
@@ -430,13 +401,11 @@ VCOLD VNOINLINE void expression_range_compare_warn(Context *c, uint32_t n,
     if (!d)
         return;
     if (nk)
-        diag::record_label_add(pp::diagnostics(c->p), d, orr.b, orr.e, nullptr),
-            diag::record_label_add(pp::diagnostics(c->p), d, kr.b, kr.e,
-                                   nullptr);
+        diag::record_label_add(pp::diagnostics(c->p), d, orr.b, orr.e),
+            diag::record_label_add(pp::diagnostics(c->p), d, kr.b, kr.e);
     else
-        diag::record_label_add(pp::diagnostics(c->p), d, kr.b, kr.e, nullptr),
-            diag::record_label_add(pp::diagnostics(c->p), d, orr.b, orr.e,
-                                   nullptr);
+        diag::record_label_add(pp::diagnostics(c->p), d, kr.b, kr.e),
+            diag::record_label_add(pp::diagnostics(c->p), d, orr.b, orr.e);
     {
         std::array<char, 48> ls;
         std::array<char, 48> hs;
@@ -480,7 +449,6 @@ void expression_overflow_warn(Context *c, int op, uint32_t n, uint32_t loc,
                               uint32_t sub0, uint32_t sub1)
 {
     Value a{}, b{};
-    I128 v = 0;
     int bits = 0;
     AstQualifiedType t = node_at(c, n)->ty;
 
@@ -495,14 +463,10 @@ void expression_overflow_warn(Context *c, int op, uint32_t n, uint32_t loc,
         !eval(c, sub0, &a) || a.kind != CcValueInteger ||
         (sub1 && (!eval(c, sub1, &b) || b.kind != CcValueInteger)))
         return;
-    if (!sub1)
-        v = -a.i;
-    else if (op == lex::LexTokenPlus)
-        v = a.i + b.i;
-    else if (op == lex::LexTokenMinus)
-        v = a.i - b.i;
-    else
-        v = a.i * b.i;
+    I128 v = !sub1                      ? -a.i
+             : op == lex::LexTokenPlus  ? a.i + b.i
+             : op == lex::LexTokenMinus ? a.i - b.i
+                                        : a.i * b.i;
     if (v >= -(static_cast<I128>(1) << (bits - 1)) &&
         v < (static_cast<I128>(1) << (bits - 1)))
         return;
@@ -510,19 +474,11 @@ void expression_overflow_warn(Context *c, int op, uint32_t n, uint32_t loc,
     {
         std::array<char, 48> d;
         std::array<char, 64> o;
-        int64_t w = 0;
-        if (bits == 64) {
-            w = static_cast<int64_t>(static_cast<uint64_t>(v));
-        } else {
-            w = static_cast<int64_t>(
-                static_cast<int32_t>(static_cast<uint32_t>(v)));
-        }
-        uint64_t m = 0;
-        if (w < 0) {
-            m = -static_cast<uint64_t>(w);
-        } else {
-            m = static_cast<uint64_t>(w);
-        }
+        int64_t w = bits == 64 ? static_cast<int64_t>(static_cast<uint64_t>(v))
+                               : static_cast<int64_t>(static_cast<int32_t>(
+                                     static_cast<uint32_t>(v)));
+        uint64_t m =
+            w < 0 ? -static_cast<uint64_t>(w) : static_cast<uint64_t>(w);
         int nd = 0, k = 0;
         diag::Span r = node_range(c, n);
 

@@ -660,12 +660,12 @@ static Never *never_slot(uint64_t k, bool make)
         if (x)
             continue;
         if (!make)
-            return nullptr;
+            return {};
         if (std::atomic_compare_exchange_strong(&never_tab[j].key, &z, k) ||
             z == k)
             return &never_tab[j];
     }
-    return nullptr;
+    return {};
 }
 
 static void never_note(const void *he, unsigned ctr, uint32_t pack,
@@ -847,10 +847,9 @@ static std::atomic<uint64_t> tc_bytes, tc_n;
 static const void *tc_intern(const char *b, uint32_t n)
 {
     uint64_t h = common::hash_fnv1a(b, n);
-    Tcont *x = nullptr;
-    uint32_t j = 0;
+    Tcont *x = {};
 
-    j = static_cast<uint32_t>(h >> 40) & (TC_NB - 1);
+    uint32_t j = static_cast<uint32_t>(h >> 40) & (TC_NB - 1);
     for (x = std::atomic_load_explicit(&tc_tab[j], std::memory_order_acquire);
          x; x = x->next)
         if (x->h == h && x->n == n && !memcmp(replay_content_bytes(x), b, n))
@@ -931,7 +930,7 @@ static void w_tag(Context *c, uint32_t t)
         !r->world.try_emplace(world_key(WTag, t), r->wt.size()).second)
         return;
     w.a = t, w.t = *g, w.fo = r->wf.size();
-    w.k = nullptr;
+    w.k = {};
     if (g->f && g->nfield) {
         memcpy(r->wf.extend(g->nfield), g->f, g->nfield * sizeof(Field));
     }
@@ -1187,13 +1186,12 @@ VNOINLINE AstQualifiedType replay_type_function(Context *c,
     uint32_t known = r->function_types.find(hash, [&](uint32_t e) {
         return type_is_function(c, e, ret, par, n, flags);
     });
-    AstQualifiedType q = 0;
     Drop o = {.op = OpFunc, .a = 0, .po = r->opar.size(), .t = {.kind = 0}};
 
     if (known != common::no_index)
         return ast_qualified_type(known, 0);
     c->dr_on = 0;
-    q = type_function(c, ret, par, n, flags);
+    AstQualifiedType q = type_function(c, ret, par, n, flags);
     c->dr_on = 1;
     r->function_types.insert(hash, ast_type_index(q));
     o.a = ast_type_index(q);
@@ -1226,7 +1224,7 @@ VNOINLINE void replay_tag_write_log(Context *c, uint32_t ti)
 {
     Drrec *r = c->dr;
 
-    tk_set(r, ti, nullptr);
+    tk_set(r, ti, {});
     if (r->open && ti < r->t0 && ti >= r->ntag_bi &&
         !r->world.contains(world_key(WTag, ti)))
         r->fail |=
@@ -1252,7 +1250,7 @@ static void rec_stop(Context *c)
     c->ptr_lo = 1;
     c->dr_on = 0;
     r->open = false;
-    r->chk = nullptr;
+    r->chk = {};
 }
 
 static void rec_open(Context *c, uint64_t b, const void *he, uint32_t base,
@@ -1349,7 +1347,6 @@ static uint32_t tr_ty(Trx *x, uint32_t a)
 {
     const Drent *e = x->e;
     bool ok = false;
-    uint32_t b = 0;
 
     if (a < e->nty_bi)
         return a;
@@ -1359,7 +1356,7 @@ static uint32_t tr_ty(Trx *x, uint32_t a)
         }
         return x->r->tymap[a - e->y0];
     }
-    b = tr_w(x, WTy, a, &ok);
+    uint32_t b = tr_w(x, WTy, a, &ok);
     if (!ok)
         x->bad = true;
     return b;
@@ -1591,7 +1588,6 @@ static uint64_t opt_sig(const Options *o)
 static uint32_t heap_piece(common::vector<char> *h, const Context *c,
                            size_t heap0, const void *p, size_t n, bool *bad)
 {
-    uint32_t at = 0;
 
     if (!p)
         return 0;
@@ -1600,7 +1596,7 @@ static uint32_t heap_piece(common::vector<char> *h, const Context *c,
         *bad = true;
         return 0;
     }
-    at = (h->size() + 15) & ~15u;
+    uint32_t at = (h->size() + 15) & ~15u;
     h->resize(at);
     if (n)
         memcpy(h->extend(n), p, n);
@@ -2063,7 +2059,7 @@ static void rec_close(Context *c, uint64_t endpos)
     Drrec *r = c->dr;
     uint64_t tok = endpos - r->b;
     uint32_t fail = r->fail;
-    Drent *e = nullptr;
+    Drent *e = {};
     Trx x{};
     Fd f[24];
     int n = 0;
@@ -2080,7 +2076,7 @@ static void rec_close(Context *c, uint64_t endpos)
         if (chk) {
             r->chk = chk;
             drcheck(c);
-            r->chk = nullptr;
+            r->chk = {};
             return;
         }
     }
@@ -2342,7 +2338,7 @@ static void rec_close(Context *c, uint64_t endpos)
             if (ok) {
                 w->k = tc_intern(cb.data(), cb.size());
             } else {
-                w->k = nullptr;
+                w->k = {};
             }
             if (w->k) { /* (A's tag has these values now too unless the region wrote it) */
                 bool wrote = false;
@@ -2781,24 +2777,18 @@ static bool pair_wp(Un *u, int k, uint32_t a, uint32_t b, bool *found,
                     bool push)
 {
     int64_t p = wfind(u->e, k, a);
-    uint32_t *s = nullptr;
 
     *found = p >= 0;
     if (p < 0)
         return true;
-    s = &u->r->slot[k][p];
+    uint32_t *s = &u->r->slot[k][p];
     if (*s)
         return *s - 1 == b;
     *s = b + 1;
     if (k <= WTy) {
-        uint32_t lim = 0;
-        if (k == WSym) {
-            lim = u->c->nsym;
-        } else if (k == WTag) {
-            lim = u->c->types.ntag;
-        } else {
-            lim = u->c->types.nty;
-        }
+        uint32_t lim = k == WSym   ? u->c->nsym
+                       : k == WTag ? u->c->types.ntag
+                                   : u->c->types.nty;
         uint32_t *st = u->r->stamp[k].data(); /* (validate: sized) */
 
         if (b >= lim)
@@ -2840,7 +2830,7 @@ static bool refs_rest(Un *u, const void *a, const void *b,
 /* map W member p (kind k) to CC_COMPLEX_BINARY's b without comparing it (pair_wp with the position known) */
 static bool slot_set(Un *u, int k, uint32_t p, uint32_t b)
 {
-    uint32_t *s = &u->r->slot[k][p], lim = 0, *st = nullptr;
+    uint32_t *s = &u->r->slot[k][p], lim = 0, *st = {};
 
     if (*s)
         return *s - 1 == b;
@@ -2868,7 +2858,6 @@ static bool tag_known(Un *u, const Wtag *w, uint32_t b, bool *ok)
     const Tag *bt = &u->c->types.tags[b];
     const Drent *e = u->e;
     Fd f[24];
-    int n = 0;
     bool found = false;
 
     if (!w->k || b >= r->tk.size() || r->tk[b] != w->k)
@@ -2878,7 +2867,7 @@ static bool tag_known(Un *u, const Wtag *w, uint32_t b, bool *ok)
     if (bt->nfield != w->t.nfield || !bt->f != !w->t.f ||
         bt->nenum != w->t.nenum)
         return true; /* (cannot be: the same values) */
-    n = tag_fd(&w->t, f);
+    int n = tag_fd(&w->t, f);
     if (!refs_rest(u, &w->t, bt, common::vspan(f, n)))
         return true;
     for (uint32_t i = 0; i < w->t.nfield && w->t.f; i++) {
@@ -2889,20 +2878,19 @@ static bool tag_known(Un *u, const Wtag *w, uint32_t b, bool *ok)
     }
     if (w->t.nenum) {
         int64_t q = wfind(e, WList, w->t.enums);
-        const Wlist *l = nullptr;
         const uint32_t *bl = &u->c->lists[bt->enums];
 
         if (q < 0 || bt->enums + bt->nenum > u->c->nlist ||
             !pair_wp(u, WList, w->t.enums, bt->enums, &found, false))
             return true;
-        l = &e->wl[q];
+        const Wlist *l = &e->wl[q];
         for (uint32_t i = 0; i < l->n; i++) {
             uint32_t sp = e->wvp[l->vo + i];
-            AstQualifiedType a = 0;
 
             if (sp == UINT32_MAX || !slot_set(u, WSym, sp, bl[i]))
                 return true;
-            a = e->ws[sp].s.ty; /* (the rest of an enumerator: values, or 0) */
+            AstQualifiedType a =
+                e->ws[sp].s.ty; /* (the rest of an enumerator: values, or 0) */
             if (ast_type_index(a) >= e->nty_bi &&
                 !pair(u, KType, a, u->c->syms[bl[i]].ty))
                 return true;
@@ -3056,12 +3044,7 @@ static inline bool vm_eq(const void *a, const void *b, const uint64_t *m,
 
     for (size_t i = 0; i < nw; i++) {
         uint64_t x = 0, y = 0;
-        size_t k = 0;
-        if (i * 8 + 8 <= size) {
-            k = 8;
-        } else {
-            k = size - i * 8;
-        }
+        size_t k = i * 8 + 8 <= size ? 8 : size - i * 8;
 
         memcpy(&x, static_cast<const char *>(a) + i * 8, k);
         memcpy(&y, static_cast<const char *>(b) + i * 8, k);
@@ -3213,13 +3196,7 @@ static bool validate(Context *c, const Drent *e)
     /* first the bindings themselves (bound or not, kind, flags): most variants that fail, fail here */
     for (const auto &entry : common::vspan(e->rd, e->nrd)) {
         const Drread *d = &entry;
-        uint32_t **selected = nullptr;
-        if (d->ns) {
-            selected = c->tdir;
-        } else {
-            selected = c->odir;
-        }
-        uint32_t b = scope_get(selected, d->id);
+        uint32_t b = scope_get(d->ns ? c->tdir : c->odir, d->id);
 
         if (!d->s != !b ||
             (b && (c->syms[b].kind != d->kind || c->syms[b].flags != d->flags)))
@@ -3227,13 +3204,7 @@ static bool validate(Context *c, const Drent *e)
     }
     for (const auto &entry : common::vspan(e->rd, e->nrd)) {
         const Drread *d = &entry;
-        uint32_t **selected_2 = nullptr;
-        if (d->ns) {
-            selected_2 = c->tdir;
-        } else {
-            selected_2 = c->odir;
-        }
-        uint32_t b = scope_get(selected_2, d->id);
+        uint32_t b = scope_get(d->ns ? c->tdir : c->odir, d->id);
 
         if (!pair(&u, KSym, d->s, b))
             return false;
@@ -3276,7 +3247,7 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
              .dr = static_cast<int64_t>(c->nstr) - e->r0,
              .da = static_cast<int64_t>(c->nattr) - e->a0,
              .base_b = base_b,
-             .heap_b = nullptr};
+             .heap_b = {}};
     uint32_t ty0 = c->types.nty, lb = base_b - e->base;
     Fd f[24];
     int n = 0;
@@ -3426,7 +3397,7 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
         const Xrec *w = &entry;
         Tag *b = &c->types.tags[r->slot[WTag][w->w] - 1];
 
-        tk_set(r, r->slot[WTag][w->w] - 1, nullptr);
+        tk_set(r, r->slot[WTag][w->w] - 1, {});
         n = tag_fd(&w->u.t, f);
         for (int k = 0; k < n; k++)
             if (w->mask & (1u << k))
@@ -3436,7 +3407,7 @@ static void apply(Context *c, const Drent *e, uint32_t base_b)
                 b->f = heap_object<Field>(x.heap_b +
                                           (heap_offset_value(w->u.t.f) - 1));
             } else {
-                b->f = nullptr;
+                b->f = {};
             }
         }
     }
@@ -3542,7 +3513,7 @@ static void drcheck(Context *c)
              .dr = static_cast<int64_t>(r->st0) - e->r0,
              .da = static_cast<int64_t>(r->a0) - e->a0,
              .base_b = r->chk_base,
-             .heap_b = nullptr};
+             .heap_b = {}};
     Fd f[24];
     int n = 0;
     bool ok = true;
@@ -3636,12 +3607,10 @@ static void drcheck(Context *c)
         }
     }
     for (uint32_t i = 0; ok && i < e->l1 - e->l0; i++) {
-        uint32_t want = 0;
-        if (e->lk[i] == KImm || e->lk[i] == LK_DEAD) {
-            want = e->lists[i];
-        } else {
-            want = static_cast<uint32_t>(tr(&x, e->lk[i], e->lists[i]));
-        }
+        uint32_t want =
+            e->lk[i] == KImm || e->lk[i] == LK_DEAD
+                ? e->lists[i]
+                : static_cast<uint32_t>(tr(&x, e->lk[i], e->lists[i]));
 
         if (x.bad) {
             chk_report(c, "unmapped list elem", i, e->lk[i], e->lists[i],
@@ -3754,8 +3723,7 @@ void replay_region_close(Context *c)
     Drrec *r = c->dr;
     uint64_t pos = 0, b = 0;
     uint32_t n = 0;
-    const pp::Hitreg *h = nullptr;
-    const void *he = nullptr;
+    const void *he = {};
 
     if (!r->open)
         return;
@@ -3765,7 +3733,7 @@ void replay_region_close(Context *c)
         return;
     }
     pos = pp::token_count(c->p) - 1;
-    h = pp::hit_regions(c->p, &n);
+    const pp::Hitreg *h = pp::hit_regions(c->p, &n);
     for (uint32_t i = n; i-- > 0 && h[i].b >= r->b;)
         if (h[i].b == r->b) {
             if (h[i].e == pos) {
@@ -3781,7 +3749,7 @@ void replay_region_close(Context *c)
             }
             return;
         }
-    if (pp::hit_open_get(c->p, &b, &he, nullptr, nullptr, nullptr) && b == r->b)
+    if (pp::hit_open_get(c->p, &b, &he, {}, {}, {}) && b == r->b)
         return; /* still in it */
     rec_stop(c);
     count(SAbandon, 0);
@@ -3792,7 +3760,7 @@ bool replay_boundary(Context *c)
 {
     Drrec *r = c->dr;
     uint64_t pos = 0, b = 0;
-    const void *he = nullptr;
+    const void *he = {};
     uint32_t base = 0, span = 0, pack = 0;
     unsigned ctr = 0;
 
@@ -3866,13 +3834,7 @@ bool replay_boundary(Context *c)
             token_fetch_out_of_line(c, &c->tk[0]);
             return true;
         }
-        int selected = 0;
-        if (any) {
-            selected = SMiss;
-        } else {
-            selected = SNoent;
-        }
-        count(selected, 0);
+        count(any ? SMiss : SNoent, 0);
     } else {
         count(
             SNoskip,
@@ -3994,7 +3956,7 @@ static void dr_env()
     } else {
         dr_mode = 0;
     }
-    dr_check = getenv("VCC_DRCHECK") != nullptr;
+    dr_check = !!getenv("VCC_DRCHECK");
     if (getenv("VCC_DR_GAIN"))
         dr_gain = static_cast<uint32_t>(atoi(getenv("VCC_DR_GAIN")));
     if (dr_mode) {
@@ -4012,7 +3974,7 @@ void replay_region_begin(Context *c)
     static port::Once once = PORT_ONCE_INIT;
 
     port::once(&once, dr_env);
-    c->dr = nullptr;
+    c->dr = {};
     c->dr_on = 0;
     if (!dr_mode || c->o->dump_layouts)
         return;
@@ -4048,7 +4010,7 @@ void replay_region_end(Context *c)
     r->tymap.release(), r->uw.release(), r->tpar.release();
     r->tk.release(), r->tdone.release();
     common::HeapAllocator::release(r);
-    c->dr = nullptr;
+    c->dr = {};
     c->dr_on = 0;
 }
 
@@ -4056,10 +4018,10 @@ void replay_region_end(Context *c)
 void replay_restored(Context *c)
 {
     if (c->dr) /* (the tags are the snapshot's) */
-        c->dr->tk.assign(c->dr->tk.size(), nullptr);
+        c->dr->tk.assign(c->dr->tk.size(), {});
     if (c->dr && c->dr->open) {
         c->dr->open = false; /* (the snapshot's tables are in place) */
-        c->dr->chk = nullptr;
+        c->dr->chk = {};
         c->ptr_lo = 1;
         c->dr_on = 0;
         count(SAbandon, 0);
@@ -4071,13 +4033,12 @@ void replay_restored(Context *c)
 
 void replay_statistics(char *buf, size_t n)
 {
-    int k = 0;
 
     if (dr_mode <= 0) {
         *buf = 0;
         return;
     }
-    k = snprintf(
+    int k = snprintf(
         buf, n,
         "%s: recorded %llu: published %llu (%.1f M tok), not %llu (%.1f M), "
         "abandoned %llu; %llu entries, %.1f MB\n"

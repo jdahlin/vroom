@@ -191,7 +191,7 @@ AstQualifiedType ast_builder_type_function(Unit *unit, AstQualifiedType result,
 inline AstQualifiedType ast_builder_type_function(Unit *unit,
                                                   AstQualifiedType result)
 {
-    return ast_builder_type_function(unit, result, nullptr, 0, false);
+    return ast_builder_type_function(unit, result, {}, 0, false);
 }
 AstQualifiedType ast_builder_type_ptrdiff(Unit *unit);
 /* the target's __builtin_va_list */
@@ -314,7 +314,7 @@ bool ast_builder_has_byte_shuffle(Unit *unit, uint32_t s);
    feature that reads as 0), the word in it and the bit or the value; false:
    no such feature */
 struct AstCpuQuery {
-    const char *table = nullptr;
+    const char *table = {};
     int word = 0, value = 0;
 };
 bool ast_builder_x86_cpu_query(const char *name, bool is, AstCpuQuery *out);
@@ -394,7 +394,7 @@ uint32_t ast_builder_builtin_call(Unit *unit, const char *name, size_t length,
 inline uint32_t ast_builder_builtin_call(Unit *unit, const char *name,
                                          size_t length, AstQualifiedType t)
 {
-    return ast_builder_builtin_call(unit, name, length, t, nullptr, 0);
+    return ast_builder_builtin_call(unit, name, length, t, {}, 0);
 }
 /* x86-64: the instruction a call of the header-declared function
    name[0..length) with C linkage and no definition is (_mm_pause, __rdtsc,
@@ -453,7 +453,7 @@ void ast_builder_symbol_raw_data(Unit *unit, uint32_t s, const uint8_t *bytes,
 inline void ast_builder_symbol_raw_data(Unit *unit, uint32_t s,
                                         const uint8_t *bytes, uint32_t size)
 {
-    ast_builder_symbol_raw_data(unit, s, bytes, size, nullptr, 0);
+    ast_builder_symbol_raw_data(unit, s, bytes, size, {}, 0);
 }
 
 /* the bytes of the variable or string literal the code generator's number r
@@ -475,7 +475,7 @@ uint32_t ast_builder_label(Unit *unit, const char *name, size_t length);
 /* GNU asm: a string (the template, a constraint, a clobber) after its
    escape sequences, text[0..length) */
 struct AstBuilderAsmText {
-    const char *text = nullptr;
+    const char *text = {};
     size_t length = 0;
 };
 /* one operand: its [symbolic name] (text NULL: none), its constraint and
@@ -493,11 +493,9 @@ void ast_builder_file_asm(Unit *unit, AstBuilderAsmText tmpl);
 uint32_t ast_builder_asm(Unit *unit, AstBuilderAsmText tmpl, bool is_volatile,
                          bool is_inline, bool extended,
                          const AstBuilderAsmOperand *operands, uint32_t outputs,
-                         uint32_t count,
-                         const AstBuilderAsmText *clobbers = nullptr,
+                         uint32_t count, const AstBuilderAsmText *clobbers = {},
                          uint32_t clobber_count = 0,
-                         const uint32_t *labels = nullptr,
-                         uint32_t label_count = 0);
+                         const uint32_t *labels = {}, uint32_t label_count = 0);
 
 } // namespace cc
 #endif

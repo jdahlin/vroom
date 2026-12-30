@@ -70,14 +70,9 @@ uint32_t lowering_once(Context *c, uint32_t n, uint32_t *pre)
         Value cv{};
         if (eval(c, node_at(c, n)->a, &cv) &&
             (cv.kind == CcValueInteger || cv.kind == CcValueFloat)) {
-            bool yes = false;
-            if (cv.kind == CcValueInteger) {
-                yes = cv.i != 0;
-            } else if (cv.ld) {
-                yes = common::softfloat_is_nonzero(cv.q);
-            } else {
-                yes = cv.f != 0;
-            }
+            bool yes = cv.kind == CcValueInteger ? cv.i != 0
+                       : cv.ld ? common::softfloat_is_nonzero(cv.q)
+                               : cv.f != 0;
             uint32_t selected_2 = 0;
             if (yes) {
                 if (node_at(c, n)->b) {

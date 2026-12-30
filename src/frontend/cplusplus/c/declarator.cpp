@@ -60,7 +60,7 @@ AstQualifiedType declarator_vector_attribute_apply(Context *c,
 
 /* false when the list did not end in its ')' (the declaration is invalid, clang) */
 static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
-                                            const Attrs *leading)
+                                            const Attrs *leading = {})
 {
     IdList ptys, psyms;
     int fl = 0;
@@ -91,12 +91,11 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
         fl |= AstTypeFlagNoPrototype;
         op->kr = true;
         for (;;) {
-            uint32_t s = 0;
 
             if (!token_is(c, lex::LexTokenIdentifier) || token_keyword(tok(c)))
                 report_fatal(c, tok(c)->loc, "expected identifier");
-            s = symbol_new(c, AstSymbolVariable, tok(c)->id,
-                           type_basic(AstTypeInt), tok(c)->loc);
+            uint32_t s = symbol_new(c, AstSymbolVariable, tok(c)->id,
+                                    type_basic(AstTypeInt), tok(c)->loc);
             c->syms[s].flags |= AstSymbolFlagParameter;
             c->syms[s].sc = AstStorageAuto;
             id_list_append(&psyms, s);
@@ -112,7 +111,6 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
             DeclarationSpecifiers ds{};
             Declarator d{};
             uint32_t first = 0, nops = 0, s = 0;
-            AstQualifiedType t = 0;
 
             if (token_accept(c, lex::LexTokenEllipsis)) {
                 fl |= AstTypeFlagVariadic;
@@ -152,37 +150,24 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
                         ->loc; /* an unnamed parameter: where its name would be (clang) */
             attribute_list_parse(c, &d.at);
             prefer += d.at.enable_if + ds.at.enable_if;
-            t = declarator_apply(c, ds.ty, first, nops);
+            AstQualifiedType t = declarator_apply(c, ds.ty, first, nops);
             c->ndops = first;
             {
                 /* int __attribute__((vector_size(16))) p: a vector parameter, as a declaration */
-                uint32_t vs = 0;
-                if (d.at.vecsize) {
-                    vs = d.at.vecsize;
-                } else {
-                    vs = ds.at.vecsize;
-                }
+                uint32_t vs = d.at.vecsize ? d.at.vecsize : ds.at.vecsize;
 
                 if (vs)
                     t = declarator_vector_attribute_apply(c, t, vs, d.loc);
             }
             {
                 /* ms_abi int (*f)(int): on the function type through the pointer, as declare() */
-                uint32_t fa = 0;
-                if (d.at.fnabi) {
-                    fa = d.at.fnabi;
-                } else {
-                    fa = ds.at.fnabi;
-                }
+                uint32_t fa = d.at.fnabi ? d.at.fnabi : ds.at.fnabi;
 
                 if (fa) [[unlikely]] {
-                    int conv = 0;
-                    if (fa ==
-                        (target_is_windows(c) ? CcFnabiMs : CcFnabiSysv)) {
-                        conv = CcFnabiDefault;
-                    } else {
-                        conv = static_cast<int>(fa);
-                    }
+                    int conv =
+                        fa == (target_is_windows(c) ? CcFnabiMs : CcFnabiSysv)
+                            ? CcFnabiDefault
+                            : static_cast<int>(fa);
                     AstQualifiedType ft = ty_fnabi(c, t, conv);
 
                     if (ft)
@@ -195,18 +180,10 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
             int pk = type_kind(c, t);
 
             if (pk == AstTypeArray) {
-                const DeclaratorOperation *ad = nullptr;
-                if (nops) {
+                const DeclaratorOperation *ad{};
+                if (nops)
                     ad = &c->dops[first + nops - 1];
-                } else {
-                    ad = nullptr;
-                }
-                int q = 0;
-                if (ad && ad->kind == 1) {
-                    q = static_cast<int>(ad->q);
-                } else {
-                    q = 0;
-                }
+                int q = ad && ad->kind == 1 ? static_cast<int>(ad->q) : 0;
 
                 /* int a[n++]: the size is still evaluated on entry (cc_function_definition_parse) */
                 if ((type_at(c, t)->flags & AstTypeFlagVla) &&
@@ -243,13 +220,8 @@ static bool declarator_parameter_list_parse(Context *c, DeclaratorOperation *op,
                     d.name = 0; /* clang: the parameter loses its name */
                 }
             }
-            uint32_t selected = 0;
-            if (d.loc) {
-                selected = d.loc;
-            } else {
-                selected = ds.loc;
-            }
-            s = symbol_new(c, AstSymbolVariable, d.name, t, selected);
+            s = symbol_new(c, AstSymbolVariable, d.name, t,
+                           d.loc ? d.loc : ds.loc);
             c->syms[s].tdef = typedef_sugar_declared(c, ds.tdef, ds.ty, t);
             c->syms[s].flags |=
                 AstSymbolFlagParameter |
@@ -436,7 +408,7 @@ declarator_operations_grow(Context *c, DeclaratorOperation *old, uint32_t used,
                            uint32_t *cap, uint32_t need)
 {
     uint32_t nc = *cap;
-    DeclaratorOperation *p = nullptr;
+    DeclaratorOperation *p = {};
 
     if (need > CC_DECLARATOR_OPERATIONS_MAX)
         report_fatal(c, tok(c)->loc, "declarator too complex");
@@ -571,15 +543,13 @@ void declarator_parse(Context *c, Declarator *d, bool abstract_ok,
                     c, sufs, static_cast<uint32_t>(ns), &scap, scap + 1);
             declarator_array_suffix_parse(c, &sufs[ns++], d->name);
         } else if (token_is(c, lex::LexTokenLeftParen)) {
-            uint32_t plb = 0;
 
             next(c);
-            plb = tok(c)->loc;
+            uint32_t plb = tok(c)->loc;
             if (static_cast<uint32_t>(ns) == scap)
                 sufs = declarator_operations_grow(
                     c, sufs, static_cast<uint32_t>(ns), &scap, scap + 1);
-            if (!declarator_parameter_list_parse(c, &sufs[ns], nullptr))
-                [[unlikely]]
+            if (!declarator_parameter_list_parse(c, &sufs[ns])) [[unlikely]]
                 d->invalid = true;
             /* Grouping a name adds no operators: (f)(int x) still defines x.
 			 * A pointer/array/function inside the group does take precedence. */
@@ -723,7 +693,6 @@ AstQualifiedType type_name_parse(Context *c)
     DeclarationSpecifiers ds{};
     Declarator d{};
     uint32_t first = 0, nops = 0;
-    AstQualifiedType t = 0;
 
     c->in_tyname++;
     if (!declaration_specifiers_parse(c, &ds, false))
@@ -731,17 +700,12 @@ AstQualifiedType type_name_parse(Context *c)
     c->in_tyname--;
     declarator_parse(c, &d, true, &first, &nops);
     attribute_list_parse(c, &d.at);
-    t = declarator_apply(c, ds.ty, first, nops);
+    AstQualifiedType t = declarator_apply(c, ds.ty, first, nops);
     c->ndops = first;
     if (d.name) /* clang: the abstract declarator ends before it */
         report_error(c, d.loc, "expected ')'");
     {
-        uint32_t vs = 0;
-        if (d.at.vecsize) {
-            vs = d.at.vecsize;
-        } else {
-            vs = ds.at.vecsize;
-        }
+        uint32_t vs = d.at.vecsize ? d.at.vecsize : ds.at.vecsize;
 
         /* (__attribute__((vector_size(N))) T) */
         if (vs)

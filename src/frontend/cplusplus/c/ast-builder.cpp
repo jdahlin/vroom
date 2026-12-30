@@ -350,11 +350,10 @@ void ast_builder_type_record_set_size(Unit *unit, AstQualifiedType record,
 static uint32_t ast_builder_identifier(Context *c, const char *name,
                                        size_t length)
 {
-    char *padded = nullptr;
 
     if (!length)
         return 0;
-    padded = static_cast<char *>(heap_allocate(c, length + 17));
+    char *padded = static_cast<char *>(heap_allocate(c, length + 17));
     memcpy(padded, name, length);
     memset(padded + length, 0, 17);
     return port::intern_copy(padded, length);
@@ -498,11 +497,10 @@ void ast_builder_type_record_debug_name(Unit *unit, AstQualifiedType record,
                                         const char *scope, size_t scope_length)
 {
     Context *c = context_of(unit);
-    Tag *r = nullptr;
 
     if (!c->describe_location) /* (-g) */
         return;
-    r = &c->types.tags[type_at(c, record)->aux];
+    Tag *r = &c->types.tags[type_at(c, record)->aux];
     if (length)
         r->debug_name = ast_builder_attribute_string(c, name, length);
     if (scope_length)
@@ -580,8 +578,8 @@ AstQualifiedType ast_builder_type_debug_character(Unit *unit, const char *name,
                                                   size_t length,
                                                   AstQualifiedType underlying)
 {
-    AstQualifiedType t = ast_builder_type_debug_enum(
-        unit, name, length, "", 0, underlying, nullptr, 0, false);
+    AstQualifiedType t = ast_builder_type_debug_enum(unit, name, length, "", 0,
+                                                     underlying, {}, 0, false);
 
     unit->types.tags[type_at(unit, t)->aux].flags |= AstRecordFlagCharacter;
     return t;
@@ -885,7 +883,7 @@ bool ast_builder_data(const Unit *unit, uint32_t r, RawData *out)
         *out = {.bytes = static_cast<const uint8_t *>(
                     static_cast<const void *>(s.s)),
                 .size = s.n * s.esz,
-                .relocations = nullptr,
+                .relocations = {},
                 .relocation_count = 0};
         return true;
     }
@@ -948,7 +946,7 @@ void ast_builder_location_describer(
 
 bool ast_builder_debugging(Unit *unit)
 {
-    return unit->describe_location != nullptr;
+    return !!unit->describe_location;
 }
 
 uint32_t ast_builder_location(Unit *unit, uint32_t location)
@@ -1009,12 +1007,12 @@ static void ast_builder_builtin_names_init()
 static const Builtin *ast_builder_builtin(const char *name, size_t length)
 {
     if (length >= UINT32_MAX)
-        return nullptr;
+        return {};
     port::once(&ast_builder_builtin_names_once, ast_builder_builtin_names_init);
     auto row = ast_builder_builtin_names.find(
         common::string_key(name, static_cast<uint32_t>(length)));
     if (row == ast_builder_builtin_names.end())
-        return nullptr;
+        return {};
     return &builtin_table_get()[row->second];
 }
 
@@ -1024,7 +1022,7 @@ const char *ast_builder_builtin_signature(const char *name, size_t length)
     if (b) {
         return b->sig;
     }
-    return nullptr;
+    return {};
 }
 
 bool ast_builder_library_builtin(const char *name, size_t length,
@@ -1417,8 +1415,8 @@ uint32_t ast_builder_asm(Unit *unit, AstBuilderAsmText tmpl, bool is_volatile,
 
 void ast_builder_file_asm(Unit *unit, AstBuilderAsmText tmpl)
 {
-    unit->tlasm[unit->ntlasm++] = ast_builder_asm(
-        unit, tmpl, false, false, false, nullptr, 0, 0, nullptr, 0);
+    unit->tlasm[unit->ntlasm++] =
+        ast_builder_asm(unit, tmpl, false, false, false, {}, 0, 0, {}, 0);
 }
 
 uint32_t ast_builder_end_catch_function(Unit *unit)

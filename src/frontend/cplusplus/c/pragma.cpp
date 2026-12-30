@@ -290,7 +290,7 @@ static void pragma_stdc_parse(Context *c, const char *s, const char *e)
    its index + 1, as an attribute's */
 static uint32_t pragma_strings_join(Context *c, std::string_view text)
 {
-    char *keep = static_cast<char *>(heap_allocate(c, text.size() + 1));
+    auto *keep = static_cast<char *>(heap_allocate(c, text.size() + 1));
     size_t size = 0;
 
     while (text.starts_with('"')) {
@@ -414,22 +414,21 @@ void pragma_parse(Context *c, const pp::Ptok *t)
             if (c->nvis)
                 c->nvis--;
         } else if (e - q >= 4 && !memcmp(q, "push", 4)) {
-            const char *a = static_cast<const char *>(
-                           (memchr(q, '(', static_cast<size_t>(e - q)))),
-                       *b = static_cast<const char *>(
-                           (a ? memchr(a, ')', static_cast<size_t>(e - a))
-                              : nullptr));
+            const auto *a = static_cast<const char *>(
+                memchr(q, '(', static_cast<size_t>(e - q)));
+            const char *b{};
+            if (a)
+                b = static_cast<const char *>(
+                    memchr(a, ')', static_cast<size_t>(e - a)));
 
             if (a && b && c->nvis < 16) {
-                size_t n = 0;
-                char *keep = nullptr;
 
                 for (a++; a < b && (*a == ' ' || *a == '\t'); a++)
                     ;
                 while (b > a && (b[-1] == ' ' || b[-1] == '\t'))
                     b--;
-                n = static_cast<size_t>(b - a);
-                keep = static_cast<char *>(heap_allocate(c, n + 1));
+                auto n = static_cast<size_t>(b - a);
+                auto *keep = static_cast<char *>(heap_allocate(c, n + 1));
                 memcpy(keep, a, n);
                 keep[n] = 0;
                 c->strs[c->nstr] = VCC_LITERAL(Cstr, keep, (uint32_t)(n + 1), 1,

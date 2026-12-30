@@ -115,7 +115,7 @@ def main():
     for name, rows in tabs:
         out.append(f'inline constexpr auto format_table_{name} = std::to_array<FormatTableEntry>({{')
         for s, badlen, exp, fix in rows:
-            e = 'nullptr' if exp is None else '"' + exp.replace('"', '\\"') + '"'
+            e = '{}' if exp is None else '"' + exp.replace('"', '\\"') + '"'
             out.append(f'\t{{ .spec={{ "{s}" }}, .badlen={badlen}, .exp={e}, .fix={{ ' + ', '.join(map(str, fix)) + ' } },')
         out.append('});')
     out += ['', '} // namespace cc']

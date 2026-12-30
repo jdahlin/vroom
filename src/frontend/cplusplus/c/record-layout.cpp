@@ -45,7 +45,6 @@ static void layout_bitfield_place(Context *c, RecordLayout *l, Field *f,
     uint64_t falign = static_cast<uint64_t>(type_alignment(c, f->ty)) * 8;
     uint64_t off = 0, ufalign = 0,
              explicit_align = static_cast<uint64_t>(fattr_align) * 8;
-    uint64_t ufoff = 0;
     uint64_t mfa = l->max_field_align;
 
     if (l->ms_struct) {
@@ -88,7 +87,7 @@ static void layout_bitfield_place(Context *c, RecordLayout *l, Field *f,
     }
     if (l->ms_struct && l->is_union)
         falign = ufalign = 1;
-    ufoff = off;
+    uint64_t ufoff = off;
     if (l->ms_struct) {
         if (!fsize || fsize > l->unfilled) {
             off = valign_up(off, falign);
@@ -150,7 +149,6 @@ static void layout_field_place(Context *c, RecordLayout *l, Field *f,
                                uint32_t fattr_align, bool fpacked)
 {
     uint64_t off = 0, fsize = 0, falign = 0, ualign = 0, palign = 8;
-    bool packed = false;
 
     if (f->bitfield) {
         layout_bitfield_place(c, l, f, fattr_align, fpacked);
@@ -169,11 +167,10 @@ static void layout_field_place(Context *c, RecordLayout *l, Field *f,
 		   aligned to its size when that is a power of 2, whatever a typedef says (clang: not an
 		   enum, pointer, _BitInt, _Atomic or record) */
         AstQualifiedType b = f->ty;
-        int k = 0;
 
         while (type_is_array(c, b))
             b = type_at(c, b)->base;
-        k = type_kind(c, b);
+        int k = type_kind(c, b);
         if (k >= AstTypeBool && k <= AstTypeFloat128 && !type_at(c, b)->n &&
             !(type_at(c, b)->flags & AstTypeFlagAtomic)) {
             uint64_t sz = type_size(c, b) * 8u;
@@ -188,7 +185,7 @@ static void layout_field_place(Context *c, RecordLayout *l, Field *f,
     } else {
         fsize = type_size(c, f->ty) * 8;
     }
-    packed = l->packed || fpacked;
+    bool packed = l->packed || fpacked;
     ualign = falign;
     if (fattr_align) {
         uint64_t m = static_cast<uint64_t>(fattr_align) * 8;

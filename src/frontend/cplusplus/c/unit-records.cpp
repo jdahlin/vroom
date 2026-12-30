@@ -208,7 +208,7 @@ template <class Stream> struct UnitRecords {
 
     void record(const RawData *&raw)
     {
-        uint8_t exists = raw != nullptr;
+        uint8_t exists = raw ? 1 : 0;
         stream(exists);
         if (!exists)
             return;
@@ -307,7 +307,7 @@ template <class Stream> struct UnitRecords {
             link = &next;
         }
         if constexpr (Stream::is_reading)
-            *link = nullptr;
+            *link = {};
     }
 
     void unit()
@@ -362,7 +362,7 @@ template <class Stream> struct UnitRecords {
     {
         if constexpr (Stream::is_reading) {
             const uint32_t s = c->eh_personality_sym;
-            c->eh_personality = nullptr;
+            c->eh_personality = {};
             if (s && s < c->nsym && c->syms[s].name)
                 c->eh_personality = port::intern_ents[c->syms[s].name].s;
         }

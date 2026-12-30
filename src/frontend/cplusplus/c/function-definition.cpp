@@ -107,7 +107,7 @@ void function_definition_parse(Context *c, uint32_t s, const Declarator *d)
 
         c->fp_state_seen = c->fp_state;
         c->fp_state_throughout = UINT8_MAX;
-        body = compound_statement_parse(c, nullptr);
+        body = compound_statement_parse(c);
         fp_state = c->fp_state_block;
         clean =
             c->errors ==

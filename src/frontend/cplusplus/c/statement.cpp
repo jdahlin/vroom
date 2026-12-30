@@ -106,7 +106,7 @@ static bool statement_case_before(const SwitchCaseOrder &a,
 static void statement_switch_duplicates_check(Context *c)
 {
     uint32_t n = c->cases.size() - c->case_base, count = 0;
-    SwitchCaseOrder *a = nullptr, *high = nullptr;
+    SwitchCaseOrder *a = {}, *high = {};
 
     if (n <= 64)
         return;
@@ -125,18 +125,8 @@ static void statement_switch_duplicates_check(Context *c)
         SwitchCaseOrder *cur = &a[i];
 
         if (cur->v.lo <= high->v.hi) {
-            SwitchCaseOrder *later = nullptr;
-            if (cur->index > high->index) {
-                later = cur;
-            } else {
-                later = high;
-            }
-            SwitchCaseOrder *prior = nullptr;
-            if (later == cur) {
-                prior = high;
-            } else {
-                prior = cur;
-            }
+            SwitchCaseOrder *later = cur->index > high->index ? cur : high;
+            SwitchCaseOrder *prior = later == cur ? high : cur;
 
             if (later->index >= 64) {
                 char b[48];
@@ -184,16 +174,10 @@ static void statement_switch_enum_warn(Context *c, AstQualifiedType et,
     if (!nmiss)
         return;
     for (uint32_t i = 0; i < nmiss && i < 3; i++) {
-        const char *sep = nullptr;
-        if (i == 0) {
-            sep = "";
-        } else if (nmiss == 2) {
-            sep = " and ";
-        } else if ((i == 2 && nmiss == 3)) {
-            sep = ", and ";
-        } else {
-            sep = ", ";
-        }
+        const char *sep = i == 0                   ? ""
+                          : nmiss == 2             ? " and "
+                          : (i == 2 && nmiss == 3) ? ", and "
+                                                   : ", ";
 
         k += static_cast<size_t>(
             snprintf(b + k, sizeof(b) - k, "%s'%.*s'", sep,
@@ -207,15 +191,9 @@ static void statement_switch_enum_warn(Context *c, AstQualifiedType et,
     {
         diag::Span r = node_range(c, cnd);
 
-        const char *selected = nullptr;
-        if (nmiss > 1) {
-            selected = "s";
-        } else {
-            selected = "";
-        }
         report_warning(c, "switch", true, warning_group_all, r.b, {}, {},
-                       "enumeration value%s %s not handled in switch", selected,
-                       b);
+                       "enumeration value%s %s not handled in switch",
+                       nmiss > 1 ? "s" : "", b);
     }
 }
 
@@ -539,10 +517,10 @@ static int asm_tied_output(Context *c, const AstAsmStatement *a, uint32_t i)
 static const char *asm_operand_register(Context *c, uint32_t e)
 {
     if (node_at(c, e)->op != AstNodeVariable)
-        return nullptr;
+        return {};
     const Sym *y = &c->syms[node_at(c, e)->a];
     if (y->sc != AstStorageRegister || !y->attrs || !c->attr[y->attrs].asmname)
-        return nullptr;
+        return {};
     return c->strs[c->attr[y->attrs].asmname - 1].s;
 }
 
@@ -604,11 +582,9 @@ static void asm_statement_check(Context *c, const AstAsmStatement *a,
         if (!reference.name)
             named = reference.number;
         for (uint32_t i = 0; reference.name && i < operands + a->nlabel; i++) {
-            uint32_t name = 0;
-            if (i < operands)
-                name = a->ops[i].name;
-            else
-                name = c->labels[a->labels[i - operands]].name;
+            uint32_t name = i < operands
+                                ? a->ops[i].name
+                                : c->labels[a->labels[i - operands]].name;
             if (name && port::intern_ents[name].len == reference.length &&
                 !memcmp(port::intern_ents[name].s, reference.name,
                         reference.length)) {
@@ -743,7 +719,7 @@ uint32_t asm_statement_parse(Context *c, bool toplevel)
     if (!toplevel && asm_colons_parse(c, &pending)) {
         a->extended = 1;
         if (!pending)
-            asm_operands_parse(c, &outs, nullptr, &invalid);
+            asm_operands_parse(c, &outs, {}, &invalid);
         if (asm_colons_parse(c, &pending)) {
             if (!pending)
                 asm_operands_parse(c, &ins, &outs, &invalid);
@@ -862,12 +838,11 @@ static bool statement_keyword_typo(Context *c, bool decls)
 {
     pp::Ptok *t = tok(c);
     uint32_t kw = 0;
-    int k = 0;
 
     if (t->kind != lex::LexTokenIdentifier || token_keyword(t) ||
         symbol_lookup(c, t->id)) /* declared: no peek */
         return false;
-    k = token_peek(c, 1)->kind;
+    int k = token_peek(c, 1)->kind;
     if (k != lex::LexTokenIdentifier && k != lex::LexTokenNumber &&
         k != lex::LexTokenCharacter && !token_kind_is_string(k) &&
         k != lex::LexTokenLeftBrace && k != lex::LexTokenSemicolon &&
@@ -1016,11 +991,10 @@ uint32_t compound_statement_parse(Context *c, AstQualifiedType *last)
     while (token_is_keyword(c, KW___label__)) {
         next(c);
         do {
-            uint32_t l = 0;
 
             if (!token_is(c, lex::LexTokenIdentifier))
                 report_fatal(c, tok(c)->loc, "expected identifier");
-            l = c->nlabel++;
+            uint32_t l = c->nlabel++;
             memset(&c->labels[l], 0, sizeof(Label));
             c->labels[l].name = tok(c)->id;
             c->labels[l].loc = tok(c)->loc;
@@ -1043,7 +1017,7 @@ uint32_t compound_statement_parse(Context *c, AstQualifiedType *last)
         while (!token_is(c, lex::LexTokenRightBrace)) {
             c->fp_state_throughout &= c->fp_state;
             compound_statement_item_parse(
-                c, loc, &items, last != nullptr,
+                c, loc, &items, !!last,
                 &sedone); /* (sedone: in memory across the longjmp) */
         }
         recovery_pop(c, &r);
@@ -1057,12 +1031,7 @@ uint32_t compound_statement_parse(Context *c, AstQualifiedType *last)
     next(c);
     if (last) {
         *last = type_basic(AstTypeVoid);
-        uint32_t ls = 0;
-        if (!items.empty()) {
-            ls = items[items.size() - 1];
-        } else {
-            ls = 0;
-        }
+        uint32_t ls = !items.empty() ? items[items.size() - 1] : 0;
 
         while (
             ls &&
@@ -1090,11 +1059,10 @@ uint32_t compound_statement_parse(Context *c, AstQualifiedType *last)
 /* the body of an if, switch or loop: a block of its own (C99 6.8.4p3, 6.8.5p5) */
 static uint32_t statement_sub_parse(Context *c)
 {
-    uint32_t n = 0;
 
     if (c->o->std != 89)
         scope_open(c);
-    n = statement_parse(c);
+    uint32_t n = statement_parse(c);
     if (c->o->std != 89)
         scope_close(c);
     return n;
@@ -1199,10 +1167,8 @@ static uint32_t labeled_statement_head_parse(Context *c)
         I128 lo = 0, hi = 0;
         uint32_t s = 0, n = 0;
 
-        uint32_t vloc = 0;
-
         next(c);
-        vloc = tok(c)->loc;
+        uint32_t vloc = tok(c)->loc;
         if (!c->in_switch)
             report_error(c, loc, "'case' statement not in switch statement");
         statement_case_constant(c, &lo);
@@ -1227,12 +1193,7 @@ static uint32_t labeled_statement_head_parse(Context *c)
                  i++)
                 if (lo <= c->cases[i].hi && c->cases[i].lo <= hi) {
                     char b[48];
-                    I128 d = 0;
-                    if (lo > c->cases[i].lo) {
-                        d = lo;
-                    } else {
-                        d = c->cases[i].lo;
-                    }
+                    I128 d = lo > c->cases[i].lo ? lo : c->cases[i].lo;
 
                     snprintf(b, sizeof(b), "%lld", static_cast<long long>(d));
                     report(c, "error", vloc, {}, {},
@@ -1256,14 +1217,13 @@ static uint32_t labeled_statement_head_parse(Context *c)
         return n;
     }
     case KW_default: {
-        uint32_t s = 0;
 
         next(c);
         token_expect(c, lex::LexTokenColon, "':'");
         if (!c->in_switch)
             report_error(c, loc, "'default' statement not in switch statement");
         c->sw_default = true;
-        s = 0;
+        uint32_t s = 0;
         if (c->uv_any & 1)
             c->uv_any |= 8;
         return statement_new(c, AstNodeDefault, loc, 0, 0, s);
@@ -1325,7 +1285,7 @@ uint32_t statement_parse(Context *c)
         return labeled_statement_parse(c, sed);
     switch (t->kind) {
     case lex::LexTokenLeftBrace:
-        return compound_statement_parse(c, nullptr);
+        return compound_statement_parse(c);
     case lex::LexTokenLeftSquare:
         if (token_at_standard_attribute(
                 c)) { /* [[fallthrough]]; and friends: no effect on the statement */
@@ -1354,12 +1314,9 @@ uint32_t statement_parse(Context *c)
         {
             /* clang: runtime-behaviour warnings only in reachable code */
             Value cv{};
-            int k = 0;
-            if (eval(c, cnd, &cv) && cv.kind == CcValueInteger) {
-                k = static_cast<int>(cv.i != 0);
-            } else {
-                k = -1;
-            }
+            int k = eval(c, cnd, &cv) && cv.kind == CcValueInteger
+                        ? static_cast<int>(cv.i != 0)
+                        : -1;
             uint32_t rp = c->previous.loc, tb = tok(c)->loc, eb = 0, n = 0;
 
             c->cnd++;
@@ -1420,10 +1377,9 @@ uint32_t statement_parse(Context *c)
         uint32_t init = 0, cnd = 0, step = 0, body = 0, n = 0;
         IdList sb{};
         RecoveryPoint r{};
-        uint32_t open = 0;
 
         next(c);
-        open = tok(c)->loc;
+        uint32_t open = tok(c)->loc;
         if (!token_is(c, lex::LexTokenLeftParen)) [[unlikely]]
             token_expect_left_paren_fail(c, "for");
         next(c);
@@ -1484,7 +1440,6 @@ uint32_t statement_parse(Context *c)
     }
     case KW_switch: {
         uint32_t cnd = 0, body = 0, open = 0;
-        AstQualifiedType et = 0;
         AstQualifiedType saved = c->switch_ty;
 
         next(c);
@@ -1495,7 +1450,7 @@ uint32_t statement_parse(Context *c)
             token_expect_left_paren_fail(c, "switch");
         next(c);
         cnd = expr(c);
-        et = node_at(c, cnd)->ty;
+        AstQualifiedType et = node_at(c, cnd)->ty;
         while (node_at(c, cnd)->op == AstNodeCast && node_at(c, cnd)->a &&
                !c->span[cnd].e &&
                type_kind(c, node_at(c, node_at(c, cnd)->a)->ty) == AstTypeEnum)
@@ -1574,12 +1529,8 @@ uint32_t statement_parse(Context *c)
     case KW_return: {
         static constexpr const char *const return_group[] = {"return-type"};
         uint32_t e = 0;
-        AstQualifiedType rt = 0;
-        if (c->fn) {
-            rt = type_at(c, c->syms[c->fn].ty)->base;
-        } else {
-            rt = type_basic(AstTypeInt);
-        }
+        AstQualifiedType rt = c->fn ? type_at(c, c->syms[c->fn].ty)->base
+                                    : type_basic(AstTypeInt);
 
         uint32_t musttail = c->musttail_loc;
 
@@ -1654,13 +1605,12 @@ uint32_t statement_parse(Context *c)
     case KW_goto:
         next(c);
         if (token_is(c, lex::LexTokenStar)) {
-            uint32_t e = 0;
 
             report_extension(at_token(c, "*"), "gnu-label-as-value",
                              warning_group_gnu, tok(c)->loc,
                              "use of GNU indirect-goto extension");
             next(c);
-            e = conversion_decay(c, expr(c));
+            uint32_t e = conversion_decay(c, expr(c));
 
             token_expect_semicolon(c, "after goto statement");
             return statement_new(c, AstNodeGotoIndirect, loc, e, 0, 0);
@@ -1702,7 +1652,7 @@ uint32_t statement_parse(Context *c)
         !token_keyword(token_peek(c, 1)) && !symbol_lookup(c, tok(c)->id)) {
         /* "foo_t x;" with foo_t unknown: clang reports the identifier and skips the statement */
         undeclared_report(c, "use of undeclared identifier", tok(c)->id,
-                          tok(c)->loc, false, 0, nullptr);
+                          tok(c)->loc, false, 0, {});
         while (!token_is(c, lex::LexTokenSemicolon) &&
                !token_is(c, lex::LexTokenRightBrace) &&
                !token_is(c, lex::LexTokenEof))

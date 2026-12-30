@@ -27,22 +27,12 @@ void recovery_jump(Context *c)
 /* clang's "expected ')'" with "to match this '('" at open */
 void recovery_expect_match_fail(Context *c, int kind, uint32_t open)
 {
-    const char *cl = nullptr;
-    if (kind == lex::LexTokenRightParen) {
-        cl = ")";
-    } else if (kind == lex::LexTokenRightSquare) {
-        cl = "]";
-    } else {
-        cl = "}";
-    }
-    const char *op = nullptr;
-    if (kind == lex::LexTokenRightParen) {
-        op = "(";
-    } else if (kind == lex::LexTokenRightSquare) {
-        op = "[";
-    } else {
-        op = "{";
-    }
+    const char *cl = kind == lex::LexTokenRightParen    ? ")"
+                     : kind == lex::LexTokenRightSquare ? "]"
+                                                        : "}";
+    const char *op = kind == lex::LexTokenRightParen    ? "("
+                     : kind == lex::LexTokenRightSquare ? "["
+                                                        : "{";
 
     if (c->miss_loc !=
         tok(c)->loc) { /* nested ones missing at the same token: once */
@@ -92,11 +82,10 @@ void report_delayed_bug(Context *c, uint32_t loc, const char *what)
 /* at the end of the TU: a delayed bug with no error reported is vcc's bug */
 void report_delayed_bug_check(Context *c)
 {
-    diag::Record *d = nullptr;
 
     if (!c->dbug || c->errors || pp::error_count(c->p))
         return;
-    d = diag::record_begin(
+    diag::Record *d = diag::record_begin(
         pp::diagnostics(c->p), diag::LevelError, c->dbug_loc,
         "internal error: %s (vcc stopped short here, expecting an error)",
         c->dbug);
@@ -238,12 +227,11 @@ void recovery_restore(Context *c, RecoveryPoint *r, int mode)
     c->in_tyname = r->in_tyname;
     c->in_extension = r->in_extension;
     c->fp_state = r->fp_state, c->open_tags = r->open_tags;
-    int open = 0;
-    if (token_is(c, lex::LexTokenSemicolon)) {
-        open = 0;
-    } else {
-        open = c->ibr - r->ibr;
-    } /* initializer braces left open, unless a ';' ends them */
+    int open =
+        token_is(c, lex::LexTokenSemicolon)
+            ? 0
+            : c->ibr -
+                  r->ibr; /* initializer braces left open, unless a ';' ends them */
 
     c->ibr = r->ibr;
     c->switch_cases = r->switch_cases, c->switch_ty = r->switch_ty;

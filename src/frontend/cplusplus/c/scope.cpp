@@ -50,14 +50,10 @@ static inline VALWAYS_INLINE void scope_pop(Context *c, bool chk)
         Sym *y = &c->syms[s];
 
         /* (bind allocated the page) */
-        uint32_t **selected = nullptr;
-        if (y->kind == CcSymbolNamespaceTag) {
-            selected = c->tdir;
-        } else {
-            selected = c->odir;
-        }
-        selected[y->name >> CC_DIRECTORY_BITS]
-                [y->name & (CC_DIRECTORY_PAGE - 1)] = y->shadow;
+        (y->kind == CcSymbolNamespaceTag
+             ? c->tdir
+             : c->odir)[y->name >> CC_DIRECTORY_BITS]
+                       [y->name & (CC_DIRECTORY_PAGE - 1)] = y->shadow;
     }
     c->depth--;
 }
@@ -100,17 +96,11 @@ uint32_t symbol_new(Context *c, int kind, uint32_t name, AstQualifiedType ty,
 void symbol_bind(Context *c, uint32_t s)
 {
     Sym *y = &c->syms[s];
-    uint32_t *slot = nullptr;
 
     if (!y->name)
         return;
-    uint32_t **selected = nullptr;
-    if (y->kind == CcSymbolNamespaceTag) {
-        selected = c->tdir;
-    } else {
-        selected = c->odir;
-    }
-    slot = scope_slot(c, selected, y->name);
+    uint32_t *slot = scope_slot(
+        c, y->kind == CcSymbolNamespaceTag ? c->tdir : c->odir, y->name);
     y->shadow = *slot;
     y->depth = c->depth;
     *slot = s;
@@ -159,7 +149,6 @@ uint32_t tag_lookup(Context *c, uint32_t id)
  */
 VNOINLINE VCOLD bool ms_valist_typedef(Context *c, uint32_t id)
 {
-    uint32_t s = 0;
 
     if (c->o->target != pp::PpLinuxX8664 ||
         memcmp(port::intern_ents[id].s, "__builtin_ms_va_list", 20))
@@ -167,8 +156,8 @@ VNOINLINE VCOLD bool ms_valist_typedef(Context *c, uint32_t id)
     if (c->dr_on) [[unlikely]]
         replay_pragma_log(
             c, 2); /* (a declaration-cache region does not replay this) */
-    s = symbol_new(c, AstSymbolTypedef, id,
-                   type_pointer(c, type_basic(AstTypeChar)), 0);
+    uint32_t s = symbol_new(c, AstSymbolTypedef, id,
+                            type_pointer(c, type_basic(AstTypeChar)), 0);
     symbol_bind(c, s);
     return true;
 }

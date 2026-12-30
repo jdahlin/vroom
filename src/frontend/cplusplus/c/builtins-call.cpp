@@ -45,12 +45,11 @@ uint32_t builtin_arguments_parse(Context *c, IdList *args)
 /* t without qualifiers, down through array element types (clang's unqualified array type) */
 static AstQualifiedType type_unqualified_array(Context *c, AstQualifiedType t)
 {
-    const Ctype *x = nullptr;
 
     t = ast_type_unqualified(t);
     if (!type_is_array(c, t))
         return t;
-    x = type_at(c, t);
+    const Ctype *x = type_at(c, t);
     if (x->flags & AstTypeFlagVla)
         return t;
     {
@@ -119,19 +118,15 @@ uint32_t builtin_node_new(Context *c, int id, AstQualifiedType ty, uint32_t loc,
 
 uint32_t builtin_offsetof_build(Context *c, uint32_t loc)
 {
-    AstQualifiedType t = 0;
-    uint32_t res = 0;
     I128 off = 0;
     uint32_t dyn = 0; /* non-constant part (node), 0 if none */
 
     token_expect(c, lex::LexTokenLeftParen, "'('");
-    t = type_name_parse(c);
+    AstQualifiedType t = type_name_parse(c);
     token_expect(c, lex::LexTokenComma, "','");
     for (bool first = true;; first = false) {
         if (first || token_accept(c, lex::LexTokenPeriod)) {
             std::array<uint32_t, CC_MEMBER_FIND_DEPTH_MAX> path;
-            uint32_t ti = 0;
-            int d = 0;
 
             if (!token_is(c, lex::LexTokenIdentifier))
                 report_fatal(c, tok(c)->loc, "expected identifier");
@@ -143,8 +138,8 @@ uint32_t builtin_offsetof_build(Context *c, uint32_t loc)
                 next(c);
                 break;
             }
-            ti = type_at(c, t)->aux;
-            d = member_find(c, ti, tok(c)->id, path.data(), 0);
+            uint32_t ti = type_at(c, t)->aux;
+            int d = member_find(c, ti, tok(c)->id, path.data(), 0);
             if (d < 0) {
                 report_error(c, tok(c)->loc, "no member named '%.*s' in '%s'",
                              identifier_length(tok(c)->id),
@@ -195,7 +190,7 @@ uint32_t builtin_offsetof_build(Context *c, uint32_t loc)
         }
     }
     token_expect_here(c, lex::LexTokenRightParen, "')'");
-    res = node_integer_new(c, off, c->t_size, loc);
+    uint32_t res = node_integer_new(c, off, c->t_size, loc);
     if (dyn)
         res = node_binary_new(c, lex::LexTokenPlus, c->t_size, res, dyn, loc);
     return res;
@@ -361,20 +356,18 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
         return builtin_offsetof_build(c, loc);
     case CcBuiltinVaArg: {
         uint32_t ap = 0, n = 0, first_bound = 0;
-        AstQualifiedType t = 0;
 
         token_expect(c, lex::LexTokenLeftParen, "'('");
         ap = assignment_parse(c);
         token_expect(c, lex::LexTokenComma, "','");
         first_bound = c->nnode;
-        t = type_name_parse(c);
+        AstQualifiedType t = type_name_parse(c);
         token_expect_here(c, lex::LexTokenRightParen, "')'");
         n = node_new(c, AstNodeVaArg, t, loc);
         node_at(c, n)->a = ap;
         return vla_bounds_capture(c, t, first_bound, n, loc);
     }
     case CcBuiltinConstantP: {
-        uint32_t n = 0;
 
         c->unevaluated++, c->bcp++; /* (clang: what it names is used) */
         builtin_arguments_parse(c, &args);
@@ -383,7 +376,8 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             builtin_arity_check(c, loc, 1, &args);
         for (auto &arg : args)
             arg = conversion_decay(c, arg);
-        n = builtin_node_new(c, b->id, type_basic(AstTypeInt), loc, &args);
+        uint32_t n =
+            builtin_node_new(c, b->id, type_basic(AstTypeInt), loc, &args);
         return n;
     }
     case CcBuiltinAtomicLoadN:
@@ -456,14 +450,13 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
     case CcBuiltinCimag: {
         AstQualifiedType ct =
             type_complex(c, builtin_signature_type(c, b->sig[0]));
-        uint32_t a = 0;
 
         builtin_arguments_parse(c, &args);
         if (args.size() != 1) {
             builtin_arity_check(c, loc, 1, &args);
             return node_integer_new(c, 0, type_basic(AstTypeInt), loc);
         }
-        a = conversion_apply(c, node_rvalue(c, args[0]), ct);
+        uint32_t a = conversion_apply(c, node_rvalue(c, args[0]), ct);
         if (b->id == CcBuiltinConj)
             return complex_unary(c, lex::LexTokenTilde, a, loc);
         return node_rvalue(c, complex_part(c, a, b->id == CcBuiltinCimag));
@@ -473,14 +466,9 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
     case CcBuiltinPopcountg:
         return builtin_bit_count_generic(c, b->id, loc);
     case CcBuiltinCountedByRef: {
-        uint32_t m = 0;
 
         builtin_arguments_parse(c, &args);
-        if (!args.empty()) {
-            m = args[0];
-        } else {
-            m = 0;
-        }
+        uint32_t m = !args.empty() ? args[0] : 0;
         if (m && node_at(c, m)->op == AstNodeMember &&
             node_member_field(c, node_at(c, m))->counted_by) {
             uint32_t cnt =
@@ -553,12 +541,8 @@ uint32_t builtin_call_build(Context *c, const Builtin *b, uint32_t loc)
             }
             if (args.size() != 2)
                 return node_error_new(c, loc);
-            int op = 0;
-            if (b->id == CcBuiltinArmFp16Add) {
-                op = lex::LexTokenPlus;
-            } else {
-                op = lex::LexTokenMinus;
-            }
+            int op = b->id == CcBuiltinArmFp16Add ? lex::LexTokenPlus
+                                                  : lex::LexTokenMinus;
             return node_binary_new(c, op, rt, args[0], args[1], loc);
         }
         if (b->id == CcBuiltinCpuSupports || b->id == CcBuiltinCpuIs ||

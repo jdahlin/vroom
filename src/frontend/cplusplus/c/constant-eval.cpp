@@ -631,14 +631,13 @@ static bool constexpr_value(Context *c, uint32_t n, Value *v)
    extension elsewhere, but cannot make a constexpr definition valid. */
 bool constexpr_initializer_is_ok(Context *c, uint32_t n)
 {
-    const Node *x = nullptr;
     Value v{};
     ConstexprObject obj{};
     bool ice = true;
 
     if (!n)
         return true;
-    x = node_at(c, n);
+    const Node *x = node_at(c, n);
     if (node_is_error(c, n))
         return true;
     if (bit_cast_vector_is_constant(c, n))
@@ -657,12 +656,7 @@ bool constexpr_initializer_is_ok(Context *c, uint32_t n)
         for (uint32_t i = 0; i < x->c; i++) {
             if (x->aux == 2 && i != x->a)
                 continue;
-            uint32_t selected = 0;
-            if (x->aux == 1) {
-                selected = 3 * i + 2;
-            } else {
-                selected = i;
-            }
+            uint32_t selected = x->aux == 1 ? 3 * i + 2 : i;
             if (!constexpr_initializer_is_ok(c, a[selected]))
                 return false;
         }
@@ -819,12 +813,9 @@ void constexpr_conversion_check(Context *c, uint32_t n, AstQualifiedType to)
             type_kind(c, from) != type_kind(c, to))
             exact = false;
         if (a.kind == CcValueInteger) {
-            U128 magnitude = 0;
-            if (type_is_signed(c, from) && a.i < 0) {
-                magnitude = static_cast<U128>(0) - static_cast<U128>(a.i);
-            } else {
-                magnitude = static_cast<U128>(a.i);
-            }
+            U128 magnitude = type_is_signed(c, from) && a.i < 0
+                                 ? static_cast<U128>(0) - static_cast<U128>(a.i)
+                                 : static_cast<U128>(a.i);
             unsigned bits = 128u - static_cast<unsigned>(
                                        count_leading_zeros_128(magnitude, 128));
             unsigned precision =
@@ -889,9 +880,9 @@ static bool library_call_fold(Context *c, const Node *x, Value *v)
     const uint32_t *arg = &c->lists[x->b];
     uint32_t f = x->a;
     std::array<char, 64> spelling;
-    const VfoldRow *row = nullptr;
+    const VfoldRow *row = {};
     Value a{};
-    const char *nm = nullptr;
+    const char *nm = {};
     int l = 0;
 
     while (node_at(c, f)->op == AstNodeCast ||
@@ -922,11 +913,10 @@ static bool library_call_fold(Context *c, const Node *x, Value *v)
         return false;
     switch (row->op) {
     case VfoldStrlen: {
-        uint32_t s = 0;
 
         if (x->c != 1)
             return false;
-        s = arg[0];
+        uint32_t s = arg[0];
         while (node_at(c, s)->op == AstNodeCast)
             s = node_at(c, s)->a;
         if (node_at(c, s)->op != AstNodeString ||
@@ -940,7 +930,7 @@ static bool library_call_fold(Context *c, const Node *x, Value *v)
     case VfoldStrcmp:
     case VfoldStrncmp:
     case VfoldMemcmp: {
-        const unsigned char *p = nullptr, *q = nullptr;
+        const unsigned char *p = {}, *q = {};
         uint32_t np = 0, nq = 0;
         U128 limit = ~static_cast<U128>(0);
         bool ice = true;
@@ -1315,12 +1305,7 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
                   b.kind == CcValueAddress))) {
                 const Value *pv = a.kind == CcValueAddress ? &a : &b,
                             *iv = a.kind == CcValueAddress ? &b : &a;
-                I128 d = 0;
-                if (op == lex::LexTokenMinus) {
-                    d = -iv->i;
-                } else {
-                    d = iv->i;
-                }
+                I128 d = op == lex::LexTokenMinus ? -iv->i : iv->i;
 
                 *v = *pv;
                 v->ice = false;
@@ -1388,19 +1373,15 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
     }
     case AstNodeLogicalAnd:
     case AstNodeLogicalOr: {
-        bool t = false;
 
         if (!constant_eval(c, x->a, &a))
             return false;
         if (value_is_weak(c, &a))
             return false;
-        if (a.kind == CcValueInteger) {
-            t = a.i != 0;
-        } else if (a.kind == CcValueFloat || a.kind == CcValueBitint) {
-            t = value_is_nonzero(c, &a);
-        } else {
-            t = true;
-        }
+        bool t = a.kind == CcValueInteger ? a.i != 0
+                 : a.kind == CcValueFloat || a.kind == CcValueBitint
+                     ? value_is_nonzero(c, &a)
+                     : true;
         v->kind = CcValueInteger;
         if (a.kind == CcValueAddress)
             a.ice = false;
@@ -1447,12 +1428,7 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
             v->ice = v->ice && ice;
             return true;
         }
-        uint32_t selected = 0;
-        if (t) {
-            selected = x->b;
-        } else {
-            selected = x->c;
-        }
+        uint32_t selected = t ? x->b : x->c;
         if (!constant_eval(c, selected, v))
             return false;
         v->ice = v->ice && ice;
@@ -1477,24 +1453,17 @@ bool constant_eval(Context *c, uint32_t n, Value *v)
             (constexpr_value(c, n, v) || bit_cast_value(c, n, v)))
             return true;
         /* "abc"[1], *"abc": an element of a string literal folds (clang) */
-        const Cstr *st = nullptr;
-        size_t sz = 0;
-        if (type_is_integer(c, x->ty)) {
-            sz = type_size(c, x->ty);
-        } else {
-            sz = 0;
-        }
-        int64_t e = 0;
+        size_t sz = type_is_integer(c, x->ty) ? type_size(c, x->ty) : 0;
 
         if (!sz || !constant_eval_address(c, n, &a) ||
             a.kind != CcValueAddress || !a.str || a.sym || a.label ||
             a.sublabel)
             return false;
-        st = &c->strs[a.str - 1];
+        const Cstr *st = &c->strs[a.str - 1];
         if (sz != st->esz || a.i < 0 || a.i % static_cast<I128>(sz) ||
             a.i / static_cast<I128>(sz) >= st->n)
             return false;
-        e = 0;
+        int64_t e = 0;
         for (size_t k = 0; k < sz; k++) /* little endian */
             e |= static_cast<int64_t>(
                      static_cast<uint8_t>(st->s[static_cast<size_t>(a.i) + k]))

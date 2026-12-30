@@ -33,15 +33,9 @@ void builtin_arity_check(Context *c, uint32_t loc, unsigned want,
                  1])) /* the ')' was missing (cc_builtin_arguments_parse): said */
         return;
 
-    const char *selected = nullptr;
-    if (have < want) {
-        selected = "few";
-    } else {
-        selected = "many";
-    }
     report(c, "error", c->previous.loc, common::vspan(&r, 1), {},
-           "too %s arguments to function call, expected %u, have %u", selected,
-           want, have);
+           "too %s arguments to function call, expected %u, have %u",
+           have < want ? "few" : "many", want, have);
 }
 
 /* The table's hand-written rows; builtin_table_make puts the generated
@@ -1465,7 +1459,7 @@ static constexpr auto builtin_rows_after_integer = std::to_array<Builtin>(
       .id = CcBuiltinLibrary,
       .flags = 0,
       .sig = "iiSV"},
-     {.name = nullptr, .id = 0, .flags = 0, .sig = nullptr}});
+     {.name = {}, .id = 0, .flags = 0, .sig = {}}});
 
 /* how many of frontend/stdc-builtins.h's rows the C front end has */
 static constexpr uint32_t builtin_stdc_count()
@@ -1614,7 +1608,7 @@ const char *builtin_library_signature(const char *name, int *clang_enc)
     size_t n = strlen(name);
 
     if (n + 11 > sizeof b)
-        return nullptr;
+        return {};
     memcpy(b.data(), "__builtin_", 10);
     memcpy(b.data() + 10, name, n + 1);
     for (uint32_t i = 0; builtin_table[i].name; i++)
@@ -1785,7 +1779,7 @@ const Builtin *builtin_stencil_named(const char *name)
          b->id == CcBuiltinX86Stencil; b++)
         if (!strcmp(b->name, name))
             return b;
-    return nullptr;
+    return {};
 }
 
 /* __has_builtin for the names the front end implements (the pp asks through pp_builtin_known) */
@@ -1835,12 +1829,11 @@ void builtin_table_init()
             continue;
         }
         size_t l = strlen(builtin_table[i].name);
-        uint32_t id = 0;
 
         /* (interning reads 16 bytes past the name) */
         s.assign(l + 17, 0);
         memcpy(s.data(), builtin_table[i].name, l);
-        id = port::intern_copy(s.data(), l);
+        uint32_t id = port::intern_copy(s.data(), l);
         if (!builtin_directory[id >> CC_DIRECTORY_BITS]) {
             auto *pg =
                 static_cast<uint32_t *>(common::HeapAllocator::allocate_zeroed(
@@ -1862,7 +1855,7 @@ static const Builtin *builtin_stencil_search(uint32_t id)
     auto length = static_cast<size_t>(identifier_length(id));
 
     if (length <= 15 || memcmp(name, "__builtin_ia32_", 15))
-        return nullptr;
+        return {};
     uint32_t low = 0, high = stencil_sorted;
     while (low < high) {
         uint32_t middle = low + (high - low) / 2;
@@ -1879,18 +1872,13 @@ static const Builtin *builtin_stencil_search(uint32_t id)
         else
             low = middle + 1;
     }
-    return nullptr;
+    return {};
 }
 
 const Builtin *builtin_lookup(uint32_t id)
 {
     uint32_t *pg = builtin_directory[id >> CC_DIRECTORY_BITS];
-    uint32_t i = 0;
-    if (pg) {
-        i = pg[id & (CC_DIRECTORY_PAGE - 1)];
-    } else {
-        i = 0;
-    }
+    uint32_t i = pg ? pg[id & (CC_DIRECTORY_PAGE - 1)] : 0;
 
     if (i)
         return &builtin_table[i - 1];

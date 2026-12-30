@@ -35,12 +35,7 @@ void unused_variables_report(Context *c, uint32_t m)
 
     for (uint32_t i = m; i < c->nsstack; i++) {
         Sym *y = &c->syms[c->sstack[i]];
-        const Attrs *a = nullptr;
-        if (y->attrs) {
-            a = &c->attr[y->attrs];
-        } else {
-            a = nullptr;
-        }
+        const Attrs *a = symbol_attributes(c, y);
         diag::Span r{};
 
         if (y->kind != AstSymbolVariable || !y->name ||
@@ -116,12 +111,7 @@ void unused_statics_report(Context *c)
             continue;
         for (uint32_t s = i; s; s = c->syms[s].next) {
             const Sym *z = &c->syms[s];
-            const Attrs *a = nullptr;
-            if (z->attrs) {
-                a = &c->attr[z->attrs];
-            } else {
-                a = nullptr;
-            }
+            const Attrs *a = symbol_attributes(c, z);
 
             ref |= (z->flags & AstSymbolFlagReferenced) != 0;
             used |=
@@ -195,12 +185,7 @@ void unused_typedefs_report(Context *c)
         return;
     for (uint32_t i = 1; i < c->nsym; i++) {
         const Sym *y = &c->syms[i];
-        const Attrs *a = nullptr;
-        if (y->attrs) {
-            a = &c->attr[y->attrs];
-        } else {
-            a = nullptr;
-        }
+        const Attrs *a = symbol_attributes(c, y);
 
         if (y->kind != AstSymbolTypedef || !y->depth || !y->name ||
             (y->flags & AstSymbolFlagReferenced) ||

@@ -85,13 +85,7 @@ static bool builtin_object_size_lvalue_bound(Context *c, uint32_t n,
     switch (x->op) {
     case AstNodeVariable:
     case AstNodeCompoundLiteral: {
-        uint32_t selected = 0;
-        if (x->op == AstNodeVariable) {
-            selected = x->a;
-        } else {
-            selected = x->b;
-        }
-        const Sym *s = &c->syms[selected];
+        const Sym *s = &c->syms[x->op == AstNodeVariable ? x->a : x->b];
         if (s->kind != AstSymbolVariable ||
             (type_is_array(c, s->ty) &&
              ((type_at(c, s->ty)->flags & AstTypeFlagVla) ||
@@ -197,12 +191,7 @@ bool builtin_object_size_pointer_bound(Context *c, uint32_t n, ObjectBound *b,
         else
             return false;
         const Ctype *ft = type_at(c, s->ty);
-        uint32_t nargs = 0;
-        if (multiply || ai) {
-            nargs = 2;
-        } else {
-            nargs = 1;
-        }
+        uint32_t nargs = multiply || ai ? 2 : 1;
         if (ft->kind != AstTypeFunction ||
             (ft->flags & (AstTypeFlagNoPrototype | AstTypeFlagVariadic)) ||
             ft->n != nargs || x->c != nargs || !type_is_pointer(c, ft->base) ||
@@ -278,12 +267,7 @@ bool builtin_object_size(Unit *unit, uint32_t pointer, unsigned mode,
     ObjectBound b{};
     if (mode > 3 || !builtin_object_size_pointer_bound(c, pointer, &b, 0, mode))
         return false;
-    I128 end = 0;
-    if ((mode & 1) && (b.whole < 0 || b.sub < b.whole)) {
-        end = b.sub;
-    } else {
-        end = b.whole;
-    }
+    I128 end = (mode & 1) && (b.whole < 0 || b.sub < b.whole) ? b.sub : b.whole;
     if (end < 0)
         return false;
     if (b.offset < 0 || b.offset > end) {

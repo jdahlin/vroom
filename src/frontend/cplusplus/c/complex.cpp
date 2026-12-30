@@ -24,12 +24,11 @@ AstQualifiedType complex_element_type(Context *c, AstQualifiedType t)
 
 AstQualifiedType type_complex(Context *c, AstQualifiedType et)
 {
-    int k = 0;
 
     et = ast_type_unqualified(canon(c, et));
     if (type_kind(c, et) == AstTypeEnum)
         et = ast_type_unqualified(type_at(c, et)->base);
-    k = type_kind(c, et);
+    int k = type_kind(c, et);
     if (!c->cplx[k]) {
         uint32_t ti = tag_new(c, AstTypeStruct, 0, 0);
         Tag *r = &c->types.tags[ti];
@@ -40,7 +39,7 @@ AstQualifiedType type_complex(Context *c, AstQualifiedType et)
         r->f[0].ty = r->f[1].ty = type_basic(k);
         r->f[1].off = 8 * type_size(c, type_basic(k));
         r->flags |= AstRecordFlagComplete | AstRecordFlagComplex;
-        layout_record(c, r, nullptr, nullptr);
+        layout_record(c, r);
         c->cplx[k] = r->ty;
     }
     return ast_qualified_type(c->cplx[k], 0);
@@ -57,7 +56,6 @@ uint32_t complex_node_new(Context *c, AstQualifiedType t, uint32_t re,
 uint32_t complex_part(Context *c, uint32_t n, int k)
 {
     AstQualifiedType t = node_at(c, n)->ty;
-    uint32_t m = 0;
 
     if (node_at(c, n)->op == AstNodeComplex) {
         if (k) {
@@ -65,7 +63,7 @@ uint32_t complex_part(Context *c, uint32_t n, int k)
         }
         return node_at(c, n)->a;
     }
-    m = node_new(
+    uint32_t m = node_new(
         c, AstNodeMember,
         type_qualify(c, complex_element_type(c, t), ast_type_qualifiers(t)),
         node_at(c, n)->loc);
@@ -195,11 +193,9 @@ static uint32_t complex_constant(Context *c, int op, AstQualifiedType ct,
     common::ComplexArithmetic in_format(constant_float_format(c, et));
     const common::ComplexArithmetic::Value a{.real = q[0], .imag = q[1]};
     const common::ComplexArithmetic::Value b{.real = q[2], .imag = q[3]};
-    common::ComplexArithmetic::Value made{};
-    if (op == lex::LexTokenSlash)
-        made = in_format.quotient(a, b);
-    else
-        made = in_format.product(a, b);
+    common::ComplexArithmetic::Value made = op == lex::LexTokenSlash
+                                                ? in_format.quotient(a, b)
+                                                : in_format.product(a, b);
     if (type_is_float128(c, et))
         return complex_node_new(c, ct, node_float128_new(c, made.real, et, loc),
                                 node_float128_new(c, made.imag, et, loc), loc);
@@ -449,12 +445,8 @@ uint32_t complex_binary(Context *c, int op, uint32_t l, uint32_t r,
         }
         break;
     default: { /* == != */
-        int lop = 0;
-        if (op == lex::LexTokenEqualEqual) {
-            lop = AstNodeLogicalAnd;
-        } else {
-            lop = AstNodeLogicalOr;
-        }
+        int lop = op == lex::LexTokenEqualEqual ? AstNodeLogicalAnd
+                                                : AstNodeLogicalOr;
         uint32_t z = lowering_zero(c, et, loc);
 
         x = node_binary_new(c, op, type_basic(AstTypeInt), a, cr, loc);
@@ -558,16 +550,11 @@ static uint32_t complex_atomic_increment(Context *c, uint32_t n, int op,
                                         statement_new(c, AstNodeExpression, loc,
                                                       update, 0, 0),
                                         0));
-    int selected = 0;
-    if (post) {
-        selected = 0;
-    } else {
-        selected = 1;
-    }
     id_list_append(
-        &body, statement_new(
-                   c, AstNodeExpression, loc,
-                   node_rvalue(c, vars[static_cast<size_t>(selected)]), 0, 0));
+        &body,
+        statement_new(c, AstNodeExpression, loc,
+                      node_rvalue(c, vars[static_cast<size_t>(post ? 0 : 1)]),
+                      0, 0));
     uint32_t block = statement_new(c, AstNodeBlock, loc, 0,
                                    id_list_freeze(c, &body), body.size());
     uint32_t out = node_new(c, AstNodeStatementExpression, t, loc);
@@ -595,13 +582,9 @@ uint32_t complex_increment(Context *c, uint32_t n, int op, uint32_t loc)
     }
     if (type_at(c, node_at(c, n)->ty)->flags & AstTypeFlagAtomic) {
         if (atomic_wide_type_is_wide(c, node_at(c, n)->ty)) {
-            int selected = 0;
-            if (inc) {
-                selected = lex::LexTokenPlus;
-            } else {
-                selected = lex::LexTokenMinus;
-            }
-            return atomic_wide_assignment_build(c, n, 0, selected, post, loc);
+            return atomic_wide_assignment_build(
+                c, n, 0, inc ? lex::LexTokenPlus : lex::LexTokenMinus, post,
+                loc);
         }
         if (type_size(c, t) <= 8)
             return complex_atomic_increment(c, n, op, loc);
@@ -640,13 +623,10 @@ uint32_t complex_increment(Context *c, uint32_t n, int op, uint32_t loc)
         node_new_operands(c, AstNodeAssign, et, loc, desired, value);
     value = node_rvalue(c, desired);
     put = assignment_build(c, 0, complex_part(c, n, 0), value, loc);
-    uint32_t result = 0;
-    if (post) {
-        result = node_rvalue(c, tmp);
-    } else {
-        result = complex_node_new(c, t, value,
-                                  node_rvalue(c, complex_part(c, tmp, 1)), loc);
-    }
+    uint32_t result =
+        post ? node_rvalue(c, tmp)
+             : complex_node_new(c, t, value,
+                                node_rvalue(c, complex_part(c, tmp, 1)), loc);
     uint32_t out = lowering_sequence(
         c, pre,
         lowering_sequence(

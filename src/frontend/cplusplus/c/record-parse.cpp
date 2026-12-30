@@ -40,12 +40,7 @@ static VNOINLINE VCOLD void record_member_semicolon_expect(Context *c)
                           static_cast<uint8_t>(token_semicolon_approximate(c))};
     bool end = token_is(c, lex::LexTokenRightBrace);
 
-    const char *what = nullptr;
-    if (end) {
-        what = "warning";
-    } else {
-        what = "error";
-    }
+    const char *what = end ? "warning" : "error";
     report(c, what, e, {}, common::vspan(&fx, 1),
            "expected ';' at end of declaration list");
     if (!end)
@@ -56,8 +51,6 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
 {
     RecordScratch *x = &record_scratch_thread;
     uint32_t base = x->n, nf = 0;
-    Field *fs = nullptr;
-    Tag *r = nullptr;
     Attrs post = {};
 
     /* A member's declaration specifiers can recursively define another record
@@ -172,11 +165,10 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
                 uint64_t bits = type_kind(c, t) == AstTypeBool
                                     ? 1
                                     : type_integer_bits(c, t);
-                diag::Span wr{};
 
                 constant_expression_parse(c, &w, &wn);
-                wr = wn ? node_range(c, wn)
-                        : VCC_LITERAL(diag::Span, d.loc, d.loc);
+                diag::Span wr = wn ? node_range(c, wn)
+                                   : VCC_LITERAL(diag::Span, d.loc, d.loc);
                 if (!type_complete(c, t))
                     ; /* clang: only "field has incomplete type", below */
                 else if (!type_is_integer(c, t))
@@ -286,10 +278,10 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
     next(c);
     c->in_struct--;
     attribute_list_parse(c, &post);
-    r = &c->types.tags[ti];
+    Tag *r = &c->types.tags[ti];
     r->f = static_cast<Field *>(heap_allocate(c, (nf + 1) * sizeof(Field)));
     std::ranges::copy(x->fs.begin() + base, x->fs.begin() + base + nf, r->f);
-    fs = r->f;
+    Field *fs = r->f;
     r->nfield = nf;
     tag_deprecate(c, ti, &post);
     r = &c->types.tags[ti];
@@ -421,7 +413,7 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
         attribute_list_parse(c, &ea);
         bool explicit_value = token_accept(c, lex::LexTokenEqual);
         if (explicit_value)
-            constant_expression_parse(c, &v, nullptr);
+            constant_expression_parse(c, &v);
         else
             v++;
         if (fixed) {
@@ -430,18 +422,10 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
                     ? 1
                     : static_cast<unsigned>(type_size(c, fixed)) * 8;
             bool sign = type_is_signed(c, fixed);
-            I128 lo = 0;
-            if (sign && bits < 128) {
-                lo = -(static_cast<I128>(1) << (bits - 1));
-            } else {
-                lo = 0;
-            }
-            U128 hi = 0;
-            if (bits == 128) {
-                hi = ~static_cast<U128>(0) >> sign;
-            } else {
-                hi = (static_cast<U128>(1) << (bits - sign)) - 1;
-            }
+            I128 lo =
+                sign && bits < 128 ? -(static_cast<I128>(1) << (bits - 1)) : 0;
+            U128 hi = bits == 128 ? ~static_cast<U128>(0) >> sign
+                                  : (static_cast<U128>(1) << (bits - sign)) - 1;
 
             if (bits < 128 &&
                 (v < lo || (v >= 0 && static_cast<U128>(v) > hi))) {

@@ -68,24 +68,12 @@ static bool library_signature_type(Context *c, const char **p,
         t = type_basic(AstTypeBool);
         break;
     case 'c': {
-        int selected = 0;
-        if (uns) {
-            selected = AstTypeUnsignedChar;
-        } else if (sgn) {
-            selected = AstTypeSignedChar;
-        } else {
-            selected = AstTypeChar;
-        }
-        t = type_basic(selected);
+        t = type_basic(uns   ? AstTypeUnsignedChar
+                       : sgn ? AstTypeSignedChar
+                             : AstTypeChar);
     } break;
     case 's': {
-        int selected_2 = 0;
-        if (uns) {
-            selected_2 = AstTypeUnsignedShort;
-        } else {
-            selected_2 = AstTypeShort;
-        }
-        t = type_basic(selected_2);
+        t = type_basic(uns ? AstTypeUnsignedShort : AstTypeShort);
     } break;
     case 'i': {
         int selected_3 = 0;
@@ -123,13 +111,7 @@ static bool library_signature_type(Context *c, const char **p,
         if (lng > 1)
             return false; /* __float128 */
         {
-            int selected_4 = 0;
-            if (lng) {
-                selected_4 = AstTypeLongDouble;
-            } else {
-                selected_4 = AstTypeDouble;
-            }
-            t = type_basic(selected_4);
+            t = type_basic(lng ? AstTypeLongDouble : AstTypeDouble);
             lng = 0;
             break;
         }
@@ -217,7 +199,7 @@ static const struct LibraryBuiltinEntry *library_builtin_find(const char *n,
     size_t lo = 0, hi = std::size(library_builtins);
 
     if (nl < 11 || memcmp(n, "__builtin_", 10))
-        return nullptr;
+        return {};
     while (lo < hi) {
         size_t m = (lo + hi) / 2;
         int r = strncmp(library_builtins[m].name, n, nl);
@@ -231,7 +213,7 @@ static const struct LibraryBuiltinEntry *library_builtin_find(const char *n,
         else
             hi = m;
     }
-    return nullptr;
+    return {};
 }
 
 /* The generated table gives disable flags stable indices within this binary.
@@ -244,7 +226,7 @@ static const struct LibraryBuiltinEntry *library_disabled_find(const char *name,
 {
     std::array<char, 128> full;
     if (len + 11 > sizeof full)
-        return nullptr;
+        return {};
     memcpy(full.data(), "__builtin_", 10);
     memcpy(full.data() + 10, name, len);
     full[len + 10] = 0;
@@ -283,7 +265,7 @@ bool builtin_is_enabled(const Options *o, const char *name, size_t length)
 /* __has_builtin: a library builtin vcc declares (the table holds only the readable ones) */
 bool library_builtin_is_known(const char *n)
 {
-    return library_builtin_find(n, strlen(n)) != nullptr;
+    return !!library_builtin_find(n, strlen(n));
 }
 
 const char *library_builtin_signature(const char *n)
@@ -293,7 +275,7 @@ const char *library_builtin_signature(const char *n)
     if (b) {
         return b->sig;
     }
-    return nullptr;
+    return {};
 }
 
 /* the symbol of the library builtin n (with its __builtin_ prefix), NULL if the
@@ -303,7 +285,7 @@ const char *library_builtin_symbol(const char *n, size_t length)
     const struct LibraryBuiltinEntry *b = library_builtin_find(n, length);
 
     if (!b)
-        return nullptr;
+        return {};
     /* the integer-power builtins name compiler-runtime helpers */
     if (!strcmp(b->name, "__builtin_powi"))
         return "__powidf2";
@@ -363,7 +345,7 @@ uint32_t library_builtin_declare(Context *c, uint32_t id, uint32_t loc)
 AstQualifiedType library_implicit_type(Context *c, uint32_t id)
 {
     std::array<char, 128> nm;
-    const char *p = nullptr;
+    const char *p = {};
     AstQualifiedType ret = 0;
     std::array<AstQualifiedType, 16> par;
     uint32_t np = 0;
@@ -414,10 +396,10 @@ uint32_t implicit_function_declare(Context *c, uint32_t id, uint32_t loc)
         .ty = type_basic(AstTypeInt), .sc = AstStorageExtern, .loc = loc};
     Declarator d = {.name = id, .loc = loc};
 
-    return declaration_bind(c, &ds, &d,
-                            type_function(c, type_basic(AstTypeInt), nullptr, 0,
-                                          AstTypeFlagNoPrototype),
-                            c->depth == 0);
+    return declaration_bind(
+        c, &ds, &d,
+        type_function(c, type_basic(AstTypeInt), {}, 0, AstTypeFlagNoPrototype),
+        c->depth == 0);
 }
 
 /* ---------------- library functions and names with a header (D5.4) ---------------- */
@@ -448,16 +430,16 @@ uint32_t implicit_function_declare(Context *c, uint32_t id, uint32_t loc)
 static const struct LibraryFunctionEntry *library_function_find(Context *c,
                                                                 uint32_t id)
 {
-    const struct LibraryFunctionEntry *f = nullptr;
+    const struct LibraryFunctionEntry *f = {};
 
     if (c->o->no_builtin ||
         library_builtin_is_disabled(c->o, identifier_string(id),
                                     static_cast<size_t>(identifier_length(id))))
-        return nullptr; /* disabled builtins have no implicit library declaration */
+        return {}; /* disabled builtins have no implicit library declaration */
     CC_LIBRARY_BSEARCH(library_functions, identifier_string(id),
                        (size_t)identifier_length(id), f);
     if (f && f->gnu && c->o->strict_std) {
-        return nullptr;
+        return {};
     }
     return f;
 }
@@ -466,7 +448,7 @@ static const struct LibraryFunctionEntry *library_function_find(Context *c,
 const char *library_header(Context *c, uint32_t id)
 {
     const struct LibraryFunctionEntry *f = library_function_find(c, id);
-    const struct LibraryNameEntry *n = nullptr;
+    const struct LibraryNameEntry *n = {};
 
     if (f)
         return f->hdr;
@@ -475,7 +457,7 @@ const char *library_header(Context *c, uint32_t id)
     if (n) {
         return n->hdr;
     }
-    return nullptr;
+    return {};
 }
 
 /* "#include <hdr>" as a fix-it on d, where the file's includes are (or at its top) */
@@ -503,40 +485,38 @@ uint32_t library_function_declare(Context *c, uint32_t id, uint32_t loc)
 {
     const struct LibraryFunctionEntry *f = library_function_find(c, id);
     AstQualifiedType fty = 0, ret = 0;
-    int lv = 0;
 
     if (!f || strchr(f->sig, 'P') ||
         !library_signature_function_type(c, f->sig, &fty, &ret) ||
         !strcmp(f->name, "alloca"))
         return 0; /* FILE * parameters: vcc has no FILE; alloca is the builtin */
     /* C89, or -Wno-error=implicit-function-declaration: clang's warning; else an error */
-    if (c->o->std == 89 || c->o->implicit_fn) {
-        lv =
-            diag::warning_level(pp::diagnostics(c->p),
-                                "implicit-function-declaration", true, {}, loc);
-    } else {
-        lv = diag::LevelError;
-    }
+    int lv = c->o->std == 89 || c->o->implicit_fn
+                 ? diag::warning_level(pp::diagnostics(c->p),
+                                       "implicit-function-declaration", true,
+                                       {}, loc)
+                 : diag::LevelError;
     if (lv >= 0) {
         const char *t = tyname(c, fty);
-        diag::Record *d = nullptr;
 
         diag::report_site_pc = port::return_address();
         if (lv == diag::LevelError)
             report_error_limit(c), c->errors++;
         c->ndiag++;
-        if (c->o->std == 89)
-            d = diag::record_begin(
-                pp::diagnostics(c->p), lv, loc,
-                "implicitly declaring library function '%.*s' with type '%s'",
-                identifier_length(id), identifier_string(id), t);
-        else
-            d = diag::record_begin(
-                pp::diagnostics(c->p), lv, loc,
-                "call to undeclared library function '%.*s' with type '%s'; "
-                "ISO C99 and "
-                "later do not support implicit function declarations",
-                identifier_length(id), identifier_string(id), t);
+        diag::Record *d =
+            c->o->std == 89
+                ? diag::record_begin(pp::diagnostics(c->p), lv, loc,
+                                     "implicitly declaring library function "
+                                     "'%.*s' with type '%s'",
+                                     identifier_length(id),
+                                     identifier_string(id), t)
+                : diag::record_begin(
+                      pp::diagnostics(c->p), lv, loc,
+                      "call to undeclared library function '%.*s' with type "
+                      "'%s'; "
+                      "ISO C99 and "
+                      "later do not support implicit function declarations",
+                      identifier_length(id), identifier_string(id), t);
         diag::record_flag_set(d, "implicit-function-declaration");
         d->werror =
             lv == diag::LevelError && (c->o->std == 89 || c->o->implicit_fn);

@@ -61,13 +61,13 @@ static const auto lint_modules = std::to_array<const LintModule>({
 /* the module of a path (name, len), NULL for a file the table does not cover */
 static const LintModule *lint_module_of(const char *path, uint32_t len)
 {
-    const char *rest = nullptr;
+    const char *rest = {};
 
     for (const char *s = path; s + 4 <= path + len; s++)
         if (!memcmp(s, "src/", 4) && (s == path || s[-1] == '/'))
             rest = s + 4;
     if (!rest)
-        return nullptr;
+        return {};
     for (const auto &lint_module : lint_modules) {
         size_t n = strlen(lint_module.dir);
 
@@ -75,7 +75,7 @@ static const LintModule *lint_module_of(const char *path, uint32_t len)
             !memcmp(rest, lint_module.dir, n))
             return &lint_module;
     }
-    return nullptr;
+    return {};
 }
 
 static bool lint_name_ok(const LintModule *m, const char *name, uint32_t len)
@@ -87,13 +87,9 @@ static bool lint_name_ok(const LintModule *m, const char *name, uint32_t len)
         size_t n = strlen(m->prefix[k]);
 
         if (n == 1) { /* v + facility + _ */
-            const void *selected = nullptr;
-            if (len > 2) {
-                selected = memchr(name + 1, '_', len - 1);
-            } else {
-                selected = nullptr;
-            }
-            const char *u = static_cast<const char *>(selected);
+            const char *u{};
+            if (len > 2)
+                u = static_cast<const char *>(memchr(name + 1, '_', len - 1));
 
             if (name[0] == 'v' && u && u > name + 1)
                 return true;
@@ -109,8 +105,8 @@ void lint_naming_report(Context *c)
 
     for (uint32_t i = 1; i < c->nsym; i++) {
         const Sym *y = &c->syms[i];
-        const LintModule *m = nullptr;
-        const char *file = nullptr, *name = nullptr;
+        const LintModule *m = {};
+        const char *file = {}, *name = {};
         uint32_t flen = 0, line = 0, col = 0, nlen = 0, at = 0;
         bool fn = y->kind == AstSymbolFunction, defined = false;
 

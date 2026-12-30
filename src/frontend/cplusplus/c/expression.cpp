@@ -48,7 +48,6 @@ static bool vector_scalar_is_ok(Context *c, uint32_t s, AstQualifiedType et)
     if (type_kind(c, et) == AstTypeBool)
         return type_is_integer(c, st);
     Value v{};
-    bool k = false;
 
     /* (the type before the integer promotion: short, char) */
     if (node_at(c, s)->op == AstNodeCast &&
@@ -58,8 +57,8 @@ static bool vector_scalar_is_ok(Context *c, uint32_t s, AstQualifiedType et)
     if (type_kind(c, st) == AstTypeEnum)
         st = type_at(c, st)->base;
     memset(&v, 0, sizeof v);
-    k = constant_eval(c, s, &v) &&
-        (v.kind == CcValueInteger || v.kind == CcValueFloat);
+    bool k = constant_eval(c, s, &v) &&
+             (v.kind == CcValueInteger || v.kind == CcValueFloat);
     if (type_is_integer(c, et)) {
         unsigned b = static_cast<unsigned>(type_size(c, et)) * 8;
 
@@ -179,12 +178,7 @@ static uint32_t vector_swizzle_build(Context *c, uint32_t n, uint32_t id,
             ix[static_cast<size_t>(k++)] = d;
         }
     } else {
-        int set = 0;
-        if (swizzle_index(s[0], 0) >= 0) {
-            set = 0;
-        } else {
-            set = 1;
-        }
+        int set = swizzle_index(s[0], 0) >= 0 ? 0 : 1;
 
         for (int i = 0; i < len && k < 16; i++) {
             int d = swizzle_index(s[i], set);
@@ -202,20 +196,19 @@ static uint32_t vector_swizzle_build(Context *c, uint32_t n, uint32_t id,
         }
     }
     if (k == 1) { /* one lane: v[i] (an lvalue when v is one) */
-        uint32_t b = 0;
 
         if (ix[0] < 0)
             return node_integer_new(c, 0, et, loc);
-        if (node_at(c, n)->flags & AstNodeFlagLvalue)
-            b = cast_insert(
-                c, address_of_build(c, n, loc),
-                type_pointer(c, ast_qualified_type(
-                                    ast_type_index(et),
-                                    ast_type_qualifiers(node_at(c, n)->ty))),
-                AstCastPointerToPointer);
-        else
-            b = cast_insert(c, node_rvalue(c, n), type_pointer(c, et),
-                            AstCastVectorAddress);
+        uint32_t b =
+            node_at(c, n)->flags & AstNodeFlagLvalue
+                ? cast_insert(c, address_of_build(c, n, loc),
+                              type_pointer(c, ast_qualified_type(
+                                                  ast_type_index(et),
+                                                  ast_type_qualifiers(
+                                                      node_at(c, n)->ty))),
+                              AstCastPointerToPointer)
+                : cast_insert(c, node_rvalue(c, n), type_pointer(c, et),
+                              AstCastVectorAddress);
         b = node_new_operands(
             c, AstNodeIndex, type_at(c, node_at(c, b)->ty)->base, loc,
             node_rvalue(c, b), node_integer_new(c, ix[0], c->t_ptrdiff, loc));
@@ -225,16 +218,14 @@ static uint32_t vector_swizzle_build(Context *c, uint32_t n, uint32_t id,
     }
     { /* several: a shuffle into an ext vector of k lanes (an rvalue; vcc: not assignable) */
         uint64_t es = type_size(c, et), p = 1;
-        Ctype rv{};
         IdList args;
         uint32_t a = node_rvalue(c, n);
-        AstQualifiedType rt = 0;
 
         while (p < static_cast<uint64_t>(k) * es)
             p <<= 1;
-        rv = *type_at(c, type_vector(c, et, static_cast<uint32_t>(p)));
+        Ctype rv = *type_at(c, type_vector(c, et, static_cast<uint32_t>(p)));
         rv.ext = static_cast<uint16_t>(k);
-        rt = ast_qualified_type(type_intern(c, &rv), 0);
+        AstQualifiedType rt = ast_qualified_type(type_intern(c, &rv), 0);
         id_list_init(c, &args);
         id_list_append(&args, a);
         id_list_append(&args, a);
@@ -296,13 +287,8 @@ uint32_t binary_build(Context *c, int op, uint32_t l, uint32_t r, uint32_t loc)
                 l, loc); /* (stands in; diagnosed) */
         if (both) {
             l = conversion_apply(c, l, vt);
-            AstQualifiedType selected = 0;
-            if (both && shift) {
-                selected = ast_type_unqualified(rt);
-            } else {
-                selected = vt;
-            }
-            r = conversion_apply(c, r, selected);
+            r = conversion_apply(c, r,
+                                 both && shift ? ast_type_unqualified(rt) : vt);
         } else if (type_is_vector(c, lt)) {
             r = conversion_apply(c, r, et);
         } else {
@@ -313,7 +299,6 @@ uint32_t binary_build(Context *c, int op, uint32_t l, uint32_t r, uint32_t loc)
         return node_binary_new(c, op, res, l, r, loc);
     }
     if (type_is_arithmetic(c, lt) && type_is_arithmetic(c, rt)) {
-        AstQualifiedType ct = 0;
 
         if (op == lex::LexTokenLessLess || op == lex::LexTokenGreaterGreater) {
             if (!type_is_integer(c, lt) || !type_is_integer(c, rt))
@@ -324,7 +309,7 @@ uint32_t binary_build(Context *c, int op, uint32_t l, uint32_t r, uint32_t loc)
              op == lex::LexTokenPipe || op == lex::LexTokenCaret) &&
             (!type_is_integer(c, lt) || !type_is_integer(c, rt)))
             operands_invalid_report(c, op, l, r, loc);
-        ct = type_arithmetic_conversion(c, lt, rt);
+        AstQualifiedType ct = type_arithmetic_conversion(c, lt, rt);
         l = conversion_apply(c, l, ct), r = conversion_apply(c, r, ct);
         return node_binary_new(
             c, op, lex::token_is_comparison(op) ? type_basic(AstTypeInt) : ct,
@@ -350,12 +335,7 @@ uint32_t binary_build(Context *c, int op, uint32_t l, uint32_t r, uint32_t loc)
     }
     if (lex::token_is_comparison(op) &&
         (type_is_pointer(c, lt) || type_is_pointer(c, rt))) {
-        AstQualifiedType ot = 0;
-        if (type_is_pointer(c, lt)) {
-            ot = rt;
-        } else {
-            ot = lt;
-        }
+        AstQualifiedType ot = type_is_pointer(c, lt) ? rt : lt;
 
         if (!type_is_pointer(c, ot) && !type_is_integer(c, ot) &&
             type_kind(c, ot) != AstTypeEnum) { /* (p == 0.5) */
@@ -521,12 +501,7 @@ uint32_t conditional_build(Context *c, uint32_t cond, uint32_t a, uint32_t b,
                (type_is_pointer(c, bt) && type_is_integer(c, at))) {
         bool pa = type_is_pointer(c, at);
 
-        uint32_t selected = 0;
-        if (pa) {
-            selected = rb;
-        } else {
-            selected = ra;
-        }
+        uint32_t selected = pa ? rb : ra;
         if (!expression_is_null_pointer_constant(
                 c, selected)) { /* (clang: not for a null pointer constant) */
             std::array<diag::Span, 2> r = {node_range(c, ra),
@@ -601,8 +576,6 @@ static VNOINLINE uint32_t member_build_slow(Context *c, uint32_t base,
 {
     AstQualifiedType bt = node_at(c, base)->ty;
     std::array<uint32_t, CC_MEMBER_FIND_DEPTH_MAX> path;
-    uint32_t ti = 0;
-    int d = 0;
 
     if (!type_is_record(c, bt)) {
         std::array<diag::Span, 2> r = {
@@ -614,7 +587,7 @@ static VNOINLINE uint32_t member_build_slow(Context *c, uint32_t base,
                tyname(c, bt));
         return node_error_new(c, loc);
     }
-    ti = type_at(c, bt)->aux;
+    uint32_t ti = type_at(c, bt)->aux;
     if (!(c->types.tags[ti].flags & AstRecordFlagComplete)) {
         if (node_at(c, base)->op == AstNodeVariable &&
             (c->syms[node_at(c, base)->a].flags & AstSymbolFlagInvalid))
@@ -628,7 +601,7 @@ static VNOINLINE uint32_t member_build_slow(Context *c, uint32_t base,
         report_forward_note(c, bt);
         return node_error_new(c, loc);
     }
-    d = member_find(c, ti, name, path.data(), 0);
+    int d = member_find(c, ti, name, path.data(), 0);
     if (d < 0) {
         diag::Span r = node_range(c, base);
 
@@ -677,16 +650,15 @@ uint32_t member(Context *c, uint32_t base, uint32_t name, uint32_t loc)
             const Field *f = &r->f[i];
 
             if (f->name == name) {
-                uint32_t m = 0;
 
                 if (f->invalid) [[unlikely]]
                     return node_error_new(c, loc);
                 if (f->depr) [[unlikely]]
                     deprecated_use_report(c, c->previous.loc, f->name,
                                           &c->attr[f->depr], f->loc);
-                m = node_new(c, AstNodeMember,
-                             type_qualify(c, f->ty, ast_type_qualifiers(bt)),
-                             loc);
+                uint32_t m = node_new(
+                    c, AstNodeMember,
+                    type_qualify(c, f->ty, ast_type_qualifiers(bt)), loc);
 
                 node_at(c, m)->a = base;
                 node_at(c, m)->b = t->aux;
@@ -705,8 +677,6 @@ uint32_t member(Context *c, uint32_t base, uint32_t name, uint32_t loc)
 
 uint32_t dereference_build(Context *c, uint32_t p, uint32_t loc)
 {
-    uint32_t n = 0;
-    AstQualifiedType t = 0;
 
     p = node_rvalue(c, p);
     if (!type_is_pointer(c, node_at(c, p)->ty)) {
@@ -717,8 +687,8 @@ uint32_t dereference_build(Context *c, uint32_t p, uint32_t loc)
                tyname(c, node_at(c, p)->ty));
         return node_error_new(c, loc);
     }
-    t = type_at(c, node_at(c, p)->ty)->base;
-    n = node_new(c, AstNodeDereference, t, loc);
+    AstQualifiedType t = type_at(c, node_at(c, p)->ty)->base;
+    uint32_t n = node_new(c, AstNodeDereference, t, loc);
     node_at(c, n)->a = p;
     node_at(c, n)->flags =
         type_kind(c, t) == AstTypeFunction ? 0 : AstNodeFlagLvalue;
@@ -735,7 +705,6 @@ static void symbol_mark_address_taken(Context *c, uint32_t n)
 
 uint32_t address_of_build(Context *c, uint32_t n, uint32_t loc)
 {
-    uint32_t r = 0;
     AstQualifiedType t = node_at(c, n)->ty;
 
     if (node_at(c, n)->op == AstNodeIndex && node_at(c, n)->aux == 1)
@@ -768,7 +737,7 @@ uint32_t address_of_build(Context *c, uint32_t n, uint32_t loc)
         }
     }
     symbol_mark_address_taken(c, n);
-    r = node_new(c, AstNodeAddress, type_pointer(c, t), loc);
+    uint32_t r = node_new(c, AstNodeAddress, type_pointer(c, t), loc);
     node_at(c, r)->a = n;
     return r;
 }
@@ -776,22 +745,21 @@ uint32_t address_of_build(Context *c, uint32_t n, uint32_t loc)
 /* ---------------- expressions: primary and postfix ---------------- */
 
 /* a generic association that is only a builtin's name (_Generic(x, int: __builtin_bswap32, ...)(x)): clang
-   accepts it when the selected one is called, the call being built then; consumed, nullptr when it is not one */
+   accepts it when the selected one is called, the call being built then; consumed, null when it is not one */
 static const Builtin *generic_builtin_name_take(Context *c)
 {
     pp::Ptok *t = tok(c);
-    const Builtin *b = nullptr;
 
     if (t->kind != lex::LexTokenIdentifier || symbol_lookup(c, t->id))
-        return nullptr;
+        return {};
     int following = token_peek(c, 1)->kind;
     if (following != lex::LexTokenComma && following != lex::LexTokenRightParen)
-        return nullptr;
-    b = builtin_lookup(t->id);
+        return {};
+    const Builtin *b = builtin_lookup(t->id);
     if (b && !target_is_x86_64(c) && !strncmp(b->name, "__builtin_ia32_", 15))
-        b = nullptr;
+        b = {};
     if (b && target_is_x86_64(c) && !strncmp(b->name, "__builtin_arm_", 14))
-        b = nullptr;
+        b = {};
     if (b)
         next(c);
     return b;
@@ -800,14 +768,13 @@ static const Builtin *generic_builtin_name_take(Context *c)
 static uint32_t generic_selection_parse(Context *c, uint32_t loc)
 {
     uint32_t ctl = 0, chosen = 0, def = 0;
-    const Builtin *chosen_builtin = nullptr, *def_builtin = nullptr;
-    AstQualifiedType ct = 0;
+    const Builtin *chosen_builtin = {}, *def_builtin = {};
     uint32_t open = token_expect_left_paren(c);
 
     c->unevaluated++;
     ctl = conversion_decay(c, assignment_parse(c));
     c->unevaluated--;
-    ct = ast_type_unqualified(
+    AstQualifiedType ct = ast_type_unqualified(
         node_at(c, ctl)
             ->ty); /* lvalue conversion: no qualifiers, no promotion */
     while (token_accept(c, lex::LexTokenComma)) {
@@ -868,19 +835,11 @@ static uint32_t generic_selection_parse(Context *c, uint32_t loc)
 
 static uint32_t function_name_build(Context *c, uint32_t loc)
 {
-    const Sym *f = nullptr;
-    if (c->fn) {
+    const Sym *f{};
+    if (c->fn)
         f = &c->syms[c->fn];
-    } else {
-        f = nullptr;
-    }
     int len = 0;
-    const char *s = nullptr;
-    if (f) {
-        s = identifier_name(f->name, &len);
-    } else {
-        s = "";
-    }
+    const char *s = f ? identifier_name(f->name, &len) : "";
     char *buf =
         static_cast<char *>(heap_allocate(c, static_cast<size_t>(len) + 1));
     uint32_t si = c->nstr++, n = 0;
@@ -1037,11 +996,10 @@ static VCOLD VNOINLINE void
 primary_implicit_call_report(Context *c, uint32_t id, uint32_t loc)
 {
     const char *h = library_header(c, id);
-    diag::Record *d = nullptr;
 
     diag::report_site_pc = port::return_address();
     report_error_limit(c), c->errors++, c->ndiag++;
-    d = diag::record_begin(
+    diag::Record *d = diag::record_begin(
         pp::diagnostics(c->p), diag::LevelError, loc,
         "call to undeclared function '%.*s'; ISO C99 and later do not support "
         "implicit function declarations",
@@ -1090,29 +1048,25 @@ static VNOINLINE uint32_t primary_unbound_parse(Context *c, uint32_t id,
         /* (an x86 builtin elsewhere: unknown, as clang) */
         if (b && !target_is_x86_64(c) &&
             !strncmp(b->name, "__builtin_ia32_", 15))
-            b = nullptr;
+            b = {};
         /* (an arm builtin on x86-64 too) */
         if (b && target_is_x86_64(c) && !strncmp(b->name, "__builtin_arm_", 14))
-            b = nullptr;
+            b = {};
         if (b && token_is(c, lex::LexTokenLeftParen))
             return builtin_call_build(c, b, loc);
     }
     if (id == c->id_func || id == c->id_function || id == c->id_pretty)
         return function_name_build(c, loc);
     {
-        uint32_t s = 0;
-        if (token_is(c, lex::LexTokenLeftParen)) {
-            s = library_builtin_declare(c, id, loc);
-        } else {
-            s = 0;
-        }
+        uint32_t s = token_is(c, lex::LexTokenLeftParen)
+                         ? library_builtin_declare(c, id, loc)
+                         : 0;
 
         if (s)
             return primary_symbol_build(c, s, id, loc);
     }
     if (token_is(c, lex::LexTokenLeftParen)) {
         uint32_t ls = library_function_declare(c, id, loc);
-        AstQualifiedType lt = 0;
 
         if (ls) {
             uint32_t n = node_new(c, AstNodeVariable, c->syms[ls].ty, loc);
@@ -1144,7 +1098,7 @@ static VNOINLINE uint32_t primary_unbound_parse(Context *c, uint32_t id,
             builtin_arguments_parse(c, &args);
             return node_error_new(c, loc);
         }
-        lt = library_implicit_type(c, id);
+        AstQualifiedType lt = library_implicit_type(c, id);
         if (!c->o->implicit_fn && lt)
             report_error(
                 c, loc,
@@ -1162,24 +1116,17 @@ static VNOINLINE uint32_t primary_unbound_parse(Context *c, uint32_t id,
             uint32_t bid =
                 port::intern_find("__builtin_alloca", 16,
                                   port::intern_hash("__builtin_alloca", 16));
-            const Builtin *b = nullptr;
-            if (bid) {
+            const Builtin *b{};
+            if (bid)
                 b = builtin_lookup(bid);
-            } else {
-                b = nullptr;
-            }
 
             if (b)
                 return builtin_call_build(c, b, loc);
         }
         {
             /* clang: a library function gets its library type (asin(x) is a double) */
-            uint32_t fs = 0;
-            if (lt) {
-                fs = library_implicit_declare(c, id, loc, lt);
-            } else {
-                fs = implicit_function_declare(c, id, loc);
-            }
+            uint32_t fs = lt ? library_implicit_declare(c, id, loc, lt)
+                             : implicit_function_declare(c, id, loc);
             uint32_t n = node_new(c, AstNodeVariable, c->syms[fs].ty, loc);
 
             node_at(c, n)->a = fs;
@@ -1189,7 +1136,7 @@ static VNOINLINE uint32_t primary_unbound_parse(Context *c, uint32_t id,
     }
     {
         uint32_t s = undeclared_report(c, "use of undeclared identifier", id,
-                                       loc, false, 0, nullptr);
+                                       loc, false, 0, {});
 
         if (s)
             return primary_symbol_build(
@@ -1487,12 +1434,7 @@ static VNOINLINE VCOLD uint32_t postfix_error_parse(Context *c, uint32_t n)
 
 VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
 {
-    uint32_t b0 = 0;
-    if (c->span[n].e) {
-        b0 = c->span[n].b;
-    } else {
-        b0 = node_at(c, n)->loc;
-    }
+    uint32_t b0 = c->span[n].e ? c->span[n].b : node_at(c, n)->loc;
 
     for (;; node_span_set(c, n, b0)) {
         uint32_t loc = tok(c)->loc;
@@ -1503,12 +1445,8 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
         case lex::LexTokenLeftSquare: {
             uint32_t ix = 0, r = 0;
             AstQualifiedType at = 0, it = 0;
-            AstQualifiedType vector_type = 0;
-            if (type_is_vector(c, node_at(c, n)->ty)) {
-                vector_type = node_at(c, n)->ty;
-            } else {
-                vector_type = 0;
-            }
+            AstQualifiedType vector_type =
+                type_is_vector(c, node_at(c, n)->ty) ? node_at(c, n)->ty : 0;
 
             next(c);
             ix = expr(c);
@@ -1598,12 +1536,8 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
                 next(c);
                 if (type_is_vector(c, node_at(c, n)->ty) &&
                     type_at(c, node_at(c, n)->ty)->ext) {
-                    uint32_t b = 0;
-                    if (c->span[n].e) {
-                        b = c->span[n].b;
-                    } else {
-                        b = node_at(c, n)->loc;
-                    }
+                    uint32_t b =
+                        c->span[n].e ? c->span[n].b : node_at(c, n)->loc;
 
                     n = vector_swizzle_build(c, n, id, loc);
                     (void)nloc;
@@ -1668,13 +1602,9 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
             continue;
         case lex::LexTokenPlusPlus:
         case lex::LexTokenMinusMinus: {
-            int op = 0;
-            if (tok(c)->kind == lex::LexTokenPlusPlus) {
-                op = AstNodePostIncrement;
-            } else {
-                op = AstNodePostDecrement;
-            }
-            uint32_t r = 0;
+            int op = tok(c)->kind == lex::LexTokenPlusPlus
+                         ? AstNodePostIncrement
+                         : AstNodePostDecrement;
 
             next(c);
             node_require_lvalue(c, n, loc);
@@ -1684,13 +1614,11 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
             }
             if ((type_at(c, node_at(c, n)->ty)->flags & AstTypeFlagAtomic) &&
                 atomic_wide_type_is_wide(c, node_at(c, n)->ty)) {
-                int selected = 0;
-                if (op == AstNodePostIncrement) {
-                    selected = lex::LexTokenPlus;
-                } else {
-                    selected = lex::LexTokenMinus;
-                }
-                n = atomic_wide_assignment_build(c, n, 0, selected, true, loc);
+                n = atomic_wide_assignment_build(c, n, 0,
+                                                 op == AstNodePostIncrement
+                                                     ? lex::LexTokenPlus
+                                                     : lex::LexTokenMinus,
+                                                 true, loc);
                 continue;
             }
             node_require_scalar(c, n, "increment");
@@ -1698,7 +1626,7 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
                 type_kind(c, type_at(c, node_at(c, n)->ty)->base) ==
                     AstTypeSveBuiltin)
                 pointer_void_arithmetic_check(c, node_at(c, n)->ty, loc, false);
-            r = node_new(
+            uint32_t r = node_new(
                 c, op,
                 ast_type_unqualified(type_unatomic(c, node_at(c, n)->ty)), loc);
             node_at(c, r)->a = n;

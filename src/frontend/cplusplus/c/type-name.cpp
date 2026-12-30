@@ -48,7 +48,7 @@ const char *type_integer_name(int k)
     case AstTypeUint128:
         return "unsigned __int128";
     default:
-        return nullptr;
+        return {};
     }
 }
 

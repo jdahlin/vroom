@@ -490,8 +490,7 @@ int run_nullptr(Context &c)
         const SourceFile &f = c.tree[i];
         if (selected(s, f.path) &&
             (starts_with(f.path, "src/frontend/cplusplus/") ||
-             starts_with(f.path, "src/include/frontend/cplusplus/")) &&
-            !strstr(f.path, "/cplusplus/c/"))
+             starts_with(f.path, "src/include/frontend/cplusplus/")))
             files.push_back(&f);
     }
     std::sort(files.begin(), files.end(), path_less);

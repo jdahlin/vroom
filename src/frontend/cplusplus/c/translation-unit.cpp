@@ -49,12 +49,11 @@ static void heap_poison_ahead(Context *c, char *end)
 
 void *heap_allocate(Context *c, size_t n)
 {
-    char *r = nullptr;
     n = (n + 15) & ~static_cast<size_t>(15);
     if (c->hp + n > c->hend) [[unlikely]]
         report_fatal(c, c->previous.loc,
                      "translation unit too large (front-end heap full)");
-    r = c->hp;
+    char *r = c->hp;
     c->hp += n;
     common::asan_unpoison(
         r, n); /* (a declaration-cache snapshot copies the padding) */
@@ -179,20 +178,12 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
     for (uint32_t k = 1; k < AstTypePointer;
          k++) /* make them findable by cc_type_intern */
         c->type_index.insert(type_hash(&c->types.ty[k]), k);
-    int selected = 0;
-    if (pp::target_is_windows(o->target)) {
-        selected = AstTypeUnsignedLongLong;
-    } else {
-        selected = AstTypeUnsignedLong;
-    }
-    c->t_size = type_basic(selected); /* LLP64: unsigned long long */
-    int selected_2 = 0;
-    if (pp::target_is_windows(o->target)) {
-        selected_2 = AstTypeLongLong;
-    } else {
-        selected_2 = AstTypeLong;
-    }
-    c->t_ptrdiff = type_basic(selected_2);
+    c->t_size =
+        type_basic(pp::target_is_windows(o->target)
+                       ? AstTypeUnsignedLongLong
+                       : AstTypeUnsignedLong); /* LLP64: unsigned long long */
+    c->t_ptrdiff = type_basic(pp::target_is_windows(o->target) ? AstTypeLongLong
+                                                               : AstTypeLong);
     if (o->short_wchar || pp::target_is_windows(o->target)) {
         c->t_wchar = type_basic(AstTypeUnsignedShort);
     } else if (o->target != pp::PpLinuxAarch64) {
@@ -221,7 +212,6 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
     c->depth = 0;
     /* predeclared: __builtin_va_list, __int128_t, __uint128_t */
     {
-        uint32_t s = 0;
         AstQualifiedType vl = 0;
 
         if (o->target == pp::PpDarwin || pp::target_is_windows(o->target)) {
@@ -246,7 +236,7 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
             r->nfield = 4;
             r->f[0].ty = r->f[1].ty = type_basic(AstTypeUnsignedInt);
             r->f[2].ty = r->f[3].ty = vp;
-            layout_record(c, r, nullptr, nullptr);
+            layout_record(c, r);
             r->flags |= AstRecordFlagComplete;
             c->valist_tag = ti;
             vl = type_array(c, ast_qualified_type(r->ty, 0), 1, 0);
@@ -265,13 +255,13 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
             r->nfield = 5;
             r->f[0].ty = r->f[1].ty = r->f[2].ty = vp;
             r->f[3].ty = r->f[4].ty = type_basic(AstTypeInt);
-            layout_record(c, r, nullptr, nullptr);
+            layout_record(c, r);
             r->flags |= AstRecordFlagComplete;
             c->valist_tag = ti;
             vl = ast_qualified_type(r->ty, 0);
         }
         c->t_valist = vl;
-        s = symbol_new(
+        uint32_t s = symbol_new(
             c, AstSymbolTypedef,
             port::intern_copy(
                 "__builtin_va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 17),
@@ -318,21 +308,10 @@ void translation_unit_init(Context *c, pp::Context *p, const Options *o)
 				   emitter's frame slot: the architectural maximum, a 2048-bit Z
 				   register or its 256-bit predicate. */
                 bool pred = i >= 13;
-                unsigned int selected_3 = 0;
-                if (pred) {
-                    selected_3 = 2u;
-                } else {
-                    selected_3 = 16u;
-                }
-                unsigned int selected_4 = 0;
-                if (pred) {
-                    selected_4 = 32u;
-                } else {
-                    selected_4 = 256u;
-                }
+                unsigned int selected_3 = pred ? 2u : 16u;
                 Ctype t = {.kind = AstTypeSveBuiltin,
                            .align = selected_3,
-                           .size = selected_4,
+                           .size = pred ? 32u : 256u,
                            .aux = name};
 
                 s = symbol_new(c, AstSymbolTypedef, name,
@@ -403,7 +382,7 @@ void translation_unit_free(Context *c)
     c->rtq.release();
 #undef CC_TRANSLATION_UNIT_USED_BYTES
     port::job_region_pool_give(&region_pool, regions);
-    regions = nullptr;
+    regions = {};
 }
 
 static void tables_init()
@@ -459,7 +438,6 @@ void translation_unit_close(Context *c)
 
 int translation_unit_run(pp::Context *p, const Options *o, UnitEmit *emit)
 {
-    int errors = 0;
 
     tables_ready();
     if (o->std == 23) {
@@ -474,10 +452,10 @@ int translation_unit_run(pp::Context *p, const Options *o, UnitEmit *emit)
         keyword_map = keyword_map_gnu;
     } /* the TU's keywords (this thread parses it) */
     Context *c = translation_unit_new(p, o);
-    if (getenv("VCC_TEST_DELAYED_BUG") != nullptr)
+    if (getenv("VCC_TEST_DELAYED_BUG"))
         [[unlikely]] /* test hook: vcc-driver.py */
         report_delayed_bug(c, 0, "VCC_TEST_DELAYED_BUG");
-    if (getenv("VCC_TEST_VBUG") != nullptr)
+    if (getenv("VCC_TEST_VBUG"))
         [[unlikely]] /* test hook: vcc-driver.py, an internal error in a job */
         VBUG("VCC_TEST_VBUG");
     c->drb = {};
@@ -520,7 +498,7 @@ int translation_unit_run(pp::Context *p, const Options *o, UnitEmit *emit)
         layout_check(c);
     if (o->emit && !c->errors && !pp::error_count(p))
         c->errors += emit(c, o);
-    errors = c->errors;
+    int errors = c->errors;
     if (c->drb.data())
         replay_coverage_finish(c);
     replay_region_end(c);
@@ -572,7 +550,7 @@ void translation_unit_parse(Context *c)
             c->tlasm[c->ntlasm++] = asm_statement_parse(c, true);
             continue;
         }
-        declaration_parse(c, nullptr, true);
+        declaration_parse(c, {}, true);
         c->in_extension = 0;
         c->ndops = 0;
     }

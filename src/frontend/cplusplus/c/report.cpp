@@ -43,14 +43,9 @@ void diag(Context *c, uint32_t loc, const char *what, const char *fmt,
           va_list ap)
 {
     c->ndiag++;
-    int level = 0;
-    if (what[0] == 'e') {
-        level = diag::LevelError;
-    } else if (what[0] == 'w') {
-        level = diag::LevelWarning;
-    } else {
-        level = diag::LevelNote;
-    }
+    int level = what[0] == 'e'   ? diag::LevelError
+                : what[0] == 'w' ? diag::LevelWarning
+                                 : diag::LevelNote;
     diag::record_emit(
         pp::diagnostics(c->p),
         diag::record_begin_va(pp::diagnostics(c->p), level, loc, fmt, ap));
@@ -104,16 +99,16 @@ VNORETURN void report_fatal(Context *c, uint32_t loc, const char *fmt, ...)
    "expanded from macro" notes at the body token so spelled) */
 static void report_macro_notes_take(Context *c, diag::Record *d)
 {
-    if (c->dms != nullptr) [[unlikely]] {
+    if (c->dms) [[unlikely]] {
         if (*c->dms)
             diag::record_macro_set(d, c->dms,
                                    static_cast<uint32_t>(strlen(c->dms)));
-        c->dms = nullptr;
+        c->dms = {};
     }
-    if (c->dfx.s != nullptr) [[unlikely]] {
+    if (c->dfx.s) [[unlikely]] {
         diag::record_fixit_add(pp::diagnostics(c->p), d, c->dfx.b, c->dfx.e,
                                c->dfx.s, diag::ApplicabilityMachine);
-        c->dfx.s = nullptr;
+        c->dfx.s = {};
     }
 }
 
@@ -144,8 +139,7 @@ static diag::Record *rec(Context *c, int level, uint32_t loc, diag::Spans r,
 
     report_macro_notes_take(c, d);
     for (const auto &span : r)
-        diag::record_label_add(pp::diagnostics(c->p), d, span.b, span.e,
-                               nullptr);
+        diag::record_label_add(pp::diagnostics(c->p), d, span.b, span.e);
     for (const auto &fixit : fx)
         diag::record_fixit_add(pp::diagnostics(c->p), d, fixit.b, fixit.e,
                                fixit.s, fixit.app);
@@ -158,14 +152,9 @@ void report(Context *c, const char *what, uint32_t loc, diag::Spans r,
             diag::Fixits fx, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
-    int lv = 0;
-    if (what[0] == 'e') {
-        lv = diag::LevelError;
-    } else if (what[0] == 'w') {
-        lv = diag::LevelWarning;
-    } else {
-        lv = diag::LevelNote;
-    }
+    int lv = what[0] == 'e'   ? diag::LevelError
+             : what[0] == 'w' ? diag::LevelWarning
+                              : diag::LevelNote;
     va_list ap;
 
     if (lv == diag::LevelError)
@@ -230,15 +219,14 @@ bool report_warning(Context *c, const char *flag, bool on,
 {
     diag::report_site_pc = port::return_address();
     int lv = diag::warning_level(pp::diagnostics(c->p), flag, on, groups, loc);
-    diag::Record *d = nullptr;
     va_list ap;
 
     if (lv < 0) {
-        c->dms = nullptr;
+        c->dms = {};
         return false;
     }
     va_start(ap, fmt);
-    d = rec(c, lv, loc, r, fx, fmt, ap);
+    diag::Record *d = rec(c, lv, loc, r, fx, fmt, ap);
     va_end(ap);
     diag::record_flag_set(d, flag);
     d->werror = lv == diag::LevelError;
@@ -255,7 +243,7 @@ void report_flag_error(Context *c, const char *flag, diag::WarningGroups groups,
     va_list ap;
 
     if (lv < 0) {
-        c->dms = nullptr;
+        c->dms = {};
         return;
     }
     diag::report_site_pc = port::return_address();
@@ -279,18 +267,18 @@ diag::Record *report_warning_begin(Context *c, const char *flag, bool on,
                                    const char *fmt, ...)
 {
     int lv = diag::warning_level(pp::diagnostics(c->p), flag, on, groups, loc);
-    diag::Record *d = nullptr;
     va_list ap;
 
     if (lv < 0) {
-        c->dms = nullptr;
-        return nullptr;
+        c->dms = {};
+        return {};
     }
     if (lv == diag::LevelError)
         report_error_limit(c), c->errors++;
     c->ndiag++;
     va_start(ap, fmt);
-    d = diag::record_begin_va(pp::diagnostics(c->p), lv, loc, fmt, ap);
+    diag::Record *d =
+        diag::record_begin_va(pp::diagnostics(c->p), lv, loc, fmt, ap);
     va_end(ap);
     report_macro_notes_take(c, d);
     diag::record_flag_set(d, flag);
@@ -366,21 +354,21 @@ void report_extension(Context *c, const char *flag, diag::WarningGroups groups,
                       uint32_t loc, const char *fmt, ...)
 {
     int lv = 0;
-    diag::Record *d = nullptr;
     va_list ap;
 
     diag::report_site_pc = port::return_address();
     if (!extension_is_enabled(c, flag, groups) ||
         (lv = diag::warning_level(pp::diagnostics(c->p), flag, false, groups,
                                   loc)) < 0) {
-        c->dms = nullptr, c->dfx.s = nullptr;
+        c->dms = {}, c->dfx.s = {};
         return;
     }
     if (lv == diag::LevelError)
         report_error_limit(c), c->errors++;
     c->ndiag++;
     va_start(ap, fmt);
-    d = diag::record_begin_va(pp::diagnostics(c->p), lv, loc, fmt, ap);
+    diag::Record *d =
+        diag::record_begin_va(pp::diagnostics(c->p), lv, loc, fmt, ap);
     va_end(ap);
     report_macro_notes_take(c, d);
     diag::record_flag_set(d, flag);
@@ -397,15 +385,14 @@ void report_runtime_defer(Context *c, const char *flag,
 {
     va_list ap;
     int lv = 0;
-    diag::Record *d = nullptr;
 
     diag::report_site_pc = port::return_address();
     if ((lv = diag::warning_level(pp::diagnostics(c->p), flag, true, groups,
                                   loc)) < 0)
         return;
     va_start(ap, fmt);
-    d = rec(c, lv, loc, r, {}, fmt,
-            ap); /* (as cc_report_warning: its macro notes too) */
+    diag::Record *d = rec(c, lv, loc, r, {}, fmt,
+                          ap); /* (as cc_report_warning: its macro notes too) */
     va_end(ap);
     diag::record_flag_set(d, flag);
     d->werror = lv == diag::LevelError;

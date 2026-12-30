@@ -118,19 +118,10 @@ uint32_t builtin_fp_sign_build(Context *c, const char *name, size_t len,
         a.kind == CcValueFloat &&
         (!copy || (!builtin_has_effects(c, (*args)[1], true) &&
                    eval(c, (*args)[1], &b) && b.kind == CcValueFloat))) {
-        U128 q = 0;
-        if (a.ld) {
-            q = a.q;
-        } else {
-            q = common::softfloat_of_double(a.f);
-        }
-        U128 sign = 0;
-        if (copy) {
-            sign = (b.ld ? b.q : common::softfloat_of_double(b.f)) &
-                   (static_cast<U128>(1) << 127);
-        } else {
-            sign = 0;
-        }
+        U128 q = a.ld ? a.q : common::softfloat_of_double(a.f);
+        U128 sign = copy ? (b.ld ? b.q : common::softfloat_of_double(b.f)) &
+                               (static_cast<U128>(1) << 127)
+                         : 0;
         /* Keep the original constant node: converting through host double
 		   would quiet or canonicalize a signaling NaN payload. */
         if (((q ^ sign) >> 127)) {
@@ -151,15 +142,9 @@ uint32_t builtin_fp_sign_build(Context *c, const char *name, size_t len,
                      "-mgeneral-regs-only:");
         return node_error_new(c, loc);
     }
-    int selected_2 = 0;
-    if (single) {
-        selected_2 = AstTypeUnsignedInt;
-    } else if (quad) {
-        selected_2 = AstTypeUint128;
-    } else {
-        selected_2 = AstTypeUnsignedLongLong;
-    }
-    AstQualifiedType bits = type_basic(selected_2);
+    AstQualifiedType bits = type_basic(single ? AstTypeUnsignedInt
+                                       : quad ? AstTypeUint128
+                                              : AstTypeUnsignedLongLong);
     const unsigned sign_bit = single ? 31 : quad ? 127 : 63;
     const U128 sign = static_cast<U128>(1) << sign_bit;
     std::array<uint32_t, 2> tmp;
@@ -219,13 +204,7 @@ uint32_t builtin_fast_math_build(Context *c, const char *name, size_t len,
     if (!power && !root)
         return 0;
     bool single = !power && len == 5;
-    int selected = 0;
-    if (single) {
-        selected = AstTypeFloat;
-    } else {
-        selected = AstTypeDouble;
-    }
-    AstQualifiedType t = type_basic(selected);
+    AstQualifiedType t = type_basic(single ? AstTypeFloat : AstTypeDouble);
     if ((type_at(c, ft)->flags &
          (AstTypeFlagNoPrototype | AstTypeFlagVariadic)) ||
         args->size() != (power ? 2 : 1) ||
@@ -259,20 +238,11 @@ uint32_t builtin_fast_math_build(Context *c, const char *name, size_t len,
         IdList one;
         id_list_init(c, &one);
         id_list_append(&one, (*args)[0]);
-        int selected_2 = 0;
-        if (e == 0.25) {
-            selected_2 = CcBuiltinFastRoot4;
-        } else {
-            selected_2 = CcBuiltinFastSqrt;
-        }
-        return builtin_node_new(c, selected_2, t, loc, &one);
+        return builtin_node_new(
+            c, e == 0.25 ? CcBuiltinFastRoot4 : CcBuiltinFastSqrt, t, loc,
+            &one);
     }
-    unsigned n = 0;
-    if (e < 0) {
-        n = static_cast<unsigned>(-e);
-    } else {
-        n = static_cast<unsigned>(e);
-    }
+    unsigned n = e < 0 ? static_cast<unsigned>(-e) : static_cast<unsigned>(e);
     uint32_t pre[8], np = 0, value = (*args)[0],
                      result = node_float_new(c, 1.0, t, loc);
     for (;;) {
@@ -348,14 +318,10 @@ uint32_t library_forward_build(Context *c, const char *name, size_t length,
         for (uint32_t i = 0; i < n; i++) {
             AstQualifiedType t = node_at(c, args[i])->ty;
             int kind = type_kind(c, t);
-            bool fits = false;
 
-            if (f.kinds[i] == 'p')
-                fits = kind == AstTypePointer;
-            else if (f.kinds[i] == 'z')
-                fits = type_is_integer(c, t);
-            else
-                fits = type_is_complex(c, t);
+            bool fits = f.kinds[i] == 'p'   ? kind == AstTypePointer
+                        : f.kinds[i] == 'z' ? type_is_integer(c, t)
+                                            : type_is_complex(c, t);
             if (!fits)
                 return 0;
             if (f.literal) {

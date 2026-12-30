@@ -126,7 +126,7 @@ void record_info_add(diag::Engine *engine, diag::Record *d,
                      const diag::Info &info)
 {
     for (const diag::Span &span : info.r)
-        diag::record_label_add(engine, d, span.b, span.e, nullptr);
+        diag::record_label_add(engine, d, span.b, span.e);
     for (const diag::Fixit &fixit : info.fx)
         diag::record_fixit_add(engine, d, fixit.b, fixit.e, fixit.s, fixit.app);
     diag::record_macro_set(d, info.macro_token.data(),

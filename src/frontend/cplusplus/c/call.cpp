@@ -22,12 +22,7 @@ static void call_nonnull_check(Context *c, uint32_t fs, AstQualifiedType ft,
                                const uint32_t *args, uint32_t n)
 {
     const Sym *y = &c->syms[fs];
-    uint32_t all = 0;
-    if (y->attrs) {
-        all = c->attr[y->attrs].nonnull;
-    } else {
-        all = 0;
-    }
+    uint32_t all = y->attrs ? c->attr[y->attrs].nonnull : 0;
     uint32_t call_end =
         c->previous.loc; /* ')': where clang points for a plain nonnull */
     const Ctype *f = type_at(c, ft);
@@ -35,12 +30,7 @@ static void call_nonnull_check(Context *c, uint32_t fs, AstQualifiedType ft,
     if (!all && !y->psyms)
         return;
     for (uint32_t i = 0; i < n; i++) {
-        uint32_t p = 0;
-        if (y->psyms && i < f->n) {
-            p = c->lists[y->psyms - 1 + i];
-        } else {
-            p = 0;
-        }
+        uint32_t p = y->psyms && i < f->n ? c->lists[y->psyms - 1 + i] : 0;
         bool pn = p && (c->syms[p].flags & AstSymbolFlagNonnull),
              idx = i < 31 && (all >> (i + 1) & 1);
         bool any = (all & 1) && i < f->n &&
@@ -59,14 +49,9 @@ static void call_nonnull_check(Context *c, uint32_t fs, AstQualifiedType ft,
             if (report_runtime_is_quiet(
                     c)) /* (clang: DiagRuntimeBehavior, at the body's end) */
                 continue;
-            uint32_t selected = 0;
-            if (pn || idx) {
-                selected = r.b;
-            } else {
-                selected = call_end;
-            }
             report_runtime_defer(
-                c, "nonnull", {}, selected, common::vspan(&r, 1), {},
+                c, "nonnull", {}, pn || idx ? r.b : call_end,
+                common::vspan(&r, 1), {},
                 "null passed to a callee that requires a non-null argument");
         }
     }
@@ -74,10 +59,7 @@ static void call_nonnull_check(Context *c, uint32_t fs, AstQualifiedType ft,
 
 VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
 {
-    uint32_t callee = 0;
     IdList args{};
-    AstQualifiedType ft = 0;
-    const Ctype *f = nullptr;
     uint32_t n = 0, fmt = 0;
     std::array<AstQualifiedType, 64> aty;
     std::array<uint32_t, 64> atd;
@@ -87,11 +69,10 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
     if (node_at(c, fn)->op == AstNodeVariable &&
         (c->syms[node_at(c, fn)->a].flags & AstSymbolFlagOverload) &&
         c->syms[node_at(c, fn)->a].kind == AstSymbolFunction) {
-        uint32_t s = 0;
 
         builtin_arguments_parse(c, &args);
         have_args = true;
-        s = overload_pick(c, node_at(c, fn)->a, &args, loc);
+        uint32_t s = overload_pick(c, node_at(c, fn)->a, &args, loc);
         node_at(c, fn)->a = s;
         node_at(c, fn)->ty = c->syms[s].ty;
         if (c->syms[s].flags & AstSymbolFlagDeprecated) [[unlikely]]
@@ -108,8 +89,8 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
         return node_error_new(c, loc);
     }
     fn = node_rvalue(c, fn);
-    callee = fn;
-    ft = node_at(c, fn)->ty;
+    uint32_t callee = fn;
+    AstQualifiedType ft = node_at(c, fn)->ty;
     if (!type_is_pointer(c, ft) || !type_is_function(c, type_at(c, ft)->base)) {
         diag::Span r = node_range(c, fn);
 
@@ -121,7 +102,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
         return node_error_new(c, loc);
     }
     ft = type_at(c, ft)->base;
-    f = type_at(c, ft);
+    const Ctype *f = type_at(c, ft);
     if (!have_args)
         builtin_arguments_parse(c, &args);
     f = type_at(c, ft);
@@ -145,23 +126,15 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
                         args.data()
                             [i])) /* clang: no count check on an invalid argument list */
                     return node_error_new(c, loc);
-            const char *v = nullptr;
-            if (f->flags & AstTypeFlagVariadic) {
-                v = "at least ";
-            } else {
-                v = "";
-            }
+            const char *v = f->flags & AstTypeFlagVariadic ? "at least " : "";
             uint32_t fs =
                 node_at(c, callee)->op == AstNodeVariable &&
                         c->syms[node_at(c, callee)->a].kind == AstSymbolFunction
                     ? node_at(c, callee)->a
                     : 0;
-            uint32_t p1 = 0;
-            if (fs && c->syms[fs].psyms && f->n == 1) {
-                p1 = c->lists[c->syms[fs].psyms - 1];
-            } else {
-                p1 = 0;
-            }
+            uint32_t p1 = fs && c->syms[fs].psyms && f->n == 1
+                              ? c->lists[c->syms[fs].psyms - 1]
+                              : 0;
             diag::Span cr = node_range(c, callee);
 
             if (p1 && !c->syms[p1].name)
@@ -202,12 +175,9 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
                 const Sym *y = &c->syms[fs];
                 diag::Span pr = {.b = y->plb, .e = y->ple};
                 size_t len = 0;
-                const char *t = nullptr;
-                if (y->ple > y->plb) {
+                const char *t{};
+                if (y->ple > y->plb)
                     t = pp::source_text(c->p, y->plb, y->ple, &len);
-                } else {
-                    t = nullptr;
-                }
 
                 if (t) {
                     while (len && (t[len - 1] == ' ' || t[len - 1] == '\t' ||

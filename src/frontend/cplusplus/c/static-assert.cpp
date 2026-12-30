@@ -27,24 +27,20 @@ static VCOLD void static_assert_layout_note(Context *c, AstQualifiedType t)
     int npad = 0;
     uint64_t end = 0, sorted = 0;
     bool flex = false, bits = false;
-    diag::Record *d = nullptr;
 
     if (!g->nfield || !type_complete(c, t))
         return;
-    d = diag::record_begin(pp::diagnostics(c->p), diag::LevelNote, g->loc,
+    diag::Record *d =
+        diag::record_begin(pp::diagnostics(c->p), diag::LevelNote, g->loc,
                            "'%s' is %llu bytes (alignment %u)", tyname(c, t),
                            static_cast<unsigned long long>(g->size), g->align);
     d->id = "vcc_record_layout";
     for (uint32_t i = 0; i < g->nfield; i++) {
         const Field *f = &g->f[i];
-        uint64_t sz = 0;
-        if (f->bitfield) {
-            sz = 0;
-        } else if (type_is_array(c, f->ty) && !type_complete(c, f->ty)) {
-            sz = 0;
-        } else {
-            sz = type_size(c, f->ty);
-        }
+        uint64_t sz = f->bitfield ? 0
+                      : type_is_array(c, f->ty) && !type_complete(c, f->ty)
+                          ? 0
+                          : type_size(c, f->ty);
 
         bits |= f->bitfield != 0;
         flex |=
@@ -101,14 +97,14 @@ static VCOLD void static_assert_layout_note(Context *c, AstQualifiedType t)
 static VCOLD void static_assert_sizeof_layouts(Context *c, diag::Span r)
 {
     size_t len = 0;
-    const char *t = pp::source_text(c->p, r.b, r.e, &len), *e = nullptr;
+    const char *t = pp::source_text(c->p, r.b, r.e, &len), *e = {};
     int shown = 0;
 
     if (!t)
         return;
     e = t + len;
     for (const char *q = t; q + 6 <= e && shown < 2; q++) {
-        const char *n = nullptr;
+        const char *n = {};
         bool tagged = false;
         uint32_t id = 0, s = 0;
         AstQualifiedType ty = 0;
@@ -179,43 +175,28 @@ static uint32_t static_assert_failed_term(Context *c, uint32_t e)
 static VCOLD VNOINLINE void static_assert_failure_report(Context *c, uint32_t e,
                                                          const char *msg)
 {
-    diag::Span r{};
     size_t len = 0;
-    const char *t = nullptr;
 
     e = static_assert_failed_term(c, e);
-    r = node_range(c, e);
-    t = pp::source_text(c->p, r.b, r.e, &len);
+    diag::Span r = node_range(c, e);
+    const char *t = pp::source_text(c->p, r.b, r.e, &len);
     if (!t)
         t = "", len = 0;
     if (static_assert_is_integer_literal(
             c, e)) { /* clang: a literal is no requirement */
-        const char *selected = nullptr;
-        if (msg[0]) {
-            selected = ": ";
-        } else {
-            selected = "";
-        }
         report(c, "error", r.b, common::vspan(&r, 1), {},
-               "static assertion failed%s%s", selected, msg);
+               "static assertion failed%s%s", msg[0] ? ": " : "", msg);
         return;
     }
     {
-        diag::Record *d = nullptr;
 
         diag::report_site_pc = port::return_address();
         report_error_limit(c), c->errors++, c->ndiag++;
-        const char *selected_2 = nullptr;
-        if (msg[0]) {
-            selected_2 = ": ";
-        } else {
-            selected_2 = "";
-        }
-        d = diag::record_begin(
+        diag::Record *d = diag::record_begin(
             pp::diagnostics(c->p), diag::LevelError, r.b,
             "static assertion failed due to requirement '%.*s'%s%s",
-            static_cast<int>(len), t, selected_2, msg);
-        diag::record_label_add(pp::diagnostics(c->p), d, r.b, r.e, nullptr);
+            static_cast<int>(len), t, msg[0] ? ": " : "", msg);
+        diag::record_label_add(pp::diagnostics(c->p), d, r.b, r.e);
         /* a size that is the target's: say what it is on the other one */
         if (memmem(t, len, "long double", 11))
             diag::record_help_set(pp::diagnostics(c->p), d,
@@ -271,10 +252,9 @@ void static_assert_parse(Context *c)
 
         while (token_kind_is_string(tok(c)->kind)) {
             std::array<char, 256> b;
-            size_t l = 0;
 
             token_spelling(tok(c), b.data(), sizeof(b));
-            l = strlen(b.data());
+            size_t l = strlen(b.data());
             /* the literal's text without its quotes (escapes as written) */
             if (l >= 2 && b[l - 1] == '"') {
                 const char *q = strchr(b.data(), '"') + 1;

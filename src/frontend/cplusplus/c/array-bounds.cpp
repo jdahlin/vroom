@@ -76,15 +76,9 @@ array_bounds_art_draw(Context *c, diag::Record *d, const char *nm, int nml,
                  last = k == nc - 1 || k + 1 == oob || k == oob;
 
             if (first && k) {
-                const char *selected = nullptr;
-                if (!gap) {
-                    selected = " ";
-                } else if (row == 1) {
-                    selected = " ... ";
-                } else {
-                    selected = "     ";
-                }
-                common::buffer_string_append(&a, selected);
+                common::buffer_string_append(&a, !gap       ? " "
+                                                 : row == 1 ? " ... "
+                                                            : "     ");
                 if (gap) {
                     col += 5;
                 } else {
@@ -96,13 +90,10 @@ array_bounds_art_draw(Context *c, diag::Record *d, const char *nm, int nml,
             else if (ab < 0)
                 ab = col;
             if (row == 1) {
-                int l = 0;
-                if (dots[static_cast<size_t>(k)]) {
-                    l = snprintf(t.data(), sizeof t, "...");
-                } else {
-                    l = snprintf(t.data(), sizeof t, "[%lld]",
-                                 cell[static_cast<size_t>(k)]);
-                }
+                int l = dots[static_cast<size_t>(k)]
+                            ? snprintf(t.data(), sizeof t, "...")
+                            : snprintf(t.data(), sizeof t, "[%lld]",
+                                       cell[static_cast<size_t>(k)]);
 
                 if (first)
                     common::buffer_string_append(&a, v);
@@ -114,13 +105,7 @@ array_bounds_art_draw(Context *c, diag::Record *d, const char *nm, int nml,
                 if (first)
                     common::buffer_string_append(&a, cn[row / 2][0]);
                 array_bounds_art_repeat(&a, h, w);
-                int selected_2 = 0;
-                if (last) {
-                    selected_2 = 2;
-                } else {
-                    selected_2 = 1;
-                }
-                common::buffer_string_append(&a, cn[row / 2][selected_2]);
+                common::buffer_string_append(&a, cn[row / 2][last ? 2 : 1]);
             }
             col += w + 1 + first;
             if (k != oob)
@@ -138,23 +123,11 @@ array_bounds_art_draw(Context *c, diag::Record *d, const char *nm, int nml,
     if (ae - ab >= ll + 4) {
         int l = (ae - ab - ll - 2) / 2;
 
-        const char *selected_3 = nullptr;
-        if (u) {
-            selected_3 = "\xe2\x95\xb0";
-        } else {
-            selected_3 = "'";
-        }
-        common::buffer_string_append(&a, selected_3);
+        common::buffer_string_append(&a, u ? "\xe2\x95\xb0" : "'");
         array_bounds_art_repeat(&a, h, l);
         common::buffer_string_append(&a, t.data());
         array_bounds_art_repeat(&a, h, ae - ab - ll - 2 - l);
-        const char *selected_4 = nullptr;
-        if (u) {
-            selected_4 = "\xe2\x95\xaf";
-        } else {
-            selected_4 = "'";
-        }
-        common::buffer_string_append(&a, selected_4);
+        common::buffer_string_append(&a, u ? "\xe2\x95\xaf" : "'");
     } else {
         t[static_cast<size_t>(ll - 1)] = 0;
         common::buffer_string_append(&a, t.data() + 1);
@@ -185,9 +158,7 @@ void array_bounds_warn(Context *c, uint32_t n, bool addr)
 {
     const Node *x = node_at(c, n);
     uint32_t a = 0, s = 0;
-    const Ctype *at = nullptr;
     Value cv{};
-    I128 i = 0;
 
     if (x->op != AstNodeIndex || (x->flags & AstNodeFlagBoundsChecked) ||
         c->dead)
@@ -198,7 +169,7 @@ void array_bounds_warn(Context *c, uint32_t n, bool addr)
         node_at(c, a)->aux != AstCastArrayDecay)
         return;
     a = node_at(c, a)->a;
-    at = type_at(c, node_at(c, a)->ty);
+    const Ctype *at = type_at(c, node_at(c, a)->ty);
     if (at->kind != AstTypeArray ||
         (at->flags & (AstTypeFlagVla | AstTypeFlagIncomplete)) || at->n < 2 ||
         !eval(c, x->b, &cv) || cv.kind != CcValueInteger)
@@ -207,40 +178,34 @@ void array_bounds_warn(Context *c, uint32_t n, bool addr)
         s = node_at(c, a)->a;
     else if (node_at(c, a)->op != AstNodeMember)
         return;
-    i = cv.i;
+    I128 i = cv.i;
     if (i >= 0 && (i < static_cast<I128>(at->n) ||
                    (addr && i == static_cast<I128>(at->n))))
         return;
     {
         std::array<diag::Span, 2> r = {node_range(c, a), node_range(c, x->b)};
-        diag::Record *d = nullptr;
 
-        if (i < 0)
-            d = report_warning_begin(
-                c, "array-bounds", true, {}, r[0].b,
-                "array index %lld is before the beginning of the array",
-                static_cast<long long>(i));
-        else
-            d = report_warning_begin(c, "array-bounds", true, {}, r[0].b,
-                                     "array index %lld is past the end of "
-                                     "the array (that has type '%s')",
-                                     static_cast<long long>(i),
-                                     type_array_name(c, node_at(c, a)->ty));
+        diag::Record *d =
+            i < 0 ? report_warning_begin(
+                        c, "array-bounds", true, {}, r[0].b,
+                        "array index %lld is before the beginning of the array",
+                        static_cast<long long>(i))
+                  : report_warning_begin(c, "array-bounds", true, {}, r[0].b,
+                                         "array index %lld is past the end of "
+                                         "the array (that has type '%s')",
+                                         static_cast<long long>(i),
+                                         type_array_name(c, node_at(c, a)->ty));
         if (!d)
             return;
-        diag::record_label_add(pp::diagnostics(c->p), d, r[1].b, r[1].e,
-                               nullptr);
+        diag::record_label_add(pp::diagnostics(c->p), d, r[1].b, r[1].e);
         if (diag::art_style(pp::diagnostics(c->p)) && i > -(1LL << 40) &&
             i < (1LL << 40)) {
             size_t len = 0;
             const char *src = pp::source_text(c->p, r[0].b, r[0].e, &len);
             int m = 0;
-            const char *nm = nullptr;
-            if (s) {
+            const char *nm{};
+            if (s)
                 nm = identifier_name(c->syms[s].name, &m);
-            } else {
-                nm = nullptr;
-            }
 
             if (!s && src && len <= 32 && !memchr(src, '\n', len))
                 nm = src, m = static_cast<int>(len);
@@ -255,13 +220,9 @@ void array_bounds_warn(Context *c, uint32_t n, bool addr)
             int m = 0;
             const char *nm = identifier_name(c->syms[s].name, &m);
 
-            uint32_t selected = 0;
-            if (c->syms[s].ple) {
-                selected = c->syms[s].plb;
-            } else {
-                selected = c->syms[s].loc;
-            }
-            diag::record_note_add(pp::diagnostics(c->p), d, selected,
+            diag::record_note_add(pp::diagnostics(c->p), d,
+                                  c->syms[s].ple ? c->syms[s].plb
+                                                 : c->syms[s].loc,
                                   "array '%.*s' declared here", m, nm);
         } else { /* a member */
             const Field *f =
@@ -270,7 +231,7 @@ void array_bounds_warn(Context *c, uint32_t n, bool addr)
             const char *nm = identifier_name(f->name, &m);
             uint32_t at0 = f->loc;
             size_t len = 0;
-            const char *t = nullptr;
+            const char *t = {};
 
             /* clang: at the declaration's start, after the ';', '{' or '}' before it */
             for (uint32_t k = 256; k && !t; k /= 2)

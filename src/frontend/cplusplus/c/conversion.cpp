@@ -23,12 +23,7 @@ static VNOINLINE uint32_t conversion_float_to_integer_fold(Context *c,
 
     if (!type_is_bitint(c, to) && constant_eval(c, n, &v) &&
         v.kind == CcValueFloat && v.f > -9.3e18 && v.f < 1.8e19) {
-        U128 q = 0;
-        if (v.ld) {
-            q = v.q;
-        } else {
-            q = common::softfloat_of_double(v.f);
-        }
+        U128 q = v.ld ? v.q : common::softfloat_of_double(v.f);
         int bits = static_cast<int>(type_integer_bits(c, to));
         bool sg = type_is_signed(c, to);
         I128 i = common::softfloat_to_integer_saturating(q, 128, true);
@@ -97,7 +92,7 @@ const Field *node_bitfield(Context *c, uint32_t n)
 
     if (x->op == AstNodeMember && (x->flags & AstNodeFlagBitfield))
         return node_member_field(c, x);
-    return nullptr;
+    return {};
 }
 
 /* Some non-lvalue expressions retain bit-field width for integer
@@ -244,11 +239,10 @@ bool conversion_is_union_target(Context *c, AstQualifiedType u, uint32_t n)
 /* an expression that changes something (for sizes evaluated only for their effects) */
 bool expression_has_side_effects(Context *c, uint32_t n)
 {
-    const Node *x = nullptr;
 
     if (!n)
         return false;
-    x = node_at(c, n);
+    const Node *x = node_at(c, n);
     switch (x->op) {
     case AstNodeCall:
     case AstNodeAssign:
@@ -315,7 +309,6 @@ VNOINLINE uint32_t conversion_apply_slow(Context *c, uint32_t n,
                                          AstQualifiedType to)
 {
     AstQualifiedType from = node_at(c, n)->ty;
-    int k = 0;
 
     if (type_is_complex(c, to) &&
         (type_is_arithmetic(c, from) || type_is_complex(c, from)))
@@ -325,7 +318,7 @@ VNOINLINE uint32_t conversion_apply_slow(Context *c, uint32_t n,
     if (type_is_complex(c, from) &&
         type_is_arithmetic(c, to)) /* the real part */
         return conversion_apply(c, node_rvalue(c, complex_part(c, n, 0)), to);
-    k = conversion_cast_kind(c, from, to, n);
+    int k = conversion_cast_kind(c, from, to, n);
     if (k < 0 && type_is_vector(c, to) && type_at(c, to)->ext &&
         type_is_arithmetic(c, from) && !type_is_complex(c, from))
         /* clang: a scalar converts to an ext_vector_type by splatting */
@@ -360,11 +353,10 @@ static VNOINLINE uint32_t node_rvalue_promote(Context *c, uint32_t n)
 /* value of n as an rvalue of its promoted type */
 uint32_t node_rvalue(Context *c, uint32_t n)
 {
-    const Node *x = nullptr;
-    const Ctype *t = nullptr;
 
     n = conversion_decay(c, n);
-    x = node_at(c, n), t = type_at(c, x->ty);
+    const Node *x = node_at(c, n);
+    const Ctype *t = type_at(c, x->ty);
     /* int and wider, not a bit-field: already promoted */
     if (t->kind >= AstTypeInt && t->kind <= AstTypeUint128 &&
         t->canon == ast_type_index(x->ty) &&

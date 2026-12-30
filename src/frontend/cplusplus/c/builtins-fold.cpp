@@ -146,13 +146,8 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
             return false;
         if (builtin_object_size_pointer_bound(c, arg[0], &b, 0,
                                               static_cast<unsigned>(a.i))) {
-            I128 selected = 0;
-            if ((a.i & 1) && (b.whole < 0 || b.sub < b.whole)) {
-                selected = b.sub;
-            } else {
-                selected = b.whole;
-            }
-            const I128 end = selected;
+            const I128 end =
+                (a.i & 1) && (b.whole < 0 || b.sub < b.whole) ? b.sub : b.whole;
             if (end < 0) {
                 if (a.i & 2) {
                     v->i = 0;
@@ -253,12 +248,7 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
         if (builtin_has_effects(c, arg[0], true) ||
             !constant_eval(c, arg[0], &a) || a.kind != CcValueFloat)
             return false;
-        U128 q = 0;
-        if (a.ld) {
-            q = a.q;
-        } else {
-            q = common::softfloat_of_double(a.f);
-        }
+        U128 q = a.ld ? a.q : common::softfloat_of_double(a.f);
         unsigned exponent = static_cast<unsigned>(q >> 112) & 0x7fff;
         int kind = type_kind(c, node_at(c, arg[0])->ty);
         unsigned minimum = 0;
@@ -428,14 +418,13 @@ bool builtin_fold(Context *c, const Node *x, Value *v)
     case CcBuiltinClrsb:
     case CcBuiltinClrsbl:
     case CcBuiltinClrsbll: {
-        AstQualifiedType at = 0;
         unsigned bits = 0;
         U128 u = 0, r = 0;
         int operation = builtin_integer_operation(x->aux);
 
         if (!constant_eval(c, arg[0], &a) || a.kind != CcValueInteger)
             return false;
-        at = node_at(c, arg[0])->ty;
+        AstQualifiedType at = node_at(c, arg[0])->ty;
         bits = static_cast<unsigned>(type_size(c, at)) * 8;
         u = static_cast<U128>(constant_truncate(c, a.i, type_unsigned(c, at)));
         v->ice = a.ice;

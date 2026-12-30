@@ -22,7 +22,7 @@ static int replay_coverage_on;
 
 void replay_coverage_init()
 {
-    replay_coverage_on = getenv("VCC_DRCOV") != nullptr;
+    replay_coverage_on = !!getenv("VCC_DRCOV");
 }
 
 bool replay_coverage_is_active()

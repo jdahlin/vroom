@@ -30,11 +30,13 @@ measured after it.
 | `reinterpret_cast` | 57 | done: gone, or explained, and checked |
 | C arrays to `std::array` | 139 | to do |
 | macros that a function or a constant can replace | 65 | to do |
-| `nullptr` (the C++ side has none) | 738 | to do |
+| `nullptr` (the C++ side has none) | 738 | done, and checked |
+| pointer-and-count and null-terminated arguments of the diagnostics to lists | 90 calls | done |
+| locals declared empty and set later | 470 | done |
 | `goto` | 32 | to do |
 
-The checks of `nullptr`, casts and owned memory leave `c/` out; each takes it in
-when its row is done.
+No source check leaves `c/` out any more.  What is left is counted in the lint
+baseline, which falls to 0 for `c/` with the last rows.
 
 ## Benchmark at each replacement
 

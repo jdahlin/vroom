@@ -56,20 +56,14 @@ void lazy_body_replayed(common::VspanRange<const LazyFunction> lazy_function)
 bool lazy_body_eligible(Context *c, uint32_t s, const Declarator *d)
 {
     const Sym *y = &c->syms[s];
-    const Attrs *a = nullptr;
-    if (y->attrs) {
-        a = &c->attr[y->attrs];
-    } else {
-        a = nullptr;
-    }
+    const Attrs *a = symbol_attributes(c, y);
 
     int off =
         std::atomic_ref(lazy_body_disabled).load(std::memory_order_relaxed);
 
     if (off < 0) [[unlikely]] /* (threads race to set it: same value) */
         std::atomic_ref(lazy_body_disabled)
-            .store(off = getenv("VCC_EAGER") != nullptr,
-                   std::memory_order_relaxed);
+            .store(off = !!getenv("VCC_EAGER"), std::memory_order_relaxed);
     if (!c->prototype_tags
              .empty()) /* (its parameter list declared tags the body sees: cc_function_definition_parse binds them) */
         return false;
@@ -225,7 +219,7 @@ static void lazy_body_parse(Context *c, uint32_t i)
         static_cast<uint32_t>(~(AstSymbolFlagDefined | AstSymbolFlagLazy));
     RecoveryPoint *rec = c->rec;
 
-    c->rec = nullptr; /* another token stream: no recovery outside the body */
+    c->rec = {}; /* another token stream: no recovery outside the body */
     function_definition_parse(c, s, &d);
     c->rec = rec;
     if (!token_is(c, lex::LexTokenEof))
@@ -271,12 +265,7 @@ void lazy_body_closure(Context *c)
         for (uint32_t i = 0; i < c->nlzf; i++) {
             const LazyFunction *function = &c->lzf[i];
             const Sym *y = &c->syms[function->sym];
-            const Attrs *a = nullptr;
-            if (y->attrs) {
-                a = &c->attr[y->attrs];
-            } else {
-                a = nullptr;
-            }
+            const Attrs *a = symbol_attributes(c, y);
 
             if (function->done ||
                 !((y->flags &

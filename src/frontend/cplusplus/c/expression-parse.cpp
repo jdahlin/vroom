@@ -128,7 +128,7 @@ static uint32_t unary(Context *c);
    span in *r (if r), anything else the (unevaluated) unary expression; '(' is
    consumed before looking at the type */
 static uint32_t sizeof_operand_parse(Context *c, AstQualifiedType *ty,
-                                     diag::Span *r)
+                                     diag::Span *r = {})
 {
     uint32_t n = 0;
 
@@ -178,12 +178,8 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
     switch (t->kind) {
     case lex::LexTokenPlusPlus:
     case lex::LexTokenMinusMinus: {
-        int op = 0;
-        if (t->kind == lex::LexTokenPlusPlus) {
-            op = AstNodePreIncrement;
-        } else {
-            op = AstNodePreDecrement;
-        }
+        int op = t->kind == lex::LexTokenPlusPlus ? AstNodePreIncrement
+                                                  : AstNodePreDecrement;
 
         next(c);
         /* Parenthesized type-names may begin an lvalue compound literal. */
@@ -195,13 +191,11 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
             return complex_increment(c, n, op, loc);
         if ((type_at(c, node_at(c, n)->ty)->flags & AstTypeFlagAtomic) &&
             atomic_wide_type_is_wide(c, node_at(c, n)->ty)) {
-            int selected = 0;
-            if (op == AstNodePreIncrement) {
-                selected = lex::LexTokenPlus;
-            } else {
-                selected = lex::LexTokenMinus;
-            }
-            return atomic_wide_assignment_build(c, n, 0, selected, false, loc);
+            return atomic_wide_assignment_build(c, n, 0,
+                                                op == AstNodePreIncrement
+                                                    ? lex::LexTokenPlus
+                                                    : lex::LexTokenMinus,
+                                                false, loc);
         }
         node_require_scalar(c, n, "increment");
         if (type_is_pointer(c, node_at(c, n)->ty) &&
@@ -308,7 +302,6 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
         return bitint_node_fold(c, r);
     }
     case lex::LexTokenAmpersandAmpersand: { /* &&label */
-        uint32_t r = 0;
 
         next(c);
         if (!token_is(c, lex::LexTokenIdentifier))
@@ -316,8 +309,8 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
         report_extension(at_token(c, "&&"), "gnu-label-as-value",
                          warning_group_gnu, loc,
                          "use of GNU address-of-label extension");
-        r = node_new(c, AstNodeLabelAddress,
-                     type_pointer(c, type_basic(AstTypeVoid)), loc);
+        uint32_t r = node_new(c, AstNodeLabelAddress,
+                              type_pointer(c, type_basic(AstTypeVoid)), loc);
         node_at(c, r)->a = label_reference(c, tok(c)->id, tok(c)->loc);
         c->labels[node_at(c, r)->a].addr_taken = 1;
         next(c);
@@ -373,7 +366,7 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
         AstQualifiedType ty = 0;
 
         next(c);
-        n = sizeof_operand_parse(c, &ty, nullptr);
+        n = sizeof_operand_parse(c, &ty);
         if (n == UINT32_MAX) {
             while (type_is_array(c, ty))
                 ty = type_at(c, ty)->base;
@@ -502,7 +495,7 @@ static void pointer_integer_cast_check(Context *c, uint32_t n,
     if (to_pointer && (of_enum || constant_integer(c, n, &value)))
         return;
     diag::Span range = {.b = loc, .e = node_range(c, n).e};
-    const char *flag = nullptr;
+    const char *flag = {};
     diag::WarningGroups groups;
     c->dms = "("; /* (a macro's cast: at its invocation) */
     if (to_pointer) {
@@ -539,8 +532,6 @@ static void pointer_integer_cast_check(Context *c, uint32_t n,
 static uint32_t explicit_cast_build(Context *c, uint32_t n, AstQualifiedType to,
                                     uint32_t loc)
 {
-    int k = 0;
-    uint32_t r = 0;
 
     if (node_is_error(c, n))
         return n;
@@ -601,7 +592,6 @@ static uint32_t explicit_cast_build(Context *c, uint32_t n, AstQualifiedType to,
     }
     if (type_is_complex(c, to) ||
         (type_is_complex(c, node_at(c, n)->ty) && type_is_arithmetic(c, to))) {
-        uint32_t r3 = 0;
 
         if (!type_is_arithmetic(c, node_at(c, n)->ty) &&
             !type_is_complex(c, node_at(c, n)->ty)) {
@@ -611,7 +601,8 @@ static uint32_t explicit_cast_build(Context *c, uint32_t n, AstQualifiedType to,
                 tyname(c, node_at(c, n)->ty));
             return n;
         }
-        r3 = conversion_apply(c, node_rvalue(c, n), ast_type_unqualified(to));
+        uint32_t r3 =
+            conversion_apply(c, node_rvalue(c, n), ast_type_unqualified(to));
         return r3;
     }
     if (!type_is_scalar(c, to) &&
@@ -625,7 +616,8 @@ static uint32_t explicit_cast_build(Context *c, uint32_t n, AstQualifiedType to,
     pointer_integer_cast_check(c, n, to, loc);
     if (type_is_integer(c, node_at(c, n)->ty))
         n = node_rvalue(c, n);
-    k = conversion_cast_kind(c, node_at(c, n)->ty, ast_type_unqualified(to), n);
+    int k =
+        conversion_cast_kind(c, node_at(c, n)->ty, ast_type_unqualified(to), n);
     if (k < 0 && type_is_scalar(c, to) &&
         !type_is_scalar(c, node_at(c, n)->ty)) {
         diag::Span r2 = node_range(c, n);
@@ -645,7 +637,7 @@ static uint32_t explicit_cast_build(Context *c, uint32_t n, AstQualifiedType to,
     if (k == AstCastNullPointer)
         k = cc::
             AstCastIntegerToPointer; /* keep (void *)0 recognisable as a cast */
-    r = cast_insert(c, n, ast_type_unqualified(to), k);
+    uint32_t r = cast_insert(c, n, ast_type_unqualified(to), k);
     node_at(c, r)->loc = loc;
     return r;
 }
@@ -705,13 +697,12 @@ static VNOINLINE uint32_t cast_parenthesized_parse(Context *c, uint32_t loc)
     {
         uint32_t n = 0, first_bound = c->nnode;
         int e0 = c->errors;
-        AstQualifiedType ty = 0;
-        bool bad = false;
         bool mac = c->previous.flags & pp::PpTokenFlagFromMacro; /* the '(' */
 
-        ty = type_name_parse(c);
-        bad = c->errors !=
-              e0; /* the type had its error: clang's invalid cast, silent */
+        AstQualifiedType ty = type_name_parse(c);
+        bool bad =
+            c->errors !=
+            e0; /* the type had its error: clang's invalid cast, silent */
         token_expect_match(c, lex::LexTokenRightParen, loc);
         if (token_is(c, lex::LexTokenLeftBrace)) { /* compound literal */
             uint32_t init = 0, s = 0;
@@ -756,13 +747,12 @@ static bool cast_is_parenthesized_type_typo(Context *c)
 {
     pp::Ptok *t = tok(c);
     uint32_t kw = 0;
-    int k = 0;
 
     if (t->kind != lex::LexTokenIdentifier || token_keyword(t) ||
         symbol_lookup(c, t->id) ||
         token_peek(c, 1)->kind != lex::LexTokenRightParen)
         return false; /* declared: no peek */
-    k = token_peek(c, 2)->kind;
+    int k = token_peek(c, 2)->kind;
     if (k != lex::LexTokenIdentifier && k != lex::LexTokenNumber &&
         k != lex::LexTokenCharacter && k != lex::LexTokenLeftParen)
         return false;
@@ -974,16 +964,13 @@ static VNOINLINE uint32_t conditional_rest_parse(Context *c, uint32_t cnd)
         uint32_t loc = tok(c)->loc, a = 0, b = 0;
 
         Value cv{};
-        int k = 0;
 
         next(c);
         if (!type_is_bool_vector(c, node_at(c, cnd)->ty))
             cnd = condition_scalar(c, conversion_decay(c, cnd), "conditional");
-        if (eval(c, cnd, &cv) && cv.kind == CcValueInteger) {
-            k = static_cast<int>(cv.i != 0);
-        } else {
-            k = -1;
-        }
+        int k = eval(c, cnd, &cv) && cv.kind == CcValueInteger
+                    ? static_cast<int>(cv.i != 0)
+                    : -1;
         c->dead += k == 0;
         c->cnd++;
         if (!token_is(c, lex::LexTokenColon))
@@ -1075,13 +1062,7 @@ static VNOINLINE uint32_t assignment_rest_parse(Context *c, uint32_t l, int op)
         !(c->previous.flags &
           pp::PpTokenFlagFromMacro)) /* (the right side's last token) */
         expression_self_assign_warn(c, l, r, loc);
-    int selected = 0;
-    if (op < 0) {
-        selected = 0;
-    } else {
-        selected = op;
-    }
-    r = assignment_build(c, selected, l, r, loc);
+    r = assignment_build(c, op < 0 ? 0 : op, l, r, loc);
     if (mac)
         node_at(c, r)->flags |= AstNodeFlagFromMacro;
     return r;
@@ -1135,10 +1116,9 @@ uint32_t expr(Context *c)
 /* a constant expression as an int (array sizes, widths, enum values, cases) */
 bool constant_expression_parse(Context *c, I128 *v, uint32_t *np)
 {
-    uint32_t n = 0;
 
     c->cexpr++;
-    n = node_rvalue(c, conditional_parse(c));
+    uint32_t n = node_rvalue(c, conditional_parse(c));
     c->cexpr--;
     if (np)
         *np = n;

@@ -96,12 +96,7 @@ uint32_t bitint_literal_parse(Context *c, const char *s, size_t len,
     common::vector<uint32_t> a;
     a.resize(static_cast<uint32_t>(len / 8 + 4));
     size_t used = 1;
-    size_t start = 0;
-    if (base == 16 || base == 2) {
-        start = 2;
-    } else {
-        start = 0;
-    }
+    size_t start = base == 16 || base == 2 ? 2 : 0;
     for (size_t i = start; i < len; i++) {
         if (s[i] == '\'')
             continue;
@@ -216,14 +211,9 @@ static bool bitint_to_float(Context *c, const Value *a, AstQualifiedType from,
                                   : k == AstTypeFloat16  ? 10
                                   : k == AstTypeBfloat16 ? 7
                                                          : 52;
-    int bias = 0;
-    if (k == AstTypeFloat16) {
-        bias = 15;
-    } else if (k == AstTypeFloat || k == AstTypeBfloat16) {
-        bias = 127;
-    } else {
-        bias = 1023;
-    }
+    int bias = k == AstTypeFloat16                         ? 15
+               : k == AstTypeFloat || k == AstTypeBfloat16 ? 127
+                                                           : 1023;
     auto raw = static_cast<uint64_t>(common::softfloat_round_to_integral(
         neg, bias + static_cast<int>(bits) - 1 - (112 - p), m, p,
         2 * bias + 1));

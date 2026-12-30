@@ -216,11 +216,8 @@ static VNOINLINE uint32_t literal_number_parse_slow(Context *c,
         literal_findings_report(c, t, findings);
     if (!read)
         return node_integer_new(c, 0, type_basic(AstTypeInt), t->loc);
-    uint32_t v = 0;
-    if (number.floating)
-        v = literal_floating_build(c, t, number);
-    else
-        v = literal_integer_build(c, t, number);
+    uint32_t v = number.floating ? literal_floating_build(c, t, number)
+                                 : literal_integer_build(c, t, number);
     if (!number.imaginary)
         return v;
     report_extension(c, "c2y-extensions", warning_group_pedantic, t->loc,
@@ -238,16 +235,10 @@ static VNOINLINE VCOLD void literal_range_warn(Context *c, const pp::Ptok *t,
     bool hex = k > 1 && s[0] == '0' && (s[1] | 32) == 'x';
     int kd = type_kind(c, ty);
     bool q = type_is_float128(c, ty);
-    const char *lim = nullptr;
-    diag::Record *d = nullptr;
+    const char *lim = {};
 
     if (!big) {
-        size_t i = 0;
-        if (hex) {
-            i = 2;
-        } else {
-            i = 0;
-        }
+        size_t i = hex ? 2 : 0;
         bool nz = false;
 
         for (; i < k && (hex ? (s[i] | 32) != 'p' : (s[i] | 32) != 'e'); i++)
@@ -268,7 +259,7 @@ static VNOINLINE VCOLD void literal_range_warn(Context *c, const pp::Ptok *t,
                   : "6.47517511943802511092443895822764655E-4966";
     else
         lim = big ? "1.7976931348623157E+308" : "4.9406564584124654E-324";
-    d = report_warning_begin(
+    diag::Record *d = report_warning_begin(
         c, "literal-range", true, {}, t->loc,
         "magnitude of floating-point constant too %s for type '%s'; %s is %s",
         big ? "large" : "small", tyname(c, ty), big ? "maximum" : "minimum",
@@ -276,7 +267,7 @@ static VNOINLINE VCOLD void literal_range_warn(Context *c, const pp::Ptok *t,
     if (!d)
         return;
     diag::record_label_add(pp::diagnostics(c->p), d, t->loc,
-                           pp::token_end_find(c->p, t->loc), nullptr);
+                           pp::token_end_find(c->p, t->loc));
     if (kd == AstTypeLongDouble &&
         !q) { /* a constant binary128 holds: written for Arm Linux */
         U128 v = common::softfloat_parse(s, k);
@@ -330,9 +321,9 @@ static uint32_t literal_floating_build(Context *c, const pp::Ptok *t,
     }
     double d = 0.0; /* one rounding */
     if (kind == AstTypeFloat)
-        d = static_cast<double>(strtof(s, nullptr));
+        d = static_cast<double>(strtof(s, {}));
     else
-        d = strtod(s, nullptr);
+        d = strtod(s, {});
     if (isinf(d) || d == 0) [[unlikely]]
         literal_range_warn(c, t, s, k, ty, isinf(d));
     return node_float_new(c, d, ty, t->loc);
@@ -588,7 +579,7 @@ uint32_t literal_string_build(Context *c,
         const pp::Ptok *t = &token;
         LocalArray<char, 256> unspliced;
         size_t sl = t->len;
-        const char *s = t->s, *e = nullptr;
+        const char *s = t->s, *e = {};
 
         if (t->flags & lex::LexTokenFlagSpliced) [[unlikely]] {
             unspliced.resize_for_overwrite(t->len + 1);
@@ -611,12 +602,7 @@ uint32_t literal_string_build(Context *c,
                UTF-8's code point (wide) */
             const char *open = static_cast<const char *>(
                 memchr(s, '(', static_cast<size_t>(e - s)));
-            size_t dl = 0;
-            if (open) {
-                dl = static_cast<size_t>(open - s - 1);
-            } else {
-                dl = 0;
-            }
+            size_t dl = open ? static_cast<size_t>(open - s - 1) : 0;
             const char *b = open ? open + 1 : e, *end = e - dl - 1;
 
             if (esz == 1) {
@@ -668,22 +654,17 @@ uint32_t literal_string_build(Context *c,
     {
         char *keep = static_cast<char *>(heap_allocate(c, n));
         uint32_t si = c->nstr++;
-        AstQualifiedType et = 0;
 
         c->strs[si] = VCC_LITERAL(Cstr, keep, (uint32_t)(n / (size_t)esz),
                                   (uint8_t)esz, (uint8_t)kind);
-        if (esz == 1) {
-            et = type_basic(kind == lex::LexTokenUtf8String &&
-                                    keyword_map == keyword_map_c23
-                                ? AstTypeUnsignedChar
-                                : AstTypeChar);
-        } else if (kind == lex::LexTokenWideString) {
-            et = c->t_wchar;
-        } else if (kind == lex::LexTokenUtf16String) {
-            et = c->t_char16;
-        } else {
-            et = c->t_char32;
-        }
+        AstQualifiedType et =
+            esz == 1 ? type_basic(kind == lex::LexTokenUtf8String &&
+                                          keyword_map == keyword_map_c23
+                                      ? AstTypeUnsignedChar
+                                      : AstTypeChar)
+            : kind == lex::LexTokenWideString  ? c->t_wchar
+            : kind == lex::LexTokenUtf16String ? c->t_char16
+                                               : c->t_char32;
         {
             uint32_t r = node_new(
                 c, AstNodeString,

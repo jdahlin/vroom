@@ -205,7 +205,7 @@ uint32_t builtin_x86_cpu_build(Context *c, const Builtin *b, IdList *args,
     if (b->id == CcBuiltinCpuInit) {
         uint32_t fn = x86_cpu_symbol(
             c, "__cpu_indicator_init",
-            type_function(c, type_basic(AstTypeVoid), nullptr, 0, 0), loc);
+            type_function(c, type_basic(AstTypeVoid), {}, 0, 0), loc);
         uint32_t call = node_new(c, AstNodeCall, type_basic(AstTypeVoid), loc);
         node_at(c, call)->a = conversion_decay(c, fn);
         return call;
@@ -323,7 +323,7 @@ uint32_t lane_generic_build(Context *c, const char *name,
         return node_error_new(c, loc);
     }
     auto bytes = static_cast<unsigned>(type_size(c, element));
-    const Builtin *found = nullptr;
+    const Builtin *found = {};
     if (target_is_x86_64(c))
         found = builtin_stencil_named(shaped.data());
     /* a scalar's square root with no stencil (x87's long double:
@@ -369,7 +369,7 @@ uint32_t lane_generic_build(Context *c, const char *name,
 uint32_t builtin_x86_pcmpstr_build(Context *c, const Builtin *b, IdList *args,
                                    AstQualifiedType rt, uint32_t loc)
 {
-    bool explicit_length = strstr(b->name, "pcmpestr") != nullptr;
+    bool explicit_length = !!strstr(b->name, "pcmpestr");
     unsigned count = 0;
     if (explicit_length) {
         count = 5;
@@ -448,14 +448,9 @@ uint32_t builtin_x86_simd_build(Context *c, const Builtin *b, IdList *args,
     if (args->size() != 2)
         return node_error_new(c, loc);
     bool shift = name[0] == 'p', cmp = name[0] == 'c';
-    AstQualifiedType et = 0;
-    if (shift) {
-        et = type_basic(AstTypeUnsignedShort);
-    } else if (cmp) {
-        et = type_basic(AstTypeInt);
-    } else {
-        et = type_basic(AstTypeFloat);
-    }
+    AstQualifiedType et = shift ? type_basic(AstTypeUnsignedShort)
+                          : cmp ? type_basic(AstTypeInt)
+                                : type_basic(AstTypeFloat);
     AstQualifiedType vt = type_vector(c, et, 16);
     std::array<uint32_t, 2> saved;
     std::array<uint32_t, 2> pre;

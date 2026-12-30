@@ -118,7 +118,6 @@ VNOINLINE void token_fetch_directive(Context *c, pp::Ptok *t)
 /* a lazy body's next token (lazy.c), LEX_TOKEN_EOF after its '}' */
 VNOINLINE void token_fetch_lazy(Context *c, pp::Ptok *t)
 {
-    const LazyToken *z = nullptr;
 
     if (c->lz_hc && c->lzz.k <= c->lzz.close) {
         pp::lazy_body_token_get(c->p, &c->lzz, t);
@@ -143,7 +142,7 @@ VNOINLINE void token_fetch_lazy(Context *c, pp::Ptok *t)
         }
         return;
     }
-    z = &c->lzt[c->lzc++];
+    const LazyToken *z = &c->lzt[c->lzc++];
     t->kind = z->kind;
     t->flags = z->flags;
     t->loc = z->loc;
@@ -191,11 +190,10 @@ const char *token_spelling(const pp::Ptok *t, char *buf, size_t cap)
 {
     size_t n = 0;
     char *tmp = VALLOCA(char, t->len + 1);
-    const char *s = nullptr;
 
     if (t->kind == lex::LexTokenEof)
         return "end of file";
-    s = pp::token_spell(t, tmp, &n);
+    const char *s = pp::token_spell(t, tmp, &n);
     if (n >= cap)
         n = cap - 1;
     memcpy(buf, s, n);
@@ -274,16 +272,11 @@ bool token_expect_semicolon(Context *c, const char *after)
             .s = "",
             .app = diag::ApplicabilityMaybe}; /* (or a '(' was lost) */
 
-        const char *selected = nullptr;
-        if (c->tk[0].kind == lex::LexTokenRightParen) {
-            selected = ")";
-        } else {
-            selected = "]";
-        }
         report(
             c, "error", c->tk[0].loc, {},
             common::vspan(&fx2, !(c->tk[0].flags & pp::PpTokenFlagFromMacro)),
-            "extraneous '%s' before ';'", selected);
+            "extraneous '%s' before ';'",
+            c->tk[0].kind == lex::LexTokenRightParen ? ")" : "]");
         next(c), next(c);
         return false;
     }
@@ -315,13 +308,12 @@ bool token_expect_semicolon(Context *c, const char *after)
    typo for ';' (cc_token_expect_semicolon reports it) */
 bool token_is_not_expression_start(Context *c, const pp::Ptok *t)
 {
-    int kw = 0;
 
     if (t->kind == lex::LexTokenLeftBrace || t->kind == lex::LexTokenRightBrace)
         return true;
     if (t->kind != lex::LexTokenIdentifier)
         return false;
-    kw = token_keyword(t);
+    int kw = token_keyword(t);
     if (kw == KW_for || kw == KW_while || kw == KW_if || kw == KW_else ||
         kw == KW_goto)
         return true;
@@ -334,14 +326,13 @@ bool token_is_not_expression_start(Context *c, const pp::Ptok *t)
 /* could t start a declarator after a ',' in a declaration (clang's MightBeDeclarator) */
 static bool token_might_be_declarator(Context *c, const pp::Ptok *t)
 {
-    int kw = 0;
 
     if (t->kind == lex::LexTokenStar || t->kind == lex::LexTokenLeftParen ||
         t->kind == lex::LexTokenLeftSquare)
         return true;
     if (t->kind != lex::LexTokenIdentifier)
         return false;
-    kw = token_keyword(t);
+    int kw = token_keyword(t);
     if (kw == KW___attribute__ || kw == KW___attribute)
         return true;
     return !kw && !symbol_is_typedef_identifier(c, t->id);
@@ -352,17 +343,15 @@ static bool token_might_be_declarator(Context *c, const pp::Ptok *t)
 bool declaration_comma_typo(Context *c)
 {
     uint32_t l = c->tk[0].loc;
-    const pp::Ptok *t = nullptr;
-    diag::Fixit fx{};
 
     if (c->tk[0].kind != lex::LexTokenComma)
         return false;
-    t = token_peek(c, 1);
+    const pp::Ptok *t = token_peek(c, 1);
     if (!(t->flags & lex::LexTokenFlagLineStart) ||
         token_might_be_declarator(c, t))
         return false;
-    fx = VCC_LITERAL(diag::Fixit, l, pp::token_end_find(c->p, l), ";",
-                     diag::ApplicabilityMachine);
+    diag::Fixit fx = VCC_LITERAL(diag::Fixit, l, pp::token_end_find(c->p, l),
+                                 ";", diag::ApplicabilityMachine);
     report(c, "error", l, {}, common::vspan(&fx, 1),
            "expected ';' at end of declaration");
     next(c);

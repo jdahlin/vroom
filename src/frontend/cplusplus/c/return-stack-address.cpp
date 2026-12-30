@@ -145,15 +145,13 @@ void return_stack_address_check(Context *c, uint32_t e, bool addr)
             const Sym *y = &c->syms[x->b];
             diag::Span r = node_range(c, e);
             size_t len = 0;
-            const char *t = nullptr;
             std::array<char, 256> buf;
-            size_t k = 0;
 
             if (!addr || !x->b || y->depth == 0 || y->sc == AstStorageStatic)
                 return;
-            t = pp::source_text(c->p, r.b, r.e, &len);
-            k = return_stack_address_compound_literal_text(t, len, buf.data(),
-                                                           sizeof buf);
+            const char *t = pp::source_text(c->p, r.b, r.e, &len);
+            size_t k = return_stack_address_compound_literal_text(
+                t, len, buf.data(), sizeof buf);
             report_warning(c, "return-stack-address", true, {}, r.b,
                            common::vspan(&r, 1), {},
                            "address of stack memory associated with "

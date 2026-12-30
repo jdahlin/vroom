@@ -183,12 +183,7 @@ void pragma_weak_parse(Context *c, const char *s, const char *e,
             pragma_extname_apply(c, &c->syms[k], target);
         return;
     }
-    uint32_t name_2 = 0;
-    if (target) {
-        name_2 = target;
-    } else {
-        name_2 = name;
-    }
+    uint32_t name_2 = target ? target : name;
     k = symbol_file_scope_find(c, name_2);
     if (k && pragma_weak_is_function_or_variable(&c->syms[k])) {
         Sym *y = &c->syms[k];
@@ -201,19 +196,8 @@ void pragma_weak_parse(Context *c, const char *s, const char *e,
             c->pweak.push_back({.key = k, .loc = nl, .when_defined = true});
         return;
     }
-    uint32_t alias = 0;
-    if (target) {
-        alias = name;
-    } else {
-        alias = 0;
-    }
-    uint32_t selected = 0;
-    if (target) {
-        selected = target;
-    } else {
-        selected = name;
-    }
-    pragma_weak_push(c, selected, alias, nl, 0);
+    uint32_t alias = target ? name : 0;
+    pragma_weak_push(c, target ? target : name, alias, nl, 0);
 }
 
 /* s was just declared: the pragmas waiting for it */

@@ -173,13 +173,8 @@ uint32_t type_new(Context *c, int kind)
 AstQualifiedType type_bitint(Context *c, unsigned bits, bool unsign)
 {
     if (bits > 128) {
-        uint8_t selected = 0;
-        if (unsign) {
-            selected = AstTypeUnsignedBitint;
-        } else {
-            selected = AstTypeBitint;
-        }
-        Ctype t = {.kind = selected,
+        Ctype t = {.kind = static_cast<uint8_t>(unsign ? AstTypeUnsignedBitint
+                                                       : AstTypeBitint),
                    .align = 8,
                    .size = 8 * ((static_cast<uint64_t>(bits) + 63) / 64),
                    .n = bits};
@@ -209,15 +204,12 @@ AstQualifiedType type_bitint(Context *c, unsigned bits, bool unsign)
     } else {
         kind = AstTypeInt128;
     }
-    unsigned int selected_2 = 0;
     /* (WebAssembly, as clang: a wide one is aligned as long long) */
-    if (size > 8 && (target_is_x86_64(c) || pp::target_is_wasm(c->o->target))) {
-        selected_2 = 8;
-    } else {
-        selected_2 = size;
-    }
     Ctype t = {.kind = static_cast<uint8_t>(kind + unsign),
-               .align = selected_2,
+               .align = size > 8 && (target_is_x86_64(c) ||
+                                     pp::target_is_wasm(c->o->target))
+                            ? 8
+                            : size,
                .size = size,
                .n = bits};
 
@@ -647,13 +639,7 @@ AstQualifiedType type_arithmetic_conversion(Context *c, AstQualifiedType a,
         } else {
             kb = 0;
         }
-        int selected = 0;
-        if (ka > kb) {
-            selected = ka;
-        } else {
-            selected = kb;
-        }
-        return type_basic(selected);
+        return type_basic(ka > kb ? ka : kb);
     }
     a = type_promote(c, a);
     b = type_promote(c, b);
@@ -685,13 +671,7 @@ AstQualifiedType type_arithmetic_conversion(Context *c, AstQualifiedType a,
             return a;
         if (sb && type_integer_bits(c, b) > type_integer_bits(c, a))
             return b;
-        AstQualifiedType selected_2 = 0;
-        if (sa) {
-            selected_2 = a;
-        } else {
-            selected_2 = b;
-        }
-        return type_unsigned(c, selected_2);
+        return type_unsigned(c, sa ? a : b);
     }
 }
 
@@ -727,7 +707,7 @@ static bool type_is_compatible_parameter(Context *c, AstQualifiedType a,
 
 bool type_is_compatible(Context *c, AstQualifiedType a, AstQualifiedType b)
 {
-    const Ctype *x = nullptr, *y = nullptr;
+    const Ctype *x = {}, *y = {};
 
     a = canon(c, a), b = canon(c, b);
     if (ast_type_index(a) == ast_type_index(b))

@@ -46,12 +46,11 @@ diag::Span node_range_bare(Context *c, uint32_t n)
 /* ... with its outermost parentheses (clang's ParenExpr) */
 diag::Span node_range(Context *c, uint32_t n)
 {
-    diag::Span r{};
 
     while (n && !c->span[n].e && node_at(c, n)->op == AstNodeCast &&
            node_at(c, n)->a)
         n = node_at(c, n)->a;
-    r = node_range_bare(c, n);
+    diag::Span r = node_range_bare(c, n);
     if (n && (c->paren[n].l || c->paren[n].r)) {
         uint32_t e =
             (c->span[n].e ? c->span[n].e : node_at(c, n)->loc) + c->paren[n].r;

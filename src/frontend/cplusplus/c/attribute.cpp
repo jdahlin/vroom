@@ -199,13 +199,7 @@ void attribute_table_init()
         memcpy(b[1] + 2, attribute_names[static_cast<size_t>(i)], l);
         b[1][l + 2] = b[1][l + 3] = '_';
         for (int k = 0; k < 2; k++) {
-            size_t selected = 0;
-            if (k) {
-                selected = l + 4;
-            } else {
-                selected = l;
-            }
-            uint32_t id = port::intern_copy(b[k], selected);
+            uint32_t id = port::intern_copy(b[k], k ? l + 4 : l);
 
             if (!attribute_directory[id >> CC_DIRECTORY_BITS])
                 attribute_directory[id >> CC_DIRECTORY_BITS] =
@@ -256,7 +250,6 @@ uint32_t token_skip_balanced(Context *c)
    argument is skipped up to its ')', so the caller's cc_token_expect() does not report again */
 uint32_t attribute_string_parse(Context *c, uint32_t attr)
 {
-    uint32_t n = 0;
 
     if (!token_kind_is_string(tok(c)->kind)) {
         if (attr) {
@@ -279,7 +272,7 @@ uint32_t attribute_string_parse(Context *c, uint32_t attr)
         }
         return 0;
     }
-    n = literal_string_parse(c);
+    uint32_t n = literal_string_parse(c);
     return node_at(c, n)->a + 1;
 }
 
@@ -388,18 +381,8 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
 {
     for (;;) {
         bool std = token_at_standard_attribute(c);
-        int close = 0;
-        if (std) {
-            close = lex::LexTokenRightSquare;
-        } else {
-            close = lex::LexTokenRightParen;
-        }
-        const char *cs = nullptr;
-        if (std) {
-            cs = "']'";
-        } else {
-            cs = "')'";
-        }
+        int close = std ? lex::LexTokenRightSquare : lex::LexTokenRightParen;
+        const char *cs = std ? "']'" : "')'";
 
         if (!std && !token_is_keyword(c, KW___attribute__) &&
             !token_is_keyword(c, KW___attribute))
@@ -521,7 +504,7 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 if (token_accept(c, lex::LexTokenLeftParen)) {
                     I128 v = 0;
 
-                    constant_expression_parse(c, &v, nullptr);
+                    constant_expression_parse(c, &v);
                     token_expect(c, lex::LexTokenRightParen, "')'");
                     if (v <= 0 || common::popcount128(
                                       static_cast<common::UInt128>(v)) != 1)
@@ -714,7 +697,7 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 I128 space = 0;
 
                 token_expect(c, lex::LexTokenLeftParen, "'('");
-                constant_expression_parse(c, &space, nullptr);
+                constant_expression_parse(c, &space);
                 token_expect(c, lex::LexTokenRightParen, "')'");
                 /* x86's segments (%gs, %fs, %ss) and pointer sizes: another access,
                    not one to drop; any other number is as no attribute */
@@ -729,7 +712,7 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 I128 v = 0;
 
                 token_expect(c, lex::LexTokenLeftParen, "'('");
-                constant_expression_parse(c, &v, nullptr);
+                constant_expression_parse(c, &v);
                 token_expect(c, lex::LexTokenRightParen, "')'");
                 if (v <= 0 || !std::has_single_bit(static_cast<uint64_t>(v)) ||
                     v > 1024)
@@ -770,7 +753,7 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 for (;;) {
                     I128 v = 0;
 
-                    constant_expression_parse(c, &v, nullptr);
+                    constant_expression_parse(c, &v);
                     if (v >= 1 && v <= 31)
                         a->nonnull |= 1u << static_cast<int>(v);
                     if (!token_accept(c, lex::LexTokenComma))
@@ -783,7 +766,7 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 I128 v = 0;
 
                 token_expect(c, lex::LexTokenLeftParen, "'('");
-                constant_expression_parse(c, &v, nullptr);
+                constant_expression_parse(c, &v);
                 token_expect(c, lex::LexTokenRightParen, "')'");
                 if (v >= 1 && v <= 255) {
                     a->fmtarg = static_cast<uint8_t>(v);
@@ -810,9 +793,9 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                     next(c);
                 }
                 if (token_accept(c, lex::LexTokenComma)) {
-                    constant_expression_parse(c, &fi, nullptr);
+                    constant_expression_parse(c, &fi);
                     if (token_accept(c, lex::LexTokenComma))
-                        constant_expression_parse(c, &fa, nullptr);
+                        constant_expression_parse(c, &fa);
                 }
                 token_expect(c, lex::LexTokenRightParen, "')'");
                 if (arch && fi >= 1 && fi <= 255 && fa >= 0 && fa <= 255) {
@@ -831,7 +814,7 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 I128 v = 0;
 
                 token_expect(c, lex::LexTokenLeftParen, "'('");
-                constant_expression_parse(c, &v, nullptr);
+                constant_expression_parse(c, &v);
                 token_expect(c, lex::LexTokenRightParen, "')'");
                 if (v <= 0 || v > 4096)
                     report_error(c, loc, "invalid vector size");
@@ -984,7 +967,7 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                     I128 v = 0;
 
                     next(c);
-                    constant_expression_parse(c, &v, nullptr);
+                    constant_expression_parse(c, &v);
                     token_expect(c, lex::LexTokenRightParen, "')'");
                     if (v < 0 || v > 65535)
                         report_error(c, loc, "'%s' priority out of range",
@@ -1027,12 +1010,9 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 if (an == CcAttributeNone &&
                     !attribute_is_known(c, scope, {nm->s, nm->len})) {
                     /* [[gnu::x]]: from the scope, printed as gnu:: (also for __gnu__::) */
-                    const char *sp = nullptr;
-                    if (scope > 0) {
-                        sp = attribute_scopes[static_cast<size_t>(scope)];
-                    } else {
-                        sp = "";
-                    }
+                    const char *sp =
+                        scope > 0 ? attribute_scopes[static_cast<size_t>(scope)]
+                                  : "";
                     diag::Span r = {.b = sloc,
                                     .e = pp::token_end_find(c->p, end)};
                     std::string_view written{nm->s, nm->len};

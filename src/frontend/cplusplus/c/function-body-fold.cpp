@@ -207,26 +207,17 @@ void function_body_fold(Context *c, uint32_t sym0, uint32_t node0)
         Value v = {.kind = 0};
         unsigned budget = 512;
         uint32_t nn = c->nnode, ni = c->nipool, nf = c->nfpool;
-        uint32_t selected = 0;
-        if (constant_p) {
-            selected = c->lists[x.b];
-        } else {
-            selected = n;
-        }
-        bool known = function_local_is_constant(c, selected, stable.data(),
-                                                nsym, 0, &budget, &v);
+        bool known =
+            function_local_is_constant(c, constant_p ? c->lists[x.b] : n,
+                                       stable.data(), nsym, 0, &budget, &v);
         /* All scratch expressions/pool entries are private to this query. */
         c->nnode = nn;
         c->nipool = ni;
         c->nfpool = nf;
         if (!known)
             continue;
-        uint32_t folded = 0;
-        if (constant_p) {
-            folded = node_integer_new(c, 1, x.ty, x.loc);
-        } else {
-            folded = node_float_new(c, v.f, x.ty, x.loc);
-        }
+        uint32_t folded = constant_p ? node_integer_new(c, 1, x.ty, x.loc)
+                                     : node_float_new(c, v.f, x.ty, x.loc);
         *node_at(c, n) = *node_at(c, folded);
     }
 }

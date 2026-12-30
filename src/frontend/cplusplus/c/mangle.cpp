@@ -112,7 +112,6 @@ static void mangle_type(Context *c, Mangler *m, AstQualifiedType t)
 {
     using itanium::Terminal;
     int q = ast_type_qualifiers(t), k = 0;
-    const Ctype *x = nullptr;
 
     t = canon(c, t); /* keeps the qualifiers */
     k = type_kind(c, t);
@@ -134,7 +133,7 @@ static void mangle_type(Context *c, Mangler *m, AstQualifiedType t)
         mangle_substitution_add(m, t);
         return;
     }
-    x = type_at(c, t);
+    const Ctype *x = type_at(c, t);
     switch (k) {
     case AstTypePointer:
         m->out.write(Terminal::PPointer);
@@ -161,12 +160,7 @@ static void mangle_type(Context *c, Mangler *m, AstQualifiedType t)
         break;
     default: { /* struct, union, enum */
         const Tag *r = &c->types.tags[x->aux];
-        uint32_t id = 0;
-        if (r->name) {
-            id = r->name;
-        } else {
-            id = r->typedef_name;
-        }
+        uint32_t id = r->name ? r->name : r->typedef_name;
 
         if (id) {
             mangle_source_name(m, id);
@@ -188,8 +182,6 @@ static uint32_t mangle_overload(Context *c, uint32_t s)
     const Ctype *f = type_at(c, y->ty);
     std::array<char, 512> storage;
     common::Buffer b{};
-    uint32_t si = 0;
-    char *keep = nullptr;
 
     common::buffer_fixed(&b, storage.data(), sizeof(storage));
     b.flags |= common::VbufferSticky;
@@ -206,10 +198,10 @@ static uint32_t mangle_overload(Context *c, uint32_t s)
         m.out.write(Terminal::ZEllipsis);
     if (b.failed)
         return 0;
-    keep = static_cast<char *>(heap_allocate(c, b.n + 1));
+    char *keep = static_cast<char *>(heap_allocate(c, b.n + 1));
     memcpy(keep, b.p, b.n);
     keep[b.n] = 0;
-    si = c->nstr++;
+    uint32_t si = c->nstr++;
     c->strs[si] =
         VCC_LITERAL(Cstr, keep, (uint32_t)b.n + 1, 1, lex::LexTokenString);
     return si + 1;

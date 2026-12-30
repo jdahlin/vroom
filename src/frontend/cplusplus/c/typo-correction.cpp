@@ -66,7 +66,7 @@ static uint32_t typo_symbol_find(Context *c, uint32_t id, bool types, int kws,
     for (uint32_t i = 1; i < c->nsym; i++) {
         const Sym *y = &c->syms[i];
         int m = 0, d = 0;
-        const char *t = nullptr;
+        const char *t = {};
 
         if (!y->name || y->name == id ||
             (y->kind == AstSymbolTypedef) != types ||
@@ -84,24 +84,15 @@ static uint32_t typo_symbol_find(Context *c, uint32_t id, bool types, int kws,
             pick = i, best = d;
     }
     for (int l = 0; kws && l < 2; l++) {
-        const uint16_t *v = nullptr;
-        if (l) {
-            v = typo_keywords_statement;
-        } else {
-            v = typo_keywords_type;
-        }
-        size_t nv = 0;
-        if (l) {
-            nv = std::size(typo_keywords_statement);
-        } else {
-            nv = std::size(typo_keywords_type);
-        }
+        const uint16_t *v = l ? typo_keywords_statement : typo_keywords_type;
+        size_t nv = l ? std::size(typo_keywords_statement)
+                      : std::size(typo_keywords_type);
 
         if (l && !(kws & CcTypoKeywordsStatement))
             break;
         for (auto entry : common::vspan(v, nv)) {
             int m = 0, d = 0;
-            const char *t = nullptr;
+            const char *t = {};
 
             if (!typo_keyword_is_offered(c, entry))
                 continue;
@@ -170,16 +161,15 @@ static const char *typo_c23_word(Context *c, uint32_t id)
               "'__typeof_unqual__'"},
     };
     int m = 0;
-    const char *n = nullptr;
 
     if (c->o->std >= 23)
-        return nullptr;
-    n = identifier_name(id, &m);
+        return {};
+    const char *n = identifier_name(id, &m);
     for (auto entry : t)
         if (static_cast<int>(strlen(entry.w)) == m &&
             !memcmp(entry.w, n, static_cast<size_t>(m)))
             return entry.h;
-    return nullptr;
+    return {};
 }
 
 void typo_c23_word_help(Context *c, diag::Record *d, uint32_t id)
@@ -226,19 +216,13 @@ uint32_t undeclared_report(Context *c, const char *msg, uint32_t id,
 
     if (s || k) {
         int m = 0;
-        uint32_t selected = 0;
-        if (s) {
-            selected = c->syms[s].name;
-        } else {
-            selected = k;
-        }
-        const char *t = identifier_name(selected, &m);
+        const char *t = identifier_name(s ? c->syms[s].name : k, &m);
         char *fs =
             static_cast<char *>(heap_allocate(c, static_cast<size_t>(m) + 1));
-        diag::Fixit fx{};
 
         memcpy(fs, t, static_cast<size_t>(m)), fs[m] = 0;
-        fx = VCC_LITERAL(diag::Fixit, r.b, r.e, fs, diag::ApplicabilityMaybe);
+        diag::Fixit fx =
+            VCC_LITERAL(diag::Fixit, r.b, r.e, fs, diag::ApplicabilityMaybe);
         report(c, "error", loc, common::vspan(&r, 1), common::vspan(&fx, 1),
                tn ? "unknown type name '%.*s'; did you mean '%s'?"
                   : "use of undeclared identifier '%.*s'; did you mean '%s'?",
@@ -250,17 +234,15 @@ uint32_t undeclared_report(Context *c, const char *msg, uint32_t id,
         const char *h = library_header(c, id), *w = typo_c23_word(c, id);
 
         if (h || w) {
-            diag::Record *d = nullptr;
 
             report_error_limit(c), c->errors++, c->ndiag++;
-            d = diag::record_begin(pp::diagnostics(c->p), diag::LevelError, loc,
-                                   tn ? "unknown type name '%.*s'"
-                                      : "use of undeclared identifier '%.*s'",
-                                   identifier_length(id),
-                                   identifier_string(id));
+            diag::Record *d = diag::record_begin(
+                pp::diagnostics(c->p), diag::LevelError, loc,
+                tn ? "unknown type name '%.*s'"
+                   : "use of undeclared identifier '%.*s'",
+                identifier_length(id), identifier_string(id));
             if (!tn)
-                diag::record_label_add(pp::diagnostics(c->p), d, r.b, r.e,
-                                       nullptr);
+                diag::record_label_add(pp::diagnostics(c->p), d, r.b, r.e);
             if (w)
                 diag::record_help_set(pp::diagnostics(c->p), d, "%s", w);
             else

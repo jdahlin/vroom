@@ -285,7 +285,7 @@ Record *record_begin_va(Engine *engine, int level, uint32_t loc,
 Record *record_text_begin(Engine *engine, int level, uint32_t loc,
                           const char *text, size_t length, const char *flag);
 void record_label_add(Engine *engine, Record *d, uint32_t b, uint32_t e,
-                      const char *label);
+                      const char *label = {});
 void record_fixit_add(Engine *engine, Record *d, uint32_t b, uint32_t e,
                       const char *s, int app);
 VFORMAT(3, 4)

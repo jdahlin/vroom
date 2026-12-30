@@ -119,17 +119,17 @@ static const auto body_bindings = std::to_array<const BodyBinding>({
 const BodyBinding *builtin_body_find(const Context *c, const Builtin *b)
 {
     if (!b->body)
-        return nullptr;
+        return {};
     for (const auto &entry : body_bindings) {
         const BodyBinding *k = &entry;
 
         if (strcmp(k->spelling, b->name))
             continue;
         if (k->a64_native && pp::target_is_arm64(c->o->target))
-            return nullptr;
+            return {};
         return k;
     }
-    return nullptr;
+    return {};
 }
 
 unsigned builtin_body_arity(const BodyBinding *k)
@@ -148,7 +148,6 @@ static void body_tokens_append(Context *c, const char *text, uint32_t loc,
     LocalArray<lex::Token, 512> tokens;
     LocalArray<uint64_t, 512> scratch;
     size_t n = strlen(text);
-    uint32_t count = 0;
 
     source.resize(n + 160);
     tokens.resize_for_overwrite(n + 2);
@@ -160,7 +159,7 @@ static void body_tokens_append(Context *c, const char *text, uint32_t loc,
     int not_interned = lex::identifiers_not_interned;
 
     lex::identifiers_not_interned = 1;
-    count = lex::tokenize(src, n, tokens.data(), scratch.data());
+    uint32_t count = lex::tokenize(src, n, tokens.data(), scratch.data());
     lex::identifiers_not_interned = not_interned;
     for (auto &token : common::vspan(tokens.data(), count))
         if (token.kind == lex::LexTokenIdentifier)
@@ -207,7 +206,7 @@ static uint32_t body_parse(Context *c, const char *text, uint32_t loc)
     c->lz_hc = false;
     c->lzc = first;
     c->lze = c->nlzt;
-    c->rec = nullptr; /* another token stream: no recovery outside the body */
+    c->rec = {}; /* another token stream: no recovery outside the body */
     token_fetch(c, &c->tk[0]);
     c->ntk = 1;
     n = expr(c);
@@ -270,7 +269,6 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
     AstQualifiedType result = builtin_signature_type(c, b->sig[0]), t = 0;
     std::array<uint32_t, BodyParamsMax> value;
     std::array<uint32_t, BodyParamsMax> pre;
-    uint32_t e = 0;
     unsigned np = builtin_body_arity(k);
     const char *name = k->names;
 
@@ -352,7 +350,6 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
     for (uint32_t i = 0; i < n; i++) {
         std::array<char, 16> word;
         size_t len = 0;
-        uint32_t s = 0;
 
         while (name[len] && name[len] != ' ')
             len++;
@@ -361,12 +358,13 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
         memcpy(word.data(), name, len);
         word[len] = 0;
         name += len + (name[len] == ' ');
-        s = symbol_new(c, AstSymbolBodyArgument, port::intern_cstr(word.data()),
+        uint32_t s =
+            symbol_new(c, AstSymbolBodyArgument, port::intern_cstr(word.data()),
                        node_at(c, value[i])->ty, loc);
         c->syms[s].body = value[i];
         symbol_bind(c, s);
     }
-    e = body_parse(c, k->text, loc);
+    uint32_t e = body_parse(c, k->text, loc);
     scope_close_prototype(c);
     if (!node_is_error(c, e))
         e = conversion_apply(c, node_rvalue(c, e), result);
@@ -469,7 +467,7 @@ int x86_header_body_params(const char *name, size_t length)
 uint32_t x86_header_call_build(Context *c, const char *name, size_t length,
                                const uint32_t *args, uint32_t n, uint32_t loc)
 {
-    const X86HeaderBody *k = nullptr;
+    const X86HeaderBody *k = {};
 
     if (!target_is_x86_64(c) || length < 7 || name[0] != '_')
         return 0;
@@ -778,7 +776,7 @@ uint32_t arm_rsr_body_build(Context *c, uint32_t arg, AstQualifiedType result,
 uint32_t thread_pointer_body_build(Context *c, AstQualifiedType result,
                                    uint32_t loc)
 {
-    const char *text = nullptr;
+    const char *text = {};
     if (c->o->target == pp::PpLinuxX8664)
         text = "({ void *__r; __asm__(\"movq %%fs:0, %0\" : \"=r\"(__r)); "
                "__r; })";

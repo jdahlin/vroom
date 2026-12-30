@@ -65,12 +65,7 @@ void x86_target_attribute_parse(Context *c, Attrs *a, uint32_t str,
             continue;
         }
         bool enable = strncmp(part, "no-", 3) != 0;
-        const char *name = nullptr;
-        if (enable) {
-            name = part;
-        } else {
-            name = part + 3;
-        }
+        const char *name = enable ? part : part + 3;
         if (!strcmp(name, "sse4")) {
             if (enable) {
                 name = "sse4.2";

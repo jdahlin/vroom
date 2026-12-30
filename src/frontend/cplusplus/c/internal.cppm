@@ -521,6 +521,13 @@ inline const Node *node_at(const Unit *c, uint32_t i)
 {
     return &c->nodes[i];
 }
+/* a symbol's attributes, null when it has none */
+inline const Attrs *symbol_attributes(const Context *c, const Sym *y)
+{
+    if (!y->attrs)
+        return {};
+    return &c->attr[y->attrs];
+}
 /* the type t without its qualifiers, and its kind */
 inline Ctype *type_at(Unit *c, AstQualifiedType t)
 {
@@ -885,7 +892,8 @@ bool type_is_compatible(Context *c, AstQualifiedType a, AstQualifiedType b);
 AstQualifiedType type_composite(Context *c, AstQualifiedType a,
                                 AstQualifiedType b);
 /* record-layout.c */
-void layout_record(Context *c, Tag *r, const uint32_t *fa, const uint8_t *fp);
+void layout_record(Context *c, Tag *r, const uint32_t *fa = {},
+                   const uint8_t *fp = {});
 /* token.c */
 extern uint8_t keyword_class[KwEnd];
 /* identifier id -> the keyword it is in this TU (0: none): C23 spellings map to the
@@ -1193,7 +1201,7 @@ uint32_t cast_expression_parse(Context *c);
 uint32_t conditional_parse(Context *c);
 uint32_t assignment_parse(Context *c);
 uint32_t expr(Context *c);
-bool constant_expression_parse(Context *c, I128 *v, uint32_t *np);
+bool constant_expression_parse(Context *c, I128 *v, uint32_t *np = {});
 void expression_runtime_warn(Context *c, int op, uint32_t l, uint32_t r,
                              uint32_t loc);
 uint32_t node_without_implicit(Context *c, uint32_t n);
@@ -1364,7 +1372,7 @@ uint32_t statement_new(Context *c, int op, uint32_t loc, uint32_t a, uint32_t b,
                        uint32_t cc_);
 uint32_t asm_statement_parse(Context *c, bool toplevel);
 bool token_at_asm(Context *c);
-uint32_t compound_statement_parse(Context *c, AstQualifiedType *last);
+uint32_t compound_statement_parse(Context *c, AstQualifiedType *last = {});
 uint32_t statement_parse(Context *c);
 void return_stack_address_check(Context *c, uint32_t e, bool addr);
 /* lazy.c */

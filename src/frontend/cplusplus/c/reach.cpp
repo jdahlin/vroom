@@ -125,11 +125,10 @@ bool reach_is_noreturn(ReachState *f, uint32_t e)
 static bool reach_has_noreturn(ReachState *f, uint32_t e)
 {
     Context *c = f->c;
-    const Node *x = nullptr;
 
     if (!e)
         return false;
-    x = node_at(c, e);
+    const Node *x = node_at(c, e);
     switch (x->op) {
     case AstNodeCall:
         if (reach_is_noreturn(f, e))
@@ -169,11 +168,10 @@ static void reach_label_mark(ReachState *f, uint32_t l)
 bool reach_case_matches(ReachState *f, uint32_t n, I128 v)
 {
     Context *c = f->c;
-    const Node *x = nullptr;
 
     if (!n)
         return false;
-    x = node_at(c, n);
+    const Node *x = node_at(c, n);
     switch (x->op) {
     case AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)
@@ -201,11 +199,10 @@ bool reach_case_matches(ReachState *f, uint32_t n, I128 v)
 bool reach_has_default(ReachState *f, uint32_t n)
 {
     Context *c = f->c;
-    const Node *x = nullptr;
 
     if (!n)
         return false;
-    x = node_at(c, n);
+    const Node *x = node_at(c, n);
     switch (x->op) {
     case AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)
@@ -246,11 +243,10 @@ static bool reach_loop_body(ReachState *f, uint32_t body, bool in, bool *brk,
 static bool reach_statement(ReachState *f, uint32_t n, bool in)
 {
     Context *c = f->c;
-    const Node *x = nullptr;
 
     if (!n)
         return in;
-    x = node_at(c, n);
+    const Node *x = node_at(c, n);
     switch (x->op) {
     case AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)
@@ -296,11 +292,10 @@ static bool reach_statement(ReachState *f, uint32_t n, bool in)
     }
     case AstNodeFor: {
         uint32_t step = c->lists[x->c], body = c->lists[x->c + 1];
-        int k = 0;
         bool brk = false, cont = false, end = false;
 
         in = reach_statement(f, x->a, in);
-        k = reach_condition_constant(f, x->b);
+        int k = reach_condition_constant(f, x->b);
         end = reach_loop_body(f, body, in && k != 0, &brk, &cont);
         if (step && node_at(c, step)->op == AstNodeStatementExpression) {
             /* a statement expression step (the kernel's scoped_guard: ({ goto l; })) */

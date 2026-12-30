@@ -37,7 +37,7 @@ void declaration_specifiers_unknown_type_report(Context *c,
     c->undecl_ty = 0;
     s = undeclared_report(
         c, ud ? "use of undeclared identifier" : "unknown type name",
-        tok(c)->id, loc, true, ud ? 0 : CcTypoKeywordsType, ud ? nullptr : &kw);
+        tok(c)->id, loc, true, ud ? 0 : CcTypoKeywordsType, &kw);
     if (ud)
         kw = 0;
 
@@ -113,12 +113,7 @@ static bool tag_is_open(const Context *c, uint32_t ti)
 static uint32_t tag_lookup_or_new(Context *c, int kind, uint32_t name,
                                   uint32_t loc, bool define, bool bare_decl)
 {
-    uint32_t s = 0;
-    if (name) {
-        s = tag_lookup(c, name);
-    } else {
-        s = 0;
-    }
+    uint32_t s = name ? tag_lookup(c, name) : 0;
 
     if (s) {
         Sym *y = &c->syms[s];
@@ -172,62 +167,27 @@ static AstQualifiedType declaration_specifiers_integer_type(Context *c,
     (void)c;
     switch (base) {
     case KW_char: {
-        int selected = 0;
-        if (sgn == 0) {
-            selected = AstTypeChar;
-        } else if (sgn > 0) {
-            selected = AstTypeSignedChar;
-        } else {
-            selected = AstTypeUnsignedChar;
-        }
-        return type_basic(selected);
+        return type_basic(sgn == 0  ? AstTypeChar
+                          : sgn > 0 ? AstTypeSignedChar
+                                    : AstTypeUnsignedChar);
     }
     case KW_short: {
-        int selected_2 = 0;
-        if (sgn < 0) {
-            selected_2 = AstTypeUnsignedShort;
-        } else {
-            selected_2 = AstTypeShort;
-        }
-        return type_basic(selected_2);
+        return type_basic(sgn < 0 ? AstTypeUnsignedShort : AstTypeShort);
     }
     case KW___int128: {
-        int selected_3 = 0;
-        if (sgn < 0) {
-            selected_3 = AstTypeUint128;
-        } else {
-            selected_3 = AstTypeInt128;
-        }
-        return type_basic(selected_3);
+        return type_basic(sgn < 0 ? AstTypeUint128 : AstTypeInt128);
     }
     default:
         if (nlong == 1) {
-            int selected_4 = 0;
-            if (sgn < 0) {
-                selected_4 = AstTypeUnsignedLong;
-            } else {
-                selected_4 = AstTypeLong;
-            }
-            return type_basic(selected_4);
+            return type_basic(sgn < 0 ? AstTypeUnsignedLong : AstTypeLong);
         }
         if (nlong >= 2) {
             if (nlong > 2)
                 report_error(c, loc, "'long long long' is invalid");
-            int selected_5 = 0;
-            if (sgn < 0) {
-                selected_5 = AstTypeUnsignedLongLong;
-            } else {
-                selected_5 = AstTypeLongLong;
-            }
-            return type_basic(selected_5);
+            return type_basic(sgn < 0 ? AstTypeUnsignedLongLong
+                                      : AstTypeLongLong);
         }
-        int selected_6 = 0;
-        if (sgn < 0) {
-            selected_6 = AstTypeUnsignedInt;
-        } else {
-            selected_6 = AstTypeInt;
-        }
-        return type_basic(selected_6);
+        return type_basic(sgn < 0 ? AstTypeUnsignedInt : AstTypeInt);
     }
 }
 
@@ -264,19 +224,17 @@ static AstQualifiedType declaration_specifiers_typeof_parse(Context *c,
                                                             bool unqual)
 {
     AstQualifiedType t = 0;
-    uint32_t open = 0;
 
     next(c);
     uint32_t loc = tok(c)->loc; /* clang: at the '(' */
 
-    open = token_expect_left_paren(c);
+    uint32_t open = token_expect_left_paren(c);
     if (token_is_type_start(c, tok(c))) {
         t = type_name_parse(c);
     } else {
-        uint32_t n = 0;
 
         c->unevaluated++;
-        n = expr(c);
+        uint32_t n = expr(c);
         c->unevaluated--;
         if (node_bitfield(c, n))
             report_error(c, loc,
@@ -392,14 +350,9 @@ declaration_specifiers_tag_width_report(Context *c, DeclarationSpecifiers *ds,
                                         int kw)
 {
     int k = type_kind(c, ast_qualified_type(c->types.tags[ds->tagdecl].ty, 0));
-    const char *tn = nullptr;
-    if (k == AstTypeEnum) {
-        tn = "enum";
-    } else if (k == AstTypeUnion) {
-        tn = "union";
-    } else {
-        tn = "struct";
-    }
+    const char *tn = k == AstTypeEnum    ? "enum"
+                     : k == AstTypeUnion ? "union"
+                                         : "struct";
 
     if (declaration_specifiers_tag_ends_line(c, ds))
         return;
@@ -452,7 +405,6 @@ static VNOINLINE VCOLD bool
 declaration_specifiers_is_valid_after_tag(Context *c)
 {
     const pp::Ptok *t = tok(c);
-    int kw = 0;
 
     switch (t->kind) {
     case lex::LexTokenSemicolon:
@@ -473,7 +425,7 @@ declaration_specifiers_is_valid_after_tag(Context *c)
     default:
         return false;
     }
-    kw = token_keyword(t);
+    int kw = token_keyword(t);
     switch (kw) {
     case 0:
     case KW___attribute__:
@@ -501,12 +453,7 @@ declaration_specifiers_is_valid_after_tag(Context *c)
     case KW_constexpr: {
         /* likely the next declaration's, unless a type specifier follows (isKnownToBeTypeSpecifier) */
         const pp::Ptok *n = token_peek(c, 1);
-        int k = 0;
-        if (n->kind == lex::LexTokenIdentifier) {
-            k = token_keyword(n);
-        } else {
-            k = 0;
-        }
+        int k = n->kind == lex::LexTokenIdentifier ? token_keyword(n) : 0;
 
         return !(k && (keyword_class[k] & CcKeywordClassStartsType) &&
                  !(k == KW_const || k == KW___const__ || k == KW___const ||
@@ -527,12 +474,9 @@ declaration_specifiers_is_valid_after_tag(Context *c)
 static VNOINLINE VCOLD void
 declaration_specifiers_tag_semicolon_recover(Context *c, int kind)
 {
-    uint32_t e = 0;
-    if (c->previous.flags & pp::PpTokenFlagFromMacro) {
-        e = tok(c)->loc;
-    } else {
-        e = pp::token_end_find(c->p, c->previous.loc);
-    }
+    uint32_t e = c->previous.flags & pp::PpTokenFlagFromMacro
+                     ? tok(c)->loc
+                     : pp::token_end_find(c->p, c->previous.loc);
     diag::Fixit fx = {
         .b = e,
         .e = e,
@@ -541,17 +485,12 @@ declaration_specifiers_tag_semicolon_recover(Context *c, int kind)
             diag::ApplicabilityMaybe}; /* (a guess: often two names in a row) */
     pp::Ptok *t = c->tk;
 
-    const char *selected = nullptr;
-    if (kind == AstTypeEnum) {
-        selected = "enum";
-    } else if (kind == AstTypeUnion) {
-        selected = "union";
-    } else {
-        selected = "struct";
-    }
     report(c, "error", e, {},
            common::vspan(&fx, !(c->previous.flags & pp::PpTokenFlagFromMacro)),
-           "expected ';' after %s", selected);
+           "expected ';' after %s",
+           kind == AstTypeEnum    ? "enum"
+           : kind == AstTypeUnion ? "union"
+                                  : "struct");
     token_peek(c, 0);
     if (c->ntk >= 4)
         return;
@@ -618,13 +557,12 @@ declaration_specifiers_clash_report(Context *c, const DeclarationSpecifiers *ds,
 static VNOINLINE VCOLD AstQualifiedType
 declaration_specifiers_implicit_int_name(Context *c, DeclarationSpecifiers *ds)
 {
-    pp::Ptok *t = nullptr;
     uint32_t kwc = 0, s = 0;
 
     if (token_keyword(tok(c)) ||
         token_is_valid_after_declarator_identifier(token_peek(c, 1)))
         return 0;
-    t = tok(c);
+    pp::Ptok *t = tok(c);
     s = undeclared_report(c, "unknown type name", t->id, t->loc, true,
                           CcTypoKeywordsType, &kwc);
     if (kwc) {
@@ -847,13 +785,7 @@ again:
                                  v)) > 1) { /* 0: no effect (C11) */
                     diag::Span r = node_range(c, vn);
 
-                    int selected = 0;
-                    if (vn) {
-                        selected = 1;
-                    } else {
-                        selected = 0;
-                    }
-                    report(c, "error", aloc, common::vspan(&r, selected), {},
+                    report(c, "error", aloc, common::vspan(&r, vn ? 1 : 0), {},
                            "requested alignment is not a power of 2");
                 }
                 if (v < 0 ||
@@ -883,7 +815,7 @@ again:
             any = true;
             next(c);
             open = token_expect_left_paren(c);
-            constant_expression_parse(c, &width, nullptr);
+            constant_expression_parse(c, &width);
             token_expect_match(c, lex::LexTokenRightParen, open);
             if (width < 1 || width > 8388608) {
                 report_error(c, loc,
@@ -994,17 +926,11 @@ again:
         case KW_struct:
         case KW_union:
         case KW_enum: {
-            int kind = 0;
-            if (kw == KW_struct) {
-                kind = AstTypeStruct;
-            } else if (kw == KW_union) {
-                kind = AstTypeUnion;
-            } else {
-                kind = AstTypeEnum;
-            }
+            int kind = kw == KW_struct  ? AstTypeStruct
+                       : kw == KW_union ? AstTypeUnion
+                                        : AstTypeEnum;
             uint32_t loc = t->loc, name = 0, ti = 0;
             Attrs pre = {}, post = {};
-            bool body = false;
 
             if (base && !have_named) [[unlikely]] {
                 declaration_specifiers_clash_report(c, ds, base);
@@ -1024,8 +950,9 @@ again:
                 loc = tok(c)->loc;
                 next(c);
             }
-            body = token_is(c, lex::LexTokenLeftBrace) ||
-                   (kind == AstTypeEnum && token_is(c, lex::LexTokenColon));
+            bool body =
+                token_is(c, lex::LexTokenLeftBrace) ||
+                (kind == AstTypeEnum && token_is(c, lex::LexTokenColon));
             ti = tag_lookup_or_new(
                 c, kind, name, loc, body,
                 !body && token_is(c, lex::LexTokenSemicolon) && !c->in_struct);
@@ -1182,13 +1109,7 @@ done:
                          "_Float16 is not supported on this target");
         ds->ty = type_basic(AstTypeFloat16);
     } else if (base == KW_double) {
-        int selected_2 = 0;
-        if (nlong) {
-            selected_2 = AstTypeLongDouble;
-        } else {
-            selected_2 = AstTypeDouble;
-        }
-        ds->ty = type_basic(selected_2);
+        ds->ty = type_basic(nlong ? AstTypeLongDouble : AstTypeDouble);
     } else if (base == KW___float128) {
         /* (WebAssembly's long double has the same format: taken for one) */
         if (!target_is_x86_64(c) && !target_is_wasm(c))

@@ -15,7 +15,7 @@ namespace cc
 {
 
 struct BitintCastBuilder {
-    Context *c = nullptr;
+    Context *c = {};
     uint32_t loc = 0;
     IdList body;
 };
@@ -111,33 +111,15 @@ uint32_t bitint_float_cast_build(Context *c, uint32_t input,
                                   : binary64             ? 52
                                   : x87                  ? 63
                                                          : 112;
-    int bias = 0;
-    if (k == AstTypeFloat16) {
-        bias = 15;
-    } else if (k == AstTypeBfloat16 || k == AstTypeFloat) {
-        bias = 127;
-    } else if (binary64) {
-        bias = 1023;
-    } else {
-        bias = 16383;
-    }
-    int eb = 0;
-    if (k == AstTypeFloat16) {
-        eb = 5;
-    } else if (k == AstTypeBfloat16 || k == AstTypeFloat) {
-        eb = 8;
-    } else if (binary64) {
-        eb = 11;
-    } else {
-        eb = 15;
-    }
-    AstQualifiedType selected = 0;
-    if (into) {
-        selected = from;
-    } else {
-        selected = to;
-    }
-    unsigned bits = type_integer_bits(c, selected);
+    int bias = k == AstTypeFloat16                         ? 15
+               : k == AstTypeBfloat16 || k == AstTypeFloat ? 127
+               : binary64                                  ? 1023
+                                                           : 16383;
+    int eb = k == AstTypeFloat16                         ? 5
+             : k == AstTypeBfloat16 || k == AstTypeFloat ? 8
+             : binary64                                  ? 11
+                                                         : 15;
+    unsigned bits = type_integer_bits(c, into ? from : to);
     AstQualifiedType ut = type_bitint(c, bits, true),
                      rawty = type_size(c, fp) == 2
                                  ? type_basic(AstTypeUnsignedShort)
@@ -274,24 +256,17 @@ uint32_t bitint_float_cast_build(Context *c, uint32_t input,
                 bitint_cast_conditional(&b, overflow,
                                         bitint_cast_int_node(&b, 2 * bias + 1),
                                         exp)));
-        U128 selected_2 = 0;
-        if (x87) {
-            selected_2 = static_cast<U128>(1) << 63;
-        } else {
-            selected_2 = 0;
-        }
         bitint_cast_assignment_append(
             &b, sig,
             bitint_cast_conditional(
-                &b, overflow, bitint_cast_u128_node(&b, selected_2), sig));
-        uint32_t fraction = 0;
-        if (x87) {
-            fraction = sig;
-        } else {
-            fraction = bitint_cast_binary(
-                &b, lex::LexTokenAmpersand, sig,
-                bitint_cast_u128_node(&b, (static_cast<U128>(1) << p) - 1));
-        }
+                &b, overflow,
+                bitint_cast_u128_node(&b, x87 ? static_cast<U128>(1) << 63 : 0),
+                sig));
+        uint32_t fraction =
+            x87 ? sig
+                : bitint_cast_binary(&b, lex::LexTokenAmpersand, sig,
+                                     bitint_cast_u128_node(
+                                         &b, (static_cast<U128>(1) << p) - 1));
         uint32_t raw = bitint_cast_binary(
             &b, lex::LexTokenPipe, fraction,
             bitint_cast_binary(

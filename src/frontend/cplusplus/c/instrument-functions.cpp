@@ -60,11 +60,10 @@ static uint32_t instrument_call_new(Context *c, const char *name, uint32_t fn,
 /* -finstrument-functions: every return of fn (in statements st) calls the exit hook first */
 static void instrument_returns(Context *c, uint32_t fn, uint32_t st)
 {
-    Node *x = nullptr;
 
     if (!st)
         return;
-    x = node_at(c, st);
+    Node *x = node_at(c, st);
     switch (x->op) {
     case AstNodeBlock:
         for (uint32_t i = 0; i < x->c; i++)

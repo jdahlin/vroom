@@ -78,17 +78,15 @@ VNOINLINE VCOLD void deprecated_use_report(Context *c, uint32_t loc,
     if (c->fn && (c->syms[c->fn].flags & AstSymbolFlagDeprecated) &&
         !c->attr[c->syms[c->fn].attrs].unavail)
         return; /* clang: not inside a deprecated function */
-    bool reported = false;
-    if (a->deprmsg)
-        reported =
-            report_warning(c, "deprecated-declarations", true, {}, loc, {}, {},
-                           "'%.*s' is deprecated: %s", identifier_length(name),
-                           identifier_string(name), c->strs[a->deprmsg - 1].s);
-    else
-        reported =
-            report_warning(c, "deprecated-declarations", true, {}, loc, {}, {},
-                           "'%.*s' is deprecated", identifier_length(name),
-                           identifier_string(name));
+    bool reported =
+        a->deprmsg
+            ? report_warning(c, "deprecated-declarations", true, {}, loc, {},
+                             {}, "'%.*s' is deprecated: %s",
+                             identifier_length(name), identifier_string(name),
+                             c->strs[a->deprmsg - 1].s)
+            : report_warning(c, "deprecated-declarations", true, {}, loc, {},
+                             {}, "'%.*s' is deprecated",
+                             identifier_length(name), identifier_string(name));
     if (reported) /* (a warning left out, in a system header, takes its note with it) */
         report_note(c, a->depr,
                     "'%.*s' has been explicitly marked deprecated here",
@@ -256,7 +254,6 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
 {
     Attrs at = d->at;
     uint32_t s = 0, prev = 0;
-    int kind = 0;
     bool inherit_type = true;
 
     attribute_merge(&at, &ds->at);
@@ -285,12 +282,9 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
         t = declarator_vector_attribute_apply(c, t, at.vecsize, d->loc);
     if (at.fnabi) [[unlikely]] {
         /* ms_abi / sysv_abi: on the function type (through pointers), the target's own as 0 */
-        int conv = 0;
-        if (at.fnabi == (target_is_windows(c) ? CcFnabiMs : CcFnabiSysv)) {
-            conv = CcFnabiDefault;
-        } else {
-            conv = static_cast<int>(at.fnabi);
-        }
+        int conv = at.fnabi == (target_is_windows(c) ? CcFnabiMs : CcFnabiSysv)
+                       ? CcFnabiDefault
+                       : static_cast<int>(at.fnabi);
         AstQualifiedType ft = ty_fnabi(c, t, conv);
 
         if (ft)
@@ -374,11 +368,7 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
             c->toplevel[c->ntoplevel++] = s;
         return s;
     }
-    if (type_is_function(c, t)) {
-        kind = AstSymbolFunction;
-    } else {
-        kind = AstSymbolVariable;
-    }
+    int kind = type_is_function(c, t) ? AstSymbolFunction : AstSymbolVariable;
     if (kind == AstSymbolVariable && type_is_void(c, t) &&
         ds->sc != AstStorageExtern) {
         report_error(c, d->loc, "variable has incomplete type 'void'");
@@ -422,14 +412,13 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
         if (q) {
             prev = q;
         } else if (at.overloadable) {
-            Sym *y = nullptr;
 
             /* clang: the first declaration may be unmarked (libc's open before glibc's fortified overloads); it
                keeps its name and heads the set */
             c->syms[head].flags |= AstSymbolFlagOverload;
 
             s = symbol_new(c, kind, d->name, t, d->loc);
-            y = &c->syms[s];
+            Sym *y = &c->syms[s];
             y->sc = static_cast<uint8_t>(ds->sc);
             y->depth = c->syms[head].depth;
             y->flags |= AstSymbolFlagGlobal;
@@ -500,14 +489,12 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
             else
                 report_note(c, y->loc, "previous declaration is here");
         } else {
-            AstQualifiedType merged = 0;
-            if (inherit_type) {
-                merged = ast_qualified_type(
-                    ast_type_index(type_composite(c, y->ty, t)),
-                    ast_type_qualifiers(y->ty) | ast_type_qualifiers(t));
-            } else {
-                merged = t;
-            }
+            AstQualifiedType merged =
+                inherit_type
+                    ? ast_qualified_type(
+                          ast_type_index(type_composite(c, y->ty, t)),
+                          ast_type_qualifiers(y->ty) | ast_type_qualifiers(t))
+                    : t;
             bool inner = !file && y->depth != c->depth;
             /* A composite bound is visible in the new declaration's scope;
 			   completing an inner extern must not complete its outer binding. */
@@ -544,13 +531,8 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
         Sym *y = &c->syms[s];
 
         y->tdef = typedef_sugar_declared(c, ds->tdef, ds->ty, t);
-        uint8_t selected = 0;
-        if (ds->sc == AstStorageTypedef) {
-            selected = AstStorageNone;
-        } else {
-            selected = static_cast<uint8_t>(ds->sc);
-        }
-        y->sc = selected;
+        y->sc = ds->sc == AstStorageTypedef ? AstStorageNone
+                                            : static_cast<uint8_t>(ds->sc);
         if (file || ds->sc == AstStorageExtern || kind == AstSymbolFunction)
             y->flags |= AstSymbolFlagGlobal;
         if (ds->inline_)
@@ -606,11 +588,10 @@ static void declaration_kr_parameters_parse(Context *c, const Declarator *fd)
         for (;;) {
             Declarator d{};
             uint32_t first = 0, nops = 0, i = 0;
-            AstQualifiedType t = 0;
 
             declarator_parse(c, &d, false, &first, &nops);
             attribute_list_parse(c, &d.at);
-            t = declarator_apply(c, ds.ty, first, nops);
+            AstQualifiedType t = declarator_apply(c, ds.ty, first, nops);
             c->ndops = first;
             if (type_is_array(c, t))
                 t = type_pointer(c, type_at(c, t)->base);
@@ -753,10 +734,9 @@ void declaration_parse(Context *c, IdList *out, bool file)
     for (;;) {
         Declarator d{};
         uint32_t first = 0, nops = 0, s = 0;
-        AstQualifiedType t = 0;
 
         declarator_parse(c, &d, false, &first, &nops);
-        t = declarator_apply(c, ds.ty, first, nops);
+        AstQualifiedType t = declarator_apply(c, ds.ty, first, nops);
         if (ds.constexpr_ && !type_is_function(c, t))
             t = type_qualify(c, t, AstQualifierConst);
         if (file) {
@@ -796,7 +776,6 @@ void declaration_parse(Context *c, IdList *out, bool file)
         }
         attribute_list_parse(c, &d.at);
         if (ds.auto_type) {
-            uint32_t v = 0;
 
             if (!token_is(c, lex::LexTokenEqual) && c->o->std == 23 && d.name) {
                 /* clang's text for C23 'auto' (vcc cannot tell it from __auto_type here) */
@@ -819,7 +798,7 @@ void declaration_parse(Context *c, IdList *out, bool file)
             }
             token_expect(c, lex::LexTokenEqual,
                          "'=' (__auto_type requires an initializer)");
-            v = conversion_decay(c, assignment_parse(c));
+            uint32_t v = conversion_decay(c, assignment_parse(c));
             t = ast_qualified_type(
                 ast_type_index(ast_type_unqualified(node_at(c, v)->ty)),
                 ast_type_qualifiers(ds.ty) |
@@ -970,17 +949,15 @@ void declaration_parse(Context *c, IdList *out, bool file)
         if (token_accept(c, lex::LexTokenEqual)) {
             Sym *y = &c->syms[s];
             /* int a[]: the size of an earlier declaration (the composite type), if it had one */
-            AstQualifiedType it = 0;
-            if (type_is_array(c, t) &&
-                (type_at(c, t)->flags & AstTypeFlagIncomplete) &&
-                type_is_array(c, y->ty) &&
-                !(type_at(c, y->ty)->flags &
-                  (AstTypeFlagIncomplete | AstTypeFlagVla))) {
-                it = ast_qualified_type(ast_type_index(y->ty),
-                                        ast_type_qualifiers(t));
-            } else {
-                it = t;
-            }
+            AstQualifiedType it =
+                type_is_array(c, t) &&
+                        (type_at(c, t)->flags & AstTypeFlagIncomplete) &&
+                        type_is_array(c, y->ty) &&
+                        !(type_at(c, y->ty)->flags &
+                          (AstTypeFlagIncomplete | AstTypeFlagVla))
+                    ? ast_qualified_type(ast_type_index(y->ty),
+                                         ast_type_qualifiers(t))
+                    : t;
             bool st = file || ds.sc == AstStorageStatic;
             uint32_t v = 0;
             int nerr = c->errors;

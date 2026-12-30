@@ -69,7 +69,7 @@ static bool vol(Context *c, uint32_t e)
 
 static bool unused_value_walk(Context *c, uint32_t e, UnusedValueState *w)
 {
-    const Node *x = nullptr;
+    const Node *x = {};
 
     for (;;) {
         x = node_at(c, e);
@@ -255,7 +255,7 @@ void unused_value_check(Context *c, uint32_t e, bool comma)
 {
     static constexpr const char *const g[] = {"unused", "all", "most"};
     UnusedValueState w{};
-    const char *ms = nullptr;
+    const char *ms = {};
     uint32_t ml = 0;
 
     if (!c->fn || !e || (node_at(c, e)->flags & AstNodeFlagError))
@@ -275,14 +275,10 @@ void unused_value_check(Context *c, uint32_t e, bool comma)
         ms = identifier_string(c->syms[node_at(c, w.e)->a].name),
         ml = static_cast<uint32_t>(
             identifier_length(c->syms[node_at(c, w.e)->a].name));
-    const char *selected = nullptr;
-    if (comma) {
-        selected = "left operand of comma operator has no effect";
-    } else {
-        selected = "expression result unused";
-    }
     report_runtime_defer(c, "unused-value", g, w.loc, common::vspan(w.r, w.nr),
-                         {ms, ml}, "%s", selected);
+                         {ms, ml}, "%s",
+                         comma ? "left operand of comma operator has no effect"
+                               : "expression result unused");
 }
 
 } // namespace cc
