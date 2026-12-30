@@ -19,10 +19,12 @@
 #define DBL_MANT_DIG __DBL_MANT_DIG__
 #define LDBL_MANT_DIG __LDBL_MANT_DIG__
 
-#if !defined(__STRICT_ANSI__) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L)
+#if !defined(__STRICT_ANSI__) ||                                               \
+    (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L)
 #define DECIMAL_DIG __DECIMAL_DIG__
 #endif
-#if !defined(__STRICT_ANSI__) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L)
+#if !defined(__STRICT_ANSI__) ||                                               \
+    (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L)
 #define FLT_DECIMAL_DIG __FLT_DECIMAL_DIG__
 #define DBL_DECIMAL_DIG __DBL_DECIMAL_DIG__
 #define LDBL_DECIMAL_DIG __LDBL_DECIMAL_DIG__
@@ -64,7 +66,7 @@
 /* the current rounding direction (1: to nearest) */
 #define FLT_ROUNDS (__builtin_flt_rounds())
 
-/* clang has __FLT_EVAL_METHOD__ as a builtin macro, vcc not yet (TODO.md);
+/* clang has __FLT_EVAL_METHOD__ as a builtin macro;
    without it: x86-64 and arm64 evaluate each operation in its own type */
 #ifdef __FLT_EVAL_METHOD__
 #define FLT_EVAL_METHOD __FLT_EVAL_METHOD__

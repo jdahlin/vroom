@@ -1,4 +1,4 @@
-/* More designated-initializer overrides (TODO.md tier 1): parts of a struct
+/* More designated-initializer overrides: parts of a struct
    value with arrays inside, wide and signed strings, ranges, and a union
    value read again through the member a designator picks.  Output compared
    with clang build. */

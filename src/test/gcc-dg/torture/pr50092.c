@@ -1,4 +1,4 @@
-/*% xfail when=arch:x86_64 stage=compile bug=T-gcc-dg-vir */
+/*% xfail when=arch:x86_64 stage=compile bug=#2056 */
 /* PR target/50092 */
 /* { dg-do compile { target lp64 } } */
 

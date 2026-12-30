@@ -12,7 +12,7 @@
 // the case), constexpr-claimed-not-folded, constexpr-folds-unclaimed, fold-c-only, fold-cxx-only.
 // What the C front end's __has_builtin does not claim has no invariant between the languages: C is not
 // asked for a C++ builtin, nor C++ for one clang has none of.  The violations that exist today are
-// known_gaps below, each with its item of TODO.md; the suite fails on another one, and on one of them that
+// known_gaps below, each with its issue; the suite fails on another one, and on one of them that
 // no longer happens.
 // One case per target, the probes of one translation unit of one-line items bisected on a failure.
 #include "check.h"
@@ -71,7 +71,7 @@ struct ConsistencyContext {
 ConsistencyContext consistency;
 
 /* a violation that exists today: INVARIANT NAME LANGUAGE/TARGET[/LEVEL], and
-   its item of TODO.md */
+   its issue */
 struct KnownGap {
     const char *key = nullptr;
     const char *bug = nullptr;
@@ -79,15 +79,12 @@ struct KnownGap {
 
 const auto known_gaps = std::to_array<KnownGap>({
     {.key = "c-only-callable __builtin_neon_vaddh_f16 c++/arm64",
-     .bug = "T-cxx-neon-fp16"},
+     .bug = "#2000"},
     {.key = "c-only-callable __builtin_neon_vsubh_f16 c++/arm64",
-     .bug = "T-cxx-neon-fp16"},
-    {.key = "c-only-callable __builtin_ms_va_copy c++/x86_64",
-     .bug = "T-cxx-ms-abi"},
-    {.key = "c-only-callable __builtin_ms_va_end c++/x86_64",
-     .bug = "T-cxx-ms-abi"},
-    {.key = "c-only-callable __builtin_ms_va_start c++/x86_64",
-     .bug = "T-cxx-ms-abi"},
+     .bug = "#2000"},
+    {.key = "c-only-callable __builtin_ms_va_copy c++/x86_64", .bug = "#1942"},
+    {.key = "c-only-callable __builtin_ms_va_end c++/x86_64", .bug = "#1942"},
+    {.key = "c-only-callable __builtin_ms_va_start c++/x86_64", .bug = "#1942"},
 });
 
 const std::array<const char *, 2> targets = {"aarch64-linux-gnu",

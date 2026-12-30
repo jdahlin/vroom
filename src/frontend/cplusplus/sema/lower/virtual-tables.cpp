@@ -31,6 +31,7 @@ using codegen::gen::Value;
 
 Lowering::ClassSymbols &Lowering::symbols_of(Class c)
 {
+    // TODO: #2153 a linear search for each use: quadratic in the classes
     for (ClassSymbols &made : class_symbols)
         if (made.of == c)
             return made;

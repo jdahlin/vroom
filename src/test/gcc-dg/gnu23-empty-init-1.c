@@ -1,4 +1,4 @@
-/*% xfail stage=signal bug=T-c-vla-member */
+/*% xfail stage=signal bug=#1928 */
 /* Test C23 support for empty initializers: valid use cases with GNU
    extensions.  */
 /* { dg-do run } */

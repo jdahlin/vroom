@@ -19,8 +19,7 @@ Integer-to-float conversion constructs nearest-even result bits independently
 of the active floating environment. It does not raise hardware inexact or
 overflow exceptions. Dynamic rounding modes and floating exception flags are
 not implemented by this lowering, including when the driver accepts
-`-frounding-math` or `-ffp-model=strict`; see the strict floating-environment
-item in TODO.md. Float-to-integer truncation remains toward
+`-frounding-math` or `-ffp-model=strict` (#2034). Float-to-integer truncation remains toward
 zero. The x87 decoder reads its 16-byte storage but uses only the low 64-bit
 significand, 15-bit exponent and sign; padding bits 80–127 are masked out.
 Constructed x87 results start from initialized 128-bit integer storage.

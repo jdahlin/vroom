@@ -1,4 +1,4 @@
-/*% xfail stage=signal bug=T-ipa-constants */
+/*% xfail stage=signal bug=#2001 */
 /* { dg-do run } */
 /* { dg-options "-O2 -fno-early-inlining -fno-ipa-sra"  } */
 

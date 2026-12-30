@@ -1083,7 +1083,7 @@ int run_suite(const Host &h, const Options &o)
     collector.test("build-crash").uses({workspace});
     collector.test("matrix-equal").uses({workspace});
     /* the machine state and --program are the in-process ELF loader's (vtest.cpp's image_load:
-       x86-64 Linux only; TODO.md T-darwin-vtest-program) */
+       x86-64 Linux only; TODO: #2182) */
     const bool has_elf_loader = strcmp(h.os, "darwin") != 0;
     if (has_elf_loader && !strcmp(h.cpu, "x86_64")) {
         collector.test("machine-state").uses({workspace});

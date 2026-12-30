@@ -1,4 +1,4 @@
-/*% xfail stage=signal bug=T-gcc-dg-xfail */
+/*% xfail stage=signal bug=#2055 */
 /* Copyright (C) 2003 Free Software Foundation.
 
    Test that the -fno-wrapv command line option is accepted and enables

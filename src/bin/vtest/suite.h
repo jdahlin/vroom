@@ -245,7 +245,7 @@ struct Case {
     common::vector<Compile> sources;
     char *symbols_path =
         nullptr; /* NAME.symbols: what the main object must define (symbols.cpp); null: not checked */
-    char *xfail = nullptr; /* a known failure: the TODO.md item */
+    char *xfail = nullptr; /* a known failure: its issue */
     char *xfail_stage =
         nullptr; /* `xfail@STAGE` in the skip table: only a failure at that stage is expected (null: any but a signal, a timeout and a lost run) */
     int timeout_milliseconds = 0; /* 0: the run's; also the compile's limit */
@@ -369,7 +369,7 @@ struct Suite {
     int (*run)(const Host &, const Options &) = nullptr;
     bool probe =
         false; /* a child of another suite's test (s1-acceptance): `vtest` leaves it out */
-    /* why every case fails on macOS (a TODO.md item), where the suite compares against Linux's output */
+    /* why every case fails on macOS (an issue), where the suite compares against Linux's output */
     const char *darwin_gap = nullptr;
     Suite *next = nullptr;
 };
