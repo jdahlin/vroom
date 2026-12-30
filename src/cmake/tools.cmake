@@ -118,7 +118,7 @@ if(NOT MSVC)
     COMMAND ${CMAKE_COMMAND} -E create_symlink vlink "${OUT}/vnm")
 endif()
 if(NOT MSVC) # (the PMC counters are Apple's and Linux's)
-# lextest: -mno-outline on arm64 (stable code layout for PMC runs), no LTO;
+# lextest: -mno-outline on arm64 (stable code layout for PMC runs; GCC has no outliner), no LTO;
 # x86 has no machine outliner, so a build without LTO reuses the objects
 set(lextest_SRC bin/lextest/lextest.cpp port/darwin/pmc.cpp)
 if(host_arch STREQUAL "x86_64" AND NOT lto)
@@ -127,7 +127,7 @@ if(host_arch STREQUAL "x86_64" AND NOT lto)
     LINK_FLAGS -O3 ${san_flags} ${san_ld} ${pgo} -pthread)
 else()
   set(no_outline "")
-  if(NOT host_arch STREQUAL "x86_64")
+  if(NOT host_arch STREQUAL "x86_64" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     set(no_outline -mno-outline)
   endif()
   set(lextest_lex_SRC ${LEX_SRC} ${LIB_SRC})
