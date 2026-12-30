@@ -850,6 +850,13 @@ void preprocessing()
               source(listed, 0)->outputs.depfile_targets.size() == 1 &&
               source(listed, 0)->outputs.depfile_targets[0] == "a.o",
           "-M: for the object, whatever -o is");
+    for (const char *option : {"-M", "-MM"}) {
+        const command::ParsedCommand plain = parse({option, "m.c"});
+        check(plain.invocation() &&
+                  source(plain, 0)->outputs.depfile_targets.size() == 1 &&
+                  source(plain, 0)->outputs.depfile_targets[0] == "m.o",
+              "-M and -MM without -o name the object");
+    }
     refuses({"-MG", "-MD", "-c", "a.c"},
             "option '-MG' requires '-M' or '-MM'");
 
