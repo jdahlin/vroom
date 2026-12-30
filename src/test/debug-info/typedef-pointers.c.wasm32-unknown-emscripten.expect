@@ -1,0 +1,2 @@
+main () -> int:DW_ATE_signed:4
+show ("object":pointer(typedef Object=structure object{"next":pointer(typedef Object=structure object)@0//;"value":long:DW_ATE_signed:4@4//}8), "count":typedef Count=unsigned long:DW_ATE_unsigned:4, "name":pointer(typedef Character=char:DW_ATE_signed_char:1), "node":pointer(structure object{"next":pointer(typedef Object=structure object)@0//;"value":long:DW_ATE_signed:4@4//}8)) -> void

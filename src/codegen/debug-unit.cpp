@@ -78,9 +78,13 @@ struct DebugDie {
     DebugAttribute attributes[DebugAttributes];
 };
 
+/* in the number of a typedef that names a declaration's type: the type is a pointer to the typedef's */
+static constexpr uint32_t DEBUG_POINTER_TO = uint32_t{1} << 31;
+
 struct DebugType {
     cc::AstQualifiedType type;
-    uint32_t tdef;
+    uint32_t
+        tdef; /* the typedef's entry, | DEBUG_POINTER_TO the pointer's; 0: the type's own */
     uint8_t reference; /* AST_DEBUG_*REFERENCE: the pointer type is one */
 };
 
@@ -99,7 +103,8 @@ struct DebugWriter {
     common::vector<DebugType> types; /* label i + 1's */
     uint32_t writing{};              /* the queued type being written */
     uint32_t *type_labels{},
-        *typedef_labels{};        /* by qualified type, by sym; 0: none yet */
+        *typedef_labels{}; /* by qualified type, by sym; 0: none yet */
+    uint32_t *typedef_pointer_labels{}; /* by sym: a pointer to the typedef */
     uint32_t *reference_labels{}; /* by qualified type, two per: & and && */
     common::vector<DebugMember>
         members;            /* the member functions and static members defined
@@ -537,7 +542,7 @@ static uint32_t debug_type_queue(DebugWriter *w, uint32_t *slot, DebugType t)
     return *slot;
 }
 
-/* the label of the entry of t (as the typedef named tdef, 0: none), queued when new; 0: void */
+/* the label of the entry of t (as debug_typedef_of names it, 0: by itself), queued when new; 0: void */
 static uint32_t debug_type_label(DebugWriter *w, cc::AstQualifiedType t,
                                  uint32_t tdef)
 {
@@ -549,7 +554,9 @@ static uint32_t debug_type_label(DebugWriter *w, cc::AstQualifiedType t,
         ast_type(c, t)->kind == cc::AstTypeVoid &&
         !(ast_type(c, t)->flags & cc::AstTypeFlagAtomic))
         return 0;
-    if (tdef)
+    if (tdef & DEBUG_POINTER_TO)
+        slot = &w->typedef_pointer_labels[tdef & ~DEBUG_POINTER_TO];
+    else if (tdef)
         slot = &w->typedef_labels[tdef];
     return debug_type_queue(w, slot,
                             VCC_LITERAL(DebugType, t, tdef, cc::AstDebugPlain));
@@ -578,12 +585,19 @@ static void debug_die_declared(DebugWriter *w, DebugDie *d,
 }
 
 /* the typedef to name a declaration's type by: tdef (the typedef name it was written with) when
-   it is the type itself (a pointer to it records it too), else none */
+   it is the type itself, with DEBUG_POINTER_TO when the type is a pointer to it, else none */
 static uint32_t debug_typedef_of(const cc::Unit *c, uint32_t tdef,
                                  cc::AstQualifiedType t)
 {
-    if (tdef && SymbolInfo::of(c, tdef, false).type == t)
+    if (!tdef)
+        return 0;
+    const cc::AstQualifiedType named = SymbolInfo::of(c, tdef, false).type;
+    if (named == t)
         return tdef;
+    const cc::Ctype *pointer = ast_type(c, t);
+    if (pointer->kind == cc::AstTypePointer && !cc::ast_type_qualifiers(t) &&
+        !(pointer->flags & cc::AstTypeFlagAtomic) && pointer->base == named)
+        return tdef | DEBUG_POINTER_TO;
     return 0;
 }
 
@@ -1060,7 +1074,7 @@ static void debug_subroutine_type_write(DebugWriter *w, cc::AstQualifiedType t)
    one entry over the type under it */
 static void debug_type_modifier_write(DebugWriter *w, int kind,
                                       cc::AstQualifiedType under, uint32_t name,
-                                      uint64_t size)
+                                      uint64_t size, uint32_t under_tdef = 0)
 {
     DebugDie d = debug_die_new(kind, false);
 
@@ -1068,7 +1082,7 @@ static void debug_type_modifier_write(DebugWriter *w, int kind,
     if (size)
         debug_die_number(&d, dwarf::DW_AT_byte_size, dwarf::DW_FORM_udata,
                          size);
-    debug_die_type(w, &d, under, 0);
+    debug_die_type(w, &d, under, under_tdef);
     debug_die_write(w, &d);
 }
 
@@ -1086,6 +1100,9 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
         if (w->types[w->writing].reference == cc::AstDebugRvalueReference)
             kind = dwarf::DW_TAG_rvalue_reference_type;
         debug_type_modifier_write(w, kind, y->base, 0, y->size);
+    } else if (tdef & DEBUG_POINTER_TO) {
+        debug_type_modifier_write(w, dwarf::DW_TAG_pointer_type, y->base, 0,
+                                  y->size, tdef & ~DEBUG_POINTER_TO);
     } else if (tdef) {
         /* the typedef's own qualifiers are in its type already */
         debug_type_modifier_write(w, dwarf::DW_TAG_typedef,
@@ -2026,11 +2043,13 @@ void codegen_debug_compile_unit_append(cc::Unit *c, common::Buffer *tail,
                sizeof(uint32_t)));
     writer.typedef_labels = static_cast<uint32_t *>(
         calloc(codegen_symbol_count(c), sizeof(uint32_t)));
+    writer.typedef_pointer_labels = static_cast<uint32_t *>(
+        calloc(codegen_symbol_count(c), sizeof(uint32_t)));
     writer.reference_labels = static_cast<uint32_t *>(
         calloc(2 * static_cast<size_t>(cc::ast_qualified_type(c->types.nty, 0)),
                sizeof(uint32_t)));
     if (!writer.type_labels || !writer.typedef_labels ||
-        !writer.reference_labels)
+        !writer.typedef_pointer_labels || !writer.reference_labels)
         common::out_of_memory();
     /* the static locals with storage here, for their functions' entries
        (a data chunk's key is odd) */
@@ -2083,6 +2102,7 @@ void codegen_debug_compile_unit_append(cc::Unit *c, common::Buffer *tail,
     writer.types.release();
     free(writer.type_labels);
     free(writer.typedef_labels);
+    free(writer.typedef_pointer_labels);
     free(writer.reference_labels);
     writer.members.release();
     free(writer.statics);
