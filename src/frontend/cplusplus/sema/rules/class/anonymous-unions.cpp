@@ -270,22 +270,26 @@ AnonymousUnionRules::anonymous_variable(Class c, Type type,
         return context.ill_formed(at, "class.union.anon",
                                   "anonymous unions at namespace or global "
                                   "scope must be declared 'static'");
-    if (specifiers.storage.kind != StorageClass::None && (!static_ || block))
+    /* [dcl.stc]/8 (clang's words) */
+    if (specifiers.storage.kind == StorageClass::Mutable)
+        return context.ill_formed(specifiers.storage.at, "dcl.stc",
+                                  "'mutable' can only be applied to member "
+                                  "variables");
+    if (specifiers.storage.kind != StorageClass::None && !static_)
         return context.not_yet(at, "class.union.anon",
-                               "an anonymous union of a block with a storage "
-                               "class");
+                               "an anonymous union with this storage class");
     if (type.is_dependent() || type.qualifiers().any())
         return context.not_yet(at, "class.union.anon",
                                "a dependent or cv-qualified anonymous union "
                                "variable");
     StorageDuration duration = StorageDuration::Static;
-    if (block)
+    if (block && !static_)
         duration = StorageDuration::Automatic;
     Variable object =
         context.declare_variable(context.location(at), Name(0), type,
                                  {.duration = duration,
                                   .constexpr_ = false,
-                                  .internal = static_,
+                                  .internal = static_ && !block,
                                   .defined = true,
                                   .inline_ = false});
     c.become_anonymous(context, object);

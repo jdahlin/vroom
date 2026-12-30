@@ -68,6 +68,20 @@ static Optional<Function> shares_slot(Class c, Function f)
     return none_value;
 }
 
+/* [class.compare.default]/5: the operator== that a defaulted <=> of `c`
+   declares, where that one is written */
+static bool is_implicit_equality(Class c, Function f)
+{
+    if (!f.is_defaulted() ||
+        !(f.name() == Name::operator_of(PreprocessingOpOrPunc::EqualEqual)))
+        return false;
+    Name three_way = Name::operator_of(PreprocessingOpOrPunc::Spaceship);
+    for (Declaration d : LookupResult::in(c.members(), three_way))
+        if (d.as_function() && d.where() == f.where())
+            return true;
+    return false;
+}
+
 VtableSlots assign_vtable_slots(Context &context, Class defined)
 {
     uint32_t next = 0;
@@ -83,6 +97,7 @@ VtableSlots assign_vtable_slots(Context &context, Class defined)
         destructor =
             destructor || base.base.virtual_destructor_slot().has_value();
     Optional<uint32_t> destructor_slot = inherited;
+    OwnedArray<Function> equalities;
     for (Declaration d : defined.members()) {
         auto declared = d.as_function();
         if (!declared || !declared->is_virtual())
@@ -97,6 +112,10 @@ VtableSlots assign_vtable_slots(Context &context, Class defined)
             f.assign_vtable_slot(context, *destructor_slot);
             continue;
         }
+        if (is_implicit_equality(defined, f)) {
+            equalities.append(f);
+            continue;
+        }
         if (auto shared = shares_slot(defined, f)) {
             f.assign_vtable_slot(context, shared->vtable_slot());
             continue;
@@ -104,10 +123,17 @@ VtableSlots assign_vtable_slots(Context &context, Class defined)
         f.assign_vtable_slot(context, next++);
     }
     /* [abi:vtable-components]: the implicit one's after the declared
-       functions' */
+       functions' and the implicit assignment operators' */
     if (destructor && !destructor_slot) {
         destructor_slot = next;
         next += 2;
+    }
+    /* [impl.clang]: the implicit operator== last */
+    for (Function f : equalities) {
+        if (auto shared = shares_slot(defined, f))
+            f.assign_vtable_slot(context, shared->vtable_slot());
+        else
+            f.assign_vtable_slot(context, next++);
     }
     return {.functions = next, .destructor = destructor_slot};
 }

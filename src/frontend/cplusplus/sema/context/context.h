@@ -271,6 +271,12 @@ class Context : public Diagnostics
     void parenthesized(Expression e);
     /* [expr.type.conv]: the object `e` was written T{...} of `clauses` */
     void braced(Expression e, uint32_t clauses);
+    /* ... in a template, `list` itself, which `made`, the object T{...} or
+       T({...}) or that of a new-expression, does not say: a symbol has it as
+       it is written ([abi:expressions]) */
+    void written_as_list(Expression made, Expression list);
+    Optional<Expression> written_list(Expression made) const;
+    unordered_map<ExpressionIndex, ExpressionIndex> written_lists;
     /* [expr.type.conv], [expr.cast]: `made` is what the cast `written` makes of
        `arguments` */
     void constructed(Expression made, WrittenCast written,
@@ -2212,6 +2218,10 @@ class Context : public Diagnostics
        slots.  What the language says of it then is ClassCompletion's
        (rules/class/class-completion.h) */
     void define_class(Class defined);
+    /* [class.copy.assign]/2: implicit assignment operators of `defined`,
+       declared since, are virtual: its slots and whether it is abstract are
+       found again */
+    void virtual_assignments_declared(Class defined);
     /* [class.access]/2, [class.access.base]/2: the default access is that
        of the class-key its definition has, not an earlier declaration */
     void defined_with_key(Class defined, ClassKey key);

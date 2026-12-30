@@ -128,12 +128,6 @@ sema-anonymous-unions-ill-formed.cpp:50:28: error: member of anonymous union red
       |     |
       |     previous declaration is here
 sema-anonymous-unions-ill-formed.cpp:50:5: note: previous declaration is here
-sema-anonymous-unions-ill-formed.cpp:52:20: error: vcc does not analyse an anonymous union of a block with a storage class yet [class.union.anon]
-   52 | void f2() { static union { int a; }; a = 1; } /* SR4: 'a' propagates the refusal */
-      |                    ^
-sema-anonymous-unions-ill-formed.cpp:52:38: error: use of undeclared identifier 'a' [basic.lookup.unqual]
-   52 | void f2() { static union { int a; }; a = 1; } /* SR4: 'a' propagates the refusal */
-      |                                      ^
 sema-anonymous-unions-ill-formed.cpp:53:13: error: anonymous structs and classes must be class members [class.union.anon]
    53 | void f3() { struct { int a; }; }
       |             ^
@@ -153,7 +147,7 @@ sema-anonymous-unions-ill-formed.cpp:57:13: error: call to implicitly-deleted de
    57 | void f7() { union { S s; }; }
       |             ^         - default constructor of '(unnamed union at sema-anonymous-unions-ill-formed.cpp:57:13)' is implicitly deleted because variant field 's' has a non-trivial default constructor
 sema-anonymous-unions-ill-formed.cpp:57:23: note: default constructor of '(unnamed union at sema-anonymous-unions-ill-formed.cpp:57:13)' is implicitly deleted because variant field 's' has a non-trivial default constructor
-sema-anonymous-unions-ill-formed.cpp:58:20: error: vcc does not analyse an anonymous union of a block with a storage class yet [class.union.anon]
+sema-anonymous-unions-ill-formed.cpp:58:20: error: vcc does not analyse an anonymous union with this storage class yet [class.union.anon]
    58 | void f8() { extern union { int a; }; }
       |                    ^
 sema-anonymous-unions-ill-formed.cpp:59:35: error: call to implicitly-deleted default constructor of '(unnamed union at sema-anonymous-unions-ill-formed.cpp:59:35)' [class.default.ctor]
@@ -226,4 +220,4 @@ sema-anonymous-unions-ill-formed.cpp:75:64: error: call to implicitly-deleted co
       |                       |
       |                       copy constructor of 'F7' is implicitly deleted because variant field 's' has a non-trivial copy constructor
 sema-anonymous-unions-ill-formed.cpp:75:23: note: copy constructor of 'F7' is implicitly deleted because variant field 's' has a non-trivial copy constructor
-3 warnings and 59 errors generated.
+3 warnings and 57 errors generated.
