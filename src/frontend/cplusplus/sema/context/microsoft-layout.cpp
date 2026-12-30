@@ -415,8 +415,13 @@ MicrosoftClassLayout::place_bit_field(const BitField &field)
     uint64_t bits = field.type.size * 8;
     if (!union_ && in_unit && unit_size == field.type.size &&
         field.width <= bits_left) {
-        Placed found{.unit = size - unit_size,
-                     .shift = static_cast<uint8_t>(bits - bits_left)};
+        /* (one of more bits than the model's shift counts: named by the word
+           that it begins in) */
+        uint64_t first = bits - bits_left, words = 0;
+        if (bits > 128)
+            words = first / 64;
+        Placed found{.unit = size - unit_size + words * 8,
+                     .shift = static_cast<uint8_t>(first - words * 64)};
         bits_left -= field.width;
         return found;
     }

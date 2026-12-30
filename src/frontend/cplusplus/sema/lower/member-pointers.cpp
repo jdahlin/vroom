@@ -536,9 +536,43 @@ void Lowering::zero_initialize(Type type, uint64_t size, Value at,
     if (auto c = type.as_class(); c && c->is_empty())
         return;
     b.fill(at, context.layout(type)->alignment, 0, size);
+    null_members_store(type, size, at, b);
+}
+
+/* [class.mi]/4: zero_initialize for `c` as a base class subobject by
+   Microsoft's ABI: the pointers to its virtual base tables, which the most
+   derived object's constructor has stored, stay as they are */
+void Lowering::zero_initialize_base(Class c, Value at, FunctionBuilder &b)
+{
+    OwnedArray<TablePointer> pointers;
+    microsoft_tables.base_tables(c, pointers);
+    OwnedArray<uint64_t> kept;
+    for (const TablePointer &pointer : pointers)
+        if (!pointer.in)
+            kept.append(pointer.within +
+                        pointer.introducer.base_table_pointer());
+    kept.append(c.nonvirtual_size());
+    std::sort(kept.begin(), kept.end(),
+              [](uint64_t x, uint64_t y) { return x < y; });
+    uint64_t from = 0;
+    for (uint64_t place : kept) {
+        if (place > from)
+            b.fill(b.offset(at, static_cast<int64_t>(from)), 1, 0,
+                   place - from);
+        from = place + context.pointer_layout().size;
+    }
+    null_members_store(Type::of_class(c), c.nonvirtual_size(), at, b);
+}
+
+void Lowering::null_members_store(Type type, uint64_t size, Value at,
+                                  FunctionBuilder &b)
+{
     OwnedArray<uint64_t> nulls;
     null_data_members(type, 0, nulls);
     for (uint64_t place : nulls) {
+        /* (a virtual base's, which is not a base class subobject's) */
+        if (place >= size)
+            continue;
         Scalar scalar = data_member_scalar();
         Place null = {.address = b.offset(at, static_cast<int64_t>(place)),
                       .scalar = scalar,

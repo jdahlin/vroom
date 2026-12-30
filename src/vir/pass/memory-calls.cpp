@@ -120,7 +120,7 @@ MemoryCall memory_call(const vir::Function *f, const vir::PassContext *ctx,
         }
     }
     if (call.form == Form::None && is_checked) {
-        call.callee = library_symbol(ctx, call.function);
+        call.callee = library_symbol(ctx, call.function, false);
         if (call.callee != vir::NO_LIBRARY_SYMBOL)
             call.form = Form::Unchecked;
     }
@@ -228,7 +228,8 @@ void Rewriter::call_unchecked(const MemoryCall &call) const
     std::array<uint32_t, 9> shorter = {};
 
     std::copy_n(signature, shorter.size(), shorter.begin());
-    shorter[0] = vir::signature_header(3, false);
+    shorter[0] =
+        vir::signature_header(3, false) | (signature[0] & vir::SIGNATURE_MS);
     in.a = insn(vir::Op::Symaddr, vir::Type::Ptr, call.callee);
     in.b = vir::extra_add(f, shorter.data(), shorter.size());
     in.c = vir::extra_add(f, arguments.data(), arguments.size());

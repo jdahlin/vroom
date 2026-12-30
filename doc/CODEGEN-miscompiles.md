@@ -57,7 +57,7 @@ Template:
 | Every record that can leave a block ends it, in the record's own description, so that no pass has to know which text jumps | 2026-12-24 (store in front of an asm goto) | open: the arm64 lowering marks the place with a label |
 | Which bytes of a value an instruction reads is one question, answered from the reader's own type, for every rule that leaves bytes unmade | 2026-12-25 (upper half of a splat) | open |
 | Each reason a pass has to refuse has a fixture that was seen to change without it | 2026-12-25 (byte and int latches) | open |
-| What is alive is one list; each way out (return, exception, a suspended coroutine's destruction) says what it skips, and recording an entry never depends on which ways out exist | 2026-12-25 (coroutine destroyed inside) | open |
+| What is alive is one list; each way out (return, exception, a suspended coroutine's destruction) says what it skips, and recording an entry never depends on which ways out exist | 2026-12-25 (coroutine destroyed inside), 2026-12-30 (jump out of arguments) | open |
 | A register move is asked for with the value it moves, so that its width is the value's | 2026-12-27 (result of an invoke) | allocator moves and invoke results; the lowerings' own `x64_mov` open |
 | Each instruction form names the class and width of its operands, and one matcher asks for them | 2026-12-26 (registers by their number) | EVEX has it; the other x86-64 families check by hand |
 | Whether a value is its bytes or the address of them is part of its type, not something each reader has to ask | 2026-12-26 (tied asm input) | open |
@@ -69,6 +69,27 @@ Template:
 | The layout of an instruction's data is said by the instruction, not by the type of an operand that a rewrite may replace | 2026-12-29 (switch over a pointer) | one function answers for a switch; the width in the switch itself is open |
 
 ## Entries
+
+### 2026-12-30 A jump out of a call's arguments leaves those already made undestroyed
+- **Symptom**: `take(Loud('a'), ({ if (done) goto out; 3; }))` never destroys `a` when it jumps.  Every level: with Microsoft's ABI
+  for every class, elsewhere for `trivial_abi` ones.  clang for Windows does the same.
+- **Reduced**: `test/cxx/run/stmt.jump-out-of-arguments.cpp`; found by `sema-range-for-temporaries` run for Windows.
+- **Root cause**: a parameter object the callee destroys was recorded as one that only an exception undoes, since the caller has
+  nothing to do once the call is made.  A `goto`, `return`, `break` or `continue` before the call leaves it as an exception does.
+- **Why nothing caught it**: the tests of such jumps use classes that the caller destroys, and did not run for Windows.
+- **Fix and test**: the jumps out of the arguments destroy them when the call takes them over (`Lowering::hand_over`).  The test
+  fails without it on Linux and on Windows.
+- **Class**: as 2026-12-25's (coroutine destroyed inside).
+- **Structure**: that entry's: each way out says what it skips.
+
+### 2026-12-30 C++, Windows: a bit-field that begins beyond bit 255 of its unit is at the wrong place
+- **Symptom**: in `struct { unsigned _BitInt(1000) a : 700, b : 9; }` writing `b` changed `a`.  Every level, Microsoft's layout alone.
+- **Reduced**: that class; `test/cxx/run/bit-int-wide-bit-field.cpp`, run for Windows.
+- **Root cause**: the model holds where a bit-field begins in its unit in 8 bits, and the layout cut 700 to them.
+- **Why nothing caught it**: the test ran for the Itanium ABI alone, whose layout names a field by a nearer unit.
+- **Fix and test**: a field of a unit wider than 128 bits is named by the word it begins in.  The test fails without it.
+- **Class**: a value narrowed without a check.
+- **Structure**: a conversion to a field's width that is an internal error when it loses bits.
 
 ### 2026-12-30 A base made from a prvalue is not moved
 - **Symptom**: `struct D : B { D() : B(make()) {} }` had the prvalue made in the base itself; B's move constructor did not

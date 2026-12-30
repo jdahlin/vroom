@@ -31,7 +31,7 @@ int main()
     Box<char> b(2);
     if (b.inside() != 2 || b.outside() != 3)
         return 1;
-    if (b.both(1L) != 9 || Box<char>::Inner().deep() != 5)
+    if (b.both(1LL) != 9 || Box<char>::Inner().deep() != 5)
         return 2;
     return Whole<char>().value() != 1;
 }

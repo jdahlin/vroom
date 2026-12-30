@@ -2107,17 +2107,16 @@ Analysed<Class> TemplateRules::class_specialization(
     }
     if (Checked checked = constraints_hold(of, arguments, at); !checked)
         return checked.failure();
-    /* (its class-key a definition's: the primary's, else a partial
-       specialization's) */
+    /* (its class-key a definition's, the primary's, else a partial
+       specialization's, else a declaration's) */
     Optional<Declaration> declared = of.pattern();
     for (Optional<Template> partial = origin(of).first_partial();
          partial && (!declared || !declared->as_class());
          partial = partial->next_partial())
         declared = partial->pattern();
-    /* (a template only declared: an incomplete type, its class-key not
-       kept and a definition's when one comes) */
+    /* (a template only declared: an incomplete type) */
     Name name = of.name();
-    ClassKey key = ClassKey::Class;
+    ClassKey key = of.declared_key();
     if (declared && declared->as_class()) {
         name = declared->as_class()->name();
         key = declared->as_class()->key();

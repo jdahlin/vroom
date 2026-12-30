@@ -1680,9 +1680,8 @@ Checked attribute(Context &context, const syntax::SyntaxAttribute &a,
             effects->symbol.signs_vtable = context.location(a.name);
         }
         return vtable_signing(context, a);
-    /* (Microsoft's calls destroy every parameter where they are defined) */
     case AttributeMeaning::TrivialAbi:
-        if (effects && !context.is_windows())
+        if (effects)
             return effect(context, a, r, *effects);
         break;
     /* [impl.clang]: "unknown attribute 'no_unique_address' ignored" with

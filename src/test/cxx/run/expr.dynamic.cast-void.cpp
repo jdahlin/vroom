@@ -1,5 +1,6 @@
 /* [expr.dynamic.cast]/7: dynamic_cast to cv void* gives the most derived
-   object, found through the offset to top; a null pointer stays null */
+   object, found through the offset to top (by Microsoft's ABI, the type information); a null
+   pointer stays null */
 extern "C" int printf(const char *, ...);
 
 struct A {

@@ -305,16 +305,17 @@ static bool virbuild_host_constant_integers(const void *host,
 
 /* (the C library's own memset is not a call of memset) */
 static uint32_t virbuild_host_library_symbol(const void *host,
-                                             vir::LibraryFunction function)
+                                             vir::LibraryFunction function,
+                                             bool new_call)
 {
     const auto *e = static_cast<const CodegenContext *>(host);
     uint64_t disabled = 0;
 
     for (auto disabled_builtin : e->unit->options->disabled_builtins)
         disabled |= disabled_builtin;
-    /* (Windows x64: such a call needs the other convention's signature) */
+    /* (Windows x64: a new call needs the other convention's signature) */
     if (e->unit->options->no_builtin || disabled ||
-        target_is_win64(e->compile_context))
+        (new_call && target_is_win64(e->compile_context)))
         return vir::NO_LIBRARY_SYMBOL;
     const uint32_t name = SymbolInfo::of(e->compile_context,
                                          e->walk_state->function_symbol, false)

@@ -229,6 +229,9 @@ class Template : public Declaration
        dependent types, which each specialization is made from: a
        function, class or variable (none: not declared yet) */
     inline Optional<Declaration> pattern() const;
+    /* [dcl.type.elab]: a class template's class-key, a declaration's where
+       no definition has one */
+    ClassKey declared_key() const;
     /* [temp.concept]/1 */
     bool is_concept() const;
     /* [temp.constr.decl]/3: its associated constraints (none: it has
@@ -284,6 +287,7 @@ class Template : public Declaration
        template-head, primary or partial ([temp.over.link]/6: a
        redeclaration's are the same) */
     void constrain(Context &context, const TemplateConstraints &head) const;
+    void declare_key(Context &context, ClassKey key) const;
     void mark_guide_of(Context &context, Declaration constructor) const;
 
   private:

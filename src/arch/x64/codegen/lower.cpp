@@ -302,7 +302,10 @@ void x64_begin(CodegenContext *e, uint32_t s)
     context->msfn =
         cc::func_abi(e->compile_context, e->compile_context->syms[s].ty) ==
         cc::CcFnabiMs;
-    context->winframe = target_is_win64(e->compile_context) || context->msfn;
+    /* (a naked function's assembly makes its frame, if it has one) */
+    context->winframe =
+        (target_is_win64(e->compile_context) || context->msfn) &&
+        !codegen_function_is_naked(e->compile_context, s);
     context->csmask = 0;
     context->allocated_callee_saved = 0;
     context->wsave = 0;

@@ -4,13 +4,22 @@
 /* (WebAssembly has neither the pointer nor registers) */
 int main() { return 0; }
 #else
-#if defined(__x86_64__)
+#if defined(_WIN64) && defined(__x86_64__)
+#define ADD "leal (%rcx,%rdx), %eax\n\tretq"
+#define LOAD "movl (%rcx), %eax\n\tretq"
+#define EIGHTH "movl 64(%rsp), %eax\n\tretq"
+#define SAVED "pushq %%rbx\n\tmovl %%ecx, %%ebx\n\tmovl %%ebx, %%eax\n\tpopq %%rbx\n\tretq"
+#define SECOND "movl %edx, %eax\n\tretq"
+#define CLOBBERS "rbx"
+#elif defined(__x86_64__)
+#define SECOND "movl %esi, %eax\n\tretq"
 #define ADD "leal (%rdi,%rsi), %eax\n\tretq"
 #define LOAD "movl (%rdi), %eax\n\tretq"
 #define EIGHTH "movl 16(%rsp), %eax\n\tretq"
 #define SAVED "pushq %%rbx\n\tmovl %%edi, %%ebx\n\tmovl %%ebx, %%eax\n\tpopq %%rbx\n\tretq"
 #define CLOBBERS "rbx"
 #else
+#define SECOND "mov w0, w1\n\tret"
 #define ADD "add w0, w0, w1\n\tret"
 #define LOAD "ldr w0, [x0]\n\tret"
 #define EIGHTH "mov w0, w7\n\tret"
@@ -32,11 +41,7 @@ struct Square : Shape {
     int sides(int) override;
 };
 /* (the key function: the virtual table comes with it) */
-#if defined(__x86_64__)
-__attribute__((naked)) int Square::sides(int) { asm("movl %esi, %eax\n\tretq"); }
-#else
-__attribute__((naked)) int Square::sides(int) { asm("mov w0, w1\n\tret"); }
-#endif
+__attribute__((naked)) int Square::sides(int) { asm(SECOND); }
 __attribute__((naked)) int saved(int) { asm(SAVED ::: CLOBBERS); }
 
 int main()
