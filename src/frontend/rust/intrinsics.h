@@ -21,6 +21,9 @@ enum class Intrinsic : uint8_t {
     LeadingZeros,
     TrailingZeros,
     SquareRoot,
+    OfFloat,   /* floor<T>: the prelude has one for each T, floorf32 */
+    SameBytes, /* what is given as the result's type */
+    OfQuad,    /* one of an f128 that the prelude has: quad_function */
     SizeOf,
     AlignOf,
     Length,      /* a slice's or str's */
@@ -39,12 +42,17 @@ enum class Intrinsic : uint8_t {
     ElementPointer, /* a slice's, by its number */
     Select,         /* the call for a run, not the one for a constant */
     CompareBytes,
-    BytesEqual,      /* of two values */
-    ThreeWay,        /* an Ordering */
-    FunctionAddress, /* FnPtr::addr */
+    BytesEqual, /* of two values */
+    ThreeWay,   /* an Ordering */
     ChecksOn,
+    ChecksOverflow,
+    /* a panic, if a T may not be: at all, of zeros, and of bytes that are 1 */
+    AssertInhabited,
+    AssertZeroValid,
+    AssertFilledValid,
     Absolute, /* of a float */
     CallerLocation,
+    Assembly,     /* asm!: its call has the text */
     FieldOffset,  /* of a type field_of! gives */
     StartList,    /* the arguments behind `...` */
     NextArgument, /* ... the next one */
@@ -168,6 +176,10 @@ struct LaneIntrinsic {
 
 /* null: none that is known */
 const LaneIntrinsic *lanes_named(std::string_view name);
+
+/* the prelude's function that does what an intrinsic of an f128 is asked for;
+   null: it has none */
+const char *quad_function(std::string_view intrinsic);
 
 } // namespace rust
 #endif

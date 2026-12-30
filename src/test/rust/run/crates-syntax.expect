@@ -1,0 +1,27 @@
+vtest-expect exit=0
+derived_by_fragment
+B S(4)
+fragments
+6 1 6
+selected
+2 3
+crate 2 3
+5
+empty_enum
+none
+underscore
+3 4
+3
+underscore_drops
+1
+drop made
+2
+drop made
+3
+drop made
+4
+5 2
+drop kept
+left_out_macros
+ok
+left_out_derives

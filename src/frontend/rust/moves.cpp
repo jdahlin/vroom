@@ -664,7 +664,10 @@ void MoveCheck::check_owned(const FlowEvent &e)
                 code = "E0508";
                 of = to;
             }
-        } else if (p.step == Step::Index) {
+        } else if (p.step == Step::Index &&
+                   (!whole->is(Type::Kind::Array) ||
+                    SlicePart::of(p.number).kind == SlicePart::Kind::Any)) {
+            /* (what a pattern names of a long array is known) */
             code = "E0508";
             of = whole;
         } else if (p.step == Step::Field && whole->is(Type::Kind::Adt) &&

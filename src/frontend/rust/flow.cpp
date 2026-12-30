@@ -895,7 +895,12 @@ void FlowBuilder::lent_later(FlowValue &v)
 
 FlowValue FlowBuilder::argument(Expression *e)
 {
-    const bool is_lent = e->is_reborrowed && !e->adjusted && is_place(e) &&
+    /* (a `&mut _` is adjusted to what it was found to be: the same) */
+    const bool is_other =
+        e->adjusted &&
+        (is_adjusted_to_shared(*e) ||
+         !TypeTable::known(e->adjusted)->is(Type::Kind::Reference));
+    const bool is_lent = e->is_reborrowed && !is_other && is_place(e) &&
                          !TypeTable::known(e->type)->is(Type::Kind::Adt) &&
                          e->adjustment == Adjustment::None;
     FlowValue v = value(e);
@@ -1060,7 +1065,7 @@ bool FlowBuilder::has_part(const Expression *e, bool is_cell) const
     if (is_cell) {
         if (!program.has_cell(types.erase(e->type)))
             return false;
-    } else if (!program.needs_drop(types.erase(e->type))) {
+    } else if (!program.is_dropped(e->type)) {
         return false;
     }
     if (t->is(Type::Kind::Adt)) {
@@ -1147,6 +1152,11 @@ bool FlowBuilder::is_promoted(const Expression *e) const
                             (is_constant && e->callee->function->is_constant))))
             return false;
         break;
+    case Kind::MethodCall:
+        if (!is_constant || !e->callee || !e->callee->function->is_constant ||
+            e->borrows_mutable)
+            return false;
+        break;
     case Kind::Binary:
     case Kind::Negate:
     case Kind::Not:
@@ -1201,7 +1211,7 @@ void FlowBuilder::end(uint32_t first, uint32_t last, bool all)
         const uint32_t place = scheduled[i].place;
         const FlowPlace &p = flow.places[place];
         if (FlowEvent *by = event(Event::Dead, place, p.at))
-            by->drops = program.needs_drop(types.erase(p.type));
+            by->drops = program.is_dropped(p.type);
     }
 }
 
@@ -1256,11 +1266,8 @@ FlowValue FlowBuilder::used_place(Expression *e)
     if (use == Use::Write && TypeTable::known(e->type)->is(Type::Kind::Adt)) {
         found = lent_whole(place, how != Adjustment::Share, e->at);
     } else if (use == Use::Write) {
-        /* (a `&mut T` as a `&T`) */
-        const bool is_shared =
-            e->adjusted &&
-            TypeTable::known(e->adjusted)->is(Type::Kind::Reference) &&
-            !TypeTable::known(e->adjusted)->is_mutable;
+        /* (a `&mut T` as a `&T` or a `*const T`) */
+        const bool is_shared = is_adjusted_to_shared(*e);
         found = borrowed(dereferenced(place), !is_shared, e->at, false);
     } else if (how == Adjustment::Read || program.is_copy(e->type)) {
         found = used(Event::Copy, place, e->at);
@@ -1663,7 +1670,7 @@ void FlowBuilder::assignment(Expression *e)
     const uint32_t place = place_of(e->left, Use::Write);
     relate(v.of, type_of(place), start_of(e), Cause::Assignment);
     if (FlowEvent *by = event(Event::Assign, place, e->left->at)) {
-        by->drops = program.needs_drop(types.erase(flow.places[place].type));
+        by->drops = program.is_dropped(flow.places[place].type);
         use(by, v);
     }
 }
@@ -1720,7 +1727,10 @@ void FlowBuilder::condition(Expression *e, uint32_t yes, uint32_t no)
             return;
         }
     }
+    /* (`!a.b()`: what the call is made of ends before the branches) */
+    const uint32_t first = scheduled.size();
     static_cast<void>(value(e));
+    end_scope(first);
     edge(yes);
     jump(no);
 }
@@ -2144,7 +2154,7 @@ void FlowBuilder::leave_block(uint32_t first, uint32_t last, bool all)
 void FlowBuilder::unused(Expression *e)
 {
     const FlowValue v = value(e);
-    if (v.place && !is_place(e) && program.needs_drop(types.erase(e->type)))
+    if (v.place && !is_place(e) && program.is_dropped(e->type))
         static_cast<void>(temporary(v, e->at, false));
 }
 
@@ -2207,7 +2217,7 @@ FlowValue FlowBuilder::value(Expression *e)
         stop();
     }
     v = adjusted(e, v);
-    if (e->ends_temporaries)
+    if (e->ends_temporaries || e->kind == Kind::For)
         end_scope(first);
     return v;
 }

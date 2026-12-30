@@ -1,0 +1,15 @@
+vtest-expect exit=0
+direct: tracked-references.rs:42:17
+param: tracked-references.rs:19:5
+mut: tracked-references.rs:22:5
+once: tracked-references.rs:28:5
+ref param: tracked-references.rs:16:5
+mut ref: tracked-references.rs:25:5
+deref: tracked-references.rs:37:5
+ref ref: function.rs:263:22
+param of ref: function.rs:263:22
+dyn: function.rs:79:5
+&f(): tracked-references.rs:52:15
+&&f(): function.rs:263:22
+&mut f(): tracked-references.rs:54:19
+box: boxed.rs:2480:9

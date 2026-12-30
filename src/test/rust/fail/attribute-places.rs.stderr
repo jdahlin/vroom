@@ -52,7 +52,7 @@ attribute-places.rs:26:7: error: `#[inline]` attribute cannot be used on stateme
 attribute-places.rs:27:7: error: `#[inline]` attribute cannot be used on expressions
    27 |     #[inline] match x { #[inline] _ => {} }
       |       ^
-attribute-places.rs:29:12: error: attribute should be applied to a struct, enum, or union [E0517]
+attribute-places.rs:29:12: error: attribute should be applied to a struct, enum, or union
    29 |     #[repr(C)] loop { break; }
       |            ^
 attribute-places.rs:5:13: error: unused attribute

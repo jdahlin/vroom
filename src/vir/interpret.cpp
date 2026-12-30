@@ -2873,8 +2873,56 @@ bool Machine::call_heap(std::string_view name, const Value *a, uint32_t n,
     return true;
 }
 
-/* a function no one has the body of: those that only copy, compare, divide or
-   round */
+/* the runtime's conversions between a float and 128 bits: whether it is one of
+   them; is_wide: made is the two halves of an integer */
+static bool convert_library(std::string_view name, const Value *a, uint32_t n,
+                            std::array<Value, 2> &made, bool &is_wide)
+{
+    is_wide = false;
+    const bool from_unsigned = name.starts_with("__floatunti");
+    if (n == 2 && (from_unsigned || name.starts_with("__floatti"))) {
+        const auto x = static_cast<common::UInt128>(a[1].lo) << 64 | a[0].lo;
+        const auto sx = static_cast<common::Int128>(x);
+        if (name.ends_with("sf") && from_unsigned)
+            made[0].lo = from_f32(static_cast<float>(x));
+        else if (name.ends_with("sf"))
+            made[0].lo = from_f32(static_cast<float>(sx));
+        else if (name.ends_with("df") && from_unsigned)
+            made[0].lo = from_f64(static_cast<double>(x));
+        else if (name.ends_with("df"))
+            made[0].lo = from_f64(static_cast<double>(sx));
+        else
+            return false;
+        return true;
+    }
+    const bool is_single = name == "__fixsfti" || name == "__fixunssfti";
+    const bool to_unsigned = name == "__fixunssfti" || name == "__fixunsdfti";
+    if (n != 1 || (!is_single && !to_unsigned && name != "__fixdfti"))
+        return false;
+    double from = as_f64(a[0].lo);
+    if (is_single)
+        from = static_cast<double>(as_f32(a[0].lo));
+    /* (the nearest there is, as the runtime's give it) */
+    const double end = 0x1p127;
+    common::UInt128 x = 0;
+    if (to_unsigned && from >= 0x1p128)
+        x = ~common::UInt128{0};
+    else if (to_unsigned && from > 0)
+        x = static_cast<common::UInt128>(from);
+    else if (!to_unsigned && from >= end)
+        x = ~(common::UInt128{1} << 127);
+    else if (!to_unsigned && from <= -end)
+        x = common::UInt128{1} << 127;
+    else if (!to_unsigned && from == from)
+        x = static_cast<common::UInt128>(static_cast<common::Int128>(from));
+    made[0].lo = static_cast<uint64_t>(x);
+    made[1].lo = static_cast<uint64_t>(x >> 64);
+    is_wide = true;
+    return true;
+}
+
+/* a function no one has the body of: those that only copy, compare, divide,
+   convert or round */
 bool Machine::call_library(std::string_view name, const Value *a, uint32_t n,
                            uint32_t id)
 {
@@ -2906,6 +2954,18 @@ bool Machine::call_library(std::string_view name, const Value *a, uint32_t n,
     Value rounded = {};
     if (round_library(name, a, n, rounded)) {
         values_[id] = rounded;
+        return true;
+    }
+    std::array<Value, 2> converted = {};
+    bool is_wide = false;
+    if (convert_library(name, a, n, converted, is_wide)) {
+        values_[id] = converted[0];
+        if (is_wide) {
+            const uint64_t at = pool_add(2);
+            pool_[at] = converted[0];
+            pool_[at + 1] = converted[1];
+            values_[id] = {.lo = at};
+        }
         return true;
     }
     const bool is_signed = name == "__divti3" || name == "__modti3";

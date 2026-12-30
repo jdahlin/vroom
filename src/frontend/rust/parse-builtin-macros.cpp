@@ -21,8 +21,8 @@ namespace rust
 {
 
 /* reference.macros of the standard library that are not there yet */
-static constexpr auto missing_macros = std::to_array<const char *>(
-    {"asm", "format", "global_asm", "ready", "thread_local", "vec"});
+static constexpr auto missing_macros =
+    std::to_array<const char *>({"format", "ready", "thread_local", "vec"});
 
 void Parser::unknown_macro(const Path &name)
 {
@@ -122,7 +122,7 @@ Expression *Parser::field_offset(Expression *call, TokenKind end)
             if (current.suffix)
                 unit.error(current.at, nullptr,
                            "suffixes on a tuple index are invalid");
-            part->value = current.value;
+            part->value = current.literal->value;
             advance();
         } else if (at(TokenKind::Float)) {
             /* 0.1: lexed as a number */
@@ -210,6 +210,9 @@ Expression *Parser::environment(Expression *call, TokenKind end, bool is_option)
     key.push_back('\0');
     /* (what the program asks for, not an option of the compiler's) */
     const char *value = getenv(key.data()); /* NOLINT(concurrency-mt-unsafe) */
+    for (const Variable &v : scope->root()->variables)
+        if (v.name == key.data())
+            value = v.value;
     if (value) {
         call->kind = Expression::Kind::String;
         call->text = bytes_of(unit, value);
@@ -320,6 +323,9 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
                                     static_cast<uint32_t>(name.size()));
         return call;
     }
+    if (unit.is_named(macro, "asm") || unit.is_named(macro, "global_asm") ||
+        unit.is_named(macro, "naked_asm"))
+        return assembly(call, macro, end);
     if (unit.is_named(macro, "offset_of"))
         return field_offset(call, end);
     if (unit.is_named(macro, "iter") && unit.has_newer_library) {
@@ -407,6 +413,14 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
         stop();
         return call;
     }
+    if (unit.is_named(macro, "gca")) {
+        Expression *of_type = expression();
+        expect(end);
+        of_type->is_of_type = true;
+        if (!failed && !matching)
+            of_type->is_complex = !require_direct(*of_type);
+        return of_type;
+    }
     if (!unit.is_named(macro, "file") && !unit.is_named(macro, "line") &&
         !unit.is_named(macro, "column"))
         return nullptr;
@@ -415,7 +429,7 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
     if (unit.is_named(macro, "file")) {
         call->kind = Expression::Kind::String;
         OwnedArray<uint8_t> text;
-        for (const char *c = place.source->path; *c; c++)
+        for (const char *c = unit.path_in_program(*place.source); *c; c++)
             text.push_back(static_cast<uint8_t>(*c));
         call->text = unit.pool.list(text);
     } else {
@@ -431,10 +445,18 @@ Expression *Parser::token_macro(Name macro, TokenKind end, Expression *call)
 
 Expression *Parser::built_in_macro(Path *name)
 {
-    Name macro = name->last().name;
+    Stream outside;
+    if (enter_unwrapped(outside)) {
+        Expression *made = built_in_macro(name);
+        go_back(outside);
+        if (!failed)
+            skip_tree();
+        return made;
+    }
+    const Name macro = compiler_macro(unit, *name, textual);
     Expression *call = make(Expression::Kind::Tuple, name->at);
     note_call(*name);
-    if (!may_be_built_in(unit, *name)) {
+    if (!macro) {
         unknown_macro(*name);
         stop();
         return call;

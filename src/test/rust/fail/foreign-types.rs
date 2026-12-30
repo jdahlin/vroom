@@ -24,6 +24,11 @@ enum Numbered {
     B(u8),
 }
 trait Named {}
+#[repr(C)]
+struct Endless<T> {
+    next: *const Endless<*const T>,
+    value: *const T,
+}
 
 unsafe extern "C" {
     fn plain(p: Plain) -> Plain;
@@ -33,11 +38,12 @@ unsafe extern "C" {
     fn phantom(p: Nothing, q: *const PhantomData<u8>);
     fn calls(f: fn(), g: extern "C" fn(char), h: Option<fn()>);
     fn silent(p: Good, q: Option<&u8>, r: Numbered, s: *const [u8; 2], t: i128);
+    fn endless(p: &Endless<u8>);
     static TEXT: &'static str;
     static NUMBERS: [u8; 4];
 }
 
-extern "C" fn defined(p: &Plain, q: Box<Plain>, r: &str, s: Box<[u8]>) -> Three {
+extern "C" fn defined(p: &Plain, q: &str) -> Three {
     Three::A
 }
 

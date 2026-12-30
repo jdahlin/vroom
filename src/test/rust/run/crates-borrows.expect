@@ -1,0 +1,47 @@
+vtest-expect exit=0
+condition_ends
+A(Arr([S("u")]))
+condition_not
+2
+condition_order
+drop a
+in a
+drop b
+else b
+drop c
+drop d
+else cd
+drop e
+drop f
+drop g
+in efg
+drop w
+drop h
+in h
+drop i
+else i
+defaulted_alias
+0
+abcde 0
+xy2
+defaulted_alias_small
+1
+callback_lends
+y
+callback_unwritten
+
+argument_generic
+L { m: "a", f: true } L { m: "ab", f: false }
+argument_matched
+L { m: "a", f: true } L { m: "ab", f: false }
+url_filter
+Ok(Some(1)) Ok(Some(1)) Err("3!")
+[1]
+deps_lent
+[A(7)]
+implied_by_fields
+((3, 4), 9)
+supertrait_callable
+true
+reference_written
+(1, 4)

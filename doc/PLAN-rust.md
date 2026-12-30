@@ -35,7 +35,12 @@ hobby project in the spirit of gccrs, not part of any release gate.
   `panic!("{}")` is a format string, `async` is no name, trait objects need
   `dyn`, a trait's parameters need names.  The library's own crates are always
   of theirs, 2018, and `libc` of 2015, under the same rules.
-- **Library version 1.49**, the one gccrs works against: later ones use more
+- **Library version 1.101**, which is followed as Rust goes on: the oracle by hand is the
+  rustc of the same version, and rustc's own tests are that version's.  A new one replaces
+  the one before; only one is supported.  `src/scripts/fetch-testsuites.sh rust-src` fetches
+  it, with the crates that std needs, whose versions `compile.cpp` reads in its
+  `library/Cargo.lock`.
+- **Library version 1.49** beside it, the one gccrs works against: later ones use more
   unstable language (const traits, `rustc_intrinsic`, more specialization).
   `https://static.rust-lang.org/dist/rust-src-1.49.0.tar.gz`, SHA-256
   `474a0fd0c1da720eb9fa701c73ced702a7599eb265333a18c1b25feeb9566f8e`.  It is
@@ -139,7 +144,7 @@ dropped before it is freed.  A destructor's glue is a function for each type
 Atomics are VIR's own instructions, thread-locals are std's own for a system
 without them in the linker, on `pthread_key_create`.
 
-With 1.97's std a panic is std's own, `panicking.rs`: its hook, its payload, and
+With 1.101's std a panic is std's own, `panicking.rs`: its hook, its payload, and
 `_Unwind_RaiseException` in `panic_unwind`.  Each call that may panic while the
 function has something to drop is an invoke (`FunctionLowering::unwinds_to`,
 `lower-unwind.cpp`); the pads and what they drop, one chain for all that have the
@@ -147,7 +152,8 @@ same values, are made at the function's end.  What a half-done destructor or
 assignment has left is a `Rest`.  std's `rust_eh_personality` reads the tables,
 which have C++'s form.  `catch_unwind` is one invoke with a catch-all pad; a
 panic in a pad, or out of an `extern "C"` function, ends the process.
-`#[track_caller]` is a hidden last parameter (`CrateLowering::called_symbol`).
+`#[track_caller]` is a hidden last parameter (`CrateLowering::called_symbol`), also of
+a closure and of what goes on with a coroutine (`Program::is_tracked_closure`).
 Without a library, and with 1.49's or only `core`, `panic!` prints std's message
 and ends the process with 101, in any thread.
 
@@ -180,9 +186,9 @@ call by path a macro defined further down.
   builds; `-Coverflow-checks=on|off`, `-Cdebug-assertions=on|off`, `-Zcontract-checks=yes|no` and
   `-Cpanic=abort|unwind` are rustc's options, and so are `-Zub-checks=yes|no` (on with
   the assertions: what core's unsafe functions ask for, raw pointers that are null or not
-  aligned, enums transmuted from other bits), `-Zfmt-debug=` and `-Zon-broken-pipe=`.  1.97's library is compiled as its
+  aligned, enums transmuted from other bits), `-Zfmt-debug=` and `-Zon-broken-pipe=`.  1.101's library is compiled as its
   release build is.  `extern crate libc;`, `test` and the others that are beside
-  the library are found there.  Bounds and division are always checked.  Without 1.97's std a
+  the library are found there.  Bounds and division are always checked.  Without 1.101's std a
   panic writes its message to stderr and exits with 101, without unwinding.
 - Symbols are mangled by the v0 scheme, without back references or a crate
   hash.
@@ -257,7 +263,8 @@ What differs from rustc:
   (`$e:expr [`) is accepted;
 - a `vis`, `item`, `meta` or `stmt` fragment given on to another macro can be
   taken apart there;
-- a macro given on by `use` is visible wherever its module is.
+- a macro given on by `use` is visible wherever its module is.  The compiler's own
+  (`core::format_args!`) can be named by a path or a `use` too.
 
 **Procedural macros.**  A crate of them is a program:
 `v++ --crate-type=proc-macro m.rs -o m`, and `--extern m=m` names it where they are
@@ -266,7 +273,7 @@ part that serves to the crate, as Rust text; the compiler starts the program onc
 asks it for the list of its macros and sends it each call.  `macro-server.cpp` answers
 what the macro asks meanwhile, by rustc's own bridge, whose methods go by number: the
 macro crate's `proc_macro` is the library's, unchanged.  A program and the compiler
-must therefore have the same `--sysroot`, and it is 1.97's.
+must therefore have the same `--sysroot`, and it is 1.101's.
 Bang macros, attributes (on items, on what is in traits, impls and `extern` blocks, on
 statements) and derives with their helper attributes; `Span::call_site`, `mixed_site`,
 `def_site`, `source_text`, `join`; `quote!` (`quote.cpp`).  What a derive is given has
@@ -342,8 +349,9 @@ that it could be another one when all of it is there is E0659 (`ambiguous.cpp`).
 `linkage`, `#[thread_local]`, `#[global_allocator]`, specialization with
 `default impl`, defaults of associated types, `type A = impl B`, the Fn traits
 implemented by hand, `#[requires]` and `#[ensures]` (`-Zcontract-checks=yes`),
-`repr(simd)` with `core::intrinsics::simd` (each lane by itself,
-`lower-vectors.cpp`), `repr(i128)` enums.  `become` (`tail-calls.cpp`).
+`repr(simd)` with `core::intrinsics::simd` (one instruction where there is one,
+`lower-lane-registers.cpp`, else each lane by itself, `lower-vectors.cpp`),
+`repr(i128)` enums.  `become` (`tail-calls.cpp`).
 
 **Constants.**  What a constant, a static or a `const fn` may call is asked where the
 body is checked (`constness.cpp`): a function that is not `const` is E0015, and a trait's
@@ -380,11 +388,14 @@ one that is undeclared, hides another or is left out where nothing says which it
 is an error.  A type does not have them: a body's regions are beside its types.
 
 rustc 1.97's own tests of `tests/ui` that are to run (`//@ run-pass`), by hand
-with 1.97's library: 3616 of 3876 pass, and 106 are for
-other targets or for LLVM.
+with 1.97's library (not measured again yet with 1.101's): 3689 of 3884 pass, and 79 are for
+other targets or for LLVM.  80 are refused
+and 36 misbehave: 12 ask for a bug of LLVM (`equal-pointers-unequal`), 6 fail with
+rustc in the same container too.  Of those that are to panic or crash 281 of 306 pass
+and 22 are for others.
 
-Of the 11478 cases, a test for each of its revisions, that are to be refused, 6816 give
-exactly the errors that are marked, on the same lines with the same codes; 1425 are
+Of the 11478 cases, a test for each of its revisions, that are to be refused, 6971 give
+exactly the errors that are marked, on the same lines with the same codes; 1400 are
 still accepted, most of them for a bound, a lifetime or two impls that overlap.
 
 Behind a syntax error the rest of its block, list or `match` is left out and all that
@@ -393,7 +404,16 @@ is outside is read and checked, as rustc does it (`recover.cpp`; the test is
 end it.  Not as rustc does it: a parameter that is declared twice is also said to be
 unused, and an `if` without `else` in a macro is E0317 where rustc has E0308.
 
-Of the 4034 that are only to compile (`check-pass`, `build-pass`), 3655 pass; the gaps with
+Of the 4782 that are only to compile (4104 `check-pass`, 678 `build-pass`), 4275 pass
+and 198 are for others.  Of all the valid programs 388 were refused at that
+measurement; 73 of them use no nightly feature or `-Z` option, and 17 of those have
+passed since.  What is left of these: macro hygiene between crates, `--explain`, stack
+slots over the backend's limits, nesting deeper than the parser takes, names that are
+the same after Unicode normalization, and a few single ones (the SIMD types of
+`core::arch` were among them; they are there now).  Two crash (`normalize-opaque-with-bound-vars.rs` in
+`async-await/in-trait`, `const-generics/issues/issue-83288.rs`).  Three that are to be
+refused do not end: `traits/next-solver/overflow/recursive-self-normalization{,-2}.rs`
+and `impl-trait/associated-type-cycle.rs`.  Of the first, the gaps with
 most tests are associated types with parameters, inherent associated types and
 `#![no_core]`.
 
@@ -428,6 +448,23 @@ the shared form's bits (`Adjustment::Share`).
 `implementable.cpp`).  All crates are compiled together, so a call is of the
 implementation itself; in a library alone it is an undefined symbol.
 
+`asm!`, `global_asm!` and `naked_asm!` (`parse-assembly.cpp`, `registers.cpp`,
+`lower-assembly.cpp`; tests `run/asm-*`, `fail/assembly*`), for x86-64 and arm64: a call of
+a function of core's, `(out, ..) = __asm((in, ..))`, with the template beside it.
+Lowering chooses every register, so the back end gets the text with registers,
+constants and symbols' names in it and prints it as it is.  A `label { }` is a branch
+on a number that the call gives.  `global_asm!` is the body of a function without a
+name, and it and a `#[naked]` one are only text, outside every function.  Not there:
+`options(may_unwind)` where a panic unwinds (refused), an operand in a mask register
+(`kreg`), a value of 32 bytes beside a label, and the warnings about a register's
+part and about `.intel_syntax`.  Accepted, though it is wrong: an unsafe operation in a
+`label { }` whose `asm!` is in an `unsafe { }`.
+
+A `#[panic_handler]` and an `#[alloc_error_handler]` are what a panic and an allocation
+that fails call (`of_handlers` in `lower.cpp`), with 1.101's library.  `#![no_std]` does no
+more than allow them: std's names stay in scope, and that a program has no handler is
+not said.  Nor is a handler whose parameter's lifetimes are wrong refused.
+
 Refused with an error at the construct:
 `const { }` in a pattern, and in a
 closure a pattern or a struct's `..base` that takes a part of a captured place
@@ -438,8 +475,13 @@ and leaves another that has a destructor.
 Found by a review of the first version, not fixed yet:
 
 - E0080 for a `panic!` does not give the panic's message.
-- A constant cannot be evaluated if it converts between a float and a 128-bit
-  integer or calls a function of the C library that does more than copy or round.
+- A constant cannot be evaluated if it calls a function of the C library that does
+  more than copy, convert or round.
+- Valid programs of stable Rust that are refused: a `ref` pattern's constant that would
+  have to be a static (`let N(ref x) = N(7); x`), and an impl whose header asks for
+  itself (`impl A<<B as C<Self>>::D> for E`, `traits/issue-90662-projection-caching.rs`),
+  and nalgebra's pattern of an allocator that is found by the product of two
+  dimensions (`traits/issue-66768.rs`: E0277).
 - Constants that rustc refuses, most of them through `unsafe`, are accepted: an
   access outside one local that hits another, a use of memory whose block or
   function has ended, memory never written (it reads as 0: the interpreter knows that a byte was not written, but not whether it is one of the value or of its padding, which a small
@@ -454,7 +496,7 @@ Found by a review of the first version, not fixed yet:
   to its field, are to separate copies, and so are those in `[&f(4); 3]`.
 - std's own files are read for Linux alone.  For Windows an error in its
   `sys/windows` ends the compile, and macOS was not tried.
-- Without 1.97's std a panic in a thread ends the whole process, there are no
+- Without 1.101's std a panic in a thread ends the whole process, there are no
   panic hooks, and nothing is dropped as a panic leaves a function.  With it a
   backtrace has the functions' names (`backtrace_rs` in `standard.cpp` reads the
   program's symbols), not their files and lines: those take debug information.
@@ -574,6 +616,15 @@ Found by a review of the first version, not fixed yet:
   `-fdiagnostics-format=json` and the like are ignored.
 - `constant.cpp` is a second evaluator beside `common/constant-arithmetic.h`.
 - `println!` names glibc's `stdout`, so it does not link on macOS or with MSVC.
+- What 1.101's nightly tests use and is not there: `#[rustc_splat]`, view types,
+  `#[derive(Reborrow, CoerceShared)]` and other cases of `reborrow`, `unsized_fn_params`,
+  pinned places (`pin_ergonomics`), the reflection of `type_info`, `extern "tail"` and
+  other calling conventions, `offload` and automatic differentiation,
+  `#[rustc_force_inline]`, `CovariantUnsafeCell`, atomics of 16 bytes, constant
+  pointers of `asm!`, `@shell:` files of arguments, `k#name`, and answers that only the
+  next trait solver, Polonius or alias liveness gives.
+- An error in a generic `const fn` that only an instance has (E0493) is not reported
+  if that instance is checked first.
 
 ## Steps
 
@@ -645,14 +696,23 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
   1. (done) `--extern NAME=lib.rs`: several crates from source in one compile,
      a crate after those it uses, each with its edition (`--extern-edition
      NAME=2018`) and its conditions (`--extern-cfg 'NAME=feature="std"'`); an
-     option after `--extern` is for the crate it names.  There is no `.rlib`:
+     option after `--extern` is for the crate it names.  `--extern-option
+     NAME=-Coverflow-checks=off` and the like give it options of its own: what
+     it checks, else as the program, `--remap-path-prefix`, else none, and
+     `--crate-name=`, for one that is known by another name because there are two
+     versions of it: what `module_path!()` and `type_name` say.  A
+     generic or `#[inline]` function checks what the function that asks for it
+     does (`CrateLowering::with_checks`), so that it may be there more than
+     once; a destructor's glue, an object's table and a generic function that
+     returns an `impl Trait` are as the program.  All crates have one `-O`.  There is no `.rlib`:
      the crates are compiled anew with each program.  The 18 crates as crates
      of their own, with the same `main`, print what they do with rustc at
      `-O1`; `miniz_oxide` with `adler2` does at every level.  bstr, crc32fast
      (with `cfg-if`), hashbrown and semver compile; no program has been run
-     with them.  Known gaps: every crate sees the names of all the others, not
-     only of those it depends on, so two versions of one crate cannot be in one
-     program.  Accepted, where rustc refuses it: an `impl` of another crate's
+     with them.  `--extern-use USER=NAME=CRATE` says
+     which crates a crate knows, and by what names (`crate` is the program's own;
+     without it, all), so that two versions of one crate may be in a program;
+     `--extern-env NAME=VARIABLE=VALUE` is what `env!()` has there.  Known gaps:  Accepted, where rustc refuses it: an `impl` of another crate's
      trait for another crate's type; an inherent `impl` for another crate's type
      (E0116); what `#[non_exhaustive]` forbids outside its crate (E0004, E0638,
      E0639).  An older edition is not followed in: `TryFrom`, `TryInto` and
@@ -667,7 +727,7 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      text, prints what it does with rustc at every level (by hand; 0.08 s at
      `-O1`, rustc's `-O`
      0.03 s).  Still missing: for indexmap slices indexed by `(Bound, Bound)`.
-     Begun with 1.97's (a `--sysroot` of it is told by `library/core/src/range.rs`;
+     Begun with 1.101's (a `--sysroot` of it is told by `library/core/src/range.rs`;
      its root is `newer_core_modules` in `prelude.cpp`, where ours of 1.49 is
      `core_modules`).  Every file of its `core` and `alloc` that the roots
      name is parsed, bodies apart, which are read where they are used, and
@@ -682,9 +742,23 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      regex (at `-O0` and `-O1`).
      1.49's stays until every test and crate here passes
      with it, and then goes, with `newer_sources`.
-     Left out so far: `core::arch` and `core::simd` of the library's own (it is
-     read as for Miri, which has no assembler), `f16` and `f128`, and an async
-     function.
+     `core::arch` for x86-64 is the library's own up to AVX2, FMA, F16C, AES, SHA,
+     BMI, SSE4a and TBM: the 954 unit tests that come with it pass at `-O0` and
+     `-O2`, and with their constants evaluated too (made into one program by hand;
+     TBM's 20 are only compiled, as no CPU or emulator here has it).
+     `core::simd` and `std::simd` are the library's own, on x86-64 and arm64; they are read
+     only for a crate with `#![feature(portable_simd)]` (they are 2 % of a small
+     program's compile).  All of the 16 000 tests that come with them pass at `-O0` and `-O2`
+     (by hand, with a small stand-in for the `proptest` crate).
+     `f16` is its 16 bits, calculated as an `f32`; its conversions are functions of
+     `prelude.cpp`, not yet F16C's or arm64's instructions.
+     `f128` is its 16 bytes, as a `u128` is (`lower-quads.cpp`); what it is
+     calculated with is Rust text (`prelude-quads.cpp`), for a program and a
+     constant alike.  By hand, its results are rustc's for 80 000 random operands,
+     on x86-64 and arm64; `sin` and its like are glibc's `sinf128`, so Linux only.
+     Left out so far: an `f16` by value in an `extern "C"` function or `asm!`,
+     `core::arch`'s AVX-512 and later files, `core::arch` of arm64,
+     atomics of 16 bytes (but `cmpxchg16b`), and an async function.
   3. `#[test]` and its harness (done: `--test`, `testing.cpp`).  Of rustc's
      options there are `--list`, `--exact`, `--skip`, `--ignored`,
      `--include-ignored`, `--show-output`, `--test-threads` (and
@@ -711,21 +785,19 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      `quickcheck`; what needs `pretty_assertions`, `matches` and others;
      `include_bytes!`; and the integration tests of regex and regex-automata,
      which need `serde`'s derive, a procedural macro.
-  4. (done, for x86-64's integer vectors) `#[target_feature]`, `core::arch`,
+  4. (done, for x86-64) `#[target_feature]`, `core::arch`,
      `repr(packed)`.  `memchr` and `aho-corasick`, each with a program that
      compares its searches with plain loops, print what they do with rustc at
-     every level.  `core::arch` has the integer functions that those two use and
-     their like, not all.  Missing: `maskload`, `cvtep*`, shifts by a vector
-     (`sll`, `sllv`), `permutevar8x32`, `blend`, `hadd`, `crc32`, `aesenc` and
-     others; vectors of floats; `core::arch` of arm64; a `__m256i` by value in an
-     `extern "C"` function, which is refused.  Differs from rustc:
+     every level.  With 1.49's library, or the stand-in, `core::arch` has the
+     integer functions that those two use and their like, not all.  Missing: a
+     `__m256i` by value in an `extern "C"` function, which is refused.  Differs from rustc:
      - A reference to a field of a generic packed type (`&self.t` of a `G<T>`) is
        E0793 only where a `T` makes it unaligned, not at the definition, and a
        derive on a generic packed type does not ask for `T: Copy` (E0507).
      - `impl Copy` for a generic type is not checked for its fields (E0204) or a
        destructor (E0184).
      - A packed type that has a `repr(align)` one in it is accepted, as by
-       rustc 1.101; 1.97 says E0588.
+       rustc 1.101.
      - A constant that an instruction does not have (E0080) is an error in a
        function that is never called too.
      - If `retain`'s predicate panics, the vector is left empty; this can be seen
@@ -738,8 +810,14 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      known when its body is lowered: `Program::lay_out_coroutine()`.  Open:
      - It is often larger than rustc's: a variable that was moved from has its
        bytes still, and so has one whose address a call was given.
-     - `async_drop`, and `#[track_caller]` on an async function or closure,
-       which is as if it were not there.
+     - `#![feature(async_drop)]`: an async body waits for the destructors of
+       what it drops, by rustc's rules (not in a `Box`, an assignment or an
+       unwinding), and a future can end in the middle of one.  The body of
+       `async_drop_in_place::<T>()` is made in the lowering (`drop_in_place`,
+       `lower-coroutines.cpp`).  rustc crashes, drops an element twice or
+       leaks in some of the programs of `run/async-drop-unfinished.rs`.  Its
+       `async-drop-initial.rs` asks for the sizes of its futures, of which four
+       are 32 bytes smaller here.
      - An assignment that nothing reaches to a variable without `mut` is an
        error.
   6. What `#[cfg]` or `#[test]` leaves out is skipped token by token
@@ -747,6 +825,42 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      first.  Open.
   7. `--extern`, `--edition` and the lint options are accepted, and ignored,
      where no input is a Rust file.  Open.
+  8. (done, x86-64) ripgrep 14.1.1 with the 31 crates it needs, compiled in one run
+     with 1.101's library.  `tests/tests.rs`, built by cargo, passes all 299 with our `rg`
+     at `-O0` and at `-O2`, as it does with cargo's; 13 searches over `src/` print the
+     same (by hand).  The crates' `cfg`s were taken from cargo's build, whose build
+     scripts we do not run.  Not done: the unit tests of its own crates (`globset`,
+     `grep-*`, `ignore`), arm64, and times against rustc's `-O`.
+     Then cargo 0.102.0 (1.101's) with the 285 crates it is made of, 12 of them of
+     procedural macros, in one run: 327 s and 10.7 GB at `-O0`, one core.  Each of the
+     crates also compiles alone, all its functions checked.  The cargo that is made
+     fetches, builds and runs packages; 36 commands of it give what the one built by
+     rustc gives (the order of two jobs' lines aside).  Of cargo's own 4479 tests
+     (built by rustc, they run the cargo they are given) it passes 3837, fails 267 and
+     ignores 375: the same ones as the cargo that rustc builds; nearly all that fail
+     want files that the published source does not have.  The C code that it needs
+     (`libgit2`, `curl`, OpenSSL, SQLite) is cargo's build's.
+     Then the own tests of the 25 crates that crates.io counts the most downloads of,
+     with what those tests need (`rstest`, `quickcheck`, `rand` and others), at `-O0` and
+     `-O2` by hand: of 87 test programs 83 say what rustc's do.  `base64`'s library
+     tests take longer than the 300 s they were given: tried in parts at `-O2`
+     they need 3 to 14 times rustc's time at its `-O3`, which is not looked into yet.
+     `memchr`'s do that at `-O0` only.  `thiserror-impl`'s and `serde_derive`'s own run, but
+     rustc's did not start here, so nothing is compared.  `syn`'s cannot be built from
+     crates.io, with rustc either, and `windows-sys` has none on Linux.
+  9. Impls for types that differ in a `for<'a>` only (`fn(&u8)` and
+     `fn(&'static u8)`, `dyn Fn(A)` and `dyn Fn(&A)`) do not overlap: the lint
+     `coherence_leak_check` says so, as rustc's (`Program::differ_in_binders`).
+     Open: a Type has no lifetimes, so where nothing but the `for<'a>` says which
+     of the two is meant, the use is refused as not supported; nor does
+     `TypeId::of` tell such types apart.
+  10. rustc's run-pass tests that compiled and then misbehaved are being worked
+     through.  Open: an array whose parts an arm moves is dropped last part first
+     also where that arm does not come back (`drop/if-let-guards.rs`).  A value of more than
+     64 bytes is copied less: a parameter is used where it was passed, a moved
+     argument is passed from where it is, and a slot is used again when the scope of
+     its value has ended (`FunctionLowering::Room`), at every level.  A match arm
+     with a guard keeps its slots: it may be made more than once.
 
 ## Tests
 
@@ -755,8 +869,8 @@ exit status, at every level with VIR's verifier on.  `vtest rust-fail`
 (`src/test/rust/fail`): diagnostics.  `vtest rust-depfile`: `-MD`.  Where
 `work/rust-src` exists, `rust-core-O0` and `-O2` run the same programs with
 core's own files, and those marked `rust-run-needs: std` if `vendor/` is
-there (`newer std`: 1.97's; `newer`: 1.97's or none); CI does not fetch them.  The expected output of every
+there (`newer std`: 1.101's; `newer`: 1.101's or none); CI does not fetch them.  The expected output of every
 program was compared once, by hand, with rustc 1.101 nightly's; the tests run
 no other compiler.  `vtest rust-macros --vflags --sysroot=DIR`
-(`src/test/rust/macros`): a crate of procedural macros and what uses it, with 1.97's
+(`src/test/rust/macros`): a crate of procedural macros and what uses it, with 1.101's
 library only.

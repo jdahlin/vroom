@@ -1,0 +1,3 @@
+associated-type-of-itself.rs:4:29: error: overflow evaluating the type `Bar` of `A: Foo` [E0275]
+    4 | impl Foo for A { type Bar = <A as Foo>::Bar; }
+      |                             ^

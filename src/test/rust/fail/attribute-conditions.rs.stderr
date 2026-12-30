@@ -22,7 +22,7 @@ attribute-conditions.rs:8:3: error: malformed `cfg` attribute input [E0539]
 attribute-conditions.rs:9:3: error: malformed `cfg` attribute input [E0539]
     9 | #[cfg(a = 1)] struct H;
       |   ^
-attribute-conditions.rs:10:7: error: invalid predicate `some` [E0537]
+attribute-conditions.rs:10:7: error: invalid predicate `some` [E0539]
    10 | #[cfg(some(a))] struct I;
       |       ^
 attribute-conditions.rs:11:3: error: malformed `cfg` attribute input [E0539]
@@ -43,6 +43,6 @@ attribute-conditions.rs:17:8: error: malformed `cfg` macro input [E0539]
 attribute-conditions.rs:17:23: error: expected 1 cfg-pattern
    17 |     if cfg!(a = 1) || cfg!(a, b) || cfg!(none(b)) || cfg!(not(b),) {}
       |                       ^
-attribute-conditions.rs:17:42: error: invalid predicate `none` [E0537]
+attribute-conditions.rs:17:42: error: invalid predicate `none` [E0539]
    17 |     if cfg!(a = 1) || cfg!(a, b) || cfg!(none(b)) || cfg!(not(b),) {}
       |                                          ^

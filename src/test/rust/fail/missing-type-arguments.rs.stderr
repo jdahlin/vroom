@@ -1,0 +1,6 @@
+missing-type-arguments.rs:8:13: error: `One` takes 1 generic arguments but 0 were supplied [E0107]
+    8 |     let _b: One = One(1);
+      |             ^
+missing-type-arguments.rs:9:21: error: `Two` takes 2 generic arguments but 0 were supplied [E0107]
+    9 |     let _c = made::<Two>();
+      |                     ^

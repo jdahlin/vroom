@@ -501,6 +501,12 @@ static rust::ExternalOption external_option(RustExternalKind kind)
         return rust::ExternalOption::Path;
     case RustExternalKind::Edition:
         return rust::ExternalOption::Edition;
+    case RustExternalKind::Option:
+        return rust::ExternalOption::Option;
+    case RustExternalKind::Use:
+        return rust::ExternalOption::Use;
+    case RustExternalKind::Variable:
+        return rust::ExternalOption::Variable;
     case RustExternalKind::Condition:
         break;
     }
@@ -528,7 +534,7 @@ rust::CompileOptions rust_options(const CompileJob &job,
                                   const LayerOutputs &outputs, Storage &storage)
 {
     const auto *asked = std::get_if<RustOptions>(&job.source.language);
-    List<char> conditions, attributes, externals, levels;
+    List<char> conditions, attributes, externals, levels, paths;
     for (const std::string_view condition : asked->conditions)
         ended_add(conditions, condition);
     for (const std::string_view attribute : asked->attributes)
@@ -543,12 +549,23 @@ rust::CompileOptions rust_options(const CompileJob &job,
         levels.push_back(static_cast<char>(level_option(lint.level)));
         ended_add(levels, lint.lint);
     }
+    for (const RustRemap &remap : asked->remaps) {
+        std::string_view option = "--remap-path-prefix=";
+        if (remap.kind == RustRemapKind::Scope)
+            option = "--remap-path-scope=";
+        paths.append_range(option);
+        ended_add(paths, remap.value);
+    }
+    const char *sysroot = nullptr;
+    if (!asked->sysroot.empty())
+        sysroot = storage.text_copy(asked->sysroot).data();
     static_assert(static_cast<int>(RustDebugFormat::None) ==
                   static_cast<int>(rust::DebugFormat::None));
     return {.path = source_name(job, storage),
             .text = source.text,
             .text_length = source.size,
             .directory = storage.text_copy(job.place.directory).data(),
+            .sysroot = sysroot,
             .edition = edition_year(asked->edition),
             .configuration = kept_text(storage, conditions),
             .attributes = kept_text(storage, attributes),
@@ -558,10 +575,11 @@ rust::CompileOptions rust_options(const CompileJob &job,
             .is_macros = asked->crate == RustCrate::ProceduralMacros,
             .is_test = asked->tests,
             .panic_aborts = asked->panic_aborts,
-            .has_debug_assertions = *asked->debug_assertions,
-            .checks_overflow = *asked->overflow_checks,
-            .checks_contracts = asked->contract_checks,
-            .has_ub_checks = *asked->unsafe_checks,
+            .checks = {.has_debug_assertions = *asked->debug_assertions,
+                       .overflow = *asked->overflow_checks,
+                       .contracts = asked->contract_checks,
+                       .misuse = *asked->unsafe_checks},
+            .paths = kept_text(storage, paths),
             .debug_format = static_cast<rust::DebugFormat>(asked->debug_format),
             .is_msvc = target.is_microsoft(),
             .messages = outputs.messages,

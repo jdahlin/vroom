@@ -540,10 +540,8 @@ void DeadCode::pattern(const Pattern *p)
         return;
     if (p->path)
         segments(*p->path);
-    /* (one that says how it is laid out may be made of anything) */
-    if (p->variant && p->variant->adt &&
-        (p->variant->adt->representation.is_c ||
-         p->variant->adt->representation.is_transparent))
+    /* (what is matched came from somewhere, if only from mem::zeroed()) */
+    if (p->variant && p->variant->adt)
         use(*p->variant->adt);
     if (p->constant)
         use(*p->constant);

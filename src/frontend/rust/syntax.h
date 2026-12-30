@@ -71,9 +71,11 @@ struct Pool
           common::BlockArena<size_t{64} * 1024, common::HeapAllocator>> {
     template <class T> T *make()
     {
-        T *made = static_cast<T *>(allocate(sizeof(T)));
-        *made = T{};
-        return made;
+        return new (common::OwnedPlacement{}, allocate(sizeof(T))) T{};
+    }
+    template <class T> T *made(const T &from)
+    {
+        return new (common::OwnedPlacement{}, allocate(sizeof(T))) T{from};
     }
     template <class T> List<T> list(const T *from, uint32_t count)
     {
@@ -214,6 +216,17 @@ enum class Fragment : uint8_t;
    procedural macro does */
 enum class Spacing : uint8_t { OfPlace, Alone, Joint };
 
+/* what a literal is */
+struct Literal {
+    Bits value = 0; /* an integer's or character's */
+    double floating = 0;
+    float single = 0;   /* the same as an f32: rounded once */
+    List<uint8_t> text; /* a string's bytes */
+};
+
+inline constexpr Literal no_literal{};
+
+/* (there are more of them than of anything else) */
 struct Token {
     TokenKind kind = TokenKind::End;
     Fragment fragment{}; /* a group's */
@@ -228,10 +241,7 @@ struct Token {
     /* a literal that is one no more: that is said already */
     bool is_wrong = false;
     bool is_too_large = false; /* an integer that has too many bits */
-    Bits value = 0;            /* an integer's or character's */
-    double floating = 0;
-    float single = 0;   /* the same as an f32: rounded once */
-    List<uint8_t> text; /* a string's bytes */
+    const Literal *literal = &no_literal;
     /* all of a literal or r#name that a program wrote (macro-server.h), which is
        not what is at its place; none: it is */
     Name written;
@@ -247,6 +257,7 @@ struct Block;
 struct Adt;
 struct Variant;
 struct Function;
+struct UnreadBody;
 struct Implementation;
 struct Constant;
 struct Impl;
@@ -272,6 +283,18 @@ struct Condition {
     Name name;
     bool has_value = false;
     List<uint8_t> value;
+};
+
+/* what --extern-env says: a variable, and its value with a 0 behind it */
+struct Variable {
+    std::string_view name;
+    const char *value = nullptr;
+};
+
+/* what --remap-path-prefix says: what a path begins with, and what is written
+   for that */
+struct Remapping {
+    std::string_view from, to;
 };
 
 /* a module, or a block, whose items hide those around it
@@ -307,18 +330,38 @@ struct Module {
     bool has_no_implicit_bounds = false;
     /* a crate's: what --cfg says holds in it */
     List<Condition> conditions;
+    /* ... what its functions check: one of Unit::checks */
+    uint32_t checks = 0;
+    /* ... and its files' names, in messages and in the program */
+    List<Remapping> remappings;
+    bool remaps_messages = true, remaps_program = true;
     /* ... the names that `extern crate a as b;` gives crates, everywhere in it
        (reference.names.preludes.extern) */
     Module *crates = nullptr;
+    /* ... the crates that --extern-use says it uses; null: it may use all */
+    Module *externs = nullptr;
+    /* ... those that something in it names, and whether the program has it
+       (loaded-crates.cpp) */
+    List<Module *> crates_named;
+    bool is_loaded = false;
+    /* ... and what env!() has there, beside what the compiler was started with */
+    List<Variable> variables;
     uint32_t inside = 0; /* Unit::nestings */
     /* ... its #[macro_use] extern crates, the last first */
     const MacroCrate *macro_crates = nullptr;
     bool allows_overflow = false; /* overflowing_literals, everywhere in it */
+    /* a crate's, for the program and in messages, where `name` is only its among
+       those of --extern; or none */
+    Name crate_name;
     bool no_prelude = false; /* #![no_implicit_prelude], in its modules too */
     /* a crate with #![no_core]: it says itself what the language's items are.
        The library is there all the same, and the crate's `#[lang]` traits are
        names for the library's */
     bool has_own_core = false;
+    /* #![no_std], of a crate's root */
+    bool has_no_standard = false;
+    /* a crate uses only those of a lower order; the library's have 0 */
+    uint32_t order = 0;
     uint32_t recursion_limit = 128; /* #![recursion_limit = "128"] */
     bool is_block = false;
     const Block *block = nullptr; /* ... which it is of */
@@ -347,6 +390,12 @@ struct Module {
         while (m->parent)
             m = m->parent;
         return m;
+    }
+    /* it is of the crate that is compiled: what another one has was checked
+       when that was, and is made as far as it is used */
+    bool is_compiled(const Module *crate) const
+    {
+        return !in_core && root() == crate;
     }
 };
 
@@ -391,7 +440,7 @@ struct TypeSyntax {
         Object, /* dyn A + B: bounds */
         Inferred,
         Constant, /* a const generic's argument that is no path: length */
-        Field,    /* core's `builtin # field_of(T, a)`: the type of a field */
+        Field,    /* core's `k#field_of(T, a)`: the type of a field */
         Primitive /* `use u32;`: the language's, whatever has its name */
     };
     Kind kind = Kind::Inferred;
@@ -512,6 +561,9 @@ struct Generics : List<Generic> {
     /* where 'a: 'b: beside the parameters' own */
     List<LifetimeParameter> orders;
     List<Predicate> predicates;
+    /* one is there twice or misplaced, which is an error: nothing is said of
+       those that are not used */
+    bool is_wrong = false;
 };
 
 struct MacroRule;
@@ -533,6 +585,9 @@ struct Local {
     const Module *block = nullptr;
     bool is_mutable = false;
     bool is_of_field = false; /* Pattern's */
+    /* what a `move(value)` in a closure stands for: that has it, not a
+       reference to it */
+    bool is_moved_in = false;
     /* nothing but its name is written: it could be a variant's */
     bool is_plain = false;
     bool is_late = false; /* given a value after its `let` */
@@ -553,6 +608,8 @@ struct Local {
     /* (how long it is there, if it is a place without a size) */
     codegen::gen::Value length;
     uint32_t slot_of = 0;
+    /* (which FunctionLowering::Room that is, from 1, and whose turn in it) */
+    uint32_t room = 0, turn = 0;
     /* ... and its destructor there (lower-drops.cpp) */
     Owned *owned = nullptr;
     uint32_t owned_of = 0;
@@ -587,7 +644,8 @@ struct Pattern {
         Dereferenced, /* box element, deref!(element) */
     };
     Kind kind = Kind::Wildcard;
-    bool is_mutable = false; /* mut x */
+    bool is_mutable = false;  /* mut x */
+    bool is_moved_in = false; /* Local's */
     bool by_reference = false;
     bool reference_mutable = false; /* ref mut x */
     bool has_rest = false;          /* a `..` among the fields */
@@ -713,6 +771,8 @@ struct FieldOffset {
     List<Expression *> parts;
 };
 
+struct Assembly; /* assembly.h */
+
 struct Expression {
     enum class Kind : uint8_t {
         Integer, /* or an offset_of! */
@@ -765,6 +825,7 @@ struct Expression {
     bool is_unsafe = false;  /* unsafe { } */
     bool is_inclusive = false;
     bool is_parenthesized = false;
+    Location opened;             /* ... where its ( is, if it has one */
     bool is_arm = false;         /* all that a match's arm does */
     bool is_move = false;        /* a closure's */
     bool is_constant = false;    /* ... `const || a` */
@@ -773,8 +834,9 @@ struct Expression {
        one that has_parameters_of it */
     Coroutine coroutine = Coroutine::None;
     bool has_parameters_of = false;
-    bool is_static = false; /* a coroutine's: it stays where it is */
-    bool is_raw = false;    /* a Borrow that is &raw */
+    bool is_whole_body = false; /* the coroutine that an async fn returns */
+    bool is_static = false;     /* a coroutine's: it stays where it is */
+    bool is_raw = false;        /* a Borrow that is &raw */
     /* (or the Break that is all of its body) */
     bool is_labeled_block = false; /* a Loop that is one */
     bool is_try_block = false;     /* ... that is `try { }`, or its Break */
@@ -803,6 +865,10 @@ struct Expression {
     PathSegment *method = nullptr;
     TypeSyntax *annotation = nullptr;
     FieldOffset *offset = nullptr;
+    /* a Call that is asm! or the like */
+    Assembly *assembly = nullptr;
+    /* a Borrow of what its `sym` names, which no code takes */
+    bool is_symbol = false;
     /* a closure's: for<'a> |x: &'a u8| -> u8 { *x } */
     bool has_binder = false;
     List<LifetimeParameter> binder;
@@ -856,6 +922,15 @@ struct Expression {
     bool is_extended = false;
     /* a place whose value moves away here (flow.cpp) */
     bool moves_away = false;
+    /* in the branch of a constant's `if` that this instance does not take
+       (Checker::mark_unreached) */
+    bool is_unreached = false;
+    /* a Closure that is #[track_caller] itself (Program::is_tracked_closure) */
+    bool is_tracked = false;
+    /* a Call of a value whose type is `&F`, by the impl that core has for that:
+       the call of what is behind it is there */
+    bool calls_reference = false;
+    uint32_t peeled_as_written = 0;
     /* an If or a Match, whose branches may have such temporaries */
     bool may_keep = false;
     /* the types of a closure in each instance of its function */
@@ -880,6 +955,9 @@ struct Expression {
     bool is_known = false;
     /* a const parameter of a type that is no number: its value, a Constant */
     Type *known = nullptr;
+    bool is_complex =
+        false; /* a type's constant: require_direct() refused it */
+    bool is_of_type = false; /* gca!'s: a direct constant */
     /* a type's constant: how it is written */
     List<Token> written;
 
@@ -1002,9 +1080,14 @@ struct Function {
     List<TypeSyntax *> opaques; /* the result's `impl A` */
     /* the instance that its body was checked for last */
     const Type *checked_for = nullptr;
+    /* ... with the coroutines in it laid out: Checker::lay_out_coroutines() */
+    const Type *prepared_for = nullptr;
     /* what moves in it has been looked at, for all instances */
     bool is_flow_checked = false;
     bool has_checked_lifetimes = false;
+    /* what its body is read from when it is asked for, where that is late
+       (is_read_late) */
+    const UnreadBody *unread = nullptr;
     Block *body = nullptr;
     bool is_unsafe = false;
     bool is_constant = false;   /* const fn */
@@ -1012,6 +1095,8 @@ struct Function {
     bool is_being_made = false; /* an instance of it is being lowered */
     bool is_c = false;          /* extern "C" */
     bool is_unwinding = false;  /* extern "C-unwind" */
+    bool is_naked = false;      /* #[naked]: its body is a naked_asm! */
+    bool is_text = false;       /* no function, but a global_asm! */
     bool is_variadic = false;
     /* an intrinsic whose body is only for the running program: a run of a
        constant has one of its own (evaluate.cpp) */
@@ -1019,11 +1104,14 @@ struct Function {
     /* `ap: ...`: what binds the list, in a function with a body */
     Pattern *rest = nullptr;
     bool is_rest_refused = false;
-    bool is_final = false;     /* a trait's, which no impl has its own of */
-    bool is_internal = false;  /* of the library: known by its name alone */
-    bool must_use = false;     /* #[must_use] */
-    bool is_live = false;      /* it is used somewhere (dead-code.cpp) */
+    bool is_unfinished = false; /* its parameters had a syntax error */
+    bool is_final = false;      /* a trait's, which no impl has its own of */
+    bool is_internal = false;   /* of the library: known by its name alone */
+    bool must_use = false;      /* #[must_use] */
+    bool is_live = false;       /* it is used somewhere (dead-code.cpp) */
     bool never_panics = false; /* #[rustc_nounwind]: a panic ends the process */
+    /* #[rustc_comptime]: only what is evaluated by the compiler calls it */
+    bool is_compile_time = false;
     /* #[rustc_do_not_const_check]: it calls what a constant may not */
     bool is_unchecked = false;
     /* a panic goes from it to its caller */
@@ -1042,6 +1130,11 @@ struct Function {
     bool was_safe = false; /* until edition 2024 */
     /* the library's: as the program says, not without checks */
     bool inherits_overflow = false;
+    bool is_inline = false; /* #[inline]: made for each crate that uses it */
+    bool returns_opaque() const
+    {
+        return coroutine != Coroutine::None || opaques.count;
+    }
     /* its symbol, where that is not made of its path: #[no_mangle] */
     Name link_name;
     /* #[track_caller], its own or that of the trait's function it is for
@@ -1049,11 +1142,12 @@ struct Function {
     bool is_tracked = false;
     /* #[target_feature], with what those imply */
     Features features = 0;
-    /* #[rustc_legacy_const_generics(1)] of this library's: its last generic is
-       also given as argument 1 of a call.  -1: it is not */
-    int constant_argument = -1;
-    /* ... and how many bits its value has */
-    uint32_t immediate_bits = 8;
+    /* #[rustc_legacy_const_generics(1, 2)]: its last generics are also given
+       as the arguments 1 and 2 of a call, a bit for each */
+    uint32_t constant_arguments = 0;
+    /* ... and how many bits its value has, of this library's own; 0: what it
+       may be is said in its body */
+    uint32_t immediate_bits = 0;
     bool has_self = false;
     Module *module = nullptr;
     Visibility visibility; /* a trait's or its impl's: public */
@@ -1097,6 +1191,9 @@ struct Variant {
     bool is_open = false;
     /* a syntax error among its fields: some are not known */
     bool is_unfinished = false;
+    /* the closures made for it whose address is asked for, one of each type:
+       ClosureType::next_pointed */
+    Type *pointed = nullptr;
 };
 
 namespace derive
@@ -1116,10 +1213,10 @@ struct Representation {
     Name number;         /* of an enum's discriminant */
     uint32_t align = 1;  /* at least */
     uint32_t packed = 0; /* a field's alignment at most; 0: its own */
-    /* one of core::arch's, which is in a vector register */
-    bool is_vector = false;
     bool is_transparent = false;
     bool is_simd = false; /* repr(simd): lanes, in one field, an array */
+    static constexpr uint32_t most_lanes = 32768;
+    uint32_t lanes = most_lanes; /* at most, of an instance */
 };
 
 /* a trait where #[derive(...)] names it */
@@ -1127,6 +1224,12 @@ struct Derived {
     uint32_t flag = 0;
     Location at;
     bool is_constant = false; /* #[derive_const(...)] */
+};
+
+/* of a type's lifetimes and then its generics, by number: the first outlives the
+   second, a lifetime */
+struct ImpliedOutlives {
+    uint32_t longer = 0, shorter = 0;
 };
 
 struct Adt {
@@ -1156,6 +1259,11 @@ struct Adt {
        once has_variances for good */
     List<uint8_t> variances;
     bool has_variances = false;
+    /* what its fields say of its generics (implied.cpp), once has_implied for
+       good; implies_more: also of an associated type, which only they show */
+    List<ImpliedOutlives> implied;
+    bool has_implied = false, implies_more = false;
+    uint32_t implied_round = 0; /* the walk that has been here */
     /* it is used, and by what is outside the crate (dead-code.cpp) */
     bool is_live = false, is_exposed = false;
     bool dumps_variances = false; /* they are reported */
@@ -1195,8 +1303,9 @@ struct Constant {
     Name name;
     Location at;
     bool is_block = false;   /* const { } among items */
-    bool is_of_type = false; /* `type const` */
+    bool is_of_type = false; /* #[rustc_always_gca], = gca!(...) */
     bool is_static = false, is_mutable = false, is_external = false;
+    bool is_safe = false; /* `safe static`, in an `unsafe extern` */
     /* an external one whose value is the address of what has its name */
     bool is_weak = false;
     Placement placement;
@@ -1237,8 +1346,14 @@ struct Alias {
     bool is_default = false;     /* default type, which an impl may replace */
     List<Lifetime> outlives;     /* ... : 'a */
     Function *opaque = nullptr;  /* what has the `impl A`s of its type */
-    /* 1 and Program::predicate_depth while it is; else 0 */
-    uint32_t converting = 0;
+    /* while its type is converted: 1 and Program::predicate_depth, how many
+       such there are, one in another, and the innermost's arguments */
+    struct Conversion {
+        uint32_t depth = 0, count = 0;
+        List<Type *> arguments;
+    };
+    Conversion converting;
+    bool is_endless = false; /* that it is has been said */
 };
 
 /* a trait of core the compiler itself says who implements (program.cpp) */
@@ -1249,6 +1364,7 @@ enum class Marker : uint8_t {
     Copy,
     Callable,      /* Fn, FnMut, FnOnce */
     AsyncCallable, /* AsyncFn, AsyncFnMut, AsyncFnOnce */
+    Reflected,     /* TryAsDynCompatible */
     Tuple,
     Unsize,
     Field, /* core::field::Field */
@@ -1286,9 +1402,12 @@ struct Trait {
     Trait *stands_for = nullptr; /* the library's (Module::has_own_core) */
     bool must_use = false;       /* #[must_use] */
     bool must_not_suspend = false;
-    bool may_overlap = false;   /* #[marker]: a type may have several impls */
-    bool is_built_in = false;   /* only the compiler says what has it */
-    bool is_incoherent = false; /* its impls may not all be there */
+    bool may_overlap = false;    /* #[marker]: a type may have several impls */
+    bool is_built_in = false;    /* only the compiler says what has it */
+    bool is_fundamental = false; /* what has it says so for good */
+    bool is_incoherent = false;  /* its impls may not all be there */
+    /* that it is open which of two impls is meant has been reported */
+    bool is_twin_refused = false;
     /* one of its impls is general (Impl::is_default) */
     bool is_specialized = false;
     bool has_unit = false;         /* the library writes its impl for () */
@@ -1302,6 +1421,7 @@ struct Trait {
 
 struct Impl {
     Location at;
+    bool is_compile_time = false; /* its functions are */
     Generics generics;
     TypeSyntax *self_type = nullptr;
     Path *trait_path = nullptr;
@@ -1315,13 +1435,17 @@ struct Impl {
     bool is_default = false;
     /* `default impl`: only items for the more special ones */
     bool is_partial = false;
-    bool is_negative = false; /* impl !A for B: in Unit::refusals */
-    bool is_reserved = false; /* no type has it yet: in Unit::refusals */
-    bool is_wrong = false;    /* its header: it conflicts with none */
-    bool is_unsaid = false;   /* ... which has not been reported yet */
-    bool is_walked = false;   /* by dead-code.cpp */
-    bool is_derived = false;  /* written for a #[derive(...)] */
-    bool is_constant = false; /* `impl const A for B` */
+    bool is_negative = false;  /* impl !A for B: in Unit::refusals */
+    bool is_reserved = false;  /* no type has it yet: in Unit::refusals */
+    bool is_wrong = false;     /* its header: it conflicts with none */
+    bool was_followed = false; /* Checker::check_endless() was here */
+    bool is_unsaid = false;    /* ... which has not been reported yet */
+    bool is_walked = false;    /* by dead-code.cpp */
+    bool is_derived = false;   /* written for a #[derive(...)] */
+    /* another is for the same type but for a `for<'a>`, which a Type does not
+       say (Program::differ_in_binders) */
+    bool has_binder_twin = false;
+    bool is_constant = false;         /* `impl const A for B` */
     bool has_loose_lifetimes = false; /* E0207 */
     /* it names a type of a file of core that is not there yet */
     bool names_missing = false;

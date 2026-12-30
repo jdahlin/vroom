@@ -10,6 +10,7 @@ module;
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <utility>
 
 module rust;
 
@@ -50,14 +51,25 @@ bool Parser::at_coroutine_block() const
         return false;
     const TokenKind after = ahead(1).kind;
     return (after == TokenKind::LeftBrace && !no_struct) ||
-           (after == TokenKind::Move && ahead(2).kind == TokenKind::LeftBrace);
+           ((after == TokenKind::Move || after == TokenKind::Use) &&
+            ahead(2).kind == TokenKind::LeftBrace);
 }
 
 /* reference.expressions.closure.async: a call of it makes one that has what
    the call gives.  e: the coroutine */
 Expression *Parser::coroutine_closure(Expression *e)
 {
-    Expression *around = closure();
+    /* (behind what it moves in) */
+    Expression *whole = closure(), *around = whole;
+    if (whole->kind == Expression::Kind::Block)
+        around = whole->block->tail;
+    calls_make(around, e);
+    return whole;
+}
+
+/* a call of around makes e, whose body around's was */
+void Parser::calls_make(Expression *around, Expression *e)
+{
     if (around->coroutine != Coroutine::None &&
         around->coroutine != Coroutine::Yielding)
         unsupported("a coroutine closure of this kind");
@@ -70,7 +82,6 @@ Expression *Parser::coroutine_closure(Expression *e)
     around->annotation = nullptr;
     around->left = e;
     e->ends_temporaries = true;
-    return around;
 }
 
 /* async { }, async move |a| { }, gen { } */
@@ -78,15 +89,33 @@ Expression *Parser::coroutine_expression()
 {
     Expression *e = make(Expression::Kind::Closure, current.at);
     e->coroutine = coroutine_word();
-    if (at(TokenKind::Or) || at(TokenKind::OrOr) ||
-        (at(TokenKind::Move) && ahead(1).kind != TokenKind::LeftBrace))
+    if (at(TokenKind::Or) || at(TokenKind::OrOr) || at(TokenKind::For) ||
+        ((at(TokenKind::Move) || at(TokenKind::Use)) &&
+         ahead(1).kind != TokenKind::LeftBrace))
         return coroutine_closure(e);
     const bool had_yield = has_yield;
-    e->is_move = take(TokenKind::Move);
+    e->is_tracked = std::exchange(is_tracked_next, false);
+    if (at(TokenKind::Use))
+        gate(current.at, "ergonomic_clones",
+             "ergonomic clones are experimental");
+    e->is_move = take(TokenKind::Move) || take(TokenKind::Use);
+    MovedIn moved{.outer = moved_in, .made = {}};
+    moved_in = &moved;
     e->left = block_expression();
     e->left->ends_temporaries = true;
     has_yield = had_yield;
-    return e;
+    moved_in = moved.outer;
+    return behind_moved(e, moved);
+}
+
+/* f has the attributes given: #[track_caller] or not */
+void Parser::track(Function &f, const Attributes &given)
+{
+    f.is_tracked = given.is_tracked;
+    if (f.is_tracked && f.coroutine != Coroutine::None &&
+        !unit.has_feature(*scope->root(), "async_fn_track_caller"))
+        unit.lint(Lint::UngatedAsyncTrackCaller, given.tracked_at,
+                  "`#[track_caller]` on async functions is a no-op");
 }
 
 /* f's result is what its body's coroutine ends with, or gives */
@@ -189,6 +218,7 @@ void Parser::coroutine_body(Block &into, const Function &f)
     whole->tail->block = body;
     whole->tail->ends_temporaries = true;
     Expression *e = make(Expression::Kind::Closure, into.at);
+    e->is_whole_body = true;
     e->coroutine = f.coroutine;
     e->is_move = true;
     e->left = make(Expression::Kind::Block, into.at);

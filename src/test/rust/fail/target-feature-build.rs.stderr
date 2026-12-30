@@ -1,0 +1,3 @@
+target-feature-build.rs:5:5: error: call to function with `#[target_feature]` is unsafe and requires unsafe block [E0133]
+    5 |     _mm_setzero_si128()
+      |     ^

@@ -616,10 +616,10 @@ if(vtest_dep)
                     -d ${OUT}/vtest-out/rust-core-O${level})
       endforeach()
     endif()
-    # ... and procedural macros, which need those of 1.97
-    set(rust_sysroot "${SRC}/../work/rust-src/rust-src-1.97.0/rust-src")
+    # ... and procedural macros, which need those of 1.101
+    set(rust_sysroot "${SRC}/../work/rust-src/rust-src-1.101.0/rust-src")
     if(DEFINED ENV{VROOM_WORK})
-      set(rust_sysroot "$ENV{VROOM_WORK}/rust-src/rust-src-1.97.0/rust-src")
+      set(rust_sysroot "$ENV{VROOM_WORK}/rust-src/rust-src-1.101.0/rust-src")
     endif()
     if(EXISTS "${rust_sysroot}/lib/rustlib/src/rust/library/core/src/lib.rs")
       vtest_suite(rust-macros "x86;vtest;fast" rust-macros --vflags "--sysroot=${rust_sysroot}"

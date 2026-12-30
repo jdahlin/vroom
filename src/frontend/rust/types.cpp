@@ -9,6 +9,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <utility>
 
 module rust;
 
@@ -69,6 +70,7 @@ TypeTable::TypeTable(Unit &crate_unit, Program &crate_program)
     u32 = integer(32, false);
     isize = integer(64, true, true);
     usize = integer(64, false, true);
+    f16 = make({.kind = Type::Kind::Float, .bits = 16});
     f32 = make({.kind = Type::Kind::Float, .bits = 32});
     f64 = make({.kind = Type::Kind::Float, .bits = 64});
     for (const IntegerName &row : integer_names)
@@ -76,6 +78,9 @@ TypeTable::TypeTable(Unit &crate_unit, Program &crate_program)
     name_type("bool", boolean);
     name_type("char", character);
     name_type("str", str);
+    name_type("f16", f16);
+    f128 = make({.kind = Type::Kind::Float, .bits = Type::wide_bits});
+    name_type("f128", f128);
     name_type("f32", f32);
     name_type("f64", f64);
 }
@@ -104,6 +109,8 @@ uint64_t TypeTable::Interned::hashed() const
             (uint64_t{t.convention.is_variadic} << 13) +
             (uint64_t{t.convention.is_unwinding} << 14));
     hash = common::hash_combine(hash, t.length);
+    hash = common::hash_combine(hash, t.checks);
+    hash = common::hash_combine(hash, static_cast<uint32_t>(t.is_by_lanes));
     hash = common::hash_combine(hash, address_of(t.element));
     hash = common::hash_combine(hash, address_of(t.adt));
     hash = common::hash_combine(hash, address_of(t.function));
@@ -125,15 +132,22 @@ static bool same_autos(const Type &a, const Type &b)
     return is_same;
 }
 
+/* but for the types in them */
+static bool same_outside(const Type &a, const Type &b)
+{
+    return a.kind == b.kind && a.bits == b.bits && a.is_signed == b.is_signed &&
+           a.is_size == b.is_size && a.is_mutable == b.is_mutable &&
+           a.convention == b.convention && a.length == b.length &&
+           a.adt == b.adt && a.function == b.function &&
+           a.closure == b.closure && a.trait == b.trait &&
+           a.checks == b.checks && a.is_by_lanes == b.is_by_lanes &&
+           a.arguments.count == b.arguments.count && same_autos(a, b);
+}
+
 bool TypeTable::Interned::operator==(const Interned &other) const
 {
     const Type &a = *type, &b = *other.type;
-    if (a.kind != b.kind || a.bits != b.bits || a.is_signed != b.is_signed ||
-        a.is_size != b.is_size || a.is_mutable != b.is_mutable ||
-        a.convention != b.convention || a.length != b.length ||
-        a.element != b.element || a.adt != b.adt || a.function != b.function ||
-        a.closure != b.closure || a.trait != b.trait ||
-        a.arguments.count != b.arguments.count || !same_autos(a, b))
+    if (!same_outside(a, b) || a.element != b.element)
         return false;
     for (uint32_t i = 0; i < a.arguments.count; i++)
         if (a.arguments[i] != b.arguments[i])
@@ -166,18 +180,25 @@ Type *TypeTable::make(const Type &given)
     if (!has_unknown)
         if (auto known = interned.find({&from}); known != interned.end())
             return known->type;
-    Type *made = unit.pool.make<Type>();
+    Pool *pool = &unit.pool;
+    if (has_unknown) {
+        pool = &open_types;
+        open_count++;
+    }
+    Type *made = pool->make<Type>();
     *made = from;
     /* (the caller's list may be its own, short-lived one) */
-    made->arguments =
-        unit.pool.list(from.arguments.items, from.arguments.count);
-    made->autos = unit.pool.list(from.autos.items, from.autos.count);
+    made->arguments = pool->list(from.arguments.items, from.arguments.count);
+    made->autos = pool->list(from.autos.items, from.autos.count);
     made->has_unknown = has_unknown;
     made->has_parameter = has_parameter;
     made->has_closure = has_closure;
     made->layout = nullptr;
     made->symbol = 0;
     made->asked_by = nullptr;
+    made->has_asker = false;
+    made->drops_endlessly.reset();
+    made->inhabited = Type::Inhabited::Unasked;
     made->hidden = {};
     made->unerased = {};
     made->bounds_in = nullptr;
@@ -286,6 +307,24 @@ Type *TypeTable::definition(Function *of, List<Type *> arguments)
                  .function = of});
 }
 
+Type *TypeTable::with_checks(const Type &definition, uint32_t checks)
+{
+    return make({.kind = Type::Kind::Definition,
+                 .checks = checks,
+                 .is_by_lanes = definition.is_by_lanes,
+                 .arguments = definition.arguments,
+                 .function = definition.function});
+}
+
+Type *TypeTable::by_lanes(const Type &definition)
+{
+    return make({.kind = Type::Kind::Definition,
+                 .checks = definition.checks,
+                 .is_by_lanes = true,
+                 .arguments = definition.arguments,
+                 .function = definition.function});
+}
+
 Type *TypeTable::closure(const ClosureType &of)
 {
     auto *kept = unit.pool.make<ClosureType>();
@@ -335,12 +374,68 @@ Type *TypeTable::opaque(Function *of, List<Type *> arguments, uint32_t number)
 
 Type *TypeTable::unknown(Type::Unknown kind)
 {
-    Type *made = unit.pool.make<Type>();
+    open_count++;
+    Type *made = open_types.make<Type>();
     made->kind = Type::Kind::Unknown;
     made->unknown = kind;
     made->has_unknown = true;
     made->serial = next_serial++;
     return made;
+}
+
+/* a and b, which are resolved, are the same type with the same unknowns */
+bool TypeTable::is_same(const Type *a, const Type *b)
+{
+    if (a == b)
+        return true;
+    if (!a->has_unknown || !b->has_unknown || a->is(Type::Kind::Unknown) ||
+        b->is(Type::Kind::Unknown) || !same_outside(*a, *b) ||
+        !a->element != !b->element)
+        return false;
+    if (a->element && !is_same(a->element, b->element))
+        return false;
+    for (uint32_t i = 0; i < a->arguments.count; i++)
+        if (!is_same(a->arguments[i], b->arguments[i]))
+            return false;
+    return true;
+}
+
+bool TypeTable::is_renamed(const Type *a, const Type *b,
+                           OwnedArray<const Type *> &names)
+{
+    if (!a->has_unknown || !b->has_unknown)
+        return a == b;
+    if (a->is(Type::Kind::Unknown) || b->is(Type::Kind::Unknown)) {
+        if (a->kind != b->kind || a->unknown != b->unknown)
+            return false;
+        for (size_t i = 0; i < names.size(); i += 2)
+            if (names[i] == a || names[i + 1] == b)
+                return names[i] == a && names[i + 1] == b;
+        names.push_back(a);
+        names.push_back(b);
+        return true;
+    }
+    if (!same_outside(*a, *b) || !a->element != !b->element ||
+        (a->element && !is_renamed(a->element, b->element, names)))
+        return false;
+    for (uint32_t i = 0; i < a->arguments.count; i++)
+        if (!is_renamed(a->arguments[i], b->arguments[i], names))
+            return false;
+    return true;
+}
+
+/* equal for what is_same() */
+uint64_t TypeTable::hash_of(const Type *t)
+{
+    if (!t->has_unknown || t->is(Type::Kind::Unknown))
+        return address_of(t);
+    uint64_t hash = common::hash_combine(static_cast<uint64_t>(t->kind),
+                                         address_of(t->adt));
+    if (t->element)
+        hash = common::hash_combine(hash, hash_of(t->element));
+    for (const Type *argument : t->arguments)
+        hash = common::hash_combine(hash, hash_of(argument));
+    return hash;
 }
 
 /* ---- finding ---- */
@@ -425,9 +520,16 @@ Type *TypeTable::resolve(Type *t, bool defaults)
     Type made = *t;
     if (t->element)
         made.element = resolve(t->element, defaults);
+    bool is_same = made.element == t->element;
     OwnedArray<Type *> arguments;
-    for (Type *argument : t->arguments)
+    for (Type *argument : t->arguments) {
         arguments.push_back(resolve(argument, defaults));
+        is_same = is_same && arguments.back() == argument;
+    }
+    /* (nothing was found: one with unknowns is not interned, and this is asked
+       of each part of a type that was just resolved) */
+    if (is_same)
+        return t;
     made.arguments = {.items = arguments.data(), .count = arguments.size()};
     return make(made);
 }
@@ -436,6 +538,16 @@ void TypeTable::bind(Type *variable, Type *to)
 {
     variable->found = to;
     trail.push_back(variable);
+}
+
+void TypeTable::forget_open()
+{
+    constexpr uint32_t many = 1u << 14;
+    if (open_count <= many)
+        return;
+    open_count = 0;
+    trail.resize(0);
+    open_types.release();
 }
 
 void TypeTable::undo(size_t to)
@@ -488,6 +600,19 @@ bool TypeTable::found_older(size_t since, uint32_t serial) const
     return is_found;
 }
 
+/* one of them is what an opaque type stands for, which may be another one: in a
+   function that calls itself they may stand for each other */
+bool TypeTable::unify_revealed(Type *a, Type *b)
+{
+    constexpr uint32_t most = 64;
+    if (revealed_in_a_row >= most)
+        return false;
+    revealed_in_a_row++;
+    const bool is_same = unify(a, b);
+    revealed_in_a_row--;
+    return is_same;
+}
+
 bool TypeTable::unify(Type *a, Type *b)
 {
     a = known(a);
@@ -501,7 +626,20 @@ bool TypeTable::unify(Type *a, Type *b)
         a = b;
         b = swapped;
     }
+    /* (the older one stands for both: what was asked of it is still that) */
+    if (a->is(Type::Kind::Unknown) && b->is(Type::Kind::Unknown) &&
+        a->unknown == b->unknown && a->serial < b->serial)
+        std::swap(a, b);
     if (a->is(Type::Kind::Unknown)) {
+        /* (a function that calls itself: its `impl A` is what is found for it,
+           and that the type to be found is that `impl A` says nothing) */
+        if (b->is(Type::Kind::Opaque)) {
+            Type *own = program.opened_type(b);
+            if (own && known(own) == a)
+                return true;
+            if (own && !known(own)->is_open())
+                b = known(own);
+        }
         bool fits = !contains(b, a);
         if (a->unknown == Type::Unknown::Integer)
             fits = b->is_integral();
@@ -509,7 +647,7 @@ bool TypeTable::unify(Type *a, Type *b)
             fits = b->is_number() && !b->is_integral();
         if (!fits && b->is(Type::Kind::Opaque))
             if (Type *found = program.revealed_type(b))
-                return unify(a, found);
+                return unify_revealed(a, found);
         if (fits)
             bind(a, b);
         return fits;
@@ -518,9 +656,9 @@ bool TypeTable::unify(Type *a, Type *b)
         (a->is(Type::Kind::Opaque) &&
          (a->function != b->function || a->length != b->length))) {
         if (Type *found = program.revealed_type(a))
-            return unify(found, b);
+            return unify_revealed(found, b);
         if (Type *found = program.revealed_type(b))
-            return unify(a, found);
+            return unify_revealed(a, found);
     }
     /* (an alias's opaque type may be in them) */
     if (!a->has_unknown && !b->has_unknown &&
@@ -712,6 +850,13 @@ void TypeTable::spell_paths(Type *t, OwnedArray<char> &out)
     writes_paths = false;
 }
 
+void TypeTable::spell_in_crate(Type *t, OwnedArray<char> &out)
+{
+    omits_own_crate = true;
+    spell_paths(t, out);
+    omits_own_crate = false;
+}
+
 /* a function that has items in its body, a::A<_>::f */
 void TypeTable::write_function(const Function &f, OwnedArray<char> &out)
 {
@@ -775,6 +920,8 @@ void TypeTable::write_module(const Module *m, OwnedArray<char> &out)
     } else if (m->parent) {
         write_module(m->parent, out);
         write(out, m->name);
+    } else if (omits_own_crate && m == unit.root) {
+        return;
     } else {
         unit.write_crate(*m, out);
     }
@@ -802,7 +949,7 @@ void TypeTable::write_closure(const Type &t, OwnedArray<char> &out)
     std::array<char, 32> at{};
     snprintf(at.data(), at.size(), ":%u:%u}", place.line, place.column);
     write(out, "{closure@");
-    write(out, place.source->path);
+    write(out, unit.path_in_message(*place.source));
     write(out, at.data());
 }
 
@@ -829,7 +976,11 @@ void TypeTable::spell(Type *t, OwnedArray<char> &out)
                 write(out, row.name);
         return;
     case Type::Kind::Float:
-        if (t->bits == 32)
+        if (t->is_half())
+            write(out, "f16");
+        else if (t->is_quad())
+            write(out, "f128");
+        else if (t->bits == 32)
             write(out, "f32");
         else
             write(out, "f64");

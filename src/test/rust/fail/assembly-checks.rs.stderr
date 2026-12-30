@@ -1,0 +1,27 @@
+assembly-checks.rs:14:5: error: use of inline assembly is unsafe and requires unsafe block [E0133]
+   14 |     asm!("nop");
+      |     ^
+assembly-checks.rs:19:20: error: cannot use value of type `&str` for inline assembly in this register
+   19 |         asm!("{}", in(reg) s);
+      |                    ^
+assembly-checks.rs:20:20: error: cannot use value of type `u8` for inline assembly in this register
+   20 |         asm!("{}", in(reg) 1u8);
+      |                    ^
+assembly-checks.rs:21:20: error: cannot use value of type `bool` for inline assembly in this register
+   21 |         asm!("{}", in(xmm_reg) true);
+      |                    ^
+assembly-checks.rs:22:26: error: invalid type for `const` operand: `f64` is no integer
+   22 |         asm!("{}", const 1.5);
+      |                          ^
+assembly-checks.rs:27:5: error: the `naked_asm!` macro can only be used in functions marked with `#[unsafe(naked)]`
+   27 |     naked_asm!("");
+      |     ^
+assembly-checks.rs:31:15: error: naked functions must contain a single `naked_asm!` invocation [E0787]
+   31 | extern "C" fn has_more() {
+      |               ^
+assembly-checks.rs:7:14: error: avoid using named labels in inline assembly
+    7 |         asm!("again: jmp again");
+      |              ^
+assembly-checks.rs:8:14: error: avoid using labels containing only the digits `0` and `1` in inline assembly
+    8 |         asm!("1: jmp 1b");
+      |              ^

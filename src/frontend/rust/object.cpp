@@ -77,6 +77,86 @@ void ObjectUnit::allow(Symbol function, const OwnedArray<char> &features)
                                   features.size());
 }
 
+static cc::AstQualifiedType instruction_type(cc::Unit &unit,
+                                             InstructionType type)
+{
+    int basic = cc::AstTypeInt;
+    switch (type.lane) {
+    case codegen::gen::Scalar::I8:
+        basic = cc::AstTypeSignedChar;
+        break;
+    case codegen::gen::Scalar::Bool:
+    case codegen::gen::Scalar::U8:
+        basic = cc::AstTypeUnsignedChar;
+        break;
+    case codegen::gen::Scalar::I16:
+        basic = cc::AstTypeShort;
+        break;
+    case codegen::gen::Scalar::U16:
+        basic = cc::AstTypeUnsignedShort;
+        break;
+    case codegen::gen::Scalar::U32:
+        basic = cc::AstTypeUnsignedInt;
+        break;
+    case codegen::gen::Scalar::I64:
+        basic = cc::AstTypeLongLong;
+        break;
+    case codegen::gen::Scalar::U64:
+        basic = cc::AstTypeUnsignedLongLong;
+        break;
+    case codegen::gen::Scalar::F32:
+        basic = cc::AstTypeFloat;
+        break;
+    case codegen::gen::Scalar::F64:
+        basic = cc::AstTypeDouble;
+        break;
+    default:
+        break;
+    }
+    if (type.is_void)
+        basic = cc::AstTypeVoid;
+    cc::AstQualifiedType made = cc::ast_builder_type_basic(basic);
+    if (type.lane == codegen::gen::Scalar::Ptr)
+        made = cc::ast_builder_type_pointer(
+            &unit, cc::ast_builder_type_basic(cc::AstTypeVoid));
+    if (type.lanes)
+        made = cc::ast_builder_type_vector(&unit, made, type.lanes);
+    return made;
+}
+
+X86Stencil ObjectUnit::stencil(std::string_view name, InstructionType result,
+                               const OwnedArray<InstructionOperand> &operands,
+                               Symbol function)
+{
+    OwnedArray<char> spelling;
+    for (const std::string_view part :
+         {std::string_view("__builtin_ia32_"), name})
+        for (const char c : part)
+            spelling.push_back(c);
+    OwnedArray<cc::AstBuilderOperand> given;
+    for (const InstructionOperand &operand : operands)
+        given.push_back({.type = instruction_type(unit, operand.type),
+                         .constant = operand.is_constant,
+                         .value = operand.value});
+    X86Stencil made;
+    made.record = cc::ast_builder_x86_operands_call(
+        &unit, spelling.data(), spelling.size(), instruction_type(unit, result),
+        given.data(), given.size());
+    if (!made.record ||
+        !codegen::x64_stencil_operands(&unit, made.record, &made.in_block))
+        return {};
+    made.op = codegen::x64_operator_of(&unit, made.record, function);
+    return made;
+}
+
+VectorRegisters ObjectUnit::vector_registers(Symbol function)
+{
+    return {
+        .bytes = cc::ast_builder_vector_bytes(&unit, function),
+        .integer_bytes = cc::ast_builder_integer_vector_bytes(&unit, function),
+        .has_byte_shuffle = cc::ast_builder_has_byte_shuffle(&unit, function)};
+}
+
 Symbol ObjectUnit::declare_function(const OwnedArray<char> &name, bool is_weak)
 {
     uint32_t flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagUsed;
@@ -101,6 +181,42 @@ void ObjectUnit::function_body(Symbol function, const vir::Function &body,
 const vir::Function *ObjectUnit::function(Symbol symbol) const
 {
     return codegen::codegen_prebuilt_functions(&unit, target())->find(symbol);
+}
+
+uint32_t ObjectUnit::assembly(std::string_view text, uint32_t results,
+                              uint32_t reads, uint32_t label_count,
+                              bool is_volatile)
+{
+    static constexpr std::string_view written = "=r", read = "r",
+                                      clobber = "memory";
+    OwnedArray<cc::AstBuilderAsmOperand> operands;
+    const uint32_t type = cc::ast_builder_type_basic(cc::AstTypeLongLong);
+    for (uint32_t i = 0; i < results + reads; i++) {
+        cc::AstBuilderAsmOperand made;
+        made.constraint = {.text = read.data(), .length = read.size()};
+        if (i < results)
+            made.constraint = {.text = written.data(),
+                               .length = written.size()};
+        made.type = type;
+        operands.push_back(made);
+    }
+    /* (the text has them by number) */
+    OwnedArray<uint32_t> labels;
+    for (uint32_t i = 0; i < label_count; i++)
+        labels.push_back(0);
+    const cc::AstBuilderAsmText memory{.text = clobber.data(),
+                                       .length = clobber.size()};
+    const uint32_t node = cc::ast_builder_asm(
+        &unit, {.text = text.data(), .length = text.size()}, is_volatile, false,
+        label_count != 0, operands.data(), results, operands.size(), &memory, 1,
+        labels.data(), labels.size());
+    return cc::ast_builder_ast(&unit)->nodes[node].a;
+}
+
+void ObjectUnit::file_assembly(std::string_view text)
+{
+    cc::ast_builder_file_asm(&unit,
+                             {.text = text.data(), .length = text.size()});
 }
 
 void ObjectUnit::personality(Symbol function)

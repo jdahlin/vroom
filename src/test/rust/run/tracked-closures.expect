@@ -1,0 +1,31 @@
+vtest-expect exit=0
+63:20 kept 0
+elsewhere kept 1
+elsewhere kept 1
+elsewhere kept 1
+elsewhere kept 1
+elsewhere kept 1
+elsewhere kept 1
+elsewhere kept 2
+40:5 kept 1
+74:20 0
+27:5 1
+27:5 1
+drop once
+40:5 once 1
+91:20 1
+92:20 3
+elsewhere
+("101:24", "104:22")
+[(1, "elsewhere")]
+141:20 3
+142:20 3
+elsewhere 4
+drop coroutine
+144:20 done
+187:31 187:31 5
+169:5
+189:32
+194:26
+195:25
+199:31 6

@@ -13,6 +13,9 @@ dead-code.rs:35:5: error: variants `OnlyMatched` and `Again` are never construct
 dead-code.rs:59:16: error: struct `Hidden` is never constructed
    59 |     pub struct Hidden;
       |                ^
+dead-code.rs:65:8: error: struct `NotSeen` is never constructed
+   65 | struct NotSeen;
+      |        ^
 dead-code.rs:7:4: error: function `unused` is never used
     7 | fn unused() {
       |    ^

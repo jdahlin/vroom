@@ -148,6 +148,8 @@ struct ClosureRegions {
     RegionType result;
     /* what binds them; 0: not all of its types are known to say so */
     uint32_t binder = 0;
+    /* ... which it would have: what is written in it is bound by that */
+    uint32_t own_binder = 0;
     /* ... and it was written for what does say so */
     bool is_unsure = false;
 };
@@ -164,14 +166,24 @@ class RegionTable
     uint32_t count_of(Type *t);
     uint32_t fresh(Region::Kind kind = Region::Kind::Found, Name name = {});
     RegionType fresh(Type *t);
+    RegionType callable(Type *t);
+    void add_callable(Type *t, OwnedArray<uint32_t> &out);
     /* syntax, which is known to be `actual` */
     RegionType convert(const TypeSyntax &syntax, Type *actual,
                        const RegionScope &in);
+    /* ... an argument of a trait: which is it for */
+    RegionType convert_argument(const Trait &of, uint32_t which,
+                                const OwnedArray<uint32_t> &lifetimes,
+                                const TypeSyntax &syntax, Type *actual,
+                                const RegionScope &in);
     /* ... the i-th field of of's variant v, which is a t */
     RegionType field(const RegionType &of, const Variant &v, uint32_t i,
                      Type *t);
     /* a t with 'static everywhere */
     RegionType fixed(Type *t);
+    /* a and b, of one type, are not for<'a> of the same places: for no
+       lifetimes are they equal */
+    bool is_other_binder(const RegionType &a, const RegionType &b) const;
     /* a fn pointer with new regions for its binder's */
     RegionType instance(const RegionType &of);
     /* `item` is what an iterator `of` gives */
@@ -284,6 +296,7 @@ class RegionTable
                    OwnedArray<uint32_t> &out);
     bool fill_object(const TypeSyntax &s, Type *actual, const RegionScope &in,
                      OwnedArray<uint32_t> &out);
+    bool is_endless(const Trait &of, uint32_t nested) const;
     uint32_t bound_of_trait(const Trait &of, const TypeSyntax &s,
                             const RegionScope &in);
     uint32_t object_of(const Generics &all, uint32_t which, const uint32_t *own,
@@ -369,6 +382,7 @@ class RegionTable
     uint32_t bounds_of(const Type &t, const Trait &of,
                        const Path *&found) const;
     void formed(const RegionType &of, uint32_t nested);
+    void formed_parts(const RegionType &of, Type *t, uint32_t nested);
     void formed_adt(const RegionType &of, uint32_t nested);
     /* whatever is an `of` outlives 'static, or a lifetime of the trait's */
     void outlive_trait(const RegionType &t, const Trait &of,
@@ -428,6 +442,7 @@ class RegionTable
     /* ... with a new region for each that it binds */
     List<uint32_t> opened(const uint32_t *all, uint32_t count,
                           Region::Kind kind);
+    uint32_t region_of_tail(const Type &t);
     void relate_opaque(const RegionType &from, const RegionType &to,
                        Location at, Cause cause);
     void dropped(const RegionType &of, OwnedArray<uint32_t> &out,
@@ -472,6 +487,8 @@ class RegionTable
     /* RegionScope::object of the next type, or of the reference around it */
     uint32_t drop_count = 0; /* the types dropped() has looked at */
     uint32_t formed_count = 0;
+    /* what formed() has asked for, and where it went no deeper */
+    uint32_t asked_count = 0, formed_cut = 0;
     OwnedArray<uint32_t> of_parameters;
     /* why require() asks */
     Cause called_for = Cause::Other;
@@ -483,6 +500,7 @@ class RegionTable
    'a is */
 bool names_lifetime(const TypeSyntax &t, Name name, bool only_given = false);
 bool names_lifetime(const Path &p, Name name, bool only_given = false);
+bool is_late(const Function &f, const LifetimeParameter &p);
 /* how many of f's own lifetimes are no call's */
 uint32_t early_lifetimes(const Function &f);
 

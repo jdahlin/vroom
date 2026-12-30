@@ -1,3 +1,30 @@
-impls-of-other-crates.rs:4:18: error: unresolved import `PhantomData` [E0432]
-    4 | use std::marker::PhantomData;
+impls-of-other-crates.rs:22:18: error: cannot find type `Vec` in this scope [E0425]
+   22 | impl Add<u8> for Vec<Local> {
       |                  ^
+impls-of-other-crates.rs:18:5: error: a type parameter must be used as an argument of a type of this crate [E0210]
+   18 | impl<T> Add<Local> for T {
+      |     ^
+impls-of-other-crates.rs:18:5: error: conflicting implementations of trait `Add` [E0119]
+   18 | impl<T> Add<Local> for T {
+      |     ^
+impls-of-other-crates.rs:35:6: error: `Drop` impls cannot be specialized [E0366]
+   35 | impl Drop for One<u8> {
+      |      ^
+impls-of-other-crates.rs:39:5: error: `Drop` impls cannot be specialized [E0366]
+   39 | impl<T> Drop for Two<T, T> {
+      |     ^
+impls-of-other-crates.rs:43:9: error: the `Drop` impl requires what the type it is implemented for does not [E0367]
+   43 | impl<T: Bound> Drop for More<T> {
+      |         ^
+impls-of-other-crates.rs:54:5: error: the `Drop` impl requires what the type it is implemented for does not [E0367]
+   54 | impl<'x: 'y, 'y> Drop for Ordered<'x, 'y> {
+      |     ^
+impls-of-other-crates.rs:30:16: error: cannot find type `Vec` in this scope [E0425]
+   30 | impl !Send for Vec<Local> {}
+      |                ^
+impls-of-other-crates.rs:30:6: error: a type parameter must be used as an argument of a type of this crate [E0210]
+   30 | impl !Send for Vec<Local> {}
+      |      ^
+impls-of-other-crates.rs:24:12: error: type annotations needed [E0282]
+   24 |     fn add(self, _: u8) {}
+      |            ^

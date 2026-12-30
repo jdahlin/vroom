@@ -1,0 +1,5 @@
+vtest-expect exit=0
+42
+beside
+chosen
+12

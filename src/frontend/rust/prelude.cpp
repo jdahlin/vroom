@@ -84,6 +84,13 @@ macro_rules! __panic_2015 {
     ($message:expr $(,)?) => ($crate::__library::__panic_value($message, $crate::__library::__location()));
     ($($arg:tt)+) => ($crate::__library::__panic($crate::format_args!($($arg)+), $crate::__library::__location()))
 }
+/* (core's own: what is alone is a string) */
+#[macro_export]
+macro_rules! __core_panic_2015 {
+    ($message:literal $(,)?) => ($crate::__library::__panic_text(concat!($message), $crate::__library::__location()));
+    ($message:expr $(,)?) => ($crate::panic!("{}", $crate::convert::identity::<&str>($message)));
+    ($($arg:tt)*) => ($crate::__panic_2015!($($arg)*))
+}
 #[macro_export]
 macro_rules! __unreachable_2015 {
     () => ($crate::__library::__panic_text("internal error: entered unreachable code", $crate::__library::__location()));
@@ -188,6 +195,9 @@ pub trait __CloneParts {}
 pub trait __DebugParts {}
 
 extern "intrinsic" {
+    pub fn __asm<I, O>(given: I) -> O;
+    pub fn __asm_only<I>(given: I);
+    pub fn __asm_never<I>(given: I) -> !;
     pub safe fn __read<T>(from: *const T) -> T;
     pub safe fn __write<T>(to: *mut T, value: T);
     pub fn volatile_load<T>(from: *const T) -> T;
@@ -253,6 +263,43 @@ pub fn __remainder(a: f64, b: f64) -> f64 {
         left -= part;
     }
     f64::from_bits(left.to_bits() | sign)
+}
+/* an f16 is its bits, which these convert: there is no instruction for it on
+   every CPU */
+pub fn __half_to_single(half: u16) -> f32 {
+    let half = half as u32;
+    let sign = (half & 0x8000) << 16;
+    let digits = half & 0x3ff;
+    let exponent = half >> 10 & 31;
+    if exponent == 31 {
+        let quiet = if digits != 0 { 0x400000 } else { 0 };
+        return __transmute(sign | 0x7f800000 | quiet | digits << 13);
+    }
+    if exponent != 0 { return __transmute(sign | exponent + 112 << 23 | digits << 13); }
+    if digits == 0 { return __transmute(sign); }
+    let mut digits = digits;
+    let mut exponent = 113u32;
+    while digits & 0x400 == 0 { digits <<= 1; exponent -= 1; }
+    __transmute(sign | exponent << 23 | (digits & 0x3ff) << 13)
+}
+/* (to the nearest, the even one of two) */
+pub fn __half_of_double(value: f64) -> u16 {
+    let bits: u64 = __transmute(value);
+    let sign = (bits >> 48) as u32 & 0x8000;
+    let exponent = (bits >> 52) as u32 & 0x7ff;
+    let digits = bits & 0xfffffffffffff;
+    if exponent == 0x7ff && digits != 0 { return (sign | 0x7e00 | (digits >> 42) as u32) as u16; }
+    if exponent > 1038 { return (sign | 0x7c00) as u16; }
+    let mut shift = 42u32;
+    let mut made = 0u32;
+    if exponent > 1008 { made = exponent - 1009 << 10; } else { shift += 1009 - exponent; }
+    if shift > 54 { return sign as u16; }
+    let digits = digits | 0x10000000000000;
+    let rest = digits & (1 << shift) - 1;
+    let middle = 1u64 << shift - 1;
+    made += (digits >> shift) as u32;
+    if rest > middle || rest == middle && made & 1 != 0 { made += 1; }
+    (sign | made) as u16
 }
 /* c in UTF-8: how many bytes of it */
 pub fn __encode(c: char, to: &mut [u8; 4]) -> usize {
@@ -1945,6 +1992,7 @@ static constexpr std::string_view own_modules = R"rust(
 }
 pub mod marker {
     pub use crate::__library::{Sized, Send, Sync, Copy};
+    #[lang = "phantom_data"] pub struct PhantomData<T: ?Sized>;
     #[lang = "reborrow"] pub trait Reborrow {}
     #[lang = "coerce_shared"] pub trait CoerceShared<Target: Copy>: Reborrow {}
 }
@@ -2020,7 +2068,7 @@ pub mod prelude {
     pub use crate::__library::Option::{self, Some, None};
     pub use crate::__library::Result::{self, Ok, Err};
 }
-pub mod convert { pub use crate::__library::{From, Into}; }
+pub mod convert { pub use crate::__library::{From, Into}; pub const fn identity<T>(x: T) -> T { x } }
 pub mod option { pub use crate::__library::Option; }
 pub mod result { pub use crate::__library::Result; }
 pub mod mem {
@@ -2136,12 +2184,35 @@ impl<T, const N: usize> IntoIterator for [T; N] {
 }
 )rust";
 
-/* the same for the library since 1.97, whose num, prelude and error differ */
+/* the same for the library since 1.101, whose num, prelude and error differ */
 static constexpr std::string_view newer_core_modules = R"rust(
 use crate::panic::Location;
 /* Arguments::new, which is unsafe and of each number of bytes */
 pub const fn __format<'a, T>(template: &'a [u8], args: &'a [T]) -> Arguments<'a> {
     unsafe { Arguments::new::<0, 0>(&*(template.as_ptr() as *const _), &*(args.as_ptr() as *const _)) }
+}
+/* the functions behind floor<T> and the like (Intrinsic::OfFloat) */
+macro_rules! float_functions {
+    ($($t:ident: $($one:ident)*; $two:ident $power:ident $($three:ident)*;)*) => { $(
+        $( #[rustc_intrinsic] pub fn $one(x: $t) -> $t; )*
+        #[rustc_intrinsic] pub fn $two(x: $t, y: $t) -> $t;
+        #[rustc_intrinsic] pub fn $power(x: $t, n: i32) -> $t;
+        $( #[rustc_intrinsic] pub fn $three(x: $t, y: $t, z: $t) -> $t; )*
+    )* }
+}
+float_functions! {
+    f16: floorf16 ceilf16 truncf16 roundf16 round_ties_evenf16 sinf16
+        cosf16 expf16 exp2f16 logf16 log2f16 log10f16;
+        powf16 powif16 fmaf16 fmuladdf16;
+    f32: floorf32 ceilf32 truncf32 roundf32 round_ties_evenf32 sinf32
+        cosf32 expf32 exp2f32 logf32 log2f32 log10f32;
+        powf32 powif32 fmaf32 fmuladdf32;
+    f64: floorf64 ceilf64 truncf64 roundf64 round_ties_evenf64 sinf64
+        cosf64 expf64 exp2f64 logf64 log2f64 log10f64;
+        powf64 powif64 fmaf64 fmuladdf64;
+    f128: floorf128 ceilf128 truncf128 roundf128 round_ties_evenf128 sinf128
+        cosf128 expf128 exp2f128 logf128 log2f128 log10f128;
+        powf128 powif128 fmaf128 fmuladdf128;
 }
 /* what a `for await` waits for */
 pub struct __Next<'a, S>(&'a mut S);
@@ -2169,13 +2240,15 @@ pub use crate::iter::FromIterator;
 }
 #[macro_use]
 mod internal_macros;
+#[macro_use]
+pub mod num;
 #[path = "num/shells/legacy_int_modules.rs"] mod legacy_int_modules;
 pub use legacy_int_modules::{i8, i16, i32, i64, isize, u8, u16, u32, u64, usize};
 pub use legacy_int_modules::{i128, u128};
+#[path = "num/f16.rs"] pub mod f16;
 #[path = "num/f32.rs"] pub mod f32;
 #[path = "num/f64.rs"] pub mod f64;
-#[macro_use]
-pub mod num;
+#[path = "num/f128.rs"] pub mod f128;
 pub mod prelude;
 pub mod hint;
 pub mod intrinsics;
@@ -2198,7 +2271,7 @@ pub mod array;
 pub mod ascii;
 pub mod asserting;
 pub mod async_iter;
-pub mod bstr;
+pub mod byte_str;
 pub mod cell;
 pub mod char;
 pub mod contracts;
@@ -2216,6 +2289,7 @@ pub mod primitive;
 pub mod random;
 pub mod range;
 pub mod result;
+pub mod view;
 pub mod sync;
 pub mod fmt;
 pub mod hash;
@@ -2225,6 +2299,7 @@ pub mod time;
 pub mod wtf8;
 pub mod unicode;
 pub mod future;
+pub mod process;
 pub mod task;
 pub mod alloc;
 mod bool;
@@ -2235,6 +2310,7 @@ mod unit;
 
 /* panic!(a) before 2021, with the library's files */
 static constexpr std::string_view any_values = R"rust(
+pub mod process { pub use crate::__library::exit; }
 mod __values {
     use crate::any::Any;
     use crate::__library::__panic_text;
@@ -2261,6 +2337,7 @@ mod __values {
 )rust";
 
 static constexpr std::string_view own_facade = R"rust(
+pub mod process { pub use crate::__library::exit; }
 mod __values { pub fn __panic_value(message: &str, place: &'static crate::__library::Location<'static>) -> ! { crate::__library::__panic_text(message, place) } }
 pub mod slice { pub use crate::__library::{Iter, IterMut, Windows, Chunks}; }
 pub mod str { pub use crate::__library::{Chars, CharIndices, Bytes}; }
@@ -2282,7 +2359,6 @@ static constexpr std::string_view facade = R"rust(
 impl<T: ?Sized + crate::__library::__DebugParts> crate::fmt::Debug for T {
     fn fmt(&self, f: &mut crate::fmt::Formatter) -> crate::fmt::Result { crate::__library::__format_parts(self, f) }
 }
-pub mod process { pub use crate::__library::exit; }
 )rust";
 
 /* (a string literal has a limit of its own) */
@@ -2305,6 +2381,23 @@ static constexpr Parts newer_core_parts = {macros,
                                            newer_values,
                                            facade};
 
+PortableSimd portable_simd_source()
+{
+    return {.of_core = R"rust(
+#[path = "../../portable-simd/crates/core_simd/src/mod.rs"]
+mod core_simd;
+pub mod simd { pub use crate::core_simd::simd::*; }
+)rust",
+            .of_standard = R"rust(
+#[path = "../../portable-simd/crates/std_float/src/lib.rs"]
+mod std_float;
+pub mod simd {
+    pub use core::simd::*;
+    pub use crate::std_float::StdFloat;
+}
+)rust"};
+}
+
 std::string_view prelude_source(Pool &pool, bool has_core, bool is_newer)
 {
     const Parts *parts = &own_parts;
@@ -2312,7 +2405,8 @@ std::string_view prelude_source(Pool &pool, bool has_core, bool is_newer)
         parts = &newer_core_parts;
     else if (has_core)
         parts = &core_parts;
-    size_t size = 0;
+    const std::string_view quads = quad_source();
+    size_t size = quads.size();
     for (const std::string_view part : *parts)
         size += part.size();
     char *text = static_cast<char *>(pool.allocate(size));
@@ -2320,6 +2414,11 @@ std::string_view prelude_source(Pool &pool, bool has_core, bool is_newer)
     for (const std::string_view part : *parts) {
         memcpy(text + n, part.data(), part.size());
         n += part.size();
+        /* (in the module that basis begins) */
+        if (part.data() == basis.data()) {
+            memcpy(text + n, quads.data(), quads.size());
+            n += quads.size();
+        }
     }
     return {text, size};
 }
@@ -2383,6 +2482,36 @@ impl crate::convert::TryFrom<char> for u8 {
     }
 }
 )rust"},
+    {.module = "cmp",
+     .text = R"rust(
+/* (which came with 1.78's nightly) */
+macro_rules! half_operators {
+    ($t:ident $($of:ident $does:ident $assigns:ident $sets:ident $op:tt)*) => { $(
+        impl crate::ops::$of for $t { type Output = $t; fn $does(self, b: $t) -> $t { self $op b } }
+        impl crate::ops::$assigns for $t { fn $sets(&mut self, b: $t) { *self = *self $op b } }
+    )* }
+}
+macro_rules! half_and_quad {
+    ($($t:ident)*) => { $(
+        impl PartialEq for $t { fn eq(&self, b: &$t) -> bool { *self == *b } }
+        impl PartialOrd for $t {
+            fn partial_cmp(&self, b: &$t) -> Option<Ordering> {
+                if *self < *b { Some(Less) } else if *self > *b { Some(Greater) } else if *self == *b { Some(Equal) } else { None }
+            }
+            fn lt(&self, b: &$t) -> bool { *self < *b }
+            fn le(&self, b: &$t) -> bool { *self <= *b }
+            fn gt(&self, b: &$t) -> bool { *self > *b }
+            fn ge(&self, b: &$t) -> bool { *self >= *b }
+        }
+        half_operators! { $t Add add AddAssign add_assign + Sub sub SubAssign sub_assign -
+            Mul mul MulAssign mul_assign * Div div DivAssign div_assign / Rem rem RemAssign rem_assign % }
+        impl crate::ops::Neg for $t { type Output = $t; fn neg(self) -> $t { -self } }
+        impl Clone for $t { fn clone(&self) -> $t { *self } }
+    )* }
+}
+half_and_quad! { f16 f128 }
+)rust",
+     .needs_library = true},
 });
 static constexpr auto alloc_newer = std::to_array<NewerSource>({
     {.module = "vec",

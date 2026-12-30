@@ -150,6 +150,13 @@ bool Parser::is_reserved() const
            is_reserved(current.name, unit.edition_at(current.at, *scope));
 }
 
+/* k#name that is no keyword */
+bool Parser::is_forced(Name name) const
+{
+    return unit.length_of(name) > 2 &&
+           std::string_view(unit.text_of(name), 2) == "k#";
+}
+
 Name Parser::identifier()
 {
     Name name = current.name;
@@ -160,7 +167,7 @@ Name Parser::identifier()
         stop();
         return {};
     }
-    if (!at(TokenKind::Identifier)) {
+    if (!at(TokenKind::Identifier) || is_forced(name)) {
         fail("an identifier");
         return {};
     }
@@ -195,13 +202,9 @@ static bool field_names(Expression *e, OwnedArray<Expression *> &out)
     return true;
 }
 
-/* builtin # field_of(T, Variant.a), which core's field_of! writes */
+/* k#field_of(T, Variant.a), which core's field_of! writes */
 void Parser::field_type(TypeSyntax &t)
 {
-    advance();
-    advance();
-    if (!at_word("field_of"))
-        fail("field_of");
     advance();
     expect(TokenKind::LeftParenthesis);
     t.kind = TypeSyntax::Kind::Field;
@@ -231,8 +234,6 @@ TypeSyntax *Parser::type()
         return t;
     }
     inner_depth++;
-    const bool may_not_return = may_be_never;
-    may_be_never = false;
     /* for<'a> fn(&'a T) */
     const bool is_higher_ranked = at(TokenKind::For);
     higher_ranked();
@@ -243,6 +244,7 @@ TypeSyntax *Parser::type()
     if (at(TokenKind::OpenGroup) && current.fragment == Fragment::Type) {
         advance();
         t = type();
+        bare_object(*t);
         expect(TokenKind::CloseGroup);
     } else if (at(TokenKind::AndAnd)) {
         split(TokenKind::And);
@@ -260,11 +262,9 @@ TypeSyntax *Parser::type()
         if (!t->is_mutable)
             expect(TokenKind::Const);
         t->element = type();
-    } else if (at_word("builtin") && ahead(1).kind == TokenKind::Hash) {
+    } else if (at_word("k#field_of")) {
         field_type(*t);
     } else if (at(TokenKind::Not)) {
-        if (!may_not_return)
-            gate(t->at, "never_type", "the `!` type is experimental");
         advance();
         t->kind = TypeSyntax::Kind::Never;
     } else if (take(TokenKind::LeftBracket)) {
@@ -283,6 +283,7 @@ TypeSyntax *Parser::type()
         bool comma = true;
         while (comma && !at(TokenKind::RightParenthesis)) {
             elements.push_back(type());
+            bare_object(*elements.back());
             comma = list_goes_on(TokenKind::RightParenthesis);
         }
         expect(TokenKind::RightParenthesis);
@@ -335,8 +336,7 @@ TypeSyntax *Parser::type()
                        "convention are not supported");
         t->elements = unit.pool.list(parameters);
         if (take(TokenKind::Arrow)) {
-            may_be_never = true;
-            t->element = type_in("`fn` pointer return types");
+            t->element = type_in("`fn` pointer return types", false);
         }
     } else if (at(TokenKind::Impl)) {
         t = implemented_type(t);
@@ -355,6 +355,9 @@ TypeSyntax *Parser::type()
         outlived_by(*t);
     } else if (at_word("_")) {
         advance();
+    } else if (matching && at(TokenKind::Question)) {
+        /* (`?A`, as a macro's `$t:ty`: an object without its `dyn`) */
+        bounds(t->bounds, t->may_be_unsized);
     } else {
         t->kind = TypeSyntax::Kind::Path;
         t->path = path(false);
@@ -441,11 +444,13 @@ TypeSyntax *Parser::misplaced_impl(TypeSyntax *t)
     return t;
 }
 
-TypeSyntax *Parser::type_in(const char *where)
+TypeSyntax *Parser::type_in(const char *where, bool may_have_more)
 {
     const char *const was_in = std::exchange(no_impl_in, where);
     const bool was_nested = std::exchange(is_nested_impl, false);
     TypeSyntax *made = type();
+    if (may_have_more)
+        bare_object(*made);
     no_impl_in = was_in;
     is_nested_impl = was_nested;
     return made;
@@ -490,13 +495,16 @@ TypeSyntax *Parser::allowed_impl(TypeSyntax *t)
     Generic made{
         .name = unit.intern(kept.items), .at = t->at, .is_implicit = true};
     t = named_type(made.name, t->at);
-    OwnedArray<Predicate> predicates;
-    for (const Predicate &p : f.generics.predicates)
-        predicates.push_back(p);
+    OwnedArray<Predicate> own, predicates;
     open_impls++;
-    bounds_of(t, made.bounds, made.may_be_unsized, predicates);
+    bounds_of(t, made.bounds, made.may_be_unsized, own);
     open_impls--;
     made.outlives = bound_lifetimes;
+    /* (those of an `impl B` in its bounds are there by now) */
+    for (const Predicate &p : f.generics.predicates)
+        predicates.push_back(p);
+    for (const Predicate &p : own)
+        predicates.push_back(p);
     f.generics.predicates = unit.pool.list(predicates);
     OwnedArray<Generic> all;
     for (const Generic &g : f.generics)
@@ -545,7 +553,7 @@ void Parser::function_arguments(PathSegment &s)
         if (!no_impl_in && opaques && !matching &&
             unit.has_feature(*scope->root(), "impl_trait_in_fn_trait_return"))
             where = nullptr;
-        returned = type_in(where);
+        returned = type_in(where, false);
     }
     TypeBinding binding{.name = unit.intern("Output"),
                         .at = returned->at,
@@ -556,10 +564,127 @@ void Parser::function_arguments(PathSegment &s)
     s.bindings = unit.pool.list(&binding, 1);
 }
 
-/* a type's constant, with its tokens */
+/* what e is, without the braces around it */
+static Expression *in_braces(Expression *e)
+{
+    while (e->kind == Expression::Kind::Block && e->block &&
+           e->block->statements.empty() && e->block->tail)
+        e = e->block->tail;
+    return e;
+}
+
+/* gca_macroless_args: whether a type's constant is made of its parts though no
+   gca!() says so; what computes one is evaluated as ever */
+static bool is_made_of_parts(const Expression &e)
+{
+    switch (e.kind) {
+    case Expression::Kind::Integer:
+    case Expression::Kind::Bool:
+    case Expression::Kind::Character:
+    case Expression::Kind::Path:
+    case Expression::Kind::Call:
+    case Expression::Kind::Tuple:
+    case Expression::Kind::Array:
+    case Expression::Kind::Struct:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* gca_min_const_items: what a type may have without a `const {}` around it,
+   as it is made of it and not evaluated (rustc's
+   lower_expr_to_const_arg_direct); false: refused */
+bool Parser::require_direct(const Expression &e)
+{
+    bool is_direct = true;
+    switch (e.kind) {
+    case Expression::Kind::Integer:
+    case Expression::Kind::Float:
+    case Expression::Kind::Bool:
+    case Expression::Kind::Character:
+    case Expression::Kind::String:
+    case Expression::Kind::ByteString:
+    case Expression::Kind::CString:
+    case Expression::Kind::Path:
+    case Expression::Kind::Constant:
+        return true;
+    case Expression::Kind::Negate:
+        if (e.left->kind == Expression::Kind::Integer)
+            return true;
+        break;
+    case Expression::Kind::Call:
+        if (e.left->kind != Expression::Kind::Path)
+            break;
+        for (const Expression *item : e.items)
+            is_direct = require_direct(*item) && is_direct;
+        return is_direct;
+    case Expression::Kind::Tuple:
+    case Expression::Kind::Array:
+        for (const Expression *item : e.items)
+            is_direct = require_direct(*item) && is_direct;
+        return is_direct;
+    case Expression::Kind::Struct:
+        for (const FieldValue &field : e.fields)
+            is_direct = require_direct(*field.value) && is_direct;
+        return is_direct;
+    case Expression::Kind::Block:
+        if (e.block->statements.empty() && e.block->tail)
+            return require_direct(*e.block->tail);
+        break;
+    default:
+        break;
+    }
+    refuse(e.at, nullptr,
+           "complex const arguments must be placed inside of a `const` block");
+    return false;
+}
+
 Expression *Parser::constant_argument(bool is_operand)
 {
+    Expression *e = expression_with_tokens(is_operand);
+    if (!scope->in_core && !matching && !failed &&
+        unit.has_feature(*scope->root(), "gca_macroless_args") &&
+        is_made_of_parts(*in_braces(e))) {
+        in_braces(e)->is_of_type = true;
+        e->is_complex = !require_direct(*e);
+    }
+    return e;
+}
+
+/* the tokens from there on, with what the macros' calls that are in
+   calls_read since then became for what they were given */
+List<Token> Parser::tokens_read(uint32_t from, size_t calls)
+{
+    const List<Token> whole{.items = tokens.items + from,
+                            .count = position - from};
+    if (calls == calls_read.size())
+        return whole;
+    OwnedArray<Token> all;
+    OwnedArray<List<Token>> parts;
+    parts.push_back(whole);
+    for (size_t i = calls; i < calls_read.size(); i++)
+        parts.push_back(calls_read[i].made);
+    for (const List<Token> &part : parts)
+        for (const Token &t : part) {
+            bool is_given = false;
+            for (size_t i = calls; i < calls_read.size(); i++) {
+                const List<Token> &given = calls_read[i].given;
+                is_given = is_given || (&t >= given.items &&
+                                        &t < given.items + given.count);
+            }
+            if (!is_given)
+                all.push_back(t);
+        }
+    return unit.pool.list(all);
+}
+
+/* a type's constant, or a discriminant, with its tokens */
+Expression *Parser::expression_with_tokens(bool is_operand)
+{
     const uint32_t from = position;
+    const size_t calls = calls_read.size();
+    constants_read++;
     Expression *e = nullptr;
     const char *const was_in = std::exchange(no_impl_in, "paths");
     const bool was_nested = std::exchange(is_nested_impl, false);
@@ -569,26 +694,34 @@ Expression *Parser::constant_argument(bool is_operand)
         e = expression();
     no_impl_in = was_in;
     is_nested_impl = was_nested;
-    e->written = {.items = tokens.items + from, .count = position - from};
+    e->written = tokens_read(from, calls);
+    if (!--constants_read)
+        calls_read.clear();
     return e;
+}
+
+/* `A + Send`, before 2021: t is the A */
+void Parser::bare_object(TypeSyntax &t)
+{
+    if (t.kind != TypeSyntax::Kind::Path || !at(TokenKind::Plus) ||
+        scope->edition >= 2021)
+        return;
+    advance();
+    t.kind = TypeSyntax::Kind::Object;
+    t.bounds = unit.pool.list(&t.path, 1);
+    bounds(t.bounds, t.may_be_unsized);
+    outlived_by(t);
 }
 
 /* a type, or a const parameter's value: a literal or a block
    (reference.items.generics.const.argument) */
 TypeSyntax *Parser::generic_argument()
 {
+    const bool is_direct = at_word("gca") && ahead(1).kind == TokenKind::Not;
     if (!at_pattern_literal() && !at(TokenKind::LeftBrace) &&
-        !at(TokenKind::Const)) {
+        !at(TokenKind::Const) && !is_direct) {
         TypeSyntax *made = type();
-        /* (`A + Send`, before 2021) */
-        if (made->kind == TypeSyntax::Kind::Path && at(TokenKind::Plus) &&
-            scope->edition < 2021) {
-            advance();
-            made->kind = TypeSyntax::Kind::Object;
-            made->bounds = unit.pool.list(&made->path, 1);
-            bounds(made->bounds, made->may_be_unsized);
-            outlived_by(*made);
-        }
+        bare_object(*made);
         return made;
     }
     auto *t = unit.pool.make<TypeSyntax>();
@@ -625,6 +758,7 @@ void Parser::generic_arguments(PathSegment &s)
         if (at_associated(TokenKind::Equal)) {
             TypeBinding binding{.name = current.name, .at = current.at};
             advance();
+            take(TokenKind::PathSeparator);
             if (at(TokenKind::Less)) {
                 PathSegment own;
                 generic_arguments(own);
@@ -637,10 +771,13 @@ void Parser::generic_arguments(PathSegment &s)
             binding.type = generic_argument();
             is_nested_impl = was_nested;
             if (binding.type->kind == TypeSyntax::Kind::Constant)
-                gate(binding.at, "min_generic_const_args",
+                gate(binding.at, "gca_min_const_items",
                      "associated const equality is incomplete");
             bindings.push_back(binding);
         } else if (at_associated(TokenKind::Colon)) {
+            /* (<I as A<T>>::Item: what is written so far is A's) */
+            s.lifetimes = unit.pool.list(named);
+            s.arguments = unit.pool.list(arguments);
             associated_bounds(s);
         } else if (at(TokenKind::Lifetime)) {
             named.push_back(lifetime());
@@ -661,9 +798,13 @@ void Parser::generic_arguments(PathSegment &s)
    is not one that a bound's name has */
 uint32_t Parser::behind_arguments(bool &has_equal) const
 {
-    if (ahead(1).kind != TokenKind::Less)
+    uint32_t n = 1, within = 1;
+    if (ahead(1).kind == TokenKind::PathSeparator &&
+        ahead(2).kind == TokenKind::Less)
+        n++;
+    if (ahead(n).kind != TokenKind::Less)
         return 1;
-    uint32_t n = 2, within = 1;
+    n++;
     while (within) {
         switch (ahead(n).kind) {
         case TokenKind::Less:
@@ -693,8 +834,11 @@ uint32_t Parser::behind_arguments(bool &has_equal) const
             return n;
         case TokenKind::End:
         case TokenKind::Semicolon:
-        case TokenKind::LeftBrace:
             return 0;
+        case TokenKind::LeftBrace:
+        case TokenKind::LeftBracket:
+            n = closing(position + n) - position;
+            break;
         default:
             break;
         }
@@ -765,6 +909,7 @@ void Parser::associated_bounds(PathSegment &s)
     named->path->as_trait = of_trait;
     PathSegment name{.name = current.name, .at = current.at};
     advance();
+    take(TokenKind::PathSeparator);
     if (at(TokenKind::Less))
         generic_arguments(name);
     expect(TokenKind::Colon);
@@ -846,7 +991,8 @@ Path *Parser::path(bool in_expression)
     p->scope = scope;
     OwnedArray<PathSegment> segments;
     if (at(TokenKind::OpenGroup)) {
-        if (current.fragment != Fragment::Path)
+        if (current.fragment != Fragment::Path &&
+            current.fragment != Fragment::Type)
             fail("a path");
         advance();
         p = path(false);
@@ -863,6 +1009,7 @@ Path *Parser::path(bool in_expression)
     } while (take(TokenKind::PathSeparator));
     leading = around;
     p->segments = unit.pool.list(segments);
+    unit.note_crate(scope, segments[0].name);
     return p;
 }
 

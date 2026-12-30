@@ -14,6 +14,7 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <utility>
 #include "common/fail.h"
 
 module rust;
@@ -539,6 +540,8 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
     for (const Table &t : tables)
         if (t.of == of && t.object == as)
             return t.symbol;
+    /* (one table for all crates) */
+    const uint32_t outer = std::exchange(checks, 0);
     const Layout &layout = program.layout_of(of);
     constexpr uint64_t word = 8, first = first_function;
     OwnedArray<Type *> functions;
@@ -553,7 +556,23 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
     write_bytes(data, word, layout.size, word);
     write_bytes(data, 2 * word, std::max(layout.align, 1u), word);
     for (uint32_t i = 0; i < functions.size(); i++) {
+        const Function &f = *functions[i]->function;
         Type *own = program.implementation_of(functions[i]);
+        /* (its impl is of ever larger types: no answer is found) */
+        if (!own && of->is(Type::Kind::Adt)) {
+            if (!is_too_deep)
+                program.unit.error(
+                    program.working_at, nullptr,
+                    "reached the recursion limit while instantiating `%.*s`",
+                    program.unit.length_of(f.name),
+                    program.unit.text_of(f.name));
+            is_too_deep = true;
+            checks = outer;
+            return 0;
+        }
+        /* (no one can call it: its `where` does not hold) */
+        if (own && checker.is_impossible(program.environment_of(own), false))
+            continue;
         Symbol symbol = 0;
         if (own && functions[i]->function->is_tracked)
             symbol = called_symbol(own);
@@ -567,6 +586,7 @@ Symbol CrateLowering::table_symbol(Type *of, Type *as)
         write_address(
             data, (first + functions.size() + i) * word,
             table_symbol(of, program.object_of_super(*as, supers[i])));
+    checks = outer;
     const Symbol made = constant_data(data, static_cast<uint32_t>(word));
     tables.push_back({.of = of, .object = as, .symbol = made});
     return made;
@@ -590,22 +610,28 @@ SignatureTypes Program::callable_signature(Type *definition)
 /* the function `call`, `call_mut` or `call_once` of what is called without an
    impl: a function, a pointer to one, a closure or a reference to one of
    these; or call_once of an impl, by its self's address */
-Symbol CrateLowering::callable_symbol(Type *definition)
+Symbol CrateLowering::callable_symbol(Type *definition, bool is_tracked)
 {
-    if (definition->symbol)
-        return definition->symbol;
+    uint32_t *kept = &definition->symbol;
+    if (is_tracked)
+        kept = &definition->tracked_symbol;
+    if (*kept)
+        return *kept;
     vir::ContextScope inner;
-    definition->symbol = private_function(".Lcall.%u");
+    const Symbol symbol = private_function(".Lcall.%u");
+    *kept = symbol;
+    Role role = Role::Callable;
+    SignatureTypes types;
     if (program.is_resuming(*definition)) {
-        lower_body(definition, definition->symbol, Role::Resuming,
-                   program.lowered_signature(definition),
-                   definition->function->at);
-        return definition->symbol;
+        role = Role::Resuming;
+        types = program.lowered_signature(definition);
+    } else {
+        types = program.callable_signature(definition);
     }
-    lower_body(definition, definition->symbol, Role::Callable,
-               program.callable_signature(definition),
-               definition->function->at);
-    return definition->symbol;
+    if (is_tracked)
+        types.parameters = with_location(program, types.parameters);
+    lower_body(definition, symbol, role, types, definition->function->at);
+    return symbol;
 }
 
 void FunctionLowering::run_callable(Type *definition,
@@ -615,6 +641,10 @@ void FunctionLowering::run_callable(Type *definition,
     receive(signature, received);
     Value at = load_scalar(Scalar::Ptr, received[0]);
     Type *of = definition->arguments[0];
+    current = definition->function->starts;
+    constexpr size_t own_parameters = 2;
+    if (received.size() > own_parameters)
+        caller = load_scalar(Scalar::Ptr, received[own_parameters]);
     if (Type *own = program.implementation_of(definition)) {
         const std::array<Value, 2> arguments = {
             load(of, at), load(signature.parameters[1], received[1])};
@@ -661,6 +691,12 @@ void FunctionLowering::run_callable(Type *definition,
         arguments.push_back(
             load(field.type,
                  b.offset(received[1], static_cast<int64_t>(field.offset))));
+    if (of->is(Type::Kind::Closure) && program.is_tracked_closure(*of)) {
+        if (definition->arguments[0]->is(Type::Kind::Reference))
+            current = referring();
+        arguments.push_back(location());
+        parameters = with_location(program, parameters);
+    }
     if (dropped)
         own(dropped, self_address);
     const Value made = call(callee, parameters, signature.result,
@@ -672,14 +708,20 @@ void FunctionLowering::run_callable(Type *definition,
 
 /* ---- calls ---- */
 
-Value FunctionLowering::unsize(Value v, Type *from, Type *to, Value into)
+/* what a pointer to `to` has beside the address is of these, where one to
+   `from` becomes one: of what is at the ends of two structs */
+void Program::reach_tails(Type *&from, Type *&to)
 {
-    /* (what is at the ends of two structs) */
     while (to->is(Type::Kind::Adt)) {
         const uint32_t last = to->adt->variants[0].fields.count - 1;
-        from = program.layout_of(from).variants[0][last].type;
-        to = program.layout_of(to).variants[0][last].type;
+        from = layout_of(from).variants[0][last].type;
+        to = layout_of(to).variants[0][last].type;
     }
+}
+
+Value FunctionLowering::unsize(Value v, Type *from, Type *to, Value into)
+{
+    program.reach_tails(from, to);
     if (!to->is(Type::Kind::Object))
         return make_fat(v, size_constant(from->length), into);
     Value table;

@@ -1,0 +1,3 @@
+associated-type-that-grows.rs:5:4: error: overflow evaluating the type `Foo::Bar` [E0275]
+    5 | fn f(x: <W<u8> as Foo>::Bar) {}
+      |    ^

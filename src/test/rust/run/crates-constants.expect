@@ -1,0 +1,25 @@
+vtest-expect exit=0
+crc_table
+1996959894 642451174
+durations
+14 4 [1, 2]
+messages
+Ok(()) b 3 A
+longest_number
+3 11 12
+cast_argument
+flags
+1
+matched
+1 3
+nested
+W { e: B([C, N(3), B([C])]) } [None, None]
+O([C])
+multiples
+23 3
+per_unit
+40
+multiples_by_type
+1440000
+written_by_macros
+[1, 1, 1] 5

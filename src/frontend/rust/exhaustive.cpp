@@ -474,6 +474,11 @@ bool CoverageSearch::misses(const OwnedArray<Row> &unexpanded,
         tells_apart = tells_apart || row[0];
     columns = program.unit.pool.list(columns.items, columns.count);
     columns[0].type = TypeTable::known(columns[0].type);
+    /* (the impl's own result, where the trait's says `impl A`) */
+    if (columns[0].type->is(Type::Kind::Opaque) &&
+        columns[0].type->function->trait)
+        if (Type *own = program.refined_result(*columns[0].type))
+            columns[0].type = own;
     const bool is_reference = columns[0].type->is(Type::Kind::Reference);
     columns[0] = looked_through(unexpanded, columns[0]);
     const Type *t = columns[0].type;

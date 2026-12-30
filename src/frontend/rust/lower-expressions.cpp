@@ -7,6 +7,7 @@ module;
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
+#include <utility>
 #include "common/fail.h"
 
 module rust;
@@ -19,6 +20,45 @@ extern "C++" {
 
 namespace rust
 {
+
+/* e is written in ( ): not what is_parenthesized only because a macro made it or
+   was given it */
+static bool has_opened(const Expression &e)
+{
+    return e.is_parenthesized && e.opened.at;
+}
+
+/* where a panic of e's own is: an operator's is at its left operand, a call's
+   at what is called; but at the operator, if a macro wrote that around an operand
+   it was given.  What is in parentheses begins with them, but for a method, whose
+   name it is */
+static Location place_of(const Expression &e)
+{
+    using Kind = Expression::Kind;
+    if (has_opened(e) && e.kind != Kind::MethodCall)
+        return e.opened;
+    const bool is_operator =
+        e.kind == Kind::Binary || e.kind == Kind::CompoundAssign;
+    if (!is_operator && e.kind != Kind::Call && e.kind != Kind::Index)
+        return e.at;
+    const Expression *from = e.left;
+    while (from && from->left && !has_opened(*from) &&
+           (from->kind == Kind::Binary || from->kind == Kind::MethodCall ||
+            from->kind == Kind::Field || from->kind == Kind::Try ||
+            from->kind == Kind::Cast || from->kind == Kind::Call ||
+            from->kind == Kind::Index))
+        from = from->left;
+    if (!from)
+        return e.at;
+    Location first = from->at;
+    if (has_opened(*from))
+        first = from->opened;
+    else if (!is_operator)
+        return e.at;
+    if (e.at.expansion && e.at.expansion != first.expansion)
+        return e.at;
+    return first;
+}
 
 using codegen::gen::scalar_is_signed;
 
@@ -306,7 +346,7 @@ Reached FunctionLowering::reach(Expression *e)
         return {.address = b.symbol_address(shared_data)};
     if (e->adjustment == Adjustment::None) {
         const Location outer = current;
-        current = e->at;
+        current = place_of(*e);
         const Reached at = reach_place(e);
         current = outer;
         if (at.address.id)
@@ -394,11 +434,15 @@ Value FunctionLowering::evaluate_number(const Expression *e)
 {
     if (!e->type->is(Type::Kind::Float))
         return number(e->type, integer_wrapped(e->value, *e->type));
+    if (e->type->is_quad())
+        return number(e->type, quad_of(*e));
     double value = e->floating;
     if (e->type->bits == 32)
         value = double{e->single};
     if (e->kind == Expression::Kind::Integer)
         value = static_cast<double>(e->value); /* 1f64 */
+    if (e->type->is_half())
+        return number(e->type, half_of(value));
     return b.floating(codegen::gen::scalar_type(scalar_of(*e->type)), value);
 }
 
@@ -420,8 +464,11 @@ Value FunctionLowering::evaluate_constant(Constant &c, Type *t, Value into)
 /* a copy of the constant's t */
 Value FunctionLowering::constant_at(Symbol constant, Type *t, Value into)
 {
+    cc::RawData data{};
     if (form_of(t) == Form::Nothing || !constant)
         return anything(t, into);
+    if (is_integer(*t) && !t->is_wide() && crate.object.data(constant, data))
+        return number(t, crate.number_in(constant));
     Value v = load(t, b.symbol_address(constant));
     if (form_of(t) != Form::Memory)
         return v;
@@ -522,7 +569,7 @@ Value FunctionLowering::moved(Expression *e, Value into)
         refuse_move(e->at);
     if (program.needs_drop(t))
         move_out(e);
-    if (form_of(t) == Form::Memory) {
+    if (form_of(t) == Form::Memory && e != passed) {
         if (!into.id)
             into = slot_of(t);
         store(t, into, v);
@@ -620,6 +667,24 @@ Value FunctionLowering::evaluate_struct(Expression *e, Value into)
         return load(t, into);
     }
     /* the base is evaluated last, for the fields that are not given */
+    bool is_held_apart = false;
+    for (uint32_t i = 0; i < v.fields.count; i++) {
+        Local *held = nullptr;
+        if (!is_given(*e, i))
+            held = held_field(*e->left, i);
+        if (!held)
+            continue;
+        is_held_apart = true;
+        store(fields[i].type,
+              b.offset(into, static_cast<int64_t>(fields[i].offset)),
+              load(fields[i].type, held_at(*held).address));
+        if (program.needs_drop(fields[i].type))
+            moved_from(owned_local(held, false));
+    }
+    if (is_held_apart) {
+        consume(first);
+        return load(t, into);
+    }
     Reached base = reach(e->left);
     if (b.is_terminated())
         return anything(t, into);
@@ -651,6 +716,14 @@ Value FunctionLowering::evaluate_struct(Expression *e, Value into)
     return load(t, into);
 }
 
+/* `A`, `const { a }` or one of them coerced by `as`: [e; 0] makes none */
+static bool is_constant_item(const Expression *e)
+{
+    while (e->kind == Expression::Kind::Cast)
+        e = e->left;
+    return e->constant || e->kind == Expression::Kind::Constant;
+}
+
 /* [v; n] */
 Value FunctionLowering::evaluate_repeat(Expression *e, Value into)
 {
@@ -658,7 +731,7 @@ Value FunctionLowering::evaluate_repeat(Expression *e, Value into)
     uint64_t size = program.layout_of(t).size;
     Value v = evaluate(e->left);
     if (!t->length && program.needs_drop(element) && !b.is_terminated() &&
-        !e->left->constant && e->left->kind != Expression::Kind::Constant)
+        !is_constant_item(e->left))
         drop_at(element, spill(element, v));
     if (!size)
         return {};
@@ -688,7 +761,8 @@ Value FunctionLowering::evaluate_repeat(Expression *e, Value into)
     return into;
 }
 
-/* Range { start, end }, RangeInclusive { start, end, exhausted: false } */
+/* Range { start, end }, RangeInclusive { start, end, exhausted: false }; the
+   Copy ones have no `exhausted` */
 Value FunctionLowering::evaluate_range(Expression *e, Value into)
 {
     if (form_of(e->type) == Form::Nothing)
@@ -705,7 +779,7 @@ Value FunctionLowering::evaluate_range(Expression *e, Value into)
               evaluate(end));
         i++;
     }
-    if (e->is_inclusive && e->left)
+    if (i < fields.count)
         store_scalar(Scalar::Bool,
                      b.offset(into, static_cast<int64_t>(fields[i].offset)),
                      b.integer(vir::Type::I32, 0));
@@ -742,12 +816,15 @@ Value FunctionLowering::evaluate_assign(Expression *e)
                                .address = address,
                                .place = place,
                                .from = spill(t, v)});
+    /* (rustc does not wait for this one) */
+    const bool awaited = std::exchange(awaits_drops, false);
     if (place) {
         drop_owned(*place);
     } else {
         refuse_drop(t, e->left->at);
         drop_at(t, aligned(t, address, packed_around(*e->left)));
     }
+    awaits_drops = awaited;
     scheduled.resize(rest);
     store(t, address, v);
     if (place)
@@ -807,7 +884,7 @@ Value FunctionLowering::evaluate_binary(Expression *e, Value into)
         left = borrow(e->left, false, {});
         right = borrow(e->right, false, {});
     } else if (form_of(t) == Form::Memory && !t->is(Type::Kind::Reference) &&
-               !t->is_wide()) {
+               !t->is_wide() && !t->is_quad()) {
         require_aligned(*e->left);
         require_aligned(*e->right);
         left = reach(e->left).address;
@@ -847,7 +924,7 @@ Value FunctionLowering::evaluate_unary(Expression *e, Value into)
         return number(t, Bits{0} - e->left->value);
     Value v = evaluate(e->left);
     if (t->is(Type::Kind::Float))
-        return b.negate(v);
+        return negate_float(t, v);
     if (checks_overflow)
         panic_if(
             compare_numbers(Compare::Eq, t, v, number(t, integer_least(*t))),
@@ -861,6 +938,11 @@ Value FunctionLowering::evaluate_cast(Expression *e)
     Value v = evaluate(e->left);
     if (from == to)
         return v;
+    /* (an `enum E { }` has no value to cast) */
+    if (from->is(Type::Kind::Adt) && from->adt->variants.empty()) {
+        b.trap();
+        return anything(to, {});
+    }
     if (from->is(Type::Kind::Definition))
         v = b.symbol_address(crate.function_symbol(from));
     /* (a slice's pointer as an element's) */
@@ -880,7 +962,7 @@ Value FunctionLowering::evaluate_cast(Expression *e)
             from->adt->variants[program.layout_of(from).largest].value);
         from = types.isize;
     }
-    if (form_of(to) != Form::Scalar && !to->is_wide())
+    if (form_of(to) != Form::Scalar && !to->is_wide() && !to->is_quad())
         return v;
     return cast_number(v, from, to);
 }
@@ -890,7 +972,7 @@ Value FunctionLowering::evaluate_cast(Expression *e)
 Location first_place(const Expression &e)
 {
     const Expression *from = &e;
-    while (from->left && !from->is_parenthesized &&
+    while (from->left && !has_opened(*from) &&
            (from->kind == Expression::Kind::Binary ||
             from->kind == Expression::Kind::CompoundAssign ||
             from->kind == Expression::Kind::Assign ||
@@ -900,23 +982,8 @@ Location first_place(const Expression &e)
             from->kind == Expression::Kind::Try ||
             from->kind == Expression::Kind::Cast))
         from = from->left;
-    return from->at;
-}
-
-/* where a panic of e's own is: an operator's is at its left operand */
-static Location place_of(const Expression &e)
-{
-    if (e.kind != Expression::Kind::Binary &&
-        e.kind != Expression::Kind::CompoundAssign)
-        return e.at;
-    const Expression *from = e.left;
-    while (from->left && !from->is_parenthesized &&
-           (from->kind == Expression::Kind::Binary ||
-            from->kind == Expression::Kind::MethodCall ||
-            from->kind == Expression::Kind::Field ||
-            from->kind == Expression::Kind::Try ||
-            from->kind == Expression::Kind::Cast))
-        from = from->left;
+    if (from != &e && has_opened(*from))
+        return from->opened;
     return from->at;
 }
 
@@ -1000,7 +1067,7 @@ Value FunctionLowering::evaluate_adjusted(Expression *e, Value into)
                       e->adjusted->element, into);
     case Adjustment::FunctionValue:
         if (e->type->is(Type::Kind::Closure))
-            return b.symbol_address(crate.closure_symbol(e->type));
+            return b.symbol_address(crate.pointed_closure_symbol(e->type));
         return b.symbol_address(crate.function_symbol(e->type));
     case Adjustment::Diverges:
         evaluate_kind(e, {});

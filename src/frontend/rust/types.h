@@ -178,6 +178,7 @@ struct ClosureType {
     bool is_made = false;
     /* what is found once its body's types are known */
     bool has_captures = false;
+    bool is_walked = false; /* they are being found */
     List<Capture> captures;
     bool is_erased = false; /* ... and are those of the instance */
     /* an async closure's: Program::once_made(), and the function that makes
@@ -201,8 +202,9 @@ struct ClosureType {
        itself (check_moves) */
     Use use = Use::Read;
     Use most = Use::Move;
-    bool is_most = false; /* a bound says which of them it is */
-    Type *next = nullptr; /* Expression::closure_types */
+    bool is_most = false;         /* a bound says which of them it is */
+    Type *next = nullptr;         /* Expression::closure_types */
+    Type *next_pointed = nullptr; /* Variant::pointed */
 };
 
 /* what a generic's body knows of its T, of Self in a trait, or of a type of
@@ -266,12 +268,20 @@ struct Type {
     uint8_t bits = 0;
     Unknown unknown = Unknown::Any;
     bool has_unknown = false;
+    /* RegionTable::formed() asks nothing of it, as deep in another type as this
+       or deeper; 255: not known.  (the second: where it is known to be so) */
+    std::array<uint8_t, 2> formed_quietly = {255, 255};
     bool has_parameter = false;
     bool has_closure = false;
     /* how many types it is written with, at most most_parts */
     static constexpr uint32_t most_parts = 1u << 30;
     static constexpr uint8_t wide_bits = 128;
     uint32_t parts = 1;
+    /* a definition's, if it is an instance that is made: what it checks, one
+       of Unit::checks (CrateLowering::with_checks) */
+    uint32_t checks = 0;
+    /* ... it does each lane of a vector alone, for a constant's evaluation */
+    bool is_by_lanes = false;
     uint64_t length = 0;
     Type *element = nullptr;
     List<Type *> arguments;
@@ -293,6 +303,11 @@ struct Type {
     std::optional<Type *> tail;
     /* whether it, or a part of it, has a destructor (Program::needs_drop) */
     std::optional<bool> needs_drop;
+    /* ... that is waited for in an async body (Program::awaits_drop) */
+    std::optional<bool> awaits_drop;
+    /* whether what is dropped with it is of ever larger types; false while
+       that is found (Program::drops_endlessly) */
+    std::optional<bool> drops_endlessly;
     /* whether a part of it is an UnsafeCell (Program::has_cell) */
     std::optional<bool> has_cell;
     /* a definition's symbol in the object, and the instance whose lowering
@@ -307,6 +322,10 @@ struct Type {
     enum class Value : uint8_t { None, Running, Known };
     Value value = Value::None;
     const Type *asked_by = nullptr;
+    bool has_asker = false;
+    /* whether it has no values, once that is asked of the whole type */
+    enum class Inhabited : uint8_t { Unasked, Yes, No };
+    Inhabited inhabited = Inhabited::Unasked;
     /* a definition's: the types behind its opaque ones, found by its body */
     List<Type *> hidden;
     /* ... the same while that is checked, as the body has them */
@@ -354,6 +373,11 @@ struct Type {
         return kind == Kind::Integer || kind == Kind::Float ||
                (kind == Kind::Unknown && unknown != Unknown::Any);
     }
+    /* an f16, whose value is its bits: it is calculated as an f32 */
+    bool is_half() const
+    {
+        return kind == Kind::Float && bits == 16;
+    }
     /* what stands where a const parameter does, not a type */
     bool is_constant() const
     {
@@ -364,6 +388,11 @@ struct Type {
     bool is_wide() const
     {
         return kind == Kind::Integer && bits == wide_bits;
+    }
+    /* an f128, which is in memory as well (lower-quads.cpp) */
+    bool is_quad() const
+    {
+        return kind == Kind::Float && bits == wide_bits;
     }
     bool is_integral() const
     {
@@ -384,7 +413,7 @@ class TypeTable
     TypeTable(Unit &crate_unit, Program &crate_program);
 
     Type *boolean, *character, *str, *never, *unit_type;
-    Type *i32, *u8, *u32, *isize, *usize, *f32, *f64;
+    Type *i32, *u8, *u32, *isize, *usize, *f16, *f32, *f64, *f128;
 
     Type *integer(uint8_t bits, bool is_signed, bool is_size = false);
     /* bool, u8, f64, str, ...; null: not a type's name */
@@ -408,6 +437,10 @@ class TypeTable
     Type *function(List<Type *> parameters, Type *result,
                    Convention convention);
     Type *definition(Function *of, List<Type *> arguments);
+    /* the instance that checks what Unit::checks has there */
+    Type *with_checks(const Type &definition, uint32_t checks);
+    /* the instance that uses no vector registers */
+    Type *by_lanes(const Type &definition);
     Type *closure(const ClosureType &of);
     /* (autos in any order) */
     Type *object(const Trait *of, List<Type *> arguments,
@@ -433,7 +466,15 @@ class TypeTable
     /* the one type that is as given */
     Type *make(const Type &given);
     [[nodiscard]] bool unify(Type *a, Type *b);
+    bool unify_revealed(Type *a, Type *b);
+    uint32_t revealed_in_a_row = 0;
     bool contains(Type *t, const Type *variable);
+    static bool is_same(const Type *a, const Type *b);
+    /* ... or with others in the same places; names: the unknowns of both so
+       far, a's and b's in turn */
+    static bool is_renamed(const Type *a, const Type *b,
+                           OwnedArray<const Type *> &names);
+    static uint64_t hash_of(const Type *t);
     /* what was found since a mark is unknown again */
     /* whether an unknown made before the serial was found since mark(): to be
        more than another unknown that stands for as little */
@@ -447,6 +488,9 @@ class TypeTable
         return trail.size();
     }
     void undo(size_t to);
+    /* between two items, whose bodies are done with: the types with unknowns are
+       given back, once there are many.  All that is left of a body has none */
+    void forget_open();
     /* what was found since the mark, to be found again after undo() */
     struct Found {
         Type *variable = nullptr, *to = nullptr;
@@ -458,6 +502,8 @@ class TypeTable
     void spell_principal(const Type &t, OwnedArray<char> &out);
     /* ... as core::any::type_name does, with the paths of its names */
     void spell_paths(Type *t, OwnedArray<char> &out);
+    /* ... but for the name of the crate that is compiled */
+    void spell_in_crate(Type *t, OwnedArray<char> &out);
     /* Type: Trait<A> */
     void spell(const TraitRef &t, OwnedArray<char> &out);
 
@@ -473,6 +519,7 @@ class TypeTable
     void write_closure(const Type &t, OwnedArray<char> &out);
 
     bool writes_paths = false;
+    bool omits_own_crate = false;
 
     Unit &unit;
     Program &program;
@@ -492,6 +539,8 @@ class TypeTable
     };
     OwnedSet<Interned> interned;
     OwnedArray<Type *> trail;
+    Pool open_types; /* the types with unknowns */
+    uint32_t open_count = 0;
     uint32_t next_serial = 0;
 };
 
@@ -520,6 +569,13 @@ class Spelled
 
 /* how a value of a t that is one number, bool, char or address is kept */
 codegen::gen::Scalar scalar_of(const Type &t);
+bool is_integer(const Type &t);
+/* an integer or a float */
+bool is_arithmetic(const Type &t);
+
+/* the bits of the f16 nearest to a number, and what such bits are */
+uint16_t half_of(double value);
+double of_half(uint16_t half);
 
 } // namespace rust
 #endif

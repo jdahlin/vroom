@@ -15,7 +15,8 @@ namespace rust
 
 struct SourceText {
     const char *path = nullptr;
-    const char *text = nullptr; /* followed by a NUL */
+    const char *text = nullptr;    /* followed by a NUL */
+    const Module *crate = nullptr; /* its root; null: none's */
     uint32_t length = 0;
     /* the Location of its first byte */
     uint32_t base = 0;
@@ -111,7 +112,8 @@ struct Import {
     mutable bool is_used = false, is_exposed = false;
     /* no namespace could be given on as widely as asked */
     bool is_narrowed = false;
-    uint32_t inside = 0; /* Unit::nestings */
+    bool is_refused = false; /* it names nothing */
+    uint32_t inside = 0;     /* Unit::nestings */
     Definitions *made = nullptr;
     Import *next_in_module = nullptr;
 };
@@ -159,8 +161,13 @@ struct NameEntry {
     /* the methods and associated functions of the name (Function::same_name) */
     Function *first_method = nullptr;
     Constant *first_constant = nullptr; /* Constant::same_name */
-    /* a function of the name has a Function::constant_argument */
+    /* a function of the name has a Function::constant_arguments */
     bool may_take_constant = false;
+    /* the macros of the name (MacroRules::same_name), and whether one of them
+       writes items (late-bodies.cpp), if that is known */
+    const MacroRules *last_macro = nullptr;
+    std::optional<bool> writes_items;
+    bool is_crate = false; /* of --extern */
 };
 
 /* a macro's call, and in what it became the tokens that expansion `outside`
@@ -223,6 +230,16 @@ class Unit
     Unit &operator=(const Unit &) = delete;
 
     Pool pool;
+    /* while a macro's rule is matched, what is outside: the trees of its
+       fragments, which only say where they end, are in `pool` (MatchPool) */
+    Pool outside;
+    bool is_matching = false;
+    Pool &lasting()
+    {
+        if (is_matching)
+            return outside;
+        return pool;
+    }
     /* by their bases */
     OwnedArray<SourceText> sources;
     /* the crate's root file among them; before it the library's, then from
@@ -237,16 +254,24 @@ class Unit
     const char *directory = nullptr;
     /* what cfg() asks of the target */
     int target = 0; /* pp::PpLinuxX8664, ... */
-    bool has_debug_assertions = false, checks_overflow = false;
+    /* what the crates' functions check, each once: the program's own, which the
+       library has too, are the first */
+    OwnedArray<Checks> checks;
+    const Checks &checks_of(const Module &in) const
+    {
+        return checks[in.root()->checks];
+    }
+    /* the name of a file where the program has it (file!(), a panic) and in a
+       message: --remap-path-prefix */
+    const char *path_in_program(const SourceText &of);
+    const char *path_in_message(const SourceText &of);
     /* a macro has an `attr` or `derive` rule */
     bool has_attribute_macros = false;
     bool has_implementables = false;
     OwnedArray<MacroProgram *> macro_programs; /* that run (macro-server.h) */
-    bool checks_contracts = false;
-    bool has_ub_checks = false;
     DebugFormat debug_format = DebugFormat::Full;
     bool is_msvc = false;
-    /* the library is 1.97's, not 1.49's or the stand-in */
+    /* the library is 1.101's, not 1.49's or the stand-in */
     bool has_newer_library = false;
     /* --sysroot gives one; else core is prelude.cpp's own */
     bool has_library = false;
@@ -255,7 +280,12 @@ class Unit
     bool unwinds = false;
     /* where the library's files are; null: there are none */
     const char *library_directory = nullptr;
-    Constant *allocator = nullptr; /* #[global_allocator] */
+    std::string_view library_lock;          /* its Cargo.lock */
+    bool has_standard_files = false;        /* std's own, not the stand-in */
+    bool has_portable_simd = false;         /* core::simd has been read */
+    Constant *allocator = nullptr;          /* #[global_allocator] */
+    Function *panic_handler = nullptr;      /* #[panic_handler] */
+    Function *allocation_handler = nullptr; /* #[alloc_error_handler] */
     Function *main = nullptr; /* #[rustc_main]; null: the one of the name */
     const common::MessageSink *messages = nullptr; /* CompileOptions' */
     int errfd = 2;
@@ -264,6 +294,11 @@ class Unit
     bool is_cut = false;
     bool has_conflict = false;               /* Parser::refuse_conflict() */
     const Token *without_conflict = nullptr; /* the text it looked at last */
+    /* where paths have names of imports that were refused: hush_unimported() */
+    OwnedArray<Location> unimported;
+    OwnedArray<const Import *> refused_imports;
+    /* nothing more is said: Program::refuse_endless() */
+    bool is_over = false;
 
     OwnedArray<Function *> functions;
     OwnedArray<Adt *> adts;
@@ -300,12 +335,14 @@ class Unit
         Location at;
         std::string_view feature, what;
         const char *code = "E0658";
+        bool is_of_item = false; /* not of one that #[cfg] leaves out */
     };
     OwnedArray<Gated> gated;
     /* what is at `at`, in a file of `in`, asks for the feature */
     void gate(const Module &in, Location at, std::string_view feature,
               std::string_view what);
     /* ... once the crate is read: the error, if it has not */
+    OwnedArray<Location> forced_keywords; /* k#fn */
     void require_feature(const Module &in, Location at,
                          std::string_view feature, std::string_view what);
     bool has_feature(const Module &crate, std::string_view feature) const;
@@ -340,7 +377,9 @@ class Unit
     OwnedArray<LintRange> lint_ranges;
     OwnedArray<CommandLevel> command_levels;
     LintLevel highest_level = LintLevel::Forbid; /* --cap-lints */
-    bool has_levels = false; /* one is there, or is being read */
+    List<MacroRules> built_in_macros;
+    bool has_whole_items = false; /* a macro has matched an item or statement */
+    bool has_levels = false;      /* one is there, or is being read */
     OwnedArray<FoundLint> found_lints;
     OwnedArray<ExternCrate> extern_crates;
     OwnedArray<UnstableLint> unstable_lints;
@@ -352,6 +391,8 @@ class Unit
     void say(const char *format, ...) VFORMAT(2, 3);
     bool may_deny(Lint lint) const;
     LintLevel level_of(Lint lint, Location at) const;
+    /* one of the library's that is read after others */
+    bool is_of_late_crate(uint32_t at) const;
     bool is_of_library(Location at) const;
     /* what is from here on the compiler wrote; 0: nothing */
     uint32_t own_source_end = 0;
@@ -371,13 +412,11 @@ class Unit
            *externs = nullptr, *library_externs = nullptr;
     /* the crate called so where scope is, or null */
     const Definitions *crate_named(const Module *scope, Name name) const;
+    void note_crate(Module *scope, Name name);
+    void find_loaded_crates();
     void write_crate(const Module &of, OwnedArray<char> &out) const;
-    const Module *externs_of(const Module *scope) const
-    {
-        if (scope->in_core)
-            return library_externs;
-        return externs;
-    }
+    /* ... whatever `extern crate a as b;` says */
+    const Definitions *extern_named(const Module *scope, Name name) const;
     uint32_t blocks_numbered = 0;
     /* the first is no expansion */
     OwnedArray<Expansion> expansions;
@@ -416,6 +455,7 @@ class Unit
     /* a string literal's bytes */
     static std::string_view string_of(const Token &t);
     std::string_view architecture() const;
+    void add_macro(MacroRules *m);
     NameEntry &entry(Name name)
     {
         return names[name.id];
@@ -474,6 +514,8 @@ class Unit
        reports: what it may not name */
     Resolved resolve(const Path &path, uint32_t segments, Namespace n,
                      bool reports);
+    void hush_unimported(const Path &path, const Module *in, Name name,
+                         bool walks);
     /* the trait a path names, or null, not reported */
     Trait *trait_of_path(const Path &path);
     void refuse_trait(const Path &path, const List<Generic> &generics);
@@ -481,6 +523,7 @@ class Unit
     const char *type_kind(const Path &path);
     /* (outer-names.cpp) */
     bool names_outer_local(const Path &path, const Function *from) const;
+    static Impl *impl_around(const Path &path);
     OuterName outer_generic(const Path &path) const;
     bool refuse_outer_generic(const Path &path);
     void refuse_ambiguous(const PathSegment &s, const Binding &binding,
@@ -556,16 +599,27 @@ bool is_open_to(const Module &from, const Adt &of, bool is_marked);
 /* has_core: the text for the directory of core's own sources, some of which
    it has as modules */
 std::string_view prelude_source(Pool &pool, bool has_core, bool is_newer);
-std::string_view arch_source(bool is_arm); /* core::arch */
+/* core::simd and std::simd, of the library's own files */
+struct PortableSimd {
+    std::string_view of_core, of_standard;
+};
+PortableSimd portable_simd_source();
+/* core::arch; of the library's own files, if they are there */
+/* the text that stands for a file of core_arch's; empty: it is read */
+std::string_view arch_module(std::string_view name);
+std::string_view arch_source(bool is_arm, bool is_newer);
 /* more of a module of core or alloc: what later versions have in it */
 struct NewerSource {
     const char *module;
     std::string_view text;
     /* a method of the module's types that the text has instead */
     const char *replaced = nullptr;
+    /* the crate without a library has it already */
+    bool needs_library = false;
 };
 List<const NewerSource> newer_sources(bool of_alloc);
-using StandardSource = std::array<std::string_view, 3>;
+std::string_view quad_source();
+using StandardSource = std::array<std::string_view, 4>;
 StandardSource standard_source(bool has_files, bool is_newer);
 std::string_view testing_source(); /* what runs the tests of --test */
 /* whether #[test] may be on it; it is said if not */
@@ -577,6 +631,8 @@ std::string_view test_main_source(Unit &unit);
 void intern_keywords(Unit &unit);
 /* which is written r#name (in some edition) */
 bool is_keyword(Name name);
+/* f's own body, if it is not read yet */
+void read_body(Unit &unit, Function &f);
 /* the tokens of one of the unit's texts, ended by TokenKind::End */
 /* how a source's tokens are read */
 struct Tokenizing {
@@ -597,6 +653,8 @@ bool parse_crate_attribute(Unit &unit, std::string_view written, Module *root);
 /* a crate of the library that a program names by `extern crate`; null: the
    library has none of the name */
 Module *crate_on_demand(Unit &unit, Name name);
+/* core::simd, whose modules are many: for a crate that asks for it */
+void read_portable_simd(Unit &unit);
 /* every module's names bound to items, impls to their traits */
 /* whether every module's names are known: an item may still be wrong */
 bool collect_items(Unit &unit);

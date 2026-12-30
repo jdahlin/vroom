@@ -1,0 +1,7 @@
+vtest-expect exit=0
+a
+called
+drop a
+gone
+converted
+target

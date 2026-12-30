@@ -296,6 +296,17 @@ uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
     return nw;
 }
 
+bool a64_vir_call_has_stack_arguments(vir::Target target,
+                                      const vir::Function *f,
+                                      const vir::Insn &call)
+{
+    A64VirArgument none{};
+    int32_t bytes = 0;
+    a64_vir_arguments_assign(target, &f->extra[call.b], common::vspan(&none, 0),
+                             &bytes);
+    return bytes != 0;
+}
+
 namespace
 {
 /* the register of piece j of result group w0: x0-x3 for its integer pieces, v0-v3 for the others */

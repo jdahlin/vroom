@@ -9,8 +9,8 @@
  * own sources are compiled (src/scripts/fetch-testsuites.sh rust-src); a
  * program with `rust-run-needs: core` runs only then, and one with
  * `rust-run-needs: std` only if the crates that std uses are there as well;
- * one with `rust-run-needs: newer std` needs those of 1.97, not of 1.49, and
- * one with `rust-run-needs: newer` runs without the library or with 1.97's.
+ * one with `rust-run-needs: newer std` needs those of 1.101, not of 1.49, and
+ * one with `rust-run-needs: newer` runs without the library or with 1.101's.
  * `rust-run-target: x86_64` keeps a program to one target's CPU.
  * `rust-run-edition: 2021` is passed as --edition, and the words of
  * `rust-run-flags: ...` as they are, and `rust-run-with: PATH` is a C file of
@@ -26,7 +26,7 @@
  *
  * rust-macros: src/test/rust/macros/makers.rs is a crate of procedural macros,
  * and what they make is looked at as the constants of uses.rs are evaluated.
- * It needs the library of 1.97 (--sysroot=DIR among the --vflags).
+ * It needs the library of 1.101 (--sysroot=DIR among the --vflags).
  */
 #include <array>
 #include <stdlib.h>
@@ -234,7 +234,7 @@ void collect_rust_macros(const Host &h, const Options &o, Collected *out)
                                        "hashbrown-0.17.1/src/lib.rs",
                                        sysroot + strlen("--sysroot=")),
                            R_OK)) {
-        collector.drop(text_dup("makers: needs the library of 1.97"));
+        collector.drop(text_dup("makers: needs the library of 1.101"));
     } else {
         Test &test = collector.test("makers")
                          .source(text_format("%s/uses.rs", dir))

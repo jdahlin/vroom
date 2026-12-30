@@ -145,12 +145,59 @@ Value FunctionLowering::local_slot(Local *local)
             local->slot = b.slot(layout.size, layout.align);
         else
             local->slot = slot_of(local->type);
+        local->room = 0;
+        for (uint32_t i = 0; i < rooms.size(); i++) {
+            if (rooms[i].address.id != local->slot.id)
+                continue;
+            local->room = i + 1;
+            local->turn = rooms[i].turn;
+        }
     }
+    check_room(*local);
     return local->slot;
+}
+
+void FunctionLowering::keep_parameter(Pattern *p, Type *t, Value address)
+{
+    if (p->kind != Pattern::Kind::Binding || p->element || p->binds_reference ||
+        form_of(t) != Form::Memory || !is_large(program.layout_of(t).size) ||
+        resumption.frame.id || p->local->slot_of == self)
+        return;
+    p->local->slot = address;
+    p->local->slot_of = self;
+    p->local->room = 0;
+}
+
+void FunctionLowering::match_at(Pattern *p, Type *t, const Reached &at,
+                                Label no)
+{
+    if (!at.parted) {
+        match_pattern(p, t, at.address, no);
+        return;
+    }
+    OwnedArray<HeldPart> parts;
+    find_parts(*at.parted, p, parts);
+    for (const HeldPart &one : parts)
+        match_pattern(one.pattern, one.type, held_at(*one.held).address, no);
+}
+
+void FunctionLowering::take_at(Pattern *p, Type *t, const Reached &at)
+{
+    if (!at.parted) {
+        take(p, t, at.address, at.owned);
+        return;
+    }
+    OwnedArray<HeldPart> parts;
+    find_parts(*at.parted, p, parts);
+    for (const HeldPart &one : parts)
+        take(one.pattern, one.type, held_at(*one.held).address,
+             owned_local(one.held, false));
 }
 
 Reached FunctionLowering::matched_at(Expression *e)
 {
+    if (is_parted(*e))
+        return {.parted = e};
     if (const Value whole = captured_whole(*e); whole.id)
         return {.address = whole};
     Reached at = reach(e);

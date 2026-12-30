@@ -24,6 +24,8 @@ namespace rust
 /* whether i's header is of wanted, whatever its bounds say */
 bool Program::is_header_of(Impl &i, const TraitRef &wanted)
 {
+    if (i.names_missing || !may_be_header(i, wanted))
+        return false;
     OwnedArray<Type *> unknown;
     for (uint32_t n = 0; n < i.generics.count; n++)
         unknown.push_back(types.unknown());
@@ -31,11 +33,18 @@ bool Program::is_header_of(Impl &i, const TraitRef &wanted)
         .outer = i.generics,
         .arguments = {.items = unknown.data(), .count = i.generics.count},
         .module = i.module};
-    const size_t mark = types.mark();
-    const bool missed = names_missing;
+    const size_t mark = types.mark(), projected = projections.size();
+    const bool missed = names_missing, were_open = has_open_constants;
     names_missing = false;
+    /* (what the header names and is not there is noted only then) */
+    matching++;
     const bool is = match_header(i, wanted, in) && !names_missing;
+    matching--;
+    /* (the arguments that i keeps are not those of its trait) */
+    i.names_missing = names_missing;
     names_missing = missed;
+    has_open_constants = were_open;
+    projections.resize(projected);
     types.undo(mark);
     return is;
 }

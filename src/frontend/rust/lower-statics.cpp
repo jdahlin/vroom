@@ -231,17 +231,24 @@ bool CrateLowering::write_adjusted(Expression &e, Type *t, uint64_t at,
     switch (e.adjustment) {
     case Adjustment::None:
         return write_static_value(e, t, at, out);
-    case Adjustment::Unsize:
-        if (t->element->is(Type::Kind::Object))
-            write_address(out, at + 8,
-                          table_symbol(e.type->element, t->element));
+    case Adjustment::Unsize: {
+        /* (a Box, or a trait object as one of a supertrait) */
+        if (t->is(Type::Kind::Adt))
+            return false;
+        Type *from = e.type->element, *to = t->element;
+        program.reach_tails(from, to);
+        if (from->is(Type::Kind::Object))
+            return false;
+        if (to->is(Type::Kind::Object))
+            write_address(out, at + 8, table_symbol(from, to));
         else
-            write_bytes(out, at + 8, e.type->element->length, 8);
+            write_bytes(out, at + 8, from->length, 8);
         return write_static_value(e, e.type, at, out);
+    }
     case Adjustment::FunctionValue: {
         Symbol function = 0;
         if (e.type->is(Type::Kind::Closure))
-            function = closure_symbol(e.type);
+            function = pointed_closure_symbol(e.type);
         else
             function = function_symbol(e.type);
         out.addresses.push_back({.offset = static_cast<uint32_t>(at),
@@ -280,6 +287,13 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
         if (!t->is(Type::Kind::Float) ||
             number->kind != Expression::Kind::Float)
             return false;
+        if (t->is_quad()) {
+            bits = quad_of(*number);
+            if (number != &e)
+                bits ^= Bits{1} << (Type::wide_bits - 1);
+            write_bytes(out, at, bits, size);
+            return true;
+        }
         double value = number->floating;
         if (t->bits == 32)
             value = double{number->single};
@@ -288,6 +302,8 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
         bits = std::bit_cast<uint64_t>(value);
         if (t->bits == 32)
             bits = std::bit_cast<uint32_t>(static_cast<float>(value));
+        if (t->is_half())
+            bits = half_of(value);
         write_bytes(out, at, bits, size);
         return true;
     }
@@ -319,6 +335,10 @@ bool CrateLowering::write_static_value(Expression &e, Type *t, uint64_t at,
             bits = std::bit_cast<uint64_t>(e.floating);
             if (t->bits == 32)
                 bits = std::bit_cast<uint32_t>(e.single);
+            if (t->is_half())
+                bits = half_of(e.floating);
+            if (t->is_quad())
+                bits = e.value;
             write_bytes(out, at, bits, size);
             return true;
         }
@@ -628,8 +648,43 @@ bool CrateLowering::is_promotable(Expression &e)
     return are_parts;
 }
 
-/* is_changed: by what has its address */
+/* all that a constant is made of, as a key */
+static void append_bytes(OwnedArray<char> &out, uint64_t value)
+{
+    for (const char byte : std::bit_cast<std::array<char, sizeof value>>(value))
+        out.push_back(byte);
+}
+
+/* is_changed: by what has its address.  Constants that are equal are one, as
+   rustc's are: a program may see it, though none may rely on it */
 Symbol CrateLowering::constant_data(const StaticData &data, uint32_t align,
+                                    bool is_changed)
+{
+    /* (large ones are seldom equal) */
+    constexpr size_t most = 1024;
+    if (is_changed || data.bytes.size() > most)
+        return numbered_data(data, align, is_changed);
+    OwnedArray<char> made;
+    append_bytes(made, align);
+    append_bytes(made, data.bytes.size());
+    for (const uint8_t byte : data.bytes)
+        made.push_back(static_cast<char>(byte));
+    for (const cc::RawRelocation &address : data.addresses) {
+        append_bytes(made, address.offset);
+        append_bytes(made, address.reference);
+        append_bytes(made, static_cast<uint64_t>(address.addend));
+        append_bytes(made, address.size);
+        append_bytes(made, static_cast<uint64_t>(address.image_relative));
+    }
+    const List<char> kept = program.unit.pool.list(made);
+    const auto [known, is_new] = constants_by_data.try_emplace(
+        common::string_key(kept.items, kept.count), Symbol{0});
+    if (is_new)
+        known->second = numbered_data(data, align, false);
+    return known->second;
+}
+
+Symbol CrateLowering::numbered_data(const StaticData &data, uint32_t align,
                                     bool is_changed)
 {
     std::array<char, 32> number{};
@@ -662,6 +717,11 @@ Symbol CrateLowering::promoted(Expression &e, Type *t, bool is_run,
 Symbol CrateLowering::evaluated(Expression &e, Type *t)
 {
     const Layout &layout = program.layout_of(t);
+    /* (which is said; what is made of it has no layout) */
+    if (program.has_infinite_type) {
+        program.unit.hushed++;
+        return 0;
+    }
     StaticData data;
     data.is_run = true;
     resize_to_zeros(data, layout.size);
@@ -714,12 +774,14 @@ Evaluation CrateLowering::run_checked(Type *own, Type *t, StaticData &out)
     Checker with(program);
     if (!with.check_function(own))
         return Evaluation::Done;
+    with.mark_unreached();
     if (evaluate_used(with)) {
         if (program.unit.failures() != errors)
             return Evaluation::Done;
         Checker again(program);
         if (!again.check_function(own))
             return Evaluation::Done;
+        again.mark_unreached();
         vir::ContextScope inner;
         make_closures(again);
     } else {
@@ -754,6 +816,7 @@ void CrateLowering::run_associated(Type *own, Type *t, StaticData &out)
     }
     const uint32_t errors = unit.failures();
     const Type *outer = instance;
+    note_asker(own);
     instance = own;
     run_depth++;
     const Evaluation done = run_checked(own, t, out);

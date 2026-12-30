@@ -32,7 +32,9 @@ class Mangler
     }
     void function(Type *definition);
     void closure(const ClosureType &c);
-    void item(char name_space, Name name, const Module &in);
+    void item(char name_space, Name name, const Module &in,
+              uint32_t number = 0);
+    void disambiguator(uint32_t number);
 
   private:
     void write(const char *text)
@@ -73,6 +75,12 @@ void Mangler::crate(const Module &root)
     /* (a disambiguator: the crate itself may have the same name) */
     if (!root.in_core && root.name)
         write("s_");
+    if (root.name && root.crate_name) {
+        /* (several may have the one name: two versions of a crate) */
+        identifier(program.unit.text_of(root.name),
+                   static_cast<uint32_t>(program.unit.length_of(root.name)));
+        return;
+    }
     OwnedArray<char> name;
     program.unit.write_crate(root, name);
     identifier(name.data(), name.size());
@@ -123,21 +131,29 @@ void Mangler::closure(const ClosureType &c)
         function(c.in);
     else
         item('v', c.constant->name, *c.constant->module);
-    if (c.number) {
-        out.push_back('s');
-        if (c.number > 1)
-            base_62(c.number - 2);
-        out.push_back('_');
-    }
+    disambiguator(c.number);
     out.push_back('0');
 }
 
+/* the number-th of a name, from 0 */
+void Mangler::disambiguator(uint32_t number)
+{
+    if (!number)
+        return;
+    out.push_back('s');
+    if (number > 1)
+        base_62(number - 2);
+    out.push_back('_');
+}
+
 /* N, a namespace (v a value, t a type), the module, a name */
-void Mangler::item(char name_space, Name name, const Module &in)
+void Mangler::item(char name_space, Name name, const Module &in,
+                   uint32_t number)
 {
     out.push_back('N');
     out.push_back(name_space);
     module(in);
+    disambiguator(number);
     identifier(unit.text_of(name), static_cast<uint32_t>(unit.length_of(name)));
 }
 
@@ -188,7 +204,14 @@ void Mangler::type(Type *t)
         return;
     }
     case Type::Kind::Float:
-        if (t->bits == 32)
+        if (t->is_half())
+            /* (a type of the crate's, as rustc has it) */
+            for (const char c : std::string_view("C3f16"))
+                out.push_back(c);
+        else if (t->is_quad())
+            for (const char c : std::string_view("C4f128"))
+                out.push_back(c);
+        else if (t->bits == 32)
             out.push_back('f');
         else
             out.push_back('d');
@@ -358,7 +381,8 @@ void Mangler::trait(const TraitRef &t)
          {.items = t.arguments.items + 1, .count = t.arguments.count - 1});
 }
 
-/* M impl type, X impl type trait, Y type trait; then the function in it */
+/* (there is one for each set of checks that it is made with)
+   M impl type, X impl type trait, Y type trait; then the function in it */
 void Mangler::function(Type *definition)
 {
     const Function &f = *definition->function;
@@ -371,7 +395,7 @@ void Mangler::function(Type *definition)
     if (is_generic)
         out.push_back('I');
     if (!f.trait && !f.impl) {
-        item('v', f.name, *f.module);
+        item('v', f.name, *f.module, definition->checks);
     } else {
         Environment in = program.environment_of(definition);
         write("Nv");
@@ -387,6 +411,7 @@ void Mangler::function(Type *definition)
         type(in.self);
         if (in.trait)
             trait(in.trait);
+        disambiguator(definition->checks);
         identifier(unit.text_of(f.name),
                    static_cast<uint32_t>(unit.length_of(f.name)));
     }

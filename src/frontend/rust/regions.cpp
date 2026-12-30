@@ -5,6 +5,7 @@
  */
 module;
 
+#include <stddef.h>
 #include <stdint.h>
 #include <utility>
 
@@ -97,6 +98,25 @@ uint32_t RegionTable::region_of(Type *parameter)
                             known.push_back(
                                 {.longer = made, .shorter = static_region});
                 }
+    /* (type B: C, where C: 'static) */
+    if (from)
+        for (const Path *bound : parameter->parameter->bounds)
+            if (const Trait *t = unit.trait_of_path(*bound);
+                t && is_endless(*t, 0)) {
+                known.push_back({.longer = made, .shorter = static_region});
+                break;
+            }
+    /* (impl A<B: 'static>) */
+    const Type *self = nullptr;
+    if (from)
+        self = TypeTable::known(from.self());
+    if (self && self->is(Type::Kind::Opaque) && self->bounds_in)
+        for (const Predicate &p : self->opaque_syntax().implied)
+            for (const Lifetime &one : p.outlives)
+                if (unit.is_named(one.name, "static") &&
+                    types.resolve(program.convert(*p.type, *self->bounds_in),
+                                  false) == parameter)
+                    known.push_back({.longer = made, .shorter = static_region});
     return made;
 }
 
@@ -221,6 +241,40 @@ RegionType RegionTable::fresh(Type *t)
     return {.type = t, .regions = unit.pool.list(made)};
 }
 
+/* t with new lifetimes, but that a `dyn Fn(&A)` or `fn(&A)` in it may be called
+   with one of any: a parameter's of a closure, which does not say that */
+RegionType RegionTable::callable(Type *t)
+{
+    OwnedArray<uint32_t> made;
+    add_callable(t, made);
+    return {.type = t, .regions = unit.pool.list(made)};
+}
+
+void RegionTable::add_callable(Type *t, OwnedArray<uint32_t> &out)
+{
+    t = TypeTable::known(t);
+    if (t->is(Type::Kind::Reference) || t->is(Type::Kind::Pointer)) {
+        if (t->is(Type::Kind::Reference))
+            out.push_back(fresh());
+        add_callable(t->element, out);
+        return;
+    }
+    const bool is_object = t->is(Type::Kind::Object) && t->trait &&
+                           t->trait->marker == Marker::Callable;
+    if (!is_object && !t->is(Type::Kind::Function)) {
+        add_fresh(t, out);
+        return;
+    }
+    const uint32_t binder = new_binder(), first = out.size();
+    add_fresh(t, out);
+    for (uint32_t i = first + static_cast<uint32_t>(is_object);
+         i + 1 < out.size(); i++)
+        if (!(out[i] & bound_region) &&
+            regions[out[i]].kind == Region::Kind::Found)
+            out[i] = bound_by(binder);
+    out[out.size() - 1] = binder;
+}
+
 bool has_no_element(const Type &t)
 {
     if (!t.is(Type::Kind::Array))
@@ -234,6 +288,33 @@ RegionType RegionTable::fixed(Type *t)
     OwnedArray<uint32_t> made;
     add(t, static_region, made);
     return {.type = t, .regions = unit.pool.list(made)};
+}
+
+/* a lifetime that a binder of the one binds is one that the
+   binder at the same place of the other does, and always the same one */
+bool RegionTable::is_other_binder(const RegionType &a,
+                                  const RegionType &b) const
+{
+    if (a.regions.count != b.regions.count)
+        return false;
+    for (uint32_t i = 0; i < a.regions.count; i++) {
+        const uint32_t one = a.regions[i], other = b.regions[i];
+        for (uint32_t k = i + 1; k < a.regions.count; k++) {
+            /* (a T that is all of a `fn(&u8)` says nothing of its binder) */
+            if (!(a.regions[k] & b.regions[k] & bound_region))
+                continue;
+            if (is_bound_by(one, a.regions[k]) !=
+                is_bound_by(other, b.regions[k]))
+                return true;
+        }
+        if (!(one & other & bound_region))
+            continue;
+        for (uint32_t k = i + 1; k < a.regions.count; k++)
+            if ((a.regions[k] & b.regions[k] & bound_region) &&
+                (a.regions[k] == one) != (b.regions[k] == other))
+                return true;
+    }
+    return false;
 }
 
 RegionType RegionTable::instance(const RegionType &of)
@@ -289,6 +370,7 @@ ClosureRegions RegionTable::closure(const ClosureType &c, const RegionScope &in)
     OwnedArray<RegionType> parameters;
     const bool is_written = e.parameters.count == count;
     const uint32_t binds = new_binder();
+    made.own_binder = binds;
     OwnedArray<RegionName> binder;
     add_binder(e.binder, binds, binder);
     unit.quiet++;
@@ -336,7 +418,10 @@ ClosureRegions RegionTable::closure(const ClosureType &c, const RegionScope &in)
             if (is_written && e.parameters[i].type) {
                 parameters.push_back(convert(*e.parameters[i].type, t, own));
             } else {
-                parameters.push_back(fresh(t));
+                RegionType left_out = fresh(t);
+                if (c.has_wanted)
+                    left_out = callable(t);
+                parameters.push_back(left_out);
                 if (!parameters.back().regions.empty()) {
                     made.binder = 0;
                     made.is_unsure = c.is_unsure;
@@ -430,8 +515,8 @@ ClosureRegions RegionTable::instance(const ClosureRegions &of,
             uint32_t n = 0;
             while (n < bound.size() && bound[n] != region)
                 n++;
-            const bool is_own = (region & bound_region) &&
-                                (!of.binder || is_bound_by(region, of.binder));
+            const bool is_own =
+                (region & bound_region) && is_bound_by(region, of.own_binder);
             if (is_own && n == bound.size()) {
                 bound.push_back(region);
                 own.push_back(fresh(kind));
@@ -564,6 +649,7 @@ CalledTypes RegionTable::called(const RegionType &of)
 void RegionTable::call_as(const RegionType &t, const Path &bound,
                           const RegionScope &in)
 {
+    asked_count++;
     const PathSegment &last = bound.last();
     if (!last.is_parenthesized)
         return;
@@ -790,6 +876,19 @@ RegionType RegionTable::convert(const TypeSyntax &syntax, Type *actual,
     return {.type = actual, .regions = unit.pool.list(made)};
 }
 
+RegionType RegionTable::convert_argument(const Trait &of, uint32_t which,
+                                         const OwnedArray<uint32_t> &lifetimes,
+                                         const TypeSyntax &syntax, Type *actual,
+                                         const RegionScope &in)
+{
+    if (which >= of.generics.count)
+        return convert(syntax, actual, in);
+    OwnedArray<uint32_t> made;
+    next_object = object_of(of.generics, which, lifetimes.data(), in);
+    fill(syntax, actual, in, made);
+    return {.type = actual, .regions = unit.pool.list(made)};
+}
+
 void RegionTable::fill(const TypeSyntax &s, Type *actual, const RegionScope &in,
                        OwnedArray<uint32_t> &out)
 {
@@ -830,9 +929,10 @@ bool RegionTable::filled(const TypeSyntax &s, Type *actual,
             return false;
         const uint32_t region = lifetime(s.lifetime, in);
         out.push_back(region);
-        /* (in a body the one of `&dyn A` is found) */
+        /* (in a body the one of `&dyn A` is found, but for a closure's of any
+           lifetime) */
         next_object = region;
-        if (in.is_body &&
+        if (in.is_body && !(region & bound_region) &&
             (!s.lifetime.name || unit.is_named(s.lifetime.name, "_")))
             next_object = 0;
         fill(*s.element, actual->element, in, out);
@@ -1004,11 +1104,26 @@ bool RegionTable::fill_path(const TypeSyntax &s, Type *actual,
         names.push_back(
             {.name = a.generics.lifetimes[i].name, .region = given[i]});
     of.names = {.items = names.data(), .count = names.size()};
-    if (last.arguments.count != a.generics.count)
+    if (last.arguments.count > a.generics.count)
         return false;
     OwnedArray<RegionType> arguments;
     OwnedArray<Type *> erased;
-    for (uint32_t i = 0; i < last.arguments.count; i++) {
+    for (uint32_t i = 0; i < a.generics.count; i++) {
+        /* type A<'a, T = u8> = ..: given as A<'_> */
+        if (i >= last.arguments.count) {
+            const TypeSyntax *standard = a.generics[i].standard;
+            if (a.generics[i].constant || !standard)
+                return false;
+            of.arguments = {.items = arguments.data(),
+                            .count = arguments.size()};
+            of.in.arguments = {.items = erased.data(), .count = erased.size()};
+            Type *t = program.convert(*standard, of.in);
+            OwnedArray<uint32_t> own;
+            fill(*standard, t, of, own);
+            arguments.push_back({.type = t, .regions = unit.pool.list(own)});
+            erased.push_back(t);
+            continue;
+        }
         if (a.generics[i].constant) {
             arguments.push_back({});
             erased.push_back(types.unknown());
@@ -1102,12 +1217,26 @@ bool RegionTable::fill_function(const TypeSyntax &s, Type *actual,
 }
 
 /* trait A<'a>: 'a: how long a `dyn A<'b>` is there that does not say so */
+/* whether what implements it outlives 'static: `trait A: Any` */
+bool RegionTable::is_endless(const Trait &of, uint32_t nested) const
+{
+    constexpr uint32_t deepest = 20;
+    for (const Lifetime &one : of.outlives)
+        if (unit.is_named(one.name, "static"))
+            return true;
+    if (nested == deepest)
+        return false;
+    for (const Path *super : of.supertraits)
+        if (const Trait *t = unit.trait_of_path(*super))
+            if (is_endless(*t, nested + 1))
+                return true;
+    return false;
+}
+
 uint32_t RegionTable::bound_of_trait(const Trait &of, const TypeSyntax &s,
                                      const RegionScope &in)
 {
     const Name name = of.outlives[0].name;
-    if (unit.is_named(name, "static"))
-        return static_region;
     const List<LifetimeParameter> &all = of.generics.lifetimes;
     for (const Path *bound : s.bounds)
         for (uint32_t i = 0; i < bound->last().lifetimes.count; i++)
@@ -1126,6 +1255,8 @@ bool RegionTable::fill_object(const TypeSyntax &s, Type *actual,
         return false;
     if (!s.outlives.empty())
         out.push_back(lifetime(s.outlives[0], in));
+    else if (actual->trait && is_endless(*actual->trait, 0))
+        out.push_back(static_region);
     else if (actual->trait && !actual->trait->outlives.empty())
         out.push_back(bound_of_trait(*actual->trait, s, in));
     else if (standard)
@@ -1152,6 +1283,7 @@ bool RegionTable::fill_object(const TypeSyntax &s, Type *actual,
     add_binder(principal->binder, binder, names);
     inner.names = {.items = names.data(), .count = names.size()};
     const Trait &t = *actual->trait;
+    const uint32_t first = out.size();
     fill_lifetimes(last, t.generics.lifetimes.count, inner, out);
     /* dyn Fn(A) -> B */
     if (last.is_parenthesized && actual->arguments.count == 2 &&
@@ -1170,6 +1302,8 @@ bool RegionTable::fill_object(const TypeSyntax &s, Type *actual,
         const TypeSyntax *found = nullptr;
         if (i < t.generics.count && i < last.arguments.count)
             found = last.arguments[i];
+        if (found)
+            next_object = object_of(t.generics, i, out.data() + first, inner);
         for (const TypeBinding &b : last.bindings)
             if (i >= t.generics.count &&
                 all[i - t.generics.count].name == b.name)
@@ -1681,7 +1815,7 @@ RegionSignature RegionTable::signature(Type *definition, bool is_own,
         in.self = fresh(in.in.self);
     if (!is_own && f.trait && body)
         bind_trait(f, in);
-    if (f.trait && in.self.type)
+    if (is_own && f.trait && in.self.type)
         outlive_trait(in.self, *f.trait, in, 0);
     const SignatureTypes types_of = program.signature_of(definition);
     OwnedArray<uint32_t> given;
@@ -1845,6 +1979,9 @@ void RegionTable::require_bounds(const RegionSignature &of, Location at)
         bounds(f.impl->generics, in);
     if (f.trait) {
         bounds(f.trait->generics, in);
+        /* (not before the arguments have said which binders are in Self) */
+        if (in.self.type)
+            outlive_trait(in.self, *f.trait, in, 0);
         prove_self(*f.trait, in);
     }
     bounds(f.generics, in);
@@ -1878,7 +2015,7 @@ RegionType RegionTable::output_of(const Function &f, const RegionScope &in)
 
 /* reference.items.generics.lifetime and rustc's early and late bound ones: 'a
    is a call's own unless a bound names it */
-static bool is_late(const Function &f, const LifetimeParameter &p)
+bool is_late(const Function &f, const LifetimeParameter &p)
 {
     if (!p.bounds.empty())
         return false;
@@ -2229,6 +2366,7 @@ void RegionTable::outlive_trait(const RegionType &t, const Trait &of,
 void RegionTable::prove(const RegionType &t, const Trait &of, const Path &bound,
                         const RegionScope &in)
 {
+    asked_count++;
     const Trait *const around = proved;
     prove_bound(t, of, bound, in);
     proved = around;
@@ -2578,8 +2716,9 @@ RegionTrait RegionTable::trait_as(const RegionType &t, const PathSegment &s,
     OwnedArray<RegionType> arguments;
     for (uint32_t i = 0; i + 1 < wanted.arguments.count; i++) {
         if (i < s.arguments.count && !s.is_parenthesized)
-            arguments.push_back(
-                convert(*s.arguments[i], wanted.arguments[i + 1], in));
+            arguments.push_back(convert_argument(*wanted.trait, i, lifetimes,
+                                                 *s.arguments[i],
+                                                 wanted.arguments[i + 1], in));
         else
             arguments.push_back(argument_left_out(
                 t, *wanted.trait, wanted.arguments[i + 1], arguments));
@@ -2602,8 +2741,9 @@ void RegionTable::prove_impl(const RegionType &t, const RegionTrait &asked,
     OwnedArray<RegionType> all;
     for (uint32_t n = 0; n < asked.arguments.count; n++) {
         if (n < header.arguments.count)
-            all.push_back(
-                convert(*header.arguments[n], asked.arguments[n].type, in));
+            all.push_back(convert_argument(*asked.of, n, lifetimes,
+                                           *header.arguments[n],
+                                           asked.arguments[n].type, in));
         else
             all.push_back(
                 argument_left_out(t, *asked.of, asked.arguments[n].type, all));
@@ -2656,6 +2796,7 @@ void RegionTable::outlive_bound(const RegionType &t, const Path &bound,
                                 const RegionScope &in, uint32_t nested)
 {
     constexpr uint32_t deepest = 8;
+    asked_count += static_cast<uint32_t>(!is_known);
     const Trait *of = unit.trait_of_path(bound);
     if (!of || nested > deepest)
         return;
@@ -2716,11 +2857,31 @@ void RegionTable::know_trait(const RegionType &of, RegionScope &in)
 
 void RegionTable::formed(const RegionType &of, uint32_t nested)
 {
-    constexpr uint32_t deepest = 5, most = 1000;
-    if (!of.type || of.regions.empty() || nested > deepest ||
-        formed_count++ > most)
+    constexpr uint32_t deepest_asked = 5, deepest_known = 10, most = 1000;
+    uint32_t deepest = deepest_asked;
+    if (is_known)
+        deepest = deepest_known;
+    if (!of.type || of.regions.empty())
         return;
+    if (nested > deepest || formed_count > most) {
+        formed_cut++;
+        return;
+    }
     Type *t = TypeTable::known(of.type);
+    uint8_t &quietly = t->formed_quietly[static_cast<size_t>(is_known)];
+    if (quietly <= nested)
+        return;
+    formed_count++;
+    const uint32_t asked = asked_count, cut = formed_cut;
+    formed_parts(of, t, nested);
+    /* (while implied_by() looks, a type's answer is not whole) */
+    if (asked == asked_count && cut == formed_cut && !t->has_unknown &&
+        !program.is_finding_implied())
+        quietly = static_cast<uint8_t>(nested);
+}
+
+void RegionTable::formed_parts(const RegionType &of, Type *t, uint32_t nested)
+{
     if (t->is(Type::Kind::Reference)) {
         const RegionType to = target(of, TypeTable::known(t->element));
         const Cause why = called_for;
@@ -2754,6 +2915,7 @@ void RegionTable::formed(const RegionType &of, uint32_t nested)
             know_trait(of, in);
         else if (!fields_around)
             outlive_trait(of, *t->trait, in, 0);
+        asked_count++;
         for (uint32_t i = 0; i < t->arguments.count; i++)
             formed(argument(of, i), nested + 1);
     } else if (t->is(Type::Kind::Adt)) {
@@ -2778,6 +2940,16 @@ void RegionTable::formed_adt(const RegionType &of, uint32_t nested)
     bounds(all, in);
     for (uint32_t i = 0; i < t->arguments.count; i++)
         formed(argument(of, i), nested + 1);
+    for (const ImpliedOutlives &one : program.implied_by(*t->adt)) {
+        const uint32_t shorter = of.regions[one.shorter];
+        if (one.longer < all.lifetimes.count)
+            require(of.regions[one.longer], shorter, called_at);
+        else
+            require(argument(of, one.longer - all.lifetimes.count), shorter,
+                    called_at);
+    }
+    if (!t->adt->implies_more)
+        return;
     fields_around++;
     for (const Variant &v : t->adt->variants)
         for (uint32_t i = 0; i < v.fields.count; i++)
@@ -2792,6 +2964,7 @@ void RegionTable::formed_adt(const RegionType &of, uint32_t nested)
 /* of the function's own signature: it is so; else it has to be */
 void RegionTable::require(uint32_t longer, uint32_t shorter, Location at)
 {
+    asked_count++;
     if (((longer | shorter) & bound_region) || !longer || !shorter)
         return;
     if (is_known)
@@ -2803,6 +2976,7 @@ void RegionTable::require(uint32_t longer, uint32_t shorter, Location at)
 void RegionTable::outlives(uint32_t longer, uint32_t shorter, Location at,
                            Cause cause)
 {
+    asked_count++;
     if (longer == shorter || !longer || !shorter ||
         ((longer | shorter) & bound_region) || longer == static_region)
         return;
@@ -2906,6 +3080,27 @@ void RegionTable::relate_opaque(const RegionType &from, const RegionType &to,
     }
 }
 
+/* t is a reference to a struct whose last argument is a `dyn A + 'a`, which only
+   its last field has: which of t's regions 'a is.  else 0 */
+uint32_t RegionTable::region_of_tail(const Type &t)
+{
+    if (!t.is(Type::Kind::Reference))
+        return 0;
+    const Type &of = *TypeTable::known(t.element);
+    if (!of.is(Type::Kind::Adt) || of.adt->is_enum || of.adt->is_union ||
+        of.arguments.empty())
+        return 0;
+    const uint32_t last = of.arguments.count - 1;
+    if (!TypeTable::known(of.arguments[last])->is(Type::Kind::Object) ||
+        of.adt->variants[0].fields.empty() || !program.only_in_tail(of, last) ||
+        !program.unsized_tail(TypeTable::known(t.element)))
+        return 0;
+    uint32_t which = 1 + of.adt->generics.lifetimes.count;
+    for (uint32_t i = 0; i < last; i++)
+        which += count_of(of.arguments[i]);
+    return which;
+}
+
 void RegionTable::relate(const RegionType &from, const RegionType &to,
                          Location at, Cause cause)
 {
@@ -2917,12 +3112,30 @@ void RegionTable::relate(const RegionType &from, const RegionType &to,
         relate_opaque(from, to, at, cause);
         return;
     }
-    /* (a `&mut (dyn A + 'a)` becomes one of `dyn A + 'b`: a coercion) */
+    /* (a `&mut (dyn A + 'a)` becomes one of `dyn A + 'b`: a coercion; and so
+       does a `*mut`) */
+    if (t->is(Type::Kind::Pointer) && t->is_mutable &&
+        TypeTable::known(t->element)->is(Type::Kind::Object)) {
+        relate(t->element, from.regions.items, to.regions.items,
+               variance::Covariant, at, cause);
+        return;
+    }
     if (t->is(Type::Kind::Reference) && t->is_mutable &&
         TypeTable::known(t->element)->is(Type::Kind::Object)) {
         outlives(from.regions[0], to.regions[0], at, cause);
         relate(t->element, from.regions.items + 1, to.regions.items + 1,
                variance::Covariant, at, cause);
+        return;
+    }
+    if (const uint32_t which = region_of_tail(*t)) {
+        /* (... and so does a `&A<dyn B + 'a>`, of a struct that ends in it) */
+        OwnedArray<uint32_t> own;
+        for (const uint32_t region : from.regions)
+            own.push_back(region);
+        own[which] = to.regions[which];
+        outlives(from.regions[which], to.regions[which], at, cause);
+        relate(to.type, own.data(), to.regions.items, variance::Covariant, at,
+               cause);
         return;
     }
     relate(to.type, from.regions.items, to.regions.items, variance::Covariant,

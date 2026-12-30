@@ -6,6 +6,8 @@ module;
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
+#include <string_view>
 
 module rust;
 
@@ -90,6 +92,15 @@ void Checker::join(Join &j, Expression *e, Type *expected)
     if (j.type && j.type->is(Type::Kind::Pointer) && j.type->is_mutable &&
         later->is(Type::Kind::Pointer) && !later->is_mutable)
         j.type = types.pointer(j.type->element, false);
+    /* (a &T, then a *const T) */
+    if (j.type && j.type->is(Type::Kind::Reference) &&
+        later->is(Type::Kind::Pointer) && !j.references.empty()) {
+        for (Expression *reference : j.references)
+            if (!coerce(reference, e->type))
+                mismatch(reference->at, e->type, reference->type);
+        j.type = TypeTable::known(e->type);
+        j.references.clear();
+    }
     if (TypeTable::known(e->type)->is(Type::Kind::Never))
         j.endless.push_back(e);
     else if (!j.type)
@@ -200,18 +211,22 @@ void Checker::check_statement(Statement &s)
     }
     const bool diverges =
         TypeTable::known(s.value->type)->is(Type::Kind::Never);
-    if (diverges && fits_any(*s.pattern)) {
+    if (diverges && !s.annotation) {
+        /* what else is said of the variable, and of `let (a, b) = return;`
+           the pattern */
+        t = types.unknown();
+        adjust(s.value, Adjustment::Diverges, t);
+    } else if (diverges && fits_any(*s.pattern)) {
         /* `let _: _ = return;`: nothing else says of what type */
         if (TypeTable::known(t)->is(Type::Kind::Unknown))
             static_cast<void>(types.unify(t, types.never));
-    } else if (diverges && !s.annotation) {
-        /* `let (a, b) = return;`: the pattern says */
-        t = types.unknown();
-        adjust(s.value, Adjustment::Diverges, t);
     }
     if (s.otherwise) {
         bool before = ended;
         Type *other = check_block(s.otherwise, nullptr, false);
+        /* (`Err(1)?` gives whatever is asked for) */
+        if (TypeTable::known(other)->is(Type::Kind::Unknown))
+            static_cast<void>(types.unify(other, types.never));
         if (!TypeTable::known(other)->is(Type::Kind::Never))
             unit.error(s.otherwise->at, "E0308",
                        "`else` clause of `let...else` does not diverge");
@@ -276,7 +291,7 @@ void Checker::check_condition(Expression *e)
 Type *Checker::said_by_branches(Expression *e, Type *wanted, Join &j)
 {
     if (!j.type)
-        return wanted;
+        return types.never;
     Type *made = joined(j);
     if (!types.unify(wanted, made))
         mismatch(e->at, wanted, made);
@@ -287,6 +302,21 @@ static bool is_unsaid(Type *t)
 {
     t = TypeTable::known(t);
     return t->is(Type::Kind::Unknown) && t->unknown == Type::Unknown::Any;
+}
+
+/* what an assert!() became */
+static bool is_of_assertion(const Unit &unit, Location at)
+{
+    if (!at.expansion)
+        return false;
+    const MacroRules *of = unit.expansions[at.expansion].macro;
+    if (!of || !of->name)
+        return false;
+    std::string_view name(unit.text_of(of->name),
+                          static_cast<size_t>(unit.length_of(of->name)));
+    if (name.starts_with("debug_"))
+        name.remove_prefix(strlen("debug_"));
+    return name == "assert" || name == "assert_eq" || name == "assert_ne";
 }
 
 /* an `if` that has no `else`, whose value would be ().  wanted: what is asked
@@ -304,7 +334,11 @@ Type *Checker::check_without_else(Location at, Expression *value, Type *wanted)
     }
     if (is_unit)
         return types.unit_type;
-    if (unit.failures() == failures)
+    if (unit.failures() != failures)
+        return types.unknown();
+    if (is_of_assertion(unit, at))
+        unit.error(at, "E0308", "mismatched types: an assertion is no value");
+    else
         unit.error(at, "E0317", "`if` may be missing an `else` clause");
     return types.unknown();
 }
@@ -329,14 +363,18 @@ Type *Checker::check_if(Expression *e, Type *expected, bool demanded)
     j.is_demanded = demanded && !says_type;
     if (j.is_demanded)
         j.type = expected;
+    Choice choice{.condition = e->left, .then = expressions.size()};
     join(j, e->third, expected);
+    choice.otherwise = expressions.size();
     scope.resize(outer);
     bool first_ends = ended;
     ended = before;
     join(j, e->right, expected);
+    choice.end = expressions.size();
+    choices.push_back(choice);
     bool ends = first_ends && ended;
     ended = before || ends;
-    if (demanded && ends)
+    if (demanded && ends && !says_type)
         return expected;
     if (says_type)
         return said_by_branches(e, expected, j);
@@ -357,11 +395,29 @@ Type *Checker::check_match(Expression *e, Type *expected, bool demanded)
         j.type = expected;
     const bool lacks_else =
         e->is_if && e->arms[1].body->kind == Expression::Kind::Tuple;
+    /* (every arm's pattern may say what is matched, which the guards and the
+       values ask) */
+    const size_t outer = scope.size();
+    OwnedArray<Local *> named;
+    OwnedArray<size_t> ends_at;
+    pattern_scope = outer;
     for (Arm &arm : e->arms) {
-        size_t outer = scope.size();
         ended = before;
-        pattern_scope = outer;
         check_matched(e->left, arm.pattern, matched);
+        for (size_t i = outer; i < scope.size(); i++)
+            named.push_back(scope[i]);
+        ends_at.push_back(named.size());
+        scope.resize(outer);
+        if (lacks_else)
+            break;
+    }
+    size_t next = 0;
+    for (uint32_t n = 0; n < e->arms.count; n++) {
+        Arm &arm = e->arms[n];
+        ended = before;
+        for (; next < ends_at[n]; next++)
+            scope.push_back(named[next]);
+        pattern_scope = outer;
         if (arm.guard)
             check_condition(arm.guard);
         ended = before;
@@ -465,15 +521,18 @@ Type *Checker::for_element(Expression *e)
         }
     }
     e->source = LoopSource::Iterator;
-    if (program.into_iterator_trait && !t->is(Type::Kind::Unknown) &&
-        !program.satisfies(t, *program.iterator_trait) &&
-        program.satisfies(t, *program.into_iterator_trait)) {
+    /* (`let mut last = None;` before the loops says it later) */
+    const bool is_open = program.into_iterator_trait && t->is_open();
+    if (is_open || (program.into_iterator_trait &&
+                    !program.satisfies(t, *program.iterator_trait) &&
+                    program.satisfies(t, *program.into_iterator_trait))) {
         e->helpers[0] =
             instance(program.method_of(*program.into_iterator_trait, 0, t));
         t = settled(program.signature_of(e->helpers[0]).result);
     }
     const Trait &iterator = *program.iterator_trait;
-    if (t->is(Type::Kind::Unknown) || !program.satisfies(t, iterator)) {
+    if (!is_open &&
+        (t->is(Type::Kind::Unknown) || !program.satisfies(t, iterator))) {
         Spelled spelled(types, t);
         unit.error(over->at, "E0277", "`%s` is not an iterator",
                    spelled.c_str());

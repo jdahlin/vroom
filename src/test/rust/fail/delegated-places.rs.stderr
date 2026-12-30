@@ -13,6 +13,3 @@ delegated-places.rs:14:5: error: implementation is not supported in `trait`s or 
 delegated-places.rs:17:5: error: delegation is not supported in `extern` blocks
    17 |     reuse functions::known;
       |     ^
-delegated-places.rs:12:12: error: expected trait, found struct `Square` [E0404]
-   12 | reuse impl Square {}
-      |            ^

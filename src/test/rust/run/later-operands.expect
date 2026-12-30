@@ -1,0 +1,8 @@
+vtest-expect exit=0
+Some(7)
+8
+borrowed 8
+3
+was set
+the size
+3

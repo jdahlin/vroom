@@ -86,7 +86,7 @@ void Discarded::drop(const Expression &e, Location at)
     /* (one that is not known to have none counts) */
     Type *t = known(e.type);
     if ((t->is(Type::Kind::Parameter) && !program.is_copy(t)) ||
-        program.needs_drop(program.types.erase(t)))
+        program.is_dropped(t))
         unit.lint(Lint::LetUnderscoreDrop, at,
                   "non-binding let on a type that has a destructor");
 }

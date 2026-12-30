@@ -193,6 +193,12 @@ bool Program::is_constant_impl(const TraitRef &wanted, Constness in,
                                Unmet &missing)
 {
     const Type *t = TypeTable::known(wanted.self());
+    /* (a tuple's is const if its parts' are; an array's is none) */
+    if (wanted.trait == clone_trait && t->is(Type::Kind::Tuple))
+        return is_derived_constant(wanted, in, missing);
+    if (wanted.trait == clone_trait &&
+        (t->is(Type::Kind::Function) || t->is(Type::Kind::Definition)))
+        return true;
     bool is_derived = false;
     if (t->is(Type::Kind::Adt))
         for (const Derived &one : t->adt->derived)
@@ -364,6 +370,10 @@ void Checker::check_constant_comparison(const Expression &e)
 void Checker::check_constant_use(const Expression &e)
 {
     using Kind = Expression::Kind;
+    if (e.callee && e.callee->function && e.callee->function->is_compile_time &&
+        e.called_from != Constness::Always)
+        unit.error(e.at, nullptr,
+                   "comptime functions can only be called at compile time");
     if (e.called_from == Constness::Never || environment.module->in_core)
         return;
     for (const DereferenceStep &step : e.steps)

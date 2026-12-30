@@ -1515,6 +1515,45 @@ int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                                                   .vex = 1,
                                                   .vl = source == 32});
         }
+        /* moves past the cache: from memory, to memory */
+        struct Move {
+            const char *n;
+            bool is_load, has_prefix;
+            uint8_t op;
+        };
+        static constexpr auto past_cache = std::to_array<Move>({
+            {.n = "vmovntdqa", .is_load = true, .has_prefix = true, .op = 0x2a},
+            {.n = "vmovntdq", .is_load = false, .has_prefix = true, .op = 0xe7},
+            {.n = "vmovntps",
+             .is_load = false,
+             .has_prefix = false,
+             .op = 0x2b},
+            {.n = "vmovntpd", .is_load = false, .has_prefix = true, .op = 0x2b},
+        });
+        for (auto entry : past_cache) {
+            if (nops != 2 || strcmp(mn, entry.n))
+                continue;
+            as::XOp *r = &o[entry.is_load], *m = &o[!entry.is_load];
+            if (m->kind == as::XkExpr)
+                m->kind = as::XkMem;
+            if (!x64_is_vector(r) || m->kind != as::XkMem)
+                return as::x64_operands_refused(a);
+            const std::array<uint8_t, 3> long_map = {0x0f, 0x38, entry.op};
+            const std::array<uint8_t, 2> short_map = {0x0f, entry.op};
+            const uint8_t *op = short_map.data();
+            int count = 2;
+            if (entry.is_load) {
+                op = long_map.data();
+                count = 3;
+            }
+            return as::x64_emit_form(a, {.opsz16 = entry.has_prefix,
+                                         .op = op,
+                                         .nop = count,
+                                         .reg = r->reg,
+                                         .rm = m,
+                                         .vex = 1,
+                                         .vl = r->size == 32});
+        }
         /* moves: vmovdqa/vmovdqu/vmovaps/vmovups (load 6f/28/10, store 7f/29/11), vmovd/vmovq */
         if (nops == 2 && (!strcmp(mn, "vmovdqa") || !strcmp(mn, "vmovdqu") ||
                           !strcmp(mn, "vmovaps") || !strcmp(mn, "vmovups") ||
@@ -2799,6 +2838,27 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .prefix = 1,
      .w = 1,
      .tuple = 64},
+    {.name = "vmovntdq",
+     .form = as::VectorStore,
+     .map = 1,
+     .opcode = 0xe7,
+     .prefix = 1,
+     .w = 0,
+     .tuple = 64},
+    {.name = "vmovntps",
+     .form = as::VectorStore,
+     .map = 1,
+     .opcode = 0x2b,
+     .prefix = 0,
+     .w = 0,
+     .tuple = 64},
+    {.name = "vmovntpd",
+     .form = as::VectorStore,
+     .map = 1,
+     .opcode = 0x2b,
+     .prefix = 1,
+     .w = 1,
+     .tuple = 64},
     {.name = "vmovups",
      .form = as::VectorStore,
      .map = 1,
@@ -3041,6 +3101,13 @@ static const auto x64_evex_instructions = std::to_array<const struct X64Evex>({
      .opcode = 0x6f,
      .prefix = 1,
      .w = 1,
+     .tuple = 64},
+    {.name = "vmovntdqa",
+     .form = as::Load,
+     .map = 2,
+     .opcode = 0x2a,
+     .prefix = 1,
+     .w = 0,
      .tuple = 64},
     {.name = "vmovups",
      .form = as::Load,

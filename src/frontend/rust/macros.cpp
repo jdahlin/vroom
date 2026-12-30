@@ -76,8 +76,17 @@ Name word_of(Unit &unit, const Token &token)
     return {};
 }
 
+/* a name, or a keyword, which some are from an edition on only */
+static bool is_word(const Token &t)
+{
+    return t.kind == TokenKind::Identifier ||
+           (t.kind >= TokenKind::As && is_keyword(t.name));
+}
+
 bool same_token(const Unit &unit, const Token &a, const Token &b)
 {
+    if (is_word(a) && is_word(b))
+        return a.name == b.name && a.is_raw == b.is_raw;
     if (a.kind != b.kind || a.name != b.name || a.is_raw != b.is_raw)
         return false;
     switch (a.kind) {
@@ -216,11 +225,12 @@ Location Transcriber::written(Location at)
 
 void Transcriber::append(const Token &t)
 {
-    /* (one macro can double what it is given at each of its 128 levels) */
-    constexpr uint32_t most_tokens = 1U << 22;
+    /* (one macro can double what it is given at each of its 128 levels: what
+       one call becomes has a limit far below that of all a large crate's) */
+    constexpr uint32_t most_tokens = 1U << 26, most_of_call = 1U << 20;
     if (failed)
         return;
-    if (++unit.tokens_expanded > most_tokens) {
+    if (++unit.tokens_expanded > most_tokens || out.size() >= most_of_call) {
         unit.unsupported(call, "a crate whose macros write this much");
         failed = true;
         return;
@@ -272,8 +282,7 @@ void Transcriber::enter_round(const MacroNode &n, uint32_t number,
     if (names_variable(n) && values[n.variable].repeats)
         inside[n.variable] = values[n.variable].each[number];
     for (const MacroNode &part : n.parts)
-        if (n.kind == MacroNode::Kind::Joined)
-            enter_round(part, number, values, inside);
+        enter_round(part, number, values, inside);
 }
 
 void Transcriber::repeat(const MacroNode &start, uint32_t from,
@@ -284,9 +293,8 @@ void Transcriber::repeat(const MacroNode &start, uint32_t from,
     OwnedArray<const MacroNode *> named;
     for (uint32_t i = from + 1; i < start.other; i++) {
         named.push_back(&rule.body[i]);
-        if (rule.body[i].kind == MacroNode::Kind::Joined)
-            for (const MacroNode &part : rule.body[i].parts)
-                named.push_back(&part);
+        for (const MacroNode &part : rule.body[i].parts)
+            named.push_back(&part);
     }
     for (const MacroNode *n : named) {
         if (failed || !names_variable(*n) || !values[n->variable].repeats)
@@ -334,15 +342,15 @@ void Transcriber::number(const MacroNode &n, uint32_t value)
     Token t = n.token;
     t.kind = TokenKind::Integer;
     t.name = {};
-    t.value = value;
+    t.literal = unit.pool.made(Literal{.value = value});
     t.at = written(n.at);
     append(t);
 }
 
-/* ${concat(a, $b, "c")} */
+/* ${concat(a, $b, "c")}: an identifier; ${concat_str(...)}: a string */
 void Transcriber::join(const MacroNode &n, List<Match> values)
 {
-    OwnedArray<char> joined;
+    OwnedArray<uint8_t> joined;
     for (const MacroNode &part : n.parts) {
         List<Token> tokens = unit.pool.list(&part.token, 1);
         if (part.kind == MacroNode::Kind::Variable)
@@ -358,14 +366,19 @@ void Transcriber::join(const MacroNode &n, List<Match> values)
                 text = {unit.text_of(word),
                         static_cast<size_t>(unit.length_of(word))};
             for (const char c : text)
-                joined.push_back(c);
+                joined.push_back(static_cast<uint8_t>(c));
         }
     }
     Token t = n.token;
-    t.kind = TokenKind::Identifier;
     /* (a name is not copied) */
-    const List<char> kept = unit.pool.list(joined);
-    t.name = unit.intern(kept.items, kept.count);
+    t.literal = unit.pool.made(Literal{.text = unit.pool.list(joined)});
+    t.kind = TokenKind::String;
+    if (n.kind == MacroNode::Kind::Joined) {
+        const std::string_view name = Unit::string_of(t);
+        t.kind = TokenKind::Identifier;
+        t.name = unit.intern(name);
+        t.literal = &no_literal;
+    }
     t.at = written(n.at);
     append(t);
 }
@@ -399,7 +412,8 @@ void Transcriber::write(uint32_t from, uint32_t to, List<Match> values)
             number(n, value);
         } else if (n.kind == MacroNode::Kind::TimesCount) {
             number(n, times_of(values[n.variable], n.level));
-        } else if (n.kind == MacroNode::Kind::Joined) {
+        } else if (n.kind == MacroNode::Kind::Joined ||
+                   n.kind == MacroNode::Kind::JoinedText) {
             join(n, values);
         } else if (values[n.variable].repeats) {
             unit.error(written(n.at), nullptr,
@@ -408,8 +422,24 @@ void Transcriber::write(uint32_t from, uint32_t to, List<Match> values)
                        unit.text_of(n.token.name));
             failed = true;
         } else {
-            for (const Token &t : values[n.variable].tokens)
+            List<Token> matched = values[n.variable].tokens;
+            /* (a `vis` that is empty: seen by the next macro's `vis`, where
+               nothing else says that one is there) */
+            if (matched.count == 2 && matched[1].kind == TokenKind::CloseGroup)
+                matched = {};
+            for (const Token &t : matched)
                 append(t);
+            if (matched.empty() && i + 1 < to &&
+                rule.body[i + 1].kind == MacroNode::Kind::Token &&
+                closes(rule.body[i + 1].token.kind)) {
+                Token t = n.token;
+                t.at = written(n.at);
+                t.fragment = Fragment::Visibility;
+                t.kind = TokenKind::OpenGroup;
+                append(t);
+                t.kind = TokenKind::CloseGroup;
+                append(t);
+            }
         }
     }
 }
@@ -441,6 +471,8 @@ class MacroSearch
     {
     }
     const MacroRules *in_module(const Module *m, Name name);
+    const MacroRules *built_in(const Module *m, Name name) const;
+    const MacroRules *of_path(const Path &path, const MacroRules *textual);
     void givers(const Module *m, Name name, OwnedArray<MacroGiver> &out);
     /* ... of those that other crates see */
     const MacroRules *exported(const Module *crate, Name name);
@@ -464,8 +496,21 @@ class MacroSearch
     }
 
     const Unit &unit;
+    /* the module whose `use a::*` is followed: it gives what is visible there */
+    const Module *seen_from = nullptr;
+    bool is_seen(const Import &i) const
+    {
+        return !seen_from || sees(seen_from, i.visibility);
+    }
     uint32_t steps = 0, depth = 0;
     OwnedArray<const Import *> followed;
+    /* what submodule() looks for among a module's `use`s now.  The way to one
+       of them may ask it again, of as many as there are each time */
+    struct Asked {
+        const Module *in = nullptr;
+        Name name;
+    };
+    OwnedArray<Asked> asked;
 };
 
 const MacroRules *MacroSearch::in_module(const Module *m, Name name)
@@ -478,7 +523,18 @@ const MacroRules *MacroSearch::in_module(const Module *m, Name name)
                 i->is_used = i->is_used || (!i->all && i->name == name);
             return d->macro;
         }
-    return imported(m, name, false);
+    if (const MacroRules *found = imported(m, name, false))
+        return found;
+    return built_in(m, name);
+}
+
+const MacroRules *MacroSearch::built_in(const Module *m, Name name) const
+{
+    if (m == unit.core || m == unit.standard)
+        for (const MacroRules &made : unit.built_in_macros)
+            if (made.name == name)
+                return &made;
+    return nullptr;
 }
 
 void MacroSearch::givers(const Module *m, Name name,
@@ -516,7 +572,9 @@ const MacroRules *MacroSearch::exported(const Module *crate, Name name)
         if (is_public)
             return d->macro;
     }
-    return imported(crate, name, true);
+    if (const MacroRules *found = imported(crate, name, true))
+        return found;
+    return built_in(crate, name);
 }
 
 /* what the `use`s of m give the name */
@@ -530,10 +588,10 @@ const MacroRules *MacroSearch::imported(const Module *m, Name name,
     const MacroRules *found = nullptr;
     /* (one that is named hides those of a `*`, and is found sooner) */
     for (const Import *i = m->first_import; i && !found; i = i->next_in_module)
-        if (!i->all && i->name == name && !gives_up())
+        if (!i->all && i->name == name && is_seen(*i) && !gives_up())
             found = imported_by(*i, name, only_public);
     for (const Import *i = m->first_import; i && !found; i = i->next_in_module)
-        if (i->all && !gives_up())
+        if (i->all && is_seen(*i) && !gives_up())
             found = imported_by(*i, name, only_public);
     depth--;
     return found;
@@ -558,10 +616,20 @@ const MacroRules *MacroSearch::imported_by(const Import &i, Name name,
         name = i.path->last().name;
     /* (`pub use a::*` does not give what a has for its crate only) */
     const MacroRules *found = nullptr;
+    /* (nor what is private there) */
+    const Module *outer = seen_from;
+    seen_from = nullptr;
+    if (i.all)
+        seen_from = i.in;
     if (only_public)
         found = exported(of, name);
     else
         found = in_module(of, name);
+    seen_from = outer;
+    /* (use env as get;) */
+    if (!found && !i.all && i.path->segments.count == 1 && !i.path->is_global &&
+        !i.in->in_core && unit.core)
+        found = in_module(unit.core, name);
     if (found && marks)
         i.is_used = true;
     return found;
@@ -585,19 +653,28 @@ const Module *MacroSearch::submodule(const Module *m, Name name)
     constexpr uint32_t deepest = 50;
     if (depth >= deepest)
         return nullptr;
+    for (const Asked &open : asked)
+        if (open.in == m && open.name == name)
+            return nullptr;
+    asked.push_back({.in = m, .name = name});
     depth++;
     const Module *found = nullptr;
     for (const Import *i = m->first_import; i; i = i->next_in_module)
-        if (!found && !i->all && i->name == name && !gives_up())
+        if (!found && !i->all && i->name == name && is_seen(*i) && !gives_up())
             found = found_by(*i, module_of(*i, i->path->segments.count));
     for (const Import *i = m->first_import; i; i = i->next_in_module) {
-        if (found || !i->all || gives_up())
+        if (found || !i->all || !is_seen(*i) || gives_up())
             continue;
         const Module *of = module_of(*i, i->path->segments.count);
-        if (of && of != m)
-            found = found_by(*i, submodule(of, name));
+        if (!of || of == m)
+            continue;
+        const Module *outer = seen_from;
+        seen_from = i->in;
+        found = found_by(*i, submodule(of, name));
+        seen_from = outer;
     }
     depth--;
+    asked.pop_back();
     return found;
 }
 
@@ -609,7 +686,11 @@ const Module *MacroSearch::module_of(const Import &i, uint32_t segments)
         if (open == &i)
             return nullptr;
     followed.push_back(&i);
+    /* (its path is looked up where it is written) */
+    const Module *outer = seen_from;
+    seen_from = nullptr;
     const Module *found = module(*i.path, segments);
+    seen_from = outer;
     followed.pop_back();
     return found;
 }
@@ -626,10 +707,12 @@ const Module *MacroSearch::module(const Path &path, uint32_t segments)
     if (path.of || !segments)
         return nullptr;
     const Name first = path.segments[0].name;
+    const Module *const asking = path.scope->root();
     const Module *m = nullptr;
     uint32_t next = 1;
     if (path.is_crate) {
-        m = submodule(unit.externs_of(path.scope), first);
+        if (const Definitions *d = unit.extern_named(path.scope, first))
+            m = d->submodule;
     } else if (path.is_global) {
         /* (as Unit::resolve) */
         if (path.scope->edition == 2015)
@@ -657,6 +740,10 @@ const Module *MacroSearch::module(const Path &path, uint32_t segments)
         const Module *outer = m;
         if (!unit.is_named(name, "super")) {
             m = submodule(m, name);
+            /* (`use l::a`, where l has a macro a and a module for itself) */
+            if (m && m->parent == outer && outer->root() != asking &&
+                !outer->in_core && !m->visibility.is_public())
+                m = nullptr;
             /* ($crate::core: what an `extern crate` would name) */
             if (!m && outer == outer->root() && !outer->in_core)
                 m = crate_named(outer, name);
@@ -668,37 +755,34 @@ const Module *MacroSearch::module(const Path &path, uint32_t segments)
     return m;
 }
 
-} // namespace
-
-bool transcribe(Unit &unit, const MacroRules &macro, const MacroRule &rule,
-                const MatchEvent *last, Location call, OwnedArray<Token> &out)
-{
-    return Transcriber(unit, macro, rule, call, out).run(last);
-}
-
-const MacroRules *find_macro(const Unit &unit, const Path &path,
-                             const MacroRules *textual)
+const MacroRules *MacroSearch::of_path(const Path &path,
+                                       const MacroRules *textual)
 {
     if (path.of)
         return nullptr;
-    MacroSearch search(unit);
-    search.marks = !path.scope->in_core;
+    marks = !path.scope->in_core;
     const Name name = path.last().name;
     if (path.segments.count > 1 || path.is_global) {
-        const Module *m = search.module(path, path.segments.count - 1);
+        const Module *m = module(path, path.segments.count - 1);
         if (path.segments.count == 1 && path.scope->edition == 2015)
             m = path.scope->root();
         if (!m)
             return nullptr;
         if (m->root() != path.scope->root() && !m->in_core)
-            return search.exported(m, name);
-        return search.in_module(m, name);
+            return exported(m, name);
+        return in_module(m, name);
     }
     /* (`macro` items' own names, and a procedural macro's, are looked up where
        they are written) */
     const uint32_t in = unit.site(path.segments[0].at.expansion);
     const bool is_opaque = in && unit.expansions[in].is_opaque;
     const bool is_of_program = is_opaque && unit.expansions[in].macro->program;
+    const uint32_t writer = path.segments[0].at.expansion;
+    if (writer && unit.expansions[writer].macro->has_local_inner) {
+        const Module *crate = unit.expansions[writer].macro->scope->root();
+        if (const MacroRules *found = in_module(crate, name))
+            return found;
+    }
     for (const MacroRules *m = textual; m; m = m->before) {
         const bool is_seen =
             !is_of_program ||
@@ -708,7 +792,7 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
             return m;
     }
     for (const Module *m = path.scope; m && !is_of_program; m = m->parent) {
-        if (const MacroRules *found = search.in_module(m, name))
+        if (const MacroRules *found = in_module(m, name))
             return found;
         if (!m->is_block)
             break;
@@ -716,7 +800,7 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
     if (is_opaque)
         for (const Module *m = unit.expansions[in].macro->scope; m;
              m = m->parent) {
-            if (const MacroRules *found = search.in_module(m, name))
+            if (const MacroRules *found = in_module(m, name))
                 return found;
             if (!m->is_block)
                 break;
@@ -727,7 +811,7 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
         for (const Name wanted : c->names)
             is_named = is_named || wanted == name;
         if (is_named)
-            if (const MacroRules *found = search.exported(c->crate, name))
+            if (const MacroRules *found = exported(c->crate, name))
                 return found;
     }
     /* (std has a println! of its own, once its files are read) */
@@ -737,9 +821,54 @@ const MacroRules *find_macro(const Unit &unit, const Path &path,
         libraries = {unit.core, unit.alloc, unit.standard};
     for (const Module *m : libraries)
         if (m)
-            if (const MacroRules *found = search.in_module(m, name))
+            if (const MacroRules *found = in_module(m, name))
                 return found;
     return nullptr;
+}
+
+} // namespace
+
+const MacroRules *find_macro(const Unit &unit, const Path &path,
+                             const MacroRules *textual)
+{
+    const MacroRules *found = MacroSearch(unit).of_path(path, textual);
+    if (found && found->is_built_in)
+        return nullptr;
+    return found;
+}
+
+void define_built_in_macros(Unit &unit)
+{
+    OwnedArray<MacroRules> made;
+    for (const char *name :
+         {"asm",           "cfg",           "cfg_select",   "column",
+          "compile_error", "concat",        "concat_bytes", "env",
+          "file",          "format_args",   "gca",          "global_asm",
+          "include",       "include_bytes", "include_str",  "line",
+          "log_syntax",    "module_path",   "naked_asm",    "option_env",
+          "stringify",     "trace_macros"})
+        made.push_back({.name = unit.intern(name),
+                        .scope = unit.core,
+                        .is_exported = true,
+                        .is_built_in = true});
+    unit.built_in_macros = unit.pool.list(made);
+}
+
+Name compiler_macro(const Unit &unit, const Path &path,
+                    const MacroRules *textual)
+{
+    const MacroRules *found = MacroSearch(unit).of_path(path, textual);
+    if (found && found->is_built_in)
+        return found->name;
+    if (!found && may_be_built_in(unit, path))
+        return path.last().name;
+    return {};
+}
+
+bool transcribe(Unit &unit, const MacroRules &macro, const MacroRule &rule,
+                const MatchEvent *last, Location call, OwnedArray<Token> &out)
+{
+    return Transcriber(unit, macro, rule, call, out).run(last);
 }
 
 const MacroRules *exported_macro(const Unit &unit, const Module *crate,

@@ -1,0 +1,15 @@
+without-body.rs:4:4: error: free function without a body
+    4 | fn free(of: i32) -> i32;
+      |    ^
+without-body.rs:6:10: error: free function without a body
+    6 | async fn waits();
+      |          ^
+without-body.rs:9:8: error: associated function in `impl` without body
+    9 |     fn own(&self) -> i32;
+      |        ^
+without-body.rs:18:8: error: associated function in `impl` without body
+   18 |     fn wanted(&self) -> i32;
+      |        ^
+without-body.rs:34:19: error: mismatched types: expected `bool`, found `i32` [E0308]
+   34 |     let b: bool = free(a);
+      |                   ^

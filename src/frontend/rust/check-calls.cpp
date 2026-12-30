@@ -5,6 +5,7 @@
 module;
 
 #include <array>
+#include <bit>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -322,6 +323,9 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
     Function *chosen = nullptr;
     TraitRef from;
     OwnedArray<const Trait *> found;
+    /* (`T: Display` is a bound of T, and says nothing of another type: its
+       items come after those of a trait that is there by its name) */
+    bool is_by_bound = false;
     for (Function *f = unit.entry(s.name).first_method; f; f = f->same_name) {
         if (mode != SelfMode::Any &&
             (!f->has_self || mode_of(program, *f) != mode))
@@ -334,13 +338,27 @@ Type *Checker::find_of_trait(Type *of, const PathSegment &s, SelfMode mode)
             f->trait == program.into_iterator_trait && was_borrowed(of))
             continue;
         TraitRef wanted = program.open_ref(*f->trait, of);
-        if (program.satisfies(wanted, true) == Match::None ||
-            is_passed_over(*f))
+        const size_t mark = types.mark();
+        if (program.satisfies(wanted, true) == Match::None)
             continue;
+        /* (a trait that is not meant says nothing of an integer in `of`) */
+        if (is_passed_over(*f)) {
+            types.undo(mark);
+            continue;
+        }
         if (!program.is_in_scope(*f->trait, environment)) {
+            types.undo(mark);
             out_of_scope = f->trait;
             continue;
         }
+        const bool is_named = program.is_named_in_scope(*f->trait, environment);
+        if (chosen && !is_named && !is_by_bound)
+            continue;
+        if (chosen && is_named && is_by_bound) {
+            found.clear();
+            chosen = nullptr;
+        }
+        is_by_bound = !is_named;
         found.push_back(f->trait);
         if (chosen && program.nearest_of(found, environment) != f->trait)
             continue;
@@ -407,7 +425,7 @@ Type *Checker::check_associated(Expression *e, Type *expected)
     if (path.as_trait && path.segments.count == 1) {
         Type *self = written_type(*path.of);
         TraitRef from =
-            program.convert_trait(*path.as_trait, self, environment, true);
+            program.convert_trait(*path.as_trait, self, environment, false);
         if (!from)
             return types.unknown();
         return check_trait_item(e, from);
@@ -481,7 +499,11 @@ Type *Checker::check_associated(Expression *e, Type *expected)
         return constant.type;
     }
     private_method = nullptr;
-    if (!of->is(Type::Kind::Unknown)) {
+    if (of->is(Type::Kind::Unknown)) {
+        /* (<_>::default(): a trait's, by its name) */
+        if (Type *found = find_of_trait(of, last, SelfMode::Any))
+            return found;
+    } else {
         passed_over = false;
         Type *found = find_associated(written, last, SelfMode::Any);
         if (!found && passed_over) {
@@ -578,7 +600,8 @@ Type *Checker::check_path(Expression *e, Type *expected)
             return use_constant(e, program.constant_definition(c->function, {},
                                                                s, environment));
         e->constant = c;
-        const bool is_foreign = c->is_external && !c->implementable;
+        const bool is_foreign =
+            c->is_external && !c->implementable && !c->is_safe;
         if (c->is_static && (c->is_mutable || is_foreign || c->is_unsafe) &&
             e != raw_operand)
             require_unsafe(e->at, "use of mutable or extern static");
@@ -599,15 +622,16 @@ Type *Checker::check_path(Expression *e, Type *expected)
         return types.unknown();
     }
     if (!path.of)
-        return refuse_value(path);
+        return refuse_value(e);
     unit.error(s.at, "E0425", "cannot find value `%.*s` in this scope",
                unit.length_of(s.name), unit.text_of(s.name));
     return types.unknown();
 }
 
 /* a path that names no value: what it does name, or nothing */
-Type *Checker::refuse_value(const Path &path)
+Type *Checker::refuse_value(Expression *e)
 {
+    const Path &path = *e->path;
     const PathSegment &s = path.last();
     const Function *from = nullptr;
     if (checked)
@@ -624,6 +648,13 @@ Type *Checker::refuse_value(const Path &path)
     }
     if (is_alone && unit.is_named(s.name, "Self") &&
         unit.outer_generic(path) == OuterName::Self) {
+        /* (it is accepted, and a lint, where the type has no generics) */
+        Impl *around = unit.impl_around(path);
+        if (around && around->generics.empty()) {
+            Type *of = program.self_of(*around, {});
+            if (of->is(Type::Kind::Adt) && !of->adt->is_enum)
+                return use_variant(e, &of->adt->variants[0], of);
+        }
         unit.error(s.at, "E0401",
                    "can't reference `Self` constructor from outer item");
         return types.unknown();
@@ -655,7 +686,9 @@ Type *Checker::refuse_value(const Path &path)
 List<Type *> Checker::expected_parameters(const SignatureTypes &signature,
                                           Type *expected)
 {
-    if (!expected || TypeTable::known(expected)->is_open())
+    /* (nothing returns a `str`: what `&f(..)` is made of another way) */
+    if (!expected || TypeTable::known(expected)->is_open() ||
+        TypeTable::known(expected)->is_unsized())
         return {};
     OwnedArray<Type *> found;
     const size_t mark = types.mark();
@@ -675,8 +708,13 @@ void Checker::check_argument(Expression *e, Type *parameter, Type *hint)
         if (!coerce(e, parameter))
             mismatch(e->at, parameter, e->type);
     } else {
+        /* (the arguments before it may have said more than the hint has) */
+        const size_t mark = types.mark();
+        const bool is_one = types.unify(parameter, hint);
+        if (!is_one)
+            types.undo(mark);
         demand(e, hint);
-        if (!types.unify(parameter, hint))
+        if (!is_one && !types.unify(parameter, hint))
             mismatch(e->at, parameter, hint);
     }
 }
@@ -838,6 +876,11 @@ Type *Checker::call_through(Expression *e, uint32_t count, Type *t)
         check_arguments(e, t->arguments, 0, t->convention.is_variadic);
         return t->element;
     }
+    if (t != before && t->is(Type::Kind::Closure) && !t->is_coroutine()) {
+        const ClosureType c = *t->closure;
+        check_arguments(e, c.parameters, 0, false);
+        return c.result;
+    }
     TraitRef callable = program.open_ref(*program.call_trait, t);
     const Bound *by = nullptr;
     if (!t->is_bounded() ||
@@ -849,12 +892,11 @@ Type *Checker::call_through(Expression *e, uint32_t count, Type *t)
 }
 
 /* reference.attributes.codegen.target_feature.safety-restrictions: a call from
-   a function that has not all of the callee's */
+   a function that has not all of the callee's (what the whole program is
+   compiled for does not count) */
 void Checker::require_features(Location at, const Function &callee)
 {
-    const Features given =
-        features | common_features(unit.architecture() == "aarch64");
-    if (!callee.is_unsafe && (callee.features & ~given))
+    if (!callee.is_unsafe && (callee.features & ~features))
         require_unsafe(at, "call to function with `#[target_feature]`");
 }
 
@@ -870,19 +912,25 @@ void Checker::take_constant(Expression &call)
     if (!r.found || r.next != segments || !r.found->function)
         return;
     const Function &f = *r.found->function;
-    if (f.constant_argument < 0 || call.items.count != f.parameters.count + 1)
+    const auto constants =
+        static_cast<uint32_t>(std::popcount(f.constant_arguments));
+    if (!constants || call.items.count != f.parameters.count + constants)
         return;
-    const auto at = static_cast<uint32_t>(f.constant_argument);
-    auto *constant = unit.pool.make<TypeSyntax>();
-    constant->kind = TypeSyntax::Kind::Constant;
-    constant->at = call.items[at]->at;
-    constant->length = call.items[at];
+    OwnedArray<TypeSyntax *> given;
     OwnedArray<Expression *> rest;
-    for (uint32_t i = 0; i < call.items.count; i++)
-        if (i != at)
+    for (uint32_t i = 0; i < call.items.count; i++) {
+        if (i >= 32 || !(f.constant_arguments >> i & 1)) {
             rest.push_back(call.items[i]);
+            continue;
+        }
+        auto *constant = unit.pool.make<TypeSyntax>();
+        constant->kind = TypeSyntax::Kind::Constant;
+        constant->at = call.items[i]->at;
+        constant->length = call.items[i];
+        given.push_back(constant);
+    }
     call.items = unit.pool.list(rest);
-    path.segments[segments - 1].arguments = unit.pool.list(&constant, 1);
+    path.segments[segments - 1].arguments = unit.pool.list(given);
     path.segments[segments - 1].has_arguments = true;
 }
 
@@ -899,6 +947,20 @@ bool Checker::is_called_unit(const Expression &callee)
         return true;
     return program.satisfies(program.open_ref(*program.call_trait, t), false) !=
            Match::None;
+}
+
+/* an argument is the name of a function that never returns */
+static bool is_given_endless(const Expression &call)
+{
+    for (const Expression *item : call.items) {
+        const Type *t = TypeTable::known(item->type);
+        const TypeSyntax *result = nullptr;
+        if (t->is(Type::Kind::Definition))
+            result = t->function->result;
+        if (result && result->kind == TypeSyntax::Kind::Never)
+            return true;
+    }
+    return false;
 }
 
 Type *Checker::check_call(Expression *e, Type *expected)
@@ -934,12 +996,19 @@ Type *Checker::check_call(Expression *e, Type *expected)
         e->callee = t;
         if (t->function->is_unsafe &&
             (!t->function->was_safe ||
-             environment.module->root()->edition >= 2024))
+             environment.module->root()->edition >= 2024) &&
+            !e->assembly)
             require_unsafe(e->at, "call to unsafe function");
+        if (e->assembly && e->assembly->kind == Assembly::Kind::Inline)
+            require_unsafe(e->at, "use of inline assembly");
         require_features(e->at, *t->function);
         SignatureTypes signature = program.signature_of(t);
         check_arguments(e, signature.parameters, 0, t->function->is_variadic,
                         expected_parameters(signature, expected));
+        /* (f(exit): that it gives nothing is known before what is wanted) */
+        if (TypeTable::known(signature.result)->is(Type::Kind::Unknown) &&
+            is_given_endless(*e))
+            settle();
         return signature.result;
     }
     if (t->is(Type::Kind::Function)) {
@@ -1044,6 +1113,11 @@ Type *Checker::find_method(Expression *e, Type *receiver)
                 found = find_own(t, s, SelfMode::Value);
             if (!found)
                 found = find_wrapped(t, s, of_trait);
+            /* (a `&mut` is lent, not moved, for a self that is one) */
+            if (found && is_reference && t->is_mutable) {
+                e->borrows = e->borrows_mutable = true;
+                e->peeled++;
+            }
             if (found)
                 return found;
             if (!is_reference)
@@ -1080,6 +1154,13 @@ Type *Checker::find_method(Expression *e, Type *receiver)
         if (Type *found =
                 find_of_trait(types.reference(t, true), s, SelfMode::Value))
             return found;
+        /* (a *mut T as the *const T that a trait's function takes) */
+        if (t->is(Type::Kind::Pointer) && t->is_mutable) {
+            e->borrows = e->borrows_mutable = false;
+            if (Type *found = find_associated(types.pointer(t->element, false),
+                                              s, SelfMode::Value))
+                return found;
+        }
         if (is_reference) {
             t = t->element;
             e->peeled++;
@@ -1194,6 +1275,8 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
     if (of->is(Type::Kind::Unknown)) {
         settle();
         of = peel(written, count = 0);
+        if (of->is(Type::Kind::Unknown) && of->unknown == Type::Unknown::Any)
+            of = said_by_never(of);
     }
     /* (`tyvar_behind_raw_pointer`, in the edition 2015) */
     if (of->is(Type::Kind::Pointer) &&
@@ -1249,7 +1332,9 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
                         *found->function->module);
     if (found->function->trait && found->function->trait == program.drop_trait)
         unit.error(e->at, "E0040", "explicit use of destructor method");
-    if (found->function->is_unsafe)
+    if (found->function->is_unsafe &&
+        (!found->function->was_safe ||
+         environment.module->root()->edition >= 2024))
         require_unsafe(e->at, "call to unsafe method");
     require_features(e->at, *found->function);
     SignatureTypes signature = program.signature_of(found);

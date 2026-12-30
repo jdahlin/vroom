@@ -159,12 +159,14 @@ Pattern *Parser::assigned_pattern(Expression *e, OwnedArray<Statement> &out)
 /* e, an assignment, or the block it stands for */
 Expression *Parser::assignment(Expression *e)
 {
-    if (e->kind != Expression::Kind::Assign || matching || failed ||
-        !is_destructured(*e->left))
+    if (e->kind != Expression::Kind::Assign || matching || failed)
+        return e;
+    /* (`_ = a` does not move a) */
+    if (!is_destructured(*e->left) && !is_underscore(unit, *e->left))
         return e;
     OwnedArray<Statement> assignments, statements;
     Statement let;
-    let.at = e->at;
+    let.at = e->left->at;
     let.has_semicolon = true;
     let.pattern = assigned_pattern(e->left, assignments);
     let.value = e->right;

@@ -60,8 +60,13 @@ void Checker::mismatch(Location at, Type *expected, Type *found)
                    wanted.c_str());
         return;
     }
-    unit.error(at, "E0308", "mismatched types: expected `%s`, found `%s`",
-               wanted.c_str(), got.c_str());
+    if (checked_constant && (checked_constant->is_of_type ||
+                             Program::is_direct(*checked_constant->value)))
+        unit.error(at, nullptr, "the constant is not of type `%s`",
+                   wanted.c_str());
+    else
+        unit.error(at, "E0308", "mismatched types: expected `%s`, found `%s`",
+                   wanted.c_str(), got.c_str());
 }
 
 void Checker::require_unsafe(Location at, const char *what)
@@ -116,9 +121,11 @@ void Checker::enter(const Environment &in)
     environment.allows_unknown = true;
     scope.clear();
     expressions.clear();
+    choices.clear();
     patterns.clear();
     locals.clear();
     open_instances.clear();
+    open_repeats.clear();
     open_adts.clear();
     program.projections.clear();
     program.open_constants.clear();
@@ -128,6 +135,10 @@ void Checker::enter(const Environment &in)
     closures.clear();
     hidden.clear();
     open_values.clear();
+    open_casts.clear();
+    open_comparisons.clear();
+    written_types.clear();
+    written_aliases.clear();
     closure = nullptr;
     loops = nullptr;
     in_alternative = false;
@@ -206,14 +217,45 @@ bool Checker::require_parts(Location at, Type *t)
     return true;
 }
 
+/* the coroutines of other functions and instances that are values in `of`: how
+   large one is, is known when its body is made, which checks that and may leave
+   another instance of this function in the tree.  So it is done before */
+void Checker::lay_out_coroutines(const Type &of)
+{
+    /* (without parameters there is no other instance) */
+    if (of.arguments.empty())
+        return;
+    const bool was_being_made =
+        std::exchange(of.function->is_being_made, false);
+    for (const Expression *e : expressions)
+        lay_out_coroutines(of, TypeTable::known(e->type));
+    of.function->is_being_made = was_being_made;
+}
+
+void Checker::lay_out_coroutines(const Type &of, Type *t)
+{
+    if (!t->has_closure || unit.errors)
+        return;
+    if (t->is_coroutine() && t->closure->in != &of)
+        program.layout_of(t);
+    if (t->is(Type::Kind::Closure))
+        return;
+    if (t->element)
+        lay_out_coroutines(of, TypeTable::known(t->element));
+    for (Type *argument : t->arguments)
+        lay_out_coroutines(of, TypeTable::known(argument));
+}
+
 bool Checker::check_function(Type *of)
 {
     /* (its types may need what another instance of it returns, whose check
        leaves other types in the tree: that one is known the second time) */
     constexpr uint32_t most = 8;
     Function &f = *of->function;
+    read_body(unit, f);
     for (uint32_t i = 0; i < most; i++) {
         f.checked_for = of;
+        f.prepared_for = nullptr;
         if (!check_body(of))
             return false;
         if (f.checked_for == of)
@@ -227,13 +269,16 @@ bool Checker::check_function(Type *of)
 class Checking
 {
   public:
-    Checking(Program &of, Checker *by) : program(of), outer(of.checker)
+    Checking(Program &of, Checker *by)
+        : program(of), outer(of.checker), was_erased(of.is_erased)
     {
         program.checker = by;
+        program.is_erased = false;
     }
     ~Checking()
     {
         program.checker = outer;
+        program.is_erased = was_erased;
     }
     Checking(const Checking &) = delete;
     Checking &operator=(const Checking &) = delete;
@@ -241,6 +286,7 @@ class Checking
   private:
     Program &program;
     Checker *outer;
+    bool was_erased;
 };
 
 bool Checker::check_body(Type *of)
@@ -265,7 +311,7 @@ bool Checker::check_body(Type *of)
     called_from = Constness::Never;
     if (f.is_unchecked)
         called_from = Constness::Never;
-    else if (f.constant)
+    else if (f.constant || f.is_compile_time)
         called_from = Constness::Always;
     else if (f.is_constant)
         called_from = Constness::Maybe;
@@ -295,10 +341,30 @@ bool Checker::check_body(Type *of)
     return finish(before);
 }
 
+void Checker::mark_unreached()
+{
+    for (Expression *e : expressions)
+        e->is_unreached = false;
+    for (const Choice &c : choices) {
+        Bits taken = 0;
+        if (program.evaluate(*c.condition, types.boolean, {}, taken) !=
+            Evaluation::Done)
+            continue;
+        size_t from = c.then, to = c.otherwise;
+        if (taken) {
+            from = c.otherwise;
+            to = c.end;
+        }
+        for (size_t i = from; i < to; i++)
+            expressions[i]->is_unreached = true;
+    }
+}
+
 void Checker::used_constants(OwnedArray<Type *> &out) const
 {
     for (const Expression *e : expressions)
-        if (e->kind == Expression::Kind::Path && e->constant && e->callee)
+        if (e->kind == Expression::Kind::Path && e->constant && e->callee &&
+            !e->is_unreached)
             out.push_back(e->callee);
 }
 
@@ -326,6 +392,8 @@ bool Checker::check_value(Constant &c, const Environment &in)
         return false;
     }
     const Checking now(program, this);
+    /* (that another crate may have an impl one day is no part of a value) */
+    const Module *const was_in = std::exchange(program.coherent_in, nullptr);
     const uint32_t before = began = unit.failures();
     c.state = Constant::State::Checking;
     enter(in);
@@ -336,6 +404,7 @@ bool Checker::check_value(Constant &c, const Environment &in)
     result = nullptr;
     demand(c.value, program.constant_type(c));
     bool good = finish(before);
+    program.coherent_in = was_in;
     if (good)
         check_constant_borrows(*c.value, c.is_mutable);
     /* (once: what overflows is part of all that uses it) */
@@ -356,6 +425,8 @@ bool Checker::check_value(Constant &c, const Environment &in)
 void Checker::check_impl_function(const Impl &i, Function *own,
                                   Function *declared)
 {
+    if (own->is_unfinished || declared->is_unfinished)
+        return;
     const char *what = "method";
     if (own->constant)
         what = "const";
@@ -414,6 +485,9 @@ void Checker::check_impl_function(const Impl &i, Function *own,
         arguments.push_back(argument);
     for (uint32_t n = i.generics.count; n < of_impl->arguments.count; n++)
         arguments.push_back(of_impl->arguments[n]);
+    /* (a constant of the impl's parameters has no value here) */
+    if (program.scope)
+        program.scope->is_for_any = true;
     SignatureTypes a = program.signature_of(of_impl);
     SignatureTypes b = program.signature_of(
         types.definition(declared, unit.pool.list(arguments)));
@@ -455,10 +529,13 @@ bool Checker::check_implementer(const Impl &i, Type *self)
 {
     const bool is_own =
         self->is(Type::Kind::Adt) && !self->adt->module->in_core;
-    if (i.trait == program.drop_trait && !is_own) {
+    if ((i.trait == program.drop_trait ||
+         i.trait == program.async_drop_trait) &&
+        !is_own) {
         unit.error(i.self_type->at, "E0120",
-                   "the `Drop` trait may only be implemented for local "
-                   "structs, enums, and unions");
+                   "the `%.*s` trait may only be implemented for local "
+                   "structs, enums, and unions",
+                   unit.length_of(i.trait->name), unit.text_of(i.trait->name));
         return false;
     }
     if (i.trait == program.reborrow_trait && self->is(Type::Kind::Adt) &&
@@ -579,9 +656,14 @@ void Checker::require_coherent(Impl &i)
     check_overlaps(i, *self, is_allowed);
     if (!is_allowed)
         return;
+    const auto before = unit.failures();
     if ((i.is_negative && i.trait->marker == Marker::Always) ||
-        (!i.is_negative && i.trait == program.drop_trait))
+        (!i.is_negative && (i.trait == program.drop_trait ||
+                            i.trait == program.async_drop_trait)))
         check_unspecialized(i);
+    if (!i.is_negative && i.trait == program.async_drop_trait &&
+        unit.failures() == before && !program.has_destructor(self))
+        unit.error(i.at, nullptr, "`AsyncDrop` impl without `Drop` impl");
     if (!i.is_negative && i.trait == program.copy_trait &&
         self->is(Type::Kind::Adt) && (self->adt->derives & derive::Copy))
         unit.error(self->adt->derived_at(derive::Copy), "E0119",
@@ -662,6 +744,15 @@ void Checker::check_overlaps(Impl &i, const Type &self, bool is_allowed)
               (i.is_negative && i.module->root()->may_specialize)) &&
              (program.is_part_of(i, *other) || program.is_part_of(*other, i))))
             continue;
+        if (program.differ_in_binders(i, *other)) {
+            i.has_binder_twin = other->has_binder_twin = true;
+            unit.lint(Lint::CoherenceLeakCheck, i.at,
+                      "conflicting implementations of trait `%.*s`: the types "
+                      "differ in their lifetimes only",
+                      unit.length_of(i.trait->name),
+                      unit.text_of(i.trait->name));
+            continue;
+        }
         /* (a derived one comes after what is written) */
         Location at = i.at;
         if (other->is_derived)
@@ -743,6 +834,29 @@ static bool has_projected_field(Program &program, Type *t)
     return found;
 }
 
+/* the types A::B in t, where A is one of `all`: a derive asks its trait of them
+   too */
+static void projected_in(TypeSyntax &t, const Generics &all,
+                         OwnedArray<TypeSyntax *> &out)
+{
+    if (t.element)
+        projected_in(*t.element, all, out);
+    for (TypeSyntax *element : t.elements)
+        projected_in(*element, all, out);
+    if (t.kind != TypeSyntax::Kind::Path || !t.path)
+        return;
+    for (const PathSegment &segment : t.path->segments)
+        for (TypeSyntax *argument : segment.arguments)
+            projected_in(*argument, all, out);
+    if (t.path->of || t.path->segments.count < 2)
+        return;
+    for (const Generic &g : all)
+        if (g.name == t.path->segments[0].name && !g.constant) {
+            out.push_back(&t);
+            return;
+        }
+}
+
 /* struct A<T>, for any T that has the trait */
 void Checker::check_derived(Adt &a, uint32_t flag, const Trait &trait)
 {
@@ -766,6 +880,17 @@ void Checker::check_derived(Adt &a, uint32_t flag, const Trait &trait)
     }
     Generics all = a.generics;
     static_cast<List<Generic> &>(all) = unit.pool.list(generics);
+    OwnedArray<TypeSyntax *> projected;
+    for (const Variant &v : a.variants)
+        for (const FieldSyntax &f : v.fields)
+            projected_in(*f.type, a.generics, projected);
+    OwnedArray<Predicate> predicates;
+    for (const Predicate &p : a.generics.predicates)
+        predicates.push_back(p);
+    for (TypeSyntax *one : projected)
+        predicates.push_back(
+            {.type = one, .bounds = {.items = &bound, .count = 1}});
+    all.predicates = unit.pool.list(predicates);
     Environment in{.module = a.module};
     program.open_generics(all, in);
     Type *t = types.adt(&a, in.arguments);
@@ -915,28 +1040,37 @@ void Checker::check_generics(const Generics &of, const Module &in)
     }
 }
 
-/* whether a value of t may have to be dropped, whatever its parameters are */
-static bool may_need_drop(Program &program, Type *t, uint32_t depth)
+/* a repr(simd) struct is an array of numbers or pointers */
+void Checker::check_simd(const Adt &a, const Environment &in)
 {
-    constexpr uint32_t deepest = 50;
-    t = TypeTable::known(t);
-    if (!t->has_parameter || depth > deepest)
-        return program.needs_drop(t);
-    if (t->is(Type::Kind::Array) || t->is(Type::Kind::Slice))
-        return may_need_drop(program, t->element, depth + 1);
-    bool found = t->is(Type::Kind::Parameter) && !program.is_copy(t);
-    if (t->is(Type::Kind::Tuple))
-        for (Type *element : t->arguments)
-            found = found || may_need_drop(program, element, depth + 1);
-    if (!t->is(Type::Kind::Adt) || t->adt->is_union ||
-        program.is_lang(*t, "manually_drop"))
-        return found;
-    found = program.has_destructor(t);
-    for (const Variant &v : t->adt->variants)
-        for (uint32_t i = 0; i < v.fields.count && !found; i++)
-            found =
-                may_need_drop(program, program.field_type(t, v, i), depth + 1);
-    return found;
+    const List<FieldSyntax> &fields = a.variants[0].fields;
+    if (fields.empty()) {
+        unit.error(a.at, "E0075", "SIMD vector cannot be empty");
+        return;
+    }
+    const Type *array = TypeTable::known(program.convert(*fields[0].type, in));
+    if (!array->is(Type::Kind::Array)) {
+        unit.error(a.at, "E0076", "SIMD vector's only field must be an array");
+        return;
+    }
+    if (fields.count > 1) {
+        unit.error(a.at, "E0075", "SIMD vector cannot have multiple fields");
+        return;
+    }
+    const Type *length = TypeTable::known(array->arguments[0]);
+    if (length->is(Type::Kind::Constant) && !length->length)
+        unit.error(a.at, "E0075", "SIMD vector cannot be empty");
+    else if (length->is(Type::Kind::Constant) &&
+             length->length > Representation::most_lanes)
+        unit.error(a.at, "E0075",
+                   "SIMD vector cannot have more than %u elements",
+                   Representation::most_lanes);
+    else if (const Type &element = *TypeTable::known(array->element);
+             !element.is(Type::Kind::Parameter) && !element.is_number() &&
+             !element.is(Type::Kind::Pointer))
+        unit.error(a.at, "E0077",
+                   "SIMD vector element type should be a primitive scalar "
+                   "(integer/float/pointer) type");
 }
 
 /* the types of a struct's fields, whatever it is made of */
@@ -946,6 +1080,8 @@ void Checker::check_fields(Adt &a)
     Environment in{.adt = &a, .module = a.module};
     program.open_generics(a.generics, in);
     in.self = types.adt(&a, in.arguments);
+    if (a.representation.is_simd)
+        check_simd(a, in);
     for (const Variant &v : a.variants)
         for (uint32_t i = 0; i < v.fields.count; i++) {
             const FieldSyntax &field = v.fields[i];
@@ -953,7 +1089,7 @@ void Checker::check_fields(Adt &a)
             /* (a struct's last field may have no size, if it need not be moved
                to where it can be dropped) */
             const bool is_moved =
-                a.representation.packed && may_need_drop(program, t, 0);
+                a.representation.packed && program.may_need_drop(t);
             if (a.is_enum || a.is_union || i + 1 < v.fields.count || is_moved)
                 require_size(field.type->at, t);
             else
@@ -1008,7 +1144,7 @@ bool Checker::finds_by(Type *of, const Path &bound, const Environment &in,
 void Checker::check_parameters_used(Impl &i)
 {
     check_lifetimes_used(i);
-    if (i.generics.empty())
+    if (i.generics.empty() || i.generics.is_wrong)
         return;
     Environment in{.module = i.module};
     program.open_generics(i.generics, in);
@@ -1294,6 +1430,12 @@ void Checker::unsatisfied(Location at, const Unmet &missing)
         if (keeps_wrong(at))
             return;
     }
+    if (program.is_endless(missing.trait)) {
+        const Spelled of(types, missing.trait);
+        program.refuse_endless(
+            at, unit.joined("the requirement `", of.c_str(), "`"));
+        return;
+    }
     if (missing.constness == Constness::Never && t.marker == Marker::Callable &&
         self->is(Type::Kind::Closure)) {
         const ClosureType &c = *self->closure;
@@ -1374,24 +1516,31 @@ bool Checker::may_be_said(const Type *t, const Path &bound,
     }
 }
 
-/* a `where` that names no parameter says what is not so */
-bool Checker::is_impossible(const Environment &in)
+/* a `where` says what is not so.  as_written: it names no parameter, and it is an
+   error if that can be seen */
+bool Checker::is_impossible(const Environment &in, bool as_written)
 {
     if (in.outer.predicates.empty() && in.inner.predicates.empty())
         return false;
-    program.scope = nullptr;
+    auto *const outer = std::exchange(program.scope, nullptr);
+    bool found = false;
     for (const Generics *generics : {&in.outer, &in.inner})
         for (const Predicate &p : generics->predicates)
             for (const Path *bound : p.bounds) {
+                if (found || (p.has_binder && !as_written))
+                    continue;
                 Unmet missing;
                 Type *t = program.convert(*p.type, in);
                 if (program.bound_holds(*bound, t, in, missing))
                     continue;
-                if (!p.has_binder && !may_be_said(t, *bound, *in.module))
+                if (as_written && !p.has_binder &&
+                    !may_be_said(t, *bound, *in.module))
                     unsatisfied(p.type->at, missing);
-                return true;
+                found = true;
             }
-    return false;
+    if (!as_written)
+        program.scope = outer;
+    return found;
 }
 
 /* what one of the others that fail says too: T: Copy, of T: Clone */
@@ -1645,6 +1794,8 @@ void Checker::finish_cast(Expression *e)
     if (to_integer)
         good = good || from.is(Type::Kind::Bool) ||
                from.is(Type::Kind::Character) || Program::is_plain_enum(from) ||
+               (from.is(Type::Kind::Adt) && from.adt->is_enum &&
+                from.adt->variants.empty()) ||
                from.is(Type::Kind::Function) ||
                from.is(Type::Kind::Definition) ||
                (from.is(Type::Kind::Pointer) && is_thin_pointer(program, from));
@@ -1669,6 +1820,8 @@ void Checker::finish_cast(Expression *e)
                from.element->is(Type::Kind::Array) &&
                from.element->element == to.element &&
                (from.is_mutable || !to.is_mutable);
+    /* (what never is is of any type) */
+    good = good || from.is(Type::Kind::Never);
     if (good || is_undispatched(to))
         return;
     Spelled source(types, used_type(e->left)), target(types, e->type);
@@ -1930,7 +2083,10 @@ Type *Program::hidden_type(Type *opaque)
         const bool is_open = of->hidden.empty() && !of->is_revealing;
         if (is_open) {
             of->is_revealing = true;
+            /* (who defines it says so by its name) */
+            const bool was_erased = std::exchange(is_erased, false);
             define_alias(*of);
+            is_erased = was_erased;
             of->is_revealing = false;
         }
         if (of->hidden.empty() && !unit.errors && !is_for_any)
@@ -2000,10 +2156,7 @@ bool Program::check_apart(Type *of, Constant *constant)
         return false;
     }
     /* (what asks is in the middle of a check of its own) */
-    GenericScope *asker = scope;
-    OwnedArray<Projection> open = std::move(projections);
-    const uint32_t outer_depth = depth, outer_matching = matching;
-    depth = matching = 0;
+    const Suspended asker(*this);
     revealing++;
     const uint32_t quiet = std::exchange(unit.quiet, 0);
     bool is_good = false;
@@ -2016,10 +2169,6 @@ bool Program::check_apart(Type *of, Constant *constant)
     }
     revealing--;
     unit.quiet = quiet;
-    depth = outer_depth;
-    matching = outer_matching;
-    projections = std::move(open);
-    scope = asker;
     return is_good;
 }
 
@@ -2440,6 +2589,8 @@ bool Checker::differs_from_known()
         while (n < alias.function->opaques.count &&
                alias.function->opaques[n] != h.syntax)
             n++;
+        if (refuse_endless(h.type, *alias.function))
+            return true;
         Type *t = types.resolve(h.type, true);
         if (n == whole.hidden.count || t->has_unknown ||
             types.erase(t) == whole.hidden[n])
@@ -2580,13 +2731,34 @@ bool Checker::settle_once()
     for (size_t i = 0; i < program.projections.size(); i++) {
         Projection p = program.projections[i];
         Type *found = nullptr;
+        if (p.depth > unit.root->recursion_limit) {
+            Location at = reached;
+            if (checked)
+                at = checked->function->at;
+            program.refuse_itself(at, p.from, p.named.name);
+            continue;
+        }
         program.take_arguments(p);
+        const uint32_t asked = types.serial();
+        const size_t others = program.projections.size();
+        const uint32_t around =
+            std::exchange(program.settling_depth, p.depth + 1);
         Match match = program.project(p.from, p.named, found);
-        if (match == Match::Several)
-            program.projections[kept++] = p;
-        else if (found && !types.unify(p.result, found))
+        program.settling_depth = around;
+        const bool is_half =
+            found && match == Match::One &&
+            program.is_half_known(*found, {.of = p.from,
+                                           .serial = asked,
+                                           .first = others,
+                                           .last = program.projections.size()});
+        /* (it asks for its parts again) */
+        if (is_half)
+            program.projections.resize(others);
+        if (match != Match::Several && found && !types.unify(p.result, found))
             contradictions.push_back(
                 {.expected = p.result, .found = found, .at = reached});
+        else if (match == Match::Several || is_half)
+            program.projections[kept++] = p;
     }
     program.projections.resize(kept);
     settle_constants();
@@ -2642,7 +2814,7 @@ void Checker::settle()
     /* (impls that make a type of the one they are asked for would go on) */
     constexpr uint32_t most_rounds = 100;
     bool goes_on = !open_instances.empty() || !open_adts.empty() ||
-                   !program.projections.empty() ||
+                   !open_repeats.empty() || !program.projections.empty() ||
                    !program.open_constants.empty() || !hidden.empty();
     for (uint32_t i = 0; goes_on && i < most_rounds; i++)
         goes_on = settle_once();
@@ -2682,15 +2854,16 @@ Type *Checker::opened(Type *t)
 Type *Checker::required(Type *t)
 {
     t = settled(t);
-    if (t->is_open() && settle_casts())
+    if (t->is_open() && settle_later())
         t = TypeTable::known(t);
     return t;
 }
 
-/* the casts whose type nothing else has said: false: there were none */
-bool Checker::settle_casts()
+/* the casts and the comparisons whose types nothing else has said: false:
+   there were none */
+bool Checker::settle_later()
 {
-    if (open_casts.empty())
+    if (open_casts.empty() && open_comparisons.empty())
         return false;
     /* (the first first: b"a" as *const _ as *const i8.  A coercion asks for
        settled types again) */
@@ -2701,6 +2874,12 @@ bool Checker::settle_casts()
         open_casts.pop_back();
         coerce_cast(cast.value, cast.to);
     }
+    OwnedArray<Expression *> compared;
+    for (Expression *e : open_comparisons)
+        compared.push_back(e);
+    open_comparisons.clear();
+    for (Expression *e : compared)
+        compare(e);
     settle();
     return true;
 }
@@ -2804,8 +2983,10 @@ bool Checker::check_flow()
             check_flow(body, t);
     }
     check_kept(false);
+    /* (a naked function's parameters are where its text looks for them) */
     for (const Local *local : locals)
-        report_unused(unit, *local);
+        if (!checked || !checked->function->is_naked)
+            report_unused(unit, *local);
     for (const Local *local : locals)
         report_name(unit, *local);
     for (const Expression *e : discarded)
@@ -2842,6 +3023,12 @@ void Checker::erase_closures()
 void Checker::erase()
 {
     for (Expression *e : expressions) {
+        /* (the references that are written: a parameter may stand for more) */
+        e->peeled_as_written = 0;
+        if (e->kind == Expression::Kind::Call && !e->callee && e->left)
+            static_cast<void>(peel(e->left->type, e->peeled_as_written));
+    }
+    for (Expression *e : expressions) {
         e->type = types.erase(e->type);
         if (e->adjusted)
             e->adjusted = types.erase(e->adjusted);
@@ -2871,6 +3058,9 @@ void Checker::erase()
         uint32_t count = 0;
         Type *t = peel(f->type, count);
         e->peeled = count;
+        /* (one that is written is taken off by the call itself) */
+        e->calls_reference =
+            count > e->peeled_as_written || e->peeled_as_written > 1;
         /* (a type with impls of the Fn traits: core's own do) */
         if (t->is(Type::Kind::Object))
             e->calls_by =
@@ -2966,7 +3156,7 @@ bool Checker::is_known(const Expression &e)
 void Checker::finish_known()
 {
     settle();
-    settle_casts();
+    settle_later();
     for (Expression *e : expressions) {
         if (e->type)
             e->type = revealed(e->type);
@@ -3102,6 +3292,22 @@ void Checker::needs_annotation(const Expression &e)
     needs_annotation(e.at, e.type);
 }
 
+/* that a value which is repeated is copied is asked last of all, before the
+   numbers' types are taken as i32: it may say what the value is */
+void Checker::settle_repeats()
+{
+    for (Type *array : open_repeats) {
+        const Type *t = types.resolve(array, false);
+        const Type *length = TypeTable::known(t->arguments[0]);
+        if (length->is(Type::Kind::Constant) && length->length > 1)
+            static_cast<void>(program.satisfies(
+                program.standard_ref(*program.copy_trait, t->element), true));
+    }
+    if (!open_repeats.empty())
+        settle();
+    open_repeats.clear();
+}
+
 bool Checker::finish(uint32_t errors_before)
 {
     check_lifetimes();
@@ -3110,10 +3316,14 @@ bool Checker::finish(uint32_t errors_before)
         return false;
     }
     settle();
-    settle_casts();
+    settle_later();
     settle_results();
+    settle_repeats();
     if (!open_instances.empty() || !program.projections.empty() ||
         !program.open_constants.empty()) {
+        program.prefers_single = true;
+        settle();
+        program.prefers_single = false;
         /* (a number that nothing decides may decide others) */
         for (Expression *e : expressions)
             types.resolve(e->type, true);
@@ -3243,12 +3453,29 @@ bool Checker::finish(uint32_t errors_before)
     if (unit.failures() != errors_before || !check_flow())
         return false;
     note_hidden();
+    /* (of the types that are written: what a parameter stands for in a function
+       that is checked for any need not have its traits) */
+    for (const Local *local : locals)
+        if (program.drops_endlessly(local->type)) {
+            const Spelled name(types, local->type);
+            unit.error(local->at, "E0320",
+                       "overflow while adding drop-check rules for `%s`",
+                       name.c_str());
+        }
     erase_closures();
     reveal();
     erase();
+    program.is_erased = !program.is_for_any;
     /* (a function called here, whose result's type its body does not say) */
     if (unit.failures() != errors_before)
         return false;
+    if (checked && !program.is_for_any && !program.is_checking_apart()) {
+        lay_out_coroutines(*checked);
+        /* (it is checked again: check_function) */
+        if (checked->function->checked_for != checked)
+            return true;
+        checked->function->prepared_for = checked;
+    }
     /* (what is laid out may have asked for this check, or a body that is in
        the middle of its own: one of its coroutines cannot be made yet) */
     if (program.is_for_any || program.is_laying_out() ||

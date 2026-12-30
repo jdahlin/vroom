@@ -3009,6 +3009,120 @@ Template:
 - **Class**: an order that the ABI fixes, taken from the order of the implementation.
 - **Structure**: clang's tests of virtual tables compared by the entries of the table, as `cxx-mangle` does symbols.
 
+### 2026-12-28 Rust: a constant reference to a struct that ends in a slice has no length
+- **Symptom**: `static A: &Aligned<[u8], u32> = &Aligned { align: [], bytes: *b"..." }` had a length of 0, and one that ends
+  in a `dyn Trait` crashed at its first call.  Every target and level; the same in a function's body was right.
+- **Reduced**: `test/rust/run/constant-tails.rs`; found by ripgrep's test `f196_persistent_config` (bstr's tables).
+- **Root cause**: `write_adjusted` took the length or the table of what the pointer is to, not of the struct's last field.
+  A constant that is run had the same fault: `keep` looked for an object only directly behind the pointer, and
+  `keep_address` took the struct's size without its tail.
+- **Why nothing caught it**: the tests' constants were references to slices and objects themselves.
+- **Fix and test**: `Program::reach_tails`, which `unsize` in a body uses too; the run refuses what it cannot make data.
+  The test's output differs without it.
+- **Class**: one conversion written twice, for a body and for a constant.
+- **Structure**: one function that says what a pointer has beside its address.
+
+### 2026-12-28 Rust: `.map(f).collect()` calls itself for ever where `f` returns an `impl Trait`
+- **Symptom**: `vec![1u8, 2].into_iter().map(f).collect::<Vec<_>>()` with `fn f(x: u8) -> impl Iterator<Item = u8>` ran out of
+  stack; with `zip` or `flat_map` the compiler crashed.  Every target and level; `map(|x| f(x))` was right.
+- **Reduced**: `test/rust/run/opaque-callables.rs` and `opaque-iterators.rs`; found by rustc's `impl-trait/example-calendar.rs`.
+- **Root cause**: an instance is made with the type behind the `impl Trait`, but what the function gives was still the
+  `impl Trait` where a bound asked for it, so no impl was found.  A trait's function without an impl was then taken to be
+  called through an object's table, by a function that calls what it stands for: itself.
+- **Why nothing caught it**: the tests passed closures, and named functions with a type that is written.
+- **Fix and test**: `Program::is_result_known`: after its check, and in an instance made for the function, its result is what
+  is behind it.  A call whose impl is not found is an error.  Both tests fail without it.
+- **Class**: one type in two forms, and a fallback that stands for a case nobody expected.
+- **Structure**: a type for the checker and one for the lowering, so that an opaque one cannot reach the second.
+
+### 2026-12-28 Rust: a closure takes only a part of a `#[non_exhaustive]` enum with one variant
+- **Symptom**: `move || match thing { E::One(x, _) => .., _ => .. }` left the rest of `thing` outside, which was dropped at the
+  next assignment to it and not with the closure.  Every target and level.
+- **Reduced**: `test/rust/run/one-variant-captures.rs`; found by rustc's `partial-move-drop-order.rs`.
+- **Root cause**: an enum of one variant was taken not to be asked which it is; one with the attribute is, in its own crate too.
+  The same test has `[A as T; 0]`, which dropped an `A` that was never made.
+- **Why nothing caught it**: the attribute was read for exhaustiveness only.
+- **Fix and test**: `is_apart` asks for it, `is_constant_item` looks behind a cast.  The test fails without each.
+- **Class**: an attribute with two meanings of which one was implemented.
+- **Structure**: one question, "is the variant read here", for the checker, the borrow checker and the captures.
+
+### 2026-12-28 Rust: `mem::zeroed::<&T>()` and an overflow at the end of a range go on in silence
+- **Symptom**: `zeroed` and `uninitialized` of a type that may not have such bytes gave a value (of `!`: an illegal
+  instruction), and `(254u8..).next()` panicked one number early, or not at all, by the level instead of by
+  `-C overflow-checks`.
+- **Reduced**: `test/rust/run/asserted-values.rs` and `ranges-from-the-last.rs` (at `-O2`); found by rustc's
+  `panic-uninitialized-zeroed.rs` and `rangefrom-overflow-overflow-checks.rs`.
+- **Root cause**: core's `assert_zero_valid` and its like were intrinsics that do nothing, and `overflow_checks` was the same as
+  `ub_checks`.
+- **Why nothing caught it**: an intrinsic that is left out on purpose looks as one that is done.
+- **Fix and test**: `Program::may_be_filled`, by rustc's rule, and an intrinsic of its own.  Both tests fail without it.
+- **Class**: an intrinsic mapped to nothing without a word.
+- **Structure**: the list of intrinsics says which are left out, so that they can be counted.
+
+### 2026-12-28 Rust: an array that something moves out of elsewhere is dropped in the order of a partly moved one
+- **Symptom**: with `match a { [_, _x, _] if guard() => .., _ => .. }` the elements of `a` were dropped last run first, also
+  where the guard is always false; and what a destructor's panic left of its value went after the variables around it.
+  Every target and level; no value was dropped twice or not at all.
+- **Reduced**: `test/rust/run/array-drop-order.rs` and `panic-drop-order.rs`; found by rustc's `if-let-guards.rs`, the panics by
+  random programs compared with rustc.
+- **Root cause**: whether an array is dropped in parts was asked of the whole function, not of the ways to that drop.  The
+  rest of a value was scheduled in the scope of the code, which at a scope's end is outside the variables'.
+- **Why nothing caught it**: the tests of partly moved arrays moved on every way there is.
+- **Fix and test**: `settle_drops` finds, once the function is made, which flags may be clear at each drop; ways out of the same
+  kind to the same place share the answer, as they share the drop in rustc.  Both tests fail without it.
+- **Class**: a fact of one point of a function taken for one of all of it.
+- **Structure**: drops placed on the graph of the function (`flow.h`), where that question has an answer, not while lowering.
+
+### 2026-12-29 Rust: `-C panic=abort` leaves a program's `#[global_allocator]` out in silence
+- **Symptom**: with `-C panic=abort` every allocation was `malloc`'s, and the program's own allocator was never called.
+- **Reduced**: `test/rust/run/allocator-without-unwinding.rs`; found by rustc's `no_std-alloc-error-handler-default.rs`.
+- **Root cause**: "std's own files are there" was asked by asking whether panics unwind (`Unit::unwinds`), which the option
+  makes false too.
+- **Why nothing caught it**: the one test of an allocator unwinds.
+- **Fix and test**: what is asked for is looked up, and is there or not (`of_allocator`).  The test fails without it.
+- **Class**: a flag that stands for another fact, true together until an option was added.
+- **Structure**: none; the flag's name says what it is.
+
+### 2026-12-29 arm64: a vector that a call in a `try` returns keeps only its first 4 bytes
+- **Symptom**: `V v = f();` where `f` returns a 16-byte vector and may throw, with a landing pad: lanes 1 to 3 were 0 (of
+  doubles, half of lane 0 as well).  arm64, every level, C++ and Rust.
+- **Reduced**: `test/cxx/run/vector-result-in-try.cpp`; found by `test/rust/run/portable-simd.rs` under qemu.
+- **Root cause**: the lowering of `Op::Invoke` moved a floating-point result out of v0 with `fmov`, of an f64 or else of an
+  f32: a vector was taken for an f32.  `Op::Call`'s result goes through the move of whole registers.
+- **Why nothing caught it**: no C++ test returned a vector from a call that has a landing pad, and the first result often
+  stays in v0, where nothing is moved.
+- **Fix and test**: the move is of the whole register for a vector.  The test's code has the 4-byte move without the fix at
+  every level (looked at in the object file: there is no C++ run time for arm64 here to run it with).
+- **Class**: a choice of two that a third type was added to.
+- **Structure**: one move of a call's result for `Call` and `Invoke`; both end in the same registers.
+
+### 2026-12-29 Rust: what `pin!` holds in an async function is not kept over an `await`
+- **Symptom**: `let a = pin!(n + 1); other().await; *a` read whatever was on the stack by then; a pinned future said that it
+  was "resumed after panicking".  With the 1.97 library, seen at `-O0`; at `-O2` the cases tried came out right by luck.
+- **Reduced**: `test/rust/run/pinned-across-an-await.rs`; found while making `async-of-another-instance.rs`.
+- **Root cause**: `pin!` is `'p: { super let mut pinned = ..; break 'p Pin { .. } }`.  A `break` says that the slots made in
+  what it leaves are over, except in a labeled block's own last one.  It asked that of the `break`, not of what is left, so an
+  explicit `break 'p` ended the pinned value's slot, and the split of the coroutine left it out of the frame.
+- **Why nothing caught it**: the tests of `super let` have no labeled block with a `break` of its own, and those of `pin!`
+  poll outside a coroutine, where slots do not end.
+- **Fix and test**: no `break` out of a labeled block ends slots.  The test fails without it at `-O0`.
+- **Class**: a flag of one node asked of another that has the same name for it.
+- **Structure**: the end of a slot belongs to the scope that owns its variable, as its destructor does, not to the jumps out of
+  it.
+
+### 2026-12-30 Rust: a closure that captured a value of a generic type never drops it
+- **Symptom**: `fn f<K>(k: K) { let c = move || { let _ = &k; }; c(); }` never ran the destructor of `k`; and a type with an
+  `impl Drop` of its own that holds a closure over a generic type lost its destructor.  Every level, no message.
+- **Reduced**: `test/rust/run/crates-destructors.rs`; found by the tests of `indexmap` and `hashbrown`.
+- **Root cause**: whether a type needs dropping was asked while its function was still checked, where a closure's captures
+  have the generic parameters' own types.  A parameter needs no drop and meets no bound of an `impl Drop`, and the answer was
+  kept in the type, which the code generation read after the parameters had been replaced.
+- **Why nothing caught it**: the closures of the tests captured values of types written out.
+- **Fix and test**: a closure's captures are asked about as the types that the parameters stand for, and an `impl Drop` is found
+  by its type's name alone, as it must be for all of the type.  The test fails without it.
+- **Class**: an answer that is remembered longer than what it was derived from holds.
+- **Structure**: what is asked before a function's types are final is not kept in the type.
+
 ### 2026-12-29 `dynamic_cast` to a reference to a const base class gives one that is not const
 - **Symptom**: `dynamic_cast<const Base &>(derived).f()` called `f()` and not `f() const`.  Every level and target.
 - **Reduced**: `test/cxx/run/dynamic-cast-qualified-reference.cpp`; found by GCC's `cpp0x/dyncast1.C`, whose static

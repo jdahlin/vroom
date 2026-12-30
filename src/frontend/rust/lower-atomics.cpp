@@ -93,6 +93,10 @@ Value FunctionLowering::atomic(Type *definition, const Value *arguments,
     Type *t = definition->arguments[0];
     if (!atomic_fits(*t))
         return anything(program.signature_of(definition).result, into);
+    if (t->is_wide()) {
+        unit.unsupported(calling, "an atomic operation on 16 bytes");
+        return anything(program.signature_of(definition).result, into);
+    }
     const Scalar own = scalar_of(*t);
     const Scalar s = atomic_scalar(program.layout_of(t).size);
     const codegen::gen::Place at{.address = arguments[0],
@@ -127,6 +131,10 @@ Value FunctionLowering::atomic(Type *definition, const Value *arguments,
         return into;
     }
     default:
+        /* (a pointer's bits are changed with a usize) */
+        if (own == Scalar::Ptr)
+            return b.convert(update(how, types.usize, at, arguments[1]),
+                             scalar_of(*types.usize), own);
         return update(how, t, at, arguments[1]);
     }
 }

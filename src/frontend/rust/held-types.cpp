@@ -87,7 +87,7 @@ bool HeldTypes::needs_drop(Type *t) const
     t = program.types.resolve(t, true);
     if (t->is(Type::Kind::Opaque))
         return !program.is_copy(t);
-    return program.needs_drop(program.types.erase(t));
+    return program.is_dropped(t);
 }
 
 void HeldTypes::go_on(const FlowEvent &e, OwnedArray<State> &at) const

@@ -1,0 +1,9 @@
+whole-by-condition.rs:11:18: error: borrow of moved value: `t.1` [E0382]
+   11 |     let _still = &t.1;
+      |                  ^
+whole-by-condition.rs:20:17: error: borrow of moved value: `t.0` [E0382]
+   20 |     let _gone = &t.0;
+      |                 ^
+whole-by-condition.rs:29:17: error: borrow of moved value: `t.1` [E0382]
+   29 |     let _gone = &t.1;
+      |                 ^

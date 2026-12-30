@@ -1,0 +1,3 @@
+modules-in-blocks.rs:3:9: error: cannot declare a file module inside a block unless it has a path attribute
+    3 |     mod missing;
+      |         ^

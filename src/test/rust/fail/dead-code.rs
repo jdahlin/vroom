@@ -61,6 +61,8 @@ mod inner {
     pub fn hidden() {}
 }
 pub use inner::shown;
+struct Seen;
+struct NotSeen;
 
 fn main() {
     let mut p = Point { x: 1, y: 2, _z: 3 };
@@ -70,6 +72,7 @@ fn main() {
     let Pair(a, _, _) = q;
     let _ = Shown { only_shown: a }.clone();
     let _ = Compared { one: 1 } == Compared { one: 2 };
+    let _ = |Seen| {};
     match Kind::Made {
         Kind::Made => {}
         Kind::OnlyMatched => {}

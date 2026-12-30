@@ -26,16 +26,19 @@ void FunctionLowering::lower_let(const Statement &s, bool is_extended)
        block, and extends the lives of those that the block's value would) */
     const bool ends = !s.is_super;
     Type *t = used_type(s.value);
+    size_t since = SIZE_MAX; /* the slots that are the value's alone */
     OwnedArray<PlaceStep> steps;
     /* (a closure need not have what this does not use) */
     if (s.pattern->kind == Pattern::Kind::Wildcard && s.value->is_whole() &&
         place_of(program, *s.value, 0, steps))
         return;
+    bool is_apart = false;
     if (ends || is_extended)
-        extend_temporaries(s.value);
+        is_apart = !extend_temporaries(s.value) && ends;
     if (s.pattern->kind == Pattern::Kind::Binding && !s.pattern->element &&
         !s.pattern->binds_reference) {
         Value slot = local_slot(s.pattern->local);
+        since = slots.size();
         store(t, slot, evaluate(s.value, slot));
     } else {
         /* a place's value is looked at where it is: `let ref x = y`; what
@@ -47,8 +50,8 @@ void FunctionLowering::lower_let(const Statement &s, bool is_extended)
         require_aligned(*s.value, *s.pattern);
         if (s.otherwise) {
             Label no = b.label(), yes = b.label();
-            match_pattern(s.pattern, t, at.address, no);
-            take(s.pattern, t, at.address, at.owned);
+            match_at(s.pattern, t, at, no);
+            take_at(s.pattern, t, at);
             b.branch(yes);
             b.place(no);
             drop_scheduled(first, scheduled.size());
@@ -65,8 +68,17 @@ void FunctionLowering::lower_let(const Statement &s, bool is_extended)
                 scheduled.push_back(one);
             b.place(yes);
         } else {
-            match_all(s.pattern, t, at.address);
-            take(s.pattern, t, at.address, at.owned);
+            if (at.parted) {
+                Label never = b.label(), end = b.label();
+                match_at(s.pattern, t, at, never);
+                b.branch(end);
+                b.place(never);
+                b.trap();
+                b.place(end);
+            } else {
+                match_all(s.pattern, t, at.address);
+            }
+            take_at(s.pattern, t, at);
         }
     }
     /* (before the temporaries go, whose destructors may panic) */
@@ -80,12 +92,17 @@ void FunctionLowering::lower_let(const Statement &s, bool is_extended)
     /* (those that live longer are the block's now) */
     for (size_t i = first; i < scheduled.size(); i++)
         scheduled[i].is_extended = false;
+    if (is_apart && since != SIZE_MAX && !resumption.frame.id)
+        release_slots(since);
 }
 
 Value FunctionLowering::evaluate_block(const Block *block, Value into)
 {
     size_t outer = scheduled.size();
     const size_t outer_slots = slots.size();
+    /* (a `let` around it has what its value refers to, and so has the scope
+       around it what a `super let` binds) */
+    bool keeps_slots = block->is_extended;
     const uint32_t outer_scope = open_scope();
     for (const Statement &s : block->statements) {
         if (s.defines)
@@ -97,6 +114,7 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
         if (b.is_terminated())
             break;
         if (s.pattern) {
+            keeps_slots = keeps_slots || s.is_super;
             const size_t from = scheduled.size();
             lower_let(s, block->is_extended);
             for (size_t i = from; i < scheduled.size() && s.is_super; i++) {
@@ -143,7 +161,7 @@ Value FunctionLowering::evaluate_block(const Block *block, Value into)
        temporaries are still there) */
     const bool is_apart = !block->tail || made.id == into.id ||
                           form_of(used_type(block->tail)) != Form::Memory;
-    if (is_apart && (ends_first || !block->tail))
+    if (is_apart && !keeps_slots && (ends_first || !block->tail))
         release_slots(outer_slots);
     return made;
 }
@@ -184,8 +202,8 @@ void FunctionLowering::condition(Expression *e, Label yes, Label no)
             Label fails = no;
             if (has_scheduled(first))
                 fails = b.label();
-            match_pattern(e->pattern, t, at.address, fails);
-            take(e->pattern, t, at.address, at.owned);
+            match_at(e->pattern, t, at, fails);
+            take_at(e->pattern, t, at);
             own_bindings(e->pattern);
             b.branch(yes);
             if (has_scheduled(first) && end > first) {
@@ -200,15 +218,36 @@ void FunctionLowering::condition(Expression *e, Label yes, Label no)
             return;
         }
     }
+    const size_t since = slots.size();
     const Value holds = evaluate(e);
     end_scope(first);
+    if (!resumption.frame.id)
+        release_slots(since);
     b.branch_if(holds, yes, no);
 }
 
 /* the value several branches make is kept in memory until they meet: into,
    or a slot.  Each branch stores its own there */
+/* e's branches are apart: what was made in one since then is not in the next */
+void FunctionLowering::release_branch(const Expression &e, size_t since)
+{
+    if (!e.may_keep && !resumption.frame.id)
+        release_slots(since);
+}
+
 Value FunctionLowering::evaluate_if(Expression *e, Value into)
 {
+    /* (in a constant, one that is not taken is not looked at: what it names may
+       have no value; `N != 0` is known) */
+    Bits taken = 0;
+    if (notes_places && e->right && !e->has_constant_block &&
+        program.evaluate(*e->left, types.boolean, {}, taken) ==
+            Evaluation::Done) {
+        Expression *body = e->right;
+        if (taken)
+            body = e->third;
+        return evaluate(body, into);
+    }
     Label yes = b.label(), no = b.label(), end = b.label();
     Type *t = e->type;
     if (!into.id && form_of(t) != Form::Nothing)
@@ -218,13 +257,16 @@ Value FunctionLowering::evaluate_if(Expression *e, Value into)
     const uint32_t outer = open_scope();
     condition(e->left, yes, no);
     b.place(yes);
+    const size_t since = slots.size();
     store(t, into, evaluate(e->third, into));
     end_branch(first);
+    release_branch(*e, since);
     b.branch(end);
     b.place(no);
     if (e->right)
         store(t, into, evaluate(e->right, into));
     end_branch(first);
+    release_branch(*e, since);
     scope = outer;
     b.place(end);
     end_branches(branches);
@@ -336,10 +378,10 @@ void FunctionLowering::match_guarded(const Arm &arm, Type *matched,
     bool is_left = true, is_shared = false;
     while (is_left) {
         Label next = b.label(), passes = b.label();
-        match_pattern(arm.pattern, matched, value.address, next);
+        match_at(arm.pattern, matched, value, next);
         condition(arm.guard, passes, next);
         b.place(passes);
-        take(arm.pattern, matched, value.address, value.owned);
+        take_at(arm.pattern, matched, value);
         if (choices.empty() || has_scheduled(at.first)) {
             lower_arm(arm, at);
         } else {
@@ -408,13 +450,18 @@ Value FunctionLowering::evaluate_match(Expression *e, Value into)
     const uint32_t outer = open_scope();
     for (const Arm &arm : e->arms) {
         Label next = b.label();
+        const size_t since = slots.size();
         if (arm.guard) {
+            /* (the arm may be made for each of its alternatives) */
+            keeps_rooms++;
             match_guarded(arm, matched, at, next, to);
+            keeps_rooms--;
         } else {
-            match_pattern(arm.pattern, matched, at.address, next);
-            take(arm.pattern, matched, at.address, at.owned);
+            match_at(arm.pattern, matched, at, next);
+            take_at(arm.pattern, matched, at);
             lower_arm(arm, to);
         }
+        release_branch(*e, since);
         b.place(next);
     }
     scope = outer;
@@ -446,11 +493,15 @@ void FunctionLowering::open_loop(LoopTarget &target, const Expression *e)
 void FunctionLowering::lower_body(LoopTarget &target, const Expression *e)
 {
     loops = &target;
+    const size_t since = slots.size();
     evaluate_block(e->block, {});
     loops = target.outer;
     size_t first = target.scheduled, last = scheduled.size();
     leave_block(first, last);
     end_scope(first);
+    /* (what a `super let` in 'a: { } binds is still there after it) */
+    if (!resumption.frame.id && !e->is_labeled_block)
+        release_slots(since);
     scope = target.scope;
     b.place(target.next);
 }
@@ -696,7 +747,7 @@ Value FunctionLowering::evaluate_jump(Expression *e)
         }
         if (e->left)
             v = evaluate(e->left);
-        drop_scheduled(0, scheduled.size());
+        drop_leaving(0, Leaves::Return);
         return_value(v);
         return {};
     }
@@ -704,7 +755,7 @@ Value FunctionLowering::evaluate_jump(Expression *e)
     while (target->loop != e->loop)
         target = target->outer;
     if (e->kind == Expression::Kind::Continue) {
-        drop_scheduled(target->scheduled, scheduled.size());
+        drop_leaving(target->scheduled, Leaves::Jump, target->next);
         end_slots(target->slots);
         b.branch(target->next);
         return {};
@@ -726,11 +777,12 @@ Value FunctionLowering::evaluate_jump(Expression *e)
         if (target->loop->is_labeled_block && scheduled[i].outlives >= least)
             scheduled[i].value = nullptr;
     }
-    drop_scheduled(target->scheduled, scheduled.size());
+    drop_leaving(target->scheduled, Leaves::Jump, target->end);
     for (size_t i = 0; i < kept.size(); i++)
         scheduled[target->scheduled + i].value = kept[i];
-    /* (a labeled block's value may be in one of its own) */
-    if (!e->is_labeled_block)
+    /* (a labeled block's value may be in one of its own, and refer to what a
+       `super let` in it binds: `break 'p Pin { pointer: &mut pinned }`) */
+    if (!target->loop->is_labeled_block)
         end_slots(target->slots);
     b.branch(target->end);
     return {};
@@ -793,10 +845,10 @@ Value FunctionLowering::evaluate_try(Expression *e, Value into)
     }
     if (e->loop) {
         store(leaves_with, block->result, returned);
-        drop_scheduled(block->scheduled, scheduled.size());
+        drop_leaving(block->scheduled, Leaves::Jump, block->end);
         b.branch(block->end);
     } else {
-        drop_scheduled(0, scheduled.size());
+        drop_leaving(0, Leaves::Return);
         return_value(returned);
     }
     b.place(good);

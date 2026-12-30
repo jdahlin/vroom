@@ -7,6 +7,7 @@ module;
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <float.h>
 #include <limits>
 #include <math.h>
@@ -65,31 +66,133 @@ bool Program::known_number(Type *of, Name name, Type *&type, Bits &bits,
     }
     if (!of->is(Type::Kind::Float))
         return false;
-    bool is_single = of->bits == 32;
+    constexpr Bits quad_infinity = Bits{0x7fff} << 112;
+    constexpr Bits quad_sign = Bits{1} << (Type::wide_bits - 1);
     struct FloatRow {
         const char *name;
-        double f64, f32;
+        double f64, f32, f16;
+        Bits f128;
     };
     static constexpr auto rows = std::to_array<FloatRow>({
-        {.name = "MAX", .f64 = DBL_MAX, .f32 = double{FLT_MAX}},
-        {.name = "MIN", .f64 = -DBL_MAX, .f32 = -double{FLT_MAX}},
-        {.name = "MIN_POSITIVE", .f64 = DBL_MIN, .f32 = double{FLT_MIN}},
-        {.name = "EPSILON", .f64 = DBL_EPSILON, .f32 = double{FLT_EPSILON}},
-        {.name = "INFINITY", .f64 = HUGE_VAL, .f32 = HUGE_VAL},
-        {.name = "NEG_INFINITY", .f64 = -HUGE_VAL, .f32 = -HUGE_VAL},
+        {.name = "MAX",
+         .f64 = DBL_MAX,
+         .f32 = double{FLT_MAX},
+         .f16 = 0x1.ffcp15,
+         .f128 = quad_infinity - 1},
+        {.name = "MIN",
+         .f64 = -DBL_MAX,
+         .f32 = -double{FLT_MAX},
+         .f16 = -0x1.ffcp15,
+         .f128 = quad_sign | (quad_infinity - 1)},
+        {.name = "MIN_POSITIVE",
+         .f64 = DBL_MIN,
+         .f32 = double{FLT_MIN},
+         .f16 = 0x1p-14,
+         .f128 = Bits{1} << 112},
+        {.name = "EPSILON",
+         .f64 = DBL_EPSILON,
+         .f32 = double{FLT_EPSILON},
+         .f16 = 0x1p-10,
+         .f128 = Bits{0x3f8f} << 112},
+        {.name = "INFINITY",
+         .f64 = HUGE_VAL,
+         .f32 = HUGE_VAL,
+         .f16 = HUGE_VAL,
+         .f128 = quad_infinity},
+        {.name = "NEG_INFINITY",
+         .f64 = -HUGE_VAL,
+         .f32 = -HUGE_VAL,
+         .f16 = -HUGE_VAL,
+         .f128 = quad_sign | quad_infinity},
         {.name = "NAN",
          .f64 = std::numeric_limits<double>::quiet_NaN(),
-         .f32 = std::numeric_limits<float>::quiet_NaN()},
+         .f32 = std::numeric_limits<float>::quiet_NaN(),
+         .f16 = std::numeric_limits<double>::quiet_NaN(),
+         .f128 = Bits{0xffff} << 111},
     });
     for (const FloatRow &row : rows) {
         if (!unit.is_named(name, row.name))
             continue;
         floating = row.f64;
-        if (is_single)
+        if (of->is_quad())
+            bits = row.f128;
+        if (of->bits == 32)
             floating = row.f32;
+        if (of->is_half())
+            floating = row.f16;
         return true;
     }
     return false;
+}
+
+/* the bits of the f128 that e, a literal or a number of the language's own,
+   is */
+Bits quad_of(const Expression &e)
+{
+    if (e.kind == Expression::Kind::Integer)
+        return common::softfloat_of_integer(static_cast<common::F128I>(e.value),
+                                            false);
+    if (e.text.empty())
+        return e.value;
+    /* (as it is written) */
+    OwnedArray<char> digits;
+    for (const uint8_t c : e.text)
+        if (c != '_')
+            digits.push_back(static_cast<char>(c));
+    return common::softfloat_parse(digits.data(), digits.size());
+}
+
+/* the f16 that is nearest, the even one of two */
+uint16_t half_of(double value)
+{
+    constexpr uint32_t fraction_bits = 52, bias = 1023, half_bias = 15,
+                       half_fraction_bits = 10, infinity = 0x7c00,
+                       quiet = 0x200, sign_shift = 48, sign_bit = 0x8000;
+    constexpr uint64_t one = uint64_t{1} << fraction_bits;
+    const auto bits = std::bit_cast<uint64_t>(value);
+    const auto sign = static_cast<uint32_t>(bits >> sign_shift & sign_bit);
+    const auto exponent = static_cast<uint32_t>(bits >> fraction_bits & 0x7ff);
+    const uint64_t fraction = bits & (one - 1);
+    uint32_t shift = fraction_bits - half_fraction_bits, made = 0;
+    if (exponent == 0x7ff && fraction)
+        return static_cast<uint16_t>(sign | infinity | quiet |
+                                     fraction >> shift);
+    if (exponent > bias + half_bias)
+        return static_cast<uint16_t>(sign | infinity);
+    if (exponent > bias - half_bias)
+        made = (exponent - (bias - half_bias) - 1) << half_fraction_bits;
+    else
+        shift += bias - half_bias + 1 - exponent;
+    if (shift > fraction_bits + 2)
+        return static_cast<uint16_t>(sign);
+    const uint64_t digits = one | fraction;
+    const uint64_t rest = digits & ((uint64_t{1} << shift) - 1);
+    const uint64_t middle = uint64_t{1} << (shift - 1);
+    made += static_cast<uint32_t>(digits >> shift);
+    if (rest > middle || (rest == middle && made & 1))
+        made++;
+    return static_cast<uint16_t>(sign | made);
+}
+
+/* (exact) */
+double of_half(uint16_t half)
+{
+    constexpr uint32_t fraction_bits = 10, most = 31, bias = 15;
+    const uint32_t exponent = half >> fraction_bits & most;
+    const uint32_t fraction = half & 0x3ff;
+    double made = std::numeric_limits<double>::quiet_NaN();
+    if (exponent == most && !fraction)
+        made = HUGE_VAL;
+    else if (!exponent)
+        made = ldexp(static_cast<double>(fraction),
+                     1 - static_cast<int>(bias + fraction_bits));
+    else if (exponent < most)
+        made = ldexp(static_cast<double>(fraction | 0x400),
+                     static_cast<int>(exponent) -
+                         static_cast<int>(bias + fraction_bits));
+    if (half & 0x8000)
+        return -made;
+    return made;
 }
 
 /* the type e says it has: the checker's where e has been checked (an array's
@@ -141,8 +244,13 @@ Type *Program::stated_by_kind(const Expression &e, const Environment &in)
             return types.erase(signature_of(found.definition).result);
         return found.type;
     }
-    case Expression::Kind::Cast:
-        return convert(*e.annotation, in);
+    case Expression::Kind::Cast: {
+        Type *to = convert(*e.annotation, in);
+        /* (A as _) */
+        if (TypeTable::known(to)->is_open())
+            return nullptr;
+        return to;
+    }
     case Expression::Kind::Block:
         if (e.block->tail)
             return stated_type(*e.block->tail, in);
@@ -389,7 +497,8 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
     case Expression::Kind::Character:
         bits = e.value;
         done = Evaluation::Done;
-        if (e.offset)
+        /* (without a module it is of a body, which is checked) */
+        if (e.offset && in.module)
             bits = offset_of(*e.offset, in);
         if (type->is(Type::Kind::Integer) && e.may_overflow)
             bits = integer_wrapped(bits, *type);
@@ -466,6 +575,12 @@ Evaluation Program::evaluate(const Expression &e, Type *type,
         break;
     case Expression::Kind::Path: {
         const Path &path = *e.path;
+        /* (a const parameter, in a body that is checked) */
+        if (e.is_known && !in.module) {
+            bits = e.value;
+            done = Evaluation::Done;
+            break;
+        }
         if (!in.is_stale && e.local && e.local->is_known) {
             bits = e.local->known;
             done = Evaluation::Done;
@@ -588,6 +703,11 @@ Type *Program::generic_constant(const Path &path, const Environment &in)
     if (!r.found || r.next != segments || !r.found->constant ||
         !r.found->constant->function)
         return nullptr;
+    /* (`use Trait::N`: of which type is not said, only found in a body) */
+    if (r.found->constant->function->trait && !in.allows_unknown) {
+        unit.error(path.last().at, "E0223", "ambiguous associated constant");
+        return nullptr;
+    }
     return constant_definition(r.found->constant->function, {}, path.last(),
                                in);
 }
@@ -775,6 +895,17 @@ Type *Program::repeat_of(Expression &e, const Environment &asked)
     return types.unknown();
 }
 
+/* rustc's direct constants (gca_min_const_items): what a type's constant is
+   made of is part of the type, not the value of a body, but for a `const {}` */
+bool Program::is_direct(const Expression &e)
+{
+    const Expression *whole = &e;
+    while (whole->kind == Expression::Kind::Block &&
+           whole->block->statements.empty() && whole->block->tail)
+        whole = whole->block->tail;
+    return whole->is_of_type;
+}
+
 /* e says no other type than `of`; reported otherwise */
 bool Program::is_stated_as(const Expression &e, Type *of, const Environment &in)
 {
@@ -782,8 +913,12 @@ bool Program::is_stated_as(const Expression &e, Type *of, const Environment &in)
     if (!stated || stated == of || stated->is(Type::Kind::Never))
         return true;
     Spelled wanted(types, of), given(types, stated);
-    unit.error(e.at, "E0308", "mismatched types: expected `%s`, found `%s`",
-               wanted.c_str(), given.c_str());
+    if (is_direct(e))
+        unit.error(e.at, nullptr, "the constant is not of type `%s`",
+                   wanted.c_str());
+    else
+        unit.error(e.at, "E0308", "mismatched types: expected `%s`, found `%s`",
+                   wanted.c_str(), given.c_str());
     return false;
 }
 
@@ -794,10 +929,17 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
         where = unit.root;
     Environment in = asked;
     in.module = where;
+    if (e.is_complex) {
+        unit.hushed++;
+        return types.unknown();
+    }
     const Expression *named = &e;
+    uint32_t braces = 0;
     while (named->kind == Expression::Kind::Block &&
-           named->block->statements.empty() && named->block->tail)
+           named->block->statements.empty() && named->block->tail) {
         named = named->block->tail;
+        braces++;
+    }
     /* (`[x; _]`: as in a type) */
     if (named->kind == Expression::Kind::Path && !named->path->of &&
         named->path->segments.count == 1 &&
@@ -815,6 +957,13 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
     }
     if (named->kind == Expression::Kind::Path)
         if (Type *t = constant_parameter(*named->path, in)) {
+            /* (`{ { N } }`: only one block is no body) */
+            if (braces > 1 && !where->root()->has_generic_constants) {
+                unit.error(named->at, nullptr,
+                           "generic parameters may not be used in const "
+                           "operations");
+                return types.unknown();
+            }
             const Name name = named->path->segments[0].name;
             if (Type *stated = constant_type(name, in))
                 if (is_number(*stated) && is_number(*of) && stated != of) {
@@ -831,7 +980,14 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
             return t;
         }
     OwnedArray<Type *> known;
-    if (!where->root()->has_generic_constants) {
+    /* (`const { N }`: a body still sees none of them) */
+    const Module &root = *where->root();
+    const bool sees_none = !root.has_generic_constants ||
+                           (named->kind == Expression::Kind::Constant &&
+                            unit.has_feature(root, "gca_min_const_items") &&
+                            !unit.has_feature(root, "generic_const_exprs") &&
+                            !unit.has_feature(root, "gca_const_items"));
+    if (sees_none) {
         if (is_generic(e, in, false)) {
             unit.error(e.at, nullptr,
                        "generic parameters may not be used in const "
@@ -873,10 +1029,21 @@ Type *Program::constant_of(Expression &e, Type *of, const Environment &asked)
     }
     if (!is_stated_as(*named, of, in))
         return types.unknown();
+    /* (`where [u8; I::N]: Sized`: what is known of I is asked to find it) */
+    for (const Finding *f = finding; f; f = f->next) {
+        bool is_same = f->e == &e && f->arguments.count == in.arguments.count;
+        for (uint32_t i = 0; is_same && i < in.arguments.count; i++)
+            is_same = f->arguments[i] == in.arguments[i];
+        if (is_same)
+            return types.unknown();
+    }
+    const Finding now{.e = &e, .arguments = in.arguments, .next = finding};
+    finding = &now;
     uses_parameter = false;
     Bits value = 0;
     const uint32_t failures = unit.failures();
     Evaluation done = evaluate_whole(e, of, in, value);
+    finding = now.next;
     if (done == Evaluation::Done && unit.failures() != failures)
         return types.unknown();
     if (uses_parameter) {

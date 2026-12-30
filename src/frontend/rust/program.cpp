@@ -35,6 +35,7 @@ static constexpr auto lang_markers = std::to_array<MarkerRow>({
     {.name = "freeze", .marker = Marker::Always},
     {.name = "destruct", .marker = Marker::Always},
     {.name = "pointee_trait", .marker = Marker::Always},
+    {.name = "try_as_dyn", .marker = Marker::Reflected},
     {.name = "tuple_trait", .marker = Marker::Tuple},
     {.name = "unsize", .marker = Marker::Unsize},
     {.name = "field", .marker = Marker::Field},
@@ -88,7 +89,7 @@ const Definitions &Program::library_item(const char *name) const
     return *d;
 }
 
-/* what 1.97 calls some of 1.49's */
+/* what 1.101 calls some of 1.49's */
 struct NewerName {
     const char *name, *newer;
 };
@@ -218,8 +219,12 @@ Program::Program(Unit &crate_unit) : unit(crate_unit), types(crate_unit, *this)
     into_iterator_trait = core_trait("IntoIterator");
     from_trait = core_trait("From");
     future_trait = lang_trait("future_trait");
+    async_drop_trait = lang_trait("async_drop");
+    if (async_drop_trait)
+        async_drop = lang_function("async_drop_in_place");
     into_future_trait = core_trait("IntoFuture");
     async_iterator_trait = lang_trait("async_iterator");
+    fused_iterator_trait = lang_trait("fused_iterator");
     coroutine_trait = lang_trait("coroutine");
     unpin_trait = lang_trait("unpin");
     sync_trait = lang_trait("sync");
@@ -280,6 +285,15 @@ Function *Program::prelude_function(const char *name) const
     return f;
 }
 
+/* t is written at `at`: an f16 or an f128 is for who asks for it */
+void Program::require_type(const Type &t, const Module &in, Location at)
+{
+    if (t.is_half())
+        unit.require_feature(in, at, "f16", "the type `f16` is unstable");
+    if (t.is_quad())
+        unit.require_feature(in, at, "f128", "the type `f128` is unstable");
+}
+
 /* ---- the types syntax means ---- */
 
 /* A<Item = B> is for the bounds that a trait makes */
@@ -304,6 +318,7 @@ List<Type *> Program::arguments_of(const PathSegment &s,
                                    const List<Generic> &of,
                                    const Environment &in)
 {
+    const bool is_type = std::exchange(is_written_type, false);
     refuse_bindings(s);
     OwnedArray<Type *> arguments;
     for (uint32_t i = 0; i < s.arguments.count && i < of.count; i++) {
@@ -319,7 +334,8 @@ List<Type *> Program::arguments_of(const PathSegment &s,
                                            {.items = arguments.data(),
                                             .count = arguments.size()})));
     }
-    bool left_out = !s.has_arguments && in.allows_unknown;
+    /* (Vec::new(), but not `Vec` as a type of its own) */
+    const bool left_out = !s.has_arguments && in.allows_unknown && !is_type;
     /* struct S<T = i32> */
     for (uint32_t i = arguments.size(); i < of.count && !left_out; i++) {
         if (!of[i].standard)
@@ -390,6 +406,10 @@ Type *Program::convert_argument(const TypeSyntax &syntax, const Generic &g,
         provides_constant(syntax);
         return types.unknown();
     }
+    if (g.constant->is_wrong) {
+        unit.hushed++;
+        return types.unknown();
+    }
     if (!kind)
         kind = constant_kind(g);
     return constant_from(syntax, kind, in);
@@ -441,6 +461,11 @@ static bool names_trait(Unit &unit, const Path &path)
 void Program::refuse_type(const Path &path)
 {
     const PathSegment &last = path.last();
+    /* (there was a syntax error) */
+    if (!last.name) {
+        unit.hushed++;
+        return;
+    }
     if (path.segments.count > 1 && !path.is_global &&
         unit.is_named(path.segments[0].name, "Self"))
         unit.error(path.segments[0].at, "E0433",
@@ -517,17 +542,35 @@ Type *Program::type_of_item(const Definitions &d, const PathSegment &s,
     if (!d.alias)
         return nullptr;
     Alias &a = *d.alias;
-    /* (a predicate may name it that is looked at to know its type) */
-    if (a.converting == predicate_depth + 1) {
-        unit.error(a.at, "E0391", "cycle when expanding type alias");
-        return types.unknown();
-    }
     /* (its arguments may name it: Pair<Pair<A>>) */
     Environment of{.inner = a.generics,
                    .arguments = arguments_of(s, a.generics, in),
                    .module = a.module};
-    const uint32_t outer = a.converting;
-    a.converting = predicate_depth + 1;
+    /* (a predicate may name it that is looked at to know its type; and an impl
+       may, that is looked for, for other arguments:
+       type Product<A, B> = <A as Mul<B>>::Output) */
+    constexpr uint32_t deepest = 64;
+    const Alias::Conversion outer = a.converting;
+    bool is_same = outer.arguments.count == of.arguments.count;
+    bool is_open = false;
+    for (uint32_t i = 0; i < of.arguments.count; i++) {
+        const Type *t = TypeTable::known(of.arguments[i]);
+        is_open = is_open || t->is_open();
+        is_same = is_same && TypeTable::known(outer.arguments[i]) == t;
+    }
+    /* (not known yet: nor is what it is of them) */
+    if (matching && is_open && outer.count)
+        return types.unknown();
+    if (outer.depth == predicate_depth + 1 &&
+        (is_same || a.is_endless || outer.count > deepest)) {
+        if (!a.is_endless)
+            unit.error(a.at, "E0391", "cycle when expanding type alias");
+        a.is_endless = true;
+        return types.unknown();
+    }
+    a.converting = {.depth = predicate_depth + 1,
+                    .count = outer.count + 1,
+                    .arguments = of.arguments};
     Type *t = convert(*a.type, of);
     a.converting = outer;
     return t;
@@ -610,6 +653,7 @@ Type *Program::ambiguous_type(Type *of, const PathSegment &s,
 Type *Program::type_of_path(const Path &path, uint32_t segments,
                             const Environment &in)
 {
+    const bool is_type = std::exchange(is_written_type, false);
     Type *t = nullptr;
     uint32_t next = 0;
     if (path.as_trait) {
@@ -635,7 +679,9 @@ Type *Program::type_of_path(const Path &path, uint32_t segments,
             Resolved r = unit.resolve(path, segments, Namespace::Type, true);
             if (r.found) {
                 next = r.next;
+                is_written_type = is_type && next == segments;
                 t = type_of_item(*r.found, path.segments[next - 1], in);
+                is_written_type = false;
                 for (uint32_t i = 0; t && i + 1 < next; i++)
                     refuse_arguments(path.segments[i]);
             }
@@ -643,6 +689,8 @@ Type *Program::type_of_path(const Path &path, uint32_t segments,
             if (!t && r.next <= 1 && !path.is_global) {
                 next = 1;
                 t = types.named(path.segments[0].name);
+                if (t && in.module)
+                    require_type(*t, *in.module, path.segments[0].at);
                 if (t)
                     refuse_arguments(path.segments[0]);
             }
@@ -731,6 +779,7 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
     switch (syntax.kind) {
     case TypeSyntax::Kind::Path: {
         const Path &path = *syntax.path;
+        is_written_type = true;
         Type *t = type_of_path(path, path.segments.count, in);
         /* (`struct N;` beside `const N: usize`) */
         const bool is_constant = t && constant_parameter(path, in);
@@ -777,7 +826,9 @@ Type *Program::converted(const TypeSyntax &syntax, const Environment &in)
                     is_named = is_named || a->name == last.name;
             if (is_named && !self->has_unknown &&
                 satisfies(wanted, false) == Match::None) {
-                if (is_of_alias)
+                /* (what an impl is for is asked without its bounds, and may
+                   need that impl itself) */
+                if (is_of_alias || matching)
                     return types.unknown();
                 const Name name = wanted.trait->name;
                 unit.error(path.as_trait->last().at, "E0277",
@@ -1038,8 +1089,11 @@ Type *Program::with_parameters(Type *definition)
                     made->in.inner.predicates.count);
     made->subjects = unit.pool.list(subjects);
     if (f.impl) {
+        /* (as in environment_of()) */
+        made->in.inner = {};
         made->in.self = nullptr;
         made->in.self = self_of(*f.impl, made->in);
+        made->in.inner = f.generics;
         made->in.is_inherent = !f.impl->trait_path;
     }
     made->in = environment_of(viewed);
@@ -1050,8 +1104,7 @@ Type *Program::with_parameters(Type *definition)
 Environment Program::environment_of(Type *definition)
 {
     const Function &f = *definition->function;
-    Environment in{.inner = f.generics,
-                   .arguments = definition->arguments,
+    Environment in{.arguments = definition->arguments,
                    .module = f.module,
                    .function = definition};
     if (f.trait) {
@@ -1069,6 +1122,9 @@ Environment Program::environment_of(Type *definition)
         if (f.impl->trait)
             in.trait = convert_trait(*f.impl->trait_path, in.self, in, false);
     }
+    /* (an impl's header says nothing of its functions' generics, which may have
+       a name that is in it: impl A for V { fn f<V>(self) }) */
+    in.inner = f.generics;
     return in;
 }
 
@@ -1083,7 +1139,38 @@ SignatureTypes Program::signature_of(Type *definition)
                              .result = types.unit_type};
     if (f.result)
         signature.result = convert(*f.result, in);
+    if (is_result_known(*definition, *signature.result))
+        signature.result = types.erase(signature.result);
     return signature;
+}
+
+/* (types nested as deep as a chain of iterators are) */
+static bool has_part(Type *t, const Type &part)
+{
+    t = TypeTable::known(t);
+    if (t == &part || (t->element && has_part(t->element, part)))
+        return true;
+    for (Type *argument : t->arguments)
+        if (has_part(argument, part))
+            return true;
+    return false;
+}
+
+/* an `impl A` that the function returns is what is behind it: where a program
+   runs, and in the instance of a function that is made for this one, whose
+   other arguments were found with that */
+bool Program::is_result_known(const Type &definition, const Type &result) const
+{
+    if (!result.has_parameter || definition.has_unknown || is_for_any)
+        return false;
+    if (is_erased)
+        return true;
+    if (!checker || !checker->checked_instance())
+        return false;
+    for (Type *argument : checker->checked_instance()->arguments)
+        if (has_part(argument, definition))
+            return true;
+    return false;
 }
 
 /* f's result with a type to be found in place of each `impl A` */
@@ -1135,15 +1222,51 @@ const Trait *Program::nearest_of(const OwnedArray<const Trait *> &traits,
     return nullptr;
 }
 
+/* `call` or the like of what is called itself, a closure or a function */
+bool Program::is_callable_without_impl(Type *definition)
+{
+    const Trait *t = definition->function->trait;
+    return t &&
+           (t->marker == Marker::Callable ||
+            t->marker == Marker::AsyncCallable) &&
+           !implementation_of(definition);
+}
+
+/* the function of a closure, or of a coroutine, is told where its call is, or
+   what goes on with it.  An async function's has the attribute of that,
+   and an async closure's */
+bool Program::is_tracked_closure(const Type &closure) const
+{
+    const ClosureType &c = *closure.closure;
+    if (c.expression->is_tracked)
+        return true;
+    if (!c.in || (!c.expression->is_whole_body && !c.outer))
+        return false;
+    const Function &around = *c.in->function;
+    bool is_tracked = around.is_tracked;
+    if (!c.expression->is_whole_body)
+        is_tracked =
+            c.expression->has_parameters_of && is_tracked_closure(*c.outer);
+    return is_tracked &&
+           unit.has_feature(*around.module->root(), "async_fn_track_caller");
+}
+
 bool Program::is_tracked(Type *definition)
 {
     const Function *f = definition->function;
+    if (is_resuming(*definition))
+        return is_tracked_closure(*TypeTable::known(definition->arguments[0]));
+    if (is_callable_without_impl(definition)) {
+        /* (not core's impls for a reference to one) */
+        const Type *of = TypeTable::known(definition->arguments[0]);
+        return of->is(Type::Kind::Closure) && is_tracked_closure(*of);
+    }
     if (f->trait)
         if (const Type *own = implementation_of(definition))
             f = own->function;
-    /* (one of C's, or another crate's, is told nothing) */
+    /* (one of C's is told nothing) */
     if (!f->body)
-        return false;
+        return f->is_tracked && !f->is_c && f->link_name;
     if (f->is_tracked || !f->impl || !f->impl->trait)
         return f->is_tracked;
     for (const Function *declared : f->impl->trait->functions)

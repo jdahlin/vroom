@@ -280,7 +280,7 @@ inline constexpr std::array opcode_rows{
     VIR_OPCODE_ROW(vir::Op::Asm, "asm", vir::VirFormAsm,
                    vir::VirTypeMaskV | vir::VirTypeMaskAny |
                        vir::VirTypeMaskVec | vir::VirTypeMaskI16x8 |
-                       vir::VirTypeMaskMulti,
+                       vir::VirTypeMaskI64x4 | vir::VirTypeMaskMulti,
                    Tpl, Ext, None, 0, vir::VirEffectC),
     VIR_OPCODE_ROW(vir::Op::Barrier, "barrier", vir::VirFormNone,
                    vir::VirTypeMaskV, None, None, None,

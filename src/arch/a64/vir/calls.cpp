@@ -159,8 +159,27 @@ void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
     bool musttail =
         in->op == vir::Op::Call && (in->flags & vir::VirInsnFlagCallMusttail);
 
-    if (musttail && (stk || late)) /* the direct emitter says why */
+    if (musttail && late) /* the direct emitter says why */
         a64_vir_fail(context, virbuild_failure(VirbuildFailureMusttail));
+    if (musttail && stk) {
+        /* The arguments on the stack, all stored below first (a value may
+           still be read from an incoming one), go to this function's own
+           incoming ones, where the callee finds them after the jump: each at
+           its size, as Apple's convention packs them */
+        e->outgoing_argument_bytes_max =
+            std::max<int64_t>(stk, e->outgoing_argument_bytes_max);
+        for (uint32_t k = 0; k < ng; k++) {
+            if (a[k].reg != vir::VirRegisterNone)
+                continue;
+            const int32_t size = a[k].size, word = std::min(size, 8);
+            const int log2 = a64_size_log2(static_cast<uint64_t>(word));
+            for (int32_t w = a[k].stack_offset; w < a[k].stack_offset + size;
+                 w += word) {
+                a64_record_emit_memory(e, A64OpLd, log2, 0, RX16, Sp, w);
+                a64_record_emit_memory(e, A64OpSt, log2, 0, RX16, RFp, 16 + w);
+            }
+        }
+    }
     if (musttail ||
         (!stk &&
          !(e->canary_needed &&

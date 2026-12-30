@@ -11,6 +11,7 @@ module;
 #include <stdint.h>
 #include <string.h>
 #include <string_view>
+#include <utility>
 
 module rust;
 
@@ -188,9 +189,13 @@ void Parser::macro_expression_of_variables(MacroNodes &out,
         made.kind = MacroNode::Kind::TimesCount;
     else if (at_word("concat"))
         made.kind = MacroNode::Kind::Joined;
+    else if (at_word("concat_str"))
+        made.kind = MacroNode::Kind::JoinedText;
     else
         unsupported("a macro metavariable expression");
-    if (made.kind == MacroNode::Kind::Joined)
+    const bool is_joined = made.kind == MacroNode::Kind::Joined ||
+                           made.kind == MacroNode::Kind::JoinedText;
+    if (is_joined)
         gate(current.at, "macro_metavar_expr_concat",
              "the `concat` meta-variable expression is unstable");
     else
@@ -213,9 +218,10 @@ void Parser::macro_expression_of_variables(MacroNodes &out,
             n.token.kind != TokenKind::Comma)
             parts.push_back(n);
     /* (a level is last) */
-    if (made.kind != MacroNode::Kind::Joined && !parts.empty() &&
+    if (!is_joined && !parts.empty() &&
         parts[parts.size() - 1].token.kind == TokenKind::Integer) {
-        made.level = static_cast<uint32_t>(parts[parts.size() - 1].token.value);
+        made.level =
+            static_cast<uint32_t>(parts[parts.size() - 1].token.literal->value);
         parts.pop_back();
     }
     const bool is_of_variable = made.kind == MacroNode::Kind::Ignored ||
@@ -227,7 +233,7 @@ void Parser::macro_expression_of_variables(MacroNodes &out,
         }
         made.variable = parts[0].variable;
         made.token = parts[0].token;
-    } else if (made.kind == MacroNode::Kind::Joined) {
+    } else if (is_joined) {
         made.parts = unit.pool.list(parts);
     } else if (!parts.empty()) {
         fail(")");
@@ -289,7 +295,8 @@ void Parser::macro_nodes(MacroNodes &out, uint32_t end)
         Name name = word_of(unit, current);
         if (name && position < end && macro_variable(out, token.at, name))
             continue;
-        if (out.is_matcher) {
+        /* (a `$` that ends what a delimiter holds is itself) */
+        if (out.is_matcher && !closes(current.kind)) {
             fail("a macro variable");
             return;
         }
@@ -371,6 +378,7 @@ void Parser::macro_definition(const Attributes &given)
     m->inside = nested;
     m->name = identifier();
     m->is_exported = given.is_exported;
+    m->has_local_inner = given.has_local_inner;
     m->allowed = given.allowed;
     if (!opens(current.kind)) {
         fail("{");
@@ -378,6 +386,8 @@ void Parser::macro_definition(const Attributes &given)
     }
     bool braces = at(TokenKind::LeftBrace);
     uint32_t end = closing(position);
+    m->tokens = tokens_between(position, end);
+    unit.add_macro(m);
     advance();
     OwnedArray<MacroRule> rules;
     while (position < end && !failed) {
@@ -391,7 +401,11 @@ void Parser::macro_definition(const Attributes &given)
     if (!braces)
         expect(TokenKind::Semicolon);
     m->rules = unit.pool.list(rules);
-    if (given.is_built_in)
+    /* (core's gca!, which says that it is the compiler's) */
+    bool is_built_in = given.is_built_in;
+    for (const MacroRules &one : unit.built_in_macros)
+        is_built_in = is_built_in || (scope->in_core && one.name == m->name);
+    if (is_built_in)
         return;
     textual = m;
     if (!scope->in_core && !matching)
@@ -424,7 +438,7 @@ void Parser::item_macro(Visibility visible, const Attributes &given)
     m->is_exported = visible.is_public();
     m->allowed = given.allowed;
     m->name = identifier();
-    /* (`{ builtin # name(...) }`: the compiler's own, found as one that nothing
+    /* (`{ k#name(...) }`: the compiler's own, found as one that nothing
        defines) */
     uint32_t body = position;
     if (given.implementable.declared) {
@@ -437,6 +451,8 @@ void Parser::item_macro(Visibility visible, const Attributes &given)
     if (at(TokenKind::LeftParenthesis))
         body = closing(position) + 1;
     const uint32_t body_end = closing(body);
+    m->tokens = tokens_between(position, body_end);
+    unit.add_macro(m);
     if ((scope->in_core || scope->root()->has_own_core) &&
         body_end == body + 1) {
         go_to(body_end);
@@ -447,9 +463,9 @@ void Parser::item_macro(Visibility visible, const Attributes &given)
         return;
     }
     for (uint32_t i = body; i < body_end; i++)
-        if (tokens[i].kind == TokenKind::Hash &&
-            unit.is_named(tokens[i - 1].name, "builtin") &&
-            !unit.is_named(tokens[i + 1].name, "field_of")) {
+        if (scope->in_core && tokens[i].kind == TokenKind::Identifier &&
+            is_forced(tokens[i].name) &&
+            !unit.is_named(tokens[i].name, "k#field_of")) {
             go_to(body_end);
             advance();
             return;
@@ -477,11 +493,20 @@ void Parser::item_macro(Visibility visible, const Attributes &given)
 
 /* ---- matching ---- */
 
+/* an item or a statement that a macro has matched */
+static bool is_whole_item(const Token &t)
+{
+    return t.kind == TokenKind::OpenGroup &&
+           (t.fragment == Fragment::Item || t.fragment == Fragment::Statement);
+}
+
 /* ... with a fragment that another macro matched, which is one token
    (reference.macros-by-example.transcription.fragment) */
 bool Parser::group_begins(Fragment wanted) const
 {
     const Fragment given = current.fragment;
+    const bool is_whole =
+        given == Fragment::Item || given == Fragment::Statement;
     switch (wanted) {
     case Fragment::Expression:
         return given == Fragment::Expression || given == Fragment::Literal ||
@@ -508,7 +533,9 @@ bool Parser::group_begins(Fragment wanted) const
     case Fragment::Path:
     case Fragment::Pattern:
     case Fragment::PatternAlternative:
-        return given != Fragment::Block;
+        return given != Fragment::Block && !is_whole;
+    case Fragment::Visibility:
+        return !is_whole;
     case Fragment::Identifier:
     case Fragment::Lifetime:
         return false;
@@ -619,7 +646,8 @@ bool Parser::begins(Fragment fragment) const
     case Fragment::Type:
         return is_type || at(TokenKind::For) || at(TokenKind::Impl) ||
                at(TokenKind::Fn) || at(TokenKind::Unsafe) ||
-               at(TokenKind::Extern) || at(TokenKind::Dyn);
+               at(TokenKind::Extern) || at(TokenKind::Dyn) ||
+               at(TokenKind::Question);
     case Fragment::Visibility:
         return is_type || is_word || at(TokenKind::Comma);
     default:
@@ -643,6 +671,10 @@ void Parser::fragment(Fragment fragment)
         break;
     case Fragment::Item:
         attributes();
+        if (is_whole_item(current) && current.fragment == Fragment::Item) {
+            skip_tree();
+            break;
+        }
         if (at(TokenKind::Const) && ahead(1).kind == TokenKind::LeftBrace) {
             advance();
             skip_tree();
@@ -678,7 +710,9 @@ void Parser::fragment(Fragment fragment)
         break;
     case Fragment::Statement:
         attributes();
-        if (at_item()) {
+        if (is_whole_item(current)) {
+            skip_tree();
+        } else if (at_item()) {
             skip_item();
         } else if (take(TokenKind::Semicolon)) {
             break;
@@ -695,7 +729,7 @@ void Parser::fragment(Fragment fragment)
         }
         break;
     case Fragment::Type:
-        type();
+        bare_object(*type());
         break;
     case Fragment::Visibility:
         visibility();
@@ -704,6 +738,99 @@ void Parser::fragment(Fragment fragment)
         skip_tree();
         break;
     }
+}
+
+/* ---- items and statements that were matched ---- */
+
+/* the statement that begins at tokens[n] is a `let` */
+static bool is_let(const List<Token> &tokens, uint32_t n)
+{
+    uint32_t depth = 0;
+    for (; n < tokens.count; n++) {
+        const TokenKind kind = tokens[n].kind;
+        if (kind == TokenKind::OpenGroup || kind == TokenKind::Hash)
+            continue;
+        if (opens(kind))
+            depth++;
+        else if (closes(kind) && depth)
+            depth--;
+        else if (!depth)
+            return kind == TokenKind::Let;
+    }
+    return false;
+}
+
+/* A matched item or statement is one token to the macros it is handed to, and
+   its own tokens to everything else: tokens[from..to) with only those left
+   whole that are in a macro's call */
+static void unwrap(const List<Token> &tokens, uint32_t from, uint32_t to,
+                   OwnedArray<Token> &out)
+{
+    struct Group {
+        bool is_unwrapped = false, is_let = false;
+    };
+    OwnedArray<Group> open;
+    uint32_t in_call = 0; /* delimiters since the call's */
+    for (uint32_t i = from; i < to; i++) {
+        const Token &t = tokens[i];
+        if (in_call) {
+            in_call += opens(t.kind);
+            in_call -= closes(t.kind);
+            out.push_back(t);
+            continue;
+        }
+        /* m!(..), and macro_rules! m(..) */
+        uint32_t bang = i;
+        if (i >= from + 3 && tokens[i - 1].kind == TokenKind::Identifier)
+            bang = i - 1;
+        const bool is_call = bang >= from + 2 &&
+                             tokens[bang - 1].kind == TokenKind::Not &&
+                             tokens[bang - 2].kind == TokenKind::Identifier;
+        if (opens(t.kind) && t.kind != TokenKind::OpenGroup && is_call) {
+            in_call = 1;
+        } else if (t.kind == TokenKind::OpenGroup) {
+            open.push_back({.is_unwrapped = is_whole_item(t),
+                            .is_let = t.fragment == Fragment::Statement &&
+                                      is_let(tokens, i)});
+            if (open.back().is_unwrapped)
+                continue;
+        } else if (t.kind == TokenKind::CloseGroup && !open.empty()) {
+            const Group group = open.back();
+            open.pop_back();
+            /* (a `let` is over where its fragment is) */
+            Token end = t;
+            end.kind = TokenKind::Semicolon;
+            end.fragment = {};
+            if (group.is_let && (i + 1 >= tokens.count ||
+                                 tokens[i + 1].kind != TokenKind::Semicolon))
+                out.push_back(end);
+            if (group.is_unwrapped)
+                continue;
+        }
+        out.push_back(t);
+    }
+}
+
+/* at the delimiter of a call of a macro that has no rules, whose arguments have
+   such an item: the same call without.  outside: at the delimiter */
+bool Parser::enter_unwrapped(Stream &outside)
+{
+    if (!unit.has_whole_items)
+        return false;
+    const uint32_t from = position, end = closing(position);
+    OwnedArray<Token> made;
+    made.push_back(tokens[from]);
+    unwrap(tokens, from + 1, end, made);
+    if (made.size() == end - from)
+        return false;
+    made.push_back(tokens[end]);
+    Token after = tokens[end];
+    after.kind = TokenKind::End;
+    made.push_back(after);
+    outside = here();
+    tokens = unit.pool.list(made);
+    go_to(0);
+    return true;
 }
 
 /* >> taken as two: what the first is */
@@ -750,6 +877,8 @@ List<Token> Parser::matched_tokens(Fragment kind)
     case Fragment::PatternAlternative:
     case Fragment::Path:
     case Fragment::Type:
+    case Fragment::Item:
+    case Fragment::Statement:
         /* (one already, handed on, is not wrapped again) */
         is_group =
             first.kind != TokenKind::OpenGroup || closing(from) + 1 != position;
@@ -762,18 +891,22 @@ List<Token> Parser::matched_tokens(Fragment kind)
     group.kind = TokenKind::OpenGroup;
     group.fragment = kind;
     group.at = first.at;
+    unit.has_whole_items =
+        unit.has_whole_items || (is_group && is_whole_item(group));
     if (is_group)
         taken.push_back(group);
     if (position > from)
         taken.push_back(first);
     for (uint32_t i = from + 1; i < position; i++)
         taken.push_back(tokens[i]);
-    if (current.at.at != tokens[position].at.at) {
-        Token half = tokens[position];
-        if (position == from)
-            half = first;
-        half.kind = first_half(half.kind);
-        half.length = current.at.at - half.at.at;
+    Token whole = tokens[position];
+    if (position == from)
+        whole = first;
+    /* (one `>`, or both of a `>>=`) */
+    for (; whole.at.at < current.at.at; whole.at.at++) {
+        Token half = whole;
+        half.kind = first_half(whole.kind);
+        half.length = 1;
         taken.push_back(half);
     }
     for (Token &t : taken)
@@ -868,6 +1001,7 @@ bool Parser::match_rule(const MacroRule &rule, uint32_t end,
             case MacroNode::Kind::RoundCount:
             case MacroNode::Kind::TimesCount:
             case MacroNode::Kind::Joined:
+            case MacroNode::Kind::JoinedText:
                 break; /* (no matcher has one) */
             case MacroNode::Kind::RepeatEnd: {
                 const MacroNode &start = nodes[n.other];
@@ -949,7 +1083,9 @@ Stream Parser::here() const
     return {.tokens = tokens,
             .position = position,
             .current = current,
-            .nested = nested};
+            .nested = nested,
+            .beside = beside,
+            .inside = inside};
 }
 
 /* what is read now is what a call became */
@@ -973,6 +1109,8 @@ void Parser::go_back(const Stream &to)
     position = to.position;
     current = to.current;
     nested = to.nested;
+    beside = to.beside;
+    inside = to.inside;
     if (failed)
         stop();
 }
@@ -981,6 +1119,18 @@ void Parser::go_back(const Stream &to)
    token of what the first predicate that holds has.  outside: as expand()'s */
 bool Parser::enter_selection(const Path &name, Stream &outside)
 {
+    Stream given;
+    if (enter_unwrapped(given)) {
+        if (!enter_selection(name, outside))
+            return false;
+        const Stream chosen = here();
+        go_back(given);
+        skip_tree();
+        outside = here();
+        tokens = chosen.tokens;
+        go_to(0);
+        return true;
+    }
     const uint32_t end = closing(position);
     advance();
     uint32_t from = 0, to = 0;
@@ -1001,13 +1151,17 @@ bool Parser::enter_selection(const Path &name, Stream &outside)
             take(TokenKind::Comma);
             continue;
         }
-        while (position < end && !at(TokenKind::Comma))
-            skip_tree();
+        /* (where the expression ends: what is chosen is parsed by the caller) */
+        const bool was_matching = std::exchange(matching, true);
+        expression();
+        matching = was_matching;
         if (holds && !from) {
             from = start;
             to = position;
         }
-        if (!take(TokenKind::Comma))
+        const bool was_block =
+            tokens[position - 1].kind == TokenKind::RightBrace;
+        if (!take(TokenKind::Comma) && !was_block)
             break;
     }
     if (!from && !failed)
@@ -1036,22 +1190,19 @@ bool Parser::enter_selection(const Path &name, Stream &outside)
 /* trace_macros!(true), log_syntax!(a b): what they print is not */
 bool Parser::traces(const Path &name) const
 {
-    const Name last = name.last().name;
-    return (unit.is_named(last, "trace_macros") ||
-            unit.is_named(last, "log_syntax")) &&
-           may_be_built_in(unit, name);
+    const Name called = compiler_macro(unit, name, textual);
+    return unit.is_named(called, "trace_macros") ||
+           unit.is_named(called, "log_syntax");
 }
 
 bool Parser::is_selection(const Path &name) const
 {
-    return unit.is_named(name.last().name, "cfg_select") &&
-           may_be_built_in(unit, name);
+    return unit.is_named(compiler_macro(unit, name, textual), "cfg_select");
 }
 
 bool Parser::is_inclusion(const Path &name) const
 {
-    return unit.is_named(name.last().name, "include") &&
-           may_be_built_in(unit, name);
+    return unit.is_named(compiler_macro(unit, name, textual), "include");
 }
 
 /* "file" of an include!, include_str! or include_bytes! at its delimiter, and
@@ -1074,8 +1225,10 @@ bool Parser::included_file(uint32_t &file, bool is_raw)
     if (Unit::is_absolute({said, name->text.count}))
         length = 0;
     const char *path = unit.pool.text(of, length, said, name->text.count, "");
-    if (unit.load(path, file, is_raw))
+    if (unit.load(path, file, is_raw)) {
+        unit.sources[file].crate = scope->root();
         return true;
+    }
     unit.error(where, nullptr, "couldn't read `%s`: %s", path, strerror(errno));
     stop();
     return false;
@@ -1094,6 +1247,7 @@ bool Parser::enter_file(const Path &name, bool are_items, Stream &outside)
     if (!included_file(file, false))
         return false;
     outside = here();
+    beside = inside = directory_of(unit, unit.sources[file].path);
     tokens = tokens_of(
         unit, file,
         {.edition = scope->edition, .may_have_frontmatter = are_items});
@@ -1135,14 +1289,27 @@ bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
 {
     /* (edition-guide: panic macro consistency) */
     const MacroRules *used = &called;
-    if (scope->edition < 2021 && called.scope == unit.core &&
-        unit.is_named(called.name, "panic"))
-        used = before_2021(unit, "__panic_2015");
+    const bool is_cores = called.scope == unit.core;
+    const bool is_of_library =
+        is_cores || (unit.standard && called.scope == unit.standard);
+    if (scope->edition < 2021 && is_of_library &&
+        unit.is_named(called.name, "panic")) {
+        const Name library = name.segments[0].name;
+        const char *before = "__panic_2015";
+        if (is_cores && name.segments.count > 1 &&
+            unit.is_named(library, "core"))
+            before = "__core_panic_2015";
+        if (name.segments.count == 1 && scope->root()->has_no_standard)
+            before = "__core_panic_2015";
+        used = before_2021(unit, before);
+    }
     /* (`unreachable!("{}")`, `unreachable!(a)`) */
-    if (scope->edition < 2021 && called.scope == unit.core &&
+    if (scope->edition < 2021 && is_cores &&
         unit.is_named(called.name, "unreachable"))
         used = before_2021(unit, "__unreachable_2015");
     const uint32_t end = closing(position);
+    const List<Token> given{.items = tokens.items + position,
+                            .count = end - position};
     OwnedArray<Token> made;
     if (!expand_rules(*used, MacroRule::Use::Call, end, name.at, made))
         return false;
@@ -1150,9 +1317,33 @@ bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
     advance();
     outside = here();
     tokens = unit.pool.list(made);
+    if (constants_read)
+        calls_read.push_back({.given = given, .made = tokens});
     go_to(0);
     nest();
     return true;
+}
+
+MatchPool::MatchPool(Unit &of) : unit(of), is_outermost(!of.is_matching)
+{
+    if (!is_outermost)
+        return;
+    unit.is_matching = true;
+    unit.outside = std::exchange(unit.pool, Pool());
+}
+
+void MatchPool::end()
+{
+    if (!is_outermost)
+        return;
+    is_outermost = false;
+    unit.is_matching = false;
+    matched = std::exchange(unit.pool, std::move(unit.outside));
+}
+
+MatchPool::~MatchPool()
+{
+    end();
 }
 
 /* expand_rules() of a procedural macro */
@@ -1195,7 +1386,14 @@ bool Parser::expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
     }
     const uint32_t open = position;
     if (m.program || m.is_quote) {
-        if (!run_program(m, end, call, made)) {
+        const Stream given = here();
+        Stream outside;
+        uint32_t last = end;
+        if (enter_unwrapped(outside))
+            last = tokens.count - 2;
+        const bool has_run = run_program(m, last, call, made);
+        go_back(given);
+        if (!has_run) {
             stop();
             return false;
         }
@@ -1211,7 +1409,9 @@ bool Parser::expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
         go_to(open);
         advance();
         const MatchEvent *last = nullptr;
+        MatchPool pool(unit);
         bool matches = match_rule(rule, end, last);
+        pool.end();
         if (failed)
             return false;
         if (!matches) {
@@ -1223,6 +1423,11 @@ bool Parser::expand_rules(const MacroRules &m, MacroRule::Use use, uint32_t end,
         if (!transcribe(unit, m, rule, last, call, made)) {
             stop();
             return false;
+        }
+        if (unit.has_whole_items) {
+            const List<Token> written = unit.pool.list(made);
+            made.clear();
+            unwrap(written, 0, written.count, made);
         }
         Token after = tokens[end];
         after.kind = TokenKind::End;
@@ -1272,6 +1477,47 @@ const MacroRules *Parser::called_macro(const Path &name)
     return m;
 }
 
+/* whether what is here has attributes, and they leave it out */
+bool Parser::is_left_out_here()
+{
+    if (!at(TokenKind::Hash))
+        return false;
+    const Stream before = here();
+    const bool was_matching = std::exchange(matching, true);
+    const Attributes given = attributes(Around::Expression);
+    matching = was_matching;
+    go_back(before);
+    return given.is_left_out;
+}
+
+/* a call that ends a block, whose value that is; nullptr: it becomes what a
+   #[cfg] leaves out, and there is none */
+Expression *Parser::last_call(Path *name)
+{
+    advance();
+    Stream outside;
+    if (!enter_call(*name, outside))
+        return make(Expression::Kind::Tuple, name->at);
+    Expression *made = nullptr;
+    if (is_left_out_here()) {
+        go_to(tokens.count - 1);
+        leave(outside);
+        return nullptr;
+    }
+    const Stream before = here();
+    Path *inner = nullptr;
+    if (at_macro_call())
+        inner = path(true);
+    if (inner && tokens[closing(position + 1) + 1].kind == TokenKind::End &&
+        find_macro(unit, *inner, textual)) {
+        made = last_call(inner);
+        leave(outside);
+        return made;
+    }
+    go_back(before);
+    return called_expression(*name, outside);
+}
+
 Expression *Parser::macro_expression(Path *name)
 {
     advance();
@@ -1294,12 +1540,28 @@ Expression *Parser::macro_expression(Path *name)
     Stream outside;
     if (!enter_call(*name, outside))
         return made;
-    made = expression();
+    return called_expression(*name, outside);
+}
+
+/* what the call of `name` that was entered became */
+Expression *Parser::called_expression(const Path &name, Stream &outside)
+{
+    Expression *made = expression();
     /* (`m!()` of a macro that writes `e;`) */
     take(TokenKind::Semicolon);
     if (failed && recovers()) {
         failed = false;
-        made = wrong_expression(name->at);
+        made = wrong_expression(name.at);
+        go_to(tokens.count - 1);
+    }
+    /* (what else is in a file is said to be of no use) */
+    if (!failed && !at(TokenKind::End) && is_inclusion(name) &&
+        !find_macro(unit, name, textual)) {
+        unit.lint(Lint::IncompleteInclude, name.at,
+                  "include macro expected single expression in source");
+        for (FoundLint &found : unit.found_lints)
+            if (found.lint == Lint::IncompleteInclude && !found.shown.at)
+                found.shown = current.at;
         go_to(tokens.count - 1);
     }
     leave(outside);
@@ -1405,6 +1667,12 @@ bool Parser::macro_statement(OwnedArray<Statement> &out, Expression *&tail)
     }
     const bool becomes_tokens =
         find_macro(unit, *name, textual) || is_selection(*name);
+    if (!matching && after == TokenKind::RightBrace && !is_statement &&
+        find_macro(unit, *name, textual)) {
+        go_back(before);
+        tail = last_call(path(true));
+        return true;
+    }
     if (matching || !is_statement || (!becomes_tokens && !braces)) {
         go_back(before);
         return false;
@@ -1441,8 +1709,14 @@ bool Parser::enter_item_macro(ItemMacro &call)
     advance();
     call.needs_semicolon = !at(TokenKind::LeftBrace);
     const Stream open = here();
-    if (unit.is_named(name->last().name, "compile_error")) {
+    if (unit.is_named(compiler_macro(unit, *name, textual), "compile_error")) {
         built_in_macro(name);
+        return false;
+    }
+    if (unit.is_named(compiler_macro(unit, *name, textual), "global_asm")) {
+        global_assembly(name);
+        if (call.needs_semicolon && !failed)
+            expect(TokenKind::Semicolon);
         return false;
     }
     if (traces(*name)) {

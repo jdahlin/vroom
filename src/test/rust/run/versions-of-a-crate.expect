@@ -1,0 +1,7 @@
+vtest-expect exit=0
+3 70000
+0.2.0=b 0.2.0=b
+0.1.0 a module None
+dice dice user
+dice::Roll dice::Roll
+thrower

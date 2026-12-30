@@ -290,6 +290,13 @@ Type *Checker::check_closure(Expression *e, Type *expected)
     result = wanted.result;
     if (c.coroutine == Coroutine::Async)
         result = expected_output(expected);
+    /* (what an async function gives, which its body may ask for: it is one
+       before that is checked) */
+    if (c.coroutine == Coroutine::Async && !outer_closure && checked &&
+        expected && checked->function->body &&
+        checked->function->body->tail == e &&
+        TypeTable::known(expected)->is(Type::Kind::Unknown))
+        static_cast<void>(types.unify(expected, made));
     if (e->annotation) {
         result = written_type(*e->annotation);
         /* (what the bound says of it may be open: fold's (0, a)) */
@@ -314,13 +321,10 @@ Type *Checker::check_closure(Expression *e, Type *expected)
 }
 
 /* what nothing says the type of, but that it would be what never is: that is
-   (), and from 2024 on the never type
-   (edition-guide.rust-2024.never-type-fallback) */
+   the never type (since 1.100 in every edition) */
 void Checker::settle_results()
 {
-    Type *otherwise = types.unit_type;
-    if (environment.module->root()->edition >= 2024)
-        otherwise = types.never;
+    Type *otherwise = types.never;
     for (const Expression *e : expressions)
         if (e->adjustment == Adjustment::Diverges &&
             TypeTable::known(e->adjusted)->is_open())
@@ -340,10 +344,69 @@ void Checker::settle_results()
     }
 }
 
+/* a type t that a method is asked of and that nothing has said: `!`, if it is
+   that of what never is */
+Type *Checker::said_by_never(Type *t)
+{
+    for (const Expression *e : expressions) {
+        Type *of = e->type;
+        if (e->adjustment == Adjustment::Diverges)
+            of = e->adjusted;
+        else if (e->kind != Expression::Kind::Try)
+            continue;
+        if (TypeTable::known(of) != t)
+            continue;
+        static_cast<void>(types.unify(t, types.never));
+        return types.never;
+    }
+    return t;
+}
+
 /* ---- what it captures ---- */
 
 /* goes through a closure's body for the variables it uses that are not its
    own, and how */
+bool is_apart(const Pattern *p)
+{
+    if (p->peeled)
+        return false;
+    if (p->kind == Pattern::Kind::Tuple)
+        return true;
+    if (p->kind != Pattern::Kind::TupleStruct &&
+        p->kind != Pattern::Kind::Struct)
+        return false;
+    const Type *t = TypeTable::known(p->type);
+    /* (a #[non_exhaustive] enum is asked which it is, in its own crate too:
+       issue 147722) */
+    return t->is(Type::Kind::Adt) && !t->adt->is_union &&
+           t->adt->variants.count == 1 && !(t->adt->is_enum && t->adt->is_open);
+}
+
+bool takes_nothing(const Pattern *p)
+{
+    if (p->kind == Pattern::Kind::Wildcard)
+        return true;
+    const bool is_array = p->kind == Pattern::Kind::Slice && !p->peeled &&
+                          TypeTable::known(p->type)->is(Type::Kind::Array);
+    bool found_none = is_array || is_apart(p);
+    for (const FieldPattern &f : p->fields)
+        found_none = found_none && takes_nothing(f.pattern);
+    return found_none;
+}
+
+/* an or-pattern takes something of a place whose parts are matched apart: which
+   of its alternatives it is, is asked of the whole */
+static bool has_alternatives(const Pattern *p)
+{
+    if (takes_nothing(p))
+        return false;
+    bool found = p->kind == Pattern::Kind::Or;
+    if (is_apart(p))
+        for (const FieldPattern &f : p->fields)
+            found = found || has_alternatives(f.pattern);
+    return found;
+}
+
 class CaptureWalk
 {
   public:
@@ -373,6 +436,8 @@ class CaptureWalk
                 return true;
         return false;
     }
+    uint32_t before_destructor(const Local &local, const PlaceStep *steps,
+                               uint32_t count) const;
     void capture(Local *local, const PlaceStep *steps, uint32_t count, Use use,
                  Location at);
     /* what the patterns leave of a value of type t, which the closure takes,
@@ -392,7 +457,7 @@ class CaptureWalk
     /* e moves, if it is a place whose value has a destructor */
     void note(const Expression *e)
     {
-        if (moves && e->is_whole() && program.needs_drop(e->type))
+        if (moves && e->is_whole() && program.is_dropped(e->type))
             moves->moved.push_back(e);
     }
     void value(Expression *e);
@@ -413,12 +478,7 @@ class CaptureWalk
         find_first(t);
         return program.is_copy(t);
     }
-    void condition_pattern(Expression *matched, const Pattern *p);
-    /* whether p says nothing of the place it is matched against */
-    static bool takes_nothing(const Pattern *p);
-    /* a struct's, a tuple's or an only variant's pattern: each field is
-       matched by itself */
-    static bool is_apart(const Pattern *p);
+    void condition_pattern(Expression *matched, Pattern *p);
     /* what p takes of the place that the steps lead to from local */
     void capture_parts(Local *local, OwnedArray<PlaceStep> &steps,
                        const Pattern *p, Location at);
@@ -426,7 +486,7 @@ class CaptureWalk
     void capture_matched(Expression *matched,
                          const OwnedArray<const Pattern *> &patterns);
     Use pattern_use(const Pattern *p);
-    void require_base(const Expression &e);
+    void capture_base(Expression *e);
     static bool is_place(const Expression *e);
 
     Program &program;
@@ -445,8 +505,13 @@ void CaptureWalk::find_first(Type *t)
 {
     t = TypeTable::known(t);
     if (t->is(Type::Kind::Closure)) {
-        if (!t->closure->has_captures && t != closure)
+        ClosureType &c = *t->closure;
+        /* (one that calls the function it is made in is in its own type) */
+        if (!c.has_captures && !c.is_walked && t != closure) {
+            c.is_walked = true;
             CaptureWalk(program, t).run();
+            c.is_walked = false;
+        }
         return;
     }
     if (t->element)
@@ -469,6 +534,24 @@ bool CaptureWalk::takes_variables() const
            program.unit.edition_at(c.expression->at, *written) < 2021;
 }
 
+/* how many of the steps lead to what may be moved: nothing is moved out of
+   what has a destructor (reference.types.closure.capture.precision) */
+uint32_t CaptureWalk::before_destructor(const Local &local,
+                                        const PlaceStep *steps,
+                                        uint32_t count) const
+{
+    if (!count || program.is_copy(steps[count - 1].type))
+        return count;
+    Type *t = TypeTable::known(local.type);
+    for (uint32_t i = 0; i < count; i++) {
+        if (t->is(Type::Kind::Adt) && !steps[i].is_dereference &&
+            program.has_destructor(t))
+            return i;
+        t = TypeTable::known(steps[i].type);
+    }
+    return count;
+}
+
 /* a place, as much of it as the closure is to have
    (reference.types.closure.capture.precision) */
 void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
@@ -485,6 +568,7 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
     uint32_t length = 0, first_pointer = count, last_shared = 0;
     bool has_mutable = false; /* it leads through a `&mut` */
     const Use asked = use;
+    const bool is_moved = c.expression->is_move || local->is_moved_in;
     const Type *t = TypeTable::known(local->type);
     for (; length < count; length++) {
         const bool is_dereference = steps[length].is_dereference;
@@ -497,8 +581,7 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
             break;
         /* (a reference to a packed type's field may not be) */
         if (!is_dereference && t->is(Type::Kind::Adt) &&
-            t->adt->representation.packed && !c.expression->is_move &&
-            use != Use::Move)
+            t->adt->representation.packed && !is_moved && use != Use::Move)
             break;
         if (is_dereference)
             first_pointer = std::min(first_pointer, length);
@@ -519,17 +602,19 @@ void CaptureWalk::capture(Local *local, const PlaceStep *steps, uint32_t count,
     if (asked == Use::Move && first_pointer < count)
         of_whole = asked;
     if (takes_whole)
-        found.push_back({.local = local,
-                         .use = of_whole,
-                         .at = at,
-                         .is_unique = use == Use::Write &&
-                                      !c.expression->is_move && has_mutable});
+        found.push_back(
+            {.local = local,
+             .use = of_whole,
+             .at = at,
+             .is_unique = use == Use::Write && !is_moved && has_mutable});
     /* what it takes is not behind a pointer; of what is behind a shared
        reference it has that reference */
-    if (c.expression->is_move || use == Use::Move)
+    if (is_moved || use == Use::Move)
         length = std::min(length, first_pointer);
     else if (use == Use::Read && last_shared)
         length = last_shared;
+    if (is_moved || use == Use::Move)
+        length = before_destructor(*local, steps, length);
     OwnedArray<PlaceStep> kept;
     for (uint32_t i = 0; i < length; i++)
         kept.push_back(steps[i]);
@@ -602,6 +687,15 @@ void CaptureWalk::append_capture(const Capture &added,
     captures[at] = whole;
 }
 
+bool is_adjusted_to_shared(const Expression &e)
+{
+    if (!e.adjusted)
+        return false;
+    const Type &to = *TypeTable::known(e.adjusted);
+    return (to.is(Type::Kind::Reference) || to.is(Type::Kind::Pointer)) &&
+           !to.is_mutable;
+}
+
 Local *place_of(Program &program, const Expression &e, uint32_t peeled,
                 OwnedArray<PlaceStep> &steps)
 {
@@ -652,7 +746,7 @@ bool CaptureWalk::leaves_part(Type *t,
             parts.push_back(p);
     }
     if (parts.empty())
-        return program.needs_drop(t);
+        return program.is_dropped(t);
     /* (which variant it is, is asked of the whole) */
     if (is_enum || t->is(Type::Kind::Array))
         return false;
@@ -696,20 +790,36 @@ void CaptureWalk::require_whole(const Expression *matched, Use use,
 }
 
 /* S { a: 1, ..base } uses base's other fields alone */
-void CaptureWalk::require_base(const Expression &e)
+void CaptureWalk::capture_base(Expression *e)
 {
-    for (uint32_t i = 0; i < e.variant->fields.count; i++) {
-        bool is_given = false;
-        for (const FieldValue &f : e.fields)
-            is_given = is_given || f.name == e.variant->fields[i].name;
-        if (is_given && program.needs_drop(program.field_type(
-                            TypeTable::known(e.type), *e.variant, i))) {
-            program.unit.unsupported(e.left->at,
-                                     "a closure that leaves a part with a "
-                                     "destructor in a struct's base");
-            return;
-        }
+    OwnedArray<PlaceStep> steps;
+    Local *local = nullptr;
+    if (!moves && e->left->is_whole())
+        local = place_of(program, *e->left, 0, steps);
+    if (!local || is_own(*local)) {
+        place(e->left, Use::Move);
+        return;
     }
+    mention(local, e->left->at);
+    Type *t = TypeTable::known(e->type);
+    bool is_used = false;
+    for (uint32_t i = 0; i < e->variant->fields.count; i++) {
+        bool is_given = false;
+        for (const FieldValue &f : e->fields)
+            is_given = is_given || f.name == e->variant->fields[i].name;
+        if (is_given)
+            continue;
+        is_used = true;
+        Type *of = program.field_type(t, *e->variant, i);
+        Use use = Use::Move;
+        if (is_copy(of))
+            use = Use::Read;
+        steps.push_back({.field = i, .type = of});
+        capture(local, steps.data(), steps.size(), use, e->left->at);
+        steps.pop_back();
+    }
+    if (!is_used)
+        place(e->left, Use::Read);
 }
 
 bool CaptureWalk::is_place(const Expression *e)
@@ -817,39 +927,13 @@ Use CaptureWalk::pattern_use(const Pattern *p)
     return use;
 }
 
-void CaptureWalk::condition_pattern(Expression *matched, const Pattern *p)
+void CaptureWalk::condition_pattern(Expression *matched, Pattern *p)
 {
     if (moves)
         moves->matched.push_back({.value = matched, .pattern = p});
     OwnedArray<const Pattern *> patterns;
     patterns.push_back(p);
     capture_matched(matched, patterns);
-}
-
-bool CaptureWalk::is_apart(const Pattern *p)
-{
-    if (p->peeled)
-        return false;
-    if (p->kind == Pattern::Kind::Tuple)
-        return true;
-    if (p->kind != Pattern::Kind::TupleStruct &&
-        p->kind != Pattern::Kind::Struct)
-        return false;
-    const Type *t = TypeTable::known(p->type);
-    return t->is(Type::Kind::Adt) && !t->adt->is_union &&
-           t->adt->variants.count == 1;
-}
-
-bool CaptureWalk::takes_nothing(const Pattern *p)
-{
-    if (p->kind == Pattern::Kind::Wildcard)
-        return true;
-    const bool is_array = p->kind == Pattern::Kind::Slice && !p->peeled &&
-                          TypeTable::known(p->type)->is(Type::Kind::Array);
-    bool found_none = is_array || is_apart(p);
-    for (const FieldPattern &f : p->fields)
-        found_none = found_none && takes_nothing(f.pattern);
-    return found_none;
 }
 
 void CaptureWalk::capture_parts(Local *local, OwnedArray<PlaceStep> &steps,
@@ -883,10 +967,11 @@ void CaptureWalk::capture_matched(Expression *matched,
                                   const OwnedArray<const Pattern *> &patterns)
 {
     Use use = Use::Read;
-    bool is_used = false;
+    bool is_used = false, has_choice = false;
     for (const Pattern *p : patterns) {
         use = std::max(use, pattern_use(p));
         is_used = is_used || !takes_nothing(p);
+        has_choice = has_choice || has_alternatives(p);
     }
     OwnedArray<PlaceStep> steps;
     Local *local = nullptr;
@@ -896,8 +981,10 @@ void CaptureWalk::capture_matched(Expression *matched,
         mention(local, matched->at);
     if (local && !is_used && !patterns.empty())
         return;
-    if (local && use != Use::Move && !closure->closure->expression->is_move) {
-        if (!is_own(*local))
+    const bool is_moved =
+        use == Use::Move || (local && closure->closure->expression->is_move);
+    if (local && (!is_moved || !has_choice)) {
+        if (!is_own(*local) && has_choice)
             parted.push_back({.local = local,
                               .steps = program.unit.pool.list(steps),
                               .use = use,
@@ -930,14 +1017,19 @@ void CaptureWalk::value(Expression *e)
     if (is_place(e)) {
         note(e);
         const Adjustment how = e->adjustment;
+        Use lent = Use::Write;
+        if (is_adjusted_to_shared(*e))
+            lent = Use::Read;
         e->adjustment = Adjustment::None;
         if (e->is_reborrowed && TypeTable::known(e->type)->is(Type::Kind::Adt))
             place(e, Use::Write);
         else if (how != Adjustment::Read && e->is_reborrowed)
-            through(e, 1, Use::Write);
+            through(e, 1, lent);
         else if (how != Adjustment::Read && e->is_lent_again)
             through(e, 1, Use::Read);
-        else if (how == Adjustment::Read || is_copy(e->type))
+        else if (how == Adjustment::Read)
+            through(e, e->adjusted_count, Use::Read);
+        else if (is_copy(e->type))
             place(e, Use::Read);
         else
             place(e, Use::Move);
@@ -954,7 +1046,7 @@ void CaptureWalk::value(Expression *e)
             else if (!c.is_reference)
                 use = Use::Read;
             capture(c.local, c.steps.items, c.steps.count, use, c.at);
-            if (moves && !c.is_reference && program.needs_drop(c.type))
+            if (moves && !c.is_reference && program.is_dropped(c.type))
                 moves->captured.push_back({.capture = &c, .at = e->at});
         }
         return;
@@ -1017,9 +1109,19 @@ void CaptureWalk::value(Expression *e)
             value(item);
         return;
     }
-    case Expression::Kind::Let:
-        condition_pattern(e->left, e->pattern);
+    case Expression::Kind::Let: {
+        if (moves)
+            moves->matched.push_back({.value = e->left, .pattern = e->pattern});
+        OwnedArray<PlaceStep> steps;
+        Local *local = nullptr;
+        if (!moves && e->left->is_whole())
+            local = place_of(program, *e->left, 0, steps);
+        if (local && !is_own(*local))
+            mention(local, e->left->at);
+        /* (unlike the others it looks at the whole, whatever its pattern) */
+        place(e->left, pattern_use(e->pattern));
         return;
+    }
     case Expression::Kind::Match: {
         OwnedArray<const Pattern *> patterns;
         for (const Arm &arm : e->arms) {
@@ -1040,9 +1142,7 @@ void CaptureWalk::value(Expression *e)
             break;
         if (moves)
             moves->bases.push_back(e);
-        else if (!takes_variables())
-            require_base(*e);
-        place(e->left, Use::Move);
+        capture_base(e);
         for (const FieldValue &f : e->fields)
             value(f.value);
         return;
@@ -1129,8 +1229,9 @@ void CaptureWalk::run()
                              .type = t,
                              .closure = capture.local->closure};
         }
-        capture.is_reference =
-            !c.expression->is_move && capture.use != Use::Move;
+        capture.is_reference = !c.expression->is_move &&
+                               !capture.local->is_moved_in &&
+                               capture.use != Use::Move;
         /* (the call that made it is over when it runs) */
         if (c.expression->has_parameters_of &&
             capture.local->closure == c.outer)

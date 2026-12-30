@@ -112,6 +112,9 @@ struct Attributes {
     List<DocUse> docs;
     List<AttributeUse> uses;
     List<ReprHint> hints;
+    /* what a target_feature names that the target does not have */
+    Location unknown_feature_at;
+    std::string_view unknown_feature;
     /* #[stable], #[unstable] */
     bool has_stability = false;
     bool is_deprecated = false;
@@ -137,9 +140,13 @@ struct Attributes {
     bool is_weak = false; /* #[linkage = "extern_weak"] */
     Placement placement;
     bool is_allocator = false; /* #[global_allocator] */
+    bool is_panic_handler = false;
+    bool is_allocation_handler = false; /* #[alloc_error_handler] */
     /* #[rustc_deprecated_safe_2024]: unsafe since then */
     bool was_safe = false;
     bool inherits_overflow = false;
+    bool is_inline = false;
+    bool is_naked = false;
     bool is_main = false;     /* #[rustc_main] */
     List<Path *> defines;     /* #[define_opaque(...)] */
     bool no_prelude = false;  /* #[no_implicit_prelude] */
@@ -154,7 +161,8 @@ struct Attributes {
     bool is_reserved = false; /* #[rustc_reservation_impl] */
     /* #[macro_export], #[macro_use] */
     bool is_exported = false, keeps_macros = false;
-    bool is_built_in = false; /* a macro of the compiler's own */
+    bool has_local_inner = false; /* macro_export's local_inner_macros */
+    bool is_built_in = false;     /* a macro of the compiler's own */
     /* #[macro_use(a, b)] */
     bool names_macros = false;
     List<Name> macros;
@@ -171,12 +179,15 @@ struct Attributes {
     /* #[rustc_layout_scalar_valid_range_start(1)] */
     bool is_never_null = false;
     bool is_promotable = false;
-    bool is_tracked = false;   /* #[track_caller] */
-    bool is_internal = false;  /* #[rustc_std_internal_symbol] */
-    bool never_panics = false; /* #[rustc_nounwind] */
-    bool is_unchecked = false; /* #[rustc_do_not_const_check] */
+    bool is_tracked = false;      /* #[track_caller] */
+    Location tracked_at;          /* ... where that is */
+    bool is_internal = false;     /* #[rustc_std_internal_symbol] */
+    bool never_panics = false;    /* #[rustc_nounwind] */
+    bool is_unchecked = false;    /* #[rustc_do_not_const_check] */
+    bool is_compile_time = false; /* #[rustc_comptime] */
+    bool is_of_type = false;      /* #[rustc_always_gca] */
     Features features = 0;
-    int constant_argument = -1;
+    uint32_t constant_arguments = 0;
     bool is_test = false;
     Location test_at;
     bool is_test_item = false; /* #[test_case] */
@@ -190,7 +201,7 @@ struct Attributes {
     bool allows_overflow = false;
     /* their ranges are not known yet */
     List<LintRange> levels;
-    uint32_t immediate_bits = 8;
+    uint32_t immediate_bits = 0;
     /* the macro of the first attribute that is one, and those that #[derive]
        names (parse-attribute-macros.cpp) */
     AttributeMacro macro;
@@ -208,7 +219,17 @@ struct Stream {
     uint32_t position = 0;
     Token current;
     uint32_t nested = 0; /* Unit::nestings */
+    /* the parser's own, which an included file has others of */
+    const char *beside = "", *inside = "";
 };
+
+/* a macro's call: what is between its delimiters, and what it became */
+struct ReadCall {
+    List<Token> given, made;
+};
+
+/* the directory a path's last name is in, ended by its separator */
+const char *directory_of(Unit &unit, const char *path);
 
 /* #[requires(c)], #[ensures(|result| c)]: at its delimiter */
 struct ContractClause {
@@ -224,7 +245,9 @@ struct UnreadBody {
     Function *function = nullptr; /* ... whose body it is */
     const Contract *contract = nullptr;
     Constant *constant = nullptr;
-    /* Items: Parser's */
+    /* Items: an impl or a trait, whose attributes were read */
+    const Attributes *given = nullptr;
+    /* ... Parser's */
     const char *beside = "", *inside = "";
     List<Token> tokens;
     uint32_t position = 0;
@@ -240,11 +263,14 @@ struct Delegation;
 struct GlobDelegation;
 
 void read_bodies(Unit &unit, OwnedArray<UnreadBody> &bodies);
+/* late-bodies.cpp */
+bool is_read_late(Unit &unit, const UnreadBody &body);
 
 class Parser
 {
     friend class FormatParser;
     friend class FormatSpecs;
+    friend class AssemblyParser;
 
   public:
     /* the text is all of `into`'s.  includer: the parser of the file whose
@@ -275,7 +301,7 @@ class Parser
     void expand_delegation(const GlobDelegation &all, const Trait &t,
                            OwnedArray<Function *> &out);
     /* a call among items; false: its macro is not there yet, unless is_last */
-    bool late_items(bool is_last);
+    bool late_items(bool is_last, const Attributes *given);
     /* where the files of its modules are: the directory of the file, ended by
        a slash, and the one for its own modules', which a file m.rs has in m/
        (reference.items.mod.outlined) */
@@ -325,6 +351,7 @@ class Parser
     bool is_reserved() const;
     bool is_reserved(Name name, uint32_t edition) const;
     Name identifier();
+    bool is_forced(Name name) const;
     bool at_word(const char *word) const;
     bool at_box() const;
 
@@ -415,6 +442,14 @@ class Parser
     void delegate_all(const Delegates &of, const Path &prefix);
     void value_of(Constant *c);
     bool is_for_later();
+    bool calls_later_macro();
+    List<Token> tokens_between(uint32_t first, uint32_t last) const
+    {
+        return {.items = tokens.items + first, .count = last - first};
+    }
+    bool has_later_member();
+    bool has_later_derive();
+    bool is_later_derive();
     List<Derived> with_derived(List<Derived> before, Derived last);
     void derive_list(Attributes &given, bool is_constant);
     void inner_attributes(Attributes &given, Around around = Around::Unsaid);
@@ -456,6 +491,8 @@ class Parser
     void macro_crate(const Attributes &given, Name name, Location where);
     void find_macro_crates();
     Function *function(bool in_block);
+    void refuse_bodiless(Function *f, const char *text);
+    void make_compile_time(Function &f, bool is_only, bool is_constant);
     void make_intrinsic(Function &f);
     std::string_view attribute_text();
     struct ExternalItems {
@@ -491,7 +528,8 @@ class Parser
     void check_auto_trait(const Trait &t);
     void alias_impl(const Trait &t);
     bool starts_generics();
-    void implementation(bool is_partial, bool is_reserved);
+    void implementation(const Attributes &given, bool is_partial,
+                        bool is_reserved);
     void implementation_members(Impl *i, Members &out);
     void trait_members(Trait *t, Members &out);
     Constant *associated_constant(Function *f);
@@ -499,6 +537,7 @@ class Parser
     void function_qualifiers(Function *f);
     void refuse_async(std::string_view what);
     Convention calling_convention();
+    TokenKind behind_convention(uint32_t n) const;
     void external_block();
     /* an error, for which nothing else is left unsaid */
     void refuse(Location at, const char *code, std::string_view what);
@@ -541,6 +580,12 @@ class Parser
     PathSegment segment(bool in_expression);
     TypeSyntax *generic_argument();
     Expression *constant_argument(bool is_operand);
+    List<Token> tokens_read(uint32_t from, size_t calls);
+    /* those in the constants that are being read */
+    OwnedArray<ReadCall> calls_read;
+    uint32_t constants_read = 0;
+    Expression *expression_with_tokens(bool is_operand);
+    bool require_direct(const Expression &e);
     void generic_arguments(PathSegment &s);
     void function_arguments(PathSegment &s);
     Pattern *pattern();
@@ -565,6 +610,7 @@ class Parser
     bool at_range_to() const;
     /* has_equal: the `>` that ends them has a `=` behind it */
     uint32_t behind_arguments(bool &has_equal) const;
+    void bare_object(TypeSyntax &t);
     void predicate_of(TypeSyntax *t, OwnedArray<Predicate> &out);
     bool at_associated(TokenKind after) const;
     void field_patterns(Pattern *p, TokenKind end);
@@ -610,6 +656,11 @@ class Parser
     Expression *concatenated(Expression *call, TokenKind end);
     Expression *field_offset(Expression *call, TokenKind end);
     void unknown_macro(const Path &name);
+    /* parse-assembly.cpp */
+    Expression *assembly(Expression *call, Name macro, TokenKind end);
+    void global_assembly(Path *name);
+    void refuse_naked(const Function &f, const Attributes &given);
+    void handler(Function &f, const Attributes &given);
 
     /* ---- format_args! (parse-format.cpp) ---- */
     Expression *format_arguments(Location call, bool ends_line);
@@ -684,13 +735,15 @@ class Parser
     void gate_condition(Location at, Name name);
     void gate_convention(Location at, Name name);
     void gate_macro(Location at, Name name);
-    /* the type() that is next may be `!`: a function's result */
-    bool may_be_never = false;
     bool is_of_impl = false; /* the alias() that is next */
     bool enter_attribute(const Attributes &given, const AttributeMacro &by,
                          Stream &outside);
     void attributed_item();
     void item_with(const Attributes &given);
+    /* the attributes that derive before a macro's own: not for that */
+    OwnedArray<Token> *derives_before = nullptr;
+    void restore_derives(const List<Token> &item, const List<Token> &given,
+                         OwnedArray<Token> &made);
     bool configure_attribute(uint32_t from, uint32_t end, uint32_t derived,
                              const Token &hash, OwnedArray<Token> &out);
     void skip_configured();
@@ -704,8 +757,12 @@ class Parser
     bool included_file(uint32_t &file, bool is_raw);
     bool enter_file(const Path &name, bool are_items, Stream &outside);
     bool enter_selection(const Path &name, Stream &outside);
+    bool enter_unwrapped(Stream &outside);
     bool enter_call(const Path &name, Stream &outside);
     Expression *macro_expression(Path *name);
+    Expression *called_expression(const Path &name, Stream &outside);
+    Expression *last_call(Path *name);
+    bool is_left_out_here();
     TypeSyntax *pattern_type();
     void field_type(TypeSyntax &t);
     TypeSyntax *macro_type(Path *name);
@@ -784,6 +841,7 @@ class Parser
        there is */
     void defined_by(const Attributes &given, Function *f, Constant *c);
     Function *impl_of = nullptr;
+    bool is_in_impl = false; /* the function that is read is an impl's */
     bool is_foreign = false; /* it is in an `extern` block */
     const char *in_foreign(const char *where) const
     {
@@ -799,8 +857,9 @@ class Parser
     uint32_t open_impls = 0;
     /* within the bounds of one, where another is not */
     bool is_nested_impl = false;
-    /* a type that is `where`, for no_impl_in */
-    TypeSyntax *type_in(const char *where);
+    /* a type that is `where`, for no_impl_in; may_have_more: bare_object()'s
+       + may follow */
+    TypeSyntax *type_in(const char *where, bool may_have_more = true);
     TypeSyntax *constant_type(bool is_static);
     TypeSyntax *misplaced_impl(TypeSyntax *t);
     TypeSyntax *allowed_impl(TypeSyntax *t);
@@ -812,7 +871,21 @@ class Parser
     Coroutine coroutine_next = Coroutine::None;
     /* the closure that is next has the attribute #[coroutine]; the one that is
        being read has a `yield` */
+    void track(Function &f, const Attributes &given);
+    void track_next(const Attributes &given, Location at);
+    bool is_tracked_next = false; /* #[track_caller] is before it */
     bool is_coroutine_next = false, has_yield = false;
+    /* the `move(value)`s in a closure's body: values that are found before
+       the closure is made */
+    struct MovedIn {
+        MovedIn *outer = nullptr;
+        OwnedArray<Statement> made;
+    };
+    MovedIn *moved_in = nullptr;
+    uint32_t moved_numbered = 0;
+    void calls_make(Expression *around, Expression *e);
+    Expression *moved_expression();
+    Expression *behind_moved(Expression *closure, const MovedIn &moved);
     Coroutine coroutine_word();
     bool at_coroutine_block() const;
     bool at_word_token(uint32_t n, const char *word) const;
@@ -836,7 +909,8 @@ class Parser
     Expression *path_to(Name name, Location at);
     /* only to find where a fragment ends: blocks and calls are passed over,
        and nothing is defined */
-    bool is_last = false; /* no macro is defined any more */
+    bool keeps_macros = false; /* #![macro_use] */
+    bool is_last = false;      /* no macro is defined any more */
     bool matching = false;
     /* what is read is in an allow(overflowing_literals) */
     bool allows_overflow = false;

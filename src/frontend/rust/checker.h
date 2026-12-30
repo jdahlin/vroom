@@ -54,6 +54,12 @@ struct OpenLoop {
     bool is_in_condition = false; /* a while's */
 };
 
+/* a struct's, a tuple's or an only variant's pattern: each field is matched by
+   itself */
+bool is_apart(const Pattern *p);
+/* whether p says nothing of the place it is matched against */
+bool takes_nothing(const Pattern *p);
+
 /* what a function moves values with destructors out of (check-closures.cpp) */
 struct MovedPlaces {
     OwnedArray<const Expression *> moved;
@@ -61,7 +67,7 @@ struct MovedPlaces {
     OwnedArray<const Expression *> bases;
     struct Matched {
         const Expression *value = nullptr;
-        const Pattern *pattern = nullptr;
+        Pattern *pattern = nullptr;
     };
     OwnedArray<Matched> matched;
     /* a closure takes the place */
@@ -128,6 +134,18 @@ struct UnsafeBlock {
 class Checker
 {
   public:
+    /* the crate whose code is checked, or null */
+    /* what is checked now */
+    Location place() const
+    {
+        return reached;
+    }
+    const Module *crate() const
+    {
+        if (!environment.module)
+            return nullptr;
+        return environment.module->root();
+    }
     /* the function whose body this is checking; null: a constant's */
     const Type *own_body() const
     {
@@ -140,7 +158,7 @@ class Checker
     /* false: errors were reported */
     bool check_function(Type *of);
     /* a `where` of in's that names no parameter does not hold */
-    bool is_impossible(const Environment &in);
+    bool is_impossible(const Environment &in, bool as_written);
     bool check_constant(Constant &c);
     /* ... whose value is written where the names are in's */
     bool check_value(Constant &c, const Environment &in);
@@ -153,6 +171,11 @@ class Checker
     void require_field(Location at, const char *code, const Variant &v,
                        const FieldSyntax &field);
     bool takes_unstable = false, passed_over = false;
+    /* null: a constant is */
+    const Type *checked_instance() const
+    {
+        return checked;
+    }
     const Function *checked_function() const
     {
         if (!checked)
@@ -179,11 +202,15 @@ class Checker
     }
     /* the associated constants in it that are generic */
     void used_constants(OwnedArray<Type *> &out) const;
+    /* what is_unreached says of all that was checked */
+    void mark_unreached();
     /* ... and the others, once each time they are named */
     OwnedArray<Constant *> named_constants() const;
     /* what an impl of a trait declares against the trait */
     void check_parameters_used(Impl &i);
     void check_impl(Impl &i);
+    bool check_endless(Impl &i);
+    bool is_ending = false; /* check_endless() found one */
     void check_coherence(Impl &i);
     void check_replaced(Impl &i);
     void check_duplicates(Impl &i);
@@ -196,7 +223,9 @@ class Checker
     void check_constness(const List<Path *> &bounds);
     void check_constness(const Generics &of);
     void check_fields(Adt &a);
+    void check_simd(const Adt &a, const Environment &in);
     void check_signature(Function &f);
+    void check_handler(const Function &f, const Environment &in);
     /* ---- what C has no equivalent of (foreign-types.cpp) ---- */
     void check_foreign_types(Function &f, const Environment &in);
     void check_foreign_pointers(const TypeSyntax *t, const Environment &in);
@@ -224,6 +253,8 @@ class Checker
     /* ---- the frame (check.cpp) ---- */
     void enter(const Environment &in);
     bool check_body(Type *of);
+    void lay_out_coroutines(const Type &of);
+    void lay_out_coroutines(const Type &of, Type *t);
     /* false: a bound of the function's `impl A` does not hold */
     void drop_kept();
     void forget_kept();
@@ -309,6 +340,7 @@ class Checker
     /* the types that the traits of what was found so far decide, for those
        not known yet */
     void settle();
+    void settle_repeats();
     bool settle_once();
     void erase();
     /* t as far as it is known, settled if it is not */
@@ -346,6 +378,8 @@ class Checker
     void check_literal(const Expression &e);
     Type *wrong_literal(const Expression &e);
     Type *check_integer(Expression *e, Type *expected);
+    Type *compared_with(const Expression &e, Type *left);
+    void compare(Expression *e);
     Type *check_binary(Expression *e);
     Type *check_assignment(Expression *e);
     Type *check_compound(Expression *e);
@@ -376,7 +410,7 @@ class Checker
     void read_operand(Expression *e);
     Type *check_cast(Expression *e, Type *wanted);
     void coerce_cast(Expression *value, Type *to);
-    bool settle_casts();
+    bool settle_later();
     void settle_constants();
     bool has_field(const Type &t, const Expression &e) const;
     Type *check_field(Expression *e);
@@ -455,7 +489,7 @@ class Checker
     void no_method(const Expression *e, const char *type);
     Type *find_wrapped(Type *t, const PathSegment &s, bool of_trait);
     Type *find_method(Expression *e, Type *receiver);
-    Type *refuse_value(const Path &path);
+    Type *refuse_value(Expression *e);
     bool refuse_method_value(Expression &e);
     Type *find_delegated(Expression *e, Type *receiver);
     bool fits_delegated(Type *callee, Type *receiver);
@@ -480,6 +514,8 @@ class Checker
     Type *call_async(Expression *e, uint32_t count, Type *t);
     Type *check_yield(Expression *e);
     void settle_results();
+    Type *said_by_never(Type *t);
+    Type *said_before_object(Type *from, Type *to);
     void find_captures();
     void finish_closure_use(Expression *e);
 
@@ -559,13 +595,23 @@ class Checker
     Location reached;
     OwnedArray<Local *> scope;
     OwnedArray<Expression *> expressions;
+    /* an `if` with an `else`: expressions[then..otherwise) are of its first
+       branch, those before `end` of its second */
+    struct Choice {
+        const Expression *condition = nullptr;
+        size_t then = 0, otherwise = 0, end = 0;
+    };
+    OwnedArray<Choice> choices;
     /* instances whose arguments are not all known yet */
     OwnedArray<Type *> open_instances;
+    OwnedArray<Type *> open_repeats; /* the types of [a; n] */
     /* the types of values that are made, whose bounds may say what an argument
        is: struct A<T: B>, only i64 has B, A { x: 1 } */
     OwnedArray<Type *> open_adts;
     void bounds_decide(Type *of);
     OwnedArray<OpenCast> open_casts;
+    /* the comparisons whose left operand's type is not known yet */
+    OwnedArray<Expression *> open_comparisons;
     OwnedArray<Pattern *> patterns;
     OwnedArray<WrittenType> written_types;
     OwnedArray<Program::WrittenAlias> written_aliases;

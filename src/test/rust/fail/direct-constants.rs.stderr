@@ -1,0 +1,12 @@
+direct-constants.rs:15:31: error: generic parameters may not be used in const operations
+   15 | type D<const N: usize> = [u8; const { N }];
+      |                               ^
+direct-constants.rs:9:33: error: the constant is not of type `usize`
+    9 | const WRONG: usize = core::gca!(1_i32);
+      |                                 ^
+direct-constants.rs:20:18: error: the constant is not of type `usize`
+   20 |     let _: Sized<true>;
+      |                  ^
+direct-constants.rs:10:37: error: complex const arguments must be placed inside of a `const` block
+   10 | const COMPLEX: usize = core::gca!(1 + 2);
+      |                                     ^

@@ -91,6 +91,10 @@ static constexpr auto lints = std::to_array<LintRow>({
      .lint = Lint::NoMangleConstants,
      .level = LintLevel::Deny,
      .group = nullptr},
+    {.name = "coherence_leak_check",
+     .lint = Lint::CoherenceLeakCheck,
+     .level = LintLevel::Warn,
+     .group = nullptr},
     {.name = "ambiguous_glob_imports",
      .lint = Lint::AmbiguousGlobImports,
      .level = LintLevel::Deny,
@@ -129,6 +133,14 @@ static constexpr auto lints = std::to_array<LintRow>({
      .level = LintLevel::Allow,
      .group = "rust_2024_compatibility",
      .code = "E0133"},
+    {.name = "named_asm_labels",
+     .lint = Lint::NamedAsmLabels,
+     .level = LintLevel::Deny,
+     .group = nullptr},
+    {.name = "binary_asm_labels",
+     .lint = Lint::BinaryAsmLabels,
+     .level = LintLevel::Deny,
+     .group = nullptr},
     {.name = "bindings_with_variant_name",
      .lint = Lint::VariantBindings,
      .level = LintLevel::Deny,
@@ -198,6 +210,10 @@ static constexpr auto lints = std::to_array<LintRow>({
      .lint = Lint::UnusedMacroRules,
      .level = LintLevel::Allow,
      .group = "unused"},
+    {.name = "incomplete_include",
+     .lint = Lint::IncompleteInclude,
+     .level = LintLevel::Deny,
+     .group = nullptr},
     {.name = "improper_ctypes",
      .lint = Lint::ImproperForeign,
      .level = LintLevel::Warn,
@@ -244,6 +260,11 @@ static constexpr auto lints = std::to_array<LintRow>({
      .lint = Lint::LetUnderscoreLock,
      .level = LintLevel::Deny,
      .group = "let_underscore",
+     .is_late = true},
+    {.name = "long_running_const_eval",
+     .lint = Lint::LongRunningConstant,
+     .level = LintLevel::Deny,
+     .group = nullptr,
      .is_late = true},
     {.name = "let_underscore_drop",
      .lint = Lint::LetUnderscoreDrop,
@@ -313,6 +334,10 @@ static constexpr auto lints = std::to_array<LintRow>({
      .lint = Lint::RedundantSemicolons,
      .level = LintLevel::Warn,
      .group = "unused"},
+    {.name = "ungated_async_fn_track_caller",
+     .lint = Lint::UngatedAsyncTrackCaller,
+     .level = LintLevel::Warn,
+     .group = nullptr},
     {.name = "unconditional_panic",
      .lint = Lint::UnconditionalPanic,
      .level = LintLevel::Deny,
@@ -410,8 +435,17 @@ void Unit::lint(Lint lint, Location at, const char *format, ...)
     vsnprintf(message.data(), message.size(), format, arguments);
     va_end(arguments);
     const auto length = static_cast<uint32_t>(strlen(message.data())) + 1;
-    found_lints.push_back(
-        {.lint = lint, .at = at, .message = pool.list(message.data(), length)});
+    found_lints.push_back({.lint = lint,
+                           .at = at,
+                           .message = lasting().list(message.data(), length)});
+}
+
+bool Unit::is_of_late_crate(uint32_t at) const
+{
+    for (const Places &crate : late_crates)
+        if (crate.first <= at && at <= crate.last)
+            return true;
+    return false;
 }
 
 /* whether a macro of another crate wrote it */
@@ -423,9 +457,8 @@ bool Unit::is_of_library(Location at) const
             return true;
         at = by.call;
     }
-    for (const Places &crate : late_crates)
-        if (crate.first <= at.at && at.at <= crate.last)
-            return true;
+    if (is_of_late_crate(at.at))
+        return true;
     /* (what serves the macros of a crate, too) */
     return at.at < sources[main_source].base ||
            (own_source_end && at.at >= own_source_end);
@@ -518,10 +551,14 @@ void Unit::report_lints()
         const std::string_view *feature = lint_feature(row_of(found.lint).name);
         if (feature && !has_feature(*root, *feature))
             continue;
-        if ((is_right || !row_of(found.lint).is_late) &&
-            !is_of_library(found.at) &&
-            level_of(found.lint, found.at) >= LintLevel::Deny)
-            error(found.at, row_of(found.lint).code, "%s", found.message.items);
+        if ((!is_right && row_of(found.lint).is_late) ||
+            is_of_library(found.at) ||
+            level_of(found.lint, found.at) < LintLevel::Deny)
+            continue;
+        Location at = found.at;
+        if (found.shown.at)
+            at = found.shown;
+        error(at, row_of(found.lint).code, "%s", found.message.items);
     }
 }
 

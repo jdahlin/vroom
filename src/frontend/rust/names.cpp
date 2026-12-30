@@ -20,7 +20,7 @@ namespace rust
 
 static constexpr auto primitives = std::to_array<const char *>(
     {"bool", "char", "str", "i8", "i16", "i32", "i64", "i128", "isize", "u8",
-     "u16", "u32", "u64", "u128", "usize", "f32", "f64"});
+     "u16", "u32", "u64", "u128", "usize", "f16", "f32", "f64", "f128"});
 
 bool Unit::is_primitive(Name name) const
 {
@@ -96,6 +96,19 @@ static bool has_prelude(const Module *m)
     return !m;
 }
 
+/* whether the prelude of scope's edition has the name: core's is that of the
+   newest one (reference.names.preludes.std) */
+static bool is_in_prelude(const Unit &unit, const Module &scope, Name name)
+{
+    if (scope.in_core || scope.edition >= 2024)
+        return true;
+    if (unit.is_named(name, "Future") || unit.is_named(name, "IntoFuture"))
+        return false;
+    return scope.edition >= 2021 ||
+           !(unit.is_named(name, "TryFrom") || unit.is_named(name, "TryInto") ||
+             unit.is_named(name, "FromIterator"));
+}
+
 const Definitions *Unit::look_up(const Module *scope, Name name,
                                  Namespace n) const
 {
@@ -113,7 +126,7 @@ const Definitions *Unit::look_up_outside(const Module *scope, Name name,
                                          Namespace n) const
 {
     const Definitions *of_prelude = nullptr;
-    if (has_prelude(scope))
+    if (has_prelude(scope) && is_in_prelude(*this, *scope, name))
         of_prelude = definitions(std_prelude, name);
     for (const Definitions *d : std::to_array<const Definitions *>(
              {crate_named(scope, name), of_prelude}))
@@ -135,9 +148,12 @@ void Unit::write_crate(const Module &of, OwnedArray<char> &out) const
             out.push_back(c);
         return;
     }
-    if (of.name) {
-        for (int i = 0; i < length_of(of.name); i++)
-            out.push_back(text_of(of.name)[i]);
+    Name name = of.crate_name;
+    if (!name)
+        name = of.name;
+    if (name) {
+        for (int i = 0; i < length_of(name); i++)
+            out.push_back(text_of(name)[i]);
         return;
     }
     const char *path = sources[main_source].path;
@@ -161,7 +177,22 @@ const Definitions *Unit::crate_named(const Module *scope, Name name) const
     if (top->crates)
         if (const Definitions *d = definitions(top->crates, name))
             return d;
-    return definitions(externs_of(scope), name);
+    return extern_named(scope, name);
+}
+
+const Definitions *Unit::extern_named(const Module *scope, Name name) const
+{
+    if (scope->in_core)
+        return definitions(library_externs, name);
+    const Module *own = scope->root()->externs;
+    if (own)
+        if (const Definitions *d = definitions(own, name))
+            return d;
+    const Definitions *d = definitions(externs, name);
+    /* (the library's crates are every crate's) */
+    if (d && own && d->submodule && !d->submodule->in_core)
+        return nullptr;
+    return d;
 }
 
 void Unit::add(Module *m)
@@ -243,13 +274,36 @@ bool Unit::asks_size(const Generics &of, Name name)
     return found;
 }
 
+/* an import that failed, and was refused, was to give the name (as rustc has it, a
+   `*` any name anywhere): nothing is said
+   of it where it is used.  walks: from `in` or a block around it */
+void Unit::hush_unimported(const Path &path, const Module *in, Name name,
+                           bool walks)
+{
+    if (refused_imports.empty())
+        return;
+    bool is_one = false;
+    for (;;) {
+        for (const Import *i : refused_imports)
+            is_one = is_one || i->all || (i->in == in && i->name == name);
+        if (is_one || !walks || !in->is_block)
+            break;
+        in = in->parent;
+    }
+    if (!is_one)
+        return;
+    unimported.push_back(path.at);
+    for (const PathSegment &s : path.segments)
+        unimported.push_back(s.at);
+}
+
 Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
                        bool reports)
 {
     Resolved r;
     const Name first = path.segments[0].name;
     if (path.is_crate) {
-        const Definitions *crate = definitions(externs_of(path.scope), first);
+        const Definitions *crate = extern_named(path.scope, first);
         r = {.found = crate, .next = 1};
         if (crate)
             r.in = crate->submodule;
@@ -289,8 +343,10 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
         const Module *writer = written_in(*this, path);
         if (!r.found && writer)
             r.found = look_up(writer, first, namespace_at(0, segments, n));
-        if (!r.found)
+        if (!r.found) {
+            hush_unimported(path, path.scope, first, true);
             return r;
+        }
         if (reports)
             refuse_ambiguous(path.segments[0],
                              r.found->binding(namespace_at(0, segments, n)),
@@ -318,6 +374,7 @@ Resolved Unit::resolve(const Path &path, uint32_t segments, Namespace n,
             /* (`use std::f32; f32::MAX` is the type's) */
             if (r.next == 1 && r.found && is_primitive(first))
                 return {};
+            hush_unimported(path, in, s.name, false);
             r.found = nullptr;
             return r;
         }
@@ -444,7 +501,8 @@ bool Unit::is_trait_in_scope(const Module *scope, const Trait &t)
     if (!has_prelude(scope))
         return found;
     for (const Definitions *d = std_prelude->first; d; d = d->next_in_module)
-        found = found || d->trait == &t;
+        found =
+            found || (d->trait == &t && is_in_prelude(*this, *scope, d->name));
     return found;
 }
 
@@ -494,6 +552,7 @@ class Collector
     void refuse_second(const Import &i, const Definitions &to, Namespace n);
     void bind(Import &i, Definitions &to, const Definitions &from, Namespace n);
     void report(Import &i);
+    bool names_compilers(const Import &i, uint32_t followed) const;
 
     Unit &unit;
     /* a round of the imports named something new */
@@ -859,8 +918,12 @@ void Collector::variants(Import &i, Adt &a, Visibility visibility)
             name = i.name;
         Definitions from{.name = v.name, .struct_variant = &v, .variant = &v};
         from.type.visibility = from.value.visibility = visibility;
-        for (Namespace n : {Namespace::Type, Namespace::Value})
-            bind(i, *unit.define(i.in, name), from, n);
+        bind(i, *unit.define(i.in, name), from, Namespace::Type);
+        /* (one that only its crate may make is a value there alone) */
+        if (v.is_open)
+            from.value.visibility =
+                narrower(visibility, {.in = a.module->root()});
+        bind(i, *unit.define(i.in, name), from, Namespace::Value);
     }
 }
 
@@ -905,8 +968,10 @@ void Collector::import_all(Import &i)
         unit.resolve(*i.path, i.path->segments.count, Namespace::Type, false);
     if (r.next != i.path->segments.count)
         return;
-    if (r.found && r.found->adt && r.found->adt->is_enum)
+    if (r.found && r.found->adt && r.found->adt->is_enum) {
+        i.is_resolved = i.is_resolved || r.found->adt->variants.empty();
         variants(i, *r.found->adt, r.found->type.visibility);
+    }
     if (r.found && r.found->trait) {
         i.is_resolved = true;
         trait_items(i, *r.found->trait, r.found->type.visibility);
@@ -981,6 +1046,33 @@ void Collector::import(Import &i)
         trait_items(i, *r.found->trait, r.found->type.visibility);
 }
 
+/* whether i names a macro of core's that no module here defines, or another
+   `use` that does */
+bool Collector::names_compilers(const Import &i, uint32_t followed) const
+{
+    const Path &path = *i.path;
+    const Name last = path.last().name;
+    if (may_be_built_in(unit, path))
+        for (const char *name :
+             {"offset_of", "requires", "ensures", "iter", "wrap_binder",
+              "unwrap_binder", "ConstParamTy", "CoercePointee", "derive",
+              "derive_const", "test", "bench", "test_case", "global_allocator",
+              "cfg_eval", "cfg_accessible"})
+            if (unit.is_named(last, name))
+                return true;
+    constexpr uint32_t most = 16;
+    if (path.segments.count < 2 || followed > most)
+        return false;
+    const Module *from =
+        unit.resolve(path, path.segments.count - 1, Namespace::Type, false).in;
+    if (!from)
+        return false;
+    for (const Import *k = from->first_import; k; k = k->next_in_module)
+        if (!k->all && k->name == last && names_compilers(*k, followed + 1))
+            return true;
+    return false;
+}
+
 /* what is wrong with an import, once all are done */
 void Collector::report(Import &i)
 {
@@ -1006,23 +1098,21 @@ void Collector::report(Import &i)
     }
     if (imports_macro(unit, i))
         return;
-    /* (one that no module here defines) */
-    for (const char *name :
-         {"offset_of", "requires", "ensures", "iter", "wrap_binder",
-          "unwrap_binder", "ConstParamTy", "CoercePointee"})
-        if (unit.is_named(path.last().name, name) &&
-            may_be_built_in(unit, path))
-            return;
+    if (names_compilers(i, 0))
+        return;
     const uint32_t before = unit.errors;
     Resolved r = unit.resolve(path, segments, Namespace::Type, true);
     uint32_t at = r.next;
-    if (unit.errors != before)
+    if (unit.errors != before) {
+        i.is_refused = true;
         return;
+    }
     if (at >= segments)
         at = segments - 1;
     const PathSegment &s = path.segments[at];
     unit.error(s.at, "E0432", "unresolved import `%.*s`",
                unit.length_of(s.name), unit.text_of(s.name));
+    i.is_refused = true;
 }
 
 void Collector::resolve_imports()
@@ -1043,10 +1133,14 @@ void Collector::resolve_imports()
     /* (what is private everywhere is so said, and bound after all) */
     takes_private = true;
     for (Import *i : unit.imports)
-        if (!i->all && !i->is_resolved)
+        if (!i->all && !i->is_resolved && !imports_macro(unit, *i))
             import(*i);
+    unit.refused_imports.clear();
     for (Import *i : unit.imports)
         report(*i);
+    for (const Import *i : unit.imports)
+        if (i->is_refused)
+            unit.refused_imports.push_back(i);
 }
 
 /* the names of what was read since the last time */
@@ -1083,6 +1177,8 @@ void Collector::name_items()
     }
     for (; done.functions < unit.functions.size(); done.functions++) {
         Function *f = unit.functions[done.functions];
+        if (f->is_text)
+            continue;
         item(f->module, f->name, f->at, Namespace::Value, f->visibility)
             .function = f;
     }
@@ -1098,8 +1194,6 @@ void Collector::name_items()
 
 bool Collector::run()
 {
-    /* (those of the text that could be read behind them) */
-    uint32_t allowed = unit.errors;
     name_items();
     uint32_t kept = 0;
     for (Trait *t : unit.traits)
@@ -1111,17 +1205,14 @@ bool Collector::run()
         done.traits = unit.traits.size();
         const uint32_t imports = unit.imports.size();
         expand_delegations(unit);
-        allowed = unit.errors;
         name_items();
         if (unit.imports.size() != imports)
             resolve_imports();
     }
     for (Trait *t : unit.traits)
         check_supertraits(t, 0);
-    /* (every use of a name that is not known would be another error) */
-    if (unit.errors > allowed)
-        return false;
     resolve_delegations(unit);
+    unit.find_loaded_crates();
     for (Impl *i : unit.impls)
         impl(i);
     for (Impl *i : unit.refusals)

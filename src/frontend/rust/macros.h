@@ -52,6 +52,7 @@ struct MacroNode {
         RoundCount,  /* ${len()} */
         TimesCount,  /* ${count($a)} */
         Joined,      /* ${concat(a, $b)}: parts */
+        JoinedText,  /* ${concat_str(a, $b)} */
     };
     Kind kind = Kind::Token;
     Fragment fragment = Fragment::TokenTree;
@@ -94,7 +95,13 @@ struct MacroRules {
     const MacroRules *before = nullptr;
     List<MacroRule> rules;
     List<Name> allowed; /* unstable features its text may use */
+    /* its matchers' and bodies' */
+    List<Token> tokens;
+    const MacroRules *same_name = nullptr;
     bool is_exported = false;
+    /* the macros that it calls by their names are of its own crate
+       (reference.macros-by-example.hygiene.local_inner_macros) */
+    bool has_local_inner = false;
     bool is_item = false; /* `macro name`, and no macro_rules! */
     uint32_t inside = 0;  /* Unit::nestings */
     /* a procedural one's, which has no rules: its number there; the names of
@@ -104,6 +111,9 @@ struct MacroRules {
     MacroUse use = MacroUse::Call;
     List<Name> helpers;
     bool is_quote = false; /* proc_macro's (quote.cpp) */
+    /* the compiler's own, line! and others: one that stands for them where a
+       `use` names them (compiler_macro()) */
+    bool is_built_in = false;
     /* no macro, but the attribute that an #[eii] made */
     Implementable *implementable = nullptr;
 };
@@ -126,6 +136,24 @@ struct MatchEvent {
     Kind kind = Kind::Fragment;
     List<Token> tokens;
     const MatchEvent *before = nullptr;
+};
+
+/* while it is there, what the pool gives is given back when it goes.  What was
+   matched has been written by then */
+class MatchPool
+{
+  public:
+    explicit MatchPool(Unit &of);
+    ~MatchPool();
+    /* ... from now on, what it gives stays */
+    void end();
+    MatchPool(const MatchPool &) = delete;
+    MatchPool &operator=(const MatchPool &) = delete;
+
+  private:
+    Unit &unit;
+    bool is_outermost;
+    Pool matched;
 };
 
 bool opens(TokenKind kind);
@@ -172,6 +200,12 @@ void macro_givers(const Unit &unit, const Module *m, Name name,
                   OwnedArray<MacroGiver> &out);
 /* whether a path may name one of the language's own */
 bool may_be_built_in(const Unit &unit, const Path &path);
+/* the name of the compiler's own macro that a call's path is for, under
+   whatever name it was imported; else none */
+Name compiler_macro(const Unit &unit, const Path &path,
+                    const MacroRules *textual);
+/* those are the library's */
+void define_built_in_macros(Unit &unit);
 /* whether a `use` names a macro */
 bool imports_macro(const Unit &unit, const Import &i);
 

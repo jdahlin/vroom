@@ -6,8 +6,10 @@ module;
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 #include <utility>
 
 module rust;
@@ -165,9 +167,19 @@ TraitRef Program::convert_trait(const Path &path, Type *self,
 }
 
 /* reference.destructors: t's own, an impl of Drop */
+/* (the impl is for all of the type that there are, so that no bound is asked:
+   F: Fn(T) of a closure is not known to hold while its body is checked, where T
+   is still one of the function's own) */
 bool Program::has_destructor(Type *t)
 {
-    return drop_trait && t->is(Type::Kind::Adt) && satisfies(t, *drop_trait);
+    if (!drop_trait || !t->is(Type::Kind::Adt))
+        return false;
+    for (Impl *i = drop_trait->first_impl; i; i = i->next_of_trait) {
+        make_forms(*i);
+        if (!i->names_missing && i->forms[0] && i->forms[0]->adt == t->adt)
+            return true;
+    }
+    return false;
 }
 
 bool Program::is_lang(const Type &t, const char *name) const
@@ -190,8 +202,13 @@ bool Program::has_cell(Type *t)
     if (t->is(Type::Kind::Array))
         found = has_cell(t->element);
     if (t->is(Type::Kind::Closure))
-        for (const Capture &c : t->closure->captures)
-            found = found || has_cell(c.type);
+        for (const Capture &c : t->closure->captures) {
+            /* (a K of the function, while its body is checked, stands for more) */
+            Type *held = c.type;
+            if (!is_for_any)
+                held = types.erase(held);
+            found = found || has_cell(held);
+        }
     if (t->is(Type::Kind::Adt))
         for (const Variant &v : t->adt->variants)
             for (uint32_t i = 0; i < v.fields.count && !found; i++)
@@ -201,6 +218,87 @@ bool Program::has_cell(Type *t)
 }
 
 /* whether anything happens when a t goes out of scope */
+bool Program::may_need_drop(Type *t, uint32_t level)
+{
+    constexpr uint32_t deepest = 50;
+    t = TypeTable::known(t);
+    if (!t->has_parameter || level > deepest)
+        return needs_drop(types.erase(t));
+    if (t->is(Type::Kind::Array) || t->is(Type::Kind::Slice))
+        return may_need_drop(t->element, level + 1);
+    if (t->is(Type::Kind::Parameter))
+        return !is_copy(t);
+    bool found = false;
+    if (t->is(Type::Kind::Tuple))
+        for (Type *element : t->arguments)
+            found = found || may_need_drop(element, level + 1);
+    if (t->is(Type::Kind::Closure) || t->is(Type::Kind::Opaque))
+        return needs_drop(types.erase(t));
+    if (!t->is(Type::Kind::Adt) || t->adt->is_union ||
+        is_lang(*t, "manually_drop"))
+        return found;
+    found = has_destructor(t);
+    for (const Variant &v : t->adt->variants)
+        for (uint32_t i = 0; i < v.fields.count && !found; i++)
+            found = may_need_drop(field_type(t, v, i), level + 1);
+    return found;
+}
+
+bool Program::is_dropped(Type *t)
+{
+    if (is_for_any)
+        return may_need_drop(t);
+    /* (what a function's `impl A` is, is asked as of the type itself) */
+    GenericScope *asker = std::exchange(scope, nullptr);
+    const bool was_erased = std::exchange(is_erased, true);
+    const bool is = needs_drop(types.erase(t));
+    is_erased = was_erased;
+    scope = asker;
+    return is;
+}
+
+bool Program::is_drop_in_place(const ClosureType &coroutine) const
+{
+    return async_drop && coroutine.in && !coroutine.outer &&
+           coroutine.in->function == async_drop;
+}
+
+bool Program::awaits_drops(const ClosureType &coroutine) const
+{
+    if (!async_drop || coroutine.coroutine != Coroutine::Async || !coroutine.in)
+        return false;
+    return is_drop_in_place(coroutine) ||
+           unit.has_feature(*coroutine.in->function->module->root(),
+                            "async_drop");
+}
+
+bool Program::awaits_drop(Type *t)
+{
+    if (!async_drop || !needs_drop(t))
+        return false;
+    if (t->awaits_drop)
+        return *t->awaits_drop;
+    t->awaits_drop = false;
+    bool found = t->is_coroutine() && t->closure->coroutine == Coroutine::Async;
+    if (t->is(Type::Kind::Tuple))
+        for (Type *element : t->arguments)
+            found = found || awaits_drop(element);
+    if (t->is(Type::Kind::Array))
+        found = t->length && awaits_drop(t->element);
+    if (t->is(Type::Kind::Closure) && !t->is_coroutine())
+        for (const Capture &c : t->closure->captures)
+            found = found || awaits_drop(c.type);
+    if (t->is(Type::Kind::Adt) && !is_lang(*t, "manually_drop")) {
+        found = satisfies(t, *async_drop_trait);
+        if (!t->adt->is_union)
+            for (const Variant &v : t->adt->variants)
+                for (uint32_t i = 0; i < v.fields.count && !found; i++)
+                    found = awaits_drop(field_type(t, v, i));
+    }
+    t->awaits_drop = found;
+    return found;
+}
+
 bool Program::needs_drop(Type *t)
 {
     if (t->needs_drop)
@@ -219,6 +317,42 @@ bool Program::needs_drop(Type *t)
         t->is(Type::Kind::Object) || has_destructor(t) || parts_need_drop(t);
     drop_depth--;
     return *t->needs_drop;
+}
+
+/* struct S<T> { a: Box<S<(T,)>> }: a value of one has a finite size, but the
+   function that drops it would call one for another type each time (rustc's
+   dropck constraints, E0320) */
+bool Program::drops_endlessly(Type *t, uint32_t level)
+{
+    constexpr uint32_t deepest = 400;
+    t = TypeTable::known(t);
+    if (t->drops_endlessly)
+        return *t->drops_endlessly;
+    if (level > deepest)
+        return true;
+    t->drops_endlessly = false;
+    bool found = false;
+    if (t->is(Type::Kind::Tuple))
+        for (Type *element : t->arguments)
+            found = found || drops_endlessly(element, level + 1);
+    if (t->is(Type::Kind::Array) || t->is(Type::Kind::Slice))
+        found = drops_endlessly(t->element, level + 1);
+    if (t->is(Type::Kind::Closure))
+        for (const Capture &c : t->closure->captures)
+            found = found || drops_endlessly(c.type, level + 1);
+    if (!t->is(Type::Kind::Adt) || t->adt->is_union ||
+        is_lang(*t, "manually_drop")) {
+        t->drops_endlessly = found;
+        return found;
+    }
+    /* (what a Box or a Vec owns is behind a pointer) */
+    if (is_lang(*t, "phantom_data") || is_lang(*t, "owned_box"))
+        found = drops_endlessly(t->arguments[0], level + 1);
+    for (const Variant &v : t->adt->variants)
+        for (uint32_t i = 0; i < v.fields.count && !found; i++)
+            found = drops_endlessly(field_type(t, v, i), level + 1);
+    t->drops_endlessly = found;
+    return found;
 }
 
 bool Program::always_drops(Type *t)
@@ -253,7 +387,7 @@ bool Program::parts_need_drop(Type *t)
         found = needs_drop(t->element);
     if (t->is(Type::Kind::Closure))
         for (const Capture &c : t->closure->captures)
-            found = found || needs_drop(c.type);
+            found = found || is_dropped(c.type);
     if (t->is(Type::Kind::Adt) && !t->adt->is_union &&
         !is_lang(*t, "manually_drop"))
         for (const Variant &v : t->adt->variants)
@@ -285,10 +419,22 @@ TraitRef Program::super_ref(const TraitRef &of, const Path &super)
     return convert_trait(super, of.self(), in, false);
 }
 
-/* reference.expressions.method.trait-in-scope */
+/* reference.expressions.method.trait-in-scope: by its name, or as the trait
+   that this is in */
+bool Program::is_named_in_scope(const Trait &t, const Environment &in)
+{
+    if (in.trait && extends(*in.trait.trait, t))
+        return true;
+    const Module *names = in.block;
+    if (!names)
+        names = in.module;
+    return !names || unit.is_trait_in_scope(names, t);
+}
+
+/* ... or by a bound */
 bool Program::is_in_scope(const Trait &t, const Environment &in)
 {
-    bool found = in.trait && extends(*in.trait.trait, t);
+    bool found = is_named_in_scope(t, in);
     OwnedArray<const Path *> bounds;
     for (const Generics *of : {&in.inner, &in.outer}) {
         for (const Generic &g : *of)
@@ -302,10 +448,7 @@ bool Program::is_in_scope(const Trait &t, const Environment &in)
         const Trait *of = unit.trait_of_path(*bound);
         found = found || (of && extends(*of, t));
     }
-    const Module *names = in.block;
-    if (!names)
-        names = in.module;
-    return found || !names || unit.is_trait_in_scope(names, t);
+    return found;
 }
 
 /* the impl's or the trait's own type of that name, or null */
@@ -403,11 +546,32 @@ void Program::collect_bounds(const List<Path *> &paths, Type *self,
         const Trait *of = unit.trait_of_path(*path);
         if (!of || depth > deepest || !extends(*of, wanted))
             continue;
+        /* (A: Add<B> + Add<<A as Add<B>>::Output>: the second is not asked for
+           what it is itself made of) */
+        bool is_inside = false;
+        for (const ConvertedBound *b = converted_bound; b; b = b->outer)
+            is_inside = is_inside || (b->path == path && b->self == self);
+        if (is_inside) {
+            bounds_skipped++;
+            continue;
+        }
+        const uint32_t skipped = bounds_skipped;
+        const bool is_nested = converted_bound != nullptr;
+        const ConvertedBound now{
+            .path = path, .self = self, .outer = converted_bound};
+        converted_bound = &now;
         depth++;
-        collect_bounds({.trait = convert_trait(*path, self, in, false),
-                        .path = path,
-                        .in = &in},
-                       wanted, out);
+        predicate_depth++;
+        unit.quiet += static_cast<uint32_t>(is_nested);
+        const TraitRef made = convert_trait(*path, self, in, false);
+        unit.quiet -= static_cast<uint32_t>(is_nested);
+        predicate_depth--;
+        converted_bound = now.outer;
+        /* (one that needs the one around it is none of what that is made of) */
+        if (!is_nested || skipped == bounds_skipped)
+            collect_bounds({.trait = made, .path = path, .in = &in}, wanted,
+                           out);
+        bounds_skipped = skipped;
         depth--;
     }
 }
@@ -548,6 +712,10 @@ void Program::predicate_bounds(GenericScope &of, Type *self,
             }
             if (n < of.known_subjects &&
                 (of.subjects[n] == self ||
+                 /* (Arc<_>, which may be what `Arc<T>: From<U>` is of) */
+                 (self->is(Type::Kind::Adt) && self->has_unknown &&
+                  of.subjects[n]->is(Type::Kind::Adt) &&
+                  of.subjects[n]->adt == self->adt) ||
                  (self->is(Type::Kind::Unknown) && self->is_number() &&
                   of.subjects[n]->is_number())))
                 collect_bounds(p.bounds, of.subjects[n], of.in, wanted, out);
@@ -594,6 +762,7 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
         (!self->has_parameter && !may_be_subject))
         return Match::None;
     OwnedArray<Bound *> bounds;
+    const uint32_t skipped = bounds_skipped;
     bounds_about(self, *wanted.trait, bounds);
     size_t before = types.mark();
     Bound *chosen = nullptr;
@@ -624,6 +793,7 @@ Match Program::match_bounds(const TraitRef &wanted, bool commits,
     }
     if (!chosen)
         return Match::None;
+    bounds_skipped = skipped;
     by = chosen;
     for (uint32_t i = 0; commits && i < wanted.arguments.count; i++)
         static_cast<void>(
@@ -648,6 +818,58 @@ bool Program::is_binding_of(const TypeBinding &binding, const Bound &of,
     return true;
 }
 
+/* the type `name` of `of` asks for itself, or for ever larger ones */
+void Program::refuse_itself(Location at, const TraitRef &of, Name name)
+{
+    has_met_itself = true;
+    if (allows_itself)
+        return;
+    if (unit.quiet) {
+        unit.hushed++;
+        return;
+    }
+    const Spelled as(types, of);
+    /* (what grows is too long to read) */
+    constexpr size_t longest = 100;
+    if (strlen(as.c_str()) > longest)
+        unit.error(at, "E0275", "overflow evaluating the type `%.*s::%.*s`",
+                   unit.length_of(of.trait->name), unit.text_of(of.trait->name),
+                   unit.length_of(name), unit.text_of(name));
+    else
+        unit.error(at, "E0275", "overflow evaluating the type `%.*s` of `%s`",
+                   unit.length_of(name), unit.text_of(name), as.c_str());
+}
+
+Type *Program::projected_as(const TypeSyntax &is, const Environment &in,
+                            const TraitRef &from)
+{
+    /* (rustc's recursion_limit; it may be for larger types each time) */
+    constexpr uint32_t deepest = 128;
+    uint32_t depth_of_it = 0;
+    OwnedArray<Type *> arguments;
+    for (Type *argument : from.arguments)
+        arguments.push_back(types.resolve(argument, false));
+    for (const Projecting *p = projecting; p; p = p->next) {
+        bool is_same = p->is == &is && p->from.trait == from.trait;
+        for (uint32_t i = 0; is_same && i < arguments.size(); i++)
+            is_same = p->from.arguments[i] == arguments[i];
+        depth_of_it += static_cast<uint32_t>(p->is == &is);
+        ends_projecting = ends_projecting || depth_of_it > deepest;
+        if (is_same || ends_projecting)
+            return nullptr;
+    }
+    const Projecting now{.is = &is,
+                         .from = {.trait = from.trait,
+                                  .arguments = {.items = arguments.data(),
+                                                .count = arguments.size()}},
+                         .next = projecting};
+    projecting = &now;
+    Type *made = convert(is, in);
+    projecting = now.next;
+    ends_projecting = ends_projecting && projecting;
+    return made;
+}
+
 Type *Program::bounded_type(const Bound &by, const Associated &named)
 {
     const Name name = named.name;
@@ -660,7 +882,10 @@ Type *Program::bounded_type(const Bound &by, const Associated &named)
                 for (const TypeBinding &binding : b->path->last().bindings)
                     if (is_binding_of(binding, *b, named) &&
                         type_owner(*b->trait.trait, name) == by.trait.trait)
-                        return convert(*binding.type, *b->in);
+                        /* (where it is itself, that says nothing) */
+                        if (Type *is =
+                                projected_as(*binding.type, *b->in, by.trait))
+                            return is;
     OwnedArray<Type *> arguments;
     for (Type *argument : by.trait.arguments)
         arguments.push_back(types.resolve(argument, false));
@@ -720,11 +945,13 @@ Type *Program::projected(const TypeParameter &p)
         own.push_back(types.erase(types.resolve(argument, false)));
     GenericScope *asker = scope;
     scope = nullptr;
+    const bool was_erased = std::exchange(is_erased, true);
     /* (a type the bounds do not hold for is not instantiated with) */
     Type *found = nullptr;
     Match match = project(
         erased, {.name = p.name, .arguments = unit.pool.list(own)}, found);
     scope = asker;
+    is_erased = was_erased;
     Type *result = types.unit_type;
     if (match == Match::One && found)
         result = types.erase(found);
@@ -787,7 +1014,9 @@ TraitRef Program::trait_declaring(const PathSegment &s, Name name,
                           is_ambiguous);
         if (is_ambiguous)
             ambiguous_type(s, name);
-        return found;
+        /* (else the function's `where Self: A` may) */
+        if (found || is_ambiguous || in.inner.predicates.empty())
+            return found;
     }
     Type *of = type_of_segment(s, in);
     if (!of)
@@ -1013,7 +1242,8 @@ Match Program::project_itself(const TraitRef &from, const Associated &named,
                                 .inner = is->generics,
                                 .arguments = joined(of_trait, named.arguments),
                                 .self = from.self(),
-                                .trait = from});
+                                .trait = from,
+                                .module = from.trait->module});
         return Match::One;
     }
     /* (another impl may say otherwise of what a parameter stands for) */
@@ -1027,13 +1257,66 @@ Match Program::project_itself(const TraitRef &from, const Associated &named,
         result = bounded_type(*made, named);
         return Match::One;
     }
-    result = convert(*is->type,
+    result =
+        projected_as(*is->type,
                      {.outer = own->generics,
                       .inner = is->generics,
                       .arguments = joined(found.arguments, named.arguments),
                       .self = from.self(),
-                      .trait = from});
+                      .trait = from,
+                      .module = own->module},
+                     from);
+    if (!result) {
+        /* (else check_endless() says which of the impl's types it is) */
+        if (own->was_followed || own->module->in_core)
+            refuse_itself(is->type->at, from, name);
+        else
+            unit.hushed++;
+        result = types.unit_type;
+    }
     return Match::One;
+}
+
+/* a parameter of an impl that nothing but its bounds decides is not known as
+   long as what they are of is not (`I::Item: A<B = U>`): t, which was made
+   in `since`, has such a one, and no projection made since then will say it */
+bool Program::is_half_known(Type &t, const Asked &since)
+{
+    const Type *is = TypeTable::known(&t);
+    if (is->is(Type::Kind::Unknown)) {
+        if (is->serial < since.serial)
+            return false;
+        /* (one that was there may be found to be a newer one) */
+        for (Type *argument : since.of.arguments)
+            if (types.contains(argument, is))
+                return false;
+        return !is_projected(*is, since);
+    }
+    if (!is->has_unknown)
+        return false;
+    bool found = is->element && is_half_known(*is->element, since);
+    for (Type *argument : is->arguments)
+        found = found || is_half_known(*argument, since);
+    return found;
+}
+
+/* ... of a type that is known or will be */
+bool Program::is_projected(const Type &unknown, const Asked &since)
+{
+    for (size_t i = since.first; i < since.last; i++) {
+        const Projection p = projections[i];
+        if (TypeTable::known(p.result) != &unknown)
+            continue;
+        /* (what it is of was there before it) */
+        Asked before = since;
+        before.last = i;
+        bool is_half = false;
+        for (Type *argument : p.from.arguments)
+            is_half = is_half || is_half_known(*argument, before);
+        if (!is_half)
+            return true;
+    }
+    return false;
 }
 
 Type *Program::associated_type(const TraitRef &from, const Associated &named)
@@ -1042,14 +1325,31 @@ Type *Program::associated_type(const TraitRef &from, const Associated &named)
     if (!own)
         return nullptr;
     Type *result = nullptr;
+    const uint32_t serial = types.serial();
+    const size_t asked = projections.size();
     const Match found = project(own, named, result);
     /* (another crate may say what it is) */
     if (found == Match::None && coherent_in)
         return types.unknown();
+    if (result && found == Match::One &&
+        is_half_known(*result, {.of = own,
+                                .serial = serial,
+                                .first = asked,
+                                .last = projections.size()})) {
+        /* (it asks for its parts again) */
+        projections.resize(asked);
+        projections.push_back({.from = own,
+                               .named = named,
+                               .result = result,
+                               .depth = settling_depth});
+    }
     if (found != Match::Several)
         return result;
     result = types.unknown();
-    projections.push_back({.from = own, .named = named, .result = result});
+    projections.push_back({.from = own,
+                           .named = named,
+                           .result = result,
+                           .depth = settling_depth});
     return result;
 }
 
@@ -1242,8 +1542,16 @@ void Program::find_forms(Impl &i, const Environment &in)
     }
     for (size_t n = 0; n < header.size(); n++) {
         const Type *t = TypeTable::known(header[n]);
-        if (!names_missing && has_form(*t))
-            i.forms[n] = t;
+        if (names_missing || !has_form(*t))
+            continue;
+        i.forms[n] = t;
+        if (!t->has_unknown)
+            continue;
+        /* (its unknowns are gone after the item) */
+        Type *form = unit.pool.made(*t);
+        form->element = nullptr;
+        form->arguments = {};
+        i.forms[n] = form;
     }
 }
 
@@ -1260,12 +1568,25 @@ bool Program::match_header(Impl &i, const TraitRef &wanted, Environment &in)
         in.trait = {.trait = i.trait, .arguments = i.trait_arguments};
     else
         in.trait = convert_trait(*i.trait_path, in.self, in, false);
-    if (i.generics.empty())
+    bool is_known = i.generics.empty();
+    for (const Type *t : in.trait.arguments)
+        is_known = is_known && !t->has_unknown;
+    if (is_known)
         i.trait_arguments = in.trait.arguments;
     for (uint32_t n = 1; n < wanted.arguments.count; n++)
         matches =
             matches && types.unify(in.trait.arguments[n], wanted.arguments[n]);
     return matches;
+}
+
+/* false: what i is for is of another form, which is seen without its
+   arguments */
+bool Program::may_be_header(const Impl &i, const TraitRef &wanted)
+{
+    const Type &self = *TypeTable::known(wanted.self());
+    return may_be_for(*i.self_type, self) && may_be_of_form(i.forms[0], self) &&
+           (wanted.arguments.count < 2 ||
+            may_be_of_form(i.forms[1], *TypeTable::known(wanted.arguments[1])));
 }
 
 bool Program::match_impl(Impl &i, const TraitRef &wanted,
@@ -1278,18 +1599,13 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
     if (depth > deepest)
         matches_cut++;
     if (depth > deepest || has_overflowed || i.names_missing ||
-        !may_be_for(*i.self_type, *TypeTable::known(wanted.self())) ||
-        !may_be_of_form(i.forms[0], *TypeTable::known(wanted.self())) ||
-        (wanted.arguments.count > 1 &&
-         !may_be_of_form(i.forms[1], *TypeTable::known(wanted.arguments[1]))))
+        !may_be_header(i, wanted))
         return false;
     /* (nor may two bounds each ask for two more, and so on) */
     if (!matching)
         matches_made = 0;
     if (++matches_made > most) {
-        has_overflowed = true;
-        unit.error(i.at, "E0275",
-                   "overflow evaluating whether this impl is meant");
+        refuse_endless(i.at, "whether this impl is meant");
         return false;
     }
     matching++;
@@ -1298,7 +1614,8 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
         unknown.push_back(types.unknown());
     Environment in{
         .outer = i.generics,
-        .arguments = {.items = unknown.data(), .count = i.generics.count}};
+        .arguments = {.items = unknown.data(), .count = i.generics.count},
+        .module = i.module};
     depth++;
     size_t mark = types.mark(), projected = projections.size();
     const bool missed = names_missing;
@@ -1306,8 +1623,8 @@ bool Program::match_impl(Impl &i, const TraitRef &wanted,
     const bool were_open = has_open_constants;
     has_open_constants = false;
     bool matches = match_header(i, wanted, in);
-    /* (T is found behind `{ T + 1 }`) */
-    if (matches && has_open_constants)
+    /* (T is found behind `{ T + 1 }`, and what `T::A` is once T is) */
+    if (matches && (has_open_constants || projections.size() != projected))
         matches = match_header(i, wanted, in);
     has_open_constants = has_open_constants || were_open;
     Unmet missing;
@@ -1362,7 +1679,8 @@ bool is_own_type(const Type &t, const Module &root)
 bool Program::is_knowable(const TraitRef &wanted) const
 {
     const Trait &trait = *wanted.trait;
-    if (&trait == sized_trait || trait.marker == Marker::Callable)
+    if (&trait == sized_trait || trait.marker == Marker::Callable ||
+        trait.is_fundamental)
         return true;
     bool is_own = trait.module->root() == coherent_in;
     for (Type *argument : wanted.arguments) {
@@ -1404,12 +1722,43 @@ bool Program::has_refusal(const TraitRef &wanted, bool is_reserved)
     return refuses;
 }
 
+/* Impl::forms, of one that has not been asked for yet */
+void Program::make_forms(Impl &i)
+{
+    if (i.has_forms)
+        return;
+    OwnedArray<Type *> unknown;
+    for (uint32_t n = 0; n < i.generics.count; n++)
+        unknown.push_back(types.unknown());
+    Environment in{
+        .outer = i.generics,
+        .arguments = {.items = unknown.data(), .count = i.generics.count},
+        .module = i.module};
+    in.self = self_of(i, in);
+    find_forms(i, in);
+}
+
+/* false: the headers of a and b are of forms that no type has both of */
+bool Program::may_forms_meet(Impl &a, Impl &b)
+{
+    make_forms(a);
+    make_forms(b);
+    for (size_t n = 0; n < a.forms.size(); n++)
+        if (a.forms[n] && !may_be_of_form(b.forms[n], *a.forms[n]))
+            return false;
+    return true;
+}
+
 bool Program::overlaps(Impl &a, Impl &b)
 {
+    if (!may_forms_meet(a, b))
+        return false;
     coherent_in = a.module->root();
     has_negative_coherence =
         unit.has_feature(*coherent_in, "with_negative_coherence");
-    const bool does = may_overlap(a, b);
+    /* (what an associated type of the first's own parameter is, is known only
+       where the other's type is asked for: so each is asked) */
+    const bool does = may_overlap(a, b) && may_overlap(b, a);
     coherent_in = nullptr;
     return does;
 }
@@ -1421,7 +1770,8 @@ bool Program::may_overlap(Impl &a, Impl &b)
         unknown.push_back(types.unknown());
     Environment in{
         .outer = a.generics,
-        .arguments = {.items = unknown.data(), .count = a.generics.count}};
+        .arguments = {.items = unknown.data(), .count = a.generics.count},
+        .module = a.module};
     in.self = self_of(a, in);
     in.trait = convert_trait(*a.trait_path, in.self, in, false);
     size_t mark = types.mark();
@@ -1443,6 +1793,8 @@ bool Program::is_part_of(Impl &a, Impl &b)
     Environment in{.module = a.module};
     open_generics(a.generics, in);
     in.self = self_of(a, in);
+    /* (where Self: B) */
+    scope->in.self = in.self;
     in.trait = convert_trait(*a.trait_path, in.self, in, false);
     const size_t mark = types.mark();
     List<Type *> arguments;
@@ -1487,7 +1839,8 @@ bool Program::is_same_header(Impl &a, Impl &b)
             of = &b;
         Environment in{
             .outer = of->generics,
-            .arguments = {.items = unknown.data(), .count = unknown.size()}};
+            .arguments = {.items = unknown.data(), .count = unknown.size()},
+            .module = of->module};
         in.self = self_of(*of, in);
         headers[k] = convert_trait(*of->trait_path, in.self, in, false);
     }
@@ -1497,7 +1850,7 @@ bool Program::is_same_header(Impl &a, Impl &b)
     /* (nothing had to be found out) */
     same = same && types.mark() == before;
     types.undo(before);
-    return same;
+    return same && !differ_in_binders(a, b);
 }
 
 bool Program::match_self(Impl &i, Type *t, List<Type *> &arguments)
@@ -1507,80 +1860,182 @@ bool Program::match_self(Impl &i, Type *t, List<Type *> &arguments)
         arguments);
 }
 
-/* whether nothing is left to find out about t: not what a closure in it takes
-   and gives either */
-static bool is_settled(TypeTable &types, Type *t, uint32_t depth)
+/* whether t shows all that is left to find out about it.  what the closures in
+   it take and give it does not: what of that is not known yet goes to `open` */
+static bool is_settled(TypeTable &types, Type *t, uint32_t depth,
+                       OwnedArray<Type *> &open)
 {
     constexpr uint32_t deepest = 50;
     t = types.resolve(t, false);
-    if (t->has_unknown || depth > deepest)
+    if (depth > deepest)
         return false;
     if (!t->has_closure)
         return true;
     if (t->closure) {
-        if (!t->closure->result ||
-            !is_settled(types, t->closure->result, depth + 1))
+        const ClosureType &c = *t->closure;
+        if (!c.result || !is_settled(types, c.result, depth + 1, open))
             return false;
-        for (Type *parameter : t->closure->parameters)
-            if (!is_settled(types, parameter, depth + 1))
+        if (Type *result = types.resolve(c.result, false); result->has_unknown)
+            open.push_back(result);
+        for (Type *parameter : c.parameters) {
+            if (!is_settled(types, parameter, depth + 1, open))
                 return false;
+            Type *known = types.resolve(parameter, false);
+            if (known->has_unknown)
+                open.push_back(known);
+        }
     }
-    if (t->element && !is_settled(types, t->element, depth + 1))
+    if (t->element && !is_settled(types, t->element, depth + 1, open))
         return false;
     for (Type *argument : t->arguments)
-        if (!is_settled(types, argument, depth + 1))
+        if (!is_settled(types, argument, depth + 1, open))
             return false;
     return true;
 }
 
+static bool has_newer(const Type &t, uint32_t serial)
+{
+    if (!t.has_unknown)
+        return false;
+    if (t.is(Type::Kind::Unknown))
+        return t.serial >= serial;
+    bool found = t.element && has_newer(*t.element, serial);
+    for (const Type *argument : t.arguments)
+        found = found || has_newer(*argument, serial);
+    return found;
+}
+
 /* where the answer to wanted is or is to be; null: it may still change */
-Program::Answer *Program::answer_for(const TraitRef &wanted)
+Program::Answer *Program::answer_for(const TraitRef &wanted,
+                                     OwnedArray<Type *> &open)
 {
     if (!matching || coherent_in || (scope && scope->is_converting))
         return nullptr;
     uint64_t hash = address_of(wanted.trait);
     for (Type *argument : wanted.arguments) {
-        if (!is_settled(types, argument, 0))
+        if (!is_settled(types, argument, 0, open))
             return nullptr;
-        hash = common::hash_combine(hash,
-                                    address_of(types.resolve(argument, false)));
+        hash = common::hash_combine(
+            hash, TypeTable::hash_of(types.resolve(argument, false)));
     }
     return &answers[hash % answers.size()];
 }
 
+/* t, a part of an answer, has no unknown that the question made, nor a closure
+   with one that the question, which has `open`, does not show */
+bool Program::is_answered(Type *t, uint32_t first_newer,
+                          const OwnedArray<Type *> &open)
+{
+    OwnedArray<Type *> own;
+    if (!is_settled(types, t, 0, own) ||
+        has_newer(*types.resolve(t, false), first_newer))
+        return false;
+    for (const Type *one : own) {
+        bool is_shown = false;
+        for (const Type *known : open)
+            is_shown = is_shown || TypeTable::is_same(one, known);
+        if (!is_shown)
+            return false;
+    }
+    return true;
+}
+
+/* whether wanted, resolved, is a question in the middle of whose answer it is,
+   but for which unknowns are in it: an impl of D<(A, B)> where D<A> asks what
+   has D<_> again, and what it would find is no new answer */
+bool Program::is_searched(const TraitRef &wanted) const
+{
+    for (const TraitRef &one : open_searches) {
+        bool is_same = one.trait == wanted.trait &&
+                       one.arguments.count == wanted.arguments.count;
+        OwnedArray<const Type *> names;
+        for (uint32_t n = 0; is_same && n < wanted.arguments.count; n++)
+            is_same = TypeTable::is_renamed(one.arguments[n],
+                                            wanted.arguments[n], names);
+        if (is_same)
+            return true;
+    }
+    return false;
+}
+
 Match Program::find_impl(const TraitRef &wanted, bool commits, FoundImpl &out)
 {
-    Answer *kept = answer_for(wanted);
+    OwnedArray<Type *> asked;
+    bool is_open = false;
+    for (Type *argument : wanted.arguments) {
+        asked.push_back(types.resolve(argument, false));
+        is_open = is_open || asked.back()->has_unknown;
+    }
+    if (!is_open || retraced)
+        return find_known_impl(wanted, commits, out);
+    const TraitRef now{
+        .trait = wanted.trait,
+        .arguments = {.items = asked.data(), .count = asked.size()}};
+    if (is_searched(now)) {
+        matches_cut++;
+        return Match::Several;
+    }
+    open_searches.push_back(now);
+    const Match match = find_known_impl(wanted, commits, out);
+    open_searches.pop_back();
+    return match;
+}
+
+/* ... which is the first to ask it */
+Match Program::find_known_impl(const TraitRef &wanted, bool commits,
+                               FoundImpl &out)
+{
+    Answer *kept = nullptr;
+    OwnedArray<Type *> open;
+    if (!retraced)
+        kept = answer_for(wanted, open);
     if (!kept)
         return search_impls(wanted, commits, out);
-    bool is_known = kept->serial == answers_serial && kept->scope == scope &&
-                    kept->trait == wanted.trait;
+    bool is_known = kept->is_erased == is_erased &&
+                    kept->serial == answers_serial && kept->scope == scope &&
+                    kept->trait == wanted.trait &&
+                    kept->open.count == open.size();
+    for (uint32_t n = 0; is_known && n < open.size(); n++)
+        is_known = TypeTable::is_same(kept->open[n], open[n]);
     for (uint32_t n = 0; is_known && n < wanted.arguments.count; n++)
-        is_known = kept->wanted[n] == types.resolve(wanted.arguments[n], false);
+        is_known = TypeTable::is_same(
+            kept->wanted[n], types.resolve(wanted.arguments[n], false));
     if (is_known) {
         out = kept->found;
         return kept->match;
     }
-    const uint32_t cut = matches_cut, serial = answers_serial;
-    FoundImpl found;
-    const Match match = search_impls(wanted, commits, found);
-    out = found;
-    bool is_final = match != Match::Several && cut == matches_cut &&
-                    serial == answers_serial && !has_overflowed;
-    for (Type *argument : found.arguments)
-        is_final = is_final && is_settled(types, argument, 0);
-    for (const MatchedImpl &general : found.general)
-        for (Type *argument : general.arguments)
-            is_final = is_final && is_settled(types, argument, 0);
-    if (!is_final)
-        return match;
     OwnedArray<Type *> arguments;
     for (Type *argument : wanted.arguments)
         arguments.push_back(types.resolve(argument, false));
-    *kept = {.serial = serial,
+    const uint32_t cut = matches_cut, serial = answers_serial;
+    const uint32_t first_newer = types.serial();
+    const size_t mark = types.mark(), constants = open_constants.size();
+    const bool had_open_constants = std::exchange(has_open_constants, false);
+    FoundImpl found;
+    /* (as if it commits: what it would find out about the unknowns that are
+       asked of is no part of the answer) */
+    const Match match = search_impls(wanted, true, found);
+    out = found;
+    bool is_final = match != Match::Several && cut == matches_cut &&
+                    serial == answers_serial && !has_overflowed &&
+                    !has_open_constants && constants == open_constants.size() &&
+                    !types.found_older(mark, first_newer);
+    has_open_constants = has_open_constants || had_open_constants;
+    for (Type *argument : found.arguments)
+        is_final = is_final && is_answered(argument, first_newer, open);
+    for (const MatchedImpl &general : found.general)
+        for (Type *argument : general.arguments)
+            is_final = is_final && is_answered(argument, first_newer, open);
+    if (!commits)
+        types.undo(mark);
+    if (!is_final)
+        return match;
+    *kept = {.is_erased = is_erased,
+             .serial = serial,
              .scope = scope,
              .trait = wanted.trait,
              .wanted = unit.pool.list(arguments),
+             .open = unit.pool.list(open),
              .match = match,
              .found = found};
     return match;
@@ -1606,6 +2061,32 @@ List<MatchedImpl> Program::more_general(const OwnedArray<MatchedImpl> &found,
 Match Program::search_impls(const TraitRef &wanted, bool commits,
                             FoundImpl &out)
 {
+    if (!retraced)
+        return search_among(wanted, commits, out);
+    if (!begin_step(wanted))
+        return Match::None;
+    const Match found = search_among(wanted, commits, out);
+    end_step();
+    return found;
+}
+
+/* which of the two is meant only a type's `for<'a>` says */
+void Program::refuse_binder_twins(const Impl &i)
+{
+    if (i.trait->is_twin_refused || coherent_in || unit.quiet)
+        return;
+    i.trait->is_twin_refused = true;
+    Location at = i.at;
+    if (checker)
+        at = checker->place();
+    unit.unsupported(
+        at, "the use of a type that two impls are for, which differ in a "
+            "`for<'a>` only");
+}
+
+Match Program::search_among(const TraitRef &wanted, bool commits,
+                            FoundImpl &out)
+{
     const Type *self = TypeTable::known(wanted.self());
     if (self->is_open())
         return Match::Several;
@@ -1616,7 +2097,13 @@ Match Program::search_impls(const TraitRef &wanted, bool commits,
     Impl *only = nullptr;
     OwnedArray<MatchedImpl> others;
     List<TypeTable::Found> found;
+    uint32_t last_order = std::numeric_limits<uint32_t>::max();
+    if (checker && checker->crate())
+        last_order = checker->crate()->order;
     for (Impl *i = wanted.trait->first_impl; i; i = i->next_of_trait) {
+        /* (what is not known in a crate, one that uses it does not decide) */
+        if (is_open && i->module->root()->order > last_order)
+            continue;
         size_t mark = types.mark();
         List<Type *> arguments;
         if (!match_impl(*i, wanted, arguments))
@@ -1636,6 +2123,8 @@ Match Program::search_impls(const TraitRef &wanted, bool commits,
         const bool is_twin = only && may_have_twin(*i) &&
                              may_have_twin(*only) && is_same_header(*only, *i);
         if (only && !is_twin) {
+            if (!is_open && only->has_binder_twin && i->has_binder_twin)
+                refuse_binder_twins(*i);
             if (!only->is_default && !i->is_default)
                 return Match::Several;
             bool is_special = is_part_of(*i, *only);
@@ -1653,7 +2142,8 @@ Match Program::search_impls(const TraitRef &wanted, bool commits,
         found = with_it;
         out.impl = i;
         out.arguments = arguments;
-        if (!is_open && !wanted.trait->is_specialized && !may_have_twin(*i)) {
+        if (!is_open && !wanted.trait->is_specialized && !may_have_twin(*i) &&
+            !i->has_binder_twin) {
             /* (of what a closure takes) */
             types.find_again(found);
             return Match::One;
@@ -1763,7 +2253,7 @@ Match Program::is_callable(const TraitRef &wanted, bool commits)
     List<Type *> parameters = f->arguments;
     if (f->is(Type::Kind::Definition)) {
         if (f->function->is_unsafe || f->function->is_variadic ||
-            f->function->is_c || f->function->features)
+            f->function->features)
             return Match::None;
         parameters = signature_of(f).parameters;
     } else if (f->is_coroutine()) {
@@ -1779,7 +2269,7 @@ Match Program::is_callable(const TraitRef &wanted, bool commits)
             return Match::None;
         parameters = c.parameters;
     } else if (!f->is(Type::Kind::Function) || f->convention.is_unsafe ||
-               f->convention.is_c || f->convention.is_variadic) {
+               f->convention.is_variadic) {
         FoundImpl found;
         return find_impl(wanted, commits, found);
     }
@@ -1797,6 +2287,17 @@ static Match match_if(bool holds)
     if (holds)
         return Match::One;
     return Match::None;
+}
+
+/* (T: ?Sized + Default is sized, as Default says of all that have it; and so is
+   a struct that ends in one) */
+Match Program::is_sized(Type *t)
+{
+    Type *tail = unsized_tail(t);
+    if (!tail || tail == TypeTable::known(t) ||
+        !tail->is(Type::Kind::Parameter))
+        return match_if(!tail);
+    return satisfies(standard_ref(*sized_trait, tail), false);
 }
 
 /* what is called without an impl */
@@ -1865,6 +2366,8 @@ bool Program::is_resumed_by(const Type &t, const Trait &trait) const
         by = future_trait;
         break;
     case Coroutine::Gen:
+        if (&trait == fused_iterator_trait)
+            return true;
         by = iterator_trait;
         break;
     case Coroutine::AsyncGen:
@@ -1940,12 +2443,28 @@ Match Program::satisfies(const TraitRef &wanted, bool commits)
     return match_concrete(wanted, commits, by);
 }
 
+/* whether t is compared as its parts are, and by no impl of the library: that
+   has its own for arrays, and the newer one's for tuples are read.  Two impls
+   would be one too many where the parts are not known yet */
+bool Program::compares_parts(const Type &t) const
+{
+    return !unit.alloc || t.is(Type::Kind::Adt) ||
+           (t.is(Type::Kind::Tuple) && !unit.has_newer_library);
+}
+
 Match Program::satisfies_itself(const TraitRef &wanted, bool commits)
 {
     const Trait &trait = *wanted.trait;
     Type *t = TypeTable::known(wanted.self());
     if (t->is_open() && trait.marker != Marker::Always)
         return Match::Several;
+    /* (`1.0` as an `impl Into<f32>` is an f32, whatever else can be one) */
+    if (prefers_single && wanted.trait == from_trait && t == types.f32) {
+        Type *from = TypeTable::known(wanted.arguments[1]);
+        if (from->is(Type::Kind::Unknown) &&
+            from->unknown == Type::Unknown::Float)
+            return match_if(types.unify(from, types.f32));
+    }
     const Bound *by = nullptr;
     Match bounded = match_bounds(wanted, commits, by);
     if (bounded != Match::None)
@@ -1957,7 +2476,7 @@ Match Program::satisfies_itself(const TraitRef &wanted, bool commits)
     case Marker::Always:
         return satisfies_auto(wanted, commits);
     case Marker::Sized:
-        return match_if(!unsized_tail(t));
+        return is_sized(t);
     case Marker::Copy:
         if (is_primitive(*t))
             return Match::One;
@@ -1970,6 +2489,9 @@ Match Program::satisfies_itself(const TraitRef &wanted, bool commits)
         return is_callable(wanted, commits);
     case Marker::AsyncCallable:
         return is_async_callable(wanted, commits);
+    case Marker::Reflected:
+        return match_if(t->is(Type::Kind::Object) &&
+                        object_types(*t->trait).empty());
     case Marker::Tuple:
         return match_if(t->is(Type::Kind::Tuple));
     case Marker::Unsize:
@@ -1992,13 +2514,17 @@ Match Program::satisfies_itself(const TraitRef &wanted, bool commits)
     case Marker::Primitive:
         return match_if(is_primitive(*t));
     case Marker::EqualParts:
-        return match_if(parts_satisfy(t, *equal_trait, derive::PartialEq));
+        return match_if(compares_parts(*t) &&
+                        parts_satisfy(t, *equal_trait, derive::PartialEq));
     case Marker::TotalParts:
-        return match_if(parts_satisfy(t, *total_trait, derive::Eq));
+        return match_if(compares_parts(*t) &&
+                        parts_satisfy(t, *total_trait, derive::Eq));
     case Marker::CompareParts:
-        return match_if(parts_satisfy(t, *compare_trait, derive::PartialOrd));
+        return match_if(compares_parts(*t) &&
+                        parts_satisfy(t, *compare_trait, derive::PartialOrd));
     case Marker::OrderParts:
-        return match_if(parts_satisfy(t, *order_trait, derive::Ord));
+        return match_if(compares_parts(*t) &&
+                        parts_satisfy(t, *order_trait, derive::Ord));
     case Marker::CloneParts:
         /* (core has impls for the other types that are copied) */
         if (unit.alloc &&
@@ -2115,10 +2641,14 @@ void Program::find_failing(const Generics &generics, uint32_t first,
                            const Environment &in, bool only_one,
                            OwnedArray<Unmet> &out)
 {
+    OwnedArray<uint32_t> open;
     for (uint32_t i = 0; i < generics.count; i++) {
         const Generic &g = generics[i];
         Type *argument = in.arguments[first + i];
         Unmet missing;
+        if (only_one && !g.bounds.empty() &&
+            TypeTable::known(argument)->is_open())
+            open.push_back(i);
         if (!g.may_be_unsized && unsized_tail(argument) &&
             !is_said_sized(argument))
             out.push_back(
@@ -2150,6 +2680,19 @@ void Program::find_failing(const Generics &generics, uint32_t first,
             missing.bound = bound;
             out.push_back(missing);
         }
+    /* (A: B, C: D<Item = A>: what A is, C has said) */
+    for (const uint32_t i : open) {
+        Type *argument = in.arguments[first + i];
+        if (!out.empty() || TypeTable::known(argument)->is_open())
+            continue;
+        for (const Path *bound : generics[i].bounds) {
+            Unmet missing;
+            if (bound_holds(*bound, argument, in, missing))
+                continue;
+            missing.of = generics[i].name;
+            out.push_back(missing);
+        }
+    }
 }
 
 /* whether more than one impl may be what a bound asks for, as nothing says what

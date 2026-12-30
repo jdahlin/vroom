@@ -1,0 +1,3 @@
+vtest-expect exit=0
+6 1 seen 64 documented
+0 7

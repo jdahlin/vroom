@@ -127,6 +127,9 @@ void Checker::check_unspecialized(Impl &i)
             is_whole = is_whole &&
                        TypeTable::known(self->arguments[before]) != argument;
     }
+    /* (rustc lets it be one) */
+    if (!is_whole && i.trait == program.async_drop_trait)
+        return;
     if (!is_whole) {
         unit.error(i.at, "E0366", "`%.*s` impls cannot be specialized",
                    unit.length_of(i.trait->name), unit.text_of(i.trait->name));

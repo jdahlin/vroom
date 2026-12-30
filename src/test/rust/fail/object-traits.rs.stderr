@@ -1,3 +1,27 @@
 object-traits.rs:3:10: error: unresolved import `rc` [E0432]
     3 | use std::rc::Rc;
       |          ^
+object-traits.rs:37:14: error: the trait `OfSelf` is not dyn compatible: it requires `Self: Sized` [E0038]
+   37 | fn a(_: &dyn OfSelf) {}
+      |              ^
+object-traits.rs:38:14: error: the trait `InWhere` is not dyn compatible: it uses `Self` as a type parameter [E0038]
+   38 | fn b(_: &dyn InWhere) {}
+      |              ^
+object-traits.rs:39:14: error: the trait `Method` is not dyn compatible: its function `f` references the `Self` type in its `where` clause [E0038]
+   39 | fn c(_: &dyn Method) {}
+      |              ^
+object-traits.rs:40:14: error: the trait `Lends` is not dyn compatible: it has generic associated types [E0038]
+   40 | fn d(_: &dyn Lends) {}
+      |              ^
+object-traits.rs:41:14: error: the trait `Behind` is not dyn compatible: its function `f` has a `self` parameter that cannot be dispatched on [E0038]
+   41 | fn e(_: &dyn Behind) {}
+      |              ^
+object-traits.rs:14:9: error: the size for values of type `Self` cannot be known at compilation time [E0277]
+   14 |     u8: Takes<Self>,
+      |         ^
+object-traits.rs:20:15: error: the size for values of type `Self` cannot be known at compilation time [E0277]
+   20 |         Self: Takes<Self>;
+      |               ^
+object-traits.rs:35:23: error: cannot find type `Box` in this scope [E0425]
+   35 |     fn f(self: &T) -> Box<dyn ByParameter<T>>; /* (no error for the `dyn`) */
+      |                       ^

@@ -1,0 +1,12 @@
+compile-time-functions.rs:15:5: error: comptime functions can only be called at compile time
+   15 |     foo();
+      |     ^
+compile-time-functions.rs:23:5: error: comptime functions can only be called at compile time
+   23 |     foo();
+      |     ^
+compile-time-functions.rs:24:9: error: comptime functions can only be called at compile time
+   24 |     Bar.boo();
+      |         ^
+compile-time-functions.rs:19:10: error: a function cannot be both `comptime` and `const`
+   19 | const fn both() {}
+      |          ^

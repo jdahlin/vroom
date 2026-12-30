@@ -1,0 +1,6 @@
+object-of-its-own-type.rs:7:14: error: cannot find type `Box` in this scope [E0425]
+    7 | impl Foo for Box<dyn Foo> {
+      |              ^
+object-of-its-own-type.rs:10:10: error: type `_` cannot be dereferenced [E0614]
+   10 |         (*self).foo()
+      |          ^

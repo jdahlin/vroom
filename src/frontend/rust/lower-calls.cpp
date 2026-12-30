@@ -26,6 +26,45 @@ namespace rust
 
 /* ---- calls ---- */
 
+/* an argument in memory is copied to the stack by the call itself (System V's
+   on x86-64); elsewhere its address is passed, and what is called has it */
+bool FunctionLowering::call_copies() const
+{
+    return unit.architecture() == "x86_64" && !crate.object.is_windows();
+}
+
+/* The arguments of a tail call whose addresses are passed (AAPCS64, Windows
+   x64): the memory that they are in goes with this function's frame, so they
+   are copied to that of its own ones, which its caller made for it alone.  The
+   two have the same signature, and no argument is in that memory (receive
+   copies from it).  In System V's on x86-64 the back end does so */
+void FunctionLowering::pass_in_own(List<Type *> parameters,
+                                   OwnedArray<Value> &pieces)
+{
+    if (call_copies())
+        return;
+    size_t at = pieces.size();
+    for (uint32_t i = parameters.count; i-- > 0;) {
+        Type *t = parameters[i];
+        const Form form = form_of(t);
+        if (form == Form::Nothing)
+            continue;
+        uint32_t taken = 1;
+        if (form == Form::Memory) {
+            const Passing passing = crate.passing_of(t, false);
+            if (passing.kind == Passing::Kind::Registers)
+                taken = passing.pieces;
+        }
+        at -= taken;
+        if (!incoming[i].id)
+            continue;
+        const Layout &layout = program.layout_of(t);
+        b.copy(incoming[i], layout.align, pieces[at], layout.align,
+               layout.size);
+        pieces[at] = incoming[i];
+    }
+}
+
 /* unnamed: the arguments for a variadic function's ... */
 Value FunctionLowering::call(Value callee, List<Type *> parameters,
                              Type *returned, const Value *arguments, Value into,
@@ -78,27 +117,11 @@ Value FunctionLowering::call(Value callee, List<Type *> parameters,
     }
     if (crate.object.is_windows())
         signature.microsoft();
-    auto count = pieces.size();
+    const auto count = pieces.size();
     if (becomes_next) {
         becomes_next = false;
         drop_scheduled(0, scheduled.size());
-        /* (those on the stack go where this function's own are, which take as
-           much: only that of System V on x86-64 does so.  A tail call that is
-           none would use up the stack) */
-        const bool takes_stack =
-            unit.architecture() == "x86_64" && !crate.object.is_windows();
-        uint32_t most = 8;
-        if (crate.object.is_windows())
-            most = 4;
-        bool can_jump = !unnamed && (takes_stack || count <= most);
-        for (Type *t : parameters)
-            can_jump = can_jump && (takes_stack || form_of(t) != Form::Memory ||
-                                    crate.passing_of(t, false).kind ==
-                                        Passing::Kind::Registers);
-        if (!can_jump)
-            unit.error(tail_at, nullptr,
-                       "a tail call with an argument in memory is not "
-                       "supported yet for this target");
+        pass_in_own(parameters, pieces);
         b.musttail_next();
     } else if (may_panic) {
         b.unwind_to(unwinds_to());
@@ -127,27 +150,123 @@ Value FunctionLowering::call(Value callee, List<Type *> parameters,
     return {};
 }
 
+/* core::mem's size_of::<T> and align_of::<T>, whose value is known here: a copy
+   of so many bytes is no call then */
+bool FunctionLowering::is_measure(const Type &definition) const
+{
+    const Name name = definition.function->name;
+    return definition.arguments.count == 1 && !definition.function->impl &&
+           !definition.function->trait &&
+           (unit.is_named(name, "size_of") || unit.is_named(name, "align_of"));
+}
+
+Value FunctionLowering::measured(const Type &definition)
+{
+    const Layout &layout = program.layout_of(definition.arguments[0]);
+    if (unit.is_named(definition.function->name, "align_of"))
+        return size_constant(layout.align);
+    return size_constant(layout.size);
+}
+
+/* copy_nonoverlapping::<T>(from, to, count) of a size that is known and small,
+   without a call.  False: it is not */
+bool FunctionLowering::copy_known(Type *t, const Value *arguments)
+{
+    constexpr uint64_t most = 128;
+    const Layout &layout = program.layout_of(t);
+    uint64_t count = 0;
+    if (!b.constant_bits(arguments[2], count) || count > most ||
+        count * layout.size > most)
+        return false;
+    constexpr uint64_t wide = 32;
+    if (count * layout.size == wide &&
+        lane_registers().copy({.address = arguments[1], .align = layout.align},
+                              {.address = arguments[0], .align = layout.align},
+                              wide))
+        return true;
+    b.copy(arguments[1], layout.align, arguments[0], layout.align,
+           count * layout.size);
+    return true;
+}
+
+Value FunctionLowering::square_root(const Type *t, Value v)
+{
+    if (t->is_quad())
+        return call_prelude("__quad_root", &v);
+    if (!t->is_half())
+        return b.square_root(v);
+    return half_of_float(b.square_root(single_of_half(v)), Scalar::F32);
+}
+
+/* sinf16(x) and its like: C's sin, of f64 */
+Value FunctionLowering::call_c_with_halves(Type *definition,
+                                           const Value *arguments)
+{
+    const SignatureTypes types_of = program.signature_of(definition);
+    Signature signature;
+    signature.result(Scalar::F64);
+    OwnedArray<Value> given;
+    for (uint32_t i = 0; i < types_of.parameters.count; i++) {
+        Type *t = types_of.parameters[i];
+        Scalar s = scalar_of(*t);
+        Value v = arguments[i];
+        if (t->is_half()) {
+            v = b.convert(single_of_half(v), Scalar::F32, Scalar::F64);
+            s = Scalar::F64;
+        }
+        signature.parameter(s);
+        given.push_back(v);
+    }
+    if (crate.object.is_windows())
+        signature.microsoft();
+    return half_of_float(
+        b.call(b.symbol_address(crate.called_symbol(definition)), signature,
+               given.data(), given.size(), Scalar::F64, true),
+        Scalar::F64);
+}
+
 Value FunctionLowering::call_function(Type *definition, const Value *arguments,
                                       Value into)
 {
     if (definition->function->intrinsic != Intrinsic::None)
         return intrinsic(definition, arguments, into);
+    if (!definition->function->body && definition->function->link_name &&
+        is_llvm_function(unit, *definition->function))
+        return call_llvm(definition, arguments, into);
+    if (definition->function->is_c && definition->function->module->in_core &&
+        definition->arguments.empty() &&
+        TypeTable::known(program.signature_of(definition).result)->is_half())
+        return call_c_with_halves(definition, arguments);
+    if (definition->function->parameters.count == 0 &&
+        definition->function->module->in_core && is_measure(*definition))
+        return measured(*definition);
+    /* (core's own calls: a program's are checked by the function) */
+    if (definition->function->parameters.count == 3 &&
+        definition->function->module->in_core && instance &&
+        instance->function && instance->function->module->in_core &&
+        !definition->function->impl &&
+        unit.is_named(definition->function->name, "copy_nonoverlapping") &&
+        copy_known(definition->arguments[0], arguments))
+        return {};
     if (program.is_through_table(*definition))
         return call_dispatched(definition, arguments, into);
-    if (definition->function->trait &&
-        (definition->function->trait->marker == Marker::Callable ||
-         definition->function->trait->marker == Marker::AsyncCallable) &&
-        !program.implementation_of(definition)) {
-        std::array<Value, 2> given = {arguments[0], arguments[1]};
+    if (program.is_callable_without_impl(definition)) {
+        std::array<Value, 3> given = {arguments[0], arguments[1], {}};
         if (program.takes_value(*definition->function)) {
             Type *of = definition->arguments[0];
             given[0] = spill(of, given[0]);
             if (form_of(of) == Form::Nothing)
                 given[0] = make_slot(1, 1);
         }
-        const SignatureTypes own = program.callable_signature(definition);
-        return call(b.symbol_address(crate.callable_symbol(definition)),
-                    own.parameters, own.result, given.data(), into, nullptr);
+        SignatureTypes own = program.callable_signature(definition);
+        const bool is_tracked = program.is_tracked(definition);
+        if (is_tracked) {
+            given[2] = location();
+            own.parameters = with_location(program, own.parameters);
+        }
+        return call(
+            b.symbol_address(crate.callable_symbol(definition, is_tracked)),
+            own.parameters, own.result, given.data(), into, nullptr);
     }
     SignatureTypes signature = program.lowered_signature(definition);
     const Value callee = b.symbol_address(crate.called_symbol(definition));
@@ -197,6 +316,14 @@ Value FunctionLowering::call_closure(Expression *e, Value into)
     if (is_moved)
         hold(*e, t, at.address);
     evaluate_arguments(*e, e->items, arguments);
+    if (program.is_tracked_closure(*t)) {
+        if (e->calls_reference)
+            arguments.push_back(
+                b.symbol_address(crate.location_symbol(referring())));
+        else
+            arguments.push_back(location());
+        signature.parameters = with_location(program, signature.parameters);
+    }
     consume(first);
     /* (one that is called once drops itself) */
     const size_t callee = scheduled.size();
@@ -209,14 +336,59 @@ Value FunctionLowering::call_closure(Expression *e, Value into)
     return made;
 }
 
+/* e only looks at something: no place is given another value */
+static bool is_quiet(const Expression &e)
+{
+    using Kind = Expression::Kind;
+    return e.adjustment == Adjustment::None &&
+           (e.kind == Kind::Path || e.kind == Kind::Integer ||
+            e.kind == Kind::Bool || e.kind == Kind::Character);
+}
+
+/* whether the value of items[at], an argument, is passed from the place that it
+   is in: nothing changes that before the call, and either the call copies it
+   or it has moved away, so that what is called may do what it likes there */
+bool FunctionLowering::may_stay(const Expression &call,
+                                const List<Expression *> &items, uint32_t at)
+{
+    const Expression &e = *items[at];
+    if (e.adjustment != Adjustment::None || !CrateLowering::is_place(e) ||
+        resumption.frame.id || &call == becomes || program.meets_packed)
+        return false;
+    Type *t = used_type(&e);
+    if (program.unsized_tail(t) || form_of(t) != Form::Memory ||
+        !is_large(program.layout_of(t).size))
+        return false;
+    for (uint32_t i = at + 1; i < items.count; i++)
+        if (!is_quiet(*items[i]))
+            return false;
+    if (!call.callee)
+        return false;
+    switch (call.callee->function->intrinsic) {
+    case Intrinsic::None:
+        break;
+    case Intrinsic::Store:
+    case Intrinsic::StoreInBox:
+        return true;
+    default:
+        return false;
+    }
+    return call_copies() ||
+           (e.kind == Expression::Kind::Path && e.local && !program.is_copy(t));
+}
+
 /* each is dropped if another one leaves the function; the caller consumes
    them */
 void FunctionLowering::evaluate_arguments(const Expression &of,
                                           const List<Expression *> &items,
                                           OwnedArray<Value> &out)
 {
-    for (Expression *item : items) {
+    for (uint32_t i = 0; i < items.count; i++) {
+        Expression *item = items[i];
+        if (may_stay(of, items, i))
+            passed = item;
         out.push_back(evaluate(item));
+        passed = nullptr;
         hold(of, used_type(item), out[out.size() - 1]);
     }
 }
@@ -396,6 +568,74 @@ Value FunctionLowering::captured_whole(const Expression &e)
     return {};
 }
 
+Local *FunctionLowering::held_field(const Expression &base, uint32_t field)
+{
+    if (!captured || !base.is_whole())
+        return nullptr;
+    OwnedArray<PlaceStep> steps;
+    const Local *local = place_of(program, base, 0, steps);
+    uint32_t used = 0;
+    if (!local || capture_of(local, steps.data(), steps.size(), used))
+        return nullptr;
+    steps.push_back({.field = field});
+    const Capture *c = capture_of(local, steps.data(), steps.size(), used);
+    if (!c)
+        return nullptr;
+    return c->held;
+}
+
+bool FunctionLowering::is_parted(const Expression &e)
+{
+    if (!captured || !e.is_whole())
+        return false;
+    OwnedArray<PlaceStep> steps;
+    const Local *local = place_of(program, e, 0, steps);
+    uint32_t used = 0;
+    if (!local || capture_of(local, steps.data(), steps.size(), used))
+        return false;
+    bool found = false;
+    for (const Capture &c : *captured) {
+        used = 0;
+        while (c.local == local && used < c.steps.count &&
+               used < steps.size() && c.steps[used].leads_as(steps[used]))
+            used++;
+        found = found ||
+                (c.local == local && used == steps.size() && !c.is_reference);
+    }
+    return found;
+}
+
+void FunctionLowering::find_parts(const Expression &e, Pattern *p,
+                                  OwnedArray<HeldPart> &out)
+{
+    OwnedArray<PlaceStep> steps;
+    const Local *local = place_of(program, e, 0, steps);
+    find_parts(local, steps, p, used_type(&e), out);
+}
+
+/* (as CaptureWalk::capture_parts() went through p) */
+void FunctionLowering::find_parts(const Local *local,
+                                  OwnedArray<PlaceStep> &steps, Pattern *p,
+                                  Type *t, OwnedArray<HeldPart> &out)
+{
+    if (takes_nothing(p))
+        return;
+    uint32_t used = 0;
+    if (const Capture *c =
+            capture_of(local, steps.data(), steps.size(), used)) {
+        out.push_back({.pattern = p, .type = t, .held = c->held});
+        return;
+    }
+    if (!is_apart(p))
+        VBUG("a pattern asks for what its closure has not");
+    for (const FieldPattern &f : p->fields) {
+        Type *of = program.layout_of(t).variants[0][f.position].type;
+        steps.push_back({.field = f.position, .type = of});
+        find_parts(local, steps, f.pattern, of, out);
+        steps.pop_back();
+    }
+}
+
 Reached FunctionLowering::reach_captured(const Capture &c)
 {
     uint32_t at = 0;
@@ -458,16 +698,16 @@ Owned *FunctionLowering::owned_capture(const Capture &c, bool make)
 void FunctionLowering::end_before(const Expression *call)
 {
     becomes_next = call == becomes;
-    if (becomes_next) {
+    if (becomes_next)
         becomes = nullptr;
-        tail_at = call->at;
-    }
 }
 
 Value FunctionLowering::evaluate_call(Expression *e, Value into)
 {
     if (e->variant)
         return evaluate_parts(e, into);
+    if (e->assembly)
+        return evaluate_assembly(*e, into);
     if (!e->callee) {
         if (e->async_call)
             return call_callable(e, into);
@@ -485,7 +725,7 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
         const size_t first = scheduled.size();
         Value callee = evaluate(e->left);
         Type *t = used_type(e->left);
-        if (t->convention.is_c && unit.architecture() == "x86_64")
+        if (t->convention.is_c)
             crate.require_narrow(
                 e->at, {.parameters = t->arguments, .result = t->element});
         const uint32_t named = std::min(e->items.count, t->arguments.count);
@@ -517,7 +757,9 @@ Value FunctionLowering::evaluate_call(Expression *e, Value into)
     calling = e->at;
     end_before(e);
     if (!f.is_variadic) {
+        call_made = e;
         const Value made = call_function(e->callee, arguments.data(), into);
+        call_made = nullptr;
         release_arguments(since, e->callee, arguments, made);
         return made;
     }
@@ -650,6 +892,10 @@ Value FunctionLowering::absolute(Type *t, Value x)
         s = Scalar::U32;
         mask = INT32_MAX;
     }
+    if (t->is_half())
+        return combine(Binary::And, x, b.integer(x.type, INT16_MAX));
+    if (t->is_quad())
+        return quad_with_sign(Binary::And, x);
     const Value at = spill(t, x);
     const Value bits = load_scalar(s, at);
     store_scalar(s, at, combine(Binary::And, bits, b.integer(bits.type, mask)));
@@ -858,14 +1104,11 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     const SignatureTypes signature_types = program.signature_of(definition);
     switch (definition->function->intrinsic) {
     case Intrinsic::WrappingAdd:
-        return integer_arithmetic(Binary::Add, t, arguments[0], arguments[1],
-                                  nullptr);
+        return lane_binary(Binary::Add, t, arguments[0], arguments[1]);
     case Intrinsic::WrappingSubtract:
-        return integer_arithmetic(Binary::Sub, t, arguments[0], arguments[1],
-                                  nullptr);
+        return lane_binary(Binary::Sub, t, arguments[0], arguments[1]);
     case Intrinsic::WrappingMultiply:
-        return integer_arithmetic(Binary::Mul, t, arguments[0], arguments[1],
-                                  nullptr);
+        return lane_binary(Binary::Mul, t, arguments[0], arguments[1]);
     case Intrinsic::AddOverflows:
         return overflowing(Binary::Add, definition, arguments, into);
     case Intrinsic::SubtractOverflows:
@@ -914,11 +1157,9 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
             return size_constant(0);
         return size_constant(t->adt->variants.count);
     case Intrinsic::Divide:
-        return integer_arithmetic(Binary::Div, t, arguments[0], arguments[1],
-                                  nullptr);
+        return lane_binary(Binary::Div, t, arguments[0], arguments[1]);
     case Intrinsic::Remainder:
-        return integer_arithmetic(Binary::Rem, t, arguments[0], arguments[1],
-                                  nullptr);
+        return lane_binary(Binary::Rem, t, arguments[0], arguments[1]);
     case Intrinsic::ShiftLeft:
         return shift(Operator::ShiftLeft, t, arguments[0], arguments[1],
                      signature_types.parameters[1]);
@@ -955,7 +1196,31 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
             count_bits(definition->function->intrinsic, t, arguments[0]),
             types.u32, program.signature_of(definition).result);
     case Intrinsic::SquareRoot:
-        return b.square_root(arguments[0]);
+        return square_root(program.signature_of(definition).result,
+                           arguments[0]);
+    case Intrinsic::OfFloat: {
+        std::string_view name{
+            unit.text_of(definition->function->name),
+            static_cast<size_t>(unit.length_of(definition->function->name))};
+        if (name == "powf")
+            name = "pow";
+        const char *of = "f64";
+        if (t == types.f16)
+            of = "f16";
+        else if (t == types.f32)
+            of = "f32";
+        else if (t == types.f128)
+            of = "f128";
+        return call_prelude(
+            unit.pool.text(name.data(), name.size(), of, strlen(of), ""),
+            arguments, into);
+    }
+    case Intrinsic::OfQuad:
+        return call_prelude(
+            quad_function({unit.text_of(definition->function->name),
+                           static_cast<size_t>(
+                               unit.length_of(definition->function->name))}),
+            arguments, into);
     case Intrinsic::FieldOffset:
         return b.integer(vir::Type::I64,
                          static_cast<int64_t>(program.offset_of_field(*t)));
@@ -975,8 +1240,11 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
             return anything(to, into);
         return load(to, spill(t, arguments[0]));
     }
-    case Intrinsic::FunctionAddress:
-        return arguments[0];
+    case Intrinsic::SameBytes: {
+        const SignatureTypes signature = program.lowered_signature(definition);
+        return load(signature.result,
+                    spill(signature.parameters[0], arguments[0]));
+    }
     case Intrinsic::Transmute: {
         Type *to = definition->arguments[1];
         if (program.layout_of(to).size != layout.size) {
@@ -1091,11 +1359,27 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
                                            .align = size});
         return load(t, at);
     }
+    case Intrinsic::Assembly:
+        VBUG("asm! is lowered from its call");
     case Intrinsic::CallerLocation:
         return location();
     case Intrinsic::ChecksOn:
-        return b.integer(vir::Type::I32,
-                         static_cast<int64_t>(unit.has_ub_checks));
+        return b.integer(vir::Type::I32, static_cast<int64_t>(checks.misuse));
+    case Intrinsic::ChecksOverflow:
+        return b.integer(vir::Type::I32, static_cast<int64_t>(checks.overflow));
+    case Intrinsic::AssertInhabited:
+        require_inhabited(t);
+        return {};
+    case Intrinsic::AssertZeroValid:
+        if (require_inhabited(t) && !program.may_be_filled(t, 0))
+            panic_about("attempted to zero-initialize type `", t,
+                        "`, which is invalid");
+        return {};
+    case Intrinsic::AssertFilledValid:
+        if (require_inhabited(t) && !program.may_be_filled(t, 1))
+            panic_about("attempted to leave type `", t,
+                        "` uninitialized, which is invalid");
+        return {};
     case Intrinsic::DropInPlace:
         drop_at(t, arguments[0]);
         return {};
@@ -1107,7 +1391,7 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
     case Intrinsic::TypeNumber: {
         const Value number = b.integer(
             vir::Type::I64, std::bit_cast<int64_t>(type_number(program, t)));
-        /* (1.97's is a struct of 128 bits) */
+        /* (1.101's is a struct of 128 bits) */
         if (!signature_types.result->is(Type::Kind::Adt))
             return number;
         if (!into.id)
@@ -1156,6 +1440,9 @@ Value FunctionLowering::intrinsic(Type *definition, const Value *arguments,
                            Scalar::I32),
                 {}};
         }
+        if (definition->function->intrinsic == Intrinsic::MoveTo &&
+            copy_known(t, arguments))
+            return {};
         pieces[2] = b.binary(Binary::Mul, arguments[2],
                              size_constant(layout.size), false, false);
         Signature signature;

@@ -7,6 +7,7 @@ module;
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string_view>
 #include <utility>
 
@@ -281,7 +282,7 @@ Expression *Parser::operators(Expression *left, uint32_t least)
             Expression *cast = make(Expression::Kind::Cast, where);
             advance();
             cast->left = left;
-            cast->annotation = type_in("cast expression types");
+            cast->annotation = type_in("cast expression types", false);
             left = cast;
             continue;
         }
@@ -330,6 +331,15 @@ void Parser::cannot_remove(Location where)
                "removing an expression is not supported in this position");
 }
 
+/* what follows the attributes given, which are at `at`, is an expression */
+void Parser::track_next(const Attributes &given, Location at)
+{
+    is_tracked_next = given.is_tracked;
+    if (given.is_tracked)
+        gate(at, "closure_track_caller",
+             "`#[track_caller]` on closures is currently unstable");
+}
+
 Expression *Parser::unary()
 {
     Location where = current.at;
@@ -342,9 +352,7 @@ Expression *Parser::unary()
         if (!begins_fragment && !at(TokenKind::LeftBrace))
             gate(where, "stmt_expr_attributes",
                  "attributes on expressions are experimental");
-        if (given.is_tracked && !at(TokenKind::Async))
-            gate(where, "closure_track_caller",
-                 "`#[track_caller]` on closures is currently unstable");
+        track_next(given, where);
         if (given.is_left_out && !matching)
             cannot_remove(where);
     }
@@ -400,6 +408,7 @@ Expression *Parser::unary()
 
 Expression *Parser::postfix(Expression *e)
 {
+    bool is_behind_dot = false; /* `t.0.`, lexed as `t` `.` `0.` */
     for (;;) {
         Location where = current.at;
         if (take(TokenKind::Question)) {
@@ -435,7 +444,8 @@ Expression *Parser::postfix(Expression *e)
             check_parentheses(from, made->right, Enclosed::Index);
             expect(TokenKind::RightBracket);
             e = made;
-        } else if (take(TokenKind::Dot)) {
+        } else if (std::exchange(is_behind_dot, false) ||
+                   take(TokenKind::Dot)) {
             Expression *made = make(Expression::Kind::Field, current.at);
             made->left = e;
             if (current.suffix &&
@@ -443,7 +453,7 @@ Expression *Parser::postfix(Expression *e)
                 unit.error(current.at, nullptr,
                            "suffixes on a tuple index are invalid");
             if (at(TokenKind::Integer)) {
-                made->value = current.value;
+                made->value = current.literal->value;
                 advance();
             } else if (at(TokenKind::Float)) {
                 /* t.0.1: lexed as a number */
@@ -464,10 +474,9 @@ Expression *Parser::postfix(Expression *e)
                     }
                 }
                 advance();
-                /* (`t.0.` before a method) */
                 if (digits.back() == '.') {
-                    unsupported("`.0.name` without parentheses");
-                    return e;
+                    made = inner;
+                    is_behind_dot = true;
                 }
             } else if (at(TokenKind::Match)) {
                 gate(current.at, "postfix_match",
@@ -698,6 +707,7 @@ Expression *Parser::parenthesized()
         cannot_remove(where);
     if (items.size() == 1 && !is_tuple) {
         items[0]->is_parenthesized = true;
+        items[0]->opened = where;
         return items[0];
     }
     Expression *e = make(Expression::Kind::Tuple, where);
@@ -717,7 +727,10 @@ void Parser::argument(OwnedArray<Expression *> &items, Enclosed as)
 /* one of a call's, a tuple's or an array's; #[cfg] may leave it out */
 void Parser::element(OwnedArray<Expression *> &items)
 {
-    bool is_left_out = attributes(Around::Expression).is_left_out;
+    const Location where = current.at;
+    const Attributes given = attributes(Around::Expression);
+    bool is_left_out = given.is_left_out;
+    track_next(given, where);
     /* ($e:expr, if it is all of the element: with the attributes in it) */
     if (at(TokenKind::OpenGroup) && ahead(1).kind == TokenKind::Hash) {
         const Stream before = here();
@@ -1008,6 +1021,7 @@ Expression *Parser::closure()
     depth++;
     const bool is_coroutine = is_coroutine_next, had_yield = has_yield;
     is_coroutine_next = has_yield = false;
+    e->is_tracked = std::exchange(is_tracked_next, false);
     /* for<'a> |x: &'a u8| -> ...; `use ||`, whose captures are its own too */
     if (at(TokenKind::For))
         gate(current.at, "closure_lifetime_binder",
@@ -1015,6 +1029,12 @@ Expression *Parser::closure()
     e->has_binder = at(TokenKind::For);
     higher_ranked();
     e->binder = last_binder;
+    /* for<'a> async |x: &'a u8| */
+    Expression *coroutine = nullptr;
+    if (e->has_binder && at(TokenKind::Async)) {
+        coroutine = make(Expression::Kind::Closure, current.at);
+        coroutine->coroutine = coroutine_word();
+    }
     if (at(TokenKind::Use))
         gate(current.at, "ergonomic_clones",
              "ergonomic clones are experimental");
@@ -1047,9 +1067,10 @@ Expression *Parser::closure()
             expect(TokenKind::Or);
     }
     e->parameters = unit.pool.list(parameters);
+    MovedIn moved{.outer = moved_in, .made = {}};
+    moved_in = &moved;
     if (take(TokenKind::Arrow)) {
-        may_be_never = true;
-        e->annotation = type_in("closure return types");
+        e->annotation = type_in("closure return types", false);
         e->left = block_expression();
     } else {
         const uint32_t from = position;
@@ -1061,7 +1082,64 @@ Expression *Parser::closure()
         e->coroutine = Coroutine::Yielding;
     has_yield = had_yield;
     depth--;
-    return e;
+    moved_in = moved.outer;
+    if (coroutine)
+        calls_make(e, coroutine);
+    return behind_moved(e, moved);
+}
+
+/* move(value) in a closure: the variable that value goes to where the closure
+   is made */
+Expression *Parser::moved_expression()
+{
+    const Location at_word = current.at;
+    gate(at_word, "move_expr", "`move(expr)` syntax is experimental");
+    advance();
+    MovedIn *own = moved_in;
+    if (own)
+        moved_in = own->outer;
+    expect(TokenKind::LeftParenthesis);
+    Expression *value = expression();
+    expect(TokenKind::RightParenthesis);
+    moved_in = own;
+    if (!own) {
+        if (!matching && !failed)
+            unit.error(at_word, nullptr,
+                       "`move(expr)` is only supported in closures");
+        return value;
+    }
+    std::array<char, 24> name{};
+    snprintf(name.data(), name.size(), "move#%u", ++moved_numbered);
+    const Name kept = unit.intern(name.data());
+    Pattern *variable = binding_of(kept, at_word);
+    variable->is_moved_in = true;
+    own->made.push_back({.pattern = variable,
+                         .value = value,
+                         .has_semicolon = true,
+                         .at = at_word});
+    /* (a value, though it is behind an &: it is moved out of the closure) */
+    auto *block = unit.pool.make<Block>();
+    block->at = at_word;
+    block->scope = scope;
+    block->tail = path_to(kept, at_word);
+    Expression *made = make(Expression::Kind::Block, at_word);
+    made->block = block;
+    return made;
+}
+
+/* { let moved = value; closure } */
+Expression *Parser::behind_moved(Expression *closure, const MovedIn &moved)
+{
+    if (moved.made.empty() || matching)
+        return closure;
+    auto *block = unit.pool.make<Block>();
+    block->at = closure->at;
+    block->scope = scope;
+    block->statements = unit.pool.list(moved.made);
+    block->tail = closure;
+    Expression *made = make(Expression::Kind::Block, closure->at);
+    made->block = block;
+    return made;
 }
 
 /* what a macro's fragment matched, as one operand */
@@ -1167,9 +1245,12 @@ Expression *Parser::primary()
     case TokenKind::Break:
     case TokenKind::Continue:
         return jump();
+    case TokenKind::Move:
+        if (ahead(1).kind == TokenKind::LeftParenthesis && !matching)
+            return moved_expression();
+        return closure();
     case TokenKind::Or:
     case TokenKind::OrOr:
-    case TokenKind::Move:
     case TokenKind::Use:
         return closure();
     case TokenKind::Async:
@@ -1194,10 +1275,10 @@ Expression *Parser::primary()
         fail("an expression");
         return e;
     }
-    e->value = current.value;
-    e->floating = current.floating;
-    e->single = current.single;
-    e->text = current.text;
+    e->value = current.literal->value;
+    e->floating = current.literal->floating;
+    e->single = current.literal->single;
+    e->text = current.literal->text;
     e->suffix = current.suffix;
     e->is_wrong = current.is_wrong;
     e->is_too_large = current.is_too_large;
@@ -1366,6 +1447,39 @@ void Parser::attributed_statement(OwnedArray<Statement> &out, Expression *&tail)
     }
     const uint32_t gated = unit.gated.size();
     Attributes given = attributes(Around::Block);
+    /* (what a macro is given is only looked at) */
+    if (matching && at(TokenKind::OpenGroup) &&
+        (current.fragment == Fragment::Item ||
+         current.fragment == Fragment::Statement)) {
+        skip_tree();
+        return;
+    }
+    /* `$e;` of a macro's call is that call's statement: it may become items */
+    if (!matching && at(TokenKind::OpenGroup) &&
+        ahead(1).kind == TokenKind::Identifier &&
+        ahead(2).kind == TokenKind::Not && opens(ahead(3).kind) &&
+        given.begins == position) {
+        const uint32_t end = closing(position);
+        if (closing(position + 3) + 1 == end &&
+            tokens[end + 1].kind == TokenKind::Semicolon) {
+            const Stream outside = here();
+            OwnedArray<Token> call;
+            for (uint32_t i = position + 1; i < end; i++)
+                call.push_back(tokens[i]);
+            call.push_back(tokens[end + 1]);
+            call.push_back(tokens[end]);
+            call.back().kind = TokenKind::End;
+            tokens = unit.pool.list(call);
+            go_to(0);
+            statement(out, tail);
+            go_back(outside);
+            if (!failed) {
+                skip_tree();
+                advance();
+            }
+            return;
+        }
+    }
     /* (what an empty statement has goes with it) */
     const bool is_fragment = at(TokenKind::OpenGroup) &&
                              ahead(1).kind == TokenKind::Semicolon &&

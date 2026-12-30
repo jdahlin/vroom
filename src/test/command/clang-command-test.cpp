@@ -735,6 +735,23 @@ void rust()
               rust->externals[1].value == "2015" && rust->lints.size() == 2 &&
               rust->lints[1].level == vroom::RustLintLevel::Highest,
           "rustc's options");
+    const command::ParsedCommand crates =
+        parse({"-c", "a.rs", "--sysroot=/rust", "--extern", "x=x.rs",
+               "--extern-option", "x=--crate-name=y", "--extern-use=x=",
+               "--extern-env", "x=A=b=c", "--remap-path-prefix=/a=/b",
+               "--remap-path-scope", "macro"});
+    const auto *with =
+        std::get_if<vroom::RustOptions>(&source(crates, 0)->language);
+    check(with && with->sysroot == "/rust" && with->externals.size() == 4 &&
+              with->externals[1].kind == vroom::RustExternalKind::Option &&
+              with->externals[1].value == "--crate-name=y" &&
+              with->externals[2].value.empty() &&
+              with->externals[3].kind == vroom::RustExternalKind::Variable &&
+              with->externals[3].value == "A=b=c" &&
+              with->remaps.size() == 2 &&
+              with->remaps[1].kind == vroom::RustRemapKind::Scope &&
+              with->remaps[1].value == "macro",
+          "what is said of each crate, and Rust's --sysroot");
     refuses({"-c", "a.rs", "--extern", "x"}, "invalid value 'x' in '--extern'");
     refuses({"-c", "a.rs", "--edition=2020"},
             "invalid value '2020' in '--edition=2020'");

@@ -1,0 +1,19 @@
+vtest-expect exit=0
+true false
+false
+checking next: panics
+careless next: 0
+checking total: panics
+careless total: 44
+own sum: panics
+checking closure: panics
+careless closure: 44
+checking generic: panics
+careless generic: 0
+checking adder: panics
+careless adder: 0
+true false
+false false
+false true
+false true
+false

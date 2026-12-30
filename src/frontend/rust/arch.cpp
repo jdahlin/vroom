@@ -1,11 +1,16 @@
 /*
- * arch.cpp: core::arch, in Rust: the vector functions of x86-64 that go
- * through VIR's x86 operation, and what tells at run time which of them the
- * CPU has.  Not core's own files (stdarch): those are over LLVM's intrinsics.
+ * arch.cpp: core::arch, in Rust.  With the newer library it is the library's
+ * own (stdarch's core_arch), whose functions are over LLVM's intrinsics:
+ * lower-llvm.cpp has those that are one instruction here, `mod __llvm` below
+ * the rest, and arch_module() what stands for whole files.  AVX-512 and later
+ * sets are left out (parse-items.cpp).
  *
- * A function in extern "x86" is the instruction of its name on vectors of 16 or
- * 32 bytes; a const parameter is its immediate byte.  Integers only: there is
- * no function on floats yet.
+ * With the older library, or none, it is the text here: the integer functions
+ * that memchr and aho-corasick use and their like.  A function in extern "x86"
+ * is the instruction of its name on vectors of 16 or 32 bytes; a const
+ * parameter is its immediate byte.
+ *
+ * Both have what tells at run time which of the sets the CPU has.
  */
 module;
 
@@ -53,6 +58,7 @@ macro_rules! is_x86_feature_detected {
     ($feature:tt) => { $crate::compile_error!("this CPU feature cannot be asked for yet") };
 }
 pub mod arch {
+pub use crate::{asm, global_asm, naked_asm};
 pub use crate::is_x86_feature_detected;
 pub mod x86_64 {
 use crate::__library::__transmute;
@@ -470,6 +476,527 @@ pub unsafe fn _mm_prefetch<const STRATEGY: i32>(p: *const i8) {}
 }
 )rust";
 
+/* since 1.101 it is core's own (stdarch), whose functions are over
+   core::intrinsics::simd and LLVM's names (lower-vectors.cpp) */
+static constexpr std::string_view newer = R"rust(
+/* std_detect's, from the table that the C runtime fills before main */
+#[macro_export]
+macro_rules! is_x86_feature_detected {
+    ("aes") => { $crate::arch::__features::__has(18) };
+    ("pclmulqdq") => { $crate::arch::__features::__has(19) };
+    ("rdrand") => { $crate::arch::__features::__has_more(1, 5) };
+    ("rdseed") => { $crate::arch::__features::__has_more(1, 6) };
+    ("tsc") => { true };
+    ("mmx") => { true };
+    ("sse") => { true };
+    ("sse2") => { true };
+    ("sse3") => { $crate::arch::__features::__has(5) };
+    ("ssse3") => { $crate::arch::__features::__has(6) };
+    ("sse4.1") => { $crate::arch::__features::__has(7) };
+    ("sse4.2") => { $crate::arch::__features::__has(8) };
+    ("sse4a") => { $crate::arch::__features::__has(11) };
+    ("sha") => { $crate::arch::__features::__has_more(1, 10) };
+    ("avx") => { $crate::arch::__features::__has(9) };
+    ("avx2") => { $crate::arch::__features::__has(10) };
+    ("sha512") => { false };
+    ("sm3") => { false };
+    ("sm4") => { false };
+    ("avx512f") => { $crate::arch::__features::__has(15) };
+    ("avx512cd") => { $crate::arch::__features::__has(23) };
+    ("bmi1") => { $crate::arch::__features::__has(16) };
+    ("bmi2") => { $crate::arch::__features::__has(17) };
+    ("avx512er") => { false };
+    ("avx512pf") => { false };
+    ("avx512bw") => { $crate::arch::__features::__has(21) };
+    ("avx512dq") => { $crate::arch::__features::__has(22) };
+    ("avx512vl") => { $crate::arch::__features::__has(20) };
+    ("avx512ifma") => { $crate::arch::__features::__has(27) };
+    ("avx512vbmi") => { $crate::arch::__features::__has(26) };
+    ("avx512vpopcntdq") => { $crate::arch::__features::__has(30) };
+    ("avx512vbmi2") => { $crate::arch::__features::__has(31) };
+    ("gfni") => { $crate::arch::__features::__has_more(0, 0) };
+    ("vaes") => { $crate::arch::__features::__has_more(1, 14) };
+    ("vpclmulqdq") => { $crate::arch::__features::__has_more(0, 1) };
+    ("avx512vnni") => { $crate::arch::__features::__has_more(0, 2) };
+    ("avx512bitalg") => { $crate::arch::__features::__has_more(0, 3) };
+    ("avx512bf16") => { $crate::arch::__features::__has_more(0, 4) };
+    ("avx512vp2intersect") => { $crate::arch::__features::__has_more(0, 5) };
+    ("avx512fp16") => { $crate::arch::__features::__has_more(1, 30) };
+    ("avxifma") => { false };
+    ("avxneconvert") => { false };
+    ("avxvnni") => { $crate::arch::__features::__has_more(1, 29) };
+    ("avxvnniint16") => { false };
+    ("avxvnniint8") => { false };
+    ("amx-tile") => { $crate::arch::__features::__has_more(1, 21) };
+    ("amx-int8") => { $crate::arch::__features::__has_more(1, 22) };
+    ("amx-bf16") => { $crate::arch::__features::__has_more(1, 23) };
+    ("amx-fp16") => { false };
+    ("amx-complex") => { false };
+    ("amx-avx512") => { false };
+    ("amx-fp8") => { false };
+    ("amx-movrs") => { false };
+    ("amx-tf32") => { false };
+    ("apxf") => { false };
+    ("avx10.1") => { false };
+    ("avx10.2") => { false };
+    ("f16c") => { $crate::arch::__features::__has_more(0, 17) };
+    ("fma") => { $crate::arch::__features::__has(14) };
+    ("lzcnt") => { $crate::arch::__features::__has_more(0, 25) };
+    ("tbm") => { $crate::arch::__features::__has_more(1, 12) };
+    ("popcnt") => { $crate::arch::__features::__has(2) };
+    ("fxsr") => { true };
+    ("xsave") => { $crate::arch::__features::__has_more(1, 17) };
+    ("xsaveopt") => { $crate::arch::__features::__has_more(1, 19) };
+    ("xsaves") => { $crate::arch::__features::__has_more(1, 20) };
+    ("xsavec") => { $crate::arch::__features::__has_more(1, 18) };
+    ("cmpxchg16b") => { $crate::arch::__features::__has_more(0, 14) };
+    ("kl") => { $crate::arch::__features::__has_more(1, 26) };
+    ("widekl") => { $crate::arch::__features::__has_more(1, 28) };
+    ("adx") => { $crate::arch::__features::__has_more(0, 8) };
+    ("rtm") => { $crate::arch::__features::__has_more(1, 7) };
+    ("clflushopt") => { $crate::arch::__features::__has_more(0, 11) };
+    ("movbe") => { $crate::arch::__features::__has_more(0, 26) };
+    ("movrs") => { false };
+    ("ermsb") => { false };
+    ("xop") => { $crate::arch::__features::__has(13) };
+    ("x87") => { true };
+    ($feature:tt,) => { $crate::is_x86_feature_detected!($feature) };
+    ($feature:tt) => { $crate::compile_error!("this CPU feature cannot be asked for yet") };
+}
+#[path = "../../stdarch/crates/core_arch/src/mod.rs"]
+mod core_arch;
+/* what core_arch declares as LLVM's functions and the back end has no builtin
+   for: the link's name with a _ for each point.  One that needs an immediate
+   has it as a const parameter, from the last arguments (lower-llvm.cpp) */
+mod __llvm {
+use crate::arch::asm;
+use crate::core_arch::arch::x86_64::*;
+use crate::core_arch::simd::*;
+
+macro_rules! compare {
+    ($type:ident, $lane:ident, $($name:ident $op:tt)*) => { $(
+        #[inline(always)]
+        unsafe fn $name(a: $type, b: $type) -> i32 {
+            let x: $lane = crate::intrinsics::simd::simd_extract(a, 0);
+            let y: $lane = crate::intrinsics::simd::simd_extract(b, 0);
+            (x $op y) as i32
+        }
+    )* };
+}
+compare!(__m128, f32,
+    llvm_x86_sse_comieq_ss == llvm_x86_sse_comineq_ss != llvm_x86_sse_comilt_ss <
+    llvm_x86_sse_comile_ss <= llvm_x86_sse_comigt_ss > llvm_x86_sse_comige_ss >=
+    llvm_x86_sse_ucomieq_ss == llvm_x86_sse_ucomineq_ss != llvm_x86_sse_ucomilt_ss <
+    llvm_x86_sse_ucomile_ss <= llvm_x86_sse_ucomigt_ss > llvm_x86_sse_ucomige_ss >=);
+compare!(__m128d, f64,
+    llvm_x86_sse2_comieq_sd == llvm_x86_sse2_comineq_sd != llvm_x86_sse2_comilt_sd <
+    llvm_x86_sse2_comile_sd <= llvm_x86_sse2_comigt_sd > llvm_x86_sse2_comige_sd >=
+    llvm_x86_sse2_ucomieq_sd == llvm_x86_sse2_ucomineq_sd != llvm_x86_sse2_ucomilt_sd <
+    llvm_x86_sse2_ucomile_sd <= llvm_x86_sse2_ucomigt_sd > llvm_x86_sse2_ucomige_sd >=);
+
+macro_rules! plain {
+    ($($name:ident $text:literal)*) => { $(
+        #[inline(always)]
+        unsafe fn $name() { asm!($text, options(nostack, preserves_flags)) }
+    )* };
+}
+plain!(llvm_x86_sse_sfence "sfence" llvm_x86_sse2_lfence "lfence"
+    llvm_x86_sse2_mfence "mfence" llvm_x86_sse2_pause "pause" llvm_x86_xend "xend");
+
+macro_rules! at_address {
+    ($($name:ident $pointer:ty, $text:literal)*) => { $(
+        #[inline(always)]
+        unsafe fn $name(p: $pointer) { asm!($text, in(reg) p, options(nostack, preserves_flags)) }
+    )* };
+}
+at_address!(llvm_x86_sse2_clflush *const u8, "clflush [{}]"
+    llvm_x86_clflushopt *const u8, "clflushopt [{}]"
+    llvm_x86_sse_ldmxcsr *const i8, "ldmxcsr [{}]"
+    llvm_x86_sse_stmxcsr *mut i8, "stmxcsr [{}]"
+    llvm_x86_fxsave *mut u8, "fxsave [{}]"
+    llvm_x86_fxsave64 *mut u8, "fxsave64 [{}]"
+    llvm_x86_fxrstor *const u8, "fxrstor [{}]"
+    llvm_x86_fxrstor64 *const u8, "fxrstor64 [{}]");
+
+macro_rules! state {
+    ($($name:ident $pointer:ty, $text:literal)*) => { $(
+        #[inline(always)]
+        unsafe fn $name(p: $pointer, high: u32, low: u32) {
+            asm!($text, in(reg) p, in("edx") high, in("eax") low, options(nostack, preserves_flags))
+        }
+    )* };
+}
+state!(llvm_x86_xsave *mut u8, "xsave [{}]"
+    llvm_x86_xsave64 *mut u8, "xsave64 [{}]"
+    llvm_x86_xsavec *mut u8, "xsavec [{}]"
+    llvm_x86_xsavec64 *mut u8, "xsavec64 [{}]"
+    llvm_x86_xsaveopt *mut u8, "xsaveopt [{}]"
+    llvm_x86_xsaveopt64 *mut u8, "xsaveopt64 [{}]"
+    llvm_x86_xsaves *mut u8, "xsaves [{}]"
+    llvm_x86_xsaves64 *mut u8, "xsaves64 [{}]"
+    llvm_x86_xrstor *const u8, "xrstor [{}]"
+    llvm_x86_xrstor64 *const u8, "xrstor64 [{}]"
+    llvm_x86_xrstors *const u8, "xrstors [{}]"
+    llvm_x86_xrstors64 *const u8, "xrstors64 [{}]");
+unsafe fn llvm_x86_xgetbv(which: u32) -> i64 {
+    let (low, high): (u32, u32);
+    asm!("xgetbv", in("ecx") which, out("eax") low, out("edx") high,
+         options(nomem, nostack, preserves_flags));
+    (high as i64) << 32 | low as i64
+}
+unsafe fn llvm_x86_xsetbv(which: u32, high: u32, low: u32) {
+    asm!("xsetbv", in("ecx") which, in("eax") low, in("edx") high,
+         options(nostack, preserves_flags));
+}
+
+macro_rules! bits_from {
+    ($($name:ident $type:ident)*) => { $(
+        #[inline(always)]
+        unsafe fn $name(a: $type, control: $type) -> $type {
+            let from = control & 0xff;
+            let count = control >> 8 & 0xff;
+            if from >= $type::BITS as $type { return 0; }
+            if count >= $type::BITS as $type { return a >> from; }
+            a >> from & ((1 << count) - 1)
+        }
+    )* };
+}
+bits_from!(llvm_x86_tbm_bextri_u32 u32 llvm_x86_tbm_bextri_u64 u64);
+
+#[inline(always)]
+unsafe fn llvm_x86_rdtsc() -> u64 {
+    let (low, high): (u32, u32);
+    asm!("rdtsc", out("eax") low, out("edx") high, options(nomem, nostack, preserves_flags));
+    (high as u64) << 32 | low as u64
+}
+#[inline(always)]
+unsafe fn llvm_x86_rdtscp() -> (u64, u32) {
+    let (low, high, of): (u32, u32, u32);
+    asm!("rdtscp", out("eax") low, out("edx") high, out("ecx") of,
+         options(nomem, nostack, preserves_flags));
+    ((high as u64) << 32 | low as u64, of)
+}
+macro_rules! random {
+    ($($name:ident $type:ty, $text:literal)*) => { $(
+        unsafe fn $name() -> ($type, i32) {
+            let (made, is_made): ($type, u8);
+            asm!($text, "setc {1}", out(reg) made, out(reg_byte) is_made, options(nomem, nostack));
+            (made, is_made as i32)
+        }
+    )* };
+}
+random!(llvm_x86_rdrand_16 u16, "rdrand {0:x}" llvm_x86_rdrand_32 u32, "rdrand {0:e}"
+    llvm_x86_rdrand_64 u64, "rdrand {0:r}" llvm_x86_rdseed_16 u16, "rdseed {0:x}"
+    llvm_x86_rdseed_32 u32, "rdseed {0:e}" llvm_x86_rdseed_64 u64, "rdseed {0:r}");
+
+macro_rules! carry {
+    ($add:ident $subtract:ident $type:ident) => {
+        #[inline(always)]
+        unsafe fn $add(c: u8, a: $type, b: $type) -> (u8, $type) {
+            let (x, first) = a.overflowing_add(b);
+            let (x, second) = x.overflowing_add((c != 0) as $type);
+            ((first | second) as u8, x)
+        }
+        #[inline(always)]
+        unsafe fn $subtract(c: u8, a: $type, b: $type) -> (u8, $type) {
+            let (x, first) = a.overflowing_sub(b);
+            let (x, second) = x.overflowing_sub((c != 0) as $type);
+            ((first | second) as u8, x)
+        }
+    };
+}
+carry!(llvm_x86_addcarry_32 llvm_x86_subborrow_32 u32);
+carry!(llvm_x86_addcarry_64 llvm_x86_subborrow_64 u64);
+
+macro_rules! general {
+    ($($name:ident $type:ty, $text:literal)*) => { $(
+        #[inline(always)]
+        unsafe fn $name(x: $type, y: $type) -> $type {
+            let made: $type;
+            asm!($text, out(reg) made, in(reg) x, in(reg) y, options(pure, nomem, nostack));
+            made
+        }
+    )* };
+}
+general!(llvm_x86_bmi_bextr_32 u32, "bextr {0:e}, {1:e}, {2:e}"
+    llvm_x86_bmi_bextr_64 u64, "bextr {0:r}, {1:r}, {2:r}"
+    llvm_x86_bmi_bzhi_32 u32, "bzhi {0:e}, {1:e}, {2:e}"
+    llvm_x86_bmi_bzhi_64 u64, "bzhi {0:r}, {1:r}, {2:r}"
+    llvm_x86_bmi_pdep_32 u32, "pdep {0:e}, {1:e}, {2:e}"
+    llvm_x86_bmi_pdep_64 u64, "pdep {0:r}, {1:r}, {2:r}"
+    llvm_x86_bmi_pext_32 u32, "pext {0:e}, {1:e}, {2:e}"
+    llvm_x86_bmi_pext_64 u64, "pext {0:r}, {1:r}, {2:r}");
+
+#[inline(always)]
+unsafe fn llvm_x86_sse42_crc32_32_8(mut crc: u32, v: u8) -> u32 {
+    asm!("crc32 {0:e}, {1}", inout(reg) crc, in(reg_byte) v,
+         options(pure, nomem, nostack, preserves_flags));
+    crc
+}
+#[inline(always)]
+unsafe fn llvm_x86_sse42_crc32_32_16(mut crc: u32, v: u16) -> u32 {
+    asm!("crc32 {0:e}, {1:x}", inout(reg) crc, in(reg) v,
+         options(pure, nomem, nostack, preserves_flags));
+    crc
+}
+#[inline(always)]
+unsafe fn llvm_x86_sse42_crc32_32_32(mut crc: u32, v: u32) -> u32 {
+    asm!("crc32 {0:e}, {1:e}", inout(reg) crc, in(reg) v,
+         options(pure, nomem, nostack, preserves_flags));
+    crc
+}
+#[inline(always)]
+unsafe fn llvm_x86_sse42_crc32_64_64(mut crc: u64, v: u64) -> u64 {
+    asm!("crc32 {0:r}, {1:r}", inout(reg) crc, in(reg) v,
+         options(pure, nomem, nostack, preserves_flags));
+    crc
+}
+
+macro_rules! vectors {
+    ($($name:ident $a:ty, $b:ty, $text:literal)*) => { $(
+        #[inline(always)]
+        unsafe fn $name(mut a: $a, b: $b) -> $a {
+            asm!($text, inout(xmm_reg) a, in(xmm_reg) b,
+                 options(pure, nomem, nostack, preserves_flags));
+            a
+        }
+    )* };
+}
+vectors!(llvm_x86_sse_max_ss __m128, __m128, "maxss {}, {}"
+    llvm_x86_sse_min_ss __m128, __m128, "minss {}, {}"
+    llvm_x86_sse2_max_sd __m128d, __m128d, "maxsd {}, {}"
+    llvm_x86_sse2_min_sd __m128d, __m128d, "minsd {}, {}"
+    llvm_x86_sse2_cvtsd2ss __m128, __m128d, "cvtsd2ss {}, {}"
+    llvm_x86_ssse3_psign_b_128 i8x16, i8x16, "psignb {}, {}"
+    llvm_x86_ssse3_psign_w_128 i16x8, i16x8, "psignw {}, {}"
+    llvm_x86_ssse3_psign_d_128 i32x4, i32x4, "psignd {}, {}"
+    llvm_x86_aesni_aesenc __m128i, __m128i, "aesenc {}, {}"
+    llvm_x86_aesni_aesenclast __m128i, __m128i, "aesenclast {}, {}"
+    llvm_x86_aesni_aesdec __m128i, __m128i, "aesdec {}, {}"
+    llvm_x86_aesni_aesdeclast __m128i, __m128i, "aesdeclast {}, {}"
+    llvm_x86_sha1msg1 i32x4, i32x4, "sha1msg1 {}, {}"
+    llvm_x86_sha1msg2 i32x4, i32x4, "sha1msg2 {}, {}"
+    llvm_x86_sha1nexte i32x4, i32x4, "sha1nexte {}, {}"
+    llvm_x86_sha256msg1 i32x4, i32x4, "sha256msg1 {}, {}"
+    llvm_x86_sha256msg2 i32x4, i32x4, "sha256msg2 {}, {}"
+    llvm_x86_sse4a_extrq i64x2, i8x16, "extrq {}, {}"
+    llvm_x86_sse4a_insertq i64x2, i64x2, "insertq {}, {}");
+macro_rules! vectors_by {
+    ($($name:ident $a:ty, $how:ty, $text:literal)*) => { $(
+        #[inline(always)]
+        unsafe fn $name<const HOW: $how>(mut a: $a, b: $a) -> $a {
+            asm!($text, inout(xmm_reg) a, in(xmm_reg) b, const HOW as u8,
+                 options(pure, nomem, nostack, preserves_flags));
+            a
+        }
+    )* };
+}
+vectors_by!(llvm_x86_sse_cmp_ss __m128, i8, "cmpss {}, {}, {}"
+    llvm_x86_sse2_cmp_sd __m128d, i8, "cmpsd {}, {}, {}"
+    llvm_x86_sse41_dpps __m128, u8, "dpps {}, {}, {}"
+    llvm_x86_sse41_dppd __m128d, u8, "dppd {}, {}, {}"
+    llvm_x86_sse41_insertps __m128, u8, "insertps {}, {}, {}"
+    llvm_x86_sse41_round_ss __m128, i32, "roundss {}, {}, {}"
+    llvm_x86_sse41_round_sd __m128d, i32, "roundsd {}, {}, {}"
+    llvm_x86_pclmulqdq __m128i, u8, "pclmulqdq {}, {}, {}"
+    llvm_x86_sha1rnds4 i32x4, i8, "sha1rnds4 {}, {}, {}");
+macro_rules! vector {
+    ($($name:ident $a:ty, $made:ty, $register:ident $text:literal)*) => { $(
+        #[inline(always)]
+        unsafe fn $name(a: $a) -> $made {
+            let made: $made;
+            asm!($text, out($register) made, in(xmm_reg) a,
+                 options(pure, nomem, nostack, preserves_flags));
+            made
+        }
+    )* };
+}
+vector!(llvm_x86_sse2_cvtpd2dq __m128d, i32x4, xmm_reg "cvtpd2dq {}, {}"
+    llvm_x86_sse41_phminposuw u16x8, u16x8, xmm_reg "phminposuw {}, {}"
+    llvm_x86_aesni_aesimc __m128i, __m128i, xmm_reg "aesimc {}, {}"
+    llvm_x86_sse_cvtss2si __m128, i32, reg "cvtss2si {:e}, {}"
+    llvm_x86_sse_cvttss2si __m128, i32, reg "cvttss2si {:e}, {}"
+    llvm_x86_sse_cvtss2si64 __m128, i64, reg "cvtss2si {:r}, {}"
+    llvm_x86_sse_cvttss2si64 __m128, i64, reg "cvttss2si {:r}, {}"
+    llvm_x86_sse2_cvtsd2si __m128d, i32, reg "cvtsd2si {:e}, {}"
+    llvm_x86_sse2_cvttsd2si __m128d, i32, reg "cvttsd2si {:e}, {}"
+    llvm_x86_sse2_cvtsd2si64 __m128d, i64, reg "cvtsd2si {:r}, {}"
+    llvm_x86_sse2_cvttsd2si64 __m128d, i64, reg "cvttsd2si {:r}, {}");
+macro_rules! by_lanes {
+    ($($name:ident $vector:ty, $register:ident $text:literal)*) => { $(
+        #[inline(always)]
+        unsafe fn $name(a: $vector, by: $vector) -> $vector {
+            let made: $vector;
+            asm!($text, out($register) made, in($register) a, in($register) by,
+                 options(pure, nomem, nostack, preserves_flags));
+            made
+        }
+    )* };
+}
+by_lanes!(llvm_x86_avx2_psllv_d i32x4, xmm_reg "vpsllvd {}, {}, {}"
+    llvm_x86_avx2_psllv_d_256 i32x8, ymm_reg "vpsllvd {}, {}, {}"
+    llvm_x86_avx2_psllv_q i64x2, xmm_reg "vpsllvq {}, {}, {}"
+    llvm_x86_avx2_psllv_q_256 i64x4, ymm_reg "vpsllvq {}, {}, {}"
+    llvm_x86_avx2_psrlv_d i32x4, xmm_reg "vpsrlvd {}, {}, {}"
+    llvm_x86_avx2_psrlv_d_256 i32x8, ymm_reg "vpsrlvd {}, {}, {}"
+    llvm_x86_avx2_psrlv_q i64x2, xmm_reg "vpsrlvq {}, {}, {}"
+    llvm_x86_avx2_psrlv_q_256 i64x4, ymm_reg "vpsrlvq {}, {}, {}"
+    llvm_x86_avx2_psrav_d i32x4, xmm_reg "vpsravd {}, {}, {}"
+    llvm_x86_avx2_psrav_d_256 i32x8, ymm_reg "vpsravd {}, {}, {}");
+#[inline(always)]
+unsafe fn llvm_x86_sse_rcp_ss(mut a: __m128) -> __m128 {
+    asm!("rcpss {0}, {0}", inout(xmm_reg) a, options(pure, nomem, nostack, preserves_flags));
+    a
+}
+#[inline(always)]
+unsafe fn llvm_x86_sse_rsqrt_ss(mut a: __m128) -> __m128 {
+    asm!("rsqrtss {0}, {0}", inout(xmm_reg) a, options(pure, nomem, nostack, preserves_flags));
+    a
+}
+#[inline(always)]
+unsafe fn llvm_x86_sse41_round_pd<const HOW: i32>(a: __m128d) -> __m128d {
+    let made: __m128d;
+    asm!("roundpd {}, {}, {}", out(xmm_reg) made, in(xmm_reg) a, const HOW as u8,
+         options(pure, nomem, nostack, preserves_flags));
+    made
+}
+#[inline(always)]
+unsafe fn llvm_x86_aesni_aeskeygenassist<const HOW: u8>(a: __m128i) -> __m128i {
+    let made: __m128i;
+    asm!("aeskeygenassist {}, {}, {}", out(xmm_reg) made, in(xmm_reg) a, const HOW,
+         options(pure, nomem, nostack, preserves_flags));
+    made
+}
+#[inline(always)]
+unsafe fn llvm_x86_sse41_mpsadbw<const HOW: u8>(mut a: u8x16, b: u8x16) -> u16x8 {
+    asm!("mpsadbw {}, {}, {}", inout(xmm_reg) a, in(xmm_reg) b, const HOW,
+         options(pure, nomem, nostack, preserves_flags));
+    crate::mem::transmute(a)
+}
+#[inline(always)]
+unsafe fn llvm_x86_sha256rnds2(mut a: i32x4, b: i32x4, k: i32x4) -> i32x4 {
+    asm!("sha256rnds2 {}, {}, xmm0", inout(xmm_reg) a, in(xmm_reg) b, in("xmm0") k,
+         options(pure, nomem, nostack, preserves_flags));
+    a
+}
+#[inline(always)]
+unsafe fn llvm_x86_sse3_ldu_dq(p: *const i8) -> i8x16 {
+    let made: i8x16;
+    asm!("lddqu {}, [{}]", out(xmm_reg) made, in(reg) p,
+         options(pure, readonly, nostack, preserves_flags));
+    made
+}
+#[inline(always)]
+unsafe fn llvm_x86_sse41_ptestnzc(a: i64x2, b: i64x2) -> i32 {
+    let made: u8;
+    asm!("ptest {}, {}", "seta {}", in(xmm_reg) a, in(xmm_reg) b, out(reg_byte) made,
+         options(pure, nomem, nostack));
+    made as i32
+}
+#[inline(always)]
+unsafe fn llvm_x86_sse4a_extrqi<const LENGTH: u8, const AT: u8>(mut x: i64x2) -> i64x2 {
+    asm!("extrq {}, {}, {}", inout(xmm_reg) x, const LENGTH, const AT,
+         options(pure, nomem, nostack, preserves_flags));
+    x
+}
+#[inline(always)]
+unsafe fn llvm_x86_sse4a_insertqi<const LENGTH: u8, const AT: u8>(mut x: i64x2, y: i64x2) -> i64x2 {
+    asm!("insertq {}, {}, {}, {}", inout(xmm_reg) x, in(xmm_reg) y, const LENGTH, const AT,
+         options(pure, nomem, nostack, preserves_flags));
+    x
+}
+macro_rules! strings {
+    ($($implicit:ident $explicit:ident $set:literal)*) => { $(
+        #[target_feature(enable = "sse4.2")]
+        unsafe fn $implicit<const HOW: i8>(a: i8x16, b: i8x16) -> i32 {
+            let made: u8;
+            asm!("pcmpistri {}, {}, {}", $set, in(xmm_reg) a, in(xmm_reg) b, const HOW as u8,
+                 out(reg_byte) made, out("ecx") _, options(pure, nomem, nostack));
+            made as i32
+        }
+        #[target_feature(enable = "sse4.2")]
+        unsafe fn $explicit<const HOW: i8>(a: i8x16, la: i32, b: i8x16, lb: i32) -> i32 {
+            let made: u8;
+            asm!("pcmpestri {}, {}, {}", $set, in(xmm_reg) a, in(xmm_reg) b, const HOW as u8,
+                 out(reg_byte) made, in("eax") la, in("edx") lb, out("ecx") _,
+                 options(pure, nomem, nostack));
+            made as i32
+        }
+    )* };
+}
+strings!(llvm_x86_sse42_pcmpistria128 llvm_x86_sse42_pcmpestria128 "seta {}"
+    llvm_x86_sse42_pcmpistric128 llvm_x86_sse42_pcmpestric128 "setc {}"
+    llvm_x86_sse42_pcmpistrio128 llvm_x86_sse42_pcmpestrio128 "seto {}"
+    llvm_x86_sse42_pcmpistris128 llvm_x86_sse42_pcmpestris128 "sets {}"
+    llvm_x86_sse42_pcmpistriz128 llvm_x86_sse42_pcmpestriz128 "setz {}");
+#[target_feature(enable = "sse4.2")]
+unsafe fn llvm_x86_sse42_pcmpistri128<const HOW: i8>(a: i8x16, b: i8x16) -> i32 {
+    let made: i32;
+    asm!("pcmpistri {}, {}, {}", in(xmm_reg) a, in(xmm_reg) b, const HOW as u8, out("ecx") made,
+         options(pure, nomem, nostack));
+    made
+}
+#[target_feature(enable = "sse4.2")]
+unsafe fn llvm_x86_sse42_pcmpestri128<const HOW: i8>(a: i8x16, la: i32, b: i8x16, lb: i32) -> i32 {
+    let made: i32;
+    asm!("pcmpestri {}, {}, {}", in(xmm_reg) a, in(xmm_reg) b, const HOW as u8,
+         in("eax") la, in("edx") lb, out("ecx") made, options(pure, nomem, nostack));
+    made
+}
+#[target_feature(enable = "sse4.2")]
+unsafe fn llvm_x86_sse42_pcmpistrm128<const HOW: i8>(a: i8x16, b: i8x16) -> i8x16 {
+    let made: i8x16;
+    asm!("pcmpistrm {}, {}, {}", in(xmm_reg) a, in(xmm_reg) b, const HOW as u8, out("xmm0") made,
+         options(pure, nomem, nostack));
+    made
+}
+#[target_feature(enable = "sse4.2")]
+unsafe fn llvm_x86_sse42_pcmpestrm128<const HOW: i8>(a: i8x16, la: i32, b: i8x16, lb: i32) -> u8x16 {
+    let made: u8x16;
+    asm!("pcmpestrm {}, {}, {}", in(xmm_reg) a, in(xmm_reg) b, const HOW as u8,
+         in("eax") la, in("edx") lb, out("xmm0") made, options(pure, nomem, nostack));
+    made
+}
+
+unsafe fn llvm_x86_xbegin() -> i32 {
+    let mut state: i32 = -1;
+    asm!("xbegin 2f", "2:", inout("eax") state, options(nostack));
+    state
+}
+unsafe fn llvm_x86_xtest() -> i32 {
+    let is_in: u8;
+    asm!("xtest", "setnz {}", out(reg_byte) is_in, options(nomem, nostack));
+    is_in as i32
+}
+unsafe fn llvm_x86_xabort<const CODE: i8>() {
+    asm!("xabort {}", const CODE as u8, options(nostack));
+}
+#[inline(always)]
+unsafe fn llvm_prefetch_p0(p: *const i8, writes: i32, near: i32, _data: i32) {
+    match (writes, near) {
+        (0, 3) => asm!("prefetcht0 [{}]", in(reg) p, options(readonly, nostack, preserves_flags)),
+        (0, 2) => asm!("prefetcht1 [{}]", in(reg) p, options(readonly, nostack, preserves_flags)),
+        (0, 1) => asm!("prefetcht2 [{}]", in(reg) p, options(readonly, nostack, preserves_flags)),
+        (0, _) => asm!("prefetchnta [{}]", in(reg) p, options(readonly, nostack, preserves_flags)),
+        _ => asm!("prefetchw [{}]", in(reg) p, options(readonly, nostack, preserves_flags)),
+    }
+}
+}
+pub mod arch {
+pub use crate::{asm, global_asm, naked_asm};
+pub use crate::is_x86_feature_detected;
+pub use crate::core_arch::arch::*;
+pub mod __features {
+extern "C" {
+    static __cpu_model: [u32; 4];
+    static __cpu_features2: [u32; 3];
+}
+pub fn __has(feature: u32) -> bool { unsafe { __cpu_model[3] >> feature & 1 != 0 } }
+pub fn __has_more(word: usize, bit: u32) -> bool { unsafe { __cpu_features2[word] >> bit & 1 != 0 } }
+}
+}
+)rust";
+
 static constexpr std::string_view arm = R"rust(
 #[macro_export]
 macro_rules! is_aarch64_feature_detected {
@@ -479,15 +1006,105 @@ macro_rules! is_aarch64_feature_detected {
     ($feature:tt) => { false };
 }
 pub mod arch {
+pub use crate::{asm, global_asm, naked_asm};
     pub use crate::is_aarch64_feature_detected;
-    pub mod aarch64 { pub unsafe fn __yield() {} }
+    pub mod aarch64 {
+        pub struct SY;
+        pub unsafe fn __yield() {}
+        pub unsafe fn __isb(_: SY) {
+            unsafe { super::asm!("isb sy", options(nostack, preserves_flags)) }
+        }
+    }
 }
 )rust";
 
-std::string_view arch_source(bool is_arm)
+/* core_arch's f16c.rs, which casts lanes of the type f16 */
+static constexpr std::string_view half_floats = R"rust(
+use crate::arch::asm;
+use crate::core_arch::x86::*;
+
+#[inline]
+#[target_feature(enable = "f16c")]
+#[stable(feature = "x86_f16c_intrinsics", since = "1.68.0")]
+pub fn _mm_cvtph_ps(a: __m128i) -> __m128 {
+    let made: __m128;
+    unsafe { asm!("vcvtph2ps {}, {}", out(xmm_reg) made, in(xmm_reg) a,
+                  options(pure, nomem, nostack, preserves_flags)) }
+    made
+}
+#[inline]
+#[target_feature(enable = "f16c")]
+#[stable(feature = "x86_f16c_intrinsics", since = "1.68.0")]
+pub fn _mm256_cvtph_ps(a: __m128i) -> __m256 {
+    let made: __m256;
+    unsafe { asm!("vcvtph2ps {}, {}", out(ymm_reg) made, in(xmm_reg) a,
+                  options(pure, nomem, nostack, preserves_flags)) }
+    made
+}
+#[inline]
+#[target_feature(enable = "f16c")]
+#[rustc_legacy_const_generics(1)]
+#[stable(feature = "x86_f16c_intrinsics", since = "1.68.0")]
+pub fn _mm_cvtps_ph<const IMM_ROUNDING: i32>(a: __m128) -> __m128i {
+    static_assert_uimm_bits!(IMM_ROUNDING, 3);
+    let made: __m128i;
+    unsafe { asm!("vcvtps2ph {}, {}, {}", out(xmm_reg) made, in(xmm_reg) a, const IMM_ROUNDING,
+                  options(pure, nomem, nostack, preserves_flags)) }
+    made
+}
+#[inline]
+#[target_feature(enable = "f16c")]
+#[rustc_legacy_const_generics(1)]
+#[stable(feature = "x86_f16c_intrinsics", since = "1.68.0")]
+pub fn _mm256_cvtps_ph<const IMM_ROUNDING: i32>(a: __m256) -> __m128i {
+    static_assert_uimm_bits!(IMM_ROUNDING, 3);
+    let made: __m128i;
+    unsafe { asm!("vcvtps2ph {}, {}, {}", out(xmm_reg) made, in(ymm_reg) a, const IMM_ROUNDING,
+                  options(pure, nomem, nostack, preserves_flags)) }
+    made
+}
+)rust";
+
+/* its cmpxchg16b.rs, which exchanges a u128 atomically; rbx is the
+   compiler's own */
+static constexpr std::string_view exchange_16 = R"rust(
+use crate::arch::asm;
+use crate::sync::atomic::Ordering;
+
+#[inline]
+#[target_feature(enable = "cmpxchg16b")]
+#[stable(feature = "cmpxchg16b_intrinsic", since = "1.67.0")]
+pub unsafe fn cmpxchg16b(dst: *mut u128, old: u128, new: u128,
+                         success: Ordering, failure: Ordering) -> u128 {
+    match failure {
+        Ordering::Release => panic!("there is no such thing as a release failure ordering"),
+        Ordering::AcqRel => panic!("there is no such thing as an acquire-release failure ordering"),
+        _ => {}
+    }
+    let _ = success;
+    let (mut low, mut high) = (old as u64, (old >> 64) as u64);
+    asm!("xchg {0}, rbx", "lock cmpxchg16b [rdi]", "mov rbx, {0}",
+         inout(reg) new as u64 => _, in("rdi") dst, in("rcx") (new >> 64) as u64,
+         inout("rax") low, inout("rdx") high, options(nostack));
+    (high as u128) << 64 | low as u128
+}
+)rust";
+
+std::string_view arch_module(std::string_view name)
+{
+    if (name == "cmpxchg16b")
+        return exchange_16;
+    if (name == "f16c")
+        return half_floats;
+    return {};
+}
+
+std::string_view arch_source(bool is_arm, bool is_newer)
 {
     if (is_arm)
         return arm;
+    if (is_newer)
+        return newer;
     return x86;
 }
 

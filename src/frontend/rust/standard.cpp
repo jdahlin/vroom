@@ -80,7 +80,7 @@ unsafe fn __rust_alloc_error_handler(size: usize, align: usize) -> ! {
 }
 )rust";
 
-/* what 1.97's asks for */
+/* what 1.101's asks for */
 static constexpr std::string_view newer_allocation = R"rust(
 use core::ptr::{Alignment, NonNull};
 extern "C" {
@@ -262,7 +262,7 @@ fn __start<T: crate::process::Termination + 'static>(main: fn() -> T, argc: isiz
 fn __call_test<T: crate::process::Termination + 'static>(function: fn() -> T) -> i32 { function().report() }
 )rust";
 
-/* ... those of 1.97 */
+/* ... those of 1.101 */
 static constexpr std::string_view newer_full = R"rust(
 use ::alloc as alloc_crate;
 pub use alloc_crate::{borrow, boxed, fmt, format, rc, slice, str, string, vec};
@@ -282,15 +282,19 @@ pub mod rt;
 pub mod prelude;
 /* (what every module sees: the 2024 edition's) */
 mod __prelude { pub use crate::prelude::rust_2024::*; }
+#[path = "num/f16.rs"]
+pub mod f16;
 #[path = "num/f32.rs"]
 pub mod f32;
 #[path = "num/f64.rs"]
 pub mod f64;
+#[path = "num/f128.rs"]
+pub mod f128;
 #[macro_use]
 pub mod thread;
 pub mod ascii;
 pub mod backtrace;
-pub mod bstr;
+pub mod byte_str;
 pub mod collections;
 pub mod env;
 pub mod error;
@@ -590,18 +594,26 @@ mod backtrace_rs {
     }
     pub unsafe fn trace_unsynchronized<F: FnMut(&Frame) -> bool>(mut each: F) {
         use ::unwind as uw;
+        unsafe extern "C" {
+            fn _Unwind_Backtrace(
+                next: extern "C" fn(*mut uw::_Unwind_Context, *mut c_void) -> uw::_Unwind_Reason_Code,
+                each: *mut c_void,
+            ) -> uw::_Unwind_Reason_Code;
+            fn _Unwind_GetIP(of: *mut uw::_Unwind_Context) -> usize;
+            fn _Unwind_FindEnclosingFunction(at: *mut c_void) -> *mut c_void;
+        }
         extern "C" fn next(context: *mut uw::_Unwind_Context, each: *mut c_void) -> uw::_Unwind_Reason_Code {
             unsafe {
-                let ip = uw::_Unwind_GetIP(context);
+                let ip = _Unwind_GetIP(context);
                 let frame = Frame {
-                    ip: crate::ptr::with_exposed_provenance_mut(ip as usize),
-                    symbol_address: uw::_Unwind_FindEnclosingFunction(crate::ptr::with_exposed_provenance_mut(ip as usize)) as *mut c_void,
+                    ip: crate::ptr::with_exposed_provenance_mut(ip),
+                    symbol_address: _Unwind_FindEnclosingFunction(crate::ptr::with_exposed_provenance_mut(ip)),
                 };
                 if (*(each as *mut &mut dyn FnMut(&Frame) -> bool))(&frame) { uw::_URC_NO_REASON } else { uw::_URC_FAILURE }
             }
         }
         let mut each: &mut dyn FnMut(&Frame) -> bool = &mut each;
-        unsafe { uw::_Unwind_Backtrace(next, &raw mut each as *mut _); }
+        unsafe { _Unwind_Backtrace(next, &raw mut each as *mut _); }
     }
     pub struct BacktraceFmt<'a, 'b> {
         formatter: &'a mut Formatter<'b>,
@@ -652,21 +664,6 @@ unsafe fn __rust_dealloc(old: NonNull<u8>, size: usize, align: Alignment) {
 unsafe fn __rust_realloc(old: NonNull<u8>, old_size: usize, align: Alignment, size: usize) -> *mut u8 {
     allocator::__rdl_realloc(old.as_ptr(), old_size, align.as_usize(), size)
 }
-/* ... those of a program with a #[global_allocator], an A */
-use core::alloc::{GlobalAlloc, Layout as __Layout};
-extern "rust-intrinsic" { fn __the_allocator<A>() -> &'static A; }
-unsafe fn __rust_alloc_by<A: GlobalAlloc>(size: usize, align: Alignment) -> *mut u8 {
-    __the_allocator::<A>().alloc(__Layout::from_size_align_unchecked(size, align.as_usize()))
-}
-unsafe fn __rust_alloc_zeroed_by<A: GlobalAlloc>(size: usize, align: Alignment) -> *mut u8 {
-    __the_allocator::<A>().alloc_zeroed(__Layout::from_size_align_unchecked(size, align.as_usize()))
-}
-unsafe fn __rust_dealloc_by<A: GlobalAlloc>(old: NonNull<u8>, size: usize, align: Alignment) {
-    __the_allocator::<A>().dealloc(old.as_ptr(), __Layout::from_size_align_unchecked(size, align.as_usize()))
-}
-unsafe fn __rust_realloc_by<A: GlobalAlloc>(old: NonNull<u8>, old_size: usize, align: Alignment, size: usize) -> *mut u8 {
-    __the_allocator::<A>().realloc(old.as_ptr(), __Layout::from_size_align_unchecked(old_size, align.as_usize()), size)
-}
 unsafe fn __rust_no_alloc_shim_is_unstable_v2() {}
 unsafe fn __rust_alloc_error_handler(size: usize, align: usize) -> ! {
     crate::alloc::rust_oom(crate::alloc::Layout::from_size_align_unchecked(size, align))
@@ -699,15 +696,42 @@ fn __start<T: crate::process::Termination + 'static>(main: fn() -> T, argc: isiz
 fn __call_test<T: crate::process::Termination + 'static>(function: fn() -> T) -> i32 { function().report().to_i32() }
 )rust";
 
+/* ... and what they are of a program that has its own (of_allocator,
+   of_handlers) */
+static constexpr std::string_view of_program = R"rust(
+/* those of a program with a #[global_allocator], an A */
+use core::alloc::{GlobalAlloc, Layout as __Layout};
+extern "rust-intrinsic" { fn __the_allocator<A>() -> &'static A; }
+unsafe fn __rust_alloc_by<A: GlobalAlloc>(size: usize, align: Alignment) -> *mut u8 {
+    __the_allocator::<A>().alloc(__Layout::from_size_align_unchecked(size, align.as_usize()))
+}
+unsafe fn __rust_alloc_zeroed_by<A: GlobalAlloc>(size: usize, align: Alignment) -> *mut u8 {
+    __the_allocator::<A>().alloc_zeroed(__Layout::from_size_align_unchecked(size, align.as_usize()))
+}
+unsafe fn __rust_dealloc_by<A: GlobalAlloc>(old: NonNull<u8>, size: usize, align: Alignment) {
+    __the_allocator::<A>().dealloc(old.as_ptr(), __Layout::from_size_align_unchecked(size, align.as_usize()))
+}
+unsafe fn __rust_realloc_by<A: GlobalAlloc>(old: NonNull<u8>, old_size: usize, align: Alignment, size: usize) -> *mut u8 {
+    __the_allocator::<A>().realloc(old.as_ptr(), __Layout::from_size_align_unchecked(old_size, align.as_usize()), size)
+}
+/* ... of a program with an #[alloc_error_handler], an F, or only a #[panic_handler] */
+unsafe fn __rust_alloc_error_of<F: Fn(core::alloc::Layout) -> !>(size: usize, align: usize) -> ! {
+    core::ptr::read(core::ptr::dangling::<F>())(core::alloc::Layout::from_size_align_unchecked(size, align))
+}
+unsafe fn __rust_alloc_error_panic(size: usize, _align: usize) -> ! {
+    core::panic!("memory allocation of {} bytes failed", size)
+}
+)rust";
+
 StandardSource standard_source(bool has_files, bool is_newer)
 {
     if (has_files && is_newer)
-        return {newer_full, macros, newer_full_modules};
+        return {newer_full, macros, newer_full_modules, of_program};
     if (has_files)
-        return {full, macros, full_modules};
+        return {full, macros, full_modules, {}};
     if (is_newer)
-        return {names, newer_allocation, newer_panic};
-    return {names, allocation, {}};
+        return {names, newer_allocation, newer_panic, of_program};
+    return {names, allocation, {}, {}};
 }
 
 } // namespace rust

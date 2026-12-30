@@ -289,6 +289,9 @@ void vir_variadic_words_store(A64VirContext *context);
 void vir_va_list_initialise(CodegenContext *e, int base, int64_t offset,
                                   int t);
 } // namespace a64
+/* whether a call passes an argument on the stack */
+bool a64_vir_call_has_stack_arguments(vir::Target target, const vir::Function *f,
+                                      const vir::Insn &call);
 uint32_t a64_vir_arguments_assign(vir::Target target, const uint32_t *w,
                                   common::VspanRange<A64VirArgument> out,
                                   int32_t *stk,

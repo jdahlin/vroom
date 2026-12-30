@@ -41,6 +41,8 @@ Name Unit::intern(const char *text, uint32_t length)
     if (names.empty())
         names.push_back({.text = ""}); /* (Name 0: none) */
     /* (a name's text is a slice of a source text or a literal: it stays) */
+    if (is_matching && !index.contains(common::string_key(text, length)))
+        text = outside.text(text, length, "", 0, "");
     auto [at, added] =
         index.try_emplace(common::string_key(text, length), names.size());
     if (added)
@@ -61,6 +63,51 @@ bool Unit::is_named(Name name, const char *text) const
 }
 
 /* ---- source texts ---- */
+
+/* the last that the path begins with, by whole names */
+static const char *remapped(Unit &unit, const SourceText &of)
+{
+    const std::string_view path = of.path;
+    const List<Remapping> &all = of.crate->remappings;
+    for (uint32_t i = all.count; i-- > 0;) {
+        const Remapping &one = all[i];
+        std::string_view rest = path;
+        if (!path.starts_with(one.from))
+            continue;
+        rest.remove_prefix(one.from.size());
+        /* (what is absolute is behind nothing) */
+        if (one.from.empty() && path.starts_with('/'))
+            return of.path;
+        const bool is_whole = one.from.empty() || one.from.ends_with('/') ||
+                              rest.empty() || rest.starts_with('/');
+        if (!is_whole)
+            continue;
+        while (rest.starts_with('/'))
+            rest.remove_prefix(1);
+        const char *between = "/";
+        if (one.to.empty() || one.to.ends_with('/') || rest.empty())
+            between = "";
+        return unit.pool.text(unit.pool.text(one.to.data(), one.to.size(),
+                                             between, strlen(between), ""),
+                              one.to.size() + strlen(between), rest.data(),
+                              rest.size(), "");
+    }
+    return of.path;
+}
+
+const char *Unit::path_in_program(const SourceText &of)
+{
+    if (!of.crate || !of.crate->remaps_program)
+        return of.path;
+    return remapped(*this, of);
+}
+
+const char *Unit::path_in_message(const SourceText &of)
+{
+    if (!of.crate || !of.crate->remaps_messages)
+        return of.path;
+    return remapped(*this, of);
+}
 
 uint32_t Unit::add_source(const char *path, const char *text, size_t length)
 {
@@ -124,7 +171,7 @@ bool Unit::load(const char *path, uint32_t &source, bool is_raw)
     if (!read)
         return false;
     /* (names are slices of it) */
-    auto *kept = static_cast<char *>(pool.allocate(length + 1));
+    auto *kept = static_cast<char *>(lasting().allocate(length + 1));
     memcpy(kept, read, length + 1);
     free(read);
     if (!is_raw && memchr(kept, '\r', length)) {
@@ -258,16 +305,15 @@ static void show_line(int fd, const Place &place)
 }
 
 /* a message about `place` */
-static void tell(const Unit &unit, common::MessageLevel level,
-                 const Place &place, std::string_view text,
-                 std::string_view id = {})
+static void tell(Unit &unit, common::MessageLevel level, const Place &place,
+                 std::string_view text, std::string_view id = {})
 {
     if (unit.messages) {
         unit.messages->take(unit.messages->context,
                             {.level = level,
                              .id = id,
                              .text = text,
-                             .path = place.source->path,
+                             .path = unit.path_in_message(*place.source),
                              .line = place.line,
                              .column = place.column,
                              .source_line = source_line(place)});
@@ -278,8 +324,9 @@ static void tell(const Unit &unit, common::MessageLevel level,
         kind = "note";
     else if (level == common::MessageLevel::Warning)
         kind = "warning";
-    dprintf(unit.errfd, "%s:%u:%u: %s: %.*s\n", place.source->path, place.line,
-            place.column, kind, static_cast<int>(text.size()), text.data());
+    dprintf(unit.errfd, "%s:%u:%u: %s: %.*s\n",
+            unit.path_in_message(*place.source), place.line, place.column, kind,
+            static_cast<int>(text.size()), text.data());
     show_line(unit.errfd, place);
 }
 
@@ -316,13 +363,18 @@ void Unit::report(Location at, const char *code, const char *format,
         hushed++;
         if (first_hushed && !*first_hushed) {
             vsnprintf(message.data(), message.size(), format, arguments);
-            const char *kept =
-                pool.text(message.data(), strlen(message.data()), "", 0, "");
+            const char *kept = lasting().text(
+                message.data(), strlen(message.data()), "", 0, "");
             *first_hushed = intern(kept);
         }
         return;
     }
-    if (errors++ >= most_errors)
+    for (const Location &one : unimported)
+        if (one.at == at.at && one.expansion == at.expansion) {
+            hushed++;
+            return;
+        }
+    if (errors++ >= most_errors || is_over)
         return;
     /* (what a macro of the library writes is not the user's to read) */
     while (at.expansion && expansions[at.expansion].macro->scope->in_core)
@@ -357,8 +409,9 @@ void Unit::warn(Location at, std::string_view message)
 
 std::string_view Unit::string_of(const Token &t)
 {
-    return {static_cast<const char *>(static_cast<const void *>(t.text.items)),
-            t.text.count};
+    return {static_cast<const char *>(
+                static_cast<const void *>(t.literal->text.items)),
+            t.literal->text.count};
 }
 
 std::string_view Unit::architecture() const

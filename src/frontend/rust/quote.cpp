@@ -337,7 +337,7 @@ bool Quoter::run(const MacroRules &macro, List<Token> given,
         if (t.kind == TokenKind::Dollar) {
             const Token &next = made[++i];
             if (next.kind == TokenKind::Integer)
-                t = variables[static_cast<uint32_t>(next.value)];
+                t = variables[static_cast<uint32_t>(next.literal->value)];
             else
                 t.kind = TokenKind::DollarCrate;
         }

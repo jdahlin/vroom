@@ -1,0 +1,18 @@
+simd-types.rs:5:8: error: SIMD vector cannot be empty [E0075]
+    5 | struct Empty;
+      |        ^
+simd-types.rs:7:8: error: SIMD vector cannot be empty [E0075]
+    7 | struct None([f32; 0]);
+      |        ^
+simd-types.rs:9:8: error: SIMD vector's only field must be an array [E0076]
+    9 | struct Mixed(i64, f64);
+      |        ^
+simd-types.rs:11:8: error: SIMD vector cannot have multiple fields [E0075]
+   11 | struct Two([i32; 2], [i32; 2]);
+      |        ^
+simd-types.rs:13:8: error: SIMD vector element type should be a primitive scalar (integer/float/pointer) type [E0077]
+   13 | struct OfText([&'static str; 2]);
+      |        ^
+simd-types.rs:15:8: error: SIMD vector cannot have more than 32768 elements [E0075]
+   15 | struct Many([f32; 65536]);
+      |        ^

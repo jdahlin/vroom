@@ -626,6 +626,8 @@ bool Program::is_uninhabited(Type *t, uint32_t level)
     t = TypeTable::known(t);
     if (t->is(Type::Kind::Never))
         return true;
+    if (t->inhabited != Type::Inhabited::Unasked)
+        return t->inhabited == Type::Inhabited::No;
     if (level > deepest)
         return false;
     bool found = false;
@@ -639,7 +641,62 @@ bool Program::is_uninhabited(Type *t, uint32_t level)
         for (const Variant &v : t->adt->variants)
             found = found && has_no_value(t, v, level + 1);
     }
+    /* (a type's parts may be of the same types over and over) */
+    if (!t->is_open()) {
+        t->inhabited = Type::Inhabited::Yes;
+        if (found)
+            t->inhabited = Type::Inhabited::No;
+    }
     return found;
+}
+
+/* whether a reference or box may be an address of such bytes: it need not be of
+   an object where that has no bytes */
+bool Program::may_be_address(Type *to, uint8_t byte)
+{
+    if (!byte)
+        return false;
+    if (to->is(Type::Kind::Slice))
+        to = to->element;
+    else if (unsized_tail(to))
+        return to->is(Type::Kind::Str);
+    else if (layout_of(to).size)
+        return false;
+    return layout_of(to).align == 1;
+}
+
+/* whether a t of such bytes may be, as rustc takes it: neither the elements of
+   an array nor the variants of an enum are asked */
+bool Program::may_be_filled(Type *t, uint8_t byte)
+{
+    t = TypeTable::known(t);
+    if (is_box(*t))
+        return may_be_address(TypeTable::known(t->arguments[0]), byte);
+    if (t->is(Type::Kind::Pointer))
+        return !TypeTable::known(t->element)->is(Type::Kind::Object);
+    if (t->is(Type::Kind::Reference))
+        return may_be_address(TypeTable::known(t->element), byte);
+    const bool is_adt = t->is(Type::Kind::Adt);
+    if (t->is(Type::Kind::Array) || (is_adt && t->adt->is_union))
+        return true;
+    const Layout &own = layout_of(t);
+    const bool is_enum = is_adt && t->adt->is_enum;
+    const bool is_one = !is_enum || own.is_single;
+    if (is_one && own.largest < own.variants.count)
+        for (const FieldLayout &field : own.variants[own.largest])
+            if (!may_be_filled(field.type, byte))
+                return false;
+    const bool is_limited = is_adt && (t->adt->is_never_null || t->adt->values);
+    const bool has_fields =
+        is_adt || t->is(Type::Kind::Tuple) || t->is(Type::Kind::Closure);
+    /* (a number, or an enum's tag) */
+    const Niche &niche = own.niche;
+    if (!niche.count() || (is_one && has_fields && !is_limited))
+        return true;
+    constexpr uint64_t every_byte = 0x0101010101010101;
+    const uint64_t value = (every_byte * byte) & niche.mask();
+    return ((value - niche.first) & niche.mask()) <=
+           ((niche.last - niche.first) & niche.mask());
 }
 
 /* one of the fields of v, a variant of t, is of a type without values */
@@ -853,7 +910,11 @@ Layout *Program::laid_out(Type *t)
         uint64_t tag_size = 0;
         made->packed = t->adt->representation.packed;
         if (t->adt->is_enum && !t->adt->variants.empty()) {
-            number_variants(*t->adt);
+            /* (the only one's number may be of the size of all, and is not
+               a part of it) */
+            if (t->adt->variants.count > 1 || t->adt->representation.number ||
+                t->adt->representation.is_c)
+                number_variants(*t->adt);
             made->is_single = is_single(t, made->largest);
             if (!made->is_single && fill_niche(t, *made, variants))
                 break;
@@ -972,6 +1033,45 @@ void Program::refuse_size(Type &t)
         name.c_str());
 }
 
+/* what only an instance of a repr(simd) type shows: how many lanes, and of
+   what */
+void Program::check_lanes(Type &t, const Layout &made)
+{
+    if (wants_shapes || unit.errors || made.variants.empty() ||
+        made.variants[0].empty())
+        return;
+    const Type *array = TypeTable::known(made.variants[0][0].type);
+    if (!array->is(Type::Kind::Array) ||
+        !TypeTable::known(array->arguments[0])->is(Type::Kind::Constant))
+        return;
+    Type *element = TypeTable::known(array->element);
+    const Spelled name(types, &t);
+    const bool is_open = element->is(Type::Kind::Parameter) ||
+                         element->has_unknown || element->has_parameter ||
+                         element->is(Type::Kind::Opaque);
+    /* (what is one number or pointer inside is a lane, too) */
+    constexpr uint64_t largest = 16;
+    const uint64_t size = layout_of(element).size;
+    const bool is_lane = std::has_single_bit(size) && size <= largest &&
+                         !element->is(Type::Kind::Tuple) &&
+                         !element->is(Type::Kind::Array) &&
+                         ((!element->is(Type::Kind::Pointer) &&
+                           !element->is(Type::Kind::Reference)) ||
+                          !unsized_tail(element->element));
+    if (!array->length)
+        unit.error(working_at, nullptr, "the SIMD type `%s` has zero elements",
+                   name.c_str());
+    else if (array->length > t.adt->representation.lanes)
+        unit.error(working_at, nullptr,
+                   "the SIMD type `%s` has more elements than the limit %u",
+                   name.c_str(), t.adt->representation.lanes);
+    else if (!is_lane && !is_open)
+        unit.error(working_at, nullptr,
+                   "monomorphising SIMD type `%s` with a non-primitive-scalar "
+                   "(integer/float/pointer) element type `%s`",
+                   name.c_str(), Spelled(types, element).c_str());
+}
+
 const Layout &Program::layout_of(Type *t)
 {
     if (t->layout) {
@@ -1013,6 +1113,8 @@ const Layout &Program::layout_of(Type *t)
         made = coroutine_layout(t);
     else
         made = laid_out(t);
+    if (t->is(Type::Kind::Adt) && t->adt->representation.is_simd)
+        check_lanes(*t, *made);
     made->niche = niche_of(t, *made);
     layout_depth--;
     t->is_laying_out = false;
@@ -1028,6 +1130,8 @@ const Layout &Program::layout_of(Type *t)
     }
     if (!t->layout)
         t->layout = made;
+    if (t->is(Type::Kind::Adt) && t->adt->is_enum && !has_infinite_type)
+        number_variants(*t->adt);
     if (!open_coroutines.empty())
         laid.push_back(t);
     meets_packed = meets_packed || t->layout->packed != 0;

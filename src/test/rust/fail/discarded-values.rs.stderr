@@ -1,9 +1,9 @@
 discarded-values.rs:20:22: error: this creates a dangling pointer because temporary `[u8; 4]` is dropped at end of statement
    20 |     let _p = array().as_ptr();
       |                      ^
-discarded-values.rs:14:5: error: non-binding let on a type that has a destructor
-   14 |     _ = Loud;
-      |     ^
 discarded-values.rs:13:5: error: non-binding let on a type that has a destructor
    13 |     let _ = Loud;
+      |     ^
+discarded-values.rs:14:5: error: non-binding let on a type that has a destructor
+   14 |     _ = Loud;
       |     ^

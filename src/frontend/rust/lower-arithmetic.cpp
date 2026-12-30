@@ -36,6 +36,39 @@ void FunctionLowering::panic_if(Value condition, const char *message)
     b.place(good);
 }
 
+/* what follows is not reached.  The newer library's panic is not caught */
+void FunctionLowering::panic_about(const char *before, Type *t,
+                                   const char *after)
+{
+    if (b.is_terminated())
+        return;
+    OwnedArray<char> message;
+    for (; *before; before++)
+        message.push_back(*before);
+    types.spell_in_crate(t, message);
+    for (; *after; after++)
+        message.push_back(*after);
+    message.push_back('\0');
+    const std::array<Value, 2> arguments = {text(message.data()), location()};
+    if (unit.has_newer_library)
+        call_function(
+            types.definition(program.lang_function("panic_nounwind"), {}),
+            arguments.data(), {});
+    else
+        call_prelude("__panic_text", arguments.data());
+    if (!b.is_terminated())
+        b.trap();
+    b.place(b.label());
+}
+
+bool FunctionLowering::require_inhabited(Type *t)
+{
+    if (!program.is_uninhabited(t, 0))
+        return true;
+    panic_about("attempted to instantiate uninhabited type `", t, "`");
+    return false;
+}
+
 /* ... unless condition holds, by one of core's functions for it */
 void FunctionLowering::panic_unless(Value condition, const char *function,
                                     const Value *arguments)
@@ -52,7 +85,7 @@ void FunctionLowering::panic_unless(Value condition, const char *function,
 
 Value FunctionLowering::number(Type *t, Bits bits)
 {
-    if (t->is_wide())
+    if (t->is_wide() || t->is_quad())
         return wide_number(bits);
     return b.integer(scalar_type(scalar_of(*t)), static_cast<int64_t>(bits));
 }
@@ -61,13 +94,48 @@ Value FunctionLowering::compare_numbers(Compare how, Type *t, Value x, Value y)
 {
     if (t->is_wide())
         return wide_compare(how, t, x, y);
+    if (t->is_quad())
+        return quad_compare(how, x, y);
+    if (t->is_half())
+        return b.compare(how, single_of_half(x), single_of_half(y), true);
     return b.compare(how, x, y, t->is_signed);
+}
+
+Value FunctionLowering::single_of_half(Value v)
+{
+    return call_prelude("__half_to_single", &v);
+}
+
+/* v, an f32 or f64, as the nearest f16 */
+Value FunctionLowering::half_of_float(Value v, Scalar s)
+{
+    v = b.convert(v, s, Scalar::F64);
+    return call_prelude("__half_of_double", &v);
+}
+
+Value FunctionLowering::negate_float(const Type *t, Value v)
+{
+    if (t->is_quad())
+        return quad_with_sign(Binary::Xor, v);
+    if (!t->is_half())
+        return b.negate(v);
+    constexpr int64_t sign = 0x8000;
+    return combine(Binary::Xor, v, b.integer(v.type, sign));
 }
 
 /* between integers, floats, characters, bools, enums and pointers; not from a
    float to an integer */
 Value FunctionLowering::convert_number(Value v, Type *from, Type *to)
 {
+    if (from == to && (from->is_half() || from->is_quad()))
+        return v;
+    if (from->is_quad() || to->is_quad())
+        return quad_convert(v, from, to);
+    if (from->is_half())
+        return convert_number(single_of_half(v), types.f32, to);
+    /* (an integer that an f64 has not is no f16 either) */
+    if (to->is_half())
+        return half_of_float(convert_number(v, from, types.f64), Scalar::F64);
     if (from->is_wide() || to->is_wide())
         return wide_convert(v, from, to);
     /* (an enum of one variant is no scalar less) */
@@ -177,10 +245,19 @@ Value FunctionLowering::arithmetic(Operator op, Type *t, Value x, Value y,
 {
     if (operator_shifts(op))
         return shift(op, t, x, y, amount);
+    /* (an f32 has more than twice the digits: rounding twice is as once) */
+    if (t->is_half())
+        return half_of_float(arithmetic(op, types.f32, single_of_half(x),
+                                        single_of_half(y), types.f32),
+                             Scalar::F32);
     bool is_float = t->is(Type::Kind::Float);
     if (op == Operator::Divide || op == Operator::Remainder) {
         if (!is_float)
             return divide(op, t, x, y);
+        if (t->is_quad() && op == Operator::Divide)
+            return quad_arithmetic(Binary::Div, x, y);
+        if (t->is_quad())
+            return quad_arithmetic(Binary::Rem, x, y);
         if (op == Operator::Divide)
             return b.binary(Binary::Div, x, y, true, false);
         Scalar s = scalar_of(*t);
@@ -210,6 +287,8 @@ Value FunctionLowering::arithmetic(Operator op, Type *t, Value x, Value y,
     default:
         break;
     }
+    if (t->is_quad())
+        return quad_arithmetic(how, x, y);
     if (is_float)
         return b.binary(how, x, y, true, false);
     if (!checks_overflow)
@@ -224,6 +303,10 @@ Value FunctionLowering::arithmetic(Operator op, Type *t, Value x, Value y,
    nearest value there is, and 0 for a NaN */
 Value FunctionLowering::float_to_integer(Value v, Type *from, Type *to)
 {
+    if (from->is_half())
+        return float_to_integer(single_of_half(v), types.f32, to);
+    if (from->is_quad())
+        return quad_convert(v, from, to);
     vir::Type floating = scalar_type(scalar_of(*from));
     double past = 1; /* the first power of two that is too large */
     uint32_t bits = to->bits;
@@ -261,6 +344,12 @@ Value FunctionLowering::cast_number(Value v, Type *from, Type *to)
 {
     if (from->is(Type::Kind::Float) && to->is(Type::Kind::Integer))
         return float_to_integer(v, from, to);
+    /* (`N as u8` of a const parameter is an instruction's immediate) */
+    uint64_t bits = 0;
+    if (is_integer(*from) && is_integer(*to) && !from->is_wide() &&
+        !to->is_wide() && b.constant_bits(v, bits))
+        return number(to,
+                      integer_wrapped(integer_wrapped(Bits{bits}, *from), *to));
     return convert_number(v, from, to);
 }
 

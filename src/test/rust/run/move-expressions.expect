@@ -1,0 +1,9 @@
+vtest-expect exit=0
+2
+hello 2
+1
+[1, 2, 3]
+44 44
+5 1
+[42]
+Err(1)

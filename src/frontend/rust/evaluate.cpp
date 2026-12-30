@@ -65,7 +65,11 @@ const vir::Function *run_function(void *context, uint32_t symbol)
     }
     symbol = run.crate.symbol_in_constant(symbol);
     run.crate.make_now(symbol);
-    return run.crate.object.function(symbol);
+    /* (it may use the CPU's instructions, which is known only now) */
+    const Symbol own = run.crate.symbol_in_constant(symbol);
+    if (own != symbol)
+        run.crate.make_now(own);
+    return run.crate.object.function(own);
 }
 
 bool run_data(void *context, uint32_t symbol, vir::RunData *out)
@@ -300,6 +304,9 @@ bool CrateLowering::keep_address(const vir::RunMemory &memory, const Type &t,
             return false;
     } else if (place.kind != vir::RunPlace::Kind::Symbol) {
         Type *to = t.element;
+        /* (what is in front of a slice or an object is not made data yet) */
+        if (to->is(Type::Kind::Adt) && program.unsized_tail(to))
+            return false;
         const Layout &layout = program.layout_of(to);
         uint64_t size = layout.size;
         uint32_t align = std::max(layout.align, 1u);
@@ -371,7 +378,10 @@ bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
     case Type::Kind::Reference:
     case Type::Kind::Pointer:
     case Type::Kind::Function: {
-        if (t->is(Type::Kind::Function) || !t->element->is(Type::Kind::Object))
+        const Type *tail = nullptr;
+        if (!t->is(Type::Kind::Function))
+            tail = program.unsized_tail(t->element);
+        if (!tail || !tail->is(Type::Kind::Object))
             return keep_address(memory, *t, at, out, depth);
         /* (what it points to, of a type that only its table knows, is not made
            data) */
@@ -408,19 +418,23 @@ bool CrateLowering::keep(const vir::RunMemory &memory, Type *t, uint64_t at,
             return false;
     }
     if (t->is(Type::Kind::Adt) && t->adt->is_union) {
-        /* (which field it is nothing says) */
+        /* (which field it is nothing says: a word that is an address of the
+           run's is one) */
         uint32_t with_bytes = 0;
         for (const FieldLayout &f : layout.variants[0])
             with_bytes +=
                 static_cast<uint32_t>(program.layout_of(f.type).size != 0);
-        OwnedArray<codegen::gen::Field> fields;
-        scalar_fields(t, 0, fields);
-        for (const codegen::gen::Field &f : fields)
-            if (with_bytes > 1 && f.scalar == Scalar::Ptr &&
-                memory.place(memory.run,
-                             number_at(out.bytes.data(), at + f.offset, 8))
-                        .kind != vir::RunPlace::Kind::None)
-                return false;
+        const Type &word =
+            *program.types.pointer(program.types.unit_type, false);
+        for (uint64_t offset = 0;
+             with_bytes > 1 && is_kept && offset + 8 <= layout.size;
+             offset += 8)
+            is_kept = memory.place(memory.run,
+                                   number_at(out.bytes.data(), at + offset, 8))
+                              .kind != vir::RunPlace::Kind::Frame &&
+                      keep_address(memory, word, at + offset, out, depth);
+        if (!is_kept)
+            return false;
         if (with_bytes > 1)
             return true;
     }
@@ -448,7 +462,7 @@ uint64_t CrateLowering::size_of_data(Symbol symbol)
         return data.size;
     /* (one of zeros has no data, only a size) */
     for (const Constant *c : program.unit.constants)
-        if (c->is_static && c->symbol == symbol)
+        if (c->is_static && symbol && c->symbol == symbol)
             return program.layout_of(c->type).size;
     return 0;
 }
@@ -486,8 +500,17 @@ Evaluation CrateLowering::run(Expression *e, Type *called, Type *t,
             VBUG("a constant's function could not be built");
         vir::function_save(&kept, &built, 0);
     }
-    /* (a second or so of the interpreter's) */
-    constexpr uint64_t most_steps = 20'000'000;
+    Location where{};
+    if (e)
+        where = e->at;
+    else
+        where = called->function->at;
+    /* (a second or so of the interpreter's, and what is stopped at all) */
+    constexpr uint64_t long_run = 20'000'000, longest_run = 2'000'000'000;
+    uint64_t most_steps = longest_run;
+    if (!unit.is_in_core(where) && !unit.is_of_library(where) &&
+        unit.level_of(Lint::LongRunningConstant, where) >= LintLevel::Deny)
+        most_steps = long_run;
     const vir::RunHost host{.context = &run,
                             .function = run_function,
                             .data = run_data,
@@ -502,11 +525,6 @@ Evaluation CrateLowering::run(Expression *e, Type *called, Type *t,
     /* (reported: whatever the value, nothing is written) */
     if (unit.failures() != errors)
         return Evaluation::Done;
-    Location where{};
-    if (e)
-        where = e->at;
-    else
-        where = called->function->at;
     if (report.status == vir::RunStatus::Timeout) {
         unit.error(where, nullptr, "constant evaluation is taking a long time");
         return Evaluation::Done;
@@ -538,7 +556,7 @@ Evaluation CrateLowering::run(Expression *e, Type *called, Type *t,
     return Evaluation::Done;
 }
 
-static Bits number_of(const uint8_t *bytes, size_t size)
+Bits number_of(const uint8_t *bytes, size_t size)
 {
     constexpr uint32_t bits_per_byte = 8;
     Bits made = 0;
@@ -722,6 +740,10 @@ bool is_nan(Bits bits, uint32_t width)
     Bits infinity = 0x7ff0000000000000;
     if (width == 32)
         infinity = 0x7f800000;
+    if (width == 16)
+        infinity = 0x7c00;
+    if (width == Type::wide_bits)
+        infinity = Bits{0x7fff} << 112;
     const Bits sign = Bits{1} << (width - 1);
     return (bits & ~sign) > infinity;
 }
@@ -757,7 +779,10 @@ Pattern *CrateLowering::pattern_in(Type *t, uint64_t at,
         value->type = t;
         value->single = std::bit_cast<float>(static_cast<uint32_t>(bits));
         value->floating = double{value->single};
-        if (t->bits != 32)
+        value->value = bits;
+        if (t->is_half())
+            value->floating = of_half(static_cast<uint16_t>(bits));
+        else if (t->bits != 32)
             value->floating =
                 std::bit_cast<double>(static_cast<uint64_t>(bits));
         made->first = value;
@@ -826,38 +851,6 @@ void CrateLowering::evaluate(Constant &c)
         program.unit.error(program.failure_place(c.value->at), "E0080",
                            "evaluation of constant value failed");
 }
-
-/* what the state of a check or an evaluation is while another is made */
-class Program::Suspended
-{
-  public:
-    explicit Suspended(Program &of)
-        : program(of), scope(of.scope), projections(std::move(of.projections)),
-          open_constants(std::move(of.open_constants)), depth(of.depth),
-          uses_parameter(of.uses_parameter)
-    {
-        program.scope = nullptr;
-        program.depth = 0;
-    }
-    ~Suspended()
-    {
-        program.scope = scope;
-        program.projections = std::move(projections);
-        program.open_constants = std::move(open_constants);
-        program.depth = depth;
-        program.uses_parameter = uses_parameter;
-    }
-    Suspended(const Suspended &) = delete;
-    Suspended &operator=(const Suspended &) = delete;
-
-  private:
-    Program &program;
-    GenericScope *scope;
-    OwnedArray<Projection> projections;
-    OwnedArray<OpenConstant> open_constants;
-    uint32_t depth;
-    bool uses_parameter;
-};
 
 bool is_number(const Type &t)
 {

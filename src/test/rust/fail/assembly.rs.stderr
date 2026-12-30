@@ -1,0 +1,48 @@
+assembly.rs:26:19: error: only `const` and `sym` operands can be used here: there is no function whose values these are
+   26 | global_asm!("{}", in(reg) 1);
+      |                   ^
+assembly.rs:9:14: error: invalid reference to asm argument
+    9 |         asm!("{}");
+      |              ^
+assembly.rs:10:31: error: argument never used
+   10 |         asm!("{}", in(reg) x, in(reg) x);
+      |                               ^
+assembly.rs:11:14: error: there is no argument named `a`
+   11 |         asm!("{a}", b = in(reg) x);
+      |              ^
+assembly.rs:12:14: error: invalid asm template modifier for this register class
+   12 |         asm!("{:z}", in(reg) x);
+      |              ^
+assembly.rs:13:21: error: invalid register `rbx`: rbx is used internally by LLVM and cannot be used as an operand for inline asm
+   13 |         asm!("", in("rbx") x);
+      |                     ^
+assembly.rs:14:31: error: register conflicts with another operand's
+   14 |         asm!("", in("eax") x, in("rax") x);
+      |                               ^
+assembly.rs:15:23: error: invalid register class `nothing`
+   15 |         asm!("{}", in(nothing) x);
+      |                       ^
+assembly.rs:16:22: error: invalid register `rsp`: the stack pointer cannot be used as an operand for inline asm
+   16 |         asm!("", out("rsp") _);
+      |                      ^
+assembly.rs:17:14: error: asm outputs are not allowed with the `noreturn` option
+   17 |         asm!("{}", out(reg) y, options(noreturn));
+      |              ^
+assembly.rs:18:14: error: asm with the `pure` option must have at least one output
+   18 |         asm!("", options(pure, nomem));
+      |              ^
+assembly.rs:19:33: error: this option was already provided
+   19 |         asm!("", options(nomem, nomem));
+      |                                 ^
+assembly.rs:20:14: error: asm with `clobber_abi` must specify explicit registers for outputs
+   20 |         asm!("{}", out(reg) z, clobber_abi("C"));
+      |              ^
+assembly.rs:21:30: error: invalid ABI for `clobber_abi`
+   21 |         asm!("", clobber_abi("no"));
+      |                              ^
+assembly.rs:22:14: error: asm template must be a string literal
+   22 |         asm!(x);
+      |              ^
+assembly.rs:30:15: error: attribute incompatible with `#[unsafe(naked)]` [E0736]
+   30 | extern "C" fn is_inline() {
+      |               ^

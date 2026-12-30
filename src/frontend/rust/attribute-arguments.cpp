@@ -272,7 +272,7 @@ Parser::Condition Parser::condition_from(uint32_t n) const
     if (name == "version" || name == "target" || name == "accessible")
         return {.end = end + 1};
     if (name != "all" && name != "any" && name != "not")
-        return {.end = n, .code = "E0537", .predicate = t.name, .at = t.at};
+        return {.end = n, .code = "E0539", .predicate = t.name, .at = t.at};
     uint32_t count = 0;
     for (n += 2; n < end; n++) {
         const Condition one = condition_from(n);
@@ -365,13 +365,11 @@ static constexpr auto repr_names = std::to_array<ReprRow>({
 /* the (8) of align and packed */
 uint64_t Parser::represented_bytes(Location where, bool is_align)
 {
-    const char *kind = "packed", *code = "E0552";
-    if (is_align) {
+    const char *kind = "packed";
+    if (is_align)
         kind = "align";
-        code = "E0693";
-    }
     if (at(TokenKind::Equal)) {
-        refuse(where, "E0693",
+        refuse(where, "E0539",
                unit.joined("incorrect `repr(", kind, ")` attribute format"));
         skip_attribute_arguments();
         return 0;
@@ -393,14 +391,14 @@ uint64_t Parser::represented_bytes(Location where, bool is_align)
     if (is_group)
         size = 2;
     if (position + size != end) {
-        refuse(where, code,
+        refuse(where, "E0539",
                unit.joined("incorrect `repr(", kind, ")` attribute format"));
         go_to(end + 1);
         return 0;
     }
     go_to(end + 1);
     constexpr uint64_t most = 1u << 29;
-    const auto bytes = static_cast<uint64_t>(value.value);
+    const auto bytes = static_cast<uint64_t>(value.literal->value);
     std::string_view why = ")` attribute: not a power of two";
     if (value.kind != TokenKind::Integer || value.suffix)
         why = ")` attribute: not an unsuffixed integer";
@@ -417,6 +415,12 @@ void Parser::represent(Attributes &given)
 {
     Representation &r = given.representation;
     const Location where = current.at;
+    /* (a macro's $repr:ty) */
+    if (take(TokenKind::OpenGroup)) {
+        represent(given);
+        expect(TokenKind::CloseGroup);
+        return;
+    }
     if (is_literal(current.kind)) {
         refuse(where, "E0565", "meta item in `repr` must be an identifier");
         skip_attribute_arguments();
@@ -430,7 +434,7 @@ void Parser::represent(Attributes &given)
         if (row.name == text)
             found = &row;
     if (!found) {
-        refuse(where, "E0552", "unrecognized representation hint");
+        refuse(where, "E0539", "unrecognized representation hint");
         skip_attribute_arguments();
         return;
     }
@@ -450,8 +454,6 @@ void Parser::represent(Attributes &given)
         gate(where, "repr_simd",
              "SIMD types are experimental and possibly buggy");
         r.is_simd = true;
-        /* (core::arch's, arch.cpp) */
-        r.is_vector = scope->in_core && r.is_c;
         break;
     case ReprHint::Kind::Integer:
         r.number = name;
@@ -473,11 +475,11 @@ void Parser::represent(Attributes &given)
         break;
     }
     if (at(TokenKind::LeftParenthesis))
-        refuse(where, "E0552",
+        refuse(where, "E0539",
                unit.joined("invalid representation hint: `", text,
                            "` does not take a parenthesized argument list"));
     else if (at(TokenKind::Equal))
-        refuse(where, "E0552",
+        refuse(where, "E0539",
                unit.joined("invalid representation hint: `", text,
                            "` does not take a value"));
     skip_attribute_arguments();
@@ -514,7 +516,7 @@ uint32_t Parser::alignment()
         expect(TokenKind::CloseGroup);
     expect(TokenKind::RightParenthesis);
     constexpr uint64_t most = 1u << 29;
-    const auto bytes = static_cast<uint64_t>(value.value);
+    const auto bytes = static_cast<uint64_t>(value.literal->value);
     std::string_view why = "not a power of two";
     if (value.kind != TokenKind::Integer || value.suffix)
         why = "not an unsuffixed integer";
@@ -554,7 +556,7 @@ void Parser::check_hints(const List<ReprHint> &hints, bool is_struct,
         else if (hint.kind == ReprHint::Kind::Simd && !is_struct)
             wanted = "attribute should be applied to a struct";
         if (wanted)
-            refuse(hint.at, "E0517", wanted);
+            refuse(hint.at, nullptr, wanted);
         integers += hint.kind == ReprHint::Kind::Integer;
         others += hint.kind != ReprHint::Kind::Align &&
                   hint.kind != ReprHint::Kind::Packed;

@@ -128,6 +128,7 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
 {
     const PathSegment &last = path.last();
     uint32_t segments = path.segments.count;
+    Type *of = nullptr;
     if (!path.of) {
         Resolved r = unit.resolve(path, segments, n, true);
         Variant *v = nullptr;
@@ -135,6 +136,15 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
             v = r.found->variant;
         else if (r.found && r.next == segments)
             v = r.found->struct_variant;
+        /* (not a type alias of a block that has the struct's name) */
+        const bool is_constructor = !v && r.found && r.next == segments &&
+                                    n == Namespace::Value &&
+                                    r.found->constructor;
+        if (is_constructor)
+            of = types.adt(r.found->constructor,
+                           program.arguments_of(last,
+                                                r.found->constructor->generics,
+                                                environment));
         if (v) {
             /* (None::<T>: the enum's arguments) */
             type = types.adt(v->adt, program.arguments_of(
@@ -144,13 +154,13 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
     }
     if (segments < 2 && !path.of) {
         /* (a type's) */
-    } else if (Type *of = program.type_of_path(path, path.segments.count - 1,
-                                               environment)) {
-        of = TypeTable::known(of);
-        if (of->is(Type::Kind::Adt) && of->adt->is_enum)
-            for (Variant &v : of->adt->variants)
+    } else if (Type *owner = program.type_of_path(path, path.segments.count - 1,
+                                                  environment)) {
+        owner = TypeTable::known(owner);
+        if (owner->is(Type::Kind::Adt) && owner->adt->is_enum)
+            for (Variant &v : owner->adt->variants)
                 if (v.name == last.name) {
-                    type = given_arguments(of, last);
+                    type = given_arguments(owner, last);
                     if (!path.is_made)
                         unit.require_stable(*environment.module, path.at, v.at,
                                             *v.adt->module);
@@ -163,7 +173,8 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
                     return &v;
                 }
     }
-    Type *of = program.type_of_path(path, path.segments.count, environment);
+    if (!of)
+        of = program.type_of_path(path, path.segments.count, environment);
     if (!of || !TypeTable::known(of)->is(Type::Kind::Adt))
         return nullptr;
     type = TypeTable::known(of);
@@ -185,6 +196,18 @@ Variant *Checker::variant_of_path(const Path &path, Namespace n, Type *&type)
                    "cannot be used here",
                    unit.length_of(last.name), unit.text_of(last.name));
     return &only;
+}
+
+/* `_`, also as `_ | _` */
+static bool reads_nothing(const Pattern &p)
+{
+    bool found = p.kind == Pattern::Kind::Wildcard;
+    if (p.kind == Pattern::Kind::Or) {
+        found = true;
+        for (const Pattern *one : p.alternatives)
+            found = found && reads_nothing(*one);
+    }
+    return found;
 }
 
 /* whether p has a `ref mut` to a part of the place it is matched with */
@@ -284,7 +307,10 @@ void Checker::check_binding(Pattern *p, Type *type, Binding mode)
         mode = Binding::Value;
     }
     p->binds_reference = p->by_reference || mode != Binding::Value;
-    bool is_mutable = p->reference_mutable || mode == Binding::MutableReference;
+    /* (one that is written, `ref` in what a `&mut` leads to, is as it says) */
+    bool is_mutable = p->reference_mutable;
+    if (!p->by_reference)
+        is_mutable = mode == Binding::MutableReference;
     if (p->reference_mutable && is_behind_and)
         unit.error(p->at, "E0596",
                    "cannot borrow as mutable inside an `&` pattern");
@@ -316,6 +342,7 @@ void Checker::check_binding(Pattern *p, Type *type, Binding mode)
     p->local->at = p->at;
     p->local->expansion = site;
     p->local->is_mutable = p->is_mutable;
+    p->local->is_moved_in = p->is_moved_in;
     p->local->is_of_field = p->is_of_field;
     p->local->is_plain = !p->element && !p->by_reference;
     p->local->type = type;
@@ -410,7 +437,7 @@ void Checker::check_variant_pattern(Pattern *p, Type *type, Binding mode)
     given.resize(v.fields.count);
     bool has_unknown = false;
     for (FieldPattern &f : p->fields) {
-        if (is_union && f.pattern->kind != Pattern::Kind::Wildcard)
+        if (is_union && !reads_nothing(*f.pattern))
             require_unsafe(p->at, "access to union field");
         if (f.from_end && f.from_end <= v.fields.count)
             f.position = v.fields.count - f.from_end;
@@ -868,7 +895,7 @@ Bits Checker::pattern_value(Expression *e, Type *type)
 }
 
 /* the number that a literal or a constant's literal is; false: not known here */
-static bool literal_number(const Expression *e, double &value)
+static bool literal_number(const Expression *e, Bits &value)
 {
     bool is_negated = false;
     while (e) {
@@ -885,27 +912,31 @@ static bool literal_number(const Expression *e, double &value)
     if (!e || (e->kind != Expression::Kind::Float &&
                (e->kind != Expression::Kind::Path || !e->is_known)))
         return false;
-    value = e->floating;
+    if (e->type && TypeTable::known(e->type)->is_quad())
+        value = quad_of(*e);
+    else
+        value = common::softfloat_of_double(e->floating);
     if (is_negated)
-        value = -value;
+        value ^= Bits{1} << (Type::wide_bits - 1);
     return true;
 }
 
 void Checker::check_float_range(const Pattern &p)
 {
-    double from = 0, to = 0;
-    const bool has_first = literal_number(p.first, from);
-    const bool has_last = literal_number(p.last, to);
-    if ((has_first && is_nan(std::bit_cast<uint64_t>(from), 64)) ||
-        (has_last && is_nan(std::bit_cast<uint64_t>(to), 64))) {
+    Bits first = 0, last = 0;
+    const bool has_first = literal_number(p.first, first);
+    const bool has_last = literal_number(p.last, last);
+    if ((has_first && common::softfloat_is_nan(first)) ||
+        (has_last && common::softfloat_is_nan(last))) {
         unit.error(p.at, nullptr, "cannot use NaN in patterns");
         return;
     }
     if (!has_first || !has_last)
         return;
-    if (p.excludes_last && from >= to)
+    const int order = common::softfloat_compare(first, last);
+    if (p.excludes_last && order >= 0)
         unit.error(p.at, "E0579", "lower range bound must be less than upper");
-    else if (from > to)
+    else if (order > 0)
         unit.error(p.at, "E0030",
                    "lower range bound must be less than or equal to upper");
 }
@@ -934,7 +965,9 @@ void Checker::finish_pattern(Pattern *p)
             return;
         /* (f64::MAX, whose value the compiler has) */
         if (names_constant && p->first->is_known) {
-            if (is_nan(std::bit_cast<uint64_t>(p->first->floating), 64))
+            Bits value = 0;
+            if (literal_number(p->first, value) &&
+                common::softfloat_is_nan(value))
                 unit.error(p->at, nullptr, "cannot use NaN in patterns");
             return;
         }

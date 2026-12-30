@@ -1,0 +1,7 @@
+vtest-expect exit=0
+once
+5 5 7
+{"a": [1]}
+x Some(3)
+9
+5

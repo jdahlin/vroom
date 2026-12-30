@@ -20,12 +20,12 @@ extern "C++" {
 namespace rust
 {
 
-static bool is_integer(const Type &t)
+bool is_integer(const Type &t)
 {
     return t.is(Type::Kind::Integer);
 }
 
-static bool is_arithmetic(const Type &t)
+bool is_arithmetic(const Type &t)
 {
     return is_integer(t) || t.is(Type::Kind::Float);
 }
@@ -117,7 +117,7 @@ bool FunctionLowering::memory_fits(const LaneIntrinsic &row,
         return refuse_intrinsic("expected as many values as the mask has");
     if (!address->is(Type::Kind::Pointer) ||
         address->element != values.element ||
-        (is_written && !address->is_mutable))
+        (is_written && !notes_places && !address->is_mutable))
         return refuse_intrinsic("expected the second argument to be of "
                                 "pointers to the element type of the values");
     if (!is_integer(*mask.element))
@@ -157,6 +157,25 @@ bool FunctionLowering::reduction_fits(const LaneIntrinsic &row, const Lanes &x,
                                 "element");
     if (!is_arithmetic(*x.element) || (is_of_bits && !is_integer(*x.element)))
         return refuse_intrinsic("unsupported reduction of this element type");
+    return true;
+}
+
+/* a lane's number that is known is of a lane there is */
+bool FunctionLowering::numbers_fit(const LaneIntrinsic &row,
+                                   const SignatureTypes &signature,
+                                   const Value *arguments)
+{
+    const uint64_t count = lanes_of(signature.parameters[0], {}).count;
+    uint64_t number = 0;
+    if ((row.does == OnLanes::Extract || row.does == OnLanes::Insert) &&
+        b.constant_bits(arguments[1], number) && number >= count)
+        return refuse_intrinsic("SIMD index is out of bounds");
+    OwnedArray<uint32_t> numbers;
+    if (row.does != OnLanes::Shuffle || !shuffle_numbers(signature, numbers))
+        return true;
+    for (const uint32_t of : numbers)
+        if (of >= 2 * count)
+            return refuse_intrinsic("SIMD index is out of bounds");
     return true;
 }
 

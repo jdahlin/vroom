@@ -104,7 +104,6 @@ What a compile does not do yet, and says (`unimplemented()`):
 
 - `__DATE__` and `__TIME__` are in UTC; clang uses local time unless `SOURCE_DATE_EPOCH` is set.
 - `SDKSettings.json`, which clang reads for macOS, is not in the depfile.
-- Rust gets no `--sysroot`; a job has no place for one.
 - A `StopFlag` is looked at between the stages, not in them.
 
 ## How a job is linked
