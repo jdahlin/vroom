@@ -38,20 +38,6 @@ void lazy_body_statistics(char *buf, size_t n)
              lazy_body_parsed_tokens / 1e6);
 }
 
-/* n lazy bodies appended by a declaration replay (frontend/cplusplus/c/replay.cpp): counted as kept */
-void lazy_body_replayed(common::VspanRange<const LazyFunction> lazy_function)
-{
-    for (const auto &function : lazy_function) {
-        std::atomic_fetch_add_explicit(&lazy_body_kept_functions, 1,
-                                       std::memory_order_relaxed);
-        std::atomic_fetch_add_explicit(&lazy_body_kept_tokens,
-                                       function.z.close - function.z.open + 1,
-                                       std::memory_order_relaxed);
-        std::atomic_fetch_add_explicit(&lazy_body_header_cache_functions, 1,
-                                       std::memory_order_relaxed);
-    }
-}
-
 /* a definition whose code only exists if something references it, from a header */
 bool lazy_body_eligible(Context *c, uint32_t s, const Declarator *d)
 {

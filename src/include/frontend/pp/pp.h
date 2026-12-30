@@ -407,22 +407,6 @@ const pp::Topev *top_events(const pp::Context *p, uint32_t *n);
 /* tokens delivered so far; tokens pp_top_region_skip dropped */
 uint64_t token_count(const pp::Context *p);
 uint64_t skipped_token_count(const pp::Context *p);
-/* VCC_DRCOV: the header-cache hits of the TU so far, as [first token, end) in delivered positions */
-struct Hitreg {
-    uint64_t b, e;
-    uint32_t nfile;
-    const void *he;
-};
-const pp::Hitreg *hit_regions(const pp::Context *p, uint32_t *n);
-/* VCC_DRCOV/VCC_DRREC/VCC_DR: the hit whose replay is open (its first token's position, its entry; if base:
-   its location base, __COUNTER__ at its start, location span); false if none */
-bool hit_open_get(const pp::Context *p, uint64_t *b, const void **he,
-                  uint32_t *base, unsigned *ctr, uint32_t *span);
-/* the tokens of hit entry he, with its children's */
-uint64_t hit_token_count(const void *he);
-/* drop the rest of that hit, whose first token was the last one delivered (frontend/cplusplus/c/replay.cpp); 0 if not so
-   (dry: only whether it would) */
-int hit_skip(pp::Context *p, int dry);
 /*
  * Drop the rest of the replayed region that the last event started, whose
  * first token was the last one delivered: as if it had been delivered and

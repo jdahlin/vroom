@@ -536,8 +536,6 @@ static void snapshot_restore(Context *c, const Snapshot *s, uint32_t base)
 #endif
     c->dc = keep.dc;
     c->tyb = keep.tyb; /* (the recording unit freed its own) */
-    c->drb = keep.drb; /* (VCC_DRCOV: this TU's) */
-    c->dr = keep.dr, c->dr_on = keep.dr_on;
     /* (a list in the recording TU's heap, not translated: -Wpsabi reports a
        prefix definition's result at its name) */
     c->psabi_sites = keep.psabi_sites;
@@ -554,7 +552,6 @@ static void snapshot_restore(Context *c, const Snapshot *s, uint32_t base)
     snapshot_locations_translate(
         &k, img, c, false); /* (first: the tags' f is still coded) */
     snapshot_pointers_translate(&k, img, c, false);
-    replay_restored(c);
 }
 
 /* ---------------- the trie ---------------- */
@@ -715,7 +712,7 @@ void declaration_cache_boundary_slow(Context *c)
                 snapshot_node_child(d->node, topev->e, d->open_event.ctr, true);
             std::atomic_fetch_add_explicit(&d->node->visits, 1,
                                            std::memory_order_relaxed);
-            if (!d->stale && !c->dr_on &&
+            if (!d->stale &&
                 std::atomic_load_explicit(&d->node->visits,
                                           std::memory_order_relaxed) >= 2 &&
                 !std::atomic_load_explicit(&d->node->snapshot,

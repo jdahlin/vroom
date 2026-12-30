@@ -872,10 +872,6 @@ int translation_unit_run(pp::Context *p, const Options *o, UnitEmit *emit);
 void declaration_cache_statistics_format(char *buf, size_t n);
 /* lazy bodies kept and parsed so far (all TUs of the process) */
 void lazy_body_statistics(char *buf, size_t n);
-/* VCC_DRCOV: header-cache hits that start and end at file-scope declaration boundaries */
-void replay_coverage_statistics(char *buf, size_t n);
-/* VCC_DR / VCC_DRREC: per-region declaration replay (frontend/cplusplus/c/replay.cpp) */
-void replay_statistics(char *buf, size_t n);
 
 /* the tables of names that every compile of a process has are made, once: a
    process that forks a child for each compile makes them before */

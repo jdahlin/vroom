@@ -118,30 +118,18 @@ static VNOINLINE uint32_t lazy_body_visible_symbol(Context *c, uint32_t s)
     return s;
 }
 
-/* a lookup in a lazy body or while recording a region (frontend/cplusplus/c/replay.cpp) */
-static VNOINLINE uint32_t symbol_lookup_slow(Context *c, int ns, uint32_t id,
-                                             uint32_t s)
-{
-    if (c->dr_on)
-        replay_symbol_read(c, ns, id, s);
-    if (c->lz_wm && s >= c->lz_wm) {
-        return lazy_body_visible_symbol(c, s);
-    }
-    return s;
-}
-
 uint32_t symbol_lookup(Context *c, uint32_t id)
 {
     uint32_t s = scope_get(c->odir.data(), id);
 
-    return (c->lz_wm | c->dr_on) ? symbol_lookup_slow(c, 0, id, s) : s;
+    return c->lz_wm ? lazy_body_visible_symbol(c, s) : s;
 }
 
 uint32_t tag_lookup(Context *c, uint32_t id)
 {
     uint32_t s = scope_get(c->tdir.data(), id);
 
-    return (c->lz_wm | c->dr_on) ? symbol_lookup_slow(c, 1, id, s) : s;
+    return c->lz_wm ? lazy_body_visible_symbol(c, s) : s;
 }
 
 /*
@@ -156,9 +144,6 @@ VNOINLINE VCOLD bool ms_valist_typedef(Context *c, uint32_t id)
     if (c->o->target != pp::PpLinuxX8664 ||
         memcmp(port::intern_ents[id].s, "__builtin_ms_va_list", 20))
         return false;
-    if (c->dr_on) [[unlikely]]
-        replay_pragma_log(
-            c, 2); /* (a declaration-cache region does not replay this) */
     uint32_t s = symbol_new(c, AstSymbolKind::Typedef, id,
                             type_pointer(c, type_basic(AstTypeKind::Char)), 0);
     symbol_bind(c, s);

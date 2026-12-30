@@ -273,8 +273,8 @@ char *judge_program_modes(Context *c)
     return nullptr;
 }
 
-/* named runs: a contaminated parent (VCC_DR=1 and VCC_VMREG_CHECK=1 in its environment) starts steps without the
-   switches, a step that sets one sees it (even VCC_DR=0), in both orders; the plan explains itself and lists */
+/* named runs: a contaminated parent (VCC_SYNTAX_RELEASE_CHECK=1 and VCC_VMREG_CHECK=1 in its environment) starts steps without the
+   switches, a step that sets one sees it (even =0), in both orders; the plan explains itself and lists */
 char *judge_named_runs(Context *c)
 {
     char *self = own_executable();
@@ -284,10 +284,11 @@ char *judge_named_runs(Context *c)
         char *dir = text_format("%s/build/vtest-s1-acceptance/run-%s",
                                 c->host->source_root, name);
         shell(text_format("rm -rf '%s'", dir));
-        int status = shell(text_format(
-            "cd '%s' && VCC_DR=1 VCC_DR_GAIN=5 VCC_VMREG_CHECK=1 '%s' --run %s "
-            "--record '%s' >'%s.txt' 2>&1",
-            c->host->source_root, self, name, dir, dir));
+        int status =
+            shell(text_format("cd '%s' && VCC_SYNTAX_RELEASE_CHECK=1 "
+                              "VCC_VMREG_CHECK=1 '%s' --run %s "
+                              "--record '%s' >'%s.txt' 2>&1",
+                              c->host->source_root, self, name, dir, dir));
         if (status != 0) {
             size_t length = 0;
             return text_format(
@@ -316,14 +317,14 @@ char *judge_named_runs(Context *c)
     char *text = file_text(plan, &length);
     if (!text || !strstr(text, "step 1 O0: suite cxx-run") ||
         !strstr(text, "set: VCC_VMREG_CHECK=1") ||
-        !strstr(text, "removed from the environment: VCC_DR VCC_DR_GAIN "
-                      "VCC_VMREG_CHECK") ||
+        !strstr(text, "removed from the environment: VCC_VMREG_CHECK "
+                      "VCC_SYNTAX_RELEASE_CHECK") ||
         !strstr(text, "-O 0 -j 3"))
         return text_format("--explain: %s", text_or_empty(text));
     shell(text_format("cd '%s' && '%s' --list-runs > '%s' 2>&1",
                       c->host->source_root, self, plan));
     text = file_text(plan, &length);
-    if (!text || !strstr(text, "cache-replay") || strstr(text, "probe-env-ab"))
+    if (!text || !strstr(text, "cxx-run") || strstr(text, "probe-env-ab"))
         return text_format("--list-runs: %s", text_or_empty(text));
     if (shell(text_format("cd '%s' && '%s' --run nonesuch >/dev/null 2>&1",
                           c->host->source_root, self)) != 2)

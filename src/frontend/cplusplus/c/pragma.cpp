@@ -280,8 +280,6 @@ static void pragma_stdc_parse(Context *c, const char *s, const char *e)
     } else {
         return;
     }
-    if (c->dr_on) [[unlikely]]
-        replay_pragma_log(c, 2);
     c->fp_state = static_cast<uint8_t>(state);
     c->fp_state_seen |= c->fp_state;
 }
@@ -381,8 +379,6 @@ void pragma_parse(Context *c, const pp::Ptok *t)
     }
     if (e - s >= 4 && !memcmp(s, "weak", 4) &&
         (e - s == 4 || s[4] == ' ' || s[4] == '\t')) {
-        if (c->dr_on) [[unlikely]]
-            replay_pragma_log(c, 1);
         pragma_weak_parse(c, s + 4, e, t->s, t->loc, false);
         return;
     }
@@ -391,15 +387,11 @@ void pragma_parse(Context *c, const pp::Ptok *t)
     if (text.starts_with(rename) &&
         (text.size() == rename.size() || text[rename.size()] == ' ' ||
          text[rename.size()] == '\t')) {
-        if (c->dr_on) [[unlikely]]
-            replay_pragma_log(c, 1);
         pragma_weak_parse(c, s + rename.size(), e, t->s, t->loc, true);
         return;
     }
     constexpr std::string_view attribute = "clang attribute";
     if (text.starts_with(attribute)) {
-        if (c->dr_on) [[unlikely]]
-            replay_pragma_log(c, 2);
         text.remove_prefix(attribute.size());
         pragma_attribute_parse(c, text, t->loc);
         return;
@@ -444,8 +436,6 @@ void pragma_parse(Context *c, const pp::Ptok *t)
         c->floating_environment = true;
     if (e - s >= 9 && !memcmp(s, "ms_struct", 9) &&
         (e - s == 9 || s[9] == ' ' || s[9] == '\t')) {
-        if (c->dr_on) [[unlikely]]
-            replay_pragma_log(c, 2);
         s += 9;
         while (s < e && (*s == ' ' || *s == '\t'))
             s++;
@@ -454,8 +444,6 @@ void pragma_parse(Context *c, const pp::Ptok *t)
     }
     if (static_cast<size_t>(e - s) < 4 || memcmp(s, "pack", 4))
         return;
-    if (c->dr_on) [[unlikely]]
-        replay_pragma_log(c, 2);
     pragma_pack_parse(c, s + 4, e);
 }
 

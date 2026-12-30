@@ -300,7 +300,7 @@ build/linux/src/vtest pic         # GOT and TLS relocations and symbols per -fno
 build/linux/src/vtest --tests -R unit-common   # src/common and src/port unit tests (src/test/common, CMake targets unit-common-*, host compiler, ASan+UBSan; the ones with threads under TSan too, unit-common-*-tsan)
 build/linux/src/vtest vir -j 6    # VIR: parser/printer round trip, verifier rules, canon, dominators, generated exposure cases (src/test/vir, in process, 0.5 s)
 build/linux/src/vtest bitint -j 6 [-O L]   # wide _BitInt operations, float conversions, constants, _ExtInt, C90 modes and the calling convention, vcc caller and callee, run natively (src/test/bitint/generated: expected values checked in; 0.2 s)
-build/linux/src/vtest contracts   # wide-integer constraints, declaration-cache replay, _ExtInt warnings, C90 digraph/stdin/batch contracts, both targets (0.1 s)
+build/linux/src/vtest contracts   # wide-integer constraints, declaration-cache snapshots, _ExtInt warnings, C90 digraph/stdin/batch contracts, both targets (0.1 s)
 build/linux/src/vtest atomic    # src/test/atomic: whole-object atomics with threads and libatomic, native (<0.1 s)
 build/linux/src/vtest abi        # src/test/abi: caller and callee by vcc, run natively, output = clang x clang's (checked in; 0.1 s); suite cxx-abi: src/test/cxx/abi (the abi-cxx-x86_64 ones)
 build/linux/src/vtest eh -j 6 [-O L]   # src/test/eh: exceptions through vcc's C and C++ frames with the system libstdc++ unwinder, native (0.1 s)

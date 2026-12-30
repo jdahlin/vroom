@@ -382,7 +382,6 @@ void translation_unit_free(Context *c)
 
 static void tables_init()
 {
-    replay_coverage_init();
     keyword_table_init();
     builtin_table_init();
     attribute_table_init();
@@ -453,10 +452,6 @@ int translation_unit_run(pp::Context *p, const Options *o, UnitEmit *emit)
     if (getenv("VCC_TEST_VBUG"))
         [[unlikely]] /* test hook: vcc-driver.py, an internal error in a job */
         VBUG("VCC_TEST_VBUG");
-    c->drb = {};
-    if (replay_coverage_is_active())
-        c->drb.reserve(4096); /* (its memory: the coverage is on) */
-    replay_region_begin(c);
     if (!setjmp(c->bail)) {
         declaration_cache_begin(c);
         token_fetch(c, &c->tk[0]);
@@ -494,9 +489,6 @@ int translation_unit_run(pp::Context *p, const Options *o, UnitEmit *emit)
     if (o->emit && !c->errors && !pp::error_count(p))
         c->errors += emit(c, o);
     int errors = c->errors;
-    if (c->drb.data())
-        replay_coverage_finish(c);
-    replay_region_end(c);
     declaration_cache_end(c);
     translation_unit_close(c);
     return errors;
@@ -515,14 +507,7 @@ void translation_unit_parse(Context *c)
             RecoveryPlace::
                 TopLevel); /* after a parse error: on with the next declaration */
     for (;;) {
-        if (c->dr_on) [[unlikely]]
-            replay_region_close(
-                c); /* (a recording open; before a snapshot can be taken) */
         declaration_cache_boundary(c);
-        if (c->drb.data()) [[unlikely]]
-            replay_coverage_boundary(c);
-        if (c->dr && replay_boundary(c)) [[unlikely]]
-            continue; /* replayed: at a boundary again */
         if (token_is(c, lex::LexTokenEof))
             break;
         if (token_is(c, lex::LexTokenSemicolon)) {

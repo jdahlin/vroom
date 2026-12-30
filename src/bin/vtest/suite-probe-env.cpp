@@ -1,5 +1,5 @@
 /*
- * The probe-env suite: two cases that look at VCC_DR (a presence switch: set to anything, even "0", it is on).
+ * The probe-env suite: two cases that look at VCC_SYNTAX_RELEASE_CHECK (a presence switch: set to anything, even "0", it is on).
  * `expect-unset` fails when it is there, `expect-set` when it is not.  Children of s1-acceptance, which runs them as
  * steps of named runs and contaminates the parent's environment; `vtest` leaves the suite out.
  */
@@ -16,11 +16,14 @@ namespace
 char *judge(void *, const Instance &instance)
 {
     int index = instance.index;
-    const char *value = getenv("VCC_DR");
+    const char *value = getenv("VCC_SYNTAX_RELEASE_CHECK");
     if (index == 0 && value)
-        return text_format("VCC_DR is set (%s) where the step has none", value);
+        return text_format(
+            "VCC_SYNTAX_RELEASE_CHECK is set (%s) where the step has none",
+            value);
     if (index == 1 && !value)
-        return text_dup("VCC_DR is not set where the step sets it");
+        return text_dup(
+            "VCC_SYNTAX_RELEASE_CHECK is not set where the step sets it");
     return nullptr;
 }
 

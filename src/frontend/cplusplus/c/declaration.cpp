@@ -333,7 +333,6 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
         if (at.aligned)
             t = type_aligned(c, t, at.aligned);
         if (at.transparent && type_kind(c, t) == AstTypeKind::Union) {
-            replay_tag_write(c, type_at(c, t)->aux);
             c->types.ty[ast_type_index(t)].flags |= AstTypeFlagTransparent;
         }
         prev = symbol_lookup(c, d->name);
@@ -366,7 +365,6 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
             Tag *r = &c->types.tags[type_at(c, t)->aux];
 
             if (!r->name && !r->typedef_name && file) {
-                replay_tag_write(c, type_at(c, t)->aux);
                 r->typedef_name = d->name;
             }
         }

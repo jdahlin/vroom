@@ -131,7 +131,7 @@ uint32_t type_hash(const Ctype *t)
                uint64_t{t->ext} << 16));
 }
 
-bool type_equal(const Ctype *a, const Ctype *b)
+static bool type_equal(const Ctype *a, const Ctype *b)
 {
     return a->kind == b->kind && a->flags == b->flags && a->base == b->base &&
            a->n == b->n && a->aux == b->aux && a->align == b->align &&
@@ -141,8 +141,6 @@ bool type_equal(const Ctype *a, const Ctype *b)
 /* intern a type (records and enums are created with cc_type_new) */
 uint32_t type_intern(Context *c, const Ctype *t)
 {
-    if (c->dr_on) [[unlikely]]
-        return replay_type_intern(c, t);
     auto [idx, added] =
         c->type_index.try_emplace(type_hash(t), c->types.nty, [&](uint32_t e) {
             return type_equal(&c->types.ty[e], t);
@@ -164,9 +162,6 @@ uint32_t type_new(Context *c, AstTypeKind kind)
     memset(&c->types.ty[idx], 0, sizeof(Ctype));
     c->types.ty[idx].kind = kind;
     c->types.ty[idx].canon = idx;
-    if (c->dr_on) [[unlikely]]
-        replay_type_new_log(
-            c, idx); /* (frontend/cplusplus/c/replay.cpp: the type log) */
     return idx;
 }
 
@@ -289,8 +284,9 @@ AstQualifiedType type_vla(Context *c, AstQualifiedType elem, uint32_t sizenode)
     return ast_qualified_type(type_intern(c, &t), 0);
 }
 
-uint32_t type_function_hash(AstQualifiedType ret, const AstQualifiedType *par,
-                            uint32_t n, int flags)
+static uint32_t type_function_hash(AstQualifiedType ret,
+                                   const AstQualifiedType *par, uint32_t n,
+                                   int flags)
 {
     uint64_t h = common::hash_combine(
         common::pair_key(n, static_cast<uint32_t>(flags)), ret);
@@ -324,8 +320,8 @@ AstQualifiedType type_qualify(Context *c, AstQualifiedType t, int q)
     return ast_qualified_type(ast_type_index(t), ast_type_qualifiers(t) | q);
 }
 
-bool type_is_function(const Context *c, uint32_t x, AstQualifiedType ret,
-                      const AstQualifiedType *par, uint32_t n, int flags)
+static bool type_is_function(const Context *c, uint32_t x, AstQualifiedType ret,
+                             const AstQualifiedType *par, uint32_t n, int flags)
 {
     const Ctype *t = &c->types.ty[x];
 
@@ -343,8 +339,6 @@ AstQualifiedType type_function(Context *c, AstQualifiedType ret,
                                const AstQualifiedType *par, uint32_t n,
                                int flags)
 {
-    if (c->dr_on) [[unlikely]]
-        return replay_type_function(c, ret, par, n, flags);
     auto [idx, added] = c->function_type_index.try_emplace(
         type_function_hash(ret, par, n, flags), c->types.nty,
         [&](uint32_t e) { return type_is_function(c, e, ret, par, n, flags); });

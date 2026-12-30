@@ -1016,7 +1016,6 @@ bool declaration_specifiers_parse(Context *c, DeclarationSpecifiers *ds,
                     c->open_tags = open.outer;
                     declaration_specifiers_tag_body_end(c, kind);
                 } else {
-                    replay_tag_write(c, ti);
                     c->types.tags[ti].flags |=
                         (pre.packed ? AstRecordFlagPacked : 0) |
                         ((pre.ms_struct || c->ms_struct) ? AstRecordFlagMsStruct

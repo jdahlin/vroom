@@ -134,8 +134,7 @@ wrong result without a message:
 
 ## Decisions that are open
 
-- Whether declaration replay (4,500 lines, off) and precompiled headers (no gain, no
-  test) stay.
+- Whether precompiled headers (no gain, no test) stay.
 - The gates of 1.0 for C++ and for the speed of compiled programs.  The goal set for
   the latter, at most 1.05 times clang `-O2` on SQLite's `speedtest1`, is not reached.
 - Whether an unknown option is a warning or an error.

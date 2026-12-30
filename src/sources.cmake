@@ -72,8 +72,6 @@ set(VIRA_SRC vir/dying-reloads.cpp vir/register-allocation.cpp
 set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/linux/elf.cpp
   platform/win/coff.cpp platform/win/unwind.cpp platform/win/unwind-arm64.cpp)
 vcc_glob(cc_SRC frontend/cplusplus/c/*.cpp)
-list(REMOVE_ITEM cc_SRC frontend/cplusplus/c/replay.cpp)
-list(APPEND cc_SRC frontend/cplusplus/c/replay.cpp)
 vcc_glob(vroom_SRC vroom/*.cpp)
 vcc_glob(command_SRC command/*.cpp)
 vcc_glob(pp_files frontend/pp/*.cpp)

@@ -60,7 +60,6 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
         report_error(c, tok(c)->loc, "record nested too deeply");
         longjmp(c->bail, 1);
     }
-    replay_tag_write(c, ti);
     c->types.tags[ti].flags |= AstRecordFlagBeingDefined;
     c->in_struct++;
     token_expect(c, lex::LexTokenLeftBrace, "'{'");
@@ -323,7 +322,6 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
     IdList cs{};
     AstQualifiedType fixed = 0;
 
-    replay_tag_write(c, ti);
     id_list_init(c, &cs);
     if (token_accept(c, lex::LexTokenColon)) {
         DeclarationSpecifiers ds{};

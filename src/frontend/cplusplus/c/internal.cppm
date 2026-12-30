@@ -399,11 +399,6 @@ struct Context : Unit {
     uint32_t
         lz_wm; /* parsing a lazy body: file-scope syms from here on are hidden (0: none) */
 
-    /* VCC_DRCOV: delivered positions of file-scope declaration starts (UINT64_MAX: lookahead) */
-    common::vector<uint64_t> drb;
-    /* VCC_DR / VCC_DRREC: per-region declaration replay (frontend/cplusplus/c/replay.cpp) */
-    struct Drrec *dr;
-    uint8_t dr_on; /* a region is being recorded: the hooks log */
     /* ast-builder.cpp: the location its nodes get (0: none) */
     uint32_t builder_location;
 };
@@ -417,7 +412,6 @@ inline const Context *context_of(const Unit *unit)
 {
     return static_cast<const Context *>(unit);
 }
-void replay_restored(Context *c);
 
 } // namespace cc
 
@@ -719,29 +713,6 @@ struct RecordScratch {
 void *heap_allocate(Context *c, size_t n);
 void psabi_site_note(Context *c, PsabiSiteKind kind, uint32_t key,
                      uint32_t loc);
-void replay_coverage_boundary(Context *c);
-void replay_coverage_finish(Context *c);
-void replay_coverage_init();
-bool replay_coverage_is_active();
-/* replay.c */
-void replay_symbol_read(Context *c, int ns, uint32_t id, uint32_t s);
-uint32_t replay_type_intern(Context *c, const Ctype *t);
-void replay_pragma_log(Context *c, int kind);
-bool replay_boundary(Context *c);
-void replay_region_close(Context *c);
-AstQualifiedType replay_type_function(Context *c, AstQualifiedType ret,
-                                      const AstQualifiedType *par, uint32_t n,
-                                      int flags);
-void replay_type_new_log(Context *c, uint32_t idx);
-void replay_tag_write_log(Context *c, uint32_t ti);
-/* a write to tag ti (or its record type) after its creation: replay.c's provenance must see it */
-inline void replay_tag_write(Context *c, uint32_t ti)
-{
-    if (c->dr) [[unlikely]]
-        replay_tag_write_log(c, ti);
-}
-void replay_region_begin(Context *c);
-void replay_region_end(Context *c);
 /* diag.c */
 /* the groups of clang's warnings that several files name */
 inline constexpr std::array<const char *, 2> warning_group_all = {"all",
@@ -858,12 +829,7 @@ bool type_is_initializer_aggregate(Context *c, AstQualifiedType t);
 AstQualifiedType canon(Context *c, AstQualifiedType t);
 bool type_is_signed(Context *c, AstQualifiedType t);
 uint32_t type_hash(const Ctype *t);
-bool type_equal(const Ctype *a, const Ctype *b);
 /* whether the function type x is this one */
-bool type_is_function(const Context *c, uint32_t x, AstQualifiedType ret,
-                      const AstQualifiedType *par, uint32_t n, int flags);
-uint32_t type_function_hash(AstQualifiedType ret, const AstQualifiedType *par,
-                            uint32_t n, int flags);
 uint32_t type_intern(Context *c, const Ctype *t);
 uint32_t type_new(Context *c, AstTypeKind kind);
 AstQualifiedType type_bitint(Context *c, unsigned bits, bool unsign);
@@ -1395,7 +1361,6 @@ void return_stack_address_check(Context *c, uint32_t e, bool addr);
 bool lazy_body_eligible(Context *c, uint32_t s, const Declarator *d);
 void lazy_body_token_append(Context *c, const pp::Ptok *t);
 void lazy_body_capture(Context *c, uint32_t s, const Declarator *d);
-void lazy_body_replayed(common::VspanRange<const LazyFunction> lazy_function);
 void lazy_body_closure(Context *c);
 /* func.c */
 void function_definition_parse(Context *c, uint32_t s, const Declarator *d);

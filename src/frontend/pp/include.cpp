@@ -932,8 +932,6 @@ void file_enter(pp::Context *p, const lex::File *f, const char *path,
              (p->file_context_count == 2 && from->lex_file == p->builtin_file));
 
         if (k && pp::header_cache_entry_serve(p, k)) {
-            if (pp::coverage_enabled && p->output_mode == 2) [[unlikely]]
-                pp::coverage_hit_begin(p, d0);
             if (top) {
                 pp::top_event_record(p, p->header_cache_last_entry, b0, c0, 0,
                                      1);

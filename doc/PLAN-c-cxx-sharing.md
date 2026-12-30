@@ -85,6 +85,7 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 | Style: typed kinds (four `enum class` steps) | | 358.0 to 358.1 (32.6 ms, 31.9 ms) | 1,479.7 to 1,479.8 (111 ms, 111 ms) |
 | Style: arrays, macros, `goto`, casts | +10 | 358.1 to 358.5 (32.0 ms, 32.0 ms) | 1,479.8 to 1,479.8 (111 ms, 110 ms) |
 | Style: `replay.cpp`, the arrays of `Context` | +5 | 358.5 to 358.5 (32.1 ms, 32.1 ms) | 1,479.7 to 1,479.8 (110 ms, 110 ms) |
+| Declaration replay removed (off unless `VCC_DR=1`), with its hooks and its coverage counters | -4,480 | 358.6 to 357.8 | 1,479.8 to 1,479.8 |
 
 Of 101 literals, C answered 49 differently from clang before the literal step
 and one after it: no error for `1.0lf`, `'\x'` or `'\777'`, and `0o17`,
@@ -102,6 +103,3 @@ Sizes are the lines of C / C++ on the subject, not what a merge saves.
 | Builtin rules | 9,597 / 10,176 | names and signatures already have one generator; memory orders and operand classes as columns of it |
 | Record layout | 474 / 1,704 | C's structs and bit-fields are the C++ layout without bases; measure first |
 | Initializers | 1,299 / 6,042 | probably not: mostly each front end's types |
-
-Open, for the owner: `frontend/cplusplus/c/replay.cpp` (4,120 lines, declaration replay)
-is off unless `VCC_DR=1`, and `RESEARCH-header-sharing.md` says "decision open".
