@@ -390,6 +390,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64
   vcc_test_properties(vlink-shared-run PROPERTIES FIXTURES_REQUIRED vlink-shared-program PASS_REGULAR_EXPRESSION
     "lib ctor\ntls=7\n123 len=3 hook=1 data=11/11 app=42 weak=0 s=1\n11\nlib dtor")
   # .symver: two versions of a name, the default one what another object of the library calls; -z nodelete
+  # code at the same offset in the file as in the image, which perf's unwinding counts on
+  vcc_test(vlink-code-offset-program "x86;fast" ${OUT}/vcc -O1 ${shared_dir}/code-offset.c -o ${OUT}/vlink-code-offset)
+  vcc_test_properties(vlink-code-offset-program PROPERTIES FIXTURES_SETUP vlink-code-offset)
+  vcc_test(vlink-code-offset "x86;fast" ${OUT}/vlink-code-offset)
+  vcc_test_properties(vlink-code-offset PROPERTIES FIXTURES_REQUIRED vlink-code-offset
+    PASS_REGULAR_EXPRESSION "code offsets are right")
   vcc_test(vlink-versions-library "x86;fast" ${OUT}/vcc -O1 -fPIC -shared ${shared_dir}/versions-definitions.c
     ${shared_dir}/versions-caller.c -o ${OUT}/libvlink-versions.so -Wl,-z,defs -Wl,-z,nodelete
     -Wl,--version-script=${shared_dir}/versions.version)
