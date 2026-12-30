@@ -37,14 +37,10 @@ libs/pfr/test/core/inherited_nonempty_lh
 libs/pfr/test/core/inherited_nonempty_sb
 # must not compile with -Wthread-safety -Werror, an analysis v++ does not have
 libs/thread/test/lock_guard__lock_compile_f
-libs/thread/test/lock_guard__adopt_lock_compile_f
-libs/thread/test/mutex__lock_compile_f
-libs/thread/test/mutex__try_lock_compile_f
 
 # its Jamfile links no thread library, whatever the compiler
 libs/phoenix/test/bug_000008
 # includes a file of the documentation's sources, which are in no archive
-libs/url/test/unit/snippets
 # resolves names of the Internet
 ? libs/cobalt/test/lookup
 # print_args_spec_out reads a file before the process that writes it has ended
