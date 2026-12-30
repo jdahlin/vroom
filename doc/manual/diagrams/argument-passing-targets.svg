@@ -1,0 +1,50 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 330" role="img" aria-labelledby="vd-argument-passing-targets-t vd-argument-passing-targets-d">
+<title id="vd-argument-passing-targets-t">The same call on three targets</title>
+<desc id="vd-argument-passing-targets-d">A table of where each argument of one call goes on x86-64 Linux, arm64 Linux, and x86-64 Windows.</desc>
+<text class="mono" x="14" y="24">take(7, 2.5, point, big, "hi")</text>
+<text class="mid head" x="238" y="54">x86-64 Linux</text>
+<text class="mid head" x="428" y="54">arm64 Linux</text>
+<text class="mid head" x="618" y="54">x86-64 Windows</text>
+<text class="mono end" x="136" y="90">7</text>
+<rect class="code" x="150" y="66" width="176" height="36" rx="4"/>
+<text class="mid mono" x="238" y="88.5">edi</text>
+<rect class="code" x="340" y="66" width="176" height="36" rx="4"/>
+<text class="mid mono" x="428" y="88.5">w0</text>
+<rect class="code" x="530" y="66" width="176" height="36" rx="4"/>
+<text class="mid mono" x="618" y="88.5">ecx</text>
+<text class="mono end" x="136" y="132">2.5</text>
+<rect class="good" x="150" y="108" width="176" height="36" rx="4"/>
+<text class="mid mono" x="238" y="130.5">xmm0</text>
+<rect class="good" x="340" y="108" width="176" height="36" rx="4"/>
+<text class="mid mono" x="428" y="130.5">d0</text>
+<rect class="good" x="530" y="108" width="176" height="36" rx="4"/>
+<text class="mid mono" x="618" y="130.5">xmm1</text>
+<text class="mono end" x="136" y="174">point</text>
+<rect class="code" x="150" y="150" width="176" height="36" rx="4"/>
+<text class="mid mono" x="238" y="172.5">rsi</text>
+<rect class="code" x="340" y="150" width="176" height="36" rx="4"/>
+<text class="mid mono" x="428" y="172.5">x1</text>
+<rect class="code" x="530" y="150" width="176" height="36" rx="4"/>
+<text class="mid mono" x="618" y="172.5">r8</text>
+<text class="mono end" x="136" y="216">big</text>
+<rect class="new" x="150" y="192" width="176" height="36" rx="4"/>
+<text class="mid" x="238" y="214.5">copied to the stack</text>
+<rect class="new" x="340" y="192" width="176" height="36" rx="4"/>
+<text class="mid" x="428" y="214.5">x2 = address of a copy</text>
+<rect class="new" x="530" y="192" width="176" height="36" rx="4"/>
+<text class="mid" x="618" y="214.5">r9 = address of a copy</text>
+<text class="mono end" x="136" y="258">"hi"</text>
+<rect class="code" x="150" y="234" width="176" height="36" rx="4"/>
+<text class="mid mono" x="238" y="256.5">rdx</text>
+<rect class="code" x="340" y="234" width="176" height="36" rx="4"/>
+<text class="mid mono" x="428" y="256.5">x3</text>
+<rect class="new" x="530" y="234" width="176" height="36" rx="4"/>
+<text class="mid mono" x="618" y="256.5">stack, 32(%rsp)</text>
+<text class="soft small" x="150" y="292">Integers and floats</text>
+<text class="soft small" x="150" y="307">count separately.</text>
+<text class="soft small" x="340" y="292">Integers and floats</text>
+<text class="soft small" x="340" y="307">count separately.</text>
+<text class="soft small" x="530" y="292">One count for both: argument 2</text>
+<text class="soft small" x="530" y="307">uses xmm1, and argument 5</text>
+<text class="soft small" x="530" y="322">has no register left.</text>
+</svg>

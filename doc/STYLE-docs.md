@@ -38,6 +38,8 @@ A page for a warning starts with what the reader has done. Show the code and the
 
 Start with paragraphs. Use a list for things that really are a list, a numbered list for steps, and a table when the reader compares rows. Two items are a sentence.
 
+A diagram helps when the reader has to picture something: memory, an order of steps, or a before and after. Say in the text what it shows, since not everyone can see it. [The website's README](manual/README.md) says how to add one.
+
 Headings are in sentence case and say what the section helps with. Keep bold for the rare word a reader must not miss. Code, options, and file names go in `code`.
 
 ## Leave out our own work

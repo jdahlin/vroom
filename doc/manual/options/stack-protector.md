@@ -31,6 +31,10 @@ $ ./greet "someone with a long name"
 
 The compiler puts a secret value between the function's arrays and its return address, and checks it when the function returns. An overflow that reaches the return address has to change that value on the way.
 
+<figure class="vd-figure">
+--8<-- "doc/manual/diagrams/stack-protector.svg"
+</figure>
+
 The check catches the damage after it has happened, so treat it as a safety net. The bug here is still `strcpy`, and the fix is to use `std::string`.
 
 ## Choose how much to protect

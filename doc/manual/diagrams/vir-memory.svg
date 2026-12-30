@@ -1,0 +1,47 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 390" role="img" aria-labelledby="vd-vir-memory-t vd-vir-memory-d">
+<title id="vd-vir-memory-t">A variable moves out of memory</title>
+<desc id="vd-vir-memory-d">Without optimization each variable is a slot in the stack frame. After promotion the slots are gone and the values are used directly.</desc>
+<text class="mono" x="14" y="24">if (a &lt; b) r = b - a;</text>
+<text class="mono" x="14" y="41">else       r = a;</text>
+<text class="head" x="14" y="78">At -O0: a slot for each variable</text>
+<rect class="new" x="14" y="90" width="70" height="38" rx="4"/>
+<text class="mid mono" x="49" y="106">$0</text>
+<text class="mid soft small" x="49" y="122">a</text>
+<rect class="new" x="90" y="90" width="70" height="38" rx="4"/>
+<text class="mid mono" x="125" y="106">$1</text>
+<text class="mid soft small" x="125" y="122">b</text>
+<rect class="new" x="166" y="90" width="70" height="38" rx="4"/>
+<text class="mid mono" x="201" y="106">$2</text>
+<text class="mid soft small" x="201" y="122">r</text>
+<text class="mono" x="14" y="156">store.4 $0, v0</text>
+<text class="mono" x="14" y="175">store.4 $1, v1</text>
+<text class="mono" x="14" y="194">v2 = load.4u $0</text>
+<text class="mono" x="14" y="213">v3 = load.4u $1</text>
+<text class="mono" x="14" y="232">v4 = icmp.slt v2, v3</text>
+<text class="mono" x="14" y="251">brif v4, b1, b2</text>
+<text class="mono" x="14" y="270">...</text>
+<text class="mono" x="14" y="289">store.4 $2, v7</text>
+<text class="mono" x="14" y="308">...</text>
+<text class="mono" x="14" y="327">v9 = load.4u $2</text>
+<path class="arrow hot" d="M262 200 L345 200"/>
+<path class="tip hot" d="M352 200 L343 204.5 L343 195.5 Z"/>
+<text class="mid small" x="307" y="190">promote</text>
+<text class="head" x="374" y="78">After promote: values</text>
+<text class="mono" x="374" y="106">v4 = icmp.slt v2, v3</text>
+<text class="mono" x="374" y="125">brif v4, b1, b2</text>
+<rect class="plain" x="374" y="150" width="130" height="44" rx="4"/>
+<text class="mid mono" x="439" y="176.5">v5 = sub v3, v2</text>
+<rect class="plain" x="560" y="150" width="130" height="44" rx="4"/>
+<text class="mid mono" x="625" y="176.5">b2</text>
+<rect class="good" x="454" y="250" width="150" height="44" rx="4"/>
+<text class="mid mono" x="529" y="276.5">b3(r)</text>
+<path class="arrow" d="M439 196 L494.7 243.5"/>
+<path class="tip" d="M500 248 L490.2 245.6 L496.1 238.7 Z"/>
+<text class="mono end" x="446" y="232">v5</text>
+<path class="arrow" d="M625 196 L565.5 243.6"/>
+<path class="tip" d="M560 248 L564.2 238.9 L569.8 245.9 Z"/>
+<text class="mono" x="606" y="232">v2</text>
+<text class="soft small" x="374" y="326">r is a parameter of the block where the two</text>
+<text class="soft small" x="374" y="341">ways meet. Memory is no longer involved.</text>
+<text class="soft" x="14" y="372">A variable whose address goes somewhere else keeps its slot.</text>
+</svg>

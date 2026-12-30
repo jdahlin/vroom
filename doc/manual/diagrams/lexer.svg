@@ -1,0 +1,92 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="vd-lexer-t vd-lexer-d">
+<title id="vd-lexer-t">What the lexer does</title>
+<desc id="vd-lexer-d">A line of characters is cut into tokens. Each has a kind and a place in the file, and spaces and comments disappear.</desc>
+<text class="head" x="14" y="22">Characters, and the tokens they become</text>
+<rect class="code" x="14" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="26" y="52.5">r</text>
+<rect class="code" x="38" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="50" y="52.5">e</text>
+<rect class="code" x="62" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="74" y="52.5">t</text>
+<rect class="code" x="86" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="98" y="52.5">u</text>
+<rect class="code" x="110" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="122" y="52.5">r</text>
+<rect class="code" x="134" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="146" y="52.5">n</text>
+<rect class="empty" x="158" y="32" width="24" height="32" rx="0"/>
+<rect class="good" x="182" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="194" y="52.5">w</text>
+<rect class="empty" x="206" y="32" width="24" height="32" rx="0"/>
+<rect class="plain" x="230" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="242" y="52.5">+</text>
+<rect class="empty" x="254" y="32" width="24" height="32" rx="0"/>
+<rect class="new" x="278" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="290" y="52.5">2</text>
+<rect class="empty" x="302" y="32" width="24" height="32" rx="0"/>
+<rect class="plain" x="326" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="338" y="52.5">*</text>
+<rect class="empty" x="350" y="32" width="24" height="32" rx="0"/>
+<rect class="good" x="374" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="386" y="52.5">h</text>
+<rect class="plain" x="398" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="410" y="52.5">;</text>
+<rect class="empty" x="422" y="32" width="24" height="32" rx="0"/>
+<rect class="empty" x="446" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="458" y="52.5">/</text>
+<rect class="empty" x="470" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="482" y="52.5">/</text>
+<rect class="empty" x="494" y="32" width="24" height="32" rx="0"/>
+<rect class="empty" x="518" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="530" y="52.5">s</text>
+<rect class="empty" x="542" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="554" y="52.5">u</text>
+<rect class="empty" x="566" y="32" width="24" height="32" rx="0"/>
+<text class="mid mono" x="578" y="52.5">m</text>
+<rect class="code" x="14" y="132" width="86" height="46" rx="4"/>
+<text class="mid mono" x="57" y="152">return</text>
+<text class="mid soft small" x="57" y="168">keyword</text>
+<path class="arrow" d="M86 66 L86 80 L57 112 L57 123"/>
+<path class="tip" d="M57 130 L52.5 121 L61.5 121 Z"/>
+<text class="mid mono soft" x="57" y="196">1:1</text>
+<rect class="good" x="114" y="132" width="86" height="46" rx="4"/>
+<text class="mid mono" x="157" y="152">w</text>
+<text class="mid soft small" x="157" y="168">name</text>
+<path class="arrow" d="M194 66 L194 80 L157 112 L157 123"/>
+<path class="tip" d="M157 130 L152.5 121 L161.5 121 Z"/>
+<text class="mid mono soft" x="157" y="196">1:8</text>
+<rect class="plain" x="214" y="132" width="86" height="46" rx="4"/>
+<text class="mid mono" x="257" y="152">+</text>
+<text class="mid soft small" x="257" y="168">plus</text>
+<path class="arrow" d="M242 66 L242 80 L257 112 L257 123"/>
+<path class="tip" d="M257 130 L252.5 121 L261.5 121 Z"/>
+<text class="mid mono soft" x="257" y="196">1:10</text>
+<rect class="new" x="314" y="132" width="86" height="46" rx="4"/>
+<text class="mid mono" x="357" y="152">2</text>
+<text class="mid soft small" x="357" y="168">number</text>
+<path class="arrow" d="M290 66 L290 80 L357 112 L357 123"/>
+<path class="tip" d="M357 130 L352.5 121 L361.5 121 Z"/>
+<text class="mid mono soft" x="357" y="196">1:12</text>
+<rect class="plain" x="414" y="132" width="86" height="46" rx="4"/>
+<text class="mid mono" x="457" y="152">*</text>
+<text class="mid soft small" x="457" y="168">star</text>
+<path class="arrow" d="M338 66 L338 80 L457 112 L457 123"/>
+<path class="tip" d="M457 130 L452.5 121 L461.5 121 Z"/>
+<text class="mid mono soft" x="457" y="196">1:14</text>
+<rect class="good" x="514" y="132" width="86" height="46" rx="4"/>
+<text class="mid mono" x="557" y="152">h</text>
+<text class="mid soft small" x="557" y="168">name</text>
+<path class="arrow" d="M386 66 L386 80 L557 112 L557 123"/>
+<path class="tip" d="M557 130 L552.5 121 L561.5 121 Z"/>
+<text class="mid mono soft" x="557" y="196">1:16</text>
+<rect class="plain" x="614" y="132" width="86" height="46" rx="4"/>
+<text class="mid mono" x="657" y="152">;</text>
+<text class="mid soft small" x="657" y="168">semicolon</text>
+<path class="arrow" d="M410 66 L410 80 L657 112 L657 123"/>
+<path class="tip" d="M657 130 L652.5 121 L661.5 121 Z"/>
+<text class="mid mono soft" x="657" y="196">1:17</text>
+<text class="mid small soft" x="506" y="82">skipped</text>
+<text class="soft" x="14" y="230">The numbers are the line and the column. Every message the compiler prints gets its place</text>
+<text class="soft" x="14" y="247">from here.</text>
+<text class="soft" x="14" y="278">The lexer takes the longest token that fits: a+++b is a ++ + b.</text>
+</svg>

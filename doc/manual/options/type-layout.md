@@ -20,6 +20,12 @@ int main() {
 | `-fpack-struct` | 4 4 5 | no space between members |
 | `-fpack-struct=2` | 4 4 6 | members start at even addresses at most |
 
+The compiler leaves space between members so that each one starts at an address the processor reads quickly. Packing takes that space away, as here with one more member:
+
+<figure class="vd-figure">
+--8<-- "doc/manual/diagrams/structure-layout.svg"
+</figure>
+
 For one type in your own code, use `enum Color : char` or `__attribute__((packed))` instead. Those change only what you name.
 
 Two more options work in C but not in C++ yet. `-fshort-wchar` makes `wchar_t` 16 bits wide. In C++, the macros change with it but the type stays at 32 bits, so avoid it there. The other, `-mms-bitfields`, lays bit-fields out as Microsoft's compiler does.

@@ -40,3 +40,12 @@ Every page follows [STYLE-docs.md](STYLE-docs.md). Take the facts from the sourc
 10. **Implementation-defined behaviour and ABI**: the choices per target. `[impl.NAME]` marks them in the C++ front end.
 11. **Environment variables** that a user may set. The `VCC_*` ones for developers stay out.
 12. **Optimization for users**: what each level does and which options to use, without file names; today's text moves to "Working on vroom".
+
+## Diagrams not placed yet
+
+`manual/diagrams/` has drawings for pages that are still to be written. Check each against the source when you use it.
+
+- Step 4: `architecture`, `compared-with-clang`, `stages`, `lexer`, `parser`.
+- Step 5: `vir-function`, `vir-instruction`, `vir-control-flow`, `vir-memory`, `vir-lowering`.
+- Step 10, where the ABI can have pages of its own: `normal-call`, `argument-passing`, `argument-passing-targets`, `return-values`, `stack-frame`, `virtual-call`, `multiple-inheritance`, `name-mangling`, `exceptions`.
+- Step 12: `optimization-passes`, `if-conversion`.

@@ -9,7 +9,7 @@ repo_name = "jdahlin/vroom"
 edit_uri = "edit/main/doc/"
 docs_dir = "doc"
 site_dir = "build/site"
-extra_css = ["manual/assets/vroom.css"]
+extra_css = ["manual/assets/vroom.css", "manual/assets/diagrams.css"]
 
 # Of doc/, only what is listed here is published; a new page gets a line here
 # and in nav.

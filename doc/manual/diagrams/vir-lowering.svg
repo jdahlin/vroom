@@ -1,0 +1,43 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="vd-vir-lowering-t vd-vir-lowering-d">
+<title id="vd-vir-lowering-t">From VIR to machine code</title>
+<desc id="vd-vir-lowering-d">Three instructions of VIR, the registers chosen for them, and the x86-64 instructions they become.</desc>
+<text class="head" x="14" y="24">VIR</text>
+<text class="soft small" x="14" y="42">any processor</text>
+<text class="head" x="290" y="24">Registers</text>
+<text class="soft small" x="290" y="42">chosen for each value</text>
+<text class="head" x="500" y="24">x86-64</text>
+<text class="soft small" x="500" y="42">what runs</text>
+<rect class="code" x="14" y="56" width="220" height="50" rx="4"/>
+<text class="mid mono" x="124" y="85.5">v4 = sub v3, v2</text>
+<rect class="good" x="290" y="56" width="160" height="50" rx="4"/>
+<text class="mid" x="370" y="85.5">v4 in eax</text>
+<rect class="new" x="500" y="56" width="206" height="50" rx="4"/>
+<text class="mono" x="512" y="77">movq  %rsi, %rax</text>
+<text class="mono" x="512" y="94">subl  %edi, %eax</text>
+<path class="arrow" d="M236 81 L281 81"/>
+<path class="tip" d="M288 81 L279 85.5 L279 76.5 Z"/>
+<path class="arrow" d="M452 81 L491 81"/>
+<path class="tip" d="M498 81 L489 85.5 L489 76.5 Z"/>
+<rect class="code" x="14" y="118" width="220" height="50" rx="4"/>
+<text class="mid mono" x="124" y="147.5">v5 = icmp.slt v2, v3</text>
+<rect class="good" x="290" y="118" width="160" height="50" rx="4"/>
+<text class="mid" x="370" y="147.5">v5 in the flags</text>
+<rect class="new" x="500" y="118" width="206" height="50" rx="4"/>
+<text class="mono" x="512" y="148">cmpl  %esi, %edi</text>
+<path class="arrow" d="M236 143 L281 143"/>
+<path class="tip" d="M288 143 L279 147.5 L279 138.5 Z"/>
+<path class="arrow" d="M452 143 L491 143"/>
+<path class="tip" d="M498 143 L489 147.5 L489 138.5 Z"/>
+<rect class="code" x="14" y="180" width="220" height="50" rx="4"/>
+<text class="mid mono" x="124" y="209.5">v6 = select v5, v4, v2</text>
+<rect class="good" x="290" y="180" width="160" height="50" rx="4"/>
+<text class="mid" x="370" y="209.5">v6 in eax</text>
+<rect class="new" x="500" y="180" width="206" height="50" rx="4"/>
+<text class="mono" x="512" y="210">cmovgel %edi, %eax</text>
+<path class="arrow" d="M236 205 L281 205"/>
+<path class="tip" d="M288 205 L279 209.5 L279 200.5 Z"/>
+<path class="arrow" d="M452 205 L491 205"/>
+<path class="tip" d="M498 205 L489 209.5 L489 200.5 Z"/>
+<text class="soft small" x="14" y="262">The arguments arrive in edi (v2) and esi (v3), and the result has to be in eax. By giving v4 and v6</text>
+<text class="soft small" x="14" y="278">the same register, the compiler saves a move.</text>
+</svg>

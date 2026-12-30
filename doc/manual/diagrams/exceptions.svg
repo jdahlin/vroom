@@ -1,0 +1,61 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" role="img" aria-labelledby="vd-exceptions-t vd-exceptions-d">
+<title id="vd-exceptions-t">From throw to catch</title>
+<desc id="vd-exceptions-d">The unwinder walks up the stack twice: first to find a handler, then to run destructors on the way to it.</desc>
+<text class="mono" x="14" y="24">int run() {</text>
+<text class="mono" x="14" y="40">  try {</text>
+<text class="mono" x="14" y="56">    Guard g;</text>
+<text class="mono" x="14" y="72">    risky();</text>
+<text class="mono" x="14" y="88">    return 0;</text>
+<text class="mono" x="14" y="104">  } catch (int e) {</text>
+<text class="mono" x="14" y="120">    return e;</text>
+<text class="mono" x="14" y="136">  }</text>
+<text class="mono" x="14" y="152">}</text>
+<text class="head" x="210" y="24">Call stack</text>
+<rect class="plain" x="210" y="36" width="120" height="40" rx="4"/>
+<text class="mid mono" x="270" y="60.5">main</text>
+<rect class="good" x="210" y="76" width="120" height="40" rx="4"/>
+<text class="mid mono" x="270" y="100.5">run</text>
+<rect class="bad" x="210" y="116" width="120" height="40" rx="4"/>
+<text class="mid mono" x="270" y="140.5">risky</text>
+<text class="mid mono" x="270" y="176">throw 5</text>
+<text class="head" x="400" y="24">Table for run</text>
+<rect class="plain" x="400" y="36" width="300" height="28" rx="4"/>
+<text class="mid" x="550" y="54.5">call to risky: go to the landing pad</text>
+<rect class="plain" x="400" y="64" width="300" height="28" rx="4"/>
+<text class="mid" x="550" y="82.5">handles: int</text>
+<rect class="plain" x="400" y="92" width="300" height="28" rx="4"/>
+<text class="mid" x="550" y="110.5">other calls: nothing here</text>
+<path class="arrow" d="M332 96 L391.5 72.57"/>
+<path class="tip" d="M398 70 L391.3 77.49 L388 69.11 Z"/>
+<text class="head" x="14" y="206">First pass: search</text>
+<text class="head" x="374" y="206">Second pass: unwind</text>
+<rect class="bad" x="14" y="218" width="330" height="42" rx="4"/>
+<text class="mid" x="179" y="236">__cxa_throw asks the unwinder for a handler</text>
+<text class="mid soft small" x="179" y="252">nothing on the stack has changed yet</text>
+<rect class="plain" x="14" y="272" width="330" height="42" rx="4"/>
+<text class="mid" x="179" y="290">look up each caller in its function's table</text>
+<text class="mid soft small" x="179" y="306">risky has no handler, so go on to run</text>
+<rect class="good" x="14" y="326" width="330" height="42" rx="4"/>
+<text class="mid" x="179" y="344">run has a catch that takes an int</text>
+<text class="mid soft small" x="179" y="360">no match anywhere: std::terminate</text>
+<rect class="plain" x="374" y="218" width="330" height="42" rx="4"/>
+<text class="mid" x="539" y="236">remove the frame of risky</text>
+<text class="mid soft small" x="539" y="252">restore the registers that run had</text>
+<rect class="new" x="374" y="272" width="330" height="42" rx="4"/>
+<text class="mid" x="539" y="290">jump to the landing pad in run</text>
+<text class="mid soft small" x="539" y="306">it calls ~Guard</text>
+<rect class="good" x="374" y="326" width="330" height="42" rx="4"/>
+<text class="mid" x="539" y="344">run the catch block</text>
+<text class="mid soft small" x="539" y="360">return e continues as usual</text>
+<path class="arrow" d="M179 261 L179 264"/>
+<path class="tip" d="M179 271 L174.5 262 L183.5 262 Z"/>
+<path class="arrow" d="M539 261 L539 264"/>
+<path class="tip" d="M539 271 L534.5 262 L543.5 262 Z"/>
+<path class="arrow" d="M179 315 L179 318"/>
+<path class="tip" d="M179 325 L174.5 316 L183.5 316 Z"/>
+<path class="arrow" d="M539 315 L539 318"/>
+<path class="tip" d="M539 325 L534.5 316 L543.5 316 Z"/>
+<path class="arrow" d="M346 347 L359 347 L359 239 L365 239"/>
+<path class="tip" d="M372 239 L363 243.5 L363 234.5 Z"/>
+<text class="soft small" x="14" y="390">A call that throws nothing never looks at the tables.</text>
+</svg>

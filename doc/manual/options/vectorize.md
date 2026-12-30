@@ -11,6 +11,12 @@ int sum(const int *v, int n) {
 }
 ```
 
+With the array in `v`, it works like this:
+
+<figure class="vd-figure">
+--8<-- "doc/manual/diagrams/vectorize.svg"
+</figure>
+
 `-fno-vectorize` turns it off. That's useful to find out whether vectorizing causes a problem, or to get smaller code. `-fno-slp-vectorize` turns off the same thing for code outside loops, such as four additions in a row.
 
 ## Use wider instructions

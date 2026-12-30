@@ -1,0 +1,59 @@
+<svg class="vd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 330" role="img" aria-labelledby="vd-normal-call-t vd-normal-call-d">
+<title id="vd-normal-call-t">A normal call, step by step</title>
+<desc id="vd-normal-call-d">Five pictures of the stack. The call pushes a return address, the called function adds its frame, and each return removes what was added.</desc>
+<text class="mono" x="14" y="22">int normal(int x) { return g(x) + 1; }</text>
+<text class="head" x="14" y="56">1  normal runs</text>
+<text class="soft small" x="14" y="74">room for itself</text>
+<rect class="plain" x="14" y="86" width="124" height="30" rx="4"/>
+<text class="mid" x="76" y="105.5">caller's frame</text>
+<rect class="code" x="14" y="116" width="124" height="30" rx="4"/>
+<text class="mid" x="76" y="135.5">return to caller</text>
+<rect class="plain" x="14" y="146" width="124" height="30" rx="4"/>
+<text class="mid" x="76" y="165.5">normal's frame</text>
+<path class="arrow" d="M140 101 L146 101"/>
+<path class="tip" d="M153 101 L144 105.5 L144 96.5 Z"/>
+<text class="head" x="155" y="56">2  callq g</text>
+<text class="soft small" x="155" y="74">pushes an address</text>
+<rect class="plain" x="155" y="86" width="124" height="30" rx="4"/>
+<text class="mid" x="217" y="105.5">caller's frame</text>
+<rect class="code" x="155" y="116" width="124" height="30" rx="4"/>
+<text class="mid" x="217" y="135.5">return to caller</text>
+<rect class="plain" x="155" y="146" width="124" height="30" rx="4"/>
+<text class="mid" x="217" y="165.5">normal's frame</text>
+<rect class="new" x="155" y="176" width="124" height="30" rx="4"/>
+<text class="mid" x="217" y="195.5">return to normal</text>
+<path class="arrow" d="M281 101 L287 101"/>
+<path class="tip" d="M294 101 L285 105.5 L285 96.5 Z"/>
+<text class="head" x="296" y="56">3  g runs</text>
+<text class="soft small" x="296" y="74">makes its own room</text>
+<rect class="plain" x="296" y="86" width="124" height="30" rx="4"/>
+<text class="mid" x="358" y="105.5">caller's frame</text>
+<rect class="code" x="296" y="116" width="124" height="30" rx="4"/>
+<text class="mid" x="358" y="135.5">return to caller</text>
+<rect class="plain" x="296" y="146" width="124" height="30" rx="4"/>
+<text class="mid" x="358" y="165.5">normal's frame</text>
+<rect class="code" x="296" y="176" width="124" height="30" rx="4"/>
+<text class="mid" x="358" y="195.5">return to normal</text>
+<rect class="new" x="296" y="206" width="124" height="30" rx="4"/>
+<text class="mid" x="358" y="225.5">g's frame</text>
+<path class="arrow" d="M422 101 L428 101"/>
+<path class="tip" d="M435 101 L426 105.5 L426 96.5 Z"/>
+<text class="head" x="437" y="56">4  g returns</text>
+<text class="soft small" x="437" y="74">result in eax</text>
+<rect class="plain" x="437" y="86" width="124" height="30" rx="4"/>
+<text class="mid" x="499" y="105.5">caller's frame</text>
+<rect class="code" x="437" y="116" width="124" height="30" rx="4"/>
+<text class="mid" x="499" y="135.5">return to caller</text>
+<rect class="plain" x="437" y="146" width="124" height="30" rx="4"/>
+<text class="mid" x="499" y="165.5">normal's frame</text>
+<path class="arrow" d="M563 101 L569 101"/>
+<path class="tip" d="M576 101 L567 105.5 L567 96.5 Z"/>
+<text class="head" x="578" y="56">5  normal returns</text>
+<text class="soft small" x="578" y="74">after adding 1</text>
+<rect class="plain" x="578" y="86" width="124" height="30" rx="4"/>
+<text class="mid" x="640" y="105.5">caller's frame</text>
+<path class="arrow" d="M20 262 L20 299"/>
+<path class="tip" d="M20 306 L15.5 297 L24.5 297 Z"/>
+<text class="soft" x="32" y="282">The stack grows down, toward lower addresses.</text>
+<text class="soft" x="32" y="300">Everything pushed is taken off again in the opposite order.</text>
+</svg>
