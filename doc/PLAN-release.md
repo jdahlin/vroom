@@ -10,7 +10,7 @@ user, not the product.
 **Scope update (2026-12-08):** 1.0 covers C and C++; the C++ front end is the
 primary focus.  WebAssembly is removed.  Windows x64 is back (2026-12-17): vcc's
 own build with MSVC (`windows.yml`) and its self-hosting for x86_64-pc-windows-msvc (`msvc.yml`)
-run in premerge; the jobs for MinGW-w64 (`win64.yml`) are off.  There is no compile server (vccd is gone;
+run in postmerge; the jobs for MinGW-w64 (`win64.yml`) are off.  There is no compile server (vccd is gone;
 one may come back on `vbuild`), so G8 is dropped.  The gate criteria for C++, and G5's metric now that every level goes
 through VIR, are to be defined.
 
@@ -108,7 +108,7 @@ Windows and the sanitizer builds were not run for this table.
 | G1 | the C suites, `cxx-run`, `abi`, `eh`, `diag` and the VIR suites pass, with a few expected failures | the open issues labelled `bug`; no Csmith or YARPGen rig |
 | G2 | V8, all 2,079 C++ files by vcc, through `packages/` (2026-12-23) | the kernel (arm64 and x86-64 booted Debian in November 2026), SQLite and a self-build have no recorded result on this commit; no Debian selection |
 | G3 | the driver takes clang's command line | the flag table as a suite |
-| G4 | premerge covers x86-64 and arm64 Linux, a musl host, arm64 macOS (not required) and a build with MSVC on Windows | G1-G3 on every target |
+| G4 | postmerge covers x86-64 and arm64 Linux, a musl host, arm64 macOS (`macos.yml`) and a build with MSVC on Windows | G1-G3 on every target |
 | G5 | OPTIMIZATION.md: every level goes through VIR | the bound |
 | G6 | `vtest diag`: 823 pass | the suite of cases where vcc is better than clang |
 | G7 | nothing published | the measurements, against tcc and clang |

@@ -1,23 +1,15 @@
-# Premerge checks.  main is protected (branch protection: pull request
-# required, the jobs below required checks, enforced for admins, no force
-# pushes), so a change lands as a pull request: `gh pr merge N --merge`, or
-# `--auto` to merge when the checks are green.  The required checks are the
-# jobs' names (`gh pr checks N`, for example `x86 / asan`); a job added here
-# or renamed also changes that list (Settings, Branches, or
-# `gh api -X PATCH repos/OWNER/REPO/branches/main/protection/required_status_checks`).
-# `image` is required too: a job whose `needs` failed is skipped, and a
-# skipped check counts as passed.  The branch need not be up to date with
-# main.  Pushes to main run the jobs too (a merged PR), which is what fills
-# the caches (arm64.yml) every new PR starts from.
-#
-# One reusable workflow per target (arm64.yml, x86.yml, musl.yml, macos.yml, windows.yml, msvc.yml, windows-arm64.yml; win64.yml
-# is manual-only): a new target is its own file plus a line under jobs and
-# a required check.
+# What a pull request waits for: the checks that catch most of what breaks, in the time of the slowest build.
+# Everything else runs once the change has landed (postmerge.yml, macos.yml) and every night (nightly.yml).
+#   x86      vcc built by clang and by GCC, the generic tests, format-lint
+#            and, for a change to code generation, the x86 tests and the pass equivalence
+#   arm64    the arm64 tests, without the longest
+#   windows  the tree compiled by cl; no tests
+# main is protected (pull request required, enforced for admins, no force pushes) and has one required check,
+# `gate`: it fails unless every job here passed or did not apply, so a job added or renamed below needs no
+# change of the settings.  The branch need not be up to date with main.  Land with `gh pr merge N --merge`, or
+# `--auto` to merge when `gate` is green.
 name: premerge
 on:
-  push:
-    # main: a PR's caches are only visible to that PR; main's to every PR
-    branches: [main]
   pull_request:
   workflow_dispatch:
 concurrency:
@@ -32,6 +24,24 @@ jobs:
       contents: read
       packages: write
     uses: ./.github/workflows/ci-image.yml
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      codegen: ${{ steps.paths.outputs.codegen }}
+    steps:
+      # (a pull request's checkout is its merge into the base: the first parent is the base)
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: paths
+        run: |
+          codegen=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/files"
+            grep -qE '^src/(include/)?(vir|arch|codegen)/' "$RUNNER_TEMP/files" || codegen=false
+          fi
+          echo "codegen=$codegen" | tee -a "$GITHUB_OUTPUT"
   arm64:
     needs: image
     permissions:
@@ -40,35 +50,28 @@ jobs:
     uses: ./.github/workflows/arm64.yml
     with:
       image: ${{ needs.image.outputs.tag }}
-  # x86-64 runners: asan, tsan and the x86-host steps
   x86:
-    needs: image
+    needs: [image, changes]
     permissions:
       contents: read
       packages: read
     uses: ./.github/workflows/x86.yml
     with:
       image: ${{ needs.image.outputs.tag }}
-  # musl libc as vcc's host (Alpine, .github/ci/alpine.Dockerfile)
-  musl:
-    uses: ./.github/workflows/musl.yml
-  # macOS/arm64, no container (.github/ci/setup-macos.sh installs Homebrew llvm)
-  macos:
-    uses: ./.github/workflows/macos.yml
-  # Windows x64 as vcc's host: cl builds and tests it, the same three commands as the other hosts
+      codegen: ${{ needs.changes.outputs.codegen == 'true' }}
   windows:
     uses: ./.github/workflows/windows.yml
-  # x86_64-pc-windows-msvc: cross-compiled on Linux, linked and run on a Windows runner (doc/PLAN-msvc.md)
-  msvc:
-    needs: image
-    permissions:
-      contents: read
-      packages: read
-    uses: ./.github/workflows/msvc.yml
     with:
-      image: ${{ needs.image.outputs.tag }}
-  # aarch64-pc-windows-msvc: msvc's cross-compiled programs, run on arm64 Windows by windows' vtest
-  windows-arm64:
-    needs: [msvc, windows]
-    uses: ./.github/workflows/windows-arm64.yml
-  # win64.yml (Windows x64 under Wine) is manual-only since 2026-12-02
+      full: false
+  gate:
+    needs: [image, changes, arm64, x86, windows]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # (a skipped job is one whose `needs` failed: none of these is skipped otherwise)
+      - run: |
+          echo "$RESULTS"
+          [ "$(echo "$RESULTS" | jq '[.[] | select(.result != "success")] | length')" = 0 ]
+        env:
+          RESULTS: ${{ toJSON(needs) }}

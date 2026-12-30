@@ -156,7 +156,7 @@ all 3396 selectable ones, compiled on Linux at the job's flags and linked by lld
 does not have (`csqrtl`).  A new program shifts the selection, so run them all after changing one:
 `vtest --msvc-run emit TGZ -n 1000000`.
 
-Its jobs run in `premerge.yml`, the same scripts as the local VM flow:
+Its jobs run in `postmerge.yml` and `nightly.yml`, the same scripts as the local VM flow:
 
 1. `headers` (windows-2025): `src/scripts/msvc-export-headers.ps1 -Out` copies the first five of vcvars' INCLUDE directories
    (MSVC, its VS include, UCRT, um, shared) into a one-day artifact (never committed: not redistributable).  The job
