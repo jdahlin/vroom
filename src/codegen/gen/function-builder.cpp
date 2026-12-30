@@ -937,8 +937,13 @@ Value FunctionBuilder::load(const Place &p)
         t == vir::Type::I32) {
         if (scalar_is_signed(p.scalar))
             flags |= vir::VirInsnFlagMs;
+        /* ([basic.fundamental]/10: a bool is false or true) */
+        vir::LoadFacts facts;
+        if (p.scalar == Scalar::Bool && !p.is_volatile)
+            facts.bits = 1;
         Value wide = emit<vir::Op::Load>(vir::Type::I64, flags, p.address,
-                                         static_cast<uint32_t>(p.tag), 0);
+                                         static_cast<uint32_t>(p.tag),
+                                         vir::load_operand(facts));
         return emit<vir::Op::Trunc>(0, wide);
     }
     return emit<vir::Op::Load>(t, flags, p.address,

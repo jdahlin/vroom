@@ -341,7 +341,7 @@ Analysed<Type> ExpressionRules::conditional_prvalues(Location at,
             x, CvQualifiers{.const_ = a.const_ || b.const_,
                             .volatile_ = a.volatile_ || b.volatile_});
         for (Expression *operand : {&if_true, &if_false}) {
-            if (operand->is_prvalue())
+            if (operand->is_prvalue() && context.elides_copies())
                 continue;
             auto copy = initialization.copy_initialize(common, *operand);
             if (!copy)

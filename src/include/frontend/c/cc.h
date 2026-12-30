@@ -716,6 +716,8 @@ struct ParseOptions {
     int trap_array_bounds; /* -fsanitize=array-bounds -fsanitize-trap=array-bounds */
     frontend::VectorConversions
         vector_conversions; /* -flax-vector-conversions= */
+    int short_enums; /* -fshort-enums: as if every enumeration were packed */
+    int packing; /* -fpack-struct=N: #pragma pack's value where there is none */
     int short_wchar; /* -fshort-wchar (always on for Windows: wchar_t is unsigned short) */
     int ms_bitfields; /* -mms-bitfields (the default for Windows): records without gcc_struct get the MS layout */
     int std;          /* -std=: 89, 99, 11, 17, 23 (0: gnu17) */
@@ -766,6 +768,7 @@ struct Options : cc::ParseOptions {
     int pointers_wrap; /* -fwrapv-pointer, -fwrapv: so does an address */
     /* a loop whose condition is not constant may be taken to end (C11, C++; -f[no-]finite-loops) */
     int finite_loops;
+    uint32_t function_alignment; /* -falign-functions=N; 0: the target's */
     int sections; /* 1 -ffunction-sections, 2 -fdata-sections (ELF) */
     int debug;    /* -g: DWARF line tables (ELF, COFF) */
     int dbg_version; /* -gdwarf-N: 2..5; 0 the target's default (Windows 4, else 5) */

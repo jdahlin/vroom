@@ -124,9 +124,9 @@ void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
         const struct CodegenEhSite *t = &e->eh_sites[k];
         bool in_pad = t->node == UINT32_MAX;
         uint32_t pad = 0;
-        CodegenEhChain chain{};
+        CodegenEhChain &chain = e->eh_lsda.chain;
 
-        memset(&chain, 0, sizeof chain);
+        chain.clear();
         if (!seen[t->cs_start] || !t->cs_end || !seen[t->cs_end])
             continue;
         if (in_pad && term)
@@ -143,12 +143,12 @@ void a64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)
             continue;
         }
         if (in_pad) {
-            chain.types[chain.count++] = 0; /* (catch (...)) */
+            chain.types.push_back(0); /* (catch (...)) */
             chain.closed = true;
         } else
             for (uint32_t m = t->node; m; m = e->eh_nodes[m].parent)
                 codegen_eh_chain_node(&chain, c, e->eh_nodes[m].symbol);
-        cs_action[k] = codegen_eh_action_record(e, &e->eh_lsda, &chain);
+        cs_action[k] = codegen_eh_action_record(e, &e->eh_lsda);
     }
     bool darwin = target_is_darwin(c);
     if (darwin)

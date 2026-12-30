@@ -220,8 +220,11 @@ struct Known {
 class Texts
 {
   public:
-    Texts(const vroom::Diagnostics &from, bool with_tokens)
-        : diagnostics(from), lexes(with_tokens)
+    /* `root`: the directory that relative paths are shown from; empty: they
+       are shown as they are */
+    Texts(const vroom::Diagnostics &from, bool with_tokens,
+          std::string_view root)
+        : diagnostics(from), lexes(with_tokens), directory(root)
     {
         for (const vroom::DiagnosticSource &source : from.sources())
             text_add(source.path, source.text, source.is_lost);
@@ -333,6 +336,8 @@ class Texts
     static constexpr uint32_t first = 1; /* (0 is no location) */
     const vroom::Diagnostics &diagnostics;
     bool lexes;
+    std::string_view directory;
+    mutable vroom::Storage paths; /* those that `directory` was put before */
     uint32_t next = first;
     vroom::Kept<Text> kept;
     List<Text *> texts; /* of them, by number */
@@ -425,6 +430,12 @@ bool Texts::place(const void *context, uint32_t location, const char **name,
                                 bytes + offset, bytes + from.offset, '\n')));
     if (offset == from.offset && (nearest || from.source))
         *column = from.column;
+    if (!all.directory.empty() && !from.path.empty() && from.path[0] != '<' &&
+        !port::path_is_absolute(from.path.data())) {
+        while (from.path.starts_with("./"))
+            from.path.remove_prefix(2);
+        from.path = all.paths.text_join({all.directory, "/", from.path});
+    }
     *name = from.path.data();
     *name_length = static_cast<uint32_t>(from.path.size());
     return true;
@@ -586,6 +597,10 @@ void diagnostics_print(const vroom::Diagnostics &diagnostics,
         .diag_color = surface.color ? 1 : -1,
         .diag_noflag = !presentation.groups,
         .diag_nocaret = !presentation.source_lines,
+        .diag_nolocation = !presentation.locations,
+        .diag_nocolumn = !presentation.columns,
+        .diag_nolinenumbers = !presentation.line_numbers,
+        .diag_nofixits = !presentation.fixes_drawn,
         .diag_show_id = presentation.ids,
         .diag_format = format_of(presentation.format),
         .diag_style = style_of(presentation.style),
@@ -605,9 +620,11 @@ void diagnostics_print(const vroom::Diagnostics &diagnostics,
     common::region_init(&memory, place, records_most,
                         "too many diagnostics to print");
     /* (a SARIF region ends where its token does) */
-    Texts texts(diagnostics, surface.color || !is_text ||
-                                 !presentation.sarif_path.empty() ||
-                                 !presentation.html_path.empty());
+    Texts texts(diagnostics,
+                surface.color || !is_text || !presentation.sarif_path.empty() ||
+                    !presentation.html_path.empty(),
+                presentation.whole_paths ? origin.directory
+                                         : std::string_view());
     diag::Engine engine{};
     diag::engine_open(&engine, &options, &Texts::map, &texts, &memory);
     Printer printer = {.text = text, .surface = surface};

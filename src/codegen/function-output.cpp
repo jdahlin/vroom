@@ -374,6 +374,8 @@ void codegen_symbol_header_append(CodegenContext *e, common::Buffer *b,
         align = y.align;
         if (!target_is_x64(c))
             align = std::max(align, uint32_t{4});
+    } else if (fn) {
+        align = std::max(align, c->o->function_alignment);
     }
     size_t h = codegen_item_open(e, CodegenItemText);
     bool grouped = !target_is_darwin(c) && symbol_is_grouped(c, s, y);

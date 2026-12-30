@@ -116,6 +116,7 @@ struct Opts : diag::Options {
     int ndd_order{};
     int comments{}; /* -C: comments in the -E text (not in directives or macro arguments) */
     int listing_fd{-1}; /* takes -H's lines; -1: errfd does */
+    int missing_taken{}; /* -MG: a header that is not there is a dependency, no error */
     int show_includes{}; /* -H: each file entered, dots for its depth, to errfd */
     int show_skipped_includes{}; /* ... and the files a guard or #pragma once skips */
     int deps{}; /* -M/-MD: files skipped by guard or #pragma once are dependencies too */

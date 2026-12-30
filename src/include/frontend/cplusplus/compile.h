@@ -38,6 +38,12 @@ struct FrontEndOptions {
     bool matrix_types = false;
     bool address_field_padding = false; /* -fsanitize-address-field-padding */
     bool new_checked = false;           /* -fcheck-new */
+    bool access_checked = true;         /* -fno-access-control: not */
+    bool copies_elided = true;          /* -fno-elide-constructors: not */
+    bool statics_thread_safe = true;    /* -fno-threadsafe-statics: not */
+    bool exit_destructors_by_library = true; /* -fno-use-cxa-atexit: not */
+    bool short_enumerations = false;         /* -fshort-enums */
+    uint8_t packing = 0;                     /* -fpack-struct=N */
     frontend::VectorConversions vector_conversions =
         frontend::VectorConversions::All;
     common::VspanRange<const ModuleSource> modules; /* in order */

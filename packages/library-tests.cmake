@@ -15,8 +15,10 @@ function(library_tests)
     OPTIONS -DFETCHCONTENT_FULLY_DISCONNECTED=OFF -DBUILD_TESTING=ON ${arg_OPTIONS}
     MAYBE_UNUSED_VARIABLES FETCHCONTENT_FULLY_DISCONNECTED BUILD_TESTING)
   vcpkg_cmake_build()
+  # (the ctest of the CMake that configured, not PATH's: what it wrote may need its version)
+  get_filename_component(cmake_directory "${CMAKE_COMMAND}" DIRECTORY)
   vcpkg_execute_required_process(
-    COMMAND ${CMAKE_COMMAND} -E env ctest -j${VCPKG_CONCURRENCY} --no-tests=error --output-on-failure
+    COMMAND "${cmake_directory}/ctest" -j${VCPKG_CONCURRENCY} --no-tests=error --output-on-failure
     WORKING_DIRECTORY "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-rel"
     LOGNAME "ctest-${TARGET_TRIPLET}")
   file(WRITE "${CURRENT_PACKAGES_DIR}/share/${PORT}/tested" "tests of ${arg_REPO} ${arg_REF} passed with ${TARGET_TRIPLET}\n")

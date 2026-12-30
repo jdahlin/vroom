@@ -501,6 +501,10 @@ void virbuild_load(CodegenContext *e, int rd, const CodegenLvalue *l, int size,
             (e->volatile_untag_depth ? vir::VirInsnFlagVol : 0),
         a, 0, 0); /* (which slot: for the dead-store pass) */
     context->f.insns[v].b = e->access_alias_class;
+    if (e->access_is_boolean && size == 1 && !sgn && !f &&
+        !e->volatile_untag_depth &&
+        !(context->f.insns[v].flags & vir::VirInsnFlagVol))
+        context->f.insns[v].c = vir::load_operand({.bits = 1});
     virbuild_register_write(e, rd, v);
 }
 

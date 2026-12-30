@@ -56,21 +56,21 @@ static uint32_t x64_eh_call_site_action(CodegenContext *e, uint32_t node)
 {
     WalkState *state = e->walk_state;
     cc::Unit *c = e->compile_context;
-    CodegenEhChain k{};
+    CodegenEhChain &k = state->eh_lsda.chain;
 
-    memset(&k, 0, sizeof k);
     if (state->eh_vir)
         return state->eh_action[node];
+    k.clear();
     if (node == UINT32_MAX) { /* (the terminate pad: catch (...)) .
    Each call-site record is cs_start and cs_len (from the function's start), cs_lp (the
    landing pad, 0: none) and cs_action (1 + the action record's offset, 0: a cleanup only);
    the layout and names: codegen/eh-table.cpp */
-        k.types[k.count++] = 0;
+        k.types.push_back(0);
         k.closed = true;
     } else
         for (uint32_t m = node; m; m = state->cleanup_nodes[m - 1].parent)
             codegen_eh_chain_node(&k, c, state->cleanup_nodes[m - 1].symbol);
-    return codegen_eh_action_record(e, &state->eh_lsda, &k);
+    return codegen_eh_action_record(e, &state->eh_lsda);
 }
 
 void x64_lsda_append(CodegenContext *e, common::Buffer *b, uint32_t s)

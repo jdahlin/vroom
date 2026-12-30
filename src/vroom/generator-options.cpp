@@ -196,6 +196,8 @@ static void language_set(const CompileJob &job, const CompileTarget &target,
         options.short_wchar = *family->short_wchar;
         options.strict_flex_arrays = family->flexible_array_strictness;
         options.vector_conversions = family->vector_conversions;
+        options.short_enums = family->short_enumerations;
+        options.packing = family->packing;
     }
     const bool handles = has_exceptions && !ignores_exceptions;
     options.ignore_exceptions = ignores_exceptions;
@@ -288,6 +290,7 @@ cc::Options generator_options(const CompileJob &job,
     options.frame_size_limited = settings.frame_size_limit.has_value();
     options.frame_size_limit = settings.frame_size_limit.value_or(0);
     options.instrument = settings.functions_instrumented;
+    options.function_alignment = settings.function_alignment;
     options.sections =
         (settings.function_sections ? 1 : 0) | (settings.data_sections ? 2 : 0);
     options.pic = position_of(job, target);

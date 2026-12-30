@@ -26,7 +26,6 @@
 #include <algorithm>
 #include "common/keep-extremum.h"
 #include <bit>
-#include "block-worklist.h"
 #include "vir-internal.h"
 #include "vir/alias.h"
 #include "common/span.h"
@@ -45,6 +44,7 @@ struct SlotColourScratch {
     uint64_t *excluded, *exposed, *active, *reached;
     uint64_t *used; /* the slots an instruction accesses */
     uint32_t *succ_off, *succ, *order;
+    uint32_t *postorder; /* the blocks, each after its successors */
 };
 
 static bool slot_colour_or(uint64_t *dst, const uint64_t *src, uint32_t w)
@@ -145,10 +145,7 @@ SlotsPacked slots_pack(vir::Function *f, const uint8_t *apart,
     size_t words = 0;
 
     memset(alone, 1, n);
-    if (n < 2 || n > SLOT_COLOUR_MAX_SLOTS || !nb || !vir::cfg_build(f))
-        return packed;
-    vir::BlockWorklist work(nb);
-    if (!work.allocated())
+    if (n < 2 || n > SLOT_COLOUR_MAX_SLOTS || !nb)
         return packed;
     for (uint32_t b = 0; b < nb; b++) {
         uint32_t t = vir::block_terminator(f, b);
@@ -168,7 +165,7 @@ SlotsPacked slots_pack(vir::Function *f, const uint8_t *apart,
             w;
     memory = static_cast<uint64_t *>(calloc(words, sizeof(uint64_t)));
     lists = static_cast<uint32_t *>(
-        calloc(static_cast<size_t>(nb) + 1 + nsucc + n, sizeof(uint32_t)));
+        calloc(static_cast<size_t>(nb) * 4 + 1 + nsucc + n, sizeof(uint32_t)));
     if (!memory || !lists) {
         free(memory);
         free(lists);
@@ -190,6 +187,7 @@ SlotsPacked slots_pack(vir::Function *f, const uint8_t *apart,
     x.succ_off = lists;
     x.succ = x.succ_off + nb + 1;
     x.order = x.succ + nsucc;
+    x.postorder = x.order + n;
 
     /* successors */
     nsucc = 0;
@@ -208,6 +206,8 @@ SlotsPacked slots_pack(vir::Function *f, const uint8_t *apart,
         }
     }
     x.succ_off[nb] = nsucc;
+    vir::blocks_postorder(f, x.succ_off, x.succ, x.postorder, x.postorder + nb,
+                          x.postorder + 2 * static_cast<size_t>(nb));
 
     /* based on (6.3): slotaddr, then ptradd, select and block parameters to a fixed point */
     for (uint32_t i = 1; i < f->constant_count && i < ni; i++)
@@ -287,35 +287,37 @@ SlotsPacked slots_pack(vir::Function *f, const uint8_t *apart,
                            &x.access[static_cast<size_t>(i) * w], w);
         }
     }
-    work.add_all_forward();
-    while (!work.empty()) {
-        const uint32_t b = work.take();
+    do {
+        changed = false;
+        for (uint32_t j = nb; j-- > 0;) {
+            const uint32_t b = x.postorder[j];
+            for (uint32_t e = x.succ_off[b]; e < x.succ_off[b + 1]; e++) {
+                uint32_t s = x.succ[e];
 
-        for (uint32_t e = x.succ_off[b]; e < x.succ_off[b + 1]; e++) {
-            const uint32_t s = x.succ[e];
-
-            if (slot_colour_or(&x.reach_in[static_cast<size_t>(s) * w],
-                               &x.reach_out[static_cast<size_t>(b) * w], w) &&
-                slot_colour_or(&x.reach_out[static_cast<size_t>(s) * w],
-                               &x.reach_in[static_cast<size_t>(s) * w], w))
-                work.add(s);
+                if (slot_colour_or(&x.reach_in[static_cast<size_t>(s) * w],
+                                   &x.reach_out[static_cast<size_t>(b) * w],
+                                   w)) {
+                    changed = true;
+                    slot_colour_or(&x.reach_out[static_cast<size_t>(s) * w],
+                                   &x.reach_in[static_cast<size_t>(s) * w], w);
+                }
+            }
         }
-    }
-    work.add_all_backward();
-    while (!work.empty()) {
-        const uint32_t b = work.take();
-        const vir::Block &k = f->blocks[b];
+    } while (changed);
+    do {
+        changed = false;
+        for (const uint32_t b : common::vspan(x.postorder, nb))
+            for (uint32_t e = x.succ_off[b]; e < x.succ_off[b + 1]; e++) {
+                uint32_t s = x.succ[e];
 
-        for (uint32_t e = 0; e < k.predecessor_count; e++) {
-            const uint32_t p = f->extra[k.predecessor_first + e];
-
-            if (slot_colour_or(&x.live_out[static_cast<size_t>(p) * w],
-                               &x.live_in[static_cast<size_t>(b) * w], w) &&
-                slot_colour_or(&x.live_in[static_cast<size_t>(p) * w],
-                               &x.live_out[static_cast<size_t>(p) * w], w))
-                work.add(p);
-        }
-    }
+                if (slot_colour_or(&x.live_out[static_cast<size_t>(b) * w],
+                                   &x.live_in[static_cast<size_t>(s) * w], w)) {
+                    changed = true;
+                    slot_colour_or(&x.live_in[static_cast<size_t>(b) * w],
+                                   &x.live_out[static_cast<size_t>(b) * w], w);
+                }
+            }
+    } while (changed);
 
     /* interference: the live set at each block entry and at each access */
     for (uint32_t b = 0; b < nb; b++) {

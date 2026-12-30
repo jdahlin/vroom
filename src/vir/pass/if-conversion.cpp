@@ -260,6 +260,9 @@ struct Pass {
         if (!depth--)
             return false;
         switch (in->op) {
+        case vir::Op::Load:
+            /* (a bool in memory) */
+            return vir::load_facts(in->c).bits == 1;
         case vir::Op::Select:
             return value_is_boolean(in->b, depth) &&
                    value_is_boolean(in->c, depth);
@@ -346,7 +349,7 @@ struct Pass {
     }
 
     /* copy c of an arm's instruction now runs whichever way the branch goes: what would make it
-       undefined on the other way goes (nsw, nuw, exact, a load's zero bits; LLVM drops them when it speculates).
+       undefined on the other way goes (nsw, nuw, exact, what a load says of its value; LLVM drops them when it speculates).
        The pre-IR kept them. */
     void speculate(uint32_t c) const
     {

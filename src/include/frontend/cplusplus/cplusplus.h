@@ -108,6 +108,22 @@ struct ImplementationDefinedBehavior {
     /* [ext:gnu_check_new] -fcheck-new: a new-expression tests what every
        allocation function returns, also one that says it throws */
     bool new_checked = false;
+    /* [class.access]: -fno-access-control, every member is accessible */
+    bool access_checked = true;
+    /* [class.copy.elision]/1: -fno-elide-constructors, a returned variable is
+       copied or moved to the result */
+    bool copies_elided = true;
+    /* [stmt.dcl]/3: -fno-threadsafe-statics, no other thread initializes a
+       block's static variable */
+    bool statics_thread_safe = true;
+    /* [basic.start.term]: -fno-use-cxa-atexit, destructors are registered with
+       atexit */
+    bool exit_destructors_by_library = true;
+    /* [dcl.enum]/7: -fshort-enums, the underlying type is the smallest that
+       has the values */
+    bool short_enumerations = false;
+    /* -fpack-struct=N: what #pragma pack has where there is none; 0: none */
+    uint8_t packing = 0;
     /* [temp.inst]/16, [implimits]: -ftemplate-depth=N, how deep
        instantiations nest (clang's 1024) */
     uint32_t template_depth = 1024;
@@ -373,11 +389,24 @@ struct DiagnosticMessage {
     DiagnosticMessage &operator<<(const char *text);
 };
 
+/* a -W group named by an option, a pragma or a diagnostic */
+struct WarningGroup {
+    std::string_view name;
+    /* its row of diagnostic_groups; none: "everything", or no group of
+       clang's */
+    Optional<uint16_t> row;
+};
+
 /* how the command line maps diagnostics to severities (clang's -W, -pedantic) */
 struct DiagnosticOptions {
     bool pedantic = false, pedantic_errors = false, warnings_as_errors = false,
          no_warnings = false;
-    OwnedArray<diag::WarningChoice> group_settings; /* in order */
+    /* a diag::WarningChoice, its group looked up */
+    struct GroupSetting {
+        WarningGroup group;
+        diag::WarningState state;
+    };
+    OwnedArray<GroupSetting> group_settings; /* in order */
     /* the next of the command's choices */
     void add(const diag::WarningChoice &choice);
     DiagnosticSeverity severity(DiagnosticId id) const;
@@ -459,7 +488,7 @@ class DiagnosticConsumer
   private:
     DiagnosticMessage discarded;
     struct GroupMapping {
-        char group[64];
+        WarningGroup group;
         DiagnosticSeverity severity;
     };
     OwnedArray<GroupMapping> mappings;
