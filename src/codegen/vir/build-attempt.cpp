@@ -191,6 +191,8 @@ static constexpr uint32_t INLINE_SITE_FACTOR = 4;
 /* ... of a call in a cold block, where only size counts: about what the call takes (clang's
    inlinecold-threshold is a fifth of its other) */
 static constexpr uint32_t INLINE_COST_COLD_MAX = 9;
+/* ... and a caller up to this is one that may be inlined itself */
+static constexpr uint32_t INLINE_COST_CALLEE_MAX = 200;
 static constexpr uint32_t INLINE_COST_MEASURED_MAX = 1000;
 static constexpr uint32_t INLINE_CALLER_MAX = 40000;
 /* ... for always_inline calls */
@@ -275,10 +277,15 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
         if (site && site->hot)
             optimized_max = INLINE_COST_HOT_MAX;
     }
+    /* (a rare path stays out of a caller that may be inlined itself, which its only copy would make too large;
+       LLVM drops the bonus of a last call at every cold one) */
+    const bool cold = site && site->cold;
     if (e->unit->once && (e->unit->once[s] & 1) &&
-        y.storage == cc::AstStorageStatic && !y.attributes->used)
+        y.storage == cc::AstStorageStatic && !y.attributes->used &&
+        !(cold &&
+          c->prebuilt_functions->inline_cost(caller) <= INLINE_COST_CALLEE_MAX))
         max = INLINE_COST_ONCE_MAX;
-    else if (site && site->cold)
+    else if (cold)
         max = optimized_max = INLINE_COST_COLD_MAX;
     /* (while one is measured no other's measure is asked for, so that it does
        not depend on which was first) */
