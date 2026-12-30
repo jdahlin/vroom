@@ -127,6 +127,14 @@ enum CxxDialect : unsigned {
     CxxDialectNoRtti = 32,
 };
 
+/* C++'s char8_t: from C++20 on unless an option says */
+inline bool char8_type(const pp::Opts *o)
+{
+    if (o->cxx_dialect & (pp::CxxDialectChar8 | pp::CxxDialectNoChar8))
+        return (o->cxx_dialect & pp::CxxDialectChar8) != 0;
+    return o->cxx >= 20 && o->cxx < 98;
+}
+
 /* digit separators (1'000): C23 and C++14 on (98 is C++98) */
 inline bool digit_separators(const pp::Opts *o)
 {

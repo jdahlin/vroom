@@ -692,7 +692,14 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
                         "#line directive requires a positive integer argument");
         return;
     }
-    v = pp::number_parse(p, &n);
+    /* [cpp.line]/3: "The digit sequence is interpreted as a decimal
+       integer", whatever its first digit */
+    for (uint32_t i = 0; i < n.len; i++) {
+        if (n.s[i] >= '0' && n.s[i] <= '9')
+            v.v = v.v * 10 + static_cast<uint64_t>(n.s[i] - '0');
+        else if (n.s[i] != '\'')
+            v = pp::number_parse(p, &n), i = n.len;
+    }
     m = pp::line_mark_add(p, c->file_index, last->off + last->len);
     if (!m) {
         pp::context_pop_to(p, d);
