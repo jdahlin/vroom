@@ -25,6 +25,8 @@ struct Failed {
         : why(why), origin(origin)
     {
     }
+    /* (an AnalysedState keeps it in 31 bits) */
+    static constexpr uint32_t last_origin = UINT32_MAX >> 1;
     Failure why;
     uint32_t origin;
 };
@@ -45,16 +47,19 @@ template <class T> struct AnalysedState {
     Failed how{Failure::Diagnosed};
 };
 /* OPTIMIZATION: a handle's failure is in the handle, its kind the lowest bit
-   above the origin's: what nearly every rule on expressions returns is two
-   words, in registers */
+   and its origin the 31 above: what nearly every rule on expressions returns is
+   two words, in registers */
 template <HasOwnNone T> struct AnalysedState<T> {
     constexpr AnalysedState(const T &value) : result(value)
     {
     }
+    static_assert(static_cast<uint32_t>(Failure::Diagnosed) == 0 &&
+                  static_cast<uint32_t>(Failure::Unsupported) == 1);
     constexpr AnalysedState(Failed failed)
         : result(Optional<T>::none_with(failed.origin << 1 |
                                         static_cast<uint32_t>(failed.why)))
     {
+        VCHECK(failed.origin <= Failed::last_origin);
     }
     constexpr Failed failure() const
     {
@@ -213,6 +218,18 @@ class Failures
     bool any = false;
     Failed how{Failure::Diagnosed};
 };
+
+/* (a handle's failure comes back as it was put in, at both ends) */
+constexpr bool keeps_failure(Failure why, uint32_t origin)
+{
+    const Failed kept = Analysed<Type>(Failed(why, origin)).failure();
+    return kept.why == why && kept.origin == origin;
+}
+static_assert(HasOwnNone<Type> || HasOwnNone<Expression>);
+static_assert(keeps_failure(Failure::Diagnosed, 0) &&
+              keeps_failure(Failure::Unsupported, 0) &&
+              keeps_failure(Failure::Diagnosed, Failed::last_origin) &&
+              keeps_failure(Failure::Unsupported, Failed::last_origin));
 
 /* an earlier failure and a part analysed after it, merged */
 template <class T> Failed worse(Failed so_far, const Analysed<T> &next)

@@ -85,7 +85,8 @@ static void *vaddress_map_whole(size_t n)
     void *p = port::memory_map_lazy(n);
 #if defined(__linux__)
     constexpr size_t small = size_t{2} << 20;
-    if (p && n >= 32 * small)
+    constexpr size_t large_reservation = size_t{64} << 20;
+    if (p && n >= large_reservation)
         madvise(static_cast<char *>(p) + small, n - small, MADV_HUGEPAGE);
 #endif
     return p;

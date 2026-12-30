@@ -1036,30 +1036,6 @@ Analysed<Expression> ExpressionRules::undeclared_call(const WrittenCall &call,
     return undeclared(call.name, name);
 }
 
-/* [basic.lookup.argdep]/2: whether the entities associated with `type` are
-   those of `region` at most, a class of it without friends or base classes
-   among them: the lookup by arguments finds there what unqualified lookup
-   found */
-static bool associates_only(Type type, Scope region)
-{
-    for (;;) {
-        if (auto pointer = type.as_pointer())
-            type = pointer->pointee();
-        else if (auto array = type.as_array())
-            type = array->element();
-        else
-            break;
-    }
-    if (type.fundamental_type() != FundamentalType::None)
-        return true;
-    auto c = type.as_class();
-    if (!c || !(Declaration(*c).scope() == region) || !c->is_defined() ||
-        c->specialization() || c->is_closure() || c->first_friend())
-        return false;
-    BaseList bases = c->bases();
-    return bases.begin() == bases.end();
-}
-
 /* a parameter's or a return type that a call has nothing to complete,
    destroy or instantiate for */
 static bool is_plain_passed(Type type)
@@ -1102,7 +1078,8 @@ ExpressionRules::alone_called(const LookupResult &found,
         if (argument.kind() == ExpressionKind::BracedList ||
             argument.kind() == ExpressionKind::OverloadSet ||
             argument.is_type_dependent() ||
-            !associates_only(argument.type(), f->scope()))
+            !ArgumentDependentLookup::associates_only(argument.type(),
+                                                      f->scope()))
             return none_value;
     return f;
 }
@@ -1115,16 +1092,9 @@ Analysed<Expression> ExpressionRules::plain_call(const WrittenCall &call,
         return usable.failure();
     /* (one that waits for no instantiation: only its linkage is asked of) */
     LinkageRules(context).use(f, place);
-    ScratchFrame<Type> parameters(context.scratch);
-    for (Parameter parameter : f.parameters())
-        parameters.append(parameter.type);
-    ScratchFrame<ConversionSequence> unranked(context.scratch);
-    ScratchFrame<Expression> converted(context.scratch);
-    auto passed = pass_arguments(call.name, place, parameters, call.arguments,
-                                 call.items, unranked, 0, &converted, f);
-    if (!passed)
-        return passed.failure();
-    return new (context) CallExpression(place, f, converted);
+    const ScratchFrame<ConversionSequence> unranked(context.scratch);
+    return chosen_call(call.name, place, f, call.arguments, call.items,
+                       unranked);
 }
 
 /* [over.call.func]/3: a call of an unqualified name */
@@ -1897,37 +1867,49 @@ Analysed<Expression> ExpressionRules::resolved_call(
                 place, *best, *naming, resolution.chosen().introduction);
             !checked)
             return checked.failure();
+    return chosen_call(callee, place, *best, arguments, written,
+                       attempt.sequences);
+}
+
+/* the call of `f`, which overload resolution chose or would have: `sequences`,
+   its arguments' conversions, empty when they were not ranked */
+Analysed<Expression>
+ExpressionRules::chosen_call(SyntaxElement callee, Location place, Function f,
+                             const ScratchFrame<Expression> &arguments,
+                             const ScratchFrame<SyntaxElement> &written,
+                             const ScratchFrame<ConversionSequence> &sequences)
+{
     ScratchFrame<Type> parameters(context.scratch);
-    for (Parameter parameter : best->parameters())
+    for (Parameter parameter : f.parameters())
         parameters.append(parameter.type);
     ScratchFrame<Expression> converted(context.scratch);
     auto passed = pass_arguments(callee, place, parameters, arguments, written,
-                                 attempt.sequences, 0, &converted, *best);
+                                 sequences, 0, &converted, f);
     if (!passed)
         return passed.failure();
     if (converted.size() == 1)
-        if (auto same = library_identity(place, *best, converted[0])) {
+        if (auto same = library_identity(place, f, converted[0])) {
             context.library_identities.append(
-                {.made = same->index(), .function = best->index()});
+                {.made = same->index(), .function = f.index()});
             return *same;
         }
     /* (its definition is needed now that it is called) */
-    if (is_library_identity(context, *best)) {
-        if (!library_identity_signature(*best))
+    if (is_library_identity(context, f)) {
+        if (!library_identity_signature(f))
             return context.ill_formed(place, "impl.clang",
                                       "unsupported signature for '{}'",
-                                      Declaration(*best));
-        if (Checked defined = TemplateRules(context).use(*best, place);
+                                      Declaration(f));
+        if (Checked defined = TemplateRules(context).use(f, place);
             !defined && defined.failure().why != Failure::Diagnosed)
             return defined.failure();
     }
-    Expression call = call_made(
-        context, new (context) CallExpression(place, *best, converted));
-    if (best->constexpr_kind() != ConstexprKind::Consteval) {
-        ConstantExpressionRules(context).await_definition(call, *best);
+    Expression call =
+        call_made(context, new (context) CallExpression(place, f, converted));
+    if (f.constexpr_kind() != ConstexprKind::Consteval) {
+        ConstantExpressionRules(context).await_definition(call, f);
         return call;
     }
-    return ConstantExpressionRules(context).immediate(place, call, *best);
+    return ConstantExpressionRules(context).immediate(place, call, f);
 }
 
 static bool names_base_of(Expression object)

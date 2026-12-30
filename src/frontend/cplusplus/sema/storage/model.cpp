@@ -4803,7 +4803,6 @@ Type Type::without_reference() const
 Type Type::matrix_of(Storage &storage, Type column, uint32_t columns)
 {
     VCHECK(!column.home || column.home == &storage);
-    storage.matrix_types = true;
     CompoundTypeIndex made = storage.compound_types.intern(
         CompoundTypeRecord{.kind = CompoundKind::Matrix,
                            .element = column.stored_,

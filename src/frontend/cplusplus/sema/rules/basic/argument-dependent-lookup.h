@@ -53,6 +53,9 @@ class ArgumentDependentLookup
     /* a declaration since Context::early_end is one an early lookup would
        have found, and its call might have chosen */
     static bool early_ones_stale(Context &context);
+    /* whether what is associated with `type` is of the namespace `region`
+       alone, which unqualified lookup has searched */
+    static bool associates_only(Type type, Scope region);
 
   private:
     static Analysed<LookupResult> found_in(NameLookup &lookup,

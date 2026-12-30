@@ -39,9 +39,6 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
    values is not */
 static Checked known_type(Context &context, SyntaxElement written, Expression e)
 {
-    /* OPTIMIZATION: every expression is asked, few programs have such types */
-    if (!context.has_narrow_or_matrix_types())
-        return done;
     /* (what a __ptr32 pointer points to has its address space) */
     if (e.type().fundamental_type() != FundamentalType::None &&
         !e.type().qualifiers().space)

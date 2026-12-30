@@ -279,7 +279,8 @@ inline Token Lexer::convert_written(const pp::Ptok &t, IdentifierTable &table)
         }
     } else if (t.kind == lex::LexTokenNumber) {
         /* [lex.icon]: a decimal-literal that every int holds */
-        if (t.len > 9 || (t.s[0] == '0' && t.len > 1))
+        if (t.len > 9 || (t.s[0] == '0' && t.len > 1) ||
+            static_cast<unsigned>(t.s[t.len - 1] - '0') > 9)
             return {};
         uint32_t value = 0;
         for (uint32_t i = 0; i < t.len; i++) {
@@ -343,6 +344,11 @@ Token Lexer::convert_plain(const pp::CxxFileToken &c, IdentifierTable &table)
 Token Lexer::convert(const pp::CxxToken *pieces, size_t count,
                      IdentifierTable &table)
 {
+    if (count == 1) {
+        Token plain = convert_plain(*pieces, table);
+        if (plain.kind != TokenKind::EndOfFile)
+            return plain;
+    }
     Token out;
     convert_into(out, pieces, count, table);
     return out;
@@ -351,11 +357,6 @@ Token Lexer::convert(const pp::CxxToken *pieces, size_t count,
 void Lexer::convert_into(Token &out, const pp::CxxToken *pieces, size_t count,
                          IdentifierTable &table)
 {
-    if (count == 1) {
-        out = convert_plain(*pieces, table);
-        if (out.kind != TokenKind::EndOfFile)
-            return;
-    }
     /* [over.literal]/1 ([impl.clang]): a suffix the implementation reserves
        is a token of its own, after an error */
     for (size_t i = 0; i < count; i++)

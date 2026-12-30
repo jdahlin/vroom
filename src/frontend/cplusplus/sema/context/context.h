@@ -520,11 +520,6 @@ class Context : public Diagnostics
     /* ... `type` is such a pointer, what one points to, or a pointer, a
        reference or an array of one */
     bool involves_narrow_pointer(Type type) const;
-    /* a pointer of 4 bytes or a matrix type was made */
-    bool has_narrow_or_matrix_types() const
-    {
-        return storage.narrow_pointers || storage.matrix_types;
-    }
     /* ... one of `a` and `b` is what such a pointer points to, and the other
        is not: whether a reference binds is not known yet */
     bool one_of_narrow_pointer(Type a, Type b) const

@@ -388,6 +388,11 @@ class ExpressionRules
                   Optional<Class> naming = none_value);
 
   private:
+    Analysed<Expression>
+    chosen_call(SyntaxElement callee, Location place, Function f,
+                const ScratchFrame<Expression> &arguments,
+                const ScratchFrame<SyntaxElement> &written,
+                const ScratchFrame<ConversionSequence> &sequences);
     Checked builtin_name(BuiltinId id, Location at, Expression text);
     /* [temp.inst]: substitution rebuilds a dependent node by its rule */
     friend class ClassDeduction;
