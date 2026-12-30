@@ -31,6 +31,7 @@ struct Shape {
     void (*write)(FILE *f, int n) = nullptr;
     /* compiled to an object: its cost is of the symbols */
     bool emitted = false;
+    const char *target = "--target=x86_64-linux-gnu";
 };
 
 /* each of the N classes has two members of the one before */
@@ -359,7 +360,7 @@ void parameters(FILE *f, int n)
     fprintf(f, ") { return a%d; }\n", n - 1);
 }
 
-constexpr std::array<Shape, 26> shapes = {{
+constexpr std::array<Shape, 27> shapes = {{
     {.name = "nested-braces", .size = 5, .most = 8, .write = nested_braces},
     {.name = "throwing-construction",
      .size = 5,
@@ -379,6 +380,11 @@ constexpr std::array<Shape, 26> shapes = {{
      .size = 5,
      .most = 32,
      .write = virtual_overriders},
+    {.name = "virtual-overriders-msvc",
+     .size = 5,
+     .most = 32,
+     .write = virtual_overriders,
+     .target = "--target=x86_64-pc-windows-msvc"},
     {.name = "using-declarations",
      .size = 150,
      .most = 32,
@@ -489,9 +495,12 @@ Cost cost_of(const Shape &shape, int n, const char *directory)
     const char *output = "-fsyntax-only";
     if (shape.emitted)
         output = "-c";
-    std::array<char *, 5> argv = {text_dup("-std=c++20"), text_dup(output),
+    std::array<char *, 6> argv = {text_dup("-std=c++20"),
+                                  text_dup(output),
                                   text_dup("-ftemplate-depth=1000"),
-                                  text_dup("-w"), file};
+                                  text_dup(shape.target),
+                                  text_dup("-w"),
+                                  file};
     Cost cost;
     for (int i = 0; i < 3; i++) {
         char *err = nullptr;
