@@ -441,7 +441,7 @@ Analysed<Variable> StructuredBindingRules::array_binding_object(
     }
     Type element = context.qualified(array.element(), declared.qualifiers());
     if (auto c = element.element_type().as_class();
-        c && c->has_nontrivial_copy()) {
+        element.as_array() || (c && c->has_nontrivial_copy())) {
         Type whole = context.array_of(element, array.bound());
         auto copied = initialization.array_copied(at, whole, source_object,
                                                   copies_elements);

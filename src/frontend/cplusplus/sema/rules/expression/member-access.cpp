@@ -801,6 +801,15 @@ ExpressionRules::member_expression(const MemberLookup &member)
             return function.failure();
         if (function->kind() == ExpressionKind::Name)
             named = *function;
+        /* [over.over]/1: a set with static member functions, of which the
+           target chooses (an object named has nothing to evaluate) */
+        if (function->kind() == ExpressionKind::OverloadSet &&
+            member.object.kind() == ExpressionKind::Name)
+            for (Declaration d : member.found)
+                if (auto g = d.as_function(); g && g->is_static_member()) {
+                    context.names_object(*function);
+                    return *function;
+                }
     }
     /* (one static member function named by an instantiation) */
     if (one && !named && !non_static) {

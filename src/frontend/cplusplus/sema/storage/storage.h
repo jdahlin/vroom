@@ -538,6 +538,8 @@ struct Storage {
             Run<DeclarationIndex> candidates;
             Optional<SpecializationIndex> arguments;
             bool address;
+            /* named as a member of an object (object.f) */
+            bool of_object = false;
             WrittenQualifier written;
         };
         /* Property: the object and the subscripts, and the property */

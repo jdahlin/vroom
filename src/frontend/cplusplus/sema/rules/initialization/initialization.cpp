@@ -805,6 +805,8 @@ InitializationRules::elements_copied(Location at, Type type, Expression source,
 {
     Expression from = element_at_depth(context, source, level, loops);
     if (level == loops) {
+        if (!from.type().as_class())
+            return copy_initialize(type, from);
         ScratchFrame<Expression> one(context.scratch);
         one.append(from);
         return construct(SyntaxElement(), at, *from.type().as_class(), one);

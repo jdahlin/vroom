@@ -1106,6 +1106,10 @@ Evaluated Evaluator::locate(Expression glvalue, bool extend)
         return assign(glvalue, before);
     }
     case ExpressionKind::ArrayElement: {
+        /* (the element's initializer asked for alone, by the lowering: which
+           element, its loop says at run time) */
+        if (glvalue.element_loop() >= element_indexes.size())
+            return violated(Violation::None, glvalue);
         Evaluated array = locate(glvalue.operand(), extend);
         auto layout = context.layout(glvalue.type());
         if (!array || !layout)

@@ -226,3 +226,29 @@ void unsupported_move(int i)
 {
     std::move(i);
 }
+/* [over.over]/4: the member the type chooses is not static */
+struct Mixed {
+    void o(char);
+    static void o(int);
+} mixed;
+void (&not_static)(char) = mixed.o;
+/* [class.member.lookup]: neither base is virtual */
+struct Converts {
+    operator int() const;
+};
+struct ConvertsToo : Converts {
+    operator int() const;
+};
+struct BothConvert : ConvertsToo, Converts {
+};
+int both_convert(const BothConvert &b)
+{
+    return b;
+}
+/* CWG61: no pointer to an overloaded function named through an object */
+struct Shared {
+    static void f();
+    static void f(int);
+} shared;
+void (*address_of_named)() = &shared.f;
+void (*named_alone)() = shared.f;

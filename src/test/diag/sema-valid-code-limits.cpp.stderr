@@ -156,6 +156,25 @@ sema-valid-code-limits.cpp:218:25: note: tail call required by 'clang::musttail'
 sema-valid-code-limits.cpp:227:10: error: unsupported signature for 'std::move' [impl.clang]
   227 |     std::move(i);
       |          ^
+sema-valid-code-limits.cpp:234:34: error: address of overloaded function 'o' does not match required type 'void (char)' [over.over]
+  231 |     void o(char);
+      |          - candidate function
+  232 |     static void o(int);
+      |                 - candidate function
+  233 | } mixed;
+  234 | void (&not_static)(char) = mixed.o;
+      |                                  ^
+sema-valid-code-limits.cpp:232:17: note: candidate function
+sema-valid-code-limits.cpp:231:10: note: candidate function
+sema-valid-code-limits.cpp:246:12: error: conversion from 'const BothConvert' to 'int' is ambiguous [dcl.init]
+  246 |     return b;
+      |            ^
+sema-valid-code-limits.cpp:253:30: error: cannot create a non-constant pointer to member function [expr.ref]
+  253 | void (*address_of_named)() = &shared.f;
+      |                              ^
+sema-valid-code-limits.cpp:254:32: error: cannot create a non-constant pointer to member function [expr.ref]
+  254 | void (*named_alone)() = shared.f;
+      |                                ^
 sema-valid-code-limits.cpp:22:24: error: variable 'c' cannot be implicitly captured in a lambda with no capture-default specified [expr.prim.lambda.capture]
    21 |     const int c = c1;
       |               - 'c' declared here
@@ -186,4 +205,4 @@ sema-valid-code-limits.cpp:187:37: note: 'value' declared here
 sema-valid-code-limits.cpp:199:5: note: in instantiation of function template specialization 'local_use<int>' requested here
   199 |     local_use<int>(1);
       |     ^
-2 warnings and 32 errors generated.
+2 warnings and 36 errors generated.

@@ -517,6 +517,13 @@ Optional<SpecializationIndex> Expression::overload_arguments() const
         .overloads.arguments;
 }
 
+bool Expression::overloads_of_object() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::OverloadSet)
+        .overloads.of_object;
+}
+
 bool Expression::overload_address() const
 {
     return home->expressions[slot]

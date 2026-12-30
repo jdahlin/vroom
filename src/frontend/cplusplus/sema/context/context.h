@@ -275,6 +275,8 @@ class Context : public Diagnostics
        T({...}) or that of a new-expression, does not say: a symbol has it as
        it is written ([abi:expressions]) */
     void written_as_list(Expression made, Expression list);
+    /* `set`, an overload set, is object.f */
+    void names_object(Expression set);
     Optional<Expression> written_list(Expression made) const;
     unordered_map<ExpressionIndex, ExpressionIndex> written_lists;
     /* [expr.type.conv], [expr.cast]: `made` is what the cast `written` makes of

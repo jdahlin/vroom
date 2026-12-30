@@ -157,11 +157,18 @@ static bool only_friend(Context &context, syntax::MemberSimpleDeclaration of,
                         const DeclSpecifiers &flags)
 {
     bool first = true;
+    bool seen = false;
     Failures failed;
     for (SyntaxElement specifier :
          syntax::decl_specifiers(of.decl_specifier_seq())) {
         StandardKeyword keyword = specifier.keyword();
-        if (keyword == StandardKeyword::Friend && !first)
+        bool again = keyword == StandardKeyword::Friend && seen;
+        seen = seen || keyword == StandardKeyword::Friend;
+        if (again)
+            context.extension_warning(
+                context.location(specifier), "duplicate-decl-specifier",
+                "duplicate '{}' declaration specifier", "friend");
+        else if (keyword == StandardKeyword::Friend && !first)
             failed.add(context.ill_formed(flags.friend_, "class.friend",
                                           "'friend' must appear first in a "
                                           "non-function declaration"));

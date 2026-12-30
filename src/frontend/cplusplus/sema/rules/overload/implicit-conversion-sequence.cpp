@@ -167,7 +167,9 @@ Checked ConversionSequenceRules::complete_inspected(Type from, Type to,
     if (target && source && *target == *source)
         return done;
     TemplateRules templates(context);
-    if (target && (source || !through_pointer))
+    /* (whether a pointer's class is derived from `target` is the derived
+       one's to say, which completes its bases: [impl.clang]) */
+    if (target && !through_pointer)
         if (Checked made = templates.complete(Type::of_class(*target), at);
             !made)
             return made;

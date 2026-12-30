@@ -547,7 +547,10 @@ Analysed<Expression> ExpressionRules::class_cast(Location at, Type to, Class c,
                   .place = at,
                   .cast = cast_spelling(kinds)});
     initialization.direct = true;
-    auto made = initialization.construct({}, at, c, arguments);
+    /* (a prvalue of class type keeps the cv-qualifiers written,
+       [expr.type]/2) */
+    auto made = initialization.of_type(
+        initialization.construct({}, at, c, arguments), to);
     if (made)
         context.constructed(*made, kinds, arguments.span());
     return made;

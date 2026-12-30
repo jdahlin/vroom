@@ -78,6 +78,11 @@ void Context::braced(Expression e, uint32_t clauses)
     }
 }
 
+void Context::names_object(Expression set)
+{
+    storage.expressions[set.index()].payload.overloads.of_object = true;
+}
+
 void Context::written_as_list(Expression made, Expression list)
 {
     if (in_template())
