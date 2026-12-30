@@ -743,6 +743,7 @@ Analysed<Expression> ExpressionRules::braced_type_conversion(SyntaxElement at,
         initialization.list_initialize(*to, *clauses, false), *to);
     if (made) {
         context.braced(*made, count);
+        context.written_as_list(*made, *clauses);
         initialization.written_object(*made);
     }
     /* (T{e} is part of a template's symbol as written) */
@@ -1004,6 +1005,9 @@ Analysed<Expression> ExpressionRules::type_conversion(SyntaxElement at,
             *to);
         if (made)
             context.constructed(*made, WrittenCast::Functional, values.span());
+        if (made && values.size() == 1 &&
+            values[0].kind() == ExpressionKind::BracedList)
+            context.written_as_list(*made, values[0]);
         return made;
     }
     return explicit_conversion(at, *to, values[0], WrittenCast::Functional);

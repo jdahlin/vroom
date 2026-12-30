@@ -168,13 +168,12 @@ Checked ClassRules::class_attributes(syntax::ClassSpecifier written,
     /* (what else they ask is of the entities declared) */
     SymbolAttributes aligned;
     aligned.alignment = after.symbol.alignment;
-    aligned.dependent_alignment = after.symbol.dependent_alignment;
     aligned.packed = after.symbol.packed;
     aligned.trivial_abi = after.symbol.trivial_abi;
-    if (aligned.dependent_alignment && effects.symbol.dependent_alignment)
-        return context.not_yet(written, "dcl.align",
-                               "a second dependent alignment");
     effects.symbol.merge(aligned);
+    if (auto dependent = after.symbol.dependent_alignment)
+        add_dependent_alignment(context, effects.symbol,
+                                context.expression(*dependent));
     return done;
 }
 
@@ -274,8 +273,12 @@ Checked ClassRules::template_attributes(SyntaxElement at, SyntaxElement id,
         if (same == Equivalence::Unknown)
             return context.not_yet(at, "dcl.align",
                                    "comparing these dependent alignments");
-        if (same == Equivalence::Different ||
-            before.alignment != effects.symbol.alignment)
+        /* (of several, their strictest is known in an instantiation alone:
+           [impl.clang], accepted) */
+        bool several = (first && first->kind() == ExpressionKind::BracedList) ||
+                       (second && second->kind() == ExpressionKind::BracedList);
+        if (!several && (same == Equivalence::Different ||
+                         before.alignment != effects.symbol.alignment))
             return context.ill_formed(at, "dcl.align",
                                       "redeclaration has different alignment "
                                       "requirement");

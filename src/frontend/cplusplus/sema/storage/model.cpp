@@ -2318,6 +2318,15 @@ bool Expression::counted_pack() const
     return home->expressions[slot].of(ExpressionKind::SizeOf).measured.counted;
 }
 
+Optional<SpecializationIndex> Expression::captured_pack() const
+{
+    const Storage::ExpressionRecord::Measured &measured =
+        home->expressions[slot].of(ExpressionKind::SizeOf).measured;
+    if (!measured.captured)
+        return none_value;
+    return measured.of.elements;
+}
+
 Optional<Expression> Expression::measured_operand() const
 {
     const Storage::ExpressionRecord::Measured &measured =

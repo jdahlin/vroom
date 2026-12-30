@@ -67,10 +67,8 @@ bool encodable(const Context &context, Type type)
         return encodable(context,
                          context.expression(type.bit_int_width_expression()));
     if (auto vector = type.as_vector()) {
-        /* ([impl.clang] mangles no vector_size of a dependent type) */
         if (vector->has_dependent_size() &&
-            (!vector->is_extended() ||
-             !encodable(context, context.expression(vector->dependent_size()))))
+            !encodable(context, context.expression(vector->dependent_size())))
             return false;
         return encodable(context, vector->element());
     }
@@ -152,6 +150,68 @@ static bool encodable_name(Name name)
     return name.is_identifier() || name.is_operator() || name.is_allocation();
 }
 
+bool written_by_list_alone(const Context &context, Expression e,
+                           Expression list)
+{
+    if (e.kind() != ExpressionKind::Construct ||
+        e.written_construction() == WrittenCast::Functional)
+        return true;
+    if (!e.argument_count() || !list.operand_count())
+        return false;
+    /* ([over.match.list]/1: the whole list is an initializer-list
+       constructor's std::initializer_list, which nothing wrote) */
+    Expression first = e.argument(0);
+    return first.kind() == ExpressionKind::Aggregate &&
+           !first.written_clauses() && !context.written_list(first) &&
+           list.operand(0).kind() != ExpressionKind::BracedList;
+}
+
+/* `e` calls a constructor that has default arguments */
+static bool takes_defaults(Expression e)
+{
+    if (e.kind() != ExpressionKind::Construct)
+        return false;
+    bool any = false;
+    for (Parameter parameter : e.called().parameters())
+        any = any || parameter.has_default;
+    return any;
+}
+
+/* T{...} or T({...}), `list` as it was written: of a constructor's arguments
+   the list has those it wrote, the default ones behind them are the call's */
+static bool encodable_list(const Context &context, Expression e,
+                           Expression list)
+{
+    if (!encodable(context, e.type()) || !encodable(context, list))
+        return false;
+    if (e.kind() != ExpressionKind::Construct)
+        return true;
+    /* (T({...}): the object's constructor or that of its argument, which the
+       model does not say, may have been given default arguments) */
+    if (e.written_construction() == WrittenCast::Functional)
+        return !takes_defaults(e) &&
+               (!e.argument_count() || !takes_defaults(e.argument(0)));
+    if (written_by_list_alone(context, e, list))
+        return true;
+    bool all = true;
+    for (uint32_t i = 0; i < e.argument_count(); i++) {
+        Expression argument = e.argument(i);
+        if (i >= list.operand_count())
+            all = all && encodable(context, argument);
+        else if (list.operand(i).kind() == ExpressionKind::BracedList)
+            all = all && encodable_list(context, argument, list.operand(i));
+    }
+    return all;
+}
+
+Optional<Expression> new_list(const Context &context, Expression e)
+{
+    NewForm form = e.new_form();
+    if (form.dependent || !form.initialized)
+        return none_value;
+    return context.written_list(e.operand(uint32_t{form.counted}));
+}
+
 static bool encodable_new(const Context &context, Expression e)
 {
     NewForm form = e.new_form();
@@ -160,8 +220,9 @@ static bool encodable_new(const Context &context, Expression e)
         (!form.counted && pointer->pointee().as_array()))
         return false;
     /* (of one that depends on nothing, the initialized object: not the
-       initializer as written) */
-    if (!form.dependent && form.written != NewInitializerForm::None)
+       initializer as written, but for a list kept) */
+    if (!form.dependent && form.written != NewInitializerForm::None &&
+        !new_list(context, e))
         return false;
     bool all = true;
     for (uint32_t i = e.placement_start(); i < e.operand_count(); i++) {
@@ -169,7 +230,28 @@ static bool encodable_new(const Context &context, Expression e)
             break;
         all = all && encodable(context, e.operand(i));
     }
+    if (auto list = new_list(context, e))
+        all = all &&
+              encodable_list(context, e.operand(uint32_t{form.counted}), *list);
     return all;
+}
+
+bool is_imaginary_literal(Expression e)
+{
+    return e.type().as_complex() && !e.written_clauses() &&
+           e.argument_count() == 2 &&
+           e.argument(0).kind() == ExpressionKind::Literal &&
+           e.argument(1).kind() == ExpressionKind::Literal;
+}
+
+/* `f`, a function or a template of one, is a static member */
+static bool names_static_member(Declaration f)
+{
+    auto function = f.as_function();
+    if (auto of = f.as_template())
+        if (auto pattern = of->pattern())
+            function = pattern->as_function();
+    return function && function->is_static_member();
 }
 
 /* a destructor's type, a template parameter's or a class's by its name */
@@ -255,6 +337,8 @@ bool encodable(const Context &context, Expression e)
         return all;
     }
     case ExpressionKind::SizeOf:
+        if (auto captured = e.captured_pack())
+            return encodable_arguments(context, *captured);
         if (auto operand = e.measured_operand();
             operand && e.is_value_dependent())
             return encodable(context, *operand);
@@ -269,16 +353,23 @@ bool encodable(const Context &context, Expression e)
                    e.called().name().operator_token() !=
                        PreprocessingOpOrPunc::Arrow &&
                    encodable_operands(context, e);
-        return encodable_name(e.called().name()) &&
+        return (encodable_name(e.called().name()) ||
+                e.called().name().is_literal_operator()) &&
                encodable_operands(context, e);
     case ExpressionKind::OverloadSet: {
         if (e.written_qualifier().levels == WrittenQualifier::Unnamed ||
             !encodable_name(e.overload(0).name()))
             return false;
-        /* (a class member's name alone is this->name) */
+        /* (a class member's name alone is this->name, unless each is
+           static) */
         auto arguments = e.overload_arguments();
-        if (!arguments)
-            return e.overload(0).scope().kind() != ScopeKind::Class;
+        if (!arguments) {
+            bool all_static = true;
+            for (uint32_t i = 0; i < e.overload_count(); i++)
+                all_static = all_static && names_static_member(e.overload(i));
+            return all_static ||
+                   e.overload(0).scope().kind() != ScopeKind::Class;
+        }
         return encodable_arguments(context, *arguments);
     }
     case ExpressionKind::VariableTemplateId:
@@ -341,8 +432,12 @@ bool encodable(const Context &context, Expression e)
     /* (one of a list with no type, and a list whose clauses are not the elements one for
        one: the model does not say how it is written) */
     case ExpressionKind::Construct:
+        if (is_imaginary_literal(e))
+            return true;
         if (e.is_implicit_construction())
             return encodable(context, e.argument(0));
+        if (auto list = context.written_list(e))
+            return encodable_list(context, e, *list);
         if (e.written_construction() == WrittenCast::Implicit ||
             !encodable(context, e.type()))
             return false;
@@ -352,6 +447,10 @@ bool encodable(const Context &context, Expression e)
             return encodable(context, e.argument(0));
         return encodable_operands(context, e);
     case ExpressionKind::Aggregate: {
+        if (is_imaginary_literal(e))
+            return true;
+        if (auto list = context.written_list(e))
+            return encodable_list(context, e, *list);
         auto clauses = e.written_clauses();
         if (!clauses || *clauses > e.argument_count() ||
             !encodable(context, e.type()))
