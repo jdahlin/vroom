@@ -171,12 +171,13 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
     Test &two = collector.test("two-objects")
                     .source(text_format("%s/run/crates/two-objects.rs", dir))
                     .directory(text_format("%s/run/crates", dir));
-    two.probe({.argv = {"v++", "-c", "two-objects.rs", "-o", "@OBJECT@",
+    char *target = text_format("--target=%s", h.triple);
+    two.probe({.argv = {"v++", target, "-c", "two-objects.rs", "-o", "@OBJECT@",
                         "--extern", "counted=counted.rs"},
                .expectation = "",
                .checks = check_silent});
-    two.probe({.argv = {"v++", "-c", "second-object.rs", "-o", "@ALT_OBJECT@",
-                        "--extern", "counted=counted.rs"},
+    two.probe({.argv = {"v++", target, "-c", "second-object.rs", "-o",
+                        "@ALT_OBJECT@", "--extern", "counted=counted.rs"},
                .expectation = "",
                .checks = check_silent});
     /* (a Mach-O link makes an executable) */
@@ -189,6 +190,8 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
                .checks = check_silent,
                .link = true});
 #ifdef _WIN32
+    /* (the linker's own default is PE) */
+    two.probe_argument("-melf_x86_64");
     /* (port::process_start_connected) */
     collector.drop("no-macros, broken-list: a program of macros is not started "
                    "on Windows");
