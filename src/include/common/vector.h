@@ -148,7 +148,8 @@ template <typename T, typename Allocator = HeapAllocator> class vector
         check(0);
         count--;
     }
-    /* the elements of a range that is not of this vector */
+    /* the elements of a range that is not of this vector; only begin() and end() are asked of it, and in MSVC's
+       library an iterator is no pointer */
     template <typename Range> void append_range(const Range &range)
     {
         auto n = static_cast<size_t>(range.end() - range.begin());

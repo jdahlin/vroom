@@ -1439,6 +1439,8 @@ struct Unit {
 };
 void unit_init(vir::Unit *u);
 void unit_free(vir::Unit *u);
+/* only the functions with a nonzero byte in `kept` stay, in their order */
+void unit_functions_keep(vir::Unit *u, const common::vector<uint8_t> &kept);
 void function_save(vir::Unit *u, const vir::Function *f,
                    uint32_t sym); /* appends a malloc'ed copy */
 void function_load(
@@ -1486,6 +1488,11 @@ void print_signature(
     common::Buffer *b,
     const uint32_t *w); /* `(int, f64, ...) -> int` for the signature words w */
 void print_group(common::Buffer *b, uint32_t w0, uint32_t w1);
+
+/* ---- binary form (11a): the unit appended to b; and read into u, which unit_init made: null, or what is
+   wrong with the bytes (u is then only good for unit_free) ---- */
+void unit_write(common::Buffer *b, const vir::Unit *u);
+const char *unit_read(vir::Unit *u, const char *bytes, size_t n);
 
 /* ---- verifier (12) ---- */
 /* checks every rule of section 12; each failure is appended to out as

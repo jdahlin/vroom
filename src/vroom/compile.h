@@ -11,6 +11,7 @@
 #ifndef VCC_VROOM_COMPILE_H
 #define VCC_VROOM_COMPILE_H
 
+#include "codegen/link-unit.h"
 #include "vroom/plan.h"
 #include "vroom/result.h"
 #include "vroom/stop.h"
@@ -26,6 +27,9 @@ struct CompileRun {
     /* the process compiles nothing beside or after it: nobody will ask what
        the result depends on, and it does not say */
     bool is_last = false;
+    /* what the front end made of the source at another time, to go on from:
+       the source is not read (link-time.h) */
+    codegen::LinkUnit *unit = nullptr;
 };
 
 /* `shared_is_whole` becomes false when a bug of ours was met while something

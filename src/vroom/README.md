@@ -2,7 +2,7 @@
 
 Compile, link and archive by typed requests instead of command lines.  What is
 not written answers `Status::Unimplemented`.  `vcc` and `v++` (`bin/v++/`) and `vtest` are
-clang's command line on it; `vlink` and `vbuild` do not use it yet.
+clang's command line on it; `vlink` uses it for the objects of `-flto` alone, and `vbuild` not yet.
 
 ```
 command/            words -> Invocation, diagnostics -> text
@@ -30,6 +30,7 @@ frontend/ codegen/ as/ ld/
 | `result.h` | what a job gives back | facts; what to do is the caller's | types |
 | `diagnostic.h` | messages as records | no stream, no style | written |
 | `serialize.h` | the keys of a job and a toolchain | the request, not its files' contents | written |
+| `link-time.h` | compiles the units that a link meets (`-flto`, [PLAN-lto](../../doc/PLAN-lto.md)) | a link of the library has it by itself | written, for ELF |
 | `storage.h` | the memory behind a returned value | not a job's working memory | written |
 
 `job-fields.h` (here) names every field of a compile job and what follows from it;

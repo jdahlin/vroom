@@ -74,6 +74,7 @@ extern "C++" {
 #include "frontend/microsoft-long-double.h"
 #include "frontend/itanium/writer.h"
 #include "common/bytes.h"
+#include "common/record-stream.h"
 
 /*
  * The C front end's state of one translation unit, the parser's and the analysis's.
@@ -896,6 +897,7 @@ cc::AstQualifiedType
 type_vector(cc::Context *c, cc::AstQualifiedType elem, uint32_t size);
 cc::AstQualifiedType
 type_aligned(cc::Context *c, cc::AstQualifiedType t, uint32_t align);
+cc::AstQualifiedType type_atomic_of(cc::Context *c, cc::AstQualifiedType t);
 cc::AstQualifiedType
 type_atomic(cc::Context *c, cc::AstQualifiedType t, uint32_t loc);
 inline cc::AstQualifiedType type_unatomic(cc::Context *c,

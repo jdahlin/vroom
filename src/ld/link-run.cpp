@@ -176,6 +176,10 @@ static int passes_run(ld::Context *ctx)
     ld::gnu_property_drop(ctx);
     ld::parallel_for(ctx->inputs.objects.size(), ld::object_symbols_resolve,
                      ctx);
+    if (ld::units_replace(ctx)) {
+        ctx->restarts = true;
+        return 0;
+    }
     ld::parallel_for(ctx->inputs.objects.size(), ld::duplicate_symbols_check,
                      ctx);
     ld::wrapped_symbols_redirect(ctx);
@@ -206,7 +210,7 @@ static int passes_run(ld::Context *ctx)
     ld::symbol_versions_assign(ctx);
     ld::phase_time_report(ctx, "script symbols, order");
 
-    if (ctx->options.garbage_collect_sections && !ctx->options.relocatable)
+    if (ctx->options.garbage_collect_sections || !ctx->made_units->empty())
         ld::sections_garbage_collect(ctx,
                                      ctx->options.entry  ? ctx->options.entry
                                      : ctx->script.entry ? ctx->script.entry

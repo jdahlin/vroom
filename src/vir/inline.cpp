@@ -155,6 +155,8 @@ struct Site {
     uint32_t *values = nullptr; /* callee value -> caller value */
     uint32_t result_count = 0;
     std::array<vir::Type, RESULT_PIECE_MAX> result_types = {};
+    /* ... and those the call gives: Void where nothing asks for the piece */
+    std::array<vir::Type, RESULT_PIECE_MAX> wanted_types = {};
     std::array<uint32_t, RESULT_PIECE_MAX> results = {};
 };
 
@@ -205,16 +207,41 @@ class CallResults
     uint32_t *links = nullptr;
 };
 
-/* a register's bits as a pointer or as an i64: the one side of a call reads a closure's reference or a string_view's
-   data as the pointer it stored, the other as a piece of the aggregate */
-bool same_bits(vir::Type x, vir::Type y)
+/* a value of one type can be had as the other's by a conversion of no bits: the walker passes C's pointers as integers */
+bool is_same_word(vir::Type x, vir::Type y)
 {
-    return x == y || (x == vir::Type::Ptr && y == vir::Type::I64) ||
-           (x == vir::Type::I64 && y == vir::Type::Ptr);
+    return x == y || (x == vir::Type::I64 && y == vir::Type::Ptr) ||
+           (x == vir::Type::Ptr && y == vir::Type::I64);
+}
+
+/* the call's signature passes what the callee's expects: the same, but for a value in one integer register, whose
+   alignment says nothing (C's walker and C++'s lowering write different ones) and which as an argument may be a larger
+   one, as C's calls through a declaration without parameters have it (an `int` for a `char`, which the callee
+   narrows) */
+bool signature_fits(const uint32_t *call, const uint32_t *callee,
+                    uint32_t words)
+{
+    for (uint32_t k = 0; k < words; k++) {
+        if (call[k] == callee[k])
+            continue;
+        /* (the header, then two words of each group, the result's first) */
+        const bool is_size = k >= 2 && k % 2 == 0;
+        if (!is_size || call[k - 1] != callee[k - 1] ||
+            vir::group_kind(call[k - 1]) != vir::VirGroupReg ||
+            vir::group_piece_count(call[k - 1]) != 1 ||
+            vir::group_class(call[k - 1], 0) != vir::VirClassInt)
+            return false;
+        const uint32_t given = vir::group_size(call[k]);
+        const uint32_t expected = vir::group_size(callee[k]);
+        const bool is_result = k == 2;
+        if (given < expected || (is_result && given != expected))
+            return false;
+    }
+    return true;
 }
 
 /* whether the call at s.insn matches s.callee: the same signature, and
-   values of the types its parameters and returns have; sets the results */
+   values of the types its parameters and returns have (is_same_word); sets the results */
 bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
 {
     const vir::Function *g = s.callee;
@@ -222,7 +249,7 @@ bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
     const vir::Insn &call = f->insns[i];
     uint32_t words = signature_length(f->extra, call.b);
     if (words != signature_length(g->extra, g->signature) ||
-        memcmp(&f->extra[call.b], &g->extra[g->signature], 4ul * words) != 0)
+        !signature_fits(&f->extra[call.b], &g->extra[g->signature], words))
         return false;
     std::array<vir::Type, RESULT_PIECE_MAX> returned = {};
     uint32_t returned_count = 0;
@@ -235,7 +262,7 @@ bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
             bool memory =
                 in.a == vir::GROUP_RESULT ||
                 vir::group_kind(sig[3 + 2 * in.a]) == vir::VirGroupMem;
-            if (!memory && !same_bits(f->insns[value].type, in.type))
+            if (!memory && !is_same_word(f->insns[value].type, in.type))
                 return false;
         }
         if (in.op != vir::Op::Ret)
@@ -245,7 +272,7 @@ bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
             return false;
         for (uint32_t p = 0; p < n; p++) {
             vir::Type t = g->insns[g->extra[in.c + 1 + p]].type;
-            if (returns && !same_bits(returned[p], t))
+            if (returns && !is_same_word(returned[p], t))
                 return false;
             if (!returns)
                 returned[p] = t;
@@ -259,14 +286,17 @@ bool site_matches(const vir::Function *f, CallResults &projections, Site &s)
         return true;
     if (call.type != vir::Type::Multi) {
         s.result_count = 1;
-        s.result_types[0] = call.type;
-        return returned_count == 1 && same_bits(returned[0], call.type);
+        s.result_types[0] = returned[0];
+        s.wanted_types[0] = call.type;
+        return returned_count == 1 && is_same_word(returned[0], call.type);
     }
     for (uint32_t k = projections.first(i); k; k = projections.after(k)) {
         const vir::Insn &in = f->insns[k];
-        if (in.b >= returned_count || !same_bits(returned[in.b], in.type))
+        if (in.b >= returned_count || !is_same_word(returned[in.b], in.type) ||
+            (s.wanted_types[in.b] != vir::Type::Void &&
+             s.wanted_types[in.b] != in.type))
             return false;
-        returned[in.b] = in.type;
+        s.wanted_types[in.b] = in.type;
     }
     s.result_count = returned_count;
     for (uint32_t p = 0; p < returned_count; p++)
@@ -503,6 +533,7 @@ class Histories
 struct Splicer {
     vir::Function *f;
     vir::Editor &edit;
+    CopyLocations *locations;
     Histories &histories;
 
     uint32_t extra(const uint32_t *w, uint32_t n)
@@ -525,15 +556,16 @@ struct Splicer {
                     at);
     }
 
-    /* value v, which is a `from`, as a `to` of the same bits */
-    uint32_t as_type(uint32_t v, vir::Type from, vir::Type to, uint32_t at)
+    /* value as type, which is the same word */
+    uint32_t converted(uint32_t value, vir::Type from, vir::Type to,
+                       uint32_t at)
     {
-        if (from == to)
-            return v;
-        vir::Op op = vir::Op::P2i;
-        if (to == vir::Type::Ptr)
-            op = vir::Op::I2p;
-        return edit.insert({.op = op, .type = to, .a = v}, at);
+        if (from == to || to == vir::Type::Void)
+            return value;
+        vir::Op op = vir::Op::I2p;
+        if (to == vir::Type::I64)
+            op = vir::Op::P2i;
+        return edit.insert({.op = op, .type = to, .a = value}, at);
     }
 
     /* the callee's blocks in place of the call at s.insn; the continuation
@@ -562,8 +594,10 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
         if (in.op != vir::Op::Param)
             continue;
         if (!group_in_memory(f, call, in.a)) {
-            const uint32_t v = s.values[k];
-            s.values[k] = as_type(v, f->insns[v].type, in.type, s.insn);
+            /* (the constants made for the copy may have moved the call's own words, not its operands) */
+            const vir::Type given =
+                f->insns[argument_of(f, call, in.a, in.b)].type;
+            s.values[k] = converted(s.values[k], given, in.type, s.insn);
             continue;
         }
         uint32_t align = vir::group_align_log2(f->extra[call.b + 4 + 2 * in.a]);
@@ -597,6 +631,11 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                 s.values[q] = next++;
     }
 
+    if (locations)
+        locations->begin(f->insns[f->insns[s.insn].a].a,
+                         edit.location_of(s.insn));
+    uint32_t run = 0; /* the callee's location that q is behind */
+    uint32_t location = edit.location_of(s.insn);
     for (uint32_t b = 0; b < g->block_count; b++) {
         const vir::Block &k = g->blocks[b];
         auto flags = static_cast<uint16_t>(
@@ -605,14 +644,18 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
         uint32_t open = ids[b];
         for (uint32_t q = k.first; q < k.first + k.insn_count; q++) {
             const vir::Insn &from = g->insns[q];
+            while (locations && run < g->location_count &&
+                   g->locations[run].first <= q)
+                location =
+                    locations->location(g->locations[run++].source_location);
             if (from.op == vir::Op::Param || from.op == vir::Op::Nop)
                 continue;
             if (from.op == vir::Op::Ret) {
                 std::array<uint32_t, RESULT_PIECE_MAX> values = {};
                 for (uint32_t p = 0; p < s.result_count; p++) {
                     const uint32_t v = g->extra[from.c + 1 + p];
-                    values[p] = as_type(s.values[v], g->insns[v].type,
-                                        s.result_types[p], s.insn);
+                    values[p] = converted(s.values[v], g->insns[v].type,
+                                          s.result_types[p], s.insn);
                 }
                 branch(after, values.data(), s.result_count, s.insn);
                 continue;
@@ -706,7 +749,7 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                     uint32_t to = ++open;
                     extra(&to, 1);
                     extra(&unwind, 1);
-                    edit.insert(in, s.insn);
+                    edit.append(in, location);
                     edit.block_add(
                         static_cast<uint16_t>(flags & vir::VirBlockFlagCold));
                     continue;
@@ -716,7 +759,7 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
             default:
                 break;
             }
-            edit.insert(in, s.insn);
+            edit.append(in, location);
         }
     }
 
@@ -729,6 +772,9 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
                                     .b = 0,
                                     .c = 0},
                                    s.insn);
+    for (uint32_t p = 0; p < s.result_count; p++)
+        s.results[p] = converted(s.results[p], s.result_types[p],
+                                 s.wanted_types[p], s.insn);
     if (invoke)
         branch(normal, nullptr, 0, s.insn);
 }
@@ -1224,7 +1270,10 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host,
     f->flags &= ~static_cast<uint32_t>(vir::VirFunctionFlagExposure);
     {
         vir::Editor edit(f);
-        Splicer splicer = {.f = f, .edit = edit, .histories = histories};
+        Splicer splicer = {.f = f,
+                           .edit = edit,
+                           .locations = host.locations,
+                           .histories = histories};
         uint32_t next = 0;
         for (uint32_t b = 0; b < old_blocks && next < count; b++) {
             vir::Block block = f->blocks[b];
@@ -1449,7 +1498,10 @@ namespace
 class SiteConstants
 {
   public:
-    SiteConstants(const vir::CallSite &site, const vir::Function *g) : g(g)
+    /* parked: the arguments that parked_value finds are constants too */
+    SiteConstants(const vir::CallSite &site, const vir::Function *g,
+                  bool parked)
+        : g(g)
     {
         const vir::Function *f = site.f;
         const vir::Insn &call = f->insns[site.insn];
@@ -1463,9 +1515,12 @@ class SiteConstants
             const vir::Insn &in = g->insns[i];
             int64_t value = 0;
             if (in.op != vir::Op::Param || in.a == vir::GROUP_RESULT ||
-                group_in_memory(f, call, in.a) ||
-                !vir::alias::signed_constant(
-                    f, argument_of(f, call, in.a, in.b), &value))
+                group_in_memory(f, call, in.a))
+                continue;
+            uint32_t argument = argument_of(f, call, in.a, in.b);
+            if (parked)
+                argument = parked_value(f, argument);
+            if (!vir::alias::signed_constant(f, argument, &value))
                 continue;
             if (!known) {
                 known = static_cast<uint8_t *>(calloc(g->insn_count, 1));
@@ -1496,6 +1551,26 @@ class SiteConstants
     }
 
   private:
+    /* What v, an argument, was stored as: C's walker parks each argument in a slot until the call, and the
+       caller is not optimized yet.  Read for an estimate alone, so nothing is asked of what is between */
+    static uint32_t parked_value(const vir::Function *f, uint32_t v)
+    {
+        constexpr uint32_t DISTANCE_MAX = 64;
+        const vir::Insn &load = f->insns[v];
+        if (load.op != vir::Op::Load ||
+            f->insns[load.a].op != vir::Op::Slotaddr)
+            return v;
+        const uint32_t end =
+            std::max(f->constant_count, v - std::min(v, DISTANCE_MAX));
+        for (uint32_t i = v; i-- > end;) {
+            const vir::Insn &in = f->insns[i];
+            if (in.op == vir::Op::Store && in.a == load.a &&
+                vir::insn_width_log2(in.flags) ==
+                    vir::insn_width_log2(load.flags))
+                return in.b;
+        }
+        return v;
+    }
     bool constant(uint32_t v, int64_t *value) const
     {
         if (!known[v])
@@ -1599,7 +1674,14 @@ uint32_t inline_optimized_cost(const vir::Function *g,
 {
     if (!site)
         return optimized_cost(g, nullptr, nullptr);
-    const SiteConstants constants(*site, g);
+    /* (a parked constant counts where it leaves about what the call takes: counted everywhere, V8's largest files
+       grow by two percent) */
+    constexpr uint32_t PARKED_COST_MAX = 9;
+    const SiteConstants parked(*site, g, true);
+    const uint32_t cost = optimized_cost(g, site, &parked);
+    if (cost <= PARKED_COST_MAX)
+        return cost;
+    const SiteConstants constants(*site, g, false);
     return optimized_cost(g, site, &constants);
 }
 
@@ -1622,9 +1704,33 @@ void unwinds_resume(vir::Function *f)
     }
 }
 
+/* what the places of f's slots are moved by a multiple of: each slot stays as aligned as it was */
+static uint64_t places_align(const vir::Function *f)
+{
+    uint64_t align = 64;
+    for (uint32_t k = 0; k < f->slot_count; k++)
+        common::keep_max(align, uint64_t{f->slot[k].align});
+    return align;
+}
+
+void slot_places_share(vir::Function *f)
+{
+    const uint64_t place_align = places_align(f);
+    int64_t lowest = 0;
+    for (uint32_t k = 0; k < f->slot_count; k++)
+        if (f->slot[k].hint != INT64_MIN)
+            lowest = std::min(lowest, f->slot[k].hint);
+    lowest = -static_cast<int64_t>(
+        valign_up(static_cast<uint64_t>(-lowest), place_align));
+    for (uint32_t k = 0; k < f->slot_count; k++)
+        if (f->slot[k].hint != INT64_MIN)
+            f->slot[k].hint -= lowest;
+    slot_places_pack(f);
+}
+
 void slot_places_pack(vir::Function *f)
 {
-    constexpr uint32_t place_align = 64;
+    const auto place_align = static_cast<int64_t>(places_align(f));
     common::Owned<common::vector<uint32_t>> placed;
     common::Owned<common::vector<uint8_t>> used;
     used.resize(f->slot_count);
@@ -1653,7 +1759,8 @@ void slot_places_pack(vir::Function *f)
         if (hint >= end) { /* overlaps none before it */
             /* (at the same distance from an aligned address) */
             const auto start = static_cast<int64_t>(
-                valign_up(static_cast<uint64_t>(new_end), place_align));
+                valign_up(static_cast<uint64_t>(new_end),
+                          static_cast<uint64_t>(place_align)));
             moved = start + hint % place_align - hint;
         }
         slot.hint = hint + moved;

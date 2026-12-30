@@ -355,18 +355,29 @@ void not_implemented()
     /* (clang traps whichever of the two comes last) */
     says({"-c", "a.c", "-ftrapv", "-fwrapv"}, vroom::Severity::Warning,
          "-ftrapv is not implemented yet: signed overflow does not trap");
+    /* (ELF objects can hold a unit; the others cannot yet) */
+    constexpr const char *elf = "--target=x86_64-linux-gnu";
+    constexpr const char *windows = "--target=x86_64-pc-windows-msvc";
+    check(parse({elf, "-c", "a.c", "-flto"})
+                  .invocation()
+                  ->codegen.settings.at_link_time &&
+              !parse({elf, "-c", "a.c", "-flto", "-fno-lto"})
+                   .invocation()
+                   ->codegen.settings.at_link_time,
+          "-flto and -fno-lto");
     constexpr std::string_view lto =
         "-flto=thin is not implemented yet: nothing is optimized at link time";
-    says({"-c", "a.c", "-flto=thin"}, vroom::Severity::Warning, lto);
-    says({"-c", "a.c", "-flto=thin", "-Werror"}, vroom::Severity::Error, lto);
-    says({"-c", "a.c", "-flto=thin", "-Werror",
+    says({windows, "-c", "a.c", "-flto=thin"}, vroom::Severity::Warning, lto);
+    says({windows, "-c", "a.c", "-flto=thin", "-Werror"}, vroom::Severity::Error, lto);
+    says({windows, "-c", "a.c", "-flto=thin", "-Werror",
           "-Wno-error=unused-command-line-argument"},
          vroom::Severity::Warning, lto);
     for (const Words quiet :
-         {Words{"-c", "a.c", "-flto=thin", "-fno-lto"},
-          Words{"-c", "a.c", "-flto", "-w"},
-          Words{"-c", "a.c", "-flto", "-Qunused-arguments"},
-          Words{"-c", "a.c", "-flto", "-Wno-unused-command-line-argument"},
+         {Words{windows, "-c", "a.c", "-flto=thin", "-fno-lto"},
+          Words{elf, "-c", "a.c", "-flto=thin", "-Werror"},
+          Words{windows, "-c", "a.c", "-flto", "-w"},
+          Words{windows, "-c", "a.c", "-flto", "-Qunused-arguments"},
+          Words{windows, "-c", "a.c", "-flto", "-Wno-unused-command-line-argument"},
           Words{"-c", "a.cc", "-fcommon"},
           Words{"-c", "a.cc", "-finput-charset=utf-8", "-fno-strict-enums"},
           Words{"-c", "a.cc", "-finput-charset=UTF-8", "-fstrict-enums"},
@@ -376,16 +387,16 @@ void not_implemented()
           Words{"-c", "a.c", "-mno-outline-atomics", "-faddrsig",
                 "-fsanitize-recover=all", "-momit-leaf-frame-pointer"},
           Words{"-c", "a.c", "-gz=none", "-fno-split-stack"},
-          Words{"-c", "a.c", "--start-no-unused-arguments", "-flto", "-gz",
+          Words{windows, "-c", "a.c", "--start-no-unused-arguments", "-flto", "-gz",
                 "-fgcse", "--param", "x=1", "--end-no-unused-arguments"},
-          Words{"-c", "a.c", "--start-no-unused-arguments", "-flto"},
+          Words{windows, "-c", "a.c", "--start-no-unused-arguments", "-flto"},
           Words{"-c", "a.c", "-fexcess-precision=fast"},
           Words{"-c", "a.c", "-fsanitize=address,null", "-fno-sanitize=all"},
           Words{"-c", "a.cc", "-fsanitize=array-bounds", "-fsanitize-trap"}})
         check(parse(quiet).status == vroom::Status::Ok &&
                   parse(quiet).diagnostics.all().empty(),
               "no warning when it was taken back, or none is wanted");
-    says({"-c", "a.c", "--start-no-unused-arguments", "-gz",
+    says({windows, "-c", "a.c", "--start-no-unused-arguments", "-gz",
           "--end-no-unused-arguments", "-flto=thin"},
          vroom::Severity::Warning, lto);
     refuses({"-c", "a.c", "-finput-charset=latin1"},

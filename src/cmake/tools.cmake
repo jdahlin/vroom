@@ -10,7 +10,7 @@ set(vxx_ld ${vcc_ldflags} ${pthread_flag})
 vcc_tool(v++ HOST_LIBS OBJECTS vxx_main vxx_program ${VROOM_OBJ} LINK_FLAGS ${vxx_ld})
 add_custom_command(TARGET v++ POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
   $<TARGET_FILE:v++> $<TARGET_FILE_DIR:v++>/vcc${CMAKE_EXECUTABLE_SUFFIX})
-vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp
+vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/binary-test.cpp bin/virtest/gen-test.cpp
   bin/virtest/program-test.cpp bin/virtest/rule-units.cpp bin/virtest/loop-shapes.cpp)
 # vtest: compile, link (vlink) and run many tests in one process (x86-64 and arm64 Linux)
 set(vtest_dep "")
@@ -99,7 +99,7 @@ vcc_cxx_module(diag USERS mod_diag)
 vcc_cxx_module(obj USERS mod_obj)
 vcc_cxx_module(as USERS mod_as)
 vcc_cxx_module(pp USERS mod_pp)
-vcc_cxx_module(ld USERS ld_parts ld_main)
+vcc_cxx_module(ld USERS ld_parts)
 vcc_cxx_module(cc USERS mod_cc)
 vcc_cxx_module(codegen USERS mod_codegen)
 vcc_cxx_module(cplusplus USERS mod_cplusplus)
@@ -108,7 +108,10 @@ vcc_cxx_module(vir USERS virtest_files viralloc_main mod_gen mod_codegen_importe
 if(TARGET vtest_vir)
   vcc_cxx_module_users(vir vtest_vir)
 endif()
-vcc_tool(vlink OBJECTS ${VLINK_LD} lib ld_files)
+# (with the compiler, for the objects of v++ -flto)
+vcc_objects(vlink_main SOURCES bin/vlink/vlink.cpp)
+vcc_tool(vlink HOST_LIBS OBJECTS vlink_main ${VROOM_OBJ}
+  LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
 if(NOT MSVC)
   add_custom_command(TARGET vlink POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E create_symlink vlink "${OUT}/vobjcopy"
@@ -153,6 +156,13 @@ vcc_tool(command-lines-test HOST_LIBS OBJECTS command_lines_test_main vxx_in_pro
 vcc_objects(windows_arm64_image_test_main SOURCES test/driver/windows-arm64-image-test.cpp)
 vcc_tool(windows-arm64-image-test HOST_LIBS OBJECTS windows_arm64_image_test_main vxx_in_process vxx_program ${VROOM_OBJ}
   LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+# link-time-test: programs of -flto's objects, linked by vlink and by the library, and run
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  vcc_objects(link_time_test_main SOURCES test/driver/link-time-test.cpp)
+  vcc_tool(link-time-test HOST_LIBS OBJECTS link_time_test_main vxx_in_process vxx_program ${VROOM_OBJ}
+    LINK_FLAGS ${vcc_ldflags} ${pthread_flag})
+  set(link_time_test_dep link-time-test)
+endif()
 # sema-model-test: sema's storage checks that only a failing program reaches
 vcc_objects(sema_model_test_main SOURCES test/cxx/sema-model-test.cpp
   test/cxx/sema-model-test-main.cpp)

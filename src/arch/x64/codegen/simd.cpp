@@ -987,6 +987,18 @@ const char *x64_x86_code_mnemonic(uint32_t code)
     return x64_x86_operators[code & 0xfff];
 }
 
+/* what the codes are places in: a unit in an object (codegen/link-unit.cpp) has them */
+uint64_t x64_x86_codes_fingerprint()
+{
+    uint64_t all = common::fnv1a_seed;
+
+    for (const char *name : x64_x86_operators)
+        all = common::hash_fnv1a(name, strlen(name) + 1, all);
+    for (const X64Instruction &in : frontend::x86_instructions)
+        all = common::hash_fnv1a(in.mnemonic, strlen(in.mnemonic) + 1, all);
+    return all;
+}
+
 /* the code of mnemonic, or false */
 static bool x64_x86_operator_find(const char *mnemonic, uint32_t *code)
 {

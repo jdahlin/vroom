@@ -98,6 +98,8 @@ static constexpr OptionTable developer_features(
         /* VIR (doc/OPTIMIZATION.md) */
         Row::toggle("vir-verify", toggle<&R::vir, &VirInspection::verified>,
                     "Verify VIR after each pass"),
+        Row::toggle("vir-reread", toggle<&R::vir, &VirInspection::reread>,
+                    "Make code of the unit written as bytes and read back"),
         Row::toggle("vir-check",
                     toggle<&R::vir, &VirInspection::allocation_checked>,
                     "Check the register allocation"),

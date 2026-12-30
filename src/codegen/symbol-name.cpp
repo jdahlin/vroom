@@ -287,7 +287,7 @@ void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b, uint32_t s,
                 count = ast_node(c, definition.body)->aux;
         }
         /* (a front end that builds VIR: the function's signature) */
-        if (c->prebuilt_functions) {
+        if (c->from_ast_builder && c->prebuilt_functions) {
             const uint32_t *words = c->prebuilt_functions->signature(
                 codegen_symbol_canonical(c, s));
 

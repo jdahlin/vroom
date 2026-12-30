@@ -59,7 +59,7 @@ constexpr std::array<Call, 20> calls = {{
     {.name = "macro_note_at", .format = 3, .kind = "note"},
 }};
 
-constexpr std::array<const char *, 7> directories = {
+constexpr std::array directories = {
     "src/frontend/pp/",      "src/diag/",
     "src/frontend/c/",       "src/codegen/",
     "src/arch/a64/codegen/", "src/frontend/lex/"};

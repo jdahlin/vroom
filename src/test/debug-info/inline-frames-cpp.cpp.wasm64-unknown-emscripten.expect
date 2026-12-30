@@ -1,0 +1,7 @@
+ ("this":pointer(const(structure Point{"x":int:DW_ATE_signed:4@0//;"y":int:DW_ATE_signed:4@4//}8)), "o":?reference_type) -> void
+entry ("p":?reference_type, "k":int:DW_ATE_signed:4) -> int:DW_ATE_signed:4
+outer ("p":?reference_type, "k":int:DW_ATE_signed:4) -> int:DW_ATE_signed:4
+twice<int> ("v":int:DW_ATE_signed:4) -> int:DW_ATE_signed:4
+inlined _ZL5outerRK5Pointi:21:6
+inlined _ZL5outerRK5Pointi:21:6 > _ZL5twiceIiET_S0_:16:2
+inlined _ZL5outerRK5Pointi:21:6 > _ZNK5Point3dotERKS_:16:2

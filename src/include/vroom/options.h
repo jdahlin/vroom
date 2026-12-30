@@ -431,6 +431,9 @@ struct CodegenSettings {
     uint32_t function_alignment = 0;
     bool function_sections = false;
     bool data_sections = false;
+    /* an ELF object holds the unit in place of its code, for the link to
+       compile with the others'.  Other formats have no such objects */
+    bool at_link_time = false;
     bool jump_tables = true;
     bool constants_merged = false; /* also objects that must differ */
     bool pointers_wrap = false;    /* address arithmetic may leave its object */
@@ -484,6 +487,8 @@ CodegenOptions codegen_options_resolve(const CodegenRequest &request,
    `architecture` may have */
 [[nodiscard]] bool processor_feature_known(Architecture architecture,
                                            std::string_view name);
+/* objects of CodegenSettings::at_link_time can be made for `target` */
+[[nodiscard]] bool link_time_possible(const Target &target);
 /* clang or vroom has a group of warnings of this name */
 [[nodiscard]] bool warning_group_known(std::string_view name);
 

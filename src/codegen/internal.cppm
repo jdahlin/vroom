@@ -86,6 +86,10 @@ extern "C++" {
 #include "common/nonzero-or.h"
 #include "port/stack-guard.h"
 #include "codegen/gen.h"
+#include "common/record-stream.h"
+#include "common/zero-squeeze.h"
+#include "codegen/link-exports.h"
+#include "codegen/link-unit.h"
 
 /*
  * internal.cppm: the code generator's shared header: the emitter's types (the unit-wide `emitter`, the
@@ -368,7 +372,11 @@ enum {
     CodegenNodeLabelAddress = 32,
     /* a function's body: it declares a cleanup variable, in a statement or in a statement
        expression (walk: with -fexceptions it gets an exception table) */
-    CodegenNodeHasCleanup = 64
+    CodegenNodeHasCleanup = 64,
+    /* a function's body: what it is depends on its arguments as the source has them
+       (__builtin_constant_p, an asm's immediate operand, a call of an error() function), or it calls
+       one of which that is true and which is small enough for the walker to inline */
+    CodegenNodeNeedsSource = 128
 }; /* per node: statement contains a label or case */
 
 struct CodegenCallEdge {
@@ -552,6 +560,8 @@ struct CodegenUnit {
         inline_parameter_reads; /* parameter references outside a direct (void)param discard */
     uint8_t *
         once; /* VIR lowering on: per function, bit 0 when its one reference is a direct call (codegen_function_once_flags), bit 1 when it calls setjmp (prepass); else NULL */
+    /* virbuild_circles_find, of the functions as they were before anything was inlined; null: not asked */
+    const common::vector<uint8_t> *circles;
     /* per symbol: a static variable whose loads are its initial value (codegen_unwritten_statics); or NULL */
     uint8_t *unwritten_statics;
     /* VIR lowering on (with once): the direct call graph the prepass records, per
@@ -932,6 +942,7 @@ struct CodegenContext {
     const char *vir_failure_reason; /* ... and why (NULL: it did not fail) */
     bool measures_inline_cost;      /* virbuild_inline_cost_measure */
     bool reduces_functions;         /* virbuild_functions_reduce */
+    bool saves_functions;           /* virbuild_function_save */
     bool
         callee_found; /* a load of read-only data was a function's address: a call of it may be
                           inlined now (the inline-found row) */
@@ -1052,6 +1063,7 @@ bool x64_x86_shift_immediate_code(uint32_t code, uint32_t count,
                                         uint32_t *out);
 bool x64_x86_operator_is(uint32_t code, const char *is);
 uint32_t x64_x86_operator_code(const char *mnemonic);
+uint64_t x64_x86_codes_fingerprint();
 bool x64_x86_operator_of_floats(uint32_t code);
 using X64X86Shuffle = codegen::X86Shuffle;
 
@@ -1254,6 +1266,9 @@ void codegen_frame_sizes_begin(cc::Unit *c);
 /* the functions of a round's chunks, and no others, are in the output */
 void codegen_frame_sizes_round(const CodegenUnit *unit, cc::Unit *c);
 int codegen_frame_sizes_warn(cc::Unit *c);
+/* unit-emit.cpp: the unit's machine and format on obj; an error of the assembler over its text */
+void codegen_object_target_set(cc::Unit *c, obj::ElfObj *obj);
+VFORMAT(2, 3) void codegen_assembler_error_report(cc::Unit *c, const char *fmt, ...);
 /* type.c */
 
 inline cc::AstQualifiedType codegen_type_primitive(int k);
@@ -1812,6 +1827,30 @@ void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
 void codegen_debug_context_free(CodegenContext *e);
 void codegen_debug_function_begin(CodegenContext *e);
 void debug_prebuilt_locals(CodegenContext *e, uint32_t function);
+/* the context's -g state kept with the function's VIR, and the context's again; false: none was kept */
+void debug_function_save(CodegenContext *e, uint32_t function);
+bool debug_function_load(CodegenContext *e, uint32_t function);
+/* the source places of a call inlined on VIR (debug-saved.cpp) */
+class DebugCopy final : public vir::CopyLocations
+{
+  public:
+    explicit DebugCopy(CodegenContext *context) : e(context)
+    {
+    }
+    void begin(uint32_t symbol, uint32_t call_location) override;
+    uint32_t location(uint32_t of_callee) override;
+
+  private:
+    CodegenContext *e;
+    const uint32_t *saved = nullptr; /* PrebuiltFunctions::debug_state */
+    uint32_t function = 0;
+    uint32_t call = 0; /* the call's location */
+    uint32_t node = 0; /* the copy's in e->debug_inlines, from 1 */
+    bool is_described = false;
+};
+/* the source locations that the state kept of the unit's functions names */
+void debug_saved_locations_append(const cc::Unit *c,
+                                        common::vector<uint32_t> *out);
 void codegen_debug_scope_open(CodegenContext *e);
 void codegen_debug_position_add(CodegenContext *e, uint32_t location);
 uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
@@ -1961,8 +2000,22 @@ void virbuild_function_compile(CodegenContext *e, uint32_t s);
 /* the size of s once it is optimized, where that decides whether its calls are
    inlined, into c->prebuilt_functions */
 void virbuild_inline_cost_measure(CodegenContext *e, uint32_t s);
+/* by symbol, whether the function in c->prebuilt_functions is one of several that call each other in a circle
+   (recursion-groups.cpp) */
+void virbuild_circles_find(const cc::Unit *c,
+                                 common::vector<uint8_t> *circles);
 /* PrebuiltFunctions::reduce_note's: each function optimized, callees first */
-void virbuild_functions_reduce(CodegenContext *e);
+/* all: also those of which this unit makes no copy (they are for other units) */
+void virbuild_functions_reduce(CodegenContext *e, bool all);
+/* C's function s walked to VIR and kept in c->prebuilt_functions, as another front end's are, so that its calls are
+   inlined there; one that cannot be is walked when it is compiled */
+bool virbuild_function_save(CodegenContext *e, uint32_t s);
+/* ... every function that the unit's roots reach (link-unit.cpp).  `in_data`: the functions that data names; false:
+   one could not be saved */
+bool codegen_functions_save(CodegenContext *e,
+                                  common::vector<uint8_t> *in_data);
+/* that alone, of a unit no code is generated for yet (link-unit.cpp): the errors */
+int codegen_unit_reduce(cc::Unit *c);
 bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
                                      const vir::TargetRegisters *registers,
                                      bool returns_twice);
@@ -1983,9 +2036,16 @@ bool codegen_target_supports_sve(cc::Unit *c);
 bool codegen_target_supports_bitint(cc::Unit *c);
 void codegen_function_walk_ensure(CodegenUnit *unit, cc::Unit *c,
                                         uint32_t s);
-uint8_t *codegen_function_once_flags(cc::Unit *c);
+/* `in_data`: every function is VIR now, but for what data names (codegen_functions_save) */
+uint8_t *
+codegen_function_once_flags(cc::Unit *c,
+                            const common::vector<uint8_t> *in_data = nullptr);
 /* unwritten-statics.cpp */
-uint8_t *codegen_unwritten_statics(cc::Unit *c);
+/* (`reached`: codegen_symbols_reached's, or null for what is not known) */
+uint8_t *codegen_unwritten_statics(cc::Unit *c,
+                                         const uint8_t *reached = nullptr);
+/* per symbol of a unit built as VIR, whether anything that is emitted refers to it, or it is itself (link-unit.cpp) */
+void codegen_symbols_reached(cc::Unit *c, common::vector<uint8_t> *out);
 /* under VIR: a static function with one call */
 inline constexpr uint32_t walk_inline_once_max = 4000;
 /* under VIR: AST nodes of a callee with what it inlines (codegen_inline_size) */
@@ -1996,6 +2056,12 @@ void codegen_inline_sizes_init(
     void *
         edge_space); /* before the workers: VIR's inlining sizes, on first use */
 void codegen_inline_sizes_free(CodegenUnit *unit);
+/* no copy of C's function s is made on VIR either: it is the library's to VIR (codegen_math_function), its static data
+   name labels of its body, its locals would fill each caller's frame, or it reads the floating environment */
+bool codegen_function_stays(CodegenUnit *unit, cc::Unit *c, uint32_t s);
+/* whether a copy of s is the walker's to make: CodegenNodeNeedsSource */
+bool codegen_inline_needs_source(CodegenUnit *unit, cc::Unit *c,
+                                       uint32_t s);
 uint32_t
 codegen_inline_size(CodegenUnit *unit, cc::Unit *c,
                     uint32_t s); /* s's AST nodes with the callees it inlines */

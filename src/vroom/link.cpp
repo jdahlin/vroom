@@ -23,6 +23,7 @@
 #include "path.h"
 #include "port/path.h"
 #include "port/sync.h"
+#include "vroom/link-time.h"
 
 namespace vroom
 {
@@ -367,9 +368,14 @@ static Status stages_run(Link &link,
     link.host.seen = Recorder::seen;
     link.host.time = link.job.time;
     link.host.messages = &link.messages.sink();
+    bool units_left_whole = true;
+    link.host.units_compiler = {.compile = link_units_compile,
+                                .context = &units_left_whole};
 
     const JobEnd end =
         job_guarded(linker_enter, &link, "the link", link.last_words);
+    if (!units_left_whole)
+        shared_is_whole = false;
     recorder.sort();
     link.messages.give(result.diagnostics);
     link.last_words.give(result.diagnostics);

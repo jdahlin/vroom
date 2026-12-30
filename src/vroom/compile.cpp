@@ -29,6 +29,7 @@
 #include "depfile.h"
 #include "diagnostic-collect.h"
 #include "job-boundary.h"
+#include "link-time.h"
 #include "module-units.h"
 #include "obj/obj.h"
 #include "output-files.h"
@@ -37,6 +38,7 @@
 #include "port/file.h"
 #include "port/path.h"
 #include "port/sync.h"
+#include "vroom/serialize.h"
 
 namespace vroom
 {
@@ -100,6 +102,7 @@ struct Compile {
         free(wasm_object);
         free(translated);
         free(macros);
+        common::buffer_release(&link_job);
         if (workspace)
             workspace_give(workspace);
     }
@@ -107,9 +110,11 @@ struct Compile {
     CompileJob job;
     CompileResult &result;
     bool precompiles;
-    uint32_t threads = 1;         /* the code generator's */
-    bool replays_headers = false; /* SessionOptions::replays_headers */
-    bool is_last = false;         /* CompileRun::is_last */
+    uint32_t threads = 1;               /* the code generator's */
+    bool replays_headers = false;       /* SessionOptions::replays_headers */
+    bool is_last = false;               /* CompileRun::is_last */
+    codegen::LinkUnit *saved = nullptr; /* CompileRun::unit */
+    common::Buffer link_job = {};       /* what the link compiles the unit by */
     CompileTarget target;
     Storage storage;
 
@@ -212,6 +217,10 @@ static constexpr int64_t largest_source = int64_t{1} << 31;
 static Status source_read(Compile &compile)
 {
     const SourceInput &source = compile.job.source;
+    if (compile.saved) {
+        compile.source = {.text = "", .size = 0};
+        return Status::Ok;
+    }
     for (const GivenFile &file : compile.job.place.given_files)
         compile.source = {.text =
                               file.content.data() ? file.content.data() : "",
@@ -475,6 +484,21 @@ static void preprocess_and_assemble(Compile &compile)
     assemble(compile, {.text = static_cast<const char *>(text), .size = size});
 }
 
+/* the object of a unit that a compile wrote for the link */
+static void saved_unit_compile(Compile &compile, const cc::Options &options)
+{
+    cc::Unit *unit = nullptr;
+    if (const char *wrong =
+            compile.saved->read(compile.unit, &options, &unit)) {
+        compile.failed = true;
+        refuse(compile.result.diagnostics, Status::Failed, "link-time-unit",
+               {wrong});
+    } else {
+        compile.failed = codegen::codegen_built_unit_emit(unit) != 0;
+    }
+    codegen::codegen_built_unit_close(unit);
+}
+
 /* C, C++ or Rust to assembly, an object or the errors alone */
 static void compile_code(Compile &compile)
 {
@@ -498,7 +522,17 @@ static void compile_code(Compile &compile)
         options.wasm_object_size = &compile.wasm_object_size;
     }
 
-    if (compile.is_rust()) {
+    if (makes_object && job.codegen.settings.at_link_time &&
+        link_time_possible(job.target)) {
+        link_job_write(job, compile.link_job);
+        options.link_job = &compile.link_job;
+        options.link_options = codegen_key(job);
+    }
+
+    if (compile.saved) {
+        options.sections = 7; /* the link drops what nothing reaches */
+        saved_unit_compile(compile, options);
+    } else if (compile.is_rust()) {
         compile.messages.source_blame();
         const rust::CompileOptions rust =
             rust_options(job, compile.target, compile.source,
@@ -751,7 +785,7 @@ static Status unit_finish(Compile &compile, Ended ended, const StopFlag *stop,
        lexer may have no room to read them) */
     if (status == Status::InternalError || status == Status::SystemFailed)
         return status;
-    if (!compile.is_last || compile.precompiles) {
+    if ((!compile.is_last || compile.precompiles) && !compile.saved) {
         ended = guarded(dependencies_collect, compile, shared_is_whole);
         if (ended != Ended::ByReturn)
             return ended == Ended::ByBug ? Status::InternalError
@@ -866,6 +900,7 @@ CompileResult compile_run(const CompileJob &job, const CompileRun &how,
     compile.threads = std::max(how.threads, 1u);
     compile.replays_headers = how.replays_headers;
     compile.is_last = how.is_last;
+    compile.saved = how.unit;
     /* (the front end's word for it is the process's; only read where it is as
        it should be: other threads may compile then) */
     /* (it then gives the tokens' memory back early, which a module unit's

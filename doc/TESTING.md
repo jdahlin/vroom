@@ -241,7 +241,7 @@ The pre-commit hook and CI's `format-lint` job run them on changed files.
 | C++ | `cxx-run`, `sema`, `sema-growth`, `cxx-spec`, `cxx-abi`, `cxx-mangle`, `cxx-mangle-unit`, `cxx-depfile`, `cxx-modules`, `cxx-modules-refused`, `cxx-include-guard`, `cxx-debug-lines`, `cxx-target` |
 | ABI and exceptions | `abi`, `cxx-abi`, `eh`, `eh-lsda`, `bflayout`, `ldconst` |
 | Run-time library and headers | `own-toolchain`, `arm-headers` (arm64), `x86-headers` (x86-64) |
-| VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `vir-run-check`, `vir-mutate`, `vir-slots`, `vir-random`, `asm-shape`, `asm-random`, `opt-debug` |
+| VIR and optimization | `vir`, `vir-shape`, `vir-vectorize`, `vir-equiv`, `vir-equiv-a64`, `vir-roundtrip`, `unit-reread`, `vir-run-check`, `vir-mutate`, `vir-slots`, `vir-random`, `asm-shape`, `asm-random`, `opt-debug` |
 | x86-64 | `x86-headers`, `x86-intrinsics`, `x86-intrinsics-cxx`, `x86features`, `x86target`, `x86-leaf-frame`, `vir-x86`, `interrupt`, `host-dispatch` |
 | Assembler and linker | `vas-obj`, `vas-obj-wasm`, `vlink-dyn`, `vlink-opts`, `vlink-bad`, `vlink-pe-bad`, `vlink-wasm`, `vlink-msvc-cmdline`, `pic` |
 | Debug info | `dwarf`, `cfi`, `debug-info`, `debug-values`, `debug-coverage` |

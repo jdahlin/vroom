@@ -48,10 +48,8 @@ vcc_objects(ld_files SOURCES ${LD_SRC})
 set(AS_OBJ as_files mod_as mod_obj obj_interface as_interface)
 set(PP_OBJ pp_files mod_cc cc_interface mod_diag diag_interface mod_pp pp_interface mod_codegen codegen_interface mod_codegen_importers mod_vir vir_interface
   mod_gen vira mod_cplusplus cplusplus_interface mod_rust rust_interface)
-# the ELF linker with main() for vlink, and without it (ld_main) for vtest
+# the ELF linker
 vcc_objects(ld_parts SOURCES ${LD_PARTS})
-vcc_objects(ld_main SOURCES ld/vlink-main.cpp FLAGS -DVLD_MAIN)
-set(VLINK_LD ld_parts ld_main ld_interface)
 set(LD_LIB ld_parts ld_interface)
 # all that compiles, links and reads a command line
 set(VROOM_OBJ mod_vroom mod_command lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files)

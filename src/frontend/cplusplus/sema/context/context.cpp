@@ -3393,6 +3393,22 @@ void Context::carry_alignment(Type type, Carried by)
         carried.append({.type = ultimate_element(type).stored(), .by = by});
 }
 
+bool Context::pointer_carries_alignment(Type type) const
+{
+    auto pointer = type.as_pointer();
+    return pointer &&
+           (carries_alignment(pointer->pointee(), Carried::Pointee) ||
+            carries_alignment(type.unqualified(), Carried::Cast));
+}
+
+void Context::carry_pointer(Type type)
+{
+    type = type.without_reference();
+    if (auto pointer = type.as_pointer();
+        pointer && has_realigned(pointer->pointee()))
+        carry_alignment(pointer->pointee(), Carried::Pointee);
+}
+
 bool Context::carries_alignment(Type type, Carried by) const
 {
     Type element = ultimate_element(type);

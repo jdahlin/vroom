@@ -18,6 +18,7 @@
 
 #include "common/hash-table.h"
 #include "common/message.h"
+#include "ld/ld.h"
 #include "port/fd.h"
 #include "port/file.h"
 
@@ -43,6 +44,7 @@ struct LinkHost {
     /* never null.  A message's first line says it, the others explain it
        (">>> referenced by ...") */
     const common::MessageSink *messages = nullptr;
+    UnitsCompiler units_compiler; /* for objects of -flto */
 };
 
 /* a linker's message of `host`'s link; false: it has no host, so it is text */

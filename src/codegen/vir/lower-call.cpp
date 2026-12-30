@@ -2225,8 +2225,10 @@ void virbuild_finish(CodegenContext *e, uint32_t s)
     }
     /* (labels whose address is taken without a goto *: the lowerings name them behind the
        blocks) */
-    if (!virbuild_function_finish(e) ||
-        !virbuild_function_emit(e, 0, UINT32_MAX))
+    uint32_t end_row = UINT32_MAX;
+    if (e->saves_functions)
+        end_row = virbuild_pass_row("canon") + 1;
+    if (!virbuild_function_finish(e) || !virbuild_function_emit(e, 0, end_row))
         virbuild_fail(e, context->failure_reason
                              ? context->failure_reason
                              : virbuild_failure(VirbuildFailureBuildFailed));

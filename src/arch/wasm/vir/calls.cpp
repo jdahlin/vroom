@@ -312,7 +312,7 @@ static bool unit_symbol_signature(cc::Unit *c, uint32_t reference,
         return false;
     /* a front end that builds VIR gives no C type: the function's own
        signature, or the one it noted for a function it only names */
-    if (c->prebuilt_functions) {
+    if (c->from_ast_builder && c->prebuilt_functions) {
         const uint32_t *words = c->prebuilt_functions->signature(
             codegen_symbol_canonical(c, reference_index(reference)));
 
@@ -373,7 +373,7 @@ void wasm_function_type_append(cc::Unit *c, common::Buffer *b,
         SymbolInfo symbol =
             SymbolInfo::of(c, reference_index(reference), false);
         if (symbol.kind != cc::AstSymbolFunction ||
-            (!c->prebuilt_functions &&
+            (!c->from_ast_builder &&
              ast_type_kind(c, symbol.type) != cc::AstTypeFunction))
             return;
     }
@@ -395,7 +395,7 @@ void function_reference_declare(Lowering *lowering, uint32_t reference)
 
     /* (one only declared without a prototype: the type's, no parameters) */
     if (!symbol_signature(lowering, reference, &signature) &&
-        (lowering->unit->prebuilt_functions ||
+        (lowering->unit->from_ast_builder ||
          !reference_is_function(lowering, reference)))
         fail(lowering, "the address of a function without a type");
     function_declare(lowering, reference, signature);

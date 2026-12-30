@@ -58,6 +58,10 @@ struct Unit : Ast {
     /* the AST was made by another front end (ast_builder_open): it has no source
        locations and no typedef names */
     bool from_ast_builder{};
+    /* prebuilt_functions has every function of C's that is compiled (codegen_functions_save) */
+    bool has_all_functions{};
+    /* ... and nothing else has: the unit was read from an object of -flto */
+    bool has_no_bodies{};
     /* C++'s diagnostics, for -Wpsabi (ast_builder_psabi_reporter) */
     bool (*psabi_report)(void *context, uint32_t location, const char *text){};
     void *psabi_context{};
@@ -137,6 +141,8 @@ int64_t builtin_unchecked(int64_t i);
 int64_t builtin_checked_simplify(int64_t bi, int na, bool osz_const,
                                  uint64_t osz, bool len_const, uint64_t len);
 const char *builtin_name_get(int64_t i);
+/* of all their names, in order: an id in an object means the same to a compiler with the same */
+uint64_t builtin_names_fingerprint();
 const char *builtin_library_signature(const char *name, int *clang_enc);
 uint32_t symbol_global_find(cc::Unit *unit, const char *s);
 

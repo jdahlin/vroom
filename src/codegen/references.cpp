@@ -35,6 +35,9 @@ void codegen_reference_claim(CodegenContext *e, uint32_t ref)
     CodegenUnit *unit = e->unit;
     cc::Unit *c = e->compile_context;
 
+    /* (what the function refers to is asked again when it is compiled) */
+    if (e->saves_functions)
+        return;
     codegen_log_append(e, CodegenLogReference, ref);
     if (reference_kind(ref) == CodegenReferenceString) {
         uint32_t i = reference_index(ref);

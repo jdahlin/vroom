@@ -23,6 +23,12 @@
 #include "common/vector.h"
 #include "vir/module.h"
 
+namespace common
+{
+struct RecordReader;
+struct RecordWriter;
+} // namespace common
+
 namespace cc
 {
 struct Unit;
@@ -75,6 +81,11 @@ enum class AliasTag : uint8_t {
     Double,
     LongDouble,
     Pointer,
+    /* C's walker alone: C++ has Anything for them */
+    Int128,
+    Bfloat16,
+    Float16,
+    Float128,
 };
 
 /* a place in memory: an address and what is there */
@@ -119,6 +130,8 @@ struct NamedBlocks {
     bool dispatches = false;
     /* no_stack_protector */
     bool unprotected = false;
+    /* no call of it is inlined: what the front end knows, and its VIR does not say */
+    bool stays = false;
     /* -g: what the debug records need of the body, in order: a block entered
        (DebugEnter), left (DebugLeave), a variable declared (DebugLocal: its
        symbol), a statement at a location (DebugPosition), each as
@@ -871,6 +884,11 @@ class PrebuiltFunctions
     /* f, built for the front end's symbol s, replaces s's body */
     void add(uint32_t s, const vir::Function *f, const NamedBlocks &named);
     bool unprotected(uint32_t s) const;
+    /* NamedBlocks::stays */
+    bool stays(uint32_t s) const
+    {
+        return s < written.size() && (written[s] & 8);
+    }
     /* s is written `inline`: larger ones are inlined than of others */
     void inline_written_note(uint32_t s);
     bool inline_written(uint32_t s) const;
@@ -925,6 +943,9 @@ class PrebuiltFunctions
             const_cast<uint8_t &>(returns_twice[by_symbol[s] - 1]))
             .store(state, std::memory_order_relaxed);
     }
+    /* everything here as bytes; and read in place of what is here: null, or what is wrong */
+    void write(common::RecordWriter &stream);
+    const char *read(common::RecordReader &stream);
     /* loads s's function into f (the thread's context); false: none */
     bool load(uint32_t s, vir::Function *f) const;
     /* the count of labels s's function names, label k's reference, and
@@ -942,8 +963,21 @@ class PrebuiltFunctions
     {
         return always_inline;
     }
+    /* only the functions whose symbol has a nonzero byte in `kept` stay */
+    void prune(const common::vector<uint8_t> &kept);
+    /* the source locations (the front end's numbers) that -g reads here, appended */
+    void locations_append(common::vector<uint32_t> *out) const;
     /* s's debug events (NamedBlocks); null: none, count set */
     const uint32_t *debug_events(uint32_t s, uint32_t &count) const;
+    /* -g: what the code generator keeps of s's function beside its VIR, in words of its own
+       (codegen/vir/debug-saved.cpp); null: nothing */
+    void debug_state_set(uint32_t s, const common::vector<uint32_t> &words);
+    const uint32_t *debug_state(uint32_t s) const
+    {
+        if (s >= debug_starts.size() || !debug_starts[s])
+            return nullptr;
+        return &debug_words[debug_starts[s] - 1];
+    }
     vir::Target target() const
     {
         return unit.target;
@@ -969,11 +1003,13 @@ class PrebuiltFunctions
     }
 
   private:
+    /* what is here beside the unit's functions, written and read alike */
+    template <class Stream> void records(Stream &stream);
     vir::Unit unit{};
     bool always_inline; /* always_inline_note */
     bool are_reduced;   /* reduce_note */
     common::Owned<common::vector<uint8_t>>
-        written; /* by symbol: 2 no_stack_protector, 4 inline_written_note */
+        written; /* by symbol: 2 no_stack_protector, 4 inline_written_note, 8 stays */
     common::Owned<common::vector<uint32_t>>
         by_symbol; /* symbol -> function + 1 */
     common::Owned<common::vector<uint32_t>>
@@ -987,8 +1023,13 @@ class PrebuiltFunctions
     common::Owned<common::vector<uint32_t>> labels;
     /* the debug events: symbol, count, then the events */
     common::Owned<common::vector<uint32_t>> events;
+    /* debug_state: the words, and by symbol where its start, plus 1 */
+    common::Owned<common::vector<uint32_t>> debug_words, debug_starts;
     /* signature_note: the words, and per symbol where its start, plus 1 */
     common::Owned<common::vector<uint32_t>> signatures, signature_starts;
+    /* prune, of labels or events: entries of a symbol, a count of words and `fixed` - 2 more, then the words */
+    static void prune_entries(common::vector<uint32_t> *entries, uint32_t fixed,
+                              const common::vector<uint8_t> &kept);
     /* where s's entry starts in labels, plus 1; 0: none */
     uint32_t label_entry(uint32_t s) const;
 };

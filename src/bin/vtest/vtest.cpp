@@ -53,6 +53,7 @@
 #include "suite.h"
 #include "cli.h"
 #include "option.h"
+#include "vroom/link-time.h"
 #include "fpu-state.h"
 #include "named-run.h"
 #include "test-list.h"
@@ -312,6 +313,9 @@ const char *object_unsupported(const char *path)
             const char *n = names + sh[i].sh_name;
             if (sh[i].sh_flags & SHF_TLS)
                 reason = "thread-local storage";
+            /* (the sections the link makes are not to be seen yet) */
+            if (!strcmp(n, ".vroom.unit"))
+                reason = "an object of -flto";
             if (!strncmp(n, ".ctors", 6) || !strncmp(n, ".dtors", 6))
                 reason = "constructor priorities (.ctors)";
         }
@@ -1859,6 +1863,7 @@ int main(int argc, char **argv)
     saved_argv = argv;
     /* (as v++: a compile here nests as deep as there, on the pool's threads too) */
     port::stack_limit_raise(16u << 20);
+    ld::units_compiler.compile = vroom::link_units_compile;
     {
         int exit_code = 0;
         int translated_argc = 0;

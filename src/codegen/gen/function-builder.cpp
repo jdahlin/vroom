@@ -10,6 +10,7 @@
 #include "codegen/gen.h"
 #include "common/bytes.h"
 #include "common/fail.h"
+#include "common/record-stream.h"
 
 import vir;
 
@@ -2376,6 +2377,40 @@ void PrebuiltFunctions::destroy(PrebuiltFunctions *p)
     free(p);
 }
 
+template <class Stream> void PrebuiltFunctions::records(Stream &stream)
+{
+    stream(always_inline, are_reduced);
+    stream.elements(written);
+    stream.elements(by_symbol);
+    stream.elements(inline_costs);
+    stream.elements(optimized_costs);
+    stream.elements(returns_twice);
+    stream.elements(labels);
+    stream.elements(events);
+    stream.elements(signatures);
+    stream.elements(signature_starts);
+    stream.elements(debug_words);
+    stream.elements(debug_starts);
+}
+
+void PrebuiltFunctions::write(common::RecordWriter &stream)
+{
+    records(stream);
+    vir::unit_write(stream.out, &unit);
+}
+
+const char *PrebuiltFunctions::read(common::RecordReader &stream)
+{
+    records(stream);
+    if (!stream.ok)
+        return "a damaged unit";
+    vir::unit_free(&unit);
+    vir::unit_init(&unit);
+    const char *wrong = vir::unit_read(&unit, stream.at, stream.left);
+    stream.take(stream.left);
+    return wrong;
+}
+
 uint32_t PrebuiltFunctions::label_entry(uint32_t s) const
 {
     for (uint32_t i = 0; i < labels.size(); i += 3 + labels[i + 1])
@@ -2415,6 +2450,77 @@ const uint32_t *PrebuiltFunctions::debug_events(uint32_t s,
     return nullptr;
 }
 
+void PrebuiltFunctions::prune_entries(common::vector<uint32_t> *entries,
+                                      uint32_t fixed,
+                                      const common::vector<uint8_t> &kept)
+{
+    uint32_t to = 0;
+    for (uint32_t i = 0; i < entries->size();) {
+        const uint32_t words = fixed + (*entries)[i + 1];
+        if (kept[(*entries)[i]]) {
+            memmove(&(*entries)[to], &(*entries)[i], words * sizeof(uint32_t));
+            to += words;
+        }
+        i += words;
+    }
+    entries->resize(to);
+}
+
+void PrebuiltFunctions::prune(const common::vector<uint8_t> &kept)
+{
+    common::Owned<common::vector<uint8_t>> kept_functions;
+    kept_functions.resize(unit.functions.size());
+    for (uint32_t s = 0; s < by_symbol.size(); s++)
+        if (by_symbol[s] && kept[s])
+            kept_functions[by_symbol[s] - 1] = 1;
+    /* the new places, plus 1 */
+    common::Owned<common::vector<uint32_t>> places;
+    places.resize(kept_functions.size());
+    uint32_t to = 0;
+    for (uint32_t i = 0; i < kept_functions.size(); i++) {
+        if (!kept_functions[i])
+            continue;
+        inline_costs[to] = inline_costs[i];
+        optimized_costs[to] = optimized_costs[i];
+        returns_twice[to] = returns_twice[i];
+        places[i] = ++to;
+    }
+    inline_costs.resize(to);
+    optimized_costs.resize(to);
+    returns_twice.resize(to);
+    for (uint32_t &function : by_symbol)
+        if (function)
+            function = places[function - 1];
+    vir::unit_functions_keep(&unit, kept_functions);
+    prune_entries(&labels, 3, kept);
+    prune_entries(&events, 2, kept);
+    for (uint32_t s = 0; s < debug_starts.size(); s++)
+        if (!kept[s])
+            debug_starts[s] = 0;
+}
+
+void PrebuiltFunctions::debug_state_set(uint32_t s,
+                                        const common::vector<uint32_t> &words)
+{
+    if (debug_starts.size() <= s)
+        debug_starts.resize(s + 1);
+    debug_starts[s] = debug_words.size() + 1;
+    debug_words.append_range(words);
+}
+
+void PrebuiltFunctions::locations_append(common::vector<uint32_t> *out) const
+{
+    for (const vir::Function &f : unit.functions)
+        for (uint32_t i = 0; i < f.location_count; i++)
+            out->push_back(f.locations[i].source_location);
+    for (uint32_t i = 0; i < events.size(); i += 2 + events[i + 1])
+        for (uint32_t k = 0; k < events[i + 1]; k++) {
+            const uint32_t event = events[i + 2 + k];
+            if (event >> 28 == debug_event::Position)
+                out->push_back(event & 0xfffffffU);
+        }
+}
+
 void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
                             const NamedBlocks &named)
 {
@@ -2436,7 +2542,8 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
     while (written.size() <= s)
         written.push_back(0);
     written[s] = static_cast<uint8_t>(
-        (written[s] & 4U) | static_cast<unsigned>(named.unprotected) << 1);
+        (written[s] & 4U) | static_cast<unsigned>(named.unprotected) << 1 |
+        static_cast<unsigned>(named.stays) << 3);
     vir::function_save(&unit, f, s);
     by_symbol[s] = unit.functions.size();
     returns_twice.push_back(0);

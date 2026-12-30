@@ -59,6 +59,7 @@ void inputs_load(ld::Context *ctx)
                          c0 = ctx->inputs.lazy_candidates.size();
 
                 ld::archive_add(ctx, p, b, n);
+                ld::pending_number(ctx, i, before);
                 for (uint32_t k = before; k < ctx->inputs.pending.size(); k++) {
                     ctx->inputs.lazy_candidates.push_back(
                         ctx->inputs.pending[k]);
@@ -73,11 +74,14 @@ void inputs_load(ld::Context *ctx)
                     .size = c0));
                 continue;
             }
+            const uint32_t before = ctx->inputs.pending.size();
             ld::archive_add(ctx, p, b, n);
+            ld::pending_number(ctx, i, before);
             continue;
         }
         ctx->inputs.pending.push_back(VCC_LITERAL(ld::PendingMember, .path = p,
                                                   .file_bytes = b, .size = n));
+        ld::pending_number(ctx, i, ctx->inputs.pending.size() - 1);
     }
     if (lazy) {
         for (uint32_t i = 0; i < ctx->inputs.pending.size(); i++)
@@ -102,6 +106,8 @@ void inputs_load(ld::Context *ctx)
         o->archive = entry.archive;
         o->file_bytes = entry.file_bytes;
         o->size = entry.size;
+        o->ordinal = entry.ordinal;
+        o->is_made = entry.is_made;
         o->index = ctx->inputs.objects.size();
         ctx->inputs.objects.push_back(o);
     }

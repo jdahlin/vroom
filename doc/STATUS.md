@@ -81,10 +81,11 @@ branch it is the register allocator that refuses the function.
 ## Optimization
 
 `-O0` to `-O3` all go through VIR; [OPTIMIZATION.md](OPTIMIZATION.md) lists what runs at
-each.  C inlines in its walker, C++ on VIR.  There is no link-time or profile-guided
-optimization of compiled programs, and no sanitizer but
+each.  C and C++ inline on VIR.  Link-time optimization (`-flto`,
+[PLAN-lto.md](https://github.com/jdahlin/vroom/blob/main/doc/PLAN-lto.md)) inlines across files for C, C++ and Rust on ELF targets; there is no
+profile-guided optimization, and no sanitizer but
 array bounds with a trap.  An option of clang's that would change the result and is not
-implemented is a warning (`driver/unimplemented-options.cpp`), an error under `-Werror`.
+implemented is a warning (`command/clang-unimplemented.h`), an error under `-Werror`.
 
 ## Test results
 

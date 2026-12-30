@@ -642,6 +642,8 @@ enum { CcCcmpSelect, CcCcmpAll, CcCcmpNone };
 struct VirAids {
     bool
         verify; /* -fvir-verify: the verifier runs on every function built; a rejected one is an internal error */
+    bool
+        reread; /* -fvir-reread: C++ and Rust: the unit is written as an object for link-time optimization has it, and code generated from what is read back */
     bool dump;  /* -fvir-dump: each function's VIR on stderr */
     bool
         report; /* -fvir-report: a line per function on stderr: built, lowered, or why not */
@@ -769,8 +771,10 @@ struct Options : cc::ParseOptions {
     /* a loop whose condition is not constant may be taken to end (C11, C++; -f[no-]finite-loops) */
     int finite_loops;
     uint32_t function_alignment; /* -falign-functions=N; 0: the target's */
-    int sections; /* 1 -ffunction-sections, 2 -fdata-sections (ELF) */
-    int debug;    /* -g: DWARF line tables (ELF, COFF) */
+    /* 1 -ffunction-sections, 2 -fdata-sections (ELF), 4 a `used` symbol's section is retained (-flto's units: the
+       link drops the sections that nothing reaches) */
+    int sections;
+    int debug;       /* -g: DWARF line tables (ELF, COFF) */
     int dbg_version; /* -gdwarf-N: 2..5; 0 the target's default (Windows 4, else 5) */
     int cfi; /* -fasynchronous-unwind-tables: .cfi_* (ELF), .eh_frame from the assembler */
     int eh; /* exceptions (C++ unless -fno-exceptions, C with -fexceptions; x86-64 ELF, cfi): cleanup
@@ -806,6 +810,11 @@ struct Options : cc::ParseOptions {
         *obj; /* emit == 2: the object (reset first; the caller finishes it) */
     struct as::Context
         *as; /* emit == 2: the assembler bound to obj (one per thread) */
+    /* -flto: the object holds the unit in place of its code, and this, for the link to compile it by
+       (codegen/link-unit.h); null: code */
+    const common::Buffer *link_job;
+    /* ... and a hash of what in it says how to compile, not what */
+    uint64_t link_options;
 };
 
 void builtin_disable(uint64_t *bits, const char *name);

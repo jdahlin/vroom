@@ -1,0 +1,10 @@
+depth 3
+inside->depth 3
+inside->owner (_Atomic Holder *) 0x?
+shared (_Atomic Inside *) 0x?
+sizeof(*alone) 4
+sizeof(*inside) 16
+type:alone type = _Atomic Alone *
+type:shared type = _Atomic Inside *
+type:inside type = Inside *
+type:inside->owner type = _Atomic Holder *

@@ -2274,6 +2274,11 @@ class Context : public Diagnostics
     enum class Carried : uint8_t { Result, Pointee, Cast };
     void carry_alignment(Type type, Carried by);
     bool carries_alignment(Type type, Carried by) const;
+    /* whether a pointer of type `type` may be one to such a typedef-name's
+       objects without its declaration saying so */
+    bool pointer_carries_alignment(Type type) const;
+    /* ... `type` came from a decltype or typeof, which may be one */
+    void carry_pointer(Type type);
     /* how often a typedef-name of another alignment has been named */
     uint32_t aligned_names = 0;
     /* [impl.clang] -flax-vector-conversions=: a value of the vector type

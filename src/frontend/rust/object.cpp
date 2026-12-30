@@ -194,8 +194,11 @@ void ObjectUnit::place(Symbol s, std::string_view section, bool is_weak,
                                        section.size());
     if (is_weak)
         cc::ast_builder_symbol_flags_add(&unit, s, cc::AstSymbolFlagWeak);
-    if (is_kept)
+    if (is_kept) {
         cc::ast_builder_symbol_keep(&unit, s);
+        cc::ast_builder_symbol_attribute_flags_add(&unit, s,
+                                                   CcAttributeFlagUsed);
+    }
 }
 
 void ObjectUnit::align(Symbol s, uint32_t bytes)
