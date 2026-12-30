@@ -180,7 +180,7 @@ last unmarked one changed the function.
 | `unread-stores` | `-O1` | a store to a frame slot whose bytes no path from it reads goes; slots of at most 64 bytes |
 | `if-conversion` | `-O1` | small diamonds and triangles become selects (`csel`, `cmov`), a clamp both of its choices, `a < b && c < d` of floats one value; `bit ? -x : x` of floats the bit xor'ed into the sign (x86-64); not a choice of where the next round of a loop loads from |
 | `unroll-converted`, `simplify-unrolled`*, `unroll-folded`*, `simplify-folded`* | `-O1` | unrolling of loops if-conversion made straight |
-| `constant-division` | `-O1` | an integer division or remainder by a constant is a product (`include/vir/integer-division.h`); `a / b` and `a % b` share one quotient, whatever b is; a pointer difference is exact ([expr.add]/5): a shift and a product, or nothing where only compared |
+| `constant-division` | `-O1` | an integer division or remainder by a constant is a product (`include/vir/integer-division.h`); `a / b` and `a % b` share one quotient, whatever b is; a divisor that is a power of two on every way to it is a shift; a pointer difference is exact ([expr.add]/5): a shift and a product, or nothing where only compared |
 | `demanded-bytes-summed` | `-O2` | in front of the vectorizer: a sum kept in a `short` or a `char` is one of `int`, extended where it is read behind the loop |
 | `copied-fields` | `-O2`, not `-Oz` | in front of the vectorizer: a record of two 4-byte fields that a loop copies as one number of 8 bytes (`Point p = from[i]`) is loaded and stored field by field |
 | `vectorize` | `-O2`, not `-Oz` | the loop vectorizer, below |

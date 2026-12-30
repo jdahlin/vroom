@@ -18,6 +18,10 @@
  * `x / d` and `x % d` in one place or one behind the other take one quotient, whatever d is: the
  * remainder is x - x / d * d (clang's div-rem-pairs; Misc-C++/bigfib's digits).
  *
+ * A divisor that is a power of two on every way to it (`size / width`, of a width that is 1, 2 or 4)
+ * is a shift by its zeros, of an unsigned dividend or one that is not negative, and the remainder an
+ * and, as LLVM's takeLog2 and isKnownToBeAPowerOfTwo.
+ *
  * Both C++ analyses and C end here.  It runs behind the simplifier, whose rules for a division
  * (the dividend is below the divisor; an exact quotient times its divisor) do not know the
  * products, and in front of the passes that hoist a loop's constants.
@@ -28,6 +32,7 @@
 
 #include "../vir-internal.h"
 #include "nonnegative.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/integer-division.h"
 #include "vir/pass.h"
@@ -260,6 +265,46 @@ bool divides_by_constant(const vir::Function *f, uint32_t v, uint64_t *d)
     return *d != 0;
 }
 
+/* v is a power of two, positive as a signed number too: a constant, or a choice between such */
+bool is_power_of_two(const vir::Function *f, uint32_t v, uint32_t depth)
+{
+    const vir::Insn &in = f->insns[v];
+    int64_t k = 0;
+
+    if (vir::alias::signed_constant(f, v, &k))
+        return k > 0 && std::has_single_bit(static_cast<uint64_t>(k));
+    if (!depth)
+        return false;
+    if (in.op == vir::Op::Select)
+        return is_power_of_two(f, in.b, depth - 1) &&
+               is_power_of_two(f, in.c, depth - 1);
+    if (in.op != vir::Op::Bparam)
+        return false;
+    constexpr uint32_t WAYS_MAX = 8;
+    const vir::Block &block = f->blocks[vir::block_holding(f, v)];
+    if (!block.predecessor_count || block.predecessor_count > WAYS_MAX)
+        return false;
+    for (uint32_t i = 0; i < block.predecessor_count; i++) {
+        const uint32_t t =
+            vir::block_terminator(f, f->extra[block.predecessor_first + i]);
+        if (!t || f->insns[t].op != vir::Op::Br ||
+            !is_power_of_two(f, f->extra[f->insns[t].c + v - block.first],
+                             depth - 1))
+            return false;
+    }
+    return true;
+}
+
+/* division `in` is a shift by the zeros of what it divides by, or the bits below that */
+bool divides_by_power(const vir::Function *f, const vir::Insn &in)
+{
+    constexpr uint32_t DEPTH_MAX = 4;
+
+    return f->insns[in.b].op != vir::Op::Iconst &&
+           is_power_of_two(f, in.b, DEPTH_MAX) &&
+           (!is_signed_division(in) || vir::is_nonnegative(f, in.a));
+}
+
 /* a division behind v in its block, which ends at `end`, of the numbers v takes the remainder of */
 bool is_divided_later(const vir::Function *f, uint32_t v, uint32_t end)
 {
@@ -300,6 +345,7 @@ bool constant_division_run(vir::Function *f, vir::PassContext *ctx)
     uint32_t *known = f->scratch;
     bool any_signed = false;
     uint32_t constants = 0, divisions = 0;
+    bool any_power = false;
     uint64_t d = 0;
 
     for (uint32_t v = f->constant_count; v < f->insn_count; v++) {
@@ -309,9 +355,14 @@ bool constant_division_run(vir::Function *f, vir::PassContext *ctx)
         constants++;
         any_signed = any_signed || is_signed_division(f->insns[v]);
     }
-    if (!constants && divisions < 2)
+    if (!divisions || !vir::cfg_build(f))
         return false;
-    if (!vir::cfg_build(f) || !vir::dominators_build(f))
+    for (uint32_t v = f->constant_count; v < f->insn_count && !any_power; v++)
+        any_power =
+            is_division(f->insns[v]) && divides_by_power(f, f->insns[v]);
+    if (!constants && divisions < 2 && !any_power)
+        return false;
+    if (!vir::dominators_build(f))
         return false;
     if (any_signed && !vir::known_bits_compute(f, ctx, known))
         any_signed = false;
@@ -348,6 +399,20 @@ bool constant_division_run(vir::Function *f, vir::PassContext *ctx)
                                  .at = v,
                                  .type = in.type,
                                  .bits = 8 * vir::type_size(in.type)};
+            if (any_power && divides_by_power(f, in)) {
+                uint32_t made = 0;
+                if (is_remainder(in))
+                    made = by.add(vir::Op::And, in.type, in.a,
+                                  by.add(vir::Op::Sub, in.type, in.b,
+                                         by.number(in.type, 1)));
+                else
+                    made = by.add(vir::Op::Lshr, in.type, in.a,
+                                  by.add(vir::Op::Ctz, in.type, in.b, 0,
+                                         vir::VirInsnFlagNz));
+                ed.replace(v, made);
+                done++;
+                continue;
+            }
             const bool by_constant = divides_by_constant(f, v, &d);
             uint32_t made = quotients.find(f, in, b);
             if (!made && by_constant && is_remainder(in) &&
