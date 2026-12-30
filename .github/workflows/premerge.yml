@@ -1,18 +1,29 @@
 # Premerge checks.  main is protected (branch protection: pull request
-# required, the jobs below required checks, enforced for admins, no force
-# pushes), so a change lands as a pull request: `gh pr merge N --merge`, or
-# `--auto` to merge when the checks are green.  The required checks are the
-# jobs' names (`gh pr checks N`, for example `x86 / asan`); a job added here
-# or renamed also changes that list (Settings, Branches, or
-# `gh api -X PATCH repos/OWNER/REPO/branches/main/protection/required_status_checks`).
-# `image` is required too: a job whose `needs` failed is skipped, and a
-# skipped check counts as passed.  The branch need not be up to date with
-# main.  Pushes to main run the jobs too (a merged PR), which is what fills
+# required, the job `required` below a required check, enforced for admins, no
+# force pushes), so a change lands as a pull request: `gh pr merge N --merge`, or
+# `--auto` to merge when the check is green.  The branch need not be up to date
+# with main.
+#
+# A pull request runs what its files need (the job `changes`):
+#   docs    the website's build, which refuses broken links
+#   source  the image and every target
+# Documentation is doc/, the Markdown files at the top and the website's own
+# files.  doc/diag/ is both: the compiler has its pages in it.  Any other file is
+# source, so a new kind of file is tested until someone says otherwise here.
+#
+# `required` is the one name that branch protection knows.  It asks for the
+# success of each job that the change needs, so a job that was skipped because
+# another failed does not pass.  A new job that has to pass goes in its `needs`.
+# Not there: macos and windows-arm64 (look at them after landing); msvc / judge
+# reports without failing.
+#
+# Pushes to main (a merged PR) run everything, whatever changed: a push cancels
+# the run of the one before it, whose source would else go untested.  They fill
 # the caches (arm64.yml) every new PR starts from.
 #
 # One reusable workflow per target (arm64.yml, x86.yml, musl.yml, macos.yml, windows.yml, msvc.yml, windows-arm64.yml; win64.yml
 # is manual-only): a new target is its own file plus a line under jobs and
-# a required check.
+# in the needs of `required`.
 name: premerge
 on:
   push:
@@ -26,8 +37,56 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  # what the change needs: docs, source or both
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      docs: ${{ steps.files.outputs.docs }}
+      source: ${{ steps.files.outputs.source }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # a pull request is checked out merged: its first parent is main
+      - id: files
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          docs=false source=false
+          if [ "$EVENT" = pull_request ]; then
+            git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/files"
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                doc/diag/*) docs=true source=true ;;
+                doc/* | zensical.toml | .readthedocs.yaml) docs=true ;;
+                */*) source=true ;;
+                *.md) docs=true ;;
+                *) source=true ;;
+              esac
+            done < "$RUNNER_TEMP/files"
+          else
+            docs=true source=true
+          fi
+          echo "docs=$docs" | tee -a "$GITHUB_OUTPUT"
+          echo "source=$source" | tee -a "$GITHUB_OUTPUT"
+  # the website as Read the Docs builds it (.readthedocs.yaml)
+  docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install --require-hashes -r doc/manual/requirements.txt
+      - run: zensical build --strict
   # the jobs' container (.github/ci/Dockerfile), built only when its inputs change
   image:
+    needs: changes
+    if: needs.changes.outputs.source == 'true'
     permissions:
       contents: read
       packages: write
@@ -51,12 +110,18 @@ jobs:
       image: ${{ needs.image.outputs.tag }}
   # musl libc as vcc's host (Alpine, .github/ci/alpine.Dockerfile)
   musl:
+    needs: changes
+    if: needs.changes.outputs.source == 'true'
     uses: ./.github/workflows/musl.yml
   # macOS/arm64, no container (.github/ci/setup-macos.sh installs Homebrew llvm)
   macos:
+    needs: changes
+    if: needs.changes.outputs.source == 'true'
     uses: ./.github/workflows/macos.yml
   # Windows x64 as vcc's host: cl builds and tests it, the same three commands as the other hosts
   windows:
+    needs: changes
+    if: needs.changes.outputs.source == 'true'
     uses: ./.github/workflows/windows.yml
   # x86_64-pc-windows-msvc: cross-compiled on Linux, linked and run on a Windows runner (doc/PLAN-msvc.md)
   msvc:
@@ -72,3 +137,22 @@ jobs:
     needs: [msvc, windows]
     uses: ./.github/workflows/windows-arm64.yml
   # win64.yml (Windows x64 under Wine) is manual-only since 2026-12-02
+  # the check that branch protection asks for
+  required:
+    needs: [changes, docs, image, arm64, x86, musl, windows, msvc]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e '
+            .changes.outputs as $wanted
+            | .changes.result == "success"
+              and ([to_entries[] | select(.key != "changes")
+                    | .value.result == "success"
+                      or (.value.result == "skipped"
+                          and $wanted[if .key == "docs" then "docs" else "source" end] == "false")]
+                   | all)' <<< "$NEEDS"

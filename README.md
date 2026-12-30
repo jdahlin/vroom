@@ -381,7 +381,7 @@ For sanitizer builds, use `cmake --build --preset vcc-asan` or `vcc-tsan`. The [
 
 ## Continuous integration
 
-Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target.  Every job is a required check on `main`, except the macOS ones, `msvc / judge` and the one for Windows on arm64 (`windows-arm64 / windows11-arm64`).
+Every pull request runs [`premerge`](.github/workflows/premerge.yml), one reusable workflow per target.  A change to documentation alone only builds the website.  `main` requires the check `required`, which asks for every job the change needs, except the macOS ones, `msvc / judge` and the one for Windows on arm64 (`windows-arm64 / windows11-arm64`).
 
 | Workflow | Runner | What it checks |
 | --- | --- | --- |

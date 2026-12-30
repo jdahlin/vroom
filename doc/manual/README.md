@@ -3,10 +3,10 @@
 [Zensical](https://zensical.org) makes it from `doc/`, as [`zensical.toml`](../../zensical.toml) says, and Read the Docs publishes `main`, as [`.readthedocs.yaml`](../../.readthedocs.yaml) says. `requirements.txt` has Zensical's version.
 
 ```bash
-uvx --with-requirements doc/manual/requirements.txt zensical serve
+uvx --from zensical --with-requirements doc/manual/requirements.txt zensical serve
 ```
 
-`zensical build --strict` writes `build/site/` and refuses a link to a page or heading that does not exist.
+`zensical build --strict` writes `build/site/` and refuses a link to a page or heading that does not exist. CI runs it on every pull request that changes documentation, and nothing else when no source changes.
 
 - **What is published** is a list in `zensical.toml`: `exclude_docs` leaves out the rest of `doc/`. A new page needs a line there and one in `nav`.
 - **The text is not copied.** Documents of `doc/` are pages as they are. Some pages here only include a part of the top `README.md`, between its `--8<--` comments, and name it as `source:` so that "Edit on GitHub" opens it.
