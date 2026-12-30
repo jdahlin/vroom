@@ -464,11 +464,14 @@ nav = [
     { "Programs it builds" = "manual/programs.md" },
     { "Known problems and reporting bugs" = "manual/problems.md" },
   ] },
+  { "How it works" = [
+    { "From source to program" = "manual/architecture.md" },
+    { "The VIR format" = "SPEC-vir.md" },
+  ] },
   { "Working on vroom" = [
     { "Building and testing" = "BUILDING.md" },
     { "What is implemented" = "STATUS.md" },
     { "Specifications vroom follows" = "STANDARDS.md" },
-    { "The VIR format" = "SPEC-vir.md" },
   ] },
 ]
 
