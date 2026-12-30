@@ -18,6 +18,10 @@ inline uint64_t cycle_counter()
 {
 #if defined(__x86_64__)
     return __builtin_ia32_rdtsc(); // gcc has no __builtin_readcyclecounter
+#elif defined(__aarch64__) && !defined(__clang__)
+    uint64_t count; // (the counter that clang's builtin reads)
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(count));
+    return count;
 #else
     return __builtin_readcyclecounter();
 #endif
