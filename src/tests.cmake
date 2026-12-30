@@ -70,7 +70,7 @@ vcc_test_properties(driver-link-script PROPERTIES LABELS "x86;fast" FIXTURES_SET
 vcc_test_properties(driver-link-script-last PROPERTIES LABELS "x86;fast")
 vcc_test_properties(driver-link-script-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-script)
 # ... which refuses an arm64 shared library (vlink makes none yet) instead of writing one without a .dynsym
-vcc_add_test(NAME driver-link-shared-a64 COMMAND ${OUT}/vcc --target=aarch64-linux-gnu -shared -nostdlib ${SRC}/test/driver/link-linux.c -o ${OUT}/link-shared-a64)
+vcc_add_test(NAME driver-link-shared-a64 COMMAND ${OUT}/vcc --target=aarch64-linux-gnu -shared -nostdlib ${SRC}/test/driver/link-shared.c -o ${OUT}/link-shared-a64)
 vcc_test_properties(driver-link-shared-a64 PROPERTIES LABELS "x86;fast" PASS_REGULAR_EXPRESSION "linking a shared library for arm64 Linux is not implemented yet")
 # C++ from standard input, through the shell for the redirection
 foreach(flag -c -S)
