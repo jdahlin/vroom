@@ -218,6 +218,7 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *unit,
 static void ecx_free(CodegenContext *e, port::JobRegion *r)
 {
     e->function_data.release();
+    e->eh_lsda.release();
     cc::Unit *c = e->compile_context;
 
     /* written before read (put, newlabel, the case collection, ...): handed back as is */

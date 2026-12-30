@@ -200,6 +200,7 @@ template <class Target> static void walk_context_free_t(CodegenContext *e)
     port::memory_unmap(state->cases, WALK_CASE_MAX * sizeof(WalkCase));
     state->cleanups.release();
     state->cleanup_nodes.release();
+    state->eh_lsda.release();
     free(state);
     e->walk_state = nullptr;
 }
@@ -2725,7 +2726,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
 	   landing pads (codegen/vir/exceptions.cpp) */
     state->eh_sites.clear();
     state->eh_marks = 0, state->eh_in_pads = 0;
-    memset(&state->eh_lsda, 0, sizeof state->eh_lsda);
+    state->eh_lsda.clear();
     state->eh_vir = 0;
     state->eh_cleanup_limit = INT32_MAX;
     state->eh_fn = e->unit->options->eh &&
