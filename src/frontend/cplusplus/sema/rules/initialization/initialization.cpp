@@ -859,9 +859,10 @@ Analysed<Expression> InitializationRules::class_copy(Class c, Expression from)
 
 /* [dcl.init]/17.6.1: "the initializer expression is used to initialize the
    destination object".  Before C++17 `made` is a temporary that is copied or
-   moved, which an implementation may leave out (C++14 [class.copy]/31):
-   -fno-elide-constructors says not to.  CWG2403: what makes a complete object
-   may not make a base, whose tail others' members are in: clang copies */
+   moved, which an implementation may leave out (C++14's text of
+   [class.copy.elision]/1): -fno-elide-constructors says not to.  CWG2403: what
+   makes a complete object may not make a base, whose tail others' members are
+   in: clang copies */
 Analysed<Expression> InitializationRules::from_prvalue(Class c, Expression made)
 {
     const bool in_place = entity.kind != InitializedEntity::Kind::Base &&
