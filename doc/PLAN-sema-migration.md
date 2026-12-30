@@ -72,7 +72,7 @@ sema also takes more time: 48 % more instructions than the first analysis on Sto
     `decltype(this)` in a const member template's trailing requires-clause
   - through alias templates: a return type; an alias of an alias; a member
     template whose alias arguments depend on its class's parameters alone;
-    `sizeof...` partly expanded (`sPDpT0_E`); `size_type{size_type()}`
+    `size_type{size_type()}`
   - `$_N` is counted per pattern
 - **Lambdas, open**: a generic lambda in an alias template with a dependent
   argument is rejected; a local class in an inline function that is no

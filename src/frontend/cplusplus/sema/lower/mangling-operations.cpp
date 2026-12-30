@@ -94,7 +94,9 @@ void Mangler::new_operation(Expression e)
         writer.write(itanium::Terminal::PiParenthesizedInitializer);
     if (form.written == NewInitializerForm::Braced)
         writer.write(itanium::Terminal::IlBracedList);
-    if (form.written != NewInitializerForm::None) {
+    if (auto list = new_list(context, e))
+        listed(e.operand(uint32_t{form.counted}), *list);
+    else if (form.written != NewInitializerForm::None) {
         for (uint32_t i = at + form.placement; i < e.operand_count(); i++)
             expression(e.operand(i));
     }
