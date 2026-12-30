@@ -633,6 +633,9 @@ bool shifted_unchanged(const State *state, const vir::Insn &in, bool arithmetic)
                        static_cast<uint32_t>(k) == 0xffffffffu);
 }
 
+bool value_below(const State *state, uint32_t v, uint32_t depth,
+                 uint64_t *below);
+
 bool ext_simplify(State *state, uint32_t q, uint32_t *r)
 {
     vir::Function *f = state->f;
@@ -676,6 +679,21 @@ bool ext_simplify(State *state, uint32_t q, uint32_t *r)
             *r = x;
             return false;
         }
+    }
+    /* (int)(p >> 49) as an index: the 64-bit value is that already.  A value that is not negative
+       is extended without its sign, which costs nothing when its 32 bits were just made */
+    uint64_t below = 0;
+    if (xi.op == vir::Op::Trunc && f->insns[xi.a].type == in.type &&
+        k_value == 4 && value_below(state, xi.a, 4, &below) &&
+        below <= uint64_t{1} << (s ? 31 : 32)) {
+        *r = xi.a;
+        return false;
+    }
+    if (s && k_value < 8 && xi.op != vir::Op::Load &&
+        value_below(state, x, 4, &below) &&
+        below <= uint64_t{1} << (8 * k_value - 1)) {
+        f->insns[q].flags &= static_cast<uint16_t>(~vir::VirInsnFlagMs);
+        return true;
     }
     if (xi.op == vir::Op::Ext && vir::type_size(f->insns[xi.a].type) <= ts) {
         uint32_t m = 1u << vir::insn_width_log2(xi.flags);
@@ -812,6 +830,33 @@ bool trunc_simplify(State *state, uint32_t q, uint32_t *r)
         *r = x;
     }
     return false;
+}
+
+/* the value that x == k ? k : x, or x != k ? x : k, always is: x (k an integer, or a null pointer); 0 if
+   in is not one.  A pointer may be compared as itself and chosen as its integer */
+uint32_t choice_of_equal(const State *state, const vir::Insn &in)
+{
+    const vir::Function *f = state->f;
+    const vir::Insn &compare = f->insns[state->resolve(in.a)];
+    int64_t k = 0, other = 0;
+
+    if (compare.op != vir::Op::Icmp || (compare.flags & 15U) > 1 ||
+        !value_integer_constant(state, state->resolve(compare.b), &k))
+        return 0;
+    const bool chosen_when_equal = !(compare.flags & 15U);
+    const uint32_t value = state->resolve(chosen_when_equal ? in.c : in.b);
+    const uint32_t constant = state->resolve(chosen_when_equal ? in.b : in.c);
+    const uint32_t compared = state->resolve(compare.a);
+    const vir::Insn &x = f->insns[value];
+
+    if (!value_integer_constant(state, constant, &other) || other != k ||
+        (k && f->insns[compared].type == vir::Type::Ptr))
+        return 0;
+    if (value == compared ||
+        (x.op == vir::Op::P2i && state->resolve(x.a) == compared &&
+         state->traits->pointer_bytes == 8))
+        return value;
+    return 0;
 }
 
 /* v is a slotaddr inside its slot, or one past its end */
@@ -1762,6 +1807,15 @@ bool value_below(const State *state, uint32_t v, uint32_t depth,
             return true;
         }
         return false;
+    case vir::Op::Lshr: {
+        const uint32_t bits = 8 * vir::type_size(in.type);
+
+        if (vir::type_is_vector(in.type) ||
+            !value_integer_constant(state, in.b, &k) || k <= 0 || k >= bits)
+            return false;
+        *below = uint64_t{1} << (bits - static_cast<uint32_t>(k));
+        return true;
+    }
     case vir::Op::Load:
         if ((in.flags & vir::VirInsnFlagMs) ||
             vir::insn_width_log2(in.flags) > 1)
@@ -2714,6 +2768,10 @@ bool insn_simplify(State *state, uint32_t q, uint32_t *r)
         rewritten = icmp_simplify(state, q, r);
         break;
     case vir::Op::Select: {
+        if (const uint32_t same = choice_of_equal(state, in)) {
+            *r = same;
+            break;
+        }
         if (order_simplify(state, q)) {
             rewritten = true;
             break;

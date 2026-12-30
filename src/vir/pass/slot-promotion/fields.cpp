@@ -372,6 +372,11 @@ void groups_settle(const vir::Function *f, uint32_t *field_count)
 
 } // namespace
 
+static bool is_zero(const vir::Insn &in)
+{
+    return in.op == vir::Op::Iconst && !in.b && !in.c;
+}
+
 uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
 {
     uint32_t nf = 0, nm = 0;
@@ -435,6 +440,9 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
         g.has_double |= used == vir::Type::F64;
         g.has_float |= used == vir::Type::F32 || used == vir::Type::F64;
         g.has_pointer |= used == vir::Type::Ptr;
+        g.has_other_integer |= in->op == vir::Op::Store &&
+                               ty == vir::Type::I64 &&
+                               !is_zero(f->insns[in->b]);
         g.has_integer |= r.size <= 4 && used != vir::Type::F32;
         /* a vector field takes the type first stored; others are bitcast to and from it */
         if (r.size >= 16 && ty != vir::Type::Void) {
@@ -447,7 +455,8 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
             if (g.type != vir::Type::Void && g.type != ty) {
                 if ((g.type == vir::Type::Ptr || g.type == vir::Type::I64) &&
                     (ty == vir::Type::Ptr || ty == vir::Type::I64))
-                    ty = vir::Type::I64; /* a pointer and its integer */
+                    /* a pointer and its integer; with no integer but 0, a pointer or null */
+                    ty = g.has_other_integer ? vir::Type::I64 : vir::Type::Ptr;
                 else if (((g.type == vir::Type::F64 && ty == vir::Type::I64) ||
                           (g.type == vir::Type::I64 && ty == vir::Type::F64)))
                     ty = g.type; /* (the other store is bitcast to it) */

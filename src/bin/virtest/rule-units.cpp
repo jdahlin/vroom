@@ -81,6 +81,25 @@ constexpr auto shapes = std::to_array<Shape>({
      .body = "v9:i32 = trunc $0:i64;$r32 v9",
      .pools = {CONSTANTS_64},
      .rewritten = {19}},
+    /* x == k ? k : x */
+    {.name = "choice-of-equal",
+     .body = "v8:i32 = icmp.$0 $x, $1;v9:$T = select v8, $2, $x;$r v9",
+     .pools = {"eq|ne", "$C", "$C"},
+     .rewritten = {38, 30}},
+    {.name = "choice-of-equal-right",
+     .body = "v8:i32 = icmp.$0 $x, $1;v9:$T = select v8, $x, $2;$r v9",
+     .pools = {"eq|ne", "$C", "$C"},
+     .rewritten = {38, 30}},
+    /* the extension of an index that a shift or a mask made small */
+    {.name = "small-shifted-extended",
+     .body = "v7:i64 = lshr v0, $0;v8:i32 = trunc v7;v9:i64 = ext.$1 v8;ret v9",
+     .pools = {"31|32|33|34|49|63", "1s|1u|2s|2u|4s|4u"},
+     .rewritten = {12}},
+    {.name = "small-masked-extended",
+     .body = "v7:i64 = and v0, $0;v8:i32 = trunc v7;v9:i64 = ext.$1 v8;ret v9",
+     .pools = {"127|128|255|256|32767|65535|2147483647|2147483648|4294967295",
+               "1s|1u|2s|2u|4s|4u"},
+     .rewritten = {27}},
     /* one constant */
     {.name = "identity",
      .body = "v9:$T = $0 $x, $1;$r v9",
@@ -120,7 +139,7 @@ constexpr auto shapes = std::to_array<Shape>({
     {.name = "shift-chain",
      .body = "v8:$T = $0 $x, $1;v9:$T = $2 v8, $3;$r v9",
      .pools = {"shl|lshr|ashr", "$S", "shl|lshr|ashr", "$S"},
-     .rewritten = {263, 236}},
+     .rewritten = {345, 296}},
     {.name = "shift-chain-flags",
      .body = "v8:$T = $0 $x, $1$3;v9:$T = $0 v8, $2$4;$r v9",
      .pools = {"shl", "1|8|31", "1|8|31", NO_WRAP, NO_WRAP},
@@ -128,7 +147,7 @@ constexpr auto shapes = std::to_array<Shape>({
     {.name = "shift-chain-exact",
      .body = "v8:$T = $0 $x, $1$3;v9:$T = $0 v8, $2$4;$r v9",
      .pools = {"lshr|ashr", "1|8|31", "1|8|31", "| exact", "| exact"},
-     .rewritten = {72, 32}},
+     .rewritten = {72, 52}},
     {.name = "shift-sign-bits",
      .body = "v8:$T = ashr $x, $U$0;v9:$T = lshr v8, $U$1;$r v9",
      .pools = {"| exact", "| exact"},
@@ -334,7 +353,7 @@ constexpr auto shapes = std::to_array<Shape>({
                "and $x, 65535|and $x, 2147483647|"
                "lshr $x, 24|ashr $x, 24|select v7, 1, 0|select v7, 1, 256",
                EXTENSIONS},
-     .rewritten = {35, 43}},
+     .rewritten = {39, 47}},
     /* the sign copies of both operands are the result's */
     {.name = "ext-of-bitwise",
      .body = "v7:$T = ext.$0 $x;v8:$T = ext.$1 $y;v9:$T = $2;"
@@ -373,7 +392,7 @@ constexpr auto shapes = std::to_array<Shape>({
                "i64 = ext.4u",
                "i64 = sdiv v8|i64 = udiv v8|i64 = srem v8|i64 = urem v8",
                "8|201|256|2147483647|2147483648", "ret"},
-     .rewritten = {300}},
+     .rewritten = {376}},
     {.name = "small-dividend-truncated",
      .body = "v7:i64 = and $a, $0;v8:i32 = trunc v7;v9:i32 = $1 v8, $2;"
              "$r32 v9",
@@ -397,7 +416,7 @@ constexpr auto shapes = std::to_array<Shape>({
     {.name = "small-shifted-out-extended",
      .body = "v7:i32 = and $c, $0;v8:i64 = ext.$1 v7;v9:i64 = $2 v8, $3;ret v9",
      .pools = {"127|255|256", "1u|1s|2s|4u|4s", "lshr|ashr", "7|8"},
-     .rewritten = {26}},
+     .rewritten = {48}},
     {.name = "halved-counter",
      .body = "v6:$T = ext.$0 $x;v7:$T = $1;v8:$T = lshr v7, $U;"
              "v9:$T = add v7, v8;$r v9",
@@ -453,12 +472,12 @@ constexpr auto shapes = std::to_array<Shape>({
              "v10:i64 = shl v7, 1;v11:i64 = xor v8, v10;ret v11",
      .pools = {"1s|2u|4s|8u",
                "i32 = trunc|i32 = ext.1u|i32 = ext.1s|i32 = ext.2u"},
-     .rewritten = {8}},
+     .rewritten = {9}},
     {.name = "ext-of-volatile-load",
      .body = "v8:i64 = load.$0 @g volatile align 1;v9:$1 v8;$r32 v9",
      .pools = {"1u|1s|2u|4s",
                "i32 = trunc|i32 = ext.1u|i32 = ext.1s|i32 = ext.2u"},
-     .rewritten = {8}},
+     .rewritten = {10}},
     /* addresses */
     {.name = "address-chain",
      .body = "v7:ptr = param 3.0;v8:ptr = ptradd v7, $0;v9:ptr = ptradd v8, $1;"

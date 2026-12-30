@@ -1499,7 +1499,8 @@ in the deepest loop (none counts as deeper than the block itself: the way out
 of a loop is taken once), then with the most live-in values in registers, then
 not `VB_COLD`, then the preceding block; that edge needs no moves unless the
 block has parameters. A block with no earlier predecessor (irreducible) starts
-like a `VB_ADDR` block. Every other edge gets a parallel move
+with every live-in value in its slot and none in a register. A `VB_ADDR` block is no
+exception: the edges of an `ibr` have their moves at the labels. Every other edge gets a parallel move
 that produces the entry state: a move for a value in another register, a
 reload for a value only in its slot, nothing for a value the entry state has
 in its slot; block arguments are part of the same parallel move. A move whose
@@ -1507,8 +1508,7 @@ source is neither in a register nor has a slot is omitted (15.5). A landing pad'
 edges come from invokes and carry no moves (8.8): a value is in a register at
 its entry only when every one of those invokes leaves it in that register, and
 otherwise is in its slot, stored at its definition; so is every value when one
-of the invokes is laid out behind the pad. A `VB_ADDR`
-block starts with every live-in value in its slot and none in a register. A
+of the invokes is laid out behind the pad. A
 cycle is broken with a free register (one the target's entry state does not
 use), else, when it is of two registers, an exchange of them, else the scratch
 register once (a longer cycle, or one through a slot); a move an exchange
