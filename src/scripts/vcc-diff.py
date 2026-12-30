@@ -150,7 +150,7 @@ def dm(t, fl=('-dM', '-E')):
 def deps(t):
     """-M and -MM -MP -MQ: the rules byte for byte, else the same files after
     normalising paths (clang also lists a guard-skipped header under each
-    spelling it was included by; vxx under the first only: TODO.md)"""
+    spelling it was included by; vxx under the first only)"""
     obj, a = t
     for fl in (('-E', '-M'), ('-E', '-MM', '-MP', '-MQ', '$(obj)/x.o')):
         r = [subprocess.run([x] + a + list(fl), cwd=B, capture_output=True) for x in (CL, VXX)]
@@ -217,7 +217,7 @@ if __name__ == '__main__':
         sys.exit(0)
     ts = tus(pat)
     if '--kernel' in sys.argv: ts = [t for t in ts if not t[0].startswith('scripts/')]
-    if mode == 'dm': ts = [t for t in ts if t[1][-1].endswith('.c')]	# .S: clang's -dM drops macros (TODO.md)
+    if mode == 'dm': ts = [t for t in ts if t[1][-1].endswith('.c')]	# .S: clang's -dM drops macros
     if mode == 'batch':
         jf = f'{tempfile.gettempdir()}/vcc-batch-{os.getpid()}.jobs'
         try:

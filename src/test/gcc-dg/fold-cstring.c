@@ -1,4 +1,4 @@
-/*% xfail stage=link bug=T-gcc-dg-xfail */
+/*% xfail stage=link bug=#2055 */
 /* { dg-do run } */
 /* { dg-options "-O" } */
 

@@ -205,6 +205,7 @@ pp::Context *pp_open(const pp::Opts *o)
     p->search_path_signatures = static_cast<uint32_t *>(common::region_alloc(
         &p->permanent_region,
         (static_cast<size_t>(o->ndirs) + 1) * sizeof(uint32_t)));
+    // TODO: #2157 a single compile pays for the cache and gains nothing
     if (!pp::header_cache_signatures_get(o, &p->options_signature,
                                          p->search_path_signatures) ||
         o->no_header_cache)

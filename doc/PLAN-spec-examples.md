@@ -1,5 +1,7 @@
 # The standard's examples as a conformance suite
 
+Open steps with an issue: [#2111](https://github.com/jdahlin/vroom/issues/2111), [#2112](https://github.com/jdahlin/vroom/issues/2112).
+
 Status (2026-12-26): the suite runs for C++20 (n4861) in CI, `vtest cxx-spec`: 590 examples, and vcc has every verdict line
 as the standard does.  Fragments, the other editions and other compilers are open.
 
@@ -122,7 +124,7 @@ Per verdict line the outcome is:
 
 The number is `pass / scored lines`, by clause, by draft and overall, with
 refused and wrong reported next to it: a refused line is missing work, a
-wrong line is a bug (each gets a fix or an xfail with its TODO.md item, as
+wrong line is a bug (each gets a fix or an xfail with its issue, as
 elsewhere).  An example scores 1 only when every line passes; both counts are
 reported ("lines 71 %, examples 63 %").  `ifndr`, `ub` and unwrapped
 examples are listed, not scored.  The headline is the C++20 language

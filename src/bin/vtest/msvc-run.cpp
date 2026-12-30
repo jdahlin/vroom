@@ -1,5 +1,6 @@
 #include "msvc-run.h"
 #include "collect.h"
+#include "directive.h"
 #include <algorithm>
 #include <array>
 #include <stdio.h>
@@ -36,6 +37,23 @@ bool target_meets(const char *source, const char *cpu)
     if (!strncmp(needs, "os=", 3))
         return !strcmp(needs + 3, "windows");
     return strcmp(needs, "os!=windows") != 0;
+}
+
+/* why the program is not for the Windows target, by its `//% requires` and `//% skip` (null: it is).
+   Both runners compile at -O1 */
+char *target_unmet(const char *source, const char *path, const char *cpu)
+{
+    DirectiveSpec spec;
+    char *error = nullptr;
+    if (!directives_parse(source, path, &spec, &error))
+        return nullptr; /* (an error is the cxx-run suite's to report) */
+    Host host = {};
+    host.cpu = cpu;
+    host.os = "windows";
+    host.native_triple = text_format("%s-pc-windows-msvc", cpu);
+    Options options = {};
+    options.level = "1";
+    return directive_unmet(spec, host, options);
 }
 
 struct Program {
@@ -88,6 +106,10 @@ MsvcSelection msvc_run_select(const char *root, int count, const char *cpu)
         const Program &p = kept[i];
         char *path = text_format("%s/%s.cpp", p.directory, p.stem);
         char *source = file_text(text_format("%s/%s", root, path), nullptr);
+        /* (left out here and not of `kept`: the sample stays the same
+           programs when one of them gets a skip) */
+        if (target_unmet(source, path, cpu))
+            continue;
         common::vector<char *> flags;
         run_flag_words(source, path, &flags);
         s.sources = text_format("%s%s %s", s.sources, p.stem, path);

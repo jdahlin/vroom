@@ -162,6 +162,7 @@ SlotsPacked slots_pack(vir::Function *f, const uint8_t *apart,
                 nsucc++;
         }
     }
+    // TODO: #2152 grows with instructions times slots: 256 MB for 1M and 1,024
     words = (static_cast<size_t>(ni) * 2 + static_cast<size_t>(nb) * 4 +
              static_cast<size_t>(n) + longest + 5) *
             w;

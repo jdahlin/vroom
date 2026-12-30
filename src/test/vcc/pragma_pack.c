@@ -1,5 +1,4 @@
-/* #pragma pack with identifiers and values (TODO.md tier 1, "#pragma pack
-   (push, ident, N)").  Layout checked against clang at run time so every
+/* #pragma pack with identifiers and values.  Layout checked against clang at run time so every
    case reports, not only the first static assertion. */
 
 #include <stddef.h>

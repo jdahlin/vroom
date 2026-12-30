@@ -1,12 +1,12 @@
 /* vcc-flags: -std=c23 */
 /* C23 keywords (bool true false nullptr alignas alignof static_assert
    thread_local typeof_unqual constexpr), one-argument static_assert, digit
-   separators, #if true (TODO.md tier 3, C23) */
+   separators, #if true */
 #include <stdio.h>
 
 static_assert(sizeof(int) == 4);
 static_assert(alignof(long long) == 8, "alignof");
-extern thread_local int tl;	/* (declared only: ELF TLS is a TODO.md item of its own) */
+extern thread_local int tl;	/* (only the declaration is tested) */
 
 #if true
 #define TRUE_IN_IF 1

@@ -1,4 +1,4 @@
-/*% xfail stage=compile bug=T-gcc-dg-xfail */
+/*% xfail stage=compile bug=#2055 */
 /* { dg-do run } */
 /* { dg-options "-std=c23" } */
 

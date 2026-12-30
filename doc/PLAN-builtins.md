@@ -1,5 +1,7 @@
 # Builtin coverage for C and C++
 
+Open steps with an issue: [#2122](https://github.com/jdahlin/vroom/issues/2122).
+
 (Scripts named here that are no longer in the tree: `cxx-fe-bench.py`.)
 
 Implement the builtin and intrinsic families exposed for arm64 Linux and Darwin,
@@ -394,7 +396,7 @@ excluded as special forms: `__builtin_counted_by_ref`, `__builtin_os_log_format*
 and the `fprintf`/`fscanf` family whose `FILE *` is not decoded. A
 builtin C's `__has_builtin` denies is not compared between the languages.
 What is violated today is `known_gaps` in the suite's source, each with its
-`TODO.md` item: C++ has no `ms_abi` functions, so none of `__builtin_ms_va_*`
+issue: C++ has no `ms_abi` functions, so none of `__builtin_ms_va_*`
 (x86-64).  A new violation fails, and so does a gap that is closed.
 
 ### The fold table

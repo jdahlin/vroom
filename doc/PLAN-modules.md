@@ -1,5 +1,7 @@
 # C++20 modules: in v++, then for vcc's own components
 
+Open steps with an issue: [#2108](https://github.com/jdahlin/vroom/issues/2108).
+
 Steps MO1-MO9 (2026-12-28); what is done is under Status.  Two goals, in this order:
 
 1. **v++ compiles named modules**: interface units, partitions, implementation units and

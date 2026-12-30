@@ -42,7 +42,7 @@ and tcc tests2 covers the same ground).
 
 `src/scripts/fetch-testsuites.sh [NAME...]` downloads these (shallow, sparse) at
 the commits pinned in the script; `work/testsuites/MANIFEST` records what is
-there.  About 320 MB, half a minute.  clang's -verify tests are TODO.md T20 (their Python driver is gone).
+there.  About 320 MB, half a minute.  clang's -verify tests are #2092 (their Python driver is gone).
 
 | name | what (C files) | license |
 |---|---|---|

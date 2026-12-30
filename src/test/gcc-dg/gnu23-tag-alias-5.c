@@ -1,4 +1,4 @@
-/*% xfail stage=signal bug=T-gcc-dg-xfail */
+/*% xfail stage=signal bug=#2055 */
 /* { dg-do run }
  * { dg-options "-std=gnu23 -O2" }
  */
