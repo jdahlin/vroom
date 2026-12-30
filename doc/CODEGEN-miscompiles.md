@@ -3032,3 +3032,15 @@ Template:
 - **Fix and test**: halves are returned as one lane's bits.  The test fails without it.
 - **Class**: a calling convention checked only against itself.
 - **Structure**: one table of the conventions for both front ends (C has its own beside `PassingRules`).
+
+### 2026-12-30 C puts a small vector on Apple's arm64 stack in a whole word
+- **Symptom**: a C function for arm64 macOS with a vector of at most 4 bytes on the stack (of `_Bool` too) had it, and what
+  follows it, where clang does not: 8 bytes each, clang's 4.  Every level; two files of vcc's agreed with each other.
+- **Reduced**: `test/asm-shape/a64-apple-small-vector-passing-c.c`; found by comparing with clang while C++, which refused those of
+  fewer than 4 bytes, got the rule (issue 2242).
+- **Root cause**: such a vector is classified as a record's bytes, and a record takes whole words on Apple's stack; clang passes
+  the vector as an `i32`, which takes 4 bytes there.
+- **Why nothing caught it**: as for the entry above; and AAPCS64, which Linux runs, gives every argument a whole word.
+- **Fix and test**: `WalkArgument::is_stacked_as_word`.  The test fails without it.
+- **Class**: a calling convention checked only against itself.
+- **Structure**: one table of the conventions for both front ends (C has its own beside `PassingRules`).
