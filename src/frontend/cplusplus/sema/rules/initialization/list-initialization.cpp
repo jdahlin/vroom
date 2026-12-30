@@ -629,10 +629,10 @@ bool InitializationRules::narrowing_waits(Type destination, Expression source)
 {
     Type from = source.type().unqualified();
     Type to = destination.unqualified();
-    return source.is_value_dependent() &&
-           (from.is_arithmetic() || from.as_enumeration()) &&
+    return (from.is_arithmetic() || from.as_enumeration()) &&
            to.is_arithmetic() && from != to &&
-           !(from.is_floating_point() && to.is_integral());
+           !(from.is_floating_point() && to.is_integral()) &&
+           source.is_value_dependent();
 }
 
 /* the list-initialization of `destination` from `value` alone, made in each
@@ -746,7 +746,7 @@ Analysed<Expression> InitializationRules::list_element(Type destination,
         auto converted = pointer_value(value);
         if (!converted)
             return converted.failure();
-        if (narrowing_waits(destination, *converted))
+        if (context.may_depend() && narrowing_waits(destination, *converted))
             return initialize_later(destination, value);
         auto checked = check_narrowing(destination, *converted);
         if (!checked)

@@ -60,6 +60,7 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
     uint32_t unused = context.unused_values.size();
     uint32_t locals = context.local_variables.size();
     uint32_t errors = context.errors();
+    uint32_t fallthroughs = context.fallthroughs;
     Failures failed;
     Optional<sema::Statement> previous;
     Optional<ExpressionStatement> last;
@@ -149,8 +150,10 @@ StatementRules::compound_statement(syntax::CompoundStatement written,
     }
     Statement compound = new (context) CompoundNode(
         context.location(written), statements, context.last_token(written));
-    if (Checked checked = fallthrough_precedes_label(compound, false); !checked)
-        return checked.failure();
+    if (context.fallthroughs != fallthroughs)
+        if (Checked checked = fallthrough_precedes_label(compound, false);
+            !checked)
+            return checked.failure();
     /* (the function's body, directly in its parameters' scope) */
     if (of_function)
         if (Checked checked = check_jumps(true); !checked)

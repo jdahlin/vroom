@@ -45,6 +45,17 @@ static bool has_dependent_arguments(const Context &context, Type named)
 Analysed<Expression>
 ExpressionRules::postfix_operation(PostfixOperation written)
 {
+    /* OPTIMIZATION: the token after the first operand tells these forms */
+    if (SyntaxElement suffix = syntax::postfix_suffix_token(written)) {
+        if (suffix.is(PreprocessingOpOrPunc::Arrow) ||
+            suffix.is(PreprocessingOpOrPunc::Dot)) {
+            if (auto access = written.member_access())
+                return member_access(access);
+        } else if (suffix.is(PreprocessingOpOrPunc::LeftBracket)) {
+            if (auto subscript = written.subscript())
+                return subscript_operation(written, subscript);
+        }
+    }
     /* (first: the keyword reads as a simple-type-specifier too) */
     if (auto identification = written.typeid_operation())
         return type_identification(identification);
@@ -1069,7 +1080,8 @@ ExpressionRules::alone_called(const LookupResult &found,
     auto entry = found.first_entry();
     if (!entry || entry->is_using() || context.watch() ||
         context.early_definitions || context.several_module_units() ||
-        context.within.unevaluated || context.scope().is_templated())
+        !context.waiting_bodies.empty() || context.within.unevaluated ||
+        context.scope().is_templated())
         return none_value;
     auto f = found.only_function();
     if (!f || f->scope().kind() != ScopeKind::Namespace ||
@@ -1101,9 +1113,8 @@ Analysed<Expression> ExpressionRules::plain_call(const WrittenCall &call,
     Location place = context.location(call.name);
     if (Checked usable = available(context, place, f); !usable)
         return usable.failure();
-    if (Checked defined = TemplateRules(context).use_called(f, place);
-        !defined && defined.failure().why != Failure::Diagnosed)
-        return defined.failure();
+    /* (one that waits for no instantiation: only its linkage is asked of) */
+    LinkageRules(context).use(f, place);
     ScratchFrame<Type> parameters(context.scratch);
     for (Parameter parameter : f.parameters())
         parameters.append(parameter.type);

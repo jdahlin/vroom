@@ -259,6 +259,22 @@ class TokenStream
     /* token i, made if it was not; past the end, the last */
     const Token &made_through(TokenIndex i);
     void make_more_c(TokenIndex i);
+    bool is_revertible(int keyword) const
+    {
+        return keyword >= 0 &&
+               static_cast<size_t>(keyword) < revertible_keywords.size() &&
+               revertible_keywords[static_cast<size_t>(keyword)];
+    }
+    /* the last token made is at its macro's invocation (expansion()) */
+    void note_expansion(const pp::CxxToken &made)
+    {
+        if (made.expansion == last_expansion)
+            return;
+        expansion_runs.append({.first = TokenIndex{(tokens.size() - 1)},
+                               .expansion = made.expansion,
+                               .end = made.expansion_end});
+        last_expansion = made.expansion;
+    }
     void note_pragma_changes();
     /* a pragma ran since note_pragma_changes (or this is the first token, for
        what the command line set) */

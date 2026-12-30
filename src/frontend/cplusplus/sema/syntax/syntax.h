@@ -836,6 +836,14 @@ inline SyntaxElement gnu_declarator(SyntaxElement d)
         return d;
     return {};
 }
+/* the token after the operand of a postfix-expression with a suffix, which
+   begins the suffix; {} where nothing follows that token */
+inline SyntaxElement postfix_suffix_token(PostfixOperation written)
+{
+    if (written.size() > 2)
+        return written[1];
+    return {};
+}
 /* its gnu-attribute-specifiers (or a trailing-return-type declarator's) */
 template <typename Out>
 void gnu_attribute_specifiers(SyntaxElement gnu, Out *out)

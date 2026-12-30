@@ -181,13 +181,31 @@ void TokenStream::read_c(pp::CxxToken &t)
     }
 }
 
+/* OPTIMIZATION: names and punctuators are a few bytes: copied without the call
+   of memcpy, eight bytes that may overlap at a time */
+static inline void copy_short(char *to, const char *from, size_t n)
+{
+    if (n > 16) {
+        memcpy(to, from, n);
+    } else if (n >= 8) {
+        memcpy(to, from, 8);
+        memcpy(to + n - 8, from + n - 8, 8);
+    } else if (n >= 4) {
+        memcpy(to, from, 4);
+        memcpy(to + n - 4, from + n - 4, 4);
+    } else {
+        for (size_t i = 0; i < n; i++)
+            to[i] = from[i];
+    }
+}
+
 void TokenStream::add_c_spelling(const pp::CxxToken *pieces, size_t count)
 {
     /* OPTIMIZATION: nearly every token is one piece, spelled as written */
     const pp::Ptok &only = pieces[0].token;
     if (count == 1 && only.kind != lex::LexTokenEof &&
         !(only.flags & lex::LexTokenFlagSpliced)) [[likely]] {
-        memcpy(c_spellings.extend(only.len), only.s, only.len);
+        copy_short(c_spellings.extend(only.len), only.s, only.len);
         c_token_end.append(c_spellings.size());
         return;
     }
@@ -274,19 +292,6 @@ void TokenStream::make_more_c(TokenIndex i)
         if (pragma_ran) [[unlikely]]
             note_pragma_changes();
         uint8_t kind = pieces[0].token.kind;
-        /* OPTIMIZATION: most tokens are names and punctuators written in the
-           source itself, not a macro's, which none of what follows concerns */
-        if (kind != lex::LexTokenLeftParen && !pieces[0].expansion &&
-            !last_expansion &&
-            !(follows_modules && modules.follows(pieces[0]))) {
-            Token plain;
-            if (files.convert_plain(plain, pieces[0]) &&
-                plain.kind != TokenKind::Keyword) {
-                add_c_spelling(pieces.data(), 1);
-                tokens.append(plain);
-                continue;
-            }
-        }
         /* (what a diagnostic asks spelled_in_system_header of) */
         if (kind == lex::LexTokenLeftParen ||
             (kind == lex::LexTokenIdentifier && pieces[0].expansion &&
@@ -300,6 +305,19 @@ void TokenStream::make_more_c(TokenIndex i)
         }
         if (pieces[0].expansion)
             note_argument(pieces[0]);
+        /* OPTIMIZATION: most tokens are names, keywords and punctuators, one
+           piece each, which none of what follows concerns */
+        if (!(follows_modules && modules.follows(pieces[0]))) {
+            Token plain;
+            if (files.convert_plain(plain, pieces[0]) &&
+                !(plain.kind == TokenKind::Keyword &&
+                  is_revertible(plain.keyword))) {
+                add_c_spelling(pieces.data(), 1);
+                tokens.append(plain);
+                note_expansion(pieces[0]);
+                continue;
+            }
+        }
         if (kind >= lex::LexTokenString && kind <= lex::LexTokenUtf32String) {
             /* [lex.phases]/1.6 */
             for (;;) {
@@ -321,14 +339,7 @@ void TokenStream::make_more_c(TokenIndex i)
         files.convert_into(made, pieces.data(), pieces.size());
         if (made.kind == TokenKind::Invalid && kind == lex::LexTokenNumber)
             files.diagnostics.discard_since(issued);
-        /* a macro's token is at its invocation (expansion()) */
-        SourceLocation made_by = pieces[0].expansion;
-        if (made_by != last_expansion) {
-            expansion_runs.append({.first = TokenIndex{(tokens.size() - 1)},
-                                   .expansion = made_by,
-                                   .end = pieces[0].expansion_end});
-            last_expansion = made_by;
-        }
+        note_expansion(pieces[0]);
         if (pieces.size() > 1) {
             /* pieces() counts them; their text is piece_spelling's */
             PreprocessingToken piece = rebuild(TokenIndex{tokens.size() - 1});
@@ -339,9 +350,7 @@ void TokenStream::make_more_c(TokenIndex i)
             for (size_t k = 0; k < pieces.size(); k++)
                 preprocessing_tokens.append(piece);
         }
-        if (made.kind == TokenKind::Keyword && made.keyword >= 0 &&
-            static_cast<size_t>(made.keyword) < revertible_keywords.size() &&
-            revertible_keywords[static_cast<size_t>(made.keyword)]) {
+        if (made.kind == TokenKind::Keyword && is_revertible(made.keyword)) {
             /* [ext:clang_type_trait_names] */
             read_c(c_ahead);
             c_has_ahead = true;

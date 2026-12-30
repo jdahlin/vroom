@@ -391,6 +391,12 @@ class SyntaxElement : public SyntaxRef
                syntax_ambient->tokens[TokenIndex{c.index()}].kind ==
                    TokenKind::Identifier;
     }
+    bool is_literal() const
+    {
+        return c.is_token() &&
+               syntax_ambient->tokens[TokenIndex{c.index()}].kind ==
+                   TokenKind::Literal;
+    }
     bool is(PreprocessingOpOrPunc op) const
     {
         return is_punctuator(c, op);
@@ -1078,6 +1084,44 @@ inline bool syntax_pattern_match(const SyntaxChild *children, uint32_t size,
     return syntax_pattern_match(children, size, at, items, i + 1, count, slots);
 }
 
+/* OPTIMIZATION: the same in one pass, each child taken by the first item that
+   it matches: Unknown when an item taken or passed over before might have to
+   give way, which syntax_pattern_match finds out */
+enum class SyntaxPatternPass : uint8_t { Matches, Differs, Unknown };
+inline SyntaxPatternPass syntax_pattern_pass(const SyntaxChild *children,
+                                             uint32_t size,
+                                             const SyntaxPatternItem *items,
+                                             uint32_t count,
+                                             SyntaxElement *slots)
+{
+    uint32_t at = 0;
+    bool chosen = false;
+    for (uint32_t i = 0; i < count; i++) {
+        const SyntaxPatternItem &p = items[i];
+        SyntaxElement c;
+        if (at < size &&
+            syntax_pattern_item_matches(p, SyntaxElement(children[at]))) {
+            c = SyntaxElement(children[at++]);
+            chosen = chosen || p.optional;
+        } else if (at < size && SyntaxElement(children[at])
+                                    .is(SyntaxKind::GnuAttributeSpecifier)) {
+            return SyntaxPatternPass::Unknown;
+        } else if (!p.optional) {
+            if (chosen)
+                return SyntaxPatternPass::Unknown;
+            return SyntaxPatternPass::Differs;
+        }
+        if (p.slot >= 0)
+            slots[p.slot] = c;
+    }
+    if (at == size)
+        return SyntaxPatternPass::Matches;
+    if (chosen ||
+        SyntaxElement(children[at]).is(SyntaxKind::GnuAttributeSpecifier))
+        return SyntaxPatternPass::Unknown;
+    return SyntaxPatternPass::Differs;
+}
+
 /* an alternative view's state: the node, if it matched one of the view's
    alternatives, and what each slot holds */
 template <uint32_t Slots> struct SyntaxAlternative {
@@ -1118,9 +1162,16 @@ template <uint32_t Slots> struct SyntaxAlternative {
                 if (!attributes)
                     continue;
             }
+            SyntaxPatternPass pass = syntax_pattern_pass(
+                children, size, alternatives[a], counts[a], slots);
+            if (pass == SyntaxPatternPass::Matches) {
+                node = n;
+                return;
+            }
             for (SyntaxElement &s : slots)
                 s = {};
-            if (syntax_pattern_match(children, size, 0, alternatives[a], 0,
+            if (pass == SyntaxPatternPass::Unknown &&
+                syntax_pattern_match(children, size, 0, alternatives[a], 0,
                                      counts[a], slots)) {
                 node = n;
                 return;

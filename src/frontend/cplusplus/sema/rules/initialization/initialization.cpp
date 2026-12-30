@@ -591,7 +591,17 @@ Checked InitializationRules::check_narrowing(Type destination,
     }
     /* [temp.dep.constexpr]: a value-dependent one's value is each
        specialization's to check */
-    if (!may_narrow || source.is_value_dependent())
+    if (!may_narrow)
+        return done;
+    /* OPTIMIZATION: most are literals, whose value is there to see */
+    if (source.kind() == ExpressionKind::Literal && from_type.is_integral() &&
+        to_type.is_integral() && t != FundamentalType::Bool) {
+        ConstantValue written = source.value();
+        unsigned width = context.width(t);
+        if (!written.high && width <= 64 && !(written.low >> (width - 1)))
+            return done;
+    }
+    if (source.is_value_dependent())
         return done;
     constants.forget_refusals();
     auto value = constants.evaluate_operand(
@@ -669,6 +679,15 @@ InitializationRules::copy_initialize(Type destination, Expression initializer)
         initializer.kind() != ExpressionKind::BracedList &&
         initializer.kind() != ExpressionKind::OverloadSet)
         return scalar_value(destination, initializer);
+    /* (... and between pointers of one type, none) */
+    if (destination.stored().compound_record() &&
+        destination.stored().compound_record() ==
+            initializer.type().stored().compound_record() &&
+        destination.as_pointer() && !destination.is_dependent()) {
+        if (initializer.is_prvalue())
+            return initializer;
+        return value_read(initializer);
+    }
     /* [over.over]/1: the target "can be: an object or reference being
        initialized" */
     if (OverloadedAddress::to_resolve(initializer, destination)) {
@@ -2076,7 +2095,7 @@ Checked InitializationRules::check_constexpr(Location at, Variable variable,
                                              Expression initializer)
 {
     if (variable.type().is_dependent() || initializer.is_type_dependent() ||
-        initializer.is_value_dependent())
+        (context.may_depend() && initializer.is_value_dependent()))
         return done;
     constants.initializes(variable, initializer);
     if (!variable.is_constexpr())

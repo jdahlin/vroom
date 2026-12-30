@@ -282,8 +282,16 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
                 region.first_directive() || region.has_inline_namespaces())
                 break;
             LookupResult found = LookupResult::in(region, name);
-            if (!found.empty())
+            if (!found.empty()) {
+                /* (of a function, or of a variable alone of its name outside
+                   templates, resolved asks nothing) */
+                DeclarationKind kind = found.first()->kind();
+                if (kind == DeclarationKind::Function ||
+                    (kind == DeclarationKind::Variable &&
+                     ++found.begin() == found.end() && !context.may_depend()))
+                    return found;
                 return resolved(context, found, name, at);
+            }
             start = region.enclosing();
         }
     Nominations nominated(context.scratch);

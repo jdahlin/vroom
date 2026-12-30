@@ -39,6 +39,10 @@ Analysed<Expression> ExpressionRules::expression(SyntaxElement written)
    values is not */
 static Checked known_type(Context &context, SyntaxElement written, Expression e)
 {
+    /* (what a __ptr32 pointer points to has its address space) */
+    if (e.type().fundamental_type() != FundamentalType::None &&
+        !e.type().qualifiers().space)
+        return done;
     if (e.type().matrix_column())
         return context.not_yet(written, "ext:clang_matrix_type",
                                "an expression of matrix type");
@@ -1520,6 +1524,8 @@ Analysed<Expression> ExpressionRules::primary_token(SyntaxElement token)
 {
     if (token.is_identifier())
         return id_expression(token);
+    if (token.is_literal())
+        return literal(token);
     if (context.spells(token, "__FUNCSIG__"))
         return SourceLocationRules(context).predefined(
             SourceLocationKind::MicrosoftSignature, token);

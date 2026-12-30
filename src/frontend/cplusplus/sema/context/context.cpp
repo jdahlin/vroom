@@ -917,15 +917,54 @@ void Context::hidings_settled() const
         tell_end(i);
 }
 
+/* whether something may know the value of `e`, an operand: not of a call, an
+   object or a variable that is not const ([expr.const]) */
+static bool may_have_value(Expression e)
+{
+    while (e.kind() == ExpressionKind::Conversion)
+        e = e.operand();
+    if (e.kind() == ExpressionKind::Call ||
+        e.kind() == ExpressionKind::MemberCall)
+        return false;
+    if (e.kind() != ExpressionKind::LvalueToRvalue)
+        return true;
+    Expression glvalue = e.operand();
+    if (glvalue.kind() != ExpressionKind::Name)
+        return false;
+    Type type = glvalue.type();
+    return type.is_const() || !(type.is_integral() || type.as_pointer());
+}
+
+/* whether the operation has a value, or a fault of its right operand's alone,
+   to warn of (InitializationRules::warn_operations) */
+static bool may_warn(const Storage &storage,
+                     const Storage::ExpressionRecord &record)
+{
+    if (record.kind == ExpressionKind::Unary)
+        return may_have_value(
+            {storage,
+             record.of(ExpressionKind::Unary).unary_operation.operand});
+    if (record.kind != ExpressionKind::Binary)
+        return false;
+    const auto &binary = record.of(ExpressionKind::Binary).binary;
+    if (!may_have_value({storage, binary.right}))
+        return false;
+    return binary.op == BinaryOperator::Divide ||
+           binary.op == BinaryOperator::Remainder ||
+           binary.op == BinaryOperator::ShiftLeft ||
+           binary.op == BinaryOperator::ShiftRight ||
+           may_have_value({storage, binary.left});
+}
+
 Expression Context::append(const Storage::ExpressionRecord &record)
 {
     if (storage.watch) [[unlikely]]
         if (auto named = expression_shape(record).declaration)
             uses(declaration(*named));
-    /* how many operators were applied (binary_count) */
-    if (record.kind == ExpressionKind::Binary ||
-        record.kind == ExpressionKind::Unary ||
-        record.kind == ExpressionKind::Assignment)
+    /* how many operators that may be warned of were applied (binary_count) */
+    if ((record.kind == ExpressionKind::Binary ||
+         record.kind == ExpressionKind::Unary) &&
+        may_warn(storage, record))
         binaries++;
     return {storage, storage.expressions.append(record)};
 }

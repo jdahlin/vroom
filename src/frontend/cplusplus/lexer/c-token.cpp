@@ -135,6 +135,20 @@ static constexpr auto punctuators = [] {
     return made;
 }();
 
+/* the tokens of punctuators, but for where they are */
+static constexpr auto punctuator_tokens = [] {
+    std::array<Token, lex::LexTokenKindCount> made{};
+    for (size_t kind = 0; kind < made.size(); kind++) {
+        if (punctuators[kind] == PreprocessingOpOrPunc::Count)
+            continue;
+        made[kind].preprocessing_kind =
+            PreprocessingTokenKind::PreprocessingOpOrPunc;
+        made[kind].kind = TokenKind::OperatorOrPunctuator;
+        made[kind].op_or_punc = punctuators[kind];
+    }
+    return made;
+}();
+
 static PreprocessingOpOrPunc c_punctuator(const pp::CxxToken &c)
 {
     using P = PreprocessingOpOrPunc;
@@ -270,12 +284,11 @@ bool Lexer::convert_plain(Token &out, const pp::CxxToken &c,
             made.keyword = static_cast<int16_t>(k);
         }
     } else {
-        PreprocessingOpOrPunc op = c_punctuator(c);
-        if (op == PreprocessingOpOrPunc::Count)
+        if (c.punct != pp::CxxPunct::None || t.kind >= punctuator_tokens.size())
             return false;
-        made.preprocessing_kind = PreprocessingTokenKind::PreprocessingOpOrPunc;
-        made.kind = TokenKind::OperatorOrPunctuator;
-        made.op_or_punc = op;
+        made = punctuator_tokens[t.kind];
+        if (made.op_or_punc == PreprocessingOpOrPunc::Count)
+            return false;
     }
     made.at_start_of_line = (t.flags & lex::LexTokenFlagLineStart) != 0;
     made.after_white_space = (t.flags & lex::LexTokenFlagSpaceBefore) != 0;

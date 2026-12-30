@@ -643,6 +643,8 @@ Analysed<Statement> Substitution::statement(Statement pattern)
     case StatementKind::RangeFor:
         return range_for(pattern);
     case StatementKind::Fallthrough:
+        context.fallthroughs++;
+        return new (context) JumpNode(pattern.kind(), at);
     case StatementKind::Break:
     case StatementKind::Continue:
         return new (context) JumpNode(pattern.kind(), at);
