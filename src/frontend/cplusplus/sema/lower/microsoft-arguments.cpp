@@ -8,7 +8,6 @@ module;
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
-#include <string_view>
 
 module cplusplus;
 
@@ -63,14 +62,13 @@ void MicrosoftMangler::template_argument(Specialization of, uint32_t i,
     case TemplateArgumentKind::Template: {
         Template named = of.argument_template(i);
         if (named.templated() == DeclarationKind::Class) {
-            constexpr std::string_view letters = "TUV";
-            size_t letter = 2;
             ClassKey key = named.declared_key();
             if (key == ClassKey::Union)
-                letter = 0;
+                text("T");
             else if (key == ClassKey::Struct)
-                letter = 1;
-            text(letters.substr(letter, 1));
+                text("U");
+            else
+                text("V");
         } else {
             text("$$Y");
         }
