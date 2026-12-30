@@ -213,12 +213,8 @@ uint32_t undeclared_report(Context *c, const char *msg, uint32_t id,
         const char *t = identifier_name(id, &m);
         diag::Info d = {.what = "error",
                         .loc = loc,
-                        .r = &r,
-                        .nr = 1,
-                        .fx = nullptr,
-                        .nfx = 0,
-                        .ms = t,
-                        .mlen = static_cast<uint32_t>(m)};
+                        .r = common::vspan(&r, 1),
+                        .macro_token = {t, static_cast<uint32_t>(m)}};
 
         report_error_limit(c), c->errors++, c->ndiag++;
         diag::report_extended(pp::diagnostics(c->p), &d,
@@ -243,7 +239,7 @@ uint32_t undeclared_report(Context *c, const char *msg, uint32_t id,
 
         memcpy(fs, t, static_cast<size_t>(m)), fs[m] = 0;
         fx = VCC_LITERAL(diag::Fixit, r.b, r.e, fs, diag::ApplicabilityMaybe);
-        report(c, "error", loc, &r, 1, &fx, 1,
+        report(c, "error", loc, common::vspan(&r, 1), common::vspan(&fx, 1),
                tn ? "unknown type name '%.*s'; did you mean '%s'?"
                   : "use of undeclared identifier '%.*s'; did you mean '%s'?",
                identifier_length(id), identifier_string(id), fs);
@@ -275,7 +271,7 @@ uint32_t undeclared_report(Context *c, const char *msg, uint32_t id,
                 library_include_fixit(c, d, loc, h);
             diag::record_emit(pp::diagnostics(c->p), d);
         } else
-            report(c, "error", loc, &r, tn ? 0 : 1, nullptr, 0,
+            report(c, "error", loc, common::vspan(&r, tn ? 0 : 1), {},
                    tn ? "unknown type name '%.*s'"
                       : "use of undeclared identifier '%.*s'",
                    identifier_length(id), identifier_string(id));

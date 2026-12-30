@@ -217,11 +217,11 @@ void array_bounds_warn(Context *c, uint32_t n, bool addr)
 
         if (i < 0)
             d = report_warning_begin(
-                c, "array-bounds", true, nullptr, r[0].b,
+                c, "array-bounds", true, {}, r[0].b,
                 "array index %lld is before the beginning of the array",
                 static_cast<long long>(i));
         else
-            d = report_warning_begin(c, "array-bounds", true, nullptr, r[0].b,
+            d = report_warning_begin(c, "array-bounds", true, {}, r[0].b,
                                      "array index %lld is past the end of "
                                      "the array (that has type '%s')",
                                      static_cast<long long>(i),

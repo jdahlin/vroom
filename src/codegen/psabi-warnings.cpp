@@ -88,14 +88,7 @@ static void codegen_psabi_report(CodegenPsabi *psabi, uint32_t loc,
                                  int feature)
 {
     cc::Unit *c = psabi->c;
-    diag::Info d = {.what = "warning",
-                    .loc = loc,
-                    .r = nullptr,
-                    .nr = 0,
-                    .fx = nullptr,
-                    .nfx = 0,
-                    .ms = nullptr,
-                    .mlen = 0};
+    diag::Info d = {.what = "warning", .loc = loc};
     const char *name = "avx";
 
     if (!loc)
@@ -106,10 +99,10 @@ static void codegen_psabi_report(CodegenPsabi *psabi, uint32_t loc,
         codegen_psabi_report_built(psabi, loc, what, t, name);
         return;
     }
-    if (diag::warning_level(pp::diagnostics(c->p), "psabi", true, nullptr,
-                            loc) == diag::LevelError)
+    if (diag::warning_level(pp::diagnostics(c->p), "psabi", true, {}, loc) ==
+        diag::LevelError)
         psabi->errors++;
-    diag::warning_report(pp::diagnostics(c->p), "psabi", true, nullptr, &d,
+    diag::warning_report(pp::diagnostics(c->p), "psabi", true, {}, &d,
                          "AVX vector %s of type '%s' without '%s' enabled "
                          "changes the ABI",
                          what, cc::type_diagnostic_name(c, t), name);

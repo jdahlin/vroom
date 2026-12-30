@@ -30,14 +30,7 @@ void report_error_limit(Context *c)
     if (!lim)
         lim = 19;
     if (lim > 0 && pp::error_count(c->p) >= lim) {
-        diag::Info d = {.what = "fatal error",
-                        .loc = UINT32_MAX,
-                        .r = nullptr,
-                        .nr = 0,
-                        .fx = nullptr,
-                        .nfx = 0,
-                        .ms = nullptr,
-                        .mlen = 0};
+        diag::Info d = {.what = "fatal error", .loc = UINT32_MAX};
 
         diag::report_extended(
             pp::diagnostics(c->p), &d,
@@ -143,27 +136,26 @@ const char *punctuator_spelling(int k)
     return "";
 }
 
-static diag::Record *rec(Context *c, int level, uint32_t loc,
-                         const diag::Span *r, int nr, const diag::Fixit *fx,
-                         int nfx, const char *fmt, va_list ap)
+static diag::Record *rec(Context *c, int level, uint32_t loc, diag::Spans r,
+                         diag::Fixits fx, const char *fmt, va_list ap)
 {
     diag::Record *d =
         diag::record_begin_va(pp::diagnostics(c->p), level, loc, fmt, ap);
 
     report_macro_notes_take(c, d);
-    for (const auto &span : common::vspan(r, nr))
+    for (const auto &span : r)
         diag::record_label_add(pp::diagnostics(c->p), d, span.b, span.e,
                                nullptr);
-    for (const auto &fixit : common::vspan(fx, nfx))
+    for (const auto &fixit : fx)
         diag::record_fixit_add(pp::diagnostics(c->p), d, fixit.b, fixit.e,
                                fixit.s, fixit.app);
     return d;
 }
 
 /* a diagnostic with ranges and fix-its (clang's rendering, pp.c) */
-VFORMAT(8, 9)
-void report(Context *c, const char *what, uint32_t loc, const diag::Span *r,
-            int nr, const diag::Fixit *fx, int nfx, const char *fmt, ...)
+VFORMAT(6, 7)
+void report(Context *c, const char *what, uint32_t loc, diag::Spans r,
+            diag::Fixits fx, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
     int lv = 0;
@@ -181,8 +173,7 @@ void report(Context *c, const char *what, uint32_t loc, const diag::Span *r,
     if (lv != diag::LevelNote)
         c->ndiag++;
     va_start(ap, fmt);
-    diag::record_emit(pp::diagnostics(c->p),
-                      rec(c, lv, loc, r, nr, fx, nfx, fmt, ap));
+    diag::record_emit(pp::diagnostics(c->p), rec(c, lv, loc, r, fx, fmt, ap));
     va_end(ap);
 }
 
@@ -212,10 +203,6 @@ void report_forward_note(Context *c, AstQualifiedType t)
                     "forward declaration of '%s'", tyname(c, t));
 }
 
-const char *const warning_group_all[] = {"all", "most", nullptr};
-const char *const warning_group_conversion[] = {"conversion", nullptr};
-const char *const warning_group_self_assign[] = {"all", "most", nullptr};
-
 /* a warning clang gives through DiagRuntimeBehavior: inside a function it waits for the
    end of the body (clang's PossiblyUnreachableDiags), elsewhere it goes out now */
 void report_runtime(Context *c, diag::Record *d)
@@ -236,11 +223,10 @@ void report_runtime_flush(Context *c)
 }
 
 /* a warning of clang's flag (on: on by default); false if it is off */
-VFORMAT(10, 11)
+VFORMAT(8, 9)
 bool report_warning(Context *c, const char *flag, bool on,
-                    const char *const *groups, uint32_t loc,
-                    const diag::Span *r, int nr, const diag::Fixit *fx, int nfx,
-                    const char *fmt, ...)
+                    diag::WarningGroups groups, uint32_t loc, diag::Spans r,
+                    diag::Fixits fx, const char *fmt, ...)
 {
     diag::report_site_pc = port::return_address();
     int lv = diag::warning_level(pp::diagnostics(c->p), flag, on, groups, loc);
@@ -252,7 +238,7 @@ bool report_warning(Context *c, const char *flag, bool on,
         return false;
     }
     va_start(ap, fmt);
-    d = rec(c, lv, loc, r, nr, fx, nfx, fmt, ap);
+    d = rec(c, lv, loc, r, fx, fmt, ap);
     va_end(ap);
     diag::record_flag_set(d, flag);
     d->werror = lv == diag::LevelError;
@@ -261,10 +247,9 @@ bool report_warning(Context *c, const char *flag, bool on,
 }
 
 /* A default error that participates in named -W controls and pragmas. */
-VFORMAT(7, 8)
-void report_flag_error(Context *c, const char *flag, const char *const *groups,
-                       uint32_t loc, const diag::Span *r, int nr,
-                       const char *fmt, ...)
+VFORMAT(6, 7)
+void report_flag_error(Context *c, const char *flag, diag::WarningGroups groups,
+                       uint32_t loc, diag::Spans r, const char *fmt, ...)
 {
     int lv = diag::error_level(pp::diagnostics(c->p), flag, groups, loc);
     va_list ap;
@@ -278,7 +263,7 @@ void report_flag_error(Context *c, const char *flag, const char *const *groups,
         report_unknown_tokens(c), report_error_limit(c), c->errors++;
     c->ndiag++;
     va_start(ap, fmt);
-    diag::Record *d = rec(c, lv, loc, r, nr, nullptr, 0, fmt, ap);
+    diag::Record *d = rec(c, lv, loc, r, {}, fmt, ap);
     va_end(ap);
     diag::record_flag_set(d, flag);
     d->werror =
@@ -290,7 +275,7 @@ void report_flag_error(Context *c, const char *flag, const char *const *groups,
 /* a warning record of clang's flag to fill in (labels, help) and diag::record_emit; NULL if off */
 VFORMAT(6, 7)
 diag::Record *report_warning_begin(Context *c, const char *flag, bool on,
-                                   const char *const *groups, uint32_t loc,
+                                   diag::WarningGroups groups, uint32_t loc,
                                    const char *fmt, ...)
 {
     int lv = diag::warning_level(pp::diagnostics(c->p), flag, on, groups, loc);
@@ -315,8 +300,6 @@ diag::Record *report_warning_begin(Context *c, const char *flag, bool on,
 
 /* clang's extension warnings (its ext_* diagnostics): off unless -pedantic or the flag or one
    of its groups is named; whether they are off is kept per flag (wargs are fixed for the TU) */
-const char *const warning_group_gnu[] = {"gnu", "pedantic", nullptr};
-const char *const warning_group_pedantic[] = {"pedantic", nullptr};
 
 /* every flag cc_extension_is_enabled is asked about, and every group they are in: whether any can be on */
 static const auto extension_flags = std::to_array<const char *const>(
@@ -326,12 +309,12 @@ static const auto extension_flags = std::to_array<const char *const>(
      "gnu-label-as-value", "gnu-pointer-arith", "gnu-statement-expression",
      "gnu-statement-expression-from-macro-expansion",
      "language-extension-token", "pedantic", "pointer-arith",
-     "zero-length-array", nullptr});
+     "zero-length-array"});
 static const auto extension_groups = std::to_array<const char *const>(
-    {"pedantic", "gnu", "pointer-arith", "gnu-statement-expression", nullptr});
+    {"pedantic", "gnu", "pointer-arith", "gnu-statement-expression"});
 
 bool extension_enabled_slow(Context *c, const char *flag,
-                            const char *const *groups)
+                            diag::WarningGroups groups)
 {
     uint32_t i = 0;
 
@@ -349,10 +332,10 @@ bool extension_enabled_slow(Context *c, const char *flag,
                 continue;
             if (choice.group.empty() || choice.group == "everything")
                 c->ext_off = 0;
-            for (i = 0; extension_flags[i] && c->ext_off; i++)
-                c->ext_off = choice.group != extension_flags[i];
-            for (i = 0; extension_groups[i] && c->ext_off; i++)
-                c->ext_off = choice.group != extension_groups[i];
+            for (const char *name : extension_flags)
+                c->ext_off = c->ext_off && choice.group != name;
+            for (const char *name : extension_groups)
+                c->ext_off = c->ext_off && choice.group != name;
         }
     }
     if (c->ext_off >
@@ -365,13 +348,11 @@ bool extension_enabled_slow(Context *c, const char *flag,
         if (c->next_k[i] == flag)
             return c->next_v[i];
     if (i < std::size(c->next_k)) {
-        uint32_t k = 0;
-
-        while (extension_flags[k] && strcmp(extension_flags[k], flag))
-            k++;
-        if (!extension_flags[k]) { /* (ext_off would hide it) */
+        bool is_known = false;
+        for (const char *name : extension_flags)
+            is_known = is_known || !strcmp(name, flag);
+        if (!is_known) /* (ext_off would hide it) */
             VBUG("ext_on: flag is not in ext_flags");
-        }
         c->next_k[i] = flag;
         c->next_v[i] = diag::warning_state(pp::diagnostics(c->p), flag, false,
                                            groups) != 0;
@@ -381,7 +362,7 @@ bool extension_enabled_slow(Context *c, const char *flag,
     return true;
 }
 
-void report_extension(Context *c, const char *flag, const char *const *groups,
+void report_extension(Context *c, const char *flag, diag::WarningGroups groups,
                       uint32_t loc, const char *fmt, ...)
 {
     int lv = 0;
@@ -407,12 +388,12 @@ void report_extension(Context *c, const char *flag, const char *const *groups,
     diag::record_emit(pp::diagnostics(c->p), d);
 }
 
-/* a warning for the end of the function body (clang's DiagRuntimeBehavior); ms: the macro note's spelling */
-VFORMAT(9, 10)
+/* a warning for the end of the function body (clang's DiagRuntimeBehavior); macro_token: the macro note's spelling */
+VFORMAT(7, 8)
 void report_runtime_defer(Context *c, const char *flag,
-                          const char *const *groups, uint32_t loc,
-                          const diag::Span *r, int nr, const char *ms,
-                          uint32_t mlen, const char *fmt, ...)
+                          diag::WarningGroups groups, uint32_t loc,
+                          diag::Spans r, std::string_view macro_token,
+                          const char *fmt, ...)
 {
     va_list ap;
     int lv = 0;
@@ -423,16 +404,18 @@ void report_runtime_defer(Context *c, const char *flag,
                                   loc)) < 0)
         return;
     va_start(ap, fmt);
-    d = rec(c, lv, loc, r, nr, nullptr, 0, fmt,
+    d = rec(c, lv, loc, r, {}, fmt,
             ap); /* (as cc_report_warning: its macro notes too) */
     va_end(ap);
     diag::record_flag_set(d, flag);
     d->werror = lv == diag::LevelError;
-    if (ms) { /* (a copy: the record waits for the body's end) */
-        char *m = static_cast<char *>(heap_allocate(c, mlen + 1));
+    /* (a copy: the record waits for the body's end) */
+    if (!macro_token.empty()) {
+        char *m = static_cast<char *>(heap_allocate(c, macro_token.size() + 1));
 
-        memcpy(m, ms, mlen), m[mlen] = 0;
-        diag::record_macro_set(d, m, mlen);
+        memcpy(m, macro_token.data(), macro_token.size());
+        m[macro_token.size()] = 0;
+        diag::record_macro_set(d, m, static_cast<uint32_t>(macro_token.size()));
     }
     report_runtime(c, d);
 }

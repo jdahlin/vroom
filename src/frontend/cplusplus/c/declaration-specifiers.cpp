@@ -141,11 +141,10 @@ static uint32_t tag_lookup_or_new(Context *c, int kind, uint32_t name,
 
         if (kind == AstTypeEnum && !define) /* (clang -pedantic) */
             report_extension(
-                c, "pedantic", nullptr, loc,
+                c, "pedantic", {}, loc,
                 "ISO C forbids forward references to 'enum' types");
         if (name && c->in_proto)
-            report_warning(c, "visibility", true, nullptr, loc, nullptr, 0,
-                           nullptr, 0,
+            report_warning(c, "visibility", true, {}, loc, {}, {},
                            "declaration of '%s %.*s' will not be visible "
                            "outside of this function",
                            kind == AstTypeStruct  ? "struct"
@@ -550,8 +549,8 @@ declaration_specifiers_tag_semicolon_recover(Context *c, int kind)
     } else {
         selected = "struct";
     }
-    report(c, "error", e, nullptr, 0, &fx,
-           !(c->previous.flags & pp::PpTokenFlagFromMacro),
+    report(c, "error", e, {},
+           common::vspan(&fx, !(c->previous.flags & pp::PpTokenFlagFromMacro)),
            "expected ';' after %s", selected);
     token_peek(c, 0);
     if (c->ntk >= 4)
@@ -854,7 +853,7 @@ again:
                     } else {
                         selected = 0;
                     }
-                    report(c, "error", aloc, &r, selected, nullptr, 0,
+                    report(c, "error", aloc, common::vspan(&r, selected), {},
                            "requested alignment is not a power of 2");
                 }
                 if (v < 0 ||
@@ -874,8 +873,7 @@ again:
 
             if (t->id == KW__ExtInt)
                 report_warning(
-                    c, "deprecated-type", true, nullptr, loc, nullptr, 0,
-                    nullptr, 0,
+                    c, "deprecated-type", true, {}, loc, {}, {},
                     "'_ExtInt' is deprecated; use '_BitInt' instead");
             if (base || have_named || nlong)
                 report_error(

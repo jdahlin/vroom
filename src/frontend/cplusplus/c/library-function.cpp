@@ -501,7 +501,6 @@ void library_include_fixit(Context *c, diag::Record *d, uint32_t loc,
  */
 uint32_t library_function_declare(Context *c, uint32_t id, uint32_t loc)
 {
-    static constexpr const char *const none[] = {nullptr};
     const struct LibraryFunctionEntry *f = library_function_find(c, id);
     AstQualifiedType fty = 0, ret = 0;
     int lv = 0;
@@ -512,9 +511,9 @@ uint32_t library_function_declare(Context *c, uint32_t id, uint32_t loc)
         return 0; /* FILE * parameters: vcc has no FILE; alloca is the builtin */
     /* C89, or -Wno-error=implicit-function-declaration: clang's warning; else an error */
     if (c->o->std == 89 || c->o->implicit_fn) {
-        lv = diag::warning_level(pp::diagnostics(c->p),
-                                 "implicit-function-declaration", true, none,
-                                 loc);
+        lv =
+            diag::warning_level(pp::diagnostics(c->p),
+                                "implicit-function-declaration", true, {}, loc);
     } else {
         lv = diag::LevelError;
     }

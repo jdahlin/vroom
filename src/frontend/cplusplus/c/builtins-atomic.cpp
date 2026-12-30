@@ -108,8 +108,8 @@ uint32_t builtin_atomic_build(Context *c, const Builtin *b, uint32_t loc)
             .e = pp::token_end_find(c->p, loc)}; /* the builtin's name */
 
         report_warning(
-            c, "sync-fetch-and-nand-semantics-changed", true, nullptr,
-            c->args_rp, &r, 1, nullptr, 0,
+            c, "sync-fetch-and-nand-semantics-changed", true, {}, c->args_rp,
+            common::vspan(&r, 1), {},
             "the semantics of this intrinsic changed with GCC version 4.4 - "
             "the newer semantics are provided here");
     }
@@ -165,7 +165,7 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
     if (!type_is_pointer(c, pt)) {
         diag::Span r = node_range(c, args[0]);
 
-        report(c, "error", loc, &r, 1, nullptr, 0,
+        report(c, "error", loc, common::vspan(&r, 1), {},
                "address argument to atomic builtin must be a pointer ('%s' "
                "invalid)",
                tyname(c, pt));

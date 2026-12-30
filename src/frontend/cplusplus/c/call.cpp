@@ -66,7 +66,7 @@ static void call_nonnull_check(Context *c, uint32_t fs, AstQualifiedType ft,
                 selected = call_end;
             }
             report_runtime_defer(
-                c, "nonnull", nullptr, selected, &r, 1, nullptr, 0,
+                c, "nonnull", {}, selected, common::vspan(&r, 1), {},
                 "null passed to a callee that requires a non-null argument");
         }
     }
@@ -113,7 +113,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
     if (!type_is_pointer(c, ft) || !type_is_function(c, type_at(c, ft)->base)) {
         diag::Span r = node_range(c, fn);
 
-        report(c, "error", loc, &r, 1, nullptr, 0,
+        report(c, "error", loc, common::vspan(&r, 1), {},
                "called object type '%s' is not a function or function pointer",
                tyname(c, ft));
         if (!have_args)
@@ -168,13 +168,15 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
                 p1 = 0;
             if (args.size() < f->n) {
                 if (p1)
-                    report(c, "error", c->previous.loc, &cr, 1, nullptr, 0,
+                    report(c, "error", c->previous.loc, common::vspan(&cr, 1),
+                           {},
                            "too few arguments to function call, single "
                            "argument '%.*s' was not specified",
                            identifier_length(c->syms[p1].name),
                            identifier_string(c->syms[p1].name));
                 else
-                    report(c, "error", c->previous.loc, &cr, 1, nullptr, 0,
+                    report(c, "error", c->previous.loc, common::vspan(&cr, 1),
+                           {},
                            "too few arguments to function call, %sexpected %u, "
                            "have %u",
                            v, f->n, args.size());
@@ -185,13 +187,13 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
                      .e = node_range(c, args[args.size() - 1]).e}};
 
                 if (p1)
-                    report(c, "error", r[1].b, r.data(), 2, nullptr, 0,
+                    report(c, "error", r[1].b, r, {},
                            "too many arguments to function call, expected "
                            "single argument '%.*s', have %u arguments",
                            identifier_length(c->syms[p1].name),
                            identifier_string(c->syms[p1].name), args.size());
                 else
-                    report(c, "error", r[1].b, r.data(), 2, nullptr, 0,
+                    report(c, "error", r[1].b, r, {},
                            "too many arguments to function call, expected %u, "
                            "have %u",
                            f->n, args.size());
@@ -213,8 +215,8 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
                         len--;
                     pr.e = pr.b + static_cast<uint32_t>(len);
                 }
-                report(c, "note", y->loc, &pr, t && len ? 1 : 0, nullptr, 0,
-                       "'%.*s' declared here", identifier_length(y->name),
+                report(c, "note", y->loc, common::vspan(&pr, t && len ? 1 : 0),
+                       {}, "'%.*s' declared here", identifier_length(y->name),
                        identifier_string(y->name));
             }
             return node_error_new(
@@ -275,7 +277,7 @@ VNOINLINE uint32_t call(Context *c, uint32_t fn, uint32_t loc)
                 !type_complete(c, node_at(c, a)->ty)) {
                 diag::Span r = node_range(c, a);
 
-                report(c, "error", r.b, &r, 1, nullptr, 0,
+                report(c, "error", r.b, common::vspan(&r, 1), {},
                        "argument type '%s' is incomplete",
                        tyname(c, node_at(c, a)->ty));
                 report_forward_note(c, node_at(c, a)->ty);

@@ -632,8 +632,7 @@ uint32_t bitint_node_fold(Context *c, uint32_t node_index)
                 common::OwnedBuffer value;
                 bitint_value_format(c, &v, to, value.get());
                 report_warning(
-                    c, "integer-overflow", true, nullptr, x->loc, nullptr, 0,
-                    nullptr, 0,
+                    c, "integer-overflow", true, {}, x->loc, {}, {},
                     "overflow in expression; result is %s with type '%s'",
                     value.data(), tyname(c, to));
             }

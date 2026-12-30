@@ -44,8 +44,9 @@ void unused_result_check(Context *c, uint32_t e, bool last)
             diag::Span r = node_range(c, e);
             const Attrs *a = &c->attr[c->syms[node_at(c, f)->a].attrs];
 
-            report_warning(c, "unused-result", true, nullptr,
-                           node_range(c, node_at(c, e)->a).b, &r, 1, nullptr, 0,
+            report_warning(c, "unused-result", true, {},
+                           node_range(c, node_at(c, e)->a).b,
+                           common::vspan(&r, 1), {},
                            "ignoring return value of function declared with "
                            "'%s' attribute",
                            a->wur == 2 ? "nodiscard" : "warn_unused_result");
@@ -206,19 +207,16 @@ bool unused_comparison_check(Context *c, uint32_t e)
             k == lex::LexTokenEqualEqual || k == lex::LexTokenExclamationEqual;
 
         if (report_warning(c, "unused-comparison", true, warning_group_all, op,
-                           &r, 1, nullptr, 0, "%s comparison result unused",
+                           common::vspan(&r, 1), {},
+                           "%s comparison result unused",
                            eq ? "equality" : "relational") &&
             k == lex::LexTokenEqualEqual) {
             diag::Span orr = {.b = op, .e = op + 2};
             diag::Fixit fx = {.b = op, .e = op + 2, .s = "=", .app = 0};
             diag::Info d = {.what = "note",
                             .loc = op,
-                            .r = &orr,
-                            .nr = 1,
-                            .fx = &fx,
-                            .nfx = 1,
-                            .ms = nullptr,
-                            .mlen = 0};
+                            .r = common::vspan(&orr, 1),
+                            .fx = common::vspan(&fx, 1)};
 
             diag::report_extended(
                 pp::diagnostics(c->p), &d,
@@ -255,7 +253,7 @@ void unused_set_only_check(Context *c, uint32_t e)
 /* -Wunused-value: e's value is dropped (a statement; comma: the left operand of a comma) */
 void unused_value_check(Context *c, uint32_t e, bool comma)
 {
-    static constexpr const char *const g[] = {"unused", "all", "most", nullptr};
+    static constexpr const char *const g[] = {"unused", "all", "most"};
     UnusedValueState w{};
     const char *ms = nullptr;
     uint32_t ml = 0;
@@ -283,8 +281,8 @@ void unused_value_check(Context *c, uint32_t e, bool comma)
     } else {
         selected = "expression result unused";
     }
-    report_runtime_defer(c, "unused-value", g, w.loc, w.r, w.nr, ms, ml, "%s",
-                         selected);
+    report_runtime_defer(c, "unused-value", g, w.loc, common::vspan(w.r, w.nr),
+                         {ms, ml}, "%s", selected);
 }
 
 } // namespace cc

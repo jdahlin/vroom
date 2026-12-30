@@ -728,22 +728,30 @@ inline void replay_tag_write(Context *c, uint32_t ti)
 void replay_region_begin(Context *c);
 void replay_region_end(Context *c);
 /* diag.c */
+/* the groups of clang's warnings that several files name */
+inline constexpr std::array<const char *, 2> warning_group_all = {"all",
+                                                                  "most"};
+inline constexpr std::array<const char *, 1> warning_group_conversion = {
+    "conversion"};
+inline constexpr std::array<const char *, 2> warning_group_gnu = {"gnu",
+                                                                  "pedantic"};
+inline constexpr std::array<const char *, 1> warning_group_pedantic = {
+    "pedantic"};
 void report_error_limit(Context *c);
 void diag(Context *c, uint32_t loc, const char *what, const char *fmt,
           va_list ap);
 VFORMAT(3, 4) void report_error(Context *c, uint32_t loc, const char *fmt, ...);
 VFORMAT(3, 4)
 VNORETURN void report_fatal(Context *c, uint32_t loc, const char *fmt, ...);
-VFORMAT(8, 9)
-void report(Context *c, const char *what, uint32_t loc, const diag::Span *r,
-            int nr, const diag::Fixit *fx, int nfx, const char *fmt, ...);
+VFORMAT(6, 7)
+void report(Context *c, const char *what, uint32_t loc, diag::Spans r,
+            diag::Fixits fx, const char *fmt, ...);
 VFORMAT(3, 4) void report_note(Context *c, uint32_t loc, const char *fmt, ...);
-extern const char *const warning_group_all[];
 bool extension_enabled_slow(Context *c, const char *flag,
-                            const char *const *groups);
+                            diag::WarningGroups groups);
 /* is extension warning flag (one of diag.c's cc_extension_flags) on: one test in the common case */
 inline bool extension_is_enabled(Context *c, const char *flag,
-                                 const char *const *groups)
+                                 diag::WarningGroups groups)
 {
     if ((c->ext_off > 0) && !*c->nenable) [[likely]]
         return false;
@@ -752,10 +760,8 @@ inline bool extension_is_enabled(Context *c, const char *flag,
     return extension_enabled_slow(c, flag, groups);
 }
 VFORMAT(5, 6)
-void report_extension(Context *c, const char *flag, const char *const *groups,
+void report_extension(Context *c, const char *flag, diag::WarningGroups groups,
                       uint32_t loc, const char *fmt, ...);
-extern const char *const warning_group_gnu[];      /* { "gnu", "pedantic" } */
-extern const char *const warning_group_pedantic[]; /* { "pedantic" } */
 /* the context, for a report_extension at a token spelled `spelling` (from a macro: the caret at the invocation, the
    notes at the body) */
 inline Context *at_token(Context *c, const char *spelling)
@@ -763,29 +769,26 @@ inline Context *at_token(Context *c, const char *spelling)
     c->dms = spelling;
     return c;
 }
-void report_flag_error(Context *c, const char *flag, const char *const *groups,
-                       uint32_t loc, const diag::Span *r, int nr,
-                       const char *fmt, ...) VFORMAT(7, 8);
+void report_flag_error(Context *c, const char *flag, diag::WarningGroups groups,
+                       uint32_t loc, diag::Spans r, const char *fmt, ...)
+    VFORMAT(6, 7);
 VFORMAT(6, 7)
 diag::Record *report_warning_begin(Context *c, const char *flag, bool on,
-                                   const char *const *groups, uint32_t loc,
+                                   diag::WarningGroups groups, uint32_t loc,
                                    const char *fmt, ...);
-extern const char *const warning_group_conversion[];
-extern const char *const warning_group_self_assign[];
 void report_runtime_defer(Context *c, const char *flag,
-                          const char *const *groups, uint32_t loc,
-                          const diag::Span *r, int nr, const char *ms,
-                          uint32_t mlen, const char *fmt, ...) VFORMAT(9, 10);
+                          diag::WarningGroups groups, uint32_t loc,
+                          diag::Spans r, std::string_view macro_token,
+                          const char *fmt, ...) VFORMAT(7, 8);
 void report_runtime_flush(Context *c);
 void report_runtime(Context *c, diag::Record *d);
 void unused_value_check(Context *c, uint32_t e, bool comma);
 bool unused_comparison_check(Context *c, uint32_t e);
 void unused_set_only_check(Context *c, uint32_t e);
-VFORMAT(10, 11)
+VFORMAT(8, 9)
 bool report_warning(Context *c, const char *flag, bool on,
-                    const char *const *groups, uint32_t loc,
-                    const diag::Span *r, int nr, const diag::Fixit *fx, int nfx,
-                    const char *fmt, ...);
+                    diag::WarningGroups groups, uint32_t loc, diag::Spans r,
+                    diag::Fixits fx, const char *fmt, ...);
 const char *identifier_name(uint32_t id, int *len);
 int identifier_length(uint32_t id);
 const char *identifier_string(uint32_t id);

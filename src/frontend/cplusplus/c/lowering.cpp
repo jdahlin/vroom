@@ -147,7 +147,7 @@ void operands_invalid_report(Context *c, int op, uint32_t l, uint32_t r,
     if ((node_at(c, l)->flags | node_at(c, r)->flags) & AstNodeFlagError)
         return;
     c->dms = punctuator_spelling(op);
-    report(c, "error", loc, s.data(), 2, nullptr, 0,
+    report(c, "error", loc, s, {},
            "invalid operands to binary expression ('%s' and '%s')",
            tyname(c, node_at(c, l)->ty), tyname(c, node_at(c, r)->ty));
 }

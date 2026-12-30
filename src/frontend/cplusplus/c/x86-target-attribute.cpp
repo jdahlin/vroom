@@ -40,7 +40,7 @@ void x86_target_attribute_parse(Context *c, Attrs *a, uint32_t str,
             !x86_cpu_features(part + 5, &features)) {
             diag::Info d = {.what = "warning", .loc = loc};
             diag::warning_report(pp::diagnostics(c->p), "ignored-attributes",
-                                 true, nullptr, &d,
+                                 true, {}, &d,
                                  "unsupported '%s' in the 'target' attribute "
                                  "string; 'target' attribute ignored",
                                  part);
@@ -83,7 +83,7 @@ void x86_target_attribute_parse(Context *c, Attrs *a, uint32_t str,
             !x86_feature_has(x86_attr_valid, static_cast<unsigned>(bit))) {
             diag::Info d = {.what = "warning", .loc = loc};
             diag::warning_report(pp::diagnostics(c->p), "ignored-attributes",
-                                 true, nullptr, &d,
+                                 true, {}, &d,
                                  "unsupported '%s' in the 'target' attribute "
                                  "string; 'target' attribute ignored",
                                  part);

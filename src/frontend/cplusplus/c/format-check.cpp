@@ -261,13 +261,11 @@ struct FormatSpecification {
 };
 
 static bool format_check_report(FormatCheckState *x, const char *flag,
-                                uint32_t loc, const diag::Span *r, int nr,
-                                const diag::Fixit *fx, int nfx, const char *fmt,
-                                ...) VFORMAT(8, 9);
+                                uint32_t loc, diag::Spans r, diag::Fixits fx,
+                                const char *fmt, ...) VFORMAT(6, 7);
 static bool format_check_report(FormatCheckState *x, const char *flag,
-                                uint32_t loc, const diag::Span *r, int nr,
-                                const diag::Fixit *fx, int nfx, const char *fmt,
-                                ...)
+                                uint32_t loc, diag::Spans r, diag::Fixits fx,
+                                const char *fmt, ...)
 {
     std::array<char, 512> buf;
     va_list ap;
@@ -275,39 +273,27 @@ static bool format_check_report(FormatCheckState *x, const char *flag,
     va_start(ap, fmt);
     vsnprintf(buf.data(), sizeof(buf), fmt, ap);
     va_end(ap);
-    bool on = false;
 
     diag::next_id =
         diag::format_id_find(fmt); /* (the message is formatted here) */
     if (x->isvia) {
         /* clang: the warning at the argument (or the format argument), the specifier in a note */
-        diag::Span vr[2] = {x->via, nr >= 2 ? r[1] : x->via};
-
-        int selected = 0;
-        if (nr >= 2) {
-            selected = 2;
-        } else {
-            selected = 1;
-        }
-        uint32_t selected_2 = 0;
-        if (nr >= 2) {
-            selected_2 = loc;
-        } else {
-            selected_2 = x->via.b;
-        }
-        on = report_warning(x->c, flag, true, nullptr, selected_2, vr, selected,
-                            nullptr, 0, "%s", buf.data());
+        diag::Span vr[2] = {x->via, x->via};
+        uint32_t at = x->via.b, note_at = loc;
+        if (r.size() >= 2)
+            vr[1] = r[1], at = loc, note_at = r[0].b;
+        const bool on = report_warning(x->c, flag, true, {}, at,
+                                       common::vspan(vr, r.size() >= 2 ? 2 : 1),
+                                       {}, "%s", buf.data());
         diag::next_id = nullptr;
         if (on)
-            report(x->c, "note",
-                   nr && nr < 2 ? loc
-                   : nr         ? r[0].b
-                                : loc,
-                   r, nr ? 1 : 0, fx, nfx, "format string is defined here");
+            report(x->c, "note", note_at,
+                   common::vspan(r.begin(), r.empty() ? 0 : 1), fx,
+                   "format string is defined here");
         return on;
     }
-    on = report_warning(x->c, flag, true, nullptr, loc, r, nr, fx, nfx, "%s",
-                        buf.data());
+    const bool on =
+        report_warning(x->c, flag, true, {}, loc, r, fx, "%s", buf.data());
     diag::next_id = nullptr;
     return on;
 }
@@ -656,11 +642,12 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
             diag::Span r = node_range(c, args[fi]);
             diag::Fixit fx = {.b = r.b, .e = r.b, .s = "\"%s\", ", .app = 0};
 
-            if (report_warning(c, "format-security", true, nullptr, r.b, &r, 1,
-                               nullptr, 0,
+            if (report_warning(c, "format-security", true, {}, r.b,
+                               common::vspan(&r, 1), {},
                                "format string is not a string literal "
                                "(potentially insecure)"))
-                report(c, "note", r.b, &r, 1, &fx, 1,
+                report(c, "note", r.b, common::vspan(&r, 1),
+                       common::vspan(&fx, 1),
                        "treat the string as an argument to avoid this");
         }
         return;
@@ -718,7 +705,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
             diag::Span r{};
 
             if (format_check_span(&x, i, n, &r))
-                format_check_report(&x, "format", r.b, &r, 1, nullptr, 0,
+                format_check_report(&x, "format", r.b, common::vspan(&r, 1), {},
                                     "incomplete format specifier");
             return;
         }
@@ -810,7 +797,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
             diag::Span r{};
 
             if (format_check_span(&x, i, n, &r))
-                format_check_report(&x, "format", r.b, &r, 1, nullptr, 0,
+                format_check_report(&x, "format", r.b, common::vspan(&r, 1), {},
                                     "incomplete format specifier");
             return;
         }
@@ -848,8 +835,8 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
             } /* (clang: a fresh specifier's index, 0) */
             if (l)
                 format_check_report(
-                    &x, "format-invalid-specifier", l, &sr, 1, nullptr, 0,
-                    "invalid conversion specifier '%s'", sp.data());
+                    &x, "format-invalid-specifier", l, common::vspan(&sr, 1),
+                    {}, "invalid conversion specifier '%s'", sp.data());
             if (first && ai < ndata)
                 covered[ai >> 6] |= 1ull << (ai & 63);
             else
@@ -864,7 +851,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
 
             if (l)
                 format_check_report(
-                    &x, "format", l, &sr, 1, nullptr, 0,
+                    &x, "format", l, common::vspan(&sr, 1), {},
                     "cannot mix positional and non-positional arguments in "
                     "format string");
             return;
@@ -909,11 +896,11 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
                 &x, selected); /* (clang: *n$ at '*' or '.') */
             if (ai >= ndata) {
                 if (l)
-                    format_check_report(&x, "format", l, &sr, 1, nullptr, 0,
-                                        "'%s' specified field %s is missing "
-                                        "a matching 'int' argument",
-                                        k ? ".*" : "*",
-                                        k ? "precision" : "width");
+                    format_check_report(
+                        &x, "format", l, common::vspan(&sr, 1), {},
+                        "'%s' specified field %s is missing "
+                        "a matching 'int' argument",
+                        k ? ".*" : "*", k ? "precision" : "width");
                 return;
             }
             covered[ai >> 6] |= 1ull << (ai & 63);
@@ -938,8 +925,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
                              type_kind(c, t) == AstTypeFloat ? "double"
                                                              : tyname(c, t));
                 if (l)
-                    format_check_report(&x, "format", l, r.data(), 2, nullptr,
-                                        0,
+                    format_check_report(&x, "format", l, r, {},
                                         "field %s should have type 'int', "
                                         "but argument has type %s",
                                         k ? "precision" : "width", tn.data());
@@ -988,7 +974,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
 
                     if (l)
                         format_check_report(
-                            &x, "format", l, &sr, 1, nullptr, 0,
+                            &x, "format", l, common::vspan(&sr, 1), {},
                             "field width used with 'n' conversion specifier, "
                             "resulting in undefined behavior");
                 }
@@ -1003,7 +989,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
 
                     if (l)
                         format_check_report(
-                            &x, "format", l, &sr, 1, nullptr, 0,
+                            &x, "format", l, common::vspan(&sr, 1), {},
                             "precision used with '%c' conversion specifier, "
                             "resulting in undefined behavior",
                             conv);
@@ -1031,7 +1017,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
 
                         if (l)
                             format_check_report(
-                                &x, "format", l, &sr, 1, nullptr, 0,
+                                &x, "format", l, common::vspan(&sr, 1), {},
                                 "flag '%c' results in undefined behavior with "
                                 "'%c' conversion specifier",
                                 fl[static_cast<size_t>(entry)], conv);
@@ -1042,7 +1028,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
 
                     if (l)
                         format_check_report(
-                            &x, "format", l, &sr, 1, nullptr, 0,
+                            &x, "format", l, common::vspan(&sr, 1), {},
                             "flag ' ' is ignored when flag '+' is present");
                 }
                 if (f.fzero && f.fminus) {
@@ -1050,7 +1036,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
 
                     if (l)
                         format_check_report(
-                            &x, "format", l, &sr, 1, nullptr, 0,
+                            &x, "format", l, common::vspan(&sr, 1), {},
                             "flag '0' is ignored when flag '-' is present");
                 }
             }
@@ -1061,7 +1047,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
                 memcpy(lm.data(), x.s + f.lb, ll);
                 if (l &&
                     format_check_report(
-                        &x, "format", l, &sr, 1, nullptr, 0,
+                        &x, "format", l, common::vspan(&sr, 1), {},
                         "length modifier '%s' results in undefined behavior or "
                         "no effect with '%c' conversion specifier",
                         lm.data(), conv) &&
@@ -1069,7 +1055,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
                     strchr("diouxXbBnDOU", conv)) {
                     diag::Fixit fx = {.b = l, .e = l + 1, .s = "ll", .app = 0};
 
-                    report(c, "note", l, nullptr, 0, &fx, 1,
+                    report(c, "note", l, {}, common::vspan(&fx, 1),
                            "did you mean to use 'll'?");
                 }
             }
@@ -1093,7 +1079,8 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
 
                 if (!positional && l)
                     format_check_report(
-                        &x, "format-insufficient-args", l, &sr, 1, nullptr, 0,
+                        &x, "format-insufficient-args", l,
+                        common::vspan(&sr, 1), {},
                         "more '%%' conversions than data arguments");
                 return;
             }
@@ -1108,7 +1095,7 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
             r[0] = sr, r[1] = node_range(c, an);
             if (code == 255) {
                 format_check_report(
-                    &x, "format", r[1].b, r.data(), 1, nullptr, 0,
+                    &x, "format", r[1].b, common::vspan(r.data(), 1), {},
                     "using '%.*s' format specifier, but "
                     "argument has boolean value",
                     static_cast<int>(f.end - f.start), x.s + f.start);
@@ -1186,7 +1173,8 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
                     selected_5 = nullptr;
                 }
                 format_check_report(
-                    &x, "format", r[1].b, r.data(), 2, selected_5, code > 1,
+                    &x, "format", r[1].b, r,
+                    common::vspan(selected_5, code > 1),
                     "format specifies type %s but the argument has %stype %s",
                     row->exp, selected_4, tn.data());
             }
@@ -1199,14 +1187,14 @@ void format_check(Context *c, uint32_t fs, const uint32_t *args,
             diag::Span r = x.all;
 
             if (x.isvia) /* (clang: the literal's range, no note) */
-                report_warning(c, "format-extra-args", true, nullptr,
-                               node_range(c, args[first - 1 + ai]).b, &r, 1,
-                               nullptr, 0,
+                report_warning(c, "format-extra-args", true, {},
+                               node_range(c, args[first - 1 + ai]).b,
+                               common::vspan(&r, 1), {},
                                "data argument not used by format string");
             else
                 format_check_report(&x, "format-extra-args",
-                                    node_range(c, args[first - 1 + ai]).b, &r,
-                                    1, nullptr, 0,
+                                    node_range(c, args[first - 1 + ai]).b,
+                                    common::vspan(&r, 1), {},
                                     "data argument not used by format string");
             return;
         }

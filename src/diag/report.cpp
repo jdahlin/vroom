@@ -122,18 +122,24 @@ void record_emit(diag::Engine *engine, diag::Record *d)
 
 /* ---------------- the info wrappers ---------------- */
 
+void record_info_add(diag::Engine *engine, diag::Record *d,
+                     const diag::Info &info)
+{
+    for (const diag::Span &span : info.r)
+        diag::record_label_add(engine, d, span.b, span.e, nullptr);
+    for (const diag::Fixit &fixit : info.fx)
+        diag::record_fixit_add(engine, d, fixit.b, fixit.e, fixit.s, fixit.app);
+    diag::record_macro_set(d, info.macro_token.data(),
+                           static_cast<uint32_t>(info.macro_token.size()));
+}
+
 void report_extended_va(diag::Engine *engine, const diag::Info *di,
                         const char *fmt, va_list ap)
 {
     diag::Record *d = diag::record_begin_va(
         engine, diag::level_from_name(di->what), di->loc, fmt, ap);
 
-    for (int i = 0; i < di->nr; i++)
-        diag::record_label_add(engine, d, di->r[i].b, di->r[i].e, nullptr);
-    for (int i = 0; i < di->nfx; i++)
-        diag::record_fixit_add(engine, d, di->fx[i].b, di->fx[i].e, di->fx[i].s,
-                               di->fx[i].app);
-    diag::record_macro_set(d, di->ms, di->mlen);
+    record_info_add(engine, d, *di);
     diag::record_emit(engine, d);
 }
 

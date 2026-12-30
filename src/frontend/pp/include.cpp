@@ -1155,14 +1155,8 @@ void include_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     }
     if (!f) {
         diag::Span r = {.b = floc, .e = floc + static_cast<uint32_t>(n) + 2};
-        diag::Info di = {.what = "fatal error",
-                         .loc = floc,
-                         .r = &r,
-                         .nr = 1,
-                         .fx = nullptr,
-                         .nfx = 0,
-                         .ms = nullptr,
-                         .mlen = 0};
+        diag::Info di = {
+            .what = "fatal error", .loc = floc, .r = common::vspan(&r, 1)};
 
         diag::report_extended(&p->diagnostics, &di, "'%.*s' file not found",
                               static_cast<int>(n), buf);

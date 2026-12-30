@@ -390,7 +390,7 @@ bool node_require_lvalue(Context *c, uint32_t n, uint32_t loc)
 
     if (!(node_at(c, n)->flags & AstNodeFlagLvalue)) {
         r = node_range(c, n);
-        report(c, "error", loc, &r, 1, nullptr, 0,
+        report(c, "error", loc, common::vspan(&r, 1), {},
                "expression is not assignable");
         return false;
     }
@@ -403,16 +403,16 @@ bool node_require_lvalue(Context *c, uint32_t n, uint32_t loc)
 
             if (!v->ple)
                 vr = VCC_LITERAL(diag::Span, v->loc, v->loc);
-            report(c, "error", loc, &r, 1, nullptr, 0,
+            report(c, "error", loc, common::vspan(&r, 1), {},
                    "cannot assign to variable '%.*s' with const-qualified type "
                    "'%s'",
                    identifier_length(v->name), identifier_string(v->name),
                    tyname(c, node_at(c, n)->ty));
-            report(c, "note", v->loc, &vr, 1, nullptr, 0,
+            report(c, "note", v->loc, common::vspan(&vr, 1), {},
                    "variable '%.*s' declared const here",
                    identifier_length(v->name), identifier_string(v->name));
         } else {
-            report(c, "error", loc, &r, 1, nullptr, 0,
+            report(c, "error", loc, common::vspan(&r, 1), {},
                    "read-only variable is not assignable");
         }
         return false;

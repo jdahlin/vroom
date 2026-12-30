@@ -39,7 +39,7 @@ void builtin_arity_check(Context *c, uint32_t loc, unsigned want,
     } else {
         selected = "many";
     }
-    report(c, "error", c->previous.loc, &r, 1, nullptr, 0,
+    report(c, "error", c->previous.loc, common::vspan(&r, 1), {},
            "too %s arguments to function call, expected %u, have %u", selected,
            want, have);
 }

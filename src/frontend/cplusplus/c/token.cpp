@@ -219,7 +219,7 @@ VNOINLINE VCOLD VNORETURN void token_expect_fail(Context *c, const char *what)
             .b = e, .e = e, .s = s, .app = diag::ApplicabilityMaybe};
 
         memcpy(s, what + 1, n - 2), s[n - 2] = 0;
-        report(c, "error", e, nullptr, 0, &fx, 1, "expected %s", what);
+        report(c, "error", e, {}, common::vspan(&fx, 1), "expected %s", what);
         recovery_jump(c);
     }
     report_fatal(c, c->tk[0].loc, "expected %s", what);
@@ -228,8 +228,7 @@ VNOINLINE VCOLD VNORETURN void token_expect_fail(Context *c, const char *what)
 VNOINLINE VCOLD VNORETURN void token_expect_here_fail(Context *c,
                                                       const char *what)
 {
-    report(c, "error", c->tk[0].loc, nullptr, 0, nullptr, 0, "expected %s",
-           what);
+    report(c, "error", c->tk[0].loc, {}, {}, "expected %s", what);
     recovery_jump(c);
 }
 
@@ -237,8 +236,7 @@ VNOINLINE VCOLD VNORETURN void token_expect_here_fail(Context *c,
 VNOINLINE VCOLD VNORETURN void token_expect_left_paren_fail(Context *c,
                                                             const char *kw)
 {
-    report(c, "error", c->tk[0].loc, nullptr, 0, nullptr, 0,
-           "expected '(' after '%s'", kw);
+    report(c, "error", c->tk[0].loc, {}, {}, "expected '(' after '%s'", kw);
     recovery_jump(c);
 }
 
@@ -282,15 +280,16 @@ bool token_expect_semicolon(Context *c, const char *after)
         } else {
             selected = "]";
         }
-        report(c, "error", c->tk[0].loc, nullptr, 0, &fx2,
-               !(c->tk[0].flags & pp::PpTokenFlagFromMacro),
-               "extraneous '%s' before ';'", selected);
+        report(
+            c, "error", c->tk[0].loc, {},
+            common::vspan(&fx2, !(c->tk[0].flags & pp::PpTokenFlagFromMacro)),
+            "extraneous '%s' before ';'", selected);
         next(c), next(c);
         return false;
     }
     if (c->for_head) {
         /* clang: at the token, no fix-it, on as if it were there */
-        report(c, "error", c->tk[0].loc, nullptr, 0, nullptr, 0,
+        report(c, "error", c->tk[0].loc, {}, {},
                "expected ';' in 'for' statement specifier");
         return false;
     }
@@ -300,14 +299,15 @@ bool token_expect_semicolon(Context *c, const char *after)
         e = c->tk[0].loc;
         fx = VCC_LITERAL(diag::Fixit, e, pp::token_end_find(c->p, e), ";",
                          diag::ApplicabilityMachine);
-        report(c, "error", e, nullptr, 0, &fx, 1, "expected ';' %s", after);
+        report(c, "error", e, {}, common::vspan(&fx, 1), "expected ';' %s",
+               after);
         next(c);
         return false;
     }
     e = pp::token_end_find(c->p, c->previous.loc);
     fx = VCC_LITERAL(diag::Fixit, e, e, ";",
                      (uint8_t)(token_semicolon_approximate(c)));
-    report(c, "error", e, nullptr, 0, &fx, 1, "expected ';' %s", after);
+    report(c, "error", e, {}, common::vspan(&fx, 1), "expected ';' %s", after);
     return true;
 }
 
@@ -363,7 +363,7 @@ bool declaration_comma_typo(Context *c)
         return false;
     fx = VCC_LITERAL(diag::Fixit, l, pp::token_end_find(c->p, l), ";",
                      diag::ApplicabilityMachine);
-    report(c, "error", l, nullptr, 0, &fx, 1,
+    report(c, "error", l, {}, common::vspan(&fx, 1),
            "expected ';' at end of declaration");
     next(c);
     return true;

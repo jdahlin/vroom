@@ -723,7 +723,7 @@ VNOINLINE void return_type_check(Context *c, uint32_t s, uint32_t body,
     diag::Record *d = nullptr;
 
     d = report_warning_begin(
-        c, "return-type", true, nullptr, rbrace,
+        c, "return-type", true, {}, rbrace,
         k == 1
             ? "non-void function does not return a value in all control paths"
             : "non-void function does not return a value");

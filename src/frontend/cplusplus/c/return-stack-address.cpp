@@ -154,8 +154,8 @@ void return_stack_address_check(Context *c, uint32_t e, bool addr)
             t = pp::source_text(c->p, r.b, r.e, &len);
             k = return_stack_address_compound_literal_text(t, len, buf.data(),
                                                            sizeof buf);
-            report_warning(c, "return-stack-address", true, nullptr, r.b, &r, 1,
-                           nullptr, 0,
+            report_warning(c, "return-stack-address", true, {}, r.b,
+                           common::vspan(&r, 1), {},
                            "address of stack memory associated with "
                            "compound literal '%.*s' returned",
                            static_cast<int>(k), buf.data());
@@ -170,8 +170,9 @@ void return_stack_address_check(Context *c, uint32_t e, bool addr)
                 (y->flags & AstSymbolFlagGlobal))
                 return;
             report_warning(
-                c, "return-stack-address", true, nullptr, r.b, &r, 1, nullptr,
-                0, "address of stack memory associated with %s '%.*s' returned",
+                c, "return-stack-address", true, {}, r.b, common::vspan(&r, 1),
+                {},
+                "address of stack memory associated with %s '%.*s' returned",
                 y->flags & AstSymbolFlagParameter ? "parameter"
                                                   : "local variable",
                 identifier_length(y->name), identifier_string(y->name));

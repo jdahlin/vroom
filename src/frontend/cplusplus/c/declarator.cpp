@@ -360,7 +360,7 @@ static void declarator_array_suffix_parse(Context *c, DeclaratorOperation *op,
         if (!type_is_integer(c, node_at(c, n)->ty)) {
             diag::Span r = node_range(c, n);
 
-            report(c, "error", node_at(c, n)->loc, &r, 1, nullptr, 0,
+            report(c, "error", node_at(c, n)->loc, common::vspan(&r, 1), {},
                    "size of array has non-integer type '%s'",
                    tyname(c, node_at(c, n)->ty));
             v = 1;
@@ -388,11 +388,11 @@ static void declarator_array_suffix_parse(Context *c, DeclaratorOperation *op,
             diag::Span r = node_range(c, n);
 
             if (name)
-                report(c, "error", r.b, &r, 1, nullptr, 0,
+                report(c, "error", r.b, common::vspan(&r, 1), {},
                        "'%.*s' declared as an array with a negative size",
                        identifier_length(name), identifier_string(name));
             else
-                report(c, "error", r.b, &r, 1, nullptr, 0,
+                report(c, "error", r.b, common::vspan(&r, 1), {},
                        "array size is negative");
             v = 1;
         }

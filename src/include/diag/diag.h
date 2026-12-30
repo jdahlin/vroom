@@ -238,6 +238,10 @@ struct Fixit {
     const char *s;
     uint8_t app;
 }; /* app: Applicability* */
+using Spans = common::VspanRange<const Span>;
+using Fixits = common::VspanRange<const Fixit>;
+/* the groups a warning is in, "all" and the like */
+using WarningGroups = common::VspanRange<const char *const>;
 /*
  * A report with clang's source snippet extras: ranges underlined with ~
  * (locations [b, e)), and fix-it hints (replace [b, e) with s; b == e
@@ -246,13 +250,10 @@ struct Fixit {
 struct Info {
     const char *what;
     uint32_t loc;
-    const Span *r;
-    int nr;
-    const Fixit *fx;
-    int nfx;
+    Spans r;
+    Fixits fx;
     /* the diagnosed token when it came from a macro expansion (loc: the expansion's): its spelling */
-    const char *ms;
-    uint32_t mlen;
+    std::string_view macro_token;
 };
 
 /* a diagnostic at loc; what: "error", "warning", "note", "fatal error"
@@ -271,7 +272,7 @@ void report_extended_va(Engine *engine, const Info *d, const char *fmt,
 /* report a warning of flag (clang's " [-Wflag]" / " [-Werror,-Wflag]" suffix); false if off */
 VFORMAT(6, 7)
 bool warning_report(Engine *engine, const char *flag, bool on,
-                    const char *const *groups, Info *d, const char *fmt, ...);
+                    WarningGroups groups, Info *d, const char *fmt, ...);
 
 VFORMAT(4, 5)
 Record *record_begin(Engine *engine, int level, uint32_t loc, const char *fmt,
@@ -328,16 +329,16 @@ const char *level_name(int level);
 /* ---------------- the warning options and #pragma diagnostic ---------------- */
 
 /* a warning's state after the -W options: 0 off, 1 warning, 2 error; on: its default
-   (flag without "-W"; groups: the warning's groups, NULL-terminated, e.g. "all") */
+   (flag without "-W"; groups: the warning's groups, e.g. "all") */
 int warning_state(const Engine *engine, const char *flag, bool on,
-                  const char *const *groups);
+                  WarningGroups groups);
 /* the last -Werror=/-Wno-error= naming flag (or one of groups): 1 -Werror=, -1 -Wno-error=, 0 none */
 int warning_error_named(const Engine *engine, const char *flag,
-                        const char *const *groups);
+                        WarningGroups groups);
 /* the level a warning of flag is reported at, at loc: LevelWarning, LevelError (-Werror), or -1 (off) */
 int warning_level(Engine *engine, const char *flag, bool on,
-                  const char *const *groups, uint32_t loc);
-int error_level(Engine *engine, const char *flag, const char *const *groups,
+                  WarningGroups groups, uint32_t loc);
+int error_level(Engine *engine, const char *flag, WarningGroups groups,
                 uint32_t loc);
 /* the -W/-w options, in order */
 common::VspanRange<const WarningChoice> warning_choices(const Engine *engine);

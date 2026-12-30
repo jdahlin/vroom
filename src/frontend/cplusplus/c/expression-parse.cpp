@@ -46,7 +46,7 @@ static uint32_t sizeof_type_build(Context *c, AstQualifiedType t, uint32_t loc,
     if (!type_complete(c, t)) {
         r = e ? node_range(c, e)
               : VCC_LITERAL(diag::Span, r.b, pp::token_end_find(c->p, r.e));
-        report(c, "error", loc, &r, 1, nullptr, 0,
+        report(c, "error", loc, common::vspan(&r, 1), {},
                "invalid application of 'sizeof' to an incomplete type '%s'",
                tyname(c, t));
         if (type_is_record(c, t) || k == AstTypeEnum)
@@ -68,7 +68,7 @@ static uint32_t countof_build(Context *c, AstQualifiedType t, uint32_t loc,
         at = r.b;
     }
     if (type_kind(c, t) == AstTypeFunction) {
-        report(c, "error", at, &r, 1, nullptr, 0,
+        report(c, "error", at, common::vspan(&r, 1), {},
                "invalid application of '_Countof' to a function type");
         return node_integer_new(c, 1, c->t_size, loc);
     }
@@ -82,7 +82,7 @@ static uint32_t countof_build(Context *c, AstQualifiedType t, uint32_t loc,
     if (!type_complete(c, t)) {
         if (!e)
             r.e = pp::token_end_find(c->p, r.e);
-        report(c, "error", at, &r, 1, nullptr, 0,
+        report(c, "error", at, common::vspan(&r, 1), {},
                "invalid application of '_Countof' to an incomplete type '%s'",
                tyname(c, t));
         return node_integer_new(c, 1, c->t_size, loc);
@@ -244,8 +244,8 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
             diag::Span r = node_range(c, node_at(c, n)->a);
 
             report_warning(
-                c, "void-ptr-dereference", true, nullptr, loc, &r, 1, nullptr,
-                0, "ISO C does not allow indirection on operand of type '%s'",
+                c, "void-ptr-dereference", true, {}, loc, common::vspan(&r, 1),
+                {}, "ISO C does not allow indirection on operand of type '%s'",
                 tyname(c, node_at(c, node_at(c, n)->a)->ty));
         }
         return n;
@@ -270,7 +270,7 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
                        !type_is_integer(c, node_at(c, n)->ty))) {
             diag::Span r = node_range(c, n);
 
-            report(c, "error", loc, &r, 1, nullptr, 0,
+            report(c, "error", loc, common::vspan(&r, 1), {},
                    "invalid argument type '%s' to unary expression",
                    tyname(c, node_at(c, n)->ty));
             return node_error_new(c, loc);
@@ -349,14 +349,13 @@ static VNOINLINE uint32_t unary_operator_parse(Context *c)
     }
     case KW__Countof: {
         static constexpr auto groups =
-            std::to_array<const char *>({"pedantic", nullptr});
+            std::to_array<const char *>({"pedantic"});
         AstQualifiedType ty = 0;
         diag::Span r = {};
 
         if (!c->o->c2y)
-            report_extension(at_token(c, "_Countof"), "c2y-extensions",
-                             groups.data(), loc,
-                             "'_Countof' is a C2y extension");
+            report_extension(at_token(c, "_Countof"), "c2y-extensions", groups,
+                             loc, "'_Countof' is a C2y extension");
         next(c);
         n = sizeof_operand_parse(c, &ty, &r);
         if (n != UINT32_MAX)
@@ -479,15 +478,15 @@ static uint32_t unary(Context *c)
 static void pointer_integer_cast_check(Context *c, uint32_t n,
                                        AstQualifiedType to, uint32_t loc)
 {
-    static constexpr std::array<const char *, 2> to_enum = {
-        "pointer-to-int-cast", nullptr};
-    static constexpr std::array<const char *, 2> void_to_int = {
-        "pointer-to-int-cast", nullptr};
-    static constexpr std::array<const char *, 4> void_to_enum = {
+    static constexpr std::array<const char *, 1> to_enum = {
+        "pointer-to-int-cast"};
+    static constexpr std::array<const char *, 1> void_to_int = {
+        "pointer-to-int-cast"};
+    static constexpr std::array<const char *, 3> void_to_enum = {
         "void-pointer-to-int-cast", "pointer-to-enum-cast",
-        "pointer-to-int-cast", nullptr};
-    static constexpr std::array<const char *, 2> to_void = {
-        "int-to-pointer-cast", nullptr};
+        "pointer-to-int-cast"};
+    static constexpr std::array<const char *, 1> to_void = {
+        "int-to-pointer-cast"};
     const AstQualifiedType from = node_at(c, n)->ty;
     const bool to_pointer = type_is_pointer(c, to);
     const AstQualifiedType pointer = to_pointer ? to : from,
@@ -504,15 +503,15 @@ static void pointer_integer_cast_check(Context *c, uint32_t n,
         return;
     diag::Span range = {.b = loc, .e = node_range(c, n).e};
     const char *flag = nullptr;
-    const char *const *groups = nullptr;
+    diag::WarningGroups groups;
     c->dms = "("; /* (a macro's cast: at its invocation) */
     if (to_pointer) {
         flag = of_void ? "int-to-void-pointer-cast" : "int-to-pointer-cast";
         diag::next_id = of_void ? "warn_int_to_void_pointer_cast"
                                 : "warn_int_to_pointer_cast";
         if (of_void)
-            groups = to_void.data();
-        report_warning(c, flag, true, groups, loc, &range, 1, nullptr, 0,
+            groups = to_void;
+        report_warning(c, flag, true, groups, loc, common::vspan(&range, 1), {},
                        "cast to '%s' from smaller integer type '%s'",
                        tyname(c, to), tyname(c, from));
         return;
@@ -521,16 +520,18 @@ static void pointer_integer_cast_check(Context *c, uint32_t n,
         flag = of_void ? "void-pointer-to-enum-cast" : "pointer-to-enum-cast";
         diag::next_id = of_void ? "warn_void_pointer_to_enum_cast"
                                 : "warn_pointer_to_enum_cast";
-        groups = of_void ? void_to_enum.data() : to_enum.data();
+        groups = to_enum;
+        if (of_void)
+            groups = void_to_enum;
     } else if (of_void) {
         flag = "void-pointer-to-int-cast";
         diag::next_id = "warn_void_pointer_to_int_cast";
-        groups = void_to_int.data();
+        groups = void_to_int;
     } else {
         flag = "pointer-to-int-cast";
         diag::next_id = "warn_pointer_to_int_cast";
     }
-    report_warning(c, flag, true, groups, loc, &range, 1, nullptr, 0,
+    report_warning(c, flag, true, groups, loc, common::vspan(&range, 1), {},
                    "cast to smaller integer type '%s' from '%s'", tyname(c, to),
                    tyname(c, from));
 }
@@ -551,7 +552,7 @@ static uint32_t explicit_cast_build(Context *c, uint32_t n, AstQualifiedType to,
         if (!conversion_is_union_target(c, to, n)) {
             diag::Span sp = node_range(c, n);
 
-            report(c, "error", loc, &sp, 1, nullptr, 0,
+            report(c, "error", loc, common::vspan(&sp, 1), {},
                    "cast to union type from type '%s' not present in union",
                    tyname(c, node_at(c, n)->ty));
         }
@@ -630,7 +631,7 @@ static uint32_t explicit_cast_build(Context *c, uint32_t n, AstQualifiedType to,
         diag::Span r2 = node_range(c, n);
 
         report(
-            c, "error", r2.b, &r2, 1, nullptr, 0,
+            c, "error", r2.b, common::vspan(&r2, 1), {},
             "operand of type '%s' where arithmetic or pointer type is required",
             tyname(c, node_at(c, n)->ty));
         n = node_integer_new(c, 0, ast_type_unqualified(to), loc);

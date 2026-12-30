@@ -413,8 +413,8 @@ static void initializer_string_fit_check(Context *c, AstQualifiedType arr,
         c->strs[node_at(c, s)->a].n - 1 > type_at(c, arr)->n) {
         diag::Span r = node_range(c, s);
 
-        report_warning(c, "excess-initializers", true, nullptr, r.b, &r, 1,
-                       nullptr, 0,
+        report_warning(c, "excess-initializers", true, {}, r.b,
+                       common::vspan(&r, 1), {},
                        "initializer-string for char array is too long");
     }
 }
@@ -439,8 +439,9 @@ static void initializer_excess_warn(Context *c, AstQualifiedType ty, bool *done,
     if (*done)
         return;
     *done = true;
-    report_warning(c, "excess-initializers", true, nullptr, r.b, &r, 1, nullptr,
-                   0, "excess elements in %s initializer", k);
+    report_warning(c, "excess-initializers", true, {}, r.b,
+                   common::vspan(&r, 1), {},
+                   "excess elements in %s initializer", k);
 }
 
 static bool type_is_char_array(Context *c, AstQualifiedType t)
@@ -798,8 +799,8 @@ static void initializer_list_excess(Context *c, InitializerList *l,
     if (l->excess)
         return;
     l->excess = true;
-    report_warning(c, "excess-initializers", true, nullptr, loc, nullptr, 0,
-                   nullptr, 0, "excess elements in %s initializer", k);
+    report_warning(c, "excess-initializers", true, {}, loc, {}, {},
+                   "excess elements in %s initializer", k);
 }
 
 static void initializer_list_fill(Context *c, InitializerList *l, uint64_t pos,

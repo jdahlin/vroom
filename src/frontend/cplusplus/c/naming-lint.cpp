@@ -105,7 +105,7 @@ static bool lint_name_ok(const LintModule *m, const char *name, uint32_t len)
 
 void lint_naming_report(Context *c)
 {
-    static constexpr const char *const g[] = {"vcc-lint", nullptr};
+    static constexpr const char *const g[] = {"vcc-lint"};
 
     for (uint32_t i = 1; i < c->nsym; i++) {
         const Sym *y = &c->syms[i];
@@ -140,12 +140,8 @@ void lint_naming_report(Context *c)
             diag::Span r = {.b = at, .e = pp::token_end_find(c->p, at)};
             diag::Info d = {.what = "warning",
                             .loc = at,
-                            .r = &r,
-                            .nr = 1,
-                            .fx = nullptr,
-                            .nfx = 0,
-                            .ms = name,
-                            .mlen = nlen};
+                            .r = common::vspan(&r, 1),
+                            .macro_token = {name, nlen}};
             char want[64] = "";
 
             for (int k = 0; k < 3 && m->prefix[k]; k++)

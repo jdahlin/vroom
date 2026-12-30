@@ -1084,21 +1084,15 @@ static uint32_t uninitialized_statement_end(Context *c, uint32_t n)
 static bool uninitialized_sometimes_report(Context *c, UninitializedWalk *w,
                                            uint32_t k)
 {
-    static const auto g = std::to_array<const char *const>(
-        {"uninitialized", "all", "most", nullptr});
+    static const auto g =
+        std::to_array<const char *const>({"uninitialized", "all", "most"});
     const Sym *y = &c->syms[w->var[k]];
     const Node *x = node_at(c, w->sif[k]);
     diag::Span cr = node_range_bare(c, x->a), r[2];
     int nr = 1;
     bool f = w->sfalse[k];
-    diag::Info d = {.what = "note",
-                    .loc = w->uloc[k],
-                    .r = &w->ur[k],
-                    .nr = 1,
-                    .fx = nullptr,
-                    .nfx = 0,
-                    .ms = nullptr,
-                    .mlen = 0};
+    diag::Info d = {
+        .what = "note", .loc = w->uloc[k], .r = common::vspan(&w->ur[k], 1)};
 
     static const auto op =
         std::to_array<const char *const>({"if", "&&", "||", "?:"});
@@ -1119,8 +1113,8 @@ static bool uninitialized_sometimes_report(Context *c, UninitializedWalk *w,
     if (kd == 1 || kd == 2 || kd == 3) {
         cr = node_range_bare(c, x->a);
         if (!report_warning(
-                c, "sometimes-uninitialized", true, g.data(), cr.b, &cr, 1,
-                nullptr, 0,
+                c, "sometimes-uninitialized", true, g, cr.b,
+                common::vspan(&cr, 1), {},
                 "variable '%.*s' is used uninitialized whenever '%s' condition "
                 "is %s",
                 identifier_length(y->name), identifier_string(y->name),
@@ -1137,7 +1131,7 @@ static bool uninitialized_sometimes_report(Context *c, UninitializedWalk *w,
             nr = 2;
         else
             r[0] = VCC_LITERAL(diag::Span, cr.b, node_range_bare(c, x->c).b);
-        d = VCC_LITERAL(diag::Info, "note", r[0].b, r, nr, NULL, 0, NULL, 0);
+        d = {.what = "note", .loc = r[0].b, .r = common::vspan(r, nr)};
         const char *selected = nullptr;
         if (f) {
             selected = "true";
@@ -1157,8 +1151,8 @@ static bool uninitialized_sometimes_report(Context *c, UninitializedWalk *w,
             selected_2 = x->b;
         }
         cr = node_range_bare(c, selected_2);
-        if (!report_warning(c, "sometimes-uninitialized", true, g.data(), cr.b,
-                            &cr, 1, nullptr, 0,
+        if (!report_warning(c, "sometimes-uninitialized", true, g, cr.b,
+                            common::vspan(&cr, 1), {},
                             "variable '%.*s' is used uninitialized whenever "
                             "'%s' loop exits because its condition is false",
                             identifier_length(y->name),
@@ -1175,8 +1169,10 @@ static bool uninitialized_sometimes_report(Context *c, UninitializedWalk *w,
                 .app =
                     0}; /* (while: the condition becomes 1; for: it is removed) */
 
-            d = VCC_LITERAL(diag::Info, "note", cr.b, &cr, 1, &fx,
-                            x->op == AstNodeWhile, NULL, 0);
+            d = {.what = "note",
+                 .loc = cr.b,
+                 .r = common::vspan(&cr, 1),
+                 .fx = common::vspan(&fx, x->op == AstNodeWhile)};
             diag::report_extended(pp::diagnostics(c->p), &d,
                                   "remove the condition if it is always true");
         }
@@ -1202,23 +1198,24 @@ static bool uninitialized_sometimes_report(Context *c, UninitializedWalk *w,
             diag::Span kr = uninitialized_case_range(c, ln);
 
             if (!report_warning(
-                    c, "sometimes-uninitialized", true, g.data(), kr.b, &kr, 1,
-                    nullptr, 0,
+                    c, "sometimes-uninitialized", true, g, kr.b,
+                    common::vspan(&kr, 1), {},
                     "variable '%.*s' is used uninitialized whenever switch %s "
                     "is taken",
                     identifier_length(y->name), identifier_string(y->name),
                     node_at(c, ln)->op == AstNodeCase ? "case" : "default"))
                 continue;
-            d = VCC_LITERAL(diag::Info, "note", w->uloc[k], &w->ur[k], 1, NULL,
-                            0, NULL, 0);
+            d = {.what = "note",
+                 .loc = w->uloc[k],
+                 .r = common::vspan(&w->ur[k], 1)};
             diag::report_extended(pp::diagnostics(c->p), &d,
                                   "uninitialized use occurs here");
             any = true;
         }
         return any;
     }
-    if (!report_warning(c, "sometimes-uninitialized", true, g.data(), cr.b, &cr,
-                        1, nullptr, 0,
+    if (!report_warning(c, "sometimes-uninitialized", true, g, cr.b,
+                        common::vspan(&cr, 1), {},
                         "variable '%.*s' is used uninitialized whenever "
                         "'if' condition is %s",
                         identifier_length(y->name), identifier_string(y->name),
@@ -1241,7 +1238,7 @@ static bool uninitialized_sometimes_report(Context *c, UninitializedWalk *w,
                            : node_at(c, x->b)->op == AstNodeBlock
                                ? uninitialized_statement_end(c, x->b)
                                : c->span[x->b].e); /* (no else: the whole if) */
-    d = VCC_LITERAL(diag::Info, "note", r[0].b, r, nr, NULL, 0, NULL, 0);
+    d = {.what = "note", .loc = r[0].b, .r = common::vspan(r, nr)};
     const char *selected_3 = nullptr;
     if (f) {
         selected_3 = "true";
@@ -1283,13 +1280,13 @@ void uninitialized_check(Context *c, uint32_t body, uint32_t first_label)
     LocalArray<uint8_t, 64> seen;
     uint32_t nl = c->nlabel - first_label;
 
-    static const auto gs = std::to_array<const char *const>(
-        {"uninitialized", "all", "most", nullptr});
+    static const auto gs =
+        std::to_array<const char *const>({"uninitialized", "all", "most"});
 
     if (!diag::warning_state(pp::diagnostics(c->p), "uninitialized", false,
                              warning_group_all) &&
         !diag::warning_state(pp::diagnostics(c->p), "sometimes-uninitialized",
-                             false, gs.data()) &&
+                             false, gs) &&
         !diag::pragma_active(pp::diagnostics(
             c->p))) /* (a pragma may turn them on here: each warning asks at its location) */
         return; /* (-Wsometimes-uninitialized alone runs it too) */
@@ -1320,7 +1317,7 @@ void uninitialized_check(Context *c, uint32_t body, uint32_t first_label)
                            w->sr[j]};
 
         report_warning(c, "uninitialized", false, warning_group_all, w->sloc[j],
-                       r, 2, nullptr, 0,
+                       common::vspan(r, 2), {},
                        "variable '%.*s' is uninitialized when used within "
                        "its own initialization",
                        identifier_length(y->name), identifier_string(y->name));
@@ -1343,7 +1340,7 @@ void uninitialized_check(Context *c, uint32_t body, uint32_t first_label)
                 {.b = y->loc, .e = pp::token_end_find(c->p, y->loc)}, w->xr[k]};
 
             report_warning(c, "uninitialized", false, warning_group_all,
-                           w->xloc[k], r, 2, nullptr, 0,
+                           w->xloc[k], common::vspan(r, 2), {},
                            "variable '%.*s' is uninitialized when used "
                            "within its own initialization",
                            identifier_length(y->name),
@@ -1355,7 +1352,7 @@ void uninitialized_check(Context *c, uint32_t body, uint32_t first_label)
                 continue;
         } else if (!report_warning(
                        c, "uninitialized", false, warning_group_all, w->uloc[k],
-                       &w->ur[k], 1, nullptr, 0,
+                       common::vspan(&w->ur[k], 1), {},
                        "variable '%.*s' is uninitialized when used here",
                        identifier_length(y->name), identifier_string(y->name)))
             continue;
@@ -1373,14 +1370,8 @@ void uninitialized_check(Context *c, uint32_t body, uint32_t first_label)
             }
             uint32_t e = pp::token_end_find(c->p, selected);
             diag::Fixit fx = {.b = e, .e = e, .s = z, .app = 0};
-            diag::Info d = {.what = "note",
-                            .loc = e,
-                            .r = nullptr,
-                            .nr = 0,
-                            .fx = &fx,
-                            .nfx = 1,
-                            .ms = nullptr,
-                            .mlen = 0};
+            diag::Info d = {
+                .what = "note", .loc = e, .fx = common::vspan(&fx, 1)};
 
             diag::report_extended(
                 pp::diagnostics(c->p), &d,

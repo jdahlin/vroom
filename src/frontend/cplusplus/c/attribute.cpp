@@ -437,18 +437,15 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                     .s = "_Clang",
                     .app = diag::ApplicabilityOfName}; /* (__clang__ itself) */
 
-                diag::Info d = {.what = "warning",
-                                .loc = loc,
-                                .r = &r,
-                                .nr = 1,
-                                .fx = &fx,
-                                .nfx = 1,
-                                .ms = "1",
-                                .mlen = 1}; /* the note at the macro's body */
+                diag::Info d = {
+                    .what = "warning",
+                    .loc = loc,
+                    .r = common::vspan(&r, 1),
+                    .fx = common::vspan(&fx, 1),
+                    .macro_token = {"1", 1}}; /* the note at the macro's body */
 
                 diag::warning_report(
-                    pp::diagnostics(c->p), "ignored-attributes", true, nullptr,
-                    &d,
+                    pp::diagnostics(c->p), "ignored-attributes", true, {}, &d,
                     "'__clang__' is a predefined macro name, not an attribute "
                     "scope specifier; did you mean '_Clang' instead?");
                 t->kind = lex::LexTokenIdentifier,
@@ -492,8 +489,8 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                         diag::Span r = {.b = sloc,
                                         .e = pp::token_end_find(c->p, end)};
 
-                        report_warning(c, "unknown-attributes", true, nullptr,
-                                       sloc, &r, 1, nullptr, 0,
+                        report_warning(c, "unknown-attributes", true, {}, sloc,
+                                       common::vspan(&r, 1), {},
                                        "unknown attribute '%.*s::%.*s' ignored",
                                        static_cast<int>(sn->len), sn->s,
                                        static_cast<int>(nm->len), nm->s);
@@ -691,8 +688,8 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 continue;
             case CcAttributeMusttail:
                 if (scope == 1) { /* gnu::musttail: unknown to clang */
-                    report_warning(c, "unknown-attributes", true, nullptr, loc,
-                                   nullptr, 0, nullptr, 0,
+                    report_warning(c, "unknown-attributes", true, {}, loc, {},
+                                   {},
                                    "unknown attribute 'gnu::musttail' "
                                    "ignored");
                     break;
@@ -881,8 +878,8 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                     diag::Span r = {.b = loc,
                                     .e = pp::token_end_find(c->p, loc)};
 
-                    report_warning(c, "ignored-attributes", true, nullptr, loc,
-                                   &r, 1, nullptr, 0,
+                    report_warning(c, "ignored-attributes", true, {}, loc,
+                                   common::vspan(&r, 1), {},
                                    "'%.*s' calling convention is not "
                                    "supported for this target",
                                    static_cast<int>(nm->len), nm->s);
@@ -1055,15 +1052,16 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
 
                         snprintf(fb.data(), sizeof(fb), "%s%.*s", sp,
                                  static_cast<int>(fix.size()), fix.data());
-                        report_warning(c, "unknown-attributes", true, nullptr,
-                                       sloc, &r, 1, &fx, 1,
+                        report_warning(c, "unknown-attributes", true, {}, sloc,
+                                       common::vspan(&r, 1),
+                                       common::vspan(&fx, 1),
                                        "unknown attribute '%s%.*s' ignored; "
                                        "did you mean '%s'?",
                                        sp, static_cast<int>(written.size()),
                                        written.data(), fb.data());
                     } else {
-                        report_warning(c, "unknown-attributes", true, nullptr,
-                                       sloc, &r, 1, nullptr, 0,
+                        report_warning(c, "unknown-attributes", true, {}, sloc,
+                                       common::vspan(&r, 1), {},
                                        "unknown attribute '%s%.*s' ignored", sp,
                                        static_cast<int>(written.size()),
                                        written.data());

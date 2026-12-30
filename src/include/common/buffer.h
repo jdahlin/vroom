@@ -43,6 +43,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <array>
 #include <string_view>
 
 #include <type_traits>
@@ -262,7 +263,7 @@ class OwnedBuffer
   public:
     OwnedBuffer()
     {
-        buffer_inline(&buffer, first_bytes, sizeof first_bytes);
+        buffer_inline(&buffer, first_bytes.data(), first_bytes.size());
     }
     ~OwnedBuffer()
     {
@@ -294,7 +295,7 @@ class OwnedBuffer
 
   private:
     Buffer buffer{};
-    char first_bytes[128];
+    std::array<char, 128> first_bytes{};
 };
 
 } // namespace common

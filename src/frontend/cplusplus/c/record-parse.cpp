@@ -46,7 +46,7 @@ static VNOINLINE VCOLD void record_member_semicolon_expect(Context *c)
     } else {
         what = "error";
     }
-    report(c, what, e, nullptr, 0, &fx, 1,
+    report(c, what, e, {}, common::vspan(&fx, 1),
            "expected ';' at end of declaration list");
     if (!end)
         recovery_skip_semicolon(c);
@@ -180,7 +180,7 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
                 if (!type_complete(c, t))
                     ; /* clang: only "field has incomplete type", below */
                 else if (!type_is_integer(c, t))
-                    report(c, "error", d.loc, &wr, 1, nullptr, 0,
+                    report(c, "error", d.loc, common::vspan(&wr, 1), {},
                            "bit-field '%.*s' has non-integral type '%s'",
                            identifier_length(d.name), identifier_string(d.name),
                            tyname(c, t));
@@ -211,7 +211,7 @@ VNOINLINE void record_body_parse(Context *c, uint32_t ti)
                             static_cast<unsigned long long>(bits));
                     w = 0;
                 } else if (w == 0 && d.name)
-                    report(c, "error", d.loc, &wr, 1, nullptr, 0,
+                    report(c, "error", d.loc, common::vspan(&wr, 1), {},
                            "named bit-field '%.*s' has zero width",
                            identifier_length(d.name),
                            identifier_string(d.name));
@@ -355,8 +355,7 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
         }
         if (ast_type_qualifiers(fixed))
             report_warning(
-                c, "ignored-qualifiers", true, nullptr, baseloc, nullptr, 0,
-                nullptr, 0,
+                c, "ignored-qualifiers", true, {}, baseloc, {}, {},
                 "qualifiers in enumeration underlying type are ignored");
         fixed = ast_type_unqualified(fixed);
         if ((r->flags & AstRecordFlagEnumDeclared) &&
@@ -382,10 +381,10 @@ void enum_body_parse(Context *c, uint32_t ti, Attrs *after, uint32_t loc)
                              "enumeration types with a fixed underlying "
                              "type are a C23 extension");
         else {
-            static const auto compat_groups = std::to_array<const char *const>(
-                {"pre-c23-compat-pedantic", nullptr});
-            report_warning(c, "pre-c23-compat", false, compat_groups.data(),
-                           loc, nullptr, 0, nullptr, 0,
+            static const auto compat_groups =
+                std::to_array<const char *const>({"pre-c23-compat-pedantic"});
+            report_warning(c, "pre-c23-compat", false, compat_groups, loc, {},
+                           {},
                            "enumeration types with a fixed underlying type "
                            "are incompatible with C standards before C23");
         }

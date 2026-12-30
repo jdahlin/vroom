@@ -587,7 +587,7 @@ uint32_t complex_increment(Context *c, uint32_t n, int op, uint32_t loc)
                      et = complex_element_type(c, t);
     uint32_t pre = 0, save = 0, tmp = 0, value = 0, put = 0;
     if (!c->o->c2y) {
-        static constexpr const char *const g[] = {"pedantic", nullptr};
+        static constexpr const char *const g[] = {"pedantic"};
         report_extension(at_token(c, inc ? "++" : "--"), "c2y-extensions", g,
                          loc,
                          "'%s' on an object of complex type is a C2y extension",

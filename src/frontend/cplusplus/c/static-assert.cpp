@@ -196,7 +196,7 @@ static VCOLD VNOINLINE void static_assert_failure_report(Context *c, uint32_t e,
         } else {
             selected = "";
         }
-        report(c, "error", r.b, &r, 1, nullptr, 0,
+        report(c, "error", r.b, common::vspan(&r, 1), {},
                "static assertion failed%s%s", selected, msg);
         return;
     }
@@ -241,7 +241,7 @@ static VCOLD VNOINLINE void static_assert_failure_report(Context *c, uint32_t e,
                 pp::token_end_find(c->p, node_at(c, e)->loc), &ol);
 
             if (op)
-                report(c, "note", node_at(c, e)->loc, rr.data(), 2, nullptr, 0,
+                report(c, "note", node_at(c, e)->loc, rr, {},
                        "expression evaluates to '%lld %.*s %lld'",
                        static_cast<long long>(a), static_cast<int>(ol), op,
                        static_cast<long long>(b));

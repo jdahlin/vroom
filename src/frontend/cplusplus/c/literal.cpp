@@ -155,8 +155,7 @@ literal_findings_report(Context *c, const pp::Ptok *t,
                              "use of non-standard escape character '\\%c'", *s);
             break;
         case LiteralProblem::UnknownEscape:
-            report_warning(c, "unknown-escape-sequence", true, nullptr, loc,
-                           nullptr, 0, nullptr, 0,
+            report_warning(c, "unknown-escape-sequence", true, {}, loc, {}, {},
                            "unknown escape sequence '\\%c'", *s);
             break;
         case LiteralProblem::MissingBrace:
@@ -270,7 +269,7 @@ static VNOINLINE VCOLD void literal_range_warn(Context *c, const pp::Ptok *t,
     else
         lim = big ? "1.7976931348623157E+308" : "4.9406564584124654E-324";
     d = report_warning_begin(
-        c, "literal-range", true, nullptr, t->loc,
+        c, "literal-range", true, {}, t->loc,
         "magnitude of floating-point constant too %s for type '%s'; %s is %s",
         big ? "large" : "small", tyname(c, ty), big ? "maximum" : "minimum",
         lim);
@@ -351,8 +350,7 @@ static uint32_t literal_integer_build(Context *c, const pp::Ptok *t,
                      "'size_t' suffix for literals is a C++23 feature");
     if (number.bit_precise_suffix) {
         if (c->o->std != 23)
-            report_warning(c, "c23-extensions", true, nullptr, t->loc, nullptr,
-                           0, nullptr, 0,
+            report_warning(c, "c23-extensions", true, {}, t->loc, {}, {},
                            "'_BitInt' suffix for literals is a C23 "
                            "extension");
         unsigned bits = 1;
@@ -377,8 +375,8 @@ static uint32_t literal_integer_build(Context *c, const pp::Ptok *t,
                      "integer type");
         low = UINT64_MAX;
     } else if (number.base == 10 && !u && low > INT64_MAX) {
-        report_warning(c, "implicitly-unsigned-literal", true, nullptr, t->loc,
-                       nullptr, 0, nullptr, 0,
+        report_warning(c, "implicitly-unsigned-literal", true, {}, t->loc, {},
+                       {},
                        "integer literal is too large to be represented in "
                        "a signed integer type, interpreting as unsigned");
         u = true;
@@ -745,11 +743,10 @@ I128 literal_character_value(Context *c, const pp::Ptok *t,
         if (kind == lex::LexTokenCharacter) {
             /* clang: 4 characters are -Wfour-char-constants (off); more is too long as well */
             if (nch != 4)
-                report_warning(c, "multichar", true, nullptr, t->loc, nullptr,
-                               0, nullptr, 0,
+                report_warning(c, "multichar", true, {}, t->loc, {}, {},
                                "multi-character character constant");
             if (nch > 4)
-                report(c, "warning", t->loc, nullptr, 0, nullptr, 0,
+                report(c, "warning", t->loc, {}, {},
                        "character constant too long for its type");
         } else if (kind == lex::LexTokenWideCharacter) {
             report_error(

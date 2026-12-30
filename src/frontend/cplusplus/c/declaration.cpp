@@ -80,15 +80,15 @@ VNOINLINE VCOLD void deprecated_use_report(Context *c, uint32_t loc,
         return; /* clang: not inside a deprecated function */
     bool reported = false;
     if (a->deprmsg)
-        reported = report_warning(
-            c, "deprecated-declarations", true, nullptr, loc, nullptr, 0,
-            nullptr, 0, "'%.*s' is deprecated: %s", identifier_length(name),
-            identifier_string(name), c->strs[a->deprmsg - 1].s);
+        reported =
+            report_warning(c, "deprecated-declarations", true, {}, loc, {}, {},
+                           "'%.*s' is deprecated: %s", identifier_length(name),
+                           identifier_string(name), c->strs[a->deprmsg - 1].s);
     else
         reported =
-            report_warning(c, "deprecated-declarations", true, nullptr, loc,
-                           nullptr, 0, nullptr, 0, "'%.*s' is deprecated",
-                           identifier_length(name), identifier_string(name));
+            report_warning(c, "deprecated-declarations", true, {}, loc, {}, {},
+                           "'%.*s' is deprecated", identifier_length(name),
+                           identifier_string(name));
     if (reported) /* (a warning left out, in a system header, takes its note with it) */
         report_note(c, a->depr,
                     "'%.*s' has been explicitly marked deprecated here",
@@ -297,8 +297,7 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
             t = ft;
         else
             report_warning(
-                c, "ignored-attributes", true, nullptr, at.fnabi_loc, nullptr,
-                0, nullptr, 0,
+                c, "ignored-attributes", true, {}, at.fnabi_loc, {}, {},
                 "'%s' only applies to function types; type here is '%s'",
                 at.fnabi == CcFnabiMs ? "ms_abi" : "sysv_abi", tyname(c, t));
     }
@@ -1013,7 +1012,7 @@ void declaration_parse(Context *c, IdList *out, bool file)
                     /* clang: at the name, the initializer underlined */
                     diag::Span r = node_range(c, assignment_parse(c));
 
-                    report(c, "error", d.loc, &r, 1, nullptr, 0,
+                    report(c, "error", d.loc, common::vspan(&r, 1), {},
                            "variable-sized object may not be initialized");
                     v = 0;
                 }
@@ -1100,16 +1099,16 @@ void declaration_parse(Context *c, IdList *out, bool file)
                     diag::Span r = node_range(c, bad);
 
                     report(
-                        c, "error", expression_location(c, bad), &r, 1, nullptr,
-                        0,
+                        c, "error", expression_location(c, bad),
+                        common::vspan(&r, 1), {},
                         "initializer element is not a compile-time constant");
                     /* the runtime-behaviour warnings only for an initializer that runs (not a constant) */
                     for (int k = 0; k < c->ndefer; k++)
-                        report_warning(c, "division-by-zero", true, nullptr,
-                                       c->defer[k].loc, &c->defer[k].r, 1,
-                                       nullptr, 0, "%s by zero is undefined",
-                                       c->defer[k].rem ? "remainder"
-                                                       : "division");
+                        report_warning(
+                            c, "division-by-zero", true, {}, c->defer[k].loc,
+                            common::vspan(&c->defer[k].r, 1), {},
+                            "%s by zero is undefined",
+                            c->defer[k].rem ? "remainder" : "division");
                 }
                 c->ndefer = 0;
             }

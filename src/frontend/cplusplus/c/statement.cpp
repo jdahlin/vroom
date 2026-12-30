@@ -66,26 +66,16 @@ static void statement_assignment_condition_warn(Context *c, uint32_t e)
         diag::Fixit eq = {
             .b = op, .e = op + 1, .s = "==", .app = diag::ApplicabilityMaybe};
 
-        if (report_warning(c, "parentheses", true, warning_group_all, op, &all,
-                           1, nullptr, 0,
+        if (report_warning(c, "parentheses", true, warning_group_all, op,
+                           common::vspan(&all, 1), {},
                            "using the result of an assignment as a "
                            "condition without parentheses")) {
             diag::Info d1 = {.what = "note",
                              .loc = op,
-                             .r = nullptr,
-                             .nr = 0,
-                             .fx = p2,
-                             .nfx = 2,
-                             .ms = nullptr,
-                             .mlen = 0},
+                             .fx = common::vspan(p2, 2)},
                        d2 = {.what = "note",
                              .loc = op,
-                             .r = nullptr,
-                             .nr = 0,
-                             .fx = &eq,
-                             .nfx = 1,
-                             .ms = nullptr,
-                             .mlen = 0};
+                             .fx = common::vspan(&eq, 1)};
 
             diag::report_extended(pp::diagnostics(c->p), &d1,
                                   "place parentheses around the assignment to "
@@ -153,7 +143,7 @@ static void statement_switch_duplicates_check(Context *c)
 
                 snprintf(b, sizeof b, "%lld",
                          static_cast<long long>(cur->v.lo));
-                report(c, "error", later->v.loc, nullptr, 0, nullptr, 0,
+                report(c, "error", later->v.loc, {}, {},
                        later->v.lo == later->v.hi && prior->v.lo == prior->v.hi
                            ? "duplicate case value '%s'"
                            : "duplicate case value '%s' in case range",
@@ -223,9 +213,9 @@ static void statement_switch_enum_warn(Context *c, AstQualifiedType et,
         } else {
             selected = "";
         }
-        report_warning(
-            c, "switch", true, warning_group_all, r.b, nullptr, 0, nullptr, 0,
-            "enumeration value%s %s not handled in switch", selected, b);
+        report_warning(c, "switch", true, warning_group_all, r.b, {}, {},
+                       "enumeration value%s %s not handled in switch", selected,
+                       b);
     }
 }
 
@@ -955,8 +945,7 @@ static void compound_statement_item_parse(Context *c, uint32_t loc,
         *sedone = items->size();
     }
     if (token_is(c, lex::LexTokenEof)) {
-        report(c, "error", pp::main_file_end(c->p), nullptr, 0, nullptr, 0,
-               "expected '}'");
+        report(c, "error", pp::main_file_end(c->p), {}, {}, "expected '}'");
         report_note(c, loc, "to match this '{'");
         longjmp(c->bail, 1);
     }
@@ -1142,7 +1131,7 @@ static uint32_t labeled_statement_body_parse(Context *c, uint32_t loc)
 
         if (keyword_map != keyword_map_c23)
             report_warning(
-                c, "c23-extensions", true, nullptr, dl, nullptr, 0, nullptr, 0,
+                c, "c23-extensions", true, {}, dl, {}, {},
                 "label followed by a declaration is a C23 extension");
         id_list_init(c, &items);
         declaration_parse(c, &items, false);
@@ -1219,7 +1208,7 @@ static uint32_t labeled_statement_head_parse(Context *c)
         statement_case_constant(c, &lo);
         hi = lo;
         if (token_is(c, lex::LexTokenEllipsis)) {
-            static constexpr const char *const g[] = {"pedantic", nullptr};
+            static constexpr const char *const g[] = {"pedantic"};
 
             if (!c->o->c2y)
                 report_extension(at_token(c, "..."), "c2y-extensions", g,
@@ -1246,7 +1235,7 @@ static uint32_t labeled_statement_head_parse(Context *c)
                     }
 
                     snprintf(b, sizeof(b), "%lld", static_cast<long long>(d));
-                    report(c, "error", vloc, nullptr, 0, nullptr, 0,
+                    report(c, "error", vloc, {}, {},
                            lo == hi && c->cases[i].lo == c->cases[i].hi
                                ? "duplicate case value '%s'"
                                : "duplicate case value '%s' in case range",
@@ -1519,7 +1508,7 @@ uint32_t statement_parse(Context *c)
             diag::Span r = node_range(c, cnd);
 
             report(
-                c, "error", loc, &r, 1, nullptr, 0,
+                c, "error", loc, common::vspan(&r, 1), {},
                 "statement requires expression of integer type ('%s' invalid)",
                 tyname(c, node_at(c, cnd)->ty));
         }
@@ -1547,12 +1536,12 @@ uint32_t statement_parse(Context *c)
                         diag::Span r = node_range(c, cnd);
 
                         if (type_is_signed(c, node_at(c, cnd)->ty))
-                            report(c, "warning", r.b, nullptr, 0, nullptr, 0,
+                            report(c, "warning", r.b, {}, {},
                                    "no case matching constant switch "
                                    "condition '%lld'",
                                    static_cast<long long>(cv.i));
                         else
-                            report(c, "warning", r.b, nullptr, 0, nullptr, 0,
+                            report(c, "warning", r.b, {}, {},
                                    "no case matching constant switch "
                                    "condition '%llu'",
                                    static_cast<unsigned long long>(cv.i));
@@ -1583,8 +1572,7 @@ uint32_t statement_parse(Context *c)
         token_expect_semicolon(c, "after continue statement");
         return statement_new(c, AstNodeContinue, loc, 0, 0, 0);
     case KW_return: {
-        static constexpr const char *const return_group[] = {"return-type",
-                                                             nullptr};
+        static constexpr const char *const return_group[] = {"return-type"};
         uint32_t e = 0;
         AstQualifiedType rt = 0;
         if (c->fn) {
@@ -1620,7 +1608,7 @@ uint32_t statement_parse(Context *c)
 
                 snprintf(f.data(), sizeof f, "%s",
                          tyname(c, node_at(c, e)->ty)); /* tyname: one buffer */
-                report(c, "error", r.b, &r, 1, nullptr, 0,
+                report(c, "error", r.b, common::vspan(&r, 1), {},
                        "returning '%s' from a function with incompatible "
                        "result type '%s'",
                        f.data(), tyname(c, rt));
@@ -1630,19 +1618,19 @@ uint32_t statement_parse(Context *c)
                 diag::Span r = node_range(c, e);
 
                 report_flag_error(
-                    c, "return-mismatch", return_group, loc, &r, 1,
+                    c, "return-mismatch", return_group, loc,
+                    common::vspan(&r, 1),
                     "void function '%.*s' should not return a value",
                     identifier_length(c->syms[c->fn].name),
                     identifier_string(c->syms[c->fn].name));
             } else if (type_is_void(c, rt) && c->fn) /* (clang -pedantic) */
                 report_extension(
-                    c, "pedantic", nullptr, loc,
+                    c, "pedantic", {}, loc,
                     "void function '%.*s' should not return void expression",
                     identifier_length(c->syms[c->fn].name),
                     identifier_string(c->syms[c->fn].name));
         } else if (c->fn && !type_is_void(c, rt) && !c->o->implicit_int) {
-            report_flag_error(c, "return-mismatch", return_group, loc, nullptr,
-                              0,
+            report_flag_error(c, "return-mismatch", return_group, loc, {},
                               "non-void function '%.*s' should return a value",
                               identifier_length(c->syms[c->fn].name),
                               identifier_string(c->syms[c->fn].name));
@@ -1657,8 +1645,8 @@ uint32_t statement_parse(Context *c)
             return_stack_address_check(c, e, false);
         if (c->fn && (c->syms[c->fn].flags & AstSymbolFlagNoreturn))
             report_warning(
-                c, "invalid-noreturn", true, nullptr, loc, nullptr, 0, nullptr,
-                0, "function '%.*s' declared 'noreturn' should not return",
+                c, "invalid-noreturn", true, {}, loc, {}, {},
+                "function '%.*s' declared 'noreturn' should not return",
                 identifier_length(c->syms[c->fn].name),
                 identifier_string(c->syms[c->fn].name));
         return statement_new(c, AstNodeReturn, loc, e, 0, 0);

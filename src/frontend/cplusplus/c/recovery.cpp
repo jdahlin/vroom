@@ -50,7 +50,7 @@ void recovery_expect_match_fail(Context *c, int kind, uint32_t open)
         report(c, "error",
                tok(c)->kind == lex::LexTokenEof ? pp::main_file_end(c->p)
                                                 : tok(c)->loc,
-               nullptr, 0, nullptr, 0, "expected '%s'", cl);
+               {}, {}, "expected '%s'", cl);
         report_note(c, open, "to match this '%s'", op);
     }
     recovery_skip_close(c, kind);

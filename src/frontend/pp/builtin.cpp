@@ -388,19 +388,12 @@ int (*builtin_known)(const char *name);
 /* -Wc2y-extensions (-pedantic): __COUNTER__; out of line, pp_builtin_macro_expand() is hot */
 static VNOINLINE VCOLD void counter_extension_warn(pp::Context *p, uint32_t loc)
 {
-    static const auto g =
-        std::to_array<const char *const>({"pedantic", nullptr});
-    diag::Info d = {.what = "warning",
-                    .loc = loc,
-                    .r = nullptr,
-                    .nr = 0,
-                    .fx = nullptr,
-                    .nfx = 0,
-                    .ms = "__COUNTER__",
-                    .mlen = 11};
+    static const auto g = std::to_array<const char *const>({"pedantic"});
+    diag::Info d = {
+        .what = "warning", .loc = loc, .macro_token = {"__COUNTER__", 11}};
 
-    if (diag::warning_report(&p->diagnostics, "c2y-extensions", false, g.data(),
-                             &d, "'__COUNTER__' is a C2y extension"))
+    if (diag::warning_report(&p->diagnostics, "c2y-extensions", false, g, &d,
+                             "'__COUNTER__' is a C2y extension"))
         pp::header_cache_region_reject(p, __LINE__);
 }
 

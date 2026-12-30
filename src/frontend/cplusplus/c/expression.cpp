@@ -27,7 +27,7 @@ static inline void pointer_void_arithmetic_check(Context *c,
                                                  uint32_t loc, bool two)
 {
     static constexpr const char *const g[] = {"pointer-arith", "gnu",
-                                              "pedantic", nullptr};
+                                              "pedantic"};
 
     if (type_kind(c, type_at(c, pt)->base) == AstTypeSveBuiltin) [[unlikely]] {
         report_error(c, loc, "arithmetic on a pointer to sizeless type '%s'",
@@ -131,7 +131,7 @@ static void swizzle_range_error(Context *c, uint32_t loc, AstQualifiedType vt)
             c->p,
             c->previous.loc)}; /* (loc: the '.', the name just consumed) */
 
-    report(c, "error", loc, &r, 1, nullptr, 0,
+    report(c, "error", loc, common::vspan(&r, 1), {},
            "vector component access exceeds type '%s'", tyname(c, vt));
 }
 
@@ -534,8 +534,7 @@ uint32_t conditional_build(Context *c, uint32_t cond, uint32_t a, uint32_t b,
             std::array<char, 256> an;
 
             snprintf(an.data(), sizeof an, "%s", tyname(c, at));
-            report_warning(c, "conditional-type-mismatch", true, nullptr, loc,
-                           r.data(), 2, nullptr, 0,
+            report_warning(c, "conditional-type-mismatch", true, {}, loc, r, {},
                            "pointer/integer type mismatch in conditional "
                            "expression ('%s' and '%s')",
                            an.data(), tyname(c, bt));
@@ -610,7 +609,7 @@ static VNOINLINE uint32_t member_build_slow(Context *c, uint32_t base,
             node_range(c, base),
             {.b = loc, .e = pp::token_end_find(c->p, c->previous.loc)}};
 
-        report(c, "error", loc, r.data(), 2, nullptr, 0,
+        report(c, "error", loc, r, {},
                "member reference base type '%s' is not a structure or union",
                tyname(c, bt));
         return node_error_new(c, loc);
@@ -623,7 +622,7 @@ static VNOINLINE uint32_t member_build_slow(Context *c, uint32_t base,
         {
             diag::Span r = node_range(c, base);
 
-            report(c, "error", loc, &r, 1, nullptr, 0,
+            report(c, "error", loc, common::vspan(&r, 1), {},
                    "incomplete definition of type '%s'", tyname(c, bt));
         }
         report_forward_note(c, bt);
@@ -633,7 +632,7 @@ static VNOINLINE uint32_t member_build_slow(Context *c, uint32_t base,
     if (d < 0) {
         diag::Span r = node_range(c, base);
 
-        report(c, "error", c->previous.loc, &r, 1, nullptr, 0,
+        report(c, "error", c->previous.loc, common::vspan(&r, 1), {},
                "no member named '%.*s' in '%s'", identifier_length(name),
                identifier_string(name), tyname(c, bt));
         return node_error_new(c, loc);
@@ -713,7 +712,7 @@ uint32_t dereference_build(Context *c, uint32_t p, uint32_t loc)
     if (!type_is_pointer(c, node_at(c, p)->ty)) {
         diag::Span r = node_range(c, p);
 
-        report(c, "error", loc, &r, 1, nullptr, 0,
+        report(c, "error", loc, common::vspan(&r, 1), {},
                "indirection requires pointer operand ('%s' invalid)",
                tyname(c, node_at(c, p)->ty));
         return node_error_new(c, loc);
@@ -750,7 +749,7 @@ uint32_t address_of_build(Context *c, uint32_t n, uint32_t loc)
         node_at(c, n)->op != AstNodeCompoundLiteral) {
         diag::Span sp = node_range(c, n);
 
-        report(c, "error", loc, &sp, 1, nullptr, 0,
+        report(c, "error", loc, common::vspan(&sp, 1), {},
                "cannot take the address of an rvalue of type '%s'",
                tyname(c, t));
     }
@@ -764,7 +763,7 @@ uint32_t address_of_build(Context *c, uint32_t n, uint32_t loc)
             c->syms[node_at(c, b)->a].kind == AstSymbolVariable) {
             diag::Span sp = node_range(c, n);
 
-            report(c, "error", loc, &sp, 1, nullptr, 0,
+            report(c, "error", loc, common::vspan(&sp, 1), {},
                    "address of register variable requested");
         }
     }
@@ -858,7 +857,7 @@ static uint32_t generic_selection_parse(Context *c, uint32_t loc)
         if (!node_is_error(
                 c,
                 ctl)) /* (clang: nothing more for an invalid operand; the result is invalid) */
-            report(c, "error", node_at(c, ctl)->loc, &r, 1, nullptr, 0,
+            report(c, "error", node_at(c, ctl)->loc, common::vspan(&r, 1), {},
                    "controlling expression type '%s' not compatible with any "
                    "generic association type",
                    tyname(c, ct));
@@ -1233,7 +1232,7 @@ uint32_t parenthesized_parse(Context *c, uint32_t loc)
 
     if (token_is(c, lex::LexTokenLeftBrace)) {
         static constexpr const char *const g[] = {"gnu-statement-expression",
-                                                  "gnu", "pedantic", nullptr};
+                                                  "gnu", "pedantic"};
         bool mac = tok(c)->flags & pp::PpTokenFlagFromMacro;
 
         if (c->in_body) [[unlikely]] {
@@ -1546,11 +1545,11 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
                                                 node_range(c, ix)};
 
                 if (!type_is_pointer(c, at))
-                    report(c, "error", loc, r4.data(), 2, nullptr, 0,
+                    report(c, "error", loc, r4, {},
                            "subscripted value is not an array, pointer, or "
                            "vector");
                 else
-                    report(c, "error", loc, r4.data(), 2, nullptr, 0,
+                    report(c, "error", loc, r4, {},
                            "array subscript is not an integer");
                 n = node_error_new(c, loc);
                 continue;
@@ -1558,7 +1557,7 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
             if (type_is_function(c, type_at(c, at)->base)) {
                 diag::Span r3 = node_range(c, n);
 
-                report(c, "error", r3.b, &r3, 1, nullptr, 0,
+                report(c, "error", r3.b, common::vspan(&r3, 1), {},
                        "subscript of pointer to function type '%s'",
                        tyname(c, type_at(c, at)->base));
                 n = node_error_new(c, loc);
@@ -1568,7 +1567,7 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
                 !type_complete(c, type_at(c, at)->base)) {
                 diag::Span r2 = node_range(c, n);
 
-                report(c, "error", loc, &r2, 1, nullptr, 0,
+                report(c, "error", loc, common::vspan(&r2, 1), {},
                        "subscript of pointer to incomplete type '%s'",
                        tyname(c, type_at(c, at)->base));
                 report_forward_note(c, type_at(c, at)->base);
@@ -1622,7 +1621,8 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
                     diag::Span b = c->span[n];
 
                     c->dms = ".";
-                    report(c, "error", loc, &r, 1, &fx, 1,
+                    report(c, "error", loc, common::vspan(&r, 1),
+                           common::vspan(&fx, 1),
                            "member reference type '%s' is a pointer; did you "
                            "mean to use '->'?",
                            tyname(c, node_at(c, n)->ty));
@@ -1651,7 +1651,7 @@ VNOINLINE uint32_t postfix_operators_parse(Context *c, uint32_t n)
                                       .app = diag::ApplicabilityMachine};
 
                     c->dms = "->";
-                    report(c, "error", loc, r.data(), 2, &fx, 1,
+                    report(c, "error", loc, r, common::vspan(&fx, 1),
                            "member reference type '%s' is not a pointer; did "
                            "you mean to use '.'?",
                            tyname(c, node_at(c, n)->ty));

@@ -90,8 +90,7 @@ void function_definition_parse(Context *c, uint32_t s, const Declarator *d)
         if (!y->name) { /* C23: unnamed parameters in definitions */
             if (keyword_map != keyword_map_c23 &&
                 type_kind(c, y->ty) != AstTypeVoid)
-                report_warning(c, "c23-extensions", true, nullptr, y->loc,
-                               nullptr, 0, nullptr, 0,
+                report_warning(c, "c23-extensions", true, {}, y->loc, {}, {},
                                "omitting the parameter name in a function "
                                "definition is a C23 extension");
             continue;
@@ -120,8 +119,7 @@ void function_definition_parse(Context *c, uint32_t s, const Declarator *d)
         naked_body_check(c, body, d);
     if (d->kr && d->npsyms) /* (clang: at the end of the body) */
         report_warning(
-            c, "deprecated-non-prototype", true, nullptr, d->loc, nullptr, 0,
-            nullptr, 0,
+            c, "deprecated-non-prototype", true, {}, d->loc, {}, {},
             "a function definition without a prototype is deprecated in all "
             "versions of C and is not supported in C23");
     report_runtime_flush(
@@ -139,8 +137,7 @@ void function_definition_parse(Context *c, uint32_t s, const Declarator *d)
 
             if (k && nr)
                 report_warning(
-                    c, "invalid-noreturn", true, nullptr, rb, nullptr, 0,
-                    nullptr, 0,
+                    c, "invalid-noreturn", true, {}, rb, {}, {},
                     "function declared 'noreturn' should not return");
             else if (k)
                 return_type_check(c, s, body, rb, first_label, k);
