@@ -699,7 +699,8 @@ bool ext_simplify(State *state, uint32_t q, uint32_t *r)
         (1u << vir::insn_width_log2(xi.flags)) == k_value) {
         uint16_t sign = 0;
 
-        if (s)
+        /* (what is said to be of fewer bits, a bool, has no sign to extend) */
+        if (s && !vir::load_facts(xi.c).bits)
             sign = vir::VirInsnFlagMs;
         /* (the bytes past those loaded are the extension's now: an int that
            was all loaded is the same int) */

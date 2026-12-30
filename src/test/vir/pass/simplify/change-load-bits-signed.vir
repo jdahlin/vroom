@@ -1,0 +1,48 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; a value said to be of one bit has no sign: its sign extension is the load, which stays
+; unsigned (a sign-extending load with `bits` is refused, SPEC-vir 7.2)
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @signed_bool %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = load.1u v1 bits 1
+  v3:i64 = ext.1s v2
+  ret v3
+}
+func @narrow_first %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = load.1u v1 bits 1
+  v3:i32 = trunc v2
+  v4:i32 = ext.1s v3
+  v5:i64 = ext.4s v4
+  ret v5
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @signed_bool %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = load.1u v1 bits 1
+  ret v2
+}
+
+func @narrow_first %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  v2:i64 = load.1u v1 bits 1
+  ret v2
+}
+; pass simplify @signed_bool: changed, 1 instructions
+; pass simplify @narrow_first: changed, 3 instructions
