@@ -32,7 +32,7 @@ namespace
 {
 
 constexpr uint32_t MAGIC = 0x4c55524fU; /* "ORUL" */
-constexpr uint32_t FORMAT = 4;
+constexpr uint32_t FORMAT = 5;
 
 struct Header {
     uint32_t magic, format;
@@ -223,7 +223,7 @@ class LinkSymbols
         switch (reference_kind(of)) {
         case CodegenReferenceSymbol:
         case CodegenReferenceTlsLe:
-        case CodegenReferenceTlsOffset:
+        case CodegenReferenceTlsIe:
         case CodegenReferenceTlsGd:
             refer(reference_index(of));
             break;
@@ -752,6 +752,8 @@ const char *LinkUnit::read(pp::Context *p, const cc::Options *o,
     (*unit)->psabi_sites = nullptr;
     link_symbols_give(*unit, offered, given);
     link_functions_take(*unit, takes);
+    if (in_image)
+        link_symbols_locate(*unit, *in_image);
     return nullptr;
 }
 

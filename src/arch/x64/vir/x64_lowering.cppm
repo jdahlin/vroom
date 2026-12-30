@@ -262,10 +262,18 @@ inline bool x64_vir_is_frame_operand(const vir::Function *f,
 namespace x64
 {
 /* value is a stack slot's address (x64_vir_is_frame_operand) or a symbol's that is
-   reached rip-relative (not through the GOT, not thread-local, an addend that fits
-   disp32): a load or store takes it as its memory operand, with no register */
+   reached rip-relative (not through the GOT, an addend that fits disp32) or in %fs (an
+   initial-exec one only by a load, whose lowering has a register for the offset): a load or
+   store takes it as its memory operand, with no register */
+inline bool vir_is_integer_load(const vir::Insn &in)
+{
+    return in.op == vir::Op::Load &&
+           (in.type == vir::Type::I32 || in.type == vir::Type::I64 ||
+            in.type == vir::Type::Ptr);
+}
 bool vir_is_direct_operand(const X64VirContext *context,
-                                 const vir::Function *f, uint32_t value);
+                           const vir::Function *f, uint32_t value,
+                           bool is_integer_load);
 /* store i stores a constant that is its instruction's immediate (X64OpSti), *value (when
    not null) truncated to the store's width */
 bool vir_store_immediate(const vir::Function *f, const vir::Insn *i,

@@ -412,6 +412,7 @@ void translation_unit_free(cc::Context *c)
                                  c->nnode, c->paren)); /* indexed by node */
     c->cases.release();
     c->pweak.release();
+    c->in_image.release();
     free(c->utd);
     c->rtq.release();
 #undef CC_TRANSLATION_UNIT_USED_BYTES

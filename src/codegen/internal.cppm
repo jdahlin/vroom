@@ -280,9 +280,12 @@ enum {
     CodegenReferenceLabel = 2,
     CodegenReferenceName = 3,
     CodegenReferenceTable = 4,
+    /* x86-64: a thread-local's address, local-exec (its offset from the thread pointer is known at
+       link time) and initial-exec (it is in the GOT) */
     CodegenReferenceTlsLe = 5,
-    CodegenReferenceTlsBase = 6,
-    CodegenReferenceTlsOffset = 7,
+    CodegenReferenceTlsIe = 7,
+    /* an x86-64 record's: its memory operand is in %fs, off its base register */
+    CodegenReferenceThread = 6,
     /* VIR x86-64, general dynamic: the callee of a call that returns the
        variable's address (__tls_get_addr through the TLSGD sequence) */
     CodegenReferenceTlsGd = 8
@@ -527,11 +530,11 @@ struct DebugRange {
     DebugRangeKind kind;
     uint8_t reg;
     int64_t value;
+    bool is_from_entry; /* an argument, in the register it came in: from the function's first byte on, not
+                           from start */
 };
 struct CodegenDebugFrame {
     uint8_t
-    bool is_from_entry; /* an argument, in the register it came in: from the function's first byte on, not
-                           from start */
         frame_register; /* CODEGEN_DEBUG_NO_FRAME_BASE: none (a frame addressed from sp) */
     codegen::DebugRange
         *ranges; /* -O1 and up: the variables' locations, by symbol */
@@ -1747,6 +1750,8 @@ void a64_function_finish(
     uint32_t
         s); /* arch/a64/codegen/func.cpp: optimise, lay out and print the records */
 bool codegen_symbol_needs_got(cc::Unit *c, uint32_t ref);
+/* the linker said that symbol s is in the image it makes, where nothing takes its place */
+bool codegen_symbol_is_in_image(const cc::Unit *c, uint32_t s);
 int codegen_symbol_visibility(
     cc::Unit *c, uint32_t s); /* STV_*: attribute, pragma, -fvisibility= */
 enum { Win64Imp = 1, Win64Refptr };

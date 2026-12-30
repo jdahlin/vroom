@@ -14,6 +14,7 @@
 #include <string_view>
 
 #include "common/buffer.h"
+#include "common/hash-table.h"
 #include "common/vector.h"
 
 namespace cc
@@ -101,6 +102,10 @@ void link_functions_take(cc::Unit *c, const common::vector<LinkTake> &takes);
 /* c, whose exports these are, emits those with a nonzero byte in `given` for the others */
 void link_symbols_give(cc::Unit *c, const LinkExports &exports,
                        const common::vector<uint8_t> &given);
+
+/* notes which of c's symbols are among the names in_image (codegen_symbol_is_in_image) */
+void link_symbols_locate(
+    cc::Unit *c, const common::unordered_set<common::StringKey> &in_image);
 
 } // namespace codegen
 

@@ -1400,15 +1400,22 @@ bool vir_store_immediate(const vir::Function *f, const vir::Insn *i,
 }
 
 bool vir_is_direct_operand(const X64VirContext *context, const vir::Function *f,
-                           uint32_t value)
+                           uint32_t value, bool is_integer_load)
 {
     const vir::Insn *addr = &f->insns[value];
 
     if (x64_vir_is_frame_operand(f, value))
         return true;
-    if (!context || addr->op != vir::Op::Symaddr ||
-        reference_kind(addr->a) >= CodegenReferenceTlsLe ||
-        codegen_symbol_needs_got(context->context->compile_context, addr->a))
+    if (!context || addr->op != vir::Op::Symaddr)
+        return false;
+    cc::Unit *c = context->context->compile_context;
+    const uint32_t kind = reference_kind(addr->a);
+    /* %fs:x@TPOFF; initial-exec takes a register for the offset, which a load has */
+    const bool is_thread = !target_is_windows(c) &&
+                           (kind == CodegenReferenceTlsLe ||
+                            (kind == CodegenReferenceTlsIe && is_integer_load));
+    if (!is_thread &&
+        (kind >= CodegenReferenceTlsLe || codegen_symbol_needs_got(c, addr->a)))
         return false;
     int64_t offset = x64_vir_constant_bits(addr);
     return offset >= INT32_MIN / 2 && offset <= INT32_MAX / 2;
@@ -1423,7 +1430,9 @@ CodegenLvalue x64_vir_memory_operand(X64VirContext *context, uint32_t value,
         return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueFrame,
                            .offset = context->slot[addr->a] +
                                      x64_vir_constant_bits(addr));
-    if (x64::vir_is_direct_operand(context, context->function, value)) {
+    /* (whether an initial-exec one is, its user has decided: it has a register otherwise) */
+    if (x64::vir_is_direct_operand(context, context->function, value,
+                                   reg == X64RegisterNone)) {
         codegen_reference_note(context->context, addr->a);
         return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueSymbol,
                            .reference = addr->a,

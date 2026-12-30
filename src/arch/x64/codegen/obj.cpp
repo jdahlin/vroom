@@ -191,10 +191,20 @@ static void x64_encode_memory(as::XOp *operand, CodegenCommitContext *context,
     operand->hasv = 1;
     if (i->registers[1] == Rip) {
         operand->base = 16;
+        uint32_t reference = i->reference;
+        if (reference_kind(reference) == CodegenReferenceTlsLe) {
+            reference = reference_make(CodegenReferenceSymbol,
+                                       reference_index(reference));
+            operand->base = -1;
+            operand->seg = 0x64;
+            operand->mod = as::XmTpoff;
+        }
         operand->v = as::symbol_value(
-            context->assembler,
-            codegen_commit_symbol_find(context, i->reference), i->offset);
+            context->assembler, codegen_commit_symbol_find(context, reference),
+            i->offset);
     } else {
+        if (x64_record_is_thread_load(*i))
+            operand->seg = 0x64;
         operand->v.c = i->offset;
     }
     if (i->opcode == X64OpLdx || i->opcode == X64OpStx ||

@@ -21,14 +21,12 @@ extern "C++" {
 namespace ld
 {
 
-static constexpr uint8_t stt_gnu_ifunc = 10;
-
 /* a relocation of O names its symbol SYMI: an ifunc defined here needs a PLT entry */
 void ifunc_reference_note(ld::Context *ctx, const ld::Object *o, uint32_t symi)
 {
     if (symi < o->first_global_index) {
         if (o->local_ifunc &&
-            (o->symbols[symi].st_info & 15) == stt_gnu_ifunc &&
+            (o->symbols[symi].st_info & 15) == SYMBOL_TYPE_IFUNC &&
             o->symbols[symi].st_shndx != ld::ShnUndef)
             std::atomic_store_explicit(&o->local_ifunc[symi], 1,
                                        std::memory_order_relaxed);
@@ -37,7 +35,7 @@ void ifunc_reference_note(ld::Context *ctx, const ld::Object *o, uint32_t symi)
     ld::GlobalSymbol *d =
         &ctx->symbols.globals[o->global_slots[symi - o->first_global_index]];
 
-    if (d->state == ld::LdSymbolStateObject && d->type == stt_gnu_ifunc &&
+    if (d->state == ld::LdSymbolStateObject && d->type == SYMBOL_TYPE_IFUNC &&
         !d->demoted)
         std::atomic_store_explicit(&d->needplt, 1, std::memory_order_relaxed);
 }
@@ -46,8 +44,9 @@ void ifunc_reference_note(ld::Context *ctx, const ld::Object *o, uint32_t symi)
    imported function's (its slot is the dynamic linker's to fill by name) */
 static bool ifunc_has_entry(ld::Context *ctx, const ld::GlobalSymbol *s)
 {
-    return s->state == ld::LdSymbolStateObject && s->type == stt_gnu_ifunc &&
-           !s->demoted && s->needplt && !ld::symbol_is_preemptible(ctx, s);
+    return s->state == ld::LdSymbolStateObject &&
+           s->type == SYMBOL_TYPE_IFUNC && !s->demoted && s->needplt &&
+           !ld::symbol_is_preemptible(ctx, s);
 }
 
 /* ifuncs defined here get their PLT entries after the imported functions' */

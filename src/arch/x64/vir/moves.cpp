@@ -22,6 +22,8 @@ namespace codegen
 
 int x64_vir_register_number(uint8_t r)
 {
+    if (r == vir::VirRegisterNone)
+        return X64RegisterNone;
     return r == vir::VirRegisterScratch0   ? R11
            : r == vir::VirRegisterScratch1 ? Xmm15
            : vir::register_class_of(r) && vir::register_number(r) >= 16
@@ -940,10 +942,8 @@ void x64_vir_constant_materialize(X64VirContext *context, uint8_t dst,
                reference_kind(i->a) >= CodegenReferenceTlsLe) {
         Record *r = x64_record_emit(context->context, X64OpTls);
         r->registers[0] = static_cast<uint8_t>(d);
-        if (reference_kind(i->a) == CodegenReferenceTlsBase)
-            r->condition = 3;
-        if (reference_kind(i->a) == CodegenReferenceTlsOffset)
-            r->condition = 4;
+        if (reference_kind(i->a) == CodegenReferenceTlsIe)
+            r->condition = 1;
         r->reference =
             reference_make(CodegenReferenceSymbol, reference_index(i->a));
         x64_vir_addend_add(context, d, x64_vir_constant_bits(i));

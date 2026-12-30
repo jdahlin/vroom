@@ -272,11 +272,28 @@ static void x64_memory_operand_append(CodegenContext *e, common::Buffer *b,
         x64_float_constant_append(e, b, i->label);
         return;
     }
+    if (i->registers[1] == Rip &&
+        reference_kind(i->reference) == CodegenReferenceTlsLe) {
+        common::vtext_string_append(b, "%fs:");
+        codegen_reference_offset_append(
+            c, b,
+            reference_make(CodegenReferenceSymbol,
+                           reference_index(i->reference)),
+            0);
+        common::vtext_string_append(b, "@TPOFF");
+        if (i->offset > 0)
+            common::vtext_char_append(b, '+');
+        if (i->offset)
+            common::vtext_signed_append(b, i->offset);
+        return;
+    }
     if (i->registers[1] == Rip) {
         codegen_reference_offset_append(c, b, i->reference, i->offset);
         common::vtext_string_append(b, "(%rip)");
         return;
     }
+    if (x64_record_is_thread_load(*i))
+        common::vtext_string_append(b, "%fs:");
     if (off)
         common::vtext_signed_append(b, off);
     common::vtext_char_append(b, '(');
@@ -2013,15 +2030,10 @@ void x64_function_print(CodegenContext *e, common::Buffer *b, uint32_t s)
             x64_register_name_append(b, i->registers[0], 8);
             break;
         case X64OpTls:
-            if (i->condition == 3 || i->condition == 4) {
+            if (i->condition == 3) { /* the offset alone */
                 common::vtext_string_append(b, "\tmovq\t");
-                if (i->condition == 3)
-                    common::vtext_string_append(b, "%fs:0");
-                else {
-                    codegen_reference_offset_append(c, b, i->reference, 0);
-                    common::vtext_string_append(b, "@GOTTPOFF(%rip)");
-                }
-                common::vtext_string_append(b, ", ");
+                codegen_reference_offset_append(c, b, i->reference, 0);
+                common::vtext_string_append(b, "@GOTTPOFF(%rip), ");
                 x64_register_name_append(b, i->registers[0], 8);
                 break;
             }

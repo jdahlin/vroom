@@ -1501,7 +1501,7 @@ static void virbuild_reference_name(void *context, uint32_t reference,
                                     char *buffer, size_t n)
 {
     static const std::array<const char *, 9> kinds = {
-        "", "", "", "", "", "tlsle", "tlsbase", "tlsoffset", "tlsgd"};
+        "", "", "", "", "", "tlsle", "", "tlsie", "tlsgd"};
     auto *e = static_cast<CodegenContext *>(context);
     uint32_t k = reference_kind(reference), i = reference_index(reference);
     std::array<char, 4096> text;

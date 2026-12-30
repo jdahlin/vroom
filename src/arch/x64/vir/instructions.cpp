@@ -1186,12 +1186,17 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
        a global is lowered as a load, sym(%rip)) */
     bool global = (i->op == vir::Op::Load || i->op == vir::Op::Aload) &&
                   context->function->insns[i->a].op == vir::Op::Symaddr &&
-                  x64::vir_is_direct_operand(context, context->function, i->a);
+                  x64::vir_is_direct_operand(context, context->function, i->a,
+                                             x64::vir_is_integer_load(*i));
+    /* (an initial-exec thread-local's address is a register that only the load itself makes) */
+    const bool foldable =
+        i->op == vir::Op::Load &&
+        !(global && reference_kind(context->function->insns[i->a].a) ==
+                        CodegenReferenceTlsIe);
     /* A single-use ordinary unsigned load, constant mask and zero test
 	 * (a comparison or direct branch) can test memory. Preserve the address until
 	 * the comparison; neither skipped definition may spill or have edits. */
-    if (i->op == vir::Op::Load &&
-        (i->type == vir::Type::I32 || i->type == vir::Type::I64) &&
+    if (foldable && (i->type == vir::Type::I32 || i->type == vir::Type::I64) &&
         !(i->flags & (vir::VirInsnFlagVol | vir::VirInsnFlagMs)) &&
         v + 2 < context->function->blocks[b].first +
                     context->function->blocks[b].insn_count &&
@@ -1223,7 +1228,7 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     }
     /* A single-use load branched on directly (`if (p[i])`): cmpl $0 on memory, no
        register.  Of an extended byte too: it is zero when the byte is. */
-    if (i->op == vir::Op::Load && context->context->unit->options->opt &&
+    if (foldable && context->context->unit->options->opt &&
         (i->type == vir::Type::I32 || i->type == vir::Type::I64) &&
         !(i->flags & vir::VirInsnFlagVol) &&
         v + 1 < context->function->blocks[b].first +
@@ -1244,7 +1249,7 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
      * xor on memory (zlib's `s->strstart++`, `s->dyn_ltree[lc].Freq++`).  The op does it; the
      * store after it emits nothing. */
     uint32_t store = 0;
-    if (!global || context->context->unit->options->opt)
+    if (!global || (foldable && context->context->unit->options->opt))
         store = x64::vir_rmw_match(context, b, v);
     if (int64_t k = 0;
         store && global &&
@@ -1273,8 +1278,7 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
     }
     /* Fold an adjacent private scalar load into its comparison. Narrow
 	 * equality with a representable immediate needs no promotion bits. */
-    if (i->op == vir::Op::Load &&
-        (!global || context->context->unit->options->opt) &&
+    if (foldable && (!global || context->context->unit->options->opt) &&
         (i->type == vir::Type::I32 || i->type == vir::Type::I64) &&
         !(i->flags & vir::VirInsnFlagVol) && context->uses[v] == 1 &&
         context->allocation->slot[v] == vir::BLOCK_NONE &&

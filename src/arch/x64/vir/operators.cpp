@@ -1436,7 +1436,7 @@ static uint32_t float_bits_join(vir::Function *f, uint32_t *uses)
 }
 
 /* a constant offset from a symbol that the code reaches without the GOT: symbol+offset(%rip) is
-   one address.  Through the GOT each offset would load the symbol's address again.  (16 MB: how
+   one address, as %fs:symbol@TPOFF+offset.  Through the GOT each offset would load the symbol's address again.  (16 MB: how
    far from a symbol the small code model may reach, clang's limit too) */
 static bool symbol_offset(cc::Unit *c, const vir::Function *f,
                           const vir::Insn &in, int64_t *offset)
@@ -1448,9 +1448,13 @@ static bool symbol_offset(cc::Unit *c, const vir::Function *f,
     if (in.op != vir::Op::Ptradd || !integer_constant(f, in.b, &k) || !k)
         return false;
     const vir::Insn &symbol = f->insns[in.a];
-    if (symbol.op != vir::Op::Symaddr ||
-        reference_kind(symbol.a) >= CodegenReferenceTlsLe ||
-        codegen_symbol_needs_got(c, symbol.a))
+    if (symbol.op != vir::Op::Symaddr)
+        return false;
+    /* (a thread-local's is an operand in %fs, vir_is_direct_operand) */
+    const bool is_thread = reference_kind(symbol.a) == CodegenReferenceTlsLe &&
+                           !target_is_windows(c);
+    if (!is_thread && (reference_kind(symbol.a) >= CodegenReferenceTlsLe ||
+                       codegen_symbol_needs_got(c, symbol.a)))
         return false;
     const int64_t from = x64_vir_constant_bits(&symbol);
     if (from < 0 || from >= OFFSET_END || k < -OFFSET_END || k >= OFFSET_END)

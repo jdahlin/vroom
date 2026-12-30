@@ -871,6 +871,9 @@ void a64_vir_insn_lower(A64VirContext *context, uint32_t b, uint32_t i,
                 true; /* (the TLSDESC call or the thunk's writes lr) */
         t->reference = in->a;
         t->condition = models[in->b];
+        if (in->b == 1 && codegen::codegen_symbol_is_in_image(
+                              e->compile_context, reference_index(in->a)))
+            t->condition = A64TlsLocalExec;
         codegen_reference_note(e, in->a);
         if (rd != 0)
             a64_record_emit_move(e, 1, rd, 0);

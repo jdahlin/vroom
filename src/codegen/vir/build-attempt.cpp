@@ -360,6 +360,31 @@ static bool virbuild_walk_allowed(CodegenContext *e, uint32_t s)
     return false;
 }
 
+/* a thread-local of the image being linked (codegen_symbol_is_in_image) is at an offset from the thread
+   pointer that the link knows, whatever the unit was compiled for: the initial-exec and general-dynamic
+   models become local-exec */
+static void thread_locals_locate(cc::Unit *c, vir::Function *f)
+{
+    const auto is_located = [c](const vir::Insn &in, uint32_t kind) {
+        return in.op == vir::Op::Symaddr && reference_kind(in.a) == kind &&
+               codegen_symbol_is_in_image(
+                   c, codegen_symbol_canonical(c, reference_index(in.a)));
+    };
+
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
+        vir::Insn &in = f->insns[i];
+        if (in.op == vir::Op::Call &&
+            is_located(f->insns[in.a], CodegenReferenceTlsGd))
+            in = {.op = vir::Op::P2i, .type = vir::Type::I64, .a = in.a};
+    }
+    for (uint32_t i = 0; i < f->constant_count; i++) {
+        vir::Insn &in = f->insns[i];
+        if (is_located(in, CodegenReferenceTlsIe) ||
+            is_located(in, CodegenReferenceTlsGd))
+            in.a = reference_make(CodegenReferenceTlsLe, reference_index(in.a));
+    }
+}
+
 /* s's function as the front end built it, and the state the walker would set;
    false: it built none */
 static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
@@ -370,6 +395,8 @@ static bool virbuild_prebuilt_load(CodegenContext *e, uint32_t s)
     VirbuildContext *context = virbuild_context_get(e);
     if (!c->prebuilt_functions->load(s, &context->f))
         return false;
+    if (!c->in_image.empty())
+        thread_locals_locate(c, &context->f);
     WalkState *state = codegen::virbuild_walk_state(e);
     state->function_symbol = s;
     state->canary =
@@ -633,9 +660,9 @@ static void virbuild_references_note(CodegenContext *e)
            variable is emitted only if something does) */
         uint32_t kind = reference_kind(in.a);
         if (in.op == vir::Op::Tlsaddr ||
-            (in.op == vir::Op::Symaddr && (kind == CodegenReferenceTlsLe ||
-                                           kind == CodegenReferenceTlsOffset ||
-                                           kind == CodegenReferenceTlsGd)))
+            (in.op == vir::Op::Symaddr &&
+             (kind == CodegenReferenceTlsLe || kind == CodegenReferenceTlsIe ||
+              kind == CodegenReferenceTlsGd)))
             codegen_reference_note(e, reference_make(CodegenReferenceSymbol,
                                                      reference_index(in.a)));
         if (in.op == vir::Op::Landingpad)

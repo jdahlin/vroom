@@ -57,6 +57,19 @@ void unit_search_run(void *arg, size_t i)
     search->found[i] = unit_section_find(search->ctx->inputs.objects[i]);
 }
 
+/* whether definition (GlobalSymbol::definition) stays the one: an executable's own, but for what has no
+   place in it (an absolute symbol) or is chosen at run time (an ifunc) */
+bool definition_is_final(const ld::Context *ctx, uint64_t definition)
+{
+    if (ctx->options.shared || ctx->options.relocatable ||
+        definition == UINT64_MAX)
+        return false;
+    const ld::Object *o = ctx->inputs.objects[(definition >> 32) & 0x3fffffff];
+    const ld::ElfSymbol &y = o->symbols[static_cast<uint32_t>(definition)];
+    return y.st_shndx != ld::ShnUndef && y.st_shndx != ld::ShnAbs &&
+           (y.st_info & 15) != ld::SYMBOL_TYPE_IFUNC;
+}
+
 /* what the resolved symbols say of the object's own */
 const LinkUnitSymbol *unit_symbols(ld::Context *ctx, const ld::Object *o,
                                    uint32_t *count)
@@ -73,7 +86,8 @@ const LinkUnitSymbol *unit_symbols(ld::Context *ctx, const ld::Object *o,
                    .is_defined = y->st_shndx != ld::ShnUndef,
                    .is_kept = definition != UINT64_MAX &&
                               ((definition >> 32) & 0x3fffffff) == o->index &&
-                              static_cast<uint32_t>(definition) == s};
+                              static_cast<uint32_t>(definition) == s,
+                   .is_in_image = definition_is_final(ctx, definition)};
     }
     *count = n;
     return made;
