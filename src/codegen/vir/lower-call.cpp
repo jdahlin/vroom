@@ -2251,6 +2251,7 @@ void virbuild_ecx_free(CodegenContext *e)
     context->debug_memory_records.release();
     vir::debug_locations_free(&context->debug_locations);
     context->debug_points.release();
+    context->debug_arguments.release();
     context->debug_point_done.release();
     context->debug_folded.release();
     context->locations.release(), context->variable_types.release(),

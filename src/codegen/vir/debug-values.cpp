@@ -138,18 +138,52 @@ void debug_locals_in_memory(CodegenContext *e)
     f->debug_value_count = kept;
 }
 
+/* the parameters of function s whose values are arguments of f in registers */
+static void debug_arguments_find(CodegenContext *e, const vir::Function *f,
+                                 const vir::TargetRegisters *regs, uint32_t s)
+{
+    const cc::Unit *c = e->compile_context;
+    const SymbolInfo y = SymbolInfo::of(c, s, false);
+    const uint32_t parameters = y.parameter_count(c);
+
+    for (const vir::DebugValue &d :
+         common::vspan(f->debug_values, f->debug_value_count)) {
+        /* (a narrow one is the low part of its register) */
+        uint32_t value = d.value;
+        while (f->insns[value].op == vir::Op::Trunc ||
+               f->insns[value].op == vir::Op::Ext)
+            value = f->insns[value].a;
+        if (!value || f->insns[value].op != vir::Op::Param)
+            continue;
+        bool is_wanted = false;
+        for (uint32_t i = 0; i < parameters && !is_wanted; i++)
+            is_wanted = y.parameter(c, i) == d.variable;
+        for (const DebugArgument &a : e->vir_builder->debug_arguments)
+            is_wanted &= a.variable != d.variable;
+        if (!is_wanted)
+            continue;
+        vir::RegisterConstraint constraint = vir::fix_none();
+        regs->fixed(f, value, &constraint, regs->context);
+        if (constraint.result != vir::VirRegisterNone)
+            e->vir_builder->debug_arguments.push_back(
+                {.variable = d.variable, .register_byte = constraint.result});
+    }
+}
+
 void debug_locations_build(CodegenContext *e, vir::Function *f,
-                           const vir::TargetRegisters *regs)
+                           const vir::TargetRegisters *regs, uint32_t s)
 {
     VirbuildContext *context = e->vir_builder;
 
     vir::debug_locations_free(&context->debug_locations);
     context->debug_points.clear();
+    context->debug_arguments.clear();
     e->debug_ranges.clear();
     if (!e->unit->options->debug || !f->debug_value_count)
         return;
     vir::debug_locations_build(f, regs, &context->allocation,
                                &context->debug_locations);
+    debug_arguments_find(e, f, regs, s);
     context->debug_points.clear();
     for (const auto &r : context->debug_locations.runs) {
         context->debug_points.push_back(r.start);
@@ -169,7 +203,7 @@ void debug_points_lower(CodegenContext *e, VirbuildLowering *d,
 {
     VirbuildContext *context = e->vir_builder;
 
-    if (context->debug_points.empty())
+    if (context->debug_points.empty() && context->debug_arguments.empty())
         return;
     context->debug_point_done.assign(context->debug_points.size(), 0);
     d->mark = mark;
@@ -179,6 +213,7 @@ void debug_points_lower(CodegenContext *e, VirbuildLowering *d,
     context->debug_folded.assign(d->f->insn_count + size_t{1}, 0);
     d->folded = context->debug_folded.data();
     d->record_count = record_count;
+    mark(e, context->debug_points.size()); /* (the body's first record) */
 }
 
 namespace
@@ -215,13 +250,27 @@ void debug_ranges_make(CodegenContext *e, const vir::Function *f,
     const VirbuildContext *context = e->vir_builder;
 
     e->debug_ranges.clear();
+    /* (the prologue leaves the arguments' registers alone, and a debugger may
+       stop before it) */
+    const auto body = static_cast<uint32_t>(context->debug_points.size());
+    for (const DebugArgument &a : context->debug_arguments)
+        if (const int n = dwarf_register(a.register_byte); n >= 0)
+            e->debug_ranges.push_back(
+                {.symbol = a.variable,
+                 .start = body,
+                 .end = body,
+                 .kind = codegen::DebugRangeKind::Register,
+                 .reg = static_cast<uint8_t>(n),
+                 .value = 0,
+                 .is_from_entry = true});
     for (const auto &r : context->debug_locations.runs) {
         codegen::DebugRange q = {.symbol = r.variable,
                                  .start = debug_point_mark(context, r.start),
                                  .end = debug_point_mark(context, r.end),
                                  .kind = codegen::DebugRangeKind::Register,
                                  .reg = 0,
-                                 .value = 0};
+                                 .value = 0,
+                                 .is_from_entry = false};
 
         if (q.start == UINT32_MAX || q.end == UINT32_MAX)
             continue;

@@ -1703,9 +1703,14 @@ static void debug_loclists_write(const DebugWriter *w, common::Buffer *b)
             if (w->version >= 5)
                 common::buffer_format_append(b, "\t.byte\t%u\n",
                                              dwarf::DW_LLE_start_end);
-            common::buffer_format_append(
-                b, "\t.%s\t.Ldbg_v%u_%u\n\t.%s\t.Ldbg_v%u_%u\n", w->quad,
-                l.function, r.start, w->quad, l.function, r.end);
+            common::buffer_format_append(b, "\t.%s\t", w->quad);
+            if (r.is_from_entry)
+                codegen::function_begin_append(w->c, b, l.function);
+            else
+                common::buffer_format_append(b, ".Ldbg_v%u_%u", l.function,
+                                             r.start);
+            common::buffer_format_append(b, "\n\t.%s\t.Ldbg_v%u_%u\n", w->quad,
+                                         l.function, r.end);
             debug_location_description_append(b, r, w->version < 5, w->half);
         }
         if (w->version >= 5)

@@ -713,7 +713,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         *why = virbuild_failure(VirbuildFailureAllocationCheckFailed);
         return false;
     }
-    codegen::debug_locations_build(e, f, &regs);
+    codegen::debug_locations_build(e, f, &regs, sym);
     if (regs.wide[1] && !x64_vir_high_vectors_check(f, &context->allocation)) {
         snprintf(context->failure_detail, sizeof context->failure_detail,
                  "a narrow value in xmm16-xmm31");

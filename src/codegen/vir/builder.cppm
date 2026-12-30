@@ -76,6 +76,11 @@ struct VirbuildStore {
     vir::Type type;
 };
 
+/* a parameter of the function that comes in a register (vir::VirRegisterNone's kind of byte) */
+struct DebugArgument {
+    uint32_t variable;
+    uint8_t register_byte;
+};
 struct X64ArgumentPosition; /* arch/x64/vir */
 struct VirbuildContext {
     common::vector<VirbuildStore> stores;
@@ -140,6 +145,7 @@ struct VirbuildContext {
     /* D5d: the points the runs start or end at (sorted, their index the mark's id), and which
        of them the lowering marked */
     common::vector<uint32_t> debug_points;
+    common::vector<DebugArgument> debug_arguments;
     common::vector<uint8_t> debug_point_done;
     common::vector<uint8_t>
         debug_folded; /* per VIR instruction, of the lowering */
@@ -346,7 +352,7 @@ uint32_t slot_at_offset_find(const SlotAtOffset *index, uint32_t count,
 }
 /* D5c: with -g, V->debug_locations from the allocation (a lowering calls it once it is checked) */
 void debug_locations_build(CodegenContext *e, vir::Function *f,
-                                 const vir::TargetRegisters *regs);
+                                 const vir::TargetRegisters *regs, uint32_t s);
 /* D5d: the lowering's driver marks the points (builder.cppm): mark the target's function
    that adds a mark at its next record */
 void debug_points_lower(CodegenContext *e, VirbuildLowering *d,

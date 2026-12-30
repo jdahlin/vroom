@@ -1,7 +1,8 @@
 /*
  * The debug-values suite: the values a debugger reads from -g programs (src/test/debug-info, the old
  * src/scripts/debug-values.py).  Each program with a a PRINT comment comment is built by v++ at -O0
- * (or the levels of a LEVELS comment (-O1 -O2)), linked in this process, stopped at the line marked STOP under gdb, and each name
+ * (or the levels of a LEVELS comment (-O1 -O2)), linked in this process, stopped at the line marked STOP under gdb (or at
+ * the first instruction of the function that an ENTRY comment names), and each name
  * (and each a WHATIS comment type) printed: the values are those of the program's .expect,
  * which are clang's (made once by the Python this replaces).  Needs gdb and an x86-64 or arm64 Linux C
  * runtime of this host (collection drops the suite without them).
@@ -55,7 +56,7 @@ char *addresses_masked(const char *value)
     return text;
 }
 
-/* argument: DIRECTORY, SOURCE, LINE, names, types, each ended by \x1f; the program is base.alt.obj */
+/* argument: DIRECTORY, SOURCE, place to stop at, names, types, each ended by \x1f; the program is base.alt.obj */
 char *debug_values_render(const char *base, const char *argument)
 {
     std::array<char *, 5> part = {};
@@ -65,9 +66,8 @@ char *debug_values_render(const char *base, const char *argument)
         i = strsep(&rest, "\x1f");
     const char *names = part[3];
     const char *types = part[4];
-    char *command =
-        text_format("cd '%s' && gdb -batch -nx -ex 'break %s:%s' -ex run",
-                    part[0], part[1], part[2]);
+    char *command = text_format(
+        "cd '%s' && gdb -batch -nx -ex 'break %s' -ex run", part[0], part[2]);
     char *list = text_dup(names);
     for (char *r = list, *word = nullptr; (word = strsep(&r, " "));)
         if (*word)
@@ -143,13 +143,18 @@ void collect_debug_values(const Host &h, const Options &o, Collected *out)
                 if (!strncmp(p, "/* STOP */", 10))
                     stop = line;
             }
+            char *place = nullptr;
+            if (const char *entry = marker_words(source, "ENTRY"))
+                place = text_format("*%s", entry);
+            else
+                place = text_format("%s:%d", names[i], stop);
             char *types = marker_words(source, "WHATIS");
             char *levels = marker_words(source, "LEVELS");
             if (!levels)
                 levels = text_dup("-O0");
             bool cxx = !strcmp(suffix, ".cpp");
             char *argument = text_format(
-                "%s\x1f%s\x1f%d\x1f%s\x1f%s", directory, names[i], stop,
+                "%s\x1f%s\x1f%s\x1f%s\x1f%s", directory, names[i], place,
                 printed, choose_text(types != nullptr, types, ""));
             char *expect = text_format("%s.expect", path);
             /* what clang's arm64 program prints where it is not x86-64's */

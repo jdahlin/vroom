@@ -446,7 +446,7 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         *why = virbuild_failure(VirbuildFailureAllocationCheckFailed);
         return false;
     }
-    codegen::debug_locations_build(e, f, &regs);
+    codegen::debug_locations_build(e, f, &regs, s);
     a64_vir_context.context = e, a64_vir_context.function = f,
     a64_vir_context.allocation = &context->allocation;
     a64_vir_thread_state_instance.slot_offsets.resize_for_overwrite(
@@ -496,8 +496,6 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         .max_operands = A64_VIR_OPERAND_MAX, .skip_at = &a64_vir_context.skip,
         .row = e->unit->options->debug ? codegen_debug_row_add : NULL,
         .row_e = e, );
-    codegen::debug_points_lower(e, &a64_vir_context.drv, a64_vir_debug_mark,
-                                &e->record_count);
     a64_vir_context.drv.low32 = a64_vir_context.low32;
     a64_vir_context.ret32 = ast_type_kind(c, ft->base) != cc::AstTypeVoid &&
                             codegen_type_is_integer(c, ft->base) &&
@@ -516,6 +514,8 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     /* the emitter's per-function state, as emit_function1 sets it */
     e->record_count = 0;
     e->debug_rows.clear();
+    codegen::debug_points_lower(e, &a64_vir_context.drv, a64_vir_debug_mark,
+                                &e->record_count);
     e->raw.n = 0;
     e->label_count = 0;
     e->frame_offset = e->frame_maximum = e->outgoing_argument_bytes_max = 0;

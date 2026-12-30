@@ -530,6 +530,8 @@ struct DebugRange {
 };
 struct CodegenDebugFrame {
     uint8_t
+    bool is_from_entry; /* an argument, in the register it came in: from the function's first byte on, not
+                           from start */
         frame_register; /* CODEGEN_DEBUG_NO_FRAME_BASE: none (a frame addressed from sp) */
     codegen::DebugRange
         *ranges; /* -O1 and up: the variables' locations, by symbol */
