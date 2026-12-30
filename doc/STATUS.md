@@ -10,7 +10,7 @@ gains or loses something a user would notice.
 A C and C++ toolchain that compiles much faster than clang and gives the same
 program: compiler, assembler, linker and build tool, each fast in its own right, with
 no clang needed when it runs.  Clang is the reference for behaviour.
-[PLAN-release.md](PLAN-release.md) turns that into gates for a 1.0; none is green.
+[PLAN-release.md](https://github.com/jdahlin/vroom/blob/main/doc/PLAN-release.md) turns that into gates for a 1.0; none is green.
 
 ## In one paragraph
 
@@ -53,7 +53,7 @@ and no pre-IR: older notes and commit messages that name them describe the past.
 | arm64 Linux | yes | yes, programs and shared libraries | CI |
 | arm64 macOS | yes | yes, programs, dylibs and bundles against the SDK | CI: C, C++ and Rust programs, and `v++` building itself |
 | x86-64 Windows, MSVC | yes (#2082, #2083 and #2084 are what is refused) | no (`vlink` takes link.exe's command line) | CI: v++ compiles its own sources and runs there |
-| arm64 Windows, MSVC (2026-12-29) | yes, C and C++ with exceptions ([PLAN-win-arm64.md](PLAN-win-arm64.md)) | no (`vlink`) | CI: `cxx/run` programs run on Windows on arm64 |
+| arm64 Windows, MSVC (2026-12-29) | yes, C and C++ with exceptions ([PLAN-win-arm64.md](https://github.com/jdahlin/vroom/blob/main/doc/PLAN-win-arm64.md)) | no (`vlink`) | CI: `cxx/run` programs run on Windows on arm64 |
 | x86-64 Windows, MinGW | C; no C++ | yes | by hand only |
 | WebAssembly, wasm32 and wasm64, Emscripten (2026-12-27) | yes; C++ exceptions with `-fwasm-exceptions` | no (`vlink` takes wasm-ld's command line, so emcc links with it) | CI: the C and C++ suites under node |
 
@@ -66,10 +66,10 @@ same tag (C23), `_Decimal*`, nested functions, `_Float32/64/128`, blocks.
 runs 1,015 agree with clang and 2, both of `SemaCXX/coroutines.cpp`, meet something not
 written yet; none is wrong.  An older `-std=` is accepted and mostly analysed by C++20's rules.
 What the first analysis did and this one does not is in
-[PLAN-sema-migration.md](PLAN-sema-migration.md).
+[PLAN-sema-migration.md](https://github.com/jdahlin/vroom/blob/main/doc/PLAN-sema-migration.md).
 
 **Missing:** header units (`import <vector>;`; named modules are there,
-[PLAN-modules.md](PLAN-modules.md)), contracts, reflection, and all C++ code for MinGW (only
+[PLAN-modules.md](https://github.com/jdahlin/vroom/blob/main/doc/PLAN-modules.md)), contracts, reflection, and all C++ code for MinGW (only
 `-fsyntax-only` works there).
 
 **Sizes.**  A translation unit's object data, its assembly text and the C front end's heap are
@@ -105,7 +105,7 @@ Not run for this review: arm64, macOS, Windows, the sanitizer builds, fuzzing.
 
 ## Real projects
 
-Always through vcpkg ports in `packages/` ([HOWTO-project-bringup.md](HOWTO-project-bringup.md)).
+Always through vcpkg ports in `packages/` ([HOWTO-project-bringup.md](https://github.com/jdahlin/vroom/blob/main/doc/HOWTO-project-bringup.md)).
 
 | Project | Result |
 |---|---|
@@ -139,7 +139,7 @@ wrong result without a message:
   the latter, at most 1.05 times clang `-O2` on SQLite's `speedtest1`, is not reached.
 - Whether an unknown option is a warning or an error.
 
-[DECISIONS.md](DECISIONS.md) has what is decided.
+[DECISIONS.md](https://github.com/jdahlin/vroom/blob/main/doc/DECISIONS.md) has what is decided.
 
 ## How much was read
 

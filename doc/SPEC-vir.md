@@ -69,6 +69,7 @@ another function.
 reserved and means "no value".
 
 2.3 Instructions are in three regions, in this order:
+
 1. index 0, a `nop`;
 2. the **constant region**: `iconst`, `fconst`, `symaddr`, `slotaddr`,
    `labeladdr` only, each unique within the function;
@@ -257,6 +258,7 @@ every live object, or outside the object its pointer is based on, is immediate
 UB.
 
 6.3 **Based on.** A `ptr` value is based on:
+
 - slot *s*, if it is `slotaddr s`;
 - symbol *x*, if it is `symaddr x`;
 - whatever `p` is based on, if it is `ptradd p, i`;
@@ -1174,6 +1176,7 @@ is based on (outside memory in both runs); and the count of calls to `strlen`,
 change is inconclusive).
 
 13.10 **What `vir::run` does today.** It runs one function, not a unit:
+
 - Arguments are the pieces in group order: given (`virtest --run --args`,
   `; RUN:`), or drawn from the seed (small and boundary integers, simple
   floats; a `ptr` piece or a memory group points at outside memory of its
@@ -1280,6 +1283,7 @@ is encodable as an immediate reports that operand in `mem`.
 
 15.2 `vir_alloc(f, loops, regs, opt, out)` produces, without changing the
 function, in the thread's reservations (valid until its next call):
+
 - per value, a spill slot or none. Spill slots are the allocator's own table
   (`out->nspill`, each 4, 8 or 16 bytes), not VIR slots: no instruction names
   them, and lowering adds them to the frame;
@@ -1330,6 +1334,7 @@ without moves produces no code.
 15.5 **Liveness and next use** (sweep 5, backward, in the same sweep as
 `dce`). Positions are instruction indices. The sweep keeps the live set `W` as
 a sparse set (a list and a per-value index that validate each other).
+
 - At a value operand `v` at position `p`: push one word on the **use stack**,
   the position of the next later use of `v` (`nu[v]`, 0 for none) with the top
   bit set when `v` is not in `W` (a **kill**); set `nu[v] = p`; add `v` to `W`.
@@ -1393,6 +1398,7 @@ register; `reg[v]`, valid when `regval[reg[v]] == v`; `slot[v]`; `nu[v]`, kept
 current by popping the use stack in the reverse of the order it was pushed.
 At an instruction, the use stack is popped per operand first (so `nu` names
 the next use after this one), then in order:
+
 1. the fixed operands the target reports (15.1, X7), as a parallel move: an
    operand whose required register holds another fixed operand that is not
    placed yet waits for it (an argument that shifts from one argument register
@@ -1496,6 +1502,7 @@ parameter of the same block, since those are live together at its top. A member
 leaves its web when another member is live at its definition. At a parameter,
 the members live there leave instead of the parameter. After sweep 5, the
 members a member's loop ranges cover leave too. The members that stay share:
+
 - one spill slot, given the first time one of them needs a slot and never
   returned to the free list, so an edge moves nothing for an argument that is
   already stored there;
@@ -1639,6 +1646,7 @@ rewrites expectations (not a fixture in diff form: edit its `+` lines); `vtest v
 units and requires that `virtest` never crashes.
 
 17.2 Required test sets before a step is done:
+
 - parser/printer: every instruction and flag once; round trip identical;
 - verifier: one failing unit per rule id in section 12 (`test/vir/bad/`),
   each expecting that id;
