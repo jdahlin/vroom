@@ -416,6 +416,21 @@ bool Lowering::itanium_alone(Location at, const char *subclause,
     return true;
 }
 
+/* (Microsoft, "ARM64 ABI conventions", return values: "All other types
+   use this convention: the caller allocates a block of memory ... and
+   passes its address as an additional argument to the function in x0, or
+   x1 if $this is passed in x0 ... The callee returns the address ... in
+   x0") */
+bool Lowering::result_is_parameter(Type type, bool member) const
+{
+    auto class_ = type.as_class();
+    if (!class_ || !context.microsoft_layout())
+        return false;
+    return member || (back_end.target() == vir::Target::A64Windows &&
+                      (class_->is_nontrivial_for_calls().value_or(false) ||
+                       returned_in_memory(*class_)));
+}
+
 void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
 {
     out.has_result = !shape.returns.is_void();
@@ -427,20 +442,8 @@ void Lowering::abi_signature(const CallShape &shape, AbiSignature &out) const
         out.has_result = true;
         out.result = {.scalar = Scalar::Ptr};
     }
-    /* (Microsoft, "ARM64 ABI conventions", return values: "All other types
-       use this convention: the caller allocates a block of memory ... and
-       passes its address as an additional argument to the function in x0, or
-       x1 if $this is passed in x0 ... The callee returns the address ... in
-       x0") */
-    auto class_returned = shape.returns.as_class();
     const bool windows_arm64 = back_end.target() == vir::Target::A64Windows;
-    const bool by_address =
-        class_returned && context.microsoft_layout() &&
-        (shape.member ||
-         (windows_arm64 &&
-          (class_returned->is_nontrivial_for_calls().value_or(false) ||
-           returned_in_memory(*class_returned))));
-    if (by_address) {
+    if (result_is_parameter(shape.returns, shape.member)) {
         out.result_is_parameter = true;
         auto layout = context.layout(shape.returns);
         out.result.passing = PassingRules::in_memory(

@@ -70,6 +70,18 @@ Template:
 
 ## Entries
 
+### 2026-12-30 Microsoft's ABI: a pure function's call is deleted though it makes the result object
+- **Symptom**: `windows-arm64` in CI: `cxx/run/pure-function-objects-in-memory.cpp` exits with 1, when a selection had it.  arm64 Windows
+  for any class returned in memory, x86-64 Windows for a member function that returns a class.
+- **Reduced**: `large(a).value` with `__attribute__((pure)) Number large(const Number &)`; `asm-shape/arm64-windows-pure-calls-in-memory.cpp`.
+- **Root cause**: the fix of 2026-12-29 (the same bug for the other ABIs) asks VIR's signature for a result in memory.  Microsoft's ABI
+  passes that address as an ordinary pointer parameter, which the signature does not tell from any other.
+- **Why nothing caught it**: the Windows jobs run every Nth program; the one that shows it was in no selection of the change's own CI run.
+- **Fix and test**: `symbol_attributes` in `sema/lower/lowering.cpp` drops the attribute where `result_is_parameter` holds, the question
+  that the signature is made from.  The test above and `asm-shape/x64-msvc-pure-member-in-memory.cpp` fail without it.
+- **Class**: A (the signature lost what the pointer is).
+- **Structure**: a group kind for a result's address that is a parameter, so that one question answers for every ABI.
+
 ### 2026-12-29 A vector loop that carries its counter starts each trip from the wrong round
 - **Symptom**: `d[i] = before; before = i;` stored 3 where 7 belongs, once every eight elements.  `-O2` and up, every target
   whose loops hold two vectors a trip.

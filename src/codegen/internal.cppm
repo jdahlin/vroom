@@ -1631,6 +1631,9 @@ void function_begin_append(const cc::Unit *c, common::Buffer *b,
                                  uint32_t s);
 void codegen_symbol_name_append(cc::Unit *c, common::Buffer *b,
                                       uint32_t s, const char *prefix = "");
+/* a name as the program gives it to the assembler (asm("..."), alias("...")) */
+void codegen_assembler_name_append(common::Buffer *b, const char *name,
+                                   const char *prefix);
 bool codegen_symbol_name_is_quoted(cc::Unit *c, uint32_t s);
 void codegen_reference_name_append(cc::Unit *c, common::Buffer *b,
                                          uint32_t r);

@@ -1155,12 +1155,10 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
                 }
                 common::vtext_string_append(&tail, "\t.set\t");
                 codegen_symbol_name_append(c, &tail, s);
-                common::vtext_string_append(
-                    &tail,
-                    target_is_darwin(c)
-                        ? ", _"
-                        : ", "); /* (an assembler name: Mach-O's prefix) */
-                common::vtext_string_append(&tail, c->strs[a->alias - 1].s);
+                common::vtext_string_append(&tail, ", ");
+                /* (an assembler name: Mach-O's prefix) */
+                codegen_assembler_name_append(&tail, c->strs[a->alias - 1].s,
+                                              target_is_darwin(c) ? "_" : "");
                 common::vtext_char_append(&tail, '\n');
             }
         }
