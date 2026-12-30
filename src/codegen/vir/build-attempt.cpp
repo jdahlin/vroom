@@ -233,6 +233,15 @@ static bool virbuild_inline_unsure(const CodegenUnit *unit, const cc::Unit *c,
            !codegen_is_noinline(unit, y.flags);
 }
 
+/* s, a static function, is called in one place and named in no other */
+static bool virbuild_inline_only_call(void *context, uint32_t s)
+{
+    const auto *e = static_cast<const CodegenContext *>(context);
+    const SymbolInfo y = SymbolInfo::of(e->compile_context, s, false);
+    return e->unit->once && (e->unit->once[s] & 1) &&
+           y.storage == cc::AstStorageStatic && !y.attributes->used;
+}
+
 static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
                                                    const vir::CallSite *site)
 {
@@ -280,8 +289,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s,
     /* (a rare path stays out of a caller that may be inlined itself, which its only copy would make too large;
        LLVM drops the bonus of a last call at every cold one) */
     const bool cold = site && site->cold;
-    if (e->unit->once && (e->unit->once[s] & 1) &&
-        y.storage == cc::AstStorageStatic && !y.attributes->used &&
+    if (virbuild_inline_only_call(e, s) &&
         !(cold &&
           c->prebuilt_functions->inline_cost(caller) <= INLINE_COST_CALLEE_MAX))
         max = INLINE_COST_ONCE_MAX;
@@ -462,6 +470,7 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
         vir::InlineHost host = {.context = e,
                                 .callee = virbuild_inline_callee,
                                 .always = virbuild_inline_always,
+                                .only_call = virbuild_inline_only_call,
                                 .symbol = s,
                                 .never_returns = virbuild_never_returns,
                                 .caller_max = INLINE_CALLER_MAX,

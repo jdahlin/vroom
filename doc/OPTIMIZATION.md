@@ -126,6 +126,8 @@ Most passes start here ("The passes" below).  Besides them:
   passes.
   A static function called once is taken in whatever its size, but not at a cold call
   of a caller that may be inlined itself (a cost of 200 at most).
+  A caller stops growing at 40,000 instructions, but for `always_inline` functions, such only calls, whose
+  copy takes the function's place, and, up to four times that, functions of 32 at most.
   A function that calls itself takes copies with 1024 bytes of objects together at
   most, for its frame is there once a level (LLVM's
   `recursive-inline-max-stacksize`).
