@@ -2826,7 +2826,7 @@ Value Lowering::call(Expression e, FunctionBuilder &b, Optional<Value> into,
         arguments.append(hidden_argument(shape.hidden, base, b));
     if (sets_jump)
         arguments.append(b.to_piece(b.jump_frame(), Scalar::Ptr));
-    hand_over(mark);
+    hand_over(mark, b);
     /* [except.spec]/6.1: the function called, or the pointer's type */
     bool may_throw = true;
     if (named)
@@ -2883,11 +2883,18 @@ bool Lowering::destroyed_by_callee(Type type) const
     return context.destroyed_by_callee(type);
 }
 
-void Lowering::hand_over(uint32_t mark)
+void Lowering::hand_over(uint32_t mark, FunctionBuilder &b)
 {
-    for (uint32_t i = mark; i < live.size(); i++)
-        if (live[i].argument && live[i].kind == LiveObject::Kind::Object)
-            retire(i);
+    bool left = false;
+    for (uint32_t i = mark; i < live.size(); i++) {
+        if (!live[i].argument || live[i].kind != LiveObject::Kind::Object)
+            continue;
+        /* (the jumps out of the arguments, which destroy them) */
+        if (!left)
+            leave_by_gotos(mark, b);
+        left = true;
+        retire(i);
+    }
 }
 
 void Lowering::pass_parameter(Expression argument, const CallShape &shape,

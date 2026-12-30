@@ -117,8 +117,11 @@ MsvcSelection msvc_run_select(const char *root, int count, const char *cpu)
             s.sources = text_format("%s %s", s.sources, flags[f]);
         s.sources = text_format("%s\n", s.sources);
         Expectation e;
-        expectation_read(
-            text_format("%s/%s/%s.expect", root, p.directory, p.stem), &e);
+        char *expect =
+            text_format("%s/%s/%s.windows.expect", root, p.directory, p.stem);
+        if (!file_exists(expect))
+            expect = text_format("%s/%s/%s.expect", root, p.directory, p.stem);
+        expectation_read(expect, &e);
         s.expected = text_format("%s%s %d\n", s.expected, p.stem, e.exit_code);
         s.count++;
     }

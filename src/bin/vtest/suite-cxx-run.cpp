@@ -63,7 +63,9 @@ void common_flags(const Host &h, const Options &o, bool hosted,
     }
     if (!hosted) {
         flags->push_back(text_dup("-fno-exceptions"));
-        flags->push_back(text_dup("-fno-rtti"));
+        /* (Microsoft's dynamic_cast to void* reads type information, whose library is always linked) */
+        if (strcmp(h.os, "windows"))
+            flags->push_back(text_dup("-fno-rtti"));
     }
     flags->push_back(text_dup("-w"));
     flags->push_back(text_dup(o.level));
@@ -238,8 +240,7 @@ void run_declare(Test &test, const RunContext *ctx)
     /* at -O0 the object defines the symbols NAME.symbols lists (above -O0 an inlined function may be gone) */
     /* (clang's symbols are ELF's: a Windows object is COFF, and its names are not those of the Itanium-named symbol
        files; a Mach-O object has other linkages and no groups; vtest reads no wasm object yet) */
-    if (!strcmp(o.level, "-O0") && !strstr(h.native_triple, "windows-msvc") &&
-        !expect_os && !h.wasm_bits) {
+    if (!strcmp(o.level, "-O0") && !expect_os && !h.wasm_bits) {
         auto stem = static_cast<int>(strrchr(path, '.') - path);
         char *symbols = text_format("%.*s.symbols", stem, path);
         if (expect_arch) {

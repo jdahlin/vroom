@@ -123,6 +123,8 @@ A case passes when its result matches what is checked in next to it:
   (exit status and stdout); `cxx-run` at `-O0` also `NAME.symbols`, the
   object's defined symbols as clang `-O0` makes them.
 - macOS differences: `NAME.darwin.expect`, read before the arm64 one.
+- Windows differences: `NAME.windows.expect`, for a right answer that Microsoft's
+  ABI or library makes another one (`-O 1 --msvc-root DIR --bless` writes it).
 - arm64 differences: `NAME.aarch64.expect`, `.aarch64.symbols`, and
   `when=arch:aarch64` in an `xfail` or `skip`.
 - `diag`: `NAME.stderr` snapshots (text, JSON, SARIF).

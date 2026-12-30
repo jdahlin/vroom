@@ -2177,6 +2177,8 @@ void TemplateDeclarationRules::class_template(
                                parameters, constraints, false);
             if (!declared)
                 return;
+            if (auto key = class_key(syntax::class_key(s)))
+                declared->declare_key(context, *key);
             if (!same_abi_tag(context, *declared, effects.symbol,
                               context.location(s.identifier())) ||
                 !ClassRules(rules, place)

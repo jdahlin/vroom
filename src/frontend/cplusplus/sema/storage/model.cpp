@@ -2680,6 +2680,15 @@ Optional<uint32_t> Template::first_pack() const
     return none_value;
 }
 
+ClassKey Template::declared_key() const
+{
+    Template first = origin();
+    if (auto declared = first.pattern())
+        if (auto c = declared->as_class())
+            return c->key();
+    return template_record(*home, first.slot).key;
+}
+
 bool Template::is_concept() const
 {
     return template_record(*home, slot).concept_;

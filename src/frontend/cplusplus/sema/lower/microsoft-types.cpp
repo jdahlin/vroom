@@ -51,6 +51,30 @@ void MicrosoftMangler::pointer_extension(CvQualifiers cv,
         text("F");
 }
 
+/* in an address space of [ext:clang_address_space], not __ptr32's */
+static bool is_apart(CvQualifiers cv)
+{
+    return cv.space && cv.space != CvQualifiers::narrow;
+}
+
+/* [impl.clang]: what a pointer into an address space points to is a template
+   of clang's own, of the space's number and the type */
+void MicrosoftMangler::address_space_type(Type pointee)
+{
+    OwnedBuffer made;
+    {
+        Restore<common::Buffer *> apart(out, made.get());
+        Restore<References> own(references, References{});
+        text("?$");
+        source_name("_AS");
+        text("$0");
+        number(pointee.element_type().qualifiers().space - 1U);
+        type(pointee, Qualified::Escape);
+    }
+    text("A");
+    artificial_type("U", {made.data(), made.size()}, true);
+}
+
 void MicrosoftMangler::number(common::UInt128 magnitude, bool negative)
 {
     if (negative)
@@ -93,11 +117,13 @@ void MicrosoftMangler::type(Type written, Qualified qualified)
     bool pointer = written.as_pointer() || written.as_reference() ||
                    written.as_member_pointer() || written.as_block_pointer();
     bool qualified_value = !pointer && (cv.const_ || cv.volatile_);
+    /* [ext:clang_address_space], [impl.clang] */
+    bool escaped = qualified_value || (!pointer && is_apart(cv));
     bool named =
         written.as_class() || written.is_enumeration() || written.as_vector();
     if (qualified == Qualified::Keep) {
         qualifiers(cv, false);
-    } else if (qualified == Qualified::Escape && qualified_value) {
+    } else if (qualified == Qualified::Escape && escaped) {
         text("$$C");
         qualifiers(cv, false);
     } else if (qualified == Qualified::Result && (qualified_value || named)) {
@@ -271,9 +297,14 @@ void MicrosoftMangler::compound_type(Type written)
 {
     CvQualifiers cv = written.qualifiers();
     if (auto pointer = written.as_pointer()) {
+        Type pointee = pointer->pointee();
         pointer_letter(cv);
-        pointer_extension(cv, pointer->pointee());
-        type(pointer->pointee(), Qualified::Keep);
+        pointer_extension(cv, pointee);
+        if (!pointee.as_function_type() &&
+            is_apart(pointee.element_type().qualifiers()))
+            address_space_type(pointee);
+        else
+            type(pointee, Qualified::Keep);
         return;
     }
     if (auto reference = written.as_reference()) {
@@ -414,7 +445,7 @@ void MicrosoftMangler::vector_type(VectorType vector)
 /* [msvc.function]: a function type, `member` with the qualifiers of the
    object it is called on */
 void MicrosoftMangler::function_type(FunctionType function, bool member,
-                                     Optional<Function> returns)
+                                     Optional<Type> declared)
 {
     FunctionQualifiers of = function.qualifiers();
     if (context.written_apart(function))
@@ -427,10 +458,8 @@ void MicrosoftMangler::function_type(FunctionType function, bool member,
     Type returned = function.return_type();
     if (returned.is_void())
         returned = returned.unqualified();
-    if (returns)
-        returned = returns->declared_return_type();
-    if (returned.has_placeholder())
-        placeholder_return(returned, Qualified::Result);
+    if (declared && declared->has_placeholder())
+        placeholder_return(*declared, returned, Qualified::Result);
     else
         type(returned, Qualified::Result);
     if (function.parameter_types().empty() && !of.variadic) {

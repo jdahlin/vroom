@@ -84,9 +84,10 @@ inline bool is_allocation(vir::LibraryFunction function)
            function == vir::LibraryFunction::OperatorNew;
 }
 
-/* the symbol to call memset, memcpy or memmove by, NO_LIBRARY_SYMBOL: they may not be called here */
+/* the symbol to call memset, memcpy or memmove by, NO_LIBRARY_SYMBOL: they may not be called here;
+   `new_call`: in a call the pass writes the signature of */
 inline uint32_t library_symbol(const vir::PassContext *ctx,
-                               vir::LibraryFunction function)
+                               vir::LibraryFunction function, bool new_call)
 {
     if (ctx->unit) {
         const auto &symbols = ctx->unit->symbols;
@@ -97,7 +98,7 @@ inline uint32_t library_symbol(const vir::PassContext *ctx,
                     return s;
     } else if (ctx->simplify_host) {
         return ctx->simplify_host->library_symbol(ctx->simplify_host->host,
-                                                  function);
+                                                  function, new_call);
     }
     return vir::NO_LIBRARY_SYMBOL;
 }

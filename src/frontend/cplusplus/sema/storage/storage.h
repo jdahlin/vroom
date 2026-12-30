@@ -1165,6 +1165,8 @@ struct Storage {
     };
     struct TemplateRecord {
         DeclarationKind templated{};
+        /* Template::declared_key */
+        ClassKey key = ClassKey::Class;
         /* its parameters, from first on */
         TemplateParameterIndex first;
         uint32_t count = 0;

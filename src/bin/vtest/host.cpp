@@ -245,6 +245,7 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root,
             "windows")) { /* COFF objects, linked by vlink's PE mode against the MSVC libraries (LIB) */
         h->native_triple = "x86_64-pc-windows-msvc";
         h->dynamic_linker = nullptr;
+        expect_os = "windows";
     }
     static constexpr std::array<const char *, 5> x86_lib_dirs = {
         "/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib64",

@@ -522,7 +522,7 @@ bool FillLoops::fill_fits(uint32_t store)
     }
     if (!others_are_apart(in.a, vir::access_tag(&in), true))
         return false;
-    callee = vir::library_symbol(ctx, function);
+    callee = vir::library_symbol(ctx, function, true);
     return callee != vir::NO_LIBRARY_SYMBOL;
 }
 
