@@ -21,7 +21,6 @@
 #define VCC_FRONTEND_CPLUSPLUS_OWNED_H
 
 #include <atomic>
-#include "common/block-arena.h"
 #include "common/bytes.h"
 #include "common/owned-array.h"
 #include "port/job-regions.h"
@@ -394,13 +393,9 @@ inline bool process_ends_after_job = false;
 
 /* objects of any type T, each made in place at an address that does not
    change, all destroyed with the owner (the source files of a translation
-   unit and their lexers, which refer to each other).
-   OPTIMIZATION: in blocks, given back together: a unit has a region for every
-   block written in it */
+   unit and their lexers, which refer to each other) */
 template <typename T, typename Index = size_t> class OwnedObjects
 {
-    static_assert(alignof(T) <= 16);
-
   public:
     OwnedObjects() = default;
     ~OwnedObjects()
@@ -412,19 +407,24 @@ template <typename T, typename Index = size_t> class OwnedObjects
     /* every object destroyed now, before the owner: none is left */
     void release()
     {
-        for (size_t i = pointers.size(); i-- > 0;)
-            if (pointers[i])
-                pointers[i]->~T();
+        for (size_t i = pointers.size(); i-- > 0;) {
+            if (!pointers[i])
+                continue;
+            pointers[i]->~T();
+            heap_free(pointers[i]);
+        }
         pointers = {};
-        memory.release();
     }
     OwnedObjects(const OwnedObjects &) = delete;
     OwnedObjects &operator=(const OwnedObjects &) = delete;
 
     template <typename... A> T &make(A &&...arguments)
     {
-        T *object = new (OwnedPlacement{}, memory.allocate(sizeof(T)))
-            T(static_cast<A &&>(arguments)...);
+        void *storage = heap_malloc(sizeof(T));
+        if (!storage)
+            common::out_of_memory();
+        T *object =
+            new (OwnedPlacement{}, storage) T(static_cast<A &&>(arguments)...);
         pointers.append(object);
         return *object;
     }
@@ -444,8 +444,10 @@ template <typename T, typename Index = size_t> class OwnedObjects
         base = &from;
         copy_object = copy;
         materialize = [](const OwnedObjects &self, size_t i) {
-            T *object =
-                new (OwnedPlacement{}, self.memory.allocate(sizeof(T))) T();
+            void *storage = heap_malloc(sizeof(T));
+            if (!storage)
+                common::out_of_memory();
+            T *object = new (OwnedPlacement{}, storage) T();
             /* (from a base that is itself a copy, its object is made) */
             self.copy_object(*object, self.base->at(i));
             self.pointers[i] = object;
@@ -469,7 +471,6 @@ template <typename T, typename Index = size_t> class OwnedObjects
         return *pointers[i];
     }
     mutable OwnedArray<T *> pointers;
-    mutable common::BlockArena<size_t{64} * 1024, CountedHeap> memory;
     const OwnedObjects *base = nullptr;
     void (*copy_object)(T &, const T &) = nullptr;
     /* set by copy_on_access, which alone needs T to be default-made */
