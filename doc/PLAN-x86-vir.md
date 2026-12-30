@@ -1,5 +1,7 @@
 # x86 intrinsics through VIR: what is left
 
+Open steps with an issue: [#2029](https://github.com/jdahlin/vroom/issues/2029), [#2116](https://github.com/jdahlin/vroom/issues/2116).
+
 The aim is what clang does: an intrinsic is a value and an operation the
 optimizer sees, not a block of bytes.  Of the 1756 builtins measured in clang 23,
 482 become generic IR and 1274 a target intrinsic, nearly all of those one

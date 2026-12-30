@@ -708,6 +708,7 @@ void Lowering::alias(Declaration entity, Name target)
                "an alias of a constructor or destructor");
         return;
     }
+    // TODO: #1851 a static function cannot get an alias
     if (has_local_symbol(entity)) {
         refuse(entity.where(), "ext:gnu_attributes",
                "an alias with internal linkage");

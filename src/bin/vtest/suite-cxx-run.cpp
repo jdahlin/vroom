@@ -10,7 +10,7 @@
  *                     runner!=wine: not where Wine runs the images (a C library function its ucrtbase lacks);
  *                     comma-separated: all must hold;
  *                     feature=NAME: the host CPU has it (host-cpu.h)
- *   cxx-run-xfail: ITEM    a known bug (TODO.md): a failure counts as xfail, a pass is an error
+ *   cxx-run-xfail: #ISSUE  a known bug: a failure counts as xfail, a pass is an error
  * NAME.symbols (-O0 only, made by --bless, absent when vcc's names are not clang's: the program runs
  * code where clang has constant data): the symbols the main object defines.
  */

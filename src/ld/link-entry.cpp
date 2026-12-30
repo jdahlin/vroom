@@ -14,6 +14,8 @@ namespace ld
 {
 
 /* one ELF link at a time in the process */
+// TODO: #2025 the ELF linker has process-wide state, so two links cannot run at
+// once
 static port::Mutex link_lock = PORT_MUTEX_INIT;
 
 int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err, FILE *out)

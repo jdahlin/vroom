@@ -1,4 +1,4 @@
-/* diag-differs: fmt.c checks printf formats only, no scanf (TODO.md: "Merged diagnostics: cases from the D8 branch") */
+/* diag-differs: fmt.c checks printf formats only, no scanf (#2173) */
 /* D5.1: -Wformat: printf/scanf format strings against their arguments, for the C library's
    functions and for __attribute__((format)); fix-its to the specification that fits, the
    argument counts, '*' amounts, invalid conversions (escapes located), flags, -Wformat-security */

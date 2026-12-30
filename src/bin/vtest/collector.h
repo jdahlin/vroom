@@ -143,7 +143,7 @@ class Test
     Test &directory(
         const char *
             path); /* the case runs in this directory (default: the source's) */
-    Test &xfail(const char *item); /* a known failure: the TODO.md item */
+    Test &xfail(const char *item); /* a known failure: its issue */
     /* the `xfail` directive that applies here, if any */
     Test &xfail(const DirectiveSpec &spec, const Host &h, const Options &o);
     Test &

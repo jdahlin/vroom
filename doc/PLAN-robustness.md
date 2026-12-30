@@ -1,5 +1,7 @@
 # Plan: a compiler that neither crashes nor miscompiles
 
+Open steps with an issue: [#2096](https://github.com/jdahlin/vroom/issues/2096), [#2097](https://github.com/jdahlin/vroom/issues/2097), [#2098](https://github.com/jdahlin/vroom/issues/2098), [#2099](https://github.com/jdahlin/vroom/issues/2099), [#2100](https://github.com/jdahlin/vroom/issues/2100).
+
 (Scripts named here that are no longer in the tree: `cxx-fe-bench.py`, `vir-alloc.py`.)
 
 From a review of 2026-12-06.  **Status (2026-12-24)**: R1 done; R0, R2 and R6

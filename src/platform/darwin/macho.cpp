@@ -1073,6 +1073,7 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
         sh += 80;
     }
     c = sh;
+    // TODO: #2081 the version of the target triple is not used
     /* LC_BUILD_VERSION: macOS 11.0 */
     p32(c, 0x32);
     p32(c + 4, 24);

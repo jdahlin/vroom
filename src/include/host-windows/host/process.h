@@ -120,7 +120,7 @@ inline bool process_start(const char *path, char *const *argv,
     return true;
 }
 
-/* (not on this host yet) */
+// TODO: #2144 not on this host yet, so Rust has no procedural macros here
 inline bool process_start_connected(const char *, const char *, ChildProcess *,
                                     int *)
 {

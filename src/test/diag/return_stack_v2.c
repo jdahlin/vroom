@@ -1,4 +1,4 @@
-/* diag-differs: main's return_stack_addr misses two shapes and warns on one more (TODO.md: "Merged diagnostics: cases from the D8 branch") */
+/* diag-differs: main's return_stack_addr misses two shapes and warns on one more (#2173) */
 /* D8.1: -Wreturn-stack-address (clang's text and locations), a note at the
    declaration and a help on the lifetime; &register is an error */
 struct S { int f; char a[4]; };

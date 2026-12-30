@@ -42,7 +42,7 @@ endforeach()
 
 # The tests that cannot pass here:
 # - connectivity_commontools and services ask for the MariaDB driver and for Python, which are off
-# - the CompilerTests are clang's -verify, which v++ does not have; v++ reports the errors they expect
+# - TODO: #2174 the CompilerTests are clang's -verify, which v++ did not have when this was written
 function(leave_out module test)
     vcpkg_replace_string("${SOURCE_PATH}/${module}" "${test}" "")
 endfunction()

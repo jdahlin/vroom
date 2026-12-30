@@ -1,5 +1,7 @@
 # Plan: no test runs clang
 
+Open steps with an issue: [#2110](https://github.com/jdahlin/vroom/issues/2110).
+
 Goal (from the user, 2026-12-18): **no test of the test list (`vtest --tests`) or CI runs clang** (the compiler,
 clang-tidy, clang-query, clang-format).  clang-tidy and clang-format run in the pre-commit hook only, which CI runs on
 the changed files.  Done: the front end's files compiled alone by `v++`, lambda escapes (`-Wlambda-escape`), and
