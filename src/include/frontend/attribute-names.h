@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 
@@ -663,11 +664,15 @@ constexpr std::string_view attribute_normalized(std::string_view name)
 constexpr bool attribute_is_known(AttributeSpelling spelling,
                                   std::string_view name, int target)
 {
-    const auto *row = std::ranges::lower_bound(attribute_names, name, {},
-                                               &AttributeName::name);
-    return row != attribute_names.end() && row->name == name &&
-           (row->targets >> target & 1) &&
-           (row->spellings & static_cast<uint8_t>(spelling));
+    auto at =
+        static_cast<size_t>(std::ranges::lower_bound(attribute_names, name, {},
+                                                     &AttributeName::name) -
+                            attribute_names.begin());
+    if (at == attribute_names.size() || attribute_names[at].name != name)
+        return false;
+    const AttributeName &row = attribute_names[at];
+    return (row.targets >> target & 1) &&
+           (row.spellings & static_cast<uint8_t>(spelling));
 }
 
 /* clang's answer to a query: how it asks, and of `operand`, a name or

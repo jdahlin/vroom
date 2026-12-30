@@ -4,7 +4,7 @@
 
 #include <string_view>
 
-#include "host-posix/host/cpu.h"
+#include "host/cpu.h"
 #include "common/keep-extremum.h"
 
 namespace frontend

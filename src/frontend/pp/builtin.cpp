@@ -278,19 +278,23 @@ static int warning_answer(pp::Context *p, const char *operand, uint32_t loc)
 /* clang's answer to query `b`, by the table */
 static int reference_answer(int b, std::string_view name, int target)
 {
-    const auto *row = std::ranges::lower_bound(pp::feature_answers, name, {},
-                                               &pp::FeatureAnswer::name);
-    if (row == pp::feature_answers.end() || row->name != name)
+    auto at = static_cast<size_t>(
+        std::ranges::lower_bound(pp::feature_answers, name, {},
+                                 &pp::FeatureAnswer::name) -
+        pp::feature_answers.begin());
+    if (at == pp::feature_answers.size() ||
+        pp::feature_answers[at].name != name)
         return 0;
+    const pp::FeatureAnswer &row = pp::feature_answers[at];
     uint8_t targets = 0;
     if (b == pp::PpBuiltinHasBuiltin)
-        targets = row->builtin;
+        targets = row.builtin;
     else if (b == pp::PpBuiltinHasConstexprBuiltin)
-        targets = row->constexpr_builtin;
+        targets = row.constexpr_builtin;
     else if (b == pp::PpBuiltinHasFeature)
-        targets = row->feature;
+        targets = row.feature;
     else if (b == pp::PpBuiltinHasExtension)
-        targets = row->extension;
+        targets = row.extension;
     if (!(targets >> target & 1))
         return 0;
     /* [ext:clang_builtins]: the version that takes the usual allocation
