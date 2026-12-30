@@ -708,7 +708,8 @@ int row_encode(Ctx *c, const Row &row, bool upper)
         if (!same(t, second) || !iscimm(&o[2]))
             return 1;
         const bool right = row.form == Right;
-        if (o[2].imm < right || o[2].imm >= bits + right) {
+        const int lowest = right ? 1 : 0;
+        if (o[2].imm < lowest || o[2].imm >= bits + lowest) {
             *c->err = "immediate out of range";
             return -1;
         }
