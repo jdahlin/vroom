@@ -49,6 +49,9 @@ int main()
         return 2;
     int failed = check<signed char, 1>() | check<signed char, 2>() << 1 | check<unsigned char, 3>() << 2 |
                  check<unsigned char, 4>() << 3 | check<short, 1>() << 4 | check<unsigned short, 2>() << 5 |
-                 check<int, 1>() << 6 | check<float, 1>() << 7 | check<_Float16, 1>() << 8 | check<_Float16, 2>() << 9;
+                 check<int, 1>() << 6 | check<float, 1>() << 7;
+#if !defined(__wasm__) // (no _Float16)
+    failed |= check<_Float16, 1>() << 8 | check<_Float16, 2>() << 9;
+#endif
     return failed != 0;
 }

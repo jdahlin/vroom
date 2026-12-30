@@ -10,12 +10,14 @@ int printf(const char *, ...);
         }                                                                      \
     } while (0)
 
+#if !defined(__wasm__) /* (no _Float16) */
 static _Float16 half_of(unsigned short x)
 {
     _Float16 to;
     __builtin_memcpy(&to, &x, sizeof to);
     return to;
 }
+#endif
 static unsigned short bits_of(const void *from)
 {
     unsigned short to;

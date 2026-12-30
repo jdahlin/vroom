@@ -16,7 +16,9 @@ template <class To, class From> static To bits(From from)
     return __builtin_bit_cast(To, from);
 }
 
+#if !defined(__wasm__) /* (no _Float16) */
 [[maybe_unused]] static _Float16 half_of(unsigned short x) { return bits<_Float16>(x); }
+#endif
 
 int main()
 {
