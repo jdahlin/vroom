@@ -741,6 +741,39 @@ static void diagnostics_page()
     CHECK(contains("page.html", "<p>No diagnostics.</p>\n"));
 }
 
+/* less of a place is shown, and a header that is not there is a dependency */
+static void parts_of_messages()
+{
+    write_text("d.cpp", "int f() { return 1 }\n");
+    CHECK(run({"-fsyntax-only", "-fdiagnostics-style=clang", "-fno-show-column", "d.cpp"}) != 0);
+    CHECK(contains("messages", "d.cpp:1: error: "));
+    CHECK(run({"-fsyntax-only", "-fdiagnostics-style=clang", "-fno-show-source-location", "d.cpp"}) != 0);
+    CHECK(!contains("messages", "d.cpp"));
+    CHECK(run({"-fsyntax-only", "-fdiagnostics-style=clang", "-fno-diagnostics-show-line-numbers", "d.cpp"}) != 0);
+    CHECK(contains("messages", "\nint f() { return 1 }\n"));
+    CHECK(run({"-fsyntax-only", "-fdiagnostics-style=clang", "-fdiagnostics-absolute-paths", "./d.cpp"}) != 0);
+    CHECK(contains("messages", "/d.cpp:1:"));
+    CHECK(!contains("messages", "/./d.cpp"));
+
+    write_text("g.c", "#include \"made/later.h\"\n#include <also.h>\nint g;\n");
+    CHECK(run({"-M", "-MG", "g.c", "-MF", "g.d"}) == 0);
+    CHECK(contains("g.d", "g.o: g.c made/later.h also.h"));
+    CHECK(run({"-M", "g.c", "-MF", "g.d"}) != 0);
+}
+
+/* C's layout under -fshort-enums and -fpack-struct */
+static void layout_options()
+{
+    write_text("e.c", "enum A { a, b = 200 }; enum B { c = -1, d = 300 }; enum C { e = 70000 };\n"
+                      "struct S { char c; long long l; short s; };\n"
+                      "_Static_assert(sizeof(enum A) == 1 && sizeof(enum B) == 2 && sizeof(enum C) == 4, \"\");\n"
+                      "_Static_assert(sizeof(struct S) == N, \"\");\n");
+    CHECK(run({LINUX, "-c", "-fshort-enums", "-DN=24", "e.c", "-o", "x.o"}) == 0);
+    CHECK(run({LINUX, "-c", "-fshort-enums", "-fpack-struct", "-DN=11", "e.c", "-o", "x.o"}) == 0);
+    CHECK(run({LINUX, "-c", "-fshort-enums", "-fpack-struct=4", "-DN=16", "e.c", "-o", "x.o"}) == 0);
+    CHECK(run({LINUX, "-c", "-fpack-struct=4", "-DN=16", "e.c", "-o", "x.o"}) != 0);
+}
+
 /* a unit with a precompiled header goes to the analysis it has without one: sema from C++20, whose
    messages end in the rule */
 static void precompiled_header()
@@ -801,6 +834,8 @@ int main(int argc, char **argv)
     webassembly();
     precompiled_header();
     diagnostics_page();
+    parts_of_messages();
+    layout_options();
     unchecked_bounds();
     unimplemented_options();
     response_files();

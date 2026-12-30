@@ -55,6 +55,9 @@ struct ToolchainRequest {
        them, never guessed from the program's path */
     std::string_view resource_directory;
     std::string_view gcc_directory; /* this GCC; empty: the newest */
+    /* what GCC was installed in: DIR of DIR/lib/gcc/TRIPLE/VERSION, whose
+       newest is taken; empty: the system's */
+    std::string_view gcc_root;
     /* where startup files are looked for before the system's places (-B) */
     common::VspanRange<const std::string_view> prefixes;
     /* a macOS SDK to use without a sysroot, if there is such a directory */

@@ -49,6 +49,11 @@ inline uint32_t location_line(const Engine *engine, uint32_t loc)
 {
     return engine->source->line(engine->source_context, loc);
 }
+/* as many of its fixes as are drawn: all or none */
+inline uint32_t fixits_drawn(const Engine *engine, const Record *record)
+{
+    return engine->options->diag_nofixits ? 0 : record->nfix;
+}
 inline bool location_presumed(const Engine *engine, uint32_t loc,
                               const char **name, uint32_t *name_length,
                               uint32_t *line, uint32_t *column)

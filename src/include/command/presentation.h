@@ -28,6 +28,11 @@ struct Presentation {
     DrawingCharacters characters = DrawingCharacters::Ascii;
     bool source_lines = true;    /* the line, and a caret under the place */
     bool groups = true;          /* [-Wgroup] */
+    bool locations = true;       /* FILE:LINE:COLUMN: in front */
+    bool columns = true;         /* ... with the column */
+    bool whole_paths = false;    /* files from the root of the file system */
+    bool line_numbers = true;    /* beside the source lines */
+    bool fixes_drawn = true;     /* a fix's text, under the line it changes */
     bool ids = false;            /* each message's stable name */
     bool fixes_as_lines = false; /* fix-it:"FILE":{...}:"TEXT" */
     bool fixes_as_patch = false;

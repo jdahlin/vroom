@@ -375,12 +375,19 @@ void not_implemented()
                 "-fmessage-length=0", "-no-canonical-prefixes", "-Qn"},
           Words{"-c", "a.c", "-mno-outline-atomics", "-faddrsig",
                 "-fsanitize-recover=all", "-momit-leaf-frame-pointer"},
+          Words{"-c", "a.c", "-gz=none", "-fno-split-stack"},
+          Words{"-c", "a.c", "--start-no-unused-arguments", "-flto", "-gz",
+                "-fgcse", "--param", "x=1", "--end-no-unused-arguments"},
+          Words{"-c", "a.c", "--start-no-unused-arguments", "-flto"},
           Words{"-c", "a.c", "-fexcess-precision=fast"},
           Words{"-c", "a.c", "-fsanitize=address,null", "-fno-sanitize=all"},
           Words{"-c", "a.cc", "-fsanitize=array-bounds", "-fsanitize-trap"}})
         check(parse(quiet).status == vroom::Status::Ok &&
                   parse(quiet).diagnostics.all().empty(),
               "no warning when it was taken back, or none is wanted");
+    says({"-c", "a.c", "--start-no-unused-arguments", "-gz",
+          "--end-no-unused-arguments", "-flto=thin"},
+         vroom::Severity::Warning, lto);
     refuses({"-c", "a.c", "-finput-charset=latin1"},
             "invalid value 'latin1' in '-finput-charset=latin1'");
     refuses({"-c", "a.c", "-fexcess-precision=none"},
@@ -391,6 +398,16 @@ void not_implemented()
          "optimization flag '-falign-jumps=8' is not supported");
     says({"-c", "a.c", "--param", "x=1"}, vroom::Severity::Warning,
          "argument unused during compilation: '--param x=1'");
+    says({"-c", "a.c", "-gz=zstd"}, vroom::Severity::Warning,
+         "-gz=zstd is not implemented yet: debug information is not compressed");
+    says({"-c", "a.c", "-fsplit-stack"}, vroom::Severity::Warning,
+         "-fsplit-stack is not implemented yet: the stack is one piece");
+    says({"-c", "a.c", "-Rpass=inline"}, vroom::Severity::Warning,
+         "-Rpass=inline is not implemented yet: no optimization is reported");
+    says({"-c", "a.c", "-fsave-optimization-record"}, vroom::Severity::Warning,
+         "-fsave-optimization-record is not implemented yet: no record is "
+         "written");
+    refuses({"-c", "a.c", "-gz=x"}, "invalid value 'x' in '-gz=x'");
     refuses({"-c", "a.c", "-flto=x"}, "invalid value 'x' in '-flto=x'");
     says({"-c", "a.c", "-fsanitize=address"}, vroom::Severity::Warning,
          "-fsanitize=address is not implemented yet: nothing is checked");
@@ -429,6 +446,16 @@ void presentation()
               parse({"-c", "a.c", "-fno-color-diagnostics"})
                       .presentation.color == command::ColorChoice::Never,
           "the other colors");
+    const command::Presentation less =
+        parse({"-c", "a.c", "-fno-show-column", "-fno-show-source-location",
+               "-fno-diagnostics-show-line-numbers",
+               "-fno-diagnostics-fixit-info", "-fdiagnostics-absolute-paths"})
+            .presentation;
+    check(!less.columns && !less.locations && !less.line_numbers &&
+              !less.fixes_drawn && less.whole_paths && look.columns &&
+              look.locations && look.line_numbers && look.fixes_drawn &&
+              !look.whole_paths,
+          "what is shown of a place");
     refuses({"-c", "a.c", "-fdiagnostics-color=foo"},
             "invalid value 'foo' in '-fdiagnostics-color=foo'");
 }
@@ -437,6 +464,8 @@ void questions()
 {
     using command::Question;
     check(asks(parse({"-print-targets"}), Question::Targets) &&
+              asks(parse({"-print-runtime-dir"}), Question::RuntimeDirectory) &&
+              asks(parse({"-print-effective-triple"}), Question::Target) &&
               asks(parse({"--help-hidden"}), Question::DeveloperHelp) &&
               asks(parse({"-fcxx-dump=help"}), Question::CxxInspectionHelp),
           "questions");
@@ -700,6 +729,78 @@ void rust()
             "invalid value '2020' in '--edition=2020'");
 }
 
+/* options that change what is generated: clang's meaning of each */
+void generated()
+{
+    const command::ParsedCommand parsed = parse(
+        {"-c", "a.cc", "-fno-access-control", "-fno-elide-constructors",
+         "-fno-threadsafe-statics", "-fno-use-cxa-atexit", "-fshort-enums",
+         "-fpack-struct", "-falign-functions=33",
+         "-ffile-compilation-dir=/x"});
+    const auto *cxx = std::get_if<vroom::CxxOptions>(&source(parsed, 0)->language);
+    check(cxx && parsed.invocation(), "C++ options");
+    if (!cxx || !parsed.invocation())
+        return;
+    check(!cxx->access_checked && !cxx->copies_elided &&
+              !cxx->statics_thread_safe && !cxx->exit_destructors_by_library,
+          "those of C++ alone");
+    const vroom::CFamilyOptions &family = cxx->family;
+    check(family.short_enumerations && family.packing == 1,
+          "-fpack-struct alone is 1");
+    const vroom::CodegenSettings &settings = parsed.invocation()->codegen.settings;
+    check(settings.function_alignment == 64 && settings.debug.directory == "/x",
+          "an alignment is rounded up");
+    const command::ParsedCommand back =
+        parse({"-c", "a.c", "-fpack-struct=8", "-fno-pack-struct",
+               "-falign-functions=8", "-falign-functions"});
+    const auto *c = std::get_if<vroom::COptions>(&source(back, 0)->language);
+    check(c && !c->family.packing &&
+              back.invocation() &&
+              !back.invocation()->codegen.settings.function_alignment,
+          "... and taken back");
+    refuses({"-c", "a.c", "-fpack-struct=3"},
+            "invalid value '3' in '-fpack-struct=3'");
+    refuses({"-c", "a.c", "-falign-functions=65537"},
+            "invalid value '65537' in '-falign-functions=65537'");
+}
+
+/* where headers are looked for, as clang orders them */
+void header_directories()
+{
+    const command::ParsedCommand parsed =
+        parse({"-c", "a.cc", "-idirafter", "l", "-iprefix", "p/",
+               "-iwithprefix", "a", "-iwithprefixbefore", "b", "-I", "i",
+               "-cxx-isystem", "c", "-stdlib++-isystem", "s",
+               "--gcc-toolchain=/g", "-nostdlibinc"});
+    check(parsed.invocation() != nullptr, "directories of headers");
+    if (!parsed.invocation())
+        return;
+    const vroom::Invocation &all = *parsed.invocation();
+    struct Expected {
+        vroom::IncludeKind kind;
+        std::string_view path;
+    };
+    constexpr std::array expected = {
+        Expected{vroom::IncludeKind::SystemLast, "p/a"},
+        Expected{vroom::IncludeKind::SystemLast, "l"},
+        Expected{vroom::IncludeKind::User, "i"},
+        Expected{vroom::IncludeKind::SystemCxx, "c"},
+        Expected{vroom::IncludeKind::User, "p/b"}};
+    const auto &found = all.preprocessor.directories;
+    check(found.size() == expected.size(), "each of them once");
+    for (size_t i = 0; i < expected.size() && i < found.size(); i++)
+        check(found[i].kind == expected[i].kind &&
+                  found[i].path == expected[i].path,
+              "a directory where clang has it");
+    check(all.cxx_library_directories.size() == 1 &&
+              all.cxx_library_directories[0] == "s",
+          "-stdlib++-isystem");
+    check(all.toolchain.gcc_root == "/g", "--gcc-toolchain=");
+    check(all.headers.compiler && !all.headers.c_library &&
+              !all.headers.cxx_library,
+          "-nostdlibinc");
+}
+
 void preprocessing()
 {
     const command::ParsedCommand parsed =
@@ -753,6 +854,15 @@ void preprocessing()
     check(source(listing, 0)->outputs.depfile_targets.size() == 1 &&
               source(listing, 0)->outputs.depfile_targets[0] == "m.o",
           "... and with -o too, which names the listing");
+
+    const command::ParsedCommand listed = parse({"-M", "-MG", "d/a.c", "-o", "x"});
+    check(listed.invocation() &&
+              listed.invocation()->preprocessor.missing_headers_taken &&
+              source(listed, 0)->outputs.depfile_targets.size() == 1 &&
+              source(listed, 0)->outputs.depfile_targets[0] == "a.o",
+          "-M: for the object, whatever -o is");
+    refuses({"-MG", "-MD", "-c", "a.c"},
+            "option '-MG' requires '-M' or '-MM'");
 
     const command::ParsedCommand header = parse({"a.h", "-MD"});
     check(source(header, 0)->is_header &&
@@ -1240,6 +1350,8 @@ int main()
     languages();
     language_options();
     rust();
+    generated();
+    header_directories();
     preprocessing();
     outputs();
     link_order();

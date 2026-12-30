@@ -483,7 +483,8 @@ InitializationRules::construct(SyntaxElement written, Location at, Class c,
 Expression InitializationRules::without_copy(Expression made, Class c) const
 {
     if (entity.kind == InitializedEntity::Kind::Base ||
-        made.kind() != ExpressionKind::Construct || made.argument_count() != 1)
+        !context.elides_copies() || made.kind() != ExpressionKind::Construct ||
+        made.argument_count() != 1)
         return made;
     Expression argument = made.argument(0);
     if (argument.kind() != ExpressionKind::Materialize ||
@@ -1212,7 +1213,8 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
     if (!destination.is_complete())
         return no_conversion(destination, initializer);
     UserConversionRules conversions(context, direct);
-    conversions.by_converting_constructor = reference_temporary;
+    const bool is_bound = reference_temporary;
+    conversions.by_converting_constructor = is_bound;
     reference_temporary = false;
     auto chosen = conversions.to_class(initializer, destination);
     if (!chosen)
@@ -1241,8 +1243,11 @@ Analysed<Expression> InitializationRules::user_converted(Class c,
     arguments.append(initializer);
     ScratchFrame<ConversionSequence> unranked(context.scratch);
     Restore<bool> implicit(converting, !direct);
-    return constructor_call(entity.written, initializer.where(), c, constructor,
-                            arguments, unranked, false);
+    auto made = constructor_call(entity.written, initializer.where(), c,
+                                 constructor, arguments, unranked, false);
+    if (!made || direct || is_bound)
+        return made;
+    return from_prvalue(c, *made);
 }
 
 /* [dcl.init]/17.7: "Otherwise, if the source type is a (possibly

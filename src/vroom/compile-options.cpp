@@ -62,6 +62,12 @@ static void search_path_make(const CompileJob &job, Storage &storage,
             if (directory.kind == kind || is_system_c)
                 all.push_back(directory);
         }
+        if (kind != IncludeKind::System ||
+            !std::holds_alternative<CxxOptions>(job.source.language))
+            continue;
+        for (const IncludeDirectory &directory : job.preprocessor.directories)
+            if (directory.kind == IncludeKind::SystemCxx)
+                all.push_back(directory);
     }
     for (const IncludeKind kind :
          {IncludeKind::Framework, IncludeKind::SystemFramework})
@@ -247,6 +253,12 @@ static cplusplus::FrontEndOptions front_end_options(const CompileJob &job,
         .matrix_types = cxx.matrix_types,
         .address_field_padding = cxx.address_field_padding,
         .new_checked = cxx.new_checked,
+        .access_checked = cxx.access_checked,
+        .copies_elided = cxx.copies_elided,
+        .statics_thread_safe = cxx.statics_thread_safe,
+        .exit_destructors_by_library = cxx.exit_destructors_by_library,
+        .short_enumerations = family.short_enumerations,
+        .packing = family.packing,
         .vector_conversions = family.vector_conversions,
         .template_depth = cxx.template_depth,
         .constexpr_depth = cxx.constexpr_depth,
@@ -376,6 +388,7 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
     options.epoch = job.time;
     options.dump_defines = asked.macro_listing == MacroListing::Beside;
     options.comments = asked.keep_comments;
+    options.missing_taken = asked.missing_headers_taken;
     options.show_includes = asked.includes_listed;
     options.show_skipped_includes = asked.skipped_includes_listed;
     options.markers = line_markers(job);

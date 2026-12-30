@@ -10,6 +10,8 @@
 #ifndef VCC_COMMAND_CLANG_FEATURES_H
 #define VCC_COMMAND_CLANG_FEATURES_H
 
+#include <bit>
+
 #include "clang-reading.h"
 
 namespace command::clang
@@ -56,6 +58,18 @@ static void vector_conversions(Reading &reading, const Argument &argument)
         chosen = frontend::VectorConversions::All;
     else
         reading.value_refuse(argument);
+}
+
+/* the value #pragma pack would have, or 1 */
+static void packing(Reading &reading, const Argument &argument)
+{
+    uint8_t bytes = argument.on ? 1 : 0;
+    if (!argument.value.empty() && (!number_parse(argument.value, bytes) ||
+                                    bytes > 16 || (bytes & (bytes - 1)))) {
+        reading.value_refuse(argument);
+        return;
+    }
+    reading.family.packing = bytes;
 }
 
 static void address_field_padding(Reading &reading, const Argument &argument)
@@ -213,6 +227,19 @@ static void patchable_entry(Reading &reading, const Argument &argument)
                        {"the second argument of '-fpatchable-function-entry' "
                         "must be smaller than the first argument"});
     reading.settings().patchable_entry = entry;
+}
+
+/* clang rounds up; without a number it is the target's */
+static void function_alignment(Reading &reading, const Argument &argument)
+{
+    constexpr uint32_t most = 65536;
+    uint32_t bytes = 0;
+    if (!argument.value.empty() &&
+        (!number_parse(argument.value, bytes) || bytes > most)) {
+        reading.value_refuse(argument);
+        return;
+    }
+    reading.settings().function_alignment = bytes ? std::bit_ceil(bytes) : 0;
 }
 
 template <vroom::StackProtector Level>
@@ -471,6 +498,18 @@ static constexpr OptionTable features(
                     toggle<&R::cxx, &CxxOptions::sized_deallocation>),
         Row::toggle("operator-names",
                     toggle<&R::cxx, &CxxOptions::operator_names>),
+        Row::toggle("access-control",
+                    toggle<&R::cxx, &CxxOptions::access_checked>,
+                    "Private members are private"),
+        Row::toggle("elide-constructors",
+                    toggle<&R::cxx, &CxxOptions::copies_elided>,
+                    "A returned variable is not copied"),
+        Row::toggle("threadsafe-statics",
+                    toggle<&R::cxx, &CxxOptions::statics_thread_safe>,
+                    "Local static variables may meet several threads"),
+        Row::toggle("use-cxa-atexit",
+                    toggle<&R::cxx, &CxxOptions::exit_destructors_by_library>,
+                    "Destructors run when their library is unloaded"),
         Row::equals("input-charset", source_encoding),
         /* (nothing is concluded from an enumeration's range) */
         Row::toggle("strict-enums", nullptr),
@@ -490,6 +529,12 @@ static constexpr OptionTable features(
         Row::toggle("short-wchar",
                     toggle<&R::family, &CFamilyOptions::short_wchar>,
                     "wchar_t has 16 bits"),
+        Row::toggle("short-enums",
+                    toggle<&R::family, &CFamilyOptions::short_enumerations>,
+                    "An enumeration is as small as its values allow"),
+        Row::equals_or_alone("pack-struct", packing, "N",
+                             "Align no member to more than N bytes, or 1")
+            .or_off(),
         Row::toggle("trigraphs", toggle<&R::family, &CFamilyOptions::trigraphs>,
                     "Trigraphs"),
         Row::toggle("dollars-in-identifiers", dollar_in_identifiers),
@@ -592,6 +637,9 @@ static constexpr OptionTable features(
                   "There may be no C library"),
         Row::flag("hosted",
                   set<&R::settings, &CodegenSettings::freestanding, false>),
+        Row::equals_or_alone("align-functions", function_alignment, "N",
+                             "Begin functions at multiples of N")
+            .or_off(),
         Row::toggle("function-sections",
                     toggle<&R::settings, &CodegenSettings::function_sections>),
         Row::toggle("data-sections",
@@ -641,6 +689,9 @@ static constexpr OptionTable features(
             "debug-compilation-dir",
             text<&R::debug, &vroom::DebugOptions::directory>, "DIR",
             "The directory that debug information names"),
+
+        Row::equals("file-compilation-dir",
+                    text<&R::debug, &vroom::DebugOptions::directory>),
 
         /* (there is one linker) */
         Row::equals("use-ld", nullptr),
@@ -769,6 +820,12 @@ static constexpr OptionTable features(
                     not_implemented<Unimplemented::LayoutSeed>),
         Row::equals("randomize-layout-seed-file",
                     not_implemented<Unimplemented::LayoutSeed>),
+        Row::toggle("split-stack", not_implemented<Unimplemented::SplitStack>),
+        Row::equals_or_alone("save-optimization-record",
+                             not_implemented<Unimplemented::OptimizationRecord>)
+            .or_off(),
+        Row::equals("optimization-record-file",
+                    not_implemented<Unimplemented::OptimizationRecord>),
         Row::toggle("trapv", not_implemented<Unimplemented::TrappingOverflow>),
         Row::toggle("stack-clash-protection",
                     not_implemented<Unimplemented::StackClashProtection>),
@@ -807,6 +864,18 @@ static constexpr OptionTable features(
         Row::toggle("caret-diagnostics",
                     toggle<&R::presentation, &Presentation::source_lines>,
                     "Show the source line"),
+        Row::toggle("show-source-location",
+                    toggle<&R::presentation, &Presentation::locations>,
+                    "Show where a message is of"),
+        Row::toggle("show-column",
+                    toggle<&R::presentation, &Presentation::columns>),
+        Row::flag("diagnostics-absolute-paths",
+                  set<&R::presentation, &Presentation::whole_paths, true>),
+        Row::toggle("diagnostics-show-line-numbers",
+                    toggle<&R::presentation, &Presentation::line_numbers>),
+        Row::toggle("diagnostics-fixit-info",
+                    toggle<&R::presentation, &Presentation::fixes_drawn>,
+                    "Show what may repair an error"),
         Row::toggle("diagnostics-show-id",
                     toggle<&R::presentation, &Presentation::ids>,
                     "Show each message's name"),

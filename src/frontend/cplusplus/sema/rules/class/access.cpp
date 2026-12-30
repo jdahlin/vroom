@@ -288,7 +288,8 @@ Optional<MemberAccess> AccessRules::as_member_of(Class n, Class owner,
 bool AccessRules::granted(const Site &r, MemberAccess access, Class n,
                           Optional<Class> object) const
 {
-    if (access == MemberAccess::Public || in_member_or_friend(r, n))
+    if (access == MemberAccess::Public || !context.checks_access() ||
+        in_member_or_friend(r, n))
         return true;
     if (access != MemberAccess::Protected)
         return false;

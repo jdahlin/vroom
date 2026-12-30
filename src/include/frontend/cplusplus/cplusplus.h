@@ -108,6 +108,22 @@ struct ImplementationDefinedBehavior {
     /* [ext:gnu_check_new] -fcheck-new: a new-expression tests what every
        allocation function returns, also one that says it throws */
     bool new_checked = false;
+    /* [class.access]: -fno-access-control, every member is accessible */
+    bool access_checked = true;
+    /* [class.copy.elision]/1: -fno-elide-constructors, a returned variable is
+       copied or moved to the result */
+    bool copies_elided = true;
+    /* [stmt.dcl]/3: -fno-threadsafe-statics, no other thread initializes a
+       block's static variable */
+    bool statics_thread_safe = true;
+    /* [basic.start.term]: -fno-use-cxa-atexit, destructors are registered with
+       atexit */
+    bool exit_destructors_by_library = true;
+    /* [dcl.enum]/7: -fshort-enums, the underlying type is the smallest that
+       has the values */
+    bool short_enumerations = false;
+    /* -fpack-struct=N: what #pragma pack has where there is none; 0: none */
+    uint8_t packing = 0;
     /* [temp.inst]/16, [implimits]: -ftemplate-depth=N, how deep
        instantiations nest (clang's 1024) */
     uint32_t template_depth = 1024;
