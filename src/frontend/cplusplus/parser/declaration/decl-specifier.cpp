@@ -579,6 +579,21 @@ bool is_simple_type_keyword(StandardKeyword k)
 NameClass Parser::classify_name(unsigned ahead, unsigned *length,
                                 bool template_ids, bool in_expression)
 {
+    /* OPTIMIZATION: most names are one identifier, neither qualified nor
+       followed by template arguments, that is declared */
+    if (at_identifier(ahead) &&
+        !at(PreprocessingOpOrPunc::ColonColon, ahead + 1) &&
+        !at(PreprocessingOpOrPunc::Less, ahead + 1)) {
+        NameKind kind =
+            names.lookup_unqualified(tokens.identifier(position + ahead));
+        *length = 1;
+        if (kind == NameKind::TypeName || kind == NameKind::TemplateName)
+            return NameClass::Type;
+        if (kind == NameKind::ConceptName)
+            return NameClass::Concept;
+        if (kind != NameKind::NotDeclared)
+            return NameClass::NotAType;
+    }
     return classify(*this, ahead, length, template_ids, in_expression);
 }
 

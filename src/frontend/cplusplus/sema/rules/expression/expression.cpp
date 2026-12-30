@@ -418,7 +418,39 @@ Analysed<Expression> ExpressionRules::id_expression(SyntaxElement identifier)
     }
     if (context.is_refused_parameter(*found))
         return context.refused_quietly(context.last_report());
+    if (auto variable = found->as_variable();
+        variable && is_named_plainly(*variable)) {
+        context.reference(*variable);
+        return new (context) VariableName(identifier, *variable);
+    }
     return named_entity(identifier, *looked_up, WrittenQualifier());
+}
+
+/* OPTIMIZATION: whether none of what named_entity asks of a variable can
+   apply to `variable`, named here: no lambda-expression or default argument
+   around the name, no class between it and the block that declares the
+   variable, and a type and a declaration that nothing more is to be made
+   of */
+bool ExpressionRules::is_named_plainly(Variable variable) const
+{
+    if (context.lambda_body || context.lambda_declarator ||
+        context.within.in_default_argument ||
+        context.within.default_argument_of || context.watch() ||
+        !variable.is_plain_variable() ||
+        (variable.storage_duration() != StorageDuration::Automatic &&
+         !variable.is_defined()))
+        return false;
+    Scope home = variable.scope();
+    if (home.is_block()) {
+        if (!context.scope().is_in_blocks_of(home))
+            return false;
+    } else if (home.kind() != ScopeKind::Namespace)
+        return false;
+    const Type type = variable.type();
+    if (type.as_array() || type.as_reference())
+        return false;
+    auto class_ = type.as_class();
+    return !class_ || !class_->specialization();
 }
 
 /* [impl.clang]: with -fms-compatibility, the undeclared `name` is a member of

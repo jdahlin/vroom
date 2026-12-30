@@ -673,6 +673,8 @@ class DeclaredNames
             dst.by_name = 0;
             dst.kind = src.kind;
             dst.enclosing = src.enclosing;
+            dst.beyond_local = src.beyond_local;
+            dst.names_present = src.names_present;
             dst.declarations.clone_from(src.declarations);
             dst.searched_with.clone_from(src.searched_with);
             dst.complete = src.complete;
@@ -682,6 +684,8 @@ class DeclaredNames
             dst.dependent_base = src.dependent_base;
             dst.unknown_base = src.unknown_base;
         });
+        name_states.clone_from(base.name_states);
+        epoch++;
         current_scope = base.current_scope;
         read_module = base.read_module;
         dependent_found = base.dependent_found;
@@ -843,6 +847,7 @@ class DeclaredNames
     void make_template(ScopeIndex region)
     {
         scopes[region].kind = ScopeKind::TemplateParameter;
+        epoch++;
     }
     /* [class.derived]/2, [class.member.lookup]: the members of a base class
        are found by lookup in the derived class's region, after its own */
@@ -1056,6 +1061,12 @@ class DeclaredNames
         /* its ByName, counted from 1 (0: none yet; few regions are large) */
         mutable uint32_t by_name = 0;
         ScopeIndex enclosing;
+        /* the first region outward, itself included, that is not local or
+           is searched with another one */
+        ScopeIndex beyond_local;
+        /* a bit for each name declared here, by its number: none set, it has
+           no such name */
+        uint64_t names_present = 0;
         /* the template-heads in effect where it was first entered */
         uint32_t heads = 0;
         OwnedArray<Declaration> declarations;
@@ -1091,12 +1102,25 @@ class DeclaredNames
        nothing may be declared in s meanwhile. */
     size_t latest_named(const Scope &s, uint32_t name) const;
     size_t named_before(const Scope &s, uint32_t name, size_t i) const;
-    /* (append to a region: most declare a few names) */
-    static void add(Scope &to, const Declaration &d)
+    static uint64_t name_bit(uint32_t name)
     {
-        to.declarations.start_with_room(4);
-        to.declarations.append(d);
+        return uint64_t{1} << (name % 64);
     }
+    /* a region that holds only its own declarations, unless it is searched
+       with another one */
+    static bool is_local(ScopeKind kind)
+    {
+        return kind == ScopeKind::Block ||
+               kind == ScopeKind::FunctionPrototype ||
+               kind == ScopeKind::TemplateParameter;
+    }
+    /* a declaration made in a region, and a region searched with another:
+       journaled */
+    void add(ScopeIndex to, const Declaration &d);
+    void search_with(ScopeIndex in, Scope::Searched other);
+    /* the first region outward from the current one that may have the name:
+       the local ones that do not declare it are passed */
+    ScopeIndex first_with(uint32_t name) const;
     OwnedObjects<Scope, ScopeIndex> scopes;
     mutable OwnedObjects<ByName> name_indexes;
     /* the region's, every declaration of it entered */
@@ -1106,11 +1130,22 @@ class DeclaredNames
     /* each change, to undo: a declaration added (where) or a scope searched
        with another (where, with the high bit) */
     OwnedArray<uint32_t> journal;
-    /* lookup_unqualified's last answers: the parser asks most names again
-       with nothing changed.  A declaration grows the journal; every other
-       change of what a lookup sees counts in epoch */
+    /* by name: how often its declarations have changed, and how many of
+       them are in local regions now */
+    struct NameState {
+        uint32_t changes = 0, local = 0;
+    };
+    OwnedArray<NameState> name_states;
+    NameState state_of(uint32_t name) const
+    {
+        return name < name_states.size() ? name_states[name] : NameState{};
+    }
+    /* OPTIMIZATION: lookup_unqualified's last answers, by the name and the
+       first region that may have it: the parser asks most names again, from
+       other blocks.  An answer holds until a declaration of the name is made
+       or undone; every other change of what a lookup sees counts in epoch */
     struct Answer {
-        uint32_t name = 0, from = 0, journal = 0, epoch = 0;
+        uint32_t name = 0, from = 0, changes = 0, epoch = 0;
         uint32_t flags = 0;
         ScopeIndex granting;
         ScopeIndex scope;

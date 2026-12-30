@@ -437,6 +437,7 @@ class ExpressionRules
     Checked specialization_not_being_deduced(
         SimpleTemplateId written, Template of,
         CheckedSpan<const TemplateArgument> arguments);
+    bool is_named_plainly(Variable variable) const;
     Checked not_being_deduced(SyntaxElement identifier, Name name,
                               Optional<Declaration> found);
     Analysed<Expression> unary_operation(UnaryOperation written);

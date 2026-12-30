@@ -50,6 +50,7 @@ void DeclaredNames::release()
     lookups = {};
     journal = {};
     answers = {};
+    name_states = {};
     member_template_names = {};
     missed = {};
     template_parameters_in_effect = {};
@@ -342,9 +343,7 @@ ScopeIndex DeclaredNames::enter_namespace(uint32_t name, bool inline_)
         for (const Scope::Searched &x : scopes[enclosing].searched_with)
             searched |= x.region == again;
         if (!searched) {
-            scopes[enclosing].searched_with.append(
-                {.region = again, .concrete = false});
-            journal.append(enclosing.index() | 0x80000000u);
+            search_with(enclosing, {.region = again, .concrete = false});
         }
         current_scope = again;
         return again;
@@ -354,10 +353,10 @@ ScopeIndex DeclaredNames::enter_namespace(uint32_t name, bool inline_)
     s.enclosing = enclosing;
     s.inline_namespace = inline_;
     ScopeIndex made = ScopeIndex{(scopes.size() - 1)};
+    s.beyond_local = made;
     if (name) {
-        add(scopes[enclosing],
+        add(enclosing,
             {.name = name, .kind = NameKind::NamespaceName, .scope = made});
-        journal.append(enclosing.index());
     }
     /* [namespace.unnamed]/1: an unnamed-namespace-definition behaves as if
        followed by `using namespace unique;`; [namespace.def]/7: "Members of
@@ -366,9 +365,7 @@ ScopeIndex DeclaredNames::enter_namespace(uint32_t name, bool inline_)
     if (!name && !inline_)
         scopes[enclosing].unnamed = made;
     if (!name || inline_) {
-        scopes[enclosing].searched_with.append(
-            {.region = made, .concrete = false});
-        journal.append(enclosing.index() | 0x80000000u);
+        search_with(enclosing, {.region = made, .concrete = false});
     }
     current_scope = made;
     return made;
@@ -380,8 +377,48 @@ ScopeIndex DeclaredNames::enter(ScopeKind kind)
     s.kind = kind;
     s.enclosing = current_scope;
     s.heads = template_parameters_in_effect.size();
-    current_scope = ScopeIndex{(scopes.size() - 1)};
+    ScopeIndex made = ScopeIndex{(scopes.size() - 1)};
+    s.beyond_local = is_local(kind) ? scopes[current_scope].beyond_local : made;
+    current_scope = made;
     return current_scope;
+}
+
+void DeclaredNames::add(ScopeIndex to, const Declaration &d)
+{
+    Scope &s = scopes[to];
+    /* (most regions declare a few names) */
+    s.declarations.start_with_room(4);
+    s.declarations.append(d);
+    s.names_present |= name_bit(d.name);
+    while (name_states.size() <= d.name)
+        name_states.append({});
+    NameState &state = name_states[d.name];
+    state.changes++;
+    state.local += is_local(s.kind);
+    journal.append(to.index());
+}
+
+void DeclaredNames::search_with(ScopeIndex in, Scope::Searched other)
+{
+    Scope &s = scopes[in];
+    s.searched_with.append(other);
+    s.beyond_local = in;
+    epoch++;
+    journal.append(in.index() | 0x80000000u);
+}
+
+ScopeIndex DeclaredNames::first_with(uint32_t name) const
+{
+    if (!state_of(name).local)
+        return scopes[current_scope].beyond_local;
+    const uint64_t bit = name_bit(name);
+    for (ScopeIndex s = current_scope;;) {
+        const Scope &here = scopes[s];
+        if (here.beyond_local == s ||
+            ((here.names_present & bit) && latest_named(here, name)))
+            return s;
+        s = here.enclosing;
+    }
 }
 
 void DeclaredNames::reenter(ScopeIndex region)
@@ -425,12 +462,11 @@ void DeclaredNames::declare_in(ScopeIndex in, uint32_t name, NameKind kind,
     if (scopes[in].kind == ScopeKind::Namespace && !read_module.exporting &&
         kind != NameKind::NamespaceName)
         seen_in = read_module.module;
-    add(scopes[in], {.name = name,
-                     .kind = kind,
-                     .scope = region,
-                     .dependent = dependent,
-                     .seen_in = seen_in});
-    journal.append(in.index());
+    add(in, {.name = name,
+             .kind = kind,
+             .scope = region,
+             .dependent = dependent,
+             .seen_in = seen_in});
     /* ([temp.local]/1: a class template's injected-class-name, whose region
        is the class's own, makes no other class's member of the name a
        template: rank<T>::value < 3 beside a class template `value`; a member
@@ -485,9 +521,8 @@ void DeclaredNames::declare_template_parameter(uint32_t name, NameKind kind)
        is a dependent type ([temp.dep.type]/7) */
     bool dependent =
         kind == NameKind::TypeName || kind == NameKind::TemplateName;
-    add(scopes[current_scope],
+    add(current_scope,
         {.name = name, .kind = kind, .scope = 0, .dependent = dependent});
-    journal.append(current_scope.index());
 }
 
 /* whether a template's parameters are in scope here ([temp.dep]: outside
@@ -589,9 +624,8 @@ void DeclaredNames::add_base(ScopeIndex derived, ScopeIndex base, bool concrete,
        incompletely defined class"): no cycle */
     if (derived == base)
         return;
-    scopes[derived].searched_with.append(
-        {.region = base, .concrete = concrete, .dependent = dependent});
-    journal.append(derived.index() | 0x80000000u);
+    search_with(derived,
+                {.region = base, .concrete = concrete, .dependent = dependent});
 }
 
 ScopeIndex DeclaredNames::snapshot(ScopeIndex region)
@@ -602,6 +636,7 @@ ScopeIndex DeclaredNames::snapshot(ScopeIndex region)
     const Scope &s = scopes[region];
     copy.kind = s.kind;
     copy.enclosing = s.enclosing;
+    copy.beyond_local = ScopeIndex{(scopes.size() - 1)};
     copy.declarations.start_with_room(s.declarations.size());
     for (const Declaration &d : s.declarations)
         copy.declarations.append(d);
@@ -641,9 +676,7 @@ void DeclaredNames::define_type(ScopeIndex in, uint32_t name, ScopeIndex region)
     const Declaration &d = s.declarations[latest - 1];
     if ((d.kind == NameKind::TypeName || d.kind == NameKind::TemplateName) &&
         d.scope && d.scope != region) {
-        scopes[d.scope].searched_with.append(
-            {.region = region, .concrete = false});
-        journal.append(d.scope.index() | 0x80000000u);
+        search_with(d.scope, {.region = region, .concrete = false});
     }
 }
 
@@ -655,16 +688,13 @@ void DeclaredNames::set_complete(ScopeIndex region, ScopeIndex complete)
 
 void DeclaredNames::declare_namespace_alias(uint32_t name, ScopeIndex nominated)
 {
-    add(scopes[current_scope],
+    add(current_scope,
         {.name = name, .kind = NameKind::NamespaceName, .scope = nominated});
-    journal.append(current_scope.index());
 }
 
 void DeclaredNames::use_namespace(ScopeIndex nominated)
 {
-    scopes[current_scope].searched_with.append(
-        {.region = nominated, .concrete = false});
-    journal.append(current_scope.index() | 0x80000000u);
+    search_with(current_scope, {.region = nominated, .concrete = false});
 }
 
 bool DeclaredNames::declared_since(ScopeIndex region, size_t count,
@@ -679,16 +709,18 @@ bool DeclaredNames::declared_since(ScopeIndex region, size_t count,
 
 void DeclaredNames::rollback(Mark m)
 {
-    if (journal.size() > m.journal)
-        epoch++;
     while (journal.size() > m.journal) {
         uint32_t entry = journal.back();
         journal.resize(journal.size() - 1);
         Scope &s = scopes[ScopeIndex{entry & 0x7FFFFFFFu}];
-        if (entry & 0x80000000u)
+        if (entry & 0x80000000u) {
             s.searched_with.resize(s.searched_with.size() - 1);
-        else {
+            epoch++;
+        } else {
             size_t last = s.declarations.size() - 1;
+            NameState &state = name_states[s.declarations[last].name];
+            state.changes++;
+            state.local -= is_local(s.kind);
             if (s.by_name) {
                 ByName &names = name_indexes[s.by_name - 1];
                 if (names.previous.size() > last) {
@@ -732,25 +764,21 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
                            static_cast<uint32_t>(namespaces_only) << 2 |
                            static_cast<uint32_t>(ignoring_non_types) << 1 |
                            static_cast<uint32_t>(ignoring_non_scopes);
-    Answer &answer = answers[common::hash_u64(common::pair_key(
-                                 name, current_scope.index())) %
-                             answer_count];
-    if (answer.name != name || answer.from != current_scope.index() ||
-        answer.journal != journal.size() || answer.epoch != epoch ||
-        answer.flags != flags || answer.granting != befriended.after) {
+    const uint32_t changes = state_of(name).changes;
+    ScopeIndex granting = befriended.after;
+    const ScopeIndex from = granting ? current_scope : first_with(name);
+    Answer &answer =
+        answers[common::hash_u64(common::pair_key(name, from.index())) %
+                answer_count];
+    if (answer.name != name || answer.from != from.index() ||
+        answer.changes != changes || answer.epoch != epoch ||
+        answer.flags != flags || answer.granting != granting) {
         Optional<const Declaration &> d;
         bool concrete = false;
         bool parameters_searched = false;
         bool within_directives = false;
         ScopedValue<bool> bases(ignoring_dependent_bases, true);
-        ScopeIndex granting = befriended.after;
-        for (ScopeIndex s = current_scope;; s = scopes[s].enclosing) {
-            /* OPTIMIZATION: most regions are blocks that declare something
-               else, or nothing */
-            const Scope &here = scopes[s];
-            if (here.kind == ScopeKind::Block && here.searched_with.empty() &&
-                !here.complete && !granting && !latest_named(here, name))
-                continue;
+        for (ScopeIndex s = from;; s = scopes[s].enclosing) {
             /* [temp.local]/8: in the definition of a member of a class
                template outside the class, the template's parameters are found
                after the class's members and before the namespace's */
@@ -797,18 +825,18 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
                     break;
             }
         }
-        for (ScopeIndex s = current_scope; !d && s != global_namespace;
+        for (ScopeIndex s = from; !d && s != global_namespace;
              s = scopes[s].enclosing)
             d = find_in_specializations(s, name);
         if (!d && dependent_bases_last) {
             ignoring_dependent_bases = false;
-            for (ScopeIndex s = current_scope; !d && s != global_namespace;
+            for (ScopeIndex s = from; !d && s != global_namespace;
                  s = scopes[s].enclosing)
                 d = find(s, name, 0, concrete);
         }
         answer = {.name = name,
-                  .from = current_scope.index(),
-                  .journal = journal.size(),
+                  .from = from.index(),
+                  .changes = changes,
                   .epoch = epoch,
                   .flags = flags,
                   .granting = befriended.after};

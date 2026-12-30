@@ -206,6 +206,19 @@ inline Scope Scope::past_blocks_without(Name name) const
     }
 }
 
+inline bool Scope::is_in_blocks_of(Scope outer) const
+{
+    for (ScopeIndex at = slot; !(at == outer.slot);) {
+        const Storage::ScopeRecord &here = home->scopes[at];
+        if ((here.kind != ScopeKind::Block &&
+             here.kind != ScopeKind::FunctionParameters) ||
+            !here.enclosing)
+            return false;
+        at = *here.enclosing;
+    }
+    return true;
+}
+
 inline Optional<Declaration> Scope::owner() const
 {
     return handle<Declaration>(*home, home->scopes[slot].owner);

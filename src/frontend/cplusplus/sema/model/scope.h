@@ -94,6 +94,9 @@ class Scope : public Handle<ScopeIndex>
        function's body or may have `name`: most of a lookup's steps outwards
        are over blocks that declare something else, or nothing */
     inline Scope past_blocks_without(Name name) const;
+    /* whether only blocks are between this scope and `outer`, which is
+       around it or is it */
+    inline bool is_in_blocks_of(Scope outer) const;
     /* whether `inner` is this scope or one in it */
     bool encloses(Scope inner) const;
     /* the namespace, class or function whose region it is; none for the
