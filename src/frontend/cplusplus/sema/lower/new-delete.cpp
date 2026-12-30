@@ -201,7 +201,7 @@ Value Lowering::allocate(Expression e, Value size, uint64_t alignment,
         if (keep)
             deallocation_arguments.append(value);
     }
-    hand_over(mark);
+    hand_over(mark, b);
     if (e.new_form().replaceable && !e.new_form().may_be_null)
         b.allocation_next();
     return call_with(f, given, b);

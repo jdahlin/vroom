@@ -198,6 +198,8 @@ class InitializationRules
        template argument") */
     Analysed<Optional<ConstantValue>>
     converted_constant(Type destination, Expression value, const char *what);
+    /* a T copy-initialized from { } */
+    Analysed<Expression> empty_list_initialize(Type type, Location at);
     Analysed<Expression> copy_initialize(Type destination,
                                          Expression initializer);
     /* an object of the type deduced from `value`: [dcl.init]/16, whether the
@@ -468,7 +470,6 @@ class InitializationRules
                       Expression earlier, Expression clause);
     Analysed<Expression> omitted_element(Declaration element, Location at);
     Analysed<Expression> omitted_value(Type type, Location at);
-    Analysed<Expression> empty_list_initialize(Type type, Location at);
     Analysed<Expression> aggregate_class(Class c, ListCursor &cursor,
                                          bool elided);
     Analysed<Expression> aggregate_union(Class c, ListCursor &cursor,

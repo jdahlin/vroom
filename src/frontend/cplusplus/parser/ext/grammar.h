@@ -112,9 +112,11 @@ inline constexpr auto extension_productions = std::to_array<ExtensionProduction>
     {.extension = Extension::MicrosoftSeh, .nonterminal = "microsoft-seh-leave-statement", .alternative = "__leave ;"},
     {.extension = Extension::GnuAttributes, .nonterminal = "declarator", .alternative = "ptr-declarator gnu-attribute-specifier-seq"},
     /* at the start of a parenthesized declarator (clang's ParseParenDeclarator) */
+    {.extension = Extension::GnuAttributes, .nonterminal = "declarator", .alternative = "gnu-attribute-specifier-seq declarator"},
     {.extension = Extension::GnuAttributes, .nonterminal = "noptr-declarator", .alternative = "( gnu-attribute-specifier-seq ptr-declarator )"},
     {.extension = Extension::GnuAttributes, .nonterminal = "declarator", .alternative = "noptr-declarator parameters-and-qualifiers trailing-return-type gnu-attribute-specifier-seq"},
     {.extension = Extension::GnuAttributes, .nonterminal = "named-namespace-definition", .alternative = "inline_opt namespace attribute-specifier-seq_opt identifier gnu-attribute-specifier-seq { namespace-body }"},
+    {.extension = Extension::GnuAttributes, .nonterminal = "using-directive", .alternative = "attribute-specifier-seq_opt using namespace nested-name-specifier_opt namespace-name gnu-attribute-specifier-seq ;"},
     {.extension = Extension::GnuAttributes, .nonterminal = "unnamed-namespace-definition", .alternative = "inline_opt namespace attribute-specifier-seq_opt gnu-attribute-specifier-seq { namespace-body }"},
 
     /* clang Attributes, availability: a gnu-attribute whose identifier is
@@ -178,6 +180,7 @@ inline constexpr auto extension_productions = std::to_array<ExtensionProduction>
     {.extension = Extension::GnuTypeof, .nonterminal = "simple-type-specifier", .alternative = "gnu-typeof-specifier"},
     {.extension = Extension::GnuTypeof, .nonterminal = "gnu-typeof-specifier", .alternative = "typeof ( expression )"},
     {.extension = Extension::GnuTypeof, .nonterminal = "gnu-typeof-specifier", .alternative = "typeof ( type-id )"},
+    {.extension = Extension::GnuTypeof, .nonterminal = "gnu-typeof-specifier", .alternative = "typeof unary-expression"},
 
     /* ---- GCC manual 6.46, Inquiring on Alignment of Types or Variables ---- */
 
@@ -290,6 +293,9 @@ inline constexpr auto extension_productions = std::to_array<ExtensionProduction>
     /* P1061R10 [dcl.pre] sb-identifier */
     {.extension = Extension::ClangStructuredBindingPacks, .nonterminal = "identifier-list", .alternative = "... identifier"},
     {.extension = Extension::ClangStructuredBindingPacks, .nonterminal = "identifier-list", .alternative = "identifier-list , ... identifier"},
+    /* P0609R3 [dcl.pre] attributed-identifier */
+    {.extension = Extension::ClangStructuredBindingAttributes, .nonterminal = "identifier-list", .alternative = "identifier attribute-specifier-seq"},
+    {.extension = Extension::ClangStructuredBindingAttributes, .nonterminal = "identifier-list", .alternative = "identifier-list , identifier attribute-specifier-seq"},
     /* N4775 [stmt.ranged] */
     {.extension = Extension::ClangForCoAwait, .nonterminal = "iteration-statement", .alternative = "for co_await ( init-statement_opt for-range-declaration : for-range-initializer ) statement"},
     {.extension = Extension::ClangGenericSelection, .nonterminal = "clang-generic-selection", .alternative = "_Generic ( assignment-expression , clang-generic-association-list )"},

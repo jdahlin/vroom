@@ -517,6 +517,13 @@ Optional<SpecializationIndex> Expression::overload_arguments() const
         .overloads.arguments;
 }
 
+bool Expression::overloads_of_object() const
+{
+    return home->expressions[slot]
+        .of(ExpressionKind::OverloadSet)
+        .overloads.of_object;
+}
+
 bool Expression::overload_address() const
 {
     return home->expressions[slot]
@@ -2678,6 +2685,15 @@ Optional<uint32_t> Template::first_pack() const
         i++;
     }
     return none_value;
+}
+
+ClassKey Template::declared_key() const
+{
+    Template first = origin();
+    if (auto declared = first.pattern())
+        if (auto c = declared->as_class())
+            return c->key();
+    return template_record(*home, first.slot).key;
 }
 
 bool Template::is_concept() const

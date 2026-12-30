@@ -124,6 +124,14 @@ Analysed<Optional<Expression>> OverloadedAddress::chosen(Expression set,
     Type wanted_type = target;
     if (auto reference = target.as_reference())
         wanted_type = reference->referred();
+    /* (CWG61: object.f names a function, not its address: [impl.clang]) */
+    if (set.overloads_of_object() && !target.as_reference()) {
+        if (is_question)
+            return Result();
+        return context.ill_formed(set.where(), "expr.ref",
+                                  "cannot create a non-constant pointer to "
+                                  "member function");
+    }
     bool of_object = wanted_type.as_member_pointer().has_value();
     if (of_object && !set.overload_address())
         return Result();
@@ -426,6 +434,10 @@ Analysed<Expression> OverloadedAddress::single_specialization(Expression set)
 Analysed<Expression> OverloadedAddress::with_address(Location at,
                                                      Expression set)
 {
+    if (set.overloads_of_object())
+        return context.ill_formed(at, "expr.ref",
+                                  "cannot create a non-constant pointer to "
+                                  "member function");
     ScratchFrame<Declaration> candidates(context.scratch);
     /* ([expr.unary.op]/4: a pointer to member is of a qualified-id "not
        enclosed in parentheses", which member_address() reads) */

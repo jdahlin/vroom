@@ -335,24 +335,7 @@ Analysed<Type> PlaceholderRules::deduced_list_type(Location at, Expression list)
 Type PlaceholderRules::decltype_of(Expression e)
 {
     context.keeps_written_parameters(e.type());
-    /* [dcl.type.decltype]/1.3: "if E is an unparenthesized id-expression or
-       an unparenthesized class member access, decltype(E) is the type of the
-       entity named by E" */
-    if (e.parentheses() == 0) {
-        switch (e.kind()) {
-        case ExpressionKind::Name:
-            if (auto variable = e.named().as_variable())
-                return variable->type();
-            return e.type();
-        case ExpressionKind::Enumerator:
-            return e.type();
-        case ExpressionKind::Member:
-            return e.accessed_member().type();
-        default:
-            break;
-        }
-    }
-    return decltype_of_expression(context, e);
+    return decltype_of_operand(context, e, e.parentheses() != 0);
 }
 
 /* the type of the variable `id` declared with a class template's name, and

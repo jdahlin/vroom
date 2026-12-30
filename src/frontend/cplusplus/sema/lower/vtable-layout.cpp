@@ -323,6 +323,17 @@ void VtableLayout::functions(const SubobjectPlace &base)
             continue;
         }
         VirtualMember chosen = final_overrider(asked.of, slot.member);
+        /* [impl.clang]: the slot of an immediate function, which nothing
+           calls through the table, holds a null pointer */
+        if (chosen.function &&
+            chosen.function->constexpr_kind() == ConstexprKind::Consteval) {
+            components.append({.kind = Kind::Unused});
+            if (slot.member.destructor) {
+                components.append({.kind = Kind::Unused});
+                i++;
+            }
+            continue;
+        }
         if (!is_used(chosen, slot.member.at, base)) {
             components.append({.kind = Kind::Unused});
             if (slot.member.destructor) {

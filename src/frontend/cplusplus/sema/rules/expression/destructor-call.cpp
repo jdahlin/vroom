@@ -162,6 +162,16 @@ ExpressionRules::destroyed_later(syntax::DestructorName name)
     return Optional<Type>(*named);
 }
 
+/* I::~I, of one identifier */
+static bool names_twice(Context &context, syntax::DestructorName name)
+{
+    ScratchFrame<SyntaxElement> levels(context.scratch);
+    (void)syntax::nested_name_components(name.qualifier, &levels);
+    return levels.size() == 1 && levels.back().is_identifier() &&
+           name.type.is_identifier() &&
+           context.name(levels.back()) == context.name(name.type);
+}
+
 /* the type a qualified destructor's name names (none: `I::~I`, looked up as
    the unqualified name is) */
 Analysed<Optional<Type>> ExpressionRules::destroyed_by_qualified(
@@ -172,9 +182,7 @@ Analysed<Optional<Type>> ExpressionRules::destroyed_by_qualified(
     ScratchFrame<SyntaxElement> levels(context.scratch);
     (void)syntax::nested_name_components(name.qualifier, &levels);
     SyntaxElement last = levels.back();
-    bool twice = levels.size() == 1 && last.is_identifier() &&
-                 name.type.is_identifier() &&
-                 context.name(last) == context.name(name.type);
+    bool twice = names_twice(context, name);
     bool scalar = glvalue.type().is_scalar();
     if (twice && (scalar || glvalue.is_type_dependent()))
         return Optional<Type>();
@@ -184,8 +192,10 @@ Analysed<Optional<Type>> ExpressionRules::destroyed_by_qualified(
             return destroyed.failure();
         return Optional<Type>(*destroyed);
     }
+    /* [basic.lookup.classref]/4 */
     QualifyingScalar first;
-    auto written_qualifier = qualifier(context, name.qualifier, false, first);
+    auto written_qualifier =
+        qualifier(context, name.qualifier, false, first, glvalue.type());
     if (!written_qualifier)
         return written_qualifier.failure();
     /* [temp.dep]: what both names mean is known at instantiation,
@@ -242,7 +252,8 @@ ExpressionRules::destructor_call(PostfixOperationCall written,
             return member.failure();
         named = *member;
     }
-    if (!named && !name.qualifier) {
+    if (!named && (!name.qualifier || (glvalue.is_type_dependent() &&
+                                       names_twice(context, name)))) {
         /* (of a dependent `->`, the operand's pointee) */
         Type destroyed = glvalue.type();
         if (access.op().is(PreprocessingOpOrPunc::Arrow) &&
@@ -403,6 +414,29 @@ static Optional<Class> class_of(Declaration named)
     return named.as_class();
 }
 
+static void found_elsewhere(Context &context, SyntaxElement name)
+{
+    context.extension_warning(
+        context.location(name), "dtor-name",
+        "ISO C++ requires the name after '::~' to be found in the same "
+        "scope as the name before '::~'");
+}
+
+/* [impl.clang]: `name`, after I::~, which a qualifier looked up in the class
+   of the object names the class `of` by, is an extension unless it is found
+   where the expression is */
+Checked ExpressionRules::destroyed_name_visible(SyntaxElement name, Class of)
+{
+    auto found = NameLookup(context, LookupFor::Type)
+                     .unqualified(context.name(name), name);
+    if (!found)
+        return found.failure();
+    auto first = found->first();
+    if (!first || class_of(*first) != Optional<Class>(of))
+        found_elsewhere(context, name);
+    return done;
+}
+
 /* [basic.lookup.qual]/6: "in a qualified-id of the form
    nested-name-specifier_opt type-name :: ~ type-name the second type-name
    is looked up in the same scope as the first": the class the qualifier
@@ -441,8 +475,12 @@ Analysed<Type> ExpressionRules::destroyed_qualified(
         /* (N::E<int>::~E finds the template E in N, not the class) */
         if (own && last_name.is_identifier() &&
             context.name(last_name) == written &&
-            (!searched || last.is_token()))
+            (!searched || last.is_token())) {
+            if (!searched)
+                if (Checked found = destroyed_name_visible(name, *of); !found)
+                    return found.failure();
             return destroyed;
+        }
         Optional<Class> c;
         Optional<Declaration> lexical;
         if (searched) {
@@ -464,10 +502,7 @@ Analysed<Type> ExpressionRules::destroyed_qualified(
                 lexical = found->first();
         }
         if ((!c || lexical) && own) {
-            context.extension_warning(
-                context.location(name), "dtor-name",
-                "ISO C++ requires the name after '::~' to be found in the same "
-                "scope as the name before '::~'");
+            found_elsewhere(context, name);
             return destroyed;
         }
         if (lexical) {

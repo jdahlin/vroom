@@ -9,6 +9,7 @@
  *     gnu-typeof-specifier:
  *         typeof ( expression )
  *         typeof ( type-id )
+ *         typeof unary-expression
  *
  * typeof, __typeof and __typeof__ spell it.  The operand is unevaluated.
  * Unlike decltype, an expression's value category does not add a
@@ -37,8 +38,12 @@ NodeIndex Parser::gnu_typeof_specifier()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* typeof */
-    if (!at(PreprocessingOpOrPunc::LeftParenthesis))
-        return expected("'(' after typeof", "ext.gnu");
+    if (!at(PreprocessingOpOrPunc::LeftParenthesis)) {
+        unary_expression();
+        if (failed())
+            return 0;
+        return finish_node(SyntaxKind::GnuTypeofSpecifier, mark, first);
+    }
     if (!parenthesized_type_id(false)) {
         if (failed())
             return 0;

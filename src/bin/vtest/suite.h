@@ -139,7 +139,9 @@ void host_probe(Host *h, const char *argv0, const char *msvc_root,
 extern const char *
     expect_arch; /* the target's CPU where its expectations may differ from x86-64's (NAME.aarch64.expect,
                     NAME.wasm32.expect, NAME.wasm64.expect): "aarch64", "wasm32", "wasm64"; null on x86-64 */
-extern const char *expect_os; /* "darwin" on macOS (NAME.darwin.expect) */
+extern const char
+    *expect_os; /* "darwin" on macOS (NAME.darwin.expect), "windows" on
+                                 Windows */
 /* the C runtime files of this host's target (x86-64 or arm64) */
 bool host_has_native_runtime(const Host &h);
 /* a C program built for this host runs here: Linux with its C runtime files, or Windows with LIB set */

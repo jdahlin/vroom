@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "codegen/gen.h"
+#include "common/bytes.h"
 #include "common/fail.h"
 #include "common/record-stream.h"
 
@@ -131,9 +132,7 @@ void Signature::group(common::Owned<common::vector<uint32_t>> &out,
             return;
         }
         /* (a record on the stack takes whole words) */
-        uint64_t size = (p.size + 7) & ~static_cast<uint64_t>(7);
-        if (p.exact_size)
-            size = p.size;
+        const uint64_t size = valign_up(p.size, p.stack_unit);
         out.push_back(
             vir::group_word1(static_cast<uint32_t>(size), log2_of(p.align)));
         return;

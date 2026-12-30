@@ -150,9 +150,12 @@ sema-qualified-destructors-and-friends.cpp:151:91: error: no type named 'T' in '
   152 | template void f<int>(N::S<int>::Inner *);
       |               - in instantiation of function template specialization 'n23::f' requested here
 sema-qualified-destructors-and-friends.cpp:152:15: note: in instantiation of function template specialization 'n23::f' requested here
-sema-qualified-destructors-and-friends.cpp:157:59: error: use of class template 'n24::E' requires template arguments [temp.names]
+sema-qualified-destructors-and-friends.cpp:157:31: error: ISO C++ requires the name after '::~' to be found in the same scope as the name before '::~' [-Werror,-Wdtor-name]
   157 | void g(E<int> e) { e.E<int>::~E(); e.E<int>::~E<int>(); e.E::~E(); e.f(); }
-      |                                                           ^
+      |                               ^
+sema-qualified-destructors-and-friends.cpp:157:63: error: ISO C++ requires the name after '::~' to be found in the same scope as the name before '::~' [-Werror,-Wdtor-name]
+  157 | void g(E<int> e) { e.E<int>::~E(); e.E<int>::~E<int>(); e.E::~E(); e.f(); }
+      |                                                               ^
 sema-qualified-destructors-and-friends.cpp:164:45: error: ISO C++ requires the name after '::~' to be found in the same scope as the name before '::~' [-Werror,-Wdtor-name]
   164 | void g(N::E<int> e, N::B b) { e.N::E<int>::~E(); b.N::B::~B(); b.N::B::~C(); b.N::C::~B(); b.N::C::~C(); }
       |                                             ^
@@ -178,9 +181,9 @@ sema-qualified-destructors-and-friends.cpp:200:27: error: qualified destructor n
   200 | void g(N::B b) { b.N::C::~Z(); }
       |                           ^
 sema-qualified-destructors-and-friends.cpp:198:14: note: type 'n30::N::B' found by destructor name lookup
-sema-qualified-destructors-and-friends.cpp:206:17: error: use of undeclared identifier 'B' [basic.lookup.qual]
+sema-qualified-destructors-and-friends.cpp:206:21: error: ISO C++ requires the name after '::~' to be found in the same scope as the name before '::~' [-Werror,-Wdtor-name]
   206 | void g(D b) { b.B::~B(); b.N::B::~B(); }
-      |                 ^
+      |                     ^
 sema-qualified-destructors-and-friends.cpp:213:21: error: no member named '~O' in 'n32::D' [class.dtor]
   213 | void g(D b) { b.D::~O(); }
       |                     ^
@@ -259,4 +262,4 @@ sema-qualified-destructors-and-friends.cpp:346:19: error: non-constexpr declarat
 sema-qualified-destructors-and-friends.cpp:352:23: error: expected the class name after '~' to name the enclosing class [class.dtor]
   352 | struct Z { friend X::~Z(); };
       |                       ^
-67 errors generated.
+68 errors generated.

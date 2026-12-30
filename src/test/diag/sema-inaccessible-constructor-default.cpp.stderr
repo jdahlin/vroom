@@ -1,4 +1,4 @@
-sema-inaccessible-constructor-default.cpp:5:38: error: a data member of an incomplete type [class.mem]
+sema-inaccessible-constructor-default.cpp:5:38: error: field has incomplete type 'void' [class.mem]
     5 | template <class T> struct Member { T t; };
       |                                      ^
 sema-inaccessible-constructor-default.cpp:11:34: note: while substituting explicitly-specified template arguments into function template 'f'

@@ -813,7 +813,13 @@ ExpressionRules::new_initializer(const NewParts &parts,
                 ScratchFrame<Expression> none(context.scratch);
                 Restore<Optional<Location>> constructed(
                     context.within.constructed_at, parts.type_at);
-                made = initialization.construct(parts.written, at, *c, none);
+                /* [dcl.init.aggr]/5: of { }, "copy-initialized from an empty
+                   initializer list" */
+                if (braced)
+                    made = initialization.empty_list_initialize(object, at);
+                else
+                    made =
+                        initialization.construct(parts.written, at, *c, none);
             } else {
                 made = initialization.value_initialize(object, at);
             }

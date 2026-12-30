@@ -2,7 +2,7 @@
    (the two arguments are string literals) and
    __builtin_assume_dereferenceable(pointer, size) (clang 21): libc++ calls
    the first in its assertions and the second in __assume_valid_range. */
-typedef unsigned long size_t;
+typedef decltype(sizeof 0) size_t;
 
 [[noreturn]] static void fail()
 {

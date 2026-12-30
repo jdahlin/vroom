@@ -698,7 +698,7 @@ TemplateDeclarationRules::member_function_template_declared(
     }
     if (!rules.explicit_object_member(*meaning, static_, false))
         return none_value;
-    if (!static_overload_allowed(*meaning, parameters, static_))
+    if (!static_overload_allowed(*meaning, parameters, constraints, static_))
         return none_value;
     auto declared =
         function_template_named(*meaning, parameters, constraints, definition);
@@ -1980,6 +1980,21 @@ static Checked template_redeclared(Context &context, SyntaxElement id,
     return done;
 }
 
+/* [temp.param]/18: whether the template parameter pack `parameter` is a pack
+   expansion, of the packs that its type or its own parameters name */
+static bool is_expansion(Context &context, const TemplateParameter &parameter)
+{
+    if (parameter.kind == TemplateParameterKind::NonType)
+        return context.bound_type(parameter.type)
+            .as_pack_expansion()
+            .has_value();
+    if (parameter.kind != TemplateParameterKind::Template)
+        return false;
+    UnexpandedPacks named;
+    unexpanded_in_head(context, context.parameter_template(parameter), named);
+    return !named.empty();
+}
+
 /* [temp.param]/14: "If a template-parameter of a class template, variable
    template, or alias template has a default template-argument, each
    subsequent template-parameter shall either have a default
@@ -2011,8 +2026,10 @@ defaults_in_order(Context &context,
         defaulted = defaulted || parameter.default_argument;
         /* /14: "If a template-parameter of a primary class template ... is
            a template parameter pack, it shall be the last
-           template-parameter." */
-        if (parameter.pack && next != parameters.size()) {
+           template-parameter." (one that is the expansion of packs around
+           it, of as many parameters as those have, need not) */
+        if (parameter.pack && next != parameters.size() &&
+            !is_expansion(context, parameter)) {
             failed.add(
                 context.ill_formed(parameter.where, "temp.param",
                                    "a template parameter pack that is not "
@@ -2177,6 +2194,8 @@ void TemplateDeclarationRules::class_template(
                                parameters, constraints, false);
             if (!declared)
                 return;
+            if (auto key = class_key(syntax::class_key(s)))
+                declared->declare_key(context, *key);
             if (!same_abi_tag(context, *declared, effects.symbol,
                               context.location(s.identifier())) ||
                 !ClassRules(rules, place)
@@ -3019,10 +3038,12 @@ Analysed<Template> TemplateDeclarationRules::function_template_named(
 
 /* [over.load]/2.2: "member function template declarations with the same
    name, parameter-type-list, and template-head, cannot be overloaded if
-   any of them is a static member function" */
+   any of them is a static member function" (nor, [impl.clang], of another
+   trailing requires-clause or return type: another template) */
 Checked TemplateDeclarationRules::static_overload_allowed(
     const DeclaratorMeaning &meaning,
-    const ScratchFrame<TemplateParameter> &parameters, bool is_static)
+    const ScratchFrame<TemplateParameter> &parameters,
+    const TemplateConstraints &constraints, bool is_static)
 {
     Scope around = *context.scope().enclosing();
     for (Declaration d :
@@ -3035,6 +3056,17 @@ Checked TemplateDeclarationRules::static_overload_allowed(
             same_template_head(*t, parameters) != Equivalence::Same ||
             !same_parameter_types(context.parameter_list(meaning.parameters),
                                   other.parameters()))
+            continue;
+        TemplateConstraints there =
+            TemplateRules(context).enclosed_constraints(*t);
+        if (TemplateRules(context).equivalent(
+                FunctionSignature{.returns = other.declared_return_type(),
+                                  .parameters = other.parameters(),
+                                  .constraints = there},
+                FunctionSignature{.returns = meaning.type,
+                                  .parameters = other.parameters(),
+                                  .constraints = constraints}) ==
+            Equivalence::Different)
             continue;
         return context.ill_formed(meaning.id, "over.load",
                                   "static and non-static member functions "

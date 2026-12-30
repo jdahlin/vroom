@@ -76,7 +76,8 @@ void SpecialMemberRules::inherit_constructors(Class c)
                    the base's object does not take the place of the class's
                    own */
                 if (!is_copy_member(*f) && !copies_derived(*f, base, c) &&
-                    (!own_default || !f->parameters().empty()))
+                    (!own_default || !f->parameters().empty() ||
+                     f->parameters().variadic()))
                     inherited.append(*f);
         for (Function f : inherited)
             (void)inherited_constructor(c, f, d.where());

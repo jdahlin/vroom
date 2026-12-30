@@ -1,0 +1,5 @@
+vtest-expect exit=0
+~Fn 1
+~Fn 11
+1 21 all
+~Fn 21

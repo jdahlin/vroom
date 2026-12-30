@@ -370,7 +370,7 @@ Passing PassingRules::extended(Extended kind, bool result) const
     case Extended::Half: {
         /* the low two bytes of a vector register */
         Passing out = one_register(vir::VirClassF32, 2, 2);
-        out.exact_size = true;
+        out.stack_unit = 1;
         return out;
     }
     case Extended::Binary128:
@@ -453,23 +453,22 @@ bool PassingRules::vector(const VectorShape &of, bool result,
         out = general_registers(of.size, of.align);
         return true;
     }
-    /* [impl.clang]: an argument of up to 32 bits is one general register (Apple
-       packs it on the stack: not yet); a result is a lane to a register */
-    if (of.lane == Lane::Bit && arm64(*this) &&
-        target != vir::Target::A64Darwin && !result && of.size <= 4) {
+    /* [impl.clang]: an argument of up to 32 bits is an i32: one general
+       register, or on the stack a word, of Apple's 4 bytes whatever the
+       vector's size */
+    if (arm64(*this) && !result && of.size <= 4) {
         out = one_register(vir::VirClassInt, of.size, of.align);
+        if (target == vir::Target::A64Darwin)
+            out.stack_unit = 4;
         return true;
     }
+    /* (a result of bits is a lane to a register: not yet) */
     if (of.lane == Lane::Bit && (arm64(*this) || of.size > 8))
         return false;
     if (arm64(*this) && of.size <= 4) {
-        /* (Apple packs one on the stack: of fewer bytes not yet) */
-        const bool packs = target == vir::Target::A64Darwin && !result;
         out = one_register(vir::VirClassInt, of.size, of.align);
-        out.exact_size = packs;
-        if (result)
-            small_arm64_result(of, out);
-        return !packs || of.size == 4;
+        small_arm64_result(of, out);
+        return true;
     }
     /* AAPCS64 C.3, C.4 and SysV: one vector or floating-point register (a
        <1 x double> argument of SysV in memory, clang's) */
@@ -578,7 +577,7 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
             piece = vir::VirClassF64;
         out = one_register(piece, of.size, of.align);
         /* (an i32 for one of at most 4 bytes, as the scalar) */
-        out.exact_size = true;
+        out.stack_unit = 1;
         return true;
     }
     /* (what in_memory found is the answer until a register is) */
@@ -639,7 +638,7 @@ bool PassingRules::aggregate(Field *fields, uint32_t count, const Extent &of,
         uint32_t bytes = scalar_size(fields[0].scalar);
         out.kind = Passing::Kind::Registers;
         out.pieces = static_cast<uint8_t>(of.size / bytes);
-        out.exact_size = true;
+        out.stack_unit = 1;
         for (uint32_t i = 0; i < out.pieces; i++) {
             out.classes[i] = h;
             out.offsets[i] = static_cast<uint8_t>(i * bytes);

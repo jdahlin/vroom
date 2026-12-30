@@ -294,6 +294,14 @@ Analysed<LookupResult> NameLookup::unqualified(Name name, Location at)
             auto found = in_scope(*region, name, at);
             if (!found)
                 return found.failure();
+            /* [expr.prim.lambda.closure]/12: "for purposes of name lookup ...
+               the compound-statement is considered in the context of the
+               lambda-expression": of the closure type's members, the
+               init-captures alone are found */
+            if (!found->empty() && !found->first()->as_data_member() &&
+                region->owner() && region->owner()->as_class() &&
+                region->owner()->as_class()->closure())
+                continue;
             if (!found->empty()) {
                 context.uses_as_hiding(*found,
                                        {.region = region->index(),
@@ -421,6 +429,18 @@ struct Searched {
    not empty, S(X, m) is S'(X, m); otherwise, S(X, m) is the union of
    S(Ni, m) for all namespaces Ni nominated by using-directives in X and its
    inline namespace set." */
+/* S'(region, name) is not empty: no using-directive of theirs is followed */
+bool NameLookup::declared_inline(Scope region, Name name) const
+{
+    if (considered(region, name))
+        return true;
+    for (auto inner = region.first_inline_namespace(); inner;
+         inner = inner->next_inline())
+        if (declared_inline(inner->members(), name))
+            return true;
+    return false;
+}
+
 Analysed<LookupResult> NameLookup::in_namespace(Scope region, Name name,
                                                 Location at)
 {
@@ -440,7 +460,7 @@ Analysed<LookupResult> NameLookup::in_namespace(Scope region, Name name,
     known.insert(region.index());
     for (uint32_t i = 0; i < searched.size(); i++) {
         Scope in = searched[i].region;
-        if (considered(in, name)) {
+        if (declared_inline(in, name)) {
             Searched here = searched[i];
             here.declares = true;
             searched.set(i, here);

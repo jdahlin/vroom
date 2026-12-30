@@ -395,6 +395,7 @@ void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
         a->is_record = true;
         a->eightbyte_count = 1;
         a->classes[0] = a->classes[1] = WalkArgumentInteger;
+        a->is_stacked_as_word = size <= 4 && target_is_darwin(c);
         if (size > 4) {
             a->piece_bytes = static_cast<uint8_t>(size);
             a->classes[0] = a->classes[1] = WalkArgumentSse;
@@ -430,6 +431,7 @@ void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
             a->is_record = true;
             a->eightbyte_count = 1;
             a->classes[0] = a->classes[1] = WalkArgumentInteger;
+            a->is_stacked_as_word = target_is_darwin(c);
             return;
         }
         if (size > 16 && codegen_type_alignment(c, t) <= 16) {
@@ -977,7 +979,9 @@ static uint32_t virbuild_call_group_pack(const WalkArgument *a, uint32_t *w,
        another record's is rounded up to its words, which go on the stack
        whole */
     uint64_t size = a->size;
-    if (a->is_record && !a->piece_bytes && !a->is_single_element)
+    if (a->is_stacked_as_word)
+        size = 4;
+    else if (a->is_record && !a->piece_bytes && !a->is_single_element)
         size = (size + 7) & ~static_cast<uint64_t>(7);
     w[1] = vir::group_word1(static_cast<uint32_t>(size),
                             virbuild_integer_log2(a->align));

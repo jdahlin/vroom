@@ -538,6 +538,8 @@ struct Storage {
             Run<DeclarationIndex> candidates;
             Optional<SpecializationIndex> arguments;
             bool address;
+            /* named as a member of an object (object.f) */
+            bool of_object = false;
             WrittenQualifier written;
         };
         /* Property: the object and the subscripts, and the property */
@@ -1165,6 +1167,8 @@ struct Storage {
     };
     struct TemplateRecord {
         DeclarationKind templated{};
+        /* Template::declared_key */
+        ClassKey key = ClassKey::Class;
         /* its parameters, from first on */
         TemplateParameterIndex first;
         uint32_t count = 0;
@@ -1551,8 +1555,8 @@ struct Storage {
        noexcept-specifier's constrained aliases require, to be true where
        it is instantiated */
     unordered_map<ExpressionIndex, ExpressionIndex> initializer_checks;
-    /* [temp.inst], [expr.prim.lambda.capture]/7: the variable a function's
-       body has for a pattern's, by the pattern's and the function's
+    /* [temp.inst], [expr.prim.lambda.capture]/7: the variable or
+       block-scope function a function's body has for a pattern's, by the pattern's and the function's
        declarations */
     unordered_map<IndexPair<DeclarationIndex, DeclarationIndex>,
                   DeclarationIndex>

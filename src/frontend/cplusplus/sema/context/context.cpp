@@ -78,6 +78,11 @@ void Context::braced(Expression e, uint32_t clauses)
     }
 }
 
+void Context::names_object(Expression set)
+{
+    storage.expressions[set.index()].payload.overloads.of_object = true;
+}
+
 void Context::written_as_list(Expression made, Expression list)
 {
     if (in_template())
@@ -1487,15 +1492,25 @@ void Context::record_local_instance(Variable pattern, Variable instance)
                                     Declaration(pattern).index());
 }
 
-Optional<Variable> Context::local_instance(Variable pattern,
-                                           Function function) const
+void Context::record_local_instance(Function pattern, Function instance,
+                                    Function body)
 {
     check_element(Declaration(pattern).stored_in(storage) &&
+                  Declaration(instance).stored_in(storage) &&
+                  Declaration(body).stored_in(storage));
+    storage.local_instances.try_emplace(
+        {Declaration(pattern).index(), Declaration(body).index()},
+        Declaration(instance).index());
+}
+
+Optional<Declaration> Context::local_instance(Declaration pattern,
+                                              Function function) const
+{
+    check_element(pattern.stored_in(storage) &&
                   Declaration(function).stored_in(storage));
-    if (auto found =
-            kept_in(storage.local_instances, {Declaration(pattern).index(),
-                                              Declaration(function).index()}))
-        return Declaration(storage, *found).as_variable();
+    if (auto found = kept_in(storage.local_instances,
+                             {pattern.index(), Declaration(function).index()}))
+        return Declaration(storage, *found);
     return none_value;
 }
 
@@ -3526,10 +3541,16 @@ Declaration Context::declare_type_alias(Location at, Name name, Type type)
 {
     VariableRecordIndex record = storage.variables.append(
         {.type = type.stored(), .initializer = none_value});
-    return {storage, declare(name, at,
-                             {.detail = DeclarationDetail::type_alias(record),
-                              .defined = true,
-                              .internal = false})};
+    Declaration alias{storage,
+                      declare(name, at,
+                              {.detail = DeclarationDetail::type_alias(record),
+                               .defined = true,
+                               .internal = false})};
+    /* (the first is the one the decltype is written in) */
+    if (scope().kind() == ScopeKind::Class && type.as_dependent_decltype() &&
+        !alias_naming(type))
+        named_in_alias(type, alias);
+    return alias;
 }
 
 Declaration Context::declare_unresolved_using(Location at, Name name)

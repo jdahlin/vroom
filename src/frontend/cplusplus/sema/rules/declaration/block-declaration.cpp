@@ -168,6 +168,14 @@ bool FunctionRules::declared_here(Function function) const
     return found;
 }
 
+/* [temp.res]/8: whether a block-scope declaration of the type `type` in a
+   template is compared with the earlier one of type `earlier` in each
+   instantiation alone */
+static bool compared_later(Type earlier, Type type)
+{
+    return (type.is_dependent() || earlier.is_dependent()) && earlier != type;
+}
+
 Analysed<Function>
 FunctionRules::block_function(const DeclaratorMeaning &meaning, Type returns,
                               const DeclSpecifiers &specifiers)
@@ -194,6 +202,8 @@ FunctionRules::block_function(const DeclaratorMeaning &meaning, Type returns,
     Name name = rules.declared_name(meaning);
     Optional<Function> earlier = earlier_function(target, name, parameters);
     if (pattern && earlier && !declared_here(*earlier))
+        earlier = none_value;
+    if (earlier && compared_later(earlier->declared_return_type(), returns))
         earlier = none_value;
     bool first = !earlier;
     if (first)
@@ -237,6 +247,8 @@ FunctionRules::instantiated_block_function(Function pattern, Type returns,
     Scope target = innermost_namespace(context.scope());
     Optional<Function> function =
         earlier_function(target, pattern.name(), parameters);
+    if (function && compared_later(function->declared_return_type(), returns))
+        function = none_value;
     /* [over.load]/2.1 */
     if (function && !(function->return_type() == returns))
         return context.ill_formed(at, "over.load",
@@ -273,6 +285,13 @@ VariableRules::block_variable(SyntaxElement id, Type type,
         earlier = previous->as_variable();
     if (!earlier)
         earlier = context.hidden_variable(target, name);
+    if (earlier && compared_later(earlier->type(), type)) {
+        /* (in one block it is one name) */
+        if (auto here = context.scope().find(name);
+            here && *here == Declaration(*earlier))
+            return *earlier;
+        earlier = none_value;
+    }
     if (earlier) {
         if (Checked checked = thread_redeclared(specifiers, id, *earlier);
             !checked)
@@ -299,7 +318,41 @@ VariableRules::block_variable(SyntaxElement id, Type type,
             block_name(context, context.location(id), *earlier);
         !introduced)
         return introduced.failure();
+    if (context.scope().is_templated() && type.is_dependent())
+        context.block_functions.append(earlier->index());
     return *earlier;
+}
+
+Analysed<Variable> VariableRules::instantiated_block_variable(Variable pattern,
+                                                              Type type)
+{
+    Location at = pattern.where();
+    Name name = pattern.name();
+    Scope target = innermost_namespace(context.scope());
+    Optional<Variable> variable;
+    if (auto previous = context.declared_in(target, name).first())
+        variable = previous->as_variable();
+    if (!variable)
+        variable = context.hidden_variable(target, name);
+    if (variable && compared_later(variable->type(), type))
+        variable = none_value;
+    /* [basic.link]/11 */
+    if (variable && variable->type() != type &&
+        !differ_in_bound(variable->type(), type))
+        return context.ill_formed(at, "basic.link",
+                                  "a variable redeclared with another type");
+    if (!variable)
+        variable = context.declare_hidden_variable(
+            target, at, name, type,
+            {.duration = StorageDuration::Static,
+             .constexpr_ = false,
+             .internal = false,
+             .defined = false,
+             .inline_ = false,
+             .thread_ = pattern.thread_storage()});
+    if (Checked introduced = block_name(context, at, *variable); !introduced)
+        return introduced.failure();
+    return *variable;
 }
 
 } // namespace cplusplus::sema

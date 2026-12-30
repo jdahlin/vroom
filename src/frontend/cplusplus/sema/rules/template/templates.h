@@ -112,6 +112,9 @@ struct Deduced {
     /* [temp.arg.explicit]/7: specified, not deduced: an argument is
        converted to its parameter's type ([temp.deduct.call]/4) */
     bool explicit_ = false;
+    /* [temp.arg.explicit]/9: of a specified pack that deduction extended, its
+       specified elements */
+    uint32_t specified = 0;
     /* [temp.deduct.type]/17: the value of an array's bound, of any
        integral type */
     bool bound_value = false;
@@ -1005,6 +1008,8 @@ class TemplateRules
                        ScratchFrame<Deduced> &deduced);
     bool deduce_function_type(FunctionType function, Type argument,
                               ScratchFrame<Deduced> &deduced);
+    bool deduce_parameter_types(FunctionType function, FunctionType a,
+                                ScratchFrame<Deduced> &deduced);
 };
 
 /* [temp.local]/1: the template `found` names before a <, itself or the
@@ -1191,6 +1196,9 @@ class Substitution
                          const ScratchFrame<Variable> &to);
     void record_local(Variable pattern, Variable instance);
     Optional<Variable> enclosing_instance(Variable pattern) const;
+    /* what the bodies around the current scope, through lambda-expressions,
+       have for `pattern`, a declaration of theirs */
+    Optional<Declaration> instance_around(Declaration pattern) const;
     /* ... the last binding of `from`, if one */
     Optional<Declaration> renamed(Declaration from) const;
     /* [temp.variadic]/7: which element of its packs the expansion being
@@ -1605,6 +1613,7 @@ class Substitution
     bool is_bound(Statement pattern, Variable e) const;
     Checked bind(Statement pattern, Variable e);
     Checked block_function(Function pattern);
+    Checked block_variable(Variable pattern);
 
   public:
     struct Deduced {

@@ -702,30 +702,40 @@ Symbol Lowering::table_thunk_symbol(Function f, uint32_t slot)
     return symbol;
 }
 
-/* two functions of a class may have the slot, each of another table, and
-   share the thunk: a jump that leaves every argument where it is, the
-   registers for integers as parameters so that none is used for the address */
-void Lowering::table_thunk_body(const ThunkBody &body)
+/* Microsoft's thunk that leaves every argument where it is, the registers for
+   integers as parameters so that none is used for an address: a jump to a
+   virtual table's slot, which two functions of a class may have, each of
+   another table; or to a variadic function, with another `this` */
+void Lowering::jump_thunk_body(const ThunkBody &body)
 {
     begin_function(body.symbol, false);
     codegen::gen::Signature signature;
-    std::array<Value, 4> arguments{};
-    static constexpr std::array<Scalar, 4> given = {Scalar::Ptr, Scalar::I64,
-                                                    Scalar::I64, Scalar::I64};
-    for (Scalar scalar : given)
-        signature.parameter(scalar);
+    std::array<Value, 8> arguments{};
+    uint32_t count = arguments.size();
+    if (back_end.target() == vir::Target::X8664linux)
+        count = 4;
+    for (uint32_t i = 0; i < count; i++)
+        signature.parameter(i ? Scalar::I64 : Scalar::Ptr);
     vir::Function built{};
     FunctionBuilder b = body_builder(built, signature);
-    for (uint32_t i = 0; i < given.size(); i++)
-        arguments[i] = b.parameter(i, given[i]);
-    Value table = b.load(pointer_place(arguments[0]));
-    Value callee = b.load(
-        {.address = b.offset(table, int64_t{word_bytes()} * *body.table_slot),
-         .scalar = Scalar::Ptr,
-         .align = 8});
+    for (uint32_t i = 0; i < count; i++)
+        arguments[i] = b.parameter(i, i ? Scalar::I64 : Scalar::Ptr);
+    Value callee{};
+    if (body.table_slot) {
+        Value table = b.load(pointer_place(arguments[0]));
+        callee = b.load({.address = b.offset(table, int64_t{word_bytes()} *
+                                                        *body.table_slot),
+                         .scalar = Scalar::Ptr,
+                         .align = 8});
+    } else {
+        arguments[0] = adjusted_object(body.microsoft->thunk, arguments[0], b);
+        VtableComponent target = body.entry;
+        target.thunk = {};
+        callee = b.symbol_address(entry_symbol(target).reference());
+    }
     b.musttail_next();
-    (void)b.call(callee, signature, arguments.data(), arguments.size(),
-                 Scalar::I32, false);
+    (void)b.call(callee, signature, arguments.data(), count, Scalar::I32,
+                 false);
     b.return_void();
     (void)finish_body(body.entry.of->where(), built, b);
 }
@@ -762,15 +772,17 @@ void Lowering::return_null(Type returns, Value value, FunctionBuilder &b)
 
 /* the parameters are forwarded as they came, so that no object is copied; a
    variadic function's cannot be: its thunk is another copy of the function
-   ([impl.clang]) */
+   ([impl.clang]), or Microsoft's a jump */
 void Lowering::thunk_body(const ThunkBody &body)
 {
-    if (body.table_slot) {
-        table_thunk_body(body);
-        return;
-    }
     const VtableComponent &entry = body.entry;
     bool destructor = entry.kind != VtableComponent::Kind::Function;
+    if (body.table_slot || (body.microsoft && !destructor &&
+                            entry.function->parameters().variadic() &&
+                            !body.microsoft->thunk.adjusts_result())) {
+        jump_thunk_body(body);
+        return;
+    }
     MicrosoftThunk microsoft;
     if (body.microsoft)
         microsoft = body.microsoft->thunk;

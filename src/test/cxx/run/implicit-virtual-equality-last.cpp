@@ -35,6 +35,10 @@ int main()
     Entry *table = *reinterpret_cast<Entry **>(&d);
     if (table[0](&d) != 1 || table[1](&d) != 2 || table[3](&d) != 3)
         return 1;
+#ifdef _WIN32
+    /* (Microsoft's: the destructor is in the other base class's table) */
+    return table[4] != table[2]; /* (both deleted: Primary has no <=>) */
+#else
     /* (the complete object destructor: of an object made for it) */
     alignas(D) unsigned char room[sizeof(D)];
     D *made = reinterpret_cast<D *>(room);
@@ -48,4 +52,5 @@ int main()
 #endif
     reinterpret_cast<Destructor>(table[4])(made);
     return destroyed != 1;
+#endif
 }

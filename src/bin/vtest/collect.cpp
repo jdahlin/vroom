@@ -67,7 +67,7 @@ Case &case_add(Collected *c, const char *suite, const char *name,
         k.expect_path =
             text_format("%.*s.expect", static_cast<int>(stem), path);
         /* NAME.aarch64.expect: what an arm64 run prints where it differs from x86-64's (long double, NaN signs);
-           NAME.darwin.expect: a macOS run where it differs from both */
+           NAME.darwin.expect, NAME.windows.expect: a macOS or Windows run where it differs from both */
         for (const char *tag : {expect_arch, expect_os}) {
             if (!tag)
                 continue;

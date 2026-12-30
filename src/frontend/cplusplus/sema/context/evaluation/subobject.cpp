@@ -456,20 +456,20 @@ Divergence divergence(const Context &context, Type root, Designated a,
     }
 }
 
-void append_designator(const Context &context, DiagnosticText &out, Type root,
-                       Designated wanted, bool past_end, uint32_t through)
+bool designator_steps(const Context &context, Type root, Designated wanted,
+                      bool &past_end, uint32_t through,
+                      OwnedArray<DesignatorStep> &steps)
 {
     if (auto whole = context.layout(wanted.type);
         past_end && whole && wanted.offset >= whole->size)
         wanted.offset -= static_cast<uint32_t>(whole->size);
     Type type = root;
-    bool in_base = false;
     while (wanted.offset || !same_object_type(type, wanted.type)) {
         if (auto array = type.as_array()) {
             type = array->element();
             auto layout = context.layout(type);
             if (!layout || !layout->size)
-                return;
+                return false;
             auto size = static_cast<uint32_t>(layout->size);
             uint32_t index = wanted.offset / size;
             wanted.offset %= size;
@@ -478,34 +478,54 @@ void append_designator(const Context &context, DiagnosticText &out, Type root,
                 index++;
                 past_end = false;
             }
-            out.append("[");
-            out.append_integer(index, false);
-            out.append("]");
+            steps.append({.element = index});
             continue;
         }
         auto c = type.as_class();
         if (!c)
-            return;
+            return false;
         ClassPart part = part_with(context, *c, wanted, through);
         if (!part.type)
-            return;
+            return false;
         type = *part.type;
         wanted.offset -= part.offset;
         through = part.through;
+        if (part.member)
+            steps.append({.member = part.member});
+        else
+            steps.append({.base = type.as_class()});
+    }
+    return true;
+}
+
+void append_designator(const Context &context, DiagnosticText &out, Type root,
+                       Designated wanted, bool past_end, uint32_t through)
+{
+    OwnedArray<DesignatorStep> steps;
+    bool found =
+        designator_steps(context, root, wanted, past_end, through, steps);
+    bool in_base = false;
+    for (const DesignatorStep &step : steps) {
+        if (!step.member && !step.base) {
+            out.append("[");
+            out.append_integer(step.element, false);
+            out.append("]");
+            continue;
+        }
         /* (an unnamed member: an anonymous union's members are its class's) */
-        if (part.member && part.member->name() == Name(0))
+        if (step.member && step.member->name() == Name(0))
             continue;
         if (!in_base)
             out.append(".");
-        in_base = !part.member;
-        if (part.member) {
-            context.append_name(out, part.member->name());
+        in_base = !step.member;
+        if (step.member) {
+            context.append_name(out, step.member->name());
         } else {
-            context.append_name(out, type.as_class()->name());
+            context.append_name(out, step.base->name());
             out.append("::");
         }
     }
-    if (past_end)
+    if (found && past_end)
         out.append(" + 1");
 }
 

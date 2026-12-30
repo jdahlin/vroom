@@ -73,10 +73,38 @@ static bool is_known(const OwnedArray<Declaration> &out, uint32_t own,
     return false;
 }
 
+/* [class.member.lookup]/6: a virtual base class's function is hidden along
+   every path when a class derived from it, a base of `c` too, declares one
+   to the same type */
+static void drop_dominated(Class c, OwnedArray<Declaration> &out)
+{
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i < out.size(); i++) {
+        auto f = out[i].as_function();
+        bool hidden = false;
+        if (f) {
+            Class owner = *f->scope().owner()->as_class();
+            bool one_virtual =
+                c.virtual_base(owner) && c.find_base(owner).count == 1;
+            for (uint32_t j = 0; one_virtual && !hidden && j < out.size(); j++)
+                if (auto other = out[j].as_function(); other && j != i)
+                    hidden =
+                        other->declared_return_type() ==
+                            f->declared_return_type() &&
+                        other->scope().owner()->as_class()->derives_from(owner);
+        }
+        if (!hidden)
+            out[kept++] = out[i];
+    }
+    out.truncate(kept);
+}
+
 Checked UserConversionRules::visible(Class c, OwnedArray<Declaration> &out)
 {
     BaseConversions known;
     Checked found = visible(c, out, known);
+    if (found && c.has_virtual_bases())
+        drop_dominated(c, out);
     /* (a unit that does not define the class has it without any: it depends
        on the definition when there is one) */
     if (context.watch() && !out.empty())

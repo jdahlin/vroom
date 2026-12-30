@@ -130,6 +130,8 @@ void FriendRules::friend_class_template(
             context.declare_hidden_template(region, context.location(id), name,
                                             DeclarationKind::Class, parameters);
         declared.constrain(context, constraints);
+        if (auto key = class_key(syntax::class_key(*elaborated)))
+            declared.declare_key(context, *key);
         ClassRules(rules, place).note_displacement(id, declared);
         context.friend_templates.append(declared.index());
         context.befriend(befriending, declared);

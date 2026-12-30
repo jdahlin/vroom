@@ -54,6 +54,10 @@ bool ExpressionRules::is_library_identity(Context &context, Function f)
 {
     if (!f.specialization() || f.parameters().size() != 1)
         return false;
+    /* (one that returns an object, as libc++ 3.1's move of its emulated
+       rvalue reference: an ordinary function) */
+    if (!f.return_type().as_reference() && !f.return_type().as_pointer())
+        return false;
     const Context::LibraryNames &names = context.library_names();
     Name name = f.name();
     bool one = name == names.addressof_ || name == names.addressof2 ||
