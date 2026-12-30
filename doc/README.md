@@ -37,6 +37,7 @@ What is open is in the [GitHub issues](https://github.com/jdahlin/vroom/issues);
 - [PLAN-sema-recovery.md](PLAN-sema-recovery.md): Sema semantic recovery and poison propagation
 - [PLAN-spec-examples.md](PLAN-spec-examples.md): The standard's examples as a conformance suite
 - [PLAN-builtins.md](PLAN-builtins.md): Builtin coverage for C and C++
+- [PLAN-c-cxx-sharing.md](PLAN-c-cxx-sharing.md): One C front end's speed, one copy of the rest
 - [PLAN-cxx-prefix.md](PLAN-cxx-prefix.md): Sharing a header prefix between C++ files
 - [RESEARCH-header-sharing.md](RESEARCH-header-sharing.md): Sharing header work between C++ files: every attempt, and the next one
 - [PLAN-header-sharing.md](PLAN-header-sharing.md): Header sharing on sema (steps HS0-HS6)

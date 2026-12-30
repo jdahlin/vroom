@@ -14,7 +14,8 @@ AGENTS.md asks, and checked in:
                                  name this script (the parser's and
                                  analysis's own, after them, are written
                                  there by hand and kept)
-  intro/diagnostic-groups.h      every -W group with the groups it turns on
+  ../../include/frontend/
+  diagnostic-groups.h            every -W group with the groups it turns on
   lexer/keyword.h                every keyword spelling in TokenKinds.def with
                                  clang's token name and its KEY* flags
   lexer/identifier.h             XID_Start and XID_Continue as code point
@@ -71,7 +72,8 @@ OTHER_DIAGNOSTICS = {'warn_float_overflow', 'warn_float_underflow',
                      'ext_for_range'}
 # groups clang defines where a diagnostic uses them, not in DiagnosticGroups.td,
 # that the front end issues under
-OTHER_GROUPS = {'psabi'}
+OTHER_GROUPS = {'psabi', 'nonportable-private-apinotes-path',
+                'nonportable-private-system-apinotes-path'}
 
 
 def camel(name):
@@ -105,7 +107,7 @@ def diagnostics(td):
               '#include <array>',
               '#include <stdint.h>',
               '',
-              'namespace cplusplus',
+              'namespace frontend',
               '{',
               '',
               '/* a -W group, by name; the groups it turns on with it, transitively, are',
@@ -139,7 +141,7 @@ def diagnostics(td):
                *group_rows, '});', '',
                'inline constexpr auto diagnostic_group_members = std::to_array<uint16_t>({']
     glines += ['    ' + ' '.join('%d,' % m for m in members[i:i + 16]) for i in range(0, len(members), 16)]
-    glines += ['});', '', '} // namespace cplusplus']
+    glines += ['});', '', '} // namespace frontend']
     return messages, '\n'.join(glines) + '\n'
 
 
@@ -552,7 +554,7 @@ def main():
     messages, groups = diagnostics(td)
     files = {
         PUBLIC + 'diagnostic-messages.h': messages,
-        'intro/diagnostic-groups.h': groups,
+        '../../include/frontend/diagnostic-groups.h': groups,
         'lexer/keyword.h': keywords(td),
         'lexer/identifier.h': xid(),
         '../lex/character-name-table.h': names(),

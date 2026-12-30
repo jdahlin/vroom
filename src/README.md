@@ -92,7 +92,7 @@ The layout follows PostgreSQL's: generic code in the component directories, code
   (`cplusplus/` is C++, `c/` is C, `rust/` a first subset of Rust: `doc/PLAN-rust.md`).
   - `lex/`: SIMD lexer and token cache (`bin/lextest/` drives it).
   - `pp/`: preprocessor (pull model, clang-exact expansion), its generated
-    tables (`ppdata*.h` via `tools/gen-ppdata.sh`) and the
+    tables (`predef-data*.h` via `tools/gen-ppdata.sh`) and the
     include-directory cache.
   - `c/`: parser + sema (GNU C11, clang's layout and constant rules).  Objective-C would go
     next to it.

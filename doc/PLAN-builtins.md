@@ -410,7 +410,7 @@ spelling: `clz`, `clzl` and `clzll` are one, so are `fabs`, `fabsf` and
 
 - `__has_constexpr_builtin(NAME)` answers `vfold_claim` for every builtin vcc
   implements: the row's bit for the language, 0 when vcc implements the
-  builtin and has no row; clang's generated table (`ppdata*.h`,
+  builtin and has no row; clang's answers (`feature-answers.h`,
   `feature-checks.h`) answers only for names vcc does not implement
   (`frontend/pp/builtin.cpp`, `frontend/cplusplus/ext/clang/feature-checks.cpp`).
   A claim cannot drift from the fold by being a second table.

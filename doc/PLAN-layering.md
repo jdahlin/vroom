@@ -233,4 +233,4 @@ LY8 done 2026-12-25: 6 includes left, all `internal`: `driver` on 5 `ppdata-*.in
 `codegen` on the assembler's `operand.h`.
 
 2026-12-26: 1 line left.  The predefine tables the driver read out of `frontend/pp/` are its
-own headers now (`include/frontend/pp/predef-data*.h`); `frontend/pp/ppdata*.h` keeps the `__has_*` answers.
+own headers now (`include/frontend/pp/predef-data*.h`); `frontend/pp/feature-answers.h` has the `__has_*` answers.
