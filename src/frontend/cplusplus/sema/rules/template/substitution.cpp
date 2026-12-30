@@ -31,6 +31,7 @@ import :context;
 import :rules_template;
 import :rules_conversion;
 import :rules_basic;
+import :rules_class;
 import :rules_declaration;
 import :rules_initialization;
 import :rules_overload;
@@ -548,8 +549,30 @@ Analysed<Optional<Expression>> Substitution::named(Expression pattern)
                     TemplateRules(context).variable_named(*variable, at);
                 !defined)
                 return defined.failure();
+            /* (a T that is a reference here: as LocalClassRules::named has it) */
+            if (!context.within.unevaluated && from.as_variable() &&
+                from.as_variable()->type().is_dependent()) {
+                LocalClassRules local(context);
+                /* (a const one: LocalClassRules::definition) */
+                if (!variable->type().is_const())
+                    if (Checked checked = local.named(at, *variable); !checked)
+                        return checked.failure();
+                if (auto object = local.constant_reference(*variable))
+                    return object;
+            }
             return Optional<Expression>(
                 constant_named(name_like(context, at, pattern, *variable)));
+        }
+    /* (a function that a block of the pattern declares, whose type depended on
+       the arguments) */
+    if (auto bound = renamed(from); bound && pattern.is_type_dependent())
+        if (auto function = bound->as_function();
+            function && !function->object_class()) {
+            if (Checked defined = TemplateRules(context).use(*function, at);
+                !defined)
+                return defined.failure();
+            return Optional<Expression>(
+                Expression(new (context) FunctionName(at, *function)));
         }
     /* ([temp.inst]: ... of a generic lambda's body, whose call operator is
        instantiated apart from the body around it) */

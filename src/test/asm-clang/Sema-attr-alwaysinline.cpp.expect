@@ -1,6 +1,6 @@
 clang: reject
 vcc: reject
 verdict: other-lines
-error: GCC's attributes only before a declaration, a label, a loop, or an expression or null statement ([ext.gnu])
+error: vcc does not analyse this attribute of this declaration yet [ext:gnu_attributes]
 reference lines: 13
-our lines: 17
+our lines: 15

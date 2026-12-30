@@ -5,7 +5,7 @@
    __builtin_wcslen, __builtin_wmemcmp, __builtin_wmemchr, with arguments
    that are arrays of constant objects.  libc++'s char_traits is written
    with them. */
-typedef unsigned long size_t;
+typedef decltype(sizeof 0) size_t;
 
 constexpr size_t length(const char *s)
 {

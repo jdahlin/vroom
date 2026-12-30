@@ -55,7 +55,11 @@ sema-class-instantiation-declarations.cpp:32:7: error: function cannot return th
    34 | Array<int[2]> array;
       |               - in instantiation of template class 'Array<int[2]>' requested here
 sema-class-instantiation-declarations.cpp:34:15: note: in instantiation of template class 'Array<int[2]>' requested here
-sema-class-instantiation-declarations.cpp:36:12: error: field has incomplete type 'Own' [class.mem]
+sema-class-instantiation-declarations.cpp:36:12: error: field has incomplete type 'Own<int>' [class.mem]
    36 |     Own<T> m;
       |            ^
+   37 | };
+   38 | Own<int> own;
+      |          - in instantiation of template class 'Own<int>' requested here
+sema-class-instantiation-declarations.cpp:38:10: note: in instantiation of template class 'Own<int>' requested here
 9 errors generated.

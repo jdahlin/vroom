@@ -18,13 +18,19 @@ int call()
     return many();
 }
 #elif REFUSED == 2
-template <int *P> void f()
+struct Pair {
+    int x, y;
+};
+template <const int *P> void f()
 {
 }
-int a[4];
-void g()
+template <Pair Value> void g()
 {
-    f<&a[1]>();
+    f<&Value.y>();
+}
+void h()
+{
+    g<Pair{1, 2}>();
 }
 #elif REFUSED == 3
 void f(void (*)(int[]))

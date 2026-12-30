@@ -89,7 +89,9 @@ void LinkageRules::declared(Function function)
         internal = internal || is_internal(parameter.type);
     if (!unnamed && !internal)
         return;
-    if (!Declaration(function).has_c_language_linkage())
+    /* (one declared internal can be defined here alone as it is) */
+    if (!Declaration(function).has_c_language_linkage() &&
+        !Declaration(function).has_internal_linkage())
         Declaration(function).mark_without_linkage(context);
     if (unnamed)
         Declaration(function).mark_internal(context);
@@ -334,7 +336,9 @@ void LinkageRules::undefined(Declaration entity, Location at,
     const char *kind = "variable";
     if (function)
         kind = "function";
-    if (entity.has_internal_linkage() && !function)
+    /* (a function declared internal is one, whatever its type is of) */
+    if (entity.has_internal_linkage() &&
+        !(function && entity.is_without_linkage()))
         without_linkage = false;
     if (without_linkage)
         (void)context.ill_formed(

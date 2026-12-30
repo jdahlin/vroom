@@ -377,7 +377,8 @@ void Function::mark_deleted(Context &context, Optional<Name> message)
         auto &owner = context.get_record(*of);
         if (name().is_destructor())
             owner.nontrivial_destructor = is_virtual();
-        if (is_constructor() && parameters().empty() && !is_ineligible())
+        if (is_constructor() && parameters().empty() &&
+            !parameters().variadic() && !is_ineligible())
             owner.nontrivial_default_constructor = owner.member_initialized;
     }
     /* [dcl.fct.def.delete]/4: "A deleted function is implicitly an inline
@@ -460,8 +461,7 @@ void Function::mark_constructor_of(Context &context, Class of, bool eligible)
        class X, a non-explicit constructor having no parameters is
        implicitly declared as defaulted"; a declared one is not trivial
        (/3: "not user-provided"; mark_defaulted_in's is) */
-    ParameterList declared = parameters();
-    bool default_ = declared.required() == 0 && !declared.variadic();
+    bool default_ = parameters().required() == 0;
     mutable_record(context).constructor = true;
     auto &owner = context.get_record(of);
     owner.constructors++;

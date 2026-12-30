@@ -6,6 +6,7 @@
  *     gnu-typeof-specifier:
  *         typeof ( expression )
  *         typeof ( type-id )
+ *         typeof unary-expression
  *
  * Unlike decltype, an expression's value category does not add a
  * reference.
@@ -36,10 +37,6 @@ DeclarationRules::typeof_specifier(SyntaxElement written,
     auto e = ExpressionRules(context).expression(operand);
     if (!e)
         return e.failure();
-    if (!e->is_prvalue() && designated_bit_field(*e))
-        return context.ill_formed(operand, "ext:gnu_typeof",
-                                  "invalid application of 'typeof' to "
-                                  "bit-field");
     /* (one of a type only the instantiation says) */
     if (e->type() == context.dependent_type())
         return context.type_transformation(TypeTransformation::Typeof,

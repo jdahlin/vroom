@@ -1,4 +1,3 @@
-/*% xfail stage=compile bug=#2055 */
 /* Test C23 digit separators.  Valid usages.  */
 /* { dg-do run } */
 /* { dg-options "-std=c23 -pedantic-errors" } */

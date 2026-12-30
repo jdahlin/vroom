@@ -4,7 +4,7 @@ sema-namespace-names-ill-formed.cpp:7:17: error: a nested-name-specifier's first
 sema-namespace-names-ill-formed.cpp:8:15: error: expected a namespace-name ([namespace.alias])
     8 | namespace Z = Missing;
       |               ^
-sema-namespace-names-ill-formed.cpp:11:21: error: expected a namespace-name ([namespace.udir])
+sema-namespace-names-ill-formed.cpp:11:21: error: expected namespace name [namespace.udir]
    11 |     using namespace A;
       |                     ^
 sema-namespace-names-ill-formed.cpp:17:18: error: redefinition of 'c' [basic.def.odr]

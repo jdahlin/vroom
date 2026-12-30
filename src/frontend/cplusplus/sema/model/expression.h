@@ -912,6 +912,8 @@ class Expression : public Handle<ExpressionIndex>
     Declaration overload(uint32_t i) const;
     Optional<SpecializationIndex> overload_arguments() const;
     bool overload_address() const;
+    /* ... named as a member of an object, no pointer to one is made */
+    bool overloads_of_object() const;
     /* a DependentScopeName's nested-name-specifier's type, and the alias
        it is written by */
     Type scoped_qualifier() const;

@@ -246,17 +246,30 @@ void DeclarationRules::objective_c_interface(ClangObjectiveCInterface written)
     context.objective_c_classes.append(declared.index());
 }
 
+/* whether the characters of the string-literal are `name` */
+static bool names_language(const Context &context, SyntaxElement literal,
+                           std::string_view name)
+{
+    if (!literal.is_token())
+        return false;
+    StringUnits units = context.string_literal_units(literal);
+    if (units.count != name.size())
+        return false;
+    for (uint32_t i = 0; i < name.size(); i++)
+        if (context.code_unit(units, i) != static_cast<uint32_t>(name[i]))
+            return false;
+    return true;
+}
+
 /* [dcl.link]/3: "Every implementation shall provide for linkage to
    functions written in the C programming language, "C", and linkage to
    C++ functions, "C++"" (another language is clang's error) */
 void DeclarationRules::linkage_specification(LinkageSpecification written)
 {
     SyntaxElement language = written.string_literal();
-    OwnedBuffer spelled;
-    size_t n = context.spelling(language, spelled.get());
-    std::string_view text(spelled.data(), n);
-    bool c = text == "\"C\"";
-    bool cxx = text == "\"C++\"";
+    /* (whatever its prefix: [impl.clang]) */
+    bool c = names_language(context, language, "C");
+    bool cxx = names_language(context, language, "C++");
     if (!c && !cxx) {
         context.ill_formed(language, "dcl.link", "unknown linkage language");
         return;

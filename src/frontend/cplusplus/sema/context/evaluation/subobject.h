@@ -88,10 +88,22 @@ enum class Divergence : uint8_t { None, Bases, BaseAndMember, Access };
 Divergence divergence(const Context &context, Type root, Designated a,
                       Designated b);
 
-/* [impl.clang] the way from an object of type `root` to `wanted` of it, as a
-   template argument is printed: ".q.y", "[1]", ".S::a" of a base class S;
+/* a step from an object to a subobject of it: a member, a base class, or an
+   array's element */
+struct DesignatorStep {
+    Optional<DataMember> member;
+    Optional<Class> base;
+    uint32_t element = 0;
+};
+/* the way from an object of type `root` to `wanted` of it (false: none).
    `past_end`: to where `wanted` begins from the end of the object before it;
-   `through` as find_subobject's */
+   false when an array's last step says so.  `through` as find_subobject's */
+bool designator_steps(const Context &context, Type root, Designated wanted,
+                      bool &past_end, uint32_t through,
+                      OwnedArray<DesignatorStep> &steps);
+
+/* [impl.clang] designator_steps as a template argument is printed: ".q.y",
+   "[1]", ".S::a" of a base class S */
 void append_designator(const Context &context, DiagnosticText &out, Type root,
                        Designated wanted, bool past_end, uint32_t through);
 

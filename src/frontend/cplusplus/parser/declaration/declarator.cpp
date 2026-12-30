@@ -143,17 +143,33 @@ bool Parser::misplaced_requires_clause(const char *rule)
  * the last parameters-and-qualifiers: the noptr part ends with them, which
  * the ptr-declarator parse finds first; the trailing-return-type is then
  * added around it.  abstract-pack-declarator is P7's.
+ *
+ * [ext:gnu_attributes]: before the declarators of a list after the first (the
+ * first one's are decl-specifiers):
+ *
+ *     declarator:
+ *         gnu-attribute-specifier-seq declarator
  */
 NodeIndex Parser::declarator(DeclaratorForm form, DeclaratorFacts &facts)
 {
+    size_t outer_mark = begin_node();
+    TokenIndex outer_first = position;
+    const bool attributed =
+        form == DeclaratorForm::Concrete && at_gnu_attribute();
+    if (attributed) {
+        gnu_attributes_opt();
+        if (failed())
+            return 0;
+    }
     size_t mark = begin_node();
     TokenIndex first = position;
     ptr_declarator(form, facts);
     if (failed())
         return 0;
     if (!at(PreprocessingOpOrPunc::Arrow)) {
-        if (gnu_declarator_suffix_follows(facts)) /* [ext.gnu] */
-            return gnu_declarator_suffix(mark, first, facts);
+        /* [ext.gnu] */
+        if (attributed || gnu_declarator_suffix_follows(facts))
+            return gnu_declarator_suffix(outer_mark, outer_first, facts);
         return facts.node;
     }
     /* [dcl.fct]/2 (CWG1223): '->' after a declarator of specifiers without
@@ -187,8 +203,8 @@ NodeIndex Parser::declarator(DeclaratorForm form, DeclaratorFacts &facts)
     if (!facts.has_id)
         kind = SyntaxKind::AbstractDeclarator;
     facts.node = finish_node(kind, mark, first);
-    if (gnu_declarator_suffix_follows(facts)) /* [ext.gnu] */
-        return gnu_declarator_suffix(mark, first, facts);
+    if (attributed || gnu_declarator_suffix_follows(facts)) /* [ext.gnu] */
+        return gnu_declarator_suffix(outer_mark, outer_first, facts);
     return facts.node;
 }
 

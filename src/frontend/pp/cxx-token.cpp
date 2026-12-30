@@ -379,6 +379,10 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
     }
     switch (k->kind) {
     case lex::LexTokenLessEqual:
+        if (k->len == 3) { /* (## made <=>: paste_result_cxx) */
+            t->punct = CxxPunct::Spaceship;
+            return;
+        }
         if ((*end == '>' || pp::cxx_replayed(p)) &&
             (n = pp::cxx_touching(p, k)) && n->kind == lex::LexTokenGreater) {
             t->punct = CxxPunct::Spaceship;
@@ -387,6 +391,13 @@ void cxx_token_next(pp::Context *p, pp::CxxToken *t)
         return;
     case lex::LexTokenPeriod:
     case lex::LexTokenArrow:
+        /* (## made .* or ->*) */
+        if (k->s[k->len - 1] == '*') {
+            t->punct = CxxPunct::ArrowStar;
+            if (k->kind == lex::LexTokenPeriod)
+                t->punct = CxxPunct::PeriodStar;
+            return;
+        }
         if ((*end == '*' || pp::cxx_replayed(p)) &&
             (n = pp::cxx_touching(p, k)) && n->kind == lex::LexTokenStar) {
             if (k->kind == lex::LexTokenPeriod)

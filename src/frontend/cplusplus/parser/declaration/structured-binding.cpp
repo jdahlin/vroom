@@ -91,7 +91,7 @@ bool Parser::structured_binding_after_pointers()
 /*
  * ref-qualifier_opt [ identifier-list ]: the tokens are added to the
  * caller's node, the identifier-list is a node when it has more than one
- * identifier.  Structured bindings are C++17's (P0217R3); in an earlier
+ * identifier or an attribute-specifier-seq.  Structured bindings are C++17's (P0217R3); in an earlier
  * edition they are clang's extension, which the analysis warns of.
  */
 NodeIndex Parser::structured_binding_identifiers()
@@ -107,6 +107,7 @@ NodeIndex Parser::structured_binding_identifiers()
     size_t mark = begin_node();
     TokenIndex first = position;
     unsigned count = 0;
+    bool attributed = false;
     /* [basic.scope.pdecl]/10: "The point of declaration of a structured
        binding is immediately after the identifier-list of the structured
        binding declaration." */
@@ -119,10 +120,14 @@ NodeIndex Parser::structured_binding_identifiers()
         names.declare(tokens.identifier(position), NameKind::Other);
         add_token();
         count++;
+        /* [ext:clang_structured_binding_attributes] */
+        attributed = attribute_specifier_seq() || attributed;
+        if (failed())
+            return 0;
         if (!accept(PreprocessingOpOrPunc::Comma))
             break;
     }
-    if (count > 1)
+    if (count > 1 || attributed)
         finish_node(SyntaxKind::IdentifierList, mark, first);
     if (!accept(PreprocessingOpOrPunc::RightBracket))
         return expected("']' to end the identifier-list", "dcl.struct.bind");

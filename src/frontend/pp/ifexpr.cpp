@@ -263,8 +263,18 @@ static pp::IfValue character_constant_parse(pp::Context *p, const pp::Ptok *t)
     else if (narrow && cnt > 1)
         v = static_cast<uint64_t>(
             static_cast<int64_t>(static_cast<int32_t>(v)));
+    /* [cpp.cond]/12: of its type's signedness: char16_t, char32_t and
+       char8_t are unsigned; C++'s u8 literal without char8_t is a char */
+    bool utf8 = t->kind == lex::LexTokenUtf8Character;
+    if (utf8 && p->options->cxx && !pp::char8_type(p->options)) {
+        if (!p->options->unsigned_char)
+            v = static_cast<uint64_t>(
+                static_cast<int64_t>(static_cast<int8_t>(v)));
+    } else {
+        r.u = utf8 || t->kind == lex::LexTokenUtf16Character ||
+              t->kind == lex::LexTokenUtf32Character;
+    }
     r.v = v;
-    r.u = false;
     return r;
 }
 
@@ -337,6 +347,16 @@ static void if_token_advance(pp::IfEvaluation *e)
 {
     e->previous_location = e->lookahead.loc;
     pp::token_expanded_next(e->p, &e->lookahead);
+    /* [lex.ccon]/1: u8'c', two tokens of the lexer (cxx_token_next) */
+    pp::Ptok *t = &e->lookahead;
+    if (t->kind == lex::LexTokenIdentifier && t->len == 2 && t->s[0] == 'u' &&
+        t->s[1] == '8' && t->s[2] == '\'' && e->p->options->cxx >= 17 &&
+        e->p->options->cxx < 98) {
+        pp::Ptok literal{};
+        pp::token_expanded_next(e->p, &literal);
+        t->kind = lex::LexTokenUtf8Character;
+        t->len += literal.len;
+    }
     if (e->p->options->cxx && !e->p->options->no_operator_names &&
         e->lookahead.kind == lex::LexTokenIdentifier)
         pp::alternative_token_replace(&e->lookahead);

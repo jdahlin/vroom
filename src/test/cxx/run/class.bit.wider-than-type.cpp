@@ -1,7 +1,9 @@
 /* cxx-run-flags: -std=c++20 */
+/* cxx-run-requires: os!=windows */
 /* [class.bit]/1: a bit-field wider than its type: "the extra bits are
    padding bits" ([abi:class-types] 2.4: laid out as one of the largest
-   integer type it holds), read, stored, copied, passed and folded */
+   integer type it holds), read, stored, copied, passed and folded (an
+   error for Windows, as with clang) */
 extern "C" int printf(const char *, ...);
 extern "C" void *memset(void *, int, __SIZE_TYPE__);
 struct A { int n : 1024; };

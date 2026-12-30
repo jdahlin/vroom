@@ -119,7 +119,10 @@ class MicrosoftMangler
     void value_argument(Type of, ConstantValue held,
                         const TemplateParameter &parameter, bool in_function);
     void address(ConstantAddress address, Type of);
-    void member_address(MemberPointerType of, Declaration member);
+    /* `in_object`: in an object of class type */
+    bool is_whole_object(ConstantAddress address, Type of) const;
+    void subobject_address(ConstantAddress address, Type of, bool in_object);
+    void member_address(MemberPointerType of, uint64_t held);
     void null_member_pointer(MemberPointerType of, bool in_function);
     /* the value of an object of class type or of a subobject of one */
     void object_value(Type of, Specialization values, uint32_t first,
@@ -135,11 +138,12 @@ class MicrosoftMangler
     void function_signature(Function function);
     /* (`returns`: what it returns is written as that function's) */
     void function_type(FunctionType function, bool member = false,
-                       Optional<Function> returns = none_value);
+                       Optional<Type> declared = none_value);
     void this_qualifiers(FunctionQualifiers of);
     void convention(CallingConvention of);
     void return_type(Function function);
-    void placeholder_return(Type written, Qualified qualified);
+    void placeholder_return(Type written, Type deduced, Qualified qualified);
+    bool function_placeholder_return(Type written, Type deduced);
     void parameter(Type of, ParameterAdjustment adjustment);
     void pass_object_size(uint8_t object_size);
     /* [msvc.object] */
@@ -150,6 +154,7 @@ class MicrosoftMangler
     void fundamental_type(FundamentalType of);
     void array_type(ArrayType array);
     void vector_type(VectorType vector);
+    void address_space_type(Type pointee);
     void class_type(Declaration named);
     void qualifiers(CvQualifiers cv, bool member);
     void pointer_letter(CvQualifiers cv);

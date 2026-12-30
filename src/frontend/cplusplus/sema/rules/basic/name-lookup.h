@@ -153,6 +153,7 @@ class NameLookup
        `region` itself that this lookup considers, a class or enumeration
        another name hides there too */
     Optional<Declaration> considered(Scope region, Name name) const;
+    bool declared_inline(Scope region, Name name) const;
 
   private:
     void tell_brought(const LookupResult &found, Name name) const;

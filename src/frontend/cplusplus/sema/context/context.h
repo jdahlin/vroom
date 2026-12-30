@@ -275,6 +275,8 @@ class Context : public Diagnostics
        T({...}) or that of a new-expression, does not say: a symbol has it as
        it is written ([abi:expressions]) */
     void written_as_list(Expression made, Expression list);
+    /* `set`, an overload set, is object.f */
+    void names_object(Expression set);
     Optional<Expression> written_list(Expression made) const;
     unordered_map<ExpressionIndex, ExpressionIndex> written_lists;
     /* [expr.type.conv], [expr.cast]: `made` is what the cast `written` makes of
@@ -1349,8 +1351,9 @@ class Context : public Diagnostics
     unordered_map<uint32_t, DefaultUses> uses_of_default;
     /* `value` is the default whose uses were recorded from the `first`th on */
     void uses_of(Expression value, uint32_t first);
-    /* [basic.scope.block]: the functions of a dependent type that blocks of
-       templates declare, which each specialization declares again */
+    /* [basic.scope.block]: the functions and variables of a dependent type
+       that blocks of templates declare, which each specialization declares
+       again */
     OwnedArray<DeclarationIndex> block_functions;
     /* ... one defaulted in its class, at `at`, that was declared before it;
        `implicit`: the operator== of a defaulted operator<=> there */
@@ -2062,8 +2065,11 @@ class Context : public Diagnostics
        body, which a lambda may name without capturing it, and the variable
        an instantiation's body has for it; the first of a function counts */
     void record_local_instance(Variable pattern, Variable instance);
-    Optional<Variable> local_instance(Variable pattern,
-                                      Function function) const;
+    /* ... the function that `body`'s block declares for the pattern's */
+    void record_local_instance(Function pattern, Function instance,
+                               Function body);
+    Optional<Declaration> local_instance(Declaration pattern,
+                                         Function function) const;
     /* [class.local], [dcl.enum]: the classes and enumerations declared in
        the blocks of `function`, in order */
     BlockEntities<BlockType>::Walk
@@ -2554,8 +2560,9 @@ class Context : public Diagnostics
     };
     unordered_map<uint32_t, KeptDeclaration> kept_declarations;
     /* [class.access]/4: a dependent name `type` that a member alias
-       template's type has, whose access is that of the class of `alias`, the
-       alias template, in whatever context it is substituted */
+       template's type has, or the decltype that is a member typedef-name's:
+       the access of what it names is that of the class of `alias`, in
+       whatever context it is substituted */
     void named_in_alias(Type type, Declaration alias)
     {
         alias_namings.insert_or_assign(type.stored(), alias.index());

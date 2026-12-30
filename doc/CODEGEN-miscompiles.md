@@ -57,7 +57,7 @@ Template:
 | Every record that can leave a block ends it, in the record's own description, so that no pass has to know which text jumps | 2026-12-24 (store in front of an asm goto) | open: the arm64 lowering marks the place with a label |
 | Which bytes of a value an instruction reads is one question, answered from the reader's own type, for every rule that leaves bytes unmade | 2026-12-25 (upper half of a splat) | open |
 | Each reason a pass has to refuse has a fixture that was seen to change without it | 2026-12-25 (byte and int latches) | open |
-| What is alive is one list; each way out (return, exception, a suspended coroutine's destruction) says what it skips, and recording an entry never depends on which ways out exist | 2026-12-25 (coroutine destroyed inside) | open |
+| What is alive is one list; each way out (return, exception, a suspended coroutine's destruction) says what it skips, and recording an entry never depends on which ways out exist | 2026-12-25 (coroutine destroyed inside), 2026-12-30 (jump out of arguments) | open |
 | A register move is asked for with the value it moves, so that its width is the value's | 2026-12-27 (result of an invoke) | allocator moves and invoke results; the lowerings' own `x64_mov` open |
 | Each instruction form names the class and width of its operands, and one matcher asks for them | 2026-12-26 (registers by their number) | EVEX has it; the other x86-64 families check by hand |
 | Whether a value is its bytes or the address of them is part of its type, not something each reader has to ask | 2026-12-26 (tied asm input) | open |
@@ -70,6 +70,27 @@ Template:
 | An instruction with an operand only one of its encodings can hold names that encoding | 2026-12-29 (scalar compare) | open: `vexforms.h` is a list, and a missing row is silent |
 
 ## Entries
+
+### 2026-12-30 A jump out of a call's arguments leaves those already made undestroyed
+- **Symptom**: `take(Loud('a'), ({ if (done) goto out; 3; }))` never destroys `a` when it jumps.  Every level: with Microsoft's ABI
+  for every class, elsewhere for `trivial_abi` ones.  clang for Windows does the same.
+- **Reduced**: `test/cxx/run/stmt.jump-out-of-arguments.cpp`; found by `sema-range-for-temporaries` run for Windows.
+- **Root cause**: a parameter object the callee destroys was recorded as one that only an exception undoes, since the caller has
+  nothing to do once the call is made.  A `goto`, `return`, `break` or `continue` before the call leaves it as an exception does.
+- **Why nothing caught it**: the tests of such jumps use classes that the caller destroys, and did not run for Windows.
+- **Fix and test**: the jumps out of the arguments destroy them when the call takes them over (`Lowering::hand_over`).  The test
+  fails without it on Linux and on Windows.
+- **Class**: as 2026-12-25's (coroutine destroyed inside).
+- **Structure**: that entry's: each way out says what it skips.
+
+### 2026-12-30 C++, Windows: a bit-field that begins beyond bit 255 of its unit is at the wrong place
+- **Symptom**: in `struct { unsigned _BitInt(1000) a : 700, b : 9; }` writing `b` changed `a`.  Every level, Microsoft's layout alone.
+- **Reduced**: that class; `test/cxx/run/bit-int-wide-bit-field.cpp`, run for Windows.
+- **Root cause**: the model holds where a bit-field begins in its unit in 8 bits, and the layout cut 700 to them.
+- **Why nothing caught it**: the test ran for the Itanium ABI alone, whose layout names a field by a nearer unit.
+- **Fix and test**: a field of a unit wider than 128 bits is named by the word it begins in.  The test fails without it.
+- **Class**: a value narrowed without a check.
+- **Structure**: a conversion to a field's width that is an internal error when it loses bits.
 
 ### 2026-12-30 A base made from a prvalue is not moved
 - **Symptom**: `struct D : B { D() : B(make()) {} }` had the prvalue made in the base itself; B's move constructor did not
@@ -2977,6 +2998,17 @@ Template:
 - **Class**: an order that the ABI fixes, taken from the order of the implementation.
 - **Structure**: clang's tests of virtual tables compared by the entries of the table, as `cxx-mangle` does symbols.
 
+### 2026-12-29 `dynamic_cast` to a reference to a const base class gives one that is not const
+- **Symptom**: `dynamic_cast<const Base &>(derived).f()` called `f()` and not `f() const`.  Every level and target.
+- **Reduced**: `test/cxx/run/dynamic-cast-qualified-reference.cpp`; found by GCC's `cpp0x/dyncast1.C`, whose static
+  assertions failed.
+- **Root cause**: a cast to an lvalue reference to the same class or a base was made by binding a reference, whose result has
+  the operand's cv-qualifiers.  The casts to an rvalue reference made the type written.
+- **Why nothing caught it**: the tests of `dynamic_cast` looked at the address, and GCC's file was among those refused.
+- **Fix and test**: both kinds of reference are made as `static_cast`'s.  The test returns 1 without it.
+- **Class**: an expression whose type is that of what it was made of, not the one written.
+- **Structure**: every cast's result type is checked against the type written, once, where casts are made.
+
 ### 2026-12-29 A scalar compare's predicate loses its high bits in an AVX function
 - **Symptom**: `_mm_cmp_sd` and `_mm_cmp_ss` with a predicate from 8 to 31 (`_CMP_GE_OS`, `_CMP_EQ_UQ`, ...) gave the answer of
   the predicate's low three bits.  Every level, C and C++.  Without AVX such a predicate was accepted, for the packed compares too.
@@ -2998,5 +3030,17 @@ Template:
 - **Root cause**: the rule "LLVM widens the lanes of a small vector" was taken from integers, and applied to every lane type.
 - **Why nothing caught it**: the `abi` suite builds both halves with vcc, and its reference runs had no such vector.
 - **Fix and test**: halves are returned as one lane's bits.  The test fails without it.
+- **Class**: a calling convention checked only against itself.
+- **Structure**: one table of the conventions for both front ends (C has its own beside `PassingRules`).
+
+### 2026-12-30 C puts a small vector on Apple's arm64 stack in a whole word
+- **Symptom**: a C function for arm64 macOS with a vector of at most 4 bytes on the stack (of `_Bool` too) had it, and what
+  follows it, where clang does not: 8 bytes each, clang's 4.  Every level; two files of vcc's agreed with each other.
+- **Reduced**: `test/asm-shape/a64-apple-small-vector-passing-c.c`; found by comparing with clang while C++, which refused those of
+  fewer than 4 bytes, got the rule (issue 2242).
+- **Root cause**: such a vector is classified as a record's bytes, and a record takes whole words on Apple's stack; clang passes
+  the vector as an `i32`, which takes 4 bytes there.
+- **Why nothing caught it**: as for the entry above; and AAPCS64, which Linux runs, gives every argument a whole word.
+- **Fix and test**: `WalkArgument::is_stacked_as_word`.  The test fails without it.
 - **Class**: a calling convention checked only against itself.
 - **Structure**: one table of the conventions for both front ends (C has its own beside `PassingRules`).
