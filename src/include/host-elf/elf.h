@@ -10,9 +10,13 @@
 #define EI_NIDENT 16
 #define EI_CLASS 4
 #define EI_DATA 5
+#define EI_OSABI 7
+#define ELFOSABI_NONE 0
 #define ELFMAG "\177ELF"
 #define SELFMAG 4
 #define ET_EXEC 2
+
+typedef uint64_t Elf64_Xword;
 
 typedef struct {
     unsigned char e_ident[EI_NIDENT];
