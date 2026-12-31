@@ -217,24 +217,27 @@ uint32_t builtin_bit_count_generic(Context *c, BuiltinId id, uint32_t loc)
         maxargs = 1;
     builtin_arguments_parse(c, &args);
     if (args.empty() || args.size() > maxargs) {
-        unsigned int want = !args.empty() ? maxargs : 1;
-        builtin_arity_check(c, loc, want, &args);
+        const bool many = !args.empty();
+        builtin_arity_check(c, loc, many ? maxargs : 1, &args,
+                            many && maxargs == 2 ? "at most " : "");
         return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
     }
     x = conversion_decay(c, args[0]);
     AstQualifiedType xt = ast_type_unqualified(node_at(c, x)->ty);
     if (!type_is_integer(c, xt) || type_is_signed(c, xt)) {
         report_error(c, node_at(c, x)->loc,
-                     "1st argument must be a scalar unsigned integer type");
+                     "%s argument must be a scalar unsigned integer type (was "
+                     "'%s')",
+                     "1st", tyname(c, node_at(c, x)->ty));
         return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
     }
     if (args.size() == 2) {
         uint32_t y = conversion_decay(c, args[1]);
         AstQualifiedType ft = node_promoted_type(c, y);
         if (type_kind(c, ft) != AstTypeKind::Int || type_at(c, ft)->n) {
-            report_error(
-                c, node_at(c, y)->loc,
-                "2nd argument must have type int after integer promotion");
+            report_error(c, node_at(c, y)->loc,
+                         "2nd argument must be a scalar 'int' type (was '%s')",
+                         tyname(c, node_at(c, y)->ty));
             return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
         }
         fb = conversion_apply(c, y, type_basic(AstTypeKind::Int));
@@ -334,12 +337,15 @@ uint32_t builtin_rotate_build(Context *c, const Builtin *b, uint32_t loc)
                      ct = node_at(c, args[1])->ty;
     if (!type_is_integer(c, t) || type_is_signed(c, t)) {
         report_error(c, node_at(c, args[0])->loc,
-                     "rotation operand must have unsigned integer type");
+                     "%s argument must be a scalar unsigned integer type (was "
+                     "'%s')",
+                     "1st", tyname(c, node_at(c, args[0])->ty));
         return node_error_new(c, loc);
     }
     if (!type_is_integer(c, ct)) {
         report_error(c, node_at(c, args[1])->loc,
-                     "rotation count must have integer type");
+                     "2nd argument must be a scalar integer type (was '%s')",
+                     tyname(c, ct));
         return node_error_new(c, loc);
     }
     unsigned bits =

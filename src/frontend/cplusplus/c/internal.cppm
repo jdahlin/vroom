@@ -54,6 +54,7 @@ extern "C++" {
 #include "common/format.h"
 #include "common/bigint.h"
 #include "frontend/atomic-builtins.h"
+#include "frontend/builtin-arguments.h"
 #include "frontend/builtin-fold.h"
 #include "frontend/cplusplus/c/os-log.h"
 #include "common/fail.h"
@@ -593,8 +594,9 @@ uint32_t builtin_bit_count_lower(Context *c, BuiltinId id, uint32_t x,
 bool builtin_object_size_pointer_bound(Context *c, uint32_t n, ObjectBound *b,
                                        unsigned depth, unsigned mode);
 uint32_t builtin_os_log_build(Context *c, BuiltinId id, uint32_t loc);
+/* (`bound`: "at least " or "at most ", of a builtin that takes a range) */
 void builtin_arity_check(Context *c, uint32_t loc, unsigned want,
-                         const IdList *args);
+                         const IdList *args, const char *bound = "");
 AstQualifiedType builtin_signature_type(Context *c, char ch);
 AstQualifiedType builtin_signature_next(Context *c, const char **s);
 uint32_t builtin_stencil_row(const Builtin *b);

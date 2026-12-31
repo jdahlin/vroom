@@ -579,8 +579,14 @@ uint32_t vector_reduce(Context *c, int op, uint32_t arg, uint32_t loc)
 {
     arg = node_rvalue(c, arg);
     AstQualifiedType vt = ast_type_unqualified(node_at(c, arg)->ty);
-    if (!type_is_vector(c, vt) || !type_is_integer(c, type_at(c, vt)->base))
+    if (!type_is_vector(c, vt) || !type_is_integer(c, type_at(c, vt)->base)) {
+        if (!node_is_error(c, arg))
+            report_error(c, node_range(c, arg).b,
+                         "1st argument must be a vector of integer types (was "
+                         "'%s')",
+                         tyname(c, vt));
         return node_error_new(c, loc);
+    }
     AstQualifiedType et = type_at(c, vt)->base;
     uint32_t n = type_at(c, vt)->n;
     uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, vt, loc);

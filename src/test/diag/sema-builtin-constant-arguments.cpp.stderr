@@ -1,0 +1,35 @@
+sema-builtin-constant-arguments.cpp:5:2: error: argument value 2 is outside the valid range [0, 1] [expr.call]
+    5 |         __builtin_prefetch(p, 2);
+      |         ^
+sema-builtin-constant-arguments.cpp:6:2: error: argument value 4 is outside the valid range [0, 3] [expr.call]
+    6 |         __builtin_prefetch(p, 1, 4);
+      |         ^
+sema-builtin-constant-arguments.cpp:7:2: error: argument to '__builtin_prefetch' must be a constant integer [expr.const]
+    7 |         __builtin_prefetch(p, i);
+      |         ^
+sema-builtin-constant-arguments.cpp:8:30: error: too many arguments to function call, expected at most 3, have 4 [expr.call]
+    8 |         __builtin_prefetch(p, 1, 2, 3);
+      |                                     ^
+sema-builtin-constant-arguments.cpp:9:8: error: argument value 4294967295 is outside the valid range [0, 65535] [expr.call]
+    9 |         (void)__builtin_frame_address(-1);
+      |               ^
+sema-builtin-constant-arguments.cpp:10:8: error: requested alignment is not a power of 2 [expr.call]
+   10 |         (void)__builtin_alloca_with_align(10, 3);
+      |               ^
+sema-builtin-constant-arguments.cpp:11:8: error: requested alignment must be 8 or greater [expr.call]
+   11 |         (void)__builtin_alloca_with_align(10, 4);
+      |               ^
+sema-builtin-constant-arguments.cpp:12:8: error: probability argument to __builtin_expect_with_probability is outside the range [0.0, 1.0] [expr.call]
+   12 |         (void)__builtin_expect_with_probability(i, 1, 2.0);
+      |               ^
+sema-builtin-constant-arguments.cpp:13:8: error: probability argument to __builtin_expect_with_probability must be constant floating-point expression [expr.const]
+   13 |         (void)__builtin_expect_with_probability(i, 1, d);
+      |               ^
+sema-builtin-constant-arguments.cpp:15:34: error: argument value 2 is outside the valid range [0, 1] [expr.call]
+   15 | template<int N> void g(int *p) { __builtin_prefetch(p, N); }
+      |                                  ^
+   16 | template void g<1>(int *);
+   17 | template void g<2>(int *);
+      |               - in instantiation of function template specialization 'g' requested here
+sema-builtin-constant-arguments.cpp:17:15: note: in instantiation of function template specialization 'g' requested here
+10 errors generated.

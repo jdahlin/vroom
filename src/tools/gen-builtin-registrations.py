@@ -764,6 +764,8 @@ def sema_row(row, id_, custom, library):
             return None
         returns, types, count, variadic = signature
         most = 255 if variadic else count
+        if row['spelling'] == '__builtin_prefetch':
+            most = 3  # (its two optional constants)
         fields = [f'.returns = {returns}']
         if types:
             fields.append('.parameters = {{' + ', '.join(types) + '}}')

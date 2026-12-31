@@ -324,7 +324,8 @@ uint32_t builtin_atomic_apply(Context *c, const Builtin *b,
     if (static_cast<int>(args.size()) != want) {
         int written = 0, result = 0;
         builtin_atomic_shape(b, &written, &result);
-        builtin_arity_check(c, loc, static_cast<unsigned>(written), &args);
+        builtin_arity_check(c, loc, static_cast<unsigned>(written), &args,
+                            b->sig[0] == 's' ? "at least " : "");
         return node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc);
     }
     pt = node_at(c, args[0])->ty;

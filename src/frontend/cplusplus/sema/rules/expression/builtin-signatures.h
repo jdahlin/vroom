@@ -38,9 +38,6 @@ class BuiltinSignatures
     Analysed<Type> integer(uint32_t i, bool is_unsigned);
     /* ... which an object of class type converts to ([conv]/5) */
     Analysed<Type> converted_integer(uint32_t i, bool is_unsigned);
-    Analysed<Type> floating(uint32_t i);
-    /* the value of argument `i`, which shall be a constant expression */
-    Analysed<uint64_t> constant(uint32_t i);
 
     Analysed<Type> overflow();
     Analysed<Type> bit_count();

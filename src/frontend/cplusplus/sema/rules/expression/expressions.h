@@ -138,6 +138,9 @@ Checked exceptions_available(Context &context, Location at,
 class ExpressionRules
 {
   public:
+    /* what a builtin asks of the arguments that shall be constants, of a call
+       that instantiation made */
+    Checked constant_operands(Location place, Expression call);
     /* a call of `f` is its argument (library-identity.cpp) */
     static bool is_library_identity(Context &context, Function f);
     static Failed library_identity_addressed(Context &context, Location at);
@@ -1206,6 +1209,9 @@ class ExpressionRules
     /* ... unless value-dependent, at most `most` */
     Checked constant_argument(const BuiltinDescriptor &builtin, Location place,
                               Expression argument, uint64_t most);
+    /* (`written`: not converted yet, as an alignment is looked at) */
+    Checked constant_operand(const BuiltinDescriptor &builtin, Location place,
+                             uint32_t at, Expression argument, bool written);
     /* (`others`: argument-dependent lookup finds templates beside `found`) */
     bool misfits_at_instantiation(Template t,
                                   const ScratchFrame<SyntaxElement> &items,

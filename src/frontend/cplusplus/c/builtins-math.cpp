@@ -153,6 +153,16 @@ uint32_t builtin_math_call_build(Context *c, const Builtin *b, uint32_t loc,
                          tyname(c, node_at(c, args[5])->ty));
             return node_error_new(c, loc);
         }
+        for (uint32_t i = 0; i < 5; i++) {
+            c->cv_fn = 0;
+            c->cv_arg = i;
+            c->cv_callee = loc;
+            args[i] = conversion_apply_as(c, conversion_decay(c, args[i]),
+                                          type_basic(AstTypeKind::Int),
+                                          ConversionContext::Argument, loc);
+            if (node_is_error(c, args[i]))
+                return node_error_new(c, loc);
+        }
         return fpclassify_build(c, args.data(), loc);
     }
     default:

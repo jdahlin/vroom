@@ -22,7 +22,7 @@ namespace cc
 
 /* "too few/many arguments", as clang: the caret after the arguments, the callee's name underlined */
 void builtin_arity_check(Context *c, uint32_t loc, unsigned want,
-                         const IdList *args)
+                         const IdList *args, const char *bound)
 {
     diag::Span r = {.b = loc, .e = pp::token_end_find(c->p, loc)};
     unsigned have = args->size();
@@ -36,8 +36,8 @@ void builtin_arity_check(Context *c, uint32_t loc, unsigned want,
         return;
 
     report(c, "error", c->previous.loc, common::vspan(&r, 1), {},
-           "too %s arguments to function call, expected %u, have %u",
-           have < want ? "few" : "many", want, have);
+           "too %s arguments to function call, expected %s%u, have %u",
+           have < want ? "few" : "many", bound, want, have);
 }
 
 /* The table's hand-written rows; builtin_table_make puts the generated

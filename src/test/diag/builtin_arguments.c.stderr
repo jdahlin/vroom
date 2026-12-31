@@ -1,0 +1,60 @@
+builtin_arguments.c:11:8: error: argument value 4 is outside the valid range [0, 3]
+   11 |         (void)__builtin_object_size(p, 4);
+      |               ^                        ~
+builtin_arguments.c:12:8: error: argument to '__builtin_object_size' must be a constant integer
+   12 |         (void)__builtin_object_size(p, i);
+      |               ^                        ~
+builtin_arguments.c:13:8: error: argument value 65536 is outside the valid range [0, 65535]
+   13 |         (void)__builtin_frame_address(65536);
+      |               ^                       ~~~~~
+builtin_arguments.c:14:8: error: argument value 1024 is outside the valid range [0, 1023]
+   14 |         (void)__builtin_isfpclass(f, 1024);
+      |               ^
+builtin_arguments.c:15:2: error: argument value 2 is outside the valid range [0, 1]
+   15 |         __builtin_prefetch(p, 2);
+      |         ^                     ~
+builtin_arguments.c:16:2: error: argument value 4 is outside the valid range [0, 3]
+   16 |         __builtin_prefetch(p, 1, 4);
+      |         ^                        ~
+builtin_arguments.c:17:2: error: argument to '__builtin_prefetch' must be a constant integer
+   17 |         __builtin_prefetch(p, i);
+      |         ^                     ~
+builtin_arguments.c:18:31: error: too many arguments to function call, expected at most 3, have 4
+   18 |         __builtin_prefetch(p, 1, 2, 3);
+      |         ~~~~~~~~~~~~~~~~~~           ^
+builtin_arguments.c:19:8: error: requested alignment is not a power of 2
+   19 |         (void)__builtin_assume_aligned(p, 3);
+      |               ^                           ~
+builtin_arguments.c:20:8: error: requested alignment is not a power of 2
+   20 |         (void)__builtin_assume_aligned(p, (__int128)1 << 65 | 8);
+      |               ^                           ~~~~~~~~~~~~~~~~~~~~~
+builtin_arguments.c:21:48: error: probability argument to __builtin_expect_with_probability is outside the range [0.0, 1.0]
+   21 |         (void)__builtin_expect_with_probability(i, 1, 2.0);
+      |                                                       ^~~
+builtin_arguments.c:22:48: error: probability argument to __builtin_expect_with_probability must be constant floating-point expression
+   22 |         (void)__builtin_expect_with_probability(i, 1, d);
+      |                                                       ^
+builtin_arguments.c:27:24: error: floating point classification requires argument of floating point type (passed in 'int')
+   27 |         (void)__builtin_isnan(i);
+      |                               ^
+builtin_arguments.c:28:28: error: too many arguments to function call, expected 1, have 2
+   28 |         (void)__builtin_isnan(f, f);
+      |               ~~~~~~~~~~~~~~~     ^
+builtin_arguments.c:29:26: error: floating point classification requires argument of floating point type (passed in 'int *')
+   29 |         (void)__builtin_signbit(p);
+      |                                 ^
+builtin_arguments.c:30:28: error: ordered compare requires two args of floating point type ('unsigned int' and 'unsigned int')
+   30 |         (void)__builtin_isgreater(i, u);
+      |                                   ^~~~
+builtin_arguments.c:31:28: error: ordered compare requires two args of floating point type ('float' and 'int *')
+   31 |         (void)__builtin_isgreater(f, p);
+      |                                   ^~~~
+builtin_arguments.c:32:26: error: too few arguments to function call, expected 2, have 1
+   32 |         (void)__builtin_isless(f);
+      |               ~~~~~~~~~~~~~~~~  ^
+builtin_arguments.c:33:38: error: incompatible pointer to integer conversion passing 'int *' to parameter of type 'int'; dereference with * [-Wint-conversion]
+   33 |         (void)__builtin_fpclassify(0, 1, 2, p, 4, f);
+      |                                             ^
+      |                                             *
+fatal error: too many errors emitted, stopping now [-ferror-limit=]
+20 errors generated.

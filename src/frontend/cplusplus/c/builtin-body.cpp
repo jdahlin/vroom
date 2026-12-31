@@ -340,8 +340,9 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
                 type_kind(c, node_at(c, a)->ty) == AstTypeKind::Enum) {
                 report_error(
                     c, node_at(c, a)->loc,
-                    "%s argument must be a scalar unsigned integer type",
-                    body_ordinal(i));
+                    "%s argument must be a scalar unsigned integer type (was "
+                    "'%s')",
+                    body_ordinal(i), tyname(c, node_at(c, a)->ty));
                 return node_error_new(c, loc);
             }
             break;

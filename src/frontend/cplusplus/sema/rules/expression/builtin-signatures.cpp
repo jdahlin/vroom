@@ -85,33 +85,6 @@ Analysed<Type> BuiltinSignatures::converted_integer(uint32_t i,
     return type;
 }
 
-Analysed<Type> BuiltinSignatures::floating(uint32_t i)
-{
-    Type type = passed(i);
-    if (!type.is_floating_point())
-        return wrong(i, "of floating-point type");
-    return type;
-}
-
-Analysed<uint64_t> BuiltinSignatures::constant(uint32_t i)
-{
-    ConstantExpressionRules rules(context);
-    Expression value = arguments[i];
-    if (!value.is_prvalue())
-        value = new (context) LvalueToRvalue{value};
-    auto folded =
-        rules.evaluate(value, ConstantExpressionRules::Report::Refusals);
-    if (!folded)
-        return folded.failure();
-    if (!*folded)
-        return wrong(i, "a constant integer");
-    common::Int128 number =
-        context.integer_of(**folded, value.type().representation());
-    if (number > UINT64_MAX || number < INT64_MIN)
-        return wrong(i, "an integer of at most 64 bits");
-    return static_cast<uint64_t>(number);
-}
-
 /* GCC's "Integer Overflow Builtins": the operands two integers of any
    types, the result through a pointer to an integer, neither const nor
    bool */
@@ -230,19 +203,15 @@ Analysed<Type> BuiltinSignatures::classification()
                 return wrong(value, "an integer");
             parameters.append(answer);
         }
-    auto of = floating(value);
-    if (!of)
-        return of.failure();
-    parameters.append(*of);
+    Type of = passed(value);
+    if (!of.is_floating_point())
+        return context.ill_formed(place, "expr.call",
+                                  "floating point classification requires "
+                                  "argument of floating point type (passed in "
+                                  "'{}')",
+                                  arguments[value].type());
+    parameters.append(of);
     if (builtin.id == BuiltinId::IsFpClass) {
-        /* (a value-dependent one is looked at at instantiation) */
-        if (!arguments[1].is_value_dependent()) {
-            auto classes = constant(1);
-            if (!classes)
-                return classes.failure();
-            if (*classes > 0x3ff)
-                return wrong(1, "a value from 0 to 1023");
-        }
         parameters.append(answer);
     }
     return answer;
@@ -333,15 +302,6 @@ Analysed<Type> BuiltinSignatures::assume_aligned()
         return object.failure();
     if (object->as_function_type())
         return wrong(0, wanted);
-    /* (a value-dependent one is looked at at instantiation) */
-    if (!arguments[1].is_value_dependent()) {
-        auto alignment = constant(1);
-        if (!alignment)
-            return alignment.failure();
-        if (!std::has_single_bit(*alignment))
-            return context.ill_formed(
-                place, "expr.call", "requested alignment is not a power of 2");
-    }
     Type any = Type::fundamental(FundamentalType::Void)
                    .qualified({.const_ = true, .volatile_ = true});
     parameters.append(context.pointer_to(any));

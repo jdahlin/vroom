@@ -405,8 +405,7 @@ ExpressionRules::constant_builtin(const BuiltinDescriptor &builtin,
         place, type, value, LiteralCategory::Floating));
 }
 
-/* the levels of __builtin_return_address and __builtin_frame_address and
-   the kind of __builtin_object_size are constants */
+/* `argument`, which shall be a constant integer */
 Analysed<ConstantValue>
 ExpressionRules::constant_integer(const BuiltinDescriptor &builtin,
                                   Location place, Expression &argument)
@@ -441,6 +440,56 @@ Checked ExpressionRules::constant_argument(const BuiltinDescriptor &builtin,
             "range [0, {}]",
             context.shown_integer(*value, argument.type().representation()),
             most);
+    return done;
+}
+
+/* [impl.clang] what the builtin asks of its argument `at`, converted
+   (frontend/builtin-arguments.h) */
+Checked ExpressionRules::constant_operand(const BuiltinDescriptor &builtin,
+                                          Location place, uint32_t at,
+                                          Expression argument, bool written)
+{
+    const auto *asked = frontend::constant_argument(builtin.spelling, at);
+    if (!asked || argument.is_value_dependent() ||
+        written != (asked->kind == frontend::ConstantArgumentKind::Alignment))
+        return done;
+    if (asked->kind == frontend::ConstantArgumentKind::Range)
+        return constant_argument(builtin, place, argument, asked->limit);
+    if (asked->kind == frontend::ConstantArgumentKind::Alignment) {
+        auto value = constant_integer(builtin, place, argument);
+        if (!value)
+            return value.failure();
+        if (const char *fault = frontend::alignment_fault(
+                *asked, static_cast<common::UInt128>(value->bits())))
+            return context.ill_formed(place, "expr.call", fault);
+        return done;
+    }
+    auto value = ConstantExpressionRules(context).evaluate(
+        argument, ConstantExpressionRules::Report::Refusals);
+    if (!value)
+        return value.failure();
+    if (!*value)
+        return context.ill_formed(place, "expr.const",
+                                  frontend::probability_not_constant);
+    auto probability =
+        std::bit_cast<double>(static_cast<uint64_t>((*value)->bits()));
+    if (!(probability >= 0 && probability <= 1))
+        return context.ill_formed(place, "expr.call",
+                                  frontend::probability_out_of_range);
+    return done;
+}
+
+Checked ExpressionRules::constant_operands(Location place, Expression call)
+{
+    auto builtin = call.called().builtin_descriptor();
+    if (!builtin)
+        return done;
+    for (uint32_t i = 0; i < call.argument_count(); i++)
+        for (bool written : {true, false})
+            if (Checked constant = constant_operand(*builtin, place, i,
+                                                    call.argument(i), written);
+                !constant)
+                return constant.failure();
     return done;
 }
 
@@ -743,19 +792,6 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
         return Optional<Expression>(new (context) TypeTraitExpression(
             place, Type::fundamental(FundamentalType::Bool), 0,
             TypeTraitKind::IsConstantEvaluated, {}));
-    case BuiltinId::ReturnAddress:
-    case BuiltinId::FrameAddress: {
-        auto level = constant_argument(*builtin, place, arguments[0], 0xffff);
-        if (!level)
-            return level.failure();
-        break;
-    }
-    case BuiltinId::ObjectSize: {
-        auto kind = constant_argument(*builtin, place, arguments[1], 3);
-        if (!kind)
-            return kind.failure();
-        break;
-    }
     /* the alignment and the direction are part of the operation */
     case BuiltinId::CoroutinePromise:
         for (uint32_t i : {1U, 2U})
@@ -798,6 +834,11 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
     for (Expression argument : arguments)
         if (!builtin->custom_checked || given.size() < types.size())
             given.append(argument);
+    for (uint32_t i = 0; i < given.size(); i++)
+        if (Checked constant =
+                constant_operand(*builtin, place, i, given[i], true);
+            !constant)
+            return constant.failure();
     OverloadResolution resolution(context, place, name, given);
     resolution.consider(function);
     OverloadResolution::Attempt attempt(resolution);
@@ -812,6 +853,11 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                                  attempt.sequences, 0, &converted);
     if (!passed)
         return passed.failure();
+    for (uint32_t i = 0; i < converted.size(); i++)
+        if (Checked constant =
+                constant_operand(*builtin, place, i, converted[i], false);
+            !constant)
+            return constant.failure();
     /* (the one trap with arguments, __builtin_verbose_trap: clang's debug
        information names its strings, each a constant one without a $) */
     if (builtin->id == BuiltinId::Trap) {
