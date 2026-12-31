@@ -27,15 +27,23 @@ extern uint32_t (*crc32c_pair)(uint32_t, uint64_t, uint64_t);
 namespace port
 {
 /* (not <arm_acle.h>'s: those are static, which no inline function of a C++
-   module's interface may use) */
-[[gnu::target("+crc")]] inline uint32_t crc32cd(uint32_t h, uint64_t w)
+   module's interface may use.  GCC takes no target attribute in a module: there
+   the assembler is told) */
+#ifdef __clang__
+#define VCC_TARGET_CRC [[gnu::target("+crc")]]
+#define VCC_ASSEMBLER_CRC ""
+#else
+#define VCC_TARGET_CRC
+#define VCC_ASSEMBLER_CRC ".arch_extension crc\n\t"
+#endif
+VCC_TARGET_CRC inline uint32_t crc32cd(uint32_t h, uint64_t w)
 {
-    __asm__("crc32cx %w0, %w0, %x1" : "+r"(h) : "r"(w));
+    __asm__(VCC_ASSEMBLER_CRC "crc32cx %w0, %w0, %x1" : "+r"(h) : "r"(w));
     return h;
 }
-[[gnu::target("+crc")]] inline uint32_t crc32cb(uint32_t h, uint8_t b)
+VCC_TARGET_CRC inline uint32_t crc32cb(uint32_t h, uint8_t b)
 {
-    __asm__("crc32cb %w0, %w0, %w1" : "+r"(h) : "r"(b));
+    __asm__(VCC_ASSEMBLER_CRC "crc32cb %w0, %w0, %w1" : "+r"(h) : "r"(b));
     return h;
 }
 #define __crc32cd(h, w) port::crc32cd((h), (w))
