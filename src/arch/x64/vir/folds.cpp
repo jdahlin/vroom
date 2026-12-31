@@ -1370,6 +1370,17 @@ static bool vir_is_jump_target(const X64VirContext *context,
     return f->extra[br.c + (jump.a - to.first)] == x;
 }
 
+bool vir_extension_is_unread(X64VirContext *context, uint32_t b, uint32_t v)
+{
+    vir::Function *f = context->function;
+
+    if (!context->ret32 || vir::insn_width_log2(f->insns[v].flags) != 2 ||
+        !vir_value_read_once(context, v))
+        return false;
+    const uint32_t reader = vir_block_reader(f, b, v);
+    return reader && f->insns[reader].op == vir::Op::Ret;
+}
+
 bool vir_value_dies_at_reader(X64VirContext *context, uint32_t b, uint32_t v)
 {
     vir::Function *f = context->function;

@@ -403,6 +403,8 @@ bool vir_shift_is_narrow(X64VirContext *context31, uint32_t b, uint32_t v,
 void vir_setcc_take_back(X64VirContext *context, uint32_t value);
 bool vir_half_is_swapped(const X64VirContext *context, uint32_t b,
                                uint32_t v);
+/* v extends 32 bits for the return of a 32-bit result alone, whose upper half is unspecified */
+bool vir_extension_is_unread(X64VirContext *context, uint32_t b, uint32_t v);
 bool vir_extension_is_shifted(const X64VirContext *context, uint32_t b,
                                     uint32_t v);
 /* folds.cpp: the store index when load v, the op after it and a store form a read-modify-write, else 0 */

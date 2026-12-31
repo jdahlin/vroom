@@ -2839,6 +2839,8 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             x64_mov(e, d, a);
             return;
         }
+        if (d == a && x64::vir_extension_is_unread(context, b, v))
+            return;
         /* (a comparison's result is 0 or 1 in its whole register, setcc and movzbl: an
            unsigned extension of it is the value, !x's ext.1u before its xor) */
         if (!(i->flags & vir::VirInsnFlagMs) &&
