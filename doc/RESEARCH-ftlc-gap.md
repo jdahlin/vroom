@@ -4,7 +4,7 @@
 closes the gap, what of it carries over to large projects, and what can be had with correct semantics.
 
 ## In short
-1. **For a project of many files, share the headers.**  They are 84 to 92 % of the work of a file.  Threads inside a file make
+1. **For a project of many files, share the headers.**  vbuild can; on OpenTTD and LLVM it seldom gets to.  They are 84 to 92 % of the work of a file.  Threads inside a file make
    such a build slower: its cores are full already, and they cost up to 80 % more CPU.
 2. **For one huge unit, threads behind the analysis are right and worth it.**  Threads inside the analysis are not correct yet.
 3. **For both, less work for each function**: what is left after that is spread evenly, and FTLC does a quarter of it.
@@ -57,8 +57,30 @@ Random files of the vcpkg builds, 40 each, `-O0`, one file at a time, precompile
 "Headers alone" is the file cut after its last leading `#include`.  FTLC refuses most of OpenTTD's files, and its times for
 the others are of `-c` and say nothing.
 
-So sharing the headers is worth up to 6 to 12 times here, more than anything inside a file.  It is a ceiling: files do not include the
-same headers.  Earlier measurements (`RESEARCH-header-sharing.md`): Skia's library in 6.1-6.5 s against 50 s for ninja with clang.
+### Sharing headers: it exists, and hardly starts on these two
+**Corrected the same day.**  This text first proposed a shared header prefix as new work.  It is on main since pull request 1759:
+`vbuild --share-headers`, a process that has analysed the headers and forks for each file (`PLAN-header-sharing.md`).  On Skia it
+takes a third of the instructions.  Main's vbuild does not compile since the driver was replaced (issue 2267), so this was
+measured with the last one that does (`470184e95e`), `-O0`, `-j 6`, on all 525 files of OpenTTD and the 248 of LLVM under `lib/Analysis`:
+
+| | OpenTTD | LLVM |
+|---|---|---|
+| CPU, plain | 282 s | 289 s |
+| CPU, only the `-include` file shared (vbuild's default) | 200 s | 178 s |
+| CPU, `--share-headers` | 199 s | 233 s |
+| wall, plain / default | 47 / 34 s | 49 / 30 s |
+| files that shared more than the `-include` file | 0 of 525 | 35 of 248 |
+
+Every object is the plain one's but `rev.cpp`'s, which has the time in it.  (LLVM's plain and `--share-headers` runs were taken
+under a higher load than the default's; by instructions they are 2,632, 1,828 and 2,259 G.)
+
+In twelve files of LLVM looked at one by one, the two that shared took 16 and 42 ms, where the others took 0.5 to 1.1 s.  So
+sharing works when it happens, and what is lost is lost before it:
+- **OpenTTD: every server refuses itself**, since a `#pragma` is in effect at the end of its headers.  Next: whether it comes from the
+  command's own `-include` file, whose state every file has and which then need not count.  In the largest group two of the
+  483 chosen headers do not compile in that order besides (`goal_base.h`, `newgrf_roadstop.h`), which loses the group too.
+- **LLVM: 162 of 248 files give one reason**, `depends-on APInt.h`, and vbuild chose at most five headers, all the standard library's.
+- **The report hides reasons**: a file tries two servers, and the second's empty reason replaces the first's.
 
 ## What is semantically safe
 | Technique | State | Why |
@@ -66,7 +88,7 @@ same headers.  Earlier measurements (`RESEARCH-header-sharing.md`): Skia's libra
 | Lowering and code generation on threads, writing the object meanwhile | sound; to be rewritten | the analysis is finished and only read.  The FTLC that v++ builds this way writes the same index-cpp at `-O0` as the original |
 | `#embed` as bytes, cheaper records, less work in each phase | sound | the same result by a shorter way |
 | Repeated functions replayed at `-O0` | sound if the key is complete | the same bytes as without it; a field missing from the key is a miscompile |
-| A shared header prefix | sound with a check | a file must not see what it did not include: macros, names, specializations.  The earlier check sent 5-8 % of files back and had holes |
+| A shared header prefix | sound as far as verified | a file must not see what it did not include.  vbuild checks it and falls back; all objects were equal here and in its plan's projects |
 | Instantiated bodies on threads (step 3) | **not correct** | see below |
 | Bodies written in the unit, later (step 4) | **not correct**, and a question of rules | a body analysed at the end sees classes completed and specializations declared after it: ill-formed programs may pass.  Names are handled already |
 | `std::__and_` and the like answered directly | sound only for the library versions known | knowledge of libstdc++'s internals |
@@ -80,17 +102,15 @@ One thing is open: the FTLC that v++ builds writes another index-cpp at `-O2` th
 without, and built at `-O0` or `-O2`.  It was built without FTLC's cache of runtime functions, which is the likely reason, not checked.
 
 ## Order proposed
-1. `#embed` as one run of bytes, and the two other defects of main found here (`.eh_frame` sorted by insertion, `block_bytes` not
-   reset).  Small, sound, each a pull request.
-2. **A shared, frozen header prefix**, with the include check from the start.  Judged on whole builds of OpenTTD and LLVM.  Its
-   base, tables that are only read with each file's additions beside them, is also what sound threads in the analysis need.
-3. Threads behind the analysis, rewritten for main.  `vbuild` gives them only the cores a build leaves idle: the last large files
-   and single huge units.
-4. Work for each function: lowering (28 times FTLC's), then the analysis.
-5. Threads inside the analysis only on top of 2, designed for it, under ThreadSanitizer from the first day.
+1. `#embed`, `.eh_frame` and the block slots: pull request 2304.
+2. vbuild compiles again, through the library (issue 2267).  Nothing about headers can be tried on main before.
+3. `--share-headers` on OpenTTD and LLVM: the causes above, each with a case of `vtest vbuild-boundary`.
+4. Threads behind the analysis, rewritten for main, for the last large files and single huge units.
+5. Work for each function: lowering (28 times FTLC's), then the analysis.
+6. Threads inside the analysis: only designed for it, under ThreadSanitizer from the first day.
 
-What can be reached: on huge units, 1 to 3 do not remove the 4 to 5 s on one core in front of lowering, so there the gap to FTLC stays
-about 3 to 4 times until 4 or 5 is done.  For projects of many files 2 is the large step.  These are estimates, not measurements.
+On huge units 1 to 4 do not remove the 4 to 5 s on one core in front of lowering: there the gap to FTLC stays about 3 to 4 times
+until 5 or 6 is done.  That is an estimate.
 
 Every step is held against: FTLC built by v++ and its output compared, OpenTTD's and LLVM's files compared with one thread, and
 their own tests.
