@@ -18,6 +18,8 @@ vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}" PATCHES
 file(REMOVE "${SOURCE_PATH}/Source/cmake/FindICU.cmake")
 vcpkg_find_acquire_program(PYTHON3)
 vcpkg_find_acquire_program(PKGCONFIG)
+# (the build runs gdbus-codegen and glib-mkenums by their names alone)
+vcpkg_add_to_path("${CURRENT_HOST_INSTALLED_DIR}/tools/glib")
 
 # (it configures a project of its own in the build directory, so before this one)
 vcpkg_cmake_get_vars(vars)
