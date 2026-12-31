@@ -4,5 +4,10 @@
   "description": "FTLC, a C and C++ compiler, bootstrapped by v++ to the published binary",
   "homepage": "https://github.com/rysana-os/ftlc",
   "license": "MIT",
-  "supports": "linux & x64"
+  "supports": "linux & x64",
+  "features": {
+    "symbols": {
+      "description": "Also ftlc-symbols, the same compiler with debug information, for a profiler"
+    }
+  }
 }

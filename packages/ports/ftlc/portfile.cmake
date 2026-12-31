@@ -49,5 +49,10 @@ if(NOT published STREQUAL "${made}  ftlc-x64-linux")
 endif()
 file(INSTALL "${dir}/build/stage2" DESTINATION "${CURRENT_PACKAGES_DIR}/tools/ftlc" RENAME ftlc
     USE_SOURCE_PERMISSIONS)
+if("symbols" IN_LIST FEATURES)
+    step(symbols build/stage1 ${flags} -g -DFTLC_RTMEMO_IMAGE=${memo} -o build/symbols)
+    file(INSTALL "${dir}/build/symbols" DESTINATION "${CURRENT_PACKAGES_DIR}/tools/ftlc" RENAME ftlc-symbols
+        USE_SOURCE_PERMISSIONS)
+endif()
 vcpkg_install_copyright(FILE_LIST "${SOURCE_PATH}/LICENSE")
 set(VCPKG_POLICY_EMPTY_INCLUDE_FOLDER enabled)
