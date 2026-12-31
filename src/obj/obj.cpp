@@ -733,6 +733,15 @@ int pcrel_resolves_locally(obj::ElfObj *o, const obj::ElfSym *y)
     return y->bind == obj::StbLocal;
 }
 
+static void size_error(obj::ElfObj *o, const obj::ElfSym *of,
+                       const obj::ElfSym *missing)
+{
+    obj::elf_error(o,
+                   ".size expression for '%s' is not absolute: '%s' has no "
+                   "place in a section",
+                   of->name, missing->name);
+}
+
 /* frag bases, section sizes, .size expressions */
 void elf_layout(obj::ElfObj *o)
 {
@@ -767,8 +776,7 @@ void elf_layout(obj::ElfObj *o)
             else if (obj::insec(a))
                 v += static_cast<int64_t>(obj::symoff(o, a));
             else {
-                obj::elf_error(o, ".size expression for '%s' is not absolute",
-                               y->name);
+                size_error(o, y, a);
                 continue;
             }
         }
@@ -779,16 +787,18 @@ void elf_layout(obj::ElfObj *o)
             else if (obj::insec(b))
                 v -= static_cast<int64_t>(obj::symoff(o, b));
             else {
-                obj::elf_error(o, ".size expression for '%s' is not absolute",
-                               y->name);
+                size_error(o, y, b);
                 continue;
             }
             if (y->size_add && obj::insec(obj::elf_symp(o, y->size_add)) &&
                 obj::insec(b) &&
                 obj::symsec(o, obj::elf_symp(o, y->size_add)) !=
                     obj::symsec(o, b))
-                obj::elf_error(o, ".size expression for '%s' is not absolute",
-                               y->name);
+                obj::elf_error(o,
+                               ".size expression for '%s' is not absolute: "
+                               "'%s' and '%s' are in different sections",
+                               y->name, obj::elf_symp(o, y->size_add)->name,
+                               b->name);
         }
         y->size = static_cast<uint64_t>(v);
     }
