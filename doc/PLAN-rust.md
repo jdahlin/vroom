@@ -743,8 +743,8 @@ Found by a review of the first version, not fixed yet:
   `#[derive(Reborrow, CoerceShared)]` and other cases of `reborrow`, `unsized_fn_params`,
   pinned places (`pin_ergonomics`), the reflection of `type_info`, `extern "tail"` and
   other calling conventions, `offload` and automatic differentiation,
-  `#[rustc_force_inline]`, `CovariantUnsafeCell`, atomics of 16 bytes, constant
-  pointers of `asm!`, `@shell:` files of arguments, `k#name`, and answers that only the
+  `#[rustc_force_inline]`, atomics of 16 bytes,
+  `@shell:` files of arguments, `k#name`, and answers that only the
   next trait solver, Polonius or alias liveness gives.
 - An error in a generic `const fn` that only an instance has (E0493) is not reported
   if that instance is checked first.
