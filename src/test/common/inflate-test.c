@@ -1,4 +1,5 @@
 /* Unit test of common/inflate.h: a stream of each kind of block that zlib 1.3.1 made, and what is damaged is refused. */
+#include <bit>
 #include <string.h>
 #include "check.h"
 #include "common/inflate.h"
@@ -77,7 +78,7 @@ static void data_make(void)
 	for (int i = 0; i < 3000; i++) {
 		r ^= r << 13; r ^= r >> 7; r ^= r << 17;
 		const uint32_t v = (uint32_t)(r >> 40);
-		data[i] = v ? (uint8_t)(__builtin_ctz(v) + 1) : 0;
+		data[i] = v ? (uint8_t)(std::countr_zero(v) + 1) : 0;
 	}
 	memcpy(data + 3000, data, 300);
 }
