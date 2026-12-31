@@ -53,6 +53,7 @@ extern "C++" {
 #include "common/int128.h"
 #include "common/format.h"
 #include "common/bigint.h"
+#include "frontend/atomic-builtins.h"
 #include "frontend/builtin-fold.h"
 #include "frontend/cplusplus/c/os-log.h"
 #include "common/fail.h"

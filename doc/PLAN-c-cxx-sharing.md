@@ -89,6 +89,7 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 | Constant evaluation: the floating-point classes and comparisons (`common::float_class`, `frontend::fold_float_class`, `frontend::fold_float_compare`) | -4 | 357.7 to 357.8 | 1,479.8 to 1,479.8 |
 | Constant evaluation: conversions between numbers (`common::float_round`, `common::float_of_integer`; C had two copies of the chain by type) | -71 | 357.8 to 357.7 | 1,479.8 to 1,479.8 |
 | Constant evaluation: minimum and maximum (`frontend::fold_float_extremum`), and one evaluator in C for the string and memory functions, which C++ folded and C mostly refused | +78 | 357.9 to 357.7 (31.9 ms, 32.0 ms; 40.2 MB, 40.2 MB) | 1,479.7 to 1,479.8 (112 ms, 110 ms; 55.2 MB, 55.0 MB) |
+| Builtin rules: the atomics (`frontend/atomic-builtins.h`: from a name, the operand types and memory orders it takes).  C has the checks it lacked and clang's messages for them, floating-point fetch operations, and `_Atomic` in the names of types | +209 | 357.6 to 357.7 (32.3 ms, 32.3 ms; 40.2 MB, 40.2 MB) | 1,479.8 to 1,479.8 (114 ms, 111 ms; 55 MB, 55 MB) |
 
 Of 101 literals, C answered 49 differently from clang before the literal step
 and one after it: no error for `1.0lf`, `'\x'` or `'\777'`, and `0o17`,
@@ -117,6 +118,6 @@ Sizes are the lines of C / C++ on the subject, not what a merge saves.
 |---|---|---|
 | C++'s own `__has_builtin` rows | 0 / 773 | into `feature-answers.h`, where the answer does not depend on the mode |
 | Constant evaluation | 4,742 / 13,369 | the arithmetic below the values, after `builtin-fold.h`: the floating-point operations and the library calls are done; `__builtin_fmaxf16` and its like are not declared in C |
-| Builtin rules | 9,597 / 10,176 | names and signatures already have one generator; memory orders and operand classes as columns of it |
+| Builtin rules | 9,597 / 10,176 | names and signatures already have one generator, the atomics one description; next the bit functions and the classification of floating-point numbers |
 | Record layout | 474 / 1,704 | C's structs and bit-fields are the C++ layout without bases; measure first |
 | Initializers | 1,299 / 6,042 | probably not: mostly each front end's types |

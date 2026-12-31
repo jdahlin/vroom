@@ -1,0 +1,13 @@
+sema-atomic-orders.cpp:4:58: warning: success memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
+    4 |         __atomic_compare_exchange_n(object, expected, 1, false, 7, 5);
+      |                                                                 ^
+sema-atomic-orders.cpp:5:61: warning: failure memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
+    5 |         __atomic_compare_exchange_n(object, expected, 1, false, 5, 3);
+      |                                                                    ^
+sema-atomic-orders.cpp:6:30: warning: memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
+    6 |         __atomic_store_n(object, 1, 2);
+      |                                     ^
+sema-atomic-orders.cpp:7:32: warning: memory order argument to atomic operation is invalid [-Watomic-memory-ordering]
+    7 |         (void)__atomic_load_n(object, 3);
+      |                                       ^
+4 warnings generated.

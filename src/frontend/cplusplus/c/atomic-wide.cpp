@@ -314,13 +314,20 @@ uint32_t atomic_wide_builtin_build(Context *c, BuiltinId id, AstQualifiedType t,
                 value = binary_build(c, lex::LexTokenCaret, value,
                                      node_integer_new(c, -1, t, loc), loc);
         } else {
-            uint32_t cond = binary_build(
+            uint32_t replaces = binary_build(
                 c, k == 6 ? lex::LexTokenGreater : lex::LexTokenLess,
-                node_rvalue(c, old), node_rvalue(c, a[1]), loc);
+                node_rvalue(c, a[1]), node_rvalue(c, old), loc);
+            /* (as fmax and fmin: a NaN gives way to the other value) */
+            if (type_is_float(c, t))
+                replaces = binary_build(
+                    c, lex::LexTokenPipe, replaces,
+                    binary_build(c, lex::LexTokenExclamationEqual,
+                                 node_rvalue(c, old), node_rvalue(c, old), loc),
+                    loc);
             value = node_new(c, AstNodeKind::Conditional, t, loc);
-            node_at(c, value)->a = cond;
-            node_at(c, value)->b = node_rvalue(c, old);
-            node_at(c, value)->c = node_rvalue(c, a[1]);
+            node_at(c, value)->a = replaces;
+            node_at(c, value)->b = node_rvalue(c, a[1]);
+            node_at(c, value)->c = node_rvalue(c, old);
         }
         uint32_t update = assignment_build(c, 0, desired, value, loc);
         args.clear();

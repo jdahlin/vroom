@@ -23,46 +23,6 @@ extern "C++" {
 namespace cplusplus::sema
 {
 
-/* [support.atomic], [impl.clang]: the memory orders are 0 (relaxed) to 5
-   (seq_cst); what a load, a store and a failed comparison cannot have */
-enum class OrderOf : uint8_t { Any, Load, Store, Failure };
-
-static bool valid_order(OrderOf of, uint64_t order)
-{
-    switch (of) {
-    case OrderOf::Any:
-        return order <= 5;
-    case OrderOf::Load:
-        return order <= 5 && order != 3 && order != 4;
-    case OrderOf::Store:
-        return order == 0 || order == 3 || order == 5;
-    case OrderOf::Failure:
-        return order <= 5 && order != 3 && order != 4;
-    }
-    return true;
-}
-
-/* what argument `i`, a memory order, may be of `builtin` */
-static OrderOf order_of(BuiltinId id, uint32_t i, uint32_t count)
-{
-    switch (id) {
-    case BuiltinId::AtomicLoad:
-    case BuiltinId::AtomicLoadN:
-        return OrderOf::Load;
-    case BuiltinId::AtomicStore:
-    case BuiltinId::AtomicStoreN:
-    case BuiltinId::AtomicClear:
-        return OrderOf::Store;
-    case BuiltinId::AtomicCompareExchange:
-    case BuiltinId::AtomicCompareExchangeN:
-        if (i + 1 == count)
-            return OrderOf::Failure;
-        return OrderOf::Any;
-    default:
-        return OrderOf::Any;
-    }
-}
-
 /* the memory orders, the last arguments, from `i`: integers of the call
    alone, a constant one warned of when the operation has no such order */
 Checked BuiltinSignatures::pass_order(uint32_t i)
@@ -80,51 +40,14 @@ Checked BuiltinSignatures::pass_order(uint32_t i)
         auto order = initialization.constant_value(*read);
         if (!order)
             return order.failure();
-        if (!*order || valid_order(order_of(builtin.id, i, arguments.size()),
-                                   (**order).low))
+        if (!*order)
             continue;
-        const char *what = "memory order argument to atomic operation is "
-                           "invalid";
-        if (order_of(builtin.id, i, arguments.size()) == OrderOf::Failure)
-            what = "failure memory order argument to atomic operation is "
-                   "invalid";
-        context.warning(arguments[i].where(), "atomic-memory-ordering", what);
+        if (const char *what = frontend::atomic_order_fault(
+                operation, i, arguments.size(), (**order).low))
+            context.warning(arguments[i].where(), "atomic-memory-ordering",
+                            what);
     }
     return done;
-}
-
-static bool is_generic(BuiltinId id)
-{
-    return id == BuiltinId::AtomicLoad || id == BuiltinId::AtomicStore ||
-           id == BuiltinId::AtomicExchange ||
-           id == BuiltinId::AtomicCompareExchange;
-}
-
-static bool loads(BuiltinId id)
-{
-    return id == BuiltinId::AtomicLoad || id == BuiltinId::AtomicLoadN;
-}
-
-static bool adds(BuiltinId id)
-{
-    return id == BuiltinId::AtomicFetchAdd || id == BuiltinId::AtomicFetchSub ||
-           id == BuiltinId::AtomicFetchAddElements ||
-           id == BuiltinId::AtomicFetchSubElements ||
-           id == BuiltinId::AtomicAddFetch || id == BuiltinId::AtomicSubFetch;
-}
-
-static bool extremum(BuiltinId id)
-{
-    return id == BuiltinId::AtomicFetchMin || id == BuiltinId::AtomicFetchMax ||
-           id == BuiltinId::AtomicMinFetch || id == BuiltinId::AtomicMaxFetch;
-}
-
-static bool moves(BuiltinId id)
-{
-    return id == BuiltinId::AtomicLoadN || id == BuiltinId::AtomicStoreN ||
-           id == BuiltinId::AtomicExchangeN ||
-           id == BuiltinId::AtomicCompareExchangeN ||
-           id == BuiltinId::AtomicInit;
 }
 
 /* [impl.clang]: the floating-point types the operations take: not x87's
@@ -139,33 +62,21 @@ bool BuiltinSignatures::atomic_floating(Type type) const
 }
 
 /* clang's error of a fetch-and-op of a value of no type it takes */
-Checked BuiltinSignatures::atomic_operand_type(Type value, bool c11,
-                                               Type object)
+Checked BuiltinSignatures::atomic_operand_type(Type value, Type object)
 {
-    bool integer = value.is_integral() || value.is_unscoped_enumeration();
-    bool takes = integer;
-    const char *kinds = "integer";
-    if (adds(builtin.id)) {
-        takes = integer || value.as_pointer() || atomic_floating(value);
-        kinds = "integer, pointer or supported floating point type";
-    } else if (extremum(builtin.id)) {
-        takes = integer || atomic_floating(value);
-        kinds = "integer or supported floating point type";
-    } else if (moves(builtin.id)) {
-        takes = integer || value.as_pointer() || atomic_floating(value);
-        kinds = "integer, pointer or supported floating point type";
-        if (c11)
-            takes = true;
-    }
-    if (takes)
+    const bool integer = value.is_integral() || value.is_unscoped_enumeration();
+    if (frontend::atomic_takes(operation, integer,
+                               value.as_pointer().has_value(),
+                               atomic_floating(value)))
         return done;
     const char *of = "";
-    if (c11)
+    if (operation.family == frontend::AtomicFamily::C11)
         of = "atomic ";
     return context.ill_formed(place, "expr.call",
                               "address argument to atomic operation must be a "
                               "pointer to {}{} ('{}' invalid)",
-                              of, kinds, object);
+                              of, frontend::atomic_operand_kinds(operation),
+                              object);
 }
 
 /* the first argument's pointer */
@@ -193,7 +104,7 @@ Analysed<Type> BuiltinSignatures::c11_object()
                                   "be a pointer to _Atomic type ('{}' "
                                   "invalid)",
                                   pointer);
-    if (object->is_const() && !loads(builtin.id))
+    if (object->is_const() && operation.orders != frontend::AtomicOrders::Load)
         return context.ill_formed(place, "expr.call",
                                   "address argument to atomic operation must "
                                   "be a pointer to non-const _Atomic type "
@@ -217,7 +128,7 @@ Analysed<Type> BuiltinSignatures::atomic_object()
         return context.ill_formed(place, "expr.call",
                                   "argument to atomic builtin of type "
                                   "'_BitInt' is not supported");
-    if (is_generic(builtin.id)) {
+    if (operation.is_generic) {
         if (Checked complete = complete_element(value); !complete)
             return complete.failure();
         auto fault = atomic_value_fault(context, value);
@@ -238,10 +149,10 @@ Analysed<Type> BuiltinSignatures::atomic_object()
                 "integer, pointer or supported floating point type ('{}' "
                 "invalid)",
                 pointer);
-        if (Checked takes = atomic_operand_type(value, false, pointer); !takes)
+        if (Checked takes = atomic_operand_type(value, pointer); !takes)
             return takes.failure();
     }
-    if (object->is_const() && !loads(builtin.id))
+    if (object->is_const() && operation.orders != frontend::AtomicOrders::Load)
         return context.ill_formed(place, "expr.call",
                                   "address argument to atomic operation must "
                                   "be a pointer to non-const type ('{}' "
@@ -269,9 +180,10 @@ Checked BuiltinSignatures::complete_element(Type element)
 
 Analysed<Type> BuiltinSignatures::atomic()
 {
-    if (strncmp(builtin.spelling, "__sync_", 7) == 0)
+    operation = frontend::atomic_operation(builtin.spelling);
+    if (operation.family == frontend::AtomicFamily::Sync)
         return sync();
-    bool c11 = strncmp(builtin.spelling, "__c11_", 6) == 0;
+    const bool c11 = operation.family == frontend::AtomicFamily::C11;
     Type nothing = Type::fundamental(FundamentalType::Void);
     Type boolean = Type::fundamental(FundamentalType::Bool);
     if (builtin.id == BuiltinId::AtomicTestAndSet ||
@@ -294,7 +206,7 @@ Analysed<Type> BuiltinSignatures::atomic()
         return object.failure();
     Type value = *object;
     Type result = value;
-    if (is_generic(builtin.id)) {
+    if (operation.is_generic) {
         Type out = context.pointer_to(value);
         Type in = context.pointer_to(value.qualified({.const_ = true}));
         result = nothing;
@@ -316,11 +228,10 @@ Analysed<Type> BuiltinSignatures::atomic()
             result = boolean;
             break;
         }
-    } else if (moves(builtin.id)) {
+    } else if (operation.operands == frontend::AtomicOperands::Movable) {
         if (c11) {
             const Type pointer = passed(0);
-            if (Checked takes = atomic_operand_type(value, true, pointer);
-                !takes)
+            if (Checked takes = atomic_operand_type(value, pointer); !takes)
                 return takes.failure();
         }
         switch (builtin.id) {
@@ -348,8 +259,7 @@ Analysed<Type> BuiltinSignatures::atomic()
     } else {
         if (c11) {
             const Type pointer = passed(0);
-            if (Checked takes = atomic_operand_type(value, true, pointer);
-                !takes)
+            if (Checked takes = atomic_operand_type(value, pointer); !takes)
                 return takes.failure();
             /* (counted in elements; GNU's own ones count bytes) */
             if (auto to = value.as_pointer())

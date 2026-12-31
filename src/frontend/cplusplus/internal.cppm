@@ -81,6 +81,7 @@ extern "C++" {
 #include "port/file.h"
 #include "common/softfloat.h"
 #include "frontend/vector-layout.h"
+#include "frontend/atomic-builtins.h"
 #include "frontend/builtin-fold.h"
 #include "port/stack-guard.h"
 #include "arch/wasm/vector-operators.h"
