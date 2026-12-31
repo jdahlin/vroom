@@ -10,7 +10,9 @@
  * location while that location holds its value, and else moves to another that does (a
  * register first, then the value's spill slot) or has none.  A constant or a memory record
  * has one location for as long as the record holds.  Runs end at their block's end; the
- * writer (D5d) joins runs that continue in the next block of the layout.
+ * writer (D5d) joins runs that continue in the next block of the layout.  While a call that saves
+ * registers itself (AllocKept) runs, what it saved is in none: a debugger that looks at the function from
+ * the one called would read the callee's value there, so the runs in them stop in front of the call and go on behind it.
  *
  * Cost: per block, a look at each variable and each register; per point, only the locations
  * the walk wrote since the last one, and of the variables those whose value left or came to
@@ -370,6 +372,45 @@ void debug_location_written(Tracker *t, uint32_t l, uint32_t before,
                 debug_run_open(t, v, point, state);
 }
 
+/* the registers that call i saves itself, null: it does not */
+const vir::AllocKept *debug_call_kept(const Tracker *t, uint32_t i)
+{
+    const vir::AllocKept *end = t->out->kept + t->out->kept_count;
+    const vir::AllocKept *kept = std::lower_bound(
+        static_cast<const vir::AllocKept *>(t->out->kept), end, i,
+        [](const vir::AllocKept &k, uint32_t call) { return k.call < call; });
+
+    if (kept == end || kept->call != i)
+        return nullptr;
+    return kept;
+}
+
+/* call i is about to run (Instruction), or has run (After) */
+void debug_call_registers(Tracker *t, uint32_t i, vir::ObservePoint k,
+                          uint32_t point, const uint32_t *state)
+{
+    const vir::AllocKept *kept = debug_call_kept(t, i);
+
+    if (!kept)
+        return;
+    for (uint32_t v = 0; v < t->variable_count; v++) {
+        const VariableState &s = t->state[v];
+
+        if (k == vir::ObservePoint::After) {
+            if (s.start == DEBUG_NO_RECORD)
+                debug_run_open(t, v, point, state);
+            continue;
+        }
+        if (s.start == DEBUG_NO_RECORD ||
+            s.kind != vir::DebugLocation::Register)
+            continue;
+        const auto r = static_cast<uint8_t>(s.number);
+        if (kept->live[vir::register_class_of(r)] >> vir::register_number(r) &
+            1)
+            debug_run_close(t, v, point);
+    }
+}
+
 void debug_point(void *context, uint32_t b, uint32_t insn, vir::ObservePoint k,
                  const uint32_t *state,
                  common::VspanRange<const vir::AllocWrite> writes)
@@ -398,6 +439,8 @@ void debug_point(void *context, uint32_t b, uint32_t insn, vir::ObservePoint k,
         }
     for (const vir::AllocWrite &w : writes)
         debug_location_written(t, w.location, w.before, point, state);
+    if (t->out->kept_count && k != vir::ObservePoint::BeforeEdits)
+        debug_call_registers(t, insn, k, point, state);
     if (k == vir::ObservePoint::After &&
         insn + 1 == blk.first + blk.insn_count) {
         for (uint32_t v = 0; v < t->variable_count; v++)

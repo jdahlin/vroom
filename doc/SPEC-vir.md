@@ -1610,7 +1610,8 @@ one result.  Such a call clobbers nothing and needs no frame.  The allocator tak
 a frame serves the call anyway: when S is the entry, behind S, and in front of S when no way over
 blocks that are not cold returns without passing S, in which case S moves up to dominate those calls.
 Constants leave their registers in front of the call, to be made again.  `kept` names for each marked
-call the caller-saved registers with a value that lives on; the checker takes the others as clobbered.
+call the caller-saved registers with a value that lives on; the checker takes the others as clobbered. A variable
+in a register that such a call saves is in none while it runs, for a debugger (`debug_locations_build`).
 
 15.11 **Checking.** `vir_alloc_check(f, regs, out, msg)` walks the function
 forward with the allocator's output, tracking which value each register and
