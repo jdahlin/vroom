@@ -4057,8 +4057,14 @@ void Parser::trait(Visibility visible, const Attributes &given)
         }
         for (Path *super : p.bounds)
             supertraits.push_back(super);
-        for (const Lifetime &one : p.outlives)
-            outlives.push_back(one);
+        for (const Lifetime &one : p.outlives) {
+            /* (for<'a> Self: 'a) */
+            Lifetime lasting = one;
+            for (const LifetimeParameter &any : p.binder)
+                if (any.name == one.name)
+                    lasting.name = unit.intern("static");
+            outlives.push_back(lasting);
+        }
     }
     t->outlives = unit.pool.list(outlives);
     t->supertraits = unit.pool.list(supertraits);

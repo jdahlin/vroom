@@ -1299,7 +1299,8 @@ bool Parser::expand(const MacroRules &called, const Path &name, Stream &outside)
         if (is_cores && name.segments.count > 1 &&
             unit.is_named(library, "core"))
             before = "__core_panic_2015";
-        if (name.segments.count == 1 && scope->root()->has_no_standard)
+        if (is_cores && name.segments.count == 1 &&
+            scope->root()->has_no_standard)
             before = "__core_panic_2015";
         used = before_2021(unit, before);
     }
