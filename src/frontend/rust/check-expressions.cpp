@@ -81,16 +81,19 @@ bool Checker::unsizes(Expression *e, Type *from, Type *to, Type *whole)
     to = settled(to);
     from = said_before_object(from, to);
     const size_t mark = types.mark();
-    /* (a parameter: where T: Unsize<U>) */
-    if (program.unsize_trait && to->is(Type::Kind::Parameter) && from != to) {
+    /* (a parameter: where T: Unsize<U>, or T: Unsize<[u8]>) */
+    if (program.unsize_trait && from != to &&
+        (to->is(Type::Kind::Parameter) || from->is(Type::Kind::Parameter))) {
         const std::array<Type *, 2> both = {from, to};
         const Bound *by = nullptr;
         if (program.match_bounds({.trait = program.unsize_trait,
                                   .arguments = unit.pool.list(both.data(), 2)},
-                                 false, by) != Match::One)
+                                 false, by) == Match::One) {
+            adjust(e, Adjustment::Unsize, whole);
+            return true;
+        }
+        if (to->is(Type::Kind::Parameter))
             return false;
-        adjust(e, Adjustment::Unsize, whole);
-        return true;
     }
     if (to->is(Type::Kind::Slice) && from->is(Type::Kind::Array)) {
         if (types.unify(from->element, to->element)) {

@@ -1389,7 +1389,9 @@ void CrateLowering::check_unused(Function &f)
         checker.check_function(any);
         program.is_for_any = false;
     } else {
+        program.is_for_any = true;
         program.signature_of(program.with_parameters(any));
+        program.is_for_any = false;
     }
     program.scope = nullptr;
 }
