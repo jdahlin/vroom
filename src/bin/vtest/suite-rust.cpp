@@ -24,12 +24,12 @@
  * in files of their own writes src/test/rust/NAME.d.  And two objects that each
  * have the same --extern crate link.
  *
- * Its case library-image starts the v++ beside vtest: -Zlibrary-image=FILE makes
- * the file, uses it and makes it again for other options, and the object is each
- * time the one that is compiled without it.
+ * Its case library-image starts the vrustc beside vtest: -Zlibrary-image=FILE makes
+ * the file, uses it and makes it again for other options, and the program is each
+ * time the one that is made without it.
  *
- * Its case library-object does so for -Zbuild-library and -Zlibrary-object=FILE,
- * with programs that are linked with that and run.
+ * Its case library-object starts the v++ there, for -Zbuild-library and
+ * -Zlibrary-object=FILE, with programs that are linked with that and run.
  *
  * rust-cargo: the commands that cargo gives a rustc, run with the vrustc beside
  * vtest on src/test/rust/cargo: the .rlib of a crate, a program that uses it, and
@@ -184,59 +184,6 @@ bool is_at_fixed_address(const char *program)
            bytes[type_at] == 2 /* ET_EXEC */;
 }
 
-/* one compilation by it, with BASE.image; which file that is then (0: there is
-   none), and in *is_same whether the object is BASE.obj */
-uint64_t image_compile(const char *base, const char *source, const char *option,
-                       bool *is_same)
-{
-    char *compiler = built_compiler();
-    char *image = text_format("%s.image", base);
-    char *made = text_format("%s.alt.obj", base);
-    std::array<char *, 9> argv = {
-        compiler,         text_dup("-c"),
-        text_dup(source), text_format("-Zlibrary-image=%s", image),
-        text_dup("-o"),   made,
-        text_dup(option), nullptr};
-    unlink(made);
-    *is_same = false;
-    if (port::process_run_in(compiler, argv.data(), ".", -1))
-        return 0;
-    size_t length = 0, expected_length = 0;
-    const char *object = file_text(made, &length);
-    const char *expected =
-        file_text(text_format("%s.obj", base), &expected_length);
-    *is_same = object && expected && length == expected_length &&
-               !memcmp(object, expected, length);
-    port::FileStat st{};
-    if (port::path_stat(image, &st))
-        return 0;
-    return st.st_ino;
-}
-
-bool image_verify(const char *base, const char *source, char **detail)
-{
-    const bool is_fixed = is_at_fixed_address(built_compiler());
-    unlink(text_format("%s.image", base));
-    bool is_same = false, is_same_again = false, is_same_other = false;
-    /* (the program has no contracts, but the library could) */
-    const uint64_t first =
-        image_compile(base, source, "-Cdebug-assertions=on", &is_same);
-    const uint64_t second =
-        image_compile(base, source, "-Cdebug-assertions=on", &is_same_again);
-    const uint64_t other =
-        image_compile(base, source, "-Zcontract-checks=yes", &is_same_other);
-    if (!is_same || !is_same_again || !is_same_other)
-        *detail = text_dup("the object differs with -Zlibrary-image");
-    else if (!is_fixed)
-        return true; /* (a compiler that has no images) */
-    else if (!first || first != second)
-        *detail = text_dup("the image is not there, or was made twice");
-    else if (other == first)
-        *detail = text_dup("the image is used with other options");
-    unlink(text_format("%s.image", base));
-    return !*detail;
-}
-
 /* the v++ that is built, or the program called that, with these words; its exit
    status, and with `output` what it writes there */
 int run_compiler(const common::vector<const char *> &words, const char *output,
@@ -260,6 +207,67 @@ int run_compiler(std::initializer_list<const char *> words, const char *output,
     for (const char *word : words)
         all.push_back(word);
     return run_compiler(all, output, name);
+}
+
+/* SOURCE linked by the vrustc that is built, with BASE.image if `option` is not
+   null; which file the image is then (0: there is none), and in *is_same whether
+   the program is BASE.plain, that without one */
+uint64_t image_compile(const char *base, const char *source, const char *option,
+                       bool *is_same)
+{
+    const char *image = text_format("%s.image", base);
+    const char *plain = text_format("%s.plain", base);
+    const char *made = plain;
+    common::vector<const char *> words;
+    for (const char *word :
+         {"--crate-type=bin", "--edition=2021", "-Zno-library", source})
+        words.push_back(word);
+    if (option) {
+        made = text_format("%s.program", base);
+        words.push_back(option);
+        words.push_back(text_format("-Zlibrary-image=%s", image));
+    }
+    words.push_back("-o");
+    words.push_back(made);
+    unlink(made);
+    *is_same = false;
+    if (run_compiler(words, text_format("%s.output", base), "vrustc"))
+        return 0;
+    size_t length = 0, expected_length = 0;
+    const char *program = file_text(made, &length);
+    const char *expected = file_text(plain, &expected_length);
+    *is_same = program && expected && length == expected_length &&
+               !memcmp(program, expected, length);
+    port::FileStat st{};
+    if (port::path_stat(image, &st))
+        return 0;
+    return st.st_ino;
+}
+
+bool image_verify(const char *base, const char *source, char **detail)
+{
+    const bool is_fixed = is_at_fixed_address(built_compiler("vrustc"));
+    unlink(text_format("%s.image", base));
+    bool is_plain = false;
+    image_compile(base, source, nullptr, &is_plain);
+    bool is_same = false, is_same_again = false, is_same_other = false;
+    /* (the program has no contracts, but the library could) */
+    const uint64_t first =
+        image_compile(base, source, "-Cdebug-assertions=on", &is_same);
+    const uint64_t second =
+        image_compile(base, source, "-Cdebug-assertions=on", &is_same_again);
+    const uint64_t other =
+        image_compile(base, source, "-Zcontract-checks=yes", &is_same_other);
+    if (!is_plain || !is_same || !is_same_again || !is_same_other)
+        *detail = text_dup("the program differs with -Zlibrary-image");
+    else if (!is_fixed)
+        return true; /* (a compiler that has no images) */
+    else if (!first || first != second)
+        *detail = text_dup("the image is not there, or was made twice");
+    else if (other == first)
+        *detail = text_dup("the image is used with other options");
+    unlink(text_format("%s.image", base));
+    return !*detail;
 }
 
 /* the library's object, and programs that are linked with it: they write what
@@ -380,16 +388,16 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
          .format = ProbeFormat::Refusal,
          .expectation = text_format("%s/macros/broken-list.stderr", dir)});
 #endif
-    const char *modules = text_format("%s/run/modules.rs", dir);
-    collector.test("library-image")
-        .source(modules)
-        .probe({.argv = {"v++", "-c", modules, "-o", "@OBJECT@"},
-                .expectation = "",
-                .render_argument = modules,
-                .checks = check_silent,
-                .verify = image_verify});
     /* (the object is read as ELF, and the programs are run) */
     if (strstr(h.triple, "linux")) {
+        const char *modules = text_format("%s/run/modules.rs", dir);
+        collector.test("library-image")
+            .source(modules)
+            .probe({.argv = {"v++", "-c", modules, "-o", "@OBJECT@"},
+                    .expectation = "",
+                    .render_argument = modules,
+                    .checks = check_silent,
+                    .verify = image_verify});
         const char *large = text_format("%s/library/large.rs", dir);
         collector.test("library-object")
             .source(large)

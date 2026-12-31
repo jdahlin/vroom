@@ -7,17 +7,18 @@ vcc_objects(vxx_program SOURCES bin/v++/program.cpp bin/v++/debug-bundle.cpp)
 vcc_objects(vxx_in_process SOURCES bin/v++/in-process.cpp)
 vcc_objects(vxx_main SOURCES bin/v++/v++.cpp bin/v++/batch.cpp)
 set(vxx_ld ${vcc_ldflags} ${pthread_flag})
-# at a fixed address: Rust's library is mapped as an earlier process left it, with
-# pointers into the compiler's own data (frontend/rust/library-image.h)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT san_flags)
-  list(APPEND vxx_ld -no-pie)
-endif()
 vcc_tool(v++ HOST_LIBS OBJECTS vxx_main vxx_program driver ${VROOM_OBJ} LINK_FLAGS ${vxx_ld})
 add_custom_command(TARGET v++ POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
   $<TARGET_FILE:v++> $<TARGET_FILE_DIR:v++>/vcc${CMAKE_EXECUTABLE_SUFFIX})
 # vrustc: rustc's command line on the library
 vcc_objects(vrustc_main SOURCES bin/vrustc/vrustc.cpp)
-vcc_tool(vrustc HOST_LIBS OBJECTS vrustc_main driver ${VROOM_OBJ} LINK_FLAGS ${vxx_ld})
+set(vrustc_ld ${vxx_ld})
+# at a fixed address: Rust's library is mapped as an earlier process left it, with
+# pointers into the compiler's own data (frontend/rust/library-image.h)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT san_flags)
+  list(APPEND vrustc_ld -no-pie)
+endif()
+vcc_tool(vrustc HOST_LIBS OBJECTS vrustc_main driver ${VROOM_OBJ} LINK_FLAGS ${vrustc_ld})
 vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/binary-test.cpp bin/virtest/gen-test.cpp
   bin/virtest/program-test.cpp bin/virtest/rule-units.cpp bin/virtest/loop-shapes.cpp)
 # vtest: compile, link (vlink) and run many tests in one process (x86-64 and arm64 Linux)

@@ -6,7 +6,7 @@
  * so the file is mapped, copy on write, and nothing is decoded: a program pays
  * for the pages it looks at.  What points into the compiler's own data is right
  * only in the same program at the same address, so there is an image only where
- * v++ is linked for a fixed one (cmake/tools.cmake).
+ * the program is linked for a fixed one: vrustc on Linux (cmake/tools.cmake).
  *
  * An image that is of another compiler, of options that the library is read
  * otherwise with, or of files that have changed since is made again.  Where none

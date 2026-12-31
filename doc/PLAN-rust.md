@@ -204,9 +204,10 @@ library's text can see (`LibraryImage::find_identity`: a new one of those has to
 added there) and when one of the files has changed.  A file that is new, where
 `mod a;` found `a/mod.rs` before, is not noticed.  FILE is 500 MB for 1.101's library.
 
-It needs a `v++` linked at a fixed address, so there are none on macOS or Windows, in
-the sanitizer builds or in a program that has the compiler in it (`vtest`), and one
-compilation of a process at a time has one.  There the library is read.
+It needs a compiler linked at a fixed address, which is `vrustc` on Linux.  `v++` is not,
+so that its addresses stay random; nor are the sanitizer builds, macOS's and Windows's, or a
+program that has the compiler in it (`vtest`).  One compilation of a process at a time has
+an image.  Elsewhere the option does nothing: the library is read.
 
 ### The library's object
 
@@ -232,7 +233,8 @@ implementation of an `#[eii]` compiles all of the library as before.  What the c
 refuses (core's reflection of types, `breakpoint`) is undefined in the object.  A function
 that is run at compile time is made in the program.  The object is read as ELF only.
 
-Hello world with 1.101's library, x86-64 Linux, medians (2026-12-31):
+Hello world with 1.101's library, x86-64 Linux, medians (2026-12-31; by a `v++` that was still
+linked at a fixed address):
 
 | | neither | image | image and object | rustc 1.101 |
 |---|---|---|---|---|
@@ -286,7 +288,6 @@ And:
 - The library's sources are found from `--sysroot`, or from cargo's own place in its toolchain, which
   needs the component `rust-src`.  `-Zno-library` does without.
 - With `RUSTFLAGS="-Zlibrary-image=FILE"` the library is read once and not by each command.
-  The file is tied to the program that made it: `v++` and `vrustc` do not share one.
 
 `cargo test` (`--tests --lib`, one job) of 20 of the packages that crates.io counts the most
 downloads of gives what it gives with rustc for 18, `serde_json`, `itertools`, `hashbrown`,
