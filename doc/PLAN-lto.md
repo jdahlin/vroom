@@ -180,9 +180,10 @@ No compiler makes zlib faster at link time; all three drop what the program does
 cycles of 5 runs: `-1` 1.55, 0.75 (before 1.98, 0.82; clang 1.36, 0.72; gcc 1.76, 0.78), `-6` 5.26, 2.56 (before 5.68, 2.60; clang
 3.78, 2.49; gcc 4.19, 2.55).  The instructions left are `longest_match`'s: its walk along a hash chain reloads three values from the
 stack that clang has in registers, for 1% of its cycles.
+
 What is left:
 
 - **Size of the objects** ([#1844](https://github.com/jdahlin/vroom/issues/1844)): 3.4 times clang's.  A small file's is 35 KB, most of it types, tags, attributes and constants of headers
   that nothing kept names.
 
-Deflate takes 50% more instructions than clang's in 3% more cycles, with and without `-flto`.
+Deflate took 50% more instructions than clang's in 3% more cycles in the table's program, 39% more now in `minigzip -6`.
