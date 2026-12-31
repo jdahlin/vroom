@@ -1002,7 +1002,9 @@ void Parser::attribute(Attributes &given)
     if (is_fragment)
         take(TokenKind::CloseGroup);
     /* #[tool::a], of what #![register_tool(tool)] names; core's are `lint` */
-    bool is_of_tool = scope->in_core && unit.is_named(name, "lint");
+    bool is_of_tool = (scope->in_core && unit.is_named(name, "lint")) ||
+                      unit.is_named(name, "rust_analyzer") ||
+                      unit.is_named(name, "miri");
     for (const Name tool : scope->root()->tools)
         is_of_tool = is_of_tool || tool == name;
     if (is_of_tool && at(TokenKind::PathSeparator)) {
@@ -1249,11 +1251,13 @@ void Parser::attribute(Attributes &given)
         skip_attribute_arguments();
     } else if (unit.is_named(name, "crate_type")) {
         expect(TokenKind::Equal);
+        /* (any kind of library is one; what --crate-type=proc-macro makes is
+           a program, whatever is written here) */
+        if (scope == unit.root && Unit::string_of(current) != "bin" &&
+            !unit.is_macros)
+            unit.is_library = true;
         if (scope == unit.root && Unit::string_of(current) == "proc-macro")
             unit.is_macros = true;
-        /* (any kind of library is one) */
-        if (scope == unit.root && Unit::string_of(current) != "bin")
-            unit.is_library = true;
         expect(TokenKind::String);
     } else if (unit.is_named(name, "crate_name") && at(TokenKind::Equal)) {
         advance();
@@ -2851,8 +2855,40 @@ bool Parser::calls_later_macro()
     return !is_there;
 }
 
-/* whether an impl or a trait is here, and a call among its members is of a
-   macro that is not there yet */
+/* whether what m writes calls, by its name alone, a macro that is not there
+   yet, or one of which that is so */
+bool Parser::writes_later_macro(const MacroRules &m, uint32_t level)
+{
+    constexpr uint32_t deepest = 4;
+    if (m.scope->in_core || level > deepest)
+        return false;
+    for (uint32_t n = 0; n + 2 < m.tokens.count; n++) {
+        const Token &t = m.tokens[n];
+        if (t.kind != TokenKind::Identifier ||
+            m.tokens[n + 1].kind != TokenKind::Not ||
+            !opens(m.tokens[n + 2].kind) || t.name == m.name ||
+            (n && (m.tokens[n - 1].kind == TokenKind::PathSeparator ||
+                   m.tokens[n - 1].kind == TokenKind::Dollar)))
+            continue;
+        bool is_built_in = false;
+        for (const MacroRules &own : unit.built_in_macros)
+            is_built_in = is_built_in || own.name == t.name;
+        if (is_built_in)
+            continue;
+        PathSegment segment{.name = t.name, .at = t.at};
+        const Path name{.at = t.at,
+                        .scope = scope,
+                        .segments = {.items = &segment, .count = 1}};
+        const MacroRules *called = find_macro(unit, name, textual);
+        if (!called || writes_later_macro(*called, level + 1))
+            return true;
+    }
+    return false;
+}
+
+/* whether an impl or a trait is here, and a call or an attribute among its
+   members is of a macro that is not there yet, or a call of one that calls
+   such a macro */
 bool Parser::has_later_member()
 {
     const Stream before = here();
@@ -2872,8 +2908,15 @@ bool Parser::has_later_member()
         advance();
         bool begins = true;
         while (position < end && !is_later) {
-            if (begins && at_macro_call())
-                is_later = calls_later_macro();
+            if (begins && at_macro_call()) {
+                const Stream call = here();
+                const MacroRules *m = find_macro(unit, *path(true), textual);
+                go_back(call);
+                is_later =
+                    calls_later_macro() || (m && writes_later_macro(*m, 0));
+            }
+            if (begins)
+                is_later = is_later || has_later_derive();
             const TokenKind last = tokens[closing(position)].kind;
             begins = last == TokenKind::Semicolon ||
                      last == TokenKind::RightBrace ||
@@ -2901,18 +2944,75 @@ bool Parser::is_later_derive()
     return !is_known;
 }
 
-/* whether the attributes here derive what may come later: a `use` behind this
-   module may name it, of which there is a `use super::*` here */
+/* the helpers of what the attribute here derives */
+void Parser::derived_helpers(OwnedArray<Name> &out)
+{
+    const uint32_t end = closing(position + 1);
+    go_to(position + 2);
+    if (at_word("derive") && ahead(1).kind == TokenKind::LeftParenthesis) {
+        const uint32_t last = closing(position + 1);
+        go_to(position + 2);
+        while (position < last) {
+            if (const MacroRules *m = attribute_macro(MacroRule::Use::Derive))
+                for (const Name helper : m->helpers)
+                    out.push_back(helper);
+            while (position < last && !take(TokenKind::Comma))
+                advance();
+        }
+    }
+    go_to(end + 1);
+}
+
+/* whether the attribute here, behind its #[, is of no macro yet, and none that
+   the language has */
+bool Parser::is_later_attribute(const OwnedArray<Name> &helpers_here)
+{
+    if (!at(TokenKind::Identifier) && !at(TokenKind::Crate) &&
+        !at(TokenKind::SelfValue) && !at(TokenKind::Super))
+        return false;
+    const Stream before = here();
+    if (attribute_macro(MacroRule::Use::Attribute)) {
+        go_back(before);
+        return false;
+    }
+    if (!at(TokenKind::Identifier))
+        return true;
+    bool is_known = is_known_attribute(unit.text_at(current));
+    for (const char *const other :
+         {"cfg", "cfg_attr", "doc", "clippy", "rustfmt", "diagnostic", "miri",
+          "rust_analyzer", "rustdoc"})
+        is_known = is_known || at_word(other);
+    for (const Name tool : scope->root()->tools)
+        is_known = is_known || tool == current.name;
+    for (const Name helper : helpers)
+        is_known = is_known || helper == current.name;
+    for (const Name helper : helpers_here)
+        is_known = is_known || helper == current.name;
+    return !is_known;
+}
+
+/* whether the attributes here are of, or derive, what may come later: a `use`
+   behind this module may name it, of which there is a `use super::*` here */
 bool Parser::has_later_derive()
 {
     if (is_last || matching || scope->in_core || scope->is_block ||
         !unit.has_attribute_macros || !at(TokenKind::Hash))
         return false;
     const Stream before = here();
+    OwnedArray<Name> found;
+    while (at(TokenKind::Hash) && ahead(1).kind == TokenKind::LeftBracket)
+        derived_helpers(found);
+    /* (what comes behind a macro may call it) */
+    const bool defines = at_word("macro_rules");
+    go_back(before);
+    if (defines)
+        return false;
     bool is_later = false;
     while (at(TokenKind::Hash) && ahead(1).kind == TokenKind::LeftBracket &&
            !is_later) {
         const uint32_t end = closing(position + 1);
+        go_to(position + 2);
+        is_later = is_later_attribute(found);
         while (position < end && !is_later) {
             const bool is_derive = at_word("derive") &&
                                    ahead(1).kind == TokenKind::LeftParenthesis;

@@ -838,8 +838,20 @@ void Collector::bind(Import &i, Definitions &to, const Definitions &from,
                      Namespace n)
 {
     const Binding &given = from.binding(n);
-    if (!from.has(n) || &to == &from)
+    if (!from.has(n))
         return;
+    /* (use crate::a::*; use crate::A;, of which A is a's: the name itself) */
+    if (&to == &from) {
+        const bool is_glob = to.binding(n).by && to.binding(n).by->all;
+        if (!i.all && is_glob) {
+            i.is_resolved = changed = true;
+            i.is_narrowed = false;
+            to.binding(n).visibility =
+                narrower(i.visibility, to.binding(n).visibility);
+            to.binding(n).by = &i;
+        }
+        return;
+    }
     if ((i.all || !takes_private) && !sees(i.in, given.visibility))
         return;
     if (widen(i, to, from, n))

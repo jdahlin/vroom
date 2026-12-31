@@ -1,0 +1,5 @@
+vtest-expect exit=0
+a statement
+28
+1 4 5
+14 3

@@ -103,9 +103,31 @@ mod outer {
 }
 const _: () = assert!(outer::inner::LENGTH > 0);
 
+/* ... and so is an attribute, of an item and of a member, whose module comes
+   later */
+mod early {
+    use crate::late::*;
+    #[noted(first)]
+    pub fn one() -> u32 {
+        1
+    }
+    pub struct Members;
+    impl Members {
+        #[with_receiver]
+        pub fn two() -> u32 {
+            2
+        }
+    }
+}
+mod late {
+    pub use makers::{described as noted, with_receiver};
+}
+const _: () = assert!(is_same(early::ONE_GIVEN, "first"));
+
 older_word!();
 const _: () = assert!(OLDER == 18);
 
 fn main() {
     assert!(Square.sides() == 4);
+    assert!(early::one() + early::Members.two() == 3);
 }

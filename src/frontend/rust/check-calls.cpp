@@ -270,6 +270,8 @@ Type *Checker::find_bounded(Type *parameter, const PathSegment &s,
 Type *Checker::find_own(Type *of, const PathSegment &s, SelfMode mode)
 {
     of = TypeTable::known(of);
+    if (passes_own && of->is(Type::Kind::Unknown))
+        return nullptr;
     Type *of_bound = nullptr;
     if (of->is_bounded())
         of_bound = find_bounded(of, s, mode);
@@ -1313,10 +1315,19 @@ Type *Checker::check_method_call(Expression *e, Type *expected)
     if (!is_open || of->unknown != Type::Unknown::Any) {
         is_probing = true;
         passed_over = false;
+        /* (a number whose type is open has what a trait gives them all, and
+           none of a type's own) */
+        passes_own = is_open;
         if (e->path)
             found = find_delegated(e, written);
         else
             found = find_method(e, written);
+        passes_own = false;
+        if (!found && is_open && !e->path) {
+            e->peeled = 0;
+            e->borrows = e->borrows_mutable = e->unsizes = false;
+            found = find_method(e, written);
+        }
         if (!found && passed_over) {
             without_implicit(e->left);
             e->peeled = 0;

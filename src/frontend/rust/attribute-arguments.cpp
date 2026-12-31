@@ -137,9 +137,11 @@ bool Parser::check_value()
     case TokenKind::Identifier:
     case TokenKind::PathSeparator:
     case TokenKind::Crate:
+    case TokenKind::DollarCrate:
         while (tokens[n].kind == TokenKind::Identifier ||
                tokens[n].kind == TokenKind::PathSeparator ||
-               tokens[n].kind == TokenKind::Crate)
+               tokens[n].kind == TokenKind::Crate ||
+               tokens[n].kind == TokenKind::DollarCrate)
             n++;
         if (tokens[n].kind == TokenKind::Not) {
             name_in_passing(first.name);

@@ -171,6 +171,7 @@ class Checker
     void require_field(Location at, const char *code, const Variant &v,
                        const FieldSyntax &field);
     bool takes_unstable = false, passed_over = false;
+    bool passes_own = false; /* not a number's own methods */
     /* null: a constant is */
     const Type *checked_instance() const
     {
@@ -378,6 +379,7 @@ class Checker
     void check_literal(const Expression &e);
     Type *wrong_literal(const Expression &e);
     Type *check_integer(Expression *e, Type *expected);
+    bool may_compare_others(const Expression &e, Type *left);
     Type *compared_with(const Expression &e, Type *left);
     void compare(Expression *e);
     Type *check_binary(Expression *e);

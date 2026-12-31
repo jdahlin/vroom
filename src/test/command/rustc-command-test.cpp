@@ -104,6 +104,16 @@ void check_refusals()
     check(parse({"a.rs", "--crate-type", "dylib"}).parsed.status ==
               Status::Failed,
           "a library that is linked is refused, not left out");
+    const rustc::Command both =
+        parse({"a.rs", "--crate-type", "cdylib", "--crate-type", "rlib"});
+    check(both.parsed.status == Status::Ok &&
+              both.outputs.library == "liba.rlib",
+          "... but not the rlib beside it");
+    const rustc::Command checked =
+        parse({"a.rs", "--crate-type", "cdylib", "--emit=metadata"});
+    check(checked.parsed.status == Status::Ok &&
+              checked.outputs.metadata == "liba.rmeta",
+          "... nor to check it");
 }
 
 void check_answers()

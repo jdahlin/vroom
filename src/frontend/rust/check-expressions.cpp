@@ -737,6 +737,22 @@ Type *Checker::compared_with(const Expression &e, Type *left)
     return right;
 }
 
+/* whether what is right of a comparison is not known, and left has impls to be
+   compared with several types: ident == i, of `Vec::new()`'s i */
+bool Checker::may_compare_others(const Expression &e, Type *left)
+{
+    uint32_t of_left = 0, of_right = 0;
+    Type *of = peel(left, of_left);
+    if (!is_open_operand(*peel(e.right->type, of_right)) ||
+        of_left != of_right || !of->is(Type::Kind::Adt))
+        return false;
+    const Trait *t = program.compare_trait;
+    if (e.op == Operator::Equal || e.op == Operator::NotEqual)
+        t = program.equal_trait;
+    return t &&
+           program.satisfies(program.open_ref(*t, of), false) == Match::Several;
+}
+
 /* e's operands, whose types are known */
 void Checker::compare(Expression *e)
 {
@@ -769,8 +785,9 @@ Type *Checker::check_binary(Expression *e)
         check(e->right, compared_with(*e, left));
         /* (what follows may say what the left one is: key == "a", and then
            map.insert(key, value)) */
-        if (TypeTable::known(left)->is_open() &&
-            TypeTable::known(e->right->type)->is(Type::Kind::Reference))
+        if ((TypeTable::known(left)->is_open() &&
+             TypeTable::known(e->right->type)->is(Type::Kind::Reference)) ||
+            may_compare_others(*e, left))
             open_comparisons.push_back(e);
         else
             compare(e);

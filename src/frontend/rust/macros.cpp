@@ -474,12 +474,28 @@ class MacroSearch
     const Module *found_by(const Import &i, const Module *m) const;
     const Module *module_of(const Import &i, uint32_t segments);
     const Module *crate_named(const Module *scope, Name name) const;
-    /* (modules that `use` each other) */
-    bool gives_up()
-    {
-        constexpr uint32_t most_steps = 2000;
-        return ++steps > most_steps;
-    }
+
+    /* What is looked for now, and what was found nowhere.  Modules that `use`
+       each other lead back to what is asked already, which is not asked once
+       more: nothing found then is only so on that way (is_cut), and is
+       remembered once there were too many ways */
+    struct Asked {
+        enum class Kind : uint8_t { Module, Path, Macro, ExportedMacro };
+        const void *in = nullptr; /* a module, or an Import with that path */
+        const Module *from = nullptr;
+        uint32_t name = 0; /* a path: how many segments */
+        Kind kind = Kind::Module;
+        uint64_t hashed() const
+        {
+            const uint64_t both = std::bit_cast<uintptr_t>(in) * 31 +
+                                  std::bit_cast<uintptr_t>(from);
+            return both * 31 + name * 4 + static_cast<uint64_t>(kind);
+        }
+        bool operator==(const Asked &) const = default;
+    };
+    /* false: there is nothing to be found.  Else ends() has to follow */
+    bool begins(const Asked &question);
+    void ends(bool is_found);
 
     const Unit &unit;
     /* the module whose `use a::*` is followed: it gives what is visible there */
@@ -488,16 +504,43 @@ class MacroSearch
     {
         return !seen_from || sees(seen_from, i.visibility);
     }
-    uint32_t steps = 0, depth = 0;
-    OwnedArray<const Import *> followed;
-    /* what submodule() looks for among a module's `use`s now.  The way to one
-       of them may ask it again, of as many as there are each time */
-    struct Asked {
-        const Module *in = nullptr;
-        Name name;
+    uint32_t steps = 0;
+    bool is_cut = false;
+    struct Open {
+        Asked question;
+        bool was_cut = false;
     };
-    OwnedArray<Asked> asked;
+    OwnedArray<Open> asked;
+    OwnedSet<Asked> nowhere;
 };
+
+bool MacroSearch::begins(const Asked &question)
+{
+    constexpr uint32_t deepest = 400;
+    if (nowhere.contains(question))
+        return false;
+    bool is_open = asked.size() >= deepest;
+    for (const Open &open : asked)
+        is_open = is_open || open.question == question;
+    if (is_open) {
+        is_cut = true;
+        return false;
+    }
+    steps++;
+    asked.push_back({.question = question, .was_cut = is_cut});
+    is_cut = false;
+    return true;
+}
+
+void MacroSearch::ends(bool is_found)
+{
+    constexpr uint32_t most_steps = 1000;
+    const Open open = asked.back();
+    asked.pop_back();
+    if (!is_found && (!is_cut || steps > most_steps))
+        nowhere.insert(open.question);
+    is_cut = is_cut || open.was_cut;
+}
 
 const MacroRules *MacroSearch::in_module(const Module *m, Name name)
 {
@@ -567,19 +610,22 @@ const MacroRules *MacroSearch::exported(const Module *crate, Name name)
 const MacroRules *MacroSearch::imported(const Module *m, Name name,
                                         bool only_public)
 {
-    constexpr uint32_t deepest = 50;
-    if (depth >= deepest)
+    if (!m->first_import)
         return nullptr;
-    depth++;
+    Asked::Kind kind = Asked::Kind::Macro;
+    if (only_public)
+        kind = Asked::Kind::ExportedMacro;
+    if (!begins({.in = m, .from = seen_from, .name = name.id, .kind = kind}))
+        return nullptr;
     const MacroRules *found = nullptr;
     /* (one that is named hides those of a `*`, and is found sooner) */
     for (const Import *i = m->first_import; i && !found; i = i->next_in_module)
-        if (!i->all && i->name == name && is_seen(*i) && !gives_up())
+        if (!i->all && i->name == name && is_seen(*i))
             found = imported_by(*i, name, only_public);
     for (const Import *i = m->first_import; i && !found; i = i->next_in_module)
-        if (i->all && is_seen(*i) && !gives_up())
+        if (i->all && is_seen(*i))
             found = imported_by(*i, name, only_public);
-    depth--;
+    ends(found != nullptr);
     return found;
 }
 
@@ -636,20 +682,15 @@ const Module *MacroSearch::submodule(const Module *m, Name name)
     if (const Definitions *d = unit.definitions(m, name))
         if (d->submodule)
             return d->submodule;
-    constexpr uint32_t deepest = 50;
-    if (depth >= deepest)
+    if (!m->first_import ||
+        !begins({.in = m, .from = seen_from, .name = name.id}))
         return nullptr;
-    for (const Asked &open : asked)
-        if (open.in == m && open.name == name)
-            return nullptr;
-    asked.push_back({.in = m, .name = name});
-    depth++;
     const Module *found = nullptr;
     for (const Import *i = m->first_import; i; i = i->next_in_module)
-        if (!found && !i->all && i->name == name && is_seen(*i) && !gives_up())
+        if (!found && !i->all && i->name == name && is_seen(*i))
             found = found_by(*i, module_of(*i, i->path->segments.count));
     for (const Import *i = m->first_import; i; i = i->next_in_module) {
-        if (found || !i->all || !is_seen(*i) || gives_up())
+        if (found || !i->all || !is_seen(*i))
             continue;
         const Module *of = module_of(*i, i->path->segments.count);
         if (!of || of == m)
@@ -659,8 +700,7 @@ const Module *MacroSearch::submodule(const Module *m, Name name)
         found = found_by(*i, submodule(of, name));
         seen_from = outer;
     }
-    depth--;
-    asked.pop_back();
+    ends(found != nullptr);
     return found;
 }
 
@@ -668,16 +708,14 @@ const Module *MacroSearch::submodule(const Module *m, Name name)
    looked for on the way there: a `use std::a::*` does not say what std is */
 const Module *MacroSearch::module_of(const Import &i, uint32_t segments)
 {
-    for (const Import *open : followed)
-        if (open == &i)
-            return nullptr;
-    followed.push_back(&i);
+    if (!begins({.in = &i, .name = segments, .kind = Asked::Kind::Path}))
+        return nullptr;
     /* (its path is looked up where it is written) */
     const Module *outer = seen_from;
     seen_from = nullptr;
     const Module *found = module(*i.path, segments);
     seen_from = outer;
-    followed.pop_back();
+    ends(found != nullptr);
     return found;
 }
 
