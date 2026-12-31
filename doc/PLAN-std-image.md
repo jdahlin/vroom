@@ -97,11 +97,18 @@ worth less than it seems.  A member whose type is ill-formed must be reported th
 only members written in a system header may wait.
 
 Most of the time goes to what *is* used: about half of the front end's samples in index-cpp
-are inside a function body being instantiated, 37 % inside the choice of an overload, 24 % inside
-`obligations_valid` (these overlap).  There the question is not to wait but to do less for each: refuse a candidate
-on its number of arguments before deducing it, answer the same question once, keep the parts
-of a body that do not depend on its arguments.  How much of that `sema` does already has not been
-looked at.
+are inside a function body being instantiated, 24 % inside `obligations_valid` (these overlap).
+There the question is not to wait but to do less for each.  Instructions of index-cpp's front end, and
+with the slim headers:
+
+| Tried | Result |
+|---|---|
+| A call deduced as one before finds its specialization (`Context::deduced_calls`) | in: -12.3 %, -17.2 % |
+| A candidate refused by the shape of its parameters before deduction: `vector<T>` against a class that is no `vector` and has no bases | not in: refuses 22 % and 28 % of the candidates, saves 0.7 % and 1.0 %; deduction refuses them as cheaply |
+
+Already there: the number of arguments, and parameters that are not dependent, are checked first.
+Not looked at: which parts of a body are analysed again though they do not depend on its
+arguments.
 
 ## Steps
 
@@ -113,7 +120,7 @@ looked at.
 | SI4 | Visibility per header, and the fallback | every C++ suite gives the same result with and without the image |
 | SI5 | The other slim templates, by profile | each shows its gain on a real port |
 | SI6 | Members of system headers' class templates made when looked up | 400 `vector<T>`s take 7 % less |
-| SI7 | Less work for each candidate and body, by profile | each change shows its gain on index-cpp and a file without the library |
+| SI7 | Less work for each body, by profile | each change shows its gain on index-cpp and a file without the library |
 | SI8 | Common instantiations in the image, then their compiled code | measured on index-cpp and Skia |
 
 SI1 and SI2 do not depend on each other.  SI1 gives the most on large files, SI3 on small ones.
