@@ -508,6 +508,13 @@ CodegenOptions codegen_options_resolve(const CodegenRequest &request,
    `architecture` may have */
 [[nodiscard]] bool processor_feature_known(Architecture architecture,
                                            std::string_view name);
+/* what Target::cpu or Target::tuning names, where a front end's options for the
+   two kinds are not the same */
+enum class ProcessorName : uint8_t { Architecture, Processor, Tuning };
+/* The part of `name` that A64 has nothing of: all of it, or an extension,
+   "+nosuch".  No value: it is a name of that kind */
+[[nodiscard]] std::optional<std::string_view>
+a64_name_unknown(ProcessorName kind, std::string_view name);
 /* objects of CodegenSettings::at_link_time can be made for `target` */
 [[nodiscard]] bool link_time_possible(const Target &target);
 /* clang or vroom has a group of warnings of this name */

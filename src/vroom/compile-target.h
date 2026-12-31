@@ -32,7 +32,9 @@ struct CompileTarget {
     x64::Tuning tuning = x64::generic_tuning;
 
     uint32_t wasm_features = 0; /* wasm::Feature bits */
-    bool atomics_a64 = false;   /* LSE: atomic operations in one instruction */
+    uint32_t a64_features = 0;  /* a64::Feature bits */
+    uint8_t a64_version = 80;   /* the architecture's: 82 is Armv8.2 */
+    bool a64_is_real_time = false;
 
     bool is_x64() const
     {

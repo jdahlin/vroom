@@ -427,7 +427,7 @@ static void native_resolve(Reading &reading, const CommandLine &line)
     if (host.cpu.empty() || host.architecture != target.architecture)
         return;
     if (is_tuning)
-        target.tuning = host.cpu;
+        target.tuning = host.tuning;
     if (!is_cpu)
         return;
     target.cpu = host.cpu;
@@ -439,6 +439,43 @@ static void native_resolve(Reading &reading, const CommandLine &line)
     words.append_range(reading.feature_words);
     reading.cpu_features = std::move(all);
     reading.feature_words = std::move(words);
+}
+
+/* arm64's names, as clang checks them, before the first use of one: a typo
+   would be code for another processor.  What -march= says is what the
+   processor has, also beside -mcpu= (clang) */
+static void a64_names_check(Reading &reading)
+{
+    struct Given {
+        std::optional<std::string_view> name;
+        vroom::ProcessorName kind;
+        std::string_view option;
+    };
+    const auto all = std::to_array<Given>({
+        {.name = reading.architecture_name,
+         .kind = vroom::ProcessorName::Architecture,
+         .option = "-march="},
+        {.name = reading.processor_name,
+         .kind = vroom::ProcessorName::Processor,
+         .option = "-mcpu="},
+        {.name = reading.tuning_name,
+         .kind = vroom::ProcessorName::Tuning,
+         .option = "-mtune="},
+    });
+    const bool native_known = reading.toolchain().target.cpu != "native" &&
+                              reading.toolchain().target.tuning != "native";
+    if (reading.architecture_name && *reading.architecture_name != "native")
+        reading.toolchain().target.cpu = *reading.architecture_name;
+    for (const Given &given : all) {
+        if (!given.name || (native_known && *given.name == "native"))
+            continue;
+        if (const auto unknown =
+                vroom::a64_name_unknown(given.kind, *given.name))
+            reading.report(Severity::Error,
+                           "err_drv_unsupported_option_argument",
+                           {"unsupported argument '", *unknown, "' to option '",
+                            given.option, "'"});
+    }
 }
 
 /* What both a command and a question to it follow from.  The triple */
@@ -476,6 +513,8 @@ static std::string_view toolchain_finish(Reading &reading,
     else
         general_registers_drop(reading);
     native_resolve(reading, line);
+    if (toolchain.target.architecture == vroom::Architecture::A64)
+        a64_names_check(reading);
     toolchain.target.triple = triple;
     toolchain.target.features =
         storage.array_copy<std::string_view>(reading.cpu_features);

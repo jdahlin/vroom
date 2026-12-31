@@ -1,6 +1,7 @@
 /* generator-options.cpp: a job as the code generator's options (compile-options.h). */
 #include <string.h>
 
+#include "arch/a64/features.h"
 #include "arch/wasm/features.h"
 #include "compile-options.h"
 #include "obj/obj.h"
@@ -261,7 +262,7 @@ cc::Options generator_options(const CompileJob &job,
     options.unsigned_char = setup.options.unsigned_char;
     options.emscripten = target.target.system == System::Emscripten;
     options.wasm_features = target.wasm_features;
-    options.lse = target.atomics_a64;
+    options.lse = target.a64_features & a64::FeatureAtomics;
     options.x86_features = target.features;
     options.x86_disabled = target.disabled;
     options.x86_raw = target.raw;
@@ -269,9 +270,10 @@ cc::Options generator_options(const CompileJob &job,
     options.x86_override_off = target.off;
     options.x86_tuning = target.tuning;
     options.x86_features_set = target.is_x64();
-    options.general_regs_only = target.is_x64()
-                                    ? !target.has(X86_FEATURE_SSE2)
-                                    : settings.general_registers_only;
+    options.general_regs_only =
+        target.is_x64()
+            ? !target.has(X86_FEATURE_SSE2)
+            : target.is_a64() && !(target.a64_features & a64::FeatureFp);
 
     options.emit = emit;
     options.opt = level_number(settings.level);

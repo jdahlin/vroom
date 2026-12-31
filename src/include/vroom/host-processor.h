@@ -18,12 +18,16 @@ namespace vroom
 struct HostProcessor {
     Architecture architecture = Architecture::X64;
     std::string_view cpu; /* empty: it could not be asked */
+    std::string_view tuning;
     /* what it has beyond `cpu`, "+avx2", and what it lacks or its system does
        not save, "-avx512f" */
     common::VspanRange<const std::string_view> features;
 };
 
 [[nodiscard]] HostProcessor host_processor_find(Storage &storage);
+/* an arm64 processor that has these features (a64::Feature bits) */
+[[nodiscard]] HostProcessor a64_processor_of(uint32_t features,
+                                             Storage &storage);
 
 } // namespace vroom
 #endif

@@ -19,6 +19,7 @@
 #include "frontend/pp/predef-data-x86.h"
 #include "frontend/pp/predef-data.h"
 #include "frontend/pp/x86macros-data.h"
+#include "arch/a64/features.h"
 #include "arch/wasm/features.h"
 
 namespace vroom
@@ -488,7 +489,7 @@ static void a64_append(Lines &lines, const Source &source)
         if (!settings.general_registers_only)
             lines.add("#define __ARM_FP 0xE\n#define __ARM_NEON 1\n"
                       "#define __ARM_NEON_FP 0xE\n");
-        if (source.target.atomics_a64)
+        if (source.target.a64_features & a64::FeatureAtomics)
             lines.define("__ARM_FEATURE_ATOMICS");
     }
     if (settings.strict_alignment)
