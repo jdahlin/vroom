@@ -3279,7 +3279,7 @@ Template:
 - **Class**: a rewrite in place that reads what it has overwritten.
 - **Structure**: a rewrite of the records writes to a list of its own, and the old one stays readable.
 
-### 2026-12-31 `__builtin_clear_padding` leaves the unused bits of a `_BitInt` and of a three-lane vector
+### 2026-12-31 `__builtin_clear_padding` leaves the unused bits of a `_BitInt` and of a three-lane vector (#1899)
 - **Symptom**: the bytes behind a `_BitInt(37)`'s value and behind the third lane of a
   vector of three keep what was there; C and C++, every level and target.  Two equal
   objects compare different by `memcmp`, as an atomic compare-exchange does.
@@ -3289,7 +3289,8 @@ Template:
   its size.  x87's `long double` was the one exception known.
 - **Why nothing caught it**: the tests had padding between members only.
 - **Fix and test**: `object_bits_mark` (`c/builtins-pointer.cpp`) and `object_bits`
-  (`sema/lower/builtins.cpp`) mark a `_BitInt`'s width and a vector's lanes;
+  (`sema/lower/builtins.cpp`) mark a `_BitInt`'s width, a vector's lanes and
+  (C++) both halves of a `_Complex long double`;
   `vcc/builtin_object_address.c`, `cxx/run/gnu-builtin-clear-padding.cpp`, both seen to
   fail without it.
 - **Class**: new: a type's value bits taken from its size.

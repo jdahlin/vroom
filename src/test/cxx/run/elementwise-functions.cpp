@@ -17,6 +17,12 @@ static_assert(__builtin_elementwise_clmul(Lanes{1, 3, 16}, Lanes{1, 3, 16})[1] =
               5);
 static_assert(__builtin_elementwise_abs(-1.5f) == 1.5f);
 static_assert(__builtin_elementwise_abs(Floats{1, -2, 3, 4})[1] == 2);
+/* of plain numbers too (#1919) */
+static_assert(__builtin_elementwise_abs(-3) == 3);
+static_assert(__builtin_elementwise_min(1, 2) == 1);
+static_assert(__builtin_elementwise_popcount(7u) == 3);
+static_assert(__builtin_elementwise_add_sat(1, 2) == 3);
+static_assert(__builtin_elementwise_fma(1.f, 2.f, 3.f) == 5);
 /* one rounding: 2^-60 is lost by a product rounded first */
 constexpr double third = 1 + 0x1p-30;
 static_assert(__builtin_elementwise_fma(third, third, -1 - 0x1p-29) == 0x1p-60);

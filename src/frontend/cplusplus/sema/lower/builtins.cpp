@@ -538,6 +538,12 @@ static bool object_bits(const Context &context, Type type, uint64_t base,
                 return false;
         return true;
     }
+    if (auto complex = type.as_complex()) {
+        const Type part = complex->part();
+        auto layout = context.layout(part);
+        return layout && object_bits(context, part, base, bits) &&
+               object_bits(context, part, base + layout->size, bits);
+    }
     if (auto vector = type.as_vector()) {
         const Type lane = vector->element();
         if (lane.fundamental_type() == FundamentalType::Bool) {

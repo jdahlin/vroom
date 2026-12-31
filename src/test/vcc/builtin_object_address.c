@@ -75,18 +75,22 @@ struct Unused {
 	char c;
 	Three v;
 	Bits m;
+	_BitInt(65) wide;
+	_Complex long double z;
 };
 __attribute__((noinline)) static int unused(void)
 {
 	struct Unused x;
 	unsigned char *b = (unsigned char *)&x;
-	unsigned long i, held = 0;
+	unsigned long i, held = 0, real = 8 * sizeof(long double);
+	if (__LDBL_MANT_DIG__ == 64)
+		real = 80;
 	memset(&x, 0xff, sizeof x);
 	__builtin_clear_padding(&x);
 	for (i = 0; i < sizeof x; i++)
 		held += __builtin_popcount(b[i]);
 	return b[4] != 31 || b[5] || b[8] != 0xff || b[9] || b[27] != 0xff ||
-	       b[28] || held != 37 + 8 + 96 + 5;
+	       b[28] || held != 37 + 8 + 96 + 5 + 65 + real * 2;
 }
 
 int main(void)

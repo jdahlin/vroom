@@ -37,6 +37,30 @@ static int unused()
            bytes[27] != 0xff || bytes[28] || held != 37 + 8 + 96 + 5;
 }
 
+/* the bytes of `T` filled with ones that are still set, as a count of bits */
+template <class T> static int held()
+{
+    struct { T value; } x;
+    unsigned char *bytes = (unsigned char *)&x;
+    int count = 0;
+    __builtin_memset(&x, 0xff, sizeof x);
+    __builtin_clear_padding(&x);
+    for (size_t i = 0; i < sizeof x; i++)
+        count += __builtin_popcount(bytes[i]);
+    return count;
+}
+
+static int types()
+{
+    int real = 8 * sizeof(long double);
+    if (__LDBL_MANT_DIG__ == 64)
+        real = 80;
+    return held<_BitInt(9)>() != 9 || held<_BitInt(65)>() != 65 ||
+           held<long double>() != real ||
+           held<_Complex long double>() != 2 * real ||
+           held<_Complex float>() != 64;
+}
+
 int main()
 {
     P p;
@@ -47,5 +71,5 @@ int main()
     unsigned char *bytes = (unsigned char *)&p;
     if (bytes[0] != 1 || bytes[1] != 0 || bytes[2] != 0 || bytes[3] != 0)
         return 2;
-    return unused();
+    return unused() || types();
 }
