@@ -1169,6 +1169,10 @@ class ExpressionRules
     /* [impl.clang]: a call of the builtin `name` names, none when it names
        none; `callee` and `written` empty in an instantiation */
     Analysed<Optional<Expression>>
+    float16_call(SyntaxElement callee, Location place, Name wider,
+                 const ScratchFrame<Expression> &arguments,
+                 const ScratchFrame<SyntaxElement> &written, Location closing);
+    Analysed<Optional<Expression>>
     builtin_call(SyntaxElement callee, Location place, Name name,
                  const ScratchFrame<Expression> &arguments,
                  const ScratchFrame<SyntaxElement> &written, Location closing);

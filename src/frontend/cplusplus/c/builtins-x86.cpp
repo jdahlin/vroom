@@ -6,6 +6,7 @@ module;
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <string_view>
 
 module cc;
 
@@ -277,6 +278,42 @@ uint32_t builtin_x86_stencil_build(Context *c, const Builtin *b, IdList *args,
     return builtin_node_new(c, BuiltinId::X86Stencil, rt, loc, args);
 }
 
+/* the arguments of a lane builtin are of the types it takes */
+static bool lane_arguments_check(Context *c, const frontend::LaneBuiltin &row,
+                                 const IdList &args)
+{
+    const bool reduces = row.form != frontend::LaneForm::Each;
+    const std::string_view name = row.name;
+    const AstQualifiedType first = node_at(c, args[0])->ty;
+    for (uint32_t i = 0; i < args.size(); i++) {
+        const AstQualifiedType t = node_at(c, args[i])->ty;
+        AstQualifiedType element = t;
+        if (type_is_vector(c, t))
+            element = type_at(c, t)->base;
+        const bool ldexp = i == 1 && name == "__builtin_elementwise_ldexp";
+        const bool integer =
+            ldexp || row.operand == frontend::LaneOperand::Integer;
+        const bool shaped = !reduces || i || type_is_vector(c, t);
+        if ((!i || ldexp) &&
+            (!shaped || (integer ? !type_is_integer(c, element)
+                                 : !type_is_float(c, element)))) {
+            report_error(c, node_range(c, args[i]).b,
+                         "%s argument must be a %s of %s types (was '%s')",
+                         i ? "2nd" : "1st",
+                         reduces ? "vector" : "scalar or vector",
+                         integer ? "integer" : "floating-point", tyname(c, t));
+            return false;
+        }
+        if (i && !ldexp && !reduces && !type_is_compatible(c, first, t)) {
+            report_error(c, node_range(c, args[0]).b,
+                         "arguments are of different types ('%s' vs '%s')",
+                         tyname(c, first), tyname(c, t));
+            return false;
+        }
+    }
+    return true;
+}
+
 /* clang's type-generic vector builtins: on x86-64 a stencil
    (tools/gen-x86stencils.py, GENERIC), whose row is that of the first
    operand's shape, else a scalar operation per lane; the result is of the
@@ -286,13 +323,21 @@ uint32_t lane_generic_build(Context *c, const char *name,
 {
     IdList args;
     id_list_init(c, &args);
-    if (!n) {
-        builtin_arity_check(c, loc, 1, &args);
+    const auto *row = frontend::lane_builtin(name);
+    if (!n || (row && (n < row->least || n > row->most))) {
+        for (auto value : common::vspan(values, n))
+            id_list_append(&args, value);
+        uint32_t wanted = 1;
+        if (row)
+            wanted = n < row->least ? row->least : row->most;
+        builtin_arity_check(c, loc, wanted, &args);
         return node_error_new(c, loc);
     }
     /* the operands in their own types: no integer promotion */
     for (auto value : common::vspan(values, n)) {
         uint32_t a = conversion_decay(c, value);
+        if (node_is_error(c, a))
+            return a;
         id_list_append(
             &args,
             conversion_apply(c, a, ast_type_unqualified(node_at(c, a)->ty)));
@@ -315,17 +360,9 @@ uint32_t lane_generic_build(Context *c, const char *name,
     snprintf(shaped.data(), sizeof shaped, "%s/%u%c%u/%u", name, width, kind,
              static_cast<unsigned>(type_size(c, element)), n);
 
-    bool integer = kind == 'i';
-    if (!integer && !type_is_float(c, element)) {
-        const char *wanted = "a scalar or vector of integer types";
-        if (strstr(name, "reduce"))
-            wanted = "a vector of integer types";
-        else if (strstr(name, "sqrt") || strstr(name, "fma"))
-            wanted = "a scalar or vector of floating-point types";
-        report_error(c, loc, "1st argument must be %s (was '%s')", wanted,
-                     tyname(c, t));
+    if (row && !lane_arguments_check(c, *row, args))
         return node_error_new(c, loc);
-    }
+    bool integer = kind == 'i';
     auto bytes = static_cast<unsigned>(type_size(c, element));
     const Builtin *found = {};
     if (target_is_x86_64(c))
@@ -349,9 +386,9 @@ uint32_t lane_generic_build(Context *c, const char *name,
         AstQualifiedType lanes_result = t;
         if (strstr(name, "reduce"))
             lanes_result = element;
-        uint32_t body =
-            lanes_body_build(c, name + 10, args.data(), args.size(),
-                             width / bytes, bytes, integer, lanes_result, loc);
+        uint32_t body = 0;
+        if (row)
+            body = lanes_body_build(c, *row, args, lanes_result, loc);
         if (body)
             return body;
     }

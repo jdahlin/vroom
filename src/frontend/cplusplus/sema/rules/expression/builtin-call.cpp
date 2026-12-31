@@ -97,6 +97,25 @@ spelled_builtin(const Context &context, Name name)
                            spelled, length);
 }
 
+/* the float's builtin a name of the _Float16's (__builtin_sinf16) asks for */
+static Optional<Name> float16_builtin(Context &context, Name name)
+{
+    size_t length = 0;
+    const char *spelled = context.spelling(name, &length);
+    std::string_view whole(spelled, length);
+    std::array<char, 64> wider = {};
+    /* (a signaling NaN's conversion quiets it) */
+    if (!whole.starts_with("__builtin_") || !whole.ends_with("f16") ||
+        length >= wider.size() || whole == "__builtin_nansf16")
+        return none_value;
+    memcpy(wider.data(), spelled, length - 2);
+    Name found = context.name_of(wider.data());
+    auto builtin = spelled_builtin(context, found);
+    if (!builtin || builtin->returns.base != BuiltinBase::Float)
+        return none_value;
+    return found;
+}
+
 /* [ext:clang_matrix_type]: the builtins on matrices, there only with
    -fenable-matrix */
 static std::string_view matrix_builtin_name(const Context &context, Name name)
@@ -135,7 +154,8 @@ bool ExpressionRules::builtin_waits(Name name,
         return false;
     auto builtin = spelled_builtin(context, name);
     if (!builtin)
-        return !matrix_builtin_name(context, name).empty();
+        return !matrix_builtin_name(context, name).empty() ||
+               float16_builtin(context, name);
     return builtin && (builtin->id == BuiltinId::ShuffleVector ||
                        builtin->id == BuiltinId::Invoke ||
                        builtin->id == BuiltinId::DumpStruct ||
@@ -621,6 +641,38 @@ Checked ExpressionRules::builtin_name(BuiltinId id, Location at,
     return done;
 }
 
+/* The call of a _Float16's function (__builtin_sinf16) is the float's
+   `wider`, whose result is rounded, as clang's */
+Analysed<Optional<Expression>>
+ExpressionRules::float16_call(SyntaxElement callee, Location place, Name wider,
+                              const ScratchFrame<Expression> &arguments,
+                              const ScratchFrame<SyntaxElement> &written,
+                              Location closing)
+{
+    const BuiltinDescriptor &builtin = *spelled_builtin(context, wider);
+    Type half = Type::fundamental(FundamentalType::Float16);
+    InitializationRules initialization(context);
+    ScratchFrame<Expression> widened(context.scratch);
+    for (uint32_t i = 0; i < arguments.size(); i++) {
+        Expression argument = arguments[i];
+        if (i < builtin.least && builtin.parameters[i].pointers == 0 &&
+            builtin.parameters[i].base == BuiltinBase::Float) {
+            auto value = initialization.copy_initialize(half, argument);
+            if (!value)
+                return value.failure();
+            argument = *value;
+        }
+        widened.append(argument);
+    }
+    auto called = builtin_call(callee, place, wider, widened, written, closing);
+    if (!called || !*called)
+        return called;
+    auto rounded = initialization.copy_initialize(half, **called);
+    if (!rounded)
+        return rounded.failure();
+    return Optional<Expression>(*rounded);
+}
+
 Analysed<Optional<Expression>>
 ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
                               const ScratchFrame<Expression> &arguments,
@@ -632,8 +684,12 @@ ExpressionRules::builtin_call(SyntaxElement callee, Location place, Name name,
     if (!builtin && !context.matrix_enabled() &&
         !matrix_builtin_name(context, name).empty())
         return no_matrix_builtin(context, place, name, arguments);
-    if (!builtin)
+    if (!builtin) {
+        if (auto wider = float16_builtin(context, name))
+            return float16_call(callee, place, *wider, arguments, written,
+                                closing);
         return Optional<Expression>(none_value);
+    }
     if (!builtin->takes(arguments.size()))
         return wrong_argument_count(*builtin, arguments.size(), written,
                                     closing);

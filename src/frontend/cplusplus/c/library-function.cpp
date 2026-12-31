@@ -300,13 +300,25 @@ uint32_t library_builtin_declare(Context *c, uint32_t id, uint32_t loc)
     const struct LibraryBuiltinEntry *b = library_builtin_find(
         identifier_string(id), static_cast<size_t>(identifier_length(id)));
 
-    if (!b)
-        return 0;
-    {
-        AstQualifiedType fty = 0, ret = 0;
-
-        if (!library_signature_function_type(c, b->sig, &fty, &ret))
+    LibraryBuiltinEntry quad = {};
+    AstQualifiedType fty = 0, ret = 0;
+    if (!b) {
+        fty = library_float128_type(c, id);
+        if (!fty)
             return 0;
+        ret = type_at(c, fty)->base;
+        /* (an identifier's spelling is not terminated) */
+        const std::string_view name = identifier_text(id);
+        char *spelled = static_cast<char *>(heap_allocate(c, name.size() + 1));
+        memcpy(spelled, name.data(), name.size());
+        spelled[name.size()] = 0;
+        quad.name = spelled;
+        quad.lib = spelled + strlen("__builtin_");
+        b = &quad;
+    } else if (!library_signature_function_type(c, b->sig, &fty, &ret)) {
+        return 0;
+    }
+    {
         {
             DeclarationSpecifiers ds = {
                 .ty = ret, .sc = AstStorageClass::Extern, .loc = loc};

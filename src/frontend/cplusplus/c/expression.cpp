@@ -1097,6 +1097,8 @@ static VNOINLINE uint32_t primary_unbound_parse(Context *c, uint32_t id,
             c->syms[fs].flags |= AstSymbolFlagUsed;
             return n;
         }
+        if (const uint32_t call = builtin_sized_float_build(c, id, loc))
+            return call;
         if (builtin_stub_known(c, id)) {
             IdList args;
             report_error(c, loc, "builtin '%.*s' is not implemented",

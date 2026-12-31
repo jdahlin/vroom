@@ -263,9 +263,8 @@ static bool builtin_is_prototyped(BuiltinId id)
 /* The argument (`written`: not converted yet, as an alignment is looked at)
    shall be a constant, which the builtin takes
    (frontend/builtin-arguments.h); false: an error was reported */
-static bool constant_argument_check(Context *c, const Builtin *b, uint32_t at,
-                                    uint32_t argument, bool written,
-                                    uint32_t loc)
+bool constant_argument_check(Context *c, const Builtin *b, uint32_t at,
+                             uint32_t argument, bool written, uint32_t loc)
 {
     using Kind = frontend::ConstantArgumentKind;
     const auto *asked = frontend::constant_argument(b->name, at);

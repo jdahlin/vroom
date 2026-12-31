@@ -35,6 +35,8 @@ inline constexpr auto constant_arguments = std::to_array<ConstantArgument>({
     {"__builtin_isfpclass", 1, ConstantArgumentKind::Range, 0x3ff},
     {"__builtin_prefetch", 1, ConstantArgumentKind::Range, 1},
     {"__builtin_prefetch", 2, ConstantArgumentKind::Range, 3},
+    {"__builtin_memcpy_inline", 2, ConstantArgumentKind::Range, UINT32_MAX},
+    {"__builtin_memset_inline", 2, ConstantArgumentKind::Range, UINT32_MAX},
     {"__builtin_assume_aligned", 1, ConstantArgumentKind::Alignment, 1},
     /* (in bits) */
     {"__builtin_alloca_with_align", 1, ConstantArgumentKind::Alignment, 8},

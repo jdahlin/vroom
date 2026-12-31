@@ -22,7 +22,10 @@ module;
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string_view>
+#include "common/buffer.h"
 #include "common/fail.h"
+#include "common/print.h"
 
 module cc;
 
@@ -41,9 +44,9 @@ enum class BodyTypeSource : uint8_t {
 
 /* params, one letter per parameter:
  *   T  the argument converted to __T
+ *   S  the argument converted to the signature's type
  *   F  a floating argument
  *   U  an unsigned integer argument (__T is its type)
- *   S  the argument converted to the signature's type for it
  *   I  an integer argument (__T is its type)
  *   P  a pointer to __T, converted as an argument to a parameter of that type
  * stores: the body writes through a pointer, so only constants are substituted.
@@ -100,6 +103,19 @@ body_bits(const char *spelling, const char *text,
             .names = "__x",
             .text = text,
             .type = type,
+            .stores = false,
+            .a64_native = false};
+}
+
+/* a function of the signature's types, its arguments __x, __y and __z */
+static constexpr BodyBinding body_function(const char *spelling,
+                                           const char *params, const char *text)
+{
+    return {.spelling = spelling,
+            .params = params,
+            .names = "__x __y __z",
+            .text = text,
+            .type = BodyTypeSource::Result,
             .stores = false,
             .a64_native = false};
 }
@@ -181,6 +197,19 @@ static const auto body_bindings = std::to_array<const BodyBinding>({
         "__i = 0; __i < __N; __i += 8) { __r = (__T)(__r << 8 | (__v & 255)); "
         "__v >>= 8; } __r; })))))",
         BodyTypeSource::Both, "I"),
+    body_function("__builtin_assume_dereferenceable", "SS", "(void)0"),
+    body_function("__builtin_canonicalize", "S", "__x * 1"),
+    body_function("__builtin_canonicalizef", "S", "__x * 1"),
+    body_function("__builtin_canonicalizel", "S", "__x * 1"),
+    body_function("__builtin_char_memchr", "SSS",
+                  "(char *)__builtin_memchr(__x, __y, __z)"),
+    body_function("__builtin_clzs", "S", "__builtin_clz(__x) - 16"),
+    body_function("__builtin_ctzs", "S", "__builtin_ctz(__x)"),
+    body_function("__builtin_memcpy_inline", "SSS",
+                  "(void)__builtin_memcpy(__x, __y, __z)"),
+    body_function("__builtin_memset_inline", "SSS",
+                  "(void)__builtin_memset(__x, __y, __z)"),
+    body_function("__builtin_verbose_trap", "SS", "__builtin_trap()"),
     {.spelling = "__builtin_issubnormal",
      .params = "F",
      .names = "__x",
@@ -473,16 +502,19 @@ uint32_t builtin_body_apply(Context *c, const BodyBinding *k, const Builtin *b,
             if (node_is_error(c, a))
                 return node_error_new(c, loc);
             break;
-        default:
+        default: {
+            AstQualifiedType to = t;
+            if (k->params[i] == 'S')
+                to = builtin_signature_type(c, b->sig[1 + i]);
             c->cv_fn = 0;
             c->cv_arg = i;
             c->cv_callee = loc;
-            a = conversion_apply_as(
-                c, a,
-                k->params[i] == 'S' ? builtin_signature_type(c, b->sig[i + 1])
-                                    : t,
-                ConversionContext::Argument, loc);
+            a = conversion_apply_as(c, a, to, ConversionContext::Argument, loc);
+            if (node_is_error(c, a) ||
+                !constant_argument_check(c, b, i, a, false, loc))
+                return node_error_new(c, loc);
             break;
+        }
         }
         /* once, in order: a constant as it is, a name that cannot change
            (no store in the body) as it is, anything else in a temporary */
@@ -714,140 +746,148 @@ uint32_t x86_pcmpstr_body_build(Context *c, unsigned kind, unsigned imm,
 
 namespace cc
 {
-/* clang's type-generic vector builtins with no instruction of their own in the
- * code generator (__builtin_elementwise_popcount, bitreverse, clzg, ctzg, fshl,
- * fshr, fma, sqrt; __builtin_reduce_mul): a body of one scalar operation per
- * lane, an integer's in the lane's unsigned type, as LLVM expands them.  op
- * names the builtin without its prefix; args[0] is a vector of lanes lanes of
- * bytes bytes, or with no lanes one scalar; 0 when op is none of them. */
-uint32_t lanes_body_build(Context *c, const char *op, const uint32_t *args,
-                          uint32_t n, unsigned lanes, unsigned bytes,
-                          bool integer, AstQualifiedType result, uint32_t loc)
+/* a lane's text (frontend/lane-builtins.h) with its operands in it */
+struct LaneText {
+    const char *unsigned_type; /* of an integer lane */
+    const char *suffix;        /* of a floating-point lane's functions */
+    unsigned bits;
+    bool second;
+};
+
+static void lane_append(common::Buffer *out, const char *lane,
+                        const LaneText &of, std::string_view a,
+                        std::string_view b, std::string_view index)
 {
-    static std::array<const char *const, 3> names = {"__a", "__b", "__c"};
-    static std::array<const char *const, 9> unsigned_types = {
+    for (; *lane; lane++) {
+        if (*lane != '$') {
+            common::buffer_append(out, lane, 1);
+            continue;
+        }
+        char letter = *++lane;
+        if (letter == 'z')
+            letter = of.second ? 'b' : 'n';
+        switch (letter) {
+        case 'a':
+            common::print(out, a, index);
+            break;
+        case 'b':
+            common::print(out, b, index);
+            break;
+        case 'c':
+            common::print(out, "__c", index);
+            break;
+        case 'u':
+            common::print(out, of.unsigned_type);
+            break;
+        case 'n':
+            common::print(out, of.bits);
+            break;
+        case 'f':
+            common::print(out, of.suffix);
+            break;
+        default:
+            VBUG("no such operand of a lane");
+        }
+    }
+}
+
+/* A type-generic vector builtin with no instruction of its own in the code
+   generator: a scalar operation per lane, as LLVM expands them.  args[0] is a
+   vector or, but for a reduction, a scalar; 0: a lane of this type has none */
+uint32_t lanes_body_build(Context *c, const frontend::LaneBuiltin &row,
+                          common::VspanRange<const uint32_t> args,
+                          AstQualifiedType result, uint32_t loc)
+{
+    using Form = frontend::LaneForm;
+    static constexpr std::array<const char *, 3> names = {"__a", "__b", "__c"};
+    static constexpr std::array<const char *, 9> unsigned_types = {
         "", "unsigned char",     "unsigned short", "", "unsigned int", "", "",
         "", "unsigned long long"};
-    if (n > 3 || lanes > 64)
+    AstQualifiedType element = ast_type_unqualified(node_at(c, args[0])->ty);
+    uint64_t lanes = 0;
+    if (type_is_vector(c, element)) {
+        const uint64_t size = type_size(c, element);
+        element = type_at(c, element)->base;
+        lanes = size / type_size(c, element);
+    }
+    const uint64_t bytes = type_size(c, element);
+    const bool integer = row.operand == frontend::LaneOperand::Integer;
+    const AstTypeKind kind = type_kind(c, element);
+    const std::string_view name = row.name;
+    LaneText of = {.unsigned_type = "",
+                   .suffix = "",
+                   .bits = static_cast<unsigned>(8 * bytes),
+                   .second = args.size() > 1};
+    if (lanes > 64 || args.size() > names.size())
         return 0;
-    /* the C library's suffix of the lane's floating type */
-    const char *suffix = "";
-    const char *u = "";
     if (integer) {
         if (bytes > 8 || !unsigned_types[bytes][0])
             return 0;
-        u = unsigned_types[bytes];
-    } else if (bytes == 4) {
-        suffix = "f";
-    } else if (bytes == 16) {
-        suffix = "l";
-    } else if (bytes != 8) {
+        of.unsigned_type = unsigned_types[bytes];
+    } else if (kind == AstTypeKind::Float) {
+        of.suffix = "f";
+    } else if (kind == AstTypeKind::Float16) {
+        of.suffix = "f16";
+    } else if (kind == AstTypeKind::Float128) {
+        of.suffix = "f128";
+    } else if (kind == AstTypeKind::LongDouble) {
+        of.suffix = "l";
+    } else if (kind != AstTypeKind::Double) {
         return 0;
     }
-    const char *reg = "d";
-    if (bytes == 4)
-        reg = "s";
-    unsigned bits = 8 * bytes;
-    bool reduce = !strcmp(op, "reduce_mul");
-    if (reduce && !lanes)
-        return 0;
-    std::array<char, 256> lane;
-    common::Owned<common::vector<char>> body;
-    body.resize(64 * 256 + 256);
-    char *text = body.data();
-    size_t at = 0;
-
-    if (reduce)
-        at += static_cast<size_t>(
-            snprintf(text, 256, "((__typeof__(__a[0]))(1ull"));
-    else if (lanes)
-        at += static_cast<size_t>(snprintf(text, 256, "((__typeof__(__a)){"));
-    else
-        at += static_cast<size_t>(snprintf(text, 256, "((__typeof__(__a))("));
-    unsigned count = lanes;
-    if (!lanes)
-        count = 1;
-    for (unsigned i = 0; i < count; i++) {
-        int w = -1;
-        /* the lane of each argument */
-        std::array<char, 8> x = {};
-        if (lanes)
-            snprintf(x.data(), x.size(), "[%u]", i);
-        const char *l = x.data();
-        if (i && !reduce)
-            text[at++] = ',';
-        if (reduce)
-            w = snprintf(lane.data(), sizeof lane, " * (%s)__a%s", u, l);
-        else if (!integer && !strcmp(op, "elementwise_fma") && n == 3 &&
-                 bytes < 16 && !target_is_x86_64(c) &&
-                 !pp::target_is_wasm(c->o->target))
-            /* (arm64's instruction: the program needs no libm for it) */
-            w = snprintf(lane.data(), sizeof lane,
-                         "({ __typeof__(__a%s + 0) __r; __asm__(\"fmadd "
-                         "%%%s0, %%%s1, %%%s2, %%%s3\" : \"=w\"(__r) : "
-                         "\"w\"(__a%s), \"w\"(__b%s), \"w\"(__c%s)); __r; })",
-                         l, reg, reg, reg, reg, l, l, l);
-        else if (!integer && !strcmp(op, "elementwise_fma") && n == 3)
-            w = snprintf(lane.data(), sizeof lane,
-                         "__builtin_fma%s(__a%s, __b%s, __c%s)", suffix, l, l,
-                         l);
-        else if (!integer && !strcmp(op, "elementwise_sqrt") && n == 1 &&
-                 !lanes && bytes == 16)
-            w = snprintf(lane.data(), sizeof lane, "__builtin_sqrtl(__a)");
-        else if (!integer && !strcmp(op, "elementwise_sqrt") && n == 1 && lanes)
-            w = snprintf(lane.data(), sizeof lane,
-                         "__builtin_elementwise_sqrt(__a%s)", l);
-        else if (!integer)
-            w = -1;
-        else if (!strcmp(op, "elementwise_popcount") && n == 1)
-            w = snprintf(lane.data(), sizeof lane,
-                         "__builtin_popcountll((%s)__a%s)", u, l);
-        else if (!strcmp(op, "elementwise_bitreverse") && n == 1)
-            w = snprintf(lane.data(), sizeof lane,
-                         "__builtin_bitreverse%u((%s)__a%s)", bits, u, l);
-        else if (!strcmp(op, "elementwise_clzg") && n == 1)
-            w = snprintf(lane.data(), sizeof lane,
-                         "(%s)__a%s ? __builtin_clzll((%s)__a%s) - %u : %u", u,
-                         l, u, l, 64 - bits, bits);
-        else if (!strcmp(op, "elementwise_clzg") && n == 2)
-            w = snprintf(lane.data(), sizeof lane,
-                         "(%s)__a%s ? __builtin_clzll((%s)__a%s) - %u : __b%s",
-                         u, l, u, l, 64 - bits, l);
-        else if (!strcmp(op, "elementwise_ctzg") && n == 1)
-            w = snprintf(lane.data(), sizeof lane,
-                         "(%s)__a%s ? __builtin_ctzll((%s)__a%s) : %u", u, l, u,
-                         l, bits);
-        else if (!strcmp(op, "elementwise_ctzg") && n == 2)
-            w = snprintf(lane.data(), sizeof lane,
-                         "(%s)__a%s ? __builtin_ctzll((%s)__a%s) : __b%s", u, l,
-                         u, l, l);
-        else if (!strcmp(op, "elementwise_fshl") && n == 3)
-            w = snprintf(lane.data(), sizeof lane,
-                         "(%s)__c%s %% %u ? (%s)((%s)__a%s << (%s)__c%s "
-                         "%% %u | (%s)__b%s >> (%u - (%s)__c%s %% %u)) : __a%s",
-                         u, l, bits, u, u, l, u, l, bits, u, l, bits, u, l,
-                         bits, l);
-        else if (!strcmp(op, "elementwise_fshr") && n == 3)
-            w = snprintf(lane.data(), sizeof lane,
-                         "(%s)__c%s %% %u ? (%s)((%s)__b%s >> (%s)__c%s "
-                         "%% %u | (%s)__a%s << (%u - (%s)__c%s %% %u)) : __b%s",
-                         u, l, bits, u, u, l, u, l, bits, u, l, bits, u, l,
-                         bits, l);
-        if (w < 0)
-            return 0;
-        memcpy(text + at, lane.data(), static_cast<size_t>(w));
-        at += static_cast<size_t>(w);
-    }
-    if (lanes && !reduce) {
-        memcpy(text + at, "})", 3);
+    const char *lane = row.lane;
+    if (name == "__builtin_elementwise_sqrt" && lanes && bytes < 16)
+        lane = "__builtin_elementwise_sqrt($a)";
+    /* (arm64's instruction: the program needs no libm for it) */
+    const bool instruction = pp::target_is_arm64(c->o->target);
+    if (name == "__builtin_elementwise_fma" && instruction && bytes == 4)
+        lane = "({ float __r; __asm__(\"fmadd %s0, %s1, %s2, %s3\" : "
+               "\"=w\"(__r) : \"w\"($a), \"w\"($b), \"w\"($c)); __r; })";
+    else if (name == "__builtin_elementwise_fma" && instruction && bytes == 8)
+        lane = "({ double __r; __asm__(\"fmadd %d0, %d1, %d2, %d3\" : "
+               "\"=w\"(__r) : \"w\"($a), \"w\"($b), \"w\"($c)); __r; })";
+    common::OwnedBuffer text;
+    if (row.form == Form::Smallest) {
+        common::print(text.get(), "({ __typeof__(__a[0]) __r = __a[0]; ");
+        for (uint64_t i = 1; i < lanes; i++) {
+            common::print(text.get(), "{ __typeof__(__r) __n = __a[", i,
+                          "]; __r = ");
+            lane_append(text.get(), lane, of, "__r", "__n", "");
+            common::print(text.get(), "; } ");
+        }
+        common::print(text.get(), "__r; })");
+    } else if (row.form == Form::Sum) {
+        common::print(text.get(), "(__typeof__(__a[0]))(",
+                      of.second ? "__b" : row.none);
+        for (uint64_t i = 0; i < lanes; i++) {
+            lane_append(text.get(), lane, of, "", "", "");
+            common::print(text.get(), "__a[", i, "]");
+        }
+        common::print(text.get(), ")");
+    } else if (lanes) {
+        common::print(text.get(), "((__typeof__(__a)){");
+        for (uint64_t i = 0; i < lanes; i++) {
+            common::OwnedBuffer index;
+            common::print(index.get(), "[", i, "]");
+            if (i)
+                common::print(text.get(), ",");
+            lane_append(text.get(), lane, of, "__a", "__b",
+                        {index.data(), index.size()});
+        }
+        common::print(text.get(), "})");
     } else {
-        memcpy(text + at, "))", 3);
+        common::print(text.get(), "(__typeof__(__a))(");
+        lane_append(text.get(), lane, of, "__a", "__b", "");
+        common::print(text.get(), ")");
     }
     std::array<BodyArgument, 3> bound = {};
-    for (unsigned i = 0; i < n; i++)
-        bound[i] = {.name = names[i], .value = args[i], .is_operand = true};
-    return body_call_build(c, text, common::vspan(bound.data(), n), result,
-                           loc);
+    uint32_t n = 0;
+    for (const uint32_t arg : args) {
+        bound[n] = {.name = names[n], .value = arg, .is_operand = true};
+        n++;
+    }
+    return body_call_build(c, text.data(), common::vspan(bound.data(), n),
+                           result, loc);
 }
 } // namespace cc
 

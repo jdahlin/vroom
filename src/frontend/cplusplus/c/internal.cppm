@@ -62,6 +62,7 @@ extern "C++" {
 #include "frontend/cplusplus/c/builtin-stubs.h"
 #include "frontend/cplusplus/c/target-builtins.h"
 #include "frontend/integer-builtins.h"
+#include "frontend/lane-builtins.h"
 #include "frontend/stdc-builtins.h"
 #include "frontend/wasm-builtins.h"
 #include "frontend/x86-instructions.h"
@@ -1106,7 +1107,9 @@ uint32_t address_of_build(Context *c, uint32_t n, uint32_t loc);
 /* builtin.c */
 void builtin_table_init();
 const Builtin *builtin_lookup(uint32_t id);
+int builtin_is_known(const char *n);
 bool builtin_stub_known(Context *c, uint32_t id);
+bool builtin_stub_named(std::string_view whole, unsigned target);
 bool builtin_fold(Context *c, const Node *x, Value *v);
 bool builtin_is_pure(BuiltinId id);
 uint32_t builtin_arguments_parse(Context *c, IdList *args);
@@ -1123,6 +1126,11 @@ struct BodyArgument {
 uint32_t body_call_build(Context *c, const char *text,
                          common::VspanRange<const BodyArgument> args,
                          AstQualifiedType result, uint32_t loc);
+bool constant_argument_check(Context *c, const Builtin *b, uint32_t at,
+                             uint32_t argument, bool written, uint32_t loc);
+/* builtins-float.cpp */
+AstQualifiedType library_float128_type(Context *c, uint32_t id);
+uint32_t builtin_sized_float_build(Context *c, uint32_t id, uint32_t loc);
 /* builtins-pointer.cpp */
 uint32_t builtin_align_build(Context *c, const Builtin *b, uint32_t loc);
 uint32_t builtin_object_pointer_build(Context *c, const Builtin *b,
@@ -1148,9 +1156,9 @@ uint32_t library_forward_build(Context *c, const char *name, size_t length,
 uint32_t x86_pcmpstr_body_build(Context *c, unsigned kind, unsigned imm,
                                 const uint32_t *args, AstQualifiedType result,
                                 uint32_t loc);
-uint32_t lanes_body_build(Context *c, const char *op, const uint32_t *args,
-                          uint32_t n, unsigned lanes, unsigned bytes,
-                          bool integer, AstQualifiedType result, uint32_t loc);
+uint32_t lanes_body_build(Context *c, const frontend::LaneBuiltin &row,
+                          common::VspanRange<const uint32_t> args,
+                          AstQualifiedType result, uint32_t loc);
 uint32_t arm_rsr_body_build(Context *c, uint32_t arg, AstQualifiedType result,
                             uint32_t loc);
 uint32_t flt_rounds_body_build(Context *c, AstQualifiedType result,

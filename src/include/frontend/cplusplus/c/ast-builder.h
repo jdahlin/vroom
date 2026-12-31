@@ -413,6 +413,8 @@ bool ast_builder_library_builtin(const char *name, size_t length,
    points to, 3 int, 4 unsigned int */
 bool ast_builder_atomic_shape(const char *name, size_t length, int *written,
                               int *result);
+/* whether name is a _Float16's or a __float128's function: __builtin_sinf16 */
+bool ast_builder_sized_float_is_known(std::string_view name);
 uint32_t ast_builder_x86_generic(Unit *unit, const char *name,
                                  const uint32_t *values, uint32_t n);
 /* an operand of an x86 builtin whose code is a stencil: a constant (its

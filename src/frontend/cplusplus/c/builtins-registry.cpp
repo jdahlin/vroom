@@ -61,42 +61,6 @@ static constexpr auto builtin_rows_after_stencils = std::to_array<Builtin>(
       .id = BuiltinId::X86Blendvb,
       .flags = 1,
       .sig = "BBBB"},
-     {.name = "__builtin_elementwise_fma",
-      .id = BuiltinId::LaneGeneric,
-      .flags = 1,
-      .sig = "i."},
-     {.name = "__builtin_elementwise_sqrt",
-      .id = BuiltinId::LaneGeneric,
-      .flags = 1,
-      .sig = "i."},
-     {.name = "__builtin_elementwise_fshl",
-      .id = BuiltinId::LaneGeneric,
-      .flags = 1,
-      .sig = "i."},
-     {.name = "__builtin_elementwise_fshr",
-      .id = BuiltinId::LaneGeneric,
-      .flags = 1,
-      .sig = "i."},
-     {.name = "__builtin_elementwise_popcount",
-      .id = BuiltinId::LaneGeneric,
-      .flags = 1,
-      .sig = "i."},
-     {.name = "__builtin_elementwise_bitreverse",
-      .id = BuiltinId::LaneGeneric,
-      .flags = 1,
-      .sig = "i."},
-     {.name = "__builtin_elementwise_clzg",
-      .id = BuiltinId::LaneGeneric,
-      .flags = 1,
-      .sig = "i."},
-     {.name = "__builtin_elementwise_ctzg",
-      .id = BuiltinId::LaneGeneric,
-      .flags = 1,
-      .sig = "i."},
-     {.name = "__builtin_reduce_mul",
-      .id = BuiltinId::LaneGeneric,
-      .flags = 1,
-      .sig = "i."},
      {.name = "__builtin_reduce_add",
       .id = BuiltinId::ReduceAdd,
       .flags = 1,
@@ -650,6 +614,76 @@ static constexpr auto builtin_rows_after_integer = std::to_array<Builtin>(
       .id = BuiltinId::ClearPadding,
       .flags = 0,
       .sig = "v."},
+     {.name = "__builtin_assume_dereferenceable",
+      .id = BuiltinId::Body,
+      .flags = 0,
+      .sig = "vPz",
+      .body = 1},
+     {.name = "__builtin_canonicalize",
+      .id = BuiltinId::Body,
+      .flags = 0,
+      .sig = "dd",
+      .body = 1},
+     {.name = "__builtin_canonicalizef",
+      .id = BuiltinId::Body,
+      .flags = 0,
+      .sig = "ff",
+      .body = 1},
+     {.name = "__builtin_canonicalizel",
+      .id = BuiltinId::Body,
+      .flags = 0,
+      .sig = "DD",
+      .body = 1},
+     {.name = "__builtin_char_memchr",
+      .id = BuiltinId::Body,
+      .flags = 0,
+      .sig = "sSiz",
+      .body = 1},
+     {.name = "__builtin_clzs",
+      .id = BuiltinId::Body,
+      .flags = 0,
+      .sig = "ih",
+      .body = 1},
+     {.name = "__builtin_ctzs",
+      .id = BuiltinId::Body,
+      .flags = 0,
+      .sig = "ih",
+      .body = 1},
+     {.name = "__builtin_memcpy_inline",
+      .id = BuiltinId::Body,
+      .flags = 0,
+      .sig = "vpPz",
+      .body = 1},
+     {.name = "__builtin_memset_inline",
+      .id = BuiltinId::Body,
+      .flags = 0,
+      .sig = "vpiz",
+      .body = 1},
+     {.name = "__builtin_verbose_trap",
+      .id = BuiltinId::Body,
+      .flags = 0,
+      .sig = "vSS",
+      .body = 1},
+     {.name = "__builtin_vfprintf",
+      .id = BuiltinId::Library,
+      .flags = 0,
+      .sig = "ipSV"},
+     {.name = "__builtin_vfscanf",
+      .id = BuiltinId::Library,
+      .flags = 0,
+      .sig = "ipSV"},
+     {.name = "__builtin_vprintf",
+      .id = BuiltinId::Library,
+      .flags = 0,
+      .sig = "iSV"},
+     {.name = "__builtin_vscanf",
+      .id = BuiltinId::Library,
+      .flags = 0,
+      .sig = "iSV"},
+     {.name = "__builtin_vsscanf",
+      .id = BuiltinId::Library,
+      .flags = 0,
+      .sig = "iSSV"},
      {.name = "__builtin_bswapg",
       .id = BuiltinId::Body,
       .flags = 1,
@@ -1599,10 +1633,10 @@ static constexpr uint32_t stencil_count = frontend::x86_stencil_names.size();
 using BuiltinTable = std::array<
     Builtin,
     stencil_first + stencil_count + builtin_rows_after_stencils.size() +
-        frontend::stdc_builtins.size() + builtin_rows_after_stdc.size() +
-        frontend::integer_builtins.size() + frontend::wasm_builtins.size() +
-        builtin_rows_after_integer.size() + sync_sized_count +
-        builtin_rows_after_sync.size()>;
+        frontend::lane_builtins.size() + frontend::stdc_builtins.size() +
+        builtin_rows_after_stdc.size() + frontend::integer_builtins.size() +
+        frontend::wasm_builtins.size() + builtin_rows_after_integer.size() +
+        sync_sized_count + builtin_rows_after_sync.size()>;
 
 static constexpr BuiltinTable builtin_table_make()
 {
@@ -1626,6 +1660,11 @@ static constexpr BuiltinTable builtin_table_make()
                       .sig = stencil.signature};
     for (const Builtin &row : builtin_rows_after_stencils)
         table[n++] = row;
+    for (const frontend::LaneBuiltin &row : frontend::lane_builtins)
+        table[n++] = {.name = row.name,
+                      .id = BuiltinId::LaneGeneric,
+                      .flags = 1,
+                      .sig = "i."};
     for (const frontend::StdcBuiltin &row : frontend::stdc_builtins) {
         table[n] = {.name = row.name,
                     .id = row.id,
@@ -1906,7 +1945,7 @@ const Builtin *builtin_stencil_named(const char *name)
 }
 
 /* __has_builtin for the names the front end implements (the pp asks through pp_builtin_known) */
-static int builtin_is_known(const char *n)
+int builtin_is_known(const char *n)
 {
     /* The target snapshots answer these architecture-specific queries. */
     if (!strncmp(n, "__builtin_ms_va_", 16) ||
@@ -1922,7 +1961,7 @@ static int builtin_is_known(const char *n)
         if (!strcmp(builtin_table[i].name, n))
             return builtin_table[i].id !=
                    BuiltinId::IsConstantEvaluated; /* clang: C++ only */
-    return library_builtin_is_known(n);
+    return library_builtin_is_known(n) || ast_builder_sized_float_is_known(n);
 }
 
 static void builtin_hook_register();
@@ -2011,13 +2050,19 @@ const Builtin *builtin_lookup(uint32_t id)
 /* Search only when a call failed the normal builtin and library lookup. */
 bool builtin_stub_known(Context *c, uint32_t id)
 {
+    const unsigned target = target_is_x86_64(c)                 ? 2u
+                            : pp::target_is_arm64(c->o->target) ? 1u
+                                                                : 0u;
+    return builtin_stub_named(identifier_text(id), target);
+}
+
+/* ... of a target of the mask: 1 arm64, 2 x86-64 */
+bool builtin_stub_named(std::string_view whole, unsigned target)
+{
     static constexpr std::string_view prefix = "__builtin_";
-    const char *name = identifier_string(id);
-    auto length = static_cast<size_t>(identifier_length(id));
+    const char *name = whole.data();
+    size_t length = whole.size();
     size_t skip = prefix.size();
-    unsigned target = target_is_x86_64(c)                 ? 2u
-                      : pp::target_is_arm64(c->o->target) ? 1u
-                                                          : 0u;
     if (!target || length <= skip || memcmp(name, prefix.data(), skip))
         return false;
     name += skip;

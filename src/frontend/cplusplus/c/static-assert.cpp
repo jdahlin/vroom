@@ -7,6 +7,7 @@ module;
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <string_view>
 #include "common/attributes.h"
 
 module cc;
@@ -172,6 +173,32 @@ static uint32_t static_assert_failed_term(Context *c, uint32_t e)
 
 /* "static assertion failed": the requirement that failed, its operands' values, and
    the layout of the records whose sizes it compares */
+/* the source text is the expression's own: a macro's name or a part of its
+   call says nothing, and what it stood for is no longer there */
+static bool static_assert_is_as_written(Context *c, std::string_view text)
+{
+    int depth = 0;
+    for (size_t i = 0; i < text.size(); i++) {
+        if (text[i] == '(')
+            depth++;
+        if (text[i] == ')' && --depth < 0)
+            return false;
+        size_t end = i;
+        while (end < text.size() &&
+               (text[end] == '_' ||
+                isalnum(static_cast<unsigned char>(text[end]))))
+            end++;
+        if (end == i)
+            continue;
+        if (!isdigit(static_cast<unsigned char>(text[i])) &&
+            pp::macro_id_is_defined(
+                c->p, port::intern_copy(text.data() + i, end - i)))
+            return false;
+        i = end - 1;
+    }
+    return !text.empty() && !depth;
+}
+
 static VCOLD VNOINLINE void static_assert_failure_report(Context *c, uint32_t e,
                                                          const char *msg)
 {
@@ -182,14 +209,14 @@ static VCOLD VNOINLINE void static_assert_failure_report(Context *c, uint32_t e,
     const char *t = pp::source_text(c->p, r.b, r.e, &len);
     if (!t)
         t = "", len = 0;
-    if (static_assert_is_integer_literal(
-            c, e)) { /* clang: a literal is no requirement */
+    /* clang: a literal is no requirement */
+    const bool literal = static_assert_is_integer_literal(c, e);
+    if (literal || !static_assert_is_as_written(c, {t, len})) {
         report(c, "error", r.b, common::vspan(&r, 1), {},
                "static assertion failed%s%s", msg[0] ? ": " : "", msg);
-        return;
-    }
-    {
-
+        if (literal)
+            return;
+    } else {
         diag::report_site_pc = port::return_address();
         report_error_limit(c), c->errors++, c->ndiag++;
         diag::Record *d = diag::record_begin(
@@ -216,16 +243,11 @@ static VCOLD VNOINLINE void static_assert_failure_report(Context *c, uint32_t e,
               static_assert_is_integer_literal(
                   c, node_at(c, e)->b))) { /* clang: nothing to evaluate */
             std::array<diag::Span, 2> rr = {r, r};
-            size_t ol = 0;
-            const char *op = pp::source_text(
-                c->p, node_at(c, e)->loc,
-                pp::token_end_find(c->p, node_at(c, e)->loc), &ol);
-
-            if (op)
-                report(c, "note", node_at(c, e)->loc, rr, {},
-                       "expression evaluates to '%lld %.*s %lld'",
-                       static_cast<long long>(a), static_cast<int>(ol), op,
-                       static_cast<long long>(b));
+            report(c, "note", node_at(c, e)->loc, rr, {},
+                   "expression evaluates to '%lld %s %lld'",
+                   static_cast<long long>(a),
+                   punctuator_spelling(node_at(c, e)->aux),
+                   static_cast<long long>(b));
         }
     }
     static_assert_sizeof_layouts(c, r);
@@ -248,24 +270,15 @@ void static_assert_parse(Context *c)
         v = 1;
     }
     if (token_accept(c, lex::LexTokenComma)) {
-        size_t k = 0;
-
-        while (token_kind_is_string(tok(c)->kind)) {
-            std::array<char, 256> b;
-
-            token_spelling(tok(c), b.data(), sizeof(b));
-            size_t l = strlen(b.data());
-            /* the literal's text without its quotes (escapes as written) */
-            if (l >= 2 && b[l - 1] == '"') {
-                const char *q = strchr(b.data(), '"') + 1;
-
-                l = static_cast<size_t>(b.data() + l - 1 - q);
-                if (k + l < sizeof(msg))
-                    memcpy(msg.data() + k, q, l), k += l;
-            }
-            next(c);
+        if (!v && token_kind_is_string(tok(c)->kind)) {
+            const uint32_t text = literal_string_parse(c);
+            const Cstr &string = c->strs[node_at(c, text)->a];
+            /* (a prefixed one is of wider elements) */
+            if (string.esz == 1)
+                snprintf(msg.data(), msg.size(), "%s", string.s);
         }
-        msg[k] = 0;
+        while (token_kind_is_string(tok(c)->kind))
+            next(c);
     }
     if (!v &&
         !node_is_error(c, e)) /* (clang: nothing for an invalid condition) */

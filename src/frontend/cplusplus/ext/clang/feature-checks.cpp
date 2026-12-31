@@ -214,10 +214,16 @@ static bool builtin_is_implemented(const char *name, size_t length)
     if (cc::ast_builder_builtin_signature(name, length) ||
         cc::ast_builder_atomic_shape(name, length, &written, &shape))
         return true;
-    if (length > 10 && !memcmp(name, "__builtin_", 10))
-        return cc::ast_builder_library_builtin(
-            name + 10, length - 10, &signature, &clang_encoding, &symbol);
-    return false;
+    if (length > 10 && !memcmp(name, "__builtin_", 10) &&
+        cc::ast_builder_library_builtin(name + 10, length - 10, &signature,
+                                        &clang_encoding, &symbol))
+        return true;
+    std::string_view asked(name, length);
+    /* (the C front end's alone: sincosf, canonicalize and a signaling NaN) */
+    return (cc::ast_builder_sized_float_is_known(asked) &&
+            asked != "__builtin_sincosf16" &&
+            asked != "__builtin_canonicalizef16" &&
+            asked != "__builtin_nansf16");
 }
 
 /* ... one of x86-64's instructions */

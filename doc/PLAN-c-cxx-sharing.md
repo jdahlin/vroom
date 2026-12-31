@@ -92,6 +92,7 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 | Builtin rules: the atomics (`frontend/atomic-builtins.h`: from a name, the operand types and memory orders it takes).  C has the checks it lacked and clang's messages for them, floating-point fetch operations, and `_Atomic` in the names of types | +209 | 357.6 to 357.7 (32.3 ms, 32.3 ms; 40.2 MB, 40.2 MB) | 1,479.8 to 1,479.8 (114 ms, 111 ms; 55 MB, 55 MB) |
 | Builtin rules: the arguments (`frontend/builtin-arguments.h`: which of them shall be constants, and their values).  C converts a builtin's arguments as a call's and has clang's checks of floating-point and integer operands; C++ checks the constants template arguments give | +300 | 357.7 to 357.7 (36.6 ms, 36.7 ms; 40.2 MB, 40.2 MB) | 1,479.8 to 1,479.8 (127 ms, 128 ms; 57 MB, 53 MB) |
 | Builtins C lacked: C23's functions of bits, `__builtin_bitreverseg`, `__builtin_bswapg`, `__builtin_align_up` and its like, `__builtin_launder`, `__builtin_clear_padding` (bodies in C: `c/builtin-body.cpp`, `c/builtins-pointer.cpp`); `__builtin_alloca_with_align` in both languages | +528 | 357.6 to 357.7 (33.4 ms, 33.2 ms; 40.2 MB, 40.2 MB) | 1,480.2 to 1,479.8 (114 ms, 113 ms; 54 MB, 54 MB) |
+| Builtins C lacked: a `_Float16`'s and a `__float128`'s library functions, by a rule on the name (`c/builtins-float.cpp`; C++ has the `_Float16`'s too), the functions of lanes (`frontend/lane-builtins.h`, a row each: `__builtin_elementwise_pow`, `__builtin_reduce_maximum`) with clang's checks, and ten small ones (`__builtin_memcpy_inline`, `__builtin_vprintf`) | +1006 | 357.7 to 357.7 (33.2 ms, 33.7 ms; 40.2 MB, 40.2 MB) | 1,479.8 to 1,479.8 (116 ms, 115 ms; 54 MB, 53 MB) |
 
 Of 101 literals, C answered 49 differently from clang before the literal step
 and one after it: no error for `1.0lf`, `'\x'` or `'\777'`, and `0o17`,
@@ -106,7 +107,7 @@ Of the folded conversions (2,170 rows of 16 bytes of values, both targets) C had
 125 rows unlike clang's and now has none: a NaN's payload was lost.
 
 Of 151 constants made with the library's string, memory and minimum functions, C
-now folds each that clang does, but for `__builtin_fmaxf16`.
+now folds each that clang does.
 
 Memory is what the compiler allocates (`RssAnon` at exit).  The peak resident
 size also counts the pages of the compiler's own file, and differs by 1 MB
@@ -119,7 +120,7 @@ Sizes are the lines of C / C++ on the subject, not what a merge saves.
 | What | C / C++ | How |
 |---|---|---|
 | C++'s own `__has_builtin` rows | 0 / 773 | into `feature-answers.h`, where the answer does not depend on the mode |
-| Constant evaluation | 4,742 / 13,369 | the arithmetic below the values, after `builtin-fold.h`: the floating-point operations and the library calls are done; `__builtin_fmaxf16` and its like are not declared in C |
-| Builtin rules | 9,597 / 10,176 | names and signatures already have one generator, the atomics and the constant arguments one description; next the `_Float16` and `__float128` library builtins (neither language has them all), then the vector (`__builtin_elementwise_*`) functions C lacks |
+| Constant evaluation | 4,742 / 13,369 | the arithmetic below the values, after `builtin-fold.h`: the floating-point operations and the library calls are done |
+| Builtin rules | 9,597 / 10,176 | names and signatures already have one generator, the atomics and the constant arguments one description; next what C still refuses: `__builtin_masked_load` and its like, `__builtin_addressof`, the unwinder's (`__builtin_eh_return`, `__builtin_dwarf_cfa`), `__builtin_load_half`; C++ has the lanes' functions in tables of its own, not from `frontend/lane-builtins.h` |
 | Record layout | 474 / 1,704 | C's structs and bit-fields are the C++ layout without bases; measure first |
 | Initializers | 1,299 / 6,042 | probably not: mostly each front end's types |

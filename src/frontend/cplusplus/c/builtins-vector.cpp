@@ -650,6 +650,32 @@ uint32_t builtin_elementwise_minmax_build(Context *c, const Builtin *b,
         builtin_arity_check(c, loc, 2, &args);
         return node_error_new(c, loc);
     }
+    const bool saturates = b->id == BuiltinId::ElementwiseAddSat ||
+                           b->id == BuiltinId::ElementwiseSubSat;
+    std::array<AstQualifiedType, 2> types;
+    for (uint32_t i = 0; i < 2; i++) {
+        if (node_is_error(c, args[i]))
+            return args[i];
+        types[i] =
+            ast_type_unqualified(node_at(c, conversion_decay(c, args[i]))->ty);
+    }
+    AstQualifiedType lane = types[0];
+    if (type_is_vector(c, lane))
+        lane = type_at(c, lane)->base;
+    if (saturates ? !type_is_integer(c, lane) : !type_is_arithmetic(c, lane)) {
+        report_error(c, node_range(c, args[0]).b,
+                     "%s argument must be a %s (was '%s')", "1st",
+                     saturates ? "scalar or vector of integer types"
+                               : "vector, integer or floating-point type",
+                     tyname(c, types[0]));
+        return node_error_new(c, loc);
+    }
+    if (!type_is_compatible(c, types[0], types[1])) {
+        report_error(c, node_range(c, args[0]).b,
+                     "arguments are of different types ('%s' vs '%s')",
+                     tyname(c, types[0]), tyname(c, types[1]));
+        return node_error_new(c, loc);
+    }
     if (target_is_x86_64(c) && (b->id == BuiltinId::ElementwiseMin ||
                                 b->id == BuiltinId::ElementwiseMax)) {
         std::array<uint32_t, 2> values = {conversion_decay(c, args[0]),
