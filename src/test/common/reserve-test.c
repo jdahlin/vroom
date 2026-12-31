@@ -14,6 +14,7 @@
 #endif
 
 #include "check.h"
+#include "common/region.h"
 #include "port/memory.h"
 #include "port/reserve.h"
 #include "port/thread.h"
@@ -146,6 +147,21 @@ int main(void)
 		r[GIB / 2] = 1;
 		port::memory_unmap(r, GIB);
 	}
+
+#ifdef _WIN32
+	/* what a region hands out has its pages before the first write, also
+	   across and right after the end of a chunk (a read of one's own
+	   memory does not fault, so it finds only what is there) */
+	common::Region region = {};
+	common::region_init(&region, port::vaddress_reserve(16 * MIB), 16 * MIB, "full");
+	static const size_t sizes[] = {MIB - 39, 53, MIB - 14, 8, 3 * MIB, 24};
+	for (size_t i = 0; i < sizeof sizes / sizeof *sizes; i++) {
+		const char *p = (const char *)common::region_push(&region, sizes[i], 1);
+		char byte = 1;
+		CHECK(port::memory_read_own(p, &byte, 1) == 1 && byte == 0);
+		CHECK(port::memory_read_own(p + sizes[i] - 1, &byte, 1) == 1 && byte == 0);
+	}
+#endif
 
 #ifndef _WIN32
 	/* a fault outside the zone is still the program's */
