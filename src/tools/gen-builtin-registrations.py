@@ -887,16 +887,6 @@ SEMA_X86_FENCES = ('__builtin_ia32_lfence', '__builtin_ia32_mfence',
 SEMA_X86_OPERATIONS = {
     'pause': 'Pause', 'clflush': 'Clflush', 'rdtsc': 'Rdtsc', 'rdtscp': 'Rdtscp', 'emms': 'Emms',
     'addcarryx_u64': 'AddCarry', 'pblendvb128': 'BlendBytes',
-    'pshufd': 'ShuffleWords', 'pshuflw': 'ShuffleLowHalves',
-    'pshufhw': 'ShuffleHighHalves', 'shufps': 'ShuffleFloats',
-    'pslldqi128_byteshift': 'ShiftBytesLeft',
-    'psrldqi128_byteshift': 'ShiftBytesRight',
-    'cvttps2dq': 'ToIntegers', 'cvttpd2dq': 'ToIntegers',
-    'psllwi128': 'ShiftLeft16', 'pslldi128': 'ShiftLeft32',
-    'psllqi128': 'ShiftLeft64', 'psrlwi128': 'ShiftRight16',
-    'psrldi128': 'ShiftRight32', 'psrlqi128': 'ShiftRight64',
-    'psrawi128': 'ShiftSigned16', 'psradi128': 'ShiftSigned32',
-    'maxps': 'MaxFloats', 'minps': 'MinFloats', 'cmpnleps': 'NotLessEqual',
     'undef128': 'Undefined',
     **{f'crc32{size}': 'Crc32' for size in ('qi', 'hi', 'si', 'di')},
     # pcmp{i,e}str{i,m}128 and pcmp{i,e}stri{a,c,o,s,z}128, by their result
@@ -1105,7 +1095,7 @@ X86_FORMS = (
     ('BinaryControl', 'op $k, b, a'),
     ('UnaryControl', 'op $k, a, a'),
     ('BinaryXmm0', 'op b, a with the third operand in xmm0'),
-    ('Shift', 'op count, a: the count in an xmm'),
+    ('Shift', 'op count, a: the count a constant or in an xmm'),
     ('Load', 'op (p), a'),
     ('ToGeneral', 'op a, r'),
     ('Compare', "the mask's lowest bit of cmp b, a"),
@@ -1161,10 +1151,12 @@ def x86_row(row):
         form = 'Unary'
     elif returns == 'V' and kinds == 'vvk':
         form = 'BinaryControl'
+    elif name.endswith('_byteshift'):
+        mnemonic, form = name.removesuffix('i128_byteshift'), 'Shift'
     elif returns == 'V' and kinds == 'vk':
         form = 'UnaryControl'
     elif returns == 'V' and kinds == 'vs':
-        # the count in a general register: the form with an xmm count
+        # (pslldi128 is pslld)
         mnemonic, form = re.sub(r'i$', '', mnemonic), 'Shift'
     elif returns == 'V' and kinds == 'vvv':
         form = 'BinaryXmm0'

@@ -2548,7 +2548,8 @@ static CodegenValue virbuild_halved_builtin(CodegenContext *e, uint32_t n,
         return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
                            .register_number = (uint8_t)virbuild_laddr(e, &d));
     }
-    for (int at = 0; at < 32; at += 16) {
+    const auto size = static_cast<int>(codegen_type_size(c, x->ty));
+    for (int at = 0; at < size; at += 16) {
         CodegenLvalue to = d;
         to.offset += at;
         if (count)
@@ -3209,12 +3210,12 @@ CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
     }
     bool count = false;
     if (target_is_x64(c) && codegen_type_is_vector(c, x->ty) &&
-        codegen_type_size(c, x->ty) >= 32 &&
-        x64_x86_halved_code(e, n, &code, &count)) {
+        x64_x86_halved_code(e, n, &code, &count) &&
+        (count || codegen_type_size(c, x->ty) >= 32)) {
         vir::Type wide = virbuild_wide_type(e, codegen_type_size(c, x->ty));
 
         /* (a 64-byte one the function cannot hold whole stays a stencil) */
-        if (wide != vir::Type::Void || codegen_type_size(c, x->ty) == 32)
+        if (wide != vir::Type::Void || codegen_type_size(c, x->ty) <= 32)
             return virbuild_halved_builtin(e, n, code, count, wide);
     }
 

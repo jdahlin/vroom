@@ -608,8 +608,6 @@ uint32_t vector_wasm_operator(Context *c, const char *name,
                               AstQualifiedType vt, uint32_t loc);
 uint32_t vector_saturate(Context *c, bool sub, uint32_t a, uint32_t b,
                          uint32_t loc);
-bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
-                            AstQualifiedType rt, uint32_t loc, uint32_t *out);
 uint32_t vector_convert_node(Context *c, AstQualifiedType rt, uint32_t a,
                              uint32_t loc);
 uint32_t vector_minmax(Context *c, bool max, uint32_t a, uint32_t b,

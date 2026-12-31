@@ -97,6 +97,11 @@ and after (a change is a fixed bug, with a test), and the benchmark holds.
 | Builtins as bodies (`frontend/builtin-bodies.h`): one text for both languages.  C parses it at the call; C++ gets it as an always_inline function, and only a unit that names one does (`parser/builtin-definitions.cpp`).  C++ compiles the masked accesses, the unwinder's builtins and seven small ones it refused; C has `__builtin_vectorelements` | +640 | 357.8 to 357.9 (48.9 ms, 48.0 ms on a busy machine; 40.2 MB, 40.2 MB) | 1,479.8 to 1,479.8 (172 ms, 173 ms; 55 MB, 55 MB) |
 | The functions of lanes from one table (`frontend/lane-builtins.h`): C++ gets a function of each type of a lane and one of a vector, instead of 31 operators of its own.  C++ has all of them, for `_Float16` and `__float128` lanes too, and `abs` and `fma` in constant expressions; C has `nearbyint` of a `_Float16` | +253 | 357.9 to 357.8 (37.1 ms, 37.1 ms; 40.2 MB, 40.2 MB) | 1,479.8 to 1,479.9 (131 ms, 131 ms; 55 MB, 55 MB) |
 | C23's functions of bits as bodies in C++ too: 14 functions, instead of a signature, a constant evaluation and three lowerings (a word, two words, any `_BitInt`).  C's registry has a body's row from `builtin-bodies.h`, and the tables of the library's functions are generated from clang's (`c/library-builtins.h`, equal to the 720 rows kept by hand).  `__builtin_clzg(x, width)`, `std::countl_zero`'s, has no test of zero in C++ | −1337 | 357.8 to 357.8 (32.3 ms, 31.8 ms; 40.2 MB, 40.2 MB) | 1,479.9 to 1,480.0 (111 ms, 110 ms; 54 MB, 54 MB) |
+| x86-64's SSE2 shuffles, shifts, conversions and comparisons: 19 more rows of `x86_instructions`, instead of an expression in each front end.  A shift by a count is one instruction; `x86-operators` folds the shuffle that keeps the order and the shift that leaves nothing | −403 | 357.8 to 357.9 (34.0 ms, 33.9 ms; 40.2 MB, 40.2 MB) | 1,479.9 to 1,479.9 (117 ms, 116 ms; 54 MB, 54 MB) |
+
+The SSE2 step in instructions of a file with each of the 19 builtins: C++
+877 to 648 at `-O0`, 454 to 185 at `-O1`, 479 to 210 at `-O2`; C 1,349 to 691,
+368 to 188, 396 to 213.
 
 Of 101 literals, C answered 49 differently from clang before the literal step
 and one after it: no error for `1.0lf`, `'\x'` or `'\777'`, and `0o17`,
@@ -138,7 +143,7 @@ What each still has twice, the lines of C / C++:
 |---|---|---|
 | Names, signatures and library functions | one generator, but 382 rows of C's registry are by hand | 68 of its 84 library rows are in the generated table too, with clang's type string: derive them |
 | `__builtin_dump_struct` | 297 / 415 | the formats and the texts could be one table of about 60 lines; the walk over the members is each front end's |
-| x86-64's vector builtins | 570 and part of 1,278 / 1,109 | the instructions and stencils are one table; the SSE2 forms that are shuffles and shifts are expressed in each.  To be measured: the next one worth doing |
+| x86-64's vector builtins | 459 and part of 1,069 / 896 | the instructions and stencils are one table, the SSE2 forms too; left are a byte blend, the string compares and the general instructions' texts |
 | C's counts of a `_BitInt` and its rotations | 398 / part of 970 | C could take bodies; C++ needs its own, as libc++ names `__builtin_clzg` in every unit |
 | `__builtin_object_size` | 286 / in the analysis | no: it reads each front end's expressions |
 | Atomics | 555 / 1,174 | the rules are one table (`atomic-builtins.h`); the rest is typing and code |

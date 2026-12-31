@@ -1024,253 +1024,44 @@ static bool x86_constant(Context *c, uint32_t n, const char *name, uint32_t loc,
     return true;
 }
 
-/* the SSE2 builtins that are shuffles, shifts and conversions: ordinary
- * vector operations (a shuffle, a shift by a splat, a converted vector), so
- * that code generation picks the instructions; true when name is one */
-bool builtin_x86_sse2_build(Context *c, const char *name, IdList *args,
-                            AstQualifiedType rt, uint32_t loc, uint32_t *out)
+/* the x86 builtins that are no instruction of frontend/x86-instructions.h:
+   nothing, any value, and a lane read or written */
+uint32_t builtin_x86_simd_build(Context *c, const Builtin *b, IdList *args,
+                                AstQualifiedType rt, uint32_t loc)
 {
-    AstQualifiedType bytes = type_vector(c, type_basic(AstTypeKind::Char), 16);
-    AstQualifiedType it = type_basic(AstTypeKind::Int);
+    const char *name = b->name + sizeof("__builtin_ia32_") - 1;
     I128 imm = 0;
-    std::array<int, 16> idx;
-    if (!strcmp(name, "emms")) {
-        *out = cast_insert(c, node_integer_new(c, 0, it, loc),
-                           type_basic(AstTypeKind::Void), AstCastKind::Void);
-        return true;
-    }
-    if (!strcmp(name, "minps") || !strcmp(name, "maxps")) {
-        /* a < b (a > b) ? a : b per lane, as the instruction (b when either is
-           a NaN): a vector compare's mask selects a's bits, b ^ ((a ^ b) & m) */
-        if (args->size() != 2) {
-            *out = node_error_new(c, loc);
-            return true;
-        }
-        AstQualifiedType ft =
-            type_vector(c, type_basic(AstTypeKind::Float), 16);
-        AstQualifiedType wt = type_vector(c, it, 16);
-        uint32_t pre = 0;
-        uint32_t a = vector_hold(
-            c, cast_insert(c, node_rvalue(c, (*args)[0]), ft, AstCastKind::Nop),
-            ft, &pre, loc);
-        uint32_t b = vector_hold(
-            c, cast_insert(c, node_rvalue(c, (*args)[1]), ft, AstCastKind::Nop),
-            ft, &pre, loc);
-        int op = lex::LexTokenLess;
-        if (name[1] == 'a')
-            op = lex::LexTokenGreater;
-        uint32_t mask =
-            node_binary_new(c, op, type_vector_mask(c, ft), node_rvalue(c, a),
-                            node_rvalue(c, b), loc);
-        mask = cast_insert(c, mask, wt, AstCastKind::Nop);
-        uint32_t ai = cast_insert(c, node_rvalue(c, a), wt, AstCastKind::Nop);
-        uint32_t bi = cast_insert(c, node_rvalue(c, b), wt, AstCastKind::Nop);
-        uint32_t diff = vector_op(c, lex::LexTokenCaret, wt, ai, bi, loc);
-        diff = vector_op(c, lex::LexTokenAmpersand, wt, diff, mask, loc);
-        uint32_t result = vector_op(
-            c, lex::LexTokenCaret, wt,
-            cast_insert(c, node_rvalue(c, b), wt, AstCastKind::Nop), diff, loc);
-        *out = lowering_sequence(c, pre,
-                                 cast_insert(c, result, rt, AstCastKind::Nop));
-        return true;
-    }
+    if (!strcmp(name, "emms"))
+        return cast_insert(
+            c, node_integer_new(c, 0, type_basic(AstTypeKind::Int), loc),
+            type_basic(AstTypeKind::Void), AstCastKind::Void);
     if (!strcmp(name, "undef128")) {
-        /* any value: a fresh automatic variable's */
+        /* a fresh automatic variable's */
         uint32_t sym = symbol_new(c, AstSymbolKind::Variable, 0, rt, loc);
         c->syms[sym].sc = AstStorageClass::Auto;
         uint32_t var = node_new(c, AstNodeKind::Variable, rt, loc);
         node_at(c, var)->a = sym;
         node_at(c, var)->flags = AstNodeFlagLvalue;
-        *out = node_rvalue(c, var);
-        return true;
+        return node_rvalue(c, var);
     }
-    if (!strcmp(name, "pshufd") || !strcmp(name, "pshuflw") ||
-        !strcmp(name, "pshufhw")) {
-        if (args->size() != 2 ||
-            !x86_constant(c, (*args)[1], name, loc, &imm)) {
-            *out = node_error_new(c, loc);
-            return true;
-        }
-        unsigned n = name[5] == 'd' ? 4 : 8, lo = name[5] == 'l',
-                 hi = name[5] == 'h';
-        for (unsigned i = 0; i < n; i++) {
-            unsigned pick = static_cast<unsigned>(imm >> (2 * (i & 3))) & 3;
-            idx[i] = static_cast<int>(i);
-            if (n == 4 || (lo && i < 4))
-                idx[i] = static_cast<int>(pick);
-            else if (hi && i >= 4)
-                idx[i] = static_cast<int>(4 + pick);
-        }
-        uint32_t pre = 0;
-        uint32_t v = vector_hold(c, (*args)[0], rt, &pre, loc);
-        *out = lowering_sequence(
-            c, pre,
-            vector_pick(c, rt, node_rvalue(c, v), node_rvalue(c, v),
-                        common::vspan(idx.data(), n), loc));
-        return true;
-    }
-    if (!strcmp(name, "pslldqi128_byteshift") ||
-        !strcmp(name, "psrldqi128_byteshift")) {
-        if (args->size() != 2 ||
-            !x86_constant(c, (*args)[1], name, loc, &imm)) {
-            *out = node_error_new(c, loc);
-            return true;
-        }
-        bool left = name[2] == 'l';
-        long n = imm < 0 || imm > 16 ? 16 : static_cast<long>(imm);
-        for (int i = 0; i < 16; i++) {
-            long from = 0;
-            if (left) {
-                from = i - n;
-            } else {
-                from = i + n;
-            }
-            /* index 0..15: the zero vector (first operand), 16..31: the data.  Any zero byte will do:
-               this one makes the result 16 bytes in a row of the two, which has instructions */
-            auto byte = static_cast<int>(from & 15);
-            if (from >= 0 && from < 16)
-                byte += 16;
-            idx[static_cast<size_t>(i)] = byte;
-        }
-        uint32_t pre = 0;
-        uint32_t v = vector_hold(
-            c,
-            cast_insert(c, node_rvalue(c, (*args)[0]), bytes, AstCastKind::Nop),
-            bytes, &pre, loc);
-        uint32_t zero = vector_op(c, lex::LexTokenCaret, bytes,
-                                  node_rvalue(c, v), node_rvalue(c, v), loc);
-        uint32_t shifted =
-            vector_pick(c, bytes, zero, node_rvalue(c, v),
-                        common::vspan(idx.data(), idx.size()), loc);
-        *out = lowering_sequence(c, pre,
-                                 cast_insert(c, shifted, rt, AstCastKind::Nop));
-        return true;
-    }
-    if (!strcmp(name, "cvttps2dq")) {
-        IdList one;
-        id_list_init(c, &one);
-        id_list_append(&one, (*args)[0]);
-        *out = builtin_node_new(c, BuiltinId::Convertvector, rt, loc, &one);
-        return true;
-    }
-    if (!strcmp(name, "cvttpd2dq")) {
-        AstQualifiedType pair = type_vector(c, it, 8);
-        IdList one;
-        id_list_init(c, &one);
-        id_list_append(&one, (*args)[0]);
-        uint32_t pre = 0;
-        uint32_t narrowed = vector_hold(
-            c, builtin_node_new(c, BuiltinId::Convertvector, pair, loc, &one),
-            pair, &pre, loc);
-        for (int i = 0; i < 4; i++)
-            idx[static_cast<size_t>(i)] = i;
-        uint32_t zero =
-            vector_op(c, lex::LexTokenCaret, pair, node_rvalue(c, narrowed),
-                      node_rvalue(c, narrowed), loc);
-        *out =
-            lowering_sequence(c, pre,
-                              vector_pick(c, rt, node_rvalue(c, narrowed), zero,
-                                          common::vspan(idx.data(), 4), loc));
-        return true;
-    }
-    if (!strncmp(name, "vec_ext_v", 9) || !strncmp(name, "vec_set_v", 9)) {
-        bool set = name[4] == 's';
-        uint32_t index = (*args)[set ? 2 : 1];
-        AstQualifiedType vt = ast_type_unqualified(node_at(c, (*args)[0])->ty);
-        AstQualifiedType et = type_at(c, vt)->base;
-        /* clang takes the lane modulo the lanes' number */
-        if (args->size() != (set ? 3u : 2u) ||
-            !x86_constant(c, index, name, loc, &imm)) {
-            *out = node_error_new(c, loc);
-            return true;
-        }
-        imm &= 16 / type_size(c, et) - 1;
-        uint32_t pre = 0;
-        uint32_t v = vector_hold(c, (*args)[0], vt, &pre, loc);
-        if (!set) {
-            *out = lowering_sequence(
-                c, pre,
-                node_rvalue(c, builtin_vector_lane(
-                                   c, v, et, static_cast<unsigned>(imm), loc)));
-            return true;
-        }
-        uint32_t store = node_new_operands(
-            c, AstNodeKind::Assign, et, loc,
-            builtin_vector_lane(c, v, et, static_cast<unsigned>(imm), loc),
-            (*args)[1]);
-        *out = lowering_sequence(
-            c, pre, lowering_sequence(c, store, node_rvalue(c, v)));
-        return true;
-    }
-    /* shifts of every lane by one count: pslliw.. as left shifts, psrli.. as
-       logical (unsigned lanes) and psrai.. as arithmetic right shifts; a
-       count at or past the lane's width gives 0 (sign bits for psra) */
-    if (name[0] == 'p' && name[1] == 's' && strlen(name) == 9 &&
-        !strcmp(name + 5, "i128") && (name[2] == 'l' || name[2] == 'r') &&
-        (name[3] == 'l' || name[3] == 'a')) {
-        char width = name[4];
-        if (args->size() != 2 ||
-            (width != 'w' && width != 'd' && width != 'q')) {
-            *out = node_error_new(c, loc);
-            return true;
-        }
-        bool left = name[2] == 'l', arithmetic = name[3] == 'a';
-        AstQualifiedType vt = ast_type_unqualified(node_at(c, (*args)[0])->ty);
-        AstQualifiedType et = type_at(c, vt)->base;
-        AstQualifiedType work = vt;
-        if (!arithmetic)
-            work = type_vector(c, type_unsigned(c, et), 16);
-        AstQualifiedType wet = type_at(c, work)->base;
-        int bits = static_cast<int>(type_size(c, et)) * 8;
-        int op = left ? lex::LexTokenLessLess : lex::LexTokenGreaterGreater;
-        uint32_t pre = 0;
-        uint32_t v = vector_hold(
-            c,
-            cast_insert(c, node_rvalue(c, (*args)[0]), work, AstCastKind::Nop),
-            work, &pre, loc);
-        uint32_t count = conversion_apply(c, node_rvalue(c, (*args)[1]),
-                                          type_basic(AstTypeKind::UnsignedInt));
-        uint32_t held = vector_hold(
-            c, count, type_basic(AstTypeKind::UnsignedInt), &pre, loc);
-        uint32_t cnt = node_rvalue(c, held);
-        AstQualifiedType ut = type_basic(AstTypeKind::UnsignedInt);
-        uint32_t valid =
-            node_binary_new(c, lex::LexTokenLess, it, cnt,
-                            node_integer_new(c, bits, ut, loc), loc);
-        /* all ones where the count is below the width, else 0; without a branch, so that a
-           count that is constant after inlining folds away (the shift takes an immediate) */
-        uint32_t mask = node_binary_new(c, lex::LexTokenMinus, ut,
-                                        node_integer_new(c, 0, ut, loc),
-                                        conversion_apply(c, valid, ut), loc);
-        uint32_t result = 0;
-        if (arithmetic) {
-            /* the count clamped to bits - 1 */
-            uint32_t apart =
-                node_binary_new(c, lex::LexTokenCaret, ut, node_rvalue(c, held),
-                                node_integer_new(c, bits - 1, ut, loc), loc);
-            uint32_t clamped =
-                node_binary_new(c, lex::LexTokenCaret, ut,
-                                node_binary_new(c, lex::LexTokenAmpersand, ut,
-                                                apart, mask, loc),
-                                node_integer_new(c, bits - 1, ut, loc), loc);
-            result = vector_op(c, op, work, node_rvalue(c, v),
-                               conversion_apply(c, clamped, wet), loc);
-        } else {
-            uint32_t low = node_binary_new(
-                c, lex::LexTokenAmpersand, ut, node_rvalue(c, held),
-                node_integer_new(c, bits - 1, ut, loc), loc);
-            uint32_t moved = vector_op(c, op, work, node_rvalue(c, v),
-                                       conversion_apply(c, low, wet), loc);
-            uint32_t keep =
-                conversion_apply(c, conversion_apply(c, mask, it), wet);
-            result =
-                vector_op(c, lex::LexTokenAmpersand, work, moved, keep, loc);
-        }
-        *out = lowering_sequence(c, pre,
-                                 cast_insert(c, result, rt, AstCastKind::Nop));
-        return true;
-    }
-    return false;
+    bool set = name[4] == 's';
+    /* clang takes the lane modulo the lanes' number */
+    if (args->size() != (set ? 3U : 2U) ||
+        !x86_constant(c, (*args)[set ? 2 : 1], name, loc, &imm))
+        return node_error_new(c, loc);
+    AstQualifiedType vt = ast_type_unqualified(node_at(c, (*args)[0])->ty);
+    AstQualifiedType et = type_at(c, vt)->base;
+    imm &= 16 / type_size(c, et) - 1;
+    uint32_t pre = 0;
+    uint32_t v = vector_hold(c, (*args)[0], vt, &pre, loc);
+    uint32_t lane =
+        builtin_vector_lane(c, v, et, static_cast<unsigned>(imm), loc);
+    if (!set)
+        return lowering_sequence(c, pre, node_rvalue(c, lane));
+    uint32_t store =
+        node_new_operands(c, AstNodeKind::Assign, et, loc, lane, (*args)[1]);
+    return lowering_sequence(c, pre,
+                             lowering_sequence(c, store, node_rvalue(c, v)));
 }
 
 } // namespace cc
