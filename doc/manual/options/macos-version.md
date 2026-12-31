@@ -6,6 +6,6 @@
 v++ -mmacos-version-min=13.0 main.cpp -o main
 ```
 
-A version in the target, as in `--target=arm64-apple-macos13`, is accepted but ignored.
+You can also put it in the target, as in `--target=arm64-apple-macos13`. If you give both and they differ, the target's version counts and `v++` warns.
 
 `-arch arm64` chooses the processor; it's the only one that `v++` supports on macOS.

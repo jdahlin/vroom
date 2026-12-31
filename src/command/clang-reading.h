@@ -169,11 +169,12 @@ struct Reading : CommandReading {
     /* -iwithprefix, -iwithprefixbefore: DIR behind the -iprefix so far */
     std::string_view include_prefix;
     List<vroom::IncludeDirectory> prefixed_directories;
+    List<std::string_view> sysroot_directories;     /* -iwithsysroot */
     List<std::string_view> cxx_library_directories; /* -stdlib++-isystem */
     List<std::string_view> embed_directories;
     List<std::string_view> prefixes; /* -B */
     List<vroom::ModuleSource> modules;
-    List<vroom::PathPrefix> shown_prefixes;
+    List<common::PathPrefix> shown_prefixes, debug_prefixes;
     List<std::string_view> builtins_disabled;
     List<vroom::WarningChoice> warnings;
     List<std::string_view> expected_prefixes; /* -verify */
@@ -183,8 +184,9 @@ struct Reading : CommandReading {
     List<std::string_view> cpu_features;
 
     /* words that a message may have to name */
-    std::string_view triple;            /* --target; empty: the default */
-    std::string_view architecture_word; /* -arch */
+    std::string_view triple;              /* --target; empty: the default */
+    std::string_view architecture_word;   /* -arch */
+    std::string_view system_version_word; /* -mmacos-version-min=... */
     /* -march=, -mcpu= and -mtune=, where the command has them */
     std::optional<std::string_view> architecture_name, processor_name,
         tuning_name;
@@ -245,6 +247,8 @@ void objective_c_refuse(Reading &reading);
 bool is_cxx_program(std::string_view path);
 
 /* clang-warnings.cpp: after the last word, what the command asked for in vain */
+void warn(Reading &reading, std::string_view group, std::string_view id,
+          std::initializer_list<std::string_view> parts);
 void ignored_options_warn(Reading &reading);
 void unimplemented_warn(Reading &reading);
 void unknown_warnings_warn(Reading &reading);

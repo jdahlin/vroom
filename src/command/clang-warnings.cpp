@@ -44,8 +44,8 @@ static WarningChoiceResult warning_find(const Reading &reading,
 
 /* a warning about the command line; after the last word, since any of them may
    turn it off */
-static void warn(Reading &reading, std::string_view group, std::string_view id,
-                 std::initializer_list<std::string_view> parts)
+void warn(Reading &reading, std::string_view group, std::string_view id,
+          std::initializer_list<std::string_view> parts)
 {
     const WarningChoiceResult choice = warning_find(reading, group);
     if (!choice.on || reading.diagnostics().warnings_off)
@@ -152,8 +152,6 @@ void unimplemented_warn(Reading &reading)
         asked.words[static_cast<size_t>(Unimplemented::CommonSymbols)] = {};
         asked.words[static_cast<size_t>(Unimplemented::LayoutSeed)] = {};
     }
-    if (settings.debug.level == vroom::DebugInfo::None)
-        asked.words[static_cast<size_t>(Unimplemented::DebugPrefixes)] = {};
     for (size_t i = 0; i < unimplemented_count; i++)
         if (!asked.words[i].empty())
             unimplemented_warn_one(reading, {asked.words[i]},

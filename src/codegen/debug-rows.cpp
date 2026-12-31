@@ -14,6 +14,8 @@ module;
 
 #include <stdint.h>
 #include <string.h>
+#include <string_view>
+
 #include "common/literal.h"
 
 module codegen;
@@ -24,6 +26,12 @@ extern "C++" {
 
 namespace codegen
 {
+
+static bool is_shown(const common::ShownPath &path, std::string_view as)
+{
+    return as.size() == path.start.size() + path.rest.size() &&
+           as.starts_with(path.start) && as.ends_with(path.rest);
+}
 
 /* the .file number of a presumed file name (1-based; under dmu, shared by the threads) */
 static uint32_t codegen_debug_file_find(CodegenContext *e, const char *name,
@@ -37,15 +45,22 @@ static uint32_t codegen_debug_file_find(CodegenContext *e, const char *name,
     if (e->debug_last_file_name && e->debug_last_file_name_length == len &&
         !memcmp(e->debug_last_file_name, name, len))
         return e->debug_last_file_number;
-    if (mf && strlen(mf) == len && !memcmp(mf, name, len))
+    const common::ShownPath shown =
+        common::path_shown(common::vspan(unit->options->dbg_prefixes,
+                                         unit->options->dbg_prefix_count),
+                           {name, len});
+    if (mf && is_shown(shown, mf))
         return 0; /* the main file is file 0 (as clang; MC maps a .file N of it to 0) */
     port::mutex_lock(&unit->debug_mutex);
     for (uint32_t i = 0; i < unit->debug_files.size() && !f; i++)
-        if (strlen(unit->debug_files[i]) == len &&
-            !memcmp(unit->debug_files[i], name, len))
+        if (is_shown(shown, unit->debug_files[i]))
             f = i + 1;
     if (!f) {
-        unit->debug_files.push_back(strndup(name, len));
+        common::Buffer path = {};
+        common::buffer_append(&path, shown.start.data(), shown.start.size());
+        common::buffer_append(&path, shown.rest.data(), shown.rest.size());
+        unit->debug_files.push_back(strndup(path.p, path.n));
+        common::buffer_release(&path);
         f = unit->debug_files.size();
     }
     port::mutex_unlock(&unit->debug_mutex);

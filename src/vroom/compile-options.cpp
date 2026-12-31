@@ -400,13 +400,7 @@ void preprocessor_setup(const CompileJob &job, const CompileTarget &target,
     /* (a header that the cache replays says neither what it looked for and did
        not find, nor how its tokens touch) */
     options.no_header_cache = 1;
-    common::Owned<common::vector<pp::PathPrefix>> prefixes;
-    for (const PathPrefix &prefix : asked.shown_prefixes)
-        prefixes.push_back({.from = storage.text_copy(prefix.from).data(),
-                            .to = storage.text_copy(prefix.to).data()});
-    options.shown_prefixes =
-        storage.array_copy<pp::PathPrefix>(prefixes).begin();
-    options.nshown_prefixes = static_cast<int>(prefixes.size());
+    options.shown_prefixes = asked.shown_prefixes;
     search_path_make(job, storage, setup);
     options.warnings = job.diagnostics.warnings;
     options.warnings_off = job.diagnostics.warnings_off;

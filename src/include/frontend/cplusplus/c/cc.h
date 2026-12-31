@@ -804,7 +804,9 @@ struct Options : ParseOptions {
     int ignore_exceptions; /* C++: -fignore-exceptions, and WebAssembly without -fwasm-exceptions: try and throw are accepted, nothing unwinds */
     int no_seh; /* Windows: -fno-asynchronous-unwind-tables without -funwind-tables: no .seh_* (no .pdata/.xdata) */
     const char *dbg_dir,
-        *dbg_name; /* the compilation directory and the main file, as named */
+        *dbg_name; /* the compilation directory and the main file, as shown */
+    const common::PathPrefix *dbg_prefixes; /* for the other files' names */
+    size_t dbg_prefix_count;
     const char *fail_walk; /* -fvcc-fail-walk=NAME (tests), or null */
     TlsModel tlsmodel;     /* -ftls-model= */
     int pic; /* ELF: 0 none (-fno-pic), 1 PIE (-fpie, the hosted default), 2 PIC (-fpic) */

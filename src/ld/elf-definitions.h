@@ -66,6 +66,7 @@ enum : uint32_t {
     ShfInfoLink = 0x40,
     ShfGroup = 0x200,
     ShfTls = 0x400,
+    ShfCompressed = 0x800,
     ShfExclude = 0x80000000u,
 };
 enum { StbLocal = 0, StbGlobal = 1, StbWeak = 2 };

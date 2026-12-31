@@ -39,6 +39,7 @@ static void tuning(Reading &reading, const Argument &argument)
 static void system_version(Reading &reading, const Argument &argument)
 {
     reading.toolchain().target.system_version = argument.value;
+    reading.system_version_word = argument.word;
 }
 
 /* -municode: main is wmain, and the headers' names are the wide ones */

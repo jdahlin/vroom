@@ -1,5 +1,8 @@
 /* target-triple.cpp: reading a target triple (target-triple.h). */
 #include "target-triple.h"
+
+#include <array>
+
 #include "text.h"
 
 namespace command
@@ -82,6 +85,23 @@ bool target_triple_parse(std::string_view triple, vroom::Target &target)
         return true;
     }
     return found;
+}
+
+SystemRelease target_triple_macos_release(std::string_view triple)
+{
+    static constexpr std::array<std::string_view, 3> names = {
+        "-macosx", "-macos", "-darwin"};
+    for (const std::string_view name : names) {
+        const size_t at = triple.find(name);
+        if (at == triple.npos)
+            continue;
+        std::string_view rest = text_after(triple, at + name.size());
+        const std::string_view version = text_cut(rest, '-');
+        if (version.find_first_not_of("0123456789.") != version.npos)
+            return {};
+        return {.version = version, .is_kernel = name == "-darwin"};
+    }
+    return {};
 }
 
 } // namespace command

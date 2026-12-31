@@ -18,6 +18,12 @@ $ ./main
 
 ## Debug information
 
-`v++` can't replace paths in debug information yet. `-fdebug-prefix-map` gives a warning and does nothing. `-ffile-prefix-map`, which should do both, replaces only `__FILE__`.
+The debug information that [`-g`](debug-info.md) writes has paths too. `-fdebug-prefix-map=OLD=NEW` replaces the start of those, and `-ffile-prefix-map=OLD=NEW` does both. That's the one you usually want:
 
-What you can set is the directory that the debug information says the build ran in, with `-fdebug-compilation-dir=DIR`. If you also compile with relative paths, that's enough to keep the real location out of the program.
+```sh
+v++ -g -ffile-prefix-map=$PWD=. main.cpp -o main
+```
+
+You can give each of these options more than once. If several fit a path, the last one counts.
+
+`-fdebug-compilation-dir=DIR` sets the directory that the debug information says the build ran in.

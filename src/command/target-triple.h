@@ -19,5 +19,13 @@ namespace command
 [[nodiscard]] bool target_triple_parse(std::string_view triple,
                                        vroom::Target &target);
 
+/* The release a triple names behind its system: "13.2" of macos13.2, "22" of
+   darwin22, whose number is the kernel's */
+struct SystemRelease {
+    std::string_view version; /* empty: none, or no number */
+    bool is_kernel = false;
+};
+SystemRelease target_triple_macos_release(std::string_view triple);
+
 } // namespace command
 #endif

@@ -384,6 +384,35 @@ static uint32_t dwarf_line_str_add(obj::ElfObj *o, uint32_t ls, as::Text s)
     return off;
 }
 
+static as::Text dwarf_path_shown(as::Context *a, as::Text path)
+{
+    const auto [start, rest] =
+        common::path_shown(a->debug_prefixes, {path.text, path.length});
+    const auto length = static_cast<uint32_t>(start.size() + rest.size());
+    char *shown = static_cast<char *>(
+        common::region_push(&a->definitions, length + size_t{1}, 1));
+    memcpy(shown, start.data(), start.size());
+    memcpy(shown + start.size(), rest.data(), rest.size());
+    shown[length] = 0;
+    return {.text = shown, .length = length};
+}
+
+/* -fdebug-prefix-map: the directories and the source's name (MC's
+   RemapDebugPaths); what a .file directive names keeps its name */
+void dwarf_paths_show(as::Context *a)
+{
+    if (a->debug_directory)
+        a->debug_directory =
+            dwarf_path_shown(a, {.text = a->debug_directory,
+                                 .length = static_cast<uint32_t>(
+                                     strlen(a->debug_directory))})
+                .text;
+    for (as::Text &directory : a->dwarf_directories)
+        directory = dwarf_path_shown(a, directory);
+    if (!a->dwarf_files.empty() && a->dwarf_files[0].is_set)
+        a->dwarf_files[0].name = dwarf_path_shown(a, a->dwarf_files[0].name);
+}
+
 /* DWARF5 6.2.4, the header, then 6.2.5, one sequence per section ending in DW_LNE_end_sequence */
 void dwarf_line_program_finish(as::Context *a)
 {

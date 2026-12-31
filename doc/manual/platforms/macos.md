@@ -49,7 +49,7 @@ v++ main.cpp libsquare.dylib -rpath @executable_path -framework CoreFoundation -
 v++ -mmacos-version-min=13.0 main.cpp -o main
 ```
 
-Apple's headers then mark what macOS 13 doesn't have. Give the version with [this option](../options/macos-version.md) and not in the target: `v++` accepts `--target=arm64-apple-macos13`, but ignores the number.
+Apple's headers then mark what macOS 13 doesn't have. You can also put the version in the target, as in `--target=arm64-apple-macos13`. [The page about the option](../options/macos-version.md) says more.
 
 ## Compile for macOS on another system
 

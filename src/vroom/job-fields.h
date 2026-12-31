@@ -171,7 +171,8 @@ void fields_visit(V &visitor, const AssemblerOptions &options)
     visitor(Effect::AfterHeaders, warnings_refused);
 }
 
-template <class V> void fields_visit(V &visitor, const PathPrefix &prefix)
+template <class V>
+void fields_visit(V &visitor, const common::PathPrefix &prefix)
 {
     const auto &[from, to] = prefix;
     visitor(Effect::Everything, from);
@@ -249,11 +250,12 @@ template <class V> void fields_visit(V &visitor, const FloatOptions &options)
 
 template <class V> void fields_visit(V &visitor, const DebugOptions &options)
 {
-    const auto &[level, dwarf_version, directory, producer] = options;
+    const auto &[level, dwarf_version, directory, producer, prefixes] = options;
     visitor(Effect::AfterHeaders, level);
     visitor(Effect::AfterHeaders, dwarf_version);
     visitor(Effect::AfterHeaders, directory);
     visitor(Effect::AfterHeaders, producer);
+    visitor(Effect::AfterHeaders, prefixes);
 }
 
 template <class V> void fields_visit(V &visitor, const StackGuard &guard)

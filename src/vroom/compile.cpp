@@ -440,7 +440,7 @@ static void assemble(Compile &compile, SourceText text)
         debug_directory = debug.directory.empty()
                               ? directory
                               : storage.text_copy(debug.directory).data();
-    as::debug_directory_set(assembler, debug_directory);
+    as::debug_directory_set(assembler, debug_directory, debug.prefixes);
     obj::elf_set_machine(object,
                          target.is_x64() ? obj::EmX8664 : obj::EmAarch64);
     if (target.is_windows())
