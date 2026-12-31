@@ -317,6 +317,11 @@ class Signature
     {
         is_microsoft = true;
     }
+    /* clang's preserve_none (x86-64 and arm64) */
+    void preserve_none()
+    {
+        preserves_none = true;
+    }
     /* the words of section 9's layout, a pointer of `pointer_bytes` */
     const uint32_t *words(uint32_t *count, uint32_t pointer_bytes = 8);
 
@@ -331,7 +336,7 @@ class Signature
     std::array<uint32_t, 2> result_words = {};
     uint32_t groups = 0;
     bool has_result = false, is_variadic = false, is_microsoft = false,
-         result_is_pointer = false;
+         preserves_none = false, result_is_pointer = false;
 };
 
 /* comparisons: icmp's codes (SPEC-vir.md 7), fcmp's ordered ones */

@@ -910,9 +910,13 @@ VNOINLINE void attribute_list_parse_slow(Context *c, Attrs *a)
                 }
                 break;
             case AttributeKind::PreserveNone:
-                /* its arguments travel in other registers: a call or a
-                   definition compiled as the C convention's is wrong */
-                report_error(c, loc, "'preserve_none' is not supported");
+                if (target_is_windows(c) || target_is_wasm(c)) {
+                    report_error(c, loc,
+                                 "'%s' is not supported for this target",
+                                 "preserve_none");
+                } else {
+                    a->fnabi = FunctionAbi::PreserveNone, a->fnabi_loc = loc;
+                }
                 break;
             case AttributeKind::Noinstr:
                 a->noinstr = 1;

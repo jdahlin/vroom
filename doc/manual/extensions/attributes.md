@@ -55,7 +55,7 @@ An ignored attribute is harmless when it only helps the compiler make better cod
 | `target_clones` | one version for each processor | ignored | error |
 | `ms_abi` | the calling convention of Windows | yes | error |
 | `preserve_most` | the caller keeps its registers | yes | yes |
-| `preserve_none` | the opposite | error | error |
+| `preserve_none` | the opposite, with more arguments in registers; x86-64 and arm64, not on Windows | yes | yes |
 | `interrupt` | a handler for the processor | yes | error |
 | `zero_call_used_regs` | clear registers at the end | ignored | error |
 | `patchable_function_entry` | room for a patch at the start | ignored | error |

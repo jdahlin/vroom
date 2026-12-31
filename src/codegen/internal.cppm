@@ -962,6 +962,8 @@ struct CodegenContext {
     bool
         msabi; /* X86: the next WALK_LOWER(classify/call/params/va_*) uses the Microsoft x64 convention
 				   (the walker sets it from cc_func_abi right before each; PLAN-win64.md WIN2) */
+    bool is_preserve_none; /* arm64: the function being lowered is */
+    bool preserves_none; /* ... or clang's preserve_none, on x86-64 and arm64 */
     common::vector<uint32_t>
         function_data; /* function-data.cpp: the constant words behind the function */
     uint32_t function_data_symbol;

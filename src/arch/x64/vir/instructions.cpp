@@ -2527,7 +2527,8 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             /* (a tail call: a register that the epilogue leaves alone; Windows' unwinder knows
                the jump to *%rax) */
             callee_register = Rax;
-            if (!context->ms && (X64_TEMPORARIES >> a & 1))
+            if (!context->ms && ((X64_TEMPORARIES >> a & 1) ||
+                                 (e->x64_context->preserves_none && a != Rbp)))
                 callee_register = a;
             x64_mov(e, callee_register, a);
         } else if (indirect)
@@ -2610,7 +2611,10 @@ void x64_vir_insn_lower(X64VirContext *context, uint32_t b, uint32_t v,
             call = x64_record_emit(e, X64OpCall);
             call->reference = callee->a;
         }
-        call->shift = callms; /* (a Microsoft callee: print.c's save set) */
+        /* (what the callee writes: effects.cpp, print.cpp's save set) */
+        call->shift = callms ? X64CalleeMicrosoft : X64CalleeStandard;
+        if (vir::signature_preserves_none(context->function->extra[i->b]))
+            call->shift = X64CalleePreserveNone;
         if (eh_site)
             x64_vir_eh_site_end(context, eh_site);
         if (total)

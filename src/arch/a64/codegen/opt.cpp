@@ -47,6 +47,15 @@ using RecordRegisterMask = uint64_t;
 #define TEMPS ((RB(16) - RB(9)) | (RB(29) - RB(19))) /* x9-x15, x19-x28 */
 #define COPYOK ((RB(16) - 1) | (RB(29) - RB(19)))    /* x0-x15, x19-x28 */
 #define CALLW ((RB(19) - 1) | RB(30))                /* x0-x18, lr */
+#define NONE_READ ((RB(8) - 1) | (RB(29) - RB(20)))  /* x0-x7, x20-x28 */
+#define NONE_WRITTEN (RB(29) - RB(19))               /* x19-x28 */
+
+/* i calls a preserve_none function */
+static bool calls_preserve_none(const A64Record *i)
+{
+    return (i->opcode == A64OpBl || i->opcode == A64OpBlr) &&
+           i->condition == A64_CALL_PRESERVE_NONE;
+}
 static constexpr auto DELETED = 0xff;
 
 /* operand roles */
@@ -285,6 +294,8 @@ VNOINLINE static RecordRegisterMask reads_slow(const A64Record *i, unsigned ro)
         if (i->condition == A64_CALL_ARGUMENT_REGISTERS &&
             (i->opcode == A64OpBl || i->opcode == A64OpBlr)) {
             s |= static_cast<RecordRegisterMask>(i->shift);
+        } else if (calls_preserve_none(i)) {
+            s |= NONE_READ;
         } else {
             s |= RB(9) - 1;
         }
@@ -292,7 +303,7 @@ VNOINLINE static RecordRegisterMask reads_slow(const A64Record *i, unsigned ro)
     if (ro & OpRet)
         s |= retreads;
     if (ro & OpTail)
-        s |= RB(8) - 1;
+        s |= i->condition >= 2 && i->size ? NONE_READ : RB(8) - 1;
     return s;
 }
 
@@ -311,7 +322,7 @@ VNOINLINE static RecordRegisterMask writes_slow(const A64Record *i, unsigned ro)
     if (ro & RnW)
         s |= m(i->rn);
     if (ro & OpCall)
-        s |= CALLW;
+        s |= CALLW | (calls_preserve_none(i) ? NONE_WRITTEN : 0);
     if (ro & OpTlv)
         s |= i->condition ? RB(0) | RB(1) | RB(30) : RB(0) | RB(16) | RB(30);
     return s;
@@ -497,7 +508,9 @@ static bool can_rewrite(const A64Record *i, unsigned ro, int t)
         return false; /* writeback */
     if ((ro & RaR) && i->ra == t && (ro & RaW))
         return false;
-    return true;
+    /* (an argument of a preserve_none function: the call names no register) */
+    const bool jumps = (ro & OpTail) && i->condition >= 2 && i->size;
+    return !((jumps || calls_preserve_none(i)) && (NONE_READ & RB(t)));
 }
 
 static void rewrite(A64Record *i, unsigned ro, int t, int v)
@@ -1417,10 +1430,13 @@ uint64_t a64_registers_used(CodegenContext *e, unsigned *fl)
  * Shrink-wrapping: the first n records can run in front of the prologue.  They call
  * nothing, name no frame slot, and neither read nor write x19-x30 (a callee-saved register
  * would be written before it is saved, lr and the frame pointer are the caller's).  Their
- * returns and sibling calls are marked (A64_OP_TAIL.sh).
+ * returns and sibling calls are marked (A64_OP_TAIL.sh).  (x19-x28 are a preserve_none
+ * function's to write.)
  */
 bool a64_function_is_frameless(CodegenContext *e, uint32_t n)
 {
+    const RecordRegisterMask kept =
+        RB(31) - (e->is_preserve_none ? RB(29) : RB(19));
     const A64Record *in = e->records;
 
     rawp = e->raw.p;
@@ -1433,7 +1449,7 @@ bool a64_function_is_frameless(CodegenContext *e, uint32_t n)
             continue; /* (its index is not callee-saved: the registers before it are checked) */
         if (i->opcode == A64OpWord) {
             if (!a64_word_registers(static_cast<uint32_t>(i->immediate), &r) ||
-                (r & (RB(31) - RB(19))))
+                (r & kept))
                 return false;
             continue;
         }
@@ -1443,7 +1459,7 @@ bool a64_function_is_frameless(CodegenContext *e, uint32_t n)
             return false;
         if (i->opcode == A64OpTail && i->condition >= 2 && !i->shift)
             return false;
-        if ((reads(i, ro) | writes(i, ro)) & (RB(31) - RB(19)))
+        if ((reads(i, ro) | writes(i, ro)) & kept)
             return false;
     }
     return true;

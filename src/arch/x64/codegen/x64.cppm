@@ -304,6 +304,8 @@ struct X64LoweringContext {
     int64_t vector_save_slots[16]{};
     uint32_t vector_save_bytes{};
     uint64_t csmask{};
+    /* the function is preserve_none: a jump out of it passes r12 to r15 */
+    bool preserves_none{};
     /* the callee-saved registers the allocator gave to values: x64_finish saves those that a
        record still writes (a value folded into its reader's operand has no register) */
     uint64_t allocated_callee_saved{};
@@ -320,6 +322,16 @@ inline int x64_argument_register(int i)
     static constexpr uint8_t r[6] = {Rdi, Rsi, Rdx, Rcx, R8, R9};
     return r[i];
 }
+/* ... of preserve_none, as LLVM's CC_X86_64_Preserve_None: r12 to r15 first, which the callee of a slow path keeps.
+   (Then r11 and rax, which a call here needs for itself: a function with that many is refused.)
+   An integer of 8 or 16 bits is in the first of the C convention's, place 4 on, that is left. */
+inline constexpr std::array<uint8_t, 10> X64_PRESERVE_NONE_ARGUMENTS = {
+    R12, R13, R14, R15, Rdi, Rsi, Rdx, Rcx, R8, R9};
+/* the registers that a preserve_none callee writes and one of the C convention keeps */
+inline constexpr uint32_t X64_PRESERVE_NONE_WRITTEN =
+    1u << Rbx | 1u << R12 | 1u << R13 | 1u << R14 | 1u << R15;
+/* X64OpCall's and X64OpCallr's shift: the callee's convention */
+enum { X64CalleeStandard, X64CalleeMicrosoft, X64CalleePreserveNone };
 X64LoweringContext *x64_context_get(CodegenContext *e);
 void x64_pushes_reserve(CodegenContext *e, uint64_t saved);
 Record *x64_record_emit_three_registers(CodegenContext *e, int op, int sz,

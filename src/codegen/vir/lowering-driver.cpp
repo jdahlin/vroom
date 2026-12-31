@@ -680,6 +680,10 @@ bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
     if (f->insns[i].op ==
         vir::Op::Invoke) /* (its frame must stay for the landing pad) */
         return false;
+    /* (a preserve_none callee keeps none of what this function's caller expects) */
+    if (vir::signature_preserves_none(f->extra[f->insns[i].b]) &&
+        !vir::signature_preserves_none(f->extra[f->signature]))
+        return false;
     if (!tail ||
         (t->op == vir::Op::Symaddr &&
          reference_kind(t->a) == CodegenReferenceSymbol &&

@@ -366,6 +366,7 @@ static bool x64_vir_cold_calls_find(const vir::Function *f,
                 (jumps && jumps[i]) ||
                 (in.flags & vir::VirInsnFlagCallMusttail) ||
                 vir::signature_is_ms(f->extra[in.b]) ||
+                vir::signature_preserves_none(f->extra[in.b]) ||
                 f->extra[in.c] + 1 > vir::REGISTER_CONSTRAINT_MAX ||
                 x64::vir_call_has_stack_arguments(f, in))
                 continue;
@@ -645,6 +646,24 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         spframe = false;
         cs &= ~(UINT64_C(1) << R12);
     }
+    /* preserve_none: the callee keeps rbp alone.  A caller of one, of another convention, saves
+       what its own caller expects back. */
+    const bool none = vir::signature_preserves_none(f->extra[f->signature]);
+    bool calls_none = false;
+    bool none_fits =
+        !none || (!ms && !x64_vir_preserve_none_overflows(f, f->signature));
+    for (const auto &insn : common::vspan(f->insns, f->insn_count))
+        if (vir::op_is_call(insn.op) &&
+            vir::signature_preserves_none(f->extra[insn.b])) {
+            calls_none = true;
+            none_fits =
+                none_fits && !x64_vir_preserve_none_overflows(f, insn.b);
+        }
+    /* (r12 is the base of a realigned frame, and an argument) */
+    if (!none_fits || (realigned && (none || calls_none))) {
+        *why = virbuild_failure(VirbuildFailurePreserveNone);
+        return false;
+    }
     if (spframe)
         cs |= 1u << Rbp;
     if (ms)
@@ -672,6 +691,8 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
         .context = &x64_vir_context};
     if (naked)
         regs.callee[0] = regs.callee[1] = 0;
+    if (none)
+        regs.callee[0] &= 1u << Rbp;
     x64_vir_context.vector_size = 16;
     for (const auto &insn : common::vspan(f->insns, f->insn_count))
         x64_vir_context.vector_size =
@@ -788,7 +809,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
        variable's: a callee-saved register costs its save and restore beside the two moves
        (ackermann's M - 1 across the inner Ack) */
     if (e->unit->options->opt == 0 && !x64_vir_context.has_returns_twice &&
-        !ms && x64_vir_function_has_no_asm(f))
+        !ms && !none && !calls_none && x64_vir_function_has_no_asm(f))
         regs.alloc[0] &= ~cs;
     vir::AllocOptions options = {.private_spills =
                                      x64_vir_context.has_returns_twice,
@@ -915,6 +936,7 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
     x64_vir_context.label = context->lowering_labels.data();
     e->is_reachable = true;
     x64_begin(e, sym);
+    e->x64_context->preserves_none = none;
     e->x64_context->stack_pointer_frame = spframe;
     e->x64_context->interrupt = 0;
     if (interrupt)
@@ -1042,7 +1064,9 @@ bool x64_vir_function_lower(CodegenContext *e, uint32_t sym, const char **why)
                                 &e->x64_context->record_count);
 
     /* __builtin_setjmp: the caller's callee-saved registers as they were, after a longjmp */
-    if (builtin_setjmp) {
+    if (calls_none && !none)
+        context->allocation.callee[0] |= X64_PRESERVE_NONE_WRITTEN;
+    if (builtin_setjmp && !none) {
         context->allocation.callee[0] |= cs & ~(UINT64_C(1) << Rbp);
         /* (xmm6 to xmm15, also those this function does not allocate) */
         if (ms)

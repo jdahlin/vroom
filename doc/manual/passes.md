@@ -96,6 +96,7 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 | [`constant-division`](passes/constant-division.md) | Replaces a division or remainder by a constant with a multiplication and shifts. |
 | [`demanded-bytes`](passes/demanded-bytes.md) | Drops an extension or a mask when nobody reads the bytes that it changes. |
 | [`factor-sums`](passes/factor-sums.md) | Changes `a * k + b * k` into `(a + b) * k`, which saves a multiplication. |
+| [`field-masks`](passes/field-masks.md) | Clears the bits of several bit-fields at once when they're assigned one after another. |
 | [`float-extremes`](passes/float-extremes.md) | Computes the smaller or larger of two floating-point numbers with one instruction (`minss` or `maxss`) instead of a comparison followed by a choice. |
 | [`fold-constants`](passes/fold-constants.md) | Computes an instruction at compile time when all its operands are constants. |
 | [`fused-chains`](passes/fused-chains.md) | Splits a fused multiply add back into two instructions when a loop carries the sum. |
@@ -119,12 +120,15 @@ These options are for studying the compiler and for finding bugs in it. Don't pu
 | [`condition-merge`](passes/condition-merge.md) | Makes one branch of two that share a destination, as `a && b` and `a || b` do. |
 | [`dead-branches`](passes/dead-branches.md) | Removes a branch when both its ways do nothing and meet again with the same values. |
 | [`default-cases`](passes/default-cases.md) | Drops a `case` that does what `default` does for the same value. |
+| [`early-returns`](passes/early-returns.md) | Returns right away instead of jumping to a block that only returns. |
 | [`if-conversion`](passes/if-conversion.md) | Replaces a branch that chooses between two values with a `select`. |
 | [`null-checks`](passes/null-checks.md) | Removes a test for null when the program has already read or written through the pointer. |
+| [`split-conditions`](passes/split-conditions.md) | Makes two branches of one that tests `a && b` or `a || b`, when the program says which way is likely. |
 | [`switch-tree`](passes/switch-tree.md) | Splits a `switch` whose cases lie far apart. |
 | [`switch-values`](passes/switch-values.md) | Replaces a `switch` that only picks a value. |
 | [`tested-values`](passes/tested-values.md) | Uses what a comparison has just shown. |
 | [`thread-branches`](passes/thread-branches.md) | Skips a test whose answer is known from an earlier branch. |
+| [`unlikely-arms`](passes/unlikely-arms.md) | Marks the way out of a branch that programs seldom take. |
 
 ### Loops
 
@@ -307,6 +311,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `byte-loads` | [`byte-loads`](passes/byte-loads.md) |  | yes | yes | yes | yes |  |
 | `merge-stores` | [`merge-stores`](passes/merge-stores.md) |  | yes | yes | yes | yes |  |
 | `overwritten-stores` | [`overwritten-stores`](passes/overwritten-stores.md) |  | yes | yes | yes | yes |  |
+| `field-masks` | [`field-masks`](passes/field-masks.md) |  | yes | yes | yes | yes |  |
 | `factor-sums` | [`factor-sums`](passes/factor-sums.md) |  | yes | yes | yes | yes |  |
 | `simplify-factored` | [`simplify`](passes/simplify.md) |  | yes | yes | yes | yes | if needed |
 | `slp` | [`slp`](passes/slp.md) |  |  | yes | yes | yes | x86-64 |
@@ -361,6 +366,7 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `step-compare` | [`step-compare`](passes/step-compare.md) |  | yes | yes | yes | yes |  |
 | `increment-sink` | [`increment-sink`](passes/increment-sink.md) |  | yes | yes | yes | yes |  |
 | `float-extremes-below` | [`float-extremes`](passes/float-extremes.md) | yes | yes |  |  |  | x86-64 |
+| `split-conditions` | [`split-conditions`](passes/split-conditions.md) |  | yes | yes | yes | yes |  |
 | `branch-sink` | [`branch-sink`](passes/branch-sink.md) |  | yes | yes | yes | yes |  |
 | `load-sink` | [`load-sink`](passes/load-sink.md) |  | yes | yes | yes | yes | x86-64 |
 | `rotate-form` | [`rotate-form`](passes/rotate-form.md) |  | yes | yes | yes | yes | x86-64 |
@@ -378,6 +384,8 @@ A place marked "if needed" runs only when a pass right in front of it changed th
 | `dead-values` | [`dead-values`](passes/dead-values.md) |  | yes | yes | yes | yes |  |
 | `switch-tree` | [`switch-tree`](passes/switch-tree.md) | yes | yes | yes | yes | yes |  |
 | `merge-blocks` | [`merge-blocks`](passes/merge-blocks.md) |  | yes | yes | yes | yes |  |
+| `early-returns` | [`early-returns`](passes/early-returns.md) |  | yes | yes | yes | yes |  |
+| `unlikely-arms` | [`unlikely-arms`](passes/unlikely-arms.md) |  | yes | yes | yes | yes |  |
 | `cold-blocks` | [`cold-blocks`](passes/cold-blocks.md) |  | yes | yes | yes | yes |  |
 
 The table comes from [`pass-table.cpp`](https://github.com/jdahlin/vroom/blob/main/src/codegen/vir/pass-table.cpp), where each pass has its row.

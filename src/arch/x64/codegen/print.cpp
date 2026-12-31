@@ -485,7 +485,8 @@ uint64_t x64_registers_written(CodegenContext *e)
         }
         const RecordEffects f = x64_record_effects(e, i);
         if ((f.flags & RecordEffectCall) &&
-            (i->opcode == X64OpCall || i->opcode == X64OpCallr) && i->shift)
+            (i->opcode == X64OpCall || i->opcode == X64OpCallr) &&
+            i->shift == X64CalleeMicrosoft)
             continue; /* a Microsoft callee keeps them all */
         written |= f.defines;
     }
@@ -1111,6 +1112,8 @@ static bool x64_frame_is_made_later(CodegenContext *e)
     uint64_t kept = 0;
     for (int r : {Rbx, Rbp, Rsp, R12, R13, R14, R15})
         kept |= uint64_t{1} << r;
+    if (context->preserves_none)
+        kept &= ~uint64_t{X64_PRESERVE_NONE_WRITTEN};
     static constexpr auto names = std::to_array<std::string_view>(
         {"%rbx", "%ebx", "%bx", "%bl", "%bh", "%rbp", "%ebp", "%bp", "%bpl",
          "%rsp", "%r12", "%r13", "%r14", "%r15", "\001"});

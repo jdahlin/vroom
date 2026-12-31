@@ -347,6 +347,7 @@ class Lowering
         bool returns_object = false;
         Hidden hidden = Hidden::None;
         bool variadic = false;
+        CallingConvention convention = CallingConvention::Standard;
         OwnedArray<Taken> parameters;
 
         void declare(ParameterList declared);

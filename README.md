@@ -214,7 +214,7 @@ The objects are not byte for byte clang's, but they behave the same and can be l
 
 ## Optimization
 
-All code goes through VIR, vroom's own intermediate representation in SSA form. The optimizer has [109 passes](https://vroom.readthedocs.io/en/latest/manual/passes/). Some run more than once, and some only on x86-64.
+All code goes through VIR, vroom's own intermediate representation in SSA form. The optimizer has [113 passes](https://vroom.readthedocs.io/en/latest/manual/passes/). Some run more than once, and some only on x86-64.
 
 | Area | What it does | From |
 | --- | --- | :---: |

@@ -366,6 +366,25 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         e->unit->options->opt >= 2 && !e->unit->options->cfi &&
             !target_is_winarm64(c) && !a64_vir_vectors_cross_call(f),
         scalable);
+    const bool none = vir::signature_preserves_none(f->extra[f->signature]);
+    bool calls_none = false;
+    bool none_fits = !none || a64_vir_preserve_none_fits(f, f->signature);
+    for (const auto &insn : common::vspan(f->insns, f->insn_count))
+        if (vir::op_is_call(insn.op) &&
+            vir::signature_preserves_none(f->extra[insn.b])) {
+            calls_none = true;
+            none_fits = none_fits && a64_vir_preserve_none_fits(f, insn.b);
+        }
+    /* (x28 is the base of a frame with an over-aligned local, and an argument) */
+    for (const auto &slot : common::vspan(f->slot, f->slot_count))
+        none_fits = none_fits && (slot.align <= 16 || !(none || calls_none));
+    if (!none_fits) {
+        *why = virbuild_failure(VirbuildFailurePreserveNone);
+        return false;
+    }
+    if (none)
+        regs.callee[0] = regs.callee[1] = 0;
+    e->is_preserve_none = none;
     if (!vir::block_ranges_build(f, &context->loops)) {
         *why = virbuild_failure(VirbuildFailureLoopAnalysis);
         return false;
@@ -654,8 +673,10 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         a64_vir_fail(&a64_vir_context,
                      virbuild_failure(VirbuildFailureLargeFrameScratch));
     for (int r = 19; r <= 28; r++)
-        if (context->allocation.callee[0] >> r & 1)
+        if ((context->allocation.callee[0] >> r & 1) || (calls_none && !none))
             e->callee_saved_used |= 1u << r;
+    /* (a preserve_none callee writes d8-d15 too, as clang's) */
+    e->saves_d8_d15 |= calls_none && !none;
     a64_function_finish(e, s);
     return true;
 }

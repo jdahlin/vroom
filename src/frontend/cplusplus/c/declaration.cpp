@@ -298,8 +298,7 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
             report_warning(
                 c, "ignored-attributes", true, {}, at.fnabi_loc, {}, {},
                 "'%s' only applies to function types; type here is '%s'",
-                at.fnabi == FunctionAbi::Ms ? "ms_abi" : "sysv_abi",
-                tyname(c, t));
+                function_abi_name(at.fnabi), tyname(c, t));
     }
     if (at.extvec && ds->sc == AstStorageClass::Typedef && type_is_bitint(c, t))
         report_error(
@@ -471,8 +470,8 @@ uint32_t declaration_bind(Context *c, const DeclarationSpecifiers *ds,
             report_error(c, d->loc,
                          "function declared '%s' here was previously "
                          "declared without calling convention",
-                         func_abi(c, t) == FunctionAbi::Ms ? "ms_abi"
-                                                           : "sysv_abi");
+                         function_abi_name(
+                             static_cast<FunctionAbi>(type_at(c, t)->ext)));
             report_note(c, c->syms[prev].loc, "previous declaration is here");
             t = function_abi_type(c, t, FunctionAbi::Default);
         }

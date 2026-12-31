@@ -832,6 +832,9 @@ void MicrosoftMangler::convention(CallingConvention of)
     case CallingConvention::Arm64Vector:
         refuse("msvc.function", "a vector function in a Microsoft name");
         return;
+    case CallingConvention::PreserveNone:
+        refuse("msvc.function", "a preserve_none function in a Microsoft name");
+        return;
     case CallingConvention::PreserveAll:
         refuse("msvc.function", "a preserve_all function in a Microsoft name");
         return;

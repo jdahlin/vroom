@@ -136,13 +136,14 @@ struct Ctype {
 };
 
 /*
- * x86-64 calling conventions.  A function type's `ext` is 0 for the target's own convention (System V
- * on Linux, Microsoft x64 on Windows) or the other one, written as ms_abi or sysv_abi; it is part of
- * the type (clang: incompatible function pointer types).  func_abi (unit.h) gives the effective
- * one.  The va_list kinds: __builtin_va_list (System V: struct __va_list_tag[1]; Windows: char *) and
- * __builtin_ms_va_list (char *, every x86-64 OS); cc_valist_is_ms tells them apart.
+ * Calling conventions.  A function type's `ext` is 0 for the target's own convention (System V
+ * on Linux, Microsoft x64 on Windows) or another one, written as ms_abi or sysv_abi (x86-64) or
+ * preserve_none (x86-64 and arm64); it is part of the type (clang: incompatible function pointer
+ * types).  func_abi (unit.h) gives the effective one.  The va_list kinds: __builtin_va_list
+ * (System V: struct __va_list_tag[1]; Windows: char *) and __builtin_ms_va_list (char *, every
+ * x86-64 OS); cc_valist_is_ms tells them apart.
  */
-enum class FunctionAbi : uint8_t { Default, Ms, Sysv };
+enum class FunctionAbi : uint8_t { Default, Ms, Sysv, PreserveNone };
 /* dllimport / dllexport on a declaration (attrs.dll) */
 inline constexpr int CcDllimport = 1;
 inline constexpr int CcDllexport = 2;

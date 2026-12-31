@@ -62,9 +62,9 @@ static bool symbol_is_shown(cc::Unit *c, const SymbolInfo &y)
 {
     return c->o->pic == 2 && !target_is_darwin(c) && !target_is_windows(c) &&
            !target_is_wasm(c) && y.name_id && !y.local &&
-           y.storage != cc::AstStorageStatic &&
-           (y.kind == cc::AstSymbolFunction ||
-            y.kind == cc::AstSymbolVariable) &&
+           y.storage != cc::AstStorageClass::Static &&
+           (y.kind == cc::AstSymbolKind::Function ||
+            y.kind == cc::AstSymbolKind::Variable) &&
            codegen_symbol_visibility(c, y.index) == obj::StvDefault;
 }
 

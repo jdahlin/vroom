@@ -98,6 +98,7 @@ enum VirbuildFailure {
     VirbuildFailureX64UnsupportedTargetOption,
     VirbuildFailureX64InterruptFunction,
     VirbuildFailureMusttail,
+    VirbuildFailurePreserveNone,
     VirbuildFailureX64ConstantKind,
     VirbuildFailureX64ConstantRange,
     VirbuildFailureX64UnsupportedInstruction,
@@ -292,6 +293,10 @@ inline constexpr auto virbuild_failure_table = common::indexed_table<
      {"x64_interrupt_function", "VIR x86-64: an interrupt function"}},
     {VirbuildFailureMusttail,
      {"musttail", "VIR: a musttail call left to the direct emitter"}},
+    {VirbuildFailurePreserveNone,
+     {"preserve_none",
+      "VIR: preserve_none with variadic arguments, more arguments than "
+      "registers, or in a function with an over-aligned local"}},
     {VirbuildFailureX64ConstantKind,
      {"x64_constant_kind", "VIR x86-64: a constant of a kind it cannot place"}},
     {VirbuildFailureX64ConstantRange,

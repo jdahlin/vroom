@@ -360,6 +360,8 @@ static constexpr auto rules = std::to_array<AttributeRule>({
          "ext:gnu_attributes", true),
     rule("preserve_all", AttributeMeaning::Convention, vendor, anything, "",
          "ext:gnu_attributes", true),
+    rule("preserve_none", AttributeMeaning::Convention, vendor, anything, "",
+         "ext:gnu_attributes", true),
     rule("aarch64_vector_pcs", AttributeMeaning::Convention, vendor, anything,
          "", "ext:gnu_attributes", true),
     rule("musttail", AttributeMeaning::Musttail, vendor,
@@ -1033,6 +1035,8 @@ Checked effect(Context &context, const syntax::SyntaxAttribute &a,
         CallingConvention asked = CallingConvention::PreserveMost;
         if (context.attribute_token(a).names("preserve_all"))
             asked = CallingConvention::PreserveAll;
+        else if (context.attribute_token(a).names("preserve_none"))
+            asked = CallingConvention::PreserveNone;
         else if (context.attribute_token(a).names("aarch64_vector_pcs"))
             asked = CallingConvention::Arm64Vector;
         if (asked == CallingConvention::Arm64Vector && !context.is_arm64()) {

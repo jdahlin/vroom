@@ -232,7 +232,7 @@ static int constexpr_builtin_answer(pp::Context *p, const char *name)
 }
 
 /* clang's calling conventions vcc does not have, where clang's tables say
-   it does: preserve_none anywhere, preserve_most and preserve_all on Windows
+   it does: preserve_none, preserve_most and preserve_all on Windows
    and WebAssembly (the attribute is an error there) */
 static bool convention_not_had(const pp::Context *p, const char *name)
 {
@@ -243,9 +243,8 @@ static bool convention_not_had(const pp::Context *p, const char *name)
     if (strncmp(name, "preserve_", 9))
         return false;
     name += 9;
-    if (!strncmp(name, "none", 4))
-        return true;
-    if (strncmp(name, "most", 4) && strncmp(name, "all", 3))
+    if (strncmp(name, "none", 4) && strncmp(name, "most", 4) &&
+        strncmp(name, "all", 3))
         return false;
     return pp::target_is_windows(p->options->target) ||
            pp::target_is_wasm(p->options->target);

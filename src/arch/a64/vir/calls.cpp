@@ -89,6 +89,7 @@ void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
     bool late = false;
     bool is_scalable = false; /* SVE arguments or result */
 
+    const bool none = vir::signature_preserves_none(f->extra[in->b]);
     a64_vir_arguments_assign(f->target, &f->extra[in->b], common::vspan(a, ng),
                              &stk);
     for (uint32_t k = 0; k < ng; k++) {
@@ -226,6 +227,7 @@ void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
         const bool through_pointer = a64_vir_callee_load(context, in);
         t = a64_record_emit(e, A64OpTail);
         t->shift = context->is_before_save_point;
+        t->size = none;
 
         if (through_pointer) {
             t->condition = 3;
@@ -299,13 +301,17 @@ void a64_vir_call_lower(A64VirContext *context, uint32_t b, uint32_t i,
         A64Record *c = a64_record_emit(e, A64OpBl);
 
         c->reference = k->a;
-        if (!reads_all)
+        if (none)
+            c->condition = A64_CALL_PRESERVE_NONE;
+        else if (!reads_all)
             c->condition = A64_CALL_ARGUMENT_REGISTERS, c->shift = gm;
     } else {
         A64Record *c = a64_record_emit(e, A64OpBlr);
 
         c->rn = static_cast<uint8_t>(callee);
-        if (!reads_all)
+        if (none)
+            c->condition = A64_CALL_PRESERVE_NONE;
+        else if (!reads_all)
             c->condition = A64_CALL_ARGUMENT_REGISTERS, c->shift = gm;
     }
     if (!returns_scalable)

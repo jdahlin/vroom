@@ -214,6 +214,9 @@ void x64_callee_save_use(CodegenContext *e, int r)
 {
     X64LoweringContext *context = e->x64_context;
 
+    /* (the function's own to write, and where a jump out of it passes arguments) */
+    if (context->preserves_none && (X64_PRESERVE_NONE_WRITTEN >> r & 1))
+        return;
     context->csmask |= UINT64_C(1) << r;
     if (r == R12 && e->walk_state->frame_alignment > 16)
         codegen_fatal_report(e, e->current_location,

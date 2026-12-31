@@ -1,0 +1,9 @@
+vtest-expect exit=0
+-3
+6
+1
+8
+failed 32: 2 1 2 3 4 5 6 alive 0
+10
+failed 42: 3 1 2 3 4 5 6 alive 0
+again 33: 3 1 2 3 4 5 6

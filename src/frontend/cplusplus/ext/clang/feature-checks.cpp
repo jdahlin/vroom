@@ -149,7 +149,7 @@ bool has_feature(const ImplementationDefinedBehavior &b, const char *name,
     return answer(b, kind, name, length) != 0;
 }
 
-/* clang's calling conventions vcc does not have: preserve_none anywhere,
+/* clang's calling conventions vcc does not have: preserve_none,
    preserve_most and preserve_all on a target without them
    (claims_preserve_most), so that a header takes its portable branch */
 static bool convention_not_had(const ImplementationDefinedBehavior &b,
@@ -157,10 +157,10 @@ static bool convention_not_had(const ImplementationDefinedBehavior &b,
 {
     if (length > 7 && !memcmp(name, "clang::", 7))
         name += 7, length -= 7;
-    if (length == 13 && !memcmp(name, "preserve_none", 13))
-        return true;
     if (b.claims_preserve_most)
         return false;
+    if (length == 13 && !memcmp(name, "preserve_none", 13))
+        return true;
     if (length == 13 && !memcmp(name, "preserve_most", 13))
         return true;
     return length == 12 && !memcmp(name, "preserve_all", 12);

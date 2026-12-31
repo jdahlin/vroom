@@ -189,11 +189,12 @@ void type_spell(Context *c, AstQualifiedType t, const char *inner,
                 common::buffer_string_append(&in, ", ...");
         }
         common::buffer_string_append(&in, ")");
-        if (x->ext) /* x86-64: the other calling convention, as clang prints it */
+        if (x->ext) { /* the other calling convention, as clang prints it */
+            common::buffer_string_append(&in, " __attribute__((");
             common::buffer_string_append(
-                &in, static_cast<FunctionAbi>(x->ext) == FunctionAbi::Ms
-                         ? " __attribute__((ms_abi))"
-                         : " __attribute__((sysv_abi))");
+                &in, function_abi_name(static_cast<FunctionAbi>(x->ext)));
+            common::buffer_string_append(&in, "))");
+        }
         x = type_at(c, t);
         type_spell(c, x->base, in.p, out, ok);
         return;

@@ -1,0 +1,28 @@
+vtest-expect exit=0
+ten 321
+mixed 18.25
+pair 7 1
+big 41 2 3
+point -5 0.5
+back 11129
+ordinary 228 22.5
+tail 165
+ten 329
+mixed 18.25
+pair 8 1
+big 41 2 3
+point -5 0.5
+back 11129
+ordinary 228 22.5
+tail 165
+ten 337
+mixed 18.25
+pair 9 1
+big 41 2 3
+point -5 0.5
+back 11129
+ordinary 228 22.5
+tail 165
+kept 420 33 159
+code 68814
+pointer 503 344 55

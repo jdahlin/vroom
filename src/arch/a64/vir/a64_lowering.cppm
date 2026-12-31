@@ -304,6 +304,8 @@ void vir_variadic_words_store(A64VirContext *context);
 void vir_va_list_initialise(CodegenContext *e, int base, int64_t offset,
                                   int t);
 } // namespace a64
+/* signature `sig`, a preserve_none one, is not variadic and has a register for each argument */
+bool a64_vir_preserve_none_fits(const vir::Function *f, uint32_t sig);
 /* whether a call passes an argument on the stack */
 bool a64_vir_call_has_stack_arguments(vir::Target target, const vir::Function *f,
                                       const vir::Insn &call);

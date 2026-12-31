@@ -939,6 +939,13 @@ inline constexpr bool signature_is_ms(uint32_t w)
 {
     return ((w >> 17) & 1) != 0;
 }
+/* bit 18: clang's preserve_none: other argument registers, and the callee keeps
+   the frame pointer only */
+inline constexpr uint32_t SIGNATURE_PRESERVE_NONE = 1u << 18;
+inline constexpr bool signature_preserves_none(uint32_t w)
+{
+    return ((w >> 18) & 1) != 0;
+}
 /* word 0 of a group: kind, n pieces (1 to 8), classes c[0..3] (c[3] also
    that of pieces 4 to 7), flags */
 constexpr uint32_t group_word0(uint32_t kind, uint32_t pieces, uint32_t c0,

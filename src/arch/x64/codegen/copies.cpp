@@ -286,7 +286,10 @@ bool x64_load_call_fold_at(CodegenContext *e, uint32_t k)
             reader->opcode == X64OpTailcall && reader->condition == 1;
         const bool computed = reader->opcode == X64OpJmpr;
         if ((call || jump || computed) && reader->registers[1] == r) {
-            if (jump && (address & ~uint64_t{X64_TEMPORARIES}))
+            uint64_t left_alone = X64_TEMPORARIES;
+            if (x->preserves_none)
+                left_alone |= X64_PRESERVE_NONE_WRITTEN;
+            if (jump && (address & ~left_alone))
                 return false;
             *reader = load;
             reader->opcode = X64OpCallm;

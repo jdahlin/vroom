@@ -319,6 +319,8 @@ inline void em_abi(CodegenContext *e, cc::AstQualifiedType fty)
     e->msabi = target_is_x64(e->compile_context) &&
                (fty ? cc::func_abi(e->compile_context, fty) == cc::FunctionAbi::Ms
                     : target_is_win64(e->compile_context));
+    e->preserves_none = fty && cc::func_abi(e->compile_context, fty) ==
+                                   cc::FunctionAbi::PreserveNone;
 }
 
 /* for the scope of one copy: which of its sides is a volatile object, beside what an

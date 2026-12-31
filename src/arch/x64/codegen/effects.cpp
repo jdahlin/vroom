@@ -358,6 +358,15 @@ RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
         (!e || e->walk_state->frame_alignment > 16))
         f.used |=
             X64_REGISTER_BIT(R12); /* printer's realigned local-frame base */
+    /* preserve_none: arguments in r12 to r15 too, which the callee need not keep */
+    if ((i->opcode == X64OpCall || i->opcode == X64OpCallr) &&
+        i->shift == X64CalleePreserveNone) {
+        f.used |= X64_PRESERVE_NONE_WRITTEN & ~X64_REGISTER_BIT(Rbx);
+        f.defines |= X64_PRESERVE_NONE_WRITTEN;
+    } else if (i->opcode == X64OpTailcall && e && e->x64_context &&
+               e->x64_context->preserves_none) {
+        f.used |= X64_PRESERVE_NONE_WRITTEN & ~X64_REGISTER_BIT(Rbx);
+    }
     if (i->opcode == X64OpResumeFrame) {
         if (e && e->walk_state && e->walk_state->frame_alignment <= 16)
             f = VCC_LITERAL(

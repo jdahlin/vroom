@@ -195,6 +195,8 @@ const uint32_t *Signature::words(uint32_t *count, uint32_t pointer_bytes)
     built.push_back(vir::signature_header(groups, is_variadic));
     if (is_microsoft)
         built[0] |= vir::SIGNATURE_MS;
+    if (preserves_none)
+        built[0] |= vir::SIGNATURE_PRESERVE_NONE;
     if (has_result) {
         built.push_back(result_words[0]);
         built.push_back(result_words[1]);
