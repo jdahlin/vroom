@@ -1,4 +1,4 @@
-/* vcc-requires: cpu=x86_64 */
+/* cxx-run-requires: cpu=x86_64 */
 /* the unwinder's builtins, and those that are a constant or their argument */
 int function() { return 1; }
 static void *const start = __builtin_function_start(function);

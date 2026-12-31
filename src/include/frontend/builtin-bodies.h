@@ -107,12 +107,15 @@ inline constexpr BodyBinding body_stdc(const char *spelling, const char *text,
     BodyTypeSource type = BodyTypeSource::Argument;
     if (std::string_view(returns) == "__T")
         type = BodyTypeSource::Both;
-    return body_bits(
+    BodyBinding body = body_bits(
         spelling, text, type, "U",
         {.returns = returns,
          .parameters = "__T __x",
          .template_head = "class __T, int __N = __builtin_popcountg((__T)-1)",
          .constant = true});
+    if (std::string_view(returns) == "bool")
+        body.signature = "b.";
+    return body;
 }
 
 /* C23 7.18.15 and 7.18.16: __x turned by __y, any integer; a negative count

@@ -39,16 +39,16 @@ __attribute__((noinline)) static int blocks(unsigned long n)
 	return bad;
 }
 
-struct Inner { char c; short s; };
+struct Inner { signed char c; short s; };
 struct Padded {
-	char c;
+	signed char c;
 	int i;
 	unsigned a : 3, : 2, b : 5;
 	struct Inner inner[2];
 	union { char c; int i; } u;
 	union { char c; short s; } v;
 	long long l;
-	char end;
+	signed char end;
 };
 
 __attribute__((noinline)) static int padding(void)

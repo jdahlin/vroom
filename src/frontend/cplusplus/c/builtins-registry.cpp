@@ -1286,7 +1286,7 @@ static constexpr BuiltinTable builtin_table_make()
         table[n++] = {.name = row.name,
                       .id = BuiltinId::Library,
                       .flags = static_cast<uint8_t>(library_flags(row.kind) |
-                                                    row.constant),
+                                                    (row.constant ? 1 : 0)),
                       .sig = row.signature};
     /* (the last one is the table's end) */
     for (const Builtin &row : builtin_rows_after_sync)
