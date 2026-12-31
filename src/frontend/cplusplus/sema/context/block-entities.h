@@ -15,6 +15,7 @@ template <typename Record> class BlockEntities
        namespace) */
     void append(Optional<Function> function, const Record &record)
     {
+        HackLock hack;
         records.append({.function = number_of(function), .record = record});
         chains.update(records, function_of);
     }
@@ -67,6 +68,8 @@ template <typename Record> class BlockEntities
     {
         return Walk(Iterator(*this, chains.first(number_of(function))));
     }
+
+    void hack_reserve() { records.reserve(records.size() + (1u << 18)); chains.hack_reserve(); }
 
   private:
     struct Entry {

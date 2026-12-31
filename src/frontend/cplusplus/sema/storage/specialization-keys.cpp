@@ -102,17 +102,19 @@ SpecializationKeys::add(Storage &storage, DeclarationIndex of,
                         DeclarationIndex made, bool written, uint16_t defaulted)
 {
     uint32_t key = hash(of, arguments, written, defaulted);
+    HackLock hack;
+    if (hack_sema) /* (another thread's, since this one looked) */
+        if (auto known = find(storage, of, arguments, written, defaulted))
+            return *known;
     /* (`arguments` are never the table's own: it grows here) */
     Run<TemplateArgument> run{.first = storage.template_arguments.next(),
                               .count = arguments.size()};
     for (const TemplateArgument &argument : arguments)
         storage.template_arguments.append(argument);
-    storage.specialization_keys.insert(key, storage.specializations.size());
-    return storage.specializations.append({.of = of,
-                                           .arguments = run,
-                                           .made = made,
-                                           .written = written,
-                                           .default_arguments = defaulted});
+    const SpecializationIndex made_at = storage.specializations.append(
+        {.of = of, .arguments = run, .made = made, .written = written, .default_arguments = defaulted});
+    storage.specialization_keys.insert(key, made_at.position());
+    return made_at;
 }
 
 } // namespace cplusplus::sema

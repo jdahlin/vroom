@@ -366,7 +366,7 @@ void Lowering::translation_unit(const char *main_path)
     if (hack_threaded) {
         inline_used.reserve(inline_used.size() + (1u << 20));
         published.resize_zeroed(context.next_declaration().hashed() + 1);
-        for (uint32_t i = 1; i < context.next_declaration().hashed(); i++)
+        for (uint32_t i = 1; (i = context.hack_skip(i)) < context.next_declaration().hashed(); i++)
             if (auto made = symbols[DeclarationIndex::numbered(i)])
                 published[i] = made->reference() + 1;
     }

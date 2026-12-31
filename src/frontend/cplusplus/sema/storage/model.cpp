@@ -1278,6 +1278,13 @@ Location Declaration::where() const
     return home->declarations[slot].where;
 }
 
+bool Declaration::hack_before(Declaration entity) const
+{
+    if (!home->declarations.hack_apart(slot, entity.index()))
+        return slot.precedes(entity.index());
+    return as_class()->members().encloses(entity.scope());
+}
+
 bool Declaration::is_defined() const
 {
     const Storage::DeclarationRecord &record = home->declarations[slot];
@@ -1287,6 +1294,17 @@ bool Declaration::is_defined() const
     if ((home->watch || home->found_undefined) && !record.defined &&
         record.detail.kind() == DeclarationKind::Class) [[unlikely]]
         tell_undefined_asked();
+    if (hack_sema && record.detail.kind() == DeclarationKind::Class) {
+        /* (one that another thread is completing is whole when that is done) */
+        const ClassRecordIndex c = record.detail.class_record();
+        const Instantiation state = home->classes[c].instantiation;
+        if (state != Instantiation::NotBegun && state != Instantiation::Used && !hack_settled[c.hashed() - 1]) {
+            HackLock hack;
+            std::atomic_signal_fence(std::memory_order_acquire);
+            std::atomic_signal_fence(std::memory_order_seq_cst);
+            return record.defined;
+        }
+    }
     return record.defined;
 }
 
@@ -1457,7 +1475,13 @@ ExceptionState ParameterList::exception_state() const
 {
     if (!list.exception)
         return ExceptionState::Known;
-    return home->exception_specifications[*list.exception].state;
+    ExceptionState state = home->exception_specifications[*list.exception].state;
+    if (hack_sema && state == ExceptionState::Finding) {
+        HackLock hack;
+        std::atomic_signal_fence(std::memory_order_acquire);
+        state = home->exception_specifications[*list.exception].state;
+    }
+    return state;
 }
 
 bool ParameterList::non_throwing() const
@@ -3027,7 +3051,14 @@ bool Variable::is_initialized_outside() const
 
 Instantiation Variable::instantiation() const
 {
-    return record().instantiation;
+    Instantiation state = record().instantiation;
+    if (hack_sema && state == Instantiation::Defining) {
+        /* (another thread's is whole when its lock is released) */
+        HackLock hack;
+        std::atomic_signal_fence(std::memory_order_acquire);
+        state = record().instantiation;
+    }
+    return state;
 }
 
 Explicitly Variable::explicitly() const
@@ -3056,9 +3087,21 @@ Explicitly Function::explicitly() const
         .explicitly;
 }
 
+bool Class::hack_whole() const
+{
+    return hack_settled[home->declarations[index()].detail.class_record().hashed() - 1];
+}
+
 Instantiation Class::instantiation() const
 {
-    return record().instantiation;
+    Instantiation state = record().instantiation;
+    if (hack_sema && state == Instantiation::Defining) {
+        /* (another thread's is whole when its lock is released) */
+        HackLock hack;
+        std::atomic_signal_fence(std::memory_order_acquire);
+        state = record().instantiation;
+    }
+    return state;
 }
 
 Explicitly Class::explicitly() const
@@ -4175,7 +4218,14 @@ bool DataMember::has_default_initializer() const
 
 Instantiation DataMember::initializer_instantiation() const
 {
-    return record().instantiation;
+    Instantiation state = record().instantiation;
+    if (hack_sema && state == Instantiation::Defining) {
+        /* (another thread's is whole when its lock is released) */
+        HackLock hack;
+        std::atomic_signal_fence(std::memory_order_acquire);
+        state = record().instantiation;
+    }
+    return state;
 }
 
 Type DataMember::type() const
@@ -5401,7 +5451,14 @@ Optional<Enumerator> Declaration::as_enumerator() const
 
 Instantiation Enumeration::instantiation() const
 {
-    return enumeration_record(*home, slot).instantiation;
+    Instantiation state = enumeration_record(*home, slot).instantiation;
+    if (hack_sema && state == Instantiation::Defining) {
+        /* (another thread's is whole when its lock is released) */
+        HackLock hack;
+        std::atomic_signal_fence(std::memory_order_acquire);
+        state = enumeration_record(*home, slot).instantiation;
+    }
+    return state;
 }
 
 bool Enumeration::is_scoped() const

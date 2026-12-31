@@ -24,6 +24,8 @@ import :model;
 import :syntax;
 
 extern "C++" {
+#include <stdlib.h>
+#include "hack-shared.h"
 
 namespace cplusplus::sema
 {
@@ -49,7 +51,9 @@ bool Context::is_false_by_assignment(Expression e) const
     uint32_t i = false_by_assignment.size();
     while (i && e.index().precedes(false_by_assignment[i - 1]))
         i--;
-    return i && false_by_assignment[i - 1] == e.index();
+    if (i && false_by_assignment[i - 1] == e.index())
+        return true;
+    return hack_first && hack_first->is_false_by_assignment(e);
 }
 
 Optional<SpecializationIndex> Context::concept_id_of(Expression value) const
@@ -59,6 +63,8 @@ Optional<SpecializationIndex> Context::concept_id_of(Expression value) const
         i--;
     if (i && concept_values[i - 1].value == value.index())
         return concept_values[i - 1].asked;
+    if (hack_first)
+        return hack_first->concept_id_of(value);
     return none_value;
 }
 
@@ -340,6 +346,7 @@ bool Context::WatchedText::may_count(uint32_t with, PrefixEntity one) const
 
 uint32_t Context::searched_with(const SearchedWith &operands)
 {
+    HackLock hack;
     auto [number, is_new] =
         searched_numbers.try_emplace(operands, searches_with.size() + 1);
     if (is_new)
@@ -896,6 +903,7 @@ void Context::uses_as_hiding(const LookupResult &found, const Hiding &by,
             !(t && t->templated() == DeclarationKind::Function))
             return;
     }
+    HackLock hack;
     auto [number, is_new] = hiding_numbers.try_emplace(by, hidings.size());
     if (is_new)
         hidings.append(by);
@@ -1375,8 +1383,111 @@ Context::Context(TokenStream &tokens, DiagnosticSink &sink)
       current(storage, region(none_value, ScopeKind::Namespace)),
       global(current)
 {
+    if (const char *hack = getenv("HACK_THREADS"))
+        hack_width = atoi(hack);
+    if (const char *hack = getenv("HACK_SEMA"); hack_width > 1 && !(hack && *hack == '0'))
+        hack_room();
     if (pointer_layout().size < sizeof(uint64_t))
         constant_memory().narrow_addresses();
+}
+
+/* HACK: a worker's */
+Context::Context(Context &first)
+    : Diagnostics(first, 0), hack_first(&first), current(first.global), global(first.global)
+{
+    for (ConstantMemory &each : hack_constants)
+        each.hack_share(first.hack_constants[0]);
+    if (pointer_layout().size < sizeof(uint64_t))
+        for (ConstantMemory &each : hack_constants)
+            each.narrow_addresses();
+    main_path = first.main_path;
+    translation_unit = first.translation_unit;
+    syntax_release = first.syntax_release;
+    keeps_aliases = first.keeps_aliases;
+    after_syntax_errors = first.after_syntax_errors;
+    define_function = first.define_function;
+    define_initializer = first.define_initializer;
+    is_trivially_copyable = first.is_trivially_copyable;
+    early_end = first.early_end;
+    leading_used = first.leading_used;
+    leading_used_variables = first.leading_used_variables;
+    leading_early = first.leading_early;
+    va_list_class = first.va_list_class;
+    library_names_known = first.library_names_known;
+    implicit_std = first.implicit_std;
+    has_trivial_abi = first.has_trivial_abi;
+    has_alias = first.has_alias;
+    aligned_names = first.aligned_names;
+    symbol_pragmas_read = first.symbol_pragmas_read;
+    omissions = first.omissions;
+    visibility_asked = first.visibility_asked;
+    unit_part = first.unit_part;
+    named_module = first.named_module;
+    module_lost = first.module_lost;
+    module_initializer = first.module_initializer;
+    unit_numbered = first.unit_numbered;
+    units_ahead = first.units_ahead;
+    early_definitions = first.early_definitions;
+    saves_checks = first.saves_checks;
+    constraint_observable = first.constraint_observable;
+    collecting_obligations = first.collecting_obligations;
+    alias_folded = first.alias_folded;
+}
+
+/* the tables' address space, so that no record moves */
+void Context::hack_room()
+{
+#define X(table) table.hack_reserve(1u << 23);
+    HACK_TABLES(X)
+#undef X
+#define X(table) table.hack_reserve(1u << 18);
+    HACK_FEW(X)
+#undef X
+    hack_reserve();
+}
+
+void Context::hack_share(bool on)
+{
+    if (on) {
+#define X(array) array.reserve(array.size() + (1u << 18));
+        HACK_ARRAYS(X)
+#undef X
+#define X(map) map.reserve(map.size() + map.size() / 2 + (1u << 15));
+        HACK_MAPS(X)
+#undef X
+#define X(entities) entities.hack_reserve();
+        HACK_ENTITIES(X)
+#undef X
+        storage.names.reserve(storage.names.size() * 2 + (1u << 16));
+        storage.hidden_names.reserve(storage.hidden_names.size() * 2 + (1u << 12));
+        storage.specialization_keys.reserve(storage.specialization_keys.size() * 2 + (1u << 16));
+    }
+#define X(map) map.hack_share(on);
+    HACK_MAPS(X)
+#undef X
+    storage.names.hack_share(on);
+    storage.hidden_names.hack_share(on);
+    storage.specialization_keys.hack_share(on);
+}
+
+void Context::hack_tables(int width, bool begins)
+{
+#define X(table) if (begins) table.hack_split(width); else table.hack_join();
+    HACK_TABLES(X)
+#undef X
+    if (!begins)
+        return;
+    /* (every class there is now is whole: one thread made them) */
+    const uint32_t classes = storage.classes.size();
+    hack_settled = static_cast<unsigned char *>(heap_calloc(1u << 23, 1));
+    for (uint32_t i = 0; i < storage.classes.size() && i < (1u << 23); i++) {
+        const uint32_t past = storage.classes.hack_past_hole(i);
+        if (past != i)
+            break;
+        const Instantiation state = (storage.classes.begin() + i)->instantiation;
+        hack_settled[i] = state != Instantiation::NotBegun && state != Instantiation::Used;
+    }
+    (void)classes;
 }
 
 ScopeIndex Context::region(Optional<DeclarationIndex> owner, ScopeKind kind)
@@ -2158,6 +2269,7 @@ Function Context::builtin_function(const BuiltinDescriptor &builtin,
                 static_cast<uint32_t>(parameter.type != parameters[i++]);
         return different == 0;
     };
+    HackLock hack_builtin;
     /* (x86-64's rows follow the others', and WebAssembly's follow those) */
     auto row = static_cast<uint32_t>(&builtin - builtin_table.data());
     if (*builtin.signature && is_wasm())

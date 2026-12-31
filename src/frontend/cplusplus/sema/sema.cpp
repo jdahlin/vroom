@@ -25,9 +25,13 @@ import :rules_template;
 
 extern "C++" {
 
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+namespace cplusplus::sema { [[noreturn]] void hack_give_up(const char *); }
+namespace common { void hack_table_full() { cplusplus::sema::hack_give_up("a map is full"); } }
 namespace cplusplus::sema
 {
 uint32_t hack_body_time[1 << 22];
@@ -38,10 +42,38 @@ constinit thread_local bool hack_refused;
 bool hack_threaded;
 int hack_width = 0;
 std::atomic<int> hack_type_word;
+bool hack_sema;
+constinit thread_local int hack_segment;
+unsigned char *hack_settled;
+static OwnedArray<uint32_t> hack_settling;
+void hack_settle(uint32_t class_record) { hack_settling.append(class_record); }
+void hack_give_up(const char *why)
+{
+    if (getenv("HACK_SAY"))
+        fprintf(stderr, "sema on threads given up: %s\n", why);
+    static std::atomic_flag once;
+    if (once.test_and_set())
+        for (;;)
+            pause();
+    static char text[1 << 20];
+    static char *arguments[1 << 16];
+    const int fd = open("/proc/self/cmdline", O_RDONLY);
+    const ssize_t n = read(fd, text, sizeof text - 1);
+    close(fd);
+    int count = 0;
+    for (ssize_t i = 0; i < n; i += static_cast<ssize_t>(strlen(text + i)) + 1)
+        arguments[count++] = text + i;
+    setenv("HACK_SEMA", "0", 1);
+    execv("/proc/self/exe", arguments);
+    _exit(126);
+}
 static std::atomic<int> hack_owner;
 static int hack_depth;
 double hack_waited[hack_most];
-void hack_lock()
+uint64_t hack_holds[40], hack_times[40];
+static int hack_site;
+static uint64_t hack_since;
+void hack_lock(int site)
 {
     const int me = hack_me + 1;
     if (hack_owner.load(std::memory_order_relaxed) == me) {
@@ -61,16 +93,29 @@ void hack_lock()
         hack_waited[hack_me] += static_cast<double>(b.tv_sec - a.tv_sec) * 1e3 + static_cast<double>(b.tv_nsec - a.tv_nsec) * 1e-6;
     }
     hack_depth = 1;
+    hack_site = site;
+    hack_since = __builtin_ia32_rdtsc();
 }
+bool hack_holding() { return hack_owner.load(std::memory_order_relaxed) == hack_me + 1; }
 void hack_unlock()
 {
+    if (hack_depth == 1 && hack_sema) {
+        std::atomic_signal_fence(std::memory_order_release);
+        for (uint32_t c : hack_settling)
+            hack_settled[c] = 1;
+        hack_settling.clear();
+    }
+    if (hack_depth == 1) {
+        hack_holds[hack_site] += __builtin_ia32_rdtsc() - hack_since;
+        hack_times[hack_site]++;
+    }
     if (!--hack_depth)
         hack_owner.store(0, std::memory_order_release);
 }
 void hack_number_closures(Context &context)
 {
     /* (the closure types' numbers first, the same in each) */
-    for (uint32_t i = 1; i < context.next_declaration().hashed(); i++)
+    for (uint32_t i = 1; (i = context.hack_skip(i)) < context.next_declaration().hashed(); i++)
         if (auto c = context.declaration(DeclarationIndex::numbered(i)).as_class())
             if (auto closure = c->closure(); closure && !Context::closure_numbered(*closure))
                 (void)context.unit_number(closure->type());
@@ -248,8 +293,6 @@ void Analysis::translation_unit(Optional<SyntaxRelease &> release)
     Measurement analysis(s.options.statistics);
     if (const char *hack = getenv("HACK_PART"))
         sscanf(hack, "%d/%d/%d/%d", &context.part, &context.parts, &context.chunk, &hack_forks);
-    if (const char *hack = getenv("HACK_THREADS"))
-        hack_width = atoi(hack);
     if (const char *hack = getenv("HACK_LOWER")) {
         hack_lowerers = atoi(hack);
         if (strchr(hack, 'e')) /* (Ne: before the instantiations the end of the unit makes) */

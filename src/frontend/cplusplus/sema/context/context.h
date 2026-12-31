@@ -249,9 +249,35 @@ struct OperandState {
     Optional<DeclarationIndex> aggregate_candidate;
 };
 
+/* HACK: a table that is one's order, whoever appends */
+template <typename I, typename Record> struct HackTable : Table<I, Record> {
+    I append(const Record &record) { HackTypeLock hack; return Table<I, Record>::append(record); }
+};
+/* HACK: a list that threads append to together */
+template <typename T, typename Index = size_t> struct HackList : OwnedArray<T, Index> {
+    using Base = OwnedArray<T, Index>;
+    HackList() = default;
+    HackList &operator=(Base &&other) { Base::operator=(static_cast<Base &&>(other)); return *this; }
+    T &append(const T &value) { HackTypeLock hack; return Base::append(value); }
+};
+/* HACK: a member that the threads of one analysis have together: a worker's
+   context refers to the first one's */
+#define HACK_SHARED(name, ...)                                                 \
+    __VA_ARGS__ name##_own{};                                                  \
+    __VA_ARGS__ &name = hack_first ? hack_first->name : name##_own
+
 class Context : public Diagnostics
 {
   public:
+    Context *const hack_first = nullptr;
+    /* a worker's: the walk state its own, the rest `first`'s */
+    explicit Context(Context &first);
+    void hack_share(bool on);
+    void hack_tables(int width, bool begins);
+    void hack_room();
+    /* from `i` on, the first declaration there is */
+    uint32_t hack_skip(uint32_t i) const { return storage.declarations.hack_past_hole(i - 1) + 1; }
+    bool storage_room() const { const char *hack = getenv("HACK_SEMA"); return !(hack && *hack == '0'); }
     OperandState within;
     /* the analyses' temporary lists (a call's arguments, its candidates,
        a declaration's declarators, ...), in frames of one stack: none
@@ -302,7 +328,7 @@ class Context : public Diagnostics
     /* `set`, an overload set, is object.f */
     void names_object(Expression set);
     Optional<Expression> written_list(Expression made) const;
-    unordered_map<ExpressionIndex, ExpressionIndex> written_lists;
+    HACK_SHARED(written_lists, unordered_map<ExpressionIndex, ExpressionIndex>);
     /* [expr.type.conv], [expr.cast]: `made` is what the cast `written` makes of
        `arguments` */
     void constructed(Expression made, WrittenCast written,
@@ -694,8 +720,8 @@ class Context : public Diagnostics
         /* [stmt.return.coroutine]/3: return_void(), at the body's end */
         Optional<Expression> flows_off;
     };
-    OwnedArray<CoroutineParts> coroutines;
-    OwnedArray<Optional<Expression>> coroutine_copies;
+    HACK_SHARED(coroutines, HackList<CoroutineParts>);
+    HACK_SHARED(coroutine_copies, HackList<Optional<Expression>>);
     const CoroutineParts &coroutine_parts(Function of) const;
     /* [ext:clang_vla] the variably sized types written since a collector
        began: their bounds are evaluated where the types are written */
@@ -804,18 +830,19 @@ class Context : public Diagnostics
         StringUnits text = {};
         Location where;
     };
-    OwnedArray<FileAssembly> file_assemblies;
+    HACK_SHARED(file_assemblies, HackList<FileAssembly>);
     /* [ext:clang_objective_c]: the classes an @interface declared */
-    OwnedArray<DeclarationIndex> objective_c_classes;
+    HACK_SHARED(objective_c_classes, HackList<DeclarationIndex>);
     OwnedArray<FileAssembly> assemblies_in_unit_order() const;
     /* [ext:clang_source_location]: the builtins' values, in the order of
        their nodes; and the kept blocks of __builtin_source_location()'s
        objects, which lowering names itself */
-    OwnedArray<SourceLocationUse> source_location_uses;
-    OwnedArray<uint32_t> source_location_blocks;
+    HACK_SHARED(source_location_uses, HackList<SourceLocationUse>);
+    HACK_SHARED(hack_use_at, unordered_map<ExpressionIndex, uint32_t>);
+    HACK_SHARED(source_location_blocks, HackList<uint32_t>);
     /* [ext:gnu_compound_literals]: ... and those of the array objects of
        namespace scope */
-    OwnedArray<uint32_t> compound_literal_blocks;
+    HACK_SHARED(compound_literal_blocks, HackList<uint32_t>);
     /* [ext:gnu_statement_expressions]: jumps may not enter this scope */
     void restrict_entry(ScopeEntry entry);
     /* [stmt.dcl]/3: the jumps of the function's body so far, checked when
@@ -882,10 +909,10 @@ class Context : public Diagnostics
     Optional<MemberAccess> specified_access;
     /* [dcl.link]/6: the functions and variables with C language linkage
        declared in a namespace other than the global one */
-    OwnedArray<DeclarationIndex> namespaced_c;
+    HACK_SHARED(namespaced_c, HackList<DeclarationIndex>);
     /* [temp.friend]: the templates only friend declarations declared, which
        a declaration in their namespace finds (reveal) */
-    OwnedArray<DeclarationIndex> friend_templates;
+    HACK_SHARED(friend_templates, HackList<DeclarationIndex>);
     /* [temp.param]/14: the friend declarations of class templates in class
        templates with a parameter, at `missing`, that needs a default
        template-argument: an error in each instantiation that finds the
@@ -896,7 +923,7 @@ class Context : public Diagnostics
         Location missing;
         bool declared_before = false;
     };
-    OwnedArray<FriendDefaults> friend_defaults;
+    HACK_SHARED(friend_defaults, HackList<FriendDefaults>);
     /* [temp.over.link]/6: where the constraints of a template declared again
        differ from its first declaration's, a type-constraint or the
        requires-clause */
@@ -911,7 +938,7 @@ class Context : public Diagnostics
         Template declared;
         OtherConstraints differ;
     };
-    OwnedArray<FriendConstraints> friend_constraints;
+    HACK_SHARED(friend_constraints, HackList<FriendConstraints>);
     /* [class.conv.fct]/1: the last ptr-operator of the conversion functions
        of class templates that have one, where an instantiation whose type
        is ill-formed is reported */
@@ -919,11 +946,11 @@ class Context : public Diagnostics
         Function function;
         Location where;
     };
-    OwnedArray<ConversionOperator> conversion_operators;
+    HACK_SHARED(conversion_operators, HackList<ConversionOperator>);
     /* [dcl.fct.def.default]/1: functions defaulted that cannot be, a
        template's instances diagnosed again when they are instantiated
        ([impl.clang]) */
-    OwnedArray<DeclarationIndex> defaulted_in_error;
+    HACK_SHARED(defaulted_in_error, HackList<DeclarationIndex>);
     /* [temp.expl.spec]/3: the explicit specializations class templates keep
        of their member function templates, of arguments that depend on the
        class template's parameters; ([temp.deduct.decl]/2) and of the
@@ -934,7 +961,7 @@ class Context : public Diagnostics
         DeclarationIndex function;
         DeclarationIndex of;
     };
-    OwnedArray<KeptSpecialization> kept_specializations;
+    HACK_SHARED(kept_specializations, HackList<KeptSpecialization>);
     /* [namespace.udecl]/1, [enum.udecl]/2: a class's
        using-enum-declarations and its using-declarations of enumerators,
        in the order written: what says one is repeated, and what each
@@ -951,7 +978,7 @@ class Context : public Diagnostics
         MemberAccess access{};
         bool access_written = false;
     };
-    OwnedArray<MemberEnumeratorUsing> member_enumerator_usings;
+    HACK_SHARED(member_enumerator_usings, HackList<MemberEnumeratorUsing>);
     /* [over.match.class.deduct]/1: the guides of every class template: a
        function or function template, and the place plus one of the same
        template's guide before it */
@@ -960,7 +987,7 @@ class Context : public Diagnostics
         GuideKind kind{};
         uint32_t earlier = 0;
     };
-    OwnedArray<Guide> guides;
+    HACK_SHARED(guides, HackList<Guide>);
     /* [over.match.class.deduct]/2: a guide of an alias template, made of the
        guide `from` of the template it names (`made` none: none is formed);
        its parameters as `from`'s arguments are a run of
@@ -972,23 +999,23 @@ class Context : public Diagnostics
         uint32_t first = 0;
         uint32_t count = 0;
     };
-    OwnedArray<AliasGuide> alias_guides;
+    HACK_SHARED(alias_guides, HackList<AliasGuide>);
     /* [impl.clang]: the alias template the last simple-template-id named
        (none: it named no alias), and the alias templates written as a
        template-id of an alias template that names no class template, which
        have no guides */
     Optional<DeclarationIndex> alias_named;
-    OwnedArray<DeclarationIndex> aliases_without_guides;
+    HACK_SHARED(aliases_without_guides, HackList<DeclarationIndex>);
     /* [ext:clang_predefined_names]: the typedef-names the preferred_name
        attributes of class templates name */
     struct PreferredName {
         DeclarationIndex of, alias;
     };
-    OwnedArray<PreferredName> preferred_typedefs;
+    HACK_SHARED(preferred_typedefs, HackList<PreferredName>);
     void add_preferred_name(Template of, Declaration alias);
     /* ... the first of `of`'s that denotes `denoted` */
     Optional<Declaration> preferred_name(Template of, Type denoted) const;
-    OwnedArray<TemplateArgument> alias_guide_arguments;
+    HACK_SHARED(alias_guide_arguments, HackList<TemplateArgument>);
     /* the alias guide `made` is (none: no alias template's) */
     Optional<AliasGuide> alias_guide(DeclarationIndex made) const
     {
@@ -1027,13 +1054,13 @@ class Context : public Diagnostics
         /* 1 more than the entry whose definition used it (0: none) */
         uint32_t within = 0;
     };
-    OwnedArray<UsedInstantiation> used_instantiations;
+    HACK_SHARED(used_instantiations, HackList<UsedInstantiation>);
     /* [basic.def.odr]/10: the static data members and variable template
        specializations of templates that are used so as to need their
        definitions, each once, in the order of the uses
        (TemplateRules::odr_use) */
-    OwnedArray<DeclarationIndex> used_variables;
-    IndexSet<DeclarationIndex> is_used_variable;
+    HACK_SHARED(used_variables, HackList<DeclarationIndex>);
+    HACK_SHARED(is_used_variable, IndexSet<DeclarationIndex>);
     /* (watched: how many of them the files read before the unit made) */
     uint32_t leading_used = 0;
     uint32_t leading_used_variables = 0; /* ... of used_variables */
@@ -1283,7 +1310,7 @@ class Context : public Diagnostics
        those of files read before the unit */
     OwnedArray<Declaration> in_unit_order(Scope region) const;
     void lowering_begins();
-    OwnedArray<uint32_t> explicit_order;
+    HACK_SHARED(explicit_order, HackList<uint32_t>);
     /* `a` is before `b` in the translation unit */
     bool precedes(Location a, Location b) const
     {
@@ -1305,19 +1332,19 @@ class Context : public Diagnostics
                     .is_defined(c.watched(), c.made_from().watched());
     }
     bool early_definitions = false;
-    OwnedArray<EarlyLookup> early_lookups;
+    HACK_SHARED(early_lookups, HackList<EarlyLookup>);
     /* (storage.watch) a function, or a function template, that a lookup
        found by a using-declaration, and that one */
     struct Brought {
         DeclarationIndex function;
         DeclarationIndex by;
     };
-    mutable OwnedArray<Brought> brought;
-    mutable IndexSet<DeclarationIndex> brought_by;
-    OwnedArray<Hiding> hidings;
-    OwnedArray<SearchedWith> searches_with;
-    unordered_map<SearchedWith, uint32_t> searched_numbers;
-    unordered_map<Hiding, uint32_t> hiding_numbers;
+    HACK_SHARED(brought, HackList<Brought>);
+    HACK_SHARED(brought_by, IndexSet<DeclarationIndex>);
+    HACK_SHARED(hidings, HackList<Hiding>);
+    HACK_SHARED(searches_with, HackList<SearchedWith>);
+    HACK_SHARED(searched_numbers, unordered_map<SearchedWith, uint32_t>);
+    HACK_SHARED(hiding_numbers, unordered_map<Hiding, uint32_t>);
     bool may_take(Function function, const Hiding &by) const;
     /* the specialization's arguments are deduced from a call's argument, and
        one of type `from` may give them */
@@ -1339,7 +1366,7 @@ class Context : public Diagnostics
         DeclarationIndex entity;
         Location at;
     };
-    OwnedArray<UndefinedUse> undefined_uses;
+    HACK_SHARED(undefined_uses, HackList<UndefinedUse>);
     /* ... each once, its first use */
     void used_undefined(Declaration entity, Location at);
     /* the using-declarations of the classes analysed now, by class: each
@@ -1351,12 +1378,12 @@ class Context : public Diagnostics
         Type qualifier;
         bool typename_ = false;
     };
-    OwnedArray<ClassUsing> class_usings;
+    HACK_SHARED(class_usings, HackList<ClassUsing>);
     /* `one` is the first of its class (and is kept) */
     bool first_in_class(const ClassUsing &one);
     /* the unnamed classes a used function's template arguments name: their
        linkage is known, and no typedef-name gives them another */
-    OwnedArray<DeclarationIndex> linkage_computed;
+    HACK_SHARED(linkage_computed, HackList<DeclarationIndex>);
     /* [impl.clang] the classes with a friend declaration that clang does not
        support: their members are accessible everywhere */
     OwnedArray<DeclarationIndex> open_classes;
@@ -1380,8 +1407,8 @@ class Context : public Diagnostics
         uint32_t first = 0;
         uint32_t count = 0;
     };
-    OwnedArray<UsedInstantiation> default_uses;
-    unordered_map<uint32_t, DefaultUses> uses_of_default;
+    HACK_SHARED(default_uses, HackList<UsedInstantiation>);
+    HACK_SHARED(uses_of_default, unordered_map<uint32_t, DefaultUses>);
     /* `value` is the default whose uses were recorded from the `first`th on */
     void uses_of(Expression value, uint32_t first);
     /* [basic.scope.block]: the functions and variables of a dependent type
@@ -1395,7 +1422,7 @@ class Context : public Diagnostics
         Location at;
         bool implicit = false;
     };
-    OwnedArray<ComparisonDeclaredBefore> comparisons_declared_before;
+    HACK_SHARED(comparisons_declared_before, HackList<ComparisonDeclaredBefore>);
     Optional<DeclarationIndex> comparing;
     /* a class has asked for trivial_abi: what follows from it for another
        is looked for only then */
@@ -1416,7 +1443,7 @@ class Context : public Diagnostics
     /* [abi:non-trivial-parameters]: the classes passed or returned that
        were not complete yet: how each is passed is settled once it is, at
        the latest before the lowering asks */
-    OwnedArray<Class> unsettled_passing{};
+    HACK_SHARED(unsettled_passing, HackList<Class>);
     /* ... `c` among them, once */
     void settle_passing_later(Class c);
     /* [temp.res]/8: a template's definition is being analysed, whose types
@@ -1523,7 +1550,7 @@ class Context : public Diagnostics
     OwnedArray<DeclarationIndex> local_variables;
     /* the class whose name qualifies a static data member it inherits,
        "is_same<int, char>::value": what diagnostics print */
-    unordered_map<ExpressionIndex, DeclarationIndex> named_through;
+    HACK_SHARED(named_through, unordered_map<ExpressionIndex, DeclarationIndex>);
     void name_through(Expression name, Class qualifying)
     {
         auto variable = name.named().as_variable();
@@ -1567,7 +1594,7 @@ class Context : public Diagnostics
         ExpressionIndex made;
         DeclarationIndex function;
     };
-    OwnedArray<LibraryIdentity> library_identities;
+    HACK_SHARED(library_identities, HackList<LibraryIdentity>);
     /* ... of the class-head being analysed, the class's once it is declared
        (DeclarationRules::class_body) */
     OwnedArray<StatementAssertion> class_head_assertions;
@@ -1631,7 +1658,7 @@ class Context : public Diagnostics
     /* [ext:gnu_pragmas]: the pragmas weak and redefine_extname read so
        far, and those of them whose names are not declared yet */
     size_t symbol_pragmas_read = 0;
-    WaitingSymbolPragmas symbol_pragmas_waiting;
+    HACK_SHARED(symbol_pragmas_waiting, WaitingSymbolPragmas);
     void set_symbol_attributes(Declaration entity,
                                const SymbolAttributes &asked);
     /* the current scope is in the class-specifier or a member's declarator
@@ -1657,8 +1684,8 @@ class Context : public Diagnostics
     /* [ext:clang_diagnose_if]: a condition written in a class, analysed once
        it is complete, in its declarator's function parameter scope, `object`
        the type of `*this` there */
-    OwnedArray<LockAttribute> lock_attributes;
-    OwnedArray<LockAttribute::Named> named_locks;
+    HACK_SHARED(lock_attributes, HackList<LockAttribute>);
+    HACK_SHARED(named_locks, HackList<LockAttribute::Named>);
     struct DeferredDiagnosis {
         EnableIfIndex condition;
         SyntaxElement arguments;
@@ -2151,7 +2178,7 @@ class Context : public Diagnostics
         Variable variable;
         bool bounded = false;
     };
-    OwnedArray<BlockArray> block_arrays;
+    HACK_SHARED(block_arrays, HackList<BlockArray>);
     /* whether the declaration of the array `variable` that is in scope here
        has no bound, though another one's has */
     bool declared_unbounded(Variable variable) const;
@@ -2596,7 +2623,7 @@ class Context : public Diagnostics
         /* its place's last entry of redeclarations, plus one; 0: none */
         uint32_t later = 0;
     };
-    unordered_map<uint32_t, KeptDeclaration> kept_declarations;
+    HACK_SHARED(kept_declarations, unordered_map<uint32_t, KeptDeclaration>);
     /* [class.access]/4: a dependent name `type` that a member alias
        template's type has, or the decltype that is a member typedef-name's:
        the access of what it names is that of the class of `alias`, in
@@ -2612,7 +2639,7 @@ class Context : public Diagnostics
             return none_value;
         return declaration(known->second);
     }
-    unordered_map<StoredType, DeclarationIndex> alias_namings;
+    HACK_SHARED(alias_namings, unordered_map<StoredType, DeclarationIndex>);
     /* [class.mem]: the member-declaration being analysed, if one */
     SyntaxElement declaring_member;
     Optional<SyntaxElement> kept_declaration(Location where) const;
@@ -2629,13 +2656,13 @@ class Context : public Diagnostics
            member shares its place with the class template's */
         Optional<Class> member_of;
     };
-    OwnedArray<Redeclaration> redeclarations;
+    HACK_SHARED(redeclarations, HackList<Redeclaration>);
     void keep_redeclaration(Function declared, SyntaxElement written,
                             bool definition);
     /* ... a specialization made while a template's body is instantiated
        was named by that body: where the body was defined, for those of
        templates declared again */
-    unordered_map<DeclarationIndex, DeclarationIndex> named_before;
+    HACK_SHARED(named_before, unordered_map<DeclarationIndex, DeclarationIndex>);
     void specialization_made(Function made);
     /* [temp.inst]: the template's function whose body is being
        instantiated, the innermost */
@@ -2667,8 +2694,9 @@ class Context : public Diagnostics
            reported its errors; asked for by a use */
         bool imported = false, asked = false;
         bool foreign = false; /* HACK: another part has it */
+        uint32_t hack_state = 0; /* 1: being analysed, 2: analysed */
     };
-    unordered_map<uint32_t, WaitingBody> waiting_bodies;
+    HACK_SHARED(waiting_bodies, unordered_map<uint32_t, WaitingBody>);
     /* HACK: the unit in parts: this one, how many, tokens in a chunk */
     int part = 0, parts = 0, chunk = 20000;
     OwnedArray<DeclarationIndex> hack_forced;
@@ -2685,7 +2713,7 @@ class Context : public Diagnostics
     bool body_waits(Function function) const;
     /* what was used before its definition, once there are several units: the
        use asks for the body when that comes */
-    IndexSet<DeclarationIndex> used_undefined_yet;
+    HACK_SHARED(used_undefined_yet, IndexSet<DeclarationIndex>);
     /* [temp.res]/9: "When looking for the declaration of a name used in a
        template definition, the usual lookup rules are used for non-
        dependent names": as they were at the definition.  The body that
@@ -2698,7 +2726,7 @@ class Context : public Diagnostics
         uint32_t token = UINT32_MAX; /* where it is written */
     };
     Optional<WaitedBody> waiting_body;
-    unordered_map<uint32_t, DeclarationIndex> waited_bodies;
+    HACK_SHARED(waited_bodies, unordered_map<uint32_t, DeclarationIndex>);
     /* types substituted lately (Substitution::type), each in the place its
        key's hash gives, the last one there */
     class SubstitutedTypes
@@ -2773,7 +2801,7 @@ class Context : public Diagnostics
                 common::pair_key(found, specified));
         }
     };
-    unordered_map<DeducedCall, DeclarationIndex> deduced_calls;
+    HACK_SHARED(deduced_calls, unordered_map<DeducedCall, DeclarationIndex>);
     /* the limit of a lookup in a namespace: `before` (the point a dependent
        name was written at, none: here) as its template's definition had
        it */
@@ -2936,14 +2964,14 @@ class Context : public Diagnostics
         Optional<Expression> call;
         Location at;
     };
-    OwnedArray<InstantiatedCapture, uint32_t> instantiated_captures;
+    HACK_SHARED(instantiated_captures, HackList<InstantiatedCapture, uint32_t>);
     /* [class.inhctor.init]/1: the constructor `made` that passes the arguments
        of a call of `inherited`, one with an ellipsis */
     struct EllipsisConstructor {
         Function inherited;
         Function made;
     };
-    OwnedArray<EllipsisConstructor> ellipsis_constructors;
+    HACK_SHARED(ellipsis_constructors, HackList<EllipsisConstructor>);
     /* ... `value_read` of those from `first` on set by the expressions made
        since `from` */
     void find_dependent_names(ExpressionIndex from, uint32_t first);
@@ -3014,7 +3042,7 @@ class Context : public Diagnostics
         DeclarationIndex closure;
         Location at;
     };
-    Table<Index<struct NamedEarlyTag>, NamedEarly> named_early;
+    HACK_SHARED(named_early, HackTable<Index<struct NamedEarlyTag>, NamedEarly>);
     /* (watched: how many of them are of the files read before the unit) */
     uint32_t leading_early = 0;
     /* [expr.prim.id.unqual]/2: `e`, a name, is the expression `as` */
@@ -3076,7 +3104,7 @@ class Context : public Diagnostics
         Optional<Function> enclosing;
         bool checked = false;
     };
-    OwnedArray<AwaitedImmediate> awaited_immediates;
+    HACK_SHARED(awaited_immediates, HackList<AwaitedImmediate>);
     /* [expr.prim.id]/3: names of immediate functions, their address taken,
        that no immediate invocation or constant expression around them has
        taken yet: until the end of the function's body; and [expr.const]/13:
@@ -3241,19 +3269,18 @@ class Context : public Diagnostics
                         Optional<Function> function = none_value);
     /* [basic.scope.block]: a new block scope, entered */
     void enter_block();
-    Storage storage;
-    Table<Index<struct ExplicitTag>, DeclarationIndex> explicit_instantiations;
+    HACK_SHARED(storage, Storage);
+    HACK_SHARED(explicit_instantiations, HackTable<Index<struct ExplicitTag>, DeclarationIndex>);
     bool visibility_asked = false;
-    OwnedArray<ConstructedClass> constructed_classes;
+    HACK_SHARED(constructed_classes, HackList<ConstructedClass>);
     /* ... those of default arguments, and each argument's run of them */
     struct ObjectRun {
         uint32_t first = 0;
         uint32_t count = 0;
     };
-    OwnedArray<ConstructedClass> argument_objects;
-    Table<Index<struct ObjectRunTag>, ObjectRun> argument_object_runs;
-    unordered_map<ExpressionIndex, Index<struct ObjectRunTag>>
-        objects_of_argument;
+    HACK_SHARED(argument_objects, HackList<ConstructedClass>);
+    HACK_SHARED(argument_object_runs, HackTable<Index<struct ObjectRunTag>, ObjectRun>);
+    HACK_SHARED(objects_of_argument, unordered_map<ExpressionIndex, Index<struct ObjectRunTag>>);
     Scope current;
     /* [basic.scope.namespace]/4: the first region made */
     Scope global;
@@ -3263,51 +3290,49 @@ class Context : public Diagnostics
     Optional<Type> object;
     Optional<Class> va_list_class;
     /* (in step with BuiltinTemplate) */
-    std::array<Optional<Template>, builtin_template_count> builtin_templates{};
+    HACK_SHARED(builtin_templates, std::array<Optional<Template>, builtin_template_count>);
     /* (in step with builtin_table) */
-    std::array<Optional<Function>, builtin_table.size() + x86_builtin_count +
-                                       frontend::wasm_builtins.size()>
-        builtin_functions{};
-    LibraryNames library_names_made;
+    HACK_SHARED(builtin_functions, std::array<Optional<Function>, builtin_table.size() + x86_builtin_count + frontend::wasm_builtins.size()>);
+    HACK_SHARED(library_names_made, LibraryNames);
     bool library_names_known = false;
     /* (a custom-checked builtin's further signatures) */
-    OwnedArray<Function> builtin_overloads;
+    HACK_SHARED(builtin_overloads, HackList<Function>);
     /* [ext:gnu_attributes] aligned: the types of typedef-names of another
        alignment than their types' */
     struct RealignedType {
         StoredType type;
         uint32_t alignment = 0;
     };
-    OwnedArray<RealignedType> realigned;
+    HACK_SHARED(realigned, HackList<RealignedType>);
     struct CarriedType {
         StoredType type;
         Carried by = Carried::Result;
     };
-    OwnedArray<CarriedType> carried;
+    HACK_SHARED(carried, HackList<CarriedType>);
     /* std, declared for std::__va_list or std::align_val_t alone: a
        namespace-definition of std reveals it */
     Optional<Namespace> implicit_std;
     Class declare_va_list_class(Location at, VaListForm form);
     /* (mutable: a cache of the order the lowering's symbols ask in) */
-    mutable unordered_map<DeclarationIndex, uint32_t> unit_numbers;
-    unordered_map<DeclarationIndex, DestructorDeallocation> array_deallocations;
-    unordered_map<DeclarationIndex, Expression> exception_copies;
+    HACK_SHARED(unit_numbers, unordered_map<DeclarationIndex, uint32_t>);
+    HACK_SHARED(array_deallocations, unordered_map<DeclarationIndex, DestructorDeallocation>);
+    HACK_SHARED(exception_copies, unordered_map<DeclarationIndex, Expression>);
     mutable uint32_t unit_numbered = 0;
-    unordered_map<DeclarationIndex, Name> declarator_named;
+    HACK_SHARED(declarator_named, unordered_map<DeclarationIndex, Name>);
     /* ... how many a function has */
-    mutable unordered_map<DeclarationIndex, uint32_t> numbered_in;
-    mutable BlockEntities<DeclarationIndex> local_unit_numbers;
+    HACK_SHARED(numbered_in, unordered_map<DeclarationIndex, uint32_t>);
+    HACK_SHARED(local_unit_numbers, BlockEntities<DeclarationIndex>);
     /* [class.local], [dcl.enum]: the classes and enumerations of blocks */
-    BlockEntities<BlockType> local_types;
+    HACK_SHARED(local_types, BlockEntities<BlockType>);
     /* [abi:vtable-components]: the polymorphic classes nested in one that is
        being defined, as they were defined: an overrider whose covariant
        return type is the enclosing class has a slot of its own when the base
        it converts to is not at offset 0, known once that class has a layout */
-    OwnedArray<DeclarationIndex> awaiting_enclosing_layout;
+    HACK_SHARED(awaiting_enclosing_layout, HackList<DeclarationIndex>);
     /* ... of each, the class being defined whose layout it awaits (none: it
        has its slots), and those classes */
-    unordered_map<DeclarationIndex, Optional<DeclarationIndex>> slots_await;
-    IndexSet<DeclarationIndex> slots_awaited;
+    HACK_SHARED(slots_await, unordered_map<DeclarationIndex, Optional<DeclarationIndex>>);
+    HACK_SHARED(slots_awaited, IndexSet<DeclarationIndex>);
     Optional<DeclarationIndex> slots_awaiting(Class c);
     /* true: provisional, to be assigned again */
     bool assign_slots(Class c);
@@ -3319,15 +3344,15 @@ class Context : public Diagnostics
         DeclarationIndex variable;
         uint32_t block = 0;
     };
-    BlockEntities<LocalStatic> local_statics;
+    HACK_SHARED(local_statics, BlockEntities<LocalStatic>);
     /* the function types with a parameter written apart (written_apart()): of
        a type written so, or only of a declared function's */
     enum class WrittenApart : uint8_t { Declared, Type };
     void parameters_written(ParameterList list, Type function,
                             WrittenApart where);
-    unordered_map<CompoundTypeIndex, WrittenApart> apart;
+    HACK_SHARED(apart, unordered_map<CompoundTypeIndex, WrittenApart>);
     /* ... an instantiation's, the variables of its pattern they are from */
-    unordered_map<DeclarationIndex, DeclarationIndex> static_patterns;
+    HACK_SHARED(static_patterns, unordered_map<DeclarationIndex, DeclarationIndex>);
     /* the blocks of the function whose body is analysed: the number of the
        last one begun and that of the innermost (block_number()) */
     struct BlockNumbers {

@@ -194,6 +194,7 @@ class Class : public Declaration
     Specialization instantiation_arguments() const;
     /* [temp.inst]/2: its instantiated definition's state */
     Instantiation instantiation() const;
+    bool hack_whole() const;
     Explicitly explicitly() const;
     /* [class.friend]/1: `d` is a friend of it */
     bool is_friend(Declaration d) const;

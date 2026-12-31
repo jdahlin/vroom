@@ -502,6 +502,7 @@ class RecordChains
         }
     }
     /* a record's index plus one, 0 at the chain's end */
+    void hack_reserve() { page_of.reserve(1u << 18); chains.reserve(1u << 20); next.reserve(1u << 20); }
     template <typename Key> uint32_t first(Key key) const
     {
         size_t k = table_slot(key);

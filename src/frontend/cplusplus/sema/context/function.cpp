@@ -290,12 +290,16 @@ void Function::body_not_analysed(Context &context)
 void Function::define(Context &context, Statement body,
                       FunctionParameters parameters, Scope parameter_scope)
 {
-    context.get_declaration(*this).defined = true;
+    HackLock hack;
     auto &record = mutable_record(context);
-    record.body = body.index();
-    context.gains_definition(*this, body.where());
+    if (hack_sema && record.parameter_scope) /* (another thread's came first) */
+        return;
     record.definition_parameters = parameters;
     record.parameter_scope = parameter_scope.index();
+    context.get_declaration(*this).defined = true;
+    __atomic_signal_fence(__ATOMIC_RELEASE);
+    record.body = body.index();
+    context.gains_definition(*this, body.where());
     /* (its class's virtual tables are used by a constructor or destructor,
        or emitted with its key function; not by a template's pattern: what
        it defines uses them when it is instantiated, [temp.inst]/5) */

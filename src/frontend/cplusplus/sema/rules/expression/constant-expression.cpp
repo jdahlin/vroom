@@ -884,6 +884,7 @@ bool ConstantExpressionRules::invokes_in_initializer(Class c) const
 Optional<ConstantExpressionRules::ImmediateDefault>
 ConstantExpressionRules::immediate_subobject(Location place, Class c)
 {
+    HackShare hack_share(32);
     /* (each class once, whatever number of subobjects it has) */
     ScratchFrame<Class> classes(context.scratch);
     classes.append(c);

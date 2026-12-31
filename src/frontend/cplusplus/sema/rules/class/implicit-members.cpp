@@ -117,6 +117,7 @@ bool SpecialMemberRules::has_constructor_template(Context &context, Class c)
 
 bool SpecialMemberRules::is_plain(Class c)
 {
+    HackShare hack_share(22);
     if (auto known = c.is_plain())
         return *known;
     bool plain = !c.declares_copy_constructor() && !c.declares_assignment() &&
@@ -463,6 +464,7 @@ void SpecialMemberRules::declare_copy(Class of, CopyMember kind, bool deleted)
    /4 of the operators */
 void SpecialMemberRules::declare_copies(Class c)
 {
+    HackShare hack_share(23);
     if (!c.is_defined() || c.is_pattern() || !context.mark_copies_declared(c))
         return;
     std::array<bool, 4> declared{};
@@ -617,6 +619,7 @@ void SpecialMemberRules::SubobjectCalls::add(SpecialMemberRules &rules,
    subobjects are */
 void SpecialMemberRules::settle_trivial_abi(Class c, bool usable)
 {
+    HackShare hack_share(24);
     bool asked = Declaration(c).symbol_attributes().trivial_abi;
     SubobjectCalls subobjects = subobject_calls(c);
     bool may_be_trivial = usable && !c.is_dynamic();
@@ -672,6 +675,7 @@ void SpecialMemberRules::prepare_calls(Type type)
     auto c = type.as_class();
     if (!c)
         return;
+    HackShare hack_share(10);
     if (!c->is_defined()) {
         context.settle_passing_later(*c);
         return;
@@ -706,6 +710,7 @@ void SpecialMemberRules::prepare_calls(Function f)
    left */
 bool SpecialMemberRules::is_trivially_copyable(Class c)
 {
+    HackShare hack_share(25);
     bool copyable = c.is_trivially_copyable() || copies_bytes(c);
     if (copyable && c.is_defined())
         context.mark_trivially_copyable(c);
@@ -1008,6 +1013,7 @@ Checked SpecialMemberRules::define_after_declaration(Function f, Location at)
 
 Checked SpecialMemberRules::define_defaulted(Function f)
 {
+    HackShare hack_share(12);
     auto of = f.object_class();
     if (!of || f.body() || (f.is_trivial() && !f.copies_atomic_class()) ||
         context.within.unevaluated)

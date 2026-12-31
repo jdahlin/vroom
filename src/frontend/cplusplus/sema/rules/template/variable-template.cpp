@@ -636,6 +636,7 @@ static constexpr uint32_t backtrace_limit = 10;
 Analysed<Variable> TemplateRules::variable_specialization(
     Template of, CheckedSpan<const TemplateArgument> arguments, Location at)
 {
+    HackShare hack_share(3);
     OwnedArray<TemplateArgument> copied;
     for (TemplateArgument argument : arguments)
         copied.append(argument);
@@ -890,6 +891,7 @@ Checked TemplateRules::initialized(Variable made, Expression value, Location at)
    template's */
 Checked TemplateRules::define_specialization(Variable used)
 {
+    HackShare hack_share(4);
     Optional<Declaration> from = used.instantiated_from();
     bool named_only =
         used.instantiation() == Instantiation::Used && !used.initializer();

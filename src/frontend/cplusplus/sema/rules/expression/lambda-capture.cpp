@@ -247,7 +247,7 @@ Analysed<Expression> LambdaRules::captured(Location at, Declaration entity,
         return member_of_closure(at, lambda, *member);
     /* (declared in the body: after the closure type) */
     if (auto variable = entity.as_variable();
-        variable && closure.index().precedes(entity.index()))
+        variable && closure.hack_before(entity))
         return new (context) VariableName(at, *variable);
     if (auto earlier = find(*lambda.closure.closure(), entity))
         return member_of_closure(at, lambda, earlier->member);
@@ -364,7 +364,7 @@ bool LambdaRules::const_copy(Declaration entity, LambdaBody &innermost)
     for (Optional<LambdaBody &> lambda = innermost; lambda;
          lambda = lambda->outer) {
         Declaration closure = lambda->closure;
-        if (closure.index().precedes(entity.index()))
+        if (closure.hack_before(entity))
             return false;
         bool copied = lambda->capture_default == CaptureDefault::Copy;
         if (auto earlier = find(*lambda->closure.closure(), entity))
@@ -397,9 +397,7 @@ static Optional<Context::LambdaBody &> declarator_around(Context &context)
     auto declarator = context.lambda_declarator;
     auto body = context.active_lambda();
     if (declarator && body &&
-        !Declaration(body->closure)
-             .index()
-             .precedes(Declaration(declarator->closure).index()))
+        !Declaration(body->closure).hack_before(Declaration(declarator->closure)))
         return none_value;
     return declarator;
 }
@@ -420,7 +418,7 @@ Analysed<Expression> LambdaRules::named(Location at, Declaration entity)
         !lambda ||
         (variable &&
          (variable->storage_duration() != StorageDuration::Automatic ||
-          Declaration(lambda->closure).index().precedes(entity.index())));
+          Declaration(lambda->closure).hack_before(entity)));
     /* [expr.prim.id.unqual]/2: "naming it from outside of an unevaluated
        operand" alone captures the entity */
     Optional<Context::LambdaBody &> innermost;
@@ -495,7 +493,7 @@ LambdaRules::capture_ready(Declaration entity, LambdaBody &lambda)
 {
     for (Optional<LambdaBody &> in = lambda; in; in = in->outer) {
         Declaration closure = in->closure;
-        if (closure.index().precedes(entity.index()))
+        if (closure.hack_before(entity))
             return none_value;
         if (in->capture_default == CaptureDefault::None &&
             !find(*in->closure.closure(), entity))
@@ -516,13 +514,13 @@ void LambdaRules::left_to_instantiation(Location at, Declaration entity,
 {
     for (Optional<LambdaBody &> in = lambda; in; in = in->outer) {
         Declaration closure = in->closure;
-        if (closure.index().precedes(entity.index()) ||
+        if (closure.hack_before(entity) ||
             (in->capture_default == CaptureDefault::None &&
              !find(*in->closure.closure(), entity)))
             return;
         if ((in->outer || in->in_template) &&
             in->closure.closure()->is_generic())
-            context.instantiated_captures.append(
+            HackLock{}, context.instantiated_captures.append(
                 {.closure = in->closure, .entity = entity, .at = at});
     }
 }
@@ -532,7 +530,7 @@ bool LambdaRules::can_capture(Declaration entity, LambdaBody &lambda)
 {
     for (Optional<LambdaBody &> in = lambda; in; in = in->outer) {
         Declaration closure = in->closure;
-        if (closure.index().precedes(entity.index()) ||
+        if (closure.hack_before(entity) ||
             find(*in->closure.closure(), entity))
             return true;
         if (in->capture_default == CaptureDefault::None ||
@@ -569,7 +567,7 @@ Checked LambdaRules::instantiated_captures(Closure from,
             if (!call)
                 return call.failure();
             if (dependent && call->is_type_dependent())
-                context.instantiated_captures.append(
+                HackLock{}, context.instantiated_captures.append(
                     {.closure = lambda.closure, .call = *call, .at = left.at});
             continue;
         }
@@ -580,7 +578,7 @@ Checked LambdaRules::instantiated_captures(Closure from,
                      substitution.enclosing_instance(*entity.as_variable()))
             entity = *local;
         if (dependent) {
-            context.instantiated_captures.append(
+            HackLock{}, context.instantiated_captures.append(
                 {.closure = lambda.closure, .entity = entity, .at = left.at});
             continue;
         }
@@ -714,7 +712,7 @@ Analysed<Optional<Expression>> LambdaRules::captured_this(Location at,
 static bool names_local_of(Expression e, Class closure)
 {
     if (e.kind() == ExpressionKind::Name && e.named().as_variable() &&
-        Declaration(closure).index().precedes(e.named().index()))
+        Declaration(closure).hack_before(e.named()))
         return true;
     bool names = false;
     for (Expression operand : e.operands())

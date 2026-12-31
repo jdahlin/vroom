@@ -527,7 +527,7 @@ Expression Substitution::constant_named(Expression name)
             return new (context) VariableName(name.where(), *object);
     if (lambda && context.within.unevaluated == 0 &&
         variable.storage_duration() == StorageDuration::Automatic &&
-        !Declaration(lambda->closure).index().precedes(name.named().index()) &&
+        !Declaration(lambda->closure).hack_before(name.named()) &&
         name.named().scope().is_block())
         context.constant_names.append({.name = name});
     return name;

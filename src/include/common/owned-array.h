@@ -362,6 +362,8 @@ class OwnedArray
         count = static_cast<uint32_t>(n);
         poison_room();
     }
+    uint32_t hack_size() const { return std::atomic_ref(const_cast<uint32_t &>(count)).load(std::memory_order_acquire); }
+    void hack_extend(size_t n) { count = static_cast<uint32_t>(n); }
     /* the first n elements kept (n at most size()) */
     void truncate(size_t n)
     {

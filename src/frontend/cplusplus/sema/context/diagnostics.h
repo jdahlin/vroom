@@ -108,6 +108,12 @@ class Diagnostics : public SourceReader
         : SourceReader(tokens), sink(sink)
     {
     }
+    /* HACK: a worker's */
+    Diagnostics(const Diagnostics &first, int)
+        : SourceReader(first, 0), instantiating(first.instantiating), units(first.units), naming(first.naming),
+          shown(first.shown), object_arguments_whole(first.object_arguments_whole), debug_names(first.debug_names), sink(first.sink)
+    {
+    }
     /* a template's specialization is being made (or a substitution of one is
        under way): the declarations met are the specialization's, no longer the
        template's */

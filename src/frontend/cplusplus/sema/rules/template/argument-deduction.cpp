@@ -2155,6 +2155,7 @@ Analysed<Optional<Function>> TemplateRules::function_specialization(
     Template of, CheckedSpan<const TemplateArgument> arguments,
     Optional<SpecializationDeclared> own)
 {
+    HackShare hack_share(2);
     /* (`arguments` may lie in a scratch frame, which the substitution
        below moves: copied first, as they are recorded after) */
     OwnedArray<TemplateArgument> copied;

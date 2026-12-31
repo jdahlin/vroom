@@ -338,6 +338,8 @@ class TemplateRules
        no definition is an error; before it, the definitions that can be
        made are */
     void define_used(bool at_end = true);
+    void hack_define_used();
+    void hack_define(uint32_t at);
     /* -fno-check-uninstantiated-templates: the body of `pattern` that
        waited, analysed now; and those `used` is instantiated from */
     void analyse_waiting(Function pattern);
@@ -496,6 +498,7 @@ class TemplateRules
         return complete(type);
     }
     Checked complete(Class c);
+    Checked hack_complete(Class c);
     /* [over.match.class.deduct]/1 (class-deduction.cpp): whether the
        constructor that `guide` is of, and its obligations, hold with
        `arguments`; `given`, the arguments that are no defaults */

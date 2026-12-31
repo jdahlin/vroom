@@ -928,6 +928,7 @@ bool AccessRules::subobject_member_usable(Class of, Declaration member,
 
 Checked AccessRules::virtual_bases_accessible(Class c)
 {
+    HackShare hack_share(26);
     /* ([special]/7: those of an abstract class are not potentially
        constructed; [temp.inst]/4: a template's own definition makes no
        object) */

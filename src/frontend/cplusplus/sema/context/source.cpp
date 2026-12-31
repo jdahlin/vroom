@@ -596,6 +596,7 @@ Name SourceReader::name(SyntaxElement identifier)
 
 Name SourceReader::literal_operator_name(std::string_view suffix)
 {
+    HackTypeLock hack;
     std::array<char, 264> text{'o', 'p', 'e', 'r', 'a',
                                't', 'o', 'r', '"', '"'};
     constexpr size_t prefix = 10;
@@ -636,6 +637,7 @@ ConstantValue SourceReader::long_double_of(std::string_view digits) const
 
 Name SourceReader::name_of(const char *spelled)
 {
+    HackTypeLock hack;
     return Name(tokens.files.identifiers.intern(spelled, strlen(spelled)) + 1);
 }
 
@@ -952,6 +954,7 @@ StringUnits SourceReader::string_literal_units(SyntaxElement literal) const
 
 StringUnits SourceReader::synthesized_units(const char *text, size_t length)
 {
+    HackTypeLock hack;
     return {.first = tokens.files.add_code_units(text, length),
             .count = static_cast<uint32_t>(length)};
 }
@@ -996,6 +999,7 @@ Optional<Name> SourceReader::string_name(SyntaxElement literal)
             return none_value;
         text[length++] = static_cast<char>(unit);
     }
+    HackTypeLock hack;
     return Name(tokens.files.identifiers.intern(text.data(), length) + 1);
 }
 

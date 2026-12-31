@@ -74,11 +74,13 @@ void DataMember::mark_overlapping(Context &context) const
 
 void Context::mark_overlapping_member(Class c)
 {
+    HackLock hack;
     get_record(c).overlapping_members = true;
 }
 
 void Context::mark_member_initialized(Class c)
 {
+    HackLock hack;
     get_record(c).member_initialized = true;
     /* [class.default.ctor]/3.3 */
     get_record(c).nontrivial_default_constructor = true;
@@ -86,6 +88,7 @@ void Context::mark_member_initialized(Class c)
 
 bool Context::mark_subobject_calls_settled(Class c)
 {
+    HackLock hack;
     bool known = get_record(c).subobject_calls_settled;
     get_record(c).subobject_calls_settled = true;
     return !known;
@@ -93,6 +96,7 @@ bool Context::mark_subobject_calls_settled(Class c)
 
 bool Context::mark_copies_declared(Class c)
 {
+    HackLock hack;
     bool known = get_record(c).copies_declared;
     get_record(c).copies_declared = true;
     return !known;
@@ -100,6 +104,7 @@ bool Context::mark_copies_declared(Class c)
 
 void Context::settle_passing_later(Class c)
 {
+    HackLock hack;
     if (get_record(c).passing_unsettled)
         return;
     get_record(c).passing_unsettled = true;
@@ -108,17 +113,20 @@ void Context::settle_passing_later(Class c)
 
 void Context::set_class_calls(Class c, ClassCalls calls)
 {
+    HackLock hack;
     get_record(c).calls = calls;
 }
 
 void Context::set_copied(Class c, bool nontrivially, bool nontrivial_assignment)
 {
+    HackLock hack;
     get_record(c).nontrivially_copied = nontrivially;
     get_record(c).nontrivial_assignment = nontrivial_assignment;
 }
 
 void Context::set_plain(Class c, bool plain)
 {
+    HackLock hack;
     get_record(c).copies = ClassCopies::Other;
     if (plain)
         get_record(c).copies = ClassCopies::Plain;
@@ -126,18 +134,21 @@ void Context::set_plain(Class c, bool plain)
 
 void Context::mark_trivially_copyable(Class c)
 {
+    HackLock hack;
     if (get_record(c).copies == ClassCopies::Other)
         get_record(c).copies = ClassCopies::Trivial;
 }
 
 void Context::set_default_constructible(Class c, bool constructible)
 {
+    HackLock hack;
     get_record(c).default_constructible_known = true;
     get_record(c).default_constructible = constructible;
 }
 
 void Context::mark_initializers_name_place(Class c)
 {
+    HackLock hack;
     get_record(c).initializers_name_place = true;
 }
 
@@ -154,6 +165,11 @@ void Context::mark_constructed(Class c, Location at, ObjectUse use)
         return;
     bool made = use != ObjectUse::Destroyed && !get_record(c).constructed;
     bool destroyed = use != ObjectUse::Made && !get_record(c).destroyed;
+    if (!made && !destroyed)
+        return;
+    HackLock hack;
+    made = made && !get_record(c).constructed;
+    destroyed = destroyed && !get_record(c).destroyed;
     if (!made && !destroyed)
         return;
     if (within.in_default_argument) {
@@ -221,6 +237,7 @@ void Context::mark_subobjects(Class c, ObjectUse use)
 
 void Context::mark_default_constructor_used(Class c, Location at)
 {
+    HackLock hack;
     /* (as mark_constructed: in a template's pattern nothing is made) */
     if (!c.is_defined() || scope().is_templated() ||
         !c.default_constructor_is_implicit())
@@ -244,6 +261,7 @@ void Context::mark_default_constructor_used(Class c, Location at)
 
 void Context::mark_subobjects_defaulted(Class c)
 {
+    HackLock hack;
     Location at = Declaration(c).where();
     for (BaseClass base : c.bases())
         mark_default_constructor_used(base.base, at);
@@ -260,6 +278,7 @@ void Context::mark_subobjects_defaulted(Class c)
 
 bool Context::mark_default_constructed(Class c)
 {
+    HackLock hack;
     bool known = get_record(c).default_constructed;
     get_record(c).default_constructed = true;
     return !known;
@@ -267,6 +286,7 @@ bool Context::mark_default_constructed(Class c)
 
 bool Context::mark_virtual_bases_asked(Class c)
 {
+    HackLock hack;
     bool known = get_record(c).virtual_bases_asked;
     get_record(c).virtual_bases_asked = true;
     return !known;
@@ -274,22 +294,26 @@ bool Context::mark_virtual_bases_asked(Class c)
 
 void Context::refuse_default_construction(Class c)
 {
+    HackLock hack;
     get_record(c).default_construction_refused = true;
 }
 
 void Context::set_default_construction(Class c, Expression call)
 {
+    HackLock hack;
     get_record(c).default_construction = call.index();
 }
 
 void Context::set_selected_default_constructor(Class c, Function selected)
 {
+    HackLock hack;
     storage.selected_default_constructors.insert_or_assign(c.index(),
                                                            selected.index());
 }
 
 void Context::set_deallocation(Class c, const DestructorDeallocation &chosen)
 {
+    HackLock hack;
     Storage::ClassRecord &record = get_record(c);
     record.deallocation_chosen = true;
     record.deallocation_parameters = chosen.parameters;
@@ -300,6 +324,7 @@ void Context::set_deallocation(Class c, const DestructorDeallocation &chosen)
 void Context::set_array_deallocation(Class c,
                                      const DestructorDeallocation &chosen)
 {
+    HackLock hack;
     array_deallocations.insert_or_assign(c.index(), chosen);
 }
 
@@ -310,6 +335,7 @@ Optional<DestructorDeallocation> Context::array_deallocation(Class c) const
 
 void Context::set_exception_copy(Class c, Expression copy)
 {
+    HackLock hack;
     exception_copies.insert_or_assign(c.index(), copy);
 }
 
@@ -320,6 +346,7 @@ Optional<Expression> Context::exception_copy(Class c) const
 
 void Context::mark_deallocation_missing(Class c)
 {
+    HackLock hack;
     get_record(c).deallocation_missing = true;
     get_record(c).restricted_destructor = true;
 }

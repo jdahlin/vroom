@@ -211,6 +211,8 @@ void Specializations::instantiation(Class c, Instantiation state)
     Storage &storage = context.storage;
     storage.classes[storage.declarations[c.index()].detail.class_record()]
         .instantiation = state;
+    if (hack_sema && state != Instantiation::NotBegun && state != Instantiation::Used)
+        hack_settle(storage.declarations[c.index()].detail.class_record().hashed() - 1);
 }
 
 void Specializations::instantiation(Variable v, Instantiation state)
