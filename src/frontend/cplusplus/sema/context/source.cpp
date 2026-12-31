@@ -1168,6 +1168,11 @@ bool SourceReader::is_wasm() const
     return tokens.files.behavior.wasm;
 }
 
+bool SourceReader::has_tail_calls() const
+{
+    return !is_wasm() || tokens.files.behavior.wasm_tail_calls;
+}
+
 bool SourceReader::is_arm64() const
 {
     return !is_x86_64() && !is_wasm();

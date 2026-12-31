@@ -9,6 +9,7 @@ module;
 #include <stdlib.h>
 #include <string.h>
 #include <string_view>
+#include "arch/wasm/features.h"
 #include "codegen/emit.h"
 #include "port/fd.h"
 
@@ -115,6 +116,7 @@ static ImplementationDefinedBehavior compile_behavior(const CompileOptions *o,
         /* emscripten: wchar_t is int, long double binary128, va_list a
            pointer; wasm32 is ILP32 */
         b.wasm = true;
+        b.wasm_tail_calls = (co->wasm_features & ::wasm::FeatureTailCall) != 0;
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 112;
         if (co->emscripten)

@@ -46,6 +46,14 @@ struct StatementAttributes {
             return;
         }
         if (found && found->meaning == AttributeMeaning::Musttail) {
+            if (!context.has_tail_calls()) {
+                /* [impl.clang] */
+                context.warning(context.location(a.scope ? a.scope : a.name),
+                                "unknown-attributes",
+                                "unknown attribute '{}{}' ignored",
+                                a.scope ? "clang::" : "", context.name(a.name));
+                return;
+            }
             musttail = a.name;
             return;
         }
