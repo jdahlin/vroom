@@ -727,6 +727,12 @@ void Program::predicate_bounds(GenericScope &of, Type *self,
 void Program::bounds_about(Type *self, const Trait &trait,
                            OwnedArray<Bound *> &out)
 {
+    /* (what `where I::IntoIter: Iterator<Item = u8>` says goes before the
+       Item that IntoIterator gives its IntoIter) */
+    const bool is_projected =
+        self->is(Type::Kind::Parameter) && self->parameter->from;
+    for (GenericScope *s = scope; s && is_projected; s = s->also)
+        predicate_bounds(*s, self, trait, out);
     if (self->is(Type::Kind::Parameter)) {
         const TypeParameter &p = *self->parameter;
         if (p.is_self && scope)
@@ -741,7 +747,7 @@ void Program::bounds_about(Type *self, const Trait &trait,
         collect_bounds(self->opaque_syntax().bounds, self, *self->bounds_in,
                        trait, out);
     }
-    for (GenericScope *s = scope; s; s = s->also)
+    for (GenericScope *s = scope; s && !is_projected; s = s->also)
         predicate_bounds(*s, self, trait, out);
 }
 
