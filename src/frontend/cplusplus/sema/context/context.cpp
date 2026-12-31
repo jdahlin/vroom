@@ -1449,6 +1449,11 @@ void Context::hack_room()
 void Context::hack_share(bool on)
 {
     if (on) {
+        storage.variable_bounds.reserve(storage.variable_bounds.size() + (1u << 16));
+        storage.parameter_bounds.reserve(storage.parameter_bounds.size() + (1u << 16));
+        storage.specialized_heads.reserve(storage.specialized_heads.size() + (1u << 16));
+    }
+    if (on) {
 #define X(array) array.reserve(array.size() + (1u << 18));
         HACK_ARRAYS(X)
 #undef X
@@ -2548,6 +2553,7 @@ const Context::CoroutineParts &Context::coroutine_parts(Function of) const
 
 void Context::set_written_bounds(Variable variable, Expression bounds)
 {
+    HackTypeLock hack;
     storage.variable_bounds.append(
         {.of = variable.index(), .bounds = bounds.index()});
 }
@@ -2560,6 +2566,7 @@ void Context::add_parameter_bounds(Scope parameters, Expression bounds)
             held.bounds = both.index();
             return;
         }
+    HackTypeLock hack;
     storage.parameter_bounds.append(
         {.of = parameters.index(), .bounds = bounds.index()});
 }

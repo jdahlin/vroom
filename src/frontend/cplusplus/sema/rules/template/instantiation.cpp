@@ -380,7 +380,7 @@ Checked TemplateRules::use(Function used, Location at)
        constant expression there that evaluates it defines it then) */
     if (!used.has_undeduced_return() && of_class_pattern(used))
         return done;
-    if (hack_sema && !used.has_undeduced_return())
+    if (hack_sema && made && !used.has_undeduced_return())
         evaluated = false;
     if (evaluated || used.has_undeduced_return())
         if (Checked defined = define_at(used, at); !defined || used.body())
@@ -669,7 +669,10 @@ void TemplateRules::hack_define_used()
                     continue;
                 }
                 const double from = hack_ms();
-                TemplateRules(mine).hack_define(at);
+                struct Body { Context &mine; uint32_t at; } body{mine, at};
+                /* (an internal error of one: the others would wait for it) */
+                if (!common::job_try([](void *b) { TemplateRules(static_cast<Body *>(b)->mine).hack_define(static_cast<Body *>(b)->at); }, &body))
+                    hack_give_up("an internal error");
                 r.busy[i] += hack_ms() - from;
                 r.active--;
             }
