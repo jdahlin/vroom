@@ -25,6 +25,7 @@ uint32_t a64_vir_block_chase(A64VirContext *context, uint32_t t)
 void a64_vir_callee_saved_float_save(A64VirContext *context, bool restore,
                                      int t)
 {
+    a64_vir_scalable_callee_saved(context, restore, t);
     for (int r = 8; r < 16; r++)
         if (context->allocation->callee[1] >> r & 1) {
             if (restore) {
@@ -51,6 +52,7 @@ void a64_vir_return_lower(A64VirContext *context)
     if (!e->is_reachable)
         return;
     a64_vir_callee_saved_float_save(context, true, RX16);
+    a64_vir_scalable_result_load(context);
     if (e->canary_needed)
         codegen::a64_canary_check_emit(e);
     t = a64_record_emit(e, A64OpTail);

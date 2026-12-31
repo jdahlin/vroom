@@ -870,7 +870,7 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             if (as::name_parse(a, &p, e, &nm))
                 return -1;
             uint32_t y = as::symbol_intern(a, nm.text, nm.length);
-            obj::elf_symp(a->object, y)->vis |= 0x80;
+            obj::elf_symp(a->object, y)->vis |= obj::StoAarch64VariantPcs;
             obj::elf_reg(a->object, y);
             return 0;
         }

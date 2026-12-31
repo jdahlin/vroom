@@ -68,6 +68,9 @@ inline constexpr uint32_t CcAttributeFlagNaked = 1u << 6;
 inline constexpr uint32_t CcAttributeFlagNoStackProtector = 1u << 7;
 /* the source says `used` (Attrs::used is also what a front end emits unread): a link of -flto's units keeps it */
 inline constexpr uint32_t CcAttributeFlagUsed = 1u << 8;
+/* arm64: takes or returns an SVE value, so that it keeps other registers than an ordinary function (ELF's
+   STO_AARCH64_VARIANT_PCS: the dynamic linker does not bind it lazily) */
+inline constexpr uint32_t CcAttributeFlagVariantPcs = 1u << 9;
 
 /*
  * [ext:gnu_attributes] The conventions in which the callee keeps registers a caller of the C

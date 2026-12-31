@@ -15,14 +15,20 @@ int max(int a, int b) {
 }
 ```
 
-At `-O0`, `a`, `b`, and `r` each have a place on the stack, where a debugger can find and change them. With `-O2`, none does, and the `if` is a conditional move:
+At `-O0`, `a`, `b`, and `r` each have a place on the stack, where a debugger can find and change them. With `-O2`, none does, and the `if` is a `select`, which picks one of two values without a branch. This is the function in [VIR](../vir/index.md), the form in which `v++` optimizes:
 
-```asm
-_Z3maxii:
-        cmpl    %esi, %edi
-        cmovlel %esi, %edi
-        movq    %rdi, %rax
-        retq
+```rust
+func @_Z3maxii %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = param 1.0
+  v2:i32 = trunc v0
+  v3:i32 = trunc v1
+  v4:i32 = icmp.sgt v2, v3
+  v5:i32 = select v4, v2, v3
+  v6:i64 = ext.4u v5
+  ret v6
+}
 ```
 
 The [`promote`](../passes/promote.md) pass takes the variables out of memory, and [`if-conversion`](../passes/if-conversion.md) removes the branch.

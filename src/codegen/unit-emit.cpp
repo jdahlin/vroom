@@ -1117,7 +1117,7 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
         port::vtext_region_init(&tail, &er[13], static_cast<size_t>(1) << 26,
                                 "emit.tail");
         {
-            /* .weak for weak undefined syms, .hidden/.protected for undefined ones with that
+            /* .weak for weak undefined syms, .variant_pcs, .hidden/.protected for undefined ones with that
                visibility, in symbol order whatever the threads did */
             uint32_t nw = 0, *w = nullptr;
 
@@ -1137,6 +1137,11 @@ static int codegen_unit_round_emit(cc::Unit *c, const cc::Options *o,
 
                     if (weak.flags & cc::AstSymbolFlagWeak) {
                         common::vtext_string_append(&tail, "\t.weak\t");
+                        codegen_symbol_name_append(c, &tail, entry);
+                        common::vtext_char_append(&tail, '\n');
+                    }
+                    if (codegen_symbol_is_variant_pcs(c, entry)) {
+                        common::vtext_string_append(&tail, "\t.variant_pcs\t");
                         codegen_symbol_name_append(c, &tail, entry);
                         common::vtext_char_append(&tail, '\n');
                     }

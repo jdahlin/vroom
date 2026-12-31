@@ -54,12 +54,13 @@ void codegen_reference_claim(CodegenContext *e, uint32_t ref)
         uint32_t s = codegen_symbol_canonical(c, reference_index(ref));
         SymbolInfo y = SymbolInfo::of(c, s, false);
 
-        /* an undefined symbol the tail names: .weak, or an explicit .hidden/.protected (clang
+        /* an undefined symbol the tail names: .weak, .variant_pcs or an explicit .hidden/.protected (clang
            marks the undefined symbol so; a definition's header says it otherwise) */
         if (!(y.flags & cc::AstSymbolFlagDefined) &&
             ((y.flags & cc::AstSymbolFlagWeak) ||
              (!(y.flags & cc::AstSymbolFlagTentative) &&
-              codegen_symbol_attributes(c, s)->visibility)) &&
+              (codegen_symbol_attributes(c, s)->visibility ||
+               codegen_symbol_is_variant_pcs(c, s)))) &&
             !std::atomic_load_explicit(&unit->symbol_referenced[s],
                                        std::memory_order_relaxed) &&
             !std::atomic_exchange(&unit->symbol_referenced[s], 1))

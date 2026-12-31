@@ -356,12 +356,16 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     cc::Unit *c = e->compile_context;
     const cc::Ctype *ft = ast_type(c, c->syms[s].ty);
 
+    const bool scalable =
+        a64_vir_signature_is_scalable(&f->extra[f->signature]);
     *why = nullptr;
     /* Keep the allocation policy the same with and without CFI at -O0 and
      * -O1. The unwinder cannot yet describe saved d registers. */
     a64_vir_registers_describe(
-        &regs, e->unit->options->opt >= 2 && !e->unit->options->cfi &&
-                   !target_is_winarm64(c) && !a64_vir_vectors_cross_call(f));
+        &regs,
+        e->unit->options->opt >= 2 && !e->unit->options->cfi &&
+            !target_is_winarm64(c) && !a64_vir_vectors_cross_call(f),
+        scalable);
     if (!vir::loops_build(f, &context->loops)) {
         *why = virbuild_failure(VirbuildFailureLoopAnalysis);
         return false;
@@ -408,8 +412,10 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
             ast_type_kind(c, ft->base) != cc::AstTypeKind::Void &&
             codegen_type_is_integer(c, ft->base) &&
             codegen_type_size(c, ft->base) <= 4;
+        /* (what a sibling call jumps to might not keep z8-z23 and p4-p15) */
+        a64_vir_context.is_scalable = scalable;
         a64_vir_context.tail =
-            !(f->flags & vir::VirFunctionFlagVariadic) &&
+            !scalable && !(f->flags & vir::VirFunctionFlagVariadic) &&
             em_tail_caller_ok(e, s) &&
             !virbuild_tail_call_reason(
                 e, f,
@@ -420,7 +426,7 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         bool variadic_saves =
             (f->flags & vir::VirFunctionFlagVariadic) && !target_is_darwin(c);
         if (e->unit->options->optimize.shrink_wrap &&
-            !e->unit->cleanups_disabled && !variadic_saves &&
+            !e->unit->cleanups_disabled && !variadic_saves && !scalable &&
             !(e->unit->options->cfi && !target_is_darwin(c)) &&
             !target_is_winarm64(c)) {
             memset(a64_vir_thread_state_instance.needs_fallthrough.data(), 0,
@@ -512,7 +518,8 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
         codegen_type_is_integer(c, ft->base) &&
         codegen_type_size(c, ft->base) <= 4;
     a64_vir_context.tail =
-        !(f->flags & vir::VirFunctionFlagVariadic) && em_tail_caller_ok(e, s) &&
+        !scalable && !(f->flags & vir::VirFunctionFlagVariadic) &&
+        em_tail_caller_ok(e, s) &&
         !virbuild_tail_call_reason(
             e, f,
             static_cast<uint8_t *>(
@@ -625,6 +632,10 @@ bool a64_vir_function_lower(CodegenContext *e, uint32_t s, const char **why)
     for (uint32_t v = f->constant_count; v < f->insn_count; v++)
         starts_va_list |= f->insns[v].op == vir::Op::VaStart;
     e->incoming_arguments_offset = 16;
+    a64_vir_context.saves_scalable =
+        scalable && a64_vir_scalable_must_save(c, f);
+    if (scalable)
+        a64_vir_scalable_parameters_store(&a64_vir_context);
     if (e->is_variadic && starts_va_list && f->target == vir::Target::A64Linux)
         a64::vir_variadic_save_areas_store(&a64_vir_context);
     if (e->is_variadic && starts_va_list &&

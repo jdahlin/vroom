@@ -835,8 +835,20 @@ argument groups. A group is two words:
   unnamed/variadic argument, bit 1 a result on the x87 stack, 7.6.3,
   bit 2 one piece, the second word of its object, whose first is padding: `pad:int`;
   bit 3 WebAssembly with simd128: one piece, a `v128` that is passed as that and
-  not as two `i64`: `simd:v128`);
-- word 1: for memory kinds, `size` (bits 0-27) and log2 `align` (28-31).
+  not as two `i64`: `simd:v128`;
+  bit 4 of a `VG_MEM` or `VG_SRET` group: a vector, of size 256, or a predicate,
+  of size 32, of Arm's SVE: `mem 256 align 16 scalable`, `sret:scalable 32`);
+- word 1: for memory kinds, `size` (bits 0-27) and log2 `align` (28-31); of an
+  `sret` that is scalable alone.
+
+A scalable value is an object in memory to every pass, with room for the
+largest vector length; only the bytes of the processor's are defined. The
+target loads an argument into its z or p register just before the call and
+stores a result just after it, and in the callee the other way around. The call
+gives the argument's object away: the caller does not read it afterwards, and a
+copy of the callee made at the call uses it as its parameter. Code that is not
+the target's copies such an object through a register, never by its size:
+another compiler's has the bytes of the vector length alone.
 
 | Kind | Meaning | Values in a `call`, `ret` or `param` |
 |---|---|---|
@@ -933,7 +945,7 @@ unit      = "vir" INT NL "target" TARGET NL { decl } .
 TARGET    = "x86_64-linux" | "arm64-linux" | "arm64-darwin" | "arm64-windows" .
 decl      = sigdecl | asmdecl | datadecl | externdecl | func .
 sigdecl   = "sig" SIG "=" "(" [ group { "," group } [ "," "..." ] ] ")" "->" group NL .
-group     = "none" | "empty" | [ "pad" ":" ] piece { ":" piece } | "mem" INT "align" INT | "sret" .
+group     = "none" | "empty" | [ "pad" ":" ] piece { ":" piece } | "mem" INT "align" INT [ "scalable" ] | "sret" [ ":" "scalable" INT ] .
 piece     = "int" | "f32" | "f64" .
 asmdecl   = "asm" ASM STRING "outs" "(" [ strs ] ")" "ins" "(" [ strs ] ")"
             "clobber" "(" [ strs ] ")" [ "labels" INT ] NL .
