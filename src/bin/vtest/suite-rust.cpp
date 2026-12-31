@@ -24,6 +24,10 @@
  * in files of their own writes src/test/rust/NAME.d.  And two objects that each
  * have the same --extern crate link.
  *
+ * Its case library-image starts the v++ beside vtest: -Zlibrary-image=FILE makes
+ * the file, uses it and makes it again for other options, and the object is each
+ * time the one that is compiled without it.
+ *
  * rust-macros: src/test/rust/macros/makers.rs is a crate of procedural macros,
  * and what they make is looked at as the constants of uses.rs are evaluated.
  * It needs the library of 1.101 (--sysroot=DIR among the --vflags).
@@ -35,6 +39,8 @@
 
 #include "collect.h"
 #include "collector.h"
+#include "port/file.h"
+#include "port/process.h"
 
 namespace vtest_suite
 {
@@ -145,6 +151,84 @@ void collect_rust_fail(const Host &h, const Options &o, Collected *out)
     collector_cases("rust-fail", collector, h, o, out);
 }
 
+/* the v++ beside this program */
+char *built_compiler()
+{
+    std::array<char, 4096> program{};
+    if (port::process_executable(program.data(), program.size()) <= 0)
+        return text_dup("v++");
+    const char *slash = strrchr(program.data(), '/');
+    return text_format("%.*s/v++", static_cast<int>(slash - program.data()),
+                       program.data());
+}
+
+/* whether it is an ELF program linked for a fixed address */
+bool is_at_fixed_address(const char *program)
+{
+    constexpr size_t type_at = 16;
+    size_t length = 0;
+    const char *bytes = file_text(program, &length);
+    return bytes && length > type_at &&
+           !memcmp(bytes,
+                   "\x7f"
+                   "ELF",
+                   4) &&
+           bytes[type_at] == 2 /* ET_EXEC */;
+}
+
+/* one compilation by it, with BASE.image; which file that is then (0: there is
+   none), and in *is_same whether the object is BASE.obj */
+uint64_t image_compile(const char *base, const char *source, const char *option,
+                       bool *is_same)
+{
+    char *compiler = built_compiler();
+    char *image = text_format("%s.image", base);
+    char *made = text_format("%s.alt.obj", base);
+    std::array<char *, 9> argv = {
+        compiler,         text_dup("-c"),
+        text_dup(source), text_format("-Zlibrary-image=%s", image),
+        text_dup("-o"),   made,
+        text_dup(option), nullptr};
+    unlink(made);
+    *is_same = false;
+    if (port::process_run_in(compiler, argv.data(), ".", -1))
+        return 0;
+    size_t length = 0, expected_length = 0;
+    const char *object = file_text(made, &length);
+    const char *expected =
+        file_text(text_format("%s.obj", base), &expected_length);
+    *is_same = object && expected && length == expected_length &&
+               !memcmp(object, expected, length);
+    port::FileStat st{};
+    if (port::path_stat(image, &st))
+        return 0;
+    return st.st_ino;
+}
+
+bool image_verify(const char *base, const char *source, char **detail)
+{
+    const bool is_fixed = is_at_fixed_address(built_compiler());
+    unlink(text_format("%s.image", base));
+    bool is_same = false, is_same_again = false, is_same_other = false;
+    /* (the program has no contracts, but the library could) */
+    const uint64_t first =
+        image_compile(base, source, "-Cdebug-assertions=on", &is_same);
+    const uint64_t second =
+        image_compile(base, source, "-Cdebug-assertions=on", &is_same_again);
+    const uint64_t other =
+        image_compile(base, source, "-Zcontract-checks=yes", &is_same_other);
+    if (!is_same || !is_same_again || !is_same_other)
+        *detail = text_dup("the object differs with -Zlibrary-image");
+    else if (!is_fixed)
+        return true; /* (a compiler that has no images) */
+    else if (!first || first != second)
+        *detail = text_dup("the image is not there, or was made twice");
+    else if (other == first)
+        *detail = text_dup("the image is used with other options");
+    unlink(text_format("%s.image", base));
+    return !*detail;
+}
+
 void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
 {
     char *dir = text_format("%s/src/test/rust", h.source_root);
@@ -218,6 +302,14 @@ void collect_rust_depfile(const Host &h, const Options &o, Collected *out)
          .format = ProbeFormat::Refusal,
          .expectation = text_format("%s/macros/broken-list.stderr", dir)});
 #endif
+    const char *modules = text_format("%s/run/modules.rs", dir);
+    collector.test("library-image")
+        .source(modules)
+        .probe({.argv = {"v++", "-c", modules, "-o", "@OBJECT@"},
+                .expectation = "",
+                .render_argument = modules,
+                .checks = check_silent,
+                .verify = image_verify});
     collector_cases("rust-depfile", collector, h, o, out);
     free(dir);
 }

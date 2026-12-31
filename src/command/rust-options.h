@@ -182,6 +182,10 @@ static constexpr OptionTable rust_options(
             "Zfmt-debug", "HOW", "What Rust's {:?} writes"),
         one_of<&R::rust, &RustOptions::broken_pipe, rust_broken_pipes>(
             "Zon-broken-pipe", "WHAT", "What a Rust program does at SIGPIPE"),
+        Row::equals("Zlibrary-image",
+                    text<&R::rust, &RustOptions::library_image>, "FILE",
+                    "Keep Rust's library in FILE as it was read, for the next "
+                    "compilation"),
         Row::equals("Zcrate-attr", append<&R::rust_attributes>, "ATTRIBUTE",
                     "Give a Rust crate #![ATTRIBUTE]"),
     }));

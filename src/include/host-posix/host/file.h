@@ -281,6 +281,24 @@ inline bool file_map_read(int fd, size_t n, const void **p)
     *p = m;
     return true;
 }
+/* the file's n bytes at exactly `at`, if that range is free: writable, and what
+   is written is this process's alone (memory_unmap) */
+inline bool file_map_private_at(int fd, void *at, size_t n)
+{
+#ifdef MAP_FIXED_NOREPLACE
+    void *m = mmap(at, n, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_FIXED_NOREPLACE, fd, 0);
+#else
+    void *m = mmap(at, n, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+#endif
+    if (m == MAP_FAILED)
+        return false;
+    if (m != at) {
+        munmap(m, n);
+        return false;
+    }
+    return true;
+}
 inline void file_unmap_read(const void *p, size_t n)
 {
     munmap(const_cast<void *>(p), n);

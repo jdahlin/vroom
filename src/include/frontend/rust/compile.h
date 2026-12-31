@@ -108,6 +108,9 @@ struct CompileOptions {
     /* --sysroot: where core's own sources are looked for; null: nowhere, the
        stand-in's are used */
     const char *sysroot = nullptr;
+    /* -Zlibrary-image: where the library is kept once it has been read, or
+       null */
+    const char *library_image = nullptr;
     /* --edition, of the crate; the library's own have theirs */
     uint32_t edition = 2024;
     /* --cfg: each `name` or `name="value"`, and a NUL */

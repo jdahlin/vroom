@@ -13,7 +13,7 @@ using Features = uint64_t;
 /* what `name` stands for with all it implies; 0: the CPU has no such one */
 Features feature_named(std::string_view name, bool is_arm);
 /* C's names of them for x86-64, a comma between two */
-void write_features(Features of, common::Owned<common::vector<char>> &out);
+void write_features(Features of, OwnedArray<char> &out);
 
 } // namespace rust
 #endif

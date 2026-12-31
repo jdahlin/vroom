@@ -20,12 +20,6 @@ namespace rust
 using Bits = common::UInt128;
 using SignedBits = common::Int128;
 
-template <typename T> using OwnedArray = common::Owned<common::vector<T>>;
-template <typename Key, typename Value>
-using OwnedMap = common::Owned<common::unordered_map<Key, Value>>;
-template <typename Key>
-using OwnedSet = common::Owned<common::unordered_set<Key>>;
-
 /* an interned identifier; 0: none */
 struct Name {
     uint32_t id = 0;
@@ -68,7 +62,7 @@ template <class T> struct List {
 /* the heap's, and huge pages for a pool that has grown: the library's syntax is
    hundreds of megabytes, and a fault for each small page of it took a fifth of a
    short program's compilation */
-class PoolMemory : public common::HeapAllocator
+class PoolMemory : public NodeMemory
 {
   public:
     static size_t next_block(size_t taken, size_t usual)
@@ -79,8 +73,8 @@ class PoolMemory : public common::HeapAllocator
     }
     static void *allocate(size_t bytes)
     {
-        if (bytes != large)
-            return HeapAllocator::allocate(bytes);
+        if (bytes != large || image_region)
+            return NodeMemory::allocate(bytes);
         void *made = port::memory_map(bytes);
         if (!made)
             common::out_of_memory();
@@ -89,8 +83,8 @@ class PoolMemory : public common::HeapAllocator
     }
     static void release(void *p, size_t bytes)
     {
-        if (bytes != large)
-            HeapAllocator::release(p);
+        if (bytes != large || ImageRegion::has(p))
+            NodeMemory::release(p);
         else
             port::memory_unmap(p, bytes);
     }

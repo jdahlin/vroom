@@ -22,6 +22,9 @@ struct SourceText {
     uint32_t base = 0;
     /* which file it is, whatever path led to it; 0: none */
     uint64_t device = 0, file = 0;
+    /* ... and what it was like (library-image.h) */
+    int64_t size = 0;
+    timespec modified{};
     /* where its lines begin, once a place in it was asked for */
     List<uint32_t> lines;
 };

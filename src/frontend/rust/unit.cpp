@@ -180,6 +180,8 @@ bool Unit::load(const char *path, uint32_t &source, bool is_raw)
     if (!port::path_stat(joined.data(), &st)) {
         sources[source].device = st.st_dev;
         sources[source].file = st.st_ino;
+        sources[source].size = st.st_size;
+        sources[source].modified = st.st_mtim;
     }
     return true;
 }

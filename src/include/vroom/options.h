@@ -209,6 +209,9 @@ struct RustOptions {
     /* where the sources of core and std are (lib/rustlib/src/rust); empty: the
        front end's own small library is used */
     std::string_view sysroot;
+    /* a file that keeps the library as it was read, made if it is not there;
+       empty: none */
+    std::string_view library_image;
 };
 
 struct AssemblerOptions {

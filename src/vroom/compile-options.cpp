@@ -558,6 +558,9 @@ rust::CompileOptions rust_options(const CompileJob &job,
     const char *sysroot = nullptr;
     if (!asked->sysroot.empty())
         sysroot = storage.text_copy(asked->sysroot).data();
+    const char *library_image = nullptr;
+    if (!asked->library_image.empty())
+        library_image = storage.text_copy(asked->library_image).data();
     static_assert(static_cast<int>(RustDebugFormat::None) ==
                   static_cast<int>(rust::DebugFormat::None));
     return {.path = source_name(job, storage),
@@ -565,6 +568,7 @@ rust::CompileOptions rust_options(const CompileJob &job,
             .text_length = source.size,
             .directory = storage.text_copy(job.place.directory).data(),
             .sysroot = sysroot,
+            .library_image = library_image,
             .edition = edition_year(asked->edition),
             .configuration = kept_text(storage, conditions),
             .attributes = kept_text(storage, attributes),

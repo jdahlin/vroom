@@ -7,6 +7,11 @@ vcc_objects(vxx_program SOURCES bin/v++/program.cpp bin/v++/process-line.cpp
 vcc_objects(vxx_in_process SOURCES bin/v++/in-process.cpp)
 vcc_objects(vxx_main SOURCES bin/v++/v++.cpp bin/v++/batch.cpp)
 set(vxx_ld ${vcc_ldflags} ${pthread_flag})
+# at a fixed address: Rust's library is mapped as an earlier process left it, with
+# pointers into the compiler's own data (frontend/rust/library-image.h)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT san_flags)
+  list(APPEND vxx_ld -no-pie)
+endif()
 vcc_tool(v++ HOST_LIBS OBJECTS vxx_main vxx_program ${VROOM_OBJ} LINK_FLAGS ${vxx_ld})
 add_custom_command(TARGET v++ POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy
   $<TARGET_FILE:v++> $<TARGET_FILE_DIR:v++>/vcc${CMAKE_EXECUTABLE_SUFFIX})
