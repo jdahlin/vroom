@@ -267,7 +267,8 @@ object has.
 
 - A symbol in the object says by which compiler, library and options it was made
   (`library-object.h`).  A crate gets it only when all that it uses have theirs, so a program
-  makes itself what the others have, and a static is in one object.
+  makes itself what the others have, and a static is in one object.  A program uses those
+  that there are.
 - A crate of somebody else's that cannot be compiled whole has no object, and nothing is said
   of it: the program that uses it says what it cannot do.
 - The library's object has `proc_macro` and `test`, too: each has statics.
