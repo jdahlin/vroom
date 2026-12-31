@@ -137,6 +137,7 @@ void Checker::enter(const Environment &in)
     open_values.clear();
     open_casts.clear();
     open_comparisons.clear();
+    open_operators.clear();
     written_types.clear();
     written_aliases.clear();
     closure = nullptr;
@@ -2762,7 +2763,8 @@ bool Checker::settle_once()
     }
     program.projections.resize(kept);
     settle_constants();
-    return types.found_older(before, serial);
+    const bool is_any = settle_operators(false);
+    return types.found_older(before, serial) || is_any;
 }
 
 /* the types' constants whose parameters are known by now */
@@ -2815,7 +2817,8 @@ void Checker::settle()
     constexpr uint32_t most_rounds = 100;
     bool goes_on = !open_instances.empty() || !open_adts.empty() ||
                    !open_repeats.empty() || !program.projections.empty() ||
-                   !program.open_constants.empty() || !hidden.empty();
+                   !program.open_constants.empty() || !hidden.empty() ||
+                   !open_operators.empty();
     for (uint32_t i = 0; goes_on && i < most_rounds; i++)
         goes_on = settle_once();
 }
@@ -2928,7 +2931,6 @@ void Checker::check_flow(const FlowBody &body, const Type *of_closure)
     unit.quiet++;
     build_flow(program, body, regions, flow);
     unit.quiet--;
-    unit.hushed = hushed;
     if (program.is_for_any && !environment.module->in_core) {
         flow.called_from = called_from;
         flow.has_precise_drops = unit.has_feature(*environment.module->root(),
@@ -2943,6 +2945,7 @@ void Checker::check_flow(const FlowBody &body, const Type *of_closure)
     check_placeholders(unit, regions);
     check_loans(program, flow, regions, of_closure);
     check_outlives(program, regions, body);
+    unit.hushed = hushed;
 }
 
 /* what depends on the order in which it runs.  (the library is taken as it
@@ -3329,6 +3332,8 @@ bool Checker::finish(uint32_t errors_before)
             types.resolve(e->type, true);
         settle();
     }
+    if (settle_operators(true))
+        settle();
     for (Type *definition : open_instances)
         for (const Expression *e : expressions)
             if (unit.failures() == errors_before &&

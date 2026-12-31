@@ -2850,7 +2850,8 @@ void RegionTable::outlive_bound(const RegionType &t, const Path &bound,
     const PathSegment &last = bound.last();
     if (of->marker == Marker::Callable && t.type && !is_known)
         call_as(t, bound, in);
-    else if (t.type && !is_known && !is_item)
+    else if (t.type && !is_known && !is_item && !nested)
+        /* (a supertrait is what the impl of the trait had to have) */
         prove(t, *of, bound, in);
     /* (no lifetime is in it: nor does what A's supertraits are ask any, whose
        impls may have an A of the same type again) */

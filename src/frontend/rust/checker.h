@@ -615,6 +615,14 @@ class Checker
     OwnedArray<OpenCast> open_casts;
     /* the comparisons whose left operand's type is not known yet */
     OwnedArray<Expression *> open_comparisons;
+    struct OpenOperator {
+        Expression *of = nullptr;
+        Type *result = nullptr;
+    };
+    OwnedArray<OpenOperator> open_operators;
+    bool is_asked_of_impl(Type *t) const;
+    void settle_operator(const OpenOperator &one);
+    bool settle_operators(bool is_last);
     OwnedArray<Pattern *> patterns;
     OwnedArray<WrittenType> written_types;
     OwnedArray<Program::WrittenAlias> written_aliases;

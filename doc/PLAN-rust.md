@@ -880,7 +880,7 @@ What 1.49's `core` (85,270 lines) uses, counted by pattern:
      constant alike.  By hand, its results are rustc's for 80 000 random operands,
      on x86-64 and arm64; `sin` and its like are glibc's `sinf128`, so Linux only.
      Left out so far: an `f16` by value in an `extern "C"` function or `asm!`,
-     `core::arch`'s AVX-512 and later files, `core::arch` of arm64,
+     `core::arch`'s files past AVX-512F, `core::arch` of arm64,
      atomics of 16 bytes (but `cmpxchg16b`), and an async function.
   3. `#[test]` and its harness (done: `--test`, `testing.cpp`).  Of rustc's
      options there are `--list`, `--exact`, `--skip`, `--ignored`,

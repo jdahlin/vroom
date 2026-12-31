@@ -2554,6 +2554,7 @@ void Parser::function_parameters(Function *f)
     }
     while (!at(TokenKind::RightParenthesis) && !at(TokenKind::End)) {
         bool is_left_out = is_first_out;
+        const Generics before = f->generics;
         if (!has_attributes)
             is_left_out = attributes(Around::Parameter).is_left_out;
         has_attributes = false;
@@ -2577,6 +2578,9 @@ void Parser::function_parameters(Function *f)
             break;
         }
         p.type = type_in(in_foreign("`extern fn` parameters"));
+        /* (an `impl A` of it is no parameter either) */
+        if (is_left_out)
+            f->generics = before;
         if (!is_left_out && !failed)
             parameters.push_back(p);
         if (!list_goes_on(TokenKind::RightParenthesis))
@@ -3866,8 +3870,8 @@ static bool is_of_arch(const Unit &unit, const Module &m)
            unit.is_named(m.parent->parent->name, "core_arch");
 }
 
-/* core::arch's functions that need AVX-512 or later are 150000 lines, which
-   are not read: the module is there, and empty */
+/* core::arch's functions that need more than AVX-512F are 73000 lines, which are
+   not read: the module is there, and empty */
 static bool is_of_wide_vectors(const Unit &unit, const Module &m)
 {
     if (!is_of_arch(unit, m))
@@ -3876,7 +3880,7 @@ static bool is_of_wide_vectors(const Unit &unit, const Module &m)
                                 static_cast<size_t>(unit.length_of(m.name))};
     constexpr auto others = std::to_array<std::string_view>(
         {"amx", "avxneconvert", "gfni", "kl", "movrs", "vaes", "vpclmulqdq"});
-    bool found = name.starts_with("avx512");
+    bool found = name.starts_with("avx512") && name != "avx512f";
     for (const std::string_view other : others)
         found = found || name == other;
     return found;

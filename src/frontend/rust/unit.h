@@ -433,6 +433,8 @@ class Unit
     void note_crate(Module *scope, Name name);
     /* ... and the impls from first_impl on without those of the others */
     void find_loaded_crates(uint32_t first_impl);
+    List<Module *> crates_known_to(Module *crate);
+    static bool knows_crate(const Module &crate, const Module &other);
     void write_crate(const Module &of, OwnedArray<char> &out) const;
     /* ... whatever `extern crate a as b;` says */
     const Definitions *extern_named(const Module *scope, Name name) const;
