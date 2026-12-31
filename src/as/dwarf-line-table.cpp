@@ -21,6 +21,7 @@
  * The names (dwarf::DW_*, the header's fields) are the specification's. */
 module;
 
+#include <algorithm>
 #include <array>
 #include <stddef.h>
 #include <stdint.h>
@@ -391,9 +392,9 @@ static as::Text dwarf_path_shown(as::Context *a, as::Text path)
     const auto length = static_cast<uint32_t>(start.size() + rest.size());
     char *shown = static_cast<char *>(
         common::region_push(&a->definitions, length + size_t{1}, 1));
-    memcpy(shown, start.data(), start.size());
-    memcpy(shown + start.size(), rest.data(), rest.size());
-    shown[length] = 0;
+    /* (one of the two is often empty, with no address) */
+    char *end = std::ranges::copy(start, shown).out;
+    *std::ranges::copy(rest, end).out = 0;
     return {.text = shown, .length = length};
 }
 
