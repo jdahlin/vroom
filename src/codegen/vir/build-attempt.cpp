@@ -495,7 +495,7 @@ static bool virbuild_calls_inline(CodegenContext *e, uint32_t s, uint32_t *made)
         bool join = inlined != 0;
         uint32_t rows = 0;
         const VirbuildPass *table = virbuild_pass_list(&rows);
-        for (uint32_t i = 0; i < rows; i++)
+        for (uint32_t i = 0; join && i < rows; i++)
             if (!strcmp(table[i].name, "join-blocks") &&
                 (e->unit->vir_pass_switch.skip.has(i)))
                 join = false;
@@ -522,8 +522,13 @@ uint32_t virbuild_pass_row(const char *name)
 {
     uint32_t n = 0, row = 0;
     const VirbuildPass *t = virbuild_pass_list(&n);
+    static std::array<std::atomic<uint32_t>, 256> hack_rows; /* row + 1 */
+    const uint32_t slot = static_cast<uint8_t>(name[0]) + (name[1] == 'f' ? 1 : 0);
+    if (const uint32_t known = hack_rows[slot & 255].load(std::memory_order_relaxed); known && !strcmp(t[known - 1].name, name))
+        return known - 1;
     while (row < n && strcmp(t[row].name, name) != 0)
         row++;
+    hack_rows[slot & 255].store(row + 1, std::memory_order_relaxed);
     return row;
 }
 
@@ -673,6 +678,154 @@ static bool hack_function_emit(CodegenContext *e, uint32_t first, uint32_t end)
     return true;
 }
 
+
+/* HACK: the reduction's result for a function that is an earlier one with other
+   functions' names, found before its calls are inlined: two callees are alike
+   when their own reductions were */
+static HackPhase h_pre_key{"early_key"}, h_pre_hit{"early_hit"};
+struct HackIdentity { uint64_t a, b; };
+static HackIdentity *hack_identity; /* by symbol; 0: none */
+struct HackNames {
+    std::array<uint32_t, 512> met;
+    uint32_t count = 0;
+};
+
+static bool hack_early_key(CodegenContext *e, uint32_t s, HackKey &key, HackNames &names)
+{
+    cc::Unit *c = e->compile_context;
+    const gen::PrebuiltFunctions &functions = *c->prebuilt_functions;
+    if (e->unit->options->opt < 2 || c->o->debug || !c->in_image.empty())
+        return false;
+    const uint32_t span = codegen_symbol_count(c);
+    hack_cache.take();
+    if (!hack_identity)
+        hack_identity = static_cast<HackIdentity *>(calloc(span + 1, sizeof(HackIdentity)));
+    if (!hack_cache.table)
+        hack_cache.table = static_cast<HackCache::Entry *>(calloc(HackCache::Size, sizeof(HackCache::Entry)));
+    hack_cache.give();
+    key.add(77);
+    const auto word = [&](uint32_t reference) {
+        if (!hack_renamed(c, reference)) {
+            key.add(uint64_t{1} << 40 | reference);
+            return;
+        }
+        uint32_t k = 0;
+        while (k < names.count && names.met[k] != reference) k++;
+        key.add(uint64_t{2} << 40 | k);
+        if (k < names.count)
+            return;
+        if (names.count < names.met.size())
+            names.met[names.count] = reference;
+        names.count++;
+        const SymbolInfo y = SymbolInfo::of(c, reference, false);
+        const common::vector<uint8_t> *circles = e->unit->circles;
+        key.add(static_cast<uint64_t>(y.flags) << 16 | static_cast<uint64_t>(y.storage) << 8 |
+                static_cast<uint64_t>(virbuild_inline_hinted(c, reference, y)) |
+                static_cast<uint64_t>(circles && reference < circles->size() && (*circles)[reference]) << 1 |
+                static_cast<uint64_t>(virbuild_inline_only_call(e, reference)) << 2 |
+                static_cast<uint64_t>(functions.stays(reference)) << 3);
+        const vir::Insn named = {.op = vir::Op::Symaddr, .type = vir::Type::Ptr, .a = reference};
+        key.add(virbuild_call_purity(e, &named));
+        if (k && functions.find(reference)) {
+            const HackIdentity &own = hack_identity[reference];
+            key.add(own.a ? own.a : uint64_t{3} << 40 | reference);
+            key.add(own.b);
+        }
+    };
+    word(s);
+    if (!names.count)
+        return false;
+    const vir::Function *f = functions.find(s);
+    key.add(f->flags); key.add(f->signature); key.add(f->personality);
+    key.add(f->insn_count); key.add(f->constant_count); key.add(f->block_count); key.add(f->extra_count); key.add(f->slot_count);
+    for (uint32_t i = 0; i < f->insn_count; i++) {
+        const vir::Insn &in = f->insns[i];
+        uint32_t a = in.a;
+        if (in.op == vir::Op::Symaddr) {
+            word(a);
+            a = 0;
+        }
+        key.add(static_cast<uint64_t>(in.op) | static_cast<uint64_t>(in.type) << 16 | static_cast<uint64_t>(in.flags) << 32);
+        key.add(static_cast<uint64_t>(a) << 32 | in.b);
+        key.add(in.c);
+    }
+    for (const vir::Block &k : f->blocks_range()) {
+        key.add(static_cast<uint64_t>(k.first) << 32 | k.insn_count);
+        key.add(static_cast<uint64_t>(k.parameter_count) << 16 | k.flags);
+    }
+    for (uint32_t i = 0; i < f->slot_count; i++) {
+        key.add(f->slot[i].size);
+        key.add(static_cast<uint64_t>(f->slot[i].align) << 32 | f->slot[i].flags);
+        key.add(static_cast<uint64_t>(f->slot[i].hint));
+    }
+    for (uint32_t i = 0; i < f->extra_count; i++)
+        key.add(f->extra[i]);
+    /* what the callees name, and theirs */
+    for (uint32_t at = 1; at < names.count && at < names.met.size(); at++) {
+        const vir::Function *g = functions.find(names.met[at]);
+        for (uint32_t i = 0; g && i < g->constant_count; i++)
+            if (g->insns[i].op == vir::Op::Symaddr)
+                word(g->insns[i].a);
+    }
+    key.a |= 1;
+    return names.count <= names.met.size();
+}
+
+static bool hack_early_find(CodegenContext *e, uint32_t s, const HackKey &key, const HackNames &names)
+{
+    HackCache &h = hack_cache;
+    if (!h.table)
+        return false;
+    uint32_t at = key.b & (HackCache::Size - 1);
+    h.take();
+    while (h.table[at].a && !(h.table[at].a == key.a && h.table[at].b == key.b))
+        at = (at + 1) & (HackCache::Size - 1);
+    const bool found = h.table[at].a != 0;
+    if (found) {
+        HackIn in{h_pre_hit};
+        const HackCache::Entry &was = h.table[at];
+        vir::Function *f = &virbuild_context_get(e)->f;
+        vir::function_load(f, &h.unit, was.unit);
+        f->symbol = s;
+        const uint32_t *old = &h.names[was.names];
+        for (uint32_t i = 0; i < f->constant_count; i++)
+            if (f->insns[i].op == vir::Op::Symaddr)
+                for (uint32_t k = 0; k < was.count; k++)
+                    if (f->insns[i].a == old[k]) { f->insns[i].a = names.met[k]; break; }
+    }
+    h.give();
+    return found;
+}
+
+static void hack_early_add(CodegenContext *e, const HackKey &key, const HackNames &names)
+{
+    const vir::Function *f = &e->vir_builder->f;
+    for (uint32_t i = 0; i < f->insn_count; i++) {
+        if (f->insns[i].op == vir::Op::Data)
+            return;
+        if (f->insns[i].op != vir::Op::Symaddr || !hack_renamed(e->compile_context, f->insns[i].a))
+            continue;
+        uint32_t k = 0;
+        while (k < names.count && names.met[k] != f->insns[i].a) k++;
+        if (k == names.count || i >= f->constant_count)
+            return;
+    }
+    HackCache &h = hack_cache;
+    h.take();
+    if (!h.table)
+        h.table = static_cast<HackCache::Entry *>(calloc(HackCache::Size, sizeof(HackCache::Entry)));
+    uint32_t at = key.b & (HackCache::Size - 1);
+    while (h.table[at].a && !(h.table[at].a == key.a && h.table[at].b == key.b))
+        at = (at + 1) & (HackCache::Size - 1);
+    if (!h.table[at].a) {
+        const auto first = static_cast<uint32_t>(h.names.size());
+        for (uint32_t k = 0; k < names.count; k++) h.names.push_back(names.met[k]);
+        vir::function_save(&h.unit, f, f->symbol);
+        h.table[at] = {key.a, key.b, static_cast<uint32_t>(h.unit.functions.size()) - 1, first, names.count};
+    }
+    h.give();
+}
+
 /* the instructions left of s when what it calls is inlined and it is
    optimized, up to the passes that make values of its slots and simplify
    them, and selects of its diamonds (a minimum is one instruction): a small
@@ -681,11 +834,29 @@ static bool hack_function_emit(CodegenContext *e, uint32_t first, uint32_t end)
 static uint32_t virbuild_optimized_cost(CodegenContext *e, uint32_t s)
 {
     uint32_t made = 0;
+    HackKey key;
+    HackNames names;
+    bool keyed = false;
+    if (e->reduces_functions) {
+        HackIn in{h_pre_key};
+        keyed = hack_early_key(e, s, key, names);
+    }
+    if (keyed) {
+        hack_identity[s] = {key.a, key.b};
+        if (hack_early_find(e, s, key, names))
+            return vir::inline_optimized_cost(&e->vir_builder->f);
+    }
     if (VSETJMP(e->bail_jump) || !virbuild_prebuilt_load(e, s) ||
         !virbuild_prebuilt_inline(e, s, &made) ||
         !hack_function_emit(e, virbuild_pass_row("canon"),
                                 virbuild_pass_row("if-conversion") + 1))
+        {
+        if (keyed)
+            hack_identity[s] = {};
         return UINT32_MAX;
+    }
+    if (keyed && !e->vir_failure_reason && !vir::is_failed())
+        hack_early_add(e, key, names);
     return vir::inline_optimized_cost(&e->vir_builder->f);
 }
 
@@ -1212,7 +1383,9 @@ bool virbuild_allocation_check(CodegenContext *e, vir::Function *f,
     HackIn hack_in{h_chk};
     VirbuildContext *context = e->vir_builder;
 
+#ifndef HACK_NO_CHECKS
     if (e->unit->options->vir_aid.no_check)
+#endif
         return true;
     common::Buffer message = {.p = nullptr};
     uint32_t failures = vir::alloc_check(f, registers, &context->allocation,

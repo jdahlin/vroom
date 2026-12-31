@@ -754,6 +754,7 @@ namespace codegen
 uint64_t virbuild_symbol_size(const void *data, uint32_t ref);
 vir::SimplifyHost virbuild_simplify_host(CodegenContext *e);
 /* the function's calls that write nothing are marked `pure` or `const` */
+uint16_t virbuild_call_purity(const CodegenContext *e, const vir::Insn *callee);
 void virbuild_calls_note_purity(CodegenContext *e);
 /* reference is an object whose data never change and are known here */
 bool virbuild_is_constant_object(const cc::Unit *c, uint32_t reference);

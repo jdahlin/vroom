@@ -3050,7 +3050,8 @@ SymbolAttributes Lowering::asked_of(Declaration entity) const
         if (auto made = f->specialization())
             if (auto pattern = made->of().pattern())
                 asked.merge(asked_of(*pattern));
-    asked.merge(entity.symbol_attributes());
+    if (auto kept = entity.kept_attributes())
+        asked.merge(*kept);
     return asked;
 }
 
